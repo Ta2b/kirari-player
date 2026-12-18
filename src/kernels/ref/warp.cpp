@@ -1,4 +1,4 @@
-// Repris de animejanai-inference-rtx@118c272 src/kernels.cu:963-1096.
+// CPU reference of the backward warp by flow and of the blend (contract: spec/warp.h).
 #include "kernels/ref/warp.h"
 
 #include <algorithm>
@@ -14,8 +14,8 @@
 namespace kirari::kernels::ref {
 namespace {
 
-// Lecture bilinéaire relative au coin d'une fenêtre du plan, sans vérification : les appelants
-// ont validé le plan et la fenêtre (check_window).
+// Bilinear read relative to the corner of a window of the plane, unchecked: the callers have validated the
+// plane and the window (check_window).
 float bilinear_at(const PlaneF& p, const Window& area, float x, float y) {
   const int w = area.width;
   const int h = area.height;
@@ -36,9 +36,9 @@ float bilinear_at(const PlaneF& p, float x, float y) {
   return bilinear_at(p, Window{.x = 0, .y = 0, .width = p.width, .height = p.height}, x, y);
 }
 
-// Lecture de Catmull-Rom (spec/warp.h : RifeWarp) : position ramenée dans le plan, points répétés au bord,
-// sortie bornée au minimum et au maximum des quatre points centraux (anti-ringing local : le dépassement de
-// la cubique sur un trait net est coupé, mais les sur-blancs et les négatifs de la source passent, C50-08).
+// Catmull-Rom read (spec/warp.h: RifeWarp): position brought into the plane, points repeated at the edge,
+// output clamped to the minimum and maximum of the four central points (local anti-ringing: the cubic's
+// overshoot on a sharp line is cut, but the source's super-whites and negatives pass).
 float catmull_rom_at(const PlaneF& p, float x, float y) {
   const int w = p.width;
   const int h = p.height;
@@ -71,10 +71,10 @@ float image_at(const PlaneF& p, RifeWarp warp, float x, float y) {
   return warp == RifeWarp::CatmullRom ? catmull_rom_at(p, x, y) : bilinear_at(p, x, y);
 }
 
-// Un plan conforme, et une fenêtre non vide incluse dans ce plan.
+// A conforming plane, and a non-empty window inside this plane.
 Result<void> check_window(const PlaneF& p, const Window& a, std::string_view what) {
   if (auto ok = check_plane(p, what); !ok) return ok;
-  // Écrit sans a.x + a.width, qui pourrait déborder un int.
+  // Written without a.x + a.width, which could overflow an int.
   if (a.x < 0 || a.y < 0 || a.width < 1 || a.height < 1 || a.width > p.width - a.x ||
       a.height > p.height - a.y) {
     return fail(ErrorCode::ParameterOutOfRange,
@@ -84,14 +84,14 @@ Result<void> check_window(const PlaneF& p, const Window& a, std::string_view wha
   return {};
 }
 
-// Le mouvement d'ensemble d'un warp (spec/warp_pan.h) : g, flot au milieu en pixels de la fenêtre.
+// The overall motion of a warp (spec/warp_pan.h): g, flow at the middle in window pixels.
 struct Pan {
-  bool fade = false;  // pan_lock hors garder les poses : le fondu sous un demi-pixel
-  bool on = false;    // et l'estimation est sûre : le flot remplacé
+  bool fade = false;  // pan_lock outside keep poses: the cross-fade under half a pixel
+  bool on = false;    // and the estimate is reliable: the flow is replaced
   std::array<float, 4> g{};
 };
 
-// Le flot lu f remplacé par g là où il est petit et proche.
+// The read flow f replaced by g where it is small and close.
 void pan_substitute(std::array<float, 4>& f, const Pan& pan) {
   if (!pan.on) return;
   float m = 0.0F;
@@ -110,7 +110,7 @@ std::array<float, 4> flow_at(const Motion& m, float u, float v, const Pan& pan) 
   return f;
 }
 
-// Déplacements vers a et vers b, et poids de a, pour un point de la grille du mouvement.
+// Displacements toward a and toward b, and weight of a, for a point of the motion grid.
 struct Displacement {
   float ax = 0.0F;
   float ay = 0.0F;
@@ -119,11 +119,11 @@ struct Displacement {
   float weight = 0.0F;
 };
 
-// previous : mouvement de la paire précédente, pour garder les poses seulement.
+// previous: motion of the previous pair, for keeping poses only.
 using DisplacementAt = Displacement (*)(const Motion&, const Motion*, const Pan&, float, float, float);
 
-// L'instant que RIFE a estimé : mouvement et masque tels quels (mouvement d'ensemble : flot remplacé, masque
-// ramené vers le fondu sous un demi-pixel).
+// The instant RIFE estimated: motion and mask as they are (overall motion: flow replaced, mask brought toward
+// the cross-fade under half a pixel).
 Displacement estimated(const Motion& m, const Motion* /*previous*/, const Pan& pan, float u, float v,
                        float t) {
   const std::array<float, 4> f = flow_at(m, u, v, pan);
@@ -137,7 +137,7 @@ Displacement estimated(const Motion& m, const Motion* /*previous*/, const Pan& p
   return {.ax = f[0], .ay = f[1], .bx = f[2], .by = f[3], .weight = weight};
 }
 
-// Un autre instant depuis le mouvement du milieu : ligne droite et loi de mélange ajustée.
+// Another instant from the middle motion: straight line and fitted blend law.
 Displacement from_middle(const Motion& m, const Motion* /*previous*/, const Pan& pan, float u, float v,
                          float t) {
   const std::array<float, 4> f = flow_at(m, u, v, pan);
@@ -160,7 +160,7 @@ Displacement from_middle(const Motion& m, const Motion* /*previous*/, const Pan&
           .weight = 1.0F / (1.0F + std::exp(-z))};
 }
 
-// L'instant réglé du pixel (u, v) puis from_middle à cet instant (spec/poses.h).
+// The pixel (u, v)'s set instant, then from_middle at that instant (spec/poses.h).
 Displacement keeping_poses(const Motion& m, const Motion* previous, const Pan& /*pan*/, float u, float v,
                            float t) {
   const Window& w = m.area;
@@ -177,7 +177,7 @@ Displacement keeping_poses(const Motion& m, const Motion* previous, const Pan& /
       const Motion& p = *previous;
       const float ax = u - tp * dx;
       const float ay = v - tp * dy;
-      // Le point de la paire précédente qui arrive en pa : q = pa − f1'(q), deux pas depuis pa.
+      // The point of the previous pair that arrives at pa: q = pa − f1'(q), two steps from pa.
       float qx = ax;
       float qy = ay;
       for (int step = 0; step < 2; ++step) {
@@ -202,7 +202,7 @@ Result<RgbImage> blend(const RgbImage& a, const RgbImage& b, const Motion& motio
   if (auto ok = check_motion(motion); !ok) return std::unexpected(ok.error());
   const int w = a.width();
   const int h = a.height();
-  // Où chaque pixel tombe dans la grille du mouvement, centres alignés.
+  // Where each pixel falls in the motion grid, centers aligned.
   const float sx = static_cast<float>(w) / static_cast<float>(motion.area.width);
   const float sy = static_cast<float>(h) / static_cast<float>(motion.area.height);
   Pan pan;
@@ -210,7 +210,7 @@ Result<RgbImage> blend(const RgbImage& a, const RgbImage& b, const Motion& motio
     const PanEstimate e = pan_estimate(a, b);
     pan.fade = true;
     pan.on = e.sure;
-    // L'instant du flot lu : le milieu, ou t quand le mouvement est celui de la sortie.
+    // The instant of the read flow: the middle, or t when the motion is the output's.
     const float s = motion.at_instant ? t : 0.5F;
     pan.g = {-s * e.dx / sx, -s * e.dy / sy, (1.0F - s) * e.dx / sx, (1.0F - s) * e.dy / sy};
   }

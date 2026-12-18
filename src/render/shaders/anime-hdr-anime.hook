@@ -8,10 +8,10 @@
 
 // Multi-scale Gaussian pyramid + smooth mask field at 1/4 (no 8x8 grid, no temporal memory). Computed on the
 // clean SDR BT.709 signal before the LUT stack:
-//   .r : perceptual maxRGB level [0, 1]
-//   .g : perceptual BT.709 luminance [0, 1]
-//   .b : incandescent core seed (near SDR clipping AND high luminance)
-//   .a : strong chromatic glow (outside peach skin and pale blue sky), optical evidence of an emitter's corona
+//   .r: perceptual maxRGB level [0, 1]
+//   .g: perceptual BT.709 luminance [0, 1]
+//   .b: incandescent core seed (near SDR clipping AND high luminance)
+//   .a: strong chromatic glow (outside peach skin and pale blue sky), optical evidence of an emitter's corona
 const mat3 EMQ_2020_TO_709 = mat3( 1.6604910, -0.1245505, -0.0181508,
                                   -0.5876411,  1.1328999, -0.1005789,
                                   -0.0728499, -0.0083494,  1.1187297);
@@ -290,7 +290,7 @@ vec4 hook() {
     float fire_plume = env_ok * not_giant_flash * smoothstep(0.03, 0.12, wide.a)
                      * smoothstep(0.08, 0.28, wide.b) * smoothstep(0.12, 0.50, max(q.a, fine.a));
     float p_chroma = max(max(core_in_corona, core_fill), max(halo_vivid, fire_plume));
-    // 2) Voie blanche achromatique (lasers blancs, orbes, phares en plan sombre : fine.g >= 0,97).
+    // 2) Achromatic white path (white lasers, orbs, headlights in a dark shot: fine.g >= 0.97).
     float dark_enough = 1.0 - smoothstep(0.41, 0.51, bg_amb);
     float compact_core = (1.0 - smoothstep(0.70, 0.90, wide.b)) * (1.0 - smoothstep(0.12, 0.24, far.b));
     float peaked = smoothstep(0.05, 0.15, max(fine.g - med.g, (med.g - wide.g) * 0.75));

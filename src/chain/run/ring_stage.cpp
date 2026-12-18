@@ -271,7 +271,7 @@ void RingStage::emit(const ThreadReport& report) {
     --in_flight_;
     init_.credit();
   }
-  slot_wait_since_us_ = 0;  // plus rien n'attend de slot
+  slot_wait_since_us_ = 0;  // nothing waits for a slot anymore
 }
 
 }  // namespace kirari::app::play

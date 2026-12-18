@@ -41,7 +41,7 @@ std::optional<std::int64_t> normalized(std::int64_t axis, std::size_t rank) {
   return axis < 0 ? axis + r : axis;
 }
 
-// --- Gather d'indices connus ---
+// --- Gather with known indices ---
 
 // The nodes that replace Gather index; empty if it does not lend itself to it.
 std::vector<Node> gather_slices(Graph& graph, const Node& node) {
@@ -261,7 +261,7 @@ int tiles_as_expands(Graph& graph) {
   for (Node& node : graph.nodes) {
     if (node.op != OpKind::Tile) continue;
     const Dims& in = graph.tensors[node.inputs[0]].dims;
-    const Dims out = graph.tensors[node.outputs[0]].dims;  // copie : add_ints agrandit graph.tensors
+    const Dims out = graph.tensors[node.outputs[0]].dims;  // copy: add_ints grows graph.tensors
     // A repetition along an axis longer than 1 is not a broadcast.
     bool broadcast = in.size() == out.size();
     for (std::size_t a = 0; broadcast && a < in.size(); ++a) broadcast = in[a] == out[a] || in[a] == 1;

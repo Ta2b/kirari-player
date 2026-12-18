@@ -1,4 +1,4 @@
-// Découpage de RIFE fusionné (spec/rife_fused.h) et sa référence CPU (ref/rife_fused.h).
+// Split of fused RIFE (spec/rife_fused.h) and its CPU reference (ref/rife_fused.h).
 #include "kernels/ref/rife_fused.h"
 
 #include <array>
@@ -22,12 +22,11 @@ TEST_CASE("Les découpages de RIFE 4.25 et 4.22 lite sont valides, d'autres non"
   static_assert(rife_fused_plan_valid(kV422));
   CHECK_FALSE(rife_fused_plan_valid({}));
   CHECK_FALSE(rife_fused_plan_valid({.blocks = 1, .reduce = {1}}));
-  CHECK_FALSE(rife_fused_plan_valid({.blocks = 3, .reduce = {8, 4, 2}}));  // le dernier doit valoir 1
-  CHECK_FALSE(
-      rife_fused_plan_valid({.blocks = 3, .reduce = {1, 2, 1}}));  // le premier : une moyenne 2 × 2 au moins
-  CHECK_FALSE(rife_fused_plan_valid({.blocks = 3, .reduce = {8, 3, 1}}));  // pas une puissance de deux
+  CHECK_FALSE(rife_fused_plan_valid({.blocks = 3, .reduce = {8, 4, 2}}));  // the last one must be 1
+  CHECK_FALSE(rife_fused_plan_valid({.blocks = 3, .reduce = {1, 2, 1}}));  // the first: at least a 2 × 2 mean
+  CHECK_FALSE(rife_fused_plan_valid({.blocks = 3, .reduce = {8, 3, 1}}));  // not a power of two
   CHECK(rife_fused_plan_valid({.blocks = 3, .reduce = {2, 2, 1}}));
-  CHECK_FALSE(rife_fused_plan_valid({.blocks = 5, .reduce = {16, 8, 4, 2, 1}}));  // plus de 8
+  CHECK_FALSE(rife_fused_plan_valid({.blocks = 5, .reduce = {16, 8, 4, 2, 1}}));  // more than 8
   RifeFusedPlan six{.blocks = 6, .reduce = {8, 8, 4, 2, 1}};
   CHECK_FALSE(rife_fused_plan_valid(six));
 }
@@ -38,11 +37,11 @@ TEST_CASE("RIFE fusionné : une taille remplie est prise quand chaque sortie de 
   CHECK(rife_fused_size_valid(kV425, 64, 64));
   CHECK(rife_fused_size_valid(kV422, 1088, 1920));
   CHECK_FALSE(rife_fused_size_valid(kV425, 100, 128));
-  CHECK_FALSE(rife_fused_size_valid(kV425, 8, 16));  // Y0 = 8 / 16 : pas entier
+  CHECK_FALSE(rife_fused_size_valid(kV425, 8, 16));  // Y0 = 8 / 16: not whole
   CHECK_FALSE(rife_fused_size_valid(kV425, 0, 64));
   CHECK_FALSE(rife_fused_size_valid({}, 64, 64));
-  CHECK_FALSE(rife_fused_size_valid({.blocks = 2, .reduce = {8, 1}}, 48, 64));  // 48 / 32 : pas entier
-  // Toute taille que RIFE remplit (multiples de 64) convient.
+  CHECK_FALSE(rife_fused_size_valid({.blocks = 2, .reduce = {8, 1}}, 48, 64));  // 48 / 32: not whole
+  // Any size RIFE pads (multiples of 64) works.
   for (const int size : {64, 128, 192, 576, 720 + 48, 1088}) {
     CHECK(rife_fused_size_valid(kV425, size, 64));
     CHECK(rife_fused_size_valid(kV422, 64, size));
@@ -51,8 +50,8 @@ TEST_CASE("RIFE fusionné : une taille remplie est prise quand chaque sortie de 
 
 TEST_CASE("Les formes des entrées et sorties de blocs sont celles du graphe à 768 × 1280",
           "[kernels][rife_fused]") {
-  // RIFE 4.25 : X0 15 × 96 × 160, X1 28 × 96 × 160, X2 28 × 192 × 320, X3 28 × 384 × 640, X4 28 × 768 × 1280
-  // ; Y0 et Y1 52 × 48 × 80, Y2 52 × 96 × 160, Y3 52 × 192 × 320, Y4 52 × 384 × 640.
+  // RIFE 4.25: X0 15 × 96 × 160, X1 28 × 96 × 160, X2 28 × 192 × 320, X3 28 × 384 × 640, X4 28 × 768 × 1280;
+  // Y0 and Y1 52 × 48 × 80, Y2 52 × 96 × 160, Y3 52 × 192 × 320, Y4 52 × 384 × 640.
   const auto x = [](int k) { return rife_fused_x(kV425, k, 768, 1280); };
   const auto y = [](int k) { return rife_fused_y(kV425, k, 768, 1280); };
   CHECK(x(0).channels == 15);
@@ -71,7 +70,7 @@ TEST_CASE("Les formes des entrées et sorties de blocs sont celles du graphe à 
   CHECK(y(3).width == 320);
   CHECK(y(4).height == 384);
   CHECK(y(4).width == 640);
-  // 4.22 lite : X1 28 × 192 × 320 (réduit 4), Y3 52 × 384 × 640.
+  // 4.22 lite: X1 28 × 192 × 320 (reduced by 4), Y3 52 × 384 × 640.
   CHECK(rife_fused_x(kV422, 1, 768, 1280).height == 192);
   CHECK(rife_fused_y(kV422, 3, 768, 1280).height == 384);
 }
@@ -91,7 +90,7 @@ TEST_CASE("RIFE fusionné : la disposition des tampons, alignée, sans recouvrem
     end += fused_align(static_cast<std::size_t>(rife_fused_y(kV425, k, 768, 1280).elements()) * 2);
   }
   CHECK(layout.bytes == end);
-  // Environ 120 Mo à 768 × 1280, pas plus : la zone d'activation d'un RIFE entier en pèse mille.
+  // About 120 MB at 768 × 1280, no more: the activation zone of a whole RIFE weighs a thousand.
   CHECK(layout.bytes < std::size_t{130} << 20U);
   CHECK(layout.bytes > std::size_t{80} << 20U);
 }
@@ -121,8 +120,8 @@ TEST_CASE("RIFE fusionné : en HWC8, X et Y prennent leurs canaux arrondis au mu
   CHECK(hwc8.bytes > planes.bytes);
 }
 
-// Sans flot (les Y sont nuls), le warp ne déplace rien : l'image A de X1 est celle de X0 quand les deux
-// réduisent de la même manière, et les canaux de flot sont nuls.
+// Without flow (the Y are zero), the warp moves nothing: image A of X1 is that of X0 when both reduce the
+// same way, and the flow channels are zero.
 TEST_CASE("La référence : un flot nul laisse les images en place", "[kernels][rife_fused]") {
   constexpr int h = 64;
   constexpr int w = 128;
@@ -155,17 +154,17 @@ TEST_CASE("La référence : un flot nul laisse les images en place", "[kernels][
       CHECK(x1[c * small + i] == Catch::Approx(x0[c * small + i]).margin(1e-4));
   }
   for (std::size_t i = 0; i < small; ++i) {
-    CHECK(x1[14 * small + i] == Catch::Approx(0.25).margin(1e-4));  // l'instant
+    CHECK(x1[14 * small + i] == Catch::Approx(0.25).margin(1e-4));  // the instant
     for (std::size_t c = 24; c < 28; ++c) CHECK(x1[c * small + i] == 0.0);
   }
-  // La fin : sans flot, le masque sigmoïde de 0 vaut 1/2 et l'image est la moyenne des deux images.
+  // The end: without flow, the sigmoid mask of 0 is 1/2 and the image is the mean of both images.
   const ref::RifeFusedResult result = ref::rife_fused_finish(state);
   for (std::size_t i = 0; i < area; ++i) {
     CHECK(result.mask[i] == Catch::Approx(0.5));
     CHECK(result.flow[i] == 0.0);
     CHECK(result.image[i] == Catch::Approx(0.5 * (state.input[i] + state.input[3 * area + i])).margin(1e-4));
   }
-  // Catmull-Rom passe par les points : sans flot, la même image.
+  // Catmull-Rom passes through the points: without flow, the same image.
   const ref::RifeFusedResult cubic = ref::rife_fused_finish(state, RifeWarp::CatmullRom);
   for (std::size_t i = 0; i < 3 * area; ++i)
     CHECK(cubic.image[i] == Catch::Approx(result.image[i]).margin(1e-9));
@@ -176,12 +175,12 @@ TEST_CASE("Catmull-Rom : poids de somme 1, passe par les points, rend une rampe 
   for (const double t : {0.0, 0.1, 0.25, 0.5, 0.75, 0.9}) {
     const std::array<double, 4> w = catmull_rom_weights(t);
     CHECK(w[0] + w[1] + w[2] + w[3] == Catch::Approx(1.0));
-    // Une rampe p(i) = i : la cubique la rend telle quelle (elle reproduit les polynômes de degré 1).
+    // A ramp p(i) = i: the cubic returns it as it is (it reproduces degree-1 polynomials).
     CHECK(-w[0] + w[2] + 2.0 * w[3] == Catch::Approx(t).margin(1e-12));
   }
   const std::array<double, 4> at0 = catmull_rom_weights(0.0);
   CHECK(at0 == std::array<double, 4>{0.0, 1.0, 0.0, 0.0});
-  // Un demi-pixel entre deux points d'un bord net : le dépassement de la cubique, que la sortie borne.
+  // Half a pixel between two points of a sharp edge: the cubic's overshoot, which the output clamps.
   const std::array<double, 4> half = catmull_rom_weights(0.5);
   CHECK(half[0] == Catch::Approx(-0.0625));
   CHECK(half[1] == Catch::Approx(0.5625));

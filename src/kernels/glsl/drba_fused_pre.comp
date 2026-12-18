@@ -1,8 +1,7 @@
 #version 450
-// DistilDRBA fusionné, pre : les neuf plans d'images de X_2, X_1 et X_0, chacun la moyenne 2 × 2 (Resize
-// d'échelle 1/s, demi-pixel) des trois images, puis les plans du temps (u × 2, un pixel sur s). Un fil par
-// élément écrit. times_only : les plans du temps seuls (D6, mêmes images, autre instant). Voir
-// drba_fused.glsl.
+// Fused DistilDRBA, pre: the nine image planes of X_2, X_1 and X_0, each the 2 × 2 mean (Resize of scale 1/s,
+// half-pixel) of the three images, then the time planes (u × 2, one pixel in s). One thread per element
+// written. times_only: the time planes alone (same images, another instant). See drba_fused.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 
@@ -20,11 +19,11 @@ layout(push_constant) uniform Push {
   uint reduce0;
   uint reduce1;
   uint reduce2;
-  uint groups_x;  // groupes de la dimension x du dispatch
+  uint groups_x;  // groups of the dispatch's x dimension
   uint times_only;
 } pc;
 
-// Plan c (0..8) des trois images : img0 = pair01[0..2], img1 = pair01[3..5], img2 = pair12[3..5].
+// Plane c (0..8) of the three images: img0 = pair01[0..2], img1 = pair01[3..5], img2 = pair12[3..5].
 float image(uint c, uint i) {
   uint plane = pc.height * pc.width;
   uint k = c % 3u;

@@ -1,10 +1,8 @@
 #version 450
-// Passe horizontale séparable (Spline36, bilinéaire ou Area) : chaque plan src_width × rows,
-// lu en élément de tenseur, vers un plan float dst_width × rows. Un plan par gl_WorkGroupID.z.
-// La table (start, poids) vient de l'hôte (compute_filter de zimg, spec/resample.h) ; l'indice
-// source passe par mirror_index. Somme de j = 0 à taps − 1, depuis 0, sans FMA.
-// Référence : kernels/ref/resample.cpp (resample_rows).
-// Repris de animejanai-inference-rtx@118c272 src/kernels.cu:415-429 (k_rs_h) et 244-258 (k_h_f32).
+// Separable horizontal pass (Spline36, bilinear or Area): each plane src_width × rows, read as tensor
+// elements, into a float plane dst_width × rows. One plane per gl_WorkGroupID.z. The table (start, weights)
+// comes from the host (zimg's compute_filter, spec/resample.h); the source index goes through mirror_index.
+// Sum from j = 0 to taps − 1, from 0, without FMA. Reference: kernels/ref/resample.cpp (resample_rows).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"

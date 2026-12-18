@@ -129,7 +129,7 @@ struct ChainSettings {
   bool temporal_fix_full = false;  // at full working size; otherwise at half size, detail kept
   int work_height = 720;
   Downscale downscale = Downscale::Hermite;
-  int rife_factor = kDefaultRifeFactor;  // 0 : aucune interpolation
+  int rife_factor = kDefaultRifeFactor;  // 0: no interpolation
   int rife_factor_den = 1;               // 2: ×rife_factor / 2 (×1.5: 3 and 2)
   // Auto mode: each frame is computed for the instant it will be seen (core/free_grid.h), at the rate the GPU
   // holds; live. rife_factor caps nothing: the factor follows the display refresh rate (top_factor,

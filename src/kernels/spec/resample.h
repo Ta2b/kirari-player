@@ -1,10 +1,6 @@
-// Contrat du rééchantillonnage séparable : noyaux, prises, positions, bords et ordre des passes.
-//
-// Repris de animejanai-inference-rtx@118c272 :
-//   src/resample.h:31-98 (compute_filter de zimg, Spline36, bilinéaire, décalages de chroma),
-//   src/kernels.cu:87-92 (mirr), 101-138 et 244-283 (passes et ordre d'accumulation),
-//   src/pipeline_kernels.cu:11-50 (Area : intégration exacte de l'empreinte du pixel).
-// Tests : tests/unit/kernels/resample_test.cpp.
+// Contract of separable resampling: kernels, taps, positions, edges and pass order. The weight tables follow
+// zimg's compute_filter (Spline36, bilinear, chroma offsets); Area integrates the pixel's footprint exactly.
+// Tests: tests/unit/kernels/resample_test.cpp.
 #pragma once
 
 #include "kernels/spec/color.h"
@@ -13,13 +9,13 @@
 namespace kirari::kernels {
 
 enum class Filter : std::uint8_t {
-  Spline36,  // chaîne d'agrandissement et chroma de la chaîne (resize.Spline36)
-  Bilinear,  // chroma de RIFE (resize.Bilinear de rife_cuda.py)
-  Area,      // réduction seulement : moyenne exacte sur l'empreinte du pixel de sortie
+  Spline36,  // upscaling chain and the chain's chroma (resize.Spline36)
+  Bilinear,  // RIFE's chroma (resize.Bilinear from rife_cuda.py)
+  Area,      // downscaling only: exact mean over the output pixel's footprint
 };
 
-// Dimensions d'une image de la chaîne : paires, dans [2, kMaxDimension]. Une dimension impaire
-// ou hors plage est refusée. Les plans de chroma 4:2:0 (w/2, h/2) peuvent être impairs.
+// Dimensions of a chain image: even, in [2, kMaxDimension]. An odd or out-of-range dimension is refused. The
+// 4:2:0 chroma planes (w/2, h/2) may be odd.
 inline constexpr int kMaxDimension = 16384;
 
 constexpr bool valid_frame_dimension(int n) {
@@ -51,8 +47,8 @@ constexpr double bilinear(double x) {
   return x < 1.0 ? 1.0 - x : 0.0;
 }
 
-// Support du noyau, en pixels source à l'échelle 1. Area n'a pas de noyau : son empreinte
-// vaut src / dst pixels source.
+// Support of the kernel, in source pixels at scale 1. Area has no kernel: its footprint is src / dst source
+// pixels.
 constexpr double support(Filter f) {
   switch (f) {
     case Filter::Spline36:
@@ -65,20 +61,18 @@ constexpr double support(Filter f) {
   return 0.0;
 }
 
-// Table de poids, calculée en double puis rangée en float (compute_filter de zimg) :
-//   scale = dst / src, step = min(scale, 1) : le noyau s'étire de 1/scale en réduction ;
-//   taps = max(ceil(support / step) × 2, 1) ;
-//   pos(i) = (i + 0,5) / scale + shift : centre de la sortie i dans la grille source ;
-//   begin(i) = floor(pos − taps / 2 + 0,5) + 0,5 : centre de la première prise ;
-//   start(i) = begin − 0,5 ; w(i, j) = f((begin + j − pos) × step), normalisés à une somme de 1.
-// Area : empreinte [i × src / dst, (i + 1) × src / dst] ; le poids d'un pixel source est sa
-// longueur de recouvrement divisée par celle de l'empreinte ; les prises manquantes valent 0.
-// Bords : l'indice source passe par mirror_index avant lecture.
-// Application : somme float, de j = 0 à taps − 1, depuis 0 ; passe horizontale, puis verticale ;
-// intermédiaire float entre les passes, rien n'est borné avant la quantification finale.
+// Weight table, computed in double then stored in float (zimg's compute_filter):
+//   scale = dst / src, step = min(scale, 1): the kernel stretches by 1/scale when downscaling;
+//   taps = max(ceil(support / step) × 2, 1);
+//   pos(i) = (i + 0.5) / scale + shift: center of output i in the source grid;
+//   begin(i) = floor(pos − taps / 2 + 0.5) + 0.5: center of the first tap;
+//   start(i) = begin − 0.5; w(i, j) = f((begin + j − pos) × step), normalized to a sum of 1.
+// Area: footprint [i × src / dst, (i + 1) × src / dst]; a source pixel's weight is its overlap length divided
+// by the footprint's; missing taps are 0. Edges: the source index goes through mirror_index before reading.
+// Application: float sum, from j = 0 to taps − 1, from 0; horizontal pass, then vertical; float intermediate
+// between the passes, nothing is clamped before the final quantization.
 
-// Miroir par symétrie au demi-échantillon (le bord est répété), puis clamp (kernels.cu mirr) :
-// −1 → 0, n → n − 1.
+// Mirror by half-sample symmetry (the edge is repeated), then clamp (kernels.cu mirr): −1 → 0, n → n − 1.
 constexpr int mirror_index(int i, int n) {
   i = i < 0 ? -i - 1 : i;
   i = i >= n ? 2 * n - 1 - i : i;
@@ -86,27 +80,26 @@ constexpr int mirror_index(int i, int n) {
   return i >= n ? n - 1 : i;
 }
 
-// Décalage de la chroma, en pixels du plan source, ajouté à pos(i) (convention zimg).
+// Chroma offset, in source plane pixels, added to pos(i) (zimg convention).
 struct ChromaShift {
   double x = 0.0;
   double y = 0.0;
 };
 
-// 4:2:0 vers la grille de luma.
+// 4:2:0 to the luma grid.
 constexpr ChromaShift chroma_shift_up(Siting s) {
   return {.x = s == Siting::Center ? 0.0 : 0.25, .y = s == Siting::TopLeft ? 0.25 : 0.0};
 }
 
-// Grille de luma vers 4:2:0.
+// Luma grid to 4:2:0.
 constexpr ChromaShift chroma_shift_down(Siting s) {
   return {.x = s == Siting::Center ? 0.0 : -0.5, .y = s == Siting::TopLeft ? -0.5 : 0.0};
 }
 
-// Ingestion 4:2:0 : la chroma brute (unités du conteneur) passe en horizontal puis en vertical,
-// puis la matrice s'applique pixel par pixel (k_uv_h, k_v_f32, k_pre_combine).
-// Sortie 4:2:0 : la matrice s'applique pixel par pixel, Y est quantifié aussitôt, Cb et Cr
-// normalisés passent en horizontal puis en vertical, puis se quantifient (k_post_matrix,
-// k_h_f32, k_uv_v_store). 4:4:4 : matrice seule, sans rééchantillonnage.
+// 4:2:0 ingestion: the raw chroma (container units) goes horizontally then vertically, then the matrix
+// applies pixel by pixel (k_uv_h, k_v_f32, k_pre_combine). 4:2:0 output: the matrix applies pixel by pixel, Y
+// is quantized right away, normalized Cb and Cr go horizontally then vertically, then are quantized
+// (k_post_matrix, k_h_f32, k_uv_v_store). 4:4:4: matrix only, without resampling.
 inline constexpr Filter kChainChromaFilter = Filter::Spline36;
 
 }  // namespace kirari::kernels

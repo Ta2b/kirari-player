@@ -1,6 +1,6 @@
 #version 450
-// Warp et mélange écrits directement dans le slot du ring (KernelOps::warp_blend_ring) : les codes que
-// write_ring écrirait du tenseur de warp_blend.comp, sans le tenseur ni sa relecture. Corps : warp_blend.glsl.
+// Warp and blend written directly into the ring slot (KernelOps::warp_blend_ring): the codes write_ring would
+// write from warp_blend.comp's tensor, without the tensor or reading it back. Body: warp_blend.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #define KIRARI_WARP_RING 1

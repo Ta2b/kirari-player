@@ -1,13 +1,13 @@
-// Ouvre une région où a × b + c ne se contracte pas en FMA : les formules inline de spec/ s'évaluent
-// dans le fichier qui les inclut, avec ses options ; la région rend leurs arrondis ceux écrits ici sans
-// imposer -ffp-contract=off au reste du lecteur (P5.22). Se referme par fp_off_end.h. Pas de garde :
-// chaque en-tête de spec/ l'inclut une fois. MSVC ne contracte pas en /fp:precise. Rien sous GCC (B50-06) :
-// `#pragma GCC optimize` donne aux fonctions un attribut d'optimisation que celui de leurs appelants hors de
-// kernels n'a pas, et GCC refuse alors de les inliner ; kernels et les tests (kirari_add_unit_tests) se
-// compilent avec -ffp-contract=off, et le reste du lecteur n'a pas besoin des arrondis du contrat au bit
-// près. NOLINTBEGIN(llvm-header-guard)
+// Opens a region where a × b + c is not contracted into an FMA: the inline formulas of spec/ are evaluated in
+// the file that includes them, with its options; the region makes their roundings those written here without
+// imposing -ffp-contract=off on the rest of the player. Closed by fp_off_end.h. No guard: each spec/ header
+// includes it once. MSVC does not contract under /fp:precise. Nothing under GCC: `#pragma GCC optimize` gives
+// the functions an optimization attribute that their callers outside kernels do not have, and GCC then
+// refuses to inline them; kernels and the tests (kirari_add_unit_tests) are compiled with -ffp-contract=off,
+// and the rest of the player does not need the contract's roundings to the bit.
+// NOLINTBEGIN(llvm-header-guard)
 #if defined(__CUDACC__)
-// nvcc : les ports CUDA suivent leurs propres réglages.
+// nvcc: the CUDA ports follow their own settings.
 #elif defined(__clang__)
 #pragma float_control(push)
 #pragma clang fp contract(off)

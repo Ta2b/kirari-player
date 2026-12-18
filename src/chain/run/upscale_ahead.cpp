@@ -77,7 +77,7 @@ std::expected<gpu::PairScores, Refusal> UpscaleStage::pair_scores() {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   if (auto taken = std::exchange(ahead_taken_, std::nullopt);
       taken && previous_ && taken->first == previous_->id)
-    return taken->second;  // Smooth : relues en avance
+    return taken->second;  // Smooth: read back ahead
   const std::uint64_t ticket = std::exchange(ahead_.ticket, 0);
   if (ticket != 0 && previous_ && ahead_.left == previous_->id) {
     if (auto taken = ops.scores_take(ticket)) return taken;
@@ -122,7 +122,7 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   if (!ticket) {
     if (ticket.error().code != RefusalCode::FormatUnsupported)
       return std::unexpected(std::move(ticket.error()));
-    ahead_scores_ = false;  // l'ingestion en avance sert encore
+    ahead_scores_ = false;  // the ingestion ahead still serves
     return {};
   }
   ahead_.ticket = *ticket;

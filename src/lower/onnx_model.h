@@ -33,7 +33,7 @@ struct Tensor {
   std::vector<std::int64_t> ints;
 };
 
-// Valeurs de AttributeProto.AttributeType.
+// Values of AttributeProto.AttributeType.
 enum class AttributeType : std::uint8_t {
   Undefined = 0,
   Float = 1,

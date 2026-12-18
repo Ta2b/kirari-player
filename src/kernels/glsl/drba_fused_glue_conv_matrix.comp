@@ -1,14 +1,14 @@
 #version 450
-// DistilDRBA fusionné, la première Conv du bloc 2 (3 × 3, pas 2, marge 1, 112 → 48 canaux, biais, LeakyRelu)
-// sur X_2 calculé à la volée, par matrices coopératives de 16 × 16 × 16 : le pendant de conv_glue du backend
-// CUDA (gpu/nvidia/nets/drba/tail.cuh, chemin chaud). X_2 n'est jamais écrit. Ses 48 premiers canaux (images
-// et encodages réduits) ne changent pas d'un instant à l'autre de la même paire : leurs sommes, biais compris,
-// sont gardées en float d'un appel à l'autre (COLD = 1 les calcule et les écrit, COLD = 0 les relit), comme
-// conv_with_cache. Les 64 suivants (canaux 48 à 108 de X_2, puis trois zéros) sont ceux de
-// drba_fused_glue.comp, aux mêmes arrondis. Sommes en float (la porte stricte de DistilDRBA), arrondi FP16
-// du résultat puis LeakyRelu ; sortie en Nhwc16, l'entrée de la suite du bloc (net/head_split.h, drop_head).
-// Par ligne de sortie, par prise (ky, kx) et par tranche de 16 canaux, un produit de 16 points de X_2 (A, lus
-// dans la tuile en mémoire partagée) par les poids de la prise (B, trois tuiles de 16 sorties).
+// Fused DistilDRBA, the first Conv of block 2 (3 × 3, stride 2, pad 1, 112 → 48 channels, bias, LeakyRelu) on
+// X_2 computed on the fly, with 16 × 16 × 16 cooperative matrices: the counterpart of conv_glue in the CUDA
+// backend (gpu/nvidia/nets/drba/tail.cuh, hot path). X_2 is never written. Its first 48 channels (downscaled
+// images and encodings) do not change from one instant to the next of the same pair: their sums, bias
+// included, are kept in float from one call to the next (COLD = 1 computes and writes them, COLD = 0 reads
+// them back), like conv_with_cache. The following 64 (channels 48 to 108 of X_2, then three zeros) are those
+// of drba_fused_glue.comp, with the same roundings. Sums in float (DistilDRBA's strict gate), FP16 rounding
+// of the result then LeakyRelu; output in Nhwc16, the input of the rest of the block (net/head_split.h,
+// drop_head). Per output row, per tap (ky, kx) and per slice of 16 channels, a product of 16 points of X_2
+// (A, read from the tile in shared memory) by the tap's weights (B, three tiles of 16 outputs).
 #extension GL_KHR_cooperative_matrix : require
 #extension GL_KHR_memory_scope_semantics : require
 #extension GL_KHR_shader_subgroup_basic : require
@@ -18,21 +18,21 @@
 #include "tensor.glsl"
 #include "rife_fused.glsl"
 
-// Sous-groupes de 32 invocations exigés par l'hôte : quatre par groupe, un par ligne de sortie.
+// Subgroups of 32 invocations required by the host: four per group, one per output row.
 layout(local_size_x = 128) in;
 
 layout(constant_id = 0) const uint COLD = 0;
 
-layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;            // Y_1 : 52 plans
-layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // plan 6 : tau / 2
-// X_2 en plans : 0-56 (pre et l'encodeur) et 95 (le temps, pre) seulement.
+layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;            // Y_1: 52 planes
+layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // plane 6: tau / 2
+// X_2 in planes: 0-56 (pre and the encoder) and 95 (the time, pre) only.
 layout(std430, binding = 2) readonly buffer X { KIRARI_TENSOR v[]; } x;
-// Les sommes des 48 canaux fixes, biais compris : [ligne de sortie][colonne, au pas pc.cache_width][48].
+// The sums of the 48 fixed channels, bias included: [output row][column, with stride pc.cache_width][48].
 layout(std430, binding = 3) buffer Cache { float v[]; } cache;
-layout(std430, binding = 4) writeonly buffer Out { uvec4 v[]; } head;  // 48 canaux : 6 × 16 octets par pixel
-// B : [prise ky·3 + kx][canal de X_2, 112][sortie, 48] en float16 (drba_glue_conv_matrix).
+layout(std430, binding = 4) writeonly buffer Out { uvec4 v[]; } head;  // 48 channels: 6 × 16 bytes per pixel
+// B: [tap ky·3 + kx][channel of X_2, 112][output, 48] in float16 (drba_glue_conv_matrix).
 layout(std430, binding = 5) readonly buffer Weights { float16_t w[]; } weights;
-// Les 48 biais répétés sur 16 lignes (le départ des sommes), puis la pente négative de la LeakyRelu.
+// The 48 biases repeated over 16 rows (the starting sums), then the LeakyRelu's negative slope.
 layout(std430, binding = 6) readonly buffer Bias { float v[]; } bias;
 
 #define DRBA_Y(i) y.v[i]
@@ -43,28 +43,28 @@ layout(push_constant) uniform Push {
   uint width;
   uint full_height;
   uint full_width;
-  uint cache_width;  // colonnes de sortie arrondies à 16
+  uint cache_width;  // output columns rounded to 16
 } pc;
 
 const uint kCout = 48u;
 const uint kCin = 112u;
-// Sorties par groupe : 16 × 4 ; la tuile d'entrée en fait 33 × 9 points.
+// Outputs per group: 16 × 4; the input tile makes 33 × 9 points of it.
 const uint kTW = 16u;
 const uint kTH = 4u;
 const uint kIC = 2u * kTW + 1u;
 const uint kIR = 2u * kTH + 1u;
 const uint kCells = kIR * kIC;
-const uint kOdd = kTW + 1u;  // la place de la première colonne impaire dans une rangée
-// Une tranche de 16 canaux en 8 paires FP16 par point, complétée de 4 mots : le pas de 48 octets range les
-// huit lignes d'un chargement de matrice sur des banques distinctes, et reste un multiple de 16 octets.
+const uint kOdd = kTW + 1u;  // the place of the first odd column in a row
+// A slice of 16 channels in 8 FP16 pairs per point, padded with 4 words: the 48-byte stride puts the eight
+// rows of a matrix load on distinct banks, and stays a multiple of 16 bytes.
 const uint WS = 12u;
-const uint kOutWords = kCout / 2u;  // la sortie d'un pixel dans la tuile, en paires FP16
+const uint kOutWords = kCout / 2u;  // a pixel's output in the tile, in FP16 pairs
 
-// Rangée par parité de colonne (les paires, puis les impaires) : les 16 points que lit une prise (colonnes
-// 2i + kx) se suivent, au pas d'un point.
+// Stored by column parity (the even ones, then the odd ones): the 16 points a tap reads (columns 2i + kx)
+// follow each other, one point apart.
 shared uint tile[kCells * WS];
-// Par point de la tuile : le flot doublé (quatre FP16) et les deux appuis du warp, le point de départ
-// (y0 · w + x0, bit 30 si x1 ≠ x0, bit 31 si y1 ≠ y0) et les fractions.
+// Per tile point: the doubled flow (four FP16) and the two taps of the warp, the starting point (y0 · w + x0,
+// bit 30 if x1 ≠ x0, bit 31 if y1 ≠ y0) and the fractions.
 shared uvec2 flows[kCells];
 shared uint anchors[2u * kCells];
 shared vec2 fractions[2u * kCells];
@@ -81,7 +81,7 @@ float lerp_z(uint c, DrbaEnlarge e, uint zh, uint zw) {
   return rounded(mix4(a, b, d, f, e.wx, e.wy));
 }
 
-// Le plan p de X_2 échantillonné par l'appui n du point i de la tuile.
+// Plane p of X_2 sampled by tap n of tile point i.
 float x_tap(uint p, uint n, uint i) {
   const uint anchor = anchors[n * kCells + i];
   const uint i00 = p * pc.height * pc.width + (anchor & 0x3FFFFFFFu);
@@ -92,10 +92,10 @@ float x_tap(uint p, uint n, uint i) {
   return mix4(float(x.v[i00]), float(x.v[i01]), float(x.v[i10]), float(x.v[i11]), f.x, f.y);
 }
 
-// --- Les points de la tuile ---
+// --- The tile's points ---
 
-// Le flot du bloc 1 agrandi ×2 (valeurs doublées) en chaque point, et les appuis qu'il donne : n = 0 l'image 1
-// et f1 avec le flot 0-1, n = 1 le côté choisi avec le flot 2-3.
+// Block 1's flow upscaled ×2 (doubled values) at each point, and the taps it gives: n = 0 image 1 and f1 with
+// flow 0-1, n = 1 the chosen side with flow 2-3.
 void set_flows(int x0, int y0) {
   const uint zh = pc.height / 2u;
   const uint zw = pc.width / 2u;
@@ -116,9 +116,9 @@ void set_flows(int x0, int y0) {
   }
 }
 
-// Le canal c de X_2 au point i de la tuile (o dans les plans), c connu à la compilation une fois fill
-// déroulé : 0-56 et 95 lus dans les plans, 57-62 et 63-94 les warps des images et des encodages (n = 0 puis
-// 1), 96-104 le masque et les attributs agrandis, 105-108 le flot, 109-111 nuls.
+// Channel c of X_2 at tile point i (o in the planes), c known at compile time once fill is unrolled: 0-56 and
+// 95 read from the planes, 57-62 and 63-94 the warps of the images and encodings (n = 0 then 1), 96-104 the
+// upscaled mask and attributes, 105-108 the flow, 109-111 zero.
 float channel(uint c, uint i, uint o, uint image1, uint encoding1, DrbaEnlarge e, uint zh, uint zw) {
   const uint plane = pc.height * pc.width;
   if (c < 57u || c == 95u) return float(x.v[c * plane + o]);
@@ -134,8 +134,8 @@ float channel(uint c, uint i, uint o, uint image1, uint encoding1, DrbaEnlarge e
   return 0.0;
 }
 
-// La tranche des canaux base à base + 15 de X_2 sur toute la tuile, arrondie au float16 comme les plans de
-// drba_fused_glue ; nulle hors de l'image (la marge de la Conv).
+// The slice of channels base to base + 15 of X_2 over the whole tile, rounded to float16 like the planes of
+// drba_fused_glue; zero outside the image (the Conv's pad).
 void fill(uint base, int x0, int y0, bool before) {
   const uint zh = pc.height / 2u;
   const uint zw = pc.width / 2u;
@@ -163,7 +163,7 @@ void fill(uint base, int x0, int y0, bool before) {
   }
 }
 
-// --- La Conv ---
+// --- The Conv ---
 
 void main() {
   const int x0 = int(gl_WorkGroupID.x * kTW) * 2 - 1;
@@ -184,7 +184,7 @@ void main() {
   set_flows(x0, y0);
   const uint first = COLD == 1u ? 0u : 3u;
   for (uint q = first; q < kCin / 16u; ++q) {
-    // La tranche précédente n'est plus lue (et, à la première, les appuis sont posés).
+    // The previous slice is no longer read (and, at the first, the taps are set).
     barrier();
     switch (q) {
       case 0u: fill(0u, x0, y0, before); break;
@@ -210,7 +210,7 @@ void main() {
           acc[j] = coopMatMulAdd(a, b, acc[j]);
         }
       }
-      // Les sommes des canaux fixes, gardées pour les autres instants de la paire.
+      // The sums of the fixed channels, kept for the other instants of the pair.
       if (COLD == 1u && q == 2u) {
         [[unroll]] for (uint j = 0u; j < 3u; ++j)
           coopMatStore(acc[j], cache.v, cached + 16u * j, kCout, gl_CooperativeMatrixLayoutRowMajor);
@@ -218,8 +218,8 @@ void main() {
     }
   }
 
-  // Plafonnées comme to_half (C49-01), arrondies en FP16 comme le résultat de la Conv, puis la LeakyRelu
-  // (net_conv.glsl, finish), arrondie à son tour.
+  // Capped like to_half, rounded to FP16 like the Conv's result, then the LeakyRelu (net_conv.glsl, finish),
+  // rounded in turn.
   coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> out16[3];
   const float alpha = bias.v[16u * kCout];
   [[unroll]] for (uint j = 0u; j < 3u; ++j) {
@@ -230,7 +230,7 @@ void main() {
       if (r < 0.0) out16[j][e] = float16_t(r * alpha);
     }
   }
-  barrier();  // la tuile n'est plus lue : elle reçoit la sortie, 24 mots par pixel
+  barrier();  // the tile is no longer read: it receives the output, 24 words per pixel
   if (row < kTH) {
     [[unroll]] for (uint j = 0u; j < 3u; ++j)
       coopMatStore(out16[j], tile, row * kTW * kOutWords + 8u * j, kOutWords,
@@ -239,7 +239,7 @@ void main() {
   barrier();
   const uint oh = pc.height / 2u;
   const uint ow = pc.width / 2u;
-  const uint words = kCout / 8u;  // mots de 16 octets par pixel
+  const uint words = kCout / 8u;  // 16-byte words per pixel
   for (uint q = gl_LocalInvocationID.x; q < kTW * kTH * words; q += gl_WorkGroupSize.x) {
     const uint pixel = q / words;
     const uint w = q % words;

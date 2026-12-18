@@ -1,5 +1,5 @@
-// kirari_kernels_glsl <fichier> : écrit l'en-tête GLSL des constantes de kernels/spec.h.
-// Outil de construction ; il ne part dans aucun binaire livré.
+// kirari_kernels_glsl <file>: writes the GLSL header of the kernels/spec.h constants. A build tool; it goes
+// into no shipped binary.
 #include <cstddef>
 #include <cstdio>
 #include <exception>

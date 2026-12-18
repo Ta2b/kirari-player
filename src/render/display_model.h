@@ -48,7 +48,7 @@ struct DisplayContract {
   double reference_nits = kContentReferenceNits;  // the compositor's reference white
   double panel_peak_nits = 1000.0;                // panel peak, displayed cd/m²
   std::array<double, 5> abl{};                    // L_max at the kAblAreas areas, displayed cd/m²
-  std::optional<Chromaticities> primaries;        // de l'EDID ; rien : inconnues
+  std::optional<Chromaticities> primaries;        // from the EDID; nothing: unknown
   double min_nits = 0.0;                          // announced black, displayed cd/m²
   bool oled = false;
   bool from_compositor = false;  // the reference and the peak read from the compositor (KDE), not assumed

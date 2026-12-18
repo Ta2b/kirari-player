@@ -21,10 +21,10 @@ kirari_add_unit_tests(kernels
     warp_test.cpp
     warp_pan_test.cpp)
 
-# Les tests évaluent les formules constexpr de spec.h avec les arrondis de la référence :
-# kirari_add_unit_tests leur donne -ffp-contract=off. Les ports FMA simulés appellent std::fma.
+# The tests evaluate the constexpr formulas of spec.h with the reference's roundings: kirari_add_unit_tests
+# gives them -ffp-contract=off. The simulated FMA ports call std::fma.
 
-# L'en-tête GLSL généré se compile avec glslc, trouvé quand le lecteur est construit.
+# The generated GLSL header is compiled with glslc, found when the player is built.
 if(KIRARI_GLSLC)
   add_test(NAME "kernels: l'en-tête GLSL de spec.h se compile avec glslc"
     COMMAND "${KIRARI_GLSLC}" -fshader-stage=compute -I "${KIRARI_KERNELS_GLSL_DIR}"

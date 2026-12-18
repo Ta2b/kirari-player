@@ -1,5 +1,4 @@
-// Repris de animejanai-inference-rtx@118c272 src/resample.h:53-84 (compute_filter de zimg),
-// src/kernels.cu:415-445 (passes) et src/pipeline_kernels.cu:34-50 (empreinte de Area).
+// CPU reference of separable resampling (contract: spec/resample.h).
 #include "kernels/ref/resample.h"
 
 #include <algorithm>
@@ -22,7 +21,7 @@ double kernel(Filter filter, double x) {
   return filter == Filter::Bilinear ? bilinear(x) : spline36(x);
 }
 
-// Spline36 et bilinéaire : compute_filter de zimg.
+// Spline36 and bilinear: zimg's compute_filter.
 Weights kernel_weights(int src, int dst, double shift, Filter filter) {
   const double scale = static_cast<double>(dst) / static_cast<double>(src);
   const double step = std::min(scale, 1.0);
@@ -45,7 +44,7 @@ Weights kernel_weights(int src, int dst, double shift, Filter filter) {
   return w;
 }
 
-// Area : recouvrement exact de l'empreinte [i src / dst, (i + 1) src / dst].
+// Area: exact overlap of the footprint [i src / dst, (i + 1) src / dst].
 Weights area_weights(int src, int dst) {
   const auto footprint = [src, dst](int i) { return static_cast<double>(i) * src / dst; };
   int taps = 1;
@@ -71,8 +70,8 @@ Weights area_weights(int src, int dst) {
   return w;
 }
 
-// Une table cohérente (ses champs sont publics) et faite pour ce plan : sans cela, une passe
-// lirait hors de la table.
+// A consistent table (its fields are public) and made for this plane: otherwise a pass would read outside the
+// table.
 Result<void> check_weights(const Weights& w, int src, std::string_view what) {
   if (!valid_plane_dimension(w.dst) || w.taps < 1 || w.start.size() != at(w.dst) ||
       w.w.size() != at(w.dst) * at(w.taps)) {

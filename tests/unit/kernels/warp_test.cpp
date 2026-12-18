@@ -15,7 +15,7 @@ using Catch::Matchers::WithinAbs;
 
 namespace {
 
-// Image dont chaque plan vaut x + offset : un déplacement horizontal se lit directement.
+// Image whose every plane is x + offset: a horizontal displacement reads directly.
 RgbImage ramp(int w, int h, float offset) {
   RgbImage image(w, h);
   for (PlaneF& p : image.planes) {
@@ -26,7 +26,7 @@ RgbImage ramp(int w, int h, float offset) {
   return image;
 }
 
-// Mouvement uniforme sur des plans pw × ph, fenêtre area ; hors fenêtre, des valeurs à ignorer.
+// Uniform motion on pw × ph planes, window area; outside the window, values to ignore.
 ref::Motion uniform_motion(int pw, int ph, Window area, float f0x, float f1x, float mask) {
   ref::Motion m{
       .flow = {PlaneF(pw, ph, 99.0F), PlaneF(pw, ph, 99.0F), PlaneF(pw, ph, 99.0F), PlaneF(pw, ph, 99.0F)},
@@ -54,10 +54,10 @@ TEST_CASE("warp : échantillon bilinéaire borné au plan", "[warp]") {
   CHECK(ref::sample(p, 2.0F, 1.0F) == 12.0F);
   CHECK(ref::sample(p, 1.5F, 0.0F) == 1.5F);
   CHECK(ref::sample(p, 1.5F, 0.5F) == 6.5F);
-  CHECK(ref::sample(p, -3.0F, 0.0F) == 0.0F);  // clamp à gauche
-  CHECK(ref::sample(p, 9.0F, 5.0F) == 13.0F);  // clamp en bas à droite
+  CHECK(ref::sample(p, -3.0F, 0.0F) == 0.0F);  // clamp on the left
+  CHECK(ref::sample(p, 9.0F, 5.0F) == 13.0F);  // clamp at the bottom right
   CHECK(ref::sample(p, std::numeric_limits<float>::quiet_NaN(), 1.0F) == 10.0F);
-  // Dans une fenêtre : coordonnées relatives à son coin, clamp à ses bords.
+  // In a window: coordinates relative to its corner, clamp at its edges.
   CHECK(ref::sample(p, Window{.x = 1, .y = 0, .width = 2, .height = 2}, 0.0F, 0.0F) == 1.0F);
   CHECK(ref::sample(p, Window{.x = 1, .y = 0, .width = 2, .height = 2}, 5.0F, 1.0F) == 12.0F);
 }
@@ -69,12 +69,12 @@ TEST_CASE("warp : un échantillon hors contrat est refusé, jamais lu hors du pl
         ErrorCode::ParameterOutOfRange);
   CHECK(ref::sample(p, Window{.x = 0, .y = 0, .width = 0, .height = 2}, 0.0F, 0.0F).error().code ==
         ErrorCode::ParameterOutOfRange);
-  // Une largeur géante ne déborde pas l'addition du test de la fenêtre.
+  // A giant width does not overflow the addition in the window check.
   CHECK(ref::sample(p, Window{.x = 2, .y = 0, .width = std::numeric_limits<int>::max(), .height = 1}, 0.0F,
                     0.0F)
             .error()
             .code == ErrorCode::ParameterOutOfRange);
-  // Un plan dont les données ne couvrent pas les dimensions annoncées.
+  // A plane whose data does not cover the announced dimensions.
   PlaneF hollow = p;
   hollow.data.pop_back();
   CHECK(ref::sample(hollow, 0.0F, 0.0F).error().code == ErrorCode::SizeMismatch);
@@ -93,13 +93,13 @@ TEST_CASE("warp : le masque choisit entre a et b", "[warp]") {
 }
 
 TEST_CASE("warp : déplacement arrière, bords en clamp", "[warp]") {
-  // f0x = +2 : le pixel x lit a en x + 2 ; au bord droit, a est relu en 15.
+  // f0x = +2: pixel x reads a at x + 2; at the right edge, a is read at 15.
   const auto out = ref::warp_blend(ramp(16, 4, 0.0F), ramp(16, 4, 0.0F),
                                    uniform_motion(16, 4, {0, 0, 16, 4}, 2.0F, 0.0F, 1.0F));
   REQUIRE(out);
   CHECK(out->planes[0].at(3, 1) == 5.0F);
   CHECK(out->planes[0].at(14, 1) == 15.0F);
-  // Demi-pixel : lecture bilinéaire.
+  // Half a pixel: bilinear read.
   const auto half = ref::warp_blend(ramp(16, 4, 0.0F), ramp(16, 4, 0.0F),
                                     uniform_motion(16, 4, {0, 0, 16, 4}, 0.5F, 0.0F, 1.0F));
   REQUIRE(half);
@@ -107,7 +107,7 @@ TEST_CASE("warp : déplacement arrière, bords en clamp", "[warp]") {
 }
 
 TEST_CASE("warp : Catmull-Rom passe par les points, rend une rampe, borne un bord net", "[warp]") {
-  // Une rampe douce dans [0, 1] : la cubique la rend exactement, au demi-pixel comme au point entier.
+  // A smooth ramp in [0, 1]: the cubic returns it exactly, at the half pixel as at the integer point.
   RgbImage soft(16, 4, 0.0F);
   for (auto& plane : soft.planes) {
     for (int y = 0; y < 4; ++y) {
@@ -121,7 +121,7 @@ TEST_CASE("warp : Catmull-Rom passe par les points, rend une rampe, borne un bor
     REQUIRE(out);
     CHECK_THAT(out->planes[0].at(6, 1), WithinAbs(0.05 * (6.0 + shift), 1e-6));
   }
-  // Un bord net de 0 à 1 : le dépassement de la cubique (−1/16 au demi-pixel) est coupé à [0, 1].
+  // A sharp edge from 0 to 1: the cubic's overshoot (−1/16 at the half pixel) is cut to [0, 1].
   RgbImage edge(16, 4, 0.0F);
   for (auto& plane : edge.planes) {
     for (int y = 0; y < 4; ++y) {
@@ -132,15 +132,15 @@ TEST_CASE("warp : Catmull-Rom passe par les points, rend une rampe, borne un bor
   half.warp = RifeWarp::CatmullRom;
   const auto cut = ref::warp_blend(edge, edge, half);
   REQUIRE(cut);
-  CHECK(cut->planes[0].at(6, 0) == 0.0F);  // 6,5 : −1/16 sans la borne
-  CHECK(cut->planes[0].at(8, 0) == 1.0F);  // 8,5 : 1 + 1/16 sans la borne
+  CHECK(cut->planes[0].at(6, 0) == 0.0F);  // 6.5: −1/16 without the clamp
+  CHECK(cut->planes[0].at(8, 0) == 1.0F);  // 8.5: 1 + 1/16 without the clamp
   CHECK_THAT(cut->planes[0].at(7, 0), WithinAbs(0.5, 1e-6));
 }
 
 TEST_CASE("warp : Catmull-Rom garde les sur-blancs et les négatifs de la source (C50-08)", "[warp]") {
-  // Un bord net de 0,2 à 1,3 (un rouge saturé ou un titre à sur-blancs) : la sortie reste entre le minimum et
-  // le maximum des quatre points centraux, donc elle dépasse 1 là où la source dépasse 1 ; le ringing hors du
-  // bord est coupé.
+  // A sharp edge from 0.2 to 1.3 (a saturated red or a title with super-whites): the output stays between the
+  // minimum and maximum of the four central points, so it exceeds 1 where the source exceeds 1; the ringing
+  // outside the edge is cut.
   for (const auto& [low, high] : {std::pair{0.2F, 1.3F}, std::pair{-0.3F, 0.6F}}) {
     RgbImage edge(16, 4, low);
     for (auto& plane : edge.planes) {
@@ -152,9 +152,9 @@ TEST_CASE("warp : Catmull-Rom garde les sur-blancs et les négatifs de la source
     half.warp = RifeWarp::CatmullRom;
     const auto out = ref::warp_blend(edge, edge, half);
     REQUIRE(out);
-    CHECK(out->planes[0].at(6, 0) == low);   // 6,5 : sous le plancher des quatre points sans la borne locale
-    CHECK(out->planes[0].at(8, 0) == high);  // 8,5 : au-dessus du plafond de la source, rendu tel quel
-    // Les points entiers restent exacts, sur-blancs compris.
+    CHECK(out->planes[0].at(6, 0) == low);   // 6.5: under the four points' floor without the local clamp
+    CHECK(out->planes[0].at(8, 0) == high);  // 8.5: above the source's ceiling, returned as is
+    // Integer points stay exact, super-whites included.
     ref::Motion still = uniform_motion(16, 4, {0, 0, 16, 4}, 0.0F, 0.0F, 1.0F);
     still.warp = RifeWarp::CatmullRom;
     const auto same = ref::warp_blend(edge, edge, still);
@@ -164,7 +164,7 @@ TEST_CASE("warp : Catmull-Rom garde les sur-blancs et les négatifs de la source
 }
 
 TEST_CASE("warp : mouvement estimé sur une fenêtre plus petite, mis à l'échelle", "[warp]") {
-  // Image 16 × 8, mouvement 8 × 4 dans des plans 12 × 8 remplis : 1 px de fenêtre = 2 px d'image.
+  // 16 × 8 image, 8 × 4 motion in padded 12 × 8 planes: 1 window px = 2 image px.
   const ref::Motion motion =
       uniform_motion(12, 8, {.x = 2, .y = 2, .width = 8, .height = 4}, 1.0F, 0.0F, 1.0F);
   const auto out = ref::warp_blend(ramp(16, 8, 0.0F), ramp(16, 8, 0.0F), motion);
@@ -172,22 +172,22 @@ TEST_CASE("warp : mouvement estimé sur une fenêtre plus petite, mis à l'éche
   CHECK(out->planes[0].at(4, 3) == 6.0F);
   const auto peak = ref::flow_max(motion);
   REQUIRE(peak);
-  CHECK(*peak == 1.0F);  // les 99 hors de la fenêtre ne comptent pas
+  CHECK(*peak == 1.0F);  // the 99 outside the window do not count
 }
 
 TEST_CASE("warp : le mouvement maximal est un percentile, un point aberrant ne le fait pas monter",
           "[warp]") {
   ref::Motion motion = uniform_motion(64, 32, {0, 0, 64, 32}, 3.0F, 0.0F, 0.5F);  // 2048 points
-  motion.flow[0].at(10, 10) = 50.0F;                                              // un seul aberrant
+  motion.flow[0].at(10, 10) = 50.0F;                                              // a single outlier
   const auto calm = ref::flow_max(motion);
   REQUIRE(calm);
   CHECK(*calm == 3.0F);
-  // Dix points sur 2048 (> 0,1 %) : ce n'est plus un aberrant.
+  // Ten points out of 2048 (> 0.1 %): no longer an outlier.
   for (int x = 0; x < 10; ++x) motion.flow[0].at(x, 20) = 50.0F;
   const auto moving = ref::flow_max(motion);
   REQUIRE(moving);
   CHECK(*moving == 50.0F);
-  motion.flow[0].at(0, 0) = 1000.0F;  // au-delà de la dernière case : bord de la dernière
+  motion.flow[0].at(0, 0) = 1000.0F;  // beyond the last bin: edge of the last one
   CHECK(*ref::flow_max(motion) == 50.0F);
   CHECK(flow_bin(1000.0F) == kFlowBins - 1);
 }
@@ -202,8 +202,8 @@ TEST_CASE("warp : à t = 1/2, warp_blend_at égale warp_blend", "[warp]") {
 }
 
 TEST_CASE("warp : un instant quelconque suit la ligne droite du mouvement", "[warp]") {
-  // Le contenu avance de D = 4 px de a vers b : b(x) = a(x − 4). Au milieu, RIFE estime
-  // f0 = −2 et f1 = +2. À l'instant t, l'image attendue est a(x − tD), quel que soit le masque.
+  // The content moves by D = 4 px from a to b: b(x) = a(x − 4). At the middle, RIFE estimates f0 = −2 and f1
+  // = +2. At instant t, the expected image is a(x − tD), whatever the mask.
   const float t = GENERATE(0.25F, 0.75F);
   const ref::Motion motion = uniform_motion(32, 4, {0, 0, 32, 4}, -2.0F, 2.0F, 0.5F);
   const auto out = ref::warp_blend_at(ramp(32, 4, 0.0F), ramp(32, 4, -4.0F), motion, t);
@@ -212,7 +212,7 @@ TEST_CASE("warp : un instant quelconque suit la ligne droite du mouvement", "[wa
 }
 
 TEST_CASE("warp : la loi de mélange ajustée sur RIFE", "[warp][parity]") {
-  // Sans mouvement : sortie = a m + b (1 − m), logit(m) = A logit(mm) + B ln((1 − t)/t) + C.
+  // Without motion: output = a m + b (1 − m), logit(m) = A logit(mm) + B ln((1 − t)/t) + C.
   const float t = 0.25F;
   const float mm = 0.4F;
   const ref::Motion motion = uniform_motion(8, 4, {0, 0, 8, 4}, 0.0F, 0.0F, mm);
@@ -220,7 +220,7 @@ TEST_CASE("warp : la loi de mélange ajustée sur RIFE", "[warp][parity]") {
   REQUIRE(out);
   const double z = std::log(0.4 / 0.6) + 2.591 * std::log(3.0);
   CHECK_THAT(out->planes[0].at(4, 2), WithinAbs(1.0 / (1.0 + std::exp(-z)), 1e-6));
-  // Un masque saturé est borné à ε avant le logit.
+  // A saturated mask is clamped to ε before the logit.
   const auto saturated = ref::warp_blend_at(RgbImage(8, 4, 1.0F), RgbImage(8, 4, 0.0F),
                                             uniform_motion(8, 4, {0, 0, 8, 4}, 0.0F, 0.0F, 1.0F), t);
   REQUIRE(saturated);
@@ -228,7 +228,7 @@ TEST_CASE("warp : la loi de mélange ajustée sur RIFE", "[warp][parity]") {
   CHECK(saturated->planes[0].at(0, 0) < 1.0F);
 }
 
-// B50-01 : la loi rend le masque de RIFE au milieu de la paire, et sans saut juste avant.
+// The law returns RIFE's mask at the middle of the pair, and without a jump just before.
 TEST_CASE("warp : la loi de mélange est l'identité à t = 1/2", "[warp]") {
   const RgbImage a(8, 4, 1.0F);
   const RgbImage b(8, 4, 0.0F);
@@ -238,7 +238,7 @@ TEST_CASE("warp : la loi de mélange est l'identité à t = 1/2", "[warp]") {
   REQUIRE(mid);
   REQUIRE(near);
   CHECK_THAT(near->planes[0].at(4, 2), WithinAbs(mid->planes[0].at(4, 2), 0.01));
-  // Garder les poses, mouvement régulier (la paire précédente comme celle-ci) : le masque tel quel à 1/2.
+  // Keep poses, regular motion (the previous pair like this one): the mask as is at 1/2.
   const ref::Motion still = uniform_motion(8, 4, {0, 0, 8, 4}, 0.0F, 0.0F, 0.9F);
   const auto plain = ref::warp_blend(a, b, still);
   const auto poses = ref::warp_blend_poses(a, b, still, &still, 0.5F);
@@ -247,7 +247,7 @@ TEST_CASE("warp : la loi de mélange est l'identité à t = 1/2", "[warp]") {
   CHECK_THAT(poses->planes[0].at(4, 2), WithinAbs(plain->planes[0].at(4, 2), 1e-6));
 }
 
-// B50-02 : échanger a et b, t et 1 − t, et le masque rend le poids complémentaire ; un masque franc le reste.
+// Swapping a and b, t and 1 − t, and the mask returns the complementary weight; a clear-cut mask stays so.
 TEST_CASE("warp : la loi de mélange est symétrique et garde un masque franc", "[warp]") {
   const RgbImage a(8, 4, 1.0F);
   const RgbImage b(8, 4, 0.0F);
@@ -259,11 +259,12 @@ TEST_CASE("warp : la loi de mélange est symétrique et garde un masque franc", 
     REQUIRE(back);
     CHECK_THAT(fwd->planes[0].at(4, 2), WithinAbs(1.0F - back->planes[0].at(4, 2), 1e-5));
   }
-  // RIFE donne le pixel à b (masque 0,05, ce que a montre a disparu) : à t = 1/3, a n'y revient pas à moitié.
+  // RIFE gives the pixel to b (mask 0.05, what a shows has disappeared): at t = 1/3, a does not come back
+  // halfway.
   const auto gone =
       ref::warp_blend_at(a, b, uniform_motion(8, 4, {0, 0, 8, 4}, 0.0F, 0.0F, 0.05F), 1.0F / 3.0F);
   REQUIRE(gone);
-  CHECK(gone->planes[0].at(4, 2) < 0.3F);  // 0,24 ; l'ancienne loi rendait 0,76
+  CHECK(gone->planes[0].at(4, 2) < 0.3F);  // 0.24; the former law returned 0.76
 }
 
 TEST_CASE("warp : seuil d'une seule passe RIFE par paire", "[warp]") {
@@ -287,8 +288,7 @@ TEST_CASE("warp : les entrées hors contrat sont refusées", "[warp]") {
   CHECK(ref::flow_max(uneven).error().code == ErrorCode::SizeMismatch);
 }
 
-// Garder les poses (spec/poses.h) : b est a décalée de 6 pixels vers la droite, mouvement de la
-// paire uniforme (f0 = −3, f1 = +3).
+// Keep poses (spec/poses.h): b is a shifted 6 pixels to the right, uniform pair motion (f0 = −3, f1 = +3).
 TEST_CASE("poses : un mouvement régulier garde l'instant de warp_blend_at", "[warp][poses]") {
   const RgbImage a = ramp(32, 4, 0.0F);
   const RgbImage b = ramp(32, 4, -6.0F);
@@ -318,7 +318,7 @@ TEST_CASE("poses : après une paire tenue, la pose tient jusqu'au milieu puis pa
 }
 
 TEST_CASE("poses : un personnage en deux sur un fond en uns", "[warp][poses]") {
-  // Paire précédente : la moitié gauche (le fond) bougeait déjà de 6, la droite (le personnage) non.
+  // Previous pair: the left half (the background) was already moving by 6, the right (the character) was not.
   const RgbImage a = ramp(64, 4, 0.0F);
   const RgbImage b = ramp(64, 4, -6.0F);
   const ref::Motion motion = uniform_motion(64, 4, {0, 0, 64, 4}, -3.0F, 3.0F, 0.5F);
@@ -352,9 +352,8 @@ TEST_CASE("poses : instant et mouvements hors contrat refusés", "[warp][poses]"
 }
 
 TEST_CASE("warp : une grille de pas inégaux déplace chaque axe à son pas", "[warp]") {
-  // Image 48 × 32 et grille 24 × 8 : pas 2 en x, 4 en y. Un flot de 0,25 maille vers le bas, a et b
-  // pareils : chaque pixel lit la rampe verticale un pixel plus bas (0,25 × 4), à mi-chemin si le pas de x
-  // servait en y.
+  // 48 × 32 image and 24 × 8 grid: step 2 in x, 4 in y. A flow of 0.25 cell downward, a and b alike: each
+  // pixel reads the vertical ramp one pixel lower (0.25 × 4), halfway if the x step were used in y.
   RgbImage image(48, 32);
   for (PlaneF& p : image.planes) {
     for (int y = 0; y < 32; ++y) {

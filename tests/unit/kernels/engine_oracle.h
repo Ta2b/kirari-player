@@ -1,14 +1,11 @@
-// Oracle de parité : transcription littérale, en C++ scalaire, des noyaux de
-// animejanai-inference-rtx@118c272 :
-//   src/resample.h:31-129 (spline36, bilinear, compute, chroma_shifts, make_csp),
-//   src/kernels.cu:87-97 (mirr, quant), 101-165 (k_uv_h, k_v_f32, k_pre_combine),
-//   169-219 (k_rife_uv_h, k_rife_pre_combine), 221-313 (k_post_matrix, k_h_f32, k_uv_v_store,
-//   k_post444), 334-386 (k_pre444, k_pre444_pad), 632-644 (k_rife_consts),
-//   700-724 (k_scd_diff, terme par pixel), 927-949 (k_block_diff), 963-1096 (warp).
-// Les boucles gardent l'ordre, les types et les indices du CUDA ; un fil devient une itération,
-// la chroma reste entrelacée comme en NV12 et P010, les tenseurs fp16 sont des float.
-// La référence de src/kernels/ref/, restructurée, doit lui être égale au bit près
-// (parity_test.cpp). Ne pas « améliorer » ce fichier : il fixe le comportement du moteur.
+// Parity oracle: a literal transcription, in scalar C++, of the kernels of the original CUDA engine the
+// reference was built from: spline36, bilinear, compute, chroma_shifts, make_csp; mirr, quant; k_uv_h,
+// k_v_f32, k_pre_combine; k_rife_uv_h, k_rife_pre_combine; k_post_matrix, k_h_f32, k_uv_v_store, k_post444;
+// k_pre444, k_pre444_pad; k_rife_consts; k_scd_diff (per-pixel term), k_block_diff and the warp.
+// The loops keep the CUDA code's order, types and indices; a thread becomes an iteration, the chroma stays
+// interleaved as in NV12 and P010, the fp16 tensors are floats. The restructured reference in
+// src/kernels/ref/ must equal it bit for bit (parity_test.cpp). Do not "improve" this file: it pins down the
+// engine's behavior.
 #pragma once
 
 #include <algorithm>
@@ -144,7 +141,7 @@ inline float quant(float v, float qdiv, float qmax) {
   return std::fmin(std::fmax(std::rint(v / qdiv), 0.0f), qmax) * qdiv;
 }
 
-// Image 4:2:0 en mémoire : luma w × h, chroma entrelacée (w/2 couples) × h/2.
+// 4:2:0 image in memory: luma w × h, interleaved chroma (w/2 pairs) × h/2.
 struct frame420 {
   int w = 0, h = 0;
   std::vector<u16> y, uv;
@@ -157,7 +154,7 @@ inline void combine(float Y, float U, float V, const csp& c, float* r, float* g,
   *g = Y - (2.0f * c.kb * (1.0f - c.kb) * U + 2.0f * c.kr * (1.0f - c.kr) * V) / kg;
 }
 
-// k_v_f32 : passe verticale de N plans float.
+// k_v_f32: vertical pass over N float planes.
 inline std::vector<float> v_f32(const std::vector<float>& src, int w, int planes, const pass& py) {
   std::vector<float> dst(sz(planes) * sz(w) * sz(py.dst));
   for (int z = 0; z < planes; z++)
@@ -173,7 +170,7 @@ inline std::vector<float> v_f32(const std::vector<float>& src, int w, int planes
   return dst;
 }
 
-// aji_run_pre : k_uv_h, k_v_f32, k_pre_combine. Sortie NCHW avant __float2half.
+// run_pre: k_uv_h, k_v_f32, k_pre_combine. NCHW output before __float2half.
 inline std::vector<float> run_pre(const frame420& in, int siting, bool bilinear_filter, const csp& c) {
   const int w = in.w, h = in.h, cw = w >> 1, ch = h >> 1;
   double sx = 0.0, sy = 0.0;
@@ -209,7 +206,7 @@ inline std::vector<float> run_pre(const frame420& in, int siting, bool bilinear_
   return dst;
 }
 
-// aji_run_post : k_post_matrix, k_h_f32, k_uv_v_store. Entrée NCHW déjà relue de fp16.
+// run_post: k_post_matrix, k_h_f32, k_uv_v_store. NCHW input already read back from fp16.
 inline frame420 run_post(const std::vector<float>& src, int w, int h, bool p010, int siting,
                          bool bilinear_filter, const csp& c) {
   const int cw = w >> 1, ch = h >> 1;
@@ -255,7 +252,7 @@ inline frame420 run_post(const std::vector<float>& src, int w, int h, bool p010,
   return out;
 }
 
-// aji_run_rife_pre420 : la même ingestion sur l'image virtuellement remplie de noir studio.
+// run_rife_pre420: the same ingestion on the image virtually padded with studio black.
 inline std::vector<float> run_rife_pre420(const frame420& in, int pw, int ph, int left, int top, bool p010,
                                           const csp& c) {
   const int w = pw, h = ph, ch = h >> 1, cw = in.w / 2, source_ch = in.h / 2;
@@ -297,7 +294,7 @@ inline std::vector<float> run_rife_pre420(const frame420& in, int pw, int ph, in
   return dst;
 }
 
-// k_pre444_pad (left = top = 0 et pw = w : k_pre444). Plans Y, Cb, Cr de w × h.
+// k_pre444_pad (left = top = 0 and pw = w: k_pre444). Y, Cb, Cr planes of w × h.
 inline std::vector<float> run_pre444_pad(const std::vector<u16>& yp, const std::vector<u16>& cbp,
                                          const std::vector<u16>& crp, int w, int h, int pw, int ph, int left,
                                          int top, const csp& c) {
@@ -320,7 +317,7 @@ inline std::vector<float> run_pre444_pad(const std::vector<u16>& yp, const std::
   return dst;
 }
 
-// k_post444 (YUV444P16 : qdiv 1, qmax 65535). Sortie Y, Cb, Cr à la suite.
+// k_post444 (YUV444P16: qdiv 1, qmax 65535). Y, Cb, Cr output one after the other.
 inline std::vector<u16> run_post444(const std::vector<float>& src, int w, int h, const csp& c) {
   const std::size_t plane = sz(w) * sz(h);
   std::vector<u16> out(3 * plane);
@@ -336,7 +333,7 @@ inline std::vector<u16> run_post444(const std::vector<float>& src, int w, int h,
   return out;
 }
 
-// k_block_diff : bpp 1 pour NV12, 2 pour les conteneurs 16 bits. Blocs de 16 et non 32 (P3.23).
+// k_block_diff: bpp 1 for NV12, 2 for 16-bit containers. Blocks of 16 and not 32.
 inline unsigned block_diff(const std::vector<u16>& ya, const std::vector<u16>& yb, int w, int h, int bpp) {
   constexpr int kBlock = 16;
   unsigned dmax = 0;
@@ -355,7 +352,7 @@ inline unsigned block_diff(const std::vector<u16>& ya, const std::vector<u16>& y
   return dmax;
 }
 
-// k_scd_diff : chaque terme |a − b| × norm en float ; la somme, ici en double.
+// k_scd_diff: each term |a − b| × norm in float; the sum, here in double.
 inline double scd_sum(const std::vector<u16>& ya, const std::vector<u16>& yb, float norm) {
   double sum = 0.0;
   for (std::size_t i = 0; i < ya.size(); ++i) {
@@ -365,7 +362,7 @@ inline double scd_sum(const std::vector<u16>& ya, const std::vector<u16>& yb, fl
   return sum;
 }
 
-// sample_window ; sample_plane est la fenêtre (0, 0, w, h) d'un plan de pas w.
+// sample_window; sample_plane is the window (0, 0, w, h) of a plane of stride w.
 inline float sample_window(const float* p, int stride, int x0w, int y0w, int w, int h, float x, float y) {
   x = std::fmin(std::fmax(x, 0.0f), static_cast<float>(w - 1));
   y = std::fmin(std::fmax(y, 0.0f), static_cast<float>(h - 1));
@@ -379,9 +376,9 @@ inline float sample_window(const float* p, int stride, int x0w, int y0w, int w, 
   return top_row * (1.0f - fy) + bottom * fy;
 }
 
-// k_warp_blend_mid ; à t = 0,5, sa branche est exactement k_warp_blend.
-// a, b : NCHW w × h ; flow : 4 plans fpw × fph ; mask : 1 plan ; fenêtre (fx0, fy0, fw, fh).
-// law_a, law_b, law_c : la loi de mélange, celle du moteur par défaut ; le lecteur a la sienne (spec/warp.h).
+// k_warp_blend_mid; at t = 0.5, its branch is exactly k_warp_blend. a, b: NCHW w × h; flow: 4 fpw × fph
+// planes; mask: 1 plane; window (fx0, fy0, fw, fh). law_a, law_b, law_c: the blend law, the engine's by
+// default; the player has its own (spec/warp.h).
 inline std::vector<float> warp_blend_mid(const std::vector<float>& a, const std::vector<float>& b,
                                          const std::vector<float>& flow, const std::vector<float>& mask,
                                          int w, int h, int fpw, int fph, int fx0, int fy0, int fw, int fh,
@@ -431,7 +428,7 @@ inline std::vector<float> warp_blend_mid(const std::vector<float>& a, const std:
   return dst;
 }
 
-// k_rife_consts : grille et multiplicateurs, avant __float2half. Plans meshx, meshy, mulw, mulh.
+// k_rife_consts: grid and multipliers, before __float2half. Planes meshx, meshy, mulw, mulh.
 inline std::vector<float> rife_consts(int w, int h) {
   const std::size_t plane = sz(w) * sz(h);
   std::vector<float> out(4 * plane);

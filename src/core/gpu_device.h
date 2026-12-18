@@ -44,7 +44,7 @@ constexpr GpuVendor vendor_from_pci(std::uint32_t vendor_id) {
 // VkPhysicalDeviceIDProperties::deviceUUID, cuDeviceGetUuid, pl_gpu.uuid: identical byte for byte for the
 // same GPU, which links the CUDA or D3D11 device to the Vulkan device.
 using DeviceUuid = std::array<std::uint8_t, 16>;
-// Windows : LUID de l'adaptateur (VkPhysicalDeviceIDProperties::deviceLUID, DXGI).
+// Windows: LUID of the adapter (VkPhysicalDeviceIDProperties::deviceLUID, DXGI).
 using DeviceLuid = std::array<std::uint8_t, 8>;
 
 // Generic function pointer: PFN_vkGetInstanceProcAddr is stored in it through reinterpret_cast and must be
@@ -82,7 +82,7 @@ struct VulkanDevice {
   void* physical_device = nullptr;                // VkPhysicalDevice
   void* device = nullptr;                         // VkDevice
   VoidFunction get_instance_proc_addr = nullptr;  // PFN_vkGetInstanceProcAddr
-  std::uint32_t api_version = 0;                  // VK_MAKE_API_VERSION de l'instance
+  std::uint32_t api_version = 0;                  // VK_MAKE_API_VERSION of the instance
   std::vector<std::string> instance_extensions;   // enabled at creation
   std::vector<std::string> device_extensions;
   // Enabled VkPhysicalDeviceFeatures2 chain, owned by present for the lifetime of the device.

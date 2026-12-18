@@ -38,7 +38,7 @@ class FrameLatency {
     median_.store(*middle, std::memory_order_relaxed);
   }
 
-  // 0 : aucune mesure encore.
+  // 0: no measurement yet.
   std::int64_t us() const { return median_.load(std::memory_order_relaxed); }
 
  private:

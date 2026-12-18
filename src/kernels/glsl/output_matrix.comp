@@ -1,12 +1,9 @@
 #version 450
-// Sortie, passe de matrice : le tenseur RGB vers Y quantifié aussitôt ; en 4:2:0, Cb et Cr
-// normalisés vers deux plans float w × h (rééchantillonnés ensuite par resample_h puis
-// output_chroma_v) ; en 4:4:4, Cb et Cr quantifiés directement. Une invocation écrit un mot de
-// 32 bits de chaque plan : 4 échantillons de 8 bits ou 2 de 16 ; ceux au-delà de la largeur
-// valent 0 (bourrage du pas de ligne).
-// Contrat : kernels/spec/color.h ; référence : kernels/ref/color.cpp (rgb_to_yuv).
-// Repris de animejanai-inference-rtx@118c272 src/kernels.cu:221-242 (k_post_matrix) et
-// 286-313 (k_post444).
+// Output, matrix pass: the RGB tensor to Y, quantized right away; in 4:2:0, normalized Cb and Cr into two
+// float planes w × h (then resampled by resample_h and output_chroma_v); in 4:4:4, Cb and Cr quantized
+// directly. One invocation writes one 32-bit word of each plane: 4 8-bit samples or 2 16-bit ones; those
+// beyond the width are 0 (row stride padding). Contract: kernels/spec/color.h; reference:
+// kernels/ref/color.cpp (rgb_to_yuv).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
@@ -17,7 +14,7 @@ layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(std430, binding = 0) readonly buffer Rgb { KIRARI_TENSOR v[]; } rgb;
 layout(std430, binding = 1) writeonly buffer Frame { uint words[]; } frame;
-// 4:2:0 : Cb puis Cr normalisés, plans float w × h. 4:4:4 : lié mais jamais écrit.
+// 4:2:0: normalized Cb then Cr, float planes w × h. 4:4:4: bound but never written.
 layout(std430, binding = 2) writeonly buffer Chroma { float v[]; } chroma;
 
 layout(push_constant) uniform Push {

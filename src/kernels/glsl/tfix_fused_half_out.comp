@@ -1,7 +1,7 @@
 #version 450
-// TemporalFix fusionné en demi-taille : l'image de travail du milieu plus l'écart du réseau à son image moyennée,
-// agrandi ×2 (Resize linéaire demi-pixel). Portage de half_out_kernel
-// (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). Voir tfix_fused.glsl.
+// Fused TemporalFix at half size: the middle working image plus the network's difference to its averaged
+// image, upscaled ×2 (half-pixel linear Resize). Port of half_out_kernel
+// (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). See tfix_fused.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
 

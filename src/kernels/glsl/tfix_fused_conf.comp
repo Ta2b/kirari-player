@@ -1,15 +1,15 @@
 #version 450
-// TemporalFix fusionné, entrée de la tête de confiance (25 canaux au niveau 2) et masque moyenné : une tuile de
-// 16 × 16 points du niveau 2 par groupe, un appui par gl_WorkGroupID.z. Le flot du bloc 2 agrandi jusqu'à
-// l'image et l'appui déplacé par lui en mémoire partagée, puis le flou 5 × 5 réduit ×2. Portage de conf_kernel
-// (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). Voir tfix_fused.glsl.
+// Fused TemporalFix, input of the confidence head (25 channels at level 2) and averaged mask: one tile of 16
+// × 16 level-2 points per group, one tap per gl_WorkGroupID.z. Block 2's flow upscaled to the image and the
+// tap displaced by it in shared memory, then the 5 × 5 blur downscaled ×2. Port of conf_kernel
+// (gpu/nvidia/nets/tfix/tfix_blend_kernels.cu). See tfix_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// L'entrée de la tête rangée par pixel (kHwc, bit kHwcConf) : 32 canaux dont les 7 derniers à zéro.
+// The head's input stored per pixel (kHwc, bit kHwcConf): 32 channels of which the last 7 are zero.
 const bool kConfHwc = (kHwc & kHwcConf) != 0u;
 
 const int kTile = 16;
@@ -17,8 +17,8 @@ const int kLowSide = kTile + 4;
 const int kFullSide = 2 * kTile + 4;
 
 shared float low[kLowSide * kLowSide * 3];
-// Flot x, y, masque, appui déplacé (3) : six demis par cellule, en trois uint (packHalf2x16), arrondis en FP16
-// comme les __half du noyau CUDA, sans exiger le float16 de calcul (mémoire partagée).
+// Flow x, y, mask, displaced tap (3): six halves per cell, in three uint (packHalf2x16), rounded to FP16 like
+// the CUDA kernel's __half values, without requiring float16 arithmetic (shared memory).
 shared uint full[kFullSide * kFullSide * 3];
 
 void main() {
@@ -30,7 +30,7 @@ void main() {
   const int tid = int(gl_LocalInvocationIndex);
   const int threads = kTile * kTile;
 
-  // 1. Le flot et le masque du bloc 2 sur la région du niveau 2 que lit la tuile.
+  // 1. Block 2's flow and mask over the level-2 region the tile reads.
   for (int i = tid; i < kLowSide * kLowSide; i += threads) {
     const int qy = ty0 - 2 + i / kLowSide;
     const int qx = tx0 - 2 + i % kLowSide;
@@ -41,8 +41,8 @@ void main() {
   }
   barrier();
 
-  // 2. À pleine taille : le flot agrandi ×2 (FP16 comme le graphe), le masque agrandi, l'appui déplacé ; zéro
-  // hors de l'image (le bord du flou).
+  // 2. At full size: the flow upscaled ×2 (FP16 like the graph), the upscaled mask, the displaced tap; zero
+  //    outside the image (the blur's edge).
   const int frame = kSupportFrame[k];
   const uint plane = uint(s.height * s.width);
   for (int i = tid; i < kFullSide * kFullSide; i += threads) {
@@ -77,7 +77,7 @@ void main() {
   }
   barrier();
 
-  // 3. Un fil par point du niveau 2 : le flou 5 × 5 réduit ×2 des six plans, puis la Concat de la tête.
+  // 3. One thread per level-2 point: the 5 × 5 blur downscaled ×2 of the six planes, then the head's Concat.
   const int x = tx0 + int(gl_LocalInvocationID.x);
   const int y = ty0 + int(gl_LocalInvocationID.y);
   if (x >= w2 || y >= h2) return;
@@ -97,7 +97,7 @@ void main() {
   const float hy = rounded(0.5 * rounded(down[1]));
   const uint lplane = uint(h2 * w2);
   const uint at = uint(y * w2 + x);
-  // L'entrée de la tête au point (Point, tfix_fused.glsl).
+  // The head's input at the point (Point, tfix_fused.glsl).
   const uint first = kConfHwc ? s.conf_in + (uint(k) * lplane + at) * hwc_pitch(kTfixConf)
                               : s.conf_in + uint(k * kTfixConf) * lplane + at;
   Point o = point_at(kConfHwc, first, lplane);

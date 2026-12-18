@@ -1,8 +1,7 @@
 #version 450
-// La normalisation du softmax splatting de GMFSS (kernels/spec/gmfss.h) : chaque plan des sommes de
-// gmfss_splat.comp divisé par le poids accumulé + epsilon ; un pixel que rien n'atteint vaut 0. La sortie
-// peut être une tranche de plans d'un tenseur plus grand.
-// Référence : kernels/ref/gmfss.cpp (soft_splat).
+// Normalization of GMFSS's softmax splatting (kernels/spec/gmfss.h): each plane of the sums from
+// gmfss_splat.comp divided by the accumulated weight + epsilon; a pixel that nothing reaches is 0. The output
+// can be a slice of planes of a larger tensor. Reference: kernels/ref/gmfss.cpp (soft_splat).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
@@ -15,7 +14,7 @@ layout(std430, binding = 1) writeonly buffer Out { KIRARI_TENSOR v[]; } splatted
 layout(push_constant) uniform Push {
   uint width;
   uint height;
-  uint planes;  // plans de la sortie ; les poids suivent dans les sommes
+  uint planes;  // output planes; the weights follow in the sums
 } pc;
 
 void main() {

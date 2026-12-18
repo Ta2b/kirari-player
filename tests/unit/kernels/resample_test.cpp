@@ -30,7 +30,7 @@ TEST_CASE("rééchantillonnage : le noyau Spline36 et ses fractions", "[resample
   static_assert(bilinear(0.25) == 0.75);
   CHECK_THAT(spline36(1.0), WithinAbs(0.0, 1e-15));
   CHECK_THAT(spline36(2.0), WithinAbs(0.0, 1e-15));
-  // Aux demi-entiers : 91/152, −18/152, 3/152, de somme 1/2 de chaque côté.
+  // At half-integers: 91/152, −18/152, 3/152, summing to 1/2 on each side.
   CHECK_THAT(spline36(0.5), WithinAbs(91.0 / 152.0, 1e-15));
   CHECK_THAT(spline36(-1.5), WithinAbs(-18.0 / 152.0, 1e-15));
   CHECK_THAT(spline36(2.5), WithinAbs(3.0 / 152.0, 1e-15));
@@ -143,7 +143,7 @@ TEST_CASE("rééchantillonnage : RGB passe plan par plan, horizontal puis vertic
   CHECK(out->width() == 4);
   CHECK_THAT(out->planes[0].at(2, 1), WithinRel(0.25, 1e-6));
   CHECK_THAT(out->planes[1].at(2, 1), WithinRel(0.5, 1e-6));
-  // Passes séparées : même résultat que resize.
+  // Separate passes: same result as resize.
   const auto wx = ref::compute_weights(8, 4, 0.0, Filter::Spline36);
   const auto wy = ref::compute_weights(6, 4, 0.0, Filter::Spline36);
   REQUIRE(wx);
@@ -185,7 +185,7 @@ TEST_CASE("rééchantillonnage : une table incohérente est refusée, jamais lue
   ref::Weights no_taps = *good;
   no_taps.taps = 0;
   CHECK(ref::resample_rows(PlaneF(8, 2), no_taps).error().code == ErrorCode::SizeMismatch);
-  // Le plan aussi : des dimensions sans les données qui vont avec.
+  // The plane too: dimensions without the data that goes with them.
   PlaneF hollow(8, 2);
   hollow.data.resize(4);
   CHECK(ref::resample_rows(hollow, *good).error().code == ErrorCode::SizeMismatch);

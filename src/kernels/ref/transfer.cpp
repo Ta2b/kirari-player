@@ -6,7 +6,7 @@
 namespace kirari::kernels::ref {
 namespace {
 
-// Borne une entrée à son domaine ; NaN donne la borne basse, comme fmaxf.
+// Clamps an input to its domain; NaN gives the lower bound, like fmaxf.
 float bounded(float v, float lo, float hi) {
   if (!(v > lo)) return lo;
   return v < hi ? v : hi;
@@ -53,7 +53,7 @@ Result<HlgDisplay> hlg_display(float peak_nits) {
 Rgb hlg_ootf(const Rgb& scene, const HlgDisplay& display) {
   const Coefficients k = coefficients(Matrix::Bt2020Ncl);
   const float ys = k.kr * scene.r + (1.0F - k.kr - k.kb) * scene.g + k.kb * scene.b;
-  // Une scène sans lumière (ou hors gamut, Ys ≤ 0) s'affiche noire.
+  // A scene without light (or out of gamut, Ys ≤ 0) displays black.
   const float gain = ys > 0.0F ? display.peak * std::pow(ys, display.gamma - 1.0F) : 0.0F;
   return {.r = gain * scene.r, .g = gain * scene.g, .b = gain * scene.b};
 }

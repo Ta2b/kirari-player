@@ -1,23 +1,22 @@
-// TemporalFix « fusionné » (lot B, étapes 2 et 3 ; docs/temporalfix.md) : le réseau de pifroggi coupé en
-// cinq petits moteurs TensorRT (l'encodeur, une image ; les blocs 0 à 2 ; la tête de confiance), les six
-// images d'appui en un lot de six, et tout le reste en noyaux CUDA (tfix_fused_kernels.cu) : flou 5 × 5 et
-// pyramides, Resize, grilles et GridSample (la bibliothèque de warp), Concat, confiance et mélange final.
-// Ce fichier donne les tailles du découpage et la disposition des tampons ; les noyaux et le moteur la
-// lisent.
+// "Fused" TemporalFix (docs/temporalfix.md): pifroggi's network cut into five small engines (the encoder, one
+// image; blocks 0 to 2; the confidence head), the six support images in a batch of six, and everything else
+// in CUDA kernels (tfix_fused_kernels.cu): 5 × 5 blur and pyramids, Resize, grids and GridSample (the warp
+// library), Concat, confidence and final blend. This file gives the sizes of the split and the layout of the
+// buffers; the kernels and the engine read it.
 //
-// Le graphe, relevé sur s1, s2 et s3 (référence : tools/temporalfix/fused_reference.py, 78 dB du graphe
-// entier) :
-//   - P_s(x) : x flouté (binomial 1 4 6 4 1 / 16, bords à zéro) puis réduit en bilinéaire demi-pixel à
-//     ceil(H / s) × ceil(W / s), pour s = 8, 4, 2, sur l'image (3 canaux) et ses traits (4 canaux) ;
-//   - bloc 0 : X0 = [P8(c), P8(k), traits P8(c), traits P8(k), t_k] (15 canaux) ;
-//   - blocs 1 et 2 : le flot du niveau d'avant agrandi ×2 (valeurs doublées), P(k) déplacé par lui,
-//     X = [P(c), P(k) déplacé, traits, traits déplacés, t_k, masque, 8 attributs, flot] (26 canaux) ;
-//     chaque bloc rend 11 canaux (flot 2, masque 1, attributs 8) à 1/4 de sa résolution d'entrée, agrandis
-//     à celle-ci ; son flot s'ajoute au flot d'entrée ;
-//   - le flot du bloc 2 agrandi ×2 jusqu'à l'image, l'appui déplacé par lui (GridSample FP32, zéros dehors),
-//     la tête de confiance à demi-résolution (25 canaux), puis le mélange temporel prudent.
-// Le terme de coin du graphe (2^-11 · tanh(moyenne |appui|) ajouté au seul pixel (0, 0), moins d'un
-// huitième de niveau 8 bits) n'est pas refait.
+// The graph, read on s1, s2 and s3 (reference: tools/temporalfix/fused_reference.py, 78 dB from the whole
+// graph):
+// - P_s(x): x blurred (binomial 1 4 6 4 1 / 16, zero edges) then reduced by half-pixel bilinear to ceil(H /
+//     s) × ceil(W / s), for s = 8, 4, 2, on the image (3 channels) and its features (4 channels);
+//   - block 0: X0 = [P8(c), P8(k), features P8(c), features P8(k), t_k] (15 channels);
+// - blocks 1 and 2: the previous level's flow upscaled ×2 (doubled values), P(k) displaced by it, X = [P(c),
+//     displaced P(k), features, displaced features, t_k, mask, 8 attributes, flow] (26 channels); each block
+//     returns 11 channels (flow 2, mask 1, attributes 8) at 1/4 of its input resolution, upscaled to that
+//     one; its flow is added to the input flow;
+// - block 2's flow upscaled ×2 to the image, the support displaced by it (FP32 GridSample, zeros outside),
+//     the confidence head at half resolution (25 channels), then the cautious temporal blend.
+// The graph's corner term (2^-11 · tanh(mean |support|) added to pixel (0, 0) alone, less than an eighth of
+// an 8-bit level) is not reproduced.
 #pragma once
 
 #include <array>
@@ -31,16 +30,16 @@ namespace kirari::kernels {
 inline constexpr int kTfixFrames = 7;
 inline constexpr int kTfixSupports = 6;
 inline constexpr int kTfixCenter = 3;
-inline constexpr int kTfixImage = 3;    // canaux de l'image
-inline constexpr int kTfixTraits = 4;   // canaux des traits de l'encodeur
-inline constexpr int kTfixPyramid = 7;  // image et traits, à chaque niveau
+inline constexpr int kTfixImage = 3;    // channels of the image
+inline constexpr int kTfixTraits = 4;   // channels of the encoder's features
+inline constexpr int kTfixPyramid = 7;  // image and features, at each level
 inline constexpr int kTfixX0 = 15;
 inline constexpr int kTfixX = 26;
 inline constexpr int kTfixY = 11;
 inline constexpr int kTfixConf = 25;
 inline constexpr int kTfixLevels = 3;  // niveaux 8, 4, 2
 
-// L'image de chaque appui dans la fenêtre, et son temps (valeurs FP16 du graphe, onnx::Expand_182).
+// The image of each support in the window, and its time (FP16 values of the graph, onnx::Expand_182).
 inline constexpr std::array<int, kTfixSupports> kTfixSupportFrame{0, 1, 2, 4, 5, 6};
 inline constexpr std::array<float, kTfixSupports> kTfixTime{
     -1.0F, -0.66650390625F, -0.333251953125F, 0.333251953125F, 0.66650390625F, 1.0F};
@@ -49,7 +48,7 @@ constexpr int tfix_ceil_div(int a, int b) {
   return (a + b - 1) / b;
 }
 
-// Le facteur du niveau l (0, 1, 2) : 8, 4, 2.
+// The factor of level l (0, 1, 2): 8, 4, 2.
 constexpr int tfix_level_scale(int level) {
   return 8 >> level;
 }
@@ -62,13 +61,13 @@ struct TfixDims {
   constexpr std::int64_t elements() const { return channels * plane(); }
 };
 
-// Le niveau l d'une image du réseau height × width : ceil(H / s) × ceil(W / s).
+// Level l of a height × width network image: ceil(H / s) × ceil(W / s).
 constexpr TfixDims tfix_level(int level, int height, int width, int channels = kTfixPyramid) {
   const int s = tfix_level_scale(level);
   return {channels, tfix_ceil_div(height, s), tfix_ceil_div(width, s)};
 }
 
-// L'entrée du bloc b (au niveau b) et sa sortie avant son Resize : deux convolutions de pas 2.
+// The input of block b (at level b) and its output before its Resize: two stride-2 convolutions.
 constexpr TfixDims tfix_block_x(int block, int height, int width) {
   return tfix_level(block, height, width, block == 0 ? kTfixX0 : kTfixX);
 }
@@ -77,8 +76,7 @@ constexpr TfixDims tfix_block_y(int block, int height, int width) {
   return {kTfixY, tfix_ceil_div(tfix_ceil_div(x.height, 2), 2), tfix_ceil_div(tfix_ceil_div(x.width, 2), 2)};
 }
 
-// La taille du réseau que les noyaux prennent : paire (le niveau 2 est alors exactement la moitié), au moins
-// 16 pixels de côté.
+// The network size the kernels accept: even (level 2 is then exactly half), at least 16 pixels per side.
 constexpr bool tfix_size_valid(int height, int width) {
   return height >= 16 && width >= 16 && height % 2 == 0 && width % 2 == 0;
 }
@@ -87,9 +85,9 @@ constexpr std::size_t tfix_align(std::size_t elements) {
   return (elements + 127U) / 128U * 128U;  // 256 octets en FP16
 }
 
-// Ce que l'encodeur fusionné écrit pour chaque image dans son tampon gardé (temporal_window, « traits ») :
-// en demi-taille, l'image moyennée 2 × 2 (le réseau la lit) ; ses traits ; ses trois niveaux de pyramide
-// (7 canaux chacun). Décalages en éléments FP16 depuis le début du tampon.
+// What the fused encoder writes for each image in its kept buffer (temporal_window, "features"): at half
+// size, the 2 × 2 averaged image (the network reads it); its features; its three pyramid levels (7 channels
+// each). Offsets in FP16 elements from the start of the buffer.
 struct TfixPacked {
   std::size_t image = 0;  // demi-taille seulement
   std::size_t traits = 0;
@@ -114,17 +112,16 @@ constexpr TfixPacked tfix_packed(int height, int width, bool half) {
   return p;
 }
 
-// Les plans du tampon gardé à la taille de travail (le réseau à demi-taille : la moitié de chaque côté).
+// The kept buffer's planes at the working size (the network at half size: half of each side).
 constexpr int tfix_packed_planes(int net_height, int net_width, bool half) {
   const std::int64_t work = static_cast<std::int64_t>(net_height) * net_width * (half ? 4 : 1);
   return static_cast<int>(
       (static_cast<std::int64_t>(tfix_packed(net_height, net_width, half).elements) + work - 1) / work);
 }
 
-// Le pas des tampons des blocs et de la tête (TfixLayout) : en plans (Vulkan), le nombre de canaux ; par
-// pixel (noyaux natifs CUDA, docs/temporalfix.md), une entrée complétée à 16 canaux (15 → 16,
-// 26 et 25 → 32, canaux en trop à zéro) et une sortie à 8 (11 → 16, 1 → 8), ce que lisent et écrivent les
-// convolutions natives.
+// The stride of the blocks' and head's buffers (TfixLayout): in planes (Vulkan), the number of channels; per
+// pixel (native CUDA kernels, docs/temporalfix.md), an input padded to 16 channels (15 → 16, 26 and 25 → 32,
+// extra channels zero) and an output to 8 (11 → 16, 1 → 8), which the native convolutions read and write.
 constexpr int tfix_in_ld(int channels, bool native) {
   return native ? (channels + 15) / 16 * 16 : channels;
 }
@@ -132,9 +129,9 @@ constexpr int tfix_out_ld(int channels, bool native) {
   return native ? (channels + 7) / 8 * 8 : channels;
 }
 
-// Les tampons d'une fenêtre, dans la zone du moteur (éléments FP16, débuts alignés) : la table des adresses
-// (TfixTable, 256 octets), X_b et Y_b des trois blocs, l'entrée de la tête, le masque moyenné, sa sortie, et
-// en demi-taille la sortie du réseau avant d'être reportée sur l'image entière.
+// The buffers of a window, in the engine's zone (FP16 elements, aligned starts): the address table
+// (TfixTable, 256 bytes), X_b and Y_b of the three blocks, the head's input, the averaged mask, its output,
+// and at half size the network's output before it is carried over to the whole image.
 struct TfixLayout {
   std::size_t table = 0;
   std::array<std::size_t, kTfixLevels> x{};
@@ -147,8 +144,8 @@ struct TfixLayout {
   constexpr std::size_t bytes() const { return elements * 2U; }
 };
 
-// Hors noyaux natifs, les entrées rangées par pixel au pas tfix_in_ld (Vulkan : celles que la Conv d'un
-// morceau lit en Nhwc16, net/build.h, BuildRequest::nhwc_input) : X_b au bit b, l'entrée de la tête au bit
+// Outside native kernels, the inputs stored per pixel with stride tfix_in_ld (Vulkan: those a piece's Conv
+// reads in Nhwc16, net/build.h, BuildRequest::nhwc_input): X_b at bit b, the head's input at bit
 // kTfixHwcConf.
 inline constexpr unsigned kTfixHwcConf = 1U << kTfixLevels;
 constexpr bool tfix_hwc(unsigned hwc, unsigned bit) {
@@ -182,8 +179,8 @@ constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native, 
   return layout;
 }
 
-// Le rôle d'un TemporalFix natif d'après ses morceaux remplis (encodeur, trois blocs, tête) : l'encodeur seul
-// (vrai), ou les trois blocs et la tête seuls (faux) ; tout autre mélange est refusé.
+// The role of a native TemporalFix from its filled pieces (encoder, three blocks, head): the encoder alone
+// (true), or the three blocks and the head alone (false); any other mix is refused.
 inline std::optional<bool> tfix_native_encoder(std::span<const bool> filled) {
   if (filled.size() != 2 + static_cast<std::size_t>(kTfixLevels)) return std::nullopt;
   const bool encoder = filled[0];

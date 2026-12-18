@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
-"""Convertit les RIFE de vs-mlrt en FP16 pour le lecteur : v1 (dossier rife, 11 plans) et v2
-(dossier rife_v2, 7 plans).
+"""Converts vs-mlrt's RIFE models to FP16 for the player: v1 (rife folder, 11 planes) and v2
+(rife_v2 folder, 7 planes).
 
-Le lecteur refuse une entrée fp32, et TensorRT 11, fortement typé, suit les types de l'ONNX à la
-lettre. Restent en fp32 :
-  - tout ce qui ne dépend pas des valeurs de l'image : le calcul des coordonnées du v2 (Range,
-    Cast, Reciprocal, Mul, Sub sur la forme ; Shape coupe la dépendance). En fp16, la grille
-    normalisée dans [-1, 1] perd 1 à 2 pixels de précision ; vs-mlrt force ces couches en fp32 ;
-  - la chaîne Transpose(Add(grille, Mul(flot, pas))) qui mène à chaque GridSample, et GridSample.
-    L'export de DistilDRBA y intercale un Concat (torch.cat([x, y]) avant permute) et un Cast
-    (grid.to(image.dtype)) : sans eux dans la remontée (DRBA_GRID_OPS), elle s'arrêtait au Concat
-    et l'addition de la grille restait en fp16, d'un pas de 0,31 pixel à 1280 de large (A03-18) ;
-  - les Resize des blocs. Sans eux, TensorRT 11.3 génère pour 4.25 lite (v1 et v2) des noyaux
-    fusionnés FP16 qui sortent des NaN, carrés noirs à l'écran : 32 paires sur 50 en mouvement de
-    Re:Zero, alors qu'aucune activation ne dépasse 85 ni aucune accumulation de Conv 56 (pas de
-    débordement), et que TensorRT fp32 et ONNX Runtime FP16 sont propres. Les Resize en fp32 :
-    0 paire sur 50.
-Le reste passe en fp16, l'entrée et la sortie comprises ; un Cast est posé à chaque frontière.
-(convert_rife_fp16.py d'animejanai-inference-rtx, écrit pour le v1, laisse le v2 mal typé à
-/Mul_1 et les Resize en fp16.)
+The player refuses an fp32 input, and TensorRT 11, strongly typed, follows the ONNX's types to the
+letter. What stays in fp32:
+  - everything that does not depend on the image's values: v2's coordinate computation (Range,
+    Cast, Reciprocal, Mul, Sub on the shape; Shape cuts the dependency). In fp16, the grid
+    normalized in [-1, 1] loses 1 to 2 pixels of precision; vs-mlrt forces these layers to fp32;
+  - the chain Transpose(Add(grid, Mul(flow, step))) that leads to each GridSample, and GridSample.
+    DistilDRBA's export inserts a Concat (torch.cat([x, y]) before permute) and a Cast
+    (grid.to(image.dtype)) into it: without them in the walk up (DRBA_GRID_OPS), it stopped at the
+    Concat and the grid's addition stayed in fp16, with a step of 0.31 pixel at 1280 wide;
+  - the blocks' Resizes. Without them, TensorRT 11.3 generates for 4.25 lite (v1 and v2) fused FP16
+    kernels that output NaNs, black squares on screen: 32 pairs out of 50 in motion from Re:Zero,
+    while no activation exceeds 85 and no Conv accumulation 56 (no overflow), and TensorRT fp32
+    and ONNX Runtime FP16 are clean. With the Resizes in fp32: 0 pairs out of 50.
+The rest goes to fp16, the input and the output included; a Cast is placed at each boundary.
 
-    python -I tools/rife/convert_rife_fp16.py rife_v2/ sortie/ [rife_v4.25.onnx ...]
+    python -I tools/rife/convert_rife_fp16.py rife_v2/ output/ [rife_v4.25.onnx ...]
 """
 
 from __future__ import annotations

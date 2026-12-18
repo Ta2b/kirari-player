@@ -1,8 +1,7 @@
 #version 450
-// DistilDRBA fusionné, colle : l'entrée X_k (k = 1, 2) depuis la sortie du bloc k-1 agrandie ×2
-// (DepthToSpace puis Resize) : flot (canaux 105-108), masque et attributs (96-104), warps des images et
-// des encodages (57-94). Les plans 0-56 et 95 de X_k, écrits par pre et post, sont lus ici. Voir
-// drba_fused.glsl.
+// Fused DistilDRBA, glue: input X_k (k = 1, 2) from the output of block k-1 upscaled ×2 (DepthToSpace then
+// Resize): flow (channels 105-108), mask and attributes (96-104), warps of the images and encodings (57-94).
+// Planes 0-56 and 95 of X_k, written by pre and post, are read here. See drba_fused.glsl.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
@@ -10,17 +9,17 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// 1 : X_k rangé par pixel en Nhwc16 dans deux tampons, que les deux parties de la tête du bloc lisent sans
-// copie (net/head_split.h) : XS, les 48 canaux fixes (kDrbaFusedFixedChannels) ; XT, les 61 suivants au pas
-// de 64, les 3 derniers à zéro. Les plans écrits par pre et post y sont recopiés, ceux de la colle y sont
-// écrits directement. 0 : la colle écrit ses plans dans X.
+// 1: X_k stored per pixel in Nhwc16 in two buffers, which the two parts of the block's head read without a
+// copy (net/head_split.h): XS, the 48 fixed channels (kDrbaFusedFixedChannels); XT, the following 61 with a
+// stride of 64, the last 3 zero. The planes written by pre and post are copied there, the glue's planes are
+// written there directly. 0: the glue writes its planes into X.
 layout(constant_id = 0) const uint XHWC = 0;
 
-layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;            // 52 canaux à h/4 × w/4
-layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // plan 6 : tau / 2
-layout(std430, binding = 2) buffer X { KIRARI_TENSOR v[]; } x;                     // 109 canaux à h × w
+layout(std430, binding = 0) readonly buffer Y { KIRARI_TENSOR v[]; } y;            // 52 channels at h/4 × w/4
+layout(std430, binding = 1) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // plane 6: tau / 2
+layout(std430, binding = 2) buffer X { KIRARI_TENSOR v[]; } x;                     // 109 channels at h × w
 #ifdef KIRARI_TENSOR_F16
-// X_k en Nhwc16 (XHWC = 1), 16 octets à la fois ; sinon liés à X, jamais écrits.
+// X_k in Nhwc16 (XHWC = 1), 16 bytes at a time; otherwise bound to X, never written.
 layout(std430, binding = 3) writeonly buffer XFixed { uvec4 v[]; } xs;
 layout(std430, binding = 4) writeonly buffer XTime { uvec4 v[]; } xt;
 #endif
@@ -29,12 +28,11 @@ layout(std430, binding = 4) writeonly buffer XTime { uvec4 v[]; } xt;
 #include "drba_fused.glsl"
 
 layout(push_constant) uniform Push {
-  uint height;  // résolution de X_k
+  uint height;  // resolution of X_k
   uint width;
   uint full_height;
   uint full_width;
-  // 1 (XHWC, D6 : même paire, autre instant) : XS n'est pas écrit, la partie fixe de la tête n'est pas
-  // refaite.
+  // 1 (XHWC, same pair, another instant): XS is not written, the fixed part of the head is not redone.
   uint skip_static;
 } pc;
 
@@ -67,8 +65,8 @@ void main() {
   for (uint k = 0u; k < 4u; ++k) flow[k] = rounded(lerp_z(k, e, zh, zw) * 2.0);
 #ifdef KIRARI_TENSOR_F16
   if (XHWC == 1u) {
-    // Canal c de X_k : 0-56 et 95 de pre et post, 57-62 et 63-94 les warps (n = 0 puis 1), 96-104 masque et
-    // attributs, 105-108 le flot, 109-111 à zéro. Les boucles déroulées font de chaque c une constante.
+    // Channel c of X_k: 0-56 and 95 from pre and post, 57-62 and 63-94 the warps (n = 0 then 1), 96-104 mask
+    // and attributes, 105-108 the flow, 109-111 zero. The unrolled loops make each c a constant.
     FusedTap taps[2];
     uint imgs[2];
     uint encs[2];
@@ -92,7 +90,7 @@ void main() {
           else if (c < 109u) v = flow[c - 105u];
           v2[i] = v;
         }
-        // Arrondie au float16 comme KIRARI_TENSOR(v) dans les plans.
+        // Rounded to float16 like KIRARI_TENSOR(v) in the planes.
         w[j] = packHalf2x16(vec2(v2[0], v2[1]));
       }
       if (q < 6u) xs.v[o * 6u + q] = uvec4(w[0], w[1], w[2], w[3]);
@@ -103,7 +101,7 @@ void main() {
 #endif
   for (uint k = 0u; k < 4u; ++k) x.v[(105u + k) * plane + o] = KIRARI_TENSOR(flow[k]);
   for (uint k = 0u; k < 9u; ++k) x.v[(96u + k) * plane + o] = KIRARI_TENSOR(lerp_z(4u + k, e, zh, zw));
-  // Warps : n = 0 image 1 et f1 avec le flot 0-1 ; n = 1 image et f du côté choisi avec le flot 2-3.
+  // Warps: n = 0 image 1 and f1 with flow 0-1; n = 1 the chosen side's image and f with flow 2-3.
   for (uint n = 0u; n < 2u; ++n) {
     FusedTap t = pixel_tap(ox, oy, flow[2u * n], flow[2u * n + 1u], pc.width, pc.height);
     uint img = n == 0u ? 3u : (before ? 0u : 6u);

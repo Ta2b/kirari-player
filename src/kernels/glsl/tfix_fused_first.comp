@@ -1,6 +1,6 @@
 #version 450
-// TemporalFix fusionné, X0 (15 canaux au niveau 8) : un fil par point et par appui (gl_WorkGroupID.z). Portage
-// de first_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu). Voir tfix_fused.glsl.
+// Fused TemporalFix, X0 (15 channels at level 8): one thread per point and per tap (gl_WorkGroupID.z). Port
+// of first_kernel (gpu/nvidia/nets/tfix/tfix_fused_kernels.cu). See tfix_fused.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tfix_fused.glsl"
 
@@ -14,7 +14,7 @@ void main() {
   const uint plane = uint(s.lh[0] * s.lw[0]);
   const uint at = uint(y * s.lw[0] + x);
   const int frame = kSupportFrame[k];
-  // X0 au point (x_point).
+  // X0 at the point (x_point).
   Point o = x_point(0, k, at, plane);
   [[unroll]] for (int c = 0; c < kTfixImage; ++c) {
     put(o, c, pyramid(kTfixCenter, 0, uint(c) * plane + at));

@@ -14,7 +14,7 @@ using Catch::Matchers::WithinAbs;
 
 namespace {
 
-// Un plan dont chaque échantillon vaut x + 10 y + offset.
+// A plane whose every sample is x + 10 y + offset.
 PlaneF ramp(int w, int h, float offset) {
   PlaneF p(w, h);
   for (int y = 0; y < h; ++y) {
@@ -44,19 +44,19 @@ TEST_CASE("Sans mouvement, le splat rend la source", "[kernels][gmfss]") {
 
 TEST_CASE("Un flot entier déplace la source, l'instant le met à l'échelle", "[kernels][gmfss]") {
   const std::vector<PlaneF> source{ramp(8, 3, 1.0F)};
-  // Flot de 4 pixels vers la droite, à s = 1/2 : 2 pixels.
+  // Flow of 4 pixels to the right, at s = 1/2: 2 pixels.
   auto out = ref::soft_splat(source, uniform(8, 3, 4.0F, 0.0F, 0.0F), 0.5F);
   REQUIRE(out);
   for (int y = 0; y < 3; ++y) {
     for (int x = 0; x < 8; ++x) {
-      const float expected = x >= 2 ? source[0].at(x - 2, y) : 0.0F;  // rien n'atteint les deux premiers
+      const float expected = x >= 2 ? source[0].at(x - 2, y) : 0.0F;  // nothing reaches the first two
       CHECK_THAT((*out)[0].at(x, y), WithinAbs(expected, 1e-4));
     }
   }
 }
 
 TEST_CASE("Deux sources sur un pixel se mêlent par le softmax de leur métrique", "[kernels][gmfss]") {
-  // Pixel 0 (valeur 2) reste ; pixel 1 (valeur 6) recule d'un pixel : les deux tombent en 0.
+  // Pixel 0 (value 2) stays; pixel 1 (value 6) moves back one pixel: both land on 0.
   PlaneF value(2, 1);
   value.at(0, 0) = 2.0F;
   value.at(1, 0) = 6.0F;
@@ -74,9 +74,9 @@ TEST_CASE("Deux sources sur un pixel se mêlent par le softmax de leur métrique
 
 TEST_CASE("Le niveau 1 en deux sources (image, caractéristiques) rend le splat de leur concaténation",
           "[kernels][gmfss]") {
-  // Export de version 2 : la paire sort l'image (3 plans) et les caractéristiques séparées ; chaque plan
-  // est normalisé par le poids de son seul pixel, donc deux splats du même mouvement dans les tranches de
-  // warped{k}_1 valent le splat des 67 plans (ici 3 + 4).
+  // Version 2 export: the pair outputs the image (3 planes) and the features separately; each plane is
+  // normalized by the weight of its own pixel, so two splats of the same motion in the slices of warped{k}_1
+  // equal the splat of the 67 planes (here 3 + 4).
   const std::vector<PlaneF> image{ramp(9, 5, 0.0F), ramp(9, 5, 0.25F), ramp(9, 5, 0.5F)};
   const std::vector<PlaneF> features{ramp(9, 5, 1.0F), ramp(9, 5, -3.0F), ramp(9, 5, 7.5F), ramp(9, 5, 2.0F)};
   std::vector<PlaneF> joined = image;
@@ -94,7 +94,7 @@ TEST_CASE("Le niveau 1 en deux sources (image, caractéristiques) rend le splat 
     REQUIRE(whole->size() == first->size() + second->size());
     for (std::size_t c = 0; c < whole->size(); ++c) {
       const PlaneF& part = c < first->size() ? (*first)[c] : (*second)[c - first->size()];
-      CHECK((*whole)[c].data == part.data);  // même ordre des additions : au bit près
+      CHECK((*whole)[c].data == part.data);  // same addition order: bit for bit
     }
   }
 }
@@ -104,8 +104,8 @@ TEST_CASE("Un demi-pixel partage la source entre deux voisins", "[kernels][gmfss
   value.at(1, 0) = 8.0F;
   ref::SplatMotion motion = uniform(4, 1, 0.0F, 0.0F, 0.0F);
   motion.planes[0].at(1, 0) = 0.5F;
-  // Les pixels 0, 2 et 3 restent en place, valeur 0 : le pixel 1 reçoit la moitié de 8 seule (son
-  // poids vaut 1/2) et le pixel 2 la moitié de 8 avec tout le 0 du pixel 2.
+  // Pixels 0, 2 and 3 stay in place, value 0: pixel 1 receives half of 8 alone (its weight is 1/2) and pixel
+  // 2 half of 8 with all of pixel 2's 0.
   auto out = ref::soft_splat({value}, motion, 1.0F);
   REQUIRE(out);
   CHECK_THAT((*out)[0].at(1, 0), WithinAbs(8.0, 1e-5));

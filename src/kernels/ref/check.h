@@ -1,5 +1,5 @@
-// Vérifications partagées par la référence : une entrée hors contrat est refusée, jamais
-// corrigée. Interne à kernels/ref/.
+// Checks shared by the reference: an input outside the contract is refused, never corrected. Internal to
+// kernels/ref/.
 #pragma once
 
 #include <cstdint>
@@ -11,7 +11,7 @@
 
 namespace kirari::kernels::ref {
 
-// Une image de la chaîne : dimensions paires dans [2, kMaxDimension].
+// A chain image: even dimensions in [2, kMaxDimension].
 inline Result<void> check_frame(int width, int height, std::string_view what) {
   for (const int n : {width, height}) {
     if (n < 2 || n > kMaxDimension) {
@@ -25,8 +25,8 @@ inline Result<void> check_frame(int width, int height, std::string_view what) {
   return {};
 }
 
-// Un plan quelconque : dimensions dans [1, kMaxDimension], et exactement width × height
-// échantillons (les champs sont publics : un plan peut mentir sur sa taille).
+// Any plane: dimensions in [1, kMaxDimension], and exactly width × height samples (the fields are public: a
+// plane can lie about its size).
 template <class T>
 Result<void> check_plane(const Plane<T>& p, std::string_view what) {
   if (!valid_plane_dimension(p.width) || !valid_plane_dimension(p.height)) {
@@ -40,7 +40,7 @@ Result<void> check_plane(const Plane<T>& p, std::string_view what) {
   return {};
 }
 
-// Chaque code dans son conteneur : au plus max_code et, en P010, ses 6 bits bas à zéro.
+// Each code in its container: at most max_code and, in P010, its 6 low bits zero.
 inline Result<void> check_samples(const PlaneU16& p, Format f, std::string_view what) {
   const std::uint32_t low_bits = (1U << info(f).shift) - 1U;
   for (const std::uint16_t code : p.data) {
@@ -60,7 +60,7 @@ Result<void> check_same_size(const Plane<A>& a, const Plane<B>& b, std::string_v
   return {};
 }
 
-// Les trois plans d'une image RGB ont la même taille, et chacun est un plan conforme.
+// The three planes of an RGB image have the same size, and each is a conforming plane.
 inline Result<void> check_rgb(const RgbImage& image, std::string_view what) {
   for (const PlaneF& p : image.planes) {
     if (auto ok = check_same_size(image.planes[0], p, what); !ok) return ok;

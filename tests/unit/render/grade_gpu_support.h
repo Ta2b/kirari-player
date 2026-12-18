@@ -185,7 +185,7 @@ using Rgb = std::array<double, 3>;
 // the grade pass in front of it or the true black behind it (the LUT stack judged alone, on a PQ image).
 inline std::vector<std::uint16_t> graded_image(Gpu& gpu, const std::vector<std::uint16_t>& source,
                                                const GradeParams& params, bool look_only = false) {
-  const bool sdr = params.sdr_tm > 0.5;  // sdr_tm : cible SDR, grade en PQ
+  const bool sdr = params.sdr_tm > 0.5;  // sdr_tm: SDR target, grade in PQ
   const pl_gpu g = gpu.vk->gpu;
   pl_tex_params tex_params{};
   tex_params.w = kSide;

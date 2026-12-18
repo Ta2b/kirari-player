@@ -1,5 +1,4 @@
-// Repris de animejanai-inference-rtx@118c272 src/aji_trt.cpp:1294-1385 (géométrie),
-// 3700-3860 (bords, conversion, recadrage) et src/kernels.cu:629-644 (k_rife_consts).
+// CPU reference of RIFE's input contract (spec/rife.h).
 #include "kernels/ref/rife.h"
 
 #include <cstddef>
@@ -30,8 +29,8 @@ Plane<T> window(const Plane<T>& src, int left, int top, int width, int height) {
   return out;
 }
 
-// La sortie remplie doit avoir la taille remplie de la géométrie, et la géométrie être une fenêtre
-// de rife_window (multiple de 64 ou 128 selon le modèle) : un recadrage ne sort jamais du plan.
+// The padded output must have the geometry's padded size, and the geometry must be a rife_window window (a
+// multiple of 64 or 128 depending on the model): a crop never leaves the plane.
 Result<void> check_geometry(int width, int height, const RifeGeometry& g) {
   const RifeGeometry canonical = rife_window(g.width, g.height, g.padded_width, g.padded_height);
   if (!valid_plane_dimension(g.width) || !valid_plane_dimension(g.height) ||
@@ -62,7 +61,7 @@ Result<YuvImage> rife_pad(const YuvImage& frame) {
   out.format = frame.format;
   out.y = place(frame.y, g.padded_width, g.padded_height, g.left, g.top, black);
   if (info(frame.format).subsampled) {
-    // left et top sont pairs : la chroma reste alignée.
+    // left and top are even: the chroma stays aligned.
     const int cw = g.padded_width / 2;
     const int ch = g.padded_height / 2;
     out.u = place(frame.u, cw, ch, g.left / 2, g.top / 2, neutral);

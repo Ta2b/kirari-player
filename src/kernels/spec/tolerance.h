@@ -1,50 +1,49 @@
-// Tolérances : de combien un port (CUDA, GLSL, Metal) ou la référence peut s'écarter d'un
-// résultat exact. Un golden compare chaque port à la référence CPU avec ces bornes, le port et
-// la référence recevant les mêmes entrées. Chaque borne est vérifiée par un test de
-// tests/unit/kernels/ ; celles des ports par tolerance_test.cpp, contre un port simulé qui
-// contracte chaque a × b + c en FMA et range ses tenseurs en fp16.
+// Tolerances: how far a port (CUDA, GLSL, Metal) or the reference may depart from an exact result. A golden
+// compares each port with the CPU reference within these bounds, the port and the reference receiving the
+// same inputs. Each bound is checked by a test in tests/unit/kernels/; those of the ports by
+// tolerance_test.cpp, against a simulated port that contracts each a × b + c into an FMA and stores its
+// tensors in fp16.
 #pragma once
 
 #include "kernels/spec/fp_off_begin.h"  // IWYU pragma: keep
 
 namespace kirari::kernels::tolerance {
 
-// Tenseur RGB fp16 d'un port contre la référence float, pour une valeur dans [0, 2] :
-// un pas de fp16 à 1,0 (arrondi fp16 et contraction FMA du port).
+// A port's fp16 RGB tensor against the float reference, for a value in [0, 2]: one fp16 step at 1.0 (fp16
+// rounding and the port's FMA contraction).
 inline constexpr float kRgbF16 = 1.0F / 1024.0F;
 
-// Sortie quantifiée d'un port contre la référence, à entrée float identique : un code au plus
-// (en pas de 10 bits pour P010). Les égalités à 0,5 basculent quand le port contracte en FMA.
+// A port's quantized output against the reference, with identical float input: one code at most (in 10-bit
+// steps for P010). Ties at 0.5 flip when the port contracts into FMA.
 inline constexpr int kCode = 1;
 
-// Aller-retour YUV → RGB → YUV dans la référence : exact en 4:4:4 16 bits, plage limitée ou
-// pleine ; en 4:2:0 (8, 10 et 16 bits), exact en luma, et en chroma si elle est uniforme.
+// YUV → RGB → YUV round trip in the reference: exact in 16-bit 4:4:4, limited or full range; in 4:2:0 (8, 10
+// and 16 bits), exact in luma, and in chroma if it is uniform.
 inline constexpr int kRoundTrip = 0;
 
-// Somme des poids d'une table de rééchantillonnage rangée en float.
+// Sum of the weights of a resampling table stored in float.
 inline constexpr float kWeightSum = 1e-6F;
 
-// Image uniforme rééchantillonnée : écart relatif à la valeur d'origine.
+// Uniform image resampled: relative deviation from the original value.
 inline constexpr float kConstantImage = 2e-6F;
 
-// Fonctions de transfert float contre la formule en double : |f − d| ≤ rel |d| + abs × crête.
-// L'EOTF PQ fixe la borne relative : près de 10 000 cd/m², le dénominateur c2 − c3 p perd
-// sept bits par annulation, puis l'exposant 1/m1 multiplie l'erreur par 6,3. On mesure
-// 5,8e-5 en float à e = 0,9988 ; l'inverse et les autres courbes restent sous 2e-5.
+// Float transfer functions against the formula in double: |f − d| ≤ rel |d| + abs × peak. The PQ EOTF sets
+// the relative bound: near 10,000 cd/m², the denominator c2 − c3 p loses seven bits by cancellation, then the
+// exponent 1/m1 multiplies the error by 6.3. 5.8e-5 is measured in float at e = 0.9988; the inverse and the
+// other curves stay under 2e-5.
 inline constexpr double kTransferRelative = 1e-4;
 inline constexpr double kTransferAbsolute = 1e-6;
 
-// Matrices de primaires rangées en float contre le double.
+// Primaries matrices stored in float against double.
 inline constexpr double kMatrixFloat = 1e-7;
 
-// Score de coupe de scène : l'ordre de la réduction est libre sur GPU.
+// Scene-cut score: the reduction order is free on the GPU.
 inline constexpr double kSceneScoreRelative = 1e-4;
 
-// Warp et mélange d'un port contre la référence, à tenseurs fp16 identiques : contraction FMA
-// et sortie fp16, vérifiées à t = 1/2. Aux autres instants, la marge doit aussi absorber logf
-// et expf approchées. Vérifiée pour le port GLSL sur lavapipe aux instants 0,25, 0,3, 0,7 et 0,75, poses
-// gardées comprises (tests/unit/vk_compute/warp_test.cpp, C50-06) ; reste à confirmer par le golden du port
-// CUDA.
+// A port's warp and blend against the reference, with identical fp16 tensors: FMA contraction and fp16
+// output, checked at t = 1/2. At other instants, the margin must also absorb approximate logf and expf.
+// Checked for the GLSL port on lavapipe at instants 0.25, 0.3, 0.7 and 0.75, kept poses included
+// (tests/unit/vk_compute/warp_test.cpp); still to be confirmed by the CUDA port's golden.
 inline constexpr float kWarp = 2.0F / 1024.0F;
 
 }  // namespace kirari::kernels::tolerance

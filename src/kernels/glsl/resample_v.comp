@@ -1,9 +1,7 @@
 #version 450
-// Passe verticale séparable : chaque plan float width × src_rows vers un plan width × dst_rows
-// écrit en élément de tenseur. Un plan par gl_WorkGroupID.z. Même table et même somme que la
-// passe horizontale ; l'intermédiaire reste en float entre les passes.
-// Référence : kernels/ref/resample.cpp (resample_columns).
-// Repris de animejanai-inference-rtx@118c272 src/kernels.cu:124-138 (k_v_f32) et 431-445 (k_rs_v).
+// Separable vertical pass: each float plane width × src_rows into a plane width × dst_rows written as tensor
+// elements. One plane per gl_WorkGroupID.z. Same table and same sum as the horizontal pass; the intermediate
+// stays in float between the passes. Reference: kernels/ref/resample.cpp (resample_columns).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"

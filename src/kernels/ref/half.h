@@ -1,9 +1,8 @@
-// Arrondi fp16 des tenseurs des réseaux : les ports écrivent leurs plans RGB en binary16 par
-// __float2half (CUDA), la conversion float16_t(x) (GLSL, dont le mode d'arrondi est celui de
-// l'implémentation : au plus proche en pratique, sans décoration RTE) ou half (Metal),
-// au plus proche, égalités au pair.
-// La référence calcule en float ; ces fonctions reproduisent l'arrondi d'un port pour qu'un
-// golden compare des valeurs comparables. Tests : tests/unit/kernels/half_test.cpp.
+// fp16 rounding of the networks' tensors: the ports write their RGB planes in binary16 through __float2half
+// (CUDA), the float16_t(x) conversion (GLSL, whose rounding mode is the implementation's: to nearest in
+// practice, without an RTE decoration) or half (Metal), to nearest, ties to even. The reference computes in
+// float; these functions reproduce a port's rounding so that a golden compares comparable values. Tests:
+// tests/unit/kernels/half_test.cpp.
 #pragma once
 
 #include <cstdint>
@@ -12,15 +11,15 @@
 
 namespace kirari::kernels::ref {
 
-// float → bits binary16 : au plus proche, égalités au pair ; ≥ 65520 en valeur absolue donne
-// l'infini, NaN reste NaN (silencieux), les sous-normaux sont conservés.
+// float → binary16 bits: to nearest, ties to even; ≥ 65520 in absolute value gives infinity, NaN stays NaN
+// (quiet), subnormals are kept.
 std::uint16_t float_to_half(float value);
 float half_to_float(std::uint16_t bits);
 
-// La valeur qu'un port relit après l'avoir rangée en fp16.
+// The value a port reads back after storing it in fp16.
 float round_to_half(float value);
 
-// Chaque échantillon de l'image arrondi en fp16.
+// Each sample of the image rounded to fp16.
 RgbImage round_to_half(const RgbImage& image);
 
 }  // namespace kirari::kernels::ref

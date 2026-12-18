@@ -1,14 +1,10 @@
-// Warp arrière par flot et mélange de deux images à l'instant t : base de Fast et de
-// l'ordonnancement S3. À t = 1/2 exactement, le mouvement et le masque estimés par RIFE tels
-// quels ; sinon chaque point suit la ligne droite du mouvement et la loi de mélange ajustée.
-// Garder les poses (keep_poses) : l'instant de chaque pixel se règle d'après le mouvement au
-// milieu de la paire précédente (kernels/spec/poses.h), puis suit le même chemin.
-// Contrat : kernels/spec/warp.h ; référence : kernels/ref/warp.cpp (warp_blend, warp_blend_at,
-// warp_blend_poses).
-// Repris de animejanai-inference-rtx@118c272 src/kernels.cu:963-1013 (sample_plane,
-// sample_window, k_warp_blend) et 1051-1096 (k_warp_blend_mid).
-// Le corps de warp_blend.comp (sortie dans un tenseur) et de warp_blend_ring.comp (sortie dans le slot du
-// ring, KIRARI_WARP_RING), inclus après tensor.glsl.
+// Backward warp by flow and blend of two images at instant t: the basis of Fast and of the S3 scheduling. At
+// exactly t = 1/2, the motion and mask estimated by RIFE as they are; otherwise each point follows the
+// straight line of the motion and the fitted blend law. Keep poses (keep_poses): each pixel's instant is set
+// from the motion at the middle of the previous pair (kernels/spec/poses.h), then follows the same path.
+// Contract: kernels/spec/warp.h; reference: kernels/ref/warp.cpp (warp_blend, warp_blend_at,
+// warp_blend_poses). The body of warp_blend.comp (output into a tensor) and of warp_blend_ring.comp (output
+// into the ring slot, KIRARI_WARP_RING), included after tensor.glsl.
 #ifndef KIRARI_WARP_BLEND_GLSL
 #define KIRARI_WARP_BLEND_GLSL
 
@@ -18,15 +14,15 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-// 1 : les images a et b lues en Catmull-Rom (spec/warp.h : RifeWarp), le flot et le masque restant bilinéaires.
+// 1: images a and b read with Catmull-Rom (spec/warp.h: RifeWarp), the flow and the mask staying bilinear.
 layout(constant_id = 0) const uint CUBIC = 0;
 
 layout(std430, binding = 0) restrict readonly buffer ImageA { KIRARI_TENSOR v[]; } a;
 layout(std430, binding = 1) restrict readonly buffer ImageB { KIRARI_TENSOR v[]; } b;
 layout(std430, binding = 2) restrict readonly buffer Flow { KIRARI_TENSOR v[]; } flow;  // f0x, f0y, f1x, f1y
-layout(std430, binding = 3) restrict readonly buffer Mask { KIRARI_TENSOR v[]; } mask;  // poids de a
+layout(std430, binding = 3) restrict readonly buffer Mask { KIRARI_TENSOR v[]; } mask;  // weight of a
 #ifdef KIRARI_WARP_RING
-// Le slot du ring par sa vue R16G16B16A16_UNORM, comme ring_store (écrit après les tampons).
+// The ring slot through its R16G16B16A16_UNORM view, like ring_store (written after the buffers).
 #define KIRARI_WARP_PREVIOUS 4
 #define KIRARI_WARP_PARAMS 5
 #define KIRARI_WARP_PAN 6
@@ -37,32 +33,32 @@ layout(std430, binding = 4) writeonly buffer Blend { KIRARI_TENSOR v[]; } dst;
 #define KIRARI_WARP_PARAMS 6
 #define KIRARI_WARP_PAN 7
 #endif
-// Mouvement au milieu de la paire précédente, mêmes plans et même fenêtre ; lu seulement avec
-// keep_poses et has_previous (sinon le flot y est lié à sa place).
+// Motion at the middle of the previous pair, same planes and same window; only read with keep_poses and
+// has_previous (otherwise the flow is bound in its place).
 layout(std430, binding = KIRARI_WARP_PREVIOUS) readonly buffer Previous { KIRARI_TENSOR v[]; } previous;
-// L'instant, mot de paramètre réécrit d'une exécution à l'autre sans réenregistrer.
+// The instant, a parameter word rewritten from one execution to the next without re-recording.
 layout(std430, binding = KIRARI_WARP_PARAMS) readonly buffer Params { float t; } params;
-// Mouvement d'ensemble de la paire (pan_global.comp, spec/warp_pan.h) : dx, dy, 1 si sûre ; lu seulement avec
-// pan_lock (sinon l'instant y est lié à sa place).
+// Overall motion of the pair (pan_global.comp, spec/warp_pan.h): dx, dy, 1 if reliable; only read with
+// pan_lock (otherwise the instant is bound in its place).
 layout(std430, binding = KIRARI_WARP_PAN) readonly buffer Pan { float v[]; } pan;
 
 layout(push_constant) uniform Push {
-  uint width;  // images a, b et sortie
+  uint width;  // images a, b and output
   uint height;
-  uint flow_width;  // plans du mouvement, souvent remplis
+  uint flow_width;  // motion planes, often padded
   uint flow_height;
-  uint area_x;  // fenêtre de l'image dans les plans du mouvement
+  uint area_x;  // window of the image in the motion planes
   uint area_y;
   uint area_width;
   uint area_height;
-  uint keep_poses;    // 1 : garder les poses
-  uint has_previous;  // 0 : paire précédente tenue, sans mouvement
-  uint pan_lock;      // 1 : mouvement d'ensemble (spec/warp_pan.h), hors garder les poses
-  uint at_instant;    // 1 : flot et masque de l'instant t (DistilDRBA, RIFE direct), lus tels quels
+  uint keep_poses;    // 1: keep poses
+  uint has_previous;  // 0: previous pair held, without motion
+  uint pan_lock;      // 1: overall motion (spec/warp_pan.h), outside keep poses
+  uint at_instant;    // 1: flow and mask of instant t (DistilDRBA, direct RIFE), read as they are
 } pc;
 
-// Les quatre voisins d'une lecture bilinéaire et ses fractions (spec/warp.h) : coordonnées
-// bornées à la fenêtre (NaN donne 0), x0 = tronque(x), x1 = min(x0 + 1, w − 1).
+// The four neighbors of a bilinear read and its fractions (spec/warp.h): coordinates clamped to the window
+// (NaN gives 0), x0 = trunc(x), x1 = min(x0 + 1, w − 1).
 struct Taps {
   uint i00;
   uint i10;
@@ -91,13 +87,13 @@ float bilinear(float p00, float p10, float p01, float p11, Taps t) {
   return value;
 }
 
-// Les voisins d'un point (u, v) de la fenêtre du mouvement, relatifs à son coin : calculés une fois pour
-// tous les plans lus au même point (comme sample_n sous CUDA ; même résultat que plan par plan).
+// The neighbors of a point (u, v) of the motion window, relative to its corner: computed once for all the
+// planes read at the same point (like sample_n under CUDA; same result as plane by plane).
 Taps motion_taps(float u, float v) {
   return taps_in(pc.flow_width, pc.area_x, pc.area_y, pc.area_width, pc.area_height, u, v);
 }
 
-// Les quatre plans du mouvement (f0x, f0y, f1x, f1y) aux voisins t.
+// The four motion planes (f0x, f0y, f1x, f1y) at neighbors t.
 vec4 flow_at(Taps t) {
   uint plane = pc.flow_width * pc.flow_height;
   vec4 at;
@@ -109,17 +105,18 @@ vec4 flow_at(Taps t) {
   return at;
 }
 
-// Le masque (poids de a) aux voisins t.
+// The mask (weight of a) at neighbors t.
 float mask_at(Taps t) {
   return bilinear(float(mask.v[t.i00]), float(mask.v[t.i10]), float(mask.v[t.i01]), float(mask.v[t.i11]), t);
 }
 
-// Le point (x, y) du plan c de a ou de b, sans borne.
+// Point (x, y) of plane c of a or b, unclamped.
 float image_texel(bool from_a, uint index) {
   return from_a ? float(a.v[index]) : float(b.v[index]);
 }
 
-// Catmull-Rom (ref::catmull_rom_at) : position bornée à l'image, points répétés au bord, sortie bornée aux quatre points centraux (C50-08).
+// Catmull-Rom (ref::catmull_rom_at): position clamped to the image, points repeated at the edge, output
+// clamped to the four central points.
 vec4 catmull_rom(float t) {
   float t2 = t * t;
   float t3 = t2 * t;
@@ -164,8 +161,8 @@ float image_at(bool from_a, uint c, float x, float y) {
                   float(b.v[base + t.i11]), t);
 }
 
-// Les plans first à first + count − 1 (count ≤ 4) du mouvement de la paire précédente au point (u, v), lus
-// comme flow_at.
+// Planes first to first + count − 1 (count ≤ 4) of the previous pair's motion at point (u, v), read like
+// flow_at.
 vec4 previous_at(uint first, uint count, float u, float v) {
   Taps t = motion_taps(u, v);
   uint plane = pc.flow_width * pc.flow_height;
@@ -178,9 +175,9 @@ vec4 previous_at(uint first, uint count, float u, float v) {
   return at;
 }
 
-// L'instant réglé du pixel (u, v) pour garder les poses (keeping_poses de ref/warp.cpp) : le
-// déplacement de la paire, celui de la paire précédente remonté jusqu'au même point, et
-// pose_time (spec/poses.h). at_uv : le mouvement lu en (u, v), le même à chaque itération.
+// The pixel (u, v)'s set instant for keeping poses (keeping_poses in ref/warp.cpp): the pair's displacement,
+// the previous pair's one traced back to the same point, and pose_time (spec/poses.h). at_uv: the motion read
+// at (u, v), the same at each iteration.
 float pose_time_at(float u, float v, float t, vec4 at_uv) {
   float tp = t;
   for (int k = 0; k < KIRARI_POSE_ITERATIONS; ++k) {
@@ -215,16 +212,16 @@ float pose_time_at(float u, float v, float t, vec4 at_uv) {
   return tp;
 }
 
-// Déplacements vers a (xy) et vers b (zw), et poids de a, au point (u, v) du mouvement.
+// Displacements toward a (xy) and toward b (zw), and weight of a, at point (u, v) of the motion.
 struct Displacement {
   vec4 to;
   float weight;
 };
 
-// Le mouvement d'ensemble : le flot lu f remplacé par la translation de la paire à l'instant du flot (le milieu,
-// ou t avec at_instant), en pixels de la fenêtre, là où il est petit et proche d'elle (spec/warp_pan.h).
-// pan_lock hors garder les poses : le fondu sous un demi-pixel ; le flot n'est remplacé que si l'estimation
-// est sûre (pan.v[2]).
+// The overall motion: the read flow f replaced by the pair's translation at the flow's instant (the middle,
+// or t with at_instant), in window pixels, where it is small and close to it (spec/warp_pan.h). pan_lock
+// outside keep poses: the cross-fade under half a pixel; the flow is only replaced if the estimate is
+// reliable (pan.v[2]).
 bool pan_on() {
   return pc.pan_lock != 0u && pc.keep_poses == 0u;
 }
@@ -248,7 +245,8 @@ float slow_fade(float d) {
 
 Displacement estimated(vec4 at_uv, Taps uv, float t) {
   float weight = mask_at(uv);
-  if (pan_on()) {  // sous un demi-pixel, le masque glisse vers le fondu (ln((1 − t) / t), nul à t = 1/2)
+  if (pan_on()) {  // under half a pixel, the mask slides toward the cross-fade (ln((1 − t) / t), zero at t =
+                   // 1/2)
     float mm = bounded(weight, KIRARI_MASK_EPSILON, 1.0 - KIRARI_MASK_EPSILON);
     float w = slow_fade(length(at_uv.zw - at_uv.xy));
     precise float z = w * log(mm / (1.0 - mm)) + (1.0 - w) * log((1.0 - t) / t);
@@ -257,9 +255,8 @@ Displacement estimated(vec4 at_uv, Taps uv, float t) {
   return Displacement(at_uv, weight);
 }
 
-// Un autre instant depuis le mouvement du milieu : où le point vu en t était au milieu, son
-// mouvement de là, et la loi logit(m) = A logit(mm) + B ln((1 − t) / t) + C. at_uv : le mouvement lu
-// en (u, v).
+// Another instant from the middle motion: where the point seen at t was at the middle, its motion from there,
+// and the law logit(m) = A logit(mm) + B ln((1 − t) / t) + C. at_uv: the motion read at (u, v).
 Displacement from_middle(float u, float v, float t, vec4 at_uv) {
   precise float u2 = u - ((1.0 - t) * at_uv.x + t * at_uv.z);
   precise float v2 = v - ((1.0 - t) * at_uv.y + t * at_uv.w);
@@ -285,12 +282,12 @@ void main() {
   uint x = gl_GlobalInvocationID.x;
   uint y = gl_GlobalInvocationID.y;
   if (x >= pc.width || y >= pc.height) return;
-  // Où le pixel tombe dans la grille du mouvement, centres alignés.
+  // Where the pixel falls in the motion grid, centers aligned.
   precise float sx = float(pc.width) / float(pc.area_width);
   precise float sy = float(pc.height) / float(pc.area_height);
   precise float u = (float(x) + 0.5) / sx - 0.5;
   precise float v = (float(y) + 0.5) / sy - 0.5;
-  // Le mouvement en (u, v), lu une fois pour les poses, le mélange et l'instant du milieu.
+  // The motion at (u, v), read once for the poses, the blend and the middle instant.
   Taps uv = motion_taps(u, v);
   vec4 at_uv = flow_at(uv);
   Displacement d;
@@ -313,9 +310,9 @@ void main() {
     rgb[c] = mixed;
   }
 #ifdef KIRARI_WARP_RING
-  // Le code que write_ring écrirait du tenseur de sortie, au bit près : la valeur arrondie à la précision
-  // du tenseur (float16 : half_rounded), puis unorm16 (ring_store.comp), écrite code / 65535 que la vue UNORM
-  // rend exactement.
+  // The code write_ring would write from the output tensor, bit for bit: the value rounded to the tensor's
+  // precision (float16: half_rounded), then unorm16 (ring_store.comp), written code / 65535, which the UNORM
+  // view returns exactly.
   vec4 codes = vec4(1.0);
   for (uint c = 0u; c < 3u; ++c) {
 #ifdef KIRARI_TENSOR_F16

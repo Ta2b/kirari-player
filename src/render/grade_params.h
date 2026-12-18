@@ -91,7 +91,7 @@ struct GradeContext {
   core::HdrMode route = core::HdrMode::Off;  // the HDR route played
   bool source_hdr = false;                   // PQ or HLG source
   bool output_pq = false;                    // the target is encoded in PQ; otherwise SDR BT.709
-  bool enabled = true;                       // bascule A/B de l'utilisateur
+  bool enabled = true;                       // the user's A/B toggle
   double peak_nits = grade_limits::kDefaultPeakNits;
 };
 
@@ -132,7 +132,7 @@ struct GradeParams {
   double fs_series = -1.0;
   // Surface lift (kAnimeLift, the same for all shots).
   double an_lift = kAnimeLift;
-  double an_punch = 0.0;       // --anime-contrast : contraste en plus (0 : aucun)
+  double an_punch = 0.0;       // --anime-contrast: extra contrast (0: none)
   double an_chroma = 1.0;      // --anime-saturation: saturation factor (1: identity)
   double an_gamut = 0.0;       // anime gamut expansion, BT.709 toward P3 (0: none; anime-hdr-black.hook)
   double emit_strength = 0.0;  // emitter highlights in the margin above surfaces (0: none, 1: whole)

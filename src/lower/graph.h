@@ -72,7 +72,7 @@ class GraphIndex {
   const Graph* graph_;
   bool fresh_ = false;
   std::vector<std::size_t> producers_;
-  std::vector<std::size_t> offsets_;  // lecteurs de t : readers_[offsets_[t] .. offsets_[t + 1])
+  std::vector<std::size_t> offsets_;  // readers of t: readers_[offsets_[t] .. offsets_[t + 1])
   std::vector<std::size_t> readers_;
 };
 

@@ -33,7 +33,7 @@ struct FreeInfo {
   std::int64_t step_us = 0;           // the planned service spacing; 0: unknown
   std::int64_t service_us = 0;        // the measured service time of a frame; 0: unknown
   std::int64_t heavy_service_us = 0;  // the same, in strong motion; 0: not measured yet
-  double pressure = 1.0;              // contre-pression (1 : aucune)
+  double pressure = 1.0;              // back-pressure (1: none)
   std::uint32_t lost = 0;             // frames lost since the start
 };
 
@@ -110,7 +110,7 @@ class FreeRate {
 
  private:
   struct Bucket {
-    std::int64_t index = -1;  // now_us / kBucketUs ; -1 : vide
+    std::int64_t index = -1;  // now_us / kBucketUs; -1: empty
     int produced = 0;
   };
   Bucket& bucket(std::int64_t now_us);

@@ -1,17 +1,18 @@
-// Colle de DistilDRBA fusionné (kernels/spec/drba_fused.h), commune aux noyaux drba_fused_pre, _post, _glue
-// et _finish : portage des noyaux CUDA (gpu/nvidia/drba_fused_kernels.cu), formules et arrondis FP16
-// aux mêmes endroits, la grille des warps exceptée (rife_fused.glsl, pixel_tap : en FP32, depuis la position
-// en pixels). S'inclut après tensor.glsl et rife_fused.glsl (rounded, pixel_tap, mix4).
+// Glue of fused DistilDRBA (kernels/spec/drba_fused.h), shared by the drba_fused_pre, _post, _glue and
+// _finish kernels: port of the CUDA kernels (gpu/nvidia/drba_fused_kernels.cu), formulas and FP16 roundings
+// at the same places, except the warp grid (rife_fused.glsl, pixel_tap: in FP32, from the position in
+// pixels). Included after tensor.glsl and rife_fused.glsl (rounded, pixel_tap, mix4).
 #ifndef KIRARI_DRBA_FUSED_GLSL
 #define KIRARI_DRBA_FUSED_GLSL
 
-// Le côté choisi du graphe : vrai si tau < 1 (image 0), faux sinon (image 2) ; tau = 2 × plan 6 de pair01.
+// The side of the graph chosen: true if tau < 1 (image 0), false otherwise (image 2); tau = 2 × plane 6 of
+// pair01.
 bool drba_before(float half_tau) {
   float tau = 2.0 * half_tau;
   return clamp((1.0 - tau) * 4096.0, 0.0, 1.0) >= 0.5;
 }
 
-// Resize bilinéaire demi-pixel de facteur s (coordonnées source bornées) : les quatre voisins et fractions.
+// Half-pixel bilinear Resize of factor s (source coordinates clamped): the four neighbors and fractions.
 struct DrbaEnlarge {
   uint x0;
   uint x1;
@@ -37,8 +38,8 @@ DrbaEnlarge drba_enlarge(uint px, uint py, uint s, uint zh, uint zw) {
   return e;
 }
 
-// DepthToSpace (CRD, 2) lu à la volée : Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)][zy >> 1][zx >> 1].
-// Le noyau qui inclut ce fichier définit DRBA_Y(index) : la lecture de Y.
+// DepthToSpace (CRD, 2) read on the fly: Z[c][zy][zx] = Y[4c + 2 (zy & 1) + (zx & 1)][zy >> 1][zx >> 1]. The
+// kernel that includes this file defines DRBA_Y(index): the read of Y.
 #define DRBA_READ_Z(c, zy, zx, zh, zw) \
   float(DRBA_Y(((4u * (c) + 2u * ((zy) & 1u) + ((zx) & 1u)) * ((zh) / 2u) + ((zy) >> 1u)) * ((zw) / 2u) + ((zx) >> 1u)))
 

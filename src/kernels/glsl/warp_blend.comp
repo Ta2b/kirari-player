@@ -1,5 +1,5 @@
 #version 450
-// Warp et mélange vers un tenseur RGB : le corps est dans warp_blend.glsl.
+// Warp and blend into an RGB tensor: the body is in warp_blend.glsl.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "warp_blend.glsl"

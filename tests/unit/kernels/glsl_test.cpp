@@ -27,7 +27,7 @@ const GlslConstant& find(const std::vector<GlslConstant>& constants, std::string
   return constants.front();
 }
 
-// Relu comme le ferait un compilateur GLSL : directement en float, ou en double puis en float.
+// Relu as a GLSL compiler would do it: directly in float, or in double then in float.
 void check_reads_back(float value) {
   const auto literal = glsl_literal(value);
   REQUIRE(literal);
@@ -84,7 +84,7 @@ TEST_CASE("GLSL : les nombres sont ceux de spec.h", "[glsl]") {
   CHECK(held.integer == kHeldThreshold);
   CHECK(find(constants, "KIRARI_RIFE_ALIGN").integer == kRifeAlign);
   CHECK(find(constants, "KIRARI_RIFE_PAD_LUMA_P010").integer == 4096);
-  // mat3 colonne par colonne : la deuxième valeur est la ligne 1 de la colonne 0.
+  // mat3 column by column: the second value is row 1 of column 0.
   const GlslConstant& m = find(constants, "KIRARI_BT709_TO_BT2020");
   REQUIRE(m.values.size() == 9);
   CHECK(m.values[1] == static_cast<float>(kBt709ToBt2020.at(1, 0)));
@@ -130,10 +130,10 @@ TEST_CASE("GLSL : une constante mal formée est refusée, jamais écrite", "[gls
     REQUIRE_FALSE(line);
     CHECK(line.error().code == ErrorCode::InvalidConstant);
   };
-  refused({.name = "KIRARI_X", .type = GlslType::Float});                         // aucune valeur
-  refused({.name = "KIRARI_X", .type = GlslType::Vec4, .values = {1.0F, 2.0F}});  // deux sur quatre
-  refused({.name = "KIRARI_X", .type = GlslType::Int, .values = {1.0F}});         // entier porté par integer
-  refused({.name = "KIRARI_X", .type = GlslType::Mat3, .values = std::vector(8, 0.0F)});  // 8 sur 9
+  refused({.name = "KIRARI_X", .type = GlslType::Float});                         // no value
+  refused({.name = "KIRARI_X", .type = GlslType::Vec4, .values = {1.0F, 2.0F}});  // two out of four
+  refused({.name = "KIRARI_X", .type = GlslType::Int, .values = {1.0F}});  // integer carried by integer
+  refused({.name = "KIRARI_X", .type = GlslType::Mat3, .values = std::vector(8, 0.0F)});  // 8 out of 9
   refused({.name = "KIRARI_X", .type = GlslType::Float, .values = {std::numeric_limits<float>::infinity()}});
   refused({.name = "KIRARI_X",
            .type = GlslType::Vec2,
@@ -146,11 +146,11 @@ TEST_CASE("GLSL : une constante mal formée est refusée, jamais écrite", "[gls
   CHECK(glsl_literal(std::numeric_limits<float>::infinity()).error().code == ErrorCode::InvalidConstant);
   CHECK(glsl_literal(-std::numeric_limits<float>::infinity()).error().code == ErrorCode::InvalidConstant);
   CHECK(name(ErrorCode::InvalidConstant) == "InvalidConstant");
-  // Les bornes d'un uint et d'un int passent.
+  // The bounds of a uint and of an int pass.
   CHECK(glsl_declaration({.name = "KIRARI_U", .type = GlslType::Uint, .integer = 4294967295}) ==
         "const uint KIRARI_U = 4294967295u;");
   CHECK(glsl_declaration({.name = "KIRARI_I", .type = GlslType::Int, .integer = -2147483647}) ==
         "const int KIRARI_I = -2147483647;");
-  // −2³¹ s'écrirait « -2147483648 » : le moins s'applique à 2147483648, trop grand pour un int.
+  // −2³¹ would be written "-2147483648": the minus applies to 2147483648, too large for an int.
   refused({.name = "KIRARI_I", .type = GlslType::Int, .integer = -2147483648});
 }

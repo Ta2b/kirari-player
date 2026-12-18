@@ -1,10 +1,9 @@
 #version 450
-// Mouvement « maximal » d'un mouvement dans sa fenêtre (gpu/kernel_ops.h, flow_max_now) : le plus
-// grand |déplacement| des quatre plans du flot, par point, compté dans un histogramme de 256 cases
-// de 1/4 de pixel (spec/warp.h, kFlowBins) ; un histogramme par groupe en mémoire partagée, ajouté
-// à result[0..255] remis à zéro par l'enregistrement. L'hôte en tire le percentile 99,9 %. NaN
-// compte pour 0.
-// Référence : kernels/ref/warp.cpp (flow_max) ; même calcul que warp.cu (flow_max).
+// "Maximum" motion of a motion within its window (gpu/kernel_ops.h, flow_max_now): the largest |displacement|
+// of the flow's four planes, per point, counted in a histogram of 256 bins of 1/4 pixel (spec/warp.h,
+// kFlowBins); one histogram per group in shared memory, added to result[0..255], which the recording resets
+// to zero. The host derives the 99.9th percentile from it. NaN counts as 0. Reference: kernels/ref/warp.cpp
+// (flow_max); same computation as warp.cu (flow_max).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
@@ -23,7 +22,7 @@ layout(push_constant) uniform Push {
   uint area_height;
 } pc;
 
-// Les 16 × 16 invocations du groupe se partagent les kFlowBins cases de la spécification, quel qu'en soit le nombre.
+// The group's 16 × 16 invocations share the specification's kFlowBins bins, however many there are.
 shared uint group_bins[KIRARI_FLOW_BINS];
 
 void main() {
@@ -38,7 +37,7 @@ void main() {
     uint i = (pc.area_y + y) * pc.plane_width + pc.area_x + x;
     for (uint c = 0u; c < 4u; ++c) {
       float v = abs(float(flow.v[c * plane + i]));
-      m = v > m ? v : m;  // NaN ne gagne jamais
+      m = v > m ? v : m;  // NaN never wins
     }
     float scaled = m / KIRARI_FLOW_BIN_STEP;
     atomicAdd(group_bins[scaled >= float(KIRARI_FLOW_BINS - 1) ? uint(KIRARI_FLOW_BINS - 1) : uint(scaled)], 1u);

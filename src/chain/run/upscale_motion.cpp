@@ -31,7 +31,7 @@ gpu::Motion at_instant(const gpu::Motion& motion) {
 
 }  // namespace
 
-// --- Passes de RIFE ---
+// --- RIFE passes ---
 
 std::expected<void, Refusal> UpscaleStage::enqueue_rife(gpu::Engine& engine, std::span<gpu::Tensor> results) {
   return enqueue_on(engine, rife_in(), rife_in_images_[rife_pair_], rife_encoded_, results);

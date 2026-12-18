@@ -1,9 +1,9 @@
 #version 450
-// Débandage de l'image RGB d'une source avant SPAN (KernelOps::deband) : l'algorithme de libplacebo
-// (pl_shader_deband, une itération, sans grain), comme le noyau CUDA (gpu/nvidia/io/deband_kernels.cuh).
-// Référence : kernels/ref/deband.cpp ; le décalage passe par sin et cos, qu'un pilote ne fixe pas au bit près
-// (ref/deband.h, kDebandSpread). En place en deux passes : COPY = 0 débande src dans dst (le tampon de
-// travail), COPY = 1 recopie dst dans l'image.
+// Deband of a source's RGB image before SPAN (KernelOps::deband): libplacebo's algorithm (pl_shader_deband,
+// one iteration, without grain), like the CUDA kernel (gpu/nvidia/io/deband_kernels.cuh). Reference:
+// kernels/ref/deband.cpp; the offset goes through sin and cos, which a driver does not fix bit for bit
+// (ref/deband.h, kDebandSpread). In place in two passes: COPY = 0 debands src into dst (the work buffer),
+// COPY = 1 copies dst back into the image.
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
@@ -20,7 +20,7 @@ layout(push_constant) uniform Push {
   uint height;
 } pc;
 
-// Bruit uniforme dans [0, 1) tiré d'un hachage entier (PCG) du pixel (ref::deband_uniform).
+// Uniform noise in [0, 1) drawn from an integer hash (PCG) of the pixel (ref::deband_uniform).
 float deband_uniform(uint x, uint y, uint salt) {
   uint v = (x * 0x9E3779B1u) ^ (y * 0x85EBCA77u) ^ (salt * 0xC2B2AE3Du);
   v = v * 747796405u + 2891336453u;

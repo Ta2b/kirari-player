@@ -29,7 +29,7 @@ Ratio reduced(Ratio ratio);
 // A source as the accumulator sees it.
 struct SourceStamp {
   SourceId id;
-  std::optional<std::int64_t> pts_us;  // absent : horodatage invalide
+  std::optional<std::int64_t> pts_us;  // absent: invalid timestamp
   std::uint32_t epoch = 0;
 };
 
@@ -76,7 +76,7 @@ class CadenceStep {
   std::size_t count_ = 0;
 };
 
-// Repris de vf_animejanai.c (rife_acc, rife_num, rife_den) : voir cadence.cpp.
+// Taken from vf_animejanai.c (rife_acc, rife_num, rife_den): see cadence.cpp.
 class CadenceAccumulator {
  public:
   // Refuses a factor outside 1 < num/den <= kMaxInstantsPerPair or outside the bounds of its terms.

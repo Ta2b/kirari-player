@@ -475,7 +475,7 @@ TEST_CASE("vsync phase : suit la phase des présentations et rend le vsync le pl
   CHECK(phase.nearest(1'000'000) == 1'000'000);  // inconnue
   phase.set_period(kVsync);
   const std::int64_t offset = 5'000;
-  for (int k = 0; k < 200; ++k) phase.note(offset + k * kVsync + (k % 3 - 1) * 300);  // gigue de ±0,3 ms
+  for (int k = 0; k < 200; ++k) phase.note(offset + k * kVsync + (k % 3 - 1) * 300);  // ±0.3 ms jitter
   REQUIRE(phase.known());
   const std::int64_t snapped = phase.nearest(100 * kVsync + 7'000);
   CHECK(off_grid(snapped, offset, kVsync) <= 300);

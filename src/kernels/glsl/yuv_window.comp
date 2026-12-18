@@ -1,13 +1,10 @@
 #version 450
-// Fenêtre d'un plan YUV : le remplissage mod-64 centré de RIFE (source décalée de (left, top),
-// bords noir studio) et le recadrage inverse (décalage négatif). L'échantillon (x, y) de la
-// destination lit la source en (x − shift_x, y − shift_y), ou prend la valeur de bord hors de
-// la source. Un plan entrelacé compte deux échantillons par pixel de chroma.
-// Deux entrées : un tampon (disposition de yuv.glsl), ou, avec KIRARI_FROM_PLANES
-// (yuv_window_planes, remplissage seul), le plan de luma ou de chroma entrelacée d'une image
-// décodée (planes.glsl), selon edge.
-// Contrat : kernels/spec/rife.h ; référence : kernels/ref/rife.cpp (rife_pad, rife_crop).
-// Repris de animejanai-inference-rtx@118c272 src/aji_trt.cpp:3700-3760 (bords noir studio).
+// Window of a YUV plane: RIFE's centered mod-64 padding (source shifted by (left, top), studio-black edges)
+// and the inverse crop (negative shift). Destination sample (x, y) reads the source at (x − shift_x, y −
+// shift_y), or takes the edge value outside the source. An interleaved plane counts two samples per chroma
+// pixel. Two inputs: a buffer (yuv.glsl layout), or, with KIRARI_FROM_PLANES (yuv_window_planes, padding
+// only), the luma or interleaved chroma plane of a decoded image (planes.glsl), depending on edge. Contract:
+// kernels/spec/rife.h; reference: kernels/ref/rife.cpp (rife_pad, rife_crop).
 #extension GL_GOOGLE_include_directive : require
 #include "kirari_kernels_spec.glsl"
 #include "common.glsl"
@@ -30,17 +27,17 @@ const uint KIRARI_EDGE_LUMA = 0u;    // bord rife_pad_luma
 const uint KIRARI_EDGE_CHROMA = 1u;  // bord rife_pad_chroma
 
 layout(push_constant) uniform Push {
-  uint src_offset;  // disposition du tampon source, sans objet avec KIRARI_FROM_PLANES
+  uint src_offset;  // source buffer layout, irrelevant with KIRARI_FROM_PLANES
   uint src_pitch;
-  uint src_width;  // en échantillons
+  uint src_width;  // in samples
   uint src_height;
   uint dst_offset;
   uint dst_pitch;
-  uint dst_width;  // en échantillons
+  uint dst_width;  // in samples
   uint dst_height;
-  int shift_x;  // en échantillons
+  int shift_x;  // in samples
   int shift_y;
-  uint edge;  // KIRARI_EDGE_LUMA ou KIRARI_EDGE_CHROMA
+  uint edge;  // KIRARI_EDGE_LUMA or KIRARI_EDGE_CHROMA
 } pc;
 
 uint pad_luma() {

@@ -1,5 +1,5 @@
-// Mouvement d'ensemble du warp (kernels/spec/warp_pan.h, kernels/ref/warp_pan.cpp) : estimation de la
-// translation, remplacement du flot, fondu sous un demi-pixel, garder les poses intact.
+// Overall motion of the warp (kernels/spec/warp_pan.h, kernels/ref/warp_pan.cpp): estimate of the
+// translation, replacement of the flow, cross-fade under half a pixel, keep poses intact.
 #include "warp_pan_test.h"
 
 #include <algorithm>
@@ -47,7 +47,7 @@ TEST_CASE("mouvement d'ensemble : une image sans texture n'est pas sûre", "[war
 }
 
 TEST_CASE("mouvement d'ensemble : un flot trop petit prend la translation de la paire", "[warp][pan]") {
-  // RIFE ne voit presque rien (flot nul) ; avec pan_lock, la sortie est celle du flot exact (±D/2).
+  // RIFE sees almost nothing (zero flow); with pan_lock, the output is that of the exact flow (±D/2).
   const RgbImage a = pan_image(64, 48, 0.0F, 0.0F);
   const RgbImage b = pan_image(64, 48, kPanDx, kPanDy);
   ref::Motion blind = pan_motion(64, 48, 0.0F, 0.0F, 0.0F, 0.0F);
@@ -65,7 +65,7 @@ TEST_CASE("mouvement d'ensemble : un flot trop petit prend la translation de la 
 }
 
 TEST_CASE("mouvement d'ensemble : sous un demi-pixel, un fondu linéaire", "[warp][pan]") {
-  // Images uniformes (estimation non sûre) : seul le fondu agit, poids 1 − t, masque ignoré.
+  // Uniform images (unreliable estimate): only the cross-fade acts, weight 1 − t, mask ignored.
   RgbImage a(16, 8, 1.0F);
   RgbImage b(16, 8, 0.0F);
   ref::Motion motion = pan_motion(16, 8, 0.0F, 0.0F, 0.0F, 0.0F);
@@ -75,7 +75,7 @@ TEST_CASE("mouvement d'ensemble : sous un demi-pixel, un fondu linéaire", "[war
   const auto out = ref::warp_blend_at(a, b, motion, t);
   REQUIRE(out);
   CHECK_THAT(out->planes[0].at(8, 4), WithinAbs(1.0 - t, 1e-5));
-  // Sans pan_lock, la loi ajustée colle l'instant à a.
+  // Without pan_lock, the fitted law sticks the instant to a.
   motion.pan_lock = false;
   const auto law = ref::warp_blend_at(a, b, motion, t);
   REQUIRE(law);
@@ -109,8 +109,8 @@ TEST_CASE("mouvement d'ensemble : garder les poses n'est pas touché", "[warp][p
 }
 
 TEST_CASE("mouvement d'ensemble : un flot de l'instant de la sortie (at_instant)", "[warp][pan]") {
-  // DistilDRBA et RIFE direct : le flot est celui de t. Flot nul et pan_lock : la sortie de la translation
-  // à t, (−t D, (1 − t) D), et non au milieu.
+  // DistilDRBA and direct RIFE: the flow is that of t. Zero flow and pan_lock: the output of the translation
+  // at t, (−t D, (1 − t) D), and not at the middle.
   const RgbImage a = pan_image(64, 48, 0.0F, 0.0F);
   const RgbImage b = pan_image(64, 48, kPanDx, kPanDy);
   for (const float t : {0.25F, 0.75F}) {
@@ -141,7 +141,7 @@ TEST_CASE("at_instant : flot et masque lus tels quels à tout instant", "[warp][
   REQUIRE(mid);
   REQUIRE(at);
   CHECK(*mid == *at);
-  // Le fondu sous un demi-pixel va vers le poids 1 − t de l'instant donné.
+  // The cross-fade under half a pixel goes toward the weight 1 − t of the given instant.
   RgbImage white(16, 8, 1.0F);
   RgbImage black(16, 8, 0.0F);
   ref::Motion still = pan_motion(16, 8, 0.0F, 0.0F, 0.0F, 0.0F);
@@ -153,11 +153,11 @@ TEST_CASE("at_instant : flot et masque lus tels quels à tout instant", "[warp][
   CHECK_THAT(faded->planes[0].at(8, 4), WithinAbs(0.7, 1e-5));
 }
 TEST_CASE("mouvement d'ensemble : sur un flot nul, l'image vraie de l'instant", "[warp][pan]") {
-  // Comparer à un flot exact ne suffit pas : lui aussi est remplacé par g, et un g faux (signe, instant,
-  // axes) passe des deux côtés. Ici la vérité : la texture décalée de t D. D sous le pixel (le fondu agit),
-  // puis d'un pixel et demi (le flot seul) ; grille du mouvement pleine, puis à 32 × 16 pour une image 64 ×
-  // 48 (pas 2 et 3 : des axes échangés se voient). L'écart permis couvre l'échantillonnage bilinéaire (3e-3
-  // à 7,6e-3 mesurés) ; un g faux en donne plusieurs fois plus.
+  // Comparing with an exact flow is not enough: it is also replaced by g, and a wrong g (sign, instant, axes)
+  // passes on both sides. Here the truth: the texture shifted by t D. D under the pixel (the cross-fade
+  // acts), then of one and a half pixels (the flow alone); full motion grid, then at 32 × 16 for a 64 × 48
+  // image (steps 2 and 3: swapped axes show). The allowed deviation covers bilinear sampling (3e-3 to 7.6e-3
+  // measured); a wrong g gives several times more.
   for (const auto& [dx, dy] : {std::pair{kPanDx, kPanDy}, std::pair{1.5F, 0.3F}}) {
     const RgbImage a = pan_image(64, 48, 0.0F, 0.0F);
     const RgbImage b = pan_image(64, 48, dx, dy);
@@ -186,9 +186,9 @@ TEST_CASE("mouvement d'ensemble : sur un flot nul, l'image vraie de l'instant", 
 }
 
 TEST_CASE("mouvement d'ensemble : une grille de pas inégaux garde ses axes", "[warp][pan]") {
-  // Grille 32 × 16 pour une image 64 × 48 (pas 2 et 3) et un mouvement de 3,6 px : le fondu lent n'y agit
-  // presque plus (1,8 maille), le masque décide, et un g aux axes échangés ne se compense plus entre a et b.
-  // Mesuré : 2,2e-3 et 3,2e-3 justes, 2,7e-2 et 1,0e-2 aux axes échangés.
+  // 32 × 16 grid for a 64 × 48 image (steps 2 and 3) and a motion of 3.6 px: the slow cross-fade hardly acts
+  // there anymore (1.8 cells), the mask decides, and a g with swapped axes no longer compensates between a
+  // and b. Measured: 2.2e-3 and 3.2e-3 correct, 2.7e-2 and 1.0e-2 with swapped axes.
   const RgbImage a = pan_image(64, 48, 0.0F, 0.0F);
   const RgbImage b = pan_image(64, 48, 3.6F, 0.3F);
   REQUIRE(ref::pan_estimate(a, b).sure);

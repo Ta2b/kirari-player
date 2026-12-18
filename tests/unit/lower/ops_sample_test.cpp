@@ -87,8 +87,7 @@ void check_close(const std::vector<float>& got, const std::vector<float>& expect
 
 TEST_CASE("DepthToSpace : DCR et CRD d'après leur définition ONNX", "[lower][ops][pixel]") {
   const Value x = random_floats({2, 12, 3, 4}, 1);
-  // DCR : [N, b, b, C/b², H, W], perm (0, 3, 4, 1, 5, 2) ; CRD : [N, C/b², b, b, H, W], perm (0, 1, 4, 2, 5,
-  // 3).
+  // DCR: [N, b, b, C/b², H, W], perm (0, 3, 4, 1, 5, 2); CRD: [N, C/b², b, b, H, W], perm (0, 1, 4, 2, 5, 3).
   const std::vector<float> dcr = transpose_nd(x.f, {2, 2, 2, 3, 3, 4}, {0, 3, 4, 1, 5, 2});
   const std::vector<float> crd = transpose_nd(x.f, {2, 3, 2, 2, 3, 4}, {0, 1, 4, 2, 5, 3});
   const Value got_dcr = run_unary(x, "DepthToSpace", {attr_int("blocksize", 2)});
@@ -184,7 +183,7 @@ TEST_CASE("Resize : axes de l'opset 18 et facteurs refusés", "[lower][ops][resi
         .output("y");
     return m;
   };
-  CHECK(refusal(model({1, 2, 2, 2}, {})).code == RefusalCode::ShapeInvalid);  // canaux
+  CHECK(refusal(model({1, 2, 2, 2}, {})).code == RefusalCode::ShapeInvalid);  // channels
   CHECK(refusal(model({1, 1, 0, 2}, {})).code == RefusalCode::ShapeInvalid);
   CHECK(refusal(model({1, 1, 2048, 1}, {})).code == RefusalCode::ShapeInvalid);
   CHECK(refusal(model({1, 1, 2}, {})).code == RefusalCode::GraphInvalid);
@@ -211,7 +210,7 @@ TEST_CASE("Resize : axes de l'opset 18 et facteurs refusés", "[lower][ops][resi
 }
 
 TEST_CASE("Resize linéaire pytorch_half_pixel : une sortie lit l'origine", "[lower][ops][resize]") {
-  // Largeur 4 -> 1 : half_pixel lit x = (0 + 0.5) * 4 - 0.5 = 1.5, pytorch_half_pixel lit 0.
+  // Width 4 -> 1: half_pixel reads x = (0 + 0.5) * 4 - 0.5 = 1.5, pytorch_half_pixel reads 0.
   const Value row = floats({1, 1, 1, 4}, {0, 1, 2, 3});
   const std::initializer_list<ProtoWriter> linear{attr_string("mode", "linear")};
   CHECK(resize(row, linear, {}, {1, 1, 1, 1}).f == std::vector<float>{1.5F});

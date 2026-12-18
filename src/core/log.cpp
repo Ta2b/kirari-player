@@ -42,7 +42,7 @@ class LogHub final : public spdlog::sinks::dist_sink_mt {
       const std::size_t lost = pool_->overrun_counter();
       if (lost != seen_lost_) {
         const std::string text = std::format(
-            "journal : {} ligne(s) perdue(s) avant celle-ci, la file était pleine",  // i18n-ok : journal
+            "journal : {} ligne(s) perdue(s) avant celle-ci, la file était pleine",  // i18n-ok: log
             lost - seen_lost_);
         seen_lost_ = lost;
         spdlog::sinks::dist_sink_mt::sink_it_(

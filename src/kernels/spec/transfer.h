@@ -12,10 +12,10 @@
 
 namespace kirari::kernels {
 
-// PQ : E' signal [0, 1] ↔ luminance affichée [0, 10000] cd/m².
-//   EOTF : p = E'^(1/m2), Y = (max(p − c1, 0) / (c2 − c3 p))^(1/m1) × 10000 ;
-//   inverse : y = Y / 10000, E' = ((c1 + c2 y^m1) / (1 + c3 y^m1))^m2.
-// Entrées bornées à leur domaine. Toutes ces constantes sont exactes en binaire.
+// PQ: E' signal [0, 1] ↔ displayed luminance [0, 10000] cd/m².
+//   EOTF: p = E'^(1/m2), Y = (max(p − c1, 0) / (c2 − c3 p))^(1/m1) × 10000;
+//   inverse: y = Y / 10000, E' = ((c1 + c2 y^m1) / (1 + c3 y^m1))^m2.
+// Inputs clamped to their domain. All these constants are exact in binary.
 namespace pq {
 inline constexpr float kM1 = 2610.0F / 16384.0F;          // 0,1593017578125
 inline constexpr float kM2 = 2523.0F / 4096.0F * 128.0F;  // 78,84375
@@ -25,9 +25,9 @@ inline constexpr float kC3 = 2392.0F / 4096.0F * 32.0F;   // 18,6875
 inline constexpr float kPeakNits = 10000.0F;
 }  // namespace pq
 
-// HLG (BT.2100), relatif à la scène. OETF : E' = sqrt(3E) pour E ≤ 1/12, a ln(12E − b) + c sinon.
-// OOTF : Fd = Lw Ys^(γ − 1) E par composante, Ys = luma BT.2020 de la scène,
-// γ = 1,2 + 0,42 log10(Lw / 1000), noir affiché 0. Lw dans [kMinPeak, kMaxPeak].
+// HLG (BT.2100), scene-referred. OETF: E' = sqrt(3E) for E ≤ 1/12, a ln(12E − b) + c otherwise. OOTF: Fd = Lw
+// Ys^(γ − 1) E per component, Ys = BT.2020 luma of the scene, γ = 1.2 + 0.42 log10(Lw / 1000), displayed
+// black 0. Lw in [kMinPeak, kMaxPeak].
 namespace hlg {
 inline constexpr float kA = 0.17883277F;
 inline constexpr float kB = 0.28466892F;  // 1 − 4a
@@ -39,7 +39,7 @@ inline constexpr float kMinPeak = 400.0F;
 inline constexpr float kMaxPeak = 2000.0F;
 }  // namespace hlg
 
-// sRGB (IEC 61966-2-1) : L = V / 12,92 pour V ≤ 0,04045, ((V + 0,055) / 1,055)^2,4 sinon.
+// sRGB (IEC 61966-2-1): L = V / 12.92 for V ≤ 0.04045, ((V + 0.055) / 1.055)^2.4 otherwise.
 namespace srgb {
 inline constexpr float kEncodedKnee = 0.04045F;
 inline constexpr float kLinearKnee = 0.0031308F;
@@ -48,13 +48,13 @@ inline constexpr float kOffset = 0.055F;
 inline constexpr float kGamma = 2.4F;
 }  // namespace srgb
 
-// BT.1886 : L = a max(V + b, 0)^γ, γ = 2,4, a = (Lw^(1/γ) − Lb^(1/γ))^γ,
-// b = Lb^(1/γ) / (Lw^(1/γ) − Lb^(1/γ)). Blanc Lw > noir Lb ≥ 0, en cd/m² ou relatifs.
+// BT.1886: L = a max(V + b, 0)^γ, γ = 2.4, a = (Lw^(1/γ) − Lb^(1/γ))^γ, b = Lb^(1/γ) / (Lw^(1/γ) − Lb^(1/γ)).
+// White Lw > black Lb ≥ 0, in cd/m² or relative.
 namespace bt1886 {
 inline constexpr float kGamma = 2.4F;
 }  // namespace bt1886
 
-// Matrice 3 × 3 ligne par ligne, en double : les ports la reçoivent en float.
+// 3 × 3 matrix row by row, in double: the ports receive it in float.
 struct Mat3 {
   std::array<double, 9> m{};
 
@@ -74,7 +74,7 @@ constexpr Mat3 multiply(const Mat3& a, const Mat3& b) {
   return out;
 }
 
-// Inverse par la comatrice ; les matrices de gamut ne sont jamais singulières.
+// Inverse through the adjugate; the gamut matrices are never singular.
 constexpr Mat3 inverse(const Mat3& a) {
   const auto cof = [&a](int r0, int r1, int c0, int c1) {
     return a.at(r0, c0) * a.at(r1, c1) - a.at(r0, c1) * a.at(r1, c0);
@@ -106,8 +106,8 @@ inline constexpr Gamut kBt709Gamut{
 inline constexpr Gamut kBt2020Gamut{
     .red = {0.708, 0.292}, .green = {0.170, 0.797}, .blue = {0.131, 0.046}, .white = kD65};
 
-// RGB linéaire → XYZ : colonnes des primaires (x/y, 1, z/y), mises à l'échelle pour que
-// RGB = (1, 1, 1) donne le blanc de Y = 1.
+// Linear RGB → XYZ: columns of the primaries (x/y, 1, z/y), scaled so that RGB = (1, 1, 1) gives the white of
+// Y = 1.
 constexpr Mat3 rgb_to_xyz(const Gamut& g) {
   const auto column = [](const Chromaticity& c) {
     return std::array{c.x / c.y, 1.0, (1.0 - c.x - c.y) / c.y};
@@ -125,7 +125,7 @@ constexpr Mat3 rgb_to_xyz(const Gamut& g) {
       {r[0] * sr, gr[0] * sg, b[0] * sb, r[1] * sr, gr[1] * sg, b[1] * sb, r[2] * sr, gr[2] * sg, b[2] * sb}};
 }
 
-// Conversion de gamut en lumière linéaire, même blanc : XYZ de la source puis RGB de la cible.
+// Gamut conversion in linear light, same white: XYZ of the source then RGB of the target.
 constexpr Mat3 gamut_conversion(const Gamut& from, const Gamut& to) {
   return multiply(inverse(rgb_to_xyz(to)), rgb_to_xyz(from));
 }

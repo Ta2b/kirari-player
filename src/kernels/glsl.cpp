@@ -65,7 +65,7 @@ std::string_view glsl_name(Range r) {
   return r == Range::Limited ? "LIMITED" : "FULL";
 }
 
-// Les constantes d'un sujet, ajoutées dans l'ordre de l'en-tête.
+// A subject's constants, added in header order.
 class Table {
  public:
   void real(std::string name, float value, std::string comment = {}) {
@@ -83,7 +83,7 @@ class Table {
   void vec4(std::string name, const std::array<float, 4>& v, std::string comment = {}) {
     add(std::move(name), GlslType::Vec4, {v.begin(), v.end()}, 0, std::move(comment));
   }
-  // GLSL range une mat3 colonne par colonne.
+  // GLSL stores a mat3 column by column.
   void mat3(std::string name, const Mat3& m, std::string comment = {}) {
     std::vector<float> columns;
     for (int c = 0; c < 3; ++c) {
@@ -187,8 +187,7 @@ void add_rife_warp(Table& t) {
   t.real("SLOW_FADE_HI", kSlowFadeHi);
 }
 
-// La luma BT.709 de l'analyse des images et de la mesure des coupes : les mêmes coefficients que la
-// référence.
+// The BT.709 luma of the image analysis and of the cut measurement: the same coefficients as the reference.
 void add_luma(Table& t) {
   const Coefficients c = coefficients(Matrix::Bt709);
   t.real("LUMA_709_R", c.kr, "Luma BT.709 : Y = R × kr + G × kg + B × kb (spec/color.h)");
@@ -230,13 +229,13 @@ void add_detect(Table& t) {
     t.unsigned_integer(std::format("HELD_SCALE_{}", glsl_name(f)), held_scale(f));
 }
 
-// Le débandage de la source (ref/deband.h), hors de spec/ : il ne passe pas la frontière des moteurs.
+// Source deband (ref/deband.h), outside spec/: it does not cross the engine boundary.
 void add_deband(Table& t) {
   t.real("DEBAND_RADIUS", ref::kDebandRadius, "Débandage : rayon en pixels et seuil, ceux de libplacebo");
   t.real("DEBAND_THRESHOLD", ref::kDebandThreshold);
 }
 
-// Le softmax splatting de GMFSS (spec/gmfss.h), pour gmfss_splat.comp et gmfss_normalize.comp.
+// GMFSS's softmax splatting (spec/gmfss.h), for gmfss_splat.comp and gmfss_normalize.comp.
 void add_gmfss(Table& t) {
   t.real("GMFSS_METRIC_LIMIT", kGmfssMetricLimit, "GMFSS : métrique bornée, epsilon de la normalisation");
   t.real("GMFSS_NORMALIZE_EPSILON", kGmfssNormalizeEpsilon);
@@ -279,15 +278,15 @@ std::string_view type_name(GlslType type) {
   return "float";
 }
 
-// KIRARI_ suivi de majuscules, chiffres et soulignés : un identifiant GLSL sans collision.
+// KIRARI_ followed by capitals, digits and underscores: a GLSL identifier without collision.
 bool valid_name(std::string_view name) {
   constexpr std::string_view kPrefix = "KIRARI_";
   return name.size() > kPrefix.size() && name.starts_with(kPrefix) &&
          name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string_view::npos;
 }
 
-// Un int ou un uint GLSL tient sur 32 bits. −2³¹ est exclu : « -2147483648 » applique le moins
-// à 2147483648, un littéral trop grand pour un int.
+// A GLSL int or uint fits in 32 bits. −2³¹ is excluded: "-2147483648" applies the minus to 2147483648, a
+// literal too large for an int.
 bool integer_fits(const GlslConstant& c) {
   constexpr std::int64_t kIntMax = std::numeric_limits<std::int32_t>::max();
   switch (c.type) {

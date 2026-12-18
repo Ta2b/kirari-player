@@ -20,14 +20,14 @@ constexpr double kNtsc = 24000.0 / 1001.0;  // 23,976 im/s
 }  // namespace
 
 TEST_CASE("pacing : vitesse de calage sur l'écran, rien sans calage", "[pacing]") {
-  CHECK(vsync_lock(60.0, kNtsc * 2.5).value_or(0.0) == Approx(1.001).epsilon(1e-12));   // ×5/2 : 1 vsync
-  CHECK(vsync_lock(144.0, kNtsc * 2.0).value_or(0.0) == Approx(1.001).epsilon(1e-12));  // ×2 : 3 vsyncs
+  CHECK(vsync_lock(60.0, kNtsc * 2.5).value_or(0.0) == Approx(1.001).epsilon(1e-12));   // ×5/2: 1 vsync
+  CHECK(vsync_lock(144.0, kNtsc * 2.0).value_or(0.0) == Approx(1.001).epsilon(1e-12));  // ×2: 3 vsyncs
   CHECK(vsync_lock(59.94, kNtsc * 2.5).value_or(0.0) == Approx(1.0).epsilon(1e-5));
-  CHECK_FALSE(vsync_lock(60.0, 24.0));          // 2,5 vsyncs : aucun entier
+  CHECK_FALSE(vsync_lock(60.0, 24.0));          // 2.5 vsyncs: no integer
   CHECK_FALSE(vsync_lock(60.0, kNtsc * 3.0));   // faster than the display
-  CHECK_FALSE(vsync_lock(160.0, kNtsc * 2.0));  // 3,34 vsyncs : trop loin
+  CHECK_FALSE(vsync_lock(160.0, kNtsc * 2.0));  // 3.34 vsyncs: too far
   CHECK_FALSE(vsync_lock(0.0, kNtsc));          // unknown display
-  CHECK_FALSE(vsync_lock(60.0, 0.0));           // sortie inconnue
+  CHECK_FALSE(vsync_lock(60.0, 0.0));           // unknown output
   CHECK_FALSE(vsync_lock(1000.0, 23.976));      // beyond 16 vsyncs per frame
 }
 

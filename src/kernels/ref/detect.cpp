@@ -1,5 +1,4 @@
-// Repris de animejanai-inference-rtx@118c272 src/kernels.cu:698-743 (k_scd_diff),
-// 923-959 (k_block_diff) et src/aji_trt.cpp:3729-3829 (normalisation par l'aire remplie).
+// CPU reference of the scene-cut score and of the held-drawing blocks (contract: spec/detect.h).
 #include "kernels/ref/detect.h"
 
 #include <algorithm>
@@ -13,7 +12,7 @@
 namespace kirari::kernels::ref {
 namespace {
 
-// Deux lumas de même taille, aux codes valides du format (P010 compris : 6 bits bas nuls).
+// Two lumas of the same size, with valid codes for the format (P010 included: 6 low bits zero).
 Result<void> check_pair(const PlaneU16& a, const PlaneU16& b, Format format) {
   if (auto ok = check_same_size(a, b, "plans de luma comparés"); !ok) return ok;
   for (const PlaneU16* p : {&a, &b}) {

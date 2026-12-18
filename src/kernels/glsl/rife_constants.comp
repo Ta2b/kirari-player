@@ -1,11 +1,9 @@
 #version 450
-// Les plans constants de l'entrée de RIFE (vsmlrt get_rife_input), écrits dans le tenseur à
-// 11 plans à leurs indices de spec/rife.h : instant t, grilles X et Y, multiplicateurs
-// 2 / (pw − 1) et 2 / (ph − 1). L'entrée v2 (7 plans) n'a que l'instant. Les images a et b
-// s'y écrivent par rife_frames.comp. L'instant se lit dans un mot de paramètre, que le backend
-// réécrit d'une exécution à l'autre sans réenregistrer (planes = 7 : l'instant seul, rife_time).
-// Référence : kernels/ref/rife.cpp (rife_constant_planes, rife_input).
-// Repris de animejanai-inference-rtx@118c272 src/kernels.cu:629-644 (k_rife_consts).
+// The constant planes of RIFE's input (vsmlrt get_rife_input), written into the 11-plane tensor at their
+// spec/rife.h indices: instant t, X and Y grids, multipliers 2 / (pw − 1) and 2 / (ph − 1). The v2 input (7
+// planes) only has the instant. Images a and b are written into it by rife_frames.comp. The instant is read
+// from a parameter word, which the backend rewrites from one run to the next without re-recording (planes =
+// 7: the instant alone, rife_time). Reference: kernels/ref/rife.cpp (rife_constant_planes, rife_input).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
@@ -16,9 +14,9 @@ layout(std430, binding = 0) writeonly buffer Input { KIRARI_TENSOR v[]; } input_
 layout(std430, binding = 1) readonly buffer Params { float t; } params;
 
 layout(push_constant) uniform Push {
-  uint width;   // pw, multiple de 64
-  uint height;  // ph, multiple de 64
-  uint planes;  // 11, ou 7 : l'instant seul (v2, ou rife_time)
+  uint width;   // pw, multiple of 64
+  uint height;  // ph, multiple of 64
+  uint planes;  // 11, or 7: the instant alone (v2, or rife_time)
 } pc;
 
 // rife_mesh(i, n) = 2 i / (n − 1) − 1.

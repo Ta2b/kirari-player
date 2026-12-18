@@ -1,28 +1,27 @@
-// Contrat des tuiles de SPAN (« tuiles qui bougent », phase 3 du plan du flux optique NVIDIA, suite du lot A)
-// : seules les tuiles qui ont changé repassent dans SPAN, le reste de la sortie reprend celle de l'image
-// d'avant.
+// Contract of SPAN's tiles ("moving tiles"): only the tiles that changed go through SPAN again, the rest of
+// the output reuses that of the previous image.
 //
-// Grille. Le moteur la donne (gpu::Engine::span_tile_grid) dans les pixels de son entrée (l'image de travail)
-// : tile_w × tile_h, depuis (0, 0), ligne par ligne, dernière ligne et colonne tronquées. C'est la tuile de
-// ses noyaux, pour qu'une tuile se calcule ou se saute d'un bloc entier.
+// Grid. The engine gives it (gpu::Engine::span_tile_grid) in the pixels of its input (the working image):
+// tile_w × tile_h, from (0, 0), row by row, last row and column truncated. It is the tile of its kernels, so
+// that a tile is computed or skipped as a whole block.
 //
-// Halo. Une sortie dépend de l'entrée jusqu'à la portée du réseau (son champ réceptif) : la somme des rayons
-// de ses convolutions sur le plus long chemin, calculée par le moteur sur ses couches (SPAN 2× : conv_1,
-// trois 3×3 par bloc et to_pixel, soit 3 · blocs + 2 pixels de demi-résolution), arrondie en tuiles
-// (reach_cols, reach_rows).
+// Halo. An output depends on the input up to the network's reach (its receptive field): the sum of the radii
+// of its convolutions along the longest path, computed by the engine on its layers (SPAN 2×: conv_1, three
+// 3×3 per block and to_pixel, i.e. 3 · blocks + 2 half-resolution pixels), rounded to tiles (reach_cols,
+// reach_rows).
 //
-// Pourquoi c'est exact. Le moteur calcule TOUTES ses couches sur la même région R : les tuiles à recalculer
-// (le cœur C) dilatées du halo. Hors de R, ses tampons intermédiaires tiennent n'importe quoi (une autre
-// image, un autre moteur de la voie) ; une valeur fausse ne se propage que d'un rayon par couche, donc d'au
-// plus la portée à la sortie. Toute sortie à plus de la portée du bord de R ne voit que des valeurs justes :
-// c'est le cas de tout C. La sortie de C est écrite ; le reste de la sortie n'est pas touché. Les bords de
-// l'image gardent leur bourrage de zéros (les noyaux le font hors de l'image, pas hors de R).
+// Why it is exact. The engine computes ALL its layers on the same region R: the tiles to recompute (the core
+// C) dilated by the halo. Outside R, its intermediate buffers hold anything (another image, another engine of
+// the lane); a wrong value only propagates by one radius per layer, hence by at most the reach at the output.
+// Any output farther than the reach from R's edge only sees correct values: this is the case for all of C.
+// The output of C is written; the rest of the output is not touched. The image's edges keep their zero
+// padding (the kernels apply it outside the image, not outside R).
 //
-// Décalage. Sur un panoramique de pas entier (2 pixels de travail pour le dégroupage, 4 en hauteur avec
-// Winograd par paires de lignes), sans zoom ni rotation, la sortie d'avant se décale de (dx, dy) · scale
-// pixels de sortie, avant le calcul : seule la bande qui entre dans l'image (et les dessins qui bougent sur
-// le décor) est à recalculer. Le décalage ne lit que l'image d'avant : un pixel dont la source sort de
-// l'image n'est pas écrit (sa tuile est dans C).
+// Shift. On a pan by a whole step (2 working pixels for unshuffling, 4 in height with Winograd by pairs of
+// rows), without zoom or rotation, the previous output is shifted by (dx, dy) · scale output pixels, before
+// the computation: only the band that enters the image (and the drawings that move over the background) needs
+// recomputing. The shift only reads the previous image: a pixel whose source leaves the image is not written
+// (its tile is in C).
 #pragma once
 
 #include <algorithm>
@@ -33,20 +32,20 @@
 
 namespace kirari::kernels {
 
-// Au plus ce nombre de tuiles (128 mots de 32 bits par masque) : au-delà, le moteur calcule l'image entière.
+// At most this many tiles (128 32-bit words per mask): beyond, the engine computes the whole image.
 inline constexpr int kSpanTileMaxCount = 4096;
 inline constexpr int kSpanTileMaskWords = kSpanTileMaxCount / 32;
 
 struct SpanTileGrid {
-  int tile_w = 0;  // pixels de l'entrée du moteur ; 0 : le moteur ne calcule pas par tuiles
+  int tile_w = 0;  // pixels of the engine's input; 0: the engine does not compute by tiles
   int tile_h = 0;
   int cols = 0;
   int rows = 0;
   int reach_cols = 0;  // halo, en tuiles
   int reach_rows = 0;
-  int shift_step = 0;    // pas d'un décalage entier, pixels d'entrée
-  int scale = 0;         // pixels de sortie par pixel d'entrée
-  int shift_step_y = 0;  // pas vertical distinct si non nul, sinon shift_step
+  int shift_step = 0;    // step of a whole shift, input pixels
+  int scale = 0;         // output pixels per input pixel
+  int shift_step_y = 0;  // distinct vertical step if nonzero, otherwise shift_step
 
   constexpr bool usable() const {
     return tile_w > 0 && tile_h > 0 && cols > 0 && rows > 0 && cols * rows <= kSpanTileMaxCount &&
@@ -63,13 +62,13 @@ constexpr int span_tiles_along(int side, int tile) {
   return tile > 0 ? (side + tile - 1) / tile : 0;
 }
 
-// La portée (pixels) en tuiles de côté tile, arrondie vers le haut.
+// The reach (pixels) in tiles of side tile, rounded up.
 constexpr int span_reach_tiles(int reach_px, int tile) {
   return tile > 0 ? (reach_px + tile - 1) / tile : 0;
 }
 
-// Une ligne de 64 tuiles au plus tient dans un mot. Propager à gauche et à droite
-// par portées 1, 2, 4, etc. évite de réécrire les halos qui se recouvrent.
+// A row of at most 64 tiles fits in a word. Propagating left and right by reaches 1, 2, 4, etc. avoids
+// rewriting the overlapping halos.
 inline std::vector<std::uint8_t> dilate_span_tile_rows(std::span<const std::uint8_t> core, int cols, int rows,
                                                        int reach_cols, int reach_rows) {
   const auto stride = static_cast<std::size_t>(cols);
@@ -101,8 +100,8 @@ inline std::vector<std::uint8_t> dilate_span_tile_rows(std::span<const std::uint
   return out;
 }
 
-// Le cœur dilaté d'un rectangle de reach_cols × reach_rows tuiles de chaque côté (séparable : lignes puis
-// colonnes). core : cols × rows octets, non nul = tuile à recalculer.
+// The core dilated by a rectangle of reach_cols × reach_rows tiles on each side (separable: rows then
+// columns). core: cols × rows bytes, nonzero = tile to recompute.
 inline std::vector<std::uint8_t> dilate_span_tiles(std::span<const std::uint8_t> core, int cols, int rows,
                                                    int reach_cols, int reach_rows) {
   if (cols > 0 && cols <= 64 && rows > 0 && reach_cols >= 0 && reach_rows >= 0)
@@ -129,8 +128,8 @@ inline std::vector<std::uint8_t> dilate_span_tiles(std::span<const std::uint8_t>
   return out;
 }
 
-// Le masque en bits pour les noyaux : la tuile t (ligne par ligne) au bit t % 32 du mot t / 32. words doit
-// tenir kSpanTileMaskWords mots ; une tuile au-delà de kSpanTileMaxCount n'est pas écrite.
+// The bit mask for the kernels: tile t (row by row) at bit t % 32 of word t / 32. words must hold
+// kSpanTileMaskWords words; a tile beyond kSpanTileMaxCount is not written.
 inline void pack_span_tiles(std::span<const std::uint8_t> tiles, std::span<std::uint32_t> words) {
   std::ranges::fill(words, 0U);
   const std::size_t count = std::min(tiles.size(), words.size() * 32U);
@@ -138,7 +137,7 @@ inline void pack_span_tiles(std::span<const std::uint8_t> tiles, std::span<std::
     if (tiles[t] != 0) words[t / 32U] |= 1U << (t % 32U);
 }
 
-// Le nombre de tuiles non nulles.
+// The number of nonzero tiles.
 inline int count_span_tiles(std::span<const std::uint8_t> tiles) {
   return static_cast<int>(std::ranges::count_if(tiles, [](std::uint8_t v) { return v != 0; }));
 }

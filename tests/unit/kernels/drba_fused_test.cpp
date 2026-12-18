@@ -1,5 +1,4 @@
-// Découpage de DistilDRBA fusionné (spec/drba_fused.h) : réductions, formes et tampons du graphe à 1088 ×
-// 1920.
+// Split of fused DistilDRBA (spec/drba_fused.h): reductions, shapes and buffers of the graph at 1088 × 1920.
 #include "kernels/spec/drba_fused.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -17,7 +16,7 @@ TEST_CASE("Les découpages de DistilDRBA v2 lite sont valides, d'autres non", "[
   CHECK_FALSE(drba_fused_plan_valid({.tail = 2}));
   CHECK_FALSE(drba_fused_plan_valid({.tail = 6}));
   CHECK_FALSE(drba_fused_plan_valid({.tail = 16}));
-  // Les réductions des blocs : 16, 8, 4 (normal) ou 32, 16, 8 (flot à l'échelle 0,5).
+  // The blocks' reductions: 16, 8, 4 (normal) or 32, 16, 8 (flow at scale 0.5).
   CHECK(drba_fused_reduce(kNormal, 0) == 16);
   CHECK(drba_fused_reduce(kNormal, 1) == 8);
   CHECK(drba_fused_reduce(kNormal, 2) == 4);
@@ -34,7 +33,7 @@ TEST_CASE("DRBA fusionné : une taille remplie est prise quand chaque sortie de 
   CHECK_FALSE(drba_fused_size_valid(kNormal, 100, 128));
   CHECK_FALSE(drba_fused_size_valid(kNormal, 0, 64));
   CHECK_FALSE(drba_fused_size_valid({.tail = 3}, 64, 64));
-  // Le flot à l'échelle 0,5 remplit à un multiple de 128 : 64 suffit aux noyaux, 32 non.
+  // The flow at scale 0.5 pads to a multiple of 128: 64 is enough for the kernels, 32 is not.
   CHECK(drba_fused_size_valid(kHalfFlow, 2176, 3840));
   CHECK_FALSE(drba_fused_size_valid(kHalfFlow, 96, 64));
 }
@@ -59,7 +58,7 @@ TEST_CASE("Les formes des entrées et sorties de blocs sont celles du graphe à 
   CHECK(y(1).height == 68);
   CHECK(y(2).height == 136);
   CHECK(y(2).width == 240);
-  // En 4K au demi-flot (2176 × 3840), les blocs voient les mêmes tailles qu'en 1088 × 1920.
+  // In 4K at half flow (2176 × 3840), the blocks see the same sizes as at 1088 × 1920.
   CHECK(drba_fused_x(kHalfFlow, 2, 2176, 3840).height == 272);
   CHECK(drba_fused_x(kHalfFlow, 0, 2176, 3840).width == 120);
   CHECK(drba_fused_y(kHalfFlow, 2, 2176, 3840).width == 240);
@@ -79,10 +78,10 @@ TEST_CASE("DRBA fusionné : la disposition des tampons, alignée, sans recouvrem
     end += drba_fused_align(static_cast<std::size_t>(drba_fused_y(kNormal, k, 1088, 1920).elements()) * 2);
   }
   CHECK(layout.bytes == end);
-  // Environ 41 Mo à 1088 × 1920 (X2 : 28,5 Mo), pas plus.
+  // About 41 MB at 1088 × 1920 (X2: 28.5 MB), no more.
   CHECK(layout.bytes < std::size_t{40} << 20U);
   CHECK(layout.bytes > std::size_t{30} << 20U);
-  // L'encodeur lit et écrit dans X2 : ses 9 + 48 plans sont des multiples de 16 octets (TensorRT l'exige).
+  // The encoder reads and writes in X2: its 9 + 48 planes are multiples of 16 bytes.
   const std::size_t plane = std::size_t{272} * 480;
   CHECK((kDrbaFusedImagePlanes * plane * 2) % 16 == 0);
   CHECK((std::size_t{kDrbaFusedImagePlanes + kDrbaFusedEncodePlanes} <= std::size_t{kDrbaFusedNextChannels}));

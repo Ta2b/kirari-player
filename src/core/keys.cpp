@@ -227,7 +227,7 @@ std::expected<KeyMap, Refusal> KeyMap::rebind(Action action, std::optional<Chord
   return map;
 }
 
-// --- Lecture stricte de [keys] ---
+// --- Strict reading of [keys] ---
 
 std::expected<KeyMap, Refusal> parse_keys(std::string_view profile_toml) {
   auto root = fields::parse(profile_toml, RefusalCode::ProfileUnreadable, "profil");

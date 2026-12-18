@@ -1,6 +1,6 @@
-// Scène de test du mouvement d'ensemble (kernels/spec/warp_pan.h), partagée par la référence et les backends
-// : une texture lisse, b la même décalée de (kPanDx, kPanDy) px, et un flot de RIFE uniforme égal au
-// mouvement d'ensemble au milieu (le remplacement n'y frôle aucun seuil).
+// Test scene of the overall motion (kernels/spec/warp_pan.h), shared by the reference and the backends: a
+// smooth texture, b the same shifted by (kPanDx, kPanDy) px, and a uniform RIFE flow equal to the overall
+// motion at the middle (the replacement grazes no threshold there).
 #pragma once
 
 #include <cmath>
@@ -19,7 +19,7 @@ inline float pan_texture(float x, float y, int c) {
          0.15F * std::cos(0.13F * x - 0.29F * y + 2.0F * fc);
 }
 
-// Image w × h du contenu décalé de (dx, dy) : chaque point lit la texture en (x − dx, y − dy).
+// w × h image of the content shifted by (dx, dy): each point reads the texture at (x − dx, y − dy).
 inline kernels::RgbImage pan_image(int w, int h, float dx, float dy) {
   kernels::RgbImage image(w, h);
   for (int c = 0; c < 3; ++c) {
@@ -33,7 +33,7 @@ inline kernels::RgbImage pan_image(int w, int h, float dx, float dy) {
   return image;
 }
 
-// Flot uniforme (f0x, f0y, f1x, f1y) et masque 1/2 sur des plans w × h, fenêtre entière.
+// Uniform flow (f0x, f0y, f1x, f1y) and mask 1/2 on w × h planes, whole window.
 inline kernels::ref::Motion pan_motion(int w, int h, float f0x, float f0y, float f1x, float f1y) {
   kernels::ref::Motion m{.flow = {kernels::PlaneF(w, h, f0x), kernels::PlaneF(w, h, f0y),
                                   kernels::PlaneF(w, h, f1x), kernels::PlaneF(w, h, f1y)},

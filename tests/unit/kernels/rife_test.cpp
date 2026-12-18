@@ -15,7 +15,7 @@ using Catch::Matchers::WithinAbs;
 
 namespace {
 
-// Une image YUV aux lumas aléatoires et à la chroma donnée.
+// A YUV image with random lumas and the given chroma.
 YuvImage random_frame(Format f, int w, int h, std::uint16_t cb, std::uint16_t cr, unsigned seed) {
   std::mt19937 rng(seed);
   std::uniform_int_distribution<std::uint32_t> pick(0, max_code(f) >> info(f).shift);
@@ -41,21 +41,21 @@ TEST_CASE("RIFE : remplissage mod-64 centré, bords pairs", "[rife]") {
   check(3840, 2160, 3840, 2176, 0, 8);
   check(1440, 1080, 1472, 1088, 16, 4);
   check(720, 480, 768, 512, 24, 16);
-  check(854, 480, 896, 512, 20, 16);  // (896 − 854) / 2 = 21, arrondi au pair inférieur
+  check(854, 480, 896, 512, 20, 16);  // (896 − 854) / 2 = 21, rounded down to even
   check(1366, 768, 1408, 768, 20, 0);
   check(64, 64, 64, 64, 0, 0);
 }
 
 TEST_CASE("RIFE : multiple de 128 (DistilDRBA au demi-flot), fenêtre lue sur le tenseur rempli", "[rife]") {
   constexpr int kAlign128 = 128;
-  // 1080p : 1088 lignes au multiple de 64, 1152 au multiple de 128.
+  // 1080p: 1088 rows at the multiple of 64, 1152 at the multiple of 128.
   static_assert(rife_geometry(1920, 1080).padded_height == 1088);
   constexpr RifeGeometry wide = rife_geometry(1920, 1080, kAlign128);
   static_assert(wide.padded_width == 1920 && wide.padded_height == 1152 && wide.left == 0 && wide.top == 36);
-  // 720p tombe juste aux deux multiples.
+  // 720p fits both multiples exactly.
   static_assert(rife_geometry(1280, 720, kAlign128).padded_height == 768);
   static_assert(rife_geometry(1280, 720, kAlign128).top == rife_geometry(1280, 720).top);
-  // Un backend relit la même fenêtre sur la taille du tenseur, sans connaître le modèle.
+  // A backend reads the same window back from the tensor's size, without knowing the model.
   constexpr RifeGeometry read = rife_window(1920, 1080, 1920, 1152);
   static_assert(read.left == wide.left && read.top == wide.top && read.padded_height == wide.padded_height);
   const int w = GENERATE(1, 63, 640, 960, 1280, 1366, 1920, 3840);
@@ -69,7 +69,7 @@ TEST_CASE("RIFE : multiple de 128 (DistilDRBA au demi-flot), fenêtre lue sur le
     CHECK(again.left == g.left);
     CHECK(again.top == g.top);
   }
-  // Trop petit, ou hors des multiples de 64 : refusé.
+  // Too small, or not a multiple of 64: refused.
   CHECK_FALSE(rife_fits(1920, 1080, 1920, 1024));
   CHECK_FALSE(rife_fits(1920, 1080, 1920, 1100));
   CHECK_FALSE(rife_fits(0, 1080, 64, 1088));
@@ -107,8 +107,8 @@ TEST_CASE("RIFE : remplir puis recadrer rend l'image", "[rife]") {
 }
 
 TEST_CASE("RIFE : la préparation suit la conversion BT.709 bilinéaire à l'intérieur", "[rife][parity]") {
-  // Loin du bord de l'image, la chroma bilinéaire ne lit que des échantillons de l'image :
-  // les valeurs remplies égalent celles de l'image convertie seule, au bit près.
+  // Far from the image's edge, the bilinear chroma only reads samples of the image: the padded values equal
+  // those of the image converted alone, bit for bit.
   YuvImage frame = random_frame(Format::Nv12, 40, 20, 0, 0, 5);
   std::mt19937 rng(9);
   std::uniform_int_distribution<int> chroma(16, 240);
@@ -127,7 +127,7 @@ TEST_CASE("RIFE : la préparation suit la conversion BT.709 bilinéaire à l'int
       }
     }
   }
-  // Le bord est noir studio : RGB nul en plage limitée.
+  // The edge is studio black: zero RGB in limited range.
   CHECK_THAT(prepared->planes[1].at(0, 0), WithinAbs(0.0, 1e-6));
 }
 
@@ -135,7 +135,7 @@ TEST_CASE("RIFE : en plage pleine, le bord noir studio vaut 16/255", "[rife]") {
   const auto prepared = ref::rife_prepare(YuvImage(Format::Yuv444p16, 64, 32, 0, 32768, 32768), Range::Full);
   REQUIRE(prepared);
   CHECK_THAT(prepared->planes[0].at(0, 0), WithinAbs(4096.0 / 65535.0, 1e-6));
-  CHECK_THAT(prepared->planes[0].at(0, 20), WithinAbs(0.0, 1e-6));  // l'image, noire
+  CHECK_THAT(prepared->planes[0].at(0, 20), WithinAbs(0.0, 1e-6));  // the image, black
 }
 
 TEST_CASE("RIFE : préparer puis finir rend l'image, luma exacte", "[rife][roundtrip]") {

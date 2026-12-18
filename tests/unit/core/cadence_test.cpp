@@ -336,7 +336,7 @@ TEST_CASE("cadence : même suite que la boucle du fork, pts invalides et reculs 
       std::optional<std::int64_t> pts;  // 2 % without a timestamp
       if (draw >= 2) {
         clock += 30000 + static_cast<std::int64_t>(random() % 20000);  // cadence variable
-        pts = draw < 4 ? clock - 70000 : clock;                        // 2 % de reculs
+        pts = draw < 4 ? clock - 70000 : clock;                        // 2 % going backward
       }
       const CadenceStep step = accumulator.push(stamp(k, pts));
       const auto expected = fork.push(pts ? std::optional<double>(static_cast<double>(*pts)) : std::nullopt);

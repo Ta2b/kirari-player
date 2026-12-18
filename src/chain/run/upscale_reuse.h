@@ -40,7 +40,7 @@ namespace kirari::app::play {
 
 // The gap between the anchor and the arriving frame (gpu::PairScores on the frames of the pair measurement).
 struct AnchorGap {
-  std::uint32_t worst_block = 0;  // pire bloc 16 × 16, en 1/256 de niveau 8 bits (kernels::is_held)
+  std::uint32_t worst_block = 0;  // worst 16 × 16 block, in 1/256 of an 8-bit level (kernels::is_held)
   // The gap of each block (gpu::PairScores::blocks), in the geometry of the pair measurement; empty if the
   // backend does not read it back.
   std::vector<std::uint32_t> blocks;
@@ -72,7 +72,7 @@ struct SpanReuseSetup {
 };
 
 enum class ReuseKind : std::uint8_t {
-  Compute,  // SPAN tourne, l'image devient l'ancre
+  Compute,  // SPAN runs, the image becomes the anchor
   Whole,    // the whole frame takes over the anchor's output
   Tiles,    // SPAN only recomputes the tiles of tile_plan; the frame becomes the anchor, like Compute
 };

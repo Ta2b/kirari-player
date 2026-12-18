@@ -270,8 +270,7 @@ std::expected<void, Refusal> read_attribute_field(const Field& field, Attribute&
     case 5:  // t: a single tensor, the last one wins (Constant only reads `tensors.size() == 1`)
       attr.tensors.clear();
       return push_tensor(field, attr.tensors);
-    case 10:  // tensors: no IR operator reads it, and each empty tensor costs about a hundred
-              // d'octets (C44-04)
+    case 10:  // tensors: no IR operator reads it, and each empty tensor costs about a hundred bytes
       return {};
     case 7:
       return proto::append_floats(field, attr.floats);

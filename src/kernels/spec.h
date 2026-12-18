@@ -1,20 +1,20 @@
-// Spécification des noyaux : le contrat que chaque port (CUDA, GLSL, Metal) implémente et que
-// la référence CPU de kernels/ref/ exécute en FP32 scalaire.
+// Kernel specification: the contract that each port (CUDA, GLSL, Metal) implements and that the CPU reference
+// in kernels/ref/ runs in scalar FP32.
 //
-// Le contrat tient en constantes constexpr, en formules écrites et en tolérances ; les ports
-// GLSL reçoivent les mêmes nombres par l'en-tête que génère glsl_spec_header() (kernels/glsl.h).
+// The contract consists of constexpr constants, written formulas and tolerances; the GLSL ports receive the
+// same numbers through the header that glsl_spec_header() generates (kernels/glsl.h).
 //
-// kSpecVersion est un repère de lecture, pas une clé de cache : il entre dans l'en-tête GLSL généré (donc
-// dans chaque SPIR-V) et dans spec_check.comp, mais rien ne le lit pour décider d'un cache. Ce qui invalide
-// un cache est le contenu : le SPIR-V embarqué pour les pipelines Vulkan, le module CUDA livré
-// avec le lecteur, reconstruit à chaque version. On l'incrémente à une modification de formule ou de
-// constante qu'un lecteur du contrat doit remarquer (C50-04) ; la règle n'est pas vérifiée par la CI.
-//   1 : contrat d'origine.
-//   2 : loi de mélange A = 1, B = 2,591 ; bloc tenu de 16 ; seuil de coupe 0,120 ; mesure de paire sur le RGB
-//       ingéré à la plage de la source (pair_levels) ; Catmull-Rom borné par ses quatre points centraux.
-//   3 : GMFSS, splat sur la grille de son mouvement (MotionGrid, couverture) et composition à la taille de
-//       travail (gmfss_compose).
-//   4 : retrait de la grille, de la couverture, du splat tiré, de la composition et du décor fixe de GMFSS.
+// kSpecVersion is a reading marker, not a cache key: it goes into the generated GLSL header (hence into each
+// SPIR-V) and into spec_check.comp, but nothing reads it to decide on a cache. What invalidates a cache is
+// the content: the SPIR-V embedded for the Vulkan pipelines, the CUDA module shipped with the player, rebuilt
+// for every version. It is incremented on a change of formula or constant that a reader of the contract
+// should notice; the rule is not checked by CI.
+//   1: original contract.
+//   2: blend law A = 1, B = 2.591; held block of 16; cut threshold 0.120; pair measurement on the RGB
+//      ingested at the source's range (pair_levels); Catmull-Rom clamped by its four central points.
+//   3: GMFSS, splat on the grid of its motion (MotionGrid, coverage) and composition at the working size
+//      (gmfss_compose).
+//   4: removal of GMFSS's grid, coverage, drawn splat, composition and fixed background.
 #pragma once
 
 #include "kernels/spec/color.h"        // IWYU pragma: export

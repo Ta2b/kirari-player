@@ -1,11 +1,11 @@
 #version 450
-// RIFE fusionné, la ConvTranspose finale du dernier bloc (4 × 4, pas 2, marge 1, sur F, sa sortie de
-// convblock) et la fin (rife_fused_finish.glsl), fondues : Y n'est ni écrit ni relu, et la couche ne calcule
-// que les 20 canaux que la fin lit (le flot et le masque, aux quatre phases du DepthToSpace). Le point (y, x)
-// de pleine résolution lit le canal 4c + 2a + b de Y au point (y >> 1, x >> 1), a = y & 1, b = x & 1 ; ce
-// point de Y, de phase (py, px) = ((y >> 1) & 1, (x >> 1) & 1), somme 2 × 2 prises de F autour de (y >> 2,
-// x >> 2). Chaque point a donc sa classe (y & 3, x & 3) : ses poids ne dépendent que d'elle. Sommes en float
-// (la porte stricte de RIFE), biais, arrondi FP16 comme à l'écriture de Y, puis la fin, inchangée.
+// Fused RIFE, the final ConvTranspose of the last block (4 × 4, stride 2, pad 1, on F, its convblock output)
+// and the finish (rife_fused_finish.glsl), fused: Y is neither written nor read back, and the layer only
+// computes the 20 channels the finish reads (the flow and the mask, at the four phases of the DepthToSpace).
+// Full-resolution point (y, x) reads channel 4c + 2a + b of Y at point (y >> 1, x >> 1), a = y & 1, b = x &
+// 1; this point of Y, of phase (py, px) = ((y >> 1) & 1, (x >> 1) & 1), sums 2 × 2 taps of F around (y >> 2,
+// x >> 2). Each point therefore has its class (y & 3, x & 3): its weights only depend on it. Sums in float
+// (RIFE's strict gate), bias, FP16 rounding as when Y is written, then the finish, unchanged.
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
@@ -15,9 +15,9 @@ layout(local_size_x = 256) in;
 
 layout(constant_id = 0) const uint MOTION = 0;
 layout(constant_id = 1) const uint CUBIC = 0;
-// Comme rife_fused_finish : 0, X du dernier bloc en plans ; 1, en Nhwc16 ; 2, le flot accumulé seul.
+// Like rife_fused_finish: 0, X of the last block in planes; 1, in Nhwc16; 2, the accumulated flow alone.
 layout(constant_id = 2) const uint XHWC = 0;
-// Canaux de F, pair.
+// Channels of F, even.
 layout(constant_id = 3) const uint CIN = 32;
 
 layout(std430, binding = 0) readonly buffer Input { KIRARI_TENSOR v[]; } input_planes;
@@ -28,8 +28,8 @@ layout(std430, binding = 1) readonly buffer XLastPacked { uvec2 v[]; } x_last_pa
 layout(std430, binding = 2) readonly buffer Feature { KIRARI_TENSOR v[]; } feature;  // CIN plans h/4 × w/4
 layout(std430, binding = 3) writeonly buffer Image { KIRARI_TENSOR v[]; } image;
 layout(std430, binding = 4) writeonly buffer Mask { KIRARI_TENSOR v[]; } mask;
-// Poids [classe ry·4 + rx][prise ty·2 + tx][paire de canaux de F] en trois vec4, puis le biais de chaque
-// classe en deux vec4 (rife_fused_tail_params).
+// Weights [class ry·4 + rx][tap ty·2 + tx][pair of channels of F] in three vec4, then each class's bias in
+// two vec4 (rife_fused_tail_params).
 layout(std430, binding = 5) readonly buffer Params { vec4 v[]; } params;
 
 layout(push_constant) uniform Push {
@@ -41,11 +41,11 @@ layout(push_constant) uniform Push {
 
 #include "rife_fused_finish.glsl"
 
-const uint kTile = 32u;              // points de pleine résolution par côté de la tuile
-const uint kSpan = kTile / 4u + 2u;  // points de F par côté, marge comprise
+const uint kTile = 32u;              // full-resolution points per tile side
+const uint kSpan = kTile / 4u + 2u;  // points of F per side, pad included
 const uint kThreads = 256u;
-shared uint feat[kSpan * kSpan * (CIN / 2u)];  // CIN / 2 plans de paires FP16, kSpan × kSpan points chacun
-shared uint zs[kTile * kTile * 3u];            // les cinq valeurs de Z de chaque point, en paires FP16
+shared uint feat[kSpan * kSpan * (CIN / 2u)];  // CIN / 2 planes of FP16 pairs, kSpan × kSpan points each
+shared uint zs[kTile * kTile * 3u];            // the five values of Z of each point, in FP16 pairs
 
 void main() {
   const uint t = gl_LocalInvocationID.x;
@@ -54,7 +54,7 @@ void main() {
   const int m0 = int(y0 / 4u) - 1;
   const int n0 = int(x0 / 4u) - 1;
   const uint fplane = pc.f_height * pc.f_width;
-  // Paire de plans k, point p : les fils voisins lisent des points voisins d'un même plan.
+  // Pair of planes k, point p: neighboring threads read neighboring points of the same plane.
   for (uint q = t; q < kSpan * kSpan * (CIN / 2u); q += kThreads) {
     const uint p = q % (kSpan * kSpan);
     const uint k = q / (kSpan * kSpan);
@@ -69,10 +69,10 @@ void main() {
   }
   barrier();
 
-  // Les 1024 points de la tuile en 16 classes de 64 : chaque chaîne de 32 fils prend deux classes, deux
-  // passes de 32 points par classe ; ses fils lisent alors les mêmes poids. Passes non déroulées : déroulées,
-  // leurs lectures de poids restaient toutes en vol (Mesa 26.3 : 815 VGPR débordés et 105 Ko de scratch sous
-  // ACO, RDNA 2 et 3 ; 1 281 débordements sous brw, Xe-LP) ; ainsi 80 VGPR en RDNA 2, 120 en RDNA 3, aucun.
+  // The tile's 1024 points in 16 classes of 64: each chain of 32 threads takes two classes, two passes of 32
+  // points per class; its threads then read the same weights. Passes not unrolled: unrolled, their weight
+  // reads all stayed in flight (Mesa 26.3: 815 VGPRs spilled and 105 KB of scratch under ACO, RDNA 2 and 3;
+  // 1,281 spills under brw, Xe-LP); this way 80 VGPRs on RDNA 2, 120 on RDNA 3, none spilled.
   const uint lane = t % 32u;
   const uint chain = t / 32u;
   [[dont_unroll]] for (uint it = 0u; it < 4u; ++it) {
@@ -89,7 +89,7 @@ void main() {
     [[unroll]] for (uint tap = 0u; tap < 4u; ++tap) {
       const uint ty = tap >> 1u;
       const uint tx = tap & 1u;
-      // Prise (ty, tx) : le point de F (y >> 2) + py - ty, (x >> 2) + px - tx, marge comprise.
+      // Tap (ty, tx): the point of F (y >> 2) + py - ty, (x >> 2) + px - tx, pad included.
       const uint p0 = (j + 1u + py - ty) * kSpan + (i + 1u + px - tx);
       const uint w0 = (cls * 4u + tap) * (CIN / 2u) * 3u;
       for (uint k = 0u; k < CIN / 2u; ++k) {

@@ -1,21 +1,21 @@
-// RIFE « fusionné » : le réseau coupé en petits morceaux (l'encodeur et les blocs 0 à N-1, des convolutions
-// à basse résolution) reliés par nos noyaux de colle, CUDA ou Vulkan, pour tout ce qui travaille en
-// pleine résolution (DepthToSpace, Resize, flot, grille, GridSample, Concat, mélange à masque). Ce fichier
-// donne la forme du découpage et la disposition des tenseurs intermédiaires ; les noyaux et leur référence
-// CPU (kernels/ref/rife_fused.h) la lisent.
+// "Fused" RIFE: the network cut into small pieces (the encoder and blocks 0 to N-1, low-resolution
+// convolutions) linked by our glue kernels, CUDA or Vulkan, for everything that works at full resolution
+// (DepthToSpace, Resize, flow, grid, GridSample, Concat, masked blend). This file gives the shape of the
+// split and the layout of the intermediate tensors; the kernels and their CPU reference
+// (kernels/ref/rife_fused.h) read it.
 //
-// Le bloc k du réseau (RIFE 4.22 lite : 4 blocs ; 4.25 : 5) reçoit l'entrée X_k à la résolution 1/d_k de
-// l'image remplie (Resize d'entrée d'échelle 1/d_k) et sort Y_k, 52 canaux à la moitié de cette résolution
-// (avant le DepthToSpace) ; la sortie du DepthToSpace, Z_k (13 canaux : flot 4, masque 1, attributs 8),
-// retrouve la pleine résolution par un Resize de facteur d_k (aucun pour le dernier bloc, d = 1). Réduction
-// d'entrée et agrandissement de sortie d'un bloc sont donc le même d_k (8, 8, 4, 2, 1 pour 4.25 ; 8, 4, 2, 1
-// pour 4.22 lite). Entre les deux, les convolutions du bloc travaillent au 1/(4 d_k) : deux convolutions de
-// pas 2, puis une transposée qui remonte au 1/(2 d_k).
+// Block k of the network (RIFE 4.22 lite: 4 blocks; 4.25: 5) receives input X_k at resolution 1/d_k of the
+// padded image (input Resize of scale 1/d_k) and outputs Y_k, 52 channels at half that resolution (before the
+// DepthToSpace); the DepthToSpace's output, Z_k (13 channels: flow 4, mask 1, attributes 8), gets back to
+// full resolution through a Resize of factor d_k (none for the last block, d = 1). A block's input reduction
+// and output upscale are therefore the same d_k (8, 8, 4, 2, 1 for 4.25; 8, 4, 2, 1 for 4.22 lite). In
+// between, the block's convolutions work at 1/(4 d_k): two stride-2 convolutions, then a transposed one that
+// goes back up to 1/(2 d_k).
 //
-// Disposition des 28 canaux de X_k, k ≥ 1 (celle du graphe ONNX) :
-//   0-2 image A warpée, 3-5 image B warpée, 6-9 encodage de A warpé, 10-13 encodage de B warpé, 14 instant,
-//   15 masque, 16-23 attributs (ces trois-là venus du bloc k-1), 24-27 flot accumulé × (1/d_k).
-// X_0 a 15 canaux : images A et B, encodages de A et de B, instant, sans warp.
+// Layout of the 28 channels of X_k, k ≥ 1 (that of the ONNX graph):
+//   0-2 warped image A, 3-5 warped image B, 6-9 warped encoding of A, 10-13 warped encoding of B,
+//   14 instant, 15 mask, 16-23 attributes (these three from block k-1), 24-27 accumulated flow × (1/d_k).
+// X_0 has 15 channels: images A and B, encodings of A and B, instant, without warp.
 #pragma once
 
 #include <array>
@@ -28,30 +28,29 @@
 namespace kirari::kernels {
 
 inline constexpr int kFusedMaxBlocks = 5;
-inline constexpr int kFusedInputPlanes = 11;    // l'entrée de RIFE v1 (kernels/spec/rife.h)
-inline constexpr int kFusedEncodePlanes = 8;    // encodage de A (4 plans) puis de B (4 plans)
-inline constexpr int kFusedFirstChannels = 15;  // canaux de X_0
-inline constexpr int kFusedNextChannels = 28;   // canaux de X_k, k ≥ 1
-inline constexpr int kFusedOutChannels = 52;    // canaux de Y_k, avant DepthToSpace
+inline constexpr int kFusedInputPlanes = 11;    // RIFE v1's input (kernels/spec/rife.h)
+inline constexpr int kFusedEncodePlanes = 8;    // encoding of A (4 planes) then of B (4 planes)
+inline constexpr int kFusedFirstChannels = 15;  // channels of X_0
+inline constexpr int kFusedNextChannels = 28;   // channels of X_k, k ≥ 1
+inline constexpr int kFusedOutChannels = 52;    // channels of Y_k, before DepthToSpace
 inline constexpr int kFusedFlowChannels = 4;
-inline constexpr int kFusedAttributeChannels = 9;  // masque puis 8 attributs
+inline constexpr int kFusedAttributeChannels = 9;  // mask then 8 attributes
 
-// Le découpage : nombre de blocs et réduction d'entrée de chacun.
+// The split: number of blocks and input reduction of each.
 struct RifeFusedPlan {
   int blocks = 0;
   std::array<int, kFusedMaxBlocks> reduce{};
   friend bool operator==(const RifeFusedPlan&, const RifeFusedPlan&) = default;
 };
 
-// Le warp final des deux images (la fin du réseau, image seulement) suit RifeWarp (spec/warp.h) ; la colle
-// entre blocs reste bilinéaire, comme le graphe.
+// The final warp of both images (the end of the network, image only) follows RifeWarp (spec/warp.h); the glue
+// between blocks stays bilinear, like the graph.
 
-// La plus forte réduction d'entrée d'un bloc : le premier bloc de RIFE 4.25 et de 4.22 lite travaille au
-// 1/8.
+// The strongest input reduction of a block: the first block of RIFE 4.25 and 4.22 lite works at 1/8.
 inline constexpr int kFusedMaxReduce = 8;
 
-// Un découpage que les noyaux savent faire : 2 à 5 blocs, réduction 8, 4, 2 ou 1 (puissances de deux), la
-// première au moins 2 (X_0 est une moyenne 2 × 2), la dernière 1 (Z en pleine résolution).
+// A split the kernels can do: 2 to 5 blocks, reduction 8, 4, 2 or 1 (powers of two), the first at least 2
+// (X_0 is a 2 × 2 mean), the last 1 (Z at full resolution).
 constexpr bool rife_fused_plan_valid(const RifeFusedPlan& plan) {
   if (plan.blocks < 2 || plan.blocks > kFusedMaxBlocks) return false;
   for (int k = 0; k < plan.blocks; ++k) {
@@ -61,9 +60,8 @@ constexpr bool rife_fused_plan_valid(const RifeFusedPlan& plan) {
   return plan.reduce[0] >= 2 && plan.reduce[static_cast<std::size_t>(plan.blocks - 1)] == 1;
 }
 
-// Une taille remplie que le découpage prend : les convolutions de chaque bloc tombent juste (hauteur et
-// largeur multiples de 4 d_k), donc chaque Y_k est entier. Avec le remplissage de RIFE (64), toute taille
-// convient.
+// A padded size the split accepts: each block's convolutions fit exactly (height and width multiples of 4
+// d_k), so each Y_k is whole. With RIFE's padding (64), any size works.
 constexpr bool rife_fused_size_valid(const RifeFusedPlan& plan, int height, int width) {
   if (!rife_fused_plan_valid(plan) || height <= 0 || width <= 0) return false;
   for (int k = 0; k < plan.blocks; ++k) {
@@ -77,7 +75,7 @@ constexpr int rife_fused_block_channels(int k) {
   return k == 0 ? kFusedFirstChannels : kFusedNextChannels;
 }
 
-// Forme d'un tenseur C × H × W (le lot est de 1).
+// Shape of a C × H × W tensor (the batch is 1).
 struct FusedDims {
   int channels = 0;
   int height = 0;
@@ -95,8 +93,8 @@ constexpr FusedDims rife_fused_y(const RifeFusedPlan& plan, int k, int height, i
   return {kFusedOutChannels, height / d, width / d};
 }
 
-// Les tampons intermédiaires d'une exécution, rangés les uns après les autres dans une zone (en octets, FP16)
-// : l'encodage de la paire, puis X_k et Y_k de chaque bloc. Chaque début est un multiple de 256 octets.
+// The intermediate buffers of one execution, stored one after the other in a zone (in bytes, FP16): the
+// pair's encoding, then X_k and Y_k of each block. Each start is a multiple of 256 bytes.
 struct RifeFusedLayout {
   std::size_t encode = 0;
   std::array<std::size_t, kFusedMaxBlocks> x{};
@@ -108,21 +106,22 @@ constexpr std::size_t fused_align(std::size_t bytes) {
   return (bytes + 255U) / 256U * 256U;
 }
 
-// Canaux rangés par pixel d'un tenseur de C canaux au format HWC8 (FP16, celui des blocs natifs) : C arrondi
-// au multiple de 8 supérieur (15 → 16, 28 → 32, 52 → 56).
+// Channels stored per pixel of a tensor of C channels in HWC8 format (FP16, that of the native blocks): C
+// rounded up to the multiple of 8 (15 → 16, 28 → 32, 52 → 56).
 constexpr int rife_fused_hwc8_pitch(int channels) {
   return (channels + 7) / 8 * 8;
 }
 
-// Canaux d'un X_k rangé en Nhwc16 (Vulkan, lu sans copie par la tête du bloc) : C arrondi au multiple de 16
-// supérieur (15 → 16, 28 → 32).
+// Channels of an X_k stored in Nhwc16 (Vulkan, read without a copy by the block's head): C rounded up to the
+// multiple of 16 (15 → 16, 28 → 32).
 constexpr int rife_fused_nhwc16_pitch(int channels) {
   return (channels + 15) / 16 * 16;
 }
 
-// hwc8 : X_k et Y_k rangés par pixel au pas rife_fused_hwc8_pitch (les blocs natifs, nets/rife/net.h),
-// sinon en plans. x_nhwc16 : la place de X_k comptée au pas rife_fused_nhwc16_pitch. y_pitch > 0 : celle de
-// Y_k, hors du dernier bloc, comptée à tant de valeurs par pixel de Y (Vulkan, rangé par phase).
+// hwc8: X_k and Y_k stored per pixel with stride rife_fused_hwc8_pitch (the native blocks, nets/rife/net.h),
+// otherwise in planes. x_nhwc16: the space of X_k counted with stride rife_fused_nhwc16_pitch. y_pitch > 0:
+// that of Y_k, except for the last block, counted at that many values per pixel of Y (Vulkan, stored by
+// phase).
 constexpr RifeFusedLayout rife_fused_layout(const RifeFusedPlan& plan, int height, int width,
                                             bool hwc8 = false, bool x_nhwc16 = false,
                                             std::int64_t y_pitch = 0) {

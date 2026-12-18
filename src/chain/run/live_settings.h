@@ -103,7 +103,7 @@ class LiveSettings {
   void auto_settle(std::int64_t now_us) {
     const std::scoped_lock lock(mutex_);
     if (free_on_) free_.settle(now_us);
-    restarts_.fetch_add(1, std::memory_order_relaxed);  // motion_cut.h : ni retard ni rattrapage
+    restarts_.fetch_add(1, std::memory_order_relaxed);  // motion_cut.h: neither delay nor catch-up
   }
   // gpu: the pair of frame `id` creates `images` frames; `lead_us`: the wait for its measurements before
   // submission. main finds it through auto_written to derive the service cost from it. `heavy`: a pair in
@@ -356,7 +356,7 @@ class LiveSettings {
   std::int64_t frame_done_us_ = 0;
   struct Expected {
     std::uint32_t id = 0;
-    int images = 0;  // 0 : case libre
+    int images = 0;  // 0: free slot
     std::int64_t lead_us = 0;
     std::int64_t first_us = 0;
     int seen = 0;              // frames seen written (Fast mode)

@@ -17,7 +17,7 @@ struct MotionTally {
 class MotionWatch {
  public:
   static constexpr std::int64_t kWindowUs = 1'000'000;
-  static constexpr int kCutWindows = 10;  // environ 10 s de suite
+  static constexpr int kCutWindows = 10;  // about 10 s in a row
   static constexpr std::int64_t kSettleUs = 2'000'000;
   static constexpr std::uint64_t kMinOwed = 3;
 

@@ -11,7 +11,7 @@
 namespace kirari::kernels::ref {
 namespace {
 
-// Le splat : le mouvement de chaque pixel source, sommes et poids accumulés, puis normalisés.
+// The splat: each source pixel's motion, sums and weights accumulated, then normalized.
 std::vector<PlaneF> splat_core(const std::vector<PlaneF>& source, const SplatMotion& motion, float s) {
   const int w = source.front().width;
   const int h = source.front().height;
@@ -22,7 +22,7 @@ std::vector<PlaneF> splat_core(const std::vector<PlaneF>& source, const SplatMot
       const float fx = motion.planes[0].at(x, y);
       const float fy = motion.planes[1].at(x, y);
       const float z = motion.planes[2].at(x, y);
-      // z borné (NaN : le bas de l'intervalle, comme fmaxf), destination dans ]−1, taille[.
+      // z clamped (NaN: the bottom of the interval, like fmaxf), destination in ]−1, size[.
       const float bounded_z = z > -kGmfssMetricLimit ? std::min(z, kGmfssMetricLimit) : -kGmfssMetricLimit;
       const float scale = std::exp(s * bounded_z);
       const float tx = static_cast<float>(x) + s * fx;

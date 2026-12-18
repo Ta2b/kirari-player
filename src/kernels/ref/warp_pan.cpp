@@ -1,6 +1,6 @@
-// Mouvement d'ensemble d'une paire (spec/warp_pan.h) : translation globale par Lucas-Kanade sur la luma.
-// Les sommes se font en double ici ; les implémentations GPU somment en float par réduction : écarts de
-// l'ordre de 1e-4 px, sous la tolérance des tests (tests/unit/kernels/warp_pan_test.cpp).
+// Overall motion of a pair (spec/warp_pan.h): global translation by Lucas-Kanade on the luma. The sums are in
+// double here; the GPU implementations sum in float by reduction: deviations of the order of 1e-4 px, under
+// the tests' tolerance (tests/unit/kernels/warp_pan_test.cpp).
 #include <algorithm>
 #include <cmath>
 #include <cstddef>

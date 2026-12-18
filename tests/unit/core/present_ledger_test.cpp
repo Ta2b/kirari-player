@@ -21,7 +21,7 @@ namespace {
 // presentations later, at most `queue` pending at a time.
 struct Driver {
   std::size_t queue = 16;
-  std::deque<std::pair<std::uint64_t, std::int64_t>> waiting;  // id, date d'affichage
+  std::deque<std::pair<std::uint64_t, std::int64_t>> waiting;  // id, display time
   bool full() const { return waiting.size() >= queue; }
 };
 

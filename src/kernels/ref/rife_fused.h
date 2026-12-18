@@ -1,9 +1,9 @@
-// Référence CPU, en double, de la colle pleine résolution de RIFE fusionné (spec/rife_fused.h) : chaque
-// opérateur du graphe ONNX (DepthToSpace, Resize bilinéaire en demi-pixel, flot accumulé, grille, GridSample
-// aux coins alignés et bords répétés, Concat, Resize d'entrée du bloc suivant, masque sigmoïde, mélange)
-// est appliqué l'un après l'autre, sans le raccourci des noyaux (qui ne calculent le flot et le warp que
-// sur les deux fois deux pixels que le Resize d'entrée du bloc suivant relit). Sans arrondi fp16.
-// Tests : tests/unit/kernels/rife_fused_test.cpp ; les noyaux CUDA s'y comparent
+// CPU reference, in double, of fused RIFE's full-resolution glue (spec/rife_fused.h): each operator of the
+// ONNX graph (DepthToSpace, half-pixel bilinear Resize, accumulated flow, grid, GridSample with aligned
+// corners and repeated edges, Concat, input Resize of the next block, sigmoid mask, blend) is applied one
+// after the other, without the kernels' shortcut (which only compute the flow and the warp on the two-by-two
+// pixels that the next block's input Resize reads). No fp16 rounding. Tests:
+// tests/unit/kernels/rife_fused_test.cpp; the CUDA kernels are compared against it
 // (tests/unit/backend_cuda/rife_fused_test.cpp).
 #pragma once
 
@@ -13,9 +13,9 @@
 
 namespace kirari::kernels::ref {
 
-// Ce que la colle lit : l'entrée de RIFE (11 plans h × w, dont les plans 7 à 10, le maillage, ne sont pas
-// lus : la grille des warps vient de la position en pixels), l'encodage (8 plans) et les sorties Y_k des
-// blocs déjà calculés (52 canaux à la moitié de la résolution d'entrée du bloc), dans l'ordre des blocs.
+// What the glue reads: RIFE's input (11 h × w planes, of which planes 7 to 10, the base grid, are not read:
+// the warps' grid comes from the position in pixels), the encoding (8 planes) and the outputs Y_k of the
+// blocks already computed (52 channels at half the block's input resolution), in block order.
 struct RifeFusedState {
   RifeFusedPlan plan;
   int height = 0;
@@ -25,17 +25,17 @@ struct RifeFusedState {
   std::vector<std::vector<double>> y;
 };
 
-// L'entrée X_k du bloc k : les y[0..k-1] doivent être là (k = 0 : aucun).
+// Input X_k of block k: y[0..k-1] must be there (k = 0: none).
 std::vector<double> rife_fused_block_input(const RifeFusedState& state, int k);
 
-// La fin du réseau, une fois y[0..blocks-1] connus.
+// The end of the network, once y[0..blocks-1] are known.
 struct RifeFusedResult {
-  std::vector<double> image;  // 3 plans h × w : mélange des deux images warpées
-  std::vector<double> flow;   // 4 plans : flot final
-  std::vector<double> mask;   // 1 plan : masque après sigmoïde
+  std::vector<double> image;  // 3 h × w planes: blend of both warped images
+  std::vector<double> flow;   // 4 planes: final flow
+  std::vector<double> mask;   // 1 plane: mask after sigmoid
 };
-// warp : celui des deux images de la fin (RifeWarp, spec/rife_fused.h) ; le flot et le masque n'en dépendent
-// pas.
+// warp: the one for both images at the end (RifeWarp, spec/rife_fused.h); the flow and the mask do not depend
+// on it.
 RifeFusedResult rife_fused_finish(const RifeFusedState& state, RifeWarp warp = RifeWarp::Bilinear);
 
 }  // namespace kirari::kernels::ref

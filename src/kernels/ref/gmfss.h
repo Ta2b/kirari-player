@@ -1,5 +1,5 @@
-// Référence du softmax splatting de GMFSS Fortuna (spec/gmfss.h), dans l'ordre des pixels source. Repris de
-// vsgmfss_fortuna 1.0.0 softsplat.py (softsplat, softsplat_out). Tests : tests/unit/kernels/gmfss_test.cpp.
+// Reference of GMFSS Fortuna's softmax splatting (spec/gmfss.h), in source pixel order. Taken from
+// vsgmfss_fortuna 1.0.0 softsplat.py (softsplat, softsplat_out). Tests: tests/unit/kernels/gmfss_test.cpp.
 #pragma once
 
 #include <array>
@@ -10,13 +10,13 @@
 
 namespace kirari::kernels::ref {
 
-// Le mouvement d'un côté à un niveau : flot fx, fy en pixels du niveau, métrique z (pour t = 1).
+// The motion of one side at one level: flow fx, fy in level pixels, metric z (for t = 1).
 struct SplatMotion {
   std::array<PlaneF, kGmfssMotionChannels> planes;
 };
 
-// Les plans de source splattés à l'instant s du côté. Refus : aucun plan, plans ou mouvement de tailles
-// différentes, s hors de [0, 1].
+// The source planes splatted at the side's instant s. Refused: no plane, planes or motion of different sizes,
+// s outside [0, 1].
 Result<std::vector<PlaneF>> soft_splat(const std::vector<PlaneF>& source, const SplatMotion& motion, float s);
 
 }  // namespace kirari::kernels::ref
