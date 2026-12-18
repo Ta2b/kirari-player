@@ -1,5 +1,5 @@
-// Le choix de l'encodeur d'un export : l'ordre suit le GPU du rendu, H.264 en 8 bits, FFV1 seul
-// sans perte, et le jeu réduit d'options toujours compris dans le jeu complet.
+// An export's encoder choice: the order follows the render GPU, H.264 in 8 bits, FFV1 alone lossless, and the
+// reduced option set always included in the full set.
 #include "export/encoder_choice.h"
 
 #include <algorithm>
@@ -53,14 +53,14 @@ TEST_CASE("Encodeur : sur une Intel, Vulkan Video avant Quick Sync sur l'apparei
   REQUIRE(shared.size() >= 2);
   CHECK(shared[0] == "hevc_vulkan");
   CHECK(shared[1] == "hevc_qsv");
-  // Sans l'appareil du rendu, Vulkan Video relirait chaque image comme Quick Sync : Quick Sync d'abord.
+  // Without the render device, Vulkan Video would read back each image like Quick Sync: Quick Sync first.
   CHECK(names(encoder_candidates(Codec::Hevc, Quality::High, GpuVendor::Intel, false)).front() == "hevc_qsv");
-  // Les autres constructeurs ne changent pas d'ordre.
+  // The other vendors do not change order.
   for (const GpuVendor vendor : {GpuVendor::Nvidia, GpuVendor::Amd, GpuVendor::Apple, GpuVendor::Other}) {
     CHECK(names(encoder_candidates(Codec::Hevc, Quality::High, vendor, true)) ==
           names(encoder_candidates(Codec::Hevc, Quality::High, vendor, false)));
   }
-  // L'AV1 n'a pas de Quick Sync : Vulkan Video d'abord aussi.
+  // AV1 has no Quick Sync: Vulkan Video first too.
   CHECK(names(encoder_candidates(Codec::Av1, Quality::High, GpuVendor::Intel, true)).front() == "av1_vulkan");
 }
 
@@ -123,7 +123,7 @@ TEST_CASE("Encodeur : NVENC, quantification et passes selon la qualité", "[expo
   CHECK(has(best.options, "cq", "17"));
   CHECK(has(best.options, "multipass", "qres"));
   CHECK(has(best.options, "temporal-aq", "1"));
-  // Le jeu réduit garde le contrôle de débit, sans l'AQ temporelle qu'un vieux GPU refuse.
+  // The reduced set keeps rate control, without the temporal AQ an old GPU refuses.
   CHECK(has(best.fallback, "cq", "17"));
   CHECK_FALSE(has(best.fallback, "temporal-aq", "1"));
   for (const EncoderOption& option : best.fallback) CHECK(has(best.options, option.key, option.value));
@@ -137,13 +137,13 @@ TEST_CASE("Encodeur : NVENC, quantification et passes selon la qualité", "[expo
 TEST_CASE("Encodeur : NVENC, options Ada et Blackwell essayées d'abord", "[export]") {
   const EncoderCandidate best = encoder_candidates(Codec::Hevc, Quality::VeryHigh, GpuVendor::Nvidia).front();
   REQUIRE(best.recent.size() == 2);
-  // UHQ d'abord, puis Ada seul : un refus de UHQ garde l'anticipation et le filtre temporel.
+  // UHQ first, then Ada alone: a UHQ refusal keeps the lookahead and the temporal filter.
   CHECK(has(best.recent[0], "tune", "uhq"));
   CHECK_FALSE(has(best.recent[1], "tune", "uhq"));
   for (const auto& recent : best.recent) {
     CHECK(has(recent, "lookahead_level", "3"));
     CHECK(has(recent, "tf_level", "4"));
-    CHECK(has(recent, "bf", "4"));  // le filtre temporel veut 4 B-frames
+    CHECK(has(recent, "bf", "4"));  // the temporal filter wants 4 B-frames
   }
   CHECK_FALSE(has(best.options, "tf_level", "4"));
 

@@ -1,5 +1,5 @@
-// Outils FFmpeg de l'export (av_handles.h) : chemins UTF-8, refus nommés, couleurs vers FFmpeg, et
-// couleur d'une source, devinée comme mpv quand ses étiquettes manquent.
+// The export's FFmpeg tools (av_handles.h): UTF-8 paths, named refusals, colors to FFmpeg, and a source's
+// color, guessed like mpv when its tags are missing.
 #include "export/av_handles.h"
 
 #include <array>
@@ -17,7 +17,7 @@ extern "C" {
 
 namespace kirari::exporter {
 
-// --- Chemins, refus et formats ---
+// --- Paths, refusals and formats ---
 
 AVPixelFormat pixel_format(Layout layout) {
   switch (layout) {
@@ -31,7 +31,7 @@ AVPixelFormat pixel_format(Layout layout) {
   return AV_PIX_FMT_NONE;
 }
 
-// --- Couleur vers FFmpeg ---
+// --- Color to FFmpeg ---
 
 AvColor av_color(const ColorInfo& color) {
   AvColor out;
@@ -80,7 +80,7 @@ AvColor av_color(const ColorInfo& color) {
       out.matrix = AVCOL_SPC_BT2020_NCL;
       break;
     case ColorMatrix::Bt709:
-    case ColorMatrix::Rgb:  // les images converties sont toujours en YUV
+    case ColorMatrix::Rgb:  // converted images are always YUV
       out.matrix = AVCOL_SPC_BT709;
       break;
   }
@@ -99,11 +99,11 @@ AvColor av_color(const ColorInfo& color) {
   return out;
 }
 
-// --- Couleur de la source ---
+// --- Source color ---
 
 namespace {
 
-// Les primaires du conteneur ; non dites, celles que la matrice suppose.
+// The container's primaries; unstated, those the matrix assumes.
 Primaries primaries_of(const AVCodecParameters& video, ColorMatrix matrix) {
   switch (video.color_primaries) {
     case AVCOL_PRI_BT709:
@@ -130,7 +130,7 @@ Primaries primaries_of(const AVCodecParameters& video, ColorMatrix matrix) {
 }  // namespace
 
 ColorInfo color_of(const AVCodecParameters& video) {
-  ColorInfo out;  // niveaux vidéo, BT.709, BT.1886, chroma à gauche
+  ColorInfo out;  // video levels, BT.709, BT.1886, chroma on the left
   const bool sd = kernels::sd_size(video.width, video.height);
   switch (video.color_space) {
     case AVCOL_SPC_BT470BG:
@@ -171,14 +171,14 @@ ColorInfo color_of(const AVCodecParameters& video) {
     case AVCHROMA_LOC_TOPLEFT:
       out.siting = ChromaSiting::TopLeft;
       break;
-    case AVCHROMA_LOC_UNSPECIFIED:  // comme media/color.cpp (map_siting) : centré en plage pleine (P5.10)
+    case AVCHROMA_LOC_UNSPECIFIED:  // like media/color.cpp (map_siting): centered in full range
       if (video.color_range == AVCOL_RANGE_JPEG) out.siting = ChromaSiting::Center;
       break;
     default:
       break;
   }
-  // HDR10 : l'affichage de mastering et les niveaux de lumière que le conteneur porte, rejoints à
-  // l'encodeur (video_encoder.cpp : hdr_side_data) pour que le fichier exporté les garde.
+  // HDR10: the mastering display and light levels the container carries, joined at the encoder
+  // (video_encoder.cpp: hdr_side_data) so that the exported file keeps them.
   if (out.transfer == Transfer::Pq || out.transfer == Transfer::Hlg) {
     const auto rational = [](AVRational r) { return r.den != 0 ? static_cast<float>(av_q2d(r)) : 0.0F; };
     HdrMetadata hdr;

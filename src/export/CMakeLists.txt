@@ -1,5 +1,5 @@
-# export : encodage matériel, mux MKV, MP4 ou MOV avec les pistes de la source copiées. Thread export.
-# FFmpeg reste hors de l'en-tête d'interface (export_writer.h, encoder_choice.h).
+# export: hardware encoding, MKV, MP4 or MOV mux with the source's tracks copied. Export thread. FFmpeg stays
+# out of the interface header (export_writer.h, encoder_choice.h).
 kirari_add_module(export
   SOURCES av_handles.cpp container.cpp encoder_choice.cpp export_writer.cpp muxer.cpp partial_file.cpp
           video_encoder.cpp

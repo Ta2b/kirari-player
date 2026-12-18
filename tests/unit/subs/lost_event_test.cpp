@@ -64,7 +64,7 @@ TEST_CASE("Piste en flux : une réplique qui arrive après la demande s'affiche 
   CHECK(h.shown(2.0));
   CHECK_FALSE(h.shown(10.0));
   CHECK_FALSE(h.shown(10.04));
-  h.packet(1, 8000, 6000, "Longue");  // livrée en retard, commencée 2 s avant
+  h.packet(1, 8000, 6000, "Longue");  // delivered late, started 2 s before
   CHECK(h.shown(10.08));
   CHECK(h.shown(10.12));
 }

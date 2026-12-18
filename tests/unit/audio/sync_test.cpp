@@ -1,5 +1,5 @@
-// AudioPlayer quand l'écran est maître (rafraîchissement fixe) : calage sur
-// l'horloge de present, suivi de la dérive, recalages. Périphérique simulé.
+// AudioPlayer when the screen is master (fixed refresh): alignment on present's clock, drift following,
+// realignments. Simulated device.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -28,7 +28,7 @@ TEST_CASE("AudioPlayer : écran maître, l'audio en retard est coupé jusqu'à l
   rig.player->handle(SyncTo{master});
   rig.feed(encode_sine({.hz = 1'001.0, .seconds = 1.0}));  // sin(2π·1001·0,3) ≠ 0
   CHECK(std::abs(rig.clock().media_us - 300'000) <= 21);
-  CHECK(rig.fake->data()[0] != 0.0F);  // aucun silence : on a coupé, pas attendu
+  CHECK(rig.fake->data()[0] != 0.0F);  // no silence: we cut, not waited
 }
 
 TEST_CASE("AudioPlayer : écran maître, l'audio en avance attend dans un silence", "[audio][sync]") {
@@ -51,24 +51,23 @@ TEST_CASE("AudioPlayer : écran maître, une longue avance part en silence par m
   const std::int64_t t0 = rig.now_us();
   master->set({.media_us = 0, .host_us = t0, .rate = 1.0, .valid = true});
   rig.player->handle(SyncTo{master});
-  // L'audio commence 5 s après l'image : 5 s de silence, mais jamais plus que la file en mémoire.
+  // The audio starts 5 s after the image: 5 s of silence, but never more than the queue in memory.
   rig.feed(encode_sine({.hz = 1'001.0, .seconds = 1.0, .start_us = 5'000'000}));
   CHECK(rig.queued_us() == 200'000);
   rig.player->handle(Command{cmd::Play{}});
 
   std::int64_t longest_queue_us = 0;
   std::int64_t host = t0;
-  for (int k = 1; k <= 550; ++k) {  // 5,5 s de lecture, 10 ms par mesure
+  for (int k = 1; k <= 550; ++k) {  // 5.5 s of playback, 10 ms per reading
     host = t0 + k * 10'000;
     rig.player->handle(rig.fake->play(480, host));
     longest_queue_us = std::max(longest_queue_us, rig.queued_us());
   }
-  CHECK(longest_queue_us <= 2 * 200'000 + 21'334);  // la cible, le dernier morceau et un bloc
+  CHECK(longest_queue_us <= 2 * 200'000 + 21'334);  // the target, the last piece and a block
   REQUIRE(rig.clock().valid);
   CHECK(std::abs(rig.clock().media_at(host) - master->snapshot().media_at(host)) <= 21);
-  // Le premier échantillon non nul est entendu quand l'écran atteint 5 s : le
-  // périphérique joue 480 trames par mesure, et l'indice i s'entend une fois
-  // consommées i + kLatency trames.
+  // The first non-zero sample is heard when the screen reaches 5 s: the device plays 480 frames per reading,
+  // and index i is heard once i + kLatency frames are consumed.
   const auto data = rig.fake->data();
   const auto first = std::ranges::find_if(data, [](float sample) { return sample != 0.0F; });
   const auto frame = static_cast<std::int64_t>(std::distance(data.begin(), first)) / 2;
@@ -83,8 +82,8 @@ TEST_CASE("AudioPlayer : écran maître et seek exact, seul l'écart restant dev
   EncodedClip clip = encode_sine({.hz = 1'001.0, .seconds = 1.0});
   clip.packets.front().discard_before_us = 100'000;
   rig.feed(clip);
-  // L'écran est à 0 : 100 ms de silence, puis l'audio à partir de 100 ms. Les
-  // blocs entièrement avant la cible du seek n'ajoutent aucun silence.
+  // The screen is at 0: 100 ms of silence, then audio from 100 ms. Blocks entirely before the seek target add
+  // no silence.
   const auto data = rig.fake->data();
   REQUIRE(data.size() > 4'800 * 2 + 100);
   for (std::size_t i = 0; i < 4'800 * 2; ++i) REQUIRE(data[i] == 0.0F);
@@ -104,7 +103,7 @@ TEST_CASE("AudioPlayer : écran maître pas encore valide, l'audio attend sans r
 }
 
 TEST_CASE("AudioPlayer : écran maître, la dérive 1,001 se suit par le rapport, borné", "[audio][sync]") {
-  // 8 kHz mono pour une minute de simulation légère ; le périphérique joue 256 trames toutes les 32 ms.
+  // 8 kHz mono for a light one-minute simulation; the device plays 256 frames every 32 ms.
   Rig rig({}, {.sample_rate = 8'000, .channels = 1}, 0);
   const auto clip = encode_sine({.sample_rate = 8'000, .channels = 1, .hz = 440.0, .seconds = 70.0});
   auto master = std::make_shared<FakeMaster>();
@@ -123,9 +122,9 @@ TEST_CASE("AudioPlayer : écran maître, la dérive 1,001 se suit par le rapport
     error_us = rig.clock().media_at(host) - master->snapshot().media_at(host);
   }
   CHECK(worst <= limits::kMaxDriftCorrection + 1e-12);
-  CHECK(rig.fake->ratio() > 1.0005);  // l'audio lit plus vite pour suivre l'écran
+  CHECK(rig.fake->ratio() > 1.0005);  // audio reads faster to follow the screen
   CHECK(std::abs(error_us) < 5'000);
-  CHECK(rig.fake->clears() == 1);  // le seul vidage est celui du passage à l'écran maître
+  CHECK(rig.fake->clears() == 1);  // the only flush is the one of the switch to screen master
 }
 
 TEST_CASE("AudioPlayer : écran maître, un grand écart recale franchement", "[audio][sync]") {
@@ -140,10 +139,10 @@ TEST_CASE("AudioPlayer : écran maître, un grand écart recale franchement", "[
   rig.player->handle(rig.fake->play(1'024, t0 + 21'333));
   const int clears = rig.fake->clears();
 
-  master->set({.media_us = 500'000, .host_us = t0 + 21'333, .rate = 1.0, .valid = true});  // l'écran saute
+  master->set({.media_us = 500'000, .host_us = t0 + 21'333, .rate = 1.0, .valid = true});  // the screen jumps
   rig.player->handle(rig.fake->play(1'024, t0 + 42'666));
   CHECK(rig.fake->clears() == clears + 1);
-  // Le bloc suivant est entendu quand l'écran atteint son temps.
+  // The next block is heard when the screen reaches its time.
   const DeviceReading reading = rig.fake->play(static_cast<double>(kLatency), t0 + 52'666);
   rig.player->handle(reading);
   CHECK(std::abs(rig.clock().media_us - master->snapshot().media_at(reading.host_us)) <= 21);
@@ -158,8 +157,8 @@ TEST_CASE("AudioPlayer : écran maître, le délai recale l'audio sans rien perd
   const auto pushed = static_cast<std::size_t>(rig.fake->pushed_frames());
 
   rig.player->handle(Command{cmd::SetAudioDelay{.delay_us = 100'000}});
-  // L'audio de 1 s, déjà en file, revient après 100 ms de silence : il sera
-  // entendu quand l'écran montrera 1,1 s.
+  // The audio at 1 s, already queued, comes back after 100 ms of silence: it will be heard when the screen
+  // shows 1.1 s.
   const auto data = rig.fake->data();
   for (std::size_t i = 0; i < 4'800 * 2; ++i) REQUIRE(data[pushed * 2 + i] == 0.0F);
   for (std::size_t i = 0; i < 2'000; ++i) REQUIRE(data[(pushed + 4'800) * 2 + i] == data[i]);
@@ -176,19 +175,19 @@ TEST_CASE("AudioPlayer : retour à l'audio maître, le rapport revient à 1 sans
   rig.player->handle(SyncTo{master});
   rig.feed(encode_sine({.seconds = 12.0}));
   rig.player->handle(Command{cmd::Play{}});
-  // B16-02 : l'écart de 1 ms par seconde reste d'abord dans la zone morte (rapport exactement 1, SDL ne
-  // rééchantillonne pas), puis le régulateur en sort et apprend le 1,001.
+  // The 1 ms per second deviation first stays in the dead zone (ratio exactly 1, SDL does not resample), then
+  // the regulator leaves it and learns the 1.001.
   for (std::int64_t k = 1; k <= 20; ++k) rig.player->handle(rig.fake->play(1'024, t0 + k * 21'333));
   CHECK(rig.fake->ratio() == 1.0);
   for (std::int64_t k = 21; k <= 400; ++k) rig.player->handle(rig.fake->play(1'024, t0 + k * 21'333));
   CHECK(rig.fake->ratio() > 1.0);
   const int clears = rig.fake->clears();
 
-  rig.player->handle(SyncTo{});  // écran VRR : l'audio redevient maître
+  rig.player->handle(SyncTo{});  // VRR screen: audio becomes master again
   CHECK(rig.fake->ratio() == 1.0);
   CHECK(rig.fake->clears() == clears);
   const DeviceReading reading = rig.fake->play(1'024, t0 + 401 * 21'333);
   rig.player->handle(reading);
-  CHECK(std::abs(rig.clock().rate - 1.0) <= kirari::core::ClockPll::kMaxSpeed + 1e-9);  // PLL du produit
+  CHECK(std::abs(rig.clock().rate - 1.0) <= kirari::core::ClockPll::kMaxSpeed + 1e-9);  // the product's PLL
   CHECK(rig.clock().host_us == reading.host_us);
 }

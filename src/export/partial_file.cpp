@@ -1,4 +1,4 @@
-// Le temporaire d'un export et le ménage des exports interrompus (partial_file.h, P3.88).
+// An export's temporary and the cleanup of interrupted exports (partial_file.h).
 #include "export/partial_file.h"
 
 #include <atomic>

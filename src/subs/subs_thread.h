@@ -1,5 +1,5 @@
-// Thread subs : attend sa boîte, passe chaque message au worker, s'arrête sur
-// cmd::Quit ou à la demande d'arrêt du std::jthread.
+// Subs thread: waits on its mailbox, passes each message to the worker, stops on cmd::Quit or on the
+// std::jthread's stop request.
 #pragma once
 
 #include <expected>
@@ -15,18 +15,17 @@ namespace kirari::subs {
 
 class SubsThread {
  public:
-  // Crée la bibliothèque et le moteur libass (fontconfig y lit ses caches),
-  // puis lance le thread. Le puits doit survivre au thread. La boîte est
-  // partagée : les atlas encore en vol y rentrent tant qu'elle existe, puis
-  // sont simplement détruits. Refus : boîte absente, libass (LibassFailed),
-  // ou thread refusé par le système (ThreadUnavailable).
+  // Creates the libass library and renderer (fontconfig reads its caches there), then starts the thread. The
+  // sink must outlive the thread. The mailbox is shared: atlases still in flight come back into it as long as
+  // it exists, then are simply destroyed. Refused: missing mailbox, libass (LibassFailed), or thread refused
+  // by the system (ThreadUnavailable).
   static std::expected<std::unique_ptr<SubsThread>, Refusal> start(const RendererOptions& options,
                                                                    SubtitleSink& sink,
                                                                    std::shared_ptr<SubsInbox> inbox);
 
   SubsThread(const SubsThread&) = delete;
   SubsThread& operator=(const SubsThread&) = delete;
-  ~SubsThread() = default;  // le std::jthread demande l'arrêt et attend
+  ~SubsThread() = default;  // the std::jthread requests the stop and waits
 
  private:
   SubsThread() = default;

@@ -1,5 +1,5 @@
-// Outils des tests de subs : script ASS de référence, toile qui compose une
-// SubtitleFrame comme render le fera, puits qui enregistre, fichier temporaire.
+// Tools of the subs tests: reference ASS script, canvas that composes a SubtitleFrame as render will,
+// recording sink, temporary file.
 #pragma once
 
 #include <array>
@@ -18,23 +18,23 @@
 
 namespace kirari::subs::test {
 
-// Script ASS sur 640×360, une ligne par seconde :
-//   [0, 1) s : style Default, en bas au centre, blanc bordé de noir ;
-//   [1, 2) s : style Top, en haut au centre, jaune, sans bordure ;
-//   [2, 3) s : \an7\pos(40,60), rouge, sans bordure ;
-//   [3, 4) s : même place, \alpha&H80& ;
-//   [4, 5) s : \move(40,60,440,60), blanc, sans bordure.
+// ASS script on 640×360, one line per second:
+//   [0, 1) s: Default style, bottom center, white bordered with black;
+//   [1, 2) s: Top style, top center, yellow, without border;
+//   [2, 3) s: \an7\pos(40,60), red, without border;
+//   [3, 4) s: same place, \alpha&H80&;
+//   [4, 5) s: \move(40,60,440,60), white, without border.
 std::string_view reference_script();
 
-// Script de n lignes distinctes, la ligne i sur [i, i + 1) s.
+// Script of n distinct lines, line i on [i, i + 1) s.
 std::string numbered_script(int lines);
 
-// Script sur 640×360 : sur [0, 1) s, un carré dessiné (\p1) de 100 × 100, coin haut gauche en
-// (100, 100), blanc, sans bordure ni ombre.
+// Script on 640×360: on [0, 1) s, a drawn square (\p1) of 100 × 100, top-left corner at (100, 100), white,
+// without border or shadow.
 std::string square_script();
 
-// Le même dessin blanc, carré de side pixels, coin haut gauche en (left, top), sur [0, 1) s : il peut
-// déborder de l'image.
+// The same white drawing, a square of side pixels, top-left corner at (left, top), on [0, 1) s: it can
+// overflow the image.
 std::string shape_script(int left, int top, int side);
 
 inline constexpr int kScriptWidth = 640;
@@ -48,33 +48,32 @@ struct Box {
   bool empty() const { return x1 <= x0 || y1 <= y0; }
 };
 
-// L'image de sortie après dessin des sous-titres sur fond noir.
+// The output image after drawing the subtitles on a black background.
 struct Canvas {
   int width = 0;
   int height = 0;
   std::vector<float> opacity;             // 1 − Π(1 − o)
-  std::vector<std::array<float, 3>> rgb;  // 0 à 1
+  std::vector<std::array<float, 3>> rgb;  // 0 to 1
 
   float opacity_at(int x, int y) const;
   const std::array<float, 3>& rgb_at(int x, int y) const;
-  // Plus petite boîte des pixels d'opacité au-dessus du seuil.
+  // Smallest box of the pixels with opacity above the threshold.
   Box covered(float threshold = 0.1F) const;
 };
 
 Canvas draw(const SubtitleFrame& frame);
 
-// Vérifie l'atlas : rectangles dedans, couverture non nulle dans au moins un,
-// et rien hors des rectangles.
+// Checks the atlas: rectangles inside, non-zero coverage in at least one, and nothing outside the rectangles.
 void check_atlas(const SubtitleFrame& frame);
 
-// Police TrueType du système (DejaVu Sans), lue en entier ; vide si absente.
+// System TrueType font (DejaVu Sans), read whole; empty if absent.
 std::vector<std::byte> system_font_bytes();
 
-// Section [Fonts] d'un script ASS : la police encodée comme le fait Aegisub
-// (6 bits par caractère, décalés de 33, lignes de 80 caractères).
+// [Fonts] section of an ASS script: the font encoded as Aegisub does (6 bits per character, offset by 33,
+// 80-character lines).
 std::string ass_font_section(std::string_view file_name, const std::vector<std::byte>& font);
 
-// Le script avec une ligne d'en-tête de plus dans [Script Info].
+// The script with one more header line in [Script Info].
 std::string with_info_line(std::string_view script, std::string_view line);
 
 class RecordingSink final : public SubtitleSink {
@@ -82,7 +81,7 @@ class RecordingSink final : public SubtitleSink {
   bool try_push(SubtitleFrame&& frame) override;
   void refused(const Refusal& refusal) override;
 
-  // Attend au moins count réponses ; false après le délai.
+  // Waits for at least count answers; false after the delay.
   bool wait_for_frames(std::size_t count, std::chrono::milliseconds timeout);
   std::size_t frame_count() const;
   std::vector<SubtitleFrame> take_frames();

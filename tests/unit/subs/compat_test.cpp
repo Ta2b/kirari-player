@@ -1,5 +1,5 @@
-// Compatibilité avec le lecteur actuel (mpv) : couleurs VSFilter, polices des
-// sections [Fonts], et refus unique d'un contenu trop grand pour l'atlas.
+// Compatibility with the current player (mpv): VSFilter colors, fonts of [Fonts] sections, and a single
+// refusal of content too large for the atlas.
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -31,7 +31,7 @@ namespace {
 
 constexpr VideoMatrix kHd{.matrix = ColorMatrix::Bt709, .range = ColorRange::Limited};
 
-// Une piste, un moteur et sa réserve ; les atlas relâchés reviennent à chaque rendu.
+// A track, a renderer and its reserve; released atlases come back at each render.
 struct Scene {
   kirari::subs::AssLibrary library = kirari::subs::AssLibrary::create().value();
   std::vector<std::unique_ptr<kirari::subs::SubtitleAtlas>> returned;
@@ -58,7 +58,7 @@ struct Scene {
     return std::get<SubtitleFrame>(std::move(*outcome));
   }
 
-  // Couleur de remplissage du texte rouge \1c&H0000FF& à 2,5 s.
+  // Fill color of the red text \1c&H0000FF& at 2.5 s.
   Rgba8 red_text(std::optional<VideoMatrix> video) {
     const SubtitleFrame red = frame(2.5, {.width = 640, .height = 360, .video_matrix = video});
     REQUIRE_FALSE(red.rects.empty());
@@ -74,18 +74,18 @@ std::string with_matrix(std::string_view matrix) {
 }  // namespace
 
 TEST_CASE("vsfilter_bt601_on_bt709 : RGB, YCbCr BT.601 limité sur 8 bits, puis RGB par BT.709", "[compat]") {
-  // Valeurs de la conversion de mpv (mp_get_csp_matrix puis mp_map_fixp_color), recalculées à part.
+  // Values of mpv's conversion (mp_get_csp_matrix then mp_map_fixp_color), recomputed separately.
   CHECK(vsfilter_bt601_on_bt709({255, 0, 0, 255}) == Rgba8{255, 24, 0, 255});
   CHECK(vsfilter_bt601_on_bt709({0, 255, 0, 255}) == Rgba8{0, 216, 0, 255});
   CHECK(vsfilter_bt601_on_bt709({0, 0, 255, 255}) == Rgba8{0, 15, 255, 255});
   CHECK(vsfilter_bt601_on_bt709({255, 255, 0, 255}) == Rgba8{255, 240, 0, 255});
   CHECK(vsfilter_bt601_on_bt709({255, 128, 0, 255}) == Rgba8{255, 133, 0, 255});
   CHECK(vsfilter_bt601_on_bt709({200, 100, 50, 255}) == Rgba8{209, 107, 46, 255});
-  // Les gris ne changent pas : les deux matrices ont la même luminance de blanc.
+  // Grays do not change: both matrices have the same white luminance.
   CHECK(vsfilter_bt601_on_bt709({255, 255, 255, 255}) == Rgba8{255, 255, 255, 255});
   CHECK(vsfilter_bt601_on_bt709({128, 128, 128, 255}) == Rgba8{128, 128, 128, 255});
   CHECK(vsfilter_bt601_on_bt709({0, 0, 0, 255}) == Rgba8{0, 0, 0, 255});
-  CHECK(vsfilter_bt601_on_bt709({255, 0, 0, 0x37}).a == 0x37);  // l'alpha passe tel quel
+  CHECK(vsfilter_bt601_on_bt709({255, 0, 0, 0x37}).a == 0x37);  // alpha passes as is
 }
 
 TEST_CASE("vsfilter_converts : seulement TV.601 ou sans en-tête, sur BT.709 limité", "[compat]") {
@@ -104,9 +104,9 @@ TEST_CASE("Rendu : un script TV.601 sur une vidéo BT.709 prend les couleurs de 
   Scene tv601(with_matrix("YCbCr Matrix: TV.601"));
   CHECK(tv601.track.script_matrix() == ScriptMatrix::Bt601Tv);
   CHECK(tv601.red_text(kHd) == Rgba8{255, 24, 0, 255});
-  CHECK(tv601.red_text(std::nullopt) == Rgba8{255, 0, 0, 255});  // vidéo inconnue : telles quelles
+  CHECK(tv601.red_text(std::nullopt) == Rgba8{255, 0, 0, 255});  // unknown video: as is
   CHECK(tv601.red_text(VideoMatrix{.matrix = ColorMatrix::Bt601}) == Rgba8{255, 0, 0, 255});
-  CHECK(tv601.red_text(kHd) == Rgba8{255, 24, 0, 255});  // et retour, sur le même moteur
+  CHECK(tv601.red_text(kHd) == Rgba8{255, 24, 0, 255});  // and back, on the same renderer
 
   Scene absent(kirari::subs::test::reference_script());
   CHECK(absent.track.script_matrix() == ScriptMatrix::Absent);
@@ -121,7 +121,7 @@ TEST_CASE("Rendu : un script TV.601 sur une vidéo BT.709 prend les couleurs de 
 }
 
 TEST_CASE("Rendu : même image, autre en-tête de piste, couleurs refaites", "[compat][render]") {
-  // libass voit les mêmes couvertures (change 0) ; seules les couleurs diffèrent.
+  // libass sees the same coverages (change 0); only the colors differ.
   Scene scene(with_matrix("YCbCr Matrix: TV.601"));
   const auto plain = kirari::subs::SubtitleTrack::from_ass(scene.library, with_matrix("YCbCr Matrix: None"));
   REQUIRE(plain);
@@ -153,7 +153,7 @@ TEST_CASE("Rendu : les polices d'une section [Fonts] servent sans police systèm
 
   Scene without(kirari::subs::test::reference_script(), no_system);
   CHECK_FALSE(without.track.embeds_fonts());
-  CHECK(without.frame(0.5, target).atlas == nullptr);  // témoin : aucune police connue
+  CHECK(without.frame(0.5, target).atlas == nullptr);  // control: no known font
 
   const std::string script = std::string(kirari::subs::test::reference_script()) +
                              kirari::subs::test::ass_font_section("DejaVuSans_0.ttf", font);
@@ -177,7 +177,7 @@ TEST_CASE("SubsWorker : les polices d'un script choisi après un premier rendu s
       .pts_us = 500'000, .epoch = 0, .target = {.width = 640, .height = 360}};
 
   select(1, kirari::subs::test::reference_script());
-  (*worker)->handle(request);  // le moteur cherche DejaVu Sans, en vain, et s'en souvient
+  (*worker)->handle(request);  // the renderer looks for DejaVu Sans, in vain, and remembers it
   select(2, std::string(kirari::subs::test::reference_script()) +
                 kirari::subs::test::ass_font_section("DejaVuSans_0.ttf", font));
   (*worker)->handle(request);
@@ -188,8 +188,8 @@ TEST_CASE("SubsWorker : les polices d'un script choisi après un premier rendu s
 }
 
 TEST_CASE("Rendu : un contenu trop grand pour l'atlas est rendu plus petit, pas jeté", "[compat][render]") {
-  // Un carré plein sur toute l'image, bordé : remplissage et bordure font chacun
-  // 2050 × 2050, et deux tels rectangles ne tiennent pas dans 4096 × 4096.
+  // A full square over the whole image, bordered: fill and border are each 2050 × 2050, and two such
+  // rectangles do not fit in 4096 × 4096.
   const std::string script =
       "[Script Info]\nScriptType: v4.00+\nPlayResX: 100\nPlayResY: 100\n\n"
       "[V4+ Styles]\n"
@@ -207,13 +207,13 @@ TEST_CASE("Rendu : un contenu trop grand pour l'atlas est rendu plus petit, pas 
   Scene scene(script);
   const kirari::subs::RenderTarget target{.width = 2050, .height = 2050};
 
-  // Rendu à moitié taille, étiré à l'affichage : le dessin reste à l'écran.
+  // Rendered at half size, stretched at display: the drawing stays on screen.
   const kirari::subs::SubtitleFrame first = scene.frame(0.2, target);
   REQUIRE(first.atlas != nullptr);
   CHECK(first.width == 1025);
   CHECK(first.height == 1025);
   CHECK(first.rects.size() >= 2);
-  CHECK(scene.frame(1.5, target).atlas == nullptr);  // entre les deux événements
+  CHECK(scene.frame(1.5, target).atlas == nullptr);  // between the two events
   const kirari::subs::SubtitleFrame again = scene.frame(2.5, target);
   REQUIRE(again.atlas != nullptr);
   CHECK(again.width == 1025);
@@ -221,8 +221,8 @@ TEST_CASE("Rendu : un contenu trop grand pour l'atlas est rendu plus petit, pas 
 
 TEST_CASE("Rendu : la réplique qui reste après un dessin trop lourd revient en pleine taille",
           "[compat][render]") {
-  // A17-01 : le dessin plein écran force le rendu réduit ; une fois fini, la réplique qui dure
-  // encore est un contenu neuf qui tient dans l'atlas, rendu en pleine taille.
+  // The full-screen drawing forces the reduced render; once it is over, the line that still lasts is new
+  // content that fits in the atlas, rendered at full size.
   const std::string script =
       "[Script Info]\nScriptType: v4.00+\nPlayResX: 100\nPlayResY: 100\n\n"
       "[V4+ Styles]\n"
@@ -242,5 +242,5 @@ TEST_CASE("Rendu : la réplique qui reste après un dessin trop lourd revient en
   REQUIRE(after.atlas != nullptr);
   CHECK(after.width == 2050);
   CHECK(after.height == 2050);
-  CHECK(scene.frame(31.0, target).width == 2050);  // la suite reste en pleine taille
+  CHECK(scene.frame(31.0, target).width == 2050);  // what follows stays at full size
 }

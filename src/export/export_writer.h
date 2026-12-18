@@ -1,14 +1,13 @@
-// L'écriture d'un export : les images converties par le rendu (YUV 4:2:0 en mémoire hôte, ou en
-// mémoire CUDA pour NVENC), encodées par le premier encodeur qui s'ouvre (encoder_choice.h : le matériel
-// du GPU d'abord), puis écrites dans un MKV, un MP4 ou un MOV (container.h) avec ce que la source porte
-// d'autre et que le conteneur accepte, copié tel quel : pistes audio et de sous-titres, polices jointes,
-// chapitres et métadonnées. FFmpeg reste hors de cet en-tête.
+// Writing an export: the images converted by the renderer (YUV 4:2:0 in host memory, or in CUDA memory for
+// NVENC), encoded by the first encoder that opens (encoder_choice.h: the GPU's hardware first), then written
+// into an MKV, MP4 or MOV (container.h) with whatever else the source carries and the container accepts,
+// copied as is: audio and subtitle tracks, attached fonts, chapters and metadata. FFmpeg stays out of this
+// header.
 //
-// Un thread « export » encode et écrit : push() lui confie une image sans la copier (l'encodeur lit
-// la mémoire de l'appelant, puis appelle release), finish() vide l'encodeur et clôt le fichier.
-// Détruit sans finish(), l'export est abandonné et le fichier partiel supprimé. À cadence fixe, il
-// garde une référence sur la dernière image encodée, qu'il répète aux instants manquants : une
-// image de l'appelant de plus tenue à la fois.
+// An "export" thread encodes and writes: push() hands it an image without copying it (the encoder reads the
+// caller's memory, then calls release), finish() flushes the encoder and closes the file. Destroyed without
+// finish(), the export is abandoned and the partial file deleted. At a fixed rate, it keeps a reference on
+// the last encoded image, which it repeats at the missing instants: one more caller image held at a time.
 #pragma once
 
 #include <array>
@@ -43,86 +42,85 @@ class Muxer;
 
 // --- Configuration ---
 
-// Profondeur de la file d'écriture par défaut (WriterConfig::queue_depth).
+// Default depth of the writing queue (WriterConfig::queue_depth).
 inline constexpr std::size_t kDefaultQueueDepth = 4;
 
 struct WriterConfig {
-  std::filesystem::path source;  // le fichier lu : ses autres pistes, chapitres et métadonnées
-  int source_video = -1;         // le flux vidéo choisi par le lecteur (Muxer::open) ; -1 : le meilleur
-  CopyChoice copies;             // pistes par défaut et délai audio de la lecture (P3.90)
-  std::filesystem::path output;  // .mkv, .mp4 ou .mov (export/container.h), remplacé s'il existe
-  int width = 0;                 // taille encodée, paire
+  std::filesystem::path source;  // the file read: its other tracks, chapters and metadata
+  int source_video = -1;         // the video stream chosen by the player (Muxer::open); -1: the best
+  CopyChoice copies;             // default tracks and audio delay of playback
+  std::filesystem::path output;  // .mkv, .mp4 or .mov (export/container.h), replaced if it exists
+  int width = 0;                 // encoded size, even
   int height = 0;
-  int fps_num = 0;  // fréquence de sortie (source × interpolation) : un repère du contrôle de débit
+  int fps_num = 0;  // output rate (source × interpolation): a reference for rate control
   int fps_den = 1;
-  std::optional<ColorInfo> color;  // celle des images converties ; rien : celle de la source (Muxer)
+  std::optional<ColorInfo> color;  // that of the converted images; nothing: the source's (Muxer)
   Codec codec = Codec::Hevc;
   Quality quality = Quality::VeryHigh;
-  GpuVendor vendor = GpuVendor::Other;  // GPU du rendu : l'encodeur essayé d'abord
-  int cuda_ordinal = -1;                // son ordinal CUDA, pour NVENC (EncoderSetup) ; -1 : inconnu
-  // L'appareil Vulkan de l'écran (AVHWDeviceContext, emprunté) : l'encodeur Vulkan Video y reçoit
-  // des images rendues sur le GPU (vulkan_frames()) au lieu d'en créer un autre et de charger
-  // chaque image depuis l'hôte. nullptr : son propre appareil.
+  GpuVendor vendor = GpuVendor::Other;  // render GPU: the encoder tried first
+  int cuda_ordinal = -1;                // its CUDA ordinal, for NVENC (EncoderSetup); -1: unknown
+  // The screen's Vulkan device (AVHWDeviceContext, borrowed): the Vulkan Video encoder receives images
+  // rendered on the GPU there (vulkan_frames()) instead of creating another one and uploading each image from
+  // the host. nullptr: its own device.
   AVBufferRef* vulkan_device = nullptr;
-  // Images confiées et pas encore encodées : try_push refuse au-delà. 8 au profil « débit » de
-  // l'export (app/play/export/export_depth.h).
+  // Images handed over and not yet encoded: try_push refuses beyond. 8 in the export's "throughput" profile
+  // (app/play/export/export_depth.h).
   std::size_t queue_depth = kDefaultQueueDepth;
-  // Images de l'encodeur (cuda_frames()) que l'appelant tient à la fois, rendues et pas encore
-  // confiées (FrameExport : ses tampons) : le pool CUDA les compte en plus de la file.
+  // Encoder images (cuda_frames()) the caller holds at once, rendered and not yet handed over (FrameExport:
+  // its buffers): the CUDA pool counts them on top of the queue.
   std::size_t caller_frames = 6;
-  // Cadence fixe : l'image précédente répétée aux instants de la grille que la chaîne ne produit
-  // pas (coupe de scène, dessin tenu : la paire n'est pas interpolée), pour un fichier que les
-  // logiciels de montage lisent à fps_num / fps_den. Faux : ces instants manquent, cadence variable.
+  // Fixed rate: the previous image repeated at the grid instants the chain does not produce (scene cut, held
+  // drawing: the pair is not interpolated), for a file that editing software reads at fps_num / fps_den.
+  // False: these instants are missing, variable rate.
   bool constant_rate = true;
 };
 
 // --- Cadence fixe ---
 
-// Plus longue suite de répétitions comblée (cinq minutes à 120 i/s) : un écart plus grand est un
-// saut d'horodatage de la source, pas une image tenue, et reste tel quel.
+// Longest run of repetitions filled (five minutes at 120 fps): a larger gap is a timestamp jump in the
+// source, not a held image, and stays as is.
 inline constexpr std::int64_t kMaxRepeatRun = 36'000;
 
-// Cadence fixe : combien de fois l'image de previous_us se répète avant celle de next_us, pour
-// que l'écart, partagé en parts égales, approche la période 10⁶ × fps_den / fps_num µs. Arrondi au
-// plus proche : un écart de moins d'une période et demie ne répète rien. La k-ième répétition
-// tombe à previous_us + k × (next_us − previous_us) / (n + 1).
+// Fixed rate: how many times the image at previous_us repeats before the one at next_us, so that the gap,
+// split into equal parts, approaches the period 10⁶ × fps_den / fps_num µs. Rounded to nearest: a gap of less
+// than one and a half periods repeats nothing. The k-th repetition falls at previous_us + k × (next_us −
+// previous_us) / (n + 1).
 std::int64_t repeats_between(std::int64_t previous_us, std::int64_t next_us, int fps_num, int fps_den);
 
-// --- Images et progression ---
+// --- Images and progress ---
 
-// Une image convertie, dans la disposition de l'encodeur ouvert (layout()). La mémoire reste à
-// l'appelant jusqu'à release, appelé une fois quand l'encodeur ne la lit plus, depuis n'importe
-// quel thread. En mémoire hôte ; ou, si l'encodeur lit la mémoire CUDA (upload() Cuda), des
-// adresses CUDA de son contexte, les plans à la suite (chroma après la luma, même pas), que
-// l'encodeur lit sans copie.
+// A converted image, in the layout of the open encoder (layout()). The memory stays with the caller until
+// release, called once when the encoder no longer reads it, from any thread. In host memory; or, if the
+// encoder reads CUDA memory (upload() Cuda), CUDA addresses of its context, the planes in sequence (chroma
+// after luma, same pitch), which the encoder reads without copy.
 struct Picture {
   std::array<std::uint8_t*, 3> planes{};
-  std::array<int, 3> pitches{};  // octets par ligne
-  std::size_t bytes = 0;         // étendue de la mémoire, du premier plan à la fin du dernier
-  std::int64_t pts_us = 0;       // instant de présentation, depuis le début du fichier (RingFrame)
-  bool device = false;           // planes : adresses CUDA (upload() Cuda), pas de l'hôte
-  // Ou une image de l'encodeur (vulkan_frames(), cuda_frames()), déjà rendue ou copiée sur le
-  // GPU : l'écriture la prend et la libère ; planes, bytes et release ne comptent pas.
+  std::array<int, 3> pitches{};  // bytes per row
+  std::size_t bytes = 0;         // extent of the memory, from the first plane to the end of the last
+  std::int64_t pts_us = 0;       // presentation instant, from the start of the file (RingFrame)
+  bool device = false;           // planes: CUDA addresses (upload() Cuda), not host ones
+  // Or an encoder image (vulkan_frames(), cuda_frames()), already rendered or copied on the GPU: writing
+  // takes it and frees it; planes, bytes and release do not count.
   OwnedFrame frame;
   std::function<void()> release;
 };
 
 struct WriterProgress {
-  std::int64_t frames = 0;    // images encodées, répétitions comprises
-  std::int64_t repeated = 0;  // dont répétitions de la cadence fixe
-  std::int64_t bytes = 0;     // octets écrits
+  std::int64_t frames = 0;    // images encoded, repetitions included
+  std::int64_t repeated = 0;  // of which fixed-rate repetitions
+  std::int64_t bytes = 0;     // bytes written
 };
 
-// --- L'écriture ---
+// --- Writing ---
 
 class ExportWriter {
  public:
-  // Ouvre la source, l'encodeur (le premier candidat qui accepte) et le fichier, écrit l'en-tête et
-  // lance le thread. Refus : MediaUnreadable (source), EncoderUnavailable (avec les encodeurs
-  // essayés), FileUnwritable, EncodeFailed, ThreadUnavailable.
+  // Opens the source, the encoder (the first candidate that accepts) and the file, writes the header and
+  // starts the thread. Refused: MediaUnreadable (source), EncoderUnavailable (with the encoders tried),
+  // FileUnwritable, EncodeFailed, ThreadUnavailable.
   static std::expected<std::unique_ptr<ExportWriter>, Refusal> open(const WriterConfig& config);
-  // De même avec un encodeur déjà ouvert à la place de celui de FFmpeg (video_encoder.h) : les
-  // tests de l'écriture lui donnent un encodeur factice qui garde N images (export_writer_test.cpp).
+  // Likewise with an encoder already opened in place of FFmpeg's (video_encoder.h): the writing tests give it
+  // a fake encoder that keeps N images (export_writer_test.cpp).
   static std::expected<std::unique_ptr<ExportWriter>, Refusal> open(const WriterConfig& config,
                                                                     std::unique_ptr<FrameEncoder> encoder);
   ~ExportWriter();
@@ -130,35 +128,34 @@ class ExportWriter {
   ExportWriter& operator=(const ExportWriter&) = delete;
 
   Layout layout() const { return layout_; }
-  Upload upload() const { return upload_; }  // Cuda : les Picture peuvent être en mémoire CUDA
-  // Le contexte d'images de l'encodeur Vulkan Video sur l'appareil partagé (WriterConfig), emprunté :
-  // les Picture peuvent être ses images (Picture::frame). nullptr : autre encodeur, ou son propre
-  // appareil.
+  Upload upload() const { return upload_; }  // Cuda: the Pictures can be in CUDA memory
+  // The frames context of the Vulkan Video encoder on the shared device (WriterConfig), borrowed: the
+  // Pictures can be its images (Picture::frame). nullptr: another encoder, or its own device.
   AVBufferRef* vulkan_frames() const;
-  // Le contexte d'images CUDA de l'encodeur (NVENC), emprunté : les Picture peuvent être ses images
-  // (Picture::frame), copiées sur le GPU. nullptr : autre encodeur.
+  // The encoder's CUDA frames context (NVENC), borrowed: the Pictures can be its images (Picture::frame),
+  // copied on the GPU. nullptr: another encoder.
   AVBufferRef* cuda_frames() const;
-  const ColorInfo& color() const { return color_; }        // l'étiquette du flux : le rendu code ainsi
-  const std::string& encoder() const { return encoder_; }  // « HEVC 10 bits · NVENC »
+  const ColorInfo& color() const { return color_; }        // the stream's tag: the renderer encodes this way
+  const std::string& encoder() const { return encoder_; }  // "HEVC 10 bits · NVENC"
 
-  // Confie une image au thread, sans attendre. false : file pleine (l'image reste à l'appelant,
-  // release n'est pas appelé) ou export arrêté par un refus (failure()).
+  // Hands an image to the thread, without waiting. false: queue full (the image stays with the caller,
+  // release is not called) or export stopped by a refusal (failure()).
   bool try_push(Picture&& picture);
-  // Toutes les images confiées encodées, l'encodeur vidé, les pistes copiées jusqu'au bout et le
-  // fichier clos. Bloque jusque-là. Refus : le premier du thread.
+  // All handed-over images encoded, the encoder flushed, the copied tracks through to the end and the file
+  // closed. Blocks until then. Refused: the thread's first.
   std::expected<void, Refusal> finish();
-  // Le refus qui a arrêté le thread, s'il y en a un.
+  // The refusal that stopped the thread, if any.
   std::optional<Refusal> failure() const;
   WriterProgress progress() const;
-  // Après un finish() réussi : non vide si la lecture des pistes copiées (audio, sous-titres) a été
-  // interrompue par une erreur de la source. Le fichier est écrit mais ces pistes s'arrêtent avant la fin.
+  // After a successful finish(): non-empty if reading the copied tracks (audio, subtitles) was interrupted by
+  // a source error. The file is written but these tracks stop before the end.
   std::string warning() const;
 
-  struct State;  // FFmpeg : contexte d'encodeur et mux, dans export_writer.cpp
+  struct State;  // FFmpeg: encoder context and mux, in export_writer.cpp
 
  private:
   ExportWriter() = default;
-  // Le fichier commencé (en-tête écrit) et le thread lancé, sur une source ouverte et un encodeur.
+  // The file started (header written) and the thread launched, on an open source and an encoder.
   static std::expected<std::unique_ptr<ExportWriter>, Refusal> start(const WriterConfig& config,
                                                                      Muxer&& muxer, const ColorInfo& color,
                                                                      std::unique_ptr<FrameEncoder> encoder);
@@ -174,8 +171,8 @@ class ExportWriter {
   mutable std::mutex mutex_;
   std::condition_variable_any wake_;
   std::deque<Picture> queue_;       // sous mutex_
-  bool finishing_ = false;          // sous mutex_ : plus d'image, vider et clore
-  bool done_ = false;               // sous mutex_ : le thread a fini (clos, ou refusé)
+  bool finishing_ = false;          // under mutex_: no more images, flush and close
+  bool done_ = false;               // under mutex_: the thread has finished (closed, or refused)
   std::optional<Refusal> failure_;  // sous mutex_
   std::string warning_;             // sous mutex_
   std::atomic<std::int64_t> frames_{0};

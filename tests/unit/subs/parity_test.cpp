@@ -1,6 +1,6 @@
-// Parité avec libass : la SubtitleFrame (atlas, rectangles, couleurs) dessinée
-// comme render le fera doit donner exactement l'image que donne la liste
-// ASS_Image de libass composée directement, sur un second moteur réglé pareil.
+// Parity with libass: the SubtitleFrame (atlas, rectangles, colors) drawn as render will draw it must give
+// exactly the image that libass's ASS_Image list gives when composed directly, on a second renderer set the
+// same way.
 #include <cstdint>
 #include <memory>
 #include <variant>
@@ -28,7 +28,7 @@ struct RendererFree {
   void operator()(ASS_Renderer* renderer) const { ass_renderer_done(renderer); }
 };
 
-// Moteur libass de référence, réglé comme SubtitleRenderer avec ses options par défaut.
+// Reference libass renderer, set like SubtitleRenderer with its default options.
 std::unique_ptr<ASS_Renderer, RendererFree> reference_renderer(ASS_Library* library,
                                                                const RenderTarget& target) {
   std::unique_ptr<ASS_Renderer, RendererFree> renderer(ass_renderer_init(library));
@@ -41,7 +41,7 @@ std::unique_ptr<ASS_Renderer, RendererFree> reference_renderer(ASS_Library* libr
   return renderer;
 }
 
-// La liste de libass composée sur fond noir, avec les mêmes opérations que test::draw.
+// libass's list composed on a black background, with the same operations as test::draw.
 Canvas compose(const ASS_Image* images, int width, int height) {
   Canvas canvas{.width = width, .height = height, .opacity = {}, .rgb = {}};
   const auto pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
@@ -86,7 +86,7 @@ struct Parity {
       [this](std::unique_ptr<SubtitleAtlas> atlas) { returned.push_back(std::move(atlas)); }};
   kirari::subs::SubtitleRenderer renderer = kirari::subs::SubtitleRenderer::create(library, {}).value();
 
-  // Compare notre image et celle de libass à ce pts ; rend notre image.
+  // Compares our image and libass's at this pts; returns our image.
   SubtitleFrame check(double seconds, const RenderTarget& target) {
     for (auto& atlas : returned) pool.give_back(std::move(atlas));
     returned.clear();
@@ -123,10 +123,10 @@ TEST_CASE("Parité libass : sortie agrandie, vidéo source plus petite, changeme
   const RenderTarget small{.width = 640, .height = 360, .video_width = 640, .video_height = 360};
   const RenderTarget large{.width = 1920, .height = 1080, .video_width = 640, .video_height = 360};
   const SubtitleFrame before = parity.check(0.5, small);
-  const SubtitleFrame after = parity.check(0.5, large);  // même pts, même moteur, autre cible
+  const SubtitleFrame after = parity.check(0.5, large);  // same pts, same renderer, another target
   REQUIRE(before.atlas != nullptr);
   REQUIRE(after.atlas != nullptr);
   CHECK(after.atlas->generation > before.atlas->generation);
   CHECK(after.width == 1920);
-  parity.check(4.5, large);  // \move à la nouvelle échelle
+  parity.check(4.5, large);  // \move at the new scale
 }

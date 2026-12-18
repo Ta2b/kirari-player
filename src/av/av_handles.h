@@ -1,5 +1,5 @@
-// La propriété des objets FFmpeg, un unique_ptr par type libéré par sa fonction, et le refus nommé depuis un
-// code AVERROR : communs à media, export et l'interface (logo). En-tête seul, module av.
+// Ownership of FFmpeg objects, one unique_ptr per type freed by its function, and the named refusal from an
+// AVERROR code: shared by media, export and the interface (logo). Header only, module av.
 #pragma once
 
 #include <expected>
@@ -43,7 +43,7 @@ using BufferPtr = std::unique_ptr<AVBufferRef, BufferUnref>;
 
 inline constexpr AVRational kMicroseconds{1, 1'000'000};
 
-// Refus nommé : « où : texte FFmpeg ».
+// Named refusal: "where: FFmpeg text".
 inline std::unexpected<Refusal> refuse_av(RefusalCode code, std::string_view where, int error) {
   return refuse(code, std::format("{} : {}", where, av_error_text(error)));
 }

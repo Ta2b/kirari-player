@@ -1,5 +1,5 @@
-// Ce que le démultiplexeur remet au thread audio. Structures propres au module :
-// audio ne dépend pas de media, app traduit ses paquets dans ce format.
+// What the demuxer hands to the audio thread. Structures specific to the module: audio does not depend on
+// media, app translates its packets into this format.
 #pragma once
 
 #include <cstdint>
@@ -9,45 +9,45 @@
 
 namespace kirari::audio {
 
-// Paramètres du flux, recopiés d'AVCodecParameters par celui qui démultiplexe.
+// Stream parameters, copied from AVCodecParameters by the demuxing side.
 struct AudioCodecInfo {
-  std::string codec;               // nom de descripteur FFmpeg : "aac", "flac", "pcm_s16le"…
-  int sample_rate = 0;             // 0 : lu dans le flux
-  int channels = 0;                // 0 : lu dans le flux
-  std::uint64_t channel_mask = 0;  // masque AV_CH_* ; 0 : disposition par défaut
+  std::string codec;               // FFmpeg descriptor name: "aac", "flac", "pcm_s16le"…
+  int sample_rate = 0;             // 0: read from the stream
+  int channels = 0;                // 0: read from the stream
+  std::uint64_t channel_mask = 0;  // AV_CH_* mask; 0: default layout
   int block_align = 0;
   int bits_per_coded_sample = 0;
   std::int64_t bit_rate = 0;
   std::vector<std::uint8_t> extradata;
 };
 
-// Donnée annexe d'un paquet (AVPacketSideDataType) : amorce et remplissage de l'encodeur
-// (SKIP_SAMPLES), nouveau extradata, changement de paramètres.
+// A packet's side data (AVPacketSideDataType): encoder priming and padding (SKIP_SAMPLES), new extradata,
+// parameter change.
 struct AudioSideData {
   int type = 0;
   std::vector<std::uint8_t> bytes;
 };
 
-// Un paquet compressé, horodaté en microsecondes.
+// A compressed packet, timestamped in microseconds.
 struct AudioPacket {
   std::vector<std::uint8_t> data;
   std::vector<AudioSideData> side_data;
-  std::optional<std::int64_t> pts_us;  // absent : suit le paquet précédent
-  std::uint32_t epoch = 0;             // époque du Flush ; un paquet d'une époque passée est jeté
-  // Seek exact : les échantillons antérieurs à cet instant sont jetés après décodage.
+  std::optional<std::int64_t> pts_us;  // absent: follows the previous packet
+  std::uint32_t epoch = 0;             // Flush epoch; a packet from a past epoch is dropped
+  // Exact seek: the samples before this instant are dropped after decoding.
   std::optional<std::int64_t> discard_before_us;
 };
 
-// Ouvre le décodeur d'une piste : au premier flux, puis à chaque changement de piste. from_epoch : la piste
-// vaut à partir de cette époque, posée avant le Flush du seek qui l'ouvre ; ses paquets ne passent jamais par
-// le décodeur de l'ancienne piste (A16-06). 0 : tout de suite.
+// Opens a track's decoder: at the first stream, then at each track change. from_epoch: the track applies from
+// this epoch on, set before the Flush of the seek that opens it; its packets never go through the old track's
+// decoder. 0: right away.
 struct AudioTrack {
   AudioCodecInfo codec;
   std::uint32_t from_epoch = 0;
 };
 
-// Fin de la piste : le décodeur rend ses dernières trames, puis l'horloge
-// continue sans l'audio au lieu de s'arrêter faute d'échantillons.
+// End of the track: the decoder returns its last frames, then the clock continues without audio instead of
+// stopping for lack of samples.
 struct EndOfStream {
   std::uint32_t epoch = 0;
 };

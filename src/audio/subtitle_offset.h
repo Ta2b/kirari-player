@@ -1,12 +1,12 @@
-// Le décalage qui cale des sous-titres sur la parole d'un audio (la méthode de ffsubsync, MIT : chaque
-// décalage est noté par la parole qui tombe pendant les répliques ; le meilleur l'emporte), à 10 ms près sur
-// toute la plage ; la note de voix lissée sur 400 ms (speech.h) le rend sûr à quelques centièmes. Un décalage
-// seul : une dérive (sous-titres faits pour une autre cadence) n'est pas corrigée.
+// The offset that aligns subtitles on an audio's speech (ffsubsync's method, MIT: each offset is scored by
+// the speech that falls during the lines; the best wins), to 10 ms over the whole range; the voice score
+// smoothed over 400 ms (speech.h) makes it reliable to a few hundredths. An offset only: a drift (subtitles
+// made for another rate) is not corrected.
 //
-// La netteté se juge contre le hasard : les mêmes répliques semées au hasard dans le fichier, cherchées de
-// la même façon, ne doivent pas approcher la note trouvée. Le rapport des deux pics (meilleur décalage contre
-// le meilleur de tout autre endroit) ne suffisait pas : mesuré sur Sintel, des répliques semées au hasard
-// l'atteignaient plus souvent que les vraies.
+// Sharpness is judged against chance: the same lines scattered randomly in the file, searched the same way,
+// must not approach the score found. The ratio of the two peaks (best offset against the best of any other
+// place) was not enough: measured on Sintel, randomly scattered lines reached it more often than the real
+// ones.
 #pragma once
 
 #include <cstdint>
@@ -23,16 +23,16 @@ struct CueSpan {
 };
 
 struct OffsetFound {
-  std::int64_t offset_us = 0;  // à ajouter aux sous-titres : positif, ils viennent plus tard
-  double strength = 0.0;       // la note trouvée sur la meilleure des répliques semées au hasard
+  std::int64_t offset_us = 0;  // to add to the subtitles: positive, they come later
+  double strength = 0.0;       // the score found on the best of the randomly scattered lines
 };
 
-// Un calage moins net que cela est refusé : le hasard s'en approche, rien n'est sûr.
+// An alignment less sharp than this is refused: chance gets close to it, nothing is certain.
 inline constexpr double kOffsetMinStrength = 1.3;
 
-// voice : une note par trame de kSpeechFrameUs (speech.h). Rien si aucune réplique ne recoupe l'audio, si
-// le calage n'est pas net (kOffsetMinStrength) ou si stop est demandé (vu à chaque décalage essayé : fermer
-// le menu n'attend pas la fin du calcul).
+// voice: one score per kSpeechFrameUs frame (speech.h). Nothing if no line overlaps the audio, if the
+// alignment is not sharp (kOffsetMinStrength) or if stop is requested (checked at each offset tried: closing
+// the menu does not wait for the end of the computation).
 std::optional<OffsetFound> best_offset(std::span<const float> voice, std::span<const CueSpan> cues,
                                        std::int64_t max_shift_us, const std::stop_token& stop = {});
 

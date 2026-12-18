@@ -1,5 +1,5 @@
-// Conversion des trames décodées au format de la file (converter.h), par libswresample ; limiteur doux et
-// disposition des canaux de SDL3.
+// Conversion of decoded frames to the queue format (converter.h), through libswresample; soft limiter and
+// SDL3 channel layout.
 #include "audio/converter.h"
 
 #include <algorithm>
@@ -27,7 +27,7 @@ namespace {
 
 constexpr std::int64_t kMicroseconds = 1'000'000;
 
-// Disposition de l'entrée : celle de la trame, ou la disposition par défaut si l'ordre est inconnu.
+// Input layout: the frame's, or the default layout if the order is unknown.
 AVChannelLayout input_layout(const AVFrame& frame) {
   AVChannelLayout layout{};
   if (frame.ch_layout.order == AV_CHANNEL_ORDER_UNSPEC) {
@@ -38,7 +38,7 @@ AVChannelLayout input_layout(const AVFrame& frame) {
   return layout;
 }
 
-// Deux trames de même description passent par le même rééchantillonneur.
+// Two frames with the same description go through the same resampler.
 std::string describe(const AVFrame& frame) {
   AVChannelLayout layout = input_layout(frame);
   std::array<char, 128> text{};
@@ -50,8 +50,8 @@ std::string describe(const AVFrame& frame) {
 
 }  // namespace
 
-// Sous le coude, l'échantillon passe tel quel ; au-delà, il tend vers 1 sans jamais l'atteindre, avec une
-// pente continue au coude : les crêtes d'un mixage 5.1 vers stéréo s'arrondissent au lieu d'être écrêtées.
+// Below the knee, the sample passes as is; beyond, it tends toward 1 without ever reaching it, with a
+// continuous slope at the knee: the peaks of a 5.1 to stereo mix are rounded instead of clipped.
 float soft_limit(float sample) {
   constexpr float kKnee = 0.8F;
   const float size = std::abs(sample);
@@ -60,8 +60,8 @@ float soft_limit(float sample) {
   return std::copysign(limited, sample);
 }
 
-// 5.1 se range en FL FR FC LFE SL SR : SDL3 accepte SL SR comme BL BR, et la
-// plupart des sources 5.1 sont « 5.1(side) », qui passent ainsi sans remixage.
+// 5.1 is laid out as FL FR FC LFE SL SR: SDL3 accepts SL SR as BL BR, and most 5.1 sources are "5.1(side)",
+// which thus pass without remixing.
 std::uint64_t sdl_channel_mask(int channels) {
   switch (channels) {
     case 1:
@@ -98,12 +98,12 @@ std::expected<PcmBlock, Refusal> PcmConverter::convert(const AVFrame& frame,
                                                        std::optional<std::int64_t> pts_us) {
   PcmBlock block{.channels = output_.channels};
   if (const std::string input = describe(frame); input != input_) {
-    block = drain();  // la queue de l'ancien format passe avant le nouveau
+    block = drain();  // the tail of the old format goes before the new one
     if (auto configured = configure(frame); !configured) return std::unexpected(configured.error());
     input_ = input;
   }
   if (block.frames() == 0) {
-    // La première trame rendue précède l'entrée de ce que le rééchantillonneur retient encore.
+    // The first frame returned precedes the input by what the resampler still holds.
     const std::int64_t held_us = swr_get_delay(swr_.get(), kMicroseconds);
     block.pts_us = pts_us ? *pts_us - held_us : next_pts_us_.value_or(0);
   }
@@ -143,10 +143,9 @@ std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
   av_channel_layout_uninit(&in_layout);
   av_channel_layout_uninit(&out_layout);
   swr_.reset(swr);
-  // A16-08 : un downmix (5.1 vers stéréo) garde les niveaux de libswresample (centre et surround à −3 dB),
-  // sans normaliser la matrice, qui mettrait les dialogues à −10,7 dB
-  // (comme mpv, audio-normalize-downmix=no). Ce qui dépasse le seuil passe par le limiteur doux de append,
-  // au lieu de l'écrêtage de SDL (P3.79).
+  // A downmix (5.1 to stereo) keeps libswresample's levels (center and surround at −3 dB), without
+  // normalizing the matrix, which would put dialogue at −10.7 dB (like mpv, audio-normalize-downmix=no). What
+  // exceeds the threshold goes through append's soft limiter, instead of SDL's clipping.
   downmix_ = frame.ch_layout.nb_channels > output_.channels;
   if (error >= 0) error = swr_init(swr_.get());
   if (error < 0) {
@@ -158,8 +157,8 @@ std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
   return {};
 }
 
-// Ajoute au bloc la conversion de frame, ou la queue du rééchantillonneur si frame est nul.
-// Rend le code d'erreur de libswresample, négatif en cas d'échec.
+// Appends frame's conversion to the block, or the resampler's tail if frame is null. Returns libswresample's
+// error code, negative on failure.
 int PcmConverter::append(PcmBlock& block, const AVFrame* frame) {
   const int in_frames = frame != nullptr ? frame->nb_samples : 0;
   const int capacity = swr_get_out_samples(swr_.get(), in_frames);

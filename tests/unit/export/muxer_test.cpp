@@ -1,7 +1,7 @@
-// Les pistes copiées d'un export (export/muxer.h) devant une source qui hésite : une panne d'E/S passagère,
-// un bloc abîmé ou une erreur que MP4 cache derrière une fin de fichier se retentent comme la lecture de la
-// vidéo (av/read_retry.h), et l'audio va jusqu'au bout ; une panne qui dure, ou qui ne guérit pas, arrête les
-// copies et le dit (copy_error), la vidéo encodée reste ; un arrêt demandé coupe l'attente.
+// An export's copied tracks (export/muxer.h) facing a hesitating source: a transient I/O failure, a damaged
+// block or an error MP4 hides behind an end of file are retried like the video read (av/read_retry.h), and
+// audio goes to the end; a failure that lasts, or does not heal, stops the copies and says so (copy_error),
+// the encoded video stays; a requested stop cuts the wait.
 #include "export/muxer.h"
 
 #include <cerrno>
@@ -55,14 +55,14 @@ int count_packets(const std::filesystem::path& file, AVMediaType type) {
   return count;
 }
 
-// Un export de kFrames paquets vidéo factices sur la source, ses lectures copiées faussées par fault.
+// An export of kFrames fake video packets on the source, its copied reads skewed by fault.
 Written export_with(const CopyReadFault& fault, const std::stop_token& stop = {}) {
   const std::filesystem::path output = kirari::test::scratch_root() / "kirari-export-muxer.mkv";
   std::filesystem::remove(output);
   auto muxer = Muxer::open(source_with_audio(), output);
   REQUIRE(muxer);
   muxer->fail_copy_reads(fault);
-  // Le contexte d'un encodeur, sans l'ouvrir : le mux n'en lit que la description de la piste.
+  // An encoder's context, without opening it: the mux only reads the track's description from it.
   const CodecContextPtr encoder(avcodec_alloc_context3(nullptr));
   REQUIRE(encoder);
   encoder->codec_type = AVMEDIA_TYPE_VIDEO;
@@ -140,9 +140,9 @@ TEST_CASE("Mux : un arrêt demandé coupe l'attente d'une panne", "[export][muxe
   const auto start = std::chrono::steady_clock::now();
   const Written w =
       export_with({.after_packets = 4, .count = 1'000, .error = AVERROR(EIO)}, stop.get_token());
-  // Sans l'arrêt, les 20 s d'attente de la règle passeraient avant d'arrêter les copies.
+  // Without the stop, the rule's 20 s of waiting would pass before stopping the copies.
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
-  CHECK(w.copy_error.empty());  // l'export est abandonné : rien à dire
+  CHECK(w.copy_error.empty());  // the export is abandoned: nothing to report
   CHECK(w.video_packets == kFrames);
 }
 

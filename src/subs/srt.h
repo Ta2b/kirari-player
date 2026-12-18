@@ -1,5 +1,5 @@
-// Sous-titres texte (fichiers SRT, paquets texte UTF-8 de Matroska) convertis
-// en ASS, pour que libass reste le seul moteur de rendu. Fonctions pures.
+// Text subtitles (SRT files, Matroska UTF-8 text packets) converted to ASS, so that libass stays the only
+// renderer. Pure functions.
 #pragma once
 
 #include <cstdint>
@@ -15,35 +15,31 @@ namespace kirari::subs {
 struct SrtCue {
   std::int64_t start_us = 0;
   std::int64_t end_us = 0;
-  std::string text;  // texte SRT d'origine, lignes séparées par '\n'
+  std::string text;  // original SRT text, lines separated by '\n'
 };
 
-// Heures au plus dans un horodatage SRT.
+// Hours at most in an SRT timestamp.
 inline constexpr int kSrtMaxHours = 99;
 
-// L'allure des sous-titres texte (SRT, pistes texte) : contour noir, ou bandeau sombre derrière le texte,
-// plus lisible sur une image claire et chargée. Les pistes ASS gardent leurs styles.
+// The look of text subtitles (SRT, text tracks): black outline, or a dark box behind the text, more readable
+// on a bright, busy image. ASS tracks keep their styles.
 enum class TextLook : std::uint8_t { Outline, Box };
 
-// En-tête ASS des pistes texte : un style « Default » sur 640×360, en Gandhi Sans gras
-// contourné de noir (les sous-titres d'anime de fansub), au lieu du « sans-serif » fin de FFmpeg ; ou
-// le même texte sur un bandeau (TextLook::Box).
+// ASS header of text tracks: a "Default" style on 640×360, in bold Gandhi Sans outlined in black (fansub
+// anime subtitles), instead of FFmpeg's thin "sans-serif"; or the same text on a box (TextLook::Box).
 std::string_view text_track_header(TextLook look = TextLook::Outline);
 
-// Découpe un fichier SRT en UTF-8 (BOM et fins de ligne CRLF acceptés). Les
-// horodatages délimitent les cues, comme dans FFmpeg : un numéro collé au texte
-// précédent ouvre quand même la cue suivante, une ligne vide dans un texte est
-// écartée. Une cue dont l'horodatage est mal formé, hors plage ou dont la fin précède le début est
-// écartée avec son texte, et dite dans `skipped` (une phrase par cue, avec son numéro de ligne) ;
-// le reste du fichier se lit. Les millisecondes sont un entier de 1 à 3 chiffres, comme dans
-// FFmpeg. Refus SubtitleFormat : texte avant le premier horodatage, ou aucune cue lisible ; le
-// détail donne le numéro de ligne.
+// Splits an SRT file in UTF-8 (BOM and CRLF line endings accepted). The timestamps delimit the cues, as in
+// FFmpeg: a number stuck to the previous text still opens the next cue, a blank line in a text is discarded.
+// A cue whose timestamp is malformed, out of range or whose end precedes its start is discarded with its
+// text, and reported in `skipped` (one sentence per cue, with its line number); the rest of the file is read.
+// Milliseconds are an integer of 1 to 3 digits, as in FFmpeg. SubtitleFormat refusal: text before the first
+// timestamp, or no readable cue; the detail gives the line number.
 std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
                                                       std::vector<std::string>* skipped = nullptr);
 
-// Texte SRT en texte d'événement ASS : <i> <b> <u> <s> et <font color face size>
-// deviennent des balises ASS, '\n' devient \N. Les blocs {…} ASS, fréquents
-// ({\an8}), passent tels quels ; une balise inconnue reste du texte.
+// SRT text to ASS event text: <i> <b> <u> <s> and <font color face size> become ASS tags, '\n' becomes \N.
+// ASS {…} blocks, frequent ({\an8}), pass as is; an unknown tag stays text.
 std::string srt_text_to_ass(std::string_view text);
 
 }  // namespace kirari::subs

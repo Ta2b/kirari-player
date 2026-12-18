@@ -1,5 +1,5 @@
-// Logique du thread audio (player.h) : messages reçus, remplissage de la file du périphérique, horloge
-// publiée (PLL, core/clock_pll.h) ou suivie quand l'hôte mène, sortie perdue et retrouvée.
+// Audio thread logic (player.h): received messages, filling the device queue, published clock (PLL,
+// core/clock_pll.h) or followed when the host leads, output lost and found again.
 #include "audio/player.h"
 
 #include <algorithm>
@@ -23,7 +23,7 @@ extern "C" {
 
 namespace kirari::audio {
 
-// --- Bornes de la configuration ---
+// --- Configuration bounds ---
 
 namespace {
 
@@ -31,9 +31,9 @@ constexpr std::int64_t kMinQueueTargetUs = 20'000;
 constexpr std::int64_t kMaxQueueTargetUs = 2'000'000;
 constexpr std::int64_t kMinResyncUs = 10'000;
 constexpr std::int64_t kMaxResyncUs = 1'000'000;
-// A16-10 : un trou des horodatages audio, sous audio maître, se comble d'un silence daté : l'horloge avance
-// au pas du son au lieu de sauter, et l'image montre le trou. Sous le seuil, la gigue des paquets ; au-delà
-// de la borne, un saut voulu du flux (changement de programme) que l'horloge suit.
+// A gap in the audio timestamps, under audio master, is filled with a dated silence: the clock advances at
+// the sound's pace instead of jumping, and the image shows the gap. Under the threshold, packet jitter;
+// beyond the bound, an intended jump in the stream (program change) that the clock follows.
 constexpr std::int64_t kGapFillUs = 100'000;
 constexpr std::int64_t kMaxGapFillUs = 10'000'000;
 
@@ -65,7 +65,7 @@ std::expected<PlayerConfig, Refusal> checked(const PlayerConfig& config) {
   return config;
 }
 
-// --- Messages reçus ---
+// --- Received messages ---
 
 AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig& config, PlayerEvents events)
     : output_(std::move(output)),
@@ -74,8 +74,8 @@ AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig
       log_(make_logger()),
       clock_(std::make_shared<AudioClock>()),
       regulator_(config.drift) {
-  // B16-01 : aucune sortie ne s'est ouverte au lancement. Même état que pour un appareil retiré : la lecture
-  // continue sans son, sur l'horloge hôte, et la sortie est rouverte à son heure.
+  // No output opened at launch. Same state as for a removed device: playback continues without sound, on the
+  // host clock, and the output is reopened in due time.
   if (!output_->ready()) {
     lose_output(Refusal{RefusalCode::AudioDeviceUnavailable, "aucune sortie audio ouverte au lancement"});
   }
@@ -84,18 +84,18 @@ AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig
 AudioPlayer::~AudioPlayer() = default;
 
 void AudioPlayer::handle(AudioPacket&& packet) {
-  if (packet.epoch < epoch_) {  // reste d'avant un seek
+  if (packet.epoch < epoch_) {  // leftover from before a seek
     release(1);
     return;
   }
-  if (packet.epoch > epoch_) start_epoch(packet.epoch);  // ses paquets ont devancé le Flush
+  if (packet.epoch > epoch_) start_epoch(packet.epoch);  // its packets got ahead of the Flush
   if (packet.discard_before_us) trim_before_us_ = packet.discard_before_us;
   held_.push_back(std::move(packet));
   pump();
 }
 
 void AudioPlayer::handle(const AudioTrack& track) {
-  if (track.from_epoch > epoch_) {  // l'ancienne piste finit son époque ; celle-ci s'ouvre avec la sienne
+  if (track.from_epoch > epoch_) {  // the old track finishes its epoch; this one opens with its own
     pending_track_ = track;
     return;
   }
@@ -105,8 +105,8 @@ void AudioPlayer::handle(const AudioTrack& track) {
   pump();
 }
 
-// Le décodeur rend les canaux de l'appareil : libswresample mixe une source 5.1 ou 7.1 vers la stéréo, sans
-// autre traitement.
+// The decoder returns the device's channels: libswresample mixes a 5.1 or 7.1 source down to stereo, without
+// other processing.
 void AudioPlayer::open_decoder(const AudioTrack& track) {
   const PcmFormat wanted{.sample_rate = output_->format().sample_rate,
                          .channels = output_->format().channels};
@@ -126,8 +126,8 @@ void AudioPlayer::queue(std::vector<PcmBlock>&& blocks) {
 }
 
 void AudioPlayer::handle(const EndOfStream& end) {
-  if (end.epoch < epoch_) return;                  // fin d'avant un seek
-  if (end.epoch > epoch_) start_epoch(end.epoch);  // seek après le dernier paquet : a devancé son Flush
+  if (end.epoch < epoch_) return;                  // end from before a seek
+  if (end.epoch > epoch_) start_epoch(end.epoch);  // seek after the last packet: got ahead of its Flush
   end_pending_ = true;
   pump();
 }
@@ -148,11 +148,11 @@ void AudioPlayer::handle(const Command& command) {
   } else if (const auto* volume = std::get_if<cmd::SetVolume>(&command)) {
     if (auto set = output_->set_volume(volume->gain); !set) report(set.error());
   }
-  // Les autres commandes ne concernent pas l'audio ; le seek arrive par Flush.
+  // The other commands do not concern audio; the seek arrives through Flush.
 }
 
 void AudioPlayer::handle(const Flush& flush) {
-  if (flush.epoch > epoch_) start_epoch(flush.epoch);  // sinon déjà appliqué par un paquet
+  if (flush.epoch > epoch_) start_epoch(flush.epoch);  // otherwise already applied by a packet
 }
 
 void AudioPlayer::handle(const DeviceReading& reading) {
@@ -176,8 +176,8 @@ void AudioPlayer::adopt_output(std::vector<PcmBlock>&& back) {
   if (!paused_) output_->resume();
 }
 
-// L'audio pas encore entendu revient en tête et repart sur la sortie par défaut, au même temps média : rien
-// n'est perdu ni sauté. Dit à l'OSD, puisque le son change d'appareil.
+// The audio not yet heard comes back to the head and restarts on the default output, at the same media time:
+// nothing is lost or skipped. Reported to the OSD, since the sound changes device.
 void AudioPlayer::handle(const DeviceRemoved& /*removed*/) {
   auto back = output_->reopen_default();
   if (!back) {
@@ -195,8 +195,8 @@ void AudioPlayer::handle(const DeviceRemoved& /*removed*/) {
   pump();
 }
 
-// B31-16. Sans sortie, l'essai attendu est avancé à maintenant ; sur la sortie par défaut de repli, le son
-// revient sur l'appareil choisi, avec son délai ; ailleurs, l'événement ne concerne pas ce lecteur.
+// Without an output, the expected retry is moved to now; on the fallback default output, the sound comes back
+// to the chosen device, with its delay; elsewhere, the event does not concern this player.
 void AudioPlayer::handle(const DeviceReturned& /*returned*/) {
   if (output_retry_us_) {
     output_retry_us_ = 0;
@@ -204,7 +204,7 @@ void AudioPlayer::handle(const DeviceReturned& /*returned*/) {
     return;
   }
   auto back = output_->reopen_chosen();
-  if (!back) return;  // le son n'est pas sur la sortie de repli, ou l'appareil n'est pas là : rien ne bouge
+  if (!back) return;  // the sound is not on the fallback output, or the device is not there: nothing moves
   adopt_output(std::move(*back));
   log_->info("appareil audio choisi de retour : le son revient dessus");
   if (chosen_delay_us_ && *chosen_delay_us_ != output_->delay_us()) {
@@ -228,7 +228,7 @@ void AudioPlayer::handle(const SyncTo& sync) {
   pump();
 }
 
-// --- Époques, sortie perdue et retrouvée ---
+// --- Epochs, output lost and found again ---
 
 void AudioPlayer::start_epoch(std::uint32_t epoch) {
   epoch_ = epoch;
@@ -257,13 +257,13 @@ void AudioPlayer::lose_output(const Refusal& why) {
   output_retry_us_ = host_now_us() + config_.reopen_retry_us;
   log_->warn("aucune sortie audio ({}) : lecture sans son, nouvel essai toutes les {} ms", why.detail,
              config_.reopen_retry_us / 1000);
-  // Un refus, pas un par bloc : l'OSD le dit une fois (sinon une ligne par bloc, 47 par seconde).
+  // One refusal, not one per block: the OSD says it once (otherwise one line per block, 47 per second).
   if (events_.refused)
     events_.refused(Refusal{RefusalCode::AudioDeviceUnavailable, "aucune sortie audio : lecture sans son"});
   release(held_.size());
   held_.clear();
   ready_.clear();
-  clock_->publish({.epoch = epoch_, .valid = false});  // l'horloge hôte prend la main
+  clock_->publish({.epoch = epoch_, .valid = false});  // the host clock takes over
 }
 
 bool AudioPlayer::output_back() {
@@ -275,7 +275,7 @@ bool AudioPlayer::output_back() {
     return false;
   }
   output_retry_us_.reset();
-  // Comme adopt_output : le premier bloc repris ne se compare pas à l'ancienne fin de lecture (C16-06).
+  // Like adopt_output: the first block taken back is not compared with the old end of playback.
   pushed_end_us_.reset();
   resampling_ = false;
   aligning_ = master_ != nullptr;
@@ -287,10 +287,10 @@ bool AudioPlayer::output_back() {
   return true;
 }
 
-// --- Décodage et remplissage de la file ---
+// --- Decoding and filling the queue ---
 
-// Garde la file du périphérique remplie jusqu'à sa cible, sans plus. Sans sortie, ce qui arrive part sans
-// être joué : le thread source n'attend pas une file que rien ne vide.
+// Keeps the device queue filled up to its target, no more. Without an output, what arrives leaves without
+// being played: the source thread does not wait for a queue nothing empties.
 void AudioPlayer::pump() {
   if (!output_back()) {
     release(held_.size());
@@ -300,7 +300,7 @@ void AudioPlayer::pump() {
   }
   while (output_->queued_us() < config_.queue_target_us) {
     if (!ready_.empty()) {
-      if (!push(ready_.front())) return;  // attend que l'horloge maître soit valide
+      if (!push(ready_.front())) return;  // waits for the master clock to be valid
       ready_.pop_front();
     } else if (!held_.empty()) {
       decode_next();
@@ -325,8 +325,8 @@ void AudioPlayer::decode_next() {
   release(1);
 }
 
-// Un fichier abîmé perd des dizaines de paquets par seconde : une ligne par seconde au plus, avec le compte,
-// au lieu d'une écriture de fichier par paquet sur le thread audio (C16-10).
+// A damaged file loses dozens of packets per second: at most one line per second, with the count, instead of
+// a file write per packet on the audio thread.
 void AudioPlayer::note_lost_packet(const Refusal& refusal) {
   ++lost_packets_;
   const std::int64_t now = host_now_us();
@@ -348,10 +348,10 @@ void AudioPlayer::finish_stream() {
   }
 }
 
-// false : le bloc attend, rien n'est poussé.
+// false: the block waits, nothing is pushed.
 bool AudioPlayer::push(PcmBlock& block) {
   if (trim_before_us_) block.drop_before(*trim_before_us_, output_->format().sample_rate);
-  if (block.frames() == 0) return true;  // entièrement avant la cible du seek : rien à caler
+  if (block.frames() == 0) return true;  // entirely before the seek target: nothing to align
   if (aligning_ && !align(block)) return false;
   if (block.frames() == 0) return true;
   fill_gap(block.pts_us);
@@ -360,7 +360,7 @@ bool AudioPlayer::push(PcmBlock& block) {
     return true;
   }
   pushed_end_us_ = av_sat_add64(block.pts_us, frames_to_us(block.frames(), output_->format().sample_rate));
-  // Premières trames de l'époque : la position est connue avant d'être entendue.
+  // First frames of the epoch: the position is known before it is heard.
   if (!clock_->snapshot().valid) {
     clock_->publish({.media_us = av_sat_add64(block.pts_us, output_->delay_us()),
                      .host_us = output_->reading().host_us,
@@ -371,7 +371,7 @@ bool AudioPlayer::push(PcmBlock& block) {
 }
 
 void AudioPlayer::fill_gap(std::int64_t pts_us) {
-  if (master_ || !pushed_end_us_) return;  // l'écran maître : align() cale déjà chaque bloc
+  if (master_ || !pushed_end_us_) return;  // screen master: align() already aligns each block
   const std::int64_t gap_us = av_sat_sub64(pts_us, *pushed_end_us_);
   if (gap_us <= kGapFillUs || gap_us > kMaxGapFillUs) return;
   log_->info("trou de {} ms dans l'audio : comblé d'un silence", gap_us / 1000);
@@ -380,16 +380,17 @@ void AudioPlayer::fill_gap(std::int64_t pts_us) {
     report(silence.error());
 }
 
-// Coupe le début du bloc ou le fait précéder d'un silence, pour qu'il soit
-// entendu quand l'horloge maître atteint son temps média (délai compris).
-// Le silence part par morceaux d'au plus la cible de la file : une avance de
-// plusieurs minutes n'occupe pas la mémoire, et chaque morceau se recalcule sur
-// l'horloge maître du moment. false : le bloc attend le morceau suivant.
+// Cuts the start of the block or precedes it with a silence, so that it is heard when the master clock
+// reaches its media time (delay included). The silence goes in pieces of at most the queue target: a lead of
+// several minutes does not occupy memory, and each piece is recomputed on the master clock of the moment.
+// false: the block waits for the next piece.
 bool AudioPlayer::align(PcmBlock& block) {
   const ClockSnapshot master = master_->snapshot();
-  if (!master.valid || master.epoch != epoch_) return false;  // l'écran n'a pas encore d'image de l'époque
+  if (!master.valid || master.epoch != epoch_)
+    return false;  // the screen does not yet have an image of the
+                   // epoch
   const int rate = output_->format().sample_rate;
-  // Ce qui sera poussé maintenant s'entendra après la file et le tampon du périphérique.
+  // What is pushed now will be heard after the queue and the device buffer.
   const std::int64_t heard_at = output_->reading().host_us + output_->queued_us() + output_->latency_us();
   const std::int64_t target_us = av_sat_sub64(master.media_at(heard_at), output_->delay_us());
   const std::int64_t lead_us = av_sat_sub64(block.pts_us, target_us);
@@ -402,18 +403,18 @@ bool AudioPlayer::align(PcmBlock& block) {
   } else {
     block.drop_before(target_us, rate);
   }
-  aligning_ = block.frames() == 0;  // bloc entièrement en retard : le suivant se cale à son tour
+  aligning_ = block.frames() == 0;  // block entirely late: the next one aligns in turn
   return true;
 }
 
-// --- Horloge publiée et suivi du maître ---
+// --- Published clock and following the master ---
 
 void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
   const bool starving = reading.consumed_frames >= output_->pushed_frames();
   if (starving && ended_) {
-    // Fin de piste : plus rien ne viendra, l'horloge continue sur l'hôte, à la vitesse 1. Si elle s'était
-    // arrêtée (manque de trames avant la fin, pause), elle repart d'où elle était ; si elle courait à la
-    // vitesse corrigée par la PLL, elle garde sa position et reprend la vitesse de l'hôte.
+    // End of track: nothing more will come, the clock continues on the host, at speed 1. If it had stopped
+    // (lack of frames before the end, pause), it starts again from where it was; if it was running at the
+    // speed corrected by the PLL, it keeps its position and takes back the host's speed.
     const ClockSnapshot now = clock_->snapshot();
     if (now.valid && now.rate != 1.0) {
       clock_->publish({.media_us = now.media_at(reading.host_us),
@@ -424,12 +425,12 @@ void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
     }
     return;
   }
-  // En manque de trames, l'audio maître s'arrête : l'image l'attend.
+  // When frames run out, master audio stops: the image waits for it.
   std::int64_t media_us = heard_us;
   double rate = starving ? 0.0 : output_->ratio();
   if (config_.pll && !starving) {
-    // L'écart entendu − hôte filtré : la gigue de l'instant du relevé ne passe pas dans l'horloge ; la
-    // dérive suivie corrige la vitesse publiée, à ±0,05 % au plus.
+    // The filtered heard − host difference: the jitter of the reading instant does not pass into the clock;
+    // the followed drift corrects the published speed, by ±0.05% at most.
     const double interval = last_publish_us_ ? static_cast<double>(reading.host_us - *last_publish_us_) : 0.0;
     const core::ClockPll::Out filtered =
         pll_.update(static_cast<double>(heard_us - reading.host_us), interval);
@@ -458,13 +459,13 @@ void AudioPlayer::follow(std::int64_t heard_us, const DeviceReading& reading) {
   apply_ratio(with_dead_zone(regulator_.update(error_us, elapsed_us)));
 }
 
-// B16-02 : tout rapport différent de 1 fait rééchantillonner tout le signal par SDL (filtre court, aigus
-// atténués, repliement). Un écart d'horloge de quelques dizaines de ppm, le cas courant, se garde donc à 1 :
-// l'écart grandit de 0,3 ms par seconde à 300 ppm, et le régulateur ne sort de la zone que s'il dépasse
-// quelques millisecondes. Un vrai rapport (1,001 d'un calage sur l'écran) passe, et se journalise.
+// Any ratio other than 1 makes SDL resample the whole signal (short filter, attenuated highs, aliasing). A
+// clock deviation of a few tens of ppm, the common case, is therefore kept at 1: the difference grows by 0.3
+// ms per second at 300 ppm, and the regulator only leaves the zone if it exceeds a few milliseconds. A real
+// ratio (1.001 from a screen alignment) passes, and is logged.
 double AudioPlayer::with_dead_zone(double ratio) {
   constexpr double kEnter = 0.0003;  // 300 ppm
-  constexpr double kLeave = 0.0001;  // 100 ppm : l'hystérésis évite de basculer à chaque mesure
+  constexpr double kLeave = 0.0001;  // 100 ppm: the hysteresis avoids toggling at each reading
   const double deviation = std::abs(ratio - 1.0);
   const bool wanted = resampling_ ? deviation >= kLeave : deviation > kEnter;
   if (wanted != resampling_) {
@@ -478,7 +479,7 @@ double AudioPlayer::with_dead_zone(double ratio) {
   return resampling_ ? ratio : 1.0;
 }
 
-// L'audio pas encore consommé revient en tête, pour se caler avec le reste.
+// The audio not yet consumed comes back to the head, to align with the rest.
 void AudioPlayer::realign() {
   std::vector<PcmBlock> back = output_->take_back();
   pushed_end_us_.reset();
@@ -488,10 +489,10 @@ void AudioPlayer::realign() {
   last_follow_us_.reset();
 }
 
-// --- Pause, délai et vitesse ---
+// --- Pause, delay and speed ---
 
 void AudioPlayer::pause() {
-  restart_pll();  // l'horloge s'arrête : l'écart entendu − hôte repartira d'ailleurs
+  restart_pll();  // the clock stops: the heard − host difference will start from elsewhere
   if (paused_) return;
   paused_ = true;
   output_->pause();
@@ -500,9 +501,8 @@ void AudioPlayer::pause() {
   clock_->publish({.media_us = now.media_at(host), .host_us = host, .epoch = now.epoch, .valid = now.valid});
 }
 
-// L'horloge reste arrêtée jusqu'à la première mesure : le périphérique n'a
-// encore rien joué, et une horloge repartie tout de suite reculerait à cette
-// mesure du temps de démarrage du périphérique.
+// The clock stays stopped until the first reading: the device has not played anything yet, and a clock
+// restarted right away would go back at that reading by the device's startup time.
 void AudioPlayer::resume() {
   if (!paused_) return;
   paused_ = false;
@@ -516,14 +516,14 @@ void AudioPlayer::set_delay(std::int64_t delay_us) {
     report(set.error());
     return;
   }
-  if (master_) {  // l'écran ne bouge pas : c'est l'audio qui se recale
+  if (master_) {  // the screen does not move: audio is what realigns
     realign();
     pump();
     return;
   }
-  ClockSnapshot now = clock_->snapshot();  // l'audio maître décale l'horloge, tout de suite
-  // La PLL repart de la mesure suivante, qui porte déjà le nouveau délai : filtrée, elle reculerait de
-  // presque tout le pas pour le rattraper ensuite, et l'horloge maîtresse ne serait plus monotone (A16-09).
+  ClockSnapshot now = clock_->snapshot();  // master audio shifts the clock, right away
+  // The PLL starts again from the next reading, which already carries the new delay: filtered, it would go
+  // back by almost the whole step and then catch up, and the master clock would no longer be monotonic.
   restart_pll();
   if (!now.valid) return;
   now.media_us += delay_us - before;

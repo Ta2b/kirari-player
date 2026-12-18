@@ -1,11 +1,11 @@
-// Horodatages : le lecteur compte en microsecondes, libass en millisecondes.
+// Timestamps: the player counts in microseconds, libass in milliseconds.
 #pragma once
 
 #include <cstdint>
 
 namespace kirari::subs {
 
-// Bornes des horodatages et des durées acceptés, en microsecondes.
+// Bounds of the accepted timestamps and durations, in microseconds.
 inline constexpr std::int64_t kMaxTimestampUs = std::int64_t{100} * 24 * 3600 * 1'000'000;  // 100 jours
 inline constexpr std::int64_t kMaxEventDurationUs = std::int64_t{24} * 3600 * 1'000'000;    // 24 heures
 
@@ -13,7 +13,7 @@ constexpr bool timestamp_in_range(std::int64_t us) {
   return -kMaxTimestampUs <= us && us <= kMaxTimestampUs;
 }
 
-// Milliseconde la plus proche ; une demie arrondit vers +∞, pour les négatifs aussi.
+// Nearest millisecond; a half rounds toward +∞, for negatives too.
 constexpr std::int64_t to_ms(std::int64_t us) {
   std::int64_t ms = us / 1000;
   std::int64_t rest = us % 1000;

@@ -1,5 +1,5 @@
-// Décodage audio par libavcodec (decoder.h) : description du flux, paquets et données annexes, trames
-// converties au format de la file.
+// Audio decoding through libavcodec (decoder.h): stream description, packets and side data, frames converted
+// to the queue format.
 #include "audio/decoder.h"
 
 #include <bit>
@@ -23,13 +23,13 @@ namespace kirari::audio {
 using av::av_error_text;
 namespace {
 
-// Les horodatages traversent libavcodec en microsecondes.
+// Timestamps go through libavcodec in microseconds.
 constexpr AVRational kMicrosecondBase{1, 1'000'000};
 constexpr int kMaxCodedChannels = 64;
 // libavcodec compte en int, remplissage compris.
 constexpr std::size_t kMaxBytes = static_cast<std::size_t>(INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE);
 
-// Recopie les paramètres du flux dans le contexte du décodeur.
+// Copies the stream's parameters into the decoder context.
 std::expected<void, Refusal> describe_stream(AVCodecContext& context, const AudioCodecInfo& codec) {
   if (codec.sample_rate < 0 || codec.channels < 0 || codec.channels > kMaxCodedChannels) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("flux « {} » : {} canaux à {} Hz", codec.codec,
@@ -49,7 +49,7 @@ std::expected<void, Refusal> describe_stream(AVCodecContext& context, const Audi
   if (codec.extradata.size() > kMaxBytes) {
     return refuse(RefusalCode::FieldOutOfRange, "extradata audio trop grand");
   }
-  // libavcodec exige un remplissage nul après les données, et les libère lui-même.
+  // libavcodec requires zero padding after the data, and frees it itself.
   context.extradata =
       static_cast<std::uint8_t*>(av_mallocz(codec.extradata.size() + AV_INPUT_BUFFER_PADDING_SIZE));
   if (context.extradata == nullptr) return refuse(RefusalCode::AudioDecodeFailed, "mémoire insuffisante");
@@ -95,10 +95,10 @@ std::expected<AudioDecoder, Refusal> AudioDecoder::open(const AudioCodecInfo& co
   if (auto described = describe_stream(*result.context_, codec); !described) {
     return std::unexpected(described.error());
   }
-  // B16-04 : la compression de dynamique codée dans un flux AC-3 ou E-AC-3 n'est pas appliquée (drc_scale
-  // à 0, comme mpv) : la dynamique voulue par le mixeur reste entière. Les autres codecs ignorent l'option.
+  // The dynamic range compression coded in an AC-3 or E-AC-3 stream is not applied (drc_scale at 0, like
+  // mpv): the dynamics the mixer intended stay whole. Other codecs ignore the option.
   AVDictionary* options = nullptr;
-  av_dict_set(&options, "codec_whitelist", av::kAllowedDecoders, 0);  // C35-01
+  av_dict_set(&options, "codec_whitelist", av::kAllowedDecoders, 0);  // av/input_whitelist.h
   if (decoder->id == AV_CODEC_ID_AC3 || decoder->id == AV_CODEC_ID_EAC3) {
     av_dict_set(&options, "drc_scale", "0", 0);
   }
@@ -112,7 +112,7 @@ std::expected<AudioDecoder, Refusal> AudioDecoder::open(const AudioCodecInfo& co
 }
 
 std::expected<std::vector<PcmBlock>, Refusal> AudioDecoder::decode(const AudioPacket& packet) {
-  if (packet.data.empty()) return std::vector<PcmBlock>{};  // un paquet vide signifierait « fin de flux »
+  if (packet.data.empty()) return std::vector<PcmBlock>{};  // an empty packet would mean "end of stream"
   if (packet.data.size() > kMaxBytes) {
     return refuse(RefusalCode::FieldOutOfRange, std::format("paquet audio de {} octets", packet.data.size()));
   }
@@ -123,7 +123,8 @@ std::expected<std::vector<PcmBlock>, Refusal> AudioDecoder::decode(const AudioPa
   std::memcpy(packet_->data, packet.data.data(), packet.data.size());
   for (const AudioSideData& side : packet.side_data) {
     if (side.bytes.empty()) continue;
-    // Un refus de mémoire laisse le paquet sans sa donnée annexe : le son reste juste, sans le rognage.
+    // A memory refusal leaves the packet without its side data: the sound stays correct, without the
+    // trimming.
     if (uint8_t* data = av_packet_new_side_data(packet_.get(), static_cast<AVPacketSideDataType>(side.type),
                                                 side.bytes.size())) {
       std::memcpy(data, side.bytes.data(), side.bytes.size());
@@ -143,7 +144,7 @@ std::expected<std::vector<PcmBlock>, Refusal> AudioDecoder::drain() {
     return refuse(RefusalCode::AudioDecodeFailed, std::format("fin de flux : {}", av_error_text(error)));
   }
   auto blocks = receive();
-  avcodec_flush_buffers(context_.get());  // le décodeur reste utilisable après un seek
+  avcodec_flush_buffers(context_.get());  // the decoder stays usable after a seek
   if (!blocks) return blocks;
   if (PcmBlock tail = converter_.drain(); tail.frames() > 0) blocks->push_back(std::move(tail));
   return blocks;

@@ -1,4 +1,4 @@
-// Décodage audio par libavcodec, puis conversion au format de la file.
+// Audio decoding through libavcodec, then conversion to the queue format.
 #pragma once
 
 #include <expected>
@@ -18,18 +18,18 @@ namespace kirari::audio {
 
 class AudioDecoder {
  public:
-  // Refuse un codec sans décodeur (AudioCodecUnavailable) ou une sortie hors bornes.
+  // Refuses a codec without a decoder (AudioCodecUnavailable) or an output out of bounds.
   static std::expected<AudioDecoder, Refusal> open(const AudioCodecInfo& codec, PcmFormat output);
 
   AudioDecoder(AudioDecoder&&) noexcept;
   AudioDecoder& operator=(AudioDecoder&&) noexcept;
   ~AudioDecoder();
 
-  // Décode un paquet ; rend zéro, un ou plusieurs blocs au format de sortie.
+  // Decodes a packet; returns zero, one or several blocks in the output format.
   std::expected<std::vector<PcmBlock>, Refusal> decode(const AudioPacket& packet);
-  // Fin de flux : rend ce que le décodeur et le rééchantillonneur retenaient.
+  // End of stream: returns what the decoder and the resampler were holding.
   std::expected<std::vector<PcmBlock>, Refusal> drain();
-  // Seek : oublie les paquets en cours et l'état du rééchantillonneur.
+  // Seek: forgets the current packets and the resampler's state.
   void flush();
   PcmFormat output() const { return converter_.output(); }
 

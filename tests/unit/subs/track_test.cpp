@@ -17,7 +17,7 @@ using kirari::subs::TrackKind;
 
 namespace {
 
-// En-tête Matroska (CodecPrivate) : le script de référence sans ses événements.
+// Matroska header (CodecPrivate): the reference script without its events.
 std::string codec_private() {
   const std::string script(kirari::subs::test::reference_script());
   return script.substr(0, script.find("Dialogue:"));
@@ -39,7 +39,7 @@ TEST_CASE("SubtitleTrack : en-tête ASS puis paquets Matroska, doublons écarté
       .start_us = 4'000'000, .duration_us = 1'000'000, .data = "1,0,Top,,0,0,0,,Deux"};
   REQUIRE(track->add_packet(first));
   REQUIRE(track->add_packet(second));
-  REQUIRE(track->add_packet(first));  // revu après un seek : même ReadOrder
+  REQUIRE(track->add_packet(first));  // seen again after a seek: same ReadOrder
   CHECK(track->event_count() == 2);
 }
 
@@ -150,7 +150,7 @@ TEST_CASE("SubtitleTrack : plafond cumulé des paquets, dit une fois (A17-14)", 
   REQUIRE(library);
   auto track = SubtitleTrack::text(*library);
   REQUIRE(track);
-  // Des paquets de 1 Mo, tous distincts : le plafond tombe après kMaxTrackBytes.
+  // 1 MB packets, all distinct: the cap falls after kMaxTrackBytes.
   const std::size_t per_packet = kirari::subs::kMaxPacketBytes;
   const std::size_t fill = kirari::subs::kMaxTrackBytes / per_packet;
   for (std::size_t i = 0; i < fill; ++i) {
@@ -166,7 +166,7 @@ TEST_CASE("SubtitleTrack : plafond cumulé des paquets, dit une fois (A17-14)", 
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
   const SubtitlePacket again{.start_us = 998'000'000, .duration_us = 500'000, .data = "toujours"};
-  CHECK(track->add_packet(again));  // déjà dit : écarté sans refus
+  CHECK(track->add_packet(again));  // already reported: discarded without a refusal
   CHECK(track->event_count() == kept);
 }
 
@@ -181,7 +181,7 @@ TEST_CASE("SubtitleTrack : les doublons ASS revus après un seek ne remplissent 
       .duration_us = 1'000'000,
       .data = "0,0,Default,,0,0,0,," + std::string(kirari::subs::kMaxPacketBytes - 64, 'a')};
   for (std::size_t i = 0; i < 2 * kirari::subs::kMaxTrackBytes / kirari::subs::kMaxPacketBytes; ++i)
-    REQUIRE(track->add_packet(big));  // même ReadOrder : un seul événement, compté une fois
+    REQUIRE(track->add_packet(big));  // same ReadOrder: a single event, counted once
   CHECK(track->event_count() == 1);
 }
 
@@ -208,7 +208,7 @@ TEST_CASE("SubtitleTrack : substitute_font remplace la police des styles qui la 
     CHECK(name != "Trebuchet MS");
   }
   CHECK(gandhi == 2);
-  CHECK(track->substitute_font("Trebuchet MS", "Gandhi Sans", 1.05) == 0);  // plus rien à remplacer
+  CHECK(track->substitute_font("Trebuchet MS", "Gandhi Sans", 1.05) == 0);  // nothing left to replace
 }
 
 TEST_CASE("SubtitleTrack : la réplique d'avant et la suivante (Ctrl+← et Ctrl+→)", "[track]") {
@@ -219,10 +219,10 @@ TEST_CASE("SubtitleTrack : la réplique d'avant et la suivante (Ctrl+← et Ctrl
                                        "2\n00:00:04,000 --> 00:00:05,000\nDeux\n\n"
                                        "3\n00:00:08,000 --> 00:00:09,000\nTrois\n");
   REQUIRE(track);
-  // Entre deux répliques, à 6,5 s : celle d'avant commence à 4 s, la suivante à 8 s.
+  // Between two lines, at 6.5 s: the previous one starts at 4 s, the next one at 8 s.
   CHECK(track->step_us(6'500'000, -1) == -2'500'000);
   CHECK(track->step_us(6'500'000, 1) == 1'500'000);
-  // Au bout : rien de ce côté.
+  // At the end: nothing on that side.
   CHECK_FALSE(track->step_us(500'000, -1));
   CHECK_FALSE(track->step_us(8'500'000, 1));
 }
@@ -234,9 +234,9 @@ TEST_CASE("SubtitleTrack : le prochain changement, début ou fin d'une réplique
                                        "1\n00:00:01,000 --> 00:00:02,000\nUn\n\n"
                                        "2\n00:00:01,500 --> 00:00:05,000\nDeux\n");
   REQUIRE(track);
-  CHECK(track->change_us(250'500) == 749'500);      // le début de « Un », à la µs près
-  CHECK(track->change_us(1'200'000) == 300'000);    // le début de « Deux », pendant « Un »
-  CHECK(track->change_us(1'700'000) == 300'000);    // la fin de « Un »
-  CHECK(track->change_us(2'000'000) == 3'000'000);  // à l'instant même : le bord suivant
+  CHECK(track->change_us(250'500) == 749'500);      // the start of "Un", to the µs
+  CHECK(track->change_us(1'200'000) == 300'000);    // the start of "Deux", during "Un"
+  CHECK(track->change_us(1'700'000) == 300'000);    // the end of "Un"
+  CHECK(track->change_us(2'000'000) == 3'000'000);  // at the very instant: the next edge
   CHECK_FALSE(track->change_us(5'000'000));
 }

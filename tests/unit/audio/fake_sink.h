@@ -1,4 +1,4 @@
-// Périphérique simulé : le test décide combien de trames il consomme et quand.
+// Simulated device: the test decides how many frames it consumes and when.
 #pragma once
 
 #include <algorithm>
@@ -44,10 +44,10 @@ class FakeSink final : public AudioSink {
     demand_ = std::move(callback);
   }
   void on_removed(std::function<void()> callback) override { removed_ = std::move(callback); }
-  // Comme une file neuve sur la sortie par défaut : vide, en pause.
+  // Like a new queue on the default output: empty, paused.
   std::expected<void, Refusal> reopen_default() override {
     ++reopens_;
-    if (failed_reopens_ > 0) {  // aucune sortie par défaut (A16-01)
+    if (failed_reopens_ > 0) {  // no default output
       --failed_reopens_;
       return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "aucune sortie par défaut"});
     }
@@ -56,7 +56,7 @@ class FakeSink final : public AudioSink {
     paused_ = true;
     return {};
   }
-  // L'appareil choisi, s'il est de retour (B31-16) ; sinon refus, sans rien changer.
+  // The chosen device, if it is back; otherwise a refusal, without changing anything.
   std::expected<void, Refusal> reopen_chosen() override {
     ++chosen_reopens_;
     if (!chosen_available_) {
@@ -67,24 +67,24 @@ class FakeSink final : public AudioSink {
     return {};
   }
   void on_returned(std::function<void()> callback) override { returned_ = std::move(callback); }
-  // Aucune sortie ne s'est ouverte (B16-01) : la file est dormante jusqu'à une réouverture réussie.
+  // No output opened: the queue is dormant until a successful reopening.
   void set_dormant(bool dormant) { dormant_ = dormant; }
   void set_chosen_available(bool available) { chosen_available_ = available; }
-  // Le casque rebranché : SDL prévient depuis son thread.
+  // Headphones plugged back in: SDL notifies from its thread.
   void bring_back() const {
     if (returned_) returned_();
   }
   int chosen_reopens() const { return chosen_reopens_; }
-  // Les n réouvertures suivantes échouent : plus de sortie par défaut, puis le casque rebranché.
+  // The next n reopenings fail: no default output anymore, then the headphones plugged back in.
   void fail_reopens(int n) { failed_reopens_ = n; }
-  // Le casque débranché : SDL prévient depuis son thread.
+  // Headphones unplugged: SDL notifies from its thread.
   void remove() const {
     if (removed_) removed_();
   }
   int reopens() const { return reopens_; }
 
-  // Le périphérique joue frames trames à vitesse nominale (rapport de fréquence
-  // compris), puis mesure la file à l'instant host_us. En pause, il ne joue rien.
+  // The device plays frames frames at nominal speed (rate ratio included), then reads the queue at instant
+  // host_us. Paused, it plays nothing.
   DeviceReading play(double frames, std::int64_t host_us) {
     if (!paused_) {
       owed_ += frames * ratio_;
@@ -125,7 +125,7 @@ class FakeSink final : public AudioSink {
   std::function<void()> removed_;
 };
 
-// Horloge maître réglée par le test, comme present la publierait.
+// Master clock set by the test, as present would publish it.
 class FakeMaster final : public MasterClock {
  public:
   void set(const ClockSnapshot& snapshot) { snapshot_ = snapshot; }

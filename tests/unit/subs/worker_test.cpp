@@ -27,7 +27,7 @@ RenderRequest at(double seconds, std::uint32_t epoch = 0) {
           .target = {.width = 640, .height = 360}};
 }
 
-// Le worker sans son thread : la boîte reçoit les atlas rendus, le test les lui passe.
+// The worker without its thread: the mailbox receives the returned atlases, the test passes them to it.
 struct Harness {
   RecordingSink sink;
   std::shared_ptr<SubsInbox> inbox = std::make_shared<SubsInbox>(kirari::subs::kSubsInboxBounds);
@@ -44,7 +44,7 @@ struct Harness {
 
   bool send(SubsInbox::Message message) { return worker->handle(std::move(message)); }
 
-  // Passe au worker les atlas revenus dans la boîte.
+  // Passes to the worker the atlases returned to the mailbox.
   void pump() {
     std::stop_source stop;
     while (inbox->pending<AtlasReturned>() > 0) {
@@ -94,7 +94,7 @@ TEST_CASE("SubsWorker : le 9e rendu attend qu'un atlas revienne de render", "[wo
   CHECK(harness.worker->waiting() == 1);
   CHECK(harness.worker->atlases_in_flight() == kirari::subs::kMaxAtlasesInFlight);
 
-  harness.send(at(9.5));  // la suivante attend derrière, dans l'ordre
+  harness.send(at(9.5));  // the next one waits behind, in order
   CHECK(harness.worker->waiting() == 2);
 
   held.erase(held.begin());
@@ -138,7 +138,7 @@ TEST_CASE("SubsWorker : Flush jette les demandes d'une époque passée", "[worke
 
   harness.send(Flush{1});
   CHECK(harness.worker->waiting() == 0);
-  harness.send(at(0.5, 0));  // arrivée en retard : jetée sans réponse
+  harness.send(at(0.5, 0));  // arrived late: dropped without an answer
   CHECK(harness.sink.frame_count() == 0);
   held.clear();
   harness.pump();
@@ -147,7 +147,7 @@ TEST_CASE("SubsWorker : Flush jette les demandes d'une époque passée", "[worke
   REQUIRE(frames.size() == 1);
   CHECK(frames.front().epoch == 1);
 
-  harness.send(Flush{1});  // une époque ne recule pas
+  harness.send(Flush{1});  // an epoch does not go back
   REQUIRE_FALSE(harness.sink.refusals().empty());
   CHECK(harness.sink.refusals().back().code == RefusalCode::FieldOutOfRange);
 }
@@ -202,7 +202,7 @@ TEST_CASE("SubsWorker : police jointe sans police système", "[worker]") {
   (*worker)->handle(at(0.6));
   auto frames = sink.take_frames();
   REQUIRE(frames.size() == 2);
-  CHECK(frames[0].atlas == nullptr);  // aucune police connue : rien à dessiner
+  CHECK(frames[0].atlas == nullptr);  // no known font: nothing to draw
   kirari::subs::test::check_atlas(frames[1]);
 }
 

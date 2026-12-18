@@ -1,5 +1,5 @@
-// Données de test fabriquées dans le test : un sinus, encodé par un encodeur
-// natif de FFmpeg ou rangé dans une AVFrame. Aucun fichier binaire.
+// Test data made in the test: a sine, encoded by a native FFmpeg encoder or stored in an AVFrame. No binary
+// file.
 #pragma once
 
 #include <cstdint>
@@ -25,8 +25,8 @@ struct SineSpec {
   double hz = 1'000.0;
   double amplitude = 0.5;
   double seconds = 0.5;
-  int frame_size = 1'024;     // pour les encodeurs sans taille imposée (PCM)
-  std::int64_t start_us = 0;  // temps média du premier échantillon
+  int frame_size = 1'024;     // for encoders without an imposed size (PCM)
+  std::int64_t start_us = 0;  // media time of the first sample
   std::uint32_t epoch = 0;
 };
 
@@ -42,13 +42,13 @@ struct FrameFree {
 };
 using FramePtr = std::unique_ptr<AVFrame, FrameFree>;
 
-// frames échantillons du sinus à partir de l'échantillon first, même signal sur chaque canal.
+// frames samples of the sine from sample first, same signal on each channel.
 FramePtr sine_frame(AVSampleFormat format, int sample_rate, int channels, int frames, double hz,
                     double amplitude, std::int64_t first);
 
 std::vector<float> concat(const std::vector<PcmBlock>& blocks);
 std::vector<float> channel(std::span<const float> interleaved, int channels, int index);
-// Amplitude de la composante à hz : un sinus d'amplitude a rend environ a.
+// Amplitude of the component at hz: a sine of amplitude a returns about a.
 double tone_amplitude(std::span<const float> mono, int sample_rate, double hz);
 double peak(std::span<const float> mono);
 

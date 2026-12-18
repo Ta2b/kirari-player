@@ -1,5 +1,5 @@
-// Empreinte audio (fingerprint.h) : fenêtre de Hann de 2048 points (256 ms), transformée réelle de libavutil
-// (av_tx), énergie de 33 bandes logarithmiques, un bit par paire de bandes voisines.
+// Audio fingerprint (fingerprint.h): 2048-point Hann window (256 ms), libavutil's real transform (av_tx),
+// energy of 33 logarithmic bands, one bit per pair of neighboring bands.
 #include "audio/fingerprint.h"
 
 #include <array>
@@ -24,7 +24,7 @@ struct TxFree {
   void operator()(AVTXContext* tx) const { av_tx_uninit(&tx); }
 };
 
-// Les bornes des bandes, en rangs de la transformée.
+// The band edges, in transform bins.
 std::array<int, kBands + 1> band_edges() {
   std::array<int, kBands + 1> edges{};
   for (int b = 0; b <= kBands; ++b) {

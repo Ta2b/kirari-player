@@ -1,5 +1,5 @@
-// Pilote audio « dummy » de SDL3 : il consomme la file en temps réel, sans
-// matériel. Choisi par un indice posé dans le test, jamais par l'environnement.
+// SDL3's "dummy" audio driver: it consumes the queue in real time, without hardware. Chosen by a hint set in
+// the test, never by the environment.
 #pragma once
 
 #include <SDL3/SDL_hints.h>
@@ -7,8 +7,8 @@
 namespace kirari::audio::test {
 
 inline void use_dummy_audio() {
-  // OVERRIDE : un SDL_AUDIODRIVER exporté passerait sinon devant l'indice (SDL_SetHint cède à
-  // l'environnement).
+  // OVERRIDE: an exported SDL_AUDIODRIVER would otherwise take precedence over the hint (SDL_SetHint yields
+  // to the environment).
   SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
 }
 

@@ -1,5 +1,5 @@
-// Empaquetage en étagères des pièces d'une image de sous-titres (atlas_packer.h) : les plus hautes
-// d'abord, l'atlas élargi jusqu'à ce que tout tienne.
+// Shelf packing of the pieces of a subtitle image (atlas_packer.h): tallest first, the atlas widened until
+// everything fits.
 #include "subs/atlas_packer.h"
 
 #include <algorithm>
@@ -20,8 +20,8 @@ int next_power_of_two(int value) {
   return power;
 }
 
-// Étagères de gauche à droite, de haut en bas, dans l'ordre donné. Renvoie
-// false si le contenu dépasse max_height.
+// Shelves from left to right, top to bottom, in the given order. Returns false if the content exceeds
+// max_height.
 bool fill_shelves(std::span<const PackSize> sizes, std::span<const std::size_t> order, int width,
                   int max_height, Packing& out) {
   int x = 0;
@@ -30,7 +30,7 @@ bool fill_shelves(std::span<const PackSize> sizes, std::span<const std::size_t> 
   out.width = 0;
   for (const std::size_t i : order) {
     const PackSize size = sizes[i];
-    if (x > 0 && x + size.width > width) {  // étagère pleine : on descend
+    if (x > 0 && x + size.width > width) {  // shelf full: go down
       y += shelf_height + kAtlasPadding;
       x = 0;
       shelf_height = 0;
@@ -72,7 +72,7 @@ std::expected<Packing, Refusal> pack(std::span<const PackSize> sizes, int max_si
         static_cast<double>(size.width + kAtlasPadding) * static_cast<double>(size.height + kAtlasPadding);
   }
 
-  // Les plus hauts d'abord : chaque étagère se remplit de hauteurs voisines.
+  // Tallest first: each shelf fills with neighboring heights.
   std::vector<std::size_t> order(sizes.size());
   std::iota(order.begin(), order.end(), std::size_t{0});
   std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) {
@@ -80,7 +80,7 @@ std::expected<Packing, Refusal> pack(std::span<const PackSize> sizes, int max_si
     return sizes[a].width > sizes[b].width;
   });
 
-  // Largeur de départ : le carré de l'aire, puis on double jusqu'à ce que tout tienne.
+  // Starting width: the square of the area, then doubled until everything fits.
   const int square = static_cast<int>(std::min(std::ceil(std::sqrt(area)), static_cast<double>(max_side)));
   int width = std::min(std::max(widest, next_power_of_two(square)), max_side);
   while (!fill_shelves(sizes, order, width, max_side, packing)) {

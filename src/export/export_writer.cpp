@@ -1,5 +1,5 @@
-// Écriture d'un export (export_writer.h) : le thread qui encode les images confiées, comble la cadence
-// fixe et passe les paquets au mux.
+// Writing an export (export_writer.h): the thread that encodes the images handed to it, fills the fixed rate
+// and passes the packets to the mux.
 #include "export/export_writer.h"
 
 #include <algorithm>
@@ -31,7 +31,7 @@ std::int64_t repeats_between(std::int64_t previous_us, std::int64_t next_us, int
   return periods > 1 && periods <= kMaxRepeatRun + 1 ? periods - 1 : 0;
 }
 
-// --- État du thread et images ---
+// --- Thread state and images ---
 
 struct ExportWriter::State {
   Muxer muxer;
@@ -43,29 +43,29 @@ struct ExportWriter::State {
   int fps_den = 1;
   bool constant_rate = true;
   std::int64_t last_pts = 0;
-  bool any = false;  // une image déjà encodée : last_pts vaut
-  // Images reçues à un instant déjà passé, décalées juste après le précédent : un doublon d'instant
-  // en amont (cadence), dit au journal plutôt que caché.
+  bool any = false;  // an image already encoded: last_pts is valid
+  // Images received at an instant already past, shifted right after the previous one: a duplicate instant
+  // upstream (rate), reported in the log rather than hidden.
   std::int64_t shifted = 0;
-  FramePtr last;  // cadence fixe : la dernière image encodée, à répéter
+  FramePtr last;  // fixed rate: the last encoded image, to repeat
 };
 
 namespace {
 
-// La mémoire d'une Picture vue par FFmpeg : release appelé quand la dernière référence part.
+// A Picture's memory as seen by FFmpeg: release called when the last reference goes.
 void release_picture(void* opaque, std::uint8_t* /*data*/) {
   auto* release = static_cast<std::function<void()>*>(opaque);
   if (*release) (*release)();
-  delete release;  // NOLINT(cppcoreguidelines-owning-memory) : rendu par av_buffer_create
+  delete release;  // NOLINT(cppcoreguidelines-owning-memory): returned by av_buffer_create
 }
 
-// L'image FFmpeg lit la mémoire de la Picture, hôte ou CUDA ; release part avec sa dernière
-// référence. Un refus rend la Picture (release) : l'image reste vide.
+// The FFmpeg image reads the Picture's memory, host or CUDA; release goes with its last reference. A refusal
+// returns the Picture (release): the image stays empty.
 std::expected<void, Refusal> bind_picture(AVFrame& frame, Picture& picture, const ExportWriter::State& s) {
   frame.format = pixel_format(s.encoder->layout());
   if (picture.device) {
-    // Des adresses CUDA : l'image porte le format et le contexte d'images de l'encodeur, qui
-    // enregistre la mémoire auprès de NVENC la première fois et la lit en place.
+    // CUDA addresses: the image carries the encoder's format and frames context, which registers the memory
+    // with NVENC the first time and reads it in place.
     if (s.encoder->upload() != Upload::Cuda || s.encoder->frames_context() == nullptr) {
       if (picture.release) picture.release();
       return std::unexpected(
@@ -80,7 +80,7 @@ std::expected<void, Refusal> bind_picture(AVFrame& frame, Picture& picture, cons
   }
   frame.width = s.width;
   frame.height = s.height;
-  auto* release = new std::function<void()>(std::move(picture.release));  // NOLINT : à FFmpeg
+  auto* release = new std::function<void()>(std::move(picture.release));  // NOLINT: to FFmpeg
   frame.buf[0] =
       av_buffer_create(picture.planes[0], picture.bytes, release_picture, release, AV_BUFFER_FLAG_READONLY);
   if (frame.buf[0] == nullptr) {
@@ -94,7 +94,7 @@ std::expected<void, Refusal> bind_picture(AVFrame& frame, Picture& picture, cons
   return {};
 }
 
-// Les pistes copiées et la vidéo restent sur la même ligne du temps du conteneur.
+// The copied tracks and the video stay on the same container timeline.
 std::expected<std::int64_t, Refusal> picture_pts(ExportWriter::State& s, std::int64_t source_pts,
                                                  spdlog::logger& log) {
   const std::int64_t pts = av_sat_add64(source_pts, s.muxer.start_us());
@@ -176,7 +176,7 @@ std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::start(
   return writer;
 }
 
-// --- Côté appelant ---
+// --- Caller side ---
 
 void OwnedFrameFree::operator()(AVFrame* frame) const noexcept {
   av_frame_free(&frame);
@@ -192,7 +192,7 @@ ExportWriter::~ExportWriter() {
     if (picture.release) picture.release();
   }
   queue_.clear();
-  state_.reset();  // l'encodeur rend ses dernières images ; un mux non fini supprime le fichier
+  state_.reset();  // the encoder returns its last images; an unfinished mux deletes the file
 }
 
 bool ExportWriter::try_push(Picture&& picture) {
@@ -243,7 +243,7 @@ WriterProgress ExportWriter::progress() const {
   return WriterProgress{.frames = frames_.load(), .repeated = repeated_.load(), .bytes = bytes_.load()};
 }
 
-// --- Thread d'écriture ---
+// --- Writing thread ---
 
 void ExportWriter::run(const std::stop_token& stop) {
   State& s = *state_;
@@ -260,7 +260,7 @@ void ExportWriter::run(const std::stop_token& stop) {
     done_ = true;
     wake_.notify_all();
   };
-  // Cadence fixe : la dernière image encodée, répétée en parts égales jusqu'à next_pts.
+  // Fixed rate: the last encoded image, repeated in equal parts up to next_pts.
   const auto repeat_last = [&](std::int64_t next_pts) -> std::expected<void, Refusal> {
     if (!s.last) return {};
     const std::int64_t repeats = repeats_between(s.last_pts, next_pts, s.fps_num, s.fps_den);
@@ -268,7 +268,7 @@ void ExportWriter::run(const std::stop_token& stop) {
     const std::int64_t from = s.last_pts;
     const std::int64_t gap = next_pts - from;
     for (std::int64_t k = 1; k <= repeats && !stop.stop_requested(); ++k) {
-      FramePtr copy(av_frame_clone(s.last.get()));  // une référence de plus sur la même mémoire
+      FramePtr copy(av_frame_clone(s.last.get()));  // one more reference on the same memory
       if (!copy) return std::unexpected(Refusal{RefusalCode::EncodeFailed, "image : mémoire"});
       copy->pts = from + av_rescale_rnd(gap, k, repeats + 1, AV_ROUND_DOWN);
       copy->duration = gap / (repeats + 1);
@@ -286,14 +286,14 @@ void ExportWriter::run(const std::stop_token& stop) {
     {
       std::unique_lock lock(mutex_);
       wake_.wait(lock, stop, [this] { return !queue_.empty() || finishing_; });
-      if (stop.stop_requested()) return;  // abandon : le destructeur rend les images et supprime le fichier
-      if (queue_.empty()) break;          // finish() : tout est encodé
+      if (stop.stop_requested()) return;  // abandon: the destructor returns the images and deletes the file
+      if (queue_.empty()) break;          // finish(): everything is encoded
       picture = std::move(queue_.front());
       queue_.pop_front();
     }
     av_frame_unref(frame.get());
     if (picture.frame != nullptr) {
-      // Une image de l'encodeur, rendue sur le GPU : prise telle quelle, avec sa synchronisation.
+      // An image of the encoder, rendered on the GPU: taken as is, with its synchronization.
       av_frame_move_ref(frame.get(), picture.frame.get());
       picture.frame.reset();
     } else if (auto bound = bind_picture(*frame, picture, s); !bound) {
@@ -311,8 +311,8 @@ void ExportWriter::run(const std::stop_token& stop) {
     s.last_pts = *pts;
     s.any = true;
     frame->pts = *pts;
-    // La durée d'une image, pour que la dernière en ait une (sans elle, un maintien final est perdu) :
-    // la période nominale de la sortie.
+    // An image's duration, so that the last one has one (without it, a final hold is lost): the output's
+    // nominal period.
     if (s.fps_num > 0) frame->duration = av_rescale(1'000'000, s.fps_den, s.fps_num);
     if (s.constant_rate) {
       s.last.reset(av_frame_clone(frame.get()));
@@ -323,7 +323,7 @@ void ExportWriter::run(const std::stop_token& stop) {
     if (!encoded) return fail(std::move(encoded.error()));
     frames_.fetch_add(1);
   }
-  s.last.reset();  // rendue avant le vidage : l'appelant retrouve toutes ses images après finish()
+  s.last.reset();  // returned before the flush: the caller gets all its images back after finish()
   if (auto flushed = s.encoder->encode(nullptr, sink); !flushed) return fail(std::move(flushed.error()));
   if (auto closed = s.muxer.finish(stop); !closed) return fail(std::move(closed.error()));
   bytes_.store(s.muxer.bytes());

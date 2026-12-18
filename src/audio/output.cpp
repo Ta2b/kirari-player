@@ -1,5 +1,5 @@
-// Sortie audio (output.h) : ce qui est poussé dans la file, sa position entendue, sa réouverture sur un
-// autre appareil.
+// Audio output (output.h): what is pushed into the queue, its heard position, its reopening on another
+// device.
 #include "audio/output.h"
 
 #include <algorithm>
@@ -12,7 +12,7 @@
 namespace kirari::audio {
 namespace {
 
-// Les bornes de la correction de dérive sont incluses, à l'arrondi près.
+// The bounds of the drift correction are included, up to rounding.
 constexpr double kRatioTolerance = 1e-12;
 
 }  // namespace
@@ -134,10 +134,10 @@ std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen_chosen() {
 }
 
 std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen(bool chosen) {
-  // Le refus avant tout vidage : un appareil choisi absent laisse le son en cours intact.
+  // The refusal before any flush: a missing chosen device leaves the current sound intact.
   const std::int64_t consumed = sink_->reading().consumed_frames;
   std::vector<PcmBlock> back;
-  // Copie de ce qui n'est pas encore entendu, sans rien jeter tant que la file neuve n'est pas là.
+  // Copy of what is not yet heard, without dropping anything until the new queue is there.
   for (const Unplayed& unplayed : unplayed_) {
     if (unplayed.start + unplayed.block.frames() <= consumed) continue;
     PcmBlock block = unplayed.block;
@@ -145,7 +145,7 @@ std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen(bool chosen) {
     back.push_back(std::move(block));
   }
   if (auto reopened = chosen ? sink_->reopen_chosen() : sink_->reopen_default(); !reopened) {
-    if (!chosen) {  // le périphérique retiré ne joue plus : ce qu'il tenait est perdu, comme le temps écoulé
+    if (!chosen) {  // the removed device no longer plays: what it held is lost, like the elapsed time
       sink_->clear();
       timeline_.clear();
       unplayed_.clear();
@@ -154,7 +154,7 @@ std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen(bool chosen) {
   }
   timeline_.clear();
   unplayed_.clear();
-  paused_ = true;  // la file neuve s'ouvre en pause
+  paused_ = true;  // the new queue opens paused
   return back;
 }
 

@@ -1,4 +1,4 @@
-// Régulateur de dérive de l'audio sur l'horloge maître (drift.h) : proportionnel-intégral borné.
+// Audio drift regulator on the master clock (drift.h): bounded proportional-integral.
 #include "audio/drift.h"
 
 #include <algorithm>
@@ -18,12 +18,12 @@ double DriftRegulator::update(std::int64_t error_us, std::int64_t elapsed_us) {
     filtered_s_ += (error_s - filtered_s_) * std::min(1.0, dt_s / gains_.smoothing_s);
   }
 
-  // L'intégrale n'avance que si la correction qui en résulte reste dans la borne.
+  // The integral only advances if the resulting correction stays within the bound.
   constexpr double kMax = limits::kMaxDriftCorrection;
   const double integral = integral_ + filtered_s_ * dt_s;
   if (std::abs(gains_.proportional * filtered_s_ + gains_.integral * integral) < kMax) integral_ = integral;
 
-  // L'audio en avance ralentit : rapport inférieur à 1.
+  // Audio ahead slows down: ratio below 1.
   const double correction = gains_.proportional * filtered_s_ + gains_.integral * integral_;
   ratio_ = 1.0 - std::clamp(correction, -kMax, kMax);
   return ratio_;

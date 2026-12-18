@@ -1,7 +1,7 @@
-// Horloge audio : publiée par le thread audio à chaque mesure du périphérique, lue par present et gpu quand
-// l'audio est maître (VRR). Un std::mutex gardant trois copies de mots : la section est brève, mais un
-// lecteur préempté dedans ferait attendre le thread audio jusqu'à sa reprise, sans héritage de priorité
-// (C16-07). Un seqlock lèverait cette attente ; tant qu'aucune mesure n'en montre le besoin, le verrou reste.
+// Audio clock: published by the audio thread at each device reading, read by present and gpu when audio is
+// master (VRR). A std::mutex guarding three word copies: the section is short, but a reader preempted inside
+// it would make the audio thread wait until it resumes, without priority inheritance. A seqlock would lift
+// that wait; as long as no measurement shows the need, the lock stays.
 #pragma once
 
 #include <mutex>

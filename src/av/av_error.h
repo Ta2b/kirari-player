@@ -1,6 +1,6 @@
-// Le texte d'un code AVERROR, un seul pour tous les modules (P5.13). En-tête seul, module av : core ne lie
-// pas FFmpeg (A20-12), les modules qui l'incluent le lient déjà. av_err2str est une macro C99 (littéral
-// composé), inutilisable en C++.
+// The text of an AVERROR code, a single one for all modules. Header only, module av: core does not link
+// FFmpeg, the modules that include it already link it. av_err2str is a C99 macro (compound literal), unusable
+// in C++.
 #pragma once
 
 #include <array>
@@ -15,7 +15,7 @@ extern "C" {
 namespace kirari::av {
 
 inline std::string av_error_text(int error) {
-  // Les refus qu'on voit le plus à l'ouverture d'un fichier, en français (le reste garde le texte de FFmpeg).
+  // The refusals most seen when opening a file, in French (the rest keeps FFmpeg's text).
   switch (error) {
     case AVERROR_INVALIDDATA:
       return "format non reconnu ou fichier abîmé (Invalid data found when processing input)";

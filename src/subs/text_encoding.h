@@ -1,5 +1,4 @@
-// Le texte d'un fichier de sous-titres externe, ramené en UTF-8 : libass et l'analyseur SRT n'en
-// lisent pas d'autre.
+// The text of an external subtitle file, brought to UTF-8: libass and the SRT parser read no other.
 #pragma once
 
 #include <optional>
@@ -8,18 +7,17 @@
 
 namespace kirari::subs {
 
-// UTF-8 tel quel (BOM retiré) ; UTF-16 reconnu à son BOM ou, sans BOM, à ses octets nuls alternés (une
-// demi-paire seule donne U+FFFD). Sinon (P3.74), un encodage hérité : `hint` porte les suffixes du nom de
-// fichier (« ja », « chs&jpn.forced », « zh_TW »…), lus du dernier au premier ; une langue propose ses
-// encodages, entre lesquels la forme des octets choisit (Shift-JIS, EUC-JP, GBK, Big5, EUC-KR, CP1251), et
-// un indice qui ne décode pas laisse la forme des octets décider. Le repli reste le Windows-1252 des SRT
-// d'Europe de l'Ouest.
+// UTF-8 as is (BOM removed); UTF-16 recognized by its BOM or, without BOM, by its alternating null bytes (a
+// lone surrogate gives U+FFFD). Otherwise, a legacy encoding: `hint` carries the file name's suffixes ("ja",
+// "chs&jpn.forced", "zh_TW"…), read from last to first; a language proposes its encodings, among which the
+// shape of the bytes chooses (Shift-JIS, EUC-JP, GBK, Big5, EUC-KR, CP1251), and a hint that does not decode
+// lets the shape of the bytes decide. The fallback stays the Windows-1252 of Western European SRTs.
 std::string to_utf8(std::string_view bytes, std::string_view hint = {});
 
-// Le caractère d'un octet d'une page à un octet (CP125x, 874), tel que le système l'a décodé (rien : refusé).
-// Une case sans caractère devient U+FFFD : refusée, rangée en zone privée (U+E000 à U+F8FF) ou rendue en
-// commande C1 (U+0080 à U+009F) pour un octet de 0x80 à 0xFF, comme Windows le fait de ses cases non
-// définies. Sous Linux, iconv les refuse et le décodage les remplace aussi par U+FFFD (C34-07). Pur.
+// The character of a byte of a single-byte page (CP125x, 874), as the system decoded it (nothing: refused). A
+// slot without a character becomes U+FFFD: refused, put in the private use area (U+E000 to U+F8FF) or
+// returned as a C1 control (U+0080 to U+009F) for a byte from 0x80 to 0xFF, as Windows does with its
+// undefined slots. Under Linux, iconv refuses them and decoding also replaces them with U+FFFD. Pure.
 char32_t single_byte_char(unsigned char byte, std::optional<char32_t> decoded);
 
 }  // namespace kirari::subs

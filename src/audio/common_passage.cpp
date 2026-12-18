@@ -1,5 +1,5 @@
-// Plus long passage commun à deux empreintes (common_passage.h) : O(na × nb) comparaisons de 32 bits, moins
-// d'une demi-seconde pour deux fois six minutes.
+// Longest passage common to two fingerprints (common_passage.h): O(na × nb) 32-bit comparisons, under half a
+// second for two times six minutes.
 #include "audio/common_passage.h"
 
 #include <algorithm>
@@ -10,18 +10,18 @@
 namespace kirari::audio {
 namespace {
 
-constexpr int kWindow = 31;  // trames : une seconde
+constexpr int kWindow = 31;  // frames: one second
 constexpr float kSilenceDb = -45.0F;
-constexpr int kSnapFrames = 31;  // le silence cherché à une seconde au plus du bord
+constexpr int kSnapFrames = 31;  // silence looked for at most one second from the edge
 
 struct Run {
-  long start = 0;  // en trames de a
+  long start = 0;  // in frames of a
   long length = 0;
-  long shift = 0;  // indice dans b = indice dans a - shift
+  long shift = 0;  // index in b = index in a - shift
 };
 
-// Les bits qui diffèrent entre la trame ia de a et la trame ib de b ; tous quand l'une est silencieuse : un
-// silence numérique donne la même empreinte partout.
+// The bits that differ between frame ia of a and frame ib of b; all of them when one is silent: digital
+// silence gives the same fingerprint everywhere.
 int frame_error(const Fingerprint& a, long ia, const Fingerprint& b, long ib) {
   const auto i = static_cast<std::size_t>(ia);
   const auto j = static_cast<std::size_t>(ib);
@@ -29,7 +29,7 @@ int frame_error(const Fingerprint& a, long ia, const Fingerprint& b, long ib) {
   return std::popcount(a.bits[i] ^ b.bits[j]);
 }
 
-// Le plus long passage pour une translation : les trames de a de from à to (exclu) face à b.
+// The longest passage for one shift: the frames of a from from to to (excluded) facing b.
 Run best_run_at(const Fingerprint& a, const Fingerprint& b, long shift, long from, long to, int budget) {
   Run best{.shift = shift};
   const long count = to - from;
@@ -55,8 +55,8 @@ Run best_run_at(const Fingerprint& a, const Fingerprint& b, long shift, long fro
   return best;
 }
 
-// La seconde glissante déborde du passage d'au plus une fenêtre de chaque côté : les bords reculent jusqu'à
-// la première et la dernière trame vraiment semblables.
+// The sliding second overflows the passage by at most one window on each side: the edges move back to the
+// first and last truly similar frames.
 Run trim_edges(const Fingerprint& a, const Fingerprint& b, Run run, double max_bits) {
   const auto error = [&](long i) { return frame_error(a, i, b, i - run.shift); };
   long start = run.start;
@@ -68,12 +68,12 @@ Run trim_edges(const Fingerprint& a, const Fingerprint& b, Run run, double max_b
   return Run{.start = start, .length = end - start, .shift = run.shift};
 }
 
-// Le bord en trames, déplacé sur la trame la plus silencieuse à kSnapFrames près si elle est sous kSilenceDb.
+// The edge in frames, moved to the quietest frame within kSnapFrames if it is under kSilenceDb.
 long snap_to_silence(const Fingerprint& print, long edge) {
   const long lo = std::max(0L, edge - kSnapFrames);
   const long hi = std::min(static_cast<long>(print.loudness.size()) - 1, edge + kSnapFrames);
   long quietest = edge;
-  // Le seuil pour départ : une trame retenue, fût-ce le bord lui-même, ne cède qu'à une plus silencieuse.
+  // The threshold to start with: a retained frame, even the edge itself, only yields to a quieter one.
   float level = kSilenceDb;
   for (long i = lo; i <= hi; ++i) {
     const float db = print.loudness[static_cast<std::size_t>(i)];
@@ -100,7 +100,7 @@ std::optional<Passage> longest_common_passage(const Fingerprint& a, const Finger
     if (stop.stop_requested()) return std::nullopt;
     const long from = std::max(0L, shift);
     const long to = std::min(na, nb + shift);
-    if (to - from <= best.length) continue;  // trop court pour battre le meilleur
+    if (to - from <= best.length) continue;  // too short to beat the best
     const Run run = best_run_at(a, b, shift, from, to, budget);
     if (run.length > best.length) best = run;
   }

@@ -1,11 +1,11 @@
-// Dernier étage avant le matériel : gain à rampe, limiteur doux, entrée en fondu (B16-03, B16-07, B16-08).
+// Last stage before the hardware: ramped gain, soft limiter, fade-in.
 //
-// Posé dans le rappel postmix de SDL, sur le thread du périphérique, donc sans verrou ni allocation. Le
-// gain change par une rampe de kRampMs au lieu d'une marche ; un son qui repart (reprise, vidage, file
-// neuve) entre en fondu ; au-delà de 100 % de gain, ou quand SDL doit mixer vers un autre nombre de canaux
-// que celui de la file, le limiteur doux de converter.h arrondit les crêtes au lieu de les écrêter.
-// Le mode nuit (réglage Audio) resserre la dynamique, comme le compresseur de VLC ou l'acompressor de mpv
-// réglés pour la nuit : seuil −24 dBFS, rapport 3:1, attaque 10 ms, relâche 250 ms, +9 dB de rattrapage.
+// Set in SDL's postmix callback, on the device thread, so without lock or allocation. The gain changes
+// through a kRampMs ramp instead of a step; a sound that restarts (resume, flush, new queue) fades in; beyond
+// 100% gain, or when SDL must mix to another channel count than the queue's, converter.h's soft limiter
+// rounds the peaks instead of clipping them. Night mode (Audio setting) tightens the dynamics, like VLC's
+// compressor or mpv's acompressor tuned for night: threshold −24 dBFS, ratio 3:1, attack 10 ms, release 250
+// ms, +9 dB makeup.
 #pragma once
 
 #include <cstddef>
@@ -13,7 +13,7 @@
 
 namespace kirari::audio {
 
-// Durée des rampes, en millisecondes.
+// Ramp duration, in milliseconds.
 inline constexpr int kRampMs = 10;
 
 class OutputShaper {
@@ -21,29 +21,29 @@ class OutputShaper {
   struct Pass {
     int channels = 2;
     int sample_rate = 48'000;
-    float gain = 1.0F;         // la cible
-    bool fade_in = false;      // ce tampon est le premier d'un son qui repart
-    bool force_limit = false;  // limiter même sous un gain de 1
-    bool night = false;        // mode nuit : compresseur avant le gain (voix plus fortes, éclats plus bas)
+    float gain = 1.0F;         // the target
+    bool fade_in = false;      // this buffer is the first of a sound that restarts
+    bool force_limit = false;  // limit even under a gain of 1
+    bool night = false;        // night mode: compressor before the gain (louder voices, lower bursts)
   };
 
-  // Traite des trames entrelacées de float32, sur place. Une rampe ou un fondu plus long que le tampon
-  // continue dans le suivant (C16-03) : la position dans la rampe est gardée, rien ne repart de la cible.
+  // Processes interleaved float32 frames, in place. A ramp or fade longer than the buffer continues in the
+  // next one: the position in the ramp is kept, nothing starts again from the target.
   void process(std::span<float> samples, const Pass& pass);
   float applied_gain() const { return applied_; }
 
  private:
-  float applied_ = 1.0F;       // le gain de la dernière trame traitée
-  float target_ = 1.0F;        // la cible de la rampe en cours
-  float ramp_from_ = 1.0F;     // d'où elle est partie
-  std::size_t ramp_done_ = 0;  // trames déjà faites de la rampe de gain
-  std::size_t fade_done_ = 0;  // trames déjà faites du fondu d'entrée
+  float applied_ = 1.0F;       // the gain of the last processed frame
+  float target_ = 1.0F;        // the target of the current ramp
+  float ramp_from_ = 1.0F;     // where it started from
+  std::size_t ramp_done_ = 0;  // frames of the gain ramp already done
+  std::size_t fade_done_ = 0;  // frames of the fade-in already done
   bool fading_ = false;
-  float envelope_ = 0.0F;  // le niveau suivi par le compresseur du mode nuit, crête des canaux
+  float envelope_ = 0.0F;  // the level followed by the night mode compressor, peak of the channels
 };
 
-// Le gain du compresseur du mode nuit pour un niveau suivi (crête, de 0 à 1) : au-dessus du seuil la
-// dynamique est divisée par le rapport, puis un gain de rattrapage remonte l'ensemble. Exposé pour les tests.
+// The night mode compressor's gain for a followed level (peak, from 0 to 1): above the threshold the dynamics
+// are divided by the ratio, then a makeup gain raises the whole. Exposed for the tests.
 float night_gain(float envelope);
 
 }  // namespace kirari::audio

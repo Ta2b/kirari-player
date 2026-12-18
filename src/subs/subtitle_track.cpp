@@ -1,5 +1,5 @@
-// Pistes de sous-titres libass (subtitle_track.h) : lecture des scripts et des SRT, paquets des
-// conteneurs, remplacement des polices dans les styles.
+// libass subtitle tracks (subtitle_track.h): reading scripts and SRTs, container packets, font replacement in
+// styles.
 #include "subs/subtitle_track.h"
 
 #include <algorithm>
@@ -24,7 +24,7 @@
 namespace kirari::subs {
 namespace {
 
-// --- Lecture des scripts ---
+// --- Reading scripts ---
 
 std::string lowercase_extension(const std::filesystem::path& path) {
   std::string extension = core::to_utf8(path.extension());
@@ -32,7 +32,7 @@ std::string lowercase_extension(const std::filesystem::path& path) {
   return extension;
 }
 
-// libass lit les polices d'une section [Fonts], quelle que soit sa casse.
+// libass reads the fonts of a [Fonts] section, whatever its case.
 bool has_fonts_section(std::string_view script) {
   constexpr std::string_view kSection = "[fonts]";
   return !std::ranges::search(script, kSection, [](char a, char b) {
@@ -40,8 +40,7 @@ bool has_fonts_section(std::string_view script) {
           }).empty();
 }
 
-// Lit au plus la taille mesurée : un fichier qui grandit pendant la lecture
-// n'agrandit pas l'allocation.
+// Reads at most the measured size: a file that grows during the read does not enlarge the allocation.
 std::expected<std::string, Refusal> read_script(const std::filesystem::path& path) {
   std::error_code error;
   const std::uintmax_t size = std::filesystem::file_size(path, error);
@@ -62,8 +61,8 @@ std::expected<std::string, Refusal> read_script(const std::filesystem::path& pat
                   std::format("{} : lecture", core::to_utf8(path.filename())));
   }
   text.resize(static_cast<std::size_t>(file.gcount()));
-  // L'indice d'encodage : les suffixes du nom (« ep01.ja » donne « ja », « ep01.zh_TW.forced »
-  // donne « zh_TW.forced »), que to_utf8 lit du dernier au premier.
+  // The encoding hint: the name's suffixes ("ep01.ja" gives "ja", "ep01.zh_TW.forced" gives "zh_TW.forced"),
+  // which to_utf8 reads from last to first.
   const std::string stem = core::to_utf8(path.stem());
   const std::size_t dot = stem.find('.');
   return to_utf8(text,
@@ -72,7 +71,7 @@ std::expected<std::string, Refusal> read_script(const std::filesystem::path& pat
 
 }  // namespace
 
-// --- Création des pistes ---
+// --- Creating tracks ---
 
 void SubtitleTrack::Free::operator()(ass_track* track) const {
   ass_free_track(track);
@@ -93,10 +92,10 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::create(const AssLibrary& li
     return refuse(RefusalCode::SubtitleFormat, "en-tête sans ScriptType ni section de styles reconnus");
   }
   if (kind == TrackKind::Text) {
-    // Une piste texte (SRT, texte Matroska) n'a pas été écrite pour VSFilter : les coupures de ligne Unicode
-    // (une réplique CJK sans espace se coupe enfin), les paires de crochets bidirectionnels et la mise en
-    // page du texte entier, comme mpv pour les sous-titres convertis (libass ass.h, ASS_Feature). Une
-    // fonction absente de cette libass (sans libunibreak ou FriBidi récent) rend -1 : la piste reste lisible.
+    // A text track (SRT, Matroska text) was not written for VSFilter: Unicode line breaking (a CJK line
+    // without spaces finally breaks), bidirectional bracket pairs and whole-text layout, like mpv for
+    // converted subtitles (libass ass.h, ASS_Feature). A feature absent from this libass (without libunibreak
+    // or a recent FriBidi) returns -1: the track stays readable.
     for (const ASS_Feature feature :
          {ASS_FEATURE_WRAP_UNICODE, ASS_FEATURE_BIDI_BRACKETS, ASS_FEATURE_WHOLE_TEXT_LAYOUT})
       ass_track_set_feature(track.get(), feature, 1);
@@ -118,7 +117,7 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_ass(const AssLibrary& 
   if (script.size() > kMaxScriptBytes) {
     return refuse(RefusalCode::SubtitleUnreadable, std::format("script ASS de {} octets", script.size()));
   }
-  std::string copy(script);  // ass_read_memory prend un char* modifiable
+  std::string copy(script);  // ass_read_memory takes a modifiable char*
   std::unique_ptr<ass_track, Free> track(ass_read_memory(library.get(), copy.data(), copy.size(), nullptr));
   if (track == nullptr) return refuse(RefusalCode::SubtitleFormat, "script ASS sans section [Script Info]");
   return SubtitleTrack(std::move(track), TrackKind::Ass, has_fonts_section(script));
@@ -138,8 +137,8 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::from_srt(const AssLibrary& 
   for (SrtCue& cue : *cues) {
     const SubtitlePacket packet{
         .start_us = cue.start_us, .duration_us = cue.end_us - cue.start_us, .data = std::move(cue.text)};
-    // Une cue hors bornes (crédits de 30 h, texte de plus de 1 Mo) est écartée comme les cues mal
-    // formées, sans faire refuser le fichier (A17-07).
+    // A cue out of bounds (30-hour credits, text over 1 MB) is discarded like malformed cues, without making
+    // the file refused.
     if (auto added = track->add_packet(packet); !added)
       make_logger()->warn("cue de {} µs écartée : {}", cue.start_us, added.error().detail);
   }
@@ -181,10 +180,10 @@ std::expected<void, Refusal> SubtitleTrack::add_packet(const SubtitlePacket& pac
     const int before = track_->n_events;
     ass_process_chunk(track_.get(), packet.data.data(), static_cast<int>(packet.data.size()), start_ms,
                       duration_ms);
-    if (track_->n_events > before) bytes_ += packet.data.size();  // libass écarte un ReadOrder revu
+    if (track_->n_events > before) bytes_ += packet.data.size();  // libass discards a ReadOrder seen again
     return {};
   }
-  // Texte : un ReadOrder par paquet distinct, et la ligne Matroska d'un événement Default.
+  // Text: one ReadOrder per distinct packet, and the Matroska line of a Default event.
   if (!seen_text_.emplace(packet.start_us, packet.duration_us, packet.data).second) return {};
   bytes_ += packet.data.size();
   const std::string line =
@@ -193,14 +192,14 @@ std::expected<void, Refusal> SubtitleTrack::add_packet(const SubtitlePacket& pac
   return {};
 }
 
-// --- Styles et en-tête du script ---
+// --- Styles and script header ---
 
 int SubtitleTrack::substitute_font(std::string_view family, std::string_view replacement, double scale_x) {
   int count = 0;
   for (int i = 0; i < track_->n_styles; ++i) {
     ass_style& style = track_->styles[i];
     if (style.FontName == nullptr || !core::iequal(style.FontName, family)) continue;
-    // libass libère FontName par free() (ass_free_style) : la copie vient de malloc.
+    // libass frees FontName with free() (ass_free_style): the copy comes from malloc.
     char* name = static_cast<char*>(std::malloc(replacement.size() + 1));  // NOLINT(*-no-malloc)
     if (name == nullptr) break;
     std::memcpy(name, replacement.data(), replacement.size());
@@ -214,15 +213,15 @@ int SubtitleTrack::substitute_font(std::string_view family, std::string_view rep
 }
 
 std::optional<std::int64_t> SubtitleTrack::step_us(std::int64_t now_us, int movement) const {
-  // libass rend 0 quand rien ne se trouve de ce côté (et une réplique qui commence à cet instant même).
+  // libass returns 0 when nothing is found on that side (and for a line that starts at this very instant).
   const long long shift_ms = ass_step_sub(track_.get(), now_us / 1000, movement);
   if (shift_ms == 0) return std::nullopt;
   return std::int64_t{shift_ms} * 1000 - now_us % 1000;
 }
 
 std::optional<std::int64_t> SubtitleTrack::change_us(std::int64_t now_us) const {
-  // libass compte en ms et montre une réplique sur [Start, Start + Duration) : le changement suivant est le
-  // premier de ces bords après la milliseconde de now_us.
+  // libass counts in ms and shows a line on [Start, Start + Duration): the next change is the first of these
+  // edges after now_us's millisecond.
   const long long now_ms = now_us / 1000;
   std::optional<long long> next_ms;
   for (int i = 0; i < track_->n_events; ++i) {

@@ -1,4 +1,4 @@
-// Le thread audio de bout en bout, sur le pilote SDL « dummy » qui consomme en temps réel.
+// The audio thread end to end, on SDL's "dummy" driver which consumes in real time.
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -32,7 +32,7 @@ std::unique_ptr<AudioOutput> open_dummy() {
   return std::move(*output);
 }
 
-// Attend qu'une condition devienne vraie, au plus timeout.
+// Waits for a condition to become true, at most timeout.
 template <class Condition>
 bool eventually(Condition condition, std::chrono::milliseconds timeout = 2'000ms) {
   const auto deadline = std::chrono::steady_clock::now() + timeout;
@@ -53,20 +53,20 @@ TEST_CASE("AudioThread : un sinus joue, l'horloge avance au rythme du périphér
   for (AudioPacket packet : clip.packets) REQUIRE((*thread)->push_packet(std::move(packet)));
   const auto clock = (*thread)->clock();
   REQUIRE(eventually([&] { return clock->snapshot().valid; }));
-  CHECK(clock->snapshot().media_us == 1'000'000);  // position connue, pas encore entendue
+  CHECK(clock->snapshot().media_us == 1'000'000);  // position known, not yet heard
 
   const std::int64_t start = host_now_us();
   REQUIRE((*thread)->post(Command{cmd::Play{}}));
   std::this_thread::sleep_for(400ms);
   const ClockSnapshot playing = clock->snapshot();
-  // La PLL du produit corrige la vitesse publiée d'au plus ±0,05 % (core/clock_pll.h).
+  // The product's PLL corrects the published speed by at most ±0.05% (core/clock_pll.h).
   CHECK(std::abs(playing.rate - 1.0) <= kirari::core::ClockPll::kMaxSpeed + 1e-9);
-  // Un seul instant pour les deux mesures : le thread du test retardé entre deux lectures de l'horloge ne
-  // fausse plus l'écart (B40-08).
+  // A single instant for both readings: the test thread delayed between two reads of the clock no longer
+  // skews the difference.
   const std::int64_t now = host_now_us();
   const std::int64_t elapsed = now - start;
   const std::int64_t advanced = playing.media_at(now) - 1'000'000;
-  CHECK(advanced > elapsed - 150'000);  // démarrage du périphérique et son tampon
+  CHECK(advanced > elapsed - 150'000);  // device startup and its buffer
   CHECK(advanced < elapsed + 30'000);
 
   REQUIRE((*thread)->post(Command{cmd::Pause{}}));
@@ -87,16 +87,16 @@ TEST_CASE("AudioThread : Flush et fin de flux passent par la boîte, l'horloge s
   REQUIRE(eventually([&] { return clock->snapshot().valid; }));
   REQUIRE((*thread)->post(Command{cmd::Play{}}));
 
-  // Seek : l'époque 0 est jetée, ses places reviennent, l'époque 1 reprend à 30 s.
+  // Seek: epoch 0 is dropped, its slots come back, epoch 1 resumes at 30 s.
   REQUIRE((*thread)->post(kirari::Flush{.epoch = 1}));
   const auto later = encode_sine({.seconds = 0.3, .start_us = 30'000'000, .epoch = 1});
   for (AudioPacket packet : later.packets) {
     REQUIRE(eventually([&] { return (*thread)->push_packet(AudioPacket{packet}); }));
   }
   REQUIRE((*thread)->post(EndOfStream{.epoch = 1}));
-  // En lecture, la vitesse publiée est celle du périphérique corrigée par la PLL (active par défaut) :
-  // rarement 1 tout juste. Attendre 1,0 exact ne réussissait parfois qu'à la fin de la piste, quand
-  // l'horloge passe sur l'hôte (30,31 s relevés sous macOS) ; une vitesse non nulle suffit.
+  // During playback, the published speed is the device's corrected by the PLL (on by default): rarely exactly
+  // 1. Waiting for exactly 1.0 sometimes only succeeded at the end of the track, when the clock moves to the
+  // host (30.31 s measured under macOS); a non-zero speed is enough.
   REQUIRE(eventually([&] {
     const ClockSnapshot now = clock->snapshot();
     return now.valid && now.epoch == 1 && now.rate > 0.0;
@@ -104,7 +104,7 @@ TEST_CASE("AudioThread : Flush et fin de flux passent par la boîte, l'horloge s
   const ClockSnapshot playing = clock->snapshot();
   CHECK(playing.media_us >= 30'000'000);
   CHECK(playing.media_us < 30'300'000);
-  // Après les 300 ms de la piste, l'horloge continue sur l'hôte au lieu de s'arrêter.
+  // After the track's 300 ms, the clock continues on the host instead of stopping.
   std::this_thread::sleep_for(500ms);
   const ClockSnapshot ended = clock->snapshot();
   CHECK(ended.rate == 1.0);
@@ -126,13 +126,13 @@ TEST_CASE("AudioThread : borne des paquets atteinte, un crédit revient quand un
     if (!(*thread)->push_packet(std::move(packet))) break;
     ++sent;
   }
-  // Le périphérique est en pause : la borne et un paquet décodé, puis plus rien.
+  // The device is paused: the bound and one decoded packet, then nothing more.
   CHECK(sent >= 4);
   CHECK(sent < 12);
 
-  // Pendant la pause, le thread décode un paquet et peut rendre un crédit alors que la boucle remplit encore
-  // la borne : ce crédit est déjà consommé. Le producteur réessaie à chaque crédit (un crédit de trop ne
-  // coûte qu'un essai) ; un crédit rendu après la lecture doit laisser passer le paquet.
+  // During the pause, the thread decodes a packet and can return a credit while the loop is still filling the
+  // bound: that credit is already consumed. The producer retries at each credit (one credit too many only
+  // costs a retry); a credit returned after the read must let the packet through.
   REQUIRE((*thread)->post(Command{cmd::Play{}}));
   int seen = 0;
   bool pushed = false;

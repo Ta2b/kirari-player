@@ -1,7 +1,6 @@
-// L'encodeur vidéo d'un export : le premier candidat d'encoder_choice.h qui s'ouvre, ses images
-// reçues en mémoire hôte (chargées sur des surfaces VA-API ou Vulkan, ou en mémoire CUDA, quand il
-// le demande) ou déjà en mémoire CUDA (NVENC les lit telles quelles), ses paquets rendus un par un.
-// Interne au module.
+// An export's video encoder: the first candidate of encoder_choice.h that opens, its images received in host
+// memory (uploaded to VA-API or Vulkan surfaces, or to CUDA memory, when it asks) or already in CUDA memory
+// (NVENC reads them as is), its packets returned one by one. Internal to the module.
 #pragma once
 
 #include <expected>
@@ -15,9 +14,9 @@
 
 namespace kirari::exporter {
 
-// Ce que l'écriture (export_writer.cpp) attend d'un encodeur ouvert. VideoEncoder l'est par
-// FFmpeg ; les tests de l'écriture le sont par un encodeur factice qui garde N images avant de les
-// rendre, comme NVENC avec son anticipation (export_writer_test.cpp).
+// What writing (export_writer.cpp) expects from an open encoder. VideoEncoder is one through FFmpeg; the
+// writing tests use a fake encoder that keeps N images before returning them, like NVENC with its lookahead
+// (export_writer_test.cpp).
 class FrameEncoder {
  public:
   using PacketSink = std::function<std::expected<void, Refusal>(AVPacket&)>;
@@ -31,14 +30,14 @@ class FrameEncoder {
 
   virtual const AVCodecContext& context() const = 0;
   virtual Layout layout() const = 0;
-  virtual Upload upload() const = 0;                // comment l'encodeur ouvert reçoit ses images
-  virtual AVBufferRef* frames_context() const = 0;  // nullptr pour un encodeur hôte
+  virtual Upload upload() const = 0;                // how the open encoder receives its images
+  virtual AVBufferRef* frames_context() const = 0;  // nullptr for a host encoder
   virtual bool shared_device() const = 0;
-  virtual const std::string& label() const = 0;  // « NVENC (hevc_nvenc) »
-  // Encode une image au format de layout(), datée dans la base de temps de context() : en mémoire
-  // hôte, chargée sur l'appareil si l'encodeur le demande ; ou déjà au format de l'appareil
-  // (AV_PIX_FMT_CUDA, hw_frames_ctx posé sur frames_context()), envoyée telle quelle. nullptr vide
-  // l'encodeur. Chaque paquet prêt passe par sink. Refus : EncodeFailed.
+  virtual const std::string& label() const = 0;  // "NVENC (hevc_nvenc)"
+  // Encodes an image in layout()'s format, dated in context()'s time base: in host memory, uploaded to the
+  // device if the encoder asks; or already in the device's format (AV_PIX_FMT_CUDA, hw_frames_ctx set on
+  // frames_context()), sent as is. nullptr flushes the encoder. Each ready packet goes through sink. Refused:
+  // EncodeFailed.
   virtual std::expected<void, Refusal> encode(AVFrame* frame, const PacketSink& sink) = 0;
 };
 
@@ -47,33 +46,33 @@ struct EncoderSetup {
   int height = 0;
   int fps_num = 0;
   int fps_den = 1;
-  AVRational sample_aspect{0, 1};  // celui de la source ; {0, 1} : inconnu
+  AVRational sample_aspect{0, 1};  // the source's; {0, 1}: unknown
   ColorInfo color;
   Codec codec = Codec::Hevc;
   Quality quality = Quality::VeryHigh;
   GpuVendor vendor = GpuVendor::Other;
-  // Ordinal CUDA du GPU du rendu, pour un encodeur qui lit la mémoire CUDA (Upload::Cuda) : son
-  // contexte primaire, celui des noyaux et de l'export ; -1 : inconnu, l'appareil 0.
+  // CUDA ordinal of the render GPU, for an encoder that reads CUDA memory (Upload::Cuda): its primary
+  // context, that of the kernels and the export; -1: unknown, device 0.
   int cuda_ordinal = -1;
-  // L'appareil Vulkan du rendu (AVHWDeviceContext, emprunté), pour un encodeur Vulkan Video : ses
-  // images y sont rendues (shared_device()). nullptr : l'encodeur crée le sien.
+  // The render Vulkan device (AVHWDeviceContext, borrowed), for a Vulkan Video encoder: its images are
+  // rendered there (shared_device()). nullptr: the encoder creates its own.
   AVBufferRef* vulkan_device = nullptr;
-  // Images de l'encodeur que l'export tient hors de lui (tampons de l'appelant et file d'écriture,
-  // WriterConfig) : le pool CUDA les alloue en plus de celles que NVENC garde.
+  // Encoder images the export holds outside it (caller's buffers and writing queue, WriterConfig): the CUDA
+  // pool allocates them on top of those NVENC keeps.
   int held_frames = 10;
 };
 
 class VideoEncoder final : public FrameEncoder {
  public:
-  // Refus : EncoderUnavailable, avec chaque candidat essayé et sa raison.
+  // Refused: EncoderUnavailable, with each candidate tried and its reason.
   static std::expected<VideoEncoder, Refusal> open(const EncoderSetup& setup);
 
   const AVCodecContext& context() const override { return *ctx_; }
   Layout layout() const override { return layout_; }
   Upload upload() const override { return upload_; }
   AVBufferRef* frames_context() const override { return ctx_->hw_frames_ctx; }
-  // Vulkan sur l'appareil du rendu : ses images (frames_context()) se rendent dans leurs plans
-  // quand le GPU le permet (COLOR_ATTACHMENT), et s'envoient telles quelles (AV_PIX_FMT_VULKAN).
+  // Vulkan on the render device: its images (frames_context()) are rendered into their planes when the GPU
+  // allows it (COLOR_ATTACHMENT), and sent as is (AV_PIX_FMT_VULKAN).
   bool shared_device() const override { return shared_; }
   const std::string& label() const override { return label_; }
 
@@ -83,7 +82,7 @@ class VideoEncoder final : public FrameEncoder {
   VideoEncoder() = default;
   std::expected<void, Refusal> drain(const PacketSink& sink);
 
-  BufferPtr device_;  // appareil CUDA, VA-API ou Vulkan de l'encodeur ; vide pour un encodeur hôte
+  BufferPtr device_;  // the encoder's CUDA, VA-API or Vulkan device; empty for a host encoder
   CodecContextPtr ctx_;
   FramePtr hw_frame_;
   PacketPtr packet_;

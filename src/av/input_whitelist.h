@@ -1,23 +1,21 @@
-// Les seuls conteneurs et décodeurs de FFmpeg qu'une vidéo ouverte par le lecteur peut atteindre (C35-01).
-// Sans ces listes, le fichier, l'entrée la plus exposée (épisode tiré d'un torrent), serait sondé contre tous
-// les démultiplexeurs et décodeurs de FFmpeg, y compris ceux de formats qu'aucun anime n'utilise et où
-// tombent la plupart des failles, et « concat », qui ouvre d'autres fichiers du dossier. Listes passées à
-// FFmpeg (format_whitelist, codec_whitelist) : un nom absent fait refuser le fichier ou la piste, comme un
-// format inconnu.
+// The only FFmpeg containers and decoders a video opened by the player can reach. Without these lists, the
+// file, the most exposed input (an episode from a torrent), would be probed against all of FFmpeg's demuxers
+// and decoders, including those of formats no anime uses and where most vulnerabilities fall, and "concat",
+// which opens other files of the folder. Lists passed to FFmpeg (format_whitelist, codec_whitelist): a
+// missing name makes the file or track refused, like an unknown format.
 //
-// Ajouter un nom ici, c'est ouvrir ce démultiplexeur ou ce décodeur à tout fichier : seulement pour un format
-// que de vrais épisodes portent.
+// Adding a name here opens that demuxer or decoder to any file: only for a format that real episodes carry.
 #pragma once
 
 namespace kirari::av {
 
-// Les noms de démultiplexeurs (AVInputFormat::name, dont chaque nom d'une liste comme « matroska,webm »).
+// Demuxer names (AVInputFormat::name, including each name of a list like "matroska,webm").
 inline constexpr const char* kAllowedDemuxers =
     "matroska,webm,mov,mp4,m4a,3gp,avi,mpegts,mpeg,flv,ogg,asf,ivf,obu,h264,hevc,m4v";
 
-// Les noms de décodeurs (AVCodec::name) : vidéo (avec leurs variantes NVDEC « _cuvid » et la pochette
-// jointe), son, sous-titres en texte. Les sous-titres en images (pgssub, dvdsub, dvbsub) ne sont pas lus
-// (media/selection.cpp, subtitle_image) : leurs décodeurs restent fermés.
+// Decoder names (AVCodec::name): video (with their NVDEC "_cuvid" variants and the attached cover image),
+// sound, text subtitles. Image subtitles (pgssub, dvdsub, dvbsub) are not read (media/selection.cpp,
+// subtitle_image): their decoders stay closed.
 inline constexpr const char* kAllowedDecoders =
     "h264,hevc,av1,libdav1d,vp9,vp8,mpeg1video,mpeg2video,mpeg4,msmpeg4,msmpeg4v2,h263,vc1,wmv3,ffv1,prores,"
     "h264_cuvid,hevc_cuvid,av1_cuvid,vp9_cuvid,vp8_cuvid,mpeg1_cuvid,mpeg2_cuvid,mpeg4_cuvid,vc1_cuvid,"

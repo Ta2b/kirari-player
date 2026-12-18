@@ -1,6 +1,5 @@
-// Moteur de rendu libass : ass_render_frame à l'horodatage d'une image de
-// sortie, à la résolution de sortie, puis la liste ASS_Image en atlas R8.
-// Un contenu inchangé réutilise l'atlas précédent, sans nouveau téléversement.
+// libass renderer: ass_render_frame at an output image's timestamp, at output resolution, then the ASS_Image
+// list into an R8 atlas. Unchanged content reuses the previous atlas, without a new upload.
 #pragma once
 
 #include <cstdint>
@@ -27,61 +26,60 @@ struct ass_library;
 
 namespace kirari::subs {
 
-// --- Options du moteur ---
+// --- Renderer options ---
 
 inline constexpr int kMaxTargetSide = 16384;
 inline constexpr int kMaxRenderThreads = 64;
 
 enum class FontProvider : std::uint8_t {
-  System,  // fontconfig, CoreText ou DirectWrite, selon le système
-  None,    // seulement les polices jointes et default_font
+  System,  // fontconfig, CoreText or DirectWrite, depending on the system
+  None,    // only the attached fonts and default_font
 };
 
-// Une police livrée avec le lecteur, jointe à la bibliothèque libass avant le moteur de rendu.
+// A font shipped with the player, attached to the libass library before the renderer.
 struct BundledFont {
-  std::string_view name;            // nom de fichier, pour le journal de libass
-  std::span<const std::byte> data;  // vit autant que le programme
+  std::string_view name;            // file name, for libass's log
+  std::span<const std::byte> data;  // lives as long as the program
 };
 
-// Une police que les scripts ASS demandent et que le système n'a pas, remplacée dans leurs styles par une
-// police livrée. Sans cela, fontconfig donne la police du bureau (DejaVu Sans, Noto Sans) : Trebuchet MS, la
-// police des sous-titres de Crunchyroll et d'ADN, manque à tout Linux.
+// A font the ASS scripts ask for and the system does not have, replaced in their styles by a shipped font.
+// Without this, fontconfig gives the desktop font (DejaVu Sans, Noto Sans): Trebuchet MS, the subtitle font
+// of Crunchyroll and ADN, is missing from every Linux.
 struct FontSubstitute {
-  std::string family;       // telle que les styles la nomment, sans égard à la casse
-  std::string replacement;  // une police jointe (bundled)
-  double scale_x = 1.0;     // élargissement de la remplaçante, pour garder la longueur des lignes
-  // Une police jointe au conteneur dont le nom de fichier commence par ce préfixe (sans égard à la casse)
-  // apporte la police demandée : la piste la garde.
+  std::string family;       // as the styles name it, case-insensitive
+  std::string replacement;  // an attached font (bundled)
+  double scale_x = 1.0;     // widening of the replacement, to keep the line length
+  // A font attached to the container whose file name starts with this prefix (case-insensitive) brings the
+  // requested font: the track keeps it.
   std::string attachment_prefix;
 };
 
 struct RendererOptions {
   FontProvider fonts = FontProvider::System;
   std::string default_family = "sans-serif";
-  std::filesystem::path default_font;       // facultatif : police de repli explicite
-  int render_threads = 1;                   // threads de libass : 1 aucun, 0 automatique, au plus 64
-  std::vector<BundledFont> bundled;         // jointes à la création (SubsWorker::create)
-  std::vector<FontSubstitute> substitutes;  // appliquées à chaque piste ASS choisie (SubsWorker)
-  TextLook text_look = TextLook::Outline;   // l'allure des pistes texte et des .srt (srt.h)
+  std::filesystem::path default_font;       // optional: explicit fallback font
+  int render_threads = 1;                   // libass threads: 1 none, 0 automatic, at most 64
+  std::vector<BundledFont> bundled;         // attached at creation (SubsWorker::create)
+  std::vector<FontSubstitute> substitutes;  // applied to each chosen ASS track (SubsWorker)
+  TextLook text_look = TextLook::Outline;   // the look of text tracks and .srt files (srt.h)
 };
 
-// --- Cible et demande ---
+// --- Target and request ---
 
-// Résolution de sortie, taille de stockage de la vidéo source pour l'aspect et
-// l'échelle du flou (ass_set_storage_size), et matrice de la vidéo pour les
-// couleurs VSFilter (vsfilter_color.h).
+// Output resolution, storage size of the source video for the aspect and the blur scale
+// (ass_set_storage_size), and video matrix for VSFilter colors (vsfilter_color.h).
 struct RenderTarget {
   int width = 0;
   int height = 0;
-  int video_width = 0;  // 0 : inconnue, la sortie sert de stockage
+  int video_width = 0;  // 0: unknown, the output serves as storage
   int video_height = 0;
-  double sample_aspect = 1.0;  // forme du pixel de la vidéo (SAR) : l'écran l'étire à l'affichage
-  std::optional<VideoMatrix> video_matrix;  // nullopt : inconnue, couleurs du script telles quelles
-  // Échelle des polices (ass_set_font_scale, comme sub-scale de mpv) : kMinFontScale à kMaxFontScale.
+  double sample_aspect = 1.0;  // pixel shape of the video (SAR): the screen stretches it at display
+  std::optional<VideoMatrix> video_matrix;  // nullopt: unknown, script colors as is
+  // Font scale (ass_set_font_scale, like mpv's sub-scale): kMinFontScale to kMaxFontScale.
   float font_scale = 1.0F;
-  // Part de la hauteur (0 à kMaxLineLift) dont les dialogues du bas montent, pour passer au-dessus de la
-  // barre du lecteur (ass_set_line_position, comme sub-pos de mpv) : libass ne déplace que les événements
-  // sans position explicite, chacun en entier. Un panneau \pos ou \move reste sur son enseigne (A24-19).
+  // Share of the height (0 to kMaxLineLift) by which bottom dialogue rises, to pass above the player's bar
+  // (ass_set_line_position, like mpv's sub-pos): libass only moves events without an explicit position, each
+  // one whole. A \pos or \move sign stays on its signboard.
   float line_lift = 0.0F;
   friend bool operator==(const RenderTarget&, const RenderTarget&) = default;
 };
@@ -93,40 +91,38 @@ inline constexpr float kMaxLineLift = 0.5F;
 struct RenderRequest {
   std::int64_t pts_us = 0;
   std::uint32_t epoch = 0;
-  // Décalage des sous-titres (P3.72) : libass lit l'instant pts_us − delay_us ; > 0, ils viennent plus tard.
+  // Subtitle delay: libass reads instant pts_us − delay_us; > 0, they come later.
   std::int64_t delay_us = 0;
   RenderTarget target;
 };
 
-// Contenu neuf, et tous les atlas sont en vol : rappeler render() après un retour.
+// New content, and all atlases are in flight: call render() again after a return.
 struct WaitForAtlas {};
 using RenderOutcome = std::variant<SubtitleFrame, WaitForAtlas>;
 
-// --- Le moteur ---
+// --- The renderer ---
 
 class SubtitleRenderer {
  public:
   static std::expected<SubtitleRenderer, Refusal> create(const AssLibrary& library,
                                                          const RendererOptions& options);
 
-  // Refus : cible ou horodatage hors plage (FieldOutOfRange), contenu au-delà
-  // de l'atlas borné ou de kMaxRectsPerFrame (SubtitleAtlasFull). Un contenu
-  // refusé l'est une fois : tant que libass le rend inchangé ou seulement
-  // déplacé, les images suivantes sont vides, sans nouveau refus.
+  // Refused: target or timestamp out of range (FieldOutOfRange), content beyond the bounded atlas or
+  // kMaxRectsPerFrame (SubtitleAtlasFull). Refused content is refused once: as long as libass renders it
+  // unchanged or only moved, the following images are empty, without a new refusal.
   std::expected<RenderOutcome, Refusal> render(const SubtitleTrack& track, const RenderRequest& request,
                                                AtlasPool& pool);
 
-  // Oublie le dernier contenu, au changement de piste : l'atlas courant est relâché.
+  // Forgets the last content, on a track change: the current atlas is released.
   void forget();
 
-  // Une police vient d'être jointe. libass garde en cache chaque famille déjà
-  // cherchée, introuvable ou remplacée comprise : si le moteur a déjà rendu,
-  // il est recréé avant le rendu suivant.
+  // A font was just attached. libass caches each family already looked up, not found or replaced included: if
+  // the renderer has already rendered, it is recreated before the next render.
   void fonts_changed();
 
-  // Appels à libass depuis la création (P3.39 : un écran sans événement n'en coûte aucun).
+  // Calls to libass since creation (a screen without events costs none).
   std::uint64_t libass_calls() const { return libass_calls_; }
-  // B17-02 : le facteur de réduction du rendu en cours (1 : pleine taille). Le worker le journalise.
+  // The reduction factor of the current render (1: full size). The worker logs it.
   int shrink() const { return shrink_; }
 
  private:
@@ -140,9 +136,9 @@ class SubtitleRenderer {
   void configure(const RenderTarget& target, bool use_margins);
   std::expected<RenderOutcome, Refusal> render_at(const SubtitleTrack& track, const RenderRequest& request,
                                                   AtlasPool& pool, bool use_margins, bool may_grow);
-  // Les pièces du dernier rendu réduit, agrandies de shrink_, tiendraient dans un atlas.
+  // The pieces of the last reduced render, enlarged by shrink_, would fit in an atlas.
   bool fits_unshrunk() const;
-  // Rien à l'écran : retour à la pleine taille (`full`) et fenêtre de calme jusqu'au prochain événement.
+  // Nothing on screen: back to full size (`full`) and a quiet window until the next event.
   void clear_screen(const RenderTarget& full, bool use_margins, const ass_track& events, long long now_ms);
   static RenderTarget shrunk(RenderTarget target, int shrink);
   static constexpr int kMaxShrink = 4;
@@ -150,26 +146,26 @@ class SubtitleRenderer {
   std::unexpected<Refusal> refuse_content(Refusal refusal);
 
   Handle renderer_;
-  ass_library* library_;  // la bibliothèque survit au moteur
+  ass_library* library_;  // the library outlives the renderer
   RendererOptions options_;
-  bool rendered_ = false;               // ass_render_frame appelé depuis la création du moteur
-  bool stale_fonts_ = false;            // à recréer avant le prochain rendu
-  std::optional<RenderTarget> target_;  // configuré dans libass : la demande, réduite de shrink_
-  // Réduction du rendu (1, 2, 4) : un instant qui ne tient pas dans l'atlas (dessins plein écran en
-  // 4K) est rendu plus petit, puis étiré à l'affichage, plutôt que jeté. Revient à 1 quand l'écran
-  // se vide, que la demande change ou qu'un contenu neuf tient en pleine taille (A17-01).
+  bool rendered_ = false;               // ass_render_frame called since the renderer's creation
+  bool stale_fonts_ = false;            // to recreate before the next render
+  std::optional<RenderTarget> target_;  // configured in libass: the request, reduced by shrink_
+  // Render reduction (1, 2, 4): an instant that does not fit in the atlas (full-screen drawings in 4K) is
+  // rendered smaller, then stretched at display, rather than dropped. Goes back to 1 when the screen empties,
+  // the request changes or new content fits at full size.
   int shrink_ = 1;
-  bool use_margins_ = false;              // ass_set_use_margins de la dernière configuration
-  std::vector<const ass_image*> pieces_;  // images visibles du dernier ass_render_frame
-  // Dernier contenu bâti. in_sync_ : il correspond au dernier ass_render_frame,
-  // dont libass compare l'image suivante. refused_ : ce contenu a été refusé.
+  bool use_margins_ = false;              // ass_set_use_margins of the last configuration
+  std::vector<const ass_image*> pieces_;  // visible images of the last ass_render_frame
+  // Last content built. in_sync_: it matches the last ass_render_frame, whose next image libass compares.
+  // refused_: this content was refused.
   std::shared_ptr<const SubtitleAtlas> current_;
   std::vector<SubtitleRect> rects_;
   bool in_sync_ = false;
   bool refused_ = false;
-  bool vsfilter_ = false;  // couleurs converties comme VSFilter, pour la piste et la cible courantes
-  // P3.39 : après un rendu vide, aucun événement avant quiet_until_ms_ (piste de quiet_events_ événements) :
-  // les instants de [quiet_from_ms_, quiet_until_ms_) sont vides sans appeler libass.
+  bool vsfilter_ = false;  // colors converted like VSFilter, for the current track and target
+  // After an empty render, no event before quiet_until_ms_ (track of quiet_events_ events): the instants of
+  // [quiet_from_ms_, quiet_until_ms_) are empty without calling libass.
   long long quiet_from_ms_ = 0;
   long long quiet_until_ms_ = -1;
   int quiet_events_ = -1;

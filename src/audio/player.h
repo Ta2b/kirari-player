@@ -1,18 +1,15 @@
-// Logique du thread audio, sans le thread : décodage, file du périphérique,
-// horloge et synchronisation. AudioThread la nourrit depuis sa boîte, un
-// message à la fois ; les tests l'appellent directement.
+// Audio thread logic, without the thread: decoding, device queue, clock and synchronization. AudioThread
+// feeds it from its mailbox, one message at a time; the tests call it directly.
 //
-// Deux horloges possibles (qui mène : host_must_lead, app/play/player/wiring.h) :
-// - Le cas courant, sur tout écran (VRR ou fixe) : l'audio est maître à
-//   vitesse 1. Chaque mesure du périphérique publie la position entendue dans
-//   clock(), que present et gpu lisent.
-// - L'hôte mène seulement sous calage sur l'écran (vitesse autre que 1), audio
-//   perdu, ou son trop en avance : present publie l'horloge maître, reçue par
-//   SyncTo. L'audio se cale dessus (silence ajouté ou trames coupées), puis
-//   suit sa dérive en changeant sa vitesse de lecture d'au plus 0,125 %.
+// Two possible clocks (who leads: host_must_lead, app/play/player/wiring.h):
+// - The common case, on any screen (VRR or fixed): audio is master at speed 1. Each device reading publishes
+//   the heard position in clock(), which present and gpu read.
+// - The host leads only under screen alignment (speed other than 1), lost audio, or sound too far ahead:
+//   present publishes the master clock, received through SyncTo. Audio aligns on it (silence added or frames
+//   cut), then follows its drift by changing its playback speed by at most 0.125%.
 //
-// L'instant présent est celui de la sortie (AudioOutput::reading) : l'horloge
-// hôte avec SDL, le temps simulé du faux périphérique dans les tests.
+// The present instant is the output's (AudioOutput::reading): the host clock with SDL, the simulated time of
+// the fake device in the tests.
 #pragma once
 
 #include <cstddef>
@@ -40,40 +37,41 @@ class logger;
 
 namespace kirari::audio {
 
-// Le périphérique ouvert a disparu (casque débranché, P2.7) : la sortie se rouvre sur le défaut du système.
+// The open device disappeared (headphones unplugged): the output reopens on the system default.
 struct DeviceRemoved {};
 
-// L'appareil choisi est de retour (casque rebranché, ampli rallumé, B31-16) : si le son était passé sur la
-// sortie par défaut, il revient sur lui ; si la sortie manquait, elle est rouverte tout de suite.
+// The chosen device is back (headphones plugged back in, amplifier turned back on): if the sound had moved to
+// the default output, it comes back to it; if the output was missing, it is reopened right away.
 struct DeviceReturned {};
 
-// Choix du maître : sans horloge, l'audio est maître ; sinon il suit celle-ci.
+// Master choice: without a clock, audio is master; otherwise it follows this one.
 struct SyncTo {
   std::shared_ptr<const MasterClock> master;
 };
 
 struct PlayerConfig {
-  std::int64_t queue_target_us = 200'000;  // audio gardé d'avance dans la file du périphérique
-  std::int64_t resync_us = 50'000;         // écart à l'écran au-delà duquel on recale franchement
+  std::int64_t queue_target_us = 200'000;  // audio kept ahead in the device queue
+  std::int64_t resync_us = 50'000;         // difference from the screen beyond which we realign abruptly
   DriftGains drift;
-  // L'horloge publiée filtrée par une PLL du second ordre (core/clock_pll.h) : la gigue des relevés du
-  // périphérique ne passe pas dans l'horloge maîtresse. Le lecteur la garde toujours ; faux ne sert qu'aux
-  // tests, pour comparer avec l'horloge brute.
+  // The published clock filtered by a second-order PLL (core/clock_pll.h): the jitter of the device readings
+  // does not pass into the master clock. The player always keeps it; false only serves the tests, to compare
+  // with the raw clock.
   bool pll = true;
-  // Le délai mémorisé de la sortie du système, repris quand l'appareil choisi disparaît et que le son y passe
-  // (A16-02) : un casque Bluetooth éteint ne laisse pas son retard aux haut-parleurs. Absent : délai gardé.
+  // The remembered delay of the system output, taken back when the chosen device disappears and the sound
+  // moves there: a switched-off Bluetooth headset does not leave its latency to the speakers. Absent: delay
+  // kept.
   std::optional<std::int64_t> fallback_delay_us;
-  // Sortie retirée sans sortie par défaut pour la remplacer (A16-01) : la lecture continue sans son, et la
-  // sortie par défaut est rouverte au plus toutes les reopen_retry_us.
+  // Output removed without a default output to replace it: playback continues without sound, and the default
+  // output is reopened at most every reopen_retry_us.
   std::int64_t reopen_retry_us = 2'000'000;
 };
 
-// La configuration telle quelle si elle est dans ses bornes, un refus sinon.
+// The configuration as is if it is within its bounds, a refusal otherwise.
 std::expected<PlayerConfig, Refusal> checked(const PlayerConfig& config);
 
 struct PlayerEvents {
-  std::function<void()> packet_released;        // un paquet a quitté le module : sa place se libère
-  std::function<void(const Refusal&)> refused;  // piste ou réglage refusés, pour l'OSD
+  std::function<void()> packet_released;        // a packet left the module: its slot frees up
+  std::function<void(const Refusal&)> refused;  // track or setting refused, for the OSD
 };
 
 class AudioPlayer {
@@ -95,7 +93,7 @@ class AudioPlayer {
   void handle(const DeviceRemoved& removed);
   void handle(const DeviceReturned& returned);
 
-  // État, pour les tests et l'OSD.
+  // State, for the tests and the OSD.
   const AudioOutput& output() const { return *output_; }
   std::size_t held_packets() const { return held_.size(); }
   bool paused() const { return paused_; }
@@ -103,11 +101,12 @@ class AudioPlayer {
  private:
   void start_epoch(std::uint32_t epoch);
   void pump();
-  // Sans sortie (A16-01) : ce qui arrive part sans être joué, un seul refus dit ; vrai quand une sortie est
-  // de nouveau là, rouverte à son heure.
+  // Without an output: what arrives leaves without being played, a single refusal reported; true when an
+  // output is there again, reopened in due time.
   void lose_output(const Refusal& why);
   bool output_back();
-  // Le son repart sur la sortie rouverte : ce qui n'était pas entendu revient en tête, au même temps média.
+  // The sound restarts on the reopened output: what was not heard comes back to the head, at the same media
+  // time.
   void adopt_output(std::vector<PcmBlock>&& back);
   double with_dead_zone(double ratio);
   void decode_next();
@@ -133,33 +132,32 @@ class AudioPlayer {
   PlayerEvents events_;
   std::shared_ptr<spdlog::logger> log_;
   std::shared_ptr<AudioClock> clock_;
-  std::shared_ptr<const MasterClock> master_;  // nul : l'audio est maître
+  std::shared_ptr<const MasterClock> master_;  // null: audio is master
   void restart_pll() {
     pll_.reset();
     last_publish_us_.reset();
   }
   DriftRegulator regulator_;
   std::optional<AudioDecoder> decoder_;
-  std::optional<AudioTrack> track_;          // la piste ouverte
-  std::optional<AudioTrack> pending_track_;  // la piste d'une époque à venir (AudioTrack::from_epoch)
-  std::deque<AudioPacket> held_;             // reçus, pas encore décodés : la file du périphérique est pleine
-  std::deque<PcmBlock> ready_;               // décodés, pas encore poussés
+  std::optional<AudioTrack> track_;          // the open track
+  std::optional<AudioTrack> pending_track_;  // the track of an upcoming epoch (AudioTrack::from_epoch)
+  std::deque<AudioPacket> held_;             // received, not yet decoded: the device queue is full
+  std::deque<PcmBlock> ready_;               // decoded, not yet pushed
   std::optional<std::int64_t> trim_before_us_;
-  std::optional<std::int64_t> output_retry_us_;  // sans sortie : l'instant du prochain essai
-  std::int64_t lost_packets_ = 0;  // paquets perdus depuis la dernière ligne de journal (C16-10)
-  std::optional<std::int64_t> last_loss_log_us_;  // hôte, de cette ligne
-  std::optional<std::int64_t> pushed_end_us_;     // fin du dernier bloc poussé, en temps média (A16-10)
+  std::optional<std::int64_t> output_retry_us_;   // without an output: the instant of the next retry
+  std::int64_t lost_packets_ = 0;                 // packets lost since the last log line
+  std::optional<std::int64_t> last_loss_log_us_;  // host, of that line
+  std::optional<std::int64_t> pushed_end_us_;     // end of the last pushed block, in media time
   std::optional<std::int64_t> last_follow_us_;
   core::ClockPll pll_;                           // PlayerConfig::pll
-  std::optional<std::int64_t> last_publish_us_;  // relevé précédent filtré par pll_
+  std::optional<std::int64_t> last_publish_us_;  // previous reading filtered by pll_
   std::uint32_t epoch_ = 0;
   bool paused_ = true;
-  bool aligning_ = false;     // le prochain bloc se cale sur l'horloge maître
-  bool end_pending_ = false;  // EndOfStream reçu, paquets pas encore tous décodés
-  bool ended_ = false;        // toutes les trames de la piste sont poussées
-  std::optional<std::int64_t>
-      chosen_delay_us_;      // le délai de l'appareil choisi, gardé pendant le repli (B31-16)
-  bool resampling_ = false;  // le rapport de fréquence est hors de la zone morte : SDL rééchantillonne
+  bool aligning_ = false;                        // the next block aligns on the master clock
+  bool end_pending_ = false;                     // EndOfStream received, packets not all decoded yet
+  bool ended_ = false;                           // all of the track's frames are pushed
+  std::optional<std::int64_t> chosen_delay_us_;  // the chosen device's delay, kept during the fallback
+  bool resampling_ = false;                      // the rate ratio is outside the dead zone: SDL resamples
 };
 
 }  // namespace kirari::audio
