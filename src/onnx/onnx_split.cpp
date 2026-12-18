@@ -408,8 +408,7 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
   while (fields.next(field)) {
     if (!field.delimited) continue;
     if (field.number == kGraphSparse)
-      return std::unexpected(
-          Refusal{RefusalCode::FormatUnsupported, "ONNX: sparse initializers not taken over"});
+      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: sparse initializers unhandled"});
     if (field.number == kGraphNode) {
       Node& node = nodes.emplace_back(Node{.raw = field.raw});
       Fields parts(field.payload);
@@ -421,7 +420,7 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
           while (inner.next(item)) {
             if (item.number == kAttrGraph || item.number == kAttrGraphs)
               return std::unexpected(
-                  Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs not taken over"});
+                  Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs unhandled"});
           }
         }
         if (!part.delimited) continue;
@@ -433,8 +432,7 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
       auto tensor = read_tensor(field.payload);
       if (!tensor) return std::unexpected(std::move(tensor.error()));
       if (tensor->external)
-        return std::unexpected(
-            Refusal{RefusalCode::FormatUnsupported, "ONNX: external weights not taken over"});
+        return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: external weights unhandled"});
       initializers.push_back({.raw = field.raw, .name = std::move(tensor->name)});
     }
   }
