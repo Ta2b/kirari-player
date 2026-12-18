@@ -32,18 +32,18 @@ import onnx
 from onnx import TensorProto, helper, numpy_helper, shape_inference
 
 FP16_MAX = 65504.0
-GRID_OPS = ("Transpose", "Add", "Mul")  # flot + grille, de GridSample vers l'amont
-DRBA_GRID_OPS = GRID_OPS + ("Concat", "Cast")  # la même chaîne dans l'export de DistilDRBA
-SHAPE_ONLY = ("Shape", "Size")  # leur sortie ne dépend que de la forme
-FIXED_FLOAT_INPUTS = {"Resize": {1, 2}}  # roi et scales : float32 quel que soit T
-FP32_OPS = ("GridSample", "Resize")  # voir plus haut : grille et NaN de TensorRT
+GRID_OPS = ("Transpose", "Add", "Mul")  # flow + grid, from GridSample upstream
+DRBA_GRID_OPS = GRID_OPS + ("Concat", "Cast")  # the same chain in the DistilDRBA export
+SHAPE_ONLY = ("Shape", "Size")  # their output only depends on the shape
+FIXED_FLOAT_INPUTS = {"Resize": {1, 2}}  # roi and scales: float32 whatever T is
+FP32_OPS = ("GridSample", "Resize")  # see above: grid and TensorRT's NaN
 F32, F16 = TensorProto.FLOAT, TensorProto.FLOAT16
 
 
 def data_dependent(graph) -> set[str]:
     """Les tenseurs qui dépendent des valeurs de l'entrée (Shape et Size coupent la chaîne)."""
     tainted = {i.name for i in graph.input}
-    for node in graph.node:  # l'ONNX exporté est trié dans l'ordre topologique
+    for node in graph.node:  # the exported ONNX is sorted in topological order
         if node.op_type not in SHAPE_ONLY and any(i in tainted for i in node.input):
             tainted.update(node.output)
     return tainted
@@ -115,8 +115,8 @@ def convert_model(model: onnx.ModelProto, shapes: dict[str, tuple[int, ...]] | N
     def wants_fp32(node, k) -> bool:
         return node.name in keep or k in FIXED_FLOAT_INPUTS.get(node.op_type, ())
 
-    # Le monde de chaque tenseur flottant : fp32 s'il sort d'un nœud gardé, ou s'il s'agit d'une
-    # constante qu'un nœud gardé lit ; fp16 sinon. Les Cast vers float du monde fp16 visent fp16.
+    # The world of each floating tensor: fp32 if it comes out of a kept node, or if it is a constant a kept
+    # node reads; fp16 otherwise. Casts to float within the fp16 world target fp16.
     world: dict[str, int] = {i.name: F16 for i in g.input}
     for t in g.initializer:
         if t.data_type == F32:
@@ -208,8 +208,8 @@ def main() -> int:
     args.destination.mkdir(parents=True, exist_ok=True)
     for name in names:
         source = onnx.load(str(args.source / name))
-        # Vérification complète (types et formes) quand la source la passe : les exports v1 ont
-        # un Concat que l'inférence de formes refuse déjà.
+        # Full check (types and shapes) when the source passes it: the v1 exports have a Concat that shape
+        # inference already refuses.
         try:
             onnx.checker.check_model(source, full_check=True)
             full = True

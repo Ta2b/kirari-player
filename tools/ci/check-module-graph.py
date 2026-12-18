@@ -109,8 +109,8 @@ def main():
                 files.add(header)
         if not mod["sources"]:
             files = {os.path.join(mod["dir"], f) for f in os.listdir(mod["dir"]) if f.endswith(".h")}
-        # Les en-têtes internes du module sans source à eux (onnx/protobuf_fields.h) : leurs
-        # inclusions comptent aussi, suivies d'en-tête en en-tête.
+        # The module's internal headers without a source of their own (onnx/protobuf_fields.h): their includes
+        # count too, followed from header to header.
         pending = list(files)
         while pending:
             path = pending.pop()

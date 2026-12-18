@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Écrit la clé privée Ed25519 des mises à jour (secret AJP_UPDATE_KEY, lu dans la variable UPDATE_KEY) dans un
-# fichier PEM que lisent sign-file.sh et sign-manifest.sh, puis vérifie qu'elle correspond à une clé publique
-# compilée dans le lecteur (KIRARI_UPDATE_PUBKEY ou KIRARI_UPDATE_PUBKEY_BACKUP de src/app/CMakeLists.txt).
+# Writes the Ed25519 update private key (AJP_UPDATE_KEY secret, read from the UPDATE_KEY variable) into a PEM
+# file that sign-file.sh and sign-manifest.sh read, then checks that it matches a public key compiled into the
+# player (KIRARI_UPDATE_PUBKEY or KIRARI_UPDATE_PUBKEY_BACKUP of src/app/CMakeLists.txt).
 #
-#   UPDATE_KEY=<secret> tools/release/update-key.sh <fichier.pem>
+#   UPDATE_KEY=<secret> tools/release/update-key.sh <file.pem>
 #
-# Le secret se colle à la main dans les réglages de GitHub : un copier-coller abîme facilement un PEM sur plusieurs
-# lignes. Sont donc acceptés, en plus du PEM tel quel :
-#   - fins de ligne CRLF, espaces ou guillemets autour, « \n » écrits en toutes lettres ;
-#   - le fichier PEM entier encodé en base64 sur une ligne (« base64 -w0 update-ed25519.pem ») ;
-#   - le corps base64 seul, sans les lignes BEGIN et END ;
-#   - la graine de 32 octets en hexadécimal (64 caractères).
-# En cas d'échec, le journal dit ce qui a été reçu (longueur, nombre de lignes, en-tête) sans jamais afficher la clé.
+# The secret is pasted by hand into GitHub's settings: a copy-paste easily damages a multi-line PEM. So,
+# besides the PEM as is, these are accepted:
+#   - CRLF line endings, spaces or quotes around, "\n" written out literally;
+#   - the whole PEM file base64-encoded on one line ("base64 -w0 update-ed25519.pem");
+#   - the base64 body alone, without the BEGIN and END lines;
+#   - the 32-byte seed in hexadecimal (64 characters).
+# On failure, the log says what was received (length, number of lines, header) without ever showing the key.
 set -euo pipefail
 
 [ $# -eq 1 ] || { sed -n '2,13p' "$0"; exit 2; }
@@ -24,7 +24,7 @@ umask 077
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# Nettoyage : CR, « \n » littéraux, guillemets et espaces autour.
+# Cleanup: CR, literal "\n", quotes and spaces around.
 text="$(printf '%s' "$raw" | tr -d '\r' | sed 's/\\n/\n/g')"
 text="$(printf '%s\n' "$text" | sed -e 's/^[[:space:]"'"'"']*//' -e 's/[[:space:]"'"'"']*$//' | sed '/^$/d')"
 compact="$(printf '%s' "$text" | tr -d '[:space:]')"
@@ -36,7 +36,7 @@ wrap_pem() {  # corps base64 -> PEM PKCS#8
 }
 
 found=""
-# 1. Un PEM (éventuellement sur une seule ligne, les sauts de ligne perdus au collage).
+# 1. A PEM (possibly on a single line, the line breaks lost when pasting).
 if printf '%s' "$text" | grep -q -- '-----BEGIN'; then
   header="$(printf '%s' "$text" | grep -o -- '-----BEGIN [A-Z ]*-----' | head -1)"
   case "$header" in
@@ -53,13 +53,13 @@ if printf '%s' "$text" | grep -q -- '-----BEGIN'; then
     wrap_pem "$body" "$work/key.pem"
     pem_ok "$work/key.pem" && found="PEM aux sauts de ligne perdus"
   fi
-# 2. La graine en hexadécimal.
+# 2. The seed in hexadecimal.
 elif printf '%s' "$compact" | grep -Eq '^[0-9a-fA-F]{64}$'; then
-  # Préfixe DER PKCS#8 d'une clé Ed25519, puis la graine ; sans xxd (absent de certaines images).
-  # shellcheck disable=SC2059
+  # PKCS#8 DER prefix of an Ed25519 key, then the seed; without xxd (missing from some images). shellcheck
+  # disable=SC2059
   printf "$(printf '302e020100300506032b657004220420%s' "$compact" | sed 's/../\\x&/g')" > "$work/key.der"
   openssl pkey -inform DER -in "$work/key.der" -out "$work/key.pem" 2>/dev/null && found="graine hexadécimale"
-# 3. Du base64 : le PEM entier encodé, ou le corps seul.
+# 3. Base64: the whole PEM encoded, or the body alone.
 elif printf '%s' "$compact" | grep -Eq '^[A-Za-z0-9+/=]+$'; then
   if printf '%s' "$compact" | base64 -d > "$work/decoded" 2>/dev/null && grep -q -- '-----BEGIN PRIVATE KEY' "$work/decoded"; then
     tr -d '\r' < "$work/decoded" > "$work/key.pem"
@@ -79,13 +79,13 @@ if [ -z "$found" ]; then
   exit 1
 fi
 
-# Seules les clés Ed25519 conviennent.
+# Only Ed25519 keys fit.
 openssl pkey -in "$work/key.pem" -noout -text 2>/dev/null | grep -qi 'ED25519' \
   || { echo "::error::AJP_UPDATE_KEY n'est pas une clé Ed25519"; exit 1; }
 
-# La clé doit être une de celles dont le lecteur connaît la clé publique : sinon il refuserait tout ce qu'elle
-# signe. KIRARI_UPDATE_PUBKEY posée : celle-là seule ; sinon l'active ou celle de secours de src/app/CMakeLists.txt
-# (la secours signe le manifeste qui révoque une active volée, sign-manifest.sh --revoke).
+# The key must be one whose public key the player knows: otherwise it would refuse everything it signs.
+# KIRARI_UPDATE_PUBKEY set: that one only; otherwise the active or backup one of src/app/CMakeLists.txt (the
+# backup signs the manifest that revokes a stolen active key, sign-manifest.sh --revoke).
 pub="$(openssl pkey -in "$work/key.pem" -pubout -outform DER | tail -c 32 | od -An -tx1 -v | tr -d ' \n')"
 cmake_key() { sed -n "s/^set($1 \"\([0-9a-f]*\)\".*/\1/p" "$root/src/app/CMakeLists.txt"; }
 if [ -n "${KIRARI_UPDATE_PUBKEY:-}" ]; then
@@ -93,8 +93,8 @@ if [ -n "${KIRARI_UPDATE_PUBKEY:-}" ]; then
 else
   known=("$(cmake_key KIRARI_UPDATE_PUBKEY)" "$(cmake_key KIRARI_UPDATE_PUBKEY_BACKUP)")
 fi
-# Une clé publique introuvable (CMakeLists.txt réécrit, variable vide) n'est pas « rien à comparer » : sans elle le
-# contrôle ne dit plus rien, la signature partirait avec n'importe quelle clé (B51-17).
+# A public key that cannot be found (CMakeLists.txt rewritten, empty variable) is not "nothing to compare":
+# without it the check says nothing any more, and the signature would go out with any key.
 [ -n "${known[0]}" ] || { echo "::error::la clé publique du lecteur est illisible (KIRARI_UPDATE_PUBKEY, src/app/CMakeLists.txt) : contrôle impossible"; exit 1; }
 role=""
 for i in "${!known[@]}"; do

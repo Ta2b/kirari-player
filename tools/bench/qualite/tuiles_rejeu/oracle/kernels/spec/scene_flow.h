@@ -1,30 +1,28 @@
-// Contrat de la carte de la scène (étape 2.3 du plan du flux NVIDIA) : le flux optique matériel de NVIDIA
-// (NVOF, backend TensorRT) entre deux images de travail, réduit par tuile sur le GPU, puis lu sur l'hôte en
-// une carte de décisions (SceneMotion). Le flux de NVOF est imprécis sur les mouvements rapides de l'anime
-// (11 à 45 pixels d'écart au-delà de 45 pixels de mouvement, mesure du 17 novembre) : la carte ne dit que
-// « ça bouge ou pas », « ça correspond ou pas » et le mouvement d'ensemble, jamais un vecteur par pixel.
+// Contract of the scene map: NVIDIA's hardware optical flow (NVOF, TensorRT backend) between two working
+// frames, reduced per tile on the GPU, then read on the host into a map of decisions (SceneMotion). NVOF's
+// flow is imprecise on anime's fast motions (11 to 45 pixels of error beyond 45 pixels of motion): the map
+// only says "it moves or not", "it matches or not" and the overall motion, never a per-pixel vector.
 //
-// Image du flux. L'image de travail (RGB de la chaîne, 1 × 3 × H × W) est réduite d'un diviseur entier
-// d = scene_flow_divisor(H), pour que le flux ne dépasse pas kSceneFlowMaxHeight lignes (en 1080p, NVOF fait
-// pire qu'en 720p : sa portée de recherche est dépassée). Chaque pixel du flux, (x, y), est la moyenne de la
-// boîte d × d de travail [d x, d x + d) × [d y, d y + d) de la luma Y = kr R + (1 − kr − kb) G + kb B
-// (BT.709), puis code = arrondi(255 × borne(Y, 0, 1)). Le RGB garde l'échelle de la plage de la source :
-// une source limitée donne des codes de 16 à 235, sans conséquence pour le flux. Largeur et hauteur du flux :
-// W / d et H / d, tronquées ; la carte refuse sous kSceneFlowMinSide.
+// Flow image. The working image (the chain's RGB, 1 × 3 × H × W) is reduced by an integer divisor d =
+// scene_flow_divisor(H), so that the flow does not exceed kSceneFlowMaxHeight lines (at 1080p, NVOF does
+// worse than at 720p: its search range is exceeded). Each flow pixel, (x, y), is the mean of the d × d
+// working box [d x, d x + d) × [d y, d y + d) of the luma Y = kr R + (1 − kr − kb) G + kb B (BT.709), then
+// code = round(255 × clamp(Y, 0, 1)). The RGB keeps the scale of the source's range: a limited source gives
+// codes from 16 to 235, with no consequence for the flow. Flow width and height: W / d and H / d, truncated;
+// the map refuses below kSceneFlowMinSide.
 //
-// Flux. NVOF, grille kSceneFlowGrid : un vecteur (S10.5, pixels du flux) par bloc 4 × 4, de a vers b
-// (a(p) ≈ b(p + v)), et un coût 8 bits par vecteur (plus haut, moins sûr ; Ampere et après).
+// Flow. NVOF, kSceneFlowGrid grid: one vector (S10.5, flow pixels) per 4 × 4 block, from a to b (a(p) ≈ b(p +
+// v)), and an 8-bit cost per vector (higher, less safe; Ampere and later).
 //
-// Tuiles. kSceneTileCells × kSceneTileCells vecteurs, soit 16 × 16 pixels du flux et 16 d × 16 d pixels de
-// travail (32 en 1080p). Pour chaque tuile, sur ses vecteurs dans l'image (cells, sum_x, sum_y, sum_xx,
-// sum_yy, cost, unmatched : coût ≥ kSceneCostHigh) et sur ses pixels du flux dans l'image (pixels ; texture :
-// Σ |a(x+1, y) − a(x, y)| + |a(x, y+1) − a(x, y)|, chaque terme compté seulement si le voisin est dans
-// l'image ; diff : Σ |b − a| ; signed_diff : Σ (b − a)). Tout est sommé en entiers (vecteurs en S10.5,
-// codes), puis rendu en float : sum_x et sum_y ÷ 32, sum_xx et sum_yy ÷ 1024 ; le résultat ne dépend donc pas
-// de l'ordre de la réduction. Référence :
-// ref::scene_tile_sums ; port : gpu/nvidia/scene_flow_kernels.cu.
+// Tiles. kSceneTileCells × kSceneTileCells vectors, i.e. 16 × 16 flow pixels and 16 d × 16 d working pixels
+// (32 at 1080p). For each tile, over its vectors inside the image (cells, sum_x, sum_y, sum_xx, sum_yy, cost,
+// unmatched: cost ≥ kSceneCostHigh) and over its flow pixels inside the image (pixels; texture: Σ |a(x+1, y)
+// − a(x, y)| + |a(x, y+1) − a(x, y)|, each term counted only if the neighbour is inside the image; diff: Σ |b
+// − a|; signed_diff: Σ (b − a)). Everything is summed as integers (vectors in S10.5, codes), then returned as
+// float: sum_x and sum_y ÷ 32, sum_xx and sum_yy ÷ 1024; the result therefore does not depend on the
+// reduction order. Reference: ref::scene_tile_sums; port: gpu/nvidia/scene_flow_kernels.cu.
 //
-// Carte (ref::scene_motion_of, code du lecteur) : voir SceneMotion plus bas et kernels/ref/scene_flow.cpp.
+// Map (ref::scene_motion_of, player code): see SceneMotion below and kernels/ref/scene_flow.cpp.
 #pragma once
 
 #include <algorithm>
@@ -43,9 +41,9 @@ inline constexpr int kSceneFlowMinSide = 32;
 inline constexpr int kSceneFlowGrid = 4;
 inline constexpr int kSceneTileCells = 4;
 inline constexpr int kSceneTileFlowPixels = kSceneFlowGrid * kSceneTileCells;
-// Coût d'un vecteur à partir duquel il est « sans correspondance ». Sur 255, mais NVOF n'en donne presque
-// jamais plus de 32 (banc de la porte 2.3, flux 960 × 540, réglage moyen : 99e centile 20, 99,9e 30, 0,07 %
-// au-dessus de 32) : à 160, aucun vecteur ne l'était, ni effet ni coupe ne se voyaient. Entre les deux.
+// A vector's cost from which it is "unmatched". Out of 255, but NVOF almost never gives more than 32 (scene
+// map gate bench, 960 × 540 flow, medium preset: 99th percentile 20, 99.9th 30, 0.07 % above 32): at 160, no
+// vector was, and neither effects nor cuts could be seen. In between.
 inline constexpr std::uint8_t kSceneCostHigh = 24;
 
 constexpr int scene_flow_divisor(int work_height) {
@@ -58,10 +56,10 @@ constexpr int scene_flow_tiles(int flow_side) {
   return (scene_flow_cells(flow_side) + kSceneTileCells - 1) / kSceneTileCells;
 }
 
-// Les sommes d'une tuile, écrites par le GPU dans cet ordre (11 float, sans bourrage).
+// A tile's sums, written by the GPU in this order (11 floats, without padding).
 struct SceneTileSums {
   float cells = 0.0F;
-  float sum_x = 0.0F;  // pixels du flux
+  float sum_x = 0.0F;  // flow pixels
   float sum_y = 0.0F;
   float sum_xx = 0.0F;
   float sum_yy = 0.0F;
@@ -74,19 +72,19 @@ struct SceneTileSums {
 };
 static_assert(sizeof(SceneTileSums) == 11 * sizeof(float));
 
-// Ce que le backend relit d'une paire : la grille de tuiles, ligne par ligne.
+// What the backend reads back from a pair: the grid of tiles, row by row.
 struct SceneFlowTiles {
   int divisor = 1;     // travail → flux
-  int flow_width = 0;  // image du flux
+  int flow_width = 0;  // flow image
   int flow_height = 0;
   int cols = 0;
   int rows = 0;
   std::vector<SceneTileSums> tiles;  // cols × rows
 };
 
-// Une grille de désaccord sur les mêmes tuiles que la carte de la scène. Dans chaque sens (ancré en a
-// puis en b), nombre de cellules visibles, non fermées et non fermées avec écart de luma sous le flot.
-// Une mesure de désaccord seulement : une texture ambiguë peut aussi en produire.
+// A disagreement grid on the same tiles as the scene map. In each direction (anchored in a then in b), number
+// of visible cells, unclosed ones and unclosed ones with a luma difference under the flow. Only a measurement
+// of disagreement: an ambiguous texture can produce some too.
 struct SceneRoundtripTile {
   std::uint8_t visible_a = 0;
   std::uint8_t open_a = 0;
@@ -98,7 +96,7 @@ struct SceneRoundtripTile {
 static_assert(sizeof(SceneRoundtripTile) == 6);
 
 struct SceneRoundtripTiles {
-  std::uint64_t ticket = 0;  // le ticket de l'aller, jamais celui de la caméra
+  std::uint64_t ticket = 0;  // the forward flow's ticket, never the camera's
   int flow_width = 0;
   int flow_height = 0;
   int divisor = 1;
@@ -112,57 +110,59 @@ struct SceneRoundtripTiles {
   }
 };
 
-// Classe d'une tuile. Uncertain : le flux ne permet pas de trancher (aplat qui change ou dont le vecteur
-// contredit la caméra, vecteurs sans correspondance sans effet, mouvement sans caméra ajustée). Un aplat qui
-// suit la caméra et ne change guère est décor : rien n'y bouge de visible. Caméra affinée, c'est l'écart
-// après la caméra mesuré sur l'image qui sépare le décor du dessin et de l'effet (kMovingShare). Une lumière
-// qui change sur place est un effet (kLightAgree).
+// A tile's class. Uncertain: the flow cannot decide (a flat area that changes or whose vector contradicts the
+// camera, unmatched vectors without an effect, motion without a fitted camera). A flat area that follows the
+// camera and barely changes is background: nothing visible moves in it. With a refined camera, the difference
+// after the camera measured on the image separates the background from the drawing and the effect
+// (kMovingShare). A light that changes in place is an effect (kLightAgree).
 enum class SceneClass : std::uint8_t { Uncertain, Background, Drawing, Effect };
 
 struct SceneTile {
   SceneClass kind = SceneClass::Uncertain;
   float confidence = 0.0F;  // [0, 1]
-  float dx = 0.0F;          // déplacement moyen de la tuile, de a vers b, pixels de travail
+  float dx = 0.0F;          // mean displacement of the tile, from a to b, working pixels
   float dy = 0.0F;
-  float change = 0.0F;  // écart moyen |b − a| de la luma du flux, codes 8 bits (grain compris)
-  // Glissement moyen (b − a) de la luma du flux, codes 8 bits, brut : le grain s'y annule, un fondu ou une
-  // lueur locale s'y voit (les tuiles qui bougent l'additionnent, chain/run/upscale_tiles.h).
+  float change = 0.0F;  // mean difference |b − a| of the flow luma, 8-bit codes (grain included)
+  // Mean slide (b − a) of the flow luma, 8-bit codes, raw: grain cancels out in it, a fade or a local glow
+  // shows (the moving tiles add it up, chain/run/upscale_tiles.h).
   float shift = 0.0F;
-  // La tuile a changé, sans compter le grain : vecteur moyen d'au moins kStillMotion, vecteurs épars,
-  // un quart de vecteurs sans correspondance, un écart moyen d'au moins kChangeDiff, ou (caméra affinée) des
-  // pixels qui bougent après la caméra (kMovingShare). Brut, non lissé.
+  // The tile changed, grain aside: a mean vector of at least kStillMotion, scattered vectors, a quarter of
+  // unmatched vectors, a mean difference of at least kChangeDiff, or (refined camera) pixels moving after the
+  // camera (kMovingShare). Raw, not smoothed.
   bool changed = false;
 };
 
-// La carte d'une paire (a, b) d'images de travail.
+// The map of a pair (a, b) of working frames.
 struct SceneMotion {
-  // Mouvement de caméra, affine, en pixels de travail : le point (x, y) de a est en
-  // (c0 + c1 x + c2 y, c3 + c4 x + c5 y) dans b. Identité si camera_fit est faux.
+  // Camera motion, affine, in working pixels: the point (x, y) of a is at (c0 + c1 x + c2 y, c3 + c4 x + c5
+  // y) in b. Identity if camera_fit is false.
   std::array<double, 6> camera{0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
   bool camera_fit = false;
-  bool camera_refined = false;  // affinée par Lucas-Kanade sur les lumas (spec/scene_camera.h)
-  // Écart du décor au modèle, pixels de travail. Mesuré sur l'image (médiane des décalages qui restent sur
-  // residual_tiles tuiles du décor, spec/scene_camera.h) quand la caméra est affinée et que l'image le permet
-  // ; sinon (residual_tiles 0), écart moyen des vecteurs de NVOF des tuiles gardées par l'ajustement.
+  bool camera_refined = false;  // refined by Lucas-Kanade on the lumas (spec/scene_camera.h)
+  // Difference of the background to the model, working pixels. Measured on the image (median of the offsets
+  // remaining on residual_tiles background tiles, spec/scene_camera.h) when the camera is refined and the
+  // image allows it; otherwise (residual_tiles 0), mean difference of the NVOF vectors of the tiles kept by
+  // the fit.
   double residual = 0.0;
   int residual_tiles = 0;
-  int tile_px = 0;  // côté d'une tuile, pixels de travail
+  int tile_px = 0;  // side of a tile, working pixels
   int cols = 0;
   int rows = 0;
-  std::vector<SceneTile> tiles;                  // cols × rows, lissées dans le temps (ref::SceneHistory)
-  std::optional<SceneRoundtripTiles> roundtrip;  // relue à temps pour cette seule paire, hors coupe et fondu
-  // Une tuile mesurée où des bords nets restent après la caméra affinée de cette paire, dans le repère de a.
+  std::vector<SceneTile> tiles;                  // cols × rows, smoothed over time (ref::SceneHistory)
+  std::optional<SceneRoundtripTiles> roundtrip;  // read back in time for this pair only, outside cuts and
+                                                 // fades
+  // A measured tile where sharp edges remain after this pair's refined camera, in a's frame of reference.
   std::vector<std::uint8_t> roundtrip_photo_edge_a;
-  double unmatched = 0.0;  // part des vecteurs sans correspondance
-  // Rien ne bouge hors de la caméra : au plus kDrawingHeldShare des tuiles en dessin ou en effet (classes
-  // brutes) ; sans caméra ajustée, au plus cette part de tuiles changées. Faux sur une coupe ou un fondu.
+  double unmatched = 0.0;  // share of unmatched vectors
+  // Nothing moves apart from the camera: at most kDrawingHeldShare of the tiles as drawing or effect (raw
+  // classes); without a fitted camera, at most that share of changed tiles. False on a cut or a fade.
   bool drawing_held = false;
-  bool background_held = false;  // la caméra ne bouge pas
-  // Coupe probable : un saut de luminosité sur une seule paire (kCutJump), ou la plupart des vecteurs sans
-  // correspondance hors fondu ; ou coupe dite par le lecteur (SceneMap::cut). Une paire qui enjambe une
-  // coupe ne dit rien de l'un ou l'autre plan : toutes ses tuiles sont incertaines, sans caméra.
+  bool background_held = false;  // the camera does not move
+  // Likely cut: a jump in brightness on a single pair (kCutJump), or most vectors unmatched outside a fade;
+  // or a cut reported by the player (SceneMap::cut). A pair that straddles a cut says nothing of either shot:
+  // all its tiles are uncertain, without a camera.
   bool cut_likely = false;
-  bool fade = false;  // luminosité qui glisse partout dans le même sens, de moins de kCutJump (fondu)
+  bool fade = false;  // brightness sliding everywhere in the same direction, by less than kCutJump (fade)
 
   const SceneTile& at(int col, int row) const {
     return tiles[static_cast<std::size_t>(row) * static_cast<std::size_t>(cols) +
@@ -170,93 +170,94 @@ struct SceneMotion {
   }
 };
 
-// Seuils de la carte (ref::scene_motion_of), réglés par la porte 2.3 (classe juste sur 95 % des tuiles sûres
-// des extraits du banc 2.1, tools/bench/qualite/carte_lecteur.py). Premier passage (19 novembre) : aucune
-// caméra sur 4 panoramiques sur 6, faute de tuiles candidates. Il fallait 6 codes par pixel (à peu près un
-// trait net entier par tuile) sur 15 % de l'image (306 tuiles en 960 × 540) ; ces scènes sombres de Re:Zero
-// n'en ont que 2 à 355 au-dessus de 3 codes, et 32 à 461 au-dessus de 2 (luma moyenne 31 à 49). Le banc 2.1
-// y ajuste pourtant sa caméra (résidu 0,13 à 0,36 px) sur tout bloc où la luma varie d'un code.
-// D'où l'ajustement dès 1,5 code sur 3 % de l'image (62 tuiles), l'aplat sous 3.
+// The map's thresholds (ref::scene_motion_of), tuned by the scene map gate (right class on 95 % of the safe
+// tiles of the flow bench's excerpts, tools/bench/qualite/carte_lecteur.py). First pass: no camera on 4 pans
+// out of 6, for lack of candidate tiles. It took 6 codes per pixel (roughly a whole sharp stroke per tile)
+// over 15 % of the image (306 tiles at 960 × 540); those dark scenes of a bench episode only have 2 to 355
+// above 3 codes, and 32 to 461 above 2 (mean luma 31 to 49). The flow bench still fits its camera there
+// (residual 0.13 to 0.36 px) on any block where the luma varies by one code. Hence the fit from 1.5 codes
+// over 3 % of the image (62 tiles), the flat area below 3.
 namespace scene {
-inline constexpr float kTextureFloor = 3.0F;  // texture moyenne par pixel, codes : sous elle, aplat
-inline constexpr float kFitTexture = 1.5F;    // et texture d'une tuile qui peut ajuster la caméra
-inline constexpr float kMatchedFloor = 0.5F;  // part de vecteurs sûrs d'une tuile qui correspond
-inline constexpr float kFitMatched = 0.75F;   // et d'une tuile qui ajuste la caméra, d'un aplat décor
-inline constexpr float kSpreadMax = 1.5F;     // écart type des vecteurs d'une tuile cohérente, pixels du flux
-inline constexpr float kStillDiff = 3.0F;     // écart moyen |b − a| d'une tuile qui ne change pas, codes
-inline constexpr float kChangeDiff = 6.0F;    // écart moyen d'une tuile qui change sans flux net
-inline constexpr float kChangeUnmatched = 0.25F;  // part sans correspondance d'une tuile qui change
-inline constexpr float kEffectDiff = 12.0F;       // et d'une tuile sans correspondance qui change (effet)
-inline constexpr float kBackgroundFloor = 1.5F;   // écart au modèle d'une tuile décor, pixels du flux
-inline constexpr float kBackgroundShare = 0.1F;   // plus cette part du mouvement de caméra
-inline constexpr float kStillMotion = 0.5F;       // mouvement nul, pixels du flux (sans caméra ajustée)
-inline constexpr int kFitMinTiles = 16;           // tuiles retenues au moins pour ajuster la caméra
-inline constexpr float kFitMinShare = 0.03F;      // et cette part des tuiles de l'image
-// L'ajustement du banc 2.1 (camera() de tools/bench/qualite/nvof_mesures.py), en pixels à 720p (× hauteur du
-// flux / 720) : départ sur la translation médiane, kFitRounds tours, et à chaque tour, rejet des tuiles à
-// plus de kFitMad fois l'écart médian de celles à moins de kFitNear, seuil borné entre kFitBoundLow et
-// kFitBoundHigh. Poids d'une tuile : 1 / (1 + coût moyen / coût moyen médian), × sa texture.
+inline constexpr float kTextureFloor = 3.0F;  // mean texture per pixel, codes: below it, flat area
+inline constexpr float kFitTexture = 1.5F;    // and texture of a tile that can fit the camera
+inline constexpr float kMatchedFloor = 0.5F;  // share of safe vectors of a matching tile
+inline constexpr float kFitMatched = 0.75F;   // and of a tile that fits the camera, of a background flat area
+inline constexpr float kSpreadMax = 1.5F;     // standard deviation of the vectors of a consistent tile, flow
+                                              // pixels
+inline constexpr float kStillDiff = 3.0F;     // mean difference |b − a| of a tile that does not change, codes
+inline constexpr float kChangeDiff = 6.0F;    // mean difference of a tile that changes without a clear flow
+inline constexpr float kChangeUnmatched = 0.25F;  // unmatched share of a tile that changes
+inline constexpr float kEffectDiff = 12.0F;       // and of an unmatched tile that changes (effect)
+inline constexpr float kBackgroundFloor = 1.5F;   // difference to the model of a background tile, flow pixels
+inline constexpr float kBackgroundShare = 0.1F;   // plus this share of the camera motion
+inline constexpr float kStillMotion = 0.5F;       // zero motion, flow pixels (without a fitted camera)
+inline constexpr int kFitMinTiles = 16;           // tiles kept at least to fit the camera
+inline constexpr float kFitMinShare = 0.03F;      // and this share of the image's tiles
+// The flow bench's fit (camera() of tools/bench/qualite/nvof_mesures.py), in pixels at 720p (× flow height /
+// 720): start on the median translation, kFitRounds rounds, and in each round, rejection of the tiles beyond
+// kFitMad times the median deviation of those within kFitNear, threshold bounded between kFitBoundLow and
+// kFitBoundHigh. A tile's weight: 1 / (1 + mean cost / median mean cost), × its texture.
 inline constexpr int kFitRounds = 8;
 inline constexpr float kFitMad = 3.0F * 1.4826F;
 inline constexpr float kFitNear = 2.0F;
 inline constexpr float kFitBoundLow = 0.75F;
 inline constexpr float kFitBoundHigh = 2.0F;
-inline constexpr float kCutUnmatched = 0.6F;  // part de vecteurs sans correspondance d'une coupe
-inline constexpr float kFadeShift = 4.0F;     // glissement moyen de luminosité d'un fondu, codes
-// Au-delà de ce glissement moyen sur une seule paire, ce n'est plus un fondu mais une coupe (les trois coupes
-// des dix extraits de la porte 2.3, vers un plan plus clair ou plus sombre : 61 à 89 codes ; prises pour des
-// fondus, elles gardaient le plan d'avant). Un flash blanc passe aussi pour une coupe : la carte repart.
+inline constexpr float kCutUnmatched = 0.6F;  // share of unmatched vectors of a cut
+inline constexpr float kFadeShift = 4.0F;     // mean brightness slide of a fade, codes
+// Beyond this mean slide on a single pair, it is no longer a fade but a cut (the three cuts of the ten
+// excerpts of the scene map gate, towards a brighter or darker shot: 61 to 89 codes; taken for fades, they
+// kept the previous shot). A white flash also passes for a cut: the map starts over.
 inline constexpr float kCutJump = 32.0F;
-inline constexpr float kFadeAgree = 0.8F;          // part des tuiles qui glissent dans le même sens
-inline constexpr float kDrawingHeldShare = 0.01F;  // part de tuiles qui bougent au plus d'un dessin tenu
-inline constexpr double kHeldCamera = 0.25;        // translation nulle, pixels de travail
-inline constexpr double kHeldLinear = 0.002;       // partie linéaire égale à l'identité
-inline constexpr float kContradicted = 0.4F;  // facteur de confiance d'une classe contredite (jamais sûre)
-// Un effet ne se voit qu'en changeant : sur une tuile qui ne change pas (ref::SceneHistory), il tient au plus
-// kEffectIdlePairs paires, les images doublées d'une animation en trois, puis la tuile reprend sa classe
-// brute. Tenu sans limite, le gros plan du 2:28 gardait ses faux effets 70 paires sur une image fixe.
+inline constexpr float kFadeAgree = 0.8F;          // share of the tiles sliding in the same direction
+inline constexpr float kDrawingHeldShare = 0.01F;  // share of moving tiles at most for a held drawing
+inline constexpr double kHeldCamera = 0.25;        // zero translation, working pixels
+inline constexpr double kHeldLinear = 0.002;       // linear part equal to identity
+inline constexpr float kContradicted = 0.4F;       // confidence factor of a contradicted class (never safe)
+// An effect is only seen by changing: on a tile that does not change (ref::SceneHistory), it holds at most
+// kEffectIdlePairs pairs, the doubled frames of an animation on threes, then the tile goes back to its raw
+// class. Held without limit, the close-up at 2:28 kept its false effects 70 pairs on a still image.
 inline constexpr int kEffectIdlePairs = 2;
-// La séparation par l'image. Deuxième passage de la porte 2.3 (19 novembre) : caméra ajustée sur 95 à 100 %
-// des paires, mais dessin rare (0 à 2 % des tuiles sur 5 extraits sur 8) et effet quasi absent ; sur les
-// dialogues, les personnages finissaient en décor. Une bouche ou des yeux qui changent ne déplacent pas le
-// vecteur moyen de NVOF, qui reste celui de la caméra, et une part sans correspondance n'existe guère (coût
-// au-dessus de kSceneCostHigh sur 0,5 % des vecteurs). D'où l'image : quand la caméra est affinée, chaque
-// tuile a son écart après la caméra (spec/scene_camera.h). Elle bouge hors de la caméra si au moins
-// kMovingShare de ses pixels bougent, ou si Lucas-Kanade la recale d'au moins kShiftMoving pixels à 720p dans
-// un sens résolu : effet si ses vecteurs coûtent (coût moyen d'au moins kEffectCost), qu'au moins
-// kEffectShare de ses pixels bougent et qu'aucun bord net n'y bouge (ni elle ni ses voisines, kLightSharp),
-// dessin sinon. Elle ne bouge pas : décor, aplat compris (rien n'y bouge de visible), quoi que disent ses
-// vecteurs. Sans le bord net, un gros plan animé en trois (Re:Zero 18, 2:28, cheveux et visage d'Emilia)
-// virait à l'effet sur 230 à 430 tuiles par dessin : un trait qui bouge coûte autant à NVOF qu'une lueur.
-// Une tuile sans correspondance qui change (kEffectDiff) est un effet au même titre, un dessin si un bord
-// net y bouge (il découvre ou recouvre le décor).
+// The separation by the image. Second pass of the scene map gate: camera fitted on 95 to 100 % of the pairs,
+// but drawing rare (0 to 2 % of the tiles on 5 excerpts out of 8) and effect almost absent; on dialogue,
+// characters ended up as background. A mouth or eyes that change do not move NVOF's mean vector, which stays
+// the camera's, and an unmatched share hardly exists (cost above kSceneCostHigh on 0.5 % of the vectors).
+// Hence the image: when the camera is refined, each tile has its difference after the camera
+// (spec/scene_camera.h). It moves apart from the camera if at least kMovingShare of its pixels move, or if
+// Lucas-Kanade realigns it by at least kShiftMoving pixels at 720p in a resolved direction: an effect if its
+// vectors are costly (mean cost of at least kEffectCost), at least kEffectShare of its pixels move and no
+// sharp edge moves in it (neither in it nor in its neighbours, kLightSharp), a drawing otherwise. It does not
+// move: background, flat areas included (nothing visible moves in them), whatever its vectors say. Without
+// the sharp edge, a close-up animated on threes (a bench episode at 2:28, a character's hair and face) turned
+// into an effect on 230 to 430 tiles per drawing: a moving stroke costs NVOF as much as a glow. An unmatched
+// tile that changes (kEffectDiff) is an effect likewise, a drawing if a sharp edge moves in it (it uncovers
+// or covers the background).
 inline constexpr float kMovingShare = 0.1F;
-inline constexpr float kShiftMoving = 1.0F;  // pixels à 720p
+inline constexpr float kShiftMoving = 1.0F;  // pixels at 720p
 inline constexpr float kEffectShare = 0.3F;
 inline constexpr float kEffectCost =
-    12.0F;  // sur 255 ; 27 % des vecteurs coûtent plus de 8, 2,2 % plus de 16
-// Les effets lumineux. Instantanés de Re:Zero (16:20 et 16:43, une lueur et une aura) : aucune tuile en
-// effet, et les éclats HDR en dépendent (app/play/effect_book.cpp). Une lueur coûte peu à NVOF (rien de net à
-// apparier) et, sur place, ne déplace pas son vecteur. Ce qui la distingue :
-// - d'un dessin qui se déplace : ses pixels qui changent vont presque tous dans le même sens de luminosité
-//   (l'accord |éclaircis − assombris| / qui bougent atteint kLightAgree), quand un dessin assombrit d'un côté
-//   ce qu'il éclaircit de l'autre ;
-// - d'un dégradé qui glisse (d'un seul sens aussi sur une tuile) : aucun recalage ne l'explique, il reste au
-//   moins kLightKept de l'écart après celui de Lucas-Kanade (SceneTileCheck::settled) ;
-// - d'une bouche qui s'ouvre, d'un œil qui cligne, d'un objet qui apparaît (sur place et d'un seul
-//   sens) : elle change en douceur ; ni sa tuile ni ses huit voisines n'ont plus de kLightSharp de leurs
-//   pixels qui bougent sur un bord net (scene::kSharpEdge, spec/scene_camera.h ; le cœur d'une grande
-//   bouche change sans bord, les tuiles de son bord le trahissent) ;
-// - d'un objet clair qui entre dans une tuile sombre : il entraîne ses vecteurs, ceux d'une lumière
-//   suivent la caméra.
-// Une tuile est donc une lumière (effet, de confiance l'accord) si au moins kMovingShare de ses pixels
-// bougent après la caméra et que tout cela tient. Il y faut l'écart après la caméra (une demande d'affinage :
-// presque toutes les paires où la caméra est ajustée) ; sans lui, rien ne sépare une lueur d'une bouche.
-// Jamais sur un fondu (le glissement y est partout). Réglés sans mesure, à revoir sur des extraits à effets
-// (carte_lecteur.py).
-inline constexpr float kLightAgree = 0.6F;  // 80 % des pixels qui bougent dans le même sens
-// Un dégradé qui glisse de 4 pixels du flux garde la moitié de son écart (le premier pas du recalage va à
-// kCheckClip) ; une lueur sur une texture forte (cas du test), 57 à 83 %, sur un fond sombre, presque tout.
+    12.0F;  // out of 255; 27 % of the vectors cost more than 8, 2.2 % more than 16
+// Light effects. Stills of a bench episode (16:20 and 16:43, a glow and an aura): no tile as an effect, and
+// the HDR highlights depend on it (app/play/effect_book.cpp). A glow costs NVOF little (nothing sharp to
+// match) and, in place, does not move its vector. What sets it apart:
+// - from a moving drawing: its changing pixels almost all go the same way in brightness (the agreement
+//   |brightened − darkened| / moving reaches kLightAgree), whereas a drawing darkens on one side what it
+//   brightens on the other;
+// - from a sliding gradient (also one-way on a tile): no realignment explains it, at least kLightKept of the
+//   difference remains after Lucas-Kanade's (SceneTileCheck::settled);
+// - from a mouth that opens, an eye that blinks, an object that appears (in place and one-way): it changes
+//   smoothly; neither its tile nor its eight neighbours have more than kLightSharp of their moving pixels on
+//   a sharp edge (scene::kSharpEdge, spec/scene_camera.h; the core of a big mouth changes without an edge,
+//   the tiles of its edge give it away);
+// - from a bright object entering a dark tile: it drags its vectors, a light's follow the camera.
+// A tile is therefore a light (an effect, with the agreement as confidence) if at least kMovingShare of its
+// pixels move after the camera and all of that holds. It needs the difference after the camera (a refinement
+// request: almost every pair where the camera is fitted); without it, nothing separates a glow from a mouth.
+// Never on a fade (the slide is everywhere). Set without measurement, to be revisited on excerpts with
+// effects (carte_lecteur.py).
+inline constexpr float kLightAgree = 0.6F;  // 80 % of the moving pixels in the same direction
+// A gradient sliding by 4 flow pixels keeps half of its difference (the first realignment step goes to
+// kCheckClip); a glow on a strong texture (the test's case), 57 to 83 %, on a dark background, almost all of
+// it.
 inline constexpr float kLightKept = 0.5F;
 inline constexpr float kLightSharp = 0.25F;
 }  // namespace scene

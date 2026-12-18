@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Essaie les contrôles de tools/ci/ sur des dépôts jetables (C28-07, C28-09, C28-10) : chacun doit refuser le défaut
-# qu'il garde, pour sa raison, et laisser passer le cas sain. Un contrôle qui n'échoue jamais ne garde rien.
+# Tries the checks of tools/ci/ on throwaway repositories: each must refuse the defect it guards against, for
+# its reason, and let the healthy case through. A check that never fails guards nothing.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"
@@ -18,8 +18,8 @@ expect() {  # attendu (0|1) description message-attendu commande…
     echo "ok : $what"
   fi
 }
-# Un dépôt factice qui reçoit une copie du script et un src/ de la forme voulue.
-repo() {  # nom script contenu-de-src/x.cpp
+# A fake repository that receives a copy of the script and a src/ of the wanted shape.
+repo() {  # name script content-of-src/x.cpp
   local dir="$work/$1"
   mkdir -p "$dir/tools/ci" "$dir/src"
   cp "$here/$2" "$dir/tools/ci/$2"
@@ -29,7 +29,7 @@ repo() {  # nom script contenu-de-src/x.cpp
   echo "$dir/tools/ci/$2"
 }
 
-# C28-07 : un rapport JUnit absent ou vide n'est pas un succès.
+# A missing or empty JUnit report is not a success.
 expect 1 "check-skips : rapport absent" "absent ou vide" "$here/check-skips.sh" "$work/nul.xml" core-tsan
 : > "$work/vide.xml"
 expect 1 "check-skips : rapport vide" "absent ou vide" "$here/check-skips.sh" "$work/vide.xml" core-tsan
@@ -38,7 +38,7 @@ expect 0 "check-skips : rapport complet" "" "$here/check-skips.sh" "$work/ok.xml
 printf '<testsuite><testcase name="a" status="run"/></testsuite>' > "$work/court.xml"
 expect 1 "check-skips : rapport amputé" "moins que le plancher" "$here/check-skips.sh" "$work/court.xml" core-tsan
 
-# C28-09 : generic_string() et deux appels sur une même ligne comptent.
+# generic_string() and two calls on the same line count.
 script="$(repo ps check-path-string.sh 'auto a = p.string(); auto b = q.string();')"
 expect 1 "check-path-string : deux appels sur une ligne comptent deux" "appels dans src/" bash -c \
   "sed -i 's/^readonly kMax=.*/readonly kMax=1/' '$script' && '$script'"
@@ -48,15 +48,15 @@ expect 1 "check-path-string : generic_string() compte" "appels dans src/" bash -
 script="$(repo pn check-path-string.sh 'auto a = core::to_utf8(p);')"
 expect 0 "check-path-string : to_utf8 passe" "" bash -c "sed -i 's/^readonly kMax=.*/readonly kMax=0/' '$script' && '$script'"
 
-# C28-10 : un mois en toutes lettres suivi d'une année est une date.
+# A month spelled out followed by a year is a date.
 script="$(repo cm check-comments.sh '// exporté avant novembre 2026')"
 expect 1 "check-comments : « novembre 2026 » refusé" "commentaire avec un nom ou une date" "$script"
 script="$(repo cd check-comments.sh '// le 12/11/2026')"
 expect 1 "check-comments : jj/mm/aaaa refusé" "commentaire avec un nom ou une date" "$script"
 script="$(repo cn check-comments.sh '// exemple de format : 2027-02-27')"
 expect 0 "check-comments : un exemple de format passe" "" "$script"
-# Une branche qui touche src/gpu cite une mesure dans un message de commit.
-pr_repo() {  # nom message-du-commit-de-branche
+# A branch that touches src/gpu cites a measurement in a commit message.
+pr_repo() {  # name branch-commit-message
   local dir="$work/$1"
   mkdir -p "$dir/tools/ci" "$dir/src/gpu"
   cp "$here/check-pr-mesure.sh" "$dir/tools/ci/"
@@ -75,8 +75,8 @@ dir="$(pr_repo mo "Accélère le noyau : 1,42 → 1,15 ms au banc")"
 expect 0 "check-pr-mesure : une mesure citée passe" "" bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-mesure.sh"
 dir="$(pr_repo mt "Déplace le noyau : témoin identique au bit sur deux clips")"
 expect 0 "check-pr-mesure : un témoin cité passe" "" bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-mesure.sh"
-# Le registre des essais : une date passée échoue, une date à venir passe, une case du menu oubliée échoue.
-trials_repo() {  # nom date champ-de-ExperimentalSettings
+# The trial registry: a past date fails, a future date passes, a forgotten menu box fails.
+trials_repo() {  # name date ExperimentalSettings-field
   local dir="$work/$1"
   mkdir -p "$dir/tools/ci" "$dir/src/app/play/player" "$dir/src/chain/plan" "$dir/docs"
   cp "$here/check-trial-options.py" "$dir/tools/ci/"
@@ -97,7 +97,7 @@ printf 'const char* v = std::getenv("KIRARI_AB_NOUVEAU");  // env: banc\n' > "$w
 expect 1 "check-trial-options : variable de banc hors registre refusée" "variable de banc absente" \
   python3 -I "$banc" --today=2026-12-02
 
-# check-raw-threads refuse un std::thread construit, laisse passer un membre déclaré.
+# check-raw-threads refuses a constructed std::thread, lets a declared member through.
 threads_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-raw-threads.sh' _ "$1"; }
 script="$(repo tr check-raw-threads.sh 'auto t = std::thread([] {});')"
 expect 1 "check-raw-threads : std::thread construit refusé" "pas par std::thread" threads_in "$script"
@@ -110,8 +110,8 @@ expect 1 "check-raw-threads : std::thread nommé par accolades refusé" "pas par
 script="$(repo tq check-raw-threads.sh 'std::jthread start_update_check(const Options& options);')"
 expect 0 "check-raw-threads : fonction qui rend un std::jthread passe" "" threads_in "$script"
 
-# Les marques « env: » de check-no-getenv n'exemptent que la variable qu'elles nomment (le script lit le src/ du
-# dossier courant).
+# check-no-getenv's "env:" markers only exempt the variable they name (the script reads the src/ of the
+# current folder).
 getenv_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-no-getenv.sh' _ "$1"; }
 script="$(repo ge check-no-getenv.sh 'const char* h = std::getenv("HOME");  // env: système')"
 expect 1 "check-no-getenv : HOME marqué système refusé" "l'environnement ne se lit pas" getenv_in "$script"
@@ -125,8 +125,8 @@ script="$(repo ga check-no-getenv.sh 'const char* i = std::getenv("APPIMAGE");  
 expect 0 "check-no-getenv : APPIMAGE marqué lanceur passe" "" getenv_in "$script"
 script="$(repo gb check-no-getenv.sh 'const char* b = std::getenv("KIRARI_AB_ESSAI");  // env: banc')"
 expect 0 "check-no-getenv : KIRARI_AB_ marqué banc passe" "" getenv_in "$script"
-# Les tests cachés : un groupe caché sans enregistrement échoue, un groupe enregistré sans TEST_CASE aussi.
-hidden_repo() {  # nom groupes-enregistrés
+# Hidden tests: a hidden group without registration fails, a registered group without a TEST_CASE too.
+hidden_repo() {  # name registered-groups
   local dir="$work/$1"
   mkdir -p "$dir/tools/ci" "$dir/tests/unit/m" "$dir/.github/workflows"
   cp "$here/check-hidden-tests.py" "$dir/tools/ci/"

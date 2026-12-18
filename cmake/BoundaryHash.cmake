@@ -1,12 +1,12 @@
-# L'empreinte des en-têtes de la frontière lecteur ⇄ backend (P5.19) : leur texte sans commentaires ni blancs,
-# haché. Une virtuelle ajoutée, retirée ou déplacée la change ; un commentaire ne la change pas. Elle entre dans
-# kBackendLayout (gpu/backend.h) par KIRARI_BOUNDARY_HASH : un backend construit contre d'autres en-têtes est
-# refusé au chargement même si kBackendAbi n'a pas bougé. Test : tests/unit/gpu/boundary_hash_test.cmake.
+# The fingerprint of the headers of the player ⇄ backend boundary: their text without comments or whitespace,
+# hashed. A virtual added, removed or moved changes it; a comment does not. It enters kBackendLayout
+# (gpu/backend.h) through KIRARI_BOUNDARY_HASH: a backend built against other headers is refused on loading
+# even if kBackendAbi has not moved. Test: tests/unit/gpu/boundary_hash_test.cmake.
 include_guard(GLOBAL)
 
-# Tout ce que backend.h inclut du projet, de proche en proche (A21-01) : kernel_ops.h tient kernels/spec.h
-# (FrameStats, Filter, constantes que les noyaux recopient) et core/moving_area.h, ring.h tient messages.h. Les
-# en-têtes de kernels/spec/ sont tous pris, triés : un nouveau y entre sans retouche.
+# Everything backend.h includes from the project, transitively: kernel_ops.h holds kernels/spec.h (FrameStats,
+# Filter, constants the kernels copy) and core/moving_area.h, ring.h holds messages.h. The headers of
+# kernels/spec/ are all taken, sorted: a new one goes in without any edit.
 file(GLOB kirari_kernel_spec_headers RELATIVE "${CMAKE_CURRENT_LIST_DIR}/.."
      "${CMAKE_CURRENT_LIST_DIR}/../src/kernels/spec/*.h")
 list(SORT kirari_kernel_spec_headers)
@@ -16,18 +16,17 @@ set(KIRARI_BOUNDARY_HEADERS
   src/gpu/backend.h src/gpu/gpu_profile.h src/gpu/kernel_ops.h src/gpu/lanes.h src/gpu/tensor.h
   src/kernels/spec.h ${kirari_kernel_spec_headers})
 
-# out : seize chiffres hexadécimaux, le début du SHA-256 du texte réduit des fichiers, dans l'ordre donné.
+# out: sixteen hexadecimal digits, the start of the SHA-256 of the reduced text of the files, in the given
+# order.
 function(kirari_boundary_hash out)
   set(all "")
   foreach(file IN LISTS ARGN)
     file(READ "${file}" text)
-    # Les deux sortes de commentaires en une seule passe, le plus à gauche l'emporte (C21-01) : retirer les blocs
-    # d'abord prenait le « /* » d'un « // voir src/*.h » pour un début de bloc, et le code jusqu'au « */ » suivant
-    # sortait de l'empreinte.
+    # Both kinds of comments in a single pass, the leftmost wins: removing blocks first took the "/*" of a "//
+    # see src/*.h" for the start of a block, and the code up to the next "*/" left the fingerprint.
     string(REGEX REPLACE "(/\\*([^*]|\\*+[^*/])*\\*+/|//[^\n]*)" " " text "${text}")
     string(REGEX REPLACE "[ \t\r\n]+" " " text "${text}")
-    # Sans blanc de tête ni de queue : un commentaire en première ou en dernière position ne change rien non
-    # plus (B27-12).
+    # Without leading or trailing whitespace: a comment in first or last position changes nothing either.
     string(STRIP "${text}" text)
     string(APPEND all "${text}\n")
   endforeach()

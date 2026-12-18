@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# Référence numpy de TemporalFix fusionné (docs/temporalfix.md, « Fusionné ») : la même décomposition que les
-# noyaux de src/gpu/nvidia/tfix_*_kernels.cu, les convolutions passées par onnxruntime sur les morceaux
-# que coupe onnx/tfix_split.cpp, comparée au graphe entier. Usage : fused_reference.py s2.onnx 64 96
-# Attendu : environ 78 dB (s1, s2, s3), le pixel (0, 0) mis à part (terme de coin laissé de côté).
+# numpy reference of fused TemporalFix (docs/temporalfix.md, "Fused"): the same decomposition as the kernels
+# of src/gpu/nvidia/tfix_*_kernels.cu, the convolutions run through onnxruntime on the chunks
+# onnx/tfix_split.cpp cuts, compared with the whole graph. Usage: fused_reference.py s2.onnx 64 96 Expected:
+# about 78 dB (s1, s2, s3), pixel (0, 0) aside (corner term left out).
 import sys
 
 import numpy as np
@@ -49,7 +49,7 @@ BW = np.array([1, 4, 6, 4, 1], np.float32) / 16
 def ceil_div(a, b): return -(-a // b)
 
 def taps(n_in, n_out):
-    # Resize linéaire half_pixel par tailles (onnxruntime) : position bornée à [0, n_in - 1].
+    # Linear half_pixel Resize by sizes (onnxruntime): position clamped to [0, n_in - 1].
     i = np.arange(n_out, dtype=np.float32)
     x = (i + 0.5) * (np.float32(n_in) / np.float32(n_out)) - 0.5
     x = np.clip(x, 0, n_in - 1)
@@ -72,7 +72,7 @@ def pyr(a, s):
     return resize(blur(a), ceil_div(h, s), ceil_div(w, s))
 
 def warp(img, fx, fy):
-    # GridSample bilinéaire, zéros dehors, align_corners 0 : point (x + fx, y + fy) en pixels.
+    # Bilinear GridSample, zeros outside, align_corners 0: point (x + fx, y + fy) in pixels.
     c, h, w = img.shape
     yy, xx = np.meshgrid(np.arange(h, dtype=np.float32), np.arange(w, dtype=np.float32), indexing='ij')
     px = xx + fx; py = yy + fy
@@ -109,13 +109,13 @@ def pack(net, image):
 
 def window(net, packs):
     c = packs[3]; img = c['img']; h, w = img.shape[1:]
-    # Niveau 8 : X0.
+    # Level 8: X0.
     X0 = np.stack([np.concatenate([c[8][:3], packs[j][8][:3], c[8][3:], packs[j][8][3:],
                                    np.full((1,) + c[8].shape[1:], T[k])]) for k, j in enumerate(J)])
     Y = net.run('b0', f16(X0)); flow_prev = None; X = X0
     for lvl, (src, dst) in enumerate(((8, 4), (4, 2))):
         Ls = packs[3][src].shape[1:]; Ld = packs[3][dst].shape[1:]
-        Z = resize(Y, *Ls)  # le Resize du bloc
+        Z = resize(Y, *Ls)  # the block's Resize
         flow = Z[:, 0:2] if flow_prev is None else flow_prev + Z[:, 0:2]
         fin = 2 * resize(flow, *Ld)
         m = resize(Z[:, 2:3], *Ld); hid = resize(Z[:, 3:11], *Ld)
@@ -133,7 +133,7 @@ def window(net, packs):
     for k, j in enumerate(J):
         wv, v = warp(packs[j]['img'], flowF[k, 0], flowF[k, 1]); Wk.append(wv); Vk.append(v)
     Wk = np.stack(Wk); Vk = np.stack(Vk)
-    # Tête de confiance, à demi-résolution.
+    # Confidence head, at half resolution.
     pW = pyr(f16(Wk), 2); fh = 0.5 * pyr(flowF, 2); mh = pyr(mF, 2)
     Xc = []
     for k, j in enumerate(J):
@@ -154,7 +154,7 @@ def psnr(a, b): return 10 * np.log10(1 / np.mean((a.astype(np.float64) - b) ** 2
 if __name__ == '__main__':
     path, H, W = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
     rng = np.random.default_rng(1)
-    # Images lisses déplacées : un vrai mouvement plutôt que du bruit.
+    # Smooth shifted images: a real motion rather than noise.
     yy, xx = np.meshgrid(np.arange(H), np.arange(W), indexing='ij')
     frames = []
     for t in range(7):
@@ -165,5 +165,5 @@ if __name__ == '__main__':
     want = full.run(None, {'input': x})[0][0].astype(np.float32)
     net = Net(path)
     got = window(net, [pack(net, f) for f in frames])
-    mask = np.ones_like(want, bool); mask[:, 0, 0] = False  # le terme de coin, laissé de côté
+    mask = np.ones_like(want, bool); mask[:, 0, 0] = False  # the corner term, left out
     print(f'{path} {H}x{W}: psnr {psnr(got[mask], want[mask]):.1f} dB, max {np.abs(got - want)[mask].max():.4f}, coin {np.abs(got - want)[:, 0, 0]}')

@@ -14,7 +14,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
 from hdr import BT2020_TO_LMS, BT709_TO_2020, LMS_TO_ICTCP, nits_to_pq  # noqa: E402
 
-SDR_WHITE = 203.0  # cd/m², blanc de référence d'une image SDR (BT.2408)
+SDR_WHITE = 203.0  # cd/m², reference white of an SDR image (BT.2408)
 
 
 def psnr(ref, test):

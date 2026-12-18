@@ -156,7 +156,7 @@ vec4 hook() {
 // whole image, 66 MB in 4K RGBA16F). Each step only applies if its switch is set; the order is that of the
 // old passes, and the image no longer goes through an FP16 buffer between them.
 
-// --- 1. Vrai noir OLED ---
+// --- 1. True OLED black ---
 float ajb_pq_to_nits(float e) {
     float p = pow(clamp(e, 0.0, 1.0), 1.0 / 78.84375);
     return 10000.0 * pow(max(p - 0.8359375, 0.0) / max(18.8515625 - 18.6875 * p, 1e-6), 6.27739463);

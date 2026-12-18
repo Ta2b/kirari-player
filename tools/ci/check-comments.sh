@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Commentaires de src/ (P5.37) : ni nom de personne ni date. La raison d'un choix tient dans le
-# commentaire, une ADR (docs/adr/) ou un test ; qui l'a demandé et quand, dans l'historique git.
-# Une date s'écrit avec son année : « 12/11/2026 », ou un mois en toutes lettres suivi d'une année (« novembre 2026 »,
-# C28-10). « 16/10 » ou « 30/12 » seuls sont des rapports, des échelles ou des compteurs, et un exemple de format
-# (« 2027-02-27 ») n'est pas une date de rédaction. Dire l'effet (« avant le correctif X »), pas le moment.
+# Comments under src/: neither a person's name nor a date. The reason for a choice belongs in the comment or a
+# test; who asked for it and when, in the git history. A date is written with its year: "12/11/2026", or a
+# month spelled out followed by a year ("novembre 2026"). "16/10" or "30/12" alone are ratios, scales or
+# counters, and a format example ("2027-02-27") is not a writing date. Say the effect ("before fix X"), not
+# the moment.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 months='janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre'

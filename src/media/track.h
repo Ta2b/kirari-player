@@ -54,7 +54,7 @@ struct TrackInfo {
   bool forced = false;
   bool attached_picture = false;  // cover image: never chosen as video
   bool original = false;          // the content's original language (Matroska's FlagOriginal)
-  std::int64_t duration_us = 0;   // 0 si inconnue
+  std::int64_t duration_us = 0;   // 0 if unknown
 
   int width = 0;  // video: logical size of the stream, without crop or rounding
   int height = 0;

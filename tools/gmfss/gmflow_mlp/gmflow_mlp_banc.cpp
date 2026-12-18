@@ -1,19 +1,19 @@
-// Banc du MLP natif de GMFlow (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) ») : la
-// lecture du lecteur sur la paire ONNX, le noyau de nets/gmflow/mlp_net.cu, et deux mesures.
+// Bench of native GMFlow's MLP: the player's reading of the ONNX pair, the nets/gmflow/mlp_net.cu kernel, and
+// two measurements.
 //
-// --check DOSSIER : les entrées réelles qu'écrit gmflow_mlp_emule.py --banc DOSSIER (x et message FP16 d'une
-// vraie paire, la sortie du graphe FP32 et celle du noyau émulé) passées sur la carte. Tenu si le PSNR contre
-// le FP32 est celui de l'émulation à 0,1 dB près et si 0,1 % des valeurs au plus sont à plus d'un ulp FP16 de
-// l'émulation (l'ordre des sommes f32 du mma change un arrondi de temps en temps, rien de plus) ; sinon le
-// banc rend 1 : un noyau faux ne se chronomètre pas.
+// --check FOLDER: the real inputs gmflow_mlp_emule.py --banc FOLDER writes (FP16 x and message of a real
+// pair, the output of the FP32 graph and that of the emulated kernel) run on the card. Holds if the PSNR
+// against FP32 is the emulation's within 0.1 dB and if at most 0.1 % of the values are more than one FP16 ulp
+// from the emulation (the order of the mma's f32 sums changes a rounding now and then, nothing more);
+// otherwise the bench returns 1: a wrong kernel is not timed.
 //
-// Les temps : pour chaque nombre de jetons (--tokens, sinon ceux de la paire 1280x768 et 1920x1152, flot
-// entier et demi-flot, au huitième et au quart), un lancement capturé dans un graphe CUDA rejoué --iterations
-// fois, chacun entre deux événements (comme trtexec --useCudaGraph) : médiane et minimum. --check sans
-// --tokens ne chronomètre rien.
+// The times: for each token count (--tokens, otherwise those of the 1280x768 and 1920x1152 pairs, full flow
+// and half flow, at the eighth and the quarter), one launch captured in a CUDA graph replayed --iterations
+// times, each between two events (like trtexec --useCudaGraph): median and minimum. --check without --tokens
+// times nothing.
 //
-//   gmflow_mlp_banc PAIRE.onnx [--block 64|128] [--layer N] [--iterations N] [--tokens T ...]
-//                   [--check DOSSIER]
+//   gmflow_mlp_banc PAIR.onnx [--block 64|128] [--layer N] [--iterations N] [--tokens T ...]
+//                   [--check FOLDER]
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -39,8 +39,8 @@ namespace cu = kirari::gpu::cuda;
 namespace half = kirari::kernels::ref;
 constexpr int kChannels = kirari::onnx::kGmflowMlpChannels;
 
-// Les jetons d'un lancement (lot × hauteur × largeur) : paire 1280x768 (GMFlow sur 640x384) puis 1920x1152,
-// flot entier puis demi-flot, le huitième (lot 2) puis le quart (lot 4).
+// The tokens of a launch (batch × height × width): 1280x768 pair (GMFlow on 640x384) then 1920x1152, full
+// flow then half flow, the eighth (batch 2) then the quarter (batch 4).
 const std::vector<long> kDefaultTokens{2 * 3840, 4 * 15360, 2 * 960,  4 * 3840,
                                        2 * 8640, 4 * 34560, 2 * 2160, 4 * 8640};
 
@@ -53,7 +53,7 @@ struct Options {
   std::filesystem::path check;
 };
 
-// Un nombre entier, tout le texte lu (from_chars, comme src/).
+// An integer, all of the text read (from_chars, like src/).
 bool number(const char* text, long& out) {
   const char* end = text + std::strlen(text);
   const auto [at, error] = std::from_chars(text, end, out);
@@ -80,7 +80,7 @@ bool parse(int argc, char** argv, Options& o) {
       return false;
     }
   }
-  if (o.tokens.empty() && o.check.empty()) o.tokens = kDefaultTokens;  // --check seul : pas de temps
+  if (o.tokens.empty() && o.check.empty()) o.tokens = kDefaultTokens;  // --check alone: no times
   return true;
 }
 
@@ -99,7 +99,7 @@ std::vector<T> read_raw(const std::filesystem::path& path, std::size_t count) {
   return out;
 }
 
-// Mémoire d'appareil le temps d'une mesure.
+// Device memory for the time of a measurement.
 struct Device {
   void* p = nullptr;
   explicit Device(std::size_t bytes) {
@@ -112,7 +112,7 @@ struct Device {
   }
 };
 
-// Une entrée de --check : DOSSIER/banc.txt, une ligne « échelle couche jetons préfixe ».
+// A --check input: FOLDER/banc.txt, one line "scale layer tokens prefix".
 struct Case {
   int scale = 0;
   int layer = 0;
@@ -131,7 +131,7 @@ std::vector<Case> read_cases(const std::filesystem::path& dir) {
   return out;
 }
 
-// PSNR de y (FP16) contre ref, sur la crête de la référence.
+// PSNR of y (FP16) against ref, on the reference's peak.
 double psnr(const std::vector<std::uint16_t>& y, const std::vector<float>& ref) {
   double se = 0.0, peak = 0.0;
   for (std::size_t i = 0; i < y.size(); ++i) {
@@ -143,8 +143,8 @@ double psnr(const std::vector<std::uint16_t>& y, const std::vector<float>& ref) 
   return mse > 0.0 ? 10.0 * std::log10(peak * peak / mse) : 999.0;
 }
 
-// La sortie de la carte contre l'émulation du noyau (valeurs à plus d'un ulp FP16, plus grand écart) et
-// contre le graphe FP32 (PSNR, face à celui de l'émulation). Rend vrai si l'entrée est tenue.
+// The card's output against the kernel's emulation (values more than one FP16 ulp apart, largest difference)
+// and against the FP32 graph (PSNR, compared with the emulation's). Returns true if the input holds.
 bool compare(const Case& c, const std::vector<std::uint16_t>& got, const std::vector<float>& ref,
              const std::vector<std::uint16_t>& emulated) {
   const auto ordered = [](std::uint16_t h) {
@@ -199,7 +199,7 @@ bool check(const cu::GmflowMlpNet& net, const std::filesystem::path& dir) {
   return all;
 }
 
-// Médiane et minimum d'un lancement de tokens jetons (graphe CUDA rejoué, un rejeu entre deux événements).
+// Median and minimum of a launch of tokens tokens (CUDA graph replayed, one replay between two events).
 bool time_one(const cu::GmflowMlpNet& net, int layer, long tokens, int iterations, int hidden) {
   const auto n = static_cast<std::size_t>(tokens) * kChannels;
   std::vector<std::uint16_t> host(n);

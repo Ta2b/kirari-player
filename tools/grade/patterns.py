@@ -94,8 +94,8 @@ def hdr_frame(width, height, kind, amount, nits):
     if kind == "window":
         fill(*window_rect(width, height, amount), limited10(pq_encode(nits)))
     else:
-        # Le cadre : l'image entière à 1 000 nits moins un trou centré de (1 − amount) de l'aire, puis le gris
-        # au centre sur 10 % de l'aire.
+        # The frame: the whole image at 1,000 nits minus a centred hole of (1 − amount) of the area, then the
+        # grey in the centre over 10 % of the area.
         if amount > 0:
             fill(0, 0, width, height, limited10(pq_encode(1000.0)))
             fill(*window_rect(width, height, 1.0 - amount), black)

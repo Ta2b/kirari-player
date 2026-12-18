@@ -20,7 +20,7 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 REGISTRY = "src/app/play/player/trial_options.h"
 SETTINGS = "src/chain/plan/chain_settings.h"
-NOT_TRIALS: set[str] = set()  # aucun aujourd'hui (« Enhance local glows » est retiré)
+NOT_TRIALS: set[str] = set()  # none today ("Enhance local glows" is removed)
 BENCH_ENV = re.compile(r'getenv\("(KIRARI_AB_\w+)"\)')
 ENTRY = re.compile(r'\{"([^"]+)",\s*Trial::(\w+),\s*"([^"]*)",\s*"([^"]*)"\}')
 
@@ -32,7 +32,7 @@ def read(path):
 
 def experimental_fields(text):
     block = re.search(r"struct ExperimentalSettings \{(.*?)\n\};", text, re.S)
-    if block is None:  # la structure a quitté SETTINGS : le contrôle ne doit pas s'éteindre en silence
+    if block is None:  # the structure left SETTINGS: the check must not go silent
         sys.exit(f"::error::{SETTINGS} : struct ExperimentalSettings introuvable")
     return re.findall(r"^\s*bool (\w+) =", block.group(1), re.M)
 

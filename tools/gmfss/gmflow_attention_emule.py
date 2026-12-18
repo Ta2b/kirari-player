@@ -52,8 +52,8 @@ import torch
 DEPOT = Path(__file__).resolve().parents[2]
 VIDEO = DEPOT / "data/calibration/calibration.mkv"
 INSTANTS = (15.0, 39.0, 69.0, 99.0, 51.0, 81.0)
-LARGEUR, HAUTEUR = 1280, 768  # la paire : GMFlow sur 640 × 384
-BLOCS = (0, 1, 5)  # sans décalage, décalé, le dernier
+LARGEUR, HAUTEUR = 1280, 768  # the pair: GMFlow on 640 × 384
+BLOCS = (0, 1, 5)  # unshifted, shifted, the last one
 FP16_MAX = 65504.0
 LOG2E = 1.4426950408889634
 TUILE = 64
@@ -141,7 +141,7 @@ def couche_native(c: Couche, plan: Plan, src: torch.Tensor, cles: torch.Tensor, 
     """Une couche comme les noyaux : src, cles [lot, h · w, 128] (déjà au format de stockage) ; rend la sortie."""
     r = f16 if arrondi else (lambda x: x)
     lot = src.shape[0]
-    kv = torch.roll(cles, -(lot // 2), 0) if c.cross else cles  # le lot b lit (b + lot/2) mod lot
+    kv = torch.roll(cles, -(lot // 2), 0) if c.cross else cles  # batch b reads (b + batch/2) mod batch
     poids = r(c.qkv)
     q, k, v = (r(t @ poids[i * 128 : (i + 1) * 128].t()) for i, t in enumerate((src, kv, kv)))
     indices, regions = fenetres(h, w, s, c.decale)

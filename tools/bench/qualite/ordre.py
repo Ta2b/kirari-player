@@ -36,7 +36,8 @@ import sources  # noqa: E402
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 SPAN = "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
 RIFE = ("rife_v4.22_lite.onnx", "rife_v4.25.onnx")
-# Les tenseurs du flot final et du masque (src/app/play/engines/motion_model.cpp, kFlowTensors et kMaskTensor).
+# The tensors of the final flow and of the mask (src/app/play/engines/motion_model.cpp, kFlowTensors and
+# kMaskTensor).
 FLOW_TENSORS = ("/Add_7_output_0", "/Add_5_output_0")
 MASK_TENSOR = "/Sigmoid_output_0"
 WARP_DEPTH = 8
@@ -137,8 +138,8 @@ def run(args):
         motion = Motion(os.path.join(args.modeles, "rife", rife_file))
         for name, images in sources.scenes(plans, size, args.scenes):
             allure = name.split("-")[0]
-            truth = images[2]  # la vraie image du milieu, à la taille de sortie
-            a, mid, b = (sources.halve(images[i]) for i in (1, 2, 3))  # entrées k, k+2 ; vérité k+1
+            truth = images[2]  # the real middle frame, at the output size
+            a, mid, b = (sources.halve(images[i]) for i in (1, 2, 3))  # inputs k, k+2; truth k+1
             flow, mask = motion.flow_mask(a, b)
             span_a, span_b, span_mid = span.upscale(a), span.upscale(b), span.upscale(mid)
             made = {

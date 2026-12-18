@@ -6,7 +6,7 @@
 // The copy fixed by cmake/TomlFixes.cmake: <toml++-kirari/toml.hpp>, never <toml++/toml.hpp>, whose parser
 // has undefined behavior on a malformed file.
 #ifndef KIRARI_TOML_FIXED
-#error "inclure <toml++-kirari/toml.hpp>, la copie de toml++ corrigée par cmake/TomlFixes.cmake"
+#error "include <toml++-kirari/toml.hpp>, the copy of toml++ patched by cmake/TomlFixes.cmake"
 #endif
 
 // A version of toml++ that would read this file before its own definition of TOML_ASSUME would overwrite it

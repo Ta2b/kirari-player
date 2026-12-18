@@ -30,7 +30,7 @@ import sources  # noqa: E402
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 SPAN = "2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx"
 KR, KB = 0.2126, 0.0722  # BT.709
-# Le filtre de swscale et la place qu'on lui donne pour la chroma (rien : la sienne, au centre en largeur).
+# The swscale filter and the place it is given for the chroma (nothing: its own, centred horizontally).
 SWS = {"4:2:0 d'avant": "flags=bilinear",
        "4:2:0 spline": "flags=spline+accurate_rnd:out_h_chr_pos=0:out_v_chr_pos=128"}
 
@@ -104,7 +104,7 @@ def run(args):
     net = modeles.Network(os.path.join(args.modeles, "onnx", SPAN))
     rows = {}
     for plan in plans:
-        yuv = to_yuv10(sources.halve(plan))  # la source 4:4:4, en 960 × 540
+        yuv = to_yuv10(sources.halve(plan))  # the 4:4:4 source, at 960 × 540
         whole = to_rgb(*yuv.astype(np.float32))
         paths = {name: ingest_420(yuv[0], *swscale_420(yuv, scale)) for name, scale in SWS.items()}
         paths["4:4:4"] = whole

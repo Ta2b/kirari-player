@@ -12,12 +12,12 @@ compile_commands.json
 /models/
 /goldens/
 
-# Python : caches de bytecode des scripts de tools/
+# Python: bytecode caches of the tools/ scripts
 __pycache__/
 *.pyc
-# Paquets téléchargés (pip download, sources de dépendances) : jamais dans l'arbre.
+# Downloaded packages (pip download, dependency sources): never in the tree.
 *.whl
 /*.tar.gz
 
-# Les préréglages locaux d'une machine (chemins, SDK) ne se commitent pas.
+# A machine's local presets (paths, SDK) are not committed.
 CMakeUserPresets.json

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# La campagne libFuzzer (veille.yml, tâche fuzz) lance toutes les cibles de tests/fuzz (C28-01) : les fonctions de
-# fuzz_targets.h sont exactement celles que fuzz-targets.py extrait de CMakeLists.txt, et chacune a son corpus.
-# Une cible oubliée de la campagne n'était fuzzée que par le rejeu court de ctest.
+# The libFuzzer campaign (veille.yml, fuzz job) runs all tests/fuzz targets: the functions of fuzz_targets.h
+# are exactly those fuzz-targets.py extracts from CMakeLists.txt, and each one has its corpus. A target
+# missing from the campaign was only fuzzed by ctest's short replay.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 extracted="$(python3 -I tools/ci/fuzz-targets.py | sort)"

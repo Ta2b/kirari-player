@@ -16,7 +16,7 @@ import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
-# Les cas cachés voulus à la main : des bancs qui impriment des temps, des mesures sans seuil.
+# The cases hidden on purpose: benches that print times, measurements without a threshold.
 MANUAL = {
     ("backend_cuda", "bench"): "banc du backend CUDA, des temps à lire",
     ("backend_cuda", "banc_croise"): "banc croisé Vulkan contre CUDA à la même charge, des temps à lire",
@@ -68,7 +68,7 @@ def registered_in(cmake_path):
     text = strip_cmake_comments(read(cmake_path))
     names = set()
     for call in HARDWARE.finditer(text):
-        names.update(call.group(1).split()[3:])  # cible, étiquette, délai, puis les groupes
+        names.update(call.group(1).split()[3:])  # target, label, timeout, then the groups
     for spec in ADD_TEST.findall(text):
         names.update(name for _, name in TAG.findall(spec))
     return names
@@ -105,7 +105,7 @@ def main():
             errors.append(f"tests/unit/{module}/CMakeLists.txt : le groupe « {name} » n'a aucun TEST_CASE")
     for module, name in sorted(set(MANUAL) - seen_manual):
         if not os.path.isdir(os.path.join(ROOT, "tests", "unit", module)):
-            continue  # le module entier est parti (ou un dépôt d'essai de test-ci-scripts.sh)
+            continue  # the whole module is gone (or a trial repository of test-ci-scripts.sh)
         errors.append(f"MANUAL : [.{name}] n'existe plus dans tests/unit/{module}, l'entrée est à retirer")
     for error in errors:
         print(f"::error::{error}", file=sys.stderr)

@@ -27,7 +27,7 @@ import statistics
 import subprocess
 import sys
 
-STATS_COLUMNS = 14  # tools/bench/banc_resume.py : COLUMNS
+STATS_COLUMNS = 14  # tools/bench/banc_resume.py: COLUMNS
 SPAN_PERFORMANCE = "2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
 ARTCNN = "2x_ArtCNN_C4F32_rgb_fp16.onnx"
 
@@ -129,7 +129,7 @@ def schedule(plays, tours):
 def timing(args, plays):
     rows = {name: [] for name, _ in plays}
     for round_, name, options in schedule(plays, args.tours):
-        # Économe joue la source telle quelle ; les autres travaillent à la hauteur d'Économe.
+        # Economy plays the source as is; the others work at Economy's height.
         height = "--work-height=0" if name == "econome" else f"--work-height={args.hauteur}"
         base = os.path.join(args.sortie, "temps", f"{name}-{round_}")
         command = [args.kirari, "play", args.video, f"--start={args.debut}", f"--seconds={args.secondes}",
@@ -166,7 +166,7 @@ def quality(args, plays):
     folder = os.path.join(args.sortie, "qualite")
     os.makedirs(folder, exist_ok=True)
     reference = os.path.join(folder, "reference.mkv")
-    # Le plan d'origine en 1080p, sans perte : la vérité.
+    # The original shot in 1080p, lossless: the ground truth.
     run([args.ffmpeg, "-y", "-ss", str(args.debut), "-t", str(args.plan), "-i", args.video, "-an", "-sn",
          "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "ffv1", "-pix_fmt", "yuv420p10le", reference])
     rows = {}
@@ -174,8 +174,8 @@ def quality(args, plays):
         out = os.path.join(folder, f"{name}.mkv")
         if os.path.exists(out):
             os.remove(out)
-        # Le lecteur réduit à 540 lignes (le travail d'Économe sur un écran 1080p), agrandit ×2 (sauf Économe),
-        # exporte.
+        # The player scales down to 540 lines (Economy's work on a 1080p screen), upscales ×2 (except
+        # Economy), exports.
         command = [args.kirari, "play", reference, "--mute", "--no-resume", "--rife=0", "--window=960x540",
                    f"--data-dir={os.path.join(args.sortie, 'donnees')}", f"--keys=0.5:export-lossless={out}",
                    "--seconds=1", "--work-height=540", *options, *args.option]

@@ -1,43 +1,41 @@
-# Suppressions de LeakSanitizer : des fuites de bibliothèques tierces seulement, chacune
-# justifiée. Lu par les préréglages de test ASan (CMakePresets.json, LSAN_OPTIONS).
+# LeakSanitizer suppressions: leaks of third-party libraries only, each justified. Read by the ASan test
+# presets (CMakePresets.json, LSAN_OPTIONS).
 #
-# Ces préréglages posent aussi VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING=1 : le chargeur Vulkan
-# décharge sinon pilote et couches à la destruction de la dernière VkInstance, et leurs globaux
-# encore alloués deviennent des fuites « <unknown module> » qu'aucune ligne ne peut nommer. Cas
-# vu en CI : sur un CPU AMD Zen (les runners GitHub), Mesa alloue une fois par processus le masque
-# d'affinité de son cache L3 (128 octets, util_cpu_caps.L3_affinity_mask, src/util/u_cpu_detect.c,
-# jamais libéré) ; lavapipe déchargé, 111 tests échouaient, sur un CPU Intel aucun. Gardés
-# chargés, ces globaux restent atteignables et leurs vraies fuites gardent un nom de module.
+# These presets also set VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING=1: otherwise the Vulkan loader unloads
+# drivers and layers when the last VkInstance is destroyed, and their globals still allocated become "<unknown
+# module>" leaks that no line can name. Case seen in CI: on an AMD Zen CPU (GitHub's runners), Mesa allocates
+# once per process the affinity mask of its L3 cache (128 bytes, util_cpu_caps.L3_affinity_mask,
+# src/util/u_cpu_detect.c, never freed); with lavapipe unloaded, 111 tests failed, none on an Intel CPU. Kept
+# loaded, these globals stay reachable and their real leaks keep a module name.
 #
-# libdbus : SDL3 ouvre D-Bus dès SDL_InitSubSystem (SDL_DBus_Init) ; le tampon de lecture
-# de la connexion reste à libdbus jusqu'à la fin du processus, même après SDL_Quit avec
-# SDL_HINT_SHUTDOWN_DBUS_ON_QUIT (essayé dans les tests audio : la fuite demeure).
+# libdbus: SDL3 opens D-Bus as early as SDL_InitSubSystem (SDL_DBus_Init); the connection's read buffer stays
+# with libdbus until the end of the process, even after SDL_Quit with SDL_HINT_SHUTDOWN_DBUS_ON_QUIT (tried in
+# the audio tests: the leak remains).
 leak:libdbus-1.so
 #
-# Pilote NVIDIA : libcuda (cuInit, NVDEC, NVENC) et l'ICD Vulkan gardent des allocations
-# internes jusqu'à la fin du processus. media ne décharge jamais libcuda après cuInit
-# (media/cuda_driver.h) : elle reste nommée à la sortie et sa ligne s'applique ; celles de
-# l'ICD aussi, que le chargeur Vulkan garde maintenant (ci-dessus). Quand FFmpeg décharge
-# libnvidia-encode ou libnvcuvid, leurs fuites deviennent « <unknown module> », qu'aucune ligne
-# ne couvre : sur une RTX, les tests NVDEC et [vulkan] de media tournent sous ASan avec
-# detect_leaks=0 (commandes en tête de tests/unit/media/gpu_decode_test.cpp), et leurs fuites se
-# vérifient sur lavapipe (la CI). Les [vulkan] pourraient s'en passer : à valider sur le PC.
+# NVIDIA driver: libcuda (cuInit, NVDEC, NVENC) and the Vulkan ICD keep internal allocations until the end of
+# the process. media never unloads libcuda after cuInit (media/cuda_driver.h): it stays named at exit and its
+# line applies; so do the ICD's, which the Vulkan loader now keeps (above). When FFmpeg unloads
+# libnvidia-encode or libnvcuvid, their leaks become "<unknown module>", which no line covers: on an RTX,
+# media's NVDEC and [vulkan] tests run under ASan with detect_leaks=0 (commands at the top of
+# tests/unit/media/gpu_decode_test.cpp), and their leaks are checked on lavapipe (CI). The [vulkan] ones might
+# do without it: to be validated on the PC.
 leak:libcuda.so
 leak:libnvidia-glcore.so
 leak:libnvidia-glsi.so
 leak:libnvidia-gpucomp.so
 #
-# Lecteur entier sous ASan (ci.yml, étendue complète), fuites des bibliothèques du système :
-# - fontconfig : FcInit (app/play/ui/ui_fonts.cpp, system_font) charge la configuration par défaut, gardée tout le
-#   processus ; FcFini n'est pas appelé exprès, libass s'en sert jusqu'à la fin. Les tampons d'expat qu'elle
-#   garde sont les siens.
-# - libX11 : _Xutf8TextListToTextProperty, appelé par SDL_X11_SetWindowTitle, garde quelques octets par titre
-#   (tests e2e sous xvfb).
-# - ALSA : la détection des appareils de SDL (ALSA_DetectDevices) passe par libasound et ses greffons, déchargés
-#   avant la fin : leurs allocations n'ont plus de nom de module, d'où la ligne sur l'appelant.
-# - SDL3 : deux allocations internes de 88 octets (SDL_realloc_REAL), dont la pile s'arrête dans libSDL3 (construite
-#   sans pointeurs de cadre). Une fuite de notre code qui passerait par SDL_realloc garderait nos cadres au-dessus
-#   et resterait visible sur Windows et sous tsan.
+# Whole player under ASan (ci.yml, full scope), leaks of system libraries:
+# - fontconfig: FcInit (app/play/ui/ui_fonts.cpp, system_font) loads the default configuration, kept for the
+#   whole process; FcFini is not called on purpose, libass uses it until the end. The expat buffers it keeps
+#   are its own.
+# - libX11: _Xutf8TextListToTextProperty, called by SDL_X11_SetWindowTitle, keeps a few bytes per title (e2e
+#   tests under xvfb).
+# - ALSA: SDL's device detection (ALSA_DetectDevices) goes through libasound and its plugins, unloaded before
+#   the end: their allocations no longer have a module name, hence the line on the caller.
+# - SDL3: two internal allocations of 88 bytes (SDL_realloc_REAL), whose stack stops in libSDL3 (built without
+#   frame pointers). A leak of our code going through SDL_realloc would keep our frames above and stay visible
+#   on Windows and under tsan.
 leak:libfontconfig.so
 leak:_Xutf8TextListToTextProperty
 leak:ALSA_DetectDevices

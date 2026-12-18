@@ -20,7 +20,7 @@ def main() -> int:
     with open(changed_path, encoding="utf-8") as f:
         changed = {line.strip() for line in f if line.strip()}
 
-    # Qui inclut quoi : pour chaque fichier, les fichiers suivis qu'il inclut.
+    # Who includes what: for each file, the tracked files it includes.
     known = set(tracked)
     includers: dict[str, set[str]] = {}
     for path in tracked:
@@ -36,7 +36,7 @@ def main() -> int:
                     includers.setdefault(candidate, set()).add(path)
                     break
 
-    # Les en-têtes changés, puis tout ce qui les inclut, de proche en proche.
+    # The changed headers, then everything that includes them, step by step.
     reached = {f for f in changed if f in known}
     todo = [f for f in reached if f.endswith(HEADER_EXT)]
     while todo:

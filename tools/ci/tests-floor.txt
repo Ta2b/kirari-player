@@ -1,8 +1,8 @@
-# Plancher du nombre de cas par rapport JUnit, par tâche (check-skips.sh, B40-09) : un rapport plus court est une
-# cible absente ou un filtre qui a tout retiré, pas un succès. À 95 % du compte réel relevé dans les journaux de la
-# CI (le compte monte quand on ajoute des tests, jamais l'inverse ; check-skips.sh dit quand un plancher passe sous
-# 95 %) : lavapipe 2439 cas, windows environ 1970, tsan-pr environ 210. Les autres tâches gardent leur ancien
-# plancher, faute de relevé récent : asan-ubsan, tsan et Arch lancent le lecteur entier, core-tsan un sous-ensemble.
+# Floor of the number of cases per JUnit report, per job (check-skips.sh): a shorter report is a missing
+# target or a filter that removed everything, not a success. At 95 % of the actual count read in the CI logs
+# (the count goes up when tests are added, never the reverse; check-skips.sh says when a floor falls below 95
+# %): lavapipe 2439 cases, windows about 1970, tsan-pr about 210. The other jobs keep their old floor, for
+# lack of a recent count: asan-ubsan, tsan and Arch run the whole player, core-tsan a subset.
 lavapipe 2310
 asan-ubsan 1795
 tsan 1795

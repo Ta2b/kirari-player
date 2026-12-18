@@ -1,7 +1,7 @@
-// Référence de la carte de la scène (kernels/spec/scene_flow.h). scene_luma et scene_tile_sums fixent le
-// contrat du port CUDA (gpu/nvidia/scene_flow_kernels.cu) et ne servent qu'aux tests ; scene_motion_of
-// est du code du lecteur, comme frame_stats_of : il tire la carte des sommes du noyau, avec l'historique des
-// classes que le lecteur garde d'une paire à la suivante.
+// Reference of the scene map (kernels/spec/scene_flow.h). scene_luma and scene_tile_sums set the contract of
+// the CUDA port (gpu/nvidia/scene_flow_kernels.cu) and only serve the tests; scene_motion_of is player code,
+// like frame_stats_of: it draws the map from the kernel's sums, with the class history the player keeps from
+// one pair to the next.
 #pragma once
 
 #include <array>
@@ -14,33 +14,33 @@
 
 namespace kirari::kernels::ref {
 
-// La luma 8 bits du flux : W / d × H / d codes. DimensionOutOfRange si l'image du flux est sous
+// The flow's 8-bit luma: W / d × H / d codes. DimensionOutOfRange if the flow image is below
 // kSceneFlowMinSide.
 Result<Plane<std::uint8_t>> scene_luma(const RgbImage& rgb, int divisor);
 
-// Un vecteur de NVOF, en S10.5 (1/32 de pixel du flux), et son coût.
+// An NVOF vector, in S10.5 (1/32 of a flow pixel), and its cost.
 struct FlowVector {
   std::int16_t x = 0;
   std::int16_t y = 0;
 };
-// Les sommes par tuile. flow et cost : scene_flow_cells(largeur) × scene_flow_cells(hauteur) ; a et b de même
-// taille. DimensionOutOfRange sinon.
+// The per-tile sums. flow and cost: scene_flow_cells(width) × scene_flow_cells(height); a and b of the same
+// size. DimensionOutOfRange otherwise.
 Result<SceneFlowTiles> scene_tile_sums(const Plane<std::uint8_t>& a, const Plane<std::uint8_t>& b,
                                        const Plane<FlowVector>& flow, const Plane<std::uint8_t>& cost,
                                        int divisor);
 
-// Les classes des paires précédentes, par tuile : la classe tenue et la dernière vue. Une tuile ne change
-// de classe que vue deux paires de suite (sinon tous les clients clignotent) ; entre les deux, la classe
-// tenue reste, sous la confiance sûre des clients (scene::kContradicted). Une paire où la tuile ne change pas
-// sous une caméra tenue ne compte pas : un dessin tenu (image doublée d'une animation en deux ou en trois)
-// garde sa classe, un effet au plus scene::kEffectIdlePairs paires (idle les compte). Vide, ou d'une autre
-// grille : la paire part de ses propres classes.
+// The classes of the previous pairs, per tile: the held class and the last one seen. A tile only changes
+// class once seen two pairs in a row (otherwise every client flickers); in between, the held class stays,
+// below the clients' safe confidence (scene::kContradicted). A pair where the tile does not change under a
+// held camera does not count: a held drawing (a doubled frame of an animation on twos or threes) keeps its
+// class, an effect at most scene::kEffectIdlePairs pairs (idle counts them). Empty, or from another grid: the
+// pair starts from its own classes.
 struct SceneHistory {
   int cols = 0;
   int rows = 0;
   std::vector<SceneClass> held;
   std::vector<SceneClass> seen;
-  std::vector<std::uint8_t> idle;  // paires de suite où la tuile n'a pas compté
+  std::vector<std::uint8_t> idle;  // pairs in a row where the tile did not count
   void clear() {
     cols = 0;
     rows = 0;
@@ -50,36 +50,37 @@ struct SceneHistory {
   }
 };
 
-// La caméra d'une paire, ajustée sur les vecteurs moyens des tuiles (la méthode du banc 2.1 : départ sur la
-// translation médiane, kFitRounds tours de moindres carrés pondérés par le coût, rejet au-delà de 3 écarts
-// médians bornés entre kFitBoundLow et kFitBoundHigh pixels à 720p), puis, si le backend sait, affinée par
-// Lucas-Kanade sur les lumas (spec/scene_camera.h, ref::scene_camera_apply).
+// A pair's camera, fitted on the tiles' mean vectors (the flow bench's method: start on the median
+// translation, kFitRounds rounds of least squares weighted by the cost, rejection beyond 3 median deviations
+// bounded between kFitBoundLow and kFitBoundHigh pixels at 720p), then, if the backend can, refined by
+// Lucas-Kanade on the lumas (spec/scene_camera.h, ref::scene_camera_apply).
 struct SceneCamera {
   bool fit = false;
-  std::array<double, 6> model{};  // déplacement en coordonnées réduites (spec/scene_camera.h), pixels du flux
-  double residual = 0.0;          // écart moyen pondéré des vecteurs des tuiles gardées au modèle, du flux
-  std::vector<std::uint8_t> decor;  // cols × rows, 1 : tuile gardée par l'ajustement
-  int decor_pixels = 0;             // leurs pixels du flux
-  bool refined = false;             // affinée par Lucas-Kanade (au moins un pas)
-  double check = -1.0;              // écart mesuré sur l'image, pixels du flux ; négatif : pas mesuré
-  int check_tiles = 0;              // tuiles de cette mesure
-  // Par tuile, cols × rows : l'écart après la caméra mesuré sur l'image (spec/scene_camera.h), dont
-  // scene_motion_of sépare le dessin du décor. Vide sans affinage relu.
+  std::array<double, 6> model{};    // displacement in reduced coordinates (spec/scene_camera.h), flow pixels
+  double residual = 0.0;            // weighted mean difference of the vectors of the tiles kept to the model,
+                                    // in flow units
+  std::vector<std::uint8_t> decor;  // cols × rows, 1: tile kept by the fit
+  int decor_pixels = 0;             // their flow pixels
+  bool refined = false;             // refined by Lucas-Kanade (at least one step)
+  double check = -1.0;              // difference measured on the image, flow pixels; negative: not measured
+  int check_tiles = 0;              // tiles of this measurement
+  // Per tile, cols × rows: the difference after the camera measured on the image (spec/scene_camera.h), from
+  // which scene_motion_of separates the drawing from the background. Empty without a refinement read back.
   std::vector<SceneTileCheck> checks;
 };
 
-// La caméra des vecteurs de NVOF, avant l'affinage ; pas ajustée sur une coupe probable.
+// The camera of the NVOF vectors, before the refinement; not fitted on a likely cut.
 SceneCamera scene_camera_of(const SceneFlowTiles& tiles);
 
-// La carte d'une paire, avec sa caméra (scene_camera_of, affinée ou non). history est mis à jour ; il est
-// vidé sur une coupe probable, dont les tuiles sont toutes incertaines (spec/scene_flow.h, cut_likely).
+// A pair's map, with its camera (scene_camera_of, refined or not). history is updated; it is cleared on a
+// likely cut, whose tiles are all uncertain (spec/scene_flow.h, cut_likely).
 SceneMotion scene_motion_of(const SceneFlowTiles& tiles, SceneHistory& history, const SceneCamera& camera);
-// Sans affinage : scene_motion_of(tiles, history, scene_camera_of(tiles)).
+// Without refinement: scene_motion_of(tiles, history, scene_camera_of(tiles)).
 SceneMotion scene_motion_of(const SceneFlowTiles& tiles, SceneHistory& history);
-// Une paire qui enjambe une coupe ne relie rien : ses classes ne diraient rien de l'un ou l'autre plan (243
-// « effets » sur la coupe de 16:17 de Re:Zero, que le masque des éclats posait sur le plan suivant). Toutes
-// ses tuiles deviennent incertaines et changées, sans caméra, cut_likely vrai. scene_motion_of le fait sur
-// une coupe probable ; le lecteur, sur une coupe qu'il a mesurée (SceneMap::cut).
+// A pair that straddles a cut links nothing: its classes would say nothing of either shot (243 "effects" on
+// the cut at 16:17 of a reference episode, which the flash mask put on the next shot). All its tiles become
+// uncertain and changed, without a camera, cut_likely true. scene_motion_of does it on a likely cut; the
+// player, on a cut it measured (SceneMap::cut).
 void mark_cut(SceneMotion& motion);
 
 }  // namespace kirari::kernels::ref

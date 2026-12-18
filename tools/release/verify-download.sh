@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Vérifie une archive téléchargée contre le manifeste signé de sa release (P7.1, signature gratuite des
-# archives) : la signature Ed25519 de manifest.toml pour la clé publique du lecteur, puis le SHA-256 et la
-# taille de l'archive tels que le manifeste les donne. Ne demande qu'openssl et sha256sum (ou shasum).
+# Checks a downloaded archive against its release's signed manifest: the Ed25519 signature of manifest.toml
+# for the player's public key, then the archive's SHA-256 and size as the manifest gives them. Only needs
+# openssl and sha256sum (or shasum).
 #
 #   tools/release/verify-download.sh manifest.toml manifest.toml.sig kirari-linux-x64.tar.gz
 #
-# KIRARI_UPDATE_PUBKEY : la clé publique en hexadécimal (64 caractères) ; par défaut celle des releases
-# (docs/verifying-releases.md). Sortie 0 si tout concorde, 1 sinon.
+# KIRARI_UPDATE_PUBKEY: the public key in hexadecimal (64 characters); by default the releases'
+# (docs/verifying-releases.md). Exit 0 if everything matches, 1 otherwise.
 set -euo pipefail
 
 [ $# -eq 3 ] || { sed -n '2,10p' "$0"; exit 2; }
@@ -16,8 +16,8 @@ pub=${KIRARI_UPDATE_PUBKEY:-c09703350d91e8a6ebdb815bf27ec8b662e301c954aed52568da
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# SubjectPublicKeyInfo d'une clé Ed25519 : 12 octets d'en-tête fixes, puis les 32 octets de la clé.
-# Hexadécimal vers octets sans xxd (absent d'une installation minimale) : \xHH lu par printf.
+# SubjectPublicKeyInfo of an Ed25519 key: 12 fixed header bytes, then the 32 bytes of the key. Hexadecimal to
+# bytes without xxd (missing from a minimal installation): \xHH read by printf.
 unhex() { printf '%b' "$(tr -d ' \n' | sed 's/../\\x&/g')"; }
 printf '302a300506032b6570032100%s' "$pub" | unhex > "$work/pub.der"
 unhex < "$sig" > "$work/sig.bin"
@@ -28,7 +28,7 @@ if ! openssl pkeyutl -verify -pubin -inkey "$work/pub.der" -keyform DER -rawin -
 fi
 
 name=$(basename "$archive")
-# La section du manifeste dont l'adresse finit par le nom de l'archive.
+# The manifest section whose address ends with the archive's name.
 read -r want_sha want_size < <(awk -v name="$name" '
   /^\[/ { url = ""; sha = ""; size = "" }
   /^url = / { url = $3; gsub(/"/, "", url) }

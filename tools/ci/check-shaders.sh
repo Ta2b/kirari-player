@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Chaque shader de src/kernels/glsl compile en SPIR-V et passe spirv-val, avec les options de
-# cmake/KirariSpirv.cmake (la version Vulkan minimale du lecteur, -Werror), dans sa variante float16
-# (KIRARI_TENSOR_F16) quand il lit des tenseurs (il inclut tensor.glsl, la liste tensor_shaders de
-# src/gpu/vulkan/compute).
-# L'en-tête des constantes vient du même programme que la construction (src/kernels/glsl_main.cpp),
-# compilé ici seul : la tâche « règles » de la CI n'a ni dépendance ni configuration CMake.
+# Each shader of src/kernels/glsl compiles to SPIR-V and passes spirv-val, with the options of
+# cmake/KirariSpirv.cmake (the player's minimum Vulkan version, -Werror), in its float16 variant
+# (KIRARI_TENSOR_F16) when it reads tensors (it includes tensor.glsl, the tensor_shaders list of
+# src/gpu/vulkan/compute). The constants header comes from the same program as the build
+# (src/kernels/glsl_main.cpp), compiled here alone: CI's "rules" job has neither dependencies nor a CMake
+# configuration.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-# La cible : kMinApiVersion, comme cmake/KirariSpirv.cmake.
+# The target: kMinApiVersion, like cmake/KirariSpirv.cmake.
 minor="$(sed -nE 's/.*kMinApiVersion = VK_API_VERSION_1_([0-9]+);.*/\1/p' "$root/src/gpu/vulkan/compute/vulkan.h")"
 if [[ -z "$minor" ]]; then
   echo "::error file=src/gpu/vulkan/compute/vulkan.h::kMinApiVersion introuvable"
@@ -29,7 +29,7 @@ for shader in "$root"/src/kernels/glsl/*.comp; do
   if grep -q '"tensor.glsl"' "$shader"; then variants=("" "-DKIRARI_TENSOR_F16"); fi
   for define in "${variants[@]}"; do
     spv="$work/$name${define:+_f16}.spv"
-    # shellcheck disable=SC2086  # un seul mot, vide ou -D
+    # shellcheck disable=SC2086  # a single word, empty or -D
     if ! glslc --target-env="$target_env" -Werror -I "$work" -I "$root/src/kernels/glsl" $define -o "$spv" "$shader"; then
       echo "::error file=src/kernels/glsl/$name.comp::ne compile pas${define:+ en float16}"
       status=1

@@ -55,7 +55,7 @@ constexpr std::uint32_t kBitwiseOr = 197;
 constexpr std::uint32_t kBitwiseAnd = 199;
 
 struct Module {
-  std::map<std::uint32_t, std::vector<std::uint32_t>> defs;  // identifiant → son instruction
+  std::map<std::uint32_t, std::vector<std::uint32_t>> defs;  // identifier → its instruction
   std::map<std::uint32_t, std::uint32_t> spec_ids;           // constante → SpecId
   std::vector<std::uint32_t> shared;                         // pointer types of the Workgroup variables
 };

@@ -28,7 +28,7 @@ import torch
 import torch.nn.functional as F
 from onnx import numpy_helper
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I : le dossier du script n'y est pas
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I: the script's folder is not on the path
 from gmfss_graph import fusion_names, splat_all  # noqa: E402
 
 
@@ -145,7 +145,7 @@ def main():
     session = ort.InferenceSession(extended.SerializeToString(), providers=["CPUExecutionProvider"])
     names = [o.name for o in session.get_outputs()]
 
-    # Le morceau de TensorRT : extrait par noms, il doit rendre les mêmes tenseurs que la paire.
+    # The TensorRT chunk: extracted by names, it must give the same tensors as the pair.
     cut = Path(args.pair).with_name("emul_pair_flow.onnx")
     inferred = onnx.shape_inference.infer_shapes(onnx.load(str(args.pair)))
     piece = onnx.utils.Extractor(inferred).extract_model(["frames"], [metric_input, *flows, "half0", "half1"])
@@ -186,7 +186,7 @@ def main():
             print(f"  {name:12s} {tuple(r.shape)} crête {peak:7.3f} PSNR {p:6.1f} dB, écart max {gap:.2e}")
             worst[name] = min(worst.get(name, float("inf")), p)
 
-        # De bout en bout : splats et fusion (ONNX) sur la paire native, contre la paire entière.
+        # End to end: splats and fusion (ONNX) on the native pair, against the whole pair.
         for t in (0.25, 0.5):
             images = []
             for outputs in (ref, {**ref, **{k: v.half().numpy() for k, v in native.items()}}):

@@ -1,10 +1,10 @@
 name: Qualité
 
-# Le banc de qualité des réseaux livrés (tools/bench/qualite, docs/bancs.md), sans carte graphique : chaque
-# graphe FP16 contre sa référence FP32 et contre la vraie image, sous ONNX Runtime. Il échoue quand un réseau passe
-# sous un seuil de tools/bench/qualite/seuils.json. À la main seulement, comme ci.yml (son en-tête dit pourquoi) :
-# à lancer quand le banc, un script de modèles ou la liste des modèles livrés change, et avant une release (un
-# modèle publié sous le même nom se verrait).
+# The quality bench of the shipped networks (tools/bench/qualite), without a graphics card: each FP16 graph
+# against its FP32 reference and against the real image, under ONNX Runtime. It fails when a network goes
+# below a threshold of tools/bench/qualite/seuils.json. By hand only, like ci.yml (its header says why): to
+# run when the bench, a model script or the list of shipped models changes, and before a release (a model
+# published under the same name would show).
 on:
   workflow_dispatch:
 
@@ -34,7 +34,7 @@ jobs:
       - name: Tests des tables pré-réglées Vulkan
         run: python -I tools/vk/test_presets_from_cache.py
       - name: Auto-tests des outils (bancs, grade, portes HDR)
-        # C46-16 : seul petits_gpu tournait (rules.yml) ; les autres auto-tests ne tournaient nulle part.
+        # Only petits_gpu ran (rules.yml); the other self-tests ran nowhere.
         run: |
           python -I tools/bench/banc_resume.py --selftest
           python -I tools/bench/banc_leger_resume.py --selftest

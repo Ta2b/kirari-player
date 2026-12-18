@@ -22,8 +22,8 @@ from banc_resume import read_stats, summarize, visible_stats  # noqa: E402
 
 PASS = re.compile(r"extrait(\d+)-tour(\d+)-([a-z0-9-]+)\.tsv$")
 VULKAN = re.compile(r"de la première estampille à la dernière : ([0-9.]+) ms")
-# La variante INT8 prise (src/app/play/live/chain_setup.cpp, usable_variant) : son fichier et ses mesures ; un refus
-# écrit sa raison à la place.
+# The INT8 variant taken (src/app/play/live/chain_setup.cpp, usable_variant): its file and its measurements; a
+# refusal writes its reason instead.
 INT8 = re.compile(r"SPAN INT8 : \S+-int8-[0-9a-f]{16}\.onnx \(")
 
 
@@ -138,7 +138,7 @@ def selftest():
         assert "artcnn-c4f16" in text and " 3.50 " in text, text
         assert "TensorRT : rôle upscale 5.00" in text, text
         assert "INT8 absent du journal" in text, text
-        assert " 41.67 " in text, text  # 41,667 ms entre deux images neuves
+        assert " 41.67 " in text, text  # 41.667 ms between two new frames
     print("OK")
 
 

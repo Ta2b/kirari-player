@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Dépendances du lecteur sur macOS (Apple Silicon), dans un préfixe local : les bibliothèques
-# système de Homebrew (MoltenVK, chargeur Vulkan, shaderc, dav1d, freetype…), puis celles dont
-# le lecteur fixe la version (FFmpeg, SDL3, libplacebo, libass…), construites depuis
-# leurs dépôts aux mêmes références que linux-from-source.sh.
+# The player's dependencies on macOS (Apple Silicon), in a local prefix: Homebrew's system libraries
+# (MoltenVK, Vulkan loader, shaderc, dav1d, freetype…), then those whose version the player pins (FFmpeg,
+# SDL3, libplacebo, libass…), built from their repositories at the same references as linux-from-source.sh.
 #
-#   tools/deps/macos-from-source.sh [--locked] <prefixe> [dossier-de-travail]
-#   KIRARI_DEPS_PREFIX=<prefixe> cmake --preset macos-release
+#   tools/deps/macos-from-source.sh [--locked] <prefix> [work-folder]
+#   KIRARI_DEPS_PREFIX=<prefix> cmake --preset macos-release
 set -euo pipefail
 
 LOCKED=0
@@ -15,14 +14,13 @@ WORK="${2:-$PREFIX/../kirari-deps-src}"
 JOBS="$(sysctl -n hw.ncpu)"
 mkdir -p "$PREFIX" "$WORK"
 WORK="$(cd "$WORK" && pwd)"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # le dépôt : ports/ et ses correctifs
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # the repository: ports/ and its patches
 
-# Outils de construction, puis les bibliothèques que le paquet recopie (dylibbundler). Homebrew ne
-# sert qu'une version de chaque formule : celles du paquet sont relevées dans BREW_LOCK et
-# comparées après l'installation (P1.25). --locked (release-macos.yml) refuse un écart ; sans lui,
-# un écart s'affiche seulement, la CI reste verte jusqu'à la mise à jour du relevé. Homebrew vérifie
-# lui-même l'empreinte de chaque bouteille. MoltenVK et le chargeur Vulkan ne viennent plus de
-# Homebrew : version et empreinte fixées plus bas.
+# Build tools, then the libraries the package copies (dylibbundler). Homebrew only serves one version of each
+# formula: the package's are recorded in BREW_LOCK and compared after installation. --locked
+# (release-macos.yml) refuses a drift; without it, a drift is only shown, CI stays green until the record is
+# updated. Homebrew checks each bottle's hash itself. MoltenVK and the Vulkan loader no longer come from
+# Homebrew: version and hash pinned below.
 BREW_TOOLS=(ninja meson pkgconf nasm autoconf automake libtool cmake)
 BREW_LOCK=(
   "shaderc 2026.4" "glslang 16.6.0" "spirv-tools 1.4.363.0" "dav1d 1.5.4" "little-cms2 2.19.1"
@@ -30,20 +28,20 @@ BREW_LOCK=(
 )
 brew_libs=()
 for entry in "${BREW_LOCK[@]}"; do brew_libs+=("${entry%% *}"); done
-# L'index de l'image du runner peut retarder sur le relevé (0.10.1 : harfbuzz 15.0.0 contre 15.1.0) :
-# le mettre à jour d'abord.
+# The runner image's index can lag behind the record (0.10.1: harfbuzz 15.0.0 against 15.1.0): update it
+# first.
 brew update --quiet
 brew install --quiet "${BREW_TOOLS[@]}" "${brew_libs[@]}"
-# Une formule déjà dans l'image du runner n'est pas mise à jour par brew install (0.10.0 : harfbuzz 15.0.0 de
-# l'image contre 15.1.0 relevé) : la même que celle du dépôt Homebrew, celle du relevé.
+# A formula already in the runner image is not updated by brew install (0.10.0: the image's harfbuzz 15.0.0
+# against the recorded 15.1.0): the same as the Homebrew repository's, the recorded one.
 brew upgrade --quiet "${brew_libs[@]}"
 BREW="$(brew --prefix)"
 drift=0
 for entry in "${BREW_LOCK[@]}"; do
   read -r formula want <<<"$entry"
-  # brew upgrade garde l'ancienne version à côté (« harfbuzz 15.0.0_1 15.1.0 ») : la plus récente compte.
+  # brew upgrade keeps the old version alongside ("harfbuzz 15.0.0_1 15.1.0"): the most recent counts.
   got="$(brew list --versions "$formula" | tr ' ' '\n' | tail -n +2 | sort -V | tail -1)"
-  got="${got%_*}"  # « 2.15.0_1 » : la révision de la formule, même source
+  got="${got%_*}"  # "2.15.0_1": the formula's revision, same source
   if [[ "$got" != "$want" ]]; then
     echo "Homebrew : $formula $got, relevé $want (BREW_LOCK de $0)" >&2
     drift=1
@@ -55,7 +53,7 @@ export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig:$BREW/lib/
 export PATH="$PREFIX/bin:$PATH"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 
-# nom url référence commit : ceux de linux-from-source.sh, sans nv-codec-headers (pas de NVDEC).
+# name url reference commit: those of linux-from-source.sh, without nv-codec-headers (no NVDEC).
 DEPS=(
   "vulkan-headers https://github.com/KhronosGroup/Vulkan-Headers v1.4.363 6802bb4733b63ed5efd3adb308a6c885ef180ea1"
   "vulkan-loader https://github.com/KhronosGroup/Vulkan-Loader v1.4.363 9e9518d2cf00054a220ae1a40f4406804b420ef5"
@@ -73,8 +71,8 @@ DEPS=(
 
 fetch() {  # nom url ref commit
   local dir="$WORK/$1"
-  # Déjà à ce commit : rien à faire. Sinon (version changée), recloné. Le commit complet, pas
-  # l'étiquette, qu'un dépôt peut déplacer (P1.23) ; GitHub sert un commit par son SHA.
+  # Already at this commit: nothing to do. Otherwise (version changed), cloned again. The full commit, not the
+  # tag, which a repository can move; GitHub serves a commit by its SHA.
   [[ -d "$dir/.git" && "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] && return
   rm -rf "${dir:?}"
   git init -q "$dir"
@@ -83,11 +81,10 @@ fetch() {  # nom url ref commit
   [[ "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] || { echo "$1 : HEAD n'est pas $4" >&2; exit 1; }
 }
 
-# Une dépendance est à jour quand son marqueur porte sa signature : sa référence, ses options et
-# la référence de ce qu'elle compile d'une autre. Changer une version ou une option rebâtit cette
-# dépendance seule ; le cache de la CI, restauré même d'une version plus ancienne du script,
-# garde les autres.
-ref_of() {  # nom : sa référence dans DEPS (bash 3 de macOS : pas de tableau associatif)
+# A dependency is up to date when its marker carries its signature: its reference, its options and the
+# reference of what it compiles from another one. Changing a version or an option rebuilds that dependency
+# alone; the CI cache, restored even from an older version of the script, keeps the others.
+ref_of() {  # name: its reference in DEPS (macOS's bash 3: no associative array)
   local entry name url ref commit
   for entry in "${DEPS[@]}"; do
     read -r name url ref commit <<<"$entry"
@@ -117,15 +114,15 @@ for entry in "${DEPS[@]}"; do
 done
 
 cmake_dep tomlplusplus -DTOMLPLUSPLUS_BUILD_TESTS=OFF -DTOMLPLUSPLUS_BUILD_EXAMPLES=OFF
-# Catch2 en C++17 au moins, comme les tests : AppleClang compile par défaut en C++14 pour Catch2, et
-# la bibliothèque n'a alors pas les StringMaker de std::string_view ni de std::byte qu'ils appellent.
+# Catch2 in C++17 at least, like the tests: AppleClang compiles Catch2 in C++14 by default, and the library
+# then lacks the StringMakers for std::string_view and std::byte they call.
 cmake_dep catch2 -DCATCH_INSTALL_DOCS=OFF -DCATCH_INSTALL_EXTRAS=ON -DCMAKE_CXX_STANDARD=17
 cmake_dep spdlog -DSPDLOG_USE_STD_FORMAT=ON -DSPDLOG_BUILD_SHARED=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 cmake_dep vulkan-headers
 cmake_dep vulkan-loader -DBUILD_TESTS=OFF
 
-# MoltenVK : l'archive publiée par Khronos, vérifiée. Son manifeste d'ICD va dans share/vulkan/icd.d,
-# où le chargeur du préfixe le trouve ; le paquet écrit le sien.
+# MoltenVK: the archive published by Khronos, checked. Its ICD manifest goes into share/vulkan/icd.d, where
+# the prefix's loader finds it; the package writes its own.
 MOLTENVK_VERSION=1.4.2
 MOLTENVK_SHA256=f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
 if ! done_marker moltenvk "$MOLTENVK_VERSION $MOLTENVK_SHA256"; then
@@ -154,7 +151,7 @@ if ! done_marker imgui "$(ref_of imgui)"; then
   mark imgui "$(ref_of imgui)"
 fi
 
-# FFmpeg en LGPL partagée ; VideoToolbox pour le décodage matériel, Vulkan pour libplacebo.
+# FFmpeg as shared LGPL; VideoToolbox for hardware decoding, Vulkan for libplacebo.
 FFMPEG_OPTS=(--prefix="$PREFIX" --enable-shared --disable-static
   --disable-programs --disable-doc --disable-debug
   --enable-videotoolbox --enable-vulkan --enable-libdav1d
@@ -172,15 +169,15 @@ PLACEBO_OPTS=(--prefix="$PREFIX" --libdir=lib
   -Dopengl=disabled -Dd3d11=disabled -Dlibdovi=disabled -Dunwind=disabled -Dxxhash=disabled
   -Ddemos=false -Dtests=false
   -Dvulkan-registry="$PREFIX/share/vulkan/registry/vk.xml")
-# Le registre Vulkan vient de vulkan-headers, la libvulkan liée de vulkan-loader : une autre version de l'un
-# ou de l'autre rebâtit libplacebo (une copie liée à celle de Homebrew ne se charge plus).
-# Le correctif de présentation (chantier 6.1), le même que sous Linux et le port vcpkg : le lecteur lit ses types
-# (pl_vulkan_present, placebo_feedback.h) ; sa somme entre dans la signature.
+# The Vulkan registry comes from vulkan-headers, the linked libvulkan from vulkan-loader: another version of
+# either rebuilds libplacebo (a copy linked to Homebrew's no longer loads). The presentation patch, the same
+# as on Linux and in the vcpkg port: the player reads its types (pl_vulkan_present, placebo_feedback.h); its
+# sum enters the signature.
 placebo_patch="$ROOT/ports/libplacebo/0001-kirari-present-timing.patch"
 signature="$(ref_of libplacebo) ${PLACEBO_OPTS[*]} vulkan-headers $(ref_of vulkan-headers) vulkan-loader $(ref_of vulkan-loader) $(shasum -a 256 "$placebo_patch" | cut -c1-16)"
 if ! done_marker libplacebo "$signature"; then
   git -C "$WORK/libplacebo" submodule update --init --depth 1 -q
-  # Appliqué une fois : déjà là (une construction interrompue), rien à refaire.
+  # Applied once: already there (an interrupted build), nothing to redo.
   if ! git -C "$WORK/libplacebo" apply --reverse --check "$placebo_patch" 2>/dev/null; then
     git -C "$WORK/libplacebo" apply "$placebo_patch"
   fi
@@ -191,16 +188,16 @@ if ! done_marker libplacebo "$signature"; then
   mark libplacebo "$signature"
 fi
 
-# La coupure des lignes selon Unicode (UAX #14), que libass prend à libunibreak.
+# Line breaking according to Unicode (UAX #14), which libass takes from libunibreak.
 if ! done_marker libunibreak "$(ref_of libunibreak)"; then
   (cd "$WORK/libunibreak" && ./autogen.sh && ./configure --prefix="$PREFIX" --disable-static \
     && make -j "$JOBS" && make install)
   mark libunibreak "$(ref_of libunibreak)"
 fi
 
-# libass de l'amont, plus le rendu sur plusieurs fils (ports/libass/rendu-sur-plusieurs-fils.patch, comme
-# Linux et vcpkg), appliqué une fois sur le clone. Assembleur, libunibreak et fils exigés (P1.24) : sans eux,
-# configure passe outre avec un simple avertissement.
+# Upstream libass, plus multithreaded rendering (ports/libass/rendu-sur-plusieurs-fils.patch, as on Linux and
+# in vcpkg), applied once on the clone. Assembler, libunibreak and threads required: without them, configure
+# goes ahead with a mere warning.
 LIBASS_PATCH="$ROOT/ports/libass/rendu-sur-plusieurs-fils.patch"
 signature="$(ref_of libass) $(shasum -a 256 "$LIBASS_PATCH" | cut -c1-16) asm libunibreak threads $(ref_of libunibreak)"
 if ! done_marker libass "$signature"; then

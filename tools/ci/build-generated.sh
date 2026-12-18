@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Construit dans un dossier de build Ninja les seuls fichiers générés que lit le compilateur (en-têtes, .inc,
-# en-tête GLSL des noyaux, code de wayland-scanner), sans compiler ni lier le lecteur. clang-tidy n'a besoin que
-# d'eux et de compile_commands.json : sa tâche de ci.yml construisait le lecteur entier (7 min) pour analyser
-# quelques fichiers. Les petits outils qui produisent ces fichiers (kirari_kernels_glsl) se construisent avec eux.
-# Usage : tools/ci/build-generated.sh <dossier de build>
+# Builds in a Ninja build folder only the generated files the compiler reads (headers, .inc, GLSL header of
+# the kernels, wayland-scanner code), without compiling or linking the player. clang-tidy only needs them and
+# compile_commands.json: its ci.yml job built the whole player (7 min) to analyse a few files. The small tools
+# that produce these files (kirari_kernels_glsl) are built with them. Usage: tools/ci/build-generated.sh
+# <build folder>
 set -euo pipefail
 
 build=${1:?dossier de build attendu}
 [[ -f "$build/build.ninja" ]] || { echo "$build/build.ninja absent (générateur Ninja attendu)" >&2; exit 2; }
 
-# Les sorties de toutes les règles du graphe, sauf les objets et les liens : ce que les règles de commande
-# (add_custom_command) produisent et que les sources incluent.
+# The outputs of all the rules of the graph, except objects and links: what the command rules
+# (add_custom_command) produce and the sources include.
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
 ninja -C "$build" -t targets all | cut -d: -f1 \

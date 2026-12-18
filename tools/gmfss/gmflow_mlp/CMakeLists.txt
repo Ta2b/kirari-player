@@ -1,9 +1,8 @@
-# Le MLP de GMFlow natif hors du lecteur (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) »),
-# la lecture et le décodeur ONNX compilés tels quels depuis src/ :
-#  - gmflow_mlp_vide (sans GPU) : les poids et les emplois que lit onnx/gmflow_mlp.h, vidés pour
-#    gmflow_mlp_emule.py, qui les rejoue avec les arrondis du noyau contre ONNX Runtime ;
-#  - gmflow_mlp_banc (avec nvcc) : le noyau de nets/gmflow/mlp_net.cu chronométré, et ses sorties comparées à celles de
-#    l'émulation.
+# Native GMFlow's MLP outside the player, the reading and the ONNX decoder compiled as is from src/:
+# - gmflow_mlp_vide (without a GPU): the weights and uses onnx/gmflow_mlp.h reads, dumped for
+#    gmflow_mlp_emule.py, which replays them with the kernel's roundings against ONNX Runtime;
+# - gmflow_mlp_banc (with nvcc): the nets/gmflow/mlp_net.cu kernel timed, and its outputs compared with the
+#    emulation's.
 #
 #   cmake -S tools/gmfss/gmflow_mlp -B build/gmflow_mlp -DCMAKE_BUILD_TYPE=Release [-DCMAKE_CUDA_ARCHITECTURES=89]
 #   cmake --build build/gmflow_mlp

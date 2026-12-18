@@ -17,7 +17,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from banc_resume import read_runs  # noqa: E402
 
-# (mesure, marge relative admise pour Windows ; None : aucune de plus que Linux)
+# (measurement, relative margin allowed for Windows; None: none beyond Linux's)
 THRESHOLDS = [("p99_ms", 0.05), ("pertes", None), ("p50_ms", 0.10), ("render_ms", 0.10), ("acquire_ms", 0.10)]
 
 

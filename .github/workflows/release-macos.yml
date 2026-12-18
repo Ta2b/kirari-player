@@ -1,9 +1,9 @@
 name: Release macOS
 
-# Appelé par release.yml pour une étiquette v* (la seule entrée des releases, qui publie ensuite le manifeste et la
-# « latest ») ; lancé à la main sans étiquette, ou par une poussée sur la branche release/macos, il construit le même
-# paquet sans release : il reste en artefact de l'exécution, et les dépendances construites remplissent le cache. Les
-# minutes macOS coûtent dix fois celles de Linux.
+# Called by release.yml for a v* tag (the only entry for releases, which then publishes the manifest and
+# "latest"); run by hand without a tag, or by a push to the release/macos branch, it builds the same package
+# without a release: it stays as a run artifact, and the built dependencies fill the cache. macOS minutes cost
+# ten times Linux's.
 on:
   workflow_dispatch:
     inputs:
@@ -24,18 +24,17 @@ on:
 
 permissions:
   contents: read
-  actions: read  # release-guard.yml lit les exécutions de ci.yml
+  actions: read  # release-guard.yml reads ci.yml's runs
 
-# Une seule construction par étiquette, commune à release.yml et au lancement à la main (A28-15). Une étiquette
-# n'est jamais annulée en cours.
+# A single build per tag, shared by release.yml and the manual run. A tag is never cancelled midway.
 concurrency:
   group: release-macos-${{ inputs.tag || github.ref }}
   cancel-in-progress: ${{ !inputs.tag }}
 
 env:
   KIRARI_TAG: ${{ inputs.tag || '' }}
-  # À côté de l'espace de travail, en chemin absolu : actions/cache refuse les chemins qui
-  # contiennent « .. », et le cache des dépendances n'était jamais enregistré.
+  # Next to the workspace, as an absolute path: actions/cache refuses paths that contain "..", and the
+  # dependency cache was never saved.
   KIRARI_DEPS_PREFIX: ${{ github.workspace }}-deps
 
 jobs:
@@ -52,12 +51,13 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 120
     steps:
-      # Le jeton du dépôt ne reste pas dans .git/config, où tout code tiers construit ensuite le lirait (A28-08).
+      # The repository token does not stay in .git/config, where any third-party code built afterwards would
+      # read it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Restauration et sauvegarde séparées : les dépendances déjà construites (marquées .built-*)
-      # restent en cache même quand la construction échoue plus loin.
+      # Restore and save separate: the dependencies already built (marked .built-*) stay cached even when the
+      # build fails further on.
       - id: deps-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -72,8 +72,8 @@ jobs:
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
           key: ${{ steps.deps-cache.outputs.cache-primary-key }}
-      # Signature Developer ID et notarisation (P7.1), seulement si les secrets existent ; sinon ad hoc,
-      # comme avant. Le certificat (.p12) va dans un trousseau jetable, la clé d'API dans un fichier.
+      # Developer ID signing and notarization, only if the secrets exist; otherwise ad hoc, as before. The
+      # certificate (.p12) goes into a throwaway keychain, the API key into a file.
       - name: Paquet
         env:
           MACOS_CERT_P12: ${{ secrets.AJP_MACOS_CERT_P12 }}
@@ -105,20 +105,20 @@ jobs:
           [ -z "$KIRARI_TAG" ] || export KIRARI_RELEASE_TAG="$KIRARI_TAG"
           tools/release/package-macos.sh "$RUNNER_TEMP/package"
           rm -f "$RUNNER_TEMP/notary.p8"
-      # Ce que « publier » retrouve dans la release avant de signer : le SHA-256 du zip tel que construit ici (B51-07).
+      # What "publier" finds again in the release before signing: the SHA-256 of the zip as built here.
       - name: Empreinte de l'archive
         id: sums
         run: echo "archive=$(shasum -a 256 "$RUNNER_TEMP/package/kirari-macos-arm64.zip" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
-      # spirv-val ne voit pas ce que seul Metal refuse : chaque shader passe par SPIRV-Cross et le
-      # compilateur Metal, comme MoltenVK le fera à la création du pipeline.
+      # spirv-val does not see what only Metal refuses: each shader goes through SPIRV-Cross and the Metal
+      # compiler, as MoltenVK will do when the pipeline is created.
       - name: Shaders en Metal
         run: tools/ci/check-msl.sh build/macos-release
-      # Les tests sans GPU du build même du paquet (préréglage de test macos-release) : un échec
-      # arrête tout avant l'artefact et la release.
+      # The GPU-less tests of the package's own build (macos-release test preset): a failure stops everything
+      # before the artifact and the release.
       - name: Tests sans GPU
-        # Préversions comprises (P1.15).
+        # Prereleases included.
         run: ctest --preset macos-release
-      # Le quota de stockage des artefacts du compte peut être plein : le paquet est construit quand même.
+      # The account's artifact storage quota may be full: the package is built anyway.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: true
         with:
@@ -129,8 +129,8 @@ jobs:
             ${{ runner.temp }}/package/kirari-macos-arm64.zip.sha256
             ${{ runner.temp }}/package/kirari-macos-arm64.dmg
             ${{ runner.temp }}/package/kirari-macos-arm64.dmg.sha256
-      # Joint à la release de l'étiquette, qui reste une préversion : seul le job « publier » de release.yml la rend
-      # finale et « latest » (A28-03). Seule étape à porter le jeton d'écriture, après toute construction (A28-08).
+      # Attached to the tag's release, which stays a prerelease: only release.yml's "publier" job makes it
+      # final and "latest". The only step to carry the write token, after any build.
       - name: Joindre à la release
         if: env.KIRARI_TAG != ''
         env:

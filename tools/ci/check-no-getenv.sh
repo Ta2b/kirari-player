@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Aucune option ne vient de l'environnement : play.toml ou la ligne de commande seulement. Interdit dans src/,
-# hors commentaires et chaînes : lire une variable (getenv et ses variantes POSIX, Windows et SDL, appelées,
-# prises par adresse ou importées par using) ou tout le bloc (environ, _wenviron,
-# GetEnvironmentStrings, _NSGetEnviron). Exceptions, chacune limitée à ce qu'elle nomme (une marque n'exempte pas
-# une autre variable lue sur la même ligne) :
-# - « env: hérité » : le bloc (environ, _NSGetEnviron…) transmis tel quel à un processus enfant, aucune valeur lue ;
-# - « env: lanceur » : getenv("APPIMAGE"), le fait posé par le lanceur d'un paquet ;
-# - « env: système » : getenv("XDG_…"), une variable de la norme XDG que la session ou le lanceur pose
-#   (XDG_CACHE_HOME, C34-13 ; XDG_ACTIVATION_TOKEN, C34-15), ou la langue dans l'ordre de gettext
-#   (LANGUAGE, LC_ALL, LC_MESSAGES, LANG ; Q15) ;
-# - « env: banc » : getenv("KIRARI_AB_…"), les essais A/B documentés (registre des essais).
+# No option comes from the environment: play.toml or the command line only. Forbidden under src/, outside
+# comments and strings: reading a variable (getenv and its POSIX, Windows and SDL variants, called, taken by
+# address or imported by using) or the whole block (environ, _wenviron, GetEnvironmentStrings, _NSGetEnviron).
+# Exceptions, each limited to what it names (a marker does not exempt another variable read on the same line):
+# - "env: hérité": the block (environ, _NSGetEnviron…) passed as is to a child process, no value read;
+# - "env: lanceur": getenv("APPIMAGE"), the fact set by a package's launcher;
+# - "env: système": getenv("XDG_…"), a variable of the XDG standard the session or the launcher sets
+#   (XDG_CACHE_HOME; XDG_ACTIVATION_TOKEN), or the language in gettext's order (LANGUAGE, LC_ALL, LC_MESSAGES,
+#   LANG);
+# - "env: banc": getenv("KIRARI_AB_…"), the documented A/B trials (trial registry).
 set -euo pipefail
 names='secure_getenv|getenv|_wgetenv|getenv_s|_wgetenv_s|_dupenv_s|_wdupenv_s|SDL_getenv|SDL_getenv_unsafe'
 names+='|SDL_GetEnvironment\w*|GetEnvironmentVariable[AW]?|GetEnvironmentStrings[AW]?|ExpandEnvironmentStrings[AW]?|_NSGetEnviron'

@@ -86,12 +86,12 @@ class Mesures(unittest.TestCase):
         self.assertAlmostEqual(m["psnr"], 20 * np.log10(255), places=3)
         self.assertAlmostEqual(m["ecart_pire"], 1.0, places=4)
         self.assertAlmostEqual(m["ecart_moyen"], 1.0, places=4)
-        self.assertGreater(m["itp_moyen"], 0.3)  # un code de gris moyen : sous le seuil visible, mais pas nul
+        self.assertGreater(m["itp_moyen"], 0.3)  # a mean grey code: below the visible threshold, but not zero
         self.assertLess(m["itp_moyen"], 3.0)
 
     def test_blanc_sdr_en_ictcp(self):
         i, ct, cp = mesures.ictcp(np.ones((3, 2, 2), np.float32))[:, 0, 0]
-        self.assertAlmostEqual(i, 0.5807, places=3)  # PQ de 203 cd/m²
+        self.assertAlmostEqual(i, 0.5807, places=3)  # PQ of 203 cd/m²
         self.assertAlmostEqual(ct, 0.0, places=3)
         self.assertAlmostEqual(cp, 0.0, places=3)
 
@@ -100,7 +100,7 @@ class Sources(unittest.TestCase):
     def test_le_fond_glisse_d_un_nombre_entier_de_pixels(self):
         win = sources.scene(picture(2), picture(3), (640, 384), (6, 2), (0, 0))
         self.assertEqual(len(win), sources.STEPS)
-        # Hors du personnage (coin haut gauche), l'image k+1 est l'image k décalée de (6, 2).
+        # Outside the character (top left corner), frame k+1 is frame k shifted by (6, 2).
         np.testing.assert_array_equal(win[1][:, 0:40, 0:40], win[0][:, 2:42, 6:46])
         np.testing.assert_array_equal(win[2][:, 0:40, 0:40], win[1][:, 2:42, 6:46])
 
@@ -123,11 +123,11 @@ class Sources(unittest.TestCase):
 
     def test_fenetres_d_une_video(self):
         images = [picture(i, 16, 16) for i in range(8)]
-        images[3] = images[2]  # un dessin tenu : les fenêtres 1 et 2 n'ont pas trois images différentes
+        images[3] = images[2]  # a held drawing: windows 1 and 2 do not have three different frames
         names = [n for n, _ in sources.windows(images, 10, cut=2.0)]
         self.assertEqual(names, ["image-0", "image-3"])
         cut = sources.windows(images, 10, cut=0.0)[0][1]
-        self.assertIs(cut[4], cut[2])  # coupe devant k+4 : le bord est répété
+        self.assertIs(cut[4], cut[2])  # cut before k+4: the edge is repeated
 
 
 class Modeles(unittest.TestCase):
@@ -136,7 +136,8 @@ class Modeles(unittest.TestCase):
         self.assertEqual((out.shape, top, left), ((3, 768, 1280), 24, 0))
         self.assertEqual(float(out[:, :24].max()), 0.0)
         _, (top, left) = modeles.pad(np.ones((3, 90, 150), np.float32))
-        self.assertEqual((top, left), (18, 20))  # (128 − 90) / 2 = 19 et (192 − 150) / 2 = 21, ramenés au pair
+        self.assertEqual((top, left), (18, 20))  # (128 − 90) / 2 = 19 and (192 − 150) / 2 = 21, rounded to
+                                                 # even
 
     def test_grille_du_v1(self):
         x = modeles.rife_input(np.zeros((3, 64, 128), np.float32), np.zeros((3, 64, 128), np.float32), 0.5, 11)
@@ -166,7 +167,7 @@ class Modeles(unittest.TestCase):
             promoted = fp32.promote(onnx.load(path))
             self.assertTrue(fp32.has_fp16(onnx.load(path)))
             self.assertFalse(fp32.has_fp16(promoted))
-            # Le poids garde la valeur du fichier livré : 1/3 arrondi en demi-précision.
+            # The weight keeps the value of the shipped file: 1/3 rounded to half precision.
             gain = [numpy_helper.to_array(t) for t in promoted.graph.initializer if t.name == "gain"][0]
             self.assertEqual(gain.dtype, np.float32)
             self.assertEqual(float(gain.ravel()[0]), float(np.float16(1 / 3)))
@@ -175,7 +176,7 @@ class Modeles(unittest.TestCase):
             win = [picture(i, 64, 64) for i in range(5)]
             m = mesures.compare(ref.middle(win), shipped.middle(win))
             self.assertGreater(m["psnr"], 60.0)
-            self.assertLess(m["psnr"], 200.0)  # le FP16 arrondit : les deux sorties ne sont pas identiques
+            self.assertLess(m["psnr"], 200.0)  # FP16 rounds: the two outputs are not identical
 
 
 class Seuils(unittest.TestCase):
@@ -201,7 +202,8 @@ class Seuils(unittest.TestCase):
             rapport.write_gates(path, self.report())
             other = self.report(psnr=10.0)
             other["config"]["taille"] = "640x360"
-            failures = rapport.check_gates(path, other)  # C46-09 : se taire rendait le banc vert sans jugement
+            failures = rapport.check_gates(path, other)  # staying silent made the bench green without a
+                                                         # verdict
             self.assertEqual(len(failures), 1)
             self.assertIn("seuils non appliqués", failures[0])
             self.assertEqual(rapport.check_gates(path, other, sans_seuils=True), [])
@@ -213,15 +215,16 @@ class Travail(unittest.TestCase):
         for size in ((64, 36), (96, 54), (144, 81), (192, 108)):
             out = travail.resize(flat, size, travail.hermite, 1)
             self.assertEqual(out.shape, (3, size[1], size[0]))
-            self.assertLess(float(np.abs(out - 0.25).max()), 1e-6)  # un aplat reste un aplat, bords compris
+            self.assertLess(float(np.abs(out - 0.25).max()), 1e-6)  # a flat area stays a flat area, edges
+                                                                    # included
         img = picture(3, 54, 96)
-        self.assertIs(travail.resize(img, (96, 54), travail.hermite, 1), img)  # même taille : rien
-        # Une rampe horizontale réduite de moitié reste la même rampe (centres demi-pixel, pas de décalage).
+        self.assertIs(travail.resize(img, (96, 54), travail.hermite, 1), img)  # same size: nothing
+        # A horizontal ramp halved stays the same ramp (half-pixel centres, no shift).
         ramp = np.broadcast_to(np.linspace(0.0, 1.0, 96, dtype=np.float32), (3, 54, 96)).copy()
         half = travail.resize(ramp, (48, 27), travail.hermite, 1)
         want = ramp.reshape(3, 27, 2, 48, 2).mean((2, 4))
         self.assertLess(float(np.abs(half - want)[:, :, 2:-2].max()), 1e-3)
-        # Vers le haut, Lanczos rend l'image de départ une fois ramenée par moyenne : aucune dérive de phase.
+        # Upwards, Lanczos gives back the starting image once brought down by averaging: no phase drift.
         up = travail.to_screen(ramp, (192, 108))
         back = up.reshape(3, 54, 2, 96, 2).mean((2, 4))
         self.assertLess(float(np.abs(back - ramp)[:, :, 4:-4].max()), 2e-3)
@@ -236,11 +239,11 @@ class Chroma444(unittest.TestCase):
     def test_aller_retour_des_couleurs(self):
         rgb = picture(3, 54, 96)
         back = chroma444.to_rgb(*chroma444.to_yuv10(rgb).astype(np.float32))
-        self.assertLess(float(np.abs(back - rgb).max()), 2.0 / 876.0)  # l'arrondi à 10 bits, pas plus
+        self.assertLess(float(np.abs(back - rgb).max()), 2.0 / 876.0)  # rounding to 10 bits, no more
 
     def test_remontee_a_sa_place(self):
-        # Une rampe de chroma lue une colonne sur deux (chroma à gauche) retrouve la rampe ; lue au centre en
-        # hauteur (moyenne de deux lignes), elle la retrouve aussi.
+        # A chroma ramp read one column in two (left chroma) gives the ramp back; read at the vertical centre
+        # (mean of two lines), it gives it back too.
         ramp = np.broadcast_to(np.arange(96, dtype=np.float64), (54, 96))
         wide = chroma444.up_axis(ramp[:, ::2], 1, 0.0)
         self.assertLess(float(np.abs(wide - ramp)[:, 6:-6].max()), 1e-6)
@@ -254,9 +257,9 @@ class Chroma444(unittest.TestCase):
 class RifeTaille(unittest.TestCase):
     def test_moyenne_de_surface(self):
         ramp = np.tile(np.arange(6, dtype=np.float32), (1, 3, 1))  # 1 × 3 × 6
-        out = rife_taille.resize(ramp, 4, 2, rife_taille._area_axis)  # 6 → 4 colonnes : 1,5 pixel par sortie
+        out = rife_taille.resize(ramp, 4, 2, rife_taille._area_axis)  # 6 → 4 columns: 1.5 pixels per output
         np.testing.assert_allclose(out[0, 0], [1 / 3, 5 / 3, 10 / 3, 14 / 3], atol=1e-6)
-        np.testing.assert_allclose(out.sum(), ramp.mean() * 8, rtol=1e-6)  # la moyenne se garde
+        np.testing.assert_allclose(out.sum(), ramp.mean() * 8, rtol=1e-6)  # the mean is kept
 
     def test_bilineaire_garde_une_image_unie(self):
         flat = np.full((4, 9, 16), 3.0, np.float32)
@@ -266,7 +269,7 @@ class RifeTaille(unittest.TestCase):
         img = picture(3, 32, 48)
         zero = np.zeros((32, 48), np.float32)
         np.testing.assert_allclose(rife_taille.warp(img, zero, zero), img, atol=1e-6)
-        moved = rife_taille.warp(img, zero + 2.0, zero - 1.0)  # lit 2 px à droite, 1 px plus haut
+        moved = rife_taille.warp(img, zero + 2.0, zero - 1.0)  # reads 2 px to the right, 1 px higher
         np.testing.assert_allclose(moved[:, 1:, :-2], img[:, :-1, 2:], atol=1e-6)
         half = rife_taille.warp(img, zero + 0.5, zero)
         np.testing.assert_allclose(half[:, :, :-1], (img[:, :, :-1] + img[:, :, 1:]) / 2, atol=1e-6)
@@ -282,12 +285,12 @@ class RifeInstants(unittest.TestCase):
     def test_loi_de_melange_hors_du_milieu(self):
         a, b = np.zeros((3, 8, 8), np.float32), np.ones((3, 8, 8), np.float32)
         flow, mask = np.zeros((4, 8, 8), np.float32), np.full((1, 8, 8), 0.5, np.float32)
-        # logit(m) = logit(0,5) + B ln((1 − t) / t) : à t = 1/3, m = σ(2,591 ln 2), poids de a.
+        # logit(m) = logit(0.5) + B ln((1 − t) / t): at t = 1/3, m = σ(2.591 ln 2), weight of a.
         m = 1 / (1 + np.exp(-rife_instants.BLEND_LAW_B * np.log(2)))
         np.testing.assert_allclose(rife_instants.blend_at(a, b, flow, mask, 1 / 3), 1 - m, atol=1e-5)
 
     def test_mouvement_prolonge_en_ligne_droite(self):
-        # Un mouvement uniforme de 6 px (a vers b) au milieu : à t = 1/3, a est lue 2 px en arrière.
+        # A uniform 6 px motion (a towards b) at the middle: at t = 1/3, a is read 2 px back.
         a = picture(3, 16, 32)
         flow = np.zeros((4, 16, 32), np.float32)
         flow[0], flow[2] = -3.0, 3.0
@@ -350,7 +353,8 @@ class Scintillement(unittest.TestCase):
             ra, rb = al.pair(scintillement.luma(refs[k]), scintillement.luma(refs[k + 1]))
             self.assertLess(float(np.abs(ra - rb)[al.inside].max()), 1.0)
             self.assertGreater(float(al.inside.mean()), 0.9)
-        f = np.array([[[0.0, 10.0, 20.0]]], np.float32)  # trois blocs de 4 sur 10 pixels : centres en 1,5 et 5,5
+        f = np.array([[[0.0, 10.0, 20.0]]], np.float32)  # three blocks of 4 over 10 pixels: centres at 1.5
+                                                         # and 5.5
         self.assertTrue(np.allclose(scintillement.scale(f, 10, 1, 4)[0, 0, [1, 2, 5, 6]], [0, 1.25, 8.75, 11.25]))
 
 
@@ -401,7 +405,7 @@ class TuilesControle(unittest.TestCase):
         rng = np.random.default_rng(4)
         base = rng.integers(40, 200, (64, 128), dtype=np.uint8)
         changed = base.copy()
-        changed[4:12, 70:90] = 20  # dans les deux premières rangées de tuiles, colonne 1
+        changed[4:12, 70:90] = 20  # in the first two rows of tiles, column 1
         with tempfile.TemporaryDirectory() as folder:
             for k, img in enumerate((base, base, changed, changed)):
                 img.tofile(os.path.join(folder, f"{k}.y"))
@@ -436,7 +440,7 @@ class TuilesControle(unittest.TestCase):
         decor = (decor + np.roll(decor, 1, 1) + np.roll(decor, 1, 0) + np.roll(decor, (1, 1), (0, 1))) / 4
         with tempfile.TemporaryDirectory() as folder:
             vectors = np.zeros((16, 32, 2), np.int16)
-            vectors[..., 0] = 32  # S10.5 : 1 pixel
+            vectors[..., 0] = 32  # S10.5: 1 pixel
             for k in range(10):
                 img = decor[:, k:k + 128] + rng.normal(0, 1.0, (64, 128))
                 np.clip(np.rint(img), 0, 255).astype(np.uint8).tofile(os.path.join(folder, f"{k}.y"))
@@ -453,7 +457,8 @@ class TuilesControle(unittest.TestCase):
             keep = ([], [])
             tuiles_controle.control(args, Double(), keep)
             self.assertEqual(len(keep[0]), 10)
-            # La tuile 7 jamais recalculée reste en place quand le décor glisse : elle tremble, la porte la voit.
+            # Tile 7, never recomputed, stays in place when the background slides: it shakes, the gate sees
+            # it.
             text, held = tuiles_controle.flicker(args, *keep)
             self.assertIn("| 1 | 0–9 | 9 |", text)
             self.assertFalse(held)

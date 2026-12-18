@@ -1,27 +1,26 @@
 name: Garde de release
 
-# Appelé par les workflows de release avant toute construction (P1.15, P1.16). Une étiquette donnée :
-# - le commit construit doit être celui de l'étiquette (pas une branche choisie à la main) ;
-# - l'étiquette doit dire la version de project() dans CMakeLists.txt : v<VERSION>, ou v<VERSION>-<suffixe> pour une
-#   préversion (A28-04) ; le suffixe est compilé dans le binaire (package-*.sh, KIRARI_VERSION_SUFFIX) ;
-# - une release finale a une clé de secours compilée (C51-04) ; une préversion se contente d'une CI verte
-#   quelconque (C51-07), une finale exige le témoin d'un lancement complet (ci-dessous) ;
-# - ci.yml doit être vert sur ce commit. Une étiquette poussée en même temps que son commit sur main attend la fin
-#   de ci.yml : relancer alors la release ;
-# - une étiquette finale (sans suffixe de préversion) exige de plus le témoin « ci-verdict » d'un lancement
-#   COMPLET de ci.yml sur main, sans dérogation pour Arch (C28-05) : les sanitizers sur tout le lecteur, le GCC d'Arch,
-#   clang-20 et les moteurs fusionnés ne sont que dans l'étendue complète. Le lancement courant, ou fait sur une
-#   branche dont le SHA est devenu celui de main par avance rapide, ne suffit pas ;
-# - une étiquette finale exige une table Vulkan relevée sous l'abaissement en cours (tools/ci/check-vk-presets.sh) ;
-# - une étiquette finale exige aussi les rapports des tests matériels du poste NVIDIA, Linux et Windows, joints à la
-#   release de l'étiquette (C28-02) : noyaux CUDA et NVDEC ne tournent pas en CI
-#   (tools/release/hardware_report.py, docs/signature-des-releases.md), ou une dérogation écrite sans changement des
-#   noyaux depuis sa préversion de référence (tools/release/hardware-waiver.sh).
-# Sans étiquette (artefact seulement), rien n'est vérifié.
+# Called by the release workflows before any build. A given tag:
+# - the commit built must be the tag's (not a branch chosen by hand);
+# - the tag must state the version of project() in CMakeLists.txt: v<VERSION>, or v<VERSION>-<suffix> for a
+#   prerelease; the suffix is compiled into the binary (package-*.sh, KIRARI_VERSION_SUFFIX);
+# - a final release has a compiled backup key; a prerelease is satisfied with any green CI, a final one
+#   requires the witness of a complete run (below);
+# - ci.yml must be green on this commit. A tag pushed at the same time as its commit on main waits for ci.yml
+#   to finish: then run the release again;
+# - a final tag (without a prerelease suffix) also requires the "ci-verdict" witness of a COMPLETE ci.yml run
+#   on main, without an Arch waiver: the sanitizers on the whole player, Arch's GCC, clang-20 and the fused
+#   engines are only in the complete scope. The regular run, or one made on a branch whose SHA became main's
+#   by fast-forward, is not enough;
+# - a final tag requires a Vulkan table recorded under the current lowering (tools/ci/check-vk-presets.sh);
+# - a final tag also requires the reports of the NVIDIA machine's hardware tests, Linux and Windows, attached
+#   to the tag's release: CUDA kernels and NVDEC do not run in CI (tools/release/hardware_report.py), or a
+#   written waiver without kernel changes since its reference prerelease (tools/release/hardware-waiver.sh).
+# Without a tag (artifact only), nothing is checked.
 #
-# Garde légère (entrée « leger », Release rapide : décision de Tatoub, 19 novembre 2026) : seulement le commit et la
-# version de l'étiquette, quelques secondes. Ni ci.yml vert, ni témoin complet, ni rapports matériels, ni clé de
-# secours : c'est le propriétaire qui décide de publier sans eux (docs/signature-des-releases.md, « Release rapide »).
+# Light guard ("leger" input, quick release): only the commit and the tag's version, a few seconds. Neither
+# green ci.yml, nor complete witness, nor hardware reports, nor backup key: the maintainer decides to publish
+# without them.
 on:
   workflow_call:
     inputs:
@@ -46,8 +45,8 @@ jobs:
         if: inputs.tag != ''
         with:
           persist-credentials: false
-          # Toute l'histoire et les étiquettes : une dérogation aux tests matériels compare les noyaux à ceux de sa
-          # préversion de référence (tools/release/hardware-waiver.sh).
+          # The whole history and the tags: a hardware test waiver compares the kernels with those of its
+          # reference prerelease (tools/release/hardware-waiver.sh).
           fetch-depth: 0
           fetch-tags: true
       - name: Version de l'étiquette
@@ -55,7 +54,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: tools/ci/check-version.sh "$TAG"
-      # Une release finale (étiquette sans « - ») sans notes partirait avec des notes vides (B51-15).
+      # A final release (tag without "-") without notes would go out with empty notes.
       - name: Notes de la release
         if: inputs.tag != '' && !contains(inputs.tag, '-')
         env:
@@ -63,8 +62,8 @@ jobs:
         run: |
           [ -s "tools/release/notes/$TAG.md" ] \
             || { echo "::error::tools/release/notes/$TAG.md manque ou est vide : une release finale a ses notes"; exit 1; }
-      # Une release finale sans table Vulkan à jour ferait mesurer chaque couche au premier lancement sur toute
-      # carte non NVIDIA (ADR 0018, réponse 3) ; la Release rapide ne passe pas par ici.
+      # A final release without an up-to-date Vulkan table would make every layer be measured at first launch
+      # on every non-NVIDIA card; the quick release does not go through here.
       - name: Tables Vulkan
         if: inputs.tag != '' && !contains(inputs.tag, '-') && !inputs.leger
         run: tools/ci/check-vk-presets.sh
@@ -90,9 +89,9 @@ jobs:
             echo "garde légère (Release rapide) : ci.yml n'est pas demandé" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # Une préversion : un lancement vert de toutes les parties (un lancement partiel, où des parties ont été
-          # décochées, ne compte pas ; un témoin d'avant les parties, sans le champ, valait toutes). Une étiquette
-          # finale : de plus complet, sur main, sans dérogation d'Arch (C28-05 ; le titre de run-name n'est pas lu).
+          # A prerelease: a green run of all parts (a partial run, where parts were unticked, does not count;
+          # a witness from before the parts, without the field, counted as all). A final tag: in addition
+          # complete, on main, without an Arch waiver (the run-name title is not read).
           if [[ "$TAG" == *-* ]]; then
             want='((has("toutes_parties") | not) or .toutes_parties == true)'
           else
@@ -117,16 +116,17 @@ jobs:
             fi
             exit 1
           fi
-      # Ce que la CI ne peut pas juger sans carte NVIDIA (C28-02) : le rapport des tests cachés du poste de référence,
-      # Linux et Windows, pour ce commit, sans échec et sous le plafond de sauts. Une préversion n'en a pas besoin.
+      # What CI cannot judge without an NVIDIA card: the report of the reference machine's hidden tests, Linux
+      # and Windows, for this commit, without failures and under the skip ceiling. A prerelease does not need
+      # it.
       - name: Rapports des tests matériels (étiquette finale)
         if: inputs.tag != '' && !contains(inputs.tag, '-') && !inputs.leger
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          # Une dérogation écrite (tools/release/hardware-waivers.txt) remplace les rapports, si les noyaux n'ont pas
-          # bougé depuis sa préversion de référence ; elle est refusée sinon.
+          # A written waiver (tools/release/hardware-waivers.txt) replaces the reports, if the kernels have
+          # not moved since its reference prerelease; it is refused otherwise.
           waived=0
           tools/release/hardware-waiver.sh "$TAG" || waived=$?
           [ "$waived" -eq 0 ] && exit 0

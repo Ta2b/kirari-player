@@ -1,10 +1,9 @@
-# Les couches d'attention de GMFlow natif hors du lecteur
-# (archive/docs-avant-tri:docs/gmflow-natif.md, « Attention native (PR 2) ») :
-#  - gmflow_attention_vide : l'attention telle que la lit onnx/gmflow_attention_native.h (poids et plan), vidée
-#    pour gmflow_attention_emule.py ; sans GPU ni dépendance, la lecture et le
-#    décodeur ONNX compilés depuis src/ ;
-#  - gmflow_attention_banc (avec -DKIRARI_BANC_CUDA=ON, nvcc et le runtime CUDA) : une couche native chronométrée
-#    en graphe CUDA (QKV, puis l'attention fondue), ou ses sorties comparées à celles qu'écrit l'émulation.
+# The attention layers of native GMFlow outside the player:
+# - gmflow_attention_vide: the attention as onnx/gmflow_attention_native.h reads it (weights and plan), dumped
+#    for gmflow_attention_emule.py; without a GPU or dependencies, the reading and the ONNX decoder compiled
+#    from src/;
+# - gmflow_attention_banc (with -DKIRARI_BANC_CUDA=ON, nvcc and the CUDA runtime): a native layer timed in a
+#    CUDA graph (QKV, then the fused attention), or its outputs compared with those the emulation writes.
 #
 #   cmake -S tools/gmfss/gmflow_attention -B build/gmflow_attention -DCMAKE_BUILD_TYPE=Release [-DKIRARI_BANC_CUDA=ON]
 #   cmake --build build/gmflow_attention
@@ -22,13 +21,13 @@ target_include_directories(gmflow_attention_vide PRIVATE "${KIRARI_SRC}")
 
 option(KIRARI_BANC_CUDA "Construire le banc CUDA d'une couche d'attention" OFF)
 if(KIRARI_BANC_CUDA)
-  # Le PC de référence (RTX 4070 Ti) : sm 8.9, sauf -DCMAKE_CUDA_ARCHITECTURES=…
+  # The reference PC (RTX 4070 Ti): sm 8.9, unless -DCMAKE_CUDA_ARCHITECTURES=…
   if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES 89-real)
   endif()
   enable_language(CUDA)
   find_package(CUDAToolkit REQUIRED)
-  # Le banc lit la paire en C++23 ; nvcc ne compile que le réseau, en C++20 (nets/gmflow/net.h).
+  # The bench reads the pair in C++23; nvcc only compiles the network, in C++20 (nets/gmflow/net.h).
   add_executable(gmflow_attention_banc gmflow_attention_banc.cpp
                  "${KIRARI_SRC}/gpu/nvidia/nets/gmflow/attention_net.cu" ${gmflow_attention_lecture})
   set_target_properties(gmflow_attention_banc PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CUDA_STANDARD 20

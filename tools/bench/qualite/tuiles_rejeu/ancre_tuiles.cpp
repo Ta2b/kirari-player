@@ -1,4 +1,4 @@
-// Essai de tuiles_rejeu : les tuiles décidées par l'écart à l'ancre composée (ancre_tuiles.h).
+// tuiles_rejeu trial: tiles decided by the difference to the composed anchor (ancre_tuiles.h).
 #include "ancre_tuiles.h"
 
 #include <algorithm>
@@ -29,7 +29,7 @@ BlockGap block_gap(const kernels::Plane<std::uint8_t>& a, const kernels::Plane<s
           ++n;
         }
       }
-      // Des codes 8 bits de la plage de la source : 256 par niveau (spec/detect.h, pair_levels).
+      // 8-bit codes of the source's range: 256 per level (spec/detect.h, pair_levels).
       const auto dev = static_cast<std::uint32_t>(sum * 256U / n);
       gap.deviation[static_cast<std::size_t>(by) * static_cast<std::size_t>(gap.cols) +
                     static_cast<std::size_t>(bx)] = dev;
@@ -91,7 +91,7 @@ void AnchorTiles::computed(std::size_t i, const kernels::Plane<std::uint8_t>& fr
   for (int y = y0; y < y1; ++y)
     for (int x = x0; x < x1; ++x) composed_.data[composed_.index(x, y)] = frame.data[frame.index(x, y)];
   if (sums_.empty()) return;
-  // Les blocs de la tuile (un bloc de 16 pixels de travail n'est jamais à cheval sur deux tuiles).
+  // The tile's blocks (a block of 16 working pixels never straddles two tiles).
   const int cols = (frame.width + side_ - 1) / side_;
   for (int by = y0 / side_; by * side_ < y1; ++by)
     for (int bx = x0 / side_; bx * side_ < x1; ++bx)
@@ -99,10 +99,10 @@ void AnchorTiles::computed(std::size_t i, const kernels::Plane<std::uint8_t>& fr
           0U;
 }
 
-// Les tuiles du moteur dont un bloc de la mesure passe le seuil, ou trop vieilles.
+// The engine's tiles where a measurement block passes the threshold, or that are too old.
 std::vector<std::uint8_t> AnchorTiles::raw_of(const BlockGap& gap) const {
   std::vector<std::uint8_t> raw(age_.size(), 0);
-  const int block = side_ * divisor_;  // côté d'un bloc, pixels de travail
+  const int block = side_ * divisor_;  // block side, working pixels
   const int rows = static_cast<int>(gap.deviation.size()) / gap.cols;
   for (int r = 0; r < grid_.rows; ++r) {
     for (int c = 0; c < grid_.cols; ++c) {
@@ -149,7 +149,7 @@ char AnchorTiles::next(const kernels::Plane<std::uint8_t>& frame, const kernels:
   const int wide_count = kernels::count_span_tiles(wide);
   if (static_cast<double>(wide_count) > SpanTiles::kMaxShare * static_cast<double>(grid_.count()))
     return full(frame, too_wide_);
-  // Les tuiles recalculées recopient leurs pixels dans R ; les autres vieillissent.
+  // Recomputed tiles copy their pixels into R; the others age.
   for (int r = 0; r < grid_.rows; ++r) {
     for (int c = 0; c < grid_.cols; ++c) {
       const std::size_t i =
@@ -174,7 +174,7 @@ std::string AnchorTiles::summary() const {
   const auto count = static_cast<double>(grid_.count());
   const auto share = [](double part, double whole) { return whole > 0.0 ? 100.0 * part / whole : 0.0; };
   const std::uint64_t whole = seen_ - reused_ - tiled_;
-  // Le corps de SPAN calcule la région dilatée : son coût contre une image entière à chaque image.
+  // SPAN's body computes the dilated region: its cost against a whole frame on every frame.
   const double cost = share(static_cast<double>(whole) * count + static_cast<double>(tiles_wide_),
                             static_cast<double>(seen_) * count);
   return std::format(

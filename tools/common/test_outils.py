@@ -40,7 +40,7 @@ class Hdr(unittest.TestCase):
         nits = np.array([0.1, 1.0, 100.0, 1000.0])
         self.assertTrue(np.allclose(hdr.pq_to_nits(hdr.nits_to_pq(nits)), nits, rtol=1e-6))
         self.assertAlmostEqual(float(hdr.nits_to_pq(203.0)), 0.58069, places=4)
-        self.assertAlmostEqual(float(hdr.nits_to_pq(0.325)), 0.10, places=3)  # l'ancien « --dark 0,10 »
+        self.assertAlmostEqual(float(hdr.nits_to_pq(0.325)), 0.10, places=3)  # the old "--dark 0,10"
 
     def test_lecteur_ppm_refuse_un_fichier_tronque(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -54,10 +54,10 @@ class Hdr(unittest.TestCase):
             with open(path, "wb") as f:
                 f.write(b"P6\n1 1\n255\n\x10\x20\x30")
             with self.assertRaises(ValueError):
-                hdr.read_ppm16(path)  # strict : 65535 attendu
+                hdr.read_ppm16(path)  # strict: 65535 expected
             self.assertEqual(hdr.read_ppm16(path, strict16=False).shape, (1, 1, 3))
-            # Un en-tête coupé (sans blanc après le maximum, ou au milieu d'un commentaire) : refusé, pas une
-            # boucle sans fin.
+            # A cut header (without whitespace after the maximum, or in the middle of a comment): refused, not
+            # an endless loop.
             for header in (b"P6\n4 4\n65535", b"P6\n4 4\n", b"P6\n# coupe"):
                 with open(path, "wb") as f:
                     f.write(header)
@@ -76,7 +76,7 @@ class Banding(unittest.TestCase):
     def test_paliers_a_5_nits_comptes_avec_le_seuil_en_nits(self):
         banding = load("banding", "ring/banding.py")
         image = self.gradient(5.0)
-        # B46-04 : l'ancien seuil (code PQ 0,10 = 0,33 nit) ne voyait rien à 5 nits.
+        # The old threshold (PQ code 0.10 = 0.33 nit) saw nothing at 5 nits.
         self.assertEqual(banding.bands(image, 16, 0.10), 0.0)
         self.assertGreater(banding.bands(image), 0.0)
         self.assertGreater(banding.dark_code(20.0), 0.35)
@@ -101,7 +101,7 @@ class Scripts(unittest.TestCase):
                        SHOTS=str(Path(tmp) / "shots.tsv"))
             run = subprocess.run(["bash", str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(Path(tmp) / "out")],
                                  env=env, capture_output=True, text=True, timeout=120)
-            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)  # B46-01 : 0 avant
+            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)  # 0 before
             self.assertIn("mesure en échec", (Path(tmp) / "out/resume.tsv").read_text(encoding="utf-8"))
 
 
@@ -128,9 +128,9 @@ class QuantizeSpan(unittest.TestCase):
         from onnx import TensorProto
         self.assertEqual(self.q.check_int8(self.model(TensorProto.INT8)), 2)
         with self.assertRaises(SystemExit):
-            self.q.check_int8(self.model(TensorProto.FLOAT8E4M3FN))  # pas de l'INT8
+            self.q.check_int8(self.model(TensorProto.FLOAT8E4M3FN))  # INT8 step
         with self.assertRaises(SystemExit):
-            self.q.check_int8(self.model(TensorProto.UINT8))  # zéro de l'UINT8 : asymétrique
+            self.q.check_int8(self.model(TensorProto.UINT8))  # UINT8 zero point: asymmetric
 
     def test_corpus_trop_petit_refuse(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -140,7 +140,7 @@ class QuantizeSpan(unittest.TestCase):
                 self.q.corpus(Path(tmp))
             (Path(tmp) / "i999.png").write_bytes(b"x")
             calibration, validation, _ = self.q.corpus(Path(tmp))
-            self.assertEqual(len(validation), self.q.MIN_VALIDATION)  # B46-10 : 8, pas 2
+            self.assertEqual(len(validation), self.q.MIN_VALIDATION)  # 8, not 2
             self.assertEqual(len(calibration) + len(validation), self.q.MIN_CORPUS)
 
 
@@ -216,7 +216,7 @@ class BancGpuResume(unittest.TestCase):
                 Path(d, name).write_text(header + f"RIFE · {rife}\t10\t10\t{ms}\t2\n", encoding="utf-8")
             text = resume.report(resume.collect(d))
         self.assertIn("RIFE (RIFE · rife_v4.22_lite / RIFE · rife_v4.25)", text)
-        self.assertIn("médiane 1.10 ms", text)  # A : 1,0 et 1,2 ; le préchauffage ne compte pas
+        self.assertIn("médiane 1.10 ms", text)  # A: 1.0 and 1.2; the warm-up does not count
         self.assertIn("médiane 1.40 ms", text)
         self.assertIn("+27.3 %", text)
 
@@ -241,17 +241,17 @@ class AuditE16Grade(unittest.TestCase):
         banding = load("banding", "ring/banding.py")
         step = 65535.0 / 1023.0
 
-        def vert(nits):  # des plateaux d'un code 10 bits sur le seul canal vert
+        def vert(nits):  # plateaus of one 10-bit code on the green channel only
             base = float(hdr.nits_to_pq(nits)) * 65535.0
             row = np.zeros((40 * 20, 3))
             for k in range(40):
                 row[k * 20:(k + 1) * 20, 1] = round(base + k * step)
             return np.repeat(row[None], 4, axis=0)
 
-        # Vert pur à 40 nits : 27 nits de luminance BT.2020, hors de la zone sombre (20 nits). Pondérer les codes
-        # PQ donnait 0,68 × 0,43 = 0,29 < 0,36 : la zone y paraissait sombre.
+        # Pure green at 40 nits: 27 nits of BT.2020 luminance, outside the dark zone (20 nits). Weighting the
+        # PQ codes gave 0.68 × 0.43 = 0.29 < 0.36: the zone looked dark.
         self.assertEqual(banding.bands(vert(40.0)), 0.0)
-        self.assertGreater(banding.bands(vert(20.0)), 0.0)  # 13,6 nits de luminance : bien dans la zone
+        self.assertGreater(banding.bands(vert(20.0)), 0.0)  # 13.6 nits of luminance: well inside the zone
 
 
 class AuditE16Scripts(unittest.TestCase):
@@ -270,12 +270,13 @@ class AuditE16Scripts(unittest.TestCase):
             env = dict(os.environ, L=str(stub), CAL=str(t / "cal.mkv"), STILLS=tmp, SHOTS=str(t / "shots.tsv"))
             self.run_script([str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(t / "out")], env)
             calls = (t / "appels.txt").read_text()
-            # cal01 dure 6 s (3 → 9) : la capture à 4 s après son début est dans le plan, pas à 6 s (le plan suivant).
+            # cal01 lasts 6 s (3 → 9): the capture 4 s after its start is in the shot, not at 6 s (the next
+            # shot).
             self.assertIn("--start=3 ", calls)
             self.assertIn("--snapshot-at=4 ", calls)
             self.assertNotIn("--snapshot-at=6 ", calls)
             (t / "appels.txt").unlink()
-            env["SNAP_AT"] = "10"  # demandé au-delà du plan : ramené à sa durée moins 1 s
+            env["SNAP_AT"] = "10"  # asked beyond the shot: brought back to its duration minus 1 s
             self.run_script([str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(t / "out2")], env)
             self.assertIn("--snapshot-at=5 ", (t / "appels.txt").read_text())
 
@@ -293,7 +294,7 @@ class AuditE16Scripts(unittest.TestCase):
                                     "stream=codec_name:format=duration", "-of", "csv=p=0", str(t / "o/a.mkv")],
                                    capture_output=True, text=True, check=True).stdout
             self.assertIn("ffv1", probe)
-            self.assertIn("8.0", probe)  # 8 s exactement : pas coupé sur l'image clé d'avant
+            self.assertIn("8.0", probe)  # exactly 8 s: not cut on the previous keyframe
             (t / "ep.tsv").write_text(f"a\t{source}\t1\n")
             self.assertNotEqual(self.run_script([str(TOOLS / "grade/make_stills.sh"), str(t / "ep.tsv"),
                                                  str(t / "o")], os.environ).returncode, 0)
@@ -322,7 +323,7 @@ for arg in sys.argv[1:]:
                                    f"--sortie={t / 'out'}", "--tours=2", "--secondes=1", f"--kirari={kirari}"],
                                   os.environ)
             self.assertEqual(run.returncode, 0, run.stderr)
-            ordre = (t / "ordre.txt").read_text().split()[2:]  # sans les deux passages de préchauffage
+            ordre = (t / "ordre.txt").read_text().split()[2:]  # without the two warm-up passes
             self.assertEqual("".join(ordre), "ABABBABA")
 
     def test_presets_vulkan_refuse_de_vider_la_table_sans_source(self):  # C46-04
@@ -349,7 +350,7 @@ class PruneCaches(unittest.TestCase):
             {"id": 4, "ref": "refs/heads/main", "key": "sccache-release-windows-win25-47405900000", "createdAt": "2026-12-04"},
             {"id": 5, "ref": "refs/heads/autre", "key": f"ccache-player-cuda-{sha_a}", "createdAt": "2026-12-01"},
             {"id": 6, "ref": "refs/heads/main", "key": "deps-player-gcc-13", "createdAt": "2026-11-01"},
-            # Sous une étiquette : personne d'autre ne le relira, même seul de sa sorte.
+            # Under a tag: nobody else will read it back, even if alone of its kind.
             {"id": 7, "ref": "refs/tags/v1.0.0", "key": f"ccache-release-linux-{sha_a}", "createdAt": "2026-12-05"},
         ]
         self.assertEqual(sorted(c["id"] for c in q.stale(caches)), [1, 3, 7])

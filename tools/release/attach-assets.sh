@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Joint des fichiers à la release d'une étiquette du lecteur, pour les trois workflows de plateforme (release-linux,
-# release-windows, release-macos). La release est créée en préversion si elle n'existe pas encore, avec les notes de
-# tools/release/notes/<étiquette>.md (en anglais : c'est la page publique) ; elle n'est jamais rendue finale ni « latest » ici : c'est le job « publier » de
-# release.yml qui le fait, une fois les trois plateformes et le manifeste signé joints (A28-03).
+# Attaches files to the release of a player tag, for the three platform workflows (release-linux,
+# release-windows, release-macos). The release is created as a pre-release if it does not exist yet, with the
+# notes of tools/release/notes/<tag>.md (in English: it is the public page); it is never made final or
+# "latest" here: release.yml's "publier" job does that, once the three platforms and the signed manifest are
+# attached.
 #
-#   GH_TOKEN=… [KIRARI_RELEASE_REPO=…] tools/release/attach-assets.sh <étiquette> <fichier>…
+#   GH_TOKEN=… [KIRARI_RELEASE_REPO=…] tools/release/attach-assets.sh <tag> <file>…
 #
-# Un fichier déjà joint ne se remplace que tant que la release est une préversion : une release publiée ne se
-# réécrit pas (P1.16).
+# An already attached file is only replaced while the release is a pre-release: a published release is not
+# rewritten.
 set -euo pipefail
 
 [ $# -ge 2 ] || { sed -n '2,10p' "$0"; exit 2; }
@@ -17,13 +18,13 @@ repo="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$root/tools/
 [ -n "$repo" ] || { echo "dépôt des releases inconnu" >&2; exit 1; }
 notes="$root/tools/release/notes/$tag.md"
 if [ ! -s "$notes" ]; then
-  # Une release finale sans notes : refusée ici aussi, au cas où la garde de release-guard.yml serait contournée (B51-15).
+  # A final release without notes: refused here too, in case release-guard.yml's guard is bypassed.
   [[ "$tag" == *-* ]] || { echo "tools/release/notes/$tag.md manque : une release finale a ses notes" >&2; exit 1; }
   notes=/dev/null
 fi
 
-# Les trois plateformes peuvent créer la release au même moment : un refus de création ne compte que si la release
-# n'existe toujours pas.
+# The three platforms can create the release at the same moment: a creation refusal only counts if the release
+# still does not exist.
 gh release view "$tag" -R "$repo" >/dev/null 2>&1 \
   || gh release create "$tag" -R "$repo" --prerelease --latest=false --title "$tag" --notes-file "$notes" \
   || gh release view "$tag" -R "$repo" >/dev/null
@@ -32,7 +33,7 @@ pre="$(gh release view "$tag" -R "$repo" --json isPrerelease -q .isPrerelease)"
 clobber=()
 if [ "$pre" = true ]; then
   clobber=(--clobber)
-  # Les notes reprennent celles du dépôt, même si la release a été créée avant (par une construction précédente).
+  # The notes take the repository's, even if the release was created before (by an earlier build).
   [ "$notes" = /dev/null ] || gh release edit "$tag" -R "$repo" --notes-file "$notes"
 fi
 gh release upload "$tag" -R "$repo" "${clobber[@]}" "$@"

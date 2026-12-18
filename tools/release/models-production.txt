@@ -1,4 +1,4 @@
-# Liste blanche du paquet public, relative à models/. Les empreintes source sont épinglées par fetch-models.sh.
+# Allow list of the public package, relative to models/. The source hashes are pinned by fetch-models.sh.
 onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx
 onnx/2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx
 onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx

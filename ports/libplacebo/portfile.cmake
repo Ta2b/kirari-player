@@ -1,18 +1,16 @@
-# libplacebo v7.387.0, la version du fork. Les sous-modules dont la
-# construction a besoin (jinja, markupsafe, fast_float) sont épinglés aux
-# commits que référence ce tag ; glad et Vulkan-Headers ne servent pas ici
-# (OpenGL coupé, registre Vulkan fourni par vulkan-headers).
+# libplacebo v7.387.0. The submodules the build needs (jinja, markupsafe, fast_float) are pinned to the
+# commits this tag references; glad and Vulkan-Headers are not used here (OpenGL off, Vulkan registry provided
+# by vulkan-headers).
 vcpkg_from_git(
   OUT_SOURCE_PATH SOURCE_PATH
   URL https://github.com/haasn/libplacebo.git
   REF 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
   FETCH_REF v7.387.0
-  # Présentation en boucle fermée (chantier 6.1, docs/decisions.md) :
-  # drapeaux et chaîne de création de la swapchain, VkPresentId2KHR et VkPresentTimingsInfoEXT à la
-  # présentation, swapchain courante et recréations, QUEUE_FULL sans fence attendue à l'infini. Sans
-  # present_flags ni pl_vulkan_swapchain_submit, libplacebo se comporte comme avant. Le verrou « recording »
-  # tenu du vol de la commande à sa soumission, que le correctif ajoutait sur 7.360.1, n'y est plus : l'amont
-  # soumet désormais par CMD_BEGIN et CMD_SUBMIT, qui tiennent ce verrou d'un bout à l'autre.
+  # Closed-loop presentation: swapchain creation flags and chain, VkPresentId2KHR and VkPresentTimingsInfoEXT
+  # at presentation, current swapchain and recreations, QUEUE_FULL without a fence waited on forever. Without
+  # present_flags or pl_vulkan_swapchain_submit, libplacebo behaves as before. The "recording" lock held from
+  # taking the command to its submission, which the patch added on 7.360.1, is gone: upstream now submits
+  # through CMD_BEGIN and CMD_SUBMIT, which hold that lock from end to end.
   PATCHES 0001-kirari-present-timing.patch
 )
 
@@ -25,8 +23,8 @@ kirari_fetch_submodule(jinja https://github.com/pallets/jinja.git 15206881c006c7
 kirari_fetch_submodule(markupsafe https://github.com/pallets/markupsafe.git 297fc8e356e6836a62087949245d09a28e9f1b13)
 kirari_fetch_submodule(fast_float https://github.com/fastfloat/fast_float.git 97b54ca9e75f5303507699d27c6b4f4efe4641a1)
 
-# Sous Windows, clang-cl au lieu de cl (clang-cl.cmake) : vcpkg_configure_meson lit le
-# compilateur de cette chaîne, pour ce seul port. Ses <stdatomic.h> se passent de drapeau.
+# On Windows, clang-cl instead of cl (clang-cl.cmake): vcpkg_configure_meson reads the compiler of this
+# toolchain, for this port alone. Its <stdatomic.h> needs no flag.
 if(VCPKG_TARGET_IS_WINDOWS)
   set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE "${CMAKE_CURRENT_LIST_DIR}/clang-cl.cmake")
 endif()

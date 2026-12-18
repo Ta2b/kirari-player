@@ -32,7 +32,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I : le dossier du script n'y est pas
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I: the script's folder is not on the path
 from gmfss_graph import (  # noqa: E402
     Fusion,
     Pair,
@@ -79,7 +79,7 @@ def exportable():
         setattr(module, name, value)
     warplayer = sys.modules.get("vsgmfss_fortuna.warplayer")
     if warplayer is not None:
-        warplayer.backwarp_tenGrid.clear()  # union : la grille de IFNet, recalculée dans le graphe
+        warplayer.backwarp_tenGrid.clear()  # union: IFNet's grid, recomputed in the graph
     try:
         yield
     finally:
@@ -90,8 +90,8 @@ def exportable():
 
 
 def export(module, args, path, inputs, outputs, axes):
-    # Sans autograd : les entrées de la fusion sortent d'inference_mode, et l'IFNet de « union » les
-    # garderait pour la rétropropagation, ce qu'interdit PyTorch.
+    # Without autograd: the fusion's inputs come out of inference_mode, and "union"'s IFNet would keep them
+    # for backpropagation, which PyTorch forbids.
     with torch.no_grad(), exportable():
         torch.onnx.export(
             module,
@@ -124,7 +124,7 @@ def settle_dims(path, model_type):
     entry = model.metadata_props.add()
     entry.key = "ajp.gmfss"
     entry.value = f"vsgmfss_fortuna 1.0.0 {model_type}, kernels/spec/gmfss.h"
-    # Le format du graphe : le lecteur juge périmé (et n'utilise pas) un graphe d'une autre version.
+    # The graph format: the player judges a graph of another version stale (and does not use it).
     version = model.metadata_props.add()
     version.key = EXPORT_KEY
     version.value = str(EXPORT_VERSION)
@@ -275,25 +275,25 @@ def main():
     models = str(args.package / "models")
     reference = GMFSS(models, args.model, args.scale, False).eval()
     args.out.mkdir(parents=True, exist_ok=True)
-    # _s05q : la paire du mode qualité (GMFlow en FP32) ; sa fusion est celle du mode performance (_s05),
-    # elle n'est pas écrite deux fois.
+    # _s05q: the quality mode's pair (GMFlow in FP32); its fusion is the performance mode's (_s05), it is not
+    # written twice.
     stem = f"gmfss_fortuna_{args.model}" + ("" if args.scale == 1.0 else "_s05q" if args.precision == "flownet32" else "_s05")
     sizes = ((args.width, args.height, 0.5), (args.width + align, args.height + 2 * align, 0.25))
 
-    # FP32 d'abord, vérifié strictement à deux tailles : la coupe et les tailles variables tiennent.
+    # FP32 first, checked strictly at two sizes: the cut and the variable sizes hold.
     with tempfile.TemporaryDirectory() as scratch:
         pair_path, fusion_path = export_pair(reference, args.model, Path(scratch), stem, args.width, args.height)
         gaps = [check(reference, reference, pair_path, fusion_path, *size) for size in sizes]
-    # La coupe doit être exacte. ONNX Runtime (CPU) calcule la métrique de MetricNet (|m| ≈ 15) à
-    # 1e-3 près, et e^m l'amplifie dans le splat : quelques pixels à ~7e-3, la moyenne reste à
-    # 1e-5. Même bruit sur la coupe (3e-3 relevé sur la paire union à 384x512, la moyenne à 7e-6) :
-    # le seuil de la coupe vaut celui d'ONNX, et c'est la moyenne qui décide. Une coupe fausse ou une taille figée à l'export lèverait la moyenne.
+    # The cut must be exact. ONNX Runtime (CPU) computes MetricNet's metric (|m| ≈ 15) within 1e-3, and e^m
+    # amplifies it in the splat: a few pixels at ~7e-3, the mean stays at 1e-5. The same noise on the cut
+    # (3e-3 recorded on the union pair at 384x512, the mean at 7e-6): the cut's threshold equals ONNX's, and
+    # the mean decides. A wrong cut or a size frozen at export would raise the mean.
     cut, worst, mean = (max(gap[i] for gap in gaps) for i in range(3))
     if not all(np.isfinite((cut, worst, mean))) or cut > 1e-2 or worst > 1e-2 or mean > 1e-4:
         sys.exit(f"FP32 : coupe {cut:.2e} (≤ 1e-2), ONNX {worst:.2e} (≤ 1e-2), moyenne {mean:.2e} (≤ 1e-4) : "
                  "la coupe ou l'export ne tient pas")
 
-    # Puis le FP16 que TensorRT construit (grilles d'échantillonnage en FP32), le même code tracé.
+    # Then the FP16 TensorRT builds (sampling grids in FP32), the same traced code.
     half = prepare(GMFSS(models, args.model, args.scale, False).eval(), args.precision)
     pair_path, fusion_path = export_pair(half, args.model, args.out, stem, args.width, args.height)
     print(pair_path if args.precision == "flownet32" else f"{pair_path}\n{fusion_path}")
@@ -301,16 +301,16 @@ def main():
     worst = max(max(gap[:2]) for gap in gaps)
     mean = max(gap[2] for gap in gaps)
     p999 = max(gap[3] for gap in gaps)
-    # Le pire pixel d'une petite image de test ne décide pas : à 256x256 il valait 0,097 sur ce poste,
-    # 0,127 sur le runner de la CI, pour une moyenne de 1e-3 et un p99,9 % de 2e-2, et il se tient à
-    # 0,09 même avec tout le réseau en FP32 (les sorties du graphe sont en FP16 : le flot, arrondi à
-    # 0,03 px près, déplace quelques pixels de contour). Le seuil garde donc le pire pixel comme garde-fou
-    # grossier (0,2) et fait décider la moyenne et le p99,9 %. Relevé : moyenne ≤ 2,0e-3, p99,9 % ≤ 3,6e-2.
+    # The worst pixel of a small test image does not decide: at 256x256 it was 0.097 on this machine, 0.127 on
+    # the CI runner, for a mean of 1e-3 and a p99.9 % of 2e-2, and it stays at 0.09 even with the whole
+    # network in FP32 (the graph's outputs are FP16: the flow, rounded to 0.03 px, moves a few contour
+    # pixels). The threshold therefore keeps the worst pixel as a coarse safeguard (0.2) and lets the mean and
+    # the p99.9 % decide. Recorded: mean ≤ 2.0e-3, p99.9 % ≤ 3.6e-2.
     if not all(np.isfinite((worst, mean, p999))) or worst > 0.2 or mean > 5e-3 or p999 > 6e-2:
         sys.exit(f"{args.precision} : pire pixel {worst:.2e} (≤ 0,2), moyenne {mean:.2e} (≤ 5e-3), "
                  f"p99,9 % {p999:.2e} (≤ 6e-2) : le graphe s'écarte trop de l'original")
     if args.precision == "flownet32":
-        fusion_path.unlink()  # identique à celle de _s05 (seul GMFlow, dans la paire, change) : pas de doublon
+        fusion_path.unlink()  # identical to _s05's (only GMFlow, in the pair, changes): no duplicate
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
-# Port vcpkg au commit 8f363bdc11359ede4bc51e5eb32a2617538049c8 (licence MIT à côté).
-# Les deux correctifs de 1.17.0#1 sont rangés ici avec leurs SHA-512 d'origine vérifiés :
-# github.com répondait 503 sur les URL .patch utilisées pendant la configuration Windows.
+# vcpkg port at commit 8f363bdc11359ede4bc51e5eb32a2617538049c8 (MIT licence next to it). The two patches of
+# 1.17.0#1 are stored here with their original SHA-512 checked: github.com answered 503 on the .patch URLs
+# used during Windows configuration.
 
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH

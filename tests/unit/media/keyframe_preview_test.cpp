@@ -77,7 +77,7 @@ TEST_CASE("une image décodée devient une vignette RGBA au rapport de la source
   CHECK(pixel(10, 45, 0) == 255);  // limited range: Y 235 is white
   CHECK(pixel(10, 45, 1) == 255);
   CHECK(pixel(150, 45, 2) == 0);    // Y 16 is black
-  CHECK(pixel(150, 45, 3) == 255);  // alpha plein
+  CHECK(pixel(150, 45, 3) == 255);  // full alpha
 }
 
 TEST_CASE("une image HDR ne donne pas de vignette", "[media][preview]") {

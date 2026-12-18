@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# AppImage du lecteur Linux : un seul fichier à rendre exécutable et à lancer, sans installation.
+# AppImage of the Linux player: a single file to make executable and run, without installation.
 #
-#   tools/release/appimage.sh <kirari-linux-x64.tar.gz> [fichier-de-sortie]
+#   tools/release/appimage.sh <kirari-linux-x64.tar.gz> [output-file]
 #
-# Prend l'archive de package-linux.sh (le lecteur, le backend Vulkan, le module CUDA natif, leurs bibliothèques) et
-# en fait kirari-linux-x86_64.AppImage ; aucun fichier de NVIDIA n'est dedans. Une nouvelle version se
-# signale (notification) et se télécharge depuis la page des releases, comme pour les autres paquets. La
-# fiche « Ouvrir avec » pointe sur le fichier .AppImage (variable APPIMAGE, posée par le lanceur). appimagetool est téléchargé à la version et
-# à l'empreinte épinglées dans versions.env.
+# Takes package-linux.sh's archive (the player, the Vulkan backend, the native CUDA module, their libraries)
+# and turns it into kirari-linux-x86_64.AppImage; no NVIDIA file is inside. A new version is announced
+# (notification) and downloaded from the releases page, as for the other packages. The "Open with" entry
+# points to the .AppImage file (APPIMAGE variable, set by the launcher). appimagetool is downloaded at the
+# version and hash pinned in versions.env.
 set -euo pipefail
 
 ARCHIVE="${1:?archive kirari-linux-x64.tar.gz}"
@@ -52,14 +52,14 @@ cp "$HERE/linux/kirari.png" "$APPDIR/kirari.png"
 TOOL="$WORK/appimagetool"
 curl -fsSL --proto =https --retry 5 --retry-delay 5 -o "$TOOL" \
   "https://github.com/AppImage/appimagetool/releases/download/$TOOL_VERSION/appimagetool-x86_64.AppImage"
-# Une étiquette de release se modifie : l'outil n'est lancé que s'il a l'empreinte épinglée (A28-16).
+# A release tag can be modified: the tool is only run if it has the pinned hash.
 echo "$TOOL_SHA256  $TOOL" | sha256sum -c --quiet - || { echo "appimagetool : SHA-256 inattendu" >&2; exit 1; }
 chmod +x "$TOOL"
-# Le runtime aussi est épinglé : sans --runtime-file, appimagetool le télécharge lui-même, sans le vérifier (B51-13).
+# The runtime is pinned too: without --runtime-file, appimagetool downloads it itself, without checking it.
 RUNTIME="$WORK/runtime-x86_64"
 curl -fsSL --proto =https --retry 5 --retry-delay 5 -o "$RUNTIME" "$APPIMAGE_RUNTIME_URL"
 echo "$APPIMAGE_RUNTIME_SHA256  $RUNTIME" | sha256sum -c --quiet - || { echo "runtime AppImage : SHA-256 inattendu" >&2; exit 1; }
-# Sans FUSE (poste de CI) : l'outil s'extrait lui-même avant de s'exécuter.
+# Without FUSE (CI machine): the tool extracts itself before running.
 ARCH=x86_64 "$TOOL" --appimage-extract-and-run --no-appstream --runtime-file "$RUNTIME" "$APPDIR" "$OUT"
 chmod +x "$OUT"
 echo "$OUT"

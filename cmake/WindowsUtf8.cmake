@@ -1,9 +1,8 @@
-# Windows : chaque exécutable du projet prend la page de code UTF-8 (manifeste utf8.manifest,
-# activeCodePage, Windows 10 1903 et plus). Sans elle, argv arrive dans la page ANSI (1252 sur les
-# runners) : le nom d'un test Catch2 que CTest passe en argument (« 144 Hz fixe divise le
-# rafraîchissement ») ne correspond plus aux octets UTF-8 du programme (/utf-8), et un chemin de
-# vidéo non ASCII, ouvert depuis l'Explorateur, se lit de travers dans std::filesystem::path et
-# FFmpeg.
+# Windows: each executable of the project takes the UTF-8 code page (utf8.manifest manifest, activeCodePage,
+# Windows 10 1903 and later). Without it, argv arrives in the ANSI page (1252 on the runners): the name of a
+# Catch2 test CTest passes as an argument ("144 Hz fixe divise le rafraîchissement") no longer matches the
+# program's UTF-8 bytes (/utf-8), and a non-ASCII video path, opened from Explorer, is misread in
+# std::filesystem::path and FFmpeg.
 include_guard(GLOBAL)
 
 function(_kirari_utf8_manifest_in dir)
@@ -20,8 +19,8 @@ function(_kirari_utf8_manifest_in dir)
   endforeach()
 endfunction()
 
-# À appeler à la fin du CMakeLists.txt racine, quand toutes les cibles existent. MSVC seul : son
-# éditeur de liens (et CMake avec lui) intègre les fichiers .manifest des sources.
+# To call at the end of the root CMakeLists.txt, when all targets exist. MSVC only: its linker (and CMake with
+# it) embeds the sources' .manifest files.
 function(kirari_utf8_manifests)
   if(MSVC)
     _kirari_utf8_manifest_in("${CMAKE_SOURCE_DIR}")

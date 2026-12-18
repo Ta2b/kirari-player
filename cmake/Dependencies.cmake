@@ -1,12 +1,12 @@
-# Toutes les dépendances tierces sont trouvées ici, une fois, et exposées sous
-# des cibles kirari::dep::<nom>. Les modules ne font jamais de find_package.
+# All third-party dependencies are found here, once, and exposed under kirari::dep::<name> targets. Modules
+# never call find_package.
 #
-# Deux sources possibles : le manifeste vcpkg (Windows), ou un préfixe construit par
-# tools/deps/linux-from-source.sh (Linux, CI) ou macos-from-source.sh. Ce que le dépôt fixe lui-même y est aux
-# mêmes références (tools/ci/check-deps-versions.sh le vérifie, y compris les "overrides" de vcpkg.json). Le reste ne l'est pas : sous Linux, dav1d,
-# lcms2, shaderc, FriBidi, FreeType et HarfBuzz viennent de la distribution (Ubuntu 24.04 pour le paquet),
-# sous Windows de la baseline de vcpkg, plus récente. Un écart mesuré entre les deux systèmes peut donc venir
-# de ces bibliothèques (docs/decisions.md, A27-04).
+# Two possible sources: the vcpkg manifest (Windows), or a prefix built by tools/deps/linux-from-source.sh
+# (Linux, CI) or macos-from-source.sh. What the repository pins itself is at the same references there
+# (tools/ci/check-deps-versions.sh checks it, including vcpkg.json's "overrides"). The rest is not: on Linux,
+# dav1d, lcms2, shaderc, FriBidi, FreeType and HarfBuzz come from the distribution (Ubuntu 24.04 for the
+# package), on Windows from vcpkg's baseline, which is newer. A measured difference between the two systems
+# can therefore come from these libraries.
 include_guard(GLOBAL)
 
 function(kirari_alias_dep name target)
@@ -15,13 +15,13 @@ function(kirari_alias_dep name target)
   add_library(kirari::dep::${name} ALIAS kirari_dep_${name})
 endfunction()
 
-# toml++ en en-têtes seuls, partout : la bibliothèque compilée de vcpkg (Windows) n'exporte que
-# l'API à exceptions (toml::ex), et kirari se construit avec TOML_EXCEPTIONS=0 (toml::noex). Ses
-# en-têtes sont lus dans la copie corrigée de cmake/TomlFixes.cmake (<toml++-kirari/toml.hpp>), et
-# src/core/toml_config.h complète sa configuration.
+# toml++ header-only, everywhere: vcpkg's compiled library (Windows) only exports the exception API
+# (toml::ex), and kirari builds with TOML_EXCEPTIONS=0 (toml::noex). Its headers are read from the patched
+# copy of cmake/TomlFixes.cmake (<toml++-kirari/toml.hpp>), and src/core/toml_config.h completes its
+# configuration.
 include("${CMAKE_CURRENT_LIST_DIR}/TomlFixes.cmake")
-# Les minimums disent ce que le dépôt fixe (DEPS de tools/deps/linux-from-source.sh, overrides de vcpkg.json), pas
-# « n'importe quelle version » (C27-03). tools/ci/check-deps-versions.sh recoupe ces nombres avec DEPS.
+# The minimums state what the repository pins (DEPS of tools/deps/linux-from-source.sh, vcpkg.json's
+# overrides), not "any version". tools/ci/check-deps-versions.sh cross-checks these numbers with DEPS.
 find_package(tomlplusplus 3.5 CONFIG REQUIRED)
 get_target_property(kirari_toml_include tomlplusplus::tomlplusplus INTERFACE_INCLUDE_DIRECTORIES)
 kirari_toml_fixed_include("${kirari_toml_include}" kirari_toml_fixed)
@@ -35,12 +35,13 @@ find_package(spdlog 1.17 CONFIG REQUIRED)
 kirari_alias_dep(spdlog spdlog::spdlog)
 target_compile_definitions(kirari_dep_spdlog INTERFACE SPDLOG_USE_STD_FORMAT)
 
-# CUDA 13.5 (au moins ; la version exacte livrée est épinglée dans tools/release/versions.env), seulement avec KIRARI_WITH_CUDA (module CUDA et ses noyaux). Le runtime statique
-# charge le pilote (libcuda) à l'exécution : sans pilote, un binaire démarre et refuse proprement.
+# CUDA 13.5 (at least; the exact shipped version is pinned in tools/release/versions.env), only with
+# KIRARI_WITH_CUDA (CUDA module and its kernels). The static runtime loads the driver (libcuda) at run time:
+# without a driver, a binary starts and refuses cleanly.
 if(KIRARI_WITH_CUDA)
   find_package(CUDAToolkit 13.5 REQUIRED)
   kirari_alias_dep(cudart CUDA::cudart_static)
-  # NVTX3 (en-têtes seuls, kit CUDA) : plages de src/core/trace.h pour Nsight Systems.
+  # NVTX3 (header-only, CUDA toolkit): src/core/trace.h's ranges for Nsight Systems.
   if(TARGET CUDA::nvtx3)
     get_target_property(KIRARI_NVTX_INCLUDES CUDA::nvtx3 INTERFACE_INCLUDE_DIRECTORIES)
     if(KIRARI_NVTX_INCLUDES)
@@ -56,10 +57,10 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 
-# Les bibliothèques d'image et de décodage que le dépôt ne fixe pas (dav1d, shaderc, lcms2, FreeType, HarfBuzz,
-# FriBidi : celles de la distribution sous Linux, de la baseline de vcpkg sous Windows) : leurs versions à la
-# construction entrent dans le rapport « Signaler un problème » (C27-04), pour qu'un écart de rendu ou de vitesse entre
-# Windows et CachyOS se lise sans enquête.
+# The image and decoding libraries the repository does not pin (dav1d, shaderc, lcms2, FreeType, HarfBuzz,
+# FriBidi: the distribution's on Linux, vcpkg's baseline's on Windows): their versions at build time go into
+# the "Report a problem" report, so that a rendering or speed difference between Windows and CachyOS can be
+# read without investigation.
 set(kirari_lib_versions "")
 foreach(kirari_lib IN ITEMS dav1d shaderc lcms2 freetype2 harfbuzz fribidi)
   pkg_check_modules(KIRARI_VERSION_${kirari_lib} QUIET ${kirari_lib})
@@ -70,14 +71,14 @@ endforeach()
 list(JOIN kirari_lib_versions ", " KIRARI_SYSTEM_LIBS_TEXT)
 message(STATUS "Bibliothèques du système : ${KIRARI_SYSTEM_LIBS_TEXT}")
 
-# FFmpeg 9.1 (libavformat 63.1 au moins), LGPL partagée.
+# FFmpeg 9.1 (libavformat 63.1 at least), shared LGPL.
 pkg_check_modules(KIRARI_FFMPEG REQUIRED IMPORTED_TARGET
   libavformat>=63.1 libavcodec>=63.1 libavfilter>=12.1 libavutil>=61.1 libswresample>=7.1 libswscale>=10.1)
 kirari_alias_dep(ffmpeg PkgConfig::KIRARI_FFMPEG)
 
-# Une dépendance que le dépôt corrige (libplacebo, libass) : son en-tête doit déclarer la fonction que le
-# correctif ajoute. Sans ce contrôle, une bibliothèque officielle trouvée avant celle du préfixe passait la
-# configuration et n'échouait qu'à l'édition de liens, loin de sa cause.
+# A dependency the repository patches (libplacebo, libass): its header must declare the function the patch
+# adds. Without this check, an official library found before the prefix's passed configuration and only failed
+# at link time, far from its cause.
 function(kirari_require_patched name include_dirs header symbol)
   find_file(KIRARI_${name}_HEADER NAMES ${header} HINTS ${include_dirs} NO_CACHE)
   if(KIRARI_${name}_HEADER)
@@ -92,24 +93,24 @@ function(kirari_require_patched name include_dirs header symbol)
   endif()
 endfunction()
 
-# libplacebo v7.387.0 (overlay ports/libplacebo), avec le correctif de présentation.
+# libplacebo v7.387.0 (ports/libplacebo overlay), with the presentation patch.
 pkg_check_modules(KIRARI_PLACEBO REQUIRED IMPORTED_TARGET libplacebo>=7.387)
 kirari_require_patched(libplacebo "${KIRARI_PLACEBO_INCLUDE_DIRS}" libplacebo/vulkan.h pl_vulkan_swapchain_submit)
 kirari_alias_dep(placebo PkgConfig::KIRARI_PLACEBO)
 
-# libass 0.17.5 de l'amont plus le rendu sur plusieurs fils (overlay ports/libass, son correctif et son portfile).
+# Upstream libass 0.17.5 plus multithreaded rendering (ports/libass overlay, its patch and its portfile).
 pkg_check_modules(KIRARI_ASS REQUIRED IMPORTED_TARGET libass)
 kirari_require_patched(libass "${KIRARI_ASS_INCLUDE_DIRS}" ass/ass.h ass_set_render_thread_count)
 kirari_alias_dep(ass PkgConfig::KIRARI_ASS)
 
-# fontconfig, facultatif : la police du bureau pour l'interface (app/play/ui/ui.cpp).
+# fontconfig, optional: the desktop font for the interface (app/play/ui/ui.cpp).
 pkg_check_modules(KIRARI_FONTCONFIG QUIET IMPORTED_TARGET fontconfig)
 if(KIRARI_FONTCONFIG_FOUND)
   kirari_alias_dep(fontconfig PkgConfig::KIRARI_FONTCONFIG)
 endif()
 
-# libva, facultative (Linux) : choisir le nœud de rendu VA-API qui décode le codec
-# (media/vaapi_device.cpp). Sans elle, VA-API prend l'appareil par défaut.
+# libva, optional (Linux): choose the VA-API render node that decodes the codec (media/vaapi_device.cpp).
+# Without it, VA-API takes the default device.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   pkg_check_modules(KIRARI_VA QUIET IMPORTED_TARGET libva)
   if(KIRARI_VA_FOUND)
@@ -117,18 +118,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   endif()
 endif()
 
-# wp_presentation (--present=wayland, docs/adr/0011) : wayland-client et wayland-scanner, facultatifs ; sans
-# eux le niveau Wayland n'est jamais offert.
+# wp_presentation (--present=wayland): wayland-client and wayland-scanner, optional; without them the Wayland
+# level is never offered.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   pkg_check_modules(KIRARI_WAYLAND QUIET IMPORTED_TARGET wayland-client)
   find_program(KIRARI_WAYLAND_SCANNER NAMES wayland-scanner)
   if(KIRARI_WAYLAND_FOUND AND KIRARI_WAYLAND_SCANNER)
-    enable_language(C)  # le code du protocole produit par wayland-scanner
+    enable_language(C)  # the protocol code produced by wayland-scanner
     kirari_alias_dep(wayland PkgConfig::KIRARI_WAYLAND)
   endif()
 endif()
 
-# SDL 3.4.20 au moins : le HDR de Windows en dépend (host_facts.cpp) ; vcpkg.json et DEPS la fixent à 3.4.20.
+# SDL 3.4.20 at least: Windows HDR depends on it (host_facts.cpp); vcpkg.json and DEPS pin it to 3.4.20.
 find_package(SDL3 3.4.20 CONFIG REQUIRED)
 message(STATUS "SDL3 ${SDL3_VERSION}, FFmpeg (libavformat ${KIRARI_FFMPEG_libavformat_VERSION}, libavcodec ${KIRARI_FFMPEG_libavcodec_VERSION})")
 
@@ -142,23 +143,24 @@ else()
   kirari_alias_dep(vulkan Vulkan::Headers)
 endif()
 
-# Compilateur GLSL vers SPIR-V, pour les shaders compilés hors ligne.
-# Sans SDK Vulkan (Windows, vcpkg) : le glslc du port shaderc, outil de l'hôte.
+# GLSL to SPIR-V compiler, for shaders compiled offline. Without the Vulkan SDK (Windows, vcpkg): the shaderc
+# port's glslc, a host tool.
 find_program(KIRARI_GLSLC NAMES glslc
   HINTS "$ENV{VULKAN_SDK}/bin" "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/shaderc" REQUIRED)
 
-# Dear ImGui : sources installées par le script du préfixe (share/imgui), ou port vcpkg. Le préfixe passe d'abord
-# (C27-03) : sans cela, un paquet imgui du système (CachyOS, Arch) qui installe un imguiConfig.cmake gagnait sur les
-# sources du préfixe, avec une autre version et d'autres options de compilation (FreeType, backends).
-set(KIRARI_IMGUI_VERSION_WANTED "1.93.0")  # DEPS de tools/deps/linux-from-source.sh et overrides de vcpkg.json
+# Dear ImGui: sources installed by the prefix script (share/imgui), or the vcpkg port. The prefix comes first:
+# without that, a system imgui package (CachyOS, Arch) that installs an imguiConfig.cmake won over the
+# prefix's sources, with another version and other compile options (FreeType, backends).
+set(KIRARI_IMGUI_VERSION_WANTED "1.93.0")  # DEPS of tools/deps/linux-from-source.sh and vcpkg.json's
+                                           # overrides
 find_path(KIRARI_IMGUI_DIR imgui.cpp PATHS ${CMAKE_PREFIX_PATH} PATH_SUFFIXES share/imgui NO_DEFAULT_PATH)
 if(NOT KIRARI_IMGUI_DIR)
   find_package(imgui CONFIG QUIET)
 endif()
 if(NOT KIRARI_IMGUI_DIR AND TARGET imgui::imgui)
   kirari_alias_dep(imgui imgui::imgui)
-  # Le port avec sa fonction « freetype » (vcpkg.json) : le même chargeur de polices que sous Linux, pour les
-  # polices CFF2 et variables que stb_truetype refuse.
+  # The port with its "freetype" feature (vcpkg.json): the same font loader as on Linux, for the CFF2 and
+  # variable fonts stb_truetype refuses.
   get_target_property(KIRARI_IMGUI_DEFINITIONS imgui::imgui INTERFACE_COMPILE_DEFINITIONS)
   find_path(KIRARI_IMGUI_FREETYPE_DIR imgui_freetype.h PATH_SUFFIXES misc/freetype)
   if("${KIRARI_IMGUI_DEFINITIONS}" MATCHES "IMGUI_ENABLE_FREETYPE" AND KIRARI_IMGUI_FREETYPE_DIR)
@@ -177,12 +179,12 @@ else()
   add_library(kirari_imgui STATIC
     "${KIRARI_IMGUI_DIR}/imgui.cpp" "${KIRARI_IMGUI_DIR}/imgui_draw.cpp"
     "${KIRARI_IMGUI_DIR}/imgui_tables.cpp" "${KIRARI_IMGUI_DIR}/imgui_widgets.cpp")
-  # Aucun backend d'ImGui : le lecteur remplit ImGuiIO lui-même (app/play/ui/ui.cpp) et dessine par libplacebo
+  # No ImGui backend: the player fills ImGuiIO itself (app/play/ui/ui.cpp) and draws through libplacebo
   # (placebo_imgui.cpp).
   target_include_directories(kirari_imgui SYSTEM PUBLIC "${KIRARI_IMGUI_DIR}")
-  # FreeType pour les polices : stb_truetype ne lit ni le CFF2 (Noto Sans CJK variable, installé par défaut sous Fedora) ni
-  # les polices variables ; sans ce chargeur le japonais n'apparaît pas. Facultatif : sans FreeType ou sans les sources du
-  # chargeur, ImGui garde stb_truetype.
+  # FreeType for fonts: stb_truetype reads neither CFF2 (variable Noto Sans CJK, installed by default on
+  # Fedora) nor variable fonts; without this loader Japanese does not appear. Optional: without FreeType or
+  # without the loader's sources, ImGui keeps stb_truetype.
   pkg_check_modules(KIRARI_FREETYPE QUIET IMPORTED_TARGET freetype2)
   if(KIRARI_FREETYPE_FOUND AND EXISTS "${KIRARI_IMGUI_DIR}/misc/freetype/imgui_freetype.cpp")
     target_sources(kirari_imgui PRIVATE "${KIRARI_IMGUI_DIR}/misc/freetype/imgui_freetype.cpp")

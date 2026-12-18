@@ -49,9 +49,9 @@ SCENARIOS = {
                for i in range(24)],
     "pleinecran": [f"{4 + i * 3}:f" for i in range(4)],
 }
-RUN_NAME = re.compile(r"[a-z]+-tour\d+\.tsv")  # pas les .gpu.tsv que --stats écrit à côté
-SEEK_JUMP_US = 2_000_000  # un saut : le pts avance d'au moins 2 s de plus que l'horloge
-SEEK_WINDOW_US = 3_000_000  # et l'image d'arrivée paraît dans les 3 s qui suivent la touche
+RUN_NAME = re.compile(r"[a-z]+-tour\d+\.tsv")  # not the .gpu.tsv files --stats writes next to it
+SEEK_JUMP_US = 2_000_000  # a seek: the pts moves at least 2 s further than the clock
+SEEK_WINDOW_US = 3_000_000  # and the arrival frame shows within 3 s of the key
 
 
 def percentile(values, p):
@@ -91,9 +91,9 @@ def measure(rows, launched_us=None):
     out["trou_max_ms"] = [max((b - a for a, b in zip(hosts, hosts[1:])), default=0) / 1000]
     lost = lambda r: num(r, "missing") + num(r, "dropped")  # noqa: E731
     out["perdues"] = [lost(rows[-1]) - lost(rows[0])]
-    # Le saut : l'entrée vue par input_us date la touche ; l'arrivée est la première image neuve, dans les
-    # SEEK_WINDOW_US, dont le pts a avancé d'au moins SEEK_JUMP_US de plus que le temps écoulé (la lecture
-    # seule ne compte pas).
+    # The seek: the input seen by input_us dates the key; the arrival is the first new frame, within
+    # SEEK_WINDOW_US, whose pts moved at least SEEK_JUMP_US more than the elapsed time (playback alone does
+    # not count).
     seeks = []
     fresh = [r for r in rows if r["fresh"] == "1"]
     pressed = [num(r, "host_us") - num(r, "input_us") for r in rows if num(r, "input_us") > 0]
@@ -173,8 +173,8 @@ def selftest():
     rows = [
         [1, 1_000_000, 0, 1, 2000, "i", 0, 0, 0],
         [2, 1_041_000, 41_000, 1, 2500, "i", 0, 0, 0],
-        [3, 1_050_000, 41_000, 0, 3000, "u", 0, 0, 8000],       # touche à 1 042 000
-        [4, 1_200_000, 5_041_000, 1, 2600, "i", 1, 0, 0],       # arrivée du saut : 158 ms
+        [3, 1_050_000, 41_000, 0, 3000, "u", 0, 0, 8000],       # key at 1,042,000
+        [4, 1_200_000, 5_041_000, 1, 2600, "i", 1, 0, 0],       # seek arrival: 158 ms
         [5, 1_300_000, 5_082_000, 1, 9000, "it", 1, 0, 0],
     ]
     with tempfile.TemporaryDirectory() as folder:

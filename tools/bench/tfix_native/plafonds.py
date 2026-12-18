@@ -1,11 +1,11 @@
-# Plafonds théoriques de TemporalFix (docs/temporalfix.md) : max(FLOP / débit, octets / bande) couche par couche,
-# RTX 4070 Ti, formes de s2. Usage : python3 tools/bench/tfix_native/plafonds.py
+# Theoretical ceilings of TemporalFix (docs/temporalfix.md): max(FLOP / throughput, bytes / bandwidth) layer
+# by layer, RTX 4070 Ti, s2 shapes. Usage: python3 tools/bench/tfix_native/plafonds.py
 import math
 cd=lambda a,b:-(-a//b)
 F16,F32,FP8,BW=160e12,80e12,321e12,504e9
 def conv(name,h,w,cin,cout,stride,batch,sep=False,fold=False):
     oh,ow=cd(h,stride),cd(w,stride)
-    if sep: mac=oh*ow*(9*cin+cin*cout)*batch  # vrai réseau : par canal puis 1x1
+    if sep: mac=oh*ow*(9*cin+cin*cout)*batch  # real network: per channel then 1x1
     else: mac=oh*ow*9*cin*cout*batch
     folded=oh*ow*9*cin*cout*batch
     byts=2*(h*w*cin+oh*ow*cout)*batch+2*9*cin*cout
@@ -29,8 +29,8 @@ def net(H,W):
     win+=[conv('tête 25→32',h,w,25,32,1,6),conv('tête 32→32',h,w,32,32,1,6),conv('tête 32→1',h,w,32,1,1,6)]
     return enc,win
 def glue_bytes(H,W):
-    # colle minimale : X1, X2 et entrée de la tête écrites (26, 26, 25 canaux x6), pyramides lues (7 canaux,
-    # 7 images), images du réseau lues pour la tête et le mélange (3 canaux x 7, deux fois), sortie écrite.
+    # minimal glue: X1, X2 and the head's input written (26, 26, 25 channels x6), pyramids read (7 channels, 7
+    # frames), network frames read for the head and the blend (3 channels x 7, twice), output written.
     b=0
     for l in (1,2):
         s=8>>l; p=cd(H,s)*cd(W,s); b+=2*6*26*p+2*7*7*p
@@ -45,7 +45,8 @@ for label,(H,W) in (('demi-taille (réseau 960×540)',(540,960)),('pleine taille
         print(part, 'GFLOP %.1f (replié %.1f)  Mo %.0f  plafond f16 %.3f f32 %.3f fp8 %.3f ms'%(tf/1e9,tff/1e9,tb/1e6,c16*1e3,c32*1e3,c8*1e3))
         for l in L: print('   %-24s %4dx%-4d GFLOP %6.2f (replié %6.2f) Mo %6.1f  f16 %.3f ms  f32 %.3f ms  %s'%(l['name'],l['ow'],l['oh'],l['flop']/1e9,l['ffold']/1e9,l['bytes']/1e6,ceil(l,F16)*1e3,ceil(l,F32)*1e3,'octets' if l['bytes']/BW>l['flop']/F16 else 'calcul'))
     gb=glue_bytes(H,W); print('colle (glue, conf, mélange) Mo %.0f -> %.3f ms'%(gb/1e6,gb/BW*1e3))
-    # tout fondu : entrées (pyramides 7 images niveaux 0-2, images réseau 7) lues une fois, sortie écrite, calcul total
+    # all fused: inputs (pyramids 7 frames levels 0-2, network frames 7) read once, output written, total
+    # compute
     p=sum(cd(H,8>>l)*cd(W,8>>l) for l in range(3))
     fb=2*7*7*p+2*7*3*H*W+2*3*H*W
     tf=sum(l['flop'] for l in win)

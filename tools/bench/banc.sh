@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Banc A/B du lecteur (chantier 0.8) : rejoue le même extrait en alternant deux variantes (A, B, A, B puis B, A, B, A...) × tours,
-# un processus neuf à chaque passage, et résume avec banc_resume.py.
+# The player's A/B bench: replays the same excerpt alternating two variants (A, B, A, B then B, A, B, A...) ×
+# rounds, a new process at each pass, and summarises with banc_resume.py.
 #
 #   flock ~/kirari-reports/gpu-bench.lock tools/bench/banc.sh \
-#     --a="OPTIONS" --b="OPTIONS" --extraits=extraits.tsv --sortie=DOSSIER [--tours=3] [--secondes=60] [--kirari=CHEMIN]
+#     --a="OPTIONS" --b="OPTIONS" --extraits=extracts.tsv --sortie=DIR [--tours=3] [--secondes=60] [--kirari=PATH]
 #
-# extraits.tsv : « fichier<TAB>début en secondes » par ligne (tools/bench/extraits.exemple.tsv).
-# Lancé sur le poste NVIDIA, GPU sans autre charge ; les horloges sont relevées pendant chaque passage (nvidia-smi,
-# <étiquette>.smi), jamais forcées.
+# extracts.tsv: "file<TAB>start in seconds" per line (tools/bench/extraits.exemple.tsv). Run on the NVIDIA
+# machine, GPU with no other load; clocks are recorded during each pass (nvidia-smi, <label>.smi), never
+# forced.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 A=""; B=""; EXTRAITS=""; OUT=""; ROUNDS=3; SECONDS_PLAYED=60; Kirari="${Kirari:-kirari}"
@@ -36,10 +36,10 @@ mkdir -p "$OUT"
   echo "B : $B"
 } >"$OUT/contexte.txt"
 
-play() { # variante options fichier début étiquette
+play() { # variant options file start label
   local label="$1" options="$2" file="$3" start="$4" tag="$5"
   local base="$OUT/$tag" smi="" status=0
-  # Les horloges relevées pendant la lecture, une ligne par seconde : relevées après, elles étaient au repos.
+  # The clocks recorded during playback, one line per second: recorded afterwards, they were idle.
   if command -v nvidia-smi >/dev/null; then
     nvidia-smi --query-gpu=timestamp,clocks.sm,clocks.mem,power.draw,utilization.gpu --format=csv,noheader \
       --loop-ms=1000 >"$base.smi" 2>/dev/null &
@@ -60,7 +60,7 @@ passages=()
 while IFS=$'\t' read -r file start; do
   [ -n "$file" ] && [[ "$file" != \#* ]] || continue
   n=$((n + 1))
-  # préchauffage : un passage de 10 s par variante, non compté (moteurs, caches de plans)
+  # warm-up: one 10 s pass per variant, not counted (engines, plan caches)
   for label in A B; do
     options="$A"; [ "$label" = B ] && options="$B"
     SECONDS_PLAYED_SAVE=$SECONDS_PLAYED; SECONDS_PLAYED=10
@@ -68,8 +68,8 @@ while IFS=$'\t' read -r file start; do
     SECONDS_PLAYED=$SECONDS_PLAYED_SAVE
   done
   for round in $(seq 1 "$ROUNDS"); do
-    # (A, B, A, B) aux tours impairs, (B, A, B, A) aux pairs : aucune variante n'est toujours première, une dérive
-    # d'horloge ou thermique ne pèse pas toujours contre B (C46-05).
+    # (A, B, A, B) on odd rounds, (B, A, B, A) on even ones: no variant is always first, a clock or thermal
+    # drift does not always weigh against B.
     order=(A B A B); ((round % 2)) || order=(B A B A)
     for label in "${order[@]}"; do
       options="$A"; [ "$label" = B ] && options="$B"

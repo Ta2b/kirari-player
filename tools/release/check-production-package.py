@@ -58,8 +58,8 @@ def check(entries, platform, without_models, without_cuda=False):
     shared_dlls = {"spdlog.dll"} if platform == "windows" else set()
     model_dirs = {parent.as_posix() for name in required for parent in PurePosixPath(name).parents if parent.name}
     suffix = "so" if platform == "linux" else "dll"
-    # Vulkan partout, et le module CUDA natif livré dans l'archive (ADR 0018 §2) : il ne lie que cudart en
-    # statique et libcuda du pilote, aucun fichier de NVIDIA.
+    # Vulkan everywhere, and the native CUDA module shipped in the archive: it only links cudart statically
+    # and the driver's libcuda, no NVIDIA file.
     modules = {"kirari_backend_vulkan." + suffix, "kirari_backend_cuda." + suffix}
     wanted_modules = {"kirari_backend_vulkan." + suffix} if without_cuda else modules
     seen = set()

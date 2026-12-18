@@ -1,17 +1,17 @@
 name: Release Linux
 
-# Le lecteur Linux (Vulkan et le module CUDA natif dans la même archive, ADR 0018 §2). Appelé par release.yml pour une étiquette v* (la seule entrée des
-# releases, qui publie ensuite le manifeste et la « latest ») ; lancé à la main sans étiquette, ou par une poussée sur
-# la branche release/linux, il construit le même paquet sans release : il reste en artefact de l'exécution. Lancé à
-# la main avec une étiquette, il reconstruit le paquet de cette étiquette au commit de l'étiquette (la garde refuse
-# tout autre commit) et le joint à sa release tant qu'elle n'est pas publiée.
+# The Linux player (Vulkan and the native CUDA module in the same archive). Called by release.yml for a v* tag
+# (the only entry for releases, which then publishes the manifest and "latest"); run by hand without a tag, or
+# by a push to the release/linux branch, it builds the same package without a release: it stays as a run
+# artifact. Run by hand with a tag, it rebuilds that tag's package at the tag's commit (the guard refuses any
+# other commit) and attaches it to its release as long as it is not published.
 #
-# Rien ne s'empaquette sans les règles (rules.yml) ni, pour une étiquette, sans la garde (release-guard.yml : commit
-# et version de l'étiquette, ci.yml vert). Le module CUDA se compile ici, avec le kit CUDA de NVIDIA
-# (tools/deps/linux-cuda.sh) ; il n'y a plus de paquet ni d'index de moteur à part. Les tests tournent sur le build
-# même du paquet, rendu compris (Vulkan logiciel sous Xvfb), et les tests de découpe sur les modèles qu'il livre
-# (A28-07). ci.yml n'a plus de tâche « version livrée » : c'était la même configuration, testée ici. Versions, paquets et dépôt
-# des releases : tools/release/versions.env.
+# Nothing is packaged without the rules (rules.yml) nor, for a tag, without the guard (release-guard.yml:
+# commit and version of the tag, green ci.yml). The CUDA module is compiled here, with NVIDIA's CUDA toolkit
+# (tools/deps/linux-cuda.sh); there is no longer a separate engine package or index. The tests run on the
+# package's own build, rendering included (software Vulkan under Xvfb), and the split tests on the models it
+# ships. ci.yml no longer has a "shipped version" job: it was the same configuration, tested here. Versions,
+# packages and releases repository: tools/release/versions.env.
 on:
   push:
     branches: ["release/linux"]
@@ -25,7 +25,7 @@ on:
       tag:
         type: string
         required: true
-      # Release rapide (release.yml) : garde légère, ni règles, ni tests, ni découpe, ni fumée.
+      # Quick release (release.yml): light guard, no rules, no tests, no split, no smoke test.
       sans_tests:
         type: boolean
         default: false
@@ -37,36 +37,36 @@ on:
         description: "SHA-256 de kirari-linux-x86_64.AppImage tel que cette construction l'a produit (C51-08)"
         value: ${{ jobs.package.outputs.appimage-sha256 }}
 
-# Les releases vivent dans ce dépôt (KIRARI_RELEASE_REPO), écrites avec AJP_RELEASE_TOKEN seul : le jeton du workflow ne sert
-# qu'à lire, pour que vcpkg, Meson et les actions tierces n'en reçoivent pas un qui écrit (B51-12).
+# Releases live in this repository (KIRARI_RELEASE_REPO), written with AJP_RELEASE_TOKEN alone: the workflow
+# token is only used for reading, so that vcpkg, Meson and third-party actions do not receive one that writes.
 permissions:
   contents: read
-  actions: read  # release-guard.yml lit les exécutions de ci.yml
-  packages: read  # rules.yml tourne dans l'image de la CI (ghcr.io)
+  actions: read  # release-guard.yml reads ci.yml's runs
+  packages: read  # rules.yml runs in the CI image (ghcr.io)
 
-# Une seule construction par étiquette (ou branche), commune à la poussée et au lancement à la main (A28-15). Une
-# étiquette n'est jamais annulée en cours : deux constructions ne se remplacent pas l'une l'autre à moitié.
+# A single build per tag (or branch), shared by the push and the manual run. A tag is never cancelled midway:
+# two builds do not half-replace each other.
 concurrency:
   group: release-linux-${{ inputs.tag || github.ref }}
   cancel-in-progress: ${{ !inputs.tag }}
 
 env:
-  # L'étiquette de la release visée : celle donnée par release.yml ou à la main ; vide sinon.
+  # The targeted release's tag: the one given by release.yml or by hand; empty otherwise.
   KIRARI_TAG: ${{ inputs.tag || '' }}
-  # À côté de l'espace de travail, en chemin absolu : actions/cache refuse les chemins qui
-  # contiennent « .. », et le cache des dépendances n'était jamais enregistré.
+  # Next to the workspace, as an absolute path: actions/cache refuses paths that contain "..", and the
+  # dependency cache was never saved.
   KIRARI_DEPS_PREFIX: ${{ github.workspace }}-deps
   CC: gcc-13
   CXX: g++-13
-  # ccache, comme ci.yml : sans lui, chaque release recompilait tout le lecteur en LTO (6 à 12 min).
+  # ccache, like ci.yml: without it, each release recompiled the whole player with LTO (6 to 12 min).
   CCACHE_DIR: ${{ github.workspace }}-ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
-  # Les objets CUDA portent cinq architectures (comme la tâche cuda de ci.yml).
+  # The CUDA objects carry five architectures (like ci.yml's cuda job).
   CCACHE_MAXSIZE: 2G
   CMAKE_C_COMPILER_LAUNCHER: ccache
   CMAKE_CXX_COMPILER_LAUNCHER: ccache
   CMAKE_CUDA_COMPILER_LAUNCHER: ccache
-  # Le module CUDA entre dans l'archive (package-linux.sh ; check-production-package.py l'exige).
+  # The CUDA module goes into the archive (package-linux.sh; check-production-package.py requires it).
   KIRARI_WITH_CUDA: "ON"
 
 jobs:
@@ -90,17 +90,18 @@ jobs:
       archive-sha256: ${{ steps.sums.outputs.archive }}
       appimage-sha256: ${{ steps.appimage.outputs.sha }}
     steps:
-      # Le jeton d'écriture manque : échouer ici, pas après quarante minutes de construction (B51-12).
+      # The write token is missing: fail here, not after forty minutes of building.
       - name: Jeton de publication
         if: inputs.tag != ''
         env:
           RELEASE_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
         run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN absent : pas de publication"; exit 1; }'
-      # Le jeton du dépôt ne reste pas dans .git/config, où tout code tiers construit ensuite le lirait (A28-08).
+      # The repository token does not stay in .git/config, where any third-party code built afterwards would
+      # read it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # En tâche de fond (2 min) : la place n'est prise que par la construction, bien plus loin.
+      # In the background (2 min): space is only used by the build, much further on.
       - name: Place sur le disque
         run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
       - id: apt-cache
@@ -116,10 +117,9 @@ jobs:
           tools/ci/apt-install.sh $APT_BUILD $APT_PLAYER $APT_PACKAGE $APT_TESTS ccache
           pip install --user --require-hashes -r tools/ci/requirements/meson.txt
           echo "KIRARI_RELEASE_REPO=$KIRARI_RELEASE_REPO" >>"$GITHUB_ENV"
-      # Restauration et sauvegarde séparées : les dépendances construites restent en cache même
-      # quand une étape suivante échoue (quota d'artefacts atteint, paquet refusé…).
-      # La clé même de ci.yml : une recette exacte, jamais celle d'une autre (B51-13), et une seule entrée au lieu
-      # d'une par lancement dans le quota de 10 Go.
+      # Restore and save separate: the built dependencies stay cached even when a later step fails (artifact
+      # quota reached, package refused…). The very key of ci.yml: an exact recipe, never another's, and a
+      # single entry instead of one per run in the 10 GB quota.
       - id: deps-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -137,12 +137,12 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-release-linux-${{ github.sha }}
           restore-keys: ccache-release-linux-
-      # Le kit CUDA de construction du module (nvcc, cudart statique) : il ne sort pas du runner.
+      # The CUDA toolkit for building the module (nvcc, static cudart): it does not leave the runner.
       - name: CUDA
         run: tools/deps/linux-cuda.sh "$RUNNER_TEMP/nvidia"
       - name: Paquet
         env:
-          # Release rapide : les tests ne se compilent pas.
+          # Quick release: the tests are not compiled.
           KIRARI_BUILD_TESTS: ${{ inputs.sans_tests && 'OFF' || '' }}
         run: |
           [ -z "$KIRARI_TAG" ] || export KIRARI_RELEASE_TAG="$KIRARI_TAG"
@@ -160,14 +160,14 @@ jobs:
         with:
           path: ${{ runner.temp }}/apt-archives
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
-      # Ce que « publier » retrouve dans la release avant de signer : le SHA-256 de l'archive telle que construite ici.
+      # What "publier" finds again in the release before signing: the SHA-256 of the archive as built here.
       - name: Empreinte de l'archive
         id: sums
         run: echo "archive=$(sha256sum "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
-      # Les tests du build même du paquet (préréglage de test linux-release), rendu compris sous Vulkan logiciel et
-      # Xvfb (B28-13 : contraction en FMA, assert à effet de bord, comportement indéfini révélé par LTO) : un échec
-      # arrête tout avant l'artefact et la release, préversions comprises. Couche de validation coupée ; un test sauté
-      # ne passe pas pour réussi (plafond « linux-release » de skip-ceiling.txt).
+      # The tests of the package's own build (linux-release test preset), rendering included under software
+      # Vulkan and Xvfb (FMA contraction, an assert with a side effect, undefined behaviour revealed by LTO):
+      # a failure stops everything before the artifact and the release, prereleases included. Validation layer
+      # off; a skipped test does not pass for a success ("linux-release" ceiling in skip-ceiling.txt).
       - name: Tests (Vulkan logiciel sous Xvfb)
         if: ${{ !inputs.sans_tests }}
         env:
@@ -176,9 +176,9 @@ jobs:
       - name: Tests sautés
         if: ${{ !inputs.sans_tests }}
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" linux-release
-      # Les modèles livrés passent la découpe du chemin fusionné (RIFE 4.25, 4.22 lite, DistilDRBA et
-      # son demi-flot, GMFSS Fortuna Union, le GMFlow de sa paire et TemporalFix s1 à s3) : un graphe que la découpe ne reconnaît plus arrête la release au lieu de ralentir l'utilisateur
-      # (A28-07). Un saut compte comme un échec.
+      # The shipped models go through the fused path's split (RIFE 4.25, 4.22 lite, DistilDRBA and its half
+      # flow, GMFSS Fortuna Union, the GMFlow of its pair and TemporalFix s1 to s3): a graph the split no
+      # longer recognises stops the release instead of slowing the user down. A skip counts as a failure.
       - name: Découpe des modèles livrés
         if: env.KIRARI_TAG != '' && !inputs.sans_tests
         run: |
@@ -201,18 +201,18 @@ jobs:
           ran="$(grep -c '<testcase' "$RUNNER_TEMP/models-junit.xml" || true)"
           skipped="$(grep -c '<skipped' "$RUNNER_TEMP/models-junit.xml" || true)"
           [ "$ran" -ge 6 ] && [ "$skipped" -eq 0 ] || { echo "::error::tests de découpe incomplets ($ran sélectionnés, $skipped sautés, au moins 6 attendus)"; exit 1; }
-      # Le même lecteur en un seul fichier (tools/release/appimage.sh) : à rendre exécutable et à lancer.
+      # The same player in a single file (tools/release/appimage.sh): to make executable and run.
       - name: AppImage
         id: appimage
         run: |
           tools/release/appimage.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage"
           (cd "$RUNNER_TEMP/package" && sha256sum kirari-linux-x86_64.AppImage >> SHA256SUMS)
-          # Ce que « publier » retrouve dans la release avant de le signer au manifeste (C51-08).
+          # What "publier" finds again in the release before signing it in the manifest.
           echo "sha=$(sha256sum "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
-      # Le paquet lancé tel que l'utilisateur le recevra (B51-04) : extrait dans un dossier propre, ses bibliothèques
-      # trouvées (module CUDA compris), le lecteur qui répond puis joue un clip en Vulkan logiciel jusqu'à un instantané,
-      # l'AppImage de même, puis SPAN Performance du paquet sur le moteur Vulkan (64 × 64, environ une minute).
-      # Un échec arrête tout avant la release.
+      # The package launched as the user will receive it: extracted into a clean folder, its libraries found
+      # (CUDA module included), the player that answers then plays a clip in software Vulkan up to a snapshot,
+      # the AppImage likewise, then the package's SPAN Performance on the Vulkan engine (64 × 64, about a
+      # minute). A failure stops everything before the release.
       - name: Fumée du paquet
         if: ${{ !inputs.sans_tests }}
         run: |
@@ -225,7 +225,7 @@ jobs:
         run: |
           tools/release/smoke-linux.sh "$RUNNER_TEMP/package/kirari-linux-x64.tar.gz" \
             "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" --inventory-only
-      # Le quota de stockage des artefacts du compte peut être plein : le paquet est construit quand même.
+      # The account's artifact storage quota may be full: the package is built anyway.
       - name: Artefact
         if: env.KIRARI_TAG == ''
         continue-on-error: true
@@ -238,17 +238,18 @@ jobs:
             ${{ runner.temp }}/package/kirari-linux-x86_64.AppImage
             ${{ runner.temp }}/package/SHA256SUMS
           compression-level: 0
-      # Joint à la release de l'étiquette, créée en préversion si elle n'existe pas. Elle reste une préversion : seul
-      # le job « publier » de release.yml en fait une release finale et la « latest », une fois les trois plateformes
-      # et le manifeste signé joints (A28-03).
+      # Attached to the tag's release, created as a prerelease if it does not exist. It stays a prerelease:
+      # only release.yml's "publier" job makes it a final release and "latest", once the three platforms and
+      # the signed manifest are attached.
       - name: Joindre à la release
         if: env.KIRARI_TAG != ''
         env:
-          # Le dépôt des releases (KIRARI_RELEASE_REPO, versions.env ; public, le lecteur y lit ses mises à jour
-          # sans compte) : secret AJP_RELEASE_TOKEN qui peut y écrire. Seule étape à porter ce jeton, après toute construction (A28-08).
+          # The releases repository (KIRARI_RELEASE_REPO, versions.env; public, the player reads its updates
+          # there without an account): AJP_RELEASE_TOKEN secret that can write to it. The only step to carry
+          # this token, after any build.
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
-        # Bloc « | » : dans un scalaire simple, YAML replie le saut de ligne en espace et la barre oblique échappait
-        # cette espace (« \ /chemin… », fichier introuvable : v0.11.0-rc.2).
+        # "|" block: in a plain scalar, YAML folds the line break into a space and the backslash escaped that
+        # space ("\ /path…", file not found: v0.11.0-rc.2).
         run: |
           tools/release/attach-assets.sh "$KIRARI_TAG" "$RUNNER_TEMP"/package/kirari-*.tar.gz \
             "$RUNNER_TEMP/package/kirari-linux-x86_64.AppImage" "$RUNNER_TEMP/package/SHA256SUMS"

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Une seule version (P5.35) : celle de project() dans CMakeLists.txt, recopiée dans vcpkg.json, dans le
-# badge du README et dans la première ligne de CHANGELOG.md (A38-08).
+# A single version: that of project() in CMakeLists.txt, copied into vcpkg.json, the README badge and the
+# first line of CHANGELOG.md.
 #
-#   tools/ci/check-version.sh            # CMakeLists.txt et vcpkg.json d'accord
-#   tools/ci/check-version.sh v0.11.0    # et l'étiquette d'une release dit la même version (A28-04) :
-#                                        # v<VERSION>, ou v<VERSION>-<suffixe> pour une préversion
+#   tools/ci/check-version.sh            # CMakeLists.txt and vcpkg.json agree
+#   tools/ci/check-version.sh v0.11.0    # and a release's tag states the same version:
+#                                        # v<VERSION>, or v<VERSION>-<suffix> for a pre-release
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 cmake_version="$(sed -n '/^project(kirari/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"

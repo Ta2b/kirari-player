@@ -5,19 +5,17 @@ project(kirari
   DESCRIPTION "Lecteur vidéo anime : upscaling, interpolation et HDR en temps réel"
   LANGUAGES CXX)
 
-# CUDA n'entre qu'avec le module CUDA natif (ADR 0018).
-# Les architectures se passent toujours en entier : CMake prédéfinit
-# CMAKE_CUDA_ARCHITECTURES pendant enable_language(), donc un repli
-# « if(NOT DEFINED) » ne s'exécuterait jamais.
+# CUDA only comes in with the native CUDA module. Architectures are always passed whole: CMake predefines
+# CMAKE_CUDA_ARCHITECTURES during enable_language(), so an "if(NOT DEFINED)" fallback would never run.
 option(KIRARI_WITH_CUDA "Construire le module CUDA et ses noyaux" OFF)
 option(KIRARI_BUILD_TESTS "Construire les tests unitaires" ON)
 option(KIRARI_BUILD_PLAYER "Construire le lecteur ; OFF ne garde que core, kernels et leurs tests" ON)
-# Avertissements en erreurs : ON dans les préréglages de développement et de CI (base, prefix), OFF
-# par défaut et dans linux-prefix-cuda-machine (le lecteur construit sur le poste, avec le compilateur de la
-# distribution), pour qu'un compilateur plus récent (avertissements nouveaux) construise encore.
+# Warnings as errors: ON in the development and CI presets (base, prefix), OFF by default and in
+# linux-prefix-cuda-machine (the player built on the workstation, with the distribution's compiler), so that a
+# newer compiler (new warnings) still builds.
 option(KIRARI_WARNINGS_AS_ERRORS "Avertissements en erreurs" OFF)
-# En-têtes précompilés (P5.25) : la bibliothèque standard la plus lue, par module. Pour les constructions
-# locales ; la CI les laisse éteints, pour que ccache serve et qu'une inclusion oubliée reste une erreur.
+# Precompiled headers: the most read standard library headers, per module. For local builds; CI leaves them
+# off, so that ccache works and a forgotten include stays an error.
 option(KIRARI_PCH "En-têtes précompilés de la bibliothèque standard dans chaque module" OFF)
 option(KIRARI_TRANSITIVE_RPATH "RPATH valable pour les dépendances indirectes (préfixe Linux)" OFF)
 
@@ -33,28 +31,28 @@ if(KIRARI_WITH_CUDA)
   set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 endif()
 
-# Windows : l'icône de kirari.exe est une ressource (src/app/kirari.rc).
+# Windows: kirari.exe's icon is a resource (src/app/kirari.rc).
 if(WIN32)
   enable_language(RC)
 endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# windows.h fait de min et max des macros, qui cassent std::max et std::numeric_limits<T>::min
-# dans tout fichier qui l'inclut, même par un en-tête tiers.
+# windows.h makes min and max macros, which break std::max and std::numeric_limits<T>::min in any file that
+# includes it, even through a third-party header.
 if(WIN32)
   add_compile_definitions(NOMINMAX)
 endif()
-# Un minidump ne se lit qu'avec le PDB de son binaire (A39-04) : hors Debug, les objets portent leurs symboles
-# (/Z7, sans PDB partagé : sccache les met en cache et la compilation parallèle n'a pas de verrou) et le lieur
-# écrit un PDB complet pour chaque exécutable et chaque module. La CI les archive à part, jamais dans la release.
+# A minidump can only be read with its binary's PDB: outside Debug, the objects carry their symbols (/Z7,
+# without a shared PDB: sccache caches them and parallel compilation has no lock) and the linker writes a
+# complete PDB for each executable and each module. CI archives them separately, never in the release.
 if(MSVC)
   set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<IF:$<CONFIG:Debug>,ProgramDatabase,Embedded>")
   add_link_options($<$<NOT:$<CONFIG:Debug>>:/DEBUG:FULL$<SEMICOLON>/OPT:REF$<SEMICOLON>/OPT:ICF>)
 endif()
 set(CMAKE_CXX_EXTENSIONS OFF)
-# P5.21 : un module de moteur n'exporte que ses quatre points d'entrée (KIRARI_BACKEND_EXPORT, gpu/backend.h) ;
-# le reste est caché, et le code position-indépendant n'est plus interposable (appels directs).
+# An engine module only exports its four entry points (KIRARI_BACKEND_EXPORT, gpu/backend.h); the rest is
+# hidden, and position-independent code is no longer interposable (direct calls).
 if(NOT WIN32)
   set(CMAKE_CXX_VISIBILITY_PRESET hidden)
   set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
@@ -63,54 +61,53 @@ if(NOT WIN32)
   endif()
 endif()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-# Les modules C++ sont interdits : pas de balayage, ni d'options .modmap dans
-# compile_commands.json (clang-tidy ne sait pas les lire).
+# C++ modules are forbidden: no scanning, nor .modmap options in compile_commands.json (clang-tidy cannot read
+# them).
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(KirariModule)
 include(Dependencies)
 
-# Les bibliothèques d'un préfixe comme /opt/kirari-deps n'ont pas toutes de RUNPATH :
-# libavcodec n'y trouverait pas libswresample. Un DT_RPATH, à la différence de
-# DT_RUNPATH, vaut aussi pour les dépendances indirectes : chaque exécutable et
-# bibliothèque partagée se lance alors sans LD_LIBRARY_PATH. Posé avant toute cible.
+# The libraries of a prefix like /opt/kirari-deps do not all have a RUNPATH: libavcodec would not find
+# libswresample there. A DT_RPATH, unlike DT_RUNPATH, also applies to indirect dependencies: each executable
+# and shared library then starts without LD_LIBRARY_PATH. Set before any target.
 if(KIRARI_TRANSITIVE_RPATH AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_link_options("LINKER:--disable-new-dtags")
 endif()
-# Le build-id GNU de chaque binaire, posé exprès (certains GCC ne le font pas par défaut) : le rapport de « Signaler
-# un problème » le donne (problem_report.h), et il rattache la pile brute d'un plantage aux symboles de la release.
+# Each binary's GNU build-id, set on purpose (some GCC versions do not do it by default): the "Report a
+# problem" report gives it (problem_report.h), and it ties a crash's raw stack to the release's symbols.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_link_options("LINKER:--build-id")
 endif()
 
-# Les chemins de l'arbre de construction n'entrent pas dans les binaires (assertions, __FILE__,
-# informations de débogage) : ni ceux de la machine qui construit, ni ceux du préfixe des
-# dépendances. Les mêmes sources donnent les mêmes octets d'une machine à l'autre.
+# The build tree's paths do not enter the binaries (assertions, __FILE__, debug information): neither those of
+# the building machine, nor those of the dependency prefix. The same sources give the same bytes from one
+# machine to another.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
   add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}=." "-ffile-prefix-map=${CMAKE_BINARY_DIR}=_build")
   if(DEFINED ENV{KIRARI_DEPS_PREFIX} AND NOT "$ENV{KIRARI_DEPS_PREFIX}" STREQUAL "")
     add_compile_options("-ffile-prefix-map=$ENV{KIRARI_DEPS_PREFIX}=/deps")
   endif()
 endif()
-# MSVC : /Brepro (horodatage du lieur et de l'objet remplacé par une empreinte), -d1trimfile (le dossier des sources
-# n'entre plus dans __FILE__ ni dans les assertions) et /PDBALTPATH (le PDB sans le chemin du poste dans l'exécutable).
-# -d1trimfile s'écrit avec un tiret : sccache ne connaît pas cette option, et une option inconnue écrite « /… » est
-# prise pour un second fichier source (« multiple input files ») : plus aucun objet n'était mis en cache sous Windows
-# (0 sur 893 dans ci.yml, novembre 2026). Une option inconnue en « -… » passe telle quelle et entre dans l'empreinte.
+# MSVC: /Brepro (linker and object timestamps replaced by a fingerprint), -d1trimfile (the source folder no
+# longer enters __FILE__ or assertions) and /PDBALTPATH (the PDB without the workstation's path in the
+# executable). -d1trimfile is written with a dash: sccache does not know this option, and an unknown option
+# written "/…" is taken for a second source file ("multiple input files"): no object was cached any more on
+# Windows (0 out of 893 in ci.yml). An unknown option written "-…" passes as is and enters the fingerprint.
 if(MSVC AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   add_compile_options($<$<COMPILE_LANGUAGE:CXX,C>:/Brepro> "$<$<COMPILE_LANGUAGE:CXX,C>:-d1trimfile:${CMAKE_SOURCE_DIR}/>")
   add_link_options(/Brepro "/PDBALTPATH:%_PDB%")
 endif()
 
-# La libc++ de Xcode 16 (LLVM 19) range std::jthread et <stop_token> parmi ses fonctions
-# expérimentales : entièrement dans ses en-têtes, elles s'ouvrent par cette macro, sans
-# -fexperimental-library ni libc++experimental.a. Inoffensive sur une libc++ plus récente.
+# Xcode 16's libc++ (LLVM 19) files std::jthread and <stop_token> among its experimental features: entirely in
+# its headers, they are enabled by this macro, without -fexperimental-library or libc++experimental.a.
+# Harmless on a newer libc++.
 if(APPLE)
   add_compile_definitions(_LIBCPP_ENABLE_EXPERIMENTAL)
 endif()
 
-# Ordre des feuilles vers la racine : une cible ne dépend que de ce qui précède.
+# Order from the leaves to the root: a target only depends on what precedes it.
 add_subdirectory(src/core)
 add_subdirectory(src/kernels)
 if(KIRARI_BUILD_PLAYER)
@@ -132,6 +129,6 @@ if(KIRARI_BUILD_TESTS)
   add_subdirectory(tests)
 endif()
 
-# Windows : argv et les chemins en UTF-8 dans chaque exécutable (cmake/WindowsUtf8.cmake).
+# Windows: argv and paths in UTF-8 in every executable (cmake/WindowsUtf8.cmake).
 include(WindowsUtf8)
 kirari_utf8_manifests()

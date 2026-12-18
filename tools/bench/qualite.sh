@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Le banc de qualité en une commande, sans carte graphique : télécharge les modèles livrés s'ils manquent
-# (tools/release/fetch-models.sh, vérifiés par SHA-256), puis mesure chaque réseau contre sa référence FP32 et
-# contre la vraie image (tools/bench/qualite/banc.py, docs/bancs.md).
+# The quality bench in one command, without a graphics card: downloads the shipped models if they are missing
+# (tools/release/fetch-models.sh, checked by SHA-256), then measures each network against its FP32 reference
+# and against the real image (tools/bench/qualite/banc.py).
 #
-#   tools/bench/qualite.sh [options de banc.py]
-#   tools/bench/qualite.sh --video episode.mkv --md rapport.md
+#   tools/bench/qualite.sh [banc.py options]
+#   tools/bench/qualite.sh --video episode.mkv --md report.md
 #
-# Il faut python3 avec numpy, onnx et onnxruntime, ffmpeg, et 7z pour le premier téléchargement.
+# Needs python3 with numpy, onnx and onnxruntime, ffmpeg, and 7z for the first download.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/kirari-release-models"

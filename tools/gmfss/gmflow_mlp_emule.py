@@ -54,14 +54,14 @@ INSTANTS = (15.0, 39.0, 69.0, 99.0)
 FP16_MAX = 65504.0
 INV_SQRT2 = 0.70710678118654752
 ECHELLES = ("1/8", "1/4")
-MORCEAU = 8192  # jetons émulés à la fois : tout ce qui suit les GEMM est par jeton, le découpage est exact
+MORCEAU = 8192  # tokens emulated at once: everything after the GEMMs is per token, the split is exact
 
 
 @dataclass
 class Couche:
     eps: float
-    w1: torch.Tensor  # [caché][256]
-    w2: torch.Tensor  # [128][caché]
+    w1: torch.Tensor  # [hidden][256]
+    w2: torch.Tensor  # [128][hidden]
     gamma: torch.Tensor
     beta: torch.Tensor
 
@@ -71,7 +71,7 @@ class Plan:
     channels: int = 128
     hidden: int = 0
     couches: list = field(default_factory=list)
-    emplois: list = field(default_factory=list)  # (échelle, couche, source, message, sortie)
+    emplois: list = field(default_factory=list)  # (scale, layer, source, message, output)
 
 
 def lit_plan(prefixe: str) -> Plan:

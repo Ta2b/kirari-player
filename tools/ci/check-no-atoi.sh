@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Les nombres se lisent par from_chars, qui dit l'échec et la fin du texte lu (P2.35) : atoi et consorts
-# rendent 0 sur « abc » sans rien dire, sscanf lit au-delà de ce qu'on croit. Interdits dans src/, hors
-# commentaires et chaînes.
+# Numbers are read by from_chars, which reports failure and the end of the text read: atoi and the like return
+# 0 on "abc" without saying anything, sscanf reads beyond what one expects. Forbidden under src/, outside
+# comments and strings.
 set -euo pipefail
 names='atoi|atol|atoll|atof|sscanf|swscanf|vsscanf|strtod|strtof|strtold|strtol|strtoll|strtoul|strtoull|stoi|stol|stoll|stoul|stoull|stof|stod|stold'
 hits=$(git ls-files -z -- 'src/*' | KIRARI_NAMES="$names" xargs -0 perl -ne '

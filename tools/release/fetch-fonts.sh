@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# La police CJK que le paquet Linux joint en dernier recours (src/app/play/session/subtitle_fonts.h) : Noto Sans CJK JP
-# Regular, de notofonts/noto-cjk à l'étiquette Sans2.004, vérifiée par son SHA-256 ; licence SIL OFL 1.1 (texte
-# dans THIRD_PARTY_NOTICES.md). Elle sert aux sous-titres et à l'interface quand le système n'a aucune police
-# japonaise (installation minimale). Windows et macOS en ont toujours : leurs paquets ne la joignent pas.
+# The CJK font the Linux package includes as a last resort (src/app/play/session/subtitle_fonts.h): Noto Sans
+# CJK JP Regular, from notofonts/noto-cjk at tag Sans2.004, checked by its SHA-256; SIL OFL 1.1 licence (text
+# in THIRD_PARTY_NOTICES.md). It serves subtitles and the interface when the system has no Japanese font
+# (minimal installation). Windows and macOS always have one: their packages do not include it.
 #
-#   tools/release/fetch-fonts.sh <dest> [dossier-de-cache]
+#   tools/release/fetch-fonts.sh <dest> [cache-folder]
 #
-# Le fichier (16 Mo) reste dans le cache : un second appel ne le retélécharge pas.
+# The file (16 MB) stays in the cache: a second call does not download it again.
 set -euo pipefail
 
 DEST="${1:?dossier de destination}"

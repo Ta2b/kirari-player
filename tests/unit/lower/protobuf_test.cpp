@@ -146,7 +146,7 @@ TEST_CASE("protobuf : messages tronqués ou incohérents refusés", "[lower][pro
   CHECK(refusal_of(octets({0x12, 0x05, 0x61})) == RefusalCode::OnnxMalformed);           // length beyond
   CHECK(refusal_of(octets({0x15, 0x01, 0x02})) == RefusalCode::OnnxMalformed);           // cut fixed32
   CHECK(refusal_of(octets({0x09, 1, 2, 3, 4, 5, 6, 7})) == RefusalCode::OnnxMalformed);  // cut fixed64
-  CHECK(refusal_of(octets({0x00, 0x01})) == RefusalCode::OnnxMalformed);                 // champ 0
+  CHECK(refusal_of(octets({0x00, 0x01})) == RefusalCode::OnnxMalformed);                 // field 0
   CHECK(refusal_of(octets({0x0B})) == RefusalCode::OnnxMalformed);                       // groupe (type 3)
   CHECK(refusal_of(octets({0x0C})) == RefusalCode::OnnxMalformed);        // end of group (type 4)
   CHECK(refusal_of(octets({0x0E, 0x00})) == RefusalCode::OnnxMalformed);  // type filaire 6

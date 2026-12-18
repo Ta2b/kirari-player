@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
-# clang-tidy sur les fichiers de src/ que compile la configuration donnée (son
-# compile_commands.json). Le backend CUDA quand son SDK manque à cette configuration
-# et les sources d'un autre système ne s'analysent pas sans leurs en-têtes :
-# ils sont nommés en tête de sortie au lieu d'échouer sur « file not found ».
-# KIRARI_TIDY_BASE (une référence git, « origin/main ») : n'analyse que les fichiers de src/ changés
-# depuis son point de départ commun avec HEAD, et ceux qui incluent (même par un autre en-tête) un en-tête
-# changé ; tout src/ si .clang-tidy, cmake/, CMakePresets.json ou le CMakeLists.txt racine change, ou si la
-# différence ne se calcule pas. Les en-têtes se suivent par leur #include "…", relatif à src/ ou au dossier
-# de l'incluant : un en-tête de src/core changé n'envoyait plus tout src/ (13 min) à l'analyse. La nuit
-# analyse tout, ce qu'une macro ou un chemin d'inclusion inhabituel aurait caché.
-# KIRARI_TIDY_ONLY (une expression régulière sur le chemin, « ^src/gpu/nvidia/ ») : seulement ces fichiers. Les tâches
-# CUDA et macOS (P5.8) n'analysent que ce que la tâche Linux ne compile pas.
-# KIRARI_TIDY_SHARD (« 2/3 ») : seulement la 2e part sur 3 des fichiers retenus, pour répartir l'analyse sur plusieurs
-# tâches (tout src/ prenait 20 min sur une seule, lancement 46803487430).
-# Usage : tools/ci/clang-tidy-src.sh <dossier de build> [exécutable clang-tidy]
+# clang-tidy on the src/ files the given configuration compiles (its compile_commands.json). The CUDA backend
+# when its SDK is missing from this configuration and another system's sources cannot be analysed without
+# their headers: they are named at the top of the output instead of failing on "file not found".
+# KIRARI_TIDY_BASE (a git reference, "origin/main"): only analyses the src/ files changed since its merge base
+# with HEAD, and those that include (even through another header) a changed header; all of src/ if
+# .clang-tidy, cmake/, CMakePresets.json or the root CMakeLists.txt changes, or if the difference cannot be
+# computed. Headers are followed by their #include "…", relative to src/ or to the includer's folder: a
+# changed src/core header no longer sends all of src/ (13 min) to analysis. The nightly run analyses
+# everything, which an unusual macro or include path would have hidden. KIRARI_TIDY_ONLY (a regular expression
+# on the path, "^src/gpu/nvidia/"): only those files. The CUDA and macOS jobs only analyse what the Linux job
+# does not compile. KIRARI_TIDY_SHARD ("2/3"): only the 2nd share out of 3 of the selected files, to spread
+# the analysis over several jobs (all of src/ took 20 min on a single one, run 46803487430). Usage:
+# tools/ci/clang-tidy-src.sh <build folder> [clang-tidy executable]
 set -euo pipefail
 
 build=${1:?dossier de build attendu}
@@ -37,7 +35,7 @@ if [[ -n "${KIRARI_TIDY_BASE:-}" ]] && git diff --name-only --diff-filter=d "$KI
     [[ -s "$only" ]] || { echo "clang-tidy : rien à analyser"; exit 0; }
   fi
 else
-  # La différence ne se calcule pas (clone superficiel, référence absente) : tout src/, et on le dit (B28-05).
+  # The difference cannot be computed (shallow clone, missing reference): all of src/, and it is said.
   [[ -z "${KIRARI_TIDY_BASE:-}" ]] || echo "clang-tidy : ${KIRARI_TIDY_BASE}...HEAD introuvable (clone superficiel ?), tout src/" >&2
   : > "$only"
 fi
@@ -66,8 +64,8 @@ for f in skipped:
     print(f"  ignoré : {f}")
 ' "$root" "$build/compile_commands.json" "$list" "$only"
 
-# Un clang-tidy de Homebrew ne connaît pas le SDK de Xcode : sans lui, <cstddef> manque et chaque
-# déclaration est lue de travers (fonctions prises pour des variables).
+# A Homebrew clang-tidy does not know Xcode's SDK: without it, <cstddef> is missing and each declaration is
+# misread (functions taken for variables).
 extra=()
 if [[ "$(uname -s)" == Darwin ]]; then
   extra=(--extra-arg="-isysroot$(xcrun --show-sdk-path)")

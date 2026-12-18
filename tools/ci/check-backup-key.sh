@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Une release finale ne part pas sans clé de secours compilée dans le lecteur (C51-04) : sans elle, la clé de
-# signature active (secret CI, seule copie en ligne) ne peut pas être révoquée chez les lecteurs déjà installés.
-# Une préversion (étiquette avec « - ») n'en a pas besoin.
+# A final release does not go out without a backup key compiled into the player: without it, the active
+# signing key (CI secret, the only online copy) cannot be revoked in players already installed. A pre-release
+# (tag with "-") does not need one.
 #
-#   tools/ci/check-backup-key.sh <étiquette> [src/app/CMakeLists.txt]
+#   tools/ci/check-backup-key.sh <tag> [src/app/CMakeLists.txt]
 set -euo pipefail
 
 [ $# -ge 1 ] || { sed -n '2,7p' "$0"; exit 2; }

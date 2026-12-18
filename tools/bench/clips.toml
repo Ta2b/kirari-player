@@ -1,10 +1,10 @@
-# Clips de référence des bancs de vitesse et de fidélité (tools/bench/clips.py). Les vidéos ne sont jamais dans
-# le dépôt : chaque source est désignée par un identifiant et un titre neutre, chaque clip par son début et sa
-# durée dans la source et par l'empreinte de l'extrait. Ni chemin ni empreinte de source ici : celle-ci reste
-# dans un fichier local hors dépôt (sources.toml du dossier des clips).
+# Reference clips of the speed and fidelity benches (tools/bench/clips.py). The videos are never in the
+# repository: each source is named by an identifier and a neutral title, each clip by its start and duration
+# in the source and by the fingerprint of the excerpt. Neither path nor source fingerprint here: that stays in
+# a local file outside the repository (sources.toml of the clips folder).
 #
-# « eprouve » : ce que le clip met à l'épreuve (plan fixe, dessin tenu, fondu, coupe, mouvement rapide, texte,
-# scène sombre), relevé à la mesure du 1er décembre 2026 (RTX 4070 Ti).
+# "eprouve": what the clip puts to the test (still shot, held drawing, fade, cut, fast motion, text, dark
+# scene), as measured on an RTX 4070 Ti.
 
 [[sources]]
 id = "re-zero-s4e18"

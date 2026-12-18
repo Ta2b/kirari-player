@@ -1,8 +1,8 @@
-// Le MLP de GMFlow lu par onnx/gmflow_mlp.h, vidé pour tools/gmfss/gmflow_mlp_emule.py : le texte
-// (SORTIE.txt) dit les couches (ε et place de w1 [caché][256], w2 [128][caché], gamma, beta dans SORTIE.bin,
-// en flottants) et les emplois (échelle, couche, noms ONNX de x, du message et de la sortie) ; SORTIE.bin :
-// les poids en float32 petit-boutiste, rangés comme le lecteur les rend.
-//   gmflow_mlp_vide PAIRE.onnx SORTIE
+// GMFlow's MLP read by onnx/gmflow_mlp.h, dumped for tools/gmfss/gmflow_mlp_emule.py: the text (OUTPUT.txt)
+// gives the layers (ε and the place of w1 [hidden][256], w2 [128][hidden], gamma, beta in OUTPUT.bin, in
+// floats) and the uses (scale, layer, ONNX names of x, the message and the output); OUTPUT.bin: the weights
+// as little-endian float32, laid out as the player returns them.
+//   gmflow_mlp_vide PAIR.onnx OUTPUT
 #include <cstdio>
 #include <filesystem>
 #include <fstream>

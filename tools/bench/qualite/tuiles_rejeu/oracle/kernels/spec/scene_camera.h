@@ -1,47 +1,47 @@
-// Contrat de l'affinage de la caméra de la carte de la scène (porte 2.1 du plan du flux NVIDIA, méthode du
-// banc : tools/bench/qualite/nvof_mesures.py, refine_affine et photo_residual). L'affine que la carte ajuste
-// sur les vecteurs de NVOF (ref::scene_camera_of) est biaisée sous le pixel sur les caméras lentes (sur un
-// panoramique lent du banc, NVOF invente un cisaillement d'environ 2 pixels à 720p) ; Lucas-Kanade global sur
-// les pixels du décor le retire. Sur les mesures par paire du banc, 391 paires sur 407 passent ainsi la porte
-// (écart médian sous 0,5 pixel à 720p, au moins 40 % de décor).
+// Contract of the refinement of the scene map's camera (the camera gate of the NVIDIA flow plan, the bench's
+// method: tools/bench/qualite/nvof_mesures.py, refine_affine and photo_residual). The affine model the map
+// fits on the NVOF vectors (ref::scene_camera_of) is biased below the pixel on slow cameras (on a slow pan of
+// the bench, NVOF invents a shear of about 2 pixels at 720p); global Lucas-Kanade on the background pixels
+// removes it. On the bench's per-pair measurements, 391 pairs out of 407 thus pass the gate (median
+// difference below 0.5 pixel at 720p, at least 40 % background).
 //
-// Repère. Pixels du flux (spec/scene_flow.h), le centre du pixel (i, j) en (i + 1/2, j + 1/2) ; coordonnées
-// réduites X = (i + 1/2 − cx) / s, Y = (j + 1/2 − cy) / s (scene_camera_frame), en float. Modèle p (6
-// doubles, lus en float par pixel) : le point (x, y) de a est en (x + dx, y + dy) dans b, avec
-// dx = p0 + p1 X + p2 Y et dy = p3 + p4 X + p5 Y ; b se lit donc en (i + dx, j + dy), indices de pixels.
+// Frame of reference. Flow pixels (spec/scene_flow.h), the centre of pixel (i, j) at (i + 1/2, j + 1/2);
+// reduced coordinates X = (i + 1/2 − cx) / s, Y = (j + 1/2 − cy) / s (scene_camera_frame), in float. Model p
+// (6 doubles, read as float per pixel): the point (x, y) of a is at (x + dx, y + dy) in b, with dx = p0 + p1
+// X + p2 Y and dy = p3 + p4 X + p5 Y; b is therefore read at (i + dx, j + dy), pixel indices.
 //
-// Entrées : les lumas du flux de la paire, a et b (8 bits, W × H), le modèle de départ (celui de NVOF) et les
-// tuiles du décor (cols × rows, celles que l'ajustement a gardées).
+// Inputs: the pair's flow lumas, a and b (8 bits, W × H), the starting model (NVOF's) and the background
+// tiles (cols × rows, those the fit kept).
 //
-// Affinage. Les lumas floutées par une boîte (2r + 1)² : moyenne, bords répétés, en float, somme sur la ligne
-// puis sur la colonne, chacune dans l'ordre des décalages de −r à r, puis × 1/(2r + 1)². r vaut
-// kRefineCoarseRadius pendant kRefineSteps pas (la portée), puis kRefineFineRadius pendant kRefineSteps pas
-// (la précision). Un pas de Gauss-Newton sur les pixels (i, j) des tuiles du décor dont i et j sont multiples
-// de kRefineStride (scene_warp_term, scene_refine_terms) :
-//   le pixel compte si 1 ≤ i + dx < W − 2 et 1 ≤ j + dy < H − 2 ;
-//   w = B(i + dx, j + dy) (bilinéaire), gx et gy : différences centrées de B à ±1 pixel du point ;
-//   e = A(i, j) − w ; J = (gx, gx X, gx Y, gy, gy X, gy Y) ;
-//   poids de Huber : 1 si |e| ≤ c, c / |e| sinon, c = kRefineHuber × max(m, kRefineHuberFloor), m la médiane
-//   des |e| du pas lue sur l'histogramme de scene_refine_bin (scene_refine_median) ;
-//   H = Σ poids J Jᵀ, g = Σ poids J e, en double ; p += H⁻¹ g (scene_refine_solve).
-// H mal conditionné (rapport de ses valeurs propres au-delà de kRefineMaxCondition, ou valeur propre nulle) :
-// le pas n'est pas fait, ni aucun autre ; p reste celui du dernier pas.
+// Refinement. The lumas blurred by a (2r + 1)² box: mean, edges repeated, in float, sum along the row then
+// along the column, each in the order of offsets from −r to r, then × 1/(2r + 1)². r is kRefineCoarseRadius
+// for kRefineSteps steps (the reach), then kRefineFineRadius for kRefineSteps steps (the precision). A
+// Gauss-Newton step on the pixels (i, j) of the background tiles whose i and j are multiples of kRefineStride
+// (scene_warp_term, scene_refine_terms):
+//   the pixel counts if 1 ≤ i + dx < W − 2 and 1 ≤ j + dy < H − 2;
+//   w = B(i + dx, j + dy) (bilinear), gx and gy: centred differences of B at ±1 pixel of the point;
+//   e = A(i, j) − w; J = (gx, gx X, gx Y, gy, gy X, gy Y);
+//   Huber weight: 1 if |e| ≤ c, c / |e| otherwise, c = kRefineHuber × max(m, kRefineHuberFloor), m the median
+//   of the step's |e| read from scene_refine_bin's histogram (scene_refine_median);
+//   H = Σ weight J Jᵀ, g = Σ weight J e, in double; p += H⁻¹ g (scene_refine_solve).
+// H ill-conditioned (ratio of its eigenvalues beyond kRefineMaxCondition, or a zero eigenvalue): the step is
+// not made, nor any other; p stays that of the last step.
 //
-// Vérification, celle que mesure la porte 2.1, sur chaque tuile de l'image (décor ou non). Lumas floutées en
-// (2 kCheckRadius + 1)², kCheckSteps pas de Lucas-Kanade sur le décalage (sx, sy) qui reste après le modèle
-// affiné, sur tous les pixels de la tuile dans l'image (scene_warp_term, au point i + dx + sx) : sommes
-// Σ gx², Σ gx gy, Σ gy², Σ gx e, Σ gy e et le nombre de pixels comptés, puis scene_check_step. Rend
-// (sx, sy, l1, l2, pixels) du dernier pas. Au premier pas, sur le modèle seul, aussi Σ |e|, le nombre de
-// pixels qui bougent (scene_pixel_moving), celui de ceux qui bougent en s'éclaircissant (e < 0 : b plus clair
-// que a) et celui de ceux qui changent d'un bord net (scene_change_sharp), rendus par pixel compté
-// (scene_check_seen) : l'écart après la caméra, ce que la carte voit d'un dessin qui bouge hors d'elle ou
-// d'une lumière qui change sur place (ref::scene_motion_of). Au dernier pas, Σ |e| par pixel compté encore,
-// au décalage du pas d'avant (scene_check_settled) : ce que le recalage de la tuile en explique.
-// ref::scene_camera_apply tire l'écart de la caméra des seules tuiles du décor.
+// Check, the one the camera gate measures, on each tile of the image (background or not). Lumas blurred in (2
+// kCheckRadius + 1)², kCheckSteps Lucas-Kanade steps on the offset (sx, sy) that remains after the refined
+// model, on all the pixels of the tile in the image (scene_warp_term, at the point i + dx + sx): sums Σ gx²,
+// Σ gx gy, Σ gy², Σ gx e, Σ gy e and the number of pixels counted, then scene_check_step. Returns (sx, sy,
+// l1, l2, pixels) of the last step. At the first step, on the model alone, also Σ |e|, the number of moving
+// pixels (scene_pixel_moving), of those that move by brightening (e < 0: b brighter than a) and of those that
+// change by a sharp edge (scene_change_sharp), returned per counted pixel (scene_check_seen): the difference
+// after the camera, what the map sees of a drawing moving apart from it or of a light changing in place
+// (ref::scene_motion_of). At the last step, Σ |e| per counted pixel again, at the previous step's offset
+// (scene_check_settled): what the tile's realignment explains of it. ref::scene_camera_apply draws the
+// camera's difference from the background tiles only.
 //
-// Référence : ref::scene_camera_refine (kernels/ref/scene_camera.cpp) ; port : gpu/nvidia
-// (scene_camera_kernels.cu). Les sommes du port sont en float par fil puis en double : le résultat suit la
-// référence à l'arrondi près, pas au bit.
+// Reference: ref::scene_camera_refine (kernels/ref/scene_camera.cpp); port: gpu/nvidia
+// (scene_camera_kernels.cu). The port's sums are in float per thread then in double: the result follows the
+// reference within rounding, not to the bit.
 #pragma once
 
 #include <array>
@@ -61,69 +61,69 @@
 namespace kirari::kernels {
 
 namespace scene {
-inline constexpr int kRefineCoarseRadius = 3;  // flou 7 × 7 : la portée des premiers pas
-inline constexpr int kRefineFineRadius = 1;    // flou 3 × 3 : la précision des derniers
-inline constexpr int kRefineSteps = 3;         // pas de Gauss-Newton par flou
-// Un pixel sur deux en x et en y : 6 paramètres, des dizaines de milliers de pixels de décor en 960 × 540, et
-// le coût sur les SM divisé par quatre (la porte du temps par image est à 0,3 ms).
+inline constexpr int kRefineCoarseRadius = 3;  // 7 × 7 blur: the reach of the first steps
+inline constexpr int kRefineFineRadius = 1;    // 3 × 3 blur: the precision of the last ones
+inline constexpr int kRefineSteps = 3;         // Gauss-Newton steps per blur
+// One pixel in two in x and in y: 6 parameters, tens of thousands of background pixels at 960 × 540, and the
+// cost on the SMs divided by four (the per-frame time gate is 0.3 ms).
 inline constexpr int kRefineStride = 2;
-inline constexpr int kRefineMinPixels = 1000;  // pixels du flux des tuiles du décor, sinon pas d'affinage
-inline constexpr double kRefineMaxCondition = 1e8;     // rapport des valeurs propres de H au plus
-inline constexpr float kRefineHuber = 2.5F * 1.4826F;  // × la médiane des |e|
-inline constexpr float kRefineHuberFloor = 0.25F;      // médiane prise au moins à ceci, codes
-inline constexpr int kRefineBins = 256;                // histogramme des |e| : 1/8 de code par case
+inline constexpr int kRefineMinPixels = 1000;  // flow pixels of the background tiles, otherwise no refinement
+inline constexpr double kRefineMaxCondition = 1e8;     // ratio of H's eigenvalues at most
+inline constexpr float kRefineHuber = 2.5F * 1.4826F;  // × the median of |e|
+inline constexpr float kRefineHuberFloor = 0.25F;      // median taken at least at this, in codes
+inline constexpr int kRefineBins = 256;                // histogram of |e|: 1/8 of a code per bin
 inline constexpr float kRefineBinsPerCode = 8.0F;
-inline constexpr int kRefineSums = 27;  // H (21, triangle haut ligne par ligne), puis g (6)
-inline constexpr int kCheckRadius = 1;  // flou 3 × 3, celui des derniers pas
+inline constexpr int kRefineSums = 27;  // H (21, upper triangle row by row), then g (6)
+inline constexpr int kCheckRadius = 1;  // 3 × 3 blur, the one of the last steps
 inline constexpr int kCheckSteps = 2;
-// Structure par pixel (niveaux² de gradient) d'une direction résolue : au-dessus du grain, environ 2 après le
-// flou 3 × 3.
+// Per-pixel structure (gradient levels²) of a resolved direction: above the grain, about 2 after the 3 × 3
+// blur.
 inline constexpr float kCheckFloor = 8.0F;
-inline constexpr float kCheckClip = 2.0F;    // pas de vérification par axe au plus, pixels du flux
-inline constexpr float kCheckCover = 0.25F;  // part des pixels d'une tuile comptés, au moins
-inline constexpr int kCheckMinTiles = 3;     // tuiles mesurées au moins pour un écart
+inline constexpr float kCheckClip = 2.0F;    // check offset per axis at most, flow pixels
+inline constexpr float kCheckCover = 0.25F;  // share of a tile's pixels counted, at least
+inline constexpr int kCheckMinTiles = 3;     // tiles measured at least for a difference
 static_assert(kCheckRadius == kRefineFineRadius, "la vérification reprend les lumas du dernier flou");
-// Un pixel bouge après la caméra si |e| dépasse ce qu'un décalage de kMovingSlack pixels à 720p explique :
-// |e| > kMovingCodes + slack × |∇b| (scene_pixel_moving). Le grain, flouté en 3 × 3, reste sous 2 à 3 codes ;
-// un trait mal recalé de moins d'un demi-pixel (la porte 2.1) reste sous le terme du gradient. Réglés sans
-// mesure (19 novembre), à revoir sur la ligne « image » du banc 2.3 (carte_lecteur.py).
+// A pixel moves after the camera if |e| exceeds what an offset of kMovingSlack pixels at 720p explains:
+// |e| > kMovingCodes + slack × |∇b| (scene_pixel_moving). Grain, blurred in 3 × 3, stays below 2 to 3 codes;
+// a stroke misaligned by less than half a pixel (the camera gate) stays below the gradient term. Set without
+// measurement, to be revisited on the "image" line of the player's map bench (carte_lecteur.py).
 inline constexpr float kMovingCodes = 6.0F;
-inline constexpr float kMovingSlack = 0.5F;  // pixels à 720p
-// Un pixel change d'un bord net si |∇e| = |∇a − ∇b| (au point déplacé) atteint kSharpEdge codes par pixel
-// (scene_change_sharp) : le bord d'une bouche qui s'ouvre, d'un œil qui cligne, d'un objet qui apparaît
-// (un pas de 30 codes, flouté en 3 × 3, en donne 10). Une lueur change en douceur : 60 codes de crête sur
-// un rayon de 8 pixels en donnent moins de 5. Réglé sans mesure.
+inline constexpr float kMovingSlack = 0.5F;  // pixels at 720p
+// A pixel changes by a sharp edge if |∇e| = |∇a − ∇b| (at the displaced point) reaches kSharpEdge codes per
+// pixel (scene_change_sharp): the edge of a mouth that opens, of an eye that blinks, of an object that
+// appears (a step of 30 codes, blurred in 3 × 3, gives 10). A glow changes smoothly: 60 codes of peak over a
+// radius of 8 pixels give less than 5. Set without measurement.
 inline constexpr float kSharpEdge = 8.0F;
 }  // namespace scene
 
-// Ce que le lecteur demande pour une paire, et ce qu'il relit.
+// What the player asks for a pair, and what it reads back.
 struct SceneCameraRequest {
-  std::array<double, 6> model{};    // départ : l'affine de NVOF, repère ci-dessus
-  std::vector<std::uint8_t> decor;  // cols × rows, 1 : tuile du décor
+  std::array<double, 6> model{};    // start: NVOF's affine model, frame of reference above
+  std::vector<std::uint8_t> decor;  // cols × rows, 1: background tile
 };
 
 struct SceneTileCheck {
-  float sx = 0.0F;  // décalage qui reste après le modèle, pixels du flux
+  float sx = 0.0F;  // offset remaining after the model, flow pixels
   float sy = 0.0F;
-  float l1 = 0.0F;  // valeurs propres du tenseur de structure du dernier pas (sommes sur la tuile)
+  float l1 = 0.0F;  // eigenvalues of the last step's structure tensor (sums over the tile)
   float l2 = 0.0F;
-  float pixels = 0.0F;  // pixels comptés au dernier pas
-  // Au premier pas, sur le modèle seul : écart moyen |e| (codes, lumas floutées), part des pixels qui
-  // bougent (scene_pixel_moving), de ceux qui bougent en s'éclaircissant (e < 0) et de ceux qui bougent
-  // d'un bord net, sur les pixels comptés.
+  float pixels = 0.0F;  // pixels counted at the last step
+  // At the first step, on the model alone: mean difference |e| (codes, blurred lumas), share of moving pixels
+  // (scene_pixel_moving), of those that move by brightening (e < 0) and of those that move by a sharp edge,
+  // over the counted pixels.
   float error = 0.0F;
   float moving = 0.0F;
   float brighter = 0.0F;
-  float sharp = 0.0F;  // part des pixels qui bougent et changent d'un bord net (scene_change_sharp)
-  // Au dernier pas : écart moyen |e| au décalage du pas d'avant. Bien sous error si la tuile s'est déplacée
-  // (le recalage l'explique), guère moins si sa lumière a changé.
+  float sharp = 0.0F;  // share of the pixels that move and change by a sharp edge (scene_change_sharp)
+  // At the last step: mean difference |e| at the previous step's offset. Well below error if the tile moved
+  // (the realignment explains it), barely less if its light changed.
   float settled = 0.0F;
 };
 static_assert(sizeof(SceneTileCheck) == 10 * sizeof(float));
 
 struct SceneCameraRefined {
-  std::array<double, 6> model{};      // affiné ; celui de la demande si aucun pas n'a été fait
-  int steps = 0;                      // pas de Gauss-Newton faits, 2 × kRefineSteps au plus
+  std::array<double, 6> model{};      // refined; the request's one if no step was made
+  int steps = 0;                      // Gauss-Newton steps made, 2 × kRefineSteps at most
   std::vector<SceneTileCheck> tiles;  // cols × rows
 };
 
@@ -133,15 +133,15 @@ struct SceneCameraFrame {
   float inv_scale = 1.0F;  // 1 / s
 };
 
-// Le repère d'une image du flux de width × height : centre, et s = max(1, max(W, H) / 2). Celui de
-// l'ajustement sur les tuiles (ref::scene_camera_of), où les tuiles sont à leur centre.
+// The frame of reference of a flow image of width × height: centre, and s = max(1, max(W, H) / 2). That of
+// the fit on the tiles (ref::scene_camera_of), where the tiles are at their centre.
 KIRARI_SCENE_HD inline SceneCameraFrame scene_camera_frame(int width, int height) {
   const float half = 0.5F * static_cast<float>(width > height ? width : height);
   return {0.5F * static_cast<float>(width), 0.5F * static_cast<float>(height),
           1.0F / (half > 1.0F ? half : 1.0F)};
 }
 
-// Coordonnées réduites et déplacement du modèle p au pixel (i, j).
+// Reduced coordinates and displacement of model p at pixel (i, j).
 struct SceneModelAt {
   float x = 0.0F;
   float y = 0.0F;
@@ -157,7 +157,7 @@ KIRARI_SCENE_HD inline SceneModelAt scene_model_at(const float* p, const SceneCa
   return m;
 }
 
-// Lecture bilinéaire de img (width de large) en (x, y), indices de pixels ; x0 + 1 et y0 + 1 dans l'image.
+// Bilinear read of img (width wide) at (x, y), pixel indices; x0 + 1 and y0 + 1 inside the image.
 KIRARI_SCENE_HD inline float scene_bilinear(const float* img, int width, float x, float y) {
   const int x0 = static_cast<int>(x);
   const int y0 = static_cast<int>(y);
@@ -170,7 +170,7 @@ KIRARI_SCENE_HD inline float scene_bilinear(const float* img, int width, float x
   return top + fy * (bottom - top);
 }
 
-// Le terme d'un pixel : gradient de b au point déplacé et écart à a ; valid faux hors de l'image.
+// A pixel's term: gradient of b at the displaced point and difference to a; valid is false outside the image.
 struct SceneWarpTerm {
   float gx = 0.0F;
   float gy = 0.0F;
@@ -182,7 +182,7 @@ KIRARI_SCENE_HD inline SceneWarpTerm scene_warp_term(const float* a, const float
   SceneWarpTerm t;
   const float xs = static_cast<float>(i) + dx;
   const float ys = static_cast<float>(j) + dy;
-  // Écrit pour qu'un NaN ne compte pas.
+  // Written so that a NaN does not count.
   if (!(xs >= 1.0F && xs < static_cast<float>(width - 2) && ys >= 1.0F &&
         ys < static_cast<float>(height - 2)))
     return t;
@@ -194,8 +194,8 @@ KIRARI_SCENE_HD inline SceneWarpTerm scene_warp_term(const float* a, const float
   return t;
 }
 
-// La case de |e| dans l'histogramme du pas, et la médiane qu'on y lit (le milieu de la case où le compte
-// cumulé atteint la moitié, arrondie au-dessus).
+// The bin of |e| in the step's histogram, and the median read from it (the middle of the bin where the
+// cumulative count reaches half, rounded up).
 KIRARI_SCENE_HD inline int scene_refine_bin(float abs_e) {
   const float bin = abs_e * scene::kRefineBinsPerCode;
   return bin < static_cast<float>(scene::kRefineBins - 1) ? static_cast<int>(bin) : scene::kRefineBins - 1;
@@ -216,7 +216,7 @@ KIRARI_SCENE_HD inline float scene_huber_weight(float e, float median) {
   return magnitude <= c ? 1.0F : c / magnitude;
 }
 
-// Les 27 contributions d'un pixel : H (triangle haut) puis g, déjà pondérées.
+// A pixel's 27 contributions: H (upper triangle) then g, already weighted.
 KIRARI_SCENE_HD inline void scene_refine_terms(const SceneWarpTerm& t, const SceneModelAt& m, float weight,
                                                float* out) {
   const float jac[6] = {t.gx, t.gx * m.x, t.gx * m.y, t.gy, t.gy * m.x, t.gy * m.y};
@@ -228,7 +228,7 @@ KIRARI_SCENE_HD inline void scene_refine_terms(const SceneWarpTerm& t, const Sce
   for (int r = 0; r < 6; ++r) out[21 + r] = weight * jac[r] * t.e;
 }
 
-// Une rotation de Jacobi de la matrice symétrique e, qui annule e[a][b].
+// A Jacobi rotation of the symmetric matrix e, which cancels e[a][b].
 KIRARI_SCENE_HD inline void scene_jacobi_rotate(double (&e)[6][6], int a, int b) {
   if (e[a][b] == 0.0) return;
   const double theta = (e[b][b] - e[a][a]) / (2.0 * e[a][b]);
@@ -249,8 +249,8 @@ KIRARI_SCENE_HD inline void scene_jacobi_rotate(double (&e)[6][6], int a, int b)
   }
 }
 
-// H assez bien conditionné : valeurs propres (Jacobi) toutes positives, la plus grande au plus
-// kRefineMaxCondition fois la plus petite.
+// H well enough conditioned: eigenvalues (Jacobi) all positive, the largest at most kRefineMaxCondition times
+// the smallest.
 KIRARI_SCENE_HD inline bool scene_refine_conditioned(const double (&h)[6][6]) {
   double e[6][6];
   for (int r = 0; r < 6; ++r) {
@@ -277,7 +277,7 @@ KIRARI_SCENE_HD inline bool scene_refine_conditioned(const double (&h)[6][6]) {
   return low > 0.0 && high <= scene::kRefineMaxCondition * low;
 }
 
-// H delta = g par Cholesky (H = L Lᵀ) ; faux si H n'est pas définie positive ou si delta est démesuré.
+// H delta = g by Cholesky (H = L Lᵀ); false if H is not positive definite or if delta is out of proportion.
 KIRARI_SCENE_HD inline bool scene_refine_cholesky(const double (&h)[6][6], const double* g, double* delta) {
   double l[6][6] = {};
   for (int r = 0; r < 6; ++r) {
@@ -309,8 +309,8 @@ KIRARI_SCENE_HD inline bool scene_refine_cholesky(const double (&h)[6][6], const
   return bounded;
 }
 
-// Le pas de Gauss-Newton : faux, p inchangé, si H est mal conditionné (scene_refine_conditioned) ; sinon
-// p += H⁻¹ g (scene_refine_cholesky).
+// The Gauss-Newton step: false, p unchanged, if H is ill-conditioned (scene_refine_conditioned); otherwise p
+// += H⁻¹ g (scene_refine_cholesky).
 KIRARI_SCENE_HD inline bool scene_refine_solve(const double* sums, double* p) {
   double h[6][6];
   int k = 0;
@@ -327,8 +327,8 @@ KIRARI_SCENE_HD inline bool scene_refine_solve(const double* sums, double* p) {
   return true;
 }
 
-// Un pas de la vérification d'une tuile : tenseur de structure, chaque direction assez texturée résolue,
-// l'autre laissée (sur un bord, l'écart le long du bord est indéterminé).
+// A step of a tile's check: structure tensor, each direction textured enough resolved, the other left alone
+// (on an edge, the difference along the edge is undetermined).
 struct SceneCheckSums {
   float xx = 0.0F;
   float xy = 0.0F;
@@ -337,9 +337,9 @@ struct SceneCheckSums {
   float by = 0.0F;
   float pixels = 0.0F;
   float error = 0.0F;     // Σ |e|
-  float moving = 0.0F;    // pixels qui bougent
-  float brighter = 0.0F;  // dont ceux qui s'éclaircissent (e < 0)
-  float sharp = 0.0F;     // dont ceux qui changent d'un bord net
+  float moving = 0.0F;    // moving pixels
+  float brighter = 0.0F;  // of which those that brighten (e < 0)
+  float sharp = 0.0F;     // of which those that change by a sharp edge
 };
 KIRARI_SCENE_HD inline void scene_check_step(const SceneCheckSums& s, SceneTileCheck& out) {
   const float half = 0.5F * (s.xx + s.yy);
@@ -360,17 +360,17 @@ KIRARI_SCENE_HD inline void scene_check_step(const SceneCheckSums& s, SceneTileC
   out.sy += uy < -scene::kCheckClip ? -scene::kCheckClip : (uy > scene::kCheckClip ? scene::kCheckClip : uy);
 }
 
-// La tolérance de scene_pixel_moving pour un flux de height lignes : kMovingSlack pixels à 720p.
+// scene_pixel_moving's tolerance for a flow of height lines: kMovingSlack pixels at 720p.
 KIRARI_SCENE_HD inline float scene_moving_slack(int height) {
   return scene::kMovingSlack * static_cast<float>(height) / 720.0F;
 }
-// Le pixel bouge après la caméra : son écart n'est pas celui d'un décalage d'au plus slack pixels.
+// The pixel moves after the camera: its difference is not that of an offset of at most slack pixels.
 KIRARI_SCENE_HD inline bool scene_pixel_moving(const SceneWarpTerm& t, float slack) {
   const float magnitude = t.e < 0.0F ? -t.e : t.e;
   return magnitude > scene::kMovingCodes + slack * sqrtf(t.gx * t.gx + t.gy * t.gy);
 }
-// Le changement du pixel (i, j) a un bord net : |∇a(i, j) − (t.gx, t.gy)| ≥ kSharpEdge, ∇a en différences
-// centrées (d'un côté seulement au bord de l'image).
+// The change of pixel (i, j) has a sharp edge: |∇a(i, j) − (t.gx, t.gy)| ≥ kSharpEdge, ∇a in centred
+// differences (one-sided at the image's edge).
 KIRARI_SCENE_HD inline bool scene_change_sharp(const float* a, int width, int height, int i, int j,
                                                const SceneWarpTerm& t) {
   const int il = i > 0 ? i - 1 : i;
@@ -388,7 +388,7 @@ KIRARI_SCENE_HD inline bool scene_change_sharp(const float* a, int width, int he
   const float ey = ay - t.gy;
   return ex * ex + ey * ey >= scene::kSharpEdge * scene::kSharpEdge;
 }
-// Le premier pas de la vérification : l'écart après la caméra, par pixel compté.
+// The first step of the check: the difference after the camera, per counted pixel.
 KIRARI_SCENE_HD inline void scene_check_seen(const SceneCheckSums& s, SceneTileCheck& out) {
   const float count = s.pixels > 1.0F ? s.pixels : 1.0F;
   out.error = s.error / count;
@@ -396,7 +396,7 @@ KIRARI_SCENE_HD inline void scene_check_seen(const SceneCheckSums& s, SceneTileC
   out.brighter = s.brighter / count;
   out.sharp = s.sharp / count;
 }
-// Le dernier pas de la vérification : l'écart qui reste au décalage du pas d'avant, par pixel compté.
+// The last step of the check: the difference that remains at the previous step's offset, per counted pixel.
 KIRARI_SCENE_HD inline void scene_check_settled(const SceneCheckSums& s, SceneTileCheck& out) {
   out.settled = s.error / (s.pixels > 1.0F ? s.pixels : 1.0F);
 }

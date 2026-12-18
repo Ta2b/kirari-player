@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Les découpes de 256 × 256 des dix-huit plans de data/calibration/calibration.mkv (deux par plan : le centre
-# et le quart haut gauche), en RGB 8 bits brut à la file, pour la mesure « grade avant le warp sur les plans
-# de calibration » (tests/unit/render/grade_before_warp_test.cpp, [.mesure]).
+# The 256 × 256 crops of the eighteen shots of data/calibration/calibration.mkv (two per shot: the centre and
+# the top left quarter), as raw 8-bit RGB one after the other, for the measurement "grade before the warp on
+# the calibration shots" (tests/unit/render/grade_before_warp_test.cpp, [.mesure]).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 out="${1:-$(dirname "$(mktemp -u)")/kirari-warp-stills.rgb}"

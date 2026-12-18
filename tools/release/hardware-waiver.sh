@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Dérogation écrite aux rapports des tests matériels d'une étiquette finale (release-guard.yml, C28-02). Elle se donne
-# dans tools/release/hardware-waivers.txt, une ligne par étiquette : « <étiquette> <préversion de référence> <raison> ».
-# Elle ne vaut que si rien de ce que les tests matériels jugent n'a bougé depuis la préversion de référence : aucune
-# différence entre les deux commits dans les chemins de « judged » ci-dessous (ADR 0018 §5) : les noyaux et leurs
-# backends, les lecteurs de poids et découpes (src/onnx), NVDEC (src/media), le choix des moteurs (src/chain), la
-# construction (architectures et drapeaux CUDA) et les modèles livrés.
+# Written waiver of the hardware test reports of a final tag (release-guard.yml). It is given in
+# tools/release/hardware-waivers.txt, one line per tag: "<tag> <reference pre-release> <reason>". It only
+# holds if nothing the hardware tests judge has moved since the reference pre-release: no difference between
+# the two commits in the "judged" paths below: the kernels and their backends, the weight readers and splits
+# (src/onnx), NVDEC (src/media), the engine choice (src/chain), the build (architectures and CUDA flags) and
+# the shipped models.
 #
-#   tools/release/hardware-waiver.sh <étiquette> [dépôt]
-#   0 : dérogation acceptée (la raison est affichée) ; 3 : aucune dérogation pour cette étiquette ; 1 : refusée.
+#   tools/release/hardware-waiver.sh <tag> [repository]
+#   0: waiver accepted (the reason is shown); 3: no waiver for this tag; 1: refused.
 set -euo pipefail
 
 [ $# -ge 1 ] || { sed -n '2,10p' "$0"; exit 2; }

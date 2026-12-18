@@ -12,15 +12,15 @@ import subprocess
 
 import numpy as np
 
-# Déplacement par image, en pixels (x, y), du fond puis du personnage. Les réseaux reçoivent une image sur deux :
-# entre leurs deux entrées, le mouvement est le double.
+# Per-frame displacement, in pixels (x, y), of the background then of the character. The networks receive one
+# frame in two: between their two inputs, the motion is doubled.
 MOTIONS = (
     ("lent", (2, 0), (-1, 1)),
     ("moyen", (6, 2), (-4, 0)),
     ("rapide", (16, 4), (-12, 6)),
     ("pose", (8, 0), (0, 0)),
 )
-STEPS = 5  # images k … k+4 : entrées k, k+2 (et k+4 pour DistilDRBA), vérité k+1
+STEPS = 5  # frames k … k+4: inputs k, k+2 (and k+4 for DistilDRBA), truth k+1
 
 
 def _decode(cmd, w, h):
@@ -72,7 +72,7 @@ def scene(background, figure, size, v_back, v_fig):
         k = s - STEPS // 2
         back = _window(background, size, (k * v_back[0], k * v_back[1]))
         shift = (k * v_fig[0], k * v_fig[1])
-        fig = _window(figure, size, (-shift[0], -shift[1]))  # le dessin suit son masque
+        fig = _window(figure, size, (-shift[0], -shift[1]))  # the drawing follows its mask
         alpha = _mask(size, shift)
         out.append((back * (1.0 - alpha) + fig * alpha).astype(np.float32))
     return out

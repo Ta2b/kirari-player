@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Un journal ne dit pas où sont les vidéos (A39-03) : kirari.log se joint à un rapport public. Un appel de
-# journal (info, warn, error, critical, debug, trace ; par ->, . ou ::) de src/ qui écrit un chemin par core::to_utf8 ou utf8_path doit
-# passer par filename() ou stem(). Les appels qui restent (dossiers de l'application, chemins d'export
-# ou de moteurs, déjà réduits à leur nom par le rapport) ne peuvent que diminuer : baisser kMax.
+# A log does not say where the videos are: kirari.log gets attached to a public report. A log call (info,
+# warn, error, critical, debug, trace; via ->, . or ::) under src/ that writes a path through core::to_utf8 or
+# utf8_path must go through filename() or stem(). The remaining calls (application folders, export or engine
+# paths, already reduced to their name by the report) can only go down: lower kMax.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 readonly kMax=5

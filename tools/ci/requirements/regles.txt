@@ -1,5 +1,5 @@
-# Les dépendances de la règle de complexité (rules.yml), avec empreintes : pip install --require-hashes -r regles.txt
-# Régénérer : pip-compile --generate-hashes --output-file=regles.txt --strip-extras regles.in
+# The dependencies of the complexity rule (rules.yml), with hashes: pip install --require-hashes -r regles.txt
+# Regenerate: pip-compile --generate-hashes --output-file=regles.txt --strip-extras regles.in
 lizard==1.26.1 \
     --hash=sha256:344e2bfb1b41d31207223ba844fac1f84da80053edf901b3df4ee051b152d0f5 \
     --hash=sha256:9a4d7372faa12dbe725cfb6dcadf9bed4916f9176a154b285917713012ac35c3

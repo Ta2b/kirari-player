@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Les petits utilitaires n'existent qu'une fois (P5.13) : refuse dans core/types.h, trim, ascii_lower et
-# iequal et split dans core/text.h, parse_int dans core/charconv.h, le texte d'un AVERROR dans av/av_error.h, le demi-flottant dans
-# kernels/ref/half.h, la longueur d'une séquence UTF-8 dans core/utf8.h, Overloaded dans core/overloaded.h, l'empreinte
-# SHA-256 écrite dans core/text.h, l'heure Unix dans core/wall_clock.h et l'instant monotone en µs dans core/clock.h. Une
-# copie locale dans src/ est refusée, hors commentaires et chaînes.
+# Small utilities exist only once: refuse in core/types.h, trim, ascii_lower, iequal and split in core/text.h,
+# parse_int in core/charconv.h, an AVERROR's text in av/av_error.h, the half float in kernels/ref/half.h, the
+# length of a UTF-8 sequence in core/utf8.h, Overloaded in core/overloaded.h, the written SHA-256 fingerprint
+# in core/text.h, Unix time in core/wall_clock.h and the monotonic instant in µs in core/clock.h. A local copy
+# under src/ is refused, outside comments and strings.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-# motif perl ;; fichiers qui seuls peuvent le contenir (motif) ;; ce qu'il faut écrire à la place. vt_pixels.cpp
-# garde son _Float16 matériel et retombe sur kernels/ref/half.h sans lui.
+# perl pattern ;; files that alone may contain it (pattern) ;; what to write instead. vt_pixels.cpp keeps its
+# hardware _Float16 and falls back on kernels/ref/half.h without it.
 rules=(
   'std::unexpected<\w*:*Refusal>\s+refuse\(\s*RefusalCode\s+\w+\s*,\s*std::string\s+\w+\s*\)\s*\{ ;; src/core/types.h ;; core/types.h : kirari::refuse'
   'std::(?:tolower|toupper)\s*\( ;; src/core/text.h ;; core::ascii_lower (core/text.h)'

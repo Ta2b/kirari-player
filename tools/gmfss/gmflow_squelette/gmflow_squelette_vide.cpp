@@ -1,7 +1,7 @@
-// Le squelette de GMFlow lu par onnx/gmflow_native.h, vidé pour tools/gmfss/gmflow_squelette_emule.py : le
-// plan en texte (SORTIE.txt), les poids en float32 petit-boutiste (SORTIE.bin), [cout][k²][cin] puis le biais
-// de chaque convolution, à l'endroit que dit le texte (en flottants).
-//   gmflow_squelette_vide PAIRE.onnx SORTIE
+// The GMFlow skeleton read by onnx/gmflow_native.h, dumped for tools/gmfss/gmflow_squelette_emule.py: the
+// plan as text (OUTPUT.txt), the weights as little-endian float32 (OUTPUT.bin), [cout][k²][cin] then each
+// convolution's bias, at the place the text gives (in floats).
+//   gmflow_squelette_vide PAIR.onnx OUTPUT
 #include <cstdio>
 #include <filesystem>
 #include <fstream>

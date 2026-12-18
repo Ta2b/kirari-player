@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Un fil de src/ part par start_thread (core/thread.h) : nommé pour les outils, à la priorité de base, sans
-# exception qui finisse dans std::terminate ni refus du système qui arrête le lecteur. Le lecteur passe par
-# background_thread (app/play/system/background_thread.h), qui journalise. Refusé hors de core/thread.h : la
-# construction d'un std::thread ou d'un std::jthread, temporaire ou nommé (« std::jthread t([…] {…}) »,
-# « std::thread t{&Classe::f, this} ») ; déclarer un membre reste permis.
+# A thread under src/ starts through start_thread (core/thread.h): named for the tools, at base priority, with
+# no exception ending in std::terminate nor a system refusal that stops the player. The player goes through
+# background_thread (app/play/system/background_thread.h), which logs. Refused outside core/thread.h:
+# constructing a std::thread or a std::jthread, temporary or named ("std::jthread t([…] {…})", "std::thread
+# t{&Class::f, this}"); declaring a member stays allowed.
 set -euo pipefail
 hits=$(git ls-files -z -- 'src/*.cpp' 'src/*.h' ':!src/core/thread.h' | xargs -0 perl -ne '
   (my $code = $_) =~ s{"(?:\\.|[^"\\])*"}{""}g;

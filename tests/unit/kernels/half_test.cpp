@@ -16,7 +16,7 @@ TEST_CASE("fp16 : valeurs exactes et arrondi au pair", "[half]") {
   CHECK(ref::float_to_half(1.0F) == 0x3C00);
   CHECK(ref::float_to_half(-2.0F) == 0xC000);
   CHECK(ref::float_to_half(0.5F) == 0x3800);
-  CHECK(ref::float_to_half(65504.0F) == 0x7BFF);  // plus grand fini
+  CHECK(ref::float_to_half(65504.0F) == 0x7BFF);  // largest finite
   CHECK(ref::round_to_half(1.0F / 3.0F) == 0.333251953125F);
   // 1 + 2^−11: halfway between 1 and 1 + 2^−10, goes to even (1).
   CHECK(ref::round_to_half(1.0F + 0x1p-11F) == 1.0F);

@@ -8,10 +8,10 @@ import re
 import onnx
 
 
-PEAK_MMA = 160e12  # FLOP/s, RTX 4070 Ti, sommes FP16, sans sparsité
-PEAK_FP32 = 60 * 128 * 2.61e9  # instructions/s pour des additions et multiplications simples
+PEAK_MMA = 160e12  # FLOP/s, RTX 4070 Ti, FP16 sums, without sparsity
+PEAK_FP32 = 60 * 128 * 2.61e9  # instructions/s for simple additions and multiplications
 DRAM = 504e9
-L2 = 2.748e12  # bande passante mesurée sur deux tampons de 16 Mio
+L2 = 2.748e12  # bandwidth measured on two 16 MiB buffers
 BLOCK = re.compile(r"block_(\d+)\.(c[123]_r\.eval_conv|att_conv)\.weight")
 
 
@@ -74,7 +74,7 @@ def convolution(h, w, stage, form):
         case "F4":
             tiles = ceil_to(h, 4) * ceil_to(w, 4)
             products, weights = 36 * tiles, 36
-            # Estimation avec 22 termes d'entrée et 18 de sortie par passage 1D.
+            # Estimate with 22 input terms and 18 output terms per 1D pass.
             transform = tiles * (12 * 22 * stage.inputs + 10 * 18 * stage.outputs)
     cin = ceil_to(stage.inputs, 16) * 16
     mma = 2 * products * cin * stage.outputs
@@ -90,13 +90,13 @@ def calculate(c, count, h, w, form, fused_tail, *, ddr_fraction=1., fused_body=F
     lower = convolution(h, w, Stage(c, c, 9), normal_form)
     second = convolution(h, w, Stage(c, c, 9), "direct") if form == "hybride" else lower
     third = convolution(h, w, Stage(c, c, 9, skip=c), normal_form)
-    # La porte 1×1 lit le fragment 3×3 local. Ses accumulateurs ne sortent pas vers la VRAM.
+    # The 1×1 gate reads the local 3×3 fragment. Its accumulators do not go out to VRAM.
     gate = (2 * h * w * c * c, 0, 2 * c * c)
     finish = tuple(a + b for a, b in zip(third, gate, strict=True))
     block = (lower, second, finish)
     if fused_body:
         mma, transform, traffic = (sum(column) for column in zip(*block, strict=True))
-        # Les sorties C1 et C2 et le résiduel de C3 restent dans le bloc.
+        # The C1 and C2 outputs and C3's residual stay in the block.
         block = ((mma, transform, traffic - 10 * h * w * c),)
     body = list(block) * count
     if fused_tail:

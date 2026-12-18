@@ -25,9 +25,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 import hdr  # noqa: E402
 
-DARK_NITS = 20.0  # la zone sombre : sous ce niveau, un palier d'un code 10 bits se voit
+DARK_NITS = 20.0  # the dark zone: below this level, a step of one 10-bit code is visible
 
-STEP_10BIT = 65535.0 / 1023.0  # un code 10 bits, en codes 16 bits
+STEP_10BIT = 65535.0 / 1023.0  # one 10-bit code, in 16-bit codes
 
 
 def read_ppm16(path):
@@ -44,13 +44,14 @@ def bands(image, run=16, dark=None):
     """Paliers par mégapixel ; dark : seuil en code PQ (0 à 1), DARK_NITS par défaut."""
     dark = dark_code() if dark is None else dark
     height, width, _ = image.shape
-    # La luminance BT.2020 se pondère en lumière linéaire (nits), puis se recode en PQ pour se comparer au seuil :
-    # pondérer les codes PQ eux-mêmes écartait la sélection de la zone visée sur les pixels colorés (C46-10).
+    # BT.2020 luminance is weighted in linear light (nits), then re-encoded in PQ to be compared with the
+    # threshold: weighting the PQ codes themselves moved the selection away from the targeted zone on coloured
+    # pixels.
     luma = hdr.linear_to_pq(hdr.pq_to_linear(image / 65535.0) @ hdr.LUMA_2020)
     count = 0
     for y in range(height):
         row = image[y]
-        # Plages de codes identiques sur la ligne.
+        # Runs of identical codes on the line.
         change = np.any(row[1:] != row[:-1], axis=1)
         starts = np.concatenate(([0], np.nonzero(change)[0] + 1))
         ends = np.concatenate((starts[1:], [width]))

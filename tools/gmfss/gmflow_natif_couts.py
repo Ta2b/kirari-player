@@ -20,10 +20,10 @@ from dataclasses import dataclass
 # RTX 4070 Ti (AD104, 60 SM, 2,61 GHz) : tensor cores, TFLOPS denses.
 PIC = {"fp16-f32": 80.0, "fp16-f16": 160.0, "fp8-f32": 160.0, "fp8-f16": 320.0}
 BANDE = 504.0  # Go/s
-PIC_FP32_SCALAIRE = 40.0  # Tflop/s, sous l'hypothèse de la même fréquence que les Tensor Cores
-# Rendements supposés : convolutions de la famille de nets/rife/native.cuh, GEMM à la CUTLASS (SPAN FP8 : 76 à
-# 83 % du pic en f32), attention fondue (FlashAttention-2 tient 50 à 70 % sur Ampere ; une tête de 128, des
-# fenêtres courtes : prudence).
+PIC_FP32_SCALAIRE = 40.0  # Tflop/s, assuming the same frequency as the Tensor Cores
+# Assumed efficiencies: convolutions of the nets/rife/native.cuh family, CUTLASS-style GEMM (SPAN FP8: 76 to
+# 83 % of peak in f32), fused attention (FlashAttention-2 holds 50 to 70 % on Ampere; a head of 128, short
+# windows: caution).
 RENDEMENT = {"conv": 0.50, "gemm": 0.70, "attn": 0.40, "mem": 1.0}
 LANCEMENT_US = 4.0
 
@@ -70,11 +70,11 @@ def squelette(w, h, *, decime=False, reprise=False):
     ops.append(conv("squelette", "conv2 1x1 128->128", n, 128, 128, h4, w4, 1))
     ops.append(conv("squelette", "trident 3x3 /1", n, 128, 128, h4, w4, 3))
     if decime:
-        traffic = 2 * 2 * h8 * w8 * 128 * 2  # deux images, lecture et écriture FP16
+        traffic = 2 * 2 * h8 * w8 * 128 * 2  # two images, FP16 read and write
         ops.append(Op("squelette", "trident /2 par décimation du /1", 0, traffic, traffic, "mem"))
     else:
         ops.append(conv("squelette", "trident 3x3 /2", n, 128, 128, h8, w8, 3, h4, w4))
-    # Fins de bloc (normes, somme, Relu) : 6 blocs, 3 tenseurs lus et 1 écrit ; normes du graphe : 2 passes.
+    # Block ends (norms, sum, Relu): 6 blocks, 3 tensors read and 1 written; graph norms: 2 passes.
     fin = 2.0 * n * (h2 * w2 * 64 * 2 + h4 * w4 * 96 * 2 + h4 * w4 * 128 * 2) * 4
     ops.append(Op("squelette", "fins de bloc et InstanceNorm", 0, fin, fin * 2, "mem"))
     return ops
@@ -83,14 +83,15 @@ def squelette(w, h, *, decime=False, reprise=False):
 def transformeur(bloc, jetons, fenetre, fois=6):
     """Un TransformerBlock : self (QKV, attention, fusion + LayerNorm + résiduel), cross (même chose + MLP 256 ->
     1024 -> 128 fondu, LayerNorm, résiduel). jetons : tous les jetons du lot (2 ou 4 cartes)."""
-    t = 2.0 * jetons * 128  # un tenseur de jetons en FP16
+    t = 2.0 * jetons * 128  # a token tensor in FP16
     ops = []
     for couche in ("self", "cross"):
         ops.append(Op(bloc, f"{couche} : QKV (GEMM 128->384)", 2.0 * jetons * 128 * 384, 4 * t, 4 * t, "gemm", fois))
-        # Attention : S = QKᵀ et P·V ; natif : Q, K, V lus, sortie fusionnée (128x128 + LayerNorm) écrite.
+        # Attention: S = QKᵀ and P·V; native: Q, K, V read, fused output (128x128 + LayerNorm) written.
         flop = 2 * 2.0 * jetons * fenetre * 128 + 2.0 * jetons * 128 * 128
-        scores = 2.0 * jetons * fenetre  # une matrice de scores FP16
-        graphe = 3 * t + 4 * scores + 2 * t + 6 * t  # scores écrits, softmax lu et écrit, relus ; fenêtres, roll
+        scores = 2.0 * jetons * fenetre  # an FP16 score matrix
+        graphe = 3 * t + 4 * scores + 2 * t + 6 * t  # scores written, softmax read and written, read again;
+                                                     # windows, roll
         ops.append(Op(bloc, f"{couche} : attention fenêtrée + fusion + LN", flop, 4 * t + (t if couche == "self" else 0),
                       graphe, "attn", fois))
     hidden = 2.0 * jetons * 1024
@@ -103,9 +104,9 @@ def globaux(l, c=128):
     """Appariement global bidirectionnel et propagation globale à 1/8 : softmax fondus sur des tuiles de clés,
     S recalculé pour le second sens ; v = coordonnées ou flot (2 canaux) en f32 sur les cœurs CUDA."""
     t = 2.0 * l * c
-    corr = 2 * (2.0 * l * l * c)  # deux passes (lignes, puis colonnes)
+    corr = 2 * (2.0 * l * l * c)  # two passes (rows, then columns)
     prop = 2 * (2.0 * l * l * c)  # deux cartes, k = k_proj(q_proj(f))
-    graphe_corr = 4.0 * l * l * 2 * 3  # corrélation FP16 : écrite, transposée, softmax lu et écrit
+    graphe_corr = 4.0 * l * l * 2 * 3  # FP16 correlation: written, transposed, softmax read and written
     return [
         Op("1/8", "appariement global (2 sens)", corr, 2 * t * 2, 2 * t + graphe_corr, "attn"),
         Op("1/8", "propagation : q, k (GEMM 128->256)", 2.0 * 2 * l * c * 256, 2 * t + 4 * t, 6 * t, "gemm"),
@@ -144,7 +145,7 @@ def operations(w, h, *, decime=False, reprise=False):
 
 def precision(op, recette):
     """Le pic du tensor core de l'opération selon la recette du natif."""
-    # L'attention reste en FP16 à sommes f32 (S et le softmax) dans les trois recettes.
+    # The attention stays in FP16 with f32 sums (S and the softmax) in all three recipes.
     if op.sorte == "attn":
         return PIC["fp16-f32"]
     if recette == "fp16-acc16":

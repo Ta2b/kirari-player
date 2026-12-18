@@ -42,7 +42,7 @@ class Sampler:
 
     def __call__(self, img):
         f = np.ascontiguousarray(img, np.float32).ravel()
-        # Les quatre voisins : le même tableau d'indices dans l'image décalée d'un pixel, d'une ligne, ou des deux.
+        # The four neighbours: the same index array in the image shifted by one pixel, one line, or both.
         p00, p01 = f.take(self.idx), f[self.dx:].take(self.idx)
         p10, p11 = f[self.dy:].take(self.idx), f[self.dy + self.dx:].take(self.idx)
         top = p00 + (p01 - p00) * self.ax
@@ -118,11 +118,11 @@ class Aligned:
             rb = sample(yb, self.b[0][sub], self.b[1][sub]) if self.b else yb[sub]
             r = ra - rb
             gy, gx = np.gradient(0.5 * (ra + rb), step)
-            m = self.inside[sub] & (np.abs(r) < 30.0)  # les occlusions et les coupes ne tirent pas la solution
+            m = self.inside[sub] & (np.abs(r) < 30.0)  # occlusions and cuts do not pull the solution
             gx, gy, r = gx[m], gy[m], r[m]
             mat = np.array([[gx @ gx, gx @ gy], [gx @ gy, gy @ gy]], np.float64)
             if r.size < 64 or np.linalg.det(mat) < 1e-6 * max(1.0, np.trace(mat)) ** 2:
-                break  # image unie ou trait dans un seul sens : la translation n'est pas déterminée
+                break  # flat image or strokes in a single direction: the translation is not determined
             d = np.clip(-np.linalg.solve(mat, np.array([gx @ r, gy @ r], np.float64)), -2.0, 2.0)
             self.a = (self.a[0] + 0.5 * d[0], self.a[1] + 0.5 * d[1])
             gxf, gyf = (self.b if self.b else grid(*ya.shape))

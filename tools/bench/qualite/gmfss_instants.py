@@ -45,16 +45,16 @@ sys.path.insert(1, os.path.join(HERE, "..", "..", "gmfss"))
 import mesures  # noqa: E402
 import modeles  # noqa: E402
 import rife_taille as rt  # noqa: E402
-CUT = 0.12  # rife_instants.CUT : écart moyen au-delà duquel deux images sont de plans différents
+CUT = 0.12  # rife_instants.CUT: mean difference beyond which two frames belong to different shots
 
-GMFSS_ALIGN = 128  # plans de la paire à 128, comme le lecteur d'avant 0.10.0
+GMFSS_ALIGN = 128  # the pair's planes at 128, like the player before 0.10.0
 METHODS = ("rife", "gmfss", "splats", "milieu", "milieu_rife")
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # GMFSS (PyTorch)
 
-# Les fichiers d'une archive de 98mxr (train_log/) sous les noms de la roue.
+# The files of a 98mxr archive (train_log/) under the wheel's names.
 TRAIN_LOG_NAMES = {"flownet.pkl": "flownet.pkl", "metric.pkl": "metric_union.pkl", "feat.pkl": "feat_union.pkl",
                    "fusionnet.pkl": "fusionnet_union.pkl", "rife.pkl": "rife.pkl"}
 
@@ -135,7 +135,7 @@ class Gmfss:
         named = dict(zip(__import__("gmfss_graph").pair_names(), self.out))
         up = lambda x: F.interpolate(x.float(), scale_factor=2.0, mode="bilinear")  # noqa: E731
         m0, m1 = named["motion0_1"], named["motion1_1"]
-        self.f01, self.f10 = up(m0[:, 0:2]) * 2.0, up(m1[:, 0:2]) * 2.0  # flots en pixels de l'image entière
+        self.f01, self.f10 = up(m0[:, 0:2]) * 2.0, up(m1[:, 0:2]) * 2.0  # flows in pixels of the whole image
         self.z0, self.z1 = up(m0[:, 2:3]), up(m1[:, 2:3])
         self.fusions = 0
         self._middle = None
@@ -173,13 +173,14 @@ class Gmfss:
         import torch
 
         if not hasattr(self, "_mid_flow"):
-            # Le déplacement du milieu vers b, là où chaque point est au milieu : ½·F01 splatté depuis a, −½·F10
-            # depuis b, mêlés par leurs poids ; la métrique du milieu de même, pour l'ordre des occlusions.
+            # The displacement from the middle towards b, where each point is at the middle: ½·F01 splatted
+            # from a, −½·F10 from b, blended by their weights; the middle's metric likewise, for the occlusion
+            # order.
             na, da = splat_sums(torch.cat([0.5 * self.f01, 0.5 * self.z0], 1), 0.5 * self.f01, 0.5 * self.z0)
             nb, db = splat_sums(torch.cat([-0.5 * self.f10, 0.5 * self.z1], 1), 0.5 * self.f10, 0.5 * self.z1)
             mid = (na + nb) / (da + db + 1e-7)
             self._mid_flow, self._mid_z = mid[:, 0:2], mid[:, 2:3]
-        s = (t - 0.5) / 0.5  # fraction du demi-mouvement, signée
+        s = (t - 0.5) / 0.5  # signed fraction of the half motion
         nm, dm = splat_sums(self.middle()[None], self._mid_flow * s, self._mid_z * abs(s))
         (nk, dk), dist = self.side(t)
         wm, wk = 1.0 / abs(t - 0.5), 1.0 / dist
@@ -217,7 +218,7 @@ class Gmfss:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# RIFE (ONNX Runtime, comme rife_instants.py mais à la taille de travail)
+# RIFE (ONNX Runtime, like rife_instants.py but at the working size)
 
 def rife_flow(sess, names, a, b, t):
     (pa, (top, left)), (pb, _) = modeles.pad(a, modeles.ALIGN), modeles.pad(b, modeles.ALIGN)
@@ -328,8 +329,8 @@ def measure(nets, rife, win, height, high=False, lpips_model=None, images=None, 
             if images:
                 save_png(os.path.join(images, f"{key:05d}_{i}_{name}.png"), out)
         if high:
-            # À la sortie (2 × la taille de travail) : GMFSS agrandi en bilinéaire, la composition d'avant,
-            # et RIFE déformant les images 1080p par son flot remonté (le warp après SPAN de RIFE).
+            # At the output (2 × the working size): GMFSS upscaled bilinearly, the earlier composition, and
+            # RIFE warping the 1080p frames with its upscaled flow (RIFE's warp after SPAN).
             factor = full[0].shape[1] // height
             hw, hh = full[0].shape[2], full[0].shape[1]
             fused = outs["gmfss"]

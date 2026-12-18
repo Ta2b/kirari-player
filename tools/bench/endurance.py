@@ -21,10 +21,10 @@ import sys
 import time
 from pathlib import Path
 
-# Plafonds des pentes, par heure, mesurés à partir de la deuxième heure (préchauffage, caches et moteurs
-# chargés). Une lecture saine reste plate à quelques Mo près.
+# Slope ceilings, per hour, measured from the second hour on (warm-up, caches and engines loaded). Healthy
+# playback stays flat within a few MB.
 PLAFONDS = {"rss_mio": 32.0, "vram_mio": 64.0, "poignees": 20.0}
-JOURNAL_MAX_MIO = 3 * 32 + 1  # kirari.log et ses deux parties tournées (P2.43)
+JOURNAL_MAX_MIO = 3 * 32 + 1  # kirari.log and its two rotated parts
 LIENS = 400
 
 
@@ -35,7 +35,7 @@ def lier(video: Path, dossier: Path) -> None:
         if lien.exists():
             continue
         try:
-            os.link(video, lien)  # lien dur : sans droits sous Windows, sur le même volume
+            os.link(video, lien)  # hard link: no rights needed on Windows, on the same volume
         except OSError:
             os.symlink(video, lien)
 

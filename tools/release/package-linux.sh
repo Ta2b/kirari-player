@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Paquet Linux d'une version : un seul lecteur pour tous les GPU.
+# Linux package of a version: a single player for all GPUs.
 #
-#   kirari-linux-x64.tar.gz   le lecteur, le backend Vulkan, le module CUDA natif (ADR 0018 §2 : cudart lié en
-#                             statique, libcuda du pilote ; aucun fichier de NVIDIA) et leurs bibliothèques
+#   kirari-linux-x64.tar.gz   the player, the Vulkan backend, the native CUDA module (cudart linked
+#                             statically, the driver's libcuda; no NVIDIA file) and their libraries
 #
-#   KIRARI_DEPS_PREFIX=<prefixe> [KIRARI_WITH_CUDA=ON] [KIRARI_RELEASE_TAG=v0.2.0] [KIRARI_BUILD_TESTS=OFF] \
-#     tools/release/package-linux.sh [dossier-de-sortie]
+#   KIRARI_DEPS_PREFIX=<prefix> [KIRARI_WITH_CUDA=ON] [KIRARI_RELEASE_TAG=v0.2.0] [KIRARI_BUILD_TESTS=OFF] \
+#     tools/release/package-linux.sh [output-folder]
 #
-# KIRARI_WITH_CUDA=ON (releases) : le module CUDA se construit (kit de tools/deps/linux-cuda.sh, CUDACXX) et entre
-# dans l'archive, que check-production-package.py exige alors ; sans lui, le paquet n'a que Vulkan (essais locaux).
-# KIRARI_BUILD_TESTS=OFF (Release rapide) : les tests unitaires ne se compilent pas, le paquet est le même.
-# KIRARI_BUILD_ONLY=1 : configure et compile sans empaqueter.
+# KIRARI_WITH_CUDA=ON (releases): the CUDA module is built (toolkit of tools/deps/linux-cuda.sh, CUDACXX) and
+# goes into the archive, which check-production-package.py then requires; without it, the package only has
+# Vulkan (local trials). KIRARI_BUILD_TESTS=OFF (quick release): the unit tests are not compiled, the package
+# is the same. KIRARI_BUILD_ONLY=1: configures and compiles without packaging.
 #
-# patchelf range chaque binaire sur $ORIGIN : rien ne dépend du préfixe de construction.
+# patchelf sets each binary on $ORIGIN: nothing depends on the build prefix.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -21,15 +21,15 @@ OUT="$(mkdir -p "${1:-$ROOT/build/package}" && cd "${1:-$ROOT/build/package}" &&
 command -v patchelf >/dev/null || { echo "patchelf manquant (apt install patchelf)" >&2; exit 1; }
 VERSION="$(sed -n 's/^  VERSION \([0-9.]*\)$/\1/p' "$ROOT/CMakeLists.txt")"
 TAG="${KIRARI_RELEASE_TAG:-v$VERSION}"
-# Archives reproductibles : mêmes fichiers, mêmes octets (le manifeste signé des mises à jour porte leur SHA-256).
-# Date : celle du commit, ou SOURCE_DATE_EPOCH.
+# Reproducible archives: same files, same bytes (the signed update manifest carries their SHA-256). Date: the
+# commit's, or SOURCE_DATE_EPOCH.
 COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo inconnu)"
 EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || echo 0)}"
-pack() {  # dossier-parent entrée archive.tar.gz : tar trié, propriétaire neutre, gzip sans nom ni date
+pack() {  # parent-folder entry archive.tar.gz: sorted tar, neutral owner, gzip without name or date
   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$EPOCH" -C "$1" -cf - "$2" | gzip -9n > "$3"
 }
 
-# Une étiquette de préversion (v0.11.0-rc.1) donne son suffixe au binaire : il dit la version de l'étiquette (A26-04).
+# A pre-release tag (v0.11.0-rc.1) gives its suffix to the binary: it states the tag's version.
 SUFFIX=""
 case "$TAG" in "v$VERSION"-*) SUFFIX="${TAG#"v$VERSION"}" ;; esac
 cmake --preset linux-release -S "$ROOT" \
@@ -39,8 +39,7 @@ cmake --build --preset linux-release
 [ -z "${KIRARI_BUILD_ONLY:-}" ] || exit 0
 BUILD="$ROOT/build/linux-release"
 
-# Bibliothèques du système, jamais livrées : glibc, pilotes et serveurs d'affichage, chargeur
-# Vulkan, son.
+# System libraries, never shipped: glibc, display drivers and servers, Vulkan loader, sound.
 system_lib() {
   case "$(basename "$1")" in
     ld-linux*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libutil.so*) return 0 ;;
@@ -48,11 +47,11 @@ system_lib() {
     libX*|libxcb*|libxkbcommon*|libwayland*|libdecor*|libasound*|libpulse*|libpipewire*) return 0 ;;
     libdbus*|libsystemd*|libudev*|libcap*|libgcrypt*|libgpg-error*|liblzma*|libz.so*|libzstd*) return 0 ;;
     libffi*|libexpat*|libbsd*|libmd.so*) return 0 ;;
-    libva.so*|libva-*) return 0 ;;  # VA-API : la libva du système trouve ses pilotes (iHD, radeonsi)
-    libOpenCL.so*|libze_loader.so*) return 0 ;;  # chargeurs OpenCL et Level Zero (pilotes Intel)
-    # Chargées aussi par les pilotes (Mesa, VA-API) : une copie plus ancienne que celle du système
-    # passe avant elle et les casse (symbole manquant, configuration de /etc/fonts illisible).
-    # La glibc 2.38 qu'exige la construction (Ubuntu 24.04) les garantit assez récentes.
+    libva.so*|libva-*) return 0 ;;  # VA-API: the system's libva finds its drivers (iHD, radeonsi)
+    libOpenCL.so*|libze_loader.so*) return 0 ;;  # OpenCL and Level Zero loaders (Intel drivers)
+    # Also loaded by the drivers (Mesa, VA-API): a copy older than the system's comes first and breaks them
+    # (missing symbol, unreadable /etc/fonts configuration). The glibc 2.38 the build requires (Ubuntu 24.04)
+    # guarantees they are recent enough.
     libstdc++.so*|libgcc_s.so*) return 0 ;;
     libglib-2.0*|libgobject-2.0*|libgio-2.0*|libgmodule-2.0*|libpcre2*) return 0 ;;
     libfontconfig*|libfreetype*|libharfbuzz*|libgraphite2*|libpng16*|libbrotli*|libbz2*) return 0 ;;
@@ -60,12 +59,12 @@ system_lib() {
   return 1
 }
 
-# Ce que le paquet demande au système doit porter le même nom sur Debian et Ubuntu, Fedora et Arch.
-# libbz2.so.1.0, par exemple, n'existe que sous Debian et Ubuntu (Fedora n'a que libbz2.so.1) : le
-# FFmpeg livré la demandait et le lecteur ne démarrait pas sous Fedora. Une bibliothèque hors de
-# cette liste fait refuser le paquet : la livrer (system_lib), ou s'en passer.
-# libwayland-client.so.0 : lue par le retour de présentation du compositeur (wp_presentation, libkirari_wayland_presentation) ;
-# même nom sur Debian, Ubuntu, Fedora et Arch, et installée avec Mesa et SDL3 sous Wayland.
+# What the package asks of the system must have the same name on Debian and Ubuntu, Fedora and Arch.
+# libbz2.so.1.0, for example, only exists on Debian and Ubuntu (Fedora only has libbz2.so.1): the shipped
+# FFmpeg asked for it and the player did not start on Fedora. A library outside this list makes the package
+# refused: ship it (system_lib), or do without. libwayland-client.so.0: read by the compositor's presentation
+# feedback (wp_presentation, libkirari_wayland_presentation); same name on Debian, Ubuntu, Fedora and Arch,
+# and installed with Mesa and SDL3 under Wayland.
 PORTABLE_SONAMES=" ld-linux-x86-64.so.2 libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1
   libresolv.so.2 libutil.so.1 libgcc_s.so.1 libstdc++.so.6 libX11.so.6 libxcb.so.1 libdrm.so.2
   libvulkan.so.1 libva.so.2 libva-drm.so.2 libva-x11.so.2 libOpenCL.so.1 libze_loader.so.1
@@ -73,7 +72,7 @@ PORTABLE_SONAMES=" ld-linux-x86-64.so.2 libc.so.6 libm.so.6 libdl.so.2 libpthrea
   libzstd.so.1 libwayland-client.so.0 "
 PORTABLE_SONAMES="${PORTABLE_SONAMES//$'\n'/ }"
 
-check_portable() {  # dossier des binaires vérifiés, [autres dossiers livrés à côté…]
+check_portable() {  # folder of the checked binaries, [other folders shipped alongside…]
   local bad=0 f soname dir
   while read -r f; do
     while read -r soname; do
@@ -82,7 +81,7 @@ check_portable() {  # dossier des binaires vérifiés, [autres dossiers livrés 
       echo "$f demande $soname au système, un nom qui n'est pas le même partout : à livrer ou à retirer" >&2
       bad=1
     done < <(readelf -d "$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
-    # Aucun RUNPATH dans le paquet (voir origin).
+    # No RUNPATH in the package (see origin).
     if readelf -d "$f" | grep -F '(RUNPATH)' >/dev/null; then
       echo "$f porte un RUNPATH, que LD_LIBRARY_PATH devance : patchelf --force-rpath" >&2
       bad=1
@@ -102,7 +101,7 @@ glibc_needed() {  # dossiers…
   done | sort -Vu | tail -1
 }
 
-# Les dépendances hors système de chaque binaire donné, copiées dans $1 (sans écraser).
+# The non-system dependencies of each given binary, copied into $1 (without overwriting).
 copy_deps() {
   local dest="$1"; shift
   local bin lib
@@ -114,10 +113,10 @@ copy_deps() {
   done
 }
 
-# --force-rpath partout : sans lui patchelf pose un DT_RUNPATH, que LD_LIBRARY_PATH devance. Le paquet
-# chargeait alors le libass ou le libplacebo d'un autre logiciel (sans nos correctifs) dès qu'un environnement
-# en exportait un. Un DT_RPATH passe avant LD_LIBRARY_PATH et vaut aussi pour les dépendances indirectes.
-origin() {  # rpath $ORIGIN (et $ORIGIN/$2) sur chaque fichier ELF du dossier $1
+# --force-rpath everywhere: without it patchelf sets a DT_RUNPATH, which LD_LIBRARY_PATH overrides. The
+# package then loaded another program's libass or libplacebo (without our patches) as soon as an environment
+# exported one. A DT_RPATH comes before LD_LIBRARY_PATH and also applies to indirect dependencies.
+origin() {  # rpath $ORIGIN (and $ORIGIN/$2) on each ELF file of folder $1
   local f
   for f in "$1"/*; do
     file -b "$f" | grep -q ELF || continue
@@ -125,15 +124,15 @@ origin() {  # rpath $ORIGIN (et $ORIGIN/$2) sur chaque fichier ELF du dossier $1
   done
 }
 
-# --- Le lecteur. ---
+# --- The player. ---
 STAGE="$OUT/kirari-linux-x64"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/lib"
 cp "$BUILD/src/app/kirari" "$STAGE/"
 cp "$BUILD/src/gpu/vulkan/backend/kirari_backend_vulkan.so" "$STAGE/"
 MODULES=("$STAGE/kirari_backend_vulkan.so")
-# Le module CUDA natif, à côté du lecteur (main.cpp le cherche là) : il ne demande au système que libcuda.so.1,
-# du pilote.
+# The native CUDA module, next to the player (main.cpp looks for it there): it only asks the system for
+# libcuda.so.1, from the driver.
 CUDA_MODULE="$BUILD/src/gpu/nvidia/kirari_backend_cuda.so"
 CUDA_CHECK=(--without-cuda)
 if [ "${KIRARI_WITH_CUDA:-OFF}" = ON ]; then
@@ -148,7 +147,7 @@ origin "$STAGE/lib"
 check_portable "$STAGE/lib"
 check_portable "$STAGE" "$STAGE/lib"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
-# De quel commit vient ce paquet : l'étiquette seule ne le garantit pas.
+# Which commit this package comes from: the tag alone does not guarantee it.
 printf 'version %s\ncommit %s\n' "$TAG" "$COMMIT" > "$STAGE/BUILD_INFO.txt"
 # The README states the glibc the binaries really need (measured) and the tag's status (C51-14).
 GLIBC_NEEDED="$(glibc_needed "$STAGE" "$STAGE/lib")"
@@ -157,13 +156,13 @@ PREVIEW=""
 [[ "$TAG" == *-* ]] && PREVIEW=" (pre-release)"
 sed -e "s/@GLIBC@/$GLIBC_NEEDED/" -e "s/@PREVIEW@/$PREVIEW/" \
   "$ROOT/tools/release/linux/README.txt" > "$STAGE/README.txt"
-# L'icône, que le lecteur installe sous ~/.local/share/icons à son inscription (B19-01).
+# The icon, which the player installs under ~/.local/share/icons when it registers.
 cp "$ROOT/tools/release/linux/kirari.png" "$STAGE/"
-# Les LUT d'HDR (data/luts), lues par le lecteur dans luts/ à côté de lui.
+# The HDR LUTs (data/luts), read by the player in luts/ next to it.
 cp -R "$ROOT/data/luts" "$STAGE/luts"
-# La police japonaise de dernier recours (fonts/), pour un Linux sans police CJK (subtitle_fonts.h).
+# The last-resort Japanese font (fonts/), for a Linux without a CJK font (subtitle_fonts.h).
 "$ROOT/tools/release/fetch-fonts.sh" "$STAGE/fonts"
-# Les modèles SPAN et RIFE, pour lire dès l'extraction (KIRARI_WITHOUT_MODELS=1 pour s'en passer).
+# The SPAN and RIFE models, to play right after extraction (KIRARI_WITHOUT_MODELS=1 to do without).
 [ -n "${KIRARI_WITHOUT_MODELS:-}" ] || "$ROOT/tools/release/fetch-models.sh" --production "$STAGE/models"
 
 model_check=()

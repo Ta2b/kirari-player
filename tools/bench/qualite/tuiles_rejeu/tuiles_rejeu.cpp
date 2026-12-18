@@ -1,51 +1,49 @@
-// tuiles_rejeu : la reprise entière de SPAN (lot A) et ses tuiles qui bougent, rejouées hors du lecteur sur
-// processeur (CMakeLists.txt à côté ; archive/docs-avant-tri:docs/tuiles-span.md, « Rejeu sur processeur »).
+// tuiles_rejeu: SPAN's whole-frame reuse and its moving tiles, replayed outside the player on the processor
+// (CMakeLists.txt next to it).
 //
 //   tuiles_rejeu [--diviseur D] [--blocs N] [--debande] [--sans-reprise] [--sans-tuiles] [--detail]
-//                [--dossier DOSSIER]
-//                [--ancre-composee | --somme-des-paires | --somme-bornee [--seuil C]] [--masques DOSSIER]
-//                < tâches
+//                [--dossier FOLDER]
+//                [--ancre-composee | --somme-des-paires | --somme-bornee [--seuil C]] [--masques FOLDER]
+//                < tasks
 //
-// Les tâches de carte_rejeu, d'un seul extrait : une paire voisine par ligne, dans l'ordre de lecture,
-// LARGEUR HAUTEUR A.y B.y FLUX (la suite de la ligne, la SORTIE de carte_rejeu, est ignorée). Lumas 8 bits
-// et flux de nvof_dump --grid 4 --one-way --cost à la taille du flux du lecteur ; D : le diviseur du travail
-// au flux (scene_flow_divisor), le travail fait LARGEUR × D sur HAUTEUR × D. DOSSIER : des tâches écrites
-// sur une autre machine, dont chaque fichier se cherche par son seul nom dans DOSSIER.
+// carte_rejeu's tasks, from a single excerpt: one neighbouring pair per line, in playback order, WIDTH HEIGHT
+// A.y B.y FLOW (the rest of the line, carte_rejeu's OUTPUT, is ignored). 8-bit lumas and flows from nvof_dump
+// --grid 4 --one-way --cost at the player's flow size; D: the divisor from working to flow size
+// (scene_flow_divisor), the working size is WIDTH × D by HEIGHT × D. FOLDER: tasks written on another
+// machine, each file of which is looked up by its bare name in FOLDER.
 //
-// Pour chaque image, comme le lecteur :
-// - la mesure de la paire et l'écart à l'ancre (kernels/spec/detect.h) : pire bloc et écart de chaque bloc,
-//   en 1/256 de niveau, sur des blocs de 16 pixels de travail (16 / D pixels du flux) ;
-// - SpanReuse::decide puis, sur les images calculées, SpanTiles::plan : le code du lecteur, compilé tel quel,
-//   sur la grille du SPAN FP16 natif à N blocs (8 par défaut : tuiles de 64 × 16 pixels de travail, halo
-//   d'une colonne et de quatre lignes, nets/span/native16.cu). --debande : l'entrée de SPAN
-//   débandée (le rayon du débandage s'ajoute au halo) ; --sans-reprise : SPAN sur chaque image ;
-//   --sans-tuiles : le lot A seul ;
-// - la carte de la paire (précédente, image), que le lecteur ne lit plus pour les tuiles : kernels::ref,
-//   caméra ajustée puis affinée, lissage des classes, historique vidé après une coupe
-//   (app/play/scene_map.cpp), pour les colonnes de --detail et les coupes de l'essai.
+// For each frame, like the player:
+// - the pair measurement and the difference to the anchor (kernels/spec/detect.h): worst block and difference
+//   of each block, in 1/256 of a level, on blocks of 16 working pixels (16 / D flow pixels);
+// - SpanReuse::decide then, on computed frames, SpanTiles::plan: the player's code, compiled as is, on the
+//   native FP16 SPAN grid with N blocks (8 by default: tiles of 64 × 16 working pixels, a halo of one column
+//   and four lines, nets/span/native16.cu). --debande: SPAN's input debanded (the debanding radius adds to
+//   the halo); --sans-reprise: SPAN on every frame; --sans-tuiles: whole-frame reuse alone;
+// - the pair's map (previous, frame), which the player no longer reads for the tiles: kernels::ref, camera
+//   fitted then refined, class smoothing, history cleared after a cut (app/play/scene_map.cpp), for the
+//   --detail columns and the trial's cuts.
 //
-// Sortie : avec --detail, une ligne par image, « image K SORTE TUILES SX SY CŒUR TOTAL AJUSTÉE CX CY PAIRE »
-// : SORTE C (calculée entière), R (reprise entière), T (par tuiles) ; TUILES 1 si par tuiles ; SX SY le
-// décalage de la sortie d'avant (toujours nul) ; CŒUR sur TOTAL les tuiles recalculées ; AJUSTÉE 1 si la
-// carte a une caméra ; CX CY son déplacement au centre de l'image (pixels de travail) ; PAIRE le pire bloc de
-// la paire (niveaux) ; avec --ancre-composee, la sorte et le cœur de l'essai. Puis les deux lignes du journal
-// de fin du lecteur, « SPAN repris : … » et « SPAN par tuiles : … », ce que le corps de SPAN a calculé (sa
-// part d'une image entière à chaque image), son coût (le corps, plus 6 % d'une image entière par image par
-// tuiles, mesuré au PC), et la ligne de l'essai.
+// Output: with --detail, one line per frame, "image K KIND TILES SX SY CORE TOTAL FITTED CX CY PAIR": KIND C
+// (computed whole), R (reused whole), T (by tiles); TILES 1 if by tiles; SX SY the offset of the previous
+// output (always zero); CORE out of TOTAL the recomputed tiles; FITTED 1 if the map has a camera; CX CY its
+// displacement at the centre of the image (working pixels); PAIR the pair's worst block (levels); with
+// --ancre-composee, the trial's kind and core. Then the two lines of the player's closing log, "SPAN repris :
+// …" and "SPAN par tuiles : …", what SPAN's body computed (its share of a whole frame on every frame), its
+// cost (the body, plus 6 % of a whole frame per frame by tiles, measured on the PC), and the trial's line.
 //
-// --ancre-composee : à côté du lecteur, l'essai d'ancre_tuiles.h, les tuiles décidées sur l'écart des pixels
-// à l'image composée de ce qui a produit la sortie, sans NVOF ; C : le seuil d'un bloc, centièmes de niveau
-// (70, celui du lot A, par défaut). --somme-des-paires, --somme-bornee : ses variantes qui majorent l'écart
-// sans image composée, par la somme des paires, resserrée ou non par l'écart à la dernière image calculée.
-// --masques : pour chaque image K, K.coeur dans DOSSIER, les tuiles que le lecteur (l'essai avec
-// --ancre-composee et ses variantes) a calculées (un octet par tuile, ligne par ligne ; toutes pour une image
-// entière, aucune pour une reprise), que tuiles_controle.py rejoue contre un réseau 2×.
+// --ancre-composee: next to the player, the trial of ancre_tuiles.h, tiles decided on the difference of the
+// pixels to the composed image of what produced the output, without NVOF; C: a block's threshold, hundredths
+// of a level (70, the whole-frame reuse's, by default). --somme-des-paires, --somme-bornee: its variants that
+// bound the difference without a composed image, by the sum of the pairs, tightened or not by the difference
+// to the last computed frame. --masques: for each frame K, K.coeur in FOLDER, the tiles the player (the trial
+// with --ancre-composee and its variants) computed (one byte per tile, row by row; all for a whole frame,
+// none for a reuse), which tuiles_controle.py replays against a 2× network.
 //
-// Écarts au lecteur : la mesure de la paire lit ici la luma du flux, réduite d'un facteur D par moyenne de
-// surface, et non le RGB de travail ou la copie de RIFE : le grain s'y moyenne, une paire y paraît un peu
-// plus tenue (plus de reprises entières) et le filet des blocs un peu moins nerveux ; un vrai changement
-// garde son écart moyen sur la même surface. La carte ne manque jamais une paire (pas de carte en retard ni
-// perdue). La chaîne est celle d'une lecture SPAN avant le warp, sortie d'avant intacte.
+// Differences from the player: the pair measurement reads here the flow luma, reduced by a factor D by area
+// averaging, and not the working RGB or RIFE's copy: grain averages out in it, a pair looks a bit more held
+// (more whole-frame reuses) and the block mesh a bit less jumpy; a real change keeps its mean difference over
+// the same area. The map never misses a pair (no late or lost map). The chain is that of a SPAN playback
+// before the warp, previous output intact.
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -79,16 +77,16 @@ using namespace kirari::kernels;
 
 struct Options {
   int divisor = 1;
-  int blocks = 8;  // blocs du SPAN (SpanFp8Weights::kBlocks pour AnimeJaNai)
+  int blocks = 8;  // SPAN blocks (SpanFp8Weights::kBlocks for AnimeJaNai)
   bool debanded = false;
   bool reuse = true;
-  bool tiles = true;  // --sans-tuiles : le lot A seul
+  bool tiles = true;  // --sans-tuiles: whole-frame reuse alone
   bool detail = false;
-  std::string folder;     // non vide : chaque fichier d'une tâche se cherche là, par son nom
-  bool composed = false;  // --ancre-composee : l'essai d'ancre_tuiles.h, à côté du lecteur
-  bench::Bound bound = bench::Bound::Composed;  // --somme-des-paires, --somme-bornee : ses variantes
-  std::string masks;  // --masques : où écrire les tuiles calculées par l'essai, image par image
-  int threshold = static_cast<int>(kHeldThreshold);  // --seuil, centièmes de niveau
+  std::string folder;     // non-empty: each file of a task is looked up there, by its name
+  bool composed = false;  // --ancre-composee: the trial of ancre_tuiles.h, next to the player
+  bench::Bound bound = bench::Bound::Composed;  // --somme-des-paires, --somme-bornee: its variants
+  std::string masks;  // --masques: where to write the tiles computed by the trial, frame by frame
+  int threshold = static_cast<int>(kHeldThreshold);  // --seuil, hundredths of a level
 };
 
 bool read_all(const std::string& path, std::span<std::byte> out) {
@@ -97,9 +95,9 @@ bool read_all(const std::string& path, std::span<std::byte> out) {
   return in.gcount() == static_cast<std::streamsize>(out.size());
 }
 
-// La grille du SPAN FP16 natif (nets/span/native16.cu, tile_grid) à la taille de travail : tuiles de 32 × 8
-// pixels de demi-résolution ; portée d'un pixel de demi-résolution par 3×3 du plus long chemin (conv_1, trois
-// par bloc, to_pixel).
+// The native FP16 SPAN grid (nets/span/native16.cu, tile_grid) at the working size: tiles of 32 × 8
+// half-resolution pixels; a reach of one half-resolution pixel per 3×3 of the longest path (conv_1, three per
+// block, to_pixel).
 SpanTileGrid native_grid(int work_w, int work_h, int blocks) {
   constexpr int kTw = 32, kTh = 8;
   const int reach = 1 + 3 * blocks + 1;
@@ -113,8 +111,8 @@ SpanTileGrid native_grid(int work_w, int work_h, int blocks) {
                       .scale = 2};
 }
 
-// La carte de la paire comme app/play/scene_map.cpp : caméra ajustée sur les vecteurs, affinée sur les
-// lumas, puis les classes lissées par l'historique.
+// The pair's map like app/play/scene_map.cpp: camera fitted on the vectors, refined on the lumas, then the
+// classes smoothed by the history.
 std::optional<SceneMotion> scene_of(const Plane<std::uint8_t>& a, const Plane<std::uint8_t>& b,
                                     const std::string& flow_path, int divisor, ref::SceneHistory& history) {
   const int cw = scene_flow_cells(a.width), ch = scene_flow_cells(a.height);
@@ -149,7 +147,7 @@ class Replay {
   explicit Replay(const Options& options) : options_(options) {
     reuse_.enabled = options.reuse;
     reuse_.tiles.enabled = options.tiles;
-    // Comme le lecteur : la mesure contre l'ancre sert dès la deuxième reprise d'une série.
+    // Like the player: the measurement against the anchor is used from the second reuse of a run.
     reuse_.anchor_measure = true;
   }
 
@@ -163,7 +161,7 @@ class Replay {
       return false;
     }
     if (!started_) start(a);
-    if (clear_next_) history_.clear();  // la paire qui suit une coupe repart sans historique
+    if (clear_next_) history_.clear();  // the pair following a cut starts again without history
     const std::optional<SceneMotion> scene = scene_of(a, b, flow_path, options_.divisor, history_);
     if (!scene) return false;
     clear_next_ = scene->cut_likely;
@@ -179,7 +177,7 @@ class Replay {
     facts.blocks = app::play::PairBlocks{.deviation = paired.deviation,
                                          .cols = static_cast<std::uint32_t>(paired.cols),
                                          .side_px = static_cast<float>(side_ * options_.divisor)};
-    if (reuse_.in_row() > 0) {  // la première reprise d'une série lit la paire, les suivantes l'ancre
+    if (reuse_.in_row() > 0) {  // the first reuse of a run reads the pair, the following ones the anchor
       bench::BlockGap gap = bench::block_gap(anchor_, b, side_);
       facts.anchor = app::play::AnchorGap{.worst_block = gap.worst,
                                           .blocks = std::move(gap.deviation),
@@ -198,7 +196,7 @@ class Replay {
   }
 
   void finish() const {
-    if (!started_) return;  // aucune tâche
+    if (!started_) return;  // no task
     std::cout << reuse_.summary() << "\n" << reuse_.tiles.summary() << "\n";
     const auto count = static_cast<double>(reuse_.tiles.grid().count());
     if (count > 0.0 && frame_ > 1) {
@@ -206,8 +204,8 @@ class Replay {
       const double body = 100.0 * static_cast<double>(body_) / (count * frames);
       std::cout << std::format("Corps de SPAN du lecteur : {:.1f} % du calcul de chaque image entière", body)
                 << "\n";
-      // Le PC (19 novembre, Re:Zero 60 s) : une image par tuiles coûte sa région, plus 6 % d'une image
-      // entière (lancement direct du corps masqué, hors graphe).
+      // The PC (60 s of a bench episode): a frame by tiles costs its region, plus 6 % of a whole frame
+      // (direct launch of the masked body, outside the graph).
       std::cout << std::format("Coût de SPAN : {:.1f} % ({} images par tuiles)",
                                body + kTiledOverhead * 100.0 * static_cast<double>(tiled_frames_) / frames,
                                tiled_frames_)
@@ -217,19 +215,19 @@ class Replay {
   }
 
  private:
-  static constexpr std::uint64_t kInputKey = 1;   // une seule recette de l'entrée de SPAN
-  static constexpr double kTiledOverhead = 0.06;  // part d'une image entière en plus par image par tuiles
-  // Le rayon du débandage, arrondi au-dessus comme upscale_span.cpp.
+  static constexpr std::uint64_t kInputKey = 1;   // a single recipe for SPAN's input
+  static constexpr double kTiledOverhead = 0.06;  // share of a whole frame added per frame by tiles
+  // The debanding radius, rounded up like upscale_span.cpp.
   static constexpr int kDebandSpread = static_cast<int>(ref::kDebandRadius + 0.999F);
 
-  // La première image : le début de la lecture, calculée entière ; elle devient l'ancre.
+  // The first frame: the start of playback, computed whole; it becomes the anchor.
   void start(const Plane<std::uint8_t>& first) {
     started_ = true;
     work_w_ = first.width * options_.divisor;
     work_h_ = first.height * options_.divisor;
     side_ = std::max(1, static_cast<int>(std::lround(static_cast<double>(kHeldBlock) / options_.divisor)));
     reuse_.tiles.set_grid(native_grid(work_w_, work_h_, options_.blocks));
-    app::play::ReuseFacts facts;  // ni même époque, ni sortie d'avant
+    app::play::ReuseFacts facts;  // neither the same epoch nor a previous output
     facts.tiles_stale = app::play::TileStale::None;
     facts.input_key = kInputKey;
     reuse_.decide(facts);
@@ -240,7 +238,7 @@ class Replay {
                         static_cast<std::uint32_t>(options_.threshold), options_.bound, first);
   }
 
-  // K.coeur : les tuiles que l'essai a calculées pour l'image K, ligne par ligne, un octet chacune.
+  // K.coeur: the tiles the trial computed for frame K, row by row, one byte each.
   bool write_mask(const std::vector<std::uint8_t>& core) const {
     const std::filesystem::path path =
         std::filesystem::path(options_.masks) / std::format("{}.coeur", frame_);
@@ -251,14 +249,14 @@ class Replay {
     return false;
   }
 
-  // Les tuiles que le lecteur a calculées : toutes, aucune (reprise entière) ou le cœur du plan.
+  // The tiles the player computed: all, none (whole reuse) or the plan's core.
   std::vector<std::uint8_t> player_core(app::play::ReuseKind kind) const {
     if (kind == app::play::ReuseKind::Tiles) return reuse_.tile_plan.core;
     const auto count = static_cast<std::size_t>(reuse_.tiles.grid().count());
     return std::vector<std::uint8_t>(count, kind == app::play::ReuseKind::Compute ? 1 : 0);
   }
 
-  // Le corps de SPAN calcule l'image entière, ou la région dilatée du halo d'une image par tuiles.
+  // SPAN's body computes the whole frame, or the region dilated by the halo for a frame by tiles.
   void count(app::play::ReuseKind kind) {
     const SpanTileGrid& g = reuse_.tiles.grid();
     if (kind == app::play::ReuseKind::Compute) body_ += static_cast<std::uint64_t>(g.count());
@@ -292,7 +290,7 @@ class Replay {
   ref::SceneHistory history_;
   Plane<std::uint8_t> anchor_;
   std::optional<bench::AnchorTiles> composed_;
-  std::uint64_t body_ = 0;  // tuiles calculées par le corps de SPAN, images après la première
+  std::uint64_t body_ = 0;  // tiles computed by SPAN's body, frames after the first
   std::uint64_t tiled_frames_ = 0;
   bool started_ = false;
   bool clear_next_ = false;
@@ -367,7 +365,7 @@ int main(int argc, char** argv) {
       std::cerr << "tuiles_rejeu : tâche illisible : " << line << "\n";
       return 1;
     }
-    // Des tâches écrites ailleurs (le PC) : leurs fichiers par leur nom, dans le dossier donné.
+    // Tasks written elsewhere (the PC): their files by their name, in the given folder.
     const auto here = [&options](const std::string& path) {
       return options.folder.empty()
                  ? path

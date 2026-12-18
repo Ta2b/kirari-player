@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Le kit CUDA de construction du module natif (ADR 0018 §2) : nvcc, cudart, CCCL et NVTX des archives
-# redistribuables de NVIDIA, à la version épinglée dans tools/release/versions.env, chaque archive vérifiée
-# par son empreinte. Rien de TensorRT. Usage : linux-cuda.sh <dossier>.
+# The CUDA toolkit to build the native module: nvcc, cudart, CCCL and NVTX from NVIDIA's redistributable
+# archives, at the version pinned in tools/release/versions.env, each archive checked by its hash. Nothing
+# from TensorRT. Usage: linux-cuda.sh <folder>.
 set -euo pipefail
 
 dir="${1:?usage : linux-cuda.sh <dossier>}"
@@ -13,7 +13,7 @@ mkdir -p "$dir/downloads"
 dir="$(cd "$dir" && pwd)"
 downloads="$dir/downloads"
 
-# --- Le kit CUDA : le manifeste redistrib_<version>.json épinglé (versions.env), par son empreinte. ---
+# --- The CUDA toolkit: the pinned redistrib_<version>.json manifest (versions.env), by its hash. ---
 redist=https://developer.download.nvidia.com/compute/cuda/redist
 cuda="$CUDA_REDIST_VERSION"
 case "$cuda" in "$CUDA_REDIST_SERIES".*) ;; *) echo "CUDA $cuda hors de la série $CUDA_REDIST_SERIES" >&2; exit 1 ;; esac
@@ -26,8 +26,8 @@ echo "CUDA $cuda (manifeste redistrib_$cuda.json)"
 
 cuda_root="$dir/cuda"
 rm -rf "${cuda_root:?}" && mkdir -p "$cuda_root"
-# nvcc et son frontal, le runtime (libcudart_static.a, stubs/libcuda.so), CCCL, NVTX ; un composant
-# absent d'une version est passé, un composant renommé garde ses deux noms (cuda_cccl puis cccl).
+# nvcc and its front end, the runtime (libcudart_static.a, stubs/libcuda.so), CCCL, NVTX; a component missing
+# from a version is skipped, a renamed component keeps both its names (cuda_cccl then cccl).
 for names in cuda_nvcc cuda_crt libnvvm cuda_cudart "cuda_cccl cccl" cuda_nvtx; do
   line="$(python3 -I - "$manifest" $names <<'EOF'
 import json, sys
@@ -52,7 +52,7 @@ EOF
   echo "  $component"
 done
 [ -x "$cuda_root/bin/nvcc" ] || { echo "nvcc absent de $cuda_root" >&2; exit 1; }
-# CMake (FindCUDAToolkit) cherche lib64 ; les archives redist posent lib.
+# CMake (FindCUDAToolkit) looks for lib64; the redist archives provide lib.
 [ -e "$cuda_root/lib64" ] || ln -s lib "$cuda_root/lib64"
 
 if [ -n "${GITHUB_ENV:-}" ]; then

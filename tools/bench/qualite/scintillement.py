@@ -47,31 +47,32 @@ import threading
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from recalage import Aligned, Sampler, box, grid, luma, scale  # noqa: E402,F401  (box, scale : test_banc.py)
+from recalage import Aligned, Sampler, box, grid, luma, scale  # noqa: E402,F401  (box, scale: test_banc.py)
 
-CUT_SAFE = 0.30  # part sûre minimale d'une paire du même plan
-GRID = 4  # NVOF : un vecteur par bloc de 4 × 4 (nvof_dump)
-# Paires mesurées en parallèle, sur des fils : numpy lâche le GIL sur les grands tableaux. Au plus 8 (mémoire :
-# une centaine de Mo par paire en 1080p).
+CUT_SAFE = 0.30  # minimum safe share of a pair from the same shot
+GRID = 4  # NVOF: one vector per 4 × 4 block (nvof_dump)
+# Pairs measured in parallel, on threads: numpy releases the GIL on large arrays. At most 8 (memory: about a
+# hundred MB per pair in 1080p).
 WORKERS = max(1, min(8, os.cpu_count() or 1))
 
 
-# Les fournisseurs de flux : refs (liste d'images H × W × 3 uint8 de la source) → par paire, une fonction sans
-# argument qui rend son Aligned. Le gros du travail (les flux en pleine taille) se fait ainsi dans le fil qui mesure
-# la paire, et la mémoire d'une paire repart avec elle.
+# The flow providers: refs (list of H × W × 3 uint8 frames of the source) → per pair, a function without
+# arguments that returns its Aligned. The bulk of the work (full-size flows) is thus done in the thread that
+# measures the pair, and a pair's memory leaves with it.
 
 def _nvof_aligned(v, w, h):
     """L'Aligned d'une paire depuis le fichier de nvof_dump (int16 S10.5, l'aller puis le retour)."""
     cw, ch = (w + GRID - 1) // GRID, (h + GRID - 1) // GRID
     v = v.astype(np.float32) / 32.0
-    # nvof_dump : l'aller sur la grille de N, pointant dans N+1, puis le retour sur celle de N+1.
+    # nvof_dump: the forward flow on N's grid, pointing into N+1, then the backward one on N+1's.
     fwd = scale(v[:ch * cw * 2].reshape(ch, cw, 2).transpose(2, 0, 1), w, h, GRID)
     bwd = scale(v[ch * cw * 2:].reshape(ch, cw, 2).transpose(2, 0, 1), w, h, GRID)
     gx, gy = grid(h, w)
-    # Aller et retour : le vecteur arrière, suivi du vecteur aller là où il mène, revient au point.
+    # Forward and backward: the backward vector, followed by the forward vector where it leads, comes back to
+    # the point.
     at = Sampler(gx + bwd[0], gy + bwd[1], h, w)
     err = np.hypot(bwd[0] + at(fwd[0]), bwd[1] + at(fwd[1]))
-    # Chaque image fait la moitié du chemin vers le milieu de la paire (même flou des deux côtés).
+    # Each frame goes half of the way to the middle of the pair (the same blur on both sides).
     return Aligned(0.5 * bwd, -0.5 * bwd, err <= 1.0 + 0.05 * np.hypot(bwd[0], bwd[1]))
 
 
@@ -112,7 +113,7 @@ def flux_rife(model, height):
         h, w = refs[0].shape[:2]
         fh = min(h, height)
         fw = int(round(w * fh / h / 2)) * 2
-        # Réduction par moyenne de surface, comme le filtre Area du lecteur devant RIFE.
+        # Area-average reduction, like the player's Area filter in front of RIFE.
         imgs = [r.transpose(2, 0, 1).astype(np.float32) / 255.0 for r in refs]
         if (fw, fh) != (w, h):
             imgs = [rife_taille.resize(i, fw, fh, rife_taille._area_axis) for i in imgs]
@@ -122,7 +123,7 @@ def flux_rife(model, height):
             flow[1::2] *= h / fh
             return Aligned(flow[0:2], flow[2:4])
 
-        # ONNX Runtime a ses propres fils : les paires passent dans RIFE l'une après l'autre.
+        # ONNX Runtime has its own threads: the pairs go through RIFE one after the other.
         return [functools.partial(aligned, rife_taille.estimate(sess, names, a, b, 2 * modeles.ALIGN)[1])
                 for a, b in zip(imgs, imgs[1:])]
 
@@ -194,7 +195,7 @@ def offset(refs, frames, reach=2):
         return float((a * b).mean() / max(1e-6, np.sqrt((a * a).mean() * (b * b).mean())))
 
     n = min(len(refs), len(frames))
-    ys = [luma(r[::4, ::4]) for r in refs[:n]]  # un pixel sur seize suffit à reconnaître l'image
+    ys = [luma(r[::4, ::4]) for r in refs[:n]]  # one pixel in sixteen is enough to recognise the frame
     fs = [f[::4, ::4] for f in frames[:n]]
     score = {o: np.mean([corr(ys[i], fs[i + o]) for i in range(max(0, -o), min(n, n - o))])
              for o in range(-reach, reach + 1) if n - abs(o) >= 4}
@@ -228,8 +229,8 @@ def run(refs, outs, flux, seuil=10.0, fondu=0.75, chunk=32, min_pairs=8):
             for i, nm in enumerate(names):
                 shift = offset(buf[0][:n], buf[i + 1][:n])
                 if shift:
-                    # frames[i + shift] ressemble à la source i : l'image max(0, shift) de la sortie est la max(0, -shift)
-                    # de la source.
+                    # frames[i + shift] looks like source frame i: output frame max(0, shift) is source frame
+                    # max(0, -shift).
                     raise SystemExit(f"l'image {max(0, shift)} de « {nm} » est l'image {max(0, -shift)} de la source : "
                                      "même extrait, même début (--source-debut), sans interpolation")
             first = False
@@ -238,7 +239,7 @@ def run(refs, outs, flux, seuil=10.0, fondu=0.75, chunk=32, min_pairs=8):
             break
         buf = [b[n - 1:] for b in buf]
     count = {kind: sum(1 for r in rows if r[0] == kind) for kind in ("ok", "coupe", "fondu")}
-    # Un flux plus long qu'un autre : il reste des images dans son lot ou derrière.
+    # One stream longer than another: frames remain in its batch or behind.
     count["inegales"] = any(len(b) > n for b in buf) or any(next(it, None) is not None for it in iters)
     return shots(rows, names, min_pairs), count
 
@@ -274,7 +275,8 @@ def decode(video, size, rgb, start=None, limit=None):
     cmd += ["-f", "rawvideo", "-pix_fmt", "rgb24" if rgb else "rgb48le", "-"]
     dtype = np.dtype(np.uint8) if rgb else np.dtype("<u2")
     size = w * h * 3 * dtype.itemsize
-    # Les erreurs de ffmpeg à part : lues quand il finit seul, tues quand on l'arrête avant la fin (« Broken pipe »).
+    # ffmpeg's errors kept apart: read when it ends by itself, silenced when it is stopped before the end
+    # ("Broken pipe").
     with tempfile.TemporaryFile() as err:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err)
         try:
@@ -302,7 +304,7 @@ def prefetch(frames, depth):
             for frame in frames:
                 q.put(frame)
             q.put(end)
-        except BaseException as e:  # noqa: B036 — l'erreur (ffmpeg, SystemExit) repart dans le fil principal
+        except BaseException as e:  # noqa: B036 — the error (ffmpeg, SystemExit) goes back to the main thread
             q.put(e)
 
     threading.Thread(target=work, daemon=True).start()
@@ -326,7 +328,7 @@ def rate(video):
         try:
             value = float(num) / float(den or 1)
         except (ValueError, ZeroDivisionError):
-            continue  # « 0/0 » : ffprobe ne sait pas
+            continue  # "0/0": ffprobe does not know
         if value > 0:
             return value
     raise SystemExit(f"ffprobe, {os.path.basename(video)} : {err or 'pas de cadence lisible'}")
@@ -375,7 +377,7 @@ def main():
     if a.source is None:
         print("sans --source : le flux vient de la première sortie, qu'il favorise", file=sys.stderr)
     flux = flux_nvof(a.nvof_dump) if a.flux == "nvof" else flux_rife(a.rife, a.hauteur_rife)
-    depth = 40  # un lot et un peu plus
+    depth = 40  # a batch and a bit more
     refs = prefetch(decode(a.source or a.sorties[0], size, True, a.source_debut if a.source else None, a.images),
                     depth)
     outs = {n: prefetch(decode(s, size, False, None, a.images), depth) for n, s in zip(names, a.sorties)}

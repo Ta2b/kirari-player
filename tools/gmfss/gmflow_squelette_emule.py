@@ -62,7 +62,7 @@ class Plan:
     stats: int = 0
     epsilon: float = 1e-5
     pad: list = field(default_factory=list)
-    tensors: dict = field(default_factory=dict)  # id -> (niveau, canaux)
+    tensors: dict = field(default_factory=dict)  # id -> (level, channels)
     convs: dict = field(default_factory=dict)  # id -> (noyau, cin, cout, poids [cout][k²][cin], biais)
     ops: list = field(default_factory=list)
 
@@ -131,7 +131,7 @@ class Emulation:
         k, _, cout, w, b = conv
         n, _, h, wd = img.shape
         x = torch.stack([F.pad(img[:, c], (k // 2,) * 4, value=self.p.pad[c]) for c in range(3)], 1)
-        cols = F.unfold(x, (k, k), stride=2)  # [N, 3·49, L], plan d'abord
+        cols = F.unfold(x, (k, k), stride=2)  # [N, 3·49, L], plane first
         cols = cols.view(n, 3, k * k, -1).permute(0, 3, 2, 1).reshape(n, -1, k * k * 3)  # k = prise · 3 + plan
         y = cols.double() @ self.r(w.reshape(cout, k * k * 3)).double().t()
         y = (y.float() + b).permute(0, 2, 1).reshape(n, cout, h // 2, wd // 2)
@@ -197,7 +197,7 @@ def images(instant: float, w: int, h: int) -> torch.Tensor:
         a = np.frombuffer(raw, np.uint8).reshape(hu, w, 3).astype(np.float32) / 255
         out.append(torch.from_numpy(a).permute(2, 0, 1).unsqueeze(0))
     x = F.pad(torch.cat(out, 0), (0, 0, 0, h - hu), mode="replicate")
-    return x.half().float()  # le lecteur donne des plans FP16
+    return x.half().float()  # the player gives FP16 planes
 
 
 def onnx_squelette(chemin: Path, x: torch.Tensor, dtype) -> tuple[torch.Tensor, torch.Tensor]:

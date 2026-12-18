@@ -355,8 +355,8 @@ Result<std::string> glsl_declaration(const GlslConstant& c) {
 
 Result<std::string> glsl_spec_header() {
   std::string text = std::format(
-      "// Généré depuis kernels/spec.h (version {}) par kirari_kernels_glsl. Ne pas modifier :\n"
-      "// les shaders reprennent ici les nombres exacts de la spécification.\n"
+      "// Generated from kernels/spec.h (version {}) by kirari_kernels_glsl. Do not edit:\n"
+      "// the shaders take the exact numbers of the specification from here.\n"
       "#ifndef KIRARI_KERNELS_SPEC_GLSL\n"
       "#define KIRARI_KERNELS_SPEC_GLSL\n\n"
       "#define KIRARI_KERNELS_SPEC_VERSION {}\n",

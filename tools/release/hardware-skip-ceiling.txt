@@ -1,6 +1,6 @@
-# Plafond des tests cachés sautés par plateforme, lu par hardware_report.py check (C28-02). Un test sauté est un test
-# de la cible qui n'a pas jugé (SPAN FP8 sans paquet dérivé, modèle absent…). Valeurs provisoires, non relevées : aucune
-# carte NVIDIA ici. À fixer au premier rapport réel de chaque poste (`skipped` du rapport, avec ses noms) et à
-# serrer ensuite ; le relever demande une raison dans le commit.
+# Ceiling of skipped hidden tests per platform, read by hardware_report.py check. A skipped test is a target
+# test that did not judge (SPAN FP8 without a derived package, missing model…). Provisional values, not
+# measured: no NVIDIA card here. To be set at the first real report of each machine (the report's `skipped`,
+# with its names) and tightened afterwards; raising it requires a reason in the commit.
 linux 20
 windows 20

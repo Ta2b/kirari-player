@@ -107,7 +107,7 @@ KIRARI_NET_BUFFER(4, res, readonly)
 KIRARI_NET_BUFFER(5, dst, writeonly)
 layout(std430, binding = 6) writeonly buffer Partial { float v[]; } partial;
 #ifdef KIRARI_NET_F16
-layout(std430, binding = 5) writeonly buffer DestinationQ { f16vec4 v[]; } dst_q;  // quatre float16
+layout(std430, binding = 5) writeonly buffer DestinationQ { f16vec4 v[]; } dst_q;  // four float16
 // float16 output in Nhwc16, without fused DepthToSpace, a single group or K split: the channels of a quad are
 // contiguous and aligned on 8 bytes (CYP a multiple of 16, channel views at offsets that are multiples of
 // 16).

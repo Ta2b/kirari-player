@@ -25,8 +25,9 @@ import collections
 import numpy as np
 import onnx
 
-# Débits de la RTX 4070 Ti (60 multiprocesseurs à 2,61 GHz, cœurs tensoriels sans creux) et sa bande passante.
-PEAK = {"f16": 160.4e12, "f32": 80.2e12, "fp8": 320.8e12}  # sommes f16, sommes f32, FP8 à sommes f16
+# Throughputs of the RTX 4070 Ti (60 multiprocessors at 2.61 GHz, tensor cores without sparsity) and its
+# bandwidth.
+PEAK = {"f16": 160.4e12, "f32": 80.2e12, "fp8": 320.8e12}  # f16 sums, f32 sums, FP8 with f16 sums
 BANDWIDTH = 504e9
 
 

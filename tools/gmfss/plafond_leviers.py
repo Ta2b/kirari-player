@@ -32,11 +32,11 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I : le dossier du script n'y est pas
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I: the script's folder is not on the path
 from plafond_gmfss import BANDWIDTH, PEAK, inferred  # noqa: E402
 
 PIECES = ["ligne 0", "ligne 1", "ligne 2", "queue"]
-# La ligne du tenseur qu'écrit chaque bloc (emul_mix_native.BLOCKS et LINE) : 0, 1 ou 2.
+# The line of the tensor each block writes (emul_mix_native.BLOCKS and LINE): 0, 1 or 2.
 BLOCK_LINE = {
     "residual_model_head0": 0, "residual_model_head1": 0, "residual_model_01": 0, "residual_model_04": 0,
     "upsample_model_04": 0, "residual_model_05": 0, "upsample_model_05": 0,
@@ -45,9 +45,9 @@ BLOCK_LINE = {
     "residual_model_head3": 2, "downsample_model_20": 2, "residual_model_21": 2, "downsample_model_21": 2,
     "residual_model_24": 2, "residual_model_25": 2,
 }
-CUDA_RATE = 60 * 128 * 2.61e9  # instructions f32 par seconde
-# Coefficients non nuls de Bᵀ et Aᵀ (les matrices de winograd_db.py) : instructions d'une transformée 1D.
-WINO = {"wino23": (2, 8, 6), "wino43": (4, 22, 18)}  # m, nnz(Bᵀ 4×4 ou 6×6), nnz(Aᵀ)
+CUDA_RATE = 60 * 128 * 2.61e9  # f32 instructions per second
+# Non-zero coefficients of Bᵀ and Aᵀ (the matrices of winograd_db.py): instructions of a 1D transform.
+WINO = {"wino23": (2, 8, 6), "wino43": (4, 22, 18)}  # m, nnz(Bᵀ 4×4 or 6×6), nnz(Aᵀ)
 
 
 def conv_layers(model, full_size=None):
@@ -63,12 +63,12 @@ def conv_layers(model, full_size=None):
         piece = 3 if parts[1] == "residual_model_tail" else BLOCK_LINE[parts[1]]
         inp, weight, out = shapes[node.input[0]], shapes[node.input[1]], shapes[node.output[0]]
         if full_size is not None and parts[2] == "conv_last":
-            # La taille de sortie du PixelShuffle peut rester symbolique après l'inférence ONNX.
+            # The PixelShuffle's output size can stay symbolic after ONNX inference.
             inp, out = [1, weight[1], *full_size], [1, weight[0], *full_size]
         attrs = {a.name: list(a.ints) for a in node.attribute}
         if node.op_type == "Conv":
             flop = 2 * np.prod(out) * weight[1] * np.prod(weight[2:])
-        else:  # transposée 4 × 4 de pas 2 : quatre prises par phase
+        else:  # 4 × 4 transposed with stride 2: four taps per phase
             flop = 2 * np.prod(out) * weight[0] * 4
         acts = 2 * (np.prod(inp) + np.prod(out))
         winograd = (node.op_type == "Conv" and weight[2:] == [3, 3] and attrs.get("strides", [1, 1]) == [1, 1]
@@ -103,7 +103,7 @@ def native_cost(row, winograd, sums):
     packed_weights = weights * padding
     if winograd and eligible:
         tiles = ((h + 1) // 2) * ((w + 1) // 2)
-        # Bᵀ : 4 additions par passage 1D. Aᵀ : 4 additions par passage, sur 4 puis 2 points.
+        # Bᵀ: 4 additions per 1D pass. Aᵀ: 4 additions per pass, on 4 then 2 points.
         transforms = tiles * (32 * cin + 24 * cout)
         math = tiles * 16 * 2 * pin * pout / PEAK[sums] + transforms / CUDA_RATE
         return math, (acts + packed_weights * 16 / 9) / BANDWIDTH
@@ -112,11 +112,11 @@ def native_cost(row, winograd, sums):
 
 
 def folded_cost(h, w):
-    # Deux groupes de huit sorties MMA, chacun couvrant une empreinte de 20 positions × 64 canaux.
+    # Two groups of eight MMA outputs, each covering a footprint of 20 positions × 64 channels.
     low_pixels = (h // 2) * (w // 2)
     products = low_pixels * 2 * 8 * 20 * 64
     boundary = 2 * (h + w) - 4
-    edge_products = boundary * 3 * 16 * 64  # borne de l'épilogue scalaire aux bords
+    edge_products = boundary * 3 * 16 * 64  # bound of the scalar epilogue at the edges
     math = 2 * products / PEAK["f32"] + 2 * edge_products / (2 * CUDA_RATE)
     interior_weights = 2 * 8 * 20 * 64 * 2
     edge_weights = 4 * 4 * 3 * 16 * 64 * 4

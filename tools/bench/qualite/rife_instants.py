@@ -30,7 +30,7 @@ import rife_taille as rt  # noqa: E402
 
 BLEND_LAW_B = 2.591  # kBlendLawB (kernels/spec/warp.h) ; A = 1, C = 0
 MASK_EPSILON = 1e-4
-CUT = 0.12  # écart moyen au-delà duquel deux images sont de plans différents (sources.windows)
+CUT = 0.12  # mean difference beyond which two frames belong to different shots (sources.windows)
 
 
 def estimate_at(sess, names, a, b, t, align, motion_height=rt.REFERENCE):
@@ -61,7 +61,8 @@ def blend_at(a, b, flow, mask, t):
     """warp_blend_at (kernels/spec/warp.h) : l'instant t depuis le mouvement du milieu."""
     mx = (1 - t) * flow[0] + t * flow[2]
     my = (1 - t) * flow[1] + t * flow[3]
-    planes = rt.warp(np.concatenate([flow, mask]), -mx, -my)  # flot et masque lus où le point était au milieu
+    planes = rt.warp(np.concatenate([flow, mask]), -mx, -my)  # flow and mask read where the point was at the
+                                                              # middle
     dx, dy = planes[2] - planes[0], planes[3] - planes[1]
     mm = np.clip(planes[4:5], MASK_EPSILON, 1 - MASK_EPSILON)
     logit = np.log(mm / (1 - mm)) + BLEND_LAW_B * np.log((1 - t) / t)

@@ -1,23 +1,23 @@
-// Le banc d'une couche d'attention native de GMFlow (archive/docs-avant-tri:docs/gmflow-natif.md, « Attention
-// native (PR 2) ») : la couche lue dans la paire par le lecteur (onnx/gmflow_attention_native.h), exécutée
-// par GmflowAttentionNet (la GEMM QKV, puis l'attention fondue), et deux mesures.
+// The bench of a native GMFlow attention layer: the layer read from the pair by the player
+// (onnx/gmflow_attention_native.h), executed by GmflowAttentionNet (the QKV GEMM, then the fused attention),
+// and two measurements.
 //
-// --check DOSSIER : les couches réelles qu'écrit gmflow_attention_emule.py --dump DOSSIER (DOSSIER/banc.txt,
-// une ligne « échelle couche lot hauteur largeur préfixe » ; préfixe_query.bin et _keys.bin, les entrées
-// FP16, _natif.bin, la sortie émulée FP16, _ref.bin, celle de la paire FP32) passées sur la carte. Tenu si le
-// PSNR contre le FP32 est celui de l'émulation à 0,1 dB près et si 0,1 % des valeurs au plus sont à plus d'un
-// ulp FP16 de l'émulation (l'ordre des sommes f32 du mma change un arrondi de temps en temps, rien de plus) ;
-// sinon le banc rend 1 : un noyau faux ne se chronomètre pas.
+// --check FOLDER: the real layers gmflow_attention_emule.py --dump FOLDER writes (FOLDER/banc.txt, one line
+// "scale layer batch height width prefix"; prefix_query.bin and _keys.bin, the FP16 inputs, _natif.bin, the
+// emulated FP16 output, _ref.bin, the FP32 pair's) run on the card. Holds if the PSNR against FP32 is the
+// emulation's within 0.1 dB and if at most 0.1 % of the values are more than one FP16 ulp from the emulation
+// (the order of the mma's f32 sums changes a rounding now and then, nothing more); otherwise the bench
+// returns 1: a wrong kernel is not timed.
 //
-// Les temps : la couche --layer (0 : self, 1 : cross, 2 et 3 : les mêmes en fenêtres décalées) à l'échelle
-// --scale (0 : le huitième, lot 2 ; 1 : le quart, lot 4), sur chaque grille --grid HxW de jetons (sinon
-// celles de GMFlow dans les paires 1280x768 et 1920x1152, flot entier puis demi-flot). Entrées FP16
-// aléatoires ; une couche (QKV puis attention) capturée dans un graphe CUDA, rejouée --iterations fois,
-// chaque rejeu entre deux événements (comme trtexec --useCudaGraph) : médiane et minimum, et une ligne «
-// temps H W médiane min » (ms). --check sans --grid ne chronomètre rien.
+// The times: layer --layer (0: self, 1: cross, 2 and 3: the same in shifted windows) at scale --scale (0: the
+// eighth, batch 2; 1: the quarter, batch 4), on each --grid HxW token grid (otherwise GMFlow's in the
+// 1280x768 and 1920x1152 pairs, full flow then half flow). Random FP16 inputs; one layer (QKV then attention)
+// captured in a CUDA graph, replayed --iterations times, each replay between two events (like trtexec
+// --useCudaGraph): median and minimum, and a line "temps H W median min" (ms). --check without --grid times
+// nothing.
 //
-//   gmflow_attention_banc PAIRE.onnx [--scale 0|1] [--layer N] [--grid HxW ...] [--iterations N]
-//                         [--check DOSSIER]
+//   gmflow_attention_banc PAIR.onnx [--scale 0|1] [--layer N] [--grid HxW ...] [--iterations N]
+//                         [--check FOLDER]
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -54,7 +54,7 @@ struct Grid {
   int width = 0;
 };
 
-// GMFlow sur 640x384 (paire 1280x768) puis 960x576 (1920x1152), flot entier puis demi-flot (moitié de côté).
+// GMFlow on 640x384 (1280x768 pair) then 960x576 (1920x1152), full flow then half flow (half the side).
 const std::array<std::vector<Grid>, 2> kGrids{std::vector<Grid>{{48, 80}, {24, 40}, {72, 120}, {36, 60}},
                                               std::vector<Grid>{{96, 160}, {48, 80}, {144, 240}, {72, 120}}};
 
@@ -76,7 +76,7 @@ struct Options {
   fs::path check;
 };
 
-// Un nombre entier, tout le texte lu (from_chars, comme src/).
+// An integer, all of the text read (from_chars, like src/).
 bool number(std::string_view text, long& out) {
   const auto [at, error] = std::from_chars(text.data(), text.data() + text.size(), out);
   return error == std::errc() && at == text.data() + text.size();
@@ -130,11 +130,11 @@ std::vector<T> read_raw(const fs::path& path, std::size_t count) {
   std::vector<T> out(count);
   std::ifstream in(path, std::ios::binary);
   in.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(count * sizeof(T)));
-  if (!in || in.peek() != std::ifstream::traits_type::eof()) out.clear();  // ni court ni long
+  if (!in || in.peek() != std::ifstream::traits_type::eof()) out.clear();  // neither short nor long
   return out;
 }
 
-// Mémoire d'appareil le temps d'une mesure.
+// Device memory for the time of a measurement.
 struct Device {
   void* p = nullptr;
   explicit Device(std::size_t bytes) {
@@ -154,7 +154,7 @@ std::unique_ptr<GmflowAttentionNet> make_net(const GmflowAttention& a, int scale
   return net;
 }
 
-// Une couche de --check.
+// A --check layer.
 struct Case {
   int scale = 0;
   int layer = 0;
@@ -174,7 +174,7 @@ std::vector<Case> read_cases(const fs::path& dir) {
   return out;
 }
 
-// PSNR de y contre ref, sur la crête de la référence.
+// PSNR of y against ref, on the reference's peak.
 double psnr(const std::vector<float>& y, const std::vector<float>& ref) {
   double se = 0.0, peak = 0.0;
   for (std::size_t i = 0; i < y.size(); ++i) {
@@ -192,8 +192,8 @@ std::vector<float> widen(const std::vector<std::uint16_t>& h) {
   return out;
 }
 
-// La sortie de la carte contre celle de l'émulation (valeurs à plus d'un ulp FP16, plus grand écart) et
-// contre la paire FP32 (PSNR, face à celui de l'émulation). Rend vrai si la couche est tenue.
+// The card's output against the emulation's (values more than one FP16 ulp apart, largest difference) and
+// against the FP32 pair (PSNR, compared with the emulation's). Returns true if the layer holds.
 bool compare(const Case& c, const std::vector<std::uint16_t>& got, const std::vector<std::uint16_t>& emulated,
              const std::vector<float>& ref) {
   const auto ordered = [](std::uint16_t h) {
@@ -250,7 +250,7 @@ bool check(const GmflowAttention& a, const fs::path& dir) {
   return all;
 }
 
-// Médiane et minimum d'une couche sur une grille (graphe CUDA rejoué, un rejeu entre deux événements).
+// Median and minimum of a layer on a grid (CUDA graph replayed, one replay between two events).
 bool time_one(const GmflowAttention& a, int scale, int layer, const Grid& g, int iterations) {
   const int batch = batch_of(scale);
   const auto net = make_net(a, scale, batch, g);
@@ -294,7 +294,7 @@ bool time_one(const GmflowAttention& a, int scale, int layer, const Grid& g, int
   if (!fine || ms.empty()) return false;
   std::ranges::sort(ms);
   const double median = ms[ms.size() / 2];
-  // 2 FLOP par multiplication-addition : QKV, S = QKᵀ et P · V sur la fenêtre entière, fusion.
+  // 2 FLOP per multiply-add: QKV, S = QKᵀ and P · V over the whole window, fusion.
   const int s = a.splits[static_cast<std::size_t>(scale)];
   const double window = static_cast<double>(g.height / s) * (g.width / s);
   const double tokens = static_cast<double>(batch) * g.height * g.width;

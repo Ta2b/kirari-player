@@ -16,7 +16,7 @@ using Waits = LaneHazards::Waits;
 constexpr std::uintptr_t kFrame = 0x1000;  // ingested frame
 constexpr std::uintptr_t kSpan = 0x2000;   // SPAN output
 constexpr std::uintptr_t kFlow = 0x3000;   // RIFE flow
-constexpr std::uintptr_t kNext = 0x4000;   // image suivante
+constexpr std::uintptr_t kNext = 0x4000;   // next frame
 
 LaneHazards::Op op(LaneHazards& hazards, Lane lane, std::initializer_list<std::uintptr_t> reads,
                    std::initializer_list<std::uintptr_t> writes) {
@@ -89,7 +89,7 @@ TEST_CASE("Voies : une attente par autre voie, la plus récente", "[gpu][lanes]"
 
 TEST_CASE("Voies : la jointure suit le dernier travail de chaque autre voie", "[gpu][lanes]") {
   LaneHazards hazards;
-  CHECK(hazards.join(Lane::Upscale).waits.empty());  // rien ailleurs
+  CHECK(hazards.join(Lane::Upscale).waits.empty());  // nothing elsewhere
   op(hazards, Lane::Measure, {}, {kFrame});
   op(hazards, Lane::Interpolate, {}, {kFlow});
   op(hazards, Lane::Interpolate, {}, {kFlow});

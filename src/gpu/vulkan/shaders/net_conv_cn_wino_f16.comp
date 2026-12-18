@@ -28,7 +28,7 @@
 #include "net_activation.glsl"
 
 #ifndef KIRARI_WINO_CHANNELS
-#error "KIRARI_WINO_CHANNELS, le nombre de canaux (16, 32, 48, 64 ou 96), se donne à la compilation"
+#error "KIRARI_WINO_CHANNELS, the number of channels (16, 32, 48, 64 or 96), is given at compile time"
 #endif
 
 layout(local_size_x_id = 31) in;

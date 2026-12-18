@@ -36,7 +36,7 @@ SPAN = {
     "b8f64": "2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx",
     "b5f48": "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
 }
-# Hauteurs de travail du lecteur pour une source 1080p, et les écrans. Ici tout est à la moitié.
+# The player's working heights for a 1080p source, and the screens. Here everything is at half size.
 WORK = (1080, 720, 540)
 SCREENS = (2160, 1440, 1080)
 
@@ -92,7 +92,7 @@ def run(args):
     nets = {name: modeles.Network(os.path.join(args.modeles, "onnx", file)) for name, file in SPAN.items()}
     rows = {}
     for plan in plans:
-        source = sources.halve(plan)  # la source « 1080p », en 960 × 540
+        source = sources.halve(plan)  # the "1080p" source, at 960 × 540
         truth = {2160: plan, 1440: resize(plan, (1280, 720), hermite, 1), 1080: source}
         for name, net in nets.items():
             for work in WORK:
@@ -101,7 +101,7 @@ def run(args):
                 for screen in SCREENS:
                     shown = to_screen(up, (truth[screen].shape[2], truth[screen].shape[1]))
                     rows.setdefault((screen, work, name), []).append(mesures.compare(truth[screen], shown))
-        for screen in SCREENS:  # sans SPAN : la source portée à l'écran, le repère
+        for screen in SCREENS:  # without SPAN: the source brought to the screen, the baseline
             shown = to_screen(source, (truth[screen].shape[2], truth[screen].shape[1]))
             rows.setdefault((screen, 1080, "sans SPAN"), []).append(mesures.compare(truth[screen], shown))
     lines = ["| Écran | Travail | SPAN | PSNR (dB) | Pire plan (dB) | SSIM | ΔE_ITP p99,9 |", "|---|---|---|---:|---:|---:|---:|"]

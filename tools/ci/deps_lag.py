@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VCPKG = "https://github.com/microsoft/vcpkg"
-# Les ports que le lecteur tire de vcpkg sous Windows (vcpkg.json et leurs dépendances visibles).
+# The ports the player pulls from vcpkg on Windows (vcpkg.json and their visible dependencies).
 PORTS = ["sdl3", "imgui", "freetype", "harfbuzz", "fribidi", "ffmpeg", "dav1d", "spdlog", "tomlplusplus",
          "catch2", "vulkan-headers", "shaderc", "zlib", "libunibreak"]
 
@@ -55,7 +55,7 @@ def version_key(text):
 
 
 def latest_tag(url, current):
-    # Les étiquettes du même motif que la référence actuelle : « v1.2.3 », « release-3.4.18 »…
+    # Tags of the same pattern as the current reference: "v1.2.3", "release-3.4.18"…
     prefix = re.match(r"^\D*", current).group(0)
     if not re.search(r"\d", current):
         return None

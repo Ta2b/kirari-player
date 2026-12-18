@@ -6,9 +6,9 @@ vcpkg_from_github(
     HEAD_REF master
 )
 
-# Overlay Kirari : MSVC 19.52 (Visual Studio 18, image windows-2025) évalue
-# __has_include_next même derrière « defined(__clang__) && » et s'arrête sur C7780. Le test
-# est découpé en deux #if pour que cl.exe ne le voie jamais. À retirer quand l'amont l'aura corrigé.
+# Kirari overlay: MSVC 19.52 (Visual Studio 18, windows-2025 image) evaluates __has_include_next even behind
+# "defined(__clang__) &&" and stops on C7780. The test is split into two #if so that cl.exe never sees it. To
+# remove once upstream has fixed it.
 vcpkg_replace_string("${SOURCE_PATH}/include/compat/msvc/stdatomic.h"
     "#if defined(__clang__) && __has_include_next(<stdatomic.h>)"
     "#if defined(__clang__)\n#if __has_include_next(<stdatomic.h>)\n#define DAV1D_CLANG_STDATOMIC 1\n#endif\n#endif\n#ifdef DAV1D_CLANG_STDATOMIC"

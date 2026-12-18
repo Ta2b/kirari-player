@@ -104,7 +104,7 @@ TEST_CASE("GLSL : déclarations et en-tête", "[glsl]") {
   const auto generated = glsl_spec_header();
   REQUIRE(generated);
   const std::string& header = *generated;
-  CHECK(header.starts_with("// Généré depuis kernels/spec.h"));
+  CHECK(header.starts_with("// Generated from kernels/spec.h"));
   CHECK(header.find("#ifndef KIRARI_KERNELS_SPEC_GLSL\n#define KIRARI_KERNELS_SPEC_GLSL\n") !=
         std::string::npos);
   CHECK(header.find(std::format("#define KIRARI_KERNELS_SPEC_VERSION {}\n", kSpecVersion)) !=

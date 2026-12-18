@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Re-signe le manifeste de la « latest » sans rien blanchir (C51-02). Le dossier contient le manifeste actuel
-# (manifest.toml et manifest.toml.sig) et les archives téléchargées de la release. Avant de signer :
-#   - chaque archive que le manifeste actuel nomme est vérifiée contre LUI (signature de l'ancien manifeste
-#     comprise, avec la clé active ou celle de secours du lecteur) : une archive remplacée depuis sa signature fait
-#     échouer la re-signature au lieu d'être signée à son tour ;
-#   - une archive que l'ancien manifeste ne nomme pas (macOS, reste d'un essai) n'entre pas dans le nouveau ;
-#   - ses revoked_keys sont reprises.
+# Re-signs the "latest" manifest without whitewashing anything. The folder contains the current manifest
+# (manifest.toml and manifest.toml.sig) and the release's downloaded archives. Before signing:
+# - each archive the current manifest names is checked against IT (the old manifest's signature included, with
+#     the player's active or backup key): an archive replaced since its signature makes the re-signing fail
+#     instead of being signed in turn;
+#   - an archive the old manifest does not name (macOS, leftover of a trial) does not enter the new one;
+#   - its revoked_keys are carried over.
 #
-#   AJP_UPDATE_KEY=/chemin/clé.pem tools/release/resign-manifest.sh VERSION DOSSIER URL-DE-BASE [NOTES-URL]
+#   AJP_UPDATE_KEY=/path/key.pem tools/release/resign-manifest.sh VERSION FOLDER BASE-URL [NOTES-URL]
 set -euo pipefail
 
 [ $# -ge 3 ] || { sed -n '2,12p' "$0"; exit 2; }
@@ -18,7 +18,7 @@ old="$dir/manifest.old.toml" old_sig="$dir/manifest.old.toml.sig"
 mv "$dir/manifest.toml" "$old"
 mv "$dir/manifest.toml.sig" "$old_sig"
 
-# Les clés que le lecteur croit : l'active, puis celle de secours si elle est compilée.
+# The keys the player trusts: the active one, then the backup one if it is compiled in.
 if [ -n "${KIRARI_UPDATE_PUBKEYS:-}" ]; then read -r -a keys <<<"$KIRARI_UPDATE_PUBKEYS"
 else
   keys=()
@@ -29,7 +29,7 @@ else
 fi
 [ ${#keys[@]} -gt 0 ] || { echo "resign-manifest : aucune clé publique du lecteur" >&2; exit 1; }
 
-# Les archives nommées par l'ancien manifeste (adresse de chaque section).
+# The archives named by the old manifest (address of each section).
 named="$(sed -n 's/^url = "\(.*\)"$/\1/p' "$old" | sed 's|.*/||')"
 [ -n "$named" ] || { echo "resign-manifest : l'ancien manifeste ne nomme aucune archive" >&2; exit 1; }
 
@@ -50,7 +50,8 @@ for archive in "$dir"/kirari-*; do
   echo "$name : conforme au manifeste actuel"
   verified=$((verified + 1))
 done
-# Chaque archive du manifeste actuel doit être là : un manifeste qui en perdrait une l'enlèverait du parc.
+# Each archive of the current manifest must be there: a manifest that lost one would remove it from installed
+# players.
 while IFS= read -r name; do
   [ -f "$dir/$name" ] || { echo "::error::$name est nommée par le manifeste actuel mais absente de la release" >&2; exit 1; }
 done <<<"$named"

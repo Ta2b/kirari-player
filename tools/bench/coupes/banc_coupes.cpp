@@ -1,12 +1,12 @@
-// Banc de la découpe en plans (media/shot_cutter.h), hors du lecteur : du RGB24 de 256 × 144 sur l'entrée
-// standard (ffmpeg), mesuré comme la pré-analyse (la grille de kernels/spec/frame_stats.h, 128 × 72, par
-// moyenne de 2 × 2), poussé dans ShotCutter. Écrit le numéro de la première image de chaque plan, une par
-// ligne, sauf le premier.
-//   banc_coupes [images par seconde, 24000/1001 par défaut] [sans-flux]
-// Construit avec KIRARI_BANC_FLUX (une version de shot_cutter.h qui lit ShotFrame::motion), chaque image
-// passe aussi par le flux optique de NVIDIA sur sa luma (media/probe_flow.h), comme dans la pré-analyse ;
-// « sans-flux » l'éteint, pour vérifier qu'il ne change rien sans lui. banc_coupes.sh le construit pour deux
-// versions de shot_cutter.cpp et compare leurs coupes.
+// Bench of the shot cutting (media/shot_cutter.h), outside the player: 256 × 144 RGB24 on standard input
+// (ffmpeg), measured like the pre-analysis (the grid of kernels/spec/frame_stats.h, 128 × 72, by 2 × 2
+// averaging), pushed into ShotCutter. Writes the number of the first frame of each shot, one per line, except
+// the first.
+//   banc_coupes [frames per second, 24000/1001 by default] [sans-flux]
+// Built with KIRARI_BANC_FLUX (a version of shot_cutter.h that reads ShotFrame::motion), each frame also goes
+// through NVIDIA's optical flow on its luma (media/probe_flow.h), as in the pre-analysis; "sans-flux" turns
+// it off, to check that nothing changes without it. banc_coupes.sh builds it for two versions of
+// shot_cutter.cpp and compares their cuts.
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -30,7 +30,7 @@
 int main(int argc, char** argv) {
   using namespace kirari;
 #ifdef _WIN32
-  _setmode(_fileno(stdin), _O_BINARY);  // en mode texte, la lecture s'arrêtait au premier octet 0x1A
+  _setmode(_fileno(stdin), _O_BINARY);  // in text mode, reading stopped at the first 0x1A byte
 #endif
   const double fps = argc > 1 ? std::atof(argv[1]) : 24000.0 / 1001.0;
   constexpr int kW = kernels::frame_stats::kGridW;
@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
     if (flow) {
       media::ProbeLuma luma(static_cast<std::size_t>(kInW * kInH));
       for (int y = 0; y < kInH; ++y)
-        for (int x = 0; x < kInW; ++x)  // la luma BT.709 du signal, comme le Y de la source
+        for (int x = 0; x < kInW; ++x)  // the signal's BT.709 luma, like the source's Y
           luma[static_cast<std::size_t>(y * kInW + x)] = static_cast<std::uint8_t>(
               std::lround((0.2126F * at(x, y, 0)) + (0.7152F * at(x, y, 1)) + (0.0722F * at(x, y, 2))));
       frame.motion = flow->push(std::move(luma));
@@ -87,7 +87,7 @@ int main(int argc, char** argv) {
       }
       if (frame.motion) {
         ++judged;
-        // Le détail par image, pour régler les seuils : image, part sans correspondance, part texturée.
+        // The per-frame detail, to tune the thresholds: frame, unmatched share, textured share.
         std::fprintf(stderr, "flux %lld %.3f %.3f\n", count, frame.motion->unmatched, frame.motion->textured);
       }
     }

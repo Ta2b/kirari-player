@@ -27,7 +27,7 @@ import fp32  # noqa: E402  (tools/bench/qualite)
 
 F16 = np.float16
 
-# Winograd (Lavin et Gray) : Y = Aᵀ [(G g Gᵀ) ⊙ (Bᵀ d B)] A.
+# Winograd (Lavin and Gray): Y = Aᵀ [(G g Gᵀ) ⊙ (Bᵀ d B)] A.
 BT23 = np.array([[1, 0, -1, 0], [0, 1, 1, 0], [0, -1, 1, 0], [0, 1, 0, -1]], np.float64)
 G23 = np.array([[1, 0, 0], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5], [0, 0, 1]], np.float64)
 AT23 = np.array([[1, 1, 1, 0], [0, 1, -1, -1]], np.float64)
@@ -74,7 +74,7 @@ def conv_winograd(x, w, mode, sums):
     o = w.shape[0]
     th, tw = -(-hh // m), -(-ww // m)
     xp = np.pad(x, ((0, 0), (1, th * m - hh + 1), (1, tw * m - ww + 1)))
-    # Tuiles d'entrée a × a, pas m : (C, th, tw, a, a).
+    # Input tiles a × a, step m: (C, th, tw, a, a).
     tiles = np.stack([np.stack([xp[:, i:i + th * m:m, j:j + tw * m:m] for j in range(a)], -1) for i in range(a)], -2)
     v = h(np.einsum("pi,ctwij,qj->pqtwc", bt, tiles.astype(np.float64), bt))  # (a, a, th, tw, C)
     u = h(np.einsum("pi,ocij,qj->pqco", g, w.astype(np.float64), g))  # (a, a, C, O)
@@ -131,7 +131,7 @@ class Interp:
                 y = conv_direct(img.astype(np.float64), w.astype(np.float64), pads[0], "f64")
             else:
                 wq = h(w)
-                three = k == 3 and w.shape[0] == w.shape[1]  # les 3×3 carrées des blocs
+                three = k == 3 and w.shape[0] == w.shape[1]  # the blocks' square 3×3
                 if self.mode in WINO and three:
                     y = conv_winograd(img, wq, self.mode, self.sums)
                 else:

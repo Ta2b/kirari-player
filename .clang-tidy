@@ -1,4 +1,4 @@
-# Les avertissements sont des erreurs en CI.
+# Warnings are errors in CI.
 Checks: >
   -*,
   bugprone-*,
@@ -20,11 +20,11 @@ Checks: >
   readability-redundant-*,
 WarningsAsErrors: '*'
 HeaderFilterRegex: 'src/.*'
-# Complexité (P5.17) : aucune fonction nouvelle au-delà de ces bornes ; les fonctions qui les dépassent
-# déjà portent un NOLINTNEXTLINE, à retirer quand elles sont découpées (P5.15), jamais à ajouter.
-# Un std::expected ignoré est une erreur (P5.7) : bugprone-unused-return-value le vérifie sur le type de
-# résultat, plus sûr qu'un [[nodiscard]] à poser sur 765 fonctions ; MSVC marque std::expected
-# [[nodiscard]] de lui-même. std::ignore = … dit qu'un résultat est volontairement laissé.
+# Complexity: no new function beyond these bounds; the functions that already exceed them carry a
+# NOLINTNEXTLINE, to be removed when they are split, never to be added.
+# An ignored std::expected is an error: bugprone-unused-return-value checks it on the result type, safer than
+# a [[nodiscard]] to put on 765 functions; MSVC marks std::expected [[nodiscard]] by itself. std::ignore = …
+# says that a result is left on purpose.
 CheckOptions:
   - key: bugprone-unused-return-value.CheckedReturnTypes
     value: '^::std::error_code$;^::std::error_condition$;^::std::errc$;^::std::expected$'
