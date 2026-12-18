@@ -1,6 +1,6 @@
-// Interface des backends, version 3 : un backend complet doit pouvoir s'écrire contre
-// gpu/backend.h et gpu/kernel_ops.h, leurs valeurs par défaut ne rien supposer, et le
-// chargeur refuser une bibliothèque d'une autre forme avant de lui passer quoi que ce soit.
+// Backend interface, version 3: a complete backend must be writable against gpu/backend.h and
+// gpu/kernel_ops.h, their default values must assume nothing, and the loader must refuse a library of another
+// shape before passing it anything.
 #include "gpu/backend.h"
 
 #include <algorithm>
@@ -26,8 +26,8 @@ using kirari::RefusalCode;
 using namespace kirari::gpu;
 
 static_assert(kBackendAbi == 80);
-// Aucune exception ne traverse les points d'entrée : sous MSVC, une exception sortie d'une
-// fonction extern "C" est un comportement indéfini chez l'appelant.
+// No exception crosses the entry points: under MSVC, an exception leaving an extern "C" function is undefined
+// behaviour for the caller.
 static_assert(std::is_nothrow_invocable_r_v<int, BackendAbiFn>);
 static_assert(std::is_nothrow_invocable_r_v<std::uint64_t, BackendLayoutFn>);
 static_assert(std::is_nothrow_invocable_r_v<Backend*, BackendCreateFn, int, const BackendInit*>);
@@ -44,7 +44,7 @@ std::unexpected<Refusal> refuse(RefusalCode code) {
   return std::unexpected(Refusal{code, "factice"});
 }
 
-// Noyaux factices : chaque opération refuse, comme un port qui n'a rien d'implémenté.
+// Dummy kernels: each operation refuses, like a port that has implemented nothing.
 class NoKernels final : public KernelOps {
  public:
   std::expected<void, Refusal> ingest(const kirari::DecodedFrame&, const IngestSpec&,
@@ -107,11 +107,11 @@ class StubBackend final : public Backend {
   }
   KernelOps* kernels() override { return &kernels_; }
   std::expected<void, Refusal> enqueue(Engine&, std::span<const Tensor>, std::span<Tensor>) override {
-    return refuse(RefusalCode::VendorCallFailed);  // comme un enqueueV3 refusé
+    return refuse(RefusalCode::VendorCallFailed);  // like a refused enqueue
   }
   std::expected<Fence, Refusal> signal() override { return Fence{.handle = 1, .value = ++fence_}; }
   std::expected<void, Refusal> wait(const Fence& fence) override {
-    if (fence.value > fence_) return refuse(RefusalCode::FieldOutOfRange);  // jamais signalée
+    if (fence.value > fence_) return refuse(RefusalCode::FieldOutOfRange);  // never signalled
     return {};
   }
 
@@ -162,12 +162,12 @@ TEST_CASE("Backend : un backend complet s'écrit contre l'interface", "[backend]
     CHECK((*buffer)->tensor().shape == Shape{{1, 3, 64, 64}});
     CHECK(backend.alive() == 1);
   }
-  CHECK(backend.alive() == 0);  // libérée à sa destruction
+  CHECK(backend.alive() == 0);  // freed at its destruction
 
   KernelOps* ops = backend.kernels();
   REQUIRE(ops != nullptr);
   CHECK(ops->resample({}, kirari::kernels::Filter::Area, {}).error().code == RefusalCode::ShapeInvalid);
-  // Un backend qui ne connaît pas les voies : une seule, et use_lane ne change rien.
+  // A backend that does not know about lanes: a single one, and use_lane changes nothing.
   CHECK(backend.capabilities().lanes == 1);
   backend.use_lane(Lane::Interpolate);
 }
@@ -196,8 +196,8 @@ TEST_CASE("Backend : le chargeur refuse une autre version ou une autre empreinte
   CHECK(older.error().code == RefusalCode::AbiMismatch);
   CHECK(older.error().detail.find("interface " + std::to_string(previous)) != std::string::npos);
 
-  // Même version, autre forme : en-têtes modifiés sans changer kBackendAbi, ou autre
-  // bibliothèque standard (libc++ contre libstdc++, CRT de débogage).
+  // Same version, other shape: headers modified without changing kBackendAbi, or another standard library
+  // (libc++ against libstdc++, debug CRT).
   auto reshaped = check_backend_abi(kBackendAbi, kBackendLayout ^ 1U);
   REQUIRE_FALSE(reshaped);
   CHECK(reshaped.error().code == RefusalCode::AbiMismatch);
@@ -210,7 +210,7 @@ TEST_CASE("Backend : l'empreinte suit la taille, l'alignement et l'ordre des typ
   };
   struct Grown {
     std::uint32_t a;
-    std::uint32_t b;  // un champ ajouté sans changer kBackendAbi
+    std::uint32_t b;  // a field added without changing kBackendAbi
   };
   struct Aligned {
     alignas(8) std::uint32_t a;
@@ -220,17 +220,17 @@ TEST_CASE("Backend : l'empreinte suit la taille, l'alignement et l'ordre des typ
   CHECK(shape_fingerprint<Small, Grown>() != shape_fingerprint<Grown, Small>());
   CHECK(shape_fingerprint<Small>() != shape_fingerprint<Grown>());
   CHECK(shape_fingerprint<Small>() != shape_fingerprint<Aligned>());
-  CHECK(shape_fingerprint<Small>() == shape_fingerprint<std::uint32_t>());  // même forme, même empreinte
+  CHECK(shape_fingerprint<Small>() == shape_fingerprint<std::uint32_t>());  // same shape, same fingerprint
 }
 
-// La borne commune des tenseurs (gpu/tensor.h, P2.28), la même pour Vulkan et TensorRT.
+// The common bound of the tensors (gpu/tensor.h), the same for every backend.
 static_assert(kirari::gpu::dense_tensor_bytes(kirari::gpu::TensorType::F16, {{1, 3, 1080, 1920}}) ==
               2ULL * 3 * 1080 * 1920);
 static_assert(kirari::gpu::dense_tensor_bytes(kirari::gpu::TensorType::F32, {{1, 0, 8, 8}}) == 0);
 static_assert(kirari::gpu::dense_tensor_bytes(kirari::gpu::TensorType::U8, {{1, 1, 1 << 25, 1}}) == 0);
 static_assert(kirari::gpu::dense_tensor_bytes(kirari::gpu::TensorType::I8, {{1 << 16, 1 << 16, 2, 1}}) == 0);
 
-// Une exception levée dans un backend devient un refus avant de quitter la bibliothèque (P2.4).
+// An exception thrown in a backend becomes a refusal before leaving the library.
 TEST_CASE("GuardedBackend : une exception du backend devient un refus", "[backend]") {
   class Thrower final : public Backend {
    public:
@@ -253,7 +253,7 @@ TEST_CASE("GuardedBackend : une exception du backend devient un refus", "[backen
     void drain() override { throw std::runtime_error("drain"); }
   };
   GuardedBackend guarded(std::make_unique<Thrower>());
-  // C21-04 : la valeur prudente, mais l'exception au journal « backend ».
+  // The cautious value, but the exception goes to the "backend" log.
   const auto lines = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(16);
   kirari::install_log_sinks({lines}, spdlog::level::info);
   CHECK(guarded.capabilities().name.empty());
@@ -267,7 +267,7 @@ TEST_CASE("GuardedBackend : une exception du backend devient un refus", "[backen
   CHECK(guarded.match(DeviceUuid{}) == DeviceMatch::Unknown);
   CHECK(guarded.kernels() == nullptr);
   guarded.use_lane(Lane{});
-  guarded.drain();  // A30-01 : appelé par ~ChainEngines, il ne laisse rien traverser
+  guarded.drain();  // called by ~ChainEngines, it lets nothing through
   const auto signalled = guarded.signal();
   REQUIRE_FALSE(signalled);
   CHECK(signalled.error().code == RefusalCode::VendorCallFailed);

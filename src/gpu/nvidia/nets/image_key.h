@@ -1,6 +1,6 @@
-// La clé d'Artifact des réseaux d'image natifs à taille fixe (SPAN FP16, ArtCNN) :
-// « <préfixe><CRC-32 du fichier en huit chiffres hexadécimaux>:<hauteur>x<largeur> ». La taille voyage dans
-// la clé parce qu'Artifact ne porte que la clé et le chemin, et que ces moteurs n'existent qu'à une taille.
+// The Artifact key of the fixed-size native image networks (FP16 SPAN, ArtCNN): "<prefix><CRC-32 of the file
+// in eight hexadecimal digits>:<height>x<width>". The size travels in the key because Artifact only carries
+// the key and the path, and these engines only exist at one size.
 #pragma once
 
 #include <cstdint>
@@ -20,7 +20,7 @@ struct ImageKey {
 };
 
 std::string format_image_key(std::string_view prefix, const ImageKey& key);
-// Rien si la clé est celle d'un autre moteur ou si elle est mal formée.
+// Nothing if the key is that of another engine or if it is malformed.
 std::optional<ImageKey> parse_image_key(std::string_view prefix, std::string_view key);
 
 }  // namespace kirari::gpu::cuda

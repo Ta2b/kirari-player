@@ -1,27 +1,27 @@
-// Le calendrier des bandes du SPAN FP16 natif (nets/span/native16.cu), sans CUDA : le front d'une vague
-// de couches. tests/unit/gpu/span_band_plan_test.cpp rejoue les vagues sur l'hôte et vérifie que chaque ligne
-// lue vient de la couche attendue.
+// The band schedule of the native FP16 SPAN (nets/span/native16.cu), without CUDA: the front of a wave of
+// layers. tests/unit/gpu/span_band_plan_test.cpp replays the waves on the host and checks that each row read
+// comes from the expected layer.
 //
-// Les tampons partagés d'un bloc à l'autre : T1 (c1 → c2), T2 (c2 → c3), et l'entrée x des blocs 2 et
-// suivants, alternée entre X0 et X1 (écrite par c3 du bloc d'avant, lue par c1 et la porte de c3). Chaque
-// ligne y passe d'un bloc au suivant : écrite par le bloc b, lue par ses lecteurs, puis réécrite par le bloc
-// b + 1 trois couches plus loin. S0, K1, le T1 du dernier bloc et sa sortie restent : conv_cat et to_pixel
-// les lisent.
+// The buffers shared from one block to the next: T1 (c1 → c2), T2 (c2 → c3), and the input x of blocks 2 and
+// after, alternating between X0 and X1 (written by c3 of the previous block, read by c1 and the gate of c3).
+// Each row goes there from one block to the next: written by block b, read by its readers, then rewritten by
+// block b + 1 three layers further on. S0, K1, the last block's T1 and its output stay: conv_cat and to_pixel
+// read them.
 #pragma once
 
 #include <algorithm>
 
 namespace kirari::gpu::cuda::span_bands {
 
-// Des lignes de demi-résolution [from, to) d'une couche.
+// Half-resolution rows [from, to) of a layer.
 struct Rows {
   int from = 0, to = 0;
 };
 
-// Le front d'une vague de couches (les bandes) : end, la fin des lignes que la couche d'avant a faites ;
-// next(r) rend les lignes que la suivante, de rayon r, peut faire maintenant, sans attendre, et avance. Une
-// couche finit r lignes avant celle qu'elle lit (son halo), sauf au bas de l'image, où tout est là. done : la
-// fin atteinte par chaque couche à la vague d'avant, d'où elle reprend.
+// The front of a wave of layers (the bands): end, the end of the rows the previous layer has done; next(r)
+// returns the rows the next one, of radius r, can do now, without waiting, and moves forward. A layer
+// finishes r rows before the one it reads (its halo), except at the bottom of the frame, where everything is
+// there. done: the end reached by each layer at the previous wave, from where it resumes.
 struct Front {
   int fh = 0;
   int end = 0;
@@ -37,7 +37,7 @@ struct Front {
   }
 };
 
-// La couche de la convolution i (0 : c1, 1 : c2, 2 : c3) du bloc b ; conv_1 est la couche 0.
+// The layer of convolution i (0: c1, 1: c2, 2: c3) of block b; conv_1 is layer 0.
 constexpr int conv_layer(int block, int i) {
   return 1 + 3 * block + i;
 }

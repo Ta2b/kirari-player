@@ -1,6 +1,5 @@
-// Les canaux d'une bibliothèque de backend (core/log.h) vers le rappel BackendInit::log du lecteur, pour
-// chaque backend chargé à l'exécution (Vulkan, TensorRT). Avec plusieurs backends créés, le dernier
-// rappel reçoit tout.
+// The channels of a backend library (core/log.h) to the player's BackendInit::log callback, for each backend
+// loaded at run time (Vulkan, CUDA). With several backends created, the last callback receives everything.
 #pragma once
 
 #include <memory>
@@ -28,13 +27,13 @@ inline BackendLogLevel level_of(spdlog::level::level_enum level) {
   }
 }
 
-// Par le répartiteur de la bibliothèque et non par le journal par défaut : sous Windows, spdlog.dll est
-// partagé avec le lecteur, dont le rappel écrit dans ce journal ; il s'y appellerait lui-même (« resource
-// deadlock would occur »).
+// Through the library's dispatcher and not through the default logger: under Windows, spdlog.dll is shared
+// with the player, whose callback writes into that logger; it would call itself there ("resource deadlock
+// would occur").
 inline void route_module_logs(const BackendLog& log) {
   if (!log) return;
-  // Le nom du canal en tête (« [tensorrt] … », « [onnx] … ») : le rappel du lecteur écrit tout sous son
-  // canal « backend », et le journal envoyé dit sinon de quel module vient chaque ligne (B21-08).
+  // The channel name at the head ("[onnx] …"): the player's callback writes everything under its "backend"
+  // channel, and otherwise the log that is sent does not say which module each line comes from.
   auto sink = std::make_shared<spdlog::sinks::callback_sink_mt>([log](const spdlog::details::log_msg& msg) {
     const std::string_view payload(msg.payload.data(), msg.payload.size());
     const std::string_view channel(msg.logger_name.data(), msg.logger_name.size());

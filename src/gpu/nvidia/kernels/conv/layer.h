@@ -1,12 +1,12 @@
-// La description d'une couche de convolution native, telle que onnx la lit : en-tête léger, sans code
-// de périphérique, lu aussi par le C++ de l'hôte.
+// The description of a native convolution layer, as onnx reads it: a light header, without device code, also
+// read by the host C++.
 #pragma once
 
 #include <vector>
 
 namespace kirari::gpu::cuda {
 
-// Une couche, telle que onnx::RifeNativeLayer la lit (poids [cout][kernel²][cin] en flottants).
+// A layer, as onnx::RifeNativeLayer reads it (weights [cout][kernel²][cin] in floats).
 struct RifeNativeConv {
   bool transposed = false;
   int cin = 0;
@@ -14,8 +14,8 @@ struct RifeNativeConv {
   int stride = 1;
   std::vector<float> weights;
   std::vector<float> bias;
-  std::vector<float> slope;  // vide : pas d'activation
-  std::vector<float> scale;  // vide : pas de résiduel
+  std::vector<float> slope;  // empty: no activation
+  std::vector<float> scale;  // empty: no residual
 };
 
 }  // namespace kirari::gpu::cuda

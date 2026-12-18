@@ -1,8 +1,8 @@
-// Sections : Moteur fusionné ; Moteur par paire.
+// Sections: Fused engine; Pair engine.
 //
-// La fusion de GMFSS Fortuna Union vue comme un gpu::Engine (docs/engines.md), avec les entrées et la sortie
-// de la fusion entière qu'elle remplace : l'étage (upscale_gmfss.cpp) ne voit pas la différence. L'IFNet
-// natif écrit l'image « rife », puis le GridNet natif la combine aux autres entrées.
+// The GMFSS Fortuna Union fusion seen as a gpu::Engine (docs/engines.md), with the inputs and the output of
+// the whole fusion it replaces: the stage (upscale_gmfss.cpp) does not see the difference. The native IFNet
+// writes the "rife" frame, then the native GridNet combines it with the other inputs.
 
 #pragma once
 
@@ -24,11 +24,11 @@
 #include "gpu/nvidia/verdict/keys.h"
 #include "onnx/gmfss_pair_split.h"
 
-// --- Moteur fusionné ---
+// --- Fused engine ---
 
 namespace kirari::gpu::cuda {
 
-// Les noms et les formes que l'appelant lie, dans l'ordre canonique.
+// The names and shapes the caller binds, in canonical order.
 struct GmfssContract {
   std::vector<std::string> inputs, outputs;
   std::vector<Shape> input_shapes, output_shapes;
@@ -47,18 +47,18 @@ class GmfssFusedEngine final : public Engine {
   std::span<const std::string> output_names() const override;
   bool direct_tail() const { return native_->tail_ready(); }
 
-  // Les entrées dans l'ordre de input_names(), la sortie 1 × 3 × 2h × 2w.
+  // The inputs in the order of input_names(), the output 1 × 3 × 2h × 2w.
   std::expected<void, Refusal> enqueue(cudaStream_t stream, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs, bool packed_features = false);
 
   struct SplatTarget {
-    Tensor planar;  // l'ancienne tranche, pour la retrouver parmi les splats de l'appelant
+    Tensor planar;  // the old slice, to find it among the caller's splats
     void* pixels = nullptr;
-    int pitch = 0;  // positif : HWC. Négatif : plan par groupe C8.
+    int pitch = 0;  // positive: HWC. Negative: plane per C8 group.
   };
   std::optional<std::array<SplatTarget, 6>> packed_splats(std::span<const Tensor> inputs) const;
 
-  // Les entrées de la fusion, par nom.
+  // The inputs of the fusion, by name.
   enum Input : std::size_t { kHalf0, kHalf1, kTime, kW01, kW02, kW03, kW11, kW12, kW13, kInputs };
 
  private:
@@ -73,8 +73,8 @@ class GmfssFusedEngine final : public Engine {
   bool direct_splats_ = false;
   int height_ = 0;
   int width_ = 0;
-  void* rife_ = nullptr;  // l'image de l'IFNet, 3 plans FP16
-  // La fusion, IFNet compris, en un graphe par jeu d'adresses.
+  void* rife_ = nullptr;  // the IFNet's frame, 3 FP16 planes
+  // The fusion, IFNet included, in one graph per address set.
   static constexpr std::size_t kMaxGraphs = 64;
   FusedGraphs graphs_{kMaxGraphs, "GMFSS fusion"};
 
@@ -84,19 +84,19 @@ class GmfssFusedEngine final : public Engine {
 
 }  // namespace kirari::gpu::cuda
 
-// --- Moteur par paire ---
+// --- Pair engine ---
 
-// La paire de GMFSS Fortuna Union vue comme un gpu::Engine (docs/engines.md), avec l'entrée et les sorties
-// de la paire entière qu'elle remplace : l'étage (upscale_gmfss.cpp) ne voit pas la différence. GMFlow natif
-// (nets/gmflow/pair_flow_net.h) écrit half0, half1, les flots (les deux premiers plans de chaque
-// motion{k}_{l}) et l'entrée du MetricNet ; puis le FeatureNet de chaque image et le MetricNet par les noyaux
-// de nets/gmfss/net.h.
+// The GMFSS Fortuna Union pair seen as a gpu::Engine (docs/engines.md), with the input and the outputs of the
+// whole pair it replaces: the stage (upscale_gmfss.cpp) does not see the difference. Native GMFlow
+// (nets/gmflow/pair_flow_net.h) writes half0, half1, the flows (the first two planes of each motion{k}_{l})
+// and the MetricNet's input; then the FeatureNet of each frame and the MetricNet through the kernels of
+// nets/gmfss/net.h.
 
 namespace kirari::gpu::cuda {
 
 class GmfssPairEngine final : public Engine {
  public:
-  // motion_height × motion_width : la taille où GMFlow estime le mouvement (0 : celle du graphe).
+  // motion_height × motion_width: the size where GMFlow estimates the motion (0: that of the graph).
   static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load_direct(
       std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int height, int width,
       cudaStream_t stream, bool feature_reuse, bool fast, int motion_height = 0, int motion_width = 0);
@@ -113,12 +113,12 @@ class GmfssPairEngine final : public Engine {
   std::span<const Tensor> take_right_features();
   bool feature_already_bound(std::size_t output, const Tensor& tensor, std::span<const Tensor> reuse) const;
 
-  // frames (1 × 6 × 2h × 2w), les quatorze sorties dans l'ordre d'output_names().
+  // frames (1 × 6 × 2h × 2w), the fourteen outputs in the order of output_names().
   std::expected<void, Refusal> enqueue(cudaStream_t stream, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs, std::span<const Tensor> reuse = {});
 
-  // Les sorties de la paire, dans l'ordre de kOutputNames (nets/gmfss/pair_engine.cpp) : half0, half1, puis
-  // par côté feature{k}_1, source{k}_2, source{k}_3, enfin motion{k}_{l}, rangés k · 3 + l - 1.
+  // The outputs of the pair, in the order of kOutputNames (nets/gmfss/pair_engine.cpp): half0, half1, then
+  // per side feature{k}_1, source{k}_2, source{k}_3, finally motion{k}_{l}, stored at k · 3 + l - 1.
   enum Output : std::size_t {
     kHalf0,
     kHalf1,
@@ -136,8 +136,8 @@ class GmfssPairEngine final : public Engine {
   std::expected<void, Refusal> enqueue_flow(cudaStream_t stream, const Tensor& frames,
                                             std::span<const Tensor> outputs,
                                             const GmflowPairFlowNet::State& state) const;
-  // Un réseau natif (GmfssPairNativeNet::kFeatureNet, ses deux images ; kMetricNet) sur ce que le flot a
-  // écrit : la fin de enqueue_native.
+  // A native network (GmfssPairNativeNet::kFeatureNet, its two frames; kMetricNet) on what the flow wrote:
+  // the end of enqueue_native.
   std::expected<void, Refusal> enqueue_piece(cudaStream_t stream, int piece, const Tensor& frames,
                                              std::span<const Tensor> outputs,
                                              std::span<const Tensor> reuse = {}) const;
@@ -150,8 +150,8 @@ class GmfssPairEngine final : public Engine {
   std::array<Tensor, onnx::kGmfssFeatureLevels> right_features_{};
   int height_ = 0;
   int width_ = 0;
-  void* metric_in_ = nullptr;  // l'entrée du MetricNet, 14 plans FP16
-  // La paire, GMFlow compris, en un graphe par jeu d'adresses et état de GMFlow.
+  void* metric_in_ = nullptr;  // the MetricNet's input, 14 FP16 planes
+  // The pair, GMFlow included, in one graph per address set and GMFlow state.
   static constexpr std::size_t kMaxGraphs = 64;
   FusedGraphs graphs_{kMaxGraphs, "GMFSS paire"};
 

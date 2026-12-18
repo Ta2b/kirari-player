@@ -9,7 +9,7 @@
 namespace kirari::gpu::span_fp8 {
 namespace {
 
-// Un tenseur de travail, canaux en dernier : (y, x, c).
+// A working tensor, channels last: (y, x, c).
 struct Map {
   int height = 0;
   int width = 0;
@@ -33,17 +33,17 @@ struct Map {
   }
 };
 
-// Une convolution du paquet en f32, rangée [sortie][position][entrée] sur les seules entrées réelles.
+// A convolution of the package in f32, stored [output][position][input] over the real inputs only.
 struct Dense {
   int outs = 0;
-  int side = 1;  // 1 ou 3
+  int side = 1;  // 1 or 3
   int inputs = 0;
   std::vector<float> weights;
   std::vector<float> bias;
 };
 
-// Le paquet range [sortie][ligne][colonne][groupe × stored] ; on garde les real premières entrées de chaque
-// groupe et les outs premières sorties.
+// The package stores [output][row][column][group × stored]; we keep the first real inputs of each group and
+// the first outs outputs.
 Dense dense(const Conv& conv, int outs, int side, int groups, int stored, int real) {
   Dense d{.outs = outs, .side = side, .inputs = groups * real};
   const int taps = side * side;
@@ -87,7 +87,7 @@ Map convolve(const Map& in, const Dense& d, bool relu) {
   return out;
 }
 
-// Dégroupage 2×2 des trois plans : canal c·4 + dy·2 + dx.
+// 2×2 unshuffle of the three planes: channel c·4 + dy·2 + dx.
 Map unshuffle(std::span<const float> rgb, int height, int width) {
   Map out(height / 2, width / 2, kUnshuffled);
   for (int y = 0; y < out.height; ++y)
@@ -103,7 +103,7 @@ Map unshuffle(std::span<const float> rgb, int height, int width) {
   return out;
 }
 
-// Fin de bloc : (x + c3)·tanh(att), att la convolution 1×1 de c3.
+// End of block: (x + c3)·tanh(att), att the 1×1 convolution of c3.
 Map block_end(const Map& x, const Map& c3, const Map& att) {
   Map out(x.height, x.width, x.channels);
   for (std::size_t i = 0; i < out.values.size(); ++i)
@@ -123,7 +123,7 @@ Map concat(const std::vector<const Map*>& parts) {
   return out;
 }
 
-// DepthToSpace(4, CRD) : canal c·16 + by·4 + bx vers le pixel (4y + by, 4x + bx) du plan c.
+// DepthToSpace(4, CRD): channel c·16 + by·4 + bx to pixel (4y + by, 4x + bx) of plane c.
 std::vector<float> depth_to_space(const Map& pixel) {
   const int h = 4 * pixel.height, w = 4 * pixel.width;
   std::vector<float> out(std::size_t{3} * static_cast<std::size_t>(h) * static_cast<std::size_t>(w));

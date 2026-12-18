@@ -1,14 +1,13 @@
-// RIFE fusionné vu comme gpu::Engine (kernels/spec/rife_fused.h) : l'encodeur et les blocs (des convolutions
-// à basse résolution) par le réseau natif de nets/rife/net.h, reliés par les noyaux CUDA de
-// nets/rife/kernels.h, le tout enfilé sur le flux du backend et capturé dans un seul graphe CUDA. L'interface
-// est celle du moteur RIFE entier : une entrée 1 × 11 × H × W (rife_input) et une sortie 1 × 3 × H × W, ou,
-// pour la variante mouvement, le flot 1 × 4 × H × W et le masque 1 × 1 × H × W. Les tampons intermédiaires
-// vivent dans la zone partagée de la voie (SharedActivations), au-dessus des activations de tous les moteurs
-// entiers qui la partagent (C03-01 : la zone grandit de leur taille quand SPAN y a les plus grandes
-// activations). L'encodeur prend une image à la fois : l'encodage d'une paire se garde d'un appel à l'autre,
-// entier pour un autre instant de la même paire (next_times_only), celui de B pour A à la paire suivante
-// (next_pair_follows), tant qu'aucun autre moteur n'a écrit sur ces tampons : un SPAN qui passe entre deux
-// appels sur la même voie n'écrit que sous eux.
+// Fused RIFE seen as a gpu::Engine (kernels/spec/rife_fused.h): the encoder and the blocks (low-resolution
+// convolutions) through the native network of nets/rife/net.h, joined by the CUDA kernels of
+// nets/rife/kernels.h, all queued on the backend's stream and captured in a single CUDA graph. The interface
+// is that of the whole RIFE engine: an input 1 × 11 × H × W (rife_input) and an output 1 × 3 × H × W, or, for
+// the motion variant, the flow 1 × 4 × H × W and the mask 1 × 1 × H × W. The intermediate buffers live in the
+// lane's shared area (SharedActivations), above the activations of all the integer engines that share it (the
+// area grows by their size when SPAN has the largest activations there). The encoder takes one frame at a
+// time: a pair's encoding is kept from one call to the next, whole for another instant of the same pair
+// (next_times_only), B's for A at the next pair (next_pair_follows), as long as no other engine has written
+// to these buffers: a SPAN that passes between two calls on the same lane only writes below them.
 #pragma once
 
 #include <array>
@@ -34,10 +33,10 @@ namespace kirari::gpu::cuda {
 
 class RifeFusedEngine final : public Engine {
  public:
-  // Règle le réseau natif sur les morceaux, prend la place des tampons intermédiaires dans shared et fait
-  // passer trois fois une image de zéros par toute la chaîne (une exécution à froid, une capture de graphe,
-  // un rejeu) : un noyau qui ne tourne pas sur cet appareil se voit ici, au chargement, pas en pleine
-  // lecture. Refus : couches que les noyaux ne prennent pas, mémoire, erreur CUDA de l'essai.
+  // Tunes the native network on the pieces, takes the place of the intermediate buffers in shared and passes
+  // a frame of zeros three times through the whole chain (a cold run, a graph capture, a replay): a kernel
+  // that does not run on this device shows up here, at load time, not in the middle of playback. Refusal:
+  // layers the kernels do not take, memory, CUDA error of the test.
   static std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> load(
       const RifeFusedKey& key, const std::vector<RifeNativePiece>& pieces,
       const std::shared_ptr<SharedActivations>& shared);
@@ -50,23 +49,24 @@ class RifeFusedEngine final : public Engine {
   Shape input_shape() const { return {.dims = {1, kernels::kFusedInputPlanes, height_, width_}}; }
   bool motion() const { return motion_; }
 
-  // Enfile la chaîne sur stream (arena : la zone de la voie de stream). Les mêmes adresses une troisième fois
-  // : le lancement passe par un graphe CUDA capturé à la deuxième.
+  // Queues the chain on stream (arena: the area of stream's lane). The same addresses a third time: the
+  // launch goes through a CUDA graph captured at the second.
   std::expected<void, Refusal> enqueue(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
 
-  // Le prochain enqueue reprend la même entrée, seul l'instant a changé : l'encodeur est sauté.
+  // The next enqueue takes the same input, only the instant has changed: the encoder is skipped.
   void next_times_only() override { hint_ = Hint::TimesOnly; }
-  // Le prochain enqueue prend pour A la B de l'appel précédent : son encodage passe à la place de A, seule la
-  // nouvelle B est encodée.
+  // The next enqueue takes as A the B of the previous call: its encoding goes in A's place, only the new B is
+  // encoded.
   void next_pair_follows() override { hint_ = Hint::Follows; }
-  // L'annonce oubliée : le backend a refusé l'appel avant d'enfiler la chaîne.
+  // The announcement forgotten: the backend refused the call before queuing the chain.
   void drop_hint() { hint_ = Hint::None; }
-  // La fenêtre de l'image source dans le tenseur rempli (kernels::rife_window), que le backend connaît par
-  // rife_input : le warp final de la variante image n'en sort pas (C03-03). Hors du tenseur : le tenseur.
+  // The window of the source frame in the filled tensor (kernels::rife_window), which the backend knows
+  // through rife_input: the final warp of the frame variant does not go outside it. Outside the tensor: the
+  // tensor.
   void set_window(const kernels::Window& window);
-  // Les appels menés jusqu'à l'encodeur depuis le chargement : les deux images encodées, B seule, aucune (les
-  // tests de l'encodage gardé, C03-09).
+  // The calls carried as far as the encoder since loading: both frames encoded, B alone, none (the tests of
+  // the kept encoding).
   struct EncodeCounts {
     std::uint64_t both = 0;
     std::uint64_t second = 0;
@@ -76,7 +76,7 @@ class RifeFusedEngine final : public Engine {
     return {.both = encodes_[0], .second = encodes_[1], .none = encodes_[2]};
   }
 
-  // Le mot du moteur pour le journal du backend (graphes coupés, registre plein), une fois ; vide sinon.
+  // The engine's word for the backend log (graphs off, registry full), once; empty otherwise.
   std::string take_notice() { return graphs_.take_notice(); }
 
  private:
@@ -84,51 +84,52 @@ class RifeFusedEngine final : public Engine {
   static std::unique_ptr<RifeFusedEngine> for_key(const RifeFusedKey& key);
   std::expected<void, Refusal> finish_loading(const std::shared_ptr<SharedActivations>& shared);
   std::expected<void, Refusal> check_loaded(const std::shared_ptr<SharedActivations>& shared);
-  // Ce que l'encodeur fait à cet appel : les deux images, B seule (l'encodage de B d'avant devient celui de A
-  // en changeant d'emplacement), rien (l'encodage de l'appel précédent sert tel quel).
+  // What the encoder does at this call: both frames, B alone (the encoding of the previous B becomes A's by
+  // changing slot), nothing (the encoding of the previous call serves as is).
   enum class Encode : std::uint8_t { Both, Second, None };
   enum class Hint : std::uint8_t { None, TimesOnly, Follows };
-  // Ce que la chaîne refait à cet appel : le travail de l'encodeur, l'emplacement de A.
+  // What the chain redoes at this call: the encoder's work, A's slot.
   struct Pass {
     Encode encode = Encode::Both;
     unsigned a_slot = 0;
   };
-  // La chaîne, lancée ou capturée selon l'appelant.
+  // The chain, launched or captured depending on the caller.
   std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                    const Tensor& input, std::span<const Tensor> outputs, const Pass& pass);
-  // La colle du bloc block (1 et après), de in (l'entrée), des encodages aux décalages encode_a et encode_b
-  // et des Y des blocs d'avant vers X_block. En natif, le dernier bloc n'écrit que son flot compact.
+  // The glue of block block (1 and after), from in (the input), the encodings at offsets encode_a and
+  // encode_b and the Y of the earlier blocks to X_block. In native mode, the last block only writes its
+  // compact flow.
   FusedGlueParams glue_params(const void* in, int block, std::byte* base, std::size_t encode_a,
                               std::size_t encode_b, bool native = false) const;
   std::expected<void, Refusal> launch_glue(cudaStream_t stream, const void* in, int block, std::byte* base,
                                            std::size_t encode_a, std::size_t encode_b);
-  // Le bloc b, de X_b vers Y_b. Un réseau qui calcule l'entrée de b à la volée (glues) la refait depuis la
-  // colle ; sa colle seule n'a alors pas à passer avant lui. finish (le dernier bloc d'un réseau qui sait
-  // faire la fin, nul sinon) : la fin se fait dans sa dernière couche.
+  // Block b, from X_b to Y_b. A network that computes b's input on the fly (glues) redoes it from the glue;
+  // its glue alone then does not have to run before it. finish (the last block of a network that can do the
+  // end, null otherwise): the end is done in its last layer.
   std::expected<void, Refusal> run_block(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena,
                                          const void* in, int b, std::byte* base, std::size_t encode_a,
                                          std::size_t encode_b, const FusedFinishParams* finish = nullptr);
-  // Le réseau calcule-t-il l'entrée du bloc b à la volée ?
+  // Does the network compute the input of block b on the fly?
   bool glued(int b) const { return net_->glues(b); }
   std::expected<void, Refusal> enqueue_chain(cudaStream_t stream,
                                              const std::shared_ptr<SharedActivations>& arena,
                                              std::span<const Tensor> inputs, std::span<const Tensor> outputs,
                                              const Pass& pass);
-  // Le travail de l'encodeur à cet appel, d'après l'encodage gardé (kept_) et l'indice de l'appelant.
+  // The encoder's work at this call, from the kept encoding (kept_) and the caller's hint.
   Encode choose_encode(const SharedActivations& arena, Hint hint, std::uintptr_t input) const;
-  // L'encodage et les Y du dernier appel sont encore dans la zone : même zone, même place, aucun autre moteur
-  // n'y a écrit depuis.
+  // The encoding and the Y of the last call are still in the area: same area, same place, no other engine has
+  // written there since.
   bool kept_intact(const SharedActivations& arena) const;
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
   std::size_t scratch_offset_for(SharedActivations& zone);
 
   void forget_passes();
-  // Les paramètres de la fin d'une passe : entrée in, zone base (scratch_offset_ compris), sorties.
+  // The parameters of the end of a pass: input in, area base (scratch_offset_ included), outputs.
   FusedFinishParams finish_params(const void* in, std::byte* base, std::span<const Tensor> outputs) const;
-  // Le dernier bloc fait-il la fin : le réseau la sait faire pour finish.
+  // Does the last block do the end: the network can do it for finish.
   bool fused_end(const FusedFinishParams& finish) const { return net_->can_finish(plan_.blocks - 1, finish); }
 
-  std::unique_ptr<RifeNativeNet> net_;  // l'encodeur et les blocs
+  std::unique_ptr<RifeNativeNet> net_;  // the encoder and the blocks
   kernels::RifeFusedPlan plan_;
   int height_ = 0;
   int width_ = 0;
@@ -136,35 +137,35 @@ class RifeFusedEngine final : public Engine {
   kernels::RifeWarp warp_ = kernels::RifeWarp::Bilinear;
   kernels::Window window_;  // set_window
   kernels::RifeFusedLayout layout_;
-  // Les blocs lisent X et écrivent Y au format HWC8 : le pas par pixel d'un tenseur de channels canaux.
+  // The blocks read X and write Y in HWC8 format: the per-pixel pitch of a tensor of channels channels.
   static int pitch(int channels) { return kernels::rife_fused_hwc8_pitch(channels); }
-  // Début des tampons intermédiaires dans la zone : au-dessus de la zone de travail du réseau et des
-  // activations des autres réseaux de la même zone (SharedActivations::activation_peak, C03-01).
+  // Start of the intermediate buffers in the area: above the network's work area and the activations of the
+  // other networks of the same area (SharedActivations::activation_peak).
   std::size_t scratch_offset_ = 0;
-  std::int64_t own_activation_ = 0;  // la zone de travail du réseau
+  std::int64_t own_activation_ = 0;  // the network's work area
   std::vector<std::string> inputs_{"input"};
   std::vector<std::string> outputs_;
   std::shared_ptr<SharedActivations> zone_;
 
-  std::uint64_t zone_generation_ = 0;  // la génération de zone_ à use_zone
+  std::uint64_t zone_generation_ = 0;  // the generation of zone_ at use_zone
 
-  // Graphes par jeu d'adresses (entrée, sortie ou flot, masque), de zone, de travail de l'encodeur,
-  // d'emplacement de A, de premier bloc et de fenêtre : jusqu'à cinq par jeu d'adresses à froid (Both,
-  // puis Second et None sur chaque emplacement), autant à chaud.
+  // Graphs per address set (input, output or flow, mask), area, encoder work, A's slot, first block and
+  // window: up to five per address set when cold (Both, then Second and None on each slot), as many when
+  // warm.
   static constexpr std::size_t kMaxGraphs = 64;
   FusedGraphs graphs_{kMaxGraphs, "RIFE fusionné"};
-  // L'encodage que le dernier appel mené jusqu'au bout a laissé dans la zone, et l'entrée qu'il a lue.
-  // Repris seulement si la zone est la même et qu'aucun autre moteur n'y a écrit depuis.
+  // The encoding that the last call carried through to the end left in the area, and the input it read.
+  // Reused only if the area is the same and no other engine has written there since.
   struct Kept {
     std::uintptr_t input = 0;
     const void* zone = nullptr;
     std::uint64_t generation = 0;
-    std::size_t offset = 0;  // scratch_offset_ de l'appel
+    std::size_t offset = 0;  // scratch_offset_ of the call
   };
   std::optional<Kept> kept_;
   Hint hint_ = Hint::None;
-  unsigned a_slot_ = 0;                     // l'emplacement de l'encodage de A gardé (kept_)
-  std::array<std::uint64_t, 3> encodes_{};  // appels par travail de l'encodeur (Encode), pour les tests
+  unsigned a_slot_ = 0;                     // the slot of A's kept encoding (kept_)
+  std::array<std::uint64_t, 3> encodes_{};  // calls per encoder work (Encode), for the tests
 };
 
 }  // namespace kirari::gpu::cuda

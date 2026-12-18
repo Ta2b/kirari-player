@@ -1,4 +1,4 @@
-// Les poids du SPAN lus dans son ONNX : refus des autres réseaux, rangement des poids.
+// The SPAN weights read from its ONNX: refusal of other networks, layout of the weights.
 #include "gpu/span_fp8/onnx_weights.h"
 
 #include <algorithm>
@@ -37,8 +37,8 @@ Node node(std::string op, std::vector<std::string> in, std::string out) {
       .name = op + out, .op_type = std::move(op), .inputs = std::move(in), .outputs = {std::move(out)}};
 }
 
-// Un SPAN aux poids réguliers (b8f64 par défaut ; b5f48 : channels 48, blocks 5), du graphe que les noyaux
-// supposent.
+// A SPAN with regular weights (b8f64 by default; b5f48: channels 48, blocks 5), of the graph the kernels
+// assume.
 Model synthetic_model(int channels = kChannels, int blocks = kBlocks) {
   Model model;
   auto& g = model.graph;
@@ -114,22 +114,22 @@ std::vector<std::byte> read_file(const char* path) {
 
 TEST_CASE("un SPAN b8f64 se range comme le paquet le veut", "[span_fp8][onnx]") {
   Model model = synthetic_model();
-  // conv_1 : poids (sortie 1, entrée 2, ligne 0, colonne 1) = 0,5 ; le paquet range
-  // [sortie][ligne][colonne][entrée] et complète les entrées à 16.
+  // conv_1: weight (output 1, input 2, row 0, column 1) = 0.5; the package stores
+  // [output][row][column][input] and pads the inputs to 16.
   model.graph.initializers[0].floats[((1 * 12 + 2) * 3 + 0) * 3 + 1] = 0.5F;
   model.graph.initializers[1].floats[5] = -1.5F;
   const auto package = package_from_onnx(model);
   REQUIRE(package);
   CHECK(package->first.weights.size() == std::size_t{64} * 9 * 16);
-  CHECK(package->first.weights[((1 * 3 + 0) * 3 + 1) * 16 + 2] == 0x3800);  // 0,5 en demi-précision
-  CHECK(package->first.weights[((1 * 3 + 0) * 3 + 1) * 16 + 12] == 0);      // canal de complément
+  CHECK(package->first.weights[((1 * 3 + 0) * 3 + 1) * 16 + 2] == 0x3800);  // 0.5 in half precision
+  CHECK(package->first.weights[((1 * 3 + 0) * 3 + 1) * 16 + 12] == 0);      // padding channel
   CHECK(package->first.weights[0] == 0x3400);                               // 0,25
   CHECK(package->first.bias[5] == -1.5F);
   CHECK(package->blocks[7].conv[2].weights.size() == std::size_t{64} * 9 * 64);
   CHECK(package->blocks[3].attention.weights.size() == std::size_t{64} * 64);
   CHECK(package->concat.weights.size() == std::size_t{64} * 256);
   CHECK(package->pixel.bias.size() == 48U);
-  // Le paquet qui en sort est valide pour parse() une fois ses échelles posées.
+  // The resulting package is valid for parse() once its scales are set.
   Package ready = *package;
   ready.scales.fill(0.05F);
   CHECK(parse(serialize(ready)));
@@ -144,7 +144,7 @@ TEST_CASE("A06-S3 : chaque tenseur d'un b5f48 va à sa place, sans échange ni t
     FAIL("tenseur absent : " << name);
     return model.graph.initializers[0];
   };
-  // Chaque poids a sa valeur, exacte en demi-précision : un échange de deux convolutions se voit.
+  // Each weight has its value, exact in half precision: a swap of two convolutions shows.
   const auto fill_of = [](int block, int conv) { return static_cast<float>(10 * block + conv) / 64.0F; };
   for (int k = 1; k <= 5; ++k) {
     int i = 0;
@@ -154,10 +154,10 @@ TEST_CASE("A06-S3 : chaque tenseur d'un b5f48 va à sa place, sans échange ni t
   }
   std::ranges::fill(find("conv_cat.weight").floats, fill_of(6, 0));
   std::ranges::fill(find("to_pixel.eval_conv.weight").floats, fill_of(6, 1));
-  // Un élément marqué par tenseur, hors diagonale : une transposition l'envoie ailleurs.
+  // One marked element per tensor, off the diagonal: a transposition sends it elsewhere.
   find("block_2.c2_r.eval_conv.weight").floats[((3 * 48 + 7) * 3 + 2) * 3 + 0] = 0.5F;
   find("block_4.att_conv.weight").floats[5 * 48 + 9] = 0.5F;
-  find("conv_cat.weight").floats[2 * 192 + 48 + 3] = 0.5F;  // groupe 1 (le dernier bloc), canal 3
+  find("conv_cat.weight").floats[2 * 192 + 48 + 3] = 0.5F;  // group 1 (the last block), channel 3
   find("to_pixel.eval_conv.weight").floats[((40 * 48 + 10) * 3 + 1) * 3 + 2] = 0.5F;
   find("block_3.c3_r.eval_conv.bias").floats[47] = -2.0F;
 
@@ -171,16 +171,16 @@ TEST_CASE("A06-S3 : chaque tenseur d'un b5f48 va à sa place, sans échange ni t
       INFO("bloc " << k + 1 << ", convolution " << i + 1);
       CHECK(block.conv[i].weights[0] == half(fill_of(static_cast<int>(k) + 1, static_cast<int>(i))));
       CHECK(block.conv[i].weights[47] != 0);
-      CHECK(block.conv[i].weights[48] == 0);  // entrées complétées de 48 à 64
+      CHECK(block.conv[i].weights[48] == 0);  // inputs padded from 48 to 64
     }
     CHECK(block.attention.weights[0] == half(fill_of(static_cast<int>(k) + 1, 3)));
   }
-  CHECK(package->blocks[0].conv[0].weights[std::size_t{50} * 9 * 64] == 0);  // sorties complétées
+  CHECK(package->blocks[0].conv[0].weights[std::size_t{50} * 9 * 64] == 0);  // outputs padded
   CHECK(package->blocks[1].conv[1].weights[((3 * 3 + 2) * 3 + 0) * 64 + 7] == 0x3800);
   CHECK(package->blocks[1].conv[1].weights[((7 * 3 + 2) * 3 + 0) * 64 + 3] == half(fill_of(2, 1)));
   CHECK(package->blocks[3].attention.weights[5 * 64 + 9] == 0x3800);
   CHECK(package->blocks[3].attention.weights[9 * 64 + 5] == half(fill_of(4, 3)));
-  // conv_cat : la colonne s·48 + j va en s·64 + j.
+  // conv_cat: column s·48 + j goes to s·64 + j.
   CHECK(package->concat.weights[0] == half(fill_of(6, 0)));
   CHECK(package->concat.weights[2 * 256 + 64 + 3] == 0x3800);
   CHECK(package->concat.weights[2 * 256 + 51] == 0);
@@ -240,7 +240,7 @@ TEST_CASE("le paquet ne remplace pas un bloc de calcul différent de SPAN", "[sp
   Model dilated = synthetic_model();
   for (Node& n : dilated.graph.nodes) {
     if (n.outputs[0] != "/block_2/c1_r/eval_conv/Conv_output_0") continue;
-    n.attributes[0].ints = {2, 2, 2, 2};  // la taille de la sortie reste identique
+    n.attributes[0].ints = {2, 2, 2, 2};  // the size of the output stays the same
     n.attributes.push_back({.name = "dilations", .type = AttributeType::Ints, .ints = {2, 2}});
   }
   const auto refused = package_from_onnx(dilated);
@@ -270,7 +270,7 @@ TEST_CASE("un SPAN à un seul bloc est refusé à la lecture, comme par les noya
 
 TEST_CASE("un SPAN b5f48 se range en 64 canaux remplis de zéros (3.2b)", "[span_fp8][onnx]") {
   Model model = synthetic_model(48, 5);
-  // conv_cat : chaque colonne porte son numéro, pour suivre où elle est rangée.
+  // conv_cat: each column carries its number, to follow where it is stored.
   for (Tensor& t : model.graph.initializers) {
     if (t.name != "conv_cat.weight") continue;
     for (std::size_t o = 0; o < 48; ++o)
@@ -288,7 +288,7 @@ TEST_CASE("un SPAN b5f48 se range en 64 canaux remplis de zéros (3.2b)", "[span
   CHECK(package->blocks[0].conv[0].bias[48] == 0.0F);
   CHECK(package->pixel.weights.size() == std::size_t{48} * 9 * 64);
   REQUIRE(package->concat.weights.size() == std::size_t{64} * 256);
-  // La colonne s·48 + j du modèle va en s·64 + j ; les colonnes ajoutées et les sorties ajoutées sont nulles.
+  // Column s·48 + j of the model goes to s·64 + j; the added columns and the added outputs are zero.
   const auto at = [&](std::size_t o, std::size_t i) {
     return kernels::ref::half_to_float(package->concat.weights[o * 256 + i]);
   };
@@ -299,12 +299,12 @@ TEST_CASE("un SPAN b5f48 se range en 64 canaux remplis de zéros (3.2b)", "[span
     CHECK(at(0, s * 64 + 63) == 0.0F);
   }
   CHECK(at(48, 0) == 0.0F);
-  // Une sortie de bloc 3×3 ajoutée (48 à 63) n'a que des poids nuls, une entrée ajoutée aussi.
+  // An added 3×3 block output (48 to 63) has only zero weights, and so does an added input.
   const std::vector<std::uint16_t>& w = package->blocks[2].conv[2].weights;
   CHECK(w[(48 * 9) * 64] == 0);
   CHECK(w[47] != 0);
   CHECK(w[48] == 0);
-  // Il se sérialise en version 2 et se relit à l'identique.
+  // It serializes as version 2 and reads back identically.
   Package ready = *package;
   ready.scales.fill(0.05F);
   const auto back = parse(serialize(ready));
@@ -322,7 +322,7 @@ TEST_CASE("le Concat de conv_cat doit avoir l'ordre des tranches des noyaux (3.2
   REQUIRE_FALSE(refused);
   CHECK(refused.error().detail.find("Concat de conv_cat") != std::string::npos);
 
-  // Une entrée lue à travers un Identity reste la même.
+  // An input read through an Identity stays the same.
   Model identity = synthetic_model();
   for (Node& n : identity.graph.nodes)
     if (n.op_type == "Concat") n.inputs[2] = "/block_1/Identity_output_0";
@@ -335,7 +335,7 @@ TEST_CASE("le Concat de conv_cat doit avoir l'ordre des tranches des noyaux (3.2
 }
 
 TEST_CASE("structure du SPAN b5f48, lue sur son ONNX", "[.span_b5f48][span_fp8][onnx]") {
-  // Étape 3.2a : ce que le b5f48 change (canaux, blocs, att_conv, entrées du Concat), imprimé pour le plan.
+  // What the b5f48 changes (channels, blocks, att_conv, Concat inputs), printed for the plan.
   const std::string path = KIRARI_SPAN_B5F48_MODEL;
   if (path.empty() || !std::filesystem::exists(path))
     SKIP("-DKIRARI_SPAN_B5F48_MODEL=… (SPAN b5f48 d'AnimeJaNai)");

@@ -1,8 +1,8 @@
-// Le SPAN entier en FP16, par des convolutions directes écrites à part des noyaux du réseau
-// (nets/span/net.h) : une sortie par fil, sommes en f32 dans l'ordre du filtre, chaque tenseur arrondi en
-// FP16 comme le réseau le range. La référence de la parité du SPAN FP16 natif (node_parity.h) et du mode
-// --reference de kirari_span_fp8_run. Lente : un outil de contrôle, pas un chemin du lecteur. Sans
-// std::expected ni <format> : nvcc ne les lit pas.
+// The integer SPAN in FP16, through direct convolutions written separately from the network's kernels
+// (nets/span/net.h): one output per thread, f32 sums in filter order, each tensor rounded to FP16 as the
+// network stores it. The parity reference of the native FP16 SPAN (node_parity.h) and of the --reference mode
+// of kirari_span_fp8_run. Slow: a checking tool, not a player path. Without std::expected or <format>: nvcc
+// does not read them.
 #pragma once
 
 #include <cstdint>
@@ -16,16 +16,16 @@ namespace kirari::gpu::cuda {
 
 class SpanFp8Reference {
  public:
-  // Envoie les poids (FP16) et réserve la zone de travail pour des images height × width, déjà jugées par
-  // span_fp8::size_refusal. Nul si l'envoi échoue.
+  // Uploads the weights (FP16) and reserves the work area for height × width frames, already judged by
+  // span_fp8::size_refusal. Null if the upload fails.
   static std::unique_ptr<SpanFp8Reference> create(const SpanFp8Weights& weights, int height, int width,
                                                   SpanFp8Status& status, std::string& error);
   ~SpanFp8Reference();
   SpanFp8Reference(const SpanFp8Reference&) = delete;
   SpanFp8Reference& operator=(const SpanFp8Reference&) = delete;
 
-  // Passe une image : input 3×H×W FP16 NCHW, output 3×2H×2W FP16 (adresses d'appareil). Synchrone sur
-  // stream. Faux si un lancement échoue, avec le motif dans error.
+  // Passes one frame: input 3×H×W FP16 NCHW, output 3×2H×2W FP16 (device addresses). Synchronous on stream.
+  // False if a launch fails, with the reason in error.
   bool run(cudaStream_t stream, const void* input, void* output, std::string& error);
 
  private:

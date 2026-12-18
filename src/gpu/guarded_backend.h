@@ -1,9 +1,9 @@
-// Mandataire posé par chaque bibliothèque de backend autour du backend qu'elle rend (P2.4) : toute
-// virtuelle de Backend et de KernelOps passe par un try, et une exception levée dans la bibliothèque
-// devient un refus nommé (VendorCallFailed, qui cite l'appel) avant de traverser la frontière du module.
-// Les appels qui ne rendent pas de refus rendent la valeur prudente (Unknown, nullopt, false, vide).
-// Les moteurs ne sont pas enveloppés, le backend reconnaissant les siens par dynamic_cast : leurs virtuelles
-// (noms, next_times_only, next_pair_follows) s'appellent sans ce filet.
+// Proxy that each backend library places around the backend it returns: every virtual of Backend and
+// KernelOps goes through a try, and an exception thrown in the library becomes a named refusal
+// (VendorCallFailed, which cites the call) before crossing the module boundary. Calls that do not return a
+// refusal return the cautious value (Unknown, nullopt, false, empty). The engines are not wrapped, since the
+// backend recognizes its own by dynamic_cast: their virtuals (names, next_times_only, next_pair_follows) are
+// called without this net.
 #pragma once
 
 #include <array>
@@ -30,17 +30,17 @@ inline constexpr bool kIsExpected = false;
 template <class T, class E>
 inline constexpr bool kIsExpected<std::expected<T, E>> = true;
 
-// L'exception en cours, au journal « backend ». Appelé dans un catch.
+// The current exception, to the "backend" log. Called in a catch.
 inline void log_exception(std::string_view where) noexcept {
   try {
     log_channel("backend")->error("{}", refusal_from_exception(RefusalCode::VendorCallFailed, where).detail);
-  } catch (...) {  // NOLINT(bugprone-empty-catch) : le journal lui-même a échoué, rien de plus à faire
+  } catch (...) {  // NOLINT(bugprone-empty-catch): the log itself failed, nothing more to do
   }
 }
 
-// fn(), ou le refus de l'exception si fn lève ; un résultat qui n'est pas un std::expected rend alors
-// sa valeur par défaut (nullopt, false, vide), et l'exception va au journal (C21-04) : des capacités vides
-// changent le palier de SPAN ou retirent le débandage fusionné, le rapport de problème doit pouvoir le dire.
+// fn(), or the exception's refusal if fn throws; a result that is not a std::expected then returns its
+// default value (nullopt, false, empty), and the exception goes to the log: empty capabilities change the
+// SPAN tier or remove the fused debanding, so the problem report must be able to say so.
 template <class Fn, class R = std::invoke_result_t<Fn>>
 R call(std::string_view where, Fn&& fn) noexcept {
   try {
@@ -55,8 +55,8 @@ R call(std::string_view where, Fn&& fn) noexcept {
   }
 }
 
-// Les appels sans retour (drain, use_lane, unmap_fences) : rien à rendre, mais l'exception va au journal au
-// lieu de se perdre (B21-07) ; une libération qui suit un drain ou un unmap_fences raté se lit alors.
+// The calls without a return value (drain, use_lane, unmap_fences): nothing to return, but the exception goes
+// to the log instead of being lost; a release that follows a failed drain or unmap_fences can then be read.
 template <class Fn>
 void call_void(std::string_view where, Fn&& fn) noexcept {
   try {
@@ -198,7 +198,7 @@ class GuardedKernelOps final : public KernelOps {
 
 class GuardedBackend final : public Backend {
  public:
-  // Les noyaux vivent autant que le backend : leur mandataire est fait une fois, ici.
+  // The kernels live as long as the backend: their proxy is made once, here.
   explicit GuardedBackend(std::unique_ptr<Backend> inner) : in_(std::move(inner)) {
     if (KernelOps* ops = in_->kernels(); ops != nullptr) kernels_ = std::make_unique<GuardedKernelOps>(ops);
   }

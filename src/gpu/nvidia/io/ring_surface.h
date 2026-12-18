@@ -1,5 +1,5 @@
-// Un emplacement de l'anneau vu des noyaux CUDA (étape 5.5b) : la surface et son empaquetage. Les noyaux
-// l'écrivent par store_ring (pixel_kernels.cuh), seule fonction d'écriture de l'anneau.
+// A ring slot as seen by the CUDA kernels: the surface and its packing. The kernels write it through
+// store_ring (pixel_kernels.cuh), the only write function of the ring.
 #pragma once
 
 #include <cstdint>
@@ -8,14 +8,14 @@
 namespace kirari::gpu::cuda {
 
 enum class RingPacking : std::uint32_t {
-  Rgba16,   // RGBA16 UNORM, 8 octets par pixel (kernels/spec/color.h, unorm16)
-  Rgb10a2,  // RGB10A2 UNORM, 4 octets par pixel (kernels/spec/ring_pack.h)
+  Rgba16,   // RGBA16 UNORM, 8 bytes per pixel (kernels/spec/color.h, unorm16)
+  Rgb10a2,  // RGB10A2 UNORM, 4 bytes per pixel (kernels/spec/ring_pack.h)
 };
 
 struct RingSurface {
-  cudaSurfaceObject_t object = 0;  // 0 : pas d'emplacement
+  cudaSurfaceObject_t object = 0;  // 0: no slot
   RingPacking packing = RingPacking::Rgba16;
-  bool dither = false;  // RGB10A2 seulement : tramage TPDF fixe par pixel
+  bool dither = false;  // RGB10A2 only: fixed TPDF dithering per pixel
 };
 
 }  // namespace kirari::gpu::cuda

@@ -1,13 +1,13 @@
-# Contrats de gpu : interface des backends et noyaux de la chaîne, sans GPU (conv_stream_test : le calendrier
-# de la forme en flux des convolutions natives, et le noyau rejoué sur l'hôte en FP16).
+# gpu contracts: backend interface and chain kernels, without a GPU (conv_stream_test: the schedule of the
+# streaming shape of the native convolutions, and the kernel replayed on the host in FP16).
 kirari_add_unit_tests(gpu
   SOURCES graph_book_test.cpp backend_test.cpp conv_stream_test.cpp cuda_fused_keys_test.cpp span_band_plan_test.cpp
     lanes_test.cpp gpu_profile_test.cpp guarded_relay_test.cpp fused_trial_refusal_test.cpp trial_bits_test.cpp
   DEPS kirari::media kirari::cuda_fused_keys kirari::kernels)
-# A21-04 : guarded_relay_test.cpp lit les en-têtes de la frontière.
+# guarded_relay_test.cpp reads the boundary headers.
 target_compile_definitions(kirari_gpu_tests PRIVATE KIRARI_GPU_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src/gpu")
 
-# P5.19 : l'empreinte des en-têtes de la frontière suit une virtuelle ajoutée, pas un commentaire.
+# The fingerprint of the boundary headers follows an added virtual, not a comment.
 add_test(NAME "gpu: l'empreinte de la frontière change avec une virtuelle, pas avec un commentaire"
          COMMAND ${CMAKE_COMMAND} -DSOURCE=${PROJECT_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/boundary_hash
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/boundary_hash_test.cmake)

@@ -1,9 +1,8 @@
-// Ce que partagent les moteurs fusionnés (RIFE, DistilDRBA) : leurs graphes CUDA, une chaîne de blocs de
-// convolution natifs et de noyaux de colle capturée en un seul graphe par jeu d'adresses, les tampons de leur
-// essai au chargement et les tenseurs de leurs étapes. Le registre est GraphBook, celui du SPAN natif :
-// mêmes captures bornées, même éviction des jeux d'adresses périmés, même guérison après une série
-// de rejeux réussis (un retour de veille ne coupe pas les graphes pour toute la séance), mêmes compteurs et
-// même notice.
+// What the fused engines (RIFE, DistilDRBA) share: their CUDA graphs, a chain of native convolution blocks
+// and glue kernels captured as a single graph per address set, the buffers of their test at load time and the
+// tensors of their stages. The registry is GraphBook, the native SPAN's: same bounded captures, same eviction
+// of stale address sets, same healing after a series of successful replays (a resume from sleep does not turn
+// the graphs off for the whole session), same counters and same notice.
 #pragma once
 
 #include <array>
@@ -22,13 +21,13 @@
 
 namespace kirari::gpu::cuda {
 
-// Un tenseur FP16 n × c × h × w à l'adresse handle + offset.
+// An FP16 tensor n × c × h × w at the address handle + offset.
 inline Tensor fused_tensor(std::uintptr_t handle, std::uint64_t offset, std::int64_t c, int h, int w,
                            std::int64_t n = 1) {
   return Tensor{.type = TensorType::F16, .shape = {.dims = {n, c, h, w}}, .handle = handle, .offset = offset};
 }
 
-// Les adresses de tensors en un mot de clé de graphe (FNV-1a 64 bits) ; 0 pour aucun tenseur.
+// The addresses of tensors as one graph key word (64-bit FNV-1a); 0 for no tensor.
 inline std::uintptr_t fused_key(std::span<const Tensor> tensors) {
   std::uint64_t h = tensors.empty() ? 0U : 14695981039346656037ULL;
   for (const Tensor& t : tensors)
@@ -36,7 +35,7 @@ inline std::uintptr_t fused_key(std::span<const Tensor> tensors) {
   return static_cast<std::uintptr_t>(h);
 }
 
-// Les tampons et le flux de l'essai au chargement, libérés quoi qu'il arrive.
+// The buffers and the stream of the test at load time, freed whatever happens.
 struct FusedScratch {
   std::array<void*, 3> buffers{};
   cudaStream_t stream = nullptr;
@@ -53,66 +52,66 @@ struct FusedScratch {
 
 class FusedGraphs {
  public:
-  // Les adresses d'entrée et de sortie (0 pour une place libre), la zone d'activation, sa génération, et
-  // un drapeau de variante (DistilDRBA : temps seul).
+  // The input and output addresses (0 for a free place), the activation area, its generation, and a variant
+  // flag (DistilDRBA: time only).
   using Key = std::array<std::uintptr_t, 7>;
   static constexpr int kCaptureAttempts = 3;
 
-  // who : le nom du moteur dans les refus et le journal (« RIFE fusionné »).
+  // who: the engine's name in refusals and in the log ("fused RIFE").
   FusedGraphs(std::size_t capacity, std::string who);
-  ~FusedGraphs();  // détruit les graphes ; les compteurs vont au journal du module
+  ~FusedGraphs();  // destroys the graphs; the counters go to the module log
   FusedGraphs(const FusedGraphs&) = delete;
   FusedGraphs& operator=(const FusedGraphs&) = delete;
 
-  // Oublie tous les graphes (zone changée, fin de l'essai au chargement) ; les séries d'échecs repartent de
-  // zéro (GraphBook::clear).
+  // Forgets all graphs (area changed, end of the test at load time); the failure series restart from zero
+  // (GraphBook::clear).
   void clear();
-  // La chaîne enfilée sur stream par run() : rejouée par le graphe de key, capturée au deuxième passage,
-  // ou lancée directement (premier passage, registre plein, graphes coupés). Une capture ou un rejeu refusés
-  // ne sont pas un refus : run() fait le travail en direct. Une erreur collante : contexte perdu.
+  // The chain queued on stream by run(): replayed by key's graph, captured on the second pass, or launched
+  // directly (first pass, registry full, graphs off). A refused capture or replay is not a refusal: run()
+  // does the work directly. A sticky error: context lost.
   template <typename Run>
   std::expected<void, Refusal> launch(cudaStream_t stream, const Key& key, Run&& run) {
     if (book_.skip()) return run();
     const GraphBook<Key>::Pick pick = book_.next(key);
     if (pick.step == GraphStep::Direct || pick.step == GraphStep::Overflow || pick.step == GraphStep::Warm)
-      return run();  // Warm : le premier lancement fait ses allocations hors capture
+      return run();  // Warm: the first launch makes its allocations outside the capture
     if (execs_.size() <= pick.index) execs_.resize(pick.index + 1, nullptr);
     if (pick.step == GraphStep::Capture) {
-      destroy(pick.index);  // un emplacement repris par un autre jeu d'adresses garde l'ancien graphe
+      destroy(pick.index);  // a slot taken over by another address set keeps the old graph
       cudaGraph_t captured = nullptr;
       std::expected<void, Refusal> queued;
       cudaError_t error = cudaStreamBeginCapture(stream, cudaStreamCaptureModeThreadLocal);
       if (error == cudaSuccess) {
         queued = run();
-        error = cudaStreamEndCapture(stream, &captured);  // termine aussi une capture invalidée
+        error = cudaStreamEndCapture(stream, &captured);  // also ends an invalidated capture
       }
       const std::expected<bool, Refusal> ready = instantiate(pick.index, error, captured, queued);
       if (!ready) return std::unexpected(ready.error());
-      if (!*ready) return run();  // capture refusée : rien n'a tourné, le lancement direct fait le travail
+      if (!*ready) return run();  // capture refused: nothing ran, the direct launch does the work
     }
     const std::expected<bool, Refusal> replayed = replay(stream, pick.index);
     if (!replayed) return std::unexpected(replayed.error());
     if (*replayed) return {};
-    return run();  // rejeu refusé : lancement direct, recapture au passage suivant
+    return run();  // replay refused: direct launch, recapture on the next pass
   }
 
-  // Le mot pour le journal du backend (graphes coupés, registre plein), une fois ; vide sinon.
+  // The word for the backend log (graphs off, registry full), once; empty otherwise.
   std::string take_notice() { return book_.take_notice(); }
   const GraphCounters& counters() const { return book_.counters(); }
 
  private:
   void destroy(std::size_t index);
-  // Le graphe capturé instancié dans execs_[index] : vrai ; faux si la capture est refusée (comptée par le
-  // registre, qui coupe les graphes après kCaptureAttempts refus de suite) ; un refus si l'erreur est
-  // collante. captured est détruit dans tous les cas.
+  // The captured graph instantiated in execs_[index]: true; false if the capture is refused (counted by the
+  // registry, which turns the graphs off after kCaptureAttempts refusals in a row); a refusal if the error is
+  // sticky. captured is destroyed in every case.
   std::expected<bool, Refusal> instantiate(std::size_t index, cudaError_t error, cudaGraph_t captured,
                                            const std::expected<void, Refusal>& queued);
-  // Le graphe de index rejoué : vrai ; faux sur un refus sans erreur collante (graphe détruit, compté) ; un
-  // refus si l'erreur est collante.
+  // The graph of index replayed: true; false on a refusal without a sticky error (graph destroyed, counted);
+  // a refusal if the error is sticky.
   std::expected<bool, Refusal> replay(cudaStream_t stream, std::size_t index);
 
   GraphBook<Key> book_;
-  std::vector<cudaGraphExec_t> execs_;  // les graphes, rangés par l'indice du registre
+  std::vector<cudaGraphExec_t> execs_;  // the graphs, stored by the registry index
   std::string who_;
 };
 

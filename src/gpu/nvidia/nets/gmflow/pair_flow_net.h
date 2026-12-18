@@ -1,4 +1,4 @@
-// GMFlow complet à la frontière du moteur « flot » de la paire native de GMFSS.
+// Complete GMFlow at the boundary of the "flow" engine of GMFSS's native pair.
 #pragma once
 
 #include <array>
@@ -15,35 +15,34 @@ namespace kirari::gpu::cuda {
 
 struct GmflowPairOutput {
   std::array<void*, 2> half;                      // deux images [3][h][w] FP16
-  std::array<void*, onnx::kGmfssPairFlows> flow;  // niveau 1/2/3, puis sens inverse, deux plans FP16
-  void* metric = nullptr;                         // 14 plans FP16 à la taille de la fusion
+  std::array<void*, onnx::kGmfssPairFlows> flow;  // level 1/2/3, then reverse direction, two FP16 planes
+  void* metric = nullptr;                         // 14 FP16 planes at the size of the fusion
 };
 
 class GmflowPairFlowNet {
  public:
   virtual ~GmflowPairFlowNet() = default;
-  // flow_height × flow_width : la taille où GMFlow estime le mouvement, multiples de 32 au plus la fusion ;
-  // 0 : la fusion.
+  // flow_height × flow_width: the size where GMFlow estimates the motion, multiples of 32 at most the fusion;
+  // 0: the fusion.
   static std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> create(std::span<const std::byte> pair,
                                                                            int height, int width,
                                                                            bool fast = false,
                                                                            int flow_height = 0,
                                                                            int flow_width = 0);
-  // L'état hôte d'un appel : les caractéristiques de A reprises de l'appel précédent, et la moitié de leur
-  // tampon où elles sont. Ce que record enfile n'en dépend que par lui : un graphe capturé le met dans sa
-  // clé.
+  // The host state of a call: A's features taken from the previous call, and the half of their buffer where
+  // they are. What record queues depends on it only through it: a captured graph puts it in its key.
   struct State {
     bool reuse_left = false;
     bool swapped = false;
   };
-  // follows : A est exactement la même source que B du dernier appel.
+  // follows: A is exactly the same source as B of the last call.
   virtual State state(cudaStream_t stream, bool follows) const = 0;
-  // Les deux images pleines [2][3][2h][2w] FP16, dans l'état s, sans toucher à l'état.
+  // The two full frames [2][3][2h][2w] FP16, in state s, without touching the state.
   virtual cudaError_t record(cudaStream_t stream, const void* frames, const GmflowPairOutput& out,
                              State s) const = 0;
-  // L'état après un appel dans l'état s, enfilé ou rejoué par un graphe : ok, le travail a été enfilé.
+  // The state after a call in state s, queued or replayed by a graph: ok, the work was queued.
   virtual void commit(cudaStream_t stream, State s, bool ok) const = 0;
-  // Un appel entier. Une instance par voie.
+  // A whole call. One instance per lane.
   cudaError_t run(cudaStream_t stream, const void* frames, const GmflowPairOutput& out,
                   bool follows = false) const {
     const State s = state(stream, follows);

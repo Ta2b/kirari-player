@@ -1,5 +1,5 @@
-// Le warp CUDA, côté hôte : le warp générique de la bibliothèque, puis le warp final et le mélange de deux
-// images. Les noyaux et les prises : warp.cu, warp.cuh.
+// The CUDA warp, host side: the library's generic warp, then the final warp and the blend of two frames. The
+// kernels and the taps: warp.cu, warp.cuh.
 #pragma once
 
 #include <cstddef>
@@ -9,19 +9,18 @@
 
 namespace kirari::gpu::cuda {
 
-// --- Warp générique (bibliothèque) ---
+// --- Generic warp (library) ---
 //
-// Bibliothèque de warp CUDA, côté hôte (lot E, docs/engines.md) : le warp générique d'une image par un flot
-// de n'importe quelle source et à n'importe quelle échelle, avec masque de confiance facultatif. Les noyaux
-// spécialisés (la colle de RIFE fusionné) prennent directement les briques de warp.cuh ; ce point
-// d'entrée sert les clients qui n'ont pas besoin d'un noyau à eux : TemporalFix (lot B, étape 2), la
-// composition par calques, le décalage des tuiles, le banc du flot NVOF.
+// CUDA warp library, host side: the generic warp of a frame by a flow from any source and at any scale, with
+// an optional confidence mask. The specialized kernels (the glue of fused RIFE) take the bricks of warp.cuh
+// directly; this entry point serves the clients that do not need a kernel of their own: TemporalFix,
+// composition by layers, tile shifting, the NVOF flow bench.
 
-// Un flot. Soit un tenseur FP16 (dx, dy aux canaux channel et channel + 1) de height × width points, rangé en
-// plans (pitch 0) ou par point (pitch canaux), agrandi d'un facteur scale jusqu'à l'image en bilinéaire
-// demi-pixel (le Resize de RIFE) et multiplié par gain : la sortie d'un bloc de RIFE (gain = scale), un flot
-// NVOF en grille 4 (scale 4, gain 1 : déjà en pixels de l'image), un flot vers un autre instant (gain t).
-// Soit, planes nul, un mouvement affine évalué au pixel (caméra) :
+// A flow. Either an FP16 tensor (dx, dy at channels channel and channel + 1) of height × width points, stored
+// in planes (pitch 0) or per point (pitch channels), upscaled by a factor scale up to the frame in half-pixel
+// bilinear (RIFE's Resize) and multiplied by gain: the output of a RIFE block (gain = scale), an NVOF flow on
+// a grid of 4 (scale 4, gain 1: already in frame pixels), a flow to another instant (gain t). Or, planes
+// null, an affine motion evaluated at the pixel (camera):
 //   dx = affine[0] + affine[1] x + affine[2] y,  dy = affine[3] + affine[4] x + affine[5] y.
 struct WarpFlow {
   const void* planes = nullptr;
@@ -31,45 +30,44 @@ struct WarpFlow {
   int channel = 0;
   int scale = 1;
   float gain = 1.0F;
-  float affine[6] = {};  // NOLINT(modernize-avoid-c-arrays) : passé tel quel au noyau
+  float affine[6] = {};  // NOLINT(modernize-avoid-c-arrays): passed as is to the kernel
 };
 
 struct WarpPlanesParams {
   const void* image = nullptr;  // channels plans FP16 height × width
-  int channels = 0;             // 1 à 16
+  int channels = 0;             // 1 to 16
   int height = 0;
   int width = 0;
-  // La fenêtre lisible de l'image (sans la bordure d'un tenseur rempli) ; vide : l'image entière.
+  // The readable window of the frame (without the border of a filled tensor); empty: the whole frame.
   int window_left = 0;
   int window_top = 0;
   int window_width = 0;
   int window_height = 0;
   WarpFlow flow;
-  // Confiance (facultative) : un plan FP16 sur la grille du flot tensoriel (même taille, même échelle), lu
-  // comme lui et borné à [0, 1]. Avec fallback (channels plans de la taille de l'image, par exemple l'image
-  // non déplacée), la sortie est c · warp + (1 − c) · fallback au point lu ; confidence_out, s'il est donné,
-  // reçoit c à la taille de la sortie.
+  // Confidence (optional): an FP16 plane on the grid of the tensor flow (same size, same scale), read like it
+  // and clamped to [0, 1]. With fallback (channels planes of the frame's size, for example the undisplaced
+  // frame), the output is c · warp + (1 − c) · fallback at the point read; confidence_out, if given, receives
+  // c at the output size.
   const void* confidence = nullptr;
   const void* fallback = nullptr;
   void* confidence_out = nullptr;
-  int cubic = 0;   // 1 : Catmull-Rom borné (kernels::RifeWarp), sinon bilinéaire
-  int reduce = 1;  // d : sortie (height / d) × (width / d), moyenne des 2 × 2 points d x + d/2 − 1 + {0, 1}
+  int cubic = 0;   // 1: clamped Catmull-Rom (kernels::RifeWarp), bilinear otherwise
+  int reduce = 1;  // d: output (height / d) × (width / d), mean of the 2 × 2 points d x + d/2 − 1 + {0, 1}
   void* out = nullptr;
-  int out_pitch = 0;  // 0 : plans ; sinon canaux par pixel (au moins channels)
+  int out_pitch = 0;  // 0: planes; otherwise channels per pixel (at least channels)
 };
 
-// cudaErrorInvalidValue, sans rien lancer : forme vide ou hors bornes (1 à 16 plans, d = 1 ou pair, sortie
-// non vide, out_pitch ≥ channels), fenêtre hors de l'image, flot tensoriel sans grille ou dont dx, dy sortent
-// du pas, confiance sur un flot affine.
+// cudaErrorInvalidValue, without launching anything: empty or out-of-bounds shape (1 to 16 planes, d = 1 or
+// even, non-empty output, out_pitch ≥ channels), window outside the frame, tensor flow without a grid or
+// whose dx, dy go beyond the pitch, confidence on an affine flow.
 cudaError_t launch_warp_planes(const WarpPlanesParams& params, cudaStream_t stream);
 
-// --- Warp final et mélange ---
+// --- Final warp and blend ---
 //
-// Noyaux CUDA du warp arrière par flot et du mélange de deux images (kernels/spec/warp.h,
-// référence kernels/ref/warp.cpp) : le mouvement sorti par la variante « mouvement » de RIFE
-// (flot 1 × 4, masque 1 × 1, plans remplis de rife_geometry, fenêtre de l'image dedans) déforme
-// deux images RGB FP16 de la taille de sortie, égale ou plus grande que la fenêtre (mouvement
-// estimé à 720p, images à 1080p).
+// CUDA kernels of the backward warp by flow and of the blend of two frames (kernels/spec/warp.h, reference
+// kernels/ref/warp.cpp): the motion output by RIFE's "motion" variant (1 × 4 flow, 1 × 1 mask, planes filled
+// by rife_geometry, frame window inside) warps two FP16 RGB frames of the output size, equal to or larger
+// than the window (motion estimated at 720p, frames at 1080p).
 
 struct WarpBlendParams {
   const void* a = nullptr;  // 1 × 3 × height × width, FP16
@@ -80,51 +78,50 @@ struct WarpBlendParams {
   const void* mask = nullptr;  // 1 × 1 × plane_height × plane_width, FP16
   int plane_width = 0;
   int plane_height = 0;
-  int window_x = 0;  // l'image dans les plans du mouvement
+  int window_x = 0;  // the frame within the motion planes
   int window_y = 0;
   int window_width = 0;
   int window_height = 0;
-  float time = 0.5F;         // instant de la sortie
-  bool cubic = false;        // images lues en Catmull-Rom (kernels::RifeWarp), sinon en bilinéaire
-  bool from_middle = false;  // mouvement estimé au milieu, sortie à time (loi de mélange ajustée)
-  // L'instant du flot lu, que suit le mouvement d'ensemble (kernels/spec/warp_pan.h) : 0,5 (le milieu), ou
-  // time quand le flot est celui de time hors from_middle (DistilDRBA, RIFE direct). Calculé par l'hôte : le
-  // noyau filtré en Catmull-Rom tient alors ses registres sans déborder (sm_120, --warn-on-spills).
+  float time = 0.5F;         // instant of the output
+  bool cubic = false;        // frames read in Catmull-Rom (kernels::RifeWarp), bilinear otherwise
+  bool from_middle = false;  // motion estimated in the middle, output at time (adjusted blend law)
+  // The instant of the flow read, which the global motion follows (kernels/spec/warp_pan.h): 0.5 (the
+  // middle), or time when the flow is that of time outside from_middle (DistilDRBA, direct RIFE). Computed by
+  // the host: the Catmull-Rom filtered kernel then keeps its registers without spilling (sm_120,
+  // --warn-on-spills).
   float pan_time = 0.5F;
-  // Garder les poses (kernels/spec/poses.h, avec from_middle) : l'instant de chaque pixel réglé
-  // d'après le mouvement de la paire précédente, mêmes plans et même fenêtre que flow ;
-  // previous_flow nul : la paire précédente était tenue.
+  // Keep poses (kernels/spec/poses.h, with from_middle): the instant of each pixel set from the motion of the
+  // previous pair, same planes and same window as flow; previous_flow null: the previous pair was held.
   bool keep_poses = false;
-  // Mouvement d'ensemble (kernels/spec/warp_pan.h) : l'estimation de la paire (dx, dy, sûre), écrite par
-  // launch_pan_global sur la même file ; nul : flot de RIFE tel quel. Ignoré quand keep_poses.
+  // Global motion (kernels/spec/warp_pan.h): the estimate of the pair (dx, dy, reliable), written by
+  // launch_pan_global on the same queue; null: RIFE's flow as is. Ignored when keep_poses.
   const float* pan = nullptr;
   const void* previous_flow = nullptr;
-  // Non nul avec keep_poses : l'instant réglé de chaque point du mouvement (window_width × window_height,
-  // float), calculé une fois par launch_pose_field à la résolution du flot, que le warp lit en bilinéaire au
-  // lieu de refaire pose_time_at à chaque pixel de la sortie (essai « instant des poses au flot »,
-  // kTrialPoseField). Change l'image : l'instant est interpolé entre les points du flot.
+  // Not null with keep_poses: the set instant of each point of the motion (window_width × window_height,
+  // float), computed once by launch_pose_field at the flow's resolution, which the warp reads bilinearly
+  // instead of redoing pose_time_at at each output pixel (trial "pose instant at the flow", kTrialPoseField).
+  // Changes the image: the instant is interpolated between the flow's points.
   const float* pose_field = nullptr;
   void* out = nullptr;  // 1 × 3 × height × width, FP16
-  // Non nul : la sortie va dans ce slot RGBA16 UNORM du ring (width × height), au code que
-  // write_rgba16 écrirait de out, et out n'est pas écrit.
-  RingSurface surface{};  // emplacement de l'anneau (ring_surface.h) ; object 0 : aucun
+  // Not null: the output goes into this RGBA16 UNORM slot of the ring (width × height), at the code
+  // write_rgba16 would write from out, and out is not written.
+  RingSurface surface{};  // ring slot (ring_surface.h); object 0: none
 };
 
 cudaError_t launch_warp_blend(const WarpBlendParams& params, cudaStream_t stream);
-// L'instant réglé des poses à chaque point de la fenêtre du mouvement (pose_field de params, ignoré ici),
-// dans out (window_width × window_height float). params.keep_poses et from_middle attendus.
+// The set pose instant at each point of the motion window (pose_field of params, ignored here), into out
+// (window_width × window_height float). params.keep_poses and from_middle expected.
 cudaError_t launch_pose_field(const WarpBlendParams& params, float* out, cudaStream_t stream);
-// Ces deux lanceurs partagent la même file. Le tampon intercalé est aligné sur 8 octets.
+// These two launchers share the same queue. The interleaved buffer is 8-byte aligned.
 cudaError_t launch_pack_warp_rgb(const void* src, void* dst, std::size_t pixels, cudaStream_t stream);
 cudaError_t launch_warp_blend_packed(const WarpBlendParams& params, cudaStream_t stream);
 
-// Mouvement d'ensemble de la paire (a et b de params, kernels/spec/warp_pan.h) dans out[0..2] : dx, dy et
-// 1 si l'estimation est sûre, 0 sinon. Un seul bloc ; pan de params n'est pas lu.
+// Global motion of the pair (a and b of params, kernels/spec/warp_pan.h) into out[0..2]: dx, dy and 1 if the
+// estimate is reliable, 0 otherwise. A single block; pan of params is not read.
 cudaError_t launch_pan_global(const WarpBlendParams& params, float* out, cudaStream_t stream);
 
-// Plus grand |déplacement| des 4 plans de flot dans la fenêtre, en pixels de la fenêtre, écrit en
-// bits de float dans *result (remis à zéro par l'appelant ; les valeurs positives se comparent
-// comme des entiers).
+// Largest |displacement| of the 4 flow planes within the window, in window pixels, written as float bits into
+// *result (reset by the caller; positive values compare like integers).
 struct FlowMaxParams {
   const void* flow = nullptr;
   int plane_width = 0;

@@ -1,16 +1,15 @@
-// Le SPAN d'un paquet « .span8 » calculé en f32 sur le processeur : un calcul écrit à part des noyaux,
-// contre lequel le backend juge, au chargement, ce que les noyaux natifs rendent sur la carte (SpanFp8Engine,
-// essai au chargement). Il sert surtout aux architectures où les noyaux n'ont jamais tourné devant nous (RTX
-// 50 : docs/engines.md, SPAN FP16 natif).
+// The SPAN of a ".span8" package computed in f32 on the CPU: a computation written separately from the
+// kernels, against which the backend judges, at load time, what the native kernels return on the card
+// (SpanFp8Engine, test at load time). It mostly serves the architectures where the kernels have never run in
+// front of us (RTX 50: docs/engines.md, native FP16 SPAN).
 //
-// Le graphe est celui du SPAN « unshuffle » d'AnimeJaNai (onnx_weights.h) : dégroupage 2×2 (canal
-// c·4 + dy·2 + dx), conv_1 (3×3), blocs (c1, Relu, c2, Relu, c3 ; sortie (x + c3)·tanh(att(c3))),
-// concaténation de la sortie de conv_1, de celle du dernier bloc, de celle du premier et du premier Relu du
-// dernier bloc, conv_cat (1×1), to_pixel (3×3), DepthToSpace(4, CRD). Remplissage nul au bord de chaque
-// convolution, comme l'ONNX. Les canaux réels du paquet (real_channels) seulement : les 16 de complément d'un
-// b5f48 sont nuls.
+// The graph is that of AnimeJaNai's "unshuffle" SPAN (onnx_weights.h): 2×2 unshuffle (channel c·4 + dy·2 +
+// dx), conv_1 (3×3), blocks (c1, Relu, c2, Relu, c3; output (x + c3)·tanh(att(c3))), concatenation of the
+// output of conv_1, of the last block, of the first block and of the first Relu of the last block, conv_cat
+// (1×1), to_pixel (3×3), DepthToSpace(4, CRD). Zero padding at the edge of each convolution, like the ONNX.
+// The package's real channels (real_channels) only: the 16 padding channels of a b5f48 are zero.
 //
-// Lent (une boucle simple) : quelques dizaines de milliers de pixels d'entrée, pas une image entière.
+// Slow (a plain loop): a few tens of thousands of input pixels, not a whole frame.
 #pragma once
 
 #include <span>
@@ -20,14 +19,14 @@
 
 namespace kirari::gpu::span_fp8 {
 
-// Les échelles et le drapeau FP8 du paquet sont ignorés : les poids FP16 tels quels, calcul en f32.
-// rgb : 3 plans de height × width (hauteur et largeur paires), dans [0, 1] en pratique. Rend 3 plans de
-// 2·height × 2·width ; vide si la taille ne va pas (impaire, nulle, ou rgb de la mauvaise longueur).
+// The package's scales and FP8 flag are ignored: the FP16 weights as they are, computed in f32. rgb: 3 planes
+// of height × width (even height and width), in [0, 1] in practice. Returns 3 planes of 2·height × 2·width;
+// empty if the size does not fit (odd, zero, or rgb of the wrong length).
 std::vector<float> forward(const Package& package, std::span<const float> rgb, int height, int width);
 
-// Pixels de sortie, depuis le haut et la gauche, qu'une découpe height × width de l'image calcule comme
-// l'image entière : au-delà, le remplissage nul du bord droit et du bas de la découpe s'y fait sentir. Une
-// convolution 3×3 au demi-plan de travail mange une ligne : conv_1, trois par bloc, to_pixel.
+// Output pixels, from the top and the left, that a height × width crop of the frame computes like the whole
+// frame: beyond that, the zero padding of the right and bottom edges of the crop makes itself felt. A 3×3
+// convolution at the working half plane eats one row: conv_1, three per block, to_pixel.
 int exact_side(int side, int blocks);
 
 }  // namespace kirari::gpu::span_fp8

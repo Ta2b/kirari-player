@@ -1,6 +1,6 @@
-// Le SPAN f32 du processeur (forward.h), juge des noyaux natifs au chargement : un paquet construit pour
-// rendre l'agrandissement au plus proche, et (test caché [.span_b5f48]) l'accord avec l'interpréteur de l'IR
-// sur le vrai b5f48.
+// The CPU f32 SPAN (forward.h), judge of the native kernels at load time: a package built to return the
+// nearest-neighbour upscale, and (hidden test [.span_b5f48]) the agreement with the IR interpreter on the
+// real b5f48.
 #include "gpu/span_fp8/forward.h"
 
 #include <algorithm>
@@ -26,9 +26,9 @@ Conv zero_conv(int outs, int taps, int inputs) {
               .bias = std::vector<float>(static_cast<std::size_t>(outs), 0.0F)};
 }
 
-// conv_1 recopie les 12 canaux dégroupés (position centrale), chaque bloc rend son entrée (c3 nul,
-// tanh(20) = 1 à l'arrondi f32), conv_cat garde la sortie de conv_1 et to_pixel envoie au canal
-// c·16 + by·4 + bx le canal dégroupé c·4 + (by/2)·2 + bx/2 : l'image doublée au plus proche.
+// conv_1 copies the 12 unshuffled channels (central position), each block returns its input (c3 zero,
+// tanh(20) = 1 at f32 rounding), conv_cat keeps the output of conv_1 and to_pixel sends to channel c·16 +
+// by·4 + bx the unshuffled channel c·4 + (by/2)·2 + bx/2: the frame doubled by nearest neighbour.
 Package nearest_package(int channels, int blocks) {
   constexpr std::uint16_t kOne = 0x3C00;
   constexpr int kCentre = 4;
@@ -94,13 +94,13 @@ TEST_CASE("le SPAN du processeur refuse une taille impaire ou une entrée de la 
 }
 
 TEST_CASE("pixels de sortie qu'une découpe calcule comme l'image entière", "[span_fp8]") {
-  CHECK(exact_side(64, 5) == 60);  // 32 au demi-plan, moins 2 + 15 lignes mangées, fois 4
+  CHECK(exact_side(64, 5) == 60);  // 32 at the half plane, minus 2 + 15 rows eaten, times 4
   CHECK(exact_side(64, 8) == 24);
   CHECK(exact_side(32, 8) == 0);
 }
 
 TEST_CASE("une découpe rend le coin de l'image entière sur exact_side pixels", "[span_fp8]") {
-  // Poids pseudo-aléatoires à toutes les positions des filtres : chaque convolution étale vraiment.
+  // Pseudo-random weights at every filter position: each convolution really spreads.
   Package p = nearest_package(48, 2);
   std::uint32_t seed = 12345U;
   const auto noise = [&seed](Conv& conv) {
@@ -118,7 +118,7 @@ TEST_CASE("une découpe rend le coin de l'image entière sur exact_side pixels",
   noise(p.pixel);
   constexpr int kSide = 32, kH = 40, kW = 48;
   const int exact = exact_side(kSide, 2);
-  REQUIRE(exact == 32);  // 16 au demi-plan, moins 2 + 6 lignes mangées, fois 4
+  REQUIRE(exact == 32);  // 16 at the half plane, minus 2 + 6 rows eaten, times 4
   const std::vector<float> whole = pattern(kH, kW);
   std::vector<float> crop(std::size_t{3} * kSide * kSide);
   for (int c = 0; c < 3; ++c)
@@ -137,7 +137,7 @@ TEST_CASE("une découpe rend le coin de l'image entière sur exact_side pixels",
         worst = std::max(worst, d);
       }
   CHECK(inside == 0.0F);
-  CHECK(beyond > 0.0F);  // au-delà, le bord de la découpe se voit
+  CHECK(beyond > 0.0F);  // beyond that, the crop's edge shows
 }
 
 TEST_CASE("le SPAN du processeur rend ce que l'interpréteur de l'IR rend du vrai b5f48",
@@ -161,7 +161,7 @@ TEST_CASE("le SPAN du processeur rend ce que l'interpréteur de l'IR rend du vra
   float worst = 0.0F;
   for (std::size_t i = 0; i < mine.size(); ++i) worst = std::max(worst, std::abs(mine[i] - theirs[i]));
   WARN("écart maximal au b5f48 : " << worst);
-  CHECK(worst < 1e-5F);  // 4,1e-6 mesuré sur processeur (Debug, GCC)
+  CHECK(worst < 1e-5F);  // 4.1e-6 measured on the CPU (Debug, GCC)
 }
 
 }  // namespace kirari::gpu::span_fp8

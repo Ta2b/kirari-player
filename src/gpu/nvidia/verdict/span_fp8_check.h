@@ -1,8 +1,8 @@
-// Le SPAN FP16 natif jugé sur la carte au chargement (docs/engines.md) : ses noyaux sont aussi compilés
-// pour les RTX 50 sans y avoir jamais tourné devant nous. Une image d'essai passe par le réseau chargé ; le
-// coin haut-gauche de sa sortie se compare au SPAN f32 du processeur (span_fp8::forward), un calcul écrit à
-// part, sur la même découpe. Sous kNativeCheckDb, le chargement est refusé et le lecteur passe à la variante
-// de SPAN suivante (load_span, app/play/live/chain_setup.cpp).
+// The native FP16 SPAN judged on the card at load time (docs/engines.md): its kernels are also compiled for
+// the RTX 50 without ever having run there in front of us. A test frame goes through the loaded network; the
+// top-left corner of its output is compared with the CPU f32 SPAN (span_fp8::forward), a computation written
+// separately, on the same crop. Below kNativeCheckDb, loading is refused and the player moves to the next
+// SPAN variant (load_span, app/play/live/chain_setup.cpp).
 #pragma once
 
 #include <expected>
@@ -14,21 +14,20 @@
 
 namespace kirari::gpu::cuda {
 
-// La référence FP16 des noyaux colle au FP32 à 78,8 dB (docs/engines.md) ; le réseau FP8 se tient
-// vers 50 dB. Les noyaux natifs somment en f16, comme TensorRT FP16 : attendus entre les deux (l'arrondi
-// d'une somme f16 est bien plus fin que celui de l'E4M3), à vérifier au premier banc (--compare). Des noyaux
-// faux sur une architecture tombent bien plus bas.
+// The FP16 reference of the kernels matches FP32 at 78.8 dB (docs/engines.md); the FP8 network stays around
+// 50 dB. The native kernels sum in f16, like TensorRT FP16: expected between the two (the rounding of an f16
+// sum is much finer than that of E4M3), to check at the first bench (--compare). Wrong kernels on an
+// architecture fall much lower.
 inline constexpr double kNativeCheckDb = 50.0;
-// Côté de la découpe d'entrée jugée : 64 pixels, un demi-plan de 32 dont un b5f48 garde 15 lignes exactes.
+// Side of the judged input crop: 64 pixels, a half plane of 32 of which a b5f48 keeps 15 exact rows.
 inline constexpr int kNativeCheckSide = 64;
 
-// L'image d'essai au pixel (x, y) du plan c, avant l'arrondi FP16 : rampes, ondes et marches, dans [0, 1].
+// The test frame at pixel (x, y) of plane c, before FP16 rounding: ramps, waves and steps, in [0, 1].
 float native_check_pattern(int c, int y, int x);
 
-// net est créé pour height × width, sa zone liée. Rend le PSNR (crête 1) de la sortie de la carte contre le
-// calcul du processeur, nullopt si l'image est trop petite pour qu'une découpe en garde un pixel exact ;
-// refus VendorCallFailed si un appel CUDA échoue, ou si la sortie s'écarte (sous kNativeCheckDb, ou non
-// finie).
+// net is created for height × width, its area bound. Returns the PSNR (peak 1) of the card's output against
+// the CPU computation, nullopt if the frame is too small for a crop to keep an exact pixel; refusal
+// VendorCallFailed if a CUDA call fails, or if the output differs (below kNativeCheckDb, or not finite).
 std::expected<std::optional<double>, Refusal> check_native(SpanFp8Net& net, const span_fp8::Package& package,
                                                            int height, int width);
 

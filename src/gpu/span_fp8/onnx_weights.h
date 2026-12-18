@@ -1,5 +1,5 @@
-// Les poids du SPAN lus dans son ONNX, rangés comme le paquet « .span8 » les veut, sur le lecteur ONNX du
-// module lower. Sans GPU ; les échelles d'activation restent à 1.
+// The SPAN weights read from its ONNX, stored as the ".span8" package wants them, with the ONNX reader of the
+// lower module. Without a GPU; the activation scales stay at 1.
 #pragma once
 
 #include <expected>
@@ -12,14 +12,14 @@
 
 namespace kirari::gpu::span_fp8 {
 
-// Le graphe d'un SPAN « unshuffle » d'AnimeJaNai : noms et formes des poids, les 1 + 3·blocs tenseurs que les
-// noyaux quantifient, le dégroupage 2×2 et DepthToSpace(4) du modèle. Le b8f64 (8 blocs de 64 canaux) et le
-// b5f48 (5 blocs de 48 canaux réels, rangés en 64) se prennent ; un autre graphe est refusé
-// (FormatUnsupported), avec le motif.
-// Les échelles du paquet rendu valent 1 : à remplacer par celles de la calibration.
+// The graph of an AnimeJaNai "unshuffle" SPAN: names and shapes of the weights, the 1 + 3·blocks tensors the
+// kernels quantize, the model's 2×2 unshuffle and DepthToSpace(4). The b8f64 (8 blocks of 64 channels) and
+// the b5f48 (5 blocks of 48 real channels, stored in 64) are taken; any other graph is refused
+// (FormatUnsupported), with the reason. The scales of the returned package are 1: to be replaced by those of
+// the calibration.
 std::expected<Package, Refusal> package_from_onnx(const lower::onnx::Model& model);
 
-// read_onnx puis package_from_onnx. Refus FileUnreadable si le fichier ne se lit pas.
+// read_onnx then package_from_onnx. Refusal FileUnreadable if the file cannot be read.
 std::expected<Package, Refusal> package_from_onnx_file(const std::filesystem::path& path);
 
 }  // namespace kirari::gpu::span_fp8

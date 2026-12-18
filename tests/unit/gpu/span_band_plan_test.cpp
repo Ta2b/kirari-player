@@ -1,7 +1,7 @@
-// Le calendrier des bandes du SPAN FP16 natif (nets/span/band_plan.h), sans CUDA : les vagues de
-// NativeBody::wave (nets/span/native16.cu) rejouées ligne par ligne, avec ce que chaque couche lit (son halo,
-// la tuile verticale alignée à 4 lignes, le résiduel de la porte, les quatre tranches de conv_cat). Chaque
-// ligne lue doit venir de la couche attendue, à cette image.
+// The band schedule of the native FP16 SPAN (nets/span/band_plan.h), without CUDA: the waves of
+// NativeBody::wave (nets/span/native16.cu) replayed row by row, with what each layer reads (its halo, the
+// vertical tile aligned to 4 rows, the gate's residual, the four slices of conv_cat). Each row read must come
+// from the expected layer, at this frame.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -20,10 +20,10 @@ enum Tensor : std::size_t { kS0, kK1, kX0, kX1, kT1, kT2, kTensors };
 
 struct Shape {
   int fh = 0;
-  int band = 0;    // 0 : une seule vague
-  int blocks = 8;  // 2 à 8
+  int band = 0;    // 0: a single wave
+  int blocks = 8;  // 2 to 8
   bool vertical = false;
-  bool fused = false;  // dernière porte et conv_cat dans le même noyau
+  bool fused = false;  // last gate and conv_cat in the same kernel
 };
 
 class Rig {
@@ -49,7 +49,7 @@ class Rig {
  private:
   int cat_layer() const { return 3 * s_.blocks + 1; }
 
-  // Ce qu'une 3 × 3 lit de son entrée pour sortir rows : la tuile verticale part de la ligne alignée à 4.
+  // What a 3 × 3 reads from its input to output rows: the vertical tile starts from the row aligned to 4.
   Rows halo(Rows rows) const {
     const int from = s_.vertical ? (rows.from & ~3) - 1 : rows.from - 1;
     return Rows{from, rows.to + 1};
@@ -72,7 +72,7 @@ class Rig {
     }
   }
 
-  // Le miroir de NativeBody::wave : mêmes fronts, dans le même ordre.
+  // The mirror of NativeBody::wave: same fronts, in the same order.
   void wave(Front& front) {
     const int quantum = s_.vertical ? 2 : 1;
     const int last = s_.blocks - 1;
@@ -136,8 +136,8 @@ TEST_CASE("Bandes du SPAN : chaque ligne lue vient de la couche attendue", "[gpu
   CHECK(rig.failures() == 0);
 }
 
-// Une couche déjà plus loin que ce que la vague lui permet ne recule pas : ses lignes restent faites, et la
-// suivante part de là.
+// A layer already further than the wave allows does not go back: its rows stay done, and the next one starts
+// from there.
 TEST_CASE("Bandes du SPAN : le front ne recule jamais", "[gpu][span]") {
   std::array<int, 2> done{10, 0};
   Front front{.fh = 64, .end = 9, .done = done.data()};

@@ -1,7 +1,7 @@
-// Le registre des graphes CUDA d'un moteur (chantier 0.4) : par jeu d'adresses, un lancement chaud, une
-// capture, puis des rejeux. Pur (sans CUDA) pour se tester ; le moteur garde les graphes eux-mêmes, rangés
-// par l'indice que next() rend. Le dépassement (plus de place pour un nouveau jeu d'adresses) et les échecs
-// sont comptés et dits, au lieu d'un lancement direct muet.
+// The registry of an engine's CUDA graphs: per address set, a warm launch, a capture, then replays. Pure
+// (without CUDA) so it can be tested; the engine keeps the graphs themselves, stored by the index next()
+// returns. Overflow (no room left for a new address set) and failures are counted and reported, instead of a
+// silent direct launch.
 #pragma once
 
 #include <algorithm>
@@ -16,11 +16,11 @@
 namespace kirari::gpu {
 
 enum class GraphStep : std::uint8_t {
-  Direct,    // graphes coupés : lancement direct
-  Warm,      // premier lancement du jeu d'adresses (allocations hors capture)
-  Capture,   // deuxième : capturer pendant le lancement
-  Replay,    // le graphe existe : le rejouer
-  Overflow,  // plus de place : lancement direct, compté
+  Direct,    // graphs off: direct launch
+  Warm,      // first launch of the address set (allocations outside the capture)
+  Capture,   // second: capture during the launch
+  Replay,    // the graph exists: replay it
+  Overflow,  // no room left: direct launch, counted
 };
 
 struct GraphCounters {
@@ -38,16 +38,16 @@ class GraphBook {
  public:
   struct Pick {
     GraphStep step = GraphStep::Direct;
-    std::size_t index = 0;  // l'emplacement du graphe, pour Warm, Capture et Replay
+    std::size_t index = 0;  // the graph's slot, for Warm, Capture and Replay
   };
 
-  // Une place au moins : un registre vide n'aurait aucune entrée à chasser (next() la déréférence).
+  // At least one slot: an empty registry would have no entry to evict (next() dereferences it).
   GraphBook(std::size_t capacity, int capture_attempts)
       : capacity_(std::max<std::size_t>(capacity, 1)), attempts_(capture_attempts) {}
 
-  // Graphes coupés pour ce lancement : l'appelant lance en direct sans tirer de next(). Après
-  // kRetryAfterDirect lancements directs, les graphes se réessaient (C21-07) : une cause passagère (mémoire
-  // basse au début de la lecture) ne les coupe plus pour toute la séance.
+  // Graphs off for this launch: the caller launches directly without drawing next(). After kRetryAfterDirect
+  // direct launches, the graphs are tried again: a passing cause (low memory at the start of playback) no
+  // longer turns them off for the whole session.
   bool skip() { return still_off(); }
 
   Pick next(const Key& key) {
@@ -56,9 +56,9 @@ class GraphBook {
     auto found = std::ranges::find(entries_, key, &Entry::key);
     if (found == entries_.end()) {
       if (entries_.size() >= capacity_) {
-        // Plein : une entrée qui n'a plus servi depuis kStaleAfter × capacité tirages (adresses d'une
-        // génération d'anneau passée) laisse sa place ; un jeu d'adresses vivant n'est jamais chassé, un
-        // cycle plus large que le registre resterait sinon en captures sans fin (A21-08).
+        // Full: an entry that has not been used for kStaleAfter × capacity draws (addresses from a past ring
+        // generation) gives up its place; a live address set is never evicted, otherwise a cycle wider than
+        // the registry would stay in endless captures.
         const auto oldest = std::ranges::min_element(entries_, {}, &Entry::used);
         if (tick_ - oldest->used <= kStaleAfter * capacity_) {
           ++counters_.overflow;
@@ -69,8 +69,8 @@ class GraphBook {
           }
           return {.step = GraphStep::Overflow};
         }
-        // L'appelant détruit le graphe de cet emplacement à la capture qui suit (Capture sur un index
-        // qui en a déjà un).
+        // The caller destroys this slot's graph at the next capture (Capture on an index that already has
+        // one).
         *oldest = Entry{.key = key};
         found = oldest;
       } else {
@@ -82,8 +82,8 @@ class GraphBook {
     const std::size_t index = static_cast<std::size_t>(found - entries_.begin());
     if (found->ready) {
       ++counters_.replays;
-      // Assez de rejeux de suite sans refus : les échecs passés (un retour de veille, des heures plus tôt)
-      // ne comptent plus pour couper les graphes (A21-08).
+      // Enough replays in a row without a refusal: past failures (a resume from sleep, hours earlier) no
+      // longer count towards turning the graphs off.
       if (++healthy_ >= kHealAfterReplays) {
         capture_streak_ = 0;
         launch_streak_ = 0;
@@ -99,9 +99,9 @@ class GraphBook {
     return {.step = GraphStep::Capture, .index = index};
   }
 
-  // Le résultat de la capture que next() vient de demander. Après `attempts` refus de suite, les graphes se
-  // coupent ; une capture réussie remet la série à zéro (des refus isolés, chacun suivi d'une réussite, ne
-  // coupent rien).
+  // The result of the capture next() just asked for. After `attempts` refusals in a row, the graphs are
+  // turned off; a successful capture resets the series (isolated refusals, each followed by a success, turn
+  // nothing off).
   void captured(bool ok, std::string_view reason = {}) {
     if (ok) {
       ++counters_.captures;
@@ -118,14 +118,14 @@ class GraphBook {
     }
   }
 
-  // Un rejeu ou un lancement qui échoue sans erreur collante : compté ; le graphe de cet emplacement est
-  // oublié (l'appelant le détruit et lance en direct), il se recapture au passage suivant. Après
-  // kMaxLaunchFailures échecs sans kHealAfterReplays rejeux réussis entre eux, les graphes se coupent avec
-  // une notice.
+  // A replay or a launch that fails without a sticky error: counted; this slot's graph is forgotten (the
+  // caller destroys it and launches directly), it is captured again on the next pass. After
+  // kMaxLaunchFailures failures without kHealAfterReplays successful replays between them, the graphs are
+  // turned off with a notice.
   static constexpr int kMaxLaunchFailures = 3;
-  static constexpr std::uint64_t kHealAfterReplays = 1000;  // une quarantaine de secondes à 24 i/s
-  static constexpr std::uint64_t kStaleAfter = 64;          // tirages par place du registre
-  static constexpr std::uint64_t kRetryAfterDirect = 2000;  // près d'une minute et demie à 24 i/s
+  static constexpr std::uint64_t kHealAfterReplays = 1000;  // about forty seconds at 24 fps
+  static constexpr std::uint64_t kStaleAfter = 64;          // draws per registry slot
+  static constexpr std::uint64_t kRetryAfterDirect = 2000;  // nearly a minute and a half at 24 fps
   void launch_failed(std::size_t index) {
     ++counters_.launch_failures;
     healthy_ = 0;
@@ -139,10 +139,10 @@ class GraphBook {
   bool off() const { return off_; }
   const GraphCounters& counters() const { return counters_; }
   std::size_t size() const { return entries_.size(); }
-  // Le mot pour le journal du backend, une fois ; vide sinon.
+  // The word for the backend log, once; empty otherwise.
   std::string take_notice() { return std::exchange(notice_, std::string()); }
-  // Oublie tous les graphes (les adresses ont changé) ; les compteurs restent, les séries d'échecs repartent
-  // de zéro et des graphes coupés se réessaient (A21-08).
+  // Forgets all graphs (the addresses changed); the counters stay, the failure series restart from zero and
+  // turned-off graphs are tried again.
   void clear() {
     entries_.clear();
     overflow_said_ = false;
@@ -170,7 +170,7 @@ class GraphBook {
     Key key;
     bool warmed = false;
     bool ready = false;
-    std::uint64_t used = 0;  // tick_ du dernier tirage
+    std::uint64_t used = 0;  // tick_ of the last draw
   };
   std::size_t capacity_;
   int attempts_;
@@ -180,10 +180,10 @@ class GraphBook {
   bool off_ = false;
   bool overflow_said_ = false;
   std::uint64_t tick_ = 0;
-  std::uint64_t healthy_ = 0;  // rejeux de suite sans refus
-  int capture_streak_ = 0;     // refus de capture de suite
-  int launch_streak_ = 0;      // refus de rejeu depuis la dernière remise à zéro
-  std::uint64_t direct_ = 0;   // lancements directs depuis que les graphes sont coupés
+  std::uint64_t healthy_ = 0;  // replays in a row without a refusal
+  int capture_streak_ = 0;     // capture refusals in a row
+  int launch_streak_ = 0;      // replay refusals since the last reset
+  std::uint64_t direct_ = 0;   // direct launches since the graphs were turned off
   std::string notice_;
 };
 

@@ -22,7 +22,7 @@ bool finite_half(std::uint16_t bits) {
   return (bits & 0x7C00U) != 0x7C00U;
 }
 
-// Lecteur séquentiel de la charge : chaque lecture est bornée, rien ne dépasse jamais la fin.
+// Sequential reader of the payload: each read is bounded, nothing ever goes past the end.
 class Reader {
  public:
   explicit Reader(std::span<const std::byte> bytes) : bytes_(bytes) {}
@@ -79,8 +79,8 @@ void put_conv(std::vector<std::byte>& out, const Conv& conv) {
   out.insert(out.end(), b, b + conv.bias.size() * sizeof(float));
 }
 
-// La version 1 n'a aucun drapeau ; l'accumulateur f16 et le FP16 n'existent qu'à partir de la 2 (B02-07).
-// Les sommes f32 ne valent que pour le FP16 natif : le FP8 a son accumulateur f16 à part.
+// Version 1 has no flags; the f16 accumulator and FP16 only exist from version 2 on. The f32 sums only hold
+// for the native FP16: FP8 has its own f16 accumulator.
 std::optional<std::string> flags_refusal(std::uint32_t version, std::uint32_t flags) {
   const std::uint32_t known = version == 1 ? 0U : kFlagAcc16 | kFlagFp16 | kFlagAcc32;
   if ((flags & kFlagAcc32) != 0U && (flags & kFlagFp16) == 0U)
@@ -89,7 +89,7 @@ std::optional<std::string> flags_refusal(std::uint32_t version, std::uint32_t fl
   return std::format("paquet SPAN FP8 : drapeaux {:#x} inconnus en version {}", flags & ~known, version);
 }
 
-// Les drapeaux d'un en-tête déjà jugé par flags_refusal.
+// The flags of a header already judged by flags_refusal.
 void read_flags(std::uint32_t flags, Package& package) {
   package.acc16 = (flags & kFlagAcc16) != 0U;
   package.fp16 = (flags & kFlagFp16) != 0U;
@@ -106,7 +106,7 @@ std::string size_refusal(int height, int width) {
                        width, height);
   if (height % 2 != 0 || width % 2 != 0)
     return std::format("taille {}x{} : hauteur et largeur paires attendues (dégroupage 2x2)", width, height);
-  // Toute taille paire est acceptée (étape 3.1).
+  // Any even size is accepted.
   return {};
 }
 

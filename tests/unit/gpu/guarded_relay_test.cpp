@@ -1,6 +1,6 @@
-// A21-04 : le mandataire GuardedKernelOps relaie toutes les virtuelles de KernelOps. Une virtuelle ajoutée à
-// KernelOps a une version par défaut qui refuse ; oubliée dans le mandataire, elle compilerait et rendrait
-// toujours ce refus, sous TensorRT comme sous Vulkan. Le test lit les deux en-têtes et compare les noms.
+// The GuardedKernelOps proxy relays every virtual of KernelOps. A virtual added to KernelOps has a default
+// version that refuses; forgotten in the proxy, it would compile and always return that refusal, on every
+// backend. The test reads both headers and compares the names.
 #include <cstddef>
 #include <fstream>
 #include <iterator>
@@ -20,7 +20,7 @@ std::string read_source(const std::string& relative) {
   return text.str();
 }
 
-// Le texte entre `from` et `to` (exclus) ; vide si l'un manque.
+// The text between `from` and `to` (excluded); empty if one is missing.
 std::string between(const std::string& text, const std::string& from, const std::string& to) {
   const std::size_t start = text.find(from);
   if (start == std::string::npos) return {};
@@ -45,28 +45,27 @@ TEST_CASE("GuardedKernelOps relaie chaque virtuelle de KernelOps (A21-04)", "[gp
   REQUIRE_FALSE(interface.empty());
   REQUIRE_FALSE(relay.empty());
   std::set<std::string> virtuals = matches(interface, std::regex(R"(virtual\s+[^;{(~]*?\b(\w+)\s*\()"));
-  virtuals.erase("KernelOps");  // le destructeur
+  virtuals.erase("KernelOps");  // the destructor
   const std::set<std::string> relayed =
       matches(relay, std::regex(R"(\b(\w+)\s*\([^()]*\)\s*(?:const\s*)?override)"));
-  // Les 27 d'aujourd'hui ; le compte borne la lecture des en-têtes (une expression qui ne trouverait rien
-  // passerait sinon).
+  // Today's 27; the count bounds the reading of the headers (an expression that found nothing would pass
+  // otherwise).
   CHECK(virtuals.size() >= 27);
   CHECK(relayed == virtuals);
 }
 
-// B21-06 : de même pour Backend et GuardedBackend. enqueue_ring a un corps par défaut ; oubliée dans le
-// mandataire, elle retomberait sur enqueue puis write_ring, et contournerait en silence l'épilogue du SPAN
-// natif.
+// Likewise for Backend and GuardedBackend. enqueue_ring has a default body; forgotten in the proxy, it would
+// fall back to enqueue then write_ring, and silently bypass the native SPAN's epilogue.
 TEST_CASE("GuardedBackend relaie chaque virtuelle de Backend (B21-06)", "[gpu][guarded]") {
   const std::string interface = between(read_source("backend.h"), "class Backend {", "\n};");
   const std::string relay = between(read_source("guarded_backend.h"), "class GuardedBackend", "\n};");
   REQUIRE_FALSE(interface.empty());
   REQUIRE_FALSE(relay.empty());
   std::set<std::string> virtuals = matches(interface, std::regex(R"(virtual\s+[^;{(~]*?\b(\w+)\s*\()"));
-  virtuals.erase("Backend");  // le destructeur
+  virtuals.erase("Backend");  // the destructor
   const std::set<std::string> relayed =
       matches(relay, std::regex(R"(\b(\w+)\s*\([^()]*\)\s*(?:const\s*)?override)"));
-  CHECK(virtuals.size() >= 12);  // borne la lecture des en-têtes, comme au-dessus
+  CHECK(virtuals.size() >= 12);  // bounds the reading of the headers, as above
   CHECK(virtuals.contains("enqueue_ring"));
   CHECK(virtuals.contains("drain"));
   CHECK(relayed == virtuals);

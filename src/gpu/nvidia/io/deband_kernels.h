@@ -1,21 +1,21 @@
-// Débandage de l'image RGB d'une source, à sa taille, avant SPAN (KernelOps::deband) : l'algorithme de
-// libplacebo (pl_shader_deband, une itération, sans grain), fait une fois par source au lieu de chaque image
-// présentée en 4K, et avant que le réseau n'accentue les paliers d'un dégradé 8 bits.
+// Debanding of a source's RGB image, at its size, before SPAN (KernelOps::deband): libplacebo's algorithm
+// (pl_shader_deband, one iteration, no grain), done once per source instead of on each frame presented in 4K,
+// and before the network sharpens the steps of an 8-bit gradient.
 #pragma once
 
 #include <cuda_runtime_api.h>
 
 namespace kirari::gpu::cuda {
 
-// Rayon et seuil de libplacebo (pl_deband_default_params : 16 pixels, 3 / 1000 du code) : un pixel prend la
-// moyenne de quatre points tirés dans son rayon tant qu'elle reste sous le seuil, canal par canal ; un vrai
-// trait s'en écarte davantage et reste net.
+// libplacebo's radius and threshold (pl_deband_default_params: 16 pixels, 3 / 1000 of the code): a pixel
+// takes the mean of four points drawn within its radius as long as it stays below the threshold, channel by
+// channel; a real line differs more and stays sharp.
 inline constexpr float kDebandRadius = 16.0F;
 inline constexpr float kDebandThreshold = 3.0F / 1000.0F;
 
 struct DebandParams {
-  const void* in = nullptr;  // 1 × 3 × height × width, FP16, valeurs dans [0, 1]
-  void* out = nullptr;       // même forme, distinct de in
+  const void* in = nullptr;  // 1 × 3 × height × width, FP16, values in [0, 1]
+  void* out = nullptr;       // same shape, distinct from in
   int width = 0;
   int height = 0;
 };

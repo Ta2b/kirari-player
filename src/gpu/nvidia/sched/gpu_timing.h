@@ -1,7 +1,7 @@
-// Temps GPU d'une étape, mesuré par paires d'événements CUDA sur le flux du backend et relu
-// sans attente hôte : une paire n'est lue qu'une fois son second événement passé. Avec un
-// rapporteur, toutes les kReport mesures, la médiane et le 95e centile partent au journal du
-// backend ; summary() résume toutes les mesures depuis la création (profil de fin de lecture).
+// GPU time of a stage, measured by pairs of CUDA events on the backend's stream and read back without a host
+// wait: a pair is only read once its second event has passed. With a reporter, every kReport measurements,
+// the median and the 95th percentile go to the backend log; summary() sums up all measurements since creation
+// (end-of-playback profile).
 #pragma once
 
 #include <array>
@@ -31,10 +31,10 @@ class GpuTiming {
 
   void begin(cudaStream_t stream);
   void end(cudaStream_t stream);
-  // « label : médiane 4,37 ms, p95 5,10 ms (1234 mesures) », ou rien sans mesure. Relit les
-  // paires finies sans attendre.
+  // "label: median 4.37 ms, p95 5.10 ms (1234 measurements)", or nothing without a measurement. Reads back
+  // the finished pairs without waiting.
   std::string summary();
-  // Le résumé de toutes les mesures depuis la création (0.2).
+  // The summary of all measurements since creation.
   GpuStageSummary profile();
   const std::string& label() const { return label_; }
 
@@ -45,21 +45,20 @@ class GpuTiming {
   Report report_;
   std::array<cudaEvent_t, kPairs> start_{};
   std::array<cudaEvent_t, kPairs> stop_{};
-  cudaStream_t open_stream_ = nullptr;  // la file du début de la paire ouverte
-  std::size_t begun_ = 0;               // paires commencées
-  std::size_t ended_ = 0;               // paires finies (second événement enregistré)
+  cudaStream_t open_stream_ = nullptr;  // the queue of the start of the open pair
+  std::size_t begun_ = 0;               // pairs started
+  std::size_t ended_ = 0;               // pairs finished (second event recorded)
   std::size_t read_ = 0;                // paires relues
   std::vector<float> samples_;
   static constexpr std::size_t kMaxAll = 1 << 18;
-  // Toutes les mesures, pour summary() : comptées toutes, un échantillon uniforme au-delà de kMaxAll
-  // (A33-05).
+  // All measurements, for summary(): all counted, a uniform sample beyond kMaxAll.
   core::SampleReservoir<float> all_{kMaxAll};
 };
 
-// La latence d'une source, de son ingestion à la fin de son SPAN (0.2) : les deux bouts sont appariés par une
-// clé (l'adresse du tenseur ingéré, que le SPAN lit), sur des files qui peuvent différer (voies) ; les
-// événements d'une même carte se comparent d'une file à l'autre. Au plus kOpen sources en vol : la plus
-// ancienne pas encore finie est oubliée.
+// The latency of a source, from its ingestion to the end of its SPAN: the two ends are matched by a key (the
+// address of the ingested tensor, which SPAN reads), on queues that may differ (lanes); the events of the
+// same card compare from one queue to another. At most kOpen sources in flight: the oldest one not yet
+// finished is forgotten.
 class GpuSpan {
  public:
   static constexpr std::size_t kOpen = 16;
@@ -84,7 +83,7 @@ class GpuSpan {
 
   std::string label_;
   std::array<Pair, kOpen> pairs_{};
-  std::size_t next_ = 0;  // la prochaine paire à prendre (tourne)
+  std::size_t next_ = 0;  // the next pair to take (rotates)
   static constexpr std::size_t kMaxAll = 1 << 18;
   core::SampleReservoir<float> all_{kMaxAll};
 };

@@ -1,7 +1,6 @@
-// Les appels CUDA dont l'échec n'arrête rien (libération, destruction, mesure, versions) : journalisés
-// au canal « cuda » et l'erreur en attente effacée (P2.27), au lieu d'être ignorés en silence. Une
-// erreur collante reste : le prochain appel vérifié la rend en DeviceLost. Pour les fichiers .cpp
-// seulement (core/log.h n'entre pas dans nvcc).
+// The CUDA calls whose failure stops nothing (release, destruction, measurement, versions): logged on the
+// "cuda" channel and the pending error cleared, instead of being silently ignored. A sticky error stays: the
+// next checked call returns it as DeviceLost. For .cpp files only (core/log.h does not go into nvcc).
 #pragma once
 
 #include <cuda.h>
@@ -18,7 +17,7 @@ inline void cuda_warn(cudaError_t error, std::string_view call) noexcept {
   static_cast<void>(clear_error());
   try {
     log_channel("cuda")->warn("{} : {} ({})", call, cudaGetErrorName(error), cudaGetErrorString(error));
-  } catch (...) {  // NOLINT(bugprone-empty-catch) : le journal même a échoué, rien d'autre à faire
+  } catch (...) {  // NOLINT(bugprone-empty-catch): the log itself failed, nothing else to do
   }
 }
 
@@ -28,7 +27,7 @@ inline void cuda_warn(CUresult result, std::string_view call) noexcept {
   if (cuGetErrorName(result, &label) != CUDA_SUCCESS || label == nullptr) label = "CUresult inconnu";
   try {
     log_channel("cuda")->warn("{} : {}", call, label);
-  } catch (...) {  // NOLINT(bugprone-empty-catch) : le journal même a échoué, rien d'autre à faire
+  } catch (...) {  // NOLINT(bugprone-empty-catch): the log itself failed, nothing else to do
   }
 }
 

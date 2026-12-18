@@ -1,4 +1,4 @@
-// Index de l'agrandissement convexe de GMFlow, commun au noyau et au rejeu sur processeur.
+// Index of GMFlow's convex upsampling, shared by the kernel and the CPU replay.
 #pragma once
 
 namespace kirari::gpu::cuda::gmflow_convex {
