@@ -58,25 +58,25 @@ def squelette(w, h, *, decime=False, reprise=False):
     natively; separate passes in the graph)."""
     n, ops = 1 if reprise else 2, []
     h2, w2, h4, w4, h8, w8 = h // 2, w // 2, h // 4, w // 4, h // 8, w // 8
-    ops.append(conv("squelette", "conv1 7x7/2 3->64", n, 3, 64, h2, w2, 7, h, w))
+    ops.append(conv("backbone", "conv1 7x7/2 3->64", n, 3, 64, h2, w2, 7, h, w))
     for i in range(2):
-        ops.append(conv("squelette", f"layer1.{i} 2 x conv 3x3 64->64", n, 64, 64, h2, w2, 3, fois=2))
-    ops.append(conv("squelette", "layer2.0 conv1 3x3/2 64->96", n, 64, 96, h4, w4, 3, h2, w2))
-    ops.append(conv("squelette", "layer2.0 ds 1x1/2 64->96", n, 64, 96, h4, w4, 1, h2, w2))
-    ops.append(conv("squelette", "layer2 3 x conv 3x3 96->96", n, 96, 96, h4, w4, 3, fois=3))
-    ops.append(conv("squelette", "layer3.0 conv1 3x3 96->128", n, 96, 128, h4, w4, 3))
-    ops.append(conv("squelette", "layer3.0 ds 1x1 96->128", n, 96, 128, h4, w4, 1))
-    ops.append(conv("squelette", "layer3 3 x conv 3x3 128->128", n, 128, 128, h4, w4, 3, fois=3))
-    ops.append(conv("squelette", "conv2 1x1 128->128", n, 128, 128, h4, w4, 1))
-    ops.append(conv("squelette", "trident 3x3 /1", n, 128, 128, h4, w4, 3))
+        ops.append(conv("backbone", f"layer1.{i} 2 x conv 3x3 64->64", n, 64, 64, h2, w2, 3, fois=2))
+    ops.append(conv("backbone", "layer2.0 conv1 3x3/2 64->96", n, 64, 96, h4, w4, 3, h2, w2))
+    ops.append(conv("backbone", "layer2.0 ds 1x1/2 64->96", n, 64, 96, h4, w4, 1, h2, w2))
+    ops.append(conv("backbone", "layer2 3 x conv 3x3 96->96", n, 96, 96, h4, w4, 3, fois=3))
+    ops.append(conv("backbone", "layer3.0 conv1 3x3 96->128", n, 96, 128, h4, w4, 3))
+    ops.append(conv("backbone", "layer3.0 ds 1x1 96->128", n, 96, 128, h4, w4, 1))
+    ops.append(conv("backbone", "layer3 3 x conv 3x3 128->128", n, 128, 128, h4, w4, 3, fois=3))
+    ops.append(conv("backbone", "conv2 1x1 128->128", n, 128, 128, h4, w4, 1))
+    ops.append(conv("backbone", "trident 3x3 /1", n, 128, 128, h4, w4, 3))
     if decime:
         traffic = 2 * 2 * h8 * w8 * 128 * 2  # two images, FP16 read and write
-        ops.append(Op("squelette", "trident /2 par décimation du /1", 0, traffic, traffic, "mem"))
+        ops.append(Op("backbone", "trident /2 by decimating the /1", 0, traffic, traffic, "mem"))
     else:
-        ops.append(conv("squelette", "trident 3x3 /2", n, 128, 128, h8, w8, 3, h4, w4))
+        ops.append(conv("backbone", "trident 3x3 /2", n, 128, 128, h8, w8, 3, h4, w4))
     # Block ends (norms, sum, Relu): 6 blocks, 3 tensors read and 1 written; graph norms: 2 passes.
     fin = 2.0 * n * (h2 * w2 * 64 * 2 + h4 * w4 * 96 * 2 + h4 * w4 * 128 * 2) * 4
-    ops.append(Op("squelette", "fins de bloc et InstanceNorm", 0, fin, fin * 2, "mem"))
+    ops.append(Op("backbone", "block ends and InstanceNorm", 0, fin, fin * 2, "mem"))
     return ops
 
 
@@ -86,16 +86,16 @@ def transformeur(bloc, jetons, fenetre, fois=6):
     t = 2.0 * jetons * 128  # a token tensor in FP16
     ops = []
     for couche in ("self", "cross"):
-        ops.append(Op(bloc, f"{couche} : QKV (GEMM 128->384)", 2.0 * jetons * 128 * 384, 4 * t, 4 * t, "gemm", fois))
+        ops.append(Op(bloc, f"{couche}: QKV (GEMM 128->384)", 2.0 * jetons * 128 * 384, 4 * t, 4 * t, "gemm", fois))
         # Attention: S = QKᵀ and P·V; native: Q, K, V read, fused output (128x128 + LayerNorm) written.
         flop = 2 * 2.0 * jetons * fenetre * 128 + 2.0 * jetons * 128 * 128
         scores = 2.0 * jetons * fenetre  # an FP16 score matrix
         graphe = 3 * t + 4 * scores + 2 * t + 6 * t  # scores written, softmax read and written, read again;
                                                      # windows, roll
-        ops.append(Op(bloc, f"{couche} : attention fenêtrée + fusion + LN", flop, 4 * t + (t if couche == "self" else 0),
+        ops.append(Op(bloc, f"{couche}: windowed attention + fusion + LN", flop, 4 * t + (t if couche == "self" else 0),
                       graphe, "attn", fois))
     hidden = 2.0 * jetons * 1024
-    ops.append(Op(bloc, "cross : MLP fondu 256->1024->128 + LN + résiduel", 2.0 * jetons * (256 * 1024 + 1024 * 128),
+    ops.append(Op(bloc, "cross: fused MLP 256->1024->128 + LN + residual", 2.0 * jetons * (256 * 1024 + 1024 * 128),
                   3 * t, 4 * t + 2 * hidden + 2 * t, "gemm", fois))
     return ops
 
@@ -108,9 +108,9 @@ def globaux(l, c=128):
     prop = 2 * (2.0 * l * l * c)  # deux cartes, k = k_proj(q_proj(f))
     graphe_corr = 4.0 * l * l * 2 * 3  # FP16 correlation: written, transposed, softmax read and written
     return [
-        Op("1/8", "appariement global (2 sens)", corr, 2 * t * 2, 2 * t + graphe_corr, "attn"),
-        Op("1/8", "propagation : q, k (GEMM 128->256)", 2.0 * 2 * l * c * 256, 2 * t + 4 * t, 6 * t, "gemm"),
-        Op("1/8", "propagation globale (2 cartes)", prop, 2 * 2 * t, 4 * t + graphe_corr, "attn"),
+        Op("1/8", "global matching (2 directions)", corr, 2 * t * 2, 2 * t + graphe_corr, "attn"),
+        Op("1/8", "propagation: q, k (GEMM 128->256)", 2.0 * 2 * l * c * 256, 2 * t + 4 * t, 6 * t, "gemm"),
+        Op("1/8", "global propagation (2 maps)", prop, 2 * 2 * t, 4 * t + graphe_corr, "attn"),
     ]
 
 
@@ -122,10 +122,10 @@ def fins(w4, h4):
     up1.natif = 2.0 * 2 * l * 256 + 4.0 * 2 * 16 * l * 2
     up1.graphe = up1.natif + 2.0 * 2 * l * 144 * 4 + 4.0 * 2 * l * 9 * 2 * 3
     return [
-        Op("1/4", "déformation de f1 par le flot ×2", 0, 2 * 2 * t, 2 * 2 * t, "mem"),
-        Op("1/4", "appariement local r = 4 (81 voisins)", 2.0 * 2 * l * 81 * 128, 2 * 2 * t, 2 * 2 * t + 4.0 * 2 * l * 81 * 3,
+        Op("1/4", "warp of f1 by the ×2 flow", 0, 2 * 2 * t, 2 * 2 * t, "mem"),
+        Op("1/4", "local matching r = 4 (81 neighbours)", 2.0 * 2 * l * 81 * 128, 2 * 2 * t, 2 * 2 * t + 4.0 * 2 * l * 81 * 3,
            "attn"),
-        Op("1/4", "propagation locale 3x3 (q, k + fenêtre)", 2.0 * 2 * l * 128 * 256 + 2.0 * 2 * l * 9 * 128,
+        Op("1/4", "local 3x3 propagation (q, k + window)", 2.0 * 2 * l * 128 * 256 + 2.0 * 2 * l * 9 * 128,
            2 * t + 4 * t, 2 * t + 4 * t + 2.0 * 2 * l * 128 * 9 * 2, "gemm"),
         up,
         up1,
@@ -136,9 +136,9 @@ def operations(w, h, *, decime=False, reprise=False):
     """GMFlow on a w × h image (the pair's half image, × scale)."""
     w8, h8, w4, h4 = w // 8, h // 8, w // 4, h // 4
     ops = squelette(w, h, decime=decime, reprise=reprise)
-    ops += transformeur("1/8 transformeur (6 blocs)", 2 * w8 * h8, (w8 // 2) * (h8 // 2))
+    ops += transformeur("1/8 transformer (6 blocks)", 2 * w8 * h8, (w8 // 2) * (h8 // 2))
     ops += globaux(w8 * h8)
-    ops += transformeur("1/4 transformeur (6 blocs)", 4 * w4 * h4, (w4 // 8) * (h4 // 8))
+    ops += transformeur("1/4 transformer (6 blocks)", 4 * w4 * h4, (w4 // 8) * (h4 // 8))
     ops += fins(w4, h4)
     return ops
 
@@ -150,13 +150,13 @@ def precision(op, recette):
         return PIC["fp16-f32"]
     if recette == "fp16-acc16":
         return PIC["fp16-f16"]
-    if recette == "fp8-gemm" and op.sorte == "gemm" and "transformeur" in op.bloc:
+    if recette == "fp8-gemm" and op.sorte == "gemm" and "transformer" in op.bloc:
         return PIC["fp8-f32"]
     return PIC["fp16-f32"]
 
 
 def temps_us(op, recette, *, plancher=False, winograd=False):
-    octets = op.natif * (0.75 if recette.startswith("fp8") and op.sorte == "gemm" and "transformeur" in op.bloc else 1)
+    octets = op.natif * (0.75 if recette.startswith("fp8") and op.sorte == "gemm" and "transformer" in op.bloc else 1)
     flop = op.wino_flop if winograd and op.wino_flop else op.flop
     facteur = 1.0 if plancher else RENDEMENT[op.sorte]
     calcul = flop / (precision(op, recette) * facteur * 1e6)
@@ -168,7 +168,7 @@ def temps_us(op, recette, *, plancher=False, winograd=False):
 def temps_us_rapide(op, *, plancher=False, winograd=False):
     """QKV and five MLPs of the quarter with FP16 sums, the rest following the FP32 model."""
     fp32 = temps_us(op, "fp16", plancher=plancher, winograd=winograd)
-    if not op.bloc.startswith("1/4 transformeur") or op.sorte != "gemm":
+    if not op.bloc.startswith("1/4 transformer") or op.sorte != "gemm":
         return fp32
     fp16 = temps_us(op, "fp16-acc16", plancher=plancher, winograd=winograd)
     return (5 * fp16 + fp32) / 6 if "MLP" in op.nom else fp16
@@ -176,26 +176,26 @@ def temps_us_rapide(op, *, plancher=False, winograd=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--width", type=int, default=1280, help="largeur de la paire (plans remplis)")
+    parser.add_argument("--width", type=int, default=1280, help="width of the pair (padded planes)")
     parser.add_argument("--height", type=int, default=768)
     parser.add_argument("--scale", type=float, choices=(1.0, 0.5), default=1.0)
     parser.add_argument("--plancher", action="store_true",
-                        help="débits matériels idéaux et trident décimé, sans marge de lancement")
-    parser.add_argument("--reprise", action="store_true", help="calcul du CNN pour la nouvelle image seulement")
+                        help="ideal hardware throughputs and decimated trident, without launch margin")
+    parser.add_argument("--reprise", action="store_true", help="CNN compute for the new frame only")
     parser.add_argument("--winograd", action="store_true",
-                        help="F(2×2, 3×3) dans les convolutions de pas 1, transformations en cache")
+                        help="F(2×2, 3×3) in the stride-1 convolutions, transforms in cache")
     parser.add_argument("--rapide", action="store_true",
-                        help="affiche aussi le modèle des sommes mixtes de l'option GMFlow rapide")
+                        help="also shows the mixed-sums model of the fast GMFlow option")
     args = parser.parse_args()
     w, h = int(args.width // 2 * args.scale), int(args.height // 2 * args.scale)
     ops = operations(w, h, decime=args.plancher or args.reprise, reprise=args.reprise)
     recettes = ("fp16", "fp16-acc16", "fp8-gemm")
-    print(f"GMFlow sur {w}x{h} (paire {args.width}x{args.height}, échelle {args.scale})\n")
+    print(f"GMFlow on {w}x{h} (pair {args.width}x{args.height}, scale {args.scale})\n")
     if args.plancher or args.reprise or args.winograd:
-        print("Scénario " + ", ".join(("plancher optimiste" if args.plancher else "temps modélisé",
-                                       "CNN repris" if args.reprise else "recalcul complet",
-                                       "Winograd F(2×2)" if args.winograd else "convolutions directes")) + "\n")
-    print("| Bloc | Opération | × | GFLOP | Mo natif | Mo graphe | µs fp16 | µs acc16 | µs fp8 |")
+        print("Scenario " + ", ".join(("optimistic floor" if args.plancher else "modelled time",
+                                       "CNN reused" if args.reprise else "full recompute",
+                                       "Winograd F(2×2)" if args.winograd else "direct convolutions")) + "\n")
+    print("| Block | Operation | × | GFLOP | MB native | MB graph | µs fp16 | µs acc16 | µs fp8 |")
     print("|---|---|---|---|---|---|---|---|---|")
     tot = {"flop": 0.0, "natif": 0.0, "graphe": 0.0, **{r: 0.0 for r in recettes}}
     par_bloc: dict[str, list[float]] = {}
@@ -215,14 +215,14 @@ def main():
             b[2 + i] += t[i]
     print(f"| **total** | | | **{tot['flop'] / 1e9:.1f}** | **{tot['natif'] / 1e6:.0f}** | **{tot['graphe'] / 1e6:.0f}** | "
           + " | ".join(f"**{tot[r] / 1e3:.2f} ms**" for r in recettes) + " |")
-    print("\n| Bloc | GFLOP | Mo natif | ms fp16 | ms acc16 | ms fp8 |\n|---|---|---|---|---|---|")
+    print("\n| Block | GFLOP | MB native | ms fp16 | ms acc16 | ms fp8 |\n|---|---|---|---|---|---|")
     for bloc, v in par_bloc.items():
         print(f"| {bloc} | {v[0] / 1e9:.1f} | {v[1] / 1e6:.0f} | " + " | ".join(f"{x / 1e3:.2f}" for x in v[2:]) + " |")
     if args.rapide:
         total = sum(temps_us_rapide(op, plancher=args.plancher, winograd=args.winograd) for op in ops) / 1000
-        print(f"\nGMFlow rapide · {total:.3f} ms")
+        print(f"\nFast GMFlow · {total:.3f} ms")
         if args.plancher:
-            print(f"À 90 % de ce plancher · {total / .90:.3f} ms")
+            print(f"At 90 % of this floor · {total / .90:.3f} ms")
 
 
 if __name__ == "__main__":

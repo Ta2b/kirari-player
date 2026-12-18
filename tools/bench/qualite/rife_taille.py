@@ -169,10 +169,10 @@ def measure(sess, names, align, win, heights):
 
 
 def summary(rows, heights):
-    lines = ["| Estimé à | Paires | Vérité (dB) | Écart à 720p : moyenne | pire | Pire bloc, écart moyen |",
+    lines = ["| Estimated at | Pairs | Truth (dB) | Difference to 720p: mean | worst | Worst block, mean difference |",
              "|---|---:|---:|---:|---:|---:|"]
-    groups = (("toutes", rows), ("calmes (< 15 px)", [r for r in rows if r["mouvement_720"] < SINGLE_RUN_720]),
-              ("fortes (≥ 15 px)", [r for r in rows if r["mouvement_720"] >= SINGLE_RUN_720]))
+    groups = (("all", rows), ("calm (< 15 px)", [r for r in rows if r["mouvement_720"] < SINGLE_RUN_720]),
+              ("strong (≥ 15 px)", [r for r in rows if r["mouvement_720"] >= SINGLE_RUN_720]))
     for label, group in groups:
         if not group:
             continue
@@ -180,17 +180,17 @@ def summary(rows, heights):
             delta = [r[f"verite_{height}"] - r[f"verite_{REFERENCE}"] for r in group]
             block = [r[f"pire_bloc_{height}"] - r[f"pire_bloc_{REFERENCE}"] for r in group]
             lines.append(f"| {height}p, {label} | {len(group)} | {np.mean([r[f'verite_{height}'] for r in group]):.2f} "
-                         f"| {np.mean(delta):+.2f} | {min(delta):+.2f} | {np.mean(block):+.2f} |".replace(".", ","))
+                         f"| {np.mean(delta):+.2f} | {min(delta):+.2f} | {np.mean(block):+.2f} |")
     return "\n".join(lines) + "\n"
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--video", required=True, help="un extrait 1080p (24 i/s)")
-    p.add_argument("--reseau", action="append", required=True, help="un RIFE livré (11 plans), plusieurs possibles")
+    p.add_argument("--video", required=True, help="a 1080p clip (24 fps)")
+    p.add_argument("--reseau", action="append", required=True, help="a shipped RIFE (11 planes), several allowed")
     p.add_argument("--hauteurs", default="1080,720,540,360")
     p.add_argument("--fenetres", type=int, default=30)
-    p.add_argument("--images", type=int, default=740, help="images lues au début de l'extrait")
+    p.add_argument("--images", type=int, default=740, help="frames read at the start of the clip")
     p.add_argument("--json")
     p.add_argument("--md")
     args = p.parse_args()
@@ -208,7 +208,7 @@ def main():
                   flush=True)
         results[name] = rows
         checks = [r["recompose"] for r in rows if "recompose" in r]
-        text += f"\n## {name}\n\n{len(rows)} fenêtres" + (f", recompose {np.mean(checks):.1f} dB" if checks else "")
+        text += f"\n## {name}\n\n{len(rows)} windows" + (f", recomposed {np.mean(checks):.1f} dB" if checks else "")
         text += "\n\n"
         text += summary(rows, heights)
     print(text)

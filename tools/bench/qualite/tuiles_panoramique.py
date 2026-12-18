@@ -164,48 +164,48 @@ def subpixel(net, frame, window, deltas):
         full = upscale(shift_x(a, delta, "lanczos3"))
         for name in ("bicubique", "lanczos3"):
             moved = shift_x(out_a, 2 * delta, name)
-            rows.append((delta, f"sortie décalée de 2δ ({name})", *gate(full, moved, margin)))
-        rows.append((delta, "sortie reprise sans décalage", *gate(full, out_a, margin)))
+            rows.append((delta, f"output shifted by 2δ ({name})", *gate(full, moved, margin)))
+        rows.append((delta, "output recomputed without shift", *gate(full, out_a, margin)))
     return rows
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--video", required=True)
-    p.add_argument("--debut", type=float, default=0.0, help="secondes")
+    p.add_argument("--debut", type=float, default=0.0, help="seconds")
     p.add_argument("--images", type=int, default=48)
-    p.add_argument("--taille", default="1920x1080", help="taille de travail du lecteur")
-    p.add_argument("--modele", help="un réseau 2× (SPAN) : ajoute la mesure du décalage sous-pixel")
-    p.add_argument("--fenetre", type=int, default=512, help="côté de la fenêtre de la mesure sous-pixel")
+    p.add_argument("--taille", default="1920x1080", help="the player's working size")
+    p.add_argument("--modele", help="a 2× network (SPAN): adds the sub-pixel shift measurement")
+    p.add_argument("--fenetre", type=int, default=512, help="side of the sub-pixel measurement window")
     p.add_argument("--fournisseur", default="cpu", choices=("cpu", "cuda"))
-    p.add_argument("--detail", action="store_true", help="la translation de chaque paire")
+    p.add_argument("--detail", action="store_true", help="the translation of each pair")
     args = p.parse_args()
     size = tuple(int(v) for v in args.taille.split("x"))
     frames = decode(args.video, args.debut, args.images, size)
     if len(frames) < 2:
-        raise SystemExit("moins de deux images décodées")
+        raise SystemExit("fewer than two frames decoded")
     cam = camera(frames)
-    print(f"## Caméra par corrélation de phase ({len(frames)} images dès {args.debut} s, {size[0]} × {size[1]})")
+    print(f"## Camera by phase correlation ({len(frames)} frames from {args.debut} s, {size[0]} × {size[1]})")
     if args.detail:
         for i, (dx, dy, peak) in enumerate(cam["paires"]):
-            print(f"- paire {i} : {dx:+.3f} {dy:+.3f} px (pic {peak:.2f})")
-    print(f"- médiane signée : {cam['mediane'][0]:+.3f} {cam['mediane'][1]:+.3f} px par paire ; "
-          f"norme médiane {cam['norme_mediane']:.3f} px")
-    print(f"- cohérence de direction : {100 * cam['coherence']:.0f} % (près de 100 : un panoramique ; "
-          "près de 0 : rien de réel)")
-    print(f"- somme des paires {cam['somme'][0]:+.2f} {cam['somme'][1]:+.2f} px, "
-          f"translation directe {cam['directe'][0]:+.2f} {cam['directe'][1]:+.2f} px")
+            print(f"- pair {i}: {dx:+.3f} {dy:+.3f} px (peak {peak:.2f})")
+    print(f"- signed median: {cam['mediane'][0]:+.3f} {cam['mediane'][1]:+.3f} px per pair; "
+          f"median norm {cam['norme_mediane']:.3f} px")
+    print(f"- direction coherence: {100 * cam['coherence']:.0f} % (near 100: a pan; "
+          "near 0: nothing real)")
+    print(f"- sum of the pairs {cam['somme'][0]:+.2f} {cam['somme'][1]:+.2f} px, "
+          f"direct translation {cam['directe'][0]:+.2f} {cam['directe'][1]:+.2f} px")
     if not args.modele:
         return
     import modeles
 
     net = modeles.Network(args.modele, provider=args.fournisseur)
-    print(f"\n## Sortie décalée contre calcul complet ({net.name}, fenêtre {args.fenetre} px)")
-    print("| δ entrée (px) | reprise | pire bloc | 99e centile | écart moyen |")
+    print(f"\n## Shifted output against full compute ({net.name}, window {args.fenetre} px)")
+    print("| input δ (px) | recompute | worst block | 99th percentile | mean difference |")
     print("|---|---|---|---|---|")
     for delta, what, worst, p99, mean in subpixel(net, frames[0], args.fenetre, DELTAS):
         print(f"| {delta:g} | {what} | {worst:.2f} | {p99:.2f} | {mean:.3f} |")
-    print("\nPorte des tuiles : pire bloc sous 1 niveau, écart moyen sous 0,05.")
+    print("\nTile gate: worst block under 1 level, mean difference under 0.05.")
 
 
 if __name__ == "__main__":

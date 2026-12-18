@@ -75,7 +75,7 @@ class Network:
         elif len(self.inputs) == 1 and planes == 3:
             self.kind = "span"
         else:
-            raise SystemExit(f"{path} : ni SPAN (3 plans), ni RIFE (7 ou 11), ni DistilDRBA (deux entrées de 7)")
+            raise SystemExit(f"{path}: neither SPAN (3 planes), nor RIFE (7 or 11), nor DistilDRBA (two inputs of 7)")
         self.planes = planes
         self.align = 128 if "_s05" in self.name else ALIGN
         self.seconds, self.runs = 0.0, 0

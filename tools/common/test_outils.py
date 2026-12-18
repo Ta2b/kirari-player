@@ -102,7 +102,7 @@ class Scripts(unittest.TestCase):
             run = subprocess.run(["bash", str(TOOLS / "grade/compare_shots.sh"), "", "--x", str(Path(tmp) / "out")],
                                  env=env, capture_output=True, text=True, timeout=120)
             self.assertEqual(run.returncode, 1, run.stdout + run.stderr)  # 0 before
-            self.assertIn("mesure en échec", (Path(tmp) / "out/resume.tsv").read_text(encoding="utf-8"))
+            self.assertIn("measurement failed", (Path(tmp) / "out/resume.tsv").read_text(encoding="utf-8"))
 
 
 class QuantizeSpan(unittest.TestCase):
@@ -198,9 +198,9 @@ class BancResume(unittest.TestCase):
         calme = [10.0, 10.1, 10.0, 9.9, 10.0]
         self.assertEqual(resume.verdict(calme, [11.0, 15.0, 7.0, 13.0, 9.0], higher_is_better=False), "bruit")
         self.assertTrue(resume.verdict([10.0, 10.1, 10.0], [12.0, 12.1, 12.0],
-                                       higher_is_better=False).startswith("à confirmer"))
+                                       higher_is_better=False).startswith("to confirm"))
         self.assertEqual(resume.verdict(calme, [12.0, 12.1, 12.0, 11.9, 12.0],
-                                        higher_is_better=False), "régression")
+                                        higher_is_better=False), "regression")
 
 
 class BancGpuResume(unittest.TestCase):
@@ -216,8 +216,8 @@ class BancGpuResume(unittest.TestCase):
                 Path(d, name).write_text(header + f"RIFE · {rife}\t10\t10\t{ms}\t2\n", encoding="utf-8")
             text = resume.report(resume.collect(d))
         self.assertIn("RIFE (RIFE · rife_v4.22_lite / RIFE · rife_v4.25)", text)
-        self.assertIn("médiane 1.10 ms", text)  # A: 1.0 and 1.2; the warm-up does not count
-        self.assertIn("médiane 1.40 ms", text)
+        self.assertIn("median 1.10 ms", text)  # A: 1.0 and 1.2; the warm-up does not count
+        self.assertIn("median 1.40 ms", text)
         self.assertIn("+27.3 %", text)
 
 
@@ -333,7 +333,7 @@ for arg in sys.argv[1:]:
             cmd = [sys.executable, "-I", str(TOOLS / "vk/presets_from_cache.py"), "--out", str(out)]
             run = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             if (TOOLS / "vk/presets").is_dir() and list((TOOLS / "vk/presets").glob("*.tsv")):
-                self.skipTest("des caches sont rangés dans tools/vk/presets")
+                self.skipTest("caches are stored in tools/vk/presets")
             self.assertNotEqual(run.returncode, 0)
             self.assertEqual(out.read_text(), "// table en place\n")
             self.assertEqual(subprocess.run(cmd + ["--allow-empty"], capture_output=True, text=True, timeout=60).returncode, 0)

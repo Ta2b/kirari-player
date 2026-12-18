@@ -74,13 +74,13 @@ def main():
     p.add_argument("--images", type=int, default=120)
     p.add_argument("--hauteur", type=int, default=720)
     p.add_argument("--device", default="cpu")
-    p.add_argument("--union-neuf", help="le train_log/ du « new union model » : ancien union à gauche, nouveau à droite")
+    p.add_argument("--union-neuf", help="the train_log/ of the \"new union model\": old union on the left, new on the right")
     p.add_argument("--ralenti", type=int, default=0,
-                   help="ralenti ×N entre dessins distincts : RIFE à gauche, à droite une fusion union au "
-                        "milieu puis RIFE sur chaque demi-paire (N pair)")
+                   help="×N slow motion between distinct drawings: RIFE on the left, on the right a union fusion in the "
+                        "middle then RIFE on each half pair (N even)")
     p.add_argument("--droite", choices=("melange", "union", "ifnet_rife"), default="melange",
-                   help="avec --ralenti : à droite le mélange (union au milieu + RIFE) ou union à chaque instant ; "
-                   "ifnet_rife met union à gauche et, à droite, union avec son IFNet remplacé par RIFE")
+                   help="with --ralenti: on the right the blend (union in the middle + RIFE) or union at each instant; "
+                   "ifnet_rife puts union on the left and, on the right, union with its IFNet replaced by RIFE")
     p.add_argument("--sortie", required=True)
     args = p.parse_args()
     import torch
@@ -91,13 +91,13 @@ def main():
         steps = slow_plan(frames, args.ralenti)
     else:
         steps = [(i, step) for i, step in enumerate(plan(frames))]
-    print(f"{len(frames)} images, {sum(s is not None for _, s in steps)} images créées", flush=True)
+    print(f"{len(frames)} frames, {sum(s is not None for _, s in steps)} frames created", flush=True)
     rife = rt.motion_session(args.reseau)
     nets = gi.load(args.gmfss, args.device, 1.0)
     right_nets = gi.load(args.gmfss, args.device, 1.0, args.union_neuf) if args.union_neuf else None
     titles = ("GMFSS union", "GMFSS new union") if right_nets else ("RIFE", "GMFSS union")
     if args.ralenti:
-        titles = ("RIFE", "union au milieu + RIFE" if args.droite == "melange" else "GMFSS union")
+        titles = ("RIFE", "union in the middle + RIFE" if args.droite == "melange" else "GMFSS union")
     if args.droite == "ifnet_rife":
         right_nets = gi.rife_ifnet(gi.load(args.gmfss, args.device, 1.0), rife)
         titles = ("GMFSS union", "GMFSS union, IFNet = RIFE")

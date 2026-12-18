@@ -50,9 +50,9 @@ def measure(path, cases, origin, provider):
         out, out32 = run(shipped, given), run(ref, given)
         rows.append({"cas": name, "fidelite": mesures.compare(out32, out), "verite": mesures.compare(truth, out),
                      "verite_fp32": mesures.compare(truth, out32)})
-        print(f"  {shipped.name[:44]:44s} {name:16s} fidélité {rows[-1]['fidelite']['psnr']:6.2f} dB  "
-              f"vérité {rows[-1]['verite']['psnr']:6.2f} dB", file=sys.stderr, flush=True)
-    return {"modele": shipped.name, "genre": shipped.kind, "reference": "origine" if origin else "fp32 du livré",
+        print(f"  {shipped.name[:44]:44s} {name:16s} fidelity {rows[-1]['fidelite']['psnr']:6.2f} dB  "
+              f"truth {rows[-1]['verite']['psnr']:6.2f} dB", file=sys.stderr, flush=True)
+    return {"modele": shipped.name, "genre": shipped.kind, "reference": "original" if origin else "fp32 of the shipped graph",
             "ms": shipped.ms(), "ms_fp32": ref.ms(), "cas": rows, **summary(rows)}
 
 
@@ -81,22 +81,22 @@ def baseline(cases):
 
 def parse(argv):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--modeles", required=True, help="dossier de fetch-models.sh (onnx/ et rife/)")
+    p.add_argument("--modeles", required=True, help="folder of fetch-models.sh (onnx/ and rife/)")
     p.add_argument("--calibration", default=os.path.join(ROOT, "data", "calibration", "calibration.mkv"))
-    p.add_argument("--video", help="un épisode : le mouvement réel remplace les scènes de synthèse")
-    p.add_argument("--taille", default="1280x720", help="taille des images d'interpolation")
-    p.add_argument("--scenes", type=int, default=8, help="scènes de synthèse, ou fenêtres de --video")
-    p.add_argument("--plans", type=int, default=6, help="plans fixes agrandis par SPAN (18 au plus)")
-    p.add_argument("--images", type=int, default=2000, help="images lues au plus dans --video")
-    p.add_argument("--seulement", choices=("span", "mouvement"), help="ne mesurer qu'une famille")
-    p.add_argument("--reseau", action="append", default=[], help="un fichier ONNX de plus (répétable)")
-    p.add_argument("--origine", action="append", default=[], metavar="NOM=FICHIER",
-                   help="le graphe FP32 d'origine d'un réseau, à la place du FP32 tiré du livré")
+    p.add_argument("--video", help="an episode: real motion replaces the synthetic scenes")
+    p.add_argument("--taille", default="1280x720", help="size of the interpolation frames")
+    p.add_argument("--scenes", type=int, default=8, help="synthetic scenes, or windows of --video")
+    p.add_argument("--plans", type=int, default=6, help="still shots upscaled by SPAN (18 at most)")
+    p.add_argument("--images", type=int, default=2000, help="frames read at most from --video")
+    p.add_argument("--seulement", choices=("span", "mouvement"), help="measure only one family")
+    p.add_argument("--reseau", action="append", default=[], help="one more ONNX file (repeatable)")
+    p.add_argument("--origine", action="append", default=[], metavar="NAME=FILE",
+                   help="the original FP32 graph of a network, instead of the FP32 drawn from the shipped one")
     p.add_argument("--provider", choices=("cpu", "cuda"), default="cpu")
     p.add_argument("--seuils", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "seuils.json"))
     p.add_argument("--ecrire-seuils", action="store_true")
     p.add_argument("--sans-seuils", action="store_true",
-                   help="mesurer une autre configuration que celle de seuils.json sans échec (rien n'est jugé)")
+                   help="measure another configuration than the one of seuils.json without failing (nothing is judged)")
     p.add_argument("--json")
     p.add_argument("--md")
     return p.parse_args(argv)
@@ -106,12 +106,12 @@ def build_cases(a, size):
     """The cases of each family: (name, input, truth)."""
     plans = sources.stills(a.calibration, 18)
     if not plans:
-        raise SystemExit(f"{a.calibration} : aucun plan lu")
-    span = [(f"plan-{i + 1}", sources.halve(p), p) for i, p in enumerate(plans[:a.plans])]
+        raise SystemExit(f"{a.calibration}: no shot read")
+    span = [(f"shot-{i + 1}", sources.halve(p), p) for i, p in enumerate(plans[:a.plans])]
     if a.video:
         wins = sources.windows(sources.frames(a.video, size, a.images), a.scenes)
         if not wins:
-            raise SystemExit("aucune fenêtre de trois images différentes dans la vidéo")
+            raise SystemExit("no window of three different frames in the video")
     else:
         wins = sources.scenes(plans, size, a.scenes)
     return span, [(name, win, win[1]) for name, win in wins]
@@ -130,7 +130,7 @@ def main(argv=None):
     results = []
     for path in paths:
         if not os.path.exists(path):
-            raise SystemExit(f"{path} : absent (tools/release/fetch-models.sh le télécharge)")
+            raise SystemExit(f"{path}: missing (tools/release/fetch-models.sh downloads it)")
         kind = modeles.Network(path, provider=a.provider).kind
         cases = span_cases if kind == "span" else motion_cases
         results.append(measure(path, cases, origins.get(os.path.basename(path)), a.provider))
@@ -145,11 +145,11 @@ def main(argv=None):
             f.write(rapport.markdown(report))
     if a.ecrire_seuils:
         rapport.write_gates(a.seuils, report)
-        print(f"seuils écrits : {a.seuils}")
+        print(f"thresholds written: {a.seuils}")
         return 0
     failures = rapport.check_gates(a.seuils, report, a.sans_seuils)
     for line in failures:
-        print(f"SEUIL : {line}")
+        print(f"THRESHOLD: {line}")
     return 1 if failures else 0
 
 

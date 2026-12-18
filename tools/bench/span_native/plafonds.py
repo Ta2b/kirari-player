@@ -32,7 +32,7 @@ def model_stages(path):
     for name in names:
         out, inp, kh, kw = initializers[name]
         if kh != kw or kh not in (1, 3):
-            raise ValueError(f"taille de filtre inconnue pour {name}")
+            raise ValueError(f"unknown filter size for {name}")
         layer = Stage(out, inp, kh * kw)
         if match := BLOCK.fullmatch(name):
             index, kind = match.groups()
@@ -40,17 +40,17 @@ def model_stages(path):
         else:
             layers[name] = layer
     if layers.keys() != {"conv_1.1.eval_conv.weight", "conv_cat.weight", "to_pixel.eval_conv.weight"}:
-        raise ValueError("trous dans le corps SPAN")
+        raise ValueError("holes in the SPAN body")
     c = layers["conv_1.1.eval_conv.weight"].outputs
     expected_depth = {48: 5, 64: 8}.get(c, 0)
     if set(blocks) != set(range(1, expected_depth + 1)) or not expected_depth:
-        raise ValueError("nombre de blocs ou de canaux inattendu")
+        raise ValueError("unexpected number of blocks or channels")
     triplet = {f"c{k}_r.eval_conv": Stage(c, c, 9) for k in (1, 2, 3)}
     if any(block != {**triplet, "att_conv": Stage(c, c, 1)} for block in blocks.values()):
-        raise ValueError("couplage 3×3 et porte inattendu")
+        raise ValueError("unexpected 3×3 and gate coupling")
     if layers != {"conv_1.1.eval_conv.weight": Stage(c, 12, 9), "conv_cat.weight": Stage(c, 4 * c, 1),
                   "to_pixel.eval_conv.weight": Stage(48, c, 9)}:
-        raise ValueError("entrée ou queue SPAN inattendue")
+        raise ValueError("unexpected SPAN input or tail")
     return c, expected_depth
 
 
@@ -121,20 +121,20 @@ def main():
     parser.add_argument("models", nargs="+")
     parser.add_argument("--height", type=int, default=1080)
     parser.add_argument("--width", type=int, default=1920)
-    parser.add_argument("--ddr", type=float, default=1., help="part du trafic logique en DDR, entre 0 et 1")
+    parser.add_argument("--ddr", type=float, default=1., help="share of the logical traffic in DDR, between 0 and 1")
     parser.add_argument("--fusion-blocs", action="store_true",
-                        help="garde les sorties C1/C2 et le résiduel sur puce à l'intérieur de chaque bloc")
+                        help="keeps the C1/C2 outputs and the residual on chip inside each block")
     args = parser.parse_args()
     if args.height <= 0 or args.width <= 0:
         parser.error("dimensions strictement positives attendues")
     if not 0 <= args.ddr <= 1:
-        parser.error("part DDR entre 0 et 1 attendue")
+        parser.error("DDR share between 0 and 1 expected")
     h, w = ceil_to(args.height, 2), ceil_to(args.width, 2)
-    print(f"Calcul MMA seul et modèle par étage avec transformations et {100 * args.ddr:g} % de trafic DDR")
+    print(f"MMA compute alone and per-stage model with transforms and {100 * args.ddr:g} % DDR traffic")
     if args.fusion_blocs:
-        print("Fusion idéale de C1, C2, C3 et de la porte dans chaque bloc.")
-    print("La mémoire du modèle suppose une lecture et une écriture aux frontières des étages.")
-    print("Des lectures intermédiaires peuvent être servies par le cache. La qualité se mesure séparément.")
+        print("Ideal fusion of C1, C2, C3 and the gate in each block.")
+    print("The model's memory assumes one read and one write at stage boundaries.")
+    print("Intermediate reads may be served by the cache. Quality is measured separately.")
     for model in args.models:
         channels, blocks = model_stages(model)
         print(f"{Path(model).name} · {args.width} × {args.height}")
@@ -144,8 +144,8 @@ def main():
             inputs = channels, blocks, h, w, form
             mma, separate = calculate(*inputs, False, ddr_fraction=args.ddr, fused_body=args.fusion_blocs)
             _, fused = calculate(*inputs, True, ddr_fraction=args.ddr, fused_body=args.fusion_blocs)
-            print(f"  {form:9} · MMA {mma:5.3f} ms · modèle {separate:5.3f} ms"
-                  f" · queue fusionnée {fused:5.3f} ms · 90 % de ce modèle {fused/.9:5.3f} ms")
+            print(f"  {form:9} · MMA {mma:5.3f} ms · model {separate:5.3f} ms"
+                  f" · fused tail {fused:5.3f} ms · 90 % of this model {fused/.9:5.3f} ms")
 
 
 if __name__ == "__main__":

@@ -56,20 +56,20 @@ def extraire(args):
             locales = tomllib.load(f).get("sources", {})
     for ident, chemin in sources.items():
         if ident not in connues:
-            sys.exit(f"source inconnue du manifeste : {ident}")
+            sys.exit(f"source unknown to the manifest: {ident}")
         attendue = locales.get(ident)
         if attendue and not args.sans_controle_source and sha256(chemin) != attendue:
-            sys.exit(f"{ident} : le fichier donné n'est pas celui de {fichier_local} (SHA256 différent)")
+            sys.exit(f"{ident}: the given file is not the one of {fichier_local} (different SHA256)")
     for clip in m["clips"]:
         if clip["source"] not in sources:
-            print(f"{clip['nom']} : source {clip['source']} non donnée, sauté")
+            print(f"{clip['nom']}: source {clip['source']} not given, skipped")
             continue
         sortie = dossier / nom_fichier(clip)
         commande = ["ffmpeg", "-v", "error", "-y", "-ss", str(clip["debut"]), "-t", str(clip["duree"]),
                     "-i", sources[clip["source"]], "-map", "0:v:0", "-c", "copy", "-map_metadata", "-1",
                     "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", str(sortie)]
         subprocess.run(commande, check=True)
-        print(f"{clip['nom']} : {sortie}")
+        print(f"{clip['nom']}: {sortie}")
     return verifier(args)
 
 
@@ -80,11 +80,11 @@ def verifier(args):
     for clip in m["clips"]:
         f = dossier / nom_fichier(clip)
         if not f.exists():
-            print(f"{clip['nom']} : absent")
+            print(f"{clip['nom']}: missing")
             mauvais += 1
             continue
         ok = sha256(f) == clip["sha256"]
-        print(f"{clip['nom']} : {'conforme' if ok else 'EMPREINTE DIFFÉRENTE'}")
+        print(f"{clip['nom']}: {'conforms' if ok else 'CHECKSUM DIFFERS'}")
         mauvais += not ok
     return 1 if mauvais else 0
 
@@ -109,10 +109,10 @@ def empreintes(args):
 def selftest():
     m = lire_manifeste()
     noms = [c["nom"] for c in m["clips"]]
-    assert len(noms) == len(set(noms)), "noms de clips en double"
+    assert len(noms) == len(set(noms)), "duplicate clip names"
     ids = {s["id"] for s in m["sources"]}
     for s in m["sources"]:
-        assert "sha256" not in s, f"{s['id']} : l'empreinte d'une source reste hors du dépôt (sources.toml local)"
+        assert "sha256" not in s, f"{s['id']}: a source's checksum stays out of the repository (local sources.toml)"
     for c in m["clips"]:
         assert c["source"] in ids, c["nom"]
         assert c["duree"] > 0 and c["debut"] >= 0, c["nom"]
@@ -120,19 +120,19 @@ def selftest():
         assert c["eprouve"], c["nom"]
     # No personal path in the manifest (rights and privacy).
     texte = MANIFESTE.read_text(encoding="utf-8")
-    assert not re.search(r"/home/|/Users/|[A-Za-z]:\\\\|~/", texte), "chemin personnel dans clips.toml"
-    print(f"clips.toml : {len(noms)} clips, {len(ids)} source(s), conforme")
+    assert not re.search(r"/home/|/Users/|[A-Za-z]:\\\\|~/", texte), "personal path in clips.toml"
+    print(f"clips.toml: {len(noms)} clips, {len(ids)} source(s), conforms")
     return 0
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--selftest", action="store_true", help="contrôle du manifeste seul (CI)")
+    p.add_argument("--selftest", action="store_true", help="check the manifest only (CI)")
     sub = p.add_subparsers(dest="action")
     e = sub.add_parser("extraire")
-    e.add_argument("--source", action="append", default=[], help="id=chemin de l'épisode local")
+    e.add_argument("--source", action="append", default=[], help="id=path of the local episode")
     e.add_argument("--dossier", required=True)
-    e.add_argument("--sans-controle-source", action="store_true", help="ne pas vérifier le SHA256 local de la source")
+    e.add_argument("--sans-controle-source", action="store_true", help="do not check the local SHA256 of the source")
     v = sub.add_parser("verifier")
     v.add_argument("--dossier", required=True)
     h = sub.add_parser("empreintes")

@@ -67,7 +67,7 @@ from gmflow_natif_emule import deplace  # noqa: E402
 from gmfss_graph import fusion_names, splat_all  # noqa: E402
 
 E4M3_MAX = 448.0
-PIECES = ["ligne 0", "ligne 1", "ligne 2", "queue"]
+PIECES = ["row 0", "row 1", "row 2", "tail"]
 
 # Winograd (Lavin and Gray): Y = Aᵀ [(G g Gᵀ) ⊙ (Bᵀ d B)] A, the matrices of winograd_db.py.
 BT23 = [[1, 0, -1, 0], [0, 1, 1, 0], [0, -1, 1, 0], [0, 1, 0, -1]]
@@ -84,10 +84,10 @@ WINO = {name: tuple(torch.tensor(m, dtype=torch.float64) for m in mats) + (step,
 # The test pairs: (name, frame n of the excerpt, frame n + 1 or known motion (dx, dy, degrees, object) in
 # pixels of a 1024-wide pair). The FP8 calibration pairs are other frames.
 TESTS = [
-    ("combat", 453, None), ("course", 383, None), ("effets", 160, None), ("éclair", 178, None),
-    ("panoramique", 600, (96, 0, 0.0, False)), ("fort", 300, (64, -40, 2.0, True)),
+    ("fight", 453, None), ("run", 383, None), ("effects", 160, None), ("flash", 178, None),
+    ("pan", 600, (96, 0, 0.0, False)), ("strong", 300, (64, -40, 2.0, True)),
 ]
-CALIBRATION = [("c-combat", 455, None), ("c-course", 382, None), ("c-fort", 650, (64, -40, 2.0, True))]
+CALIBRATION = [("c-fight", 455, None), ("c-run", 382, None), ("c-strong", 650, (64, -40, 2.0, True))]
 
 
 @dataclass(frozen=True)
@@ -102,8 +102,8 @@ class Recipe:
     def label(self):
         if self.fp8:
             w, a = self.fp8
-            return f"fp8 poids/{w}" + (f" act/{a}" if a else " (poids seuls)") + f", sommes {self.sums}"
-        return f"{self.algo}, sommes {self.sums}"
+            return f"fp8 weights/{w}" + (f" act/{a}" if a else " (weights only)") + f", sums {self.sums}"
+        return f"{self.algo}, sums {self.sums}"
 
 
 def q8(t):
@@ -291,7 +291,7 @@ class Gridnet(Fusion):
 
 
 def frame(video, n, width, height):
-    """L'image n de l'extrait, RGB [0, 1], [1, 3, height, width]."""
+    """Frame n of the clip, RGB [0, 1], [1, 3, height, width]."""
     out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf",
                           f"select=eq(n\\,{n}),scale={width}:{height}:flags=area", "-frames:v", "1", "-f", "rawvideo",
                           "-pix_fmt", "rgb24", "-"], check=True, capture_output=True).stdout
@@ -352,29 +352,29 @@ def psnr(got, ref):
 def variants(levier):
     """(name, recipes of the four chunks): each chunk alone (the others direct f32), then the mixes."""
     f32, f16 = Recipe(), Recipe("f16")
-    out = [("natif f32", [f32] * 4), ("natif f16 (retenu au PC)", [f16] * 4)]
+    out = [("native f32", [f32] * 4), ("native f16 (kept on the PC)", [f16] * 4)]
     alone = [("direct", f16)]
     mixes = []
     if levier in ("winograd", "tout"):
         for mode in ("wino23", "wino43"):
             alone += [(mode, Recipe("f16", mode)), (mode, Recipe("f32", mode))]
-            mixes += [(f"{mode} partout, sommes f16", [Recipe("f16", mode)] * 4),
-                      (f"{mode} partout, sommes f32", [Recipe("f32", mode)] * 4),
-                      (f"{mode} lignes 1, 2 et queue en f16, ligne 0 direct f16", [f16] + [Recipe("f16", mode)] * 3)]
+            mixes += [(f"{mode} everywhere, sums f16", [Recipe("f16", mode)] * 4),
+                      (f"{mode} everywhere, sums f32", [Recipe("f32", mode)] * 4),
+                      (f"{mode} rows 1, 2 and tail in f16, row 0 direct f16", [f16] + [Recipe("f16", mode)] * 3)]
     if levier in ("fp8", "tout"):
         for wa in (("tensor", None), ("channel", None), ("channel", "tensor"), ("channel", "channel")):
             alone.append(("fp8", Recipe("f32", fp8=wa)))
         alone.append(("fp8", Recipe("f16", fp8=("channel", "channel"))))
         for sums in ("f32", "f16"):
             r = Recipe(sums, fp8=("channel", "channel"))
-            mixes += [(f"FP8 act/canal lignes 1 et 2, sommes {sums}, le reste direct f16", [f16, r, r, f16]),
-                      (f"FP8 act/canal lignes 0, 1, 2, sommes {sums}, queue direct f16", [r, r, r, f16]),
-                      (f"FP8 act/canal partout, sommes {sums}", [r] * 4)]
+            mixes += [(f"FP8 act/channel rows 1 and 2, sums {sums}, the rest direct f16", [f16, r, r, f16]),
+                      (f"FP8 act/channel rows 0, 1, 2, sums {sums}, tail direct f16", [r, r, r, f16]),
+                      (f"FP8 act/channel everywhere, sums {sums}", [r] * 4)]
     for p, piece in enumerate(PIECES):
         for _, r in alone:
             recipes = [f32] * 4
             recipes[p] = r
-            out.append((f"{piece} seul : {r.label()}", recipes))
+            out.append((f"{piece} alone: {r.label()}", recipes))
     return out + mixes
 
 
@@ -382,21 +382,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("pair", type=Path)
     parser.add_argument("fusion", type=Path)
-    parser.add_argument("--video", type=Path, required=True, help="l'extrait de Re:Zero (rezero-s4e18-1710.mkv)")
+    parser.add_argument("--video", type=Path, required=True, help="the Re:Zero clip (rezero-s4e18-1710.mkv)")
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--levier", choices=("winograd", "fp8", "tout"), default="tout")
     parser.add_argument("--width", type=int, default=1024)
     parser.add_argument("--height", type=int, default=576)
     parser.add_argument("--time", type=float, default=0.5)
-    parser.add_argument("--paires", type=int, default=len(TESTS), help="les N premières paires de test")
-    parser.add_argument("--seul", help="ne passer que les variantes dont le nom contient ce texte")
+    parser.add_argument("--paires", type=int, default=len(TESTS), help="the first N test pairs")
+    parser.add_argument("--seul", help="only run the variants whose name contains this text")
     args = parser.parse_args()
     torch.set_grad_enabled(False)
     args.work.mkdir(parents=True, exist_ok=True)
 
     gridnet = Gridnet(onnx.load(str(args.fusion)))
     data = gridnet_inputs(args, gridnet, TESTS[: args.paires])
-    print(f"paires {args.width}×{args.height} (GridNet à la moitié), instant {args.time} ; flot le plus long : "
+    print(f"pairs {args.width}×{args.height} (GridNet at half), instant {args.time}; longest flow: "
           + ", ".join(f"{n} {d['flow']:.0f} px" for n, d in data))
     rows = variants(args.levier)
     if args.levier in ("fp8", "tout"):
@@ -409,7 +409,7 @@ def main():
             torch.save(gridnet.calib, calib)
         gridnet.calib = torch.load(calib)
     if args.seul:
-        rows = [r for r in rows if args.seul in r[0] or r[0].startswith("natif")]
+        rows = [r for r in rows if args.seul in r[0] or r[0].startswith("native")]
 
     base, results = {}, []
     for name, recipes in rows:
@@ -417,18 +417,18 @@ def main():
         ort_db, f32_db = [], []
         for pair, d in data:
             y = gridnet.run(d["x"], recipes)
-            if name == "natif f32":
+            if name == "native f32":
                 base[pair] = y
             ort_db.append(psnr(y, d["ref"]))
             f32_db.append(psnr(y, base[pair]))
         row = {"variante": name, "recettes": [r.label() for r in recipes], "ort": ort_db, "f32": f32_db}
         results.append(row)
-        print(f"{name:72s} ORT pire {min(ort_db):6.1f} moy {np.mean(ort_db):6.1f} | natif f32 pire {min(f32_db):6.1f} "
-              f"moy {np.mean(f32_db):6.1f} | " + " ".join(f"{v:.1f}" for v in ort_db)
+        print(f"{name:72s} ORT worst {min(ort_db):6.1f} mean {np.mean(ort_db):6.1f} | native f32 worst {min(f32_db):6.1f} "
+              f"mean {np.mean(f32_db):6.1f} | " + " ".join(f"{v:.1f}" for v in ort_db)
               + f"  ({clock.time() - start:.0f} s)", flush=True)
     out = args.work / f"resultats-{args.levier}{'-' + args.seul if args.seul else ''}.json"
     out.write_text(json.dumps({"paires": [n for n, _ in data], "lignes": results}, ensure_ascii=False, indent=1))
-    print(f"écrit {out}")
+    print(f"written {out}")
 
 
 if __name__ == "__main__":

@@ -62,7 +62,7 @@ def candidate_set(backend: pathlib.Path = BACKEND) -> str:
     text = (backend / "tune" / "autotune.cpp").read_text(encoding="utf-8")
     found = re.search(r'kCandidateSet = "([^"]+)"', text)
     if not found:
-        sys.exit("kCandidateSet introuvable dans tune/autotune.cpp")
+        sys.exit("kCandidateSet not found in tune/autotune.cpp")
     return found.group(1)
 
 
@@ -70,7 +70,7 @@ def lowering_version(backend: pathlib.Path = BACKEND) -> int:
     text = (backend / "net" / "lower.h").read_text(encoding="utf-8")
     found = re.search(r"kLoweringVersion = (\d+);", text)
     if not found:
-        sys.exit("kLoweringVersion introuvable dans net/lower.h")
+        sys.exit("kLoweringVersion not found in net/lower.h")
     return int(found.group(1))
 
 
@@ -78,12 +78,12 @@ def precision_tie(backend: pathlib.Path = BACKEND) -> float:
     text = (backend / "tune" / "autotune.cpp").read_text(encoding="utf-8")
     found = re.search(r"kPrecisionTie = ([0-9.]+);", text)
     if not found:
-        sys.exit("kPrecisionTie introuvable dans tune/autotune.cpp")
+        sys.exit("kPrecisionTie not found in tune/autotune.cpp")
     return float(found.group(1))
 
 
 def low_precision(variant: str) -> bool:
-    """tune/autotune.h, low_precision : sommes en float16 ou produits en INT8."""
+    """tune/autotune.h, low_precision: sums in float16 or products in INT8."""
     return (variant in ("coopmat_acc16", "coopmat_int8") or variant.endswith("_f16p")
             or (variant.startswith("c") and variant.endswith("_wino")))
 
@@ -92,7 +92,7 @@ def families(backend: pathlib.Path = BACKEND) -> set[str]:
     text = (backend / "device" / "family.h").read_text(encoding="utf-8")
     body = re.search(r"enum class GpuFamily[^{]*\{(.*?)\};", text, re.S)
     if not body:
-        sys.exit("GpuFamily introuvable dans family.h")
+        sys.exit("GpuFamily not found in family.h")
     return set(re.findall(r"^\s*(\w+)\s*,", body.group(1), re.M))
 
 
@@ -149,29 +149,29 @@ def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         fields = line.split("\t")
         if len(fields) < 3:
-            print(f"{path}:{number} : ligne abîmée, ignorée", file=sys.stderr)
+            print(f"{path}:{number}: damaged line, ignored", file=sys.stderr)
             continue
         key = fields[0]
         key = key.removesuffix("|strict")
         parts = key.rsplit("|", 2)
         if len(parts) != 3 or "|" not in parts[0]:
-            print(f"{path}:{number} : clé illisible, ignorée", file=sys.stderr)
+            print(f"{path}:{number}: unreadable key, ignored", file=sys.stderr)
             continue
         prefix, signature, cset = parts
         # "m8": the same version on a device with 8 × 16 × 16 tiles; "q12": on a device without matrices,
         # tiles of 12 quads included (candidate_set, tune/autotune.cpp).
         if cset not in (wanted_set, wanted_set + "m8", wanted_set + "q12"):
-            skipped["autre version des candidats"] += 1
+            skipped["other candidate version"] += 1
             continue
         if len(fields) < 6:
-            skipped["sans mesure (cache ancien, table, revérifiée)"] += 1
+            skipped["without measurement (old cache, table, re-checked)"] += 1
             continue
         if fields[4] != str(lowering):
-            skipped["autre version de l'abaissement"] += 1
+            skipped["other lowering version"] += 1
             continue
         ranking = parse_ranking(fields[5])
         if not re.fullmatch(r"[0-9a-f]{16}", signature) or ranking is None:
-            print(f"{path}:{number} : signature ou rangs illisibles, ignorés", file=sys.stderr)
+            print(f"{path}:{number}: signature or ranks unreadable, ignored", file=sys.stderr)
             continue
         cards.add(prefix.split("|", 1)[0])
         drivers.add(fields[3])
@@ -191,13 +191,13 @@ def split_name(name: str) -> tuple[str, str | None]:
 def entry_text(label: str, signature: int, layer: Layer, tie: float) -> str:
     if len(layer.first) > 1:
         others = ", ".join(f"{v} {t} ×{n}" for (v, t), n in sorted(layer.first.items()))
-        print(f"{label} {signature:016x} : choix différents ({others})", file=sys.stderr)
+        print(f"{label} {signature:016x}: different choices ({others})", file=sys.stderr)
     ranks = ", ".join(f'{{"{v}", "{t}", {r:.3f}}}' for (v, t), r in layer.ranks(tie))
     return f"    {{.signature = 0x{signature:016x}, .ranked = {{{{{ranks}}}}}}},"
 
 
 def render(merged: dict, sources: dict, drivers: dict, wanted_set: str, lowering: int, tie: float) -> str:
-    """Le texte de presets.cpp ; merged : (famille, pilote, candidats) → signature → Layer."""
+    """The text of presets.cpp; merged: (family, driver, candidates) → signature → Layer."""
     keys = sorted(merged, key=str)
     name = {k: f"k{k[0]}{k[1] or ''}{k[2]}" for k in keys}
     out = [
@@ -236,11 +236,11 @@ def render(merged: dict, sources: dict, drivers: dict, wanted_set: str, lowering
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--family", nargs=2, action="append", default=[], metavar=("FAMILLE", "CACHE"),
-                        help="une famille de GpuFamily et le autotune.tsv d'un appareil de cette famille "
-                             "(sans : tools/vk/presets/<Famille>-*.tsv)")
+    parser.add_argument("--family", nargs=2, action="append", default=[], metavar=("FAMILY", "CACHE"),
+                        help="a GpuFamily family and the autotune.tsv of a device of that family "
+                             "(without: tools/vk/presets/<Family>-*.tsv)")
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
-    parser.add_argument("--allow-empty", action="store_true", help="écrire une table vide quand il n'y a aucune source")
+    parser.add_argument("--allow-empty", action="store_true", help="write an empty table when there is no source")
     args = parser.parse_args(argv)
 
     wanted_set = candidate_set()
@@ -251,22 +251,22 @@ def main(argv: list[str] | None = None) -> int:
     drivers: dict[tuple, set[str]] = collections.defaultdict(set)
     sources_given = args.family or [(p.name, str(p)) for p in sorted(KEPT.glob("*.tsv"))]
     if not sources_given and not args.allow_empty:
-        sys.exit(f"aucune source : pas de {KEPT}/*.tsv et pas de --family ; la table en place n'est pas touchée "
-                 "(--allow-empty pour écrire une table vide)")
+        sys.exit(f"no source: no {KEPT}/*.tsv and no --family; the table in place is not touched "
+                 "(--allow-empty to write an empty table)")
     for given, cache in sources_given:
         family, driver = split_name(given)
         if family not in known or family in ("Unknown", "Software"):
-            sys.exit(f"{family} : famille inconnue (family.h : {', '.join(sorted(known))})")
+            sys.exit(f"{family}: unknown family (family.h: {', '.join(sorted(known))})")
         layers, cards, seen, skipped = read_cache(pathlib.Path(cache), wanted_set, lowering)
         for why, count in sorted(skipped.items()):
-            print(f"{cache} : {count} lignes ignorées ({why})", file=sys.stderr)
+            print(f"{cache}: {count} lines ignored ({why})", file=sys.stderr)
         for (cset, signature), layer in layers.items():
             table = merged.setdefault((family, driver, cset), {})
             table.setdefault(signature, Layer()).merge(layer)
             sources[(family, driver, cset)] |= cards
             drivers[(family, driver, cset)] |= seen
     args.out.write_text(render(merged, sources, drivers, wanted_set, lowering, precision_tie()), encoding="utf-8")
-    print(f"{args.out} : {sum(len(t) for t in merged.values())} couches, {len(merged)} tables")
+    print(f"{args.out}: {sum(len(t) for t in merged.values())} layers, {len(merged)} tables")
     return 0
 
 

@@ -48,7 +48,7 @@ void write_plan(const GmflowBackbone& b, std::FILE* text, std::ofstream& weights
 
 int main(int argc, char** argv) {
   if (argc != 3) {
-    std::fprintf(stderr, "usage : gmflow_squelette_vide PAIRE.onnx SORTIE\n");
+    std::fprintf(stderr, "usage: gmflow_squelette_vide PAIR.onnx OUTPUT\n");
     return 2;
   }
   std::ifstream in(std::filesystem::path(argv[1]), std::ios::binary);
@@ -56,19 +56,19 @@ int main(int argc, char** argv) {
   const auto backbone =
       kirari::onnx::gmflow_backbone({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!backbone) {
-    std::fprintf(stderr, "refusé : %s\n", backbone.error().detail.c_str());
+    std::fprintf(stderr, "refused: %s\n", backbone.error().detail.c_str());
     return 1;
   }
   const std::string out = argv[2];
   std::FILE* text = std::fopen((out + ".txt").c_str(), "w");
   std::ofstream weights(std::filesystem::path(out + ".bin"), std::ios::binary);
   if (text == nullptr || !weights) {
-    std::fprintf(stderr, "écriture de %s impossible\n", out.c_str());
+    std::fprintf(stderr, "cannot write %s\n", out.c_str());
     return 1;
   }
   write_plan(*backbone, text, weights);
   std::fclose(text);
-  std::printf("%zu convolutions, %zu opérations, %d InstanceNorm, %zu tenseurs\n", backbone->convs.size(),
+  std::printf("%zu convolutions, %zu operations, %d InstanceNorm, %zu tensors\n", backbone->convs.size(),
               backbone->ops.size(), backbone->stats, backbone->tensors.size());
   return 0;
 }

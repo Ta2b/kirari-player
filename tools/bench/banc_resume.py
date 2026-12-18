@@ -48,7 +48,7 @@ def read_stats(path):
     with open(path, encoding="utf-8") as handle:
         header = handle.readline().rstrip("\n").split("\t")
         if header not in (COLUMNS, COLUMNS + FEEDBACK, COLUMNS + FEEDBACK + INPUT):
-            raise ValueError(f"{path} : en-tête inattendu ({len(header)} colonnes, {len(COLUMNS)} attendues)")
+            raise ValueError(f"{path}: unexpected header ({len(header)} columns, {len(COLUMNS)} expected)")
         for line in handle:
             fields = line.rstrip("\n").split("\t")
             if len(fields) != len(header):
@@ -66,7 +66,7 @@ def visible_stats(path, rows):
     with open(sidecar, encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         if reader.fieldnames != SCREEN_COLUMNS:
-            raise ValueError(f"{sidecar} : en-tête de présentation inattendu")
+            raise ValueError(f"{sidecar}: unexpected presentation header")
         stamps = {int(row["seq"]): int(row["presented_us"]) for row in reader}
     # A (surface, time) pair has only one visible frame. If the time is shared, keep the most recent
     # submission. Zero returns are explicit drops, distinct from returns still missing.
@@ -128,9 +128,9 @@ def verdict(a_values, b_values, *, higher_is_better):
     if abs(delta) <= 2 * noise:
         return "bruit"
     if min(len(a_values), len(b_values)) < MIN_TOURS:
-        return f"à confirmer (< {MIN_TOURS} passages)"
+        return f"to confirm (< {MIN_TOURS} runs)"
     improved = delta > 0 if higher_is_better else delta < 0
-    return "gain acquis" if improved else "régression"
+    return "confirmed gain" if improved else "regression"
 
 
 def read_runs(directory, paths=None):
@@ -145,11 +145,11 @@ def read_runs(directory, paths=None):
         rows = read_stats(path)
         summary = summarize(rows, visible=visible_stats(path, rows))
         if summary is None:
-            raise ValueError(f"{path} : passage incomplet")
+            raise ValueError(f"{path}: incomplete run")
         extrait, tour, label = match.groups()
         runs.append((int(extrait), int(tour), label, summary))
     if not runs:
-        raise ValueError(f"{directory} : aucun passage lisible")
+        raise ValueError(f"{directory}: no readable run")
     return runs
 
 
@@ -158,22 +158,22 @@ def compare(directory, paths=None):
     counts = Counter((extrait, tour, label) for extrait, tour, label, _ in runs)
     for extrait, tour in sorted({(extrait, tour) for extrait, tour, _, _ in runs}):
         if counts[extrait, tour, "A"] != counts[extrait, tour, "B"]:
-            raise ValueError(f"extrait {extrait}, tour {tour} : passages A et B incomplets")
+            raise ValueError(f"clip {extrait}, round {tour}: A and B runs incomplete")
     found = {}
     for extrait, _, label, summary in runs:
         found.setdefault((extrait, label), []).append(summary)
     lines = []
     for extrait in sorted({key[0] for key in found}):
-        lines.append(f"extrait {extrait}")
+        lines.append(f"clip {extrait}")
         a_runs, b_runs = found[extrait, "A"], found[extrait, "B"]
         a_visible, b_visible = ([r["visible"] for r in runs] for runs in (a_runs, b_runs))
         if all(a_visible) and all(b_visible):
-            lines.append("  présentation confirmée par Wayland")
+            lines.append("  presentation confirmed by Wayland")
             for name in VISIBLE:
                 lines.append(compare_values(name, [s[name] for s in a_visible], [s[name] for s in b_visible]))
         else:
-            lines.append("  cadence visible indisponible pour un ou plusieurs passages")
-        lines.append("  diagnostics du lecteur")
+            lines.append("  visible cadence unavailable for one or more runs")
+        lines.append("  player diagnostics")
         for name in ("p50_ms", "p95_ms", "p99_ms", "sigma_ms", "pertes", "acquire_ms", "render_ms", "sigma_vise_ms"):
             lines.append(compare_values(name, [s[name] for s in a_runs], [s[name] for s in b_runs]))
     return "\n".join(lines)
@@ -182,7 +182,7 @@ def compare(directory, paths=None):
 def compare_values(name, a, b):
     mean_a, mean_b = statistics.fmean(a), statistics.fmean(b)
     decision = verdict(a, b, higher_is_better=name == "images_neuves_s")
-    return (f"  {name:16} A {mean_a:9.2f}  B {mean_b:9.2f}  écart {mean_b - mean_a:+9.2f}  "
+    return (f"  {name:16} A {mean_a:9.2f}  B {mean_b:9.2f}  difference {mean_b - mean_a:+9.2f}  "
             f"(A min/max {min(a):.2f}/{max(a):.2f})  {decision}")
 
 
@@ -191,10 +191,10 @@ def visible_window(path, start, end):
     stats = visible_stats(path, rows)
     if stats is None:
         return f"{path} — cadence visible indisponible"
-    return (f"{path} — {stats['images_neuves_s']:.3f} i/s, {stats['images_neuves']} images nouvelles, "
-            f"{stats['repetitions_confirmees']} répétitions soumises et confirmées, "
-            f"{stats['abandons_compositeur']} abandons, {stats['sans_retour']} sans retour, "
-            f"intervalles p50/p95 {stats['visible_p50_ms']:.3f}/{stats['visible_p95_ms']:.3f} ms")
+    return (f"{path} — {stats['images_neuves_s']:.3f} fps, {stats['images_neuves']} new frames, "
+            f"{stats['repetitions_confirmees']} repeats submitted and confirmed, "
+            f"{stats['abandons_compositeur']} discarded, {stats['sans_retour']} without feedback, "
+            f"intervals p50/p95 {stats['visible_p50_ms']:.3f}/{stats['visible_p95_ms']:.3f} ms")
 
 
 def selftest():
@@ -213,22 +213,22 @@ def selftest():
                 with open(os.path.join(tmp, f"extrait1-tour{tour}-{label}-1.tsv"), "w", encoding="utf-8") as f:
                     f.write(table(offset, 100))
         with open(os.path.join(tmp, "extrait1-tour1-A-1.gpu.tsv"), "w", encoding="utf-8") as f:
-            f.write("fichier de profil\n")
+            f.write("profile file\n")
         report = compare(tmp)
-        assert "extrait 1" in report and "p95_ms" in report, report
-        assert "régression" in report and "gain acquis" not in report, report
+        assert "clip 1" in report and "p95_ms" in report, report
+        assert "regression" in report and "confirmed gain" not in report, report
         # A noisy B is not a winner, and three passes are not enough to conclude.
         assert verdict([10.0] * 5, [11.0, 15.0, 7.0, 13.0, 9.0], higher_is_better=False) == "bruit"
-        assert verdict([10.0] * 3, [12.0] * 3, higher_is_better=False).startswith("à confirmer")
-        assert verdict([120.0] * 5, [90.0] * 5, higher_is_better=True) == "régression"
-        assert verdict([12.0] * 5, [10.0] * 5, higher_is_better=False) == "gain acquis"
+        assert verdict([10.0] * 3, [12.0] * 3, higher_is_better=False).startswith("to confirm")
+        assert verdict([120.0] * 5, [90.0] * 5, higher_is_better=True) == "regression"
+        assert verdict([12.0] * 5, [10.0] * 5, higher_is_better=False) == "confirmed gain"
         for paths in ([], [os.path.join(tmp, "extrait1-tour1-A-1.tsv")]):
             try:
                 compare(tmp, paths)
             except ValueError:
                 pass
             else:
-                raise AssertionError("un relevé vide ou incomplet doit être refusé")
+                raise AssertionError("an empty or incomplete record must be refused")
         assert percentile([1, 2, 3, 4], 50) == 2.5
         bad = os.path.join(tmp, "mauvais.tsv")
         with open(bad, "w", encoding="utf-8") as f:
@@ -238,8 +238,8 @@ def selftest():
         except ValueError:
             pass
         else:
-            raise AssertionError("un en-tête à deux colonnes doit être refusé")
-    print("banc_resume : auto-test réussi")
+            raise AssertionError("a two-column header must be refused")
+    print("banc_resume: self-test passed")
 
 
 if __name__ == "__main__":
@@ -249,7 +249,7 @@ if __name__ == "__main__":
         try:
             start, end = (round(float(arg) * 1e6) for arg in sys.argv[2:4])
             if end <= start:
-                raise ValueError("la fin de la fenêtre doit suivre son début")
+                raise ValueError("the end of the window must follow its start")
             for path in sys.argv[4:]:
                 print(visible_window(path, start, end))
         except (OSError, ValueError) as error:

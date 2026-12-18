@@ -26,18 +26,17 @@ int number(std::string_view value) {
   int n = 0;
   const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), n);
   if (error != std::errc{} || end != value.data() + value.size() || n < 0)
-    throw std::runtime_error("entier positif ou nul attendu");
+    throw std::runtime_error("non-negative integer expected");
   return n;
 }
 
 std::vector<std::byte> read_pair(const std::filesystem::path& path) {
   std::ifstream in(path, std::ios::binary | std::ios::ate);
   const auto bytes = in.tellg();
-  if (bytes <= 0) throw std::runtime_error("paire ONNX illisible");
+  if (bytes <= 0) throw std::runtime_error("unreadable ONNX pair");
   std::vector<std::byte> pair(static_cast<std::size_t>(bytes));
   in.seekg(0);
-  if (!in.read(reinterpret_cast<char*>(pair.data()), bytes))
-    throw std::runtime_error("paire ONNX incomplète");
+  if (!in.read(reinterpret_cast<char*>(pair.data()), bytes)) throw std::runtime_error("incomplete ONNX pair");
   return pair;
 }
 
@@ -93,18 +92,18 @@ void run(const std::filesystem::path& path, int scale, int height, int width) {
   std::vector<std::uint16_t> want(values.size()), got(values.size());
   checked(cudaMemcpy(want.data(), current, bytes, cudaMemcpyDeviceToHost));
   checked(cudaMemcpy(got.data(), tested.p, bytes, cudaMemcpyDeviceToHost));
-  if (want != got) throw std::runtime_error("écart de bits du transformeur assemblé");
+  if (want != got) throw std::runtime_error("bit difference in the assembled transformer");
   for (const auto value : got)
-    if ((value & 0x7c00U) == 0x7c00U) throw std::runtime_error("sortie FP16 non finie");
-  std::cout << "six blocs, " << tokens << " jetons, sortie identique, " << transformer->scratch_bytes()
-            << " octets pour les deux tampons\n";
+    if ((value & 0x7c00U) == 0x7c00U) throw std::runtime_error("non-finite FP16 output");
+  std::cout << "six blocks, " << tokens << " tokens, identical output, " << transformer->scratch_bytes()
+            << " bytes for the two buffers\n";
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc != 5) {
-    std::cerr << "usage : gmflow_transformer_check PAIRE.onnx ECHELLE HAUTEUR LARGEUR\n";
+    std::cerr << "usage: gmflow_transformer_check PAIR.onnx SCALE HEIGHT WIDTH\n";
     return 2;
   }
   try {

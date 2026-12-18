@@ -41,21 +41,21 @@ def compare(linux_dir, windows_dir):
     lines, failed = [], False
     common = sorted(set(linux) & set(windows))
     if not common:
-        return "aucun extrait commun aux deux dossiers", True
+        return "no clip common to both folders", True
     for extrait, tour, label in sorted(set(linux_runs) | set(windows_runs)):
         if linux_runs[extrait, tour, label] != windows_runs[extrait, tour, label]:
             failed = True
-            lines.append(f"extrait {extrait}, tour {tour}, variante {label} : passages différents selon le système")
+            lines.append(f"clip {extrait}, round {tour}, variant {label}: runs differ between the systems")
     for extrait in common:
-        lines.append(f"extrait {extrait}")
+        lines.append(f"clip {extrait}")
         for name, margin in THRESHOLDS:
             lin, win = linux[extrait][name], windows[extrait][name]
             limit = lin if margin is None else lin * (1 + margin)
             ok = win <= limit + 1e-9
             failed |= not ok
-            lines.append(f"  {name:11} Linux {lin:9.2f}  Windows {win:9.2f}  limite {limit:9.2f}  "
-                         f"{'ok' if ok else 'ÉCART'}")
-    lines.append("parité tenue" if not failed else "parité NON tenue")
+            lines.append(f"  {name:11} Linux {lin:9.2f}  Windows {win:9.2f}  limit {limit:9.2f}  "
+                         f"{'ok' if ok else 'GAP'}")
+    lines.append("parity holds" if not failed else "parity does NOT hold")
     return "\n".join(lines), failed
 
 
@@ -79,17 +79,17 @@ def selftest():
         write(os.path.join(tmp, "win-lent"), 400_000, 0)
         write(os.path.join(tmp, "win-pertes"), 0, 3)
         report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-ok"))
-        assert not failed and "parité tenue" in report, report
+        assert not failed and "parity holds" in report, report
         report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-lent"))
         assert failed and "p99_ms" in report, report
         report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-pertes"))
-        assert failed and "ÉCART" in report, report
+        assert failed and "GAP" in report, report
         _, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "vide"))
         assert failed
         write(os.path.join(tmp, "linux"), 0, 0, excerpt=2)
         report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-ok"))
-        assert failed and "extrait 2" in report, report
-    print("parite : auto-test réussi")
+        assert failed and "clip 2" in report, report
+    print("parite: self-test passed")
 
 
 if __name__ == "__main__":

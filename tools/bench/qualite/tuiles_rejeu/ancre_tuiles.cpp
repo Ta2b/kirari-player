@@ -178,15 +178,12 @@ std::string AnchorTiles::summary() const {
   const double cost = share(static_cast<double>(whole) * count + static_cast<double>(tiles_wide_),
                             static_cast<double>(seen_) * count);
   return std::format(
-      "{} (essai, seuil {:.2f} niveau) : sur {} images, {} reprises entières, {} par tuiles "
-      "({:.1f} % "
-      "des tuiles recalculées, {:.1f} % avec le halo), {} entières ({} région trop large, {} coupe ou fondu, "
-      "{} "
-      "rafraîchissement) ; arrêts à la limite {} ; corps de SPAN : {:.1f} % du calcul de chaque image "
-      "entière",
-      bound_ == Bound::Composed ? "Ancre composée"
-      : bound_ == Bound::Summed ? "Somme des paires"
-                                : "Somme bornée par l'ancre",
+      "{} (trial, threshold {:.2f} level): over {} frames, {} whole reuses, {} by tiles ({:.1f} % of the "
+      "tiles recomputed, {:.1f} % with the halo), {} whole ({} region too wide, {} cut or fade, {} refresh); "
+      "stops at the limit {}; SPAN body: {:.1f} % of the compute of each whole frame",
+      bound_ == Bound::Composed ? "Composed anchor"
+      : bound_ == Bound::Summed ? "Sum of the pairs"
+                                : "Sum bounded by the anchor",
       static_cast<double>(threshold_) / 100.0, seen_, reused_, tiled_,
       share(static_cast<double>(tiles_core_), static_cast<double>(tiled_) * count),
       share(static_cast<double>(tiles_wide_), static_cast<double>(tiled_) * count), whole, too_wide_, cut_,

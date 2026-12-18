@@ -68,21 +68,21 @@ def main(argv=None):
     a = read_ppm16(args.a)
     b = read_ppm16(args.b)
     if a.shape != b.shape:
-        print(f"tailles différentes : {a.shape[1]}x{a.shape[0]} et {b.shape[1]}x{b.shape[0]}", file=sys.stderr)
+        print(f"different sizes: {a.shape[1]}x{a.shape[0]} and {b.shape[1]}x{b.shape[0]}", file=sys.stderr)
         return 2
     de = delta_e(a, b)
     s = summary(de)
     if args.json:
         print(json.dumps(s))
     else:
-        print("ΔE_ITP : " + ", ".join(f"{k} {v:.3f}" for k, v in s.items()))
+        print("ΔE_ITP: " + ", ".join(f"{k} {v:.3f}" for k, v in s.items()))
     if args.heatmap:
         write_heatmap(args.heatmap, de)
     if args.max_p95 is not None and s["p95"] > args.max_p95:
-        print(f"p95 {s['p95']:.3f} au-dessus de {args.max_p95}", file=sys.stderr)
+        print(f"p95 {s['p95']:.3f} above {args.max_p95}", file=sys.stderr)
         return 1
     if args.max_p999 is not None and s["p99.9"] > args.max_p999:
-        print(f"p99,9 {s['p99.9']:.3f} au-dessus de {args.max_p999}", file=sys.stderr)
+        print(f"p99.9 {s['p99.9']:.3f} above {args.max_p999}", file=sys.stderr)
         return 1
     return 0
 

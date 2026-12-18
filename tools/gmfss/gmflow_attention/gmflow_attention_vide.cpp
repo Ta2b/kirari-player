@@ -46,7 +46,7 @@ void write_plan(const GmflowAttention& a, std::FILE* text, std::ofstream& weight
 
 int main(int argc, char** argv) {
   if (argc != 3) {
-    std::fprintf(stderr, "usage : gmflow_attention_vide PAIRE.onnx SORTIE\n");
+    std::fprintf(stderr, "usage: gmflow_attention_vide PAIR.onnx OUTPUT\n");
     return 2;
   }
   std::ifstream in(std::filesystem::path(argv[1]), std::ios::binary);
@@ -54,20 +54,20 @@ int main(int argc, char** argv) {
   const auto attention =
       kirari::onnx::gmflow_attention({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!attention) {
-    std::fprintf(stderr, "refusé : %s\n", attention.error().detail.c_str());
+    std::fprintf(stderr, "refused: %s\n", attention.error().detail.c_str());
     return 1;
   }
   const std::string out = argv[2];
   std::FILE* text = std::fopen((out + ".txt").c_str(), "w");
   std::ofstream weights(std::filesystem::path(out + ".bin"), std::ios::binary);
   if (text == nullptr || !weights) {
-    std::fprintf(stderr, "écriture de %s impossible\n", out.c_str());
+    std::fprintf(stderr, "cannot write %s\n", out.c_str());
     return 1;
   }
   write_plan(*attention, text, weights);
   std::fclose(text);
-  std::printf("%zu couches, %zu opérations, fenêtres %d et %d par côté, masque %g\n",
-              attention->layers.size(), attention->ops.size(), attention->splits[0], attention->splits[1],
+  std::printf("%zu layers, %zu operations, windows %d and %d per side, mask %g\n", attention->layers.size(),
+              attention->ops.size(), attention->splits[0], attention->splits[1],
               static_cast<double>(attention->mask));
   return 0;
 }

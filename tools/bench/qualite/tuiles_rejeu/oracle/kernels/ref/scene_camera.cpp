@@ -129,13 +129,13 @@ SceneTileCheck check_tile(const Lumas& l, const std::array<double, 6>& p, int co
 
 Result<SceneCameraRefined> scene_camera_refine(const Plane<std::uint8_t>& a, const Plane<std::uint8_t>& b,
                                                const SceneCameraRequest& request) {
-  if (auto ok = check_plane(a, "scene_camera_refine : a"); !ok) return std::unexpected(ok.error());
-  if (auto ok = check_same_size(a, b, "scene_camera_refine : a et b"); !ok)
+  if (auto ok = check_plane(a, "scene_camera_refine: a"); !ok) return std::unexpected(ok.error());
+  if (auto ok = check_same_size(a, b, "scene_camera_refine: a and b"); !ok)
     return std::unexpected(ok.error());
   const int cols = scene_flow_tiles(a.width);
   const int rows = scene_flow_tiles(a.height);
   if (request.decor.size() != static_cast<std::size_t>(cols) * static_cast<std::size_t>(rows)) {
-    return fail(ErrorCode::SizeMismatch, std::format("scene_camera_refine : {} tuiles de décor pour {}x{}",
+    return fail(ErrorCode::SizeMismatch, std::format("scene_camera_refine: {} background tiles for {}x{}",
                                                      request.decor.size(), cols, rows));
   }
   SceneCameraRefined out{.model = request.model, .steps = 0, .tiles = {}};

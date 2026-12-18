@@ -20,20 +20,20 @@ for arg in "$@"; do
     --tours=*) ROUNDS="${arg#--tours=}" ;;
     --secondes=*) SECONDS_PLAYED="${arg#--secondes=}" ;;
     --kirari=*) Kirari="${arg#--kirari=}" ;;
-    *) echo "option inconnue : $arg" >&2; exit 2 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
-[ -n "$EXTRAITS" ] && [ -n "$OUT" ] || { echo "il faut --extraits et --sortie" >&2; exit 2; }
+[ -n "$EXTRAITS" ] && [ -n "$OUT" ] || { echo "--extraits and --sortie are required" >&2; exit 2; }
 mkdir -p "$OUT"
 {
-  echo "date : $(date -Is)"
-  echo "kirari : $("$Kirari" --version 2>&1 | head -1)"
-  echo "noyau : $(uname -sr)"
+  echo "date: $(date -Is)"
+  echo "kirari: $("$Kirari" --version 2>&1 | head -1)"
+  echo "kernel: $(uname -sr)"
   if command -v nvidia-smi >/dev/null; then
-    nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>/dev/null || echo "télémétrie NVIDIA indisponible"
+    nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>/dev/null || echo "NVIDIA telemetry unavailable"
   fi
-  echo "A : $A"
-  echo "B : $B"
+  echo "A: $A"
+  echo "B: $B"
 } >"$OUT/contexte.txt"
 
 play() { # variant options file start label
@@ -50,7 +50,7 @@ play() { # variant options file start label
     --data-dir="$OUT/data-$label" --stats="$base.tsv" $options </dev/null >"$base.log" 2>&1 || status=$?
   if [ -n "$smi" ]; then kill "$smi" 2>/dev/null || true; wait "$smi" 2>/dev/null || true; fi
   if [ "$status" -ne 0 ]; then
-    echo "échec : $tag — voir $base.log" >&2
+    echo "failed: $tag, see $base.log" >&2
     return 1
   fi
 }
@@ -80,5 +80,5 @@ while IFS=$'\t' read -r file start; do
   done
 done <"$EXTRAITS"
 
-(( ${#passages[@]} )) || { echo "aucun passage demandé" >&2; exit 2; }
+(( ${#passages[@]} )) || { echo "no run requested" >&2; exit 2; }
 python3 -I "$HERE/banc_resume.py" "$OUT" "${passages[@]}" | tee "$OUT/resume.txt"

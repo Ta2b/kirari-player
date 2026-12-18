@@ -13,4 +13,4 @@ for plan in $(seq 0 17); do
       -vf "scale=in_range=limited:out_range=full,format=rgb24,crop=$crop" -f rawvideo - >>"$out"
   done
 done
-echo "$out : $(($(stat -c %s "$out") / 196608)) découpes"
+echo "$out: $(($(stat -c %s "$out") / 196608)) crops"

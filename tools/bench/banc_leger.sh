@@ -31,10 +31,10 @@ for arg in "$@"; do
     --variantes=*) VARIANTS="${arg#--variantes=}" ;;
     --reglages=*) SETTINGS="${arg#--reglages=}" ;;
     --kirari=*) Kirari="${arg#--kirari=}" ;;
-    *) echo "option inconnue : $arg" >&2; exit 2 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
-[ -n "$EXTRAITS" ] && [ -n "$OUT" ] || { echo "il faut --extraits et --sortie" >&2; exit 2; }
+[ -n "$EXTRAITS" ] && [ -n "$OUT" ] || { echo "--extraits and --sortie are required" >&2; exit 2; }
 IFS=, read -r -a LABELS <<<"$VARIANTS"
 SPAN=2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx
 
@@ -45,19 +45,19 @@ options_of() {
     span-fp16) echo "--model=$SPAN --work-height=$HEIGHT" ;;
     artcnn-c4f32) echo "--model=2x_ArtCNN_C4F32_rgb_fp16.onnx --work-height=$HEIGHT" ;;
     artcnn-c4f16) echo "--model=2x_ArtCNN_C4F16_rgb_fp16.onnx --work-height=$HEIGHT" ;;
-    *) echo "variante inconnue : $1" >&2; exit 2 ;;
+    *) echo "unknown variant: $1" >&2; exit 2 ;;
   esac
 }
 for label in "${LABELS[@]}"; do options_of "$label" >/dev/null; done
 
 mkdir -p "$OUT"
 {
-  echo "date : $(date -Is)"
-  echo "kirari : $("$Kirari" --version 2>&1 | head -1)"
-  echo "noyau : $(uname -sr)"
+  echo "date: $(date -Is)"
+  echo "kirari: $("$Kirari" --version 2>&1 | head -1)"
+  echo "kernel: $(uname -sr)"
   command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
   command -v vulkaninfo >/dev/null && vulkaninfo --summary 2>/dev/null | grep -m2 -E "deviceName|driverInfo"
-  echo "hauteur de travail : $HEIGHT ; variantes : $VARIANTS"
+  echo "working height: $HEIGHT; variants: $VARIANTS"
 } >"$OUT/contexte.txt"
 
 # A new settings folder per pass: its log only talks about it. Custom preset, so that Auto does not rewrite
@@ -92,7 +92,7 @@ play() {  # variant file start label seconds [capture]
   rm -rf "$dir"
   # A failing pass stops the bench: going on gave a summary made only of the successful passes.
   if [ "$status" -ne 0 ]; then
-    echo "échec : $tag (code $status) — voir $base.log" >&2
+    echo "failed: $tag (code $status), see $base.log" >&2
     exit 1
   fi
 }

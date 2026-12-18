@@ -218,35 +218,35 @@ def ecart(y: torch.Tensor, ref: torch.Tensor) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--fp32", type=Path, required=True, help="la paire union exportée en FP32 pur")
-    parser.add_argument("--fp16", type=Path, required=True, help="la paire FP16 du lecteur")
-    parser.add_argument("--plan32", required=True, help="le plan vidé de la paire FP32 (préfixe)")
-    parser.add_argument("--plan16", required=True, help="le plan vidé de la paire FP16 (préfixe)")
-    parser.add_argument("--width", type=int, default=640, help="largeur des images de GMFlow (multiple de 32)")
-    parser.add_argument("--height", type=int, default=384, help="hauteur des images de GMFlow (multiple de 32)")
-    parser.add_argument("--work", type=Path, default=Path("."), help="dossier des sous-graphes extraits")
+    parser.add_argument("--fp32", type=Path, required=True, help="the union pair exported in pure FP32")
+    parser.add_argument("--fp16", type=Path, required=True, help="the player's FP16 pair")
+    parser.add_argument("--plan32", required=True, help="the dumped plan of the FP32 pair (prefix)")
+    parser.add_argument("--plan16", required=True, help="the dumped plan of the FP16 pair (prefix)")
+    parser.add_argument("--width", type=int, default=640, help="width of the GMFlow frames (multiple of 32)")
+    parser.add_argument("--height", type=int, default=384, help="height of the GMFlow frames (multiple of 32)")
+    parser.add_argument("--work", type=Path, default=Path("."), help="folder of the extracted subgraphs")
     args = parser.parse_args()
     torch.set_grad_enabled(False)
     args.work.mkdir(parents=True, exist_ok=True)
     g32, g16 = sous_graphe(args.fp32, args.work), sous_graphe(args.fp16, args.work)
     plan32, plan16 = lit_plan(args.plan32), lit_plan(args.plan16)
     controle, natif = Emulation(pad_exact(plan32, args.fp32), False), Emulation(plan16, True)
-    print(f"Squelette de GMFlow, images {args.width}x{args.height} ; écarts au sous-graphe FP32 (ONNX Runtime)")
-    print("| paire | sortie | recette | max | moyen | relatif | PSNR (dB) |")
+    print(f"GMFlow backbone, frames {args.width}x{args.height}; differences to the FP32 subgraph (ONNX Runtime)")
+    print("| pair | output | recipe | max | mean | relative | PSNR (dB) |")
     cumul: dict[tuple, list] = {}
     for instant in INSTANTS:
         x = images(instant, args.width, args.height)
         verite = onnx_squelette(g32, x, np.float32)
         actuel = onnx_squelette(g16, x, np.float16)
-        lignes = [("contrôle f32 (plan FP32)", controle(x)), ("actuel (ORT FP16)", actuel), ("natif FP16", natif(x))]
+        lignes = [("f32 check (FP32 plan)", controle(x)), ("current (ORT FP16)", actuel), ("native FP16", natif(x))]
         for nom, sorties in lignes:
             for echelle, y, ref in zip(("1/4", "1/8"), sorties, verite):
                 e = ecart(y, ref)
                 cumul.setdefault((nom, echelle), []).append(e)
                 print(f"| {instant:g} s | {echelle} | {nom} | {e['max']:.3e} | {e['moy']:.3e} | {e['rel']:.3e} | "
                       f"{e['psnr']:.1f} |", flush=True)
-    print("\nSynthèse (pire max, moyenne des écarts moyens et relatifs, PSNR moyen / pire) :")
-    print("| sortie | recette | max | moyen | relatif | PSNR moyen / pire |")
+    print("\nSummary (worst max, mean of the mean and relative differences, PSNR mean / worst):")
+    print("| output | recipe | max | mean | relative | PSNR mean / worst |")
     for (nom, echelle), rows in cumul.items():
         ps = [r["psnr"] for r in rows]
         print(f"| {echelle} | {nom} | {max(r['max'] for r in rows):.3e} | "

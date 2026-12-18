@@ -39,26 +39,26 @@ void write_plan(const GmflowMlp& mlp, std::FILE* text, std::ofstream& weights) {
 
 int main(int argc, char** argv) {
   if (argc != 3) {
-    std::fprintf(stderr, "usage : gmflow_mlp_vide PAIRE.onnx SORTIE\n");
+    std::fprintf(stderr, "usage: gmflow_mlp_vide PAIR.onnx OUTPUT\n");
     return 2;
   }
   std::ifstream in(std::filesystem::path(argv[1]), std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const auto mlp = kirari::onnx::gmflow_mlp({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!mlp) {
-    std::fprintf(stderr, "refusé : %s\n", mlp.error().detail.c_str());
+    std::fprintf(stderr, "refused: %s\n", mlp.error().detail.c_str());
     return 1;
   }
   const std::string out = argv[2];
   std::FILE* text = std::fopen((out + ".txt").c_str(), "w");
   std::ofstream weights(std::filesystem::path(out + ".bin"), std::ios::binary);
   if (text == nullptr || !weights) {
-    std::fprintf(stderr, "écriture de %s impossible\n", out.c_str());
+    std::fprintf(stderr, "cannot write %s\n", out.c_str());
     return 1;
   }
   write_plan(*mlp, text, weights);
   std::fclose(text);
-  std::printf("%zu couches, couche cachée de %d, %zu emplois\n", mlp->layers.size(), mlp->hidden,
+  std::printf("%zu layers, hidden layer of %d, %zu uses\n", mlp->layers.size(), mlp->hidden,
               mlp->uses.size());
   return 0;
 }

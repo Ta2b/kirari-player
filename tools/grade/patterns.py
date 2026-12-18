@@ -69,9 +69,9 @@ def hdr_patterns():
     out = []
     for nits in (203, 400, 766, 1000):
         for area in (0.02, 0.10, 0.25, 0.50, 1.00):
-            out.append((f"fenêtre {round(area * 100)} % à {nits} nits", "window", area, nits))
+            out.append((f"window {round(area * 100)} % at {nits} nits", "window", area, nits))
     for frame in (0.0, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60):
-        out.append((f"gris 18 % (26 nits), cadre à 1000 nits sur {round(frame * 100)} %", "grey", frame, 26.0))
+        out.append((f"grey 18 % (26 nits), frame at 1000 nits over {round(frame * 100)} %", "grey", frame, 26.0))
     return out
 
 
@@ -81,7 +81,7 @@ def sdr_patterns():
 
 
 def hdr_frame(width, height, kind, amount, nits):
-    """Une image yuv420p10le : planes Y, U, V en petits-boutistes 16 bits."""
+    """A yuv420p10le frame: planes Y, U, V in 16-bit little-endian."""
     black = limited10(pq_encode(0.0))
     y_plane = bytearray(int.to_bytes(black, 2, "little") * (width * height))
     def fill(x, y, w, h, code):
@@ -144,7 +144,7 @@ def encode(frames, titles, out, width, height, seconds, fps, hdr):
                 proc.stdin.write(frame)
         proc.stdin.close()
         if proc.wait() != 0:
-            raise SystemExit(f"ffmpeg a échoué pour {out}")
+            raise SystemExit(f"ffmpeg failed for {out}")
 
 
 def selftest():
@@ -161,7 +161,7 @@ def selftest():
     assert len(hdr_patterns()) == 27
     frame = hdr_frame(64, 36, "window", 0.25, 203)
     assert len(frame) == 64 * 36 * 2 * 3 // 2
-    print("patterns : auto-test réussi")
+    print("patterns: self-test passed")
 
 
 def main():
@@ -176,12 +176,12 @@ def main():
         selftest()
         return
     if not args.out:
-        parser.error("dossier de sortie attendu")
+        parser.error("output folder expected")
     if shutil.which("ffmpeg") is None:
-        raise SystemExit("ffmpeg introuvable")
+        raise SystemExit("ffmpeg not found")
     width, height = (int(v) for v in args.size.lower().split("x"))
     if width % 2 or height % 2:
-        raise SystemExit("taille paire attendue")
+        raise SystemExit("even size expected")
     os.makedirs(args.out, exist_ok=True)
     hdr = hdr_patterns()
     encode((hdr_frame(width, height, kind, amount, nits) for _, kind, amount, nits in hdr), [p[0] for p in hdr],

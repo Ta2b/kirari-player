@@ -86,7 +86,7 @@ bool parse(int argc, char** argv, Options& o) {
 
 bool ok(cudaError_t e, const char* what) {
   if (e == cudaSuccess) return true;
-  std::fprintf(stderr, "%s : %s\n", what, cudaGetErrorString(e));
+  std::fprintf(stderr, "%s: %s\n", what, cudaGetErrorString(e));
   return false;
 }
 
@@ -168,10 +168,10 @@ bool compare(const Case& c, const std::vector<std::uint16_t>& got, const std::ve
 }
 
 bool check(const cu::GmflowMlpNet& net, const std::filesystem::path& dir) {
-  std::printf("Contrôle sur la carte (%s)\n", dir.string().c_str());
+  std::printf("Check on the card (%s)\n", dir.string().c_str());
   std::printf(
-      "| entrée | échelle | couche | jetons | PSNR carte / FP32 (dB) | PSNR émulation / FP32 (dB) "
-      "| à plus d'un ulp de l'émulation | plus grand écart à l'émulation | tenu |\n"
+      "| input | scale | layer | tokens | PSNR card / FP32 (dB) | PSNR emulation / FP32 (dB) "
+      "| more than one ulp from the emulation | largest difference to the emulation | holds |\n"
       "|---|---|---|---|---:|---:|---:|---:|---|\n");
   const std::vector<Case> cases = read_cases(dir);
   bool all = !cases.empty();
@@ -182,20 +182,20 @@ bool check(const cu::GmflowMlpNet& net, const std::filesystem::path& dir) {
     const auto ref = read_raw<float>(dir / (c.prefix + ".ref.f32"), n);
     const auto emu = read_raw<std::uint16_t>(dir / (c.prefix + ".natif.f16"), n);
     if (x.empty() || m.empty() || ref.empty() || emu.empty()) {
-      std::fprintf(stderr, "%s : fichiers incomplets\n", c.prefix.c_str());
+      std::fprintf(stderr, "%s: incomplete files\n", c.prefix.c_str());
       return false;
     }
     Device dx(n * 2), dm(n * 2), dout(n * 2);
     std::vector<std::uint16_t> got(n);
-    if (!ok(cudaMemcpy(dx.p, x.data(), n * 2, cudaMemcpyHostToDevice), "copie") ||
-        !ok(cudaMemcpy(dm.p, m.data(), n * 2, cudaMemcpyHostToDevice), "copie") ||
-        !ok(net.run(nullptr, c.layer, dx.p, dm.p, dout.p, c.tokens), "lancement") ||
-        !ok(cudaMemcpy(got.data(), dout.p, n * 2, cudaMemcpyDeviceToHost), "retour"))
+    if (!ok(cudaMemcpy(dx.p, x.data(), n * 2, cudaMemcpyHostToDevice), "copy") ||
+        !ok(cudaMemcpy(dm.p, m.data(), n * 2, cudaMemcpyHostToDevice), "copy") ||
+        !ok(net.run(nullptr, c.layer, dx.p, dm.p, dout.p, c.tokens), "launch") ||
+        !ok(cudaMemcpy(got.data(), dout.p, n * 2, cudaMemcpyDeviceToHost), "readback"))
       return false;
     all = compare(c, got, ref, emu) && all;
   }
   std::printf("%s\n",
-              all ? "contrôle tenu" : "contrôle NON tenu : le noyau est faux, ses temps ne valent rien");
+              all ? "check holds" : "check does NOT hold: the kernel is wrong, its times are worthless");
   return all;
 }
 
@@ -213,21 +213,21 @@ bool time_one(const cu::GmflowMlpNet& net, int layer, long tokens, int iteration
   cudaGraph_t graph = nullptr;
   cudaGraphExec_t exec = nullptr;
   cudaEvent_t start = nullptr, stop = nullptr;
-  bool fine = ok(cudaMemcpy(x.p, host.data(), n * 2, cudaMemcpyHostToDevice), "copie") &&
-              ok(cudaMemcpy(m.p, host.data(), n * 2, cudaMemcpyHostToDevice), "copie") &&
-              ok(cudaStreamCreate(&stream), "flux") && ok(cudaEventCreate(&start), "événement") &&
-              ok(cudaEventCreate(&stop), "événement");
-  for (int i = 0; fine && i < 20; ++i) fine = ok(net.run(stream, layer, x.p, m.p, out.p, tokens), "chauffe");
+  bool fine = ok(cudaMemcpy(x.p, host.data(), n * 2, cudaMemcpyHostToDevice), "copy") &&
+              ok(cudaMemcpy(m.p, host.data(), n * 2, cudaMemcpyHostToDevice), "copy") &&
+              ok(cudaStreamCreate(&stream), "stream") && ok(cudaEventCreate(&start), "event") &&
+              ok(cudaEventCreate(&stop), "event");
+  for (int i = 0; fine && i < 20; ++i) fine = ok(net.run(stream, layer, x.p, m.p, out.p, tokens), "warm-up");
   fine = fine && ok(cudaStreamBeginCapture(stream, cudaStreamCaptureModeGlobal), "capture") &&
          ok(net.run(stream, layer, x.p, m.p, out.p, tokens), "capture") &&
          ok(cudaStreamEndCapture(stream, &graph), "capture") &&
-         ok(cudaGraphInstantiate(&exec, graph, 0), "graphe");
+         ok(cudaGraphInstantiate(&exec, graph, 0), "graph");
   std::vector<float> ms;
   for (int i = 0; fine && i < iterations; ++i) {
     float t = 0.F;
-    fine = ok(cudaEventRecord(start, stream), "événement") && ok(cudaGraphLaunch(exec, stream), "rejeu") &&
-           ok(cudaEventRecord(stop, stream), "événement") && ok(cudaEventSynchronize(stop), "attente") &&
-           ok(cudaEventElapsedTime(&t, start, stop), "temps");
+    fine = ok(cudaEventRecord(start, stream), "event") && ok(cudaGraphLaunch(exec, stream), "replay") &&
+           ok(cudaEventRecord(stop, stream), "event") && ok(cudaEventSynchronize(stop), "wait") &&
+           ok(cudaEventElapsedTime(&t, start, stop), "time");
     ms.push_back(t);
   }
   if (exec != nullptr) static_cast<void>(cudaGraphExecDestroy(exec));
@@ -241,7 +241,7 @@ bool time_one(const cu::GmflowMlpNet& net, int layer, long tokens, int iteration
   const double flops = 2.0 * static_cast<double>(tokens) * 3.0 * kChannels * hidden;  // 256 · h + h · 128
   std::printf("| %ld | %.4f | %.4f | %.1f |\n", tokens, median, static_cast<double>(ms.front()),
               flops / (median * 1e-3) / 1e12);
-  std::printf("temps %ld %.4f %.4f\n", tokens, median, static_cast<double>(ms.front()));
+  std::printf("time %ld %.4f %.4f\n", tokens, median, static_cast<double>(ms.front()));
   return true;
 }
 
@@ -251,15 +251,15 @@ int main(int argc, char** argv) {
   Options o;
   if (!parse(argc, argv, o)) {
     std::fprintf(stderr,
-                 "usage : gmflow_mlp_banc PAIRE.onnx [--block 64|128] [--layer N] [--iterations N] "
-                 "[--tokens T ...] [--check DOSSIER]\n");
+                 "usage: gmflow_mlp_banc PAIR.onnx [--block 64|128] [--layer N] [--iterations N] "
+                 "[--tokens T ...] [--check FOLDER]\n");
     return 2;
   }
   std::ifstream in(o.pair, std::ios::binary);
   const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const auto mlp = kirari::onnx::gmflow_mlp({reinterpret_cast<const std::byte*>(bytes.data()), bytes.size()});
   if (!mlp) {
-    std::fprintf(stderr, "refusé : %s\n", mlp.error().detail.c_str());
+    std::fprintf(stderr, "refused: %s\n", mlp.error().detail.c_str());
     return 1;
   }
   long most = o.tokens.empty() ? 1 : *std::ranges::max_element(o.tokens);
@@ -273,11 +273,11 @@ int main(int argc, char** argv) {
   }
   cudaDeviceProp prop{};
   static_cast<void>(cudaGetDeviceProperties(&prop, 0));
-  std::printf("MLP de GMFlow natif, %s, bloc de %d jetons, couche %d, sommes f32\n", prop.name,
+  std::printf("Native GMFlow MLP, %s, block of %d tokens, layer %d, f32 sums\n", prop.name,
               o.block == cu::GmflowMlpBlock::k128 ? 128 : 64, o.layer);
   if (!o.check.empty() && !check(*net, o.check)) return 1;
   if (o.tokens.empty()) return 0;
-  std::printf("| jetons | médiane (ms) | min (ms) | TFLOPS à la médiane |\n|---|---|---|---|\n");
+  std::printf("| tokens | median (ms) | min (ms) | TFLOPS at the median |\n|---|---|---|---|\n");
   for (const long t : o.tokens) {
     if (!time_one(*net, o.layer, t, o.iterations, mlp->hidden)) return 1;
   }

@@ -46,8 +46,8 @@ from gmfss_graph import fusion_names, splat_all  # noqa: E402
 
 LADDER = {
     "f16": ("f16", "f16"),
-    "f16 et tête f32": ("f16", "f32"),
-    "mixtes": ("mixed", "mixed"),
+    "f16 and head f32": ("f16", "f32"),
+    "mixed": ("mixed", "mixed"),
     "f32": ("f32", "f32"),
 }
 F16_MAX = 65504.0
@@ -150,7 +150,7 @@ LINE = {
     **{t: 1 for t in ("Q", "D", "F", "F2", "I", "I2", "K", "K2")},
     **{t: 2 for t in ("R", "E", "G", "G2", "H8", "H9")},
 }
-FUSION_PIECES = ["ligne 0", "ligne 1", "ligne 2", "queue"]
+FUSION_PIECES = ["row 0", "row 1", "row 2", "tail"]
 PAIR_PIECES = ["FeatureNet", "MetricNet"]
 
 
@@ -253,21 +253,21 @@ def report(unit, pieces, run, reference, groups=None, every=False):
     head); groups: outputs also judged separately, by name."""
     names = list(LADDER)
     base = run([LADDER["f32"]] * len(pieces))
-    print(f"\n{unit} : natif f32 partout contre ORT {worst_db(base, reference):.1f} dB")
+    print(f"\n{unit}: native f32 everywhere against ORT {worst_db(base, reference):.1f} dB")
     for name, group in (groups or {}).items():
-        print(f"  dont {name} : {worst_db(base, reference, group):.1f} dB")
+        print(f"  of which {name}: {worst_db(base, reference, group):.1f} dB")
     for p, piece in enumerate(pieces):
         cells = []
         for name in names:
-            if name == "f16 et tête f32" and not heads_of(unit)[p]:
+            if name == "f16 and head f32" and not heads_of(unit)[p]:
                 continue
             precisions = [LADDER["f32"]] * len(pieces)
             precisions[p] = LADDER[name]
             got = run(precisions)
             parts = "".join(f", {g} {worst_db(got, reference, i):.1f}" for g, i in (groups or {}).items())
-            cells.append(f"{name} {worst_db(got, reference):.1f} dB (contre f32 {worst_db(got, base):.1f}{parts})")
-        print(f"  {piece} seul : " + " ; ".join(cells))
-    options = [[n for n in names if n != "f16 et tête f32" or heads_of(unit)[p]] for p in range(len(pieces))]
+            cells.append(f"{name} {worst_db(got, reference):.1f} dB (against f32 {worst_db(got, base):.1f}{parts})")
+        print(f"  {piece} alone: " + "; ".join(cells))
+    options = [[n for n in names if n != "f16 and head f32" or heads_of(unit)[p]] for p in range(len(pieces))]
     mixes = list(itertools.product(*options))
     if len(mixes) > 32 and not every:
         mixes = [tuple(n if n in o else "f16" for o in options) for n in names]
@@ -275,7 +275,7 @@ def report(unit, pieces, run, reference, groups=None, every=False):
     for mix in mixes:
         got = run([LADDER[n] for n in mix])
         rows.append((worst_db(got, reference), worst_db(got, base), mix))
-    print(f"  {len(rows)} mélanges, du plus juste au moins juste (contre ORT, contre le natif f32) :")
+    print(f"  {len(rows)} mixes, from the most to the least accurate (against ORT, against native f32):")
     for db, db_base, mix in sorted(rows, reverse=True):
         print(f"    {db:6.1f} {db_base:6.1f}  " + ", ".join(f"{p} {n}" for p, n in zip(pieces, mix)))
 
@@ -288,7 +288,7 @@ def main():
     parser.add_argument("--height", type=int, default=576)
     parser.add_argument("--time", type=float, default=0.5)
     parser.add_argument("--only", choices=("pair", "fusion"))
-    parser.add_argument("--all", action="store_true", help="tous les mélanges (108 pour la fusion)")
+    parser.add_argument("--all", action="store_true", help="all the mixes (108 for the fusion)")
     args = parser.parse_args()
     torch.set_grad_enabled(False)
 
@@ -300,7 +300,7 @@ def main():
     frames = frames_for(args.width, args.height, 1, 0.0, 1.0)
     ref = dict(zip(names, pair_session.run(None, {"frames": frames.numpy()})))
     half = f"{args.width // 2}×{args.height // 2}"
-    print(f"images {args.width}×{args.height} (la fusion à {half}), instant {args.time}")
+    print(f"frames {args.width}×{args.height} (the fusion at {half}), instant {args.time}")
 
     if args.only != "fusion":
         pair = Pair(pair_model)
@@ -309,8 +309,8 @@ def main():
         motions = [f"motion{s}_{lv}" for s in (0, 1) for lv in (1, 2, 3)]
         reference += [torch.from_numpy(ref[n].astype(np.float32))[0, 2] for n in motions]
         metric_in = torch.from_numpy(ref[metric_input].astype(np.float32))[0]
-        groups = {"caractéristiques": range(0, 6), "métriques": range(6, 12)}
-        report("paire", PAIR_PIECES, lambda p: pair.run(frames, metric_in, p), reference, groups, args.all)
+        groups = {"features": range(0, 6), "metrics": range(6, 12)}
+        report("pair", PAIR_PIECES, lambda p: pair.run(frames, metric_in, p), reference, groups, args.all)
 
     if args.only != "pair":
         fusion_model = onnx.load(str(args.fusion))

@@ -48,7 +48,7 @@ def count_piece(path, stage, reduce, *, final=False):
     weights = {w.name: tuple(w.dims) for w in graph.initializer}
     (entry,) = graph.input
     if shape(entry)[-2:] != (HEIGHT // reduce, WIDTH // reduce):
-        raise ValueError(f"{path}: résolution d'entrée inattendue")
+        raise ValueError(f"{path}: unexpected input resolution")
     if entry.type.tensor_type.elem_type != TensorProto.FLOAT16:
         raise ValueError(f"{path}: activations FP16 attendues")
     for node in graph.node:
@@ -58,7 +58,7 @@ def count_piece(path, stage, reduce, *, final=False):
             stage.scalar_ops += prod(shapes[node.output[0]])
             continue
         if node.op_type not in ("Conv", "ConvTranspose"):
-            raise ValueError(f"{path}: opérateur inattendu {node.op_type}")
+            raise ValueError(f"{path}: unexpected operator {node.op_type}")
         attrs = {a.name: helper.get_attribute_value(a) for a in node.attribute}
         batch, cin, ih, iw = shapes[node.input[0]]
         out_batch, channels, oh, ow = shapes[node.output[0]]
@@ -67,7 +67,7 @@ def count_piece(path, stage, reduce, *, final=False):
         kernel = weights[node.input[1]][-2:]
         if (batch != 1 or out_batch != batch or cout > channels or min(cin, cout, ih, iw, oh, ow) <= 0 or
                 attrs.get("group", 1) != 1 or attrs.get("dilations", [1, 1]) != [1, 1]):
-            raise ValueError(f"{path}: forme inattendue pour {node.name}")
+            raise ValueError(f"{path}: unexpected shape for {node.name}")
         if len(node.input) > 2:
             stage.scalar_ops += cout * oh * ow
         eligible = (not transposed and kernel == (3, 3) and attrs.get("strides", [1, 1]) == [1, 1])
@@ -111,7 +111,7 @@ def count_model(prefix, scales, new_encode):
             transfers += bytes_of(5) + 2 * bytes_of(4)
         else:
             transfers += bytes_of(56, 2 * d)
-        stage = Stage(f"bloc {index} D{d}", transfers=transfers, scalar_ops=glue)
+        stage = Stage(f"block {index} D{d}", transfers=transfers, scalar_ops=glue)
         count_piece(f"{prefix}-bloc{index}.onnx", stage, d, final=d == 1)
         stages.append(stage)
     return stages
@@ -119,19 +119,19 @@ def count_model(prefix, scales, new_encode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("prefix", type=Path, help="préfixe des exports à 1920×1088")
+    parser.add_argument("prefix", type=Path, help="prefix of the 1920×1088 exports")
     parser.add_argument("--encode-repris", action="store_true")
-    parser.add_argument("--ddr", type=float, default=.25, help="part du trafic logique supposée en DDR, entre 0 et 1")
-    parser.add_argument("--graphe-ms", type=float, nargs=2, metavar=("AVANT", "APRES"),
-                        help="médianes appariées du même graphe GPU, en ms")
+    parser.add_argument("--ddr", type=float, default=.25, help="share of the logical traffic assumed in DDR, between 0 and 1")
+    parser.add_argument("--graphe-ms", type=float, nargs=2, metavar=("BEFORE", "AFTER"),
+                        help="paired medians of the same GPU graph, in ms")
     args = parser.parse_args()
     name = args.prefix.name.split("-fusion", 1)[0]
     if name not in MODELS or "-1088x1920-" not in args.prefix.name or not 0 <= args.ddr <= 1:
-        parser.error("préfixe RIFE CUDA 1920×1088 et fraction DDR entre 0 et 1 attendus")
+        parser.error("CUDA RIFE 1920×1088 prefix and DDR fraction between 0 and 1 expected")
     if args.graphe_ms and not all(0 < value < float("inf") for value in args.graphe_ms):
-        parser.error("les deux temps du graphe doivent être finis et strictement positifs")
+        parser.error("the two graph times must be finite and strictly positive")
     stages = count_model(args.prefix, MODELS[name], not args.encode_repris)
-    print("Étage\tGF Tensor\tTensor (µs)\tFP32 (µs)\tL2 (µs)\tDDR (µs)\tBorne (µs)")
+    print("Stage\tGF Tensor\tTensor (µs)\tFP32 (µs)\tL2 (µs)\tDDR (µs)\tBound (µs)")
     total = 0.
     for stage in stages:
         times = stage.times(args.ddr)
@@ -139,10 +139,10 @@ def main():
         columns = "\t".join(f"{seconds * 1e6:.2f}" for seconds in (*times, max(times)))
         print(f"{stage.name}\t{2 * stage.products / 1e9:.3f}\t{columns}")
     bound = total * 1e3
-    print(f"Borne {bound:.4f} ms · palier 90 % à {bound / .9:.4f} ms")
+    print(f"Bound {bound:.4f} ms · 90 % step at {bound / .9:.4f} ms")
     if args.graphe_ms:
         before, after = (100 * bound / elapsed_ms for elapsed_ms in args.graphe_ms)
-        print(f"{before:.2f} % → {after:.2f} % du même palier")
+        print(f"{before:.2f} % → {after:.2f} % of the same step")
 
 
 if __name__ == "__main__":

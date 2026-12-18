@@ -44,7 +44,7 @@ def variants(args):
     for extra in args.modele:
         name, _, path = extra.partition("=")
         if not path:
-            sys.exit(f"--modele attend NOM=FICHIER : {extra}")
+            sys.exit(f"--modele expects NAME=FILE: {extra}")
         out.append((name, [f"--model={path}"]))
     return out
 
@@ -76,7 +76,7 @@ def read_stats(path):
         header = handle.readline().rstrip("\n").split("\t")
         at = {name: i for i, name in enumerate(header)}
         if len(header) < STATS_COLUMNS or "display_gpu_us" not in at:
-            raise ValueError(f"{path} : en-tête inattendu")
+            raise ValueError(f"{path}: unexpected header")
         for line in handle:
             fields = line.rstrip("\n").split("\t")
             if len(fields) != len(header):
@@ -138,7 +138,7 @@ def timing(args, plays):
                    *options, *args.option]
         code = run(command, f"{base}.log")
         if code != 0 or not os.path.exists(f"{base}.tsv"):
-            print(f"échec : {name}, tour {round_} (voir {base}.log)", file=sys.stderr)
+            print(f"failed: {name}, round {round_} (see {base}.log)", file=sys.stderr)
             continue
         shown, dropped, display = read_stats(f"{base}.tsv")
         rows[name].append({"images": shown, "perdues": dropped,
@@ -150,7 +150,7 @@ def timing(args, plays):
 
 
 def ffmpeg_scores(ffmpeg, candidate, reference, upscale=False):
-    """PSNR moyen (dB) et SSIM de candidate contre reference ; upscale : candidate agrandie d'abord (Lanczos)."""
+    """Mean PSNR (dB) and SSIM of candidate against reference; upscale: candidate upscaled first (Lanczos)."""
     graph = "[0:v]scale=1920:1080:flags=lanczos[c];[c][1:v]" if upscale else "[0:v][1:v]"
     scores = {}
     for metric, pattern in (("psnr", r"average:([0-9.inf]+)"), ("ssim", r"All:([0-9.]+)")):
@@ -181,7 +181,7 @@ def quality(args, plays):
                    "--seconds=1", "--work-height=540", *options, *args.option]
         run(command, os.path.join(folder, f"{name}.log"))
         if not os.path.exists(out):
-            print(f"échec de l'export : {name} (voir {folder}/{name}.log)", file=sys.stderr)
+            print(f"export failed: {name} (see {folder}/{name}.log)", file=sys.stderr)
             continue
         rows[name] = ffmpeg_scores(args.ffmpeg, out, reference, upscale=name == "econome")
         run([args.ffmpeg, "-y", "-ss", str(args.plan / 2), "-i", out, "-frames:v", "1",
@@ -190,14 +190,14 @@ def quality(args, plays):
 
 
 def table(time_rows, quality_rows):
-    lines = ["| Variante | Images perdues | Affichage (ms, médiane / p95) | Moteurs (ms) | Anime4K (ms) "
+    lines = ["| Variant | Dropped frames | Display (ms, median / p95) | Engines (ms) | Anime4K (ms) "
              "| PSNR (dB) | SSIM |", "|---|---:|---:|---:|---:|---:|---:|"]
     for name in dict.fromkeys([*time_rows, *quality_rows]):
         runs = time_rows.get(name, [])
         shown = sum(r["images"] for r in runs)
         dropped = sum(r["perdues"] for r in runs)
         total = shown + dropped
-        lost = f"{dropped} sur {total} ({100.0 * dropped / total:.1f} %)" if total else "—"
+        lost = f"{dropped} of {total} ({100.0 * dropped / total:.1f} %)" if total else "—"
         display = (f"{statistics.median(r['affichage_ms'] for r in runs):.2f} / "
                    f"{max(r['affichage_p95_ms'] for r in runs):.2f}") if runs else "—"
         engines = f"{statistics.median(r['moteurs_ms'] for r in runs):.2f}" if runs else "—"
@@ -218,30 +218,30 @@ def selftest():
             "anime4k-fast": [{"images": 100, "perdues": 3, "affichage_ms": 4.0, "affichage_p95_ms": 6.0,
                               "moteurs_ms": 0.0, "anime4k": (3.0, 5.0)}]}
     text = table(rows, {"anime4k-fast": {"psnr": 38.5, "ssim": 0.98}})
-    assert "| anime4k-fast | 3 sur 103 (2.9 %) | 4.00 / 6.00 | 0.00 | 3.00 | 38.50 | 0.9800 |" in text, text
-    assert "| econome | 0 sur 100 (0.0 %)" in text, text
+    assert "| anime4k-fast | 3 of 103 (2.9 %) | 4.00 / 6.00 | 0.00 | 3.00 | 38.50 | 0.9800 |" in text, text
+    assert "| econome | 0 of 100 (0.0 %)" in text, text
     order = [name for _, name, _ in schedule([("a", []), ("b", [])], 2)]
     assert order == ["a", "b", "a", "b"], order
-    print("selftest : ok")
+    print("selftest: ok")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--video")
     parser.add_argument("--sortie")
-    parser.add_argument("--debut", type=float, default=300.0, help="début de l'extrait, en secondes")
-    parser.add_argument("--secondes", type=int, default=30, help="durée de chaque lecture chronométrée")
-    parser.add_argument("--plan", type=float, default=4.0, help="durée du plan exporté pour la qualité")
+    parser.add_argument("--debut", type=float, default=300.0, help="start of the clip, in seconds")
+    parser.add_argument("--secondes", type=int, default=30, help="length of each timed playback")
+    parser.add_argument("--plan", type=float, default=4.0, help="length of the shot exported for quality")
     parser.add_argument("--tours", type=int, default=2)
     parser.add_argument("--hauteur", type=int, default=540,
-                        help="hauteur de travail chronométrée (Économe : la moitié de l'écran, 540 en 1080p)")
+                        help="timed working height (Economy: half the screen, 540 at 1080p)")
     parser.add_argument("--kirari", default="kirari")
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--span", help=f"SPAN Performance ({SPAN_PERFORMANCE})")
     parser.add_argument("--artcnn", help=f"ArtCNN ({ARTCNN})")
-    parser.add_argument("--modele", action="append", default=[], help="autre modèle, NOM=FICHIER.onnx")
+    parser.add_argument("--modele", action="append", default=[], help="another model, NAME=FILE.onnx")
     parser.add_argument("--option", action="append", default=[],
-                        help="option de plus pour chaque lancement du lecteur (--software-gpu pour un essai)")
+                        help="extra option for each player launch (--software-gpu for a trial)")
     parser.add_argument("--sans-temps", action="store_true")
     parser.add_argument("--sans-qualite", action="store_true")
     parser.add_argument("--selftest", action="store_true")
@@ -250,7 +250,7 @@ def main():
         selftest()
         return
     if not args.video or not args.sortie:
-        parser.error("il faut --video et --sortie")
+        parser.error("--video and --sortie are required")
     os.makedirs(os.path.join(args.sortie, "temps"), exist_ok=True)
     plays = variants(args)
     time_rows = {} if args.sans_temps else timing(args, plays)

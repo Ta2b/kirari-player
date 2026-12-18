@@ -26,10 +26,10 @@ LUMA_709 = (0.2126, 0.7152, 0.0722)
 def wrap(model: onnx.ModelProto, chroma: str = "linear") -> onnx.ModelProto:
     inner = model.graph
     if len(inner.input) != 1 or len(inner.output) != 1:
-        raise SystemExit("le réseau doit avoir une entrée et une sortie")
+        raise SystemExit("the network must have one input and one output")
     dims = inner.input[0].type.tensor_type.shape.dim
     if len(dims) != 4 or dims[1].dim_value != 1:
-        raise SystemExit("le réseau doit prendre une seule composante, [1, 1, H, W]")
+        raise SystemExit("the network must take a single component, [1, 1, H, W]")
     rename = {inner.input[0].name: "y"}
 
     def name(n: str) -> str:
@@ -91,4 +91,4 @@ if __name__ == "__main__":
         print(__doc__)
         sys.exit(2)
     onnx.save(wrap(onnx.load(args[0]), mode), args[1])
-    print(f"écrit : {args[1]} (chroma {mode})")
+    print(f"written: {args[1]} (chroma {mode})")

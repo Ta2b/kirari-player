@@ -13,16 +13,16 @@ count=0
 while IFS=$'\t' read -r name file start; do
   [[ -z "$name" || "$name" == \#* ]] && continue
   if [[ ! -f "$file" ]]; then
-    echo "$name : $file introuvable" >&2
+    echo "$name: $file not found" >&2
     exit 1
   fi
   if ((start < 2)); then
-    echo "$name : le plan doit commencer à 2 s ou plus (il est à ${start} s), shots30.tsv le place à 2 s de l'extrait" >&2
+    echo "$name: the shot must start at 2 s or later (it is at ${start} s), shots30.tsv places it 2 s into the clip" >&2
     exit 1
   fi
   from=$((start - 2))
   ffmpeg -nostdin -loglevel error -y -ss "$from" -i "$file" -t 8 -map 0:v:0 -c:v ffv1 -level 3 "$out/$name.mkv"
-  echo "$name : $out/$name.mkv ($file à ${from} s)"
+  echo "$name: $out/$name.mkv ($file at ${from} s)"
   count=$((count + 1))
 done < "$episodes"
-echo "$count extraits dans $out"
+echo "$count clips in $out"

@@ -13,7 +13,7 @@ NAME-002.pq.ppm… (--snapshot-count) is a shot seen frame by frame. Criteria, p
   stability  σ of the APL in a static shot ≤ 0.5 %         (sequences named by --static)
   cuts       0 wrong frame: a frame that resembles neither the previous one nor the next two, which agree
              with each other (the first frame of a shot shown with another's curve)
-  CVVDP      ≥ −0.1 JOD against the reference, if pycvvdp is installed (--cvvdp); otherwise "non mesuré"
+  CVVDP      ≥ −0.1 JOD against the reference, if pycvvdp is installed (--cvvdp); otherwise "not measured"
 
 The BT.2408 reference: the same shots rendered without the grade (graphics at 203 nits), in content nits; K is the
 contract's factor between content and display (DisplayContract::k), the candidate is divided by K before the
@@ -99,7 +99,7 @@ def frame_checks(cand, ref, args):
     if ref is None:
         return out
     if ref.shape != cand.shape:
-        raise ValueError("candidat et référence de tailles différentes")
+        raise ValueError("candidate and reference of different sizes")
     under = scaled(cand, args.k)
     de = 720.0 * np.linalg.norm(itp(under) - itp(ref), axis=-1)
     out["de_moyenne"] = float(de.mean())
@@ -198,7 +198,7 @@ def check(args):
             # All the images of the sequence, the worst decides; "not measured" if pycvvdp is missing.
             scores = [cvvdp_score(path, reference_path(args.ref, name, path)) for path in paths]
             score = None if any(v is None for v in scores) else min(scores)
-            row["cvvdp"] = "non mesuré" if score is None else score
+            row["cvvdp"] = "not measured" if score is None else score
             if score is not None:
                 row["ok_cvvdp"] = score >= MIN_CVVDP
         row["verdict"] = all(v for k, v in row.items() if k.startswith("ok_"))
@@ -211,8 +211,8 @@ def check(args):
             misses = [k[3:] for k, v in row.items() if k.startswith("ok_") and not v]
             values = " ".join(f"{k}={v:.3g}" if isinstance(v, float) else f"{k}={v}"
                               for k, v in row.items() if not k.startswith("ok_") and k != "verdict")
-            print(f"{name}\t{'ok' if row['verdict'] else 'manque : ' + ', '.join(misses)}\t{values}")
-        print(f"# {len(results) - failed}/{len(results)} plans passent")
+            print(f"{name}\t{'ok' if row['verdict'] else 'misses: ' + ', '.join(misses)}\t{values}")
+        print(f"# {len(results) - failed}/{len(results)} shots pass")
     return 1 if failed or not results else 0
 
 
@@ -250,20 +250,20 @@ def self_test():
                 sys.stdout = saved
             return code
         if run([ref] * 4) != 0:
-            failures.append("identique : doit passer")
+            failures.append("identical: must pass")
         if run([ref] * 4, peak=200.0) != 1:
-            failures.append("pic au-dessus de C_pk : doit manquer")
+            failures.append("peak above C_pk: must miss")
         hot = linear_to_pq(base * np.array([1.0, 0.7, 0.5]) / 10000.0)
         if run([hot] * 4) != 1:
-            failures.append("teinte tournée : doit manquer")
+            failures.append("rotated hue: must miss")
         bright = linear_to_pq(base * 1.6 / 10000.0)
         if run([ref, bright, ref, ref]) != 1:
-            failures.append("image d'erreur à une coupe : doit manquer")
+            failures.append("error frame at a cut: must miss")
         if run([ref] * 4, ref_name="autre") != 1:
-            failures.append("référence absente : doit manquer")
+            failures.append("reference missing: must miss")
     for f in failures:
-        print("échec :", f)
-    print("check_hdr.py : " + ("ok" if not failures else f"{len(failures)} échecs"))
+        print("failure:", f)
+    print("check_hdr.py: " + ("ok" if not failures else f"{len(failures)} failures"))
     return 1 if failures else 0
 
 
@@ -282,7 +282,7 @@ def main():
     if args.self_test:
         return self_test()
     if not args.candidates or args.peak is None or args.max_fall is None:
-        ap.error("CANDIDATS, --peak et --max-fall attendus")
+        ap.error("CANDIDATES, --peak and --max-fall expected")
     return check(args)
 
 

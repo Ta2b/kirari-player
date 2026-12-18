@@ -120,21 +120,21 @@ std::optional<SceneMotion> scene_of(const Plane<std::uint8_t>& a, const Plane<st
   Plane<std::uint8_t> cost(cw, ch);
   std::vector<std::byte> raw(flow.area() * sizeof(ref::FlowVector) + cost.area());
   if (!read_all(flow_path, raw)) {
-    std::cerr << "tuiles_rejeu : lecture impossible : " << flow_path << "\n";
+    std::cerr << "tuiles_rejeu: cannot read: " << flow_path << "\n";
     return std::nullopt;
   }
   std::memcpy(flow.data.data(), raw.data(), flow.area() * sizeof(ref::FlowVector));
   std::memcpy(cost.data.data(), raw.data() + flow.area() * sizeof(ref::FlowVector), cost.area());
   const auto tiles = ref::scene_tile_sums(a, b, flow, cost, divisor);
   if (!tiles) {
-    std::cerr << "tuiles_rejeu : " << tiles.error().detail << "\n";
+    std::cerr << "tuiles_rejeu: " << tiles.error().detail << "\n";
     return std::nullopt;
   }
   ref::SceneCamera camera = ref::scene_camera_of(*tiles);
   if (const auto request = ref::scene_camera_request(camera)) {
     const auto refined = ref::scene_camera_refine(a, b, *request);
     if (!refined) {
-      std::cerr << "tuiles_rejeu : " << refined.error().detail << "\n";
+      std::cerr << "tuiles_rejeu: " << refined.error().detail << "\n";
       return std::nullopt;
     }
     ref::scene_camera_apply(camera, *refined);
@@ -157,7 +157,7 @@ class Replay {
     Plane<std::uint8_t> b(width, height);
     if (!read_all(a_path, std::as_writable_bytes(std::span(a.data))) ||
         !read_all(b_path, std::as_writable_bytes(std::span(b.data)))) {
-      std::cerr << "tuiles_rejeu : lecture impossible : " << a_path << " ou " << b_path << "\n";
+      std::cerr << "tuiles_rejeu: cannot read: " << a_path << " or " << b_path << "\n";
       return false;
     }
     if (!started_) start(a);
@@ -202,11 +202,11 @@ class Replay {
     if (count > 0.0 && frame_ > 1) {
       const double frames = static_cast<double>(frame_ - 1);
       const double body = 100.0 * static_cast<double>(body_) / (count * frames);
-      std::cout << std::format("Corps de SPAN du lecteur : {:.1f} % du calcul de chaque image entière", body)
+      std::cout << std::format("The player's SPAN body: {:.1f} % of the compute of each whole frame", body)
                 << "\n";
       // The PC (60 s of a bench episode): a frame by tiles costs its region, plus 6 % of a whole frame
       // (direct launch of the masked body, outside the graph).
-      std::cout << std::format("Coût de SPAN : {:.1f} % ({} images par tuiles)",
+      std::cout << std::format("SPAN cost: {:.1f} % ({} frames by tiles)",
                                body + kTiledOverhead * 100.0 * static_cast<double>(tiled_frames_) / frames,
                                tiled_frames_)
                 << "\n";
@@ -245,7 +245,7 @@ class Replay {
     std::ofstream out(path, std::ios::binary);
     out.write(reinterpret_cast<const char*>(core.data()), static_cast<std::streamsize>(core.size()));
     if (out) return true;
-    std::cerr << "tuiles_rejeu : écriture impossible : " << path.string() << "\n";
+    std::cerr << "tuiles_rejeu: cannot write: " << path.string() << "\n";
     return false;
   }
 
@@ -349,9 +349,9 @@ bool parse(int argc, char** argv, Options& options) {
 int main(int argc, char** argv) {
   Options options;
   if (!parse(argc, argv, options)) {
-    std::cerr << "usage : tuiles_rejeu [--diviseur D] [--blocs N] [--debande] [--sans-reprise] [--detail] "
-                 "[--dossier DOSSIER] [--ancre-composee | --somme-des-paires | --somme-bornee [--seuil C]] "
-                 "[--masques DOSSIER] < tâches\n";
+    std::cerr << "usage: tuiles_rejeu [--diviseur D] [--blocs N] [--debande] [--sans-reprise] [--detail] "
+                 "[--dossier FOLDER] [--ancre-composee | --somme-des-paires | --somme-bornee [--seuil C]] "
+                 "[--masques FOLDER] < tasks\n";
     return 2;
   }
   Replay replay(options);
@@ -362,7 +362,7 @@ int main(int argc, char** argv) {
     int width = 0, height = 0;
     std::string a, b, flow;
     if (!(fields >> width >> height >> a >> b >> flow) || width < 1 || height < 1) {
-      std::cerr << "tuiles_rejeu : tâche illisible : " << line << "\n";
+      std::cerr << "tuiles_rejeu: unreadable task: " << line << "\n";
       return 1;
     }
     // Tasks written elsewhere (the PC): their files by their name, in the given folder.

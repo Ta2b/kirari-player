@@ -28,7 +28,7 @@ done
 H=1080; W=1920; ROUNDS="${ROUNDS:-3}"; BANDS="${BANDS:-0 64 192 270}"
 RUN="$BUILD/src/gpu/nvidia/kirari_span_fp8_run"
 [ -x "$RUN" ] || RUN="$(find "$BUILD" -name kirari_span_fp8_run -type f -perm -u+x | head -1)"
-[ -x "$RUN" ] || { echo "kirari_span_fp8_run introuvable sous $BUILD" >&2; exit 2; }
+[ -x "$RUN" ] || { echo "kirari_span_fp8_run not found under $BUILD" >&2; exit 2; }
 TRTEXEC="${TRTEXEC:-$(command -v trtexec || echo "$HOME/kirari-sdk/tensorrt/bin/trtexec")}"
 export LD_LIBRARY_PATH="${TRTEXEC%/bin/trtexec}/lib:${LD_LIBRARY_PATH:-}"
 OUT="${OUT:-$HOME/kirari-reports/span-native-$(date +%Y%m%d-%H%M)}"
@@ -62,9 +62,9 @@ native_ms() { # model [options] -> median in ms
 }
 
 {
-  printf '| Modèle | TensorRT FP16 (ms) | Natif f16 (ms) | Natif/TRT | Poids partagés (ms) | Sans (ms) | Winograd (ms) |'
+  printf '| Model | TensorRT FP16 (ms) | Native f16 (ms) | Native/TRT | Shared weights (ms) | Without (ms) | Winograd (ms) |'
   for b in $BANDS; do printf ' Bandes %s (ms) |' "$b"; done
-  printf ' Natif f32 (ms) |\n|---|---:|---:|---:|---:|---:|---:|'
+  printf ' Native f32 (ms) |\n|---|---:|---:|---:|---:|---:|---:|'
   for b in $BANDS; do printf -- '---:|'; done
   printf -- '---:|\n'
 } >"$OUT/resume.md"
@@ -77,7 +77,7 @@ for model in "${MODELS[@]}"; do
   "$TRTEXEC" --onnx="$model" --minShapes="$shape" --optShapes="$shape" --maxShapes="$shape" \
     --builderOptimizationLevel=5 --saveEngine="$engine" >"$OUT/$name.build.log" 2>&1 ||
     "$TRTEXEC" --onnx="$model" --builderOptimizationLevel=5 --saveEngine="$engine" >"$OUT/$name.build.log" 2>&1 ||
-    { echo "construction TensorRT de $name échouée ($OUT/$name.build.log)" >&2; exit 1; }
+    { echo "TensorRT build of $name failed ($OUT/$name.build.log)" >&2; exit 1; }
   t=(); n=(); s=(); o=(); g=(); for r in $(seq 1 "$ROUNDS"); do  # ABAB: a clock drift does not weigh on a
                                                                  # single side
     if ((r % 2)); then
@@ -89,7 +89,7 @@ for model in "${MODELS[@]}"; do
       o+=("$(native_ms "$model" --no-shared-weights)"); s+=("$(native_ms "$model" --shared-weights)")
       n+=("$(native_ms "$model")"); t+=("$(trt_ms "$engine")")
     fi
-    echo "$name tour $r : TensorRT ${t[-1]} ms, natif ${n[-1]} ms, poids partagés ${s[-1]} ms, sans ${o[-1]} ms, Winograd ${g[-1]} ms"
+    echo "$name round $r: TensorRT ${t[-1]} ms, native ${n[-1]} ms, shared weights ${s[-1]} ms, without ${o[-1]} ms, Winograd ${g[-1]} ms"
   done
   n32="$(native_ms "$model" --acc32)"
   sweep=""; for b in $BANDS; do sweep+=" $(native_ms "$model" --band "$b") |"; done
@@ -123,8 +123,8 @@ for mode in ("f16", "b0", "pp", "wg", "f32"):
         sortie[c].tofile(dest / f"{mode}.p{c}.f16")
 PY
     rm -f "$OUT/$name".{f16,b0,pp,wg,f32}.f32
-    echo "export : $dest"
+    echo "export: $dest"
   done
 fi
 cat "$OUT/resume.md"
-echo "rapport : $OUT"
+echo "report: $OUT"

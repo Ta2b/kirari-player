@@ -74,26 +74,26 @@ def ceiling(flop, moved, sums):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("model", help="graphe d'export_gmfss.py (la paire ou la fusion)")
-    parser.add_argument("--height", type=int, required=True, help="H : hauteur des plans remplis")
-    parser.add_argument("--width", type=int, required=True, help="W : largeur des plans remplis")
-    parser.add_argument("--parts", required=True, help="préfixes des morceaux, séparés par des virgules")
-    parser.add_argument("--layers", action="store_true", help="une ligne par couche en plus")
+    parser.add_argument("model", help="graph from export_gmfss.py (the pair or the fusion)")
+    parser.add_argument("--height", type=int, required=True, help="H: height of the padded planes")
+    parser.add_argument("--width", type=int, required=True, help="W: width of the padded planes")
+    parser.add_argument("--parts", required=True, help="prefixes of the chunks, comma-separated")
+    parser.add_argument("--layers", action="store_true", help="one line per layer as well")
     args = parser.parse_args()
     rows = layers(inferred(args.model, args.height, args.width), set(args.parts.split(",")))
     totals = collections.defaultdict(lambda: np.zeros(6))
     for part, _, flop, moved in rows:
         t = totals[part]
         t += (flop, moved, ceiling(flop, moved, "f16"), ceiling(flop, moved, "f32"), ceiling(flop, moved, "fp8"), 1)
-    print(f"{args.model} à {args.height} × {args.width}")
+    print(f"{args.model} at {args.height} × {args.width}")
     for part, (flop, moved, f16, f32, fp8, count) in totals.items():
-        print(f"  {part:10s} {int(count):4d} couches {flop / 1e9:8.1f} Gflop {moved / 1e6:8.0f} Mo  plafond f16 "
-              f"{f16 * 1e3:6.2f} ms, f32 {f32 * 1e3:6.2f} ms, FP8 {fp8 * 1e3:6.2f} ms  (calcul f16 seul "
-              f"{flop / PEAK['f16'] * 1e3:.2f} ms, octets seuls {moved / BANDWIDTH * 1e3:.2f} ms)")
+        print(f"  {part:10s} {int(count):4d} layers {flop / 1e9:8.1f} Gflop {moved / 1e6:8.0f} MB  ceiling f16 "
+              f"{f16 * 1e3:6.2f} ms, f32 {f32 * 1e3:6.2f} ms, FP8 {fp8 * 1e3:6.2f} ms  (f16 compute alone "
+              f"{flop / PEAK['f16'] * 1e3:.2f} ms, bytes alone {moved / BANDWIDTH * 1e3:.2f} ms)")
     if args.layers:
         for part, name, flop, moved in rows:
-            bound = "calcul" if flop / PEAK["f16"] >= moved / BANDWIDTH else "octets"
-            print(f"    {name:75s} {flop / 1e9:7.1f} Gflop {moved / 1e6:7.1f} Mo  "
+            bound = "compute" if flop / PEAK["f16"] >= moved / BANDWIDTH else "bytes"
+            print(f"    {name:75s} {flop / 1e9:7.1f} Gflop {moved / 1e6:7.1f} MB  "
                   f"f16 {ceiling(flop, moved, 'f16') * 1e3:5.2f} ms ({bound})")
 
 

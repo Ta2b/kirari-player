@@ -12,7 +12,7 @@ k+1 and k+2 are the truths at t = 1/3 and 2/3. The motion is estimated at 720p (
 up to 1080p, as in rife_taille.py. For each time point: PSNR of RIFE at the time point and of the time point
 derived from the middle against the real frame, and the worst 64 × 64 block. The displacement the derivation
 extends is 2·|t − ½| times the pair's motion (99.9th percentile of |flow| at the middle, in 720p pixels): the
-"prolongé" column.
+"extended" column.
 
 Needs python3 with numpy, onnx, onnxruntime, and ffmpeg. Background: docs/interpolation.md.
 """
@@ -97,8 +97,8 @@ def measure(sess, names, align, win):
 
 
 def summary(rows):
-    lines = ["| Mouvement (720p) | prolongé à t = ⅓ | Instants | RIFE (dB) | Déduit − RIFE : moyenne | pire | "
-             "Pire bloc, écart moyen |", "|---|---:|---:|---:|---:|---:|---:|"]
+    lines = ["| Motion (720p) | extended to t = ⅓ | Instants | RIFE (dB) | Derived − RIFE: mean | worst | "
+             "Worst block, mean difference |", "|---|---:|---:|---:|---:|---:|---:|"]
     edges = (0, 15, 30, 45, 60, 90, 1e9)
     for lo, hi in zip(edges, edges[1:]):
         group = [r for r in rows if lo <= r["mouvement_720"] < hi]
@@ -107,19 +107,19 @@ def summary(rows):
         delta = [r[f"deduit_{i}"] - r[f"rife_{i}"] for r in group for i in (1, 2)]
         block = [r[f"pire_bloc_deduit_{i}"] - r[f"pire_bloc_rife_{i}"] for r in group for i in (1, 2)]
         rife = np.mean([r[f"rife_{i}"] for r in group for i in (1, 2)])
-        label = f"{lo} à {hi} px" if hi < 1e9 else f"{lo} px et plus"
-        span = f"{lo / 3:.0f} à {hi / 3:.0f} px" if hi < 1e9 else f"{lo / 3:.0f} px et plus"
+        label = f"{lo} to {hi} px" if hi < 1e9 else f"{lo} px and more"
+        span = f"{lo / 3:.0f} to {hi / 3:.0f} px" if hi < 1e9 else f"{lo / 3:.0f} px and more"
         lines.append(f"| {label} | {span} | {len(delta)} | {rife:.2f} | {np.mean(delta):+.2f} | {min(delta):+.2f} "
-                     f"| {np.mean(block):+.2f} |".replace(".", ","))
+                     f"| {np.mean(block):+.2f} |")
     return "\n".join(lines) + "\n"
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--video", required=True, help="un extrait 1080p (24 i/s)")
-    p.add_argument("--reseau", action="append", required=True, help="un RIFE livré (11 plans), plusieurs possibles")
+    p.add_argument("--video", required=True, help="a 1080p clip (24 fps)")
+    p.add_argument("--reseau", action="append", required=True, help="a shipped RIFE (11 planes), several allowed")
     p.add_argument("--suites", type=int, default=40)
-    p.add_argument("--images", type=int, default=740, help="images lues au début de l'extrait")
+    p.add_argument("--images", type=int, default=740, help="frames read at the start of the clip")
     p.add_argument("--json")
     p.add_argument("--md")
     args = p.parse_args()
@@ -135,7 +135,7 @@ def main():
             print(name, json.dumps({key: round(v, 2) if isinstance(v, float) else v for key, v in rows[-1].items()}),
                   flush=True)
         results[name] = rows
-        text += f"\n## {name}\n\n{len(rows)} paires (k, k + 3), instants 1/3 et 2/3\n\n" + summary(rows)
+        text += f"\n## {name}\n\n{len(rows)} pairs (k, k + 3), instants 1/3 and 2/3\n\n" + summary(rows)
     print(text)
     if args.json:
         with open(args.json, "w", encoding="utf-8") as out:

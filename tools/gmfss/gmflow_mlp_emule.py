@@ -256,15 +256,15 @@ def mesure(args, plan32: Plan, plan16: Plan) -> dict:
             c32, c16 = plan32.couches[e32[1]], plan16.couches[e16[1]]
             nat = natif(c16, x, m, True)
             act = actuel(e16[1], x, m)
-            recettes = {"contrôle f32 (plan FP32)": natif(c32, x, m, False), "natif FP16": nat,
-                        "actuel (ORT, paire FP16)": (act, act - f16(x)), "stockage FP16 de chaque nœud": facon_trt(c16, x, m)}
+            recettes = {"f32 check (FP32 plan)": natif(c32, x, m, False), "native FP16": nat,
+                        "current (ORT, FP16 pair)": (act, act - f16(x)), "FP16 storage of each node": facon_trt(c16, x, m)}
             for nom, (y, b) in recettes.items():
-                cumul.setdefault((ECHELLES[e32[0]], "couche", nom), []).append(ecart(y, ref))
-                cumul.setdefault((ECHELLES[e32[0]], "branche", nom), []).append(ecart(b, ref_b))
+                cumul.setdefault((ECHELLES[e32[0]], "layer", nom), []).append(ecart(y, ref))
+                cumul.setdefault((ECHELLES[e32[0]], "branch", nom), []).append(ecart(b, ref_b))
             if args.banc is not None and k == 0 and e32[1] in (0, 5):
                 ecrit_banc(args.banc, e16, f16(x), f16(m), ref, nat[0], lignes_banc)
         del valeurs
-        print(f"paire {instant:g} s faite", flush=True)
+        print(f"pair {instant:g} s done", flush=True)
     if args.banc is not None:
         (args.banc / "banc.txt").write_text("\n".join(lignes_banc) + "\n")
     return cumul
@@ -272,15 +272,15 @@ def mesure(args, plan32: Plan, plan16: Plan) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--fp32", type=Path, help="la paire union exportée en FP32 pur")
-    parser.add_argument("--fp16", type=Path, required=True, help="la paire FP16 du lecteur")
-    parser.add_argument("--plan32", help="le MLP vidé de la paire FP32 (préfixe)")
-    parser.add_argument("--plan16", required=True, help="le MLP vidé de la paire FP16 (préfixe)")
-    parser.add_argument("--width", type=int, default=1280, help="largeur de la paire (multiple de 128)")
-    parser.add_argument("--height", type=int, default=768, help="hauteur de la paire (multiple de 128)")
-    parser.add_argument("--work", type=Path, default=Path("."), help="dossier des sous-graphes extraits")
-    parser.add_argument("--banc", type=Path, help="écrire les entrées de gmflow_mlp_banc --check ici")
-    parser.add_argument("--sous-graphe", type=Path, help="écrire le MLP de la couche 0 seul (trtexec) et finir")
+    parser.add_argument("--fp32", type=Path, help="the union pair exported in pure FP32")
+    parser.add_argument("--fp16", type=Path, required=True, help="the player's FP16 pair")
+    parser.add_argument("--plan32", help="the dumped MLP of the FP32 pair (prefix)")
+    parser.add_argument("--plan16", required=True, help="the dumped MLP of the FP16 pair (prefix)")
+    parser.add_argument("--width", type=int, default=1280, help="width of the pair (multiple of 128)")
+    parser.add_argument("--height", type=int, default=768, help="height of the pair (multiple of 128)")
+    parser.add_argument("--work", type=Path, default=Path("."), help="folder of the extracted subgraphs")
+    parser.add_argument("--banc", type=Path, help="write the inputs of gmflow_mlp_banc --check here")
+    parser.add_argument("--sous-graphe", type=Path, help="write the MLP of layer 0 alone (trtexec) and stop")
     args = parser.parse_args()
     torch.set_grad_enabled(False)
     plan16 = lit_plan(args.plan16)
@@ -288,13 +288,13 @@ def main():
         print(sous_graphe(args.fp16, plan16.emplois[0], args.sous_graphe, True))
         return
     if args.fp32 is None or args.plan32 is None:
-        parser.error("--fp32 et --plan32 sont demandés pour l'émulation")
+        parser.error("--fp32 and --plan32 are required for the emulation")
     args.work.mkdir(parents=True, exist_ok=True)
     if args.banc is not None:
         args.banc.mkdir(parents=True, exist_ok=True)
     cumul = mesure(args, lit_plan(args.plan32), plan16)
-    print(f"\nMLP de GMFlow, paire {args.width}x{args.height}, {len(INSTANTS)} paires × 6 couches ; écarts au graphe FP32")
-    print("| échelle | sortie | recette | pire max | relatif moyen | PSNR moyen / pire (dB) |\n|---|---|---|---|---|---|")
+    print(f"\nGMFlow MLP, pair {args.width}x{args.height}, {len(INSTANTS)} pairs × 6 layers; differences to the FP32 graph")
+    print("| scale | output | recipe | worst max | mean relative | PSNR mean / worst (dB) |\n|---|---|---|---|---|---|")
     for (echelle, sortie, nom), rows in cumul.items():
         ps = [r["psnr"] for r in rows]
         print(f"| {echelle} | {sortie} | {nom} | {max(r['max'] for r in rows):.3e} | "

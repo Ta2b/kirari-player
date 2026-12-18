@@ -51,7 +51,7 @@ RECETTES = {
     "fp16-pv16": dict(stockage="fp16", p16=True, tuile=64, flot_pv="f16"),
     "fp8-gemm": dict(stockage="fp16", p16=True, tuile=64, gemm8=True),
     "fp8-gemm-acc16": dict(stockage="fp16", p16=True, tuile=64, gemm8=True, gemm_acc16=True),
-    "fp8-tout": dict(stockage="fp16", p16=True, tuile=64, gemm8=True, conv8=True),
+    "fp8-all": dict(stockage="fp16", p16=True, tuile=64, gemm8=True, conv8=True),
     "fp8-qkv": dict(stockage="fp16", p16=True, tuile=64, gemm8=True, gemm8_noms=("qkv",)),
     "fp8-merge": dict(stockage="fp16", p16=True, tuile=64, gemm8=True, gemm8_noms=("merge",)),
     "fp8-mlp1": dict(stockage="fp16", p16=True, tuile=64, gemm8=True, gemm8_noms=("mlp1",)),

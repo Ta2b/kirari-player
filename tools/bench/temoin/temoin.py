@@ -30,14 +30,14 @@ import tempfile
 def moteur_refuse(journal, moteur):
     """The reason why this log does not prove an export on the wanted engine, or None."""
     if "verdict des noyaux : la chaîne passe sur" in journal:
-        return "le verdict des noyaux a envoyé la chaîne sur Vulkan"
+        return "the kernel verdict sent the chain to Vulkan"
     lignes = [l for l in journal.splitlines() if "export : " in l and " ; " in l]
     if not lignes:
-        return "aucune ligne « export : » au journal"
+        return "no \"export : \" line in the log"
     # "Direct CUDA" goes through i18n::tr: the log carries it in the interface language.
     nommes = [f" · {moteur} · "] + ([" · Direct CUDA", " · CUDA direct"] if moteur == "cuda" else [])
     if not any(n in l for l in lignes for n in nommes):
-        return f"la chaîne exportée ne nomme pas le moteur {moteur} : {lignes[0].split(' ; ')[-1]}"
+        return f"the exported chain does not name the {moteur} engine: {lignes[0].split(' ; ')[-1]}"
     return None
 
 
@@ -52,14 +52,14 @@ def export(args, module, interp, out_dir, tag):
     with open(os.path.join(out_dir, f"{tag}.log"), "w") as log:
         subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=False)
     if not os.path.exists(mkv):
-        sys.exit(f"{tag} : pas d'export (voir {tag}.log)")
+        sys.exit(f"{tag}: no export (see {tag}.log)")
     journal_path = os.path.join(data, "kirari.log")
     if not os.path.exists(journal_path):
         journal_path = os.path.join(out_dir, f"{tag}.log")
     with open(journal_path, encoding="utf-8", errors="replace") as f:
         refus = moteur_refuse(f.read(), args.moteur)
     if refus:
-        sys.exit(f"{tag} : {refus} (voir {journal_path})")
+        sys.exit(f"{tag}: {refus} (see {journal_path})")
     return mkv
 
 
@@ -86,7 +86,7 @@ def main():
     p.add_argument("--clip", required=True)
     p.add_argument("--sortie", default=None)
     p.add_argument("--interp", default="rife,drba,gmfss")
-    p.add_argument("--moteur", default="cuda", help="le moteur que chaque export doit nommer au journal")
+    p.add_argument("--moteur", default="cuda", help="the engine each export must name in the log")
     p.add_argument("--verrou", default=os.path.expanduser("~/kirari-reports/gpu-bench.lock"))
     args = p.parse_args()
     lecteur_dir = os.path.dirname(os.path.realpath(args.lecteur))
@@ -105,20 +105,20 @@ def main():
                 n, d0, m0 = psnr(a, bruit)
                 n, d, m = psnr(a, b)
                 tenu = m is None or (m0 is not None and m >= m0 - 0.5)
-                print(f"{interp} : {d}/{n} images différentes, PSNR min {m} dB ; bruit propre {d0} images, "
-                      f"min {m0} dB : {'au niveau du bruit' if tenu else 'AU-DELÀ DU BRUIT'}")
+                print(f"{interp}: {d}/{n} different frames, PSNR min {m} dB; own noise {d0} frames, "
+                      f"min {m0} dB: {'at the noise level' if tenu else 'BEYOND THE NOISE'}")
                 ok &= tenu
             else:
                 fa, fb = framemd5(a), framemd5(b)
                 diff = sum(x != y for x, y in zip(fa, fb)) + abs(len(fa) - len(fb))
-                print(f"{interp} : {'identiques au bit' if diff == 0 else f'{diff} images différentes'} "
-                      f"({len(fa)} images)")
+                print(f"{interp}: {'bit-identical' if diff == 0 else f'{diff} different frames'} "
+                      f"({len(fa)} frames)")
                 ok &= diff == 0
             for f in (a, b) + ((bruit,) if interp == "gmfss" else ()):
                 os.remove(f)
     finally:
         shutil.copy(garde, args.module_installe)
-    print("témoin tenu" if ok else "témoin NON tenu")
+    print("witness holds" if ok else "witness does NOT hold")
     sys.exit(0 if ok else 1)
 
 

@@ -31,7 +31,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 SPAN = "2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx"
 KR, KB = 0.2126, 0.0722  # BT.709
 # The swscale filter and the place it is given for the chroma (nothing: its own, centred horizontally).
-SWS = {"4:2:0 d'avant": "flags=bilinear",
+SWS = {"previous 4:2:0": "flags=bilinear",
        "4:2:0 spline": "flags=spline+accurate_rnd:out_h_chr_pos=0:out_v_chr_pos=128"}
 
 
@@ -101,7 +101,7 @@ def ingest_420(y, cb, cr):
 def run(args):
     plans = sources.stills(args.calibration, args.plans)
     if not plans:
-        raise SystemExit(f"{args.calibration} : aucun plan lu")
+        raise SystemExit(f"{args.calibration}: no shot read")
     net = modeles.Network(os.path.join(args.modeles, "onnx", SPAN))
     rows = {}
     for plan in plans:
@@ -110,16 +110,16 @@ def run(args):
         paths = {name: ingest_420(yuv[0], *swscale_420(yuv, scale)) for name, scale in SWS.items()}
         paths["4:4:4"] = whole
         for name, rgb in paths.items():
-            rows.setdefault(("ingestion, contre la source", name), []).append(mesures.compare(whole, rgb))
-            rows.setdefault(("après SPAN ×2, contre le plan", name), []).append(
+            rows.setdefault(("ingestion, against the source", name), []).append(mesures.compare(whole, rgb))
+            rows.setdefault(("after SPAN ×2, against the shot", name), []).append(
                 mesures.compare(plan, net.upscale(rgb)))
-    lines = ["| Mesure | Chemin | PSNR (dB) | Pire plan (dB) | SSIM | ΔE_ITP p99,9 |", "|---|---|---:|---:|---:|---:|"]
+    lines = ["| Measure | Path | PSNR (dB) | Worst shot (dB) | SSIM | ΔE_ITP p99.9 |", "|---|---|---:|---:|---:|---:|"]
     for (stage, name), got in rows.items():
         psnr = [g["psnr"] for g in got]
-        shown = "identique" if not np.isfinite(np.mean(psnr)) else f"{np.mean(psnr):.2f}"
-        worst = "identique" if not np.isfinite(min(psnr)) else f"{min(psnr):.2f}"
+        shown = "identical" if not np.isfinite(np.mean(psnr)) else f"{np.mean(psnr):.2f}"
+        worst = "identical" if not np.isfinite(min(psnr)) else f"{min(psnr):.2f}"
         lines.append(f"| {stage} | {name} | {shown} | {worst} | {np.mean([g['ssim'] for g in got]):.4f} | "
-                     f"{np.mean([g['itp_p999'] for g in got]):.2f} |".replace(".", ","))
+                     f"{np.mean([g['itp_p999'] for g in got]):.2f} |")
     text = "\n".join(lines) + "\n"
     print(text)
     if args.md:
@@ -129,10 +129,10 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--modeles", required=True, help="dossier des modèles (onnx/)")
+    parser.add_argument("--modeles", required=True, help="models folder (onnx/)")
     parser.add_argument("--calibration", default=os.path.join(ROOT, "data", "calibration", "calibration.mkv"))
     parser.add_argument("--plans", type=int, default=6)
-    parser.add_argument("--md", help="écrire le tableau dans ce fichier")
+    parser.add_argument("--md", help="write the table to this file")
     run(parser.parse_args())
 
 

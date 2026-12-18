@@ -133,14 +133,14 @@ def main() -> int:
 
     duree = (releves[-1][0] if releves else 0) / 3600
     stables = [r for r in releves if r[0] >= 3600]
-    lignes = [f"# Banc d'endurance : {duree:.2f} h", "",
-              f"commande : `{' '.join(commande)}`", ""]
+    lignes = [f"# Endurance bench: {duree:.2f} h", "",
+              f"command: `{' '.join(commande)}`", ""]
     echec = []
     if code is not None:
-        echec.append(f"le lecteur s'est arrêté seul (code {code}) au bout de {duree:.2f} h")
+        echec.append(f"the player stopped by itself (code {code}) after {duree:.2f} h")
     if duree < args.heures * 0.98:
-        echec.append(f"durée courte : {duree:.2f} h sur {args.heures} h")
-    lignes.append("| relevé | début | fin | pente par heure (après 1 h) | plafond |")
+        echec.append(f"short run: {duree:.2f} h of {args.heures} h")
+    lignes.append("| reading | start | end | slope per hour (after 1 h) | ceiling |")
     lignes.append("|---|---|---|---|---|")
     for colonne, nom in ((1, "rss_mio"), (2, "vram_mio"), (3, "poignees")):
         p = pente([(r[0], r[colonne]) for r in stables])
@@ -149,14 +149,14 @@ def main() -> int:
         premier, dernier = (f"{valeurs[0]:.1f}", f"{valeurs[-1]:.1f}") if valeurs else ("—", "—")
         lignes.append(f"| {nom} | {premier} | {dernier} | {texte} | {PLAFONDS[nom]} |")
         if p is not None and p > PLAFONDS[nom]:
-            echec.append(f"{nom} monte de {p:.1f} par heure (plafond {PLAFONDS[nom]})")
+            echec.append(f"{nom} rises by {p:.1f} per hour (ceiling {PLAFONDS[nom]})")
     taille = max((r[4] for r in releves), default=0.0)
-    lignes.append(f"| journal_mio | | {taille:.1f} | | {JOURNAL_MAX_MIO} au plus |")
+    lignes.append(f"| journal_mio | | {taille:.1f} | | {JOURNAL_MAX_MIO} at most |")
     if taille > JOURNAL_MAX_MIO:
-        echec.append(f"le journal pèse {taille:.1f} Mio")
+        echec.append(f"the log weighs {taille:.1f} MiB")
     episodes_vus = journal_episodes(reglages)
-    lignes += ["", f"épisodes enchaînés (journal) : {episodes_vus}", "",
-               "verdict : " + ("réussi" if not echec else "échec"), *[f"- {e}" for e in echec]]
+    lignes += ["", f"episodes chained (log): {episodes_vus}", "",
+               "verdict: " + ("passed" if not echec else "failed"), *[f"- {e}" for e in echec]]
     (sortie / "rapport.md").write_text("\n".join(lignes) + "\n", encoding="utf-8")
     print("\n".join(lignes))
     return 0 if not echec else 1

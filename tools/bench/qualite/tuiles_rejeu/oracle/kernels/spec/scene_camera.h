@@ -82,7 +82,7 @@ inline constexpr float kCheckFloor = 8.0F;
 inline constexpr float kCheckClip = 2.0F;    // check offset per axis at most, flow pixels
 inline constexpr float kCheckCover = 0.25F;  // share of a tile's pixels counted, at least
 inline constexpr int kCheckMinTiles = 3;     // tiles measured at least for a difference
-static_assert(kCheckRadius == kRefineFineRadius, "la vérification reprend les lumas du dernier flou");
+static_assert(kCheckRadius == kRefineFineRadius, "the check reuses the lumas of the last blur");
 // A pixel moves after the camera if |e| exceeds what an offset of kMovingSlack pixels at 720p explains:
 // |e| > kMovingCodes + slack × |∇b| (scene_pixel_moving). Grain, blurred in 3 × 3, stays below 2 to 3 codes;
 // a stroke misaligned by less than half a pixel (the camera gate) stays below the gradient term. Set without

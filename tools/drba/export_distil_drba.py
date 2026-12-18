@@ -61,7 +61,7 @@ def load_ifnet(repo: Path, weights: Path):
         except RuntimeError:
             continue
         return net.eval(), arch
-    raise SystemExit(f"{weights} : ni v1 ni v2 lite")
+    raise SystemExit(f"{weights}: neither v1 nor v2 lite")
 
 
 def warp(image, flow):
@@ -166,9 +166,9 @@ def check(net, arch: str, scale: float, onnx_path: Path, h: int, w: int) -> None
             want = net(*images, timestep=tau, scale_list=[s / scale for s in SCALES[arch]])[0].numpy()
         got = session.run(None, {"pair01": a.numpy(), "pair12": b.numpy()})[0]
         error = float(np.abs(got - want).max())
-        print(f"  tau {tau} : écart max {error:.2e}")
+        print(f"  tau {tau}: max difference {error:.2e}")
         if error > 2e-3:
-            raise SystemExit(f"tau {tau} : le graphe s'écarte de forward ({error})")
+            raise SystemExit(f"tau {tau}: the graph strays from forward ({error})")
 
 
 # Allowed difference of the FP16 graph to forward, in 10-bit codes (1/1023), worst and mean, on the smooth
@@ -190,26 +190,26 @@ def check_half(net, arch: str, scale: float, half: onnx.ModelProto, h: int, w: i
             want = net(*images, timestep=tau, scale_list=[s / scale for s in SCALES[arch]])[0].numpy()
         got = session.run(None, {"pair01": a.numpy().astype(np.float16), "pair12": b.numpy().astype(np.float16)})[0]
         codes = np.abs(got.astype(np.float64) - want) * 1023.0
-        print(f"  FP16, tau {tau}, {w} × {h} : écart max {codes.max():.2f} codes 10 bits, moyen {codes.mean():.3f}")
+        print(f"  FP16, tau {tau}, {w} × {h}: max difference {codes.max():.2f} 10-bit codes, mean {codes.mean():.3f}")
         if codes.max() > HALF_MAX_CODES or codes.mean() > HALF_MEAN_CODES:
-            raise SystemExit(f"tau {tau} : le graphe FP16 s'écarte de forward "
-                             f"({codes.max():.2f} codes au pire, {codes.mean():.3f} en moyenne)")
+            raise SystemExit(f"tau {tau}: the FP16 graph strays from forward "
+                             f"({codes.max():.2f} codes at worst, {codes.mean():.3f} on average)")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("repo", type=Path, help="clone de routineLife1/DistilDRBA (models/drba)")
-    parser.add_argument("--weights", type=Path, required=True, help="v1.pkl ou v2_lite.pkl")
-    parser.add_argument("--out", type=Path, required=True, help="graphe ONNX FP16 écrit")
+    parser.add_argument("repo", type=Path, help="clone of routineLife1/DistilDRBA (models/drba)")
+    parser.add_argument("--weights", type=Path, required=True, help="v1.pkl or v2_lite.pkl")
+    parser.add_argument("--out", type=Path, required=True, help="FP16 ONNX graph written")
     parser.add_argument("--scale", type=float, choices=(1.0, 0.5), default=1.0,
-                        help="échelle du flot : 0,5 pour une entrée 4K (multiples de 128)")
+                        help="flow scale: 0.5 for a 4K input (multiples of 128)")
     parser.add_argument("--width", type=int, default=256)
     parser.add_argument("--height", type=int, default=192)
     args = parser.parse_args()
     align = int(64 / args.scale)
     args.width, args.height = (-(-n // align) * align for n in (args.width, args.height))
     net, arch = load_ifnet(args.repo, args.weights)
-    print(f"DistilDRBA {arch}, flot à l'échelle {args.scale}")
+    print(f"DistilDRBA {arch}, flow at scale {args.scale}")
     model = Exported(net, arch, args.scale).eval()
     a, b = packed(frames(args.height, args.width, 3), 0.75)
     with tempfile.TemporaryDirectory() as scratch:
@@ -227,7 +227,7 @@ def main() -> int:
     check_half(net, arch, args.scale, half, 768, 1280)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     onnx.save(half, str(args.out))
-    print(f"{args.out} : {args.out.stat().st_size / 1e6:.1f} Mo")
+    print(f"{args.out}: {args.out.stat().st_size / 1e6:.1f} MB")
     return 0
 
 
