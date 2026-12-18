@@ -33,7 +33,7 @@ RefusalCode keys_refusal(const std::string& toml) {
 
 }  // namespace
 
-TEST_CASE("Raccourcis : les touches par défaut du plan donnent leurs commandes", "[keys]") {
+TEST_CASE("Key bindings: the plan's default keys give their commands", "[keys]") {
   const KeyMap map = KeyMap::defaults();
   CHECK(std::holds_alternative<cmd::TogglePause>(command_of(map, key(Key::Space))));
 
@@ -57,7 +57,7 @@ TEST_CASE("Raccourcis : les touches par défaut du plan donnent leurs commandes"
   CHECK_FALSE(map.command_for(Chord{.key = Key::Space, .shift = true}));
 }
 
-TEST_CASE("Raccourcis : chaque action a un nom de [keys] qui se relit", "[keys]") {
+TEST_CASE("Key bindings: each action has a [keys] name that reads back", "[keys]") {
   for (std::size_t i = 0; i < kActionCount; ++i) {
     const auto action = static_cast<Action>(i);
     CHECK(parse_action(action_name(action)) == action);
@@ -68,7 +68,7 @@ TEST_CASE("Raccourcis : chaque action a un nom de [keys] qui se relit", "[keys]"
   CHECK_FALSE(parse_action("profile_3"));
 }
 
-TEST_CASE("Raccourcis : le texte d'une touche se lit sans égard à la casse et s'écrit canonique", "[keys]") {
+TEST_CASE("Key bindings: a key's text reads case-insensitively and is written canonically", "[keys]") {
   const auto round_trip = [](const std::string& text) {
     auto chord = parse_chord(text);
     REQUIRE(chord);
@@ -93,7 +93,7 @@ TEST_CASE("Raccourcis : le texte d'une touche se lit sans égard à la casse et 
   CHECK(*chord == Chord{.key = Key::G, .ctrl = true});
 }
 
-TEST_CASE("Raccourcis : chaque touche, avec chaque modificateur, s'écrit puis se relit", "[keys]") {
+TEST_CASE("Key bindings: each key, with each modifier, is written then read back", "[keys]") {
   // format_chord names each key: a key added without a name would make this test fail.
   for (int k = 0; k <= static_cast<int>(Key::F12); ++k) {
     for (const Chord modifiers : {Chord{}, Chord{.ctrl = true, .alt = true, .shift = true, .meta = true}}) {
@@ -106,14 +106,14 @@ TEST_CASE("Raccourcis : chaque touche, avec chaque modificateur, s'écrit puis s
   }
 }
 
-TEST_CASE("Raccourcis : ceux des profils retirés d'un ancien user.toml sont ignorés", "[keys]") {
+TEST_CASE("Key bindings: those of the retired profiles of an old user.toml are ignored", "[keys]") {
   auto old = parse_keys("[keys]\nprofile_3 = \"F3\"\ntoggle_osd = \"F1\"\n");
   REQUIRE(old);
   CHECK(old->chord(Action::ToggleOsd) == key(Key::F1));
   CHECK_FALSE(old->action_for(key(Key::F3)));
 }
 
-TEST_CASE("Raccourcis : une touche inconnue est un refus nommé", "[keys]") {
+TEST_CASE("Key bindings: an unknown key is a named refusal", "[keys]") {
   for (const char* text :
        {"", "Ctrl+", "+G", "Ctrl+Ctrl+G", "Hyper+G", "F0", "F13", "F01", "Foo", "Ctrl", "G+Ctrl"}) {
     auto chord = parse_chord(text);
@@ -123,7 +123,7 @@ TEST_CASE("Raccourcis : une touche inconnue est un refus nommé", "[keys]") {
   }
 }
 
-TEST_CASE("Raccourcis : [keys] redéfinit, retire ou échange des touches", "[keys]") {
+TEST_CASE("Key bindings: [keys] redefines, removes or swaps keys", "[keys]") {
   auto map = parse_keys(R"(
 version = 5
 [keys]
@@ -145,7 +145,7 @@ seek_forward = "Left"
   CHECK(*without_section == KeyMap::defaults());
 }
 
-TEST_CASE("Raccourcis : un conflit, une action ou une touche inconnue sont refusés", "[keys]") {
+TEST_CASE("Key bindings: a conflict, an unknown action or key are refused", "[keys]") {
   auto conflict = parse_keys("[keys]\ntoggle_osd = \"Space\"\n");
   REQUIRE_FALSE(conflict);
   CHECK(conflict.error().code == RefusalCode::KeyConflict);
@@ -160,7 +160,7 @@ TEST_CASE("Raccourcis : un conflit, une action ou une touche inconnue sont refus
   CHECK(keys_refusal("[keys\n") == RefusalCode::ProfileUnreadable);
 }
 
-TEST_CASE("Raccourcis : la lecture tolérante ne perd que l'entrée fautive (A24-07)", "[keys]") {
+TEST_CASE("Key bindings: the lenient read loses only the faulty entry (A24-07)", "[keys]") {
   const KeysRead read = read_keys(R"(
 [keys]
 toggle_osd = "F1"
@@ -196,7 +196,7 @@ toggle_grade = "Space"
   CHECK(broken.ignored.size() == 1);
 }
 
-TEST_CASE("Raccourcis : une touche gardée par le lecteur n'est pas donnée à une action (A24-06)", "[keys]") {
+TEST_CASE("Key bindings: a key kept by the player is not given to an action (A24-06)", "[keys]") {
   // Before: "pause = "M"" was accepted, then M muted the sound and pause no longer had a key.
   const KeysRead read =
       read_keys("[keys]\npause = \"M\"\ntoggle_osd = \"Shift+N\"\nstep_forward = \"Ctrl+M\"\n");
@@ -212,7 +212,7 @@ TEST_CASE("Raccourcis : une touche gardée par le lecteur n'est pas donnée à u
   }
 }
 
-TEST_CASE("Raccourcis : Ctrl+Moins et Ctrl+Plus règlent le délai audio, [keys] ne les prend pas (B38-10)",
+TEST_CASE("Key bindings: Ctrl+Minus and Ctrl+Plus set the audio delay, [keys] does not take them (B38-10)",
           "[keys]") {
   // Before: "toggle_grade = "Ctrl+="" was accepted without a notice, then the key adjusted the audio delay.
   const KeysRead read =
@@ -225,7 +225,7 @@ TEST_CASE("Raccourcis : Ctrl+Moins et Ctrl+Plus règlent le délai audio, [keys]
   CHECK(fixed_chord(key(Key::Q)));
 }
 
-TEST_CASE("Raccourcis : rebind refuse de prendre la touche d'une autre action", "[keys]") {
+TEST_CASE("Key bindings: rebind refuses to take another action's key", "[keys]") {
   const KeyMap map = KeyMap::defaults();
   auto conflict = map.rebind(Action::ToggleOsd, key(Key::Space));
   REQUIRE_FALSE(conflict);
@@ -247,7 +247,7 @@ TEST_CASE("Raccourcis : rebind refuse de prendre la touche d'une autre action", 
   CHECK(taken->action_for(key(Key::Space)) == Action::ToggleOsd);
 }
 
-TEST_CASE("Raccourcis : un ancien user.toml passe avant les touches venues après lui", "[keys]") {
+TEST_CASE("Key bindings: an old user.toml goes before the keys that came after it", "[keys]") {
   // Written before Ctrl+←/→ (subtitle lines) and before the reserved key S (screenshot).
   const std::string old_file = R"(
 [keys]

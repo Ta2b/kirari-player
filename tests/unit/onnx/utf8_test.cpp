@@ -22,7 +22,7 @@
 
 using namespace kirari::onnx;
 
-TEST_CASE("is_utf8 : formes valides et mal formées", "[onnx][utf8]") {
+TEST_CASE("is_utf8: valid and malformed forms", "[onnx][utf8]") {
   CHECK(is_utf8(""));
   CHECK(is_utf8("ASCII"));
   CHECK(is_utf8("é ü 日本 \xf0\x9f\x8e\x9e"));  // 2, 3 and 4 bytes
@@ -37,7 +37,7 @@ TEST_CASE("is_utf8 : formes valides et mal formées", "[onnx][utf8]") {
   CHECK_FALSE(is_utf8("\xf5\x80\x80\x80"));     // lead byte out of range
 }
 
-TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (A05-11, A06-02)",
+TEST_CASE("ansi_safe_path: a path outside the ANSI code page takes its short name (A05-11, A06-02)",
           "[onnx][utf8]") {
   namespace fs = std::filesystem;
   const fs::path dir = kirari::test::scratch_root() / fs::path(u8"kirari-ansi-Юля-テスト");
@@ -66,7 +66,7 @@ TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (
     // Without a short name on this volume (fsutil 8dot3name), no safe form: the refusal is said before
     // launching.
     if (!safe) {
-      WARN("pas de nom court 8.3 sur ce volume : forme sûre introuvable, dit par nullopt");
+      WARN("no 8.3 short name on this volume: safe form not found, reported by nullopt");
       CHECK(kirari::onnx::ansi_safe_path(path) == kirari::core::to_utf8(path));
       continue;
     }
@@ -88,7 +88,7 @@ TEST_CASE("ansi_safe_path : un chemin hors de la page ANSI prend son nom court (
   fs::remove_all(dir);
 }
 
-TEST_CASE("C04-07 : la page système illisible ne rend pas un chemin ASCII non représentable",
+TEST_CASE("C04-07: an unreadable system code page does not render a non-representable ASCII path",
           "[onnx][utf8]") {
   using kirari::onnx::ansi_page_decides;
   // Page 0: reading the system page failed. ASCII passes, the rest is not proven.

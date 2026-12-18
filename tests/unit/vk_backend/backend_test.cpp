@@ -101,7 +101,7 @@ std::unique_ptr<vk::VulkanBackend> make_logged_backend(Journal& journal, Backend
   if (!made) {
     const RefusalCode code = made.error().code;
     if (code == RefusalCode::LibraryUnavailable || code == RefusalCode::DeviceUnavailable)
-      SKIP("aucun Vulkan : " << describe(made.error()));
+      SKIP("no Vulkan: " << describe(made.error()));
     FAIL(describe(made.error()));
   }
   return std::move(*made);
@@ -229,7 +229,7 @@ TEST_CASE("Backend: enqueue of a graph with eleven outputs", "[vk_backend][backe
         rgb_from(read_tensor(*backend, outputs[k], 4U * 3 * 6 * 10), 10, 6, TensorType::F32);
     kirari::lower::Value got_value{.type = want[k].type, .dims = want[k].dims};
     for (const auto& p : got.planes) got_value.f.insert(got_value.f.end(), p.data.begin(), p.data.end());
-    require_close(got_value, want[k], kFp32, std::format("sortie {}", k));
+    require_close(got_value, want[k], kFp32, std::format("output {}", k));
   }
 }
 

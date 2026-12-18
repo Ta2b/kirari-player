@@ -23,7 +23,7 @@ int kirari::fuzz::keys(const std::uint8_t* data, std::size_t size) {
   for (std::size_t index = 0; index < kirari::core::kActionCount; ++index) {
     const auto action = static_cast<kirari::core::Action>(index);
     if (const auto& chord = read.map.chord(action)) {
-      kirari::fuzz::require(read.map.action_for(*chord) == action, "un raccourci retrouve son action");
+      kirari::fuzz::require(read.map.action_for(*chord) == action, "a key binding finds its action again");
     }
   }
   return 0;
@@ -40,7 +40,7 @@ int kirari::fuzz::span_package(const std::uint8_t* data, std::size_t size) {
   if (raw) {
     // A package read is rewritten and read back identically (the read checked sizes, CRC and finite values).
     const auto again = pkg::parse(pkg::serialize(*raw));
-    kirari::fuzz::require(again.has_value(), "un paquet écrit se relit");
+    kirari::fuzz::require(again.has_value(), "a written packet is read back");
   }
   if (size < 3) return 0;
   const int blocks =

@@ -90,7 +90,7 @@ int sample(const DecodedFrame& frame, int plane, int x, int y, int bits) {
 
 }  // namespace
 
-TEST_CASE("VideoDecoder : pixels FFV1 exacts, pts et durées en microsecondes", "[media][decoder]") {
+TEST_CASE("VideoDecoder: exact FFV1 pixels, pts and durations in microseconds", "[media][decoder]") {
   const std::vector<DecodedFrame> frames = decode_all(test::full_clip());
   REQUIRE(frames.size() == 30);
   for (std::size_t n = 0; n < frames.size(); ++n) {
@@ -119,7 +119,7 @@ TEST_CASE("VideoDecoder : pixels FFV1 exacts, pts et durées en microsecondes", 
   }
 }
 
-TEST_CASE("FFV1 4:4:4 impair : le flux garde sa géométrie, le repli de décodage reste explicite",
+TEST_CASE("odd FFV1 4:4:4: the stream keeps its geometry, the decoding fallback stays explicit",
           "[media][decoder][geometry]") {
   const test::ClipSpec odd{.name = "ffv1-yuv444-impair.mkv",
                            .pixel_format = AV_PIX_FMT_YUV444P,
@@ -150,7 +150,7 @@ TEST_CASE("FFV1 4:4:4 impair : le flux garde sa géométrie, le repli de décoda
   CHECK(even.decoded_height() == even.height);
 }
 
-TEST_CASE("VideoDecoder : une source non étiquetée reçoit la couleur devinée comme mpv", "[media][decoder]") {
+TEST_CASE("VideoDecoder: an untagged source receives the color guessed like mpv", "[media][decoder]") {
   const std::vector<DecodedFrame> frames = decode_all(test::full_clip());
   REQUIRE_FALSE(frames.empty());
   const kirari::ColorInfo& color = frames[0].color;
@@ -162,7 +162,7 @@ TEST_CASE("VideoDecoder : une source non étiquetée reçoit la couleur devinée
   CHECK_FALSE(color.hdr.has_value());
 }
 
-TEST_CASE("VideoDecoder : un PTS négatif permet de retrouver le suivant", "[media][decoder]") {
+TEST_CASE("VideoDecoder: a negative PTS lets the next one be found", "[media][decoder]") {
   auto demuxer = Demuxer::open(test::require_clip(test::full_clip()));
   REQUIRE(demuxer);
   auto decoder = VideoDecoder::open(demuxer->tracks()[0], {.attempts = {HwApi::Software}, .threads = 1});
@@ -200,7 +200,7 @@ TEST_CASE("VideoDecoder : un PTS négatif permet de retrouver le suivant", "[med
   CHECK(frames[1].pts_us == -test::kFrameUs);
 }
 
-TEST_CASE("VideoDecoder : ColorInfo HDR10 depuis les side data, pixels 10 bits", "[media][decoder]") {
+TEST_CASE("VideoDecoder: HDR10 ColorInfo from the side data, 10-bit pixels", "[media][decoder]") {
   const std::vector<DecodedFrame> frames = decode_all(test::hdr_clip());
   REQUIRE(frames.size() == 5);
   const DecodedFrame& frame = frames[2];
@@ -228,7 +228,7 @@ TEST_CASE("VideoDecoder : ColorInfo HDR10 depuis les side data, pixels 10 bits",
   CHECK(hdr.max_fall == Catch::Approx(400.0));
 }
 
-TEST_CASE("VideoDecoder : images B remises dans l'ordre, pts exacts à 24000/1001", "[media][decoder]") {
+TEST_CASE("VideoDecoder: B frames put back in order, exact pts at 24000/1001", "[media][decoder]") {
   const std::vector<DecodedFrame> frames = decode_all(test::bframes_clip());
   REQUIRE(frames.size() == 24);
   for (std::size_t n = 0; n < frames.size(); ++n) {
@@ -239,12 +239,12 @@ TEST_CASE("VideoDecoder : images B remises dans l'ordre, pts exacts à 24000/100
   CHECK(frames[1].duration_us == Catch::Approx(41708).margin(1));
 }
 
-TEST_CASE("VideoDecoder : des données abîmées perdent des images, le décodage continue", "[media][decoder]") {
+TEST_CASE("VideoDecoder: damaged data loses frames, decoding goes on", "[media][decoder]") {
   // With frame threads, the error comes out on receive, mostly at end of stream; without threads, on send.
   // Both must finish the stream.
   const int threads = GENERATE(1, 0);
   const bool at_end = GENERATE(false, true);
-  INFO("threads " << threads << (at_end ? ", fin abîmée" : ", milieu abîmé"));
+  INFO("threads " << threads << (at_end ? ", damaged end" : ", damaged middle"));
   auto demuxer = Demuxer::open(test::require_clip(test::seek_clip()));
   REQUIRE(demuxer.has_value());
   auto decoder =
@@ -276,7 +276,7 @@ TEST_CASE("VideoDecoder : des données abîmées perdent des images, le décodag
   CHECK(frames < 30);
 }
 
-TEST_CASE("VideoDecoder : un décodeur matériel qui lâche en pleine lecture reprend en logiciel",
+TEST_CASE("VideoDecoder: a hardware decoder that fails mid-playback resumes in software",
           "[media][decoder]") {
   // Before the first image (the sent packets are replayed), in the middle of the second GOP (replayed from
   // its keyframe, images already shown dropped), on the third one's keyframe. On the keyframe, the image held
@@ -284,7 +284,7 @@ TEST_CASE("VideoDecoder : un décodeur matériel qui lâche en pleine lecture re
   // not from the last one sent. One thread, like a hardware decoder, or FFmpeg's.
   const int after = GENERATE(0, 14, 20);
   const int threads = GENERATE(1, 0);
-  INFO("panne à l'image " << after << ", threads " << threads);
+  INFO("failure at frame " << after << ", threads " << threads);
   const std::vector<DecodedFrame> clean = decode_all(test::seek_clip());
   REQUIRE(clean.size() == 30);
   auto demuxer = Demuxer::open(test::require_clip(test::seek_clip()));
@@ -300,13 +300,13 @@ TEST_CASE("VideoDecoder : un décodeur matériel qui lâche en pleine lecture re
   // Each image once, in order, with the pixels of a decode in one go.
   REQUIRE(frames.size() == clean.size());
   for (std::size_t i = 0; i < frames.size(); ++i) {
-    INFO("image " << i);
+    INFO("frame " << i);
     CHECK(frames[i].pts_us == clean[i].pts_us);
     CHECK(sample(frames[i], 0, 0, 0, 8) == sample(clean[i], 0, 0, 0, 8));
   }
 }
 
-TEST_CASE("VideoDecoder : options hors plage refusées", "[media][decoder]") {
+TEST_CASE("VideoDecoder: out-of-range options refused", "[media][decoder]") {
   auto demuxer = Demuxer::open(test::require_clip(test::full_clip()));
   REQUIRE(demuxer.has_value());
   const TrackInfo& video = demuxer->tracks()[0];
@@ -327,8 +327,7 @@ TEST_CASE("VideoDecoder : options hors plage refusées", "[media][decoder]") {
   CHECK(audio.error().code == RefusalCode::TrackUnavailable);
 }
 
-TEST_CASE("VideoDecoder : chaque essai matériel écarté est nommé, le logiciel prend le relais",
-          "[media][decoder]") {
+TEST_CASE("VideoDecoder: each discarded hardware attempt is named, software takes over", "[media][decoder]") {
   auto demuxer = Demuxer::open(test::require_clip(test::full_clip()));
   REQUIRE(demuxer.has_value());
   const TrackInfo& video = demuxer->tracks()[0];
@@ -350,7 +349,7 @@ TEST_CASE("VideoDecoder : chaque essai matériel écarté est nommé, le logicie
   CHECK(decoder->rejected()[2].why.detail.find("outside Vulkan Video") != std::string::npos);
 }
 
-TEST_CASE("VideoDecoder : FFV1 sous Vulkan sur option, décodé par le GPU ou repli logiciel nommé",
+TEST_CASE("VideoDecoder: FFV1 under Vulkan on option, decoded by the GPU or named software fallback",
           "[media][decoder][vulkan]") {
   // ffv1_vulkan (compute shaders) initializes at the first keyframe, in get_format, not at opening: the real
   // path can only be read once the stream is decoded, on the same decoder.
@@ -377,7 +376,8 @@ TEST_CASE("VideoDecoder : FFV1 sous Vulkan sur option, décodé par le GPU ou re
   }
 }
 
-TEST_CASE("VideoDecoder : sans repli logiciel, un refus nommé liste les essais", "[media][decoder]") {
+TEST_CASE("VideoDecoder: without a software fallback, a named refusal lists the attempts",
+          "[media][decoder]") {
   auto demuxer = Demuxer::open(test::require_clip(test::full_clip()));
   REQUIRE(demuxer.has_value());
   auto decoder = VideoDecoder::open(demuxer->tracks()[0], {.attempts = {HwApi::Cuda, HwApi::VideoToolbox}});

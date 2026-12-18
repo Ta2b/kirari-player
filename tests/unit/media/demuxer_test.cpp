@@ -52,7 +52,7 @@ std::vector<Packet> read_all(Demuxer& demuxer) {
 
 }  // namespace
 
-TEST_CASE("Demuxer : pistes avec langue, titre, codec et drapeaux", "[media][demuxer]") {
+TEST_CASE("Demuxer: tracks with language, title, codec and flags", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::full_clip());
   const auto& tracks = demuxer.tracks();
   REQUIRE(tracks.size() == 6);
@@ -92,7 +92,7 @@ TEST_CASE("Demuxer : pistes avec langue, titre, codec et drapeaux", "[media][dem
   CHECK_FALSE(is_font(tracks[3]));
 }
 
-TEST_CASE("Demuxer : chapitres et durée en microsecondes", "[media][demuxer]") {
+TEST_CASE("Demuxer: chapters and duration in microseconds", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::full_clip());
   const auto& chapters = demuxer.chapters();
   REQUIRE(chapters.size() == 3);
@@ -106,7 +106,7 @@ TEST_CASE("Demuxer : chapitres et durée en microsecondes", "[media][demuxer]") 
   CHECK(demuxer.track(42) == nullptr);
 }
 
-TEST_CASE("Demuxer : chapitres répétés écartés, au plus mille gardés (A35-02)", "[media][demuxer]") {
+TEST_CASE("Demuxer: repeated chapters discarded, at most a thousand kept (A35-02)", "[media][demuxer]") {
   test::ClipSpec spec{.name = "chapitres-nombreux.mkv", .frames = 5};
   for (int i = 0; i < 1500; ++i) spec.chapters.push_back({.start_ms = i, .end_ms = i + 1, .title = "c"});
   spec.chapters.push_back({.start_ms = 3, .end_ms = 4, .title = "c"});  // a duplicate
@@ -114,15 +114,14 @@ TEST_CASE("Demuxer : chapitres répétés écartés, au plus mille gardés (A35-
   CHECK(demuxer.chapters().size() == 1000);
 }
 
-TEST_CASE("Demuxer : une taille de vidéo hors de toute source est refusée à l'ouverture (A35-06)",
-          "[media][demuxer]") {
+TEST_CASE("Demuxer: a video size outside any source is refused at open (A35-06)", "[media][demuxer]") {
   const auto opened =
       Demuxer::open(test::require_clip({.name = "trop-large.mkv", .width = 8320, .height = 16, .frames = 1}));
   REQUIRE_FALSE(opened);
   CHECK(opened.error().code == RefusalCode::FormatUnsupported);
 }
 
-TEST_CASE("Demuxer : paquets horodatés en microsecondes, piste par piste", "[media][demuxer]") {
+TEST_CASE("Demuxer: packets timestamped in microseconds, track by track", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::full_clip());
   const std::vector<Packet> packets = read_all(demuxer);
 
@@ -147,7 +146,7 @@ TEST_CASE("Demuxer : paquets horodatés en microsecondes, piste par piste", "[me
   CHECK(by_track.count(5) == 0);  // an attachment has no packet
 }
 
-TEST_CASE("Demuxer : keep_only saute les pistes non lues", "[media][demuxer]") {
+TEST_CASE("Demuxer: keep_only skips unread tracks", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::full_clip());
   const std::vector<int> wanted{0, 3};
   REQUIRE(demuxer.keep_only(wanted));
@@ -161,7 +160,7 @@ TEST_CASE("Demuxer : keep_only saute les pistes non lues", "[media][demuxer]") {
   CHECK(refused.error().code == RefusalCode::TrackUnavailable);
 }
 
-TEST_CASE("Demuxer : choix des pistes du fichier par langues", "[media][demuxer]") {
+TEST_CASE("Demuxer: choice of the file's tracks by languages", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::full_clip());
   const TrackChoice ja = choose_tracks(demuxer.tracks(), {.audio = {"ja"}, .subtitles = {"fr"}});
   CHECK(ja.video == 0);
@@ -172,7 +171,7 @@ TEST_CASE("Demuxer : choix des pistes du fichier par langues", "[media][demuxer]
   CHECK(en.subtitle == 3);  // default
 }
 
-TEST_CASE("Demuxer : un seek hors du fichier est refusé", "[media][demuxer]") {
+TEST_CASE("Demuxer: a seek outside the file is refused", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::full_clip());
   auto before = demuxer.seek(-1, 0, SeekTarget::PreviousKeyframe);
   REQUIRE_FALSE(before);
@@ -185,7 +184,7 @@ TEST_CASE("Demuxer : un seek hors du fichier est refusé", "[media][demuxer]") {
   CHECK(wrong_track.error().code == RefusalCode::TrackUnavailable);
 }
 
-TEST_CASE("Demuxer : seek sur le point clé précédent ou le plus proche", "[media][demuxer]") {
+TEST_CASE("Demuxer: seek to the previous or nearest keyframe", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::seek_clip());  // keyframes at images 0, 10, 20
   auto first_video_pts = [&] {
     while (true) {
@@ -212,7 +211,7 @@ TEST_CASE("Demuxer : seek sur le point clé précédent ou le plus proche", "[me
   CHECK(first_video_pts() == 10 * test::kFrameUs);
 }
 
-TEST_CASE("Demuxer : le seek exact recule sous un point clé affiché après la cible (MP4, images B)",
+TEST_CASE("Demuxer: the exact seek steps back under a keyframe displayed after the target (MP4, B frames)",
           "[media][demuxer]") {
   // Index in dts: target 10 (pts 417 ms) falls after the dts of keyframe 12 (375 ms) but before its pts (500
   // ms); B-frames 10 and 11 depend on image 9. The seek must start again from keyframe 0.
@@ -241,7 +240,7 @@ TEST_CASE("Demuxer : le seek exact recule sous un point clé affiché après la 
   CHECK((*nearest)->pts_us == av_rescale(12 * 1001, 1'000'000, 24000));
 }
 
-TEST_CASE("Demuxer : avant la première image vidéo, le seek rend le premier point clé", "[media][demuxer]") {
+TEST_CASE("Demuxer: before the first video frame, the seek renders the first keyframe", "[media][demuxer]") {
   // Audio starts at 0, video at image 5: the first keyframe is displayed after the target, and stepping back
   // further finds nothing earlier.
   test::ClipSpec spec = test::late_video_clip();
@@ -250,7 +249,7 @@ TEST_CASE("Demuxer : avant la première image vidéo, le seek rend le premier po
   Demuxer demuxer = open_clip(spec);
   for (const SeekTarget where : {SeekTarget::PreviousKeyframe, SeekTarget::NearestKeyframe}) {
     for (const std::int64_t target : {std::int64_t{0}, 2 * test::kFrameUs}) {
-      INFO(spec.container << ", cible " << target << " µs");
+      INFO(spec.container << ", target " << target << " µs");
       REQUIRE(demuxer.seek(target, 0, where));
       std::optional<Packet> video;
       while (!video) {
@@ -265,14 +264,14 @@ TEST_CASE("Demuxer : avant la première image vidéo, le seek rend le premier po
   }
 }
 
-TEST_CASE("Demuxer : un chemin non ASCII s'ouvre (UTF-8)", "[media][demuxer]") {
+TEST_CASE("Demuxer: a non-ASCII path opens (UTF-8)", "[media][demuxer]") {
   test::ClipSpec spec = test::bframes_clip();
   spec.name = "アニメ 第1話.mp4";
   Demuxer demuxer = open_clip(spec);
   CHECK(demuxer.tracks().size() == 1);
 }
 
-TEST_CASE("is_font : type MIME de police, ou extension, avec nom et données", "[media][demuxer]") {
+TEST_CASE("is_font: font MIME type, or extension, with name and data", "[media][demuxer]") {
   AVCodecParameters* raw = avcodec_parameters_alloc();
   REQUIRE(raw != nullptr);
   raw->extradata = static_cast<std::uint8_t*>(av_mallocz(4 + AV_INPUT_BUFFER_PADDING_SIZE));
@@ -296,7 +295,7 @@ TEST_CASE("is_font : type MIME de police, ou extension, avec nom et données", "
   CHECK_FALSE(is_font(TrackInfo{.kind = TrackKind::Subtitle, .filename = "a.ttf", .parameters = *with_data}));
 }
 
-TEST_CASE("Demuxer : un fichier absent ou illisible est refusé", "[media][demuxer]") {
+TEST_CASE("Demuxer: a missing or unreadable file is refused", "[media][demuxer]") {
   auto missing = Demuxer::open("/nonexistent/clip.mkv");
   REQUIRE_FALSE(missing);
   CHECK(missing.error().code == RefusalCode::MediaUnreadable);
@@ -305,7 +304,8 @@ TEST_CASE("Demuxer : un fichier absent ou illisible est refusé", "[media][demux
   CHECK(missing.error().detail.find("not found") != std::string::npos);
 }
 
-TEST_CASE("Demuxer : une piste entrelacée à 29,97 sort à 23,976 par l'IVTC (A15-02)", "[media][demuxer]") {
+TEST_CASE("Demuxer: an interlaced track at 29.97 comes out at 23.976 through IVTC (A15-02)",
+          "[media][demuxer]") {
   struct Case {
     const char* name;
     AVRational rate;
@@ -345,7 +345,7 @@ struct ChangeDirectory {
 }  // namespace
 
 // FFmpeg reads "Re:" as a protocol; the path is absolute and prefixed with "file:".
-TEST_CASE("Demuxer : un chemin relatif contenant « : » s'ouvre", "[media][demuxer]") {
+TEST_CASE("Demuxer: a relative path containing \":\" opens", "[media][demuxer]") {
   const std::filesystem::path clip = test::require_clip(test::seek_clip());
   const std::filesystem::path dir = clip.parent_path() / "deux-points";
   std::filesystem::create_directories(dir);
@@ -362,7 +362,7 @@ TEST_CASE("Demuxer : un chemin relatif contenant « : » s'ouvre", "[media][demu
 #endif
 
 // A side video track outside the bounds is set aside, the file stays readable.
-TEST_CASE("Demuxer : une piste vidéo annexe hors des bornes est écartée, pas le fichier",
+TEST_CASE("Demuxer: an additional video track outside the bounds is discarded, not the file",
           "[media][demuxer]") {
   test::ClipSpec spec{.name = "video-annexe.mkv", .frames = 5};
   spec.extra_videos.emplace_back(16384, 64);
@@ -375,7 +375,7 @@ TEST_CASE("Demuxer : une piste vidéo annexe hors des bornes est écartée, pas 
 }
 
 // Titles cut at 256 bytes of whole UTF-8, control characters replaced.
-TEST_CASE("Demuxer : les titres de pistes sont bornés et nettoyés", "[media][demuxer]") {
+TEST_CASE("Demuxer: track titles are bounded and cleaned", "[media][demuxer]") {
   std::string long_title;
   for (int i = 0; i < 400; ++i) long_title += "é";  // 800 octets
   test::ClipSpec spec{.name = "titres-hostiles.mkv", .frames = 5};
@@ -392,8 +392,7 @@ TEST_CASE("Demuxer : les titres de pistes sont bornés et nettoyés", "[media][d
 }
 
 // Only fonts are copied; side reads describe none.
-TEST_CASE("Demuxer : les pièces jointes qui ne sont pas des polices ne sont pas recopiées",
-          "[media][demuxer]") {
+TEST_CASE("Demuxer: attachments that are not fonts are not copied", "[media][demuxer]") {
   test::ClipSpec spec{.name = "pieces-jointes.mkv", .frames = 5};
   spec.attachments.push_back({.filename = "Police.ttf", .mime_type = "font/ttf", .data = test::kFontBytes});
   spec.attachments.push_back(
@@ -420,7 +419,7 @@ TEST_CASE("Demuxer : les pièces jointes qui ne sont pas des polices ne sont pas
 }
 
 // An MKV whose header announces less than the content (Duration rewritten to 300 ms out of 1.2 s).
-TEST_CASE("Demuxer : un seek au-delà de la durée annoncée, mais dans le fichier, aboutit",
+TEST_CASE("Demuxer: a seek beyond the announced duration, but within the file, succeeds",
           "[media][demuxer]") {
   const std::filesystem::path clip = test::require_clip(test::seek_clip());
   std::ifstream in(clip, std::ios::binary);
@@ -449,7 +448,7 @@ TEST_CASE("Demuxer : un seek au-delà de la durée annoncée, mais dans le fichi
 }
 
 // An I/O failure of a few seconds no longer ends the video (5 retries, 1.5 s, before).
-TEST_CASE("Demuxer : six erreurs d'E/S de suite sont encore retentées", "[media][demuxer]") {
+TEST_CASE("Demuxer: six I/O errors in a row are still retried", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::seek_clip());
   demuxer.fail_reads({.after_packets = 3, .count = 6, .error = AVERROR(EIO)});
   std::size_t packets = 0;
@@ -462,7 +461,7 @@ TEST_CASE("Demuxer : six erreurs d'E/S de suite sont encore retentées", "[media
   CHECK(packets > 6);
 }
 
-TEST_CASE("Demuxer : une panne d'E/S qui dépasse le budget met fin à la lecture", "[media][demuxer]") {
+TEST_CASE("Demuxer: an I/O failure that exceeds the budget ends playback", "[media][demuxer]") {
   Demuxer demuxer = open_clip(test::seek_clip());
   demuxer.fail_reads({.after_packets = 3, .count = 1000, .error = AVERROR(EIO), .io_budget_ms = 100});
   while (true) {
@@ -477,7 +476,7 @@ TEST_CASE("Demuxer : une panne d'E/S qui dépasse le budget met fin à la lectur
 }
 
 // Constant luminance is not a linear matrix; it is not read as NCL.
-TEST_CASE("Demuxer : BT.2020 à luminance constante n'est pas lue comme NCL", "[media][demuxer]") {
+TEST_CASE("Demuxer: constant-luminance BT.2020 is not read as NCL", "[media][demuxer]") {
   test::ClipSpec spec{.name = "bt2020-cl.mkv", .frames = 5};
   spec.color.matrix = AVCOL_SPC_BT2020_CL;
   Demuxer constant_luminance = open_clip(spec);
@@ -491,7 +490,7 @@ TEST_CASE("Demuxer : BT.2020 à luminance constante n'est pas lue comme NCL", "[
 
 // A .mkv file that is an ffconcat list is not an accepted video container (it would open other files of the
 // folder); a real Matroska in the same folder still opens.
-TEST_CASE("Demuxer : seuls les conteneurs vidéo attendus s'ouvrent (ffconcat refusé)", "[media][demuxer]") {
+TEST_CASE("Demuxer: only the expected video containers open (ffconcat refused)", "[media][demuxer]") {
   const std::filesystem::path clip = test::require_clip(test::seek_clip());
   const std::filesystem::path dir = clip.parent_path() / "concat";
   std::filesystem::create_directories(dir);

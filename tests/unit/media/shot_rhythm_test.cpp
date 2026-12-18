@@ -51,7 +51,7 @@ ShotFrame lit(std::int64_t index, float level, std::optional<RhythmPair> rhythm)
 
 }  // namespace
 
-TEST_CASE("rythme : paire, plan en deux et cache", "[media][shots]") {
+TEST_CASE("pace: pair, shot in two and cache", "[media][shots]") {
   // A pair: the left half moves by 20 codes, the right keeps a grain of 1 code.
   std::vector<float> a = plane(0.5F);
   std::vector<float> b = a;
@@ -108,7 +108,7 @@ TEST_CASE("rythme : paire, plan en deux et cache", "[media][shots]") {
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("rythme : bandes noires et plan court fondu", "[media][shots]") {
+TEST_CASE("pace: black bars and short faded shot", "[media][shots]") {
   // A 2.39:1 source: a quarter of the lines in black bars. The grain is read on the image alone, not diluted
   // by the bars; an all-black pair changes nothing.
   std::vector<float> a = plane(0.5F);

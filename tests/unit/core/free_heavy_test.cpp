@@ -46,7 +46,8 @@ std::vector<std::int64_t> heavy_scene(const FreeRate& rate, std::int64_t now, st
 
 }  // namespace
 
-TEST_CASE("free 165 Hz : le pas lourd vaut deux vsyncs quand le pas calme en vaut un", "[free][vsync]") {
+TEST_CASE("free 165 Hz: the heavy step is worth two vsyncs when the calm step is worth one",
+          "[free][vsync]") {
   const std::int64_t now = 10'000'000;
   const FreeRate rate = measured_rate(now);
   CHECK(rate.step_us(now) == kVsync);       // 4.4 ms: bounded by the display
@@ -64,7 +65,7 @@ TEST_CASE("free 165 Hz : le pas lourd vaut deux vsyncs quand le pas calme en vau
   CHECK(against_calm * 2 > static_cast<std::int64_t>(pts.size()));
 }
 
-TEST_CASE("free 165 Hz : sans perte réelle, la scène lourde garde la pression à 1", "[free][vsync]") {
+TEST_CASE("free 165 Hz: without a real loss, the heavy scene keeps the pressure at 1", "[free][vsync]") {
   const std::int64_t t0 = 10'000'000;
   FreeRate rate = measured_rate(t0);
   const std::vector<std::int64_t> pts = heavy_scene(rate, t0, 24 * 10);  // dix secondes

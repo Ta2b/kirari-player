@@ -13,7 +13,7 @@
 
 #include "core/log.h"
 
-TEST_CASE("Journal : les lignes jetées par la file pleine sont comptées dans le journal (B20-05)", "[log]") {
+TEST_CASE("Log: the lines dropped by the full queue are counted in the log (B20-05)", "[log]") {
   std::mutex mutex;
   std::vector<std::string> lines;
   std::atomic<bool> held{true};

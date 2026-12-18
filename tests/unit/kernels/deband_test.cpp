@@ -9,7 +9,7 @@
 
 using namespace kirari::kernels;
 
-TEST_CASE("Débandage : le tirage reste dans le rayon et ne dépend que du pixel", "[kernels][deband]") {
+TEST_CASE("Deband: the draw stays within the radius and depends only on the pixel", "[kernels][deband]") {
   for (int y = 0; y < 64; ++y) {
     for (int x = 0; x < 64; ++x) {
       const ref::DebandOffset o = ref::deband_offset(x, y);
@@ -25,14 +25,14 @@ TEST_CASE("Débandage : le tirage reste dans le rayon et ne dépend que du pixel
   CHECK(ref::deband_uniform(3, 5, 1) != ref::deband_uniform(3, 5, 2));
 }
 
-TEST_CASE("Débandage : la règle prend la moyenne sous le seuil, garde la valeur au-delà",
+TEST_CASE("Deband: the rule takes the mean under the threshold, keeps the value beyond",
           "[kernels][deband]") {
   CHECK(ref::deband_rule(0.5F, 0.501F, 0.499F, 0.502F, 0.498F) ==
         0.25F * (0.501F + 0.499F + 0.502F + 0.498F));
   CHECK(ref::deband_rule(0.5F, 0.6F, 0.6F, 0.6F, 0.6F) == 0.5F);
 }
 
-TEST_CASE("Débandage : un dégradé en paliers se lisse, un trait net reste", "[kernels][deband]") {
+TEST_CASE("Deband: a stepped gradient is smoothed, a sharp line stays", "[kernels][deband]") {
   constexpr int kW = 64;
   constexpr int kH = 32;
   RgbImage image(kW, kH);

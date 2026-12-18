@@ -81,7 +81,7 @@ void check_op(const OpCase& c, kirari::lower::DataType type = kirari::lower::Dat
   NetRig rig = make_net_rig();
   for (const bool wrapped : {false, true}) {
     const kirari::lower::Graph graph = build(single(c, wrapped));
-    INFO(c.op << (wrapped ? " entouré" : " seul") << ", tenseurs Nhwc16 : " << nhwc_count(graph));
+    INFO(c.op << (wrapped ? " wrapped" : " alone") << ", Nhwc16 tensors: " << nhwc_count(graph));
     const std::vector<kirari::lower::NamedValue> inputs{{"x", test_values(type, c.x, 1, c.lo, c.hi)}};
     check_graph(rig, graph, inputs, kFp32);
   }
@@ -421,7 +421,7 @@ TEST_CASE("Network: a float16 tensor that overflows saturates instead of becomin
   REQUIRE(got.size() == 1);
   REQUIRE(got[0].f.size() == x.f.size());
   for (std::size_t i = 0; i < x.f.size(); ++i) {
-    INFO("element " << i << " : " << got[0].f[i]);
+    INFO("element " << i << ": " << got[0].f[i]);
     CHECK(std::isfinite(got[0].f[i]));
     CHECK(got[0].f[i] == std::clamp(2.0F * x.f[i], -65504.0F, 65504.0F));
   }

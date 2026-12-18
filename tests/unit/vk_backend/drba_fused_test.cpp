@@ -149,7 +149,7 @@ TEST_CASE("Fused DistilDRBA: the block 2 tail made by the projection follows the
   const std::vector<double> got(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(co * plane));
   double worst = 0.0;
   const double score = psnr_of(got, conv_transpose_of(tail, f, h, w), worst);
-  INFO("PSNR " << score << " dB, écart maximal " << worst);
+  INFO("PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   CHECK(std::all_of(all.begin() + static_cast<std::ptrdiff_t>(co * plane), all.end(),
                     [](double v) { return v == 7.0; }));
@@ -229,7 +229,7 @@ TEST_CASE("Fused DistilDRBA: the block 2 head made by the glue follows the glue 
     const std::vector<double> got = download_half(rig, out, want.size());
     double worst = 0.0;
     const double score = psnr_of(got, want, worst);
-    INFO(what << " : PSNR " << score << " dB, écart maximal " << worst);
+    INFO(what << ": PSNR " << score << " dB, maximal deviation " << worst);
     CHECK(score >= 55.0);
     return got;
   };

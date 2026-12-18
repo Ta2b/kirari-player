@@ -308,7 +308,7 @@ TEST_CASE("Stream: the replayed kernel renders the tile of a single slice to the
     for (const int strips : {6, 4, 2, 1}) {
       std::vector<int> loads;
       const std::vector<float> got = stream_conv(p, strips, loads);
-      INFO("sommes " << static_cast<int>(c.sums) << ", tuile " << c.ct << ", " << strips << " colonnes");
+      INFO("sums " << static_cast<int>(c.sums) << ", tile " << c.ct << ", " << strips << " columns");
       REQUIRE(bitwise_equal(got, want));
       REQUIRE(std::ranges::all_of(loads, [](int n) { return n == 1; }));
     }

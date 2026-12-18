@@ -56,8 +56,7 @@ std::vector<CueSpan> dialogue() {
 
 }  // namespace
 
-TEST_CASE("calage des sous-titres : le décalage de la parole retrouvé à 50 ms près (lot 4)",
-          "[subtitle_offset]") {
+TEST_CASE("subtitle sync: the speech offset found within 50 ms (batch 4)", "[subtitle_offset]") {
   const std::vector<CueSpan> cues = dialogue();
   for (const std::int64_t shift : {2'370'000LL, -11'840'000LL, 0LL}) {
     const std::vector<float> voice = detect_speech(episode(cues, shift, 180'000'000));
@@ -68,7 +67,7 @@ TEST_CASE("calage des sous-titres : le décalage de la parole retrouvé à 50 ms
   }
 }
 
-TEST_CASE("calage des sous-titres : sans parole, rien n'est sûr", "[subtitle_offset]") {
+TEST_CASE("subtitle sync: without speech, nothing is sure", "[subtitle_offset]") {
   const std::vector<CueSpan> cues = dialogue();
   const std::vector<float> voice = detect_speech(episode({}, 0, 180'000'000));
   CHECK_FALSE(best_offset(voice, cues, 30'000'000));
@@ -79,7 +78,7 @@ TEST_CASE("calage des sous-titres : sans parole, rien n'est sûr", "[subtitle_of
 // A fansub .ass: each line in layers (karaoke, typesetting over the dialogue), tens of thousands of events.
 // The layers merge into their line (ffsubsync's mask): same alignment, same sharpness as with the lines
 // alone, and a computation that follows the number of passages.
-TEST_CASE("calage des sous-titres : des répliques en couches valent leur union", "[subtitle_offset]") {
+TEST_CASE("subtitle sync: layered lines count as their union", "[subtitle_offset]") {
   const std::vector<CueSpan> cues = dialogue();
   std::vector<CueSpan> layered;
   for (const CueSpan& cue : cues)
@@ -97,7 +96,7 @@ TEST_CASE("calage des sous-titres : des répliques en couches valent leur union"
 
 // Closing the menu stops the alignment (SubtitleSyncJob::cancel waits for the thread): the computation sees
 // the request.
-TEST_CASE("calage des sous-titres : une demande d'arrêt ne rend rien", "[subtitle_offset]") {
+TEST_CASE("subtitle sync: a stop request returns nothing", "[subtitle_offset]") {
   const std::vector<CueSpan> cues = dialogue();
   const std::vector<float> voice = detect_speech(episode(cues, 0, 180'000'000));
   std::stop_source stop;

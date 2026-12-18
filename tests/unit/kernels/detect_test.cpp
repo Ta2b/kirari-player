@@ -26,14 +26,14 @@ void touch_block(PlaneU16& b, int bx, int by, int n, int delta) {
 
 }  // namespace
 
-TEST_CASE("coupe de scène : normalisation par la crête du format", "[detect]") {
+TEST_CASE("scene cut: normalization by the format's peak", "[detect]") {
   CHECK(scene_norm(Format::Nv12) == 1.0F / 255.0F);
   CHECK(scene_norm(Format::P010) == 1.0F / 65472.0F);
   CHECK(scene_norm(Format::Yuv444p16) == 1.0F / 65535.0F);
   CHECK(scene_norm(Format::Yuv420p10) == 1.0F / 1023.0F);
 }
 
-TEST_CASE("coupe de scène : somme calculée à la main", "[detect][parity]") {
+TEST_CASE("scene cut: sum computed by hand", "[detect][parity]") {
   // 4 × 2: six identical pixels, two that differ by 51 and 102 8-bit levels.
   PlaneU16 a(4, 2, 100);
   PlaneU16 b(4, 2, 100);
@@ -51,7 +51,7 @@ TEST_CASE("coupe de scène : somme calculée à la main", "[detect][parity]") {
   CHECK_THAT(*psum, WithinRel(200.0 * 64.0 / 65472.0, 1e-6));
 }
 
-TEST_CASE("coupe de scène : le score divise par l'aire de la source (Q6)", "[detect]") {
+TEST_CASE("scene cut: the score divides by the source's area (Q6)", "[detect]") {
   // 1280 × 720: a uniform deviation of 30 levels gives 30 / 255 = 0.1176, under the threshold; 31 levels give
   // 0.1216, above. The padded area (1280 × 768) no longer enters the score.
   const RifeGeometry g = rife_geometry(1280, 720);
@@ -71,7 +71,7 @@ TEST_CASE("coupe de scène : le score divise par l'aire de la source (Q6)", "[de
   CHECK(ref::scene_score(small, small, Format::Nv12, g).error().code == ErrorCode::SizeMismatch);
 }
 
-TEST_CASE("dessins tenus : pire bloc 16 × 16 calculé à la main", "[detect][parity]") {
+TEST_CASE("held drawings: worst 16 × 16 block computed by hand", "[detect][parity]") {
   PlaneU16 a(64, 64, 80);
   PlaneU16 b = a;
   // Block (1, 0): 175 pixels out of 256 at one level → 175 × 256 / 256 = 175 (0.68 level).
@@ -91,7 +91,7 @@ TEST_CASE("dessins tenus : pire bloc 16 × 16 calculé à la main", "[detect][pa
   CHECK_FALSE(is_held(*moved));
 }
 
-TEST_CASE("dessins tenus : même échelle en 8, 10 et 16 bits", "[detect]") {
+TEST_CASE("held drawings: same scale in 8, 10 and 16 bits", "[detect]") {
   // One 8-bit level everywhere in a block gives 256 in every format.
   const auto one_level = [](Format f) {
     const auto unit = static_cast<int>(level_unit(f));
@@ -110,7 +110,7 @@ TEST_CASE("dessins tenus : même échelle en 8, 10 et 16 bits", "[detect]") {
   CHECK(held_scale(Format::Yuv420p10) == 64);
 }
 
-TEST_CASE("dessins tenus : blocs tronqués au bord, division entière", "[detect]") {
+TEST_CASE("held drawings: blocks truncated at the edge, integer division", "[detect]") {
   PlaneU16 a(40, 40, 50);
   PlaneU16 b = a;
   b.at(39, 39) = 52;  // 8 × 8 corner: 2 × 256 / 64 = 8
@@ -130,7 +130,7 @@ TEST_CASE("dessins tenus : blocs tronqués au bord, division entière", "[detect
         ErrorCode::SampleOutOfRange);
 }
 
-TEST_CASE("détection : une luma hors de son conteneur est refusée", "[detect]") {
+TEST_CASE("detection: a luma outside its container is refused", "[detect]") {
   // P010: the 6 low bits are zero; 4097 is not a P010 code, as for the conversion.
   const PlaneU16 a(32, 32, 4096);
   const PlaneU16 b(32, 32, 4097);
@@ -144,7 +144,7 @@ TEST_CASE("détection : une luma hors de son conteneur est refusée", "[detect]"
   CHECK(ref::block_diff_max(a, hollow, Format::P010).error().code == ErrorCode::SizeMismatch);
 }
 
-TEST_CASE("dessins tenus : un clignement lointain n'est pas un dessin tenu (P3.23)", "[detect]") {
+TEST_CASE("held drawings: a far-off blink is not a held drawing (P3.23)", "[detect]") {
   // A 3 × 2 pixel eye that closes (40 levels): 240 / 1024 = 0.23 level at 32 × 32, wrongly held; 240 / 256 =
   // 0.94 at 16 × 16, above the threshold.
   const PlaneU16 a(1920, 1080, 120);
@@ -156,7 +156,7 @@ TEST_CASE("dessins tenus : un clignement lointain n'est pas un dessin tenu (P3.2
   CHECK_FALSE(is_held(*worst));
 }
 
-TEST_CASE("mesure de paire : la plage de la source fixe les niveaux (C50-01)", "[detect]") {
+TEST_CASE("pair measurement: the source's range sets the levels (C50-01)", "[detect]") {
   // Two gray flat areas that jump, like a cut: the YUV contract (scene_score) and the player's measurement on
   // the ingested RGB must agree in both ranges. With 219 in full range, the score came out 14.1 % too low.
   const int w = 256;
@@ -167,7 +167,7 @@ TEST_CASE("mesure de paire : la plage de la source fixe les niveaux (C50-01)", "
   const auto contract = ref::scene_score(a.y, b.y, Format::Nv12, g);
   REQUIRE(contract);
   for (const Range range : {Range::Limited, Range::Full}) {
-    INFO("plage " << (range == Range::Full ? "pleine" : "limitée"));
+    INFO("range " << (range == Range::Full ? "full" : "limited"));
     const ref::ColorSpec color{.matrix = Matrix::Bt709, .range = range, .siting = Siting::Left};
     const auto ra = ref::yuv_to_rgb(a, color);
     const auto rb = ref::yuv_to_rgb(b, color);
@@ -190,7 +190,7 @@ TEST_CASE("mesure de paire : la plage de la source fixe les niveaux (C50-01)", "
   CHECK(std::fabs(wrong->scene_score - *contract) > 0.1 * *contract);
 }
 
-TEST_CASE("mesure de paire : blocs, pire bloc et refus", "[detect]") {
+TEST_CASE("pair measurement: blocks, worst block and refusals", "[detect]") {
   const int w = 100;
   const int h = 70;
   const RifeGeometry g = rife_geometry(w, h);

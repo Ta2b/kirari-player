@@ -36,9 +36,9 @@ struct Engine {
 Engine& engine() {
   static Engine instance = [] {
     auto library = kirari::subs::AssLibrary::create();
-    kirari::fuzz::require(library.has_value(), "la bibliothèque libass se crée");
+    kirari::fuzz::require(library.has_value(), "the libass library is created");
     auto renderer = kirari::subs::SubtitleRenderer::create(*library, {.render_threads = kRenderThreads});
-    kirari::fuzz::require(renderer.has_value(), "le moteur de rendu se crée");
+    kirari::fuzz::require(renderer.has_value(), "the renderer is created");
     return Engine{std::move(*library), std::move(*renderer)};
   }();
   return instance;

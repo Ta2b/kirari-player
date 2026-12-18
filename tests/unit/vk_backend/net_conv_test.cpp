@@ -52,7 +52,7 @@ void check_all_variants(NetRig& rig, const kirari::lower::Graph& graph,
       choices[k] = options[c];
       std::string tuning;
       for (const std::uint32_t t : options[c].tuning) tuning += " " + std::to_string(t);
-      INFO("node " << k << " (" << graph.nodes[k].name << ") : " << options[c].variant << tuning);
+      INFO("node " << k << " (" << graph.nodes[k].name << "): " << options[c].variant << tuning);
       check_graph(rig, graph, inputs, tolerance, choices);
     }
     if (options.size() > 1) release_pipelines(rig);
@@ -136,7 +136,7 @@ TEST_CASE("Network: direct Conv, all geometries, all variants", "[vk_backend][ne
       {.cin = 32, .cout = 8, .h = 5, .w = 9, .kernel = {1, 1}, .group = 2},
   };
   for (std::size_t k = 0; k < cases.size(); ++k) {
-    INFO("cas " << k);
+    INFO("case " << k);
     const kirari::lower::Graph graph = build(conv_model(cases[k], false));
     const ConvCase& c = cases[k];
     const std::vector<kirari::lower::NamedValue> inputs{
@@ -187,7 +187,7 @@ TEST_CASE("Network: Conv in float16, fp16 variants, Winograd and cooperative mat
   }
   if (!rig.target.matrix_units) {
     WARN("cooperative matrices not allowed on " << rig.context->caps().device_name
-                                                << " : seule leur non-sélection est vérifiée");
+                                                << ": only their non-selection is checked");
   }
 }
 
@@ -223,7 +223,7 @@ TEST_CASE("Network: Conv in float16 with paired float16 products, all variants",
        .group = 2},
       {.cin = 9, .cout = 12, .kernel = {1, 1}, .bias = false}};
   for (const ConvCase& c : cases) {
-    INFO("cin " << c.cin << ", groupes " << c.group);
+    INFO("cin " << c.cin << ", groups " << c.group);
     const std::vector<kirari::lower::NamedValue> inputs{
         {"x", test_values(kirari::lower::DataType::F16, {c.n, c.cin, c.h, c.w}, 92)}};
     check_all_variants(rig, build(conv_model(c, true)), inputs, kFp16);
@@ -259,7 +259,7 @@ TEST_CASE("Network: ConvTranspose", "[vk_backend][net][conv]") {
     for (const auto& a : attrs) node.message(5, a);
     m.graph().message(1, node);
     m.output("y");
-    INFO("cas " << k);
+    INFO("case " << k);
     const kirari::lower::Graph graph = build(m);
     const std::vector<kirari::lower::NamedValue> inputs{
         {"x", test_values(kirari::lower::DataType::F32, {2, c.cin, 5, 6}, k)}};
@@ -591,7 +591,7 @@ TEST_CASE("Network: ConvTranspose as one Conv without zeros per phase", "[vk_bac
                                       {16, 4},
                                       {24, 64},
                                       {48, 36}}) {
-      INFO("float16 " << half << ", cout " << cout << ", largeur " << width);
+      INFO("float16 " << half << ", cout " << cout << ", width " << width);
       ModelBuilder m;
       const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
       m.input("x", {1, 16, 5, width}, type);

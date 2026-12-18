@@ -145,7 +145,7 @@ TEST_CASE("Network: output stored by phases", "[vk_backend][net][output_trim]") 
   // On the device, rewritten as a single Conv or as a Conv per phase (written in place into the output): the
   // output in Nhwc16, without DepthToSpace or SpaceToDepth.
   for (const bool phases : {false, true}) {
-    INFO((phases ? "une Conv par phase" : "Conv unique"));
+    INFO((phases ? "one Conv per phase" : "single Conv"));
     kirari::lower::Graph engine = phased;
     const auto stats = kirari::lower::optimize(
         engine, {.transpose_conv_channels = 256, .transpose_phases = phases, .output_nhwc_external = true});

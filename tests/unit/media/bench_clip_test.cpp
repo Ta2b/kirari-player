@@ -9,7 +9,7 @@
 
 using namespace kirari::media;
 
-TEST_CASE("la séquence de l'évaluation s'écrit et se rouvre", "[media][bench_clip]") {
+TEST_CASE("the evaluation sequence is written and reopened", "[media][bench_clip]") {
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-bench-clip-test.mkv";
   std::filesystem::remove(file);
   const auto written =

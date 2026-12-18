@@ -203,7 +203,7 @@ TEST_CASE("Network: an input read by a single Conv goes to Nhwc16", "[vk_backend
         require_value(vk::net::default_choices(copied, rig.target));
     const auto options = require_value(vk::net::candidates(copied, 1, rig.target));
     for (const vk::net::KernelChoice& option : options) {
-      INFO("variante " << option.variant);
+      INFO("variant " << option.variant);
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[1] = option;
       check_graph(rig, copied, inputs, tolerance, choices);

@@ -143,7 +143,7 @@ int max_code_gap(const PlaneU16& a, const PlaneU16& b, Format f) {
 
 }  // namespace
 
-TEST_CASE("tolérance : un port FMA rangé en fp16 reste dans kRgbF16", "[tolerance]") {
+TEST_CASE("tolerance: an FMA port stored in fp16 stays within kRgbF16", "[tolerance]") {
   const Format format = GENERATE(Format::Nv12, Format::P010, Format::Yuv444p16);
   const Range range = GENERATE(Range::Limited, Range::Full);
   std::mt19937 rng(41);
@@ -162,7 +162,7 @@ TEST_CASE("tolérance : un port FMA rangé en fp16 reste dans kRgbF16", "[tolera
   CHECK(gap > 0.0F);  // the fp16 rounding shows: the bound is not empty
 }
 
-TEST_CASE("tolérance : la sortie d'un port FMA reste à un code de la référence", "[tolerance]") {
+TEST_CASE("tolerance: the output of an FMA port stays within one code of the reference", "[tolerance]") {
   const Format format = GENERATE(Format::Nv12, Format::P010, Format::P016, Format::Yuv444p16);
   const Matrix matrix = GENERATE(Matrix::Bt709, Matrix::Bt2020Ncl);
   std::mt19937 rng(43);
@@ -176,7 +176,7 @@ TEST_CASE("tolérance : la sortie d'un port FMA reste à un code de la référen
   CHECK(max_code_gap(port.v, want->v, format) <= tolerance::kCode);
 }
 
-TEST_CASE("tolérance : le warp d'un port FMA rangé en fp16 reste dans kWarp", "[tolerance][warp]") {
+TEST_CASE("tolerance: the warp of an FMA port stored in fp16 stays within kWarp", "[tolerance][warp]") {
   // Common fp16 inputs; the port contracts the bilinear read and the blend, then stores its output in fp16.
   // Estimated instant (t = 1/2), the branch without logf or expf.
   std::mt19937 rng(47);

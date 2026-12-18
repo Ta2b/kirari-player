@@ -62,7 +62,7 @@ struct Harness {
 
 }  // namespace
 
-TEST_CASE("SubsWorker : une réponse par demande, vide sans piste", "[worker]") {
+TEST_CASE("SubsWorker: one answer per request, empty without a track", "[worker]") {
   Harness harness;
   REQUIRE(harness.send(at(0.5)));
   auto frames = harness.sink.take_frames();
@@ -71,7 +71,7 @@ TEST_CASE("SubsWorker : une réponse par demande, vide sans piste", "[worker]") 
   CHECK(frames.front().pts_us == 500'000);
 }
 
-TEST_CASE("SubsWorker : piste externe rendue aux pts demandés", "[worker]") {
+TEST_CASE("SubsWorker: external track rendered at the requested pts", "[worker]") {
   Harness harness;
   harness.select_script(kirari::subs::test::reference_script());
   harness.send(at(0.5));
@@ -85,7 +85,7 @@ TEST_CASE("SubsWorker : piste externe rendue aux pts demandés", "[worker]") {
   CHECK(harness.sink.refusals().empty());
 }
 
-TEST_CASE("SubsWorker : le 9e rendu attend qu'un atlas revienne de render", "[worker]") {
+TEST_CASE("SubsWorker: the 9th rendering waits for an atlas to come back from render", "[worker]") {
   Harness harness;
   harness.select_script(kirari::subs::test::numbered_script(12));
   for (int i = 0; i < 9; ++i) harness.send(at(i + 0.5));
@@ -113,7 +113,7 @@ TEST_CASE("SubsWorker : le 9e rendu attend qu'un atlas revienne de render", "[wo
   CHECK(harness.worker->waiting() == 0);
 }
 
-TEST_CASE("SubsWorker : au-delà de kMaxPendingRequests, réponse vide et refus", "[worker]") {
+TEST_CASE("SubsWorker: beyond kMaxPendingRequests, empty answer and refusal", "[worker]") {
   Harness harness;
   harness.select_script(kirari::subs::test::numbered_script(20));
   std::vector<SubtitleFrame> held;
@@ -129,7 +129,7 @@ TEST_CASE("SubsWorker : au-delà de kMaxPendingRequests, réponse vide et refus"
   CHECK(harness.sink.refusals().front().code == RefusalCode::SubtitleBacklog);
 }
 
-TEST_CASE("SubsWorker : Flush jette les demandes d'une époque passée", "[worker]") {
+TEST_CASE("SubsWorker: Flush throws away the requests of a past epoch", "[worker]") {
   Harness harness;
   harness.select_script(kirari::subs::test::numbered_script(12));
   for (int i = 0; i < 9; ++i) harness.send(at(i + 0.5));
@@ -152,7 +152,7 @@ TEST_CASE("SubsWorker : Flush jette les demandes d'une époque passée", "[worke
   CHECK(harness.sink.refusals().back().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("SubsWorker : paquets de la piste choisie seulement", "[worker]") {
+TEST_CASE("SubsWorker: packets of the chosen track only", "[worker]") {
   Harness harness;
   harness.send(kirari::subs::SelectTrack{.id = 7, .source = kirari::subs::TextStream{}});
   harness.send(kirari::subs::TrackPacket{.track = 7,
@@ -172,7 +172,7 @@ TEST_CASE("SubsWorker : paquets de la piste choisie seulement", "[worker]") {
   CHECK(harness.sink.refusals().front().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("SubsWorker : une piste illisible est refusée, la suivante fonctionne", "[worker]") {
+TEST_CASE("SubsWorker: an unreadable track is refused, the next one works", "[worker]") {
   Harness harness;
   harness.send(kirari::subs::SelectTrack{.id = 1, .source = kirari::subs::ExternalFile{"/absent/piste.srt"}});
   REQUIRE(harness.sink.refusals().size() == 1);
@@ -187,9 +187,9 @@ TEST_CASE("SubsWorker : une piste illisible est refusée, la suivante fonctionne
   CHECK(frames.front().atlas != nullptr);
 }
 
-TEST_CASE("SubsWorker : police jointe sans police système", "[worker]") {
+TEST_CASE("SubsWorker: attached font without a system font", "[worker]") {
   const std::vector<std::byte> font = kirari::subs::test::system_font_bytes();
-  if (font.empty()) SKIP("DejaVu Sans absente du système");
+  if (font.empty()) SKIP("DejaVu Sans missing from the system");
   RecordingSink sink;
   const auto discard = [](std::unique_ptr<kirari::subs::SubtitleAtlas>) {};
   auto worker = SubsWorker::create({.fonts = kirari::subs::FontProvider::None}, sink, discard);
@@ -206,7 +206,7 @@ TEST_CASE("SubsWorker : police jointe sans police système", "[worker]") {
   kirari::subs::test::check_atlas(frames[1]);
 }
 
-TEST_CASE("SubsWorker : cmd::Quit arrête la boucle, les autres commandes non", "[worker]") {
+TEST_CASE("SubsWorker: cmd::Quit stops the loop, the other commands do not", "[worker]") {
   Harness harness;
   CHECK(harness.send(kirari::Command{kirari::cmd::Pause{}}));
   CHECK_FALSE(harness.send(kirari::Command{kirari::cmd::Quit{}}));

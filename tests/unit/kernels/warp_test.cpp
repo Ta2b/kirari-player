@@ -46,7 +46,7 @@ ref::Motion uniform_motion(int pw, int ph, Window area, float f0x, float f1x, fl
 
 }  // namespace
 
-TEST_CASE("warp : échantillon bilinéaire borné au plan", "[warp]") {
+TEST_CASE("warp: bilinear sample bounded to the plane", "[warp]") {
   PlaneF p(4, 2);
   for (int y = 0; y < 2; ++y) {
     for (int x = 0; x < 4; ++x) p.at(x, y) = static_cast<float>(10 * y + x);
@@ -62,7 +62,7 @@ TEST_CASE("warp : échantillon bilinéaire borné au plan", "[warp]") {
   CHECK(ref::sample(p, Window{.x = 1, .y = 0, .width = 2, .height = 2}, 5.0F, 1.0F) == 12.0F);
 }
 
-TEST_CASE("warp : un échantillon hors contrat est refusé, jamais lu hors du plan", "[warp]") {
+TEST_CASE("warp: a sample outside the contract is refused, never read outside the plane", "[warp]") {
   const PlaneF p(4, 2, 1.0F);
   CHECK(ref::sample(PlaneF(), 0.0F, 0.0F).error().code == ErrorCode::DimensionOutOfRange);
   CHECK(ref::sample(p, Window{.x = 3, .y = 0, .width = 2, .height = 2}, 0.0F, 0.0F).error().code ==
@@ -83,7 +83,7 @@ TEST_CASE("warp : un échantillon hors contrat est refusé, jamais lu hors du pl
   CHECK(ref::warp_blend(RgbImage(8, 4), RgbImage(8, 4), motion).error().code == ErrorCode::SizeMismatch);
 }
 
-TEST_CASE("warp : le masque choisit entre a et b", "[warp]") {
+TEST_CASE("warp: the mask chooses between a and b", "[warp]") {
   const RgbImage a(8, 4, 0.2F);
   const RgbImage b(8, 4, 0.6F);
   const float mask = GENERATE(0.0F, 0.25F, 1.0F);
@@ -92,7 +92,7 @@ TEST_CASE("warp : le masque choisit entre a et b", "[warp]") {
   CHECK_THAT(out->planes[1].at(3, 2), WithinAbs(0.2 * mask + 0.6 * (1.0 - mask), 1e-7));
 }
 
-TEST_CASE("warp : déplacement arrière, bords en clamp", "[warp]") {
+TEST_CASE("warp: backward displacement, clamped edges", "[warp]") {
   // f0x = +2: pixel x reads a at x + 2; at the right edge, a is read at 15.
   const auto out = ref::warp_blend(ramp(16, 4, 0.0F), ramp(16, 4, 0.0F),
                                    uniform_motion(16, 4, {0, 0, 16, 4}, 2.0F, 0.0F, 1.0F));
@@ -106,7 +106,7 @@ TEST_CASE("warp : déplacement arrière, bords en clamp", "[warp]") {
   CHECK(half->planes[2].at(6, 0) == 6.5F);
 }
 
-TEST_CASE("warp : Catmull-Rom passe par les points, rend une rampe, borne un bord net", "[warp]") {
+TEST_CASE("warp: Catmull-Rom goes through the points, renders a ramp, bounds a sharp edge", "[warp]") {
   // A smooth ramp in [0, 1]: the cubic returns it exactly, at the half pixel as at the integer point.
   RgbImage soft(16, 4, 0.0F);
   for (auto& plane : soft.planes) {
@@ -137,7 +137,7 @@ TEST_CASE("warp : Catmull-Rom passe par les points, rend une rampe, borne un bor
   CHECK_THAT(cut->planes[0].at(7, 0), WithinAbs(0.5, 1e-6));
 }
 
-TEST_CASE("warp : Catmull-Rom garde les sur-blancs et les négatifs de la source (C50-08)", "[warp]") {
+TEST_CASE("warp: Catmull-Rom keeps the source's super-whites and negatives (C50-08)", "[warp]") {
   // A sharp edge from 0.2 to 1.3 (a saturated red or a title with super-whites): the output stays between the
   // minimum and maximum of the four central points, so it exceeds 1 where the source exceeds 1; the ringing
   // outside the edge is cut.
@@ -163,7 +163,7 @@ TEST_CASE("warp : Catmull-Rom garde les sur-blancs et les négatifs de la source
   }
 }
 
-TEST_CASE("warp : mouvement estimé sur une fenêtre plus petite, mis à l'échelle", "[warp]") {
+TEST_CASE("warp: motion estimated on a smaller window, scaled", "[warp]") {
   // 16 × 8 image, 8 × 4 motion in padded 12 × 8 planes: 1 window px = 2 image px.
   const ref::Motion motion =
       uniform_motion(12, 8, {.x = 2, .y = 2, .width = 8, .height = 4}, 1.0F, 0.0F, 1.0F);
@@ -175,8 +175,7 @@ TEST_CASE("warp : mouvement estimé sur une fenêtre plus petite, mis à l'éche
   CHECK(*peak == 1.0F);  // the 99 outside the window do not count
 }
 
-TEST_CASE("warp : le mouvement maximal est un percentile, un point aberrant ne le fait pas monter",
-          "[warp]") {
+TEST_CASE("warp: the maximal motion is a percentile, an outlier does not raise it", "[warp]") {
   ref::Motion motion = uniform_motion(64, 32, {0, 0, 64, 32}, 3.0F, 0.0F, 0.5F);  // 2048 points
   motion.flow[0].at(10, 10) = 50.0F;                                              // a single outlier
   const auto calm = ref::flow_max(motion);
@@ -192,7 +191,7 @@ TEST_CASE("warp : le mouvement maximal est un percentile, un point aberrant ne l
   CHECK(flow_bin(1000.0F) == kFlowBins - 1);
 }
 
-TEST_CASE("warp : à t = 1/2, warp_blend_at égale warp_blend", "[warp]") {
+TEST_CASE("warp: at t = 1/2, warp_blend_at equals warp_blend", "[warp]") {
   const ref::Motion motion = uniform_motion(16, 4, {0, 0, 16, 4}, -1.5F, 1.5F, 0.3F);
   const auto mid = ref::warp_blend(ramp(16, 4, 0.0F), ramp(16, 4, -3.0F), motion);
   const auto at = ref::warp_blend_at(ramp(16, 4, 0.0F), ramp(16, 4, -3.0F), motion, 0.5F);
@@ -201,7 +200,7 @@ TEST_CASE("warp : à t = 1/2, warp_blend_at égale warp_blend", "[warp]") {
   CHECK(*mid == *at);
 }
 
-TEST_CASE("warp : un instant quelconque suit la ligne droite du mouvement", "[warp]") {
+TEST_CASE("warp: an arbitrary instant follows the straight line of the motion", "[warp]") {
   // The content moves by D = 4 px from a to b: b(x) = a(x − 4). At the middle, RIFE estimates f0 = −2 and f1
   // = +2. At instant t, the expected image is a(x − tD), whatever the mask.
   const float t = GENERATE(0.25F, 0.75F);
@@ -211,7 +210,7 @@ TEST_CASE("warp : un instant quelconque suit la ligne droite du mouvement", "[wa
   for (int x = 6; x < 26; ++x) CHECK_THAT(out->planes[0].at(x, 2), WithinAbs(x - 4.0 * t, 1e-5));
 }
 
-TEST_CASE("warp : la loi de mélange ajustée sur RIFE", "[warp][parity]") {
+TEST_CASE("warp: the blend law fitted on RIFE", "[warp][parity]") {
   // Without motion: output = a m + b (1 − m), logit(m) = A logit(mm) + B ln((1 − t)/t) + C.
   const float t = 0.25F;
   const float mm = 0.4F;
@@ -229,7 +228,7 @@ TEST_CASE("warp : la loi de mélange ajustée sur RIFE", "[warp][parity]") {
 }
 
 // The law returns RIFE's mask at the middle of the pair, and without a jump just before.
-TEST_CASE("warp : la loi de mélange est l'identité à t = 1/2", "[warp]") {
+TEST_CASE("warp: the blend law is the identity at t = 1/2", "[warp]") {
   const RgbImage a(8, 4, 1.0F);
   const RgbImage b(8, 4, 0.0F);
   const ref::Motion franc = uniform_motion(8, 4, {0, 0, 8, 4}, 0.0F, 0.0F, 0.99F);
@@ -248,7 +247,7 @@ TEST_CASE("warp : la loi de mélange est l'identité à t = 1/2", "[warp]") {
 }
 
 // Swapping a and b, t and 1 − t, and the mask returns the complementary weight; a clear-cut mask stays so.
-TEST_CASE("warp : la loi de mélange est symétrique et garde un masque franc", "[warp]") {
+TEST_CASE("warp: the blend law is symmetric and keeps a clear mask", "[warp]") {
   const RgbImage a(8, 4, 1.0F);
   const RgbImage b(8, 4, 0.0F);
   for (const float mm : {0.5F, 0.8F}) {
@@ -267,13 +266,13 @@ TEST_CASE("warp : la loi de mélange est symétrique et garde un masque franc", 
   CHECK(gone->planes[0].at(4, 2) < 0.3F);  // 0.24; the former law returned 0.76
 }
 
-TEST_CASE("warp : seuil d'une seule passe RIFE par paire", "[warp]") {
+TEST_CASE("warp: threshold of a single RIFE pass per pair", "[warp]") {
   static_assert(single_run_motion(720) == 15.0F);
   CHECK(single_run_motion(1080) == 22.5F);
   CHECK(single_run_motion(540) == 11.25F);
 }
 
-TEST_CASE("warp : les entrées hors contrat sont refusées", "[warp]") {
+TEST_CASE("warp: inputs outside the contract are refused", "[warp]") {
   const ref::Motion motion = uniform_motion(8, 4, {0, 0, 8, 4}, 0.0F, 0.0F, 0.5F);
   const RgbImage a(8, 4);
   for (const float t : {0.0F, 1.0F, -0.5F, std::numeric_limits<float>::quiet_NaN()}) {
@@ -289,7 +288,7 @@ TEST_CASE("warp : les entrées hors contrat sont refusées", "[warp]") {
 }
 
 // Keep poses (spec/poses.h): b is a shifted 6 pixels to the right, uniform pair motion (f0 = −3, f1 = +3).
-TEST_CASE("poses : un mouvement régulier garde l'instant de warp_blend_at", "[warp][poses]") {
+TEST_CASE("poses: a regular motion keeps the instant of warp_blend_at", "[warp][poses]") {
   const RgbImage a = ramp(32, 4, 0.0F);
   const RgbImage b = ramp(32, 4, -6.0F);
   const ref::Motion motion = uniform_motion(32, 4, {0, 0, 32, 4}, -3.0F, 3.0F, 0.5F);
@@ -303,7 +302,7 @@ TEST_CASE("poses : un mouvement régulier garde l'instant de warp_blend_at", "[w
   }
 }
 
-TEST_CASE("poses : après une paire tenue, la pose tient jusqu'au milieu puis passe à b", "[warp][poses]") {
+TEST_CASE("poses: after a held pair, the pose holds until the middle then goes to b", "[warp][poses]") {
   const RgbImage a = ramp(32, 4, 0.0F);
   const RgbImage b = ramp(32, 4, -6.0F);
   const ref::Motion motion = uniform_motion(32, 4, {0, 0, 32, 4}, -3.0F, 3.0F, 0.5F);
@@ -317,7 +316,7 @@ TEST_CASE("poses : après une paire tenue, la pose tient jusqu'au milieu puis pa
   }
 }
 
-TEST_CASE("poses : un personnage en deux sur un fond en uns", "[warp][poses]") {
+TEST_CASE("poses: a character on twos over a background on ones", "[warp][poses]") {
   // Previous pair: the left half (the background) was already moving by 6, the right (the character) was not.
   const RgbImage a = ramp(64, 4, 0.0F);
   const RgbImage b = ramp(64, 4, -6.0F);
@@ -338,7 +337,7 @@ TEST_CASE("poses : un personnage en deux sur un fond en uns", "[warp][poses]") {
   for (int x = 42; x < 58; ++x) CHECK_THAT(poses->planes[0].at(x, 2), WithinAbs(a.planes[0].at(x, 2), 0.05));
 }
 
-TEST_CASE("poses : instant et mouvements hors contrat refusés", "[warp][poses]") {
+TEST_CASE("poses: instant and motions outside the contract refused", "[warp][poses]") {
   const RgbImage a = ramp(8, 4, 0.0F);
   const ref::Motion motion = uniform_motion(8, 4, {0, 0, 8, 4}, 0.0F, 0.0F, 0.5F);
   CHECK(ref::warp_blend_poses(a, a, motion, nullptr, 1.0F).error().code == ErrorCode::ParameterOutOfRange);
@@ -351,7 +350,7 @@ TEST_CASE("poses : instant et mouvements hors contrat refusés", "[warp][poses]"
   CHECK(pose_time(0.5F, 0.0F) == 1.0F);
 }
 
-TEST_CASE("warp : une grille de pas inégaux déplace chaque axe à son pas", "[warp]") {
+TEST_CASE("warp: a grid of unequal steps moves each axis by its step", "[warp]") {
   // 48 × 32 image and 24 × 8 grid: step 2 in x, 4 in y. A flow of 0.25 cell downward, a and b alike: each
   // pixel reads the vertical ramp one pixel lower (0.25 × 4), halfway if the x step were used in y.
   RgbImage image(48, 32);

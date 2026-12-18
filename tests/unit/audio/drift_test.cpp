@@ -54,12 +54,12 @@ constexpr double kBound = kMaxDriftCorrection + 1e-12;
 
 }  // namespace
 
-TEST_CASE("DriftRegulator : sans écart ni dérive, aucune correction", "[audio][drift]") {
+TEST_CASE("DriftRegulator: without gap or drift, no correction", "[audio][drift]") {
   DriftRegulator regulator;
   for (int i = 0; i < 100; ++i) CHECK(regulator.update(0, kPeriodUs) == 1.0);
 }
 
-TEST_CASE("DriftRegulator : la dérive NTSC 1,001 est apprise, l'écart converge", "[audio][drift]") {
+TEST_CASE("DriftRegulator: the NTSC 1.001 drift is learned, the gap converges", "[audio][drift]") {
   DriftRegulator regulator;
   const Run run = simulate(regulator, 0.001, 0.030, 180.0, 0.002);
   CHECK(run.worst_correction <= kBound);
@@ -67,7 +67,7 @@ TEST_CASE("DriftRegulator : la dérive NTSC 1,001 est apprise, l'écart converge
   CHECK(std::abs(run.final_ratio - 1.001) < 0.0001);
 }
 
-TEST_CASE("DriftRegulator : un maître plus lent ralentit l'audio", "[audio][drift]") {
+TEST_CASE("DriftRegulator: a slower master slows the audio down", "[audio][drift]") {
   DriftRegulator regulator;
   const Run run = simulate(regulator, -0.001, -0.030, 180.0, 0.002);
   CHECK(run.worst_correction <= kBound);
@@ -75,7 +75,7 @@ TEST_CASE("DriftRegulator : un maître plus lent ralentit l'audio", "[audio][dri
   CHECK(std::abs(run.final_ratio - 0.999) < 0.0001);
 }
 
-TEST_CASE("DriftRegulator : au-delà de 0,125 %, la correction sature sans dépasser la borne",
+TEST_CASE("DriftRegulator: beyond 0.125%, the correction saturates without passing the bound",
           "[audio][drift]") {
   DriftRegulator regulator;
   const Run run = simulate(regulator, 0.003, 0.0, 60.0, 0.0);
@@ -85,14 +85,14 @@ TEST_CASE("DriftRegulator : au-delà de 0,125 %, la correction sature sans dépa
   CHECK(run.final_error_s < -0.05);
 }
 
-TEST_CASE("DriftRegulator : un écart énorme reste borné dès la première mesure", "[audio][drift]") {
+TEST_CASE("DriftRegulator: a huge gap stays bounded from the first measurement", "[audio][drift]") {
   DriftRegulator ahead;
   CHECK(std::abs(ahead.update(10'000'000, 0) - (1.0 - kMaxDriftCorrection)) < 1e-12);
   DriftRegulator behind;
   CHECK(std::abs(behind.update(-10'000'000, 0) - (1.0 + kMaxDriftCorrection)) < 1e-12);
 }
 
-TEST_CASE("DriftRegulator : restart garde la dérive apprise, reset l'oublie", "[audio][drift]") {
+TEST_CASE("DriftRegulator: restart keeps the learned drift, reset forgets it", "[audio][drift]") {
   DriftRegulator regulator;
   simulate(regulator, 0.001, 0.0, 180.0, 0.0);
   regulator.restart();
@@ -101,7 +101,7 @@ TEST_CASE("DriftRegulator : restart garde la dérive apprise, reset l'oublie", "
   CHECK(regulator.update(0, kPeriodUs) == 1.0);
 }
 
-TEST_CASE("DriftRegulator : calage de vitesse maximal et carte son 100 ppm lente, sans recalage (A16-05)",
+TEST_CASE("DriftRegulator: maximal speed fit and a sound card 100 ppm slow, without a resync (A16-05)",
           "[audio][drift]") {
   // The master advances at the largest alignment (1.00125); the sound card, 100 ppm slower, asks for 1.00135.
   DriftRegulator regulator;

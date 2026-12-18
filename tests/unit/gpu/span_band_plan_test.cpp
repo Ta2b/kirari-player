@@ -62,8 +62,8 @@ class Rig {
       const int expected = stamp_ + writer;
       if (owner_[tensor][at] == expected) continue;
       if (failures_++ == 0)
-        first_ = "tampon " + std::to_string(tensor) + ", ligne " + std::to_string(y) + " : attendu " +
-                 std::to_string(expected) + ", trouvé " + std::to_string(owner_[tensor][at]);
+        first_ = "buffer " + std::to_string(tensor) + ", row " + std::to_string(y) + ": expected " +
+                 std::to_string(expected) + ", found " + std::to_string(owner_[tensor][at]);
     }
   }
   void write(std::size_t tensor, Rows rows, int layer) {
@@ -127,7 +127,7 @@ TEST_CASE("SPAN bands: each line read comes from the expected layer", "[gpu][spa
   const int blocks = GENERATE(2, 3, 5, 8);
   const bool vertical = GENERATE(false, true);
   const bool fused = GENERATE(false, true);
-  INFO("fh " << fh << ", bande " << band << ", blocs " << blocks << ", vertical " << vertical << ", fondu "
+  INFO("fh " << fh << ", band " << band << ", blocks " << blocks << ", vertical " << vertical << ", fused "
              << fused);
   Rig rig(Shape{.fh = fh, .band = band, .blocks = blocks, .vertical = vertical, .fused = fused});
   rig.frame(1);

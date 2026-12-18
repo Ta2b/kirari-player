@@ -48,7 +48,7 @@ TEST_CASE("Capture of the card's preset table, with the player's recipes", "[.ta
                          .precision = TensorType::F16};
     Progress progress;
     auto artifact = backend->build(spec, {.min = m.shape, .opt = m.shape, .max = m.shape}, progress);
-    if (!artifact) FAIL(m.label << " : " << artifact.error().detail);
+    if (!artifact) FAIL(m.label << ": " << artifact.error().detail);
   }
   std::ifstream cache(dir.path() / "cache" / "vulkan" / "autotune.tsv");
   REQUIRE(cache);

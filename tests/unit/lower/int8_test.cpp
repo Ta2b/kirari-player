@@ -51,13 +51,13 @@ const ConvAttrs& first_conv(const Graph& graph) {
   for (const Node& node : graph.nodes) {
     if (node.op == OpKind::Conv) return std::get<ConvAttrs>(node.attrs);
   }
-  FAIL("Conv absente");
+  FAIL("Conv missing");
   return std::get<ConvAttrs>(graph.nodes[0].attrs);
 }
 
 }  // namespace
 
-TEST_CASE("int8 : arrondi au plus proche pair, saturation à [-128, 127], NaN à 0", "[lower][int8]") {
+TEST_CASE("int8: round half to even, saturation to [-128, 127], NaN to 0", "[lower][int8]") {
   CHECK(round_to_int8(0.5F) == 0.0F);
   CHECK(round_to_int8(1.5F) == 2.0F);
   CHECK(round_to_int8(-2.5F) == -2.0F);
@@ -70,7 +70,7 @@ TEST_CASE("int8 : arrondi au plus proche pair, saturation à [-128, 127], NaN à
   CHECK(quant_round(0.26F, 0.1F) == round_to_int8(0.26F / 0.1F) * 0.1F);
 }
 
-TEST_CASE("int8 : une paire Q/DQ devient un FakeQuantInt8 et calcule l'arrondi", "[lower][int8]") {
+TEST_CASE("int8: a Q/DQ pair becomes a FakeQuantInt8 and computes the rounding", "[lower][int8]") {
   const Graph graph = build(quantized_model(0.05F));
   REQUIRE(graph.nodes.size() == 1);
   CHECK(graph.nodes[0].op == OpKind::FakeQuantInt8);
@@ -85,7 +85,7 @@ TEST_CASE("int8 : une paire Q/DQ devient un FakeQuantInt8 et calcule l'arrondi",
   CHECK(y.f[5] == 127.0F * 0.05F);
 }
 
-TEST_CASE("int8 : un DequantizeLinear sans zéro après un QuantizeLinear INT8 forme la paire",
+TEST_CASE("int8: a DequantizeLinear without a zero after an INT8 QuantizeLinear forms the pair",
           "[lower][int8]") {
   ModelBuilder m(19);
   m.input("x", {1, 1, 2, 4});
@@ -97,7 +97,7 @@ TEST_CASE("int8 : un DequantizeLinear sans zéro après un QuantizeLinear INT8 f
   CHECK(count_ops(graph, OpKind::FakeQuantInt8) == 1);
 }
 
-TEST_CASE("int8 : des poids rangés en entiers par canal se plient en q × échelle", "[lower][int8]") {
+TEST_CASE("int8: weights stored as per-channel integers fold into q × scale", "[lower][int8]") {
   for (const bool with_zero : {true, false}) {
     ModelBuilder m(19);
     m.input("x", {1, 2, 4, 4});
@@ -127,7 +127,7 @@ TEST_CASE("int8 : des poids rangés en entiers par canal se plient en q × éche
   }
 }
 
-TEST_CASE("int8 : les FakeQuantInt8 entrent dans les Conv sur la grille INT8, sans changer le calcul",
+TEST_CASE("int8: the FakeQuantInt8 nodes enter the Convs on the INT8 grid, without changing the computation",
           "[lower][int8]") {
   ModelBuilder m(19);
   m.input("x", {1, 4, 6, 6});
@@ -152,7 +152,7 @@ TEST_CASE("int8 : les FakeQuantInt8 entrent dans les Conv sur la grille INT8, sa
   CHECK(max_abs_diff(execute1(before, inputs).f, execute1(after, inputs).f) == 0.0F);
 }
 
-TEST_CASE("int8 : un modèle FP8 (zéros FLOAT8E4M3FN) est refusé dès la lecture", "[lower][int8]") {
+TEST_CASE("int8: an FP8 model (FLOAT8E4M3FN zeros) is refused at read time", "[lower][int8]") {
   constexpr std::int32_t kFloat8E4M3Fn = 17;  // ONNX type the reader no longer takes
   ModelBuilder m(19);
   m.input("x", {1, 1, 2, 4});
@@ -167,7 +167,7 @@ TEST_CASE("int8 : un modèle FP8 (zéros FLOAT8E4M3FN) est refusé dès la lectu
   CHECK(graph.error().code == kirari::RefusalCode::OnnxUnsupported);
 }
 
-TEST_CASE("int8 : les entiers et les échelles des poids se retrouvent", "[lower][int8]") {
+TEST_CASE("int8: the integers and scales of the weights are found", "[lower][int8]") {
   const Dims dims{3, 2, 3, 3};
   const std::vector<float> raw = sequence(count_of(dims), -2.0F, 2.0F, 9);
   const std::size_t per = raw.size() / 3;

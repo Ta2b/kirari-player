@@ -9,7 +9,7 @@
 
 using namespace kirari::kernels;
 
-TEST_CASE("l'empaquetage 10 bits rend k/1023 exactement et sature hors de [0, 1]", "[kernels][ring]") {
+TEST_CASE("10-bit packing renders k/1023 exactly and saturates outside [0, 1]", "[kernels][ring]") {
   for (std::uint32_t k = 0; k <= 1023U; ++k) {
     CAPTURE(k);
     CHECK(unorm10(static_cast<float>(k) / 1023.0F) == k);
@@ -26,7 +26,8 @@ TEST_CASE("l'empaquetage 10 bits rend k/1023 exactement et sature hors de [0, 1]
   CHECK(pack_rgb10a2(0U, 0U, 0U) == 0xC0000000U);
 }
 
-TEST_CASE("le tramage TPDF de l'anneau reste dans un code, centré, et sature aux bornes", "[kernels][ring]") {
+TEST_CASE("the ring's TPDF dither stays within one code, centered, and saturates at the bounds",
+          "[kernels][ring]") {
   double sum = 0.0;
   constexpr int kSide = 256;
   for (std::uint32_t y = 0; y < kSide; ++y) {

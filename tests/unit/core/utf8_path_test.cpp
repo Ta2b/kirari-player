@@ -7,7 +7,7 @@
 
 using namespace kirari::core;
 
-TEST_CASE("to_utf8 et path_from_utf8 : aller-retour sans perte", "[core][utf8]") {
+TEST_CASE("to_utf8 and path_from_utf8: lossless round trip", "[core][utf8]") {
   const std::string text = "moteurs/日本 é/aji-v3-x.engine";
   const auto path = path_from_utf8(text);
   CHECK(to_utf8(path) == text);

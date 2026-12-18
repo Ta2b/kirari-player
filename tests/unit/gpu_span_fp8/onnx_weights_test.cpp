@@ -141,7 +141,7 @@ TEST_CASE("A06-S3: each tensor of a b5f48 goes to its place, without swap or tra
   const auto find = [&](const std::string& name) -> Tensor& {
     for (Tensor& t : model.graph.initializers)
       if (t.name == name) return t;
-    FAIL("tenseur absent : " << name);
+    FAIL("tensor missing: " << name);
     return model.graph.initializers[0];
   };
   // Each weight has its value, exact in half precision: a swap of two convolutions shows.
@@ -168,7 +168,7 @@ TEST_CASE("A06-S3: each tensor of a b5f48 goes to its place, without swap or tra
   for (std::size_t k = 0; k < 5; ++k) {
     const Block& block = package->blocks[k];
     for (std::size_t i = 0; i < 3; ++i) {
-      INFO("bloc " << k + 1 << ", convolution " << i + 1);
+      INFO("block " << k + 1 << ", convolution " << i + 1);
       CHECK(block.conv[i].weights[0] == half(fill_of(static_cast<int>(k) + 1, static_cast<int>(i))));
       CHECK(block.conv[i].weights[47] != 0);
       CHECK(block.conv[i].weights[48] == 0);  // inputs padded from 48 to 64
@@ -345,12 +345,12 @@ TEST_CASE("structure of the SPAN b5f48, read from its ONNX", "[.span_b5f48][span
     std::string dims;
     for (const std::int64_t d : t.dims) dims += std::format("{} ", d);
     if (t.name.find("block_") == std::string::npos || t.name.find("block_1.") != std::string::npos)
-      WARN(t.name << " : " << dims);
+      WARN(t.name << ": " << dims);
   }
   int blocks = 0;
   for (const Tensor& t : model->graph.initializers)
     if (t.name.ends_with(".att_conv.weight")) ++blocks;
-  WARN("att_conv : " << blocks << " blocs");
+  WARN("att_conv: " << blocks << " blocks");
   for (const Node& n : model->graph.nodes) {
     if (n.op_type != "Concat") continue;
     std::string inputs;
@@ -358,7 +358,7 @@ TEST_CASE("structure of the SPAN b5f48, read from its ONNX", "[.span_b5f48][span
     WARN("Concat " << n.outputs[0] << " <- " << inputs);
   }
   const auto package = package_from_onnx(*model);
-  WARN("package_from_onnx : " << (package ? std::string("pris") : package.error().detail));
+  WARN("package_from_onnx: " << (package ? std::string("taken") : package.error().detail));
 }
 
 }  // namespace kirari::gpu::span_fp8

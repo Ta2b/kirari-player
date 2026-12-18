@@ -42,7 +42,7 @@ class Capture {
 
 }  // namespace
 
-TEST_CASE("Journal : un puits installé après coup reçoit les messages d'un canal déjà créé", "[log]") {
+TEST_CASE("Log: a sink installed afterwards receives the messages of an already created channel", "[log]") {
   Capture first;
   Capture later;
   kirari::install_log_sinks({first.sink()}, spdlog::level::info);
@@ -57,7 +57,7 @@ TEST_CASE("Journal : un puits installé après coup reçoit les messages d'un ca
   CHECK(later.lines() == std::vector<std::string>{"media : après", "audio : nouveau canal"});
 }
 
-TEST_CASE("Journal : le niveau installé filtre les canaux créés ensuite", "[log]") {
+TEST_CASE("Log: the installed level filters the channels created afterwards", "[log]") {
   Capture capture;
   kirari::install_log_sinks({capture.sink()}, spdlog::level::warn);
   const std::shared_ptr<spdlog::logger> subs = kirari::log_channel("subs");
@@ -67,7 +67,7 @@ TEST_CASE("Journal : le niveau installé filtre les canaux créés ensuite", "[l
   CHECK(subs->level() == spdlog::level::warn);
 }
 
-TEST_CASE("Journal : un canal n'entre pas au registre de spdlog", "[log]") {
+TEST_CASE("Log: a channel does not enter spdlog's registry", "[log]") {
   kirari::install_log_sinks({std::make_shared<spdlog::sinks::null_sink_mt>()}, spdlog::level::info);
   const std::shared_ptr<spdlog::logger> channel = kirari::log_channel("prepare");
   CHECK(channel->name() == "prepare");
@@ -75,7 +75,7 @@ TEST_CASE("Journal : un canal n'entre pas au registre de spdlog", "[log]") {
   CHECK(channel == kirari::log_channel("prepare"));  // one channel per module, kept
 }
 
-TEST_CASE("Journal : un seul canal par module, refait quand les puits changent", "[core][log]") {
+TEST_CASE("Log: a single channel per module, remade when the sinks change", "[core][log]") {
   Capture capture;
   kirari::install_log_sinks({capture.sink()}, spdlog::level::info);
   const auto first = kirari::log_channel("unique");
@@ -90,7 +90,7 @@ TEST_CASE("Journal : un seul canal par module, refait quand les puits changent",
   kirari::install_log_sinks({std::make_shared<spdlog::sinks::null_sink_mt>()}, spdlog::level::info);
 }
 
-TEST_CASE("Journal nettoyé : le dossier personnel devient ~ sous ses deux séparateurs", "[log]") {
+TEST_CASE("Cleaned log: the home folder becomes ~ under both separators", "[log]") {
   kirari::set_log_home("C:\\Users\\tatoub\\");
   CHECK(kirari::redact_log_text("ouvert C:\\Users\\tatoub\\Videos\\a.mkv et C:/Users/tatoub/x") ==
         "ouvert ~\\Videos\\a.mkv et ~/x");
@@ -99,7 +99,7 @@ TEST_CASE("Journal nettoyé : le dossier personnel devient ~ sous ses deux sépa
   kirari::set_log_home("");
 }
 
-TEST_CASE("Journal nettoyé : frontière de composant, disques montés, casse sous Windows (A20-03)", "[log]") {
+TEST_CASE("Cleaned log: component boundary, mounted disks, case under Windows (A20-03)", "[log]") {
   kirari::set_log_home("/home/al");
   CHECK(kirari::redact_log_text("cache : /home/alice/.cache/kirari") == "cache : /home/alice/.cache/kirari");
   CHECK(kirari::redact_log_text("cache : /home/al/.cache, et /home/al") == "cache : ~/.cache, et ~");
@@ -115,7 +115,7 @@ TEST_CASE("Journal nettoyé : frontière de composant, disques montés, casse so
   kirari::set_log_home("");
 }
 
-TEST_CASE("Journal nettoyé : un point final et les barres inverses doublées (B20-02)", "[log]") {
+TEST_CASE("Cleaned log: a final dot and doubled backslashes (B20-02)", "[log]") {
   kirari::set_log_home("/home/jean");
   CHECK(kirari::redact_log_text("dossier /home/jean.") == "dossier ~.");
   CHECK(kirari::redact_log_text("dossier /home/jean.x") == "dossier /home/jean.x");  // another directory
@@ -126,13 +126,13 @@ TEST_CASE("Journal nettoyé : un point final et les barres inverses doublées (B
   kirari::set_log_home("");
 }
 
-TEST_CASE("Journal nettoyé : préfixe NT et chemins sans lecteur (C39-11)", "[log]") {
+TEST_CASE("Cleaned log: NT prefix and paths without a drive (C39-11)", "[log]") {
   CHECK(kirari::reduce_log_paths("path=\\??\\C:\\Users\\Jean\\a") == "path=…/a");
   CHECK(kirari::reduce_log_paths("chemin \\Users\\Jean\\Videos\\a.mkv") == "chemin …/a.mkv");
   CHECK(kirari::reduce_log_paths("chemin Users\\Jean\\Videos\\a.mkv") == "chemin …/a.mkv");
 }
 
-TEST_CASE("Journal nettoyé : les dossiers du système restent lisibles (C39-11)", "[log]") {
+TEST_CASE("Cleaned log: the system folders stay readable (C39-11)", "[log]") {
   CHECK(kirari::reduce_log_paths("gpu /dev/dri/renderD128") == "gpu /dev/dri/renderD128");
   CHECK(kirari::reduce_log_paths("lib /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1, ok") ==
         "lib /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1, ok");
@@ -142,7 +142,7 @@ TEST_CASE("Journal nettoyé : les dossiers du système restent lisibles (C39-11)
         "dll C:\\Windows\\System32\\nvcuda.dll");
 }
 
-TEST_CASE("Journal nettoyé : les chemins sont réduits au nom de leur fichier (B39-05)", "[log]") {
+TEST_CASE("Cleaned log: the paths are reduced to their file name (B39-05)", "[log]") {
   CHECK(kirari::reduce_log_paths("moteur span D:\\AnimeJaNai\\engines\\a.engine") ==
         "moteur span …/a.engine");
   CHECK(kirari::reduce_log_paths("journal : ~/.local/share/kirari/kirari.log · kirari 1.0") ==
@@ -176,7 +176,7 @@ TEST_CASE("Journal nettoyé : les chemins sont réduits au nom de leur fichier (
   CHECK(seen.back() == "ouvre Ep 01\n    [app] [info] faux\\x1B[31m.mkv");
 }
 
-TEST_CASE("Journal : le fichier s'ouvre par son chemin et tourne en parts (B33-06)", "[log]") {
+TEST_CASE("Log: the file opens by its path and rotates in parts (B33-06)", "[log]") {
   namespace fs = std::filesystem;
   const fs::path dir = kirari::test::scratch_root() / "kirari-log-file-test" / "données ユーザー";
   fs::remove_all(dir.parent_path());
@@ -208,7 +208,7 @@ TEST_CASE("Journal : le fichier s'ouvre par son chemin et tourne en parts (B33-0
   fs::remove_all(dir.parent_path());
 }
 
-TEST_CASE("Journal : les séances d'avant tournent avec leurs parts (C18-10)", "[log]") {
+TEST_CASE("Log: the earlier sessions rotate with their parts (C18-10)", "[log]") {
   namespace fs = std::filesystem;
   const fs::path dir = kirari::test::scratch_root() / "kirari-log-rotate-test";
   fs::remove_all(dir);
@@ -236,7 +236,7 @@ TEST_CASE("Journal : les séances d'avant tournent avec leurs parts (C18-10)", "
   fs::remove_all(dir);
 }
 
-TEST_CASE("Journal : une exception sortie du corps est journalisée et vaut 1", "[log]") {
+TEST_CASE("Log: an exception out of the body is logged and returns 1", "[log]") {
   Capture capture;
   kirari::install_log_sinks({capture.sink()}, spdlog::level::info);
   const int code = kirari::run_logged([]() -> int {

@@ -55,7 +55,7 @@ void count_metadata(std::span<const std::uint8_t> bytes, int& cll, int& mdcv) {
 
 }  // namespace
 
-TEST_CASE("Export AV1 HDR10 : le MDCV et le CLL entrent dans le flux", "[export][hdr]") {
+TEST_CASE("AV1 HDR10 export: the MDCV and the CLL enter the stream", "[export][hdr]") {
   EncoderSetup setup{.width = 64, .height = 64, .fps_num = 24, .fps_den = 1, .codec = Codec::Av1};
   setup.color.transfer = kirari::Transfer::Pq;
   setup.color.primaries = kirari::Primaries::Bt2020;
@@ -67,7 +67,7 @@ TEST_CASE("Export AV1 HDR10 : le MDCV et le CLL entrent dans le flux", "[export]
                                         .max_cll = 800.0F,
                                         .max_fall = 200.0F};
   auto encoder = VideoEncoder::open(setup);
-  if (!encoder || encoder->label().find("SVT") == std::string::npos) SKIP("SVT-AV1 absent de cette FFmpeg");
+  if (!encoder || encoder->label().find("SVT") == std::string::npos) SKIP("SVT-AV1 missing from this FFmpeg");
 
   const AVCodecContext& c = encoder->context();
   int cll = 0;

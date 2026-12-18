@@ -47,7 +47,7 @@ kirari::lower::Value from_bytes(std::span<const std::byte> bytes, const kirari::
 }  // namespace
 
 std::string describe(const Refusal& refusal) {
-  return std::format("{} : {}", name(refusal.code), refusal.detail);
+  return std::format("{}: {}", name(refusal.code), refusal.detail);
 }
 
 NetRig make_net_rig() {
@@ -58,7 +58,7 @@ NetRig make_net_rig() {
   if (!context) {
     const RefusalCode code = context.error().code;
     if (code == RefusalCode::LibraryUnavailable || code == RefusalCode::DeviceUnavailable) {
-      SKIP("aucun Vulkan : " << describe(context.error()));
+      SKIP("no Vulkan: " << describe(context.error()));
     }
     FAIL(describe(context.error()));
   }
@@ -150,8 +150,8 @@ void require_close(const kirari::lower::Value& got, const kirari::lower::Value& 
       worst = k;
     }
   }
-  INFO(std::format("{} : {} écarts sur {}, pire à {} : {} au lieu de {}", what, failures, got.f.size(), worst,
-                   got.f.empty() ? 0.0F : got.f[worst], want.f.empty() ? 0.0F : want.f[worst]));
+  INFO(std::format("{}: {} deviations out of {}, worst at {}: {} instead of {}", what, failures, got.f.size(),
+                   worst, got.f.empty() ? 0.0F : got.f[worst], want.f.empty() ? 0.0F : want.f[worst]));
   CHECK(failures == 0);
 }
 

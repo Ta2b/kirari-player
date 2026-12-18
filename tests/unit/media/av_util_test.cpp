@@ -8,7 +8,7 @@
 
 #include "core/frame.h"
 
-TEST_CASE("av_util : un horodatage qui déborde reste sans horodatage, le décalage sature", "[media]") {
+TEST_CASE("av_util: an overflowing timestamp stays without a timestamp, the offset saturates", "[media]") {
   constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
   // 1 s per tick: av_rescale_q overflows and returns INT64_MIN.
   CHECK(kirari::media::to_us(kMax / 2, AVRational{1, 1}, 0) == kirari::kNoPts);
@@ -18,7 +18,7 @@ TEST_CASE("av_util : un horodatage qui déborde reste sans horodatage, le décal
   CHECK(kirari::media::from_us(kMax, AVRational{1, 1'000'000}, 10) == kMax);
 }
 
-TEST_CASE("av_util : le seek compare les distances même entre les extrêmes", "[media]") {
+TEST_CASE("av_util: the seek compares distances even between the extremes", "[media]") {
   constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
   constexpr std::int64_t kMin = kirari::kNoPts + 1;
   CHECK(kirari::media::time_distance(kMin, kMax) == std::numeric_limits<std::uint64_t>::max() - 1);
@@ -28,7 +28,7 @@ TEST_CASE("av_util : le seek compare les distances même entre les extrêmes", "
 }
 
 // NVDEC is not tried for a chroma beyond 4:2:0, which CUDA ingestion does not take.
-TEST_CASE("av_util : chroma au-delà du 4:2:0, par le format ou, inconnu, par le profil", "[media]") {
+TEST_CASE("av_util: chroma beyond 4:2:0, by the format or, when unknown, by the profile", "[media]") {
   using kirari::media::chroma_beyond_420;
   AVCodecParameters av{};
   av.codec_id = AV_CODEC_ID_HEVC;

@@ -62,7 +62,7 @@ RefusalCode invalid(const Settings& settings) {
 
 }  // namespace
 
-TEST_CASE("Réglages : sans settings.toml, les défauts du premier lancement", "[settings]") {
+TEST_CASE("Settings: without settings.toml, the first launch defaults", "[settings]") {
   const fs::path dir = scratch("settings-defaults");
   auto settings = load_settings(dir / "settings.toml");
   REQUIRE(settings);
@@ -73,7 +73,7 @@ TEST_CASE("Réglages : sans settings.toml, les défauts du premier lancement", "
   CHECK(validate_settings(Settings{}));
 }
 
-TEST_CASE("Réglages : les SDK de RTX HDR d'un ancien settings.toml sont oubliés", "[settings]") {
+TEST_CASE("Settings: the RTX HDR SDKs of an old settings.toml are forgotten", "[settings]") {
   auto settings = parse_settings(
       "version = 1\n[engines]\nchosen = [\"vulkan\", \"tensorrt\", \"maxine_vfx\"]\n"
       "installed = [\"vulkan\", \"tensorrt\", \"rtx_video_sdk\", \"maxine_vfx\"]\n"
@@ -86,7 +86,7 @@ TEST_CASE("Réglages : les SDK de RTX HDR d'un ancien settings.toml sont oublié
   CHECK(text->find("truehdr") == std::string::npos);
 }
 
-TEST_CASE("Réglages : MIGraphX, OpenVINO et DirectML d'un ancien settings.toml sont oubliés sans bruit",
+TEST_CASE("Settings: MIGraphX, OpenVINO and DirectML of an old settings.toml are forgotten quietly",
           "[settings]") {
   std::vector<std::string> skipped;
   auto settings = parse_settings(
@@ -102,7 +102,7 @@ TEST_CASE("Réglages : MIGraphX, OpenVINO et DirectML d'un ancien settings.toml 
   CHECK(skipped.empty());
 }
 
-TEST_CASE("Réglages : écrire puis relire rend les mêmes valeurs", "[settings]") {
+TEST_CASE("Settings: writing then reading back returns the same values", "[settings]") {
   auto text = format_settings(full());
   REQUIRE(text);
   auto settings = parse_settings(*text);
@@ -118,7 +118,7 @@ TEST_CASE("Réglages : écrire puis relire rend les mêmes valeurs", "[settings]
   CHECK(*reread == none);
 }
 
-TEST_CASE("Réglages : les anciens moteurs migrent vers le couple Vulkan et CUDA", "[settings]") {
+TEST_CASE("Settings: the old engines migrate to the Vulkan and CUDA pair", "[settings]") {
   const std::string old =
       "version = 1\n[engines]\nchosen = [\"metal\", \"cuda\", \"tensorrt\", \"zml\"]\n"
       "installed = [\"coreml\", \"cuda\", \"hip\", \"slang\", \"triton\"]\n"
@@ -142,7 +142,7 @@ TEST_CASE("Réglages : les anciens moteurs migrent vers le couple Vulkan et CUDA
   CHECK(*reread == *settings);
 }
 
-TEST_CASE("Réglages : une valeur fausse est écartée seule, le fichier vaut (P2.21)", "[settings]") {
+TEST_CASE("Settings: a wrong value is set aside alone, the file holds (P2.21)", "[settings]") {
   for (const char* text :
        {"first_run_done = \"yes\"", "[engines]\nchosen = [\"inconnu\"]", "[engines]\ninstalled = \"vulkan\"",
         "[engines]\npreferred = { upscale = \"tensorrt\" }", "playback = 3"}) {
@@ -173,7 +173,7 @@ TEST_CASE("Réglages : une valeur fausse est écartée seule, le fichier vaut (P
   CHECK(invalid(settings) == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("Réglages : l'écriture est atomique et garde les clés inconnues", "[settings]") {
+TEST_CASE("Settings: the write is atomic and keeps the unknown keys", "[settings]") {
   const fs::path dir = scratch("settings-save");
   const fs::path path = dir / "settings.toml";
   write(path, "version = 1\nfuture_option = 42\n[ui]\ntheme = \"sombre\"\n[playback]\nspeed = 1.25\n");
@@ -191,7 +191,7 @@ TEST_CASE("Réglages : l'écriture est atomique et garde les clés inconnues", "
   CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator{}) == 1);
 }
 
-TEST_CASE("Réglages : un refus laisse le fichier en place", "[settings]") {
+TEST_CASE("Settings: a refusal leaves the file in place", "[settings]") {
   const fs::path dir = scratch("settings-refused");
   const fs::path path = dir / "settings.toml";
   write(path, "version = 1\nfirst_run_done = true\n");
@@ -224,7 +224,7 @@ TEST_CASE("Réglages : un refus laisse le fichier en place", "[settings]") {
   CHECK(fs::is_directory(folder));
 }
 
-TEST_CASE("Réglages : le dossier de données se crée à la première écriture", "[settings]") {
+TEST_CASE("Settings: the data folder is created at the first write", "[settings]") {
   const fs::path dir = scratch("settings-mkdir");
   const fs::path path = dir / "sous" / "dossier" / "settings.toml";
   REQUIRE(save_settings(path, Settings{}));
@@ -233,7 +233,7 @@ TEST_CASE("Réglages : le dossier de données se crée à la première écriture
   CHECK(*reread == Settings{});
 }
 
-TEST_CASE("Réglages : assistant et inscription font l'aller-retour", "[settings]") {
+TEST_CASE("Settings: wizard and sign-up make the round trip", "[settings]") {
   Settings settings;
   settings.first_run_done = true;
   settings.first_run_step = 5;
@@ -245,7 +245,7 @@ TEST_CASE("Réglages : assistant et inscription font l'aller-retour", "[settings
   CHECK(*read == settings);
 }
 
-TEST_CASE("Réglages : une version plus récente se lit, sans être abaissée (A22-07)", "[settings]") {
+TEST_CASE("Settings: a more recent version is read, without being downgraded (A22-07)", "[settings]") {
   std::vector<std::string> skipped;
   auto newer =
       parse_settings("version = 7\nfirst_run_done = true\n[engines]\nchosen = [\"tensorrt\"]\n", &skipped);
@@ -265,7 +265,7 @@ TEST_CASE("Réglages : une version plus récente se lit, sans être abaissée (A
   CHECK(fresh->find("version = 1") != std::string::npos);
 }
 
-TEST_CASE("Réglages : un ancien settings.toml avec langues et délai se relit (A22-08)", "[settings]") {
+TEST_CASE("Settings: an old settings.toml with languages and delay reads back (A22-08)", "[settings]") {
   const std::string old =
       "version = 1\nfirst_run_done = true\n[languages]\naudio = [\"ja\", \"en\"]\nsubtitles = [\"fr\"]\n"
       "[playback]\nresume_position = false\naudio_delay_ms = -120\n";
@@ -282,7 +282,7 @@ TEST_CASE("Réglages : un ancien settings.toml avec langues et délai se relit (
   CHECK(text->find("subtitles") != std::string::npos);
 }
 
-TEST_CASE("Réglages : un moteur d'une version plus récente reste à la réécriture (B22-07)", "[settings]") {
+TEST_CASE("Settings: an engine from a more recent version stays on rewrite (B22-07)", "[settings]") {
   const std::string newer =
       "version = 2\n[engines]\nchosen = [\"vulkan\", \"nouveau\"]\ninstalled = [\"vulkan\", \"nouveau\"]\n"
       "[engines.preferred]\nupscale = \"nouveau\"\ninterpolate = \"vulkan\"\n";

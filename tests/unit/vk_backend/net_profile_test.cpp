@@ -180,11 +180,12 @@ TEST_CASE("Dispatch profile: RIFE v4.25 at 1x11x768x1280", "[.rife_profile]") {
   const std::vector<net::KernelChoice> choices = require_value(net::default_choices(graph, rig.target));
   net::Program program = require_value(net::lower(graph, choices, rig.target));
 
-  std::cout << std::format("\n== RIFE v4.25, entrée {}, {} : {} nœuds, {} dispatchs ==\n",
+  std::cout << std::format("\n== RIFE v4.25, input {}, {}: {} nodes, {} dispatches ==\n",
                            kirari::lower::format_dims(request.input_shape), rig.context->caps().device_name,
                            graph.nodes.size(), program.dispatches.size());
   std::cout << "\n-- décompte statique (net::lower) --\n";
-  std::cout << std::format("{:<40} {:>9} {:>12} {:>12}\n", "shader", "dispatchs", "lu (Mo)", "écrit (Mo)");
+  std::cout << std::format("{:<40} {:>9} {:>12} {:>12}\n", "shader", "dispatches", "read (MB)",
+                           "written (MB)");
   std::uint64_t read = 0;
   std::uint64_t written = 0;
   for (const net::ShaderCount& row : net::static_count(graph, program)) {
@@ -287,8 +288,8 @@ void profile_model(const std::filesystem::path& onnx, const std::string& model_i
                                          : options[0]);
   }
   net::Program program = require_value(net::lower(graph, choices, rig.target));
-  std::cout << std::format("\n== {} {}, {}, {} : {} nœuds, {} dispatchs ==\n", model_id,
-                           kirari::lower::format_dims(shape), matrices ? "avec matrices" : "sans matrices",
+  std::cout << std::format("\n== {} {}, {}, {}: {} nodes, {} dispatches ==\n", model_id,
+                           kirari::lower::format_dims(shape), matrices ? "with matrices" : "without matrices",
                            rig.context->caps().device_name, graph.nodes.size(), program.dispatches.size());
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     const kirari::lower::Node& node = graph.nodes[k];

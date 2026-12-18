@@ -146,7 +146,7 @@ void check_atlas(const SubtitleFrame& frame) {
   }
   CHECK(any_coverage);
   for (std::size_t i = 0; i < atlas.pixels.size(); ++i) {
-    if (!inside[i] && atlas.pixels[i] != 0) FAIL(std::format("pixel {} non nul hors des rectangles", i));
+    if (!inside[i] && atlas.pixels[i] != 0) FAIL(std::format("pixel {} not zero outside the rectangles", i));
   }
 }
 

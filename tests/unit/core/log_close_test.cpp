@@ -11,7 +11,7 @@
 #include "../../support/scratch_dir.h"
 #include "core/log.h"
 
-TEST_CASE("Journal : close_log vide le fichier, et un journal après lui ne plante pas (A18-01)", "[log]") {
+TEST_CASE("Log: close_log flushes the file, and a log call after it does not crash (A18-01)", "[log]") {
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-log-close-test.log";
   std::filesystem::remove(file);
   // Like main.cpp: a file sink behind an asynchronous logger.

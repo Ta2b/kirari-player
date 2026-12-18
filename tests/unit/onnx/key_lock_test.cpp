@@ -15,7 +15,7 @@ using namespace kirari::onnx;
 using kirari::RefusalCode;
 using namespace std::chrono_literals;
 
-TEST_CASE("KeyLock : exclusif entre deux ouvertures, rendu à la destruction", "[onnx][cache]") {
+TEST_CASE("KeyLock: exclusive between two openings, released at destruction", "[onnx][cache]") {
   const test::TempDir dir;
   const auto file = dir / "cle.key-lock";
   {
@@ -30,7 +30,7 @@ TEST_CASE("KeyLock : exclusif entre deux ouvertures, rendu à la destruction", "
   CHECK(test::fs::exists(file));  // never deleted
 }
 
-TEST_CASE("KeyLock : l'attente s'arrête au délai maximum (P2.31)", "[onnx][cache]") {
+TEST_CASE("KeyLock: the wait stops at the maximal delay (P2.31)", "[onnx][cache]") {
   const test::TempDir dir;
   const auto file = dir / "cle.key-lock";
   auto first = KeyLock::acquire(file);
@@ -42,7 +42,7 @@ TEST_CASE("KeyLock : l'attente s'arrête au délai maximum (P2.31)", "[onnx][cac
 // The purge removes an orphan lock while it holds it. A launch that was waiting on the old file gets it
 // afterwards; it must see that it is no longer the path's lock and take the new one, otherwise a third launch
 // takes the new file and two builds believe they are alone.
-TEST_CASE("KeyLock : un verrou retiré pendant l'attente est rouvert (C34-08)", "[onnx][cache]") {
+TEST_CASE("KeyLock: a lock removed during the wait is reopened (C34-08)", "[onnx][cache]") {
   const test::TempDir dir;
   const auto file = dir / "aji-v3-x.engine.key-lock";
   auto purge = KeyLock::acquire(file);
@@ -66,7 +66,7 @@ TEST_CASE("KeyLock : un verrou retiré pendant l'attente est rouvert (C34-08)", 
 }
 #endif
 
-TEST_CASE("KeyLock : tenu par un autre processus", "[onnx][cache]") {
+TEST_CASE("KeyLock: held by another process", "[onnx][cache]") {
   const test::TempDir dir;
   const auto file = dir / "cle.key-lock";
   std::stop_source checked;
@@ -84,7 +84,7 @@ TEST_CASE("KeyLock : tenu par un autre processus", "[onnx][cache]") {
   CHECK(KeyLock::acquire(file, {}, LockWait::TryOnly));  // released when the process dies
 }
 
-TEST_CASE("io_message : conseil selon l'erreur", "[onnx][cache]") {
+TEST_CASE("io_message: advice by error", "[onnx][cache]") {
   const auto full = io_message("écriture", "/cache/x", std::make_error_code(std::errc::no_space_on_device));
   CHECK(full.find("Free some space") != std::string::npos);
   const auto denied = io_message("écriture", "/cache/x", std::make_error_code(std::errc::permission_denied));

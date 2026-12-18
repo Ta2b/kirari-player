@@ -23,8 +23,8 @@ namespace fs = std::filesystem;
 
 std::string missing_backends() {
   const fs::path vulkan(KIRARI_BACKEND_VULKAN);
-  if (vulkan.empty() || !fs::is_regular_file(vulkan)) return "module Vulkan non construit";
-  if (!has_cuda()) return "pas de GPU NVIDIA";
+  if (vulkan.empty() || !fs::is_regular_file(vulkan)) return "Vulkan module not built";
+  if (!has_cuda()) return "no NVIDIA GPU";
   return {};
 }
 
@@ -60,7 +60,7 @@ std::unique_ptr<gpu::Engine> build_engine(gpu::Backend& backend, const fs::path&
   auto artifact =
       backend.build(gpu::ModelSpec{.id = core::to_utf8(model.stem()), .onnx_path = model, .sha256 = *sha},
                     gpu::ShapeSet{.min = shape, .opt = shape, .max = shape}, progress);
-  INFO(core::to_utf8(model.filename()) << " : " << (artifact ? "" : artifact.error().detail));
+  INFO(core::to_utf8(model.filename()) << ": " << (artifact ? "" : artifact.error().detail));
   REQUIRE(artifact);
   backend.use_lane(lane);
   auto engine = backend.load(*artifact);
@@ -151,8 +151,9 @@ void judge(const std::string& network, const kernels::RgbImage& reference, const
   }
   // Equal outputs give an infinite PSNR: written as a large number, read back without an error.
   const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
-  INFO("cross parity " << network << " : " << shown(db) << " dB (seuil " << kMinDb << "), pire tuile "
-                       << shown(tile_db) << " dB (seuil " << kTileMinDb << "), écart maximal " << worst);
+  INFO("cross parity " << network << ": " << shown(db) << " dB (threshold " << kMinDb << "), worst tile "
+                       << shown(tile_db) << " dB (threshold " << kTileMinDb << "), maximal deviation "
+                       << worst);
 #ifdef KIRARI_PARITE_REPORT
   std::ofstream(KIRARI_PARITE_REPORT, std::ios::app)
       << "croisee." << network << '\t' << shown(db) << '\t' << kMinDb << '\t' << worst << '\t'

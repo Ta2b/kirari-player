@@ -172,7 +172,8 @@ Bytes fake_mlp(const FakeMlp& f) {
 
 }  // namespace
 
-TEST_CASE("GMFlow natif : le MLP du faux transformeur se lit, rangé pour le noyau", "[onnx][gmflow]") {
+TEST_CASE("native GMFlow: the MLP of the fake transformer is read, laid out for the kernel",
+          "[onnx][gmflow]") {
   const auto mlp = gmflow_mlp(fake_mlp(FakeMlp{}));
   INFO((mlp ? std::string() : mlp.error().detail));
   REQUIRE(mlp);
@@ -198,7 +199,7 @@ TEST_CASE("GMFlow natif : le MLP du faux transformeur se lit, rangé pour le noy
   CHECK(gmflow_mlp(fake_mlp({.quarter_weights_copied = true})));
 }
 
-TEST_CASE("GMFlow natif : les fautes du faux MLP sont refusées", "[onnx][gmflow]") {
+TEST_CASE("native GMFlow: the faults of the fake MLP are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeMlp& f) {
     const auto mlp = gmflow_mlp(fake_mlp(f));
     return !mlp && mlp.error().code == RefusalCode::FieldMissing;
@@ -223,7 +224,7 @@ TEST_CASE("GMFlow natif : les fautes du faux MLP sont refusées", "[onnx][gmflow
   CHECK(garbage.error().code == RefusalCode::ModelUnreadable);
 }
 
-TEST_CASE("GMFlow natif : le MLP se tient, ses fautes sont refusées", "[onnx][gmflow]") {
+TEST_CASE("native GMFlow: the MLP holds, its faults are refused", "[onnx][gmflow]") {
   const auto read = gmflow_mlp(fake_mlp(FakeMlp{}));
   REQUIRE(read);
   CHECK(gmflow_mlp_check(*read));

@@ -68,7 +68,7 @@ double luma_nits(const Rgb& px) {
 
 }  // namespace
 
-TEST_CASE("émetteurs HDR : aucun faux positif sur aplats blancs, peau pâle, ciel bleu ni gris sombre",
+TEST_CASE("HDR emitters: no false positive on white flats, pale skin, blue sky or dark gray",
           "[render][gpu][chain][emitters]") {
   Gpu gpu;
   require_device(gpu);
@@ -87,14 +87,13 @@ TEST_CASE("émetteurs HDR : aucun faux positif sur aplats blancs, peau pâle, ci
     double r, g, b;
   };
   for (const Trap& trap :
-       {Trap{"blanc uniforme", 1.0, 1.0, 1.0}, Trap{"peau pêche pâle", 0.96, 0.85, 0.77},
-        Trap{"visage au coucher du soleil", 0.98, 0.77, 0.38},
-        Trap{"ciel coucher de soleil", 0.99, 0.43, 0.20}, Trap{"ciel bleu diurne", 0.43, 0.73, 0.96},
-        Trap{"gris pâle en salle sombre", 0.45, 0.48, 0.50}}) {
+       {Trap{"uniform white", 1.0, 1.0, 1.0}, Trap{"pale peach skin", 0.96, 0.85, 0.77},
+        Trap{"face at sunset", 0.98, 0.77, 0.38}, Trap{"sunset sky", 0.99, 0.43, 0.20},
+        Trap{"daytime blue sky", 0.43, 0.73, 0.96}, Trap{"pale gray in a dark room", 0.45, 0.48, 0.50}}) {
     const auto src = flat_sdr(trap.r, trap.g, trap.b);
     const double y_off = luma_nits(graded_rgb(gpu, src, off)[kSide / 2]);
     const double y_on = luma_nits(graded_rgb(gpu, src, on)[kSide / 2]);
-    INFO(trap.name << " : sans " << y_off << " nits, avec " << y_on << " nits");
+    INFO(trap.name << ": without " << y_off << " nits, with " << y_on << " nits");
     CHECK(y_on == Approx(y_off).epsilon(0.01).margin(0.5));
   }
 
@@ -111,7 +110,7 @@ TEST_CASE("émetteurs HDR : aucun faux positif sur aplats blancs, peau pâle, ci
   }
   const double slit_off = luma_nits(graded_rgb(gpu, sky_slit, off)[kSide / 2]);
   const double slit_on = luma_nits(graded_rgb(gpu, sky_slit, on)[kSide / 2]);
-  INFO("fente de ciel nuageux : sans " << slit_off << " nits, avec " << slit_on << " nits");
+  INFO("slit of cloudy sky: without " << slit_off << " nits, with " << slit_on << " nits");
   CHECK(slit_on == Approx(slit_off).epsilon(0.01).margin(1.0));
 
   // Diffuse red jacket in a night street (Akira trap: hi=0.89, sat=0.82, but lum=0.46).
@@ -126,13 +125,13 @@ TEST_CASE("émetteurs HDR : aucun faux positif sur aplats blancs, peau pâle, ci
   }
   const double jkt_off = luma_nits(graded_rgb(gpu, red_jacket, off)[kSide / 2]);
   const double jkt_on = luma_nits(graded_rgb(gpu, red_jacket, on)[kSide / 2]);
-  INFO("blouson rouge de nuit : sans " << jkt_off << " nits, avec " << jkt_on << " nits");
+  INFO("red jacket at night: without " << jkt_off << " nits, with " << jkt_on << " nits");
   CHECK(jkt_on == Approx(jkt_off).epsilon(0.01).margin(1.0));
 
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
-TEST_CASE("émetteurs HDR : une vraie lueur monte vers le pic et reste invariante par translation",
+TEST_CASE("HDR emitters: a real glow rises toward the peak and stays invariant under translation",
           "[render][gpu][chain][emitters]") {
   Gpu gpu;
   require_device(gpu);
@@ -153,8 +152,8 @@ TEST_CASE("émetteurs HDR : une vraie lueur monte vers le pic et reste invariant
   const double core_on = luma_nits(line_on[128]);
   const double bg_off = luma_nits(line_off[16]);
   const double bg_on = luma_nits(line_on[16]);
-  INFO("cœur : sans " << core_off << " nits, avec " << core_on << " nits ; fond : " << bg_off << " -> "
-                      << bg_on << " nits");
+  INFO("core: without " << core_off << " nits, with " << core_on << " nits; background: " << bg_off << " -> "
+                        << bg_on << " nits");
   CHECK(core_off < 430.0);
   CHECK(core_on > 700.0);
   CHECK(core_on <= 1005.0);
@@ -165,7 +164,7 @@ TEST_CASE("émetteurs HDR : une vraie lueur monte vers le pic et reste invariant
     const auto shifted = glowing_orb(128.0 + shift, 128.0);
     const double peak_shifted =
         luma_nits(graded_rgb(gpu, shifted, on)[static_cast<std::size_t>(128 + shift)]);
-    INFO("décalage " << shift << " px : " << peak_shifted << " nits contre " << core_on);
+    INFO("shift " << shift << " px: " << peak_shifted << " nits against " << core_on);
     CHECK(peak_shifted == Approx(core_on).epsilon(0.03));
   }
 
@@ -190,13 +189,13 @@ TEST_CASE("émetteurs HDR : une vraie lueur monte vers le pic et reste invariant
   const auto fire = synth_beam(0.94, 0.56, 0.08, 0.90, 0.34, 0.04);
   const double fire_off = luma_nits(graded_rgb(gpu, fire, off)[128]);
   const double fire_on = luma_nits(graded_rgb(gpu, fire, on)[128]);
-  INFO("faisceau feu orange : sans " << fire_off << " nits, avec " << fire_on << " nits");
+  INFO("orange fire beam: without " << fire_off << " nits, with " << fire_on << " nits");
   CHECK(fire_on > fire_off * 1.45);
 
   const auto zoltraak = synth_beam(0.86, 0.92, 0.90, 0.16, 0.22, 0.58);
   const double zol_off = luma_nits(graded_rgb(gpu, zoltraak, off)[128]);
   const double zol_on = luma_nits(graded_rgb(gpu, zoltraak, on)[128]);
-  INFO("faisceau cyan-blanc (Zoltraak) : sans " << zol_off << " nits, avec " << zol_on << " nits");
+  INFO("cyan-white beam (Zoltraak): without " << zol_off << " nits, with " << zol_on << " nits");
   CHECK(zol_on > zol_off * 1.45);
 
   gpu.grade->set_kwin_match(std::nullopt);
@@ -263,7 +262,7 @@ static double orb_core_nits(Gpu& gpu, int w, int h, double scale, const GradePar
                     pq_to_nits(pixels[at + 2] / 65535.0)});
 }
 
-TEST_CASE("émetteurs HDR : la même scène monte pareil en 1080p, 1440p et 4K",
+TEST_CASE("HDR emitters: the same scene rises alike in 1080p, 1440p and 4K",
           "[render][gpu][chain][emitters]") {
   Gpu gpu;
   require_device(gpu);
@@ -284,7 +283,7 @@ TEST_CASE("émetteurs HDR : la même scène monte pareil en 1080p, 1440p et 4K",
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
-TEST_CASE("mesure : coût GPU 4K du détecteur d'émetteurs", "[.measure][gpu][emitters]") {
+TEST_CASE("measure: 4K GPU cost of the emitter detector", "[.measure][gpu][emitters]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -332,7 +331,7 @@ TEST_CASE("mesure : coût GPU 4K du détecteur d'émetteurs", "[.measure][gpu][e
   const double ms_off = bench(0.0);
   const double ms_on = bench(1.0);
   std::printf(
-      "grade HDR 4K (3840x2160, table 3D) : sans detecteur %.3f ms, avec detecteur %.3f ms (ecart %+.3f "
+      "4K HDR grade (3840x2160, 3D table): without detector %.3f ms, with detector %.3f ms (difference %+.3f "
       "ms)\n",
       ms_off, ms_on, ms_on - ms_off);
   pl_tex_destroy(g, &in);

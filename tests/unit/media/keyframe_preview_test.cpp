@@ -62,7 +62,7 @@ DecodedFrame halves(ColorInfo color = {}) {
 
 }  // namespace
 
-TEST_CASE("une image décodée devient une vignette RGBA au rapport de la source", "[media][preview]") {
+TEST_CASE("a decoded frame becomes an RGBA thumbnail at the source's aspect ratio", "[media][preview]") {
   const auto preview = preview_of(halves(), 160);
   REQUIRE(preview);
   CHECK(preview->width == 160);
@@ -80,13 +80,13 @@ TEST_CASE("une image décodée devient une vignette RGBA au rapport de la source
   CHECK(pixel(150, 45, 3) == 255);  // full alpha
 }
 
-TEST_CASE("une image HDR ne donne pas de vignette", "[media][preview]") {
+TEST_CASE("an HDR frame gives no thumbnail", "[media][preview]") {
   const auto preview = preview_of(halves(ColorInfo{.transfer = Transfer::Pq}), 160);
   REQUIRE_FALSE(preview);
   CHECK(preview.error().code == RefusalCode::FormatUnsupported);
 }
 
-TEST_CASE("les vignettes d'une vraie vidéo suivent l'instant demandé", "[media][preview]") {
+TEST_CASE("the thumbnails of a real video follow the requested instant", "[media][preview]") {
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-preview-test.mkv";
   std::filesystem::remove(file);
   const auto written =

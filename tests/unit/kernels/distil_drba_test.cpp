@@ -8,7 +8,7 @@
 using namespace kirari::kernels;
 using Catch::Matchers::WithinAbs;
 
-TEST_CASE("DistilDRBA : centré sur a avant le milieu, sur b à partir du milieu", "[kernels][drba]") {
+TEST_CASE("DistilDRBA: centered on a before the middle, on b from the middle", "[kernels][drba]") {
   // t = 1/4: tau = 1.25 around a.
   CHECK_FALSE(drba_call(0.25F).on_b);
   CHECK_THAT(drba_call(0.25F).u, WithinAbs(0.625, 1e-6));

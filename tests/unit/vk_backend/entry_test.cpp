@@ -90,7 +90,7 @@ TEST_CASE("Entry: kirari_backend_vulkan loads and checks its ABI", "[vk_backend]
   Backend* backend = create(kBackendAbi, &init);
   if (backend == nullptr) {
     if (refusal.code == RefusalCode::LibraryUnavailable || refusal.code == RefusalCode::DeviceUnavailable) {
-      SKIP("aucun Vulkan : " << vk::test::describe(refusal));
+      SKIP("no Vulkan: " << vk::test::describe(refusal));
     }
     FAIL(vk::test::describe(refusal));
   }

@@ -209,7 +209,7 @@ float as_half(float v) {
 
 }  // namespace
 
-TEST_CASE("GMFlow natif : le faux squelette se lit, rangé pour les noyaux", "[onnx][gmflow]") {
+TEST_CASE("native GMFlow: the fake backbone is read, laid out for the kernels", "[onnx][gmflow]") {
   const auto backbone = gmflow_backbone(fake_backbone(FakeBackbone{}));
   INFO((backbone ? std::string() : backbone.error().detail));
   REQUIRE(backbone);
@@ -246,7 +246,7 @@ TEST_CASE("GMFlow natif : le faux squelette se lit, rangé pour les noyaux", "[o
   CHECK((quarter.out == b.quarter && eighth.out == b.eighth));
 }
 
-TEST_CASE("GMFlow natif : les fautes du faux squelette sont refusées", "[onnx][gmflow]") {
+TEST_CASE("native GMFlow: the faults of the fake backbone are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeBackbone& f) {
     const auto backbone = gmflow_backbone(fake_backbone(f));
     return !backbone && backbone.error().code == RefusalCode::FieldMissing;
@@ -267,7 +267,7 @@ TEST_CASE("GMFlow natif : les fautes du faux squelette sont refusées", "[onnx][
   CHECK(garbage.error().code == RefusalCode::ModelUnreadable);
 }
 
-TEST_CASE("GMFlow natif : le plan se tient, ses fautes sont refusées", "[onnx][gmflow]") {
+TEST_CASE("native GMFlow: the plan holds, its faults are refused", "[onnx][gmflow]") {
   const auto read = gmflow_backbone(fake_backbone(FakeBackbone{}));
   REQUIRE(read);
   CHECK(gmflow_backbone_check(*read));
@@ -291,11 +291,11 @@ TEST_CASE("GMFlow natif : le plan se tient, ses fautes sont refusées", "[onnx][
   CHECK(broken([](GmflowBackbone& b) { b.convs[3].weights.pop_back(); }));
 }
 
-TEST_CASE("GMFlow natif : le squelette, l'attention et le MLP de la paire exportée se lisent",
+TEST_CASE("native GMFlow: the backbone, the attention and the MLP of the exported pair are read",
           "[onnx][gmflow]") {
   const std::filesystem::path model =
       std::filesystem::path(KIRARI_RIFE_MODEL_DIR) / "gmfss_fortuna_union_pair.onnx";
-  if (!std::filesystem::exists(model)) SKIP("gmfss_fortuna_union_pair.onnx absent");
+  if (!std::filesystem::exists(model)) SKIP("gmfss_fortuna_union_pair.onnx missing");
   auto bytes = read_onnx_bytes(model);
   REQUIRE(bytes);
   const auto backbone = gmflow_backbone(*bytes);

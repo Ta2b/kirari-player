@@ -20,7 +20,7 @@ Packet audio(std::int64_t pts_us) {
 
 }  // namespace
 
-TEST_CASE("PacketQueue : bornes hors plage refusées", "[media][packet]") {
+TEST_CASE("PacketQueue: out-of-range bounds refused", "[media][packet]") {
   const auto refused = [](PacketQueueLimits limits) {
     auto queue = PacketQueue::create(limits, [] {});
     return !queue && queue.error().code == RefusalCode::FieldOutOfRange;
@@ -35,7 +35,7 @@ TEST_CASE("PacketQueue : bornes hors plage refusées", "[media][packet]") {
   CHECK(PacketQueue::create({}, [] {}));
 }
 
-TEST_CASE("PacketQueue : bornée en durée, réveille le producteur une fois", "[media][packet]") {
+TEST_CASE("PacketQueue: bounded in duration, wakes the producer once", "[media][packet]") {
   int wakeups = 0;
   auto queue = PacketQueue::create({.max_duration_us = 60'000}, [&] { ++wakeups; });
   REQUIRE(queue);
@@ -64,7 +64,7 @@ TEST_CASE("PacketQueue : bornée en durée, réveille le producteur une fois", "
   CHECK(q.bytes() == 0);
 }
 
-TEST_CASE("PacketQueue : bornée en octets, une durée inconnue ne compte pas", "[media][packet]") {
+TEST_CASE("PacketQueue: bounded in bytes, an unknown duration does not count", "[media][packet]") {
   // Subtitles: no duration bound, hundreds of events at the same instant.
   auto queue =
       PacketQueue::create({.max_duration_us = std::nullopt, .max_bytes = 4 * kPacketOverhead}, [] {});
@@ -84,7 +84,7 @@ TEST_CASE("PacketQueue : bornée en octets, une durée inconnue ne compte pas", 
   CHECK((*timed)->duration_us() == 0);
 }
 
-TEST_CASE("PacketQueue : une file vide accepte toujours un paquet", "[media][packet]") {
+TEST_CASE("PacketQueue: an empty queue always accepts a packet", "[media][packet]") {
   auto queue = PacketQueue::create({.max_duration_us = 20'000, .max_bytes = kMinQueueBytes}, [] {});
   REQUIRE(queue);
   PacketQueue& q = **queue;
@@ -94,13 +94,13 @@ TEST_CASE("PacketQueue : une file vide accepte toujours un paquet", "[media][pac
   CHECK(q.try_push(audio(0)));
 }
 
-TEST_CASE("Packet : un paquet vide ne pèse que son surcoût", "[media][packet]") {
+TEST_CASE("Packet: an empty packet weighs only its overhead", "[media][packet]") {
   CHECK(Packet{}.data().empty());
   CHECK(Packet{}.footprint() == kPacketOverhead);
 }
 
 // After an exact seek, audio that ends well before the target is not delivered.
-TEST_CASE("audio_before_preroll : seul l'audio qui finit plus d'une seconde avant la cible est écarté",
+TEST_CASE("audio_before_preroll: only audio that ends more than one second before the target is discarded",
           "[media][packet]") {
   using kirari::media::audio_before_preroll;
   using kirari::media::kAudioPrerollUs;

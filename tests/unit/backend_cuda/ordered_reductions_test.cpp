@@ -100,10 +100,10 @@ TEST_CASE("CUDA backend: the fixed-order reductions replay the pair and the anal
   const Measures& o = ordered.front();
   const Measures& a = atomic.front();
   REQUIRE(a.scene > 0.0);
-  INFO("scene score: " << a.scene << " par atomiques, " << o.scene << " à ordre fixe");
+  INFO("scene score: " << a.scene << " with atomics, " << o.scene << " in fixed order");
   CHECK(std::abs(o.scene - a.scene) <= 1e-12 * a.scene);
   for (std::size_t i = 0; i < o.stats.size(); ++i) {
-    INFO("mesure " << i << " : " << a.stats[i] << " contre " << o.stats[i]);
+    INFO("measure " << i << ": " << a.stats[i] << " against " << o.stats[i]);
     CHECK(std::abs(o.stats[i] - a.stats[i]) <= 1e-5F * std::max(std::abs(a.stats[i]), 1e-3F));
   }
 }

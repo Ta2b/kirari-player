@@ -9,7 +9,7 @@
 #include "core/thread.h"
 #include "core/types.h"
 
-TEST_CASE("core_types : une boîte gpu porte images, slots, commandes, Program et Flush", "[core_types]") {
+TEST_CASE("core_types: a gpu inbox carries frames, slots, commands, Program and Flush", "[core_types]") {
   using GpuInbox =
       kirari::Inbox<kirari::DecodedFrame, kirari::SlotFree, kirari::Command, kirari::Install, kirari::Flush>;
   GpuInbox inbox({4, 8, 16, 1, 1});

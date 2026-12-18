@@ -63,7 +63,7 @@ std::vector<Shot> cut(const std::vector<ShotFrame>& frames) {
 
 }  // namespace
 
-TEST_CASE("plans : centiles et parts d'un histogramme", "[media][shots]") {
+TEST_CASE("shots: percentiles and shares of a histogram", "[media][shots]") {
   std::array<float, kShotBins> uniform{};
   uniform.fill(1.0F / kShotBins);
   const ShotStats s = stats_of(uniform, 0.5F, 0.0F, 0.0F);
@@ -74,7 +74,7 @@ TEST_CASE("plans : centiles et parts d'un histogramme", "[media][shots]") {
   CHECK(s.bright == Approx(0.20F).margin(0.002));
 }
 
-TEST_CASE("plans : une coupe franche sépare deux plans, à l'image près", "[media][shots]") {
+TEST_CASE("shots: a hard cut separates two shots, to the frame", "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 48; ++i) frames.push_back(flat(i, 0.12F));
   for (int i = 48; i < 96; ++i) frames.push_back(flat(i, 0.65F, 1));
@@ -89,14 +89,14 @@ TEST_CASE("plans : une coupe franche sépare deux plans, à l'image près", "[me
   CHECK(shots.at(1).first.mean == Approx(0.65F));
 }
 
-TEST_CASE("plans : deux plans de même luminosité, cadrés autrement, sont coupés", "[media][shots]") {
+TEST_CASE("shots: two shots of the same brightness, framed differently, are cut", "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 40; ++i) frames.push_back(flat(i, 0.4F, 0));
   for (int i = 40; i < 80; ++i) frames.push_back(flat(i, 0.4F, 1));
   REQUIRE(cut(frames).size() == 2);
 }
 
-TEST_CASE("plans : champ-contrechamp de même luminosité et cadrage, couleurs autres (P3.31)",
+TEST_CASE("shots: shot-reverse-shot of the same brightness and framing, other colors (P3.31)",
           "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 80; ++i) {
@@ -108,13 +108,13 @@ TEST_CASE("plans : champ-contrechamp de même luminosité et cadrage, couleurs a
   REQUIRE(cut(frames).size() == 2);
 }
 
-TEST_CASE("plans : un éclair d'une image n'est pas une coupe", "[media][shots]") {
+TEST_CASE("shots: a one-frame flash is not a cut", "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 60; ++i) frames.push_back(flat(i, i == 30 ? 0.95F : 0.15F));
   REQUIRE(cut(frames).size() == 1);
 }
 
-TEST_CASE("plans : un éclair tenu deux ou trois images n'est pas une coupe (A42-02)", "[media][shots]") {
+TEST_CASE("shots: a flash held two or three frames is not a cut (A42-02)", "[media][shots]") {
   for (const int held : {2, 3}) {
     CAPTURE(held);
     std::vector<ShotFrame> frames;
@@ -130,7 +130,7 @@ TEST_CASE("plans : un éclair tenu deux ou trois images n'est pas une coupe (A42
   CHECK(shots.at(1).end_us == 34 * kFrame);
 }
 
-TEST_CASE("plans : une rafale de coupes à deux images d'écart n'en garde qu'une", "[media][shots]") {
+TEST_CASE("shots: a burst of cuts two frames apart keeps only one", "[media][shots]") {
   // A flash that opens over two images, then the next shot: two cuts two images apart (Re:Zero, 170 and 173).
   // The two-image shot merges into a neighbor; on a tie, the second cut remains.
   std::vector<ShotFrame> frames;
@@ -144,7 +144,7 @@ TEST_CASE("plans : une rafale de coupes à deux images d'écart n'en garde qu'un
   CHECK(shots.at(1).end_us == 100 * kFrame);
 }
 
-TEST_CASE("plans : un plan court se fond du côté de sa coupe la plus faible", "[media][shots]") {
+TEST_CASE("shots: a short shot merges on the side of its weakest cut", "[media][shots]") {
   // A hard cut (0.15 → 0.85), two images, then a weak framing cut: the hard cut remains and the two images
   // join the next shot.
   std::vector<ShotFrame> frames;
@@ -172,8 +172,7 @@ std::vector<ShotFrame> pan(int count, float speed, int held, int first = 0) {
   return frames;
 }
 
-TEST_CASE("plans : un panoramique animé en uns, en deux ou en trois reste un plan (A42-01)",
-          "[media][shots]") {
+TEST_CASE("shots: a pan animated on ones, twos or threes stays one shot (A42-01)", "[media][shots]") {
   for (const float speed : {0.25F, 0.35F}) {
     for (const int held : {1, 2, 3}) {
       CAPTURE(speed, held);
@@ -182,8 +181,7 @@ TEST_CASE("plans : un panoramique animé en uns, en deux ou en trois reste un pl
   }
 }
 
-TEST_CASE("plans : une coupe franche dans une animation tenue reste une coupe, à l'image près",
-          "[media][shots]") {
+TEST_CASE("shots: a hard cut in held animation stays a cut, to the frame", "[media][shots]") {
   std::vector<ShotFrame> frames = pan(48, 0.25F, 3);
   for (int i = 48; i < 96; ++i) frames.push_back(flat(i, 0.85F, 1));
   const std::vector<Shot> shots = cut(frames);
@@ -192,7 +190,7 @@ TEST_CASE("plans : une coupe franche dans une animation tenue reste une coupe, �
   CHECK(shots.at(1).start_us == 48 * kFrame);
 }
 
-TEST_CASE("plans : un plan fixe oublie le seuil du panoramique d'avant", "[media][shots]") {
+TEST_CASE("shots: a still shot forgets the threshold of the pan before it", "[media][shots]") {
   // Two seconds of still shot after a fast pan, then a modest cut (0.3 to 0.34 of distance): the threshold
   // raised by the pan no longer hides it.
   std::vector<ShotFrame> frames = pan(48, 0.35F, 1);
@@ -214,7 +212,7 @@ TEST_CASE("plans : un plan fixe oublie le seuil du panoramique d'avant", "[media
 
 // A cut's jump does not enter the threshold's median: in still shots, it would bring it to 0.6 for a second
 // and a half and hide the less sharp cut that follows.
-TEST_CASE("plans : une coupe nette n'en cache pas une plus faible une seconde après", "[media][shots]") {
+TEST_CASE("shots: a sharp cut does not hide a weaker one a second later", "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 48; ++i) frames.push_back(flat(i, 0.12F, 0));
   for (int i = 48; i < 74; ++i) frames.push_back(flat(i, 0.65F, 1));   // 26 images, barely more than a second
@@ -225,7 +223,7 @@ TEST_CASE("plans : une coupe nette n'en cache pas une plus faible une seconde ap
   CHECK(shots.at(2).start_us == 74 * kFrame);
 }
 
-TEST_CASE("plans : un fondu au noir reste un plan, suivi du début à la fin", "[media][shots]") {
+TEST_CASE("shots: a fade to black stays one shot, followed from start to end", "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 72; ++i) frames.push_back(flat(i, 0.6F * (1.0F - static_cast<float>(i) / 72.0F)));
   const std::vector<Shot> shots = cut(frames);
@@ -234,7 +232,7 @@ TEST_CASE("plans : un fondu au noir reste un plan, suivi du début à la fin", "
   CHECK(shots.at(0).first.mean > shots.at(0).last.mean + 0.3F);
 }
 
-TEST_CASE("plans : un combat qui s'emballe reste un plan, la coupe qui le suit est vue", "[media][shots]") {
+TEST_CASE("shots: a fight that speeds up stays one shot, the cut that follows it is seen", "[media][shots]") {
   // A calm shot, then a fight where each drawing changes color (0.21 of distance), one livelier (0.33): the
   // median of the last twenty-four distances stayed at the calm one and the lively drawing opened a shot
   // (Re:Zero, 451); the trend of the last eight follows the fight. A real cut ends it.
@@ -256,7 +254,7 @@ TEST_CASE("plans : un combat qui s'emballe reste un plan, la coupe qui le suit e
   CHECK(shots.at(1).start_us == 72 * kFrame);
 }
 
-TEST_CASE("plans : un dessin vif juste avant une coupe ne la cache pas", "[media][shots]") {
+TEST_CASE("shots: a lively drawing just before a cut does not hide it", "[media][shots]") {
   // A least-squares line, pulled by this single drawing after seven calm ones, raised the threshold above the
   // following cut (Re:Zero, 649): the trend takes the median slope.
   std::vector<ShotFrame> frames = pan(40, 0.1F, 1);
@@ -276,7 +274,7 @@ TEST_CASE("plans : un dessin vif juste avant une coupe ne la cache pas", "[media
   CHECK(shots.at(1).start_us == 41 * kFrame);
 }
 
-TEST_CASE("plans : la première image qui sort du noir ouvre un plan", "[media][shots]") {
+TEST_CASE("shots: the first frame coming out of black opens a shot", "[media][shots]") {
   // A shot that fades out in two seconds, six black images, then another shot that fades in over two seconds:
   // each step stays under the threshold, and the whole made a single shot.
   const auto lit = [](int index, float light, int framing) {
@@ -302,13 +300,13 @@ TEST_CASE("plans : la première image qui sort du noir ouvre un plan", "[media][
   CHECK(shots.at(1).fade);
 }
 
-TEST_CASE("plans : un éclair noir d'une image reste dans le plan", "[media][shots]") {
+TEST_CASE("shots: a one-frame black flash stays in the shot", "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 60; ++i) frames.push_back(flat(i, i == 30 ? 0.0F : 0.5F, 1));
   REQUIRE(cut(frames).size() == 1);
 }
 
-TEST_CASE("plans : la chronologie rend le plan d'un instant, et interpole un fondu", "[media][shots]") {
+TEST_CASE("shots: the timeline renders the shot of an instant, and interpolates a fade", "[media][shots]") {
   ShotTimeline timeline;
   Shot a{.start_us = 0, .end_us = 1'000'000};
   a.first.mean = 0.2F;
@@ -331,7 +329,7 @@ TEST_CASE("plans : la chronologie rend le plan d'un instant, et interpole un fon
   CHECK(timeline.at(600'000)->start_us == 0);
 }
 
-TEST_CASE("plans : un plan repris après un saut comble le trou au lieu d'être jeté (A42-03)",
+TEST_CASE("shots: a shot resumed after a jump fills the gap instead of being thrown away (A42-03)",
           "[media][shots]") {
   // Playback jumps during the analysis: the current shot is closed at 210 s, which is not a cut. Back there,
   // the analysis starts again from the 208 s keyframe and returns the shot [208, 215), without a known cut
@@ -351,8 +349,7 @@ TEST_CASE("plans : un plan repris après un saut comble le trou au lieu d'être 
   CHECK(timeline.version() != before);
 }
 
-TEST_CASE("plans : la version de la chronologie suit un remplacement à nombre égal (A42-11)",
-          "[media][shots]") {
+TEST_CASE("shots: the timeline version follows a replacement of equal count (A42-11)", "[media][shots]") {
   ShotTimeline timeline;
   timeline.add(Shot{.start_us = 0, .end_us = 1'000'000});
   timeline.add(Shot{.start_us = 1'200'000, .end_us = 2'000'000, .cut_before = false});
@@ -363,7 +360,7 @@ TEST_CASE("plans : la version de la chronologie suit un remplacement à nombre �
   CHECK(timeline.at(1'500'000)->cut_before);
 }
 
-TEST_CASE("plans : les séquences de flashs de la chronologie se fusionnent", "[media][shots]") {
+TEST_CASE("shots: the flash sequences of the timeline merge", "[media][shots]") {
   ShotTimeline timeline;
   CHECK_FALSE(timeline.flashing(500'000));
   timeline.add_flash({.from_us = 1'000'000, .until_us = 2'000'000});
@@ -378,7 +375,7 @@ TEST_CASE("plans : les séquences de flashs de la chronologie se fusionnent", "[
   CHECK(timeline.flashes().size() == 2);
 }
 
-TEST_CASE("plans : la pré-analyse marque une séquence de flashs dès sa première transition (A42-17)",
+TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transition (A42-17)",
           "[media][shots]") {
   // What ShotProbe does image by image: the limiter on the image's zones, its sequences in the timeline. Two
   // calm seconds, one second of alternation at 6 Hz, then calm.
@@ -399,7 +396,7 @@ TEST_CASE("plans : la pré-analyse marque une séquence de flashs dès sa premi�
   CHECK_FALSE(timeline.flashing(110 * kFrame));  // one second after the last transition, the ceiling goes
 }
 
-TEST_CASE("plans : les zones d'une image en cd/m² gardent sa luminance moyenne", "[media][shots]") {
+TEST_CASE("shots: the zones of a frame in cd/m² keep its mean luminance", "[media][shots]") {
   ShotFrame frame = flat(0, 0.5F);
   frame.light.apl_nits = 40.0F;
   for (std::size_t i = 0; i < frame.grid.size(); ++i) frame.grid.at(i) = i < 4 ? 0.8F : 0.2F;
@@ -415,7 +412,7 @@ TEST_CASE("plans : les zones d'une image en cd/m² gardent sa luminance moyenne"
 // it ends: nothing is slower when all goes well.
 constexpr int kProbeWait = 3000;
 
-TEST_CASE("plans : dix-huit plans fixes de 6 s se découpent en dix-huit plans", "[media][shots]") {
+TEST_CASE("shots: eighteen still shots of 6 s split into eighteen shots", "[media][shots]") {
   const std::filesystem::path clip = test::require_clip(test::shots_clip());
   const auto shared = std::make_shared<ShotTimeline>();
   ShotTimeline& timeline = *shared;
@@ -436,7 +433,7 @@ TEST_CASE("plans : dix-huit plans fixes de 6 s se découpent en dix-huit plans",
   CHECK(timeline.at(3'000'000)->stats.mean < timeline.at(27'000'000)->stats.mean);
 }
 
-TEST_CASE("plans : l'analyse partie d'un saut revient combler le début", "[media][shots]") {
+TEST_CASE("shots: the analysis that started from a jump comes back to fill the start", "[media][shots]") {
   const std::filesystem::path clip = test::require_clip(test::shots_clip());
   const auto shared = std::make_shared<ShotTimeline>();
   ShotTimeline& timeline = *shared;
@@ -454,7 +451,7 @@ TEST_CASE("plans : l'analyse partie d'un saut revient combler le début", "[medi
   CHECK(timeline.first_gap_us() == timeline.end_us());
 }
 
-TEST_CASE("plans : le cache rend les plans gardés, et rien pour une autre vidéo", "[media][shots]") {
+TEST_CASE("shots: the cache renders the kept shots, and nothing for another video", "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-test";
   std::filesystem::remove_all(dir);
   const std::filesystem::path clip = test::require_clip(test::shots_clip());
@@ -521,7 +518,7 @@ TEST_CASE("plans : le cache rend les plans gardés, et rien pour une autre vidé
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("plans : scènes vues à l'ingestion, coupes et sauts", "[media][shots]") {
+TEST_CASE("shots: scenes seen at ingestion, cuts and jumps", "[media][shots]") {
   const auto gray = [](float v) {
     const auto counts = kirari::kernels::ref::frame_counts(kirari::kernels::RgbImage(64, 36, v),
                                                            kirari::kernels::FrameTransfer::Sdr);
@@ -550,7 +547,7 @@ TEST_CASE("plans : scènes vues à l'ingestion, coupes et sauts", "[media][shots
 // To run on an NVIDIA machine (ctest -R shot_nvdec or the binary with "[.shot_nvdec]"): the pre-analysis
 // decoded by NVDEC at 256 × 144 finds the eighteen shots of the software one, within one image, and their APL
 // within 3%.
-TEST_CASE("plans : NVDEC réduit retrouve les plans du logiciel", "[.shot_nvdec][media][shots]") {
+TEST_CASE("shots: reduced NVDEC finds the software shots", "[.shot_nvdec][media][shots]") {
   const std::filesystem::path clip = test::require_clip(test::shots_clip());
   const auto analyse = [&](ShotProbeOptions options) {
     const auto shared = std::make_shared<ShotTimeline>();

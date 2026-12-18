@@ -59,7 +59,7 @@ std::vector<Shot> cut(const std::vector<ShotFrame>& frames) {
 
 }  // namespace
 
-TEST_CASE("plans : un plan fini par un fondu reste stable jusqu'au fondu (B42-03)", "[media][shots]") {
+TEST_CASE("shots: a shot ending in a fade stays stable until the fade (B42-03)", "[media][shots]") {
   // One stable second at 0.5, then a second and a half falling to black, without a cut.
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 24; ++i) frames.push_back(flat(i, 0.5F));
@@ -78,7 +78,7 @@ TEST_CASE("plans : un plan fini par un fondu reste stable jusqu'au fondu (B42-03
   CHECK(timeline.at(59 * kFrame)->stats.mean < 0.2F);
 }
 
-TEST_CASE("plans : un fondu qui couvre tout le plan reste interpolé d'un bout à l'autre", "[media][shots]") {
+TEST_CASE("shots: a fade covering the whole shot stays interpolated from end to end", "[media][shots]") {
   std::vector<ShotFrame> frames;
   for (int i = 0; i < 72; ++i) frames.push_back(flat(i, 0.6F * (1.0F - static_cast<float>(i) / 72.0F)));
   const std::vector<Shot> shots = cut(frames);
@@ -93,8 +93,7 @@ TEST_CASE("plans : un fondu qui couvre tout le plan reste interpolé d'un bout �
   CHECK(middle > end);
 }
 
-TEST_CASE("plans : un flux vidéo qui commence tard ne laisse pas de trou en tête (B42-04)",
-          "[media][shots]") {
+TEST_CASE("shots: a video stream that starts late leaves no gap at the head (B42-04)", "[media][shots]") {
   ShotTimeline timeline;
   timeline.add(Shot{.start_us = 400'000, .end_us = 5'000'000});
   timeline.add(Shot{.start_us = 5'000'000, .end_us = 9'000'000});
@@ -103,7 +102,7 @@ TEST_CASE("plans : un flux vidéo qui commence tard ne laisse pas de trou en tê
   CHECK(timeline.first_gap_us() == timeline.end_us());
 }
 
-TEST_CASE("plans : un cache tronqué au compte énorme est refusé (B42-06)", "[media][shots]") {
+TEST_CASE("shots: a truncated cache with a huge count is refused (B42-06)", "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-edges";
   std::filesystem::remove_all(dir);
   const std::string key = "cccccccccccccccc";
@@ -127,7 +126,7 @@ TEST_CASE("plans : un cache tronqué au compte énorme est refusé (B42-06)", "[
 }
 
 // A cache whose shots overlap or go back is not read; the timeline wants them in order, edge to edge at most.
-TEST_CASE("plans : un cache aux plans qui se chevauchent est refait", "[media][shots]") {
+TEST_CASE("shots: a cache with overlapping shots is redone", "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-order";
   std::filesystem::remove_all(dir);
   std::vector<Shot> shots(2);
@@ -143,7 +142,7 @@ TEST_CASE("plans : un cache aux plans qui se chevauchent est refait", "[media][s
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("plans : les restes d'une écriture coupée du cache sont retirés (B33-07, B36-04)",
+TEST_CASE("shots: the leftovers of an interrupted cache write are removed (B33-07, B36-04)",
           "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-orphans";
   std::filesystem::remove_all(dir);
@@ -169,8 +168,7 @@ TEST_CASE("plans : les restes d'une écriture coupée du cache sont retirés (B3
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("plans : la scène vue à l'ingestion suit une dérive lente de la lumière (B42-12)",
-          "[media][shots]") {
+TEST_CASE("shots: the scene seen at ingestion follows a slow drift of the light (B42-12)", "[media][shots]") {
   // A horizontal gradient around v: a spread histogram, like a real image (a uniform flat area would change
   // bin at each step and make a cut).
   const auto gray = [](float v) {
@@ -200,7 +198,7 @@ TEST_CASE("plans : la scène vue à l'ingestion suit une dérive lente de la lum
 // A stuck analysis (a read blocked on a silent network share, here the cache that does not hand back control)
 // no longer freezes closing: past stop_limit, its thread is handed to abandon. Before, destruction joined the
 // thread without a delay, on the window thread.
-TEST_CASE("plans : la fermeture n'attend pas une analyse suspendue (B30-01)", "[media][shots]") {
+TEST_CASE("shots: closing does not wait for a suspended analysis (B30-01)", "[media][shots]") {
   auto release = std::make_shared<std::atomic<bool>>(false);
   std::jthread abandoned;
   std::function<bool()> abandoned_stopped;
@@ -226,7 +224,7 @@ TEST_CASE("plans : la fermeture n'attend pas une analyse suspendue (B30-01)", "[
   CHECK(abandoned_stopped());
 }
 
-TEST_CASE("C36-02 : deux variantes du même épisode (deux écrans) gardent chacune leur analyse",
+TEST_CASE("C36-02: two variants of the same episode (two screens) each keep their analysis",
           "[media][shots]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-shot-cache-variants";
   std::filesystem::remove_all(dir);

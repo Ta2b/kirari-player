@@ -26,7 +26,7 @@ std::string cube_text(int size, const std::string& header = "") {
 
 }  // namespace
 
-TEST_CASE("un .cube d'identité se relit tel quel, R variant le plus vite", "[render][lut]") {
+TEST_CASE("an identity .cube is read back as is, R varying fastest", "[render][lut]") {
   const auto lut = parse_cube(cube_text(17, "# commentaire\nTITLE \"Neutre\"\n\n"));
   REQUIRE(lut);
   CHECK(lut->size == 17);
@@ -37,7 +37,7 @@ TEST_CASE("un .cube d'identité se relit tel quel, R variant le plus vite", "[re
   CHECK(lut->rgb.size() == identity_lut(17).rgb.size());
 }
 
-TEST_CASE("DOMAIN_MIN et DOMAIN_MAX bornent l'entrée, pas la sortie (P3.69)", "[render][lut]") {
+TEST_CASE("DOMAIN_MIN and DOMAIN_MAX bound the input, not the output (P3.69)", "[render][lut]") {
   // The identity over the domain [0, 2] (OpenColorIO's reference: an input of 0.5 reads a quarter of the grid
   // and returns 0.5); the outputs stay the file's.
   std::string text = "DOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\nLUT_3D_SIZE 17\n";
@@ -53,7 +53,7 @@ TEST_CASE("DOMAIN_MIN et DOMAIN_MAX bornent l'entrée, pas la sortie (P3.69)", "
   CHECK(out[2] == Approx(1.5F));
 }
 
-TEST_CASE("refus nommés : taille, lignes, nombres, LUT 1D, taille de fichier", "[render][lut]") {
+TEST_CASE("named refusals: size, lines, numbers, 1D LUT, file size", "[render][lut]") {
   CHECK_FALSE(parse_cube(cube_text(16)));
   CHECK_FALSE(parse_cube(cube_text(66)));
   CHECK_FALSE(parse_cube("LUT_1D_SIZE 256\n0 0 0\n"));
@@ -76,7 +76,7 @@ TEST_CASE("refus nommés : taille, lignes, nombres, LUT 1D, taille de fichier", 
   CHECK_FALSE(parse_cube("DOMAIN_MIN 0 0 0\nDOMAIN_MAX 1e-40 1e-40 1e-40\nLUT_3D_SIZE 17\n0 0 0\n"));
 }
 
-TEST_CASE("le bloc de texture annonce sa taille et porte 16 octets par point", "[render][lut]") {
+TEST_CASE("the texture block announces its size and carries 16 bytes per point", "[render][lut]") {
   const CubeLut lut = identity_lut(17);
   const std::string block = lut_texture_block(lut, "AJG_LUT");
   CHECK(block.starts_with("//!TEXTURE AJG_LUT\n//!SIZE 17 17 17\n//!FORMAT rgba32f\n"));
@@ -89,7 +89,7 @@ TEST_CASE("le bloc de texture annonce sa taille et porte 16 octets par point", "
 
 // The texture carries the nodes as they are. In half floats, a PQ LUT node rounded by up to 0.25 10-bit code
 // (the four shipped LUTs), up to 2 codes over the 19-slot stack.
-TEST_CASE("le bloc de texture garde chaque nœud au bit près (C41-02)", "[render][lut]") {
+TEST_CASE("the texture block keeps each node to the bit (C41-02)", "[render][lut]") {
   CubeLut lut = identity_lut(2);
   lut.rgb.at(0) = 0.5126953F;  // a PQ code that half float rounds by 0.25 10-bit code
   lut.rgb.at(1) = 0.123456789F;
@@ -115,7 +115,7 @@ TEST_CASE("le bloc de texture garde chaque nœud au bit près (C41-02)", "[rende
 
 namespace kirari::render {
 
-TEST_CASE("une LUT d'HDR se reconnaît à son nom ou à son titre", "[render][lut][looks]") {
+TEST_CASE("an HDR LUT is recognized by its name or its title", "[render][lut][looks]") {
   CHECK(look_is_pq("HDR_grading_LUT_ver9.1.cube", ""));
   CHECK(look_is_pq("look.cube", "PQ Rec2020"));
   CHECK(look_is_pq("rec2020-warm.cube", ""));
@@ -129,7 +129,7 @@ TEST_CASE("une LUT d'HDR se reconnaît à son nom ou à son titre", "[render][lu
 
 namespace kirari::render {
 
-TEST_CASE("les entrées noires d'un gamut d'entrée inutile sont recopiées du voisin valide", "[render][lut]") {
+TEST_CASE("the black entries of a useless input gamut are copied from the valid neighbour", "[render][lut]") {
   CubeLut lut = identity_lut(17);
   const auto index = [&](std::size_t r, std::size_t g, std::size_t b) {
     return (b * 17U * 17U + g * 17U + r) * 3U;
@@ -175,7 +175,8 @@ float at(const CubeLut& lut, int r, int g, int b, int ch) {
   return lut.rgb[((((un(b) * un(lut.size)) + un(g)) * un(lut.size) + un(r)) * 3) + un(ch)];
 }
 
-TEST_CASE("compose_luts : une LUT de 33 points se refait à 65 sans écart, mélange compris", "[render][lut]") {
+TEST_CASE("compose_luts: a 33-point LUT is rebuilt at 65 without deviation, blend included",
+          "[render][lut]") {
   const CubeLut warm = lut_of(33, [](float r, float g, float b) {
     return std::array<float, 3>{std::sqrt(r), g * g, (b * 0.5F) + 0.25F};
   });
@@ -194,8 +195,7 @@ TEST_CASE("compose_luts : une LUT de 33 points se refait à 65 sans écart, mél
             .margin(1e-5));
 }
 
-TEST_CASE("compose_luts : deux LUT s'enchaînent dans l'ordre, une intensité nulle est sautée",
-          "[render][lut]") {
+TEST_CASE("compose_luts: two LUTs chain in order, a zero intensity is skipped", "[render][lut]") {
   const CubeLut half = lut_of(
       17, [](float r, float g, float b) { return std::array<float, 3>{r * 0.5F, g * 0.5F, b * 0.5F}; });
   const CubeLut lift = lut_of(
@@ -212,7 +212,7 @@ TEST_CASE("compose_luts : deux LUT s'enchaînent dans l'ordre, une intensité nu
   CHECK(at(none, 32, 16, 48, 2) == Catch::Approx(0.75F));
 }
 
-TEST_CASE("write_cube : la LUT écrite se relit à 1e-6 près, titre et taille compris", "[render][lut]") {
+TEST_CASE("write_cube: the written LUT is read back within 1e-6, title and size included", "[render][lut]") {
   CubeLut lut;
   lut.size = 17;
   lut.title = "kirari anime HDR (pile composee)";

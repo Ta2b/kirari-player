@@ -62,10 +62,10 @@ struct Cuda {
 // Driver and first CUDA device, or SKIP.
 Cuda require_cuda() {
   auto driver = CudaDriver::load();
-  if (!driver) SKIP("pas de pilote CUDA : " << driver.error().detail);
+  if (!driver) SKIP("no CUDA driver: " << driver.error().detail);
   auto uuids = (*driver)->uuids();
   REQUIRE(uuids.has_value());
-  if (uuids->empty()) SKIP("aucun appareil CUDA");
+  if (uuids->empty()) SKIP("no CUDA device");
   return Cuda{.driver = std::move(*driver), .uuid = uuids->front()};
 }
 
@@ -123,7 +123,7 @@ int center_luma(const DecodedFrame& frame) {
 void check_content(const std::vector<DecodedFrame>& frames) {
   REQUIRE(frames.size() == static_cast<std::size_t>(kFrames));
   for (std::size_t n = 0; n < frames.size(); ++n) {
-    INFO("image " << n);
+    INFO("frame " << n);
     CHECK(frames[n].pts_us == static_cast<std::int64_t>(n) * test::kFrameUs);
     CHECK(test::frame_of_flat_luma(center_luma(frames[n])) == static_cast<int>(n));
   }
@@ -131,7 +131,7 @@ void check_content(const std::vector<DecodedFrame>& frames) {
 
 }  // namespace
 
-TEST_CASE("NVDEC : contexte primaire de l'appareil choisi par UUID, flux de copie non bloquant",
+TEST_CASE("NVDEC: primary context of the device chosen by UUID, non-blocking copy stream",
           "[media][hw][nvidia]") {
   const Cuda cuda = require_cuda();
   auto hw = open_hw_device(AV_CODEC_ID_H264, HwApi::Cuda, {.render_device = cuda.uuid});
@@ -154,7 +154,7 @@ TEST_CASE("NVDEC : contexte primaire de l'appareil choisi par UUID, flux de copi
   CHECK(mismatch.error().detail.find("UUID") != std::string::npos);
 }
 
-TEST_CASE("NVDEC : les événements de fin de copie reviennent au pool du flux", "[media][hw][nvidia]") {
+TEST_CASE("NVDEC: the end-of-copy events return to the stream's pool", "[media][hw][nvidia]") {
   const Cuda cuda = require_cuda();
   auto primary = cuda.driver->retain_primary(0);
   REQUIRE(primary.has_value());
@@ -187,7 +187,7 @@ TEST_CASE("NVDEC : les événements de fin de copie reviennent au pool du flux",
   cuda.driver->destroy_stream(primary->context, *stream);
 }
 
-TEST_CASE("NVDEC : H.264, HEVC et AV1 en mémoire CUDA, pas de ligne et plans cohérents",
+TEST_CASE("NVDEC: H.264, HEVC and AV1 in CUDA memory, consistent pitch and planes",
           "[media][decoder][nvidia]") {
   const std::string encoder = GENERATE("h264_nvenc", "hevc_nvenc", "av1_nvenc");
   INFO(encoder);
@@ -220,7 +220,7 @@ TEST_CASE("NVDEC : H.264, HEVC et AV1 en mémoire CUDA, pas de ligne et plans co
   check_content(decoded.frames);
 }
 
-TEST_CASE("NVDEC : extra_hw_frames agrandit le pool, les images tenues survivent au décodeur",
+TEST_CASE("NVDEC: extra_hw_frames enlarges the pool, held frames outlive the decoder",
           "[media][decoder][nvidia]") {
   const Cuda cuda = require_cuda();
   const auto clip = test::require_gpu_clip(test::gpu_clip("h264_nvenc"));
@@ -238,7 +238,7 @@ TEST_CASE("NVDEC : extra_hw_frames agrandit le pool, les images tenues survivent
   check_content(more.frames);
 }
 
-TEST_CASE("NVDEC : surfaces directes, les images tenues gardent leur contenu", "[media][decoder][nvidia]") {
+TEST_CASE("NVDEC: direct surfaces, held frames keep their content", "[media][decoder][nvidia]") {
   const Cuda cuda = require_cuda();
   const auto clip = test::require_gpu_clip(test::gpu_clip("h264_nvenc"));
   constexpr int kHeld = 18;  // app::play::kHeldDecodedFrames
@@ -255,7 +255,7 @@ TEST_CASE("NVDEC : surfaces directes, les images tenues gardent leur contenu", "
   std::deque<DecodedFrame> held;
   int checked = 0;
   const auto check_oldest = [&] {
-    INFO("image " << checked);
+    INFO("frame " << checked);
     // Without copy: the image carries the unmapping of its surface (nvdec.c, frame->buf[1]).
     CHECK(av_frame_of(*held.front().data)->buf[1] != nullptr);
     CHECK(held.front().pts_us == static_cast<std::int64_t>(checked) * test::kFrameUs);
@@ -287,14 +287,14 @@ TEST_CASE("NVDEC : surfaces directes, les images tenues gardent leur contenu", "
   CHECK(checked == kFrames);
 }
 
-TEST_CASE("Vulkan Video : H.264, HEVC et AV1 décodés sur la file vidéo du GPU", "[media][decoder][nvidia]") {
+TEST_CASE("Vulkan Video: H.264, HEVC and AV1 decoded on the GPU's video queue", "[media][decoder][nvidia]") {
   const std::string encoder = GENERATE("h264_nvenc", "hevc_nvenc", "av1_nvenc");
   INFO(encoder);
   const auto clip = test::require_gpu_clip(test::gpu_clip(encoder));
   const Decoded decoded = decode(clip, {.attempts = {HwApi::Vulkan, HwApi::Software}});
   if (decoded.api != HwApi::Vulkan) {
     REQUIRE_FALSE(decoded.rejected.empty());
-    SKIP("pas de décodage Vulkan Video ici : " << decoded.rejected.front().why.detail);
+    SKIP("no Vulkan Video decoding here: " << decoded.rejected.front().why.detail);
   }
   CHECK(decoded.rejected.empty());
   REQUIRE(decoded.frames.size() == static_cast<std::size_t>(kFrames));

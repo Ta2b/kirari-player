@@ -29,7 +29,7 @@
 namespace kirari::onnx {
 namespace {
 
-TEST_CASE("Le manifeste de TemporalFix fusionné se relit", "[onnx][tfix_fused]") {
+TEST_CASE("The manifest of the fused TemporalFix is read back", "[onnx][tfix_fused]") {
   const TfixFusedManifest window{.role = TfixRole::Window,
                                  .height = 540,
                                  .width = 960,
@@ -60,7 +60,7 @@ TEST_CASE("Le manifeste de TemporalFix fusionné se relit", "[onnx][tfix_fused]"
   CHECK(is_tfix_fused_manifest("x/m.tfixfused"));
 }
 
-TEST_CASE("TemporalFix : un export qui n'est pas en FP16 est refusé avant la découpe", "[onnx][tfix_fused]") {
+TEST_CASE("TemporalFix: an export that is not in FP16 is refused before splitting", "[onnx][tfix_fused]") {
   // The pieces are cut in FP16: an FP32 export would give inputs of the wrong type.
   const std::string fp32 = test::onnx({.inputs = {{.elem_type = 1}}});
   CHECK(test::refusal(analyze_tfix(test::as_bytes(fp32))) == RefusalCode::InputMismatch);
@@ -146,7 +146,7 @@ Bytes fake_tfix(const FakeTfix& f) {
   return model;
 }
 
-TEST_CASE("TemporalFix en miniature : reconnu, coupé en cinq morceaux, chaque écart refusé",
+TEST_CASE("Miniature TemporalFix: recognized, split into five pieces, each deviation refused",
           "[onnx][tfix_fused]") {
   const Bytes model = fake_tfix({});
   const auto split = analyze_tfix(model);
@@ -199,7 +199,7 @@ TEST_CASE("TemporalFix en miniature : reconnu, coupé en cinq morceaux, chaque �
   CHECK(test::refusal(analyze_tfix(fake_tfix({.fp32 = true}))) == RefusalCode::InputMismatch);
 }
 
-TEST_CASE("Les TemporalFix du catalogue se coupent en morceaux", "[onnx][onnx][tfix_fused]") {
+TEST_CASE("The TemporalFix models of the catalog split into pieces", "[onnx][onnx][tfix_fused]") {
   const std::filesystem::path dir = std::filesystem::path(KIRARI_TFIX_MODEL_DIR);
   bool any = false;
   for (const std::string_view file :
@@ -239,13 +239,13 @@ TEST_CASE("Les TemporalFix du catalogue se coupent en morceaux", "[onnx][onnx][t
       CHECK(conv_chain_check(*layers, ins[i], i < 3 ? kernels::kTfixY : 1));
     }
   }
-  if (!any) SKIP("modèles TemporalFix du lecteur absents (KIRARI_TFIX_MODEL_DIR)");
+  if (!any) SKIP("the player's TemporalFix models are missing (KIRARI_TFIX_MODEL_DIR)");
 }
 
 }  // namespace
 }  // namespace kirari::onnx
 
-TEST_CASE("TemporalFix natif : un rôle à la fois, l'encodeur seul ou la fenêtre seule", "[onnx][tfix]") {
+TEST_CASE("native TemporalFix: one role at a time, the encoder alone or the window alone", "[onnx][tfix]") {
   using kirari::kernels::tfix_native_encoder;
   const std::array encoder{true, false, false, false, false};
   const std::array window{false, true, true, true, true};

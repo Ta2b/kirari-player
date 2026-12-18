@@ -26,7 +26,7 @@ double resp(double x, double hi, double gain) {
 
 }  // namespace
 
-TEST_CASE("route native : blanc de la source à 203 nits, blanc papier à la moitié du pic") {
+TEST_CASE("native route: source white at 203 nits, paper white at half the peak") {
   GradeSettings settings;
   settings.shadows = 0.5;
   const auto decision = decide_grade(settings, pq_context(core::HdrMode::Native, 800.0));
@@ -42,7 +42,7 @@ TEST_CASE("route native : blanc de la source à 203 nits, blanc papier à la moi
 }
 
 // The SDR output has no grade of its own anymore: it takes the PQ grade brought back to SDR (sdr_tonemap).
-TEST_CASE("sortie SDR : pas de grade propre, la méthode anime y ramène le grade PQ") {
+TEST_CASE("SDR output: no grade of its own, the anime method brings the PQ grade back to it") {
   GradeSettings settings;
   for (const core::HdrMode route : {core::HdrMode::Off, core::HdrMode::Native}) {
     auto context = pq_context(route);
@@ -53,7 +53,7 @@ TEST_CASE("sortie SDR : pas de grade propre, la méthode anime y ramène le grad
   }
 }
 
-TEST_CASE("le mode SDR sur une sortie HDR10 est gradé au blanc papier") {
+TEST_CASE("SDR mode on an HDR10 output is graded at paper white") {
   GradeSettings settings;
   const auto off = decide_grade(settings, pq_context(core::HdrMode::Off));
   REQUIRE(off);
@@ -70,7 +70,7 @@ TEST_CASE("le mode SDR sur une sortie HDR10 est gradé au blanc papier") {
   CHECK(decide_grade(settings, hdr_source)->mode == GradeMode::Neutral);
 }
 
-TEST_CASE("le grade reste neutre hors de ses conditions") {
+TEST_CASE("the grade stays neutral outside its conditions") {
   GradeSettings settings;
   auto context = pq_context(core::HdrMode::Native);
   context.enabled = false;
@@ -79,14 +79,14 @@ TEST_CASE("le grade reste neutre hors de ses conditions") {
   CHECK(decide_grade(settings, pq_context(core::HdrMode::Native))->mode == GradeMode::Neutral);
 }
 
-TEST_CASE("une source HDR n'est pas gradée") {
+TEST_CASE("an HDR source is not graded") {
   GradeSettings settings;
   auto context = pq_context(core::HdrMode::Native);
   context.source_hdr = true;
   CHECK(decide_grade(settings, context)->mode == GradeMode::Neutral);
 }
 
-TEST_CASE("le peps de la passe anime et la lumière de la scène") {
+TEST_CASE("the pep of the anime pass and the scene's light") {
   GradeSettings settings;
   settings.anime_contrast = 150;
   settings.anime_saturation = 80;
@@ -105,7 +105,7 @@ TEST_CASE("le peps de la passe anime et la lumière de la scène") {
   CHECK(plain->params.an_lift == kAnimeLift);
 }
 
-TEST_CASE("un réglage hors plage est refusé en nommant le champ") {
+TEST_CASE("an out-of-range setting is refused, naming the field") {
   GradeSettings settings;
   settings.black_lo = 51.0;
   auto refused = decide_grade(settings, pq_context(core::HdrMode::Native));
@@ -118,7 +118,7 @@ TEST_CASE("un réglage hors plage est refusé en nommant le champ") {
   CHECK_FALSE(decide_grade(GradeSettings{}, pq_context(core::HdrMode::Native, 99.0)));
 }
 
-TEST_CASE("un curseur float poussé à sa borne garde le grade") {
+TEST_CASE("a float slider pushed to its bound keeps the grade") {
   // 0.8f read back as a double is 0.800000012: at the end of the Deep blacks slider, the whole grade was
   // refused.
   GradeSettings settings;
@@ -129,7 +129,7 @@ TEST_CASE("un curseur float poussé à sa borne garde le grade") {
   CHECK_FALSE(check_grade_settings(settings));
 }
 
-TEST_CASE("vrai noir : seuils tirés de la rampe mesurée") {
+TEST_CASE("true black: thresholds drawn from the measured ramp") {
   // Source black lifted to 0.02 nit, then one step every 0.01 nit.
   std::vector<double> ramp(kBlackRampSteps);
   for (std::size_t k = 0; k < ramp.size(); ++k) ramp[k] = 0.02 + 0.01 * static_cast<double>(k);
@@ -145,7 +145,7 @@ TEST_CASE("vrai noir : seuils tirés de la rampe mesurée") {
   CHECK_FALSE(black_thresholds(std::vector<double>{0.1}, 2.0));
 }
 
-TEST_CASE("sortie SDR de l'anime : surfaces au blanc SDR, marge des éclats du plan, vrai noir gardé",
+TEST_CASE("anime SDR output: surfaces at SDR white, headroom for the shot's highlights, true black kept",
           "[render]") {
   GradeParams p;
   p.peak = 800.0;
@@ -183,7 +183,7 @@ TEST_CASE("sortie SDR de l'anime : surfaces au blanc SDR, marge des éclats du p
 // In SDR output, the per-shot exposure was canceled by tm_white, which followed an_lift. Decision: stable
 // surfaces, per-shot exposure removed. A surface comes out at the same level of SDR white in a dark or bright
 // shot; only the highlight margin (tm_top) follows the shot.
-TEST_CASE("sortie SDR de l'anime : les surfaces ne bougent pas d'un plan à l'autre (C41-01)", "[render]") {
+TEST_CASE("anime SDR output: surfaces do not move from one shot to the next (C41-01)", "[render]") {
   const auto sdr_anime = [](double apl) {
     GradeSettings s;
     s.scene_light = SceneLight{.apl_nits = apl, .lit = 0.1};

@@ -53,9 +53,9 @@ std::vector<Case> all_cases() {
 }
 
 void check_ingest(Rig& rig, const Case& c, Precision precision, int w, int h) {
-  INFO("format " << static_cast<int>(c.format) << ", matrice " << static_cast<int>(c.color.matrix)
-                 << ", plage " << static_cast<int>(c.color.range) << ", siting "
-                 << static_cast<int>(c.color.siting) << ", filtre " << static_cast<int>(c.filter) << ", " << w
+  INFO("format " << static_cast<int>(c.format) << ", matrix " << static_cast<int>(c.color.matrix)
+                 << ", range " << static_cast<int>(c.color.range) << ", siting "
+                 << static_cast<int>(c.color.siting) << ", filter " << static_cast<int>(c.filter) << ", " << w
                  << "x" << h);
   const k::YuvImage image = synthetic_yuv(c.format, w, h, static_cast<std::uint32_t>(w * 31 + h));
   const auto want = k::ref::yuv_to_rgb(image, ref_color(c.color), c.filter);
@@ -76,9 +76,9 @@ k::YuvImage reference_output(const k::RgbImage& rgb, const Case& c) {
 }
 
 void check_output(Rig& rig, const Case& c, Precision precision, int w, int h) {
-  INFO("format " << static_cast<int>(c.format) << ", matrice " << static_cast<int>(c.color.matrix)
-                 << ", plage " << static_cast<int>(c.color.range) << ", siting "
-                 << static_cast<int>(c.color.siting) << ", filtre " << static_cast<int>(c.filter) << ", " << w
+  INFO("format " << static_cast<int>(c.format) << ", matrix " << static_cast<int>(c.color.matrix)
+                 << ", range " << static_cast<int>(c.color.range) << ", siting "
+                 << static_cast<int>(c.color.siting) << ", filter " << static_cast<int>(c.filter) << ", " << w
                  << "x" << h);
   const k::RgbImage rgb = as_stored(synthetic_rgb(w, h, static_cast<std::uint32_t>(w + 7 * h)), precision);
   const k::YuvImage want = reference_output(rgb, c);
@@ -121,7 +121,7 @@ TEST_CASE("ingestion: six formats, three matrices, two ranges, in float", "[vk_c
   for (const Case& c : all_cases()) check_ingest(rig, c, Precision::F32, 22, 14);
 }
 
-TEST_CASE("ingestion : tenseur float16", "[vk_compute][color]") {
+TEST_CASE("ingestion: float16 tensor", "[vk_compute][color]") {
   Rig rig = make_rig();
   require_f16(rig);
   const std::vector<Case> cases = all_cases();
@@ -151,19 +151,19 @@ TEST_CASE("YUV output: six formats, exact luma, chroma within one code", "[vk_co
                2, 2);
 }
 
-TEST_CASE("sortie YUV : tenseur float16", "[vk_compute][color]") {
+TEST_CASE("YUV output: float16 tensor", "[vk_compute][color]") {
   Rig rig = make_rig();
   require_f16(rig);
   const std::vector<Case> cases = all_cases();
   for (std::size_t i = 1; i < cases.size(); i += 5) check_output(rig, cases[i], Precision::F16, 18, 10);
 }
 
-TEST_CASE("sortie RGBA16 : codes exacts, tenseur float", "[vk_compute][color]") {
+TEST_CASE("RGBA16 output: exact codes, float tensor", "[vk_compute][color]") {
   Rig rig = make_rig();
   check_rgba16(rig, Precision::F32);
 }
 
-TEST_CASE("sortie RGBA16 : codes exacts, tenseur float16", "[vk_compute][color]") {
+TEST_CASE("RGBA16 output: exact codes, float16 tensor", "[vk_compute][color]") {
   Rig rig = make_rig();
   require_f16(rig);
   check_rgba16(rig, Precision::F16);

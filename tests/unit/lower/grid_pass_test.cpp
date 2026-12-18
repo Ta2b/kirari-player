@@ -99,7 +99,7 @@ DataType type_of(const Graph& graph, std::string_view name) {
 
 }  // namespace
 
-TEST_CASE("passes : la grille float16 d'un GridSample passe en float", "[lower][passes][grid]") {
+TEST_CASE("passes: the float16 grid of a GridSample goes to float", "[lower][passes][grid]") {
   Graph graph = build(drba_warp(false));
   // As is, the float16 sum lands the warp more than a tenth of a pixel away from the flow.
   CHECK(worst_position_error(graph) > 0.1F);
@@ -120,7 +120,7 @@ TEST_CASE("passes : la grille float16 d'un GridSample passe en float", "[lower][
   CHECK(count_ops(graph, OpKind::Cast) == 2);
 }
 
-TEST_CASE("passes : une grille déjà en float n'est pas touchée", "[lower][passes][grid]") {
+TEST_CASE("passes: a grid already in float is not touched", "[lower][passes][grid]") {
   Graph graph = build(drba_warp(true));
   const float before = worst_position_error(graph);
   CHECK(before < 2e-3F);
@@ -128,7 +128,7 @@ TEST_CASE("passes : une grille déjà en float n'est pas touchée", "[lower][pas
   CHECK(worst_position_error(graph) == before);
 }
 
-TEST_CASE("passes : la grille n'entraîne ni le flot ni l'image en float", "[lower][passes][grid]") {
+TEST_CASE("passes: the grid takes neither the flow nor the frame to float", "[lower][passes][grid]") {
   // The flow comes from a float16 Mul (flow × scale): it is not the flow × step product of the sum, the pass
   // stops at it. GridSample's float16 image is not its grid.
   std::vector<float> base(static_cast<std::size_t>(4) * 4 * 2, 0.0F);
@@ -155,7 +155,7 @@ TEST_CASE("passes : la grille n'entraîne ni le flot ni l'image en float", "[low
 
 // The grid moved to float does not make the graph unexecutable (ONNX: image and grid each have their own
 // type). The promoted graph passes shape inference and the interpreter.
-TEST_CASE("passes : promote_grid_chains laisse un graphe exécutable", "[lower][passes][grid]") {
+TEST_CASE("passes: promote_grid_chains leaves a runnable graph", "[lower][passes][grid]") {
   ModelBuilder m;
   m.input("x", {1, 3, 6, 8}, onnx::kFloat16).input("flow", {1, 2, 6, 8}, onnx::kFloat16);
   m.weight("base32", {1, 2, 6, 8}, sequence(96, -1.0F, 1.0F, 1))

@@ -49,7 +49,7 @@ Pair synthetic_pair(int w, int h, int fw, int fh, k::Window area, Precision p) {
 }
 
 void check_warp(Rig& rig, const Pair& pair, float t, Precision p) {
-  INFO("t = " << t << ", précision " << static_cast<int>(p));
+  INFO("t = " << t << ", precision " << static_cast<int>(p));
   const auto want = t == 0.5F ? k::ref::warp_blend(pair.a, pair.b, pair.motion)
                               : k::ref::warp_blend_at(pair.a, pair.b, pair.motion, t);
   REQUIRE(want);
@@ -69,7 +69,7 @@ void check_warp(Rig& rig, const Pair& pair, float t, Precision p) {
 // Keep poses (warp_blend_poses): the instant of each pixel follows the motion of the previous pair. previous
 // null: the previous pair was held.
 void check_poses(Rig& rig, const Pair& pair, const k::ref::Motion* previous, float t, Precision p) {
-  INFO("poses, t = " << t << ", précédente " << (previous ? "présente" : "tenue") << ", précision "
+  INFO("poses, t = " << t << ", previous " << (previous ? "present" : "held") << ", precision "
                      << static_cast<int>(p));
   const auto want = k::ref::warp_blend_poses(pair.a, pair.b, pair.motion, previous, t);
   REQUIRE(want);
@@ -154,7 +154,7 @@ TEST_CASE("warp: frames read in Catmull-Rom (warp_blend, CUBIC), in float and in
   check_warp(rig, half, 0.5F, Precision::F16);
 }
 
-TEST_CASE("warp : tenseurs float16", "[vk_compute][warp]") {
+TEST_CASE("warp: float16 tensors", "[vk_compute][warp]") {
   Rig rig = make_rig();
   require_f16(rig);
   const Pair pair =

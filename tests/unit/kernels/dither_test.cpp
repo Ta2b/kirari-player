@@ -36,7 +36,7 @@ static_assert(bayer8(8, 0) == bayer8(0, 0) && bayer8(3, 13) == bayer8(3, 5));
 
 }  // namespace
 
-TEST_CASE("tramage : matrice de Bayer d'ordre 8 et ses seuils", "[color][dither]") {
+TEST_CASE("dither: order-8 Bayer matrix and its thresholds", "[color][dither]") {
   for (int x = 0; x < 8; ++x) CHECK(bayer8(x, 0) == kFirstRow[static_cast<std::size_t>(x)]);
   float sum = 0.0F;
   for (int y = 0; y < 8; ++y) {
@@ -50,7 +50,7 @@ TEST_CASE("tramage : matrice de Bayer d'ordre 8 et ses seuils", "[color][dither]
   CHECK(sum == 32.0F);  // moyenne 1/2
 }
 
-TEST_CASE("tramage : quantification au seuil, bornes et NaN", "[color][dither]") {
+TEST_CASE("dither: quantization at the threshold, bounds and NaN", "[color][dither]") {
   // Threshold 1/2: round to nearest, ties up (quantize goes to even).
   CHECK(quantize_dithered(100.4F, Format::Nv12, 0.5F) == 100);
   CHECK(quantize_dithered(100.5F, Format::Nv12, 0.5F) == 101);
@@ -68,7 +68,7 @@ TEST_CASE("tramage : quantification au seuil, bornes et NaN", "[color][dither]")
   CHECK(quantize_dithered(64.0F * 500.3F, Format::P010, 0.75F) == 501 * 64);
 }
 
-TEST_CASE("tramage : un aplat garde son niveau moyen, codes voisins seulement", "[color][dither]") {
+TEST_CASE("dither: a flat area keeps its mean level, neighbouring codes only", "[color][dither]") {
   const Format format = GENERATE(Format::Nv12, Format::P010);
   const float gray = GENERATE(0.1F, 0.3137F, 0.5F, 0.777F);
   RgbImage image(16, 16, gray);
@@ -94,7 +94,7 @@ TEST_CASE("tramage : un aplat garde son niveau moyen, codes voisins seulement", 
   }
 }
 
-TEST_CASE("tramage : sans tramage, la sortie reste celle de quantize", "[color][dither]") {
+TEST_CASE("dither: without dithering, the output stays that of quantize", "[color][dither]") {
   RgbImage image(8, 4, 0.0F);
   for (int y = 0; y < 4; ++y) {
     for (int x = 0; x < 8; ++x) {

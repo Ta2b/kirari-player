@@ -58,7 +58,7 @@ std::filesystem::path write(const std::string& name, const Bytes& segment_payloa
 
 }  // namespace
 
-TEST_CASE("Chapitres Matroska : édition simple, ordonnée, liée (A14-03)", "[media][chapters]") {
+TEST_CASE("Matroska chapters: simple, ordered, linked edition (A14-03)", "[media][chapters]") {
   CHECK(read_chapter_layout(write("kirari-chap-plain.mkv", chapters(false, false))).plain());
   const auto ordered = read_chapter_layout(write("kirari-chap-ordered.mkv", chapters(true, false)));
   CHECK(ordered.ordered);
@@ -68,7 +68,7 @@ TEST_CASE("Chapitres Matroska : édition simple, ordonnée, liée (A14-03)", "[m
   CHECK(linked.linked);
 }
 
-TEST_CASE("Chapitres Matroska : trouvés par le SeekHead après un premier Cluster", "[media][chapters]") {
+TEST_CASE("Matroska chapters: found through the SeekHead after a first Cluster", "[media][chapters]") {
   // SeekHead (fixed size), Cluster, then Chapters: the SeekHead's position is relative to the segment.
   const Bytes cluster = element({0x1F, 0x43, 0xB6, 0x75}, Bytes(64, 0));
   const auto seek_head = [&](std::uint64_t position) {
@@ -86,7 +86,7 @@ TEST_CASE("Chapitres Matroska : trouvés par le SeekHead après un premier Clust
   CHECK_FALSE(layout.ordered);
 }
 
-TEST_CASE("Chapitres Matroska : autre format ou fichier tronqué, disposition simple", "[media][chapters]") {
+TEST_CASE("Matroska chapters: other format or truncated file, simple layout", "[media][chapters]") {
   CHECK(read_chapter_layout(kirari::test::scratch_root() / "kirari-chap-absent.mkv").plain());
   const std::filesystem::path text = kirari::test::scratch_root() / "kirari-chap-text.mkv";
   std::ofstream(text) << "pas du Matroska";
@@ -130,8 +130,7 @@ Bytes edition(bool ordered, bool by_default, std::initializer_list<Bytes> atoms)
 
 }  // namespace
 
-TEST_CASE("Chapitres Matroska : les parties de l'édition ordonnée jouée, dans son ordre",
-          "[media][chapters]") {
+TEST_CASE("Matroska chapters: the parts of the played ordered edition, in its order", "[media][chapters]") {
   // The first edition, simple, is not the default one; the second, ordered, is. Its disabled chapter and its
   // linked credits are not parts of this file.
   const Bytes both = element(
@@ -176,7 +175,7 @@ class MemorySource final : public kirari::media::ByteSource {
 
 }  // namespace
 
-TEST_CASE("Chapitres Matroska : lus par une source d'octets (C14-09)", "[media][chapters]") {
+TEST_CASE("Matroska chapters: read through a byte source (C14-09)", "[media][chapters]") {
   const Bytes segment = chapters(true, true);
   MemorySource source(
       join({element({0x1A, 0x45, 0xDF, 0xA3}, {}), element({0x18, 0x53, 0x80, 0x67}, segment)}));
@@ -187,7 +186,7 @@ TEST_CASE("Chapitres Matroska : lus par une source d'octets (C14-09)", "[media][
   CHECK(read_chapter_layout(empty).plain());
 }
 
-TEST_CASE("Chapitres Matroska : une édition ordonnée joue les chapitres imbriqués d'un parent",
+TEST_CASE("Matroska chapters: an ordered edition plays the nested chapters of a parent",
           "[media][chapters]") {
   // RFC 9559, 20.2.4: a parent's end does not count, its nested chapters are the parts played, in their
   // order; a disabled parent takes its own out.

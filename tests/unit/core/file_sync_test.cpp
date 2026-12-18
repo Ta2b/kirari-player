@@ -42,7 +42,7 @@ int entries(const fs::path& dir) {
 
 }  // namespace
 
-TEST_CASE("Écriture atomique : le nouveau contenu remplace l'ancien, sans temporaire laissé", "[core]") {
+TEST_CASE("Atomic write: the new content replaces the old, without a temporary left", "[core]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-atomic";
   fs::remove_all(dir);
   const fs::path file = dir / "sous" / "play.toml";
@@ -53,7 +53,7 @@ TEST_CASE("Écriture atomique : le nouveau contenu remplace l'ancien, sans tempo
   fs::remove_all(dir);
 }
 
-TEST_CASE("Écriture atomique : un refus est rendu et le temporaire retiré", "[core]") {
+TEST_CASE("Atomic write: a refusal is returned and the temporary removed", "[core]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-refused";
   fs::remove_all(dir);
   // The destination is a non-empty directory: the rename is refused, on every system.
@@ -66,7 +66,7 @@ TEST_CASE("Écriture atomique : un refus est rendu et le temporaire retiré", "[
 }
 
 #ifdef __linux__
-TEST_CASE("Écriture atomique : un fichier qu'on ne sait pas vider n'est pas une erreur (B20-01)", "[core]") {
+TEST_CASE("Atomic write: a file that cannot be flushed is not an error (B20-01)", "[core]") {
   // fsync on a special file returns EINVAL, as on some FUSE file systems.
   CHECK_FALSE(kirari::core::sync_file("/dev/null"));
   CHECK(kirari::core::sync_file("/chemin/absent") == std::errc::no_such_file_or_directory);
@@ -74,10 +74,8 @@ TEST_CASE("Écriture atomique : un fichier qu'on ne sait pas vider n'est pas une
 #endif
 
 #ifdef _WIN32
-TEST_CASE(
-    "Écriture atomique : une destination tenue sans partage de suppression est remplacée après sa "
-    "fermeture (A20-01)",
-    "[core]") {
+TEST_CASE("Atomic write: a destination held without delete sharing is replaced after it closes (A20-01)",
+          "[core]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-held";
   fs::remove_all(dir);
   fs::create_directories(dir);
@@ -99,8 +97,7 @@ TEST_CASE(
 }
 #endif
 
-TEST_CASE("Écriture atomique : un lien symbolique reste un lien, le fichier nommé change (A20-08)",
-          "[core]") {
+TEST_CASE("Atomic write: a symbolic link stays a link, the named file changes (A20-08)", "[core]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-symlink";
   fs::remove_all(dir);
   fs::create_directories(dir / "dotfiles");
@@ -108,7 +105,7 @@ TEST_CASE("Écriture atomique : un lien symbolique reste un lien, le fichier nom
   REQUIRE(kirari::core::write_text_atomically(real, "a = 1\n"));
   std::error_code linked;
   fs::create_symlink(fs::path("dotfiles") / "play.toml", dir / "play.toml", linked);
-  if (linked) SKIP("liens symboliques refusés ici : " << linked.message());
+  if (linked) SKIP("symbolic links refused here: " << linked.message());
   REQUIRE(kirari::core::write_text_atomically(dir / "play.toml", "a = 2\n"));
   CHECK(fs::is_symlink(dir / "play.toml"));
   CHECK(read_all(real) == "a = 2\n");
@@ -116,8 +113,7 @@ TEST_CASE("Écriture atomique : un lien symbolique reste un lien, le fichier nom
   fs::remove_all(dir);
 }
 
-TEST_CASE("Écriture atomique : les temporaires abandonnés depuis plus d'une heure sont retirés (A20-08)",
-          "[core]") {
+TEST_CASE("Atomic write: temporaries abandoned for more than an hour are removed (A20-08)", "[core]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-orphans";
   fs::remove_all(dir);
   fs::create_directories(dir);

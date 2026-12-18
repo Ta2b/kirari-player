@@ -83,10 +83,10 @@ void tfix_parity(const std::string& file, const std::string& strength) {
   if (!fs::is_regular_file(onnx)) SKIP("TemporalFix model missing: " << onnx.string());
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   for (const bool half : {false, true}) {
-    INFO("demi-taille : " << half);
+    INFO("half size: " << half);
     const kernels::RgbImage reference = tfix_side(Side::VulkanReference, onnx, half);
     const kernels::RgbImage cuda = tfix_side(Side::Cuda, onnx, half);
-    judge(std::format("temporalfix_{}.{}", strength, half ? "demi" : "entier"), reference, cuda);
+    judge(std::format("temporalfix_{}.{}", strength, half ? "half" : "full"), reference, cuda);
   }
 }
 

@@ -33,8 +33,7 @@ Packet at(int track, std::int64_t pts_us) {
 
 }  // namespace
 
-TEST_CASE("PacketReserve : un puits libre reçoit directement, l'époque posée à la livraison",
-          "[media][packet]") {
+TEST_CASE("PacketReserve: a free sink receives directly, the epoch set at delivery", "[media][packet]") {
   Gate audio;
   audio.room = 1;
   const std::array<PacketSink*, 1> sinks{&audio};
@@ -45,7 +44,7 @@ TEST_CASE("PacketReserve : un puits libre reçoit directement, l'époque posée 
   CHECK(audio.got[0].epoch == 3);
 }
 
-TEST_CASE("PacketReserve : chaque piste garde son ordre, sans attendre les autres", "[media][packet]") {
+TEST_CASE("PacketReserve: each track keeps its order, without waiting for the others", "[media][packet]") {
   Gate audio;
   Gate subs;
   const std::array<PacketSink*, 2> sinks{&audio, &subs};
@@ -73,7 +72,7 @@ TEST_CASE("PacketReserve : chaque piste garde son ordre, sans attendre les autre
   CHECK(audio.got[1].epoch == 2);
 }
 
-TEST_CASE("PacketReserve : au-delà du plafond, refus PacketBacklog et réserve vidée", "[media][packet]") {
+TEST_CASE("PacketReserve: beyond the ceiling, PacketBacklog refusal and reserve emptied", "[media][packet]") {
   Gate audio;
   const std::array<PacketSink*, 1> sinks{&audio};
   PacketReserve reserve(sinks, 3 * kPacketOverhead);
@@ -88,7 +87,7 @@ TEST_CASE("PacketReserve : au-delà du plafond, refus PacketBacklog et réserve 
   CHECK(audio.got.empty());
 }
 
-TEST_CASE("PacketReserve : clear oublie l'ancienne position", "[media][packet]") {
+TEST_CASE("PacketReserve: clear forgets the old position", "[media][packet]") {
   Gate audio;
   const std::array<PacketSink*, 1> sinks{&audio};
   PacketReserve reserve(sinks, 16 * kPacketOverhead);

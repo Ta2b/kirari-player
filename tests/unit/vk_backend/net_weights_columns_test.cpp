@@ -164,7 +164,7 @@ TEST_CASE("Network: coopmat weights in columns, same values at the indices the k
 TEST_CASE("Network: cN_wino and gate weights in columns, same values at the kernel's indices",
           "[vk_backend][conv][weights_columns]") {
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
-    INFO(c << " canaux");
+    INFO(c << " channels");
     const kirari::lower::Tensor w = random_weights(c, c, 3, c);
     const std::vector<std::byte> rows = vk::net::detail::cn_wino_weights(w);
     const std::vector<std::byte> cols = vk::net::detail::cn_wino_weights(w, true);
@@ -203,7 +203,7 @@ TEST_CASE("Network: column weights lowered only under a trial", "[vk_backend][co
       if (!is_matrix(option) || !std::ranges::contains(rows_options, option)) continue;
       std::string tuning;
       for (const std::uint32_t t : option.tuning) tuning += " " + std::to_string(t);
-      INFO("node " << node << " : " << option.variant << tuning);
+      INFO("node " << node << ": " << option.variant << tuning);
       std::vector<vk::net::KernelChoice> choices =
           require_value(vk::net::default_choices(graph, rdna3_target(false)));
       choices[node] = option;
@@ -239,7 +239,7 @@ TEST_CASE("Network: column weights lowered only under a trial", "[vk_backend][co
 TEST_CASE("Network: cN_wino without the tunings that spill on RDNA 3",
           "[vk_backend][conv][weights_columns]") {
   for (const auto& [c, kept] : {std::pair<std::uint32_t, std::size_t>{64, 4}, {48, 2}, {32, 4}, {16, 2}}) {
-    INFO(c << " canaux");
+    INFO(c << " channels");
     const kirari::lower::Graph graph = build(matrix_model(c));
     vk::net::Target wide = rdna3_target(false);
     vk::net::Target packed = wide;
@@ -267,12 +267,11 @@ TEST_CASE("Network: column weights, output identical to the bit on the device",
           "[vk_backend][net][conv][weights_columns]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
-    WARN("no cooperative matrices on " << rig.context->caps().device_name
-                                       << " : poids en colonnes non exécutés ici");
+    WARN("no cooperative matrices on " << rig.context->caps().device_name << ": column weights not run here");
     return;
   }
   for (const std::int64_t c : {48, 64}) {
-    INFO(c << " canaux");
+    INFO(c << " channels");
     const kirari::lower::Graph graph = build(matrix_model(c));
     const std::vector<kirari::lower::NamedValue> inputs{
         {"x", test_values(kirari::lower::DataType::F16, {1, 16, 13, 37}, 41)}};
@@ -288,7 +287,7 @@ TEST_CASE("Network: column weights, output identical to the bit on the device",
         choices[k] = option;
         std::string tuning;
         for (const std::uint32_t t : option.tuning) tuning += " " + std::to_string(t);
-        INFO("node " << k << " : " << option.variant << tuning);
+        INFO("node " << k << ": " << option.variant << tuning);
         rig.target = rows;
         const auto a = run_on_device(rig, graph, inputs, choices);
         rig.target = cols;

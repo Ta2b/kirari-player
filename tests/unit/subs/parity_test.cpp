@@ -107,7 +107,7 @@ struct Parity {
 
 }  // namespace
 
-TEST_CASE("Parité libass : chaque événement du script de référence, pixel pour pixel", "[parity]") {
+TEST_CASE("libass parity: each event of the reference script, pixel for pixel", "[parity]") {
   Parity parity;
   const RenderTarget target{.width = kirari::subs::test::kScriptWidth,
                             .height = kirari::subs::test::kScriptHeight};
@@ -118,7 +118,7 @@ TEST_CASE("Parité libass : chaque événement du script de référence, pixel p
   }
 }
 
-TEST_CASE("Parité libass : sortie agrandie, vidéo source plus petite, changement de cible", "[parity]") {
+TEST_CASE("libass parity: enlarged output, smaller source video, change of target", "[parity]") {
   Parity parity;
   const RenderTarget small{.width = 640, .height = 360, .video_width = 640, .video_height = 360};
   const RenderTarget large{.width = 1920, .height = 1080, .video_width = 640, .video_height = 360};

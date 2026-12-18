@@ -128,7 +128,7 @@ std::vector<std::int64_t> declared_dims(std::span<const std::byte> model, std::u
 
 const std::vector<NamedDim> kSize{{"H", 192}, {"W", 256}, {"H/2", 96}, {"W/2", 128}};
 
-TEST_CASE("Les dimensions nommées prennent leur valeur, le reste du modèle est recopié", "[onnx][onnx]") {
+TEST_CASE("The named dimensions take their value, the rest of the model is copied", "[onnx][onnx]") {
   const Bytes original = model();
   const auto fixed = with_fixed_dims(original, kSize);
   REQUIRE(fixed);
@@ -147,7 +147,7 @@ TEST_CASE("Les dimensions nommées prennent leur valeur, le reste du modèle est
   CHECK(scan_onnx(original)->inputs[0].dims == std::vector<std::int64_t>{1, 6, -1, -1});
 }
 
-TEST_CASE("Une entrée ou une sortie qui garde un nom sans valeur est refusée", "[onnx][onnx]") {
+TEST_CASE("An input or output that keeps a name without a value is refused", "[onnx][onnx]") {
   const std::vector<NamedDim> partial{{"H", 192}, {"W", 256}};
   const auto fixed = with_fixed_dims(model(), partial);
   REQUIRE_FALSE(fixed);

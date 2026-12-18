@@ -55,7 +55,7 @@ std::uint16_t random_code(std::mt19937& rng, Format f) {
 
 }  // namespace
 
-TEST_CASE("couleur : échelles du conteneur identiques à make_csp du moteur", "[color]") {
+TEST_CASE("color: container scales identical to the engine's make_csp", "[color]") {
   // make_csp(format, matrix, range) of the original engine, read for each of its formats.
   const auto same = [](YuvScale s, YuvScale want) {
     CHECK(s.yoff == want.yoff);
@@ -76,7 +76,7 @@ TEST_CASE("couleur : échelles du conteneur identiques à make_csp du moteur", "
   same(yuv_scale(Format::Yuv420p, Range::Limited), yuv_scale(Format::Nv12, Range::Limited));
 }
 
-TEST_CASE("couleur : quantification exacte de kernels.cu, égalités au pair", "[color]") {
+TEST_CASE("color: exact quantization of kernels.cu, ties to even", "[color]") {
   // P010: true 10 bits then shift, qdiv 64 and qmax 1023.
   CHECK(quantizer(Format::P010).qdiv == 64.0F);
   CHECK(quantizer(Format::P010).qmax == 1023.0F);
@@ -94,7 +94,7 @@ TEST_CASE("couleur : quantification exacte de kernels.cu, égalités au pair", "
   CHECK(quantize(1022.5F, Format::Yuv420p10) == 1022);
 }
 
-TEST_CASE("couleur : blanc, noir et gris 18 % en BT.709 limité", "[color]") {
+TEST_CASE("color: white, black and 18% gray in limited BT.709", "[color]") {
   // 4:4:4: exact. 4:2:0: the chroma's float weights sum to 1 within 1e-7.
   const Rgb white = decode({235 * 256, 128 * 256, 128 * 256}, Format::Yuv444p16, Matrix::Bt709);
   CHECK(white.r == 1.0F);
@@ -117,7 +117,7 @@ TEST_CASE("couleur : blanc, noir et gris 18 % en BT.709 limité", "[color]") {
   check_code(encode({0, 0, 0}, Format::Yuv444p16, Matrix::Bt709, Range::Full), {0, 32768, 32768});
 }
 
-TEST_CASE("couleur : primaires connues des trois matrices", "[color]") {
+TEST_CASE("color: known primaries of the three matrices", "[color]") {
   // BT.709 8 bits: red (63, 102, 240), green (173, 42, 26), blue (32, 240, 118).
   check_code(encode({1, 0, 0}, Format::Nv12, Matrix::Bt709), {63, 102, 240});
   check_code(encode({0, 1, 0}, Format::Nv12, Matrix::Bt709), {173, 42, 26});
@@ -137,7 +137,7 @@ TEST_CASE("couleur : primaires connues des trois matrices", "[color]") {
   CHECK_THAT(red.b, WithinAbs(0.0, 0.01));
 }
 
-TEST_CASE("couleur : ingestion NV12 calculée à la main, Spline36 en siting gauche", "[color][parity]") {
+TEST_CASE("color: NV12 ingestion computed by hand, Spline36 in left siting", "[color][parity]") {
   // 4 × 2, chroma 2 × 1: Cb = (100, 200), neutral Cr, Y = 126. Horizontal weights of compute_filter (pos = (x
   // + 0.5) / 2 + 0.25, 6 taps, mirror):
   //   x = 0: (0, 0, 1, 0, 0, 0) on c0 → 100; x = 2: likewise on c1 → 200;
@@ -162,7 +162,7 @@ TEST_CASE("couleur : ingestion NV12 calculée à la main, Spline36 en siting gau
   CHECK(rgb->planes[2].at(3, 0) > 1.0F);  // out of gamut, passed as is to the network
 }
 
-TEST_CASE("couleur : sortie NV12 calculée à la main, Spline36 en siting gauche", "[color][parity]") {
+TEST_CASE("color: NV12 output computed by hand, Spline36 in left siting", "[color][parity]") {
   // 4 × 2, B = (1, 0, 0, 0) on each row, R = G = 0: Y = kb B, Cb = B / 2, Cr = −kb B / 1.5748. Horizontal
   // reduction (k_h_f32): pos = 2i + 0.5, 12 taps of step 1/2, Spline36 weights at half-integers normalized by
   // 2, mirror over 4 columns:
@@ -182,7 +182,7 @@ TEST_CASE("couleur : sortie NV12 calculée à la main, Spline36 en siting gauche
   CHECK(yuv->v.data == std::vector<std::uint16_t>{120, 129});
 }
 
-TEST_CASE("couleur : le siting déplace la chroma comme dans zimg", "[color]") {
+TEST_CASE("color: siting moves the chroma as in zimg", "[color]") {
   // Center: zero offset, luma 0 falls between two samples and no longer copies c0.
   YuvImage frame(Format::Nv12, 8, 8, 126, 128, 128);
   for (int y = 0; y < 4; ++y) {
@@ -206,7 +206,7 @@ TEST_CASE("couleur : le siting déplace la chroma comme dans zimg", "[color]") {
   CHECK(chroma_shift_down(Siting::Left).x == -0.5);
 }
 
-TEST_CASE("couleur : aller-retour 4:4:4 exact, toutes profondeurs et plages", "[color][roundtrip]") {
+TEST_CASE("color: exact 4:4:4 round trip, all depths and ranges", "[color][roundtrip]") {
   const Matrix matrix = GENERATE(Matrix::Bt601, Matrix::Bt709, Matrix::Bt2020Ncl);
   const Range range = GENERATE(Range::Limited, Range::Full);
   std::mt19937 rng(7);
@@ -223,7 +223,7 @@ TEST_CASE("couleur : aller-retour 4:4:4 exact, toutes profondeurs et plages", "[
   static_assert(tolerance::kRoundTrip == 0);
 }
 
-TEST_CASE("couleur : aller-retour 4:2:0 exact en luma, et en chroma uniforme", "[color][roundtrip]") {
+TEST_CASE("color: exact 4:2:0 round trip in luma, and in uniform chroma", "[color][roundtrip]") {
   const Format format =
       GENERATE(Format::Nv12, Format::P010, Format::P016, Format::Yuv420p, Format::Yuv420p10);
   const Siting siting = GENERATE(Siting::Left, Siting::Center, Siting::TopLeft);
@@ -238,7 +238,7 @@ TEST_CASE("couleur : aller-retour 4:2:0 exact en luma, et en chroma uniforme", "
   CHECK(*back == frame);
 }
 
-TEST_CASE("couleur : RGBA16 UNORM, clamp puis arrondi", "[color]") {
+TEST_CASE("color: RGBA16 UNORM, clamp then round", "[color]") {
   CHECK(unorm16(0.0F) == 0);
   CHECK(unorm16(1.0F) == 65535);
   CHECK(unorm16(0.5F) == 32768);  // 32767.5 + 0.5 truncated
@@ -267,7 +267,7 @@ TEST_CASE("color: missing tags, the vf_animejanai.c rules", "[color]") {
   CHECK(kOutputSiting == Siting::Left);
 }
 
-TEST_CASE("couleur : une image hors contrat est refusée", "[color]") {
+TEST_CASE("color: a frame outside the contract is refused", "[color]") {
   YuvImage p010(Format::P010, 4, 4, 4096, 32768, 32768);
   p010.y.at(0, 0) = 4097;  // bits bas non nuls
   CHECK(ref::check_yuv(p010).error().code == ErrorCode::SampleOutOfRange);
@@ -282,7 +282,7 @@ TEST_CASE("couleur : une image hors contrat est refusée", "[color]") {
   CHECK(ref::rgb_to_yuv(RgbImage(6, 3), Format::Nv12, {}).error().code == ErrorCode::OddDimension);
 }
 
-TEST_CASE("couleur : un plan qui ment sur sa taille est refusé, jamais lu", "[color]") {
+TEST_CASE("color: a plane that lies about its size is refused, never read", "[color]") {
   // The fields are public: dimensions without the data that goes with them.
   YuvImage frame(Format::Nv12, 8, 4, 16, 128, 128);
   frame.y.data.resize(10);

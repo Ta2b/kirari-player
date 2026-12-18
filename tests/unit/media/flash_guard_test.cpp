@@ -26,7 +26,7 @@ bool limited_at(double hz) {
 
 }  // namespace
 
-TEST_CASE("flashs : plafond au-delà de trois par seconde (BT.1702-2, P3.51)", "[flash_guard]") {
+TEST_CASE("flashes: ceiling beyond three per second (BT.1702-2, P3.51)", "[flash_guard]") {
   CHECK_FALSE(limited_at(3.0));
   CHECK(limited_at(6.0));
   CHECK(limited_at(10.0));
@@ -58,7 +58,7 @@ std::optional<std::int64_t> first_limit(FlashGuard& guard, int lit, float low, f
 
 }  // namespace
 
-TEST_CASE("flashs : un quart de l'écran (BT.1702, IRIS)", "[flash_guard]") {
+TEST_CASE("flashes: a quarter of the screen (BT.1702, IRIS)", "[flash_guard]") {
   // A quarter of the screen from black to white, four times per second: the average moves by 50 cd/m².
   FlashGuard quarter;
   CHECK(first_limit(quarter, 4, 0.0F, 203.0F, 4.0));
@@ -92,7 +92,7 @@ bool cells_flash(const std::vector<std::pair<int, int>>& lit) {
 
 }  // namespace
 
-TEST_CASE("flashs : un objet clair qui bouge n'est pas un flash", "[flash_guard]") {
+TEST_CASE("flashes: a bright moving object is not a flash", "[flash_guard]") {
   // A quarter of the screen only flashes at 36 cells out of 144; a 3 × 3 cell object does not get there, even
   // blinking. The motion of a bright object on a dark background (one cell lights up in front, one goes out
   // behind) passed for a flash under the 10° field rule.
@@ -117,7 +117,7 @@ TEST_CASE("flashs : un objet clair qui bouge n'est pas un flash", "[flash_guard]
   CHECK_FALSE(limited);
 }
 
-TEST_CASE("flashs : le rouge saturé compte à luminance égale (WCAG 2.2, IRIS)", "[flash_guard]") {
+TEST_CASE("flashes: saturated red counts at equal luminance (WCAG 2.2, IRIS)", "[flash_guard]") {
   using kirari::media::red_saturation;
   CHECK(red_saturation(0.9F, 0.05F, 0.05F) == Catch::Approx(0.8F * 320.0F));
   CHECK(red_saturation(0.5F, 0.4F, 0.1F) == 0.0F);  // orange: not saturated
@@ -141,7 +141,7 @@ TEST_CASE("flashs : le rouge saturé compte à luminance égale (WCAG 2.2, IRIS)
   CHECK_FALSE(grey_limited);
 }
 
-TEST_CASE("flashs : une séquence longue sous trois flashs par seconde (BT.1702, IRIS)", "[flash_guard]") {
+TEST_CASE("flashes: a long sequence under three flashes per second (BT.1702, IRIS)", "[flash_guard]") {
   // 2.5 flashes per second (five transitions per second): never more than three in a second, but dangerous
   // past four seconds out of five.
   const auto first_at = [](double seconds) -> std::optional<std::int64_t> {
@@ -160,7 +160,7 @@ TEST_CASE("flashs : une séquence longue sous trois flashs par seconde (BT.1702,
   CHECK(*at <= 5'200'000);
 }
 
-TEST_CASE("flashs : sous 160 cd/m² seulement, comme IRIS (BT.1702)", "[flash_guard]") {
+TEST_CASE("flashes: under 160 cd/m² only, like IRIS (BT.1702)", "[flash_guard]") {
   // The dark image at 160 cd/m² or more: not a flash, whatever the difference (IRIS: 0.8 of white).
   FlashGuard dark;
   CHECK(first_limit(dark, 16, 130.0F, 400.0F, 6.0));
@@ -171,7 +171,7 @@ TEST_CASE("flashs : sous 160 cd/m² seulement, comme IRIS (BT.1702)", "[flash_gu
   CHECK_FALSE(first_limit(faint, 16, 20.0F, 28.0F, 5.0));
 }
 
-TEST_CASE("flashs : la première variation compte, montée ou descente (A42-17)", "[flash_guard]") {
+TEST_CASE("flashes: the first variation counts, rising or falling (A42-17)", "[flash_guard]") {
   // At 4 Hz, one transition every eighth of a second: the seventh at 875 ms, wherever we start (starting on
   // black used to wait 1,000 ms, its first rise not being counted).
   for (const bool starts_high : {false, true}) {
@@ -189,7 +189,7 @@ TEST_CASE("flashs : la première variation compte, montée ou descente (A42-17)"
   CHECK_FALSE(first_limit(slow, 16, 0.0F, 203.0F, 3.0));
 }
 
-TEST_CASE("flashs : une analyse perdue pendant une suite de variations compte (A42-18)", "[flash_guard]") {
+TEST_CASE("flashes: an analysis lost during a run of variations counts (A42-18)", "[flash_guard]") {
   // 3 Hz: six transitions per second, under the threshold. A lost image in the middle can hide two.
   FlashGuard guard;
   bool limited = false;
@@ -207,7 +207,7 @@ TEST_CASE("flashs : une analyse perdue pendant une suite de variations compte (A
   for (int i = 0; i < 60; ++i) CHECK_FALSE(calm.missed(i * std::int64_t{16'667}));
 }
 
-TEST_CASE("flashs : une image fixe ne se plafonne pas quand des analyses manquent", "[flash_guard]") {
+TEST_CASE("flashes: a still frame is not capped when analyses are missing", "[flash_guard]") {
   // The start of a video (black then a fixed test pattern: one transition), then every other analysis lost,
   // as under a loaded GPU. Each lost image used to count as a transition.
   FlashGuard guard;

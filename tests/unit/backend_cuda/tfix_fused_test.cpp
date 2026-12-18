@@ -207,7 +207,7 @@ TEST_CASE("Fused TemporalFix Strong: whole graph, rotating windows and addresses
   if (!fs::is_regular_file(model)) SKIP("TemporalFix Strong model missing: " << core::to_utf8(model));
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   for (const bool half : {true, false}) {
-    INFO("demi-taille : " << half);
+    INFO("half size: " << half);
     run_windows(model, half);
   }
 }

@@ -139,7 +139,7 @@ TEST_CASE("Network: FakeQuantInt8 alone and Conv rounded to INT8, direct kernel 
     for (std::size_t c = 1; c < options.size(); ++c) {
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[k] = options[c];
-      INFO("node " << k << " : " << options[c].variant);
+      INFO("node " << k << ": " << options[c].variant);
       check_graph(rig, graph, inputs, kFp32, choices);
     }
   }
@@ -202,7 +202,7 @@ TEST_CASE("Network: coopmat_int8 variant offered on INT8 tiles and lowered with 
   // On a device that has INT8 tiles: the variant gives what the direct kernel gives on the same input.
   if (!rig.target.matrix_i8) {
     WARN("no INT8 tiles on " << rig.context->caps().device_name
-                             << " : la variante coopmat_int8 n'est pas exécutée ici");
+                             << ": the coopmat_int8 variant is not run here");
     return;
   }
   const std::vector<kirari::lower::NamedValue> inputs{

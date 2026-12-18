@@ -25,7 +25,7 @@ std::string codec_private() {
 
 }  // namespace
 
-TEST_CASE("SubtitleTrack : en-tête ASS puis paquets Matroska, doublons écartés", "[track]") {
+TEST_CASE("SubtitleTrack: ASS header then Matroska packets, duplicates discarded", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::from_header(*library, codec_private());
@@ -43,7 +43,7 @@ TEST_CASE("SubtitleTrack : en-tête ASS puis paquets Matroska, doublons écarté
   CHECK(track->event_count() == 2);
 }
 
-TEST_CASE("SubtitleTrack : refuse un en-tête vide ou sans section ASS", "[track]") {
+TEST_CASE("SubtitleTrack: refuses an empty header or one without an ASS section", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   CHECK(SubtitleTrack::from_header(*library, "").error().code == RefusalCode::SubtitleFormat);
@@ -51,7 +51,7 @@ TEST_CASE("SubtitleTrack : refuse un en-tête vide ou sans section ASS", "[track
   CHECK(SubtitleTrack::from_ass(*library, "pas un script").error().code == RefusalCode::SubtitleFormat);
 }
 
-TEST_CASE("SubtitleTrack : paquets texte convertis, doublons écartés", "[track]") {
+TEST_CASE("SubtitleTrack: text packets converted, duplicates discarded", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::text(*library);
@@ -64,7 +64,7 @@ TEST_CASE("SubtitleTrack : paquets texte convertis, doublons écartés", "[track
   CHECK(track->event_count() == 2);
 }
 
-TEST_CASE("SubtitleTrack : refuse un paquet hors de ses bornes", "[track]") {
+TEST_CASE("SubtitleTrack: refuses a packet outside its bounds", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::text(*library);
@@ -86,7 +86,7 @@ TEST_CASE("SubtitleTrack : refuse un paquet hors de ses bornes", "[track]") {
   CHECK(track->event_count() == 0);
 }
 
-TEST_CASE("SubtitleTrack::load : fichiers .ass et .srt externes", "[track]") {
+TEST_CASE("SubtitleTrack::load: external .ass and .srt files", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   const kirari::subs::test::TempFile ass("piste.ASS", kirari::subs::test::reference_script());
@@ -103,8 +103,7 @@ TEST_CASE("SubtitleTrack::load : fichiers .ass et .srt externes", "[track]") {
   CHECK(from_srt->event_count() == 2);
 }
 
-TEST_CASE("SubtitleTrack::load : refuse une extension inconnue, un fichier absent ou un SRT invalide",
-          "[track]") {
+TEST_CASE("SubtitleTrack::load: refuses an unknown extension, a missing file or an invalid SRT", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   const kirari::subs::test::TempFile vtt("piste.vtt", "WEBVTT\n");
@@ -114,7 +113,7 @@ TEST_CASE("SubtitleTrack::load : refuse une extension inconnue, un fichier absen
   CHECK(SubtitleTrack::load(*library, broken.path()).error().code == RefusalCode::SubtitleFormat);
 }
 
-TEST_CASE("AssLibrary::add_font : refuse une police vide ou sans nom", "[track]") {
+TEST_CASE("AssLibrary::add_font: refuses an empty font or one without a name", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   const std::vector<std::byte> one{std::byte{1}};
@@ -122,7 +121,7 @@ TEST_CASE("AssLibrary::add_font : refuse une police vide ou sans nom", "[track]"
   CHECK(library->add_font("vide.ttf", {}).error().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("to_ms : milliseconde la plus proche, demie vers +∞", "[track]") {
+TEST_CASE("to_ms: nearest millisecond, half toward +∞", "[track]") {
   STATIC_REQUIRE(kirari::subs::to_ms(0) == 0);
   STATIC_REQUIRE(kirari::subs::to_ms(499) == 0);
   STATIC_REQUIRE(kirari::subs::to_ms(500) == 1);
@@ -133,7 +132,7 @@ TEST_CASE("to_ms : milliseconde la plus proche, demie vers +∞", "[track]") {
   STATIC_REQUIRE(kirari::subs::to_ms(-1500) == -1);
 }
 
-TEST_CASE("SubtitleTrack::from_srt : une cue hors bornes est écartée, pas le fichier (A17-07)", "[track]") {
+TEST_CASE("SubtitleTrack::from_srt: an out-of-bounds cue is discarded, not the file (A17-07)", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   const std::string srt =
@@ -145,7 +144,7 @@ TEST_CASE("SubtitleTrack::from_srt : une cue hors bornes est écartée, pas le f
   CHECK(track->event_count() == 2);
 }
 
-TEST_CASE("SubtitleTrack : plafond cumulé des paquets, dit une fois (A17-14)", "[track]") {
+TEST_CASE("SubtitleTrack: cumulative packet ceiling, reported once (A17-14)", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::text(*library);
@@ -170,8 +169,7 @@ TEST_CASE("SubtitleTrack : plafond cumulé des paquets, dit une fois (A17-14)", 
   CHECK(track->event_count() == kept);
 }
 
-TEST_CASE("SubtitleTrack : les doublons ASS revus après un seek ne remplissent pas la piste (A17-14)",
-          "[track]") {
+TEST_CASE("SubtitleTrack: ASS duplicates seen again after a seek do not fill the track (A17-14)", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::from_header(*library, codec_private());
@@ -185,7 +183,7 @@ TEST_CASE("SubtitleTrack : les doublons ASS revus après un seek ne remplissent 
   CHECK(track->event_count() == 1);
 }
 
-TEST_CASE("SubtitleTrack : substitute_font remplace la police des styles qui la nomment", "[track]") {
+TEST_CASE("SubtitleTrack: substitute_font replaces the font of the styles that name it", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::from_ass(*library,
@@ -211,7 +209,7 @@ TEST_CASE("SubtitleTrack : substitute_font remplace la police des styles qui la 
   CHECK(track->substitute_font("Trebuchet MS", "Gandhi Sans", 1.05) == 0);  // nothing left to replace
 }
 
-TEST_CASE("SubtitleTrack : la réplique d'avant et la suivante (Ctrl+← et Ctrl+→)", "[track]") {
+TEST_CASE("SubtitleTrack: the previous and the next line (Ctrl+← and Ctrl+→)", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::from_srt(*library,
@@ -227,7 +225,7 @@ TEST_CASE("SubtitleTrack : la réplique d'avant et la suivante (Ctrl+← et Ctrl
   CHECK_FALSE(track->step_us(8'500'000, 1));
 }
 
-TEST_CASE("SubtitleTrack : le prochain changement, début ou fin d'une réplique", "[track]") {
+TEST_CASE("SubtitleTrack: the next change, start or end of a line", "[track]") {
   auto library = AssLibrary::create();
   REQUIRE(library);
   auto track = SubtitleTrack::from_srt(*library,

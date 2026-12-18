@@ -21,7 +21,7 @@ std::filesystem::path touch(const std::filesystem::path& path, std::chrono::hour
 
 }  // namespace
 
-TEST_CASE("Export : le temporaire donné est celui que le ménage reconnaît", "[export]") {
+TEST_CASE("Export: the temporary given is the one the cleanup recognizes", "[export]") {
   const auto first = partial_path_for("dossier/Episode 01 [kirari].mkv");
   const auto second = partial_path_for("dossier/Episode 01 [kirari].mkv");
   CHECK(first.parent_path() == "dossier");
@@ -33,7 +33,7 @@ TEST_CASE("Export : le temporaire donné est celui que le ménage reconnaît", "
   CHECK_FALSE(is_partial_file("dossier/.kirari-export-1-2.mkv"));
 }
 
-TEST_CASE("Export : seuls les temporaires d'export de plus d'un jour sont retirés", "[export]") {
+TEST_CASE("Export: only export temporaries older than a day are removed", "[export]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-export-partials";
   std::error_code ignored;
   std::filesystem::remove_all(dir, ignored);

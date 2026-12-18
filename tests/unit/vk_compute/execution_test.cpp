@@ -353,8 +353,7 @@ TEST_CASE("execution: refusals of the Recorder and of the submissions", "[vk_com
 TEST_CASE("execution: a misaligned view is refused", "[vk_compute][execution]") {
   Rig rig = make_rig();
   const VkDeviceSize alignment = rig.context->caps().min_storage_buffer_alignment;
-  if (alignment <= 4)
-    SKIP("minStorageBufferOffsetAlignment de " << alignment << " : tout offset de mot convient");
+  if (alignment <= 4) SKIP("minStorageBufferOffsetAlignment of " << alignment << ": any word offset fits");
   Buffer buffer = make_buffer(rig, 4096);
   const Pipeline& pipeline = *require_value(rig.pipelines->get(
       {.shader = "transfer", .constants = {}, .buffers = 2, .images = 0, .push_bytes = 32}));

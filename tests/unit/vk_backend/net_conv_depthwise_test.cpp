@@ -68,7 +68,7 @@ TEST_CASE("Depthwise Conv: each tuning gives back the interpreter", "[vk_backend
     for (const vk::net::KernelChoice& c : candidates) {
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[k] = c;
-      INFO("node " << k << " : depthwise " << c.tuning[1]);
+      INFO("node " << k << ": depthwise " << c.tuning[1]);
       check_graph(rig, graph, inputs, kFp16, choices);
       ++checked;
     }

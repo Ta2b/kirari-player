@@ -111,8 +111,8 @@ TEST_CASE("Fused TemporalFix: time of the window at 1920 × 1080", "[.tfix_fused
   auto out = rgb_tensor(*backend, kWidth, kHeight, TensorType::F16);
   std::array outputs{out->tensor()};
   const double full = timed(*backend, *window, inputs, outputs);
-  std::cout << std::format("\n== TemporalFix fusionné {}×{}, {} : fenêtre {:.3f} ms, encodeur {:.3f} ms ==\n",
-                           kWidth, kHeight, half ? "demi-taille" : "pleine taille", full, encode);
+  std::cout << std::format("\n== Fused TemporalFix {}×{}, {}: window {:.3f} ms, encoder {:.3f} ms ==\n",
+                           kWidth, kHeight, half ? "half size" : "full size", full, encode);
   window.reset();  // the networks' profile is written to the log when they unload
   encoder.reset();
 }

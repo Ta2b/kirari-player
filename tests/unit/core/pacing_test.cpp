@@ -19,7 +19,7 @@ constexpr double kNtsc = 24000.0 / 1001.0;  // 23,976 im/s
 
 }  // namespace
 
-TEST_CASE("pacing : vitesse de calage sur l'écran, rien sans calage", "[pacing]") {
+TEST_CASE("pacing: display fitting speed, nothing without fitting", "[pacing]") {
   CHECK(vsync_lock(60.0, kNtsc * 2.5).value_or(0.0) == Approx(1.001).epsilon(1e-12));   // ×5/2: 1 vsync
   CHECK(vsync_lock(144.0, kNtsc * 2.0).value_or(0.0) == Approx(1.001).epsilon(1e-12));  // ×2: 3 vsyncs
   CHECK(vsync_lock(59.94, kNtsc * 2.5).value_or(0.0) == Approx(1.0).epsilon(1e-5));
@@ -61,10 +61,10 @@ Slips one_hour(double error, bool trimmed) {
 
 }  // namespace
 
-TEST_CASE("A12-06 : le calage de phase tient une heure sans image doublée ni sautée", "[pacing]") {
+TEST_CASE("A12-06: the phase fit holds an hour without a doubled or skipped frame", "[pacing]") {
   // 0.002 Hz of error at 144 Hz: 14 parts per million, in both directions.
   for (const double error : {+14e-6, -14e-6, +60e-6}) {
-    INFO("erreur de fréquence " << error);
+    INFO("frequency error " << error);
     const Slips before = one_hour(error, false);
     const Slips after = one_hour(error, true);
     CHECK(before.count >= 6);  // without phase locking: one frame lost about every eight minutes
@@ -80,7 +80,7 @@ TEST_CASE("A12-06 : le calage de phase tient une heure sans image doublée ni sa
   CHECK(idle.trim() == 0.0);
 }
 
-TEST_CASE("A12-06 : la correction est bornée, par pas, et au plus une fois par seconde", "[pacing]") {
+TEST_CASE("A12-06: the correction is bounded, stepwise, and at most once per second", "[pacing]") {
   using kirari::core::PhaseTrim;
   PhaseTrim trim;
   int changes = 0;

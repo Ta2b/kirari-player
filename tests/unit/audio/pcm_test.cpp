@@ -11,7 +11,7 @@
 using kirari::RefusalCode;
 using namespace kirari::audio;
 
-TEST_CASE("pcm : conversions trames et microsecondes arrondies au plus proche", "[audio][pcm]") {
+TEST_CASE("pcm: frame and microsecond conversions rounded to nearest", "[audio][pcm]") {
   CHECK(frames_to_us(48'000, 48'000) == 1'000'000);
   CHECK(frames_to_us(1, 48'000) == 21);    // 20,83 µs
   CHECK(frames_to_us(-1, 48'000) == -21);  // symmetric
@@ -24,7 +24,7 @@ TEST_CASE("pcm : conversions trames et microsecondes arrondies au plus proche", 
   CHECK(us_to_frames(-11, 48'000) == -1);
 }
 
-TEST_CASE("pcm : un format hors bornes est refusé, pas corrigé", "[audio][pcm]") {
+TEST_CASE("pcm: a format out of bounds is refused, not corrected", "[audio][pcm]") {
   CHECK(checked({.sample_rate = 48'000, .channels = 8}).has_value());
   CHECK(checked({.sample_rate = 8'000, .channels = 1}).has_value());
   for (const PcmFormat bad :
@@ -36,7 +36,7 @@ TEST_CASE("pcm : un format hors bornes est refusé, pas corrigé", "[audio][pcm]
   }
 }
 
-TEST_CASE("pcm : drop_front retire des trames entières et avance le temps", "[audio][pcm]") {
+TEST_CASE("pcm: drop_front removes whole frames and advances the time", "[audio][pcm]") {
   PcmBlock block{.pts_us = 1'000'000, .channels = 2, .samples = {1, 2, 3, 4, 5, 6, 7, 8}};
   block.drop_front(1, 48'000);
   CHECK(block.frames() == 3);
@@ -46,7 +46,7 @@ TEST_CASE("pcm : drop_front retire des trames entières et avance le temps", "[a
   CHECK(block.frames() == 0);
 }
 
-TEST_CASE("pcm : drop_before retire jusqu'à un instant, même aberrant", "[audio][pcm]") {
+TEST_CASE("pcm: drop_before removes up to an instant, even an aberrant one", "[audio][pcm]") {
   PcmBlock block{.pts_us = 1'000'000, .channels = 1, .samples = std::vector<float>(480, 1.0F)};  // 10 ms
   block.drop_before(900'000, 48'000);  // before the block: nothing goes
   CHECK(block.frames() == 480);
@@ -60,7 +60,7 @@ TEST_CASE("pcm : drop_before retire jusqu'à un instant, même aberrant", "[audi
   CHECK(block.pts_us == 1'010'000);
 }
 
-TEST_CASE("Timeline : chaque trame retrouve son temps média", "[audio][timeline]") {
+TEST_CASE("Timeline: each frame finds its media time", "[audio][timeline]") {
   Timeline timeline(48'000);
   CHECK_FALSE(timeline.pts_at(0));
   timeline.append(0, 4'800, 2'000'000);       // 100 ms from 2 s
@@ -75,7 +75,7 @@ TEST_CASE("Timeline : chaque trame retrouve son temps média", "[audio][timeline
   CHECK(timeline.pts_at(20'000) == 2'200'000);  // beyond the end: the end
 }
 
-TEST_CASE("Timeline : un index d'avant le premier segment est inconnu", "[audio][timeline]") {
+TEST_CASE("Timeline: an index before the first segment is unknown", "[audio][timeline]") {
   Timeline timeline(48'000);
   timeline.append(10'000, 4'800, 5'000'000);
   CHECK_FALSE(timeline.pts_at(9'999));  // stale reading, from before a flush

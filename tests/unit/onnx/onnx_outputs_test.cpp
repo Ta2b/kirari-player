@@ -72,7 +72,7 @@ Bytes model() {
   return out;
 }
 
-TEST_CASE("Les sorties du graphe sont remplacées, le reste du modèle recopié", "[onnx][onnx]") {
+TEST_CASE("The graph outputs are replaced, the rest of the model copied", "[onnx][onnx]") {
   const Bytes original = model();
   const auto produced = onnx_node_outputs(original);
   REQUIRE(produced);
@@ -102,7 +102,7 @@ TEST_CASE("Les sorties du graphe sont remplacées, le reste du modèle recopié"
   CHECK(*again == *derived);
 }
 
-TEST_CASE("Les nœuds du graphe : opérateur, entrées et sorties", "[onnx][onnx]") {
+TEST_CASE("The graph nodes: operator, inputs and outputs", "[onnx][onnx]") {
   const auto nodes = onnx_nodes(model());
   REQUIRE(nodes);
   REQUIRE(nodes->size() == 2);
@@ -113,7 +113,7 @@ TEST_CASE("Les nœuds du graphe : opérateur, entrées et sorties", "[onnx][onnx
   CHECK((*nodes)[1].outputs == std::vector<std::string>{"y"});
 }
 
-TEST_CASE("Un tenseur que personne ne produit est refusé par son nom", "[onnx][onnx]") {
+TEST_CASE("A tensor that nobody produces is refused by its name", "[onnx][onnx]") {
   const std::vector<OnnxOutput> wanted{{.name = "/Add_7_output_0"}};
   const auto derived = with_outputs(model(), wanted);
   REQUIRE_FALSE(derived);

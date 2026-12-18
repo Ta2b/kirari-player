@@ -36,7 +36,7 @@ void check_packing(const std::vector<PackSize>& sizes, const Packing& packing, i
       const auto b = packing.positions[j];
       const bool apart = a.x + sizes[i].width + kAtlasPadding <= b.x || b.x + sizes[j].width <= a.x ||
                          a.y + sizes[i].height + kAtlasPadding <= b.y || b.y + sizes[j].height <= a.y;
-      if (!apart) FAIL(std::format("rectangles {} et {} trop proches", i, j));
+      if (!apart) FAIL(std::format("rectangles {} and {} too close", i, j));
     }
   }
 }
@@ -55,7 +55,7 @@ std::vector<PackSize> random_sizes(std::mt19937& random, int count, int largest)
 
 }  // namespace
 
-TEST_CASE("pack : propriété, aucun recouvrement et tout dans l'atlas", "[atlas]") {
+TEST_CASE("pack: property, no overlap and everything in the atlas", "[atlas]") {
   for (unsigned seed = 1; seed <= 200; ++seed) {
     std::mt19937 random(seed);
     const int count = std::uniform_int_distribution<int>(1, 120)(random);
@@ -66,7 +66,7 @@ TEST_CASE("pack : propriété, aucun recouvrement et tout dans l'atlas", "[atlas
   }
 }
 
-TEST_CASE("pack : propriété sous un côté serré, refus seulement par manque de place", "[atlas]") {
+TEST_CASE("pack: property under a tight side, refusal only for lack of room", "[atlas]") {
   constexpr int kSide = 256;
   for (unsigned seed = 1; seed <= 200; ++seed) {
     std::mt19937 random(seed);
@@ -84,7 +84,7 @@ TEST_CASE("pack : propriété sous un côté serré, refus seulement par manque 
   }
 }
 
-TEST_CASE("pack : déterministe et tassé", "[atlas]") {
+TEST_CASE("pack: deterministic and packed", "[atlas]") {
   std::mt19937 random(7);
   const auto sizes = random_sizes(random, 80, 120);
   const auto first = kirari::subs::pack(sizes, 4096);
@@ -98,7 +98,7 @@ TEST_CASE("pack : déterministe et tassé", "[atlas]") {
   CHECK(static_cast<long long>(first->width) * first->height < 4 * area);
 }
 
-TEST_CASE("pack : bornes et refus", "[atlas]") {
+TEST_CASE("pack: bounds and refusals", "[atlas]") {
   CHECK(kirari::subs::pack({}, 64)->positions.empty());
   const std::vector<PackSize> exact{{64, 64}};
   const auto full = kirari::subs::pack(exact, 64);
@@ -115,7 +115,7 @@ TEST_CASE("pack : bornes et refus", "[atlas]") {
   CHECK(kirari::subs::pack(exact, 0).error().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("AtlasPool : au plus kMaxAtlasesInFlight, recyclés par la route", "[atlas]") {
+TEST_CASE("AtlasPool: at most kMaxAtlasesInFlight, recycled by the route", "[atlas]") {
   std::vector<std::unique_ptr<kirari::subs::SubtitleAtlas>> returned;
   kirari::subs::AtlasPool pool(
       [&](std::unique_ptr<kirari::subs::SubtitleAtlas> atlas) { returned.push_back(std::move(atlas)); });

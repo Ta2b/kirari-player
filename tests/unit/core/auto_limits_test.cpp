@@ -9,7 +9,7 @@
 using kirari::core::auto_ceiling;
 using kirari::core::auto_limit_hz;
 
-TEST_CASE("Auto : le multiplicateur le plus haut que l'écran affiche", "[core][auto_limits]") {
+TEST_CASE("Auto: the highest multiplier the display shows", "[core][auto_limits]") {
   CHECK(auto_ceiling(165.0, 23.976) == 6);  // 143,86 i/s sous 165 Hz
   CHECK(auto_ceiling(120.0, 23.976) == 5);  // 119,88
   CHECK(auto_ceiling(60.0, 23.976) == 2);
@@ -22,14 +22,14 @@ TEST_CASE("Auto : le multiplicateur le plus haut que l'écran affiche", "[core][
   CHECK(auto_ceiling(144.0, std::nan("")) == 1);
 }
 
-TEST_CASE("Auto : le plafond choisi borne la fréquence, jamais au-dessus de l'écran", "[core][auto_limits]") {
+TEST_CASE("Auto: the chosen ceiling bounds the rate, never above the display", "[core][auto_limits]") {
   CHECK(auto_ceiling(auto_limit_hz(165.0, 60), 23.976) == 2);   // ≤ 60 fps: ×2 (47.95)
   CHECK(auto_ceiling(auto_limit_hz(165.0, 120), 23.976) == 5);  // ≤ 120 fps: ×5 (119.88)
   CHECK(auto_ceiling(auto_limit_hz(165.0, 0), 23.976) == 6);
   CHECK(auto_limit_hz(0.0, 60) == 0.0);  // unknown display: unchanged
 }
 
-TEST_CASE("la cadence Stable arrondit le plafond à des périodes entières (Q5)", "[auto_limits]") {
+TEST_CASE("the Steady cadence rounds the ceiling to whole periods (Q5)", "[auto_limits]") {
   using kirari::core::steady_cap_fps;
   CHECK(steady_cap_fps(165.0, 120) == Catch::Approx(82.5));
   CHECK(steady_cap_fps(165.0, 146) == Catch::Approx(82.5));

@@ -25,7 +25,7 @@ fs::path scratch(const std::string& name) {
 
 }  // namespace
 
-TEST_CASE("Fichiers texte : lecture entière et remplacement atomique", "[text_file]") {
+TEST_CASE("Text files: whole read and atomic replacement", "[text_file]") {
   const fs::path dir = scratch("text-files");
   const fs::path path = dir / "neuf" / "fichier.toml";
   REQUIRE(write_text_atomically(path, "un"));

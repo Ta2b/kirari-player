@@ -225,9 +225,9 @@ Bytes fake_drba(const Edit& e) {
   return out;
 }
 
-TEST_CASE("Un graphe à la structure de DistilDRBA se reconnaît et se coupe", "[onnx][onnx][drba_fused]") {
+TEST_CASE("A graph with the structure of DistilDRBA is recognized and split", "[onnx][onnx][drba_fused]") {
   for (const int tail : {4, 8}) {
-    INFO("réduction " << tail);
+    INFO("reduction " << tail);
     Edit edit;
     edit.tail = tail;
     const Bytes model = fake_drba(edit);
@@ -266,7 +266,7 @@ TEST_CASE("Un graphe à la structure de DistilDRBA se reconnaît et se coupe", "
   }
 }
 
-TEST_CASE("Un DistilDRBA aux grilles calculées en FP32 se reconnaît (A03-18)", "[onnx][onnx][drba_fused]") {
+TEST_CASE("A DistilDRBA with grids computed in FP32 is recognized (A03-18)", "[onnx][onnx][drba_fused]") {
   Edit fp32;
   fp32.grid_op = "Cast";
   const auto split = analyze_drba(fake_drba(fp32));
@@ -281,7 +281,7 @@ TEST_CASE("Un DistilDRBA aux grilles calculées en FP32 se reconnaît (A03-18)",
   CHECK(test::refusal(analyze_drba(fake_drba(other))) == RefusalCode::FieldMissing);
 }
 
-TEST_CASE("DistilDRBA « mouvement » sort le flot et le masque du warp final", "[onnx][onnx][drba_fused]") {
+TEST_CASE("DistilDRBA \"motion\" outputs the flow and mask of the final warp", "[onnx][onnx][drba_fused]") {
   const Bytes original = fake_drba({});
   const auto derived = with_drba_motion_outputs(original);
   REQUIRE(derived);
@@ -296,7 +296,7 @@ TEST_CASE("DistilDRBA « mouvement » sort le flot et le masque du warp final", 
   CHECK_FALSE(with_drba_motion_outputs(broken));
 }
 
-TEST_CASE("Un graphe qui s'écarte de DistilDRBA n'est pas coupé", "[onnx][onnx][drba_fused]") {
+TEST_CASE("A graph that departs from DistilDRBA is not split", "[onnx][onnx][drba_fused]") {
   Edit grid;
   grid.align_corners = 0;
   CHECK(test::refusal(analyze_drba(fake_drba(grid))) == RefusalCode::FieldMissing);
@@ -323,7 +323,7 @@ TEST_CASE("Un graphe qui s'écarte de DistilDRBA n'est pas coupé", "[onnx][onnx
   CHECK_FALSE(analyze_drba(broken).has_value());
 }
 
-TEST_CASE("Le manifeste d'un DistilDRBA fusionné s'écrit, se relit et refuse l'inattendu",
+TEST_CASE("The manifest of a fused DistilDRBA is written, read back and refuses the unexpected",
           "[onnx][drba_fused]") {
   DrbaFusedManifest manifest{.height = 192,
                              .width = 320,
@@ -373,7 +373,7 @@ TEST_CASE("Le manifeste d'un DistilDRBA fusionné s'écrit, se relit et refuse l
   CHECK_FALSE(parse_drba_manifest("kirari-drba-fused 1\ninconnu 1\n"));
 }
 
-TEST_CASE("La dérivation écrit quatre morceaux et leur manifeste une fois, puis les relit",
+TEST_CASE("The derivation writes four pieces and their manifest once, then reads them back",
           "[onnx][drba_fused]") {
   namespace fs = std::filesystem;
   const fs::path dir = kirari::test::scratch_root() / "kirari-drba-split-test";
@@ -442,7 +442,7 @@ TEST_CASE("La dérivation écrit quatre morceaux et leur manifeste une fois, pui
 
 // The player's real models, when they are on the machine (KIRARI_DRBA_MODEL_DIR): DistilDRBA v2 lite,
 // reduction 4 (distil_drba_v2_lite.onnx) or 8 (distil_drba_v2_lite_s05.onnx, flow at scale 0.5).
-TEST_CASE("Les DistilDRBA du catalogue se coupent en quatre morceaux", "[onnx][onnx][drba_fused]") {
+TEST_CASE("The DistilDRBA models of the catalog split into four pieces", "[onnx][onnx][drba_fused]") {
   const std::filesystem::path dir = KIRARI_DRBA_MODEL_DIR;
   struct Known {
     std::string_view file;
@@ -481,14 +481,14 @@ TEST_CASE("Les DistilDRBA du catalogue se coupent en quatre morceaux", "[onnx][o
     }
     CHECK(nodes > 60);
   }
-  if (!any) SKIP("modèles DistilDRBA du lecteur absents (KIRARI_DRBA_MODEL_DIR)");
+  if (!any) SKIP("the player's DistilDRBA models are missing (KIRARI_DRBA_MODEL_DIR)");
 }
 
 // A derived piece already present is never rewritten as long as kDrbaFusedDerivation does not change. This
 // test hashes the pieces of a built graph: if the split produces something else (extract_subgraph, the
 // analysis, value_info), it fails until kDrbaFusedDerivation goes up, and the expected fingerprint with it.
 // Without that, an existing installation would keep the old pieces and a new one would have the new ones.
-TEST_CASE("Les morceaux DistilDRBA ne changent pas sans que leur version monte (A04-07)",
+TEST_CASE("The DistilDRBA pieces do not change without their version going up (A04-07)",
           "[onnx][drba_fused]") {
   namespace fs = std::filesystem;
   const fs::path dir = kirari::test::scratch_root() / "kirari-drba-empreinte";
@@ -516,21 +516,21 @@ TEST_CASE("Les morceaux DistilDRBA ne changent pas sans que leur version monte (
     hashes += *sha;
   }
   const std::string fingerprint = kirari::onnx::sha256_hex(hashes);
-  INFO("empreinte des morceaux : " << fingerprint);
+  INFO("fingerprint of the pieces: " << fingerprint);
   CHECK(std::string(kDrbaFusedDerivation) == "fusion2");
   CHECK(fingerprint == "431dd79645f898ebb89194c9d069bd11b9436241bd3382cd7f605594fa1c3a23");
   std::error_code ignored;
   fs::remove_all(dir, ignored);
 }
 
-TEST_CASE("C04-02 : un Resize avec antialias est refusé (DistilDRBA)", "[onnx][drba_fused]") {
+TEST_CASE("C04-02: a Resize with antialias is refused (DistilDRBA)", "[onnx][drba_fused]") {
   REQUIRE(analyze_drba(fake_drba(Edit{})).has_value());
   Edit filtered;
   filtered.antialias = true;
   CHECK_FALSE(analyze_drba(fake_drba(filtered)).has_value());
 }
 
-TEST_CASE("C04-05 : les trois encodeurs de DistilDRBA doivent partager leurs poids", "[onnx][drba_fused]") {
+TEST_CASE("C04-05: the three DistilDRBA encoders must share their weights", "[onnx][drba_fused]") {
   Edit same;
   same.encoder_weights = "w";
   REQUIRE(analyze_drba(fake_drba(same)).has_value());
@@ -542,13 +542,13 @@ TEST_CASE("C04-05 : les trois encodeurs de DistilDRBA doivent partager leurs poi
   CHECK(test::refusal(analyze_drba(fake_drba(distinct))) == RefusalCode::FieldMissing);
 }
 
-TEST_CASE("C04-04 : le mode mouvement exige le câblage de DistilDRBA", "[onnx][drba_fused]") {
+TEST_CASE("C04-04: motion mode requires the DistilDRBA wiring", "[onnx][drba_fused]") {
   Edit renamed;
   renamed.rename_node = "/Mul_59";
   CHECK_FALSE(with_drba_motion_outputs(fake_drba(renamed)).has_value());
 }
 
-TEST_CASE("C04-08 : un nom de morceau avec « : » est refusé dans un manifeste", "[onnx][drba_fused]") {
+TEST_CASE("C04-08: a piece name with \":\" is refused in a manifest", "[onnx][drba_fused]") {
   DrbaFusedManifest manifest{.height = 64, .width = 64, .plan = {.tail = 4}};
   manifest.pieces = {"a.onnx", "b.onnx", "c.onnx", "d.onnx"};
   CHECK(parse_drba_manifest(format_drba_manifest(manifest)).has_value());
@@ -558,7 +558,7 @@ TEST_CASE("C04-08 : un nom de morceau avec « : » est refusé dans un manifeste
   CHECK_FALSE(parse_drba_manifest(format_drba_manifest(manifest)).has_value());
 }
 
-TEST_CASE("C04-06 : les empreintes des morceaux se relisent dans le manifeste", "[onnx][drba_fused]") {
+TEST_CASE("C04-06: the fingerprints of the pieces are read back from the manifest", "[onnx][drba_fused]") {
   DrbaFusedManifest manifest{.height = 64, .width = 64, .plan = {.tail = 4}};
   manifest.pieces = {"a.onnx", "b.onnx", "c.onnx", "d.onnx"};
   manifest.sizes = {1, 2, 3, 4};

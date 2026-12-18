@@ -163,7 +163,7 @@ const ConvAttrs& conv_attrs(const Node& node) {
 PassStats check_preserved(const Graph& before, Graph& after, const std::vector<NamedValue>& inputs) {
   after = before;
   auto stats = optimize(after);
-  if (!stats) FAIL("refus " << kirari::name(stats.error().code) << " : " << stats.error().detail);
+  if (!stats) FAIL("refusal " << kirari::name(stats.error().code) << ": " << stats.error().detail);
   const std::vector<NamedValue> expected = execute(before, inputs);
   const std::vector<NamedValue> got = execute(after, inputs);
   REQUIRE(got.size() == expected.size());
@@ -177,7 +177,7 @@ PassStats check_preserved(const Graph& before, Graph& after, const std::vector<N
 
 }  // namespace
 
-TEST_CASE("passes : SPAN miniature aux dimensions paires, réduit à quatre nœuds", "[lower][passes]") {
+TEST_CASE("passes: miniature SPAN with even dimensions, reduced to four nodes", "[lower][passes]") {
   const Graph before = build(span_like(), {{.name = "x", .dims = {1, 3, 6, 10}}});
   Graph after;
   const PassStats stats =
@@ -216,7 +216,7 @@ TEST_CASE("passes : SPAN miniature aux dimensions paires, réduit à quatre nœu
   CHECK(storage_bytes(unshuffled) == std::uint64_t{3} * 5 * 16 * 4);  // 12 channels stored on 16
 }
 
-TEST_CASE("passes : SPAN miniature aux dimensions impaires, marges et rognage gardés", "[lower][passes]") {
+TEST_CASE("passes: miniature SPAN with odd dimensions, pads and crop kept", "[lower][passes]") {
   const Graph before = build(span_like(), {{.name = "x", .dims = {1, 3, 5, 7}}});
   Graph after;
   const PassStats stats =
@@ -230,7 +230,7 @@ TEST_CASE("passes : SPAN miniature aux dimensions impaires, marges et rognage ga
   CHECK(count_ops(after, OpKind::Reshape) == 0);
 }
 
-TEST_CASE("passes : RIFE miniature, GridSample et ConvTranspose préservés", "[lower][passes]") {
+TEST_CASE("passes: miniature RIFE, GridSample and ConvTranspose preserved", "[lower][passes]") {
   const Graph before = build(rife_like());
   Graph after;
   const PassStats stats = check_preserved(before, after,
@@ -246,7 +246,7 @@ TEST_CASE("passes : RIFE miniature, GridSample et ConvTranspose préservés", "[
   }
 }
 
-TEST_CASE("passes : constantes F16 fondues, type gardé", "[lower][passes]") {
+TEST_CASE("passes: F16 constants folded, type kept", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {1, 2, 4, 4}, onnx::kFloat16)
       .initializer(tensor_f16("w", {4, 2, 3, 3}, sequence(72, -0.5F, 0.5F, 41)))
@@ -268,7 +268,7 @@ TEST_CASE("passes : constantes F16 fondues, type gardé", "[lower][passes]") {
   CHECK(after.tensors[after.outputs[0]].type == DataType::F16);
 }
 
-TEST_CASE("passes : Sub, Div, Clip et Tanh fondus, résiduel suivi d'une activation", "[lower][passes]") {
+TEST_CASE("passes: Sub, Div, Clip and Tanh folded, residual followed by an activation", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {1, 3, 5, 5})
       .weight("w1", {4, 3, 3, 3}, sequence(108, -0.4F, 0.4F, 51))
@@ -342,7 +342,7 @@ ModelBuilder luma_rgb(LumaTail variant) {
 
 }  // namespace
 
-TEST_CASE("passes : fin d'un modèle de luma enveloppé en RGB fondue en LumaChroma", "[lower][passes]") {
+TEST_CASE("passes: end of a luma model wrapped in RGB folded into LumaChroma", "[lower][passes]") {
   const Graph before = build(luma_rgb(LumaTail::Wrapped));
   Graph after;
   const PassStats stats =
@@ -366,8 +366,7 @@ TEST_CASE("passes : fin d'un modèle de luma enveloppé en RGB fondue en LumaChr
   CHECK(after.tensors[after.outputs[0]].name == "out");
 }
 
-TEST_CASE("passes : une couleur au plus proche ou inversée n'est pas la fin d'un modèle de luma",
-          "[lower][passes]") {
+TEST_CASE("passes: a nearest or inverted color is not the end of a luma model", "[lower][passes]") {
   for (const LumaTail variant : {LumaTail::NearestColor, LumaTail::ColorReversed}) {
     INFO(static_cast<int>(variant));
     const Graph before = build(luma_rgb(variant));
@@ -380,7 +379,7 @@ TEST_CASE("passes : une couleur au plus proche ou inversée n'est pas la fin d'u
   }
 }
 
-TEST_CASE("passes : code mort, nœud sans effet entre entrée et sortie", "[lower][passes]") {
+TEST_CASE("passes: dead code, no-op node between input and output", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {2, 3}).node("Relu", {"x"}, {"y"}).node("Tanh", {"x"}, {"dead"}).output("y");
   Graph graph = build(m);
@@ -397,7 +396,7 @@ TEST_CASE("passes : code mort, nœud sans effet entre entrée et sortie", "[lowe
   CHECK(execute1(kept, {{.name = "x", .value = floats({2}, {1, 2})}}).f == std::vector<float>{1, 2});
 }
 
-TEST_CASE("passes : un graphe entièrement constant se plie", "[lower][passes]") {
+TEST_CASE("passes: a fully constant graph folds", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {3})
       .weight("a", {3}, {1, 2, 3})
@@ -413,7 +412,7 @@ TEST_CASE("passes : un graphe entièrement constant se plie", "[lower][passes]")
   CHECK(graph.tensors[graph.nodes[0].inputs[1]].value.f == std::vector<float>{4, 10, 18});
 }
 
-TEST_CASE("passes : optimize exige des formes inférées", "[lower][passes]") {
+TEST_CASE("passes: optimize requires inferred shapes", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {1, -1}).node("Relu", {"x"}, {"y"}).output("y");
   auto graph = load_onnx(m.bytes());
@@ -421,7 +420,7 @@ TEST_CASE("passes : optimize exige des formes inférées", "[lower][passes]") {
   CHECK(optimize(*graph).error().code == RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("passes : un Cast de F16 vers F16 arrondit, il reste", "[lower][passes]") {
+TEST_CASE("passes: an F16 to F16 Cast rounds, it stays", "[lower][passes]") {
   // The sum of two F16 is computed in FP32: only the Cast brings it back to the F16 grid.
   const ProtoWriter to_half = attr_int("to", onnx::kFloat16);
   ModelBuilder m;
@@ -449,7 +448,7 @@ TEST_CASE("passes : un Cast de F16 vers F16 arrondit, il reste", "[lower][passes
   CHECK(y.f[0] != round_to_half(xs[0]) + round_to_half(zs[0]));  // the rounding did happen
 }
 
-TEST_CASE("passes : Cast que des noyaux typés font d'eux-mêmes retirés", "[lower][passes]") {
+TEST_CASE("passes: Casts that typed kernels do themselves removed", "[lower][passes]") {
   // The pattern of an FP16 model that keeps Resize in float: the Resize reads the float16 source and writes
   // float16. The Cast that the Conv also reads stays: it keeps the given precision.
   ModelBuilder m;
@@ -493,7 +492,7 @@ TEST_CASE("passes : Cast que des noyaux typés font d'eux-mêmes retirés", "[lo
   }
 }
 
-TEST_CASE("passes : Cast entre types égaux et vers une sortie du graphe", "[lower][passes]") {
+TEST_CASE("passes: Cast between equal types and to a graph output", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {1, 4})
       .node("Sigmoid", {"x"}, {"s"})
@@ -510,7 +509,7 @@ TEST_CASE("passes : Cast entre types égaux et vers une sortie du graphe", "[low
 
 // A flow (2 channels), an image (3), a mask (1) stay in Nchw: stored in groups of 16, they would read 5 to 16
 // times their bytes. Activations of 8 channels and more move to Nhwc16.
-TEST_CASE("passes : les tenseurs de moins de 8 canaux restent en Nchw", "[lower][passes]") {
+TEST_CASE("passes: tensors with fewer than 8 channels stay in Nchw", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {1, 3, 6, 6});
   m.weight("w8", {8, 3, 3, 3}, std::vector<float>(8 * 3 * 9, 0.1F));
@@ -528,7 +527,7 @@ TEST_CASE("passes : les tenseurs de moins de 8 canaux restent en Nchw", "[lower]
     if (t.kind != TensorKind::Activation || t.dims.size() != 4 ||
         is_graph_output(graph, find_tensor(graph, t.name).value()))
       continue;
-    INFO(t.name << " : " << t.dims[1] << " canaux");
+    INFO(t.name << ": " << t.dims[1] << " channels");
     CHECK(t.layout == (t.dims[1] >= 8 ? Layout::Nhwc16 : Layout::Nchw));
   }
   CHECK(std::ranges::any_of(graph.tensors, [](const Tensor& t) { return t.layout == Layout::Nhwc16; }));
@@ -536,7 +535,7 @@ TEST_CASE("passes : les tenseurs de moins de 8 canaux restent en Nchw", "[lower]
 
 // Fusions share an index of readers and producers, rebuilt only after each fusion: a long Conv + Relu chain
 // fuses entirely, each Relu into its Conv.
-TEST_CASE("passes : une longue chaîne Conv + Relu fond sans rien perdre", "[lower][passes]") {
+TEST_CASE("passes: a long Conv + Relu chain fuses without losing anything", "[lower][passes]") {
   constexpr int kLayers = 400;
   ModelBuilder m;
   m.input("x", {1, 4, 6, 6});
@@ -563,7 +562,7 @@ TEST_CASE("passes : une longue chaîne Conv + Relu fond sans rien perdre", "[low
 // The graph fold_float_casts returns is the one of the engine's typed kernels, not a graph for the
 // interpreter: an Add with float16 and float operands is refused there (equal types). The graph from before
 // the pass stays executable, and that is the one kirari_onnx_info --vulkan --run executes.
-TEST_CASE("passes : le graphe replié par fold_float_casts n'est pas exécutable, celui d'avant l'est",
+TEST_CASE("passes: the graph folded by fold_float_casts is not runnable, the one before it is",
           "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {1, 4, 5, 5}, onnx::kFloat16)

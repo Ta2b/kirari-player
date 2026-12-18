@@ -366,7 +366,7 @@ TEST_CASE("CUDA backend: the input of the GMFSS pair, a then b in their window, 
                                 static_cast<std::size_t>(y) * static_cast<std::size_t>(g.padded_width) +
                                 static_cast<std::size_t>(x)];
         if (value != want)
-          FAIL_CHECK("plan " << c << " (" << x << ", " << y << ") : " << value << " au lieu de " << want);
+          FAIL_CHECK("plane " << c << " (" << x << ", " << y << "): " << value << " instead of " << want);
       }
     }
   }

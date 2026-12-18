@@ -153,7 +153,7 @@ TEST_CASE("Network: c64_wino offered for the 3 × 3 of 64 channels only", "[vk_b
 TEST_CASE("Network: cN_wino offered at each width, for its own width only", "[vk_backend][conv][wino64]") {
   const vk::net::Target target = rtx_target();
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
-    INFO(c << " canaux");
+    INFO(c << " channels");
     const kirari::lower::Graph graph = build(body_model(c, 13, 37));
     // At 16 channels, the first Conv (16 → 16) can be one too if its input arrives in Nhwc16.
     CHECK(wino_layers(graph, target, c) >= 2);
@@ -200,7 +200,7 @@ TEST_CASE("Network: c64_wino shared memory equal to that of its SPIR-V module",
         vk::net::spirv::words(vk::net::detail::cn_wino_shader(channels));
     REQUIRE_FALSE(words.empty());
     for (const std::uint32_t pairs : {1U, 2U}) {
-      INFO(channels << " canaux, " << pairs << " paires");
+      INFO(channels << " channels, " << pairs << " pairs");
       const std::map<std::uint32_t, std::uint32_t> c{
           {30, pairs}, {31, pairs * 64}, {32, channels == 64 ? 2U : 1U}};
       CHECK(spirv_shared_bytes(words, c).value_or(0) ==
@@ -216,7 +216,7 @@ TEST_CASE("Network: transformed weights of cN_wino against the direct Conv", "[v
   constexpr int kH = 6;
   constexpr int kW = 5;
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
-    INFO(c << " canaux");
+    INFO(c << " channels");
     std::mt19937 rng(c);
     std::uniform_real_distribution<float> uniform(-1.0F, 1.0F);
     kirari::lower::Tensor w;
@@ -272,7 +272,7 @@ TEST_CASE("Network: transformed weights of cN_wino against the direct Conv", "[v
 
 TEST_CASE("Network: the SPAN gate fused into the c64_wino 3 × 3 before it", "[vk_backend][conv][wino64]") {
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
-    INFO(c << " canaux");
+    INFO(c << " channels");
     const kirari::lower::Graph graph = build(gate_model(13, 37, c));
     const vk::net::Target target = rtx_target();
     std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
@@ -302,7 +302,7 @@ TEST_CASE("Network: c64_wino against the interpreter on the device", "[vk_backen
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_f16_acc) {
     SKIP("no tiles with float16 sums on " << rig.context->caps().device_name
-                                          << " : les variantes cN_wino ne sont pas exécutées ici");
+                                          << ": the cN_wino variants are not run here");
   }
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
@@ -311,7 +311,7 @@ TEST_CASE("Network: c64_wino against the interpreter on the device", "[vk_backen
                                       {5, 3, false},
                                       {13, 37, true},
                                       {6, 32, true}}) {
-      INFO(c << " canaux, " << h << " × " << w << (gated ? ", porte" : ""));
+      INFO(c << " channels, " << h << " × " << w << (gated ? ", gate" : ""));
       const kirari::lower::Graph graph = build(gated ? gate_model(h, w, c) : body_model(c, h, w));
       const std::vector<kirari::lower::NamedValue> inputs{
           {"x", test_values(kirari::lower::DataType::F16, {1, 16, h, w}, 41)}};
@@ -321,7 +321,7 @@ TEST_CASE("Network: c64_wino against the interpreter on the device", "[vk_backen
           if (!is_wino_of(c)(option)) continue;
           std::vector<vk::net::KernelChoice> choices = defaults;
           choices[k] = option;
-          INFO("node " << k << " : " << option.tuning[0] << " paires, " << option.tuning[1] << " parts");
+          INFO("node " << k << ": " << option.tuning[0] << " pairs, " << option.tuning[1] << " parts");
           check_graph(rig, graph, inputs, kSums16, choices);
         }
       }

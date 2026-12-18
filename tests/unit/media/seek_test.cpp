@@ -74,13 +74,13 @@ std::int64_t bframes_pts(int n) {
 
 }  // namespace
 
-TEST_CASE("seek exact : images B d'un MP4, chaque image visée est la première livrée", "[media][seek]") {
+TEST_CASE("exact seek: B frames of an MP4, each targeted frame is the first delivered", "[media][seek]") {
   Running source(bframes_clip(), 2);
   std::uint32_t epoch = 0;
   for (int n = 0; n < 24; ++n) {
     // On the image's boundary, then in the middle of its duration.
     for (const std::int64_t target : {bframes_pts(n), (bframes_pts(n) + bframes_pts(n + 1)) / 2}) {
-      INFO("image " << n << ", cible " << target << " µs");
+      INFO("frame " << n << ", target " << target << " µs");
       const DecodedFrame frame = source.seek(++epoch, target);
       CHECK(frame.pts_us == bframes_pts(n));
       CHECK(luma_frame(frame) == n);
@@ -88,14 +88,14 @@ TEST_CASE("seek exact : images B d'un MP4, chaque image visée est la première 
   }
 }
 
-TEST_CASE("seek exact : la cible 0 livre la première image", "[media][seek]") {
+TEST_CASE("exact seek: target 0 delivers the first frame", "[media][seek]") {
   Running source(seek_clip(), 2);
   const DecodedFrame frame = source.seek(1, 0);
   CHECK(frame.pts_us == 0);
   CHECK(luma_frame(frame) == 0);
 }
 
-TEST_CASE("seek exact : une cible à la fin du fichier livre la dernière image", "[media][seek]") {
+TEST_CASE("exact seek: a target at the end of the file delivers the last frame", "[media][seek]") {
   Running source(seek_clip(), 2);
   const DecodedFrame frame = source.seek(1, 30 * kFrameUs);  // file duration
   CHECK(frame.pts_us == 29 * kFrameUs);
@@ -105,11 +105,11 @@ TEST_CASE("seek exact : une cible à la fin du fichier livre la dernière image"
   CHECK(source.listener.failure_count() == 0);
 }
 
-TEST_CASE("seek exact : une cible avant la première image vidéo livre celle-ci", "[media][seek]") {
+TEST_CASE("exact seek: a target before the first video frame delivers that frame", "[media][seek]") {
   Running source(late_video_clip(), 2);  // video from image 5, audio from 0
   std::uint32_t epoch = 0;
   for (const std::int64_t target : {std::int64_t{0}, 3 * kFrameUs, 5 * kFrameUs}) {
-    INFO("cible " << target << " µs");
+    INFO("target " << target << " µs");
     const DecodedFrame frame = source.seek(++epoch, target);
     CHECK(frame.pts_us == 5 * kFrameUs);
     CHECK(luma_frame(frame) == 0);
@@ -117,7 +117,7 @@ TEST_CASE("seek exact : une cible avant la première image vidéo livre celle-ci
   CHECK(source.listener.failure_count() == 0);
 }
 
-TEST_CASE("Flush : rien ne part avant le Seek qui suit, pas même avec de la place", "[media][seek]") {
+TEST_CASE("Flush: nothing leaves before the following Seek, not even with room", "[media][seek]") {
   Running source(seek_clip(), 4);
   REQUIRE(source.sink.pop(source.inbox).has_value());
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
@@ -133,7 +133,7 @@ TEST_CASE("Flush : rien ne part avant le Seek qui suit, pas même avec de la pla
   CHECK(luma_frame(*frame) == 7);
 }
 
-TEST_CASE("Flush : un Seek refusé ensuite est signalé et la lecture reprend", "[media][seek]") {
+TEST_CASE("Flush: a Seek refused afterwards is reported and playback resumes", "[media][seek]") {
   Running source(seek_clip(), 2);
   REQUIRE(source.sink.pop(source.inbox).has_value());
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
@@ -149,8 +149,7 @@ TEST_CASE("Flush : un Seek refusé ensuite est signalé et la lecture reprend", 
   CHECK(source.listener.wait_end(1));
 }
 
-TEST_CASE("seek exact : paquets audio et sous-titres de la nouvelle époque, depuis le point clé",
-          "[media][seek]") {
+TEST_CASE("exact seek: audio and subtitle packets of the new epoch, from the keyframe", "[media][seek]") {
   SourceInbox* inbox = nullptr;
   auto credit = [&inbox] { std::ignore = inbox->try_push(kirari::Credit{}); };
   auto audio = PacketQueue::create({.max_duration_us = 160'000}, credit);  // 8 packets of 20 ms

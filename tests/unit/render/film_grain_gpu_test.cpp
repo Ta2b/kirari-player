@@ -144,7 +144,7 @@ double mean_gap(const std::vector<std::uint16_t>& a, const std::vector<std::uint
 
 }  // namespace
 
-TEST_CASE("grain AV1 : le hook rend le grain que libplacebo applique au décodage", "[render][gpu][grain]") {
+TEST_CASE("AV1 grain: the hook renders the grain libplacebo applies at decoding", "[render][gpu][grain]") {
   Gpu gpu;
   require_device(gpu);
   const Av1Grain grain = test_grain();
@@ -159,7 +159,7 @@ TEST_CASE("grain AV1 : le hook rend le grain que libplacebo applique au décodag
   CHECK(hook.failed() == 0);
   const double grain_size = mean_gap(reference, clean);
   const double error = mean_gap(reference, ours);
-  INFO("grain " << grain_size << " codes, écart au grain de libplacebo " << error << " codes");
+  INFO("grain " << grain_size << " codes, deviation from libplacebo's grain " << error << " codes");
   CHECK(grain_size > 1.0);
   CHECK(error < 0.1 * grain_size);
 }
@@ -177,7 +177,7 @@ std::vector<std::uint16_t> doubled(const std::vector<std::uint16_t>& pixels) {
   return out;
 }
 
-TEST_CASE("grain AV1 : sur une image agrandie ×2, le grain garde sa force et la taille de la source",
+TEST_CASE("AV1 grain: on a frame upscaled ×2, the grain keeps its strength and the source's size",
           "[render][gpu][grain]") {
   Gpu gpu;
   require_device(gpu);
@@ -203,12 +203,12 @@ TEST_CASE("grain AV1 : sur une image agrandie ×2, le grain garde sa force et la
   }
   const double grain_size = mean_gap(reference, clean);
   const double error = mean_gap(reference, reduced);
-  INFO("grain " << grain_size << " codes, écart au grain de libplacebo après réduction " << error
+  INFO("grain " << grain_size << " codes, deviation from libplacebo's grain after reduction " << error
                 << " codes");
   CHECK(error < 0.35 * grain_size);
 }
 
-TEST_CASE("grain AV1 : une image intermédiaire reçoit un grain neuf", "[render][gpu][grain]") {
+TEST_CASE("AV1 grain: an intermediate frame receives fresh grain", "[render][gpu][grain]") {
   Gpu gpu;
   require_device(gpu);
   const Av1Grain grain = test_grain();
@@ -221,7 +221,7 @@ TEST_CASE("grain AV1 : une image intermédiaire reçoit un grain neuf", "[render
   CHECK(mean_gap(source, between) > 1.0);
 }
 
-TEST_CASE("grain AV1 : le réglage Grain dose l'écart ajouté", "[render][gpu][grain]") {
+TEST_CASE("AV1 grain: the Grain setting doses the added deviation", "[render][gpu][grain]") {
   Gpu gpu;
   require_device(gpu);
   const Av1Grain grain = test_grain();
@@ -230,14 +230,14 @@ TEST_CASE("grain AV1 : le réglage Grain dose l'écart ajouté", "[render][gpu][
   const double full = mean_gap(render_rgb(gpu, clean, hook.hook_for(&grain, 0)), clean);
   hook.set_strength(0.5);
   const double half = mean_gap(render_rgb(gpu, clean, hook.hook_for(&grain, 0)), clean);
-  INFO("grain à 100 % : " << full << " codes, à 50 % : " << half);
+  INFO("grain at 100%: " << full << " codes, at 50%: " << half);
   CHECK(full > 1.0);
   CHECK(std::abs(half - 0.5 * full) < 0.1 * full);
   hook.set_strength(0.0);
   CHECK(hook.hook_for(&grain, 0) == nullptr);  // 0%: the image is not touched
 }
 
-TEST_CASE("grain AV1 : rien sans grain visible ni pour une source RVB", "[render][gpu][grain]") {
+TEST_CASE("AV1 grain: nothing without visible grain or for an RGB source", "[render][gpu][grain]") {
   FilmGrain hook;
   CHECK(hook.hook_for(nullptr, 0) == nullptr);
   Av1Grain flat = test_grain();

@@ -103,7 +103,7 @@ Bytes block_model(const Block& b) {
   return model;
 }
 
-TEST_CASE("Les couches d'un bloc de RIFE se lisent pour les noyaux natifs", "[onnx][onnx][rife_native]") {
+TEST_CASE("The layers of a RIFE block are read for the native kernels", "[onnx][onnx][rife_native]") {
   const Block b;
   const auto layers = rife_native_layers(block_model(b));
   REQUIRE(layers);
@@ -137,7 +137,7 @@ TEST_CASE("Les couches d'un bloc de RIFE se lisent pour les noyaux natifs", "[on
   CHECK(test::refusal(rife_native_check(*layers, 4, 52)) == RefusalCode::FieldMissing);
 }
 
-TEST_CASE("Un morceau hors de la chaîne de convolutions est refusé", "[onnx][onnx][rife_native]") {
+TEST_CASE("A piece outside the convolution chain is refused", "[onnx][onnx][rife_native]") {
   Block b;
   b.middle = "Relu";
   const auto relu = rife_native_layers(block_model(b));
@@ -151,7 +151,7 @@ TEST_CASE("Un morceau hors de la chaîne de convolutions est refusé", "[onnx][o
   CHECK_FALSE(rife_native_layers(garbage));
 }
 
-TEST_CASE("Un bêta ou une transposée que la diffusion d'ONNX lirait autrement est refusé",
+TEST_CASE("A beta or transpose that ONNX broadcasting would read differently is refused",
           "[onnx][onnx][rife_native]") {
   Block b;
   b.beta_dims = {8, 1, 1};
@@ -192,7 +192,7 @@ Bytes separable_model(const std::vector<float>& dw, const std::vector<float>& dw
   return model;
 }
 
-TEST_CASE("Une convolution séparable se replie en une seule 3 × 3", "[onnx][onnx][rife_native]") {
+TEST_CASE("A separable convolution folds into a single 3 × 3", "[onnx][onnx][rife_native]") {
   const std::vector<float> dw = ramp(4 * 9, 0.05F);
   const std::vector<float> dwb = ramp(4, 0.25F);
   const std::vector<float> pw = ramp(16, 0.125F);

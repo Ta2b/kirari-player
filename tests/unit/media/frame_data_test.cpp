@@ -65,7 +65,7 @@ bool signal_from_host(const AVHWFramesContext& frames, VkSemaphore semaphore, st
 
 }  // namespace
 
-TEST_CASE("frame_data : une image hôte n'ouvre aucun accès Vulkan", "[media][frame_data]") {
+TEST_CASE("frame_data: a host frame opens no Vulkan access", "[media][frame_data]") {
   FramePtr frame(av_frame_alloc());
   REQUIRE(frame);
   frame->format = AV_PIX_FMT_NV12;
@@ -81,13 +81,13 @@ TEST_CASE("frame_data : une image hôte n'ouvre aucun accès Vulkan", "[media][f
   decoded->data->end_vulkan_access({}, true);  // without open access: nothing to return
 }
 
-TEST_CASE("frame_data : l'accès Vulkan suit l'état de l'AVVkFrame sous son verrou",
+TEST_CASE("frame_data: Vulkan access follows the AVVkFrame state under its lock",
           "[media][frame_data][vulkan]") {
   auto device = open_hw_device(AV_CODEC_ID_HEVC, HwApi::Vulkan, DecoderOptions{});
-  if (!device) SKIP("aucun appareil Vulkan : " << device.error().detail);
+  if (!device) SKIP("no Vulkan device: " << device.error().detail);
   std::optional<VulkanFrame> pooled = vulkan_frame(*device->device, AV_PIX_FMT_NV12);
   if (!pooled) pooled = vulkan_frame(*device->device, AV_PIX_FMT_RGBA);
-  if (!pooled) SKIP("aucune image Vulkan d'une seule VkImage sur cet appareil");
+  if (!pooled) SKIP("no Vulkan frame with a single VkImage on this device");
 
   auto* frames = reinterpret_cast<AVHWFramesContext*>(pooled->frames->data);
   auto* context = static_cast<AVVulkanFramesContext*>(frames->hwctx);
@@ -166,7 +166,7 @@ FramePtr host_frame(AVPixelFormat format, int bits) {
 
 }  // namespace
 
-TEST_CASE("frame_data : 4:4:4, 4:2:2 et 12 bits deviennent du 4:2:0 que la chaîne lit (A15-13)",
+TEST_CASE("frame_data: 4:4:4, 4:2:2 and 12 bits become the 4:2:0 the chain reads (A15-13)",
           "[media][frame_data]") {
   struct Case {
     AVPixelFormat from;
@@ -202,7 +202,7 @@ TEST_CASE("frame_data : 4:4:4, 4:2:2 et 12 bits deviennent du 4:2:0 que la chaî
   }
 }
 
-TEST_CASE("frame_data : la chaîne qui les lit garde le 4:4:4 entier et les 12 bits (A15-07, A49-13)",
+TEST_CASE("frame_data: the chain that reads them keeps full 4:4:4 and 12 bits (A15-07, A49-13)",
           "[media][frame_data]") {
   struct Case {
     AVPixelFormat from;
@@ -238,7 +238,7 @@ TEST_CASE("frame_data : la chaîne qui les lit garde le 4:4:4 entier et les 12 b
   if (c.to == kirari::PixelFormat::Yuv444p16) CHECK(out->linesize[1] >= 2 * 64);
 }
 
-TEST_CASE("frame_data : sous TensorRT, le 4:2:2 garde sa chroma et sa position en 16 bits (B01-03)",
+TEST_CASE("frame_data: under TensorRT, 4:2:2 keeps its chroma and siting in 16 bits (B01-03)",
           "[media][frame_data]") {
   const int bits = GENERATE(8, 10, 12);
   const AVPixelFormat from = bits == 8    ? AV_PIX_FMT_YUV422P
@@ -268,7 +268,7 @@ TEST_CASE("frame_data : sous TensorRT, le 4:2:2 garde sa chroma et sa position e
   CHECK(reduced->format == (bits > 8 ? kirari::PixelFormat::Yuv420p10 : kirari::PixelFormat::Yuv420p));
 }
 
-TEST_CASE("frame_data : un format que la chaîne ne lit pas sans full est converti (B01-03)",
+TEST_CASE("frame_data: a format the chain does not read without full is converted (B01-03)",
           "[media][frame_data]") {
   // Native yuv444p16le without full_host_formats: brought back to 10-bit 4:2:0, never returned as is anymore.
   auto decoded = to_decoded_frame(host_frame(AV_PIX_FMT_YUV444P16LE, 16), 0, 40'000, {}, false);
@@ -282,8 +282,7 @@ TEST_CASE("frame_data : un format que la chaîne ne lit pas sans full est conver
 // A chroma ramp in width: any normalized filter returns it as is, at the position where it sets its points.
 // On the left, point j of the reduced chroma equals that of column 2j; at the center, it would equal the
 // average of columns 2j and 2j+1, half a step higher.
-TEST_CASE("frame_data : la chroma réduite se pose à gauche, comme l'image le dit (A15-07)",
-          "[media][frame_data]") {
+TEST_CASE("frame_data: reduced chroma is sited left, as the frame says (A15-07)", "[media][frame_data]") {
   const AVPixelFormat from = GENERATE(AV_PIX_FMT_YUV444P10LE, AV_PIX_FMT_YUV422P10LE);
   CAPTURE(av_get_pix_fmt_name(from));
   FramePtr frame = host_frame(from, 10);
@@ -306,7 +305,7 @@ TEST_CASE("frame_data : la chroma réduite se pose à gauche, comme l'image le d
   }
 }
 
-TEST_CASE("frame_data : yuvj444p (plage pleine) sort en plage limitée", "[media][frame_data]") {
+TEST_CASE("frame_data: yuvj444p (full range) comes out in limited range", "[media][frame_data]") {
   FramePtr frame = host_frame(AV_PIX_FMT_YUVJ444P, 8);
   auto decoded = to_decoded_frame(std::move(frame), 0, 40'000, {});
   REQUIRE(decoded);
@@ -319,7 +318,7 @@ TEST_CASE("frame_data : yuvj444p (plage pleine) sort en plage limitée", "[media
 
 // An out-of-vocabulary color tag on a single image takes the last valid color instead of refusing the image,
 // which would stop playback.
-TEST_CASE("frame_data : une étiquette de transfert refusée reprend la dernière couleur valide (C15-05)",
+TEST_CASE("frame_data: a refused transfer tag takes back the last valid color (C15-05)",
           "[media][frame_data]") {
   auto good = to_decoded_frame(host_frame(AV_PIX_FMT_YUV420P, 8), 0, 40'000, {});
   REQUIRE(good);

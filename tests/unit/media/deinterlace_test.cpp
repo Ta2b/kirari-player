@@ -53,7 +53,7 @@ double comb(const AVFrame& f) {
 
 }  // namespace
 
-TEST_CASE("bwdif retire les peignes d'une image entrelacée, 1080i et 480i", "[media][deinterlace]") {
+TEST_CASE("bwdif removes the combing of an interlaced frame, 1080i and 480i", "[media][deinterlace]") {
   for (const auto& [width, height] : {std::pair{1920, 1080}, std::pair{720, 480}}) {
     CAPTURE(width, height);
     REQUIRE(comb(*combed(width, height, 3)) > 20.0);
@@ -147,8 +147,7 @@ std::vector<FramePtr> run(Deinterlacer& deinterlacer, std::vector<FramePtr> fram
 
 }  // namespace
 
-TEST_CASE("Télécinéma 3:2 à 29,97 : les images d'origine, entières et dans l'ordre (A15-02)",
-          "[media][deinterlace]") {
+TEST_CASE("3:2 telecine at 29.97: the original frames, whole and in order (A15-02)", "[media][deinterlace]") {
   const std::vector<FramePtr> input = telecined(20);  // 50 fields, 25 interlaced images
   REQUIRE(input.size() == 25);
   Deinterlacer deinterlacer(FieldMode::InverseTelecine);
@@ -170,7 +169,7 @@ TEST_CASE("Télécinéma 3:2 à 29,97 : les images d'origine, entières et dans 
   }
 }
 
-TEST_CASE("bwdif rend l'image retenue quand la taille change (A15-04)", "[media][deinterlace]") {
+TEST_CASE("bwdif renders the kept frame when the size changes (A15-04)", "[media][deinterlace]") {
   std::vector<FramePtr> frames;
   for (int i = 0; i < 5; ++i) frames.push_back(combed(720, 480, i));
   for (int i = 5; i < 10; ++i) frames.push_back(combed(1920, 1080, i));
@@ -182,7 +181,7 @@ TEST_CASE("bwdif rend l'image retenue quand la taille change (A15-04)", "[media]
   CHECK(out[5]->width == 1920);
 }
 
-TEST_CASE("bwdif garde l'horodatage deviné d'une image sans pts (A15-05)", "[media][deinterlace]") {
+TEST_CASE("bwdif keeps the guessed timestamp of a frame without pts (A15-05)", "[media][deinterlace]") {
   std::vector<FramePtr> frames;
   for (int i = 0; i < 4; ++i) {
     FramePtr f = combed(720, 480, i);
@@ -251,7 +250,7 @@ double error_against_source(Deinterlacer& deinterlacer) {
 
 // Fields from the same instant do not lose half their vertical resolution. Measured outside the repository on
 // this pattern: bwdif alone 39.9 dB, fieldmatch then bwdif without loss.
-TEST_CASE("Champs du même instant : fieldmatch les recoud, bwdif seul les interpole (C15-01)",
+TEST_CASE("Fields of the same instant: fieldmatch weaves them back, bwdif alone interpolates them (C15-01)",
           "[media][deinterlace]") {
   Deinterlacer plain(FieldMode::Deinterlace);
   Deinterlacer matched(FieldMode::MatchFields);

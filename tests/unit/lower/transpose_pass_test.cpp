@@ -45,7 +45,7 @@ PassStats check(const ModelBuilder& model, std::int64_t max_channels, Graph& aft
   auto stats = optimize(after, {.transpose_conv_channels = max_channels,
                                 .transpose_phases = phases,
                                 .transpose_phases_min_pixels = min_pixels});
-  if (!stats) FAIL("refus " << kirari::name(stats.error().code) << " : " << stats.error().detail);
+  if (!stats) FAIL("refusal " << kirari::name(stats.error().code) << ": " << stats.error().detail);
   const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 8, 5, 6}, 43)}};
   const std::vector<NamedValue> expected = execute(before, inputs);
   const std::vector<NamedValue> got = execute(after, inputs);
@@ -57,7 +57,7 @@ PassStats check(const ModelBuilder& model, std::int64_t max_channels, Graph& aft
 
 }  // namespace
 
-TEST_CASE("ConvTranspose 4 × 4 de pas 2 : Conv 3 × 3 aux phases, DepthToSpace fondu", "[lower][passes]") {
+TEST_CASE("4 × 4 stride 2 ConvTranspose: 3 × 3 Conv per phase, DepthToSpace fused", "[lower][passes]") {
   Graph after;
   const PassStats stats = check(transpose_model(3, 4, 2, 1, ""), 256, after);
   CHECK(stats.transposes == 1);
@@ -73,7 +73,7 @@ TEST_CASE("ConvTranspose 4 × 4 de pas 2 : Conv 3 × 3 aux phases, DepthToSpace 
   CHECK(conv_result_dims(out, conv.epilogue) == Dims{1, 12, 5, 6});
 }
 
-TEST_CASE("ConvTranspose suivie d'un pixel_shuffle : un seul réarrangement de bloc 4, fondu",
+TEST_CASE("ConvTranspose followed by a pixel_shuffle: a single block-4 rearrangement, fused",
           "[lower][passes]") {
   for (const std::string mode : {"CRD", "DCR"}) {
     Graph after;
@@ -87,7 +87,7 @@ TEST_CASE("ConvTranspose suivie d'un pixel_shuffle : un seul réarrangement de b
   }
 }
 
-TEST_CASE("ConvTranspose 2 × 2 de pas 2 : Conv 1 × 1", "[lower][passes]") {
+TEST_CASE("2 × 2 stride 2 ConvTranspose: 1 × 1 Conv", "[lower][passes]") {
   Graph after;
   const PassStats stats = check(transpose_model(4, 2, 2, 0, ""), 256, after);
   CHECK(stats.transposes == 1);
@@ -96,7 +96,7 @@ TEST_CASE("ConvTranspose 2 × 2 de pas 2 : Conv 1 × 1", "[lower][passes]") {
 
 // Unequal pads at the start and the end, and from one axis to the other (kernel 3, stride 2: the output stays
 // double if both pads of an axis are 1): each phase takes its start pad, not its end pad.
-TEST_CASE("ConvTranspose 3 × 3 de pas 2 aux marges inégales : mêmes sorties", "[lower][passes]") {
+TEST_CASE("3 × 3 stride 2 ConvTranspose with unequal pads: same outputs", "[lower][passes]") {
   for (const std::vector<std::int64_t>& pads : {std::vector<std::int64_t>{1, 0, 0, 1}, {0, 1, 1, 0}}) {
     CAPTURE(pads);
     Graph after;
@@ -107,7 +107,7 @@ TEST_CASE("ConvTranspose 3 × 3 de pas 2 aux marges inégales : mêmes sorties",
 
 // One 2 × 2 Conv per phase instead of the 3 × 3 Conv with zero taps (4 useful out of 9), when each phase
 // fills its tiles of 16 channels (32 channels: 16 taps × 2 tiles against 9 × 8).
-TEST_CASE("ConvTranspose 4 × 4 de pas 2 : une Conv sans zéros par phase", "[lower][passes]") {
+TEST_CASE("4 × 4 stride 2 ConvTranspose: one Conv without zeros per phase", "[lower][passes]") {
   for (const std::string mode : {"", "DCR", "CRD"}) {
     INFO("pixel_shuffle " << mode);
     Graph after;
@@ -132,9 +132,9 @@ TEST_CASE("ConvTranspose 4 × 4 de pas 2 : une Conv sans zéros par phase", "[lo
 
 // Few channels per phase (RIFE's encoder: 4): each phase would take an almost empty tile of 16 (16 taps × 1
 // tile against 9 × 1); the single 3 × 3 Conv is kept, DepthToSpace fused.
-TEST_CASE("ConvTranspose 4 × 4 de pas 2, 4 canaux : la Conv unique malgré les phases", "[lower][passes]") {
+TEST_CASE("4 × 4 stride 2 ConvTranspose, 4 channels: the single Conv despite the phases", "[lower][passes]") {
   for (const std::int64_t cout : {4, 8}) {
-    INFO(cout << " canaux");
+    INFO(cout << " channels");
     Graph after;
     const PassStats stats = check(transpose_model(cout, 4, 2, 1, ""), 256, after, true);
     CHECK(stats.transposes == 1);
@@ -149,7 +149,7 @@ TEST_CASE("ConvTranspose 4 × 4 de pas 2, 4 canaux : la Conv unique malgré les 
 // followed by a SpaceToDepth of block 2 writes its phases as they are, the DepthToSpace of its rewrite and
 // the SpaceToDepth cancel out (cancel_space_pairs); the output, declared as Nhwc16, receives the phases in
 // place.
-TEST_CASE("ConvTranspose puis SpaceToDepth : les phases écrites telles quelles", "[lower][passes]") {
+TEST_CASE("ConvTranspose then SpaceToDepth: the phases written as they are", "[lower][passes]") {
   ModelBuilder m(17);
   m.input("x", {1, 8, 5, 6})
       .weight("w", {8, 32, 4, 4}, sequence(std::size_t{8 * 32 * 16}, -0.5F, 0.5F, 41))
@@ -162,7 +162,7 @@ TEST_CASE("ConvTranspose puis SpaceToDepth : les phases écrites telles quelles"
   const std::vector<NamedValue> inputs{{.name = "x", .value = random_floats({1, 8, 5, 6}, 43)}};
   const std::vector<NamedValue> expected = execute(before, inputs);
   for (const bool phases : {false, true}) {
-    INFO((phases ? "une Conv par phase" : "Conv unique"));
+    INFO((phases ? "one Conv per phase" : "single Conv"));
     Graph after = before;
     const auto stats = optimize(
         after, {.transpose_conv_channels = 256, .transpose_phases = phases, .output_nhwc_external = true});
@@ -186,14 +186,14 @@ TEST_CASE("ConvTranspose puis SpaceToDepth : les phases écrites telles quelles"
   CHECK(plain.tensors[plain.outputs.front()].layout == Layout::Nchw);
 }
 
-TEST_CASE("ConvTranspose gardée : trop de canaux, ou passe éteinte", "[lower][passes]") {
+TEST_CASE("ConvTranspose kept: too many channels, or pass turned off", "[lower][passes]") {
   Graph after;
   CHECK(check(transpose_model(8, 4, 2, 1, ""), 16, after).transposes == 0);
   CHECK(count_ops(after, OpKind::ConvTranspose) == 1);
   CHECK(check(transpose_model(8, 4, 2, 1, ""), 0, after).transposes == 0);
 }
 
-TEST_CASE("GridSample : le Transpose de sa grille replié, mêmes sorties", "[lower][passes]") {
+TEST_CASE("GridSample: the Transpose of its grid folded, same outputs", "[lower][passes]") {
   ModelBuilder m(17);
   m.input("x", {1, 3, 4, 5}).input("flow", {1, 2, 4, 5});
   m.node("Transpose", {"flow"}, {"grid"}, {attr_ints("perm", {0, 2, 3, 1})})

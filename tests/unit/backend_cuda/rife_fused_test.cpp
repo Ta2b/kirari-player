@@ -174,7 +174,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
     upload_half(y[i]->get(), hwc8 ? to_pixels(state.y[i], yk.channels, pitch(yk.channels)) : state.y[i]);
     x.push_back(std::make_unique<Device>(stored(kernels::rife_fused_x(plan, k, h, w)) * 2));
   }
-  INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocs, " << w << "x" << h
+  INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocks, " << w << "x" << h
                << (hwc8 ? ", HWC8" : ""));
 
   const kernels::FusedDims x0 = kernels::rife_fused_x(plan, 0, h, w);
@@ -203,7 +203,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
     CHECK(spill == 0.0);
     const std::vector<double> want = kernels::ref::rife_fused_block_input(state, k);
     const double score = psnr_of(got, want, worst);
-    INFO("X" << k << " : PSNR " << score << " dB, écart maximal " << worst);
+    INFO("X" << k << ": PSNR " << score << " dB, maximal deviation " << worst);
     CHECK(score >= 55.0);
     check_node("rife.colle.X" + std::to_string(k), got, want, kRifeGlueNmse);
   };
@@ -253,7 +253,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
   finish.image = image.get();
   REQUIRE(gpu::cuda::launch_fused_finish(finish, nullptr) == cudaSuccess);
   double score = psnr_of(download_half(image.get(), want.image.size()), want.image, worst);
-  INFO("image : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("frame: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   // The Catmull-Rom warp (kernels::RifeWarp): only the image changes.
   const kernels::ref::RifeFusedResult cubic =
@@ -261,7 +261,7 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
   finish.cubic = 1;
   REQUIRE(gpu::cuda::launch_fused_finish(finish, nullptr) == cudaSuccess);
   score = psnr_of(download_half(image.get(), cubic.image.size()), cubic.image, worst);
-  INFO("image, warp Catmull-Rom : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("frame, Catmull-Rom warp: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   finish.cubic = 0;
   finish.image = nullptr;
@@ -269,10 +269,10 @@ void compare_kernels(const kernels::RifeFusedPlan& plan, int h, int w, std::uint
   finish.mask = mask.get();
   REQUIRE(gpu::cuda::launch_fused_finish(finish, nullptr) == cudaSuccess);
   score = psnr_of(download_half(flow.get(), want.flow.size()), want.flow, worst);
-  INFO("flot : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("flow: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   score = psnr_of(download_half(mask.get(), want.mask.size()), want.mask, worst);
-  INFO("masque : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("mask: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
   CHECK(layout.bytes > 0);

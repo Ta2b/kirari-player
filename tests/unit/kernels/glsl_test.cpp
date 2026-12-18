@@ -23,7 +23,7 @@ const GlslConstant& find(const std::vector<GlslConstant>& constants, std::string
   for (const GlslConstant& c : constants) {
     if (c.name == name) return c;
   }
-  FAIL("constante absente : " << name);
+  FAIL("constant missing: " << name);
   return constants.front();
 }
 
@@ -44,7 +44,7 @@ void check_reads_back(float value) {
 
 }  // namespace
 
-TEST_CASE("GLSL : littéraux float relus au bit près", "[glsl]") {
+TEST_CASE("GLSL: float literals read back to the bit", "[glsl]") {
   CHECK(glsl_literal(1.0F) == "1.0");
   CHECK(glsl_literal(65535.0F) == "65535.0");
   CHECK(glsl_literal(0.25F) == "0.25");
@@ -55,7 +55,7 @@ TEST_CASE("GLSL : littéraux float relus au bit près", "[glsl]") {
   }
 }
 
-TEST_CASE("GLSL : chaque constante se relit à l'identique", "[glsl]") {
+TEST_CASE("GLSL: each constant reads back identically", "[glsl]") {
   const std::vector<GlslConstant> constants = glsl_constants();
   REQUIRE(constants.size() > 100);
   std::set<std::string> names;
@@ -68,7 +68,7 @@ TEST_CASE("GLSL : chaque constante se relit à l'identique", "[glsl]") {
   }
 }
 
-TEST_CASE("GLSL : les nombres sont ceux de spec.h", "[glsl]") {
+TEST_CASE("GLSL: the numbers are those of spec.h", "[glsl]") {
   const std::vector<GlslConstant> constants = glsl_constants();
   CHECK(find(constants, "KIRARI_KR_BT709").values.at(0) == coefficients(Matrix::Bt709).kr);
   CHECK(find(constants, "KIRARI_KB_BT2020").values.at(0) == coefficients(Matrix::Bt2020Ncl).kb);
@@ -91,7 +91,7 @@ TEST_CASE("GLSL : les nombres sont ceux de spec.h", "[glsl]") {
   CHECK(m.values[3] == static_cast<float>(kBt709ToBt2020.at(0, 1)));
 }
 
-TEST_CASE("GLSL : déclarations et en-tête", "[glsl]") {
+TEST_CASE("GLSL: declarations and header", "[glsl]") {
   CHECK(glsl_declaration({.name = "KIRARI_X", .type = GlslType::Uint, .integer = 70}) ==
         "const uint KIRARI_X = 70u;");
   CHECK(glsl_declaration({.name = "KIRARI_Y", .type = GlslType::Int, .integer = -3}) ==
@@ -124,7 +124,7 @@ TEST_CASE("GLSL : déclarations et en-tête", "[glsl]") {
         std::string::npos);
 }
 
-TEST_CASE("GLSL : une constante mal formée est refusée, jamais écrite", "[glsl]") {
+TEST_CASE("GLSL: a malformed constant is refused, never written", "[glsl]") {
   const auto refused = [](const GlslConstant& c) {
     const auto line = glsl_declaration(c);
     REQUIRE_FALSE(line);

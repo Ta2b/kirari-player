@@ -82,7 +82,7 @@ Bytes model(std::int64_t height = 8) {
   return out;
 }
 
-TEST_CASE("L'entrée empilée devient sept images, que le Concat de tête refait", "[onnx][onnx]") {
+TEST_CASE("The stacked input becomes seven frames, which the head Concat rebuilds", "[onnx][onnx]") {
   const auto split = with_frame_inputs(model(), "input", 7);
   REQUIRE(split);
   const auto scanned = scan_onnx(*split);
@@ -103,7 +103,7 @@ TEST_CASE("L'entrée empilée devient sept images, que le Concat de tête refait
   CHECK((*nodes)[1].op_type == "Relu");
 }
 
-TEST_CASE("Une hauteur libre le reste : les sept images partagent son nom", "[onnx][onnx]") {
+TEST_CASE("A free height stays free: the seven frames share its name", "[onnx][onnx]") {
   const auto split = with_frame_inputs(model(0), "input", 7);
   REQUIRE(split);
   const auto scanned = scan_onnx(*split);
@@ -112,8 +112,9 @@ TEST_CASE("Une hauteur libre le reste : les sept images partagent son nom", "[on
   for (const OnnxInput& input : scanned->inputs) CHECK(input.dims == std::vector<std::int64_t>{1, 3, -1, 12});
 }
 
-TEST_CASE("Demi-taille : le réseau lit les images moyennées, sa correction agrandie s'ajoute au milieu",
-          "[onnx][onnx]") {
+TEST_CASE(
+    "Half size: the network reads the averaged frames, its enlarged correction is added to the middle one",
+    "[onnx][onnx]") {
   const auto split = with_frame_inputs(model(0), FrameSplit{.half = true});
   REQUIRE(split);
   const auto nodes = onnx_nodes(*split);
@@ -141,7 +142,7 @@ TEST_CASE("Demi-taille : le réseau lit les images moyennées, sa correction agr
         RefusalCode::FieldMissing);
 }
 
-TEST_CASE("Une entrée absente ou indivisible est refusée", "[onnx][onnx]") {
+TEST_CASE("A missing or indivisible input is refused", "[onnx][onnx]") {
   CHECK(test::refusal(with_frame_inputs(model(), "x", 7)) == RefusalCode::FieldMissing);
   CHECK(test::refusal(with_frame_inputs(model(), "input", 5)) == RefusalCode::FormatUnsupported);
   CHECK(test::refusal(with_frame_inputs(model(), "input", 1)) == RefusalCode::FieldOutOfRange);

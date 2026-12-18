@@ -33,7 +33,7 @@ ir::Model prelu(const std::string& neg_of = "x") {
 
 }  // namespace
 
-TEST_CASE("Convolution relue : attributs d'une Conv et d'une ConvTranspose", "[onnx]") {
+TEST_CASE("Convolution read back: attributes of a Conv and a ConvTranspose", "[onnx]") {
   ir::Node conv = op("Conv", {"x", "w", "b"}, "y");
   conv.attributes = {ints("kernel_shape", {3, 3}), ints("pads", {1, 1, 1, 1}), ints("strides", {2, 2})};
   CHECK(onnx_conv_problem(conv, 3, 2, 1) == nullptr);
@@ -50,7 +50,7 @@ TEST_CASE("Convolution relue : attributs d'une Conv et d'une ConvTranspose", "[o
   CHECK(std::string(onnx_conv_problem(up, 4, 2, 1)) == "output_padding");
 }
 
-TEST_CASE("PReLU relu : Sub(Relu(x), Mul(pente, Relu(Neg(x)))), et rien d'autre", "[onnx]") {
+TEST_CASE("PReLU read back: Sub(Relu(x), Mul(slope, Relu(Neg(x)))), and nothing else", "[onnx]") {
   const ir::Model good = prelu();
   const OnnxView view(good);
   const auto found = onnx_prelu(view, "y");
@@ -68,7 +68,7 @@ TEST_CASE("PReLU relu : Sub(Relu(x), Mul(pente, Relu(Neg(x)))), et rien d'autre"
   CHECK_FALSE(onnx_prelu(OnnxView(wide), "y"));
 }
 
-TEST_CASE("Somme d'un résiduel et lecteurs d'un poids", "[onnx]") {
+TEST_CASE("Sum of a residual and readers of a weight", "[onnx]") {
   ir::Model m;
   m.graph.nodes = {op("Conv", {"x", "w", "b"}, "c"), op("Add", {"x", "c"}, "s"),
                    op("Conv", {"s", "w2", "b2"}, "c2"), op("Add", {"c2", "s"}, "s2"),

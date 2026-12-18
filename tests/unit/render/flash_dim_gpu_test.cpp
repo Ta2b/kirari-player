@@ -64,7 +64,7 @@ double code_at(const std::vector<std::uint16_t>& pixels, int x, int y) {
 
 }  // namespace
 
-TEST_CASE("flashs : en SDR, chaque case baisse de son gain en lumière linéaire", "[render][gpu][flash]") {
+TEST_CASE("flashes: in SDR, each cell drops by its gain in linear light", "[render][gpu][flash]") {
   Gpu gpu;
   require_device(gpu);
   FlashDimHook hook;
@@ -82,7 +82,7 @@ TEST_CASE("flashs : en SDR, chaque case baisse de son gain en lumière linéaire
   CHECK(middle > dimmed + 0.01);
 }
 
-TEST_CASE("flashs : en PQ, le gain s'applique aux nits", "[render][gpu][flash]") {
+TEST_CASE("flashes: in PQ, the gain applies to nits", "[render][gpu][flash]") {
   Gpu gpu;
   require_device(gpu);
   FlashDimHook hook;
@@ -93,7 +93,7 @@ TEST_CASE("flashs : en PQ, le gain s'applique aux nits", "[render][gpu][flash]")
   CHECK(pq_to_nits(code_at(out, 128, 128)) == Catch::Approx(100.0).epsilon(0.02));
 }
 
-TEST_CASE("flashs : rien à poser sans gain sous 1, ni pour une grille trop grande", "[render][flash]") {
+TEST_CASE("flashes: nothing to set without a gain under 1, or for a grid too large", "[render][flash]") {
   FlashDimHook hook;
   const std::array ones{1.0F, 1.0F};
   CHECK(hook.hook_for(2, 1, ones) == nullptr);

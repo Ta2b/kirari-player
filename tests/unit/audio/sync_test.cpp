@@ -21,7 +21,7 @@ using kirari::audio::test::kLatency;
 using kirari::audio::test::Rig;
 namespace cmd = kirari::cmd;
 
-TEST_CASE("AudioPlayer : écran maître, l'audio en retard est coupé jusqu'à l'image", "[audio][sync]") {
+TEST_CASE("AudioPlayer: display master, late audio is cut up to the frame", "[audio][sync]") {
   Rig rig;
   auto master = std::make_shared<FakeMaster>();
   master->set({.media_us = 300'000, .host_us = rig.now_us(), .rate = 0.0, .valid = true});
@@ -31,7 +31,7 @@ TEST_CASE("AudioPlayer : écran maître, l'audio en retard est coupé jusqu'à l
   CHECK(rig.fake->data()[0] != 0.0F);  // no silence: we cut, not waited
 }
 
-TEST_CASE("AudioPlayer : écran maître, l'audio en avance attend dans un silence", "[audio][sync]") {
+TEST_CASE("AudioPlayer: display master, early audio waits in a silence", "[audio][sync]") {
   Rig rig;
   auto master = std::make_shared<FakeMaster>();
   master->set({.media_us = 0, .host_us = rig.now_us(), .rate = 0.0, .valid = true});
@@ -44,8 +44,7 @@ TEST_CASE("AudioPlayer : écran maître, l'audio en avance attend dans un silenc
   CHECK(rig.clock().media_us == 200'000);
 }
 
-TEST_CASE("AudioPlayer : écran maître, une longue avance part en silence par morceaux bornés",
-          "[audio][sync]") {
+TEST_CASE("AudioPlayer: display master, a long lead leaves as silence in bounded pieces", "[audio][sync]") {
   Rig rig;
   auto master = std::make_shared<FakeMaster>();
   const std::int64_t t0 = rig.now_us();
@@ -74,7 +73,8 @@ TEST_CASE("AudioPlayer : écran maître, une longue avance part en silence par m
   CHECK(std::abs(frames_to_us(frame + kLatency, 48'000) - 5'000'000) <= 21);
 }
 
-TEST_CASE("AudioPlayer : écran maître et seek exact, seul l'écart restant devient silence", "[audio][sync]") {
+TEST_CASE("AudioPlayer: display master and exact seek, only the remaining gap becomes silence",
+          "[audio][sync]") {
   Rig rig;
   auto master = std::make_shared<FakeMaster>();
   master->set({.media_us = 0, .host_us = rig.now_us(), .rate = 0.0, .valid = true});
@@ -90,7 +90,8 @@ TEST_CASE("AudioPlayer : écran maître et seek exact, seul l'écart restant dev
   CHECK(data[4'800 * 2 + 2] != 0.0F);
 }
 
-TEST_CASE("AudioPlayer : écran maître pas encore valide, l'audio attend sans rien pousser", "[audio][sync]") {
+TEST_CASE("AudioPlayer: display master not yet valid, the audio waits without pushing anything",
+          "[audio][sync]") {
   Rig rig;
   auto master = std::make_shared<FakeMaster>();
   rig.player->handle(SyncTo{master});
@@ -102,7 +103,8 @@ TEST_CASE("AudioPlayer : écran maître pas encore valide, l'audio attend sans r
   CHECK(std::abs(rig.clock().media_us - 100'000) <= 21);
 }
 
-TEST_CASE("AudioPlayer : écran maître, la dérive 1,001 se suit par le rapport, borné", "[audio][sync]") {
+TEST_CASE("AudioPlayer: display master, the 1.001 drift is followed through the ratio, bounded",
+          "[audio][sync]") {
   // 8 kHz mono for a light one-minute simulation; the device plays 256 frames every 32 ms.
   Rig rig({}, {.sample_rate = 8'000, .channels = 1}, 0);
   const auto clip = encode_sine({.sample_rate = 8'000, .channels = 1, .hz = 440.0, .seconds = 70.0});
@@ -127,7 +129,7 @@ TEST_CASE("AudioPlayer : écran maître, la dérive 1,001 se suit par le rapport
   CHECK(rig.fake->clears() == 1);  // the only flush is the one of the switch to screen master
 }
 
-TEST_CASE("AudioPlayer : écran maître, un grand écart recale franchement", "[audio][sync]") {
+TEST_CASE("AudioPlayer: display master, a large gap resyncs outright", "[audio][sync]") {
   Rig rig;
   const auto clip = encode_sine({.seconds = 2.0});
   auto master = std::make_shared<FakeMaster>();
@@ -148,7 +150,8 @@ TEST_CASE("AudioPlayer : écran maître, un grand écart recale franchement", "[
   CHECK(std::abs(rig.clock().media_us - master->snapshot().media_at(reading.host_us)) <= 21);
 }
 
-TEST_CASE("AudioPlayer : écran maître, le délai recale l'audio sans rien perdre", "[audio][sync]") {
+TEST_CASE("AudioPlayer: display master, the delay resyncs the audio without losing anything",
+          "[audio][sync]") {
   Rig rig;
   auto master = std::make_shared<FakeMaster>();
   master->set({.media_us = 1'000'000, .host_us = rig.now_us(), .rate = 0.0, .valid = true});
@@ -167,7 +170,7 @@ TEST_CASE("AudioPlayer : écran maître, le délai recale l'audio sans rien perd
   CHECK(std::abs(rig.clock().media_us - 1'100'000) <= 21);
 }
 
-TEST_CASE("AudioPlayer : retour à l'audio maître, le rapport revient à 1 sans vidage", "[audio][sync]") {
+TEST_CASE("AudioPlayer: back to audio master, the ratio returns to 1 without a flush", "[audio][sync]") {
   Rig rig;
   auto master = std::make_shared<FakeMaster>();
   const std::int64_t t0 = rig.now_us();

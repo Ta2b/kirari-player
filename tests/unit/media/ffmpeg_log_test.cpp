@@ -9,8 +9,7 @@ using kirari::media::ErrorFolder;
 using Clock = std::chrono::steady_clock;
 
 // A damaged stream changes a number at each image; that is not a new line each time.
-TEST_CASE("ErrorFolder : les lignes qui ne diffèrent que par leurs nombres sont une seule ligne",
-          "[media][log]") {
+TEST_CASE("ErrorFolder: lines that differ only by their numbers are a single line", "[media][log]") {
   ErrorFolder folder;
   const auto start = Clock::now();
   CHECK(folder.push("Invalid NAL unit size (123 > 45)", start).size() == 1);
@@ -24,13 +23,13 @@ TEST_CASE("ErrorFolder : les lignes qui ne diffèrent que par leurs nombres sont
   CHECK(next[0].find("100 more times") != std::string::npos);
 }
 
-TEST_CASE("ErrorFolder : au plus cinq lignes neuves par seconde, le reste est compté", "[media][log]") {
+TEST_CASE("ErrorFolder: at most five new lines per second, the rest is counted", "[media][log]") {
   ErrorFolder folder;
   const auto start = Clock::now();
   int written = 0;
   for (int i = 0; i < 40; ++i)
     written += static_cast<int>(folder
-                                    .push(std::format("erreur {}", static_cast<char>('a' + i % 26)) +
+                                    .push(std::format("error {}", static_cast<char>('a' + i % 26)) +
                                               std::string(static_cast<std::size_t>(i), 'x'),
                                           start + std::chrono::milliseconds(10 * i))
                                     .size());

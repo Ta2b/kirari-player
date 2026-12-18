@@ -29,7 +29,7 @@ namespace kirari::render {
 
 using namespace gpu_test;
 
-TEST_CASE("look : les LUT s'enchaînent, la dernière compte comme la première", "[render][gpu][lut]") {
+TEST_CASE("look: the LUTs chain, the last one counts like the first", "[render][gpu][lut]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -54,7 +54,7 @@ TEST_CASE("look : les LUT s'enchaînent, la dernière compte comme la première"
 
 // The look (3D LUT): neither the skipped pass (look_mix = 0) nor an identity changes the image; an inverted
 // LUT inverts it; an HDR LUT reads the PQ codes.
-TEST_CASE("look : identité et intensité nulle laissent l'image, une LUT inversée l'inverse",
+TEST_CASE("look: identity and zero intensity leave the frame, an inverted LUT inverts it",
           "[render][gpu][lut]") {
   Gpu gpu;
   require_device(gpu);
@@ -82,8 +82,7 @@ TEST_CASE("look : identité et intensité nulle laissent l'image, une LUT invers
                                                                              // without a LUT
 }
 
-TEST_CASE("look : une LUT d'HDR (PQ BT.2020) lit les codes PQ, l'identité ne bouge rien",
-          "[render][gpu][lut]") {
+TEST_CASE("look: an HDR LUT (PQ BT.2020) reads PQ codes, the identity moves nothing", "[render][gpu][lut]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -107,7 +106,7 @@ TEST_CASE("look : une LUT d'HDR (PQ BT.2020) lit les codes PQ, l'identité ne bo
     for (std::size_t c = 0; c < 3; ++c) CHECK(std::abs(via_sdr[x][c] - base[x][c]) < 1.5e-2);
 }
 
-TEST_CASE("look : deux LUT s'enchaînent dans l'ordre, deux inversions se compensent", "[render][gpu][lut]") {
+TEST_CASE("look: two LUTs chain in order, two inversions cancel out", "[render][gpu][lut]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);

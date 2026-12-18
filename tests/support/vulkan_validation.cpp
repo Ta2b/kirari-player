@@ -52,7 +52,7 @@ ValidationMode validation_mode() {
 
 void note_validation_error(std::string_view test, std::string_view message) {
   const std::lock_guard lock(errors_mutex());
-  errors_store().push_back(std::format("{} : {}", test, message));
+  errors_store().push_back(std::format("{}: {}", test, message));
 }
 
 void note_validation_error(std::string_view message) {
@@ -64,7 +64,7 @@ ValidationSink validation_sink() {
     if (error) {
       note_validation_error(test, message);
     } else {
-      std::fprintf(stderr, "%s : %.*s\n", test.c_str(), static_cast<int>(message.size()), message.data());
+      std::fprintf(stderr, "%s: %.*s\n", test.c_str(), static_cast<int>(message.size()), message.data());
     }
   };
 }
@@ -83,8 +83,8 @@ void warn_without_layer(std::string_view why) {
   static std::once_flag once;
   std::call_once(once, [why] {
     std::fprintf(stderr,
-                 "tests sans la couche de validation Vulkan (%.*s) ; KIRARI_TEST_VULKAN_VALIDATION=require "
-                 "pour l'exiger\n",
+                 "tests without the Vulkan validation layer (%.*s); KIRARI_TEST_VULKAN_VALIDATION=require "
+                 "to require it\n",
                  static_cast<int>(why.size()), why.data());
   });
 }

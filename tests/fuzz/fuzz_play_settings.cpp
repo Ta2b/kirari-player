@@ -15,10 +15,10 @@ int kirari::fuzz::play_settings(const std::uint8_t* data, std::size_t size) {
   namespace play = kirari::app::play;
   const std::string_view text(reinterpret_cast<const char*>(data), size);
   const auto round_trip = [](const play::PlaySettings& settings) {
-    kirari::fuzz::require(play::validate(settings).has_value(), "des réglages lus sont dans leurs plages");
+    kirari::fuzz::require(play::validate(settings).has_value(), "read settings are within their ranges");
     const auto again = play::parse_settings(play::format_settings(settings));
-    kirari::fuzz::require(again.has_value(), "la réécriture se relit");
-    kirari::fuzz::require(*again == settings, "la réécriture garde les réglages");
+    kirari::fuzz::require(again.has_value(), "the rewrite is read back");
+    kirari::fuzz::require(*again == settings, "the rewrite keeps the settings");
   };
   const auto strict = play::parse_settings(text);
   if (strict) round_trip(*strict);
@@ -27,8 +27,8 @@ int kirari::fuzz::play_settings(const std::uint8_t* data, std::size_t size) {
   if (lenient) round_trip(*lenient);
   // What the strict read accepts, the lenient one reads the same, without discarding anything.
   if (strict) {
-    kirari::fuzz::require(lenient.has_value() && *lenient == *strict, "lecture tolérante = lecture stricte");
-    kirari::fuzz::require(dropped.empty(), "rien d'écarté d'un fichier valide");
+    kirari::fuzz::require(lenient.has_value() && *lenient == *strict, "lenient read = strict read");
+    kirari::fuzz::require(dropped.empty(), "nothing discarded from a valid file");
   }
   return 0;
 }

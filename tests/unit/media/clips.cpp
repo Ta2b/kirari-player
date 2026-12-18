@@ -113,7 +113,7 @@ std::filesystem::path require_gpu_clip(const ClipSpec& spec) {
 
 std::filesystem::path require_clip(const ClipSpec& spec) {
   auto path = write_clip(spec);
-  INFO(spec.name << " : " << (path ? std::string("écrit") : path.error()));
+  INFO(spec.name << ": " << (path ? std::string("written") : path.error()));
   REQUIRE(path.has_value());
   return *path;
 }

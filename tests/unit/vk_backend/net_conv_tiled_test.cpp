@@ -117,7 +117,7 @@ std::pair<std::size_t, std::size_t> check_tiled(NetRig& rig, const kirari::lower
       choices[k] = c;
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += " " + std::to_string(t);
-      INFO("node " << k << " : tiled" << tuning);
+      INFO("node " << k << ": tiled" << tuning);
       check_graph(rig, graph, inputs, kFp16, choices);
       ++checked;
     }
@@ -265,7 +265,7 @@ TEST_CASE("Tiled Conv of 12 quads: each tuning gives back the interpreter, with 
         choices[k] = c;
         std::string tuning;
         for (const std::uint32_t t : c.tuning) tuning += " " + std::to_string(t);
-        INFO("paires " << pairs << ", nœud " << k << " : tiled" << tuning);
+        INFO("pairs " << pairs << ", node " << k << ": tiled" << tuning);
         check_graph(rig, graph, inputs, kFp16, choices);
         ++checked;
       }

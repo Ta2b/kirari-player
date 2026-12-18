@@ -153,7 +153,7 @@ void run(const fs::path& model, bool half) {
 
   const double score = psnr(read_tensor(*backend, (*got_out)->tensor(), image_bytes),
                             read_tensor(*backend, (*want_out)->tensor(), image_bytes));
-  WARN((half ? "demi-taille" : "taille pleine") << " : PSNR " << score << " dB contre le graphe entier");
+  WARN((half ? "half size" : "full size") << ": PSNR " << score << " dB against the whole graph");
   CHECK(score >= 52.0);
 }
 
@@ -163,7 +163,7 @@ TEST_CASE("Vulkan fused TemporalFix: against the whole graph", "[vk_backend][.tf
   const fs::path model = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
   if (!fs::is_regular_file(model)) SKIP("TemporalFix model missing: " << model.string());
   for (const bool half : {true, false}) {
-    INFO("demi-taille : " << half);
+    INFO("half size: " << half);
     run(model, half);
   }
 }

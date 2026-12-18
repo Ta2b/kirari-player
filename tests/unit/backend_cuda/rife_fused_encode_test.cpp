@@ -167,7 +167,7 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
   for (int round = 0; round < 3; ++round) {  // direct, capture, rejeu
     for (std::size_t i = 0; i < steps.size(); ++i) {
       const Step& s = steps[i];
-      INFO("tour " << round << ", appel " << i);
+      INFO("round " << round << ", call " << i);
       CHECK(call(s.first, s.buffer, s.t, s.whole, s.say) == want[i]);
     }
   }
@@ -198,7 +198,7 @@ void kept_encoding_survives_span(const std::string& file) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   const fs::path span_model(KIRARI_SPAN_MODEL);
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
-  if (!fs::is_regular_file(span_model)) SKIP("SPAN absent : " << span_model.string());
+  if (!fs::is_regular_file(span_model)) SKIP("SPAN missing: " << span_model.string());
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
   REQUIRE(loaded.backend != nullptr);
@@ -265,7 +265,7 @@ void kept_encoding_survives_span(const std::string& file) {
   const auto want = call(0.75F, false);
   auto* engine = static_cast<gpu::cuda::RifeFusedEngine*>(fused.get());
   for (int round = 0; round < 3; ++round) {  // direct, capture, rejeu
-    INFO("tour " << round);
+    INFO("round " << round);
     static_cast<void>(call(0.25F, false));
     run_span();  // the enlarged source image, between two instants of the same pair
     const auto before = engine->encode_counts();

@@ -65,7 +65,7 @@ struct ThrowsOnMove {
 
 }  // namespace
 
-TEST_CASE("start_thread : le corps tourne jusqu'à la demande d'arrêt", "[thread]") {
+TEST_CASE("start_thread: the body runs until the stop request", "[thread]") {
   Reports reports;
   std::atomic<bool> stopped = false;
   std::promise<void> started;
@@ -85,7 +85,7 @@ TEST_CASE("start_thread : le corps tourne jusqu'à la demande d'arrêt", "[threa
 
 #if defined(__linux__)
 // sigaltstack only applied to the main thread; a stack overflow on a module thread left nothing in the log.
-TEST_CASE("start_thread : chaque thread de module a sa pile de secours", "[thread]") {
+TEST_CASE("start_thread: each module thread has its alternate stack", "[thread]") {
   kirari::install_system_thread_names();  // the player does it at startup
   Reports reports;
   std::promise<bool> armed;
@@ -108,9 +108,9 @@ TEST_CASE("start_thread : chaque thread de module a sa pile de secours", "[threa
 }
 #endif
 
-TEST_CASE("start_thread : une exception du corps devient un refus ThreadFailed", "[thread]") {
+TEST_CASE("start_thread: an exception from the body becomes a ThreadFailed refusal", "[thread]") {
   Reports reports;
-  SECTION("std::exception : son texte entre dans le détail") {
+  SECTION("std::exception: its text goes into the detail") {
     auto thread = start_thread("source", reports.report(), [](const std::stop_token&, const ThreadReport&) {
       throw std::runtime_error("panne simulée");
     });
@@ -121,7 +121,7 @@ TEST_CASE("start_thread : une exception du corps devient un refus ThreadFailed",
     CHECK(received[0].code == RefusalCode::ThreadFailed);
     CHECK(received[0].detail == "thread source: panne simulée");
   }
-  SECTION("une exception qui ne dérive pas de std::exception") {
+  SECTION("an exception that does not derive from std::exception") {
     auto thread =
         start_thread("subs", reports.report(), [](const std::stop_token&, const ThreadReport&) { throw 42; });
     REQUIRE(thread);
@@ -133,7 +133,7 @@ TEST_CASE("start_thread : une exception du corps devient un refus ThreadFailed",
   }
 }
 
-TEST_CASE("start_thread : le corps signale ses propres refus par le même rapporteur", "[thread]") {
+TEST_CASE("start_thread: the body reports its own refusals through the same reporter", "[thread]") {
   Reports reports;
   auto thread =
       start_thread("audio", reports.report(), [](const std::stop_token&, const ThreadReport& report) {
@@ -146,7 +146,7 @@ TEST_CASE("start_thread : le corps signale ses propres refus par le même rappor
   CHECK(received[0].code == RefusalCode::AudioDecodeFailed);
 }
 
-TEST_CASE("start_thread : un rapporteur qui lève ne fait pas sortir l'exception", "[thread]") {
+TEST_CASE("start_thread: a reporter that throws does not let the exception out", "[thread]") {
   std::atomic<int> calls = 0;
   const ThreadReport throwing([&](const Refusal&) {
     ++calls;
@@ -160,15 +160,15 @@ TEST_CASE("start_thread : un rapporteur qui lève ne fait pas sortir l'exception
   CHECK(calls == 1);
 }
 
-TEST_CASE("start_thread : refus de démarrage, sans appel du corps", "[thread]") {
+TEST_CASE("start_thread: start refusal, without calling the body", "[thread]") {
   bool called = false;
-  SECTION("rapporteur absent") {
+  SECTION("reporter missing") {
     auto thread = start_thread("essai", ThreadReport{},
                                [&](const std::stop_token&, const ThreadReport&) { called = true; });
     REQUIRE_FALSE(thread);
     CHECK(thread.error().code == RefusalCode::FieldMissing);
   }
-  SECTION("std::system_error au démarrage devient ThreadUnavailable") {
+  SECTION("std::system_error at start becomes ThreadUnavailable") {
     Reports reports;
     auto thread = start_thread("preparer", reports.report(), ThrowsOnMove{});
     REQUIRE_FALSE(thread);
@@ -179,7 +179,7 @@ TEST_CASE("start_thread : refus de démarrage, sans appel du corps", "[thread]")
   CHECK_FALSE(called);
 }
 
-TEST_CASE("refusal_from_exception : le code demandé et le texte de l'exception", "[thread]") {
+TEST_CASE("refusal_from_exception: the requested code and the exception's text", "[thread]") {
   Refusal refusal{RefusalCode::FieldMissing, {}};
   try {
     throw std::out_of_range("indice 9");
@@ -191,7 +191,7 @@ TEST_CASE("refusal_from_exception : le code demandé et le texte de l'exception"
 }
 
 #if defined(__linux__)
-TEST_CASE("start_thread : le système voit le nom du thread, coupé à 15 octets (A20-11)", "[thread][core]") {
+TEST_CASE("start_thread: the system sees the thread name, cut at 15 bytes (A20-11)", "[thread][core]") {
   kirari::install_system_thread_names();
   const auto seen = [](std::string_view name) {
     std::promise<std::string> named;
@@ -210,7 +210,7 @@ TEST_CASE("start_thread : le système voit le nom du thread, coupé à 15 octets
   kirari::thread_start().store(nullptr);
 }
 
-TEST_CASE("Priorité : le crochet relève la lecture et l'audio, pas le fond", "[thread][core]") {
+TEST_CASE("Priority: the hook raises playback and audio, not the background", "[thread][core]") {
   static std::atomic<int> raised{0};
   const bool accepted = kirari::set_thread_priority_raiser([]() noexcept {
     ++raised;
@@ -238,7 +238,7 @@ int own_nice() {
 // A negative nice value needs permissions that CI jobs do not have: the base is therefore set lower (nice 15,
 // which a thread can always take), and the test thread, left at its nice, plays the raised thread. Before the
 // fix, a thread created by it kept its nice: the raise passed to all.
-TEST_CASE("Linux : la hausse du thread principal ne passe pas aux threads créés ensuite (C34-01)",
+TEST_CASE("Linux: the main thread's raise does not pass to the threads created afterwards (C34-01)",
           "[thread][core]") {
   kirari::install_system_thread_names();
   const int raised = own_nice();
@@ -274,7 +274,7 @@ TEST_CASE("Linux : la hausse du thread principal ne passe pas aux threads créé
 }
 #endif
 
-TEST_CASE("start_task : l'exception du corps devient ThreadFailed", "[thread]") {
+TEST_CASE("start_task: the body's exception becomes ThreadFailed", "[thread]") {
   auto task = kirari::start_task<int>("essai", []() -> int { throw std::runtime_error("levée"); });
   REQUIRE(task != nullptr);
   const auto result = task->get();
@@ -288,7 +288,7 @@ namespace {
 std::atomic<int> g_role_refusals{0};
 }  // namespace
 
-TEST_CASE("Rôle d'un thread : un refus du système se dit une fois par rôle (B20-06)", "[thread]") {
+TEST_CASE("Thread role: a refusal from the system is reported once per role (B20-06)", "[thread]") {
   kirari::set_role_refusal_reporter(
       [](kirari::ThreadRole /*role*/, const char* /*what*/) noexcept { g_role_refusals.fetch_add(1); });
   CHECK_FALSE(kirari::set_thread_priority_raiser([]() noexcept { return false; }));  // rtkit absent

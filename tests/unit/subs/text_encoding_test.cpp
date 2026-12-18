@@ -7,14 +7,14 @@
 
 using kirari::subs::to_utf8;
 
-TEST_CASE("to_utf8 : l'UTF-8 reste tel quel, BOM retiré", "[encoding]") {
+TEST_CASE("to_utf8: UTF-8 stays as is, BOM removed", "[encoding]") {
   CHECK(to_utf8("caf\xC3\xA9") == "caf\xC3\xA9");
   CHECK(to_utf8("\xEF\xBB\xBF"
                 "abc") == "abc");
   CHECK(to_utf8("") == "");
 }
 
-TEST_CASE("to_utf8 : UTF-16 des deux endianness, avec paire de substitution", "[encoding]") {
+TEST_CASE("to_utf8: UTF-16 of both endiannesses, with a surrogate pair", "[encoding]") {
   CHECK(to_utf8(std::string_view("\xFF\xFE"
                                  "a\0\xE9\0",
                                  6)) == "a\xC3\xA9");
@@ -22,13 +22,13 @@ TEST_CASE("to_utf8 : UTF-16 des deux endianness, avec paire de substitution", "[
   CHECK(to_utf8(std::string_view("\xFF\xFE\x3D\xD8\x00\xDE", 6)) == "\xF0\x9F\x98\x80");
 }
 
-TEST_CASE("to_utf8 : un texte qui n'est pas de l'UTF-8 est lu en Windows-1252", "[encoding]") {
+TEST_CASE("to_utf8: a text that is not UTF-8 is read as Windows-1252", "[encoding]") {
   CHECK(to_utf8("caf\xE9") == "caf\xC3\xA9");
   CHECK(to_utf8("\x93quoi\x94") == "\xE2\x80\x9Cquoi\xE2\x80\x9D");
   CHECK(to_utf8("\x80") == "\xE2\x82\xAC");
 }
 
-TEST_CASE("to_utf8 : RFC 3629 et encodages hérités (P3.74)", "[encoding]") {
+TEST_CASE("to_utf8: RFC 3629 and legacy encodings (P3.74)", "[encoding]") {
   // Overlong forms and half surrogates: not UTF-8, read as Windows-1252.
   CHECK(to_utf8("\xE0\x80\xAF") == "\xC3\xA0\xE2\x82\xAC\xC2\xAF");
   CHECK(to_utf8("\xED\xA0\x80") != "\xED\xA0\x80");
@@ -106,26 +106,26 @@ std::string utf16_srt(const std::string& utf8_line, bool big_endian) {
 
 }  // namespace
 
-TEST_CASE("to_utf8 : coréen EUC-KR, avec ou sans indice (A17-03)", "[encoding]") {
+TEST_CASE("to_utf8: Korean EUC-KR, with or without a hint (A17-03)", "[encoding]") {
   CHECK(to_utf8(kEucKr) == kKo);
   CHECK(to_utf8(kEucKr, "ko") == kKo);
   CHECK(to_utf8(kEucKr, "kor.forced") == kKo);
 }
 
-TEST_CASE("to_utf8 : japonais EUC-JP, avec ou sans indice (A17-03)", "[encoding]") {
+TEST_CASE("to_utf8: Japanese EUC-JP, with or without a hint (A17-03)", "[encoding]") {
   CHECK(to_utf8(kEucJp) == kJa);
   CHECK(to_utf8(kEucJp, "ja") == kJa);  // the "ja" hint proposes Shift-JIS then EUC-JP
   CHECK(to_utf8(kEucJp, "jpn") == kJa);
 }
 
-TEST_CASE("to_utf8 : un Big5 nommé .zh reste du Big5 (A17-03)", "[encoding]") {
+TEST_CASE("to_utf8: a Big5 named .zh stays Big5 (A17-03)", "[encoding]") {
   CHECK(to_utf8(kBig5) == kTw);
   CHECK(to_utf8(kBig5, "zh") == kTw);
   CHECK(to_utf8(kBig5, "zh_TW") == kTw);
   CHECK(to_utf8(kBig5, "chs&jpn.forced") == kTw);
 }
 
-TEST_CASE("to_utf8 : l'indice est lu dans tous les suffixes (A17-03)", "[encoding]") {
+TEST_CASE("to_utf8: the hint is read in every suffix (A17-03)", "[encoding]") {
   const std::string gbk = "\xc4\xe3\xba\xc3\xca\xc0\xbd\xe7";  // 你好世界
   const std::string world = "\xe4\xbd\xa0\xe5\xa5\xbd\xe4\xb8\x96\xe7\x95\x8c";
   CHECK(to_utf8(gbk, "chs.forced") == world);
@@ -133,19 +133,19 @@ TEST_CASE("to_utf8 : l'indice est lu dans tous les suffixes (A17-03)", "[encodin
   CHECK(to_utf8(gbk, "zh_CN") == world);
 }
 
-TEST_CASE("to_utf8 : un indice qui ne décode pas laisse la forme des octets décider (A17-03)", "[encoding]") {
+TEST_CASE("to_utf8: a hint that does not decode lets the shape of the bytes decide (A17-03)", "[encoding]") {
   // A Shift-JIS SRT named .euc-jp: EUC-JP refuses the 0x82 leads, the shape of the bytes takes over.
   const std::string japanese = "\x82\xb1\x82\xf1\x82\xc9\x82\xbf\x82\xcd";
   CHECK(to_utf8(japanese, "euc-jp") == "\xe3\x81\x93\xe3\x82\x93\xe3\x81\xab\xe3\x81\xa1\xe3\x81\xaf");
 }
 
-TEST_CASE("to_utf8 : UTF-16 sans BOM, little et big endian (A17-04)", "[encoding]") {
+TEST_CASE("to_utf8: UTF-16 without BOM, little and big endian (A17-04)", "[encoding]") {
   CHECK(to_utf8(utf16_srt(kJa, false)).find(kJa) != std::string::npos);
   CHECK(to_utf8(utf16_srt(kJa, true)).find(kJa) != std::string::npos);
   CHECK(to_utf8(utf16_srt("caf\xc3\xa9", false)) == "1\n00:00:01,000 --> 00:00:03,000\ncaf\xc3\xa9\n");
 }
 
-TEST_CASE("to_utf8 : une demi-paire UTF-16 donne U+FFFD (A17-04)", "[encoding]") {
+TEST_CASE("to_utf8: a UTF-16 half pair gives U+FFFD (A17-04)", "[encoding]") {
   const std::string lone("\xFF\xFE\x00\xD8\x41\x00", 6);  // BOM, lone D800, 'A'
   CHECK(to_utf8(lone) ==
         "\xEF\xBF\xBD"
@@ -157,14 +157,14 @@ TEST_CASE("to_utf8 : une demi-paire UTF-16 donne U+FFFD (A17-04)", "[encoding]")
 }
 
 // The file name names a language that does not have its Windows-125x.
-TEST_CASE("to_utf8 : les pages d'une seule langue, prises sur l'indice du nom", "[encoding]") {
+TEST_CASE("to_utf8: single-language code pages, taken from the name's hint", "[encoding]") {
   CHECK(to_utf8("za\xBF\xF3\xB3\xE6", "pl") == "za\xC5\xBC\xC3\xB3\xC5\x82\xC4\x87");  // zażółć, CP1250
   CHECK(to_utf8("\xDD\xFE\xFC\xF0\xFD\xFE", "tr") ==
         "\xC4\xB0\xC5\x9F\xC3\xBC\xC4\x9F\xC4\xB1\xC5\x9F");  // CP1254
   CHECK(to_utf8("\xE1\xE2", "el") == "\xCE\xB1\xCE\xB2");     // αβ, CP1253
 }
 
-TEST_CASE("to_utf8 : un octet sans caractère d'une page à un octet ne fait pas perdre le texte (C34-07)",
+TEST_CASE("to_utf8: a byte without a character in a single-byte code page does not lose the text (C34-07)",
           "[encoding]") {
   // "Привет" in CP1251, then 0x98, an undefined CP1251 slot: before, iconv refused everything and the text
   // fell back to Windows-1252 ("Ïðèâåò˜") under Linux only.
@@ -175,7 +175,7 @@ TEST_CASE("to_utf8 : un octet sans caractère d'une page à un octet ne fait pas
 }
 
 // A single faulty byte does not make a UTF-8 file a legacy encoding.
-TEST_CASE("to_utf8 : un UTF-8 à l'octet fautif reste de l'UTF-8, l'octet devient U+FFFD", "[encoding]") {
+TEST_CASE("to_utf8: UTF-8 with a faulty byte stays UTF-8, the byte becomes U+FFFD", "[encoding]") {
   std::string japanese;
   for (int i = 0; i < 200; ++i)
     japanese += "\xE3\x81\x93\xE3\x82\x93\xE3\x81\xAB\xE3\x81\xA1\xE3\x81\xAF";  // こんにちは
@@ -190,7 +190,7 @@ TEST_CASE("to_utf8 : un UTF-8 à l'octet fautif reste de l'UTF-8, l'octet devien
   CHECK(to_utf8("caf\xE9 cr\xE8me") == "caf\xC3\xA9 cr\xC3\xA8me");
 }
 
-TEST_CASE("single_byte_char : une case sans caractère devient U+FFFD sous les deux systèmes (C34-07)",
+TEST_CASE("single_byte_char: a cell without a character becomes U+FFFD on both systems (C34-07)",
           "[encoding]") {
   using kirari::subs::single_byte_char;
   CHECK(single_byte_char(0xE3, U'γ') == U'γ');  // γ in CP1253

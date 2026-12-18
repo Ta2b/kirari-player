@@ -167,15 +167,15 @@ TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[v
     }
     const double mse = square / static_cast<double>(count);
     const double psnr = mse == 0.0 ? 200.0 : 10.0 * std::log10(1.0 / mse);
-    WARN("tau " << tau << (reuse ? " (temps seul)" : "") << " : PSNR " << psnr
-                << " dB contre le DistilDRBA entier, écart maximal " << worst);
+    WARN("tau " << tau << (reuse ? " (times only)" : "") << ": PSNR " << psnr
+                << " dB against the whole DistilDRBA, maximal deviation " << worst);
     CHECK(psnr >= 50.0);
     if (!reuse) {
       // Against a reference that goes through no Vulkan kernel: the interpreter, in float.
       const auto reference = interpreter_planes(
           static_onnx, {pair_of(img0, img1, h, w, tau), pair_of(img1, img2, h, w, tau)}, h, w, 3);
       const double fidelity = planes_psnr(got, reference);
-      WARN("tau " << tau << " : PSNR " << fidelity << " dB contre l'interpréteur en float");
+      WARN("tau " << tau << ": PSNR " << fidelity << " dB against the interpreter in float");
       CHECK(fidelity >= 55.0);
     }
   }
@@ -206,7 +206,7 @@ TEST_CASE("Fused DistilDRBA: the Vulkan chain against the whole DistilDRBA", "[v
   };
   const auto replayed = motion_image(half(img1), half(img0), flow, mask[0], true);
   const double psnr = planes_psnr(replayed, run(**whole, 3));
-  WARN("mouvement : PSNR " << psnr << " dB, le warp de référence contre le DistilDRBA entier");
+  WARN("motion: PSNR " << psnr << " dB, the reference warp against the whole DistilDRBA");
   CHECK(psnr >= 55.0);  // 76.7 dB measured under lavapipe
 }
 

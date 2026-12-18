@@ -60,7 +60,7 @@ TEST_CASE("CUDA backend: analysis of a frame for the grade, against the referenc
   const float point = 1.0F / (k::frame_stats::kGridW * k::frame_stats::kGridH);
   for (const k::FrameTransfer transfer :
        {k::FrameTransfer::Sdr, k::FrameTransfer::Pq, k::FrameTransfer::Hlg}) {
-    INFO("transfert " << static_cast<int>(transfer));
+    INFO("transfer " << static_cast<int>(transfer));
     const auto counts = k::ref::frame_counts(image, transfer);
     REQUIRE(counts);
     const k::FrameStats want = k::ref::frame_stats_of(*counts);

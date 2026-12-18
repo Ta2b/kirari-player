@@ -9,7 +9,7 @@
 namespace kirari::render {
 namespace {
 
-TEST_CASE("Anime4K : le mode suit la source et sa réduction", "[render][anime4k]") {
+TEST_CASE("Anime4K: the mode follows the source and its reduction", "[render][anime4k]") {
   // Kept as is: A for a 1080p (often upscaled from a blurry 720p) and SD, B for a 720p.
   CHECK(anime4k_mode(1080, 0) == Anime4kMode::A);
   CHECK(anime4k_mode(1080, 1080) == Anime4kMode::A);
@@ -29,7 +29,7 @@ TEST_CASE("Anime4K : le mode suit la source et sa réduction", "[render][anime4k
   CHECK(anime4k_mode(0, 540) == Anime4kMode::A);
 }
 
-TEST_CASE("Anime4K : les shaders embarqués sont ceux de l'amont, dans l'ordre de mpv", "[render][anime4k]") {
+TEST_CASE("Anime4K: the embedded shaders are the upstream ones, in mpv's order", "[render][anime4k]") {
   for (const Anime4kSize size : {Anime4kSize::Fast, Anime4kSize::Quality}) {
     for (const Anime4kMode mode : {Anime4kMode::A, Anime4kMode::B, Anime4kMode::C}) {
       CAPTURE(name(size), name(mode));
@@ -54,7 +54,7 @@ TEST_CASE("Anime4K : les shaders embarqués sont ceux de l'amont, dans l'ordre d
   }
 }
 
-TEST_CASE("Anime4K : ses passes se reconnaissent à leur description", "[render][anime4k]") {
+TEST_CASE("Anime4K: its passes are recognized by their description", "[render][anime4k]") {
   CHECK(is_anime4k_pass("Anime4K-v3.2-Upscale-CNN-x2-(M)-Conv-4x3x3x8"));
   CHECK(is_anime4k_pass("(hook) Anime4K-v4.0-De-Ring-Clamp"));
   CHECK_FALSE(is_anime4k_pass("Kirari HDR - look (3D LUT)"));

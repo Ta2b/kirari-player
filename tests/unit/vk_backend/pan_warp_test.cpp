@@ -19,7 +19,7 @@ TEST_CASE("KernelOps: warp with the overall motion, against the reference", "[vk
   constexpr int h = 48;
   for (const bool blind : {true, false}) {
     // Zero flow (blind RIFE) or already equal to the global motion: the same expected result.
-    INFO("flot " << (blind ? "nul" : "exact"));
+    INFO("flow " << (blind ? "zero" : "exact"));
     const TensorType type = TensorType::F32;
     const k::RgbImage a = stored(test::pan_image(w, h, 0.0F, 0.0F), type);
     const k::RgbImage b = stored(test::pan_image(w, h, test::kPanDx, test::kPanDy), type);

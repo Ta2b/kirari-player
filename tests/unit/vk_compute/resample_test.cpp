@@ -22,8 +22,8 @@ namespace k = kirari::kernels;
 namespace {
 
 void check_resize(Rig& rig, int w, int h, int dw, int dh, k::Filter filter, Precision in, Precision out) {
-  INFO(w << "x" << h << " vers " << dw << "x" << dh << ", filtre " << static_cast<int>(filter)
-         << ", précisions " << static_cast<int>(in) << " → " << static_cast<int>(out));
+  INFO(w << "x" << h << " to " << dw << "x" << dh << ", filter " << static_cast<int>(filter)
+         << ", precisions " << static_cast<int>(in) << " → " << static_cast<int>(out));
   const k::RgbImage image = as_stored(synthetic_rgb(w, h, static_cast<std::uint32_t>(w * h + dw)), in);
   const auto want = k::ref::resize(image, dw, dh, filter);
   REQUIRE(want);
@@ -42,7 +42,7 @@ TEST_CASE("weights: host tables identical to the bit to the reference", "[vk_com
     for (const int dst : {1, 2, 5, 22, 128, 1920}) {
       for (const double shift : {0.0, 0.25, -0.5, 0.5, 1.0, -1.0}) {
         for (const k::Filter filter : {k::Filter::Spline36, k::Filter::Bilinear, k::Filter::Area}) {
-          INFO(src << " vers " << dst << ", décalage " << shift << ", filtre " << static_cast<int>(filter));
+          INFO(src << " to " << dst << ", offset " << shift << ", filter " << static_cast<int>(filter));
           const auto ours = compute_weights(src, dst, shift, filter);
           const auto want = k::ref::compute_weights(src, dst, shift, filter);
           REQUIRE(ours.has_value() == want.has_value());

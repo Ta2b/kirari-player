@@ -131,10 +131,10 @@ TEST_CASE("Bench: IFBlock ConvTranspose without cooperative matrices", "[.transp
       lw::Graph graph = require_value(lw::load_onnx(ifblock_tail(s.c, s.h, s.w, s.half).bytes()));
       require_ok(lw::infer_shapes(graph));
       (void)require_value(lw::optimize(graph, way.options));
-      std::cout << std::format("-- {} : {} nœuds\n", way.name, graph.nodes.size());
+      std::cout << std::format("-- {}: {} nodes\n", way.name, graph.nodes.size());
       const double ms = timed(rig, profile, std::move(graph),
-                              std::format("banc|{}|{}x{}x{}|{}", way.name, s.c, s.h, s.w, s.half));
-      std::cout << std::format("-- {} : {:.3f} ms (somme des dispatchs, médiane de {})\n", way.name, ms,
+                              std::format("bench|{}|{}x{}x{}|{}", way.name, s.c, s.h, s.w, s.half));
+      std::cout << std::format("-- {}: {:.3f} ms (sum of the dispatches, median of {})\n", way.name, ms,
                                kTimedRuns);
     }
   }
@@ -274,9 +274,9 @@ TEST_CASE("Bench: candidates of a 3 × 3 on cooperative matrices", "[.coopmat_gr
         worst = std::max(worst, std::abs(r.output[i] - truth[i]));
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += std::format("{},", t);
-      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs  écart {:.2e}{}{}\n", c.variant, tuning,
-                               r.median_us, r.spread_us, peak > 0.0F ? worst / peak : worst,
-                               c == strict ? "  lecteur" : "", c == loose ? "  span" : "");
+      std::cout << std::format("{:<26} {:<22} {:>9.1f} ± {:.1f} µs  deviation {:.2e}{}{}\n", c.variant,
+                               tuning, r.median_us, r.spread_us, peak > 0.0F ? worst / peak : worst,
+                               c == strict ? "  player" : "", c == loose ? "  span" : "");
     }
   }
 }
@@ -309,7 +309,7 @@ TEST_CASE("Bench: DistilDRBA block heads", "[.drba_heads_bench]") {
     lw::Graph graph = require_value(lw::load_onnx(m.bytes()));
     require_ok(lw::infer_shapes(graph));
     (void)require_value(lw::optimize(graph));
-    std::cout << std::format("\n== 3 × 3 pas 2, 109 → {}, sortie {} × {} ==\n", s.cout, s.h / 2, s.w / 2);
+    std::cout << std::format("\n== 3 × 3 stride 2, 109 → {}, output {} × {} ==\n", s.cout, s.h / 2, s.w / 2);
     for (const net::KernelChoice& c : require_value(net::candidates(graph, 0, rig.target))) {
       const net::Measured r = require_value(tuner.measure(graph, 0, c));
       std::string tuning;

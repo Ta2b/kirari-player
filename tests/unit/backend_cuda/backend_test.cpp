@@ -530,7 +530,7 @@ TEST_CASE("CUDA backend: cost of the 1080p to 720p reductions", "[.bench][backen
     REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
     const double us =
         std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / kRuns;
-    WARN(filter.name << " : " << us << " µs par image");
+    WARN(filter.name << ": " << us << " µs per frame");
   }
 }
 

@@ -40,10 +40,9 @@ int kirari::fuzz::mkv_chapters(const std::uint8_t* data, std::size_t size) {
       .write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
   const kirari::media::ChapterLayout layout = kirari::media::read_chapter_layout(path);
   for (const kirari::media::ChapterPart& part : layout.parts) {
-    kirari::fuzz::require(part.start_us >= 0, "le début d'une partie n'est pas négatif");
-    kirari::fuzz::require(part.end_us >= part.start_us, "une partie finit après son début");
+    kirari::fuzz::require(part.start_us >= 0, "the start of a part is not negative");
+    kirari::fuzz::require(part.end_us >= part.start_us, "a part ends after its start");
   }
-  kirari::fuzz::require(layout.parts.empty() || layout.ordered,
-                        "des parties n'existent que pour une édition ordonnée");
+  kirari::fuzz::require(layout.parts.empty() || layout.ordered, "parts only exist for an ordered edition");
   return 0;
 }

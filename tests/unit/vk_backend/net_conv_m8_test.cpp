@@ -114,7 +114,7 @@ void check_m8_dispatch(const vk::net::Dispatch& d, const vk::net::KernelChoice& 
   const std::uint32_t tm = option.tuning[0];
   const std::uint32_t subgroups = option.tuning[1];
   const std::uint32_t shared_b = option.tuning.size() == 3 ? option.tuning[2] : 0;
-  INFO("tm " << tm << ", sous-groupes " << subgroups << ", B partagée " << shared_b);
+  INFO("tm " << tm << ", subgroups " << subgroups << ", shared B " << shared_b);
   CHECK(d.shader == "net_conv_coopmat_m8_f16");
   CHECK(d.subgroup == 16U);
   REQUIRE(d.constants.size() == 40U);
@@ -140,8 +140,7 @@ void check_matrix_shared(std::uint32_t subgroups, std::uint32_t tm, std::uint32_
   REQUIRE_FALSE(m8.empty());
   REQUIRE_FALSE(wide.empty());
   for (const std::uint32_t shared_b : {0U, 1U}) {
-    INFO(subgroups << " sous-groupes, tm " << tm << ", kc " << kc << ", " << tiles << " tuiles, B "
-                   << shared_b);
+    INFO(subgroups << " subgroups, tm " << tm << ", kc " << kc << ", " << tiles << " tiles, B " << shared_b);
     const std::uint32_t np = shared_b == 1 ? tiles * 16 : 0;
     std::map<std::uint32_t, std::uint32_t> c{{13, tiles * 16}, {30, tm}, {31, subgroups * 16},
                                              {32, 16},         {33, kc}, {36, shared_b}};
@@ -160,7 +159,7 @@ void check_halo_shared(std::uint32_t subgroups, std::uint32_t tm) {
   const std::span<const std::uint32_t> wide = vk::net::spirv::words("net_conv_coopmat_f16");
   REQUIRE_FALSE(wide.empty());
   for (const std::uint32_t kc : {16U, 32U}) {
-    INFO(subgroups << " sous-groupes, tm " << tm << ", kc " << kc);
+    INFO(subgroups << " subgroups, tm " << tm << ", kc " << kc);
     const std::uint32_t hpix = vk::net::detail::matrix_halo_pixels(subgroups * tm, 3, 3, 1, 1);
     const std::map<std::uint32_t, std::uint32_t> c{{10, 64}, {13, 48}, {16, 3},  {17, 3},
                                                    {20, 1},  {21, 1},  {30, tm}, {31, subgroups * 32},
@@ -400,7 +399,7 @@ TEST_CASE("Network: coopmat_m8 against the interpreter on the device", "[vk_back
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_m8) {
     SKIP("no 8 × 16 × 16 tiles on " << rig.context->caps().device_name
-                                    << " : la variante coopmat_m8 n'est pas exécutée ici");
+                                    << ": the coopmat_m8 variant is not run here");
   }
   for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{16, 16}, {12, 48}, {16, 20}}) {
     INFO("cin " << cin << ", mid " << mid);
@@ -414,7 +413,7 @@ TEST_CASE("Network: coopmat_m8 against the interpreter on the device", "[vk_back
         if (!is_m8(option)) continue;
         std::vector<vk::net::KernelChoice> choices = defaults;
         choices[k] = option;
-        INFO("node " << k << " : tm " << option.tuning[0] << ", sous-groupes " << option.tuning[1]);
+        INFO("node " << k << ": tm " << option.tuning[0] << ", subgroups " << option.tuning[1]);
         check_graph(rig, graph, inputs, kFp16, choices);
       }
     }

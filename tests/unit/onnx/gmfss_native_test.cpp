@@ -92,7 +92,7 @@ Bytes mini_fusion(const std::string& image, const std::string& head, int images 
 
 }  // namespace
 
-TEST_CASE("GMFSS natif : le manifeste se relit, un manifeste abîmé est refusé", "[onnx][gmfss]") {
+TEST_CASE("native GMFSS: the manifest is read back, a damaged manifest is refused", "[onnx][gmfss]") {
   const GmfssFusedManifest manifest{.height = 384,
                                     .width = 640,
                                     .pieces = {"fusion.onnx", "fusion-ifnet.onnx"},
@@ -120,7 +120,7 @@ TEST_CASE("GMFSS natif : le manifeste se relit, un manifeste abîmé est refusé
   CHECK_FALSE(parse_gmfss_manifest(text + "inconnu 1\n"));
 }
 
-TEST_CASE("GMFSS natif : un réseau qui se tient passe, ses fautes sont refusées", "[onnx][gmfss]") {
+TEST_CASE("native GMFSS: a network that holds passes, its faults are refused", "[onnx][gmfss]") {
   const auto ok = gmfss_grid_check(small_grid());
   INFO((ok ? std::string() : ok.error().detail));
   CHECK(ok);
@@ -142,7 +142,7 @@ TEST_CASE("GMFSS natif : un réseau qui se tient passe, ses fautes sont refusée
   CHECK_FALSE(gmfss_grid(std::vector<std::byte>(16, std::byte{0x7f})));
 }
 
-TEST_CASE("GMFSS natif : les morceaux du GridNet suivent la structure, une autre forme n'est pas coupée",
+TEST_CASE("native GMFSS: the GridNet pieces follow the structure, another shape is not split",
           "[onnx][gmfss]") {
   // The descent writes row 1; the tail starts from the ascent, which feeds the PixelShuffle.
   CHECK(gmfss_grid_pieces(small_grid()) ==
@@ -161,7 +161,7 @@ TEST_CASE("GMFSS natif : les morceaux du GridNet suivent la structure, une autre
   CHECK(gmfss_grid_pieces(deep).empty());
 }
 
-TEST_CASE("GMFSS natif : l'IFNet se trouve et s'extrait dans les fusions des deux exports", "[onnx][gmfss]") {
+TEST_CASE("native GMFSS: the IFNet is found and extracted in the fusions of both exports", "[onnx][gmfss]") {
   constexpr std::string_view kHead = "gmfss.fusionnet.residual_model_head0.1.weight";
   // ifnet_rife.py names the image "rife"; export_gmfss.py (union's IFNet in the fusion) leaves it the name of
   // its last node.
@@ -190,15 +190,15 @@ TEST_CASE("GMFSS natif : l'IFNet se trouve et s'extrait dans les fusions des deu
   CHECK(base.error().code == RefusalCode::FieldMissing);
 }
 
-TEST_CASE("GMFSS natif : le GridNet et les quatre blocs de l'IFNet se lisent dans la fusion exportée",
+TEST_CASE("native GMFSS: the GridNet and the four IFNet blocks are read in the exported fusion",
           "[onnx][gmfss]") {
   const std::filesystem::path dir(KIRARI_RIFE_MODEL_DIR);
   const auto model = dir / "gmfss_fortuna_union_fusion.onnx";
-  if (!std::filesystem::exists(model)) SKIP("fusion GMFSS Fortuna Union absente");
+  if (!std::filesystem::exists(model)) SKIP("GMFSS Fortuna Union fusion missing");
   const auto fusion = read_onnx_bytes(model);
   REQUIRE(fusion);
 
-  SECTION("Le GridNet et son découpage") {
+  SECTION("The GridNet and its splitting") {
     const auto grid = gmfss_grid(*fusion);
     INFO((grid ? std::string() : grid.error().detail));
     REQUIRE(grid);
@@ -216,7 +216,7 @@ TEST_CASE("GMFSS natif : le GridNet et les quatre blocs de l'IFNet se lisent dan
     CHECK(grid->steps[grid->steps.size() - 2].shuffle);
   }
 
-  SECTION("L'IFNet extrait et ses quatre blocs") {
+  SECTION("The extracted IFNet and its four blocks") {
     const auto derived = gmfss_ifnet(*fusion, 384, 640);
     REQUIRE(derived);
     CHECK(derived->size() < fusion->size());
@@ -226,7 +226,7 @@ TEST_CASE("GMFSS natif : le GridNet et les quatre blocs de l'IFNet se lisent dan
     constexpr std::array<int, 4> sources{7, 12, 12, 12};
     constexpr std::array<int, 4> first{96, 64, 48, 32};
     for (std::size_t b = 0; b < blocks->size(); ++b) {
-      INFO("bloc " << b);
+      INFO("block " << b);
       const auto& layers = (*blocks)[b];
       REQUIRE(layers.size() == 11);
       CHECK(layers[0].cin == sources[b]);

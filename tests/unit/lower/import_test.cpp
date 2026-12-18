@@ -32,7 +32,7 @@ const Tensor& tensor_named(const Graph& graph, std::string_view name) {
 
 }  // namespace
 
-TEST_CASE("import : un opérateur inconnu est refusé avec son nom", "[lower][import]") {
+TEST_CASE("import: an unknown operator is refused with its name", "[lower][import]") {
   ModelBuilder m;
   m.input("x", {1, 4}).node("Relu", {"x"}, {"r"}).node("Einsum", {"r"}, {"y"}).output("y");
   const Refusal refused = load_refusal(m);
@@ -51,7 +51,7 @@ TEST_CASE("import : un opérateur inconnu est refusé avec son nom", "[lower][im
   CHECK(load_refusal(relu_elsewhere).code == RefusalCode::OperatorUnknown);
 }
 
-TEST_CASE("import : chaque opérateur du jeu de l'IR est reconnu", "[lower][import]") {
+TEST_CASE("import: each operator of the IR's set is recognized", "[lower][import]") {
   for (const std::string_view op :
        {"Conv",      "ConvTranspose", "Add",       "Sub",          "Mul",          "Div",    "Relu",
         "LeakyRelu", "PRelu",         "Sigmoid",   "Tanh",         "Clip",         "Concat", "Slice",
@@ -64,7 +64,7 @@ TEST_CASE("import : chaque opérateur du jeu de l'IR est reconnu", "[lower][impo
   CHECK_FALSE(op_from_onnx("Einsum"));
 }
 
-TEST_CASE("import : un nœud LumaChroma d'un fichier, sans les attributs de la passe, est refusé",
+TEST_CASE("import: a LumaChroma node from a file, without the pass's attributes, is refused",
           "[lower][import]") {
   ModelBuilder m;
   m.input("rgb", {1, 3, 2, 2})
@@ -74,7 +74,7 @@ TEST_CASE("import : un nœud LumaChroma d'un fichier, sans les attributs de la p
   CHECK(refusal(m).code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("import : opsets hors de la plage connue refusés", "[lower][import]") {
+TEST_CASE("import: opsets outside the known range refused", "[lower][import]") {
   for (const std::int64_t opset : {kMinOpset - 1, kMaxOpset + 1}) {
     ModelBuilder m(opset);
     m.input("x", {1}).node("Relu", {"x"}, {"y"}).output("y");
@@ -87,7 +87,7 @@ TEST_CASE("import : opsets hors de la plage connue refusés", "[lower][import]")
   CHECK(load_onnx(model.data()).error().code == RefusalCode::OnnxUnsupported);  // no ONNX opset
 }
 
-TEST_CASE("import : nœuds Constant devenus tenseurs constants", "[lower][import]") {
+TEST_CASE("import: Constant nodes turned into constant tensors", "[lower][import]") {
   ModelBuilder m;
   m.input("x", {2})
       .node("Constant", {}, {"k"}, {attr_tensor("value", tensor_f32("", {2}, std::vector<float>{3, 4}))})
@@ -119,7 +119,7 @@ TEST_CASE("import: an input that is also an initializer is a weight", "[lower][i
   CHECK(tensor_named(graph, "w").kind == TensorKind::Constant);
 }
 
-TEST_CASE("import : un fichier mélangé garde l'ordre des passes répétées, en temps linéaire",
+TEST_CASE("import: a shuffled file keeps the order of the repeated passes, in linear time",
           "[lower][import]") {
   // The order returned is that of the old sort (repeated passes in file order): pass 0 "a" and "d" (d follows
   // a in the file), pass 1 "b", pass 2 "c" then "y".
@@ -150,11 +150,11 @@ TEST_CASE("import : un fichier mélangé garde l'ordre des passes répétées, e
   REQUIRE(chain.nodes.size() == kCount);
   CHECK(chain.tensors[chain.nodes.front().outputs[0]].name == "t1");
   CHECK(chain.tensors[chain.nodes.back().outputs[0]].name == std::format("t{}", kCount));
-  INFO("import : " << std::chrono::duration_cast<std::chrono::milliseconds>(spent).count() << " ms");
+  INFO("import: " << std::chrono::duration_cast<std::chrono::milliseconds>(spent).count() << " ms");
   CHECK(spent < std::chrono::seconds(20));
 }
 
-TEST_CASE("import : ordre des nœuds rétabli, cycles et références absentes refusés", "[lower][import]") {
+TEST_CASE("import: node order restored, cycles and missing references refused", "[lower][import]") {
   ModelBuilder reversed;
   reversed.input("x", {3}).node("Relu", {"a"}, {"y"}).node("Sigmoid", {"x"}, {"a"}).output("y");
   const Graph graph = build(reversed);
@@ -183,7 +183,7 @@ TEST_CASE("import : ordre des nœuds rétabli, cycles et références absentes r
   CHECK(load_refusal(arity).code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("import : attributs d'anciens opsets passés en entrée", "[lower][import]") {
+TEST_CASE("import: attributes of old opsets passed as inputs", "[lower][import]") {
   ModelBuilder unsqueeze(11);
   unsqueeze.input("x", {3}).node("Unsqueeze", {"x"}, {"y"}, {attr_ints("axes", {0, 2})}).output("y");
   const Graph graph = build(unsqueeze);
@@ -197,7 +197,7 @@ TEST_CASE("import : attributs d'anciens opsets passés en entrée", "[lower][imp
   CHECK(load_refusal(modern).code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("formes : entrée symbolique à donner, puis vérifiée", "[lower][shape]") {
+TEST_CASE("shapes: symbolic input to give, then checked", "[lower][shape]") {
   ModelBuilder m;
   m.input("x", {1, 3, -1, -1}).node("Relu", {"x"}, {"y"}).output("y");
   CHECK(refusal(m).code == RefusalCode::ShapeInvalid);
@@ -212,7 +212,7 @@ TEST_CASE("formes : entrée symbolique à donner, puis vérifiée", "[lower][sha
   CHECK(tensor_named(graph, "y").known);
 }
 
-TEST_CASE("formes : Reshape et Resize dont les paramètres dérivent de Shape", "[lower][shape]") {
+TEST_CASE("shapes: Reshape and Resize whose parameters derive from Shape", "[lower][shape]") {
   // Output size computed in the graph: Shape -> Slice -> Mul -> Concat -> Resize.
   ModelBuilder m;
   m.input("x", {1, 3, -1, -1})
@@ -238,7 +238,7 @@ TEST_CASE("formes : Reshape et Resize dont les paramètres dérivent de Shape", 
   CHECK(y.dims == Dims{1, 3, 140});
 }
 
-TEST_CASE("formes : une forme impossible est refusée au nœud fautif", "[lower][shape]") {
+TEST_CASE("shapes: an impossible shape is refused at the faulty node", "[lower][shape]") {
   ModelBuilder m;
   m.input("x", {1, 3, 4, 4}).weight("w", {8, 2, 3, 3}, std::vector<float>(144, 0.0F));
   m.node("Conv", {"x", "w"}, {"y"}).output("y");
@@ -247,7 +247,7 @@ TEST_CASE("formes : une forme impossible est refusée au nœud fautif", "[lower]
   CHECK(refused.detail.find("Conv") != std::string::npos);
 }
 
-TEST_CASE("formes : LayerNormalization sans échelle est refusée, comme ONNX l'exige", "[lower][import]") {
+TEST_CASE("shapes: LayerNormalization without a scale is refused, as ONNX requires", "[lower][import]") {
   // The scale is mandatory (opset 17): without it, the normalization would read an absent input.
   const auto inferred = [](const ModelBuilder& m) {
     auto graph = load_onnx(m.bytes());
@@ -285,7 +285,7 @@ TEST_CASE("formes : LayerNormalization sans échelle est refusée, comme ONNX l'
   CHECK(inferred(spread));
 }
 
-TEST_CASE("formes : Softmax d'avant l'opset 13 n'est pris que sur un seul axe", "[lower][import]") {
+TEST_CASE("shapes: Softmax before opset 13 is taken on a single axis only", "[lower][import]") {
   // Before opset 13, Softmax normalizes x[axis:] as one block; the per-axis computation only holds if this
   // block is the axis itself.
   const auto inferred = [](std::int64_t opset, std::vector<std::int64_t> dims, std::int64_t axis) {

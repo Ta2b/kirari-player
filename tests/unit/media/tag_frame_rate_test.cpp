@@ -10,7 +10,7 @@ using kirari::media::Rational;
 using kirari::media::standard_frame_rate;
 
 // An average estimated by the container falls back on the broadcast rate.
-TEST_CASE("standard_frame_rate : les moyennes estimées retrouvent leur cadence", "[media][frame_rate]") {
+TEST_CASE("standard_frame_rate: estimated averages find their frame rate again", "[media][frame_rate]") {
   CHECK(standard_frame_rate({2997, 100}) == Rational{30000, 1001});
   CHECK(standard_frame_rate({29970, 1000}) == Rational{30000, 1001});
   CHECK(standard_frame_rate({23976, 1000}) == Rational{24000, 1001});
@@ -20,8 +20,7 @@ TEST_CASE("standard_frame_rate : les moyennes estimées retrouvent leur cadence"
   CHECK(standard_frame_rate({119880, 1000}) == Rational{120000, 1001});
 }
 
-TEST_CASE("standard_frame_rate : une cadence éloignée ou invalide reste telle quelle",
-          "[media][frame_rate]") {
+TEST_CASE("standard_frame_rate: a distant or invalid frame rate stays as is", "[media][frame_rate]") {
   CHECK(standard_frame_rate({2350, 100}) == Rational{2350, 100});  // VFR at 23.5 fps
   CHECK(standard_frame_rate({15, 1}) == Rational{15, 1});
   CHECK(standard_frame_rate({}) == Rational{});
@@ -29,7 +28,7 @@ TEST_CASE("standard_frame_rate : une cadence éloignée ou invalide reste telle 
 }
 
 // A track title comes from the file.
-TEST_CASE("clean_tag_text : UTF-8 réparé, contrôles et marques bidirectionnelles retirés", "[media][tag]") {
+TEST_CASE("clean_tag_text: UTF-8 repaired, controls and bidirectional marks removed", "[media][tag]") {
   CHECK(clean_tag_text("Japonais 5.1") == "Japonais 5.1");
   CHECK(clean_tag_text("Fran\xC3\xA7"
                        "ais") ==
@@ -46,7 +45,7 @@ TEST_CASE("clean_tag_text : UTF-8 réparé, contrôles et marques bidirectionnel
   CHECK(clean_tag_text("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E") == "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E");
 }
 
-TEST_CASE("clean_tag_text : coupé à 256 octets, jamais au milieu d'un caractère", "[media][tag]") {
+TEST_CASE("clean_tag_text: cut at 256 bytes, never in the middle of a character", "[media][tag]") {
   std::string text;
   for (int i = 0; i < 200; ++i) text += "\xE6\x97\xA5";  // 600 octets
   const std::string cut = clean_tag_text(text);

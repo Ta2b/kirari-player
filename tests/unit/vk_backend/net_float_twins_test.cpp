@@ -70,7 +70,7 @@ TEST_CASE("Float twins: offered under a trial only, kept by the strict gate", "[
     if (graph.nodes[k].op != kirari::lower::OpKind::Conv) continue;
     const auto before = require_value(vk::net::candidates(graph, k, rdna2_target(false)));
     const auto after = require_value(vk::net::candidates(graph, k, rdna2_target(true)));
-    INFO("node " << k << " : " << before.size() << " candidats, " << after.size() << " avec l'essai");
+    INFO("node " << k << ": " << before.size() << " candidates, " << after.size() << " with the trial");
     CHECK(std::ranges::none_of(before, blocked));
     // The earlier candidates stay, in their order: the default choice does not change.
     REQUIRE(after.size() > before.size());
@@ -80,7 +80,7 @@ TEST_CASE("Float twins: offered under a trial only, kept by the strict gate", "[
       if (c.variant == "winograd_f16p" && c.tuning.size() != 4) continue;
       std::string base = c.variant.substr(0, c.variant.size() - 5);
       const vk::net::KernelChoice twin{.variant = base, .tuning = c.tuning};
-      INFO(c.variant << " à " << c.tuning.size() << " réglages");
+      INFO(c.variant << " à " << c.tuning.size() << " settings");
       CHECK(std::ranges::contains(after, twin));
       CHECK_FALSE(vk::net::low_precision(twin));
     }
@@ -105,7 +105,7 @@ TEST_CASE("Float twins: each gives back the interpreter", "[vk_backend][net][con
       choices[k] = c;
       std::string tuning;
       for (const std::uint32_t t : c.tuning) tuning += " " + std::to_string(t);
-      INFO("node " << k << " : " << c.variant << tuning);
+      INFO("node " << k << ": " << c.variant << tuning);
       check_graph(rig, graph, inputs, kFp16, choices);
       ++checked;
     }

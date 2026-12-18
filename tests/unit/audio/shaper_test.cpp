@@ -29,7 +29,7 @@ float peak(const std::vector<float>& samples) {
 
 }  // namespace
 
-TEST_CASE("OutputShaper : gain 1 établi, le tampon passe tel quel", "[audio][shaper]") {
+TEST_CASE("OutputShaper: gain 1 settled, the buffer goes through as is", "[audio][shaper]") {
   OutputShaper shaper;
   std::vector<float> samples = sine(1'024, 2, 0.95F);
   const std::vector<float> before = samples;
@@ -37,8 +37,7 @@ TEST_CASE("OutputShaper : gain 1 établi, le tampon passe tel quel", "[audio][sh
   CHECK(samples == before);
 }
 
-TEST_CASE("OutputShaper : au-dessus de 100 %, les crêtes sont arrondies, jamais écrêtées",
-          "[audio][shaper]") {
+TEST_CASE("OutputShaper: above 100%, the peaks are rounded, never clipped", "[audio][shaper]") {
   OutputShaper shaper;
   std::vector<float> samples = sine(4'800, 2, 0.9F);  // peaks at 0.9
   shaper.process(samples, {.gain = 1.5F});
@@ -54,7 +53,7 @@ TEST_CASE("OutputShaper : au-dessus de 100 %, les crêtes sont arrondies, jamais
   CHECK(peak(next) < 1.0F);
 }
 
-TEST_CASE("OutputShaper : un gain qui change monte par une rampe, pas par une marche", "[audio][shaper]") {
+TEST_CASE("OutputShaper: a changing gain rises by a ramp, not by a step", "[audio][shaper]") {
   OutputShaper shaper;
   std::vector<float> samples(4'800 * 2, 0.5F);
   shaper.process(samples, {.gain = 0.0F});  // sound cut
@@ -68,7 +67,7 @@ TEST_CASE("OutputShaper : un gain qui change monte par une rampe, pas par une ma
   CHECK(shaper.applied_gain() == 0.0F);
 }
 
-TEST_CASE("OutputShaper : un son qui repart entre en fondu", "[audio][shaper]") {
+TEST_CASE("OutputShaper: a sound that starts again fades in", "[audio][shaper]") {
   OutputShaper shaper;
   std::vector<float> samples(4'800 * 2, 0.5F);
   shaper.process(samples, {.fade_in = true});
@@ -79,15 +78,14 @@ TEST_CASE("OutputShaper : un son qui repart entre en fondu", "[audio][shaper]") 
   CHECK(samples[2 * 4'000] == 0.5F);
 }
 
-TEST_CASE("OutputShaper : un mixage vers un autre nombre de canaux se limite même à gain 1",
-          "[audio][shaper]") {
+TEST_CASE("OutputShaper: a mix to another channel count is limited even at gain 1", "[audio][shaper]") {
   OutputShaper shaper;
   std::vector<float> samples = sine(4'800, 2, 1.4F);  // peaks of a 5.1 to stereo mix, beyond 1
   shaper.process(samples, {.force_limit = true});
   CHECK(peak(samples) < 1.0F);
 }
 
-TEST_CASE("OutputShaper : une demande vide ou incohérente ne touche à rien", "[audio][shaper]") {
+TEST_CASE("OutputShaper: an empty or inconsistent request touches nothing", "[audio][shaper]") {
   OutputShaper shaper;
   std::vector<float> samples = sine(100, 2, 1.0F);
   const std::vector<float> before = samples;
@@ -97,7 +95,7 @@ TEST_CASE("OutputShaper : une demande vide ou incohérente ne touche à rien", "
 }
 
 // A buffer shorter than the ramp (5 ms at 48 kHz) does not shorten it, the ramp continues in the next one.
-TEST_CASE("OutputShaper : la rampe de gain continue d'un tampon court au suivant", "[audio][shaper]") {
+TEST_CASE("OutputShaper: the gain ramp continues from a short buffer to the next", "[audio][shaper]") {
   OutputShaper shaper;
   constexpr std::size_t kFrames = 240;  // 5 ms
   float previous = 1.0F;
@@ -115,7 +113,7 @@ TEST_CASE("OutputShaper : la rampe de gain continue d'un tampon court au suivant
   CHECK(shaper.applied_gain() == 0.5F);
 }
 
-TEST_CASE("OutputShaper : le fondu d'entrée continue d'un tampon court au suivant", "[audio][shaper]") {
+TEST_CASE("OutputShaper: the fade-in continues from a short buffer to the next", "[audio][shaper]") {
   OutputShaper shaper;
   std::vector<float> first(240, 1.0F);
   std::vector<float> second(240, 1.0F);
@@ -130,7 +128,7 @@ TEST_CASE("OutputShaper : le fondu d'entrée continue d'un tampon court au suiva
   CHECK(third.front() == 1.0F);
 }
 
-TEST_CASE("mode nuit : les passages faibles montent, les forts restent sous 1", "[shaper]") {
+TEST_CASE("night mode: the quiet passages rise, the loud ones stay below 1", "[shaper]") {
   // The compressor's gain alone: +9 dB under the threshold, less above, never more than the makeup.
   CHECK(night_gain(0.01F) > 2.7F);
   CHECK(night_gain(0.01F) < 2.9F);

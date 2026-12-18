@@ -43,7 +43,7 @@ AVMasteringDisplayMetadata* add_mastering(AVFrame& f) {
 
 }  // namespace
 
-TEST_CASE("color : formats de pixel du vocabulaire, les autres refusés", "[media][color]") {
+TEST_CASE("color: pixel formats of the vocabulary, others refused", "[media][color]") {
   CHECK(map_pixel_format(AV_PIX_FMT_NV12) == PixelFormat::Nv12);
   CHECK(map_pixel_format(AV_PIX_FMT_P010LE) == PixelFormat::P010);
   CHECK(map_pixel_format(AV_PIX_FMT_P016LE) == PixelFormat::P016);
@@ -59,7 +59,7 @@ TEST_CASE("color : formats de pixel du vocabulaire, les autres refusés", "[medi
   CHECK(refused.error().detail.find("yuv422p") != std::string::npos);
 }
 
-TEST_CASE("color : une source non étiquetée est devinée par sa taille, comme mpv", "[media][color]") {
+TEST_CASE("color: an untagged source is guessed by its size, like mpv", "[media][color]") {
   const auto guess = [](int w, int h) { return *color_info(*frame(w, h), AV_PIX_FMT_YUV420P); };
   CHECK(guess(1920, 1080).matrix == ColorMatrix::Bt709);
   CHECK(guess(1920, 1080).primaries == Primaries::Bt709);
@@ -74,7 +74,7 @@ TEST_CASE("color : une source non étiquetée est devinée par sa taille, comme 
   CHECK(guess(720, 480).siting == ChromaSiting::Left);
 }
 
-TEST_CASE("color : siting deviné d'après la plage, centré sans sous-échantillonnage", "[media][color]") {
+TEST_CASE("color: siting guessed from the range, centered without subsampling", "[media][color]") {
   // mp_image.c:1060-1069: left in limited range (MPEG), centered in full range (JPEG).
   CHECK(color_info(*frame(64, 48), AV_PIX_FMT_YUV420P)->siting == ChromaSiting::Left);
   CHECK(color_info(*frame(64, 48, AV_PIX_FMT_YUVJ420P), AV_PIX_FMT_YUVJ420P)->siting == ChromaSiting::Center);
@@ -88,7 +88,7 @@ TEST_CASE("color : siting deviné d'après la plage, centré sans sous-échantil
   CHECK(color_info(*frame(64, 48, AV_PIX_FMT_RGBA), AV_PIX_FMT_RGBA)->siting == ChromaSiting::Center);
 }
 
-TEST_CASE("color : HDR10 lu en PQ et HLG, ignoré en SDR même invalide", "[media][color]") {
+TEST_CASE("color: HDR10 read in PQ and HLG, ignored in SDR even when invalid", "[media][color]") {
   FramePtr f = frame(3840, 2160);
   AVMasteringDisplayMetadata* mastering = add_mastering(*f);
   mastering->has_luminance = 1;
@@ -106,7 +106,7 @@ TEST_CASE("color : HDR10 lu en PQ et HLG, ignoré en SDR même invalide", "[medi
   CHECK_FALSE(color_info(*f, AV_PIX_FMT_YUV420P10LE)->hdr.has_value());
 }
 
-TEST_CASE("color : primaires devinées d'après la matrice", "[media][color]") {
+TEST_CASE("color: primaries guessed from the matrix", "[media][color]") {
   FramePtr f = frame(1920, 1080);
   f->colorspace = AVCOL_SPC_BT2020_NCL;
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->primaries == Primaries::Bt2020);
@@ -116,7 +116,7 @@ TEST_CASE("color : primaires devinées d'après la matrice", "[media][color]") {
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->primaries == Primaries::Bt601_625);
 }
 
-TEST_CASE("color : plage pleine pour YUVJ et RGB, RGB en sRGB sans matrice", "[media][color]") {
+TEST_CASE("color: full range for YUVJ and RGB, RGB in sRGB without a matrix", "[media][color]") {
   CHECK(color_info(*frame(64, 48, AV_PIX_FMT_YUVJ420P), AV_PIX_FMT_YUVJ420P)->range == ColorRange::Full);
   FramePtr jpeg = frame(64, 48);
   jpeg->color_range = AVCOL_RANGE_JPEG;
@@ -132,7 +132,7 @@ TEST_CASE("color : plage pleine pour YUVJ et RGB, RGB en sRGB sans matrice", "[m
   CHECK(color.transfer == Transfer::Srgb);
 }
 
-TEST_CASE("color : étiquettes reconnues", "[media][color]") {
+TEST_CASE("color: recognized tags", "[media][color]") {
   FramePtr f = frame(3840, 2160);
   f->colorspace = AVCOL_SPC_BT2020_NCL;
   f->color_primaries = AVCOL_PRI_BT2020;
@@ -153,7 +153,7 @@ TEST_CASE("color : étiquettes reconnues", "[media][color]") {
   CHECK(color_info(*f, AV_PIX_FMT_YUV420P10LE)->primaries == Primaries::DciP3);
 }
 
-TEST_CASE("color : une matrice voisine de celles du vocabulaire la remplace", "[media][color]") {
+TEST_CASE("color: a matrix close to one of the vocabulary replaces it", "[media][color]") {
   FramePtr f = frame(1920, 1080);
   const auto matrix = [&](AVColorSpace space) {
     f->colorspace = space;
@@ -172,7 +172,7 @@ TEST_CASE("color : une matrice voisine de celles du vocabulaire la remplace", "[
   CHECK(color_info(*sd, AV_PIX_FMT_YUV420P)->matrix == ColorMatrix::Bt601);
 }
 
-TEST_CASE("color : ce que core/frame.h ne sait pas dire est refusé ou approché", "[media][color]") {
+TEST_CASE("color: what core/frame.h cannot express is refused or approximated", "[media][color]") {
   FramePtr f = frame(1920, 1080);
   for (const AVColorSpace space : {AVCOL_SPC_ICTCP, AVCOL_SPC_IPT_C2, AVCOL_SPC_YCGCO, AVCOL_SPC_SMPTE2085}) {
     f->colorspace = space;
@@ -197,7 +197,7 @@ TEST_CASE("color : ce que core/frame.h ne sait pas dire est refusé ou approché
   CHECK(refusal_of(*full) == std::nullopt);
 }
 
-TEST_CASE("color : métadonnées HDR10 lues, valeurs hors bornes physiques refusées", "[media][color]") {
+TEST_CASE("color: HDR10 metadata read, values outside physical bounds refused", "[media][color]") {
   FramePtr f = frame(3840, 2160);
   auto none = hdr_metadata(*f);
   REQUIRE(none.has_value());
@@ -231,7 +231,7 @@ TEST_CASE("color : métadonnées HDR10 lues, valeurs hors bornes physiques refus
   CHECK_FALSE(hdr_metadata(*f));
 }
 
-TEST_CASE("track_color : la couleur du flux, devinée comme celle d'une image", "[media][color]") {
+TEST_CASE("track_color: the stream's color, guessed like a frame's", "[media][color]") {
   const auto track_of = [](int width, int height, AVPixelFormat format, AVColorSpace space,
                            AVColorPrimaries primaries, AVColorTransferCharacteristic trc) {
     AVCodecParameters* par = avcodec_parameters_alloc();
@@ -268,7 +268,7 @@ TEST_CASE("track_color : la couleur du flux, devinée comme celle d'une image", 
   CHECK_FALSE(track_color(TrackInfo{.kind = TrackKind::Video}));
 }
 
-TEST_CASE("color : sans matrice, des primaires BT.2020 ou un transfert PQ ou HLG donnent BT.2020 (A15-08)",
+TEST_CASE("color: without a matrix, BT.2020 primaries or a PQ or HLG transfer give BT.2020 (A15-08)",
           "[media][color]") {
   const auto matrix = [](AVColorPrimaries primaries, AVColorTransferCharacteristic transfer) {
     FramePtr f = frame(3840, 2160, AV_PIX_FMT_YUV420P10LE);

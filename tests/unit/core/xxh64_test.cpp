@@ -20,7 +20,7 @@ std::uint64_t of(const std::string& text, std::uint64_t seed = 0) {
 
 }  // namespace
 
-TEST_CASE("xxHash64 : les valeurs de la bibliothèque de référence", "[xxh64]") {
+TEST_CASE("xxHash64: the values of the reference library", "[xxh64]") {
   const std::string sixteen = "0123456789abcdef";
   CHECK(of("") == 0xEF46DB3751D8E999ULL);
   CHECK(of("a") == 0xD24EC4F1A98C6E5BULL);
@@ -40,7 +40,7 @@ TEST_CASE("xxHash64 : les valeurs de la bibliothèque de référence", "[xxh64]"
   CHECK(xxh64(bytes) == 0x81DE0A6B6D9FBED6ULL);
 }
 
-TEST_CASE("xxHash64 : un octet changé ou retiré change la somme", "[xxh64]") {
+TEST_CASE("xxHash64: a changed or removed byte changes the sum", "[xxh64]") {
   std::vector<std::byte> bytes(4099, std::byte{0x5A});
   const std::uint64_t whole = xxh64(bytes);
   bytes[2048] = std::byte{0x5B};

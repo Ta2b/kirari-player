@@ -17,7 +17,8 @@ namespace kirari::render {
 
 using Catch::Approx;
 
-TEST_CASE("sortie HDR : la courbe va vers le pic de l'écran, l'identité sans pile", "[render][tune]") {
+TEST_CASE("HDR output: the curve goes toward the display's peak, identity without a stack",
+          "[render][tune]") {
   for (const double reference : {203.0, 300.0}) {
     double before = 0.0;
     for (double nits = 1.0; nits <= 10000.0; nits *= 1.5) {
@@ -36,12 +37,11 @@ TEST_CASE("sortie HDR : la courbe va vers le pic de l'écran, l'identité sans p
 // The rendering from before 0.11.0-rc.1: a surface's white comes out where the stack puts it under KWin's
 // curve, around 70% of the peak, and the stack's sliders move it. rc.1 solved the top of the curve to put it
 // at half the peak: the sliders no longer changed anything there.
-TEST_CASE("sortie HDR : blanc des surfaces vers 70 % du pic, déplacé par les curseurs de la pile",
-          "[render][tune]") {
+TEST_CASE("HDR output: surface white near 70% of the peak, moved by the stack sliders", "[render][tune]") {
   const gpu_test::Pile stack;
   for (const auto& [peak, white] : {std::pair{400.0, 320.0}, {1000.0, 690.0}, {2000.0, 1304.0}}) {
     const OutputTune tune = output_tune(gpu_test::player_params(peak), stack.luts, 203.0, peak);
-    INFO("pic " << peak << " : blanc " << tune.white << ", sommet de la courbe " << tune.curve_peak);
+    INFO("peak " << peak << ": white " << tune.white << ", top of the curve " << tune.curve_peak);
     CHECK(tune.curve_peak == Approx(peak));
     CHECK(tune.white == Approx(white).epsilon(0.03));
   }
@@ -52,8 +52,8 @@ TEST_CASE("sortie HDR : blanc des surfaces vers 70 % du pic, déplacé par les c
     return output_tune(p, pile.luts, 203.0, 1000.0).white;
   };
   const double base = white_of(0, 0);
-  INFO("blanc : " << base << " ; contraste -100 " << white_of(-100, 0) << ", 100 " << white_of(100, 0)
-                  << " ; éclats -100 " << white_of(0, -100) << ", 100 " << white_of(0, 100));
+  INFO("white: " << base << "; contrast -100 " << white_of(-100, 0) << ", 100 " << white_of(100, 0)
+                 << "; highlights -100 " << white_of(0, -100) << ", 100 " << white_of(0, 100));
   CHECK(white_of(-100, 0) < 0.85 * base);
   CHECK(white_of(100, 0) > 1.1 * base);
   CHECK(white_of(0, -100) < 0.85 * base);
@@ -63,7 +63,7 @@ TEST_CASE("sortie HDR : blanc des surfaces vers 70 % du pic, déplacé par les c
   CHECK(bare.white == Approx(203.0 * kAnimeLift));
 }
 
-TEST_CASE("sortie HDR : le curseur Blanc des surfaces pose le blanc en part du pic, plus bas ou plus haut",
+TEST_CASE("HDR output: the Surface white slider sets the white as a share of the peak, lower or higher",
           "[render][tune]") {
   const gpu_test::Pile stack;
   for (const double peak : {400.0, 1000.0}) {
@@ -102,7 +102,7 @@ TEST_CASE("sortie HDR : le curseur Blanc des surfaces pose le blanc en part du p
 
 // Below Reinhard alone, the curve no longer went down; all the slider's steps rendered the same white (61%
 // from 60 to 50% on 400 nits, 82% from 80 to 50% under a KDE SDR white of 300 nits).
-TEST_CASE("Blanc des surfaces : chaque cran baisse le blanc, aussi sous KDE (blanc SDR 300 nits)",
+TEST_CASE("Surface white: each step lowers the white, also under KDE (SDR white 300 nits)",
           "[render][tune]") {
   const gpu_test::Pile stack;
   for (const double reference : {203.0, 300.0}) {
@@ -123,7 +123,7 @@ TEST_CASE("Blanc des surfaces : chaque cran baisse le blanc, aussi sous KDE (bla
   }
 }
 
-TEST_CASE("pied des noirs : vrai noir sous RVB 4, nuits gardées, courbe croissante (pile livrée)",
+TEST_CASE("black toe: true black under RGB 4, nights kept, increasing curve (shipped stack)",
           "[render][tune]") {
   const gpu_test::Pile stack;
   const double white = 203.0 * kAnimeLift;
@@ -146,7 +146,7 @@ TEST_CASE("pied des noirs : vrai noir sous RVB 4, nuits gardées, courbe croissa
   double before = level(4.5);
   for (double code = 5.0; code <= 64.0; code += 0.5) {
     const double now = level(code);
-    INFO("code " << code << " : " << now << " nit");
+    INFO("code " << code << ": " << now << " nit");
     CHECK(now > before);
     if (code > 8.0) {
       const double slope = std::log(now / before) / (2.4 * std::log(code / (code - 0.5)));

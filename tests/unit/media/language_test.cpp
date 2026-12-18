@@ -10,7 +10,7 @@
 using kirari::media::canonical_language;
 using kirari::media::language_score;
 
-TEST_CASE("language : ISO 639-1, 639-2/B et 639-2/T ont une même forme canonique", "[media][language]") {
+TEST_CASE("language: ISO 639-1, 639-2/B and 639-2/T share a canonical form", "[media][language]") {
   CHECK(canonical_language("ja") == "jpn");
   CHECK(canonical_language("jpn") == "jpn");
   CHECK(canonical_language("fr") == "fre");
@@ -21,7 +21,7 @@ TEST_CASE("language : ISO 639-1, 639-2/B et 639-2/T ont une même forme canoniqu
   CHECK(canonical_language("xx") == "xx");  // unknown: as is
 }
 
-TEST_CASE("language : une langue plus haut dans la liste l'emporte", "[media][language]") {
+TEST_CASE("language: a language higher in the list wins", "[media][language]") {
   const std::vector<std::string> priorities{"jpn", "en"};
   CHECK(language_score(priorities, "ja") == INT_MAX);
   CHECK(language_score(priorities, "jpn") == INT_MAX);
@@ -31,7 +31,7 @@ TEST_CASE("language : une langue plus haut dans la liste l'emporte", "[media][la
   CHECK(language_score(priorities, "") == 0);
 }
 
-TEST_CASE("language : chaque sous-balise différente ou non demandée coûte 1000", "[media][language]") {
+TEST_CASE("language: each differing or unrequested subtag costs 1000", "[media][language]") {
   const std::vector<std::string> us{"en-US"};
   CHECK(language_score(us, "en-US") == INT_MAX);
   CHECK(language_score(us, "en-us") == INT_MAX);  // case ignored
@@ -49,7 +49,7 @@ TEST_CASE("language : chaque sous-balise différente ou non demandée coûte 100
   CHECK(language_score(both, "en") > language_score(both, "fr-CA"));
 }
 
-TEST_CASE("language : une priorité vide ne correspond à rien", "[media][language]") {
+TEST_CASE("language: an empty priority matches nothing", "[media][language]") {
   const std::vector<std::string> empty_entry{""};
   CHECK(language_score(empty_entry, "jpn") == 0);
   CHECK(language_score({}, "jpn") == 0);
