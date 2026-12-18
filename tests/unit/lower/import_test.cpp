@@ -110,8 +110,7 @@ TEST_CASE("import : nœuds Constant devenus tenseurs constants", "[lower][import
 }
 
 // An input that also appears among the initializers is a weight.
-TEST_CASE("import : une entrée doublée d'un initialiseur est un poids, comme onnx_shape.cpp",
-          "[lower][import]") {
+TEST_CASE("import: an input that is also an initializer is a weight", "[lower][import]") {
   ModelBuilder m;
   m.input("w", {2}).input("x", {2}).weight("w", {2}, {5, 6}).node("Add", {"x", "w"}, {"y"}).output("y");
   const Graph graph = build(m);

@@ -284,7 +284,7 @@ TEST_CASE("onnx : champs inconnus ignorés, types filaires vérifiés", "[lower]
 
 // A dimension without a value or a name is -1, and an input that is also an initializer is not a real input
 // (checked in import_test).
-TEST_CASE("onnx : dimension sans valeur ni nom inconnue, comme onnx_shape.cpp", "[lower][onnx]") {
+TEST_CASE("onnx: a dimension without a value or a name is unknown", "[lower][onnx]") {
   ModelBuilder m;
   m.node("Relu", {"x"}, {"y"}).output("y");
   ProtoWriter shape;

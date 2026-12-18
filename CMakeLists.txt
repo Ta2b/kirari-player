@@ -22,9 +22,9 @@ option(KIRARI_PCH "En-têtes précompilés de la bibliothèque standard dans cha
 option(KIRARI_TRANSITIVE_RPATH "RPATH valable pour les dépendances indirectes (préfixe Linux)" OFF)
 
 if(KIRARI_WITH_CUDA)
-  # Livraison : la liste du plan, celle du fork réduite aux RTX (Turing à Blackwell, plus le
-  # PTX 120 pour les suivantes). Développement local sur la 4070 Ti : KIRARI_CUDA_ARCHITECTURES
-  # vaut 89-real (preset linux-prefix-cuda), une seule cible, bien plus rapide à compiler.
+  # Release: the RTX cards, Turing to Blackwell, plus PTX 120 for the next ones. Local development on
+  # a 4070 Ti: KIRARI_CUDA_ARCHITECTURES is 89-real (preset linux-prefix-cuda), a single target, much
+  # faster to compile.
   set(KIRARI_CUDA_ARCHITECTURES "75-real;86-real;89-real;120-real;120-virtual"
       CACHE STRING "Architectures CUDA, passées en entier à CMAKE_CUDA_ARCHITECTURES")
   set(CMAKE_CUDA_ARCHITECTURES "${KIRARI_CUDA_ARCHITECTURES}" CACHE STRING "Reprise de KIRARI_CUDA_ARCHITECTURES" FORCE)
