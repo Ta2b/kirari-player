@@ -1,7 +1,7 @@
-// Changer les sorties d'un graphe ONNX, au niveau du format protobuf, sans dépendance onnx : sert à
-// dériver de RIFE sa variante « mouvement », qui sort le flot et le masque au lieu de l'image
-// (kernels/spec/warp.h). Tout le reste du modèle (nœuds, poids, métadonnées) est recopié octet
-// pour octet ; les nœuds devenus inutiles restent, TensorRT les écarte.
+// Changing the outputs of an ONNX graph, at the protobuf format level, without an onnx dependency: used to
+// derive from RIFE its "motion" variant, which outputs the flow and the mask instead of the image
+// (kernels/spec/warp.h). All the rest of the model (nodes, weights, metadata) is copied byte for byte; nodes
+// that became useless remain, TensorRT drops them.
 #pragma once
 
 #include <cstddef>
@@ -16,14 +16,14 @@
 namespace kirari::onnx {
 
 struct OnnxOutput {
-  std::string name;             // tenseur produit par un nœud du graphe principal
-  std::int32_t elem_type = 10;  // TensorProto.DataType : 10 = FLOAT16, 1 = FLOAT
+  std::string name;             // tensor produced by a node of the main graph
+  std::int32_t elem_type = 10;  // TensorProto.DataType: 10 = FLOAT16, 1 = FLOAT
 };
 
-// Les noms des tenseurs produits par les nœuds du graphe principal.
+// The names of the tensors produced by the main graph's nodes.
 std::expected<std::vector<std::string>, Refusal> onnx_node_outputs(std::span<const std::byte> model);
 
-// Un nœud du graphe principal : son opérateur et les noms de ses tenseurs.
+// A node of the main graph: its operator and the names of its tensors.
 struct OnnxNode {
   std::string op_type;
   std::vector<std::string> inputs;
@@ -31,9 +31,8 @@ struct OnnxNode {
 };
 std::expected<std::vector<OnnxNode>, Refusal> onnx_nodes(std::span<const std::byte> model);
 
-// Le modèle dont le graphe principal sort exactement outputs, dans cet ordre. Refus :
-// ModelUnreadable (protobuf malformé, pas de graphe), FieldMissing (un tenseur demandé n'est
-// produit par aucun nœud).
+// The model whose main graph outputs exactly outputs, in this order. Refused: ModelUnreadable (malformed
+// protobuf, no graph), FieldMissing (a requested tensor is produced by no node).
 std::expected<std::vector<std::byte>, Refusal> with_outputs(std::span<const std::byte> model,
                                                             std::span<const OnnxOutput> outputs);
 

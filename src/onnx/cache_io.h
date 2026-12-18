@@ -1,7 +1,5 @@
-// Messages d'erreur des entrées et sorties du cache : l'opération, le chemin, l'erreur et le conseil
-// qui va avec (place, droits).
-//
-// Repris de animejanai-inference-rtx@118c272 src/cache_io.h:9-45 (io_message).
+// Error messages for the cache's inputs and outputs: the operation, the path, the error and the advice that
+// goes with it (space, permissions).
 #pragma once
 
 #include <filesystem>
@@ -13,7 +11,7 @@
 
 namespace kirari::onnx {
 
-// « opération : chemin : erreur », suivi du conseil du fork (place, droits).
+// "operation: path: error", followed by the usual advice (space, permissions).
 std::string io_message(std::string_view operation, const std::filesystem::path& path, std::error_code error);
 Refusal io_refusal(std::string_view operation, const std::filesystem::path& path, std::error_code error);
 

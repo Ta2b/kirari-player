@@ -1,4 +1,4 @@
-// Sections : Lecture du graphe ; Calcul du processeur.
+// Sections: Graph reading; CPU computation.
 #include "onnx/artcnn_native.h"
 
 #include <algorithm>
@@ -9,7 +9,7 @@
 
 #include "lower/onnx_model.h"
 
-// --- Lecture du graphe ---
+// --- Graph reading ---
 
 namespace kirari::onnx {
 namespace {
@@ -21,7 +21,7 @@ std::unexpected<Refusal> unknown(std::string detail) {
       Refusal{RefusalCode::FieldMissing, "ArtCNN natif : graphe non reconnu : " + std::move(detail)});
 }
 
-// Un attribut INTS absent ou dont chaque valeur vaut want.
+// An INTS attribute that is absent or whose every value is want.
 bool ints_are(const ir::Node& node, std::string_view name, std::int64_t want) {
   const ir::Attribute* found = node.attribute(name);
   return found == nullptr || std::ranges::all_of(found->ints, [want](std::int64_t v) { return v == want; });
@@ -37,8 +37,8 @@ bool int_is(const ir::Node& node, std::string_view name, std::int64_t want, bool
   return found == nullptr ? absent_ok : found->i == want;
 }
 
-// Les nœuds dans l'ordre du fichier, pris un à un : chacun doit être celui que l'enveloppe et le réseau
-// écrivent, et lire ce que le précédent attendu a rendu.
+// The nodes in file order, taken one by one: each must be the one the wrapper and the network write, and read
+// what the previous expected one returned.
 struct Reader {
   const ir::Graph& graph;
   std::map<std::string, const ir::Tensor*, std::less<>> constants;
@@ -51,7 +51,7 @@ struct Reader {
     const auto found = constants.find(name);
     return found != constants.end() ? found->second : nullptr;
   }
-  // Le nœud suivant : l'opérateur op, une sortie, et inputs[0] == from.
+  // The next node: operator op, one output, and inputs[0] == from.
   std::expected<const ir::Node*, Refusal> take(std::string_view op, std::string_view from) {
     if (next >= graph.nodes.size()) return unknown(std::format("{} manquant après {}", op, from));
     const ir::Node& node = graph.nodes[next++];
@@ -60,7 +60,7 @@ struct Reader {
       return unknown(std::format("{} attendu sur {}, {} « {} » trouvé", op, from, node.op_type, node.name));
     return &node;
   }
-  // Une constante à une seule valeur (Clip).
+  // A constant with a single value (Clip).
   std::expected<float, Refusal> scalar(const ir::Node& node, std::size_t input) const {
     const ir::Tensor* t = input < node.inputs.size() ? constant(node.inputs[input]) : nullptr;
     if (t == nullptr || t->floats.size() != 1) return unknown(node.name + " : borne constante attendue");
@@ -68,7 +68,7 @@ struct Reader {
   }
 };
 
-// Pas 1 et bord 1 (pads explicites ou auto_pad SAME), sans groupes ni dilatation.
+// Stride 1 and edge 1 (explicit pads or auto_pad SAME), without groups or dilation.
 bool same_3x3(const ir::Node& node) {
   const ir::Attribute* pad = node.attribute("auto_pad");
   const bool same = pad != nullptr && (pad->s == "SAME_UPPER" || pad->s == "SAME_LOWER");
@@ -78,8 +78,8 @@ bool same_3x3(const ir::Node& node) {
          ints_are(node, "dilations", 1) && ints_are(node, "kernel_shape", 3);
 }
 
-// Une Conv 3 × 3 (same_3x3) à poids constants : ses poids rangés [cout][9][cin], son biais (zéros sans
-// biais).
+// A 3 × 3 Conv (same_3x3) with constant weights: its weights stored [cout][9][cin], its bias (zeros without
+// bias).
 std::expected<RifeNativeLayer, Refusal> conv3(const Reader& r, const ir::Node& node) {
   const ir::Tensor* w = node.inputs.size() >= 2 ? r.constant(node.inputs[1]) : nullptr;
   if (w == nullptr || w->dims.size() != 4 || w->dims[2] != 3 || w->dims[3] != 3)
@@ -105,7 +105,7 @@ std::expected<RifeNativeLayer, Refusal> conv3(const Reader& r, const ir::Node& n
   return layer;
 }
 
-// Un Concat de trois fois from sur les canaux.
+// A Concat of from three times over the channels.
 std::expected<std::string, Refusal> triple(Reader& r, const std::string& from) {
   auto node = r.take("Concat", from);
   if (!node) return std::unexpected(std::move(node.error()));
@@ -115,7 +115,7 @@ std::expected<std::string, Refusal> triple(Reader& r, const std::string& from) {
   return (*node)->outputs[0];
 }
 
-// La luma : Conv 1 × 1 de rgb, trois composantes vers une, sans biais. Rend Y'.
+// The luma: 1 × 1 Conv of rgb, three components to one, without bias. Returns Y'.
 std::expected<std::string, Refusal> luma(Reader& r, ArtcnnNative& net, const std::string& rgb) {
   auto node = r.take("Conv", rgb);
   if (!node) return std::unexpected(std::move(node.error()));
@@ -129,7 +129,7 @@ std::expected<std::string, Refusal> luma(Reader& r, ArtcnnNative& net, const std
   return (*node)->outputs[0];
 }
 
-// La couleur agrandie : Resize ×2 de from, bilinéaire demi-pixel.
+// The upscaled color: ×2 Resize of from, half-pixel bilinear.
 std::expected<std::string, Refusal> resized(Reader& r, const std::string& from) {
   auto node = r.take("Resize", from);
   if (!node) return std::unexpected(std::move(node.error()));
@@ -143,8 +143,8 @@ std::expected<std::string, Refusal> resized(Reader& r, const std::string& from) 
   return (*node)->outputs[0];
 }
 
-// L'enveloppe d'entrée : Cast vers FLOAT, luma, puis la couleur rgb − Y'³ agrandie. Rend Y' et la couleur
-// agrandie.
+// The input wrapper: Cast to FLOAT, luma, then the upscaled color rgb − Y'³. Returns Y' and the upscaled
+// color.
 std::expected<std::pair<std::string, std::string>, Refusal> wrapper_in(Reader& r, ArtcnnNative& net) {
   auto cast = r.take("Cast", net.input);
   if (!cast) return std::unexpected(std::move(cast.error()));
@@ -162,7 +162,7 @@ std::expected<std::pair<std::string, std::string>, Refusal> wrapper_in(Reader& r
   return std::pair{*y, *chroma};
 }
 
-// 1 → C, C → C cinq fois, C → 4.
+// 1 → C, C → C five times, C → 4.
 std::expected<void, Refusal> check_channels(ArtcnnNative& net) {
   net.channels = net.layers[0].cout;
   for (int i = 0; i < ArtcnnNative::kLayers; ++i) {
@@ -175,7 +175,7 @@ std::expected<void, Refusal> check_channels(ArtcnnNative& net) {
   return {};
 }
 
-// La luma agrandie : DepthToSpace DCR ×2 des quatre phases, puis Clip à bornes constantes.
+// The upscaled luma: ×2 DCR DepthToSpace of the four phases, then Clip with constant bounds.
 std::expected<std::string, Refusal> upscaled_luma(Reader& r, ArtcnnNative& net, const std::string& from) {
   auto d2s = r.take("DepthToSpace", from);
   if (!d2s) return std::unexpected(std::move(d2s.error()));
@@ -190,7 +190,7 @@ std::expected<std::string, Refusal> upscaled_luma(Reader& r, ArtcnnNative& net, 
   return (*clip)->outputs[0];
 }
 
-// Le réseau d'Artoriuz, de y à la luma agrandie bornée.
+// Artoriuz's network, from y to the clamped upscaled luma.
 std::expected<std::string, Refusal> body(Reader& r, ArtcnnNative& net, const std::string& y) {
   std::string current = y, first;
   for (int i = 0; i < ArtcnnNative::kLayers; ++i) {
@@ -219,7 +219,7 @@ std::expected<std::string, Refusal> body(Reader& r, ArtcnnNative& net, const std
   return upscaled_luma(r, net, current);
 }
 
-// L'enveloppe de sortie : Y' agrandie ×3, + couleur, Clip [0, 1], Cast vers FLOAT16, la sortie du graphe.
+// The output wrapper: Y' upscaled ×3, + color, Clip [0, 1], Cast to FLOAT16, the graph's output.
 std::expected<void, Refusal> wrapper_out(Reader& r, const ArtcnnNative& net, const std::string& y_up,
                                          const std::string& chroma_up) {
   auto y3 = triple(r, y_up);
@@ -266,7 +266,7 @@ std::expected<ArtcnnNative, Refusal> artcnn_native(std::span<const std::byte> on
   return net;
 }
 
-// --- Calcul du processeur ---
+// --- CPU computation ---
 
 namespace {
 
@@ -276,7 +276,7 @@ std::size_t at_of(int c, int y, int x, int h, int w) {
          static_cast<std::size_t>(x);
 }
 
-// Conv 3 × 3 de bord 1 (zéros) : in [cin][h][w] vers [cout][h][w], résiduel puis activation compris.
+// 3 × 3 Conv with edge 1 (zeros): in [cin][h][w] to [cout][h][w], residual then activation included.
 std::vector<float> conv(const RifeNativeLayer& l, const std::vector<float>& in, int h, int w,
                         const std::vector<float>* skip) {
   std::vector<float> out(static_cast<std::size_t>(l.cout) * static_cast<std::size_t>(h) *
@@ -299,8 +299,8 @@ std::vector<float> conv(const RifeNativeLayer& l, const std::vector<float>& in, 
   return out;
 }
 
-// Bilinéaire demi-pixel ×2, coordonnée bornée au bord : la sortie o prend 3/4 du point o / 2 et 1/4 de son
-// voisin (au-dessus pour o pair, au-dessous pour o impair), borné à [0, n − 1].
+// Half-pixel bilinear ×2, coordinate clamped to the edge: output o takes 3/4 of point o / 2 and 1/4 of its
+// neighbor (above for even o, below for odd o), clamped to [0, n − 1].
 int neighbour(int o, int n) {
   return std::clamp(o % 2 == 0 ? o / 2 - 1 : o / 2 + 1, 0, n - 1);
 }
@@ -329,7 +329,7 @@ std::vector<float> artcnn_forward(const ArtcnnNative& net, std::span<const float
   for (int oy = 0; oy < h2; ++oy)
     for (int ox = 0; ox < w2; ++ox) {
       const int y0 = oy / 2, y1 = neighbour(oy, height), x0 = ox / 2, x1 = neighbour(ox, width);
-      // DepthToSpace DCR : la phase (oy % 2, ox % 2) est le canal 2 · (oy % 2) + ox % 2.
+      // DCR DepthToSpace: phase (oy % 2, ox % 2) is channel 2 · (oy % 2) + ox % 2.
       const float up_luma =
           std::clamp(x[at_of(2 * (oy % 2) + ox % 2, y0, x0, height, width)], net.low, net.high);
       for (int c = 0; c < 3; ++c) {

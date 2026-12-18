@@ -1,9 +1,9 @@
-// Le GridNet de la fusion de GMFSS Fortuna Union lu pour les noyaux natifs du backend CUDA
-// (--gmfss-native, docs/engines.md) : les poids des convolutions et les pentes des PReLU, pris dans l'ONNX
-// qu'exporte tools/gmfss/export_gmfss.py (initialiseurs « gmfss.fusionnet.<module>.<i> »). La structure (qui
-// lit quoi, quelles sommes) est celle du graphe exporté, tenue ici en table et relue dans le graphe au
-// chargement : chaque convolution par son nœud et ses attributs, le PReLU décomposé qui la précède, le
-// tenseur qu'elle lit et la somme qu'elle écrit, le PixelShuffle de la queue. Un autre graphe est refusé.
+// The GridNet of GMFSS Fortuna Union's fusion read for the native kernels of the CUDA backend
+// (--gmfss-native, docs/engines.md): the convolution weights and the PReLU slopes, taken from the ONNX that
+// tools/gmfss/export_gmfss.py exports (initializers "gmfss.fusionnet.<module>.<i>"). The structure (what
+// reads what, which sums) is that of the exported graph, held here as a table and read back in the graph at
+// load time: each convolution by its node and its attributes, the decomposed PReLU before it, the tensor it
+// reads and the sum it writes, the tail's PixelShuffle. Another graph is refused.
 #pragma once
 
 #include <cstddef>
@@ -15,13 +15,13 @@
 
 namespace kirari::onnx {
 
-// Le réseau : les entrées x0 à x3, puis 21 blocs de deux convolutions et la queue (trois convolutions).
-// Refus : ModelUnreadable (ONNX illisible), FieldMissing (un poids, un nœud ou un lien manque, ou n'a pas la
-// forme attendue, avec son nom).
+// The network: inputs x0 to x3, then 21 blocks of two convolutions and the tail (three convolutions).
+// Refused: ModelUnreadable (unreadable ONNX), FieldMissing (a weight, a node or a link is missing, or does
+// not have the expected shape, with its name).
 std::expected<GmfssGrid, Refusal> gmfss_grid(std::span<const std::byte> fusion);
 
-// Le réseau se tient-il ? Chaque convolution lit un tenseur déjà écrit, de ses canaux (rembourrés à 16), à la
-// taille que son pas demande ; le résiduel a la taille et les canaux de la sortie. Refus FieldMissing.
+// Does the network hold? Each convolution reads a tensor already written, with its channels (padded to 16),
+// at the size its stride requires; the residual has the output's size and channels. FieldMissing refusal.
 std::expected<void, Refusal> gmfss_grid_check(const GmfssGrid& grid);
 
 }  // namespace kirari::onnx

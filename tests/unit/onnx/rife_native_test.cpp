@@ -1,5 +1,6 @@
-// Les poids d'un morceau de RIFE lus pour les noyaux natifs (onnx/rife_native.h) : un petit bloc écrit à
-// la main (Conv de pas 2 et LeakyRelu, ResConv à bêta, ConvTranspose), le rangement des poids, et les refus.
+// The weights of a RIFE piece read for the native kernels (onnx/rife_native.h): a small hand-written block
+// (stride-2 Conv and LeakyRelu, ResConv with beta, ConvTranspose), the storage of the weights, and the
+// refusals.
 #include "onnx/rife_native.h"
 
 #include <bit>
@@ -18,7 +19,7 @@
 namespace kirari::onnx {
 namespace {
 
-// Un attribut INTS (AttributeProto.ints = 8, non empaqueté) ou FLOAT (f = 2, fixed32).
+// An INTS attribute (AttributeProto.ints = 8, unpacked) or FLOAT (f = 2, fixed32).
 Bytes ints_attribute(std::string_view name, std::initializer_list<std::int64_t> values) {
   Bytes out;
   delimited(out, 1, text(name));
@@ -61,12 +62,12 @@ Bytes raw(const std::vector<float>& values) {
 struct Block {
   std::vector<float> w0 = ramp(8 * 4 * 9, 0.01F);  // [8][4][3][3]
   std::vector<float> w1 = ramp(8 * 8 * 9, 0.002F);
-  std::vector<float> wt = ramp(8 * 4 * 16, 0.003F);  // [8 entrées][4 sorties][4][4]
+  std::vector<float> wt = ramp(8 * 4 * 16, 0.003F);  // [8 inputs][4 outputs][4][4]
   std::vector<float> bias0 = ramp(8, 0.1F);
   std::vector<float> beta = ramp(8, 0.05F);
-  std::string middle = "LeakyRelu";  // l'activation de la première convolution
+  std::string middle = "LeakyRelu";  // the activation of the first convolution
   std::vector<std::int64_t> beta_dims{1, 8, 1, 1};
-  bool output_shape = false;  // la transposée porte output_shape (ONNX ignore alors ses bords)
+  bool output_shape = false;  // the transposed one carries output_shape (ONNX then ignores its edges)
 };
 
 Bytes block_model(const Block& b) {
@@ -116,7 +117,7 @@ TEST_CASE("Les couches d'un bloc de RIFE se lisent pour les noyaux natifs", "[on
   REQUIRE(first.slope.size() == 8);
   CHECK(first.slope[3] == 0.2F);
   CHECK(first.bias == b.bias0);
-  // [cout][prise][cin] depuis [cout][cin][ky][kx].
+  // [cout][tap][cin] from [cout][cin][ky][kx].
   CHECK(first.weights[(5 * 9 + 7) * 4 + 2] == b.w0[(5 * 4 + 2) * 9 + 7]);
   const RifeNativeLayer& res = (*layers)[1];
   CHECK(res.stride == 1);
@@ -129,7 +130,7 @@ TEST_CASE("Les couches d'un bloc de RIFE se lisent pour les noyaux natifs", "[on
   CHECK(last.cout == 4);
   CHECK(last.kernel == 4);
   CHECK(last.slope.empty());
-  // [cout][ky·4 + kx][cin] depuis [cin][cout][ky][kx].
+  // [cout][ky·4 + kx][cin] from [cin][cout][ky][kx].
   CHECK(last.weights[(3 * 16 + 9) * 8 + 6] == b.wt[(6 * 4 + 3) * 16 + 9]);
   CHECK(rife_native_check(*layers, 4, 4));
   CHECK(test::refusal(rife_native_check(*layers, 5, 4)) == RefusalCode::FieldMissing);
@@ -155,7 +156,7 @@ TEST_CASE("Un bêta ou une transposée que la diffusion d'ONNX lirait autrement 
   Block b;
   b.beta_dims = {8, 1, 1};
   CHECK(rife_native_layers(block_model(b)));
-  // Une forme C (ou 1×1×1×C) se diffuse le long de la largeur, pas des canaux.
+  // A shape C (or 1×1×1×C) is broadcast along the width, not the channels.
   for (const auto& dims : {std::vector<std::int64_t>{8}, std::vector<std::int64_t>{1, 1, 1, 8}}) {
     b.beta_dims = dims;
     const auto layers = rife_native_layers(block_model(b));
@@ -167,8 +168,7 @@ TEST_CASE("Un bêta ou une transposée que la diffusion d'ONNX lirait autrement 
   CHECK_FALSE(rife_native_layers(block_model(b)));
 }
 
-// Un ResConv séparable de TemporalFix : Conv par canal (4 groupes) puis Conv 1 × 1, bêta, résiduel,
-// LeakyRelu.
+// A separable ResConv of TemporalFix: per-channel Conv (4 groups) then 1 × 1 Conv, beta, residual, LeakyRelu.
 Bytes separable_model(const std::vector<float>& dw, const std::vector<float>& dwb,
                       const std::vector<float>& pw, const std::vector<float>& pwb) {
   Bytes graph;

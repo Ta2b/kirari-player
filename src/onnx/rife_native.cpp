@@ -20,7 +20,7 @@ std::unexpected<Refusal> unknown(std::string detail) {
       Refusal{RefusalCode::FieldMissing, "RIFE natif : morceau non reconnu : " + std::move(detail)});
 }
 
-// Les entiers d'un attribut INTS, ou fallback s'il manque.
+// The integers of an INTS attribute, or fallback if it is missing.
 std::vector<std::int64_t> ints_of(const ir::Node& node, std::string_view name,
                                   const std::vector<std::int64_t>& fallback) {
   const ir::Attribute* found = node.attribute(name);
@@ -31,14 +31,14 @@ bool all_equal(const std::vector<std::int64_t>& values, std::int64_t want, std::
   return values.size() == count && std::ranges::all_of(values, [want](std::int64_t v) { return v == want; });
 }
 
-// Où en est la dernière couche : convolution seule, mise à l'échelle, addition résiduelle, activation.
+// Where the last layer stands: convolution alone, scaling, residual addition, activation.
 enum class Stage : std::uint8_t { Conv, Scaled, Added, Activated };
 
 struct Walk {
   std::map<std::string, const ir::Tensor*, std::less<>> constants;
   std::map<std::string, std::vector<const ir::Node*>, std::less<>> readers;
   std::vector<RifeNativeLayer> layers;
-  std::vector<std::string> layer_input;  // le tenseur lu par chaque couche (le résiduel l'ajoute)
+  std::vector<std::string> layer_input;  // the tensor read by each layer (the residual adds it)
   Stage stage = Stage::Activated;
 
   const ir::Tensor* constant(const std::string& name) const {
@@ -47,9 +47,9 @@ struct Walk {
   }
 };
 
-// Valeurs par canal d'une constante appliquée à une activation N×C×H×W : une seule valeur répétée (toutes
-// ses dimensions à 1), ou cout valeurs de forme C×1×1 ou 1×C×1×1. La diffusion d'ONNX range une forme C
-// (ou 1×1×1×C) le long de la largeur, pas des canaux : refusée, comme toute autre. Vide si refusée.
+// Per-channel values of a constant applied to an N×C×H×W activation: a single repeated value (all its
+// dimensions 1), or cout values of shape C×1×1 or 1×C×1×1. ONNX broadcasting lays a shape C (or 1×1×1×C)
+// along the width, not the channels: refused, like any other. Empty if refused.
 std::vector<float> per_channel(const ir::Tensor& tensor, int cout) {
   const std::vector<std::int64_t>& d = tensor.dims;
   if (d.size() > 4) return {};
@@ -61,10 +61,10 @@ std::vector<float> per_channel(const ir::Tensor& tensor, int cout) {
   return {};
 }
 
-// Les attributs d'une Conv 3 × 3 (ou 1 × 1, kernel 1) ou d'une ConvTranspose 4 × 4 que les noyaux font : un
-// seul groupe, ou autant que de canaux (par canal, groups), bord 1 (0 pour 1 × 1), sans dilatation ni
-// auto_pad, pas 1 ou 2 (2 pour la transposée, sans output_padding ni output_shape, qui ferait ignorer les
-// bords ; 1 pour 1 × 1). Le pas, ou 0.
+// The attributes of a 3 × 3 Conv (or 1 × 1, kernel 1) or of a 4 × 4 ConvTranspose that the kernels do: a
+// single group, or as many as channels (per channel, groups), edge 1 (0 for 1 × 1), without dilation or
+// auto_pad, stride 1 or 2 (2 for the transposed one, without output_padding or output_shape, which would make
+// the edges ignored; 1 for 1 × 1). The stride, or 0.
 int conv_stride(const ir::Node& node, bool transposed, int kernel, std::int64_t groups) {
   const ir::Attribute* group = node.attribute("group");
   const ir::Attribute* auto_pad = node.attribute("auto_pad");
@@ -86,7 +86,7 @@ int conv_stride(const ir::Node& node, bool transposed, int kernel, std::int64_t 
   return stride == 1 || stride == 2 ? stride : 0;
 }
 
-// Les poids ONNX ([cout][cin][k][k], ou [cin][cout][k][k] pour la transposée) rangés [cout][k²][cin].
+// The ONNX weights ([cout][cin][k][k], or [cin][cout][k][k] for the transposed one) stored [cout][k²][cin].
 std::vector<float> reorder(const std::vector<float>& from, const RifeNativeLayer& layer) {
   const auto taps = static_cast<std::size_t>(layer.kernel) * static_cast<std::size_t>(layer.kernel);
   const auto cin = static_cast<std::size_t>(layer.cin);
@@ -101,8 +101,8 @@ std::vector<float> reorder(const std::vector<float>& from, const RifeNativeLayer
   return out;
 }
 
-// Une Conv 1 × 1 (rangée en 3 × 3, sa seule prise au centre) ou par canal (rangée en 3 × 3 diagonale), en
-// couche de [cout][9][cin] ; sinon les poids tels quels.
+// A 1 × 1 Conv (stored as 3 × 3, its only tap at the center) or a per-channel one (stored as a diagonal 3 ×
+// 3), as a layer of [cout][9][cin]; otherwise the weights as they are.
 std::vector<float> expand(const ir::Tensor& weight, const RifeNativeLayer& layer, bool depthwise) {
   const auto cin = static_cast<std::size_t>(layer.cin);
   const auto cout = static_cast<std::size_t>(layer.cout);
@@ -118,9 +118,9 @@ std::vector<float> expand(const ir::Tensor& weight, const RifeNativeLayer& layer
   return out;
 }
 
-// Une Conv 1 × 1 qui suit une convolution sans rien entre elles (la convolution séparable : par canal puis
-// 1 × 1) : repliée dans la couche d'avant, W'[o] = Σ_m P[o][m] W[m], b'[o] = Σ_m P[o][m] b[m] + c[o].
-// Calcul exact en réels ; les noyaux voient une seule convolution 3 × 3.
+// A 1 × 1 Conv that follows a convolution with nothing between them (the separable convolution: per channel
+// then 1 × 1): folded into the previous layer, W'[o] = Σ_m P[o][m] W[m], b'[o] = Σ_m P[o][m] b[m] + c[o].
+// Exact computation in reals; the kernels see a single 3 × 3 convolution.
 std::expected<void, Refusal> fold_pointwise(Walk& walk, const ir::Node& node, const ir::Tensor& weight,
                                             const std::vector<float>& bias) {
   RifeNativeLayer& last = walk.layers.back();
@@ -145,10 +145,10 @@ std::expected<void, Refusal> fold_pointwise(Walk& walk, const ir::Node& node, co
   last.cout = static_cast<int>(cout);
   last.weights = std::move(folded);
   last.bias = std::move(folded_bias);
-  return {};  // stage reste Conv : l'échelle, le résiduel et l'activation suivent
+  return {};  // stage stays Conv: the scale, the residual and the activation follow
 }
 
-// Le biais d'une convolution (cout valeurs), ou des zéros sans biais.
+// The bias of a convolution (cout values), or zeros without bias.
 std::expected<std::vector<float>, Refusal> conv_bias(const Walk& walk, const ir::Node& node,
                                                      std::size_t cout) {
   if (node.inputs.size() < 3 || node.inputs[2].empty()) return std::vector<float>(cout, 0.0F);
@@ -157,8 +157,8 @@ std::expected<std::vector<float>, Refusal> conv_bias(const Walk& walk, const ir:
   return b->floats;
 }
 
-// La forme des poids : 1 × 1 (pointwise), par canal ([C][1][3][3], autant de groupes que de canaux), ou
-// pleine ; le pas et les canaux remplis dans layer. Rend la taille du noyau lu (1, 3 ou 4).
+// The shape of the weights: 1 × 1 (pointwise), per channel ([C][1][3][3], as many groups as channels), or
+// full; the stride and the channels filled into layer. Returns the size of the kernel read (1, 3 or 4).
 std::expected<int, Refusal> conv_shape(const ir::Node& node, const ir::Tensor* weight, RifeNativeLayer& layer,
                                        bool& depthwise) {
   if (weight == nullptr || weight->dims.size() != 4)
@@ -168,8 +168,8 @@ std::expected<int, Refusal> conv_shape(const ir::Node& node, const ir::Tensor* w
   const int kernel = pointwise ? 1 : layer.kernel;
   if (d[2] != kernel || d[3] != kernel)
     return unknown(node.name + std::format(" : poids constants {0}×{0} attendus", layer.kernel));
-  // Par canal : une entrée par sortie, et autant de groupes que de sorties (sans group, une pleine à une
-  // entrée).
+  // Per channel: one input per output, and as many groups as outputs (without group, a full one with one
+  // input).
   const ir::Attribute* group = node.attribute("group");
   depthwise =
       !layer.transposed && !pointwise && d[1] == 1 && d[0] > 1 && group != nullptr && group->i == d[0];
@@ -205,7 +205,7 @@ std::expected<void, Refusal> add_conv(Walk& walk, const ir::Node& node, const st
   return {};
 }
 
-// Une activation après la convolution (ou après son addition résiduelle).
+// An activation after the convolution (or after its residual addition).
 std::expected<void, Refusal> add_activation(Walk& walk, const ir::Node& node) {
   RifeNativeLayer& last = walk.layers.back();
   const bool after_add = walk.stage == Stage::Added;
@@ -224,7 +224,7 @@ std::expected<void, Refusal> add_activation(Walk& walk, const ir::Node& node) {
   return {};
 }
 
-// Mul par une constante par canal (le bêta d'un ResConv), puis Add de l'entrée de la convolution.
+// Mul by a per-channel constant (a ResConv's beta), then Add of the convolution's input.
 std::expected<void, Refusal> add_residual_part(Walk& walk, const ir::Node& node, const std::string& current) {
   RifeNativeLayer& last = walk.layers.back();
   if (node.inputs.size() != 2) return unknown(node.name + " : deux entrées attendues");
@@ -245,7 +245,7 @@ std::expected<void, Refusal> add_residual_part(Walk& walk, const ir::Node& node,
   return {};
 }
 
-// Les constantes (initialiseurs et nœuds Constant) et les lecteurs de chaque tenseur calculé.
+// The constants (initializers and Constant nodes) and the readers of each computed tensor.
 void index_graph(const ir::Graph& graph, Walk& walk) {
   for (const ir::Tensor& t : graph.initializers) walk.constants.emplace(t.name, &t);
   for (const ir::Node& node : graph.nodes) {
@@ -261,8 +261,8 @@ void index_graph(const ir::Graph& graph, Walk& walk) {
   }
 }
 
-// Le nœud qui suit current dans la chaîne : son seul lecteur, ou la convolution d'un ResConv dont l'addition
-// est l'autre lecteur. Nul sinon.
+// The node that follows current in the chain: its only reader, or the convolution of a ResConv whose addition
+// is the other reader. Null otherwise.
 const ir::Node* next_node(const Walk& walk, const std::string& current) {
   const auto found = walk.readers.find(current);
   if (found == walk.readers.end()) return nullptr;
@@ -310,7 +310,7 @@ std::expected<std::vector<RifeNativeLayer>, Refusal> rife_native_layers(std::spa
     if (auto ok = step(walk, *node, current); !ok) return std::unexpected(std::move(ok.error()));
     current = node->outputs[0];
   }
-  // Un Mul non suivi de son Add, ou un résiduel sans activation, à la fin du morceau.
+  // A Mul not followed by its Add, or a residual without activation, at the end of the piece.
   if (walk.stage == Stage::Scaled || walk.stage == Stage::Added)
     return unknown("résiduel inachevé à la fin du morceau");
   return std::move(walk.layers);

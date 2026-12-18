@@ -1,4 +1,4 @@
-// Dimensions nommées d'un graphe ONNX fixées au niveau protobuf, sur un modèle écrit à la main.
+// Named dimensions of an ONNX graph set at the protobuf level, on a hand-written model.
 #include "onnx/onnx_dims.h"
 
 #include <cstddef>
@@ -36,7 +36,7 @@ Bytes text(std::string_view s) {
           reinterpret_cast<const std::byte*>(s.data()) + s.size()};
 }
 
-// Une dimension : un nombre, ou un nom.
+// A dimension: a number, or a name.
 struct Dim {
   std::int64_t value = 0;
   std::string_view param;
@@ -74,7 +74,7 @@ Bytes node(std::string_view input, std::string_view output, std::string_view op)
   return n;
 }
 
-// x (1 × 6 × H × W) → AveragePool → y (1 × 3 × H/2 × W/2), une value_info au nom inconnu.
+// x (1 × 6 × H × W) → AveragePool → y (1 × 3 × H/2 × W/2), a value_info with an unknown name.
 Bytes model() {
   Bytes graph;
   delimited(graph, 1, node("x", "a", "Relu"));
@@ -90,8 +90,8 @@ Bytes model() {
   return out;
 }
 
-// Les dimensions déclarées d'une valeur du graphe (champ 12 : les sorties, 13 : value_info), -1 pour une
-// dimension nommée ; vide si la valeur manque.
+// The declared dimensions of a graph value (field 12: the outputs, 13: value_info), -1 for a named dimension;
+// empty if the value is missing.
 std::vector<std::int64_t> declared_dims(std::span<const std::byte> model, std::uint32_t list,
                                         std::string_view name) {
   using protobuf::Fields;
@@ -138,11 +138,11 @@ TEST_CASE("Les dimensions nommées prennent leur valeur, le reste du modèle est
   CHECK(scanned->inputs[0].name == "x");
   CHECK(scanned->inputs[0].dims == std::vector<std::int64_t>{1, 6, 192, 256});
   CHECK(*onnx_node_outputs(*fixed) == std::vector<std::string>{"a", "y"});
-  // La sortie et les value_info prennent aussi leurs valeurs ; un nom qui n'en a pas reste (A08-S2 n° 5).
+  // The output and the value_info also take their values; a name that has none remains.
   CHECK(declared_dims(original, 12, "y") == std::vector<std::int64_t>{1, 3, -1, -1});
   CHECK(declared_dims(*fixed, 12, "y") == std::vector<std::int64_t>{1, 3, 96, 128});
   CHECK(declared_dims(*fixed, 13, "a") == std::vector<std::int64_t>{1, 6, -1, 256});
-  // Recommencer ne change plus rien ; le modèle d'origine avait bien des dimensions nommées.
+  // Doing it again no longer changes anything; the original model did have named dimensions.
   CHECK(*with_fixed_dims(*fixed, kSize) == *fixed);
   CHECK(scan_onnx(original)->inputs[0].dims == std::vector<std::int64_t>{1, 6, -1, -1});
 }

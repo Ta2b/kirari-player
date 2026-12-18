@@ -1,9 +1,8 @@
-// Le MLP des couches de cross-attention du transformeur de GMFlow (le flot du graphe « paire » de GMFSS
-// Fortuna union) tel que le noyau natif le fait
-// (archive/docs-avant-tri:docs/gmflow-natif.md, « MLP natif (PR 3) ») : les poids des six couches, lus par
-// onnx/gmflow_mlp.h dans l'ONNX de la paire, et leurs emplois aux deux échelles du transformeur, que le
-// backend exécute à la lettre et que tools/gmfss/gmflow_mlp_emule.py rejoue. Sans std::expected, car nvcc lit
-// cet en-tête en C++20.
+// The MLP of the cross-attention layers of GMFlow's transformer (the flow of GMFSS Fortuna union's "pair"
+// graph) as the native kernel does it (docs/engines.md): the weights of the six layers, read by
+// onnx/gmflow_mlp.h in the pair's ONNX, and their uses at the transformer's two scales, which the backend
+// runs to the letter and which tools/gmfss/gmflow_mlp_emule.py replays. Without std::expected, because nvcc
+// reads this header in C++20.
 #pragma once
 
 #include <string>
@@ -11,16 +10,16 @@
 
 namespace kirari::onnx {
 
-inline constexpr int kGmflowMlpChannels = 128;  // d du transformeur : x et message, sortie
-// La tranche cachée du noyau : la couche cachée en est un multiple.
+inline constexpr int kGmflowMlpChannels = 128;  // the transformer's d: x and message, output
+// The kernel's hidden slice: the hidden layer is a multiple of it.
 inline constexpr int kGmflowMlpHiddenTile = 64;
 inline constexpr int kGmflowMlpMaxHidden = 4096;
 
-// Une couche : out = x + LayerNorm(W2 · GELU(W1 · [x, message])), GELU exacte (erf), sans biais aux deux
-// produits. w1 : [hidden][2 · channels], la sortie cachée n puis l'entrée k (x de 0 à channels - 1, puis
-// message), rangés depuis le MatMul ONNX [2 · channels][hidden] ; w2 : [channels][hidden], depuis
-// [hidden][channels]. gamma et beta : l'échelle et le décalage de la LayerNorm (norm2), channels valeurs ;
-// epsilon : le sien.
+// A layer: out = x + LayerNorm(W2 · GELU(W1 · [x, message])), exact GELU (erf), without bias in both
+// products. w1: [hidden][2 · channels], hidden output n then input k (x from 0 to channels - 1, then
+// message), stored from the ONNX MatMul [2 · channels][hidden]; w2: [channels][hidden], from
+// [hidden][channels]. gamma and beta: the LayerNorm's (norm2) scale and offset, channels values; epsilon: its
+// own.
 struct GmflowMlpLayer {
   std::vector<float> w1;
   std::vector<float> w2;
@@ -29,9 +28,9 @@ struct GmflowMlpLayer {
   float epsilon = 1e-5F;
 };
 
-// Un emploi d'une couche dans le graphe : l'échelle (0 : le huitième, 1 : le quart), la couche, et les noms
-// ONNX de ses entrées (source : x, le résiduel ; message : la sortie de norm1) et de sa sortie (l'Add du
-// résiduel), que l'émulation lit sous ONNX Runtime.
+// A use of a layer in the graph: the scale (0: the eighth, 1: the quarter), the layer, and the ONNX names of
+// its inputs (source: x, the residual; message: the output of norm1) and of its output (the residual's Add),
+// which the emulation reads under ONNX Runtime.
 struct GmflowMlpUse {
   int scale = 0;
   int layer = 0;
@@ -40,7 +39,7 @@ struct GmflowMlpUse {
   std::string output;
 };
 
-// Le MLP : les couches (les mêmes poids aux deux échelles) et leurs emplois, dans l'ordre (échelle, couche).
+// The MLP: the layers (the same weights at both scales) and their uses, in (scale, layer) order.
 struct GmflowMlp {
   int channels = kGmflowMlpChannels;
   int hidden = 0;

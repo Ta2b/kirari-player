@@ -1,8 +1,8 @@
-// Les couches d'attention du transformeur de GMFlow (le flot du graphe « paire » de GMFSS Fortuna union)
-// telles que les noyaux natifs les font (docs/engines.md, PR 2) : les poids, lus par leurs noms dans
-// l'ONNX de la paire par onnx/gmflow_attention_native.h, et le plan qui enchaîne les six blocs, que le
-// backend exécute à la lettre et que tools/gmfss/gmflow_attention_emule.py rejoue. Sans std::expected, car
-// nvcc lit cet en-tête en C++20.
+// The attention layers of GMFlow's transformer (the flow of GMFSS Fortuna union's "pair" graph) as the native
+// kernels do them (docs/engines.md): the weights, read by their names in the pair's ONNX by
+// onnx/gmflow_attention_native.h, and the plan that chains the six blocks, which the backend runs to the
+// letter and which tools/gmfss/gmflow_attention_emule.py replays. Without std::expected, because nvcc reads
+// this header in C++20.
 #pragma once
 
 #include <array>
@@ -10,30 +10,30 @@
 
 namespace kirari::onnx {
 
-inline constexpr int kGmflowModel = 128;  // canaux d'un jeton, une seule tête
+inline constexpr int kGmflowModel = 128;  // channels of a token, a single head
 inline constexpr int kGmflowQkv = 3 * kGmflowModel;
 inline constexpr int kGmflowBlocks = 6;
-inline constexpr int kGmflowLayers = 2 * kGmflowBlocks;  // self puis cross dans chaque bloc
+inline constexpr int kGmflowLayers = 2 * kGmflowBlocks;  // self then cross in each block
 
-// Une couche d'attention : q = x · Wq, k = t · Wk, v = t · Wv (sans biais), softmax(q kᵀ · scale + masque) v
-// par fenêtres, puis la fusion, puis la LayerNorm. En self-attention t = x et la couche rend x + LN (le
-// résiduel) ; en cross-attention t est l'autre moitié du lot telle qu'elle entrait dans le bloc, et la couche
-// rend LN seule, le message que le MLP (PR 3) lit avec x. Poids rangés [sortie][entrée] (Linear de PyTorch),
-// depuis les MatMul ONNX [entrée][sortie].
+// An attention layer: q = x · Wq, k = t · Wk, v = t · Wv (without bias), softmax(q kᵀ · scale + mask) v by
+// windows, then the merge, then the LayerNorm. In self-attention t = x and the layer returns x + LN (the
+// residual); in cross-attention t is the other half of the batch as it entered the block, and the layer
+// returns LN alone, the message the MLP reads with x. Weights stored [output][input] (PyTorch's Linear), from
+// the ONNX MatMuls [input][output].
 struct GmflowAttentionLayer {
   bool cross = false;
-  bool shifted = false;      // fenêtres décalées d'une demi-fenêtre (Swin), masque entre régions
-  std::vector<float> qkv;    // [384][128] : les lignes de q, puis de k, puis de v
+  bool shifted = false;      // windows shifted by half a window (Swin), mask between regions
+  std::vector<float> qkv;    // [384][128]: the rows of q, then of k, then of v
   std::vector<float> merge;  // [128][128]
   std::vector<float> gamma;  // LayerNorm (norm1), 128 valeurs
   std::vector<float> beta;
 };
 
-// Une opération du plan, sur des tenseurs de jetons [lot][hauteur][largeur][128] FP16.
-//  - kAttention : la couche layer, q lu dans query, k et v dans keys (dans l'autre moitié du lot si
-//    other_half : le jeton du lot (b + lot/2) mod lot), out = query + LN si residual, LN sinon.
-//  - kMlp : le MLP fondu de la PR 3, out = query + LN2(MLP([query, message])) ; ses poids ne sont pas
-//    lus ici, l'opération dit seulement où le bloc se ferme.
+// An operation of the plan, on token tensors [batch][height][width][128] FP16.
+// - kAttention: layer layer, q read in query, k and v in keys (in the other half of the batch if other_half:
+//    the token of batch (b + batch/2) mod batch), out = query + LN if residual, LN otherwise.
+// - kMlp: the fused MLP, out = query + LN2(MLP([query, message])); its weights are not read here, the
+//    operation only says where the block closes.
 enum class GmflowAttnOpKind : int { kAttention, kMlp };
 struct GmflowAttnOp {
   GmflowAttnOpKind kind = GmflowAttnOpKind::kAttention;
@@ -46,16 +46,16 @@ struct GmflowAttnOp {
   int out = -1;
 };
 
-// Le transformeur, mêmes poids aux deux échelles : six blocs (self, cross, MLP). Le tenseur input est
-// l'entrée (caractéristiques + position), output la sortie du dernier bloc. Les fenêtres : splits × splits
-// par image, 2 × 2 au huitième, 8 × 8 au quart ; le décalage d'une couche décalée est d'une demi-fenêtre
-// (arrondie en bas) et le masque vaut mask entre deux régions différentes de l'image décalée (trois par axe).
+// The transformer, same weights at both scales: six blocks (self, cross, MLP). Tensor input is the input
+// (features + position), output the output of the last block. The windows: splits × splits per image, 2 × 2
+// at an eighth, 8 × 8 at a quarter; the shift of a shifted layer is half a window (rounded down) and the mask
+// is mask between two different regions of the shifted image (three per axis).
 struct GmflowAttention {
-  float scale = 0.F;                         // de q kᵀ : 1/√128
+  float scale = 0.F;                         // of q kᵀ: 1/√128
   float mask = 0.F;                          // -100
-  float epsilon = 0.F;                       // des LayerNorm norm1
-  std::array<int, 2> splits{};               // fenêtres par côté, au huitième puis au quart
-  std::vector<GmflowAttentionLayer> layers;  // kGmflowLayers : self du bloc b en 2b, cross en 2b + 1
+  float epsilon = 0.F;                       // of the norm1 LayerNorms
+  std::array<int, 2> splits{};               // windows per side, at an eighth then at a quarter
+  std::vector<GmflowAttentionLayer> layers;  // kGmflowLayers: self of block b at 2b, cross at 2b + 1
   int tensors = 0;
   int input = 0;
   int output = -1;

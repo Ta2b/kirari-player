@@ -40,7 +40,7 @@ bool same(const std::vector<double>& got, std::initializer_list<double> want) {
   return true;
 }
 
-// Un Resize linéaire en demi-pixel d'échelle (1, 1, s, s) : s, ou 0 si ce n'est pas lui.
+// A half-pixel linear Resize of scale (1, 1, s, s): s, or 0 if it is not one.
 double resize_scale(const Index& index, const OnnxFullNode& node) {
   if (node.op_type != "Resize" || node.inputs.size() != 3 || !node.inputs[1].empty() ||
       !text_is(node, "mode", "linear") || !text_is(node, "coordinate_transformation_mode", "half_pixel") ||
@@ -51,7 +51,7 @@ double resize_scale(const Index& index, const OnnxFullNode& node) {
   return scales[2];
 }
 
-// 2, 4, 8, 16 ou 32 pour un facteur 1/d ou d ; 0 sinon.
+// 2, 4, 8, 16 or 32 for a factor 1/d or d; 0 otherwise.
 int power_of_two_factor(double value) {
   for (const int d : {2, 4, 8, 16, 32}) {
     if (std::abs(value - d) < 1e-6 || std::abs(value * d - 1.0) < 1e-6) return d;
@@ -59,16 +59,16 @@ int power_of_two_factor(double value) {
   return 0;
 }
 
-// Ce que la boucle des blocs relève pour contrôler la colle : le Concat qui précède chaque bloc, le flot que
-// chaque bloc ajoute (fd_k : sa sortie « flot », multipliée par d si le bloc réduit) et les GridSample.
+// What the loop over the blocks records to check the glue: the Concat that precedes each block, the flow each
+// block adds (fd_k: its "flow" output, multiplied by d if the block reduces) and the GridSamples.
 struct Glue {
-  std::vector<const OnnxFullNode*> concat;  // le Concat d'entrée de chaque bloc
+  std::vector<const OnnxFullNode*> concat;  // the input Concat of each block
   std::vector<std::string> flow;            // fd_k
-  std::vector<const OnnxFullNode*> grids;   // les GridSample du graphe
+  std::vector<const OnnxFullNode*> grids;   // the graph's GridSamples
 };
 
-// Longueur du préfixe fd_0 … fd_{n-1} dont tensor dépend, ou -1 si les flots atteints ne forment pas un
-// préfixe (un flot sauté : l'accumulation n'est pas celle des noyaux).
+// Length of the prefix fd_0 … fd_{n-1} that tensor depends on, or -1 if the flows reached do not form a
+// prefix (a skipped flow: the accumulation is not the kernels').
 int accumulated_flows(const Index& index, const Glue& glue, const std::string& tensor) {
   const auto seen = index.ancestors(tensor);
   int count = 0;
@@ -81,14 +81,15 @@ int accumulated_flows(const Index& index, const Glue& glue, const std::string& t
   return count;
 }
 
-// La colle que les noyaux refont, vérifiée sur le flux de données (B04-01). Les noms ne suffisent pas : un
-// autre RIFE de vs-mlrt garde les mêmes noms de modules avec une autre colle (encodages non warpés, flot non
-// accumulé, autre mélange), et la découpe donnerait sans erreur des images fausses. Vide quand tout est en
-// ordre ; sinon ce qui manque.
+// The glue the kernels redo, checked on the data flow. The names are not enough: another RIFE from vs-mlrt
+// keeps the same module names with another glue (unwarped encodings, unaccumulated flow, another blend), and
+// the split would give wrong images without any error. Empty when everything is in order; otherwise what is
+// missing.
 std::string glue_problem(const Index& index, const OnnxGraph& graph, const RifeSplit& split, const Glue& glue,
                          const OnnxFullNode& mask) {
   const int blocks = split.plan.blocks;
-  // Un GridSample par bloc k : il lit l'entrée du réseau, et sa grille dépend du flot accumulé fd_0 … fd_k.
+  // One GridSample per block k: it reads the network's input, and its grid depends on the accumulated flow
+  // fd_0 … fd_k.
   std::vector<const OnnxFullNode*> warp(static_cast<std::size_t>(blocks), nullptr);
   for (const OnnxFullNode* grid : glue.grids) {
     if (grid->inputs.size() != 2 || grid->outputs.size() != 1)
@@ -110,7 +111,7 @@ std::string glue_problem(const Index& index, const OnnxGraph& graph, const RifeS
   for (int b = 1; b < blocks; ++b) {
     const OnnxFullNode& concat = *glue.concat[static_cast<std::size_t>(b)];
     const std::string& warped = warp[static_cast<std::size_t>(b - 1)]->outputs[0];
-    // Images et encodages warpés par le flot du bloc précédent.
+    // Images and encodings warped by the previous block's flow.
     for (std::size_t i = 0; i < 2U; ++i) {
       if (!index.ancestors(concat.inputs[i]).contains(warped))
         return std::format("Concat du bloc {} : l'entrée {} n'est pas warpée par le bloc {}", b, i, b - 1);
@@ -119,7 +120,7 @@ std::string glue_problem(const Index& index, const OnnxGraph& graph, const RifeS
       return std::format("Concat du bloc {} : le flot n'est pas la somme des flots des blocs 0 à {}", b,
                          b - 1);
   }
-  // Sortie : l'image mélangée par le masque, avec les images warpées par le flot final.
+  // Output: the image blended by the mask, with the images warped by the final flow.
   if (graph.outputs.size() != 1 || index.producer(graph.outputs[0]) == nullptr)
     return "une seule sortie produite par un nœud attendue";
   const auto seen = index.ancestors(graph.outputs[0]);
@@ -129,8 +130,8 @@ std::string glue_problem(const Index& index, const OnnxGraph& graph, const RifeS
   return {};
 }
 
-// Les Resize, GridSample et DepthToSpace du graphe : leurs attributs sont ceux que les noyaux refont, leur
-// nombre est contrôlé plus loin. Les GridSample sont rangés dans `glue`.
+// The graph's Resizes, GridSamples and DepthToSpaces: their attributes are those the kernels redo, their
+// number is checked further on. The GridSamples are stored in `glue`.
 struct OperatorCounts {
   std::size_t resizes = 0;
   std::size_t grids = 0;
@@ -162,14 +163,14 @@ std::expected<OperatorCounts, Refusal> count_operators(const Index& index, const
   return counts;
 }
 
-// La sortie d'un bloc coupée en flot (4), masque (1) et attributs (8).
+// A block's output cut into flow (4), mask (1) and attributes (8).
 bool known_sizes(const Index& index, const OnnxFullNode* sizes) {
   if (sizes == nullptr || sizes->inputs.size() != 2) return false;
   return sizes->outputs.size() == 3 && same(index.constant(sizes->inputs[1]), {4, 1, 8});
 }
 
-// Le Concat d'entrée du bloc b ≥ 1, dans la disposition des noyaux : images warpées, encodages warpés,
-// instant, masque, attributs, flot (6 entrées).
+// The input Concat of block b ≥ 1, in the kernels' layout: warped images, warped encodings, instant, mask,
+// attributes, flow (6 inputs).
 bool known_glue(const Index& index, const OnnxFullNode& concat, int b) {
   const OnnxFullNode* previous = index.named(block_name(b - 1, "Split"), "Split");
   const std::vector<std::string>& in = concat.inputs;
@@ -178,7 +179,7 @@ bool known_glue(const Index& index, const OnnxFullNode& concat, int b) {
          in[4] == block_name(b - 1, "Split_output_2");
 }
 
-// Le flot accumulé arrive au bloc multiplié par 1/d, ou tel quel pour d = 1.
+// The accumulated flow arrives at the block multiplied by 1/d, or as is for d = 1.
 bool known_flow(const Index& index, const OnnxFullNode* flow, int d) {
   if (flow == nullptr) return false;
   if (d == 1) return flow->op_type != "Mul";
@@ -208,13 +209,13 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
   RifeSplit split;
   split.elem_type = summary->inputs[0].elem_type;
 
-  // Les attributs de tous les Resize et GridSample : ce que les noyaux refont.
+  // The attributes of all the Resizes and GridSamples: what the kernels redo.
   Glue glue;
   const auto counts = count_operators(index, *graph, glue);
   if (!counts) return std::unexpected(counts.error());
   const auto [resizes, grids, shuffles] = *counts;
 
-  // L'encodeur.
+  // The encoder.
   const OnnxFullNode* head_split = index.named("/Split", "Split");
   const OnnxFullNode* head_reshape = index.named("/Reshape", "Reshape");
   const OnnxFullNode* encoder = index.named("/encode/cnn3/ConvTranspose", "ConvTranspose");
@@ -228,7 +229,7 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
   split.encode_input = head_reshape->outputs[0];
   split.encode_output = encoder->outputs[0];
 
-  // Les blocs : autant que de ConvTranspose « lastconv ».
+  // The blocks: as many as "lastconv" ConvTransposes.
   int blocks = 0;
   while (blocks < kernels::kFusedMaxBlocks + 1 &&
          index.named(block_name(blocks, "lastconv/lastconv.0/ConvTranspose"), "ConvTranspose") != nullptr)
@@ -252,7 +253,7 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
     split.block_input[i] = first->inputs[0];
     split.block_output[i] = last->outputs[0];
 
-    // Réduction d'entrée : un Resize d'échelle 1/d juste avant la première convolution, ou rien (d = 1).
+    // Input reduction: a Resize of scale 1/d just before the first convolution, or nothing (d = 1).
     int d = 1;
     const OnnxFullNode* source = index.source(first->inputs[0]);
     if (source == nullptr) return unknown(std::format("bloc {} : entrée sans producteur", b));
@@ -264,9 +265,9 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
     }
     split.plan.reduce[i] = d;
 
-    // Agrandissement de sortie : un Resize d'échelle d entre le DepthToSpace et le Split, ou rien (d = 1).
+    // Output upscale: a Resize of scale d between the DepthToSpace and the Split, or nothing (d = 1).
     const OnnxFullNode* grown = index.named(block_name(b, "Resize_1"), "Resize");
-    glue.flow[i] = block_name(b, "Split_output_0");  // d = 1 : le flot sort tel quel du Split
+    glue.flow[i] = block_name(b, "Split_output_0");  // d = 1: the flow comes out of the Split as is
     if (d == 1) {
       if (grown != nullptr || index.uncast(sizes->inputs[0]) != shuffle->outputs[0])
         return unknown(std::format("bloc {} : sortie", b));
@@ -275,17 +276,17 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
           grown->outputs.size() != 1 || index.uncast(sizes->inputs[0]) != grown->outputs[0] ||
           power_of_two_factor(resize_scale(index, *grown)) != d || resize_scale(index, *grown) < 1.0)
         return unknown(std::format("bloc {} : Resize de sortie", b));
-      // Le flot du bloc est multiplié par d.
+      // The block's flow is multiplied by d.
       const OnnxFullNode* scale = index.named(block_name(b, "Mul"), "Mul");
       if (scale == nullptr || scale->inputs.size() != 2 ||
           scale->inputs[0] != block_name(b, "Split_output_0") ||
           !same(index.constant(scale->inputs[1]), {static_cast<double>(d)}))
         return unknown(std::format("bloc {} : Mul du flot", b));
       if (scale->outputs.size() != 1) return unknown(std::format("bloc {} : Mul du flot", b));
-      glue.flow[i] = scale->outputs[0];  // d > 1 : le flot multiplié par d
+      glue.flow[i] = scale->outputs[0];  // d > 1: the flow multiplied by d
     }
 
-    // Ce qui précède l'entrée : le Concat de la colle, dont l'ordre des canaux fixe la disposition de X_k.
+    // What precedes the input: the glue's Concat, whose channel order sets the layout of X_k.
     if (source == nullptr || source->op_type != "Concat")
       return unknown(std::format("bloc {} : Concat d'entrée", b));
     glue.concat[i] = source;
@@ -300,8 +301,8 @@ std::expected<RifeSplit, Refusal> analyze_rife(std::span<const std::byte> model)
     }
   }
   if (!kernels::rife_fused_plan_valid(split.plan)) return unknown("plan des réductions");
-  // Un GridSample et un DepthToSpace par bloc, un Resize à l'entrée et un à la sortie de chaque bloc qui
-  // réduit.
+  // One GridSample and one DepthToSpace per block, one Resize at the input and one at the output of each
+  // block that reduces.
   const auto n = static_cast<std::size_t>(blocks);
   std::size_t expected = 0;
   for (int b = 0; b < blocks; ++b) expected += split.plan.reduce[static_cast<std::size_t>(b)] > 1 ? 2U : 0U;
@@ -385,8 +386,8 @@ std::optional<RifeFusedOutput> output_from_name(std::string_view name) {
   return std::nullopt;
 }
 
-// Ce qu'un manifeste lu doit encore vérifier : complet, accepté par les noyaux, ses morceaux et ses tailles
-// en nombre. Rien : il est bon.
+// What a read manifest must still check: complete, accepted by the kernels, its pieces and its sizes in
+// number. Nothing: it is fine.
 std::optional<std::string> manifest_problem(const RifeFusedManifest& manifest, bool complete) {
   if (!complete) return "en-tête, sortie ou taille absents";
   if (!kernels::rife_fused_size_valid(manifest.plan, manifest.height, manifest.width))
@@ -463,7 +464,7 @@ std::expected<std::filesystem::path, Refusal> derive_rife_fused(const std::files
       std::format("{}{}x{}-{}", rife_fused_family(rife_onnx), height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}-{}{}", stem, output_name(output), kRifeFusedExtension));
-  // Déjà dérivé : le manifeste est écrit en dernier, sa présence dit que les morceaux y sont.
+  // Already derived: the manifest is written last, its presence says the pieces are there.
   if (const auto text = read_manifest(manifest_path)) {
     if (const auto parsed = parse_manifest(*text); parsed && parsed->height == height &&
                                                    parsed->width == width && !parsed->sizes.empty() &&

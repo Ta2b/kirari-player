@@ -1,5 +1,5 @@
-// Sorties d'un graphe ONNX changées au niveau protobuf, sur un modèle écrit à la main : le reste
-// du modèle est recopié tel quel.
+// Outputs of an ONNX graph changed at the protobuf level, on a hand-written model: the rest of the model is
+// copied as is.
 #include "onnx/onnx_outputs.h"
 
 #include <cstddef>
@@ -53,7 +53,7 @@ Bytes value(std::string_view name) {
   return info;
 }
 
-// ir_version 9 ; graphe x → Relu → a → Sigmoid → y, entrée x, sortie y ; opset 17.
+// ir_version 9; graph x → Relu → a → Sigmoid → y, input x, output y; opset 17.
 Bytes model() {
   Bytes graph;
   delimited(graph, 1, node("x", "a", "Relu"));
@@ -81,13 +81,13 @@ TEST_CASE("Les sorties du graphe sont remplacées, le reste du modèle recopié"
   const std::vector<OnnxOutput> wanted{{.name = "a"}, {.name = "y", .elem_type = 1}};
   const auto derived = with_outputs(original, wanted);
   REQUIRE(derived);
-  // Les nœuds et l'entrée restent : scan_onnx lit la même entrée.
+  // The nodes and the input remain: scan_onnx reads the same input.
   const auto scanned = scan_onnx(*derived);
   REQUIRE(scanned);
   REQUIRE(scanned->inputs.size() == 1);
   CHECK(scanned->inputs[0].name == "x");
   CHECK(*onnx_node_outputs(*derived) == std::vector<std::string>{"a", "y"});
-  // Les sorties déclarées sont celles demandées, dans l'ordre et avec leur type (A08-S2 n° 3).
+  // The declared outputs are the ones requested, in order and with their type.
   CHECK(read_onnx_graph(original)->outputs == std::vector<std::string>{"y"});
   const auto declared = lower::onnx::read_onnx(*derived);
   REQUIRE(declared);
@@ -96,7 +96,7 @@ TEST_CASE("Les sorties du graphe sont remplacées, le reste du modèle recopié"
   CHECK(declared->graph.outputs[0].elem_type == 10);
   CHECK(declared->graph.outputs[1].name == "y");
   CHECK(declared->graph.outputs[1].elem_type == 1);
-  // Recommencer avec les mêmes sorties ne change plus rien.
+  // Doing it again with the same outputs no longer changes anything.
   const auto again = with_outputs(*derived, wanted);
   REQUIRE(again);
   CHECK(*again == *derived);

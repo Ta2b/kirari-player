@@ -1,8 +1,8 @@
-// Le squelette CNN de GMFlow lu pour les noyaux natifs (onnx/gmflow_native.h) : un faux squelette aux
-// noms, opérateurs et attributs de la paire exportée (canaux réduits), lu et rangé, ses fautes refusées, le
-// plan et ses fautes, puis la vraie paire quand elle est là (KIRARI_RIFE_MODEL_DIR) : squelette, attention
-// (onnx/gmflow_attention_native.h), MLP (onnx/gmflow_mlp.h) et propagation, en un seul cas qui ne saute
-// qu'une fois sans elle (leurs faux sont dans gmflow_attention_test.cpp et gmflow_mlp_test.cpp).
+// GMFlow's CNN backbone read for the native kernels (onnx/gmflow_native.h): a fake backbone with the names,
+// operators and attributes of the exported pair (reduced channels), read and stored, its faults refused, the
+// plan and its faults, then the real pair when it is there (KIRARI_RIFE_MODEL_DIR): backbone, attention
+// (onnx/gmflow_attention_native.h), MLP (onnx/gmflow_mlp.h) and propagation, in a single case that skips only
+// once without it (their fakes are in gmflow_attention_test.cpp and gmflow_mlp_test.cpp).
 #include "onnx/gmflow_native.h"
 
 #include <array>
@@ -60,13 +60,13 @@ Bytes raw(const std::vector<float>& values) {
   return out;
 }
 
-// Le poids ONNX (o, c, ky, kx) du faux squelette : des valeurs distinctes, exactes en FP32.
+// The ONNX weight (o, c, ky, kx) of the fake backbone: distinct values, exact in FP32.
 float weight(int o, int c, int ky, int kx) {
   return static_cast<float>((o * 7 + c * 3 + ky * 5 + kx) % 17 - 8) * 0.0625F;
 }
 
-// Le faux squelette : 3 → c1 (7 × 7), layer1 c1, layer2 c1 → c2 (pas 2), layer3 c2 → c2, conv2 c2 → 128,
-// trident 128. Chaque faute casse un maillon que la lecture doit voir.
+// The fake backbone: 3 → c1 (7 × 7), layer1 c1, layer2 c1 → c2 (stride 2), layer3 c2 → c2, conv2 c2 → 128,
+// trident 128. Each fault breaks a link the reading must see.
 struct FakeBackbone {
   int c1 = 32;
   int c2 = 64;
@@ -214,16 +214,16 @@ TEST_CASE("GMFlow natif : le faux squelette se lit, rangé pour les noyaux", "[o
   INFO((backbone ? std::string() : backbone.error().detail));
   REQUIRE(backbone);
   const GmflowBackbone& b = *backbone;
-  CHECK(b.convs.size() == 17);  // 18 convolutions, le trident deux fois aux mêmes poids
+  CHECK(b.convs.size() == 17);  // 18 convolutions, the trident twice with the same weights
   CHECK(b.ops.size() == 18 + 6);
   CHECK(b.stats == 15);
   CHECK(b.epsilon == 1e-5F);
   CHECK(b.tensors[static_cast<std::size_t>(b.quarter)].level == 2);
   CHECK(b.tensors[static_cast<std::size_t>(b.eighth)].level == 3);
-  // [cout][prise][cin] depuis [cout][cin][ky][kx] : layer1.0.conv1, sortie 5, prise (2, 1), entrée 7.
+  // [cout][tap][cin] from [cout][cin][ky][kx]: layer1.0.conv1, output 5, tap (2, 1), input 7.
   const GmflowConv& l1 = b.convs[1];
   CHECK(l1.weights[(5 * 9 + 7) * 32 + 7] == weight(5, 7, 2, 1));
-  // La normalisation de l'image dans la 7 × 7 : poids × 1/écart, biais -Σ poids · moyenne, bord à la moyenne.
+  // The image's normalization in the 7 × 7: weights × 1/deviation, bias -Σ weights · mean, edge at the mean.
   const GmflowConv& stem = b.convs[0];
   CHECK(b.pad[1] == as_half(kMean[1]));
   CHECK(stem.weights[(3 * 49 + 10) * 3 + 2] == weight(3, 2, 1, 3) / kDeviation[2]);
@@ -231,8 +231,8 @@ TEST_CASE("GMFlow natif : le faux squelette se lit, rangé pour les noyaux", "[o
   for (int c = 0; c < 3; ++c)
     for (int t = 0; t < 49; ++t) bias -= double{weight(4, c, t / 7, t % 7)} / kDeviation[c] * kMean[c];
   CHECK(std::abs(stem.bias[4] - bias) <= 1e-6 * (1.0 + std::abs(bias)));
-  // Le premier bloc ajoute la sortie normalisée de la 7 × 7 (Relu comprise) ; layer2.0, son raccourci 1 × 1
-  // normalisé, sans Relu ; le trident : mêmes poids, pas 1 puis 2.
+  // The first block adds the normalized output of the 7 × 7 (Relu included); layer2.0, its normalized 1 × 1
+  // shortcut, without Relu; the trident: same weights, stride 1 then 2.
   const GmflowOp& end1 = b.ops[3];
   CHECK(end1.kind == GmflowOpKind::kBlockEnd);
   CHECK((end1.in.relu && end1.skip.stats == 0 && end1.skip.relu));
@@ -251,17 +251,17 @@ TEST_CASE("GMFlow natif : les fautes du faux squelette sont refusées", "[onnx][
     const auto backbone = gmflow_backbone(fake_backbone(f));
     return !backbone && backbone.error().code == RefusalCode::FieldMissing;
   };
-  CHECK(refused({.trident_stride = 1}));  // le trident ne sort plus le huitième
+  CHECK(refused({.trident_stride = 1}));  // the trident no longer outputs the eighth
   CHECK(refused({.layer1_pads = 0}));
   CHECK(refused({.group = 2}));
   CHECK(refused({.dilation = 2}));
-  CHECK(refused({.norm_scale = 2.0F}));  // une InstanceNorm apprise
+  CHECK(refused({.norm_scale = 2.0F}));  // a learned InstanceNorm
   CHECK(refused({.last_epsilon = 1e-3F}));
   CHECK(refused({.ds_bias = false}));
   CHECK(refused({.add_swapped = true}));
   CHECK(refused({.second_mean_differs = true}));
   CHECK(refused({.conv1_bias = true}));
-  CHECK(refused({.c1 = 48}));  // des canaux d'entrée qui ne se prennent pas par 32
+  CHECK(refused({.c1 = 48}));  // input channels that cannot be taken by 32
   const auto garbage = gmflow_backbone(std::vector<std::byte>(16, std::byte{0x7f}));
   REQUIRE_FALSE(garbage);
   CHECK(garbage.error().code == RefusalCode::ModelUnreadable);
@@ -277,15 +277,16 @@ TEST_CASE("GMFlow natif : le plan se tient, ses fautes sont refusées", "[onnx][
     const auto ok = gmflow_backbone_check(b);
     return !ok && ok.error().code == RefusalCode::FieldMissing;
   };
-  CHECK(broken([](GmflowBackbone& b) { b.ops[1].in.tensor = b.ops[2].out; }));  // pas encore écrit
-  CHECK(broken([](GmflowBackbone& b) { b.ops[2].in.stats = 0; }));        // statistiques d'un autre tenseur
-  CHECK(broken([](GmflowBackbone& b) { b.ops[4].in.relu = true; }));      // Relu sans InstanceNorm
-  CHECK(broken([](GmflowBackbone& b) { b.ops[2].out = b.ops[1].out; }));  // écrit deux fois
-  CHECK(broken([](GmflowBackbone& b) { b.ops[9].in = b.ops[3].in; }));    // normalisation sur une 1 × 1
-  CHECK(broken([](GmflowBackbone& b) { b.ops[7].stride = 1; }));          // la taille ne suit plus le pas
-  CHECK(broken([](GmflowBackbone& b) { b.ops[1].conv = 0; }));            // la 7 × 7 hors de l'image
-  CHECK(broken([](GmflowBackbone& b) { b.ops.erase(b.ops.begin() + 2); }));  // une opération manquante
-  CHECK(broken([](GmflowBackbone& b) { ++b.stats; }));                       // une InstanceNorm jamais faite
+  CHECK(broken([](GmflowBackbone& b) { b.ops[1].in.tensor = b.ops[2].out; }));  // not written yet
+  CHECK(broken([](GmflowBackbone& b) { b.ops[2].in.stats = 0; }));           // statistics of another tensor
+  CHECK(broken([](GmflowBackbone& b) { b.ops[4].in.relu = true; }));         // Relu without InstanceNorm
+  CHECK(broken([](GmflowBackbone& b) { b.ops[2].out = b.ops[1].out; }));     // written twice
+  CHECK(broken([](GmflowBackbone& b) { b.ops[9].in = b.ops[3].in; }));       // normalization on a 1 × 1
+  CHECK(broken([](GmflowBackbone& b) { b.ops[7].stride = 1; }));             // the size no longer follows the
+                                                                             // stride
+  CHECK(broken([](GmflowBackbone& b) { b.ops[1].conv = 0; }));               // the 7 × 7 outside the image
+  CHECK(broken([](GmflowBackbone& b) { b.ops.erase(b.ops.begin() + 2); }));  // a missing operation
+  CHECK(broken([](GmflowBackbone& b) { ++b.stats; }));                       // an InstanceNorm never done
   CHECK(broken([](GmflowBackbone& b) { b.eighth = b.quarter; }));
   CHECK(broken([](GmflowBackbone& b) { b.convs[3].weights.pop_back(); }));
 }
@@ -305,7 +306,7 @@ TEST_CASE("GMFlow natif : le squelette, l'attention et le MLP de la paire export
   CHECK(b.ops.size() == 24);
   CHECK(b.stats == 15);
   CHECK(std::abs(b.epsilon - 1e-5F) < 1e-9F);
-  CHECK(b.pad[0] == as_half(0.485F));  // la moyenne d'ImageNet, déjà en FP16 dans la paire du lecteur
+  CHECK(b.pad[0] == as_half(0.485F));  // ImageNet's mean, already in FP16 in the player's pair
   const std::vector<int> kernels{7, 3, 3, 3, 3, 3, 3, 1, 3, 3, 3, 3, 1, 3, 3, 1, 3};
   const std::vector<int> outs{64, 64, 64, 64, 64, 96, 96, 96, 96, 96, 128, 128, 128, 128, 128, 128, 128};
   for (std::size_t i = 0; i < b.convs.size(); ++i) {
@@ -313,7 +314,7 @@ TEST_CASE("GMFlow natif : le squelette, l'attention et le MLP de la paire export
     CHECK(b.convs[i].cout == outs[i]);
   }
   CHECK(b.tensors[static_cast<std::size_t>(b.quarter)].channels == 128);
-  // L'attention du transformeur (PR 2) : douze couches, blocs impairs décalés, fenêtres 2 et 8 par côté.
+  // The transformer's attention: twelve layers, odd blocks shifted, windows 2 and 8 per side.
   const auto attention = gmflow_attention(*bytes);
   INFO((attention ? std::string() : attention.error().detail));
   REQUIRE(attention);
@@ -325,7 +326,7 @@ TEST_CASE("GMFlow natif : le squelette, l'attention et le MLP de la paire export
     CHECK(attention->layers[i].cross == (i % 2 == 1));
     CHECK(attention->layers[i].shifted == (i / 2 % 2 == 1));
   }
-  // Le MLP des cross-attentions (PR 3) : six couches 256 → 1024 → 128, douze emplois (huitième puis quart).
+  // The MLP of the cross-attentions: six layers 256 → 1024 → 128, twelve uses (eighth then quarter).
   const auto mlp = gmflow_mlp(*bytes);
   INFO((mlp ? std::string() : mlp.error().detail));
   REQUIRE(mlp);

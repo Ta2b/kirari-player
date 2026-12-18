@@ -1,5 +1,5 @@
-// Ce que les découpes de RIFE et de DistilDRBA partagent pour lire un graphe : son index par nom de nœud et
-// par tenseur, la lecture d'un attribut texte et le nom d'un nœud de bloc. Interne à onnx/ (C04-09).
+// What the RIFE and DistilDRBA splits share to read a graph: its index by node name and by tensor, the
+// reading of a text attribute and the name of a block node. Internal to onnx/.
 #pragma once
 
 #include <format>
@@ -13,7 +13,7 @@
 
 namespace kirari::onnx::split {
 
-// Le graphe indexé par nom de nœud et par tenseur produit.
+// The graph indexed by node name and by produced tensor.
 class Index {
  public:
   explicit Index(const OnnxGraph& graph) : graph_(graph) {
@@ -22,7 +22,7 @@ class Index {
       for (const std::string& output : node.outputs) producer_.emplace(output, &node);
     }
   }
-  // Le nœud de ce nom, s'il fait cet opérateur quand il est donné.
+  // The node of this name, if it does this operator when one is given.
   const OnnxFullNode* named(const std::string& name, std::string_view op = {}) const {
     const auto found = by_name_.find(name);
     return found != by_name_.end() && (op.empty() || found->second->op_type == op) ? found->second : nullptr;
@@ -31,8 +31,8 @@ class Index {
     const auto found = producer_.find(tensor);
     return found != producer_.end() ? found->second : nullptr;
   }
-  // Le tenseur d'avant les Cast qui le produisent : tools/rife/convert_rife_fp16.py entoure Resize et
-  // GridSample de Cast FP16 ↔ FP32, que les noyaux n'ont pas à refaire.
+  // The tensor from before the Casts that produce it: tools/rife/convert_rife_fp16.py surrounds Resize and
+  // GridSample with FP16 ↔ FP32 Casts, which the kernels do not have to redo.
   const std::string& uncast(const std::string& tensor) const {
     const std::string* at = &tensor;
     for (const OnnxFullNode* node = producer(*at);
@@ -40,9 +40,9 @@ class Index {
       at = &node->inputs[0];
     return *at;
   }
-  // Le producteur du tenseur, Cast passés.
+  // The producer of the tensor, Casts skipped.
   const OnnxFullNode* source(const std::string& tensor) const { return producer(uncast(tensor)); }
-  // Le tenseur et tout ce dont il dépend, de proche en proche jusqu'aux entrées du graphe.
+  // The tensor and everything it depends on, step by step up to the graph's inputs.
   std::set<std::string, std::less<>> ancestors(const std::string& tensor) const {
     std::set<std::string, std::less<>> seen;
     std::vector<std::string> pending{tensor};
@@ -58,7 +58,7 @@ class Index {
     }
     return seen;
   }
-  // Les valeurs du tenseur constant, vides s'il n'en est pas un.
+  // The values of the constant tensor, empty if it is not one.
   const std::vector<double>& constant(const std::string& tensor) const {
     static const std::vector<double> none;
     const auto found = graph_.constants.find(tensor);

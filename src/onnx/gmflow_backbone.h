@@ -1,8 +1,8 @@
-// Le squelette CNN de GMFlow (le flot du graphe « paire » de GMFSS Fortuna union) tel que les noyaux natifs
-// le font (docs/engines.md) : les poids, lus par leurs noms dans l'ONNX de la paire par
-// onnx/gmflow_native.h, et le plan qui les enchaîne, des tenseurs et une liste d'opérations, que le
-// backend exécute à la lettre et que tools/gmfss/gmflow_squelette_emule.py rejoue. Sans std::expected, car
-// nvcc lit cet en-tête en C++20.
+// GMFlow's CNN backbone (the flow of GMFSS Fortuna union's "pair" graph) as the native kernels do it
+// (docs/engines.md): the weights, read by their names in the pair's ONNX by onnx/gmflow_native.h, and the
+// plan that chains them, tensors and a list of operations, which the backend runs to the letter and which
+// tools/gmfss/gmflow_squelette_emule.py replays. Without std::expected, because nvcc reads this header in
+// C++20.
 #pragma once
 
 #include <array>
@@ -10,9 +10,9 @@
 
 namespace kirari::onnx {
 
-// Des poids de convolution carrée, de bord kernel / 2, sans groupes ni dilatation : [cout][kernel²][cin],
-// rangés depuis l'ONNX [cout][cin][ky][kx] (prise ky · kernel + kx). Le biais a cout valeurs, nulles si la
-// convolution n'en a pas.
+// Weights of a square convolution, with edge kernel / 2, without groups or dilation: [cout][kernel²][cin],
+// stored from the ONNX [cout][cin][ky][kx] (tap ky · kernel + kx). The bias has cout values, zero if the
+// convolution has none.
 struct GmflowConv {
   int kernel = 3;
   int cin = 0;
@@ -21,27 +21,26 @@ struct GmflowConv {
   std::vector<float> bias;
 };
 
-// Un tenseur du plan, deux images (le lot de GMFlow) rangées l'une après l'autre. level 0 : les images
-// d'entrée, trois plans FP16 chacune ; 1, 2, 3 : NHWC FP16 à la moitié, au quart et au huitième.
+// A tensor of the plan, two images (GMFlow's batch) stored one after the other. level 0: the input images,
+// three FP16 planes each; 1, 2, 3: NHWC FP16 at half, a quarter and an eighth.
 struct GmflowTensor {
   int level = 0;
   int channels = 0;
 };
 
-// Une lecture : le tenseur, et s'il est la sortie brute d'une convolution suivie d'une InstanceNorm, les
-// statistiques de celle-ci (stats ≥ 0 : (x - moyenne) / √(variance + ε) par image et par canal, puis la Relu
-// si relu).
+// A read: the tensor, and if it is the raw output of a convolution followed by an InstanceNorm, the latter's
+// statistics (stats ≥ 0: (x - mean) / √(variance + ε) per image and per channel, then the Relu if relu).
 struct GmflowRead {
   int tensor = -1;
   int stats = -1;
   bool relu = false;
 };
 
-// Une opération du plan.
-//  - kConv : la convolution conv au pas stride lit in et écrit out ; stats ≥ 0 : elle ajoute aux statistiques
-//    stats les sommes Σx et Σx² par image et par canal de ce qu'elle écrit (après l'arrondi FP16).
-//  - kBlockEnd : la fin d'un bloc résiduel, élément par élément : out = relu(skip + in), les deux lus avec
-//    leurs normalisations.
+// An operation of the plan.
+// - kConv: convolution conv with stride stride reads in and writes out; stats ≥ 0: it adds to statistics
+//    stats the sums Σx and Σx² per image and per channel of what it writes (after the FP16 rounding).
+// - kBlockEnd: the end of a residual block, element by element: out = relu(skip + in), both read with their
+//    normalizations.
 enum class GmflowOpKind : int { kConv, kBlockEnd };
 struct GmflowOp {
   GmflowOpKind kind = GmflowOpKind::kConv;
@@ -53,29 +52,29 @@ struct GmflowOp {
   int stats = -1;
 };
 
-inline constexpr int kGmflowMaxChannels = 128;  // les statistiques d'une lecture tiennent dans un bloc
+inline constexpr int kGmflowMaxChannels = 128;  // the statistics of a read fit in a block
 inline constexpr int kGmflowStemTaps = 7 * 7 * 3;
-inline constexpr int kGmflowStemK = 160;  // les 147 produits de la 7 × 7 sur trois plans, par 16
+inline constexpr int kGmflowStemK = 160;  // the 147 products of the 7 × 7 over three planes, by 16
 
-// Normalisation des trois plans d'entrée FP16. Le banc peut ranger la normalisation dans les poids et le
-// biais de la 7 × 7 (kFolded). La normalisation à la lecture (kNormalizeF16) garde les poids ONNX.
+// Normalization of the three FP16 input planes. The bench can fold the normalization into the 7 × 7's weights
+// and bias (kFolded). Normalization at read time (kNormalizeF16) keeps the ONNX weights.
 enum class GmflowStemInput { kFolded, kNormalizeF16 };
 
-// Le squelette : CNNEncoder de GMFlow (num_output_scales = 2). pad est la moyenne FP16 par plan, utilisée
-// comme valeur de bord en kFolded. Avec des poids ONNX d'origine, le halo vaut zéro. La normalisation se
-// fait dans le stem en kNormalizeF16.
+// The backbone: GMFlow's CNNEncoder (num_output_scales = 2). pad is the FP16 mean per plane, used as the edge
+// value in kFolded. With original ONNX weights, the halo is zero. Normalization happens in the stem in
+// kNormalizeF16.
 struct GmflowBackbone {
   std::array<float, 3> pad{};
-  float epsilon = 1e-5F;  // des InstanceNorm, toutes sans paramètres
+  float epsilon = 1e-5F;  // of the InstanceNorms, all without parameters
   std::vector<GmflowConv> convs;
   std::vector<GmflowTensor> tensors;
   std::vector<GmflowOp> ops;
-  int stats = 0;     // nombre d'InstanceNorm
-  int image = 0;     // le tenseur d'entrée
-  int quarter = -1;  // les sorties, 128 caractéristiques au quart (trident de pas 1) et au huitième (pas 2)
+  int stats = 0;     // number of InstanceNorms
+  int image = 0;     // the input tensor
+  int quarter = -1;  // the outputs, 128 features at a quarter (stride-1 trident) and at an eighth (stride 2)
   int eighth = -1;
   GmflowStemInput stem_input = GmflowStemInput::kFolded;
-  std::array<float, 3> deviation{};  // écarts FP16 convertis en float pour la division du stem
+  std::array<float, 3> deviation{};  // FP16 deviations converted to float for the stem's division
 };
 
 }  // namespace kirari::onnx

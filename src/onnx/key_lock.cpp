@@ -1,5 +1,4 @@
-// Repris de animejanai-inference-rtx@118c272 src/cache_key_lock.h:21-76 :
-// flock sous POSIX, LockFileEx sous Windows, attente par tranches de 20 ms.
+// flock under POSIX, LockFileEx under Windows, waiting in slices of 20 ms.
 #include "onnx/key_lock.h"
 
 #include <chrono>
@@ -26,7 +25,7 @@
 namespace kirari::onnx {
 namespace {
 
-constexpr std::intptr_t kInvalid = -1;  // INVALID_HANDLE_VALUE comme descripteur absent
+constexpr std::intptr_t kInvalid = -1;  // INVALID_HANDLE_VALUE as the absent descriptor
 constexpr auto kPollInterval = std::chrono::milliseconds(20);
 
 enum class Attempt : std::uint8_t { Locked, Busy, Failed };
@@ -58,7 +57,7 @@ void close_lock(std::intptr_t handle) {
   CloseHandle(as_handle(handle));
 }
 
-// Le fichier ouvert sans FILE_SHARE_DELETE ne peut pas être retiré tant qu'on le tient : rien à revérifier.
+// The file opened without FILE_SHARE_DELETE cannot be removed while it is held: nothing to check again.
 bool still_named(std::intptr_t /*handle*/, const std::filesystem::path& /*path*/) {
   return true;
 }
@@ -80,9 +79,9 @@ void close_lock(std::intptr_t handle) {
   ::close(static_cast<int>(handle));
 }
 
-// Le verrou pris porte-t-il encore ce chemin ? Un autre lancement peut avoir retiré le fichier pendant
-// qu'on attendait (verrou orphelin de cache_purge.cpp) : le verrou tient alors un inode que plus personne ne
-// trouve, et un troisième en crée un nouveau. Les deux se croiraient seuls (C34-08).
+// Does the lock taken still bear this path? Another launch may have removed the file while we were waiting
+// (orphan lock of cache_purge.cpp): the lock then holds an inode nobody finds anymore, and a third one
+// creates a new one. Both would believe they are alone.
 bool still_named(std::intptr_t handle, const std::filesystem::path& path) {
   struct stat held{};
   struct stat named{};
@@ -109,7 +108,7 @@ std::expected<KeyLock, Refusal> KeyLock::acquire(const std::filesystem::path& lo
     switch (try_lock(lock.handle_, error)) {
       case Attempt::Locked:
         if (still_named(lock.handle_, lock_file)) return lock;
-        // Retiré pendant l'attente : le verrou de ce chemin est un autre fichier, rouvert et repris.
+        // Removed during the wait: the lock of this path is another file, reopened and taken again.
         lock = KeyLock(open_lock(lock_file, error));
         if (lock.handle_ == kInvalid)
           return std::unexpected(io_refusal("ouverture du verrou", lock_file, error));

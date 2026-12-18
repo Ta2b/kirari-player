@@ -1,4 +1,4 @@
-// Lecture d'un fichier ONNX entier (model_source.h).
+// Reading of a whole ONNX file (model_source.h).
 #include "onnx/model_source.h"
 
 #include <format>

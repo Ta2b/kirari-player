@@ -1,6 +1,6 @@
-// Découpe de DistilDRBA en quatre morceaux (onnx/drba_split.h) : la reconnaissance de la structure sur un
-// graphe fabriqué depuis le câblage attendu (drba_expected_wiring), ses refus, le manifeste, la dérivation
-// et, quand le modèle du lecteur est sur la machine, la découpe du vrai DistilDRBA v2 lite.
+// Split of DistilDRBA into four pieces (onnx/drba_split.h): the recognition of the structure on a graph built
+// from the expected wiring (drba_expected_wiring), its refusals, the manifest, the derivation and, when the
+// player's model is on the machine, the split of the real DistilDRBA v2 lite.
 #include "onnx/drba_split.h"
 
 #include <algorithm>
@@ -60,7 +60,7 @@ struct Attr {
   std::string str;
   std::int64_t num = 0;
   bool is_text = false;
-  Bytes tensor;  // TensorProto d'un attribut « value » (Constant)
+  Bytes tensor;  // TensorProto of a "value" attribute (Constant)
 };
 
 Bytes attribute(const Attr& a) {
@@ -124,23 +124,22 @@ Bytes value_info(std::string_view name, std::int32_t type, std::vector<std::int6
   return info;
 }
 
-// Un DistilDRBA en miniature : tous les nœuds du câblage attendu, avec leurs entrées, leurs constantes et
-// leurs attributs, sans poids. edit : change le câblage avant la fabrication (pour fabriquer un graphe qui
-// s'écarte).
+// A miniature DistilDRBA: all the nodes of the expected wiring, with their inputs, their constants and their
+// attributes, without weights. edit: changes the wiring before building (to build a graph that deviates).
 struct Edit {
   int tail = 4;
   std::int64_t align_corners = 1;
   bool extra_resize = false;
-  // Donne un poids aux couches de l'encodeur ; celui de /encode/cnn3_2/ConvTranspose est « w_alt » (autres
-  // octets) ou « w_twin » (mêmes octets sous un autre nom). Vide : pas de poids dans le graphe.
+  // Gives a weight to the encoder's layers; that of /encode/cnn3_2/ConvTranspose is "w_alt" (other bytes) or
+  // "w_twin" (same bytes under another name). Empty: no weights in the graph.
   std::string encoder_weights;
-  bool antialias = false;  // les Resize filtrent avant d'échantillonner (opset 18, C04-02)
+  bool antialias = false;  // the Resizes filter before sampling (opset 18)
   bool pair_name_wrong = false;
-  std::string rename_node;  // un nœud du câblage renommé (absent du graphe)
-  std::string scale_node;   // un nœud dont la première constante est changée en 3,0
+  std::string rename_node;  // a node of the wiring renamed (absent from the graph)
+  std::string scale_node;   // a node whose first constant is changed to 3.0
   bool drop_fourth_block = true;
-  // Grille des GridSample tirée directement d'un nœud au lieu de « <tenseur>/cast32 » : son type et, pour un
-  // Cast, le type visé (1 FLOAT, 10 FLOAT16). Vide : le câblage du graphe converti en FP16.
+  // GridSample grid taken directly from a node instead of "<tensor>/cast32": its type and, for a Cast, the
+  // target type (1 FLOAT, 10 FLOAT16). Empty: the wiring of the graph converted to FP16.
   std::string grid_op;
   std::int64_t grid_to = 1;
 };
@@ -152,7 +151,7 @@ Bytes fake_drba(const Edit& e) {
   for (DrbaExpectedConstant& c : wiring.constants) {
     if (c.node == e.scale_node) c.values.assign(c.values.size(), 3.0);
   }
-  // Les constantes : un nœud Constant par entrée exigée, nommée d'après le nœud et le rang.
+  // The constants: one Constant node per required input, named after the node and the rank.
   const auto constant_name = [](const std::string& node_name, std::size_t input) {
     return std::format("{}/c{}", node_name, input);
   };
@@ -189,11 +188,11 @@ Bytes fake_drba(const Edit& e) {
     }
     if (!e.encoder_weights.empty() && n.name.starts_with("/encode/") &&
         (n.op == "Conv" || n.op == "ConvTranspose")) {
-      inputs.resize(2, "w");  // le poids de la couche (absent du graphe par défaut : l'empreinte reste)
+      inputs.resize(2, "w");  // the layer's weight (absent from the graph by default: the fingerprint stays)
       if (n.name == "/encode/cnn3_2/ConvTranspose") inputs[1] = e.encoder_weights;
     }
     if (n.op == "GridSample" && !e.grid_op.empty() && inputs[1].ends_with("/cast32")) {
-      // Le DistilDRBA republié (A03-18) : la grille sort d'un Cast vers FP32, sans « /cast32 ».
+      // The republished DistilDRBA: the grid comes out of a Cast to FP32, without "/cast32".
       inputs[1].resize(inputs[1].size() - std::string_view("/cast32").size());
       std::vector<Attr> to;
       if (e.grid_op == "Cast") to = {{.name = "to", .num = e.grid_to}};
@@ -211,7 +210,7 @@ Bytes fake_drba(const Edit& e) {
   delimited(graph, 2, text("fake"));
   delimited(graph, 5, tensor("w", 1, 1, floats({0.0})));
   if (!e.encoder_weights.empty()) {
-    delimited(graph, 5, tensor("w_twin", 1, 1, floats({0.0})));  // mêmes octets sous un autre nom
+    delimited(graph, 5, tensor("w_twin", 1, 1, floats({0.0})));  // same bytes under another name
     delimited(graph, 5, tensor("w_alt", 1, 1, floats({0.5})));
   }
   delimited(graph, 11, value_info(e.pair_name_wrong ? "autre" : "pair01", 10, {1, 7, -1, -1}));
@@ -242,8 +241,8 @@ TEST_CASE("Un graphe à la structure de DistilDRBA se reconnaît et se coupe", "
     CHECK(split->block_input[2] == "/block2/Concat_output_0");
     CHECK(split->block_output[2] == "/block2/lastconv/lastconv.0/ConvTranspose_output_0");
 
-    // Une taille multiple de 2 s_0 (32 ou 64) se coupe ; l'encodeur prend le lot de trois images réduites de
-    // t.
+    // A size that is a multiple of 2 s_0 (32 or 64) is split; the encoder takes the batch of three images
+    // reduced by t.
     const int h = tail == 4 ? 128 : 256;
     const int w = tail == 4 ? 192 : 256;
     const auto pieces = split_drba(model, *split, h, w);
@@ -255,14 +254,14 @@ TEST_CASE("Un graphe à la structure de DistilDRBA se reconnaît et se coupe", "
     REQUIRE(encode);
     REQUIRE(encode->inputs.size() == 1);
     CHECK(encode->inputs[0].dims == std::vector<std::int64_t>{3, 3, h / tail, w / tail});
-    const auto block1 = scan_onnx((*pieces)[2].model);  // 109 canaux à 1/(2 t)
+    const auto block1 = scan_onnx((*pieces)[2].model);  // 109 channels at 1/(2 t)
     REQUIRE(block1);
     CHECK(block1->inputs[0].name == "/block1/Concat_output_0");
     CHECK(block1->inputs[0].dims == std::vector<std::int64_t>{1, 109, h / (2 * tail), w / (2 * tail)});
-    const auto block0 = scan_onnx((*pieces)[1].model);  // 58 canaux à 1/(4 t)
+    const auto block0 = scan_onnx((*pieces)[1].model);  // 58 channels at 1/(4 t)
     REQUIRE(block0);
     CHECK(block0->inputs[0].dims == std::vector<std::int64_t>{1, 58, h / (4 * tail), w / (4 * tail)});
-    // Une taille que les noyaux ne prennent pas : refusée avant toute coupe.
+    // A size the kernels do not accept: refused before any split.
     CHECK(test::refusal(split_drba(model, *split, h + 8, w)) == RefusalCode::ShapeInvalid);
   }
 }
@@ -273,7 +272,7 @@ TEST_CASE("Un DistilDRBA aux grilles calculées en FP32 se reconnaît (A03-18)",
   const auto split = analyze_drba(fake_drba(fp32));
   REQUIRE(split);
   CHECK(split->plan.tail == 4);
-  // La grille doit bien être en FP32 : un Cast vers FP16, ou un autre nœud, n'est pas le même graphe.
+  // The grid must indeed be in FP32: a Cast to FP16, or another node, is not the same graph.
   Edit half = fp32;
   half.grid_to = 10;
   CHECK(test::refusal(analyze_drba(fake_drba(half))) == RefusalCode::FieldMissing);
@@ -287,7 +286,8 @@ TEST_CASE("DistilDRBA « mouvement » sort le flot et le masque du warp final", 
   const auto derived = with_drba_motion_outputs(original);
   REQUIRE(derived);
   CHECK(*derived != original);
-  // Les nœuds restent : la structure se reconnaît encore, et refaire la dérivation ne change plus rien.
+  // The nodes remain: the structure is still recognized, and redoing the derivation no longer changes
+  // anything.
   CHECK(analyze_drba(*derived));
   const auto again = with_drba_motion_outputs(*derived);
   REQUIRE(again);
@@ -306,7 +306,7 @@ TEST_CASE("Un graphe qui s'écarte de DistilDRBA n'est pas coupé", "[onnx][onnx
   Edit renamed;
   renamed.rename_node = "/GridSample_5";
   CHECK(test::refusal(analyze_drba(fake_drba(renamed))) == RefusalCode::FieldMissing);
-  // Une échelle fausse sur le flot du bloc 1, un Resize d'entrée d'une autre réduction, un temps mal doublé.
+  // A wrong scale on block 1's flow, an input Resize of another reduction, a badly doubled time.
   for (const char* wrong : {"/Mul_7", "/Resize_14", "/Mul_59", "/Slice_16", "/Clip"}) {
     INFO(wrong);
     Edit edit;
@@ -317,7 +317,7 @@ TEST_CASE("Un graphe qui s'écarte de DistilDRBA n'est pas coupé", "[onnx][onnx
   pair.pair_name_wrong = true;
   CHECK(test::refusal(analyze_drba(fake_drba(pair))) == RefusalCode::InputMismatch);
   Edit tail;
-  tail.tail = 6;  // une réduction que les noyaux ne font pas
+  tail.tail = 6;  // a reduction the kernels do not do
   CHECK_FALSE(analyze_drba(fake_drba(tail)).has_value());
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
   CHECK_FALSE(analyze_drba(broken).has_value());
@@ -335,20 +335,19 @@ TEST_CASE("Le manifeste d'un DistilDRBA fusionné s'écrit, se relit et refuse l
   CHECK(parsed->width == 320);
   CHECK(parsed->plan == manifest.plan);
   CHECK(parsed->pieces == manifest.pieces);
-  CHECK(parsed->sizes.empty());  // un manifeste d'avant les tailles se lit encore
+  CHECK(parsed->sizes.empty());  // a manifest from before the sizes is still read
   manifest.sizes = {10, 20, 30, 40};
   const auto sized = parse_drba_manifest(format_drba_manifest(manifest));
   REQUIRE(sized);
   CHECK(sized->sizes == manifest.sizes);
-  manifest.sizes.pop_back();  // autant de tailles que de morceaux, ou aucune
+  manifest.sizes.pop_back();  // as many sizes as pieces, or none
   CHECK_FALSE(parse_drba_manifest(format_drba_manifest(manifest)));
   manifest.sizes.clear();
   CHECK(is_drba_fused_manifest("x/y.drbafused"));
   CHECK_FALSE(is_drba_fused_manifest("x/y.rifefused"));
   CHECK_FALSE(is_drba_fused_manifest("x/y.onnx"));
 
-  // Un morceau hors du dossier, un nombre de morceaux faux, une taille ou une réduction que les noyaux
-  // refusent.
+  // A piece outside the folder, a wrong number of pieces, a size or a reduction the kernels refuse.
   DrbaFusedManifest escaping = manifest;
   escaping.pieces[2] = "../autre.onnx";
   CHECK_FALSE(parse_drba_manifest(format_drba_manifest(escaping)));
@@ -361,10 +360,10 @@ TEST_CASE("Le manifeste d'un DistilDRBA fusionné s'écrit, se relit et refuse l
   DrbaFusedManifest odd_tail = manifest;
   odd_tail.plan.tail = 5;
   CHECK_FALSE(parse_drba_manifest(format_drba_manifest(odd_tail)));
-  // La réduction 8 (flot à l'échelle 0,5) veut un multiple de 64.
+  // Reduction 8 (flow at scale 0.5) wants a multiple of 64.
   DrbaFusedManifest wide = manifest;
   wide.plan.tail = 8;
-  wide.height = 160;  // multiple de 32, pas de 64
+  wide.height = 160;  // multiple of 32, not of 64
   CHECK_FALSE(parse_drba_manifest(format_drba_manifest(wide)));
   wide.height = 128;  // 128 = 2 × 64
   wide.width = 320;
@@ -391,8 +390,8 @@ TEST_CASE("La dérivation écrit quatre morceaux et leur manifeste une fois, pui
   REQUIRE(manifest);
   CHECK(manifest->extension() == ".drbafused");
   CHECK(manifest->filename().string().find("fusion2-128x192") != std::string::npos);
-  // Lu puis refermé : sous Windows, un fichier resté ouvert ne se remplace pas (la dérivation réécrit le
-  // manifeste).
+  // Read then closed: under Windows, a file left open cannot be replaced (the derivation rewrites the
+  // manifest).
   std::string content;
   {
     std::ifstream text(*manifest);
@@ -402,29 +401,29 @@ TEST_CASE("La dérivation écrit quatre morceaux et leur manifeste une fois, pui
   REQUIRE(parsed);
   REQUIRE(parsed->pieces.size() == 4);
   for (const std::string& piece : parsed->pieces) CHECK(fs::file_size(folder / piece) > 0);
-  // Une seconde dérivation relit : les morceaux ne sont pas réécrits.
+  // A second derivation reads back: the pieces are not rewritten.
   const auto stamp = fs::last_write_time(folder / parsed->pieces[1]);
   const auto again = derive_drba_fused(source, folder, 128, 192);
   REQUIRE(again);
   CHECK(*again == *manifest);
-  // Entre parenthèses : Catch ne cherche pas à écrire les durées (libc++ : __int128, ambigu).
+  // In parentheses: Catch does not try to print the durations (libc++: __int128, ambiguous).
   CHECK((fs::last_write_time(folder / parsed->pieces[1]) == stamp));
-  // Un morceau perdu : la dérivation le refait au lieu de rendre un manifeste qui ment.
+  // A lost piece: the derivation redoes it instead of returning a manifest that lies.
   fs::remove(folder / parsed->pieces[2]);
   REQUIRE(derive_drba_fused(source, folder, 128, 192));
   CHECK(fs::file_size(folder / parsed->pieces[2]) > 0);
-  // Un morceau tronqué depuis (disque, antivirus) est réécrit à la dérivation suivante (B04-02).
+  // A piece truncated since then (disk, antivirus) is rewritten at the next derivation.
   REQUIRE(parsed->sizes.size() == parsed->pieces.size());
   const auto whole = fs::file_size(folder / parsed->pieces[1]);
   CHECK(whole == parsed->sizes[1]);
   fs::resize_file(folder / parsed->pieces[1], whole / 2);
   REQUIRE(derive_drba_fused(source, folder, 128, 192));
   CHECK(fs::file_size(folder / parsed->pieces[1]) == whole);
-  // Une taille que les noyaux ne prennent pas : refusée, rien d'écrit pour elle.
+  // A size the kernels do not accept: refused, nothing written for it.
   const auto odd = derive_drba_fused(source, folder, 100, 192);
   REQUIRE_FALSE(odd);
   REQUIRE(test::refusal(odd) == RefusalCode::ShapeInvalid);
-  // Un modèle qui n'est pas un DistilDRBA reconnu : refusé, pour que la lecture garde le moteur entier.
+  // A model that is not a recognized DistilDRBA: refused, so that playback keeps the whole engine.
   Edit other;
   other.align_corners = 0;
   const Bytes strange = fake_drba(other);
@@ -441,8 +440,8 @@ TEST_CASE("La dérivation écrit quatre morceaux et leur manifeste une fois, pui
   fs::remove_all(dir, ignored);
 }
 
-// Les vrais modèles du lecteur, quand ils sont sur la machine (KIRARI_DRBA_MODEL_DIR) : DistilDRBA v2 lite,
-// réduction 4 (distil_drba_v2_lite.onnx) ou 8 (distil_drba_v2_lite_s05.onnx, flot à l'échelle 0,5).
+// The player's real models, when they are on the machine (KIRARI_DRBA_MODEL_DIR): DistilDRBA v2 lite,
+// reduction 4 (distil_drba_v2_lite.onnx) or 8 (distil_drba_v2_lite_s05.onnx, flow at scale 0.5).
 TEST_CASE("Les DistilDRBA du catalogue se coupent en quatre morceaux", "[onnx][onnx][drba_fused]") {
   const std::filesystem::path dir = KIRARI_DRBA_MODEL_DIR;
   struct Known {
@@ -473,7 +472,7 @@ TEST_CASE("Les DistilDRBA du catalogue se coupent en quatre morceaux", "[onnx][o
       REQUIRE(graph);
       nodes += graph->nodes.size();
       for (const OnnxFullNode& n : graph->nodes) {
-        // Aucune opération pleine résolution dans les morceaux : tout cela est refait par les noyaux.
+        // No full-resolution operation in the pieces: all of that is redone by the kernels.
         CHECK(n.op_type != "GridSample");
         CHECK(n.op_type != "Resize");
         CHECK(n.op_type != "DepthToSpace");
@@ -485,10 +484,10 @@ TEST_CASE("Les DistilDRBA du catalogue se coupent en quatre morceaux", "[onnx][o
   if (!any) SKIP("modèles DistilDRBA du lecteur absents (KIRARI_DRBA_MODEL_DIR)");
 }
 
-// A04-07 : un morceau dérivé déjà présent n'est jamais réécrit tant que kDrbaFusedDerivation ne change pas.
-// Ce test hache les morceaux d'un graphe fabriqué : si la découpe produit autre chose (extract_subgraph,
-// l'analyse, value_info), il échoue jusqu'à ce que kDrbaFusedDerivation monte, et l'empreinte attendue avec.
-// Sans cela, une installation existante garderait les anciens morceaux et une neuve aurait les nouveaux.
+// A derived piece already present is never rewritten as long as kDrbaFusedDerivation does not change. This
+// test hashes the pieces of a built graph: if the split produces something else (extract_subgraph, the
+// analysis, value_info), it fails until kDrbaFusedDerivation goes up, and the expected fingerprint with it.
+// Without that, an existing installation would keep the old pieces and a new one would have the new ones.
 TEST_CASE("Les morceaux DistilDRBA ne changent pas sans que leur version monte (A04-07)",
           "[onnx][drba_fused]") {
   namespace fs = std::filesystem;
@@ -536,7 +535,7 @@ TEST_CASE("C04-05 : les trois encodeurs de DistilDRBA doivent partager leurs poi
   same.encoder_weights = "w";
   REQUIRE(analyze_drba(fake_drba(same)).has_value());
   Edit twin;
-  twin.encoder_weights = "w_twin";  // un autre nom, les mêmes poids : reconnu
+  twin.encoder_weights = "w_twin";  // another name, the same weights: recognized
   CHECK(analyze_drba(fake_drba(twin)).has_value());
   Edit distinct;
   distinct.encoder_weights = "w_alt";

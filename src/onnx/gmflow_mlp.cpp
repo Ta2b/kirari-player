@@ -20,34 +20,34 @@ namespace {
 namespace ir = lower::onnx;
 
 constexpr int kLayers = 6;
-constexpr int kScales = 2;  // le huitième, puis le quart (second appel du transformeur, suffixe « _1 »)
+constexpr int kScales = 2;  // the eighth, then the quarter (second call of the transformer, suffix "_1")
 constexpr float kFp16Max = 65504.0F;
-constexpr float kFp16Rounding = 1.0F / 2048.0F;  // l'écart relatif d'un arrondi FP16 au plus proche
+constexpr float kFp16Rounding = 1.0F / 2048.0F;  // the relative deviation of an FP16 round-to-nearest
 
 std::unexpected<Refusal> missing(std::string detail) {
   return std::unexpected(
       Refusal{RefusalCode::FieldMissing, "GMFlow natif : MLP non reconnu : " + std::move(detail)});
 }
 
-// Le nœud name s'il existe, fait op et n'a qu'une sortie ; sinon nul.
+// Node name if it exists, does op and has only one output; otherwise null.
 const ir::Node* node_of(const OnnxView& g, const std::string& name, std::string_view op) {
   const ir::Node* n = g.node(name, op);
   return n != nullptr && n->outputs.size() == 1 ? n : nullptr;
 }
 
-// Un attribut entier : le sien, ou implicit s'il est absent.
+// An integer attribute: its own, or implicit if it is absent.
 std::int64_t int_attribute(const ir::Node& node, std::string_view name, std::int64_t implicit) {
   const ir::Attribute* a = node.attribute(name);
   return a != nullptr ? a->i : implicit;
 }
 
-// La constante name : une seule valeur, à tolerance près de want.
+// Constant name: a single value, within tolerance of want.
 bool scalar_is(const OnnxView& g, const std::string& name, float want, float tolerance) {
   const auto value = g.scalar(name);
   return value && std::abs(*value - want) <= tolerance;
 }
 
-// Le tenseur name n'est-il lu que par ces nœuds, chacun une fois ?
+// Is tensor name read only by these nodes, each once?
 bool only_read_by(const OnnxView& g, const std::string& name, std::vector<const ir::Node*> want) {
   std::vector<const ir::Node*> got = g.readers(name);
   std::ranges::sort(got);
@@ -55,7 +55,7 @@ bool only_read_by(const OnnxView& g, const std::string& name, std::vector<const 
   return got == want;
 }
 
-// Les nœuds d'un emploi : les deux MatMul, les cinq de la GELU, et les deux LayerNorm de la couche.
+// The nodes of one use: the two MatMuls, the five of the GELU, and the layer's two LayerNorms.
 struct Nodes {
   const ir::Node* mm1 = nullptr;
   const ir::Node* div = nullptr;
@@ -99,8 +99,8 @@ std::expected<Nodes, Refusal> find_nodes(const OnnxView& g, int layer, int scale
   return n;
 }
 
-// La GELU exacte du graphe : Mul_1(Mul(h, Add(Erf(Div(h, √2)), 1)), 0,5), lue par le second MatMul. √2 à un
-// arrondi FP16 près : la paire du lecteur est en FP16 (1,4140625), le noyau prend 1/√2 exact. Rien : bonne.
+// The graph's exact GELU: Mul_1(Mul(h, Add(Erf(Div(h, √2)), 1)), 0.5), read by the second MatMul. √2 up to an
+// FP16 rounding: the player's pair is in FP16 (1.4140625), the kernel takes the exact 1/√2. Nothing: correct.
 const char* gelu_problem(const OnnxView& g, const Nodes& n) {
   const std::string& h = n.mm1->outputs[0];
   const float sqrt2 = std::sqrt(2.0F);
@@ -122,8 +122,8 @@ const char* gelu_problem(const OnnxView& g, const Nodes& n) {
   return nullptr;
 }
 
-// La couche cachée et ce qui la suit ne sont lus que dans le MLP : le noyau ne les écrit jamais. Rien :
-// bonne, sinon le nom du tenseur lu ailleurs.
+// The hidden layer and what follows it are only read in the MLP: the kernel never writes them. Nothing:
+// correct, otherwise the name of the tensor read elsewhere.
 std::string hidden_problem(const OnnxView& g, const Nodes& n) {
   const std::array<std::pair<const ir::Node*, std::vector<const ir::Node*>>, 7> chain{{
       {n.mm1, {n.div, n.mul}},
@@ -140,8 +140,8 @@ std::string hidden_problem(const OnnxView& g, const Nodes& n) {
   return {};
 }
 
-// Le Concat [x, message] sur le dernier axe, message la sortie de norm1, lu par le premier MatMul seul : la
-// source x, ou vide.
+// The Concat [x, message] on the last axis, message the output of norm1, read by the first MatMul alone: the
+// source x, or empty.
 std::string source_of(const OnnxView& g, const Nodes& n) {
   const ir::Node* found = g.producer(n.mm1->inputs[0]);
   if (found == nullptr || found->op_type != "Concat") return {};
@@ -154,7 +154,7 @@ std::string source_of(const OnnxView& g, const Nodes& n) {
   return concat.inputs[0];
 }
 
-// L'Add du résiduel, seul lecteur de norm2 : source + LayerNorm ; sa sortie, ou vide.
+// The residual's Add, the only reader of norm2: source + LayerNorm; its output, or empty.
 std::string residual_of(const OnnxView& g, const Nodes& n, const std::string& source) {
   const std::vector<const ir::Node*> readers = g.readers(n.norm2->outputs[0]);
   if (readers.size() != 1) return {};
@@ -165,8 +165,8 @@ std::string residual_of(const OnnxView& g, const Nodes& n, const std::string& so
   return add.outputs[0];
 }
 
-// La LayerNorm norm2 de la couche : dernier axe, statistiques en f32, échelle et décalage nommés de channels
-// valeurs. Son ε, ou un refus.
+// The layer's norm2 LayerNorm: last axis, statistics in f32, named scale and offset of channels values. Its
+// ε, or a refusal.
 std::expected<float, Refusal> read_norm(const OnnxView& g, const ir::Node& norm, int layer, int channels,
                                         GmflowMlpLayer* out) {
   const std::string module = std::format("gmfss.flownet.transformer.layers.{}.cross_attn_ffn.norm2.", layer);
@@ -187,7 +187,7 @@ std::expected<float, Refusal> read_norm(const OnnxView& g, const ir::Node& norm,
   return eps != nullptr ? eps->f : 1e-5F;
 }
 
-// Les poids ONNX [rows][cols] transposés : [cols][rows].
+// The ONNX weights [rows][cols] transposed: [cols][rows].
 std::vector<float> transpose(const std::vector<float>& from, std::size_t rows, std::size_t cols) {
   std::vector<float> out(from.size());
   for (std::size_t r = 0; r < rows; ++r)
@@ -195,9 +195,9 @@ std::vector<float> transpose(const std::vector<float>& from, std::size_t rows, s
   return out;
 }
 
-// Les deux poids d'un emploi : W1 [2C][hidden], W2 [hidden][C], les constantes (initialiseurs, à travers les
-// Identity du second appel) que lisent les deux MatMul ; leur identité dit si le quart reprend ceux du
-// huitième.
+// The two weights of a use: W1 [2C][hidden], W2 [hidden][C], the constants (initializers, through the second
+// call's Identity nodes) that the two MatMuls read; their identity says whether the quarter reuses those of
+// the eighth.
 struct Weights {
   const ir::Tensor* w1 = nullptr;
   const ir::Tensor* w2 = nullptr;
@@ -220,15 +220,15 @@ std::expected<Weights, Refusal> read_weights(const OnnxView& g, const Nodes& n, 
   return w;
 }
 
-// Un emploi lu : sa couche (à la première échelle) ou sa vérification (à la seconde, mêmes poids).
+// A use read: its layer (at the first scale) or its check (at the second, same weights).
 struct Reading {
   const OnnxView& g;
   GmflowMlp& mlp;
-  std::array<std::array<const ir::Tensor*, 2>, kLayers> weights;  // W1 et W2 de chaque couche au huitième
+  std::array<std::array<const ir::Tensor*, 2>, kLayers> weights;  // W1 and W2 of each layer at the eighth
 };
 
-// Le quart relit les poids du huitième : le même initialiseur, ou un autre aux mêmes valeurs (un export qui
-// le duplique sous un autre nom). Comme l'attention (same_layer) et DistilDRBA (C04-05).
+// The quarter reads the eighth's weights again: the same initializer, or another with the same values (an
+// export that duplicates it under another name). Like the attention (same_layer) and DistilDRBA.
 bool same_tensor(const ir::Tensor* a, const ir::Tensor* b) {
   return a == b || (a->dims == b->dims && a->floats == b->floats);
 }
@@ -268,7 +268,7 @@ std::expected<void, Refusal> read_use(Reading& r, int scale, int layer) {
   return {};
 }
 
-// Une couche se tient-elle ? Rien : oui.
+// Does a layer hold? Nothing: yes.
 const char* layer_problem(const GmflowMlp& mlp, const GmflowMlpLayer& l) {
   const auto c = static_cast<std::size_t>(mlp.channels), h = static_cast<std::size_t>(mlp.hidden);
   if (l.w1.size() != h * 2 * c || l.w2.size() != c * h) return "poids";

@@ -1,6 +1,6 @@
-// Un ONNX décodé vu comme un graphe à parcourir, pour les lectures de GMFlow natif (docs/engines.md) :
-// les nœuds par nom, le producteur et les lecteurs de chaque tenseur, les constantes (initialiseurs et
-// sorties de Constant, à travers Identity). Les tenseurs du modèle doivent vivre plus longtemps que la vue.
+// A decoded ONNX seen as a graph to walk, for native GMFlow's reads (docs/engines.md): the nodes by name, the
+// producer and readers of each tensor, the constants (initializers and Constant outputs, through Identity).
+// The model's tensors must outlive the view.
 #pragma once
 
 #include <cstdint>
@@ -19,20 +19,20 @@ class OnnxView {
  public:
   explicit OnnxView(const lower::onnx::Model& model);
 
-  // Le nœud name s'il existe et fait op, sinon nul.
+  // Node name if it exists and does op, otherwise null.
   const lower::onnx::Node* node(std::string_view name, std::string_view op) const;
-  // Le nœud qui écrit tensor (nul : entrée du graphe ou constante).
+  // The node that writes tensor (null: graph input or constant).
   const lower::onnx::Node* producer(std::string_view tensor) const;
-  // Les nœuds qui lisent tensor, dans l'ordre du graphe.
+  // The nodes that read tensor, in graph order.
   std::vector<const lower::onnx::Node*> readers(std::string_view tensor) const;
-  // La constante tensor (initialiseur ou sortie d'un Constant), à travers les Identity ; sinon nul.
+  // Constant tensor (initializer or output of a Constant), through Identity nodes; otherwise null.
   const lower::onnx::Tensor* constant(std::string_view tensor) const;
-  // La constante entière ou flottante d'une seule valeur, s'il y en a une.
+  // The integer or floating constant with a single value, if there is one.
   std::optional<std::int64_t> integer(std::string_view tensor) const;
   std::optional<float> scalar(std::string_view tensor) const;
-  // tensor sans les Cast, Unsqueeze et Identity qui l'écrivent : le premier tenseur calculé autrement.
+  // tensor without the Cast, Unsqueeze and Identity nodes that write it: the first tensor computed otherwise.
   std::string_view base(std::string_view tensor) const;
-  // Le producteur de base(tensor) s'il fait op, sinon nul.
+  // The producer of base(tensor) if it does op, otherwise null.
   const lower::onnx::Node* made_by(std::string_view tensor, std::string_view op) const;
 
  private:

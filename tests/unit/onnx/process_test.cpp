@@ -1,4 +1,4 @@
-// Lanceur de processus, avec l'exécutable d'aide (helper.cpp) comme enfant.
+// Process launcher, with the helper executable (helper.cpp) as the child.
 #include "onnx/process.h"
 
 #include <array>
@@ -38,7 +38,7 @@ Run run_helper(std::vector<std::string> args, std::chrono::milliseconds timeout 
   return run;
 }
 
-// Découpe de CommandLineToArgvW (hors argv[0]), pour vérifier windows_command_line.
+// CommandLineToArgvW splitting (without argv[0]), to check windows_command_line.
 std::vector<std::string> windows_split(std::string_view line) {
   std::vector<std::string> args;
   std::string current;
@@ -166,7 +166,7 @@ TEST_CASE("run_process : l'annulation tue aussi les petits-enfants", "[onnx][pro
   REQUIRE(exit);
   CHECK(exit->kind == ExitKind::Cancelled);
   REQUIRE_FALSE(grandchild.empty());
-  // Mort, ou zombie en attente de son nouveau parent : dans les deux cas il ne tourne plus.
+  // Dead, or a zombie waiting for its new parent: in both cases it no longer runs.
   const auto proc = std::filesystem::path("/proc") / grandchild / "stat";
   bool running = true;
   for (int i = 0; i < 100 && running; ++i) {
@@ -178,8 +178,8 @@ TEST_CASE("run_process : l'annulation tue aussi les petits-enfants", "[onnx][pro
   CHECK_FALSE(running);
 }
 
-// Un lecteur lancé sans 0, 1 ni 2 (service, lanceur qui les ferme) : le tube de sortie tomberait sur 1, et
-// l'enfant perdrait sa sortie.
+// A player launched without 0, 1 or 2 (service, launcher that closes them): the output pipe would land on 1,
+// and the child would lose its output.
 TEST_CASE("run_process : la sortie arrive même quand le lecteur n'a ni stdin, ni stdout, ni stderr",
           "[onnx][process]") {
   const pid_t player = ::fork();
@@ -199,13 +199,13 @@ TEST_CASE("run_process : la sortie arrive même quand le lecteur n'a ni stdin, n
   CHECK(WEXITSTATUS(status) == 0);
 }
 
-// A05-01 : un lecteur tué (plantage, kill -9) ne laisse pas un processus enfant tourner seul.
+// A killed player (crash, kill -9) does not leave a child process running alone.
 TEST_CASE("run_process : l'enfant meurt avec le lecteur", "[onnx][process]") {
   std::array<int, 2> report{};
   REQUIRE(::pipe(report.data()) == 0);
   const pid_t player = ::fork();
   REQUIRE(player >= 0);
-  if (player == 0) {  // le « lecteur » : lance l'enfant, dit son pid, et attend
+  if (player == 0) {  // the "player": launches the child, says its pid, and waits
     ::close(report[0]);
     (void)run_process({.program = "/bin/sh", .args = {"-c", "echo $$; exec sleep 30"}, .timeout = 30s},
                       [&](std::string_view line) {

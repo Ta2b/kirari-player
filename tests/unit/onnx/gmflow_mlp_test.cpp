@@ -1,7 +1,7 @@
-// Le MLP des couches de cross-attention de GMFlow lu pour le noyau natif (onnx/gmflow_mlp.h) : un faux
-// transformeur aux noms, opérateurs, constantes et attributs de la paire exportée (couche cachée réduite à
-// 64), lu et rangé, ses fautes refusées, le plan et ses fautes. La vraie paire se lit dans le cas de
-// gmflow_native_test.cpp, avec le squelette et l'attention.
+// The MLP of GMFlow's cross-attention layers read for the native kernel (onnx/gmflow_mlp.h): a fake
+// transformer with the names, operators, constants and attributes of the exported pair (hidden layer reduced
+// to 64), read and stored, its faults refused, the plan and its faults. The real pair is read in the
+// gmflow_native_test.cpp case, with the backbone and the attention.
 #include "onnx/gmflow_mlp.h"
 
 #include <bit>
@@ -40,13 +40,12 @@ Bytes raw(const std::vector<float>& values) {
   return out;
 }
 
-// Un poids ONNX de la couche layer, ligne r, colonne c : des valeurs distinctes, exactes en FP32 et en FP16.
+// An ONNX weight of layer layer, row r, column c: distinct values, exact in FP32 and in FP16.
 float weight(int layer, int r, int c) {
   return static_cast<float>((layer * 7 + r * 3 + c * 5) % 17 - 8) * 0.0625F;
 }
 
-// Le faux transformeur : six couches aux deux échelles. Chaque faute casse un maillon que la lecture doit
-// voir.
+// The fake transformer: six layers at both scales. Each fault breaks a link the reading must see.
 struct FakeMlp {
   int hidden = 64;
   float sqrt2 = std::sqrt(2.0F);
@@ -54,13 +53,13 @@ struct FakeMlp {
   float half = 0.5F;
   std::int64_t concat_axis = -1;
   std::int64_t norm_axis = -1;
-  std::int64_t norm_stash = 1;  // statistiques de norm2 (1 : f32, comme le noyau)
+  std::int64_t norm_stash = 1;  // statistics of norm2 (1: f32, like the kernel)
   float quarter_epsilon = 1e-5F;
   bool concat_swapped = false;
   bool residual_swapped = false;
   bool hidden_read_elsewhere = false;
-  bool quarter_weights_differ = false;  // le quart lit d'autres valeurs que le huitième
-  bool quarter_weights_copied = false;  // le quart lit une copie, sous un autre nom, des mêmes valeurs
+  bool quarter_weights_differ = false;  // the quarter reads values other than the eighth's
+  bool quarter_weights_copied = false;  // the quarter reads a copy, under another name, of the same values
   bool bias_after_mlp = false;
   bool w2_transposed = false;
   bool no_quarter = false;
@@ -127,7 +126,7 @@ void layer_weights(Builder& b, const FakeMlp& f, int layer) {
   }
 }
 
-// Une couche à une échelle : norm1 (le message), Concat, MatMul, GELU, MatMul, norm2, résiduel.
+// A layer at one scale: norm1 (the message), Concat, MatMul, GELU, MatMul, norm2, residual.
 void layer_use(Builder& b, const FakeMlp& f, int layer, int scale) {
   const std::string tail = scale == 0 ? "" : "_1";
   const std::string p = std::format("/flownet/transformer/layers.{}/cross_attn_ffn/", layer);
@@ -143,7 +142,7 @@ void layer_use(Builder& b, const FakeMlp& f, int layer, int scale) {
   std::string w1 = std::format("onnx::MatMul_{}{}", layer,
                                scale == 1 && (f.quarter_weights_differ || f.quarter_weights_copied) ? 9 : 0);
   std::string w2 = std::format("onnx::MatMul_{}1", layer);
-  if (scale == 1) {  // le second appel lit les poids par un Identity, comme l'export
+  if (scale == 1) {  // the second call reads the weights through an Identity, like the export
     w1 = b.simple(std::format("Identity_{}_0", layer), "Identity", {w1});
     w2 = b.simple(std::format("Identity_{}_1", layer), "Identity", {w2});
   }
@@ -181,21 +180,21 @@ TEST_CASE("GMFlow natif : le MLP du faux transformeur se lit, rangé pour le noy
   CHECK(mlp->hidden == 64);
   REQUIRE(mlp->layers.size() == 6);
   REQUIRE(mlp->uses.size() == 12);
-  // w1 [caché][256] depuis [256][caché] ; w2 [128][caché] depuis [caché][128].
+  // w1 [hidden][256] from [256][hidden]; w2 [128][hidden] from [hidden][128].
   const GmflowMlpLayer& l3 = mlp->layers[3];
   CHECK(l3.w1[static_cast<std::size_t>(17 * 256 + 200)] == weight(3, 200, 17));
   CHECK(l3.w2[static_cast<std::size_t>(100 * 64 + 9)] == weight(4, 9, 100));
   CHECK(l3.gamma[2] == 1.015625F);
   CHECK(l3.beta[7] == 0.5F);
   CHECK(l3.epsilon == 1e-5F);
-  const GmflowMlpUse& use = mlp->uses[7];  // le quart, couche 1
+  const GmflowMlpUse& use = mlp->uses[7];  // the quarter, layer 1
   CHECK((use.scale == 1 && use.layer == 1));
   CHECK(use.source == "source_1_1");
   CHECK(use.message == "/flownet/transformer/layers.1/cross_attn_ffn/norm1_1/LayerNormalization_output_0");
   CHECK(use.output == "/flownet/transformer/layers.1/cross_attn_ffn_1/Add_output_0");
-  // La paire du lecteur est en FP16 : √2 y vaut 1,4140625, la GELU reste la même.
+  // The player's pair is in FP16: √2 is 1.4140625 there, the GELU stays the same.
   CHECK(gmflow_mlp(fake_mlp({.sqrt2 = 1.4140625F})));
-  // Un export qui duplique les poids du huitième sous un autre nom, aux mêmes valeurs, se lit (A08-S1 S10).
+  // An export that duplicates the eighth's weights under another name, with the same values, is read.
   CHECK(gmflow_mlp(fake_mlp({.quarter_weights_copied = true})));
 }
 
@@ -204,21 +203,21 @@ TEST_CASE("GMFlow natif : les fautes du faux MLP sont refusées", "[onnx][gmflow
     const auto mlp = gmflow_mlp(fake_mlp(f));
     return !mlp && mlp.error().code == RefusalCode::FieldMissing;
   };
-  CHECK(refused({.sqrt2 = 1.5F}));  // une autre GELU
+  CHECK(refused({.sqrt2 = 1.5F}));  // another GELU
   CHECK(refused({.add_one = 2.0F}));
   CHECK(refused({.half = 0.25F}));
   CHECK(refused({.concat_axis = 0}));
   CHECK(refused({.norm_axis = 0}));
-  CHECK(refused({.norm_stash = 0}));  // statistiques en FP16 : le noyau les tient en f32
+  CHECK(refused({.norm_stash = 0}));  // statistics in FP16: the kernel holds them in f32
   CHECK(refused({.quarter_epsilon = 1e-3F}));
-  CHECK(refused({.concat_swapped = true}));  // [message, x] : W1 ne lirait plus le bon côté
+  CHECK(refused({.concat_swapped = true}));  // [message, x]: W1 would no longer read the right side
   CHECK(refused({.residual_swapped = true}));
-  CHECK(refused({.hidden_read_elsewhere = true}));  // la couche cachée doit rester sur la puce
+  CHECK(refused({.hidden_read_elsewhere = true}));  // the hidden layer must stay on chip
   CHECK(refused({.quarter_weights_differ = true}));
   CHECK(refused({.bias_after_mlp = true}));
   CHECK(refused({.w2_transposed = true}));
   CHECK(refused({.no_quarter = true}));
-  CHECK(refused({.hidden = 96}));  // pas par tranches de 64
+  CHECK(refused({.hidden = 96}));  // not in slices of 64
   const auto garbage = gmflow_mlp(std::vector<std::byte>(16, std::byte{0x7f}));
   REQUIRE_FALSE(garbage);
   CHECK(garbage.error().code == RefusalCode::ModelUnreadable);
@@ -238,11 +237,11 @@ TEST_CASE("GMFlow natif : le MLP se tient, ses fautes sont refusées", "[onnx][g
   CHECK(broken([](GmflowMlp& m) { m.hidden = 0; }));
   CHECK(broken([](GmflowMlp& m) { m.layers[2].w1.pop_back(); }));
   CHECK(broken([](GmflowMlp& m) { m.layers[1].w2[5] = std::numeric_limits<float>::quiet_NaN(); }));
-  CHECK(broken([](GmflowMlp& m) { m.layers[0].w1[3] = 1e5F; }));  // hors du FP16
+  CHECK(broken([](GmflowMlp& m) { m.layers[0].w1[3] = 1e5F; }));  // outside FP16
   CHECK(broken([](GmflowMlp& m) { m.layers[4].epsilon = 0.0F; }));
   CHECK(broken([](GmflowMlp& m) { m.layers[5].gamma.resize(64); }));
   CHECK(broken([](GmflowMlp& m) { m.uses[3].layer = 6; }));
-  CHECK(broken([](GmflowMlp& m) { m.uses[4] = m.uses[5]; }));  // deux fois le même emploi
+  CHECK(broken([](GmflowMlp& m) { m.uses[4] = m.uses[5]; }));  // the same use twice
   CHECK(broken([](GmflowMlp& m) { m.uses.clear(); }));
 }
 

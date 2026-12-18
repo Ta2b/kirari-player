@@ -1,4 +1,4 @@
-// L'entrée empilée d'un graphe ONNX coupée en images (TemporalFix), sur un modèle écrit à la main.
+// The stacked input of an ONNX graph split into images (TemporalFix), on a hand-written model.
 #include "onnx/onnx_frames.h"
 
 #include <cstddef>
@@ -34,7 +34,7 @@ Bytes text(std::string_view s) {
           reinterpret_cast<const std::byte*>(s.data()) + s.size()};
 }
 
-// Une dimension fixée, ou nommée (value 0).
+// A fixed dimension, or a named one (value 0).
 Bytes value(std::string_view name, std::initializer_list<std::int64_t> dims, std::string_view param = {}) {
   Bytes shape;
   for (const std::int64_t d : dims) {
@@ -126,7 +126,7 @@ TEST_CASE("Demi-taille : le réseau lit les images moyennées, sa correction agr
   CHECK((*nodes)[1].inputs == std::vector<std::string>{"kirari_frames_full"});
   CHECK((*nodes)[1].outputs == std::vector<std::string>{"input"});
   CHECK((*nodes)[2].inputs == std::vector<std::string>{"input_3"});
-  CHECK((*nodes)[4].outputs == std::vector<std::string>{"kirari_frames_net_out"});  // l'ancienne sortie
+  CHECK((*nodes)[4].outputs == std::vector<std::string>{"kirari_frames_net_out"});  // the former output
   CHECK((*nodes)[5].inputs == std::vector<std::string>{"kirari_frames_net_out", "kirari_frames_center_half"});
   CHECK((*nodes)[6].inputs ==
         std::vector<std::string>{"kirari_frames_delta_half", "", "kirari_frames_scales"});
@@ -134,7 +134,7 @@ TEST_CASE("Demi-taille : le réseau lit les images moyennées, sa correction agr
   CHECK((*nodes)[7].outputs == std::vector<std::string>{"output"});
   const auto scanned = scan_onnx(*split);
   REQUIRE(scanned);
-  CHECK(scanned->inputs.size() == 7);  // l'initialiseur des échelles n'est pas une entrée
+  CHECK(scanned->inputs.size() == 7);  // the scales' initializer is not an input
   CHECK(test::refusal(with_frame_inputs(model(), FrameSplit{.half = true, .center = 7})) ==
         RefusalCode::FieldOutOfRange);
   CHECK(test::refusal(with_frame_inputs(model(), FrameSplit{.half = true, .output = "y"})) ==
@@ -147,7 +147,7 @@ TEST_CASE("Une entrée absente ou indivisible est refusée", "[onnx][onnx]") {
   CHECK(test::refusal(with_frame_inputs(model(), "input", 1)) == RefusalCode::FieldOutOfRange);
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
   CHECK_FALSE(with_frame_inputs(broken, "input", 7));
-  // Coupé une fois, il n'a plus d'entrée « input » : une seconde coupe est refusée.
+  // Split once, it no longer has an "input" input: a second split is refused.
   const auto split = with_frame_inputs(model(), "input", 7);
   REQUIRE(split);
   CHECK(test::refusal(with_frame_inputs(*split, "input", 7)) == RefusalCode::FieldMissing);

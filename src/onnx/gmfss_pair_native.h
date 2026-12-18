@@ -1,13 +1,13 @@
-// Le FeatureNet et le MetricNet de la paire de GMFSS Fortuna Union lus pour les noyaux natifs du backend
-// CUDA (--gmfss-native, docs/engines.md) : les poids des convolutions et les pentes des PReLU, pris dans
-// l'ONNX qu'exporte tools/gmfss/export_gmfss.py (initialiseurs gmfss.feat_ext.<bloc>.<i>,
-// gmfss.metricnet.<module>). La structure est celle du code de la roue, tenue ici en table comme pour le
-// GridNet (gmfss_native.h) et relue dans le graphe : chaque convolution par ses nœuds et leurs attributs, le
-// PReLU décomposé devant, le tenseur lu et, au MetricNet, la somme du résiduel. Le FeatureNet n'est lu qu'une
-// fois : les deux images passent par les mêmes poids.
+// The FeatureNet and the MetricNet of GMFSS Fortuna Union's pair read for the native kernels of the CUDA
+// backend (--gmfss-native, docs/engines.md): the convolution weights and the PReLU slopes, taken from the
+// ONNX that tools/gmfss/export_gmfss.py exports (initializers gmfss.feat_ext.<block>.<i>,
+// gmfss.metricnet.<module>). The structure is that of the wheel's code, held here as a table like for the
+// GridNet (gmfss_native.h) and read back in the graph: each convolution by its nodes and their attributes,
+// the decomposed PReLU in front, the tensor read and, in the MetricNet, the residual's sum. The FeatureNet is
+// read only once: both images go through the same weights.
 //
-// Les poids se lisent dans une paire FP16 (gmfss_fortuna_union_pair.onnx) : ils y sont les mêmes à
-// toutes les échelles du flot.
+// The weights are read in an FP16 pair (gmfss_fortuna_union_pair.onnx): they are the same there at all the
+// flow's scales.
 #pragma once
 
 #include <cstddef>
@@ -19,13 +19,13 @@
 
 namespace kirari::onnx {
 
-// Les deux réseaux. Refus : ModelUnreadable (ONNX illisible), FieldMissing (un poids, un nœud ou un lien
-// manque, ou n'a pas la forme attendue, avec son nom ; un réseau qui ne se tient pas).
+// Both networks. Refused: ModelUnreadable (unreadable ONNX), FieldMissing (a weight, a node or a link is
+// missing, or does not have the expected shape, with its name; a network that does not hold).
 std::expected<GmfssPairNets, Refusal> gmfss_pair_nets(std::span<const std::byte> pair);
 
-// Les réseaux se tiennent-ils ? Chaque convolution lit un tenseur déjà écrit, de ses canaux (rembourrés à
-// 16), à la taille que son pas demande ; le résiduel a la taille et les canaux de la sortie ; l'image n'est
-// lue que par une convolution de pas 2 à 3 canaux ; toutes les sorties sont écrites. Refus FieldMissing.
+// Do the networks hold? Each convolution reads a tensor already written, with its channels (padded to 16), at
+// the size its stride requires; the residual has the output's size and channels; the image is only read by a
+// stride-2 convolution with 3 channels; all outputs are written. FieldMissing refusal.
 std::expected<void, Refusal> gmfss_pair_check(const GmfssPairNets& nets);
 
 }  // namespace kirari::onnx

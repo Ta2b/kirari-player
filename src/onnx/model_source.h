@@ -1,4 +1,4 @@
-// Le fichier ONNX entier, tel que les découpes et les backends le lisent.
+// The whole ONNX file, as the splits and the backends read it.
 #pragma once
 
 #include <cstddef>
@@ -11,11 +11,11 @@
 
 namespace kirari::onnx {
 
-// Plus grand ONNX lu : 2 Gio, la limite d'un message protobuf. Au-delà, les
-// poids sont forcément externes.
+// Largest ONNX read: 2 GiB, the limit of a protobuf message. Beyond that, the weights are necessarily
+// external.
 inline constexpr std::uintmax_t kMaxOnnxBytes = std::uintmax_t{2} << 30U;
 
-// Le fichier ONNX entier, d'un seul read (de 1 octet à kMaxOnnxBytes) : ModelUnreadable sinon.
+// The whole ONNX file, in a single read (from 1 byte to kMaxOnnxBytes): ModelUnreadable otherwise.
 std::expected<std::vector<std::byte>, Refusal> read_onnx_bytes(const std::filesystem::path& file);
 
 }  // namespace kirari::onnx

@@ -1,7 +1,7 @@
-// La fusion de GMFSS Fortuna Union coupée pour les noyaux natifs (docs/engines.md) : son IFNet (half0,
-// half1, time → l'image de l'IFNet) extrait en un petit modèle, que le backend CUDA relit en blocs
-// (gmfss_ifnet_blocks), et le GridNet refait par les noyaux CUDA avec les poids de la fusion entière. Rien
-// n'est construit : un refus fait passer GMFSS sur Vulkan (nets/gmfss/backend_fused.cpp).
+// GMFSS Fortuna Union's fusion cut for the native kernels (docs/engines.md): its IFNet (half0, half1, time →
+// the IFNet's image) extracted into a small model, which the CUDA backend reads back in blocks
+// (gmfss_ifnet_blocks), and the GridNet redone by the CUDA kernels with the weights of the whole fusion.
+// Nothing is built: a refusal moves GMFSS to Vulkan (nets/gmfss/backend_fused.cpp).
 #pragma once
 
 #include <array>
@@ -18,65 +18,65 @@
 
 namespace kirari::onnx {
 
-// Le manifeste (« .gmfssfused ») que le backend lit pour construire et charger la fusion native : la taille
-// de la fusion (la moitié des plans remplis), puis ses deux fichiers dans le dossier du manifeste, la fusion
-// entière et l'IFNet, avec leurs tailles et leurs SHA-256.
+// The manifest (".gmfssfused") the backend reads to build and load the native fusion: the fusion's size (half
+// of the padded planes), then its two files in the manifest's folder, the whole fusion and the IFNet, with
+// their sizes and SHA-256 digests.
 inline constexpr std::string_view kGmfssFusedExtension = ".gmfssfused";
 
 struct GmfssFusedManifest {
   int height = 0;
   int width = 0;
-  std::vector<std::string> pieces;  // la fusion entière, puis l'IFNet
+  std::vector<std::string> pieces;  // the whole fusion, then the IFNet
   std::vector<std::uint64_t> sizes;
   std::vector<std::string> digests;
 };
 
-// Les noyaux prennent une fusion dont les deux côtés sont des multiples de 32 (le quart du GridNet en entier
-// de pixels, les plans remplis de GMFSS étant des multiples de 64), et au plus 4K : la fusion seule comme la
-// paire (gmfss_pair_split.h).
+// The kernels accept a fusion whose two sides are multiples of 32 (the GridNet's quarter in whole pixels,
+// GMFSS's padded planes being multiples of 64), and at most 4K: the fusion alone like the pair
+// (gmfss_pair_split.h).
 constexpr bool gmfss_fusion_size_valid(int height, int width) {
   return height >= 32 && width >= 32 && height % 32 == 0 && width % 32 == 0 && height <= 2176 &&
          width <= 3840;
 }
 
 std::string format_gmfss_manifest(const GmfssFusedManifest& manifest);
-// Refus : FieldOutOfRange (champ absent ou inconnu, taille hors des multiples de 32, morceaux en nombre).
+// Refused: FieldOutOfRange (absent or unknown field, size not a multiple of 32, number of pieces).
 std::expected<GmfssFusedManifest, Refusal> parse_gmfss_manifest(std::string_view text);
-// Le manifeste du fichier path, lu puis analysé. Refus : FileUnreadable, ceux de parse_gmfss_manifest.
+// The manifest of file path, read then parsed. Refused: FileUnreadable, those of parse_gmfss_manifest.
 std::expected<GmfssFusedManifest, Refusal> load_gmfss_manifest(const std::filesystem::path& path);
 
 bool is_gmfss_fused_manifest(const std::filesystem::path& path);
 
-// L'image de l'IFNet dans la fusion, quel que soit son export : la deuxième des trois images du Concat que
-// lit la première convolution du GridNet (residual_model_head0, après son PReLU) : [image0, IFNet, image1],
-// tools/gmfss/gmfss_graph.py Fusion.grid. « rife » pour ifnet_rife.py, « /ifnet/Add_16_output_0 » pour
-// export_gmfss.py. Refus : ceux de read_onnx_graph, FieldMissing (pas de GridNet d'union, ou pas ce Concat).
+// The IFNet's image in the fusion, whatever its export: the second of the three images of the Concat that the
+// GridNet's first convolution reads (residual_model_head0, after its PReLU): [image0, IFNet, image1],
+// tools/gmfss/gmfss_graph.py Fusion.grid. "rife" for ifnet_rife.py, "/ifnet/Add_16_output_0" for
+// export_gmfss.py. Refused: those of read_onnx_graph, FieldMissing (no union GridNet, or not this Concat).
 std::expected<std::string, Refusal> gmfss_ifnet_tensor(std::span<const std::byte> fusion);
 
-// L'IFNet d'une fusion de height × width : half0 et half1 (1 × 3 × h × w), time (1 × 1 × 1 × 1) vers l'image
-// de l'IFNet (gmfss_ifnet_tensor). Refus : ceux de gmfss_ifnet_tensor et d'extract_subgraph.
+// The IFNet of a height × width fusion: half0 and half1 (1 × 3 × h × w), time (1 × 1 × 1 × 1) toward the
+// IFNet's image (gmfss_ifnet_tensor). Refused: those of gmfss_ifnet_tensor and extract_subgraph.
 std::expected<std::vector<std::byte>, Refusal> gmfss_ifnet(std::span<const std::byte> fusion, int height,
                                                            int width);
 
-// Les convolutions de l'IFNet d'origine de Fortuna Union, blocs 0 à 3 (réductions 8, 4, 2, 1).
-// Dimensions de l'IFNet dérivé par gmfss_ifnet : celles des demi-images de la fusion.
-// Chaque bloc va de sa première Conv à sa ConvTranspose, avant le PixelShuffle à 6 canaux.
+// The convolutions of Fortuna Union's original IFNet, blocks 0 to 3 (reductions 8, 4, 2, 1). Dimensions of
+// the IFNet derived by gmfss_ifnet: those of the fusion's half images. Each block goes from its first Conv to
+// its ConvTranspose, before the 6-channel PixelShuffle.
 using GmfssIfnetBlocks = std::array<std::vector<RifeNativeLayer>, 4>;
 std::expected<GmfssIfnetBlocks, Refusal> gmfss_ifnet_blocks(std::span<const std::byte> ifnet, int height,
                                                             int width);
 
-// Version de la dérivation : elle entre dans le nom des fichiers.
+// Version of the derivation: it goes into the file names.
 inline constexpr std::string_view kGmfssFusedDerivation = "natif1";
 
-// L'IFNet et le manifeste de la fusion fusion (à forme fixe height × width), écrits à côté d'elle ; ce qui
-// s'y trouve déjà et reste intact est gardé. Rend le chemin du manifeste. Refus : ModelUnreadable, ceux de
+// The IFNet and the manifest of fusion fusion (with fixed shape height × width), written next to it; what is
+// already there and stays intact is kept. Returns the manifest's path. Refused: ModelUnreadable, those of
 // gmfss_ifnet, FileUnwritable.
 std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::filesystem::path& fusion,
                                                                  int height, int width);
 
-// Le morceau piece du dossier dir (un manifeste « .gmfssfused » ou « .gmfsspair »), relu s'il a encore
-// l'empreinte digest : le backend y lit les poids des réseaux natifs. Refus : ModelUnreadable (changé ou
-// illisible), ceux de read_onnx_bytes.
+// Piece piece of folder dir (a ".gmfssfused" or ".gmfsspair" manifest), read back if it still has the
+// fingerprint digest: the backend reads the native networks' weights there. Refused: ModelUnreadable (changed
+// or unreadable), those of read_onnx_bytes.
 std::expected<std::vector<std::byte>, Refusal> read_gmfss_piece(const std::filesystem::path& dir,
                                                                 const std::string& piece,
                                                                 const std::string& digest);

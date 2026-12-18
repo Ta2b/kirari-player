@@ -25,8 +25,8 @@ std::unexpected<Refusal> missing(std::string detail) {
       Refusal{RefusalCode::FieldMissing, "GMFSS natif : fusion non reconnue : " + std::move(detail)});
 }
 
-// Les tenseurs nommés du GridNet : les entrées, puis les sommes de chaque ligne (64 canaux à la taille de la
-// fusion, 128 à la moitié, 192 au quart), dans l'ordre où le graphe exporté les écrit.
+// The GridNet's named tensors: the inputs, then the sums of each row (64 channels at the fusion's size, 128
+// at half, 192 at a quarter), in the order the exported graph writes them.
 enum Named : int {
   kX0,
   kX1,
@@ -74,8 +74,8 @@ GmfssGridTensor named_tensor(int id) {
   return {.level = 2, .channels = 192};
 }
 
-// Un bloc : PReLU, convolution (pas 1, pas 2, ou transposée de pas 2), PReLU, convolution 3 × 3 ; la sortie
-// plus skip (-1 : rien).
+// A block: PReLU, convolution (stride 1, stride 2, or stride-2 transposed), PReLU, 3 × 3 convolution; the
+// output plus skip (-1: nothing).
 enum class Kind : std::uint8_t { Same, Down, Up };
 struct Block {
   std::string_view module;
@@ -85,8 +85,8 @@ struct Block {
   int to = 0;
 };
 
-// FusionNet_u de GMFSS Fortuna Union, colonne par colonne : têtes et descente, puis la montée. Une somme de
-// deux blocs (A = head0 + head1) s'écrit en deux : le premier bloc écrit seul, le second l'ajoute.
+// GMFSS Fortuna Union's FusionNet_u, column by column: heads and descent, then the ascent. A sum of two
+// blocks (A = head0 + head1) is written in two steps: the first block writes alone, the second adds to it.
 constexpr std::array<Block, 21> kBlocks{{
     {"residual_model_head1", Kind::Same, kX1, -1, kP}, {"residual_model_head0", Kind::Same, kX0, kP, kA},
     {"residual_model_01", Kind::Same, kA, kA, kB},     {"residual_model_head2", Kind::Same, kX2, -1, kQ},
@@ -103,21 +103,21 @@ constexpr std::array<Block, 21> kBlocks{{
 
 constexpr std::string_view kWeights = "gmfss.fusionnet.";
 
-// Le graphe exporté, et le nom qu'y porte chaque tenseur nommé du réseau, fixé à sa première lecture.
+// The exported graph, and the name each named tensor of the network bears there, fixed at its first read.
 struct Model {
   explicit Model(const ir::Model& parsed) : view(parsed) {}
   OnnxView view;
   std::array<std::string_view, kNamedCount> names{};
 };
 
-// Le tenseur nommé id est-il name ? Le premier passage le nomme.
+// Is named tensor id name? The first pass names it.
 bool bind(Model& model, int id, std::string_view name) {
   std::string_view& bound = model.names[static_cast<std::size_t>(id)];
   if (bound.empty()) bound = name;
   return bound == name;
 }
 
-// Les poids ONNX ([cout][cin][k][k], ou [cin][cout][k][k] pour la transposée) rangés [cout][k²][cin].
+// The ONNX weights ([cout][cin][k][k], or [cin][cout][k][k] for the transposed one) stored [cout][k²][cin].
 std::vector<float> reorder(const std::vector<float>& from, const GmfssGridConv& conv, int kernel) {
   const auto taps = static_cast<std::size_t>(kernel) * static_cast<std::size_t>(kernel);
   const auto cin = static_cast<std::size_t>(conv.cin);
@@ -132,14 +132,14 @@ std::vector<float> reorder(const std::vector<float>& from, const GmfssGridConv& 
   return out;
 }
 
-// Une convolution lue : ses poids rangés, et son nœud dans le graphe.
+// A convolution read: its stored weights, and its node in the graph.
 struct Read {
   GmfssGridConv conv;
   const ir::Node* node = nullptr;
 };
 
-// La convolution « gmfss.fusionnet.<name> » : son seul nœud, aux attributs du bloc (3 × 3 de pas stride, ou
-// transposée 4 × 4 de pas 2), bord 1 ; ses poids et son biais.
+// Convolution "gmfss.fusionnet.<name>": its only node, with the block's attributes (3 × 3 of stride stride,
+// or 4 × 4 transposed of stride 2), edge 1; its weights and its bias.
 std::expected<Read, Refusal> read_conv(const Model& model, std::string_view name, bool transposed,
                                        int stride) {
   const std::string weight_name = std::format("{}{}.weight", kWeights, name);
@@ -171,8 +171,8 @@ std::expected<Read, Refusal> read_conv(const Model& model, std::string_view name
   return Read{.conv = std::move(conv), .node = nodes[0]};
 }
 
-// Un bloc relu dans le graphe : PReLU, convolution, PReLU, convolution, puis la somme avec le résiduel. Le
-// tenseur lu et celui écrit sont liés à leurs noms du réseau : un autre câblage que la table est refusé.
+// A block read in the graph: PReLU, convolution, PReLU, convolution, then the sum with the residual. The
+// tensor read and the one written are bound to their network names: wiring other than the table's is refused.
 std::expected<void, Refusal> add_block(Model& model, const Block& block, GmfssGrid& grid) {
   const std::string m(block.module);
   auto first = read_conv(model, m + ".1", block.kind == Kind::Up, block.kind == Kind::Down ? 2 : 1);
@@ -193,11 +193,11 @@ std::expected<void, Refusal> add_block(Model& model, const Block& block, GmfssGr
   if (!bind(model, block.to, out)) return missing(m + " : n'écrit pas le tenseur de la table");
   GmfssGridConv& c1 = first->conv;
   GmfssGridConv& c3 = second->conv;
-  // La sortie de la première convolution, rangée à la taille de la sortie du bloc.
+  // The output of the first convolution, stored at the size of the block's output.
   const int temp = static_cast<int>(grid.tensors.size());
   grid.tensors.push_back({.level = named_tensor(block.to).level, .channels = (c1.cout + 15) / 16 * 16});
   c1.in_slope = s1->slope;
-  // Après une transposée, écrite par phases sans activation, le PReLU passe à la lecture suivante.
+  // After a transposed convolution, written by phases without activation, the PReLU moves to the next read.
   if (block.kind == Kind::Up)
     c3.in_slope = s2->slope;
   else
@@ -207,7 +207,7 @@ std::expected<void, Refusal> add_block(Model& model, const Block& block, GmfssGr
   return {};
 }
 
-// PixelShuffle exporté : Reshape (N, C, 2, 2, H, W), Transpose (0, 1, 4, 2, 5, 3), Reshape ; de from à to.
+// Exported PixelShuffle: Reshape (N, C, 2, 2, H, W), Transpose (0, 1, 4, 2, 5, 3), Reshape; from from to to.
 bool pixel_shuffle(const OnnxView& view, std::string_view from, std::string_view to) {
   const ir::Node* after = view.producer(to);
   if (after == nullptr || after->op_type != "Reshape" || after->inputs.empty()) return false;
@@ -221,7 +221,7 @@ bool pixel_shuffle(const OnnxView& view, std::string_view from, std::string_view
          before->inputs[0] == from;
 }
 
-// La queue : convolution 64 → 64 et PReLU, convolution 64 → 256 et PixelShuffle(2), convolution 64 → 3.
+// The tail: 64 → 64 convolution and PReLU, 64 → 256 convolution and PixelShuffle(2), 64 → 3 convolution.
 std::expected<void, Refusal> add_tail(const Model& model, GmfssGrid& grid) {
   constexpr std::string_view kTail = "residual_model_tail";
   auto before = read_conv(model, std::format("{}.conv_before_upsample.0", kTail), false, 1);
@@ -253,14 +253,14 @@ std::pair<int, int> level_of(const GmfssGrid& grid, int id) {
   return {t.level, t.channels};
 }
 
-// La taille que la convolution écrit, depuis celle qu'elle lit.
+// The size the convolution writes, from the one it reads.
 int written_level(const GmfssGridStep& step, int from) {
   if (step.conv.transposed || step.shuffle) return from == 0 ? kGmfssFullLevel : from - 1;
   return step.conv.stride == 2 ? from + 1 : from;
 }
 
-// Ce qu'une convolution lit et écrit : des tenseurs du réseau, déjà écrits, la sortie distincte des
-// lectures ; rien : bon.
+// What a convolution reads and writes: tensors of the network, already written, the output distinct from the
+// reads; nothing: correct.
 const char* read_problem(const GmfssGrid& grid, const std::vector<bool>& written, const GmfssGridStep& step) {
   const auto count = static_cast<int>(grid.tensors.size());
   if (step.from < 0 || step.from >= count || step.to < kGmfssGridInputs || step.to >= count ||
@@ -272,7 +272,7 @@ const char* read_problem(const GmfssGrid& grid, const std::vector<bool>& written
   return nullptr;
 }
 
-// Canaux, tailles, résiduel et poids d'une convolution ; rien : bon.
+// Channels, sizes, residual and weights of a convolution; nothing: correct.
 const char* shape_problem(const GmfssGrid& grid, const GmfssGridStep& step) {
   const auto [in_level, in_channels] = level_of(grid, step.from);
   const auto [out_level, out_channels] = level_of(grid, step.to);

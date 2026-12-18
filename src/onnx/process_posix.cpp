@@ -1,11 +1,10 @@
-// Lanceur POSIX (Linux, macOS) : fork et exec sous Linux, posix_spawn sous macOS, tube non
-// bloquant lu par poll.
+// POSIX launcher (Linux, macOS): fork and exec under Linux, posix_spawn under macOS, non-blocking pipe read
+// through poll.
 //
-// L'enfant prend son propre groupe de processus : l'annulation et le délai le
-// tuent avec tout ce qu'il aurait lancé. Les descripteurs du lecteur sont tous
-// ouverts en O_CLOEXEC ; l'enfant ne reçoit que stdin (nul), stdout et stderr.
-// Sous Linux, l'enfant meurt avec le lecteur (PR_SET_PDEATHSIG) : un trtexec orphelin
-// fausserait la construction suivante (A05-01), comme l'objet Job de Windows l'empêche.
+// The child takes its own process group: cancellation and the timeout kill it with everything it may have
+// launched. The player's descriptors are all opened with O_CLOEXEC; the child only receives stdin (null),
+// stdout and stderr. Under Linux, the child dies with the player (PR_SET_PDEATHSIG): an orphan trtexec would
+// skew the next build, as the Windows Job object prevents.
 #include <array>
 #include <cerrno>
 #include <fcntl.h>
@@ -40,7 +39,7 @@ using std::chrono::milliseconds;
 
 constexpr milliseconds kPollSlice{20};
 
-// Les signaux que l'enfant reprend à leur action par défaut, quoi qu'en fasse le lecteur.
+// The signals the child takes back to their default action, whatever the player does with them.
 constexpr std::array kDefaultSignals{SIGPIPE, SIGINT, SIGTERM, SIGQUIT, SIGHUP, SIGCHLD, SIGXFSZ};
 
 std::unexpected<Refusal> spawn_failure(const std::filesystem::path& program, int error) {
@@ -49,7 +48,7 @@ std::unexpected<Refusal> spawn_failure(const std::filesystem::path& program, int
       "lancement impossible de " + core::to_utf8(program) + " : " + std::generic_category().message(error)});
 }
 
-// L'environnement du lecteur, transmis sans être lu.
+// The player's environment, passed on without being read.
 char** inherited_environment() {
 #ifdef __APPLE__
   return *_NSGetEnviron();  // env: hérité
@@ -82,8 +81,8 @@ struct Pipe {
   Fd write;
 };
 
-// Un descripteur au-dessus de 0, 1 et 2 : un lecteur lancé sans eux recevrait son tube en 1, que
-// dup2(1, 1) laisserait en O_CLOEXEC, et l'enfant perdrait sa sortie.
+// A descriptor above 0, 1 and 2: a player launched without them would receive its pipe at 1, which dup2(1, 1)
+// would leave with O_CLOEXEC, and the child would lose its output.
 int above_stdio(int fd) {
   if (fd > STDERR_FILENO) return fd;
   const int moved = ::fcntl(fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
@@ -107,7 +106,7 @@ std::expected<Pipe, int> make_pipe() {
 }
 
 #ifndef __linux__
-// Actions et attributs de posix_spawn, détruits à la sortie de portée.
+// posix_spawn actions and attributes, destroyed when leaving the scope.
 class SpawnSetup {
  public:
   SpawnSetup(int output, const std::filesystem::path& working_dir) {
@@ -143,7 +142,7 @@ class SpawnSetup {
 };
 #endif
 
-// Lit tout ce qui est disponible ; true quand tous les écrivains ont fermé.
+// Reads everything available; true when all the writers have closed.
 bool drain(int fd, LineSplitter& lines) {
   std::array<char, 4096> buffer{};
   for (;;) {
@@ -159,8 +158,8 @@ bool drain(int fd, LineSplitter& lines) {
 }
 
 #ifdef __linux__
-// L'enfant entre vfork et exec : rien que des appels sûrs dans un processus à plusieurs threads (ni
-// allocation, ni verrou). Un échec part par `report` (errno), puis _exit.
+// The child between vfork and exec: nothing but calls that are safe in a multithreaded process (no
+// allocation, no lock). A failure goes out through `report` (errno), then _exit.
 [[noreturn]] void child_failed(int report) {
   const int error = errno;
   while (::write(report, &error, sizeof error) < 0 && errno == EINTR) {
@@ -171,15 +170,15 @@ bool drain(int fd, LineSplitter& lines) {
 [[noreturn]] void exec_child(const char* program, char* const* argv, char* const* envp,
                              const char* working_dir, int output, int report, pid_t parent) {
   const auto fail = [report] { child_failed(report); };
-  // Le lecteur meurt (plantage, kill -9, session fermée) : l'enfant reçoit SIGKILL (A05-01). Le
-  // signal suit le thread qui a forké ; run_process l'y garde jusqu'à la fin de l'enfant. Un
-  // lecteur déjà mort avant prctl : l'enfant a changé de parent et s'arrête de lui-même.
+  // The player dies (crash, kill -9, session closed): the child receives SIGKILL. The signal follows the
+  // thread that forked; run_process keeps it there until the child ends. A player already dead before prctl:
+  // the child has changed parent and stops by itself.
   if (::prctl(PR_SET_PDEATHSIG, SIGKILL) != 0) fail();
   if (::getppid() != parent) ::_exit(127);
   if (::setpgid(0, 0) != 0) fail();
-  // C34-01 : la hausse de priorité du thread qui lance (nice négatif, celle du thread principal) ne passe pas
-  // à trtexec ni à curl, qui travaillent pour le fond. Comme sous Windows, où un enfant part en priorité
-  // normale : jamais au-dessus du nice 0. getpriority ne peut échouer sur soi-même ; -1 est un nice valable.
+  // The raised priority of the launching thread (negative nice, that of the main thread) does not pass to
+  // trtexec or curl, which work in the background. As under Windows, where a child starts at normal priority:
+  // never above nice 0. getpriority cannot fail on itself; -1 is a valid nice.
   if (::getpriority(PRIO_PROCESS, 0) < 0) ::setpriority(PRIO_PROCESS, 0, 0);
   struct sigaction fallback{};
   fallback.sa_handler = SIG_DFL;
@@ -191,13 +190,13 @@ bool drain(int fd, LineSplitter& lines) {
   if (working_dir != nullptr && ::chdir(working_dir) != 0) fail();
   const int null = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
   if (null < 0 || (null != STDIN_FILENO && ::dup2(null, STDIN_FILENO) < 0)) fail();
-  if (null == STDIN_FILENO) ::fcntl(STDIN_FILENO, F_SETFD, 0);  // gardé à l'exec
+  if (null == STDIN_FILENO) ::fcntl(STDIN_FILENO, F_SETFD, 0);  // kept across exec
   if (::dup2(output, STDOUT_FILENO) < 0 || ::dup2(output, STDERR_FILENO) < 0) fail();
   ::execve(program, argv, envp);
   child_failed(report);
 }
 
-// Lance l'enfant ; rend son pid, ou l'errno de fork ou d'exec (comme posix_spawn).
+// Launches the child; returns its pid, or the errno of fork or exec (like posix_spawn).
 std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char* const* argv,
                                       char* const* envp, const std::filesystem::path& working_dir,
                                       int output) {
@@ -206,17 +205,17 @@ std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char
   const Fd report_read(above_stdio(report[0]));
   Fd report_write(above_stdio(report[1]));
   const pid_t parent = ::getpid();
-  // vfork et non fork : le lecteur porte un contexte CUDA, Vulkan et plusieurs Gio d'adresses, dont fork
-  // copierait les tables de pages (fautes copie-sur-écriture du thread de rendu jusqu'à l'exec, ENOMEM sous
-  // vm.overcommit_memory=2). L'enfant ne fait que des appels système sûrs puis execve ou _exit (exec_child ne
-  // rend jamais la main), ce qui est ce que vfork permet ; le parent reprend à l'exec (B05-08).
-  const pid_t pid = ::vfork();  // NOLINT(bugprone-unsafe-functions) : choix expliqué ci-dessus
+  // vfork and not fork: the player carries a CUDA context, a Vulkan one and several GiB of address space,
+  // whose page tables fork would copy (copy-on-write faults on the render thread until exec, ENOMEM under
+  // vm.overcommit_memory=2). The child only makes safe system calls then execve or _exit (exec_child never
+  // returns), which is what vfork allows; the parent resumes at exec.
+  const pid_t pid = ::vfork();  // NOLINT(bugprone-unsafe-functions): choice explained above
   if (pid < 0) return std::unexpected(errno);
   if (pid == 0)
     exec_child(program.c_str(), argv, envp, working_dir.empty() ? nullptr : working_dir.c_str(), output,
                report_write.get(), parent);
   report_write.reset();
-  // exec réussi : le tube se ferme (O_CLOEXEC) et read rend 0.
+  // exec succeeded: the pipe closes (O_CLOEXEC) and read returns 0.
   int error = 0;
   ssize_t got = 0;
   do {
@@ -232,7 +231,7 @@ std::expected<pid_t, int> spawn_child(const std::filesystem::path& program, char
 }
 #endif
 
-// L'enfant de spec, sa sortie sur output : son pid, ou l'errno du lancement.
+// The child of spec, its output on output: its pid, or the launch's errno.
 std::expected<pid_t, int> spawn(const ProcessSpec& spec, char* const* argv, int output) {
   char** const envp = inherited_environment();
 #ifdef __linux__
@@ -268,7 +267,7 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
   const auto spawned = spawn(spec, argv.data(), pipe->write.get());
   if (!spawned) return spawn_failure(spec.program, spawned.error());
   const pid_t pid = *spawned;
-  pipe->write.reset();  // seul l'enfant écrit : sa fin ferme le tube
+  pipe->write.reset();  // only the child writes: its end closes the pipe
 
   LineSplitter lines(on_line);
   std::optional<ExitKind> killed;
@@ -285,11 +284,11 @@ std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const L
         killed ? 0 : static_cast<int>(std::clamp(left, milliseconds::zero(), kPollSlice).count());
     pollfd ready{.fd = pipe->read.get(), .events = POLLIN, .revents = 0};
     if (!eof && ::poll(&ready, 1, slice) > 0) eof = drain(pipe->read.get(), lines);
-    if (eof && !killed) ::poll(nullptr, 0, slice);  // l'enfant vit sans sortie : simple attente
+    if (eof && !killed) ::poll(nullptr, 0, slice);  // the child lives without output: plain wait
     const pid_t waited = ::waitpid(pid, &status, killed ? 0 : WNOHANG);
     if (waited == pid) break;
     if (waited < 0 && errno != EINTR) {
-      status = -1;  // SIGCHLD ignoré par l'hôte : l'enfant a été récolté sans nous
+      status = -1;  // SIGCHLD ignored by the host: the child was reaped without us
       break;
     }
   }

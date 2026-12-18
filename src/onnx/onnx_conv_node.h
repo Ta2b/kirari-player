@@ -1,7 +1,7 @@
-// Les formes d'opérateurs ONNX que relisent les lecteurs natifs (GMFlow, GMFSS) avant de prendre des poids :
-// la convolution carrée et ses attributs (ONNX Conv et ConvTranspose, opset 11 et suivants), la somme d'un
-// résiduel, et le PReLU à une pente tel que l'exporte torch.onnx, décomposé en
-// Sub(Relu(x), Mul(pente, Relu(Neg(x)))).
+// The ONNX operator shapes the native readers (GMFlow, GMFSS) check before taking weights: the square
+// convolution and its attributes (ONNX Conv and ConvTranspose, opset 11 and later), the sum of a residual,
+// and the single-slope PReLU as torch.onnx exports it, decomposed into Sub(Relu(x), Mul(slope,
+// Relu(Neg(x)))).
 #pragma once
 
 #include <optional>
@@ -13,21 +13,22 @@
 
 namespace kirari::onnx {
 
-// La convolution node (Conv, ou ConvTranspose) est-elle carrée kernel × kernel, de pas stride et de bord pad
-// sur les quatre côtés, sans groupes, dilatation, auto_pad ni (transposée) output_padding ou output_shape ?
-// Rien : oui ; sinon l'attribut en cause.
+// Is convolution node (Conv, or ConvTranspose) square kernel × kernel, with stride stride and edge pad on all
+// four sides, without groups, dilation, auto_pad or (transposed) output_padding or output_shape? Nothing:
+// yes; otherwise the attribute at fault.
 const char* onnx_conv_problem(const lower::onnx::Node& node, int kernel, int stride, int pad);
 
-// Les nœuds op qui lisent le poids weight : chacun prend (x, weight, bias) et écrit un tenseur. Vide si un
-// lecteur du poids est autre chose.
+// The op nodes that read weight weight: each takes (x, weight, bias) and writes a tensor. Empty if a reader
+// of the weight is something else.
 std::vector<const lower::onnx::Node*> onnx_convs_of(const OnnxView& view, std::string_view weight,
                                                     std::string_view bias, std::string_view op);
 
-// La somme (Add) qui lit la sortie out d'une convolution et le résiduel skip, dans un ordre ou l'autre, seule
-// lectrice de out ; sinon nulle.
+// The sum (Add) that reads a convolution's output out and the residual skip, in either order, the only reader
+// of out; otherwise null.
 const lower::onnx::Node* onnx_sum_of(const OnnxView& view, std::string_view out, std::string_view skip);
 
-// Le PReLU qui écrit tensor : sa pente et le tenseur qu'il lit ; rien si tensor vient d'autre chose.
+// The PReLU that writes tensor: its slope and the tensor it reads; nothing if tensor comes from something
+// else.
 struct OnnxPrelu {
   float slope = 0.0F;
   std::string_view input;

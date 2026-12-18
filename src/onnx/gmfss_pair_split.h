@@ -1,6 +1,6 @@
-// La paire de GMFSS Fortuna Union pour les noyaux natifs CUDA (docs/interpolation.md) : un manifeste
-// (« .gmfsspair ») qui fixe la taille de la fusion et celle du mouvement, et nomme la paire FP16 dont les
-// noyaux lisent les poids, avec sa taille et son SHA-256.
+// GMFSS Fortuna Union's pair for the native CUDA kernels (docs/interpolation.md): a manifest (".gmfsspair")
+// that sets the fusion's size and the motion's, and names the FP16 pair whose weights the kernels read, with
+// its size and SHA-256.
 #pragma once
 
 #include <cstdint>
@@ -14,41 +14,41 @@
 
 namespace kirari::onnx {
 
-// Les flots de GMFlow que lisent les noyaux : niveau 1/2/3, puis le sens inverse.
+// The GMFlow flows the kernels read: level 1/2/3, then the reverse direction.
 inline constexpr int kGmfssPairFlows = 6;
 
-// Le manifeste (« .gmfsspair ») que le backend lit : la taille de la fusion et la paire FP16 dont on lit les
-// poids, dans le dossier du manifeste, avec sa taille et son SHA-256.
+// The manifest (".gmfsspair") the backend reads: the fusion's size and the FP16 pair whose weights are read,
+// in the manifest's folder, with its size and SHA-256.
 inline constexpr std::string_view kGmfssPairExtension = ".gmfsspair";
 
 struct GmfssPairManifest {
   int height = 0;
   int width = 0;
-  // La taille où GMFlow estime le mouvement en CUDA direct (mouvement en 720p) ; 0 : celle de la fusion.
+  // The size at which GMFlow estimates the motion in direct CUDA (motion at 720p); 0: the fusion's.
   int motion_height = 0;
   int motion_width = 0;
-  std::vector<std::string> pieces;  // la paire des poids, seule
+  std::vector<std::string> pieces;  // the weights' pair, alone
   std::vector<std::uint64_t> sizes;
   std::vector<std::string> digests;
 };
 
 std::string format_gmfss_pair_manifest(const GmfssPairManifest& manifest);
-// Refus : FieldOutOfRange (champ absent ou inconnu, autre version, taille hors des multiples de 32, autre
-// nombre de morceaux).
+// Refused: FieldOutOfRange (absent or unknown field, another version, size not a multiple of 32, another
+// number of pieces).
 std::expected<GmfssPairManifest, Refusal> parse_gmfss_pair_manifest(std::string_view text);
-// Le manifeste du fichier path, lu puis analysé. Refus : FileUnreadable, ceux de parse_gmfss_pair_manifest.
+// The manifest of file path, read then parsed. Refused: FileUnreadable, those of parse_gmfss_pair_manifest.
 std::expected<GmfssPairManifest, Refusal> load_gmfss_pair_manifest(const std::filesystem::path& path);
 
 bool is_gmfss_pair_manifest(const std::filesystem::path& path);
 
-// Version de la dérivation : elle entre dans le nom des fichiers. « natif1 » ajoutait un « flot » que
-// TensorRT construisait ; ses fichiers s'effacent à la dérivation suivante.
+// Version of the derivation: it goes into the file names. "natif1" added a "flow" that TensorRT built; its
+// files are erased at the next derivation.
 inline constexpr std::string_view kGmfssPairDerivation = "natif2";
 
-// Le manifeste de la paire pair (FP16), écrit à côté d'elle : l'appelant passe la copie dérivée de son
-// dossier de dérivés (static_gmfss), jamais la paire installée. Un manifeste déjà là et intact est gardé.
-// Rend son chemin. motion_height × motion_width (0 : la fusion) entre dans le manifeste et dans son nom.
-// Refus : ShapeInvalid (taille), ModelUnreadable, FileUnwritable.
+// The manifest of pair pair (FP16), written next to it: the caller passes the copy derived into its derived
+// folder (static_gmfss), never the installed pair. A manifest already there and intact is kept. Returns its
+// path. motion_height × motion_width (0: the fusion) goes into the manifest and into its name. Refused:
+// ShapeInvalid (size), ModelUnreadable, FileUnwritable.
 std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::filesystem::path& pair, int height,
                                                                 int width, int motion_height = 0,
                                                                 int motion_width = 0);

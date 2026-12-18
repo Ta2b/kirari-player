@@ -1,4 +1,4 @@
-// Les deux projections 128 → 128 de FeatureFlowAttention, partagées par les deux échelles de GMFlow.
+// The two 128 → 128 projections of FeatureFlowAttention, shared by GMFlow's two scales.
 #pragma once
 
 #include <vector>
@@ -6,7 +6,7 @@
 namespace kirari::onnx {
 
 struct GmflowProjection {
-  std::vector<float> weights;  // [sortie][entrée], biais en float
+  std::vector<float> weights;  // [output][input], bias in float
   std::vector<float> bias;
 
   bool operator==(const GmflowProjection&) const = default;

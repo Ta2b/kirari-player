@@ -1,6 +1,6 @@
-// Numéros de champ d'onnx.proto (ONNX 1.19.1) : ModelProto.graph = 7 ; GraphProto.node = 1,
-// GraphProto.output = 12 ; NodeProto.input = 1, .output = 2, .op_type = 4 ; ValueInfoProto.name = 1, .type =
-// 2 ; TypeProto.tensor_type = 1 ; TypeProto.Tensor.elem_type = 1.
+// Field numbers of onnx.proto (ONNX 1.19.1): ModelProto.graph = 7; GraphProto.node = 1, GraphProto.output =
+// 12; NodeProto.input = 1, .output = 2, .op_type = 4; ValueInfoProto.name = 1, .type = 2;
+// TypeProto.tensor_type = 1; TypeProto.Tensor.elem_type = 1.
 #include "onnx/onnx_outputs.h"
 
 #include <algorithm>
@@ -36,7 +36,7 @@ Bytes as_bytes(std::string_view text) {
   return {reinterpret_cast<const std::byte*>(text.data()), text.size()};
 }
 
-// ValueInfoProto { name ; type { tensor_type { elem_type } } } : la forme est laissée à TensorRT.
+// ValueInfoProto { name; type { tensor_type { elem_type } } }: the shape is left to TensorRT.
 std::vector<std::byte> value_info(const OnnxOutput& output) {
   std::vector<std::byte> tensor;
   put_varint(tensor, (1U << 3U) | 0U);
@@ -110,7 +110,7 @@ std::expected<std::vector<std::byte>, Refusal> with_outputs(std::span<const std:
   auto graph = onnx_graph_field(model);
   if (!graph) return std::unexpected(std::move(graph.error()));
 
-  // Le graphe sans ses sorties, puis les nouvelles, à la fin (l'ordre des champs est libre).
+  // The graph without its outputs, then the new ones, at the end (the field order is free).
   std::vector<std::byte> new_graph;
   new_graph.reserve(graph->size() + 256);
   Fields graph_fields(*graph);
@@ -120,7 +120,7 @@ std::expected<std::vector<std::byte>, Refusal> with_outputs(std::span<const std:
   }
   for (const OnnxOutput& output : outputs) put_delimited(new_graph, kGraphOutput, value_info(output));
 
-  // Le modèle avec ce graphe à la place de l'ancien, le reste tel quel et dans le même ordre.
+  // The model with this graph in place of the old one, the rest as is and in the same order.
   std::vector<std::byte> out;
   out.reserve(model.size() + 256);
   Fields model_fields(model);

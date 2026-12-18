@@ -1,5 +1,5 @@
-// Les quatre chaînes de convolutions de l'IFNet d'origine de Fortuna Union. Le modèle dérivé (gmfss_ifnet)
-// garde les warps, le flot accumulé et les masques ; les morceaux s'arrêtent avant le PixelShuffle.
+// The four convolution chains of Fortuna Union's original IFNet. The derived model (gmfss_ifnet) keeps the
+// warps, the accumulated flow and the masks; the pieces stop before the PixelShuffle.
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -25,7 +25,7 @@ struct BlockShape {
 
 constexpr std::array<BlockShape, 4> kShapes{
     {{8, 7, 96, 192}, {4, 12, 64, 128}, {2, 12, 48, 96}, {1, 12, 32, 64}}};
-constexpr int kTailChannels = 24;  // PixelShuffle ×2 : quatre canaux de flot et deux de masque
+constexpr int kTailChannels = 24;  // ×2 PixelShuffle: four flow channels and two mask channels
 constexpr std::size_t kLayers = 11;
 
 std::unexpected<Refusal> unsupported(std::string detail) {
@@ -82,8 +82,8 @@ bool entry_matches(const OnnxView& view, const ir::Node& first, const std::strin
          view.scalar(scale_flow->inputs[1]) == static_cast<float>(shape.reduce);
 }
 
-// Les deux formes de PixelShuffle : [N,C/4,2,2,H,W] puis [N,C/4,2H,2W]. Les Gather
-// lisent la forme de la transposée et les petits sous-graphes ne font que Div par 4 ou Mul par 2.
+// The two shapes of PixelShuffle: [N,C/4,2,2,H,W] then [N,C/4,2H,2W]. The Gathers read the transposed
+// convolution's shape and the small subgraphs only Div by 4 or Mul by 2.
 bool shape_dim(const OnnxView& view, std::string_view expr, std::string_view tensor, std::int64_t axis) {
   const auto* gather = view.made_by(expr, "Gather");
   if (!ordinary(gather, 2) || !int_attribute(*gather, "axis", 0) || view.integer(gather->inputs[1]) != axis)
@@ -211,7 +211,7 @@ std::expected<std::vector<RifeNativeLayer>, Refusal> read_block(std::span<const 
 
 std::expected<GmfssIfnetBlocks, Refusal> gmfss_ifnet_blocks(std::span<const std::byte> ifnet, int height,
                                                             int width) {
-  // Deux convolutions de pas 2 après une réduction par 8 : il faut une grille multiple de 32.
+  // Two stride-2 convolutions after a reduction by 8: a grid that is a multiple of 32 is needed.
   if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "IFNet natif : dimensions multiples de 32 attendues");
   auto model = ir::read_onnx(ifnet);

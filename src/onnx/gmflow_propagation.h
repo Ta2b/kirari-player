@@ -9,8 +9,8 @@
 
 namespace kirari::onnx {
 
-// Lit les constantes du MatMul + Add dans la paire ONNX et vérifie leur partage entre échelles.
-// Au huitième k se projette à partir de q, au quart depuis les caractéristiques, comme q.
+// Reads the constants of the MatMul + Add in the ONNX pair and checks that they are shared between scales. At
+// the eighth k is projected from q, at the quarter from the features, like q.
 std::expected<GmflowPropagation, Refusal> gmflow_propagation(std::span<const std::byte> pair);
 
 }  // namespace kirari::onnx

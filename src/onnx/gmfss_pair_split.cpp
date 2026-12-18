@@ -19,7 +19,7 @@ namespace {
 
 constexpr std::string_view kHeader = "kirari-gmfss-pair";
 
-// Le mouvement réduit tient dans la fusion, en multiples de 32 ; 0 × 0 : pas de réduction.
+// The reduced motion fits in the fusion, in multiples of 32; 0 × 0: no reduction.
 bool motion_valid(const GmfssPairManifest& m) {
   if (m.motion_height == 0 && m.motion_width == 0) return true;
   return m.motion_height >= 32 && m.motion_width >= 32 && m.motion_height % 32 == 0 &&
@@ -31,7 +31,7 @@ struct Seen {
   bool size = false;
 };
 
-// Une ligne « clé reste » du manifeste ; rien : lue.
+// A "key rest" line of the manifest; nothing: read.
 std::optional<std::string> read_field(std::string_view key, std::string_view rest,
                                       GmfssPairManifest& manifest, Seen& seen) {
   if (key == kHeader) {
@@ -110,7 +110,7 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
       std::format("{}-{}-{}x{}{}-{}", stem, kGmfssPairDerivation, height, width, motion, sha->substr(0, 16));
   std::filesystem::path manifest_path = dir / core::path_from_utf8(name + std::string(kGmfssPairExtension));
   const std::string weights_name = core::to_utf8(pair.filename());
-  // La première dérivation ajoutait un « flot » que TensorRT construisait : ses fichiers s'en vont.
+  // The first derivation added a "flow" that TensorRT built: its files go away.
   std::error_code error;
   for (std::filesystem::directory_iterator it(dir, error), last; !error && it != last; it.increment(error)) {
     if (core::to_utf8(it->path().filename()).starts_with(stem + "-natif1-")) {
