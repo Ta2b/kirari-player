@@ -17,12 +17,12 @@ PairFacts moving(std::uint32_t factor) {
 
 }  // namespace
 
-TEST_CASE("RIFE : tourne sur une paire qui bouge", "[app][rife]") {
+TEST_CASE("RIFE: runs on a moving pair", "[app][rife]") {
   CHECK(rife_runs(moving(4)));
   CHECK(rife_runs(moving(2)));
 }
 
-TEST_CASE("RIFE : b sort seul sur coupe, dessin tenu, trou, nouvelle époque ou ×1", "[app][rife]") {
+TEST_CASE("RIFE: b comes out alone on a cut, held drawing, gap, new epoch or ×1", "[app][rife]") {
   PairFacts cut = moving(4);
   cut.scores->scene_score = kernels::kSceneCutThreshold + 0.01;
   CHECK_FALSE(rife_runs(cut));
@@ -49,8 +49,7 @@ TEST_CASE("RIFE : b sort seul sur coupe, dessin tenu, trou, nouvelle époque ou 
   CHECK_FALSE(rife_runs(moving(kMaxRifeFactor + 1)));
 }
 
-TEST_CASE("RIFE : poses_copy, a tient jusqu'à 1/2 puis b paraît, seulement après un dessin tenu",
-          "[app][rife]") {
+TEST_CASE("RIFE: poses_copy, a holds until 1/2 then b appears, only after a held drawing", "[app][rife]") {
   CHECK(poses_copy(true, true, 0.25F) == PoseCopy::Before);
   CHECK(poses_copy(true, true, 0.49F) == PoseCopy::Before);
   CHECK(poses_copy(true, true, 0.5F) == PoseCopy::After);
@@ -63,7 +62,7 @@ TEST_CASE("RIFE : poses_copy, a tient jusqu'à 1/2 puis b paraît, seulement apr
 
 namespace kirari::app::play {
 
-TEST_CASE("RIFE : une coupe si les plans ou la mesure la voient (P3.31)", "[app][rife]") {
+TEST_CASE("RIFE: a cut if the shots or the measurement see it (P3.31)", "[app][rife]") {
   PairFacts measured_cut = moving(4);
   measured_cut.scores->scene_score = kernels::kSceneCutThreshold + 0.01;
   measured_cut.known_cut = false;  // a hard cut the pre-analysis missed: RIFE sees it
@@ -84,7 +83,7 @@ TEST_CASE("RIFE : une coupe si les plans ou la mesure la voient (P3.31)", "[app]
 
 namespace kirari::app::play {
 
-TEST_CASE("RIFE : le score de coupe est rapporté à la zone hors bandes noires (P3.32)", "[app][rife]") {
+TEST_CASE("RIFE: the cut score is relative to the area outside black bars (P3.32)", "[app][rife]") {
   PairFacts scope = moving(4);
   scope.scores->scene_score = 0.10;  // a cut in 2.39:1: diluted by the bars (×0.74)
   CHECK_FALSE(pair_cut(scope));
@@ -92,7 +91,7 @@ TEST_CASE("RIFE : le score de coupe est rapporté à la zone hors bandes noires 
   CHECK(pair_cut(scope));
 }
 
-TEST_CASE("RIFE : le plancher des plans se compare au score rapporté et ne défait pas une coupe mesurée",
+TEST_CASE("RIFE: the shots floor compares with the relative score and does not undo a measured cut",
           "[app][rife]") {
   // In 2.39:1, a cut known from the shots at 0.07 raw is worth 0.095 outside the bars: above the floor.
   PairFacts scope = moving(4);
@@ -111,7 +110,7 @@ TEST_CASE("RIFE : le plancher des plans se compare au score rapporté et ne déf
 }
 
 TEST_CASE(
-    "RIFE : dans un plan continu selon les plans, une rafale de coupes mesurées n'en garde que la première",
+    "RIFE: within a continuous shot according to the shots, a burst of measured cuts keeps only the first",
     "[app][rife]") {
   // A session's log: "plans : plan, RIFE : coupe" from 0.12 to 0.23 on nearly every pair.
   CutBurst burst;
@@ -136,7 +135,7 @@ TEST_CASE(
   CHECK(pair_at(0.16));
 }
 
-TEST_CASE("RIFE : la rafale ne touche ni les coupes des plans ni les paires sans plans", "[app][rife]") {
+TEST_CASE("RIFE: the burst touches neither the shots' cuts nor pairs without shots", "[app][rife]") {
   PairFacts known = moving(4);
   known.known_cut = true;
   known.scores->scene_score = 0.15;
@@ -153,7 +152,7 @@ TEST_CASE("RIFE : la rafale ne touche ni les coupes des plans ni les paires sans
   CHECK(rife_runs(calm));
 }
 
-TEST_CASE("RIFE : CutBurst, strictement avant et au plus kCutBurstUs", "[app][rife]") {
+TEST_CASE("RIFE: CutBurst, strictly before and at most kCutBurstUs", "[app][rife]") {
   CutBurst burst;
   CHECK_FALSE(burst.after_cut(0));
   burst.note(1'000, false);
@@ -169,7 +168,7 @@ TEST_CASE("RIFE : CutBurst, strictement avant et au plus kCutBurstUs", "[app][ri
 
 namespace kirari::app::play {
 
-TEST_CASE("RIFE : sur une paire forte, le milieu sert les instants qu'il prolonge de moins que le seuil",
+TEST_CASE("RIFE: on a strong pair, the middle serves the instants it extends by less than the threshold",
           "[app][rife][strong_middle]") {
   constexpr float kSingle = 15.0F;
   // 30 px: at t = 1/3 the extended middle moves 10 px, served; at t = 1/6, 20 px, RIFE runs again.

@@ -30,7 +30,7 @@ void write(const fs::path& file, const std::string& text) {
 
 }  // namespace
 
-TEST_CASE("Rapport : un chemin hors du dossier personnel ne garde que le nom du fichier", "[app][report]") {
+TEST_CASE("Report: a path outside the home folder keeps only the file name", "[app][report]") {
   const std::string text =
       "lecture de /run/media/ta2b/Données SSD/Anime/Série/ep01.mkv\n"
       "épisode suivant : D:\\Torrents\\[Groupe] Série\\ep02.mkv\n"
@@ -46,12 +46,12 @@ TEST_CASE("Rapport : un chemin hors du dossier personnel ne garde que le nom du 
         "partage …/ep05.mkv\n");
 }
 
-TEST_CASE("Rapport : ce qui n'est pas un dossier reste lisible", "[app][report]") {
+TEST_CASE("Report: what is not a folder stays readable", "[app][report]") {
   const std::string text = "débit 10 /s, ratio 16/9, https://github.com/Ta2b/x, SPAN/RIFE, a / b\n";
   CHECK(sanitize_report_paths(text, "") == text);
 }
 
-TEST_CASE("Rapport : aucun nom d'utilisateur ne survit au nettoyage", "[app][report]") {
+TEST_CASE("Report: no user name survives the cleaning", "[app][report]") {
   const std::string out = sanitize_report_paths(
       "ouverture C:\\Users\\Jean Dupont\\Videos\\a.mkv puis /home/ta2b/.local/share/kirari/b.onnx",
       "/home/ta2b");
@@ -60,8 +60,7 @@ TEST_CASE("Rapport : aucun nom d'utilisateur ne survit au nettoyage", "[app][rep
   CHECK(out.find("a.mkv") != std::string::npos);
 }
 
-TEST_CASE("Rapport : accolades, flèches, file:// et dossier personnel nu ne laissent pas le nom",
-          "[app][report]") {
+TEST_CASE("Report: braces, arrows, file:// and a bare home folder do not leave the name", "[app][report]") {
   CHECK(sanitize_report_paths("x {/home/tatoub/Videos/a.mkv}", "").find("tatoub") == std::string::npos);
   CHECK(sanitize_report_paths("→/home/tatoub/x/y.mkv", "").find("tatoub") == std::string::npos);
   CHECK(sanitize_report_paths("dossier : /home/tatoub", "").find("tatoub") == std::string::npos);
@@ -70,7 +69,7 @@ TEST_CASE("Rapport : accolades, flèches, file:// et dossier personnel nu ne lai
   CHECK(sanitize_report_paths("lecture de /home/tatoub/Videos/a.mkv", "").find("a.mkv") != std::string::npos);
 }
 
-TEST_CASE("Rapport : les faits sont gardés dans l'ordre, un même nom remplace sa valeur", "[app][report]") {
+TEST_CASE("Report: facts are kept in order, a same name replaces its value", "[app][report]") {
   clear_report_facts();
   note_report_fact("Carte", "RTX 4070");
   note_report_fact("Pilote", "580.82");
@@ -82,7 +81,7 @@ TEST_CASE("Rapport : les faits sont gardés dans l'ordre, un même nom remplace 
   clear_report_facts();
 }
 
-TEST_CASE("Rapport : en-tête de faits, séance d'avant, minidump et bornes", "[app][report]") {
+TEST_CASE("Report: facts header, previous session, minidump and bounds", "[app][report]") {
   ReportParts parts;
   parts.facts = {{"kirari", "0.10.3"}, {"Système", "Arch Linux"}, {"Préréglage", "Auto"}};
   parts.previous_log = "démarrage\nPLANTAGE segfault\n";
@@ -115,7 +114,7 @@ TEST_CASE("Rapport : en-tête de faits, séance d'avant, minidump et bornes", "[
   CHECK(small.find("start of the log omitted") != std::string::npos);
 }
 
-TEST_CASE("Rapport : la fin d'un journal commence à une ligne entière", "[app][report]") {
+TEST_CASE("Report: the tail of a log starts at a whole line", "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-tail");
   write(dir / "kirari.log", "aaaa\nbbbb\ncccc\n");
   CHECK(read_tail(dir / "kirari.log", 100) == "aaaa\nbbbb\ncccc\n");
@@ -127,7 +126,7 @@ TEST_CASE("Rapport : la fin d'un journal commence à une ligne entière", "[app]
 }
 
 #ifndef _WIN32
-TEST_CASE("Rapport : la marque d'un autre lecteur vivant n'est ni un plantage ni retirée (C19-09)",
+TEST_CASE("Report: the mark of another live player is neither a crash nor removed (C19-09)",
           "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-other");
   write(dir / "session.open", "1\n");  // PID 1: always alive
@@ -144,8 +143,7 @@ TEST_CASE("Rapport : la marque d'un autre lecteur vivant n'est ni un plantage ni
 }
 #endif
 
-TEST_CASE("Rapport : séance ouverte, retrouvée au lancement suivant seulement si elle ne s'est pas fermée",
-          "[app][report]") {
+TEST_CASE("Report: open session, found at the next launch only if it did not close", "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-session");
   CHECK_FALSE(begin_session(dir));
   CHECK_FALSE(previous_session_crashed());
@@ -160,7 +158,7 @@ TEST_CASE("Rapport : séance ouverte, retrouvée au lancement suivant seulement 
   end_session();
 }
 
-TEST_CASE("Rapport : le rapport complet joint la séance d'avant quand elle a planté", "[app][report]") {
+TEST_CASE("Report: the full report attaches the previous session when it crashed", "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-full");
   write(dir / "kirari.log", "séance neuve\n");
   write(dir / "kirari.log.1", "lecture de /run/media/u/d/ep.mkv\nsegfault dans nvinfer\n");
@@ -185,7 +183,7 @@ TEST_CASE("Rapport : le rapport complet joint la séance d'avant quand elle a pl
   clear_report_facts();
 }
 
-TEST_CASE("Rapport : le refus d'une construction est tenu en une ligne", "[app][report]") {
+TEST_CASE("Report: a build refusal is held on one line", "[app][report]") {
   clear_report_facts();
   note_build_failure("OutOfMemory", "mémoire vidéo insuffisante");
   const auto facts = report_facts();
@@ -197,7 +195,7 @@ TEST_CASE("Rapport : le refus d'une construction est tenu en une ligne", "[app][
   clear_report_facts();
 }
 
-TEST_CASE("Rapport : après une relance voulue, la séance qui a perdu le GPU est jointe (B39-01)",
+TEST_CASE("Report: after a wanted restart, the session that lost the GPU is attached (B39-01)",
           "[app][report]") {
   const fs::path dir = fresh_dir("kirari-report-relaunched");
   write(dir / "kirari.log", "séance neuve\n");
@@ -219,7 +217,7 @@ TEST_CASE("Rapport : après une relance voulue, la séance qui a perdu le GPU es
 #ifdef __linux__
 // The executable's build-id goes with the report, to resolve a raw stack with the release's symbols (the
 // shipped binary is stripped). CMakeLists.txt asks the linker for --build-id.
-TEST_CASE("Rapport : le build-id de l'exécutable se lit, en hexadécimal", "[app][report]") {
+TEST_CASE("Report: the executable's build-id is read, in hexadecimal", "[app][report]") {
   const std::string id = build_id_description();
   REQUIRE(id.size() >= 16);
   CHECK(std::ranges::all_of(id, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }));
@@ -227,7 +225,7 @@ TEST_CASE("Rapport : le build-id de l'exécutable se lit, en hexadécimal", "[ap
 #endif
 
 // A refusal from a previous engine does not stay in the report when the next engine has none.
-TEST_CASE("le fait « Moteurs refusés » disparaît quand le moteur suivant n'a rien refusé",
+TEST_CASE("the \"Refused engines\" fact disappears when the next engine refused nothing",
           "[problem_report]") {
   clear_report_facts();
   note_engine_facts("a", "x : refusé");
@@ -242,7 +240,7 @@ TEST_CASE("le fait « Moteurs refusés » disparaît quand le moteur suivant n'a
 }
 
 // An old minidump unrelated to the previous session is not named.
-TEST_CASE("le rapport nomme le minidump seulement après une séance plantée", "[problem_report]") {
+TEST_CASE("the report names the minidump only after a crashed session", "[problem_report]") {
   const fs::path dir = fresh_dir("kirari-report-dump-test");
   write(dir / "kirari.log", "ligne\n");
   fs::create_directories(dir / "crashes");
@@ -258,7 +256,7 @@ TEST_CASE("le rapport nomme le minidump seulement après une séance plantée", 
 }
 
 // The trial options turned on can be read in the report; everything at the default leaves nothing.
-TEST_CASE("les réglages changés sont listés, les défauts non", "[problem_report]") {
+TEST_CASE("changed settings are listed, defaults are not", "[problem_report]") {
   CHECK(settings_changes_text(PlaySettings{}) == "(none)");
   PlaySettings s;
   s.cubic_warp = false;

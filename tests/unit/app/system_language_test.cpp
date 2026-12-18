@@ -9,7 +9,7 @@
 
 #include "app/play/settings/settings.h"
 
-TEST_CASE("langue du système : KDE Plasma la range dans plasma-localerc, sinon dans kdeglobals",
+TEST_CASE("system language: KDE Plasma keeps it in plasma-localerc, otherwise in kdeglobals",
           "[app][language]") {
   using kirari::app::play::kde_locales;
   const std::string plasma = "[Formats]\nLANG=en_US.UTF-8\n\n[Translations]\nLANGUAGE=fr:en_US\n";
@@ -21,7 +21,7 @@ TEST_CASE("langue du système : KDE Plasma la range dans plasma-localerc, sinon 
   CHECK(kde_locales("", "").empty());
 }
 
-TEST_CASE("mouvement réduit du bureau : KDE et GTK", "[app][language]") {
+TEST_CASE("desktop reduced motion: KDE and GTK", "[app][language]") {
   using kirari::app::play::reduced_motion_in;
   CHECK(reduced_motion_in("[KDE]\nAnimationDurationFactor=0\n", ""));
   CHECK_FALSE(reduced_motion_in("[KDE]\nAnimationDurationFactor=0.5\n", ""));
@@ -30,7 +30,7 @@ TEST_CASE("mouvement réduit du bureau : KDE et GTK", "[app][language]") {
   CHECK_FALSE(reduced_motion_in("", ""));
 }
 
-TEST_CASE("langue du système : l'ordre de gettext, LANGUAGE avant LANG", "[app][language]") {
+TEST_CASE("system language: gettext's order, LANGUAGE before LANG", "[app][language]") {
   using kirari::app::play::gettext_locales;
   // Plasma set to en_US formats and fr language: LANGUAGE wins.
   CHECK(gettext_locales("fr:en_US", "", "", "en_US.UTF-8") ==
@@ -43,7 +43,7 @@ TEST_CASE("langue du système : l'ordre de gettext, LANGUAGE avant LANG", "[app]
   CHECK(gettext_locales("fr", "", "", "").empty());
 }
 
-TEST_CASE("langue du système : la première que les menus proposent, l'anglais sinon", "[app][language]") {
+TEST_CASE("system language: the first one the menus offer, English otherwise", "[app][language]") {
   using kirari::app::play::pick_menu_language;
   CHECK(pick_menu_language(std::vector<std::string>{"fr_FR.UTF-8"}) == "fre");
   CHECK(pick_menu_language(std::vector<std::string>{"C", "de-DE"}) == "ger");
@@ -55,8 +55,7 @@ TEST_CASE("langue du système : la première que les menus proposent, l'anglais 
   CHECK(pick_menu_language(std::vector<std::string>{}) == "eng");
 }
 
-TEST_CASE("langues par défaut : la version originale sous-titrée dans la langue du système",
-          "[app][language]") {
+TEST_CASE("default languages: original version subtitled in the system language", "[app][language]") {
   using namespace kirari::app::play;
   using Presets = std::vector<kirari::media::LanguagePreset>;
   set_system_language("fre");
@@ -80,7 +79,7 @@ TEST_CASE("langues par défaut : la version originale sous-titrée dans la langu
   CHECK_FALSE(version_from_name("vf"));
 }
 
-TEST_CASE("langue de l'interface : « system » suit celle du système, l'anglais sans elle (A19-03)",
+TEST_CASE("interface language: \"system\" follows the system's, English without it (A19-03)",
           "[app][language]") {
   using namespace kirari::app::play;
   // The default stays "system" in play.toml: it follows the system at each launch, instead of freezing the

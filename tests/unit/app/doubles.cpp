@@ -9,7 +9,7 @@ namespace kirari::app::play::test {
 bool FakeStages::flush(std::uint32_t epoch) {
   if (refuse_flushes > 0) {
     --refuse_flushes;
-    log.push_back(std::format("flush {} refusé", epoch));
+    log.push_back(std::format("flush {} refused", epoch));
     return false;
   }
   log.push_back(std::format("flush {}", epoch));
@@ -17,14 +17,14 @@ bool FakeStages::flush(std::uint32_t epoch) {
 }
 
 bool FakeStages::seek(const cmd::Seek& seek) {
-  log.push_back(std::format("seek {}{}", seek.target_us, seek.exact ? "" : " rapide"));
+  log.push_back(std::format("seek {}{}", seek.target_us, seek.exact ? "" : " fast"));
   return true;
 }
 
 bool FakeStages::play(std::uint32_t epoch, std::int64_t media_us) {
   if (refuse_clock > 0) {
     --refuse_clock;
-    log.push_back(std::format("play {} {} refusé", epoch, media_us));
+    log.push_back(std::format("play {} {} refused", epoch, media_us));
     return false;
   }
   log.push_back(std::format("play {} {}", epoch, media_us));
@@ -34,7 +34,7 @@ bool FakeStages::play(std::uint32_t epoch, std::int64_t media_us) {
 bool FakeStages::pause() {
   if (refuse_clock > 0) {
     --refuse_clock;
-    log.emplace_back("pause refusée");
+    log.emplace_back("pause refused");
     return false;
   }
   log.emplace_back("pause");
@@ -50,7 +50,7 @@ bool FakeStages::audio(const Command& command) {
   if (const auto* volume = std::get_if<cmd::SetVolume>(&command)) {
     log.push_back(std::format("volume {:.2f}", volume->gain));
   } else if (const auto* delay = std::get_if<cmd::SetAudioDelay>(&command)) {
-    log.push_back(std::format("délai audio {}", delay->delay_us));
+    log.push_back(std::format("audio delay {}", delay->delay_us));
   }
   return true;
 }

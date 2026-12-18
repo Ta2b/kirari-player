@@ -25,8 +25,7 @@ std::vector<CandidateTrial> search(Holds holds, int start_height, bool try_finer
 
 }  // namespace
 
-TEST_CASE("C07-03 : une carte qui tient le plus haut palier essaie les modèles de Qualité",
-          "[calibration-machine]") {
+TEST_CASE("C07-03: a card that holds the highest step tries the Quality models", "[machine_calibration]") {
   using C = ChainCandidate;
   const C finer{.span = true, .rife = true, .height = 1080, .finer = true};
   // An RTX 3080 estimated as Normal (720p) holds everything: SPAN alone goes up to 1080, SPAN + RIFE holds at
@@ -50,8 +49,8 @@ TEST_CASE("C07-03 : une carte qui tient le plus haut palier essaie les modèles 
   CHECK(finer_models(true) != calibration_models(Tier::Normal, true));
 }
 
-TEST_CASE("C07-03 : la recommandation aux modèles de Qualité se relit et l'Auto les suit",
-          "[calibration-machine]") {
+TEST_CASE("C07-03: the recommendation of the Quality models reads back and Auto follows it",
+          "[machine_calibration]") {
   using C = ChainCandidate;
   const C finer{.span = true, .rife = true, .height = 1080, .finer = true};
   MachineCalibration c{.chosen = finer,
@@ -82,7 +81,7 @@ TEST_CASE("C07-03 : la recommandation aux modèles de Qualité se relit et l'Aut
   CHECK_FALSE(old->chosen.finer);
 }
 
-TEST_CASE("C07-05 : le rejeu de justesse compte les pertes par image visée", "[calibration-machine]") {
+TEST_CASE("C07-05: the accuracy replay counts the losses per targeted frame", "[machine_calibration]") {
   // Holds, with 0.3% of target frames lost (more than half of the 0.5% allowed): replayed.
   CandidateTrial close{.chain = {.span = true, .rife = true, .height = 720},
                        .holds = true,
@@ -114,7 +113,7 @@ TEST_CASE("C07-05 : le rejeu de justesse compte les pertes par image visée", "[
   CHECK(played == 2);
 }
 
-TEST_CASE("les goûts de l'assistant bornent la recherche (CalibrationWish)", "[calibration-machine]") {
+TEST_CASE("the wizard's preferences bound the search (CalibrationWish)", "[machine_calibration]") {
   using C = ChainCandidate;
   const auto search_wished = [](const CalibrationWish& wish) {
     std::vector<CandidateTrial> tried;

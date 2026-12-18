@@ -22,7 +22,7 @@ std::size_t group_of(std::wstring_view file) {
 
 }  // namespace
 
-TEST_CASE("Polices de Windows : le coréen et le chinois ont leur police de repli (A24-23)", "[app][ui]") {
+TEST_CASE("Windows fonts: Korean and Chinese have their fallback font (A24-23)", "[app][ui]") {
   // The desktop font first, and the only one without which the search gives up.
   CHECK(group_of(L"segoeui.ttf") == 0);
   CHECK(kWindowsFonts[0].required);
@@ -42,8 +42,7 @@ TEST_CASE("Polices de Windows : le coréen et le chinois ont leur police de repl
   for (const WindowsFontGroup& group : kWindowsFonts) CHECK(group.files[0] != nullptr);
 }
 
-TEST_CASE("ui_scale : un grand écran laissé à 100 % hors Windows s'agrandit, un choix l'emporte",
-          "[app][ui]") {
+TEST_CASE("ui_scale: a large display left at 100% outside Windows is enlarged, a choice wins", "[app][ui]") {
   // Fedora 42's 2560×1440 screen under GNOME at 100%: 125%, as Windows offers.
   CHECK(ui_scale(0, 1.0F, 1440, false) == 1.25F);
   CHECK(ui_scale(0, 1.0F, 2160, false) == 1.5F);

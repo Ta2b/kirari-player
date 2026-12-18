@@ -27,7 +27,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("Instance unique : un second lancement passe sa vidéo au premier, qui la reçoit comme glissée",
+TEST_CASE("Single instance: a second launch passes its video to the first, which receives it as dropped",
           "[app][instance]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-test";
@@ -55,9 +55,8 @@ TEST_CASE("Instance unique : un second lancement passe sa vidéo au premier, qui
   CHECK_FALSE(shares_instance(scripted));
 }
 
-TEST_CASE(
-    "Instance unique : le jeton d'activation suit les fichiers, lisible par un lecteur plus ancien (C34-15)",
-    "[app][instance]") {
+TEST_CASE("Single instance: the activation token follows the files, readable by an older player (C34-15)",
+          "[app][instance]") {
   const std::string message = instance_message({"/a.mkv", "/b.mkv"}, "jeton-42");
   CHECK(instance_message_files(message) == std::vector<std::string>{"/a.mkv", "/b.mkv"});
   CHECK(instance_message_token(message) == "jeton-42");
@@ -78,7 +77,7 @@ TEST_CASE(
   SDL_Quit();
 }
 
-TEST_CASE("Instance unique : un message de plus de 64 fichiers garde tous ses chemins jusqu'à leur lecture",
+TEST_CASE("Single instance: a message of more than 64 files keeps all its paths until they are read",
           "[app][instance]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
@@ -96,9 +95,8 @@ TEST_CASE("Instance unique : un message de plus de 64 fichiers garde tous ses ch
   SDL_Quit();
 }
 
-TEST_CASE(
-    "Instance unique : deux messages de 40 fichiers reçus avant la lecture de la file gardent leurs chemins",
-    "[app][instance]") {
+TEST_CASE("Single instance: two messages of 40 files received before the queue is read keep their paths",
+          "[app][instance]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
   std::vector<std::string> files;
@@ -119,7 +117,7 @@ TEST_CASE(
   SDL_Quit();
 }
 
-TEST_CASE("Instance unique : deux lancements simultanés, un seul prend la place (A19-13)",
+TEST_CASE("Single instance: two simultaneous launches, only one takes the place (A19-13)",
           "[app][instance]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-race";
@@ -140,7 +138,7 @@ TEST_CASE("Instance unique : deux lancements simultanés, un seul prend la place
 }
 
 #ifndef _WIN32
-TEST_CASE("Instance unique : un socket resté d'un lecteur arrêté net est repris (A19-13)",
+TEST_CASE("Single instance: a socket left by a player stopped dead is taken over (A19-13)",
           "[app][instance]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-stale";
   std::filesystem::remove_all(dir);
@@ -166,7 +164,7 @@ TEST_CASE("Instance unique : un socket resté d'un lecteur arrêté net est repr
 }
 #endif
 
-TEST_CASE("C31-03 : un lecteur relancé ne passe pas sa vidéo à l'ancien qui tient encore le canal",
+TEST_CASE("C31-03: a relaunched player does not pass its video to the old one that still holds the channel",
           "[app][instance]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-takeover";

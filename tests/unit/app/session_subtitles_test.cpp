@@ -39,14 +39,14 @@ struct Rig {
 
 }  // namespace
 
-TEST_CASE("Montée des dialogues : la part de la hauteur que prend la barre", "[app][session]") {
+TEST_CASE("Dialogue raise: the share of the height the bar takes", "[app][session]") {
   CHECK(line_lift(0, 1080) == 0.0F);
   CHECK(line_lift(190, 0) == 0.0F);
   CHECK(line_lift(108, 1080) == Catch::Approx(0.1F));
   CHECK(line_lift(900, 1080) == subs::kMaxLineLift);  // never more than half
 }
 
-TEST_CASE("Sous-titres : la fenêtre change de taille, l'image à l'écran redemande les siens (A24-20)",
+TEST_CASE("Subtitles: the window changes size, the frame on screen requests its own again (A24-20)",
           "[app][session]") {
   FrenchUi french;
   Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
@@ -66,7 +66,7 @@ TEST_CASE("Sous-titres : la fenêtre change de taille, l'image à l'écran redem
   CHECK(rig.stages.requests.size() == before + 1);
 }
 
-TEST_CASE("Sous-titres : la barre paraît, libass monte les dialogues ; elle part, ils redescendent (A24-19)",
+TEST_CASE("Subtitles: the bar appears, libass raises the dialogue; it leaves, they go back down (A24-19)",
           "[app][session]") {
   FrenchUi french;
   Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
@@ -92,8 +92,7 @@ TEST_CASE("Sous-titres : la barre paraît, libass monte les dialogues ; elle par
 // screen is still the one from before the seek; the bar that appears (the arrow shows it) asked again for its
 // subtitles at the past epoch. subs drops a past-epoch request without answering: each one stayed counted,
 // and after kMaxSubtitleRequests no request went out any more.
-TEST_CASE("Sous-titres : la barre qui bouge pendant la préroulée d'un saut ne bloque pas les demandes",
-          "[app][session]") {
+TEST_CASE("Subtitles: the bar moving during a jump's preroll does not block requests", "[app][session]") {
   FrenchUi french;
   Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
   rig.show_first();
@@ -107,7 +106,7 @@ TEST_CASE("Sous-titres : la barre qui bouge pendant la préroulée d'un saut ne 
   for (int bottom = 20; bottom <= 120; bottom += 20)
     rig.tick(UiFrame{.draw = drawn, .changed = true, .bottom = bottom});
   for (std::size_t i = sought; i < rig.stages.requests.size(); ++i) {
-    INFO("demande " << rig.stages.requests[i].pts_us);
+    INFO("request " << rig.stages.requests[i].pts_us);
     CHECK(rig.stages.requests[i].epoch == 1);  // a request from before the seek would stay unanswered
   }
 

@@ -10,7 +10,7 @@
 using kirari::app::play::FrameStats;
 using kirari::app::play::Tally;
 
-TEST_CASE("Tally : centiles d'une lecture entière, au seau près", "[app][stats]") {
+TEST_CASE("Tally: percentiles of a whole playback, to the bucket", "[app][stats]") {
   Tally tally;
   CHECK(tally.percentile(95) == 0);
   for (int i = 1; i <= 1000; ++i) tally.add(std::int64_t{i} * 100);  // 0.1 ms to 100 ms
@@ -24,7 +24,7 @@ TEST_CASE("Tally : centiles d'une lecture entière, au seau près", "[app][stats
   CHECK(tally.mean() == Catch::Approx(50'050.0));
 }
 
-TEST_CASE("Tally : les valeurs hors échelle restent bornées par les extrêmes", "[app][stats]") {
+TEST_CASE("Tally: out-of-scale values stay bounded by the extremes", "[app][stats]") {
   Tally tally;
   tally.add(-5);
   tally.add(5'000'000);
@@ -34,7 +34,7 @@ TEST_CASE("Tally : les valeurs hors échelle restent bornées par les extrêmes"
   CHECK(tally.percentile(100) == 5'000'000);
 }
 
-TEST_CASE("FrameStats : le retard p95 du banc voit le début de la lecture", "[app][stats]") {
+TEST_CASE("FrameStats: the bench's p95 delay sees the start of playback", "[app][stats]") {
   // A stuttering first half (one delay in four at 60 ms), then 240 calm frames: the sliding window forgets
   // it, the total does not.
   FrameStats stats;

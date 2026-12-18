@@ -58,7 +58,7 @@ int tiled_core(SpanTiles& t, const TileFacts& facts, TilePlan* out = nullptr) {
 
 }  // namespace
 
-TEST_CASE("Tuiles qui bougent : masques du moteur", "[app][tiles]") {
+TEST_CASE("Moving tiles: the engine's masks", "[app][tiles]") {
   // The reach in tiles and the dilation: a tile in the middle gives 3 × 9 tiles, one in the corner 2 × 5.
   REQUIRE(kGrid.reach_cols == 1);
   REQUIRE(kGrid.reach_rows == 4);
@@ -87,7 +87,7 @@ TEST_CASE("Tuiles qui bougent : masques du moteur", "[app][tiles]") {
   CHECK(full[64] == 0);
 }
 
-TEST_CASE("Tuiles qui bougent : décision sur l'écart des blocs", "[app][tiles]") {
+TEST_CASE("Moving tiles: decision on the blocks' deviation", "[app][tiles]") {
   SpanTiles t;
   t.set_grid(kGrid);
   REQUIRE(t.active());
@@ -196,7 +196,7 @@ TEST_CASE("Tuiles qui bougent : décision sur l'écart des blocs", "[app][tiles]
   CHECK(core_at(p, 3, 19) == 1);
 }
 
-TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") {
+TEST_CASE("Moving tiles: age limit, refusals and summary", "[app][tiles]") {
   Blocks blocks;
   // The first frame has no pair: without a measurement, whole; the next one takes the measurement's geometry
   // (all sums are zero) and goes through tiles.
@@ -259,8 +259,7 @@ TEST_CASE("Tuiles qui bougent : limite d'âge, refus et bilan", "[app][tiles]") 
 // A changed band moving down the frame, each tile recomputed before kMaxAge, and the region never too wide:
 // only the kFullEvery rule makes a frame whole. --span-tiles-check checks the first frame by tiles, then one
 // in kCheckEvery.
-TEST_CASE("Tuiles qui bougent : une image entière toutes les kFullEvery, le contrôle une sur kCheckEvery",
-          "[app][tiles]") {
+TEST_CASE("Moving tiles: a whole frame every kFullEvery, the check one in kCheckEvery", "[app][tiles]") {
   Blocks blocks;
   SpanTiles t;
   t.set_grid(kGrid);
@@ -290,7 +289,7 @@ TEST_CASE("Tuiles qui bougent : une image entière toutes les kFullEvery, le con
                        "0.004 level at most"));
 }
 
-TEST_CASE("Tuiles qui bougent : dans la reprise du lot A", "[app][tiles]") {
+TEST_CASE("Moving tiles: within batch A's reuse", "[app][tiles]") {
   Blocks blocks;
   SpanReuse r;
   r.tiles.set_grid(kGrid);

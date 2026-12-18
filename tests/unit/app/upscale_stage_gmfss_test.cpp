@@ -53,7 +53,7 @@ struct HeldClock final : MasterClock {
 
 }  // namespace
 
-TEST_CASE("Étage gpu : GMFSS seul, la fusion à chaque instant, la paire une fois", "[app][stage][gmfss]") {
+TEST_CASE("gpu stage: GMFSS alone, the fusion at each instant, the pair once", "[app][stage][gmfss]") {
   Rig rig;
   GmfssEngines gmfss;
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
@@ -81,7 +81,7 @@ TEST_CASE("Étage gpu : GMFSS seul, la fusion à chaque instant, la paire une fo
     CHECK(splats[i] == (i % 2 == 0 ? 1.0F / 3.0F : 2.0F / 3.0F));
 }
 
-TEST_CASE("Étage gpu : GMFSS seul n'anticipe pas derrière l'horloge et reprend à la demande",
+TEST_CASE("gpu stage: GMFSS alone does not anticipate behind the clock and resumes on demand",
           "[app][stage][gmfss]") {
   const bool relock = GENERATE(false, true);
   // At the second value, the right source (160 ms) stays in the future, but the middle (140 ms) would be late
@@ -139,7 +139,7 @@ TEST_CASE("Étage gpu : GMFSS seul n'anticipe pas derrière l'horloge et reprend
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("Étage gpu : GMFSS seul en Instantané attend le verdict avant de lancer la fusion",
+TEST_CASE("gpu stage: GMFSS alone in Instant waits for the verdict before starting the fusion",
           "[app][stage][gmfss][free]") {
   using namespace std::chrono_literals;
   const bool expires = GENERATE(false, true);
@@ -173,7 +173,7 @@ TEST_CASE("Étage gpu : GMFSS seul en Instantané attend le verdict avant de lan
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("Étage gpu : GMFSS en Instantané reprend à la demande après une grille sans intermédiaire",
+TEST_CASE("gpu stage: GMFSS in Instant resumes on demand after a grid without intermediates",
           "[app][stage][gmfss][free]") {
   Rig rig;
   HeldClock clock;
@@ -203,8 +203,7 @@ TEST_CASE("Étage gpu : GMFSS en Instantané reprend à la demande après une gr
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("Étage gpu : GMFSS reprend les trois banques de B sans recopier leurs caractéristiques",
-          "[app][stage][gmfss]") {
+TEST_CASE("gpu stage: GMFSS reuses B's three banks without copying their features", "[app][stage][gmfss]") {
   const bool seek = GENERATE(false, true);
   Rig rig;
   GmfssEngines gmfss;
@@ -225,8 +224,8 @@ TEST_CASE("Étage gpu : GMFSS reprend les trois banques de B sans recopier leurs
 
   for (int level = 1; level <= 3; ++level) {
     const char* prefix = level == 1 ? "feature" : "source";
-    const auto a = rig.backend.targets(std::format("paire GMFSS {}0_{}", prefix, level));
-    const auto b = rig.backend.targets(std::format("paire GMFSS {}1_{}", prefix, level));
+    const auto a = rig.backend.targets(std::format("GMFSS pair {}0_{}", prefix, level));
+    const auto b = rig.backend.targets(std::format("GMFSS pair {}1_{}", prefix, level));
     REQUIRE(a.size() == (seek ? 6 : 4));
     REQUIRE(a.size() == b.size());
     CHECK(rig.backend.targets(std::format("splat GMFSS source {}", level)) == a);
@@ -244,7 +243,7 @@ TEST_CASE("Étage gpu : GMFSS reprend les trois banques de B sans recopier leurs
   }
 }
 
-TEST_CASE("Étage gpu : GMFSS refusé sans ses graphes, ou seul à côté de RIFE", "[app][stage][gmfss]") {
+TEST_CASE("gpu stage: GMFSS refused without its graphs, or alone next to RIFE", "[app][stage][gmfss]") {
   Rig rig;
   GmfssEngines gmfss;
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1});

@@ -22,30 +22,30 @@ std::string dialogue_text(const std::string& script) {
 
 }  // namespace
 
-TEST_CASE("OSD : script ASS", "[app][osd]") {
+TEST_CASE("OSD: ASS script", "[app][osd]") {
   using kirari::app::play::osd_script;
   constexpr kirari::app::play::OutputSize kSize{.width = 1920, .height = 1080};
 
-  SECTION("une coupure entre chaque ligne, même vide") {
+  SECTION("a break between each line, even empty") {
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"a", "b"}, kSize)) == "a\\Nb");
     // Found by tests/fuzz: the leading empty line disappeared.
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"", "titre"}, kSize)) == "\\Ntitre");
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"a", "", ""}, kSize)) == "a\\N\\N");
     CHECK(dialogue_text(osd_script(std::vector<std::string>{}, kSize)).empty());
   }
-  SECTION("balises, échappements et fins de ligne neutralisés") {
+  SECTION("tags, escapes and line endings neutralized") {
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"{\\b1}x\\N\r\ny"}, kSize)) == "(∖b1)x∖Ny");
   }
-  SECTION("un chemin Windows garde sa forme, sans saut de ligne sur « \\new » (B24-12)") {
+  SECTION("a Windows path keeps its form, without a line break on \"\\new\" (B24-12)") {
     CHECK(dialogue_text(osd_script(std::vector<std::string>{"C:\\Videos\\new\\a.mkv"}, kSize)) ==
           "C:∖Videos∖new∖a.mkv");
   }
-  SECTION("les lignes longues se coupent à la largeur de la fenêtre (WrapStyle 0)") {
+  SECTION("long lines wrap at the window's width (WrapStyle 0)") {
     CHECK(osd_script(std::vector<std::string>{"a"}, kSize).contains("WrapStyle: 0"));
   }
 }
 
-TEST_CASE("C24-08 : un texte qui change à chaque image ne se re-rend que toutes les 250 ms", "[app][osd]") {
+TEST_CASE("C24-08: a text that changes on every frame is only re-rendered every 250 ms", "[app][osd]") {
   CHECK(kirari::app::play::osd_refresh_due(false, true, false, 0));            // first text: at once
   CHECK(kirari::app::play::osd_refresh_due(true, false, false, 0));            // it disappears: at once
   CHECK(kirari::app::play::osd_refresh_due(true, true, true, 0));              // another size: at once

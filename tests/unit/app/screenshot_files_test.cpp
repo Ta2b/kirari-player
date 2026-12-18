@@ -15,14 +15,15 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Capture : un nom sûr partout, l'instant lisible", "[app][screenshot]") {
+TEST_CASE("Screenshot: a name safe everywhere, the instant readable", "[app][screenshot]") {
   CHECK(file_name_safe(R"(Re:Zero? "Kara" <1/2>)") == "Re_Zero_ _Kara_ _1_2_");
   CHECK(file_name_safe(" . ") == "Kirari");
   CHECK(screenshot_clock(723'250'000) == "12-03.250");
   CHECK(screenshot_clock(3'723'250'000) == "1-02-03.250");
 }
 
-TEST_CASE("Capture : rangée par série, sans écraser une capture du même instant", "[app][screenshot]") {
+TEST_CASE("Screenshot: filed by series, without overwriting a screenshot of the same instant",
+          "[app][screenshot]") {
   const std::filesystem::path pictures = kirari::test::scratch_root() / "kirari-screenshot-test";
   const std::filesystem::path folder = pictures / "Kirari";  // the default screenshots folder
   std::filesystem::remove_all(pictures);

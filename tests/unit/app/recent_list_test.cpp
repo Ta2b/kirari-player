@@ -7,7 +7,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("le titre d'une vidéo perd ses étiquettes d'équipe et de format", "[recent]") {
+TEST_CASE("a video's title loses its team and format tags", "[recent]") {
   CHECK(recent_title("/a/[SubsPlease] Frieren - 12 (1080p) [ABCD1234].mkv") == "Frieren - 12");
   CHECK(recent_title("/a/Show_Name_-_03.mkv") == "Show Name - 03");
   CHECK(recent_title("/a/Show.Name.S01E02.mkv") == "Show Name S01E02");
@@ -17,7 +17,7 @@ TEST_CASE("le titre d'une vidéo perd ses étiquettes d'équipe et de format", "
   CHECK(recent_title("/a/[Only tags].mkv") == "[Only tags]");
 }
 
-TEST_CASE("une ligne dit le temps qui reste, ou la position sans durée", "[recent]") {
+TEST_CASE("a line states the remaining time, or the position without a duration", "[recent]") {
   i18n::set_language(i18n::Language::English);
   const std::vector<RecentVideo> videos{
       {.file = "/a/b.mkv", .position_us = 600'000'000, .duration_us = 1'440'000'000},

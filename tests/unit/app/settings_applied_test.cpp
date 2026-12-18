@@ -15,7 +15,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("Les essais se relisent et se rechargent", "[app][settings]") {
+TEST_CASE("Trials are read back and reloaded", "[app][settings]") {
   const PlaySettings started;
   CHECK(started.experimental.sharp1_winograd);
   PlaySettings wanted = started;
@@ -28,7 +28,7 @@ TEST_CASE("Les essais se relisent et se rechargent", "[app][settings]") {
   CHECK(reparsed->experimental == wanted.experimental);
 }
 
-TEST_CASE("Un ancien play.toml avec GMFlow rapide se relit, la clé ignorée", "[app][settings]") {
+TEST_CASE("An old play.toml with fast GMFlow reads back, the key ignored", "[app][settings]") {
   // Fast GMFlow became the default: the box and the experimental.gmflow_fast key were removed.
   const auto legacy = parse_settings(R"toml(version = 2
 [experimental]
@@ -40,7 +40,7 @@ sharp1_winograd = false
   CHECK(format_settings(*legacy).find("gmflow_fast") == std::string::npos);
 }
 
-TEST_CASE("Un ancien play.toml avec la queue composée de GMFSS se relit, la clé ignorée", "[app][settings]") {
+TEST_CASE("An old play.toml with GMFSS's composite tail reads back, the key ignored", "[app][settings]") {
   // Nothing set GMFSS's composed tail any more: the experimental.gmfss_folded_tail box is removed.
   const auto legacy = parse_settings(R"toml(version = 2
 [experimental]
@@ -52,7 +52,7 @@ sharp1_winograd = false
   CHECK(format_settings(*legacy).find("gmfss_folded_tail") == std::string::npos);
 }
 
-TEST_CASE("Les anciens réglages NVOF ne peuvent plus activer la carte ni les calques", "[app][settings]") {
+TEST_CASE("The old NVOF settings can no longer enable the map or the overlays", "[app][settings]") {
   const auto legacy = parse_settings(R"toml(
 [interpolation]
 layers = true
@@ -76,7 +76,7 @@ effect_glow = true
 
 // Each setting the menu changes is applied live, or announced by "Apply" (the reopening): never neither,
 // otherwise it is lost when the panel closes.
-TEST_CASE("Réglages du menu : « Restaurer les traits », la carte et les moteurs fusionnés ne se perdent pas",
+TEST_CASE("Menu settings: \"Restore features\", the map and the fused engines are not lost",
           "[app][settings]") {
   PlaySettings running;
   running.rife_factor = 0;
@@ -111,8 +111,7 @@ TEST_CASE("Réglages du menu : « Restaurer les traits », la carte et les moteu
 
 // Motion estimation at 720p changes the size at which RIFE measures motion: "Apply" reopens playback and says
 // so (it did not appear, and the setting was lost).
-TEST_CASE("Réglages du menu : le mouvement estimé en 720p rouvre la lecture",
-          "[app][settings][motion_720p]") {
+TEST_CASE("Menu settings: motion estimated in 720p reopens playback", "[app][settings][motion_720p]") {
   PlaySettings running;
   running.rife_factor = 3;
   running.rife_auto = false;
@@ -123,7 +122,7 @@ TEST_CASE("Réglages du menu : le mouvement estimé en 720p rouvre la lecture",
   CHECK_FALSE(change.reason.empty());
 }
 
-TEST_CASE("Réglages du menu : le mouvement en 720p recharge aussi DistilDRBA", "[app][settings]") {
+TEST_CASE("Menu settings: motion in 720p also reloads DistilDRBA", "[app][settings]") {
   PlaySettings running;
   running.motion_engine = MotionEngine::DistilDrba;
   running.rife_factor = 3;
@@ -133,8 +132,7 @@ TEST_CASE("Réglages du menu : le mouvement en 720p recharge aussi DistilDRBA", 
 }
 
 // `--rife` cuts auto mode for playback; play.toml keeps the file's auto mode.
-TEST_CASE("Accueil : ×2 fixe choisi à la place de l'Auto ×3, RIFE non chargé, est appliqué",
-          "[app][settings]") {
+TEST_CASE("Home: fixed ×2 chosen instead of Auto ×3, RIFE not loaded, is applied", "[app][settings]") {
   const PlaySettings running;  // default play.toml: Auto, ×3
   PlaySettings draft = running;
   draft.rife_auto = false;
@@ -152,7 +150,7 @@ TEST_CASE("Accueil : ×2 fixe choisi à la place de l'Auto ×3, RIFE non chargé
   CHECK(change_between(off, on, false).cost == ChangeCost::Reopen);
 }
 
-TEST_CASE("L'option --rife n'enregistre pas la coupure du mode auto", "[app][settings]") {
+TEST_CASE("The --rife option does not save the auto mode's cut", "[app][settings]") {
   PlaySettings from_file;
   from_file.rife_auto = true;
   from_file.rife_factor = 4;
@@ -175,7 +173,7 @@ namespace {
 // Each setting the menu changes comes out of live_part (applied, therefore saved) or of change_between
 // ("Apply" reopens it); none is lost when the panel closes. The exceptions are stated: what the menu does not
 // change itself.
-TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]") {
+TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
   PlaySettings base;
   base.rife_factor = 3;
   base.rife_auto = false;
@@ -256,9 +254,8 @@ TEST_CASE("Chaque réglage du menu est appliqué ou annoncé", "[app][settings]"
 }
 
 // A setting of a stage that is off reloads nothing: it must go live instead of being lost.
-TEST_CASE(
-    "Réglages d'un étage éteint : les traits naturels, la taille de la stabilisation, DistilDRBA fusionné",
-    "[app][settings]") {
+TEST_CASE("Settings of a turned-off stage: natural features, the stabilization size, fused DistilDRBA",
+          "[app][settings]") {
   PlaySettings base;
   base.rife_factor = 3;
   base.rife_auto = false;
@@ -286,7 +283,7 @@ TEST_CASE(
 
 // "Smooth held drawings": reloads the chain with RIFE (the stage reads five frames ahead), goes live without
 // interpolation, wins over kept poses, and --smooth-drawings is not saved.
-TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'option de séance ne s'écrit pas",
+TEST_CASE("Settings: \"Smooth held drawings\" reopens playback, the session option is not written",
           "[app][settings][smooth]") {
   PlaySettings running;
   running.rife_factor = 3;
@@ -334,8 +331,9 @@ TEST_CASE("Réglages : « Lisser les dessins tenus » rouvre la lecture, l'optio
   CHECK(settings_to_save(started, from_file, started, PlayOptions{}).smooth_drawings);
 }
 
-TEST_CASE("Option --no-emitters : coupe les éclats pour la lecture, sans écraser le réglage du fichier",
-          "[app][settings]") {
+TEST_CASE(
+    "The --no-emitters option: cuts the highlights for playback, without overwriting the file's setting",
+    "[app][settings]") {
   PlaySettings from_file;
   from_file.grade_values.emitters = true;  // on in the file
   PlayOptions options;
@@ -353,7 +351,7 @@ TEST_CASE("Option --no-emitters : coupe les éclats pour la lecture, sans écras
   CHECK_FALSE(settings_to_save(off, from_file, off, PlayOptions{}).grade_values.emitters);
 }
 
-TEST_CASE("Écriture refusée : save_settings le dit au lieu de se taire", "[app][settings]") {
+TEST_CASE("Refused write: save_settings says so instead of staying silent", "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-settings-refused";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -364,7 +362,7 @@ TEST_CASE("Écriture refusée : save_settings le dit au lieu de se taire", "[app
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Un dossier de captures absurde est refusé à l'écriture (A22-09)", "[app][settings]") {
+TEST_CASE("An absurd screenshots folder is refused at write (A22-09)", "[app][settings]") {
   PlaySettings s;
   s.screenshot_dir = std::string(kMaxFolderBytes + 1, 'x');
   CHECK_FALSE(validate(s));
@@ -376,7 +374,7 @@ TEST_CASE("Un dossier de captures absurde est refusé à l'écriture (A22-09)", 
 
 // "Speed over precision" (speed_before_precision): ticked by default and without the key; unticked, it is
 // written.
-TEST_CASE("play.toml : « Vitesse avant précision », absente du fichier", "[app][settings]") {
+TEST_CASE("play.toml: \"Speed over precision\", absent from the file", "[app][settings]") {
   CHECK(PlaySettings{}.fast_precision);
   const auto old = parse_settings("version = 2\n[video]\ngpu = \"Une carte\"\n");
   REQUIRE(old);
@@ -397,7 +395,7 @@ namespace kirari::app::play {
 
 // DistilDRBA's native tail is no longer a trial. A v2 play.toml that turned it off reads back without a
 // refusal, its other trials intact.
-TEST_CASE("play.toml v2 d'avant la sortie de TensorRT : drba_native_tail est ignoré", "[app][settings]") {
+TEST_CASE("play.toml v2 from before TensorRT's removal: drba_native_tail is ignored", "[app][settings]") {
   const auto old =
       parse_settings("version = 2\n[experimental]\ndrba_native_tail = false\nsharp1_winograd = false\n");
   REQUIRE(old);
@@ -407,7 +405,7 @@ TEST_CASE("play.toml v2 d'avant la sortie de TensorRT : drba_native_tail est ign
 
 // The flow-based pose instant is no longer a fallback. A v2 play.toml that turned it off reads back without a
 // refusal, its other trials intact, and the key is not rewritten.
-TEST_CASE("play.toml v2 d'avant la décision Q8 : pose_field est ignoré", "[app][settings]") {
+TEST_CASE("play.toml v2 from before decision Q8: pose_field is ignored", "[app][settings]") {
   const auto old =
       parse_settings("version = 2\n[experimental]\npose_field = false\nsharp1_winograd = false\n");
   REQUIRE(old);
@@ -415,7 +413,7 @@ TEST_CASE("play.toml v2 d'avant la décision Q8 : pose_field est ignoré", "[app
   CHECK(format_settings(*old).find("pose_field") == std::string::npos);
 }
 
-TEST_CASE("play.toml : le verdict des noyaux CUDA, allumé par défaut, se garde éteint", "[app][settings]") {
+TEST_CASE("play.toml: the CUDA kernels verdict, on by default, is kept off", "[app][settings]") {
   const auto fresh = parse_settings("version = 2\n");
   REQUIRE(fresh);
   CHECK(fresh->kernel_check);
@@ -427,7 +425,7 @@ TEST_CASE("play.toml : le verdict des noyaux CUDA, allumé par défaut, se garde
   CHECK_FALSE(again->kernel_check);
 }
 
-TEST_CASE("Sans vidéo ouverte, l'agrandissement et l'interpolation passent sans recharger ni relancer",
+TEST_CASE("Without an open video, upscaling and interpolation pass without reloading or relaunching",
           "[app][settings]") {
   PlaySettings running;
   running.upscale = false;

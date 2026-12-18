@@ -10,7 +10,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("une apparition amortie, qui repart d'où elle en était", "[motion]") {
+TEST_CASE("a damped appearance, which resumes from where it was", "[motion]") {
   set_reduced_motion(false);
   Appear appear(100);
   CHECK(appear.amount(0) == 0.0F);
@@ -33,7 +33,7 @@ TEST_CASE("une apparition amortie, qui repart d'où elle en était", "[motion]")
   CHECK(appear.amount(3000) == 0.0F);
 }
 
-TEST_CASE("« Réduire les animations » : tout est instantané", "[motion]") {
+TEST_CASE("Motion, \"Reduce animations\": everything is instant", "[motion]") {
   set_reduced_motion(true);
   Appear appear(100);
   appear.follow(true, 0);
@@ -44,7 +44,7 @@ TEST_CASE("« Réduire les animations » : tout est instantané", "[motion]") {
   set_reduced_motion(false);
 }
 
-TEST_CASE("un bouton de la barre : survol sans dépassement, tours qui s'ajoutent", "[motion]") {
+TEST_CASE("a bar button: hover without overshoot, turns that add up", "[motion]") {
   set_reduced_motion(false);
   ButtonMotions buttons;
   ButtonMotion& entering = buttons.follow(7, true, false, false, 0.0F, 0);

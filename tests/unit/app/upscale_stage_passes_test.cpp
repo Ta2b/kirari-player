@@ -37,9 +37,8 @@ struct JumpClock final : MasterClock {
 
 }  // namespace
 
-TEST_CASE(
-    "Étage gpu : RIFE mouvement sans poses, un instant hors du milieu, une seule passe par paire (B09-01)",
-    "[app][stage]") {
+TEST_CASE("gpu stage: RIFE motion without poses, an instant off the middle, a single pass per pair (B09-01)",
+          "[app][stage]") {
   Rig rig;
   rig.live->set_keep_poses(false);
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 2});
@@ -57,7 +56,7 @@ TEST_CASE(
 
 // The encoding kept by the fused RIFE: the stage tells the engine about another instant of the same frames
 // (next_times_only) and the following pair (next_pair_follows), never across a cut or a skipped pair.
-TEST_CASE("Étage gpu : RIFE ×3, l'encodage repris aux instants suivants et à la paire qui suit",
+TEST_CASE("gpu stage: RIFE ×3, the encoding reused at the next instants and at the following pair",
           "[app][stage]") {
   const int lanes = GENERATE(1, 3);  // one or two input buffers in turn
   Rig rig;
@@ -66,13 +65,13 @@ TEST_CASE("Étage gpu : RIFE ×3, l'encodage repris aux instants suivants et à 
   rig.feed(1, 4);  // three pairs, two instants each
   REQUIRE(rig.collect(10));
   rig.stage.reset();
-  INFO(lanes << " voie(s)");
+  INFO(lanes << " lane(s)");
   CHECK(rig.backend.count("engine rife") == 6);
   CHECK(rig.rife.times_only() == 3);  // the second instant of each pair
   CHECK(rig.rife.follows() == 2);     // the first instant of (2,3) and of (3,4)
 }
 
-TEST_CASE("Étage gpu : RIFE ×2, l'encodage de B repris pour A, oublié à la coupe", "[app][stage]") {
+TEST_CASE("gpu stage: RIFE ×2, B's encoding reused for A, forgotten at the cut", "[app][stage]") {
   Rig rig;
   rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // scene cut: (3,4) without a pass
   rig.start(rig.setup(true));
@@ -90,9 +89,8 @@ TEST_CASE("Étage gpu : RIFE ×2, l'encodage de B repris pour A, oublié à la c
 // Fast, fate of late frames judged (late_fate), two frames per pair: (2, 3) is a held drawing, instant t =
 // 1/2 of pair (1, 2) must write b. It is judged Write, waits for the only slot, then becomes late during the
 // wait: Late. Source 2, still on time, must then be written; before, it came out Same and 2 was never shown.
-TEST_CASE(
-    "Étage gpu : DistilDRBA, b tenue passée en retard en attendant un slot, la source 2 s'écrit (B09-03)",
-    "[app][stage]") {
+TEST_CASE("gpu stage: DistilDRBA, held b passed late while waiting for a slot, source 2 is written (B09-03)",
+          "[app][stage]") {
   Rig rig;
   JumpClock clock;
   clock.value =
@@ -122,7 +120,7 @@ TEST_CASE(
   CHECK(shape[1] == "2");
 }
 
-TEST_CASE("Étage gpu : RIFE mouvement avec poses, la première paire d'un plan attend sa mesure (C09-04)",
+TEST_CASE("gpu stage: RIFE motion with poses, the first pair of a shot waits for its measurement (C09-04)",
           "[app][stage]") {
   // A shot that starts with strong motion: without a previous pair to decide, the first pair measures its own
   // and has RIFE at each instant, instead of the extrapolated middle (doubled outlines).
@@ -144,7 +142,7 @@ TEST_CASE("Étage gpu : RIFE mouvement avec poses, la première paire d'un plan 
   CHECK(rig.backend.count("flow_max_now") == 0);
 }
 
-TEST_CASE("Étage gpu : RIFE mouvement avec poses, le milieu d'une paire forte après un dessin tenu suit RIFE",
+TEST_CASE("gpu stage: RIFE motion with poses, the middle of a strong pair after a held drawing follows RIFE",
           "[app][stage]") {
   // A drawing on twos that moves fast: (1,2) strong, (2,3) held, (3,4) strong. Instants 1/4 and 3/4 of (3,4)
   // are RIFE at the exact instant; the middle kept the poses (b from 1/2) and the frame at 3/4 went
@@ -165,7 +163,7 @@ TEST_CASE("Étage gpu : RIFE mouvement avec poses, le milieu d'une paire forte a
 
 // Passes on arrival (upscale_early.cpp): a strong pair queues all its RIFE passes before having a slot for
 // its first frame.
-TEST_CASE("Étage gpu : RIFE mouvement fort, les passes de la paire enfilées avant son slot", "[app][stage]") {
+TEST_CASE("gpu stage: strong RIFE motion, the pair's passes queued before its slot", "[app][stage]") {
   Rig rig;
   rig.live->set_keep_poses(false);
   UpscaleSetup s = rig.setup(true, Factor{.num = 4, .den = 1}, 1);

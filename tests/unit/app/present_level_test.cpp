@@ -16,7 +16,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("présentation : table des niveaux selon ce qui est offert et demandé", "[app][present]") {
+TEST_CASE("presentation: table of levels by what is offered and requested", "[app][present]") {
   const PresentCaps none{};
   const PresentCaps wayland{.wayland_presentation = true};
   const PresentCaps wait{.present_id2 = true, .present_wait2 = true};
@@ -43,7 +43,7 @@ TEST_CASE("présentation : table des niveaux selon ce qui est offert et demandé
   CHECK(choose_present_level(wait, PresentWanted::Timing) == PresentLevel::Wait);
 }
 
-TEST_CASE("présentation : le niveau qui date passe devant celui qui sonde (A10-02)", "[app][present]") {
+TEST_CASE("presentation: the level that dates goes before the one that probes (A10-02)", "[app][present]") {
   // CachyOS, KDE Wayland, the default --present=wait: wp_presentation must open, and go before present_wait2,
   // which gives no time (without a time, no vblank grid).
   CHECK(wants_wayland(PresentWanted::Wait));
@@ -66,7 +66,7 @@ TEST_CASE("présentation : le niveau qui date passe devant celui qui sonde (A10-
   CHECK(choose_present_level(all, PresentWanted::Wait) == PresentLevel::Wayland);
 }
 
-TEST_CASE("présentation : le défaut date aussi sans wp_presentation (B10-01)", "[app][present]") {
+TEST_CASE("presentation: the default also dates without wp_presentation (B10-01)", "[app][present]") {
   // Windows 11 and X11, --present=wait (the default): present timing offered, no wp_presentation. Before, the
   // level stayed Wait, which polls without timing: no vblank grid for the whole playback.
   const PresentCaps windows{.present_id2 = true, .present_wait2 = true, .timing = true};
@@ -82,7 +82,7 @@ TEST_CASE("présentation : le défaut date aussi sans wp_presentation (B10-01)",
   CHECK(fallback_level(false, wait) == PresentLevel::Wait);
 }
 
-TEST_CASE("présentation : present timing muet retombe (A10-06)", "[app][present]") {
+TEST_CASE("presentation: silent present timing falls back (A10-06)", "[app][present]") {
   CHECK_FALSE(feedback_silent(0, 0));
   CHECK_FALSE(feedback_silent(kSilentPresents - 1, 0));
   CHECK(feedback_silent(kSilentPresents, 0));
@@ -94,7 +94,7 @@ TEST_CASE("présentation : present timing muet retombe (A10-06)", "[app][present
   CHECK_FALSE(timing_level(PresentLevel::Wayland));
 }
 
-TEST_CASE("présentation : timing ne vise pas de date, timing-absolute oui (C10-02)", "[app][present]") {
+TEST_CASE("presentation: timing aims at no date, timing-absolute does (C10-02)", "[app][present]") {
   const PresentCaps absolute{
       .present_id2 = true, .present_wait2 = true, .timing = true, .timing_absolute = true};
   // Before: --present=timing returned timing-absolute as soon as the surface offered presentAtAbsoluteTime.
@@ -108,7 +108,8 @@ TEST_CASE("présentation : timing ne vise pas de date, timing-absolute oui (C10-
   CHECK(choose_present_level(wait, PresentWanted::TimingAbsolute) == PresentLevel::Wait);
 }
 
-TEST_CASE("présentation : le repli de present timing muet est un niveau offert (C10-03)", "[app][present]") {
+TEST_CASE("presentation: the fallback of silent present timing is an offered level (C10-03)",
+          "[app][present]") {
   // Present timing without present_wait2, nor wp_presentation: the fallback said "wait" without polling
   // anything.
   const PresentCaps timing_only{.present_id2 = true, .timing = true};
@@ -119,7 +120,7 @@ TEST_CASE("présentation : le repli de present timing muet est un niveau offert 
   CHECK(fallback_level(true, timing_only) == PresentLevel::Wayland);
 }
 
-TEST_CASE("présentation : l'état de la fréquence lu par wp_presentation (C10-01)", "[app][present]") {
+TEST_CASE("presentation: the refresh state read by wp_presentation (C10-01)", "[app][present]") {
   // A period and the vsync flag: fixed refresh rate.
   CHECK(wayland_refresh_state(6'944'444, kWaylandKindVsync) == RefreshState::Fixed);
   CHECK(wayland_refresh_state(6'944'444, kWaylandKindVsync | 0x6) == RefreshState::Fixed);
@@ -130,7 +131,7 @@ TEST_CASE("présentation : l'état de la fréquence lu par wp_presentation (C10-
   CHECK(wayland_refresh_state(0, 0) == RefreshState::Unknown);
 }
 
-TEST_CASE("présentation : --present et la forme de la swapchain", "[app][present]") {
+TEST_CASE("presentation: --present and the shape of the swapchain", "[app][present]") {
   CHECK(parse_present("auto") == PresentWanted::Auto);
   CHECK(parse_present("timing") == PresentWanted::Timing);
   CHECK(parse_present("timing-absolute") == PresentWanted::TimingAbsolute);
@@ -142,7 +143,7 @@ TEST_CASE("présentation : --present et la forme de la swapchain", "[app][presen
   CHECK(name(PresentLevel::TimingAbsolute) == "timing-absolute");
 }
 
-TEST_CASE("présentation : les essais de diagnostic ajoutent une pièce à open", "[app][present]") {
+TEST_CASE("presentation: the diagnostic trials add a piece to open", "[app][present]") {
   const PresentCaps windows{.present_id2 = true, .present_wait2 = true, .timing = true};
   CHECK(parse_present("bare") == PresentWanted::Bare);
   CHECK(parse_present("poll") == PresentWanted::Poll);
@@ -157,7 +158,7 @@ TEST_CASE("présentation : les essais de diagnostic ajoutent une pièce à open"
   CHECK(swapchain_shape(PresentLevel::Wait, PresentWanted::Poll).depth == 2);
 }
 
-TEST_CASE("présentation : l'état VRR lu par present timing", "[app][present]") {
+TEST_CASE("presentation: the VRR state read by present timing", "[app][present]") {
   CHECK(vrr_state(0, 0) == RefreshState::Unknown);
   CHECK(vrr_state(6'068'740, UINT64_MAX) == RefreshState::Variable);
   CHECK(vrr_state(6'068'740, 6'068'740) == RefreshState::Fixed);
@@ -165,8 +166,7 @@ TEST_CASE("présentation : l'état VRR lu par present timing", "[app][present]")
                                                                      // decides
 }
 
-TEST_CASE("Horloge hôte vue par Vulkan : les tics du compteur de Windows deviennent des ns (A10-07)",
-          "[app][present]") {
+TEST_CASE("Host clock seen by Vulkan: Windows counter ticks become ns (A10-07)", "[app][present]") {
   using kirari::app::play::host_ticks_to_ns;
   // Linux: CLOCK_MONOTONIC, already in ns.
   CHECK(host_ticks_to_ns(123'456'789'012ULL, 1'000'000'000ULL) == 123'456'789'012ULL);
@@ -180,7 +180,7 @@ TEST_CASE("Horloge hôte vue par Vulkan : les tics du compteur de Windows devien
   CHECK(host_ticks_to_ns(42, 0) == 42);  // unreadable frequency: as is
 }
 
-TEST_CASE("Domaine du compteur de Windows : dates en ns ou en tics, la plus proche de l'heure hôte (B10-02)",
+TEST_CASE("Windows counter domain: dates in ns or in ticks, the closest to host time (B10-02)",
           "[app][present]") {
   constexpr std::uint64_t qpc = 10'000'000ULL;           // 10 MHz
   constexpr std::int64_t now_us = 3'600'000'000;         // one hour after boot
@@ -197,8 +197,7 @@ TEST_CASE("Domaine du compteur de Windows : dates en ns ou en tics, la plus proc
   CHECK(host_ns_to_ticks(42, 1'000'000'000ULL) == 42);
 }
 
-TEST_CASE("Surface perdue : des acquisitions qui échouent de suite finissent par le dire (B31-15)",
-          "[app][present]") {
+TEST_CASE("Lost surface: acquisitions that fail in a row end up saying so (B31-15)", "[app][present]") {
   AcquireStreak streak;
   CHECK_FALSE(streak.failed(1'000'000));
   CHECK_FALSE(streak.failed(1'000'000 + kLostSurfaceUs - 1));
@@ -208,7 +207,7 @@ TEST_CASE("Surface perdue : des acquisitions qui échouent de suite finissent pa
   CHECK_FALSE(streak.failed(9'000'000 + kLostSurfaceUs / 2));
 }
 
-TEST_CASE("Voies de calcul du backend adopté : comptées sur la famille, pas sur le pool (B10-04)",
+TEST_CASE("Compute lanes of the adopted backend: counted on the family, not on the pool (B10-04)",
           "[app][present]") {
   // RTX: compute family with 8 queues, libplacebo uses one, the backend the second. Before, libplacebo's
   // queue (count = 1) always gave 0 lanes.
@@ -221,15 +220,14 @@ TEST_CASE("Voies de calcul du backend adopté : comptées sur la famille, pas su
 
 }  // namespace kirari::app::play
 
-TEST_CASE("Instantané : l'espace de la fenêtre SDR, sRGB seulement pour une fenêtre HDR (A10-18)",
-          "[app][present]") {
+TEST_CASE("Snapshot: the SDR window's space, sRGB only for an HDR window (A10-18)", "[app][present]") {
   using kirari::app::play::snapshot_keeps_target;
   CHECK(snapshot_keeps_target(false, false));       // SDR window: its space, before it was sRGB
   CHECK_FALSE(snapshot_keeps_target(false, true));  // HDR window, .ppm file: sRGB
   CHECK(snapshot_keeps_target(true, true));         // HDR window, .pq.ppm file: PQ as is
 }
 
-TEST_CASE("Garde de présentation : la carte et le pilote du fichier present-stall.txt", "[app][present]") {
+TEST_CASE("Presentation guard: the card and the driver of the present-stall.txt file", "[app][present]") {
   using namespace kirari::app::play;
   // NVIDIA driver 621.01 of the frozen laptop (10.8.8.6: 621 << 22 | 1 << 14).
   const std::string key =
@@ -250,7 +248,7 @@ TEST_CASE("Garde de présentation : la carte et le pilote du fichier present-sta
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Garde de présentation : un appel court ne déclenche rien", "[app][present]") {
+TEST_CASE("Presentation guard: a short call triggers nothing", "[app][present]") {
   using namespace kirari::app::play;
   const std::filesystem::path file =
       kirari::test::scratch_root() / "kirari-present-stall-short" / "present-stall.txt";
@@ -265,7 +263,7 @@ TEST_CASE("Garde de présentation : un appel court ne déclenche rien", "[app][p
   CHECK_FALSE(std::filesystem::exists(file));
 }
 
-TEST_CASE("Swapchain suboptimale : refaite à taille égale seulement quand l'état dure", "[app][present]") {
+TEST_CASE("Suboptimal swapchain: remade at equal size only when the state lasts", "[app][present]") {
   using namespace kirari::app::play;
   CHECK_FALSE(suboptimal_settled(0, 10'000'000));  // optimale
   CHECK_FALSE(suboptimal_settled(1'000'000, 1'000'000));

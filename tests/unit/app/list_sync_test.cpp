@@ -13,7 +13,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("Suivi : un épisode vu à 85 %, une liste qui n'avance que vers l'avant", "[app][list_sync]") {
+TEST_CASE("Tracking: an episode watched at 85%, a list that only moves forward", "[app][list_sync]") {
   CHECK_FALSE(episode_watched(84'000'000, 100'000'000));
   CHECK(episode_watched(85'000'000, 100'000'000));
   CHECK_FALSE(episode_watched(85'000'000, 0));
@@ -25,7 +25,7 @@ TEST_CASE("Suivi : un épisode vu à 85 %, une liste qui n'avance que vers l'ava
   CHECK_FALSE(list_update(15, 4, 12));  // continuous numbering from another season: nothing
 }
 
-TEST_CASE("Suivi : les messages d'AniList et de MyAnimeList", "[app][list_sync]") {
+TEST_CASE("Tracking: AniList and MyAnimeList messages", "[app][list_sync]") {
   CHECK(anilist_save_request(154587, {.progress = 5})
             .find("SaveMediaListEntry(mediaId:154587,progress:5,status:CURRENT)") != std::string::npos);
   CHECK(anilist_save_request(1, {.progress = 12, .completed = true}).find("status:COMPLETED") !=
@@ -37,7 +37,7 @@ TEST_CASE("Suivi : les messages d'AniList et de MyAnimeList", "[app][list_sync]"
   CHECK(mal_progress(R"({"id":52991})") == 0);
 }
 
-TEST_CASE("Suivi : les séries candidates d'une recherche AniList", "[app][list_sync]") {
+TEST_CASE("Tracking: the candidate series of an AniList search", "[app][list_sync]") {
   constexpr std::string_view kAnswer =
       R"({"data":{"Page":{"media":[{"id":154587,"idMal":52991,"title":{"userPreferred":"Sousou no Frieren"},)"
       R"("seasonYear":2023,"episodes":28},{"id":182255,"idMal":59978,"title":{"userPreferred":"Sousou no )"
@@ -52,7 +52,7 @@ TEST_CASE("Suivi : les séries candidates d'une recherche AniList", "[app][list_
   CHECK(anilist_candidates_request("Frieren").find("Page(perPage:6)") != std::string::npos);
 }
 
-TEST_CASE("Suivi : la série d'un dossier retenue, « pas ce dossier » aussi", "[app][list_sync]") {
+TEST_CASE("Tracking: a folder's series kept, \"not this folder\" too", "[app][list_sync]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-folders";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "Frieren");
@@ -74,7 +74,7 @@ TEST_CASE("Suivi : la série d'un dossier retenue, « pas ce dossier » aussi", 
 
 // The series the user confirmed are not rebuilt: a file present but unreadable is not rewritten as a single
 // line. Here, a folder in place of the file.
-TEST_CASE("Suivi : un fichier des séries illisible n'est pas réécrit", "[app][list_sync]") {
+TEST_CASE("Tracking: an unreadable series file is not rewritten", "[app][list_sync]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-series-unreadable";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "Frieren");

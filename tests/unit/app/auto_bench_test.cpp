@@ -28,7 +28,7 @@ BenchRun run(Tier level, std::int64_t lost = 0, std::int64_t presents = 2000, st
 
 }  // namespace
 
-TEST_CASE("un essai tient quand peu d'images sont perdues et le retard est court", "[auto_bench]") {
+TEST_CASE("a trial holds when few frames are lost and the delay is short", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   CHECK(holds(run(Tier::Quality)));
   CHECK(holds(run(Tier::Quality, 40)));        // 2 %
@@ -37,12 +37,12 @@ TEST_CASE("un essai tient quand peu d'images sont perdues et le retard est court
   CHECK(holds(run(Tier::Quality, 0, 2000, 6060 * 2)));
 }
 
-TEST_CASE("un essai trop court ne tient pas", "[auto_bench]") {
+TEST_CASE("a trial that is too short does not hold", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   CHECK_FALSE(holds(run(Tier::Fast, 0, 50)));
 }
 
-TEST_CASE("la recherche monte tant que ça tient puis s'arrête", "[auto_bench]") {
+TEST_CASE("the search goes up while it holds, then stops", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   std::vector<BenchRun> runs;
   CHECK(next_level(runs, Tier::Normal) == Tier::Normal);
@@ -55,7 +55,7 @@ TEST_CASE("la recherche monte tant que ça tient puis s'arrête", "[auto_bench]"
   CHECK(best_level(runs) == Tier::Quality);
 }
 
-TEST_CASE("la recherche descend quand le niveau estimé ne tient pas", "[auto_bench]") {
+TEST_CASE("the search goes down when the estimated level does not hold", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   std::vector<BenchRun> runs{run(Tier::Quality, 500)};
   CHECK(next_level(runs, Tier::Quality) == Tier::Normal);
@@ -66,7 +66,7 @@ TEST_CASE("la recherche descend quand le niveau estimé ne tient pas", "[auto_be
   CHECK(best_level(runs) == Tier::Fast);
 }
 
-TEST_CASE("rien ne tient : Économe, et la recherche s'arrête en bas", "[auto_bench]") {
+TEST_CASE("nothing holds: Economy, and the search stops at the bottom", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const std::vector<BenchRun> runs{run(Tier::Fast, 500)};
   CHECK(next_level(runs, Tier::Fast) == Tier::Economy);
@@ -76,13 +76,13 @@ TEST_CASE("rien ne tient : Économe, et la recherche s'arrête en bas", "[auto_b
   CHECK(best_level(all) == Tier::Economy);
 }
 
-TEST_CASE("la recherche s'arrête en haut", "[auto_bench]") {
+TEST_CASE("the search stops at the top", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   CHECK_FALSE(next_level({run(Tier::Ultra)}, Tier::Ultra));
   CHECK(best_level({run(Tier::Ultra)}) == Tier::Ultra);
 }
 
-TEST_CASE("bench.toml : aller-retour, refus, fichier absent", "[auto_bench]") {
+TEST_CASE("bench.toml: round trip, refusals, missing file", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const BenchResult result{.gpu = "NVIDIA GeForce RTX 4070 Ti", .level = Tier::Ultra, .date = "2026-10-28"};
   const auto read = parse_bench(format_bench(result));
@@ -131,7 +131,7 @@ TEST_CASE("bench.toml : aller-retour, refus, fichier absent", "[auto_bench]") {
   std::filesystem::remove(file);
 }
 
-TEST_CASE("la mesure remplace l'estimation pour la même carte seulement", "[auto_bench]") {
+TEST_CASE("the measurement replaces the estimate for the same card only", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = GpuVendor::Nvidia, .tensor_cores = true};
   CHECK(effective_tier(gpu, std::nullopt, false) == Tier::Quality);  // the estimate
@@ -141,7 +141,7 @@ TEST_CASE("la mesure remplace l'estimation pour la même carte seulement", "[aut
         Tier::Quality);
 }
 
-TEST_CASE("la mesure est refaite quand le pilote change", "[auto_bench]") {
+TEST_CASE("the measurement is redone when the driver changes", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti",
                      .driver = "2400",
@@ -168,7 +168,7 @@ TEST_CASE("la mesure est refaite quand le pilote change", "[auto_bench]") {
   CHECK(read->driver == "2400");
 }
 
-TEST_CASE("la lecture d'un essai : aller-retour et refus", "[auto_bench]") {
+TEST_CASE("reading a trial: round trip and refusals", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const BenchReading reading{
       .gpu = "g", .driver = "7", .run = run(Tier::Quality, 10), .span_variant = "FP16 natif"};
@@ -186,7 +186,7 @@ TEST_CASE("la lecture d'un essai : aller-retour et refus", "[auto_bench]") {
   CHECK_FALSE(parse_reading("gpu = ["));
 }
 
-TEST_CASE("la lecture d'un essai : le profil GPU fait l'aller-retour en TOML", "[auto_bench][profile]") {
+TEST_CASE("reading a trial: the GPU profile makes the round trip in TOML", "[auto_bench][profile]") {
   BenchReading reading{.gpu = "g", .driver = "7", .run = run(Tier::Quality, 10)};
   reading.gpu_stages = {
       kirari::gpu::GpuStageSummary{
@@ -202,7 +202,7 @@ TEST_CASE("la lecture d'un essai : le profil GPU fait l'aller-retour en TOML", "
   CHECK(parse_reading(format_reading(BenchReading{.run = run(Tier::Quality, 10)}))->gpu_stages.empty());
 }
 
-TEST_CASE("la ligne de commande d'un essai : son coupé, dossier jetable, niveau", "[auto_bench]") {
+TEST_CASE("the command line of a trial: sound off, throwaway folder, level", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const BenchPlan plan{.executable = "/x/kirari", .video = "/v/a.mkv", .work_dir = "/tmp/w", .seconds = 9};
   const auto args = bench_child_args(plan, Tier::Fast, "/tmp/w/d", "/tmp/w/o.toml");
@@ -232,7 +232,7 @@ TEST_CASE("la ligne de commande d'un essai : son coupé, dossier jetable, niveau
   CHECK(parsed->bench_out == std::filesystem::path("/tmp/w/o.toml"));
 }
 
-TEST_CASE("kirari bench : options et refus", "[auto_bench]") {
+TEST_CASE("kirari bench: options and refusals", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const std::vector<std::string_view> good{"a.mkv", "--seconds=20", "--report=r.txt", "--windowed"};
   const auto options = parse_bench_options(good);
@@ -248,7 +248,7 @@ TEST_CASE("kirari bench : options et refus", "[auto_bench]") {
   CHECK_FALSE(parse_play_options(bad_level));
 }
 
-TEST_CASE("le rapport nomme chaque essai et le niveau gardé", "[auto_bench]") {
+TEST_CASE("the report names each trial and the kept level", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   BenchOutcome outcome;
   outcome.estimated = Tier::Quality;
@@ -260,7 +260,7 @@ TEST_CASE("le rapport nomme chaque essai et le niveau gardé", "[auto_bench]") {
   CHECK(report.contains("Niveau gardé : Qualité"));
 }
 
-TEST_CASE("kirari compare : options, ligne de commande d'une variante, rapport", "[auto_bench]") {
+TEST_CASE("kirari compare: options, command line of a variant, report", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const std::vector<std::string_view> args{"a.mkv",    "--a=--rife=3  --work-height=540", "--b",
                                            "--rife=4", "--b-settings=poses.toml",         "--seconds=8"};
@@ -286,7 +286,7 @@ TEST_CASE("kirari compare : options, ligne de commande d'une variante, rapport",
   CHECK(format_compare_report(outcome).contains("« A » est plus légère de 10,0 ms"));
 }
 
-TEST_CASE("l'exploration monte la hauteur de travail palier par palier, jamais au-dessus de la source",
+TEST_CASE("exploration raises the working height step by step, never above the source",
           "[auto_bench][exploration]") {
   kirari::app::play::FrenchUi french;
   CHECK(next_work_height(540, 1080) == 720);
@@ -298,15 +298,14 @@ TEST_CASE("l'exploration monte la hauteur de travail palier par palier, jamais a
   CHECK(next_work_height(100, 1080) == 480);
 }
 
-TEST_CASE("l'exploration propose RIFE 4.25 au-dessus du modèle léger, rien d'autre",
-          "[auto_bench][exploration]") {
+TEST_CASE("exploration offers RIFE 4.25 above the light model, nothing else", "[auto_bench][exploration]") {
   kirari::app::play::FrenchUi french;
   CHECK(next_rife_model("rife_v4.22_lite.onnx") == "rife_v4.25.onnx");
   CHECK_FALSE(next_rife_model("rife_v4.25.onnx").has_value());
   CHECK_FALSE(next_rife_model("").has_value());
 }
 
-TEST_CASE("bench.toml garde l'exploration et relit les anciens fichiers", "[auto_bench][exploration]") {
+TEST_CASE("bench.toml keeps the exploration and reads old files", "[auto_bench][exploration]") {
   kirari::app::play::FrenchUi french;
   BenchResult result{.gpu = "NVIDIA GeForce RTX 4070 Ti",
                      .driver = "615.78",
@@ -329,7 +328,7 @@ TEST_CASE("bench.toml garde l'exploration et relit les anciens fichiers", "[auto
   CHECK_FALSE(parse_bench("version = 8\ngpu = \"x\"\nlevel = 2\nwork_height = 99999\n").has_value());
 }
 
-TEST_CASE("la lecture d'un essai garde la hauteur et le modèle joués", "[auto_bench][exploration]") {
+TEST_CASE("reading a trial keeps the played height and model", "[auto_bench][exploration]") {
   kirari::app::play::FrenchUi french;
   BenchReading reading{.gpu = "g",
                        .driver = "d",
@@ -342,7 +341,7 @@ TEST_CASE("la lecture d'un essai garde la hauteur et le modèle joués", "[auto_
   CHECK(back->rife_model == "rife_v4.22_lite.onnx");
 }
 
-TEST_CASE("le banc juge un niveau comme la calibration juge ses essais (C07-06)", "[auto_bench]") {
+TEST_CASE("the bench judges a level as the calibration judges its trials (C07-06)", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   // Ten seconds on a 60 Hz screen, RIFE ×2 at 48 fps: holds.
   BenchReading reading{
@@ -369,7 +368,7 @@ TEST_CASE("le banc juge un niveau comme la calibration juge ses essais (C07-06)"
   CHECK(holds(judged_run(economy)));
 }
 
-TEST_CASE("bench.toml note le moteur et ne vaut que pour lui (C07-06)", "[auto_bench]") {
+TEST_CASE("bench.toml notes the engine and only applies to it (C07-06)", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = GpuVendor::Nvidia, .tensor_cores = true};
   const BenchResult on_cuda{.gpu = gpu.name, .level = Tier::Ultra, .engine = "cuda"};

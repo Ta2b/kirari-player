@@ -12,7 +12,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Construction refusée à l'écriture, disque plein : InsufficientSpace", "[app][engines]") {
+TEST_CASE("Build refused at write, disk full: InsufficientSpace", "[app][engines]") {
   std::error_code error;
   const std::filesystem::path cache = kirari::test::scratch_root() / "kirari-engines";
   const std::uintmax_t huge = std::numeric_limits<std::uintmax_t>::max() / 2;

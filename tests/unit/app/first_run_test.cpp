@@ -31,7 +31,7 @@ const EngineRow* row_of(FirstRunView&& view, core::EngineId id) = delete;
 
 }  // namespace
 
-TEST_CASE("Resizable BAR : actif si le tas visible approche la VRAM, inactif à 256 Mo", "[app][first_run]") {
+TEST_CASE("Resizable BAR: on if the visible heap approaches the VRAM, off at 256 MiB", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   GpuFacts gpu = kRtx;
   CHECK(rebar_text(gpu).empty());  // the driver exposes no visible heap
@@ -44,7 +44,7 @@ TEST_CASE("Resizable BAR : actif si le tas visible approche la VRAM, inactif à 
   CHECK(rebar_text(gpu).empty());
 }
 
-TEST_CASE("Bienvenue : la ligne du GPU suit la langue de l'interface (A25-12)", "[app][first_run]") {
+TEST_CASE("Welcome: the GPU line follows the interface language (A25-12)", "[app][first_run]") {
   GpuFacts gpu = kRtx;
   gpu.host_visible_vram_bytes = 12ULL << 30U;
   CHECK(gpu_line(gpu) == "NVIDIA GeForce RTX 4070 Ti · 12 GB · Resizable BAR active, 12 GB · Tensor cores");
@@ -58,7 +58,7 @@ TEST_CASE("Bienvenue : la ligne du GPU suit la langue de l'interface (A25-12)", 
   CHECK_FALSE(rebar_inactive(gpu));  // unknown: nothing to advise
 }
 
-TEST_CASE("Une RTX de 12 Go : TensorRT coché, profil 1", "[app][first_run]") {
+TEST_CASE("An RTX with 12 GiB: TensorRT checked, profile 1", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   CHECK(gpu_line(kRtx) == "NVIDIA GeForce RTX 4070 Ti · 12 Go · cœurs Tensor");
   const FirstRunView view = first_run_view(kRtx, kHere);
@@ -72,7 +72,7 @@ TEST_CASE("Une RTX de 12 Go : TensorRT coché, profil 1", "[app][first_run]") {
   CHECK(view.engines.size() == 2);  // Vulkan and TensorRT only
 }
 
-TEST_CASE("Sous Windows, TensorRT coché, sans offre DirectML", "[app][first_run]") {
+TEST_CASE("Under Windows, TensorRT checked, without a DirectML offer", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   EnginesHere here = kHere;
   here.os = core::Os::Windows;
@@ -83,7 +83,7 @@ TEST_CASE("Sous Windows, TensorRT coché, sans offre DirectML", "[app][first_run
   CHECK(view.engines.size() == 2);
 }
 
-TEST_CASE("Sur Mac, seul Vulkan est proposé", "[app][first_run]") {
+TEST_CASE("On Mac, only Vulkan is offered", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts m2{.name = "Apple M2", .vendor = GpuVendor::Apple, .vram_bytes = 16 * kGiB};
   const FirstRunView view = first_run_view(m2, EnginesHere{.os = core::Os::MacOs});
@@ -93,7 +93,7 @@ TEST_CASE("Sur Mac, seul Vulkan est proposé", "[app][first_run]") {
   CHECK(view.engines.front().usable);
 }
 
-TEST_CASE("Unités matricielles AMD : RDNA3 et RDNA4 dédiées, et Strix Halo", "[app][first_run]") {
+TEST_CASE("AMD matrix units: dedicated RDNA3 and RDNA4, and Strix Halo", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   CHECK(amd_matrix_cores("AMD Radeon RX 9070 XT"));
   CHECK(amd_matrix_cores("AMD Radeon RX 9070 XT (RADV GFX1201)"));
@@ -108,7 +108,7 @@ TEST_CASE("Unités matricielles AMD : RDNA3 et RDNA4 dédiées, et Strix Halo", 
   CHECK_FALSE(amd_matrix_cores("AMD Radeon 860M Graphics (RADV GFX1152)"));
 }
 
-TEST_CASE("Unités XMX d'Intel : Arc A et B, Lunar Lake ; pas les iGPU Xe-LP ni Xe-LPG", "[app][first_run]") {
+TEST_CASE("Intel XMX units: Arc A and B, Lunar Lake; not the Xe-LP or Xe-LPG iGPUs", "[app][first_run]") {
   CHECK(intel_matrix_cores("Intel(R) Arc(tm) A770 Graphics (DG2)"));
   CHECK(intel_matrix_cores("Intel(R) Arc(TM) A770 Graphics"));
   CHECK(intel_matrix_cores("Intel(R) Arc(TM) B580 Graphics"));
@@ -129,7 +129,7 @@ TEST_CASE("Unités XMX d'Intel : Arc A et B, Lunar Lake ; pas les iGPU Xe-LP ni 
   CHECK_FALSE(matrix_units(GpuFacts{.vendor = GpuVendor::Amd}));
 }
 
-TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][first_run]") {
+TEST_CASE("Start writes valid engines for settings.toml", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   FirstRunView view = first_run_view(kRtx, kHere);
   const core::Settings all = settings_after(view, core::Settings{});
@@ -154,7 +154,7 @@ TEST_CASE("Commencer écrit des moteurs valides pour settings.toml", "[app][firs
   CHECK_FALSE(on_cuda->chosen);
 }
 
-TEST_CASE("Sans moteur d'inférence, la chaîne garde l'image source et le dit", "[app][first_run]") {
+TEST_CASE("Without an inference engine, the chain keeps the source frame and says so", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   PlaySettings s;
   s.upscale = true;
@@ -189,7 +189,7 @@ TEST_CASE("Sans moteur d'inférence, la chaîne garde l'image source et le dit",
   CHECK(notes.empty());
 }
 
-TEST_CASE("TensorRT n'est essayé que s'il a été choisi", "[app][first_run]") {
+TEST_CASE("TensorRT is only tried if it was chosen", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   const std::array<std::filesystem::path, 2> candidates{"base/kirari_backend_cuda.so",
                                                         "base/kirari_backend_vulkan.so"};
@@ -204,7 +204,7 @@ TEST_CASE("TensorRT n'est essayé que s'il a été choisi", "[app][first_run]") 
   CHECK(backends_within(candidates, both).size() == 2);
 }
 
-TEST_CASE("Les moteurs retirés ne sont jamais essayés", "[app][first_run]") {
+TEST_CASE("Retired engines are never tried", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   core::Settings settings;
   settings.chosen_engines = {core::EngineId::Vulkan};
@@ -219,7 +219,7 @@ TEST_CASE("Les moteurs retirés ne sont jamais essayés", "[app][first_run]") {
   CHECK(selected[1].filename() == "kirari_backend_cuda.so");
 }
 
-TEST_CASE("Résumé : la ligne Moteurs, et le moteur recommandé qui n'est pas pris (P3.4)",
+TEST_CASE("Summary: the Engines line, and the recommended engine that is not taken (P3.4)",
           "[app][first_run]") {
   EngineRow vulkan{.offer = {.id = kirari::core::EngineId::Vulkan}, .usable = true, .chosen = true};
   EngineRow trt{.offer = {.id = kirari::core::EngineId::Cuda}, .usable = true, .chosen = true};
@@ -243,7 +243,7 @@ TEST_CASE("Résumé : la ligne Moteurs, et le moteur recommandé qui n'est pas p
   CHECK(locked[1].find("575.02") != std::string::npos);
 }
 
-TEST_CASE("Pilote NVIDIA lu avant le téléchargement de TensorRT (P3.6)", "[app][first_run]") {
+TEST_CASE("NVIDIA driver read before the TensorRT download (P3.6)", "[app][first_run]") {
   GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = kirari::GpuVendor::Nvidia};
   gpu.driver = std::to_string((575U << 22U) | (64U << 14U));
   const auto old = nvidia_driver(gpu);
@@ -256,7 +256,7 @@ TEST_CASE("Pilote NVIDIA lu avant le téléchargement de TensorRT (P3.6)", "[app
   CHECK_FALSE(nvidia_driver(gpu));
 }
 
-TEST_CASE("Pilote trop ancien ou NVK : TensorRT dit pourquoi (A37-08, A37-11)", "[app][first_run]") {
+TEST_CASE("Driver too old or NVK: TensorRT says why (A37-08, A37-11)", "[app][first_run]") {
   GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = kirari::GpuVendor::Nvidia};
   gpu.driver = std::to_string((575U << 22U) | (64U << 14U));
   CHECK(cuda_driver_problem(gpu).find("575.64") != std::string::npos);
@@ -280,7 +280,7 @@ TEST_CASE("Pilote trop ancien ou NVK : TensorRT dit pourquoi (A37-08, A37-11)", 
   CHECK(cuda_driver_problem(gpu).empty());
 }
 
-TEST_CASE("Le module CUDA absent ou refusé par le pilote : Vulkan seul", "[app][first_run]") {
+TEST_CASE("CUDA module missing or refused by the driver: Vulkan only", "[app][first_run]") {
   kirari::app::play::FrenchUi french;
   const FirstRunView absent = first_run_view(kRtx, EnginesHere{.os = core::Os::Linux});
   CHECK_FALSE(row_of(absent, core::EngineId::Cuda)->usable);
@@ -296,7 +296,8 @@ TEST_CASE("Le module CUDA absent ou refusé par le pilote : Vulkan seul", "[app]
   CHECK(row_of(refused, core::EngineId::Cuda)->status.find("575.64") != std::string::npos);
 }
 
-TEST_CASE("Assistant déjà fini : le moteur gardé prime sur la présélection (C25-04)", "[app][first_run]") {
+TEST_CASE("Wizard already finished: the kept engine prevails over the preselection (C25-04)",
+          "[app][first_run]") {
   core::Settings saved;
   saved.first_run_done = true;
   saved.chosen_engines = {core::EngineId::Vulkan};

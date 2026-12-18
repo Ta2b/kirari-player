@@ -11,7 +11,7 @@
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
 
-TEST_CASE("mises à jour : un update.toml illisible est un refus, rien n'est réécrit (C36-03)", "[updater]") {
+TEST_CASE("updates: an unreadable update.toml is a refusal, nothing is rewritten (C36-03)", "[updater]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-update-unreadable";
   fs::remove_all(dir);
   const fs::path file = dir / "update.toml";

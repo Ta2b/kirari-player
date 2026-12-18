@@ -27,7 +27,7 @@ std::filesystem::path fresh_dir(std::string_view name) {
   return dir;
 }
 
-TEST_CASE("relaunch.txt : aller-retour, instant et pause gardés, lu une fois", "[app][relaunch]") {
+TEST_CASE("relaunch.txt: round trip, instant and pause kept, read once", "[app][relaunch]") {
   const std::filesystem::path store = fresh_dir("kirari-relaunch-round") / "relaunch.txt";
   const RelaunchTarget written{.file = "/vidéos/Épisode 01.mkv",
                                .start_us = 754'000'000,
@@ -45,7 +45,7 @@ TEST_CASE("relaunch.txt : aller-retour, instant et pause gardés, lu une fois", 
   CHECK_FALSE(take_relaunch_target(store, 1010));
 }
 
-TEST_CASE("C18-02 : une relance à l'ouverture n'impose pas 0:00, la reprise s'applique", "[app][relaunch]") {
+TEST_CASE("C18-02: a relaunch at open does not impose 0:00, resume applies", "[app][relaunch]") {
   const std::filesystem::path store = fresh_dir("kirari-relaunch-nostart") / "relaunch.txt";
   REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/a.mkv", .written_s = 50}));
   const auto read = take_relaunch_target(store, 60);
@@ -54,7 +54,8 @@ TEST_CASE("C18-02 : une relance à l'ouverture n'impose pas 0:00, la reprise s'a
   CHECK_FALSE(read->paused);
 }
 
-TEST_CASE("relaunch.txt : périmé, daté du futur, incomplet ou à clé inconnue", "[app][relaunch]") {
+TEST_CASE("relaunch.txt: expired, dated in the future, incomplete or with an unknown key",
+          "[app][relaunch]") {
   const std::filesystem::path dir = fresh_dir("kirari-relaunch-stale");
   const std::filesystem::path store = dir / "relaunch.txt";
   REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/a.mkv", .start_us = 1, .written_s = 100}));
@@ -71,7 +72,7 @@ TEST_CASE("relaunch.txt : périmé, daté du futur, incomplet ou à clé inconnu
   CHECK_FALSE(write_relaunch_target(store, RelaunchTarget{.file = "/v/a\nb.mkv", .written_s = 1}));
 }
 
-TEST_CASE("relaunch.txt aux fins de ligne Windows (\\r\\n) : lu comme l'autre", "[app][relaunch]") {
+TEST_CASE("relaunch.txt with Windows line endings (\\r\\n): read like the other", "[app][relaunch]") {
   const std::filesystem::path store = fresh_dir("kirari-relaunch-crlf") / "relaunch.txt";
   std::ofstream(store, std::ios::binary) << "file=/v/a.mkv\r\nstart_us=12\r\npaused=1\r\nreason=gpu-lost\r\n"
                                             "written_s=99\r\n";
@@ -83,9 +84,8 @@ TEST_CASE("relaunch.txt aux fins de ligne Windows (\\r\\n) : lu comme l'autre", 
   CHECK(read->reason == RelaunchReason::GpuLost);
 }
 
-TEST_CASE(
-    "take_relaunch : seul le processus relancé prend la vidéo, un lancement ordinaire retire le fichier",
-    "[app][relaunch]") {
+TEST_CASE("take_relaunch: only the relaunched process takes the video, an ordinary launch removes the file",
+          "[app][relaunch]") {
   const std::filesystem::path dir = fresh_dir("kirari-relaunch-take");
   const PlayerPaths paths{.data = dir};
   REQUIRE(write_relaunch_target(
@@ -108,14 +108,14 @@ TEST_CASE(
 
 // In an AppImage, the executable is under a temporary mount that close_on_exec_all makes disappear: the
 // restart starts from the .AppImage file, and the player no longer closes without reopening.
-TEST_CASE("Relance : le fichier .AppImage dans un AppImage, l'exécutable ailleurs", "[app][relaunch]") {
+TEST_CASE("Relaunch: the .AppImage file inside an AppImage, the executable elsewhere", "[app][relaunch]") {
   const std::filesystem::path mounted = "/tmp/.mount_kirariXy12/usr/lib/kirari/kirari";
   CHECK(relaunch_program(mounted, "/home/t/Applications/kirari-linux-x86_64.AppImage") ==
         std::filesystem::path("/home/t/Applications/kirari-linux-x86_64.AppImage"));
   CHECK(relaunch_program("/opt/kirari/kirari", "") == std::filesystem::path("/opt/kirari/kirari"));
 }
 
-TEST_CASE("Relance : les arguments rejoués, sans le --relaunched= d'avant", "[app][relaunch]") {
+TEST_CASE("Relaunch: the arguments replayed, without the previous --relaunched=", "[app][relaunch]") {
   const std::array<std::string_view, 3> launched{"C:\\Mes vidéos\\a.mkv", "--relaunched=engine-updated",
                                                  "--fullscreen"};
   const std::vector<std::string> kept = relaunch_arguments(launched, RelaunchedFor::GpuLost);
@@ -125,7 +125,7 @@ TEST_CASE("Relance : les arguments rejoués, sans le --relaunched= d'avant", "[a
   CHECK(kept[2] == "--relaunched=gpu-lost");
 }
 
-TEST_CASE("Relance : la citation de _spawnv suit CommandLineToArgvW", "[app][relaunch]") {
+TEST_CASE("Relaunch: _spawnv quoting follows CommandLineToArgvW", "[app][relaunch]") {
   CHECK(windows_quoted("simple") == "simple");
   CHECK(windows_quoted("") == "\"\"");
   CHECK(windows_quoted("C:\\Mes vidéos\\a.mkv") == "\"C:\\Mes vidéos\\a.mkv\"");

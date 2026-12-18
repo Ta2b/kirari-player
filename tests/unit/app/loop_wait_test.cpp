@@ -12,7 +12,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("attente précise : l'échéance tenue à la microseconde, jamais avant", "[app][present]") {
+TEST_CASE("precise wait: the deadline kept to the microsecond, never before", "[app][present]") {
   std::int64_t worst = 0;
   for (const std::int64_t wait : {300, 1'200, 2'500, 3'700}) {
     // The best of five attempts: a scheduler preemption (loaded machine, CI) says nothing about the wait

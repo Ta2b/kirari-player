@@ -21,7 +21,7 @@ media::TrackInfo track(int index, media::TrackKind kind, std::string codec, std:
   return info;
 }
 
-TEST_CASE("Les langues du conteneur ont leur nom, en anglais par défaut", "[app][tracks]") {
+TEST_CASE("The container's languages have their name, in English by default", "[app][tracks]") {
   CHECK(language_name("jpn") == "Japanese");
   CHECK(language_name("fre") == "French");
   CHECK(language_name("fra") == "French");
@@ -38,7 +38,7 @@ TEST_CASE("Les langues du conteneur ont leur nom, en anglais par défaut", "[app
   CHECK(language_name("pt_BR") == "Portuguese");
 }
 
-TEST_CASE("Les menus des langues préférées proposent les langues marquées, dans l'ordre", "[app][tracks]") {
+TEST_CASE("The preferred-language menus offer the marked languages, in order", "[app][tracks]") {
   const std::span<const Language> menu = menu_languages();
   REQUIRE(menu.size() == 11);
   CHECK(menu.front().code == "jpn");
@@ -54,7 +54,7 @@ TEST_CASE("Les menus des langues préférées proposent les langues marquées, d
   CHECK_FALSE(same_language("jpn", "chi"));
 }
 
-TEST_CASE("Le libellé d'une piste dit sa langue et son titre", "[app][tracks]") {
+TEST_CASE("A track's label states its language and title", "[app][tracks]") {
   using media::TrackKind;
   CHECK(track_label(track(2, TrackKind::Subtitle, "ass", "fre", "CR_French")) == "CR_French");
   CHECK(track_label(track(1, TrackKind::Audio, "aac", "jpn", "")) == "Japanese");
@@ -67,7 +67,7 @@ TEST_CASE("Le libellé d'une piste dit sa langue et son titre", "[app][tracks]")
   CHECK(track_label(forced) == "French · forced");
 }
 
-TEST_CASE("j fait le tour des sous-titres puis aucun ; a fait le tour de l'audio", "[app][tracks]") {
+TEST_CASE("j cycles through subtitles then none; a cycles through audio", "[app][tracks]") {
   TrackMenu menu{.audio = {{.index = 1, .label = "Japanese"}, {.index = 2, .label = "English"}},
                  .subtitles = {{.index = 3, .label = "French"}, {.index = 4, .label = "English"}},
                  .audio_selected = 1,
@@ -84,7 +84,7 @@ TEST_CASE("j fait le tour des sous-titres puis aucun ; a fait le tour de l'audio
   CHECK_FALSE(next_subtitle(TrackMenu{}));
 }
 
-TEST_CASE("Les noms de langue et les libellés suivent la langue de l'interface", "[app][tracks]") {
+TEST_CASE("Language names and labels follow the interface language", "[app][tracks]") {
   using media::TrackKind;
   i18n::set_language(i18n::Language::French);
   CHECK(language_name("jpn") == "Japonais");
@@ -95,7 +95,7 @@ TEST_CASE("Les noms de langue et les libellés suivent la langue de l'interface"
 }
 
 // Episode 1 played with Japanese audio, "Signs" subtitles; episode 2 does not have the same numbers.
-TEST_CASE("Une piste choisie à la main se retrouve dans la vidéo suivante par sa langue", "[app][tracks]") {
+TEST_CASE("A track chosen by hand is found in the next video by its language", "[app][tracks]") {
   using media::TrackKind;
   const std::vector<media::TrackInfo> next{
       track(1, TrackKind::Audio, "aac", "fre", "VF"),

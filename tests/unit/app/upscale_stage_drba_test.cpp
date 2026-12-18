@@ -17,7 +17,7 @@ namespace kirari::app::play {
 using namespace std::chrono_literals;
 using namespace upscale_test;
 
-TEST_CASE("Étage gpu : DistilDRBA attend l'image suivante, la dernière n'est pas montrée", "[app][stage]") {
+TEST_CASE("gpu stage: DistilDRBA waits for the next frame, the last one is not shown", "[app][stage]") {
   Rig rig;
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
@@ -36,7 +36,8 @@ TEST_CASE("Étage gpu : DistilDRBA attend l'image suivante, la dernière n'est p
   CHECK(rig.credits.load() == 3);
 }
 
-TEST_CASE("Étage gpu : DistilDRBA ×3 reprend le trio déjà ingéré de la paire précédente", "[app][stage]") {
+TEST_CASE("gpu stage: DistilDRBA ×3 reuses the trio already ingested from the previous pair",
+          "[app][stage]") {
   for (const bool fused : {false, true}) {
     for (const bool reduced : {false, true}) {
       Rig rig;
@@ -66,7 +67,8 @@ TEST_CASE("Étage gpu : DistilDRBA ×3 reprend le trio déjà ingéré de la pai
   }
 }
 
-TEST_CASE("Étage gpu : DistilDRBA rend b sans passe quand (b, après) est un dessin tenu", "[app][stage]") {
+TEST_CASE("gpu stage: DistilDRBA renders b without a pass when (b, after) is a held drawing",
+          "[app][stage]") {
   Rig rig;
   rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 10);  // held drawing
   UpscaleSetup s = rig.setup(true);
@@ -85,7 +87,7 @@ TEST_CASE("Étage gpu : DistilDRBA rend b sans passe quand (b, après) est un de
 
 // A refused read-back of (b, after) erased the ticket before failing, and the next produce found nothing left
 // to read back: the error was lost.
-TEST_CASE("Étage gpu : DistilDRBA, une mesure de (b, après) refusée remonte", "[app][stage]") {
+TEST_CASE("gpu stage: DistilDRBA, a refused measurement of (b, after) goes up", "[app][stage]") {
   Rig rig;
   rig.backend.refuse_scores_take(true);
   UpscaleSetup s = rig.setup(true);
@@ -102,7 +104,7 @@ TEST_CASE("Étage gpu : DistilDRBA, une mesure de (b, après) refusée remonte",
   CHECK(rig.reported()[0].code == RefusalCode::VendorCallFailed);
 }
 
-TEST_CASE("Étage gpu : DistilDRBA ne lit pas l'image d'après une coupe que seuls les plans connaissent",
+TEST_CASE("gpu stage: DistilDRBA does not read the frame after a cut that only the shots know",
           "[app][stage]") {
   // The cut between 3 and 4 is known from the pre-analysis, and its score (0.10) passes the shots' floor
   // without reaching the raw threshold. (a, b) already saw it; (b, after) judged it on the raw score and read
@@ -139,7 +141,7 @@ TEST_CASE("Étage gpu : DistilDRBA ne lit pas l'image d'après une coupe que seu
   }
 }
 
-TEST_CASE("Étage gpu : DistilDRBA n'ingère pas une image suivante d'une autre taille", "[app][stage]") {
+TEST_CASE("gpu stage: DistilDRBA does not ingest a next frame of another size", "[app][stage]") {
   // The source shrinks at frame 3. Frame 2 leaves without reading 3, and it is 3 that reports SourceResized,
   // the refusal that reopens the chain; before, ingesting 3 as the "next frame" failed on 2.
   Rig rig;
@@ -166,7 +168,7 @@ TEST_CASE("Étage gpu : DistilDRBA n'ingère pas une image suivante d'une autre 
   CHECK(shape.back() == "2");
 }
 
-TEST_CASE("Étage gpu : en lecture, DistilDRBA écrit b une fois quand (b, après) est tenu, sans la source",
+TEST_CASE("gpu stage: during playback, DistilDRBA writes b once when (b, after) is held, without the source",
           "[app][stage]") {
   Rig rig;
   rig.backend.score(SourceId{4}, SourceId{5}, 0.0, 10);  // held drawing
@@ -185,7 +187,7 @@ TEST_CASE("Étage gpu : en lecture, DistilDRBA écrit b une fois quand (b, aprè
   CHECK(rig.backend.count("engine drba") == 2);
 }
 
-TEST_CASE("Étage gpu : DistilDRBA mouvement, un SPAN par source et le warp après", "[app][stage]") {
+TEST_CASE("gpu stage: DistilDRBA motion, one SPAN per source and the warp after", "[app][stage]") {
   Rig rig;
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
@@ -204,7 +206,7 @@ TEST_CASE("Étage gpu : DistilDRBA mouvement, un SPAN par source et le warp apr�
   CHECK(rig.backend.count("warp_blend") + rig.backend.count("warp_blend_ring") == 2);
 }
 
-TEST_CASE("Étage gpu : DistilDRBA débande avant SPAN comme RIFE, l'écran ne redébande pas (A09-07)",
+TEST_CASE("gpu stage: DistilDRBA debands before SPAN like RIFE, the display does not deband again (A09-07)",
           "[app][stage]") {
   for (const bool wanted : {false, true}) {
     Rig rig;
@@ -226,7 +228,7 @@ TEST_CASE("Étage gpu : DistilDRBA débande avant SPAN comme RIFE, l'écran ne r
   }
 }
 
-TEST_CASE("Étage gpu : DistilDRBA mouvement estimé plus petit que le travail, sur des copies réduites",
+TEST_CASE("gpu stage: DistilDRBA motion estimated smaller than the working size, on reduced copies",
           "[app][stage]") {
   Rig rig;
   UpscaleSetup s = rig.setup(true);
@@ -253,7 +255,7 @@ TEST_CASE("Étage gpu : DistilDRBA mouvement estimé plus petit que le travail, 
   CHECK(std::ranges::all_of(heights, [](int height) { return height == kHeight / 2; }));
 }
 
-TEST_CASE("Étage gpu : DistilDRBA image refusé plus petit que le travail", "[app][stage]") {
+TEST_CASE("gpu stage: DistilDRBA frame refused smaller than the working size", "[app][stage]") {
   Rig rig;
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;
@@ -265,7 +267,7 @@ TEST_CASE("Étage gpu : DistilDRBA image refusé plus petit que le travail", "[a
   CHECK(started.error().code == RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Étage gpu : refus de démarrage nommés", "[app][stage]") {
+TEST_CASE("gpu stage: named startup refusals", "[app][stage]") {
   Rig rig;
   const auto refused = [&](UpscaleSetup s) {
     auto started = UpscaleStage::start(rig.init(), std::move(s));
@@ -296,7 +298,7 @@ TEST_CASE("Étage gpu : refus de démarrage nommés", "[app][stage]") {
 
 // A source that changes size (a 1440×1080 commercial in a 1920×1080 recording) is not ingested as
 // DistilDRBA's next frame: the pair ends, then the frame reopens the chain (SourceResized).
-TEST_CASE("Étage gpu : DistilDRBA n'ingère pas une suivante d'une autre taille, la chaîne se rouvre",
+TEST_CASE("gpu stage: DistilDRBA does not ingest a next frame of another size, the chain reopens",
           "[app][stage]") {
   Rig rig;
   UpscaleSetup s = rig.setup(true);

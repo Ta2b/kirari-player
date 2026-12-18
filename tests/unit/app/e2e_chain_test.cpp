@@ -122,8 +122,7 @@ std::vector<std::string> base_args(const fs::path& clip, const fs::path& dir, co
 
 }  // namespace
 
-TEST_CASE("Bout en bout : SPAN ×2 et RIFE ×2 synthétiques sous Vulkan, l'image de la chaîne nue",
-          "[.e2e][app]") {
+TEST_CASE("End to end: synthetic SPAN ×2 and RIFE ×2 under Vulkan, the bare chain's frame", "[.e2e][app]") {
   const auto clip = kirari::media::test::write_clip(plain_clip("e2e-chaine.mkv"));
   REQUIRE(clip);
   const fs::path dir = fresh_dir("kirari-e2e-chaine");
@@ -177,7 +176,7 @@ TEST_CASE("Bout en bout : SPAN ×2 et RIFE ×2 synthétiques sous Vulkan, l'imag
   CHECK(most_interpolated(run.output) > 0);
 }
 
-TEST_CASE("Bout en bout : un flux BT.601 se rend en BT.601, pas en BT.709", "[.e2e][app]") {
+TEST_CASE("End to end: a BT.601 stream renders in BT.601, not in BT.709", "[.e2e][app]") {
   const fs::path dir = fresh_dir("kirari-e2e-matrice");
   kirari::media::test::ClipSpec bt709 = plain_clip("e2e-bt709.mkv");
   bt709.color = {.primaries = AVCOL_PRI_BT709,

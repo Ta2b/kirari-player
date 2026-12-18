@@ -22,10 +22,10 @@ using namespace upscale_test;
 // Per-pair scale (upscale_half.cpp): a strongly moving pair moves its instants to the second RIFE, on reduced
 // a and b; the measured middle and calm pairs stay with the full RIFE, and the number of passes does not
 // change.
-TEST_CASE("Étage gpu : échelle par paire, les instants des paires fortes passent au RIFE à demi-taille",
+TEST_CASE("gpu stage: per-pair scale, the instants of strong pairs go to half-size RIFE",
           "[app][stage][pair_scale]") {
   const bool poses = GENERATE(false, true);
-  INFO((poses ? "poses gardées" : "sans poses"));
+  INFO((poses ? "poses kept" : "without poses"));
   const auto run = [poses](bool halves) {
     Rig rig;
     test::FakeEngine half{"rife_half", {"input"}, {"flow", "mask"}};
@@ -58,7 +58,7 @@ TEST_CASE("Étage gpu : échelle par paire, les instants des paires fortes passe
 // Fewer passes on strong pairs (strong_middle, rife_plan.h): with poses, a strong pair whose middle extended
 // at ⅓ and ⅔ stays below the threshold only has its middle pass; stronger, RIFE runs again at each instant,
 // with or without the option.
-TEST_CASE("Étage gpu : moins de passes sur les paires fortes, les instants proches du milieu s'en déduisent",
+TEST_CASE("gpu stage: fewer passes on strong pairs, the instants near the middle are deduced from them",
           "[app][stage][strong_middle]") {
   const auto run = [](bool on, float motion) {
     Rig rig;
@@ -99,7 +99,7 @@ struct SwitchedClock final : MasterClock {
   ClockSnapshot value;
 };
 
-TEST_CASE("Étage gpu : DistilDRBA, une image sautée pour retard devient l'image d'avant de la reprise",
+TEST_CASE("gpu stage: DistilDRBA, a frame skipped for lateness becomes the previous frame of the resume",
           "[app][stage]") {
   Rig rig;
   SwitchedClock clock;  // first without a value: nothing is skipped
@@ -132,7 +132,7 @@ TEST_CASE("Étage gpu : DistilDRBA, une image sautée pour retard devient l'imag
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("Étage gpu : débogage des paires, la coupe et le dessin tenu notés, rien quand il est éteint",
+TEST_CASE("gpu stage: pair debugging, the cut and the held drawing noted, nothing when it is off",
           "[app][stage]") {
   const bool on = GENERATE(true, false);
   Rig rig;

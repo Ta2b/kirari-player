@@ -36,9 +36,9 @@ std::expected<gpu::Artifact, Refusal> wait_result(EngineBuild& build) {
 
 // The refused kernel verdict moves the chain from CUDA to Vulkan in the middle of an opening: the kept
 // instance, created by the other library, does not build the next engines (they load under Vulkan).
-TEST_CASE("EngineBuild : une instance d'une autre bibliothèque ne construit pas", "[app][engines]") {
+TEST_CASE("EngineBuild: an instance from another library does not build", "[app][engines]") {
   const std::filesystem::path path(KIRARI_BACKEND_VULKAN);
-  if (path.empty() || !std::filesystem::is_regular_file(path)) SKIP("backend Vulkan non construit");
+  if (path.empty() || !std::filesystem::is_regular_file(path)) SKIP("Vulkan backend not built");
   auto library = BackendLibrary::open(std::span(&path, 1));
   REQUIRE(library);
   // Another library's instance: a fake backend, which refuses each build and says so.
@@ -55,5 +55,5 @@ TEST_CASE("EngineBuild : une instance d'une autre bibliothèque ne construit pas
   const auto result = wait_result(**build);
   // The model does not exist: refused, but by the request's backend (or at its creation, without Vulkan).
   REQUIRE_FALSE(result);
-  CHECK(result.error().detail.find("backend factice") == std::string::npos);
+  CHECK(result.error().detail.find("fake backend") == std::string::npos);
 }

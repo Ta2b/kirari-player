@@ -26,7 +26,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("play.toml : GMFSS union, et le demi-flot retiré", "[app][settings][gmfss]") {
+TEST_CASE("play.toml: GMFSS union, and the half flow retired", "[app][settings][gmfss]") {
   const auto gmfss = parse_settings("[interpolation]\nengine = \"gmfss_union\"\n");
   REQUIRE(gmfss);
   CHECK(gmfss->motion_engine == MotionEngine::Gmfss);
@@ -46,7 +46,7 @@ TEST_CASE("play.toml : GMFSS union, et le demi-flot retiré", "[app][settings][g
     CHECK(settings.find(key) == std::string::npos);
 }
 
-TEST_CASE("GMFSS : le moteur Vulkan hors d'une NVIDIA avec TensorRT", "[app][gmfss]") {
+TEST_CASE("GMFSS: the Vulkan engine outside an NVIDIA with TensorRT", "[app][gmfss]") {
   for (const GpuVendor vendor : {GpuVendor::Amd, GpuVendor::Intel, GpuVendor::Other}) {
     const GmfssTarget target{.vendor = vendor, .cuda_present = true, .cuda_chosen = true};
     CHECK(gmfss_engine(target) == core::EngineId::Vulkan);
@@ -62,7 +62,7 @@ TEST_CASE("GMFSS : le moteur Vulkan hors d'une NVIDIA avec TensorRT", "[app][gmf
   CHECK(gmfss_runs_on(core::EngineId::Cuda));
 }
 
-TEST_CASE("play.toml v2 qui nomme GMFSS : relu tel quel, quel que soit le moteur", "[app][settings][gmfss]") {
+TEST_CASE("play.toml v2 naming GMFSS: read back as is, whatever the engine", "[app][settings][gmfss]") {
   // A file written under TensorRT (native CUDA always) read back on a card without NVIDIA: GMFSS stays
   // requested, the opened engine decides (chain_gmfss.cpp ignores native CUDA outside TensorRT).
   const auto old = parse_settings(
@@ -76,7 +76,7 @@ TEST_CASE("play.toml v2 qui nomme GMFSS : relu tel quel, quel que soit le moteur
   CHECK(again->motion_engine == MotionEngine::Gmfss);
 }
 
-TEST_CASE("play.toml d'avant le module CUDA seul : native_cuda et always_native_cuda se relisent, ignorés",
+TEST_CASE("play.toml from before the CUDA-only module: native_cuda and always_native_cuda read back, ignored",
           "[app][settings]") {
   // The "Always use native CUDA" box is removed: under CUDA, the weights always go into our kernels.
   std::vector<std::string> dropped;
@@ -88,7 +88,7 @@ TEST_CASE("play.toml d'avant le module CUDA seul : native_cuda et always_native_
   CHECK_FALSE(again.contains("native_cuda"));
 }
 
-TEST_CASE("GMFSS : la paire et la fusion trouvées ensemble", "[app][gmfss]") {
+TEST_CASE("GMFSS: the pair and the fusion found together", "[app][gmfss]") {
   const auto dir = kirari::test::scratch_root() / "kirari-gmfss-pair";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -108,7 +108,7 @@ TEST_CASE("GMFSS : la paire et la fusion trouvées ensemble", "[app][gmfss]") {
 
 // PC trial: the two graphs were only found once linked into RIFE's folder and RIFE named by --rife-model.
 // They are also looked for in --gmfss-dir and in the "gmfss" neighbour of each RIFE folder.
-TEST_CASE("GMFSS : cherché dans --gmfss-dir, puis à côté de RIFE et dans le dossier gmfss voisin",
+TEST_CASE("GMFSS: searched in --gmfss-dir, then next to RIFE and in the neighbouring gmfss folder",
           "[app][gmfss]") {
   const auto home = kirari::test::scratch_root() / "kirari-gmfss-places";
   std::filesystem::remove_all(home);
@@ -145,7 +145,7 @@ TEST_CASE("GMFSS : cherché dans --gmfss-dir, puis à côté de RIFE et dans le 
 // PC trial: a pair from an export older than format 2 (source{k}_1 with 67 channels, without feature0_1) made
 // GMFSS refuse when the engine loaded, after its build. It now gives way to the next folder's pair; without a
 // format 2 pair, GMFSS is set aside before any build.
-TEST_CASE("GMFSS : une paire d'avant le format 2 est écartée avant la construction", "[app][gmfss]") {
+TEST_CASE("GMFSS: a pair from before format 2 is discarded before the build", "[app][gmfss]") {
   const auto dir = kirari::test::scratch_root() / "kirari-gmfss-format";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -204,7 +204,7 @@ TEST_CASE("GMFSS : une paire d'avant le format 2 est écartée avant la construc
 
 namespace kirari::app::play {
 
-TEST_CASE("GMFSS : la cadence Auto plafonnée à ×2 de la source", "[app][gmfss]") {
+TEST_CASE("GMFSS: the Auto cadence capped at ×2 of the source", "[app][gmfss]") {
   ChainEngines c;
   CHECK(gmfss_auto_cap(c, 0, 23.976) == 0);  // RIFE: the screen
   c.gmfss_use = GmfssUse::Only;
@@ -218,7 +218,7 @@ TEST_CASE("GMFSS : la cadence Auto plafonnée à ×2 de la source", "[app][gmfss
 
 }  // namespace kirari::app::play
 
-TEST_CASE("GMFSS : toujours seul ou désactivé", "[app][gmfss]") {
+TEST_CASE("GMFSS: always alone or disabled", "[app][gmfss]") {
   using namespace kirari::app::play;
   PlaySettings s;
   s.motion_engine = MotionEngine::Gmfss;

@@ -15,7 +15,7 @@ namespace {
 
 using test::ring_frame;
 
-TEST_CASE("Période mesurée : une image à 25 i/s sur 200 Hz part à son heure, pas une image trop tôt",
+TEST_CASE("Measured period: a 25 fps frame on 200 Hz leaves on time, not one frame too early",
           "[app][session]") {
   test::FakeStages stages;
   test::FakeScreen screen;
@@ -72,7 +72,8 @@ struct OutputRate final : StatsSource {
   std::int64_t output_period_us() const override { return period_us; }
 };
 
-TEST_CASE("Cadence fixe : la composition n'est gardée que si l'image peut se représenter", "[app][session]") {
+TEST_CASE("Fixed cadence: the composition is kept only if the frame can be presented again",
+          "[app][session]") {
   const auto redraws = [](std::int64_t output_us, bool steady, std::int64_t floor_us) {
     test::FakeStages stages;
     test::FakeScreen screen;
@@ -96,7 +97,7 @@ TEST_CASE("Cadence fixe : la composition n'est gardée que si l'image peut se re
   CHECK(redraws(41'708, false, 20'833));       // VRR, 24 fps below the floor
 }
 
-TEST_CASE("Cadence fixe : une image représentée garde la composition une seconde", "[app][session]") {
+TEST_CASE("Fixed cadence: a re-presented frame keeps the composition for one second", "[app][session]") {
   test::FakeStages stages;
   test::FakeScreen screen;
   test::FakeClock clock;

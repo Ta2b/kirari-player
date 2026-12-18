@@ -15,7 +15,7 @@ namespace {
 
 using test::ring_frame;
 
-TEST_CASE("Départ : l'horloge part après le premier rendu, --seconds compte de là et quitte",
+TEST_CASE("Start: the clock starts after the first render, --seconds counts from there and quits",
           "[app][session]") {
   test::FakeStages stages;
   test::FakeScreen screen;
@@ -43,7 +43,7 @@ TEST_CASE("Départ : l'horloge part après le premier rendu, --seconds compte de
   CHECK(session.quit_asked());
 }
 
-TEST_CASE("Départ : en pause avant le premier rendu, l'horloge attend la reprise", "[app][session]") {
+TEST_CASE("Start: paused before the first render, the clock waits for resume", "[app][session]") {
   test::FakeStages stages;
   test::FakeScreen screen;
   test::FakeClock clock;
@@ -58,7 +58,7 @@ TEST_CASE("Départ : en pause avant le premier rendu, l'horloge attend la repris
 
 // Window minimized right at opening, the first frame is not presented. The clock still starts at its render
 // (audio plays under the minimized window), and the frame is presented again at the next round.
-TEST_CASE("Départ : une première image rendue mais pas présentée lance l'horloge", "[app][session]") {
+TEST_CASE("Start: a first frame rendered but not presented starts the clock", "[app][session]") {
   test::FakeStages stages;
   test::FakeScreen screen;
   test::FakeClock clock;

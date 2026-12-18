@@ -74,7 +74,7 @@ TEST_CASE("Sub, Mul, Div by a scalar", "[lower][ops][elementwise]") {
   }
 }
 
-TEST_CASE("Activations : Relu, LeakyRelu, PRelu, Sigmoid, Tanh, Clip", "[lower][ops][elementwise]") {
+TEST_CASE("Activations: Relu, LeakyRelu, PRelu, Sigmoid, Tanh, Clip", "[lower][ops][elementwise]") {
   const Value x = floats({1, 3, 1, 2}, {-2, 1, -0.5F, 0, 3, -4});
   ModelBuilder relu;
   CHECK(run_node(relu, x, "Relu", {"x"}).f == std::vector<float>{0, 1, 0, 0, 3, 0});

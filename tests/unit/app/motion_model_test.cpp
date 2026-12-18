@@ -81,7 +81,7 @@ std::filesystem::path write_rife(const std::filesystem::path& dir) {
 
 }  // namespace
 
-TEST_CASE("RIFE : les plans d'entrée lus dans le graphe", "[app][motion_model]") {
+TEST_CASE("RIFE: the input planes read from the graph", "[app][motion_model]") {
   const auto dir = kirari::test::scratch_root() / "kirari-motion-model";
   std::filesystem::remove_all(dir);
   CHECK(rife_input_planes(write_rife(dir)) == 7);

@@ -19,17 +19,17 @@ constexpr const char* kSig =
 
 }  // namespace
 
-TEST_CASE("Ed25519 : une signature d'OpenSSL se vérifie", "[ed25519]") {
+TEST_CASE("Ed25519: an OpenSSL signature verifies", "[ed25519]") {
   CHECK(ed25519_verify_hex(kKey, "ajp update manifest", kSig));
 }
 
-TEST_CASE("Ed25519 : RFC 8032, essai 1 (message vide)", "[ed25519]") {
+TEST_CASE("Ed25519: RFC 8032, test 1 (empty message)", "[ed25519]") {
   CHECK(ed25519_verify_hex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "",
                            "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc"
                            "61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"));
 }
 
-TEST_CASE("Ed25519 : RFC 8032, essais 2 et 3 (un et deux octets)", "[ed25519]") {
+TEST_CASE("Ed25519: RFC 8032, tests 2 and 3 (one and two bytes)", "[ed25519]") {
   CHECK(
       ed25519_verify_hex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "\x72",
                          "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458"
@@ -40,7 +40,7 @@ TEST_CASE("Ed25519 : RFC 8032, essais 2 et 3 (un et deux octets)", "[ed25519]") 
                          "7f760984dc6594a7c15e9716ed28dc027beceea1ec40a"));
 }
 
-TEST_CASE("Ed25519 : message, clé ou signature altérés sont refusés", "[ed25519]") {
+TEST_CASE("Ed25519: altered message, key or signature are refused", "[ed25519]") {
   CHECK_FALSE(ed25519_verify_hex(kKey, "ajp update manifesT", kSig));
   CHECK_FALSE(ed25519_verify_hex(kKey, "", kSig));
   std::string bad_sig = kSig;
@@ -53,7 +53,7 @@ TEST_CASE("Ed25519 : message, clé ou signature altérés sont refusés", "[ed25
   CHECK_FALSE(ed25519_verify_hex(kKey, "ajp update manifest", std::string(128, 'f')));
 }
 
-TEST_CASE("Ed25519 : tailles et chiffres hexadécimaux faux", "[ed25519]") {
+TEST_CASE("Ed25519: wrong sizes and hexadecimal digits", "[ed25519]") {
   CHECK_FALSE(ed25519_verify_hex("abcd", "x", kSig));
   CHECK_FALSE(ed25519_verify_hex(kKey, "x", "zz"));
   CHECK_FALSE(from_hex("abc"));
@@ -62,7 +62,7 @@ TEST_CASE("Ed25519 : tailles et chiffres hexadécimaux faux", "[ed25519]") {
 
 // A manifest written and signed by tools/release/sign-manifest.sh (throwaway key): the format is checked end
 // to end. The text is the one that was signed, ajp addresses included.
-TEST_CASE("Ed25519 : le manifeste de sign-manifest.sh se vérifie et se lit", "[ed25519]") {
+TEST_CASE("Ed25519: the manifest from sign-manifest.sh verifies and reads", "[ed25519]") {
   const std::string manifest = R"MANIFEST(version = "0.5.0"
 channel = "stable"
 date = "2026-10-28"
@@ -83,7 +83,7 @@ size = 1
 
 // Wycheproof's 210 vectors: small-order points, S outside [0, L), non-canonical encodings, truncated or
 // lengthened signatures. An "acceptable" vector allows both answers.
-TEST_CASE("Ed25519 : vecteurs Wycheproof", "[ed25519]") {
+TEST_CASE("Ed25519: Wycheproof vectors", "[ed25519]") {
   for (const wycheproof::Vector& v : wycheproof::kEd25519) {
     const auto message = from_hex(v.message);
     REQUIRE(message);

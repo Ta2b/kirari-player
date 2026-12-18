@@ -9,7 +9,7 @@
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
 
-TEST_CASE("Chemins : le dossier des données et celui des réglages", "[app][paths]") {
+TEST_CASE("Paths: the data folder and the settings folder", "[app][paths]") {
   const fs::path root = fs::path(u8"données") / u8"アニメ";
   PlayerPaths p;
   p.engines = root / "engines";
@@ -30,7 +30,7 @@ TEST_CASE("Chemins : le dossier des données et celui des réglages", "[app][pat
   CHECK(paths::update_state(root) == root / "update.toml");
 }
 
-TEST_CASE("Chemins : les caches qui se refont seuls ont leur dossier (A36-08)", "[app][paths]") {
+TEST_CASE("Paths: caches that rebuild themselves have their folder (A36-08)", "[app][paths]") {
   PlayerPaths p;
   p.heavy = fs::path("local") / "kirari";
   p.cache = fs::path("cache") / "kirari";

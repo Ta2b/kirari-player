@@ -14,7 +14,7 @@ long long area(const std::vector<pl_rect2d>& rects) {
 
 }  // namespace
 
-TEST_CASE("C24-01 : le titre et la barre restent deux bandes, sans relire toute la hauteur", "[imgui]") {
+TEST_CASE("C24-01: the title and the bar stay two bands, without reading the whole height again", "[imgui]") {
   std::vector<pl_rect2d> rects;
   add_dirty_rect(rects, {0, 0, 3840, 96});
   add_dirty_rect(rects, {0, 2000, 3840, 2160});
@@ -23,7 +23,7 @@ TEST_CASE("C24-01 : le titre et la barre restent deux bandes, sans relire toute 
   CHECK(area(rects) * 100 < 3840LL * 2160 * 20);
 }
 
-TEST_CASE("C24-01 : des rectangles qui se touchent ou se recouvrent se fondent", "[imgui]") {
+TEST_CASE("C24-01: rectangles that touch or overlap merge", "[imgui]") {
   std::vector<pl_rect2d> rects;
   add_dirty_rect(rects, {0, 0, 100, 50});
   add_dirty_rect(rects, {0, 50, 100, 80});  // touches the first
@@ -35,7 +35,7 @@ TEST_CASE("C24-01 : des rectangles qui se touchent ou se recouvrent se fondent",
   CHECK(rects[0].y1 == 320);
 }
 
-TEST_CASE("C24-01 : un rectangle vide est ignoré, le nombre de bandes est borné", "[imgui]") {
+TEST_CASE("C24-01: an empty rectangle is ignored, the number of bands is bounded", "[imgui]") {
   std::vector<pl_rect2d> rects;
   add_dirty_rect(rects, {5, 5, 5, 9});
   CHECK(rects.empty());

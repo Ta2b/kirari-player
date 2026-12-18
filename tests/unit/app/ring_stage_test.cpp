@@ -172,7 +172,7 @@ bool wait_for(Done done) {
 
 }  // namespace
 
-TEST_CASE("Ring : ce qui attend dans la boîte est pris avant de produire, la suivante est vue (P7)",
+TEST_CASE("Ring: what waits in the mailbox is taken before producing, the next one is seen (P7)",
           "[app][ring]") {
   Bench bench;
   ProbeStage stage(bench.init(), 8, /*held=*/1, /*outputs=*/1);
@@ -189,7 +189,7 @@ TEST_CASE("Ring : ce qui attend dans la boîte est pris avant de produire, la su
   CHECK(bench.reported().empty());
 }
 
-TEST_CASE("Ring : un étage qui attend la suivante produit la dernière image à la fin du flux",
+TEST_CASE("Ring: a stage waiting for the next one produces the last frame at the end of the stream",
           "[app][ring]") {
   Bench bench;
   ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1);
@@ -206,7 +206,7 @@ TEST_CASE("Ring : un étage qui attend la suivante produit la dernière image à
 
 // Smooth looks for the end of a held drawing up to five frames behind the head: the stage holds that many
 // more in flight (extra_frames), and the head waits for them to be there, or for the end of the stream.
-TEST_CASE("Ring : un étage qui lit quatre images en avance les attend, puis vide le flux à sa fin",
+TEST_CASE("Ring: a stage that reads four frames ahead waits for them, then drains the stream at its end",
           "[app][ring]") {
   Bench bench;
   ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1, /*extra_frames=*/3);
@@ -234,8 +234,7 @@ TEST_CASE("Ring : un étage qui lit quatre images en avance les attend, puis vid
   CHECK(bench.reported().empty());
 }
 
-TEST_CASE("Ring : une image d'une autre époque derrière la tête arrête l'attente des suivantes",
-          "[app][ring]") {
+TEST_CASE("Ring: a frame from another epoch behind the head stops waiting for the next ones", "[app][ring]") {
   Bench bench;
   ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/1, /*extra_frames=*/3);
   stage.wait_for_ahead(4);
@@ -248,7 +247,7 @@ TEST_CASE("Ring : une image d'une autre époque derrière la tête arrête l'att
   CHECK(bench.reported().empty());
 }
 
-TEST_CASE("Ring : plus de sorties qu'une paire n'en tient arrête l'étage en le disant (P14)", "[app][ring]") {
+TEST_CASE("Ring: more outputs than a pair holds stops the stage, saying so (P14)", "[app][ring]") {
   STATIC_REQUIRE(RingStage::kMaxOutputs == core::kMaxInstantsPerPair);
   Bench bench;
   ProbeStage stage(bench.init(), 16, /*held=*/0, RingStage::kMaxOutputs + 1);
@@ -261,7 +260,7 @@ TEST_CASE("Ring : plus de sorties qu'une paire n'en tient arrête l'étage en le
   CHECK(bench.ring.size() == 0);
 }
 
-TEST_CASE("Ring : dix sorties pour une image, toutes produites (×10)", "[app][ring]") {
+TEST_CASE("Ring: ten outputs for one frame, all produced (×10)", "[app][ring]") {
   Bench bench;
   ProbeStage stage(bench.init(), 16, /*held=*/0, RingStage::kMaxOutputs);
   REQUIRE(stage.frames().try_push(frame(1)));
@@ -269,7 +268,7 @@ TEST_CASE("Ring : dix sorties pour une image, toutes produites (×10)", "[app][r
   CHECK(bench.reported().empty());
 }
 
-TEST_CASE("Ring : une sortie Same ne prend ni slot ni RingFrame, la suivante porte l'écart voulu",
+TEST_CASE("Ring: a Same output takes neither a slot nor a RingFrame, the next one carries the wanted gap",
           "[app][ring]") {
   Bench bench;
   ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/3);
@@ -284,7 +283,7 @@ TEST_CASE("Ring : une sortie Same ne prend ni slot ni RingFrame, la suivante por
   CHECK(kept[1].uninterpolated);
 }
 
-TEST_CASE("Ring : une sortie Late après une Same : la suivante vient après un vrai manque", "[app][ring]") {
+TEST_CASE("Ring: a Late output after a Same: the next comes after a real miss", "[app][ring]") {
   Bench bench;
   ProbeStage stage(bench.init(), 8, /*held=*/0, /*outputs=*/4);
   stage.same_output(1);
@@ -297,9 +296,8 @@ TEST_CASE("Ring : une sortie Late après une Same : la suivante vient après un 
   CHECK_FALSE(kept[1].uninterpolated);
 }
 
-TEST_CASE(
-    "Ring : une image qui attend un slot fait vérifier l'appareil, un contexte perdu vu en 0,3 s (11.5)",
-    "[app][ring][stage]") {
+TEST_CASE("Ring: a frame waiting for a slot makes the device be checked, a lost context seen in 0.3 s (11.5)",
+          "[app][ring][stage]") {
   Bench bench;
   ProbeStage stage(bench.init(), 1, /*held=*/0, /*outputs=*/1);
   REQUIRE(stage.frames().try_push(frame(1)));

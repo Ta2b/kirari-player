@@ -15,8 +15,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Paires notées : retrouvées par l'époque et l'intervalle (a, b], la plus récente d'abord",
-          "[app][pairs]") {
+TEST_CASE("Noted pairs: found by the epoch and the interval (a, b], most recent first", "[app][pairs]") {
   PairMarks marks;
   CHECK_FALSE(marks.at(0, 40'000));
   marks.add({.epoch = 0, .from_us = 40'000, .to_us = 80'000, .verdict = PairVerdict::Held});
@@ -32,7 +31,7 @@ TEST_CASE("Paires notées : retrouvées par l'époque et l'intervalle (a, b], la
   CHECK_FALSE(marks.at(0, 100'000));
 }
 
-TEST_CASE("Paires notées : les plus anciennes cèdent la place", "[app][pairs]") {
+TEST_CASE("Noted pairs: the oldest give way", "[app][pairs]") {
   PairMarks marks;
   for (std::int64_t k = 0; k < static_cast<std::int64_t>(PairMarks::kKept) + 4; ++k)
     marks.add({.epoch = 0, .from_us = k * 1000, .to_us = (k + 1) * 1000, .verdict = PairVerdict::Held});
@@ -40,7 +39,7 @@ TEST_CASE("Paires notées : les plus anciennes cèdent la place", "[app][pairs]"
   CHECK(marks.at(0, static_cast<std::int64_t>(PairMarks::kKept + 4) * 1000) == PairVerdict::Held);
 }
 
-TEST_CASE("Paires notées : la ligne du journal dit le verdict, le minutage et les mesures", "[app][pairs]") {
+TEST_CASE("Noted pairs: the log line states the verdict, the timing and the measurements", "[app][pairs]") {
   const PairMark held{.epoch = 0, .from_us = 12'345'000, .to_us = 12'387'000, .verdict = PairVerdict::Held};
   const gpu::PairScores scores{.scene_score = 0.031, .worst_block = 105};  // 105 / 256 = 0,41 niveau
   CHECK(pair_mark_line(held, scores, std::nullopt, 1.0) ==
@@ -56,7 +55,7 @@ TEST_CASE("Paires notées : la ligne du journal dit le verdict, le minutage et l
   CHECK(pair_mark_line(cut, sharp, false, 1.0).ends_with("shots: same shot"));
 }
 
-TEST_CASE("Paires notées : bleu pour un dessin tenu, rouge pour une coupe, le cadre plus franc que le voile",
+TEST_CASE("Noted pairs: blue for a held drawing, red for a cut, the frame crisper than the veil",
           "[app][pairs]") {
   const PairTint held = pair_tint(PairVerdict::Held);
   const PairTint cut = pair_tint(PairVerdict::Cut);
@@ -75,8 +74,7 @@ struct Verdicts final : StatsSource {
   }
 };
 
-TEST_CASE("Session : la teinte de la paire va à l'écran seulement quand le débogage est allumé",
-          "[app][pairs][session]") {
+TEST_CASE("Session: the pair's tint goes to the screen only when debugging is on", "[app][pairs][session]") {
   Verdicts extra;
   test::FakeStages stages;
   test::FakeScreen screen;

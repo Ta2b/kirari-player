@@ -1,6 +1,6 @@
 # Windows: each executable of the project takes the UTF-8 code page (utf8.manifest manifest, activeCodePage,
 # Windows 10 1903 and later). Without it, argv arrives in the ANSI page (1252 on the runners): the name of a
-# Catch2 test CTest passes as an argument ("144 Hz fixe divise le rafraîchissement") no longer matches the
+# Catch2 test CTest passes as an argument (non-ASCII, such as "RIFE ×2" or "µs") no longer matches the
 # program's UTF-8 bytes (/utf-8), and a non-ASCII video path, opened from Explorer, is misread in
 # std::filesystem::path and FFmpeg.
 include_guard(GLOBAL)

@@ -5,7 +5,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("Pré-analyse : aucun plan à lire pour une source HDR sans grade natif ni limiteur",
+TEST_CASE("Pre-analysis: no shots to read for an HDR source without native grade or limiter",
           "[app][shots]") {
   PlaySettings settings;
   settings.grade = true;
@@ -17,7 +17,7 @@ TEST_CASE("Pré-analyse : aucun plan à lire pour une source HDR sans grade nati
   CHECK(work.current.timeline == nullptr);
 }
 
-TEST_CASE("Pré-analyse : rien sans grade ni limiteur", "[app][shots]") {
+TEST_CASE("Pre-analysis: nothing without grade or limiter", "[app][shots]") {
   PlaySettings settings;
   settings.grade = false;
   settings.flash_guard = false;
@@ -27,7 +27,7 @@ TEST_CASE("Pré-analyse : rien sans grade ni limiteur", "[app][shots]") {
   CHECK(work.current.timeline == nullptr);
 }
 
-TEST_CASE("Pré-analyse : sans grade, elle part quand l'interpolation lit les coupes des plans (A42-09)",
+TEST_CASE("Pre-analysis: without grade, it starts when interpolation reads the shot cuts (A42-09)",
           "[app][shots]") {
   PlaySettings settings;
   settings.grade = false;
@@ -45,7 +45,7 @@ TEST_CASE("Pré-analyse : sans grade, elle part quand l'interpolation lit les co
 }
 
 // The flash limiter applies to every source and every output (docs/flash-limiter.md): the analysis starts.
-TEST_CASE("Pré-analyse : le limiteur la lance partout", "[app][shots]") {
+TEST_CASE("Pre-analysis: the limiter starts it everywhere", "[app][shots]") {
   PlaySettings settings;
   settings.grade = false;
   settings.flash_guard = true;
@@ -56,7 +56,7 @@ TEST_CASE("Pré-analyse : le limiteur la lance partout", "[app][shots]") {
 
 // In HDR output, the grade drops per-shot exposure and the headroom by scene; it only reads dangerous flashes
 // from the shots. Without the limiter, the second decode of the whole file does not start.
-TEST_CASE("Pré-analyse : en sortie HDR, seulement avec le limiteur de flashs", "[app][shots]") {
+TEST_CASE("Pre-analysis: with HDR output, only with the flash limiter", "[app][shots]") {
   PlaySettings settings;
   settings.grade = true;
   settings.hdr_native = true;
@@ -76,7 +76,7 @@ TEST_CASE("Pré-analyse : en sortie HDR, seulement avec le limiteur de flashs", 
 
 // At an analysis's resume point (a seek, a resume), the next shot starts without a real cut where the
 // followed shot ended. Before, each new shot number was a cut: the light jumped in the middle of a real shot.
-TEST_CASE("Grade : un plan coupé au point de reprise de l'analyse n'est pas une coupe", "[app][shots]") {
+TEST_CASE("Grade: a shot cut at the analysis's resume point is not a cut", "[app][shots]") {
   const ShotScene resumed{.start_us = 5'000'000, .end_us = 9'000'000, .cut_before = false, .planned = true};
   CHECK(continues_shot(resumed, 5'000'000));
   CHECK(continues_shot(resumed, 4'960'000));  // the resume frame lands within 0.1 s

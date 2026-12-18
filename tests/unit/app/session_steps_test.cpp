@@ -42,7 +42,7 @@ RingFrame output_frame(std::uint32_t slot, int k) {
 
 }  // namespace
 
-TEST_CASE("B13-01 : image par image en interpolation, le pas montre la source suivante", "[app][session]") {
+TEST_CASE("B13-01: frame by frame with interpolation, the step shows the next source", "[app][session]") {
   FrenchUi french;
   Rates rates;
   FakeStages stages;
@@ -73,7 +73,7 @@ TEST_CASE("B13-01 : image par image en interpolation, le pas montre la source su
   CHECK(screen.shown.back().frame->pts_us == 4 * kSourceUs / 2);
 }
 
-TEST_CASE("B13-01 : d'une image interpolée, le seek exact vise la source suivante", "[app][session]") {
+TEST_CASE("B13-01: from an interpolated frame, the exact seek targets the next source", "[app][session]") {
   FrenchUi french;
   Rates rates;
   FakeStages stages;
@@ -94,7 +94,7 @@ TEST_CASE("B13-01 : d'une image interpolée, le seek exact vise la source suivan
   CHECK(std::ranges::find(stages.log, std::format("seek {}", kSourceUs + kSourceUs / 2)) != stages.log.end());
 }
 
-TEST_CASE("B13-02 : FIFO pleine (acquisitions bloquées), le délai visible compte l'image en file",
+TEST_CASE("B13-02: full FIFO (blocked acquisitions), the visible delay counts the queued frame",
           "[app][session]") {
   FrenchUi french;
   FakeStages stages;
@@ -122,7 +122,7 @@ TEST_CASE("B13-02 : FIFO pleine (acquisitions bloquées), le délai visible comp
   CHECK(session.visible_delay_us() < 6'944);
 }
 
-TEST_CASE("B13-03 : le délai visible ne bascule pas à chaque présentation autour du seuil",
+TEST_CASE("B13-03: the visible delay does not flip on every presentation around the threshold",
           "[app][session]") {
   FrenchUi french;
   FakeStages stages;
@@ -146,7 +146,7 @@ TEST_CASE("B13-03 : le délai visible ne bascule pas à chaque présentation aut
   CHECK(flips <= 2);
 }
 
-TEST_CASE("B13-04 : les trous de sous-titres se comptent par présentation", "[app][session]") {
+TEST_CASE("B13-04: subtitle gaps are counted per presentation", "[app][session]") {
   FrenchUi french;
   FakeStages stages;
   FakeScreen screen;
@@ -165,7 +165,7 @@ TEST_CASE("B13-04 : les trous de sous-titres se comptent par présentation", "[a
   CHECK(session.stats().subtitle_gaps <= static_cast<std::int64_t>(presents));
 }
 
-TEST_CASE("Pause : un réglage fait avant l'anneau recalcule l'image tenue", "[app][session]") {
+TEST_CASE("Pause: a setting made before the ring recomputes the held frame", "[app][session]") {
   FrenchUi french;
   Rates rates;
   FakeStages stages;
@@ -202,7 +202,7 @@ TEST_CASE("Pause : un réglage fait avant l'anneau recalcule l'image tenue", "[a
   CHECK(seeks() == 1);
 }
 
-TEST_CASE("Pause : un réglage de l'écran recompose seulement l'image tenue", "[app][session]") {
+TEST_CASE("Pause: a display setting only recomposes the held frame", "[app][session]") {
   FrenchUi french;
   FakeStages stages;
   FakeScreen screen;

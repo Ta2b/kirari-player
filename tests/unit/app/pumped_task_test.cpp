@@ -11,7 +11,7 @@
 using namespace kirari;
 using namespace kirari::app::play;
 
-TEST_CASE("run_pumped_for : une lecture qui ne répond plus rend la main au bout du délai (P2.15)",
+TEST_CASE("run_pumped_for: a read that no longer answers returns at the end of the timeout (P2.15)",
           "[app][pumped]") {
   const auto start = std::chrono::steady_clock::now();
   const auto slow = run_pumped_for<int>("lent", std::chrono::milliseconds(200), false, [] {
@@ -26,8 +26,7 @@ TEST_CASE("run_pumped_for : une lecture qui ne répond plus rend la main au bout
   CHECK(*quick == 7);
 }
 
-TEST_CASE("run_pumped_for : les sondes laissées à leur sort sont gardées, bornées, puis attendues (A30-05)",
-          "[app][pumped]") {
+TEST_CASE("run_pumped_for: abandoned probes are kept, bounded, then awaited (A30-05)", "[app][pumped]") {
   REQUIRE(settle_abandoned_threads(std::chrono::seconds(5)));  // the previous case's one has finished
   std::atomic<bool> release = false;
   const auto blocked = [&release] {
@@ -49,7 +48,7 @@ TEST_CASE("run_pumped_for : les sondes laissées à leur sort sont gardées, bor
   CHECK(abandoned_running() == 0);
 }
 
-TEST_CASE("C30-02, C33-05 : un fil de fond bloqué ne fait pas refuser la sonde d'un fichier",
+TEST_CASE("C30-02, C33-05: a blocked background thread does not make a file probe be refused",
           "[app][pumped]") {
   REQUIRE(settle_abandoned_threads(std::chrono::seconds(5)));
   std::atomic<bool> release = false;
@@ -70,7 +69,7 @@ TEST_CASE("C30-02, C33-05 : un fil de fond bloqué ne fait pas refuser la sonde 
   CHECK(settle_abandoned_threads(std::chrono::seconds(5)));
 }
 
-TEST_CASE("C18-01 : une sonde lancée tôt s'attend plus tard, son délai compté depuis le lancement",
+TEST_CASE("C18-01: a probe started early is awaited later, its timeout counted from the start",
           "[app][pumped]") {
   auto task = PumpedTask<int>::start("probe", true, [] {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -94,7 +93,7 @@ TEST_CASE("C18-01 : une sonde lancée tôt s'attend plus tard, son délai compt�
   CHECK(settle_abandoned_threads(std::chrono::seconds(5)));
 }
 
-TEST_CASE("C30-01 : la fenêtre fermée pendant un travail sans délai attend sa fin", "[app][pumped]") {
+TEST_CASE("C30-01: the window closed during a job without a timeout waits for its end", "[app][pumped]") {
   std::atomic<bool> done = false;
   std::jthread work([&done] {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));

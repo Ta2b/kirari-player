@@ -46,8 +46,7 @@ struct Rig {
   }
 };
 
-TEST_CASE("Amorce : la première image part tout de suite, puis l'horloge démarre de son pts",
-          "[app][session]") {
+TEST_CASE("Priming: the first frame leaves at once, then the clock starts from its pts", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.begin(0);
@@ -72,13 +71,13 @@ TEST_CASE("Amorce : la première image part tout de suite, puis l'horloge démar
   CHECK(rig.stages.freed[0].semaphore_value == 2);
 }
 
-TEST_CASE("Une horloge audio qui ne court jamais cède la main à l'horloge hôte", "[app][session]") {
+TEST_CASE("An audio clock that never runs gives way to the host clock", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 40'000));
   rig.session.handle(ring_frame(1, 80'000));
   rig.tick();  // priming: the first frame leaves, the clock does not start
-  auto lost = [&] { return std::ranges::count(rig.stages.log, "audio perdu 0 40000"); };
+  auto lost = [&] { return std::ranges::count(rig.stages.log, "audio lost 0 40000"); };
   // Before the timeout, nothing: a slow audio start is normal.
   rig.screen.now_us += 1'000'000;
   rig.tick();
@@ -93,7 +92,7 @@ TEST_CASE("Une horloge audio qui ne court jamais cède la main à l'horloge hôt
   CHECK_FALSE(rig.session.finished());
 }
 
-TEST_CASE("Une horloge qui court ou une pause n'est pas une perte d'audio", "[app][session]") {
+TEST_CASE("A running clock or a pause is not an audio loss", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 40'000));
@@ -105,10 +104,10 @@ TEST_CASE("Une horloge qui court ou une pause n'est pas une perte d'audio", "[ap
     rig.tick();
   }
   CHECK(std::ranges::count_if(rig.stages.log,
-                              [](const std::string& l) { return l.starts_with("audio perdu"); }) == 0);
+                              [](const std::string& l) { return l.starts_with("audio lost"); }) == 0);
 }
 
-TEST_CASE("Les images doublées par l'horloge sont sautées et leurs slots rendus", "[app][session]") {
+TEST_CASE("Frames overtaken by the clock are skipped and their slots returned", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 0));
@@ -125,7 +124,7 @@ TEST_CASE("Les images doublées par l'horloge sont sautées et leurs slots rendu
   CHECK(rig.stages.freed[2].slot == 0);
 }
 
-TEST_CASE("Une image pas encore écrite n'est ni montrée ni rendue : l'écran garde la sienne",
+TEST_CASE("A frame not yet written is neither shown nor returned: the screen keeps its own",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
@@ -154,7 +153,7 @@ TEST_CASE("Une image pas encore écrite n'est ni montrée ni rendue : l'écran g
   CHECK(rig.session.stats().dropped == 1);
 }
 
-TEST_CASE("Un réglage de rendu recompose l'image tenue, même si rien d'autre n'a bougé", "[app][session]") {
+TEST_CASE("A render setting recomposes the held frame, even if nothing else moved", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 0));
@@ -171,7 +170,7 @@ TEST_CASE("Un réglage de rendu recompose l'image tenue, même si rien d'autre n
   CHECK(rig.screen.shown.size() == presented + 1);  // only once
 }
 
-TEST_CASE("Retard des images : de la soumission à l'écriture vue par main", "[app][session]") {
+TEST_CASE("Frame delay: from submission to the write seen by main", "[app][session]") {
   kirari::app::play::FrenchUi french;
   FrameLatency latency;
   Rig rig(SessionConfig{.latency = &latency});
@@ -202,7 +201,7 @@ TEST_CASE("Retard des images : de la soumission à l'écriture vue par main", "[
   CHECK(latency.us() == 30'000);
 }
 
-TEST_CASE("Amorce : la première image attend d'être écrite, l'horloge aussi", "[app][session]") {
+TEST_CASE("Priming: the first frame waits to be written, the clock too", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.screen.unwritten = {0};
@@ -216,7 +215,7 @@ TEST_CASE("Amorce : la première image attend d'être écrite, l'horloge aussi",
   CHECK(rig.stages.log == std::vector<std::string>{"play 0 40000"});
 }
 
-TEST_CASE("Seek : une image pas encore écrite est rendue une fois écrite, jamais avant", "[app][session]") {
+TEST_CASE("Seek: a frame not yet written is returned once written, never before", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 60'000'000});
   rig.session.handle(ring_frame(0, 1'000'000));
@@ -243,7 +242,7 @@ TEST_CASE("Seek : une image pas encore écrite est rendue une fois écrite, jama
   CHECK(rig.stages.freed.size() == 4);
 }
 
-TEST_CASE("Seek : pause, Flush puis Seek, et les images de l'époque passée sont rendues", "[app][session]") {
+TEST_CASE("Seek: pause, Flush then Seek, and the past epoch's frames are returned", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 60'000'000});
   rig.session.handle(ring_frame(0, 1'000'000));
@@ -272,7 +271,7 @@ TEST_CASE("Seek : pause, Flush puis Seek, et les images de l'époque passée son
   CHECK(rig.stages.log.back() == "play 2 11000000");
 }
 
-TEST_CASE("Image par image : pause, puis un seek exact d'une image de la source", "[app][session]") {
+TEST_CASE("Frame by frame: pause, then an exact seek of one source frame", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 60'000'000});
   rig.session.handle(ring_frame(0, 1'000'000));
@@ -290,7 +289,7 @@ TEST_CASE("Image par image : pause, puis un seek exact d'une image de la source"
   CHECK(rig.stages.log.back() == "seek 1062500");
 }
 
-TEST_CASE("Image par image : vers l'avant, l'image suivante de la file sans seek (P3.42)", "[app][session]") {
+TEST_CASE("Frame by frame: forward, the next frame of the queue without seek (P3.42)", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 60'000'000});
   rig.session.handle(ring_frame(0, 1'000'000));
@@ -308,7 +307,7 @@ TEST_CASE("Image par image : vers l'avant, l'image suivante de la file sans seek
   CHECK(rig.shown_pts() == 1'041'667);
 }
 
-TEST_CASE("Seek : un Flush refusé n'empêche pas le Seek, et le tout est rejoué jusqu'à passer",
+TEST_CASE("Seek: a refused Flush does not prevent the Seek, and the whole is replayed until it passes",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 60'000'000});
@@ -319,7 +318,7 @@ TEST_CASE("Seek : un Flush refusé n'empêche pas le Seek, et le tout est rejou�
   rig.stages.refuse_flushes = 1;
   rig.session.command(cmd::Seek{.target_us = 5'000'000});
   // The source that received its Flush waits for the Seek: it goes despite another box's refusal.
-  CHECK(rig.stages.log == std::vector<std::string>{"pause", "flush 1 refusé", "seek 5000000"});
+  CHECK(rig.stages.log == std::vector<std::string>{"pause", "flush 1 refused", "seek 5000000"});
   CHECK(rig.session.refusals().size() == 1);
 
   // The next round, after the timeout, replays Flush then Seek at a new epoch.
@@ -337,7 +336,7 @@ TEST_CASE("Seek : un Flush refusé n'empêche pas le Seek, et le tout est rejou�
   CHECK(rig.stages.log.empty());
 }
 
-TEST_CASE("Un seek est borné au fichier", "[app][session]") {
+TEST_CASE("A seek is bounded to the file", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 10'000'000});
   rig.session.handle(ring_frame(0, 1'000'000));
@@ -348,7 +347,7 @@ TEST_CASE("Un seek est borné au fichier", "[app][session]") {
   CHECK(rig.stages.log.back() == "seek 10000000");
 }
 
-TEST_CASE("Pause : l'horloge s'arrête, la reprise repart de l'image montrée", "[app][session]") {
+TEST_CASE("Pause: the clock stops, resuming restarts from the shown frame", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 0));
@@ -361,7 +360,7 @@ TEST_CASE("Pause : l'horloge s'arrête, la reprise repart de l'image montrée", 
   CHECK(rig.stages.log.back() == "play 0 0");
 }
 
-TEST_CASE("Seek en pause : la nouvelle image s'affiche, l'horloge reste arrêtée", "[app][session]") {
+TEST_CASE("Seek while paused: the new frame shows, the clock stays stopped", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 0));
@@ -375,7 +374,7 @@ TEST_CASE("Seek en pause : la nouvelle image s'affiche, l'horloge reste arrêté
   CHECK(rig.stages.log.empty());  // no Play
 }
 
-TEST_CASE("Sous-titres : une demande par image, l'image du même pts est dessinée", "[app][session]") {
+TEST_CASE("Subtitles: one request per frame, the frame of the same pts is drawn", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
   rig.session.handle(ring_frame(0, 0));
@@ -400,8 +399,7 @@ TEST_CASE("Sous-titres : une demande par image, l'image du même pts est dessin�
   CHECK(rig.screen.shown.back().subtitles_pts == 41'000);
 }
 
-TEST_CASE("Sous-titres : chaque vsync de l'image montrée a ses sous-titres, ring plein en avance",
-          "[app][session]") {
+TEST_CASE("Subtitles: each vsync of the shown frame has its subtitles, ring full ahead", "[app][session]") {
   kirari::app::play::FrenchUi french;
   // The flicker: frame 0 on screen, three frames ahead in the ring; their answers chased away 0's, which lost
   // its subtitles until the next frame.
@@ -431,7 +429,7 @@ struct PeriodSource final : StatsSource {
 };
 }  // namespace
 
-TEST_CASE("Sous-titres : une image tenue 3 s, les demandes suivent la grille des sources", "[app][session]") {
+TEST_CASE("Subtitles: a frame held for 3 s, the requests follow the source grid", "[app][session]") {
   kirari::app::play::FrenchUi french;
   PeriodSource source;
   Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080, .extra = &source});
@@ -447,13 +445,12 @@ TEST_CASE("Sous-titres : une image tenue 3 s, les demandes suivent la grille des
   }
   REQUIRE(rig.stages.requests.size() >= 70);
   for (std::size_t i = 1; i < rig.stages.requests.size(); ++i) {
-    INFO("demande " << i);
+    INFO("request " << i);
     CHECK(rig.stages.requests[i].pts_us - rig.stages.requests[i - 1].pts_us == 41'708);
   }
 }
 
-TEST_CASE("Sous-titres : une réplique qui commence entre deux images paraît à son instant",
-          "[app][session]") {
+TEST_CASE("Subtitles: a line that starts between two frames appears at its instant", "[app][session]") {
   kirari::app::play::FrenchUi french;
   // 24 fps on a 165 Hz screen, without interpolation: the line starts at 60 ms, between the 41 ms frame and
   // the 83 ms frame. Aligned on frames, it would appear with the 83 ms one, 23 ms too late.
@@ -485,7 +482,7 @@ TEST_CASE("Sous-titres : une réplique qui commence entre deux images paraît à
   CHECK(with_line == 41'708);  // on the 41 ms frame, not with the 83 ms one
 }
 
-TEST_CASE("VRR : une image tenue est représentée sous le plancher de l'écran, pas sans plancher",
+TEST_CASE("VRR: a held frame is re-presented under the display's floor, not without a floor",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
   const auto presented = [](std::int64_t floor_us) {
@@ -518,7 +515,7 @@ TEST_CASE("VRR : une image tenue est représentée sous le plancher de l'écran,
   CHECK(rig.shown_pts() == 7'000);
 }
 
-TEST_CASE("Présentation à la demande : rien ne change, rien n'est recomposé", "[app][session]") {
+TEST_CASE("Presentation on demand: nothing changes, nothing is recomposed", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 0));
@@ -537,7 +534,7 @@ TEST_CASE("Présentation à la demande : rien ne change, rien n'est recomposé",
   CHECK(rig.shown_pts() == 41'000);
 }
 
-TEST_CASE("Cadence fixe : l'image est représentée à chaque période de l'écran", "[app][session]") {
+TEST_CASE("Fixed cadence: the frame is re-presented at each display period", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.display_period_us = 6'000});
   rig.session.handle(ring_frame(0, 0));
@@ -558,7 +555,7 @@ TEST_CASE("Cadence fixe : l'image est représentée à chaque période de l'écr
   CHECK(rig.shown_pts() == 0);
 }
 
-TEST_CASE("Statistiques masquées par défaut ; les refus ne vont qu'aux statistiques", "[app][session]") {
+TEST_CASE("Statistics hidden by default; refusals only go to the statistics", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.header = {"SPAN ×2"}});
   rig.session.handle(ring_frame(0, 0));
@@ -582,7 +579,7 @@ TEST_CASE("Statistiques masquées par défaut ; les refus ne vont qu'aux statist
   CHECK(rig.screen.shown.back().osd.back() == "audio: AudioDecodeFailed paquet");
 }
 
-TEST_CASE("Les mesures s'affichent une par une, dans l'ordre de l'OSD", "[app][session]") {
+TEST_CASE("Measurements show one by one, in the OSD's order", "[app][session]") {
   kirari::app::play::FrenchUi french;
   struct Extra final : StatsSource {
     std::optional<std::string> rife() const override { return "RIFE : 3 paires"; }
@@ -609,7 +606,7 @@ TEST_CASE("Les mesures s'affichent une par une, dans l'ordre de l'OSD", "[app][s
   CHECK(all[5] == "RIFE : 3 paires");
 }
 
-TEST_CASE("La taille des sous-titres va dans les demandes, l'image à l'écran est redemandée",
+TEST_CASE("The subtitle size goes into the requests, the frame on screen is requested again",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
@@ -625,7 +622,7 @@ TEST_CASE("La taille des sous-titres va dans les demandes, l'image à l'écran e
   CHECK(rig.stages.requests.back().target.font_scale == 1.5F);
 }
 
-TEST_CASE("Amorce : la première image attend ses sous-titres, au plus 100 ms", "[app][session]") {
+TEST_CASE("Priming: the first frame waits for its subtitles, at most 100 ms", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
   rig.session.handle(ring_frame(0, 0));
@@ -646,17 +643,17 @@ TEST_CASE("Amorce : la première image attend ses sous-titres, au plus 100 ms", 
   REQUIRE(late.screen.shown.back().frame);
 }
 
-TEST_CASE("Volume et délai audio vont au thread audio", "[app][session]") {
+TEST_CASE("Volume and audio delay go to the audio thread", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.command(cmd::SetVolume{.gain = 0.5F});
   rig.session.command(cmd::SetAudioDelay{.delay_us = -40'000});
   REQUIRE(rig.stages.log.size() == 2);
   CHECK(rig.stages.log[0] == "volume 0.50");
-  CHECK(rig.stages.log[1] == "délai audio -40000");
+  CHECK(rig.stages.log[1] == "audio delay -40000");
 }
 
-TEST_CASE("La barre montre la cible d'un seek en cours, puis l'image", "[app][session]") {
+TEST_CASE("The bar shows the target of a running seek, then the frame", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 100'000'000});
   rig.session.handle(ring_frame(0, 0));
@@ -670,7 +667,7 @@ TEST_CASE("La barre montre la cible d'un seek en cours, puis l'image", "[app][se
   CHECK(rig.session.view().position_us == 29'980'000);
 }
 
-TEST_CASE("Fin de flux : la lecture finit quand plus rien n'arrive", "[app][session]") {
+TEST_CASE("End of stream: playback ends when nothing more arrives", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 0));
@@ -686,7 +683,7 @@ TEST_CASE("Fin de flux : la lecture finit quand plus rien n'arrive", "[app][sess
   CHECK(rig.stages.freed.size() == 1);
 }
 
-TEST_CASE("Durée de lecture et plein écran différé", "[app][session]") {
+TEST_CASE("Playback duration and deferred full screen", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.stop_after_us = 1'000'000, .fullscreen_after_us = 500'000});
   rig.session.handle(ring_frame(0, 0));
@@ -701,7 +698,7 @@ TEST_CASE("Durée de lecture et plein écran différé", "[app][session]") {
   CHECK(rig.session.quit_asked());  // a request to quit: no next episode
 }
 
-TEST_CASE("L'OSD dit le temps par image et les images sautées", "[app][session]") {
+TEST_CASE("The OSD states the time per frame and the skipped frames", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.header = {"SPAN ×2"}, .stats = {.all = true}});
   rig.session.handle(ring_frame(0, 0));
@@ -715,7 +712,7 @@ TEST_CASE("L'OSD dit le temps par image et les images sautées", "[app][session]
   CHECK(osd[3].starts_with("00:00:00.000"));
 }
 
-TEST_CASE("Fluidité : les images manquées se lisent dans l'écart des pts", "[app][session]") {
+TEST_CASE("Smoothness: missed frames are read in the pts gap", "[app][session]") {
   kirari::app::play::FrenchUi french;
   FrameStats stats;
   stats.paced(0, 0, 40'000);
@@ -739,7 +736,7 @@ TEST_CASE("Fluidité : les images manquées se lisent dans l'écart des pts", "[
   CHECK(stats.uninterpolated == 1);
 }
 
-TEST_CASE("Fluidité : les images neuves par seconde, relues chaque seconde", "[app][session]") {
+TEST_CASE("Smoothness: new frames per second, read again every second", "[app][session]") {
   kirari::app::play::FrenchUi french;
   FrameStats stats;
   for (int k = 0; k <= 60; ++k) stats.presented(100, 1'000'000 + std::int64_t{k} * 16'667, true);
@@ -748,8 +745,7 @@ TEST_CASE("Fluidité : les images neuves par seconde, relues chaque seconde", "[
   CHECK(format_fps(stats.shown_fps) == "30,0");  // one presentation in two is a redraw
 }
 
-TEST_CASE("Fluidité : une pause ou un seek ne comptent ni dans les i/s ni dans la cadence",
-          "[app][session]") {
+TEST_CASE("Smoothness: a pause or a seek counts neither in the fps nor in the cadence", "[app][session]") {
   kirari::app::play::FrenchUi french;
   constexpr std::int64_t kPeriod = 16'667;
   FrameStats stats;
@@ -772,7 +768,7 @@ TEST_CASE("Fluidité : une pause ou un seek ne comptent ni dans les i/s ni dans 
   CHECK(stats.all_interval.percentile(100) == kPeriod);
 }
 
-TEST_CASE("Fluidité : un dessin tenu à dessein compte ses instants, une image en retard non",
+TEST_CASE("Smoothness: a drawing held on purpose counts its instants, a late frame does not",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
   constexpr std::int64_t kPeriod = 16'667;
@@ -807,7 +803,7 @@ TEST_CASE("Fluidité : un dessin tenu à dessein compte ses instants, une image 
   CHECK(planned.shown_fps > 57.0);
 }
 
-TEST_CASE("Fluidité : l'image qui rattrape un à-coup ne pousse pas le compteur au-delà de l'écran",
+TEST_CASE("Smoothness: the frame that catches up a hiccup does not push the counter beyond the display",
           "[app][session]") {
   // Log of a real playback (165 Hz): 165, then 20 during a hitch, then 240 fps. The frame after the hitch,
   // held on purpose, brings the whole pts gap as held instants.
@@ -825,8 +821,7 @@ TEST_CASE("Fluidité : l'image qui rattrape un à-coup ne pousse pas le compteur
   CHECK(stats.shown_fps <= 61.0);
 }
 
-TEST_CASE("Fluidité : quelles que soient les images, jamais plus que la fréquence de l'écran",
-          "[app][session]") {
+TEST_CASE("Smoothness: whatever the frames, never more than the display's refresh rate", "[app][session]") {
   // 165 Hz, ten minutes of randomly drawn presentations: new or held frames, Fast mode or not, planned gaps,
   // pts gaps (hitches, cuts, forward seeks), skipped presentations.
   constexpr std::int64_t kPeriod = 6'061;
@@ -855,7 +850,7 @@ TEST_CASE("Fluidité : quelles que soient les images, jamais plus que la fréque
   CHECK(highest <= 1e6 / static_cast<double>(kPeriod) + 1.0);
 }
 
-TEST_CASE("Fluidité : 165 Hz tenus, en mouvement comme sur un dessin tenu, se lisent 165", "[app][session]") {
+TEST_CASE("Smoothness: 165 Hz held, in motion as on a held drawing, read as 165", "[app][session]") {
   constexpr std::int64_t kPeriod = 6'061;
   const auto read = [](int every, bool on_purpose) {
     FrameStats stats;
@@ -881,7 +876,7 @@ struct OutputRate final : StatsSource {
   double output_fps() const override { return fps; }
 };
 
-TEST_CASE("Synchro sur l'écran : la vitesse suit la cadence de sortie, 1 sans calage", "[app][session]") {
+TEST_CASE("Display sync: the speed follows the output cadence, 1 without resync", "[app][session]") {
   kirari::app::play::FrenchUi french;
   OutputRate rate;
   Rig rig(SessionConfig{.display_hz = 60.0, .display_sync = true, .extra = &rate});
@@ -909,7 +904,7 @@ TEST_CASE("Synchro sur l'écran : la vitesse suit la cadence de sortie, 1 sans c
   CHECK(rig.session.speed() == Catch::Approx(1.001).epsilon(1e-9));
 }
 
-TEST_CASE("Latence de l'écran : l'image choisie est celle qui tombe à son apparition", "[app][session]") {
+TEST_CASE("Display latency: the chosen frame is the one that falls at its appearance", "[app][session]") {
   kirari::app::play::FrenchUi french;
   // 60 Hz, 1 ms render, free queue: the frame appears 1 + 8.3 ms after it is chosen on average; frames are
   // therefore chosen up to 1 + 8.3 + 8.3 = 17.7 ms ahead of the clock.
@@ -935,7 +930,7 @@ TEST_CASE("Latence de l'écran : l'image choisie est celle qui tombe à son appa
   CHECK(rig.shown_pts() == 55'000);
 }
 
-TEST_CASE("Latence de l'écran : file pleine, l'image passe après celle déjà en file", "[app][session]") {
+TEST_CASE("Display latency: full queue, the frame goes after the one already queued", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.display_period_us = 16'667, .swapchain_depth = 2});
   rig.screen.acquire_us = 10'000;  // each acquisition waits for room (FIFO queue full)

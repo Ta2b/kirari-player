@@ -44,7 +44,7 @@ struct Rig {
 
 }  // namespace
 
-TEST_CASE("Veilleur d'écriture : retard à l'heure exacte, plus de sondage de la tête", "[app][session]") {
+TEST_CASE("Write watcher: delay at the exact time, no more polling of the head", "[app][session]") {
   kirari::app::play::FrenchUi french;
   FrameLatency latency;
   Rig rig(SessionConfig{.latency = &latency});
@@ -73,7 +73,7 @@ TEST_CASE("Veilleur d'écriture : retard à l'heure exacte, plus de sondage de l
 
 // By pts threshold, main wakes half a millisecond (kCadenceSlackUs) before the head's deadline, so as not to
 // miss the vsync. Imposed display delay (8 ms): the choice's lead is 16 ms.
-TEST_CASE("Attente : réveil une demi-milliseconde avant l'échéance de l'image suivante", "[app][session]") {
+TEST_CASE("Waiting: wake-up half a millisecond before the next frame's deadline", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.display_period_us = 16'000, .video_latency_us = 8'000});
   rig.session.handle(ring_frame(0, 0));
@@ -86,7 +86,7 @@ TEST_CASE("Attente : réveil une demi-milliseconde avant l'échéance de l'image
 // By vblank number, the frame becomes due when the presentation instant passes the vblank preceding its own.
 // Woken exactly on that vblank, main would still find it early (pick()'s rounding up returns the vblank
 // itself): the wait goes one microsecond past it.
-TEST_CASE("Attente par numéro de vblank : le réveil tombe juste après le vblank qui rend l'image due",
+TEST_CASE("Waiting by vblank number: the wake-up falls just after the vblank that makes the frame due",
           "[app][session][present]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.display_period_us = 16'000, .video_latency_us = 8'000, .vsync_index = true});
@@ -104,7 +104,7 @@ TEST_CASE("Attente par numéro de vblank : le réveil tombe juste après le vbla
   CHECK(rig.screen.shown.back().frame->pts_us == 160'000);
 }
 
-TEST_CASE("Synchro sur l'écran : la fréquence mesurée remplace l'annoncée", "[app][session][present]") {
+TEST_CASE("Display sync: the measured refresh rate replaces the announced one", "[app][session][present]") {
   kirari::app::play::FrenchUi french;
   OutputRate rate;
   Rig rig(
@@ -168,7 +168,7 @@ std::vector<int> held_vblanks(bool index) {
   return held;
 }
 
-TEST_CASE("Choix par numéro de vblank : 3-2 tenu à 60 Hz malgré la gigue", "[app][session][present]") {
+TEST_CASE("Choice by vblank number: 3-2 held at 60 Hz despite jitter", "[app][session][present]") {
   kirari::app::play::FrenchUi french;
   const std::vector<int> held = held_vblanks(true);
   REQUIRE(held.size() > 1'000);

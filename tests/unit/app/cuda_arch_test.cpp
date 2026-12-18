@@ -5,7 +5,7 @@
 
 namespace {
 
-TEST_CASE("Architecture CUDA déduite du nom de la carte", "[app][engines]") {
+TEST_CASE("CUDA architecture deduced from the card's name", "[app][engines]") {
   CHECK(kirari::app::play::cuda_arch_from_name("NVIDIA GeForce RTX 4050 Laptop GPU") == "sm89");
   CHECK(kirari::app::play::cuda_arch_from_name("NVIDIA GeForce RTX 4070 Ti") == "sm89");
   CHECK(kirari::app::play::cuda_arch_from_name("NVIDIA GeForce RTX 3060") == "sm86");

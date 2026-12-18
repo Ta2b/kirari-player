@@ -10,14 +10,14 @@ using namespace kirari::app::play;
 
 namespace {
 
-TEST_CASE("Proxy manuel de Windows : celui de https, ou celui de tous (P3.7)", "[app][install]") {
+TEST_CASE("Windows manual proxy: the https one, or the one for all (P3.7)", "[app][install]") {
   CHECK(kirari::app::play::proxy_from_setting("proxy.local:3128") == "proxy.local:3128");
   CHECK(kirari::app::play::proxy_from_setting("http=a:80;https=b:443") == "b:443");
   CHECK_FALSE(kirari::app::play::proxy_from_setting("http=a:80"));
   CHECK_FALSE(kirari::app::play::proxy_from_setting(""));
 }
 
-TEST_CASE("Proxy manuel de KDE : lu dans kioslaverc comme sous Windows (C34-12)", "[app][install]") {
+TEST_CASE("KDE manual proxy: read from kioslaverc as under Windows (C34-12)", "[app][install]") {
   using kirari::app::play::kde_proxy;
   constexpr std::string_view kManual =
       "[General]\nhttpsProxy=autre\n\n[Proxy Settings]\nProxyType=1\nhttpProxy=http://a 80\n"
@@ -32,7 +32,7 @@ TEST_CASE("Proxy manuel de KDE : lu dans kioslaverc comme sous Windows (C34-12)"
   CHECK_FALSE(kde_proxy(""));
 }
 
-TEST_CASE("curl : le proxy se demande pour l'hôte réellement tiré (C06-08)", "[app][install]") {
+TEST_CASE("curl: the proxy is requested for the host actually fetched (C06-08)", "[app][install]") {
   CHECK(url_host("https://github.com/o/r/releases/download/v1/x.tar.gz") == "github.com");
   CHECK(url_host("https://user@objects.example.net:8443/a?b#c") == "objects.example.net");
   CHECK(url_host("file:///tmp/x").empty());

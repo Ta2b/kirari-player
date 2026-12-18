@@ -20,8 +20,7 @@ subs::SubtitleFrame line(std::uint64_t generation, int dst_y) {
   return frame;
 }
 
-TEST_CASE("Clé de composition : change avec les sous-titres, la taille, le grade, pas avec l'OSD seul",
-          "[app][compose]") {
+TEST_CASE("Composition key: changes with subtitles, size, grade, not with the OSD alone", "[app][compose]") {
   RingFrame frame;
   frame.slot = 2;
   frame.generation = 1;

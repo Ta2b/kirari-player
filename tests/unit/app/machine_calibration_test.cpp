@@ -28,13 +28,12 @@ std::vector<CandidateTrial> search(Holds holds, int start_height = 0) {
 
 }  // namespace
 
-TEST_CASE("les paliers montent jusqu'à la 1080p de la séquence, sur tout écran (A49-02)",
-          "[calibration-machine]") {
+TEST_CASE("the steps go up to the sequence's 1080p, on any display (A49-02)", "[machine_calibration]") {
   CHECK(calibration_heights() == std::vector<int>{1080, 720, 540, 480, 360});
 }
 
-TEST_CASE("les modèles de la calibration sont ceux du niveau, jamais en dessous (A49-01, A38-02)",
-          "[calibration-machine]") {
+TEST_CASE("the calibration's models are those of the level, never below (A49-01, A38-02)",
+          "[machine_calibration]") {
   for (const Tier tier : {Tier::Quality, Tier::Ultra}) {
     CHECK(calibration_models(tier, true).span.find("Balanced_SPANF3_b8f64") != std::string::npos);
     CHECK(calibration_models(tier, true).rife == "rife_v4.25.onnx");
@@ -45,8 +44,8 @@ TEST_CASE("les modèles de la calibration sont ceux du niveau, jamais en dessous
   }
 }
 
-TEST_CASE("sans unités matricielles, la calibration agrandit avec ArtCNN C4F16, comme l'Auto",
-          "[calibration-machine]") {
+TEST_CASE("without matrix units, the calibration upscales with ArtCNN C4F16, like Auto",
+          "[machine_calibration]") {
   for (const Tier tier : {Tier::Economy, Tier::Fast, Tier::Normal, Tier::Quality, Tier::Ultra}) {
     CHECK(calibration_models(tier, false).span == kLightestSpanModel);
     CHECK(calibration_models(tier, false).rife == calibration_models(tier, true).rife);
@@ -67,8 +66,8 @@ TEST_CASE("sans unités matricielles, la calibration agrandit avec ArtCNN C4F16,
   CHECK(played.work_height == 720);
 }
 
-TEST_CASE("la calibration monte SPAN seul, puis descend SPAN + RIFE depuis son plus haut palier",
-          "[calibration-machine]") {
+TEST_CASE("the calibration raises SPAN alone, then lowers SPAN + RIFE from its highest step",
+          "[machine_calibration]") {
   using C = ChainCandidate;
   // Everything holds: SPAN alone 360 → 1080, then SPAN + RIFE at 1080 straight away; the 1080p source is
   // kept.
@@ -86,8 +85,8 @@ TEST_CASE("la calibration monte SPAN seul, puis descend SPAN + RIFE depuis son p
   CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 540});
 }
 
-TEST_CASE("la calibration part du palier du niveau estimé, monte ou descend (B07-14)",
-          "[calibration-machine]") {
+TEST_CASE("the calibration starts from the estimated level's step, goes up or down (B07-14)",
+          "[machine_calibration]") {
   using C = ChainCandidate;
   CHECK(calibration_start_height(Tier::Ultra) == 1080);
   CHECK(calibration_start_height(Tier::Quality) == 1080);
@@ -112,8 +111,8 @@ TEST_CASE("la calibration part du palier du niveau estimé, monte ou descend (B0
   CHECK(best_candidate(tried) == C{.span = false, .rife = true, .height = 0});
 }
 
-TEST_CASE("la calibration préfère RIFE seul à SPAN seul, SPAN seul quand RIFE ne tient pas",
-          "[calibration-machine]") {
+TEST_CASE("the calibration prefers RIFE alone to SPAN alone, SPAN alone when RIFE does not hold",
+          "[machine_calibration]") {
   using C = ChainCandidate;
   // RIFE holds nowhere: SPAN + RIFE goes all the way down, RIFE alone is tried, SPAN alone is kept.
   auto tried = search([](const ChainCandidate& c) { return c.span && !c.rife && c.height <= 540; });
@@ -138,8 +137,8 @@ TEST_CASE("la calibration préfère RIFE seul à SPAN seul, SPAN seul quand RIFE
   CHECK_FALSE(best_candidate(tried).rife);
 }
 
-TEST_CASE("les réglages d'une chaîne : Personnalisé, Hermite, modèles du niveau en FP16, auto Rapide",
-          "[calibration-machine]") {
+TEST_CASE("a chain's settings: Custom, Hermite, the level's models in FP16, auto Fast",
+          "[machine_calibration]") {
   PlaySettings base;
   base.true_hdr_peak = 800;
   const PlaySettings s = candidate_settings({.span = true, .rife = true, .height = 540}, base);
@@ -166,8 +165,8 @@ TEST_CASE("les réglages d'une chaîne : Personnalisé, Hermite, modèles du niv
   CHECK(plain.rife_factor == 0);
 }
 
-TEST_CASE("un essai joue la chaîne que l'Auto calibré écrira, pas les réglages de l'utilisateur (A07-01)",
-          "[calibration-machine]") {
+TEST_CASE("a trial plays the chain calibrated Auto will write, not the user's settings (A07-01)",
+          "[machine_calibration]") {
   PlaySettings base;
   base.span_order = SpanOrder::Before;
   base.keep_poses = false;
@@ -201,7 +200,7 @@ TEST_CASE("un essai joue la chaîne que l'Auto calibré écrira, pas les réglag
   CHECK(trial.rife_factor == played.rife_factor);  // 60 Hz on 24 fps: ×2, like the trial
 }
 
-TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibration-machine]") {
+TEST_CASE("calibration.toml reads back the trials and the recommendation", "[machine_calibration]") {
   MachineCalibration c{.chosen = {.span = true, .rife = true, .height = 540},
                        .tried = {{.chain = {.span = true, .rife = true, .height = 720},
                                   .holds = false,
@@ -278,8 +277,8 @@ TEST_CASE("calibration.toml relit les essais et la recommandation", "[calibratio
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("une calibration faite à une autre fréquence d'écran n'est plus suivie (C37-08)",
-          "[calibration-machine]") {
+TEST_CASE("a calibration made at another display refresh rate is no longer followed (C37-08)",
+          "[machine_calibration]") {
   MachineCalibration c{.chosen = {.span = true, .rife = true, .height = 720},
                        .tried = {{.chain = {.span = true, .rife = true, .height = 720}, .holds = true}},
                        .gpu = "RTX 4070 Ti",
@@ -305,8 +304,8 @@ TEST_CASE("une calibration faite à une autre fréquence d'écran n'est plus sui
   CHECK(calibration_use(*read, at240) == CalibrationUse::Followed);
 }
 
-TEST_CASE("une calibration par hauteur d'écran, l'ancien fichier unique relu (A37-10)",
-          "[calibration-machine]") {
+TEST_CASE("one calibration per display height, the old single file read back (A37-10)",
+          "[machine_calibration]") {
   const auto dir = kirari::test::scratch_root() / "kirari-calibration-ecrans";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -337,8 +336,8 @@ TEST_CASE("une calibration par hauteur d'écran, l'ancien fichier unique relu (A
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("un calibration.toml d'avant la version 2 se relit mais l'Auto ne le suit plus",
-          "[calibration-machine]") {
+TEST_CASE("a calibration.toml from before version 2 reads but Auto no longer follows it",
+          "[machine_calibration]") {
   // As written by 0.10: trials bounded to half the screen, SPAN FP8, RIFE 4.22 lite.
   constexpr std::string_view kOld = R"(version = 1
 gpu = "RTX 4070 Ti"
@@ -377,7 +376,7 @@ target_fps = 48.0
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("la barre qui avance pendant une construction (P3.13)", "[calibration-machine]") {
+TEST_CASE("the bar that advances during a build (P3.13)", "[machine_calibration]") {
   CHECK(creeping_fraction(0.05F, 0.0) == 0.05F);
   CHECK(creeping_fraction(0.05F, 300.0) > 0.1F);   // five minutes of building: the bar has moved
   CHECK(creeping_fraction(0.05F, 1e6) <= 0.131F);  // without catching up with the next trial
@@ -399,8 +398,8 @@ BenchReading reading_at(double fps, std::int64_t uninterpolated = 0) {
 
 }  // namespace
 
-TEST_CASE("un essai avec RIFE ne tient que si RIFE double vraiment la cadence (A07-02)",
-          "[calibration-machine]") {
+TEST_CASE("a trial with RIFE only holds if RIFE really doubles the frame rate (A07-02)",
+          "[machine_calibration]") {
   const ChainCandidate both{.span = true, .rife = true, .height = 540};
   const ChainCandidate alone{.span = true, .rife = false, .height = 540};
   // Fast lowered the factor for lack of time: 26 fps for 48, no frame lost. Before, "holds".
@@ -440,8 +439,8 @@ TEST_CASE("un essai avec RIFE ne tient que si RIFE double vraiment la cadence (A
   CHECK(trial_target_fps(both, 25'000) == 40.0);
 }
 
-TEST_CASE("la recherche descend SPAN + RIFE jusqu'au palier où RIFE tourne vraiment (A07-02, A07-11)",
-          "[calibration-machine]") {
+TEST_CASE("the search lowers SPAN + RIFE to the step where RIFE really runs (A07-02, A07-11)",
+          "[machine_calibration]") {
   // SPAN alone holds up to 720p; with RIFE, 720p and 540p fall back to 26 fps without loss, 480p holds.
   std::map<int, int> played;  // per height, the SPAN + RIFE trials played
   const TrialPlayer play = [&](const ChainCandidate& chain, int,
@@ -469,8 +468,8 @@ TEST_CASE("la recherche descend SPAN + RIFE jusqu'au palier où RIFE tourne vrai
     if (trial.chain.rife && trial.chain.height > 480) CHECK_FALSE(trial.holds);
 }
 
-TEST_CASE("la recherche : un essai joué sur un autre moteur que le premier ne tient pas",
-          "[calibration-machine]") {
+TEST_CASE("the search: a trial played on another engine than the first does not hold",
+          "[machine_calibration]") {
   // Everything holds, but SPAN + RIFE falls on Vulkan (the verdict refuses CUDA): these trials do not count,
   // and the recorded engine stays the first one's.
   const TrialPlayer play = [](const ChainCandidate& chain, int,
@@ -487,8 +486,8 @@ TEST_CASE("la recherche : un essai joué sur un autre moteur que le premier ne t
   CHECK_FALSE(best_candidate(trials->tried).rife);
 }
 
-TEST_CASE("la recherche : arrêt demandé, premier essai vide, délai dépassé rejoué (A07-11)",
-          "[calibration-machine]") {
+TEST_CASE("the search: stop requested, first trial empty, timeout replayed (A07-11)",
+          "[machine_calibration]") {
   std::stop_source stop;
   const TrialPlayer cancelled = [&](const ChainCandidate&, int,
                                     bool) -> std::expected<BenchReading, kirari::Refusal> {
@@ -529,8 +528,8 @@ TEST_CASE("la recherche : arrêt demandé, premier essai vide, délai dépassé 
   CHECK(best_candidate(built->tried) == ChainCandidate{.span = true, .rife = true, .height = 1080});
 }
 
-TEST_CASE("un calibration.toml de version 2 (sans moteur noté) se relit mais n'est plus suivi",
-          "[calibration-machine]") {
+TEST_CASE("a version 2 calibration.toml (without a noted engine) reads but is no longer followed",
+          "[machine_calibration]") {
   constexpr std::string_view kTwo = R"(version = 2
 gpu = "RTX 4070 Ti"
 date = "2026-11-09"
@@ -563,8 +562,7 @@ target_fps = 48.0
         CalibrationUse::OldVersion);
 }
 
-TEST_CASE("une ancienne calibration Vulkan ou TensorRT se refait pour les chaînes FP16",
-          "[calibration-machine]") {
+TEST_CASE("an old Vulkan or TensorRT calibration is redone for FP16 chains", "[machine_calibration]") {
   constexpr std::string_view kFour = R"(version = 4
 gpu = "RX 7900 XTX"
 engine = "{}"
@@ -598,7 +596,7 @@ holds = true
         CalibrationUse::OldVersion);
 }
 
-TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibration-machine]") {
+TEST_CASE("the new RIFE lane only expires the Vulkan calibration", "[machine_calibration]") {
   MachineCalibration measure{.gpu = "RTX 4070 Ti", .display_height = 1440, .version = 6, .engine = "vulkan"};
   CalibrationHost host{.gpu = measure.gpu, .display_height = measure.display_height, .on_cuda = false};
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
@@ -618,7 +616,7 @@ TEST_CASE("la nouvelle voie RIFE ne périme que la calibration Vulkan", "[calibr
   CHECK(format_calibration(measure).find("version = 7") != std::string::npos);
 }
 
-TEST_CASE("calibration : le dossier des essais est propre au lancement, sous les données (A25-11)",
+TEST_CASE("calibration: the trials folder is clean at launch, under the data (A25-11)",
           "[app][calibration]") {
   const std::filesystem::path data = kirari::test::scratch_root() / "kirari-donnees";
   const std::filesystem::path first = calibration_work_dir(data);
@@ -636,8 +634,8 @@ TEST_CASE("calibration : le dossier des essais est propre au lancement, sous les
   }
 }
 
-TEST_CASE("la fin de la calibration dit la chaîne retenue et ce qui a été abaissé (C25-02)",
-          "[calibration-machine]") {
+TEST_CASE("the end of the calibration states the kept chain and what was lowered (C25-02)",
+          "[machine_calibration]") {
   const auto trial = [](ChainCandidate chain, bool holds, double lost, double fps, double target) {
     return CandidateTrial{.chain = chain,
                           .holds = holds,

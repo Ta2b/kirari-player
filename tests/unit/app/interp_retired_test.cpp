@@ -9,8 +9,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("Les quatre modèles et leurs migrations ne demandent jamais un mélange",
-          "[app][gmfss][release_models]") {
+TEST_CASE("The four models and their migrations never ask for a blend", "[app][gmfss][release_models]") {
   CHECK(kInterpLevels.size() == 4);
   const auto rife =
       parse_settings("version = 2\n[interpolation]\nengine = \"rife\"\nrife_model = \"rife_v4.26.onnx\"\n");
@@ -29,7 +28,7 @@ TEST_CASE("Les quatre modèles et leurs migrations ne demandent jamais un mélan
   CHECK(written.find("gmfss_every_instant") == std::string::npos);
 }
 
-TEST_CASE("play.toml d'avant le menu par modèles : chaque ancien choix tombe sur le plus proche",
+TEST_CASE("play.toml from before the per-model menu: each old choice falls on the closest",
           "[app][settings][interp_retired]") {
   struct Old {
     const char* toml;

@@ -5,7 +5,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("Interaction d'abord : le redimensionnement suspend l'interpolation un instant", "[app][yield]") {
+TEST_CASE("Interaction first: resizing suspends interpolation for a moment", "[app][yield]") {
   InteractionYield y;
   CHECK_FALSE(y.tick(1'000'000, 1920, 1080, false, 0));  // first size: not a resize
   CHECK(y.tick(1'100'000, 1280, 720, false, 0));
@@ -13,7 +13,7 @@ TEST_CASE("Interaction d'abord : le redimensionnement suspend l'interpolation un
   CHECK_FALSE(y.tick(1'100'000 + kResizeYieldUs, 1280, 720, false, 0));
 }
 
-TEST_CASE("Interaction d'abord : le menu ne suspend que sur une lecture qui peine", "[app][yield]") {
+TEST_CASE("Interaction first: the menu only suspends a struggling playback", "[app][yield]") {
   InteractionYield y;
   CHECK_FALSE(y.tick(1'000'000, 1920, 1080, false, 0));
   CHECK_FALSE(y.tick(1'100'000, 1920, 1080, true, 0));  // smooth playback: nothing changes

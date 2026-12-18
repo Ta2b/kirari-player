@@ -33,8 +33,7 @@ class Frame {
 
 }  // namespace
 
-TEST_CASE("Un choix à boutons hors de son défaut se dessine avec son menu de rétablissement",
-          "[app][panel]") {
+TEST_CASE("A button choice away from its default is drawn with its reset menu", "[app][panel]") {
   const Frame frame;
   constexpr std::array<panel::Option<Mode>, 3> kOptions{{{.value = Mode::Auto, .name = "Auto"},
                                                          {.value = Mode::On, .name = "On"},
@@ -55,7 +54,7 @@ TEST_CASE("Un choix à boutons hors de son défaut se dessine avec son menu de r
 }
 
 // Right-clicking the buttons opens the setting's menu, whose entry restores the default.
-TEST_CASE("Un choix à boutons hors de son défaut se rétablit au clic droit", "[app][panel]") {
+TEST_CASE("A button choice away from its default is reset by right-click", "[app][panel]") {
   const Frame frame;
   constexpr std::array<panel::Option<Mode>, 3> kOptions{{{.value = Mode::Auto, .name = "Auto"},
                                                          {.value = Mode::On, .name = "On"},

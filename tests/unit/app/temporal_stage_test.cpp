@@ -42,7 +42,7 @@ bool ran(const Rig& rig, const std::string& ids, const std::string& features) {
 
 }  // namespace
 
-TEST_CASE("Étage gpu : la stabilisation lit trois images de chaque côté, reflétées aux bords",
+TEST_CASE("gpu stage: stabilization reads three frames on each side, mirrored at the edges",
           "[app][stage][temporal]") {
   Rig rig;
   test::FakeEngine fix = temporal_engine();
@@ -66,7 +66,7 @@ TEST_CASE("Étage gpu : la stabilisation lit trois images de chaque côté, refl
   CHECK(ran(rig, "6,3,4,5,5,4,3", "3,4,5,6,5,4,3"));  // the end of the stream: the previous frames, mirrored
 }
 
-TEST_CASE("Étage gpu : avec RIFE, l'image lue en avance est stabilisée une fois, sa fenêtre entière",
+TEST_CASE("gpu stage: with RIFE, the frame read ahead is stabilized once, its whole window",
           "[app][stage][temporal]") {
   Rig rig;
   test::FakeEngine fix = temporal_engine();

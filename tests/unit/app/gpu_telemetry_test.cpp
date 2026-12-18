@@ -13,14 +13,14 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("UUID NVML : GPU- et cinq groupes d'octets", "[app][telemetry]") {
+TEST_CASE("NVML UUID: GPU- and five groups of bytes", "[app][telemetry]") {
   kirari::app::play::FrenchUi french;
   DeviceUuid uuid{};
   for (std::size_t i = 0; i < uuid.size(); ++i) uuid[i] = static_cast<std::uint8_t>(0x10 + i);
   CHECK(nvml_uuid_text(uuid) == "GPU-10111213-1415-1617-1819-1a1b1c1d1e1f");
 }
 
-TEST_CASE("Raisons d'écrêtage : puissance et chaleur comptent, le ralenti non", "[app][telemetry]") {
+TEST_CASE("Throttle reasons: power and heat count, idle does not", "[app][telemetry]") {
   kirari::app::play::FrenchUi french;
   CHECK(throttle_text(0x1 | 0x2).empty());  // GpuIdle, ApplicationsClocksSetting
   CHECK(throttle_text(0x4) == "limite de puissance");
@@ -28,7 +28,7 @@ TEST_CASE("Raisons d'écrêtage : puissance et chaleur comptent, le ralenti non"
   CHECK(throttle_text(0x40 | 0x80) == "chaleur + frein de puissance");
 }
 
-TEST_CASE("Ligne de l'OSD et avertissement de sous-cadencement", "[app][telemetry]") {
+TEST_CASE("OSD line and underclocking warning", "[app][telemetry]") {
   kirari::app::play::FrenchUi french;
   GpuSample s{.sm_mhz = 2520,
               .sm_max_mhz = 3105,
@@ -55,7 +55,7 @@ TEST_CASE("Ligne de l'OSD et avertissement de sous-cadencement", "[app][telemetr
 
 namespace kirari::app::play {
 
-TEST_CASE("amdgpu : pp_dpm_sclk donne l'horloge étoilée et la plus haute", "[app][telemetry]") {
+TEST_CASE("amdgpu: pp_dpm_sclk gives the starred clock and the highest one", "[app][telemetry]") {
   kirari::app::play::FrenchUi french;
   const DpmClocks clocks = parse_amdgpu_dpm("0: 500Mhz \n1: 1900Mhz \n2: 2900Mhz *\n");
   CHECK(clocks.current_mhz == 2900);
@@ -72,7 +72,7 @@ TEST_CASE("amdgpu : pp_dpm_sclk donne l'horloge étoilée et la plus haute", "[a
 
 namespace kirari::app::play {
 
-TEST_CASE("amdgpu : génération PCIe de current_link_speed", "[app][telemetry]") {
+TEST_CASE("amdgpu: PCIe generation from current_link_speed", "[app][telemetry]") {
   kirari::app::play::FrenchUi french;
   CHECK(parse_pcie_generation("16.0 GT/s PCIe\n") == 4);
   CHECK(parse_pcie_generation("32.0 GT/s PCIe") == 5);
@@ -81,14 +81,14 @@ TEST_CASE("amdgpu : génération PCIe de current_link_speed", "[app][telemetry]"
   CHECK(parse_pcie_generation("") == 0);
 }
 
-TEST_CASE("Ligne de l'OSD avec la mémoire vidéo", "[app][telemetry]") {
+TEST_CASE("OSD line with video memory", "[app][telemetry]") {
   kirari::app::play::FrenchUi french;
   const GpuSample s{
       .sm_mhz = 2900, .sm_max_mhz = 2900, .gpu_percent = 50, .vram_used_mib = 7373, .vram_total_mib = 16384};
   CHECK(telemetry_line(s) == "GPU 2900 / 2900 MHz · 50 % · VRAM 7,2 / 16,0 Go");
 }
 
-TEST_CASE("Ligne de l'OSD en anglais : unité, point décimal et chaleur traduits (A11-10, A11-14)",
+TEST_CASE("OSD line in English: unit, decimal point and heat translated (A11-10, A11-14)",
           "[app][telemetry]") {
   const GpuSample s{.sm_mhz = 2900,
                     .sm_max_mhz = 2900,
@@ -103,7 +103,7 @@ TEST_CASE("Ligne de l'OSD en anglais : unité, point décimal et chaleur traduit
 
 }  // namespace kirari::app::play
 
-TEST_CASE("Énergie : millijoules par image neuve, compteur absent ou qui recule ignoré", "[app][telemetry]") {
+TEST_CASE("Energy: millijoules per new frame, missing or receding counter ignored", "[app][telemetry]") {
   using kirari::app::play::millijoules_per_frame;
   REQUIRE(millijoules_per_frame(1000, 3400, 100));
   CHECK(*millijoules_per_frame(1000, 3400, 100) == 24.0);
@@ -116,7 +116,7 @@ TEST_CASE("Énergie : millijoules par image neuve, compteur absent ou qui recule
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Compteurs de Windows : LUID, charge par moteur et mémoire de la carte", "[app][telemetry]") {
+TEST_CASE("Windows counters: LUID, load per engine and card memory", "[app][telemetry]") {
   DeviceLuid luid{};
   luid[0] = 0xC8;
   luid[1] = 0xD1;  // LowPart 0x0000D1C8, HighPart 0
@@ -139,7 +139,7 @@ TEST_CASE("Compteurs de Windows : LUID, charge par moteur et mémoire de la cart
   CHECK(adapter_mib(memory, id) == 3072);
 }
 
-TEST_CASE("Ligne de l'OSD sans horloge : la charge et la mémoire seules", "[app][telemetry]") {
+TEST_CASE("OSD line without a clock: load and memory alone", "[app][telemetry]") {
   FrenchUi french;
   const GpuSample s{.gpu_percent = 64, .vram_used_mib = 2048, .vram_total_mib = 4096};
   CHECK(telemetry_line(s) == "GPU 64 % · VRAM 2,0 / 4,0 Go");

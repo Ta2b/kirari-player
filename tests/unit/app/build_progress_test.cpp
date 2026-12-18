@@ -13,7 +13,7 @@ namespace {
 using Catch::Matchers::WithinAbs;
 constexpr std::int64_t kS = 1'000'000;
 
-TEST_CASE("La barre avance au temps écoulé et n'atteint 100 % qu'à la fin", "[app][build]") {
+TEST_CASE("The bar advances with elapsed time and only reaches 100% at the end", "[app][build]") {
   BuildProgress progress(60.0, 10 * kS);
   CHECK(progress.fraction(10 * kS) == 0.0F);
   CHECK_THAT(progress.fraction(40 * kS), WithinAbs(0.5, 1e-4));
@@ -27,8 +27,7 @@ TEST_CASE("La barre avance au temps écoulé et n'atteint 100 % qu'à la fin", "
   CHECK(progress.fraction(131 * kS) == 1.0F);
 }
 
-TEST_CASE("Une construction bien plus longue que prévu passe en barre sans pourcentage (B24-08)",
-          "[app][build]") {
+TEST_CASE("A build much longer than planned switches to a bar without percentage (B24-08)", "[app][build]") {
   BuildProgress progress(60.0, 10 * kS);
   CHECK_FALSE(progress.overdue(40 * kS));
   CHECK_FALSE(progress.overdue(100 * kS));  // 90 s elapsed: exactly one and a half times
@@ -37,7 +36,7 @@ TEST_CASE("Une construction bien plus longue que prévu passe en barre sans pour
   CHECK_FALSE(progress.overdue(1000 * kS));
 }
 
-TEST_CASE("Le décompte part de la durée attendue puis suit la vitesse observée", "[app][build]") {
+TEST_CASE("The countdown starts from the expected duration then follows the observed speed", "[app][build]") {
   BuildProgress progress(100.0, 0);
   CHECK_THAT(progress.remaining_seconds(20 * kS), WithinAbs(80.0, 1e-6));  // without steps: by time
   CHECK(progress.remaining_seconds(150 * kS) == 0.0);
@@ -50,7 +49,7 @@ TEST_CASE("Le décompte part de la durée attendue puis suit la vitesse observé
   CHECK(progress.remaining_seconds(60 * kS) == 0.0);
 }
 
-TEST_CASE("Les étapes du constructeur Vulkan font suivre la barre et le décompte", "[app][build]") {
+TEST_CASE("The Vulkan builder's steps make the bar and the countdown follow", "[app][build]") {
   BuildProgress progress(60.0, 0);
   progress.marker(0.40F, "kernels: 12 / 37");
   CHECK(progress.stepped());
@@ -61,8 +60,7 @@ TEST_CASE("Les étapes du constructeur Vulkan font suivre la barre et le décomp
   CHECK(build_stage_text("gate: 2 / 3") == "Checking quality");
 }
 
-TEST_CASE("Sans étapes du constructeur, seuls les repères du début et de la fin servent de plancher",
-          "[app][build]") {
+TEST_CASE("Without builder steps, only the start and end marks serve as a floor", "[app][build]") {
   BuildProgress progress(100.0, 0);
   progress.marker(0.10F, "import");
   CHECK(progress.fraction(kS) == 0.10F);
@@ -72,7 +70,7 @@ TEST_CASE("Sans étapes du constructeur, seuls les repères du début et de la f
   CHECK(progress.fraction(kS) == 0.99F);
 }
 
-TEST_CASE("Sans préparation mesurée, la durée par défaut est allongée au-delà de 720p", "[app][build]") {
+TEST_CASE("Without a measured build, the default duration is lengthened beyond 720p", "[app][build]") {
   CHECK_THAT(expected_build_seconds(720 * 1280), WithinAbs(kDefaultBuildSeconds, 1e-9));
   // A smaller input does not shorten the duration.
   CHECK_THAT(expected_build_seconds(540 * 960), WithinAbs(kDefaultBuildSeconds, 1e-9));

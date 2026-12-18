@@ -11,7 +11,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("decoder_options : surfaces directes sous CUDA seulement", "[app][decoder]") {
+TEST_CASE("decoder_options: direct surfaces under CUDA only", "[app][decoder]") {
   GpuDevice render;
   render.uuid[0] = 7;
   const media::DecoderOptions trt = decoder_options("cuda", render, nullptr);
@@ -51,8 +51,7 @@ TEST_CASE("decoder_options : surfaces directes sous CUDA seulement", "[app][deco
 }  // namespace
 }  // namespace kirari::app::play
 
-TEST_CASE("Facteur le plus haut de la lecture : à la main, ou en Auto ce que l'écran affiche",
-          "[app][chain]") {
+TEST_CASE("Highest factor of playback: by hand, or in Auto what the display shows", "[app][chain]") {
   using namespace kirari::app::play;
   PlaySettings s;
   s.rife_factor = 4;

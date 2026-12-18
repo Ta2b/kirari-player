@@ -35,7 +35,7 @@ bool has(const std::vector<RegistryValue>& values, std::string_view key, std::st
          values.end();
 }
 
-TEST_CASE("Lecteur par défaut : la désinscription retire la fiche de mimeapps.list (C36-09)",
+TEST_CASE("Default player: unregistering removes the entry from mimeapps.list (C36-09)",
           "[app][default_player]") {
   const std::string before =
       "[Default Applications]\n"
@@ -53,7 +53,7 @@ TEST_CASE("Lecteur par défaut : la désinscription retire la fiche de mimeapps.
   CHECK(without_desktop_id("text/plain=kate.desktop;\n", kDesktopId) == "text/plain=kate.desktop;\n");
 }
 
-TEST_CASE("Lecteur par défaut : le .desktop nomme le lecteur et les types vidéo", "[app][default_player]") {
+TEST_CASE("Default player: the .desktop names the player and the video types", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const auto entry = desktop_entry("/opt/kirari-linux-x64/kirari");
   REQUIRE(entry);
@@ -68,7 +68,7 @@ TEST_CASE("Lecteur par défaut : le .desktop nomme le lecteur et les types vidé
   CHECK(mimes.contains("video/x-matroska;"));
 }
 
-TEST_CASE("Lecteur par défaut : la fiche porte l'identifiant de l'application et l'icône (B19-01)",
+TEST_CASE("Default player: the entry carries the application identifier and the icon (B19-01)",
           "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const auto plain = desktop_entry("/opt/kirari-linux-x64/kirari");
@@ -80,7 +80,8 @@ TEST_CASE("Lecteur par défaut : la fiche porte l'identifiant de l'application e
   CHECK(line_of(*with_icon, "Icon") == "io.github.ta2b.kirari");
 }
 
-TEST_CASE("Lecteur par défaut : Exec échappe le chemin selon la spécification XDG", "[app][default_player]") {
+TEST_CASE("Default player: Exec escapes the path according to the XDG specification",
+          "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   // Inside quotes, ", `, $ and \ take a backslash and % is doubled; the string rule then doubles each
   // backslash.
@@ -90,7 +91,7 @@ TEST_CASE("Lecteur par défaut : Exec échappe le chemin selon la spécification
   CHECK(line_of(*entry, "TryExec") == R"(/home/t/Mes vidéos/a"b`c$d\\e%f/kirari)");
 }
 
-TEST_CASE("Lecteur par défaut : un chemin qu'une ligne ne porte pas est refusé", "[app][default_player]") {
+TEST_CASE("Default player: a path that a line cannot carry is refused", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   std::vector<std::string_view> paths{"/opt/a\nb/kirari", "/opt/a\tb/kirari", ""};
 #ifndef _WIN32
@@ -105,8 +106,7 @@ TEST_CASE("Lecteur par défaut : un chemin qu'une ligne ne porte pas est refusé
   }
 }
 
-TEST_CASE("Lecteur par défaut : les clés du registre de l'utilisateur sous Windows",
-          "[app][default_player]") {
+TEST_CASE("Default player: the user's registry keys under Windows", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   constexpr std::string_view exe = R"(C:\Program Files\Kirari\kirari.exe)";
   const std::vector<RegistryValue> values = registry_values(exe);
@@ -127,13 +127,13 @@ TEST_CASE("Lecteur par défaut : les clés du registre de l'utilisateur sous Win
   }
 }
 
-TEST_CASE("Lecteur par défaut : le retrait couvre tout ce que l'inscription écrit", "[app][default_player]") {
+TEST_CASE("Default player: removal covers everything registration writes", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   constexpr std::string_view exe = R"(D:\kirari-windows-x64\kirari.exe)";
   const std::vector<std::string> trees = registry_trees(exe);
   const std::vector<RegistryValue> shared = registry_shared_values();
   for (const RegistryValue& value : registry_values(exe)) {
-    INFO(value.key << " : " << value.name);
+    INFO(value.key << ": " << value.name);
     const bool in_tree = std::ranges::any_of(trees, [&](const std::string& tree) {
       return value.key == tree || value.key.starts_with(tree + "\\");
     });
@@ -144,8 +144,7 @@ TEST_CASE("Lecteur par défaut : le retrait couvre tout ce que l'inscription éc
 }
 
 #if !defined(_WIN32) && !defined(__APPLE__)
-TEST_CASE("Lecteur par défaut : inscrit puis retiré dans le dossier de l'utilisateur",
-          "[app][default_player]") {
+TEST_CASE("Default player: registered then removed in the user's folder", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const fs::path home = kirari::test::scratch_root() / "kirari-default-player-test";
   std::error_code error;
@@ -186,9 +185,8 @@ TEST_CASE("Lecteur par défaut : inscrit puis retiré dans le dossier de l'utili
   CHECK(nowhere.error().code == RefusalCode::FieldMissing);
 }
 
-TEST_CASE(
-    "Lecteur par défaut : la fiche cachée fait reconnaître la fenêtre d'un lecteur non inscrit (B19-11)",
-    "[app][default_player]") {
+TEST_CASE("Default player: the hidden entry makes the window of an unregistered player recognized (B19-11)",
+          "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const fs::path home = kirari::test::scratch_root() / "kirari-default-player-window-test";
   std::error_code error;
@@ -244,7 +242,7 @@ TEST_CASE(
   fs::remove_all(home, error);
 }
 
-TEST_CASE("Lecteur par défaut : la fiche cachée refuse un chemin qu'une ligne ne porte pas",
+TEST_CASE("Default player: the hidden entry refuses a path that a line cannot carry",
           "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const auto entry = window_entry("/opt/a\nb/kirari");
@@ -252,8 +250,7 @@ TEST_CASE("Lecteur par défaut : la fiche cachée refuse un chemin qu'une ligne 
   CHECK(entry.error().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("Lecteur par défaut : deux installations ne se disputent pas la fiche (B19-07)",
-          "[app][default_player]") {
+TEST_CASE("Default player: two installations do not fight over the entry (B19-07)", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const fs::path home = kirari::test::scratch_root() / "kirari-default-player-two-test";
   std::error_code error;
@@ -272,8 +269,7 @@ TEST_CASE("Lecteur par défaut : deux installations ne se disputent pas la fiche
   fs::remove_all(home, error);
 }
 
-TEST_CASE("Lecteur par défaut : dans les données de l'utilisateur ($XDG_DATA_HOME)",
-          "[app][default_player]") {
+TEST_CASE("Default player: in the user's data ($XDG_DATA_HOME)", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const fs::path root = kirari::test::scratch_root() / "kirari-default-player-data-test";
   std::error_code error;
@@ -301,7 +297,7 @@ TEST_CASE("Lecteur par défaut : dans les données de l'utilisateur ($XDG_DATA_H
 }  // namespace
 }  // namespace kirari::app::play
 
-TEST_CASE("xdg-mime query default : reconnaît le .desktop de Kirari", "[default_player]") {
+TEST_CASE("xdg-mime query default: recognizes Kirari's .desktop", "[default_player]") {
   kirari::app::play::FrenchUi french;
   using namespace kirari::app::play;
   CHECK(default_handler_is_kirari("io.github.ta2b.kirari.desktop\n"));
@@ -325,7 +321,7 @@ TEST_CASE("xdg-mime query default : reconnaît le .desktop de Kirari", "[default
   CHECK_FALSE(user_choice_is_kirari(""));
 }
 
-TEST_CASE("Lecteur par défaut : la mise à jour et l'inscription ne lisent pas le même dossier",
+TEST_CASE("Default player: the update and the registration do not read the same folder",
           "[app][default_player]") {
   // The player's folder keeps update.toml (check, preparation and application at launch); registration starts
   // from its parent. Before, the check wrote into the parent.
@@ -338,8 +334,7 @@ TEST_CASE("Lecteur par défaut : la mise à jour et l'inscription ne lisent pas 
   CHECK(place.executable == std::filesystem::path("/opt/kirari/kirari"));
 }
 
-TEST_CASE("Les moteurs et caches d'une version d'avant passent dans le dossier local, les réglages restent",
-          "[app]") {
+TEST_CASE("The engines and caches of an older version move to the local folder, the settings stay", "[app]") {
   namespace fs = std::filesystem;
   using kirari::app::play::move_heavy_data;
   const fs::path root = kirari::test::scratch_root() / "kirari-local-data";
@@ -365,7 +360,7 @@ TEST_CASE("Les moteurs et caches d'une version d'avant passent dans le dossier l
   fs::remove_all(root);
 }
 
-TEST_CASE("Journaux, minidumps et séquence du banc quittent le profil itinérant (B36-08)", "[app]") {
+TEST_CASE("Logs, minidumps and the bench sequence leave the roaming profile (B36-08)", "[app]") {
   namespace fs = std::filesystem;
   const fs::path root = kirari::test::scratch_root() / "kirari-local-diagnostics";
   fs::remove_all(root);
@@ -391,7 +386,7 @@ TEST_CASE("Journaux, minidumps et séquence du banc quittent le profil itinéran
   fs::remove_all(root);
 }
 
-TEST_CASE("Une migration coupée ne passe jamais pour finie : la copie recommence (A19-01)", "[app]") {
+TEST_CASE("An interrupted migration never passes for finished: the copy starts again (A19-01)", "[app]") {
   namespace fs = std::filesystem;
   using kirari::app::play::move_heavy_data;
   const fs::path root = kirari::test::scratch_root() / "kirari-local-cut";
@@ -417,8 +412,7 @@ TEST_CASE("Une migration coupée ne passe jamais pour finie : la copie recommenc
   fs::remove_all(root);
 }
 
-TEST_CASE("Dans le dossier partagé, un updates/ d'un autre programme aux noms de version reste (C19-07)",
-          "[app]") {
+TEST_CASE("In the shared folder, an updates/ of another program with version names stays (C19-07)", "[app]") {
   namespace fs = std::filesystem;
   const fs::path shared = kirari::test::scratch_root() / "kirari-purge-foreign" / "AppData";
   fs::remove_all(shared.parent_path());
@@ -429,8 +423,7 @@ TEST_CASE("Dans le dossier partagé, un updates/ d'un autre programme aux noms d
   fs::remove_all(shared.parent_path());
 }
 
-TEST_CASE("Les fichiers d'une version d'avant partent du dossier partagé, ceux des autres restent (P3.70)",
-          "[app]") {
+TEST_CASE("The files of an older version leave the shared folder, those of others stay (P3.70)", "[app]") {
   namespace fs = std::filesystem;
   const fs::path shared = kirari::test::scratch_root() / "kirari-purge" / "AppData";
   fs::remove_all(shared.parent_path());
@@ -456,7 +449,7 @@ TEST_CASE("Les fichiers d'une version d'avant partent du dossier partagé, ceux 
   fs::remove_all(shared.parent_path());
 }
 
-TEST_CASE("un fichier encore en téléchargement n'est pas fini (P3.27)", "[episodes]") {
+TEST_CASE("a file still downloading is not finished (P3.27)", "[episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-growing";
   std::filesystem::create_directories(dir);
   const std::filesystem::path file = dir / "ep01.mkv";
@@ -472,7 +465,7 @@ TEST_CASE("un fichier encore en téléchargement n'est pas fini (P3.27)", "[epis
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Sous Linux, les caches qui se refont seuls passent dans ~/.cache/kirari, le reste reste (A36-08)",
+TEST_CASE("Under Linux, caches that rebuild themselves move to ~/.cache/kirari, the rest stays (A36-08)",
           "[app]") {
   namespace fs = std::filesystem;
   const fs::path root = kirari::test::scratch_root() / "kirari-cache-data";

@@ -17,7 +17,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("Export : le menu et le nom gardent la cadence des sources non interpolées", "[app][export]") {
+TEST_CASE("Export: the menu and the name keep the frame rate of non-interpolated sources", "[app][export]") {
   PlaySettings s;
   s.rife_auto = true;
   s.rife_factor = 10;
@@ -52,7 +52,7 @@ struct TempDir {
 
 }  // namespace
 
-TEST_CASE("Export : la chaîne sans HDR adaptatif ni grade", "[app][export]") {
+TEST_CASE("Export: the chain without adaptive HDR or grade", "[app][export]") {
   kirari::app::play::FrenchUi french;
   PlaySettings s;
   s.hdr_native = true;
@@ -73,7 +73,7 @@ TEST_CASE("Export : la chaîne sans HDR adaptatif ni grade", "[app][export]") {
   CHECK_FALSE(export_chain(s).rife_auto);
 }
 
-TEST_CASE("Export : la sortie de la chaîne est la taille de travail, doublée par SPAN", "[app][export]") {
+TEST_CASE("Export: the chain's output is the working size, doubled by SPAN", "[app][export]") {
   kirari::app::play::FrenchUi french;
   PlaySettings s;
   s.work_height = 720;
@@ -94,7 +94,7 @@ TEST_CASE("Export : la sortie de la chaîne est la taille de travail, doublée p
   CHECK(chain_output(s, 3840, 2160) == ExportSize{.width = 3840, .height = 2160});
 }
 
-TEST_CASE("Export : le grade HDR anime, en HDR10 ou en SDR selon le codec et le choix de l'onglet",
+TEST_CASE("Export: the anime HDR grade, in HDR10 or SDR depending on the codec and the tab's choice",
           "[app][export]") {
   PlaySettings s;
   s.grade = true;
@@ -131,7 +131,7 @@ TEST_CASE("Export : le grade HDR anime, en HDR10 ou en SDR selon le codec et le 
   CHECK(hdr->hdr->max_cll == static_cast<float>(kExportPeakNits));
 }
 
-TEST_CASE("Export : taille exacte de la chaîne ou de la source, hauteur fixe paire", "[app][export]") {
+TEST_CASE("Export: exact size of the chain or the source, fixed even height", "[app][export]") {
   kirari::app::play::FrenchUi french;
   const ExportSize chain{.width = 2560, .height = 1440};
   const ExportSize source{.width = 1920, .height = 1080};
@@ -152,7 +152,7 @@ TEST_CASE("Export : taille exacte de la chaîne ou de la source, hauteur fixe pa
   CHECK_FALSE(export_size_problem({.width = 2, .height = 2}));
 }
 
-TEST_CASE("Export : fréquence de la source multipliée par l'interpolation, réduite", "[app][export]") {
+TEST_CASE("Export: source frame rate multiplied by the interpolation, reduced", "[app][export]") {
   kirari::app::play::FrenchUi french;
   const media::Rational ntsc{.num = 24'000, .den = 1'001};
   CHECK(export_rate(ntsc, Factor{.num = 3, .den = 1}) == media::Rational{.num = 72'000, .den = 1'001});
@@ -168,8 +168,7 @@ TEST_CASE("Export : fréquence de la source multipliée par l'interpolation, ré
   CHECK(export_rate({.num = 0, .den = 1}, Factor{.num = 2, .den = 1}).num == 0);
 }
 
-TEST_CASE("Export : le nom du fichier et l'écran de l'export écrivent la fréquence de la même façon",
-          "[app][export]") {
+TEST_CASE("Export: the file name and the export screen write the frame rate the same way", "[app][export]") {
   CHECK(export_rate_text({.num = 48'000, .den = 1'001}) == "47.952");
   CHECK(export_rate_text({.num = 24'000, .den = 1'001}) == "23.976");
   CHECK(export_rate_text({.num = 48, .den = 1}) == "48");
@@ -178,7 +177,7 @@ TEST_CASE("Export : le nom du fichier et l'écran de l'export écrivent la fréq
   CHECK(export_rate_text({.num = 24, .den = 0}).empty());
 }
 
-TEST_CASE("Export : nom proposé à côté de la source, numéroté s'il est pris", "[app][export]") {
+TEST_CASE("Export: name proposed next to the source, numbered if taken", "[app][export]") {
   kirari::app::play::FrenchUi french;
   const TempDir dir("name");
   const std::filesystem::path source = dir.path / core::path_from_utf8("Épisode 01.mkv");
@@ -196,7 +195,8 @@ TEST_CASE("Export : nom proposé à côté de la source, numéroté s'il est pri
         "Épisode 01 [kirari 3840x2160 47.952fps] (2).mkv");
 }
 
-TEST_CASE("Export : « export » de --keys lance l'export de la chaîne en cours sans clic", "[app][export]") {
+TEST_CASE("Export: \"export\" from --keys starts the export of the current chain without a click",
+          "[app][export]") {
   kirari::app::play::FrenchUi french;
   const TempDir dir("keys");
   const std::filesystem::path source = dir.path / "clip.mkv";
@@ -237,7 +237,7 @@ TEST_CASE("Export : « export » de --keys lance l'export de la chaîne en cours
   CHECK(sixty->output == dir.path / "clip [kirari 2560x1440 60fps].mkv");
 }
 
-TEST_CASE("Export : libellé du codec et de la qualité", "[app][export]") {
+TEST_CASE("Export: codec and quality label", "[app][export]") {
   {
     kirari::app::play::FrenchUi french;
     CHECK(std::string_view(codec_label(exporter::Codec::Lossless)) ==
@@ -249,7 +249,8 @@ TEST_CASE("Export : libellé du codec et de la qualité", "[app][export]") {
   CHECK(std::string_view(codec_label(exporter::Codec::Lossless)) == "FFV1 4:2:0 10-bit, lossless codec");
 }
 
-TEST_CASE("Export : profil débit avec plusieurs voies de calcul, profondeur d'avant sinon", "[app][export]") {
+TEST_CASE("Export: throughput profile with several compute lanes, previous depth otherwise",
+          "[app][export]") {
   kirari::app::play::FrenchUi french;
   const ExportDepth one = export_depth(1);
   CHECK_FALSE(one.throughput);

@@ -25,7 +25,7 @@ Shot shot(std::int64_t start_ms, std::int64_t end_ms, ShotRhythm rhythm, bool cu
 
 }  // namespace
 
-TEST_CASE("plan par plan : choix, héritage et livre", "[app][shots]") {
+TEST_CASE("shot by shot: choice, inheritance and book", "[app][shots]") {
   // Limited animation on twos, without grain: DistilDRBA, without TemporalFix.
   const ShotRhythm limited{.pairs = 48, .held = 24, .strong = 1, .grain = 0.4F, .still = 0.8F};
   // Sakuga on ones: RIFE; visible grain on a still background: TemporalFix.

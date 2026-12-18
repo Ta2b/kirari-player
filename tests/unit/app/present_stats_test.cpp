@@ -10,7 +10,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("Option --stats : l'en-tête nomme chaque colonne écrite, dans l'ordre", "[app][stats]") {
+TEST_CASE("The --stats option: the header names each written column, in order", "[app][stats]") {
   const PresentRecord record{.seq = 7, .host_us = 1000, .why = "i", .display_gpu_us = 42, .input_us = 9};
   const std::string header = stats_header();
   const std::string line = stats_line(record);
@@ -24,7 +24,7 @@ TEST_CASE("Option --stats : l'en-tête nomme chaque colonne écrite, dans l'ordr
   CHECK(line.ends_with("\t42\t0\t0\t0\t0\t-1\topen\t9\n"));
 }
 
-TEST_CASE("B32-04 : --stats s'écrit sur le fil d'écriture, toutes les lignes, dans l'ordre", "[app][stats]") {
+TEST_CASE("B32-04: --stats is written on the writer thread, all lines, in order", "[app][stats]") {
   std::ostringstream out;
   {
     LatestWriter writer;
@@ -48,7 +48,7 @@ TEST_CASE("B32-04 : --stats s'écrit sur le fil d'écriture, toutes les lignes, 
   CHECK(ordered);
 }
 
-TEST_CASE("Présentations lentes : les 10 premières au journal, puis une sur 100", "[app][stats]") {
+TEST_CASE("Slow presentations: the first 10 in the log, then one in 100", "[app][stats]") {
   CHECK_FALSE(slow_present_logged(0));
   CHECK(slow_present_logged(1));
   CHECK(slow_present_logged(10));

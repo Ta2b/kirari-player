@@ -19,7 +19,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("Discord : la saison n'est écrite que si le titre ne la dit pas", "[app][discord]") {
+TEST_CASE("Discord: the season is written only if the title does not say it", "[app][discord]") {
   CHECK(title_says_season("Mushoku Tensei II: Isekai Ittara Honki Dasu", 2));
   CHECK(title_says_season("Spy x Family Season 2", 2));
   CHECK(title_says_season("Kaguya-sama wa Kokurasetai: Ultra Romantic 3rd", 3));
@@ -28,7 +28,7 @@ TEST_CASE("Discord : la saison n'est écrite que si le titre ne la dit pas", "[a
   CHECK_FALSE(title_says_season("86", 2));
 }
 
-TEST_CASE("Discord : le titre d'AniList, sinon celui du nom, sinon le fichier", "[app][discord]") {
+TEST_CASE("Discord: the AniList title, otherwise the name's, otherwise the file", "[app][discord]") {
   const std::filesystem::path file = "[SubsPlease] Chainsaw Man - 03 (1080p).mkv";
   const EpisodeName name{"Chainsaw Man", 0, 3};
   CHECK(discord_lines(file, name, std::nullopt, false) == DiscordLines{"Chainsaw Man", "Episode 3"});
@@ -43,7 +43,7 @@ TEST_CASE("Discord : le titre d'AniList, sinon celui du nom, sinon le fichier", 
         DiscordLines{"Vacances 2024", ""});
 }
 
-TEST_CASE("Discord : la commande SET_ACTIVITY, montrée ou effacée", "[app][discord]") {
+TEST_CASE("Discord: the SET_ACTIVITY command, shown or cleared", "[app][discord]") {
   const DiscordShown shown{.lines = {"Sousou no \"Frieren\"", "Episode 5"}, .start_ms = 1000, .end_ms = 5000};
   const std::string sent = discord_activity_command(shown, 42, "7");
   CHECK(sent.find(R"("cmd":"SET_ACTIVITY")") != std::string::npos);
@@ -55,7 +55,7 @@ TEST_CASE("Discord : la commande SET_ACTIVITY, montrée ou effacée", "[app][dis
   CHECK(discord_activity_command(std::nullopt, 42, "8").find(R"("activity":null)") != std::string::npos);
 }
 
-TEST_CASE("Discord : un message, son en-tête petit-boutiste", "[app][discord]") {
+TEST_CASE("Discord: a message, its little-endian header", "[app][discord]") {
   const std::string frame = discord_frame(DiscordOp::Frame, "{}");
   REQUIRE(frame.size() == 10);
   CHECK(frame.substr(0, 8) == std::string("\x01\x00\x00\x00\x02\x00\x00\x00", 8));
@@ -78,7 +78,7 @@ std::string read_frame(int fd) {
 
 }  // namespace
 
-TEST_CASE("Discord : présentation et commande contre un faux Discord local", "[app][discord]") {
+TEST_CASE("Discord: handshake and command against a fake local Discord", "[app][discord]") {
   const std::filesystem::path dir =
       kirari::test::scratch_root() / std::format("kirari-discord-{}", ::getpid());
   std::filesystem::create_directories(dir);

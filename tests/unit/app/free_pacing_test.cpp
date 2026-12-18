@@ -13,7 +13,7 @@ namespace {
 constexpr std::int64_t kVsync = 6'061;  // 165 Hz
 constexpr std::int64_t kCalm = kVsync;  // a calm pair's gap, Fast's output period
 
-TEST_CASE("Rapide 165 Hz : les écarts planifiés d'une scène lourde ne manquent pas", "[app][free]") {
+TEST_CASE("Fast 165 Hz: the planned gaps of a heavy scene do not miss", "[app][free]") {
   FrameStats planned;
   FrameStats by_period;
   std::int64_t pts = 0;
@@ -30,7 +30,7 @@ TEST_CASE("Rapide 165 Hz : les écarts planifiés d'une scène lourde ne manquen
   CHECK(by_period.missing >= 400);  // the old count: at least one "missed" per frame
 }
 
-TEST_CASE("Rapide 165 Hz : un instant planifié qui n'a pas paru manque toujours", "[app][free]") {
+TEST_CASE("Fast 165 Hz: a planned instant that did not appear always misses", "[app][free]") {
   FrameStats stats;
   stats.paced(0, 0, kCalm, false, 0);
   stats.paced(2 * kVsync, 0, kCalm, false, 2 * kVsync);
@@ -53,7 +53,7 @@ TEST_CASE("Rapide 165 Hz : un instant planifié qui n'a pas paru manque toujours
   CHECK(stats.missing == 4);
 }
 
-TEST_CASE("Rapide : sans écart planifié, la période de sortie compte comme avant", "[app][free]") {
+TEST_CASE("Fast: without a planned gap, the output period counts as before", "[app][free]") {
   FrameStats stats;
   stats.paced(0, 0, 40'000, false, 0);
   stats.paced(120'000, 0, 40'000, false, 0);

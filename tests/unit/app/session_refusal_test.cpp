@@ -25,7 +25,7 @@ struct Rig {
   explicit Rig(SessionConfig config = {}) : session(std::move(config), stages, screen, clock) {}
 };
 
-TEST_CASE("Un refus fatal d'un thread arrête la lecture et s'affiche", "[app][session]") {
+TEST_CASE("A fatal refusal from a thread stops playback and is shown", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(
@@ -35,7 +35,7 @@ TEST_CASE("Un refus fatal d'un thread arrête la lecture et s'affiche", "[app][s
   CHECK(rig.session.refusals()[0] == "gpu: ThreadFailed boum");
 }
 
-TEST_CASE("Un refus fatal est un échec, pas une fin d'épisode ; un refus non fatal ne l'est pas",
+TEST_CASE("A fatal refusal is a failure, not an end of episode; a non-fatal refusal is not",
           "[app][session]") {
   Rig rig;
   rig.session.handle(StageRefusal{.stage = "audio", .refusal = {RefusalCode::AudioDecodeFailed, "paquet"}});
@@ -51,7 +51,7 @@ TEST_CASE("Un refus fatal est un échec, pas une fin d'épisode ; un refus non f
   CHECK(rig.session.failure()->detail == "source: lecture");
 }
 
-TEST_CASE("Le fil des sous-titres tombé coupe les sous-titres, pas la vidéo (B31-14)", "[app][session]") {
+TEST_CASE("The fallen subtitle thread cuts the subtitles, not the video (B31-14)", "[app][session]") {
   SessionConfig config;
   config.subtitles = true;
   Rig rig(std::move(config));
@@ -63,8 +63,7 @@ TEST_CASE("Le fil des sous-titres tombé coupe les sous-titres, pas la vidéo (B
   CHECK(notice->key == kSubtitlesLostKey);
 }
 
-TEST_CASE("Un changement de taille de la source arrête la session et demande la réouverture",
-          "[app][session]") {
+TEST_CASE("A change in the source's size stops the session and requests reopening", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   CHECK_FALSE(rig.session.resize_asked());
@@ -76,7 +75,8 @@ TEST_CASE("Un changement de taille de la source arrête la session et demande la
 
 // The source abandons playback (NAS unplugged) with a recoverable refusal, then returns the end of the
 // stream. This is not the end of the video: a failure, which does not chain to the next episode.
-TEST_CASE("Une fin de flux après abandon de lecture est un échec, pas une fin d'épisode", "[app][session]") {
+TEST_CASE("An end of stream after playback was abandoned is a failure, not an end of episode",
+          "[app][session]") {
   Rig rig;
   Refusal lost{RefusalCode::DecodeFailed, "lecture d'un paquet, après 6 essais"};
   lost.recoverable = true;
@@ -88,7 +88,7 @@ TEST_CASE("Une fin de flux après abandon de lecture est un échec, pas une fin 
   CHECK(rig.session.failure()->detail == "source: lecture d'un paquet, après 6 essais");
 }
 
-TEST_CASE("Une vraie fin de flux reste une fin d'épisode", "[app][session]") {
+TEST_CASE("A real end of stream stays an end of episode", "[app][session]") {
   Rig rig;
   rig.session.handle(StageRefusal{.stage = "audio", .refusal = {RefusalCode::AudioDecodeFailed, "paquet"}});
   rig.session.handle(StreamEnded{.epoch = rig.session.epoch()});
@@ -96,7 +96,7 @@ TEST_CASE("Une vraie fin de flux reste une fin d'épisode", "[app][session]") {
 }
 
 // A gpu stage that fails keeps its code; DeviceLost reaches playback as is (message, restart).
-TEST_CASE("Un appareil perdu reste DeviceLost pour la lecture", "[app][session]") {
+TEST_CASE("A lost device stays DeviceLost for playback", "[app][session]") {
   Rig rig;
   Refusal lost{RefusalCode::DeviceLost, "contexte CUDA perdu"};
   lost.key = std::string(kFatalStageKey);
@@ -107,7 +107,7 @@ TEST_CASE("Un appareil perdu reste DeviceLost pour la lecture", "[app][session]"
 }
 
 // The screen that lost its device stops the session instead of freezing the image.
-TEST_CASE("Un écran sans appareil arrête la session sur DeviceLost", "[app][session]") {
+TEST_CASE("A display without a device stops the session on DeviceLost", "[app][session]") {
   Rig rig;
   rig.screen.lost = Refusal{RefusalCode::DeviceLost, "appareil Vulkan perdu"};
   auto record = rig.session.tick(0);

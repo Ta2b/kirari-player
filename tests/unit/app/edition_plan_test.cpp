@@ -36,7 +36,7 @@ bool nothing(const EditionPlan::Step& step) {
 
 }  // namespace
 
-TEST_CASE("Édition ordonnée : les parties dans l'ordre de l'édition, puis la fin", "[app][chapters]") {
+TEST_CASE("Ordered edition: the parts in the edition's order, then the end", "[app][chapters]") {
   EditionPlan plan(kParts);
   REQUIRE(plan.active());
   CHECK(jump_of(plan.shown(0, 40'000)) == 2'000'000);  // the file starts before the first part
@@ -52,7 +52,7 @@ TEST_CASE("Édition ordonnée : les parties dans l'ordre de l'édition, puis la 
   CHECK(std::holds_alternative<EditionPlan::End>(plan.shown(7'960'000, 40'000)));
 }
 
-TEST_CASE("Édition ordonnée : un seek va dans la partie qui contient sa cible, ou à la suivante",
+TEST_CASE("Ordered edition: a seek goes into the part that contains its target, or to the next",
           "[app][chapters]") {
   EditionPlan plan(kParts);
   CHECK(plan.seek(500'000) == 500'000);  // in the second part
@@ -64,7 +64,7 @@ TEST_CASE("Édition ordonnée : un seek va dans la partie qui contient sa cible,
   CHECK(nothing(EditionPlan().shown(9'000'000, 40'000)));
 }
 
-TEST_CASE("Édition ordonnée : une partie jusqu'à la fin du fichier finit avec lui", "[app][chapters]") {
+TEST_CASE("Ordered edition: a part up to the end of the file ends with it", "[app][chapters]") {
   EditionPlan plan({{.start_us = 1'000'000, .end_us = 2'000'000}, {.start_us = 0}});
   CHECK(jump_of(plan.shown(0, 0)) == 1'000'000);
   CHECK(nothing(plan.shown(1'000'000, 0)));
@@ -73,7 +73,7 @@ TEST_CASE("Édition ordonnée : une partie jusqu'à la fin du fichier finit avec
   CHECK(nothing(plan.shown(60'000'000, 0)));  // the end of the stream ends playback
 }
 
-TEST_CASE("Édition ordonnée : la session saute au début de l'édition et finit après la dernière partie",
+TEST_CASE("Ordered edition: the session jumps to the start of the edition and ends after the last part",
           "[app][chapters][session]") {
   FakeStages stages;
   FakeScreen screen;

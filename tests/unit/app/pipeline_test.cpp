@@ -96,7 +96,7 @@ std::vector<RingFrame> shown_frames(const RealtimeScreen& screen) {
   return frames;
 }
 
-TEST_CASE("Lecture de bout en bout : images dans l'ordre, son maître, sous-titres, fin", "[app][pipeline]") {
+TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", "[app][pipeline]") {
   Playing playing;
   REQUIRE(playing.run([] { return false; }));
   CHECK(playing.session->finished());
@@ -115,8 +115,7 @@ TEST_CASE("Lecture de bout en bout : images dans l'ordre, son maître, sous-titr
   CHECK(stats.frame_interval.median() < 50'000);
 }
 
-TEST_CASE("Sous-titres externes : en concurrence avec le conteneur, à leur langue (P3.73)",
-          "[app][pipeline]") {
+TEST_CASE("External subtitles: competing with the container, by their language (P3.73)", "[app][pipeline]") {
   const std::filesystem::path video = clip();
   const std::filesystem::path srt = video.parent_path() / "app-pipeline.eng.srt";
   std::ofstream(srt) << "1\n00:00:00,000 --> 00:00:01,000\nHello\n";
@@ -138,7 +137,7 @@ TEST_CASE("Sous-titres externes : en concurrence avec le conteneur, à leur lang
 
 // An external index kept from another opening (a file dropped from elsewhere, the previous episode) no longer
 // exists here; the opening forgets it instead of dereferencing a missing track.
-TEST_CASE("Sous-titres externes : un index gardé qui n'existe plus est oublié (A13-01)", "[app][pipeline]") {
+TEST_CASE("External subtitles: a kept index that no longer exists is forgotten (A13-01)", "[app][pipeline]") {
   SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
   REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
   {
@@ -153,7 +152,7 @@ TEST_CASE("Sous-titres externes : un index gardé qui n'existe plus est oublié 
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
-TEST_CASE("Seek en cours de lecture : nouvelle époque, images de la cible", "[app][pipeline]") {
+TEST_CASE("Seek during playback: new epoch, frames of the target", "[app][pipeline]") {
   Playing playing;
   REQUIRE(playing.run([&] { return playing.session->stats().new_frames >= 5; }));
   playing.session->command(cmd::Seek{.target_us = 1'200'000});

@@ -28,7 +28,7 @@ TierEstimate of(std::string name, GpuVendor vendor, std::uint64_t vram_gib = 8, 
 
 }  // namespace
 
-TEST_CASE("la table embarquée se lit et couvre les quatre fabricants", "[gpu_tier]") {
+TEST_CASE("the embedded table reads and covers the four vendors", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   const TierTable& table = builtin_tier_table();
   REQUIRE(table.rules.size() > 50);
@@ -37,7 +37,7 @@ TEST_CASE("la table embarquée se lit et couvre les quatre fabricants", "[gpu_ti
   }
 }
 
-TEST_CASE("des cartes connues tombent dans la tranche attendue", "[gpu_tier]") {
+TEST_CASE("known cards fall into the expected tier", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   CHECK(of("NVIDIA GeForce RTX 4090", GpuVendor::Nvidia, 24, true).tier == Tier::Ultra);
   CHECK(of("NVIDIA GeForce RTX 4070 Ti", GpuVendor::Nvidia, 12, true).tier == Tier::Quality);
@@ -58,14 +58,14 @@ TEST_CASE("des cartes connues tombent dans la tranche attendue", "[gpu_tier]") {
   CHECK(of("NVIDIA RTX A6000", GpuVendor::Nvidia, 48, true).tier == Tier::Quality);
 }
 
-TEST_CASE("les iGPU sont signalés", "[gpu_tier]") {
+TEST_CASE("iGPUs are flagged", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   CHECK(of("AMD Radeon Graphics (RADV GFX1103_R1)", GpuVendor::Amd, 1).integrated);
   CHECK(of("Intel(R) Iris(R) Xe Graphics", GpuVendor::Intel, 1).integrated);
   CHECK_FALSE(of("NVIDIA GeForce RTX 4070 Ti", GpuVendor::Nvidia, 12, true).integrated);
 }
 
-TEST_CASE("les RTX portables sans règle à leur nom passent sous la carte de bureau (A07-08)", "[gpu_tier]") {
+TEST_CASE("laptop RTX cards without a rule for their name go under the desktop card (A07-08)", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   const auto nvidia = [](std::string name) { return of(std::move(name), GpuVendor::Nvidia, 8, true).tier; };
   CHECK(nvidia("NVIDIA GeForce RTX 4060") == Tier::Fast);
@@ -115,7 +115,7 @@ TEST_CASE("les RTX portables sans règle à leur nom passent sous la carte de bu
 // One table per NVIDIA family, with the tier, the presumed architecture and the presumed FP8 (engine, and
 // SPAN FP8) together: a name that changes rule or architecture shows here. RTX 50 (sm120): no FP8 as long as
 // no measurement justifies it.
-TEST_CASE("les décisions par famille NVIDIA, du nom à la tranche et à l'architecture (A37-12)",
+TEST_CASE("the decisions per NVIDIA family, from the name to the tier and the architecture (A37-12)",
           "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   struct Row {
@@ -153,7 +153,7 @@ TEST_CASE("les décisions par famille NVIDIA, du nom à la tranche et à l'archi
   }
 }
 
-TEST_CASE("une carte inconnue reçoit une estimation par ses faits", "[gpu_tier]") {
+TEST_CASE("an unknown card receives an estimate from its facts", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   const TierEstimate rtx = of("NVIDIA GeForce RTX 9999", GpuVendor::Nvidia, 32, true);
   CHECK_FALSE(rtx.matched);
@@ -163,7 +163,7 @@ TEST_CASE("une carte inconnue reçoit une estimation par ses faits", "[gpu_tier]
   CHECK(of("Mystery GPU", GpuVendor::Other, 1).tier == Tier::Economy);
 }
 
-TEST_CASE("une règle plus précise passe avant une plus générale", "[gpu_tier]") {
+TEST_CASE("a more precise rule goes before a more general one", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   const auto table = parse_tier_table(R"(rules = [
     { vendor = "nvidia", contains = ["rtx 4070"], tier = 3 },
@@ -176,7 +176,7 @@ TEST_CASE("une règle plus précise passe avant une plus générale", "[gpu_tier
       Tier::Normal);
 }
 
-TEST_CASE("un gpu_tiers.toml invalide est refusé", "[gpu_tier]") {
+TEST_CASE("an invalid gpu_tiers.toml is refused", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   CHECK_FALSE(parse_tier_table("rules = ["));
   CHECK_FALSE(parse_tier_table("version = 1"));
@@ -185,7 +185,7 @@ TEST_CASE("un gpu_tiers.toml invalide est refusé", "[gpu_tier]") {
   CHECK_FALSE(parse_tier_table(R"(rules = [ { vendor = "amd", contains = [], tier = 1 } ])"));
 }
 
-TEST_CASE("les noms de tranche", "[gpu_tier]") {
+TEST_CASE("the tier names", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   CHECK(tier_label(Tier::Economy) == "Économe");
   CHECK(tier_label(Tier::Ultra) == "Ultra");
@@ -197,7 +197,7 @@ TEST_CASE("les noms de tranche", "[gpu_tier]") {
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Générations NVIDIA : une ligne par génération, seule l'Ada mesurée", "[app][gpu_tier]") {
+TEST_CASE("NVIDIA generations: one line per generation, only Ada measured", "[app][gpu_tier]") {
   int measured = 0;
   for (const GenerationRow& row : nvidia_generations()) {
     CHECK_FALSE(row.archs.empty());

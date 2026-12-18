@@ -9,8 +9,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("Une source de taille impaire qui tient sous la moitié de l'UHD ne se réduit pas",
-          "[app][options][geometry]") {
+TEST_CASE("An odd-sized source that fits under half of UHD is not reduced", "[app][options][geometry]") {
   const WorkSize source{1919, 1079};
   CHECK(chain_work_size(true, true, source.width, source.height, 1080) == source);
   CHECK(chain_work_size(true, true, source.width, source.height, 0) == source);
@@ -38,8 +37,7 @@ TEST_CASE("Une source de taille impaire qui tient sous la moitié de l'UHD ne se
   CHECK(temporal_fix_fits(1920, 1080, true));
 }
 
-TEST_CASE("Une taille d'export exacte ne la transforme pas implicitement en taille paire",
-          "[app][export][geometry]") {
+TEST_CASE("An exact export size does not implicitly turn it into an even size", "[app][export][geometry]") {
   const ExportSize odd{1919, 1079};
   CHECK(export_size(odd, odd, kExportChainHeight) == odd);
   CHECK(export_size({3838, 2158}, odd, kExportSourceHeight) == odd);

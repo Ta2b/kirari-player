@@ -11,7 +11,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Ordre naturel : les nombres comptent pour leur valeur, la casse non", "[app][episodes]") {
+TEST_CASE("Natural order: numbers count by their value, case does not", "[app][episodes]") {
   CHECK(natural_compare("ep2.mkv", "ep10.mkv") < 0);
   CHECK(natural_compare("ep10.mkv", "ep2.mkv") > 0);
   CHECK(natural_compare("Ep02.mkv", "ep2.mkv") == 0);
@@ -19,7 +19,7 @@ TEST_CASE("Ordre naturel : les nombres comptent pour leur valeur, la casse non",
   CHECK(natural_compare("ep1", "ep1b") < 0);
 }
 
-TEST_CASE("Épisode voisin : suivant, précédent, et rien au bout", "[app][episodes]") {
+TEST_CASE("Neighbouring episode: next, previous, and nothing at the end", "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -35,7 +35,7 @@ TEST_CASE("Épisode voisin : suivant, précédent, et rien au bout", "[app][epis
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Épisode voisin : 12 avant 12.5, bonus à part, une seule version (P3.81)", "[app][episodes]") {
+TEST_CASE("Neighbouring episode: 12 before 12.5, extras apart, a single version (P3.81)", "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-p381";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -52,8 +52,9 @@ TEST_CASE("Épisode voisin : 12 avant 12.5, bonus à part, une seule version (P3
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Épisode voisin : un mot de bonus dans un titre d'épisode ne le sort pas de la liste (A13-03)",
-          "[app][episodes]") {
+TEST_CASE(
+    "Neighbouring episode: an extras word in an episode title does not take it out of the list (A13-03)",
+    "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-a1303";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -68,7 +69,8 @@ TEST_CASE("Épisode voisin : un mot de bonus dans un titre d'épisode ne le sort
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Épisode voisin : un bonus collé à son numéro n'est pas un épisode (C13-01)", "[app][episodes]") {
+TEST_CASE("Neighbouring episode: an extra stuck to its number is not an episode (C13-01)",
+          "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-c1301";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -84,7 +86,7 @@ TEST_CASE("Épisode voisin : un bonus collé à son numéro n'est pas un épisod
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Ordre naturel : chiffres pleine chasse lus comme des nombres (A13-04)", "[app][episodes]") {
+TEST_CASE("Natural order: full-width digits read as numbers (A13-04)", "[app][episodes]") {
   CHECK(natural_compare("第２話", "第１０話") < 0);
   CHECK(natural_compare("第１０話", "第２話") > 0);
   CHECK(natural_compare("第０２話", "第2話") == 0);

@@ -17,7 +17,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Nom d'épisode : groupe, qualité et somme de contrôle écartés", "[app][aniskip]") {
+TEST_CASE("Episode name: group, quality and checksum discarded", "[app][aniskip]") {
   // The whole title, never a word taken from it ("Chainsaw Man", not "Man").
   CHECK(episode_name("[SubsPlease] Chainsaw Man - 03 (1080p) [ABCD1234]") ==
         EpisodeName{"Chainsaw Man", 0, 3});
@@ -32,14 +32,14 @@ TEST_CASE("Nom d'épisode : groupe, qualité et somme de contrôle écartés", "
   CHECK(episode_name("Cowboy Bebop (1998) 05") == EpisodeName{"Cowboy Bebop", 0, 5});
 }
 
-TEST_CASE("Nom d'épisode : le dossier donne le titre d'un nom qui n'a que le numéro", "[app][aniskip]") {
+TEST_CASE("Episode name: the folder gives the title of a name that only has the number", "[app][aniskip]") {
   CHECK(episode_name("05", "[Group] Frieren (BD 1080p)") == EpisodeName{"Frieren", 0, 5});
   CHECK(episode_name("Episode 05", "Frieren") == EpisodeName{"Frieren", 0, 5});
   CHECK_FALSE(episode_name("05"));
   CHECK_FALSE(episode_name("Frieren Movie"));
 }
 
-TEST_CASE("Recherche AniList : la saison au-delà de la première, le titre échappé", "[app][aniskip]") {
+TEST_CASE("AniList search: the season beyond the first, the escaped title", "[app][aniskip]") {
   CHECK(series_search({"Mushoku Tensei", 2, 5}) == "Mushoku Tensei Season 2");
   CHECK(series_search({"Frieren", 1, 5}) == "Frieren");
   const std::string body = anilist_request(R"(Say "hi" \ now)");
@@ -55,7 +55,7 @@ TEST_CASE("Recherche AniList : la saison au-delà de la première, le titre éch
   CHECK_FALSE(anilist_series(R"({"errors":[{"message":"Not Found."}],"data":{"Media":null}})"));
 }
 
-TEST_CASE("Série sur AniList : les attentes après un échec, 30 s, 1, 2 puis 5 min", "[app][aniskip]") {
+TEST_CASE("Series on AniList: the waits after a failure, 30 s, 1, 2 then 5 min", "[app][aniskip]") {
   CHECK(series_retry_delay(1) == std::chrono::seconds(30));
   CHECK(series_retry_delay(2) == std::chrono::seconds(60));
   CHECK(series_retry_delay(3) == std::chrono::seconds(120));
@@ -64,7 +64,7 @@ TEST_CASE("Série sur AniList : les attentes après un échec, 30 s, 1, 2 puis 5
   CHECK(series_retry_delay(40) == std::chrono::seconds(300));
 }
 
-TEST_CASE("Réponse d'AniSkip : seules les plages de cette version de l'épisode", "[app][aniskip]") {
+TEST_CASE("AniSkip answer: only the ranges of this version of the episode", "[app][aniskip]") {
   // Real answer without a requested duration: three versions of the episode.
   constexpr std::string_view kAnswer =
       R"({"found":true,"results":[{"interval":{"startTime":3.221,"endTime":93.221},"skipType":"op",)"
@@ -89,7 +89,7 @@ TEST_CASE("Réponse d'AniSkip : seules les plages de cette version de l'épisode
       "&episodeLength=1510.100");
 }
 
-TEST_CASE("Réponse d'AniSkip : « op » l'emporte sur « mixed-op »", "[app][aniskip]") {
+TEST_CASE("AniSkip answer: \"op\" wins over \"mixed-op\"", "[app][aniskip]") {
   constexpr std::string_view kAnswer =
       R"({"results":[{"interval":{"startTime":10,"endTime":100},"skipType":"mixed-op","episodeLength":1400},)"
       R"({"interval":{"startTime":0,"endTime":90},"skipType":"op","episodeLength":1400}]})";
@@ -99,7 +99,7 @@ TEST_CASE("Réponse d'AniSkip : « op » l'emporte sur « mixed-op »", "[app][a
   CHECK(themes.opening->end_us == 90'000'000);
 }
 
-TEST_CASE("Nom de fichier : un film sans numéro, compté comme l'épisode 1", "[app][aniskip]") {
+TEST_CASE("File name: a movie without a number, counted as episode 1", "[app][aniskip]") {
   const auto film = episode_name("Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p.DS4K.DUAL.AV1-Sokudo");
   REQUIRE(film);
   CHECK(film->title == "Chainsaw Man The Movie Reze Arc");
@@ -111,7 +111,7 @@ TEST_CASE("Nom de fichier : un film sans numéro, compté comme l'épisode 1", "
   CHECK_FALSE(episode->film);
 }
 
-TEST_CASE("JSON : clé suivie de blancs, chaîne échappée, objet englobant", "[app][aniskip]") {
+TEST_CASE("JSON: key followed by blanks, escaped string, enclosing object", "[app][aniskip]") {
   CHECK(json_number(R"({"a" : 0})", "a") == 0.0);
   CHECK_FALSE(json_number(R"({"a":null})", "a"));
   CHECK(json_string(R"({"t":"a\"b"})", "t") == R"(a\"b)");
@@ -123,7 +123,7 @@ TEST_CASE("JSON : clé suivie de blancs, chaîne échappée, objet englobant", "
 
 // --- AnimeThemes ---
 
-TEST_CASE("AnimeThemes : audios d'opening et d'ending, épisodes couverts", "[app][aniskip]") {
+TEST_CASE("AnimeThemes: opening and ending audio, episodes covered", "[app][aniskip]") {
   // The GraphQL API's answer to animethemes_query(48926) (Komi-san), as captured, escaped links included,
   // plus a video whose link is not an audio.
   constexpr std::string_view kAnswer =
@@ -170,7 +170,7 @@ std::vector<float> notes(double seconds, std::uint32_t seed) {
   return out;
 }
 
-TEST_CASE("AnimeThemes : la musique du générique retrouvée dans l'épisode", "[app][aniskip]") {
+TEST_CASE("AnimeThemes: the credits music found in the episode", "[app][aniskip]") {
   const std::vector<float> theme = notes(90.0, 7);
   std::vector<float> head = notes(40.0, 1);
   for (const float s : theme) head.push_back(0.7F * s);  // a gain other than AnimeThemes' version

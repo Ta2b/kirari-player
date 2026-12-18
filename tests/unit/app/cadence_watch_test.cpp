@@ -11,7 +11,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app][cadence]") {
+TEST_CASE("High cadence: display losses, ready frames, bounds", "[app][cadence]") {
   CHECK(parse_swap_mode("mailbox") == SwapMode::Mailbox);
   CHECK(parse_swap_mode("relaxed") == SwapMode::Relaxed);
   CHECK_FALSE(parse_swap_mode("vsync"));
@@ -78,7 +78,7 @@ TEST_CASE("Cadence haute : pertes de l'affichage, images prêtes, bornes", "[app
 
 }  // namespace
 
-TEST_CASE("Cadence haute : la reprise après une pause ne gonfle pas la contre-pression", "[app][cadence]") {
+TEST_CASE("High cadence: resuming after a pause does not inflate the back-pressure", "[app][cadence]") {
   // Fast mode started long ago (kStartUs passed): a loss counts as usual.
   LiveSettings live;
   live.set_free(true, 6'061, 0);

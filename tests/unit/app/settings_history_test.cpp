@@ -6,7 +6,8 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Annuler : un volume changé aux touches n'est ni compté ni rejoué (B23-01)", "[app][settings]") {
+TEST_CASE("Undo: a volume changed with the keys is neither counted nor replayed (B23-01)",
+          "[app][settings]") {
   PlaySettings running;
   running.volume = 0.2F;
   SettingsHistory history;
@@ -39,8 +40,7 @@ TEST_CASE("Annuler : un volume changé aux touches n'est ni compté ni rejoué (
 
 // A discrete setting taken outside the "Custom" level switches to Custom before the history: a single entry,
 // a single "Undo".
-TEST_CASE("Annuler : un réglage et son passage en Personnalisé ne font qu'une entrée (C23-05)",
-          "[app][settings]") {
+TEST_CASE("Undo: a setting and its switch to Custom make only one entry (C23-05)", "[app][settings]") {
   PlaySettings s;
   s.preset = Preset::Auto;
   SettingsHistory history;
@@ -56,7 +56,7 @@ TEST_CASE("Annuler : un réglage et son passage en Personnalisé ne font qu'une 
   CHECK_FALSE(history.can_undo());
 }
 
-TEST_CASE("Annuler : un réglage que le panneau a lui-même fait reste annulable (B23-01)", "[app][settings]") {
+TEST_CASE("Undo: a setting the panel made itself stays undoable (B23-01)", "[app][settings]") {
   PlaySettings running;
   SettingsHistory history;
   history.reset(running);
@@ -72,8 +72,7 @@ TEST_CASE("Annuler : un réglage que le panneau a lui-même fait reste annulable
   CHECK(history.undo(draft).audio_delay_ms == 0);
 }
 
-TEST_CASE("Annuler : les états posés d'avant gardent le délai des touches et les statistiques",
-          "[app][settings]") {
+TEST_CASE("Undo: earlier set states keep the key delay and the statistics", "[app][settings]") {
   PlaySettings running;
   SettingsHistory history;
   history.reset(running);
@@ -101,7 +100,7 @@ TEST_CASE("Annuler : les états posés d'avant gardent le délai des touches et 
   CHECK(back.stats.all);
 }
 
-TEST_CASE("Annuler : un glissement compte pour un changement, la pile est bornée", "[app][settings]") {
+TEST_CASE("Undo: a drag counts as one change, the stack is bounded", "[app][settings]") {
   PlaySettings running;
   SettingsHistory history;
   history.reset(running);
@@ -119,7 +118,7 @@ TEST_CASE("Annuler : un glissement compte pour un changement, la pile est borné
   CHECK(steps == 100);
 }
 
-TEST_CASE("Annuler et Rétablir disent le réglage qu'ils reprennent", "[app][settings]") {
+TEST_CASE("Undo and Redo state the setting they restore", "[app][settings]") {
   PlaySettings running;
   SettingsHistory history;
   history.reset(running);

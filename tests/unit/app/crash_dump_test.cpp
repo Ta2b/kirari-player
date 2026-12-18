@@ -17,7 +17,7 @@
 
 #include "../../support/scratch_dir.h"
 
-TEST_CASE("Plantage : l'étape en cours est retenue, bornée (B39-10)", "[app][crash]") {
+TEST_CASE("Crash: the current step is kept, bounded (B39-10)", "[app][crash]") {
   kirari::app::play::note_crash_stage("ouverture de ep.mkv");
   CHECK(kirari::app::play::crash_stage() == "ouverture de ep.mkv");
   kirari::app::play::note_crash_stage(std::string(500, 'x'));
@@ -26,7 +26,7 @@ TEST_CASE("Plantage : l'étape en cours est retenue, bornée (B39-10)", "[app][c
   CHECK(kirari::app::play::crash_stage().empty());
 }
 
-TEST_CASE("Minidump : écrit sous Windows, absent ailleurs", "[app][crash]") {
+TEST_CASE("Minidump: written under Windows, absent elsewhere", "[app][crash]") {
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-crash-dump-test.dmp";
   std::error_code error;
   std::filesystem::remove(file, error);
@@ -43,7 +43,7 @@ TEST_CASE("Minidump : écrit sous Windows, absent ailleurs", "[app][crash]") {
 #ifndef _WIN32
 // A fatal signal leaves its line in kirari.log: the trial process ends with that signal, the system takes
 // over (core), and the log next to it says "plantage : signal 8".
-TEST_CASE("Plantage sous POSIX : une ligne dans kirari.log, puis la fin normale du signal", "[app][crash]") {
+TEST_CASE("Crash under POSIX: a line in kirari.log, then the signal's normal end", "[app][crash]") {
   const std::filesystem::path root = kirari::test::scratch_root() / "kirari-crash-signal-test";
   std::error_code error;
   std::filesystem::remove_all(root, error);

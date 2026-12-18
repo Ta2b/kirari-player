@@ -51,7 +51,7 @@ bool has_t(const std::vector<float>& ts, double u) {
 
 }  // namespace
 
-TEST_CASE("Smooth : T3, u linéaire à 1e-9 et continu sur toute la tenue, de deux à six sources",
+TEST_CASE("Smooth: T3, u linear to 1e-9 and continuous over the whole hold, from two to six sources",
           "[free][drawings]") {
   for (std::uint32_t n = 2; n <= kSmoothMaxHold; ++n) {
     CAPTURE(n);
@@ -71,11 +71,10 @@ TEST_CASE("Smooth : T3, u linéaire à 1e-9 et continu sur toute la tenue, de de
   STATIC_REQUIRE(smooth_extra_frames(false) == 0);
 }
 
-TEST_CASE("Étage gpu : Smooth, la tenue (1, 2) se fond dans le mouvement de 1 vers 3",
-          "[app][stage][smooth]") {
+TEST_CASE("gpu stage: Smooth, the hold (1, 2) melts into the motion from 1 to 3", "[app][stage][smooth]") {
   const bool smooth = GENERATE(false, true);
   const bool spanned = GENERATE(false, true);  // warp after SPAN: SPAN of 3 done ahead, once
-  INFO("smooth " << smooth << ", warp après SPAN " << spanned);
+  INFO("smooth " << smooth << ", warp after SPAN " << spanned);
   Rig rig;
   rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 10);  // 2 holds 1's drawing; 3 is new
   rig.start(smooth_setup(rig, smooth, spanned));
@@ -104,11 +103,11 @@ TEST_CASE("Étage gpu : Smooth, la tenue (1, 2) se fond dans le mouvement de 1 v
   CHECK(std::ranges::find(rife, 0.75F) != rife.end());
 }
 
-TEST_CASE("Étage gpu : Smooth, une tenue de trois à six sources se fond dans un seul mouvement",
+TEST_CASE("gpu stage: Smooth, a hold of three to six sources melts into a single motion",
           "[app][stage][smooth]") {
   const std::uint32_t n = GENERATE(3U, 4U, 5U, 6U);
   const bool spanned = GENERATE(false, true);
-  INFO("tenue de " << n << " sources, warp après SPAN " << spanned);
+  INFO("hold of " << n << " sources, warp after SPAN " << spanned);
   Rig rig;
   hold(rig, n);
   rig.start(smooth_setup(rig, true, spanned));
@@ -150,7 +149,7 @@ TEST_CASE("Étage gpu : Smooth, une tenue de trois à six sources se fond dans u
   CHECK(rig.backend.count("scores_now 2 " + std::to_string(b)) == 1);
 }
 
-TEST_CASE("Étage gpu : Smooth, une tenue de sept sources garde la copie", "[app][stage][smooth]") {
+TEST_CASE("gpu stage: Smooth, a hold of seven sources keeps the copy", "[app][stage][smooth]") {
   Rig rig;
   hold(rig, 7);
   rig.start(smooth_setup(rig, true));
@@ -161,7 +160,7 @@ TEST_CASE("Étage gpu : Smooth, une tenue de sept sources garde la copie", "[app
         std::vector<std::string>{"1", "2", "3", "4", "5", "6", "7", "7-8", "8", "8-9", "9"});
 }
 
-TEST_CASE("Étage gpu : Smooth, une coupe au bout de la tenue garde le rythme des sources",
+TEST_CASE("gpu stage: Smooth, a cut at the end of the hold keeps the sources' rhythm",
           "[app][stage][smooth]") {
   Rig rig;
   hold(rig, 3);
@@ -174,7 +173,7 @@ TEST_CASE("Étage gpu : Smooth, une coupe au bout de la tenue garde le rythme de
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "2", "3", "4", "4-5", "5"});
 }
 
-TEST_CASE("Étage gpu : Smooth éteint, une tenue de trois sources garde son rythme", "[app][stage][smooth]") {
+TEST_CASE("gpu stage: Smooth off, a hold of three sources keeps its rhythm", "[app][stage][smooth]") {
   Rig rig;
   hold(rig, 3);
   rig.start(smooth_setup(rig, false));
@@ -184,7 +183,8 @@ TEST_CASE("Étage gpu : Smooth éteint, une tenue de trois sources garde son ryt
   CHECK(shape_of(rig.sink.frames()) == std::vector<std::string>{"1", "2", "3", "3-4", "4", "4-5", "5"});
 }
 
-TEST_CASE("Étage gpu : Smooth, la fin du flux au milieu d'une tenue garde la copie", "[app][stage][smooth]") {
+TEST_CASE("gpu stage: Smooth, the end of the stream in the middle of a hold keeps the copy",
+          "[app][stage][smooth]") {
   Rig rig;
   hold(rig, 4);
   rig.start(smooth_setup(rig, true));

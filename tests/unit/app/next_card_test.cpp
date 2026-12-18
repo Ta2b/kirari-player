@@ -16,7 +16,7 @@ ControlsView at(std::int64_t position_us, std::span<const ChapterMark> chapters 
   return view;
 }
 
-TEST_CASE("Carte suivante : l'ending, puis les dernières secondes", "[app][next_card]") {
+TEST_CASE("Next card: the ending, then the last seconds", "[app][next_card]") {
   CHECK_FALSE(next_card_due(at(1'000'000'000, kChapters), "Show - 03"));
   CHECK(next_card_due(at(1'310'000'000, kChapters), "Show - 03"));
   // The preview after the ending is not an ending: the card waits for the last 20 seconds.

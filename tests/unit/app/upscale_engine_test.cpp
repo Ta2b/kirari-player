@@ -8,7 +8,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("agrandissement : chaque modèle du catalogue a son moteur et sa variante", "[app][menu]") {
+TEST_CASE("upscaling: each catalog model has its engine and its variant", "[app][menu]") {
   CHECK(upscale_engine(kAnime4kFast) == UpscaleEngine::Anime4k);
   CHECK(upscale_engine(kAnime4kQuality) == UpscaleEngine::Anime4k);
   CHECK(upscale_engine(kLightestSpanModel) == UpscaleEngine::ArtCnn);
@@ -24,7 +24,7 @@ TEST_CASE("agrandissement : chaque modèle du catalogue a son moteur et sa varia
   CHECK(is_sharp(upscale_engine_model(UpscaleEngine::AnimeJaNai, 0, true)));
 }
 
-TEST_CASE("agrandissement : un play.toml d'avant les moteurs garde son modèle", "[app][menu][settings]") {
+TEST_CASE("upscaling: a play.toml from before the engines keeps its model", "[app][menu][settings]") {
   // The levels only wrote `upscale` and `model`: the same file reads back, on the right engine.
   const auto read =
       parse_settings("version = 2\n[upscaling]\nenabled = true\nmodel = \"2x_ArtCNN_C4F16_rgb_fp16.onnx\"\n");

@@ -34,7 +34,7 @@ void write_text(const std::filesystem::path& path, const std::string& text) {
   out << (text.contains("version =") ? text : "version = 2\n" + text);
 }
 
-TEST_CASE("play.toml d'avant la version 2 : mis de côté, pas supprimé", "[app][settings]") {
+TEST_CASE("play.toml from before version 2: set aside, not deleted", "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-v1";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -50,7 +50,7 @@ TEST_CASE("play.toml d'avant la version 2 : mis de côté, pas supprimé", "[app
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("play.toml : une écriture refusée est reportée par la suivante (A22-02)", "[app][settings]") {
+TEST_CASE("play.toml: a refused write is carried over by the next one (A22-02)", "[app][settings]") {
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-refused.toml";
   std::filesystem::remove_all(path);
   REQUIRE(save_settings(path, PlaySettings{}));
@@ -75,7 +75,7 @@ TEST_CASE("play.toml : une écriture refusée est reportée par la suivante (A22
   std::filesystem::remove(path);
 }
 
-TEST_CASE("play.toml : une valeur inconnue d'une version récente reste, et ses clés aussi (A36-01)",
+TEST_CASE("play.toml: an unknown value from a recent version stays, and its keys too (A36-01)",
           "[app][settings]") {
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-newer.toml";
   write_text(path,
@@ -108,7 +108,7 @@ TEST_CASE("play.toml : une valeur inconnue d'une version récente reste, et ses 
 }
 
 // A play.toml that cannot be read is neither taken as missing nor replaced by the session's defaults.
-TEST_CASE("play.toml illisible : refusé à la lecture, jamais écrasé ensuite (B22-02)", "[app][settings]") {
+TEST_CASE("play.toml unreadable: refused at read, never overwritten afterwards (B22-02)", "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-unreadable";
   std::filesystem::remove_all(dir);
   // A folder in place of the file: on Linux it opens and reads as empty, a misleading "missing".
@@ -124,7 +124,7 @@ TEST_CASE("play.toml illisible : refusé à la lecture, jamais écrasé ensuite 
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("C36-01 : play.toml illisible au lancement puis libéré, les changements de la séance s'écrivent",
+TEST_CASE("C36-01: play.toml unreadable at launch then released, the session's changes are written",
           "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-unreadable-then-free";
   std::filesystem::remove_all(dir);
@@ -150,7 +150,7 @@ TEST_CASE("C36-01 : play.toml illisible au lancement puis libéré, les changeme
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("C30-03 : une écriture différée plus ancienne n'écrase pas l'écriture directe qui la suit",
+TEST_CASE("C30-03: an older deferred write does not overwrite the direct write that follows it",
           "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-order";
   std::filesystem::remove_all(dir);
@@ -169,7 +169,7 @@ TEST_CASE("C30-03 : une écriture différée plus ancienne n'écrase pas l'écri
 }
 
 // A passing lock on reading back (antivirus) does not close writes until exit.
-TEST_CASE("play.toml : un verrou passager à la relecture n'interdit pas les écritures suivantes (C22-01)",
+TEST_CASE("play.toml: a passing lock at re-read does not forbid the following writes (C22-01)",
           "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-transient";
   std::filesystem::remove_all(dir);
@@ -196,7 +196,7 @@ TEST_CASE("play.toml : un verrou passager à la relecture n'interdit pas les éc
 }
 
 // Without a new read, the write itself reads the file again before refusing.
-TEST_CASE("play.toml : l'écriture relit un fichier redevenu lisible avant de refuser (C22-01)",
+TEST_CASE("play.toml: the write re-reads a file that became readable again before refusing (C22-01)",
           "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-transient-save";
   std::filesystem::remove_all(dir);
@@ -215,7 +215,7 @@ TEST_CASE("play.toml : l'écriture relit un fichier redevenu lisible avant de re
 }
 
 // An invalid TOML, edited by hand during playback, is kept as a copy before being replaced.
-TEST_CASE("play.toml invalide : une copie est gardée avant la réécriture (B22-04)", "[app][settings]") {
+TEST_CASE("play.toml invalid: a copy is kept before the rewrite (B22-04)", "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-invalid-copy";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -240,7 +240,7 @@ TEST_CASE("play.toml invalide : une copie est gardée avant la réécriture (B22
 }
 
 // An invalid play.toml whose write keeps failing does not multiply the copies.
-TEST_CASE("play.toml invalide : une copie identique déjà gardée suffit, six au plus (C22-06)",
+TEST_CASE("play.toml invalid: an identical copy already kept is enough, six at most (C22-06)",
           "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-copies";
   std::filesystem::remove_all(dir);
@@ -271,7 +271,8 @@ TEST_CASE("play.toml invalide : une copie identique déjà gardée suffit, six a
 }
 
 // A file that is not a settings file (more than one MB) is refused, named, never overwritten.
-TEST_CASE("play.toml : plus d'un Mo est refusé, et le fichier n'est pas écrasé (C22-07)", "[app][settings]") {
+TEST_CASE("play.toml: more than one MiB is refused, and the file is not overwritten (C22-07)",
+          "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-huge";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -288,7 +289,7 @@ TEST_CASE("play.toml : plus d'un Mo est refusé, et le fichier n'est pas écras�
 }
 
 // settings.toml reads back like play.toml; a folder in its place stays refused.
-TEST_CASE("settings.toml : lu par la boucle de réessais, absent = défauts (C22-03)", "[app][settings]") {
+TEST_CASE("settings.toml: read by the retry loop, missing = defaults (C22-03)", "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-engine-settings";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -302,7 +303,7 @@ TEST_CASE("settings.toml : lu par la boucle de réessais, absent = défauts (C22
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
+TEST_CASE("a faulty value only invalidates its key", "[settings][lenient]") {
   const std::string text =
       "version = 2\n[upscaling]\nenabled = false\nwork_height = 99999\n[audio]\nvolume = 0.5\n"
       "display_latency_ms = \"oups\"\n";
@@ -319,7 +320,7 @@ TEST_CASE("une valeur fautive n'invalide que sa clé", "[settings][lenient]") {
   CHECK_FALSE(parse_settings_lenient("[video\nbroken").has_value());  // an unreadable TOML stays refused
 }
 
-TEST_CASE("les clés du grade d'avant se relisent, ignorées", "[settings]") {
+TEST_CASE("the old grade keys read back, ignored", "[settings]") {
   // colors.lights and colors.bright_areas had no screen. Highlights, local glows and face skin went with
   // emitter detection: a play.toml that carries them reads back, and they are no longer written.
   const auto old = parse_settings(
@@ -336,7 +337,7 @@ TEST_CASE("les clés du grade d'avant se relisent, ignorées", "[settings]") {
     CHECK(saved.find(key) == std::string::npos);
 }
 
-TEST_CASE("une langue fautive n'écarte que les préférences, grade compris", "[settings][lenient]") {
+TEST_CASE("a faulty language only discards the preferences, grade included", "[settings][lenient]") {
   const std::string text =
       "version = 2\n[colors]\ngrade = true\ndeep_blacks = 0.42\nlut_contrast = 31\n[languages]\n"
       "own = \"fre\"\nversion = \"custom\"\n"
@@ -352,7 +353,7 @@ TEST_CASE("une langue fautive n'écarte que les préférences, grade compris", "
 }
 
 // A faulty value is set aside alone, and stated.
-TEST_CASE("play.toml : valeurs écartées dites (B22-05)", "[app][settings]") {
+TEST_CASE("play.toml: discarded values reported (B22-05)", "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-ignored";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -374,7 +375,7 @@ TEST_CASE("play.toml : valeurs écartées dites (B22-05)", "[app][settings]") {
 
 // A session shortcut (Ctrl+G, Ctrl+I, Ctrl+0) does not enter play.toml, whatever the reopening (next episode,
 // dropped file, menu): what it writes goes through with_kept_choices.
-TEST_CASE("play.toml garde le grade et l'interpolation d'avant un raccourci de séance", "[app][settings]") {
+TEST_CASE("play.toml keeps the grade and interpolation from before a session shortcut", "[app][settings]") {
   PlaySettings running;  // the current chain, Ctrl+0 shortcut applied
   running.grade = false;
   running.rife_factor = 0;
@@ -386,8 +387,7 @@ TEST_CASE("play.toml garde le grade et l'interpolation d'avant un raccourci de s
   CHECK(untouched == running);
 }
 
-TEST_CASE("play.toml : une édition à la main survit à la relecture du fil des mises à jour (B36-02)",
-          "[app][settings]") {
+TEST_CASE("play.toml: a hand edit survives the update thread's re-read (B36-02)", "[app][settings]") {
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-peek.toml";
   std::filesystem::remove_all(path);
   REQUIRE(save_settings(path, PlaySettings{}));
@@ -411,7 +411,7 @@ TEST_CASE("play.toml : une édition à la main survit à la relecture du fil des
 }  // namespace
 }  // namespace kirari::app::play
 
-TEST_CASE("C36-10 : seules les trois dernières copies mises de côté restent", "[app][settings]") {
+TEST_CASE("C36-10: only the last three set-aside copies remain", "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-invalid-copies";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -431,7 +431,7 @@ TEST_CASE("C36-10 : seules les trois dernières copies mises de côté restent",
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("play.toml : la taille de l'interface s'enregistre, automatique sans la clé", "[app][settings]") {
+TEST_CASE("play.toml: the interface size is saved, automatic without the key", "[app][settings]") {
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-ui-scale.toml";
   std::filesystem::remove_all(path);
   write_text(path, "[general]\ninterface_language = \"fr\"\n");
@@ -450,8 +450,7 @@ TEST_CASE("play.toml : la taille de l'interface s'enregistre, automatique sans l
   std::filesystem::remove(path);
 }
 
-TEST_CASE("play.toml : deux lancements, chacun ne réécrit que les clés qu'il a changées (P2.14)",
-          "[app][settings]") {
+TEST_CASE("play.toml: two launches, each only rewrites the keys it changed (P2.14)", "[app][settings]") {
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-two.toml";
   std::filesystem::remove(path);
   REQUIRE(kirari::app::play::save_settings(path, kirari::app::play::PlaySettings{}));

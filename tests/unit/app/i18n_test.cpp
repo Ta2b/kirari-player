@@ -76,7 +76,7 @@ std::vector<std::string> format_specs(std::string_view text) {
 
 }  // namespace
 
-TEST_CASE("i18n: la table française n'a ni clé en double ni texte vide", "[i18n]") {
+TEST_CASE("i18n: the French table has neither duplicate keys nor empty texts", "[i18n]") {
   std::set<std::string_view> seen;
   for (const i18n::Entry& entry : i18n::french_entries()) {
     CHECK_FALSE(entry.english.empty());
@@ -87,7 +87,7 @@ TEST_CASE("i18n: la table française n'a ni clé en double ni texte vide", "[i18
   }
 }
 
-TEST_CASE("i18n: l'anglais est la langue par défaut et le français vient de la table", "[i18n]") {
+TEST_CASE("i18n: English is the default language and French comes from the table", "[i18n]") {
   CHECK(i18n::language() == i18n::Language::English);
   CHECK(std::string_view(i18n::tr("Subtitles (j)")) == "Subtitles (j)");
   i18n::set_language(i18n::Language::French);
@@ -100,7 +100,7 @@ TEST_CASE("i18n: l'anglais est la langue par défaut et le français vient de la
   CHECK(i18n::language_from_code("xx") == i18n::Language::English);
 }
 
-TEST_CASE("i18n: chaque texte passé à tr() ou tr_format() a son français", "[i18n]") {
+TEST_CASE("i18n: every text passed to tr() or tr_format() has its French", "[i18n]") {
   std::set<std::string_view> known;
   for (const i18n::Entry& entry : i18n::french_entries()) known.insert(entry.english);
   // The forms ui_tr(("…")) (double parenthesis) and tr_view("…") count too.
@@ -123,7 +123,7 @@ TEST_CASE("i18n: chaque texte passé à tr() ou tr_format() a son français", "[
 
 // The reverse: each table entry has its English text somewhere in the interface code, outside the tables
 // themselves. A dead entry keeps a text nobody sees, and that a return of the code would bring back wrong.
-TEST_CASE("i18n: chaque entrée de la table sert encore", "[i18n]") {
+TEST_CASE("i18n: every entry of the table is still used", "[i18n]") {
   const std::regex run(R"re(((?:"(?:\\.|[^"\\])*"\s*)+))re");
   const std::regex piece(R"re("((?:\\.|[^"\\])*)")re");
   std::set<std::string> literals;
@@ -150,7 +150,7 @@ TEST_CASE("i18n: chaque entrée de la table sert encore", "[i18n]") {
 
 // The files whose visible texts all go through tr(): no hard-coded French sentence slips in (a literal with
 // an accented letter or "«", outside logs, comments and "i18n-ok" lines).
-TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "[i18n]") {
+TEST_CASE("i18n: no hard-coded French string in the translated files", "[i18n]") {
   // The files that draw the interface (ui.cpp, home_screen.cpp, placebo_imgui.cpp) are not excluded: their
   // logs and internal refusals are recognised by the call that carries them (see `diagnostic` below). The
   // files whose French literals stay: developer texts (command-line options, internal loading errors,
@@ -276,7 +276,7 @@ TEST_CASE("i18n: aucune chaîne française en dur dans les fichiers traduits", "
 
 // A translated text is never the format of a printf-style ImGui call (gcc -Wformat-security: "format not a
 // string literal"): "ImGui::TextWrapped("%s", i18n::tr(...))", never "ImGui::TextWrapped(i18n::tr(...))".
-TEST_CASE("i18n: aucun texte ImGui à la printf ne reçoit une chaîne non littérale", "[i18n]") {
+TEST_CASE("i18n: no printf-style ImGui text receives a non-literal string", "[i18n]") {
   const std::regex call(
       R"re(ImGui::(?:TextWrapped|Text|TextDisabled|BulletText|SetTooltip|SetItemTooltip)\(\s*([^"\s]))re");
   std::vector<std::string> found;
@@ -293,7 +293,7 @@ TEST_CASE("i18n: aucun texte ImGui à la printf ne reçoit une chaîne non litt�
 
 }  // namespace kirari::app::play
 
-TEST_CASE("Dolby Vision 5 et audio seul : dits en clair à l'ouverture (P3.26, P3.28)", "[i18n]") {
+TEST_CASE("Dolby Vision 5 and audio only: stated plainly at open (P3.26, P3.28)", "[i18n]") {
   const kirari::app::play::FrenchUi french;
   kirari::Refusal dolby{kirari::RefusalCode::FormatUnsupported, "x"};
   dolby.key = std::string(kirari::app::play::kDolbyVision5Key);
@@ -303,7 +303,7 @@ TEST_CASE("Dolby Vision 5 et audio seul : dits en clair à l'ouverture (P3.26, P
   CHECK(kirari::app::play::visible_error(audio).contains("que du son"));
 }
 
-TEST_CASE("Les familles de refus ont chacune une phrase traduite (A20-09, A24-09)", "[i18n]") {
+TEST_CASE("The refusal families each have a translated sentence (A20-09, A24-09)", "[i18n]") {
   const kirari::app::play::FrenchUi french;
   using kirari::RefusalCode;
   for (const RefusalCode code :
@@ -319,7 +319,7 @@ TEST_CASE("Les familles de refus ont chacune une phrase traduite (A20-09, A24-09
   CHECK(kirari::app::play::visible_error(kirari::Refusal{RefusalCode::HdrUnavailable, "x"}).contains("HDR"));
 }
 
-TEST_CASE("Moteur GPU refusé : le pilote trop ancien et le délai dépassé ont leur conseil (B24-13)",
+TEST_CASE("GPU engine refused: the too-old driver and the exceeded timeout have their advice (B24-13)",
           "[i18n]") {
   const kirari::app::play::FrenchUi french;
   using kirari::RefusalCode;
@@ -330,8 +330,7 @@ TEST_CASE("Moteur GPU refusé : le pilote trop ancien et le délai dépassé ont
       kirari::app::play::visible_error(kirari::Refusal{RefusalCode::BuilderFailed, "x"}).contains("pilote"));
 }
 
-TEST_CASE("Erreurs visibles : chaque code de refus a une phrase, pas son seul nom anglais (A24-09)",
-          "[i18n]") {
+TEST_CASE("Visible errors: each refusal code has a sentence, not only its English name (A24-09)", "[i18n]") {
   // Before: 56 codes out of 71 gave "erreur NomDuCode (détails au journal)"; the family table still left six
   // (SourceResized, SourceUnknown, LookaheadMissing, SequenceOrder, InputMismatch, PacketBacklog).
   int by_name = 0;
@@ -341,7 +340,7 @@ TEST_CASE("Erreurs visibles : chaque code de refus a une phrase, pas son seul no
       std::optional<kirari::app::play::FrenchUi> ui;  // built in place: FrenchUi does not copy
       if (french) ui.emplace();
       const std::string shown = kirari::app::play::visible_error(kirari::Refusal{code, "texte-brut"});
-      INFO(name(code) << " : " << shown);
+      INFO(name(code) << ": " << shown);
       if (shown.starts_with("error ") || shown.starts_with("erreur ")) ++by_name;
       CHECK_FALSE(shown.contains("texte-brut"));  // the technical detail stays in the log
     }

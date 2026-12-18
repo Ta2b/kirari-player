@@ -78,12 +78,12 @@ DecodedFrame ramp(int w, int h) {
 
 }  // namespace
 
-TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libplacebo à un code près",
+TEST_CASE("Ring: a ramp written by the TensorRT backend is read back by libplacebo within one code",
           "[.ring_interop][app][ring]") {
   // The backend built with this binary (CMake macro, empty without CUDA): no environment variable, the test
   // is no longer wrongly skipped on a binary built with CUDA.
   const std::string path = KIRARI_BACKEND_CUDA;
-  if (path.empty()) SKIP("binaire construit sans CUDA : pas de backend TensorRT");
+  if (path.empty()) SKIP("binary built without CUDA: no TensorRT backend");
   const RingFormat wanted = GENERATE(RingFormat::Rgba16Unorm, RingFormat::Rgb10a2Unorm);
   const bool ten_bits = wanted == RingFormat::Rgb10a2Unorm;
   CAPTURE(ten_bits);
@@ -96,7 +96,7 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
   pl_vulkan vk = pl_vulkan_create(log, &params);
   if (vk == nullptr) {
     pl_log_destroy(&log);
-    SKIP("pas d'appareil Vulkan matériel");
+    SKIP("no hardware Vulkan device");
   }
   {
     constexpr int w = 1024, h = 8;
@@ -105,8 +105,8 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
     REQUIRE(slots);
     REQUIRE(slots->size() == 1);
     const RingSlotDesc& slot = slots->front();
-    if (slot.memory.kind == HandleKind::None) SKIP("l'appareil n'exporte pas la mémoire de l'anneau");
-    if (ten_bits && slot.format != RingFormat::Rgb10a2Unorm) SKIP("rgb10a2 n'est pas pris par cet appareil");
+    if (slot.memory.kind == HandleKind::None) SKIP("the device does not export the ring's memory");
+    if (ten_bits && slot.format != RingFormat::Rgb10a2Unorm) SKIP("rgb10a2 is not supported by this device");
 
     const std::filesystem::path candidates[]{path};
     auto library = BackendLibrary::open(candidates);
@@ -133,7 +133,7 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
     // then read back; the unorm → float → unorm conversion is exact there.
     const pl_fmt format = (*tex)->params.format;
     if ((format->caps & PL_FMT_CAP_RENDERABLE) == 0 || (format->caps & PL_FMT_CAP_HOST_READABLE) == 0)
-      SKIP("le format de l'anneau ne se rend pas ou ne se relit pas sur cet appareil");
+      SKIP("the ring's format does not render or does not read back on this device");
     const auto read_back = [&](pl_tex from, std::vector<std::byte>& out) {
       pl_tex_params readback_params{};
       readback_params.w = w;
@@ -188,7 +188,7 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
         worst = std::max(worst, code > want ? code - want : want - code);
       }
     }
-    WARN((ten_bits ? "RGB10A2" : "RGBA16") << " : écart maximal " << worst << " code(s)");
+    WARN((ten_bits ? "RGB10A2" : "RGBA16") << ": maximal deviation " << worst << " code(s)");
     // Within one code in 10 bits; in 16 bits, ingestion (FP32 → FP16) and the ramp's conversion give at most
     // a few codes out of 65,535.
     CHECK(worst <= (ten_bits ? 1 : 64));
@@ -216,7 +216,7 @@ TEST_CASE("Anneau : une rampe écrite par le backend TensorRT se relit par libpl
         std::copy_n(host_again.data() + at, 2, reinterpret_cast<std::byte*>(&second));
         drift = std::max(drift, std::abs(static_cast<int>(first) - static_cast<int>(second)));
       }
-      WARN("RGBA16 relu puis réécrit : écart maximal " << drift << " code(s)");
+      WARN("RGBA16 read back then rewritten: maximal deviation " << drift << " code(s)");
       CHECK(drift <= 16);  // half an FP16 ulp near 1: 2^-12 × 65,535
     }
     ring.clear(vk->gpu);

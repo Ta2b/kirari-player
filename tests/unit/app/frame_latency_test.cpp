@@ -7,7 +7,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Retard des images : médiane des dernières mesures, un à-coup isolé ne compte pas",
+TEST_CASE("Frame delay: median of the latest measurements, an isolated hiccup does not count",
           "[app][latency]") {
   FrameLatency latency;
   CHECK(latency.us() == 0);  // no measurement
@@ -29,7 +29,7 @@ TEST_CASE("Retard des images : médiane des dernières mesures, un à-coup isol�
   CHECK(latency.us() == 30'000);  // the old ones have left the window
 }
 
-TEST_CASE("Retard des images : prête une période plus loin, ou après le retard mesuré", "[app][latency]") {
+TEST_CASE("Frame delay: ready one period later, or after the measured delay", "[app][latency]") {
   const ClockSnapshot now{.media_us = 1'000'000, .host_us = 500'000, .rate = 1.0, .epoch = 0, .valid = true};
   // Without a measured delay, or shorter than a period: one period later.
   CHECK(ready_media_us(now, 510'000, 41'667, 0) == 1'051'667);
