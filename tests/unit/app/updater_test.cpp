@@ -99,7 +99,7 @@ UpdateFetch release_of(std::string_view text, std::string_view signature, int& c
 
 }  // namespace
 
-TEST_CASE("mises à jour : quand vérifier", "[updater]") {
+TEST_CASE("updates: when to check", "[updater]") {
   UpdateState state;
   CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 1000));        // never checked
   CHECK_FALSE(update_due(state, UpdateMode::Never, UpdateFrequency::Launch, 1000));  // Never
@@ -113,8 +113,7 @@ TEST_CASE("mises à jour : quand vérifier", "[updater]") {
   CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 500));  // the clock went back
 }
 
-TEST_CASE("mises à jour : une tentative sans réseau se refait au bout d'une heure, pas d'une semaine",
-          "[updater]") {
+TEST_CASE("updates: an attempt without network is retried after an hour, not a week", "[updater]") {
   // The last answer is eight days old, the last attempt (without an answer) ten minutes old.
   const std::int64_t now = 100 * 86400;
   UpdateState state{.last_check_unix = now - 8 * 86400, .last_attempt_unix = now - 600};
@@ -122,7 +121,7 @@ TEST_CASE("mises à jour : une tentative sans réseau se refait au bout d'une he
   CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Weekly, now - 600 + kUpdateRetrySeconds));
 }
 
-TEST_CASE("mises à jour : l'état fait l'aller-retour", "[updater]") {
+TEST_CASE("updates: the state makes the round trip", "[updater]") {
   UpdateState state{.last_check_unix = 1700000000,
                     .last_attempt_unix = 1700000100,
                     .latest_version = "0.6.0",
@@ -135,8 +134,7 @@ TEST_CASE("mises à jour : l'état fait l'aller-retour", "[updater]") {
   CHECK(load_update_state(kirari::test::scratch_root() / "kirari-no-update.toml") == UpdateState{});
 }
 
-TEST_CASE("mises à jour : la version installée ne s'annonce plus après l'installation (B26-01)",
-          "[updater]") {
+TEST_CASE("updates: the installed version is no longer announced after installation (B26-01)", "[updater]") {
   UpdateState state{.latest_version = "0.9.2", .notes_url = "https://x/y"};
   forget_installed_announce(state, "0.9.2");  // installed: nothing more to announce
   CHECK(state.latest_version.empty());
@@ -162,7 +160,7 @@ TEST_CASE("mises à jour : la version installée ne s'annonce plus après l'inst
   fs::remove_all(file.parent_path());
 }
 
-TEST_CASE("mises à jour : l'update.toml d'une version qui s'appliquait elle-même se relit", "[updater]") {
+TEST_CASE("updates: the update.toml of a version that applied itself reads back", "[updater]") {
   // Written by 0.10.3 (preparation, guard, rollback): its fields are ignored, the others kept.
   const auto state = parse_update_state(
       "last_check_unix = 1700000000\nlatest_version = \"0.11.0\"\nnotes_url = \"https://x/y\"\n"
@@ -177,7 +175,7 @@ TEST_CASE("mises à jour : l'update.toml d'une version qui s'appliquait elle-mê
   CHECK(state->revoked_keys == std::vector<std::string>{"cd"});
 }
 
-TEST_CASE("mises à jour : l'update.toml d'une version future se relit sans perdre les révocations (A36-09)",
+TEST_CASE("updates: the update.toml of a future version reads back without losing the revocations (A36-09)",
           "[updater]") {
   // An unknown field, type and table: the known keys stay, above all the revoked keys.
   const auto state = parse_update_state(
@@ -191,8 +189,7 @@ TEST_CASE("mises à jour : l'update.toml d'une version future se relit sans perd
   CHECK(*reread == *state);
 }
 
-TEST_CASE("mises à jour : la réécriture garde les clés d'une version future, retire celles d'avant (A36-05)",
-          "[updater]") {
+TEST_CASE("updates: the rewrite keeps a future version's keys, removes older ones (A36-05)", "[updater]") {
   const std::string previous =
       "last_check_unix = 1\nchannel_hint = \"stable\"\nretries = [1, 2]\nstaged_version = \"0.9.0\"\n"
       "previous_version = \"0.8.0\"\nunconfirmed_launches = 2\n[futur]\nmirror = \"https://m\"\n";
@@ -213,8 +210,7 @@ TEST_CASE("mises à jour : la réécriture garde les clés d'une version future,
       3);
 }
 
-TEST_CASE("mises à jour : deux fils qui changent update.toml ne perdent rien de l'autre (A26-10)",
-          "[updater]") {
+TEST_CASE("updates: two threads changing update.toml lose nothing of each other's (A26-10)", "[updater]") {
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-update-concurrent.toml";
   std::filesystem::remove(file);
   std::vector<std::thread> writers;
@@ -233,12 +229,12 @@ TEST_CASE("mises à jour : deux fils qui changent update.toml ne perdent rien de
   std::filesystem::remove(file);
 }
 
-TEST_CASE("mises à jour : un seul manifeste, celui de la dernière release", "[updater]") {
+TEST_CASE("updates: a single manifest, that of the latest release", "[updater]") {
   CHECK(manifest_url("a/b") == "https://github.com/a/b/releases/latest/download/manifest.toml");
   CHECK(releases_page("a/b") == "https://github.com/a/b/releases/latest");
 }
 
-TEST_CASE("mises à jour : un échec de curl se lit", "[updater]") {
+TEST_CASE("updates: a curl failure is read", "[updater]") {
   CHECK(curl_status_line("kirari-http 404") == 404);
   CHECK_FALSE(curl_status_line("curl: (22) The requested URL returned error: 404"));
   CHECK_FALSE(curl_status_line("kirari-http 404x"));
@@ -255,7 +251,7 @@ TEST_CASE("mises à jour : un échec de curl se lit", "[updater]") {
   CHECK(curl_failure(3, 0).detail.find("3") != std::string::npos);
 }
 
-TEST_CASE("mises à jour : signature fausse, rien d'autre n'est téléchargé", "[updater]") {
+TEST_CASE("updates: wrong signature, nothing else is downloaded", "[updater]") {
   std::vector<std::string> asked;
   const auto checked =
       check_for_update(std::stop_token{}, signed_release(asked), {std::string(kOtherKey)}, "0.10.3");
@@ -268,7 +264,7 @@ TEST_CASE("mises à jour : signature fausse, rien d'autre n'est téléchargé", 
   CHECK(asked[3].ends_with("manifest.toml.sig"));
 }
 
-TEST_CASE("mises à jour : une version signée plus récente se signale, sans rien télécharger d'autre",
+TEST_CASE("updates: a more recent signed version is flagged, without downloading anything else",
           "[updater]") {
   std::vector<std::string> asked;
   // The test key comes second, like a backup key: the manifest it signs is trusted too.
@@ -287,7 +283,7 @@ TEST_CASE("mises à jour : une version signée plus récente se signale, sans ri
   CHECK_FALSE(same->newer);
 }
 
-TEST_CASE("mises à jour : une release sans manifeste n'est jamais lue « à jour »", "[updater]") {
+TEST_CASE("updates: a release without a manifest is never read as \"up to date\"", "[updater]") {
   // A 404 on the "latest" manifest is a stated refusal, not "the player is up to date".
   const UpdateFetch missing = [](std::string_view, const fs::path&, int,
                                  const std::stop_token&) -> std::expected<void, kirari::Refusal> {
@@ -303,8 +299,7 @@ TEST_CASE("mises à jour : une release sans manifeste n'est jamais lue « à jou
   CHECK_FALSE(state.last_error.empty());
 }
 
-TEST_CASE("mises à jour : une réponse purge les clés révoquées que ce binaire ne compile pas (C26-05)",
-          "[updater]") {
+TEST_CASE("updates: an answer purges the revoked keys this binary does not compile (C26-05)", "[updater]") {
   const UpdateFetch missing = [](std::string_view, const fs::path&, int,
                                  const std::stop_token&) -> std::expected<void, kirari::Refusal> {
     return std::unexpected(curl_failure(22, 404));
@@ -317,7 +312,7 @@ TEST_CASE("mises à jour : une réponse purge les clés révoquées que ce binai
   CHECK(state.revoked_keys == std::vector<std::string>{compiled.back()});
 }
 
-TEST_CASE("mises à jour : les clés révoquées s'ajoutent sans doublon, seize au plus", "[updater]") {
+TEST_CASE("updates: revoked keys are added without duplicates, sixteen at most", "[updater]") {
   std::vector<std::string> kept{"a"};
   std::vector<std::string> fresh{"a"};
   for (int i = 0; i < 20; ++i) fresh.push_back(std::format("k{}", i));
@@ -328,7 +323,7 @@ TEST_CASE("mises à jour : les clés révoquées s'ajoutent sans doublon, seize 
   CHECK(kept.back() == "k14");
 }
 
-TEST_CASE("mises à jour : un update.toml illisible fait sauter la vérification (C36-03)", "[updater]") {
+TEST_CASE("updates: an unreadable update.toml makes the check skip (C36-03)", "[updater]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-update-due-unreadable";
   fs::remove_all(dir);
   const fs::path file = dir / "update.toml";
@@ -354,7 +349,7 @@ TEST_CASE("mises à jour : un update.toml illisible fait sauter la vérification
   fs::remove_all(dir);
 }
 
-TEST_CASE("mises à jour : sans réseau, seule la tentative est notée", "[updater]") {
+TEST_CASE("updates: without network, only the attempt is noted", "[updater]") {
   const UpdateFetch offline = [](std::string_view, const fs::path&, int,
                                  const std::stop_token&) -> std::expected<void, kirari::Refusal> {
     return std::unexpected(curl_failure(6, 0));
@@ -365,7 +360,7 @@ TEST_CASE("mises à jour : sans réseau, seule la tentative est notée", "[updat
   CHECK(state.last_attempt_unix == 9000);
 }
 
-TEST_CASE("mises à jour : une clé révoquée n'est plus crue", "[updater]") {
+TEST_CASE("updates: a revoked key is no longer trusted", "[updater]") {
   const std::vector<std::string> keys = update_public_keys({});
   REQUIRE_FALSE(keys.empty());
   const std::vector<std::string> left = update_public_keys({keys.front()});
@@ -376,7 +371,7 @@ TEST_CASE("mises à jour : une clé révoquée n'est plus crue", "[updater]") {
   CHECK(state->revoked_keys == std::vector<std::string>{keys.front()});
 }
 
-TEST_CASE("mises à jour : les archives préparées d'avant la simple notification se retirent", "[updater]") {
+TEST_CASE("updates: archives prepared before the plain notification are removed", "[updater]") {
   const fs::path root = kirari::test::scratch_root() / "kirari-update-leftovers";
   fs::remove_all(root);
   write(root / "updates" / "0.10.3" / "kirari-linux-x64.tar.gz", "archive");
@@ -390,7 +385,7 @@ TEST_CASE("mises à jour : les archives préparées d'avant la simple notificati
   fs::remove_all(root);
 }
 
-TEST_CASE("données : les paquets TensorRT d'avant le module CUDA livré se retirent", "[updater]") {
+TEST_CASE("data: the TensorRT packages from before the shipped CUDA module are removed", "[updater]") {
   const fs::path root = kirari::test::scratch_root() / "kirari-tensorrt-packages";
   fs::remove_all(root);
   write(root / "backends" / "tensorrt" / "11.5" / "kirari_backend_tensorrt.so", "module");
@@ -405,7 +400,8 @@ TEST_CASE("données : les paquets TensorRT d'avant le module CUDA livré se reti
   fs::remove_all(root);
 }
 
-TEST_CASE("banc : les restes d'une calibration tuée et des clips d'avant se retirent (B36-09)", "[updater]") {
+TEST_CASE("bench: the leftovers of a killed calibration and of older clips are removed (B36-09)",
+          "[updater]") {
   const fs::path root = kirari::test::scratch_root() / "kirari-bench-leftovers";
   fs::remove_all(root);
   write(root / "calibration-essais-1a" / "essai.log", "vieux");
@@ -429,7 +425,7 @@ TEST_CASE("banc : les restes d'une calibration tuée et des clips d'avant se ret
 }
 
 TEST_CASE(
-    "mises à jour : la clé active ne révoque pas la clé de secours, celle-ci peut révoquer l'active (B26-02)",
+    "updates: the active key does not revoke the backup key, the latter can revoke the active one (B26-02)",
     "[updater]") {
   const std::vector<std::string> keys{std::string(kKeyA), std::string(kKeyB)};
   int calls = 0;
@@ -462,9 +458,7 @@ TEST_CASE(
   CHECK_FALSE(old_key);
 }
 
-TEST_CASE(
-    "mises à jour : une signature venue d'une autre release se refait une fois, puis se refuse (B26-03)",
-    "[updater]") {
+TEST_CASE("updates: a signature from another release is redone once, then refused (B26-03)", "[updater]") {
   const std::vector<std::string> keys{std::string(kKeyA), std::string(kKeyB)};
   // First pair: the old release's manifest with the new one's signature; the second is the right one.
   int calls = 0;
@@ -494,8 +488,7 @@ TEST_CASE(
   CHECK(calls == 4);
 }
 
-TEST_CASE("mises à jour : annulée ou sans signature, la vérification ne compte pas comme faite (B26-03)",
-          "[updater]") {
+TEST_CASE("updates: cancelled or without signature, the check does not count as done (B26-03)", "[updater]") {
   // The manifest arrives, the signature is cut off (player closing): only the attempt is noted.
   const UpdateFetch cancelled = [](std::string_view url, const fs::path& file, int,
                                    const std::stop_token&) -> std::expected<void, kirari::Refusal> {
@@ -514,7 +507,7 @@ TEST_CASE("mises à jour : annulée ou sans signature, la vérification ne compt
   CHECK(state.last_check_unix == 1000);
 }
 
-TEST_CASE("mises à jour : une clé révoquée s'écrit en majuscules ou en minuscules (B26-04)", "[updater]") {
+TEST_CASE("updates: a revoked key is written in upper or lower case (B26-04)", "[updater]") {
   const std::vector<std::string> keys = update_public_keys({});
   REQUIRE_FALSE(keys.empty());
   std::string upper = keys.front();
@@ -530,8 +523,7 @@ TEST_CASE("mises à jour : une clé révoquée s'écrit en majuscules ou en minu
     }());
 }
 
-TEST_CASE("mises à jour : un update.toml illisible garde ses clés révoquées et sa copie (B26-10)",
-          "[updater]") {
+TEST_CASE("updates: an unreadable update.toml keeps its revoked keys and its copy (B26-10)", "[updater]") {
   const fs::path root = kirari::test::scratch_root() / "kirari-update-corrupt";
   fs::remove_all(root);
   const std::string revoked(64, 'a');
@@ -552,10 +544,9 @@ TEST_CASE("mises à jour : un update.toml illisible garde ses clés révoquées 
   fs::remove_all(root);
 }
 
-TEST_CASE("mises à jour : le verrou de l'état n'est pas tenu pendant le téléchargement (B26-09, B30-02)",
-          "[updater]") {
+TEST_CASE("updates: the state lock is not held during the download (B26-09, B30-02)", "[updater]") {
   // A build without a public key downloads nothing: the case does not happen.
-  if (update_public_keys({}).empty()) SKIP("construction sans clé publique de mise à jour");
+  if (update_public_keys({}).empty()) SKIP("build without an update public key");
   const fs::path root = kirari::test::scratch_root() / "kirari-update-lock";
   fs::remove_all(root);
   const fs::path file = root / "update.toml";
@@ -572,7 +563,7 @@ TEST_CASE("mises à jour : le verrou de l'état n'est pas tenu pendant le télé
   if (!downloading) {  // without a download, the thread must not stay waiting for the end of the test
     release = true;
     checking.join();
-    FAIL("la vérification n'a pas téléchargé le manifeste");
+    FAIL("the check did not download the manifest");
   }
   // While curl waits, another task (the button, closing) reads and writes the state without waiting.
   auto other = std::async(std::launch::async, [&] {
@@ -593,7 +584,7 @@ TEST_CASE("mises à jour : le verrou de l'état n'est pas tenu pendant le télé
 }
 
 // The "Download page" button only leads under the releases repository.
-TEST_CASE("mises à jour : la page de téléchargement reste dans le dépôt des releases (C26-04)", "[updater]") {
+TEST_CASE("updates: the download page stays in the releases repository (C26-04)", "[updater]") {
   const std::string inside = "https://github.com/o/r/releases/tag/v1.0.0";
   CHECK(download_page_url(inside, "o/r") == inside);
   const std::string page = releases_page("o/r");

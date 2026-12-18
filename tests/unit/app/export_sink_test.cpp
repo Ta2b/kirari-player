@@ -43,7 +43,7 @@ struct HostPool {
       frame->width = width;
       frame->height = height;
       if (av_frame_get_buffer(frame.get(), 0) < 0) {
-        return std::unexpected(Refusal{RefusalCode::GpuMemoryExhausted, "pool factice"});
+        return std::unexpected(Refusal{RefusalCode::GpuMemoryExhausted, "fake pool"});
       }
       made.push_back(av_buffer_ref(frame->buf[0]));
       return frame;
@@ -64,7 +64,7 @@ ExportSinkSetup setup_for(HostPool& pool, std::uint32_t slots = 4) {
 
 }  // namespace
 
-TEST_CASE("Puits CUDA : ce qui l'empêche, et le flux qu'il écrit", "[app][export][sink]") {
+TEST_CASE("CUDA sink: what prevents it, and the stream it writes", "[app][export][sink]") {
   const ExportSize size{.width = 3840, .height = 2160};
   CHECK_FALSE(sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709, size, size));
   CHECK_FALSE(sink_blocker(true, true, exporter::Layout::Nv12, ColorMatrix::Bt2020Ncl, size, size));
@@ -92,7 +92,7 @@ TEST_CASE("Puits CUDA : ce qui l'empêche, et le flux qu'il écrit", "[app][expo
   CHECK(s.slots == 8);
 }
 
-TEST_CASE("Puits CUDA : une image par slot, prise finie, remplacée par une neuve", "[app][export][sink]") {
+TEST_CASE("CUDA sink: one frame per slot, taken finished, replaced by a fresh one", "[app][export][sink]") {
   HostPool pool;
   auto sink = ExportSink::open(setup_for(pool));
   REQUIRE(sink);
@@ -134,7 +134,7 @@ TEST_CASE("Puits CUDA : une image par slot, prise finie, remplacée par une neuv
   CHECK(pool.held() == 0);
 }
 
-TEST_CASE("Puits CUDA : refus de taille, de format et de nombre de slots", "[app][export][sink]") {
+TEST_CASE("CUDA sink: size, format and slot-count refusals", "[app][export][sink]") {
   HostPool pool;
   ExportSinkSetup none = setup_for(pool, 0);
   CHECK(ExportSink::open(std::move(none)).error().code == RefusalCode::FieldOutOfRange);
@@ -150,7 +150,7 @@ TEST_CASE("Puits CUDA : refus de taille, de format et de nombre de slots", "[app
   CHECK(small.held() == 0);
 }
 
-TEST_CASE("Étage gpu : avec le puits de l'export, chaque sortie part en YUV dans l'image de son slot",
+TEST_CASE("gpu stage: with the export sink, each output goes as YUV into its slot's frame",
           "[app][export][sink][stage]") {
   test::StageRig rig;
   test::FakeEngine span{"span", {"input"}, {"output"}};
@@ -185,7 +185,7 @@ TEST_CASE("Étage gpu : avec le puits de l'export, chaque sortie part en YUV dan
   const std::vector<test::YuvWritten> written = rig.backend.yuv_written();
   REQUIRE(written.size() == frames.size());
   for (std::size_t i = 0; i < frames.size(); ++i) {
-    INFO("sortie " << i);
+    INFO("output " << i);
     CHECK(written[i].done_value == frames[i].ready_value);
     CHECK((*sink)->ready(frames[i]));
   }
@@ -197,7 +197,7 @@ TEST_CASE("Étage gpu : avec le puits de l'export, chaque sortie part en YUV dan
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("Étage gpu : le puits de l'export exige write_yuv du backend", "[app][export][sink][stage]") {
+TEST_CASE("gpu stage: the export sink requires the backend's write_yuv", "[app][export][sink][stage]") {
   test::StageRig rig;
   test::FakeEngine span{"span", {"input"}, {"output"}};
   HostPool pool;

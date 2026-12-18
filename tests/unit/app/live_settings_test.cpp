@@ -26,7 +26,7 @@ std::int64_t service_after_pairs(int copies) {
 
 }  // namespace
 
-TEST_CASE("Mode Rapide : les copies ne comptent pas dans le temps de service", "[app][free]") {
+TEST_CASE("Fast mode: copies do not count in the service time", "[app][free]") {
   const std::int64_t with_copies = service_after_pairs(2);  // 2 frames computed at 1 ms + 2 copies
   const std::int64_t all_computed = service_after_pairs(0);
   CHECK(with_copies > 900);  // ≈ 1,000 µs: one computed frame, not (2,000 + 200) / 4 = 550
@@ -34,7 +34,7 @@ TEST_CASE("Mode Rapide : les copies ne comptent pas dans le temps de service", "
   CHECK(all_computed > 900);
 }
 
-TEST_CASE("Mode Rapide : une écriture relue hors ordre ne compte pas deux fois", "[app][free]") {
+TEST_CASE("Fast mode: a write read back out of order does not count twice", "[app][free]") {
   LiveSettings live;
   live.set_free(true, 1000, 0);
   constexpr std::int64_t start = 20'000'000;
@@ -46,9 +46,8 @@ TEST_CASE("Mode Rapide : une écriture relue hors ordre ne compte pas deux fois"
   CHECK(live.free_info(start + 8000).service_us == 2333);
 }
 
-TEST_CASE(
-    "Mode Rapide : la fenêtre avant soumission au ring et une paire entièrement passée ne sont pas mesurées",
-    "[app][free]") {
+TEST_CASE("Fast mode: the window before submission to the ring and a fully past pair are not measured",
+          "[app][free]") {
   LiveSettings live;
   live.set_free(true, 1000, 0);
   constexpr std::int64_t start = 20'000'000;
@@ -61,7 +60,7 @@ TEST_CASE(
   CHECK(live.free_info(start + 20'000).service_us == 2000);
 }
 
-TEST_CASE("Mode Rapide : la grille des vblanks mesurée prime sur la phase estimée", "[app][free][present]") {
+TEST_CASE("Fast mode: the measured vblank grid prevails over the estimated phase", "[app][free][present]") {
   LiveSettings live;
   live.set_free(true, 6061, 0);
   live.set_vsync(6061, 3'000);  // 165 Hz announced, 3 ms between presentation and display
@@ -94,8 +93,7 @@ TEST_CASE("Mode Rapide : la grille des vblanks mesurée prime sur la phase estim
   CHECK(live.vsync_grid(1'000'500).period_us == 0);
 }
 
-TEST_CASE("Mode Rapide : une paire d'une image ne compte que si elle est interpolée (A12-12)",
-          "[app][free]") {
+TEST_CASE("Fast mode: a one-frame pair only counts if it is interpolated (A12-12)", "[app][free]") {
   LiveSettings live;
   live.set_free(true, 1000, 0);
   std::int64_t now = 20'000'000;
@@ -118,7 +116,7 @@ TEST_CASE("Mode Rapide : une paire d'une image ne compte que si elle est interpo
   CHECK(live.free_info(now).service_us == 17'600);
 }
 
-TEST_CASE("Mode Rapide : le temps de service d'une paire compte l'attente des mesures, pas les copies",
+TEST_CASE("Fast mode: a pair's service time counts the wait for measurements, not the copies",
           "[app][free]") {
   LiveSettings live;
   live.set_free(true, 6061, 0);

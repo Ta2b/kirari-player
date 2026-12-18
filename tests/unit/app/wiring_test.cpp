@@ -11,7 +11,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Qui mène : l'audio, sauf vitesse de calage, audio perdu ou son en avance de plus de 60 ms",
+TEST_CASE("Who leads: audio, except at resync speed, lost audio or sound ahead by more than 60 ms",
           "[app][clock]") {
   CHECK_FALSE(host_must_lead(1.0, false, 0));
   CHECK_FALSE(host_must_lead(1.0, false, 150'000));  // audio late: audio leads
@@ -24,7 +24,7 @@ TEST_CASE("Qui mène : l'audio, sauf vitesse de calage, audio perdu ou son en av
   CHECK(host_must_lead(1.0, true, 0));
 }
 
-TEST_CASE("Horloge hôte : la vitesse vaut tout de suite en marche, au départ sinon", "[app][clock]") {
+TEST_CASE("Host clock: the speed applies at once while running, at the start otherwise", "[app][clock]") {
   HostClock clock;
   clock.set_rate(1.001, 0);  // not started yet: kept for the start
   CHECK_FALSE(clock.snapshot().valid);
@@ -51,7 +51,7 @@ TEST_CASE("Horloge hôte : la vitesse vaut tout de suite en marche, au départ s
   CHECK(clock.snapshot().epoch == 2);
 }
 
-TEST_CASE("Horloge hôte : reprend la position de l'audio, en marche ou en pause", "[app][clock]") {
+TEST_CASE("Host clock: takes back the audio's position, running or paused", "[app][clock]") {
   HostClock clock;
   clock.set_rate(1.001, 0);
   const ClockSnapshot audio{.media_us = 500'000, .host_us = 100'000, .rate = 1.0, .epoch = 3, .valid = true};
@@ -67,7 +67,7 @@ TEST_CASE("Horloge hôte : reprend la position de l'audio, en marche ou en pause
   CHECK(clock.snapshot().epoch == 4);
 }
 
-TEST_CASE("Horloge menante : l'audio, puis l'hôte quand l'écran mène", "[app][clock]") {
+TEST_CASE("Leading clock: audio, then the host when the display leads", "[app][clock]") {
   auto audio = std::make_shared<test::FakeClock>();
   auto host = std::make_shared<HostClock>();
   audio->value = {.media_us = 10, .valid = true};

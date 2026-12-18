@@ -44,7 +44,7 @@ struct FakeHome {
   ~FakeHome() { std::filesystem::remove_all(home); }
 };
 
-TEST_CASE("Modèle RIFE : le défaut, le choix du menu, la liste du dossier", "[app][model_choice]") {
+TEST_CASE("RIFE model: the default, the menu's choice, the folder's list", "[app][model_choice]") {
   const FakeHome fake("rife");
   std::ofstream(fake.rife / "rife_v4.26.onnx") << "x";
   PlaySettings settings;
@@ -68,7 +68,7 @@ TEST_CASE("Modèle RIFE : le défaut, le choix du menu, la liste du dossier", "[
   CHECK(choose_rife_model(PlayOptions{}, fake.home, settings)->path == fake.rife / "rife_v4.22_lite.onnx");
 }
 
-TEST_CASE("Modèle RIFE : la liste relue ignore un dossier de même nom", "[app][model_choice]") {
+TEST_CASE("RIFE model: the list read back ignores a folder of the same name", "[app][model_choice]") {
   const FakeHome fake("rife-added");
   const auto file = fake.rife / "rife_v4.25.onnx";
   PlaySettings s;
@@ -86,7 +86,7 @@ TEST_CASE("Modèle RIFE : la liste relue ignore un dossier de même nom", "[app]
   CHECK(current->path == file);
 }
 
-TEST_CASE("Modèle RIFE introuvable : refus qui cite les chemins essayés", "[app][model_choice]") {
+TEST_CASE("RIFE model not found: refusal that quotes the tried paths", "[app][model_choice]") {
   const auto home = kirari::test::scratch_root() / "kirari-model-choice-empty";
   std::filesystem::remove_all(home);
   const auto refused = choose_rife_model(PlayOptions{}, home, PlaySettings{});
@@ -96,7 +96,7 @@ TEST_CASE("Modèle RIFE introuvable : refus qui cite les chemins essayés", "[ap
   CHECK(refused.error().detail.find("rife_v4.26.onnx") == std::string::npos);
 }
 
-TEST_CASE("RIFE retiré : choix public de repli, recherche explicite seulement", "[app][model_choice]") {
+TEST_CASE("Retired RIFE: public fallback choice, explicit search only", "[app][model_choice]") {
   const FakeHome fake("rife-retired");
   const auto retired = fake.rife / "rife_v4.26.onnx";
   std::ofstream(retired) << "recherche";
@@ -113,7 +113,7 @@ TEST_CASE("RIFE retiré : choix public de repli, recherche explicite seulement",
   CHECK(choose_rife_model(research, fake.home, settings)->path == retired);
 }
 
-TEST_CASE("Modèle RIFE par défaut : 4.25 sur une RTX, 4.22 lite ailleurs, sinon le suivant présent",
+TEST_CASE("Default RIFE model: 4.25 on an RTX, 4.22 lite elsewhere, otherwise the next present one",
           "[app][model_choice]") {
   const FakeHome fake("preference");
   const GpuFacts rtx{.vendor = GpuVendor::Nvidia, .vram_bytes = 12ULL << 30U, .tensor_cores = true};
@@ -138,7 +138,7 @@ TEST_CASE("Modèle RIFE par défaut : 4.25 sur une RTX, 4.22 lite ailleurs, sino
         "rife_v4.25.onnx");
 }
 
-TEST_CASE("Modèle dérivé : nommé par l'empreinte de la source, fait une seule fois", "[app][model_choice]") {
+TEST_CASE("Derived model: named by the source's fingerprint, made only once", "[app][model_choice]") {
   const FakeHome fake("derived");
   int calls = 0;
   const auto twice = [&](std::span<const std::byte> model) -> std::expected<std::vector<std::byte>, Refusal> {
@@ -169,7 +169,7 @@ TEST_CASE("Modèle dérivé : nommé par l'empreinte de la source, fait une seul
   CHECK(refused.error().code == RefusalCode::FieldMissing);
 }
 
-TEST_CASE("Dérivés à la taille fixée : source remplacée retirée, les dernières tailles gardées (A09-11)",
+TEST_CASE("Derivatives at the fixed size: replaced source removed, the latest sizes kept (A09-11)",
           "[app][model_choice]") {
   const FakeHome fake("sized");
   const std::filesystem::path dir = fake.home / "modeles";
@@ -215,7 +215,7 @@ TEST_CASE("Dérivés à la taille fixée : source remplacée retirée, les derni
 
 // RIFE and TemporalFix fused: RIFE's manifest ends with its output, its fingerprint is given; TemporalFix's
 // families separate role and half size.
-TEST_CASE("Dérivés fusionnés de RIFE et TemporalFix : les dernières tailles gardées, par famille",
+TEST_CASE("Fused derivatives of RIFE and TemporalFix: the latest sizes kept, per family",
           "[app][model_choice]") {
   const FakeHome fake("sized-fused");
   const std::filesystem::path dir = fake.home / "modeles";
@@ -252,7 +252,8 @@ TEST_CASE("Dérivés fusionnés de RIFE et TemporalFix : les dernières tailles 
   CHECK(std::filesystem::exists(dir / std::format("{}544x960-{}.tfixfused", window_half, now)));
 }
 
-TEST_CASE("DistilDRBA : demi-flot préféré en 4K, l'un sert de repli à l'autre", "[app][model_choice]") {
+TEST_CASE("DistilDRBA: half flow preferred in 4K, each serves as the other's fallback",
+          "[app][model_choice]") {
   const FakeHome fake("drba");
   const std::array dirs{fake.rife};
   CHECK_FALSE(find_distil_drba(dirs));
@@ -276,7 +277,7 @@ TEST_CASE("DistilDRBA : demi-flot préféré en 4K, l'un sert de repli à l'autr
 
 // PC trial: the build tree's player (without models/ next to it) found RIFE in AnimeJaNai's folder and never
 // DistilDRBA, stored outside the package ("introuvable (…/rife ×3)").
-TEST_CASE("DistilDRBA : cherché aussi hors du paquet, dossier des données puis ~/kirari/models/rife",
+TEST_CASE("DistilDRBA: also searched outside the package, data folder then ~/kirari/models/rife",
           "[app][model_choice]") {
   const FakeHome fake("drba-places");
   const PlayerPaths paths{.home = fake.home, .heavy = fake.home / "data", .models = fake.home / "build"};
@@ -296,7 +297,8 @@ TEST_CASE("DistilDRBA : cherché aussi hors du paquet, dossier des données puis
 
 }  // namespace
 TEST_CASE(
-    "Modèle SPAN : le menu n'a que le catalogue (HD V3.1, ArtCNN), un modèle hérité retombe sur le défaut",
+    "SPAN model: the menu only has the catalog (HD V3.1, ArtCNN), an inherited model falls back to the "
+    "default",
     "[app][model_choice]") {
   const FakeHome fake("span");
   const std::filesystem::path onnx = fake.home / "kirari/models/onnx";

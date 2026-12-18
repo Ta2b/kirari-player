@@ -495,7 +495,7 @@
       },
       "filter": {
         "include": {
-          "name": "^audio: |[Ss]ession|[Pp]ipeline|[Ss]tage|[Éé]tage"
+          "name": "^audio: |[Ss]ession|[Pp]ipeline|[Ss]tage"
         }
       },
       "execution": {

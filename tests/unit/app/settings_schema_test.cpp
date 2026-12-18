@@ -66,7 +66,7 @@ bool changed(toml::node& node, int step, const std::vector<std::string>& names =
 
 }  // namespace
 
-TEST_CASE("play.toml v2 : chaque clé écrite une fois, dans l'ordre de la table", "[app][settings][schema]") {
+TEST_CASE("play.toml v2: each key written once, in table order", "[app][settings][schema]") {
   const std::string text = format_settings(PlaySettings{});
   CHECK(text.find("version = 2\n") != std::string::npos);
   std::size_t last = 0;
@@ -94,7 +94,7 @@ TEST_CASE("play.toml v2 : chaque clé écrite une fois, dans l'ordre de la table
   CHECK(*back == PlaySettings{});
 }
 
-TEST_CASE("play.toml v2 : une clé absente garde son défaut", "[app][settings][schema]") {
+TEST_CASE("play.toml v2: a missing key keeps its default", "[app][settings][schema]") {
   for (const SettingKey& key : setting_keys()) {
     CAPTURE(key.section, key.name);
     toml::table root = default_table();
@@ -105,7 +105,7 @@ TEST_CASE("play.toml v2 : une clé absente garde son défaut", "[app][settings][
   }
 }
 
-TEST_CASE("play.toml v2 : une clé changée seule se relit et coûte ce que la table annonce",
+TEST_CASE("play.toml v2: a key changed alone reads back and costs what the table announces",
           "[app][settings][schema]") {
   int tried = 0;
   for (const SettingKey& key : setting_keys()) {
@@ -139,7 +139,7 @@ TEST_CASE("play.toml v2 : une clé changée seule se relit et coûte ce que la t
 // A setting changed in the menu is applied live (live_part copies it, so it is saved) or announced
 // (change_between asks to reopen or restart), never lost, in the sixteen states the menu can start from:
 // engine loaded or not, upscaling, interpolation, stabilization. A "Live" key is always copied.
-TEST_CASE("play.toml v2 : chaque clé changée est appliquée ou annoncée, dans seize états",
+TEST_CASE("play.toml v2: each changed key is applied or announced, in sixteen states",
           "[app][settings][schema]") {
   std::vector<PlaySettings> bases;
   for (const bool upscale : {true, false})
@@ -180,8 +180,7 @@ TEST_CASE("play.toml v2 : chaque clé changée est appliquée ou annoncée, dans
   CHECK(tried > 800);
 }
 
-TEST_CASE("play.toml : les clés retirées ou renommées d'un ancien fichier sont ignorées",
-          "[app][settings][schema]") {
+TEST_CASE("play.toml: the removed or renamed keys of an old file are ignored", "[app][settings][schema]") {
   // general.theme_search now follows skip_button; video.turn_on_windows_hdr became video.system_hdr.
   const auto read = parse_settings(R"(version = 2
 [general]

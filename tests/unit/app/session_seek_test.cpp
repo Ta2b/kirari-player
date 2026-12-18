@@ -51,8 +51,9 @@ struct Rig {
 // The announced frame rate (59.94 fps) is higher than the real one (23.976 fps): a step's target falls inside
 // the shown frame, the seek returns it as is. The next step starts from the target, and the frame ends up
 // changing.
-TEST_CASE("Image par image en VFR : un pas retombé dans l'image montrée ne bloque pas le suivant (A13-05)",
-          "[app][session]") {
+TEST_CASE(
+    "Frame by frame in VFR: a step that falls back into the shown frame does not block the next (A13-05)",
+    "[app][session]") {
   kirari::app::play::FrenchUi french;
   SourceRate rate;
   rate.period_us = 16'683;
@@ -74,7 +75,7 @@ TEST_CASE("Image par image en VFR : un pas retombé dans l'image montrée ne blo
   CHECK(rig.stages.log.back() == "seek 1066732");
 }
 
-TEST_CASE("Une pause refusée par la boîte audio est redite au tour suivant (A13-06)", "[app][session]") {
+TEST_CASE("A pause refused by the audio mailbox is repeated on the next turn (A13-06)", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 40'000));
@@ -83,14 +84,15 @@ TEST_CASE("Une pause refusée par la boîte audio est redite au tour suivant (A1
   rig.stages.log.clear();
   rig.stages.refuse_clock = 1;
   rig.session.command(cmd::Pause{});
-  CHECK(rig.stages.log == std::vector<std::string>{"pause refusée"});
+  CHECK(rig.stages.log == std::vector<std::string>{"pause refused"});
   rig.tick();
-  CHECK(rig.stages.log == std::vector<std::string>{"pause refusée", "pause"});
+  CHECK(rig.stages.log == std::vector<std::string>{"pause refused", "pause"});
   rig.tick();
   CHECK(rig.count("pause") == 1);  // passed: nothing more to repeat
 }
 
-TEST_CASE("Un Play refusé est redit, et oublié si la pause revient d'abord (A13-06)", "[app][session]") {
+TEST_CASE("A refused Play is repeated, and forgotten if the pause comes back first (A13-06)",
+          "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
   rig.session.handle(ring_frame(0, 40'000));
@@ -99,7 +101,7 @@ TEST_CASE("Un Play refusé est redit, et oublié si la pause revient d'abord (A1
   rig.stages.log.clear();
   rig.stages.refuse_clock = 1;
   rig.session.command(cmd::Play{});
-  CHECK(rig.stages.log == std::vector<std::string>{"play 0 40000 refusé"});
+  CHECK(rig.stages.log == std::vector<std::string>{"play 0 40000 refused"});
   rig.tick();
   CHECK(rig.stages.log.back() == "play 0 40000");
   rig.stages.log.clear();
@@ -110,10 +112,10 @@ TEST_CASE("Un Play refusé est redit, et oublié si la pause revient d'abord (A1
   CHECK(rig.count("play 0 40000") == 1);
   // Nor a repeat at the next round: the audio clock stopped under a "playing" bar.
   rig.tick();
-  CHECK(rig.stages.log == std::vector<std::string>{"pause refusée", "play 0 40000"});
+  CHECK(rig.stages.log == std::vector<std::string>{"pause refused", "play 0 40000"});
 }
 
-TEST_CASE("Reprise après des pas pris dans la file : un seek exact recale l'audio (A13-07)",
+TEST_CASE("Resuming after steps taken from the queue: an exact seek resyncs the audio (A13-07)",
           "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 60'000'000});
@@ -137,7 +139,7 @@ TEST_CASE("Reprise après des pas pris dans la file : un seek exact recale l'aud
   CHECK(rig.stages.log == std::vector<std::string>{"play 1 1041667"});
 }
 
-TEST_CASE("Un seek perdu par la source est rejoué, de plus en plus lentement (A13-08)", "[app][session]") {
+TEST_CASE("A seek lost by the source is replayed, more and more slowly (A13-08)", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 60'000'000});
   rig.session.handle(ring_frame(0, 1'000'000));
@@ -171,7 +173,7 @@ TEST_CASE("Un seek perdu par la source est rejoué, de plus en plus lentement (A
   CHECK(rig.count("seek 5000000") == 3);
 }
 
-TEST_CASE("Un seek refusé dont la source retrouve sa position n'est pas rejoué (A13-08)", "[app][session]") {
+TEST_CASE("A refused seek whose source finds its position again is not replayed (A13-08)", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 60'000'000});
   rig.session.handle(ring_frame(0, 1'000'000));

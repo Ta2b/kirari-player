@@ -45,7 +45,7 @@ struct Rig : test::StageRig {
   }
   void start(UpscaleSetup s, const MasterClock* clock = nullptr) {
     auto started = UpscaleStage::start(init(clock), std::move(s));
-    if (!started) FAIL("refus " << name(started.error().code) << " : " << started.error().detail);
+    if (!started) FAIL("refusal " << name(started.error().code) << ": " << started.error().detail);
     stage = std::move(*started);
   }
   // Pushes frames id = first … last, kPeriodUs apart, in the given epoch.

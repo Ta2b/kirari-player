@@ -19,7 +19,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("SPAN : le nom d'une variante native rend son modèle d'origine", "[app][span_variants]") {
+TEST_CASE("SPAN: the name of a native variant renders its original model", "[app][span_variants]") {
   SpanVariantKind kind = SpanVariantKind::Fp32Native;
   CHECK(span_variant_source("2x_AnimeJaNai_HD_V3.1_Sharp1_Performance-fp16c2-0123456789abcdef.span8",
                             &kind) == "2x_AnimeJaNai_HD_V3.1_Sharp1_Performance.onnx");
@@ -31,7 +31,7 @@ TEST_CASE("SPAN : le nom d'une variante native rend son modèle d'origine", "[ap
 }
 
 // Native packages from an earlier layout (-fp16c-, -fp32n-) are not read back either.
-TEST_CASE("SPAN : les variantes quantifiées d'avant ne se lisent plus", "[app][span_variants]") {
+TEST_CASE("SPAN: the old quantized variants no longer read", "[app][span_variants]") {
   for (const std::string_view old :
        {"modele-fp16c-0123456789abcdef.span8", "modele-fp32n-0123456789abcdef.span8",
         "modele-fp8c-0123456789abcdef.span8", "modele-fp8-0123456789abcdef.onnx",
@@ -39,7 +39,7 @@ TEST_CASE("SPAN : les variantes quantifiées d'avant ne se lisent plus", "[app][
     CHECK_FALSE(span_variant_source(std::string(old)));
 }
 
-TEST_CASE("SPAN : l'ordre des variantes par cran, et les crans offerts", "[app][span_variants]") {
+TEST_CASE("SPAN: the order of variants per step, and the offered steps", "[app][span_variants]") {
   using enum SpanVariantKind;
   CHECK(span_variant_order(PrecisionTier::Balanced, {.native16 = true}) == std::vector{Fp16Native});
   CHECK(span_variant_order(PrecisionTier::Quality, {.native16 = true}) ==
@@ -54,7 +54,7 @@ TEST_CASE("SPAN : l'ordre des variantes par cran, et les crans offerts", "[app][
   CHECK_FALSE(span_tiers("1x_ArtCNN_C4F16.onnx", {.native = true}).quality);  // not an AnimeJaNai SPAN
 }
 
-TEST_CASE("SPAN INT8 : trouvé à côté du SPAN ou dans « modeles », au SHA-256 du modèle",
+TEST_CASE("SPAN INT8: found next to the SPAN or in \"modeles\", by the model's SHA-256",
           "[app][span_variants]") {
   const std::filesystem::path root = kirari::test::scratch_root() / "kirari-span-int8-test";
   std::filesystem::remove_all(root);
@@ -92,7 +92,7 @@ TEST_CASE("SPAN INT8 : trouvé à côté du SPAN ou dans « modeles », au SHA-2
   std::filesystem::remove_all(root);
 }
 
-TEST_CASE("ArtCNN natif : la variante FP16 native est la copie « .artcnn » de l'ONNX",
+TEST_CASE("native ArtCNN: the native FP16 variant is the \".artcnn\" copy of the ONNX",
           "[app][span_variants]") {
   const std::filesystem::path root = kirari::test::scratch_root() / "kirari-artcnn-test";
   std::filesystem::remove_all(root);

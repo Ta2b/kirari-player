@@ -38,7 +38,7 @@ std::string read_text(const std::filesystem::path& path) {
 
 }  // namespace
 
-TEST_CASE("Stabilisation : sept images autour de l'image, dans l'ordre du temps", "[app][temporal]") {
+TEST_CASE("Stabilization: seven frames around the frame, in time order", "[app][temporal]") {
   TemporalWindow w(10);
   std::array<std::size_t, 9> at{};
   for (std::uint32_t id = 1; id <= 9; ++id) at[id - 1] = w.claim(frame(id), {}, false);
@@ -47,7 +47,7 @@ TEST_CASE("Stabilisation : sept images autour de l'image, dans l'ordre du temps"
   CHECK_FALSE(mirrored);
 }
 
-TEST_CASE("Stabilisation : la fenêtre se reflète au début et à la fin, comme vs_temporalfix",
+TEST_CASE("Stabilization: the window is mirrored at the start and the end, like vs_temporalfix",
           "[app][temporal]") {
   TemporalWindow w(10);
   std::array<std::size_t, 5> at{};
@@ -68,7 +68,7 @@ TEST_CASE("Stabilisation : la fenêtre se reflète au début et à la fin, comme
   CHECK(ids(two, first) == std::vector<std::uint32_t>{2, 2, 2, 1, 2, 2, 2});
 }
 
-TEST_CASE("Stabilisation : un seek oublie l'époque d'avant, le plus petit pts part d'abord",
+TEST_CASE("Stabilization: a seek forgets the previous epoch, the smallest pts goes first",
           "[app][temporal]") {
   TemporalWindow w(3);
   w.claim(frame(1), {}, false);
@@ -86,8 +86,7 @@ TEST_CASE("Stabilisation : un seek oublie l'époque d'avant, le plus petit pts p
   CHECK_FALSE(w.find(frame(20, 1), other));
 }
 
-TEST_CASE("Stabilisation : les mesures de la paire retrouvent l'image brute derrière une sortie",
-          "[app][temporal]") {
+TEST_CASE("Stabilization: the pair's measurements find the raw frame behind an output", "[app][temporal]") {
   TemporalBuffers t;
   t.window = TemporalWindow(3);
   const gpu::Tensor out_a{.handle = 0x1000};
@@ -112,7 +111,7 @@ TEST_CASE("Stabilisation : les mesures de la paire retrouvent l'image brute derr
   CHECK_FALSE(t.origin_of(out_a));
 }
 
-TEST_CASE("Stabilisation sautée : la sortie ne renvoie plus à l'image brute d'avant", "[app][temporal]") {
+TEST_CASE("Stabilization skipped: the output no longer refers to the previous raw frame", "[app][temporal]") {
   TemporalBuffers t;
   t.window = TemporalWindow(3);
   const gpu::Tensor out{.handle = 0x1000};
@@ -125,7 +124,7 @@ TEST_CASE("Stabilisation sautée : la sortie ne renvoie plus à l'image brute d'
   CHECK_FALSE(t.origin_of(out));
 }
 
-TEST_CASE("play.toml : la stabilisation temporelle, absente d'un ancien fichier, s'enregistre",
+TEST_CASE("play.toml: temporal stabilization, absent from an old file, is saved",
           "[app][settings][temporal]") {
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-temporal.toml";
   REQUIRE(save_settings(path, PlaySettings{}));
@@ -157,7 +156,7 @@ TEST_CASE("play.toml : la stabilisation temporelle, absente d'un ancien fichier,
   std::filesystem::remove(path);
 }
 
-TEST_CASE("Stabilisation : la taille de travail doit se diviser en deux, puis encore en deux à demi-taille",
+TEST_CASE("Stabilization: the working size must divide by two, then by two again at half size",
           "[app][temporal]") {
   CHECK(temporal_fix_fits(1920, 1080, true));
   CHECK(temporal_fix_fits(1280, 720, true));
@@ -167,7 +166,7 @@ TEST_CASE("Stabilisation : la taille de travail doit se diviser en deux, puis en
   CHECK_FALSE(temporal_fix_fits(0, 1080, false));
 }
 
-TEST_CASE("Stabilisation : l'allumer, l'éteindre ou changer sa taille recharge la vidéo", "[app][temporal]") {
+TEST_CASE("Stabilization: turning it on, off or changing its size reloads the video", "[app][temporal]") {
   PlaySettings running;
   PlaySettings on = running;
   on.temporal_fix = TemporalFix::Normal;

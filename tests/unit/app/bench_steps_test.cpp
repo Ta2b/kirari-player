@@ -33,7 +33,7 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("les étapes se lisent « Étape n sur 3 » et la barre globale ne recule jamais", "[bench_steps]") {
+TEST_CASE("the steps read \"Step n of 3\" and the overall bar never goes back", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
   CHECK(step_line(BenchStep::Levels, "test des réglages « Rapide »") ==
         "Étape 2 sur 3 : test des réglages « Rapide »");
@@ -50,7 +50,7 @@ TEST_CASE("les étapes se lisent « Étape n sur 3 » et la barre globale ne rec
   CHECK(overall_fraction(BenchStep::Levels, 7.0F) == overall_fraction(BenchStep::Levels, 1.0F));  // bounded
 }
 
-TEST_CASE("l'avancement partagé rend l'étape, la phrase et la note posées", "[bench_steps]") {
+TEST_CASE("the shared progress renders the step, the sentence and the note that were set", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
   BenchProgress progress;
   progress.set(BenchStep::Levels, "test des réglages « Normal »", 0.5F, "patience");
@@ -63,7 +63,7 @@ TEST_CASE("l'avancement partagé rend l'étape, la phrase et la note posées", "
   CHECK(progress.get().note == "autre");
 }
 
-TEST_CASE("la dernière ligne d'erreur de l'enfant perd son horodatage et son canal", "[bench_steps]") {
+TEST_CASE("the child's last error line loses its timestamp and its channel", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
   CHECK(strip_log_prefix("[2026-10-29 12:53:57.048] [app] [error] refus : GPU saturé") ==
         "refus : GPU saturé");
@@ -86,7 +86,7 @@ TEST_CASE("la dernière ligne d'erreur de l'enfant perd son horodatage et son ca
   CHECK_FALSE(tail.text().contains("CUDA"));
 }
 
-TEST_CASE("un essai qui n'a rien rendu est toujours expliqué en une phrase", "[bench_steps]") {
+TEST_CASE("a trial that rendered nothing is always explained in one sentence", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
   using onnx::ExitKind;
   const auto exit = [](ExitKind kind, std::int64_t code) {
@@ -161,7 +161,7 @@ struct FakePlayer {
 
 }  // namespace
 
-TEST_CASE("l'évaluation monte jusqu'au dernier niveau qui tient et explique l'essai qui échoue",
+TEST_CASE("the evaluation goes up to the last level that holds and explains the trial that fails",
           "[bench_steps]") {
   kirari::app::play::FrenchUi french;
   const FakePlayer fake(2);
@@ -183,7 +183,7 @@ TEST_CASE("l'évaluation monte jusqu'au dernier niveau qui tient et explique l'e
   CHECK(shown.get().step == BenchStep::Levels);
 }
 
-TEST_CASE("un premier essai qui échoue donne un refus qui cite la dernière ligne d'erreur", "[bench_steps]") {
+TEST_CASE("a first failing trial gives a refusal that quotes the last error line", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
   const FakePlayer fake(0, true);
   const BenchPlan plan{.executable = fake.exe, .video = "/v/a.mkv", .work_dir = fake.dir / "w"};
@@ -193,7 +193,7 @@ TEST_CASE("un premier essai qui échoue donne un refus qui cite la dernière lig
       "L'essai de préparation n'a rien rendu : SDL_CreateWindow : aucun écran"));
 }
 
-TEST_CASE("annuler arrête l'évaluation vite, sans attendre l'essai en cours", "[bench_steps]") {
+TEST_CASE("cancelling stops the evaluation quickly, without waiting for the running trial", "[bench_steps]") {
   kirari::app::play::FrenchUi french;
   const FakePlayer fake(4, false, true);
   const BenchPlan plan{.executable = fake.exe, .video = "/v/a.mkv", .work_dir = fake.dir / "w"};
@@ -211,7 +211,7 @@ TEST_CASE("annuler arrête l'évaluation vite, sans attendre l'essai en cours", 
 
 #endif
 
-TEST_CASE("Banc : l'enfant dit ses événements en JSON, le parent les relit champ par champ (P2.11)",
+TEST_CASE("Bench: the child reports its events in JSON, the parent reads them back field by field (P2.11)",
           "[app][bench]") {
   using kirari::app::play::ChildBenchEvent;
   const ChildBenchEvent refusal{

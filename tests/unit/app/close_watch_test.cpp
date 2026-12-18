@@ -11,7 +11,7 @@ namespace kirari::app::play {
 
 using namespace std::chrono_literals;
 
-TEST_CASE("Garde de fermeture : une attente qui finit à temps ne déclenche rien (A10-04)", "[app][close]") {
+TEST_CASE("Close guard: a wait that ends in time triggers nothing (A10-04)", "[app][close]") {
   std::atomic<int> stuck{0};
   const auto since = std::chrono::steady_clock::now();
   {
@@ -22,8 +22,7 @@ TEST_CASE("Garde de fermeture : une attente qui finit à temps ne déclenche rie
   CHECK(std::chrono::steady_clock::now() - since < 5s);  // the guard does not hold back the closing
 }
 
-TEST_CASE("Garde de fermeture : un GPU qui ne répond pas déclenche la sortie, une seule fois (A10-04)",
-          "[app][close]") {
+TEST_CASE("Close guard: a GPU that does not answer triggers the exit, only once (A10-04)", "[app][close]") {
   std::atomic<int> stuck{0};
   {
     const CloseWatch watch(20ms, [&] { ++stuck; });

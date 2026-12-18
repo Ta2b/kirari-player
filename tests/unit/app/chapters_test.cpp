@@ -18,7 +18,7 @@ const std::vector<ChapterMark> kChapters{
 
 }  // namespace
 
-TEST_CASE("chapitres : le chapitre courant est le dernier commencé", "[app][chapters]") {
+TEST_CASE("chapters: the current chapter is the last one started", "[app][chapters]") {
   CHECK(chapter_at(kChapters, 0) == 0U);
   CHECK(chapter_at(kChapters, 89'999'999) == 0U);
   CHECK(chapter_at(kChapters, 90'000'000) == 1U);
@@ -28,7 +28,7 @@ TEST_CASE("chapitres : le chapitre courant est le dernier commencé", "[app][cha
   CHECK_FALSE(chapter_at({}, 0));
 }
 
-TEST_CASE("chapitres : suivant, puis rien après le dernier", "[app][chapters]") {
+TEST_CASE("chapters: next, then nothing after the last", "[app][chapters]") {
   CHECK(chapter_step(kChapters, 10'000'000, 1) == 1U);
   CHECK(chapter_step(kChapters, 90'000'000, 1) == 2U);
   CHECK_FALSE(chapter_step(kChapters, 1'400'000'000, 1));
@@ -37,7 +37,8 @@ TEST_CASE("chapitres : suivant, puis rien après le dernier", "[app][chapters]")
   CHECK_FALSE(chapter_step({}, 0, 1));
 }
 
-TEST_CASE("chapitres : précédent revient au début du chapitre, puis au chapitre d'avant", "[app][chapters]") {
+TEST_CASE("chapters: previous goes back to the start of the chapter, then to the chapter before",
+          "[app][chapters]") {
   // Well into the chapter: its start.
   CHECK(chapter_step(kChapters, 120'000'000, -1) == 1U);
   // Just after its start: the previous chapter.
@@ -47,12 +48,12 @@ TEST_CASE("chapitres : précédent revient au début du chapitre, puis au chapit
   CHECK(chapter_step(kChapters, 1'000'000, -1) == 0U);
 }
 
-TEST_CASE("chapitres : libellé avec ou sans titre", "[app][chapters]") {
+TEST_CASE("chapters: label with or without a title", "[app][chapters]") {
   CHECK(chapter_label(kChapters, 1).str() == "Chapter 2/4 · Opening");
   CHECK(chapter_label(kChapters, 2).str() == "Chapter 3/4");
 }
 
-TEST_CASE("chapitres : les génériques se reconnaissent à leur titre", "[app][chapters]") {
+TEST_CASE("chapters: credits are recognized by their title", "[app][chapters]") {
   for (const char* title : {"Opening", "OP", "OP2", "ED 1", "Ending", "Intro", "Générique de fin", "Credits",
                             "オープニング", "エンディング「花」", "スタッフロール", "GÉNÉRIQUE DE FIN"})
     CHECK(is_credits_chapter({.start_us = 0, .title = title}));
@@ -61,7 +62,7 @@ TEST_CASE("chapitres : les génériques se reconnaissent à leur titre", "[app][
     CHECK_FALSE(is_credits_chapter({.start_us = 0, .title = title}));
 }
 
-TEST_CASE("chapitres : passer le générique mène au chapitre suivant ou à la fin", "[app][chapters]") {
+TEST_CASE("chapters: skipping the credits leads to the next chapter or to the end", "[app][chapters]") {
   constexpr std::int64_t kDuration = 1'440'000'000;
   CHECK(credits_skip_target(kChapters, 100'000'000, kDuration) == 180'000'000);  // in "Opening"
   CHECK(credits_skip_target(kChapters, 1'350'000'000, kDuration) == kDuration);  // "Ending" is the last
@@ -69,7 +70,7 @@ TEST_CASE("chapitres : passer le générique mène au chapitre suivant ou à la 
   CHECK_FALSE(credits_skip_target({}, 10'000'000, kDuration));
 }
 
-TEST_CASE("Les chapitres aux bords mènent à la fin et au début", "[app][chapters]") {
+TEST_CASE("Chapters at the edges lead to the end and to the start", "[app][chapters]") {
   constexpr std::int64_t kDuration = 1'440'000'000;
   // "Next" at the last chapter: the end of the video, hence the end of the episode.
   CHECK(chapter_step_target(kChapters, 1'350'000'000, kDuration, 1) == kDuration);
@@ -81,7 +82,7 @@ TEST_CASE("Les chapitres aux bords mènent à la fin et au début", "[app][chapt
   CHECK_FALSE(chapter_step_target({}, 30'000'000, kDuration, -1));
 }
 
-TEST_CASE("La couleur d'un chapitre sur la barre vient de son titre", "[app][chapters]") {
+TEST_CASE("A chapter's color on the bar comes from its title", "[app][chapters]") {
   const auto kind = [](const char* title) { return chapter_kind({.start_us = 0, .title = title}); };
   for (const char* title : {"Opening", "OP", "OP2", "Intro", "オープニング", "Générique de début"})
     CHECK(kind(title) == ChapterKind::Opening);
@@ -94,7 +95,7 @@ TEST_CASE("La couleur d'un chapitre sur la barre vient de son titre", "[app][cha
     CHECK(kind(title) == ChapterKind::Other);
 }
 
-TEST_CASE("L'opening et l'ending trouvés deviennent des chapitres", "[app][chapters]") {
+TEST_CASE("The found opening and ending become chapters", "[app][chapters]") {
   const EpisodeThemes themes{.opening = ThemeRange{.start_us = 20'000'000, .end_us = 110'000'000},
                              .ending = ThemeRange{.start_us = 1'300'000'000, .end_us = 1'390'000'000}};
   const std::vector<ChapterMark> bare = with_themes({}, themes);
@@ -123,7 +124,7 @@ TEST_CASE("L'opening et l'ending trouvés deviennent des chapitres", "[app][chap
   CHECK(with_themes(parts, EpisodeThemes{}).size() == parts.size());  // nothing found: nothing changes
 }
 
-TEST_CASE("Un fichier qui marque l'ending seul garde la recherche de son opening", "[app][chapters]") {
+TEST_CASE("A file that marks only the ending keeps searching for its opening", "[app][chapters]") {
   const std::vector<ChapterMark> ending_only{{.start_us = 0, .title = "Partie A"},
                                              {.start_us = 1'300'000'000, .title = "ED"},
                                              {.start_us = 1'390'000'000, .title = "Preview"}};

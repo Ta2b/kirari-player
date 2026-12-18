@@ -23,7 +23,7 @@ std::filesystem::path fresh_dir(const std::string& name) {
   return dir;
 }
 
-TEST_CASE("Verdict : l'image est la même à chaque appel et reste dans [0, 1]", "[app][kernel_verdict]") {
+TEST_CASE("Verdict: the frame is the same on every call and stays within [0, 1]", "[app][kernel_verdict]") {
   const kernels::RgbImage a = verdict_image(96, 64);
   CHECK(a == verdict_image(96, 64));
   for (const kernels::PlaneF& plane : a.planes)
@@ -31,7 +31,8 @@ TEST_CASE("Verdict : l'image est la même à chaque appel et reste dans [0, 1]",
   CHECK(std::isinf(verdict_psnr(a, a)));
 }
 
-TEST_CASE("Verdict : un léger écart passe le seuil, une image fausse non", "[app][kernel_verdict]") {
+TEST_CASE("Verdict: a slight deviation passes the threshold, a wrong frame does not",
+          "[app][kernel_verdict]") {
   const kernels::RgbImage a = verdict_image(64, 48);
   kernels::RgbImage near = a;
   for (kernels::PlaneF& plane : near.planes)
@@ -46,7 +47,7 @@ TEST_CASE("Verdict : un léger écart passe le seuil, une image fausse non", "[a
   CHECK(verdict_psnr(a, verdict_image(32, 48)) == 0.0);
 }
 
-TEST_CASE("Verdict : une tuile fausse passe le PSNR global, pas le jugement par tuile",
+TEST_CASE("Verdict: a wrong tile passes the global PSNR, not the per-tile judgment",
           "[app][kernel_verdict]") {
   // 1024 × 576: a black 32 × 32 tile dilutes its error in the global one, like a 128 × 128 tile in 4K.
   const kernels::RgbImage a = verdict_image(1024, 576);
@@ -63,7 +64,7 @@ TEST_CASE("Verdict : une tuile fausse passe le PSNR global, pas le jugement par 
   CHECK(std::isinf(verdict_worst_tile_psnr(a, a)));
 }
 
-TEST_CASE("Verdict : les octets d'un tenseur F16 et F32 font l'aller-retour", "[app][kernel_verdict]") {
+TEST_CASE("Verdict: the bytes of an F16 and F32 tensor make the round trip", "[app][kernel_verdict]") {
   const kernels::RgbImage a = verdict_image(20, 12);
   const auto f32 = tensor_bytes(a, gpu::TensorType::F32);
   CHECK(f32.size() == 3U * 20U * 12U * 4U);
@@ -74,7 +75,7 @@ TEST_CASE("Verdict : les octets d'un tenseur F16 et F32 font l'aller-retour", "[
   CHECK(image_from_bytes(f16, 20, 11, gpu::TensorType::F16).width() == 0);  // wrong size
 }
 
-TEST_CASE("Verdict : gardé par clé, remplacé, perdu quand le modèle change", "[app][kernel_verdict]") {
+TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][kernel_verdict]") {
   const std::filesystem::path dir = fresh_dir("cache");
   const std::filesystem::path model = dir / "span.onnx";
   const std::filesystem::path module = dir / "libkirari_backend_cuda.so";

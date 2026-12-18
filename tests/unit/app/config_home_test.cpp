@@ -8,7 +8,7 @@
 using kirari::app::play::config_home;
 
 #ifndef _WIN32
-TEST_CASE("Dossier de configuration : XDG_CONFIG_HOME absolu, sinon ~/.config", "[app][config_home]") {
+TEST_CASE("Configuration folder: absolute XDG_CONFIG_HOME, otherwise ~/.config", "[app][config_home]") {
   const char* before = std::getenv("XDG_CONFIG_HOME");
   const std::string kept = before != nullptr ? before : "";
   ::setenv("XDG_CONFIG_HOME", "/tmp/kirari-config", 1);

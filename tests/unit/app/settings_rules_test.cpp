@@ -10,7 +10,7 @@
 namespace kirari::app::play {
 
 // Another device's delay is not set live on the current device.
-TEST_CASE("Appareil audio : le délai du nouvel appareil attend la réouverture (C23-01)", "[app][settings]") {
+TEST_CASE("Audio device: the new device's delay waits for the reopening (C23-01)", "[app][settings]") {
   PlaySettings running;
   running.audio_device = "A";
   PlaySettings draft = running;
@@ -29,7 +29,7 @@ TEST_CASE("Appareil audio : le délai du nouvel appareil attend la réouverture 
 }
 
 // The 720p copy's note reads the chain's condition.
-TEST_CASE("RIFE : la copie 720p suit la taille de travail jouée (C23-04)", "[app][settings]") {
+TEST_CASE("RIFE: the 720p copy follows the played working size (C23-04)", "[app][settings]") {
   PlaySettings s;
   s.upscale = true;
   s.work_height = 0;
@@ -42,7 +42,7 @@ TEST_CASE("RIFE : la copie 720p suit la taille de travail jouée (C23-04)", "[ap
 
 // Without upscaling, neither the model nor line art reloads anything; the working height says so without
 // mentioning SPAN.
-TEST_CASE("Réglages : sans agrandissement, « SPAN reloads » ne s'annonce pas (C22-05)", "[app][settings]") {
+TEST_CASE("Settings: without upscaling, \"SPAN reloads\" is not announced (C22-05)", "[app][settings]") {
   PlaySettings running;
   running.upscale = false;
   PlaySettings wanted = running;
@@ -57,7 +57,7 @@ TEST_CASE("Réglages : sans agrandissement, « SPAN reloads » ne s'annonce pas 
 }
 
 // Explorer's "Copy as path" gives a path in quotes.
-TEST_CASE("Dossier d'installation : guillemets et blancs de bord retirés (C23-08)", "[app][settings]") {
+TEST_CASE("Installation folder: quotes and edge blanks removed (C23-08)", "[app][settings]") {
   CHECK(clean_folder_text("\"D:\\Moteurs\"") == "D:\\Moteurs");
   CHECK(clean_folder_text("  D:\\Moteurs \t") == "D:\\Moteurs");
   CHECK(clean_folder_text(" \"D:\\Mes moteurs\" ") == "D:\\Mes moteurs");

@@ -9,7 +9,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("HDR de Windows : allumé pour la lecture, rendu ensuite", "[windows_hdr]") {
+TEST_CASE("Windows HDR: turned on for playback, restored afterwards", "[windows_hdr]") {
   const HdrScreen sdr{.monitor = "A", .supported = true, .active = false};
   const HdrScreen hdr{.monitor = "A", .supported = true, .active = true};
   const HdrScreen plain{.monitor = "B", .supported = false, .active = false};
@@ -30,7 +30,7 @@ TEST_CASE("HDR de Windows : allumé pour la lecture, rendu ensuite", "[windows_h
   CHECK(hdr_move(true, std::string("A"), std::nullopt) == HdrMove::Restore);
 }
 
-TEST_CASE("HDR de Windows : le fichier d'un plantage est retiré au lancement", "[windows_hdr]") {
+TEST_CASE("Windows HDR: a crash's file is removed at launch", "[windows_hdr]") {
   const auto dir = kirari::test::scratch_root() / "kirari-windows-hdr-test";
   std::filesystem::create_directories(dir);
   std::ofstream(hdr_marker(dir)) << "\\\\?\\DISPLAY#ABC#1\n";

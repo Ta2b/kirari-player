@@ -32,7 +32,7 @@ std::vector<Refusal> refused_by(const std::string& engine, bool with_rife) {
 
 }  // namespace
 
-TEST_CASE("C09-01 : un refus de SPAN en lecture nomme SPAN", "[app][stage]") {
+TEST_CASE("C09-01: a SPAN refusal during playback names SPAN", "[app][stage]") {
   const std::vector<Refusal> reported = refused_by("span", false);
   REQUIRE_FALSE(reported.empty());
   CHECK(is_fatal_stage_key(reported[0].key));
@@ -40,14 +40,14 @@ TEST_CASE("C09-01 : un refus de SPAN en lecture nomme SPAN", "[app][stage]") {
   CHECK(reported[0].code == RefusalCode::VendorCallFailed);  // the code stays
 }
 
-TEST_CASE("C09-01 : un refus de RIFE en lecture nomme l'interpolation", "[app][stage]") {
+TEST_CASE("C09-01: a RIFE refusal during playback names interpolation", "[app][stage]") {
   const std::vector<Refusal> reported = refused_by("rife", true);
   REQUIRE_FALSE(reported.empty());
   CHECK(is_fatal_stage_key(reported[0].key));
   CHECK(blamed_stage_key(reported[0].key) == kMotionRefusalKey);
 }
 
-TEST_CASE("C09-01 : les clés des refus d'étage", "[app][stage]") {
+TEST_CASE("C09-01: the stage refusal keys", "[app][stage]") {
   CHECK(fatal_stage_key("") == kFatalStageKey);
   CHECK(fatal_stage_key("audio.delay_ms") == kFatalStageKey);
   CHECK(fatal_stage_key(kSpanRefusalKey) == "stage.fatal|stage.span");

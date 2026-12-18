@@ -15,7 +15,7 @@ namespace kirari::app::play {
 
 // --- RIFE ---
 
-TEST_CASE("RIFE fusionné : essayé par défaut, avec la raison de chaque renoncement", "[app][rife_fused]") {
+TEST_CASE("Fused RIFE: tried by default, with the reason for each giving up", "[app][rife_fused]") {
   const PlaySettings defaults;
   CHECK(defaults.rife_fused);  // on by default
   CHECK(rife_fused_declined(defaults, true, kernels::kRifeInputChannels).empty());
@@ -36,7 +36,7 @@ TEST_CASE("RIFE fusionné : essayé par défaut, avec la raison de chaque renonc
   CHECK(rife_fused_declined(very_high, true, kernels::kRifeInputChannels).empty());
 }
 
-TEST_CASE("RIFE fusionné : le réglage recharge la lecture", "[app][rife_fused][settings]") {
+TEST_CASE("Fused RIFE: the setting reloads playback", "[app][rife_fused][settings]") {
   // play.toml no longer keeps it (neither screen nor option): settings_test.cpp reads back an old file that
   // carries it.
 
@@ -55,7 +55,7 @@ TEST_CASE("RIFE fusionné : le réglage recharge la lecture", "[app][rife_fused]
 
 // --- DistilDRBA ---
 
-TEST_CASE("DistilDRBA fusionné : essayé par défaut avec DistilDRBA, avec la raison de chaque renoncement",
+TEST_CASE("Fused DistilDRBA: tried by default with DistilDRBA, with the reason for each giving up",
           "[app][drba_fused]") {
   PlaySettings drba;
   drba.motion_engine = MotionEngine::DistilDrba;
@@ -76,7 +76,7 @@ TEST_CASE("DistilDRBA fusionné : essayé par défaut avec DistilDRBA, avec la r
   CHECK_FALSE(drba_fused_declined(apple, true).empty());
 }
 
-TEST_CASE("DistilDRBA fusionné : le réglage recharge la lecture", "[app][drba_fused][settings]") {
+TEST_CASE("Fused DistilDRBA: the setting reloads playback", "[app][drba_fused][settings]") {
   // play.toml no longer keeps it (neither screen nor option): settings_test.cpp reads back an old file that
   // carries it.
 

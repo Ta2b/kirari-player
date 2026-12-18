@@ -40,7 +40,7 @@ std::filesystem::path scratch_dir(std::string_view name) {
 
 }  // namespace
 
-TEST_CASE("Listes : le jeton d'AniList collé seul ou dans son adresse", "[app][list_login]") {
+TEST_CASE("Lists: the AniList token pasted alone or in its address", "[app][list_login]") {
   CHECK(anilist_login_url() ==
         "https://anilist.co/api/v2/oauth/authorize?client_id=58939&response_type=token");
   CHECK(anilist_pasted_token("  eyJ0eXAi.abc-DEF_1  \n") == "eyJ0eXAi.abc-DEF_1");
@@ -51,7 +51,7 @@ TEST_CASE("Listes : le jeton d'AniList collé seul ou dans son adresse", "[app][
   CHECK_FALSE(anilist_pasted_token("a\"b"));
 }
 
-TEST_CASE("Listes : PKCE de MyAnimeList, l'état reconnu au retour", "[app][list_login]") {
+TEST_CASE("Lists: MyAnimeList PKCE, the state recognized on return", "[app][list_login]") {
   const MalLogin login = new_mal_login();
   CHECK(login.verifier.size() == 64);
   CHECK(login.state.size() == 16);
@@ -77,7 +77,7 @@ TEST_CASE("Listes : PKCE de MyAnimeList, l'état reconnu au retour", "[app][list
         "client_id=918425e054cc509cf05773aa65d5c74e&grant_type=refresh_token&refresh_token=r%2F1%3D");
 }
 
-TEST_CASE("Listes : la réponse d'un point d'accès de jeton", "[app][list_login]") {
+TEST_CASE("Lists: a token endpoint's answer", "[app][list_login]") {
   const auto grant = token_grant(R"({"token_type":"Bearer","expires_in":2415600,"access_token":"a.b.c",)"
                                  R"("refresh_token":"def"})");
   REQUIRE(grant);
@@ -88,7 +88,7 @@ TEST_CASE("Listes : la réponse d'un point d'accès de jeton", "[app][list_login
   CHECK_FALSE(token_grant(R"({"access_token":"a b"})"));
 }
 
-TEST_CASE("Listes : les comptes relus tels qu'écrits, lisibles du seul utilisateur", "[app][list_login]") {
+TEST_CASE("Lists: accounts read back as written, readable by the user only", "[app][list_login]") {
   const auto dir = scratch_dir("accounts");
   const auto file = dir / "list-accounts.tsv";
   CHECK(read_list_accounts(file) == ListAccounts{});
@@ -112,7 +112,7 @@ TEST_CASE("Listes : les comptes relus tels qu'écrits, lisibles du seul utilisat
 
 // A login, a logout and a renewed token go through update_list_accounts: each changes the file as it is, not
 // a copy read earlier (MyAnimeList's token is renewed during an upload).
-TEST_CASE("Listes : un changement porte sur les comptes du fichier, jamais sur un fichier illisible",
+TEST_CASE("Lists: a change applies to the file's accounts, never to an unreadable file",
           "[app][list_login]") {
   const auto dir = scratch_dir("accounts-update");
   const auto file = dir / "list-accounts.tsv";
@@ -141,7 +141,7 @@ TEST_CASE("Listes : un changement porte sur les comptes du fichier, jamais sur u
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Listes : le secret part dans la configuration de curl, échappé", "[app][list_login]") {
+TEST_CASE("Lists: the secret goes into curl's configuration, escaped", "[app][list_login]") {
   const auto config = curl_private_config({.url = "https://api.myanimelist.net/v2/anime/1/my_list_status",
                                            .method = "PATCH",
                                            .bearer = "tok",
@@ -154,7 +154,7 @@ TEST_CASE("Listes : le secret part dans la configuration de curl, échappé", "[
   CHECK_FALSE(curl_private_config({.url = "https://x", .bearer = "a\nurl = \"https://ailleurs\""}));
 }
 
-TEST_CASE("Listes : le retour de la page d'autorisation sur 127.0.0.1", "[app][list_login]") {
+TEST_CASE("Lists: the authorization page's return on 127.0.0.1", "[app][list_login]") {
   CHECK(loopback_query("GET /kirari?code=a&state=b HTTP/1.1", "/kirari") == "code=a&state=b");
   CHECK(loopback_query("GET /kirari HTTP/1.1", "/kirari") == "");
   CHECK_FALSE(loopback_query("GET /favicon.ico HTTP/1.1", "/kirari"));
@@ -200,8 +200,7 @@ TEST_CASE("Listes : le retour de la page d'autorisation sur 127.0.0.1", "[app][l
 #endif
 }
 
-TEST_CASE("Listes : sans compte connecté, aucune question ; la réponse de la carte est retenue",
-          "[app][list_login]") {
+TEST_CASE("Lists: without a connected account, no question; the card's answer is kept", "[app][list_login]") {
   const auto dir = scratch_dir("tracker");
   const auto folder = dir / "Frieren";
   std::filesystem::create_directories(folder);

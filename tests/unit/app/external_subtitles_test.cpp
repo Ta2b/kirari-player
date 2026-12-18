@@ -19,7 +19,7 @@ void touch(const std::filesystem::path& path) {
 
 }  // namespace
 
-TEST_CASE("Sous-titres externes : le nom de la vidéo, suivi de rien ou d'un point", "[subtitles]") {
+TEST_CASE("External subtitles: the video's name, followed by nothing or a dot", "[subtitles]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -43,7 +43,7 @@ TEST_CASE("Sous-titres externes : le nom de la vidéo, suivi de rien ou d'un poi
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Sous-titres externes : dossiers Subs/ et noms proches (P3.80)", "[subtitles]") {
+TEST_CASE("External subtitles: Subs/ folders and close names (P3.80)", "[subtitles]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-near";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "Subs" / "[G] Show - 01 [1080p]");
@@ -59,7 +59,7 @@ TEST_CASE("Sous-titres externes : dossiers Subs/ et noms proches (P3.80)", "[sub
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Sous-titres externes : la langue voulue passe avant la coupe à 16 (A17-11)", "[subtitles]") {
+TEST_CASE("External subtitles: the wanted language goes before the cut at 16 (A17-11)", "[subtitles]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-many";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir / "Subs" / "Episode 01");

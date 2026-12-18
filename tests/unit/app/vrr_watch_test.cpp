@@ -6,7 +6,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("VRR relu : un changement n'est retenu qu'après deux lectures égales", "[app][display]") {
+TEST_CASE("VRR read back: a change is kept only after two equal reads", "[app][display]") {
   VrrWatch watch(true);
   CHECK_FALSE(watch.observe(true));
   CHECK_FALSE(watch.observe(false));  // an isolated reading changes nothing
@@ -20,7 +20,7 @@ TEST_CASE("VRR relu : un changement n'est retenu qu'après deux lectures égales
   CHECK_FALSE(watch.observe(false));
 }
 
-TEST_CASE("VRR relu : present timing prime sur l'ioctl et bascule tout de suite", "[app][present]") {
+TEST_CASE("VRR read back: present timing prevails over the ioctl and switches at once", "[app][present]") {
   VrrWatch watch(false);
   // The ioctl says armed once: to be confirmed; present timing says armed: kept at the first reading.
   CHECK(watch.observe(std::optional<bool>(true), std::optional<bool>(false)) == std::optional<bool>(true));
@@ -33,7 +33,7 @@ TEST_CASE("VRR relu : present timing prime sur l'ioctl et bascule tout de suite"
   CHECK(watch.observe(std::nullopt, std::optional<bool>(true)) == std::optional<bool>(true));
 }
 
-TEST_CASE("NVAPI : permis n'est pas engagé tant que le bit « engagé » n'est pas vu (C11-08)",
+TEST_CASE("NVAPI: allowed is not engaged as long as the \"engaged\" bit is not seen (C11-08)",
           "[app][display]") {
   // Bit 0 alone: G-SYNC allowed, perhaps "full screen only" on a window. Before, "armed": the floor and Auto
   // were set for a VRR that was not there. Unknown: the timed presentation says so.

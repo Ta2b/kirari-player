@@ -37,14 +37,14 @@ struct Feed {
 
 }  // namespace
 
-TEST_CASE("motion cut : RIFE qui tient une image par paire n'est jamais coupé", "[app][motion_cut]") {
+TEST_CASE("motion cut: RIFE that holds one frame per pair is never cut", "[app][motion_cut]") {
   Feed feed;
   CHECK_FALSE(feed.play(120.0, 12, 12));  // just one frame per pair: it holds
   CHECK_FALSE(feed.play(120.0, 12, 30));
   CHECK(feed.watch.behind() == 0);
 }
 
-TEST_CASE("motion cut : moins d'une image par paire pendant 10 s coupe, pas avant", "[app][motion_cut]") {
+TEST_CASE("motion cut: less than one frame per pair for 10 s cuts, not before", "[app][motion_cut]") {
   Feed feed;
   CHECK_FALSE(feed.play(5.0, 12, 30));  // the warm-up
   // RIFE late: the original frame stays on screen, a few pairs still interpolated.
@@ -54,7 +54,7 @@ TEST_CASE("motion cut : moins d'une image par paire pendant 10 s coupe, pas avan
   CHECK(feed.watch.behind() >= MotionWatch::kCutWindows);
 }
 
-TEST_CASE("motion cut : une seconde qui tient remet le compte à zéro", "[app][motion_cut]") {
+TEST_CASE("motion cut: a second that holds resets the count to zero", "[app][motion_cut]") {
   Feed feed;
   CHECK_FALSE(feed.play(3.0, 12, 30));
   CHECK_FALSE(feed.play(8.0, 12, 0));
@@ -64,7 +64,7 @@ TEST_CASE("motion cut : une seconde qui tient remet le compte à zéro", "[app][
   CHECK(feed.play(4.0, 12, 0));
 }
 
-TEST_CASE("motion cut : seeks, pauses et plans presque fixes ne comptent pas", "[app][motion_cut]") {
+TEST_CASE("motion cut: seeks, pauses and nearly still shots do not count", "[app][motion_cut]") {
   Feed feed;
   CHECK_FALSE(feed.play(3.0, 12, 30));
   CHECK_FALSE(feed.play(8.0, 12, 0));
@@ -84,7 +84,7 @@ TEST_CASE("motion cut : seeks, pauses et plans presque fixes ne comptent pas", "
   CHECK(feed.play(static_cast<double>(MotionWatch::kCutWindows - before), 12, 0));
 }
 
-TEST_CASE("motion cut : le seuil de paires dues qui permet de juger une seconde", "[app][motion_cut]") {
+TEST_CASE("motion cut: the threshold of due pairs that allows judging a second", "[app][motion_cut]") {
   Feed feed;
   CHECK_FALSE(feed.play(3.0, 12, 30));
   // Two pairs due per second, none interpolated: below kMinOwed, the second stays without a verdict.
@@ -98,7 +98,7 @@ TEST_CASE("motion cut : le seuil de paires dues qui permet de juger une seconde"
   CHECK(feed.watch.behind() >= 3);
 }
 
-TEST_CASE("motion cut : le choix d'interpolation qui garde la coupure", "[app][motion_cut]") {
+TEST_CASE("motion cut: the interpolation choice that keeps the cut", "[app][motion_cut]") {
   PlaySettings s;
   const InterpolationChoice cut = interpolation_choice(s);
   PlaySettings changed = s;
@@ -115,7 +115,7 @@ TEST_CASE("motion cut : le choix d'interpolation qui garde la coupure", "[app][m
 }
 
 // The option is kept in play.toml; without the key, ticked (the default).
-TEST_CASE("play.toml : « Couper l'interpolation si la carte ne suit pas », absente du fichier",
+TEST_CASE("play.toml: \"Turn off interpolation if the card cannot keep up\", absent from the file",
           "[app][settings][motion_cut]") {
   CHECK(PlaySettings{}.auto_off);
   const std::string old =

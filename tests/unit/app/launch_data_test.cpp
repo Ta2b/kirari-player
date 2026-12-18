@@ -12,7 +12,7 @@
 namespace fs = std::filesystem;
 
 #if defined(__linux__)
-TEST_CASE("Le banc à XDG isolé laisse le rangement des caches à la prochaine lecture normale",
+TEST_CASE("The bench with isolated XDG leaves the cache tidying to the next normal playback",
           "[app][launch_data][migration_xdg]") {
   const fs::path root = kirari::test::scratch_root() / "kirari-xdg-cache-migration";
   fs::remove_all(root);

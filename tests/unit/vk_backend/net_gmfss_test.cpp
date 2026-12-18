@@ -102,7 +102,7 @@ TEST_CASE("GMFSS: MatMul with broadcast batches", "[vk_backend][net][gmfss]") {
   }
 }
 
-TEST_CASE("GMFSS : Softmax, LayerNormalization, InstanceNormalization", "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS: Softmax, LayerNormalization, InstanceNormalization", "[vk_backend][net][gmfss]") {
   // Rows longer than the group (300 > 256), then an inner axis.
   for (const std::int64_t axis : {-1, 1}) {
     ModelBuilder m;
@@ -138,7 +138,7 @@ TEST_CASE("GMFSS : Softmax, LayerNormalization, InstanceNormalization", "[vk_bac
   }
 }
 
-TEST_CASE("GMFSS : Erf", "[vk_backend][net][gmfss]") {
+TEST_CASE("GMFSS: Erf", "[vk_backend][net][gmfss]") {
   ModelBuilder m;
   m.input("x", {1, 3, 9, 40}).node("Erf", {"x"}, {"y"}).output("y");
   check_model(m, {{"x", {1, 3, 9, 40}}}, -3.0F, 3.0F);

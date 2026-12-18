@@ -23,8 +23,7 @@ subs::SubtitleFrame response(std::int64_t pts_us, std::int64_t generation = -1) 
 
 }  // namespace
 
-TEST_CASE("Sous-titres : l'image à l'écran garde sa réponse quand le ring se remplit en avance",
-          "[app][subtitles]") {
+TEST_CASE("Subtitles: the frame on screen keeps its answer when the ring fills ahead", "[app][subtitles]") {
   // Ring of 4: frame 0 is on screen, frames 41, 83 and 125 ms wait behind; their answers arrive while 0 is
   // shown, one vsync after the other.
   SubtitleQueue queue(kMaxKeptSubtitles);
@@ -46,7 +45,7 @@ TEST_CASE("Sous-titres : l'image à l'écran garde sa réponse quand le ring se 
   CHECK(queue.for_pts(166'000)->pts_us == 125'000);
 }
 
-TEST_CASE("Sous-titres : une image sans réponse à elle prend la dernière d'avant", "[app][subtitles]") {
+TEST_CASE("Subtitles: a frame without its own answer takes the last one before", "[app][subtitles]") {
   SubtitleQueue queue(kMaxKeptSubtitles);
   queue.push(response(0), kNoPts);
   queue.push(response(83'000), 0);
@@ -58,7 +57,7 @@ TEST_CASE("Sous-titres : une image sans réponse à elle prend la dernière d'av
   CHECK(queue.size() == 1);  // 0 will no longer be used
 }
 
-TEST_CASE("Sous-titres : réponse en retard rangée à sa place, rien avant la première", "[app][subtitles]") {
+TEST_CASE("Subtitles: late answer filed in its place, nothing before the first", "[app][subtitles]") {
   SubtitleQueue queue(kMaxKeptSubtitles);
   CHECK(queue.for_pts(0) == nullptr);
   queue.push(response(83'000), kNoPts);
@@ -71,15 +70,14 @@ TEST_CASE("Sous-titres : réponse en retard rangée à sa place, rien avant la p
   CHECK(queue.size() == 0);
 }
 
-TEST_CASE("Sous-titres : les réponses gardées couvrent le ring et l'image à l'écran", "[app][subtitles]") {
+TEST_CASE("Subtitles: the kept answers cover the ring and the frame on screen", "[app][subtitles]") {
   // The player's ring (player.cpp) has 4 slots; render never holds more than kMaxAtlasesInFlight − 1 atlases
   // with the requests in flight.
   STATIC_CHECK(kMaxKeptSubtitles >= 4);
   STATIC_CHECK(kMaxKeptSubtitles + kMaxSubtitleRequests < subs::kMaxAtlasesInFlight);
 }
 
-TEST_CASE("Sous-titres : les réponses identiques se fondent, le ring peut être plus profond",
-          "[app][subtitles]") {
+TEST_CASE("Subtitles: identical answers merge, the ring can be deeper", "[app][subtitles]") {
   SubtitleQueue queue(kMaxKeptSubtitles);
   // Eight ring frames under the same subtitle, then a change: two answers kept.
   for (int i = 0; i < 8; ++i) queue.push(response(i * 41'000, 7), 0);
@@ -100,7 +98,7 @@ TEST_CASE("Sous-titres : les réponses identiques se fondent, le ring peut être
 }
 
 // The same frame rendered with dialogue raised is not discarded as a duplicate.
-TEST_CASE("Sous-titres : une réponse rendue avec la montée n'est pas jetée comme identique",
+TEST_CASE("Subtitles: an answer rendered with the raise is not thrown away as identical",
           "[app][subtitles]") {
   SubtitleQueue queue(kMaxKeptSubtitles);
   auto first = response(0, 1);

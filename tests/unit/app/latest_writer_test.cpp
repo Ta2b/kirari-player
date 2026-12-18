@@ -28,7 +28,7 @@ void wait_started(const std::atomic<bool>& started) {
 
 }  // namespace
 
-TEST_CASE("Écritures : la dernière version de chaque fichier, faite avant la fin de flush", "[app][writer]") {
+TEST_CASE("Writes: the last version of each file, made before the end of flush", "[app][writer]") {
   std::mutex mutex;
   std::vector<std::string> written;
   std::atomic<bool> release{false};
@@ -65,7 +65,7 @@ TEST_CASE("Écritures : la dernière version de chaque fichier, faite avant la f
   CHECK(std::ranges::find(written, "a1") == written.end());
 }
 
-TEST_CASE("Écritures : un job qui lève ne bloque ni flush ni les suivantes", "[app][writer]") {
+TEST_CASE("Writes: a job that throws blocks neither flush nor the following ones", "[app][writer]") {
   LatestWriter writer;
   writer.post("a", []() -> std::expected<void, Refusal> { throw std::runtime_error("disque"); });
   writer.flush();
@@ -78,7 +78,7 @@ TEST_CASE("Écritures : un job qui lève ne bloque ni flush ni les suivantes", "
   CHECK(done.load());
 }
 
-TEST_CASE("Écritures : flush borné, une écriture lente ne retient pas l'affichage (B30-05, B36-11)",
+TEST_CASE("Writes: bounded flush, a slow write does not hold back the display (B30-05, B36-11)",
           "[app][writer]") {
   std::atomic<bool> release{false};
   std::atomic<bool> started{false};
@@ -102,8 +102,7 @@ TEST_CASE("Écritures : flush borné, une écriture lente ne retient pas l'affic
   }
 }
 
-TEST_CASE("Écritures : un refus se rapporte une fois, une réussite l'efface (B31-08, B36-01)",
-          "[app][writer]") {
+TEST_CASE("Writes: a refusal is reported once, a success clears it (B31-08, B36-01)", "[app][writer]") {
   LatestWriter writer;
   CHECK(writer.take_failures().empty());
   writer.post("play.toml", []() -> std::expected<void, Refusal> {
@@ -126,7 +125,7 @@ TEST_CASE("Écritures : un refus se rapporte une fois, une réussite l'efface (B
 }
 
 // Two keys refused together are both reported, in key order.
-TEST_CASE("Écritures : tous les refus sont relevés d'un coup (C22-02)", "[app][writer]") {
+TEST_CASE("Writes: all refusals are collected at once (C22-02)", "[app][writer]") {
   LatestWriter writer;
   const auto fail = []() -> std::expected<void, Refusal> {
     return std::unexpected(Refusal{RefusalCode::FileUnwritable, "disque plein"});
@@ -142,7 +141,7 @@ TEST_CASE("Écritures : tous les refus sont relevés d'un coup (C22-02)", "[app]
 }
 
 // On exit, the last attempt for play.toml happens even if another key failed before it.
-TEST_CASE("Écritures : un refus d'une autre clé ne cache pas celui de play.toml à la sortie (C22-02)",
+TEST_CASE("Writes: a refusal for another key does not hide the play.toml one at exit (C22-02)",
           "[app][writer]") {
   const auto dir = kirari::test::scratch_root() / "kirari-finish-writes";
   std::filesystem::remove_all(dir);
@@ -158,7 +157,7 @@ TEST_CASE("Écritures : un refus d'une autre clé ne cache pas celui de play.tom
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Écritures : détruit pendant une écriture lente, le writer rend la main et la finit seule",
+TEST_CASE("Writes: destroyed during a slow write, the writer returns and finishes it alone",
           "[app][writer]") {
   std::atomic<bool> release{false};
   std::atomic<bool> started{false};

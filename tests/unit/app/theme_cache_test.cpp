@@ -11,7 +11,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("Les génériques trouvés se gardent par vidéo", "[app][themes]") {
+TEST_CASE("Found credits are kept per video", "[app][themes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-cache-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -34,7 +34,7 @@ TEST_CASE("Les génériques trouvés se gardent par vidéo", "[app][themes]") {
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Une comparaison vaine ne se garde pas pour l'épisode voisin", "[app][themes]") {
+TEST_CASE("A fruitless comparison is not kept for the neighbouring episode", "[app][themes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-neighbour-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -56,8 +56,7 @@ TEST_CASE("Une comparaison vaine ne se garde pas pour l'épisode voisin", "[app]
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Une recherche interrompue garde ce qu'elle a trouvé, et ses manques restent à chercher",
-          "[app][themes]") {
+TEST_CASE("An interrupted search keeps what it found, and its gaps remain to be searched", "[app][themes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-pending-test";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -85,7 +84,7 @@ TEST_CASE("Une recherche interrompue garde ce qu'elle a trouvé, et ses manques 
 
 // A memory present but unreadable (held by another program on Windows) is not read as empty: the rewrite
 // would lose all the other videos. Here, a folder in place of the file.
-TEST_CASE("Une mémoire des génériques illisible n'est pas réécrite", "[app][themes]") {
+TEST_CASE("An unreadable credits memory is not rewritten", "[app][themes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-theme-unreadable-test";
   std::filesystem::remove_all(dir);
   const std::filesystem::path store = dir / "themes.tsv";

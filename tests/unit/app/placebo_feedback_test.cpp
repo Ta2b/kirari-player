@@ -64,7 +64,7 @@ struct WaylandRig {
 
 }  // namespace
 
-TEST_CASE("Retour wp_presentation : chaque présentation demande son retour", "[app][present]") {
+TEST_CASE("wp_presentation feedback: each presentation requests its feedback", "[app][present]") {
   WaylandRig rig;
   rig.present(3, k144HzNs, kWaylandKindVsync);
   REQUIRE(rig.fake->requested.size() == 4);
@@ -75,7 +75,7 @@ TEST_CASE("Retour wp_presentation : chaque présentation demande son retour", "[
   CHECK(rig.feedback->dated());
 }
 
-TEST_CASE("Retour wp_presentation : le passage en VRR retire la grille (C10-01)", "[app][present]") {
+TEST_CASE("wp_presentation feedback: switching to VRR removes the grid (C10-01)", "[app][present]") {
   WaylandRig rig;
   // Windowed, fixed 144 Hz: the period is reported and the state changes once.
   rig.present(10, k144HzNs, kWaylandKindVsync);
@@ -97,7 +97,7 @@ TEST_CASE("Retour wp_presentation : le passage en VRR retire la grille (C10-01)"
   CHECK(rig.feedback->take_refresh_change());
 }
 
-TEST_CASE("Retour wp_presentation : une image hors vblank ne fait pas une fréquence fixe (C10-01)",
+TEST_CASE("wp_presentation feedback: a frame outside vblank does not make a fixed rate (C10-01)",
           "[app][present]") {
   WaylandRig rig;
   rig.present(5, k144HzNs, 0x6);  // hardware clock and zero copy, without vsync
@@ -105,7 +105,7 @@ TEST_CASE("Retour wp_presentation : une image hors vblank ne fait pas une fréqu
   CHECK_FALSE(rig.feedback->take_refresh_change());
 }
 
-TEST_CASE("Retour wp_presentation : une image écartée par le compositeur n'est pas datée", "[app][present]") {
+TEST_CASE("wp_presentation feedback: a frame discarded by the compositor is not dated", "[app][present]") {
   WaylandRig rig;
   rig.feedback->prepare_wayland(rig.now_us);
   rig.fake->coming.push_back(WaylandDone{.id = 1, .visible_us = 0});
@@ -115,7 +115,7 @@ TEST_CASE("Retour wp_presentation : une image écartée par le compositeur n'est
 }
 
 #if defined(VK_KHR_present_id2) && defined(VK_KHR_present_wait2) && defined(VK_EXT_present_timing)
-TEST_CASE("Retour de présentation : present timing sans fonctions retombe sur un niveau offert (C10-03)",
+TEST_CASE("Presentation feedback: present timing without functions falls back on an offered level (C10-03)",
           "[app][present]") {
   // Without a device, the present timing functions are missing: the level falls back right at construction.
   const PresentCaps timing_only{.present_id2 = true, .timing = true};

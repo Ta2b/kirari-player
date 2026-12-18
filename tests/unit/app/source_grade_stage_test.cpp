@@ -92,7 +92,7 @@ constexpr kernels::SpanTileGrid kTileGrid{.tile_w = 64,
 
 }  // namespace
 
-TEST_CASE("Étage gpu : grade avant le warp, un grade par SPAN et toutes les images gradées", "[app][stage]") {
+TEST_CASE("gpu stage: grade before the warp, one grade per SPAN and all frames graded", "[app][stage]") {
   Rig rig;
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
   const std::vector<RingFrame> frames = play(rig, grader);
@@ -101,7 +101,7 @@ TEST_CASE("Étage gpu : grade avant le warp, un grade par SPAN et toutes les ima
   for (const RingFrame& frame : frames) CHECK(frame.graded);
 }
 
-TEST_CASE("Étage gpu : Smooth grade le futur dessin à son propre pts", "[app][stage][smooth]") {
+TEST_CASE("gpu stage: Smooth grades the future drawing at its own pts", "[app][stage][smooth]") {
   const std::uint32_t hold = GENERATE(2U, 4U);
   Rig rig;
   rig.live->set_keep_poses(false);
@@ -123,9 +123,9 @@ TEST_CASE("Étage gpu : Smooth grade le futur dessin à son propre pts", "[app][
         std::vector<std::int64_t>{kPeriodUs, (hold + 1) * kPeriodUs, (hold + 2) * kPeriodUs});
 }
 
-TEST_CASE("Étage gpu : SPAN de B en avance, le grade et les passes RIFE gardent leur place", "[app][stage]") {
+TEST_CASE("gpu stage: B's SPAN ahead, the grade and the RIFE passes keep their place", "[app][stage]") {
   const bool ahead = GENERATE(false, true);
-  INFO("SPAN de B en avance : " << ahead);
+  INFO("B's SPAN ahead: " << ahead);
   Rig rig;
   rig.live->set_keep_poses(false);
   rig.backend.motion_max(40.0F);
@@ -156,7 +156,7 @@ TEST_CASE("Étage gpu : SPAN de B en avance, le grade et les passes RIFE gardent
   for (const RingFrame& frame : rig.sink.frames()) CHECK(frame.graded);
 }
 
-TEST_CASE("Étage gpu : un refus du SPAN de B en avance est attribué à SPAN", "[app][stage]") {
+TEST_CASE("gpu stage: a refusal of B's SPAN ahead is attributed to SPAN", "[app][stage]") {
   using namespace std::chrono_literals;
   Rig rig;
   UpscaleSetup s = rig.setup(true, Factor{.num = 2, .den = 1}, 1);
@@ -180,7 +180,7 @@ TEST_CASE("Étage gpu : un refus du SPAN de B en avance est attribué à SPAN", 
   CHECK(rig.backend.count("engine rife_motion") == 0);
 }
 
-TEST_CASE("Étage gpu : grade avant le warp, rien à grader, l'écran garde le grade", "[app][stage]") {
+TEST_CASE("gpu stage: grade before the warp, nothing to grade, the display keeps the grade", "[app][stage]") {
   Rig rig;
   auto grader = std::make_shared<CountingGrader>(Answer::Nothing);
   const std::vector<RingFrame> frames = play(rig, grader);
@@ -188,7 +188,7 @@ TEST_CASE("Étage gpu : grade avant le warp, rien à grader, l'écran garde le g
   for (const RingFrame& frame : frames) CHECK_FALSE(frame.graded);
 }
 
-TEST_CASE("Étage gpu : grade avant le warp refusé, l'étage cesse de grader et la lecture continue",
+TEST_CASE("gpu stage: grade before the warp refused, the stage stops grading and playback continues",
           "[app][stage]") {
   Rig rig;
   auto grader = std::make_shared<CountingGrader>(Answer::Refused);
@@ -198,7 +198,7 @@ TEST_CASE("Étage gpu : grade avant le warp refusé, l'étage cesse de grader et
   for (const RingFrame& frame : frames) CHECK_FALSE(frame.graded);
 }
 
-TEST_CASE("Étage gpu : grade avant le warp sans SPAN, chaque source copiée puis gradée", "[app][stage]") {
+TEST_CASE("gpu stage: grade before the warp without SPAN, each source copied then graded", "[app][stage]") {
   Rig rig;
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
   const std::vector<RingFrame> frames = play(rig, grader, false, false);
@@ -208,7 +208,7 @@ TEST_CASE("Étage gpu : grade avant le warp sans SPAN, chaque source copiée pui
 
 // Without SPAN, TemporalFix no longer cuts the grade before the warp: each stabilized source is copied then
 // graded once, and the screen has nothing left to grade (the grade right after TemporalFix).
-TEST_CASE("Étage gpu : grade avant le warp sans SPAN avec TemporalFix, une fois par source", "[app][stage]") {
+TEST_CASE("gpu stage: grade before the warp without SPAN with TemporalFix, once per source", "[app][stage]") {
   Rig rig;
   test::FakeEngine fix{
       "temporalfix",
@@ -238,7 +238,7 @@ TEST_CASE("Étage gpu : grade avant le warp sans SPAN avec TemporalFix, une fois
 
 // DistilDRBA without SPAN, in its motion variant (chain_setup.cpp, build_drba): the warp reads the graded
 // copies, the grade runs once per source instead of each displayed frame.
-TEST_CASE("Étage gpu : grade avant le warp sans SPAN sous DistilDRBA mouvement", "[app][stage]") {
+TEST_CASE("gpu stage: grade before the warp without SPAN under DistilDRBA motion", "[app][stage]") {
   Rig rig;
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
   UpscaleSetup s = rig.setup(true);
@@ -260,7 +260,7 @@ TEST_CASE("Étage gpu : grade avant le warp sans SPAN sous DistilDRBA mouvement"
   for (const RingFrame& frame : rig.sink.frames()) CHECK(frame.graded);
 }
 
-TEST_CASE("Étage gpu : grade avant le warp sans warp après SPAN, l'écran grade", "[app][stage]") {
+TEST_CASE("gpu stage: grade before the warp without warp after SPAN, the display grades", "[app][stage]") {
   Rig rig;
   auto grader = std::make_shared<CountingGrader>(Answer::Graded);
   const std::vector<RingFrame> frames = play(rig, grader, false);
@@ -271,7 +271,7 @@ TEST_CASE("Étage gpu : grade avant le warp sans warp après SPAN, l'écran grad
 // rewrote the previous output in place. It is now copied before the grade, and the tiles start from the copy:
 // from the third source on (the first has no previous one, the second follows a grade without a copy), never
 // from a graded buffer.
-TEST_CASE("Étage gpu : grade avant le warp, les tuiles de SPAN partent de la sortie d'avant le grade",
+TEST_CASE("gpu stage: grade before the warp, SPAN's tiles start from the output before the grade",
           "[app][stage]") {
   Rig rig;
   IdleClock clock;
@@ -300,7 +300,7 @@ TEST_CASE("Étage gpu : grade avant le warp, les tuiles de SPAN partent de la so
 
 // SPAN alone, without interpolation: the screen grades, and the tiles are done in place, in the output that
 // already holds the previous one (no previous tensor given to the engine).
-TEST_CASE("Étage gpu : SPAN seul, les tuiles se font sur place", "[app][stage]") {
+TEST_CASE("gpu stage: SPAN alone, the tiles are done in place", "[app][stage]") {
   Rig rig;
   IdleClock clock;
   rig.span.offer_tiles(kTileGrid);

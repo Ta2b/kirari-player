@@ -51,7 +51,7 @@ struct FakeStages final : Stages {
     return true;
   }
   bool audio_lost(std::uint32_t epoch, std::int64_t media_us) override {
-    log.push_back(std::format("audio perdu {} {}", epoch, media_us));
+    log.push_back(std::format("audio lost {} {}", epoch, media_us));
     return true;
   }
   void quit() override { quit_called = true; }

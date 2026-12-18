@@ -62,7 +62,7 @@ void wake_count(void* context) {
 
 }  // namespace
 
-TEST_CASE("B11-05 : un relevé lent de l'écran ne retient pas le thread qui le demande", "[display_probe]") {
+TEST_CASE("B11-05: a slow display probe does not hold back the thread that requests it", "[display_probe]") {
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), &wake_count, &gate);
   const auto start = std::chrono::steady_clock::now();
@@ -84,7 +84,7 @@ TEST_CASE("B11-05 : un relevé lent de l'écran ne retient pas le thread qui le 
   CHECK_FALSE(probe.take().has_value());  // taken once
 }
 
-TEST_CASE("B11-05 : les demandes faites pendant un relevé se fondent sans perdre le pic", "[display_probe]") {
+TEST_CASE("B11-05: requests made during a probe merge without losing the peak", "[display_probe]") {
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), nullptr, nullptr);
   probe.ask({}, false, false, std::string());
@@ -103,7 +103,7 @@ TEST_CASE("B11-05 : les demandes faites pendant un relevé se fondent sans perdr
   CHECK(gate.peak_reads.load() == 1);
 }
 
-TEST_CASE("C11-06 : l'écran de la fenêtre se relit sur le fil, pas sur le thread qui présente",
+TEST_CASE("C11-06: the window's display is read again on the thread, not on the presenting thread",
           "[display_probe]") {
   Gate gate;
   DisplayProbe probe(nullptr, slow_readers(gate), nullptr, nullptr);

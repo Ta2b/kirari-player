@@ -89,8 +89,7 @@ bool has(const std::vector<std::int64_t>& starts, std::int64_t start_us) {
 }  // namespace
 
 // Before: the source started again from the 4 s keyframe; the line started at 1 s never arrived.
-TEST_CASE("Sous-titres en avance : la source seule perd la réplique commencée avant le point clé",
-          "[app][subs]") {
+TEST_CASE("Subtitles ahead: the source alone loses the line started before the keyframe", "[app][subs]") {
   auto demuxer = media::Demuxer::open(clip());
   REQUIRE(demuxer);
   REQUIRE(demuxer->seek(6'000'000, kVideo, media::SeekTarget::PreviousKeyframe));
@@ -103,7 +102,7 @@ TEST_CASE("Sous-titres en avance : la source seule perd la réplique commencée 
   CHECK_FALSE(has(starts, 1'000'000));
 }
 
-TEST_CASE("Sous-titres en avance : un seek relit la réplique commencée avant le point clé", "[app][subs]") {
+TEST_CASE("Subtitles ahead: a seek re-reads the line started before the keyframe", "[app][subs]") {
   Rig rig;
   rig.lead.select(kSubtitles);
   rig.lead.seek(6'000'000);
@@ -114,7 +113,7 @@ TEST_CASE("Sous-titres en avance : un seek relit la réplique commencée avant l
   CHECK(rig.lead.sent() == starts.size());
 }
 
-TEST_CASE("Sous-titres en avance : un délai négatif lit la piste d'autant en avance", "[app][subs]") {
+TEST_CASE("Subtitles ahead: a negative delay reads the track that much ahead", "[app][subs]") {
   Rig rig;
   rig.lead.select(kSubtitles);
   // At 2 s with −8 s, libass reads instant 10 s: the track is read up to 11 s.
@@ -124,7 +123,7 @@ TEST_CASE("Sous-titres en avance : un délai négatif lit la piste d'autant en a
   CHECK(has(starts, 11'000'000));
 }
 
-TEST_CASE("Sous-titres en avance : rien sans délai négatif, sans seek ni sans piste", "[app][subs]") {
+TEST_CASE("Subtitles ahead: nothing without a negative delay, without seek or without track", "[app][subs]") {
   Rig rig;
   rig.lead.select(kSubtitles);
   rig.lead.follow(2'000'000, 500'000);  // a positive delay: the source delivers on time
@@ -138,7 +137,7 @@ TEST_CASE("Sous-titres en avance : rien sans délai négatif, sans seek ni sans 
 
 // A track change waits for the seek that follows it (Pipeline::select_subtitles), then reads the new one
 // again.
-TEST_CASE("Sous-titres en avance : la piste choisie après un seek se relit au seek suivant", "[app][subs]") {
+TEST_CASE("Subtitles ahead: the track chosen after a seek is re-read at the next seek", "[app][subs]") {
   Rig rig;
   rig.lead.seek(6'000'000);
   CHECK(rig.starts().empty());
@@ -148,8 +147,7 @@ TEST_CASE("Sous-titres en avance : la piste choisie après un seek se relit au s
 }
 
 // Credits started 55 s before the target, beyond the 10 s preroll, are read again second.
-TEST_CASE("Sous-titres en avance : un seek relit aussi la réplique commencée bien avant la préroulée",
-          "[app][subs]") {
+TEST_CASE("Subtitles ahead: a seek also re-reads the line started well before the preroll", "[app][subs]") {
   Rig rig(long_clip());
   rig.lead.select(kSubtitles);
   rig.lead.seek(60'000'000);
@@ -159,7 +157,7 @@ TEST_CASE("Sous-titres en avance : un seek relit aussi la réplique commencée b
 }
 
 // A range already read is not read again: a second seek very close sends nothing more.
-TEST_CASE("Sous-titres en avance : une plage déjà relue n'est pas relue au seek voisin", "[app][subs]") {
+TEST_CASE("Subtitles ahead: a range already re-read is not re-read at the neighbouring seek", "[app][subs]") {
   Rig rig(long_clip());
   rig.lead.select(kSubtitles);
   rig.lead.seek(60'000'000);
@@ -173,7 +171,7 @@ TEST_CASE("Sous-titres en avance : une plage déjà relue n'est pas relue au see
 
 // Without a line before the target, reading stops in the video beyond what is wanted: the demuxer no longer
 // walks the whole file up to the next subtitle packet.
-TEST_CASE("Sous-titres en avance : la lecture n'attend pas le paquet de sous-titres suivant", "[app][subs]") {
+TEST_CASE("Subtitles ahead: playback does not wait for the next subtitle packet", "[app][subs]") {
   Rig rig(long_clip());
   rig.lead.select(kSubtitles);
   rig.lead.seek(40'000'000);  // the next line is at 80 s

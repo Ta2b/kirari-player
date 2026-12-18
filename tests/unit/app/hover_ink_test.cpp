@@ -70,7 +70,7 @@ Seen draw(ImVec2 mouse, std::int64_t now_us) {
 
 }  // namespace
 
-TEST_CASE("Le survol d'un bouton s'étale depuis le point d'entrée du pointeur", "[app][motion]") {
+TEST_CASE("A button's hover spreads from the pointer's entry point", "[app][motion]") {
   set_reduced_motion(false);
   const Frame frame;
   draw(ImVec2(-10.0F, -10.0F), 0);
@@ -85,7 +85,7 @@ TEST_CASE("Le survol d'un bouton s'étale depuis le point d'entrée du pointeur"
   CHECK(covered.rest == 0);
 }
 
-TEST_CASE("Le survol s'étale aussi sur un bouton aux coins arrondis en texture", "[app][motion]") {
+TEST_CASE("The hover also spreads on a button with textured rounded corners", "[app][motion]") {
   // ImGui's rounded corners come from a texture: the background is a grid of tiles, plus an outline; the
   // circle must still be drawn on it while it grows, without waiting for the end to show the hover.
   set_reduced_motion(false);

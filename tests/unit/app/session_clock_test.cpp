@@ -31,8 +31,7 @@ struct Rates final : StatsSource {
 
 }  // namespace
 
-TEST_CASE("C13-02 : la reprise relance l'horloge où elle s'est figée, pas au pts de l'image",
-          "[app][session]") {
+TEST_CASE("C13-02: resuming restarts the clock where it froze, not at the frame's pts", "[app][session]") {
   FrenchUi french;
   FakeStages stages;
   FakeScreen screen;
@@ -50,7 +49,7 @@ TEST_CASE("C13-02 : la reprise relance l'horloge où elle s'est figée, pas au p
   CHECK(stages.log.back() == "play 0 400000");
 }
 
-TEST_CASE("C13-03 : la fin attend que l'horloge passe la durée du fichier (son plus long, carton tenu)",
+TEST_CASE("C13-03: the end waits for the clock to pass the file's duration (longest audio, held card)",
           "[app][session]") {
   FrenchUi french;
   FakeStages stages;
@@ -72,7 +71,7 @@ TEST_CASE("C13-03 : la fin attend que l'horloge passe la durée du fichier (son 
   CHECK(media < 5'100'000);
 }
 
-TEST_CASE("C13-03 : horloge arrêtée, la fin tombe après la grâce d'une seconde", "[app][session]") {
+TEST_CASE("C13-03: clock stopped, the end comes after a one-second grace", "[app][session]") {
   FrenchUi french;
   FakeStages stages;
   FakeScreen screen;
@@ -92,7 +91,7 @@ TEST_CASE("C13-03 : horloge arrêtée, la fin tombe après la grâce d'une secon
   CHECK(screen.now_us < 1'100'000);
 }
 
-TEST_CASE("C13-07 : image précédente depuis une interpolée, la source de gauche", "[app][session]") {
+TEST_CASE("C13-07: previous frame from an interpolated one, the left source", "[app][session]") {
   FrenchUi french;
   Rates rates;
   FakeStages stages;
@@ -121,7 +120,7 @@ TEST_CASE("C13-07 : image précédente depuis une interpolée, la source de gauc
   CHECK(std::ranges::find(stages.log, std::format("seek {}", kSourceUs + kSourceUs / 2)) != stages.log.end());
 }
 
-TEST_CASE("C13-04 : par numéro de vblank, l'image paraît à son vblank, pas un avant",
+TEST_CASE("C13-04: by vblank number, the frame appears at its vblank, not one before",
           "[app][session][present]") {
   FrenchUi french;
   FakeStages stages;

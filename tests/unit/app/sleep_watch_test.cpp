@@ -14,7 +14,7 @@
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("Veille : un trou sur l'une des deux horloges est vu, un tour ordinaire non", "[app][sleep]") {
+TEST_CASE("Sleep: a gap on one of the two clocks is seen, an ordinary turn is not", "[app][sleep]") {
   SleepWatch watch;
   CHECK_FALSE(watch.turn(1'000'000, 50'000'000));  // first round
   CHECK_FALSE(watch.turn(1'016'000, 50'016'000));  // one frame
@@ -30,8 +30,7 @@ TEST_CASE("Veille : un trou sur l'une des deux horloges est vu, un tour ordinair
   CHECK_FALSE(watch.turn(1'203'036'000, 2'452'036'000));
 }
 
-TEST_CASE("Veille ou gel : la barre de titre tenue sous Windows n'est pas une veille (B31-13)",
-          "[app][sleep]") {
+TEST_CASE("Sleep or freeze: the title bar held under Windows is not a sleep (B31-13)", "[app][sleep]") {
   // Windows: both clocks count the sleep; only the held window (modal loop) tells the freeze.
   CHECK(gap_kind(6'000'000, 6'000'000, false, false) == GapKind::Sleep);
   CHECK(gap_kind(6'000'000, 6'000'000, true, false) == GapKind::Freeze);
@@ -49,8 +48,7 @@ TEST_CASE("Veille ou gel : la barre de titre tenue sous Windows n'est pas une ve
   CHECK(watch.last_kind(0) == watch.last_kind(50'010'000));
 }
 
-TEST_CASE("Veille ou gel : un gel de 8 s sans événement de fenêtre n'est pas une veille (C11-11)",
-          "[app][sleep]") {
+TEST_CASE("Sleep or freeze: an 8 s freeze without a window event is not a sleep (C11-11)", "[app][sleep]") {
   // Title bar held still, or driver blocked: no window event. Both clocks (including
   // QueryUnbiasedInterruptTime on Windows, which stops during sleep) move together: a freeze.
   SleepWatch watch;
@@ -65,14 +63,14 @@ TEST_CASE("Veille ou gel : un gel de 8 s sans événement de fenêtre n'est pas 
   CHECK(sleep_unaware_now_us() >= before);
 }
 
-TEST_CASE("Économiseur : coupé seulement quand une vidéo avance", "[app][sleep]") {
+TEST_CASE("Screensaver: inhibited only when a video advances", "[app][sleep]") {
   CHECK(must_stay_awake(true, false, false));
   CHECK_FALSE(must_stay_awake(true, true, false));    // paused
   CHECK_FALSE(must_stay_awake(true, false, true));    // end of the video
   CHECK_FALSE(must_stay_awake(false, false, false));  // accueil, assistant
 }
 
-TEST_CASE("Relance : la vidéo et l'instant relus une fois, pas un fichier d'une autre séance",
+TEST_CASE("Relaunch: the video and the instant read back once, not a file from another session",
           "[app][relaunch]") {
   std::error_code error;
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-relaunch-test";
@@ -98,7 +96,7 @@ TEST_CASE("Relance : la vidéo et l'instant relus une fois, pas un fichier d'une
 }
 
 // GPU loss, one restart, without looping within the minute.
-TEST_CASE("Relance : une perte du GPU juste après une relance ne boucle pas", "[app][relaunch]") {
+TEST_CASE("Relaunch: a GPU loss right after a relaunch does not loop", "[app][relaunch]") {
   const std::int64_t now = core::unix_now_s();
   CHECK(relaunch_allowed(false, now));                             // the session's first loss
   CHECK_FALSE(relaunch_allowed(true, now));                        // launched just now by a loss: stop

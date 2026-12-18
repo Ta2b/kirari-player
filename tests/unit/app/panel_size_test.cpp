@@ -8,7 +8,7 @@ using kirari::app::play::PanelSize;
 
 // The settings menu keeps its place as a share of the window: it follows a window resize, and a size dragged
 // at the edges or a move becomes the new share.
-TEST_CASE("Menu des réglages : la taille suit la fenêtre en proportion", "[app][panel]") {
+TEST_CASE("Settings menu: the size follows the window in proportion", "[app][panel]") {
   PanelSize size;
   const PanelRect first{.x = 780.0F, .y = 0.0F, .width = 820.0F, .height = 900.0F};
   // First opening: 820 wide out of 1600, against the right, full height.
@@ -33,7 +33,7 @@ TEST_CASE("Menu des réglages : la taille suit la fenêtre en proportion", "[app
   CHECK(wanted == PanelRect{0.0F, 0.0F, 800.0F, 450.0F});
 }
 
-TEST_CASE("Menu des réglages : déplacé, il garde sa place en proportion", "[app][panel]") {
+TEST_CASE("Settings menu: once moved, it keeps its place in proportion", "[app][panel]") {
   PanelSize size;
   size.observe(size.target({1600.0F, 900.0F}, {800.0F, 0.0F, 800.0F, 450.0F}));
   // Dragged by its title to the middle of the space.
@@ -44,7 +44,7 @@ TEST_CASE("Menu des réglages : déplacé, il garde sa place en proportion", "[a
   CHECK(size.target({3200.0F, 1800.0F}, {}) == PanelRect{800.0F, 450.0F, 1600.0F, 900.0F});
 }
 
-TEST_CASE("Menu des réglages : un rectangle raboté par le minimum ne change pas la part", "[app][panel]") {
+TEST_CASE("Settings menu: a rectangle trimmed by the minimum does not change the share", "[app][panel]") {
   PanelSize size;
   size.observe(size.target({1600.0F, 900.0F}, {800.0F, 0.0F, 800.0F, 900.0F}));  // the right half
   // A small window: the panel does not go below its minimum (600 here), more than half.
@@ -58,7 +58,7 @@ TEST_CASE("Menu des réglages : un rectangle raboté par le minimum ne change pa
 
 // Without a video behind (home screen, engine build), the menu has a fixed place on the right that leaves the
 // screen's card visible on its left.
-TEST_CASE("Menu des réglages : sans vidéo, une place fixe qui laisse la carte de l'accueil", "[app][panel]") {
+TEST_CASE("Settings menu: without a video, a fixed place that leaves the home card", "[app][panel]") {
   using kirari::app::play::fixed_panel;
   // A large window: the largest width, against the right, full height.
   CHECK(fixed_panel({2524.0F, 1404.0F}, 1375.0F, 650.0F, 727.5F) ==

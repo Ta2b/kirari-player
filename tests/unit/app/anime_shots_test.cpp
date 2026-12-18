@@ -33,12 +33,12 @@ render::GradeContext pq_context() {
 
 }  // namespace
 
-TEST_CASE("anime par plan : la série est la médiane des APL connues", "[app][anime]") {
+TEST_CASE("anime per shot: the series is the median of the known APLs", "[app][anime]") {
   CHECK(series_apl_of({}) == 0.0);
   CHECK(series_apl_of({shot_of(10.0F), shot_of(0.0F), shot_of(80.0F), shot_of(30.0F)}) == Approx(30.0));
 }
 
-TEST_CASE("anime par plan : la série des noirs profonds change à une coupe seulement", "[app][anime]") {
+TEST_CASE("anime per shot: the deep-black series changes at a cut only", "[app][anime]") {
   double shown = 0.0;
   CHECK_FALSE(series_at_cut(40.0, shown, false));  // the pre-analysis refines it in the middle of a shot:
                                                    // nothing
@@ -52,7 +52,7 @@ TEST_CASE("anime par plan : la série des noirs profonds change à une coupe seu
   CHECK(shown == 60.0);
 }
 
-TEST_CASE("anime par plan : une coupe change à l'image de coupe, sans glissé après elle", "[app][anime]") {
+TEST_CASE("anime per shot: a cut changes at the cut frame, without sliding after it", "[app][anime]") {
   AnimeGlide glide;
   CHECK_FALSE(glide.known());
   const AnimeShotLook dark{.light = {.apl_nits = 10.0, .lit = 0.0}};
@@ -81,8 +81,7 @@ TEST_CASE("anime par plan : une coupe change à l'image de coupe, sans glissé a
 }
 
 // Per-shot exposure is removed; surfaces keep the same lift whatever the shot's light.
-TEST_CASE("anime par plan : les surfaces gardent le relèvement fixe, quelle que soit la scène",
-          "[app][anime]") {
+TEST_CASE("anime per shot: surfaces keep the fixed lift, whatever the scene", "[app][anime]") {
   render::GradeSettings s;
   for (const double apl : {5.0, 30.0, 150.0}) {
     s.scene_light = render::SceneLight{.apl_nits = apl, .lit = 0.1};
@@ -92,8 +91,9 @@ TEST_CASE("anime par plan : les surfaces gardent le relèvement fixe, quelle que
   }
 }
 
-TEST_CASE("anime par plan : en HDR, la luminosité ne suit ni le plan ni la scène ; en SDR, la marge seule",
-          "[app][anime]") {
+TEST_CASE(
+    "anime per shot: in HDR, brightness follows neither the shot nor the scene; in SDR, only the headroom",
+    "[app][anime]") {
   // Trial feedback: per-shot exposure and the highlight headroom by scene, amplified by the LUT stack, made
   // the same set jump from one shot to the next. The slab limits bright scenes.
   PlaySettings s;
@@ -116,7 +116,7 @@ TEST_CASE("anime par plan : en HDR, la luminosité ne suit ni le plan ni la scè
 
 // The anime's SDR output does not have the LUT stack (calibrated for PQ codes), PQ output does; an HDR source
 // is not graded.
-TEST_CASE("anime : la sortie SDR coupe la pile de LUT, la sortie PQ la garde", "[app][anime]") {
+TEST_CASE("anime: SDR output cuts the LUT stack, PQ output keeps it", "[app][anime]") {
   PlaySettings s;
   s.hdr_native = true;
   const render::GradeChoice choice = grade_of(s, 1000);
@@ -134,7 +134,7 @@ TEST_CASE("anime : la sortie SDR coupe la pile de LUT, la sortie PQ la garde", "
   CHECK_FALSE(hdr_source.sdr_anime.has_value());
 }
 
-TEST_CASE("anime : le peps en % devient contraste et saturation du grade", "[app][anime]") {
+TEST_CASE("anime: the pep in % becomes the grade's contrast and saturation", "[app][anime]") {
   render::GradeSettings s;
   const auto plain = render::decide_grade(s, pq_context());
   REQUIRE(plain.has_value());

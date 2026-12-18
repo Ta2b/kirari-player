@@ -8,7 +8,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("wp_presentation : un horodatage en clair", "[app][wayland]") {
+TEST_CASE("wp_presentation: a plain timestamp", "[app][wayland]") {
   // 2^32 + 5 seconds and 123,456,789 ns, MSC 2^32 + 7, vsync | hardware clock (0x1 | 0x2).
   const ScreenStamp s = stamp_of(42, 1, 5, 123'456'789, 16'666'667, 1, 7, 0x3);
   CHECK(s.seq == 42);

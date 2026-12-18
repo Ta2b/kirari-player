@@ -12,13 +12,13 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("l'assistant : six écrans, les goûts avant le banc, le résultat à la fin", "[wizard]") {
+TEST_CASE("the wizard: six screens, preferences before the bench, the result at the end", "[wizard]") {
   const auto all = wizard_steps({});
   CHECK(all == std::vector<WizardStep>{WizardStep::Welcome, WizardStep::Watching, WizardStep::Picture,
                                        WizardStep::Comfort, WizardStep::Bench, WizardStep::Result});
 }
 
-TEST_CASE("l'assistant avance, recule, passe et reprend en route", "[wizard]") {
+TEST_CASE("the wizard moves forward, back, skips and resumes midway", "[wizard]") {
   kirari::app::play::FrenchUi french;
   const WizardFacts facts{};
   Wizard wizard = begin_wizard(facts, 0);
@@ -46,7 +46,7 @@ TEST_CASE("l'assistant avance, recule, passe et reprend en route", "[wizard]") {
   CHECK(current(begin_wizard(facts, 8)) == WizardStep::Result);  // rank from an earlier version
 }
 
-TEST_CASE("la fin : le préréglage Auto ; un écran sauté n'écrase rien", "[wizard]") {
+TEST_CASE("the end: the Auto preset; a skipped screen overwrites nothing", "[wizard]") {
   kirari::app::play::FrenchUi french;
   Wizard wizard = begin_wizard({}, 0);
   wizard.update_mode = UpdateMode::Never;
@@ -70,7 +70,8 @@ TEST_CASE("la fin : le préréglage Auto ; un écran sauté n'écrase rien", "[w
   CHECK(wizard_play_settings(wizard, PlaySettings{}).update_mode == UpdateMode::Notify);
 }
 
-TEST_CASE("« Garder les réglages recommandés » : les goûts et le banc sautés, l'Auto estimé", "[wizard]") {
+TEST_CASE("Wizard, \"Keep the recommended settings\": preferences and bench skipped, Auto estimated",
+          "[wizard]") {
   Wizard wizard = begin_wizard({}, 0);
   wizard.sharper = false;  // unticked then back to Welcome: no effect once everything is skipped
   keep_recommended(wizard);
@@ -96,7 +97,7 @@ TEST_CASE("« Garder les réglages recommandés » : les goûts et le banc saut�
   CHECK(settings_after_bench(wizard, written, std::nullopt, Tier::Normal).preset == Preset::Auto);
 }
 
-TEST_CASE("Votre image : les goûts bornent le banc et s'écrivent", "[wizard]") {
+TEST_CASE("Your picture: the preferences bound the bench and are written", "[wizard]") {
   Wizard wizard = begin_wizard({.hdr_display = true}, 0);
   CHECK(bench_wanted(wizard));
   wizard.smoother = false;
@@ -123,7 +124,7 @@ TEST_CASE("Votre image : les goûts bornent le banc et s'écrivent", "[wizard]")
   CHECK_FALSE(bench_wanted(wizard));
 }
 
-TEST_CASE("le résultat du banc : la chaîne calibrée en Auto, les étages gardés ou retirés", "[wizard]") {
+TEST_CASE("the bench's result: the chain calibrated in Auto, the stages kept or removed", "[wizard]") {
   kirari::app::play::FrenchUi french;
   Wizard wizard = begin_wizard({}, 0);
   MachineCalibration calibration;
@@ -139,7 +140,7 @@ TEST_CASE("le résultat du banc : la chaîne calibrée en Auto, les étages gard
   CHECK(stages[2].kept);
 }
 
-TEST_CASE("l'assistant repris en route retrouve ses choix (P3.3)", "[wizard]") {
+TEST_CASE("the wizard resumed midway finds its choices again (P3.3)", "[wizard]") {
   PlaySettings saved;
   saved.update_mode = UpdateMode::Never;
   saved.language_presets = {{.audio = "fra", .subtitles = ""}};
@@ -152,7 +153,8 @@ TEST_CASE("l'assistant repris en route retrouve ses choix (P3.3)", "[wizard]") {
   CHECK(wizard_play_settings(wizard, PlaySettings{}).update_mode == UpdateMode::Never);
 }
 
-TEST_CASE("l'assistant relancé part des réglages en place et ne les efface pas (A25-09)", "[wizard]") {
+TEST_CASE("the relaunched wizard starts from the current settings and does not erase them (A25-09)",
+          "[wizard]") {
   PlaySettings saved;
   saved.update_mode = UpdateMode::Never;
   saved.language = "fr";
@@ -170,7 +172,7 @@ TEST_CASE("l'assistant relancé part des réglages en place et ne les efface pas
   CHECK(written.language_presets[0].subtitles == "eng");
 }
 
-TEST_CASE("Lecteur par défaut : pas demandé quand l'écran Confort est passé (A25-04)", "[wizard]") {
+TEST_CASE("Default player: not asked when the Comfort screen is skipped (A25-04)", "[wizard]") {
   Wizard wizard = begin_wizard({}, 0);
   CHECK_FALSE(make_default_requested(wizard));
   wizard.make_default = true;
@@ -179,7 +181,7 @@ TEST_CASE("Lecteur par défaut : pas demandé quand l'écran Confort est passé 
   CHECK_FALSE(make_default_requested(wizard));
 }
 
-TEST_CASE("Bienvenue : au repos l'écran ne se redessine plus 60 fois par seconde (A25-15)", "[app][wizard]") {
+TEST_CASE("Welcome: at rest the screen no longer redraws 60 times per second (A25-15)", "[app][wizard]") {
   using kirari::app::play::welcome_wait_ms;
   CHECK(welcome_wait_ms(0, false) == 16);
   CHECK(welcome_wait_ms(999'999, false) == 16);
@@ -188,7 +190,7 @@ TEST_CASE("Bienvenue : au repos l'écran ne se redessine plus 60 fois par second
   CHECK(welcome_wait_ms(5'000'000, true) == 16);
 }
 
-TEST_CASE("le banc : la stabilité retirée au second passage s'écrit éteinte et se dit", "[wizard]") {
+TEST_CASE("the bench: the stability removed on the second pass is written off and stated", "[wizard]") {
   kirari::app::play::FrenchUi french;
   Wizard wizard = begin_wizard({}, 0);
   wizard.natural_lines = true;

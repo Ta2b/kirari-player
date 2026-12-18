@@ -11,7 +11,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("historique des préparations : relu, dernière mesure, autre taille", "[build_progress]") {
+TEST_CASE("build history: read back, last measurement, other size", "[build_progress]") {
   const BuildKey span{.model = "span.onnx", .width = 1280, .height = 720, .backend = "cuda"};
   std::vector<BuildRecord> records{{.key = span, .seconds = 90.0}, {.key = span, .seconds = 60.0}};
   const auto back = parse_build_history(format_build_history(records));
@@ -33,7 +33,7 @@ TEST_CASE("historique des préparations : relu, dernière mesure, autre taille",
             .empty());
 }
 
-TEST_CASE("historique des préparations : écrit à côté des moteurs", "[build_progress]") {
+TEST_CASE("build history: written next to the engines", "[build_progress]") {
   const auto dir = kirari::test::scratch_root() / "kirari-build-history";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
@@ -44,7 +44,7 @@ TEST_CASE("historique des préparations : écrit à côté des moteurs", "[build
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("temps restant affiché : par 5 s, puis par minute", "[build_progress]") {
+TEST_CASE("remaining time shown: in steps of 5 s, then by the minute", "[build_progress]") {
   CHECK(shown_remaining_seconds(-3.0) == 0);
   CHECK(shown_remaining_seconds(1.2) == 2);
   CHECK(shown_remaining_seconds(9.5) == 10);

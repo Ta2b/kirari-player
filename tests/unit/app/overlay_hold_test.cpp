@@ -21,7 +21,7 @@ using test::FakeScreen;
 using test::FakeStages;
 using test::ring_frame;
 
-TEST_CASE("Interface : gardée près de l'image suivante, libre entre deux images", "[app][overlay]") {
+TEST_CASE("Interface: held near the next frame, free between two frames", "[app][overlay]") {
   constexpr std::int64_t kFrame = 41'708;  // 23,976 i/s
   constexpr std::int64_t k144 = 6'944;
   // 144 Hz: free until two screen periods before the next frame.
@@ -43,7 +43,7 @@ TEST_CASE("Interface : gardée près de l'image suivante, libre entre deux image
   CHECK(overlay_holds(false, 1'000'000, 1'000'000 + 5'000, kFrame, 0));
 }
 
-TEST_CASE("Interface : un changement gardé part avec l'image, une seule fois", "[app][overlay]") {
+TEST_CASE("Interface: a held change leaves with the frame, only once", "[app][overlay]") {
   OverlayHold hold;
   CHECK_FALSE(hold.note(false, true, true, false).ui);  // held
   CHECK(hold.pending());
@@ -107,16 +107,16 @@ Flow play_with_bar() {
   return flow;
 }
 
-TEST_CASE("Interface : la barre visible ne décale aucune image neuve", "[app][overlay][session]") {
+TEST_CASE("Interface: the visible bar shifts no new frame", "[app][overlay][session]") {
   FrenchUi french;
   const Flow flow = play_with_bar();
-  INFO("présentations de l'interface seule " << flow.alone << ", écart " << flow.spread_us << " µs");
+  INFO("presentations of the interface alone " << flow.alone << ", gap " << flow.spread_us << " µs");
   CHECK(flow.alone == 0);
   // Each frame leaves at the round when it is due (1 ms rounds): none slips by a vblank (16.667 ms).
   CHECK(flow.spread_us <= 2'000);
 }
 
-TEST_CASE("L'interface demande une présentation quand elle change, et une pour s'effacer",
+TEST_CASE("The interface requests a presentation when it changes, and one to clear itself",
           "[app][overlay][session]") {
   FrenchUi french;
   FakeStages stages;
@@ -138,7 +138,7 @@ TEST_CASE("L'interface demande une présentation quand elle change, et une pour 
   CHECK_FALSE(screen.shown.back().ui);
 }
 
-TEST_CASE("Interface : en pause, le changement part tout de suite", "[app][overlay][session]") {
+TEST_CASE("Interface: while paused, the change leaves at once", "[app][overlay][session]") {
   FrenchUi french;
   FakeStages stages;
   FakeScreen screen;
@@ -155,7 +155,8 @@ TEST_CASE("Interface : en pause, le changement part tout de suite", "[app][overl
   CHECK(screen.shown.back().ui);
 }
 
-TEST_CASE("De l'entrée à la présentation qui la montre (input_us de --stats)", "[app][overlay][session]") {
+TEST_CASE("From the input to the presentation that shows it (input_us of --stats)",
+          "[app][overlay][session]") {
   FrenchUi french;
   FakeStages stages;
   FakeScreen screen;

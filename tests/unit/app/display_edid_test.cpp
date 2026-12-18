@@ -71,7 +71,7 @@ std::vector<std::uint8_t> oled_edid() {
 
 }  // namespace
 
-TEST_CASE("EDID du QD-OLED de référence : modèle connu, OLED", "[app][display]") {
+TEST_CASE("EDID of the reference QD-OLED: known model, OLED", "[app][display]") {
   kirari::app::play::FrenchUi french;
   const DisplayFacts d = parse_edid(kQdOledEdid);
   CHECK(d.vrr_min_hz == 100);  // 0xFD descriptor: 100 to 165 Hz
@@ -95,7 +95,7 @@ TEST_CASE("EDID du QD-OLED de référence : modèle connu, OLED", "[app][display
   CHECK(describe(d).find("QD-OLED (modèle connu)") != std::string::npos);
 }
 
-TEST_CASE("Heuristique : noir code ≤ 2 et limiteur plein écran donnent OLED, sinon non", "[app][display]") {
+TEST_CASE("Heuristic: black code ≤ 2 and a full-screen limiter give OLED, otherwise not", "[app][display]") {
   kirari::app::play::FrenchUi french;
   std::array<std::uint8_t, 384> edid = kQdOledEdid;
   // Another model (name and product id changed) with the same measurements: the heuristic alone.
@@ -113,7 +113,7 @@ TEST_CASE("Heuristique : noir code ≤ 2 et limiteur plein écran donnent OLED, 
   CHECK_FALSE(parse_edid(edid).oled);
 }
 
-TEST_CASE("DisplayID 2.0, bloc 0x21 : AMOLED est définitif", "[app][display]") {
+TEST_CASE("DisplayID 2.0, block 0x21: AMOLED is definitive", "[app][display]") {
   kirari::app::play::FrenchUi french;
   const DisplayFacts d = parse_edid(oled_edid());
   REQUIRE(d.displayid_oled);
@@ -124,12 +124,12 @@ TEST_CASE("DisplayID 2.0, bloc 0x21 : AMOLED est définitif", "[app][display]") 
   CHECK(*d.min_nits < 0.001);
 }
 
-TEST_CASE("EDID trop court : OLED inconnu", "[app][display]") {
+TEST_CASE("EDID too short: OLED unknown", "[app][display]") {
   kirari::app::play::FrenchUi french;
   CHECK(parse_edid(std::span<const std::uint8_t>(kQdOledEdid).first(64)).source == OledSource::Unknown);
 }
 
-TEST_CASE("EDID : primaires des octets 0x19 à 0x22", "[app][display]") {
+TEST_CASE("EDID: primaries from bytes 0x19 to 0x22", "[app][display]") {
   const DisplayFacts d = parse_edid(kQdOledEdid);
   REQUIRE(d.primaries);
   CHECK_THAT(d.primaries->rx, WithinAbs(0.6836, 1e-4));
@@ -142,7 +142,7 @@ TEST_CASE("EDID : primaires des octets 0x19 à 0x22", "[app][display]") {
   CHECK_THAT(d.primaries->wy, WithinAbs(0.3291, 1e-4));
 }
 
-TEST_CASE("Contrat d'écran : KWin, puis la marge de SDL, puis l'EDID", "[app][display]") {
+TEST_CASE("Display contract: KWin, then SDL's headroom, then the EDID", "[app][display]") {
   const DisplayFacts d = parse_edid(kQdOledEdid);
   // KDE dimmed: reference 83, no peak set, SDL headroom 4 → peak 332.
   const auto dim = contract_of(d, KwinOutput{.reference = 83.0}, 4.0);
@@ -168,7 +168,7 @@ TEST_CASE("Contrat d'écran : KWin, puis la marge de SDL, puis l'EDID", "[app][d
   CHECK(describe(bare).find("nits (EDID") != std::string::npos);
 }
 
-TEST_CASE("DisplayID 2.0 : une luminance infinie ou absurde n'est pas retenue (A11-05)", "[app][display]") {
+TEST_CASE("DisplayID 2.0: an infinite or absurd luminance is not kept (A11-05)", "[app][display]") {
   std::vector<std::uint8_t> edid = oled_edid();
   edid[133 + 0x1A] = 0x00;  // peak: half-float 0x7C00, infinity
   edid[133 + 0x1B] = 0x7C;
@@ -184,7 +184,7 @@ TEST_CASE("DisplayID 2.0 : une luminance infinie ou absurde n'est pas retenue (A
   CHECK(*parse_edid(edid).peak_nits == 1000.0);
 }
 
-TEST_CASE("KWin : l'entrée de l'écran branché passe devant celle d'un ancien écran du port (A11-04)",
+TEST_CASE("KWin: the entry of the connected display goes before that of an old display on the port (A11-04)",
           "[app][display]") {
   // Two screens have known DP-1: the old one, HDR active, peak set to 1500; the one plugged in there, at 400.
   const std::string json = R"([{"name":"outputs","data":[
@@ -206,7 +206,7 @@ TEST_CASE("KWin : l'entrée de l'écran branché passe devant celle d'un ancien 
   CHECK_FALSE(parse_kwin_output(json, "DP-2", "MSI 15066"));
 }
 
-TEST_CASE("Contrat d'écran : la fenêtre change d'écran, le contrat suit le nouvel EDID (A11-01)",
+TEST_CASE("Display contract: the window changes display, the contract follows the new EDID (A11-01)",
           "[app][display]") {
   DisplayFacts oled = parse_edid(kQdOledEdid);
   oled.connector.clear();  // no connector: KWin is not read, the test does not depend on the machine
@@ -261,30 +261,30 @@ void add_cta_vendor(std::vector<std::uint8_t>& edid, std::size_t block,
 
 }  // namespace
 
-TEST_CASE("VRR : la capacité vient de l'EDID, jamais d'une plage fixe", "[app][display]") {
-  SECTION("un écran 60 Hz fixe (56 à 76 Hz, fréquence non continue) n'est pas VRR") {
+TEST_CASE("VRR: the capability comes from the EDID, never from a fixed range", "[app][display]") {
+  SECTION("a fixed 60 Hz display (56 to 76 Hz, non-continuous frequency) is not VRR") {
     const DisplayFacts d = parse_edid(base_edid(56, 76, false));
     CHECK_FALSE(d.vrr_range.has_value());
     CHECK(d.vrr_min_hz == 56);  // the descriptor stays read, for the floor
   }
-  SECTION("une plage étroite, même continue, n'est pas VRR") {
+  SECTION("a narrow range, even continuous, is not VRR") {
     CHECK_FALSE(parse_edid(base_edid(59, 61, true)).vrr_range.has_value());
   }
-  SECTION("EDID 1.4 à fréquence continue : le descripteur 0xFD") {
+  SECTION("EDID 1.4 with continuous frequency: the 0xFD descriptor") {
     CHECK(parse_edid(base_edid(48, 144, true)).vrr_range ==
           DisplayFacts::VrrRange{.min_hz = 48, .max_hz = 144});
   }
-  SECTION("le maximum au-delà de 255 Hz (décalage de l'octet 4)") {
+  SECTION("the maximum beyond 255 Hz (byte 4 offset)") {
     std::vector<std::uint8_t> edid = base_edid(48, 105, true);
     edid[54 + 4] = 0x02;
     CHECK(parse_edid(edid).vrr_range == DisplayFacts::VrrRange{.min_hz = 48, .max_hz = 360});
   }
-  SECTION("bloc AMD FreeSync, sans fréquence continue") {
+  SECTION("AMD FreeSync block, without continuous frequency") {
     std::vector<std::uint8_t> edid = base_edid(56, 76, false, 2);
     add_cta_vendor(edid, 1, {0x1A, 0x00, 0x00, 0x01, 0x01, 40, 75});
     CHECK(parse_edid(edid).vrr_range == DisplayFacts::VrrRange{.min_hz = 40, .max_hz = 75});
   }
-  SECTION("HF-VSDB HDMI 2.1 : VRRmin et VRRmax sur 10 bits") {
+  SECTION("HDMI 2.1 HF-VSDB: 10-bit VRRmin and VRRmax") {
     std::vector<std::uint8_t> edid = base_edid(24, 60, false, 2);
     // OUI C4-5D-D8, version, TMDS, two flag bytes, ALLM…, then VRRmin 48 and VRRmax 0x120 (288).
     add_cta_vendor(
@@ -292,7 +292,7 @@ TEST_CASE("VRR : la capacité vient de l'EDID, jamais d'une plage fixe", "[app][
         {0xD8, 0x5D, 0xC4, 0x01, 0x78, 0x00, 0x00, 0x00, static_cast<std::uint8_t>(0x40 | 48), 0x20});
     CHECK(parse_edid(edid).vrr_range == DisplayFacts::VrrRange{.min_hz = 48, .max_hz = 288});
   }
-  SECTION("DisplayID 2.0, bloc 0x2B : passe devant les autres") {
+  SECTION("DisplayID 2.0, block 0x2B: goes before the others") {
     std::vector<std::uint8_t> edid = base_edid(48, 144, true, 3);
     add_cta_vendor(edid, 1, {0x1A, 0x00, 0x00, 0x01, 0x01, 40, 75});
     const std::size_t at = 256;
@@ -308,7 +308,7 @@ TEST_CASE("VRR : la capacité vient de l'EDID, jamais d'une plage fixe", "[app][
   }
 }
 
-TEST_CASE("Écran de la fenêtre : deux écrans du même modèle ne se confondent plus (A11-03)", "[app][edid]") {
+TEST_CASE("Window's display: two displays of the same model are no longer confused (A11-03)", "[app][edid]") {
   using kirari::app::play::DisplayFacts;
   using kirari::app::play::pick_display;
   DisplayFacts left;
@@ -344,7 +344,7 @@ TEST_CASE("Écran de la fenêtre : deux écrans du même modèle ne se confonden
   CHECK_FALSE(pick_display({}, "DP-1"));
 }
 
-TEST_CASE("Contrat d'écran : sous Windows le pic suit le blanc SDR du système, pas 203 (A11-06)",
+TEST_CASE("Display contract: under Windows the peak follows the system's SDR white, not 203 (A11-06)",
           "[app][edid]") {
   using kirari::app::play::contract_of;
   using kirari::app::play::DisplayFacts;
@@ -363,7 +363,7 @@ TEST_CASE("Contrat d'écran : sous Windows le pic suit le blanc SDR du système,
   CHECK(kde.panel_peak_nits == 300.0);
 }
 
-TEST_CASE("Pic de contenu sans pic calibré : la règle de chaque système (A11-12)", "[app][edid]") {
+TEST_CASE("Content peak without a calibrated peak: each system's rule (A11-12)", "[app][edid]") {
   using kirari::app::play::PeakFacts;
   using kirari::app::play::uncalibrated_peak_nits;
   // Outside Windows: the headroom × 203, nothing without HDR.
@@ -410,7 +410,7 @@ std::vector<std::uint8_t> edid_hdr_static(std::uint8_t max_cv, std::uint8_t fall
 }
 }  // namespace
 
-TEST_CASE("EDID à deux blocs : le noir vient du bloc qui donne le pic (C11-14)", "[app][display]") {
+TEST_CASE("Two-block EDID: the black comes from the block that gives the peak (C11-14)", "[app][display]") {
   using kirari::app::play::parse_edid;
   // CTA: peak 591 nits, black code 2; DisplayID 2.0: black 0.0001 nit and full field 200 nits. Before: the
   // CTA peak and the DisplayID black, two screens mixed.
@@ -436,7 +436,7 @@ TEST_CASE("EDID à deux blocs : le noir vient du bloc qui donne le pic (C11-14)"
   CHECK(*d.full_frame_nits == Approx(200.0));
 }
 
-TEST_CASE("Heuristique OLED : un noir code 0 sans MaxFALL ne fait pas un OLED (C11-03)", "[app][display]") {
+TEST_CASE("OLED heuristic: a black code 0 without MaxFALL does not make an OLED (C11-03)", "[app][display]") {
   using kirari::app::play::OledSource;
   using kirari::app::play::parse_edid;
   // 600-nit LCD, neither MaxFALL nor black (bytes 0): before, "probably OLED" and the grade's true black.
@@ -455,8 +455,7 @@ TEST_CASE("Heuristique OLED : un noir code 0 sans MaxFALL ne fait pas un OLED (C
   CHECK(oled.oled);
 }
 
-TEST_CASE("EDID à deux sources : le journal montre le pic et le noir de chaque bloc (A11-11)",
-          "[app][edid]") {
+TEST_CASE("Two-source EDID: the log shows the peak and black of each block (A11-11)", "[app][edid]") {
   using kirari::app::play::luminance_sources;
   // Only one block speaks: nothing to add to the log, but its value is kept aside.
   const DisplayFacts cta_only = parse_edid(kQdOledEdid);
@@ -484,7 +483,7 @@ TEST_CASE("EDID à deux sources : le journal montre le pic et le noir de chaque 
 }
 
 TEST_CASE(
-    "Écran de la fenêtre : « DP-1 » ne se lit pas dans « eDP-1 », deux cartes départagées par le nom "
+    "Window's display: \"DP-1\" is not read in \"eDP-1\", two cards told apart by the name "
     "(B11-08)",
     "[app][edid]") {
   using kirari::app::play::DisplayFacts;
@@ -510,8 +509,7 @@ TEST_CASE(
   CHECK(pick_display({igpu, dgpu}, "LG TV (DP-1)")->connector == "card0-DP-1");
 }
 
-TEST_CASE("Écran de la fenêtre sous Windows : par son périphérique, pas par son nom (B34-02, B37-08)",
-          "[app][edid]") {
+TEST_CASE("Window's display under Windows: by its device, not by its name (B34-02, B37-08)", "[app][edid]") {
   using kirari::app::play::DisplayFacts;
   using kirari::app::play::monitor_instance_from_interface;
   using kirari::app::play::pick_display;
@@ -540,8 +538,7 @@ TEST_CASE("Écran de la fenêtre sous Windows : par son périphérique, pas par 
   CHECK(pick_display({first, second}, "LG ULTRAGEAR", "\\\\?\\DISPLAY#XXX0000#1#{x}")->connector.empty());
 }
 
-TEST_CASE("DisplayID 1.x : ses étiquettes ne se lisent pas comme celles de la 2.0 (B11-11)",
-          "[app][display]") {
+TEST_CASE("DisplayID 1.x: its tags are not read like those of 2.0 (B11-11)", "[app][display]") {
   using kirari::app::play::OledSource;
   using kirari::app::play::parse_edid;
   // The same 0x21 "AMOLED" block as oled_edid(), in a section that calls itself DisplayID 1.3.
@@ -553,7 +550,7 @@ TEST_CASE("DisplayID 1.x : ses étiquettes ne se lisent pas comme celles de la 2
   CHECK(parse_edid(oled_edid()).source == OledSource::DisplayId);  // 2.0: read as before
 }
 
-TEST_CASE("VRR armé lu dans DRM : propriété absente = inconnu, jamais « non armé » (B11-01)",
+TEST_CASE("Armed VRR read from DRM: missing property = unknown, never \"not armed\" (B11-01)",
           "[app][display]") {
   using kirari::app::play::vrr_armed_from;
   // Before: VRR_ENABLED, an atomic property, was missing for a descriptor without DRM_CLIENT_CAP_ATOMIC, and
@@ -564,7 +561,7 @@ TEST_CASE("VRR armé lu dans DRM : propriété absente = inconnu, jamais « non 
   CHECK(vrr_armed_from(0, std::nullopt) == false);  // output without a CRTC: nothing is armed
 }
 
-TEST_CASE("Contrat d'écran sous Windows : le pic du grade (DXGI) passe devant marge × blanc (B11-10)",
+TEST_CASE("Display contract under Windows: the grade's peak (DXGI) goes before headroom × white (B11-10)",
           "[app][edid]") {
   using kirari::app::play::contract_of;
   using kirari::app::play::DisplayFacts;
@@ -587,7 +584,7 @@ TEST_CASE("Contrat d'écran sous Windows : le pic du grade (DXGI) passe devant m
   CHECK(from_edid.peak_source == Source::Edid);
 }
 
-TEST_CASE("Pic sous Windows : l'Étalonnage HDR compte même quand SDL ne voit pas le HDR (C11-01)",
+TEST_CASE("Peak under Windows: HDR Calibration counts even when SDL does not see HDR (C11-01)",
           "[app][edid]") {
   using kirari::app::play::ContentPeak;
   using kirari::app::play::peak_of;
@@ -623,7 +620,7 @@ TEST_CASE("Pic sous Windows : l'Étalonnage HDR compte même quand SDL ne voit p
   CHECK_FALSE(peak_of({.sdl_hdr = false, .system_peak = 700.0}));
 }
 
-TEST_CASE("Contrat d'écran : la courbe du limiteur suit le plein champ que l'écran dit (C11-04)",
+TEST_CASE("Display contract: the limiter curve follows the full field the display reports (C11-04)",
           "[app][edid]") {
   using kirari::app::play::ContentPeak;
   using kirari::app::play::contract_of;
@@ -653,7 +650,7 @@ TEST_CASE("Contrat d'écran : la courbe du limiteur suit le plein champ que l'é
   CHECK(describe(contract_of(bare, std::nullopt, 1.0)).find("default QD-OLED table") != std::string::npos);
 }
 
-TEST_CASE("Pic automatique : un téléviseur de 3000 nits est exploité (B37-09)", "[app][edid]") {
+TEST_CASE("Automatic peak: a 3000-nit TV is used (B37-09)", "[app][edid]") {
   using kirari::app::play::auto_peak_nits;
   CHECK(auto_peak_nits(3000.0) == 3000);
   CHECK(auto_peak_nits(9000.0) == 4000);
@@ -662,7 +659,7 @@ TEST_CASE("Pic automatique : un téléviseur de 3000 nits est exploité (B37-09)
 }
 
 TEST_CASE(
-    "Écran de la fenêtre sous Wayland : le connecteur de wl_output départage deux écrans du même modèle "
+    "Window's display under Wayland: the wl_output connector tells apart two displays of the same model "
     "(C34-10)",
     "[app][edid]") {
   using kirari::app::play::DisplayFacts;
@@ -695,7 +692,8 @@ TEST_CASE(
   CHECK(second->vrr_armed == false);
 }
 
-TEST_CASE("Carte de l'écran : le connecteur DRM nomme sa carte, l'écart se dit (C37-07)", "[app][edid]") {
+TEST_CASE("Display's card: the DRM connector names its card, the mismatch is reported (C37-07)",
+          "[app][edid]") {
   using kirari::app::play::drm_card_of;
   using kirari::app::play::screen_card_line;
   using kirari::app::play::screen_card_warns;

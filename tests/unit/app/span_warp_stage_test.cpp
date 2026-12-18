@@ -12,11 +12,11 @@
 namespace kirari::app::play {
 using namespace upscale_test;
 
-TEST_CASE("Étage gpu : warp après SPAN, après un dessin tenu le premier instant lit b, pas a deux fois",
+TEST_CASE("gpu stage: warp after SPAN, after a held drawing the first instant reads b, not a twice",
           "[app][stage]") {
   const bool poses = GENERATE(false, true);
   const float motion = GENERATE(0.0F, 500.0F);  // middle pass alone, or RIFE at each instant
-  INFO("poses " << poses << ", mouvement " << motion);
+  INFO("poses " << poses << ", motion " << motion);
   Rig rig;
   // A drawing on two frames, like anime: 3 holds 2's drawing, 5 holds 4's.
   rig.backend.score(SourceId{2}, SourceId{3}, 0.0, 10);

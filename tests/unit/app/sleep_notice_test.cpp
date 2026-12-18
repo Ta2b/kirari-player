@@ -19,7 +19,7 @@ void count(void* context) {
 
 }  // namespace
 
-TEST_CASE("B31-01 : la veille annoncée réveille la boucle et attend sa pause", "[sleep]") {
+TEST_CASE("B31-01: the announced sleep wakes the loop and waits for its pause", "[sleep]") {
   std::atomic<int> wakes{0};
   SleepGate gate(&count, &wakes);
   CHECK_FALSE(gate.take());
@@ -34,7 +34,7 @@ TEST_CASE("B31-01 : la veille annoncée réveille la boucle et attend sa pause",
   CHECK(announced.get());
 }
 
-TEST_CASE("B31-01 : une boucle qui ne répond pas ne retient pas la veille", "[sleep]") {
+TEST_CASE("B31-01: a loop that does not answer does not hold back the sleep", "[sleep]") {
   SleepGate gate(nullptr, nullptr);
   const auto start = std::chrono::steady_clock::now();
   CHECK_FALSE(gate.announce(30ms));
@@ -42,7 +42,7 @@ TEST_CASE("B31-01 : une boucle qui ne répond pas ne retient pas la veille", "[s
   CHECK_FALSE(gate.take());  // the expired announcement no longer applies on waking
 }
 
-TEST_CASE("C2-10 : une deuxième veille attend sa propre pause, pas celle de la première", "[sleep]") {
+TEST_CASE("C2-10: a second sleep waits for its own pause, not the first one's", "[sleep]") {
   std::atomic<int> wakes{0};
   SleepGate gate(&count, &wakes);
   auto first = std::async(std::launch::async, [&] { return gate.announce(2000ms); });
@@ -54,7 +54,7 @@ TEST_CASE("C2-10 : une deuxième veille attend sa propre pause, pas celle de la 
   CHECK_FALSE(gate.announce(30ms));
 }
 
-TEST_CASE("C29-06 : un réveil dit par le système se prend une fois et réveille la boucle", "[sleep]") {
+TEST_CASE("C29-06: a wake-up reported by the system is taken once and wakes the loop", "[sleep]") {
   std::atomic<int> wakes{0};
   SleepGate gate(&count, &wakes);
   CHECK_FALSE(gate.take_resumed());

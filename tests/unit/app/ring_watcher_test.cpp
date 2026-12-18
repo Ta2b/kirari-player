@@ -68,9 +68,9 @@ VKAPI_ATTR void VKAPI_CALL fake_destroy(VkDevice, VkSemaphore, const VkAllocatio
 
 }  // namespace
 
-TEST_CASE("veilleur d'écriture : l'écriture finie est datée et réveille main", "[app][session]") {
+TEST_CASE("write watcher: the finished write is dated and wakes main", "[app][session]") {
   Device device;
-  if (device.vk == nullptr || device.proc == nullptr) SKIP("pas d'appareil Vulkan");
+  if (device.vk == nullptr || device.proc == nullptr) SKIP("no Vulkan device");
   pl_vulkan_sem_params sem_params{};
   sem_params.type = VK_SEMAPHORE_TYPE_TIMELINE;
   VkSemaphore semaphore = pl_vulkan_sem_create(device.vk->gpu, &sem_params);
@@ -112,8 +112,7 @@ TEST_CASE("veilleur d'écriture : l'écriture finie est datée et réveille main
   pl_vulkan_sem_destroy(device.vk->gpu, &semaphore);
 }
 
-TEST_CASE("veilleur d'écriture : une erreur de vkWaitSemaphores le dit mort, forget_all rend la main",
-          "[app][session]") {
+TEST_CASE("write watcher: a vkWaitSemaphores error declares it dead, forget_all returns", "[app][session]") {
   std::atomic<int> wakes{0};
   int device_storage = 0;
   auto* device = reinterpret_cast<VkDevice>(&device_storage);  // never dereferenced: the Api is simulated

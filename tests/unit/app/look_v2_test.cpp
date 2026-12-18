@@ -25,7 +25,7 @@ std::vector<LookLayer> applied(const std::vector<LookLayer>& pile) {
 
 }  // namespace
 
-TEST_CASE("le look est la pile HDR anime, une LUT par emplacement", "[app][look]") {
+TEST_CASE("the look is the anime HDR stack, one LUT per slot", "[app][look]") {
   PlaySettings s;
   const std::vector<LookLayer> reference{
       {std::string(kAnimeLookBase), 1.0},      {std::string(kAnimeLookContrast), 1.0},
@@ -52,7 +52,7 @@ TEST_CASE("le look est la pile HDR anime, une LUT par emplacement", "[app][look]
   CHECK(look_slots(s).size() == 19);
 }
 
-TEST_CASE("look HDR anime : un curseur ne change que des intensités, jamais les fichiers", "[app][look]") {
+TEST_CASE("anime HDR look: a slider only changes intensities, never the files", "[app][look]") {
   // Moving a slider redoes neither the hook nor its textures (chain.cpp only reads the LUTs again if the
   // files change): from -100 to 100, the stack keeps the same files in the same places.
   PlaySettings a;
@@ -67,7 +67,7 @@ TEST_CASE("look HDR anime : un curseur ne change que des intensités, jamais les
   }
 }
 
-TEST_CASE("look HDR anime : chaque fichier de la pile se lit", "[app][look]") {
+TEST_CASE("anime HDR look: each file of the stack reads", "[app][look]") {
   const std::filesystem::path luts = std::string(KIRARI_APP_SOURCE_DIR) + "/../../data/luts";
   for (const LookLayer& layer : look_slots(PlaySettings{})) {
     const auto lut = load_look(layer.key, luts);

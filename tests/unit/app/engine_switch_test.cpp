@@ -22,7 +22,7 @@ constexpr std::size_t usage(core::Usage u) {
 
 }  // namespace
 
-TEST_CASE("Le moteur d'une bibliothèque se lit à son nom", "[app][engine_switch]") {
+TEST_CASE("A library's engine is read from its name", "[app][engine_switch]") {
   CHECK(engine_of_library("base/kirari_backend_cuda.so") == core::EngineId::Cuda);
   CHECK(engine_of_library("C:/kirari/kirari_backend_vulkan.dll") == core::EngineId::Vulkan);
   // MIGraphX and OpenVINO, retired: an old library belongs to no engine, and is recognised as retired.
@@ -39,7 +39,7 @@ TEST_CASE("Le moteur d'une bibliothèque se lit à son nom", "[app][engine_switc
   CHECK_FALSE(engine_of_library("base/libvulkan.so.1").has_value());
 }
 
-TEST_CASE("L'onglet propose les moteurs présents, Vulkan d'abord, sans doublon", "[app][engine_switch]") {
+TEST_CASE("The tab offers the present engines, Vulkan first, without duplicates", "[app][engine_switch]") {
   const std::array<std::filesystem::path, 4> candidates{
       "data/backends/tensorrt/10/kirari_backend_cuda.so", "base/kirari_backend_cuda.so",
       "base/kirari_backend_openvino.so", "base/kirari_backend_vulkan.so"};
@@ -47,7 +47,7 @@ TEST_CASE("L'onglet propose les moteurs présents, Vulkan d'abord, sans doublon"
   CHECK(switchable_engines(candidates) == expected);
 }
 
-TEST_CASE("Changer de moteur le choisit, l'installe et le préfère pour SPAN et RIFE",
+TEST_CASE("Changing engine chooses it, installs it and prefers it for SPAN and RIFE",
           "[app][engine_switch]") {
   core::Settings settings;
   settings.first_run_done = true;
@@ -63,7 +63,7 @@ TEST_CASE("Changer de moteur le choisit, l'installe et le préfère pour SPAN et
   CHECK(core::validate_settings(back).has_value());
 }
 
-TEST_CASE("La bibliothèque du moteur préféré s'essaie en premier", "[app][engine_switch]") {
+TEST_CASE("The preferred engine's library is tried first", "[app][engine_switch]") {
   const std::vector<std::filesystem::path> candidates{
       "base/kirari_backend_cuda.so", "base/kirari_backend_migraphx.so", "base/kirari_backend_vulkan.so"};
   core::Settings settings = using_engine(core::Settings{}, core::EngineId::Vulkan);
@@ -77,10 +77,9 @@ TEST_CASE("La bibliothèque du moteur préféré s'essaie en premier", "[app][en
   CHECK(preferred_first(candidates, settings) == candidates);
 }
 
-TEST_CASE("BackendLibrary : une bibliothèque gardée se rend sans rechargement jusqu'au choix",
-          "[app][engines]") {
+TEST_CASE("BackendLibrary: a kept library is returned without reloading until the choice", "[app][engines]") {
   const std::filesystem::path path(KIRARI_BACKEND_VULKAN);
-  if (path.empty() || !std::filesystem::is_regular_file(path)) SKIP("backend Vulkan non construit");
+  if (path.empty() || !std::filesystem::is_regular_file(path)) SKIP("Vulkan backend not built");
   auto first = BackendLibrary::open(std::span(&path, 1));
   REQUIRE(first);
   const BackendLibrary* kept = first->get();
@@ -92,7 +91,7 @@ TEST_CASE("BackendLibrary : une bibliothèque gardée se rend sans rechargement 
   CHECK_FALSE(BackendLibrary::choose({}, {}));  // the choice releases the kept libraries
 }
 
-TEST_CASE("BackendLibrary : créer sans bibliothèque est refusé", "[app][engines]") {
+TEST_CASE("BackendLibrary: creating without a library is refused", "[app][engines]") {
   const auto created = BackendLibrary::create({}, {});
   REQUIRE_FALSE(created);
   CHECK(created.error().code == RefusalCode::LibraryUnavailable);

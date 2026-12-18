@@ -60,7 +60,7 @@ std::map<std::string, int> check_lanes(const std::vector<std::string>& laned) {
 
 }  // namespace
 
-TEST_CASE("Étage gpu : sans interpolation, une sortie par image, slots et sémaphores dans l'ordre",
+TEST_CASE("gpu stage: without interpolation, one output per frame, slots and semaphores in order",
           "[app][stage]") {
   Rig rig;
   rig.start(rig.setup(false));
@@ -90,7 +90,7 @@ TEST_CASE("Étage gpu : sans interpolation, une sortie par image, slots et séma
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("×1 : l'image agrandie part par enqueue_ring, une seule fois", "[app][stage]") {
+TEST_CASE("×1: the upscaled frame leaves through enqueue_ring, only once", "[app][stage]") {
   Rig rig;
   rig.start(rig.setup(false));
   rig.feed(1, 6);
@@ -103,7 +103,7 @@ TEST_CASE("×1 : l'image agrandie part par enqueue_ring, une seule fois", "[app]
   const std::vector<std::string> log = rig.backend.log();
   for (std::size_t i = 0; i + 1 < log.size(); ++i) {
     if (log[i] != "enqueue_ring") continue;
-    INFO("entrée " << i);
+    INFO("input " << i);
     CHECK(log[i + 1] == "engine span");
     REQUIRE(i + 2 < log.size());
     CHECK(log[i + 2].starts_with("write "));
@@ -111,7 +111,7 @@ TEST_CASE("×1 : l'image agrandie part par enqueue_ring, une seule fois", "[app]
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("Étage gpu : RIFE ×2, une image intermédiaire par paire ; coupe et dessin tenu sans RIFE",
+TEST_CASE("gpu stage: RIFE ×2, one intermediate frame per pair; cut and held drawing without RIFE",
           "[app][stage]") {
   Rig rig;
   rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // scene cut
@@ -145,7 +145,8 @@ TEST_CASE("Étage gpu : RIFE ×2, une image intermédiaire par paire ; coupe et 
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("Étage gpu : en lecture, la source d'un dessin tenu n'est ni écrite ni présentée", "[app][stage]") {
+TEST_CASE("gpu stage: during playback, the source of a held drawing is neither written nor presented",
+          "[app][stage]") {
   Rig rig;
   rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 10);  // held drawing
   UpscaleSetup s = rig.setup(true);
@@ -162,7 +163,7 @@ TEST_CASE("Étage gpu : en lecture, la source d'un dessin tenu n'est ni écrite 
   CHECK(frames[9].uninterpolated);  // source 6 is missing on purpose
 }
 
-TEST_CASE("Étage gpu : RIFE ×3, deux instants par paire, l'entrée remplie une fois puis l'instant seul",
+TEST_CASE("gpu stage: RIFE ×3, two instants per pair, the input filled once then the instant alone",
           "[app][stage]") {
   Rig rig;
   rig.start(rig.setup(true, Factor{.num = 3, .den = 1}));
@@ -181,8 +182,7 @@ TEST_CASE("Étage gpu : RIFE ×3, deux instants par paire, l'entrée remplie une
   CHECK(rig.backend.count("rife_time") == 2);   // then the instant alone
 }
 
-TEST_CASE("Étage gpu : RIFE mouvement, une passe au milieu tant que le mouvement est faible",
-          "[app][stage]") {
+TEST_CASE("gpu stage: RIFE motion, one pass in the middle as long as the motion is weak", "[app][stage]") {
   Rig rig;
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
   s.rife = nullptr;
@@ -203,7 +203,7 @@ TEST_CASE("Étage gpu : RIFE mouvement, une passe au milieu tant que le mouvemen
 }
 
 TEST_CASE(
-    "Étage gpu : RIFE mouvement avec poses, après un dessin tenu, b paraît au milieu sans passe ni warp",
+    "gpu stage: RIFE motion with poses, after a held drawing, b appears in the middle without pass or warp",
     "[app][stage]") {
   const bool skip_held = GENERATE(true, false);
   Rig rig;
@@ -233,7 +233,7 @@ TEST_CASE(
   }
 }
 
-TEST_CASE("Étage gpu : RIFE mouvement, le mouvement qui se lève compte à la paire d'après, sans attente",
+TEST_CASE("gpu stage: RIFE motion, motion that picks up counts at the next pair, without waiting",
           "[app][stage]") {
   Rig rig;
   UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
@@ -252,7 +252,7 @@ TEST_CASE("Étage gpu : RIFE mouvement, le mouvement qui se lève compte à la p
   CHECK(rig.backend.count("flow_max_now") == 0);
 }
 
-TEST_CASE("Étage gpu : RIFE mouvement avec poses, un mouvement fort a RIFE à chaque instant (audit F10)",
+TEST_CASE("gpu stage: RIFE motion with poses, a strong motion has RIFE at each instant (audit F10)",
           "[app][stage]") {
   Rig rig;
   rig.live->set_keep_poses(true);
@@ -273,7 +273,7 @@ TEST_CASE("Étage gpu : RIFE mouvement avec poses, un mouvement fort a RIFE à c
   CHECK(rig.backend.count("flow_max_now") == 0);
 }
 
-TEST_CASE("Étage gpu : RIFE mouvement avec poses, une seule image intermédiaire mesurée aussi (×1,5)",
+TEST_CASE("gpu stage: RIFE motion with poses, a single intermediate frame measured too (×1.5)",
           "[app][stage]") {
   // In Fast on a loaded GPU, or at ×1.5, the pair has only one instant, rarely at 1/2: without a measurement
   // of the middle, strong motion kept the extrapolated middle (hatching, doubled outlines).
@@ -299,7 +299,8 @@ TEST_CASE("Étage gpu : RIFE mouvement avec poses, une seule image intermédiair
   CHECK(rig.backend.count("flow_max_now") == 0);
 }
 
-TEST_CASE("Étage gpu : mesures, SPAN et RIFE chacun sur sa voie, SPAN avant le warp aussi", "[app][stage]") {
+TEST_CASE("gpu stage: measurements, SPAN and RIFE each on its lane, SPAN before the warp too",
+          "[app][stage]") {
   SECTION("RIFE image ×3") {
     Rig rig;
     rig.start(rig.setup(true, Factor{.num = 3, .den = 1}));
@@ -310,7 +311,7 @@ TEST_CASE("Étage gpu : mesures, SPAN et RIFE chacun sur sa voie, SPAN avant le 
     CHECK(per_lane.size() == 3);
     CHECK(rig.backend.count("engine rife") == 4);
   }
-  SECTION("RIFE mouvement, warp après SPAN : SPAN enfilé au milieu du travail de la paire") {
+  SECTION("RIFE motion, warp after SPAN: SPAN queued in the middle of the pair's work") {
     Rig rig;
     UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
     s.rife = nullptr;
@@ -325,7 +326,7 @@ TEST_CASE("Étage gpu : mesures, SPAN et RIFE chacun sur sa voie, SPAN avant le 
     CHECK(rig.backend.count("engine span") == 4);  // one pass per source frame
     CHECK(rig.backend.count("warp_blend") == 6);   // on RIFE's lane, taken up after SPAN
   }
-  SECTION("--one-lane : tout sur la voie Upscale") {
+  SECTION("--one-lane: everything on the Upscale lane") {
     Rig rig;
     UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
     s.one_lane = true;
@@ -346,10 +347,10 @@ TEST_CASE("Étage gpu : mesures, SPAN et RIFE chacun sur sa voie, SPAN avant le 
   }
 }
 
-TEST_CASE("Étage gpu : le warp écrit l'image intermédiaire dans le slot quand le backend le permet",
+TEST_CASE("gpu stage: the warp writes the intermediate frame into the slot when the backend allows it",
           "[app][stage]") {
   const bool spanned = GENERATE(true, false);
-  INFO((spanned ? "warp après SPAN" : "sans SPAN"));
+  INFO((spanned ? "warp after SPAN" : "without SPAN"));
   struct Run {
     std::vector<RingFrame> frames;
     std::vector<test::RingWritten> written;
@@ -396,7 +397,7 @@ TEST_CASE("Étage gpu : le warp écrit l'image intermédiaire dans le slot quand
   // back when depends on the main thread: the value is deduced in each pass.
   REQUIRE(direct.written.size() == direct.frames.size());
   for (std::size_t i = 0; i < direct.frames.size(); ++i) {
-    INFO("sortie " << i);
+    INFO("output " << i);
     CHECK(direct.written[i].slot == direct.frames[i].slot);
     CHECK(direct.written[i].signal_value == direct.frames[i].ready_value);
     std::uint64_t freed = 0;
@@ -409,8 +410,8 @@ TEST_CASE("Étage gpu : le warp écrit l'image intermédiaire dans le slot quand
 }
 
 TEST_CASE(
-    "Étage gpu : avec plusieurs voies, entrée de RIFE et image intermédiaire dans deux tampons à tour de "
-    "rôle",
+    "gpu stage: with several lanes, RIFE input and intermediate frame in two buffers taken in "
+    "turn",
     "[app][stage]") {
   const int lanes = GENERATE(1, 3);
   Rig rig;
@@ -423,14 +424,14 @@ TEST_CASE(
   const std::vector<std::uintptr_t> crops = rig.backend.targets("rife_crop");
   REQUIRE(inputs.size() == 3);  // one per pair, at the first instant
   REQUIRE(crops.size() == 6);   // one per instant
-  INFO(lanes << " voie(s)");
+  INFO(lanes << " lane(s)");
   for (std::size_t i = 1; i < inputs.size(); ++i) CHECK((inputs[i] != inputs[i - 1]) == (lanes > 1));
   for (std::size_t i = 1; i < crops.size(); ++i) CHECK((crops[i] != crops[i - 1]) == (lanes > 1));
   CHECK(std::set(inputs.begin(), inputs.end()).size() == (lanes > 1 ? 2U : 1U));
   CHECK(rig.backend.count("rife_time") == 3);  // the second instant of each pair
 }
 
-TEST_CASE("Étage gpu : le maillage de RIFE écrit une fois par tampon, les paires suivantes sans lui",
+TEST_CASE("gpu stage: the RIFE mesh is written once per buffer, the following pairs without it",
           "[app][stage]") {
   const int lanes = GENERATE(1, 3);
   Rig rig;
@@ -440,7 +441,7 @@ TEST_CASE("Étage gpu : le maillage de RIFE écrit une fois par tampon, les pair
   rig.feed(1, 5);
   REQUIRE(rig.collect(13));
   rig.stage.reset();
-  INFO(lanes << " voie(s)");
+  INFO(lanes << " lane(s)");
   const std::vector<std::uintptr_t> full = rig.backend.targets("rife_input");
   const std::vector<std::uintptr_t> pairs = rig.backend.targets("rife_pair");
   const std::size_t copies = lanes > 1 ? 2 : 1;
@@ -451,7 +452,7 @@ TEST_CASE("Étage gpu : le maillage de RIFE écrit une fois par tampon, les pair
   CHECK(rig.backend.count("rife_time") == 4);  // the second instant of each pair
 }
 
-TEST_CASE("Étage gpu : RIFE mouvement fort, sans passe au milieu après la première paire, oublié à la coupe",
+TEST_CASE("gpu stage: strong RIFE motion, no middle pass after the first pair, forgotten at the cut",
           "[app][stage]") {
   Rig rig;
   rig.backend.motion_max(40.0F);  // beyond the one-pass threshold (3.75 px at 180 lines)
@@ -475,9 +476,9 @@ TEST_CASE("Étage gpu : RIFE mouvement fort, sans passe au milieu après la prem
   CHECK(rig.backend.count("warp_blend") == 2 * 5);
 }
 
-TEST_CASE("Étage gpu : mesures en avance quand la suivante attend déjà, scores_now sans elles",
+TEST_CASE("gpu stage: measurements ahead when the next frame is already waiting, scores_now without them",
           "[app][stage]") {
-  SECTION("backend avec scores_start : la paire est mesurée derrière l'image précédente") {
+  SECTION("backend with scores_start: the pair is measured behind the previous frame") {
     Rig rig;
     rig.start(rig.setup(true, Factor{.num = 2, .den = 1}, 2));
     // Two slots so that frames pile up behind the head: the next one waits.
@@ -488,7 +489,7 @@ TEST_CASE("Étage gpu : mesures en avance quand la suivante attend déjà, score
     CHECK(rig.backend.count("scores_take") > 0);
     CHECK(rig.backend.count("ingest 2") == 1);  // ingested once, ahead or in its turn
   }
-  SECTION("backend sans scores_start : scores_now à chaque paire") {
+  SECTION("backend without scores_start: scores_now at each pair") {
     Rig rig;
     rig.backend.offer_ahead(false);
     rig.start(rig.setup(true));
@@ -502,7 +503,7 @@ TEST_CASE("Étage gpu : mesures en avance quand la suivante attend déjà, score
   }
 }
 
-TEST_CASE("Étage gpu : facteur changé en direct, la grille repart de l'image suivante", "[app][stage]") {
+TEST_CASE("gpu stage: factor changed live, the grid restarts from the next frame", "[app][stage]") {
   Rig rig;
   rig.start(rig.setup(true));
   rig.feed(1, 2);
@@ -520,7 +521,7 @@ TEST_CASE("Étage gpu : facteur changé en direct, la grille repart de l'image s
   CHECK(rig.backend.count("engine rife") == 3);
 }
 
-TEST_CASE("Étage gpu : seek, les images de l'époque passée sont jetées, la nouvelle repart seule",
+TEST_CASE("gpu stage: seek, the past epoch's frames are thrown away, the new one restarts alone",
           "[app][stage]") {
   Rig rig;
   rig.start(rig.setup(true));
@@ -544,7 +545,7 @@ TEST_CASE("Étage gpu : seek, les images de l'époque passée sont jetées, la n
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("Étage gpu : en retard sur l'horloge maître, la paire sort sans interpolation", "[app][stage]") {
+TEST_CASE("gpu stage: late on the master clock, the pair comes out without interpolation", "[app][stage]") {
   Rig rig;
   test::FakeClock clock;
   clock.value =
@@ -567,7 +568,7 @@ TEST_CASE("Étage gpu : en retard sur l'horloge maître, la paire sort sans inte
   CHECK(rig.live->counts().pairs == 0);  // not measured: nothing to interpolate
 }
 
-TEST_CASE("Étage gpu : GPU débordé, le retard mesuré des images fait sauter toute la paire", "[app][stage]") {
+TEST_CASE("gpu stage: GPU overwhelmed, the frames' measured delay skips the whole pair", "[app][stage]") {
   Rig rig;
   test::FakeClock clock;
   // At 41 ms, one output period further (13.3 ms at ×3) only passes the first instant of pair (1, 2); the
@@ -591,7 +592,7 @@ TEST_CASE("Étage gpu : GPU débordé, le retard mesuré des images fait sauter 
   CHECK(rig.live->counts().late == 1);
 }
 
-TEST_CASE("Étage gpu : une image déjà passée, une plus récente derrière elle, est sautée sans calcul",
+TEST_CASE("gpu stage: an already past frame, with a more recent one behind it, is skipped without computing",
           "[app][stage]") {
   Rig rig;
   test::FakeClock clock;
@@ -623,7 +624,7 @@ TEST_CASE("Étage gpu : une image déjà passée, une plus récente derrière el
   CHECK(rig.reported().empty());
 }
 
-TEST_CASE("Étage gpu : horloge arrêtée ou sans horloge, rien n'est sauté", "[app][stage]") {
+TEST_CASE("gpu stage: clock stopped or without a clock, nothing is skipped", "[app][stage]") {
   Rig rig;
   test::FakeClock clock;
   clock.value =
@@ -640,7 +641,7 @@ TEST_CASE("Étage gpu : horloge arrêtée ou sans horloge, rien n'est sauté", "
   CHECK(rig.live->skipped() == 0);
 }
 
-TEST_CASE("Étage gpu : un instant en retard est sauté, les suivants de la paire sont faits", "[app][stage]") {
+TEST_CASE("gpu stage: a late instant is skipped, the pair's next ones are done", "[app][stage]") {
   Rig rig;
   test::FakeClock clock;
   // The clock stays at 41 ms (near-zero speed): ready one output period later (13.3 ms at ×3), instants
@@ -661,7 +662,8 @@ TEST_CASE("Étage gpu : un instant en retard est sauté, les suivants de la pair
   CHECK(rig.live->counts().interpolated == 2);
 }
 
-TEST_CASE("Étage gpu : une image refusée arrête la vidéo, les suivantes rendent leur place", "[app][stage]") {
+TEST_CASE("gpu stage: a refused frame stops the video, the following ones return their place",
+          "[app][stage]") {
   Rig rig;
   rig.backend.refuse_ingest(SourceId{3});
   rig.start(rig.setup(false));
@@ -677,7 +679,7 @@ TEST_CASE("Étage gpu : une image refusée arrête la vidéo, les suivantes rend
   const std::vector<Refusal> reported = rig.reported();
   REQUIRE(reported.size() == 1);
   CHECK(reported[0].key == kFatalStageKey);
-  CHECK(reported[0].detail.contains("image 3 refusée"));
+  CHECK(reported[0].detail.contains("frame 3 refused"));
 }
 
 }  // namespace kirari::app::play

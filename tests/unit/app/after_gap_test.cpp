@@ -44,14 +44,14 @@ struct Rig {
   }
   bool sought_exact() const {
     return std::ranges::any_of(
-        stages.log, [](const std::string& l) { return l.starts_with("seek ") && !l.ends_with("rapide"); });
+        stages.log, [](const std::string& l) { return l.starts_with("seek ") && !l.ends_with("fast"); });
   }
   bool toast() const { return controls.toast(screen.now_us).has_value(); }
 };
 
 }  // namespace
 
-TEST_CASE("C12-09 : veille annoncée, pause et réouverture de la chaîne, sans seek", "[app][sleep]") {
+TEST_CASE("C12-09: announced sleep, pause and reopening of the chain, without seek", "[app][sleep]") {
   Rig rig;
   bool announced = true;
   const AfterGap out =
@@ -64,7 +64,7 @@ TEST_CASE("C12-09 : veille annoncée, pause et réouverture de la chaîne, sans 
   CHECK(rig.toast());
 }
 
-TEST_CASE("C31-08 : veille vue au réveil seulement, pause et réouverture de la chaîne", "[app][sleep]") {
+TEST_CASE("C31-08: sleep seen only at wake-up, pause and reopening of the chain", "[app][sleep]") {
   Rig rig;
   bool announced = false;
   const AfterGap out = after_gap_seen(rig.session, rig.controls, kGapUs, true,
@@ -75,7 +75,7 @@ TEST_CASE("C31-08 : veille vue au réveil seulement, pause et réouverture de la
   CHECK(rig.toast());
 }
 
-TEST_CASE("C12-09 : gel de la boucle, recalage sans pause ni message", "[app][sleep]") {
+TEST_CASE("C12-09: loop freeze, resync without pause or message", "[app][sleep]") {
   Rig rig;
   bool announced = false;
   const AfterGap out =
@@ -86,7 +86,7 @@ TEST_CASE("C12-09 : gel de la boucle, recalage sans pause ni message", "[app][sl
   CHECK_FALSE(rig.toast());
 }
 
-TEST_CASE("C12-09 : GPU refusé au réveil, la chaîne se rouvre ; perdu, la relance", "[app][sleep]") {
+TEST_CASE("C12-09: GPU refused at wake-up, the chain reopens; lost, it restarts", "[app][sleep]") {
   {
     Rig rig;
     bool announced = false;

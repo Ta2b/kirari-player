@@ -14,7 +14,7 @@ std::string_view text_of(std::span<const std::byte> bytes) {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
-TEST_CASE("mov_text : le texte derrière sa longueur, sans les boîtes de style", "[app][subs]") {
+TEST_CASE("mov_text: the text behind its length, without the style boxes", "[app][subs]") {
   // "Salut" (5 bytes), then a "styl" style box the module does not read.
   constexpr std::array kPacket{std::byte{0},   std::byte{5},   std::byte{'S'}, std::byte{'a'},
                                std::byte{'l'}, std::byte{'u'}, std::byte{'t'}, std::byte{0},

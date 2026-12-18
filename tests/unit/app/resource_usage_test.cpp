@@ -5,8 +5,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("B33-05 : la dérive de la mémoire ou des descripteurs se signale au-delà de la moitié de plus",
-          "[resources]") {
+TEST_CASE("B33-05: drift of memory or descriptors is flagged beyond half again", "[resources]") {
   const ProcessResources first{.resident_bytes = 400ULL << 20U, .threads = 40, .handles = 100};
   CHECK(resource_drift(first, first).empty());
   CHECK(resource_drift(first, {.resident_bytes = 590ULL << 20U, .threads = 40, .handles = 149}).empty());

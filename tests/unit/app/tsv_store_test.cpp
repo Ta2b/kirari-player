@@ -36,7 +36,7 @@ struct Dir {
 
 }  // namespace
 
-TEST_CASE("Fichiers à tabulations : lignes sans leur fin, champs, texte libre et nombres", "[app][tsv]") {
+TEST_CASE("Tab-separated files: lines without their ending, fields, free text and numbers", "[app][tsv]") {
   using V = std::vector<std::string_view>;
   CHECK(tsv::lines("a\nb\r\n\nc") == V{"a", "b", "", "c"});
   CHECK(tsv::lines("a\n") == V{"a"});
@@ -58,7 +58,7 @@ TEST_CASE("Fichiers à tabulations : lignes sans leur fin, champs, texte libre e
   CHECK_FALSE(tsv::number("99999999999", small));
 }
 
-TEST_CASE("Fichiers à tabulations : un chemin tient sur un champ, absolu et sans . ni ..", "[app][tsv]") {
+TEST_CASE("Tab-separated files: a path fits in a field, absolute and without . or ..", "[app][tsv]") {
   const Dir dir("kirari-tsv-path");
   const auto field = tsv::path_field(dir.path / "a" / ".." / "." / "b.mkv");
   REQUIRE(field);
@@ -69,7 +69,7 @@ TEST_CASE("Fichiers à tabulations : un chemin tient sur un champ, absolu et san
 #endif
 }
 
-TEST_CASE("Fichiers à tabulations : absent, c'est vide ; illisible, c'est refusé", "[app][tsv]") {
+TEST_CASE("Tab-separated files: missing means empty; unreadable means refused", "[app][tsv]") {
   const Dir dir("kirari-tsv-read");
   const std::filesystem::path store = dir.path / "store.tsv";
   for (const auto why : {tsv::ReadFor::Lookup, tsv::ReadFor::Rewrite}) {
@@ -98,7 +98,7 @@ TEST_CASE("Fichiers à tabulations : absent, c'est vide ; illisible, c'est refus
   CHECK((*entries)[1] == std::pair{2, std::string("deux")});
 }
 
-TEST_CASE("Fichiers à tabulations : les entrées les plus récentes sont gardées", "[app][tsv]") {
+TEST_CASE("Tab-separated files: the most recent entries are kept", "[app][tsv]") {
   std::vector<int> entries{1, 2, 3, 4, 5};
   tsv::keep_last(entries, 3);
   CHECK(entries == std::vector<int>{3, 4, 5});
@@ -108,7 +108,7 @@ TEST_CASE("Fichiers à tabulations : les entrées les plus récentes sont gardé
 
 // A memory passed through an editor that writes "\r\n": each path ended with "\r" and no longer designated
 // its video.
-TEST_CASE("Fichiers à tabulations : une mémoire aux fins de ligne Windows se relit", "[app][tsv]") {
+TEST_CASE("Tab-separated files: a memory with Windows line endings reads back", "[app][tsv]") {
   const Dir dir("kirari-tsv-crlf");
   const std::filesystem::path video = dir.path / "Épisode 01.mkv";
   std::ofstream(video) << std::string(16, 'x');

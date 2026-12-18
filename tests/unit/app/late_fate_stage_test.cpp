@@ -77,8 +77,7 @@ Played play(bool late_fate, bool drba = false) {
 
 }  // namespace
 
-TEST_CASE("Étage gpu : Rapide garde le SPAN de B quand tous ses intermédiaires passent",
-          "[app][stage][free]") {
+TEST_CASE("gpu stage: Fast keeps B's SPAN when all its intermediates pass", "[app][stage][free]") {
   Rig rig;
   MovingClock clock;
   clock.value =
@@ -115,7 +114,7 @@ TEST_CASE("Étage gpu : Rapide garde le SPAN de B quand tous ses intermédiaires
   CHECK(rig.backend.count("engine span") == 3);
 }
 
-TEST_CASE("Étage gpu : Rapide, un instant passé pendant l'attente n'est ni calculé ni écrit",
+TEST_CASE("gpu stage: Fast, an instant that passed during the wait is neither computed nor written",
           "[app][stage][free]") {
   const Played late = play(true);
   CHECK(late.shape == std::vector<std::string>{"1"});
@@ -123,33 +122,33 @@ TEST_CASE("Étage gpu : Rapide, un instant passé pendant l'attente n'est ni cal
   CHECK(late.span == 1);  // source 2 late: without a warp after SPAN, nothing reads its SPAN
 }
 
-TEST_CASE("Étage gpu : Rapide, DistilDRBA ne calcule pas non plus un instant déjà passé (A09-07)",
+TEST_CASE("gpu stage: Fast, DistilDRBA does not compute an already past instant either (A09-07)",
           "[app][stage][free]") {
   const Played late = play(true, true);
   CHECK(late.shape == std::vector<std::string>{"1"});
   CHECK(late.drba == 0);
   const Played old = play(false, true);
-  INFO("forme " << old.shape.size() << ", passes " << old.drba);
+  INFO("shape " << old.shape.size() << ", passes " << old.drba);
   REQUIRE(old.shape.size() >= 2);
   CHECK(old.shape[1] == "1-2");
   CHECK(old.drba >= 1);
 }
 
-TEST_CASE("Étage gpu : Rapide sans late_fate, la paire sort quand même, en retard", "[app][stage][free]") {
+TEST_CASE("gpu stage: Fast without late_fate, the pair still comes out, late", "[app][stage][free]") {
   const Played old = play(false);
-  INFO("forme " << old.shape.size() << ", rife " << old.rife << ", span " << old.span);
+  INFO("shape " << old.shape.size() << ", rife " << old.rife << ", span " << old.span);
   REQUIRE(old.shape.size() >= 2);
   CHECK(old.shape.front() == "1");
   CHECK(old.shape[1] == "1-2");  // computed and written after its instant
   CHECK(old.rife >= 1);
 }
 
-TEST_CASE("Étage gpu : Rapide, le SPAN de B en avance ne force ni passe RIFE ni écriture tardive",
+TEST_CASE("gpu stage: Fast, B's SPAN ahead forces neither a RIFE pass nor a late write",
           "[app][stage][free]") {
   const bool ahead = GENERATE(false, true);
   const bool expired = GENERATE(false, true);
   const bool source_on_grid = GENERATE(false, true);
-  INFO("avance " << ahead << ", retard " << expired << ", source sur la grille " << source_on_grid);
+  INFO("lead " << ahead << ", delay " << expired << ", source on the grid " << source_on_grid);
   Rig rig;
   MovingClock clock;
   clock.value =
@@ -191,7 +190,7 @@ TEST_CASE("Étage gpu : Rapide, le SPAN de B en avance ne force ni passe RIFE ni
   if (!expired || source_on_grid) CHECK(rig.backend.count("engine span") == 2);
 }
 
-TEST_CASE("Étage gpu : Rapide, la copie d'une pose attend toujours le slot", "[app][stage][free]") {
+TEST_CASE("gpu stage: Fast, copying a pose always waits for the slot", "[app][stage][free]") {
   Rig rig;
   MovingClock clock;
   clock.value =

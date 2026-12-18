@@ -24,7 +24,7 @@ PlaySettings fast_settings() {
 
 }  // namespace
 
-TEST_CASE("Rapide : le warp et l'anneau suivent l'écran, pas le facteur demandé", "[app][chain]") {
+TEST_CASE("Fast: the warp and the ring follow the display, not the requested factor", "[app][chain]") {
   PlaySettings s = fast_settings();
   CHECK(top_factor(s, 165.0, 23.976) == 6);
   CHECK(ring_depth(s, factor_of(s), 165.0, 23.976) == 8U);
@@ -39,7 +39,7 @@ TEST_CASE("Rapide : le warp et l'anneau suivent l'écran, pas le facteur demand�
   CHECK(ring_depth(gmfss, Factor{}, 60.0, 23.976) == 4U);
 }
 
-TEST_CASE("GMFSS seul prend la taille de travail sans moteur RIFE", "[app][chain][gmfss]") {
+TEST_CASE("GMFSS alone takes the working size without a RIFE engine", "[app][chain][gmfss]") {
   ChainEngines chain;
   chain.gmfss_use = GmfssUse::Only;
   chain.rife_size = {.width = 960, .height = 540};  // a reduced variant set earlier
@@ -58,7 +58,7 @@ TEST_CASE("GMFSS seul prend la taille de travail sans moteur RIFE", "[app][chain
   CHECK(chain.motion_label(settings).find("×10") != std::string::npos);
 }
 
-TEST_CASE("RIFE CUDA direct a son libellé", "[app][chain][rife]") {
+TEST_CASE("direct CUDA RIFE has its label", "[app][chain][rife]") {
   ChainEngines chain;
   chain.rife_model = "rife425.onnx";
   chain.rife_motion = std::make_unique<test::FakeEngine>("rife", std::vector<std::string>{"input"},
@@ -71,7 +71,7 @@ TEST_CASE("RIFE CUDA direct a son libellé", "[app][chain][rife]") {
   CHECK(chain.motion_label(PlaySettings{}) != fused_label);
 }
 
-TEST_CASE("Interpolation : seulement aux cadences d'un anime", "[app][chain]") {
+TEST_CASE("Interpolation: only at anime frame rates", "[app][chain]") {
   for (const double fps : {23.976, 24.0, 25.0, 29.97, 30.0, 23.975, 29.971}) CHECK(anime_rate(fps));
   for (const double fps : {12.0, 15.0, 47.952, 48.0, 50.0, 59.94, 60.0, 120.0, 24.5})
     CHECK_FALSE(anime_rate(fps));
@@ -83,7 +83,7 @@ TEST_CASE("Interpolation : seulement aux cadences d'un anime", "[app][chain]") {
   CHECK_FALSE(motion_off_for_rate(s, 59.94));  // nothing asked, nothing cut
 }
 
-TEST_CASE("Rapide : jamais moins de 1, aucune interpolation sans facteur", "[app][chain]") {
+TEST_CASE("Fast: never less than 1, no interpolation without a factor", "[app][chain]") {
   PlaySettings s = fast_settings();
   CHECK(top_factor(s, 24.0, 23.976) == 1);
   s.rife_factor = 0;
@@ -113,7 +113,7 @@ PlaySettings manual(int factor) {
 
 }  // namespace
 
-TEST_CASE("A08-03 : ×2 ouvert, ×4 demande un autre anneau et un autre ordre du warp", "[app][chain]") {
+TEST_CASE("A08-03: ×2 open, ×4 requires another ring and another warp order", "[app][chain]") {
   const PlaySettings x2 = manual(2);
   const OpenedChain opened = opened_for(x2);
   CHECK(opened.shape == ChainShape{.ring = 4, .warp_after_span = false});
@@ -132,7 +132,7 @@ TEST_CASE("A08-03 : ×2 ouvert, ×4 demande un autre anneau et un autre ordre du
   CHECK(live_part(x2, x4, true).rife_factor == 4);
 }
 
-TEST_CASE("A08-03 : ×2 manuel ouvert, Auto à 165 Hz rouvre", "[app][chain]") {
+TEST_CASE("A08-03: manual ×2 open, Auto at 165 Hz reopens", "[app][chain]") {
   const PlaySettings x2 = manual(2);
   const OpenedChain opened = opened_for(x2);
   PlaySettings fast = x2;
@@ -150,7 +150,7 @@ TEST_CASE("A08-03 : ×2 manuel ouvert, Auto à 165 Hz rouvre", "[app][chain]") {
   CHECK(draft.volume == 0.5F);
 }
 
-TEST_CASE("A08-03 : ce qui tient dans la chaîne ouverte reste direct", "[app][chain]") {
+TEST_CASE("A08-03: what fits in the open chain stays direct", "[app][chain]") {
   // Opened at ×4: ring of 6, warp after SPAN. ×3 fits there; ×2 asks for the warp before SPAN (quality).
   const PlaySettings x4 = manual(4);
   const OpenedChain opened = opened_for(x4);
@@ -171,7 +171,7 @@ TEST_CASE("A08-03 : ce qui tient dans la chaîne ouverte reste direct", "[app][c
   CHECK(change_between(manual(4), manual(2), true, &bare).cost == ChangeCost::Live);
 }
 
-TEST_CASE("B22-03 : en Auto, l'ordre du warp ne suit ni la charge ni le plafond", "[app][chain]") {
+TEST_CASE("B22-03: in Auto, the warp order follows neither the load nor the ceiling", "[app][chain]") {
   // The cap (60 or the screen) changes the highest frame rate, not the warp order, which follows the screen.
   PlaySettings capped = manual(4);
   capped.rife_auto = true;
@@ -185,7 +185,7 @@ TEST_CASE("B22-03 : en Auto, l'ordre du warp ne suit ni la charge ni le plafond"
   CHECK(chain_shape(manual(4), opened_for(manual(4), 1080)).warp_after_span);
 }
 
-TEST_CASE("C32-01 : en Auto, l'ordre du warp suit le plus haut facteur de l'écran, comme à la main",
+TEST_CASE("C32-01: in Auto, the warp order follows the display's highest factor, as by hand",
           "[app][chain]") {
   // Fast at 165 Hz (×6 possible), 1080-line output: after SPAN, like ×3 chosen by hand; before, seven SPAN
   // passes per source instead of one.
@@ -205,7 +205,7 @@ TEST_CASE("C32-01 : en Auto, l'ordre du warp suit le plus haut facteur de l'écr
   CHECK(order_factor(fast, 0.0, 23.976) == 1);
 }
 
-TEST_CASE("B22-01 : interpolation coupée puis rallumée, le moteur chargé est comparé au choix",
+TEST_CASE("B22-01: interpolation turned off then on again, the loaded engine is compared with the choice",
           "[app][settings]") {
   PlaySettings run = manual(3);
   OpenedChain opened = opened_for(run);
@@ -233,7 +233,8 @@ TEST_CASE("B22-01 : interpolation coupée puis rallumée, le moteur chargé est 
   CHECK(change_between(live, on, true).cost == ChangeCost::Live);
 }
 
-TEST_CASE("A03-21 : un fusionné refusé se dit à l'écran avec son motif, rien sinon", "[app][chain]") {
+TEST_CASE("A03-21: a refused fused engine is shown on screen with its reason, nothing otherwise",
+          "[app][chain]") {
   OpenedChain opened = opened_for(manual(2));
   CHECK(fused_refusal_notice(opened).empty());
   opened.rife_fused_refused = RefusalCode::BuilderFailed;
@@ -249,7 +250,7 @@ TEST_CASE("A03-21 : un fusionné refusé se dit à l'écran avec son motif, rien
   CHECK_FALSE(visible_error(Refusal{RefusalCode::CacheIo, ""}).empty());
 }
 
-TEST_CASE("C45-01 : une précision réduite gardée se dit à l'écran, chiffrée ou non mesurée", "[app][chain]") {
+TEST_CASE("C45-01: a kept reduced precision is shown on screen, quantified or not measured", "[app][chain]") {
   CHECK(reduced_precision_notice("SPAN", gpu::PrecisionNotice{}).empty());
   const gpu::PrecisionNotice measured{
       .layers = 4, .loss_measured = true, .loss_db = 80.9F, .gain_measured = true, .gain_percent = 50.0F};
@@ -264,7 +265,7 @@ TEST_CASE("C45-01 : une précision réduite gardée se dit à l'écran, chiffré
   CHECK(blind != full);
 }
 
-TEST_CASE("B08-01 : Ctrl+I rallume l'interpolation au facteur que la séance avait, pas à ×3",
+TEST_CASE("B08-01: Ctrl+I turns interpolation back on at the factor the session had, not at ×3",
           "[app][chain]") {
   using Pair = std::pair<int, int>;
   // On: Ctrl+I cuts it, the denominator stays.
@@ -277,7 +278,7 @@ TEST_CASE("B08-01 : Ctrl+I rallume l'interpolation au facteur que la séance ava
   CHECK(toggled_interpolation(0, 1, Pair{0, 1}) == Pair{kDefaultRifeFactor, 1});
 }
 
-TEST_CASE("B39-02 : les faits de la lecture vont en tête du rapport, vidéo, écran, sortie, chaîne",
+TEST_CASE("B39-02: the playback facts go at the top of the report, video, display, output, chain",
           "[app][chain]") {
   const auto facts = playback_facts({.file = "ep01.mkv",
                                      .codec = "hevc",
@@ -302,7 +303,7 @@ TEST_CASE("B39-02 : les faits de la lecture vont en tête du rapport, vidéo, é
 }
 
 // The wiring of the trial options to the stage. "Off changes nothing", "on does what it says".
-TEST_CASE("ChainEngines::upscale câble le warp de Catmull-Rom et les options à l'essai", "[app][chain]") {
+TEST_CASE("ChainEngines::upscale wires the Catmull-Rom warp and the trial options", "[app][chain]") {
   const auto motion = [] {
     return std::make_unique<test::FakeEngine>("rife", std::vector<std::string>{"a"},
                                               std::vector<std::string>{"b"});
@@ -333,8 +334,7 @@ TEST_CASE("ChainEngines::upscale câble le warp de Catmull-Rom et les options à
 
 // In playback, the clock is present, which is what the stage receives; at export, without it, these decisions
 // switch off.
-TEST_CASE("ChainEngines::upscale en lecture : instants passés, images tenues et SPAN en avance",
-          "[app][chain]") {
+TEST_CASE("ChainEngines::upscale in playback: past instants, held frames and SPAN ahead", "[app][chain]") {
   const test::FakeClock clock;
   PlaySettings s;
   ChainEngines c;
@@ -349,7 +349,7 @@ TEST_CASE("ChainEngines::upscale en lecture : instants passés, images tenues et
   CHECK_FALSE(exporting.span_early);
 }
 
-TEST_CASE("ChainEngines::upscale : warp après SPAN au-dessus de 1080 lignes, mouvement d'ensemble avec RIFE",
+TEST_CASE("ChainEngines::upscale: warp after SPAN above 1080 lines, overall motion with RIFE",
           "[app][chain]") {
   PlaySettings s;
   ChainEngines plain;
@@ -369,7 +369,7 @@ TEST_CASE("ChainEngines::upscale : warp après SPAN au-dessus de 1080 lignes, mo
 }
 
 // A single path except GMFSS alone, whatever the options say; the tile check passes.
-TEST_CASE("Options d'essai : une voie par défaut, le contrôle des tuiles passé à l'étage", "[app][chain]") {
+TEST_CASE("Trial options: one lane by default, the tile control passed to the stage", "[app][chain]") {
   PlayOptions o;
   ChainEngines c;
   take_trials(c, o);

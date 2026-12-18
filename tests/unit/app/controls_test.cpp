@@ -18,7 +18,7 @@ using Catch::Matchers::WithinAbs;
 constexpr std::int64_t kMs = 1'000;
 constexpr std::int64_t kS = 1'000'000;
 
-TEST_CASE("Le temps s'affiche comme dans un lecteur", "[app][controls]") {
+TEST_CASE("The time shows as in a player", "[app][controls]") {
   CHECK(format_clock(0, 24 * 60 * kS) == "0:00");
   CHECK(format_clock(65 * kS + 900 * kMs, 24 * 60 * kS) == "1:05");
   CHECK(format_clock(23 * 60 * kS + 59 * kS, 24 * 60 * kS) == "23:59");
@@ -29,7 +29,7 @@ TEST_CASE("Le temps s'affiche comme dans un lecteur", "[app][controls]") {
 }
 
 // A case name does not start with "--": CTest passes it to Catch2, which would read it as an option.
-TEST_CASE("Pause à --pause-at : la première image source à l'instant demandé, pas un instant interpolé",
+TEST_CASE("Pause at --pause-at: the first source frame at the requested instant, not an interpolated instant",
           "[app][controls]") {
   ControlsView view{.position_us = 980 * kS + 20 * kMs, .on_source = false};
   CHECK_FALSE(pause_reached(view, 980 * kS));  // interpolated: playback goes on
@@ -41,13 +41,13 @@ TEST_CASE("Pause à --pause-at : la première image source à l'instant demandé
   CHECK_FALSE(pause_reached(ControlsView{.on_source = true}, 0));  // unknown position
 }
 
-TEST_CASE("Les sous-titres du bas montent au-dessus de la barre visible", "[app][controls]") {
+TEST_CASE("Bottom subtitles rise above the visible bar", "[app][controls]") {
   CHECK(subtitle_lift(1400.0F, 1440.0F, 190.0F) == 150.0F);
   CHECK(subtitle_lift(1200.0F, 1440.0F, 190.0F) == 0.0F);  // already above
   CHECK(subtitle_lift(1400.0F, 1440.0F, 0.0F) == 0.0F);    // bar hidden
 }
 
-TEST_CASE("Fraction de la barre et temps se répondent, bornés", "[app][controls]") {
+TEST_CASE("Bar fraction and time answer each other, bounded", "[app][controls]") {
   CHECK(fraction_of(30 * kS, 120 * kS) == 0.25);
   CHECK(fraction_of(200 * kS, 120 * kS) == 1.0);
   CHECK(fraction_of(kNoPts, 120 * kS) == 0.0);
@@ -60,7 +60,7 @@ TEST_CASE("Fraction de la barre et temps se répondent, bornés", "[app][control
 
 // Real player under UBSan: on moving to the next episode, the fading card computed duration − kNoPts (UBSan:
 // "signed integer overflow: 2652000 - -9223372036854775808").
-TEST_CASE("Le temps restant est inconnu tant que la position l'est, jamais négatif", "[app][controls]") {
+TEST_CASE("The remaining time is unknown as long as the position is, never negative", "[app][controls]") {
   CHECK(remaining_us(30 * kS, 120 * kS) == 90 * kS);
   CHECK(remaining_us(kNoPts, 120 * kS) == kNoPts);
   CHECK(format_clock(remaining_us(kNoPts, 120 * kS), 120 * kS) == "--:--");
@@ -69,7 +69,7 @@ TEST_CASE("Le temps restant est inconnu tant que la position l'est, jamais néga
   CHECK(remaining_us(10 * kS, 0) == 0);                // unknown duration
 }
 
-TEST_CASE("La barre paraît au mouvement de la souris et s'efface après l'inactivité", "[app][controls]") {
+TEST_CASE("The bar appears when the mouse moves and fades after inactivity", "[app][controls]") {
   Controls controls;
   CHECK(controls.opacity(0, false) == 0.0F);  // never shown
   controls.activity(10 * kS);
@@ -83,7 +83,7 @@ TEST_CASE("La barre paraît au mouvement de la souris et s'efface après l'inact
   CHECK_FALSE(controls.cursor_hidden(10 * kS + kHideAfterUs, false));
 }
 
-TEST_CASE("Un mouvement pendant l'affichage prolonge la barre sans refaire le fondu", "[app][controls]") {
+TEST_CASE("A movement while shown extends the bar without redoing the fade", "[app][controls]") {
   Controls controls;
   controls.activity(0);
   controls.activity(kS);
@@ -92,7 +92,7 @@ TEST_CASE("Un mouvement pendant l'affichage prolonge la barre sans refaire le fo
   CHECK(controls.opacity(kS + kHideAfterUs + kFadeUs, false) == 0.0F);
 }
 
-TEST_CASE("OLED : en pause, la barre s'efface après 20 s sans activité, sauf sur un menu",
+TEST_CASE("OLED: while paused, the bar fades after 20 s without activity, except over a menu",
           "[app][controls]") {
   Controls controls;
   controls.set_oled_care(true);
@@ -110,7 +110,7 @@ TEST_CASE("OLED : en pause, la barre s'efface après 20 s sans activité, sauf s
   CHECK(controls.opacity(30 * kS + kPausedHideUs + kFadeUs, true) == 1.0F);
 }
 
-TEST_CASE("La barre reste en pause, sur un menu ou pendant un glissement", "[app][controls]") {
+TEST_CASE("The bar stays while paused, over a menu or during a drag", "[app][controls]") {
   Controls controls;
   controls.activity(0);
   const std::int64_t later = kHideAfterUs + 10 * kS;
@@ -125,7 +125,7 @@ TEST_CASE("La barre reste en pause, sur un menu ou pendant un glissement", "[app
   CHECK(controls.opacity(later, false) == 0.0F);
 }
 
-TEST_CASE("La souris qui quitte la fenêtre efface la barre sans attendre", "[app][controls]") {
+TEST_CASE("The mouse leaving the window clears the bar without waiting", "[app][controls]") {
   Controls controls;
   controls.activity(0);
   controls.pointer_left(kS);
@@ -136,7 +136,7 @@ TEST_CASE("La souris qui quitte la fenêtre efface la barre sans attendre", "[ap
   CHECK(controls.opacity(2 * kS + kFadeUs, false) == 1.0F);
 }
 
-TEST_CASE("Glisser sur la barre fait des seeks rapides espacés, le lâcher un seek exact", "[app][controls]") {
+TEST_CASE("Dragging on the bar makes spaced fast seeks, releasing an exact seek", "[app][controls]") {
   Controls controls;
   const std::int64_t duration = 100 * kS;
   controls.press(0.25);
@@ -161,13 +161,13 @@ TEST_CASE("Glisser sur la barre fait des seeks rapides espacés, le lâcher un s
   CHECK_FALSE(controls.drag_fraction());
 }
 
-TEST_CASE("Sans durée connue, la barre ne seek pas en glissant", "[app][controls]") {
+TEST_CASE("Without a known duration, the bar does not seek while dragging", "[app][controls]") {
   Controls controls;
   CHECK_FALSE(controls.drag_to(0.5, 0, 0));
   CHECK(controls.release(0.5, 0).target_us == 0);
 }
 
-TEST_CASE("Volume : bornes, pas réguliers, muet", "[app][controls]") {
+TEST_CASE("Volume: bounds, regular steps, mute", "[app][controls]") {
   Controls controls;
   CHECK(controls.volume() == 1.0F);
   CHECK(controls.set_volume(3.0F).gain == kMaxVolume);
@@ -185,14 +185,14 @@ TEST_CASE("Volume : bornes, pas réguliers, muet", "[app][controls]") {
   CHECK_FALSE(controls.muted());
 }
 
-TEST_CASE("Clic sur l'image : pause tout de suite, le double clic l'annule et passe en plein écran (P3.77)",
+TEST_CASE("Click on the frame: pause at once, the double click cancels it and goes full screen (P3.77)",
           "[app][controls]") {
   CHECK(Controls::click(1) == Controls::VideoClick::TogglePause);
   CHECK(Controls::click(2) == Controls::VideoClick::Fullscreen);
   CHECK_FALSE(Controls::click(3));
 }
 
-TEST_CASE("Message bref : visible puis effacé en fondu", "[app][controls]") {
+TEST_CASE("Brief message: visible then faded out", "[app][controls]") {
   Controls controls;
   CHECK_FALSE(controls.toast(0));
   controls.notify(i18n::Translated::data("Volume 80 %"), kS);
@@ -203,7 +203,7 @@ TEST_CASE("Message bref : visible puis effacé en fondu", "[app][controls]") {
   CHECK_FALSE(controls.toast(kS + kToastUs));
 }
 
-TEST_CASE("Avis à lire : mis à la suite, jamais remplacés par le suivant (A24-01)", "[app][controls]") {
+TEST_CASE("Notices to read: queued, never replaced by the next one (A24-01)", "[app][controls]") {
   Controls controls;
   controls.warn(i18n::Translated::data("DistilDRBA unavailable: using RIFE"), kS);
   controls.warn(i18n::Translated::data("Instant mode: too many frames lost, back to Stable"), kS + 100'000);
@@ -221,7 +221,7 @@ TEST_CASE("Avis à lire : mis à la suite, jamais remplacés par le suivant (A24
   CHECK_FALSE(again.toast(kS + 2 * kNoticeUs + 1));
 }
 
-TEST_CASE("Un message bref passe devant un avis, qui reprend ensuite", "[app][controls]") {
+TEST_CASE("A brief message goes in front of a notice, which resumes afterwards", "[app][controls]") {
   Controls controls;
   controls.warn(i18n::Translated::data("Quality lost"), kS);
   controls.notify(i18n::Translated::data("Volume 80 %"), kS + 1'000'000);
@@ -231,7 +231,7 @@ TEST_CASE("Un message bref passe devant un avis, qui reprend ensuite", "[app][co
   CHECK(*controls.toast(after + 1) == "Quality lost");
 }
 
-TEST_CASE("L'interface se recompose seulement quand elle change", "[app][controls]") {
+TEST_CASE("The interface is recomposed only when it changes", "[app][controls]") {
   Controls controls;
   ControlsView view{.position_us = 10 * kS, .duration_us = 100 * kS};
   CHECK_FALSE(controls.needs_frame(0, view, false));  // nothing visible, nothing drawn
@@ -270,7 +270,7 @@ TEST_CASE("L'interface se recompose seulement quand elle change", "[app][control
   CHECK_FALSE(controls.needs_frame(gone + kS, view, false));
 }
 
-TEST_CASE("Un menu ouvert au clavier, barre effacée, redessine l'interface", "[app][controls]") {
+TEST_CASE("A menu opened from the keyboard, bar cleared, redraws the interface", "[app][controls]") {
   Controls controls;
   const ControlsView view{.position_us = 10 * kS, .duration_us = 100 * kS};
   // A key alone does not make the bar appear: with nothing visible, no frame.
@@ -283,7 +283,7 @@ TEST_CASE("Un menu ouvert au clavier, barre effacée, redessine l'interface", "[
 }
 
 }  // namespace
-TEST_CASE("C24-03 : un panneau séparé du dialogue ne monte pas avec lui", "[app][controls]") {
+TEST_CASE("C24-03: a sign separate from the dialogue does not rise with it", "[app][controls]") {
   constexpr float kHeight = 1000.0F;
   const std::vector<std::pair<float, float>> spans{
       {900.0F, 940.0F},  // last line of the dialogue
@@ -302,7 +302,7 @@ TEST_CASE("C24-03 : un panneau séparé du dialogue ne monte pas avec lui", "[ap
 
 }  // namespace kirari::app::play
 
-TEST_CASE("flèche maintenue : seeks sur point clé, puis exact au relâchement (P3.43)", "[app][controls]") {
+TEST_CASE("held arrow: keyframe seeks, then exact on release (P3.43)", "[app][controls]") {
   using namespace kirari::app::play;
   const kirari::core::KeyMap keys = kirari::core::KeyMap::defaults();
   SDL_Event down{};
@@ -331,7 +331,7 @@ TEST_CASE("flèche maintenue : seeks sur point clé, puis exact au relâchement 
   CHECK_FALSE(input_of(up, keys));  // a release without a repeat says nothing
 }
 
-TEST_CASE("Lecture ⇄ pause : l'icône part de l'ancienne forme, sans aller-retour", "[app][controls]") {
+TEST_CASE("Play ⇄ pause: the icon starts from the old shape, without a round trip", "[app][controls]") {
   using namespace kirari::app::play;
   set_reduced_motion(false);
   Controls controls;

@@ -42,7 +42,7 @@ TrackInfo font_track(const char* name, int size) {
 
 }  // namespace
 
-TEST_CASE("Polices jointes : dans l'ordre du fichier jusqu'au plafond total (A17-09)", "[subtitles]") {
+TEST_CASE("Attached fonts: in file order up to the total ceiling (A17-09)", "[subtitles]") {
   const std::shared_ptr<const CodecParameters> data = font_of(4);
   std::vector<TrackInfo> tracks;
   for (const char* name : {"a.ttf", "b.ttf", "c.ttf"}) {
@@ -63,7 +63,7 @@ TEST_CASE("Polices jointes : dans l'ordre du fichier jusqu'au plafond total (A17
 }
 
 // A font too big for the remaining room is skipped, the next smaller one still goes in.
-TEST_CASE("Polices jointes : une police trop grosse n'écarte pas les suivantes", "[subtitles]") {
+TEST_CASE("Attached fonts: an oversized font does not discard the following ones", "[subtitles]") {
   const std::vector<TrackInfo> tracks{font_track("a.ttf", 4), font_track("grosse.ttf", 8),
                                       font_track("petite.ttf", 2)};
   const auto capped = attached_fonts(tracks, 10);

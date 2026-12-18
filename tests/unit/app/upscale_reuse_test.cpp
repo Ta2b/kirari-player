@@ -15,7 +15,7 @@ namespace kirari::app::play {
 
 using namespace upscale_test;
 
-TEST_CASE("Reprise de SPAN : la règle contre l'ancre, et l'étage en SPAN seul", "[app][stage]") {
+TEST_CASE("SPAN reuse: the rule against the anchor, and the stage with SPAN alone", "[app][stage]") {
   const AnchorGap still{.worst_block = 10};  // sous 0,70 niveau
   const AnchorGap moved{.worst_block = 1000};
   const ReuseFacts base{.same_epoch = true, .has_output = true, .pair_held = true};

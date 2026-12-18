@@ -37,7 +37,7 @@ int frames_in_a_minute(std::initializer_list<std::int64_t> events, bool busy) {
 
 }  // namespace
 
-TEST_CASE("Accueil : au repos, une image toutes les 100 ms au lieu de 16 (A24-17)", "[app][home]") {
+TEST_CASE("Home: at rest, one frame every 100 ms instead of 16 (A24-17)", "[app][home]") {
   // Before: 3,750 frames per minute, whatever happens (60,000 / 16). After: two seconds at full pace, then
   // ten frames per second.
   CHECK(frames_in_a_minute({}, false) == 125 + 580);
@@ -45,7 +45,7 @@ TEST_CASE("Accueil : au repos, une image toutes les 100 ms au lieu de 16 (A24-17
   CHECK(frames_in_a_minute({}, true) == 3'750);
 }
 
-TEST_CASE("Accueil : un événement rend le rythme plein aussitôt", "[app][home]") {
+TEST_CASE("Home: an event restores the full pace at once", "[app][home]") {
   CHECK(home_wait_ms(10'000'000, 0, false) == kHomeIdleMs);
   CHECK(home_wait_ms(10'000'000, 9'999'000, false) == kHomeFrameMs);
   CHECK(home_wait_ms(10'000'000, 8'000'000, false) == kHomeIdleMs);
@@ -56,7 +56,7 @@ TEST_CASE("Accueil : un événement rend le rythme plein aussitôt", "[app][home
   CHECK(moved < 705 + 130);
 }
 
-TEST_CASE("Accueil : un fichier glissé se trie par son extension, sans lire le disque (A24-15)",
+TEST_CASE("Home: a dropped file is sorted by its extension, without reading the disk (A24-15)",
           "[app][home]") {
   CHECK(drop_kind("/nulle/part/Épisode 01.MKV") == DropKind::Video);
   CHECK(drop_kind("episode.mp4") == DropKind::Video);
@@ -72,7 +72,7 @@ TEST_CASE("Accueil : un fichier glissé se trie par son extension, sans lire le 
 }
 
 TEST_CASE(
-    "Attente : une vidéo reçue pendant l'assistant, l'installation ou la calibration n'est pas perdue "
+    "Waiting: a video received during the wizard, the installation or the calibration is not lost "
     "(B29-04)",
     "[app][home]") {
   REQUIRE(SDL_Init(SDL_INIT_EVENTS));

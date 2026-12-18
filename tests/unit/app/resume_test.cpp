@@ -45,7 +45,7 @@ struct Place {
 
 }  // namespace
 
-TEST_CASE("reprise : la position retenue est rendue", "[app][resume]") {
+TEST_CASE("resume: the kept position is returned", "[app][resume]") {
   const Place place("kept");
   const auto a = place.video("a.mkv");
   CHECK_FALSE(resume_position(place.store, a));
@@ -57,7 +57,7 @@ TEST_CASE("reprise : la position retenue est rendue", "[app][resume]") {
   CHECK(resume_position(place.store, a) == 9 * kMinute);
 }
 
-TEST_CASE("reprise : oubliée près du début et vers la fin", "[app][resume]") {
+TEST_CASE("resume: forgotten near the start and toward the end", "[app][resume]") {
   const Place place("ends");
   const auto a = place.video("a.mkv");
   REQUIRE(remember_position(place.store, a, 7 * kMinute, kEpisode));
@@ -71,7 +71,7 @@ TEST_CASE("reprise : oubliée près du début et vers la fin", "[app][resume]") 
   CHECK(resume_position(place.store, a) == 50 * kMinute);
 }
 
-TEST_CASE("reprise : une vidéo déplacée se retrouve à son nom et sa taille (P3.83)", "[app][resume]") {
+TEST_CASE("resume: a moved video is found by its name and size (P3.83)", "[app][resume]") {
   const Place place("moved");
   const auto a = place.video("a.mkv");
   REQUIRE(remember_position(place.store, a, 7 * kMinute, kEpisode));
@@ -80,7 +80,7 @@ TEST_CASE("reprise : une vidéo déplacée se retrouve à son nom et sa taille (
   CHECK(resume_position(place.store, place.dir / "range" / "a.mkv") == 7 * kMinute);
 }
 
-TEST_CASE("reprise : une vidéo remplacée repart du début", "[app][resume]") {
+TEST_CASE("resume: a replaced video starts from the beginning", "[app][resume]") {
   const Place place("replaced");
   const auto a = place.video("a.mkv", 16);
   REQUIRE(remember_position(place.store, a, 7 * kMinute, kEpisode));
@@ -88,7 +88,7 @@ TEST_CASE("reprise : une vidéo remplacée repart du début", "[app][resume]") {
   CHECK_FALSE(resume_position(place.store, a));
 }
 
-TEST_CASE("reprise : plusieurs vidéos, lignes abîmées ignorées", "[app][resume]") {
+TEST_CASE("resume: several videos, damaged lines ignored", "[app][resume]") {
   const Place place("many");
   const auto a = place.video("a.mkv");
   const auto b = place.video("b.mkv");
@@ -102,7 +102,7 @@ TEST_CASE("reprise : plusieurs vidéos, lignes abîmées ignorées", "[app][resu
   CHECK(resume_position(place.store, b) == 5 * kMinute);
 }
 
-TEST_CASE("reprise : un nom non ASCII se retient et se retrouve (A13-11, A13-13)", "[app][resume]") {
+TEST_CASE("resume: a non-ASCII name is kept and found (A13-11, A13-13)", "[app][resume]") {
   const Place place("utf8");
   const auto a = place.video("進撃の巨人 01.mkv");
   const auto b = place.video("Épisode 02.mkv");
@@ -112,7 +112,7 @@ TEST_CASE("reprise : un nom non ASCII se retient et se retrouve (A13-11, A13-13)
   CHECK(resume_position(place.store, b) == 8 * kMinute);
 }
 
-TEST_CASE("reprise : au-delà de 500 vidéos, la plus ancienne est oubliée (A13-13)", "[app][resume]") {
+TEST_CASE("resume: beyond 500 videos, the oldest is forgotten (A13-13)", "[app][resume]") {
   const Place place("bound");
   const auto first = place.video("first.mkv");
   REQUIRE(remember_position(place.store, first, 7 * kMinute, kEpisode));
@@ -128,8 +128,7 @@ TEST_CASE("reprise : au-delà de 500 vidéos, la plus ancienne est oubliée (A13
   CHECK(lines == kResumeEntries);
 }
 
-TEST_CASE("reprise : deux lecteurs qui écrivent ensemble gardent chacun leur vidéo (A13-10)",
-          "[app][resume]") {
+TEST_CASE("resume: two players writing together each keep their video (A13-10)", "[app][resume]") {
   const Place place("writers");
   std::vector<std::filesystem::path> videos;
   for (int i = 0; i < 8; ++i) videos.push_back(place.video("w" + std::to_string(i) + ".mkv"));
@@ -149,7 +148,7 @@ TEST_CASE("reprise : deux lecteurs qui écrivent ensemble gardent chacun leur vi
   for (const auto& video : videos) CHECK(resume_position(place.store, video) == 26 * kMinute);
 }
 
-TEST_CASE("reprise : un verrou tenu par un autre lecteur fait refuser sans écrire à l'aveugle (A13-10)",
+TEST_CASE("resume: a lock held by another player makes it refuse without writing blindly (A13-10)",
           "[app][resume]") {
   const Place place("held");
   const auto first = place.video("h0.mkv");
@@ -172,7 +171,7 @@ TEST_CASE("reprise : un verrou tenu par un autre lecteur fait refuser sans écri
   CHECK(resume_position(place.store, second) == 9 * kMinute);
 }
 
-TEST_CASE("reprise : la liste de l'accueil, la plus récente d'abord, avec sa durée", "[app][resume]") {
+TEST_CASE("resume: the home list, most recent first, with its duration", "[app][resume]") {
   const Place place("recent");
   const auto a = place.video("a.mkv");
   const auto b = place.video("b.mkv", 32);
@@ -194,7 +193,7 @@ TEST_CASE("reprise : la liste de l'accueil, la plus récente d'abord, avec sa du
   CHECK(recent_videos(place.store, 10).empty());
 }
 
-TEST_CASE("reprise : une ligne d'avant la durée se relit", "[app][resume]") {
+TEST_CASE("resume: a line from before the duration reads back", "[app][resume]") {
   const Place place("before_duration");
   const auto a = place.video("a.mkv");
   const std::string line =

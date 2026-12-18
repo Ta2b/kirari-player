@@ -44,7 +44,7 @@ Run play(const fs::path& file, const fs::path& dir, std::vector<std::string> ext
 
 // Acceptance scenario: a file cut at half length plays as far as it goes, then the player stops cleanly; an
 // unreadable file does not close the window silently, the home screen says why.
-TEST_CASE("Bout en bout : fichier tronqué lu jusqu'à sa fin, fichier illisible refusé avec un message",
+TEST_CASE("End to end: truncated file played to its end, unreadable file refused with a message",
           "[.e2e][app]") {
   const auto clip =
       kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-tronque-source.mkv",
@@ -78,7 +78,7 @@ TEST_CASE("Bout en bout : fichier tronqué lu jusqu'à sa fin, fichier illisible
 }
 
 // Acceptance scenario: a source of odd size (853×480, common anamorphic SD) plays.
-TEST_CASE("Bout en bout : une source 853×480 se lit", "[.e2e][app]") {
+TEST_CASE("End to end: an 853×480 source plays", "[.e2e][app]") {
   const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-853x480.mkv",
                                                                                   .width = 853,
                                                                                   .height = 480,
@@ -98,7 +98,7 @@ TEST_CASE("Bout en bout : une source 853×480 se lit", "[.e2e][app]") {
 
 // One key, one action (in 0.10.0 the action queue was no longer emptied, and every loop round replayed the
 // pause).
-TEST_CASE("Bout en bout : une pause demandée une fois s'applique une fois", "[.e2e][app]") {
+TEST_CASE("End to end: a pause requested once applies once", "[.e2e][app]") {
   const auto clip = kirari::media::test::write_clip(kirari::media::test::ClipSpec{.name = "e2e-pause.mkv",
                                                                                   .width = 320,
                                                                                   .height = 180,
@@ -118,8 +118,7 @@ TEST_CASE("Bout en bout : une pause demandée une fois s'applique une fois", "[.
   CHECK(pauses == 1);
 }
 
-TEST_CASE("Bout en bout : le lecteur joue un clip de 2 s, image juste, images sautées comptées",
-          "[.e2e][app]") {
+TEST_CASE("End to end: the player plays a 2 s clip, correct frame, skipped frames counted", "[.e2e][app]") {
   const fs::path player(KIRARI_PLAYER_EXE);
   REQUIRE(fs::is_regular_file(player));
   // A single bright shot (luma 200 out of 255, limited range), 2 s at 25 frames per second.
@@ -205,7 +204,8 @@ std::optional<fs::path> wizard_clip(const std::string& name) {
 
 // run_engine_screen end to end, keyboard only. "q" no longer closes the player there, Enter means "Next", Tab
 // leads to "Apply and start"; the choices are written and playback follows.
-TEST_CASE("Bout en bout : l'assistant se parcourt au clavier, « q » ne le ferme pas", "[.e2e][app]") {
+TEST_CASE("End to end: the wizard is walked through with the keyboard, \"q\" does not close it",
+          "[.e2e][app]") {
   const auto clip = wizard_clip("e2e-assistant.mkv");
   REQUIRE(clip);
   const fs::path dir = first_launch_dir("kirari-e2e-assistant");

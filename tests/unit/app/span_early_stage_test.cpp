@@ -63,10 +63,10 @@ class LaneGrader final : public SourceGrader {
 
 }  // namespace
 
-TEST_CASE("Étage gpu : SPAN de b en avance, sous DistilDRBA SPAN de b passe avant TemporalFix de la suivante",
+TEST_CASE("gpu stage: b's SPAN ahead, under DistilDRBA b's SPAN goes before the next one's TemporalFix",
           "[app][stage][temporal]") {
   const bool early = GENERATE(false, true);
-  INFO("SPAN de b à l'arrivée de la paire : " << early);
+  INFO("b's SPAN when the pair arrives: " << early);
   Rig rig;
   test::FakeEngine fix = temporal_engine();
   test::FakeEngine encoder = temporal_encoder();
@@ -95,10 +95,10 @@ TEST_CASE("Étage gpu : SPAN de b en avance, sous DistilDRBA SPAN de b passe ava
   CHECK((span_b < window_c) == early);
 }
 
-TEST_CASE("Étage gpu : SPAN de b en avance, RIFE et TemporalFix différé, mêmes images et mêmes grades",
+TEST_CASE("gpu stage: b's SPAN ahead, RIFE and deferred TemporalFix, same frames and same grades",
           "[app][stage][temporal]") {
   const bool early = GENERATE(false, true);
-  INFO("SPAN de b à l'arrivée de la paire : " << early);
+  INFO("b's SPAN when the pair arrives: " << early);
   Rig rig;
   test::FakeEngine fix = temporal_engine();
   test::FakeEngine encoder = temporal_encoder();
@@ -124,11 +124,10 @@ TEST_CASE("Étage gpu : SPAN de b en avance, RIFE et TemporalFix différé, mêm
   CHECK(rank_of(log, "temporalfix 2,") < rank_of(log, "engine span", 2));
 }
 
-TEST_CASE("Étage gpu : SPAN de b en avance, le grade avant le warp part sur la voie du warp",
-          "[app][stage]") {
+TEST_CASE("gpu stage: b's SPAN ahead, the grade before the warp goes on the warp's lane", "[app][stage]") {
   const bool early = GENERATE(false, true);
   const bool one_lane = GENERATE(false, true);
-  INFO("SPAN de b à l'arrivée de la paire : " << early << ", une voie : " << one_lane);
+  INFO("b's SPAN when the pair arrives: " << early << ", one lane: " << one_lane);
   Rig rig;
   rig.backend.offer_lanes(3);
   auto grader = std::make_shared<LaneGrader>(rig.backend);

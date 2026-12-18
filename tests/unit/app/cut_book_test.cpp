@@ -21,7 +21,7 @@ Shot shot(std::int64_t start_ms, std::int64_t end_ms, bool cut_before = true) {
 
 }  // namespace
 
-TEST_CASE("coupes : même plan, plan suivant, hors chronologie", "[app][shots]") {
+TEST_CASE("cuts: same shot, next shot, outside the timeline", "[app][shots]") {
   // Two shots analysed since a seek (the first without a known cut), a gap, then a shot further on.
   const std::vector<Shot> shots{shot(1000, 2000, false), shot(2000, 3000), shot(5000, 6000)};
   CHECK(known_cut(shots, 1100'000, 1141'000) == false);
@@ -32,12 +32,12 @@ TEST_CASE("coupes : même plan, plan suivant, hors chronologie", "[app][shots]")
   CHECK_FALSE(known_cut(shots, 2020'000, 2020'000));  // not a pair
 }
 
-TEST_CASE("coupes : un départ d'analyse n'est pas une coupe connue", "[app][shots]") {
+TEST_CASE("cuts: an analysis start is not a known cut", "[app][shots]") {
   const std::vector<Shot> shots{shot(0, 1000), shot(1000, 2000, false)};
   CHECK_FALSE(known_cut(shots, 980'000, 1020'000));
 }
 
-TEST_CASE("coupes : le livre vide ne dit rien, rempli il répond", "[app][shots]") {
+TEST_CASE("cuts: the empty book says nothing, filled it answers", "[app][shots]") {
   CutBook book;
   CHECK_FALSE(book.active());
   CHECK_FALSE(book.cut_between(0, 40'000));

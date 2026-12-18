@@ -23,7 +23,7 @@ bool skipped(const std::vector<Input>& actions) {
   return actions.size() == 1 && std::holds_alternative<SkipCredits>(actions[0]);
 }
 
-TEST_CASE("Skip : seul au début du générique, puis avec la barre seulement", "[app][skip_offer]") {
+TEST_CASE("Skip: alone at the start of the credits, then with the bar only", "[app][skip_offer]") {
   SkipOffer offer;
   std::vector<Input> actions;
   const SkipChoice choice{.button = true};
@@ -40,7 +40,7 @@ TEST_CASE("Skip : seul au début du générique, puis avec la barre seulement", 
   CHECK(offer.countdown() < 0.0F);
 }
 
-TEST_CASE("Skip automatique : le délai compte la lecture, pas l'horloge", "[app][skip_offer]") {
+TEST_CASE("Automatic skip: the delay counts playback, not the clock", "[app][skip_offer]") {
   SkipOffer offer;
   std::vector<Input> actions;
   const SkipChoice choice{.button = false, .automatic = true, .delay_s = 3};
@@ -68,7 +68,7 @@ TEST_CASE("Skip automatique : le délai compte la lecture, pas l'horloge", "[app
   CHECK(skipped(actions));
 }
 
-TEST_CASE("Skip automatique : 0 s passe aussitôt, Échap annule", "[app][skip_offer]") {
+TEST_CASE("Automatic skip: 0 s skips at once, Escape cancels", "[app][skip_offer]") {
   SkipOffer now;
   std::vector<Input> actions;
   now.follow(0, at(10'000'000), {.automatic = true, .delay_s = 0}, false, actions);

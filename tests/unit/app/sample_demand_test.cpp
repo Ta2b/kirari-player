@@ -25,7 +25,7 @@ bool eventually(Condition&& condition) {
 
 }  // namespace
 
-TEST_CASE("Relevé à la demande : il tourne tant qu'on le lit, dort ensuite, repart à la lecture (A24-22)",
+TEST_CASE("On-demand sampling: it runs while it is read, sleeps afterwards, restarts on reading (A24-22)",
           "[app][stats]") {
   SampleDemand demand;
   std::atomic<int> rounds = 0;
@@ -58,7 +58,7 @@ TEST_CASE("Relevé à la demande : il tourne tant qu'on le lit, dort ensuite, re
   CHECK(eventually([&] { return rounds > before; }));
 }
 
-TEST_CASE("Relevé à la demande : l'arrêt réveille un relevé endormi", "[app][stats]") {
+TEST_CASE("On-demand sampling: stopping wakes a sleeping sampler", "[app][stats]") {
   SampleDemand demand;
   std::atomic<bool> left = false;
   std::jthread sampler([&](const std::stop_token& stop) {

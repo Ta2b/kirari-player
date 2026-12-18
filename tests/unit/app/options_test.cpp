@@ -28,7 +28,7 @@ std::expected<PlayOptions, Refusal> parse(std::vector<std::string_view> args) {
   return parse_play_options(args);
 }
 
-TEST_CASE("kirari --register et --unregister : sans fichier, l'un ou l'autre", "[app][options]") {
+TEST_CASE("kirari --register and --unregister: without a file, one or the other", "[app][options]") {
   const auto registering = parse({"--register"});
   REQUIRE(registering);
   CHECK(registering->registration == Registration::Register);
@@ -45,13 +45,13 @@ TEST_CASE("kirari --register et --unregister : sans fichier, l'un ou l'autre", "
   }
 }
 
-TEST_CASE("GMFSS : reprise de FeatureNet, budget du mélange retiré", "[app][options]") {
+TEST_CASE("GMFSS: FeatureNet reuse, blend budget retired", "[app][options]") {
   CHECK(parse({"épisode.mkv"})->gmfss_feature_reuse);
   CHECK_FALSE(parse({"épisode.mkv", "--no-gmfss-feature-reuse"})->gmfss_feature_reuse);
   CHECK_FALSE(parse({"épisode.mkv", "--gmfss-budget=22,32"}));
 }
 
-TEST_CASE("kirari play : fichier et options", "[app][options]") {
+TEST_CASE("kirari play: file and options", "[app][options]") {
   const auto options = parse({"--model", "/m/span.onnx", "épisode.mkv", "--window=960x540", "--seconds=4.5",
                               "--fullscreen-after=2", "--start=90", "--stats=/tmp/s.tsv"});
   REQUIRE(options);
@@ -197,7 +197,7 @@ TEST_CASE("kirari play : fichier et options", "[app][options]") {
   CHECK(fallbacks->file == std::filesystem::path("épisode.mkv"));
 }
 
-TEST_CASE("kirari play : refus nommés", "[app][options]") {
+TEST_CASE("kirari play: named refusals", "[app][options]") {
   CHECK(parse({})->file.empty());  // the home screen
   CHECK(parse({"a.mkv", "--vitesse=2"}).error().code == RefusalCode::OptionUnknown);
   CHECK(parse({"a.mkv", "b.mkv"}).error().code == RefusalCode::OptionUnknown);
@@ -211,7 +211,7 @@ TEST_CASE("kirari play : refus nommés", "[app][options]") {
   CHECK(parse({"--version"})->version);
 }
 
-TEST_CASE("kirari play : taille de travail, 720 lignes par défaut comme le profil actuel", "[app][options]") {
+TEST_CASE("kirari play: working size, 720 lines by default like the current profile", "[app][options]") {
   CHECK(parse({"a.mkv"})->work_height == 720);
   CHECK(parse({"a.mkv", "--work-height=0"})->work_height == 0);
   CHECK(parse({"a.mkv", "--work-height=540"})->work_height == 540);
@@ -231,7 +231,7 @@ TEST_CASE("kirari play : taille de travail, 720 lignes par défaut comme le prof
   CHECK(work_size(1918, 1080, 720).width % 2 == 0);         // even width
 }
 
-TEST_CASE("la taille de travail de la chaîne se calcule une seule fois (A08-15)", "[app][options]") {
+TEST_CASE("the chain's working size is computed only once (A08-15)", "[app][options]") {
   // "Restore line art" off, 1080p source, working height 720: SPAN does not run and the source is kept. The
   // ring and the stage took work_size again without this exception and reduced to 720p.
   CHECK(chain_work_size(true, false, 1920, 1080, 720) == WorkSize{1920, 1080});
@@ -250,7 +250,7 @@ TEST_CASE("la taille de travail de la chaîne se calcule une seule fois (A08-15)
   CHECK(chain_work_size(s, 1920, 1080) == WorkSize{1280, 720});
 }
 
-TEST_CASE("SPAN ne double jamais au-delà de la 4K : la source est réduite avant", "[app][options]") {
+TEST_CASE("SPAN never doubles beyond 4K: the source is reduced before", "[app][options]") {
   // A 1440p without a requested reduction: reduced to 1080p, doubled to 2160p (and not 2880p).
   CHECK(chain_work_size(true, true, 2560, 1440, 0) == WorkSize{1920, 1080});
   CHECK(chain_work_size(true, false, 2560, 1440, 0) == WorkSize{1920, 1080});
@@ -284,17 +284,17 @@ TEST_CASE("SPAN ne double jamais au-delà de la 4K : la source est réduite avan
 }
 
 // The Vulkan column-weights trial: off by default.
-TEST_CASE("kirari play : --vk-weights-columns", "[app][options]") {
+TEST_CASE("kirari play: --vk-weights-columns", "[app][options]") {
   CHECK_FALSE(parse({"a.mkv"})->vk_weights_columns);
   CHECK(parse({"a.mkv", "--vk-weights-columns"})->vk_weights_columns);
 }
 
 // The Vulkan lowering recipes, now the default: the old flags read without effect.
-TEST_CASE("kirari play : anciens essais des recettes Vulkan", "[app][options]") {
+TEST_CASE("kirari play: old trials of the Vulkan recipes", "[app][options]") {
   CHECK(parse({"a.mkv", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16"}).has_value());
 }
 
-TEST_CASE("kirari play : RIFE ×3 par défaut, --rife et --rife-model", "[app][options]") {
+TEST_CASE("kirari play: RIFE ×3 by default, --rife and --rife-model", "[app][options]") {
   CHECK(parse({"a.mkv"})->rife_factor == kDefaultRifeFactor);
   CHECK(parse({"a.mkv", "--rife=4"})->rife_factor == 4);
   CHECK(parse({"a.mkv", "--rife=0"})->rife_factor == 0);
@@ -320,7 +320,7 @@ TEST_CASE("kirari play : RIFE ×3 par défaut, --rife et --rife-model", "[app][o
         std::filesystem::path("/home/x/kirari/models/rife/rife_v4.22_lite.onnx"));
 }
 
-TEST_CASE("kirari play : le pic du grade HDR, refus nommés hors plage", "[app][options]") {
+TEST_CASE("kirari play: the HDR grade's peak, named out-of-range refusals", "[app][options]") {
   const auto off = parse({"a.mkv"});
   CHECK(off->true_hdr_peak == 0);  // the screen's peak
   const auto on = parse({"a.mkv", "--truehdr-peak=766"});
@@ -337,7 +337,7 @@ TEST_CASE("kirari play : le pic du grade HDR, refus nommés hors plage", "[app][
   CHECK(parse({"a.mkv", "--truehdr-peak=3000"})->true_hdr_peak == 3000);  // 3000-nit TV
 }
 
-TEST_CASE("kirari play : le peps de --hdr-anime en %, 100 par défaut, refus hors de 0 à 200",
+TEST_CASE("kirari play: the pep of --hdr-anime in %, 100 by default, refused outside 0 to 200",
           "[app][options]") {
   const auto plain = parse({"a.mkv"});
   REQUIRE(plain);
@@ -359,7 +359,7 @@ TEST_CASE("kirari play : le peps de --hdr-anime en %, 100 par défaut, refus hor
   CHECK(parse({"a.mkv", "--anime-saturation=fort"}).error().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("Modèle : --model doit exister, sinon le premier candidat présent", "[app][options]") {
+TEST_CASE("Model: --model must exist, otherwise the first present candidate", "[app][options]") {
   const auto dir = kirari::test::scratch_root() / "kirari-app-model-test";
   std::filesystem::create_directories(dir);
   const auto present = dir / "present.onnx";
@@ -402,7 +402,7 @@ TEST_CASE("Modèle : --model doit exister, sinon le premier candidat présent", 
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("un paquet SPAN n'est jamais un --model ; l'option des blocs FP8 est retirée", "[app][options]") {
+TEST_CASE("a SPAN package is never a --model; the FP8 blocks option is retired", "[app][options]") {
   kirari::app::play::FrenchUi french;
   CHECK_FALSE(parse({"--model=paquet.span8", "film.mkv"}));
   CHECK_FALSE(parse({"--debug", "--bench-out=essai.json", "--model=paquet.span8", "film.mkv"}));
@@ -411,7 +411,7 @@ TEST_CASE("un paquet SPAN n'est jamais un --model ; l'option des blocs FP8 est r
   REQUIRE(parse_play_options(std::array<std::string_view, 2>{"--model=span.onnx", "film.mkv"}));
 }
 
-TEST_CASE("Mesures : médiane, écart type, format", "[app][stats]") {
+TEST_CASE("Measurements: median, standard deviation, format", "[app][stats]") {
   FrameStats stats;
   for (int i = 0; i < 10; ++i) stats.presented(1000, (i + 1) * 41'700, true);
   CHECK(stats.frame_interval.median() == 41'700);
@@ -433,7 +433,7 @@ TEST_CASE("Mesures : médiane, écart type, format", "[app][stats]") {
 namespace kirari::app::play {
 
 // Every option the help cites, the parser knows (alone or with a value).
-TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", "[app][options]") {
+TEST_CASE("kirari play: the help quotes no option unknown to the parser", "[app][options]") {
   const std::string usage = play_usage(true);
   std::vector<std::string> unknown;
   for (std::size_t at = usage.find("--"); at != std::string::npos; at = usage.find("--", at + 2)) {
@@ -469,7 +469,7 @@ TEST_CASE("kirari play : l'aide ne cite aucune option inconnue de l'analyseur", 
 }
 
 // The trial registry (trial_options.h): each option requires --debug, and the parser knows it.
-TEST_CASE("kirari play : chaque option du registre des essais demande --debug", "[app][options]") {
+TEST_CASE("kirari play: each option of the trial registry requires --debug", "[app][options]") {
   const auto known = [](const std::expected<PlayOptions, Refusal>& parsed) {
     return parsed || !parsed.error().detail.starts_with("unknown option");
   };

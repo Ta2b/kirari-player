@@ -14,7 +14,7 @@ namespace {
 
 const auto kWritten = [](const RingFrame&) { return true; };
 
-TEST_CASE("File d'images : choix par l'horloge, retards, époques", "[app][frames]") {
+TEST_CASE("Frame queue: choice by the clock, delays, epochs", "[app][frames]") {
   FrameQueue queue;
   for (std::uint32_t i = 0; i < 4; ++i) queue.push(test::ring_frame(i, i * 40'000));
   std::vector<RingFrame> late;
@@ -37,7 +37,7 @@ TEST_CASE("File d'images : choix par l'horloge, retards, époques", "[app][frame
   CHECK(queue.take_all().size() == 1);
 }
 
-TEST_CASE("File d'images : l'image sans pts arrête le choix, bloc de deque après bloc", "[app][frames]") {
+TEST_CASE("Frame queue: the frame without pts stops the choice, deque block after block", "[app][frames]") {
   // Enough frames for pop_front to free several blocks of the deque: the choice never reads again the frame
   // it just removed (ASan would see it).
   FrameQueue queue;
@@ -55,7 +55,7 @@ TEST_CASE("File d'images : l'image sans pts arrête le choix, bloc de deque apr�
   CHECK(queue.empty());
 }
 
-TEST_CASE("File d'images : une image pas encore écrite arrête le choix, et reste en file", "[app][frames]") {
+TEST_CASE("Frame queue: a frame not yet written stops the choice, and stays queued", "[app][frames]") {
   FrameQueue queue;
   for (std::uint32_t i = 0; i < 4; ++i) queue.push(test::ring_frame(i, i * 40'000));
   std::vector<RingFrame> late;
@@ -69,7 +69,8 @@ TEST_CASE("File d'images : une image pas encore écrite arrête le choix, et res
   CHECK(queue.first_of(0)->slot == 2);
 }
 
-TEST_CASE("File d'images : le choix par échéance (pick_by) suit le prédicat, pas le pts", "[app][frames]") {
+TEST_CASE("Frame queue: the choice by deadline (pick_by) follows the predicate, not the pts",
+          "[app][frames]") {
   FrameQueue queue;
   for (std::uint32_t i = 0; i < 4; ++i) queue.push(test::ring_frame(i, i * 40'000));
   std::vector<RingFrame> late;

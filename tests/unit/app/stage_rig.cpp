@@ -79,7 +79,7 @@ std::expected<void, Refusal> FakeBackend::note(std::string entry, std::uintptr_t
 
 std::expected<void, Refusal> FakeBackend::note_ring(std::string entry, const gpu::RingTarget& ring) {
   const std::scoped_lock lock(mutex_);
-  if (!ring_targets_) return refuse(RefusalCode::FormatUnsupported, std::format("{} : absent", entry));
+  if (!ring_targets_) return refuse(RefusalCode::FormatUnsupported, std::format("{}: absent", entry));
   push(std::move(entry));
   written_.push_back(
       {.slot = ring.slot->index, .wait_value = ring.sync.wait_value, .signal_value = ring.sync.signal_value});
@@ -94,19 +94,18 @@ void FakeBackend::push(std::string entry) {
 
 std::expected<gpu::Artifact, Refusal> FakeBackend::build(const gpu::ModelSpec& model, const gpu::ShapeSet&,
                                                          gpu::Progress&) {
-  return refuse(RefusalCode::FeatureUnavailable,
-                std::format("backend factice : {} ne se construit pas", model.id));
+  return refuse(RefusalCode::FeatureUnavailable, std::format("fake backend: {} does not build", model.id));
 }
 
 std::expected<std::unique_ptr<gpu::Engine>, Refusal> FakeBackend::load(const gpu::Artifact& artifact) {
   return refuse(RefusalCode::FeatureUnavailable,
-                std::format("backend factice : {} ne se charge pas", artifact.path.string()));
+                std::format("fake backend: {} does not load", artifact.path.string()));
 }
 
 std::expected<std::unique_ptr<gpu::TensorBuffer>, Refusal> FakeBackend::alloc_tensor(
     gpu::TensorType type, const gpu::Shape& shape) {
   for (const std::int64_t d : shape.dims) {
-    if (d <= 0) return refuse(RefusalCode::ShapeInvalid, "backend factice : dimension nulle");
+    if (d <= 0) return refuse(RefusalCode::ShapeInvalid, "fake backend: zero dimension");
   }
   const std::scoped_lock lock(mutex_);
   push("alloc");
@@ -116,12 +115,12 @@ std::expected<std::unique_ptr<gpu::TensorBuffer>, Refusal> FakeBackend::alloc_te
 std::expected<void, Refusal> FakeBackend::enqueue(gpu::Engine& engine, std::span<const gpu::Tensor> inputs,
                                                   std::span<gpu::Tensor> outputs) {
   if (inputs.size() != engine.input_names().size() || outputs.size() != engine.output_names().size())
-    return refuse(RefusalCode::InputMismatch, "backend factice : nombre de tenseurs du moteur");
+    return refuse(RefusalCode::InputMismatch, "fake backend: engine tensor count");
   const std::string& name = static_cast<const FakeEngine&>(engine).name();
   {
     const std::scoped_lock lock(mutex_);
     if (name == refused_engine_)
-      return refuse(RefusalCode::VendorCallFailed, std::format("moteur {} refusé", name));
+      return refuse(RefusalCode::VendorCallFailed, std::format("engine {} refused", name));
   }
   if (name == "temporalfix") {  // "temporalfix 3,6,1,…": the frames read, in input order
     const std::scoped_lock lock(mutex_);
@@ -146,7 +145,7 @@ std::expected<void, Refusal> FakeBackend::enqueue(gpu::Engine& engine, std::span
     const auto names = engine.output_names();
     for (std::size_t i = 0; i < names.size(); ++i) {
       if (!names[i].starts_with("feature") && !names[i].starts_with("source")) continue;
-      if (auto ok = note(std::format("paire GMFSS {}", names[i]), outputs[i].handle); !ok) return ok;
+      if (auto ok = note(std::format("GMFSS pair {}", names[i]), outputs[i].handle); !ok) return ok;
     }
   }
   return note(std::format("engine {}", name));
@@ -171,7 +170,7 @@ std::expected<void, Refusal> FakeBackend::ingest(const DecodedFrame& frame, cons
   const std::scoped_lock lock(mutex_);
   if (refused_ == frame.id)
     return refuse(RefusalCode::VendorCallFailed,
-                  std::format("backend factice : image {} refusée", frame.id.value));
+                  std::format("fake backend: frame {} refused", frame.id.value));
   ingested_[rgb.handle] = frame.id;
   push(std::format("ingest {}", frame.id.value));
   return {};
@@ -188,8 +187,8 @@ std::expected<void, Refusal> FakeBackend::write_ring(const gpu::Tensor&, const R
 std::expected<void, Refusal> FakeBackend::write_yuv(const gpu::Tensor& /*rgb*/,
                                                     const gpu::YuvTarget& target) {
   const std::scoped_lock lock(mutex_);
-  if (!yuv_targets_) return refuse(RefusalCode::FormatUnsupported, "write_yuv : absent");
-  if (target.done == nullptr) return refuse(RefusalCode::FieldOutOfRange, "write_yuv : sans signal");
+  if (!yuv_targets_) return refuse(RefusalCode::FormatUnsupported, "write_yuv: absent");
+  if (target.done == nullptr) return refuse(RefusalCode::FieldOutOfRange, "write_yuv: without a signal");
   push("write_yuv");
   yuv_written_.push_back({.luma = target.luma, .done_value = target.done_value});
   target.done->store(target.done_value, std::memory_order_release);  // the fake GPU has already finished
@@ -235,7 +234,7 @@ std::expected<std::uint64_t, Refusal> FakeBackend::scores_start(const gpu::Tenso
 
 std::expected<gpu::PairScores, Refusal> FakeBackend::scores_take(std::uint64_t ticket) {
   const std::scoped_lock lock(mutex_);
-  if (refuse_take_) return refuse(RefusalCode::VendorCallFailed, "scores_take : refusé");
+  if (refuse_take_) return refuse(RefusalCode::VendorCallFailed, "scores_take: refused");
   const auto found = tickets_.find(ticket);
   if (found == tickets_.end()) return refuse(RefusalCode::SequenceOrder, "scores_take : ticket inconnu");
   const gpu::PairScores scores = found->second;

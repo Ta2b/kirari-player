@@ -27,26 +27,27 @@ class CountingKernels final : public gpu::KernelOps {
   }
   std::expected<void, Refusal> ingest(const DecodedFrame&, const gpu::IngestSpec&,
                                       const gpu::Tensor&) override {
-    return refuse(RefusalCode::FormatUnsupported, "factice");
+    return refuse(RefusalCode::FormatUnsupported, "fake");
   }
   std::expected<void, Refusal> resample(const gpu::Tensor&, kernels::Filter, const gpu::Tensor&) override {
-    return refuse(RefusalCode::FormatUnsupported, "factice");
+    return refuse(RefusalCode::FormatUnsupported, "fake");
   }
   std::expected<void, Refusal> rife_crop(const gpu::Tensor&, const gpu::Tensor&) override {
-    return refuse(RefusalCode::FormatUnsupported, "factice");
+    return refuse(RefusalCode::FormatUnsupported, "fake");
   }
   std::expected<void, Refusal> warp_blend(const gpu::Tensor&, const gpu::Tensor&, const gpu::Motion&, float,
                                           const gpu::Tensor&) override {
-    return refuse(RefusalCode::FormatUnsupported, "factice");
+    return refuse(RefusalCode::FormatUnsupported, "fake");
   }
   std::expected<void, Refusal> write_ring(const gpu::Tensor&, const RingSlotDesc&,
                                           const gpu::RingWrite&) override {
-    return refuse(RefusalCode::FormatUnsupported, "factice");
+    return refuse(RefusalCode::FormatUnsupported, "fake");
   }
 };
 
-TEST_CASE("ChainStats : après stop(), plus aucun relevé ne lit les noyaux, même si l'OSD redemande (A08-02)",
-          "[app][stats]") {
+TEST_CASE(
+    "ChainStats: after stop(), no sample reads the kernels anymore, even if the OSD asks again (A08-02)",
+    "[app][stats]") {
   const LiveSettings live;
   CountingKernels kernels;
   ChainStats stats(live, kernels, false, "RIFE", 24.0);
@@ -62,7 +63,8 @@ TEST_CASE("ChainStats : après stop(), plus aucun relevé ne lit les noyaux, mê
 
 // A slow reading in flight when the chain stops. stop() must wait for it: the backend is destroyed right
 // after, and the reading would read released kernels.
-TEST_CASE("ChainStats : stop() attend le relevé en vol avant de rendre les noyaux (A30-07)", "[app][stats]") {
+TEST_CASE("ChainStats: stop() waits for the sample in flight before releasing the kernels (A30-07)",
+          "[app][stats]") {
   const LiveSettings live;
   CountingKernels kernels;
   kernels.slow = 300ms;
@@ -75,7 +77,7 @@ TEST_CASE("ChainStats : stop() attend le relevé en vol avant de rendre les noya
   CHECK(kernels.reads.load() >= 1);
 }
 
-TEST_CASE("ChainStats : stop() sans relevé lancé ne démarre rien", "[app][stats]") {
+TEST_CASE("ChainStats: stop() without a started sample starts nothing", "[app][stats]") {
   const LiveSettings live;
   CountingKernels kernels;
   ChainStats stats(live, kernels, false, "RIFE", 24.0);  // one read at opening
@@ -100,8 +102,7 @@ void feed_pair(LiveSettings& live, std::uint32_t pair, std::int64_t each_us, boo
 // The expected Fast gap that the OSD and the count of misses without a planned gap read: that of a calm pair.
 // A heavy pair plans its own, longer one, and carries it on its frames (RingFrame::planned_gap_us): without
 // that, on a 165 Hz screen, each of its frames counted one miss and Fast fell back.
-TEST_CASE("ChainStats : Rapide à 165 Hz, la période de sortie est celle d'une paire calme",
-          "[app][stats][free]") {
+TEST_CASE("ChainStats: Fast at 165 Hz, the output period is that of a calm pair", "[app][stats][free]") {
   LiveSettings live;
   live.set_free(true, 6'061, 0);
   live.set_vsync(6'061, 3'000);

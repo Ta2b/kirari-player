@@ -18,7 +18,7 @@
 
 using namespace kirari::app::play;
 
-TEST_CASE("le menu des réglages tient en cinq catégories, Général d'abord", "[settings][pages]") {
+TEST_CASE("the settings menu fits in five categories, General first", "[settings][pages]") {
   const auto pages = settings_pages();
   CHECK(pages.size() <= 10);
   std::vector<std::string_view> categories;
@@ -39,7 +39,7 @@ TEST_CASE("le menu des réglages tient en cinq catégories, Général d'abord", 
   CHECK(pages[3].id == Page::VideoGeneral);
 }
 
-TEST_CASE("le menu des réglages garde les onglets que les autres écrans citent", "[settings][pages]") {
+TEST_CASE("the settings menu keeps the tabs the other screens quote", "[settings][pages]") {
   const auto pages = settings_pages();
   const auto has = [&](std::string_view category, std::string_view name) {
     return std::ranges::any_of(pages, [&](const SettingsPage& page) {
@@ -59,7 +59,7 @@ TEST_CASE("le menu des réglages garde les onglets que les autres écrans citent
   CHECK_FALSE(has("General", "Export"));
 }
 
-TEST_CASE("le résumé de l'assistant renvoie à des pages qui existent", "[settings][pages][wizard]") {
+TEST_CASE("the wizard's summary points to pages that exist", "[settings][pages][wizard]") {
   const auto pages = settings_pages();
   i18n::set_language(i18n::Language::French);  // the assistant's summary is still in French
   Wizard wizard = begin_wizard({}, 0);
@@ -83,7 +83,7 @@ TEST_CASE("le résumé de l'assistant renvoie à des pages qui existent", "[sett
   i18n::set_language(i18n::Language::English);
 }
 
-TEST_CASE("les notes gardent les guillemets et la ponctuation haute avec leur mot", "[settings][typo]") {
+TEST_CASE("notes keep quotation marks and high punctuation with their word", "[settings][typo]") {
   using kirari::app::play::french_spaces;
   CHECK(french_spaces("bouton « Préparer » plus bas : voir") ==
         "bouton «\xC2\xA0Préparer\xC2\xA0» plus bas\xC2\xA0: voir");
@@ -92,7 +92,7 @@ TEST_CASE("les notes gardent les guillemets et la ponctuation haute avec leur mo
   CHECK(french_spaces("") == "");
 }
 
-TEST_CASE("une infobulle se découpe en description, vitesse, qualité et recommandation", "[settings][tip]") {
+TEST_CASE("a tooltip splits into description, speed, quality and recommendation", "[settings][tip]") {
   using kirari::app::play::panel::split_tip;
   const auto parts = split_tip(
       "In-between frames read the source with a sharper filter. Speed: about −3 %. Quality impact: minor "
@@ -110,8 +110,7 @@ TEST_CASE("une infobulle se découpe en description, vitesse, qualité et recomm
   CHECK(split_tip("Une phrase seule.").text == "Une phrase seule.");
 }
 
-TEST_CASE("le menu pendant une préparation rouvre avec les réglages qu'il a confirmés",
-          "[settings][loading]") {
+TEST_CASE("the menu during a build reopens with the settings it confirmed", "[settings][loading]") {
   PlaySettings current;
   LoadingChange change;
   CHECK_FALSE(change.stops());

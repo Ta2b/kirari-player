@@ -10,7 +10,7 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("Touches : chaque touche de [keys] a un code SDL qui la rend (A24-04)", "[app][input]") {
+TEST_CASE("Keys: each key of [keys] has an SDL code that renders it (A24-04)", "[app][input]") {
   std::set<core::Key> seen;
   for (SDL_Keycode key = SDLK_A; key <= SDLK_Z; ++key) seen.insert(key_of(key).value());
   for (SDL_Keycode key = SDLK_0; key <= SDLK_9; ++key) seen.insert(key_of(key).value());
@@ -31,7 +31,7 @@ TEST_CASE("Touches : chaque touche de [keys] a un code SDL qui la rend (A24-04)"
   CHECK_FALSE(key_of(SDLK_CAPSLOCK));
 }
 
-TEST_CASE("Touches : une touche redéfinie sur « ; » arrive au lecteur (A24-04)", "[app][input]") {
+TEST_CASE("Keys: a key redefined to \";\" reaches the player (A24-04)", "[app][input]") {
   const auto keys = core::parse_keys("[keys]\nstep_forward = \";\"\n");
   REQUIRE(keys);
   SDL_Event down{};
@@ -50,7 +50,7 @@ TEST_CASE("Touches : une touche redéfinie sur « ; » arrive au lecteur (A24-04
   CHECK(std::holds_alternative<cmd::StepFrame>(std::get<Command>(*held)));
 }
 
-TEST_CASE("Touches : Ctrl + la touche du « - » règle le délai audio, quel que soit le code rendu (A24-05)",
+TEST_CASE("Keys: Ctrl + the \"-\" key sets the audio delay, whatever the code rendered (A24-05)",
           "[app][input]") {
   const core::KeyMap keys = core::KeyMap::defaults();
   SDL_Event down{};
@@ -77,7 +77,7 @@ TEST_CASE("Touches : Ctrl + la touche du « - » règle le délai audio, quel qu
   CHECK((!plain || !std::holds_alternative<SubtitleDelayStep>(*plain)));
 }
 
-TEST_CASE("Touches : core::fixed_key dit exactement les touches lues avant [keys] (A24-06)", "[app][input]") {
+TEST_CASE("Keys: core::fixed_key states exactly the keys read before [keys] (A24-06)", "[app][input]") {
   // Without any shortcut, a lone key only does something if the player keeps it.
   const core::KeysRead none = core::read_keys(
       "[keys]\npause = \"\"\nseek_backward = \"\"\nseek_forward = \"\"\nstep_forward = \"\"\n"
@@ -104,7 +104,7 @@ TEST_CASE("Touches : core::fixed_key dit exactement les touches lues avant [keys
 
 namespace kirari::app::play {
 
-TEST_CASE("Touches : F11 et Alt + Entrée basculent le plein écran (B24-03)", "[app][input]") {
+TEST_CASE("Keys: F11 and Alt + Enter toggle full screen (B24-03)", "[app][input]") {
   const core::KeyMap keys = core::KeyMap::defaults();
   const auto toggles = [&](SDL_Keycode key, SDL_Keymod mod) {
     SDL_Event down{};
@@ -122,8 +122,7 @@ TEST_CASE("Touches : F11 et Alt + Entrée basculent le plein écran (B24-03)", "
   CHECK_FALSE(toggles(SDLK_F10, SDL_KMOD_NONE));
 }
 
-TEST_CASE("Touches : relâcher Maj en pleine rafale de seeks ne lance pas de seek exact (C24-05)",
-          "[app][input]") {
+TEST_CASE("Keys: releasing Shift in a burst of seeks does not start an exact seek (C24-05)", "[app][input]") {
   const core::KeyMap keys = core::KeyMap::defaults();
   SDL_Event right{};
   right.type = SDL_EVENT_KEY_DOWN;
