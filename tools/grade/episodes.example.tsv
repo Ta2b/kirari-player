@@ -1,14 +1,14 @@
 # The 12 episode shots of shots30.tsv: name, episode, second where the shot starts. Copy to
 # episodes.tsv, fill in, then: tools/grade/make_stills.sh episodes.tsv FOLDER
-nuit1	/chemin/episode01.mkv	312
-nuit2	/chemin/episode07.mkv	845
-ciel1	/chemin/episode02.mkv	95
-ciel2	/chemin/episode11.mkv	1210
-lueur1	/chemin/episode04.mkv	640
-lueur2	/chemin/episode09.mkv	402
-eclair1	/chemin/episode05.mkv	733
-eclair2	/chemin/episode12.mkv	988
-fondu1	/chemin/episode03.mkv	1320
-fondu2	/chemin/episode08.mkv	56
-champ1	/chemin/episode06.mkv	510
-champ2	/chemin/episode10.mkv	1105
+nuit1	/path/episode01.mkv	312
+nuit2	/path/episode07.mkv	845
+ciel1	/path/episode02.mkv	95
+ciel2	/path/episode11.mkv	1210
+lueur1	/path/episode04.mkv	640
+lueur2	/path/episode09.mkv	402
+eclair1	/path/episode05.mkv	733
+eclair2	/path/episode12.mkv	988
+fondu1	/path/episode03.mkv	1320
+fondu2	/path/episode08.mkv	56
+champ1	/path/episode06.mkv	510
+champ2	/path/episode10.mkv	1105

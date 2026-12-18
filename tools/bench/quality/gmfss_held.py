@@ -5,7 +5,7 @@ distinct drawings of an anime animated on twos or threes), where no real interme
 judges.
 
   python3 -I tools/bench/quality/gmfss_held.py --video EXCERPT_1080P.mkv --gmfss roue/vsgmfss_fortuna \\
-      --network rife_v4.25.onnx --start 160 --images 140 --output tenus.mp4
+      --network rife_v4.25.onnx --start 160 --images 140 --output held.mp4
 
 A drawing held for n frames (2 to 6, like kSmoothMaxHold) followed by another drawing of the same shot: the
 frame of rank r of the hold becomes time point r/n between the two drawings. A frame that changes on every frame,

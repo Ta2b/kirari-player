@@ -35,7 +35,7 @@
 // pixels to the composed image of what produced the output, without NVOF; C: a block's threshold, hundredths
 // of a level (70, the whole-frame reuse's, by default). --sum-of-pairs, --bounded-sum: its variants that
 // bound the difference without a composed image, by the sum of the pairs, tightened or not by the difference
-// to the last computed frame. --masks: for each frame K, K.coeur in FOLDER, the tiles the player (the trial
+// to the last computed frame. --masks: for each frame K, K.core in FOLDER, the tiles the player (the trial
 // with --composed-anchor and its variants) computed (one byte per tile, row by row; all for a whole frame,
 // none for a reuse), which tiles_check.py replays against a 2× network.
 //
@@ -238,10 +238,9 @@ class Replay {
                         static_cast<std::uint32_t>(options_.threshold), options_.bound, first);
   }
 
-  // K.coeur: the tiles the trial computed for frame K, row by row, one byte each.
+  // K.core: the tiles the trial computed for frame K, row by row, one byte each.
   bool write_mask(const std::vector<std::uint8_t>& core) const {
-    const std::filesystem::path path =
-        std::filesystem::path(options_.masks) / std::format("{}.coeur", frame_);
+    const std::filesystem::path path = std::filesystem::path(options_.masks) / std::format("{}.core", frame_);
     std::ofstream out(path, std::ios::binary);
     out.write(reinterpret_cast<const char*>(core.data()), static_cast<std::streamsize>(core.size()));
     if (out) return true;

@@ -126,7 +126,7 @@ def main():
                         help="keeps the C1/C2 outputs and the residual on chip inside each block")
     args = parser.parse_args()
     if args.height <= 0 or args.width <= 0:
-        parser.error("dimensions strictement positives attendues")
+        parser.error("strictly positive dimensions expected")
     if not 0 <= args.ddr <= 1:
         parser.error("DDR share between 0 and 1 expected")
     h, w = ceil_to(args.height, 2), ceil_to(args.width, 2)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summary of the A/B bench: reads the extraitN-tourT-V-*.tsv files written by `kirari play --stats` (14 columns)
+"""Summary of the A/B bench: reads the excerptN-roundT-V-*.tsv files written by `kirari play --stats` (14 columns)
 and compares A and B per excerpt.
 
   python3 -I tools/bench/bench_summary.py FOLDER [PASS.tsv ...]
@@ -30,8 +30,8 @@ FEEDBACK = ["present_id", "feedback_id", "target_us", "visible_us", "vsync_k", "
 # Input latency, missing from older records.
 INPUT = ["input_us"]
 SCREEN_COLUMNS = ["seq", "presented_us", "refresh_ns", "msc", "flags"]
-VISIBLE = ("images_neuves_s", "visible_p95_ms", "visible_p99_ms")
-RUN_NAME = re.compile(r"extrait(\d+)-tour(\d+)-([AB])-[^.]+\.tsv")
+VISIBLE = ("new_frames_s", "visible_p95_ms", "visible_p99_ms")
+RUN_NAME = re.compile(r"excerpt(\d+)-round(\d+)-([AB])-[^.]+\.tsv")
 
 
 def percentile(values, p):
@@ -88,16 +88,16 @@ def visible_stats(path, rows):
         return None
     intervals = [b - a for a, b in zip(fresh, fresh[1:])]
     return {
-        "images_neuves_s": (len(fresh) - 1) * 1e6 / (fresh[-1] - fresh[0]),
+        "new_frames_s": (len(fresh) - 1) * 1e6 / (fresh[-1] - fresh[0]),
         "visible_p50_ms": percentile(intervals, 50) / 1000.0,
         "visible_p95_ms": percentile(intervals, 95) / 1000.0,
         "visible_p99_ms": percentile(intervals, 99) / 1000.0,
-        "images_neuves": len(fresh),
+        "new_frames": len(fresh),
         "repetitions_confirmees": sum(
             row["fresh"] == "0" and fresh[0] <= stamp <= fresh[-1] for stamp, row in confirmed.items()
         ),
-        "abandons_compositeur": discarded,
-        "sans_retour": unanswered,
+        "compositor_discards": discarded,
+        "no_feedback": unanswered,
     }
 
 
@@ -116,7 +116,7 @@ def summarize(rows, *, visible=None):
         "p95_ms": percentile(intervals, 95) / 1000.0,
         "p99_ms": percentile(intervals, 99) / 1000.0,
         "sigma_ms": (statistics.pstdev(intervals) / 1000.0) if len(intervals) > 1 else 0.0,
-        "pertes": int(rows[-1]["dropped"]) + int(rows[-1]["missing"]),
+        "drops": int(rows[-1]["dropped"]) + int(rows[-1]["missing"]),
         "acquire_ms": statistics.fmean(int(r["acquire_us"]) for r in rows) / 1000.0,
         "render_ms": statistics.fmean(int(r["render_us"]) for r in rows) / 1000.0,
     }
@@ -126,7 +126,7 @@ def verdict(a_values, b_values, *, higher_is_better):
     delta = statistics.fmean(b_values) - statistics.fmean(a_values)
     noise = max(max(a_values) - min(a_values), max(b_values) - min(b_values))
     if abs(delta) <= 2 * noise:
-        return "bruit"
+        return "noise"
     if min(len(a_values), len(b_values)) < MIN_ROUNDS:
         return f"to confirm (< {MIN_ROUNDS} runs)"
     improved = delta > 0 if higher_is_better else delta < 0
@@ -136,7 +136,7 @@ def verdict(a_values, b_values, *, higher_is_better):
 def read_runs(directory, paths=None):
     """Reads the playback passes; the .screen.tsv and .gpu.tsv records have other formats."""
     if paths is None:
-        paths = sorted(glob.glob(os.path.join(directory, "extrait*-tour*-*.tsv")))
+        paths = sorted(glob.glob(os.path.join(directory, "excerpt*-round*-*.tsv")))
     runs = []
     for path in paths:
         match = RUN_NAME.fullmatch(os.path.basename(path))
@@ -174,14 +174,14 @@ def compare(directory, paths=None):
         else:
             lines.append("  visible cadence unavailable for one or more runs")
         lines.append("  player diagnostics")
-        for name in ("p50_ms", "p95_ms", "p99_ms", "sigma_ms", "pertes", "acquire_ms", "render_ms", "sigma_vise_ms"):
+        for name in ("p50_ms", "p95_ms", "p99_ms", "sigma_ms", "drops", "acquire_ms", "render_ms", "sigma_vise_ms"):
             lines.append(compare_values(name, [s[name] for s in a_runs], [s[name] for s in b_runs]))
     return "\n".join(lines)
 
 
 def compare_values(name, a, b):
     mean_a, mean_b = statistics.fmean(a), statistics.fmean(b)
-    decision = verdict(a, b, higher_is_better=name == "images_neuves_s")
+    decision = verdict(a, b, higher_is_better=name == "new_frames_s")
     return (f"  {name:16} A {mean_a:9.2f}  B {mean_b:9.2f}  difference {mean_b - mean_a:+9.2f}  "
             f"(A min/max {min(a):.2f}/{max(a):.2f})  {decision}")
 
@@ -191,9 +191,9 @@ def visible_window(path, start, end):
     stats = visible_stats(path, rows)
     if stats is None:
         return f"{path} — cadence visible indisponible"
-    return (f"{path} — {stats['images_neuves_s']:.3f} fps, {stats['images_neuves']} new frames, "
+    return (f"{path} — {stats['new_frames_s']:.3f} fps, {stats['new_frames']} new frames, "
             f"{stats['repetitions_confirmees']} repeats submitted and confirmed, "
-            f"{stats['abandons_compositeur']} discarded, {stats['sans_retour']} without feedback, "
+            f"{stats['compositor_discards']} discarded, {stats['no_feedback']} without feedback, "
             f"intervals p50/p95 {stats['visible_p50_ms']:.3f}/{stats['visible_p95_ms']:.3f} ms")
 
 
@@ -210,19 +210,19 @@ def selftest():
     with tempfile.TemporaryDirectory() as tmp:
         for round_no in range(1, MIN_ROUNDS + 1):
             for label, offset in (("A", 0), ("B", 500)):
-                with open(os.path.join(tmp, f"extrait1-tour{round_no}-{label}-1.tsv"), "w", encoding="utf-8") as f:
+                with open(os.path.join(tmp, f"excerpt1-round{round_no}-{label}-1.tsv"), "w", encoding="utf-8") as f:
                     f.write(table(offset, 100))
-        with open(os.path.join(tmp, "extrait1-tour1-A-1.gpu.tsv"), "w", encoding="utf-8") as f:
+        with open(os.path.join(tmp, "excerpt1-round1-A-1.gpu.tsv"), "w", encoding="utf-8") as f:
             f.write("profile file\n")
         report = compare(tmp)
         assert "clip 1" in report and "p95_ms" in report, report
         assert "regression" in report and "confirmed gain" not in report, report
         # A noisy B is not a winner, and three passes are not enough to conclude.
-        assert verdict([10.0] * 5, [11.0, 15.0, 7.0, 13.0, 9.0], higher_is_better=False) == "bruit"
+        assert verdict([10.0] * 5, [11.0, 15.0, 7.0, 13.0, 9.0], higher_is_better=False) == "noise"
         assert verdict([10.0] * 3, [12.0] * 3, higher_is_better=False).startswith("to confirm")
         assert verdict([120.0] * 5, [90.0] * 5, higher_is_better=True) == "regression"
         assert verdict([12.0] * 5, [10.0] * 5, higher_is_better=False) == "confirmed gain"
-        for paths in ([], [os.path.join(tmp, "extrait1-tour1-A-1.tsv")]):
+        for paths in ([], [os.path.join(tmp, "excerpt1-round1-A-1.tsv")]):
             try:
                 compare(tmp, paths)
             except ValueError:
@@ -230,7 +230,7 @@ def selftest():
             else:
                 raise AssertionError("an empty or incomplete record must be refused")
         assert percentile([1, 2, 3, 4], 50) == 2.5
-        bad = os.path.join(tmp, "mauvais.tsv")
+        bad = os.path.join(tmp, "bad.tsv")
         with open(bad, "w", encoding="utf-8") as f:
             f.write("a\tb\n")
         try:

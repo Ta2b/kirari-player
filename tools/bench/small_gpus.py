@@ -131,10 +131,10 @@ def timing(args, plays):
     for round_, name, options in schedule(plays, args.rounds):
         # Economy plays the source as is; the others work at Economy's height.
         height = "--work-height=0" if name == "econome" else f"--work-height={args.height}"
-        base = os.path.join(args.output, "temps", f"{name}-{round_}")
+        base = os.path.join(args.output, "time", f"{name}-{round_}")
         command = [args.kirari, "play", args.video, f"--start={args.start}", f"--seconds={args.seconds}",
                    "--fullscreen", "--mute", "--no-resume", "--rife=0",
-                   f"--data-dir={os.path.join(args.output, 'donnees')}", f"--stats={base}.tsv", height,
+                   f"--data-dir={os.path.join(args.output, 'data')}", f"--stats={base}.tsv", height,
                    *options, *args.option]
         code = run(command, f"{base}.log")
         if code != 0 or not os.path.exists(f"{base}.tsv"):
@@ -142,9 +142,9 @@ def timing(args, plays):
             continue
         shown, dropped, display = read_stats(f"{base}.tsv")
         rows[name].append({"images": shown, "perdues": dropped,
-                           "affichage_ms": percentile(display, 50) / 1000.0,
-                           "affichage_p95_ms": percentile(display, 95) / 1000.0,
-                           "moteurs_ms": read_engines(f"{base}.gpu.tsv"),
+                           "display_ms": percentile(display, 50) / 1000.0,
+                           "display_p95_ms": percentile(display, 95) / 1000.0,
+                           "engines_ms": read_engines(f"{base}.gpu.tsv"),
                            "anime4k": read_anime4k(f"{base}.log")})
     return rows
 
@@ -177,7 +177,7 @@ def quality(args, plays):
         # The player scales down to 540 lines (Economy's work on a 1080p screen), upscales ×2 (except
         # Economy), exports.
         command = [args.kirari, "play", reference, "--mute", "--no-resume", "--rife=0", "--window=960x540",
-                   f"--data-dir={os.path.join(args.output, 'donnees')}", f"--keys=0.5:export-lossless={out}",
+                   f"--data-dir={os.path.join(args.output, 'data')}", f"--keys=0.5:export-lossless={out}",
                    "--seconds=1", "--work-height=540", *options, *args.option]
         run(command, os.path.join(folder, f"{name}.log"))
         if not os.path.exists(out):
@@ -198,9 +198,9 @@ def table(time_rows, quality_rows):
         dropped = sum(r["perdues"] for r in runs)
         total = shown + dropped
         lost = f"{dropped} of {total} ({100.0 * dropped / total:.1f} %)" if total else "—"
-        display = (f"{statistics.median(r['affichage_ms'] for r in runs):.2f} / "
-                   f"{max(r['affichage_p95_ms'] for r in runs):.2f}") if runs else "—"
-        engines = f"{statistics.median(r['moteurs_ms'] for r in runs):.2f}" if runs else "—"
+        display = (f"{statistics.median(r['display_ms'] for r in runs):.2f} / "
+                   f"{max(r['display_p95_ms'] for r in runs):.2f}") if runs else "—"
+        engines = f"{statistics.median(r['engines_ms'] for r in runs):.2f}" if runs else "—"
         a4k = [r["anime4k"] for r in runs if r["anime4k"]]
         a4k_text = f"{statistics.median(a[0] for a in a4k):.2f}" if a4k else "—"
         q = quality_rows.get(name, {})
@@ -213,10 +213,10 @@ def table(time_rows, quality_rows):
 def selftest():
     assert percentile([1, 2, 3, 4], 50) == 2.5
     assert ANIME4K_LINE.search("[app] GPU profile · Anime4K: median 3.21 ms, p95 4.50 ms (900 frames, …)")
-    rows = {"econome": [{"images": 100, "perdues": 0, "affichage_ms": 1.0, "affichage_p95_ms": 2.0,
-                         "moteurs_ms": 0.0, "anime4k": None}],
-            "anime4k-fast": [{"images": 100, "perdues": 3, "affichage_ms": 4.0, "affichage_p95_ms": 6.0,
-                              "moteurs_ms": 0.0, "anime4k": (3.0, 5.0)}]}
+    rows = {"econome": [{"images": 100, "perdues": 0, "display_ms": 1.0, "display_p95_ms": 2.0,
+                         "engines_ms": 0.0, "anime4k": None}],
+            "anime4k-fast": [{"images": 100, "perdues": 3, "display_ms": 4.0, "display_p95_ms": 6.0,
+                              "engines_ms": 0.0, "anime4k": (3.0, 5.0)}]}
     text = table(rows, {"anime4k-fast": {"psnr": 38.5, "ssim": 0.98}})
     assert "| anime4k-fast | 3 of 103 (2.9 %) | 4.00 / 6.00 | 0.00 | 3.00 | 38.50 | 0.9800 |" in text, text
     assert "| econome | 0 of 100 (0.0 %)" in text, text
@@ -251,7 +251,7 @@ def main():
         return
     if not args.video or not args.output:
         parser.error("--video and --output are required")
-    os.makedirs(os.path.join(args.output, "temps"), exist_ok=True)
+    os.makedirs(os.path.join(args.output, "time"), exist_ok=True)
     plays = variants(args)
     time_rows = {} if args.no_time else timing(args, plays)
     quality_rows = {} if args.no_quality else quality(args, plays)
@@ -259,7 +259,7 @@ def main():
     with open(os.path.join(args.output, "resume.md"), "w", encoding="utf-8") as out:
         out.write(text)
     with open(os.path.join(args.output, "resume.json"), "w", encoding="utf-8") as out:
-        json.dump({"temps": time_rows, "qualite": quality_rows}, out, indent=2, ensure_ascii=False)
+        json.dump({"time": time_rows, "quality": quality_rows}, out, indent=2, ensure_ascii=False)
     print(text)
 
 

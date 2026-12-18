@@ -33,7 +33,7 @@ TRTEXEC="${TRTEXEC:-$(command -v trtexec || echo "$HOME/kirari-sdk/tensorrt/bin/
 export LD_LIBRARY_PATH="${TRTEXEC%/bin/trtexec}/lib:${LD_LIBRARY_PATH:-}"
 OUT="${OUT:-$HOME/kirari-reports/span-native-$(date +%Y%m%d-%H%M)}"
 mkdir -p "$OUT"
-IN="$OUT/entree.f32"
+IN="$OUT/input.f32"
 
 # The input: 3×H×W float32 NCHW in [0, 1].
 python3 -I - "$IN" "$H" "$W" "$VIDEO" <<'PY'
@@ -57,13 +57,13 @@ trt_ms() { # engine -> GPU median in ms
     sed -n 's/.*GPU Compute Time: min = [0-9.]* ms.*median = \([0-9.]*\) ms.*/\1/p'
 }
 native_ms() { # model [options] -> median in ms
-  "$RUN" "$1" "$H" "$W" "$IN" "$OUT/sortie.f32" --fp16 --bench 300 "${@:2}" |
+  "$RUN" "$1" "$H" "$W" "$IN" "$OUT/output.f32" --fp16 --bench 300 "${@:2}" |
     sed -n 's/.*median \([0-9.]*\) ms.*/\1/p'
 }
 
 {
   printf '| Model | TensorRT FP16 (ms) | Native f16 (ms) | Native/TRT | Shared weights (ms) | Without (ms) | Winograd (ms) |'
-  for b in $BANDS; do printf ' Bandes %s (ms) |' "$b"; done
+  for b in $BANDS; do printf ' Bands %s (ms) |' "$b"; done
   printf ' Native f32 (ms) |\n|---|---:|---:|---:|---:|---:|---:|'
   for b in $BANDS; do printf -- '---:|'; done
   printf -- '---:|\n'
@@ -109,18 +109,18 @@ if [ -n "${EXPORT:-}" ]; then
     "$RUN" "$model" "$H" "$W" "$IN" "$OUT/$name.pp.f32" --fp16 --shared-weights >/dev/null
     "$RUN" "$model" "$H" "$W" "$IN" "$OUT/$name.wg.f32" --fp16 --winograd >/dev/null
     "$RUN" "$model" "$H" "$W" "$IN" "$OUT/$name.f32.f32" --fp16 --acc32 >/dev/null
-    cp "$model" "$dest/modele.onnx"
+    cp "$model" "$dest/model.onnx"
     python3 -I - "$dest" "$IN" "$H" "$W" "$OUT/$name" <<'PY'
 import sys
 from pathlib import Path
 import numpy as np
-dest, entree, h, w, base = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+dest, source, h, w, base = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
 (dest / "dims.txt").write_text(f"{h} {w}\n")
-np.fromfile(entree, dtype="<f4").astype("<f2").tofile(dest / "entree.f16")  # like __float2half
+np.fromfile(source, dtype="<f4").astype("<f2").tofile(dest / "input.f16")  # like __float2half
 for mode in ("f16", "b0", "pp", "wg", "f32"):
-    sortie = np.fromfile(f"{base}.{mode}.f32", dtype="<f4").astype("<f2").reshape(3, 2 * h, 2 * w)
+    output = np.fromfile(f"{base}.{mode}.f32", dtype="<f4").astype("<f2").reshape(3, 2 * h, 2 * w)
     for c in range(3):
-        sortie[c].tofile(dest / f"{mode}.p{c}.f16")
+        output[c].tofile(dest / f"{mode}.p{c}.f16")
 PY
     rm -f "$OUT/$name".{f16,b0,pp,wg,f32}.f32
     echo "export: $dest"

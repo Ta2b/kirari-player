@@ -3,7 +3,7 @@
 As in work.py, everything happens at scale ½: a 1080p shot of calibration.mkv is the truth, its half (2 × 2
 mean) stands for the 4:4:4 source, in 10-bit BT.709 Y'CbCr. Three paths up to SPAN:
 
-  « 4:2:0 d'avant »   swscale reduces the chroma bilinearly and places it at the horizontal centre, the ingestion
+  « previous 4:2:0 »  swscale reduces the chroma bilinearly and places it at the horizontal centre, the ingestion
                       brings it back up in Spline36 believing it on the left (the player before the fix);
   « 4:2:0 spline »    swscale reduces it with spline, exact rounding, placed on the left (what TensorRT keeps);
   « 4:4:4 »           the whole chroma reaches the ingestion (Vulkan after the fix).

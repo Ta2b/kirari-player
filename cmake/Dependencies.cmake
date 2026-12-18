@@ -175,7 +175,7 @@ else()
   if(NOT KIRARI_IMGUI_VERSION_LINE MATCHES "\"${KIRARI_IMGUI_VERSION_WANTED}\"")
     message(WARNING "Dear ImGui: ${KIRARI_IMGUI_DIR} is at ${KIRARI_IMGUI_VERSION_LINE}, the repository pins ${KIRARI_IMGUI_VERSION_WANTED}")
   endif()
-  message(STATUS "Dear ImGui : sources de ${KIRARI_IMGUI_DIR}")
+  message(STATUS "Dear ImGui: sources from ${KIRARI_IMGUI_DIR}")
   add_library(kirari_imgui STATIC
     "${KIRARI_IMGUI_DIR}/imgui.cpp" "${KIRARI_IMGUI_DIR}/imgui_draw.cpp"
     "${KIRARI_IMGUI_DIR}/imgui_tables.cpp" "${KIRARI_IMGUI_DIR}/imgui_widgets.cpp")

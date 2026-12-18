@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summary of the GPU profile of an A/B bench (tools/bench/bench.sh): reads the extraitN-tourT-V-*.gpu.tsv files
+"""Summary of the GPU profile of an A/B bench (tools/bench/bench.sh): reads the excerptN-roundT-V-*.gpu.tsv files
 `kirari play --stats` writes next to its records and gives, per stage ("RIFE · rife_v4.25", SPAN…), the median of
 each pass, A then B, and the difference of B's medians against A's.
 
@@ -15,7 +15,7 @@ import re
 import statistics
 import sys
 
-NAME = re.compile(r"extrait(\d+)-tour(\d+)-([AB])-\d+\.gpu\.tsv$")
+NAME = re.compile(r"excerpt(\d+)-round(\d+)-([AB])-\d+\.gpu\.tsv$")
 
 
 def read(path):

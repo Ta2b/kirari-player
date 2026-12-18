@@ -80,7 +80,7 @@ ref_of() {  # name: its reference in DEPS (macOS's bash 3: no associative array)
 # Every signature also carries the compiler: a cached prefix built by another GCC is redone. system_libs gives
 # the version of the system libraries a dependency links (dav1d, shaderc, lcms2…): when the runner image or
 # the distribution bumps them, the dependency is relinked instead of keeping the old one.
-COMPILER="$("${CC:-cc}" -dumpfullversion 2>/dev/null || echo inconnu)"
+COMPILER="$("${CC:-cc}" -dumpfullversion 2>/dev/null || echo unknown)"
 system_libs() {  # modules pkg-config...
   local module out=""
   for module in "$@"; do out+=" $module=$(pkg-config --modversion "$module" 2>/dev/null || echo absent)"; done

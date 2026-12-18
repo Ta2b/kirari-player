@@ -3,54 +3,54 @@
 # in the source and by the fingerprint of the excerpt. Neither path nor source fingerprint here: that stays in
 # a local file outside the repository (sources.toml of the clips folder).
 #
-# "eprouve": what the clip puts to the test (still shot, held drawing, fade, cut, fast motion, text, dark
+# "exercises": what the clip puts to the test (still shot, held drawing, fade, cut, fast motion, text, dark
 # scene), as measured on an RTX 4070 Ti.
 
 [[sources]]
 id = "re-zero-s4e18"
-titre = "Re:Zero kara Hajimeru Isekai Seikatsu, saison 4, épisode 18, 1080p, 23,976 i/s"
+title = "Re:Zero kara Hajimeru Isekai Seikatsu, season 4, episode 18, 1080p, 23.976 fps"
 
 [[clips]]
-nom = "rezero-tenues-coupes"
+name = "rezero-tenues-coupes"
 source = "re-zero-s4e18"
-debut = 300
-duree = 20
-eprouve = ["plan fixe", "dessin tenu", "coupe"]
-note = "5:00 : 37 coupes et 466 dessins tenus par minute ; le clip des captures nsys du 1er décembre"
+start = 300
+duration = 20
+exercises = ["still shot", "held drawing", "cut"]
+note = "5:00: 37 cuts and 466 held drawings per minute; the clip of the December 1 nsys captures"
 sha256 = "154d4b36c96dbfa9db35c785e5513f11a8c30127f7b97a9ceb6b196fabafdd6c"
 
 [[clips]]
-nom = "rezero-fondu"
+name = "rezero-fondu"
 source = "re-zero-s4e18"
-debut = 488
-duree = 16
-eprouve = ["fondu", "coupe"]
-note = "8:08 : fondu au noir de 495,3 à 497,2 s"
+start = 488
+duration = 16
+exercises = ["fade", "cut"]
+note = "8:08: fade to black from 495.3 to 497.2 s"
 sha256 = "751c5ae7926933758a0f2d304b57136b3b0505774ae1a264b3ddfe8a9de8dad6"
 
 [[clips]]
-nom = "rezero-mouvement"
+name = "rezero-mouvement"
 source = "re-zero-s4e18"
-debut = 1020
-duree = 20
-eprouve = ["mouvement rapide", "coupe"]
-note = "17:00 : la scène de mouvement fort des mesures de référence (16:00 à 18:00)"
+start = 1020
+duration = 20
+exercises = ["fast motion", "cut"]
+note = "17:00: the strong-motion scene of the reference measurements (16:00 to 18:00)"
 sha256 = "0109fcb60e71d29f2fa822c14bc5f656f480744c1b0c0fea53fd89ef91c39cc8"
 
 [[clips]]
-nom = "rezero-sombre"
+name = "rezero-sombre"
 source = "re-zero-s4e18"
-debut = 1175
-duree = 12
-eprouve = ["scène sombre"]
-note = "19:35 : luma moyenne la plus basse de l'épisode hors noir et hors génériques"
+start = 1175
+duration = 12
+exercises = ["dark scene"]
+note = "19:35: lowest mean luma of the episode, black frames and credits aside"
 sha256 = "8d70e85441d88e78d2767f7e996598bfe42939cd2376599afea1fb265996568e"
 
 [[clips]]
-nom = "rezero-generique"
+name = "rezero-generique"
 source = "re-zero-s4e18"
-debut = 1300
-duree = 15
-eprouve = ["texte", "plan fixe"]
-note = "21:40 : générique de fin, texte sur image"
+start = 1300
+duration = 15
+exercises = ["text", "still shot"]
+note = "21:40: end credits, text over picture"
 sha256 = "7b498e27c91b37a54923c2e382caf362e49ceb7533cb0c806d8a5f43c96b2bb0"

@@ -6,7 +6,7 @@
 # <build folder>
 set -euo pipefail
 
-build=${1:?dossier de build attendu}
+build=${1:?build folder expected}
 [[ -f "$build/build.ninja" ]] || { echo "$build/build.ninja missing (Ninja generator expected)" >&2; exit 2; }
 
 # The outputs of all the rules of the graph, except objects and links: what the command rules

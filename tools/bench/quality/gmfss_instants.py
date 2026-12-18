@@ -21,14 +21,14 @@ block of:
   gmfss      GMFSS Union (the wheel's weights: the old union) at the time point: pair (once), six splats, IFNet
              and GridNet (one fusion per time point);
   splats     GMFSS without fusion: the two frames splatted at the time point, blended (what GridNet brings);
-  milieu     a single fusion per pair, at the middle M; time t is derived from it by GMFSS's flow: M is splatted
+  middle     a single fusion per pair, at the middle M; time t is derived from it by GMFSS's flow: M is splatted
              by (t − ½) times the flow brought to the middle (each side's flow splatted at ½), blended with the
              pair's nearest frame splatted at t, each weighing the inverse of its distance in time;
-  milieu_rife  a single fusion at the middle M, then RIFE on the half pair (a, M) or (M, b): half of the
+  middle_rife  a single fusion at the middle M, then RIFE on the half pair (a, M) or (M, b): half of the
              motion, one RIFE pass per time point.
 
 Cost per pair at ×N (N − 1 time points), in fusions F (≈ 10.5 ms on a 4070 Ti at 720p) and RIFE passes R
-(≈ 2.2 ms): gmfss (N − 1)·F; milieu F (even time points: the middle fusion serves); milieu_rife F + (N − 2)·R.
+(≈ 2.2 ms): gmfss (N − 1)·F; middle F (even time points: the middle fusion serves); middle_rife F + (N − 2)·R.
 
 Needs python3 with numpy, torch, onnx, onnxruntime, and ffmpeg; a CUDA card speeds up GMFSS (--device cuda).
 """
@@ -49,7 +49,7 @@ import rife_size as rt  # noqa: E402
 CUT = 0.12  # rife_instants.CUT: mean difference beyond which two frames belong to different shots
 
 GMFSS_ALIGN = 128  # the pair's planes at 128, like the player before 0.10.0
-METHODS = ("rife", "gmfss", "splats", "milieu", "milieu_rife")
+METHODS = ("rife", "gmfss", "splats", "middle", "middle_rife")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -67,7 +67,7 @@ def weights_dir(path):
 
     if os.path.exists(os.path.join(path, "metric_union.pkl")):
         return path
-    linked = tempfile.mkdtemp(prefix="gmfss_poids_")
+    linked = tempfile.mkdtemp(prefix="gmfss_weights_")
     for theirs, ours in TRAIN_LOG_NAMES.items():
         os.symlink(os.path.abspath(os.path.join(path, theirs)), os.path.join(linked, ours))
     return linked
@@ -289,7 +289,7 @@ def sequences(frames, count, gap):
 
 
 def instants(row):
-    return range(1, row.get("ecart", 3))
+    return range(1, row.get("gap", 3))
 
 
 def measure(nets, rife, win, height, high=False, lpips_model=None, images=None, key=0, variants=()):
@@ -305,7 +305,7 @@ def measure(nets, rife, win, height, high=False, lpips_model=None, images=None, 
     crop = lambda x: x.cpu().numpy()[window] if isinstance(x, torch.Tensor) else x  # noqa: E731
     others = [(name, Gmfss(n, pa, pb)) for name, n in variants]
     _, motion = rife_at(*rife, a, b, 0.5)
-    row = {"mouvement": motion, "ecart": n}
+    row = {"motion": motion, "gap": n}
     for i in range(1, n):
         t = i / n
         mid = crop(g.middle())
@@ -314,17 +314,17 @@ def measure(nets, rife, win, height, high=False, lpips_model=None, images=None, 
             "rife": rife_at(*rife, a, b, t)[0],
             "gmfss": mid if t == 0.5 else crop(g.at(t)),
             "splats": crop(g.splats(t)),
-            "milieu": mid if t == 0.5 else crop(g.from_middle(t)),
-            "milieu_rife": mid if t == 0.5 else rife_at(*rife, *half)[0],
+            "middle": mid if t == 0.5 else crop(g.from_middle(t)),
+            "middle_rife": mid if t == 0.5 else rife_at(*rife, *half)[0],
         }
         for name, other in others:
             outs[name] = crop(other.at(t))
         if images:
-            save_png(os.path.join(images, f"{key:05d}_{i}_verite.png"), win[i])
+            save_png(os.path.join(images, f"{key:05d}_{i}_truth.png"), win[i])
         for name, out in outs.items():
             out = np.clip(out, 0, 1)
             row[f"{name}_{i}"] = measures.psnr(win[i], out)
-            row[f"pire_bloc_{name}_{i}"] = rt.worst_block(win[i], out)
+            row[f"worst_block_{name}_{i}"] = rt.worst_block(win[i], out)
             if lpips_model is not None:
                 row[f"lpips_{name}_{i}"] = perceptual(lpips_model, win[i], out)
             if images:
@@ -338,42 +338,42 @@ def measure(nets, rife, win, height, high=False, lpips_model=None, images=None, 
             rife_out, rflow, rmask = rife_flow(*rife, a, b, t)
             up = rt.resize(rflow, hw, hh, rt._linear_axis) * factor
             outs_hi = {
-                "haut_gmfss_bilineaire": rt.resize(fused, hw, hh, rt._linear_axis),
-                "haut_compose": g.compose(t, fused, window, full[0], full[n]),
-                "haut_rife": rt.blend(full[0], full[n], up, rt.resize(rmask, hw, hh, rt._linear_axis)),
+                "hi_gmfss_bilinear": rt.resize(fused, hw, hh, rt._linear_axis),
+                "hi_composed": g.compose(t, fused, window, full[0], full[n]),
+                "hi_rife": rt.blend(full[0], full[n], up, rt.resize(rmask, hw, hh, rt._linear_axis)),
             }
             for name, out in outs_hi.items():
                 out = np.clip(out, 0, 1)
                 row[f"{name}_{i}"] = measures.psnr(full[i], out)
-                row[f"pire_bloc_{name}_{i}"] = rt.worst_block(full[i], out)
+                row[f"worst_block_{name}_{i}"] = rt.worst_block(full[i], out)
     row["secondes"] = time.perf_counter() - started
     return row
 
 
 def summary(rows, height):
     global METHODS
-    METHODS = tuple(m for m in dict.fromkeys(METHODS + ("gmfss_demi", "gmfss_neuf", "gmfss_ifnet_rife")) if f"{m}_1" in rows[0])
-    gap = rows[0].get("ecart", 3)
+    METHODS = tuple(m for m in dict.fromkeys(METHODS + ("gmfss_half", "gmfss_new", "gmfss_ifnet_rife")) if f"{m}_1" in rows[0])
+    gap = rows[0].get("gap", 3)
     count = sum(len(instants(r)) for r in rows)
     lines = [f"Working size {height}p, {len(rows)} pairs (k, k + {gap}), instants i/{gap}: {count} instants.",
              "", "| Motion (px at the working size) | Instants | " +
-             " | ".join(f"{m} (dB)" for m in METHODS) + " | gmfss − rife | milieu − gmfss | milieu_rife − gmfss |",
+             " | ".join(f"{m} (dB)" for m in METHODS) + " | gmfss − rife | middle − gmfss | middle_rife − gmfss |",
              "|---|---:|" + "---:|" * (len(METHODS) + 3)]
     edges = (0, 15, 30, 45, 60, 90, 1e9)
     for lo, hi in list(zip(edges, edges[1:])) + [(0, 1e9)]:
-        group = [r for r in rows if lo <= r["mouvement"] < hi]
+        group = [r for r in rows if lo <= r["motion"] < hi]
         if not group:
             continue
         mean = {m: float(np.mean([r[f"{m}_{i}"] for r in group for i in instants(r)])) for m in METHODS}
         label = "all" if (lo, hi) == (0, 1e9) else (f"{lo} to {hi}" if hi < 1e9 else f"{lo} and more")
         lines.append(f"| {label} | {sum(len(instants(r)) for r in group)} | " + " | ".join(f"{mean[m]:.2f}" for m in METHODS) +
-                     f" | {mean['gmfss'] - mean['rife']:+.2f} | {mean['milieu'] - mean['gmfss']:+.2f} | "
-                     f"{mean['milieu_rife'] - mean['gmfss']:+.2f} |")
+                     f" | {mean['gmfss'] - mean['rife']:+.2f} | {mean['middle'] - mean['gmfss']:+.2f} | "
+                     f"{mean['middle_rife'] - mean['gmfss']:+.2f} |")
     if "lpips_gmfss_1" in rows[0]:
         lines += ["", "Mean LPIPS (lower: closer to the eye): " + ", ".join(
             f"{m} {np.mean([r[f'lpips_{m}_{i}'] for r in rows for i in instants(r)]):.4f}" for m in METHODS)]
     lines += ["", "Worst 64 × 64 block, mean (dB): " + ", ".join(
-        f"{m} {np.mean([r[f'pire_bloc_{m}_{i}'] for r in rows for i in instants(r)]):.2f}" for m in METHODS)]
+        f"{m} {np.mean([r[f'worst_block_{m}_{i}'] for r in rows for i in instants(r)]):.2f}" for m in METHODS)]
     worse = {m: min(r[f"{m}_{i}"] - r[f"gmfss_{i}"] for r in rows for i in instants(r)) for m in METHODS if m != "gmfss"}
     lines.append("Worst difference of an instant to GMFSS (dB): " + ", ".join(f"{m} {v:+.2f}" for m, v in worse.items()))
     return "\n".join(lines) + "\n"
@@ -391,9 +391,9 @@ def main():
     p.add_argument("--output", action="store_true",
                    help="also measures at 1080p (working size 540): GMFSS upscaled, the after-SPAN composition "
                         "from before 0.10.0, RIFE after SPAN")
-    p.add_argument("--half", action="store_true", help="adds GMFSS at half flow (gmfss_demi), the earlier player's")
-    p.add_argument("--new-union", help="the train_log/ of 98mxr's \"new union model\" (gmfss_neuf)")
-    p.add_argument("--lpips", action="store_true", help="ajoute LPIPS (pip install lpips)")
+    p.add_argument("--half", action="store_true", help="adds GMFSS at half flow (gmfss_half), the earlier player's")
+    p.add_argument("--new-union", help="the train_log/ of 98mxr's \"new union model\" (gmfss_new)")
+    p.add_argument("--lpips", action="store_true", help="adds LPIPS (pip install lpips)")
     p.add_argument("--ifnet-rife", action="store_true",
                    help="adds union with its IFNet replaced by the RIFE of --network, without retraining")
     p.add_argument("--images-dir", help="writes each instant of each method as PNG, and the truth")
@@ -410,9 +410,9 @@ def main():
     nets = load(args.gmfss, args.device, args.scale)
     variants = []
     if args.half:
-        variants.append(("gmfss_demi", load(args.gmfss, args.device, 0.5)))
+        variants.append(("gmfss_half", load(args.gmfss, args.device, 0.5)))
     if args.new_union:
-        variants.append(("gmfss_neuf", load(args.gmfss, args.device, args.scale, args.new_union)))
+        variants.append(("gmfss_new", load(args.gmfss, args.device, args.scale, args.new_union)))
     if args.ifnet_rife:
         variants.append(("gmfss_ifnet_rife", rife_ifnet(load(args.gmfss, args.device, args.scale),
                                                        rt.motion_session(args.network))))
@@ -430,11 +430,11 @@ def main():
         print(json.dumps({key: round(v, 2) if isinstance(v, float) else v for key, v in rows[-1].items()}), flush=True)
     text = summary(rows, args.height)
     if args.output:
-        hi = ("haut_gmfss_bilineaire", "haut_compose", "haut_rife")
+        hi = ("hi_gmfss_bilinear", "hi_composed", "hi_rife")
         text += "\nAt the 1080p output (real 1080p frames as upscaled sources), mean (dB): " + ", ".join(
             f"{m} {np.mean([r[f'{m}_{i}'] for r in rows for i in instants(r)]):.2f}" for m in hi)
         text += "; worst block: " + ", ".join(
-            f"{m} {np.mean([r[f'pire_bloc_{m}_{i}'] for r in rows for i in instants(r)]):.2f}"
+            f"{m} {np.mean([r[f'worst_block_{m}_{i}'] for r in rows for i in instants(r)]):.2f}"
             for m in hi) + "\n"
     print(text)
     if args.json:

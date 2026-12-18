@@ -19,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bench_summary import read_stats, summarize, visible_stats  # noqa: E402
 
-PASS = re.compile(r"extrait(\d+)-tour(\d+)-([a-z0-9-]+)\.tsv$")
+PASS = re.compile(r"excerpt(\d+)-round(\d+)-([a-z0-9-]+)\.tsv$")
 VULKAN = re.compile(r"from the first timestamp to the last: ([0-9.]+) ms")
 # The INT8 variant taken (src/app/play/live/chain_setup.cpp, usable_variant): its file and its measurements; a
 # refusal writes its reason instead.
@@ -55,7 +55,7 @@ def read_text(path):
 def collect(directory):
     """{(clip, variant): [run]}, each run a dict of measurements."""
     found = {}
-    for path in sorted(glob.glob(os.path.join(directory, "extrait*-tour*-*.tsv"))):
+    for path in sorted(glob.glob(os.path.join(directory, "excerpt*-round*-*.tsv"))):
         if path.endswith(".gpu.tsv"):
             continue
         match = PASS.search(os.path.basename(path))
@@ -97,9 +97,9 @@ def report(found):
             if label == "span-int8":
                 notes.append("INT8 taken" if all(r["int8"] for r in runs) else "INT8 not in the log: FP16?")
             visible = [r["visible"] for r in runs]
-            rate = f"{mean([r['images_neuves_s'] for r in visible]):.2f}" if all(visible) else "-"
+            rate = f"{mean([r['new_frames_s'] for r in visible]):.2f}" if all(visible) else "-"
             lines.append(f"  {label:14} {len(runs):5d} {rate:>10} "
-                         f"{mean([r['p95_ms'] for r in runs]):8.2f} {mean([r['pertes'] for r in runs]):7.1f} "
+                         f"{mean([r['p95_ms'] for r in runs]):8.2f} {mean([r['drops'] for r in runs]):7.1f} "
                          f"{f'{mean(gpu):.2f}' if gpu else '-':>8}  {' ; '.join(notes)}")
     return "\n".join(lines) if lines else "no readable run"
 
@@ -119,7 +119,7 @@ def selftest():
     with tempfile.TemporaryDirectory() as tmp:
         for round_no in (1, 2):
             for label, ms in (("econome", None), ("artcnn-c4f16", 3.5), ("span-int8", None)):
-                base = os.path.join(tmp, f"extrait1-tour{round_no}-{label}")
+                base = os.path.join(tmp, f"excerpt1-round{round_no}-{label}")
                 with open(base + ".tsv", "w", encoding="utf-8") as f:
                     f.write(table(41_667))
                 with open(base + ".kirari.log", "w", encoding="utf-8") as f:

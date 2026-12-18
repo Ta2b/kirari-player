@@ -58,7 +58,7 @@ mkdir -p "$OUT"
   command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
   command -v vulkaninfo >/dev/null && vulkaninfo --summary 2>/dev/null | grep -m2 -E "deviceName|driverInfo"
   echo "working height: $HEIGHT; variants: $VARIANTS"
-} >"$OUT/contexte.txt"
+} >"$OUT/context.txt"
 
 # A new settings folder per pass: its log only talks about it. Custom preset, so that Auto does not rewrite
 # the requested chain.
@@ -106,9 +106,9 @@ while IFS=$'\t' read -r file start; do
     count=${#LABELS[@]}
     for k in $(seq 0 $((count - 1))); do  # the order rotates: no variant always first
       label="${LABELS[$(((k + round) % count))]}"
-      play "$label" "$file" "$start" "extrait$n-tour$round-$label" "$SECONDS_PLAYED"
+      play "$label" "$file" "$start" "excerpt$n-round$round-$label" "$SECONDS_PLAYED"
     done
   done
 done <"$EXCERPTS"
 
-python3 -I "$HERE/light_bench_summary.py" "$OUT" | tee "$OUT/resume.txt"
+python3 -I "$HERE/light_bench_summary.py" "$OUT" | tee "$OUT/summary.txt"

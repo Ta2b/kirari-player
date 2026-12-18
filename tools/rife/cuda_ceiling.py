@@ -50,7 +50,7 @@ def count_piece(path, stage, reduce, *, final=False):
     if shape(entry)[-2:] != (HEIGHT // reduce, WIDTH // reduce):
         raise ValueError(f"{path}: unexpected input resolution")
     if entry.type.tensor_type.elem_type != TensorProto.FLOAT16:
-        raise ValueError(f"{path}: activations FP16 attendues")
+        raise ValueError(f"{path}: FP16 activations expected")
     for node in graph.node:
         if node.op_type == "Mul":
             continue  # The residual factor is folded into the weights and the bias.
@@ -89,7 +89,7 @@ def bytes_of(channels, reduce=1):
 def count_model(prefix, scales, new_encode):
     stages = []
     if new_encode:
-        encode = Stage("encodeur B", transfers=bytes_of(7))
+        encode = Stage("encoder B", transfers=bytes_of(7))
         count_piece(f"{prefix}-encode.onnx", encode, 1)
         stages.append(encode)
 

@@ -76,8 +76,8 @@ def hdr_patterns():
 
 
 def sdr_patterns():
-    return [("blanc", (255, 255, 255)), ("gris 25 %", (64, 64, 64)), ("gris 50 %", (128, 128, 128)),
-            ("gris 75 %", (191, 191, 191)), ("peau 255/224/196", (255, 224, 196))]
+    return [("white", (255, 255, 255)), ("grey 25 %", (64, 64, 64)), ("grey 50 %", (128, 128, 128)),
+            ("grey 75 %", (191, 191, 191)), ("skin 255/224/196", (255, 224, 196))]
 
 
 def hdr_frame(width, height, kind, amount, nits):
@@ -120,7 +120,7 @@ def chapters_file(path, titles, seconds):
 def encode(frames, titles, out, width, height, seconds, fps, hdr):
     frames_per = int(seconds * fps)
     with tempfile.TemporaryDirectory() as tmp:
-        meta = os.path.join(tmp, "chapitres.txt")
+        meta = os.path.join(tmp, "chapters.txt")
         chapters_file(meta, titles, seconds)
         if hdr:
             color = ["-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084",

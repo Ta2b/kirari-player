@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bench_summary import read_runs  # noqa: E402
 
 # (measurement, relative margin allowed for Windows; None: none beyond Linux's)
-THRESHOLDS = [("p99_ms", 0.05), ("pertes", None), ("p50_ms", 0.10), ("render_ms", 0.10), ("acquire_ms", 0.10)]
+THRESHOLDS = [("p99_ms", 0.05), ("drops", None), ("p50_ms", 0.10), ("render_ms", 0.10), ("acquire_ms", 0.10)]
 
 
 def gather(directory):
@@ -70,21 +70,21 @@ def selftest():
             rows.append("\t".join(map(str, [i + 1, 1_000_000 + i * 41_667, i * 41_667, 1, 200, 900, 0, interval,
                                            dropped if i == 199 else 0, "i", 0, 0, 0, 0])))
         os.makedirs(directory, exist_ok=True)
-        with open(os.path.join(directory, f"extrait{excerpt}-tour1-A-1.tsv"), "w", encoding="utf-8") as f:
+        with open(os.path.join(directory, f"excerpt{excerpt}-round1-A-1.tsv"), "w", encoding="utf-8") as f:
             f.write("\n".join(rows) + "\n")
 
     with tempfile.TemporaryDirectory() as tmp:
         write(os.path.join(tmp, "linux"), 0, 0)
         write(os.path.join(tmp, "win-ok"), 0, 0)
-        write(os.path.join(tmp, "win-lent"), 400_000, 0)
-        write(os.path.join(tmp, "win-pertes"), 0, 3)
+        write(os.path.join(tmp, "win-slow"), 400_000, 0)
+        write(os.path.join(tmp, "win-drops"), 0, 3)
         report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-ok"))
         assert not failed and "parity holds" in report, report
-        report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-lent"))
+        report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-slow"))
         assert failed and "p99_ms" in report, report
-        report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-pertes"))
+        report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-drops"))
         assert failed and "GAP" in report, report
-        _, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "vide"))
+        _, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "empty"))
         assert failed
         write(os.path.join(tmp, "linux"), 0, 0, excerpt=2)
         report, failed = compare(os.path.join(tmp, "linux"), os.path.join(tmp, "win-ok"))

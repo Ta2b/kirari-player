@@ -22,7 +22,7 @@ curl -fsSL "$redist/redistrib_$cuda.json" -o "$manifest"
 got="$(sha256sum "$manifest" | cut -d' ' -f1)"
 [ "$got" = "$CUDA_REDIST_MANIFEST_SHA256" ] ||
   { echo "CUDA $cuda manifest: checksum $got, expected $CUDA_REDIST_MANIFEST_SHA256" >&2; exit 1; }
-echo "CUDA $cuda (manifeste redistrib_$cuda.json)"
+echo "CUDA $cuda (manifest redistrib_$cuda.json)"
 
 cuda_root="$dir/cuda"
 rm -rf "${cuda_root:?}" && mkdir -p "$cuda_root"

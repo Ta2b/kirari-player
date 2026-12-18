@@ -48,7 +48,7 @@ Invoke-WebRequest -Uri "$Redist/redistrib_$Cuda.json" -OutFile $ManifestFile -Us
 $ManifestSha = (Get-FileHash $ManifestFile -Algorithm SHA256).Hash.ToLower()
 if ($ManifestSha -ne $ManifestExpected) { throw "CUDA $Cuda manifest: checksum $ManifestSha, expected $ManifestExpected" }
 $Manifest = Get-Content $ManifestFile -Raw | ConvertFrom-Json
-Write-Host "CUDA $Cuda (manifeste redistrib_$Cuda.json)"
+Write-Host "CUDA $Cuda (manifest redistrib_$Cuda.json)"
 
 $CudaRoot = Join-Path $Dir "cuda"
 Remove-Item -Recurse -Force $CudaRoot -ErrorAction SilentlyContinue

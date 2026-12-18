@@ -185,7 +185,7 @@ file(STRINGS "${PROJECT_SOURCE_DIR}/tools/release/versions.env" kirari_release_r
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tools/release/versions.env")
 string(REGEX REPLACE "^KIRARI_RELEASE_REPO=" "" kirari_release_repo_default "${kirari_release_repo_line}")
 if(NOT kirari_release_repo_default)
-  message(FATAL_ERROR "KIRARI_RELEASE_REPO absent de tools/release/versions.env")
+  message(FATAL_ERROR "KIRARI_RELEASE_REPO missing from tools/release/versions.env")
 endif()
 set(KIRARI_RELEASE_REPO "${kirari_release_repo_default}" CACHE STRING "GitHub repository of the releases")
 # The tag's pre-release suffix ("-rc.1"), set by the release CI: the binary then reports the same version as

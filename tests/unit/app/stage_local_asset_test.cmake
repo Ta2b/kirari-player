@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.28)
 
-file(MAKE_DIRECTORY "${work}/sdk" "${work}/paquet" "${work}/module" "${work}/app")
+file(MAKE_DIRECTORY "${work}/sdk" "${work}/package" "${work}/module" "${work}/app")
 set(original "${work}/sdk/trtexec")
-set(packaged "${work}/paquet/trtexec")
+set(packaged "${work}/package/trtexec")
 set(module "${work}/module/trtexec")
 set(app "${work}/app/trtexec")
 file(WRITE "${original}" "SDK builder")

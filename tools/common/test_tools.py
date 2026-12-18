@@ -58,7 +58,7 @@ class Hdr(unittest.TestCase):
             self.assertEqual(hdr.read_ppm16(path, strict16=False).shape, (1, 1, 3))
             # A cut header (without whitespace after the maximum, or in the middle of a comment): refused, not
             # an endless loop.
-            for header in (b"P6\n4 4\n65535", b"P6\n4 4\n", b"P6\n# coupe"):
+            for header in (b"P6\n4 4\n65535", b"P6\n4 4\n", b"P6\n# cut"):
                 with open(path, "wb") as f:
                     f.write(header)
                 with self.assertRaises(ValueError):
@@ -174,7 +174,7 @@ class BenchSummary(unittest.TestCase):
     def test_cadence_joins_confirmations_by_identifier(self):
         resume = load("bench_summary", "bench/bench_summary.py")
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp, "banc.tsv")
+            path = Path(tmp, "bench.tsv")
             path.with_suffix(".screen.tsv").write_text(
                 "\t".join(resume.SCREEN_COLUMNS) + "\n"
                 "14\t30000\t5000000\t104\t0x7\n"
@@ -186,17 +186,17 @@ class BenchSummary(unittest.TestCase):
             rows = [{"present_id": str(seq), "fresh": str(int(seq != 12)), "feedback_id": "99"}
                     for seq in range(11, 16)]
             stats = resume.visible_stats(path, rows)
-            self.assertEqual(stats["images_neuves_s"], 50.0)
+            self.assertEqual(stats["new_frames_s"], 50.0)
             self.assertEqual(stats["visible_p95_ms"], 20.0)
             self.assertEqual(stats["repetitions_confirmees"], 1)
-            self.assertEqual(stats["abandons_compositeur"], 1)
-            self.assertEqual(stats["sans_retour"], 1)
-            self.assertIsNone(resume.visible_stats(Path(tmp, "ancien.tsv"), rows))
+            self.assertEqual(stats["compositor_discards"], 1)
+            self.assertEqual(stats["no_feedback"], 1)
+            self.assertIsNone(resume.visible_stats(Path(tmp, "old.tsv"), rows))
 
     def test_noise_on_both_sides_and_round_count(self):
         resume = load("bench_summary", "bench/bench_summary.py")
         calm = [10.0, 10.1, 10.0, 9.9, 10.0]
-        self.assertEqual(resume.verdict(calm, [11.0, 15.0, 7.0, 13.0, 9.0], higher_is_better=False), "bruit")
+        self.assertEqual(resume.verdict(calm, [11.0, 15.0, 7.0, 13.0, 9.0], higher_is_better=False), "noise")
         self.assertTrue(resume.verdict([10.0, 10.1, 10.0], [12.0, 12.1, 12.0],
                                        higher_is_better=False).startswith("to confirm"))
         self.assertEqual(resume.verdict(calm, [12.0, 12.1, 12.0, 11.9, 12.0],
@@ -208,10 +208,10 @@ class BenchGpuSummary(unittest.TestCase):
         resume = load("bench_gpu_summary", "bench/bench_gpu_summary.py")
         header = "etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\n"
         with tempfile.TemporaryDirectory() as d:
-            for name, rife, ms in [("extrait1-tour1-A-1.gpu.tsv", "rife_v4.22_lite", 1.0),
-                                   ("extrait1-tour1-B-2.gpu.tsv", "rife_v4.25", 1.5),
-                                   ("extrait1-tour2-A-3.gpu.tsv", "rife_v4.22_lite", 1.2),
-                                   ("extrait1-tour2-B-4.gpu.tsv", "rife_v4.25", 1.3),
+            for name, rife, ms in [("excerpt1-round1-A-1.gpu.tsv", "rife_v4.22_lite", 1.0),
+                                   ("excerpt1-round1-B-2.gpu.tsv", "rife_v4.25", 1.5),
+                                   ("excerpt1-round2-A-3.gpu.tsv", "rife_v4.22_lite", 1.2),
+                                   ("excerpt1-round2-B-4.gpu.tsv", "rife_v4.25", 1.3),
                                    ("prechauffage-1-A.gpu.tsv", "rife_v4.22_lite", 9.0)]:
                 Path(d, name).write_text(header + f"RIFE · {rife}\t10\t10\t{ms}\t2\n", encoding="utf-8")
             text = resume.report(resume.collect(d))
@@ -224,9 +224,9 @@ class BenchGpuSummary(unittest.TestCase):
 class AuditE16Grade(unittest.TestCase):
     def test_worst_signed_measure_is_the_largest_absolute_gap(self):  # C46-07
         check = load("check_hdr", "grade/check_hdr.py")
-        self.assertEqual(check.worst("peau_diaph", [-0.8, 0.1]), -0.8)
-        self.assertEqual(check.worst("peau_diaph", [0.2, -0.1]), 0.2)
-        self.assertEqual(check.worst("pic", [3.0, 5.0, 4.0]), 5.0)
+        self.assertEqual(check.worst("skin_diaph", [-0.8, 0.1]), -0.8)
+        self.assertEqual(check.worst("skin_diaph", [0.2, -0.1]), 0.2)
+        self.assertEqual(check.worst("peak", [3.0, 5.0, 4.0]), 5.0)
 
     def test_sequence_reference_falls_back_on_the_shot_frame(self):  # C46-08
         check = load("check_hdr", "grade/check_hdr.py")
@@ -312,7 +312,7 @@ import sys
 from pathlib import Path
 for arg in sys.argv[1:]:
     if arg.startswith("--data-dir="):
-        with Path({str(t / "ordre.txt")!r}).open("a") as file:
+        with Path({str(t / "order.txt")!r}).open("a") as file:
             print(arg.rsplit("data-", 1)[1], file=file)
     if arg.startswith("--stats="):
         Path(arg.split("=", 1)[1]).write_text({chr(10).join(rows) + chr(10)!r})
@@ -323,7 +323,7 @@ for arg in sys.argv[1:]:
                                    f"--output={t / 'out'}", "--rounds=2", "--seconds=1", f"--kirari={kirari}"],
                                   os.environ)
             self.assertEqual(run.returncode, 0, run.stderr)
-            order = (t / "ordre.txt").read_text().split()[2:]  # without the two warm-up passes
+            order = (t / "order.txt").read_text().split()[2:]  # without the two warm-up passes
             self.assertEqual("".join(order), "ABABBABA")
 
     def test_vulkan_presets_refuse_to_empty_the_table_without_source(self):  # C46-04
@@ -348,7 +348,7 @@ class PruneCaches(unittest.TestCase):
             {"id": 2, "ref": "refs/heads/main", "key": f"ccache-player-cuda-{sha_b}", "createdAt": "2026-12-03"},
             {"id": 3, "ref": "refs/heads/main", "key": "sccache-release-windows-win25-47405904145", "createdAt": "2026-12-02"},
             {"id": 4, "ref": "refs/heads/main", "key": "sccache-release-windows-win25-47405900000", "createdAt": "2026-12-04"},
-            {"id": 5, "ref": "refs/heads/autre", "key": f"ccache-player-cuda-{sha_a}", "createdAt": "2026-12-01"},
+            {"id": 5, "ref": "refs/heads/other", "key": f"ccache-player-cuda-{sha_a}", "createdAt": "2026-12-01"},
             {"id": 6, "ref": "refs/heads/main", "key": "deps-player-gcc-13", "createdAt": "2026-11-01"},
             # Under a tag: nobody else will read it back, even if alone of its kind.
             {"id": 7, "ref": "refs/tags/v1.0.0", "key": f"ccache-release-linux-{sha_a}", "createdAt": "2026-12-05"},

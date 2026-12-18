@@ -77,17 +77,17 @@ class Measures(unittest.TestCase):
         m = measures.compare(a, a)
         self.assertEqual(m["psnr"], 200.0)
         self.assertAlmostEqual(m["ssim"], 1.0)
-        self.assertEqual(m["ecart_pire"], 0.0)
+        self.assertEqual(m["gap_worst"], 0.0)
         self.assertEqual(m["itp_p999"], 0.0)
 
     def test_one_code_apart(self):
         a = np.full((3, 64, 64), 0.5, np.float32)
         m = measures.compare(a, a + 1 / 255)
         self.assertAlmostEqual(m["psnr"], 20 * np.log10(255), places=3)
-        self.assertAlmostEqual(m["ecart_pire"], 1.0, places=4)
-        self.assertAlmostEqual(m["ecart_moyen"], 1.0, places=4)
-        self.assertGreater(m["itp_moyen"], 0.3)  # a mean grey code: below the visible threshold, but not zero
-        self.assertLess(m["itp_moyen"], 3.0)
+        self.assertAlmostEqual(m["gap_worst"], 1.0, places=4)
+        self.assertAlmostEqual(m["gap_mean"], 1.0, places=4)
+        self.assertGreater(m["itp_mean"], 0.3)  # a mean grey code: below the visible threshold, but not zero
+        self.assertLess(m["itp_mean"], 3.0)
 
     def test_sdr_white_in_ictcp(self):
         i, ct, cp = measures.ictcp(np.ones((3, 2, 2), np.float32))[:, 0, 0]
@@ -181,16 +181,16 @@ class Models(unittest.TestCase):
 
 class Thresholds(unittest.TestCase):
     def report(self, psnr=60.0, codes=4.0, truth=40.0):
-        return {"config": {"taille": "1280x720", "scenes": 8, "plans": 6, "source": "synthese"},
-                "reseaux": [{"modele": "r.onnx", "fidelite_psnr_pire": psnr, "fidelite_ecart_pire": codes,
-                             "verite_psnr": truth}]}
+        return {"config": {"size": "1280x720", "scenes": 8, "shots": 6, "source": "synthetic"},
+                "networks": [{"model": "r.onnx", "fidelity_psnr_worst": psnr, "fidelity_gap_worst": codes,
+                             "truth_psnr": truth}]}
 
     def test_a_drop_crosses_the_threshold(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "thresholds.json")
             report.write_gates(path, self.report())
             with open(path, encoding="utf-8") as f:
-                self.assertEqual(json.load(f)["reseaux"]["r.onnx"]["fidelite_psnr_pire_min"], 59.0)
+                self.assertEqual(json.load(f)["networks"]["r.onnx"]["fidelity_psnr_worst_min"], 59.0)
             self.assertEqual(report.check_gates(path, self.report()), [])
             self.assertEqual(len(report.check_gates(path, self.report(psnr=58.5))), 1)
             self.assertEqual(len(report.check_gates(path, self.report(codes=6.0))), 1)
@@ -201,7 +201,7 @@ class Thresholds(unittest.TestCase):
             path = os.path.join(d, "thresholds.json")
             report.write_gates(path, self.report())
             other = self.report(psnr=10.0)
-            other["config"]["taille"] = "640x360"
+            other["config"]["size"] = "640x360"
             failures = report.check_gates(path, other)  # staying silent made the bench green without a
                                                          # verdict
             self.assertEqual(len(failures), 1)
@@ -251,7 +251,7 @@ class Chroma444(unittest.TestCase):
         tall = chroma444.up_axis(rows.reshape(27, 2, 96).mean(1), 0, 0.5)
         self.assertLess(float(np.abs(tall - rows)[6:-6].max()), 1e-6)
         flat = np.full((27, 48), 512.0)
-        self.assertLess(float(np.abs(chroma444.up_axis(flat, 0, 0.5) - 512.0).max()), 1e-9)  # bords compris
+        self.assertLess(float(np.abs(chroma444.up_axis(flat, 0, 0.5) - 512.0).max()), 1e-9)  # edges included
 
 
 class RifeSize(unittest.TestCase):
@@ -301,8 +301,8 @@ class RifeInstants(unittest.TestCase):
 
 class Flicker(unittest.TestCase):
     def test_shots_cuts_fades_and_gate(self):
-        """A pan of 3 px per frame (12 frames), a cut, a held drawing ending in a fade (12 frames). The "calme"
-        output shakes less than the "vive" one: it must win every shot, the cut must close the first and the fade
+        """A pan of 3 px per frame (12 frames), a cut, a held drawing ending in a fade (12 frames). The "calm"
+        output shakes less than the "lively" one: it must win every shot, the cut must close the first and the fade
         be excluded. The flow is exact (0 or 3 px, the better of the two), read in batches of 10 frames. Then: an
         output shifted by one frame is refused, a shorter one reported, and the file of a fake nvof_dump (S10.5
         format, forward then backward) aligns the pan exactly, the grid of 4 falling on its blocks."""
@@ -312,7 +312,7 @@ class Flicker(unittest.TestCase):
         refs += [tex[1][5:45, 40:104] * (1.0 - 0.02 * max(0, n - 8)) for n in range(12)]
         refs = [np.repeat(np.clip(r, 0, 255)[..., None], 3, 2).astype(np.uint8) for r in refs]
 
-        def flux(imgs):
+        def flow_of(imgs):
             out = []
             for a, b in zip(imgs, imgs[1:]):
                 ya, yb = flicker.luma(a), flicker.luma(b)
@@ -325,19 +325,19 @@ class Flicker(unittest.TestCase):
         def noisy(amp):
             return [flicker.luma(r) + rng.uniform(-amp, amp, (40, 64)) for r in refs]
 
-        outs = {"vive": noisy(4.0), "calme": noisy(1.0)}
-        plans, count = flicker.run(refs, outs, flux, chunk=10)
-        self.assertEqual(count, {"ok": 19, "coupe": 1, "fondu": 3, "inegales": False})
-        self.assertEqual([(p["debut"], p["fin"], p["paires"], p["exclues"]) for p in plans],
+        outs = {"lively": noisy(4.0), "calm": noisy(1.0)}
+        plans, count = flicker.run(refs, outs, flow_of, chunk=10)
+        self.assertEqual(count, {"ok": 19, "cut": 1, "fade": 3, "uneven": False})
+        self.assertEqual([(p["start"], p["end"], p["pairs"], p["excluded"]) for p in plans],
                          [(0, 11, 11, 0), (12, 23, 8, 3)])
-        self.assertTrue(all(p["meilleure"] == "calme" for p in plans))
-        self.assertEqual(flicker.verdict(plans, "vive", "calme"), 1.0)
-        self.assertEqual(flicker.verdict(plans, "calme", "vive"), 0.0)
-        self.assertIn("100%", flicker.markdown(plans, ["vive", "calme"], count, 1.0))
+        self.assertTrue(all(p["best"] == "calm" for p in plans))
+        self.assertEqual(flicker.verdict(plans, "lively", "calm"), 1.0)
+        self.assertEqual(flicker.verdict(plans, "calm", "lively"), 0.0)
+        self.assertIn("100%", flicker.markdown(plans, ["lively", "calm"], count, 1.0))
         with self.assertRaises(SystemExit):
-            flicker.run(refs, {"vive": outs["vive"][1:], "calme": outs["calme"]}, flux, chunk=10)
-        self.assertTrue(flicker.run(refs, {"vive": outs["vive"][:-1], "calme": outs["calme"]}, flux,
-                                          chunk=10)[1]["inegales"])
+            flicker.run(refs, {"lively": outs["lively"][1:], "calm": outs["calm"]}, flow_of, chunk=10)
+        self.assertTrue(flicker.run(refs, {"lively": outs["lively"][:-1], "calm": outs["calm"]}, flow_of,
+                                          chunk=10)[1]["uneven"])
 
         with tempfile.TemporaryDirectory() as tmp:
             tool = os.path.join(tmp, "nvof_dump")
@@ -348,7 +348,7 @@ class Flicker(unittest.TestCase):
                         "    v = np.zeros((2, n, 2), np.int16)\n    v[0, :, 0], v[1, :, 0] = -3 * 32, 3 * 32\n"
                         "    v.tofile(o)\n    print('ok ' + o)\n")
             os.chmod(tool, 0o755)
-            pairs = [make() for make in flicker.flux_nvof(tool)(refs[:4])]
+            pairs = [make() for make in flicker.flow_nvof(tool)(refs[:4])]
         for k, al in enumerate(pairs):
             ra, rb = al.pair(flicker.luma(refs[k]), flicker.luma(refs[k + 1]))
             self.assertLess(float(np.abs(ra - rb)[al.inside].max()), 1.0)
@@ -371,10 +371,10 @@ class TilesPan(unittest.TestCase):
         self.assertAlmostEqual(cam["mediane"][0], 0.6, delta=0.03)
         self.assertAlmostEqual(cam["mediane"][1], 0.0, delta=0.03)
         self.assertGreater(cam["coherence"], 0.95)
-        self.assertAlmostEqual(cam["directe"][0], 4.2, delta=0.15)
+        self.assertAlmostEqual(cam["direct"][0], 4.2, delta=0.15)
         still = [rgb + rng.normal(0, 2.0, rgb.shape) for _ in range(8)]
         cam = tiles_pan.camera(still)
-        self.assertLess(cam["norme_mediane"], 0.05)
+        self.assertLess(cam["median_norm"], 0.05)
 
     def test_exact_whole_offset_and_gate(self):
         """A network that doubles each pixel commutes with an integer shift: reuses shifted by 2δ are exact
@@ -415,7 +415,7 @@ class TilesCheck(unittest.TestCase):
 
             def run(masks):
                 for k, mask in enumerate(masks, start=1):
-                    np.array(mask, np.uint8).tofile(os.path.join(folder, f"{k}.coeur"))
+                    np.array(mask, np.uint8).tofile(os.path.join(folder, f"{k}.core"))
                 args = types.SimpleNamespace(folder=folder, masks=folder, divisor=1, images=len(masks),
                                              detail=False)
                 return tiles_check.control(args, Double())
@@ -448,7 +448,7 @@ class TilesCheck(unittest.TestCase):
                 np.concatenate([vectors.ravel(), np.zeros(16 * 32, np.int16)]).tofile(
                     os.path.join(folder, f"{k}.flux"))
                 if k > 0:
-                    np.array([1] * 7 + [0], np.uint8).tofile(os.path.join(folder, f"{k}.coeur"))
+                    np.array([1] * 7 + [0], np.uint8).tofile(os.path.join(folder, f"{k}.core"))
             with open(os.path.join(folder, "taches.tsv"), "w", encoding="utf-8") as fh:
                 fh.write("128\t64\t0.y\t1.y\t0.flux\t0.carte\n")
             flow = tiles_check.pc_flow(folder, 0, (128, 64), (256, 128))

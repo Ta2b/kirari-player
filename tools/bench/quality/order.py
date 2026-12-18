@@ -16,7 +16,7 @@ compared:
   a source. The difference says whether the created frame "pumps" against the sources around it;
   by its sharpness: the energy of the luminance gradient, relative to that of SPAN of the real frame.
 
-  python3 -I tools/bench/quality/order.py --models ~/.cache/kirari-release-models/modeles --md ordre.md
+  python3 -I tools/bench/quality/order.py --models ~/.cache/kirari-release-models/modeles --md order.md
 
 Limits: a translation motion of layers (no deformation nor animation "on twos"), at scale ½ (the strokes are twice
 as thin as those SPAN learnt); ONNX Runtime on the processor, not the player; the warp in float64, without the
@@ -150,13 +150,13 @@ def run(args):
             for order, img in made.items():
                 for key in (pace, "all"):
                     rows.setdefault((rife_file, key, order), []).append({
-                        "vrai": measures.psnr(truth, img),
+                        "true_frame": measures.psnr(truth, img),
                         "source": measures.psnr(span_mid, img),
                         "nettete": sharpness(img) / base,
                         "ssim": measures.ssim(truth, img),
                     })
-            print(f"{rife_file} {name}: before {rows[(rife_file, pace, 'before')][-1]['vrai']:.2f} dB, "
-                  f"after {rows[(rife_file, pace, 'after')][-1]['vrai']:.2f} dB", flush=True)
+            print(f"{rife_file} {name}: before {rows[(rife_file, pace, 'before')][-1]['true_frame']:.2f} dB, "
+                  f"after {rows[(rife_file, pace, 'after')][-1]['true_frame']:.2f} dB", flush=True)
     lines = [f"Synthetic scenes at {size[0]} × {size[1]} (source {size[0] // 2} × {size[1] // 2}), SPAN {SPAN}.",
              "",
              "| RIFE | Motion | Order | True PSNR (dB) | PSNR against SPAN of the real frame (dB) | Sharpness | SSIM |",
@@ -166,7 +166,7 @@ def run(args):
     for rife_file, pace, order in keys:
         got = rows[(rife_file, pace, order)]
         mean = {k: float(np.mean([g[k] for g in got])) for k in got[0]}
-        lines.append(f"| {rife_file} | {pace} | {order} | {mean['vrai']:.2f} | {mean['source']:.2f} | "
+        lines.append(f"| {rife_file} | {pace} | {order} | {mean['true_frame']:.2f} | {mean['source']:.2f} | "
                      f"{mean['nettete']:.3f} | {mean['ssim']:.4f} |")
     text = "\n".join(lines) + "\n"
     print(text)

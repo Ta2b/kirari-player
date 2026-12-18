@@ -8,7 +8,7 @@ the tiles) nor the shared weights (where the weights come from) change a sum (do
 
     python3 -I tools/bench/span_native/accuracy_cpu.py FOLDER [FOLDER…]
 
-FOLDER, one per model (bench.sh writes it): modele.onnx, dims.txt ("H W"), entree.f16 (3×H×W, the input as the
+FOLDER, one per model (bench.sh writes it): model.onnx, dims.txt ("H W"), input.f16 (3×H×W, the input as the
 kernels read it), and for each mode <mode>.p0.f16, .p1.f16, .p2.f16 (the three planes of the output, 2H×2W each,
 under 20 MB per file). Little-endian half floats, as the kernels write them.
 """
@@ -29,9 +29,9 @@ SAME = (("b0", "bands", "without bands"), ("pp", "shared weights", "of the share
 
 def read_(folder):
     h, w = (int(v) for v in (folder / "dims.txt").read_text().split())
-    input_ = np.fromfile(folder / "entree.f16", dtype="<f2")
+    input_ = np.fromfile(folder / "input.f16", dtype="<f2")
     if input_.size != 3 * h * w:
-        raise SystemExit(f"{folder}/entree.f16: {input_.size} values, {3 * h * w} expected")
+        raise SystemExit(f"{folder}/input.f16: {input_.size} values, {3 * h * w} expected")
     outputs = {}
     for mode, _ in MODES:
         plans = [folder / f"{mode}.p{c}.f16" for c in range(3)]
@@ -67,7 +67,7 @@ def judge(folder):
     h, w, input_, outputs = read_(folder)
     if not outputs:
         raise SystemExit(f"{folder}: no exported output")
-    ref = reference(folder / "modele.onnx", input_)
+    ref = reference(folder / "model.onnx", input_)
     if ref.shape != (1, 3, 2 * h, 2 * w):
         raise SystemExit(f"{folder}: the reference outputs {ref.shape}, (1, 3, {2 * h}, {2 * w}) expected")
     print(f"## {folder.name} ({w}×{h} → {2 * w}×{2 * h}), against ONNX Runtime FP32 on the CPU")

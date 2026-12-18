@@ -48,35 +48,35 @@ def measure(path, cases, origin, provider):
     rows = []
     for name, given, truth in cases:
         out, out32 = run(shipped, given), run(ref, given)
-        rows.append({"cas": name, "fidelite": measures.compare(out32, out), "verite": measures.compare(truth, out),
-                     "verite_fp32": measures.compare(truth, out32)})
-        print(f"  {shipped.name[:44]:44s} {name:16s} fidelity {rows[-1]['fidelite']['psnr']:6.2f} dB  "
-              f"truth {rows[-1]['verite']['psnr']:6.2f} dB", file=sys.stderr, flush=True)
-    return {"modele": shipped.name, "genre": shipped.kind, "reference": "original" if origin else "fp32 of the shipped graph",
-            "ms": shipped.ms(), "ms_fp32": ref.ms(), "cas": rows, **summary(rows)}
+        rows.append({"case": name, "fidelity": measures.compare(out32, out), "truth": measures.compare(truth, out),
+                     "truth_fp32": measures.compare(truth, out32)})
+        print(f"  {shipped.name[:44]:44s} {name:16s} fidelity {rows[-1]['fidelity']['psnr']:6.2f} dB  "
+              f"truth {rows[-1]['truth']['psnr']:6.2f} dB", file=sys.stderr, flush=True)
+    return {"model": shipped.name, "kind": shipped.kind, "reference": "original" if origin else "fp32 of the shipped graph",
+            "ms": shipped.ms(), "ms_fp32": ref.ms(), "case": rows, **summary(rows)}
 
 
 def summary(rows):
     def col(group, key):
         return [r[group][key] for r in rows]
 
-    return {"fidelite_psnr": float(np.mean(col("fidelite", "psnr"))),
-            "fidelite_psnr_pire": min(col("fidelite", "psnr")),
-            "fidelite_ecart_pire": max(col("fidelite", "ecart_pire")),
-            "fidelite_ecart_p999": max(col("fidelite", "ecart_p999")),
-            "fidelite_itp_p999": max(col("fidelite", "itp_p999")),
-            "verite_psnr": float(np.mean(col("verite", "psnr"))),
-            "verite_psnr_pire": min(col("verite", "psnr")),
-            "verite_ssim": float(np.mean(col("verite", "ssim"))),
-            "verite_itp": float(np.mean(col("verite", "itp_moyen"))),
-            "verite_psnr_fp32": float(np.mean(col("verite_fp32", "psnr")))}
+    return {"fidelity_psnr": float(np.mean(col("fidelity", "psnr"))),
+            "fidelity_psnr_worst": min(col("fidelity", "psnr")),
+            "fidelity_gap_worst": max(col("fidelity", "gap_worst")),
+            "fidelity_gap_p999": max(col("fidelity", "gap_p999")),
+            "fidelity_itp_p999": max(col("fidelity", "itp_p999")),
+            "truth_psnr": float(np.mean(col("truth", "psnr"))),
+            "truth_psnr_worst": min(col("truth", "psnr")),
+            "truth_ssim": float(np.mean(col("truth", "ssim"))),
+            "truth_itp": float(np.mean(col("truth", "itp_mean"))),
+            "truth_psnr_fp32": float(np.mean(col("truth_fp32", "psnr")))}
 
 
 def baseline(cases):
     """The upscaling baseline: bicubic ×2, measured against the real image."""
     rows = [measures.compare(truth, np.clip(sources.bicubic2(given), 0.0, 1.0)) for _, given, truth in cases]
     return {"psnr": float(np.mean([r["psnr"] for r in rows])), "ssim": float(np.mean([r["ssim"] for r in rows])),
-            "itp": float(np.mean([r["itp_moyen"] for r in rows]))}
+            "itp": float(np.mean([r["itp_mean"] for r in rows]))}
 
 
 def parse(argv):
@@ -88,7 +88,7 @@ def parse(argv):
     p.add_argument("--scenes", type=int, default=8, help="synthetic scenes, or windows of --video")
     p.add_argument("--shots", type=int, default=6, help="still shots upscaled by SPAN (18 at most)")
     p.add_argument("--images", type=int, default=2000, help="frames read at most from --video")
-    p.add_argument("--only", choices=("span", "mouvement"), help="measure only one family")
+    p.add_argument("--only", choices=("span", "motion"), help="measure only one family")
     p.add_argument("--network", action="append", default=[], help="one more ONNX file (repeatable)")
     p.add_argument("--origin", action="append", default=[], metavar="NAME=FILE",
                    help="the original FP32 graph of a network, instead of the FP32 drawn from the shipped one")
@@ -122,9 +122,9 @@ def main(argv=None):
     size = tuple(int(v) for v in a.size.split("x"))
     origins = dict(o.split("=", 1) for o in a.origin)
     span_cases, motion_cases = build_cases(a, size)
-    config = {"taille": a.size, "scenes": len(motion_cases), "plans": len(span_cases),
-              "source": "video" if a.video else "synthese"}
-    paths = [] if a.only == "mouvement" else [os.path.join(a.models, "onnx", n) for n in SPAN]
+    config = {"size": a.size, "scenes": len(motion_cases), "shots": len(span_cases),
+              "source": "video" if a.video else "synthetic"}
+    paths = [] if a.only == "motion" else [os.path.join(a.models, "onnx", n) for n in SPAN]
     paths += [] if a.only == "span" else [os.path.join(a.models, "rife", n) for n in MOTION]
     paths += a.network
     results = []
@@ -134,20 +134,20 @@ def main(argv=None):
         kind = models.Network(path, provider=a.provider).kind
         cases = span_cases if kind == "span" else motion_cases
         results.append(measure(path, cases, origins.get(os.path.basename(path)), a.provider))
-    report = {"config": config, "bicubique": baseline(span_cases) if a.only != "mouvement" else None,
-              "reseaux": results}
-    print(report.table(report))
+    doc = {"config": config, "bicubic": baseline(span_cases) if a.only != "motion" else None,
+           "networks": results}
+    print(report.table(doc))
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
-            json.dump(report, f, ensure_ascii=False, indent=1)
+            json.dump(doc, f, ensure_ascii=False, indent=1)
     if a.md:
         with open(a.md, "w", encoding="utf-8") as f:
-            f.write(report.markdown(report))
+            f.write(report.markdown(doc))
     if a.write_thresholds:
-        report.write_gates(a.thresholds, report)
+        report.write_gates(a.thresholds, doc)
         print(f"thresholds written: {a.thresholds}")
         return 0
-    failures = report.check_gates(a.thresholds, report, a.no_thresholds)
+    failures = report.check_gates(a.thresholds, doc, a.no_thresholds)
     for line in failures:
         print(f"THRESHOLD: {line}")
     return 1 if failures else 0

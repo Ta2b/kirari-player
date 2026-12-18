@@ -159,27 +159,27 @@ def measure(sess, names, align, win, heights):
         if direct is not None:
             row["recompose"] = measures.psnr(direct, out)
         if height == REFERENCE:
-            row["mouvement_720"] = float(np.percentile(np.abs(flow).max(0), 99.9))
-        row[f"verite_{height}"] = measures.psnr(truth, out)
-        row[f"pire_bloc_{height}"] = worst_block(truth, out)
+            row["motion_720"] = float(np.percentile(np.abs(flow).max(0), 99.9))
+        row[f"truth_{height}"] = measures.psnr(truth, out)
+        row[f"worst_block_{height}"] = worst_block(truth, out)
     for height in heights:
         if height != REFERENCE:
-            row[f"contre_720_{height}"] = measures.psnr(outs[REFERENCE], outs[height])
+            row[f"vs_720_{height}"] = measures.psnr(outs[REFERENCE], outs[height])
     return row
 
 
 def summary(rows, heights):
     lines = ["| Estimated at | Pairs | Truth (dB) | Difference to 720p: mean | worst | Worst block, mean difference |",
              "|---|---:|---:|---:|---:|---:|"]
-    groups = (("all", rows), ("calm (< 15 px)", [r for r in rows if r["mouvement_720"] < SINGLE_RUN_720]),
-              ("strong (≥ 15 px)", [r for r in rows if r["mouvement_720"] >= SINGLE_RUN_720]))
+    groups = (("all", rows), ("calm (< 15 px)", [r for r in rows if r["motion_720"] < SINGLE_RUN_720]),
+              ("strong (≥ 15 px)", [r for r in rows if r["motion_720"] >= SINGLE_RUN_720]))
     for label, group in groups:
         if not group:
             continue
         for height in heights:
-            delta = [r[f"verite_{height}"] - r[f"verite_{REFERENCE}"] for r in group]
-            block = [r[f"pire_bloc_{height}"] - r[f"pire_bloc_{REFERENCE}"] for r in group]
-            lines.append(f"| {height}p, {label} | {len(group)} | {np.mean([r[f'verite_{height}'] for r in group]):.2f} "
+            delta = [r[f"truth_{height}"] - r[f"truth_{REFERENCE}"] for r in group]
+            block = [r[f"worst_block_{height}"] - r[f"worst_block_{REFERENCE}"] for r in group]
+            lines.append(f"| {height}p, {label} | {len(group)} | {np.mean([r[f'truth_{height}'] for r in group]):.2f} "
                          f"| {np.mean(delta):+.2f} | {min(delta):+.2f} | {np.mean(block):+.2f} |")
     return "\n".join(lines) + "\n"
 
@@ -203,7 +203,7 @@ def main():
         align = models.ALIGN
         rows = []
         for label, win in wins:
-            rows.append({"cas": label, **measure(sess, names, align, win, heights)})
+            rows.append({"case": label, **measure(sess, names, align, win, heights)})
             print(name, json.dumps({k: round(v, 2) if isinstance(v, float) else v for k, v in rows[-1].items()}),
                   flush=True)
         results[name] = rows

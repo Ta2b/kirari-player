@@ -5,26 +5,26 @@ Each scenario is a run of 20 s at most, driven by --keys, measured by --stats. T
 binaries or two settings is compared line by line.
 
   python3 -I tools/bench/interface/interface_bench.py --kirari=PATH --video=EPISODE.mkv --output=FOLDER
-      [--start=SECONDS] [--rounds=3] [--scenarios=repos,barre,...] [-- PLAYER OPTIONS]
+      [--start=SECONDS] [--rounds=3] [--scenarios=idle,bar,...] [-- PLAYER OPTIONS]
   python3 -I tools/bench/interface/interface_bench.py --resume FOLDER
   python3 -I tools/bench/interface/interface_bench.py --selftest
 
 The scenarios:
-  repos       playback without touching anything: the baseline of the cost per frame;
-  barre       the mouse moves over the bar every 250 ms: the cost of the visible interface;
+  idle        playback without touching anything: the baseline of the cost per frame;
+  bar         the mouse moves over the bar every 250 ms: the cost of the visible interface;
   menu        the settings menu opened, browsed with the wheel, closed;
   seek        five forward seeks (right arrow): from the key to the arrival frame;
-  taille      the window resized every 500 ms;
-  pleinecran  four fullscreen toggles.
+  resize      the window resized every 500 ms;
+  fullscreen  four fullscreen toggles.
 
 What the summary gives, per scenario (median, p95 and worst of the rounds):
-  premiere_image_ms  from launch to the first presentation (startup, opening the file included);
-  entree_ms          from an input (mouse, key) to the presentation that shows it (input_us column);
+  first_frame_ms     from launch to the first presentation (startup, opening the file included);
+  input_ms           from an input (mouse, key) to the presentation that shows it (input_us column);
   seek_ms            from a seek key to the first new frame on the other side;
-  rendu_neuve_ms     composition time of a new frame (render_us), interface included when it is there;
-  rendu_taille_ms    time of a presentation at a new size ("t" in why);
-  trou_max_ms        the longest interval between two presentations: what the eye sees as a freeze;
-  perdues            frames missed or skipped during the scenario.
+  render_new_ms      composition time of a new frame (render_us), interface included when it is there;
+  render_resize_ms   time of a presentation at a new size ("t" in why);
+  gap_max_ms         the longest interval between two presentations: what the eye sees as a freeze;
+  lost               frames missed or skipped during the scenario.
 
 The clocks: --stats' host_us is the system's monotonic clock (steady_clock), the same as Python's
 time.monotonic() on Linux and on Windows; the launch is therefore dated on the same scale.
@@ -41,15 +41,15 @@ import time
 
 SECONDS = 20
 SCENARIOS = {
-    "repos": [],
-    "barre": [f"{4 + i * 0.25:.2f}:mouse={0.2 + 0.6 * (i % 20) / 20:.2f}x0.95" for i in range(48)],
+    "idle": [],
+    "bar": [f"{4 + i * 0.25:.2f}:mouse={0.2 + 0.6 * (i % 20) / 20:.2f}x0.95" for i in range(48)],
     "menu": ["4:p"] + [f"{5 + i * 0.5:.1f}:wheel={-1 if i % 4 < 2 else 1}" for i in range(16)] + ["14:p"],
     "seek": [f"{4 + i * 3}:Right" for i in range(5)],
-    "taille": [f"{4 + i * 0.5:.1f}:size={1280 if i % 2 == 0 else 960}x{720 if i % 2 == 0 else 540}"
+    "resize": [f"{4 + i * 0.5:.1f}:size={1280 if i % 2 == 0 else 960}x{720 if i % 2 == 0 else 540}"
                for i in range(24)],
-    "pleinecran": [f"{4 + i * 3}:f" for i in range(4)],
+    "fullscreen": [f"{4 + i * 3}:f" for i in range(4)],
 }
-RUN_NAME = re.compile(r"[a-z]+-tour\d+\.tsv")  # not the .gpu.tsv files --stats writes next to it
+RUN_NAME = re.compile(r"[a-z]+-round\d+\.tsv")  # not the .gpu.tsv files --stats writes next to it
 SEEK_JUMP_US = 2_000_000  # a seek: the pts moves at least 2 s further than the clock
 SEEK_WINDOW_US = 3_000_000  # and the arrival frame shows within 3 s of the key
 
@@ -83,14 +83,14 @@ def measure(rows, launched_us=None):
     if not rows:
         return out
     if launched_us is not None:
-        out["premiere_image_ms"] = [(num(rows[0], "host_us") - launched_us) / 1000]
-    out["entree_ms"] = [num(r, "input_us") / 1000 for r in rows if num(r, "input_us") > 0]
-    out["rendu_neuve_ms"] = [num(r, "render_us") / 1000 for r in rows if r["fresh"] == "1"]
-    out["rendu_taille_ms"] = [num(r, "render_us") / 1000 for r in rows if "t" in r["why"]]
+        out["first_frame_ms"] = [(num(rows[0], "host_us") - launched_us) / 1000]
+    out["input_ms"] = [num(r, "input_us") / 1000 for r in rows if num(r, "input_us") > 0]
+    out["render_new_ms"] = [num(r, "render_us") / 1000 for r in rows if r["fresh"] == "1"]
+    out["render_resize_ms"] = [num(r, "render_us") / 1000 for r in rows if "t" in r["why"]]
     hosts = [num(r, "host_us") for r in rows]
-    out["trou_max_ms"] = [max((b - a for a, b in zip(hosts, hosts[1:])), default=0) / 1000]
+    out["gap_max_ms"] = [max((b - a for a, b in zip(hosts, hosts[1:])), default=0) / 1000]
     lost = lambda r: num(r, "missing") + num(r, "dropped")  # noqa: E731
-    out["perdues"] = [lost(rows[-1]) - lost(rows[0])]
+    out["lost"] = [lost(rows[-1]) - lost(rows[0])]
     # The seek: the input seen by input_us dates the key; the arrival is the first new frame, within
     # SEEK_WINDOW_US, whose pts moved at least SEEK_JUMP_US more than the elapsed time (playback alone does
     # not count).
@@ -125,7 +125,7 @@ def summarize(folder):
         runs = sorted(f for f in os.listdir(folder) if RUN_NAME.fullmatch(f) and f.startswith(scenario + "-"))
         for run in runs:
             launched = None
-            mark = os.path.join(folder, run[:-4] + ".lancement")
+            mark = os.path.join(folder, run[:-4] + ".launch")
             if os.path.exists(mark):
                 with open(mark, encoding="utf-8") as handle:
                     launched = int(handle.read().strip())
@@ -134,23 +134,23 @@ def summarize(folder):
         if not runs:
             continue
         lines.append(f"{scenario} ({len(runs)} rounds)")
-        for key in ("premiere_image_ms", "entree_ms", "seek_ms", "rendu_neuve_ms", "rendu_taille_ms",
-                    "trou_max_ms", "perdues"):
+        for key in ("first_frame_ms", "input_ms", "seek_ms", "render_new_ms", "render_resize_ms",
+                    "gap_max_ms", "lost"):
             lines.append(summary_line(key, merged.get(key, [])))
     return "\n".join(lines)
 
 
 def run(kirari, video, folder, start, rounds, chosen, extra):
     os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, "contexte.txt"), "w", encoding="utf-8") as handle:
+    with open(os.path.join(folder, "context.txt"), "w", encoding="utf-8") as handle:
         version = subprocess.run([kirari, "--version"], capture_output=True, text=True, check=False)
         handle.write(f"date: {time.strftime('%Y-%m-%dT%H:%M:%S')}\nkirari: {version.stdout.strip()}\n"
                      f"video: {os.path.basename(video)} at {start} s\noptions: {' '.join(extra)}\n")
-    data = tempfile.mkdtemp(prefix="banc-interface-")
+    data = tempfile.mkdtemp(prefix="interface-bench-")
     try:
         for round_no in range(1, rounds + 1):
             for scenario in chosen:
-                base = os.path.join(folder, f"{scenario}-tour{round_no}")
+                base = os.path.join(folder, f"{scenario}-round{round_no}")
                 command = [kirari, "play", video, f"--start={start}", f"--seconds={SECONDS}", "--mute",
                            "--no-resume", "--window=1280x720", f"--data-dir={data}", f"--stats={base}.tsv"]
                 if SCENARIOS[scenario]:
@@ -160,7 +160,7 @@ def run(kirari, video, folder, start, rounds, chosen, extra):
                 with open(base + ".log", "w", encoding="utf-8") as log:
                     code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                           check=False).returncode
-                with open(base + ".lancement", "w", encoding="utf-8") as mark:
+                with open(base + ".launch", "w", encoding="utf-8") as mark:
                     mark.write(str(launched_us))
                 print(f"{scenario} round {round_no}: code {code}", flush=True)
     finally:
@@ -178,19 +178,19 @@ def selftest():
         [5, 1_300_000, 5_082_000, 1, 9000, "it", 1, 0, 0],
     ]
     with tempfile.TemporaryDirectory() as folder:
-        path = os.path.join(folder, "seek-tour1.tsv")
+        path = os.path.join(folder, "seek-round1.tsv")
         with open(path, "w", encoding="utf-8") as handle:
             handle.write("\t".join(header) + "\n")
             for row in rows:
                 handle.write("\t".join(str(v) for v in row) + "\n")
         got = measure(read_stats(path), launched_us=500_000)
-        assert got["premiere_image_ms"] == [500.0], got
-        assert got["entree_ms"] == [8.0], got
+        assert got["first_frame_ms"] == [500.0], got
+        assert got["input_ms"] == [8.0], got
         assert got["seek_ms"] == [158.0], got
-        assert got["rendu_taille_ms"] == [9.0], got
-        assert got["trou_max_ms"] == [150.0], got
-        assert got["perdues"] == [1], got
-        with open(os.path.join(folder, "seek-tour1.lancement"), "w", encoding="utf-8") as mark:
+        assert got["render_resize_ms"] == [9.0], got
+        assert got["gap_max_ms"] == [150.0], got
+        assert got["lost"] == [1], got
+        with open(os.path.join(folder, "seek-round1.launch"), "w", encoding="utf-8") as mark:
             mark.write("500000")
         assert "seek (1 rounds)" in summarize(folder)
     print("interface_bench: self-test passed")

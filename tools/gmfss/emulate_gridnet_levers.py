@@ -23,7 +23,7 @@ tail), with one recipe per chunk:
           32 (k of m16n8k32) in f32 or in an f16 accumulator in quantised units (an overflow of 65,504 gives
           infinity there, like the mma).
 
-The other chunks stay direct with f32 sums ("seul") or follow the requested mix. Each variant is measured on the
+The other chunks stay direct with f32 sums ("alone") or follow the requested mix. Each variant is measured on the
 fusion's image against ONNX Runtime FP32 (the exported fusion, every FP16 tensor turned into FP32:
 tools/bench/quality/fp32.py) and against the emulated native f32, in dB worst and mean over the test pairs. The
 GridNet's inputs are those of the FP32 fusion (its tensors recorded by the structure), rounded to FP16 as the
@@ -329,7 +329,7 @@ def gridnet_inputs(args, gridnet, pairs):
     outs = [o.name for o in fusion.get_outputs()]
     data = []
     for name, n, motion in pairs:
-        cache = args.work / f"entrees-{name}-{args.width}x{args.height}.pt"
+        cache = args.work / f"inputs-{name}-{args.width}x{args.height}.pt"
         if not cache.exists():
             frames = frames_of(args.video, n, motion, args.width, args.height)
             pair_out = [torch.from_numpy(v) for v in session.run(None, {"frames": frames.numpy()})]
@@ -355,13 +355,13 @@ def variants(lever):
     out = [("native f32", [f32] * 4), ("native f16 (kept on the PC)", [f16] * 4)]
     alone = [("direct", f16)]
     mixes = []
-    if lever in ("winograd", "tout"):
+    if lever in ("winograd", "all"):
         for mode in ("wino23", "wino43"):
             alone += [(mode, Recipe("f16", mode)), (mode, Recipe("f32", mode))]
             mixes += [(f"{mode} everywhere, sums f16", [Recipe("f16", mode)] * 4),
                       (f"{mode} everywhere, sums f32", [Recipe("f32", mode)] * 4),
                       (f"{mode} rows 1, 2 and tail in f16, row 0 direct f16", [f16] + [Recipe("f16", mode)] * 3)]
-    if lever in ("fp8", "tout"):
+    if lever in ("fp8", "all"):
         for wa in (("tensor", None), ("channel", None), ("channel", "tensor"), ("channel", "channel")):
             alone.append(("fp8", Recipe("f32", fp8=wa)))
         alone.append(("fp8", Recipe("f16", fp8=("channel", "channel"))))
@@ -384,7 +384,7 @@ def main():
     parser.add_argument("fusion", type=Path)
     parser.add_argument("--video", type=Path, required=True, help="the Re:Zero clip (rezero-s4e18-1710.mkv)")
     parser.add_argument("--work", type=Path, required=True)
-    parser.add_argument("--lever", choices=("winograd", "fp8", "tout"), default="tout")
+    parser.add_argument("--lever", choices=("winograd", "fp8", "all"), default="all")
     parser.add_argument("--width", type=int, default=1024)
     parser.add_argument("--height", type=int, default=576)
     parser.add_argument("--time", type=float, default=0.5)
@@ -399,7 +399,7 @@ def main():
     print(f"pairs {args.width}×{args.height} (GridNet at half), instant {args.time}; longest flow: "
           + ", ".join(f"{n} {d['flow']:.0f} px" for n, d in data))
     rows = variants(args.lever)
-    if args.lever in ("fp8", "tout"):
+    if args.lever in ("fp8", "all"):
         calib = args.work / f"calibration-{args.width}x{args.height}.pt"
         if not calib.exists():
             gridnet.record = True
@@ -421,13 +421,13 @@ def main():
                 base[pair] = y
             ort_db.append(psnr(y, d["ref"]))
             f32_db.append(psnr(y, base[pair]))
-        row = {"variante": name, "recettes": [r.label() for r in recipes], "ort": ort_db, "f32": f32_db}
+        row = {"variant": name, "recipes": [r.label() for r in recipes], "ort": ort_db, "f32": f32_db}
         results.append(row)
         print(f"{name:72s} ORT worst {min(ort_db):6.1f} mean {np.mean(ort_db):6.1f} | native f32 worst {min(f32_db):6.1f} "
               f"mean {np.mean(f32_db):6.1f} | " + " ".join(f"{v:.1f}" for v in ort_db)
               + f"  ({clock.time() - start:.0f} s)", flush=True)
     out = args.work / f"resultats-{args.lever}{'-' + args.only if args.only else ''}.json"
-    out.write_text(json.dumps({"paires": [n for n, _ in data], "lignes": results}, ensure_ascii=False, indent=1))
+    out.write_text(json.dumps({"pairs": [n for n, _ in data], "lines": results}, ensure_ascii=False, indent=1))
     print(f"written {out}")
 
 

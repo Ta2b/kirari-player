@@ -42,7 +42,7 @@ find_program(KIRARI_SPIRV_VAL NAMES spirv-val
 option(KIRARI_REQUIRE_SPIRV_VAL "Refuse to configure without spirv-val" OFF)
 if(NOT KIRARI_SPIRV_VAL)
   if(KIRARI_REQUIRE_SPIRV_VAL)
-    message(FATAL_ERROR "spirv-val introuvable (KIRARI_REQUIRE_SPIRV_VAL) : paquet spirv-tools, ou SDK Vulkan")
+    message(FATAL_ERROR "spirv-val not found (KIRARI_REQUIRE_SPIRV_VAL): spirv-tools package, or the Vulkan SDK")
   endif()
   message(STATUS "spirv-val not found: the compute shaders are not validated at build time")
 endif()
@@ -62,10 +62,10 @@ set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_
 # SPV_VALVE_mixed_float_dot_product, refused by spirv-val and spirv-opt 2025.1: "Invalid capability operand").
 # The driver optimises; the validation layers and parity against the direct path judge the module.
 set(KIRARI_SPIRV_UNCHECKED net_conv_tiled_dot2_f16 net_conv_dot2_f16
-    CACHE INTERNAL "Shaders hors de spirv-opt et spirv-val")
+    CACHE INTERNAL "Shaders kept out of spirv-opt and spirv-val")
 # Cached: include_guard(GLOBAL) only runs this file once, and another folder calling kirari_add_spirv would
 # not see an ordinary variable set here.
-set(KIRARI_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "Script de conversion SPIR-V vers C++")
+set(KIRARI_SPIRV_SCRIPT "${CMAKE_CURRENT_LIST_FILE}" CACHE INTERNAL "SPIR-V to C++ conversion script")
 # The target of glslc and spirv-val is the minimum version the player requires (kMinApiVersion,
 # src/gpu/vulkan/compute/vulkan.h), read there so as never to drift from it: a newer module would be refused
 # by a device the player accepts, an older one would deprive the shaders of that version's core.
@@ -75,7 +75,7 @@ file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../src/gpu/vulkan/compute/vulkan.h" kira
 if(NOT kirari_min_api MATCHES "VK_API_VERSION_1_([0-9]+)")
   message(FATAL_ERROR "kMinApiVersion not found in src/gpu/vulkan/compute/vulkan.h")
 endif()
-set(KIRARI_SPIRV_TARGET_ENV "vulkan1.${CMAKE_MATCH_1}" CACHE INTERNAL "Environnement cible de glslc et spirv-val")
+set(KIRARI_SPIRV_TARGET_ENV "vulkan1.${CMAKE_MATCH_1}" CACHE INTERNAL "Target environment of glslc and spirv-val")
 
 # One command per shader: glslc to a temporary .spv, spirv-val, then the list of words. The .inc is only
 # written after a successful validation: a refused module never stays up to date.
@@ -170,7 +170,7 @@ function(kirari_add_spirv target)
       set(source "${CMAKE_CURRENT_SOURCE_DIR}/${source}")
     endif()
     if(name IN_LIST names)
-      message(FATAL_ERROR "kirari_add_spirv(${target}) : deux shaders s'appellent ${name}")
+      message(FATAL_ERROR "kirari_add_spirv(${target}): two shaders are named ${name}")
     endif()
     _kirari_spirv_command("${source}" "${name}" "${defines}" "${out_dir}" inc)
     list(APPEND names "${name}")

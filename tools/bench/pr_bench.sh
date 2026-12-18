@@ -15,9 +15,9 @@
 set -euo pipefail
 REF=${1:?usage: pr_bench.sh REF [BASE]}
 BASE=${2:-origin/main}
-TREE=${KIRARI_BENCH_TREE:?arbre de construction}
+TREE=${KIRARI_BENCH_TREE:?build tree}
 BUILD=${KIRARI_BENCH_BUILD:-$TREE/build/linux-prefix-cuda-release}
-DATA=${KIRARI_BENCH_DATA:?réglages de lecture}
+DATA=${KIRARI_BENCH_DATA:?playback settings}
 CLIP=${KIRARI_BENCH_CLIP:?clip}
 LOCK=${KIRARI_BENCH_LOCK:-$HOME/kirari-reports/gpu-bench.lock}
 NAME=$(echo "$REF" | tr '/:' '__')

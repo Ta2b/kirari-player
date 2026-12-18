@@ -26,7 +26,7 @@ check() {
   echo "third_party/anime4k: $(listed | wc -l) files, checksums exact"
 }
 
-clone_at() {  # commit dossier
+clone_at() {  # commit folder
   git init -q "$2"
   git -C "$2" fetch -q --depth 1 "$URL" "$1"
   git -C "$2" checkout -q FETCH_HEAD
