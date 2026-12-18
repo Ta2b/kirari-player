@@ -33,12 +33,19 @@ UninstallDisplayIcon={app}\kirari.exe
 SetupIconFile=kirari.ico
 DisableProgramGroupPage=yes
 
+; The setup follows the Windows display language; English, listed first, is the fallback for any other.
 [Languages]
-Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+
+[CustomMessages]
+english.RemoveDataQuestion=Also remove the player's settings, downloaded engines and caches?
+english.RemoveDataSize=They can take several GB. No: they stay for a future installation.
+french.RemoveDataQuestion=Supprimer aussi les réglages, les moteurs téléchargés et les caches du lecteur ?
+french.RemoveDataSize=Ils peuvent occuper plusieurs Go. Non : ils restent pour une prochaine installation.
 
 [Tasks]
-Name: "desktopicon"; Description: "Créer un raccourci sur le bureau"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -48,7 +55,7 @@ Name: "{autoprograms}\Kirari Player"; Filename: "{app}\kirari.exe"
 Name: "{autodesktop}\Kirari Player"; Filename: "{app}\kirari.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\kirari.exe"; Description: "Lancer Kirari Player"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\kirari.exe"; Description: "{cm:LaunchProgram,Kirari Player}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 ; The "Open with" associations and the default player set by the player (HKCU) leave with it.
@@ -68,9 +75,9 @@ begin
   Local := ExpandConstant('{localappdata}\kirari');
   if not DirExists(Roaming) and not DirExists(Local) then
     exit;
-  if MsgBox('Supprimer aussi les réglages, les moteurs téléchargés et les caches du lecteur ?' + #13#10#13#10 +
+  if MsgBox(CustomMessage('RemoveDataQuestion') + #13#10#13#10 +
             Roaming + #13#10 + Local + #13#10#13#10 +
-            'Ils peuvent occuper plusieurs Go. Non : ils restent pour une prochaine installation.',
+            CustomMessage('RemoveDataSize'),
             mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
   begin
     DelTree(Roaming, True, True, True);
