@@ -20,8 +20,8 @@ std::uint32_t tiles_of(const MatrixShape& s) {
   return matrix_tiles(static_cast<std::uint32_t>(s.result[1]));
 }
 
-// Le réglage tient-il dans l'appareil ? Groupes du dispatch dans la limite en x, au plus 16 tuiles de sommes
-// par sous-groupe (tm × tuiles de canaux du groupe), invocations du groupe, mémoire partagée sans B partagée.
+// Does the setting fit in the device? Dispatch groups within the limit in x, at most 16 sum tiles per
+// subgroup (tm × channel tiles of the group), invocations of the group, shared memory without shared B.
 bool fits(const Target& target, std::uint64_t pixels, std::uint32_t group_tiles, std::uint32_t subgroups,
           std::uint32_t tm) {
   const std::uint64_t block = static_cast<std::uint64_t>(subgroups) * tm * 16;
@@ -30,11 +30,10 @@ bool fits(const Target& target, std::uint64_t pixels, std::uint32_t group_tiles,
          matrix_shared_bytes(subgroups, tm, 16, 0) <= target.max_shared_memory;
 }
 
-// 8 sous-groupes (256 invocations en wave32) : les grandes images des RDNA4 et des Ada. Troisième réglage à
-// 1 : B de chaque étape copiée en mémoire partagée une fois pour tout le groupe, plutôt que lue par chaque
-// sous-groupe dans le tampon des poids. 16 sous-groupes et tm 8 en fin de liste : la mémoire partagée plus
-// grande des RDNA 4 les permet ; l'autotuner les écarte (taille, sortie discordante) quand l'appareil ne les
-// tient pas.
+// 8 subgroups (256 invocations in wave32): the large images of RDNA4 and Ada. Third setting at 1: B of each
+// step copied into shared memory once for the whole group, rather than read by each subgroup from the weight
+// buffer. 16 subgroups and tm 8 at the end of the list: the larger shared memory of RDNA 4 allows them; the
+// autotuner sets them aside (size, mismatching output) when the device cannot hold them.
 void add_base(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out) {
   const std::uint32_t tiles = tiles_of(shape);
   for (const std::uint32_t subgroups : {4U, 2U, 8U, 16U}) {
@@ -49,8 +48,8 @@ void add_base(const Target& target, const MatrixShape& shape, std::vector<Kernel
   }
 }
 
-// Tuiles 2D avec halo (cinquième réglage à 1) : Conv de pas 1 ou 2 à plusieurs prises, B lue dans le
-// tampon ; en fin de liste, comme l'épilogue en registres, que l'autotuner seul retient.
+// 2D tiles with halo (fifth setting at 1): Conv with stride 1 or 2 and several taps, B read from the buffer;
+// at the end of the list, like the register epilogue, which only the autotuner picks.
 void add_halo(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out) {
   const std::optional<Window>& win = shape.window;
   if (!win || !matrix_halo_stride(*win) || win->kh * win->kw == 1) return;
@@ -58,7 +57,7 @@ void add_halo(const Target& target, const MatrixShape& shape, std::vector<Kernel
   const auto wide = static_cast<std::uint32_t>(shape.result[3]);
   const std::size_t count = out.size();
   for (std::size_t i = 0; i < count; ++i) {
-    if (out[i].tuning.size() > 2) continue;  // B partagée
+    if (out[i].tuning.size() > 2) continue;  // shared B
     const std::uint32_t tm = out[i].tuning[0];
     const std::uint32_t subgroups = out[i].tuning[1];
     const std::uint32_t hpix = matrix_window_pixels(subgroups * tm, *win);
@@ -70,7 +69,7 @@ void add_halo(const Target& target, const MatrixShape& shape, std::vector<Kernel
     KernelChoice c = out[i];
     c.tuning = {tm, subgroups, 0, 0, 1};
     out.push_back(c);
-    // Canaux de sortie en deux sur la grille, qu'une petite image remplit mieux (tune/deduced.h,
+    // Output channels split in two on the grid, which a small image fills better (tune/deduced.h,
     // small_halo_split).
     const std::uint32_t tiles = tiles_of(shape);
     if (tiles > 2 && tiles % 2 == 0) {
@@ -80,8 +79,8 @@ void add_halo(const Target& target, const MatrixShape& shape, std::vector<Kernel
   }
 }
 
-// Épilogue en registres (quatrième réglage à 1, sommes en float) : en fin de liste, l'autotuner seul les
-// retient ; sans lui, la première variante reste celle par la mémoire partagée.
+// Register epilogue (fourth setting at 1, float sums): at the end of the list, only the autotuner picks them;
+// without it, the first variant stays the one through shared memory.
 void add_direct_epilogue(std::vector<KernelChoice>& out) {
   const std::size_t count = out.size();
   for (std::size_t i = 0; i < count; ++i) {
@@ -93,9 +92,8 @@ void add_direct_epilogue(std::vector<KernelChoice>& out) {
   }
 }
 
-// Canaux découpés sur la grille (sixième réglage : tuiles de 16 canaux par groupe, V1) : des tuiles de pixels
-// plus hautes (tm) là où toutes les tuiles de canaux d'un groupe ne tiendraient pas ; en fin de liste, pour
-// l'autotuner seul.
+// Channels split on the grid (sixth setting: tiles of 16 channels per group): taller pixel tiles (tm) where
+// all the channel tiles of a group would not fit; at the end of the list, for the autotuner only.
 void add_channel_split(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out) {
   const std::uint32_t tiles = tiles_of(shape);
   for (const std::uint32_t ntg : {2U, 4U, 8U}) {
@@ -111,10 +109,9 @@ void add_channel_split(const Target& target, const MatrixShape& shape, std::vect
   }
 }
 
-// Poids par tuiles de 16 × 16 (huitième réglage à 1) : chaque candidat d'avant, une fois de plus, ses
-// lectures de B en blocs de 512 octets contigus (en mémoire partagée aussi, sans conflit de bancs) au lieu de
-// 16 lignes au pas Np. Mêmes produits, même sortie au bit près ; seul le temps les départage, d'où
-// l'autotuner.
+// Weights by 16 × 16 tiles (eighth setting at 1): each earlier candidate, once more, its reads of B in
+// contiguous 512-byte blocks (in shared memory too, without bank conflicts) instead of 16 rows at stride Np.
+// Same products, same output to the bit; only time tells them apart, hence the autotuner.
 void add_tiled_b(std::vector<KernelChoice>& out) {
   const std::size_t count = out.size();
   for (std::size_t i = 0; i < count; ++i) {
@@ -126,10 +123,10 @@ void add_tiled_b(std::vector<KernelChoice>& out) {
   }
 }
 
-// Découpe de K (septième réglage) : pour les petites images, où la grille ne remplit pas l'appareil (les
-// blocs de DistilDRBA et de RIFE à 768 × 1280 descendent à 12 × 20), chaque tranche des étapes dans ses
-// groupes, puis net_conv_reduce. Sommes en float ou en float16, sans halo ni épilogue en registres, poids en
-// matrice ; en fin de liste, l'autotuner seul la retient, contre le noyau direct.
+// K split (seventh setting): for small images, where the grid does not fill the device (the blocks of
+// DistilDRBA and RIFE at 768 × 1280 go down to 12 × 20), each slice of the steps in its groups, then
+// net_conv_reduce. Float or float16 sums, without halo or register epilogue, weights as a matrix; at the end
+// of the list, only the autotuner picks it, against the direct kernel.
 void add_k_split(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out) {
   const std::optional<Window>& win = shape.window;
   if (!win || pixels_of(shape) > kMatrixSplitMaxPixels) return;
@@ -171,7 +168,7 @@ void add_matrix_candidates(const Target& target, const MatrixShape& shape, std::
   add_halo(target, shape, matrix);
   if (shape.direct_epilogue) add_direct_epilogue(matrix);
   add_channel_split(target, shape, matrix);
-  // Les poids en colonnes (essai) sont déjà rangés par tuiles : leurs jumeaux « _tb » seraient les mêmes.
+  // The weights in columns (trial) are already stored by tiles: their "_tb" twins would be the same.
   if (!target.weights_columns) add_tiled_b(matrix);
   add_k_split(target, shape, matrix);
   matrix_fill_first(shape, matrix);
@@ -193,7 +190,7 @@ void matrix_fill_first(const MatrixShape& shape, std::vector<KernelChoice>& matr
     return matrix_subgroups_launched(shape, matrix_tuning(c));
   };
   if (launched(matrix.front()) >= kMatrixFillSubgroups) return;
-  // Sommes en float, comme le premier : la porte stricte (RIFE, DistilDRBA) n'en garde pas d'autres.
+  // Float sums, like the first one: the strict gate (RIFE, DistilDRBA) keeps no others.
   const auto eligible = [](const KernelChoice& c) {
     return c.variant == kMatrix && matrix_tuning(c).halo == 0;
   };
@@ -210,8 +207,8 @@ void matrix_fill_first(const MatrixShape& shape, std::vector<KernelChoice>& matr
       if (fills) best = it;
       continue;
     }
-    // Les deux remplissent : la découpe la plus courte (une tranche d'abord, sans passe de réduction) ;
-    // aucun : celui qui lance le plus.
+    // Both fill: the shortest split (one slice first, without a reduction pass); neither: the one that
+    // launches the most.
     if (fills ? matrix_tuning(*it).split < matrix_tuning(*best).split : launched(*it) > launched(*best))
       best = it;
   }
@@ -223,7 +220,7 @@ std::uint32_t matrix_tiles(std::uint32_t cout) {
   return (cout + 15) / 16;
 }
 
-// Moins d'étapes, moins de barrières : le plus grand paquet d'abord.
+// Fewer steps, fewer barriers: the largest pack first.
 std::uint32_t matrix_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t tm,
                                    std::uint32_t np, std::uint32_t max_shared) {
   for (const std::uint32_t kc : {64U, 32U}) {

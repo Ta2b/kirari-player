@@ -14,16 +14,16 @@ struct Range {
   GpuFamily family;
 };
 
-// Identifiants d'appareils PCI par puce (bases de pci.ids), du plus ancien au plus récent.
+// PCI device identifiers per chip (from pci.ids), from oldest to newest.
 constexpr Range kNvidia[] = {
     {0x15F0, 0x15FF, GpuFamily::NvidiaPascal},     // GP100
-    {0x1B00, 0x1D7F, GpuFamily::NvidiaPascal},     // GP102 à GP108
+    {0x1B00, 0x1D7F, GpuFamily::NvidiaPascal},     // GP102 to GP108
     {0x1E00, 0x1FFF, GpuFamily::NvidiaTuring},     // TU102, TU104, TU106, TU117
     {0x2080, 0x20FF, GpuFamily::NvidiaAmpere},     // GA100
     {0x2180, 0x21FF, GpuFamily::NvidiaTuring},     // TU116
-    {0x2200, 0x25FF, GpuFamily::NvidiaAmpere},     // GA102 à GA107
-    {0x2680, 0x28FF, GpuFamily::NvidiaAda},        // AD102 à AD107
-    {0x2B00, 0x2FFF, GpuFamily::NvidiaBlackwell},  // GB202 à GB207
+    {0x2200, 0x25FF, GpuFamily::NvidiaAmpere},     // GA102 to GA107
+    {0x2680, 0x28FF, GpuFamily::NvidiaAda},        // AD102 to AD107
+    {0x2B00, 0x2FFF, GpuFamily::NvidiaBlackwell},  // GB202 to GB207
 };
 constexpr Range kAmd[] = {
     {0x7440, 0x745F, GpuFamily::AmdRdna3},  // Navi 31
@@ -38,14 +38,14 @@ constexpr Range kAmd[] = {
     {0x7590, 0x759F, GpuFamily::AmdRdna4},  // Navi 44
 };
 constexpr Range kIntel[] = {
-    {0x4680, 0x46DF, GpuFamily::IntelXeLp},       // Alder Lake S, P et N
+    {0x4680, 0x46DF, GpuFamily::IntelXeLp},       // Alder Lake S, P and N
     {0x4905, 0x4909, GpuFamily::IntelXeLp},       // DG1
     {0x4C80, 0x4C9F, GpuFamily::IntelXeLp},       // Rocket Lake
-    {0x5690, 0x56CF, GpuFamily::IntelAlchemist},  // DG2, Arc A et Flex
-    {0x7D40, 0x7D7F, GpuFamily::IntelXeLpg},      // Meteor Lake, Arrow Lake H et U
+    {0x5690, 0x56CF, GpuFamily::IntelAlchemist},  // DG2, Arc A and Flex
+    {0x7D40, 0x7D7F, GpuFamily::IntelXeLpg},      // Meteor Lake, Arrow Lake H and U
     {0x7DC0, 0x7DDF, GpuFamily::IntelXeLpg},      // Meteor Lake, Arrow Lake H
     {0x9A40, 0x9AFF, GpuFamily::IntelXeLp},       // Tiger Lake
-    {0xA720, 0xA7AF, GpuFamily::IntelXeLp},       // Raptor Lake S et P (UHD 770)
+    {0xA720, 0xA7AF, GpuFamily::IntelXeLp},       // Raptor Lake S and P (UHD 770)
     {0x6400, 0x64FF, GpuFamily::IntelXe2},        // Lunar Lake
     {0xE200, 0xE2FF, GpuFamily::IntelXe2},        // Battlemage
 };
@@ -58,8 +58,8 @@ GpuFamily find(const Range (&ranges)[N], std::uint32_t device, GpuFamily otherwi
   return otherwise;
 }
 
-// La puce que RADV met entre parenthèses : NAVI3x et GFX11xx sont des RDNA3 (3.5 compris),
-// NAVI4x et GFX12xx des RDNA4 ; le reste, ou un autre pilote, reste avant RDNA3.
+// The chip RADV puts in parentheses: NAVI3x and GFX11xx are RDNA3 (3.5 included), NAVI4x and GFX12xx RDNA4;
+// the rest, or another driver, stays before RDNA3.
 GpuFamily radv_family(std::string_view device_name) {
   const std::size_t at = device_name.find("(RADV ");
   if (at == std::string_view::npos) return GpuFamily::AmdBeforeRdna3;
@@ -153,8 +153,8 @@ bool amd(GpuFamily f) {
   return f == GpuFamily::AmdBeforeRdna3 || f == GpuFamily::AmdRdna3 || f == GpuFamily::AmdRdna4;
 }
 
-// La liste d'exclusion (P2.46) : seuls les appareils et pilotes connus pour annoncer l'extension sans s'en
-// servir bien. Tout le reste se décide sur les tuiles annoncées (device/profile.cpp) et l'autotuner.
+// The exclusion list: only the devices and drivers known to advertise the extension without using it well.
+// Everything else is decided on the advertised tiles (device/profile.cpp) and the autotuner.
 struct MatrixExclusion {
   bool (*matches)(GpuFamily, DriverKind);
   std::string_view why;

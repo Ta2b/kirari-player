@@ -1,5 +1,5 @@
-// Abaissement des copies à pas (Concat, Split, Slice, Transpose, Expand : net_copy.comp) et des
-// réarrangements de pixels (DepthToSpace, SpaceToDepth, Pad). Le reste est dans net/lower.cpp.
+// Lowering of the strided copies (Concat, Split, Slice, Transpose, Expand: net_copy.comp) and of the pixel
+// rearrangements (DepthToSpace, SpaceToDepth, Pad). The rest is in net/lower.cpp.
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -18,7 +18,7 @@
 
 namespace kirari::gpu::vk::net {
 namespace {
-constexpr std::size_t kConcatInputs = 8;  // entrées de net_concat.comp
+constexpr std::size_t kConcatInputs = 8;  // inputs of net_concat.comp
 }  // namespace
 
 using detail::copy_push;
@@ -31,9 +31,9 @@ using detail::refuse_node;
 
 namespace {
 
-// Le seul lecteur du tenseur joint, si le motif y est : Concat de quatre phases sur l'axe des canaux,
-// tenseur ni sorti, ni rangé ailleurs, ni hôte d'un autre, lu une fois par un DepthToSpace DCR 2 × 2 placé
-// après lui.
+// The only reader of the joined tensor, if the pattern is there: Concat of four phases on the channel axis,
+// tensor neither output, nor stored elsewhere, nor host of another, read once by a DCR 2 × 2 DepthToSpace
+// placed after it.
 std::optional<std::size_t> phase_space_reader(const lower::Graph& graph,
                                               const std::vector<lower::Alias>& aliases, std::size_t index) {
   const lower::Node& n = graph.nodes[index];
@@ -62,12 +62,12 @@ std::optional<std::size_t> phase_space_reader(const lower::Graph& graph,
   return reader;
 }
 
-// La mémoire partagée de net_phase_space.comp au plus : 4 phases × 32 pixels × 64 canaux en float (moitié
-// jusqu'à 32 canaux). Au-delà du minimum de Vulkan (16 Kio) : un appareil qui en offre moins garde le Concat
-// et le DepthToSpace.
+// The shared memory of net_phase_space.comp at most: 4 phases × 32 pixels × 64 channels in float (half up to
+// 32 channels). Beyond Vulkan's minimum (16 KiB): a device that offers less keeps the Concat and the
+// DepthToSpace.
 constexpr std::uint32_t kPhaseSpaceShared = 4 * 32 * 64 * 4;
 
-// Quatre phases de même forme, sortie deux fois plus grande, au plus 64 canaux (net_phase_space.comp).
+// Four phases of the same shape, output twice as large, at most 64 channels (net_phase_space.comp).
 bool phase_space_shapes(std::span<const Desc4> phases, const Desc4& y) {
   const Desc4& x = phases.front();
   const auto same = [&](const Desc4& b) {
@@ -88,8 +88,8 @@ std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t ind
   const lower::TensorId joined = n.outputs[0];
   const lower::Tensor& whole = graph_.tensors[joined];
   const lower::Node& space = graph_.nodes[reader];
-  // La sortie rangée à la place du tenseur concaténé (sa vie commence à ce nœud, net/alias.h) : elle doit le
-  // contenir.
+  // The output stored in place of the concatenated tensor (its life starts at this node, net/alias.h): it
+  // must contain it.
   const lower::TensorId out = space.outputs[0];
   if (lower::storage_bytes(whole) > lower::storage_bytes(graph_.tensors[out])) return std::nullopt;
   std::vector<Bound> tensors;
@@ -100,7 +100,7 @@ std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t ind
   }
   auto y = bind(out);
   if (!y) return std::unexpected(y.error());
-  const Desc4 x = tensors[0].desc;  // une copie : tensors grandit plus bas
+  const Desc4 x = tensors[0].desc;  // a copy: tensors grows below
   const std::array<Desc4, 4> phases{tensors[0].desc, tensors[1].desc, tensors[2].desc, tensors[3].desc};
   if (!phase_space_shapes(phases, y->desc)) return std::nullopt;
   std::vector<std::uint32_t> constants;
@@ -111,14 +111,14 @@ std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t ind
   }
   constants.push_back(y->type);
   bindings.push_back(y->binding);
-  // CH (5) : 32 canaux de mémoire partagée suffisent jusqu'à 32 canaux. VEC (6) : phases float16 en Nhwc16,
-  // lues par huit canaux.
+  // CH (5): 32 channels of shared memory are enough up to 32 channels. VEC (6): float16 phases in Nhwc16,
+  // read eight channels at a time.
   constants.push_back(x.c <= 32 ? 32 : 64);
   const bool vec = x.order == 1 && x.cp % 8 == 0 &&
                    std::ranges::all_of(tensors, [](const Bound& b) { return b.type == 1; });
   constants.push_back(vec ? 1 : 0);
-  // STORE8 (7) : huit pixels de sortie par écriture de 16 octets ; largeur multiple de 8 (chaque rangée
-  // commence sur un uvec4 de la vue), conversions exactes (phases float16).
+  // STORE8 (7): eight output pixels per 16-byte write; width a multiple of 8 (each row starts on a uvec4 of
+  // the view), exact conversions (float16 phases).
   const bool store8 = y->type == 1 && y->desc.order == 0 && y->desc.w % 8 == 0 &&
                       std::ranges::all_of(tensors, [](const Bound& b) { return b.type == 1; });
   constants.push_back(store8 ? 1 : 0);
@@ -151,7 +151,7 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
   struct Part {
     Bound x;
     CopyPush c;
-    bool in_place = false;  // déjà écrite par son producteur dans sa tranche
+    bool in_place = false;  // already written by its producer into its slice
   };
   std::vector<Part> parts;
   std::uint32_t offset = 0;
@@ -162,10 +162,10 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
     CopyPush c{.iter = dims_of(x->desc)};
     c.out_offset[*axis] = offset;
     offset += c.iter[*axis];
-    // Entrée déjà écrite en place par son producteur.
+    // Input already written in place by its producer.
     const auto bytes = slab_offset(*y->tensor, logical, start);
     start += x->tensor->dims[logical];
-    // Ou entrée Nhwc16 écrite en place par sa Conv, dans sa tranche de canaux.
+    // Or Nhwc16 input written in place by its Conv, in its channel slice.
     const bool in_place = (bytes && aliased(aliases_, id, n.outputs[0], *bytes)) ||
                           (*axis == 1 && channel_slab_of(aliases_, id, n.outputs[0],
                                                          static_cast<std::uint64_t>(c.out_offset[1]) *
@@ -173,7 +173,7 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
     parts.push_back({.x = *x, .c = c, .in_place = in_place});
   }
   const auto copied = std::ranges::count(parts, false, &Part::in_place);
-  // Sur les canaux, deux entrées ou plus à copier : une passe sur la sortie par paquet de 8 entrées
+  // On the channels, two or more inputs to copy: one pass over the output per pack of 8 inputs
   // (net_concat.comp).
   if (*axis == 1 && copied >= 2) {
     for (std::size_t from = 0; from < parts.size(); from += kConcatInputs) {
@@ -203,7 +203,7 @@ std::expected<void, Refusal> Lowerer::concat(std::size_t index) {
         views.push_back(part.c.iter[1]);
       }
       constants.push_back(skip);
-      // Une invocation par pixel quand la sortie est en float16 Nhwc16 d'au plus 64 canaux rangés (PIXELS).
+      // One invocation per pixel when the output is float16 Nhwc16 with at most 64 stored channels (PIXELS).
       const bool pixels = y->type == 1 && y->desc.order == 1 && y->desc.cp <= 64;
       constants.push_back(pixels ? 1 : 0);
       bindings.push_back(y->binding);
@@ -245,7 +245,7 @@ std::expected<void, Refusal> Lowerer::split(std::size_t index) {
     CopyPush c{.iter = dims_of(y->desc)};
     c.start[*axis] = offset;
     offset += static_cast<std::int32_t>(c.iter[*axis]);
-    if (id < aliases_.size() && aliases_[id].parent == n.inputs[0]) continue;  // lue dans sa source
+    if (id < aliases_.size() && aliases_[id].parent == n.inputs[0]) continue;  // read in its source
     const std::array tensors{*x, *y};
     auto name = shader("net_copy", tensors);
     if (!name) return std::unexpected(name.error());
@@ -278,7 +278,7 @@ std::expected<void, Refusal> Lowerer::slice(std::size_t index) {
   return {};
 }
 
-// Expand : une copie dont les axes diffusés gardent la même coordonnée d'entrée (pas nul).
+// Expand: a copy whose broadcast axes keep the same input coordinate (zero stride).
 std::expected<void, Refusal> Lowerer::expand(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   auto x = bind(n.inputs[0]);

@@ -24,7 +24,7 @@ std::uint32_t u32(std::int64_t value) {
   return static_cast<std::uint32_t>(value);
 }
 
-// Marges SAME : le surplus va en fin (UPPER) ou en début (LOWER) ; op_window.cpp, same_pads.
+// SAME padding: the excess goes at the end (UPPER) or at the start (LOWER); op_window.cpp, same_pads.
 std::int64_t same_begin(std::int64_t total, bool upper) {
   const std::int64_t small = total / 2;
   return upper ? small : total - small;
@@ -47,7 +47,7 @@ bool in_range(std::int64_t v, std::int64_t lo) {
 
 }  // namespace
 
-// --- Descripteurs et constantes ---
+// --- Descriptors and constants ---
 
 bool boolean_tensor(const lower::Graph& graph, lower::TensorId id) {
   const lower::Tensor& t = graph.tensors[id];
@@ -189,7 +189,7 @@ std::expected<std::vector<float>, Refusal> const_floats(const lower::Graph& grap
   return t.value.f;
 }
 
-// --- Fenêtres des convolutions et des pools ---
+// --- Windows of convolutions and pools ---
 
 std::expected<Window, Refusal> conv_window(const lower::Graph& graph, const lower::Node& node) {
   auto attrs = attrs_of<lower::ConvAttrs>(node);
@@ -197,8 +197,8 @@ std::expected<Window, Refusal> conv_window(const lower::Graph& graph, const lowe
   const lower::ConvAttrs& a = **attrs;
   const lower::Dims& x = input_tensor(graph, node, lower::kConvX).dims;
   const lower::Dims& w = input_tensor(graph, node, lower::kConvW).dims;
-  // La forme que calcule la Conv : avec un DepthToSpace fondu, la sortie du nœud est b fois plus grande, et
-  // auto_pad SAME en tirait des marges fausses (ArtCNN de la 0.10.2 : image fausse sauf un quart).
+  // The shape the Conv computes: with a fused DepthToSpace, the node's output is b times larger, and auto_pad
+  // SAME derived wrong padding from it (ArtCNN of 0.10.2: wrong image except for a quarter).
   const lower::Dims y = lower::conv_result_dims(graph.tensors[node.outputs[0]].dims, a.epilogue);
   if (x.size() != 4 || w.size() != 4 || y.size() != 4) return node_refusal(node, "rang 4 attendu");
   Window win{.kh = u32(w[2]),
@@ -280,7 +280,7 @@ std::expected<Window, Refusal> pool_window(const lower::Graph& graph, const lowe
   return win;
 }
 
-// --- Redimensionnements, tranches et bourrages ---
+// --- Resizes, slices and padding ---
 
 std::expected<std::array<float, 2>, Refusal> resize_scales(const lower::Graph& graph,
                                                            const lower::Node& node) {

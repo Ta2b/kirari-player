@@ -10,8 +10,8 @@
 namespace kirari::gpu::vk {
 namespace {
 
-// VK_COMPONENT_TYPE_FLOAT8_E4M3_EXT / _E5M2_EXT (VK_EXT_shader_float8), absents des en-têtes
-// plus anciens : valeurs de l'extension.
+// VK_COMPONENT_TYPE_FLOAT8_E4M3_EXT / _E5M2_EXT (VK_EXT_shader_float8), missing from older headers: values of
+// the extension.
 constexpr auto kComponentFloat8E4M3 = static_cast<VkComponentTypeKHR>(1000491002);
 constexpr auto kComponentFloat8E5M2 = static_cast<VkComponentTypeKHR>(1000491003);
 
@@ -36,7 +36,7 @@ std::string_view component(VkComponentTypeKHR type) {
   }
 }
 
-// Une tuile m × 16 × 16 par sous-groupe, A et B du type inputs, sommes et résultat du type sums.
+// One m × 16 × 16 tile per subgroup, A and B of type inputs, sums and result of type sums.
 bool offers_tile(std::span<const VkCooperativeMatrixPropertiesKHR> properties, VkComponentTypeKHR inputs,
                  VkComponentTypeKHR sums, std::uint32_t m = 16) {
   return std::ranges::any_of(properties, [&](const VkCooperativeMatrixPropertiesKHR& p) {
@@ -65,8 +65,8 @@ MatrixTiles matrix_tiles(std::span<const VkCooperativeMatrixPropertiesKHR> prope
   const auto tile = [&](VkComponentTypeKHR sums, std::uint32_t m) {
     return offers_tile(properties, VK_COMPONENT_TYPE_FLOAT16_KHR, sums, m);
   };
-  // Toutes les tuiles du pilote au journal (« 8×8×16 f16→f32 » des Arc A, qu'aucun noyau ne tuile), plutôt
-  // que de supposer 16 × 16 × 16.
+  // All the driver's tiles in the log ("8×8×16 f16→f32" of the Arc A, which no kernel tiles), rather than
+  // assuming 16 × 16 × 16.
   std::string shapes;
   for (const VkCooperativeMatrixPropertiesKHR& p : properties) {
     if (p.scope != VK_SCOPE_SUBGROUP_KHR) continue;
@@ -99,8 +99,8 @@ DeviceProfile profile_device(const VkContext& context) {
   profile.matrix_unlisted = matrix_units_unlisted(profile.family, profile.driver);
   const bool offered = profile.matrix_hardware && profile.matrix_allowed;
   const bool sized = f.subgroup_size_control && f.compute_full_subgroups;
-  // Tuiles 8 × 16 × 16 (coopmat_m8) : là seulement où la tuile 16 × 16 × 16 manque (rien ne change ailleurs),
-  // et où des sous-groupes de 16 peuvent s'exiger (net/conv_m8.h).
+  // 8 × 16 × 16 tiles (coopmat_m8): only where the 16 × 16 × 16 tile is missing (nothing changes elsewhere),
+  // and where subgroups of 16 can be required (net/conv_m8.h).
   const bool m8 = tiles.m8_f32_sums && !tiles.f32_sums && profile.matrix_allowed && sized &&
                   caps.min_subgroup_size <= 16 && caps.max_subgroup_size >= 16;
   profile.target = net::Target{
@@ -117,7 +117,7 @@ DeviceProfile profile_device(const VkContext& context) {
                            profile.family == GpuFamily::IntelXeLpg ||
                            profile.family == GpuFamily::IntelAlchemist,
       .subgroup_size = caps.subgroup_size,
-      // Taille exigée seulement avec des sous-groupes pleins garantis.
+      // Size required only with full subgroups guaranteed.
       .subgroup_min = sized ? caps.min_subgroup_size : 0,
       .subgroup_max = sized ? caps.max_subgroup_size : 0,
       .max_push_constants = caps.max_push_constants,
@@ -126,7 +126,7 @@ DeviceProfile profile_device(const VkContext& context) {
       .max_workgroup_count_x = caps.max_workgroup_count[0],
       .storage_alignment =
           static_cast<std::uint32_t>(std::max<VkDeviceSize>(caps.min_storage_buffer_alignment, 4))};
-  // driverVersion se code autrement selon le constructeur : il entre brut, avec driverInfo lisible.
+  // driverVersion is encoded differently by each vendor: it goes in raw, with a readable driverInfo.
   profile.stable_key = std::format("{:04x}:{:04x}:{}", caps.vendor_id, caps.device_id, caps.driver_name);
   profile.driver_build = std::format("{}:{:08x}", caps.driver_info, caps.driver_version);
   profile.key = std::format("{}:{}", profile.stable_key, profile.driver_build);

@@ -1,5 +1,5 @@
-// Points d'entrée de kirari_backend_vulkan (gpu/backend.h), seuls symboles exportés de la
-// bibliothèque (entry_points.h).
+// Entry points of kirari_backend_vulkan (gpu/backend.h), the only symbols the library exports
+// (entry_points.h).
 #include "gpu/vulkan/backend/entry_points.h"
 
 namespace {

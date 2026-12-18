@@ -1,4 +1,4 @@
-// La réserve des artefacts vérifiés du module (checked_artifacts.h).
+// The module's store of checked artifacts (checked_artifacts.h).
 #include "gpu/vulkan/backend/net/checked_artifacts.h"
 
 #include <algorithm>
@@ -21,7 +21,7 @@ void CheckedArtifacts::keep(std::filesystem::path path, std::string device_key, 
     bytes_ -= old->bytes;
     entries_.erase(old);
   }
-  if (bytes > limits_.bytes) return;  // plus grand que la réserve entière : load() le relira
+  if (bytes > limits_.bytes) return;  // larger than the whole store: load() will read it again
   while (!entries_.empty() && bytes_ + bytes > limits_.bytes) {
     bytes_ -= entries_.front().bytes;
     entries_.pop_front();

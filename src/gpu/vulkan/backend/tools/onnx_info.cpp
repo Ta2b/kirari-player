@@ -1,9 +1,8 @@
-// kirari_onnx_info : charge un modèle ONNX dans l'IR et imprime opérateurs,
-// formes et mémoire, avant et après les passes. --run exécute l'interpréteur
-// sur une entrée déterministe (et --dump écrit la première sortie en float32 brut),
-// pour comparer à une autre implémentation. --vulkan décrit le graphe que le moteur Vulkan abaisse : le même
-// prepare_graph, passes propres au moteur comprises (A44-10). Avec --run, le repli des Cast entre flottants
-// est laissé de côté : l'interpréteur n'exécute pas le graphe replié (C44-01).
+// kirari_onnx_info: loads an ONNX model into the IR and prints operators, shapes and memory, before and after
+// the passes. --run runs the interpreter on a deterministic input (and --dump writes the first output as raw
+// float32), to compare with another implementation. --vulkan describes the graph that the Vulkan engine
+// lowers: the same prepare_graph, passes specific to the engine included. With --run, the folding of Casts
+// between floats is left out: the interpreter does not run the folded graph.
 #include <charconv>
 #include <cmath>
 #include <exception>
@@ -98,7 +97,7 @@ bool parse_args(std::span<char*> args, Options& options) {
   return !options.model.empty() && (options.passes || !options.vulkan);
 }
 
-// Entrée reproductible ailleurs : valeur k = partie fractionnaire de k φ, en double.
+// Input reproducible elsewhere: value k = fractional part of k φ, in double.
 Value deterministic_input(const Tensor& tensor) {
   Value value = make_value(tensor.type, tensor.dims);
   for (std::size_t k = 0; k < value.f.size(); ++k) {
@@ -159,9 +158,9 @@ int run_graph(const Graph& graph, const Options& options) {
   return 0;
 }
 
-// Les passes communes à tous les moteurs, celles de l'interpréteur.
+// The passes common to all engines, those of the interpreter.
 std::expected<void, kirari::Refusal> generic_passes(Graph& graph) {
-  // Comme le moteur Vulkan (net/build.cpp) : la grille des GridSample en float avant les passes.
+  // Like the Vulkan engine (net/build.cpp): the grid of the GridSamples in float before the passes.
   if (const int grid = promote_grid_chains(graph); grid > 0)
     std::cout << std::format("Grille des GridSample : {} tenseurs passés en float\n", grid);
   auto stats = optimize(graph);
@@ -171,13 +170,13 @@ std::expected<void, kirari::Refusal> generic_passes(Graph& graph) {
   return {};
 }
 
-// Les passes du moteur Vulkan, les mêmes que prepare_graph après l'inférence des formes.
+// The Vulkan engine's passes, the same as prepare_graph after shape inference.
 std::expected<void, kirari::Refusal> vulkan_passes(Graph& graph, const Options& options) {
   namespace net = kirari::gpu::vk::net;
   const net::Target target{.f16_storage = true, .matrix_units = options.matrices};
-  // C44-01 : l'interpréteur exige des types égaux aux opérateurs binaires, que le repli des Cast entre
-  // flottants (noyaux typés du moteur) ne respecte plus. Avec --run, le graphe garde donc ses Cast : il est
-  // exécuté tel que le moteur le lirait, au repli des Cast près.
+  // The interpreter requires equal types in binary operators, which the folding of Casts between floats
+  // (typed kernels of the engine) no longer respects. With --run, the graph therefore keeps its Casts: it
+  // runs as the engine would read it, except for the Cast folding.
   const bool fold_casts = !options.run;
   if (auto done = net::engine_passes(graph, options.model, !options.fp32, target, fold_casts); !done)
     return done;
@@ -197,7 +196,7 @@ int report(const Options& options) {
                            graph->tensors.size());
   std::cout << describe_interface(*graph);
   std::cout << std::format("Avant les passes : {} nœuds\n  {}\n", graph->nodes.size(), describe_ops(*graph));
-  // Les formes viennent après l'interface : une entrée dynamique s'y lit avant le refus.
+  // The shapes come after the interface: a dynamic input is read there before the refusal.
   if (auto shapes = infer_shapes(*graph, options.shapes); !shapes) return refused(shapes.error());
   std::cout << "Après l'inférence des formes\n" << describe_interface(*graph);
 
@@ -221,7 +220,7 @@ int main(int argc, char** argv) {
     std::cerr << kUsage;
     return 2;
   }
-  // Rien ne lève dans l'IR ; seul un manque de mémoire peut encore arriver ici.
+  // Nothing in the IR throws; only a lack of memory can still happen here.
   try {
     return report(options);
   } catch (const std::exception& error) {

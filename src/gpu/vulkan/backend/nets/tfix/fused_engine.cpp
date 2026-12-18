@@ -24,7 +24,7 @@ std::uint32_t u32(std::int64_t v) {
   return static_cast<std::uint32_t>(v);
 }
 
-// Le bloc push des noyaux de la fenêtre (tfix_fused.glsl, Shape) : 31 mots, éléments float16.
+// The push block of the window's kernels (tfix_fused.glsl, Shape): 31 words, float16 elements.
 struct ShapePush {
   std::int32_t height = 0;
   std::int32_t width = 0;
@@ -93,7 +93,7 @@ std::array<std::int64_t, 4> dims_of(const kernels::TfixDims& d, int batch) {
 
 }  // namespace
 
-// --- Clé et contrat des morceaux ---
+// --- Key and contract of the pieces ---
 
 std::string tfix_fused_artifact_key(const TfixFusedKey& key) {
   std::string text = std::format("{}{}:{}x{}:{}:", kKeyPrefix, key.window ? "window" : "encoder", key.width,
@@ -155,7 +155,7 @@ TfixPieceDims tfix_piece_dims(bool window, int piece, int height, int width) {
           .output = {kTfixSupports, 1, half_level.height, half_level.width}};
 }
 
-// --- Création ---
+// --- Creation ---
 
 std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create(
     VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const TfixFusedKey& key,
@@ -191,8 +191,7 @@ std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> TfixFusedEngine::create
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("input_{}", r));
     for (int r = 0; r < kTfixFrames; ++r) engine->inputs_.push_back(std::format("features_{}", r));
     engine->outputs_ = {"output"};
-    // Les entrées que la construction a prises en Nhwc16 (net/build.h, nhwc_input), écrites ainsi par les
-    // colles.
+    // The inputs that the build took in Nhwc16 (net/build.h, nhwc_input), written that way by the glues.
     for (std::size_t i = 0; i < engine->pieces_.size(); ++i) {
       const lower::Graph& g = engine->pieces_[i]->net().graph();
       if (g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16) engine->hwc_ |= 1U << i;
@@ -272,7 +271,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queu
   if (half_) {
     if (auto ok = queue.submit(*steps->steps[next++]); !ok) return ok;
   }
-  // Les traits : le morceau de l'encodeur, de l'image du réseau vers le tampon gardé.
+  // The features: the encoder's piece, from the network's image to the kept buffer.
   const BufferView image = half_ ? in_packed(p.image, kernels::kTfixImage * plane) : rgb;
   const std::array ins{image};
   const std::array outs{in_packed(p.traits, kernels::kTfixTraits * plane)};
@@ -282,13 +281,13 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_encoder(BackendQueue& queu
   return queue.submit(*steps->steps[next]);
 }
 
-// --- Fenêtre ---
+// --- Window ---
 
 std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::span<const BufferView> io) {
   if (Steps* found = steps_.find(io)) return found;
   auto made = std::make_unique<Steps>();
   std::ranges::copy(io, made->io.begin());
-  // Bindings des noyaux (tfix_fused.glsl) : 0-6 tampons gardés, 7-13 images, 14 zone, 15 sortie.
+  // Bindings of the kernels (tfix_fused.glsl): 0-6 kept buffers, 7-13 images, 14 area, 15 output.
   std::array<BufferView, 16> buffers{};
   for (int r = 0; r < kTfixFrames; ++r) {
     buffers[static_cast<std::size_t>(r)] =
@@ -301,7 +300,8 @@ std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::
   const auto record = [&](std::string_view shader, std::array<std::uint32_t, 3> groups) -> Done {
     auto recorder = Recorder::begin(context_, memory_);
     if (!recorder) return std::unexpected(std::move(recorder.error()));
-    // Les entrées des morceaux rangées par pixel (tfix_fused.glsl, kHwc), que leurs Conv lisent sans copie.
+    // The inputs of the pieces stored per pixel (tfix_fused.glsl, kHwc), which their Convs read without a
+    // copy.
     const std::array<std::uint32_t, 1> hwc{hwc_};
     if (auto ok = detail::run(pipelines_, *recorder, shader, Precision::F32, hwc, buffers, {},
                               detail::bytes_of(push), groups);
@@ -323,7 +323,7 @@ std::expected<TfixFusedEngine::Steps*, Refusal> TfixFusedEngine::steps_for(std::
     if (auto ok = record("tfix_fused_glue", level_groups(level)); !ok) return std::unexpected(ok.error());
   }
   if (auto ok = record("tfix_fused_conf", level_groups(2)); !ok) return std::unexpected(ok.error());
-  // Le mélange par tuiles de 32 × 8 pixels du réseau, puis en demi-taille le report sur l'image entière.
+  // The blend by tiles of 32 × 8 pixels of the network, then at half size the transfer onto the whole image.
   if (auto ok = record("tfix_fused_blend",
                        {detail::groups_for(u32(width_), 32), detail::groups_for(u32(height_), 8), 1});
       !ok)
@@ -364,7 +364,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue
     if (auto ok = queue.submit(*recorded[static_cast<std::size_t>(level)]); !ok) return ok;  // colle
     if (auto ok = block(level); !ok) return ok;
   }
-  if (auto ok = queue.submit(*recorded[3]); !ok) return ok;  // entrée de la tête
+  if (auto ok = queue.submit(*recorded[3]); !ok) return ok;  // input of the head
   const kernels::TfixDims half_level = kernels::tfix_level(2, height_, width_, 1);
   if (auto ok =
           net(3, layout_.conf_in,
@@ -375,7 +375,7 @@ std::expected<void, Refusal> TfixFusedEngine::enqueue_window(BackendQueue& queue
       !ok)
     return ok;
   for (std::size_t s = 4; s < recorded.size(); ++s) {
-    if (auto ok = queue.submit(*recorded[s]); !ok) return ok;  // mélange, report
+    if (auto ok = queue.submit(*recorded[s]); !ok) return ok;  // blend, transfer
   }
   return {};
 }

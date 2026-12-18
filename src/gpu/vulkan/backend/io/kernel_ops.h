@@ -1,13 +1,12 @@
-// Noyaux de la chaîne (gpu/kernel_ops.h) sur le socle vk_compute : chaque appel vérifie ses
-// tenseurs, puis rejoue un enregistrement fait au premier passage de ces mêmes paramètres
-// (tampons, tailles, couleur, image), sur la file du backend. Rien ne s'alloue par image une
-// fois les enregistrements faits, sauf pour une image décodée en mémoire hôte, recopiée dans
-// un tampon d'envoi (décodage logiciel, tests).
+// Chain kernels (gpu/kernel_ops.h) on the vk_compute base: each call checks its tensors, then replays a
+// recording made at the first pass of these same parameters (buffers, sizes, colour, image), on the backend's
+// queue. Nothing is allocated per frame once the recordings are made, except for a decoded frame in host
+// memory, copied into an upload buffer (software decoding, tests).
 //
-// Une image décodée Vulkan se lit entre begin_vulkan_access et end_vulkan_access : sa
-// disposition et sa file viennent de l'AVVkFrame, la soumission attend sa valeur et signale la
-// suivante ; ses plans sont copiés côté GPU dans un tampon que lisent les noyaux YUV. Chaque
-// DecodedFrame lue est gardée jusqu'à la fin de sa lecture GPU, constatée sans attente hôte.
+// A Vulkan decoded frame is read between begin_vulkan_access and end_vulkan_access: its layout and its queue
+// come from the AVVkFrame, the submission waits for its value and signals the next one; its planes are copied
+// on the GPU side into a buffer that the YUV kernels read. Each DecodedFrame read is kept until the end of
+// its GPU read, observed without a host wait.
 #pragma once
 
 #include <algorithm>
@@ -45,8 +44,8 @@
 
 namespace kirari::gpu::vk {
 
-// Le code de chaque opération, premier mot de son OpKey (P5.14) : deux opérations ne partagent jamais un
-// code, sinon leurs enregistrements se confondraient dans le cache.
+// The code of each operation, first word of its OpKey: two operations never share a code, otherwise their
+// recordings would mix in the cache.
 enum class OpCode : std::uint64_t {
   Resample = 1,
   RifeCrop = 2,
@@ -77,9 +76,9 @@ static_assert(
     }(),
     "deux opérations Vulkan partagent un code");
 
-// Clé d'un enregistrement : quelques mots qui fixent tous ses paramètres, sans allocation.
+// Key of a recording: a few words that fix all of its parameters, without allocation.
 struct OpKey {
-  // Assez pour les enregistrements les plus longs (l'ingestion réduite et ses vues), avec de la marge.
+  // Enough for the longest recordings (the reduced ingestion and its views), with margin.
   std::array<std::uint64_t, 256> words{};
   std::size_t size = 0;
 
@@ -99,14 +98,14 @@ struct OpKey {
 class VulkanKernelOps final : public KernelOps {
  public:
   static constexpr std::size_t kMaxRecordings = 64;
-  // Enregistrements d'une même opération qui ne diffèrent que par leurs mots de paramètre
-  // (l'instant t) : pendant qu'une exécution lit les siens, la suivante en prend un autre.
+  // Recordings of the same operation that differ only in their parameter words (the instant t): while one run
+  // reads its own, the next one takes another.
   static constexpr std::uint32_t kParameterSlots = 3;
   static constexpr std::size_t kStagingSlots = 3;
-  // Remises de tampons de transfert sans servir après lesquelles un tampon d'une autre forme
-  // cède sa place : assez pour que deux formes en alternance gardent chacune les leurs.
+  // Returns of transfer buffers without use after which a buffer of another shape gives up its place: enough
+  // for two alternating shapes to each keep their own.
   static constexpr std::uint64_t kStagingIdleUses = 256;
-  // Envois d'images hôte en file pour le fil d'envoi ; au-delà, le fil du GPU attend les siens.
+  // Host image uploads queued for the upload thread; beyond that, the GPU thread waits for its own.
   static constexpr std::size_t kUploadBound = 8;
 
   VulkanKernelOps(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, BackendQueue& queue);
@@ -114,7 +113,7 @@ class VulkanKernelOps final : public KernelOps {
   VulkanKernelOps& operator=(const VulkanKernelOps&) = delete;
   VulkanKernelOps(VulkanKernelOps&&) = delete;
   VulkanKernelOps& operator=(VulkanKernelOps&&) = delete;
-  // Attend la fin de tout ce que la file a reçu, puis libère images retenues, vues et tampons.
+  // Waits for the end of everything the queue has received, then frees retained images, views and buffers.
   ~VulkanKernelOps() override;
 
   std::expected<void, Refusal> ingest(const DecodedFrame& frame, const IngestSpec& spec,
@@ -131,7 +130,7 @@ class VulkanKernelOps final : public KernelOps {
                                                      const Motion* previous, float t,
                                                      const RingTarget& target) override;
   std::expected<void, Refusal> deband(const Tensor& rgb) override;
-  // ingest() débande en une passe quand IngestSpec::deband est posé (même résultat que deband()).
+  // ingest() debands in one pass when IngestSpec::deband is set (same result as deband()).
   bool debands_on_ingest() const override { return true; }
   std::expected<void, Refusal> rife_input(const Tensor& a, const Tensor& b, float t,
                                           const Tensor& input) override;
@@ -141,7 +140,7 @@ class VulkanKernelOps final : public KernelOps {
   std::expected<PairScores, Refusal> scores_now(const Tensor& a, const Tensor& b) override;
   std::expected<std::uint64_t, Refusal> scores_start(const Tensor& a, const Tensor& b) override;
   std::expected<PairScores, Refusal> scores_take(std::uint64_t ticket) override;
-  // GMFSS Fortuna Union (io/gmfss.cpp) : l'entrée de la paire, et les splats poussés d'un instant.
+  // GMFSS Fortuna Union (io/gmfss.cpp): the pair's input, and the forward splats of one instant.
   std::expected<void, Refusal> gmfss_frames(const Tensor& a, const Tensor& b, const Tensor& frames) override;
   std::expected<void, Refusal> soft_splat_fill(std::span<const SplatJob> jobs, const Tensor& time,
                                                float t) override;
@@ -156,23 +155,21 @@ class VulkanKernelOps final : public KernelOps {
   std::expected<void, Refusal> read_ring(const RingSlotDesc& slot, const RingWrite& sync,
                                          const Tensor& rgb) override;
   std::expected<void, Refusal> health() override { return queue_.health(); }
-  // Copies hôte du verdict des noyaux (io/tensor_copy.cpp) : attendent la fin de toutes les voies.
+  // Host copies of the kernel verdict (io/tensor_copy.cpp): wait for the end of all lanes.
   std::expected<void, Refusal> write_tensor(const Tensor& tensor, std::span<const std::byte> bytes) override;
   std::expected<void, Refusal> read_tensor(const Tensor& tensor, std::span<std::byte> bytes) override;
-  // Le profil GPU de la lecture, étape par étape (sched/stage_clock.h) ; vide sans horodatage sur la file.
+  // The GPU profile of playback, stage by stage (sched/stage_clock.h); empty without timestamps on the queue.
   std::vector<GpuStageSummary> gpu_profile() override;
-  // L'horloge des étapes, pour les moteurs que le backend soumet ; nullptr sans horodatage.
+  // The stage clock, for the engines that the backend submits; nullptr without timestamps.
   StageClock* clock() { return clock_.get(); }
-  // A45-14 : la mémoire de la carte pour les statistiques, lue du budget du pilote.
+  // The card's memory for the statistics, read from the driver's budget.
   std::optional<DeviceMemory> device_memory() override;
 
   std::size_t recordings() const { return recordings_.size(); }
-  std::size_t uploads_pending() const;   // copies d'images hôte en file ou en cours sur le fil d'envoi
-  std::uint64_t uploads_queued() const;  // copies d'images hôte mises en file, depuis le début
-  std::size_t plane_views() const { return plane_views_.size(); }  // images décodées lues en place
-  std::size_t ingest_scratch() const {
-    return ingest_scratch_.buffers();
-  }  // tampons de travail de l'ingestion
+  std::size_t uploads_pending() const;   // host image copies queued or in progress on the upload thread
+  std::uint64_t uploads_queued() const;  // host image copies queued, since the start
+  std::size_t plane_views() const { return plane_views_.size(); }           // decoded frames read in place
+  std::size_t ingest_scratch() const { return ingest_scratch_.buffers(); }  // work buffers of the ingestion
 
  private:
   struct Cached {
@@ -180,31 +177,30 @@ class VulkanKernelOps final : public KernelOps {
     std::unique_ptr<Recording> recording;
     std::uint64_t used = 0;
   };
-  // Une image YUV dans un tampon de l'appareil, et ce qu'il faut pour la remplir.
+  // A YUV image in a device buffer, and what it takes to fill it.
   struct Staging {
     kernels::Format format = kernels::Format::Nv12;
     std::uint32_t width = 0;
     std::uint32_t height = 0;
-    Buffer buffer;  // Upload pour une image hôte, Device pour une image Vulkan
+    Buffer buffer;  // Upload for a host image, Device for a Vulkan image
     YuvLayout layout;
-    std::uint64_t busy_until = 0;  // valeur de la file après laquelle il est libre
-    std::uint64_t used = 0;        // staging_uses_ à sa dernière remise
-    std::uint64_t upload =
-        0;  // dernier envoi hôte vers lui (uploads_queued_) ; occupé tant qu'il n'est pas fait
-    // L'image décodée qu'il contient (mémo de copie) : une opération suivante sur la même image
-    // (ingestion réduite puis pleine, par exemple) la relit sans la recopier. Valide tant que
-    // l'image vit (le lot recycle les adresses) et que le tampon n'a pas reçu une autre image.
+    std::uint64_t busy_until = 0;  // queue value after which it is free
+    std::uint64_t used = 0;        // staging_uses_ at its last return
+    std::uint64_t upload = 0;      // last host upload to it (uploads_queued_); busy as long as it is not done
+    // The decoded frame it contains (copy memo): a following operation on the same image (reduced then full
+    // ingestion, for example) reads it again without copying it again. Valid as long as the image lives (the
+    // pool recycles addresses) and the buffer has not received another image.
     const FrameData* held_ptr = nullptr;
     std::weak_ptr<const FrameData> held;
   };
-  // Une image hôte à recopier dans un tampon d'envoi, par le fil d'envoi : chaque plan, ligne
-  // par ligne. L'image est tenue le temps de la copie.
+  // A host image to copy into an upload buffer, by the upload thread: each plane, line by line. The image is
+  // held for the duration of the copy.
   struct UploadPlane {
     const std::byte* in = nullptr;
     std::size_t stride = 0;
     std::byte* out = nullptr;
     std::uint32_t pitch = 0;
-    std::uint32_t row = 0;  // octets utiles par ligne
+    std::uint32_t row = 0;  // useful bytes per line
     std::uint32_t rows = 0;
   };
   struct Upload {
@@ -223,98 +219,97 @@ class VulkanKernelOps final : public KernelOps {
     VkImageView view = VK_NULL_HANDLE;
     std::uint64_t last_write = 0;
   };
-  // Une image décodée prête à lire : sa vue YUV dans un tampon de transfert (staging), ou ses
-  // plans lus en place (planes, staging SIZE_MAX), et son accès Vulkan ouvert s'il y en a un.
+  // A decoded frame ready to read: its YUV view in a transfer buffer (staging), or its planes read in place
+  // (planes, staging SIZE_MAX), and its Vulkan access open if there is one.
   struct Source {
     YuvView view;
     std::size_t staging = 0;
     VkImage image = VK_NULL_HANDLE;
-    std::uint64_t pool = 0;  // pool_generation_ du lot de l'image ; 0 pour une image hôte
+    std::uint64_t pool = 0;  // pool_generation_ of the image's pool; 0 for a host image
     std::optional<VulkanImageAccess> access;
     std::optional<YuvPlanes> planes;
   };
-  // Les vues des deux plans d'une image décodée lue en place, gardées tant que son lot vit.
+  // The views of the two planes of a decoded frame read in place, kept as long as its pool lives.
   struct PlaneViews {
     std::uint64_t image = 0;
     std::uint64_t pool = 0;
     std::array<VkImageView, 2> views{};
   };
 
-  // Garder les poses : previous nul, la paire précédente était tenue.
+  // Keep the poses: previous null, the previous pair was held.
   struct Poses {
     bool keep = false;
     const Motion* previous = nullptr;
   };
-  // warp_blend vers out, ou vers le slot de ring quand out est nul (warp_blend_ring).
+  // warp_blend to out, or to the ring slot when out is null (warp_blend_ring).
   std::expected<void, Refusal> warp(const Tensor& a, const Tensor& b, const Motion& motion,
                                     const Poses& poses, float t, const Tensor* out, const RingTarget* ring);
-  // Le slot de write_ring : Rgba16Unorm de width × height, VkImage et sémaphore du même appareil, signal
-  // impair après l'attente ; sa vue de stockage (ring_view).
+  // The write_ring slot: Rgba16Unorm of width × height, VkImage and semaphore of the same device, odd signal
+  // after the wait; its storage view (ring_view).
   std::expected<VkImageView, Refusal> ring_slot(const RingSlotDesc& slot, const RingWrite& sync,
                                                 std::uint32_t width, std::uint32_t height);
-  // Soumet rec qui écrit le slot par view : attend wait_value (0 : rien), signale signal_value.
+  // Submits rec, which writes the slot through view: waits for wait_value (0: nothing), signals signal_value.
   std::expected<void, Refusal> submit_ring(std::string_view stage, Recording& rec, VkImageView view,
                                            const RingSlotDesc& slot, const RingWrite& sync);
-  // Le mouvement précédent de warp_blend_poses : mêmes plans et même fenêtre que motion.
+  // The previous motion of warp_blend_poses: same planes and same window as motion.
   static std::expected<void, Refusal> check_previous(const Motion& motion, const Motion* previous);
-  // Recording de la clé, fait par body au premier passage, puis soumis sur la file.
+  // Recording of the key, made by body on the first pass, then submitted on the queue.
   template <class Body>
   std::expected<Recording*, Refusal> recording(const OpKey& key, Body&& body);
-  // Le même, avec des mots de paramètre (Recorder::parameter, dans l'ordre de body) hors de la
-  // clé : l'instant t qui change à chaque image (un facteur 11011/3200 à 165 Hz en donne des
-  // milliers) ne fait ni enregistrement neuf ni éviction. Parmi kParameterSlots enregistrements
-  // de la clé : celui qui a déjà ces mots, sinon un à l'arrêt (mots réécrits), sinon un neuf,
-  // sinon le plus ancien, attendu sur l'hôte (le GPU a kParameterSlots exécutions de retard).
+  // The same, with parameter words (Recorder::parameter, in the order of body) outside the key: the instant t
+  // that changes at each frame (a factor of 11011/3200 at 165 Hz gives thousands) makes neither a new
+  // recording nor an eviction. Among kParameterSlots recordings of the key: the one that already has these
+  // words, otherwise an idle one (words rewritten), otherwise a new one, otherwise the oldest, waited for on
+  // the host (the GPU is kParameterSlots runs behind).
   template <class Body>
   std::expected<Recording*, Refusal> recording_with(OpKey key, std::span<const std::uint32_t> parameters,
                                                     Body&& body);
-  // Le Cached de key, ou nullptr.
+  // The Cached of key, or nullptr.
   Cached* cached(const OpKey& key);
-  // Retire les enregistrements dont la clé porte un tampon ou une image détruits depuis la
-  // dernière recherche : leur poignée peut déjà désigner un autre objet (destroyed_log.h).
+  // Removes the recordings whose key carries a buffer or an image destroyed since the last lookup: their
+  // handle may already designate another object (destroyed_log.h).
   void forget_destroyed();
-  // Détruit une vue après l'avoir notée au journal des destructions (C45-03).
+  // Destroys a view after noting it in the destruction log.
   void destroy_view(VkImageView view);
-  // stage : le nom de l'étape au profil GPU (gpu_profile), le même que sous CUDA quand il y en a un.
+  // stage: the name of the stage in the GPU profile (gpu_profile), the same as under CUDA when there is one.
   std::expected<void, Refusal> submit(std::string_view stage, Recording& recording,
                                       std::span<const TimelinePoint> waits = {},
                                       std::span<const TimelinePoint> signals = {});
   void reclaim();
-  // L'image prête à lire : en place si direct et si son lot le permet (échantillonnable, format
-  // mutable, format multiplan connu), depuis le tampon qui la contient déjà (mémo), sinon
-  // recopiée (le fil d'envoi pour une image hôte, le GPU pour une image Vulkan) dans un tampon
-  // autre que avoid.
+  // The image ready to read: in place if direct and if its pool allows it (sampleable, mutable format, known
+  // multiplane format), from the buffer that already contains it (memo), otherwise copied (the upload thread
+  // for a host image, the GPU for a Vulkan image) into a buffer other than avoid.
   std::expected<Source, Refusal> source(const DecodedFrame& frame, std::size_t avoid = SIZE_MAX,
                                         bool direct = true);
-  // Le tampon qui contient déjà l'image, de la forme demandée et autre que avoid.
+  // The buffer that already contains the image, of the requested shape and other than avoid.
   std::optional<std::size_t> memo_for(const DecodedFrame& frame, kernels::Format format, std::uint32_t width,
                                       std::uint32_t height, std::size_t avoid) const;
-  // Les plans de l'image lus en place : ses vues, créées à la première lecture.
+  // The image's planes read in place: its views, created at the first read.
   std::expected<YuvPlanes, Refusal> plane_views_for(VkImage image, kernels::Format format,
                                                     std::uint32_t width, std::uint32_t height);
-  // Attend la file et détruit les vues de plans (changement de lot, fin de vie).
+  // Waits for the queue and destroys the plane views (pool change, end of life).
   void release_plane_views();
-  // Les plans de l'image se lisent en place : créée échantillonnable à format mutable, au format
-  // multiplan de format, dont les plans s'échantillonnent sur l'appareil.
+  // The image's planes can be read in place: created sampleable with mutable format, in the multiplane format
+  // format, whose planes can be sampled on the device.
   bool reads_in_place(const VulkanImageAccess& access, kernels::Format format);
   std::expected<std::size_t, Refusal> staging_for(kernels::Format format, std::uint32_t width,
                                                   std::uint32_t height, MemoryUse use, std::size_t avoid);
-  // Met l'image hôte en file pour le fil d'envoi (lancé au premier appel), vers le tampon slot.
+  // Queues the host image for the upload thread (started at the first call), towards the slot buffer.
   std::expected<void, Refusal> upload(const DecodedFrame& frame, std::size_t slot,
                                       std::span<const UploadPlane> planes);
-  // Attend que tout envoi en file soit fait : avant la soumission du lot (VkContext::before_flush)
-  // et avant de rendre un tampon d'envoi. Refus : le fil d'envoi a cédé.
+  // Waits until every queued upload is done: before the batch submission (VkContext::before_flush) and before
+  // returning an upload buffer. Refusal: the upload thread gave up.
   std::expected<void, Refusal> uploads_wait();
   std::expected<void, Refusal> settle_lanes();
   std::expected<void, Refusal> copy_now(VkBuffer from, VkDeviceSize from_offset, VkBuffer to,
                                         VkDeviceSize to_offset, VkDeviceSize size);
   std::uint64_t uploads_done() const;
   void serve_uploads(const std::stop_token& stop);
-  // Passage de l'image en GENERAL sur notre file (barrière depuis son état), puis sa copie plan
-  // par plan vers son tampon (copy_image) ou rien d'autre (enter_image : lecture en place).
+  // Transition of the image to GENERAL on our queue (barrier from its state), then its copy plane by plane to
+  // its buffer (copy_image) or nothing else (enter_image: read in place).
   void enter_image(VkCommandBuffer cb, const Source& src) const;
   void copy_image(VkCommandBuffer cb, const Source& src) const;
-  // enter_image ou copy_image selon la source, dans l'enregistrement.
+  // enter_image or copy_image depending on the source, in the recording.
   Done prepare_image(Recorder& r, const Source& src) const;
   static void add_source(OpKey& key, const Source& src);
   std::expected<void, Refusal> submit_frames(Recording& recording, std::span<Source> sources,
@@ -326,17 +321,17 @@ class VulkanKernelOps final : public KernelOps {
   PipelineCache& pipelines_;
   BackendQueue& queue_;
   KernelRunner runner_;
-  std::unique_ptr<StageClock> clock_;  // nullptr : file sans horodatage
-  // Tampons de travail des enregistrements d'ingestion, un jeu par forme : chaque image du lot du décodeur
-  // a son enregistrement, mais pas sa propre copie de la chroma en float ni de l'image avant réduction.
+  std::unique_ptr<StageClock> clock_;  // nullptr: queue without timestamps
+  // Work buffers of the ingestion recordings, one set per shape: each image of the decoder's pool has its
+  // recording, but not its own float copy of the chroma nor of the image before reduction.
   ScratchShare ingest_scratch_;
   std::vector<Cached> recordings_;
-  RetiredRecordings retired_;  // sortis du cache, libérés à leur arrêt (après recordings_)
+  RetiredRecordings retired_;  // out of the cache, freed when idle (after recordings_)
   std::uint64_t uses_ = 0;
   DestroyedWatch destroyed_;
-  // Le lot d'images du décodeur en cours, gardé vivant : ses poignées ne peuvent pas passer à un
-  // autre lot tant qu'on le tient. Un lot neuf change pool_generation_, qui entre dans les clés
-  // des enregistrements qui copient depuis une image : ceux de l'ancien lot ne se rejouent plus.
+  // The decoder's current image pool, kept alive: its handles cannot move to another pool as long as we hold
+  // it. A new pool changes pool_generation_, which enters the keys of the recordings that copy from an image:
+  // those of the old pool are no longer replayed.
   std::shared_ptr<const void> pool_;
   std::uintptr_t pool_id_ = 0;
   std::uint64_t pool_generation_ = 0;
@@ -344,12 +339,12 @@ class VulkanKernelOps final : public KernelOps {
   std::uint64_t staging_uses_ = 0;
   std::vector<Retained> retained_;
   std::vector<PlaneViews> plane_views_;
-  // Formats d'image dont l'échantillonnage des plans a été vérifié (reads_in_place), et verdict.
+  // Image formats whose plane sampling has been checked (reads_in_place), and verdict.
   std::vector<std::pair<std::uint32_t, bool>> plane_formats_;
-  // Le fil d'envoi : les copies d'images hôte, hors du fil du GPU, attendues seulement quand le
-  // lot part (uploads_wait), d'ordinaire déjà faites. Sa boîte reçoit les envois ; le compte des
-  // envois faits et le refus du fil, sous uploads_mutex_, réveillent le fil du GPU.
-  // uploads_queued_ n'est écrit que par le fil du GPU, uploads_done_ que par le fil d'envoi.
+  // The upload thread: the host image copies, off the GPU thread, waited for only when the batch leaves
+  // (uploads_wait), usually already done. Its box receives the uploads; the count of uploads done and the
+  // thread's refusal, under uploads_mutex_, wake the GPU thread. uploads_queued_ is only written by the GPU
+  // thread, uploads_done_ only by the upload thread.
   Inbox<Upload> uploads_{{kUploadBound}};
   mutable std::mutex uploads_mutex_;
   std::condition_variable uploads_finished_;
@@ -359,29 +354,29 @@ class VulkanKernelOps final : public KernelOps {
   std::jthread upload_thread_;
   std::vector<RingView> ring_views_;
   std::uint32_t ring_generation_ = 0;
-  // Mesures relues par l'hôte sans copie (scores_start, flow_max_start), kPendingReadbacks
-  // emplacements à tour de rôle ; value : leur point sur la file, seul attendu par la relecture.
-  // pair_reads_ en a un de plus, le dernier, à scores_now seul : il ne prend la place d'aucun ticket.
+  // Measurements read back by the host without a copy (scores_start, flow_max_start), kPendingReadbacks slots
+  // in turn; value: their point on the queue, the only thing the readback waits for. pair_reads_ has one
+  // more, the last, for scores_now alone: it takes the place of no ticket.
   struct PairRead {
     std::optional<Buffer> sums;
     std::optional<Buffer> worst;
     std::uint64_t ticket = 0;
     std::uint64_t value = 0;
     std::uint32_t blocks = 0;
-    std::uint32_t width = 0;  // taille des images mesurées, pour l'écart de chaque bloc
+    std::uint32_t width = 0;  // size of the measured images, for the difference of each block
     std::uint32_t height = 0;
-    double area = 0.0;      // aire remplie de RIFE
-    float levels = 219.0F;  // pas de luma de la source lors de la mesure
+    double area = 0.0;      // RIFE's filled area
+    float levels = 219.0F;  // luma steps of the source at measurement time
   };
   struct FlowRead {
     std::optional<Buffer> result;
     std::uint64_t ticket = 0;
     std::uint64_t value = 0;
-    std::uint64_t points = 0;  // points comptés dans l'histogramme
+    std::uint64_t points = 0;  // points counted in the histogram
   };
   std::array<PairRead, kPendingReadbacks + 1> pair_reads_;
   std::array<FlowRead, kPendingReadbacks> flow_reads_;
-  // La mesure de la paire lancée dans slot, puis relue (attente hôte de cette mesure seule).
+  // The pair measurement started in slot, then read back (host wait for this measurement only).
   std::expected<void, Refusal> pair_launch(PairRead& slot, const Tensor& a, const Tensor& b);
   std::expected<PairScores, Refusal> pair_read(const PairRead& slot);
   struct StatsRead {
@@ -391,18 +386,18 @@ class VulkanKernelOps final : public KernelOps {
   };
   std::array<StatsRead, kPendingReadbacks> stats_reads_;
   std::uint64_t stats_tickets_ = 0;
-  float pair_levels_ = 219.0F;      // pas de luma de la dernière source ingérée (kernels::pair_levels)
-  std::uint64_t pair_tickets_ = 0;  // derniers tickets lancés, par sorte
+  float pair_levels_ = 219.0F;      // luma steps of the last ingested source (kernels::pair_levels)
+  std::uint64_t pair_tickets_ = 0;  // last tickets started, by kind
   std::uint64_t flow_tickets_ = 0;
-  // Le tampon d'un emplacement, agrandi au besoin une fois finie l'exécution qui l'écrit encore.
+  // The buffer of a slot, grown if needed once the run that still writes it has finished.
   std::expected<Buffer*, Refusal> readback(std::optional<Buffer>& buffer, VkDeviceSize bytes,
                                            std::uint64_t busy_until);
-  // Les sommes des splats de GMFSS (float, le plus grand splat d'un instant), partagées par les splats l'un
-  // après l'autre ; splat_busy_ : le ticket du dernier lot qui les a lues.
+  // The sums of GMFSS's splats (float, the largest splat of an instant), shared by the splats one after the
+  // other; splat_busy_: the ticket of the last batch that read them.
   std::optional<Buffer> splat_sums_;
   std::uint64_t splat_busy_ = 0;
   std::expected<BufferView, Refusal> splat_sums(VkDeviceSize bytes);
-  std::vector<TimelinePoint> waits_;  // réutilisés d'un appel à l'autre
+  std::vector<TimelinePoint> waits_;  // reused from one call to the next
   std::vector<TimelinePoint> signals_;
 };
 

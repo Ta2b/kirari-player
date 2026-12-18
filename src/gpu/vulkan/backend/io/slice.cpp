@@ -1,6 +1,6 @@
-// Extensions de la tranche verticale (gpu/kernel_ops.h) sur des tenseurs RGB déjà ingérés :
-// entrée de RIFE depuis deux images, puis les deux mesures relues par l'hôte (mesures de la paire,
-// plus grand déplacement), enfilées sans attente puis attendues seules, comme le backend CUDA.
+// Extensions of the vertical slice (gpu/kernel_ops.h) on RGB tensors already ingested: RIFE's input from two
+// images, then the two measurements read back by the host (pair measurements, largest displacement), queued
+// without waiting then waited for alone, like the CUDA backend.
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -25,16 +25,16 @@ namespace {
 using detail::add_view;
 using detail::tensor_view;
 
-// Le bord de l'image remplie est le noir du RGB ingéré, 0. Les pas de luma 8 bits entre noir et blanc
-// viennent de la plage de la source (kernels::pair_levels), retenue à l'ingestion.
+// The border of the filled image is the black of the ingested RGB, 0. The 8-bit luma steps between black and
+// white come from the source's range (kernels::pair_levels), kept at ingestion.
 constexpr float kStudioBlack = 0.0F;
 
 std::unexpected<Refusal> refuse_slice(RefusalCode code, std::string text) {
   return std::unexpected(Refusal{.code = code, .detail = std::move(text)});
 }
 
-// L'écart de chaque bloc comme rgb_pair_diff.comp le prend pour le pire (moyenne × pas × 256), puis la zone
-// qui bouge au seuil des dessins tenus (P6.6, P6.18).
+// The difference of each block as rgb_pair_diff.comp takes it for the worst case (mean × step × 256), then
+// the moving area at the threshold of held drawings.
 core::MovingArea moving_of(std::span<const float> sums, std::uint32_t width, std::uint32_t height,
                            float levels) {
   constexpr auto kBlock = static_cast<std::uint32_t>(kernels::kHeldBlock);
@@ -46,7 +46,7 @@ core::MovingArea moving_of(std::span<const float> sums, std::uint32_t width, std
     const auto y = static_cast<std::uint32_t>(i / bx) * kBlock;
     const float pixels =
         static_cast<float>((std::min(x + kBlock, width) - x) * (std::min(y + kBlock, height) - y));
-    // Borné avant la conversion : un NaN, un négatif ou un dépassement n'ont pas d'entier.
+    // Clamped before the conversion: a NaN, a negative or an overflow has no integer.
     const float value = sums[i] / pixels * levels * 256.0F;
     deviation[i] = value > 0.0F ? static_cast<std::uint32_t>(std::min(value, 4.0e9F)) : 0U;
   }
@@ -60,7 +60,7 @@ core::MovingArea moving_of(std::span<const float> sums, std::uint32_t width, std
 std::expected<Buffer*, Refusal> VulkanKernelOps::readback(std::optional<Buffer>& buffer, VkDeviceSize bytes,
                                                           std::uint64_t busy_until) {
   if (buffer && buffer->size() >= bytes) return &*buffer;
-  if (buffer && busy_until != 0) {  // une mesure enfilée l'écrit peut-être encore
+  if (buffer && busy_until != 0) {  // a queued measurement may still be writing it
     if (auto ok = context_.wait_on_host(queue_.at(busy_until)); !ok) return std::unexpected(ok.error());
   }
   buffer.reset();
@@ -69,11 +69,11 @@ std::expected<Buffer*, Refusal> VulkanKernelOps::readback(std::optional<Buffer>&
   return &buffer.emplace(std::move(*made));
 }
 
-// --- Entrée de RIFE ---
+// --- RIFE input ---
 
 namespace {
 
-// Les vues de rife_input et de rife_pair, vérifiées : a, b et l'entrée.
+// The views of rife_input and rife_pair, checked: a, b and the input.
 struct RifeViews {
   TensorView a;
   TensorView b;
@@ -134,7 +134,7 @@ std::expected<void, Refusal> VulkanKernelOps::rife_pair(const Tensor& a, const T
   key.add(OpCode::RifePair);
   for (const TensorView* view : {&v->a, &v->b, &v->input}) add_view(key, *view);
   const std::array time{std::bit_cast<std::uint32_t>(t)};
-  // Les images, puis le plan de l'instant ; le maillage écrit par rife_input reste.
+  // The images, then the plane of the instant; the mesh written by rife_input stays.
   auto rec = recording_with(key, time, [&](Recorder& r) -> Done {
     if (auto ok = runner_.rife_frames(r, v->a, v->b, v->input, kStudioBlack, v->input.planes); !ok) return ok;
     return runner_.rife_time(r, v->input, t);
@@ -163,11 +163,11 @@ std::expected<void, Refusal> VulkanKernelOps::rife_time(const Tensor& input, flo
   return submit("entrée de RIFE", **rec);
 }
 
-// --- Scores de paire ---
+// --- Pair scores ---
 
 std::expected<PairScores, Refusal> VulkanKernelOps::scores_now(const Tensor& a, const Tensor& b) {
-  // Son propre emplacement, hors de l'anneau des tickets : une mesure immédiate ne périme aucune mesure en
-  // vol (les deux tickets de DistilDRBA après une image sautée, puis le contrôle des tuiles de SPAN).
+  // Its own slot, outside the ring of tickets: an immediate measurement makes no measurement in flight stale
+  // (DistilDRBA's two tickets after a skipped frame, then SPAN's tile check).
   PairRead& slot = pair_reads_[kPendingReadbacks];
   if (auto ok = pair_launch(slot, a, b); !ok) return std::unexpected(std::move(ok.error()));
   return pair_read(slot);
@@ -211,14 +211,14 @@ std::expected<void, Refusal> VulkanKernelOps::pair_launch(PairRead& slot, const 
   key.add(OpCode::ScoresStart);
   for (const TensorView* v : {&*va, &*vb}) add_view(key, *v);
   key.add(detail::handle_bits(sums.buffer)).add(detail::handle_bits(worst.buffer));
-  const float levels = pair_levels_;  // la plage de la dernière source ingérée, écrite dans l'enregistrement
+  const float levels = pair_levels_;  // the range of the last ingested source, written into the recording
   key.add(std::bit_cast<std::uint32_t>(levels));
   auto rec =
       recording(key, [&](Recorder& r) { return runner_.rgb_pair_diff(r, *va, *vb, sums, worst, levels); });
   if (!rec) return std::unexpected(rec.error());
   if (auto ok = submit("mesures de la paire", **rec); !ok) return std::unexpected(ok.error());
-  // Le lot part aussitôt : la mesure tourne pendant que l'hôte prépare la suite, au lieu
-  // d'attendre l'attente de scores_take pour être soumise.
+  // The batch leaves at once: the measurement runs while the host prepares what follows, instead of waiting
+  // for scores_take's wait to be submitted.
   if (auto ok = queue_.flush(); !ok) return std::unexpected(ok.error());
   slot.value = queue_.ticket();
   slot.blocks = blocks;
@@ -232,8 +232,8 @@ std::expected<void, Refusal> VulkanKernelOps::pair_launch(PairRead& slot, const 
 std::expected<PairScores, Refusal> VulkanKernelOps::pair_read(const PairRead& slot) {
   if (!slot.sums || !slot.worst)
     return refuse_slice(RefusalCode::SequenceOrder, "pair_read : mesure jamais lancée");
-  // Attente hôte voulue : la décision de lancer RIFE dépend de cette paire (kernels/spec/detect.h).
-  // Elle ne couvre que la mesure, pas ce que la file a reçu depuis.
+  // Intended host wait: the decision to run RIFE depends on this pair (kernels/spec/detect.h). It only covers
+  // the measurement, not what the queue has received since.
   if (!slot.sums || !slot.worst)
     return refuse_slice(RefusalCode::SequenceOrder, "scores_take : mesure de la paire sans tampons");
   if (auto ok = context_.wait_on_host(queue_.at(slot.value), std::chrono::seconds(10), kQueryBeforeWait); !ok)
@@ -244,7 +244,7 @@ std::expected<PairScores, Refusal> VulkanKernelOps::pair_read(const PairRead& sl
   for (const float s : partials) total += s;
   std::uint32_t worst_block = 0;
   std::memcpy(&worst_block, slot.worst->mapped(), sizeof(worst_block));
-  // Σ |ΔY| × (pas 8 bits / 255) sur l'aire de la source (kernels::pair_scene_score).
+  // Σ |ΔY| × (8-bit step / 255) over the source's area (kernels::pair_scene_score).
   const double scene = kernels::pair_scene_score(total, slot.levels, slot.area);
   return PairScores{.scene_score = scene,
                     .worst_block = worst_block,
@@ -276,7 +276,7 @@ std::expected<std::uint64_t, Refusal> VulkanKernelOps::flow_max_start(const Moti
   auto rec = recording(key, [&](Recorder& r) { return runner_.flow_max(r, mv, result); });
   if (!rec) return std::unexpected(rec.error());
   if (auto ok = submit("mouvement maximal de la paire", **rec); !ok) return std::unexpected(ok.error());
-  if (auto ok = queue_.flush(); !ok) return std::unexpected(ok.error());  // comme scores_start
+  if (auto ok = queue_.flush(); !ok) return std::unexpected(ok.error());  // like scores_start
   flow_tickets_ = ticket;
   slot.ticket = ticket;
   slot.value = queue_.ticket();
@@ -290,7 +290,7 @@ std::expected<float, Refusal> VulkanKernelOps::flow_max_take(std::uint64_t ticke
   if (ticket == 0 || slot.ticket != ticket || !slot.result) {
     return refuse_slice(RefusalCode::SequenceOrder, std::format("flow_max_take : ticket {} périmé", ticket));
   }
-  // Attente hôte voulue : relancer RIFE aux autres instants dépend de ce maximum.
+  // Intended host wait: running RIFE again at the other instants depends on this maximum.
   if (auto ok = context_.wait_on_host(queue_.at(slot.value), std::chrono::seconds(10), kQueryBeforeWait); !ok)
     return std::unexpected(ok.error());
   slot.ticket = 0;

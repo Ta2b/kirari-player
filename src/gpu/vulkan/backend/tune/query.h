@@ -1,6 +1,6 @@
-// Requêtes d'horodatage du moteur de réseaux, partagées par l'autotuner (durée d'un noyau seul)
-// et le profil des dispatchs (tune/profile.h) : fonctions chargées hors des tables du socle,
-// support de la file compute, pool détruit avec son objet.
+// Timestamp queries of the network engine, shared by the autotuner (duration of a single kernel) and the
+// dispatch profile (tune/profile.h): functions loaded outside the base's tables, compute queue support, pool
+// destroyed with its object.
 #pragma once
 
 #include <cstdint>
@@ -11,7 +11,7 @@
 
 namespace kirari::gpu::vk::net {
 
-// Fonctions des requêtes d'horodatage, hors des tables du socle.
+// Timestamp query functions, outside the base's tables.
 struct QueryFunctions {
   PFN_vkCreateQueryPool create = nullptr;
   PFN_vkDestroyQueryPool destroy = nullptr;
@@ -22,23 +22,22 @@ struct QueryFunctions {
 
 QueryFunctions query_functions(const VkContext& context);
 
-// Ce que la file compute offre en horodatage : période d'un tick en nanosecondes et nombre de
-// bits valides d'une estampille. period_ns vaut 0 sans horodatage (file sans bits valides,
-// fonctions absentes).
+// What the compute queue offers for timestamps: period of a tick in nanoseconds and number of valid bits of a
+// timestamp. period_ns is 0 without timestamps (queue without valid bits, functions missing).
 struct TimestampSupport {
   double period_ns = 0.0;
   std::uint32_t valid_bits = 0;
 };
 TimestampSupport timestamp_support(const VkContext& context);
 
-// Période d'horodatage de la file compute en nanosecondes ; 0 sans horodatage.
+// Timestamp period of the compute queue in nanoseconds; 0 without timestamps.
 double timestamp_period(const VkContext& context);
 
-// Durée en nanosecondes entre deux estampilles de valid_bits bits (le compteur peut déborder
-// entre les deux : la différence se fait modulo 2^valid_bits).
+// Duration in nanoseconds between two timestamps of valid_bits bits (the counter can wrap between the two:
+// the difference is taken modulo 2^valid_bits).
 double ticks_to_ns(std::uint64_t begin, std::uint64_t end, const TimestampSupport& support);
 
-// Pool de count requêtes, détruit avec l'objet.
+// Pool of count queries, destroyed with the object.
 class QueryPool {
  public:
   QueryPool(const VkContext& context, QueryFunctions fn, std::uint32_t count)

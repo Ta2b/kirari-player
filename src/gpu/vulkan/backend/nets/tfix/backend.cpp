@@ -1,7 +1,7 @@
-// TemporalFix fusionné dans le backend Vulkan (kernels/spec/tfix_fused.h) : « construire » un manifeste
-// « .tfixfused » construit chacun des morceaux qu'il nomme en artefact .ajpvk, à sa forme fixe ; « charger »
-// les charge et les relie par les noyaux de colle (nets/tfix/fused_engine.h). Tout refus ici fait reprendre
-// l'étage sur le graphe à cache de l'encodeur (chain_temporal.cpp) : l'ONNX d'origine n'est jamais touché.
+// Fused TemporalFix in the Vulkan backend (kernels/spec/tfix_fused.h): "building" a ".tfixfused" manifest
+// builds each of the pieces it names as an .ajpvk artifact, at its fixed shape; "loading" loads them and
+// joins them through the glue kernels (nets/tfix/fused_engine.h). Any refusal here makes the stage fall back
+// to the graph with the encoder cache (chain_temporal.cpp): the original ONNX is never touched.
 #include "gpu/vulkan/backend/backend.h"
 
 #include <format>
@@ -22,7 +22,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
   const int h = manifest->height;
   const int w = manifest->width;
   const std::int64_t scale = manifest->half ? 2 : 1;
-  // L'étage demande la forme d'une image de travail.
+  // The stage asks for the shape of a work image.
   const Shape expected{.dims = {1, kernels::kTfixImage, h * scale, w * scale}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected))
     return refuse(RefusalCode::ShapeInvalid,
@@ -48,11 +48,11 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
                   .stop = progress.stop};
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
-    // Porte stricte quel que soit le réglage « Vitesse avant précision », comme RIFE et DRBA : TemporalFix
-    // précède SPAN, qui agrandit une dérive (Q10).
+    // Strict gate whatever the "Speed over precision" setting, like RIFE and DRBA: TemporalFix precedes SPAN,
+    // which magnifies a drift.
     request->strict = true;
-    // Les blocs et la tête de la fenêtre lisent leur entrée en Nhwc16 là où la construction le décide (avec
-    // matrices), écrite ainsi par tfix_fused_first, _glue et _conf au lieu d'être recopiée.
+    // The blocks and the head of the window read their input in Nhwc16 where the build decides so (with
+    // matrices), written that way by tfix_fused_first, _glue and _conf instead of being copied.
     request->nhwc_input = window;
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
@@ -72,7 +72,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_tfix_fused(c
     if (piece == nullptr)
       return refuse(RefusalCode::GraphInvalid, "TemporalFix fusionné : morceau d'un autre moteur");
     pieces.emplace_back(piece);
-    [[maybe_unused]] auto* released = loaded->release();  // le morceau appartient désormais à pieces
+    [[maybe_unused]] auto* released = loaded->release();  // the piece now belongs to pieces
   }
   auto engine = TfixFusedEngine::create(*context_, *memory_, *pipelines_, *key, std::move(pieces));
   if (!engine) return std::unexpected(std::move(engine.error()));

@@ -9,7 +9,7 @@
 namespace kirari::gpu::vk::net {
 namespace {
 
-// Rangé sans bourrage, dans l'ordre logique : une tranche contiguë y est un intervalle d'octets.
+// Stored without padding, in logical order: a contiguous slice is a byte interval there.
 bool plain(const lower::Tensor& t) {
   return t.known && t.layout == lower::Layout::Nchw && t.type != lower::DataType::I64;
 }
@@ -20,7 +20,7 @@ std::optional<std::size_t> normalized_axis(std::int64_t axis, std::size_t rank) 
   return static_cast<std::size_t>(axis < 0 ? axis + r : axis);
 }
 
-// --- Planificateur des alias ---
+// --- Alias planner ---
 
 class Planner {
  public:
@@ -82,16 +82,16 @@ class Planner {
     return id;
   }
 
-  // Un tenseur qu'on peut ranger ailleurs : une activation interne, sans parent, rangée à plat.
+  // A tensor that can be stored elsewhere: an internal activation, without a parent, stored flat.
   bool free_child(lower::TensorId id) const {
     const lower::Tensor& t = graph_.tensors[id];
     return t.kind == lower::TensorKind::Activation && !io_[id] && aliases_[id].parent == lower::kNoTensor &&
            plain(t);
   }
 
-  // Range child dans parent si les deux le permettent. always : la famille ne s'allonge pas, ou
-  // la tranche couvre l'essentiel du parent ; sinon un enfant qui vit plus longtemps que la
-  // famille garderait tout le parent réservé pour lui seul.
+  // Stores child in parent if both allow it. always: the family does not get longer, or the slice covers most
+  // of the parent; otherwise a child that lives longer than the family would keep the whole parent reserved
+  // for itself alone.
   void link(lower::TensorId child, lower::TensorId parent, std::uint64_t offset, bool always) {
     const lower::Tensor& c = graph_.tensors[child];
     const lower::Tensor& p = graph_.tensors[parent];
@@ -100,21 +100,21 @@ class Planner {
       return;
     }
     const lower::TensorId top = root(parent);
-    if (top == child) return;  // déjà de la famille : un cycle
+    if (top == child) return;  // already in the family: a cycle
     const bool longer = last_[child] > last_[top];
     if (!always && longer && 2 * lower::storage_bytes(c) < lower::storage_bytes(p)) return;
     aliases_[child] = {.parent = parent, .offset = offset};
     last_[top] = std::max(last_[top], last_[child]);
   }
 
-  // Une sortie lue dans son entrée : rien à écrire.
+  // An output read in its input: nothing to write.
   void view(lower::TensorId out, lower::TensorId in, std::uint64_t offset, bool always) {
     if (in == lower::kNoTensor || out == lower::kNoTensor) return;
     link(out, in, offset, always);
   }
 
-  // Les noyaux qui écrivent leur sortie par son descripteur (indice t_index, au pas de pixel cp) : un
-  // enfant de Concat y reçoit sa tranche de canaux sans que le noyau le sache.
+  // The kernels that write their output through its descriptor (index t_index, at pixel stride cp): a Concat
+  // child receives its channel slice there without the kernel knowing.
   static bool slab_writer(lower::OpKind op) {
     switch (op) {
       case lower::OpKind::Conv:
@@ -137,9 +137,9 @@ class Planner {
     }
   }
 
-  // Sorties d'un Split sur les canaux Nhwc16 : des vues de l'entrée, lues au pas de pixel de celle-ci à
-  // un décalage de canaux multiple de 16 (les canaux de bourrage d'une sortie, lus dans la tranche
-  // suivante, ne comptent pas : les poids et les boucles s'arrêtent aux canaux logiques).
+  // Outputs of a Split on Nhwc16 channels: views of the input, read at its pixel stride at a channel offset
+  // that is a multiple of 16 (an output's padding channels, read in the next slice, do not count: the weights
+  // and the loops stop at the logical channels).
   void split_channels(const lower::Node& node, std::size_t axis) {
     const lower::TensorId in = node.inputs[0];
     const lower::Tensor& x = graph_.tensors[in];
@@ -150,7 +150,7 @@ class Planner {
     std::int64_t start = 0;
     for (const lower::TensorId out : node.outputs) {
       const lower::Tensor& y = graph_.tensors[out];
-      if (y.dims.size() != 4) return;  // le rang d'abord : dims[1] n'existe pas toujours
+      if (y.dims.size() != 4) return;  // rank first: dims[1] does not always exist
       const std::int64_t offset = start;
       start += y.dims[1];
       const std::uint64_t bytes = static_cast<std::uint64_t>(offset) * lower::element_size(x.type);
@@ -165,8 +165,8 @@ class Planner {
     }
   }
 
-  // Un Slice des canaux Nhwc16 au pas de 1 (les autres axes entiers) : une vue de l'entrée, comme une
-  // sortie de Split.
+  // A Slice of Nhwc16 channels with step 1 (the other axes whole): a view of the input, like an output of
+  // Split.
   void slice_channels(const lower::Node& node, const std::vector<SliceAxis>& plan) {
     const lower::TensorId in = node.inputs[0];
     const lower::TensorId out = node.outputs[0];
@@ -192,10 +192,10 @@ class Planner {
     last_[root(in)] = std::max(last_[root(in)], last_[out]);
   }
 
-  // Les autres lecteurs d'un enfant de Concat le lisent dans sa tranche, au pas de pixel du parent
-  // (Lowerer::bind) : seuls les noyaux qui lisent par leur descripteur, ceux qui y écrivent aussi
-  // (slab_writer). Un SPAN lit ainsi en place la sortie de conv_1 et celles des blocs que son
-  // Concat final reprend, comme le moteur FP8 CUDA (docs/engines.md).
+  // The other readers of a Concat child read it in its slice, at the parent's pixel stride (Lowerer::bind):
+  // only the kernels that read through their descriptor, those that also write there (slab_writer). A SPAN
+  // thus reads in place the output of conv_1 and those of the blocks that its final Concat takes back, like
+  // the CUDA FP8 engine (docs/engines.md).
   bool read_in_slab(lower::TensorId id, const lower::Node& concat) const {
     if (readers_[id] == 1) return true;
     return std::ranges::all_of(graph_.nodes, [&](const lower::Node& reader) {
@@ -203,11 +203,10 @@ class Planner {
     });
   }
 
-  // Entrées d'un Concat sur les canaux Nhwc16 : la Conv écrit dans la sortie du Concat, au pas
-  // de pixel de celle-ci, à son décalage de canaux. Ses autres lecteurs y lisent par leur
-  // descripteur (read_in_slab). Les décalages sont des multiples de 16 canaux (tuiles entières,
-  // vues alignées) ; les canaux de bourrage d'un enfant, non multiple de 16, tomberaient dans
-  // l'entrée suivante : seul le dernier enfant peut en avoir.
+  // Inputs of a Concat on Nhwc16 channels: the Conv writes into the Concat's output, at its pixel stride, at
+  // its channel offset. Its other readers read there through their descriptor (read_in_slab). The offsets are
+  // multiples of 16 channels (whole tiles, aligned views); the padding channels of a child that is not a
+  // multiple of 16 would fall into the next input: only the last child can have them.
   void concat_channels(const lower::Node& node, std::size_t axis) {
     const lower::TensorId out = node.outputs[0];
     const lower::Tensor& y = graph_.tensors[out];
@@ -216,7 +215,7 @@ class Planner {
     for (std::size_t k = 0; k < node.inputs.size(); ++k) {
       const lower::TensorId in = node.inputs[k];
       const lower::Tensor& x = graph_.tensors[in];
-      if (x.dims.size() != 4) return;  // le rang d'abord : dims[1] n'existe pas toujours
+      if (x.dims.size() != 4) return;  // rank first: dims[1] does not always exist
       const std::int64_t channels = x.dims[1];
       const std::int64_t offset = start;
       start += channels;
@@ -235,9 +234,9 @@ class Planner {
     }
   }
 
-  // Le Concat des quatre phases d'une ConvTranspose que lit seul un DepthToSpace DCR 2 × 2 :
-  // Lowerer::phase_space fait les deux en un passage, sans écrire le tenseur concaténé, rangé alors dans la
-  // sortie du DepthToSpace ; ses entrées n'y vont pas.
+  // The Concat of the four phases of a ConvTranspose read only by a DCR 2 × 2 DepthToSpace:
+  // Lowerer::phase_space does both in one pass, without writing the concatenated tensor, which is then stored
+  // in the DepthToSpace's output; its inputs do not go there.
   bool phase_concat(const lower::Node& node) const {
     if (node.inputs.size() != 4 || node.outputs.size() != 1 || readers_[node.outputs[0]] != 1) return false;
     return std::ranges::any_of(graph_.nodes, [&](const lower::Node& reader) {
@@ -264,7 +263,7 @@ class Planner {
       const auto offset = slab_offset(y, *axis, start);
       start += graph_.tensors[in].dims[*axis];
       if (!offset) return;
-      // Le producteur écrit en place : une entrée de graphe ou une vue n'a pas de producteur.
+      // The producer writes in place: a graph input or a view has no producer.
       if (std::ranges::count(node.inputs, in) == 1) link(in, out, *offset, false);
     }
   }
@@ -293,7 +292,7 @@ class Planner {
     auto plan = slice_plan(graph_, node);
     if (plan && split_views_) slice_channels(node, *plan);
     if (!plan || !plain(x) || plan->size() != x.dims.size()) return;
-    // Le premier axe découpé ; ceux qui suivent sont entiers, tous au pas de 1.
+    // The first sliced axis; the ones that follow are whole, all with step 1.
     std::optional<std::size_t> cut;
     for (std::size_t k = 0; k < plan->size(); ++k) {
       const SliceAxis& a = (*plan)[k];
@@ -312,15 +311,15 @@ class Planner {
   bool concat_in_place_;
   bool split_views_;
   std::vector<lower::Alias> aliases_;
-  std::vector<const lower::Node*> producer_;  // le nœud qui écrit chaque tenseur
-  std::vector<std::size_t> readers_;          // nombre de lectures par tenseur
-  std::vector<std::size_t> last_;             // dernière lecture, de la famille pour une racine
+  std::vector<const lower::Node*> producer_;  // the node that writes each tensor
+  std::vector<std::size_t> readers_;          // number of reads per tensor
+  std::vector<std::size_t> last_;             // last read, of the family for a root
   std::vector<bool> io_;
 };
 
 }  // namespace
 
-// --- Points d'entrée ---
+// --- Entry points ---
 
 std::optional<std::uint64_t> slab_offset(const lower::Tensor& whole, std::size_t axis, std::int64_t start) {
   if (!plain(whole) || axis >= whole.dims.size() || start < 0) return std::nullopt;

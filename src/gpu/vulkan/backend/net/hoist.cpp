@@ -18,10 +18,10 @@ using lower::Node;
 using lower::OpKind;
 using lower::TensorId;
 
-constexpr std::size_t kSizes = 3;  // entrée « sizes » d'un Resize
+constexpr std::size_t kSizes = 3;  // "sizes" input of a Resize
 
-// Les noyaux qui écrivent leur sortie dans sa tranche d'un Concat (net/alias.cpp, slab_writer) :
-// une entrée qu'ils produisent seuls n'a pas besoin d'être copiée.
+// The kernels that write their output into its slice of a Concat (net/alias.cpp, slab_writer): an input that
+// they alone produce does not need to be copied.
 bool writes_in_place(OpKind op) {
   switch (op) {
     case OpKind::Conv:
@@ -63,7 +63,7 @@ class Hoister {
     maker_ = lower::producers(g_);
   }
 
-  // Le lecteur unique de id, hors sortie du graphe.
+  // The only reader of id, outside a graph output.
   std::optional<std::size_t> sole_reader(TensorId id) const {
     if (lower::is_graph_output(g_, id) || readers_[id].size() != 1) return std::nullopt;
     const Node& reader = g_.nodes[readers_[id][0]];
@@ -71,7 +71,7 @@ class Hoister {
     return readers_[id][0];
   }
 
-  // Tenseur de rang 4 connu, en Nchw, calculé ou donné par le graphe.
+  // Known rank-4 tensor, in Nchw, computed or given by the graph.
   bool plain4(TensorId id) const {
     const lower::Tensor& t = tensor(id);
     return t.known && t.kind != lower::TensorKind::Constant && t.layout == lower::Layout::Nchw &&
@@ -92,7 +92,7 @@ class Hoister {
     return static_cast<std::size_t>(axis < 0 ? axis + r : axis);
   }
 
-  // Resize de rang 4 qui réduit l'image sans toucher aux lots ni aux canaux, entrée et sortie en Nchw.
+  // Rank-4 Resize that reduces the image without touching batches or channels, input and output in Nchw.
   bool downscale(const Node& node) const {
     if (node.op != OpKind::Resize || node.inputs.empty() || node.outputs.size() != 1) return false;
     const TensorId in = node.inputs[0];
@@ -105,7 +105,7 @@ class Hoister {
     if (tensor(in).type != tensor(out).type) return false;
     const auto* attrs = std::get_if<lower::ResizeAttrs>(&node.attrs);
     if (attrs == nullptr) return false;
-    // Axes explicites : H et W seuls ; sinon, des échelles à 1 sur le lot et les canaux.
+    // Explicit axes: H and W only; otherwise, scales of 1 on batch and channels.
     if (!attrs->axes.empty()) {
       return std::ranges::all_of(attrs->axes,
                                  [](std::int64_t a) { return a == 2 || a == 3 || a == -2 || a == -1; });
@@ -115,10 +115,10 @@ class Hoister {
       const std::vector<float>& scales = tensor(node.inputs[2]).value.f;
       return scales.size() == 4 && scales[0] == 1.0F && scales[1] == 1.0F;
     }
-    return true;  // « sizes » : lot et canaux égaux à ceux de l'entrée, vérifié ci-dessus
+    return true;  // "sizes": batch and channels equal to the input's, checked above
   }
 
-  // Même réduction, sur les mêmes axes, avec les mêmes paramètres.
+  // Same reduction, on the same axes, with the same parameters.
   bool same_resize(const Node& a, const Node& b) const {
     const auto* pa = std::get_if<lower::ResizeAttrs>(&a.attrs);
     const auto* pb = std::get_if<lower::ResizeAttrs>(&b.attrs);
@@ -164,8 +164,8 @@ class Hoister {
     return lower::add_tensor(g_, std::move(t));
   }
 
-  // Le Resize like appliqué à in, vers out (dont les dimensions sont posées) : mêmes paramètres,
-  // et les tailles demandées, si le Resize en donne, suivent la sortie.
+  // The Resize like applied to in, to out (whose dimensions are set): same parameters, and the requested
+  // sizes, if the Resize gives some, follow the output.
   Node resized(const Node& like, TensorId in, TensorId out) {
     Node n = like;
     n.name = std::format("{}_remonte{}", like.name, serial_++);
@@ -188,7 +188,7 @@ class Hoister {
     return n;
   }
 
-  // Remplace les nœuds erased par add, rangés à la place du nœud at (indice d'avant la réécriture).
+  // Replaces the erased nodes with add, stored in place of node at (index from before the rewrite).
   void splice(const std::vector<std::size_t>& erased, std::size_t at, std::vector<Node> add) {
     std::vector<Node> nodes;
     nodes.reserve(g_.nodes.size() + add.size());
@@ -213,7 +213,7 @@ class Hoister {
     return false;
   }
 
-  // Resize(Concat(...)) → Concat(Resize(...)), si une entrée au moins devrait être copiée.
+  // Resize(Concat(...)) → Concat(Resize(...)), if at least one input would have to be copied.
   bool through_concat(std::size_t r) {
     const Node resize = g_.nodes[r];
     const TensorId x = resize.inputs[0];
@@ -250,8 +250,8 @@ class Hoister {
     return true;
   }
 
-  // Resize(Reshape(y)) → Reshape(Resize(y)), y sortie d'un Split de lot > 1 (que through_split
-  // remonte ensuite) et le Reshape ne regroupe que le lot et les canaux.
+  // Resize(Reshape(y)) → Reshape(Resize(y)), y an output of a Split with batch > 1 (which through_split then
+  // moves up) and the Reshape only groups batch and channels.
   bool through_reshape(std::size_t r) {
     const Node resize = g_.nodes[r];
     const TensorId x = resize.inputs[0];
@@ -286,7 +286,7 @@ class Hoister {
     return true;
   }
 
-  // Resize de chaque sortie d'un Split de lot > 1 → un Resize de son entrée, puis le Split.
+  // Resize of each output of a Split with batch > 1 → one Resize of its input, then the Split.
   bool through_split(std::size_t s) {
     const Node split = g_.nodes[s];
     if (channel_axis(split, 4) != std::optional<std::size_t>{1} || split.inputs.empty()) return false;

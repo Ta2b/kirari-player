@@ -10,7 +10,7 @@
 namespace kirari::gpu::vk {
 namespace {
 
-// Noyau à la distance d, en pixels de sortie (slice_kernels.cu, reduce_weight).
+// Kernel at distance d, in output pixels (slice_kernels.cu, reduce_weight).
 double weight(const Reduction& r, double d) {
   d = std::fabs(d);
   if (r.kind == ReduceKind::Triangle) return std::max(0.0, 1.0 - d);
@@ -57,7 +57,7 @@ std::expected<WeightTable, Refusal> reduction_weights(int src, int dst, const Re
   }
   const double scale = static_cast<double>(src) / static_cast<double>(dst);
   const double reach = radius(reduction.kind) * scale;
-  // Poids de chaque sortie par indice de source répété au bord, puis la fenêtre commune.
+  // Weights of each output per source index clamped at the border, then the common window.
   std::vector<std::vector<double>> rows(static_cast<std::size_t>(dst));
   std::vector<int> lows(static_cast<std::size_t>(dst));
   std::uint32_t taps = 1;

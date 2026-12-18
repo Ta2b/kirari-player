@@ -1,9 +1,8 @@
-// Réseau chargé sur l'appareil : pipelines créés, poids envoyés une fois, arène des activations
-// allouée selon le plan mémoire de lower ; un tenseur rangé dans un autre (net/alias.h) est lié
-// par une vue dans sa racine. Un enregistrement par jeu de tenseurs d'entrée et
-// de sortie, fait au premier passage puis rejoué tel quel : rien n'est alloué ni recalculé par
-// image. Au-delà de kMaxRecordings jeux, le plus ancien sort du cache et se libère à la fin de sa
-// dernière exécution, sans attente hôte (RetiredRecordings).
+// Network loaded on the device: pipelines created, weights uploaded once, activation arena allocated
+// according to lower's memory plan; a tensor stored in another (net/alias.h) is bound through a view into its
+// root. One recording per set of input and output tensors, made at the first pass then replayed as is:
+// nothing is allocated or recomputed per frame. Beyond kMaxRecordings sets, the oldest leaves the cache and
+// is freed at the end of its last run, without a host wait (RetiredRecordings).
 #pragma once
 
 #include <chrono>
@@ -33,25 +32,25 @@
 
 namespace kirari::gpu::vk::net {
 
-// Réglages de débogage du moteur.
+// Debug settings of the engine.
 struct NetEngineOptions {
-  // Profil des dispatchs (tune/profile.h) : une estampille avant et après chacun, un tableau par
-  // shader au journal à la destruction. Faux : aucun coût.
+  // Dispatch profile (tune/profile.h): a timestamp before and after each, one table per shader in the log at
+  // destruction. False: no cost.
   bool profile_dispatches = false;
-  // Reçoit le tableau du profil, et le constat d'un appareil sans horodatage. Vide : rien n'est écrit.
+  // Receives the profile's table, and the finding of a device without timestamps. Empty: nothing is written.
   std::function<void(std::string_view)> log;
 };
 
 class NetEngine {
  public:
-  // SPAN en régime : deux entrées RGB × deux sorties en alternance, plus la sortie finale et
-  // l'image du milieu : jusqu'à 7 jeux ; le double pour la lecture anticipée et l'export.
+  // SPAN in steady state: two RGB inputs × two alternating outputs, plus the final output and the middle
+  // image: up to 7 sets; twice that for read-ahead and export.
   static constexpr std::size_t kMaxRecordings = 16;
-  // Exécutions gardées pour le rapport du profil ; au-delà, les suivantes ne sont plus lues.
+  // Runs kept for the profile's report; beyond that, the following ones are no longer read.
   static constexpr std::size_t kMaxProfileRuns = 1024;
 
-  // Refus : FeatureUnavailable (shader absent), ceux du plan mémoire, de l'allocateur et du
-  // cache de pipelines.
+  // Refusal: FeatureUnavailable (missing shader), those of the memory plan, of the allocator and of the
+  // pipeline cache.
   static std::expected<std::unique_ptr<NetEngine>, Refusal> create(VkContext& context,
                                                                    MemoryAllocator& memory,
                                                                    PipelineCache& pipelines,
@@ -65,41 +64,41 @@ class NetEngine {
   ~NetEngine();
 
   const lower::Graph& graph() const { return graph_; }
-  // Le programme sans ses blobs, envoyés à l'appareil au chargement.
+  // The program without its blobs, uploaded to the device at load time.
   const Program& program() const { return program_; }
   std::span<const std::string> input_names() const { return input_names_; }
   std::span<const std::string> output_names() const { return output_names_; }
-  // Octets d'un tenseur d'entrée ou de sortie dans sa disposition (Nchw, son type).
+  // Bytes of an input or output tensor in its layout (Nchw, its type).
   std::uint64_t input_bytes(std::size_t k) const;
   std::uint64_t output_bytes(std::size_t k) const;
   std::uint64_t arena_bytes() const { return plan_.arena_bytes; }
 
-  // L'enregistrement de ces tenseurs, dans l'ordre de input_names() et output_names(), créé à
-  // la première demande. Refus InputMismatch : nombre de vues ou vue trop petite.
+  // The recording of these tensors, in the order of input_names() and output_names(), created at the first
+  // request. Refusal InputMismatch: number of views or view too small.
   std::expected<Recording*, Refusal> recording(std::span<const BufferView> inputs,
                                                std::span<const BufferView> outputs);
-  std::size_t recordings() const { return recordings_.size(); }  // jeux de tenseurs enregistrés
+  std::size_t recordings() const { return recordings_.size(); }  // recorded tensor sets
 
-  // Le réseau une fois sur ces tenseurs, par tranches de dispatchs soumises et attendues l'une après
-  // l'autre, sans enregistrement gardé : pour un passage unique (la porte de bout en bout) qui, d'un seul
-  // envoi, dépasserait le délai qu'un pilote laisse à une soumission. amdgpu le ramène à 2 s pour toutes les
-  // files (« reduce queue timeout to 2 seconds ») puis réinitialise la carte : VK_ERROR_DEVICE_LOST. Mesuré
-  // sur RX 6500 (RADV, Linux 7.2) : SPAN b8f64 en 1080p, 1,26 s par image aux noyaux de référence, perdait la
-  // carte dans la porte. Une tranche commence à un dispatch et double tant que la précédente a duré moins
-  // du quart de kStepBudget. Refus : ceux de recording(), de la soumission et de l'attente.
+  // The network once on these tensors, by slices of dispatches submitted and waited for one after the other,
+  // without a kept recording: for a single pass (the end-to-end gate) that, in a single submission, would
+  // exceed the time a driver allows a submission. amdgpu brings it down to 2 s for all queues ("reduce queue
+  // timeout to 2 seconds") then resets the card: VK_ERROR_DEVICE_LOST. Measured on RX 6500 (RADV, Linux 7.2):
+  // SPAN b8f64 at 1080p, 1.26 s per frame with reference kernels, lost the card in the gate. A slice starts
+  // at one dispatch and doubles as long as the previous one took less than a quarter of kStepBudget. Refusal:
+  // those of recording(), of the submission and of the wait.
   static constexpr std::chrono::milliseconds kStepBudget{200};
   std::expected<void, Refusal> run_stepwise(std::span<const BufferView> inputs,
                                             std::span<const BufferView> outputs);
 
-  // Profil des dispatchs actif (demandé, et l'appareil horodate).
+  // Dispatch profile active (requested, and the device has timestamps).
   bool profiling() const { return profiling_; }
-  // Lit les estampilles de la dernière exécution de cet enregistrement, après l'avoir attendue sur
-  // l'hôte, et l'ajoute aux exécutions du rapport. Sans effet hors profil, ou si l'enregistrement
-  // n'a pas été soumis depuis la dernière lecture. Refus : ceux de l'attente et de la lecture.
+  // Reads the timestamps of this recording's last run, after waiting for it on the host, and adds it to the
+  // report's runs. No effect outside the profile, or if the recording has not been submitted since the last
+  // read. Refusal: those of the wait and of the read.
   std::expected<void, Refusal> collect_profile(const Recording& recording);
-  // Oublie les exécutions lues (la chauffe, avant la mesure).
+  // Forgets the runs read (the warm-up, before the measurement).
   void clear_profile() { profile_runs_.clear(); }
-  // Les médianes des exécutions lues jusqu'ici.
+  // The medians of the runs read so far.
   ProfileReport profile_report() const { return summarize_profile(program_.dispatches, profile_runs_); }
   std::vector<NodeTime> node_profile() const {
     return summarize_nodes(graph_, program_.dispatches, profile_runs_);
@@ -110,8 +109,8 @@ class NetEngine {
     std::vector<BufferView> views;
     std::unique_ptr<Recording> recording;
     std::uint64_t used = 0;
-    QueryPool* stamps = nullptr;  // profil : 2 estampilles par dispatch ; nul sans profil
-    std::uint64_t collected = 0;  // exécutions de recording déjà lues
+    QueryPool* stamps = nullptr;  // profile: 2 timestamps per dispatch; null without profile
+    std::uint64_t collected = 0;  // runs of recording already read
   };
 
   NetEngine(VkContext& context, MemoryAllocator& memory, lower::Graph graph, Program program,
@@ -123,22 +122,22 @@ class NetEngine {
         options_(std::move(options)),
         destroyed_(context.destroyed()) {}
   std::expected<void, Refusal> prepare(PipelineCache& pipelines);
-  // Refus InputMismatch : nombre de vues ou vue trop petite.
+  // Refusal InputMismatch: number of views or view too small.
   std::expected<void, Refusal> check_views(std::span<const BufferView> inputs,
                                            std::span<const BufferView> outputs) const;
   std::expected<BufferView, Refusal> resolve(const Binding& binding, std::span<const BufferView> inputs,
                                              std::span<const BufferView> outputs) const;
-  // La place d'un tenseur qui n'est rangé dans aucun autre.
+  // The place of a tensor that is stored in no other.
   std::expected<BufferView, Refusal> root_view(lower::TensorId id, std::span<const BufferView> inputs,
                                                std::span<const BufferView> outputs) const;
   std::expected<std::unique_ptr<Recording>, Refusal> record(std::span<const BufferView> inputs,
                                                             std::span<const BufferView> outputs,
                                                             QueryPool*& stamps);
-  // Lit les enregistrements du profil qui ont fini une exécution pas encore lue, sans attendre.
+  // Reads the profile's recordings that have finished a run not yet read, without waiting.
   void collect_idle_profiles();
   std::expected<void, Refusal> read_stamps(Cached& cached);
-  // Retire les jeux dont un tampon a été détruit depuis la dernière recherche : sa poignée peut
-  // déjà désigner un autre tampon (destroyed_log.h).
+  // Removes the sets of which a buffer was destroyed since the last lookup: its handle may already designate
+  // another buffer (destroyed_log.h).
   void forget_destroyed();
 
   VkContext& context_;
@@ -148,8 +147,8 @@ class NetEngine {
   lower::MemoryPlan plan_;
   std::vector<std::string> input_names_;
   std::vector<std::string> output_names_;
-  std::vector<const Pipeline*> pipelines_;                // un par dispatch
-  std::vector<std::optional<lower::Allocation>> places_;  // par tenseur : sa place dans l'arène
+  std::vector<const Pipeline*> pipelines_;                // one per dispatch
+  std::vector<std::optional<lower::Allocation>> places_;  // per tensor: its place in the arena
   std::vector<VkDeviceSize> blob_offsets_;
   std::vector<VkDeviceSize> blob_sizes_;
   std::optional<Buffer> arena_;
@@ -159,13 +158,13 @@ class NetEngine {
   NetEngineOptions options_;
   bool profiling_ = false;
   TimestampSupport timestamps_;
-  // Les pools d'estampilles, déclarés avant les enregistrements qui les écrivent : détruits après
-  // eux, donc après la fin de leur dernière exécution.
+  // The timestamp pools, declared before the recordings that write them: destroyed after them, hence after
+  // the end of their last run.
   std::vector<std::unique_ptr<QueryPool>> stamp_pools_;
   std::vector<ProfileRun> profile_runs_;
   std::vector<Cached> recordings_;
-  bool evicted_logged_ = false;  // l'éviction d'un jeu s'est dite au journal (C45-08)
-  RetiredRecordings retired_;    // sortis du cache, libérés à leur arrêt (avant l'arène)
+  bool evicted_logged_ = false;  // the eviction of a set was reported in the log
+  RetiredRecordings retired_;    // out of the cache, freed when idle (before the arena)
   std::uint64_t uses_ = 0;
   DestroyedWatch destroyed_;
 };

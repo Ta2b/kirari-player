@@ -1,10 +1,10 @@
-// Les jumeaux en sommes float des réglages que candidates() ne propose qu'en fp16 empaqueté sur une carte
-// qui calcule en fp16 : plusieurs pixels par invocation, taille de sous-groupe exigée, découpe de K (direct),
-// taille de sous-groupe exigée (winograd). Même module que le noyau d'origine, seule la précision des sommes
-// change (net_conv.glsl, net_conv_wino.glsl). Sous la porte stricte (TunerOptions::strict), qui écarte tout
-// `_f16p`, ces réglages disparaissaient avec le fp16 : sur une RDNA 2 sans matrices coopératives, il ne
-// restait que le direct à un pixel et Winograd. Par défaut (Target::float_twins ;
-// docs/engines.md). Interne à l'abaissement (net/lower_conv.cpp).
+// The float-sum twins of the settings that candidates() only offers in packed fp16 on a card that computes in
+// fp16: several pixels per invocation, required subgroup size, K split (direct), required subgroup size
+// (winograd). Same module as the original kernel, only the precision of the sums changes (net_conv.glsl,
+// net_conv_wino.glsl). Under the strict gate (TunerOptions::strict), which sets aside every `_f16p`, these
+// settings disappeared with fp16: on an RDNA 2 without cooperative matrices, only the one-pixel direct kernel
+// and Winograd were left. On by default (Target::float_twins; docs/engines.md). Internal to the lowering
+// (net/lower_conv.cpp).
 #pragma once
 
 #include <vector>
@@ -13,8 +13,9 @@
 
 namespace kirari::gpu::vk::net::detail {
 
-// Derrière les candidats de out, le jumeau en sommes float de chaque direct_f16p à plus de deux réglages et
-// de chaque winograd_f16p à sous-groupe exigé, s'il n'y est pas déjà ; rien sans Target::float_twins.
+// Behind the candidates of out, the float-sum twin of each direct_f16p with more than two settings and of
+// each winograd_f16p with a required subgroup, if it is not there already; nothing without
+// Target::float_twins.
 void add_float_twins(const Target& target, std::vector<KernelChoice>& out);
 
 }  // namespace kirari::gpu::vk::net::detail

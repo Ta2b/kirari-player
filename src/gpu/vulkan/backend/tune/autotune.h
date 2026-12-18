@@ -1,16 +1,15 @@
-// Autotuner du moteur Vulkan : pour chaque nœud qui a plusieurs variantes (convolutions), garde
-// une variante dont la sortie concorde avec celle du noyau direct (un pilote dont les matrices coopératives
-// se trompent ne casse pas l'image). Ordre de recherche : cache de l'utilisateur (par GPU et nom de pilote,
-// modèle et résolution, signature de la couche), table pré-réglée de la famille (tune/presets.h), table de la
-// famille voisine, puis le candidat par défaut. En TuneMode::Tables, rien ne se chronomètre : un choix de
-// table ou par défaut est seulement vérifié contre le noyau direct, comme un choix du cache tranché sous une
-// autre version du pilote ; le candidat par défaut est celui que la règle de la famille déduit
-// (tune/deduced.h). Le lecteur s'en tient toujours là. En TuneMode::Full (--vk-autotune seulement), tout
-// ce que le cache ne connaît pas se mesure, sans les tables : chaque candidat est
-// sondé (une passe) puis, s'il n'est pas loin du plus rapide, chronométré seul, sur des entrées
-// pseudo-aléatoires, par requêtes d'horodatage : toutes ses passes (échauffement compris, plusieurs dispatchs
-// enchaînés chacune) dans une soumission, une estampille entre deux, et la médiane des passes comptées
-// l'emporte. TuneMode::ShortList ne mesure que les trois premiers de la table voisine (short_list).
+// Autotuner of the Vulkan engine: for each node that has several variants (convolutions), keeps a variant
+// whose output agrees with the direct kernel's (a driver whose cooperative matrices get it wrong does not
+// break the image). Search order: user cache (per GPU and driver name, model and resolution, layer
+// signature), preset table of the family (tune/presets.h), table of the neighbouring family, then the default
+// candidate. In TuneMode::Tables, nothing is timed: a table or default choice is only checked against the
+// direct kernel, like a cache choice decided under another driver version; the default candidate is the one
+// the family's rule deduces (tune/deduced.h). The player always sticks to that. In TuneMode::Full
+// (--vk-autotune only), everything the cache does not know is measured, without the tables: each candidate is
+// probed (one pass) then, if it is not far from the fastest, timed alone, on pseudo-random inputs, through
+// timestamp queries: all its passes (warm-up included, several dispatches chained each) in one submission, a
+// timestamp between two, and the median of the counted passes wins. TuneMode::ShortList only measures the
+// first three of the neighbouring table (short_list).
 #pragma once
 
 #include <algorithm>
@@ -43,94 +42,92 @@
 
 namespace kirari::gpu::vk::net {
 
-// Signature d'une couche : opération, attributs et formes, types et dispositions de ses
-// tenseurs, sans les valeurs des poids ni les noms.
+// Signature of a layer: operation, attributes and shapes, types and layouts of its tensors, without the
+// values of the weights or the names.
 std::uint64_t layer_signature(const lower::Graph& graph, std::size_t node);
 
-// La version des candidats dans la clé du cache : celle de tous les appareils, suivie de « m8 » là où la
-// variante coopmat_m8 s'ajoute aux candidats (Target::matrix_m8) : ces appareils seuls remesurent ce qu'ils
-// avaient tranché sans elle, les autres gardent leurs mesures.
+// The version of the candidates in the cache key: that of all devices, followed by "m8" where the coopmat_m8
+// variant is added to the candidates (Target::matrix_m8): only these devices re-measure what they had decided
+// without it, the others keep their measurements.
 std::string candidate_set(const Target& target);
 
-// Les entrées d'une mesure : une valeur pseudo-aléatoire de [-1, 1] par élément, hachage de son
-// index modulo la période du type, arrondie au type (float16 ou float). Une période première : un
-// voisin, une ligne ou un plan décalés n'y lisent pas la même valeur, si bien qu'un noyau qui se
-// trompe de voisin, de remplissage ou de canal sort une image discordante. 0 pour les autres types.
+// The inputs of a measurement: a pseudo-random value in [-1, 1] per element, hash of its index modulo the
+// type's period, rounded to the type (float16 or float). A prime period: a shifted neighbour, row or plane
+// does not read the same value there, so that a kernel that gets its neighbour, its padding or its channel
+// wrong produces a mismatching image. 0 for the other types.
 inline constexpr std::uint32_t kPatternPeriodF16 = 32749;  // 65 498 octets
 inline constexpr std::uint32_t kPatternPeriodF32 = 16381;  // 65 524 octets
 float tuning_input(lower::DataType type, std::uint64_t index);
 
-// Les variantes à précision réduite (P2.45) : sommes en float16 (coopmat_acc16, *_f16p, cN_wino) ou produits
-// en INT8. Leur sortie a droit à un écart plus large que celle des sommes en float, par couche
-// comme de bout en bout.
+// The reduced precision variants: float16 sums (coopmat_acc16, *_f16p, cN_wino) or INT8 products. Their
+// output is allowed a wider difference than that of float sums, per layer as well as end to end.
 inline bool low_precision(const KernelChoice& c) {
   return c.variant == "coopmat_acc16" || c.variant.ends_with("_f16p") || c.variant == "coopmat_int8" ||
          (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
 }
 
-// Ce que disent les estampilles d'une mesure (C45-06). À l'envers : l'horloge est fausse, la mesure se
-// reprend et, au troisième relevé, passe à l'hôte pour toutes les suivantes. Égales : la résolution de
-// l'horloge du pilote dépasse la durée de la passe (petit nœud), ce qui n'accuse pas l'horloge : on enchaîne
-// plus de dispatchs par passe, et, au plafond, ce choix seul se chronomètre sur l'hôte.
+// What the timestamps of a measurement say. Reversed: the clock is wrong, the measurement is redone and, at
+// the third reading, moves to the host for all following ones. Equal: the resolution of the driver's clock
+// exceeds the pass's duration (small node), which does not incriminate the clock: more dispatches are chained
+// per pass, and, at the ceiling, this choice alone is timed on the host.
 enum class StampCheck : std::uint8_t { Ok, Backwards, Flat };
 StampCheck check_stamps(std::span<const std::uint64_t> ticks);
 inline constexpr std::uint32_t kMaxStampRepeats = 192;
-// Les dispatchs par passe à essayer quand les estampilles sont égales : le quadruple, au plafond.
+// The dispatches per pass to try when the timestamps are equal: four times as many, up to the ceiling.
 constexpr std::uint32_t longer_repeats(std::uint32_t repeats) {
   const std::uint32_t grown = std::max<std::uint32_t>(1, repeats) * 4;
   return grown > kMaxStampRepeats ? kMaxStampRepeats : grown;
 }
 
-// Ce que l'autotuner chronomètre. Tables, le défaut : rien ; le premier lancement sur une famille connue
-// n'attend que la vérification des sorties. ShortList : comme Tables, sauf qu'une couche que seule la table
-// voisine connaît se tranche en mesurant ses trois rangs (et le noyau direct, référence des sorties), pas
-// tous les candidats : des secondes au lieu de minutes sur une carte inconnue. Full : l'autotuner entier, le
-// banc qui remplit les tables ; aucune table n'y sert, pour que chaque couche reçoive ses rangs mesurés.
+// What the autotuner times. Tables, the default: nothing; the first launch on a known family only waits for
+// the output check. ShortList: like Tables, except that a layer only the neighbouring table knows is decided
+// by measuring its three ranks (and the direct kernel, reference of the outputs), not all candidates: seconds
+// instead of minutes on an unknown card. Full: the full autotuner, the bench that fills the tables; no table
+// serves there, so that each layer receives its measured ranks.
 enum class TuneMode : std::uint8_t { Tables, ShortList, Full };
 
 struct TunerOptions {
-  // Passes non comptées : assez pour que la carte, au repos pendant la compilation du candidat, remonte en
-  // fréquence (2 laissaient une RTX 4070 Ti mesurer à basse fréquence et choisir des variantes plus lentes en
-  // lecture : SPAN 720p à 13–14 ms au lieu de 8).
+  // Passes not counted: enough for the card, idle during the candidate's compilation, to ramp its frequency
+  // back up (2 let an RTX 4070 Ti measure at low frequency and choose slower variants in playback: SPAN 720p
+  // at 13–14 ms instead of 8).
   std::uint32_t warmup = 24;
-  std::uint32_t passes = 9;   // passes mesurées : la médiane compte
-  std::uint32_t repeats = 3;  // dispatchs enchaînés par passe
-  // Après un sondage de chaque candidat (une passe), seuls ceux à moins de ce facteur du plus
-  // rapide sont mesurés en entier.
+  std::uint32_t passes = 9;   // measured passes: the median counts
+  std::uint32_t repeats = 3;  // dispatches chained per pass
+  // After a probe of each candidate (one pass), only those within this factor of the fastest are measured in
+  // full.
   double keep_within = 2.0;
-  // La porte stricte (BuildRequest::strict) : les variantes à précision réduite sans jumeau aux sommes en
-  // float (tout low_precision sauf coopmat_acc16) ne se mesurent pas. La porte les remplacerait par le noyau
-  // de référence de leur couche : un Winograd FP16 refusé devenait un noyau direct trois fois plus lent.
+  // The strict gate (BuildRequest::strict): the reduced precision variants without a float-sum twin (every
+  // low_precision except coopmat_acc16) are not measured. The gate would replace them with the reference
+  // kernel of their layer: a refused FP16 Winograd became a direct kernel three times slower.
   bool strict = false;
-  // « Vérifier les noyaux » (BackendInit::kernel_check) : chaque choix se compare au noyau direct. Décoché,
-  // rien ne se compare et la porte de bout en bout ne joue pas ; plus rien ne jugeant une perte de précision,
-  // seules les variantes aux sommes en float restent candidates, plus coopmat_acc16 hors de la porte stricte
-  // (SPAN, Autotuner::choose).
+  // "Check kernels" (BackendInit::kernel_check): each choice is compared with the direct kernel. Unchecked,
+  // nothing is compared and the end-to-end gate does not run; with nothing left to judge a precision loss,
+  // only the variants with float sums stay candidates, plus coopmat_acc16 outside the strict gate (SPAN,
+  // Autotuner::choose).
   bool verify = true;
-  // Tables, toujours au chargement, table ou non : rien ne se mesure, une couche inconnue prend le choix
-  // déduit (tune/deduced.h). Full sur demande seulement (--vk-autotune, kTrialVkAutotune) ; ShortList pour
-  // les tests et l'outil.
+  // Tables, always at load time, table or not: nothing is measured, an unknown layer takes the deduced choice
+  // (tune/deduced.h). Full only on request (--vk-autotune, kTrialVkAutotune); ShortList for the tests and the
+  // tool.
   TuneMode mode = TuneMode::Tables;
-  // Durée visée d'une soumission de mesure, et durée d'une première passe au-delà de laquelle elle seule
-  // mesure le candidat (Autotuner::time_passes) : loin sous le délai du pilote (amdgpu, Windows : 2 s), même
-  // quand la première passe, froide, sous-estime une suivante.
+  // Target duration of a measurement submission, and duration of a first pass beyond which it alone measures
+  // the candidate (Autotuner::time_passes): far below the driver's timeout (amdgpu, Windows: 2 s), even when
+  // the first, cold pass underestimates a following one.
   std::chrono::nanoseconds submit_budget = std::chrono::milliseconds(250);
   std::chrono::nanoseconds slow_pass = std::chrono::milliseconds(200);
 };
 
-// Une mesure : le choix et sa médiane, en microsecondes par exécution du nœud.
+// A measurement: the choice and its median, in microseconds per run of the node.
 struct Measured {
   KernelChoice choice;
   double median_us = 0.0;
-  double spread_us = 0.0;  // écart type des passes
-  // La sortie du nœud sur les entrées de tuning_input : choose() la compare à celle du noyau direct.
+  double spread_us = 0.0;  // standard deviation of the passes
+  // The node's output on the tuning_input inputs: choose() compares it with the direct kernel's.
   std::vector<float> output;
 };
 
-// Une couche dont le choix retenu est à précision réduite (low_precision), avec son gain de temps : la
-// médiane du choix et celle de la meilleure variante en sommes float mesurée à côté (rien : pas mesurée,
-// choix repris du cache ou variante float écartée dès son sondage). Sert à annoncer la perte consentie à la
-// vitesse.
+// A layer whose kept choice is reduced precision (low_precision), with its time gain: the median of the
+// choice and that of the best float-sum variant measured alongside (nothing: not measured, choice taken from
+// the cache or float variant set aside at its probe). Serves to announce the loss accepted for speed.
 struct ReducedChoice {
   std::size_t node = 0;
   std::string variant;
@@ -138,113 +135,114 @@ struct ReducedChoice {
   std::optional<double> full_precision_us;
 };
 
-// La cible des recettes de l'abaissement (tune/deduced.h) : sans cN_wino d'abord sous la porte stricte
-// vérifiée, dont les produits en float16 la font échouer sur le morceau entier (TemporalFix, RTX 4070 Ti :
-// encodeur 78,9 dB contre 86,1 aux noyaux de référence, fenêtre 74,1 contre 85,3), et le morceau passait
-// alors tout entier aux noyaux de référence (fenêtre +11,8 %).
+// The target of the lowering recipes (tune/deduced.h): without cN_wino first under the checked strict gate,
+// whose float16 products make it fail on the whole piece (TemporalFix, RTX 4070 Ti: encoder 78.9 dB against
+// 86.1 with reference kernels, window 74.1 against 85.3), and the whole piece then went to reference kernels
+// (window +11.8 %).
 Target lowering_trial_target(Target target, const TunerOptions& options);
 
 class Autotuner {
  public:
-  // presets : les tables pré-réglées (celles du lecteur hors tests). Celles d'une autre version des
-  // candidats ou de l'abaissement sont écartées ici, une ligne de decisions() chacune.
+  // presets: the preset tables (the player's outside the tests). Those of another version of the candidates
+  // or of the lowering are set aside here, one line of decisions() each.
   Autotuner(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, DeviceProfile profile,
             std::filesystem::path cache_file, TunerOptions options = {},
             std::span<const PresetTable> presets = preset_tables());
 
-  // Le meilleur choix du nœud parmi candidates (non vide). scope distingue le modèle et la
-  // résolution. Refus : Cancelled (stop demandé), ceux de l'abaissement et de l'exécution.
+  // The best choice of the node among candidates (non-empty). scope distinguishes the model and the
+  // resolution. Refusal: Cancelled (stop requested), those of the lowering and of the run.
   std::expected<KernelChoice, Refusal> choose(const lower::Graph& graph, std::size_t node,
                                               std::span<const KernelChoice> candidates,
                                               std::string_view scope, const std::stop_token& stop = {});
 
-  // Mesure un choix seul (banc, tests). Refus : ceux de l'abaissement et de l'exécution.
+  // Measures a single choice (bench, tests). Refusal: those of the lowering and of the run.
   std::expected<Measured, Refusal> measure(const lower::Graph& graph, std::size_t node,
                                            const KernelChoice& choice);
 
-  // Écrit le cache, une entrée par ligne : « clé, variante, réglages, version du pilote » et, pour une couche
-  // mesurée, « version de l'abaissement, rangs ». Un choix de table ou par défaut ne s'y écrit pas : une
-  // table plus récente prend effet sans que le cache la masque. Refus CacheIo.
+  // Writes the cache, one entry per line: "key, variant, settings, driver version" and, for a measured layer,
+  // "lowering version, ranks". A table or default choice is not written there: a newer table takes effect
+  // without the cache hiding it. Refusal CacheIo.
   std::expected<void, Refusal> save() const;
 
-  std::size_t measured() const { return measured_; }      // choix tranchés par mesure
-  std::size_t timings() const { return timings_; }        // candidats chronométrés (sondage et mesure)
-  std::size_t from_table() const { return from_table_; }  // choix de la table de la famille
-  std::size_t from_neighbour() const { return from_neighbour_; }  // choix de la table voisine
-  std::size_t defaulted() const { return defaulted_; }            // candidat par défaut, faute de table
-  std::size_t cached() const { return cached_; }                  // choix lus dans le cache ou une table
-  std::size_t rejected() const { return rejected_; }              // candidats écartés : sortie discordante
-  std::size_t pruned() const { return pruned_; }                  // candidats écartés dès leur sondage
-  // choix repris d'une autre version du pilote ou de la table, sortie revérifiée (comptés dans cached)
+  std::size_t measured() const { return measured_; }              // choices decided by measurement
+  std::size_t timings() const { return timings_; }                // candidates timed (probe and measurement)
+  std::size_t from_table() const { return from_table_; }          // choices from the family's table
+  std::size_t from_neighbour() const { return from_neighbour_; }  // choices from the neighbouring table
+  std::size_t defaulted() const { return defaulted_; }            // default candidate, for lack of a table
+  std::size_t cached() const { return cached_; }                  // choices read from the cache or a table
+  std::size_t rejected() const { return rejected_; }              // candidates set aside: mismatching output
+  std::size_t pruned() const { return pruned_; }                  // candidates set aside at their probe
+  // choices taken from another version of the driver or of the table, output checked again (counted in
+  // cached)
   std::size_t reverified() const { return reverified_; }
-  // Pipelines d'essai encore vivants : aucun entre deux couches (voir trials_).
+  // Trial pipelines still alive: none between two layers (see trials_).
   std::size_t trial_pipelines() const { return trials_ ? trials_->size() : 0; }
-  // Une ligne par choix tranché par mesure (couche, variante, médiane et écart type), et une par table
-  // pré-réglée ignorée (autre version des candidats ou de l'abaissement), pour le journal.
+  // One line per choice decided by measurement (layer, variant, median and standard deviation), and one per
+  // preset table ignored (another version of the candidates or of the lowering), for the log.
   const std::vector<std::string>& decisions() const { return decisions_; }
-  // Les couches dont le choix est à précision réduite, dans l'ordre où choose() les a tranchées.
+  // The layers whose choice is reduced precision, in the order choose() decided them.
   const std::vector<ReducedChoice>& reduced() const { return reduced_; }
 
  private:
-  // --- Recherche sans mesure (tune/autotune_lookup.cpp) ---
-  // Le choix du cache de l'utilisateur : tel quel sous la même version du pilote ; sous une autre, sa sortie
-  // revérifiée, et rien s'il est à précision réduite (son gain ne se reprend pas d'un pilote à l'autre).
+  // --- Lookup without measurement (tune/autotune_lookup.cpp) ---
+  // The user cache's choice: as is under the same driver version; under another, its output checked again,
+  // and nothing if it is reduced precision (its gain does not carry over from one driver to another).
   std::optional<KernelChoice> from_cache(const lower::Graph& graph, std::size_t node, const std::string& key,
                                          std::span<const KernelChoice> candidates);
-  // Le premier des rangs d'une table dont la sortie concorde avec le noyau direct ; low : les variantes à
-  // précision réduite admises.
+  // The first of a table's ranks whose output agrees with the direct kernel; low: the reduced precision
+  // variants allowed.
   std::optional<KernelChoice> from_ranks(const lower::Graph& graph, std::size_t node,
                                          std::span<const KernelChoice> ranks,
                                          std::span<const KernelChoice> candidates, bool low);
-  // Les canaux d'entrée d'un groupe d'une Conv à plusieurs prises (0 : une 1 × 1, ou pas une Conv).
+  // The input channels of a group of a Conv with several taps (0: a 1 × 1, or not a Conv).
   static std::uint32_t input_channels(const lower::Graph& graph, std::size_t node);
-  // Ceux d'une Conv 1 × 1 (0 : une autre couche).
+  // Those of a 1 × 1 Conv (0: another layer).
   static std::uint32_t pointwise_channels(const lower::Graph& graph, std::size_t node);
-  // Le plus grand pas d'une Conv (1 : une autre couche).
+  // The largest stride of a Conv (1: another layer).
   static std::uint32_t conv_stride(const lower::Graph& graph, std::size_t node);
-  // Les tuiles à halo du choix déduit qui passent devant les tables, relevées sans elles : devant celle de la
-  // famille (own_table), ou devant toutes (all_tables).
+  // The halo tiles of the deduced choice that go ahead of the tables, recorded without them: ahead of the
+  // family's (own_table), or ahead of all (all_tables).
   struct HaloAhead {
     bool own_table = false;
     bool all_tables = false;
   };
   HaloAhead halo_ahead(const lower::Graph& graph, std::size_t node, std::span<const KernelChoice> candidates,
                        std::uint64_t pixels) const;
-  // Le candidat par défaut (le premier) ; si sa sortie diffère de celle du noyau direct, le noyau direct.
+  // The default candidate (the first); if its output differs from the direct kernel's, the direct kernel.
   KernelChoice default_choice(const lower::Graph& graph, std::size_t node,
                               std::span<const KernelChoice> candidates);
 
   // --- Mesure (tune/autotune.cpp) ---
-  // Sonde, mesure et départage les candidats ; le choix et ses rangs vont au cache.
+  // Probes, measures and decides between the candidates; the choice and its ranks go to the cache.
   std::expected<KernelChoice, Refusal> measure_candidates(const lower::Graph& graph, std::size_t node,
                                                           std::span<const KernelChoice> candidates,
                                                           const std::string& key,
                                                           const std::stop_token& stop);
-  // Chaque candidat sondé (une passe) et sa sortie comparée à celle du noyau direct ; les concordants.
+  // Each candidate probed (one pass) and its output compared with the direct kernel's; the agreeing ones.
   std::expected<std::vector<Measured>, Refusal> probe_candidates(const lower::Graph& graph, std::size_t node,
                                                                  std::span<const KernelChoice> candidates,
                                                                  const std::stop_token& stop);
-  // Une mesure qui chronomètre (sondage, mesure, reprise), comptée dans timings(), sur les pipelines
-  // d'essai. Les vérifications de sortie passent par measure_with seule, sur ceux du backend.
+  // A measurement that times (probe, measurement, retry), counted in timings(), on the trial pipelines. The
+  // output checks only go through measure_with, on the backend's.
   std::expected<Measured, Refusal> timed(const lower::Graph& graph, std::size_t node,
                                          const KernelChoice& choice, const TunerOptions& options);
   std::expected<Measured, Refusal> measure_with(PipelineCache& cache, const lower::Graph& graph,
                                                 std::size_t node, const KernelChoice& choice,
                                                 const TunerOptions& options);
-  // Le cache des pipelines d'essai, créé à la première mesure.
+  // The cache of the trial pipelines, created at the first measurement.
   std::expected<PipelineCache*, Refusal> trials();
-  // Des mesures bruitées (écart type au-delà de kNoisy de la médiane du plus rapide) se reprennent une fois,
-  // avec deux fois plus de passes ; faux si l'arrêt est demandé.
+  // Noisy measurements (standard deviation beyond kNoisy of the fastest's median) are redone once, with twice
+  // as many passes; false if a stop is requested.
   bool remeasure_noisy(const lower::Graph& graph, std::size_t node, std::vector<Measured>& measured,
                        const std::stop_token& stop);
-  // --- Passes chronométrées (tune/autotune.cpp) ---
+  // --- Timed passes (tune/autotune.cpp) ---
   using PassRecorder = std::function<Done(Recorder&)>;
   struct PassTimes {
-    std::vector<double> samples;        // µs par répétition, des passes comptées (après l'échauffement)
-    std::optional<TunerOptions> retry;  // estampilles sans valeur : la mesure se reprend avec ces options
+    std::vector<double> samples;        // µs per repetition, of the counted passes (after the warm-up)
+    std::optional<TunerOptions> retry;  // worthless timestamps: the measurement is redone with these options
   };
-  // La préparation et les passes d'une mesure, enregistrées par prepare et pass ; shape : les descripteurs
-  // d'une passe. Refus : ceux de l'enregistrement, de la soumission, de l'attente et des estampilles.
+  // The preparation and the passes of a measurement, recorded by prepare and pass; shape: the descriptors of
+  // a pass. Refusal: those of the recording, of the submission, of the wait and of the timestamps.
   std::expected<PassTimes, Refusal> time_passes(const DescriptorLimits& shape, const PassRecorder& prepare,
                                                 const PassRecorder& pass, const TunerOptions& options);
   std::expected<PassTimes, Refusal> stamped_passes(const DescriptorLimits& shape, const PassRecorder& pass,
@@ -252,20 +250,20 @@ class Autotuner {
                                                    std::chrono::nanoseconds first);
   std::expected<PassTimes, Refusal> host_passes(const DescriptorLimits& shape, const PassRecorder& pass,
                                                 const TunerOptions& options);
-  // Les options d'une reprise de la mesure si ses estampilles ne valent rien, sinon rien (C45-06).
+  // The options of a retry of the measurement if its timestamps are worthless, otherwise nothing.
   std::optional<TunerOptions> stamp_retry(std::span<const std::uint64_t> ticks, const TunerOptions& options);
-  // La sortie de choice concorde-t-elle avec celle d'un noyau direct des candidats ? Vrai pour un
-  // noyau direct, et sans noyau direct parmi eux (rien à comparer : la porte de bout en bout juge).
+  // Does choice's output agree with that of a direct kernel among the candidates? True for a direct kernel,
+  // and without a direct kernel among them (nothing to compare: the end-to-end gate judges).
   std::expected<bool, Refusal> agrees_with_direct(const lower::Graph& graph, std::size_t node,
                                                   const KernelChoice& choice,
                                                   std::span<const KernelChoice> candidates);
-  // Un choix repris (cache, table, défaut) refusé par cette vérification : compté, et sa raison dans
-  // decisions() (journal de débogage à la construction), sans quoi un repli sur le direct ne se voyait pas.
+  // A reused choice (cache, table, default) refused by this check: counted, and its reason in decisions()
+  // (debug log at build time), without which a fallback to the direct kernel went unseen.
   void note_rejected(const lower::Graph& graph, std::size_t node, const KernelChoice& choice,
                      const std::expected<bool, Refusal>& same);
   Target trial_target() const { return lowering_trial_target(profile_.target, options_); }
-  // Le motif de tuning_input du type, envoyé au premier appel puis copié sur chaque entrée ;
-  // nullptr hors float16 et float.
+  // The type's tuning_input pattern, uploaded at the first call then copied to each input; nullptr outside
+  // float16 and float.
   std::expected<const Buffer*, Refusal> pattern(lower::DataType type);
 
   VkContext& context_;
@@ -275,23 +273,24 @@ class Autotuner {
   std::filesystem::path cache_file_;
   TunerOptions options_;
   PresetSelection tables_;
-  double period_ns_ = 0.0;  // 0 : pas de requêtes d'horodatage, mesure hôte
-  // Relevés d'estampilles qui n'avancent pas : chacun se remesure ; au troisième, la mesure passe à l'hôte.
+  double period_ns_ = 0.0;  // 0: no timestamp queries, host measurement
+  // Timestamp readings that do not advance: each is measured again; at the third, the measurement moves to
+  // the host.
   std::uint32_t bad_stamps_ = 0;
   bool host_once_ =
-      false;  // la prochaine mesure se chronomètre sur l'hôte, sans changer l'horloge des autres
+      false;  // the next measurement is timed on the host, without changing the clock of the others
   std::vector<std::string> decisions_;
   std::vector<ReducedChoice> reduced_;
   struct Remembered {
     KernelChoice choice;
-    std::string driver;  // DeviceProfile::driver_build sous lequel sa sortie a été vérifiée
-    // Pour une couche mesurée seulement : kLoweringVersion de la mesure, et ses rangs
-    // (« variante/réglages/temps relatif » séparés par « ; »), que tools/vk/presets_from_cache.py relit.
+    std::string driver;  // DeviceProfile::driver_build under which its output was checked
+    // For a measured layer only: the measurement's kLoweringVersion, and its ranks
+    // ("variant/settings/relative time" separated by ";"), which tools/vk/presets_from_cache.py reads.
     std::uint32_t lowering = 0;
     std::string ranking;
   };
   std::map<std::string, Remembered> cache_;
-  // Les lignes du fichier de cache, ajoutées à `into` sans écraser ce qu'elle contient déjà.
+  // The lines of the cache file, added to `into` without overwriting what it already contains.
   void read_cache(std::map<std::string, Remembered>& into) const;
   void load_cache() { read_cache(cache_); }
   std::size_t measured_ = 0;
@@ -303,12 +302,11 @@ class Autotuner {
   std::size_t from_table_ = 0;
   std::size_t from_neighbour_ = 0;
   std::size_t defaulted_ = 0;
-  // Les pipelines des variantes chronométrées, à part de ceux du backend et rendus après chaque couche
-  // mesurée, avec le VkPipelineCache qui garde leur code : chaque variante d'une couche est un pipeline
-  // propre (ses formes sont des constantes de spécialisation), et le pilote garde le sien en mémoire vive.
-  // Dans le cache du backend, ils restaient jusqu'à la fin (environ 6 Mo chacun sous lavapipe : 1 Gio pour
-  // SPAN b8f64, des dizaines de Gio pour une chaîne entière) et allaient au fichier des pipelines. Le choix
-  // retenu se recompile une fois pour le moteur.
+  // The pipelines of the timed variants, apart from the backend's and returned after each measured layer,
+  // with the VkPipelineCache that keeps their code: each variant of a layer is its own pipeline (its shapes
+  // are specialization constants), and the driver keeps its own in RAM. In the backend's cache, they stayed
+  // until the end (about 6 MB each under lavapipe: 1 GiB for SPAN b8f64, tens of GiB for a whole chain) and
+  // went to the pipeline file. The kept choice is compiled once more for the engine.
   std::unique_ptr<PipelineCache> trials_;
   std::optional<Buffer> pattern_f16_;
   std::optional<Buffer> pattern_f32_;

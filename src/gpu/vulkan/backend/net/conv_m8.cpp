@@ -16,9 +16,9 @@ namespace {
 
 constexpr std::uint32_t kSubgroup = 16;
 
-// Le réglage tient-il dans l'appareil ? Au plus 16 tuiles de sommes par sous-groupe (tm × tiles), les groupes
-// du dispatch dans la limite en x, les invocations du groupe, la mémoire partagée au plus petit paquet de
-// canaux (16) avec B partagée sur np canaux, ou sans B partagée (np = 0).
+// Does the setting fit in the device? At most 16 sum tiles per subgroup (tm × tiles), the dispatch groups
+// within the limit in x, the invocations of the group, the shared memory at the smallest channel pack (16)
+// with B shared over np channels, or without shared B (np = 0).
 bool tuning_fits(const Target& target, std::uint64_t pixels, std::uint32_t tiles, std::uint32_t subgroups,
                  std::uint32_t tm, std::uint32_t np) {
   if (tm < 1 || tm > 16 || subgroups < 1 || subgroups > 64 || tm * tiles > 16) return false;
@@ -28,7 +28,7 @@ bool tuning_fits(const Target& target, std::uint64_t pixels, std::uint32_t tiles
          matrix_m8_shared_bytes(subgroups, tm, 16, np) <= target.max_shared_memory;
 }
 
-// Canaux d'entrée par étape : le plus grand de 64, 32, 16 qui divise cinp et tient en mémoire partagée (comme
+// Input channels per step: the largest of 64, 32, 16 that divides cinp and fits in shared memory (like
 // matrix_step_channels, net/lower_conv.cpp).
 std::uint32_t step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t tm, std::uint32_t np,
                             std::uint32_t max_shared) {
@@ -48,8 +48,8 @@ std::uint32_t matrix_m8_subgroup(const Target& target) {
 
 std::uint32_t matrix_m8_shared_bytes(std::uint32_t subgroups, std::uint32_t tm, std::uint32_t kc,
                                      std::uint32_t np) {
-  const std::uint32_t row = (kc / 8) + ((kc / 32) + 1) / 2;  // AS : uvec4 d'une ligne de A
-  const std::uint32_t b_quads = np == 0 ? 1 : kc * np / 8;   // BBUF : un uvec4 sans B partagée
+  const std::uint32_t row = (kc / 8) + ((kc / 32) + 1) / 2;  // AS: uvec4 of a row of A
+  const std::uint32_t b_quads = np == 0 ? 1 : kc * np / 8;   // BBUF: one uvec4 without shared B
   return (2 * subgroups * tm * kMatrixM8Pixels * row * 16) + (subgroups * kMatrixM8Pixels * 16 * 4) +
          (2 * b_quads * 16);
 }
@@ -96,14 +96,14 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
   }
   const std::uint32_t tm = choice.tuning[0];
   const std::uint32_t subgroups = choice.tuning[1];
-  const std::uint32_t shared_b = choice.tuning.size() == 3 ? choice.tuning[2] : 0;  // B en mémoire partagée
+  const std::uint32_t shared_b = choice.tuning.size() == 3 ? choice.tuning[2] : 0;  // B in shared memory
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
   auto x = bind(n.inputs[lower::kConvX]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
   const Desc4 yc =
-      detail::result_desc(y->desc, attrs.epilogue);  // forme calculée, avant le DepthToSpace fondu
+      detail::result_desc(y->desc, attrs.epilogue);  // computed shape, before the fused DepthToSpace
   const std::uint32_t tiles = (yc.c + 15) / 16;
   const std::uint32_t np_shared = shared_b == 1 ? tiles * 16 : 0;
   const std::uint64_t pixels = static_cast<std::uint64_t>(yc.h) * yc.w;
@@ -118,8 +118,8 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
   if (!residual) return std::unexpected(residual.error());
   const auto slope = prelu_slope(n, attrs.epilogue, yc.c);
   if (!slope) return std::unexpected(slope.error());
-  // Constantes 30 à 39 de net_conv_coopmat.glsl : TM, WG, SGS, KC, SPACE, SPACE_CRD, SHARED_B, puis
-  // DIRECT_EPI, HALO et NTG à 0 (absents du noyau _m8).
+  // Constants 30 to 39 of net_conv_coopmat.glsl: TM, WG, SGS, KC, SPACE, SPACE_CRD, SHARED_B, then
+  // DIRECT_EPI, HALO and NTG at 0 (absent from the _m8 kernel).
   const std::uint32_t sgs = detail::matrix_m8_subgroup(target_);
   std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
   constants.push_back(tm);
@@ -141,8 +141,8 @@ std::expected<void, Refusal> Lowerer::conv_matrix_m8(std::size_t index, const Ke
   emit(index, std::string(detail::kMatrixM8Shader), std::move(constants),
        {x->binding, w, b, *slope, *residual, y->binding}, {},
        {static_cast<std::uint32_t>((pixels + bm - 1) / bm), 1, x->desc.n});
-  // Toujours exigé, même s'il égale subgroupSize : sans lui, un pilote Intel choisit SIMD8, 16 ou 32 shader
-  // par shader, et la tuile se répartirait sur un autre nombre d'invocations que celui que SGS suppose.
+  // Always required, even if it equals subgroupSize: without it, an Intel driver picks SIMD8, 16 or 32 shader
+  // by shader, and the tile would be spread over a different number of invocations than the one SGS assumes.
   program_.dispatches.back().subgroup = sgs;
   return {};
 }

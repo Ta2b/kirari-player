@@ -1,5 +1,5 @@
-// Ce que l'autotuner trouve sans rien chronométrer (tune/autotune.h) : son cache texte, les rangs d'une
-// table pré-réglée et le candidat par défaut, chacun vérifié contre le noyau direct avant d'être repris.
+// What the autotuner finds without timing anything (tune/autotune.h): its text cache, the ranks of a preset
+// table and the default candidate, each checked against the direct kernel before being reused.
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -20,7 +20,7 @@ namespace kirari::gpu::vk::net {
 
 namespace {
 
-// Les colonnes d'une ligne séparées par des tabulations.
+// The columns of a line, separated by tabs.
 std::vector<std::string_view> columns(std::string_view line) {
   std::vector<std::string_view> out;
   for (std::size_t from = 0;;) {
@@ -39,11 +39,11 @@ void Autotuner::read_cache(std::map<std::string, Remembered>& into) const {
   std::string line;
   while (std::getline(in, line)) {
     const std::vector<std::string_view> cells = columns(line);
-    if (cells.size() < 3) continue;  // ligne abîmée : ignorée, elle se remesurera
+    if (cells.size() < 3) continue;  // damaged line: ignored, it will be measured again
     auto tuning = tuning_of(cells[2]);
     if (!tuning) continue;
-    // Quatrième colonne, la version du pilote ; absente des caches plus anciens : revérifiée. Cinquième et
-    // sixième, l'abaissement et les rangs d'une couche mesurée ; absents d'un cache plus ancien.
+    // Fourth column, the driver version; missing from older caches: checked again. Fifth and sixth, the
+    // lowering and the ranks of a measured layer; missing from an older cache.
     Remembered entry{.choice = {.variant = std::string(cells[1]), .tuning = std::move(*tuning)},
                      .driver = cells.size() > 3 ? std::string(cells[3]) : std::string()};
     if (cells.size() > 5) {
@@ -60,11 +60,10 @@ void Autotuner::read_cache(std::map<std::string, Remembered>& into) const {
 
 std::expected<void, Refusal> Autotuner::save() const {
   if (cache_file_.empty()) return {};
-  // Des choix tranchés pendant ou après une perte de l'appareil (mesures refusées) ne se gardent pas.
+  // Choices decided during or after a device loss (refused measurements) are not kept.
   if (context_.lost()) return {};
-  // Par write_file : nom de travail propre à cet écrivain, puis renommage.
-  // Les mesures qu'un autre processus (le lecteur, un export) a écrites depuis la lecture sont
-  // gardées : les nôtres priment, les siennes s'ajoutent.
+  // Through write_file: a work name specific to this writer, then rename. The measurements that another
+  // process (the player, an export) wrote since the read are kept: ours take precedence, theirs are added.
   std::map<std::string, Remembered> merged = cache_;
   read_cache(merged);
   std::ostringstream text;
@@ -77,7 +76,7 @@ std::expected<void, Refusal> Autotuner::save() const {
   return write_file(cache_file_, std::as_bytes(std::span(bytes)));
 }
 
-// --- Choix repris sans mesure ---
+// --- Choices reused without measurement ---
 
 std::optional<KernelChoice> Autotuner::from_cache(const lower::Graph& graph, std::size_t node,
                                                   const std::string& key,
@@ -86,10 +85,9 @@ std::optional<KernelChoice> Autotuner::from_cache(const lower::Graph& graph, std
   if (found == cache_.end() || !std::ranges::contains(candidates, found->second.choice)) return std::nullopt;
   Remembered& entry = found->second;
   if (entry.driver != profile_.driver_build) {
-    // Tranché sous une autre version du pilote : sa sortie, pas son temps, se revérifie. Un choix à
-    // précision réduite ne vaut que par son gain de temps (kPrecisionTie), que rien ne garantit sous un autre
-    // pilote (A45-01) : il ne se reprend pas. Un choix qui ne s'exécute plus (pilote changé, limite
-    // dépassée) est discordant.
+    // Decided under another driver version: its output, not its time, is checked again. A reduced precision
+    // choice is only worth its time gain (kPrecisionTie), which nothing guarantees under another driver: it
+    // is not reused. A choice that no longer runs (driver changed, limit exceeded) mismatches.
     if (low_precision(entry.choice)) return std::nullopt;
     const auto same = options_.verify ? agrees_with_direct(graph, node, entry.choice, candidates) : true;
     if (!same || !*same) {
@@ -124,7 +122,7 @@ std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std
 
 namespace {
 
-// Les canaux d'entrée d'un groupe d'une Conv (0 : pas une Conv), et si elle est 1 × 1.
+// The input channels of a group of a Conv (0: not a Conv), and whether it is 1 × 1.
 std::pair<std::uint32_t, bool> conv_input(const lower::Graph& graph, std::size_t node) {
   const lower::Node& n = graph.nodes[node];
   const auto* conv = std::get_if<lower::ConvAttrs>(&n.attrs);
@@ -137,8 +135,8 @@ std::pair<std::uint32_t, bool> conv_input(const lower::Graph& graph, std::size_t
   return {channels, pointwise};
 }
 
-// Les canaux de sortie d'une Conv avant un DepthToSpace fondu (dernière couche de SPAN et d'ArtCNN), ceux de
-// la sortie sinon.
+// The output channels of a Conv before a fused DepthToSpace (last layer of SPAN and ArtCNN), those of the
+// output otherwise.
 std::uint32_t conv_outputs(const lower::Graph& graph, std::size_t node) {
   const lower::Node& n = graph.nodes[node];
   const lower::Dims& out = graph.tensors[n.outputs[0]].dims;
@@ -152,7 +150,7 @@ std::uint32_t conv_outputs(const lower::Graph& graph, std::size_t node) {
 }  // namespace
 
 std::uint32_t Autotuner::input_channels(const lower::Graph& graph, std::size_t node) {
-  // Une 1 × 1 ne compte pas ses canaux : un pixel par invocation y reste devant pour le direct
+  // A 1 × 1 does not count its channels: one pixel per invocation stays first there for the direct kernel
   // (tune/deduced.cpp).
   const auto [channels, pointwise] = conv_input(graph, node);
   return pointwise ? 0 : channels;
@@ -172,7 +170,7 @@ std::uint32_t Autotuner::conv_stride(const lower::Graph& graph, std::size_t node
 KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t node,
                                        std::span<const KernelChoice> candidates) {
   ++defaulted_;
-  // Les pixels de sortie de la couche : la règle sans matrices et cN_wino à 64 canaux sur une petite grille
+  // The output pixels of the layer: the rule without matrices and cN_wino at 64 channels on a small grid
   // (tune/deduced.h).
   const lower::Dims& out = graph.tensors[graph.nodes[node].outputs[0]].dims;
   const std::uint64_t pixels =
@@ -182,8 +180,8 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
       deduced_choice(profile_.target, candidates, pixels, channels, conv_outputs(graph, node),
                      pointwise_channels(graph, node), conv_stride(graph, node));
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
-  // Ce qu'un essai de l'abaissement prend à sa place d'abord (tune/deduced.h), puis le choix déduit. Sans
-  // noyau direct, rien pour le vérifier : le premier, que la porte de bout en bout juge ensuite.
+  // What a lowering trial takes first in its place (tune/deduced.h), then the deduced choice. Without a
+  // direct kernel, nothing to check it: the first, which the end-to-end gate then judges.
   const Target tried = trial_target();
   const KernelChoice& trial = trial_choice(tried, deduced, candidates, pixels);
   const std::size_t tries = &trial == &deduced ? 1 : 2;

@@ -9,8 +9,8 @@ namespace kirari::gpu::vk::net::detail {
 
 namespace {
 
-// La variante float d'un candidat fp16 empaqueté dont le réglage n'existe qu'en fp16 ; vide sinon. Les
-// réglages à deux valeurs (quads, groupe) ont déjà leur jumeau dans candidates().
+// The float variant of a packed fp16 candidate whose setting only exists in fp16; empty otherwise. The
+// two-valued settings (quads, group) already have their twin in candidates().
 std::string_view float_twin(const KernelChoice& c) {
   if (c.variant == "direct_f16p" && c.tuning.size() > 2) return "direct";
   if (c.variant == "winograd_f16p" && c.tuning.size() == 4) return "winograd";

@@ -1,6 +1,5 @@
-// Noyaux de la chaîne sur tenseurs : enregistrements mis en cache, file, rééchantillonnage,
-// recadrage RIFE, warp et mélange. Les images décodées sont dans io/frames.cpp, le ring
-// dans io/ring.cpp.
+// Chain kernels on tensors: cached recordings, queue, resampling, RIFE cropping, warp and blend. The decoded
+// frames are in io/frames.cpp, the ring in io/ring.cpp.
 #include "gpu/vulkan/backend/io/kernel_ops.h"
 
 #include <algorithm>
@@ -26,13 +25,12 @@ std::uint64_t handle_bits(VkBuffer buffer) {
 }
 
 std::unexpected<Refusal> contract_refusal(Refusal refusal) {
-  // Le socle refuse une taille ou une disposition par InputMismatch ; le contrat de KernelOps
-  // les nomme ShapeInvalid.
+  // The base refuses a size or a layout with InputMismatch; the KernelOps contract names them ShapeInvalid.
   if (refusal.code == RefusalCode::InputMismatch) refusal.code = RefusalCode::ShapeInvalid;
   return std::unexpected(std::move(refusal));
 }
 
-// Le plus de plans qu'un tenseur des noyaux porte.
+// The most planes a kernel tensor carries.
 constexpr std::int64_t kMaxTensorPlanes = 256;
 
 std::expected<TensorView, Refusal> tensor_view(const Tensor& t, std::uint32_t planes, std::string_view what) {
@@ -74,7 +72,7 @@ using detail::tensor_view;
 
 namespace {
 
-// Les noms du backend CUDA pour ses deux filtres, pour que les profils se comparent.
+// The CUDA backend's names for its two filters, so that the profiles compare.
 std::string_view resample_stage(kernels::Filter filter) {
   switch (filter) {
     case kernels::Filter::Spline36:
@@ -89,7 +87,7 @@ std::string_view resample_stage(kernels::Filter filter) {
 
 }  // namespace
 
-// --- Vie de l'objet et soumission ---
+// --- Object lifetime and submission ---
 
 VulkanKernelOps::VulkanKernelOps(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines,
                                  BackendQueue& queue)
@@ -111,7 +109,7 @@ VulkanKernelOps::Cached* VulkanKernelOps::cached(const OpKey& key) {
 void VulkanKernelOps::forget_destroyed() {
   retired_.collect();
   if (!destroyed_.advance()) return;
-  // Un mot de clé égal par hasard à une poignée détruite ne coûte qu'un nouvel enregistrement.
+  // A key word equal by chance to a destroyed handle only costs a new recording.
   std::erase_if(recordings_, [&](Cached& cached) {
     const std::span<const std::uint64_t> words(cached.key.words.data(),
                                                std::min(cached.key.size, cached.key.words.size()));
@@ -122,9 +120,8 @@ void VulkanKernelOps::forget_destroyed() {
 }
 
 VulkanKernelOps::~VulkanKernelOps() {
-  // Le fil d'envoi finit ses copies (le lot en attend peut-être une) et s'arrête ; puis tout ce
-  // que la file a reçu s'achève avant de rendre images, vues et tampons ; un GPU bloqué les
-  // garde.
+  // The upload thread finishes its copies (the batch may be waiting for one) and stops; then everything the
+  // queue has received completes before returning images, views and buffers; a stuck GPU keeps them.
   if (upload_thread_.joinable()) {
     upload_thread_.request_stop();
     upload_thread_.join();
@@ -135,9 +132,9 @@ VulkanKernelOps::~VulkanKernelOps() {
   for (const RingView& v : ring_views_) destroy_view(v.view);
 }
 
-// C45-03 : une vue détruite entre au journal des destructions avant de partir, comme un tampon ou une image :
-// le pilote en rend volontiers la poignée à la vue suivante, et un enregistrement clé sur l'ancienne (ring,
-// plans d'une image décodée) serait rejoué vers un objet détruit.
+// A destroyed view goes into the destruction log before leaving, like a buffer or an image: the driver
+// readily gives its handle to the next view, and a recording keyed on the old one (ring, planes of a decoded
+// frame) would be replayed towards a destroyed object.
 void VulkanKernelOps::destroy_view(VkImageView view) {
   context_.destroyed().note(handle_word(view));
   context_.fn().vkDestroyImageView(context_.device(), view, nullptr);
@@ -146,8 +143,8 @@ void VulkanKernelOps::destroy_view(VkImageView view) {
 std::expected<void, Refusal> VulkanKernelOps::submit(std::string_view stage, Recording& recording,
                                                      std::span<const TimelinePoint> waits,
                                                      std::span<const TimelinePoint> signals) {
-  // Mesurée, l'étape part avec son estampille de fin : le lot que ses signaux font partir attend qu'elle
-  // y soit (sinon elle attendrait la soumission suivante, et l'étape compterait l'intervalle).
+  // When measured, the stage leaves with its end timestamp: the batch that its signals send waits for it to
+  // be there (otherwise it would wait for the next submission, and the stage would count the interval).
   {
     const StageClock::Scope timed(clock_.get(), stage);
     if (auto ok = queue_.submit(recording, waits, signals, clock_ == nullptr); !ok) return ok;
@@ -170,7 +167,7 @@ void VulkanKernelOps::reclaim() {
   });
 }
 
-// --- Rééchantillonnage et recadrage ---
+// --- Resampling and cropping ---
 
 std::expected<void, Refusal> VulkanKernelOps::resample(const Tensor& in, kernels::Filter filter,
                                                        const Tensor& out) {
@@ -212,7 +209,7 @@ std::expected<void, Refusal> VulkanKernelOps::rife_crop(const Tensor& padded, co
   return submit("recadrage de RIFE", **rec);
 }
 
-// --- Warp et mélange ---
+// --- Warp and blend ---
 
 std::expected<void, Refusal> VulkanKernelOps::warp_blend(const Tensor& a, const Tensor& b,
                                                          const Motion& motion, float t, const Tensor& out) {

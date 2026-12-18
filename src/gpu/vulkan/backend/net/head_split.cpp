@@ -40,10 +40,10 @@ std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool 
       w->f.size() != lower::element_count(w->dims))
     return refuse(RefusalCode::GraphInvalid, "tête coupée : Conv sans groupes aux poids constants attendue");
 
-  // Les poids des canaux gardés, dans l'ordre [sortie][entrée][kh][kw].
+  // The weights of the kept channels, in the order [output][input][kh][kw].
   const std::int64_t begin = fixed ? 0 : channels;
   const std::int64_t kept = fixed ? channels : total - channels;
-  // Les canaux de bourrage, à poids nuls : l'appelant les écrit à zéro.
+  // The padding channels, with zero weights: the caller writes them as zero.
   const std::int64_t width = padded && !fixed ? lower::align_up(kept, 16) : kept;
   const auto taps = static_cast<std::size_t>(w->dims[2] * w->dims[3]);
   lower::Tensor sliced = graph.tensors[conv.inputs[kConvW]];
@@ -64,7 +64,7 @@ std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool 
 
   const lower::TensorId y = graph.nodes[n].outputs[0];
   if (fixed) {
-    // La Conv seule, sans biais : le biais, le résiduel et l'activation restent à la suite.
+    // The Conv alone, without bias: the bias, the residual and the activation stay after it.
     lower::Node head = std::move(graph.nodes[n]);
     head.inputs.resize(kConvB);
     graph.nodes = {std::move(head)};
@@ -98,8 +98,8 @@ struct HeadNodes {
   std::size_t act = 0;
 };
 
-// La Conv que read_head prend : 3 × 3, pas 2, marge 1, sans groupes ni dilatation, poids et biais
-// constants, sur les in canaux de l'entrée x.
+// The Conv that read_head takes: 3 × 3, stride 2, padding 1, without groups or dilation, constant weights and
+// bias, on the in channels of input x.
 bool head_conv(const lower::Graph& graph, const lower::Node& conv, lower::TensorId x, std::int64_t in) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&conv.attrs);
   if (conv.op != lower::OpKind::Conv || attrs == nullptr || conv.inputs[lower::kConvX] != x) return false;
@@ -115,8 +115,8 @@ bool head_conv(const lower::Graph& graph, const lower::Node& conv, lower::Tensor
   return b != nullptr && b->f.size() == static_cast<std::size_t>(w->dims[0]);
 }
 
-// La ConvTranspose qui écrit la seule sortie du graphe, telle que read_tail la prend : 4 × 4, pas 2, marge 1,
-// sans groupes ni dilatation, poids et biais constants.
+// The ConvTranspose that writes the graph's only output, as read_tail takes it: 4 × 4, stride 2, padding 1,
+// without groups or dilation, constant weights and bias.
 std::expected<std::size_t, Refusal> find_tail(const lower::Graph& graph) {
   if (graph.outputs.size() != 1)
     return refuse(RefusalCode::GraphInvalid, "queue de RIFE : une sortie attendue");
@@ -195,7 +195,7 @@ std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int chann
   if (channels <= 0 || channels >= total)
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("sortie coupée : {} canaux sur {}", channels, total));
-  // Poids [entrée][sortie][kh][kw] : les channels premières sorties de chaque entrée.
+  // Weights [input][output][kh][kw]: the first channels outputs of each input.
   const auto taps = static_cast<std::size_t>(w->dims[2] * w->dims[3]);
   lower::Tensor weights = graph.tensors[writer->inputs[lower::kConvW]];
   weights.name += "/coupe";
@@ -268,7 +268,7 @@ std::expected<void, Refusal> output_by_phase(lower::Graph& graph, int group) {
                   std::format("sortie par phases : {} canaux en groupes de {}", total, group));
   const std::int64_t wide = std::int64_t{4} * group;
   constexpr std::int64_t kTaps = 16;
-  // Copies : add_tensor agrandit graph.tensors, les références ne tiendraient pas.
+  // Copies: add_tensor grows graph.tensors, references would not hold.
   lower::Tensor weights = graph.tensors[w_id];
   lower::Tensor bias = graph.tensors[b_id];
   weights.name += "/phases";

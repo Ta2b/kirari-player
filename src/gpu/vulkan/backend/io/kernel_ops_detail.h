@@ -1,4 +1,4 @@
-// Outils internes des noyaux de la chaîne (io/kernel_ops.cpp, io/frames.cpp, io/ring.cpp).
+// Internal tools of the chain kernels (io/kernel_ops.cpp, io/frames.cpp, io/ring.cpp).
 #pragma once
 
 #include <algorithm>
@@ -22,8 +22,7 @@ namespace kirari::gpu::vk {
 
 namespace detail {
 
-// Handle Vulkan non dispatchable vers un entier et retour : un pointeur en 64 bits, un entier
-// de 64 bits ailleurs.
+// Non-dispatchable Vulkan handle to an integer and back: a pointer on 64 bits, a 64-bit integer elsewhere.
 template <class Handle>
 Handle from_bits(std::uint64_t bits) {
   if constexpr (std::is_pointer_v<Handle>) {
@@ -40,33 +39,32 @@ std::uint64_t to_bits(Handle handle) {
 
 VkBuffer to_buffer(std::uintptr_t handle);
 std::uint64_t handle_bits(VkBuffer buffer);
-// Un refus du socle dans le vocabulaire de KernelOps (InputMismatch devient ShapeInvalid).
+// A refusal of the base in the vocabulary of KernelOps (InputMismatch becomes ShapeInvalid).
 std::unexpected<Refusal> contract_refusal(Refusal refusal);
-// Tenseur 1 × planes × h × w (planes 0 : quelconque) vu par les noyaux du socle.
+// 1 × planes × h × w tensor (planes 0: any) as the base's kernels see it.
 std::expected<TensorView, Refusal> tensor_view(const Tensor& t, std::uint32_t planes, std::string_view what);
 void add_view(OpKey& key, const TensorView& v);
 
-// Format et couleur d'une image décodée dans le vocabulaire des noyaux. Refus FormatUnsupported :
-// format RGB, matrice RGB.
+// Format and colour of a decoded frame in the kernels' vocabulary. Refusal FormatUnsupported: RGB format, RGB
+// matrix.
 std::expected<kernels::Format, Refusal> kernel_format(PixelFormat format);
 std::expected<ColorSpec, Refusal> color_spec(const ColorInfo& color);
 VkImage to_image(std::uintptr_t handle);
 VkSemaphore to_semaphore(std::uintptr_t handle);
 std::uint64_t image_bits(VkImage image);
 
-// Un plan d'une image YUV : texels, lignes, octets par texel, et sa place dans la disposition
-// serrée du tampon.
+// One plane of a YUV image: texels, lines, bytes per texel, and its place in the buffer's tight layout.
 struct PlaneCopy {
   std::uint32_t width = 0;
   std::uint32_t height = 0;
   std::uint32_t texel = 0;
   PlaneLayout dst;
 };
-// Deux plans (chroma entrelacée) ou trois.
+// Two planes (interleaved chroma) or three.
 std::uint32_t plane_copies(const YuvView& v, std::array<PlaneCopy, 3>& out);
 
-// La VkImage multiplan de FFmpeg d'un format entrelacé, et le format de chacun de ses deux plans
-// vus séparément (planes.glsl) ; nul pour un format planaire.
+// FFmpeg's multiplane VkImage of an interleaved format, and the format of each of its two planes seen
+// separately (planes.glsl); null for a planar format.
 struct PlaneFormats {
   VkFormat image = VK_FORMAT_UNDEFINED;
   VkFormat luma = VK_FORMAT_UNDEFINED;
@@ -74,8 +72,8 @@ struct PlaneFormats {
 };
 const PlaneFormats* plane_formats(kernels::Format format);
 
-// Ferme les accès Vulkan ouverts par begin_vulkan_access : release_all après la soumission,
-// ou, à la destruction, sans soumission (une erreur entre l'ouverture et vkQueueSubmit).
+// Closes the Vulkan accesses opened by begin_vulkan_access: release_all after the submission, or, at
+// destruction, without submission (an error between the opening and vkQueueSubmit).
 class AccessGuard {
  public:
   AccessGuard() = default;
@@ -90,7 +88,7 @@ class AccessGuard {
     states_[count_] = state;
     ++count_;
   }
-  // La responsabilité passe à un autre garde (submit_frames).
+  // Responsibility passes to another guard (submit_frames).
   void dismiss() { count_ = 0; }
   void release_all(const VulkanImageState& after, bool submitted) {
     for (std::size_t k = 0; k < count_; ++k)
@@ -116,15 +114,15 @@ std::expected<Recording*, Refusal> VulkanKernelOps::recording(const OpKey& key, 
     found->used = uses_;
     return found->recording.get();
   }
-  // Le premier pool : assez pour les dix splats d'un instant déformé après SPAN (deux dispatchs
-  // chacun) ; un enregistrement plus grand en ouvre d'autres.
+  // The first pool: enough for the ten splats of an instant warped after SPAN (two dispatches each); a larger
+  // recording opens others.
   auto recorder = Recorder::begin(context_, memory_, {.sets = 32, .buffers = 128, .images = 4});
   if (!recorder) return std::unexpected(recorder.error());
   if (auto ok = body(*recorder); !ok) return detail::contract_refusal(ok.error());
   auto made = recorder->finish();
   if (!made) return std::unexpected(made.error());
   if (recordings_.size() >= kMaxRecordings) {
-    // Le plus ancien part, libéré à la fin de sa dernière exécution, sans attente hôte.
+    // The oldest goes, freed at the end of its last run, without a host wait.
     const auto oldest = std::ranges::min_element(recordings_, {}, &Cached::used);
     retired_.retire(std::move(oldest->recording));
     recordings_.erase(oldest);
@@ -137,7 +135,7 @@ template <class Body>
 std::expected<Recording*, Refusal> VulkanKernelOps::recording_with(OpKey key,
                                                                    std::span<const std::uint32_t> parameters,
                                                                    Body&& body) {
-  key.add(0);  // le numéro de l'enregistrement parmi kParameterSlots, en dernier mot
+  key.add(0);  // the number of the recording among kParameterSlots, as the last word
   if (!key.valid())
     return std::unexpected(Refusal{RefusalCode::InputMismatch, "clé d'enregistrement trop longue"});
   forget_destroyed();
@@ -172,7 +170,7 @@ std::expected<Recording*, Refusal> VulkanKernelOps::recording_with(OpKey key,
     return made;
   }
   if (chosen == nullptr) {
-    // Les kParameterSlots exécutions précédentes sont encore en file : la plus ancienne d'abord.
+    // The kParameterSlots previous runs are still queued: the oldest first.
     chosen = oldest;
     if (auto ok = context_.wait_on_host(chosen->recording->last_run()); !ok)
       return std::unexpected(ok.error());

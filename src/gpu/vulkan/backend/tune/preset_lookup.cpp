@@ -1,5 +1,5 @@
-// Recherche dans les tables pré-réglées (tune/presets.h) : la table de la famille, celle de la voisine, les
-// tables périmées écartées, et les rangs d'une signature parmi les candidats.
+// Lookup in the preset tables (tune/presets.h): the family's table, the neighbour's, the stale tables set
+// aside, and the ranks of a signature among the candidates.
 #include <algorithm>
 #include <charconv>
 #include <format>
@@ -44,8 +44,8 @@ std::optional<GpuFamily> neighbour_family(GpuFamily family) {
 
 namespace {
 
-// La table d'une famille pour ce pilote, une table liée au pilote avant une table valable pour tous ; les
-// tables d'une autre version sont dites dans `ignored`.
+// The table of a family for this driver, a table tied to the driver before a table valid for all; the tables
+// of another version are reported in `ignored`.
 const PresetTable* table_for(std::span<const PresetTable> tables, GpuFamily family, DriverKind driver,
                              std::string_view candidates, std::uint32_t lowering,
                              std::vector<std::string>& ignored) {
@@ -104,7 +104,7 @@ std::vector<KernelChoice> ranked_choices(const PresetTable& table, std::uint64_t
   return out;
 }
 
-// --- Rangs de la voisine ---
+// --- Neighbour's ranks ---
 
 bool matrix_variant(const KernelChoice& choice) {
   return choice.variant.starts_with("coopmat") || cn_wino_choice(choice);
@@ -119,8 +119,8 @@ std::vector<KernelChoice> short_list(std::span<const KernelChoice> ranks,
   std::vector<KernelChoice> out(ranks.begin(), ranks.end());
   const auto direct = std::ranges::find(candidates, std::string_view("direct"), &KernelChoice::variant);
   if (direct != candidates.end() && !std::ranges::contains(out, *direct)) out.insert(out.begin(), *direct);
-  // Le premier candidat matriciel est celui que le défaut prendrait (Target::matrix_first) : une voisine
-  // relevée sans matrices ne le retire pas de la mesure.
+  // The first matrix candidate is the one the default would take (Target::matrix_first): a neighbour recorded
+  // without matrices does not remove it from the measurement.
   if (drops_matrices(ranks, candidates)) out.push_back(*std::ranges::find_if(candidates, matrix_variant));
   return out;
 }

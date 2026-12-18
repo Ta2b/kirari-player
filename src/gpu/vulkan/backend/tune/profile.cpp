@@ -12,7 +12,7 @@
 namespace kirari::gpu::vk::net {
 namespace {
 
-// Les médianes de plusieurs catégories ne s'additionnent pas à la médiane du total.
+// The medians of several categories do not add up to the median of the total.
 template <class Row>
 void distribute(std::vector<Row>& rows) {
   double sum = 0.0;
@@ -27,7 +27,7 @@ ProfileReport summarize_profile(std::span<const Dispatch> dispatches, std::span<
   ProfileReport report;
   report.runs = runs.size();
   if (runs.empty()) return report;
-  // Par shader : une somme par exécution, puis la médiane des sommes.
+  // Per shader: one sum per run, then the median of the sums.
   std::map<std::string, std::vector<double>> sums;
   std::map<std::string, std::uint32_t> counts;
   for (const Dispatch& d : dispatches) ++counts[d.shader];
@@ -70,7 +70,7 @@ std::vector<NodeTime> summarize_nodes(const lower::Graph& graph, std::span<const
                                       std::span<const ProfileRun> runs) {
   std::vector<NodeTime> nodes;
   if (runs.empty()) return nodes;
-  // Les nœuds dans l'ordre de leur premier dispatch ; slot[k] : la ligne du dispatch k.
+  // The nodes in the order of their first dispatch; slot[k]: the row of dispatch k.
   std::map<std::uint32_t, std::size_t> row_of;
   std::vector<std::size_t> slot(dispatches.size());
   for (std::size_t k = 0; k < dispatches.size(); ++k) {

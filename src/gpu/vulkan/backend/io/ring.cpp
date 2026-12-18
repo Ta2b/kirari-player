@@ -1,8 +1,8 @@
-// Écriture d'un slot du ring (core/ring.h) : la VkImage du slot, sur le VkDevice partagé avec
-// render, en VK_IMAGE_LAYOUT_GENERAL (kRingLayout), écrite par ring_store.comp entre l'attente
-// de la valeur de libération et le signal de ready_value sur le sémaphore timeline du slot. Une
-// vue par slot et par génération ; la première écriture d'une génération plus récente retire
-// les vues des anciennes, détruites une fois leurs écritures achevées côté GPU.
+// Writing a ring slot (core/ring.h): the slot's VkImage, on the VkDevice shared with render, in
+// VK_IMAGE_LAYOUT_GENERAL (kRingLayout), written by ring_store.comp between the wait for the release value
+// and the signal of ready_value on the slot's timeline semaphore. One view per slot and per generation; the
+// first write of a newer generation removes the views of the old ones, destroyed once their writes have
+// completed on the GPU side.
 #include <format>
 
 #include "gpu/vulkan/backend/io/kernel_ops.h"

@@ -1,8 +1,7 @@
-// Réglages et candidats de la variante coopmat d'une Conv float16 (net_conv_coopmat.glsl, tuiles de
-// 16 × 16 × 16) : tuning {tm, sous-groupes, B partagée, épilogue en registres, halo, tuiles de canaux par
-// groupe, tranches de K, poids par tuiles}, les absents à 0 (une tranche de K). L'éligibilité du nœud et
-// l'émission restent dans net/lower_conv.cpp ; ici, ce qui ne dépend que des formes et de l'appareil.
-// Interne à l'abaissement.
+// Settings and candidates of the coopmat variant of a float16 Conv (net_conv_coopmat.glsl, 16 × 16 × 16
+// tiles): tuning {tm, subgroups, shared B, register epilogue, halo, channel tiles per group, K slices,
+// weights by tiles}, the absent ones at 0 (one K slice). The node's eligibility and the emission stay in
+// net/lower_conv.cpp; here, what only depends on the shapes and the device. Internal to the lowering.
 #pragma once
 
 #include <cstdint>
@@ -19,84 +18,84 @@ namespace kirari::gpu::vk::net::detail {
 
 inline constexpr std::string_view kMatrix = "coopmat";
 inline constexpr std::string_view kMatrixAcc16 = "coopmat_acc16";  // sommes en float16
-inline constexpr std::uint32_t kMatrixMaxSplit = 8;                // tranches de K au plus
-// Découpe de K proposée jusque-là : au-delà, la grille remplit l'appareil sans elle.
+inline constexpr std::uint32_t kMatrixMaxSplit = 8;                // K slices at most
+// K split offered up to here: beyond that, the grid fills the device without it.
 inline constexpr std::uint64_t kMatrixSplitMaxPixels = 256ULL * 256ULL;
-// Sous-groupes qu'un dispatch doit lancer pour occuper une carte : 768, comme les 192 blocs de 4 warps du
-// natif sur la même couche, environ 13 par SM d'une RTX 4070 Ti (60 SM). Déduit, non mesuré : le bloc 0 de
-// RIFE 4.25 (192 canaux à 34 × 60) n'en lance que 128 au premier réglage, et y passe 0,10 à 0,27 ms par
-// couche contre 0,018 ms en natif (profil par dispatch, RTX 4070 Ti) ; les 64 canaux à
-// 136 × 240 de son bloc 3 en lancent 1 020 et gardent leur réglage.
+// Subgroups that a dispatch must launch to occupy a card: 768, like the 192 blocks of 4 warps of the native
+// kernel on the same layer, about 13 per SM of an RTX 4070 Ti (60 SMs). Deduced, not measured: block 0 of
+// RIFE 4.25 (192 channels at 34 × 60) only launches 128 at the first setting, and spends 0.10 to 0.27 ms per
+// layer there against 0.018 ms natively (per-dispatch profile, RTX 4070 Ti); the 64 channels at 136 × 240 of
+// its block 3 launch 1,020 and keep their setting.
 inline constexpr std::uint64_t kMatrixFillSubgroups = 768;
 
 struct MatrixTuning {
   std::uint32_t tm = 0;
   std::uint32_t subgroups = 0;
-  std::uint32_t shared_b = 0;  // 1 : B de l'étape en mémoire partagée
-  std::uint32_t direct = 0;    // 1 : épilogue en registres (DIRECT_EPI)
-  std::uint32_t halo = 0;      // 1 : tuiles 2D avec halo
-  std::uint32_t ntg = 0;       // tuiles de 16 canaux de sortie par groupe, 0 : toutes
-  std::uint32_t split = 1;     // tranches de K (SPLIT), 1 : aucune
-  std::uint32_t tiled_b = 0;   // 1 : poids par tuiles de 16 × 16 (matrix_weights_tiled, modules « _tb »)
+  std::uint32_t shared_b = 0;  // 1: B of the step in shared memory
+  std::uint32_t direct = 0;    // 1: register epilogue (DIRECT_EPI)
+  std::uint32_t halo = 0;      // 1: 2D tiles with halo
+  std::uint32_t ntg = 0;       // tiles of 16 output channels per group, 0: all
+  std::uint32_t split = 1;     // K slices (SPLIT), 1: none
+  std::uint32_t tiled_b = 0;   // 1: weights by 16 × 16 tiles (matrix_weights_tiled, "_tb" modules)
 };
 MatrixTuning matrix_tuning(const KernelChoice& choice);
 
-// Ce que les candidats lisent d'une Conv que la variante sait calculer.
+// What the candidates read of a Conv that the variant can compute.
 struct MatrixShape {
-  lower::Dims result;            // forme calculée, avant le DepthToSpace fondu
-  std::uint32_t cinp = 16;       // canaux d'entrée rangés en Nhwc16, multiple de 16
-  std::optional<Window> window;  // absente : ni halo ni découpe de K
-  bool direct_epilogue = false;  // l'épilogue en registres convient (direct_epilogue_eligible)
+  lower::Dims result;            // computed shape, before the fused DepthToSpace
+  std::uint32_t cinp = 16;       // input channels stored in Nhwc16, multiple of 16
+  std::optional<Window> window;  // absent: neither halo nor K split
+  bool direct_epilogue = false;  // the register epilogue suits (direct_epilogue_eligible)
 };
 
-// Les candidats de la variante, dans l'ordre : sommes en float, B partagée, sommes en float16 ; tuiles à
-// halo ; épilogue en registres ; canaux découpés sur la grille ; les mêmes aux poids par tuiles ; découpe de
-// K. Tous derrière le premier, que l'autotuner seul départage. Avec Target::weights_columns, pas de jumeaux
-// aux poids par tuiles : chaque candidat lit déjà ses poids par tuiles, en colonnes.
-// Le premier est le choix déduit (tune/deduced.h) : sur une petite grille où il ne lance pas
-// kMatrixFillSubgroups sous-groupes, celui qui les lance passe devant (matrix_fill_first).
+// The variant's candidates, in order: float sums, shared B, float16 sums; halo tiles; register epilogue;
+// channels split on the grid; the same with weights by tiles; K split. All behind the first one, which only
+// the autotuner decides between. With Target::weights_columns, no twins with weights by tiles: each candidate
+// already reads its weights by tiles, in columns. The first one is the deduced choice (tune/deduced.h): on a
+// small grid where it does not launch kMatrixFillSubgroups subgroups, the one that launches them goes first
+// (matrix_fill_first).
 void add_matrix_candidates(const Target& target, const MatrixShape& shape, std::vector<KernelChoice>& out);
 
-// Sous-groupes que lance un réglage sans halo : tuiles de pixels × images × groupes de canaux × tranches de
-// K, fois les sous-groupes d'un groupe (la grille de net_conv_coopmat.glsl).
+// Subgroups that a setting without halo launches: pixel tiles × images × channel groups × K slices, times the
+// subgroups of a group (the grid of net_conv_coopmat.glsl).
 std::uint64_t matrix_subgroups_launched(const MatrixShape& shape, const MatrixTuning& t);
 
-// Le candidat en tête quand le premier n'occupe pas la carte : parmi les sommes en float sans halo, le
-// premier qui lance kMatrixFillSubgroups sous-groupes, sans découpe de K d'abord, puis à la découpe la plus
-// courte ; sinon celui qui en lance le plus. Les autres gardent leur ordre.
+// The candidate in front when the first does not occupy the card: among the float sums without halo, the
+// first that launches kMatrixFillSubgroups subgroups, without K split first, then with the shortest split;
+// otherwise the one that launches the most. The others keep their order.
 void matrix_fill_first(const MatrixShape& shape, std::vector<KernelChoice>& matrix);
 
-// Tuiles de 16 canaux de sortie.
+// Tiles of 16 output channels.
 std::uint32_t matrix_tiles(std::uint32_t cout);
-// Canaux d'entrée par étape : le plus grand de 64, 32, 16 qui divise cinp et tient en mémoire partagée.
+// Input channels per step: the largest of 64, 32, 16 that divides cinp and fits in shared memory.
 std::uint32_t matrix_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t tm,
                                    std::uint32_t np, std::uint32_t max_shared);
-// Le pas que les tuiles à halo savent lire : 1 ou 2 dans chaque sens (net_conv_coopmat.glsl, HALO).
+// The stride that halo tiles can read: 1 or 2 in each direction (net_conv_coopmat.glsl, HALO).
 bool matrix_halo_stride(const Window& win);
-// Pixels de la fenêtre d'un groupe à halo de rows lignes de sortie (matrix_halo_pixels).
+// Pixels of the window of a halo group of rows output rows (matrix_halo_pixels).
 std::uint32_t matrix_window_pixels(std::uint32_t rows, const Window& win);
-// Variante à halo : le plus grand de 64, 32, 16 qui divise cinp et dont les deux fenêtres tiennent.
+// Halo variant: the largest of 64, 32, 16 that divides cinp and whose two windows fit.
 std::uint32_t matrix_halo_step_channels(std::uint32_t cinp, std::uint32_t subgroups, std::uint32_t hpix,
                                         std::uint32_t max_shared);
 
-// La découpe de K tient-elle ? Au plus kMatrixMaxSplit tranches, au moins une étape par tranche, sans halo ni
-// épilogue en registres.
+// Does the K split fit? At most kMatrixMaxSplit slices, at least one step per slice, without halo or register
+// epilogue.
 bool matrix_split_fits(const MatrixTuning& t, std::uint32_t steps);
 
-// Constantes de net_conv_reduce après une Conv coopmat découpée : les 30 premières de la Conv, puis celles de
-// la Conv directe (quads, groupe de 256, un pixel, DepthToSpace, sans grille FP8, tranches).
+// Constants of net_conv_reduce after a split coopmat Conv: the first 30 of the Conv, then those of the direct
+// Conv (quads, group of 256, one pixel, DepthToSpace, without FP8 grid, slices).
 std::vector<std::uint32_t> matrix_reduce_constants(std::span<const std::uint32_t> conv,
                                                    const lower::Epilogue& e, std::uint32_t split);
 
-// Le module du noyau : net_conv_coopmat_f16 ou _acc16, « _tb » aux poids par tuiles.
+// The kernel's module: net_conv_coopmat_f16 or _acc16, "_tb" with weights by tiles.
 std::string_view matrix_shader(bool acc16, bool tiled_b);
 
-// La matrice B d'une Conv en float16 (net/weights.h) : en colonnes avec Target::weights_columns, sinon par
-// tuiles (tiled) ou en lignes.
+// The B matrix of a float16 Conv (net/weights.h): in columns with Target::weights_columns, otherwise by tiles
+// (tiled) or in rows.
 std::vector<std::byte> matrix_b_blob(const lower::Tensor& w, std::uint32_t cin_padded,
                                      std::uint32_t cout_padded, bool tiled, const Target& target);
-// B_COLS, la constante qui suit les dernières de coopmat et de cN_wino, ajoutée seulement avec
-// Target::weights_columns : sans l'essai, le programme d'avant reste le même.
+// B_COLS, the constant that follows the last ones of coopmat and cN_wino, added only with
+// Target::weights_columns: without the trial, the earlier program stays the same.
 void add_b_columns(std::vector<std::uint32_t>& constants, const Target& target);
 
 }  // namespace kirari::gpu::vk::net::detail

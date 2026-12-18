@@ -22,19 +22,18 @@ using kernels::kFusedInputPlanes;
 
 constexpr VkDeviceSize kHalf = 2;
 
-// Un indice ou une taille calculés en std::size_t dès les facteurs, jamais un produit d'int élargi après
-// coup.
+// An index or a size computed in std::size_t from the factors on, never an int product widened afterwards.
 constexpr std::size_t as_size(int v) {
   return static_cast<std::size_t>(v);
 }
 
-// Les poussées des trois noyaux, dans l'ordre de leurs blocs GLSL.
+// The push constants of the three kernels, in the order of their GLSL blocks.
 struct EntryPush {
   std::uint32_t height, width, reduce, out_height, out_width;
 };
 struct GluePush {
   std::uint32_t height, width, reduce, out_height, out_width, flows;
-  std::uint32_t pad[2];  // uvec4 aligné sur 16 octets (std430 des push_constant)
+  std::uint32_t pad[2];  // uvec4 aligned on 16 bytes (std430 of the push_constants)
   std::array<std::uint32_t, 4> yh, yw, scale;
 };
 struct FinishPush {
@@ -54,8 +53,8 @@ std::uint32_t u32(int v) {
   return static_cast<std::uint32_t>(v);
 }
 
-// La poussée de la colle du bloc k : X_k, et pour chaque source s < 4 la forme de Y_s et le facteur de son
-// Resize de sortie (une source absente prend ceux de la dernière, liée à sa place, jamais lue).
+// The push constant of the glue of block k: X_k, and for each source s < 4 the shape of Y_s and the factor of
+// its output Resize (an absent source takes those of the last, bound in its place, never read).
 GluePush glue_push(const kernels::RifeFusedPlan& plan, int height, int width, int k) {
   const kernels::FusedDims x = kernels::rife_fused_x(plan, k, height, width);
   GluePush push{};
@@ -76,7 +75,7 @@ GluePush glue_push(const kernels::RifeFusedPlan& plan, int height, int width, in
   return push;
 }
 
-// Un morceau : une entrée et une sortie FP16 de la forme du découpage.
+// A piece: one FP16 input and one FP16 output with the shape of the split.
 Done expect_piece(VulkanEngine& piece, std::string_view what, const lower::Dims& in, const lower::Dims& out) {
   const lower::Graph& g = piece.net().graph();
   if (g.inputs.size() != 1 || g.outputs.size() != 1)
@@ -94,7 +93,7 @@ Done expect_piece(VulkanEngine& piece, std::string_view what, const lower::Dims&
 
 }  // namespace
 
-// --- Clé de l'artefact ---
+// --- Artifact key ---
 
 std::string rife_fused_artifact_key(const RifeFusedKey& key) {
   std::string reduce;
@@ -114,7 +113,7 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
   constexpr std::string_view kPrefix = "rife-fused-vk:";
   if (!text.starts_with(kPrefix)) return std::nullopt;
   text.remove_prefix(kPrefix.size());
-  // Les chemins des artefacts viennent en dernier : ils peuvent porter des « : » (Windows).
+  // The artifact paths come last: they can carry ":" (Windows).
   std::vector<std::string_view> head;
   for (int field = 0; field < 4; ++field) {
     const std::size_t colon = text.find(':');
@@ -150,7 +149,7 @@ std::optional<RifeFusedKey> rife_fused_artifact_key_parse(std::string_view text)
   return key;
 }
 
-// --- Création ---
+// --- Creation ---
 
 std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create(
     VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const RifeFusedKey& key,
@@ -167,11 +166,11 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
     return refuse(RefusalCode::InputMismatch, "RIFE fusionné : queues des blocs sans la fin par matrices");
   const int h = key.height;
   const int w = key.width;
-  // Une image à la fois (fusion3) : un encodeur de l'ancienne découpe, en lot de 2, est refusé.
+  // One image at a time (fusion3): an encoder of the old split, in a batch of 2, is refused.
   if (auto ok = expect_piece(*pieces[0], "encodeur", {1, 3, h, w}, {1, kFusedEncodePlanes / 2, h, w}); !ok)
     return std::unexpected(ok.error());
   std::unique_ptr<RifeFusedEngine> engine(new RifeFusedEngine(context, memory, pipelines));
-  engine->matrix_subgroup_ = matrix_subgroup;  // avant les têtes et la queue, qui en dépendent
+  engine->matrix_subgroup_ = matrix_subgroup;  // before the heads and the tail, which depend on it
   if (auto ok = engine->expect_blocks(key, pieces, heads, tail, block_tails); !ok)
     return std::unexpected(ok.error());
   engine->pieces_ = std::move(pieces);
@@ -199,7 +198,7 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::create
 
 RifeFusedEngine::~RifeFusedEngine() = default;
 
-// Les morceaux des blocs contre le découpage ; les têtes prises au passage (take_head).
+// The pieces of the blocks against the split; the heads taken along the way (take_head).
 Done RifeFusedEngine::expect_blocks(const RifeFusedKey& key,
                                     std::span<const std::unique_ptr<VulkanEngine>> pieces,
                                     std::span<const net::ConvHead> heads,
@@ -216,9 +215,9 @@ Done RifeFusedEngine::expect_blocks(const RifeFusedKey& key,
       if (auto ok = take_head(k, heads[head++]); !ok) return std::unexpected(ok.error());
       in = {1, head_channels_[i], x.height / 2, x.width / 2};
     }
-    // Le dernier bloc s'arrête à F, l'entrée de sa ConvTranspose finale (à moitié de Y), quand la fin la
-    // calcule ; sinon à Y, réduit aux canaux que la fin lit.
-    // Les autres s'arrêtent à Y rangé par phase, ou à F quand leur queue se fait à part (block_tails).
+    // The last block stops at F, the input of its final ConvTranspose (at half of Y), when the end computes
+    // it; otherwise at Y, reduced to the channels that the end reads. The others stop at Y stored by phase,
+    // or at F when their tail is computed separately (block_tails).
     lower::Dims out{1, 4 * kRifeYHalves, y.height / 2, y.width / 2};
     if (k == key.plan.blocks - 1)
       out = tail ? lower::Dims{1, tail->in_channels, y.height / 2, y.width / 2}
@@ -238,12 +237,12 @@ Done RifeFusedEngine::read_layouts(bool tail, bool block_tails) {
     x_hwc_[static_cast<std::size_t>(k)] = g.tensors[g.inputs[0]].layout == lower::Layout::Nhwc16;
     const bool hwc_out = g.tensors[g.outputs[0]].layout == lower::Layout::Nhwc16;
     if (k == plan_.blocks - 1) feature_hwc_ = tail && hwc_out;
-    // La queue d'un bloc par matrices lit F en Nhwc16 (net/build.h, nhwc_output).
+    // The tail of a block through matrices reads F in Nhwc16 (net/build.h, nhwc_output).
     if (k < plan_.blocks - 1 && block_tails && !hwc_out)
       return refuse(RefusalCode::InputMismatch,
                     std::format("RIFE fusionné : F du bloc {} hors de Nhwc16", k));
   }
-  // Seule la fin par matrices lit F en Nhwc16 (net/build.h, nhwc_output).
+  // Only the matrix end reads F in Nhwc16 (net/build.h, nhwc_output).
   if (feature_hwc_ && matrix_subgroup_ == 0)
     return refuse(RefusalCode::InputMismatch, "RIFE fusionné : F en Nhwc16 sans la fin par matrices");
   return {};
@@ -264,7 +263,7 @@ Done RifeFusedEngine::allocate_packed() {
   return {};
 }
 
-// Les poids float16, puis les biais à bias_offset (aligné), dans un tampon de l'appareil.
+// The float16 weights, then the biases at bias_offset (aligned), in a device buffer.
 std::expected<Buffer, Refusal> upload_matrix(VkContext& context, MemoryAllocator& memory,
                                              const RifeMatrixWeights& matrix, VkDeviceSize& bias_offset) {
   const std::span<const std::byte> weights = std::as_bytes(std::span(matrix.weights));
@@ -336,7 +335,7 @@ Done RifeFusedEngine::take_block_tails(std::span<const net::ConvTail> tails) {
   return {};
 }
 
-// F du bloc k (block_tails) : canaux au pas Nhwc16, à la moitié de Y.
+// F of block k (block_tails): channels at Nhwc16 stride, at half of Y.
 BufferView RifeFusedEngine::feature_view(int k) const {
   const kernels::FusedDims y = kernels::rife_fused_y(plan_, k, height_, width_);
   const int channels = kernels::rife_fused_nhwc16_pitch(block_tail_channels_[static_cast<std::size_t>(k)]);
@@ -371,7 +370,7 @@ Done RifeFusedEngine::record_projections() {
 
 std::int64_t RifeFusedEngine::x_elements(int k) const {
   kernels::FusedDims x = kernels::rife_fused_x(plan_, k, height_, width_);
-  if (head_params_[static_cast<std::size_t>(k)])  // la sortie de la tête, Nhwc16 de 16 ou 32 canaux
+  if (head_params_[static_cast<std::size_t>(k)])  // the head's output, Nhwc16 with 16 or 32 channels
     return std::int64_t{head_channels_[static_cast<std::size_t>(k)]} * (x.height / 2) * (x.width / 2);
   if (x_hwc_[static_cast<std::size_t>(k)]) x.channels = kernels::rife_fused_nhwc16_pitch(x.channels);
   return x.elements();
@@ -384,7 +383,7 @@ std::size_t RifeFusedEngine::flow_offset() const {
 }
 
 BufferView RifeFusedEngine::sources_view() const {
-  if (!packed_) return {};  // posé par create(), toujours là
+  if (!packed_) return {};  // set by create(), always there
   return {.buffer = packed_->handle(),
           .offset = 0,
           .size = VkDeviceSize{2} * static_cast<VkDeviceSize>(height_ * width_) * 16U};
@@ -396,12 +395,12 @@ BufferView RifeFusedEngine::y_view(int k) const {
 }
 
 BufferView RifeFusedEngine::scratch(std::size_t offset, std::int64_t elements) const {
-  if (!scratch_) return {};  // posé par create(), toujours là
+  if (!scratch_) return {};  // set by create(), always there
   return {
       .buffer = scratch_->handle(), .offset = offset, .size = static_cast<VkDeviceSize>(elements) * kHalf};
 }
 
-// --- Enregistrement des trois noyaux ---
+// --- Recording of the three kernels ---
 
 Done record_rife_fused_entry(PipelineCache& pipelines, Recorder& recorder, const kernels::RifeFusedPlan& plan,
                              int height, int width, const BufferView& input, const BufferView& encode,
@@ -428,7 +427,7 @@ Done record_rife_fused_glue(PipelineCache& pipelines, Recorder& recorder, const 
     buffers[3 + static_cast<std::size_t>(s)] = y[static_cast<std::size_t>(std::min(s, k - 1))];
   const std::array constants{hwc ? 1U : 0U, push.flows,    push.reduce,  push.scale[0],
                              push.scale[1], push.scale[2], push.scale[3]};
-  // Sorties par groupe de 256 fils (rife_fused_glue.comp) : 16 × 4 réduite, quatre fils par sortie ; 32 × 8.
+  // Outputs per group of 256 threads (rife_fused_glue.comp): 16 × 4 reduced, four threads per output; 32 × 8.
   const bool reduced = push.reduce > 1;
   return detail::run(pipelines, recorder, "rife_fused_glue", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
@@ -455,7 +454,7 @@ std::expected<std::vector<float>, Refusal> rife_glue_conv_params(const net::Conv
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : tête {} → {} hors de la colle fondue", head.in_channels,
                               head.out_channels));
-  // [prise][canal d'entrée][sortie], puis le biais, puis la pente (un vec4).
+  // [tap][input channel][output], then the bias, then the slope (one vec4).
   std::vector<float> out;
   out.reserve(kTaps * ci * co + co + 4);
   for (std::size_t t = 0; t < kTaps; ++t)
@@ -474,11 +473,11 @@ std::expected<std::vector<float>, Refusal> rife_fused_tail_params(const net::Con
       tail.weights.size() != as_size(ci) * as_size(co) * kTaps || tail.bias.size() != as_size(co))
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : queue {} → {} hors de la fin fondue", ci, co));
-  // Classe (ry, rx) du point de pleine résolution : phase (py, px) = (ry >> 1, rx >> 1) de Y, sous-point
-  // (a, b) = (ry & 1, rx & 1) du DepthToSpace, canaux 4c + 2a + b de Y (c de 0 à 4) ; prise (ty, tx) : le
-  // point de F décalé de py - ty, au poids ky = 2·ty + 1 - py (yy = 2·iy - 1 + ky). Par (classe,
-  // prise, paire de canaux de F i, i + 1), trois vec4 : les poids des canaux 0 à 3 de Z pour i,
-  // puis pour i + 1, puis ceux du canal 4 pour i et i + 1 et deux zéros.
+  // Class (ry, rx) of the full-resolution point: phase (py, px) = (ry >> 1, rx >> 1) of Y, sub-point (a, b) =
+  // (ry & 1, rx & 1) of the DepthToSpace, channels 4c + 2a + b of Y (c from 0 to 4); tap (ty, tx): the point
+  // of F shifted by py - ty, at weight ky = 2·ty + 1 - py (yy = 2·iy - 1 + ky). Per (class, tap, pair of
+  // channels of F i, i + 1), three vec4: the weights of channels 0 to 3 of Z for i, then for i + 1, then
+  // those of channel 4 for i and i + 1 and two zeros.
   const auto channel = [](int ry, int rx, int c) { return 4 * c + 2 * (ry & 1) + (rx & 1); };
   std::vector<float> out;
   out.reserve((as_size(ci) * 16 * 4 * 6) + (std::size_t{16} * 8));
@@ -512,7 +511,7 @@ std::uint32_t rife_fused_finish_matrix_subgroup(const net::Target& target) {
 }
 
 std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::ConvTail& tail) {
-  constexpr std::size_t kN = 32;  // deux tuiles de 16 canaux de Y
+  constexpr std::size_t kN = 32;  // two tiles of 16 channels of Y
   const int ci = tail.in_channels;
   const int co = tail.out_channels;
   if (co != kRifeLastYChannels || ci <= 0 || tail.weights.size() != as_size(ci) * as_size(co) * 16 ||
@@ -522,7 +521,7 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::Conv
   const std::size_t cip = (as_size(ci) + 15) / 16 * 16;
   RifeMatrixWeights out;
   out.weights.assign(16 * cip * kN, 0);
-  // Phase (py, px) de Y, prise (ty, tx) : le point de F décalé de py − ty, au poids ky = 2·ty + 1 − py.
+  // Phase (py, px) of Y, tap (ty, tx): the point of F shifted by py − ty, at weight ky = 2·ty + 1 − py.
   for (int phase = 0; phase < 4; ++phase) {
     for (int tap = 0; tap < 4; ++tap) {
       const int ky = 2 * (tap >> 1) + 1 - (phase >> 1);
@@ -537,7 +536,7 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::Conv
       }
     }
   }
-  // Le départ des sommes : 16 lignes identiques de 32 biais (nuls au-delà des canaux de Y).
+  // The start of the sums: 16 identical rows of 32 biases (zero beyond the channels of Y).
   out.bias.assign(16 * kN, 0.0F);
   for (std::size_t r = 0; r < 16; ++r)
     std::ranges::copy(tail.bias, out.bias.begin() + static_cast<std::ptrdiff_t>(r * kN));
@@ -546,7 +545,7 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_tail_matrix(const net::Conv
 
 std::expected<RifeMatrixWeights, Refusal> rife_fused_phase_tail_matrix(const net::ConvTail& tail) {
   constexpr std::size_t kN =
-      std::size_t{4} * kRifeYPhaseGroup;  // les quatre phases du DepthToSpace, 16 colonnes chacune
+      std::size_t{4} * kRifeYPhaseGroup;  // the four phases of the DepthToSpace, 16 columns each
   const int ci = tail.in_channels;
   const int co = tail.out_channels;
   if (co != kernels::kFusedOutChannels || ci <= 0 || tail.weights.size() != as_size(ci) * as_size(co) * 16 ||
@@ -554,11 +553,11 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_phase_tail_matrix(const net
     return refuse(RefusalCode::ShapeInvalid,
                   std::format("RIFE fusionné : queue de bloc {} → {} hors des phases par matrices", ci, co));
   const std::size_t cip = (as_size(ci) + 15) / 16 * 16;
-  // Le canal o = 4c + p de Y à la colonne p · 16 + c.
+  // Channel o = 4c + p of Y at column p · 16 + c.
   const auto column = [](int o) { return as_size(((o & 3) * kRifeYPhaseGroup) + (o >> 2)); };
   RifeMatrixWeights out;
   out.weights.assign(16 * cip * kN, 0);
-  // Phase (py, px) de Y, prise (ty, tx) : le point de F décalé de py − ty, au poids ky = 2·ty + 1 − py.
+  // Phase (py, px) of Y, tap (ty, tx): the point of F shifted by py − ty, at weight ky = 2·ty + 1 − py.
   for (int phase = 0; phase < 4; ++phase) {
     for (int tap = 0; tap < 4; ++tap) {
       const int ky = 2 * (tap >> 1) + 1 - (phase >> 1);
@@ -573,7 +572,7 @@ std::expected<RifeMatrixWeights, Refusal> rife_fused_phase_tail_matrix(const net
       }
     }
   }
-  // Le départ des sommes : 16 lignes identiques des 64 biais (nuls hors des canaux de Y).
+  // The start of the sums: 16 identical rows of the 64 biases (zero outside the channels of Y).
   out.bias.assign(16 * kN, 0.0F);
   for (std::size_t r = 0; r < 16; ++r)
     for (int o = 0; o < co; ++o) out.bias[(r * kN) + column(o)] = tail.bias[as_size(o)];
@@ -598,7 +597,7 @@ RifeMatrixWeights glue_conv_matrix(const net::ConvHead& head, std::size_t padded
 }
 
 std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvHead& head) {
-  constexpr int kK = 32;  // les 28 canaux de X, complétés de poids nuls
+  constexpr int kK = 32;  // the 28 channels of X, padded with zero weights
   const int ci = head.in_channels;
   const int co = head.out_channels;
   if (ci != kernels::rife_fused_block_channels(1) || ci > kK || (co != 16 && co != 32) ||
@@ -615,7 +614,7 @@ Done record_rife_fused_project_matrix(PipelineCache& pipelines, Recorder& record
   const ProjectPush push{u32(f_height), u32(f_width)};
   const std::array buffers{feature, y, weights, bias};
   const std::array constants{u32(channels)};
-  // Une tuile de 16 × 4 points de F et une phase spatiale par groupe de 128 invocations.
+  // One tile of 16 × 4 points of F and one spatial phase per group of 128 invocations.
   return detail::run(pipelines, recorder, "rife_fused_project_matrix", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(u32(f_width), 16), detail::groups_for(u32(f_height), 4), 4},
@@ -632,7 +631,7 @@ Done record_rife_fused_finish_matrix(PipelineCache& pipelines, Recorder& recorde
   const std::array buffers{input, x_last, feature, first, motion ? mask : first, weights, bias};
   const std::array constants{motion ? 1U : 0U, !motion && warp == kernels::RifeWarp::CatmullRom ? 1U : 0U,
                              flow_only ? 2U : (hwc ? 1U : 0U), u32(in_channels), feature_hwc ? 1U : 0U};
-  // Une tuile de 64 × 16 points (16 × 4 de F) par groupe de 256 invocations.
+  // One tile of 64 × 16 points (16 × 4 of F) per group of 256 invocations.
   return detail::run(pipelines, recorder, "rife_fused_finish_matrix", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(u32(width), 64), detail::groups_for(u32(height), 16), 1},
@@ -648,7 +647,7 @@ Done record_rife_fused_finish_conv(PipelineCache& pipelines, Recorder& recorder,
   const std::array buffers{input, x_last, feature, first, motion ? mask : first, params};
   const std::array constants{motion ? 1U : 0U, !motion && warp == kernels::RifeWarp::CatmullRom ? 1U : 0U,
                              flow_only ? 2U : (hwc ? 1U : 0U), u32(in_channels)};
-  // Une tuile de 32 × 32 points par groupe de 256 fils.
+  // One tile of 32 × 32 points per group of 256 threads.
   return detail::run(pipelines, recorder, "rife_fused_finish_conv", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(u32(width), 32), detail::groups_for(u32(height), 32), 1});
@@ -677,7 +676,7 @@ Done record_rife_fused_glue_conv(PipelineCache& pipelines, Recorder& recorder,
                              push.scale[2],
                              push.scale[3],
                              u32(out_channels)};
-  // Une tuile de 16 × 8 sorties de la Conv par groupe (rife_fused_glue_conv.comp).
+  // One tile of 16 × 8 outputs of the Conv per group (rife_fused_glue_conv.comp).
   return detail::run(pipelines, recorder, "rife_fused_glue_conv", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),
                      {detail::groups_for(u32(x.width / 2)), detail::groups_for(u32(x.height / 2), 8), 1});
@@ -708,7 +707,7 @@ Done record_rife_fused_glue_conv_matrix(PipelineCache& pipelines, Recorder& reco
                              push.scale[2],
                              push.scale[3],
                              u32(out_channels)};
-  // Une tuile de 16 × 7 sorties de la Conv par groupe de 256 invocations (rife_fused_glue_conv_matrix.comp).
+  // One tile of 16 × 7 outputs of the Conv per group of 256 invocations (rife_fused_glue_conv_matrix.comp).
   return detail::run(pipelines, recorder, "rife_fused_glue_conv_matrix", Precision::F16, constants, buffers,
                      {}, detail::bytes_of(push),
                      {detail::groups_for(u32(x.width / 2), 16), detail::groups_for(u32(x.height / 2), 7), 1},
@@ -730,7 +729,7 @@ Done record_rife_fused_finish(PipelineCache& pipelines, Recorder& recorder,
                      {detail::groups_for(u32(width)), detail::groups_for(u32(height)), 1});
 }
 
-// --- Encodage d'une paire ---
+// --- Encoding a pair ---
 
 std::expected<Recording*, Refusal> RifeFusedEngine::shift_encoding() {
   if (shift_) return shift_.get();
@@ -745,7 +744,7 @@ std::expected<Recording*, Refusal> RifeFusedEngine::shift_encoding() {
     const VkBufferCopy region{.srcOffset = second.offset, .dstOffset = first.offset, .size = first.size};
     fn.vkCmdCopyBuffer(cb, buffer, buffer, 1, &region);
   };
-  // second est lu : déclaré avec first, l'ordre entre voies voit aussi la lecture.
+  // second is read: declared with first, the ordering between lanes also sees the read.
   const std::array touched{first, second};
   if (auto ok = recorder->commands(copy, touched, false); !ok) return std::unexpected(ok.error());
   auto recording = recorder->finish();
@@ -766,12 +765,12 @@ Done RifeFusedEngine::submit_net(BackendQueue& queue, VulkanEngine& piece, const
 std::expected<bool, Refusal> RifeFusedEngine::encode_pair(BackendQueue& queue, const BufferView& input,
                                                           Hint hint,
                                                           const std::optional<BufferView>& encoded_from) {
-  // L'encodage du dernier appel mené au bout sert tel quel au même instant près (même entrée), ou pour A
-  // quand la paire suit ; sans appel précédent réussi, les deux images passent dans l'encodeur.
+  // The encoding of the last call carried through to the end serves as is for the same instant (same input),
+  // or for A when the pair follows; without a successful previous call, both images go through the encoder.
   if (hint == Hint::TimesOnly && encoded_from == input) return false;
   const std::int64_t plane = std::int64_t{height_} * width_;
-  // L'encodeur lit une image (A aux plans 0 à 2 de l'entrée, B aux plans 3 à 5) et écrit ses 4 plans
-  // d'encodage, A puis B.
+  // The encoder reads one image (A at planes 0 to 2 of the input, B at planes 3 to 5) and writes its 4
+  // encoding planes, A then B.
   const auto image = [&](int first_plane) {
     return BufferView{.buffer = input.buffer,
                       .offset = input.offset + static_cast<VkDeviceSize>(first_plane * plane) * kHalf,
@@ -817,7 +816,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(
   if (const std::optional<Buffer>& head = head_params_[i]) {
     const BufferView flow = k == plan_.blocks - 1
                                 ? scratch(flow_offset(), std::int64_t{kFusedFlowChannels} * height_ * width_)
-                                : scratch(layout_.x[i], x_elements(k));  // non écrit
+                                : scratch(layout_.x[i], x_elements(k));  // not written
     if (auto ok = record_head(*recorder, *head, input, k, y, flow); !ok) return std::unexpected(ok.error());
     return recorder->finish();
   }
@@ -829,7 +828,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_glue(
   return recorder->finish();
 }
 
-// La colle et la tête du bloc k : par matrices (matrix_subgroup_), sinon en FMA.
+// The glue and the head of block k: through matrices (matrix_subgroup_), otherwise in FMA.
 Done RifeFusedEngine::record_head(Recorder& recorder, const Buffer& params, const BufferView& input, int k,
                                   std::span<const BufferView> y, const BufferView& flow) {
   const auto i = static_cast<std::size_t>(k);
@@ -866,7 +865,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> RifeFusedEngine::record_finis
   return recorder->finish();
 }
 
-// La fin qui calcule la ConvTranspose finale : par matrices (matrix_subgroup_), sinon en FMA.
+// The end that computes the final ConvTranspose: through matrices (matrix_subgroup_), otherwise in FMA.
 Done RifeFusedEngine::record_tail_finish(Recorder& recorder, const Buffer& tail, const BufferView& input,
                                          const BufferView& x_last, std::span<const BufferView> outputs,
                                          bool flow_only) {
@@ -925,8 +924,8 @@ std::expected<RifeFusedEngine::Glue*, Refusal> RifeFusedEngine::glue_for(
 Done RifeFusedEngine::submit_blocks(BackendQueue& queue, const Glue& glue) {
   for (int k = 0; k < plan_.blocks; ++k) {
     const auto i = static_cast<std::size_t>(k);
-    if (auto ok = queue.submit(*glue.steps[i]); !ok) return ok;  // entrée du bloc k
-    // Le morceau écrit Y, ou F que sa queue (projections_) range en Y.
+    if (auto ok = queue.submit(*glue.steps[i]); !ok) return ok;  // input of block k
+    // The piece writes Y, or F, which its tail (projections_) stores into Y.
     const BufferView y = k == plan_.blocks - 1 ? scratch(layout_.y[i], last_net_elements())
                          : projections_[i]     ? feature_view(k)
                                                : y_view(k);
@@ -940,7 +939,7 @@ Done RifeFusedEngine::submit_blocks(BackendQueue& queue, const Glue& glue) {
 
 std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs) {
-  const Hint hint = std::exchange(hint_, Hint::None);  // pour cet appel seulement, même refusé
+  const Hint hint = std::exchange(hint_, Hint::None);  // for this call only, even if refused
   if (inputs.size() != 1 || outputs.size() != outputs_.size())
     return refuse(RefusalCode::InputMismatch,
                   std::format("RIFE fusionné : 1 entrée et {} sorties attendues", outputs_.size()));
@@ -967,8 +966,10 @@ std::expected<void, Refusal> RifeFusedEngine::enqueue(BackendQueue& queue, std::
     outs[1] = *mask;
   }
   glues_.forget_destroyed(retired_);
-  std::optional<BufferView> encoded_from = std::exchange(encoded_from_, std::nullopt);  // repris au bout
-  // L'entrée du dernier appel détruite depuis : sa poignée peut désigner d'autres images, tout se réencode.
+  std::optional<BufferView> encoded_from =
+      std::exchange(encoded_from_, std::nullopt);  // taken back at the end
+  // The input of the last call destroyed since: its handle may designate other images, everything is encoded
+  // again.
   if (encoded_from && glues_.gone(*encoded_from)) encoded_from.reset();
   auto glue = glue_for(*input, std::span<const BufferView>(outs).first(outputs_.size()));
   if (!glue) return std::unexpected(glue.error());

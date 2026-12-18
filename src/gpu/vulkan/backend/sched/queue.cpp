@@ -6,22 +6,22 @@
 namespace kirari::gpu::vk {
 namespace {
 
-// Lu par toute soumission, écrit par celle dont les accès sont inconnus : elle attend tout, et
-// tout ce qui suit l'attend.
+// Read by every submission, written by the one whose accesses are unknown: it waits for everything, and
+// everything after it waits for it.
 constexpr std::uintptr_t kUnknownAccess = 2;
 
 }  // namespace
 
 std::expected<BackendQueue, Refusal> BackendQueue::create(VkContext& context) {
-  // Les voies sur les files : l'agrandissement sur la principale (0), l'interpolation sur la
-  // deuxième, la mesure sur la troisième ou, à défaut, avec l'agrandissement.
+  // The lanes on the queues: upscaling on the main one (0), interpolation on the second, measurement on the
+  // third or, failing that, with upscaling.
   const std::size_t files = std::min<std::size_t>(context.queue_lanes(), 3);
   std::vector<LaneState> states;
   for (std::size_t lane = 0; lane < kLanes; ++lane) {
     auto timeline = TimelineSemaphore::create(context, 0);
     if (!timeline) return std::unexpected(timeline.error());
     std::size_t file = 0;
-    // La paire de GMFSS partage la file de l'interpolation.
+    // GMFSS's pair shares the interpolation queue.
     if ((lane == lane_index(Lane::Interpolate) || lane == lane_index(Lane::Pair)) && files >= 2) file = 1;
     if (lane == lane_index(Lane::Measure) && files >= 3) file = 2;
     states.push_back(LaneState{.timeline = std::move(*timeline), .file = file});
@@ -56,8 +56,8 @@ std::expected<std::uint64_t, Refusal> BackendQueue::completed() {
 TimelinePoint BackendQueue::mark_point(std::size_t lane, std::uint64_t mark) const {
   const LaneState& state = lanes_[lane];
   const std::size_t slot = mark % kMarks;
-  // Rang gardé : sa valeur. Plus ancien que la place (écrasé) : la valeur, plus récente, qui l'a
-  // remplacé. Jamais soumis (soumission refusée) : la dernière valeur de la voie.
+  // Rank kept: its value. Older than the slot (overwritten): the newer value that replaced it. Never
+  // submitted (submission refused): the lane's last value.
   std::uint64_t value = state.last_mark_value;
   if (state.marks[slot] == mark || (state.marks[slot] > mark && state.marks[slot] != 0))
     value = state.values[slot];
@@ -119,7 +119,7 @@ Done BackendQueue::submit(Recording& recording, std::span<const TimelinePoint> e
   issued(current_);
   for (std::size_t i = 0; i < mark_count; ++i) keep_mark(current_, marks[i]);
   state.pending.clear();
-  // Un sémaphore d'ailleurs (slot du ring, image décodée) est attendu hors du lot : il part.
+  // A semaphore from elsewhere (ring slot, decoded frame) is waited for outside the batch: it leaves.
   return extra_signals.empty() || !flush_signals ? Done{} : context_->flush();
 }
 
@@ -146,7 +146,7 @@ std::expected<TimelinePoint, Refusal> BackendQueue::joined() {
 
 Done BackendQueue::health() const {
   if (context_->lost()) return refuse(RefusalCode::DeviceLost, "appareil Vulkan perdu, à relancer");
-  // Les sémaphores des voies ne changent pas après create : les lire depuis un autre fil est sûr.
+  // The lanes' semaphores do not change after create: reading them from another thread is safe.
   for (const LaneState& lane : lanes_) {
     if (auto reached = lane.timeline.value(); !reached) {
       if (reached.error().code == RefusalCode::DeviceLost) context_->mark_lost();

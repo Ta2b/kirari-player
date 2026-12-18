@@ -1,7 +1,7 @@
-// Le débandage de la source, et l'analyse d'une image pour le grade (gpu/kernel_ops.h, frame_stats_start) :
-// le noyau frame_stats sur la voie courante, ses comptes relus par l'hôte sans copie et sans attente, puis
-// tirés en mesures par kernels/ref/frame_stats.h (la même fonction que la pré-analyse des plans). Aussi la
-// mémoire de la carte pour les statistiques (device_memory).
+// The source's debanding, and the analysis of an image for the grade (gpu/kernel_ops.h, frame_stats_start):
+// the frame_stats kernel on the current lane, its counts read back by the host without a copy and without
+// waiting, then turned into measurements by kernels/ref/frame_stats.h (the same function as the plans'
+// pre-analysis). Also the card's memory for the statistics (device_memory).
 #include <cstring>
 #include <format>
 #include <optional>
@@ -28,8 +28,8 @@ std::optional<KernelOps::DeviceMemory> VulkanKernelOps::device_memory() {
   return DeviceMemory{.used = use->used, .total = use->total};
 }
 
-// Le débandage de la source avant SPAN (gpu/kernel_ops.h) : comme le backend CUDA, l'écran ne débande plus
-// l'image agrandie à chaque présentation.
+// The source's debanding before SPAN (gpu/kernel_ops.h): like the CUDA backend, the screen no longer debands
+// the upscaled image at each presentation.
 std::expected<void, Refusal> VulkanKernelOps::deband(const Tensor& rgb) {
   auto view = detail::tensor_view(rgb, 3, "débandage : image");
   if (!view) return std::unexpected(view.error());
@@ -57,7 +57,7 @@ std::expected<std::uint64_t, Refusal> VulkanKernelOps::frame_stats_start(const T
   auto rec = recording(key, [&](Recorder& r) { return runner_.frame_stats(r, *view, transfer, counts); });
   if (!rec) return std::unexpected(rec.error());
   if (auto ok = submit("analyse de l'image", **rec); !ok) return std::unexpected(ok.error());
-  if (auto ok = queue_.flush(); !ok) return std::unexpected(ok.error());  // comme scores_start
+  if (auto ok = queue_.flush(); !ok) return std::unexpected(ok.error());  // like scores_start
   stats_tickets_ = ticket;
   slot.ticket = ticket;
   slot.value = queue_.ticket();
@@ -71,7 +71,7 @@ std::expected<std::optional<kernels::FrameStats>, Refusal> VulkanKernelOps::fram
     return refuse_stats(RefusalCode::SequenceOrder,
                         std::format("frame_stats_take : ticket {} périmé", ticket));
   }
-  // Jamais d'attente : le grade prend l'analyse d'une image dès qu'elle est finie.
+  // Never a wait: the grade takes an image's analysis as soon as it is finished.
   const auto completed = queue_.completed();
   if (!completed) return std::unexpected(completed.error());
   if (*completed < slot.value) return std::optional<kernels::FrameStats>{};

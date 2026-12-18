@@ -55,7 +55,7 @@ class PresetsFromCache(unittest.TestCase):
                       '{"direct", "4,64", 1.200}, {"pix", "2", 1.500}}}},', text)
         self.assertNotIn('"wino"', text)
         self.assertIn(f'.candidates = "{CSET}", .lowering = {LOWERING}, .entries = kNvidiaAda{CSET}', text)
-        self.assertIn(f"// NvidiaAda, {CSET} : {CARD}, 1 couches.", text)
+        self.assertIn(f"// NvidiaAda, {CSET}: {CARD}, 1 layers.", text)
         self.assertIn(f'.driver_build = "{DRIVER}", .cards = "{CARD}"', text)
 
     def test_ecarte_les_lignes_sans_mesure_ou_perimees(self):

@@ -1,12 +1,12 @@
-// Profil des dispatchs d'un réseau : temps GPU et nombre de dispatchs par nom de shader.
+// Dispatch profile of a network: GPU time and number of dispatches per shader name.
 //
-// Option de débogage (--profile-dispatches du lecteur par BackendInit::profile_dispatches,
-// BackendOptions::profile_dispatches) : le moteur écrit une estampille avant et après chaque dispatch de
-// l'enregistrement, lit les résultats une fois l'exécution finie, et journalise à sa destruction un tableau
-// par shader, puis un par nœud de l'IR dans l'ordre du programme (où le temps va, couche par couche).
-// Désactivée, aucun pool n'est créé et l'enregistrement est celui de toujours. Chaque dispatch est encadré de
-// deux estampilles de fin de pipeline, la barrière qui le précède comprise : un intervalle compte le noyau,
-// sa barrière et son lancement, pas le noyau seul (ProfileReport::span_ms pour la durée d'ensemble).
+// Debug option (the player's --profile-dispatches through BackendInit::profile_dispatches,
+// BackendOptions::profile_dispatches): the engine writes a timestamp before and after each dispatch of the
+// recording, reads the results once the run is finished, and logs at its destruction a table per shader, then
+// one per IR node in program order (where the time goes, layer by layer). Disabled, no pool is created and
+// the recording is the usual one. Each dispatch is framed by two end-of-pipeline timestamps, the barrier that
+// precedes it included: an interval counts the kernel, its barrier and its launch, not the kernel alone
+// (ProfileReport::span_ms for the overall duration).
 #pragma once
 
 #include <cstddef>
@@ -20,8 +20,8 @@
 
 namespace kirari::gpu::vk::net {
 
-// Une exécution mesurée : durée de chaque dispatch (ms, dans l'ordre du programme) et durée de la
-// première estampille à la dernière.
+// A measured run: duration of each dispatch (ms, in program order) and duration from the first timestamp to
+// the last.
 struct ProfileRun {
   std::vector<double> dispatch_ms;
   double span_ms = 0.0;
@@ -30,46 +30,46 @@ struct ProfileRun {
 struct ShaderTime {
   std::string shader;
   std::uint32_t dispatches = 0;
-  double ms = 0.0;     // médiane, sur les exécutions, de la somme de ses dispatchs
-  double share = 0.0;  // part de la somme des médianes par shader
+  double ms = 0.0;     // median, over the runs, of the sum of its dispatches
+  double share = 0.0;  // share of the sum of the medians per shader
 };
 
 struct ProfileReport {
-  std::vector<ShaderTime> shaders;  // par temps décroissant
-  double total_ms = 0.0;            // médiane de la somme des dispatchs
-  double span_ms = 0.0;             // médiane de la durée entre la première et la dernière estampille
+  std::vector<ShaderTime> shaders;  // by decreasing time
+  double total_ms = 0.0;            // median of the sum of the dispatches
+  double span_ms = 0.0;             // median of the duration between the first and the last timestamp
   std::size_t runs = 0;
 };
 
-// Le rapport des exécutions : médianes par shader. Vide sans exécution.
+// The report of the runs: medians per shader. Empty without a run.
 ProfileReport summarize_profile(std::span<const Dispatch> dispatches, std::span<const ProfileRun> runs);
 
-// Le tableau pour le journal : une ligne par shader, puis le total.
+// The table for the log: one line per shader, then the total.
 std::string format_profile(const ProfileReport& report);
 
-// Le temps d'un nœud de l'IR : ses dispatchs (shaders distincts, dans l'ordre), sa sortie et la médiane, sur
-// les exécutions, de la somme de ses dispatchs.
+// The time of an IR node: its dispatches (distinct shaders, in order), its output and the median, over the
+// runs, of the sum of its dispatches.
 struct NodeTime {
   std::uint32_t node = 0;
-  std::string op;       // « Conv », « Concat »…
-  std::string output;   // nom de la première sortie
-  lower::Dims dims;     // sa forme
-  std::string shaders;  // « net_conv_coopmat_f16 », plusieurs séparés par « + »
+  std::string op;       // "Conv", "Concat"…
+  std::string output;   // name of the first output
+  lower::Dims dims;     // its shape
+  std::string shaders;  // "net_conv_coopmat_f16", several separated by "+"
   std::uint32_t dispatches = 0;
   double ms = 0.0;
-  double share = 0.0;  // part de la somme des médianes par nœud
+  double share = 0.0;  // share of the sum of the medians per node
 };
 
-// Par nœud, dans l'ordre du programme. Vide sans exécution.
+// Per node, in program order. Empty without a run.
 std::vector<NodeTime> summarize_nodes(const lower::Graph& graph, std::span<const Dispatch> dispatches,
                                       std::span<const ProfileRun> runs);
 
-// Le tableau pour le journal : une ligne par nœud (rang, opérateur, forme, shaders, ms, part).
+// The table for the log: one line per node (rank, operator, shape, shaders, ms, share).
 std::string format_node_profile(std::span<const NodeTime> nodes);
 
-// Ce que le programme lance, avant toute exécution : par shader, le nombre de dispatchs et les
-// octets lus et écrits estimés par les formes (un tenseur lié compte en entier ; sortie du nœud :
-// écrit, sinon lu ; un blob : lu).
+// What the program launches, before any run: per shader, the number of dispatches and the bytes read and
+// written estimated from the shapes (a bound tensor counts in full; output of the node: written, otherwise
+// read; a blob: read).
 struct ShaderCount {
   std::string shader;
   std::uint32_t dispatches = 0;
@@ -77,7 +77,7 @@ struct ShaderCount {
   std::uint64_t written_bytes = 0;
 };
 
-// Par nombre de dispatchs décroissant.
+// By decreasing number of dispatches.
 std::vector<ShaderCount> static_count(const lower::Graph& graph, const Program& program);
 
 }  // namespace kirari::gpu::vk::net
