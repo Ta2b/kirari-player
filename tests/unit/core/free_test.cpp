@@ -472,7 +472,7 @@ TEST_CASE("free grid vsync : la source seule d'une paire sans instant tombe auss
 
 TEST_CASE("vsync phase : suit la phase des présentations et rend le vsync le plus proche", "[free][vsync]") {
   VsyncPhase phase;
-  CHECK(phase.nearest(1'000'000) == 1'000'000);  // inconnue
+  CHECK(phase.nearest(1'000'000) == 1'000'000);  // unknown
   phase.set_period(kVsync);
   const std::int64_t offset = 5'000;
   for (int k = 0; k < 200; ++k) phase.note(offset + k * kVsync + (k % 3 - 1) * 300);  // ±0.3 ms jitter
@@ -574,7 +574,7 @@ TEST_CASE("A12-03 : des instants quelconques ne font jamais une phase", "[free][
     CHECK(phase.nearest(123'456) == 123'456);  // unknown: the requested instant, without alignment
     return known;
   };
-  // Dix minutes, cinq tirages.
+  // Ten minutes, five draws.
   for (const unsigned seed : {1U, 2U, 3U, 4U, 5U}) {
     INFO("tirage " << seed);
     CHECK(fooled(seed, 14'400) == 0);

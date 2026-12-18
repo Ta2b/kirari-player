@@ -1,4 +1,4 @@
-# fichier	fonction	CCN	lignes : fonctions au-delà de CCN 25 ou 120 lignes, qui ne peuvent que baisser (check-complexity.py)
+# file	function	CCN	lines: functions beyond CCN 25 or 120 lines, which can only go down (check-complexity.py)
 src/app/main.cpp	run_player	41	187
 src/app/play/bench/auto_bench_run.cpp	kirari::app::play::run_bench	33	103
 src/app/play/export/export_run.cpp	kirari::app::play::run_export	75	296

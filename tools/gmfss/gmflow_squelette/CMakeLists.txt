@@ -1,6 +1,6 @@
-# gmflow_squelette_vide : le squelette de GMFlow tel que le lit onnx/gmflow_native.h (poids et plan), vidé pour
-# gmflow_squelette_emule.py, qui le rejoue avec les arrondis des noyaux contre ONNX Runtime. Hors du lecteur, sans
-# GPU ni dépendance : la lecture et le décodeur ONNX sont compilés tels quels depuis src/.
+# gmflow_squelette_vide: the GMFlow skeleton as onnx/gmflow_native.h reads it (weights and plan), dumped for
+# gmflow_squelette_emule.py, which replays it with the kernels' roundings against ONNX Runtime. Outside the
+# player, without a GPU or dependencies: the reading and the ONNX decoder are compiled as is from src/.
 #
 #   cmake -S tools/gmfss/gmflow_squelette -B build/gmflow_squelette -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build/gmflow_squelette

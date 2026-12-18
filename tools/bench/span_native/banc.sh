@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Banc unique du SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/engines.md) : pour chaque modèle,
-# TensorRT FP16 (trtexec, graphe CUDA) contre nos noyaux FP16 natifs (kirari_span_fp8_run, graphe CUDA), en
-# ABAB, les natifs en f32, et le balayage des bandes (docs/engines.md, « Bandes ») : le défaut du
-# lecteur (128 lignes, ou 64 si le L2 ne les tient pas) en ABAB, puis sans bandes et à d'autres hauteurs
-# ($BANDS). Les poids partagés forcés, avec et sans (« Poids partagés », --shared-weights et
-# --no-shared-weights ; le défaut les prend à 48 canaux), passent dans les mêmes tours que le défaut, dans
-# l'ordre inverse un tour sur deux ; Winograd forcé (« Winograd », --winograd : les 3×3 des blocs à 64 canaux)
-# aussi. Le tableau des temps finit dans $OUT/resume.md.
+# Single bench of native FP16 SPAN (docs/engines.md): for each model, TensorRT FP16 (trtexec, CUDA graph)
+# against our native FP16 kernels (kirari_span_fp8_run, CUDA graph), in ABAB, the native ones in f32, and the
+# band sweep (docs/engines.md, "Bands"): the player's default (128 lines, or 64 if the L2 cannot hold them) in
+# ABAB, then without bands and at other heights ($BANDS). Forced shared weights, with and without ("Shared
+# weights", --shared-weights and --no-shared-weights; the default takes them at 48 channels), go in the same
+# rounds as the default, in reverse order every other round; forced Winograd ("Winograd", --winograd: the 3×3
+# of the 64-channel blocks) too. The table of times ends up in $OUT/resume.md.
 #
-# Le PC ne fait que les temps : la justesse se juge sur processeur, dans le cloud. Avec EXPORT=DOSSIER, le banc
-# écrit pour chaque modèle, dans DOSSIER/<modèle>/, le modèle, l'entrée et une sortie de chaque mode (f16 aux
-# bandes du lecteur, f16 sans bandes, f16 aux poids partagés, f16 par Winograd, f32) en demi-flottants, un fichier par plan ;
-# tools/bench/span_native/justesse_cpu.py les compare ensuite à ONNX Runtime FP32. Sans EXPORT, rien.
+# The PC only does the times: correctness is judged on the processor, in the cloud. With EXPORT=FOLDER, the
+# bench writes for each model, in FOLDER/<model>/, the model, the input and one output of each mode (f16 at
+# the player's bands, f16 without bands, f16 with shared weights, f16 by Winograd, f32) as half floats, one
+# file per plane; tools/bench/span_native/justesse_cpu.py then compares them with ONNX Runtime FP32. Without
+# EXPORT, nothing.
 #
 #   [EXPORT=/mnt/project-files/span-native/…] flock ~/kirari-reports/gpu-bench.lock \
-#       tools/bench/span_native/banc.sh BUILD MODELE.onnx [MODELE.onnx…] [-- video.mkv]
+#       tools/bench/span_native/banc.sh BUILD MODEL.onnx [MODEL.onnx…] [-- video.mkv]
 #
-# BUILD : dossier de construction linux-release (ou linux-prefix-cuda) où kirari_span_fp8_run est construit.
-# La vidéo donne une vraie image 1080p (ffmpeg, image à 60 s) ; sans elle, une mire synthétique.
-# Cibles (4070 Ti, 1080p → 4K) : b8f64 ≤ 11,2 ms (égaler AnimeJaNai), ≤ 10 (dépasser) ; b5f48 ≤ 5,8 et ≤ 5.
+# BUILD: linux-release (or linux-prefix-cuda) build folder where kirari_span_fp8_run is built. The video gives
+# a real 1080p frame (ffmpeg, frame at 60 s); without it, a synthetic pattern. Targets (4070 Ti, 1080p → 4K):
+# b8f64 ≤ 11.2 ms (match AnimeJaNai), ≤ 10 (beat it); b5f48 ≤ 5.8 and ≤ 5.
 set -euo pipefail
 BUILD="$1"; shift
 MODELS=(); VIDEO=""
@@ -36,7 +36,7 @@ OUT="${OUT:-$HOME/kirari-reports/span-native-$(date +%Y%m%d-%H%M)}"
 mkdir -p "$OUT"
 IN="$OUT/entree.f32"
 
-# L'entrée : 3×H×W float32 NCHW dans [0, 1].
+# The input: 3×H×W float32 NCHW in [0, 1].
 python3 -I - "$IN" "$H" "$W" "$VIDEO" <<'PY'
 import array, math, subprocess, sys
 path, h, w, video = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
@@ -53,11 +53,11 @@ else:
 open(path, "wb").write(data)
 PY
 
-trt_ms() { # moteur -> médiane GPU en ms
+trt_ms() { # engine -> GPU median in ms
   "$TRTEXEC" --loadEngine="$1" --useCudaGraph --noDataTransfers --warmUp=500 --iterations=300 2>&1 |
     sed -n 's/.*GPU Compute Time: min = [0-9.]* ms.*median = \([0-9.]*\) ms.*/\1/p'
 }
-native_ms() { # modèle [options] -> médiane en ms
+native_ms() { # model [options] -> median in ms
   "$RUN" "$1" "$H" "$W" "$IN" "$OUT/sortie.f32" --fp16 --bench 300 "${@:2}" |
     sed -n 's/.*médiane \([0-9.]*\) ms.*/\1/p'
 }
@@ -79,7 +79,8 @@ for model in "${MODELS[@]}"; do
     --builderOptimizationLevel=5 --saveEngine="$engine" >"$OUT/$name.build.log" 2>&1 ||
     "$TRTEXEC" --onnx="$model" --builderOptimizationLevel=5 --saveEngine="$engine" >"$OUT/$name.build.log" 2>&1 ||
     { echo "construction TensorRT de $name échouée ($OUT/$name.build.log)" >&2; exit 1; }
-  t=(); n=(); s=(); o=(); g=(); for r in $(seq 1 "$ROUNDS"); do  # ABAB : une dérive d'horloge ne pèse pas d'un seul côté
+  t=(); n=(); s=(); o=(); g=(); for r in $(seq 1 "$ROUNDS"); do  # ABAB: a clock drift does not weigh on a
+                                                                 # single side
     if ((r % 2)); then
       t+=("$(trt_ms "$engine")"); n+=("$(native_ms "$model")")
       s+=("$(native_ms "$model" --shared-weights)"); o+=("$(native_ms "$model" --no-shared-weights)")
@@ -99,8 +100,8 @@ for model in "${MODELS[@]}"; do
     "$(awk -v a="$mn" -v b="$mt" 'BEGIN{printf "%.2f", a/b}')" "$ms" "$mo" "$mg" "$sweep" "$n32" >>"$OUT/resume.md"
 done
 
-# Les données de la justesse, après tous les temps : une sortie par mode, en demi-flottants (les noyaux
-# n'écrivent que des demi-flottants, rien ne s'y perd), un plan par fichier.
+# The correctness data, after all the times: one output per mode, as half floats (the kernels only write half
+# floats, nothing is lost), one plane per file.
 if [ -n "${EXPORT:-}" ]; then
   for model in "${MODELS[@]}"; do
     name="$(basename "$model" .onnx)"; dest="$EXPORT/$name"; mkdir -p "$dest"
@@ -116,7 +117,7 @@ from pathlib import Path
 import numpy as np
 dest, entree, h, w, base = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
 (dest / "dims.txt").write_text(f"{h} {w}\n")
-np.fromfile(entree, dtype="<f4").astype("<f2").tofile(dest / "entree.f16")  # comme __float2half
+np.fromfile(entree, dtype="<f4").astype("<f2").tofile(dest / "entree.f16")  # like __float2half
 for mode in ("f16", "b0", "pp", "wg", "f32"):
     sortie = np.fromfile(f"{base}.{mode}.f32", dtype="<f4").astype("<f2").reshape(3, 2 * h, 2 * w)
     for c in range(3):

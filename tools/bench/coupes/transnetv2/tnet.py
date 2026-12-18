@@ -1,7 +1,7 @@
-# TransNetV2 (Souček & Lokoč, 2020, MIT) réécrit pour l'essai : seuls les poids viennent de l'extérieur.
+# TransNetV2 (Souček & Lokoč, 2020, MIT) rewritten for the trial: only the weights come from outside.
 import torch, torch.nn as nn, torch.nn.functional as F
 
-class Conv(nn.Module):  # (2+1)D : 3x3 spatial, puis 3 temporel dilaté
+class Conv(nn.Module):  # (2+1)D: 3x3 spatial, then dilated 3 temporal
     def __init__(s, cin, f, dil):
         super().__init__()
         s.layers = nn.ModuleList([nn.Conv3d(cin, 2 * f, (1, 3, 3), padding=(0, 1, 1), bias=False),
@@ -30,7 +30,7 @@ class Stacked(nn.Module):
             short = x if short is None else short
         return F.avg_pool3d(F.relu(x) + short, (1, 2, 2))
 
-def band(sim, w=101):  # sim[b, t, t + k - 50], k de 0 à 100, zéro hors de la fenêtre
+def band(sim, w=101):  # sim[b, t, t + k - 50], k from 0 to 100, zero outside the window
     h = (w - 1) // 2
     p = F.pad(sim, [h, h])
     T = sim.shape[1]
@@ -68,7 +68,7 @@ class TransNetV2(nn.Module):
         s.fc1 = nn.Linear(f * 2 ** (L - 1) * 4 * 3 * 6 + 256, 1024)
         s.cls_layer1 = nn.Linear(1024, 1)
         s.cls_layer2 = nn.Linear(1024, 1)
-    def forward(s, frames):  # uint8 [B, T, 27, 48, 3] -> probabilité de coupe après chaque image [B, T]
+    def forward(s, frames):  # uint8 [B, T, 27, 48, 3] -> probability of a cut after each frame [B, T]
         x = frames.permute(0, 4, 1, 2, 3).float() / 255
         feats = []
         for blk in s.SDDCNN:
@@ -78,7 +78,7 @@ class TransNetV2(nn.Module):
         x = torch.cat([s.color_hist_layer(frames), s.frame_sim_layer(feats), x], 2)
         return torch.sigmoid(s.cls_layer1(F.relu(s.fc1(x))))[..., 0]
 
-def predict(model, frames):  # uint8 [N, 27, 48, 3] : fenêtres de 100, pas de 50, 25 de bord
+def predict(model, frames):  # uint8 [N, 27, 48, 3]: windows of 100, step 50, 25 of border
     n = len(frames)
     end_pad = 25 + 50 - (n % 50 if n % 50 else 50)
     padded = torch.cat([frames[:1].repeat(25, 1, 1, 1), frames, frames[-1:].repeat(end_pad, 1, 1, 1)])

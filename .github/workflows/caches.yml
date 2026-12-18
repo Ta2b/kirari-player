@@ -1,12 +1,12 @@
-# Caches : une seule copie par sorte. Chaque lancement de ci.yml et des releases sauve ses caches sous une clé
-# nouvelle (le commit ou le numéro du lancement) ; sans ménage, les anciennes copies remplissent les 10 Gio du dépôt
-# et GitHub chasse alors des caches utiles, comme le sccache de la release Windows (53 min de compilation au lieu
-# d'une dizaine). tools/ci/prune-caches.py garde la plus récente de chaque sorte, par branche.
+# Caches: a single copy per kind. Each run of ci.yml and of the releases saves its caches under a new key (the
+# commit or the run number); without cleanup, the old copies fill the repository's 10 GiB and GitHub then
+# evicts useful caches, like the Windows release's sccache (53 min of compilation instead of about ten).
+# tools/ci/prune-caches.py keeps the most recent of each kind, per branch.
 name: Caches
 
 on:
   workflow_run:
-    # Release : une étiquette poussée lance release.yml, qui appelle Release Linux et Release Windows sous son nom.
+    # Release: a pushed tag starts release.yml, which calls Release Linux and Release Windows under its name.
     workflows: [CI, Release, Release Linux, Release Windows]
     types: [completed]
   workflow_dispatch:

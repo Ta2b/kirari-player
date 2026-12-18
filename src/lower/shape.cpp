@@ -33,7 +33,7 @@ std::expected<void, Refusal> check_dims(const std::string& name, const Dims& dim
 // A given shape must respect the rank and the dimensions already declared.
 bool compatible(const Tensor& tensor, const Dims& given) {
   if (tensor.known) return tensor.dims == given;
-  if (tensor.dims.empty()) return true;  // rang inconnu
+  if (tensor.dims.empty()) return true;  // unknown rank
   if (tensor.dims.size() != given.size()) return false;
   for (std::size_t k = 0; k < given.size(); ++k) {
     if (tensor.dims[k] >= 0 && tensor.dims[k] != given[k]) return false;

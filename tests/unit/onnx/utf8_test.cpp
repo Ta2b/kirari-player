@@ -27,7 +27,7 @@ TEST_CASE("is_utf8 : formes valides et mal formées", "[onnx][utf8]") {
   CHECK(is_utf8("ASCII"));
   CHECK(is_utf8("é ü 日本 \xf0\x9f\x8e\x9e"));  // 2, 3 and 4 bytes
   CHECK(is_utf8("\xf4\x8f\xbf\xbf"));           // U+10FFFF, the last code point
-  CHECK_FALSE(is_utf8("\xff"));                 // octet jamais valide
+  CHECK_FALSE(is_utf8("\xff"));                 // byte never valid
   CHECK_FALSE(is_utf8("\x80"));                 // isolated continuation byte
   CHECK_FALSE(is_utf8("\xc3"));                 // cut sequence
   CHECK_FALSE(is_utf8("\xc0\xaf"));             // overlong form of "/"

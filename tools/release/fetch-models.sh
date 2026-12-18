@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# Les modèles téléchargés et vérifiés par leur SHA-256. --production limite le paquet public à models-production.txt
-# et vérifie que le dossier n'en contient pas d'autre :
+# The models downloaded and checked by their SHA-256. --production limits the public package to
+# models-production.txt and checks that the folder contains no other:
 #
-#   <dest>/onnx/   SPAN AnimeJaNai HD V3.1 (Sharp1 et normal, Performance et Balanced), par the-database,
-#                  rangés dans tools/span/models ; licence CC BY-NC-SA 4.0
-#                  ArtCNN C4F32 et C4F16 enveloppés en RGB (P6.7), rangés dans tools/upscale/models ;
-#                  licence MIT
-#   <dest>/rife/   RIFE 4.25 et 4.22 lite en fp16 (conversions de vs-mlrt), depuis la release
-#                  models-rife-fp16-1 d'animejanai-inference ; RIFE est sous licence MIT
-#                  DistilDRBA v2 lite en fp16, flot entier et demi-flot (_s05), exportés par le workflow
-#                  export-interpolation-models.yml (tools/drba/export_distil_drba.py, depuis
-#                  routineLife1/DistilDRBA db51bde, weights/v2_lite.pkl), depuis la release
-#                  models-interp-1 du dépôt des releases ; DistilDRBA est sous licence MIT
-#                  GMFSS Fortuna Union en fp16 (paire et fusion), exporté
-#                  depuis vsgmfss_fortuna 1.0.0 et pris dans models-interp-1 ; licences à côté
-#   <dest>/temporalfix/  TemporalFix s1, s2 et s3 en fp16 (la stabilisation temporelle, Légère, Normale,
-#                  Forte), depuis pifroggi/vs_temporalfix à un commit fixé ; licence Apache 2.0, son texte
-#                  à côté
+#   <dest>/onnx/   SPAN AnimeJaNai HD V3.1 (Sharp1 and normal, Performance and Balanced), by the-database,
+#                  stored in tools/span/models; CC BY-NC-SA 4.0 licence
+#                  ArtCNN C4F32 and C4F16 wrapped in RGB, stored in tools/upscale/models;
+#                  MIT licence
+#   <dest>/rife/   RIFE 4.25 and 4.22 lite in fp16 (vs-mlrt's conversions), from the release
+#                  models-rife-fp16-1 of animejanai-inference; RIFE is under the MIT licence
+#                  DistilDRBA v2 lite in fp16, full flow and half flow (_s05), exported by the workflow
+#                  export-interpolation-models.yml (tools/drba/export_distil_drba.py, from
+#                  routineLife1/DistilDRBA db51bde, weights/v2_lite.pkl), from the release
+#                  models-interp-1 of the releases repository; DistilDRBA is under the MIT licence
+#                  GMFSS Fortuna Union in fp16 (pair and fusion), exported
+#                  from vsgmfss_fortuna 1.0.0 and taken from models-interp-1; licences next to it
+#   <dest>/temporalfix/  TemporalFix s1, s2 and s3 in fp16 (temporal stabilisation: light, normal,
+#                  strong), from pifroggi/vs_temporalfix at a pinned commit; Apache 2.0 licence, its text
+#                  next to it
 #
-#   tools/release/fetch-models.sh [--production] <dest> [dossier-de-cache]
+#   tools/release/fetch-models.sh [--production] <dest> [cache-folder]
 #
-# L'archive RIFE (322 Mo, 7z) reste dans le cache : un second appel ne la retélécharge pas.
+# The RIFE archive (322 MB, 7z) stays in the cache: a second call does not download it again.
 set -euo pipefail
 
 PRODUCTION=0
@@ -30,7 +30,7 @@ selected() { [ "$PRODUCTION" = 0 ] || grep -Fxq -- "$1" "$MANIFEST"; }
 [ "$PRODUCTION" = 0 ] || [ -s "$MANIFEST" ] || { echo "manifeste de production absent" >&2; exit 1; }
 DEST="${1:?dossier de destination}"
 CACHE="${2:-${XDG_CACHE_HOME:-$HOME/.cache}/kirari-release-models}"
-# 7z (p7zip) ou 7zz (7-Zip, Homebrew sous macOS) ; sha256sum ou, sous macOS, shasum.
+# 7z (p7zip) or 7zz (7-Zip, Homebrew on macOS); sha256sum or, on macOS, shasum.
 SEVENZ="$(command -v 7z || command -v 7zz || true)"
 [ -n "$SEVENZ" ] || { echo "7z manquant (apt install p7zip-full, brew install sevenzip)" >&2; exit 1; }
 if command -v sha256sum >/dev/null; then SHA256=(sha256sum); else SHA256=(shasum -a 256); fi
@@ -51,10 +51,11 @@ RIFE=(
   "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c rife_v4.25.onnx"
   "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5 rife_v4.22_lite.onnx"
 )
-RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$(dirname "$0")/versions.env")}"  # P5.39 : le dépôt des releases, paramétrable
-# DistilDRBA : la grille de ses warps est en FP32 depuis l'export du 10 novembre 2026 (C05, A03-18). Les deux SHA
-# sont épinglés ici : une republication de models-interp-1 ne change les paquets qu'avec une modification de ce
-# fichier, donc avec une mesure au banc de qualité (dont le cache de modèles est indexé sur ce fichier).
+RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$(dirname "$0")/versions.env")}"  # the releases repository,
+                                                                                                              # configurable
+# DistilDRBA: the grid of its warps is in FP32 since a later export. Both SHAs are pinned here: a
+# republication of models-interp-1 only changes the packages with a change to this file, hence with a
+# measurement on the quality bench (whose model cache is keyed on this file).
 INTERP_URL="${KIRARI_INTERP_MODELS_URL:-https://github.com/$RELEASE_REPO/releases/download/models-interp-1}"
 INTERP=(
   "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50 distil_drba_v2_lite.onnx"
@@ -63,10 +64,11 @@ INTERP=(
   "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3 gmfss_fortuna_union_fusion.onnx"
 )
 
-check() {  # sha256 fichier : un fichier à la somme fausse est effacé, pour qu'aucune relance ne le prenne pour bon
+check() {  # sha256 file: a file with a wrong sum is deleted, so that no rerun takes it as good
   echo "$1  $2" | "${SHA256[@]}" -c --status - || { rm -f -- "$2"; echo "SHA-256 inattendu : $2" >&2; exit 1; }
 }
-fetch() {  # url fichier sha256 : téléchargé à côté, vérifié, puis mis en place ; un échec ne laisse rien à sa place
+fetch() {  # url file sha256: downloaded next to it, checked, then put in place; a failure leaves nothing in
+           # its place
   rm -f -- "$2.part"
   curl -fsSL --retry 5 --retry-delay 5 -o "$2.part" "$1" || { rm -f -- "$2.part"; exit 1; }
   check "$3" "$2.part"
@@ -81,7 +83,7 @@ for entry in "${SPAN[@]}"; do
 done
 
 archive="$CACHE/rife-fp16-1.7z"
-if ! echo "$RIFE_ARCHIVE_SHA  $archive" | "${SHA256[@]}" -c --status - >/dev/null 2>&1; then  # pas encore en cache
+if ! echo "$RIFE_ARCHIVE_SHA  $archive" | "${SHA256[@]}" -c --status - >/dev/null 2>&1; then  # not cached yet
   fetch "$RIFE_URL" "$archive" "$RIFE_ARCHIVE_SHA"
 fi
 for entry in "${RIFE[@]}"; do
@@ -91,9 +93,9 @@ for entry in "${RIFE[@]}"; do
   check "$sha" "$DEST/rife/$name"
 done
 
-# ArtCNN C4F32 et C4F16 (P6.7), enveloppés en RGB par tools/upscale/wrap_luma_rgb.py depuis ArtCNN_C4F32.onnx
-# (SHA-256 b1a11304…) et ArtCNN_C4F16.onnx (7a643629…) d'Artoriuz/ArtCNN 0837e53 : 190 et 51 Ko, rangés dans le
-# dépôt, à côté de leur licence MIT.
+# ArtCNN C4F32 and C4F16, wrapped in RGB by tools/upscale/wrap_luma_rgb.py from ArtCNN_C4F32.onnx (SHA-256
+# b1a11304…) and ArtCNN_C4F16.onnx (7a643629…) of Artoriuz/ArtCNN 0837e53: 190 and 51 KB, stored in the
+# repository, next to their MIT licence.
 ARTCNN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../upscale/models" && pwd)"
 ARTCNN=(
   "0f14a4cc990c5a00544fd8b939c35e2607d19ae872c4c4f31bc6e6b2dd643c12 2x_ArtCNN_C4F32_rgb_fp16.onnx"
@@ -105,12 +107,12 @@ for entry in "${ARTCNN[@]}"; do
   cp "$ARTCNN_DIR/$name" "$DEST/onnx/"
   check "$sha" "$DEST/onnx/$name"
 done
-# La licence MIT demande son texte avec chaque copie : il voyage à côté des modèles.
+# The MIT licence requires its text with every copy: it travels next to the models.
 cp "$ARTCNN_DIR/ArtCNN-LICENSE.txt" "$DEST/onnx/"
 
-# Les SPAN INT8 (cran Performance sous Vulkan, sur les cartes à noyau INT8 rapide) : dérivés des quatre SPAN
-# ci-dessus par tools/span/quantize_span.py, rangés dans le dépôt (0,4 et 1 Mo) avec leur reçu ; CC BY-NC-SA 4.0
-# comme leur source.
+# The INT8 SPANs (Performance notch under Vulkan, on cards with a fast INT8 kernel): derived from the four
+# SPANs above by tools/span/quantize_span.py, stored in the repository (0.4 and 1 MB) with their receipt; CC
+# BY-NC-SA 4.0 like their source.
 SPAN_INT8=(
   "ed9f60e37a5f19654acffaf6596fb1c048bf4f9178bef7bc45ae57c958e761a8 2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16-int8-dde763c8202cfeba"
   "1c38011728dea0b2dc181f0cc61cb2874ee4c9d29b67a56d201350d377b242e1 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16-int8-72246eded3aab52f"
@@ -124,7 +126,7 @@ for entry in "${SPAN_INT8[@]}"; do
   check "$sha" "$DEST/onnx/$stem.onnx"
 done
 
-# Les graphes facultatifs FP8 de DistilDRBA restent hors paquet.
+# DistilDRBA's optional FP8 graphs stay out of the package.
 for entry in "${INTERP[@]}"; do
   read -r sha name <<<"$entry"
   selected "rife/$name" || continue
@@ -136,8 +138,8 @@ for licence in "$GMFSS_LICENCES/"*.txt; do
   cp "$licence" "$DEST/rife/"
 done
 
-# TemporalFix (docs/temporalfix.md) : les trois forces que le menu propose ; s0, plus faible que s1, n'est pas
-# prise. La licence Apache 2.0 demande son texte avec chaque copie.
+# TemporalFix (docs/temporalfix.md): the three strengths the menu offers; s0, weaker than s1, is not taken.
+# The Apache 2.0 licence requires its text with every copy.
 TEMPORALFIX_URL="https://raw.githubusercontent.com/pifroggi/vs_temporalfix/bc3d5d8b8bdf5ee3e785cc9a083fc6218dc91d63"
 TEMPORALFIX=(
   "90deed0d4b672c918e112a760107455a9a1689db22b5b45311b23953ab3dd35f temporalfix_s1_v1.1_op18_fp16.onnx"
@@ -200,7 +202,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 TXT
 if [ "$PRODUCTION" = 1 ]; then
-  # Ne jamais recycler un autre dossier en paquet de production, ni effacer ses fichiers.
+  # Never recycle another folder as a production package, nor delete its files.
   if ! diff -u <(sed '/^#/d; /^$/d' "$MANIFEST" | LC_ALL=C sort) \
                <(cd "$DEST" && find . -type f -print | sed 's|^\./||' | LC_ALL=C sort); then
     echo "contenu des modèles différent du manifeste de production" >&2; exit 1

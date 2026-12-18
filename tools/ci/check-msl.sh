@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Chaque module SPIR-V du lecteur (noyaux et réseaux du backend Vulkan) traduit en Metal comme
-# MoltenVK le fait (SPIRV-Cross, sous « using namespace metal; »), puis compilé par le compilateur
-# Metal d'Apple. spirv-val ne voit pas ce qui ne passe qu'en Metal : une fonction GLSL nommée
-# comme un type de Metal (mesh, metal::mesh) rend son appel ambigu, et MoltenVK refuse alors le
-# pipeline (VK_ERROR_INITIALIZATION_FAILED). macOS seulement ; spirv-cross et spirv-tools de Homebrew.
+# Each SPIR-V module of the player (kernels and networks of the Vulkan backend) translated to Metal the way
+# MoltenVK does it (SPIRV-Cross, under "using namespace metal;"), then compiled by Apple's Metal compiler.
+# spirv-val does not see what only fails in Metal: a GLSL function named like a Metal type (mesh, metal::mesh)
+# makes its call ambiguous, and MoltenVK then refuses the pipeline (VK_ERROR_INITIALIZATION_FAILED). macOS
+# only; Homebrew's spirv-cross and spirv-tools.
 #
-# Les modules à matrices coopératives sont écartés, nommés : MoltenVK n'offre pas
-# VK_KHR_cooperative_matrix, et net_lower_conv.cpp ne les choisit que sur un appareil qui l'offre.
+# Modules with cooperative matrices are left out, by name: MoltenVK does not offer VK_KHR_cooperative_matrix,
+# and net_lower_conv.cpp only picks them on a device that offers it.
 #   tools/ci/check-msl.sh build/macos-release
 set -euo pipefail
 build="${1:?dossier de construction}"
 command -v spirv-cross >/dev/null || brew install --quiet spirv-cross
 command -v spirv-dis >/dev/null || brew install --quiet spirv-tools
-# Xcode 26 livre le compilateur Metal à part.
+# Xcode 26 ships the Metal compiler separately.
 xcrun -sdk macosx metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

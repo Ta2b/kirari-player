@@ -52,7 +52,7 @@ SCALES = {"v1": (16, 8, 4, 2, 1), "v2_lite": (16, 8, 4)}
 def load_ifnet(repo: Path, weights: Path):
     """L'IFNet du dépôt dont les poids correspondent (v1 ou v2 lite), en eval, et son nom."""
     sys.path.insert(0, str(repo))
-    if importlib.util.find_spec("tqdm") is None:  # importé par les modèles pour leur banc d'essai
+    if importlib.util.find_spec("tqdm") is None:  # imported by the models for their test bench
         sys.modules["tqdm"] = types.SimpleNamespace(tqdm=None)
     for arch, module in (("v1", "models.drba.distilDRBA"), ("v2_lite", "models.drba.distilDRBA_v2_lite")):
         net = importlib.import_module(module).IFNet()
@@ -94,8 +94,8 @@ class Exported(nn.Module):
         scales = self.scales
         encode_scale = min(1 / scales[-1], 1)
         f0, f1, f2 = (self.net.encode(resize(x, encode_scale)) for x in (img0, img1, img2))
-        # 0,5 ≤ tau < 1 : vers img0 ; 1 < tau ≤ 1,5 : vers img2 (le if de forward). Le lecteur
-        # n'envoie jamais tau = 1, et en float16 |1 − tau| ≥ 2^-11 : le Clip vaut 0 ou 1.
+        # 0.5 ≤ tau < 1: towards img0; 1 < tau ≤ 1.5: towards img2 (forward's if). The player never sends tau
+        # = 1, and in float16 |1 − tau| ≥ 2^-11: the Clip is 0 or 1.
         before = torch.clamp((1.0 - tau) * 4096.0, 0.0, 1.0)
         inp0, inp1 = img1, before * img0 + (1 - before) * img2
         h0, h1 = f1, before * f0 + (1 - before) * f2
@@ -103,7 +103,7 @@ class Exported(nn.Module):
         flow = mask = feat = tmap = None
         for k, s in enumerate(scales):
             current = 1 / s
-            # Le plan de tau à cette échelle, un pixel sur s du plan 6 de l'entrée (u = tau / 2).
+            # The tau plane at this scale, one pixel in s of the input's plane 6 (u = tau / 2).
             step = max(int(s), 1)
             plane = pair01[:, 6:7, ::step, ::step] * 2.0
             if flow is None:
@@ -171,9 +171,9 @@ def check(net, arch: str, scale: float, onnx_path: Path, h: int, w: int) -> None
             raise SystemExit(f"tau {tau} : le graphe s'écarte de forward ({error})")
 
 
-# Écart toléré du graphe FP16 à forward, en codes 10 bits (1/1023), au pire et en moyenne, sur les images
-# lisses de frames() à 1280 × 768. Mesuré sur de telles images contre le même graphe en FP32 (ONNX Runtime) :
-# 0,55 au pire et 0,10 en moyenne avec la grille en FP32, 27,6 et 2,0 avec la grille en FP16.
+# Allowed difference of the FP16 graph to forward, in 10-bit codes (1/1023), worst and mean, on the smooth
+# frames of frames() at 1280 × 768. Measured on such frames against the same graph in FP32 (ONNX Runtime):
+# 0.55 worst and 0.10 mean with the grid in FP32, 27.6 and 2.0 with the grid in FP16.
 HALF_MAX_CODES = 4.0
 HALF_MEAN_CODES = 0.25
 

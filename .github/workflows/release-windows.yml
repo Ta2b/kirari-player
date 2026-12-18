@@ -1,14 +1,14 @@
 name: Release Windows
 
-# Le lecteur universel Windows (Vulkan et le module CUDA natif dans la même archive, ADR 0018 §2). Appelé par
-# release.yml pour une étiquette v* (la seule entrée des releases, qui publie ensuite le manifeste et la « latest ») ;
-# lancé à la main sans étiquette, il construit le même paquet en artefact. Lancé à la main avec
-# une étiquette, il reconstruit le paquet de cette étiquette au commit de l'étiquette (la garde refuse tout autre
-# commit) et le joint à sa release tant qu'elle n'est pas publiée.
+# The universal Windows player (Vulkan and the native CUDA module in the same archive). Called by release.yml
+# for a v* tag (the only entry for releases, which then publishes the manifest and "latest"); run by hand
+# without a tag, it builds the same package as an artifact. Run by hand with a tag, it rebuilds that tag's
+# package at the tag's commit (the guard refuses any other commit) and attaches it to its release as long as
+# it is not published.
 #
-# Le module CUDA se compile ici avec le kit CUDA de NVIDIA (tools/deps/windows-cuda.ps1) : lancer ce workflow, c'est
-# accepter la licence du kit CUDA, ce que le propriétaire du dépôt fait en poussant l'étiquette. Plus de paquet ni
-# d'index de moteur à part.
+# The CUDA module is compiled here with NVIDIA's CUDA toolkit (tools/deps/windows-cuda.ps1): running this
+# workflow means accepting the CUDA toolkit's licence, which the repository owner does by pushing the tag. No
+# more separate engine package or index.
 on:
   workflow_dispatch:
     inputs:
@@ -20,7 +20,7 @@ on:
       tag:
         type: string
         required: true
-      # Release rapide (release.yml) : garde légère, ni fumée ni tests.
+      # Quick release (release.yml): light guard, no smoke test or tests.
       sans_tests:
         type: boolean
         default: false
@@ -32,13 +32,13 @@ on:
         description: "SHA-256 de kirari-windows-x64-setup.exe tel que cette construction l'a produit (C51-08)"
         value: ${{ jobs.package.outputs.setup-sha256 }}
 
-# Les releases vivent dans ce dépôt (KIRARI_RELEASE_REPO), écrites avec AJP_RELEASE_TOKEN seul : le jeton du workflow ne sert
-# qu'à lire, pour que vcpkg, MSVC et les actions tierces n'en reçoivent pas un qui écrit (B51-12).
+# Releases live in this repository (KIRARI_RELEASE_REPO), written with AJP_RELEASE_TOKEN alone: the workflow
+# token is only used for reading, so that vcpkg, MSVC and third-party actions do not receive one that writes.
 permissions:
   contents: read
-  actions: read  # release-guard.yml lit les exécutions de ci.yml
+  actions: read  # release-guard.yml reads ci.yml's runs
 
-# Une seule construction par étiquette, commune à release.yml et au lancement à la main (A28-15).
+# A single build per tag, shared by release.yml and the manual run.
 concurrency:
   group: release-windows-${{ inputs.tag || github.ref }}
   cancel-in-progress: ${{ !inputs.tag }}
@@ -62,32 +62,32 @@ jobs:
       archive-sha256: ${{ steps.sums.outputs.archive }}
       setup-sha256: ${{ steps.setup.outputs.sha }}
     env:
-      # Chemins courts : les sources de spirv-tools dépassent sinon les 260 caractères de MSVC.
+      # Short paths: otherwise spirv-tools' sources exceed MSVC's 260 characters.
       KIRARI_VCPKG: C:\v
       KIRARI_VCPKG_BUILDTREES: C:\vb
       VCPKG_BINARY_SOURCES: "clear;files,C:\\vc,readwrite"
       KIRARI_VCPKG_TRIPLET: x64-windows-release
-      # sccache pour cl.exe : sans lui, les ~780 objets se recompilent à chaque release (~25 min). Sur disque (C:\sc),
-      # mis en cache d'un bloc (voir ci.yml).
+      # sccache for cl.exe: without it, the ~780 objects are recompiled at each release (~25 min). On disk
+      # (C:\sc), cached in one block (see ci.yml).
       SCCACHE_DIR: C:\sc
       SCCACHE_CACHE_SIZE: 2G
       KIRARI_COMPILER_LAUNCHER: sccache
-      # Le module CUDA entre dans l'archive (package-windows.ps1 ; check-production-package.py l'exige).
+      # The CUDA module goes into the archive (package-windows.ps1; check-production-package.py requires it).
       KIRARI_WITH_CUDA: "ON"
     steps:
-      # Le jeton d'écriture manque : échouer ici, pas après une heure de construction (B51-12).
+      # The write token is missing: fail here, not after an hour of building.
       - name: Jeton de publication
         if: env.KIRARI_TAG != ''
         shell: bash
         env:
           RELEASE_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
         run: '[ -n "$RELEASE_TOKEN" ] || { echo "::error::secret AJP_RELEASE_TOKEN absent : pas de publication"; exit 1; }'
-      # Le jeton du dépôt ne reste pas dans .git/config, où les ports vcpkg le liraient (A28-08).
+      # The repository token does not stay in .git/config, where the vcpkg ports would read it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Le même cache que ci.yml (même triplet) : une clé stable par image du runner, manifeste et ports
-      # (voir ci.yml). Sauvé après une configuration complète : jamais une installation coupée.
+      # The same cache as ci.yml (same triplet): a stable key per runner image, manifest and ports (see
+      # ci.yml). Saved after a complete configuration: never a cut installation.
       - id: runner-image
         shell: pwsh
         run: '"image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT'
@@ -116,12 +116,13 @@ jobs:
           restore-keys: |
             sccache-release-windows-${{ steps.runner-image.outputs.image }}-
             sccache-release-windows-
-      # Le kit CUDA de construction du module (nvcc, cudart statique) : il ne sort pas du runner.
+      # The CUDA toolkit for building the module (nvcc, static cudart): it does not leave the runner.
       - name: CUDA
         shell: pwsh
         run: pwsh tools/deps/windows-cuda.ps1 "$env:RUNNER_TEMP/nvidia"
-      # AMD et Intel passent par Vulkan, NVIDIA par le module CUDA (docs/engines.md). La compilation seule d'abord :
-      # le cache de vcpkg se sauve dès qu'elle a configuré, l'étape Paquet la reprend sans rien recompiler.
+      # AMD and Intel go through Vulkan, NVIDIA through the CUDA module (docs/engines.md). Compilation alone
+      # first: the vcpkg cache is saved as soon as it has configured, the Package step takes it up without
+      # recompiling anything.
       - name: Construction
         shell: pwsh
         env:
@@ -131,8 +132,9 @@ jobs:
           if ($env:KIRARI_TAG) { $env:KIRARI_RELEASE_TAG = $env:KIRARI_TAG }
           pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package" -BuildOnly
           if ($LASTEXITCODE -ne 0) { throw "construction" }
-      # Sauvé dès que vcpkg a tout installé (build.ninja n'existe qu'après une configuration complète), même si la
-      # compilation échoue ensuite : rc.21 perdait ainsi ses 36 min de vcpkg sur une erreur de MSVC.
+      # Saved as soon as vcpkg has installed everything (build.ninja only exists after a complete
+      # configuration), even if compilation then fails: a release candidate lost its 36 min of vcpkg this way
+      # on an MSVC error.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true' && hashFiles('build/windows-release/build.ninja') != ''
         with:
@@ -142,19 +144,19 @@ jobs:
         id: package
         shell: pwsh
         env:
-          # Release rapide : les tests ne se compilent pas.
+          # Quick release: the tests are not compiled.
           KIRARI_BUILD_TESTS: ${{ inputs.sans_tests && 'OFF' || '' }}
-          # Signature Authenticode (P7.1) : vide tant que le compte Trusted Signing n'existe pas.
+          # Authenticode signing: empty as long as the Trusted Signing account does not exist.
           AJP_TS_ENDPOINT: ${{ vars.AJP_TS_ENDPOINT }}
           AJP_TS_ACCOUNT: ${{ vars.AJP_TS_ACCOUNT }}
           AJP_TS_PROFILE: ${{ vars.AJP_TS_PROFILE }}
           AZURE_TENANT_ID: ${{ secrets.AJP_AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AJP_AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AJP_AZURE_CLIENT_SECRET }}
-        # msvc-dev-cmd pose le vcpkg de Visual Studio : le nôtre, à la référence du manifeste.
+        # msvc-dev-cmd sets Visual Studio's vcpkg: ours, at the manifest's reference.
         run: |
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
-          # Le suffixe de préversion du binaire vient de l'étiquette (A26-04).
+          # The binary's prerelease suffix comes from the tag.
           if ($env:KIRARI_TAG) { $env:KIRARI_RELEASE_TAG = $env:KIRARI_TAG }
           pwsh tools/release/package-windows.ps1 "$env:RUNNER_TEMP/package"
           if ($LASTEXITCODE -ne 0) { throw "paquet" }
@@ -167,14 +169,14 @@ jobs:
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
-      # Ce que « publier » retrouve dans la release avant de signer : le SHA-256 du zip tel que construit ici (B51-07).
+      # What "publier" finds again in the release before signing: the SHA-256 of the zip as built here.
       - name: Empreinte de l'archive
         id: sums
         shell: pwsh
         run: '"archive=$((Get-FileHash "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_OUTPUT'
-      # L'installeur (Inno Setup, installation pour l'utilisateur seul) à côté du zip portable.
-      # Inno Setup s'installe sans aucun secret : les scripts d'installation d'un paquet tiers ne lisent pas ceux de la
-      # signature (C51-09). Version épinglée : un Inno Setup remplacé s'exécuterait chez chaque utilisateur (B51-13).
+      # The installer (Inno Setup, per-user installation) next to the portable zip. Inno Setup is installed
+      # without any secret: a third-party package's installation scripts do not read the signing ones. Pinned
+      # version: a replaced Inno Setup would run on every user's machine.
       - name: Inno Setup
         shell: pwsh
         run: choco install innosetup --version=6.7.1 -y --no-progress | Out-Null
@@ -182,7 +184,7 @@ jobs:
         id: setup
         shell: pwsh
         env:
-          # Signature Authenticode (P7.1) : vide tant que le compte Trusted Signing n'existe pas.
+          # Authenticode signing: empty as long as the Trusted Signing account does not exist.
           AJP_TS_ENDPOINT: ${{ vars.AJP_TS_ENDPOINT }}
           AJP_TS_ACCOUNT: ${{ vars.AJP_TS_ACCOUNT }}
           AJP_TS_PROFILE: ${{ vars.AJP_TS_PROFILE }}
@@ -192,7 +194,7 @@ jobs:
         run: |
           $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), '(?m)^  VERSION ([0-9.]+)\r?$').Groups[1].Value
           if (-not $version) { throw "version introuvable dans CMakeLists.txt" }
-          # Une préversion affiche sa version entière (0.11.0-rc.1), comme le binaire (A28-04).
+          # A prerelease shows its whole version (0.11.0-rc.1), like the binary.
           if ($env:KIRARI_TAG -and $env:KIRARI_TAG.StartsWith("v$version-")) { $version = $env:KIRARI_TAG.Substring(1) }
           $out = "$env:RUNNER_TEMP/package"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSource=$out\kirari" "/DAppVer=$version" "/DOutput=$out" tools/release/windows/kirari.iss
@@ -201,10 +203,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "signature de l'installeur" }
           $setup = Get-Item "$out/kirari-windows-x64-setup.exe"
           Add-Content -Path "$out/SHA256SUMS-windows.txt" -Value "$((Get-FileHash $setup -Algorithm SHA256).Hash.ToLower())  $($setup.Name)"
-          # Ce que « publier » retrouve dans la release avant de le signer au manifeste (C51-08).
+          # What "publier" finds again in the release before signing it in the manifest.
           "sha=$((Get-FileHash $setup -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_OUTPUT
-      # Le zip et l'installeur lancés tels que l'utilisateur les recevra (B51-04) : le zip extrait, l'installeur installé
-      # en silence, kirari.exe qui répond dans les deux, puis désinstallé. Un échec arrête tout avant la release.
+      # The zip and the installer launched as the user will receive them: the zip extracted, the installer
+      # installed silently, kirari.exe answering in both, then uninstalled. A failure stops everything before
+      # the release.
       - name: Fumée du paquet
         if: ${{ !inputs.sans_tests }}
         shell: pwsh
@@ -217,9 +220,9 @@ jobs:
         run: |
           pwsh tools/release/smoke-windows.ps1 "$env:RUNNER_TEMP/package/kirari-windows-x64.zip" "$env:RUNNER_TEMP/package/kirari-windows-x64-setup.exe" -InventoryOnly
           if ($LASTEXITCODE -ne 0) { throw "inventaire du paquet" }
-      # Les tests sans GPU du build même du paquet (préréglage de test windows-release-nogpu, la liste de windows-ci :
-      # le runner n'a ni GPU ni Vulkan, les tests Vulkan et e2e passent sous lavapipe dans ci.yml) : un échec
-      # arrête tout avant l'artefact et la release, préversions comprises (P1.15).
+      # The GPU-less tests of the package's own build (windows-release-nogpu test preset, windows-ci's list:
+      # the runner has neither GPU nor Vulkan, the Vulkan and e2e tests run under lavapipe in ci.yml): a
+      # failure stops everything before the artifact and the release, prereleases included.
       - name: Tests sans GPU
         if: ${{ !inputs.sans_tests }}
         shell: pwsh
@@ -231,15 +234,15 @@ jobs:
         with:
           path: C:\vc
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
-      # Les PDB du paquet (A39-04) : sans eux, un minidump de plantage ne se lit pas. Un artefact privé du
-      # dépôt, gardé 90 jours, jamais joint à la release (ils portent les chemins de la machine de CI).
+      # The package's PDBs: without them, a crash minidump cannot be read. A private repository artifact, kept
+      # 90 days, never attached to the release (they carry the CI machine's paths).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: true
         with:
           retention-days: 90
           name: kirari-windows-x64-pdb
           path: build/windows-release/**/*.pdb
-      # Le quota de stockage des artefacts du compte peut être plein : le paquet est construit quand même.
+      # The account's artifact storage quota may be full: the package is built anyway.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.KIRARI_TAG == ''
         continue-on-error: true
@@ -249,8 +252,8 @@ jobs:
           path: |
             ${{ runner.temp }}/package/kirari-*
             ${{ runner.temp }}/package/SHA256SUMS-windows.txt
-      # Joint à la release de l'étiquette, qui reste une préversion : seul le job « publier » de release.yml la rend
-      # finale et « latest » (A28-03). Seule étape à porter le jeton d'écriture, après toute construction (A28-08).
+      # Attached to the tag's release, which stays a prerelease: only release.yml's "publier" job makes it
+      # final and "latest". The only step to carry the write token, after any build.
       - name: Joindre à la release
         if: env.KIRARI_TAG != ''
         shell: bash

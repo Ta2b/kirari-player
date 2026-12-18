@@ -68,7 +68,7 @@ class PresetsFromCache(unittest.TestCase):
         ]
         text, err = self.run_script("\n".join(rows))
         self.assertIn("0x0000000000000005", text)
-        self.assertIn("0x0000000000000004", text)  # porte stricte : des rangs aux sommes en float, gardés
+        self.assertIn("0x0000000000000004", text)  # strict gate: ranks with float sums, kept
         for absent in (1, 2, 3):
             self.assertNotIn(f"0x{absent:016x}", text)
         for why in ("sans mesure", "abaissement", "candidats"):
@@ -81,14 +81,14 @@ class PresetsFromCache(unittest.TestCase):
             line("rife", 0xB, "pix/2/1.000;coopmat/64,2/1.050"),
         ]
         text, err = self.run_script("\n".join(rows))
-        # Par temps relatif moyen sur les trois lignes ; une variante absente d'une ligne y compte pour le
-        # dernier de ses rangs : pix 1,3 en 720p, direct 1,05 pour RIFE.
+        # By mean relative time over the three lines; a variant missing from a line counts there as the last
+        # of its ranks: pix 1.3 at 720p, direct 1.05 for RIFE.
         self.assertIn('.ranked = {{{"coopmat", "64,2", 1.017}, {"pix", "2", 1.133}, {"direct", "4,64", 1.150}}}', text)
         self.assertIn("choix différents", err)
 
     def test_le_plus_frequent_ne_passe_pas_devant_le_plus_rapide(self):
-        # Le choix de deux lignes sur trois, 5 fois plus lent sur la troisième, perd contre celui qui est
-        # à peine derrière lui sur les deux premières.
+        # The choice of two lines out of three, 5 times slower on the third, loses against the one barely
+        # behind it on the first two.
         rows = [
             line("rife-lite-1080p", 0x10, "coopmat/2,4/1.000;coopmat_acc16/2,4/1.020"),
             line("rife-lite-720p", 0x10, "coopmat/2,4/1.000;coopmat_acc16/2,4/1.030"),
@@ -99,15 +99,15 @@ class PresetsFromCache(unittest.TestCase):
                       '{"coopmat", "2,4", 2.333}}}', text)
 
     def test_les_sommes_float_a_egalite_comme_l_autotuner(self):
-        # Une ligne a gardé les sommes en float à 2,9 % de coopmat_acc16 (kPrecisionTie), l'autre a pris
-        # coopmat_acc16 : 4,4 % d'écart en moyenne, les sommes en float restent en tête.
+        # One line kept float sums at 2.9 % of coopmat_acc16 (kPrecisionTie), the other took coopmat_acc16: a
+        # 4.4 % difference on average, float sums stay ahead.
         rows = [
             line("rife-lite", 0x11, "coopmat/1,2/1.029;coopmat_acc16/1,2/1.000"),
             line("rife", 0x11, "coopmat_acc16/1,2/1.000;coopmat/1,2/1.060"),
         ]
         text, _ = self.run_script("\n".join(rows))
         self.assertIn('.ranked = {{{"coopmat", "1,2", 1.044}, {"coopmat_acc16", "1,2", 1.000}}}', text)
-        # Une seule ligne : son choix reste en tête, même plus lent que la précision réduite.
+        # A single line: its choice stays ahead, even if slower than reduced precision.
         text, _ = self.run_script(line("rife-lite", 0x12, "coopmat/1,2/1.029;coopmat_acc16/1,2/1.000"))
         self.assertIn('.ranked = {{{"coopmat", "1,2", 1.029}, {"coopmat_acc16", "1,2", 1.000}}}', text)
 
@@ -118,7 +118,7 @@ class PresetsFromCache(unittest.TestCase):
         self.assertIn(f'.candidates = "{CSET}"', text)
 
     def test_table_sans_matrices_a_part(self):
-        # Un appareil sans matrices relève « q12 » (tuiles de 12 quads) : sa table ne se mêle pas aux autres.
+        # A device without matrices records "q12" (tiles of 12 quads): its table does not mix with the others.
         text, _ = self.run_script("\n".join([line("a", 0xE, "tiled/12,64,3,0,1/1.000", cset=CSET + "q12"),
                                              line("a", 0xF, "direct/4,64/1.000")]))
         self.assertIn(f'.candidates = "{CSET}q12"', text)

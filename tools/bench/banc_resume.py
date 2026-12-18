@@ -24,10 +24,10 @@ from collections import Counter
 
 COLUMNS = ["seq", "host_us", "pts_us", "fresh", "acquire_us", "render_us", "queue_wait_us", "interval_us",
            "dropped", "why", "missing", "lag_us", "uninterpolated", "display_gpu_us"]
-# Colonnes du retour de présentation (6.3), absentes des relevés d'avant.
-MIN_TOURS = 5  # passages de chaque côté avant de conclure à un gain (B46-15)
+# Columns of the presentation feedback, missing from older records.
+MIN_TOURS = 5  # passes on each side before concluding to a gain
 FEEDBACK = ["present_id", "feedback_id", "target_us", "visible_us", "vsync_k", "level"]
-# La latence des entrées, absente des relevés d'avant.
+# Input latency, missing from older records.
 INPUT = ["input_us"]
 SCREEN_COLUMNS = ["seq", "presented_us", "refresh_ns", "msc", "flags"]
 VISIBLE = ("images_neuves_s", "visible_p95_ms", "visible_p99_ms")
@@ -68,8 +68,8 @@ def visible_stats(path, rows):
         if reader.fieldnames != SCREEN_COLUMNS:
             raise ValueError(f"{sidecar} : en-tête de présentation inattendu")
         stamps = {int(row["seq"]): int(row["presented_us"]) for row in reader}
-    # Un couple (surface, instant) n'a qu'une image visible. Si l'instant est partagé, garder la soumission
-    # la plus récente. Les retours à 0 sont les abandons explicites, distincts des retours encore absents.
+    # A (surface, time) pair has only one visible frame. If the time is shared, keep the most recent
+    # submission. Zero returns are explicit drops, distinct from returns still missing.
     confirmed = {}
     discarded = unanswered = 0
     for row in sorted(rows, key=lambda row: int(row.get("present_id", 0))):
@@ -106,7 +106,7 @@ def summarize(rows, *, visible=None):
     if len(rows) < 2:
         return None
     intervals = [int(r["interval_us"]) for r in fresh if int(r["interval_us"]) > 0]
-    # Écart visé − affiché, sur les présentations revenues avec une date visée.
+    # Target − shown gap, on the presentations that came back with a target time.
     misses = [int(r["visible_us"]) - int(r["target_us"]) for r in rows
               if r.get("feedback_id", "0") != "0" and int(r.get("target_us", "0")) > 0]
     return {
@@ -217,7 +217,7 @@ def selftest():
         report = compare(tmp)
         assert "extrait 1" in report and "p95_ms" in report, report
         assert "régression" in report and "gain acquis" not in report, report
-        # B46-15 : un B bruité n'est pas gagnant, et trois passages ne suffisent pas pour conclure.
+        # A noisy B is not a winner, and three passes are not enough to conclude.
         assert verdict([10.0] * 5, [11.0, 15.0, 7.0, 13.0, 9.0], higher_is_better=False) == "bruit"
         assert verdict([10.0] * 3, [12.0] * 3, higher_is_better=False).startswith("à confirmer")
         assert verdict([120.0] * 5, [90.0] * 5, higher_is_better=True) == "régression"

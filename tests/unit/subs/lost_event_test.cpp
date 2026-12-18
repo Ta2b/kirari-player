@@ -51,7 +51,7 @@ struct H {
     auto frames = sink.take_frames();
     REQUIRE(frames.size() == 1);
     const bool drawn = frames.front().atlas && !frames.front().rects.empty();
-    if (frames.front().atlas) std::ignore = inbox->try_push(AtlasReturned{});  // rien
+    if (frames.front().atlas) std::ignore = inbox->try_push(AtlasReturned{});  // nothing
     return drawn;
   }
 };

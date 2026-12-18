@@ -78,7 +78,7 @@ TEST_CASE("GMFSS natif : le manifeste de la paire se relit, un manifeste abîmé
   };
   CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx")));                // the pair is missing
   CHECK_FALSE(parse_gmfss_pair_manifest(text + "piece de-trop.onnx\n"));             // one piece too many
-  CHECK_FALSE(parse_gmfss_pair_manifest(text + "inconnu 1\n"));                      // champ inconnu
+  CHECK_FALSE(parse_gmfss_pair_manifest(text + "inconnu 1\n"));                      // unknown field
   CHECK_FALSE(parse_gmfss_pair_manifest(without("piece pair.onnx") + "piece .\n"));  // not a file
   // The first version, which named a flow for TensorRT, is no longer read: the manifest is redone.
   std::string first = text;

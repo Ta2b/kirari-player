@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Paquets Ubuntu d'une tâche de la CI : « apt-get update » puis « apt-get install », chacun chronométré au journal.
+# Ubuntu packages of a CI job: "apt-get update" then "apt-get install", each timed in the log.
 #
-#   tools/ci/apt-install.sh [options d'apt-get install] <paquet>…
+#   tools/ci/apt-install.sh [apt-get install options] <package>…
 #
-# Les dépôts que l'image du runner ajoute (Microsoft, Azure CLI, etc.) ne servent à aucune tâche : ils sont retirés
-# avant la mise à jour des index, qui n'attend plus qu'Ubuntu. Novembre 2026 : l'étape « Paquets système » passait
-# de moins d'une minute à 4, 12 puis 35 minutes ; les deux temps séparés disent laquelle des deux attend.
-# KIRARI_APT_ARCHIVES (un dossier) : les .deb y sont gardés, pour qu'actions/cache les reprenne au lancement suivant ;
-# l'attente venait du téléchargement (lancement 46803487430 : 18 min sans un octet au journal, 4 s de dépaquetage).
+# The repositories the runner image adds (Microsoft, Azure CLI, etc.) serve no job: they are removed before
+# the index update, which then only waits for Ubuntu. The "System packages" step once went from under a minute
+# to 4, 12 then 35 minutes; the two separate times say which of the two is waiting. KIRARI_APT_ARCHIVES (a
+# folder): the .deb files are kept there, so that actions/cache restores them on the next run; the wait came
+# from the download (run 46803487430: 18 min without a byte in the log, 4 s of unpacking).
 set -euo pipefail
 
 sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -print -delete

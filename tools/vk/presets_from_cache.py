@@ -57,7 +57,7 @@ OUT = BACKEND / "tune" / "presets.cpp"
 KEPT = ROOT / "tools" / "vk" / "presets"
 RANKS = 3  # kPresetRanks, tune/presets.h
 
-Choice = tuple[str, str]  # variante, réglages
+Choice = tuple[str, str]  # variant, settings
 
 
 def candidate_set(backend: pathlib.Path = BACKEND) -> str:
@@ -131,7 +131,7 @@ class Layer:
     def ranks(self, tie: float) -> list[tuple[Choice, float]]:
         seen = {choice for line in self.lines for choice in line}
         mean = {c: sum(line.get(c, max(line.values())) for line in self.lines) / len(self.lines) for c in seen}
-        # La tête parmi les choix des lignes : l'autotuner y a déjà pesé la précision contre le temps.
+        # The head among the lines' choices: the autotuner has already weighed precision against time there.
         chosen = sorted(self.first, key=lambda c: (mean[c], c))
         best = chosen[0]
         floats = [c for c in chosen if not low_precision(c[0])]
@@ -160,8 +160,8 @@ def read_cache(path: pathlib.Path, wanted_set: str, lowering: int) -> tuple[dict
             print(f"{path}:{number} : clé illisible, ignorée", file=sys.stderr)
             continue
         prefix, signature, cset = parts
-        # « m8 » : la même version sur un appareil à tuiles 8 × 16 × 16 ; « q12 » : sur un appareil sans matrices,
-        # tuiles de 12 quads comprises (candidate_set, tune/autotune.cpp).
+        # "m8": the same version on a device with 8 × 16 × 16 tiles; "q12": on a device without matrices,
+        # tiles of 12 quads included (candidate_set, tune/autotune.cpp).
         if cset not in (wanted_set, wanted_set + "m8", wanted_set + "q12"):
             skipped["autre version des candidats"] += 1
             continue

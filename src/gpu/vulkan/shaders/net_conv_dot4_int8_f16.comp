@@ -47,7 +47,7 @@ KIRARI_NET_BUFFER(5, dst, writeonly)
 layout(std430, binding = 5) writeonly buffer DestinationQ {
   f16vec4 v[];
 }
-dst_q;  // quatre float16
+dst_q;  // four float16
 
 // OpSDot (SPV_KHR_integer_dot_product) on four signed bytes packed in a word: PackedVectorFormat 4x8Bit (0),
 // capabilities DotProduct and DotProductInput4x8BitPacked. Through the SPIR-V intrinsics, which every glslang

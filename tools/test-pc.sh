@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Le verdict reproductible sur le PC NVIDIA (CachyOS) : toute la suite, puis les tests cachés sur la vraie carte
-# et les modèles installés (étiquettes nvidia|gpu|models), un JUnit, et un test matériel sauté compte comme un
-# échec (C40-01, C40-04). À lancer avant chaque étiquette ; le résultat se joint à la release.
-#   tools/test-pc.sh            construit linux-prefix-cuda (sm_89), puis teste.
-# Prérequis : KIRARI_DEPS_PREFIX, KIRARI_MODELS_DIR (le dossier rife/ que remplit tools/release/fetch-models.sh).
-# KIRARI_MODELS_DIR est une variable du cache de CMake, pas de l'environnement : elle est passée ici, avec les dossiers
-# qui en dérivent et qu'une construction déjà configurée garderait sinon (TemporalFix et GMFSS suivent les voisins).
+# The reproducible verdict on the NVIDIA PC (CachyOS): the whole suite, then the hidden tests on the real card
+# and the installed models (labels nvidia|gpu|models), a JUnit report, and a skipped hardware test counts as a
+# failure. To run before each tag; the result is attached to the release.
+#   tools/test-pc.sh            builds linux-prefix-cuda (sm_89), then tests.
+# Prerequisites: KIRARI_DEPS_PREFIX, KIRARI_MODELS_DIR (the rife/ folder tools/release/fetch-models.sh fills).
+# KIRARI_MODELS_DIR is a CMake cache variable, not an environment one: it is passed here, with the folders
+# derived from it that an already configured build would otherwise keep (TemporalFix and GMFSS follow the
+# neighbours).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 models="${KIRARI_MODELS_DIR:?KIRARI_MODELS_DIR : le dossier rife/ de tools/release/fetch-models.sh}"
@@ -21,7 +22,7 @@ junit="build/linux-prefix-cuda/junit-pc.xml"
 status=0
 ctest --preset linux-prefix-cuda --output-junit "$PWD/$junit" || status=$?
 ctest --preset linux-prefix-cuda-hardware --output-junit "$PWD/build/linux-prefix-cuda/junit-pc-hardware.xml" || status=$?
-# Aucun test matériel sauté : un pilote absent ou un chemin de modèles faux ne passe pas pour un succès.
+# No skipped hardware test: a missing driver or a wrong models path does not pass for a success.
 skipped="$(grep -c '<skipped' build/linux-prefix-cuda/junit-pc-hardware.xml || true)"
 echo "tests matériels sautés : $skipped"
 if [ "$skipped" -gt 0 ] || [ "$status" -ne 0 ]; then

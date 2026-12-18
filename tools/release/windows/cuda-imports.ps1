@@ -1,9 +1,9 @@
-# Les importations du module CUDA natif livré dans l'archive Windows (ADR 0018 §2) : de NVIDIA, seule nvcuda.dll, du
-# pilote (cudart est lié en statique) ; toute autre DLL nv* ou cu* serait un fichier de NVIDIA à livrer, refusé. Le
-# reste vient de Windows, du runtime C++ livré ou du dossier du lecteur ($Stage, dont spdlog.dll déjà vérifiée par
-# package-windows.ps1). Essayé par test-windows-scripts.ps1.
+# The imports of the native CUDA module shipped in the Windows archive: from NVIDIA, only nvcuda.dll, from the
+# driver (cudart is linked statically); any other nv* or cu* DLL would be an NVIDIA file to ship, refused. The
+# rest comes from Windows, from the shipped C++ runtime or from the player's folder ($Stage, including
+# spdlog.dll already checked by package-windows.ps1). Tried by test-windows-scripts.ps1.
 #
-#   pwsh tools/release/windows/cuda-imports.ps1 <module.dll> <dossier du lecteur>
+#   pwsh tools/release/windows/cuda-imports.ps1 <module.dll> <player folder>
 param([Parameter(Mandatory = $true)][string]$Module, [Parameter(Mandatory = $true)][string]$Stage)
 $ErrorActionPreference = "Stop"
 

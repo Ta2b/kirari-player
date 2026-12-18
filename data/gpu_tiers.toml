@@ -1,44 +1,42 @@
-# Les cartes graphiques classées par puissance POUR Kirari, pas par date : ce qui compte est le débit des réseaux
-# (SPAN, RIFE, GMFSS), surtout le calcul FP16 matriciel (cœurs Tensor sous CUDA, matrices coopératives sous
-# Vulkan). Une RTX 2060 y dépasse ainsi une GTX 1080 Ti, plus rapide en jeu mais sans unités matricielles. Le
-# classement sert au préréglage Auto (docs/ARCHITECTURE.md, 4.7) tant que la carte n'est pas calibrée : la
-# calibration de l'assistant mesure la chaîne sur la carte et prime (machine_calibration.h). Ce sont des
-# ESTIMATIONS, que le menu laisse changer (Vidéo > Général) ; docs/engines.md donne les chiffres.
+# Graphics cards ranked by power FOR Kirari, not by date: what counts is the throughput of the networks (SPAN,
+# RIFE, GMFSS), above all matrix FP16 compute (Tensor cores under CUDA, cooperative matrices under Vulkan). An
+# RTX 2060 thus ranks above a GTX 1080 Ti, faster in games but without matrix units. The ranking serves the
+# Auto preset (docs/ARCHITECTURE.md) as long as the card is not calibrated: the assistant's calibration
+# measures the chain on the card and takes precedence (machine_calibration.h). These are ESTIMATES, which the
+# menu lets the user change (Video > General); docs/engines.md gives the figures.
 #
-# Tranches, avec les noms du menu (gpu_tier.cpp, tier_label) et ce qu'Auto y règle (auto_config.cpp). L'Auto
-# interpole en mode Instantané, à la fréquence de l'écran et au débit de la carte, sans multiplicateur par
-# tranche :
-#   0 Économe : grade HDR seul, ni agrandissement ni interpolation ;
-#   1 Rapide  : agrandissement depuis un palier sous la moitié de l'écran (480p sur un écran 1080p, 540p au
-#               plus), RIFE 4.22 lite ;
-#   2 Normal  : agrandissement depuis la moitié de l'écran (540p sur un écran 1080p, 720p au plus), RIFE 4.22 lite ;
-#   3 Qualité : la source jusqu'à 1080p, SPAN Balanced et RIFE 4.25 ;
-#   4 Ultra   : comme Qualité, avec de la marge.
-# Sans unités matricielles (GTX, Radeon avant RDNA 3, Intel sans XMX), l'Auto agrandit avec ArtCNN C4F16 au lieu
-# de SPAN, et la calibration aussi.
+# Tiers, with the menu's names (gpu_tier.cpp, tier_label) and what Auto sets in them (auto_config.cpp). Auto
+# interpolates in Instant mode, at the screen's refresh rate and the card's throughput, without a per-tier
+# multiplier:
+#   0 Economy: HDR grade only, neither upscaling nor interpolation;
+#   1 Fast:    upscaling from a step below half the screen (480p on a 1080p screen, 540p at
+#              most), RIFE 4.22 lite;
+#   2 Normal:  upscaling from half the screen (540p on a 1080p screen, 720p at most), RIFE 4.22 lite;
+#   3 Quality: the source up to 1080p, SPAN Balanced and RIFE 4.25;
+#   4 Ultra:   like Quality, with headroom.
+# Without matrix units (GTX, Radeon before RDNA 3, Intel without XMX), Auto upscales with ArtCNN C4F16 instead
+# of SPAN, and so does the calibration.
 #
-# Repère des seuils, en débit FP16 matriciel face à la RTX 4070 Ti : Ultra à partir de 1,2 fois, Qualité de 0,7,
-# Normal de 0,4, Rapide de 0,2. Ils datent de TensorRT (SPAN Balanced b8f64 en 1080p : 14,25 ms sur la
-# 4070 Ti).
-# Sur la même carte, SPAN b8f64 prend 8,3 ms en CUDA natif et 15,4 ms sous Vulkan en lecture (pilote 620.85.02),
-# et sa calibration tient la chaîne de Qualité en 1080p sous CUDA avec la stabilisation pleine taille
-# (docs/interpolation.md). Les seuils ne sont pas abaissés pour autant : le natif n'est mesuré que
-# sur l'Ada, et la calibration de chaque machine relève ce qu'elle tient.
+# Reference for the thresholds, in matrix FP16 throughput against the RTX 4070 Ti: Ultra from 1.2 times,
+# Quality from 0.7, Normal from 0.4, Fast from 0.2. They date from TensorRT (SPAN Balanced b8f64 at 1080p:
+# 14.25 ms on the 4070 Ti). On the same card, SPAN b8f64 takes 8.3 ms in native CUDA and 15.4 ms under Vulkan
+# during playback (driver 620.85.02), and its calibration holds the Quality chain at 1080p under CUDA with
+# full-size stabilisation (docs/interpolation.md). The thresholds are not lowered for all that: the native
+# path is only measured on Ada, and each machine's calibration records what it holds.
 #
-# La première règle dont le fabricant correspond et dont TOUTES les chaînes de `contains` se trouvent dans le
-# nom (minuscules, sans « (tm) » ni « (r) ») gagne. D'où l'ordre : les portables d'abord (leur nom contient celui
-# de la carte de bureau), puis les cartes de bureau de la plus puissante à la moins puissante, un nom plus long
-# avant celui qu'il contient (« rtx 3060 ti » avant « rtx 3060 »), enfin les règles de famille pour les noms à
-# venir. Une carte inconnue tombe sur l'estimation par fabricant, VRAM et unités matricielles (gpu_tier.cpp).
-# `integrated = true` : iGPU (mémoire partagée avec le processeur).
+# The first rule whose vendor matches and ALL of whose `contains` strings are found in the name (lower case,
+# without "(tm)" or "(r)") wins. Hence the order: laptops first (their name contains the desktop card's), then
+# desktop cards from the most to the least powerful, a longer name before the one it contains ("rtx 3060 ti"
+# before "rtx 3060"), finally the family rules for future names. An unknown card falls back on the estimate by
+# vendor, VRAM and matrix units (gpu_tier.cpp). `integrated = true`: iGPU (memory shared with the processor).
 version = 2
 
 rules = [
-  # ---- NVIDIA, portables : moins de watts que la carte de bureau du même nom ----------------------------------
-  # « … Laptop GPU » depuis les RTX 30 ; les RTX 20 portables disent « with Max-Q Design » (A37-04) ou rien.
-  # La RTX PRO 6000 « Max-Q Workstation Edition » est une carte de bureau (A37-12) : avant les règles Max-Q.
+  # ---- NVIDIA, laptops: fewer watts than the desktop card of the same name -----------------------------------
+  # "… Laptop GPU" since the RTX 30 series; RTX 20 laptops say "with Max-Q Design" or nothing. The RTX PRO
+  # 6000 "Max-Q Workstation Edition" is a desktop card: before the Max-Q rules.
   { vendor = "nvidia", contains = ["rtx pro 6000"], tier = 4 },
-  # Qualité
+  # Quality
   { vendor = "nvidia", contains = ["rtx 5090", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 4090", "laptop"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 5080", "laptop"], tier = 3 },
@@ -52,17 +50,17 @@ rules = [
   { vendor = "nvidia", contains = ["rtx 3080", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx pro 4000", "laptop"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 2080", "max-q"], tier = 2 },
-  # Rapide : 3070 Ti, 3070, 5060, 4060, 3060, 4050, 2070, 2060, 3050, RTX A… et PRO…
-  # Laptop. L'A500 et l'A1000 portables restent ici : le Rapide tient sur 4 Go.
+  # Fast: 3070 Ti, 3070, 5060, 4060, 3060, 4050, 2070, 2060, 3050, RTX A… and PRO… Laptop. The A500 and A1000
+  # laptops stay here: Fast fits in 4 GB.
   { vendor = "nvidia", contains = ["rtx 2050"], tier = 0 },
   { vendor = "nvidia", contains = ["rtx", "laptop"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx", "max-q"], tier = 1 },
-  # Économe (Vulkan) : les GTX et MX portables.
+  # Economy (Vulkan): GTX and MX laptops.
   { vendor = "nvidia", contains = ["gtx", "laptop"], tier = 0 },
   { vendor = "nvidia", contains = ["max-q"], tier = 0 },
   { vendor = "nvidia", contains = ["mx"], tier = 0 },
 
-  # ---- NVIDIA, bureau, de la plus puissante à la moins puissante ---------------------------------------------
+  # ---- NVIDIA, desktop, from the most to the least powerful --------------------------------------------------
   # Ultra
   { vendor = "nvidia", contains = ["rtx 5090"], tier = 4 },
   { vendor = "nvidia", contains = ["rtx 4090"], tier = 4 },
@@ -72,7 +70,7 @@ rules = [
   { vendor = "nvidia", contains = ["rtx 4080"], tier = 4 },
   { vendor = "nvidia", contains = ["rtx 4070 ti super"], tier = 4 },
   { vendor = "nvidia", contains = ["rtx 5070 ti"], tier = 4 },
-  # Qualité : la place de la 4070 Ti est mesurée, les autres suivent leur débit.
+  # Quality: the 4070 Ti's place is measured, the others follow their throughput.
   { vendor = "nvidia", contains = ["rtx 4070 ti"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 3090 ti"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 5000 ada"], tier = 3 },
@@ -86,7 +84,7 @@ rules = [
   { vendor = "nvidia", contains = ["rtx a5500"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx pro 4000"], tier = 3 },
   { vendor = "nvidia", contains = ["rtx 4070"], tier = 3 },
-  # Normal. La 2080 Ti passe devant la 3060 Ti et la 4060 Ti : plus de cœurs Tensor.
+  # Normal. The 2080 Ti ranks above the 3060 Ti and the 4060 Ti: more Tensor cores.
   { vendor = "nvidia", contains = ["rtx 3080"], tier = 2 },
   { vendor = "nvidia", contains = ["titan rtx"], tier = 2 },
   { vendor = "nvidia", contains = ["quadro rtx 8000"], tier = 2 },
@@ -106,7 +104,7 @@ rules = [
   { vendor = "nvidia", contains = ["rtx pro 2000"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 2070 super"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 3060 ti"], tier = 2 },
-  # Rapide
+  # Fast
   { vendor = "nvidia", contains = ["rtx 4060"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx 2070"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx 2000 ada"], tier = 1 },
@@ -120,18 +118,18 @@ rules = [
   { vendor = "nvidia", contains = ["rtx 3050"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx a1000"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx pro 1000"], tier = 1 },
-  # Rapide (Vulkan) : les plus fortes sans cœurs Tensor, environ 11 TFLOPS FP32. À confirmer par une mesure.
+  # Fast (Vulkan): the strongest without Tensor cores, about 11 TFLOPS FP32. To be confirmed by a measurement.
   { vendor = "nvidia", contains = ["titan v"], tier = 1 },
   { vendor = "nvidia", contains = ["titan xp"], tier = 1 },
   { vendor = "nvidia", contains = ["titan x", "pascal"], tier = 1 },
   { vendor = "nvidia", contains = ["gtx 1080 ti"], tier = 1 },
-  # Économe (Vulkan) : les autres GTX et GT, et les RTX à 4 Go de bureau les plus faibles.
+  # Economy (Vulkan): the other GTX and GT, and the weakest 4 GB desktop RTX cards.
   { vendor = "nvidia", contains = ["rtx a500"], tier = 0 },
   { vendor = "nvidia", contains = ["rtx a400"], tier = 0 },
   { vendor = "nvidia", contains = ["gtx"], tier = 0 },
   { vendor = "nvidia", contains = ["gt "], tier = 0 },
   { vendor = "nvidia", contains = ["titan"], tier = 0 },
-  # Familles, pour les noms à venir (Quadro RTX avant « rtx 40 » et « rtx 50 », que leur nom contient).
+  # Families, for future names (Quadro RTX before "rtx 40" and "rtx 50", which their name contains).
   { vendor = "nvidia", contains = ["quadro rtx"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx pro"], tier = 2 },
   { vendor = "nvidia", contains = ["rtx 50"], tier = 2 },
@@ -139,7 +137,7 @@ rules = [
   { vendor = "nvidia", contains = ["rtx 30"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx 20"], tier = 1 },
 
-  # ---- AMD (Vulkan) : RDNA 3 et 4 ont des matrices coopératives, les précédentes non ------------------------
+  # ---- AMD (Vulkan): RDNA 3 and 4 have cooperative matrices, earlier ones do not -----------------------------
   { vendor = "amd", contains = ["rx 9070"], tier = 3 },
   { vendor = "amd", contains = ["rx 7900"], tier = 3 },
   { vendor = "amd", contains = ["navi31"], tier = 3 },
@@ -168,7 +166,7 @@ rules = [
   { vendor = "amd", contains = ["gfx1103"], tier = 0, integrated = true },
   { vendor = "amd", contains = ["radeon graphics"], tier = 0, integrated = true },
 
-  # ---- Intel (Vulkan) : les Arc ont des unités XMX ------------------------------------------------------------
+  # ---- Intel (Vulkan): Arc cards have XMX units --------------------------------------------------------------
   { vendor = "intel", contains = ["arc", "b5"], tier = 2 },
   { vendor = "intel", contains = ["arc", "a7"], tier = 2 },
   { vendor = "intel", contains = ["arc", "a5"], tier = 1 },
@@ -180,7 +178,7 @@ rules = [
   { vendor = "intel", contains = ["hd graphics"], tier = 0, integrated = true },
   { vendor = "intel", contains = ["iris"], tier = 0, integrated = true },
 
-  # ---- Apple (Core ML, mémoire unifiée ; macOS n'est plus construit) ------------------------------------------
+  # ---- Apple (Core ML, unified memory; macOS is no longer built) ---------------------------------------------
   { vendor = "apple", contains = ["ultra"], tier = 4, integrated = true },
   { vendor = "apple", contains = ["max"], tier = 3, integrated = true },
   { vendor = "apple", contains = ["pro"], tier = 3, integrated = true },

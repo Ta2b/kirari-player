@@ -16,7 +16,7 @@ PQ_C2 = 2413 / 4096 * 32
 PQ_C3 = 2392 / 4096 * 32
 PQ_PEAK_NITS = 10000.0
 
-# Rec. 2020 vers LMS puis ICtCp (ITU-R BT.2100) ; BT.709 vers BT.2020 (lumière linéaire).
+# Rec. 2020 to LMS then ICtCp (ITU-R BT.2100); BT.709 to BT.2020 (linear light).
 BT709_TO_2020 = np.array([[0.6274, 0.3293, 0.0433], [0.0691, 0.9195, 0.0114], [0.0164, 0.0880, 0.8956]])
 BT2020_TO_LMS = np.array([[1688, 2146, 262], [683, 2951, 462], [99, 309, 3688]]) / 4096.0
 LMS_TO_ICTCP = np.array([[2048, 2048, 0], [6610, -13613, 7003], [17933, -17390, -543]]) / 4096.0
@@ -56,7 +56,7 @@ def read_ppm16(path, strict16=True):
     while len(fields) < 4:
         while data[i:i + 1].isspace():
             i += 1
-        if i >= len(data):  # b"" n'est pas un blanc : sans cette borne, un en-tête tronqué bouclait sans fin
+        if i >= len(data):  # b"" is not whitespace: without this bound, a truncated header looped forever
             raise ValueError(f"{path} : en-tête PPM tronqué")
         if data[i:i + 1] == b"#":
             while data[i:i + 1] not in (b"\n", b""):
@@ -65,7 +65,7 @@ def read_ppm16(path, strict16=True):
         j = i
         while j < len(data) and not data[j:j + 1].isspace():
             j += 1
-        if j >= len(data):  # le dernier champ doit être suivi d'un blanc avant les pixels
+        if j >= len(data):  # the last field must be followed by whitespace before the pixels
             raise ValueError(f"{path} : en-tête PPM tronqué")
         fields.append(data[i:j])
         i = j

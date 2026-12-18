@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Banc GPU d'une branche contre sa base (ADR 0017 §7, « banc GPU automatique des PR ») : le lecteur et le module
-# CUDA construits des deux côtés dans un même arbre de construction, puis
-#   images : un export sans perte du même clip par chaque côté, réduit à un framemd5 (identiques au bit ou non) ;
-#   temps  : la lecture d'un clip sous nsys, en ABBA, le temps GPU total des noyaux de chaque passe.
-# Le rapport (markdown) dit les deux ; il ne juge pas une baisse de temps voulue ni un changement d'image voulu.
+# GPU bench of a branch against its base ("automatic GPU bench of PRs"): the player and the CUDA module built
+# on both sides in one build tree, then
+#   frames: a lossless export of the same clip by each side, reduced to a framemd5 (bit-identical or not);
+#   time:   the playback of a clip under nsys, in ABBA, the total GPU time of the kernels of each pass.
+# The report (markdown) gives both; it does not judge an intended drop in time nor an intended change of
+# image.
 #
-#   tools/bench/pr_bench.sh REF [BASE]        REF : branche, commit ou pull/N/head ; BASE : origin/main
+#   tools/bench/pr_bench.sh REF [BASE]        REF: branch, commit or pull/N/head; BASE: origin/main
 #
-# Variables : KIRARI_BENCH_TREE (arbre git de construction, détaché à chaque côté), KIRARI_BENCH_BUILD (son dossier
-# de construction CUDA Release), KIRARI_BENCH_DATA (réglages de lecture : play.toml, settings.toml),
-# KIRARI_BENCH_CLIP (clip), KIRARI_BENCH_OUT (rapports), KIRARI_BENCH_LOCK (verrou du banc GPU),
-# LD_LIBRARY_PATH. Un seul banc à la fois sur la carte : tout lancement GPU prend le verrou.
+# Variables: KIRARI_BENCH_TREE (git build tree, detached for each side), KIRARI_BENCH_BUILD (its CUDA Release
+# build folder), KIRARI_BENCH_DATA (playback settings: play.toml, settings.toml), KIRARI_BENCH_CLIP (clip),
+# KIRARI_BENCH_OUT (reports), KIRARI_BENCH_LOCK (GPU bench lock), LD_LIBRARY_PATH. Only one bench at a time on
+# the card: every GPU run takes the lock.
 set -euo pipefail
 REF=${1:?usage: pr_bench.sh REF [BASE]}
 BASE=${2:-origin/main}
@@ -25,7 +26,7 @@ mkdir -p "$OUT"
 APP=$BUILD/src/app
 MOD=$BUILD/src/gpu/nvidia/kirari_backend_cuda.so
 
-build() {  # build SIDE REF : construit REF et range le lecteur et le module dans $OUT/SIDE
+build() {  # build SIDE REF: builds REF and stores the player and the module in $OUT/SIDE
   local side=$1 ref=$2
   if [[ "$ref" == pull/* ]]; then
     git -C "$TREE" fetch -q origin "$ref"
@@ -35,7 +36,7 @@ build() {  # build SIDE REF : construit REF et range le lecteur et le module dan
     git -C "$TREE" checkout -q --detach "$ref"
   fi
   git -C "$TREE" rev-parse --short HEAD > "$OUT/$side.sha"
-  # Les copies d'un côté précédent sont plus récentes que les sources : sans elles, ninja relie bien ce côté-ci.
+  # The copies of a previous side are newer than the sources: without them, ninja does relink this side.
   rm -f "$APP/kirari" "$MOD"
   cmake --build "$BUILD" --target kirari kirari_backend_cuda -j 8 > "$OUT/$side.build.log" 2>&1
   mkdir -p "$OUT/$side"
@@ -43,17 +44,17 @@ build() {  # build SIDE REF : construit REF et range le lecteur et le module dan
   cp "$MOD" "$OUT/$side/kirari_backend_cuda.so"
 }
 
-install() {  # install SIDE : le lecteur et le module de ce côté à leur place dans l'arbre de construction
+install() {  # install SIDE: this side's player and module in their place in the build tree
   cp "$OUT/$1/kirari" "$APP/kirari"
   cp "$OUT/$1/kirari_backend_cuda.so" "$MOD"
 }
 
-data() {  # data TAG : une copie neuve des réglages (le lecteur réécrit play.toml)
+data() {  # data TAG: a fresh copy of the settings (the player rewrites play.toml)
   rm -rf "$OUT/data-$1" && mkdir -p "$OUT/data-$1"
   find "$DATA" -maxdepth 1 -type f ! -name 'kirari.log*' ! -name 'resume.tsv*' -exec cp {} "$OUT/data-$1/" \;
 }
 
-images() {  # images SIDE : export sans perte du clip, réduit à son framemd5
+images() {  # images SIDE: lossless export of the clip, reduced to its framemd5
   data "img-$1"
   flock "$LOCK" bash -c "$(declare -f install); OUT='$OUT' APP='$APP' MOD='$MOD' install $1 && \
     '$APP/kirari' --debug --data-dir='$OUT/data-img-$1' --mute --start=0 \
@@ -62,7 +63,7 @@ images() {  # images SIDE : export sans perte du clip, réduit à son framemd5
   rm -f "$OUT/$1.mkv"
 }
 
-timing() {  # timing SIDE TAG : lecture sous nsys, temps GPU total des noyaux (ms)
+timing() {  # timing SIDE TAG: playback under nsys, total GPU time of the kernels (ms)
   data "$2"
   flock "$LOCK" bash -c "$(declare -f install); OUT='$OUT' APP='$APP' MOD='$MOD' install $1 && \
     nsys profile --trace=cuda --cuda-graph-trace=node -f true -o '$OUT/$2' '$APP/kirari' --debug \
@@ -85,7 +86,7 @@ images B
 same=$(cmp -s "$OUT/A.framemd5" "$OUT/B.framemd5" && echo oui || echo non)
 diff_frames=$(paste "$OUT/A.framemd5" "$OUT/B.framemd5" | awk '$1 != $2' | wc -l)
 a1=$(timing A A1); b1=$(timing B B1); b2=$(timing B B2); a2=$(timing A A2)
-install A  # l'arbre retrouve la base
+install A  # the tree goes back to the base
 {
   echo "# Banc GPU : $REF ($(cat "$OUT/B.sha")) contre $BASE ($(cat "$OUT/A.sha"))"
   echo

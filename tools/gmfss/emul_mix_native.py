@@ -41,7 +41,7 @@ import onnxruntime as ort
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I : le dossier du script n'y est pas
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I: the script's folder is not on the path
 from emul_pair_native import Weights, frames_for, h16, prelu, tensor_names  # noqa: E402
 from gmfss_graph import fusion_names, splat_all  # noqa: E402
 
@@ -131,8 +131,8 @@ def conv_transposed(x, wb, sums, in_slope=None):
     return out
 
 
-# Le GridNet de FusionNet_u, colonne par colonne (kBlocks de onnx/gmfss_native.cpp) : module, genre, entrée,
-# résiduel, sortie. Le niveau d'un tenseur : la ligne du GridNet, le morceau des convolutions qui l'écrivent.
+# FusionNet_u's GridNet, column by column (kBlocks of onnx/gmfss_native.cpp): module, kind, input, residual,
+# output. A tensor's level: the GridNet line, the chunk of the convolutions that write it.
 BLOCKS = [
     ("residual_model_head1", "same", "X1", None, "P"), ("residual_model_head0", "same", "X0", "P", "A"),
     ("residual_model_01", "same", "A", "A", "B"), ("residual_model_head2", "same", "X2", None, "Q"),
@@ -158,7 +158,7 @@ PAIR_PIECES = ["FeatureNet", "MetricNet"]
 class Fusion:
     def __init__(self, model):
         self.W = Weights(model)
-        # Les entrées des têtes du GridNet, relevées par la structure : l'entrée du PReLU de chaque tête.
+        # The inputs of the GridNet heads, recorded by the structure: the input of each head's PReLU.
         nodes = {n.name: n for n in model.graph.node}
         self.inputs = {f"X{i}": nodes[f"/fusionnet/residual_model_head{i}/residual_model_head{i}.0/Relu"].input[0]
                        for i in range(4)}

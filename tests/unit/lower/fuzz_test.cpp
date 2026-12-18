@@ -139,7 +139,7 @@ TEST_CASE("fuzz : octets aléatoires", "[lower][fuzz]") {
     for (std::byte& b : bytes) b = static_cast<std::byte>(byte(rng));
     // A valid graph header from time to time, to go further down into the decoder.
     if (iteration % 2 == 0 && bytes.size() > 3) {
-      bytes[0] = std::byte{0x3A};  // champ 7 (graph), longueur
+      bytes[0] = std::byte{0x3A};  // field 7 (graph), length
       bytes[1] = static_cast<std::byte>(std::min<std::size_t>(bytes.size() - 2, 127));
     }
     CHECK(exercise(bytes) >= 0);

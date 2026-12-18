@@ -210,7 +210,7 @@ TEST_CASE("color : métadonnées HDR10 lues, valeurs hors bornes physiques refus
   REQUIRE(only_light.has_value());
   REQUIRE(only_light->has_value());
   CHECK((*only_light)->max_cll == 800.0F);
-  CHECK((*only_light)->max_luminance == 0.0F);  // inconnu
+  CHECK((*only_light)->max_luminance == 0.0F);  // unknown
 
   AVMasteringDisplayMetadata* mastering = add_mastering(*f);
   mastering->has_luminance = 1;

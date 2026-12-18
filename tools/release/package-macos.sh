@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Paquet macOS du lecteur : Kirari.app (le lecteur, son backend Vulkan, ses bibliothèques,
-# MoltenVK et les modèles), signé ad hoc, dans kirari-macos-arm64.zip
-# et kirari-macos-arm64.dmg (image disque), chacun avec sa somme SHA-256.
+# macOS package of the player: Kirari.app (the player, its Vulkan backend, its libraries, MoltenVK and the
+# models), signed ad hoc, in kirari-macos-arm64.zip and kirari-macos-arm64.dmg (disk image), each with its
+# SHA-256 sum.
 #
-#   KIRARI_DEPS_PREFIX=<prefixe> tools/release/package-macos.sh [dossier-de-sortie]
+#   KIRARI_DEPS_PREFIX=<prefix> tools/release/package-macos.sh [output-folder]
 #
-# Le préfixe vient de tools/deps/macos-from-source.sh. dylibbundler (Homebrew) recopie dans
-# Contents/Frameworks chaque bibliothèque hors du système et réécrit les chemins d'installation.
+# The prefix comes from tools/deps/macos-from-source.sh. dylibbundler (Homebrew) copies each non-system
+# library into Contents/Frameworks and rewrites the install paths.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,7 +15,7 @@ OUT="$(mkdir -p "${1:-$ROOT/build/package}" && cd "${1:-$ROOT/build/package}" &&
 BREW="$(brew --prefix)"
 brew install --quiet dylibbundler
 
-# Une étiquette de préversion (KIRARI_RELEASE_TAG=v0.11.0-rc.1) donne son suffixe au binaire (A26-04).
+# A pre-release tag (KIRARI_RELEASE_TAG=v0.11.0-rc.1) gives its suffix to the binary.
 VERSION="$(sed -n 's/^  VERSION \([0-9.]*\)$/\1/p' "$ROOT/CMakeLists.txt")"
 SUFFIX=""
 case "${KIRARI_RELEASE_TAG:-}" in "v$VERSION"-*) SUFFIX="${KIRARI_RELEASE_TAG#"v$VERSION"}" ;; esac
@@ -31,18 +31,18 @@ cp "$BUILD/src/app/kirari" "$APP/Contents/MacOS/kirari"
 cp "$BUILD/src/gpu/vulkan/backend/kirari_backend_vulkan.so" "$APP/Contents/PlugIns/"
 mkdir -p "$APP/Contents/Resources/licenses"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/licenses/"
-# Les LUT d'HDR (data/luts), lues dans luts/ à côté de SDL_GetBasePath, Contents/Resources ici.
+# The HDR LUTs (data/luts), read in luts/ next to SDL_GetBasePath, Contents/Resources here.
 cp -R "$ROOT/data/luts" "$APP/Contents/Resources/luts"
-# Les modèles, comme sous Linux et Windows : le lecteur les cherche dans models/ à côté de
-# SDL_GetBasePath, Contents/Resources dans un paquet .app (sauf KIRARI_WITHOUT_MODELS).
+# The models, as on Linux and Windows: the player looks for them in models/ next to SDL_GetBasePath,
+# Contents/Resources in an .app bundle (unless KIRARI_WITHOUT_MODELS).
 if [ -z "${KIRARI_WITHOUT_MODELS:-}" ]; then
   command -v 7z >/dev/null || command -v 7zz >/dev/null || brew install --quiet sevenzip
-  # Même inventaire de poids que les deux plateformes publiques, même pour ce paquet hors cible CI.
+  # The same weight inventory as the two public platforms, even for this package outside the CI target.
   "$ROOT/tools/release/fetch-models.sh" --production "$APP/Contents/Resources/models"
 fi
 
-# Le chargeur Vulkan et MoltenVK, ouverts à l'exécution : copiés à la main depuis le préfixe, aux
-# versions de macos-from-source.sh. Le chargeur lit les pilotes de Contents/Resources/vulkan/icd.d.
+# The Vulkan loader and MoltenVK, opened at run time: copied by hand from the prefix, at the versions of
+# macos-from-source.sh. The loader reads the drivers of Contents/Resources/vulkan/icd.d.
 cp -L "$KIRARI_DEPS_PREFIX/lib/libvulkan.1.dylib" "$APP/Contents/Frameworks/"
 cp "$KIRARI_DEPS_PREFIX/lib/libMoltenVK.dylib" "$APP/Contents/Frameworks/"
 cat > "$APP/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json" <<'JSON'
@@ -60,13 +60,12 @@ dylibbundler -of -b -cd -d "$APP/Contents/Frameworks" -p @executable_path/../Fra
   -s "$KIRARI_DEPS_PREFIX/lib" -s "$BREW/lib" \
   -x "$APP/Contents/MacOS/kirari" -x "$APP/Contents/PlugIns/kirari_backend_vulkan.so" \
   -x "$APP/Contents/Frameworks/libvulkan.1.dylib" -x "$APP/Contents/Frameworks/libMoltenVK.dylib"
-# Le module du backend vit dans PlugIns : ses dépendances se résolvent depuis l'exécutable.
+# The backend module lives in PlugIns: its dependencies resolve from the executable.
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/kirari" 2>/dev/null || true
 
-# Les vidéos que Kirari.app ouvre depuis le Finder (« Ouvrir avec », puis « Tout modifier » pour en
-# faire le lecteur par défaut ; rang Alternate : il ne prend la place de personne de lui-même).
-# macOS ne déclare ni .mkv ni .webm : l'app importe leurs types. Le fichier arrive par un Apple
-# Event, que SDL3 rend en SDL_EVENT_DROP_FILE.
+# The videos Kirari.app opens from the Finder ("Open With", then "Change All" to make it the default player;
+# Alternate rank: it takes nobody's place by itself). macOS declares neither .mkv nor .webm: the app imports
+# their types. The file arrives through an Apple Event, which SDL3 turns into SDL_EVENT_DROP_FILE.
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -118,10 +117,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Signature (P7.1). Sans identité, ad hoc : Gatekeeper demande une ouverture par clic droit.
-# AJP_MACOS_IDENTITY (« Developer ID Application: … », trousseau déjà importé) : signature Developer ID
-# avec le runtime durci et l'horodatage d'Apple. KIRARI_NOTARY_KEY, AJP_NOTARY_KEY_ID et AJP_NOTARY_ISSUER
-# (clé d'API App Store Connect, fichier .p8) : notarisation, puis le ticket agrafé à l'app et à l'image.
+# Signing. Without an identity, ad hoc: Gatekeeper asks for an opening by right-click. AJP_MACOS_IDENTITY
+# ("Developer ID Application: …", keychain already imported): Developer ID signature with the hardened runtime
+# and Apple's timestamp. KIRARI_NOTARY_KEY, AJP_NOTARY_KEY_ID and AJP_NOTARY_ISSUER (App Store Connect API
+# key, .p8 file): notarisation, then the ticket stapled to the app and to the image.
 if [[ -n "${AJP_MACOS_IDENTITY:-}" ]]; then
   codesign --force --deep --options runtime --timestamp --sign "$AJP_MACOS_IDENTITY" "$APP"
   codesign --verify --deep --strict "$APP"
@@ -133,7 +132,7 @@ notarize() {
   xcrun notarytool submit "$1" --key "$KIRARI_NOTARY_KEY" --key-id "$AJP_NOTARY_KEY_ID" \
     --issuer "$AJP_NOTARY_ISSUER" --wait
 }
-# L'app est notarisée par un zip de passage, puis agrafée : le zip livré porte le ticket.
+# The app is notarised through a transit zip, then stapled: the shipped zip carries the ticket.
 if [[ -n "${AJP_MACOS_IDENTITY:-}" && -n "${KIRARI_NOTARY_KEY:-}" ]]; then
   (cd "$OUT" && rm -f notarize.zip && ditto -c -k --keepParent Kirari.app notarize.zip)
   notarize "$OUT/notarize.zip"
@@ -142,7 +141,7 @@ if [[ -n "${AJP_MACOS_IDENTITY:-}" && -n "${KIRARI_NOTARY_KEY:-}" ]]; then
 fi
 (cd "$OUT" && rm -f kirari-macos-arm64.zip && ditto -c -k --keepParent Kirari.app kirari-macos-arm64.zip \
   && shasum -a 256 kirari-macos-arm64.zip > kirari-macos-arm64.zip.sha256)
-# Image disque : Kirari.app et un raccourci vers Applications, à glisser (même signature que le zip).
+# Disk image: Kirari.app and a shortcut to Applications, to drag (same signature as the zip).
 DMG_STAGE="$(mktemp -d)"
 cp -R "$APP" "$DMG_STAGE/"
 ln -s /Applications "$DMG_STAGE/Applications"

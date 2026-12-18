@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Essaie les scripts de publication sans réseau ni GPU, sur des fichiers fabriqués (B51-01, B51-02, B51-04, B51-07,
-# B51-10, B51-16) : chacun doit refuser le défaut qu'il garde, et laisser passer le cas sain.
+# Tries the publishing scripts without network or GPU, on fabricated files: each must refuse the defect it
+# guards against, and let the healthy case through.
 set -euo pipefail
 R="$(cd "$(dirname "$0")/../release" && pwd)"
 CI="$(cd "$(dirname "$0")" && pwd)"
@@ -8,8 +8,9 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 fail=0
-# Un refus ne vaut que pour la raison attendue (C28-12) : un script qui plante, qui manque d'un outil ou qui n'est plus
-# exécutable sortait aussi en échec et passait pour « refusé ». expect 1 exige le message du défaut visé.
+# A refusal only counts for the expected reason: a script that crashes, lacks a tool or is no longer
+# executable also exited with failure and passed for "refused". expect 1 requires the message of the targeted
+# defect.
 expect() {  # attendu (0|1) description message-attendu commande…   (message vide si attendu 0)
   local want=$1 what=$2 message=$3; shift 3
   local got=0 output
@@ -22,21 +23,22 @@ expect() {  # attendu (0|1) description message-attendu commande…   (message v
     echo "ok : $what"
   fi
 }
-# Le ZIP Windows reçoit les bibliothèques communes, mais pas les modules d'un build recyclé : Vulkan et CUDA y sont
-# copiés à part.
+# The Windows ZIP receives the shared libraries, but not the modules of a recycled build: Vulkan and CUDA are
+# copied in separately.
 expect 0 "paquet Windows : exclut les anciens modules de moteur" "" grep -Fq \
   'Copy-Item "$Build/src/app/*.dll" $Stage -Exclude "kirari_backend_*"' "$R/package-windows.ps1"
 expect 0 "inventaire des modèles et backends de production" "" python3 "$R/test-production-package.py"
 
-# B51-07 : les archives téléchargées sont celles de la construction.
+# The downloaded archives are those of the build.
 mkdir rel && echo archive > rel/kirari-linux-x64.tar.gz
 sum="$(sha256sum rel/kirari-linux-x64.tar.gz | cut -d' ' -f1)"
 expect 0 "archive identique à la construction" "" "$R/check-built-sums.sh" rel "kirari-linux-x64.tar.gz=$sum" "kirari-macos-arm64.zip="
 expect 1 "archive remplacée dans la release" "n'est pas celui que le job de construction" "$R/check-built-sums.sh" rel "kirari-linux-x64.tar.gz=$(printf 'x%.0s' {1..64})"
 expect 1 "archive non construite mais présente" "aucun job de construction n'en a donné" "$R/check-built-sums.sh" rel "kirari-linux-x64.tar.gz="
 
-# Une release complète : les archives Linux et Windows, chacune avec le lecteur, ses modèles, Vulkan et le module CUDA.
-public_stage() {  # dossier de lecteur, suffixe des modules
+# A complete release: the Linux and Windows archives, each with the player, its models, Vulkan and the CUDA
+# module.
+public_stage() {  # player folder, module suffix
   mkdir -p "$1"
   touch "$1/kirari_backend_vulkan.$2" "$1/kirari_backend_cuda.$2"
   if [ "$2" = dll ]; then touch "$1/spdlog.dll"; fi
@@ -49,7 +51,7 @@ public_stage() {  # dossier de lecteur, suffixe des modules
 zip_stage() {
   python3 -I -c 'import pathlib, sys, zipfile; root=pathlib.Path(sys.argv[1]); z=zipfile.ZipFile(sys.argv[2], "w"); [z.write(p, p.relative_to(root.parent).as_posix()) for p in root.rglob("*") if p.is_file()]' "$1" "$2"
 }
-release_dir() {  # dossier d'une release factice
+release_dir() {  # folder of a fake release
   mkdir -p "$1" "$1.stage"
   public_stage "$1.stage/kirari-linux-x64" so
   tar -C "$1.stage" -czf "$1/kirari-linux-x64.tar.gz" kirari-linux-x64
@@ -73,7 +75,7 @@ expect 1 "fichier de NVIDIA dans l'archive Windows refusé" "cudart64_13.dll" "$
 mkdir missing_rel
 expect 1 "archive absente de la release" "absent de la release" "$R/check-release.sh" v1.0.0 missing_rel
 
-# C51-04 : pas de release finale sans clé de secours compilée.
+# No final release without a compiled backup key.
 printf 'set(KIRARI_UPDATE_PUBKEY "%s" CACHE STRING "")\nset(KIRARI_UPDATE_PUBKEY_BACKUP "" CACHE STRING "")\n' "$(printf 'a%.0s' {1..64})" > cmake-vide.txt
 printf 'set(KIRARI_UPDATE_PUBKEY "%s" CACHE STRING "")\nset(KIRARI_UPDATE_PUBKEY_BACKUP "%s" CACHE STRING "")\n' "$(printf 'a%.0s' {1..64})" "$(printf 'b%.0s' {1..64})" > cmake-secours.txt
 printf 'set(KIRARI_UPDATE_PUBKEY "%s" CACHE STRING "")\nset(KIRARI_UPDATE_PUBKEY_BACKUP "%s" CACHE STRING "")\n' "$(printf 'a%.0s' {1..64})" "$(printf 'A%.0s' {1..64})" > cmake-meme.txt
@@ -82,7 +84,7 @@ expect 0 "préversion sans clé de secours" "" "$CI/check-backup-key.sh" v1.0.0-
 expect 0 "release finale avec clé de secours" "" "$CI/check-backup-key.sh" v1.0.0 cmake-secours.txt
 expect 1 "clé de secours égale à la clé active" "la clé de secours est la clé active" "$CI/check-backup-key.sh" v1.0.0 cmake-meme.txt
 
-# C28-02 : une dérogation aux tests matériels ne vaut que si les noyaux n'ont pas bougé depuis sa référence.
+# A waiver of the hardware tests only holds if the kernels have not moved since its reference.
 git init -q waiver && (
   cd waiver && git config user.email ci@example.invalid && git config user.name ci
   mkdir -p src/core tools/release docs && echo a > src/core/a.h && echo d > docs/d.md

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Une branche qui touche src/gpu ou src/kernels cite une mesure dans un de ses messages de commit (modèle de PR :
-# .github/pull_request_template.md) : un temps, un banc (pr_bench, nsys, ncu), une parité, ou, pour un déplacement
-# sans changement de calcul, le témoin (ADR 0017 §7 : empreinte des images identique au bit). Léger exprès : il
-# demande qu'une mesure soit dite, pas qu'elle soit bonne. Sur main, ou sans historique de main, rien à faire.
+# A branch that touches src/gpu or src/kernels cites a measurement in one of its commit messages (PR template:
+# .github/pull_request_template.md): a time, a bench (pr_bench, nsys, ncu), a parity, or, for a move without a
+# change of computation, the witness (bit-identical image fingerprint). Light on purpose: it asks for a
+# measurement to be stated, not for it to be good. On main, or without main's history, nothing to do.
 set -euo pipefail
 base_ref="${KIRARI_BASE_REF:-origin/main}"
 if ! git rev-parse --verify -q "$base_ref" >/dev/null; then
@@ -18,8 +18,8 @@ if [[ -z "$touched" ]]; then
   echo "mesure : ni src/gpu ni src/kernels touchés"
   exit 0
 fi
-# Le journal lu en entier d'abord : sous pipefail, grep -q qui sort au premier motif ferme le tube, git log
-# meurt de SIGPIPE et le test échouait sur une branche au long historique (mesure pourtant citée).
+# The log is read in full first: under pipefail, a grep -q that exits at the first match closes the pipe, git
+# log dies of SIGPIPE and the test failed on a branch with a long history (measurement cited all the same).
 messages=$(git log --format=%B "$base..HEAD")
 if grep -qiE 'mesur|pr_bench|nsys|ncu|banc|parit|t(e|é)moin|[0-9]+([,.][0-9]+)? ?(ms|µs|us|dB|%)' <<<"$messages"; then
   echo "mesure : citée"

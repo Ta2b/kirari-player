@@ -1,5 +1,5 @@
-// Le transformeur GMFlow assemblé contre les mêmes couches avec des sorties alternées.
-// gmflow_transformer_check PAIRE.onnx [0|1] HAUTEUR LARGEUR (grille des jetons).
+// The assembled GMFlow transformer against the same layers with alternating outputs. gmflow_transformer_check
+// PAIR.onnx [0|1] HEIGHT WIDTH (token grid).
 #include <charconv>
 #include <cstddef>
 #include <cstdint>

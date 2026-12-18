@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Vérifie les fichiers d'une release du lecteur avant de la publier (job « publier » de release.yml) :
-#   - les archives de Linux et de Windows sont là (celle de macOS, hors cible, est facultative : B51-11) ;
-#   - chacune a l'inventaire de production (check-production-package.py) : le lecteur, ses modèles, le backend
-#     Vulkan et le module CUDA natif (ADR 0018 §2 : livré dans l'archive, plus de paquet ni d'index de moteur).
+# Checks the files of a player release before publishing it (release.yml's "publier" job):
+#   - the Linux and Windows archives are there (macOS's, not a target, is optional);
+# - each has the production inventory (check-production-package.py): the player, its models, the Vulkan
+#     backend and the native CUDA module (shipped in the archive, no engine package or index any more).
 #
-#   tools/release/check-release.sh <étiquette> <dossier des fichiers téléchargés>
+#   tools/release/check-release.sh <tag> <folder of downloaded files>
 set -euo pipefail
 
 [ $# -eq 2 ] || { sed -n '2,7p' "$0"; exit 2; }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# ci.yml nomme l'image de ses tâches Linux par l'empreinte de ses entrées (tools/ci/image/tag.sh) : une entrée changée
-# sans la nouvelle étiquette ferait tourner la CI sur l'ancienne image, sans le changement.
+# ci.yml names the image of its Linux jobs by the fingerprint of its inputs (tools/ci/image/tag.sh): an input
+# changed without the new tag would run CI on the old image, without the change.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 want="$(tools/ci/image/tag.sh)"

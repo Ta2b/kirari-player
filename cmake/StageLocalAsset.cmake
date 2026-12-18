@@ -1,4 +1,4 @@
-# Arbre d'exécution local du build, indépendant du contenu des paquets de release.
+# The build's local run tree, independent of the release packages' content.
 cmake_minimum_required(VERSION 3.28)
 
 if(NOT DEFINED source OR NOT DEFINED destination OR source STREQUAL "" OR destination STREQUAL "")
@@ -21,7 +21,7 @@ endif()
 cmake_path(GET destination PARENT_PATH folder)
 file(MAKE_DIRECTORY "${folder}")
 if(copy_required)
-  # Un ancien lien ne doit jamais faire écraser le fichier d'un SDK par la copie suivante.
+  # An old link must never make the next copy overwrite an SDK's file.
   if(IS_SYMLINK "${destination}")
     file(REMOVE "${destination}")
   endif()
@@ -32,6 +32,6 @@ if(copy_required)
     file(COPY_FILE "${source}" "${destination}" ONLY_IF_DIFFERENT)
   endif()
 else()
-  # Les modules des backends : lien local, jamais un fichier de release.
+  # The backend modules: a local link, never a release file.
   file(CREATE_LINK "${source}" "${destination}" SYMBOLIC)
 endif()

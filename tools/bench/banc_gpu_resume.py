@@ -41,7 +41,7 @@ def collect(folder):
     for path in sorted(glob.glob(os.path.join(folder, "*.gpu.tsv"))):
         m = NAME.search(os.path.basename(path))
         if not m:
-            continue  # préchauffage
+            continue  # warm-up
         clip, tour, label = int(m.group(1)), int(m.group(2)), m.group(3)
         for stage, median in read(path).items():
             runs.setdefault(clip, {}).setdefault(family(stage), {"A": [], "B": []})[label].append(

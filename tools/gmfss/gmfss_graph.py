@@ -18,19 +18,19 @@ from torch import nn
 LEVELS = (1, 2, 3)
 SIDES = (0, 1)
 
-# Version du format des graphes, écrite dans la métadonnée « ajp.gmfss.export » de chacun et lue par le
-# lecteur (app/play/engines/gmfss_model.h : kGmfssExportVersion) ; à monter avec lui quand un changement de
-# l'export change le contrat, le résultat ou le coût.
-#   1 (métadonnée absente) : les exports d'avant, source{k}_1 en un tenseur de 67 canaux (un Concat
-#       3 + 64 canaux par côté dans la paire, 1,2 ms profilé à 1280x768) ; certains lisaient encore la
-#       fenêtre locale de GMFlow par un GridSample de 159 millions de valeurs (avant a12132d).
-#   2 : feature{k}_1 (64 canaux) et half{k} (RGB, 3 canaux) sortent séparés, sans Concat : le lecteur
-#       splatte les deux dans les tranches de warped{k}_1 (67 canaux, RGB d'abord).
+# Version of the graph format, written into each graph's "ajp.gmfss.export" metadata and read by the player
+# (app/play/engines/gmfss_model.h: kGmfssExportVersion); to bump along with it when an export change alters
+# the contract, the result or the cost.
+#   1 (metadata missing): the earlier exports, source{k}_1 as one 67-channel tensor (a Concat
+#       of 3 + 64 channels per side in the pair, 1.2 ms profiled at 1280x768); some still read
+#       GMFlow's local window through a GridSample of 159 million values (before a12132d).
+#   2: feature{k}_1 (64 channels) and half{k} (RGB, 3 channels) come out separately, without a Concat: the player
+#       splats both into the slices of warped{k}_1 (67 channels, RGB first).
 EXPORT_VERSION = 2
 EXPORT_KEY = "ajp.gmfss.export"
 
 
-def soft_splat(source, flow, metric, strMode="soft"):  # noqa: N803, nom de softsplat.py
+def soft_splat(source, flow, metric, strMode="soft"):  # noqa: N803, softsplat.py's name
     """softsplat « soft » de softsplat.py, en PyTorch : addition bilinéaire vers l'avant pondérée
     par e^métrique, puis normalisation + 1e-7 (spec/gmfss.h)."""
     assert strMode == "soft"
@@ -119,8 +119,8 @@ class Pair(nn.Module):
             for level in LEVELS:
                 scale = 0.5 ** (level - 1)
                 if level == 1:
-                    # Les caractéristiques seules : l'image réduite sort déjà (half{k}), le lecteur
-                    # splatte les deux sans que la paire les concatène.
+                    # The features only: the reduced image already comes out (half{k}), the player splats both
+                    # without the pair concatenating them.
                     source, level_flow, level_metric = feat[0], flow, metric
                 else:
                     source = feat[level - 1]
@@ -201,7 +201,7 @@ def splat_all(pair_outputs, t):
         for level in LEVELS:
             motion = named[f"motion{side}_{level}"]
             source = named[source_name(side, level)]
-            if level == 1:  # l'image d'abord, puis les caractéristiques : 67 canaux comme warped{k}_1
+            if level == 1:  # the image first, then the features: 67 channels like warped{k}_1
                 source = torch.cat([named[f"half{side}"], source], 1)
             warped.append(soft_splat(source, motion[:, 0:2] * s, motion[:, 2:3] * s))
     return named["half0"], named["half1"], warped
@@ -345,7 +345,7 @@ def local_correlation_softmax(feature0, feature1, local_radius, padding_mode="ze
     return flow.to(feature0.dtype), prob
 
 
-def backwarp(tenIn, tenflow):  # noqa: N803, noms de MetricNet.py
+def backwarp(tenIn, tenflow):  # noqa: N803, MetricNet.py's names
     """backwarp de MetricNet.py, la grille en FP32 et recalculée à chaque appel (le cache par
     taille entrerait dans le graphe en constante)."""
     h, w = tenflow.shape[2], tenflow.shape[3]

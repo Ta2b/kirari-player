@@ -1,17 +1,17 @@
-# Exporte les graphes ONNX de DistilDRBA (flot entier et demi-flot) et GMFSS Fortuna Union, et les range en artefact.
-# Avec « publier », les joint aussi à une release models-interp-<N> du dépôt de releases (entrée « release »), d'où
-# tools/release/fetch-models.sh les prend pour les paquets.
+# Exports the ONNX graphs of DistilDRBA (full flow and half flow) and GMFSS Fortuna Union, and stores them as
+# an artifact. With "publier", also attaches them to a models-interp-<N> release of the releases repository
+# ("release" input), from which tools/release/fetch-models.sh takes them for the packages.
 #
-# Les graphes sont comparés au réseau d'origine par le script lui-même : un écart fait échouer l'étape.
-# L'export est reproductible (A46-02) : torch, onnx, onnxruntime et numpy sont épinglés, et chaque graphe produit
-# doit avoir l'empreinte épinglée dans tools/release/fetch-models.sh. Un autre graphe (nouvelle version d'un outil,
-# voulue) ne se publie qu'avec « nouvelle-empreinte » coché ; mettre alors à jour fetch-models.sh dans le même
-# changement, sinon les paquets le refusent.
+# The graphs are compared with the original network by the script itself: a difference fails the step. The
+# export is reproducible: torch, onnx, onnxruntime and numpy are pinned, and each graph produced must have the
+# fingerprint pinned in tools/release/fetch-models.sh. Another graph (a new version of a tool, intended) is
+# only published with "nouvelle-empreinte" ticked; then update fetch-models.sh in the same change, otherwise
+# the packages refuse it.
 #
-# Une release publiée ne change plus : les étiquettes déjà livrées épinglent ses fichiers, et reconstruire l'une d'elles
-# échouerait au contrôle d'empreinte. La publication ajoute les fichiers absents, saute ceux qui sont identiques et
-# refuse d'en remplacer un qui diffère : un graphe nouveau va dans une autre release (entrée « release »,
-# models-interp-<N>), que fetch-models.sh nomme dans le même changement.
+# A published release no longer changes: the tags already shipped pin its files, and rebuilding one of them
+# would fail the fingerprint check. Publishing adds the missing files, skips identical ones and refuses to
+# replace one that differs: a new graph goes into another release ("release" input, models-interp-<N>), which
+# fetch-models.sh names in the same change.
 name: Exporter les modèles d'interpolation
 
 on:
@@ -52,8 +52,8 @@ jobs:
           python-version: "3.12"
       - name: Outils Python
         run: |
-          # Versions et empreintes figées dans tools/ci/requirements/export-modeles.txt (pip-compile --generate-hashes
-          # depuis export-modeles.in) : une roue changée sur l'index est refusée.
+          # Versions and fingerprints frozen in tools/ci/requirements/export-modeles.txt (pip-compile
+          # --generate-hashes from export-modeles.in): a wheel changed on the index is refused.
           pip install --require-hashes -r tools/ci/requirements/export-modeles.txt
       - name: DistilDRBA v2 lite (flot entier et demi-flot)
         run: |
@@ -90,7 +90,7 @@ jobs:
           NOUVELLE: ${{ inputs.nouvelle-empreinte }}
         run: |
           (cd out && sha256sum *.onnx | tee SHA256SUMS)
-          # Chaque graphe contre son empreinte épinglée dans fetch-models.sh (ligne « <sha256> <nom> »).
+          # Each graph against its fingerprint pinned in fetch-models.sh ("<sha256> <name>" line).
           ecart=0
           while read -r sha name; do
             pinned="$(sed -n "s/^  \"\([0-9a-f]\{64\}\) $name\"$/\1/p" tools/release/fetch-models.sh)"

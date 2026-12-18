@@ -1,8 +1,8 @@
 name: Règles
 
-# Les règles du dépôt, sans construction : format, taille des fichiers, aucun getenv ni atoi, et chaque
-# shader GLSL compilé en SPIR-V. Appelées par ci.yml (lancé à la main) et par release-linux.yml
-# (avant tout paquet), pour que rien ne se livre sans les avoir passées.
+# The repository's rules, without building: format, file size, no getenv or atoi, and each GLSL shader
+# compiled to SPIR-V. Called by ci.yml (run by hand) and by release-linux.yml (before any package), so that
+# nothing ships without passing them.
 on:
   workflow_call:
 
@@ -11,14 +11,14 @@ jobs:
     name: Format et règles
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # clang-format-20, glslc et spirv-tools viennent de l'image des tâches Linux (tools/ci/image, ci-image.yml) : leur
-    # « apt-get install » prenait 7 min au lancement 46720185361.
+    # clang-format-20, glslc and spirv-tools come from the Linux jobs' image (tools/ci/image, ci-image.yml):
+    # their "apt-get install" took 7 min in run 46720185361.
     container:
-      image: ghcr.io/ta2b/kirari-ci:09a12e513c30
+      image: ghcr.io/ta2b/kirari-ci:caa2082c7caa
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    # In a container, a step without a named shell runs under sh; our steps are written for bash.
     defaults:
       run:
         shell: bash
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0  # check-pr-mesure compare la branche à main
+          fetch-depth: 0  # check-pr-mesure compares the branch with main
       - id: outils
         run: clang-format-20 --version && glslc --version && spirv-val --version
       - name: clang-format
@@ -51,7 +51,7 @@ jobs:
         run: tools/ci/test-ci-scripts.sh
       - name: Mesure citée pour src/gpu et src/kernels
         run: tools/ci/check-pr-mesure.sh
-      # Les importations du module CUDA livré sous Windows (C28-12). pwsh est sur l'image.
+      # The imports of the CUDA module shipped on Windows. pwsh is on the image.
       - name: Scripts de publication de Windows
         shell: pwsh
         run: ./tools/release/test-windows-scripts.ps1

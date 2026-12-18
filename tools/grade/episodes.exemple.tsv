@@ -1,5 +1,5 @@
-# Les 12 plans d'épisodes de shots30.tsv : nom, épisode, seconde où le plan commence. Copier en
-# episodes.tsv, remplir, puis : tools/grade/make_stills.sh episodes.tsv DOSSIER
+# The 12 episode shots of shots30.tsv: name, episode, second where the shot starts. Copy to
+# episodes.tsv, fill in, then: tools/grade/make_stills.sh episodes.tsv FOLDER
 nuit1	/chemin/episode01.mkv	312
 nuit2	/chemin/episode07.mkv	845
 ciel1	/chemin/episode02.mkv	95

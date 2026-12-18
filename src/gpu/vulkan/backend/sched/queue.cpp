@@ -37,7 +37,7 @@ void BackendQueue::issued(std::size_t lane) {
 TimelinePoint BackendQueue::at(std::uint64_t ticket) const {
   if (files_ == 1) return lanes_[kMain].timeline.at(ticket);
   const auto found = std::ranges::lower_bound(open_, ticket, {}, &Ticket::ticket);
-  if (found == open_.end() || found->ticket != ticket) return lanes_[kMain].timeline.at(0);  // fini
+  if (found == open_.end() || found->ticket != ticket) return lanes_[kMain].timeline.at(0);  // finished
   return lanes_[found->lane].timeline.at(found->value);
 }
 

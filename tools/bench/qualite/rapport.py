@@ -6,7 +6,7 @@ Un seuil est une porte : PSNR de fidélité le plus bas admis, pire écart de fi
 import json
 import os
 
-# Marges prises par write_gates sur la mesure du jour : un autre processeur arrondit autrement.
+# Margins write_gates takes on the day's measurement: another processor rounds differently.
 MARGIN_FIDELITY_DB = 1.0
 MARGIN_TRUTH_DB = 0.3
 MARGIN_CODES = 1.25

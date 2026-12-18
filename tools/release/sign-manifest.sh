@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Écrit et signe le manifeste des mises à jour d'une release (src/core/update_manifest.h).
+# Writes and signs the update manifest of a release (src/core/update_manifest.h).
 #
-#   AJP_UPDATE_KEY=/chemin/kirari-update-key.pem tools/release/sign-manifest.sh [--revoke CLÉ-PUBLIQUE]... \
-#       VERSION CANAL DOSSIER-DES-ARCHIVES URL-DE-BASE [NOTES-URL]
+#   AJP_UPDATE_KEY=/path/kirari-update-key.pem tools/release/sign-manifest.sh [--revoke PUBLIC-KEY]... \
+#       VERSION CHANNEL ARCHIVE-FOLDER BASE-URL [NOTES-URL]
 #
-#   --revoke  clé publique (64 chiffres hexadécimaux) écrite dans revoked_keys AVANT la signature : la clé
-#             volée ou perdue que les lecteurs ne doivent plus croire (docs/signature-des-releases.md).
-#   VERSION   0.5.0 (ou 0.5.0-rc.1)             CANAL   stable (le canal Préversions est retiré : seule la valeur
-#                                               « stable » est écrite, le lecteur ne lit plus ce champ)
-#   DOSSIER   contient kirari-linux-x64.tar.gz, kirari-windows-x64.zip, kirari-macos-arm64.zip, et les fichiers que les
-#             utilisateurs prennent en pratique, kirari-linux-x86_64.AppImage et kirari-windows-x64-setup.exe (ceux qui
-#             existent) ; le lecteur ignore ces sections (C51-08)
-#   URL-DE-BASE   https://github.com/Ta2b/kirari-player/releases/download/v0.5.0
-# Produit DOSSIER/manifest.toml et DOSSIER/manifest.toml.sig (Ed25519, hexadécimal), à joindre à la release.
+#   --revoke  public key (64 hexadecimal digits) written into revoked_keys BEFORE signing: the stolen
+#             or lost key that players must no longer trust.
+#   VERSION   0.5.0 (or 0.5.0-rc.1)             CHANNEL stable (the pre-release channel is removed: only the value
+#                                               "stable" is written, the player no longer reads this field)
+#   FOLDER    contains kirari-linux-x64.tar.gz, kirari-windows-x64.zip, kirari-macos-arm64.zip, and the files users
+#             take in practice, kirari-linux-x86_64.AppImage and kirari-windows-x64-setup.exe (those that
+#             exist); the player ignores these sections
+#   BASE-URL  https://github.com/Ta2b/kirari-player/releases/download/v0.5.0
+# Produces FOLDER/manifest.toml and FOLDER/manifest.toml.sig (Ed25519, hexadecimal), to attach to the release.
 #
-# La clé privée n'est jamais dans le dépôt. Pour la créer une fois et en tirer la clé publique à compiler
-# (-DKIRARI_UPDATE_PUBKEY=…) :
+# The private key is never in the repository. To create it once and derive the public key to compile in
+# (-DKIRARI_UPDATE_PUBKEY=…):
 #   openssl genpkey -algorithm ed25519 -out kirari-update-key.pem
 #   openssl pkey -in kirari-update-key.pem -pubout -outform DER | tail -c 32 | xxd -p -c 64
 set -euo pipefail
@@ -37,10 +37,10 @@ out="$dir/manifest.toml"
   echo "version = \"$version\""
   echo "channel = \"$channel\""
   echo "date = \"$(date -u +%F)\""
-  # Au-delà, le lecteur refuse le manifeste (un ancien ne se rejoue pas) : re-signer avant (signature-des-releases.md).
+  # Beyond that, the player refuses the manifest (an old one cannot be replayed): re-sign before.
   echo "expires = \"$(date -u -d '+120 days' +%F)\""
   [ -n "$notes" ] && echo "notes_url = \"$notes\""
-  # Avant la première section : une clé TOML écrite après [linux-x64] serait lue dans la section.
+  # Before the first section: a TOML key written after [linux-x64] would be read inside the section.
   if [ ${#revoke[@]} -gt 0 ]; then
     printf 'revoked_keys = ['
     sep=""

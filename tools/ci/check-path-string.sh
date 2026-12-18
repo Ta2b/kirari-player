@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# path::string() (P5.12) : sous Windows, la page de code ANSI, et une exception devant un nom en japonais.
-# Un chemin s'écrit par core::to_utf8 et se lit par core::path_from_utf8 (src/core/utf8_path.h). Les
-# appels qui restent dans src/ ne peuvent que diminuer : baisser kMax quand on en retire.
+# path::string(): on Windows, the ANSI code page, and an exception on a Japanese name. A path is written by
+# core::to_utf8 and read by core::path_from_utf8 (src/core/utf8_path.h). The remaining calls under src/ can
+# only go down: lower kMax when some are removed.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-# Les appels, pas les lignes (deux sur une ligne comptent deux), et generic_string() avec string() : sous Windows, les
-# deux passent par la page de code ANSI (C28-09). native() reste libre : il rend le wstring que onnx/utf8.cpp
-# convertit lui-même.
+# Calls, not lines (two on a line count as two), and generic_string() with string(): on Windows, both go
+# through the ANSI code page. native() stays free: it returns the wstring onnx/utf8.cpp converts itself.
 readonly kMax=21
 readonly pattern='\.(generic_)?string\(\)'
 count="$({ git grep -h -o -E "$pattern" -- 'src/*.cpp' 'src/*.h' || true; } | wc -l)"

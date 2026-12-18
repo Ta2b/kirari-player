@@ -118,7 +118,7 @@ def selftest():
         assert c["duree"] > 0 and c["debut"] >= 0, c["nom"]
         assert re.fullmatch(r"[0-9a-f]{64}", c["sha256"]), c["nom"]
         assert c["eprouve"], c["nom"]
-    # Aucun chemin personnel dans le manifeste (droits et vie privée).
+    # No personal path in the manifest (rights and privacy).
     texte = MANIFESTE.read_text(encoding="utf-8")
     assert not re.search(r"/home/|/Users/|[A-Za-z]:\\\\|~/", texte), "chemin personnel dans clips.toml"
     print(f"clips.toml : {len(noms)} clips, {len(ids)} source(s), conforme")

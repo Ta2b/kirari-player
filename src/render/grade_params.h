@@ -169,7 +169,7 @@ void steady_hdr(GradeParams& p);
 std::expected<GradeDecision, Refusal> decide_grade(const GradeSettings& settings,
                                                    const GradeContext& context);
 
-// --- Vrai noir OLED ---
+// --- True OLED black ---
 
 // OLED true black fitted to the source's ramp of 32 near-black steps (8-bit limited: one step is 1/219 of the
 // range), measured in nits at the output, grade included, true black off.

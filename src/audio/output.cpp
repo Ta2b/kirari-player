@@ -79,7 +79,7 @@ void AudioOutput::resume() {
 }
 
 std::expected<void, Refusal> AudioOutput::set_volume(float gain) {
-  if (!(gain >= limits::kMinVolume && gain <= limits::kMaxVolume)) {  // refuse aussi NaN
+  if (!(gain >= limits::kMinVolume && gain <= limits::kMaxVolume)) {  // refuses NaN too
     return refuse(RefusalCode::FieldOutOfRange, std::format("audio.volume = {}, attendu de {} à {}", gain,
                                                             limits::kMinVolume, limits::kMaxVolume));
   }

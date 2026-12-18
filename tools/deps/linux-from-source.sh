@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Construit les dépendances du lecteur depuis leurs dépôts git, aux commits fixés
-# dans DEPS ci-dessous, dans un préfixe local.
+# Builds the player's dependencies from their git repositories, at the commits pinned in DEPS below, into a
+# local prefix.
 #
-# C'est la source des dépendances Linux de la CI et du paquet Linux, et celle des
-# postes de développement. vcpkg (vcpkg.json, ports/) ne sert qu'à Windows : les
-# versions des deux se suivent à la main, et tools/ci/check-deps-versions.sh refuse un écart
-# pour ce que DEPS fixe. Ce qui vient d'apt (dav1d, lcms2, shaderc, FriBidi, FreeType,
-# HarfBuzz) suit la distribution, pas la baseline de vcpkg.
+# This is the source of the Linux dependencies of CI and of the Linux package, and that of development
+# machines. vcpkg (vcpkg.json, ports/) only serves Windows: the versions of both are kept in step by hand, and
+# tools/ci/check-deps-versions.sh refuses a drift for what DEPS pins. What comes from apt (dav1d, lcms2,
+# shaderc, FriBidi, FreeType, HarfBuzz) follows the distribution, not vcpkg's baseline.
 #
-#   tools/deps/linux-from-source.sh [--core] <prefixe> [dossier-de-travail]
-#   KIRARI_DEPS_PREFIX=<prefixe> cmake --preset linux-prefix
+#   tools/deps/linux-from-source.sh [--core] <prefix> [work-folder]
+#   KIRARI_DEPS_PREFIX=<prefix> cmake --preset linux-prefix
 #
-# --core ne construit que ce dont core, kernels et leurs tests ont besoin.
+# --core only builds what core, kernels and their tests need.
 set -euo pipefail
 
 CORE_ONLY=0
@@ -19,13 +18,13 @@ if [[ "${1:-}" == "--core" ]]; then CORE_ONLY=1; shift; fi
 PREFIX="$(realpath -m "${1:?usage: $0 <prefixe> [dossier-de-travail]}")"
 WORK="$(realpath -m "${2:-$PREFIX/../kirari-deps-src}")"
 JOBS="$(nproc)"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # le dépôt : ports/ et ses correctifs
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # the repository: ports/ and its patches
 mkdir -p "$PREFIX" "$WORK"
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib/x86_64-linux-gnu/pkgconfig:$PREFIX/share/pkgconfig:${PKG_CONFIG_PATH:-}"
 export LD_LIBRARY_PATH="$PREFIX/lib:$PREFIX/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
 export PATH="$PREFIX/bin:$PATH"
 
-# nom url référence commit (le SHA complet que la référence désignait, vérifié après le clonage)
+# name url reference commit (the full SHA the reference designated, checked after cloning)
 DEPS=(
   "vulkan-headers https://github.com/KhronosGroup/Vulkan-Headers v1.4.363 6802bb4733b63ed5efd3adb308a6c885ef180ea1"
   "tomlplusplus https://github.com/marzer/tomlplusplus v3.5.1 efd80e03356af65c7d4e61c56ffb326b34f8d0f4"
@@ -42,8 +41,8 @@ DEPS=(
 
 fetch() {  # nom url ref commit
   local dir="$WORK/$1"
-  # Déjà à ce commit : rien à faire. Sinon (version changée), recloné. Le commit complet, pas
-  # l'étiquette, qu'un dépôt peut déplacer (P1.23) ; GitHub sert un commit par son SHA.
+  # Already at this commit: nothing to do. Otherwise (version changed), cloned again. The full commit, not the
+  # tag, which a repository can move; GitHub serves a commit by its SHA.
   [[ -d "$dir/.git" && "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] && return
   rm -rf "${dir:?}"
   git init -q "$dir"
@@ -52,8 +51,8 @@ fetch() {  # nom url ref commit
   [[ "$(git -C "$dir" rev-parse HEAD)" == "$4" ]] || { echo "$1 : HEAD n'est pas $4" >&2; exit 1; }
 }
 
-# Le clone d'une dépendance de DEPS, pris seulement quand elle se construit : un préfixe déjà complet (cache de
-# la CI) ne reclone rien.
+# The clone of a DEPS dependency, taken only when it is built: an already complete prefix (CI cache) clones
+# nothing again.
 fetch_dep() {  # nom
   local entry name url ref commit
   for entry in "${DEPS[@]}"; do
@@ -68,20 +67,19 @@ fetch_dep() {  # nom
   exit 1
 }
 
-# Une dépendance est à jour quand son marqueur porte sa signature : sa référence, ses options et
-# la référence de ce qu'elle compile d'une autre. Changer une version ou une option rebâtit cette
-# dépendance seule ; le cache de la CI, restauré même d'une version plus ancienne du script,
-# garde les autres.
-ref_of() {  # nom : sa référence dans DEPS (bash 3 de macOS : pas de tableau associatif)
+# A dependency is up to date when its marker carries its signature: its reference, its options and the
+# reference of what it compiles from another one. Changing a version or an option rebuilds that dependency
+# alone; the CI cache, restored even from an older version of the script, keeps the others.
+ref_of() {  # name: its reference in DEPS (macOS's bash 3: no associative array)
   local entry name url ref commit
   for entry in "${DEPS[@]}"; do
     read -r name url ref commit <<<"$entry"
     if [[ "$name" == "$1" ]]; then echo "$ref"; return; fi
   done
 }
-# Toute signature porte aussi le compilateur : un préfixe du cache construit par un autre GCC se refait.
-# system_libs donne la version des bibliothèques du système qu'une dépendance lie (dav1d, shaderc, lcms2…) :
-# quand l'image du runner ou la distribution les monte, la dépendance se relie au lieu de garder l'ancienne.
+# Every signature also carries the compiler: a cached prefix built by another GCC is redone. system_libs gives
+# the version of the system libraries a dependency links (dav1d, shaderc, lcms2…): when the runner image or
+# the distribution bumps them, the dependency is relinked instead of keeping the old one.
 COMPILER="$("${CC:-cc}" -dumpfullversion 2>/dev/null || echo inconnu)"
 system_libs() {  # modules pkg-config...
   local module out=""
@@ -91,10 +89,10 @@ system_libs() {  # modules pkg-config...
 done_marker() { [[ -f "$PREFIX/.built-$1" && "$(<"$PREFIX/.built-$1")" == "$2 cc $COMPILER" ]]; }
 mark() { printf '%s\n' "$2 cc $COMPILER" >"$PREFIX/.built-$1"; }
 
-# Remet le clone d'une dépendance construite dans l'arbre (FFmpeg, libass, libunibreak, libplacebo) à son commit,
-# sans reste d'un correctif ou d'une configuration plus anciens : quand sa signature change (correctif réécrit,
-# option modifiée), le dossier de travail d'un poste garde sinon l'ancien correctif appliqué, `git apply` du
-# nouveau échoue et `set -e` laisse le préfixe à moitié mis à jour. -ff retire aussi les dépôts imbriqués.
+# Resets the clone of a dependency built in the tree (FFmpeg, libass, libunibreak, libplacebo) to its commit,
+# without leftovers of an older patch or configuration: when its signature changes (patch rewritten, option
+# modified), a machine's work folder otherwise keeps the old patch applied, `git apply` of the new one fails
+# and `set -e` leaves the prefix half updated. -ff also removes nested repositories.
 pristine() {  # nom
   git -C "$WORK/$1" reset --hard -q
   git -C "$WORK/$1" clean -ffdxq
@@ -124,14 +122,15 @@ fi
 cmake_dep vulkan-headers
 cmake_dep sdl3 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
 
-# imgui n'a pas de système de construction : on installe ses sources, que
-# cmake/Dependencies.cmake compile, sans backend (le lecteur n'en appelle aucun).
+# imgui has no build system: its sources are installed, which cmake/Dependencies.cmake compiles, without a
+# backend (the player calls none).
 if ! done_marker imgui "$(ref_of imgui) sans-backends"; then
   fetch_dep imgui
   rm -rf "$PREFIX/share/imgui"
   mkdir -p "$PREFIX/share/imgui"
   cp "$WORK/imgui/"*.h "$WORK/imgui/"*.cpp "$PREFIX/share/imgui/"
-  # Le chargeur FreeType : stb_truetype ne lit pas les polices OpenType à contours CFF2 (Noto Sans CJK variable de Fedora).
+  # The FreeType loader: stb_truetype does not read OpenType fonts with CFF2 outlines (Fedora's variable Noto
+  # Sans CJK).
   mkdir -p "$PREFIX/share/imgui/misc/freetype"
   cp "$WORK/imgui/misc/freetype/"imgui_freetype.* "$PREFIX/share/imgui/misc/freetype/"
   mark imgui "$(ref_of imgui) sans-backends"
@@ -143,14 +142,13 @@ if ! done_marker nv-codec-headers "$(ref_of nv-codec-headers)"; then
   mark nv-codec-headers "$(ref_of nv-codec-headers)"
 fi
 
-# FFmpeg en LGPL partagée, comme le triplet dynamique de vcpkg. VA-API demande les en-têtes de
-# libva (libva-dev, libva-devel) ; la libva du système sert à l'exécution. Sans bzip2 : il ne
-# sert qu'aux pistes MKV compressées en bzip2, et sa bibliothèque ne porte pas le même nom
-# partout (libbz2.so.1.0 sous Debian et Ubuntu, libbz2.so.1 sous Fedora : package-linux.sh).
-# Sans détection automatique, comme le port vcpkg (--disable-autodetect) : seules les options écrites ici entrent
-# dans les bibliothèques, pas ce que la machine de construction a d'installé (lzma, alsa, xcb…). libdrm reste voulu
-# (export DRM-PRIME de VA-API vers Vulkan, libdrm-dev dans APT_PLAYER). zlib est
-# demandé des deux côtés : il ouvre les pistes Matroska dont les en-têtes sont compressés (ContentCompression).
+# FFmpeg as shared LGPL, like vcpkg's dynamic triplet. VA-API needs libva's headers (libva-dev, libva-devel);
+# the system's libva is used at run time. Without bzip2: it only serves bzip2-compressed MKV tracks, and its
+# library does not have the same name everywhere (libbz2.so.1.0 on Debian and Ubuntu, libbz2.so.1 on Fedora:
+# package-linux.sh). Without autodetection, like the vcpkg port (--disable-autodetect): only the options
+# written here go into the libraries, not what the build machine has installed (lzma, alsa, xcb…). libdrm
+# stays wanted (DRM-PRIME export from VA-API to Vulkan, libdrm-dev in APT_PLAYER). zlib is requested on both
+# sides: it opens Matroska tracks whose headers are compressed (ContentCompression).
 FFMPEG_OPTS=(--prefix="$PREFIX" --enable-shared --disable-static
   --disable-programs --disable-doc --disable-debug --disable-autodetect --disable-bzlib --enable-zlib
   --enable-ffnvcodec --enable-nvdec --enable-cuvid
@@ -164,35 +162,35 @@ if ! done_marker ffmpeg "$signature"; then
   mark ffmpeg "$signature"
 fi
 
-# Les mêmes options que le port vcpkg (ports/libplacebo/portfile.cmake), fixées : laissées en « auto », elles
-# suivaient ce que la machine avait d'installé (glslang, xxhash, libunwind, libdovi), et le libplacebo d'un
-# poste n'était pas celui du paquet. Une différence voulue : vk-proc-addr reste allumé ici, les tests de rendu
-# ouvrent Vulkan par le chargeur de libplacebo (sans lui ils se sautent tous, « pas d'appareil Vulkan »).
+# The same options as the vcpkg port (ports/libplacebo/portfile.cmake), pinned: left on "auto", they followed
+# what the machine had installed (glslang, xxhash, libunwind, libdovi), and a machine's libplacebo was not the
+# package's. One intended difference: vk-proc-addr stays on here, the render tests open Vulkan through
+# libplacebo's loader (without it they all skip, "no Vulkan device").
 PLACEBO_OPTS=(--prefix="$PREFIX" --libdir=lib
   --buildtype=release -Dvulkan=enabled -Dvk-proc-addr=enabled -Dshaderc=enabled -Dglslang=disabled
   -Dlcms=enabled -Dopengl=disabled -Dd3d11=disabled -Dlibdovi=disabled -Dunwind=disabled
   -Dxxhash=disabled -Ddemos=false -Dtests=false
   -Dvulkan-registry="$PREFIX/share/vulkan/registry/vk.xml" -Dc_args="-I$PREFIX/include")
-# Les en-têtes et le registre Vulkan viennent de vulkan-headers, comme sous Windows (C27-01) : le sous-module
-# 3rdparty/Vulkan-Headers de libplacebo, s'il est initialisé, passe devant et force son propre vk.xml (meson.build de
-# src/vulkan : « Prefer our Vulkan headers »), d'une autre version que celle du correctif de présentation. Seuls les
-# trois sous-modules que le port Windows prend sont donc initialisés, et -I place les en-têtes du préfixe devant
-# ceux du système. Une autre version de vulkan-headers rebâtit libplacebo (sa version entre dans la signature).
-# Le correctif de présentation (chantier 6.1), le même que le port vcpkg : sa somme entre dans la signature.
+# The Vulkan headers and registry come from vulkan-headers, as on Windows: libplacebo's
+# 3rdparty/Vulkan-Headers submodule, if initialised, comes first and forces its own vk.xml (meson.build of
+# src/vulkan: "Prefer our Vulkan headers"), of another version than the presentation patch's. Only the three
+# submodules the Windows port takes are therefore initialised, and -I puts the prefix's headers before the
+# system's. Another vulkan-headers version rebuilds libplacebo (its version enters the signature). The
+# presentation patch, the same as the vcpkg port's: its sum enters the signature.
 placebo_patch="$ROOT/ports/libplacebo/0001-kirari-present-timing.patch"
 signature="$(ref_of libplacebo) ${PLACEBO_OPTS[*]} vulkan-headers $(ref_of vulkan-headers) $(sha256sum "$placebo_patch" | cut -c1-16)$(system_libs shaderc lcms2)"
 if ! done_marker libplacebo "$signature"; then
   fetch_dep libplacebo
   pristine libplacebo
-  # Un clone gardé d'avant ce réglage peut avoir le sous-module des en-têtes Vulkan : il le ferait préférer à ceux du préfixe.
+  # A clone kept from before this setting may have the Vulkan headers submodule: it would make it preferred
+  # over the prefix's.
   git -C "$WORK/libplacebo" submodule deinit -f -q -- 3rdparty/Vulkan-Headers 2>/dev/null || true
   rm -rf "$WORK/libplacebo/3rdparty/Vulkan-Headers/include" "$WORK/libplacebo/3rdparty/Vulkan-Headers/registry"
   git -C "$WORK/libplacebo" submodule update --init --depth 1 -q 3rdparty/jinja 3rdparty/markupsafe 3rdparty/fast_float
   git -C "$WORK/libplacebo" apply "$placebo_patch"
   rm -rf "$WORK/libplacebo/_build"
   meson setup "$WORK/libplacebo/_build" "$WORK/libplacebo" "${PLACEBO_OPTS[@]}"
-  # Aucune compilation ne doit lire les en-têtes d'un sous-module (C27-01) : le correctif de présentation est écrit
-  # pour ceux de vulkan-headers.
+  # No compilation must read a submodule's headers: the presentation patch is written for vulkan-headers'.
   if grep -q '3rdparty/Vulkan-Headers' "$WORK/libplacebo/_build/compile_commands.json"; then
     echo "libplacebo : construit avec les en-têtes de 3rdparty/Vulkan-Headers au lieu de ceux de $PREFIX" >&2
     exit 1
@@ -202,7 +200,7 @@ if ! done_marker libplacebo "$signature"; then
   mark libplacebo "$signature"
 fi
 
-# La coupure des lignes selon Unicode (UAX #14), que libass prend à libunibreak.
+# Line breaking according to Unicode (UAX #14), which libass takes from libunibreak.
 if ! done_marker libunibreak "$(ref_of libunibreak)"; then
   fetch_dep libunibreak
   pristine libunibreak
@@ -211,16 +209,16 @@ if ! done_marker libunibreak "$(ref_of libunibreak)"; then
   mark libunibreak "$(ref_of libunibreak)"
 fi
 
-# libass de l'amont, plus le rendu sur plusieurs fils (ports/libass/rendu-sur-plusieurs-fils.patch, le même
-# que le port de vcpkg), appliqué une fois sur le clone. Assembleur, libunibreak et fils exigés (P1.24) : sans
-# eux, configure passe outre avec un simple avertissement, et le rendu des sous-titres perd ses routines SIMD, la
-# coupure Unicode ou ses fils.
+# Upstream libass, plus multithreaded rendering (ports/libass/rendu-sur-plusieurs-fils.patch, the same as the
+# vcpkg port's), applied once on the clone. Assembler, libunibreak and threads required: without them,
+# configure goes ahead with a mere warning, and subtitle rendering loses its SIMD routines, Unicode line
+# breaking or its threads.
 LIBASS_PATCH="$ROOT/ports/libass/rendu-sur-plusieurs-fils.patch"
-# KIRARI_LIBASS_CFLAGS : les options de compilation de libass seul, pour l'instrumenter (« -fsanitize=thread -g -O1 »
-# dans la tâche TSan de ci.yml, « -fsanitize=address -g -O1 » dans la campagne de fuzz). Sans elles, le code multi-fils
-# du correctif, qui lit des scripts ASS venus de l'extérieur, échappait à TSan et à ASan (B35-02) : l'instrumentation
-# du lecteur s'arrête à la frontière de la bibliothèque. Elles entrent dans la signature : un préfixe du cache construit
-# autrement se refait.
+# KIRARI_LIBASS_CFLAGS: the compile options of libass alone, to instrument it ("-fsanitize=thread -g -O1" in
+# ci.yml's TSan job, "-fsanitize=address -g -O1" in the fuzz campaign). Without them, the patch's
+# multithreaded code, which reads ASS scripts from outside, escaped TSan and ASan: the player's
+# instrumentation stops at the library's boundary. They enter the signature: a cached prefix built otherwise
+# is redone.
 LIBASS_CFLAGS="${KIRARI_LIBASS_CFLAGS:--O2 -g}"
 signature="$(ref_of libass) $(sha256sum "$LIBASS_PATCH" | cut -c1-16) asm libunibreak threads cflags $LIBASS_CFLAGS $(ref_of libunibreak)$(system_libs freetype2 fribidi harfbuzz fontconfig)"
 if ! done_marker libass "$signature"; then

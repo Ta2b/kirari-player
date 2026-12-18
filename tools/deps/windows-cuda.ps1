@@ -1,15 +1,15 @@
-# Le kit CUDA (nvcc, runtime, en-têtes) pour construire le module CUDA natif sous Windows (ADR 0018 §2), à la
-# version de tools/release/versions.env, dans le dossier donné. Le lancer, c'est accepter la licence du kit CUDA
-# (https://docs.nvidia.com/cuda/eula/index.html). Rien de TensorRT.
+# The CUDA toolkit (nvcc, runtime, headers) to build the native CUDA module on Windows, at the version of
+# tools/release/versions.env, in the given folder. Running it means accepting the CUDA toolkit licence
+# (https://docs.nvidia.com/cuda/eula/index.html). Nothing from TensorRT.
 #
-# Le kit vient des archives redist de NVIDIA, chacune vérifiée par l'empreinte de son manifeste, fusionnées en un
-# seul dossier (bin/, include/, lib/x64/, nvvm/). Sous GitHub Actions, CUDA_PATH, CUDACXX et le PATH passent aux
-# étapes suivantes.
+# The toolkit comes from NVIDIA's redist archives, each checked by its manifest's hash, merged into a single
+# folder (bin/, include/, lib/x64/, nvvm/). Under GitHub Actions, CUDA_PATH, CUDACXX and PATH are passed to
+# the next steps.
 #
 #   pwsh tools/deps/windows-cuda.ps1 C:\deps\nvidia
 param([Parameter(Mandatory = $true)][string]$Dir)
 $ErrorActionPreference = "Stop"
-$ProgressPreference = "SilentlyContinue"  # Invoke-WebRequest est dix fois plus lent avec la barre
+$ProgressPreference = "SilentlyContinue"  # Invoke-WebRequest is ten times slower with the progress bar
 
 $Root = (Resolve-Path "$PSScriptRoot/../..").Path
 $Pins = Get-Content "$Root/tools/release/versions.env"
@@ -18,9 +18,9 @@ function Pinned([string]$Name) {
   if (-not $line) { throw "$Name absent de tools/release/versions.env" }
   return $line.Matches[0].Groups[1].Value
 }
-# Décompresse un .zip. « tar » du PATH n'est pas sûr : avec Git for Windows ou MSYS devant System32, c'est GNU tar, qui
-# ne lit pas les zip (« does not look like a tar archive »). Le bsdtar de Windows, par son chemin, les lit ; sans lui,
-# Expand-Archive (C27-06).
+# Unpacks a .zip. The PATH's "tar" is not safe: with Git for Windows or MSYS before System32, it is GNU tar,
+# which does not read zips ("does not look like a tar archive"). Windows' bsdtar, by its path, reads them;
+# without it, Expand-Archive.
 function Expand-Zip([string]$Zip, [string]$Dest) {
   $bsdtar = Join-Path $env:SystemRoot "System32/tar.exe"
   if (Test-Path $bsdtar) {
@@ -39,7 +39,7 @@ $Dir = (Resolve-Path $Dir).Path
 $Downloads = Join-Path $Dir "downloads"
 New-Item -ItemType Directory -Force -Path $Downloads | Out-Null
 
-# --- Le kit CUDA : le manifeste redistrib_<version>.json épinglé (versions.env), par son empreinte. ---
+# --- The CUDA toolkit: the pinned redistrib_<version>.json manifest (versions.env), by its hash. ---
 $Redist = "https://developer.download.nvidia.com/compute/cuda/redist"
 if (-not $CudaPinned.StartsWith("$Series.")) { throw "CUDA $CudaPinned hors de la série $Series" }
 $Cuda = $CudaPinned
@@ -53,9 +53,9 @@ Write-Host "CUDA $Cuda (manifeste redistrib_$Cuda.json)"
 $CudaRoot = Join-Path $Dir "cuda"
 Remove-Item -Recurse -Force $CudaRoot -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $CudaRoot | Out-Null
-# nvcc et son frontal (nvvm, crt), le runtime et le pilote (cudart.lib, cuda.lib), les en-têtes
-# de CCCL ; les composants absents d'une version (crt, nvvm séparés depuis CUDA 13) sont passés.
-# Un composant renommé garde ses deux noms, l'ancien d'abord : cuda_cccl est devenu cccl.
+# nvcc and its front end (nvvm, crt), the runtime and the driver (cudart.lib, cuda.lib), CCCL's headers;
+# components missing from a version (crt, nvvm separate since CUDA 13) are skipped. A renamed component keeps
+# both its names, the old one first: cuda_cccl became cccl.
 foreach ($names in @("cuda_nvcc"), @("cuda_crt"), @("libnvvm"), @("cuda_cudart"), @("cuda_cccl", "cccl")) {
   $component = $names | Where-Object { $Manifest.$_ -and $Manifest.$_."windows-x86_64" } | Select-Object -First 1
   if (-not $component) {
@@ -72,15 +72,15 @@ foreach ($names in @("cuda_nvcc"), @("cuda_crt"), @("libnvvm"), @("cuda_cudart")
   Remove-Item -Recurse -Force $unpacked -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force -Path $unpacked | Out-Null
   Expand-Zip $file $unpacked
-  # Chaque archive a un dossier racine <composant>-windows-x86_64-<version>-archive.
+  # Each archive has a root folder <component>-windows-x86_64-<version>-archive.
   $top = Get-ChildItem $unpacked -Directory | Select-Object -First 1
   Copy-Item -Path (Join-Path $top.FullName "*") -Destination $CudaRoot -Recurse -Force
   Write-Host "  $component $($entry.version) : $((Get-ChildItem $top.FullName -Name) -join ', ')"
 }
 $Nvcc = Join-Path $CudaRoot "bin/nvcc.exe"
 if (-not (Test-Path $Nvcc)) { throw "nvcc.exe absent de $CudaRoot" }
-# nvcc cherche CCCL dans include/cccl depuis CUDA 13, et CMake refuse une cible importée
-# (CUDA::cudart) dont un dossier d'en-têtes manque : CCCL doit y être, ou à plat dans include/.
+# nvcc looks for CCCL in include/cccl since CUDA 13, and CMake refuses an imported target (CUDA::cudart) whose
+# header folder is missing: CCCL must be there, or flat in include/.
 $Include = Join-Path $CudaRoot "include"
 $Cccl = Join-Path $Include "cccl"
 if (Test-Path (Join-Path $Cccl "cuda/std")) {

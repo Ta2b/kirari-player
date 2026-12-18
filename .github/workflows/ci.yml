@@ -1,31 +1,29 @@
 name: CI
 
-# La CI ne se lance qu'à la main (décision de Tatoub, novembre 2026) : Actions > CI > Run workflow, sur main ou
-# sur une branche. Plus rien de ce workflow sur les pull requests, les poussées ni la nuit (restent seules les
-# tâches de veille.yml et release-linux sur sa branche `release/linux`) : une PR passait toute la matrice, puis
-# la repassait sur le commit fusionné, et chaque reprise de main dans la branche la relançait ; 37 min chaque fois.
-# On fusionne un lot de PR, puis on lance la CI une fois sur main pour l'ensemble. Avant chaque étiquette, un
-# lancement vert sur le commit à étiqueter est obligatoire : release-guard.yml exige ci.yml vert sur ce commit
-# (docs/signature-des-releases.md). Une PR risquée (Windows, CUDA, CMake) se vérifie en la lançant sur sa branche.
-# Deux étendues (entrée « complete ») :
-# - courante (par défaut, environ 28 min) : règles, cœur (gcc, clang, asan-ubsan, tsan, GCC d'Arch), lecteur Linux
-#   (lavapipe, clang-tidy, tsan sur les tests choisis, asan sur les cibles de fuzz), Windows MSVC, CUDA Linux et
-#   Windows. Sur une autre branche que main, clang-tidy et la tâche CUDA de Windows ne regardent que ce qui
-#   diffère de main ;
-# - complète : en plus, asan-ubsan et tsan sur tout le lecteur au lieu des sous-ensembles, le lecteur avec le GCC
-#   d'Arch, les moteurs fusionnés sur les modèles livrés et le lecteur entier compilé avec clang-20 en -Werror
-#   (libFuzzer, sans le lancer). À lancer avant une release finale : la garde de release exige, pour une étiquette
-#   sans suffixe de préversion, le témoin « verdict » d'un lancement complet sur main, sans dérogation (C28-05). La version livrée
-#   (linux-release) se construit et se teste dans release-linux.yml, sur le paquet même.
-# Parties (entrées coeur, lecteur_linux, windows, cuda, toutes cochées par défaut) : décocher pour ne lancer qu'une partie.
-# Un lancement partiel n'est retenu ni pour une préversion ni pour une release finale par la garde de release.yml
-# (témoin « toutes_parties ») ; Release rapide (release-rapide.yml) ne demande aucune CI.
-# Caches : ccache (Linux) et sccache (Windows) se restaurent partout et ne se sauvent que sur main : les lancements de
-# branche remplissaient le quota de 10 Go du dépôt et en chassaient tout.
-# macOS n'a plus de tâche : son support est délaissé pour l'instant ; release-macos.yml reste lançable à la main.
-# Versions et paquets : tools/release/versions.env.
-# Le titre du lancement dit l'étendue à qui lit la liste des lancements ; la garde de release ne le lit pas, elle
-# lit l'entrée toutes_parties (release-guard.yml, C28-05).
+# CI only runs by hand: Actions > CI > Run workflow, on main or on a branch. Nothing of this workflow runs on
+# pull requests, pushes or at night any more (only veille.yml's jobs and release-linux on its `release/linux`
+# branch remain): a PR went through the whole matrix, then again on the merged commit, and each merge of main
+# into the branch started it again; 37 min each time. A batch of PRs is merged, then CI runs once on main for
+# the whole. Before each tag, a green run on the commit to tag is mandatory: release-guard.yml requires ci.yml
+# green on that commit. A risky PR (Windows, CUDA, CMake) is checked by running it on its branch. Two scopes
+# ("complete" input):
+# - regular (default, about 28 min): rules, core (gcc, clang, asan-ubsan, tsan, Arch's GCC), Linux player
+#   (lavapipe, clang-tidy, tsan on the chosen tests, asan on the fuzz targets), Windows MSVC, CUDA Linux and
+#   Windows. On a branch other than main, clang-tidy and the Windows CUDA job only look at what differs from
+#   main;
+# - complete: in addition, asan-ubsan and tsan on the whole player instead of the subsets, the player with
+#   Arch's GCC, the fused engines on the shipped models and the whole player compiled with clang-20 in -Werror
+#   (libFuzzer, without running it). To run before a final release: for a tag without a prerelease suffix, the
+#   release guard requires the "verdict" witness of a complete run on main, without a waiver. The shipped
+#   version (linux-release) is built and tested in release-linux.yml, on the package itself.
+# Parts (coeur, lecteur_linux, windows, cuda inputs, all ticked by default): untick to run only one part. A
+# partial run is accepted neither for a prerelease nor for a final release by release.yml's guard
+# ("toutes_parties" witness); the quick release (release-rapide.yml) asks for no CI. Caches: ccache (Linux)
+# and sccache (Windows) are restored everywhere and only saved on main: branch runs filled the repository's 10
+# GB quota and evicted everything from it. macOS no longer has a job: its support is set aside for now;
+# release-macos.yml can still be run by hand. Versions and packages: tools/release/versions.env. The run's
+# title gives the scope to whoever reads the list of runs; the release guard does not read it, it reads the
+# toutes_parties input (release-guard.yml).
 run-name: CI${{ inputs.complete && ' (complète)' || '' }}${{ (!inputs.coeur || !inputs.lecteur_linux || !inputs.windows || !inputs.cuda) && ' (partielle)' || '' }}
 on:
   workflow_dispatch:
@@ -38,9 +36,8 @@ on:
         description: "Dérogation : un échec des tâches d'Arch ne fait pas échouer le lancement (une étiquette finale la refuse)"
         type: boolean
         default: false
-      # Les parties à lancer (Tatoub, 19 novembre 2026) : toutes cochées par défaut ; en décocher pour ne tester qu'une
-      # partie du code. Les règles tournent toujours (2 min). Un lancement partiel n'est jamais « complet » pour la
-      # garde d'une étiquette finale.
+      # The parts to run: all ticked by default; untick some to test only part of the code. The rules always
+      # run (2 min). A partial run is never "complete" for a final tag's guard.
       coeur:
         description: "Cœur (gcc, clang, sanitizers, GCC d'Arch)"
         type: boolean
@@ -58,20 +55,20 @@ on:
         type: boolean
         default: true
 
-# Lecture seule : rien ici n'écrit dans le dépôt (P1.20).
+# Read only: nothing here writes to the repository.
 permissions:
   contents: read
-  packages: read  # l'image des tâches Linux (tools/ci/image), sur ghcr.io
+  packages: read  # the image of the Linux jobs (tools/ci/image), on ghcr.io
 
-# Une branche ne garde que son dernier lancement ; sur main, chaque commit lancé est testé jusqu'au bout (P1.35) :
-# la garde de release exige ci.yml vert sur le commit de l'étiquette.
+# A branch only keeps its last run; on main, each commit run is tested to the end: the release guard requires
+# ci.yml green on the tag's commit.
 concurrency:
   group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  # À côté de l'espace de travail, en chemin absolu : actions/cache refuse les chemins qui
-  # contiennent « .. », et le cache des dépendances n'était jamais enregistré.
+  # Next to the workspace, as an absolute path: actions/cache refuses paths that contain "..", and the
+  # dependency cache was never saved.
   KIRARI_DEPS_PREFIX: ${{ github.workspace }}-deps
   APT_COMPILERS: clang-20 clang-tidy-20 clang-format-20
   CCACHE_DIR: ${{ github.workspace }}-ccache
@@ -100,13 +97,13 @@ jobs:
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
-    # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
+    # Ubuntu packages, compilers and meson come from the image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:09a12e513c30
+      image: ghcr.io/ta2b/kirari-ci:caa2082c7caa
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    # In a container, a step without a named shell runs under sh; our steps are written for bash.
     defaults:
       run:
         shell: bash
@@ -114,15 +111,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Un script de dépendances modifié restaure le préfixe précédent : ses marqueurs signés ne
-      # font rebâtir que les dépendances dont la version ou les options ont changé.
+      # A changed dependency script restores the previous prefix: its signed markers only rebuild the
+      # dependencies whose version or options changed.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
           key: deps-core-${{ matrix.cc }}-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
           restore-keys: deps-core-${{ matrix.cc }}-
-      # Le cache de compilation : restauré partout, sauvé sur main seulement (plus bas). Les lancements de branche
-      # remplissaient le quota de 10 Go du dépôt et en chassaient tout (0 succès sur 916 objets, 19 novembre 2026).
+      # The compilation cache: restored everywhere, saved on main only (below). Branch runs filled the
+      # repository's 10 GB quota and evicted everything from it (0 hits out of 916 objects).
       - id: ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -139,14 +136,14 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - run: ctest --preset ${{ matrix.preset }} --output-junit "$GITHUB_WORKSPACE/junit.xml"
-      # Un test sauté ne passe pas pour réussi, ici non plus (B28-12) : plafond « core-<tâche> » de skip-ceiling.txt.
+      # A skipped test does not pass for a success, here either: "core-<job>" ceiling in skip-ceiling.txt.
       - name: Tests sautés
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" core-${{ matrix.name }}
 
-  # Le cœur avec le compilateur d'Arch (celui de CachyOS, le poste du propriétaire), en -Werror : un GCC plus
-  # récent que celui de la CI apporte des avertissements que rien d'autre ne voit avant lui. Arch avance en
-  # continu, mais un GCC qui casse le « cmake --build » de CachyOS est un défaut de la cible (C28-04) : la tâche fait
-  # échouer le lancement, donc la garde de release le refuse. Dérogation à la main : l'entrée allow_arch_red.
+  # The core with Arch's compiler (CachyOS's), in -Werror: a GCC newer than CI's brings warnings nothing else
+  # sees before it. Arch moves continuously, but a GCC that breaks CachyOS's "cmake --build" is a defect of
+  # the target: the job fails the run, so the release guard refuses it. Manual waiver: the allow_arch_red
+  # input.
   arch:
     name: Cœur (GCC d'Arch)
     if: inputs.coeur
@@ -171,10 +168,9 @@ jobs:
       - name: Tests sautés
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" arch
 
-  # Le lecteur entier avec le compilateur d'Arch (B28-11) : le cœur seul ne voyait pas les avertissements que le
-  # GCC d'Arch ajoute dans src/app, src/render ou src/media, et le `cmake --build` de CachyOS échouait là où la CI
-  # restait verte. Vulkan logiciel sous Xvfb pour les tests. Comme la tâche du cœur : bloque, sauf dérogation. Étendue
-  # complète seulement.
+  # The whole player with Arch's compiler: the core alone did not see the warnings Arch's GCC adds in src/app,
+  # src/render or src/media, and CachyOS's `cmake --build` failed where CI stayed green. Software Vulkan under
+  # Xvfb for the tests. Like the core job: blocks, unless waived. Complete scope only.
   arch-player:
     name: Lecteur (GCC d'Arch)
     if: inputs.complete && inputs.lecteur_linux
@@ -202,9 +198,9 @@ jobs:
         run: |
           gcc --version | head -n 1
           echo "version=$(gcc -dumpfullversion)" >> "$GITHUB_OUTPUT"
-      # Les dépendances construites et ccache en cache, comme les tâches d'Ubuntu : sans eux la tâche les reconstruisait
-      # à chaque lancement (11 min de dépendances au lancement 46720185361). La clé porte la version de GCC : Arch
-      # avance en continu, et un préfixe construit par un autre compilateur se reconstruit.
+      # The built dependencies and ccache cached, like the Ubuntu jobs: without them the job rebuilt them at
+      # every run (11 min of dependencies in run 46720185361). The key carries the GCC version: Arch moves
+      # continuously, and a prefix built by another compiler is rebuilt.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
@@ -229,22 +225,21 @@ jobs:
       - name: Tests sautés
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" arch-player
 
-  # Tous les modules, lecteur compris, sous Xvfb avec Vulkan logiciel (lavapipe) et la couche de
-  # validation exigée (KIRARI_TEST_VULKAN_VALIDATION, tests/support/vulkan_validation.h : chaque
-  # erreur de la couche fait échouer l'exécutable) : une fois tel quel, une fois sous TSan. Sous
-  # ASan et UBSan la couche est coupée pour la durée : les deux autres tâches la font déjà parler.
-  # Les préréglages de test portent LSAN_OPTIONS, TSAN_OPTIONS et, sous ASan, le chargeur Vulkan
-  # qui garde pilotes et couches chargés jusqu'à la sortie (tools/ci/lsan.supp dit pourquoi).
-  # clang-tidy n'analyse que les fichiers que cette configuration compile (clang-tidy-src.sh) : sa
-  # tâche est à part pour ne pas allonger celle des tests (15 min sur tout src/). Elle ne construit que les fichiers
-  # générés que lit le compilateur (build-generated.sh), pas le lecteur.
+  # All modules, player included, under Xvfb with software Vulkan (lavapipe) and the validation layer required
+  # (KIRARI_TEST_VULKAN_VALIDATION, tests/support/vulkan_validation.h: each layer error fails the executable):
+  # once as is, once under TSan. Under ASan and UBSan the layer is off for the duration: the other two jobs
+  # already make it speak. The test presets carry LSAN_OPTIONS, TSAN_OPTIONS and, under ASan, the Vulkan
+  # loader that keeps drivers and layers loaded until exit (tools/ci/lsan.supp says why). clang-tidy only
+  # analyses the files this configuration compiles (clang-tidy-src.sh): its job is separate so as not to
+  # lengthen the test job (15 min on all of src/). It only builds the generated files the compiler reads
+  # (build-generated.sh), not the player.
   player:
     name: Lecteur Linux (${{ matrix.name }})
     if: inputs.lecteur_linux
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    # L'étendue courante passe tsan sur les tests choisis et asan sur les cibles de fuzz ; la complète, asan-ubsan et
-    # tsan sur tout le lecteur, plus longs.
+    # The regular scope runs tsan on the chosen tests and asan on the fuzz targets; the complete one,
+    # asan-ubsan and tsan on the whole player, longer.
     strategy:
       fail-fast: false
       matrix:
@@ -253,13 +248,13 @@ jobs:
       CC: gcc-13
       CXX: g++-13
       KIRARI_TEST_VULKAN_VALIDATION: ${{ matrix.validation }}
-    # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
+    # Ubuntu packages, compilers and meson come from the image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:09a12e513c30
+      image: ghcr.io/ta2b/kirari-ci:caa2082c7caa
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    # In a container, a step without a named shell runs under sh; our steps are written for bash.
     defaults:
       run:
         shell: bash
@@ -267,32 +262,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # clang-tidy ne regarde, hors de main, que ce qui diffère de main. La profondeur est une chaîne :
-          # 0 est faux dans une expression GitHub, « tidy && 0 || 1 » valait toujours 1 et origin/main n'existait pas
-          # (B28-05).
+          # Outside main, clang-tidy only looks at what differs from main. The depth is a string: 0 is false
+          # in a GitHub expression, "tidy && 0 || 1" was always 1 and origin/main did not exist.
           fetch-depth: ${{ matrix.tidy && '0' || '1' }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
-          # TSan : son propre préfixe, où libass est instrumenté (B35-02) ; les autres tâches gardent le leur.
+          # TSan: its own prefix, where libass is instrumented; the other jobs keep theirs.
           key: deps-player-gcc-13-${{ startsWith(matrix.name, 'tsan') && 'tsan-' || '' }}${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
           restore-keys: deps-player-gcc-13-${{ startsWith(matrix.name, 'tsan') && 'tsan-' || '' }}
-      # Le cache de compilation : restauré partout, sauvé sur main seulement (plus bas). Les lancements de branche
-      # remplissaient le quota de 10 Go du dépôt et en chassaient tout (0 succès sur 916 objets, 19 novembre 2026).
+      # The compilation cache: restored everywhere, saved on main only (below). Branch runs filled the
+      # repository's 10 GB quota and evicted everything from it (0 hits out of 916 objects).
       - id: ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-player-${{ matrix.name }}-${{ github.sha }}
           restore-keys: ccache-player-${{ matrix.name }}-
-      # libass, qui rend les scripts ASS venus de l'extérieur sur quatre fils, n'est vu de TSan que construit avec
-      # lui : sans cela, la tâche « tsan » ne voyait aucune course dans son code multi-fils.
+      # libass, which renders ASS scripts coming from outside on four threads, is only seen by TSan when built
+      # with it: without that, the "tsan" job saw no race in its multithreaded code.
       - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
         env:
           KIRARI_LIBASS_CFLAGS: ${{ startsWith(matrix.name, 'tsan') && '-fsanitize=thread -g -O1' || '-O2 -g' }}
-      # Les modèles livrés, étendue complète seulement (322 Mo, jamais versionnés, l'archive RIFE gardée en cache) :
-      # avant la configuration, qui fixe les dossiers des tests (KIRARI_TFIX_MODEL_DIR suit le rangement trouvé),
-      # et avant ctest, qui joue alors les cas sur les vrais modèles (découpes du catalogue, GMFlow, GMFSS).
+      # The shipped models, complete scope only (322 MB, never versioned, the RIFE archive kept in cache):
+      # before configuration, which sets the test folders (KIRARI_TFIX_MODEL_DIR follows the layout found),
+      # and before ctest, which then plays the cases on the real models (catalogue splits, GMFlow, GMFSS).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: matrix.name == 'lavapipe' && inputs.complete
         with:
@@ -303,7 +297,7 @@ jobs:
         run: |
           apt-get update -qq && apt-get install -y -qq --no-install-recommends p7zip-full
           tools/release/fetch-models.sh "$HOME/kirari/models"
-          # Sans modèle, les tests se sauteraient en silence : leur présence se vérifie ici.
+          # Without a model, the tests would skip silently: their presence is checked here.
           for model in rife/rife_v4.25.onnx rife/rife_v4.22_lite.onnx \
             rife/distil_drba_v2_lite.onnx rife/distil_drba_v2_lite_s05.onnx rife/gmfss_fortuna_union_pair.onnx \
             rife/gmfss_fortuna_union_fusion.onnx temporalfix/temporalfix_s2_v1_op18_fp16.onnx; do
@@ -312,7 +306,8 @@ jobs:
       - run: cmake --preset ${{ matrix.preset }}
       - if: ${{ !matrix.tidy }}
         run: cmake --build --preset ${{ matrix.preset }}
-      # clang-tidy lit les sources et compile_commands.json : seuls les en-têtes et .inc générés doivent exister.
+      # clang-tidy reads the sources and compile_commands.json: only the generated headers and .inc files must
+      # exist.
       - if: matrix.tidy
         run: tools/ci/build-generated.sh build/${{ matrix.preset }}
       - run: ccache -s
@@ -325,19 +320,19 @@ jobs:
       - name: Tests (Vulkan logiciel sous Xvfb)
         if: matrix.tests
         run: xvfb-run -a ctest --preset ${{ matrix.test_preset || matrix.preset }} -j 3 --output-junit "$GITHUB_WORKSPACE/junit.xml"
-      # Un test sauté ne compte plus pour réussi : leur nombre reste sous le plafond connu (P2.39).
+      # A skipped test no longer counts as a success: their number stays under the known ceiling.
       - name: Tests sautés
         if: matrix.tests
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" ${{ matrix.name }}
-      # Les moteurs fusionnés Vulkan (RIFE, DistilDRBA, TemporalFix) contre le réseau entier et, pour RIFE, contre
-      # l'interpréteur en float, sur les modèles livrés (A45-11), téléchargés avant la configuration. Ailleurs ces
-      # tests restent cachés, et sautés sans modèle.
+      # The Vulkan fused engines (RIFE, DistilDRBA, TemporalFix) against the whole network and, for RIFE,
+      # against the float interpreter, on the shipped models, downloaded before configuration. Elsewhere these
+      # tests stay hidden, and skipped without a model.
       - name: Moteurs fusionnés sur les modèles livrés
         if: matrix.name == 'lavapipe' && inputs.complete
         run: |
-          # Lancés hors de ctest, donc hors de check-skips.sh : leur rapport JUnit est lu ici. Un cas sauté (stockage
-          # 16 bits perdu par une mise à jour de Mesa, modèle introuvable) fait échouer le lancement au lieu de le laisser
-          # vert, quel que soit le code de sortie de cette version de Catch2 quand tout est sauté (B28-04).
+          # Run outside ctest, so outside check-skips.sh: their JUnit report is read here. A skipped case
+          # (16-bit storage lost by a Mesa update, model not found) fails the run instead of leaving it green,
+          # whatever the exit code of this Catch2 version when everything is skipped.
           fused="$RUNNER_TEMP/fused-junit.xml"
           xvfb-run -a build/linux-prefix/tests/unit/vk_backend/kirari_vk_backend_tests \
             "[.rife_fused],[.drba_fused],[.tfix_fused]" -r junit -o "$fused"
@@ -345,8 +340,8 @@ jobs:
           skipped="$(grep -c '<skipped' "$fused" || true)"
           echo "moteurs fusionnés : $ran cas, $skipped sautés"
           [ "$ran" -ge 3 ] && [ "$skipped" -eq 0 ] || { echo "::error::moteurs fusionnés sautés ou absents ($skipped sautés sur $ran)"; exit 1; }
-      # Hors de main, seulement les fichiers qui diffèrent de main et ceux qui incluent un en-tête changé ; sur main,
-      # tout src/. En trois tâches (tidy_shard) : une seule prenait 20 min sur main.
+      # Outside main, only the files that differ from main and those that include a changed header; on main,
+      # all of src/. In three jobs (tidy_shard): a single one took 20 min on main.
       - name: clang-tidy sur src/
         if: matrix.tidy
         env:
@@ -354,21 +349,20 @@ jobs:
           KIRARI_TIDY_SHARD: ${{ matrix.tidy_shard }}
         run: tools/ci/clang-tidy-src.sh build/linux-prefix
 
-  # MSVC et vcpkg, sans GPU : la construction avec /WX (une rupture de MSVC ou d'un port paraît ici
-  # et non au moment de livrer), puis les tests des modules qui n'ouvrent pas d'appareil
-  # (préréglage de test windows-ci). Mêmes chemins courts, triplet et cache de ports que
-  # release-windows.yml ; restauration et sauvegarde séparées, la sauvegarde juste après une
-  # installation de vcpkg complète, pour garder les ports compilés même quand la construction échoue.
+  # MSVC and vcpkg, without a GPU: the build with /WX (a break in MSVC or in a port shows here and not at
+  # shipping time), then the tests of the modules that open no device (windows-ci test preset). Same short
+  # paths, triplet and port cache as release-windows.yml; restore and save separate, the save right after a
+  # complete vcpkg installation, to keep the compiled ports even when the build fails.
   windows:
     name: Windows (MSVC)
     if: inputs.windows
-    # Dans les deux étendues (P1.17). Un lancement sur main garde aussi à jour le cache vcpkg d'un manifeste ou de
-    # ports changés, que lisent ensuite les autres branches.
+    # In both scopes. A run on main also keeps up to date the vcpkg cache of a changed manifest or ports,
+    # which the other branches then read.
     runs-on: windows-2025
     timeout-minutes: 90
     env:
-      # sccache sur disque (C:\sc), mis en cache d'un bloc comme ccache sous Linux : le cache GitHub de sccache écrivait
-      # une entrée par objet dans le quota du dépôt.
+      # sccache on disk (C:\sc), cached in one block like ccache on Linux: sccache's GitHub cache wrote one
+      # entry per object into the repository's quota.
       SCCACHE_DIR: C:\sc
       SCCACHE_CACHE_SIZE: 2G
       KIRARI_VCPKG: C:\v
@@ -379,12 +373,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # L'image du runner (donc la version de MSVC) entre dans la clé : vcpkg range ses paquets par une
-      # empreinte qui la contient : le cache d'une autre image, restauré, ne sert plus. Une clé stable par
-      # image, manifeste et ports, sans github.run_id : une entrée par combinaison au lieu d'une par
-      # exécution, que sccache évinçait du quota du dépôt. Pas de repli sur une autre image : essayé le 4 décembre
-      # 2026 (lancement 47319452247), vcpkg n'en reprenait aucun paquet (« Restored 0 package(s) ») ; sccache, lui,
-      # y retrouvait 26 % de ses objets et garde son repli.
+      # The runner image (hence the MSVC version) enters the key: vcpkg files its packages under a fingerprint
+      # that contains it: another image's cache, once restored, is no longer used. A stable key per image,
+      # manifest and ports, without github.run_id: one entry per combination instead of one per run, which
+      # sccache evicted from the repository's quota. No fallback to another image: tried in run 47319452247,
+      # vcpkg took back none of its packages ("Restored 0 package(s)"); sccache did find 26% of its objects
+      # there and keeps its fallback.
       - id: runner-image
         shell: pwsh
         run: '"image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT'
@@ -393,7 +387,7 @@ jobs:
         with:
           path: C:\vc
           key: vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-${{ hashFiles('vcpkg.json', 'ports/**') }}
-          # Même image, autres ports : les paquets dont l'empreinte n'a pas changé resservent.
+          # Same image, other ports: the packages whose fingerprint did not change are reused.
           restore-keys: |
             vcpkg-windows-x64-${{ steps.runner-image.outputs.image }}-
       - name: vcpkg à la référence du manifeste
@@ -405,8 +399,8 @@ jobs:
           git -C $env:KIRARI_VCPKG checkout -q $baseline
           & "$env:KIRARI_VCPKG/bootstrap-vcpkg.bat" -disableMetrics
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-      # sccache pour cl.exe (sur disque, C:\sc) : /Z7 (CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded) met
-      # les informations de débogage dans les objets, seule forme que sccache sait mettre en cache.
+      # sccache for cl.exe (on disk, C:\sc): /Z7 (CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded) puts the debug
+      # information in the objects, the only form sccache can cache.
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - id: sccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -419,7 +413,7 @@ jobs:
       - name: Configuration
         id: configure
         shell: pwsh
-        # msvc-dev-cmd pose le vcpkg de Visual Studio : le nôtre, à la référence du manifeste.
+        # msvc-dev-cmd sets Visual Studio's vcpkg: ours, at the manifest's reference.
         run: |
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
           cmake --preset windows-ci "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$env:KIRARI_VCPKG_BUILDTREES" `
@@ -427,9 +421,9 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           if ($LASTEXITCODE -ne 0) { throw "configuration" }
-      # Sauvé dès que vcpkg a tout installé (la Configuration a réussi), même si la construction échoue
-      # ensuite ; jamais un cache partiel d'une installation coupée, que la clé stable garderait pour de bon.
-      # Rien à sauver quand la clé exacte vient d'être restaurée.
+      # Saved as soon as vcpkg has installed everything (Configuration succeeded), even if the build then
+      # fails; never a partial cache of a cut installation, which the stable key would keep for good. Nothing
+      # to save when the exact key has just been restored.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.configure.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         with:
@@ -438,9 +432,9 @@ jobs:
       - name: Construction
         shell: pwsh
         run: |
-          cmake --build --preset windows-ci -- -k 0  # toutes les erreurs de MSVC en une passe
+          cmake --build --preset windows-ci -- -k 0  # all MSVC errors in one pass
           if ($LASTEXITCODE -ne 0) { throw "construction" }
-      # Les statistiques, et le serveur arrêté avant que son dossier parte au cache.
+      # The statistics, and the server stopped before its folder goes to the cache.
       - run: sccache --stop-server; exit 0
       - name: Sauver sccache (main)
         if: always() && github.ref == 'refs/heads/main' && steps.sccache.outputs.cache-hit != 'true'
@@ -453,31 +447,31 @@ jobs:
         run: |
           ctest --preset windows-ci --output-junit "$env:GITHUB_WORKSPACE/junit.xml"
           if ($LASTEXITCODE -ne 0) {
-            # Les échecs seuls, relancés à la fin du journal : leur sortie se lit sans fouiller 4 000 lignes.
+            # The failures alone, run again at the end of the log: their output can be read without digging
+            # through 4,000 lines.
             ctest --preset windows-ci --rerun-failed --output-on-failure -j1
             throw "tests"
           }
-      # Le runner n'a pas de GPU : les tests de rendu sautent. Un saut ne passe pas pour une réussite (C14) :
-      # la liste s'écrit au résumé de la tâche, et leur nombre ne dépasse pas le plafond de skip-ceiling.txt.
+      # The runner has no GPU: the rendering tests skip. A skip does not pass for a success: the list is
+      # written to the job summary, and their number does not exceed the ceiling in skip-ceiling.txt.
       - name: Tests sautés
         if: always() && hashFiles('junit.xml') != ''
         shell: bash
         run: tools/ci/check-skips.sh "$GITHUB_WORKSPACE/junit.xml" windows | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Le module CUDA de Windows (MSVC + nvcc, KIRARI_WITH_CUDA=ON) construit sans carte, comme la tâche `cuda` le fait
-  # sous Linux (B28-01) : un intrinsèque ou une extension de GCC que MSVC refuse passait les deux autres tâches et ne
-  # cassait l'archive Windows, qui livre ce module, que le jour de la release. Sur
-  # une branche, seulement quand elle touche le module, le lecteur, les tests ou leur configuration ; sur main, toujours.
-  # Une seule architecture (sm_89) : les erreurs d'hôte de MSVC et de nvcc n'en dépendent pas, celles du code
-  # d'appareil par architecture sont celles de la tâche Linux.
+  # The Windows CUDA module (MSVC + nvcc, KIRARI_WITH_CUDA=ON) built without a card, as the `cuda` job does on
+  # Linux: an intrinsic or a GCC extension that MSVC refuses passed the other two jobs and only broke the
+  # Windows archive, which ships this module, on release day. On a branch, only when it touches the module,
+  # the player, the tests or their configuration; on main, always. A single architecture (sm_89): MSVC's and
+  # nvcc's host errors do not depend on it, the per-architecture device code errors are the Linux job's.
   windows-cuda:
     name: Windows (CUDA, MSVC)
     if: inputs.cuda
     runs-on: windows-2025
     timeout-minutes: 75
     env:
-      # sccache sur disque (C:\sc), mis en cache d'un bloc comme ccache sous Linux : le cache GitHub de sccache écrivait
-      # une entrée par objet dans le quota du dépôt.
+      # sccache on disk (C:\sc), cached in one block like ccache on Linux: sccache's GitHub cache wrote one
+      # entry per object into the repository's quota.
       SCCACHE_DIR: C:\sc
       SCCACHE_CACHE_SIZE: 2G
       KIRARI_VCPKG: C:\v
@@ -495,7 +489,8 @@ jobs:
           BASE: ${{ github.ref != 'refs/heads/main' && 'origin/main' || '' }}
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "run=true" >>"$GITHUB_OUTPUT"; exit 0; fi
-          # Le second build compile le module NVIDIA et ce dont il dépend (core, lower, prepare…), avec ses tests.
+          # The second build compiles the NVIDIA module and what it depends on (core, lower, prepare…), with
+          # its tests.
           if git diff --name-only "$BASE...HEAD" | grep -E '^(src/|tests/|cmake/|CMakeLists\.txt|CMakePresets\.json|vcpkg\.json|ports/|tools/deps/windows-cuda\.ps1|tools/release/versions\.env|tools/ci/check-hardware-tests\.sh|\.github/workflows/ci\.yml)'; then
             echo "run=true" >>"$GITHUB_OUTPUT"
           else
@@ -506,7 +501,7 @@ jobs:
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: '"image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT'
-      # Le cache des ports de la tâche `windows` (même clé) : les ports sont les mêmes, seule la configuration change.
+      # The `windows` job's port cache (same key): the ports are the same, only the configuration changes.
       - id: vcpkg-cache
         if: steps.touched.outputs.run == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -537,8 +532,8 @@ jobs:
           restore-keys: |
             sccache-windows-cuda-${{ steps.runner-image.outputs.image }}-
             sccache-windows-cuda-
-      # Le kit CUDA de NVIDIA (version épinglée dans versions.env, empreintes vérifiées) : jeté avec la tâche. Le
-      # lancer ici, c'est accepter sa licence, comme release-windows.yml. Plus de TensorRT (ADR 0018).
+      # NVIDIA's CUDA toolkit (version pinned in versions.env, fingerprints checked): thrown away with the
+      # job. Running it here means accepting its licence, as release-windows.yml does. No more TensorRT.
       - name: CUDA
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
@@ -549,14 +544,14 @@ jobs:
         shell: pwsh
         run: |
           $env:VCPKG_ROOT = $env:KIRARI_VCPKG
-          # Les options de package-windows.ps1 : le module livré porte les noyaux SPAN FP16 natifs.
+          # package-windows.ps1's options: the shipped module carries the native SPAN FP16 kernels.
           cmake --preset windows-rtx "-DKIRARI_CUDA_ARCHITECTURES=89-real" `
             "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$env:KIRARI_VCPKG_BUILDTREES" `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_CUDA_COMPILER_LAUNCHER=sccache `
             -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           if ($LASTEXITCODE -ne 0) { throw "configuration" }
-      # Les ports compilés ici (cache absent ou chassé) servent aux lancements suivants, comme dans la tâche windows.
+      # The ports compiled here (cache missing or evicted) serve the following runs, as in the windows job.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.touched.outputs.run == 'true' && steps.configure.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         with:
@@ -568,19 +563,19 @@ jobs:
         run: |
           cmake --build --preset windows-rtx --target kirari_backend_cuda -- -k 0
           if ($LASTEXITCODE -ne 0) { throw "construction du backend CUDA livré" }
-      # Seulement ce qui dépend de CUDA : le module NVIDIA, le SPAN natif et leurs tests. Le lecteur et ses autres tests ne
-      # changent pas avec KIRARI_WITH_CUDA (aucune garde dans src/app ni tests/unit/app) : la tâche `windows` les
-      # construit déjà sous MSVC. Les dossiers « <chemin>/all » sont les cibles de Ninja par dossier.
+      # Only what depends on CUDA: the NVIDIA module, native SPAN and their tests. The player and its other
+      # tests do not change with KIRARI_WITH_CUDA (no guard in src/app or tests/unit/app): the `windows` job
+      # already builds them under MSVC. The "<path>/all" folders are Ninja's per-folder targets.
       - name: Construction du module NVIDIA et de ses tests
         if: steps.touched.outputs.run == 'true'
         shell: pwsh
         run: |
-          # Réutiliser les objets du backend livré et construire aussi les tests du module.
+          # Reuse the shipped backend's objects and also build the module's tests.
           $targets = @('src/gpu/nvidia/all', 'src/gpu/span_fp8/all')
           foreach ($dir in 'backend_cuda', 'backend_span_fp16_kernels', 'gpu_span_fp8') {
             if (Test-Path "build/windows-rtx/tests/unit/$dir") { $targets += "tests/unit/$dir/all" }
           }
-          # toutes les erreurs de MSVC et de nvcc en une passe
+          # all MSVC and nvcc errors in one pass
           cmake --build --preset windows-rtx --target @targets -- -k 0
           if ($LASTEXITCODE -ne 0) { throw "construction du module NVIDIA" }
       - if: steps.touched.outputs.run == 'true'
@@ -591,17 +586,17 @@ jobs:
         with:
           path: C:\sc
           key: ${{ steps.sccache.outputs.cache-primary-key }}
-      # C40-02 : les tests matériels sont enregistrés par la configuration, la carte n'y est pour rien.
+      # The hardware tests are registered by the configuration, the card has nothing to do with it.
       - name: Tests matériels enregistrés
         if: steps.touched.outputs.run == 'true'
         shell: bash
         run: tools/ci/check-hardware-tests.sh build/windows-rtx
 
-  # Le backend CUDA et ses noyaux, compilés sans carte dans les deux étendues (P1.17) : le kit CUDA vient de
-  # NVIDIA (tools/deps/linux-cuda.sh) et ne sort pas de la tâche ; plus de TensorRT (ADR 0018).
-  # Construction seule (linux-prefix-cuda), pour toutes les architectures livrées et pas sm_89 seule : un
-  # noyau qui déborde sur sm_75 ou emploie un intrinsèque absent de Turing cassait le paquet le jour de la
-  # release. Les tests du backend demandent un GPU NVIDIA.
+  # The CUDA backend and its kernels, compiled without a card in both scopes: the CUDA toolkit comes from
+  # NVIDIA (tools/deps/linux-cuda.sh) and does not leave the job; no more TensorRT. Build only
+  # (linux-prefix-cuda), for all shipped architectures and not sm_89 alone: a kernel that overflows on sm_75
+  # or uses an intrinsic missing from Turing broke the package on release day. The backend's tests require an
+  # NVIDIA GPU.
   cuda:
     name: Lecteur Linux (CUDA)
     if: inputs.cuda
@@ -610,16 +605,16 @@ jobs:
     env:
       CC: gcc-13
       CXX: g++-13
-      # nvcc passait hors de ccache : 12 min de construction à chaque lancement, noyaux inchangés compris.
+      # nvcc ran outside ccache: 12 min of building at every run, unchanged kernels included.
       CMAKE_CUDA_COMPILER_LAUNCHER: ccache
-      # Les objets CUDA portent cinq architectures : 600 Mo ne les gardaient pas tous.
+      # The CUDA objects carry five architectures: 600 MB did not keep them all.
       CCACHE_MAXSIZE: 2G
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Les .deb gardés d'un lancement à l'autre : le miroir d'Ubuntu faisait de cette étape 18 à 28 min (lancements
-      # 46803487430 et 46731921976), presque tout en téléchargement. Sauvés sur main seulement, comme ccache.
+      # The .deb files kept from one run to the next: Ubuntu's mirror made this step 18 to 28 min (runs
+      # 46803487430 and 46731921976), nearly all of it downloading. Saved on main only, like ccache.
       - id: apt-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -642,8 +637,8 @@ jobs:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
           key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
           restore-keys: deps-player-gcc-13-
-      # Le cache de compilation : restauré partout, sauvé sur main seulement (plus bas). Les lancements de branche
-      # remplissaient le quota de 10 Go du dépôt et en chassaient tout (0 succès sur 916 objets, 19 novembre 2026).
+      # The compilation cache: restored everywhere, saved on main only (below). Branch runs filled the
+      # repository's 10 GB quota and evicted everything from it (0 hits out of 916 objects).
       - id: ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -664,37 +659,38 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - run: tools/ci/check-hardware-tests.sh build/linux-prefix-cuda
-      # La parité par nœud se lance sur un poste CUDA (ctest -L parite) ; sans carte, on vérifie qu'elle est
-      # enregistrée et que ses cas existent.
+      # Per-node parity runs on a CUDA machine (ctest -L parite); without a card, the check is that it is
+      # registered and that its cases exist.
       - run: |
           test "$(ctest --test-dir build/linux-prefix-cuda -N -L parite | sed -n 's/^Total Tests: *//p')" -ge 1
           build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[parite]" --list-tests
-      # Les pièces du module qui ne demandent aucune carte (refus CUDA, zone d'activation sur un pool simulé, voies,
-      # disposition des envois) : lancées ici, sans pilote. Un cas qui toucherait la carte échouerait faute de
-      # libcuda.so.1, ce qui le sortirait de [sans_gpu].
+      # The pieces of the module that need no card (CUDA refusals, activation zone on a simulated pool, lanes,
+      # launch layout): run here, without a driver. A case that touched the card would fail for lack of
+      # libcuda.so.1, which would take it out of [sans_gpu].
       - name: Tests du module sans carte
         run: build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[sans_gpu]"
-      # P5.8 : le backend CUDA, que la tâche clang-tidy de Linux ne compile pas (ses .cpp ; nvcc garde les .cu).
+      # The CUDA backend, which Linux's clang-tidy job does not compile (its .cpp files; nvcc keeps the .cu
+      # files).
       - name: clang-tidy sur le backend CUDA
         env:
           KIRARI_TIDY_ONLY: ^src/gpu/nvidia/
         run: tools/ci/clang-tidy-src.sh build/linux-prefix-cuda
 
-  # Le lecteur entier avec clang-20 en -Werror (C28-15) : les cibles de fuzz l'étaient seules, dans la campagne Fuzz
-  # que personne ne lance à chaque lot, et un avertissement de clang dans src/app, render ou media n'y paraissait
-  # qu'au prochain lancement. Construction seule, sans l'exécuter ; étendue complète.
+  # The whole player with clang-20 in -Werror: only the fuzz targets were, in the Fuzz campaign nobody runs at
+  # each batch, and a clang warning in src/app, render or media only showed up at the next run. Build only,
+  # without running it; complete scope.
   clang-player:
     name: Lecteur (clang-20, libFuzzer)
     if: inputs.complete && inputs.lecteur_linux
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    # Les paquets Ubuntu, les compilateurs et meson viennent de l'image (tools/ci/image/Dockerfile, ci-image.yml).
+    # Ubuntu packages, compilers and meson come from the image (tools/ci/image/Dockerfile, ci-image.yml).
     container:
-      image: ghcr.io/ta2b/kirari-ci:09a12e513c30
+      image: ghcr.io/ta2b/kirari-ci:caa2082c7caa
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # Dans un conteneur, une étape sans shell nommé tourne sous sh ; nos étapes sont écrites pour bash.
+    # In a container, a step without a named shell runs under sh; our steps are written for bash.
     defaults:
       run:
         shell: bash
@@ -702,14 +698,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Les dépendances du lecteur sous gcc-13 : des bibliothèques C ou à l'ABI de libstdc++, que clang lie.
+      # The player's dependencies under gcc-13: C libraries or libraries with libstdc++'s ABI, which clang
+      # links.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
           key: deps-player-gcc-13-${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
           restore-keys: deps-player-gcc-13-
-      # Le cache de compilation : restauré partout, sauvé sur main seulement (plus bas). Les lancements de branche
-      # remplissaient le quota de 10 Go du dépôt et en chassaient tout (0 succès sur 916 objets, 19 novembre 2026).
+      # The compilation cache: restored everywhere, saved on main only (below). Branch runs filled the
+      # repository's 10 GB quota and evicted everything from it (0 hits out of 916 objects).
       - id: ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -737,9 +734,9 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
 
-  # Le témoin du lancement (C28-05) : la garde de release ne se contente pas d'un lancement vert, elle lit ce fichier.
-  # Il n'existe que si aucune tâche n'a échoué. Une étiquette finale (sans « - ») exige complete=true, ref=main et
-  # allow_arch_red=false ; une préversion n'exige que le vert.
+  # The run's witness: the release guard is not satisfied with a green run, it reads this file. It only exists
+  # if no job failed. A final tag (without "-") requires complete=true, ref=main and allow_arch_red=false; a
+  # prerelease only requires green.
   verdict:
     name: Témoin du lancement
     needs: [rules, core, arch, arch-player, clang-player, player, windows, windows-cuda, cuda]
@@ -749,7 +746,7 @@ jobs:
     steps:
       - name: Écrire le témoin
         env:
-          # Complet seulement si toutes les parties ont tourné.
+          # Complete only if all parts ran.
           COMPLETE: ${{ inputs.complete && inputs.coeur && inputs.lecteur_linux && inputs.windows && inputs.cuda }}
           ALLOW_ARCH_RED: ${{ inputs.allow_arch_red }}
           TOUTES: ${{ inputs.coeur && inputs.lecteur_linux && inputs.windows && inputs.cuda }}

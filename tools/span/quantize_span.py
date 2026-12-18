@@ -37,7 +37,7 @@ import numpy as np
 import onnx
 from onnx import TensorProto, numpy_helper
 
-MIN_CORPUS, MIN_VALIDATION = 40, 8  # B46-10 : deux images ne montrent pas les scènes à risque
+MIN_CORPUS, MIN_VALIDATION = 40, 8  # two frames do not show the risky scenes
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 HDR_SUFFIXES = {".exr", ".hdr", ".jxr", ".avif", ".heic", ".heif", ".tif", ".tiff"}
 NVIDIA_OUTPUTS = re.compile(r"rtx[ _.-]?(hdr|vsr|video)|true[ _.-]?hdr|nvidia[ _.-]?(hdr|vsr)", re.IGNORECASE)
@@ -91,7 +91,7 @@ def load_rgb(path: Path) -> np.ndarray:
 
     with Image.open(path) as image:
         rgb = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
-    return rgb.transpose(2, 0, 1)  # CHW, comme l'ingestion du lecteur
+    return rgb.transpose(2, 0, 1)  # CHW, like the player's ingestion
 
 
 def crops(images: list[Path], size: int, count: int, seed: int) -> np.ndarray:
@@ -196,7 +196,7 @@ def toml_text(value) -> str:
 
 def write_receipt(path: Path, fields: dict) -> None:
     lines = [
-        "# tools/span/quantize_span.py : SPAN INT8 dérivé des poids d'AnimeJaNai (CC BY-NC-SA 4.0).",
+        "# tools/span/quantize_span.py: INT8 SPAN derived from AnimeJaNai's weights (CC BY-NC-SA 4.0).",
         *(f"{key} = {toml_text(value)}" for key, value in fields.items()),
     ]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")

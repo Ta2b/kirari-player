@@ -1,4 +1,4 @@
-// Référence de l'affinage de la caméra de la carte (kernels/ref/scene_camera.h).
+// Reference of the scene map's camera refinement (kernels/ref/scene_camera.h).
 #include "kernels/ref/scene_camera.h"
 
 #include <algorithm>
@@ -19,7 +19,7 @@ std::size_t index(int x, int y, int width) {
   return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x);
 }
 
-// La boîte (2r + 1)², bords répétés : la somme de la ligne, puis celle de la colonne, puis × 1/(2r + 1)².
+// The (2r + 1)² box, edges repeated: the row's sum, then the column's, then × 1/(2r + 1)².
 std::vector<float> box_blur(const Plane<std::uint8_t>& p, int r) {
   const int w = p.width;
   const int h = p.height;
@@ -56,7 +56,7 @@ bool in_decor(const SceneCameraRequest& request, const Lumas& l, int i, int j) {
   return request.decor[index(i / kSceneTileFlowPixels, j / kSceneTileFlowPixels, l.cols)] != 0U;
 }
 
-// Un pas de Gauss-Newton (spec/scene_camera.h) : faux si H est mal conditionné, p inchangé.
+// A Gauss-Newton step (spec/scene_camera.h): false if H is ill-conditioned, p unchanged.
 bool refine_step(const Lumas& l, const SceneCameraRequest& request, std::array<double, 6>& p) {
   const SceneCameraFrame frame = scene_camera_frame(l.width, l.height);
   std::array<float, 6> pf{};
@@ -87,7 +87,7 @@ bool refine_step(const Lumas& l, const SceneCameraRequest& request, std::array<d
   return scene_refine_solve(sums.data(), p.data());
 }
 
-// La vérification d'une tuile (spec/scene_camera.h), sur les lumas du dernier flou.
+// A tile's check (spec/scene_camera.h), on the lumas of the last blur.
 SceneTileCheck check_tile(const Lumas& l, const std::array<double, 6>& p, int col, int row) {
   const SceneCameraFrame frame = scene_camera_frame(l.width, l.height);
   const float slack = scene_moving_slack(l.height);
@@ -166,8 +166,8 @@ std::optional<SceneCameraRequest> scene_camera_request(const SceneCamera& camera
 SceneCameraWork scene_camera_work(const SceneCamera& camera, int flow_width, int flow_height, int divisor) {
   SceneCameraWork out;
   if (!camera.fit) return out;
-  // d(x) = c0 + c1 (x − cx)/s + c2 (y − cy)/s, en flux (le repère de scene_camera_frame) ; en travail :
-  // X = k x, d_w = k d.
+  // d(x) = c0 + c1 (x − cx)/s + c2 (y − cy)/s, in flow units (scene_camera_frame's frame of reference); in
+  // working units: X = k x, d_w = k d.
   const double cx = 0.5 * flow_width;
   const double cy = 0.5 * flow_height;
   const double s = std::max(1.0, 0.5 * std::max(flow_width, flow_height));

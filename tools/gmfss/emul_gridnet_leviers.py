@@ -58,7 +58,7 @@ import onnxruntime as ort
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I : le dossier du script n'y est pas
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I: the script's folder is not on the path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench" / "qualite"))
 import fp32  # noqa: E402  (tools/bench/qualite)
 import emul_mix_native as mix  # noqa: E402
@@ -70,7 +70,7 @@ from gmfss_graph import fusion_names, splat_all  # noqa: E402
 E4M3_MAX = 448.0
 PIECES = ["ligne 0", "ligne 1", "ligne 2", "queue"]
 
-# Winograd (Lavin et Gray) : Y = Aᵀ [(G g Gᵀ) ⊙ (Bᵀ d B)] A, les matrices de winograd_db.py.
+# Winograd (Lavin and Gray): Y = Aᵀ [(G g Gᵀ) ⊙ (Bᵀ d B)] A, the matrices of winograd_db.py.
 BT23 = [[1, 0, -1, 0], [0, 1, 1, 0], [0, -1, 1, 0], [0, 1, 0, -1]]
 G23 = [[1, 0, 0], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5], [0, 0, 1]]
 AT23 = [[1, 1, 1, 0], [0, 1, -1, -1]]
@@ -82,8 +82,8 @@ AT43 = [[1, 1, 1, 1, 1, 0], [0, 1, -1, 2, -2, 0], [0, 1, 1, 4, 4, 0], [0, 1, -1,
 WINO = {name: tuple(torch.tensor(m, dtype=torch.float64) for m in mats) + (step,)
         for name, mats, step in (("wino23", (BT23, G23, AT23), 2), ("wino43", (BT43, G43, AT43), 4))}
 
-# Les paires de test : (nom, image n de l'extrait, image n + 1 ou mouvement connu (dx, dy, degrés, objet) en
-# pixels d'une paire de 1024 de large). Les paires de calibration du FP8 sont d'autres images.
+# The test pairs: (name, frame n of the excerpt, frame n + 1 or known motion (dx, dy, degrees, object) in
+# pixels of a 1024-wide pair). The FP8 calibration pairs are other frames.
 TESTS = [
     ("combat", 453, None), ("course", 383, None), ("effets", 160, None), ("éclair", 178, None),
     ("panoramique", 600, (96, 0, 0.0, False)), ("fort", 300, (64, -40, 2.0, True)),
@@ -187,7 +187,7 @@ class Gridnet(Fusion):
 
     def __init__(self, model):
         super().__init__(model)
-        self.calib = {}  # clé → (max par tenseur, max par canal) de l'entrée, sur les paires de calibration
+        self.calib = {}  # key → (per-tensor max, per-channel max) of the input, on the calibration pairs
         self.record = False
 
     def note(self, key, t):
@@ -205,7 +205,7 @@ class Gridnet(Fusion):
     def fp8_parts(self, key, x, w, r, kind):
         """Entrée et poids quantifiés (en unités E4M3) et l'échelle de chaque sortie ; poids seuls : déquantifiés."""
         wmode, amode = r.fp8
-        wt = w.transpose(0, 1) if kind == "up" else w  # [O, C, …] (transposée : [Cin][Cout][4][4])
+        wt = w.transpose(0, 1) if kind == "up" else w  # [O, C, …] (transposed: [Cin][Cout][4][4])
         if amode is None:
             s = weight_scale(wt, wmode)
             wq = h16(q8(wt / s.view(-1, *[1] * (wt.dim() - 1))) * s.view(-1, *[1] * (wt.dim() - 1)))
@@ -214,9 +214,9 @@ class Gridnet(Fusion):
         wt = wt * sa.view(1, -1, *[1] * (wt.dim() - 2))
         s = weight_scale(wt, wmode)
         if r.sums == "f16":
-            # L'accumulateur f16 tient Σ (x/sa)(W·sa/s) = y/s : l'échelle de chaque sortie est relevée jusqu'à
-            # ce que le plus grand |y| de la calibration (× 1,25) y reste sous 16 384, le quart de la crête du
-            # f16 (les sommes partielles dépassent la somme finale) ; les poids perdent alors le haut de l'E4M3.
+            # The f16 accumulator holds Σ (x/sa)(W·sa/s) = y/s: each output's scale is raised until the
+            # calibration's largest |y| (× 1.25) stays below 16,384 there, a quarter of f16's peak (partial
+            # sums exceed the final sum); the weights then lose the top of E4M3.
             s = torch.maximum(s, self.calib[key + ">"][1] * 1.25 / 16384)
         wq = q8(wt / s.view(-1, *[1] * (wt.dim() - 1)))
         xq = q8(x / sa.view(-1, 1, 1))
@@ -229,7 +229,7 @@ class Gridnet(Fusion):
         self.note(key, x)
         if lever and r.fp8:
             xq, wq, s = self.fp8_parts(key, x, w, r, "same")
-            if s is None:  # poids seuls : le calcul f16 des noyaux sur les poids déquantifiés
+            if s is None:  # weights only: the kernels' f16 computation on the dequantised weights
                 return mix.conv(xq, (wq, b), r.sums, stride=stride, out_slope=out_slope, skip=skip)
             views, weights, (oh, ow) = taps(xq, wq, stride)
             acc = chunked(views, weights, r.sums, 64 if r.sums == "mixed" else 1 << 30, 32 if x.shape[0] >= 32 else 16)

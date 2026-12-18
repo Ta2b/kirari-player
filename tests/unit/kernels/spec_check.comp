@@ -5,7 +5,7 @@
 #include "kirari_kernels_spec.glsl"
 
 #if KIRARI_KERNELS_SPEC_VERSION < 1
-#error "version de spécification inattendue"
+#error "unexpected specification version"
 #endif
 
 layout(local_size_x = 1) in;

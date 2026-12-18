@@ -58,8 +58,8 @@ def main():
     found = measure()
     if "--update" in sys.argv:
         with open(BASELINE, "w", encoding="utf-8") as f:
-            f.write("# fichier\tfonction\tCCN\tlignes : fonctions au-delà de CCN 25 ou 120 lignes, qui ne peuvent que "
-                    "baisser (check-complexity.py)\n")
+            f.write("# file\tfunction\tCCN\tlines: functions beyond CCN 25 or 120 lines, which can only go down "
+                    "(check-complexity.py)\n")
             for key in sorted(found):
                 f.write(f"{key}\t{found[key][0]}\t{found[key][1]}\n")
         print(f"complexité : {len(found)} fonctions au-delà des bornes, liste réécrite")

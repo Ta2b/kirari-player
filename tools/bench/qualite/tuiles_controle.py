@@ -35,7 +35,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 BLOCK = 16
-TILE_W, TILE_H = 64, 16  # tuile du SPAN FP16 natif, pixels de travail (tuiles_rejeu, native_grid)
+TILE_W, TILE_H = 64, 16  # tile of native FP16 SPAN, working pixels (tuiles_rejeu, native_grid)
 
 
 def frame_size(folder):
@@ -124,7 +124,7 @@ def pc_flux(folder, size):
 
     def aligned(k, out_size):
         f = pc_flow(folder, k, size, out_size)
-        # L'aller mène de k à k + 1 : chaque image fait la moitié du chemin vers le milieu de la paire.
+        # The forward flow leads from k to k + 1: each frame goes half of the way to the middle of the pair.
         return Aligned(-0.5 * f, 0.5 * f)
 
     def run(refs):

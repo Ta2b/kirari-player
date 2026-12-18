@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I : le dossier du script n'y est pas
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I: the script's folder is not on the path
 from export_gmfss import export, frames_for, graph, prepare, run_onnx, settle_dims  # noqa: E402
 from gmfss_graph import (  # noqa: E402
     FusionGiven,
@@ -124,13 +124,13 @@ def compose(given_path, rife_path, out_path):
         node.name = f"ifr/r/{node.name}"
         node.input[:] = [name(x) for x in node.input]
         node.output[:] = [name(x) for x in node.output]
-        for attr in node.attribute:  # les sous-graphes (If, Loop) ne sont pas attendus dans RIFE
+        for attr in node.attribute:  # subgraphs (If, Loop) are not expected in RIFE
             assert attr.type != onnx.AttributeProto.GRAPH, node.op_type
     for init in rife.graph.initializer:
         init.name = name(init.name)
     prefix, constants = rife_input_nodes(helper, TensorProto)
     g = given.graph
-    # GridNet ne lit que les splats et l'image de l'IFNet : half0 et half1 ne servent plus qu'à RIFE.
+    # GridNet only reads the splats and IFNet's image: half0 and half1 now only serve RIFE.
     halves = [helper.make_tensor_value_info(f"half{k}", TensorProto.FLOAT16, [1, 3, "H/2", "W/2"]) for k in (0, 1)]
     time = helper.make_tensor_value_info("time", TensorProto.FLOAT16, [1, 1, 1, 1])
     inputs = [*halves, time, *(i for i in g.input if i.name.startswith("warped"))]
@@ -193,8 +193,8 @@ def main():
         export_given(gmfss, given, 256, 256)
         compose(given, args.rife, merged)
         gaps = [check(reference, args.rife, given, merged, w, h, t) for w, h, t in ((256, 256, 0.5), (384, 512, 0.25))]
-    # Les deux chemins font les mêmes opérations FP16 ; seuls l'ordre des réductions et le repli des
-    # constantes par ONNX Runtime diffèrent.
+    # Both paths do the same FP16 operations; only the order of reductions and ONNX Runtime's constant folding
+    # differ.
     if not all(np.isfinite(gaps)) or max(gaps) > 2e-3:
         sys.exit(f"composition : écarts {gaps} (≤ 2e-3) : le RIFE n'est pas branché comme il faut")
     print(merged)

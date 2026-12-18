@@ -1,17 +1,17 @@
-# Les scripts bash restent en LF, même extraits sous Windows (core.autocrlf des runners).
+# Bash scripts stay in LF, even checked out on Windows (the runners' core.autocrlf).
 *.sh text eol=lf
 
-# Le corpus du fuzz : des octets exacts, jamais convertis en CRLF.
+# The fuzz corpus: exact bytes, never converted to CRLF.
 tests/fuzz/corpus/** -text
 
-# Les LUT 3D .cube (data/luts) : des octets exacts, jamais convertis (fins de ligne CRLF de Resolve).
+# The .cube 3D LUTs (data/luts): exact bytes, never converted (Resolve's CRLF line endings).
 data/luts/*.cube -text
 
-# Les hooks mpv (src/render/shaders) : en LF partout ; grade.cpp cherche ses marques suivies de « \n ».
+# The mpv hooks (src/render/shaders): LF everywhere; grade.cpp looks for its markers followed by "\n".
 *.hook text eol=lf
 
-# Les fichiers que bash et Python lisent ligne à ligne ou par « source » : en LF partout (C27-07). En CRLF, « source
-# versions.env » donne des valeurs terminées par « \r » (une empreinte jamais égale), et lsan.supp ne supprime plus rien.
+# The files bash and Python read line by line or through "source": LF everywhere. In CRLF, "source versions.env"
+# gives values ending in "\r" (a hash that never matches), and lsan.supp no longer suppresses anything.
 *.env text eol=lf
 *.py text eol=lf
 tools/ci/*.supp text eol=lf
@@ -19,11 +19,11 @@ tools/ci/*.txt text eol=lf
 tools/ci/requirements/*.txt text eol=lf
 tools/release/*.txt text eol=lf
 
-# Les correctifs de ports/ (lus par git apply, côté vcpkg et côté linux-from-source.sh) et les scripts CMake : en LF
-# partout. Avec core.autocrlf=true (réglage par défaut de Git pour Windows), un correctif sortait en CRLF et ses lignes
-# ajoutaient un retour chariot aux sources de libass et de libplacebo (un fichier de symboles, un script meson).
+# The patches of ports/ (read by git apply, on the vcpkg side and the linux-from-source.sh side) and the CMake
+# scripts: LF everywhere. With core.autocrlf=true (Git for Windows' default setting), a patch came out in CRLF and
+# its lines added a carriage return to the libass and libplacebo sources (a symbol file, a meson script).
 *.patch text eol=lf
 *.cmake text eol=lf
 
-# La copie d'Anime4K (third_party/anime4k) : des octets exacts, que FILES.sha256 vérifie.
+# The Anime4K copy (third_party/anime4k): exact bytes, which FILES.sha256 checks.
 third_party/anime4k/** -text

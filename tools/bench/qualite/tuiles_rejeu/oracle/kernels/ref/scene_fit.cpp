@@ -1,4 +1,4 @@
-// L'ajustement de la caméra de la carte sur ses tuiles (kernels/ref/scene_fit.h).
+// The fit of the scene map's camera on its tiles (kernels/ref/scene_fit.h).
 #include "kernels/ref/scene_fit.h"
 
 #include <algorithm>
@@ -13,7 +13,7 @@
 namespace kirari::kernels::ref::scene_fit {
 namespace {
 
-// Moindres carrés pondérés de f ≈ p0 + p1 x + p2 y, équations normales 3 × 3 par élimination de Gauss.
+// Weighted least squares of f ≈ p0 + p1 x + p2 y, 3 × 3 normal equations by Gaussian elimination.
 bool solve3(std::array<std::array<double, 4>, 3> m, std::array<double, 3>& out) {
   for (std::size_t col = 0; col < 3; ++col) {
     std::size_t pivot = col;
@@ -33,7 +33,7 @@ bool solve3(std::array<std::array<double, 4>, 3> m, std::array<double, 3>& out) 
 }
 
 struct FitPoint {
-  double x = 0.0;  // coordonnées centrées et réduites
+  double x = 0.0;  // centred and reduced coordinates
   double y = 0.0;
   double dx = 0.0;
   double dy = 0.0;
@@ -63,8 +63,8 @@ bool fit_affine(std::span<const FitPoint> points, const std::vector<std::uint8_t
   return true;
 }
 
-// Le seuil du rejet d'un tour : kFitMad écarts médians des tuiles à moins de kFitNear, borné ; unit : pixels
-// du flux par pixel à 720p.
+// A round's rejection threshold: kFitMad median deviations of the tiles within kFitNear, bounded; unit: flow
+// pixels per pixel at 720p.
 double reject_bound(const std::vector<double>& residuals, double unit) {
   std::vector<double> near;
   for (const double r : residuals) {
@@ -86,9 +86,9 @@ double median_of(std::vector<double> values) {
   return 0.5 * (upper + *std::ranges::max_element(values.begin(), values.begin() + mid));
 }
 
-// La caméra, sur les tuiles sûres, texturées et cohérentes (la méthode du banc 2.1, spec/scene_flow.h) :
-// départ sur la translation médiane, puis kFitRounds tours de moindres carrés pondérés sur les tuiles sous le
-// seuil du rejet (les dessins s'en vont).
+// The camera, on the safe, textured and consistent tiles (the flow bench's method, spec/scene_flow.h): start
+// on the median translation, then kFitRounds rounds of weighted least squares on the tiles under the
+// rejection threshold (the drawings drop out).
 CameraFit fit_camera(const std::vector<TileView>& views, double cx, double cy, double scale, double unit) {
   std::vector<double> costs;
   for (const TileView& v : views) {

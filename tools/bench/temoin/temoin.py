@@ -35,7 +35,7 @@ def moteur_refuse(journal, moteur):
     lignes = [l for l in journal.splitlines() if "export : " in l and " ; " in l]
     if not lignes:
         return "aucune ligne « export : » au journal"
-    # « Direct CUDA » passe par i18n::tr : le journal le porte dans la langue de l'interface.
+    # "Direct CUDA" goes through i18n::tr: the log carries it in the interface language.
     nommes = [f" · {moteur} · "] + ([" · Direct CUDA", " · CUDA direct"] if moteur == "cuda" else [])
     if not any(n in l for l in lignes for n in nommes):
         return f"la chaîne exportée ne nomme pas le moteur {moteur} : {lignes[0].split(' ; ')[-1]}"

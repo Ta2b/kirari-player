@@ -1,9 +1,9 @@
-; Installeur Windows (Inno Setup 6) : tools/release/package-windows.ps1 le prépare, release-windows.yml le lance.
-;   ISCC /DSource=<dossier kirari-windows-x64> /DAppVer=0.7.0 /DOutput=<dossier> kirari.iss
-; Installation pour l'utilisateur seul (aucun droit d'administrateur), dans son dossier de programmes. « Ouvrir avec » et le lecteur par
-; défaut restent le choix du lecteur au premier lancement ; le zip portable reste proposé à côté.
+; Windows installer (Inno Setup 6): tools/release/package-windows.ps1 prepares it, release-windows.yml runs it.
+;   ISCC /DSource=<kirari-windows-x64 folder> /DAppVer=0.7.0 /DOutput=<folder> kirari.iss
+; Installation for the current user only (no administrator rights), in their programs folder. "Open with" and the
+; default player stay the player's choice at first launch; the portable zip is still offered alongside.
 #ifndef Source
-  #error "Source : le dossier du lecteur (kirari.exe et ses DLL)"
+  #error "Source: the player folder (kirari.exe and its DLLs)"
 #endif
 #ifndef AppVer
   #define AppVer "0.0.0"
@@ -18,7 +18,7 @@ AppName=Kirari Player
 AppVersion={#AppVer}
 AppPublisher=Ta2b
 DefaultDirName={localappdata}\Programs\Kirari Player
-; L'AppId vient du lecteur d'avant Kirari : le dossier d'une installation précédente n'est pas repris.
+; The AppId comes from the player before Kirari: the folder of a previous installation is not reused.
 UsePreviousAppDir=no
 DefaultGroupName=Kirari Player
 PrivilegesRequired=lowest
@@ -51,13 +51,13 @@ Name: "{autodesktop}\Kirari Player"; Filename: "{app}\kirari.exe"; Tasks: deskto
 Filename: "{app}\kirari.exe"; Description: "Lancer Kirari Player"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-; Les associations « Ouvrir avec » et le lecteur par défaut posés par le lecteur (HKCU) partent avec lui.
+; The "Open with" associations and the default player set by the player (HKCU) leave with it.
 Filename: "{app}\kirari.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "kirari-unregister"
 
 [Code]
-// Les données du lecteur ne sont pas dans {app} : réglages et journaux (%APPDATA%\kirari), verdicts des noyaux,
-// modèles dérivés et caches (%LOCALAPPDATA%\kirari), souvent plusieurs Go. La désinstallation
-// le dit et propose de les retirer (A36-07) ; une désinstallation silencieuse les garde.
+// The player's data is not in {app}: settings and logs (%APPDATA%\kirari), kernel verdicts, derived models
+// and caches (%LOCALAPPDATA%\kirari), often several GB. Uninstalling says so and offers to remove them; a
+// silent uninstall keeps them.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Roaming, Local: String;

@@ -1,4 +1,4 @@
-// Référence de la carte de la scène (kernels/ref/scene_flow.h).
+// Reference of the scene map (kernels/ref/scene_flow.h).
 #include "kernels/ref/scene_flow.h"
 
 #include <algorithm>
@@ -50,7 +50,7 @@ TileView view_of(const SceneTileSums& t, int col, int row, int flow_width, int f
   return v;
 }
 
-// Le repère de l'ajustement (spec/scene_camera.h, scene_camera_frame) : centre et demi-côté.
+// The fit's frame of reference (spec/scene_camera.h, scene_camera_frame): centre and half side.
 struct Frame {
   double cx = 0.0;
   double cy = 0.0;
@@ -67,19 +67,19 @@ struct Classified {
   float confidence = 0.0F;
 };
 
-// Ce que l'image dit d'une tuile après la caméra (SceneCamera::checks, spec/scene_camera.h) : rien sans
-// mesure (pas d'affinage relu, tuile trop peu couverte).
+// What the image says of a tile after the camera (SceneCamera::checks, spec/scene_camera.h): nothing without
+// a measurement (no refinement read back, tile too little covered).
 struct Seen {
   bool measured = false;
-  bool moving = false;  // au moins kMovingShare de pixels qui bougent, ou un recalage d'au moins kShiftMoving
-  float share = 0.0F;   // part des pixels qui bougent
-  // |éclaircis − assombris| / qui bougent : 1 si tous vont dans le même sens (une lumière).
+  bool moving = false;  // at least kMovingShare of moving pixels, or a realignment of at least kShiftMoving
+  float share = 0.0F;   // share of moving pixels
+  // |brightened − darkened| / moving: 1 if all go the same way (a light).
   float agree = 0.0F;
-  float sharp = 1.0F;  // part de ceux qui bougent qui changent d'un bord net
-  float kept = 1.0F;   // part de l'écart qui reste après le recalage de la tuile
+  float sharp = 1.0F;  // share of the moving ones that change by a sharp edge
+  float kept = 1.0F;   // share of the difference that remains after the tile's realignment
 };
 
-// unit : pixels du flux par pixel à 720p.
+// unit: flow pixels per pixel at 720p.
 Seen seen_of(const SceneCamera& camera, std::size_t i, double unit) {
   constexpr float kArea = static_cast<float>(kSceneTileFlowPixels * kSceneTileFlowPixels);
   if (i >= camera.checks.size()) return {};
@@ -96,8 +96,8 @@ Seen seen_of(const SceneCamera& camera, std::size_t i, double unit) {
           .kept = t.error > 0.0F ? t.settled / t.error : 1.0F};
 }
 
-// Le vecteur moyen de la tuile suit la caméra : à moins de kBackgroundFloor pixels du flux, plus
-// kBackgroundShare du mouvement de la caméra ; sans caméra ajustée, il est nul (kStillMotion).
+// The tile's mean vector follows the camera: within kBackgroundFloor flow pixels, plus kBackgroundShare of
+// the camera's motion; without a fitted camera, it is zero (kStillMotion).
 bool follows_camera(const TileView& v, const SceneCamera& camera, const Frame& f) {
   if (!camera.fit) return std::hypot(v.mx, v.my) < scene::kStillMotion;
   const double x = (v.cx - f.cx) / f.scale;
@@ -110,9 +110,9 @@ bool follows_camera(const TileView& v, const SceneCamera& camera, const Frame& f
                         scene::kBackgroundShare * std::hypot(cam_x, cam_y));
 }
 
-// Les tuiles qui changent d'un bord net (au moins kMovingShare de pixels qui bougent, plus de kLightSharp de
-// ceux-ci sur un bord net), et celles qui en touchent une (voisines comprises, en diagonale aussi) : le cœur
-// d'une grande bouche ou d'un objet qui apparaît change sans bord, ses tuiles du bord le trahissent.
+// The tiles that change by a sharp edge (at least kMovingShare of moving pixels, more than kLightSharp of
+// them on a sharp edge), and those touching one (neighbours included, diagonally too): the core of a big
+// mouth or of an object that appears changes without an edge, its edge tiles give it away.
 std::vector<std::uint8_t> near_sharp(const std::vector<Seen>& seen, int cols, int rows) {
   std::vector<std::uint8_t> sharp(seen.size(), 0U);
   for (std::size_t i = 0; i < seen.size(); ++i)
@@ -129,8 +129,9 @@ std::vector<std::uint8_t> near_sharp(const std::vector<Seen>& seen, int cols, in
   return near;
 }
 
-// Une lumière qui change sur place (spec/scene_flow.h, kLightAgree) : rend l'accord des pixels qui changent,
-// 0 sinon (ou sans mesure après la caméra) ; ses voisines se voient à part (near_sharp).
+// A light that changes in place (spec/scene_flow.h, kLightAgree): returns the agreement of the changing
+// pixels, 0 otherwise (or without a measurement after the camera); its neighbours are seen separately
+// (near_sharp).
 float light_of(const TileView& v, const SceneCamera& camera, const Seen& seen, const Frame& f) {
   if (!v.valid || !seen.measured || seen.share < scene::kMovingShare || seen.agree < scene::kLightAgree ||
       seen.kept < scene::kLightKept)
@@ -138,9 +139,9 @@ float light_of(const TileView& v, const SceneCamera& camera, const Seen& seen, c
   return follows_camera(v, camera, f) ? seen.agree : 0.0F;
 }
 
-// La classe que l'image donne à une tuile qui correspond (la séparation par l'image, spec/scene_flow.h). Sa
-// confiance : sa part de vecteurs sûrs, et pour le décor, d'autant moins que des pixels bougent ; pour le
-// dessin, d'autant plus (la moitié au seuil, pleine au double). Près d'un bord net (edge) : jamais d'effet.
+// The class the image gives to a matching tile (the separation by the image, spec/scene_flow.h). Its
+// confidence: its share of safe vectors, and for the background, the lower the more pixels move; for the
+// drawing, the higher (half at the threshold, full at twice it). Near a sharp edge (edge): never an effect.
 Classified by_image(const TileView& v, const Seen& seen, bool edge) {
   if (!seen.moving) {
     return {.kind = SceneClass::Background,
@@ -153,7 +154,7 @@ Classified by_image(const TileView& v, const Seen& seen, bool edge) {
           .confidence = v.matched * std::clamp(seen.share / (2.0F * scene::kMovingShare), 0.5F, 1.0F)};
 }
 
-// Une tuile sans correspondance qui change : un effet, un dessin si un bord net y bouge (edge).
+// An unmatched tile that changes: an effect, a drawing if a sharp edge moves in it (edge).
 Classified unmatched(const TileView& v, bool edge) {
   if (v.change < scene::kEffectDiff) return {};
   return {.kind = edge ? SceneClass::Drawing : SceneClass::Effect,
@@ -167,10 +168,10 @@ Classified classify(const TileView& v, const SceneCamera& camera, const Seen& se
   if (seen.measured) return by_image(v, seen, edge);
   const float weight = v.matched * scene_fit::texture_weight(v);
   const Classified unsure{.kind = SceneClass::Uncertain, .confidence = weight};
-  // Un aplat : NVOF n'y voit rien (son vecteur vient des bords voisins), mais rien n'y bouge de visible tant
-  // qu'il ne change guère. Il devient décor s'il correspond et ne contredit pas la caméra : pleinement sûr
-  // sous kStillDiff d'écart |b − a|, plus du tout à kChangeDiff. Un vecteur qui la contredit n'y prouve pas
-  // un dessin.
+  // A flat area: NVOF sees nothing in it (its vector comes from the neighbouring edges), but nothing visible
+  // moves in it as long as it barely changes. It becomes background if it matches and does not contradict the
+  // camera: fully safe below a kStillDiff difference |b − a|, not at all at kChangeDiff. A vector that
+  // contradicts the camera does not prove a drawing there.
   const bool flat = v.texture < scene::kTextureFloor;
   if (flat &&
       (v.matched < scene::kFitMatched || v.change >= scene::kChangeDiff || v.spread > scene::kSpreadMax))
@@ -183,8 +184,8 @@ Classified classify(const TileView& v, const SceneCamera& camera, const Seen& se
   return flat || !camera.fit ? unsure : Classified{.kind = SceneClass::Drawing, .confidence = weight};
 }
 
-// La classe brute d'une tuile : une lumière (light_of) est un effet, sauf sur un fondu (le glissement y est
-// partout) ou près d'un bord net (edge, near_sharp) ; sinon classify.
+// A tile's raw class: a light (light_of) is an effect, except on a fade (the slide is everywhere) or near a
+// sharp edge (edge, near_sharp); otherwise classify.
 Classified raw_class(const TileView& v, const SceneCamera& camera, const Seen& seen, const Frame& f,
                      bool fade, bool edge) {
   const float light = fade || edge ? 0.0F : light_of(v, camera, seen, f);
@@ -192,11 +193,11 @@ Classified raw_class(const TileView& v, const SceneCamera& camera, const Seen& s
   return classify(v, camera, seen, f, edge);
 }
 
-// Le lissage d'une tuile (SceneHistory). La première paire part de sa classe brute. Une paire sans preuve
-// (idle : la tuile ne change pas sous une caméra tenue, où un dessin tenu se confond avec le décor, comme les
-// images doublées d'une animation en deux ou en trois) garde la classe tenue et ne compte pas ; un effet, au
-// plus scene::kEffectIdlePairs paires. Sinon, une classe nouvelle ne tient que vue deux paires de suite ;
-// d'ici là, la classe tenue n'est plus sûre.
+// A tile's smoothing (SceneHistory). The first pair starts from its raw class. A pair without evidence (idle:
+// the tile does not change under a held camera, where a held drawing looks like the background, like the
+// doubled frames of an animation on twos or threes) keeps the held class and does not count; an effect, at
+// most scene::kEffectIdlePairs pairs. Otherwise, a new class only holds once seen two pairs in a row; until
+// then, the held class is no longer safe.
 Classified smoothed(SceneHistory& history, std::size_t i, const Classified& raw, bool fresh, bool idle) {
   if (!fresh && idle) {
     if (history.idle[i] < UINT8_MAX) ++history.idle[i];
@@ -213,8 +214,8 @@ Classified smoothed(SceneHistory& history, std::size_t i, const Classified& raw,
   return kept;
 }
 
-// La tuile bouge hors de la caméra : un dessin, un effet ; sans caméra ajustée, toute tuile qui change (son
-// mouvement ne peut pas être rendu à la caméra : ce n'est pas une preuve de dessin tenu).
+// The tile moves apart from the camera: a drawing, an effect; without a fitted camera, any tile that changes
+// (its motion cannot be attributed to the camera: it is no evidence of a held drawing).
 bool moves_off_camera(SceneClass kind, bool changed, bool camera_fit) {
   return kind == SceneClass::Drawing || kind == SceneClass::Effect || (!camera_fit && changed);
 }
@@ -225,7 +226,7 @@ bool tile_changed(const TileView& v) {
          1.0F - v.matched >= scene::kChangeUnmatched || v.change >= scene::kChangeDiff;
 }
 
-// Le glissement moyen de luminosité (b − a) et l'écart moyen |b − a| des tuiles lues, codes.
+// The mean brightness slide (b − a) and the mean difference |b − a| of the tiles read, in codes.
 struct Glide {
   double shift = 0.0;
   double change = 0.0;
@@ -246,8 +247,8 @@ Glide glide_of(const std::vector<TileView>& views) {
   return g;
 }
 
-// Un fondu : la luminosité glisse partout dans le même sens, et l'écart moyen n'est guère plus que ce
-// glissement. Au-delà de kCutJump sur une seule paire, c'est une coupe (read_tiles).
+// A fade: the brightness slides everywhere in the same direction, and the mean difference is barely more than
+// that slide. Beyond kCutJump on a single pair, it is a cut (read_tiles).
 bool is_fade(const std::vector<TileView>& views, const Glide& g) {
   if (g.count == 0) return false;
   const double shift = g.shift;
@@ -260,13 +261,13 @@ bool is_fade(const std::vector<TileView>& views, const Glide& g) {
   return static_cast<float>(agree) >= scene::kFadeAgree * static_cast<float>(g.count);
 }
 
-// Le modèle centré et réduit (pixels du flux) en caméra de travail : x' = x + d(x).
+// The centred and reduced model (flow pixels) as a working camera: x' = x + d(x).
 bool grid_ok(const SceneFlowTiles& tiles) {
   const std::size_t count = static_cast<std::size_t>(tiles.cols) * static_cast<std::size_t>(tiles.rows);
   return count > 0 && tiles.tiles.size() == count;
 }
 
-// Les tuiles lues, la part sans correspondance, le fondu et la coupe probable.
+// The tiles read, the unmatched share, the fade and the likely cut.
 struct TileRead {
   std::vector<TileView> views;
   double unmatched = 0.0;
@@ -294,7 +295,7 @@ TileRead read_tiles(const SceneFlowTiles& tiles) {
   return out;
 }
 
-// Une coupe probable : les tuiles lues, puis mark_cut ; le plan suivant repart de ses propres classes.
+// A likely cut: the tiles read, then mark_cut; the next shot starts from its own classes.
 SceneMotion cut_motion(SceneMotion out, const TileRead& read, int divisor, SceneHistory& history) {
   history.clear();
   out.unmatched = read.unmatched;
@@ -362,7 +363,7 @@ Result<SceneFlowTiles> scene_tile_sums(const Plane<std::uint8_t>& a, const Plane
   out.tiles.resize(static_cast<std::size_t>(out.cols) * static_cast<std::size_t>(out.rows));
   for (int row = 0; row < out.rows; ++row) {
     for (int col = 0; col < out.cols; ++col) {
-      // Sommes entières, comme le noyau : le résultat ne dépend pas de l'ordre.
+      // Integer sums, like the kernel: the result does not depend on the order.
       std::int64_t cells = 0;
       std::int64_t sx = 0;
       std::int64_t sy = 0;
@@ -423,7 +424,7 @@ SceneCamera scene_camera_of(const SceneFlowTiles& tiles) {
   const TileRead read = read_tiles(tiles);
   if (read.cut) return out;
   const Frame f = frame_of(tiles);
-  // Les seuils du banc 2.1 sont en pixels à 720p : × hauteur du flux / 720.
+  // The flow bench's thresholds are in pixels at 720p: × flow height / 720.
   const scene_fit::CameraFit fit =
       scene_fit::fit_camera(read.views, f.cx, f.cy, f.scale, tiles.flow_height / 720.0);
   if (!fit.fit) return out;
@@ -482,7 +483,7 @@ SceneMotion scene_motion_of(const SceneFlowTiles& tiles, SceneHistory& history, 
     history.idle.assign(count, 0U);
   }
   out.tiles.resize(count);
-  std::size_t moving = 0;  // tuiles qui bougent hors de la caméra (moves_off_camera)
+  std::size_t moving = 0;  // tiles moving apart from the camera (moves_off_camera)
   const auto divisor = static_cast<float>(tiles.divisor);
   const double unit = tiles.flow_height / 720.0;
   std::vector<Seen> seens(count);
@@ -492,7 +493,7 @@ SceneMotion scene_motion_of(const SceneFlowTiles& tiles, SceneHistory& history, 
     const TileView& v = views[i];
     const Seen& seen = seens[i];
     const Classified raw = raw_class(v, used, seen, f, out.fade, sharp[i] != 0U);
-    const bool changed = tile_changed(v) || seen.moving;  // une lumière bouge (kMovingShare)
+    const bool changed = tile_changed(v) || seen.moving;  // a light moves (kMovingShare)
     if (moves_off_camera(raw.kind, changed, used.fit)) ++moving;
     const Classified kept = smoothed(history, i, raw, !same_grid, !changed && !camera_moves);
     out.tiles[i] = SceneTile{.kind = kept.kind,

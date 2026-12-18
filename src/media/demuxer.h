@@ -63,8 +63,8 @@ class Demuxer {
   const std::vector<Chapter>& chapters() const;
   // Matroska: an ordered edition or linked chapters, which chapters() flattens.
   ChapterLayout chapter_layout() const;
-  const TrackInfo* track(int index) const;  // nullptr si absente
-  std::int64_t duration_us() const;         // 0 si inconnue
+  const TrackInfo* track(int index) const;  // nullptr if missing
+  std::int64_t duration_us() const;         // 0 if unknown
 
   // The telecine measurement (media/telecine.h) settles what the rate alone had assumed. False: the track is
   // real 30i, deinterlaced without dropping an image and at its original rate (29.97 fps).

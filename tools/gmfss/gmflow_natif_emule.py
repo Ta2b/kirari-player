@@ -27,7 +27,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I : le dossier du script n'y est pas
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I: the script's folder is not on the path
 import gmflow_natif_reseau as R  # noqa: E402
 from export_gmfss import export, prepare, run_onnx  # noqa: E402
 from gmfss_graph import Fusion, Pair, load_gmfss, pair_axes, pair_names, splat_all  # noqa: E402
@@ -35,7 +35,7 @@ from gmfss_graph import Fusion, Pair, load_gmfss, pair_axes, pair_names, splat_a
 DEPOT = Path(__file__).resolve().parents[2]
 VIDEO = DEPOT / "data/calibration/calibration.mkv"
 
-# (instant dans calibration.mkv, mouvement) ; un mouvement : (dx, dy, zoom, degrés, objet) en pixels de la paire.
+# (time in calibration.mkv, motion); a motion: (dx, dy, zoom, degrees, object) in pixels of the pair.
 TESTS = [
     (69.0, "translation", (6, -3, 1.0, 0.0, False)),
     (69.0, "panoramique", (60, 0, 1.0, 0.0, False)),

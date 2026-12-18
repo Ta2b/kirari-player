@@ -1,5 +1,5 @@
-# CMake de l'image de la CI (tools/ci/image/Dockerfile), avec empreintes : une roue remplacée sur PyPI est
-# refusée. Régénérer : pip-compile --generate-hashes --output-file=cmake.txt cmake.in
+# CMake of the CI image (tools/ci/image/Dockerfile), with hashes: a wheel replaced on PyPI is refused.
+# Regenerate: pip-compile --generate-hashes --output-file=cmake.txt cmake.in
 cmake==3.31.10 \
     --hash=sha256:1debc3a0823ce5d8d1bc17154599bbbb337c2681f93622b618bc78f46576e42a \
     --hash=sha256:2f766bb46367e5e0559fa33184653754bce044583a06014dcaebf8e6dff8a1f1 \

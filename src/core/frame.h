@@ -59,8 +59,8 @@ struct HdrMetadata {
   std::array<float, 2> white_xy{};
   float max_luminance = 0.0F;  // nits
   float min_luminance = 0.0F;  // nits
-  float max_cll = 0.0F;        // nits, 0 si inconnu
-  float max_fall = 0.0F;       // nits, 0 si inconnu
+  float max_cll = 0.0F;        // nits, 0 if unknown
+  float max_fall = 0.0F;       // nits, 0 if unknown
 };
 
 struct ColorInfo {

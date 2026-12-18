@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Les tests cachés « nvidia » (anneau CUDA, SPAN FP8, RIFE et DistilDRBA fusionnés, NVDEC) sont enregistrés par la
-# configuration (KIRARI_HARDWARE_TESTS), pas par la carte : une construction CUDA sans carte peut donc le vérifier.
-# Sans cette garde, un préréglage qui oublie l'option laisse « ctest » vert sur le PC avec zéro test matériel.
-# Usage : tools/ci/check-hardware-tests.sh <dossier de construction> [minimum]
+# The hidden "nvidia" tests (CUDA ring, SPAN FP8, fused RIFE and DistilDRBA, NVDEC) are registered by the
+# configuration (KIRARI_HARDWARE_TESTS), not by the card: a CUDA build without a card can therefore check it.
+# Without this guard, a preset that forgets the option leaves "ctest" green on the PC with zero hardware
+# tests. Usage: tools/ci/check-hardware-tests.sh <build folder> [minimum]
 set -euo pipefail
 build="${1:?dossier de construction}"
 minimum="${2:-6}"

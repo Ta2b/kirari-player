@@ -32,7 +32,8 @@ from collections import defaultdict
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # de_itp.py, à côté (python -I ne l'ajoute pas)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # de_itp.py, next to it (python -I does not
+                                                                # add it)
 from de_itp import itp, linear_to_pq, pq_to_linear, read_ppm16  # noqa: E402
 
 LUMA = np.array([0.2627, 0.6780, 0.0593])
@@ -44,7 +45,7 @@ MAX_SKIN_STOPS = 0.5
 MAX_APL_SIGMA = 0.005
 CUT_GAP, CUT_AGREE = 0.02, 0.005
 MIN_CVVDP = -0.1
-CHROMA_MIN = 0.02  # sous ce chroma ICtCp (T = Ct / 2), la teinte ne se lit pas
+CHROMA_MIN = 0.02  # below this ICtCp chroma (T = Ct / 2), the hue cannot be read
 SNAPSHOT = re.compile(r"^(?P<name>.+?)(?:-(?P<index>\d{3}))?\.pq\.ppm$")
 
 
@@ -140,7 +141,7 @@ def cvvdp_score(cand_path, ref_path):
     cand = read_ppm16(cand_path).astype(np.float32)
     ref = read_ppm16(ref_path).astype(np.float32)
     jod, _ = metric.predict(cand, ref, dim_order="HWC")
-    return float(jod) - 10.0  # écart à l'image de référence (10 JOD)
+    return float(jod) - 10.0  # difference to the reference image (10 JOD)
 
 
 def group(folder):
@@ -152,7 +153,7 @@ def group(folder):
     return shots
 
 
-SIGNED = {"peau_diaph"}  # mesures signées : le pire est le plus grand |x|, pas le plus grand x (C46-07)
+SIGNED = {"peau_diaph"}  # signed measurements: the worst is the largest |x|, not the largest x
 
 
 def worst(key, values):
@@ -174,11 +175,12 @@ def check(args):
         for path in paths:
             ref = None
             if args.ref:
-                ref_path = reference_path(args.ref, name, path)  # une seule image de référence pour la suite
+                ref_path = reference_path(args.ref, name, path)  # a single reference image for the sequence
                 ref = read_ppm16(ref_path) if os.path.exists(ref_path) else None
             frame = frame_checks(read_ppm16(path), ref, args)
             if args.ref:
-                # Sans sa référence, ΔE, teinte et peau ne se mesurent pas : le plan ne passe pas pour autant.
+                # Without its reference, ΔE, hue and skin cannot be measured: the shot does not pass for all
+                # that.
                 frame["ok_ref"] = ref is not None
             frames.append(frame)
         apls = [f["apl"] for f in frames]
@@ -193,7 +195,7 @@ def check(args):
             row["coupes"] = len(errors)
             row["ok_coupes"] = not errors
         if args.cvvdp and args.ref:
-            # Toutes les images de la suite, la pire décide (C46-08) ; « non mesuré » si pycvvdp manque.
+            # All the images of the sequence, the worst decides; "not measured" if pycvvdp is missing.
             scores = [cvvdp_score(path, reference_path(args.ref, name, path)) for path in paths]
             score = None if any(v is None for v in scores) else min(scores)
             row["cvvdp"] = "non mesuré" if score is None else score
@@ -224,7 +226,7 @@ def write_ppm16(path, codes):
 def self_test():
     rng = np.random.default_rng(11)
     base = rng.uniform(1.0, 300.0, size=(48, 64, 1)) * np.array([1.0, 0.8, 0.6])  # tons chauds, nits
-    base[:8, :8] = np.array([180.0, 140.0, 110.0])  # une plage de peau
+    base[:8, :8] = np.array([180.0, 140.0, 110.0])  # a skin range
     ref = linear_to_pq(base / 10000.0)
     failures = []
     with tempfile.TemporaryDirectory() as tmp:

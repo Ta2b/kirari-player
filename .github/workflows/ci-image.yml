@@ -1,8 +1,8 @@
 name: Image de la CI
 
-# Construit et publie l'image des tâches Linux de ci.yml (tools/ci/image/Dockerfile) sur ghcr.io, étiquetée par
-# l'empreinte de ses entrées (tools/ci/image/tag.sh). Se lance à la main, et seule sur main quand une entrée change :
-# l'étiquette nouvelle existe alors avant que ci.yml la nomme. Une image déjà publiée ne se reconstruit pas.
+# Builds and publishes the image of ci.yml's Linux jobs (tools/ci/image/Dockerfile) on ghcr.io, tagged by the
+# fingerprint of its inputs (tools/ci/image/tag.sh). Runs by hand, and on its own on main when an input
+# changes: the new tag then exists before ci.yml names it. An image already published is not rebuilt.
 on:
   workflow_dispatch:
   push:

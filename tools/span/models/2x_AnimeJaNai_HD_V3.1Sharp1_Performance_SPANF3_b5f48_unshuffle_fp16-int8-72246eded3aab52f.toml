@@ -1,4 +1,4 @@
-# tools/span/quantize_span.py : SPAN INT8 dérivé des poids d'AnimeJaNai (CC BY-NC-SA 4.0).
+# tools/span/quantize_span.py: INT8 SPAN derived from AnimeJaNai's weights (CC BY-NC-SA 4.0).
 format = "kirari-span-int8-v2"
 source = "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
 source_sha256 = "72246eded3aab52f8d1a71613c0a1d900734b358d1820b62eb36f1ed376e1cf4"

@@ -1,14 +1,14 @@
-# kirari_add_module(<nom> [SOURCES ...] [DEPS ...] [PRIVATE_DEPS ...])
+# kirari_add_module(<name> [SOURCES ...] [DEPS ...] [PRIVATE_DEPS ...])
 #
-# Un dossier de src/ = un module = une cible kirari_<nom>, alias kirari::<nom>.
-# Un module sans source reste une cible INTERFACE : ses dépendances sont
-# déjà déclarées, et le graphe se vérifie avant d'écrire la première ligne.
+# One folder of src/ = one module = one kirari_<name> target, alias kirari::<name>. A module without sources
+# stays an INTERFACE target: its dependencies are already declared, and the graph is checked before the first
+# line is written.
 include_guard(GLOBAL)
 
 function(kirari_set_warnings target)
   if(MSVC)
-    # C4324 : le bourrage voulu des alignas(page) ; C4996 (_CRT_SECURE_NO_WARNINGS) : getenv et sscanf de
-    # la CRT standard, que MSVC 14.51 (image windows-2025 de novembre 2026) refuse sous /WX.
+    # C4324: the intended padding of alignas(page); C4996 (_CRT_SECURE_NO_WARNINGS): the standard CRT's getenv
+    # and sscanf, which MSVC 14.51 (windows-2025 image) refuses under /WX.
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /wd4324)
     target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
     if(KIRARI_WARNINGS_AS_ERRORS)
@@ -18,7 +18,7 @@ function(kirari_set_warnings target)
     target_compile_options(${target} PRIVATE
       -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion
       -Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual
-      # Les initialiseurs désignés omettent volontairement les champs par défaut.
+      # Designated initializers deliberately omit default fields.
       -Wno-missing-field-initializers)
     if(KIRARI_WARNINGS_AS_ERRORS)
       target_compile_options(${target} PRIVATE -Werror)
@@ -39,7 +39,7 @@ function(kirari_add_module name)
       target_precompile_headers(${target} PRIVATE
         <algorithm> <array> <cstdint> <expected> <filesystem> <format> <functional> <map> <memory>
         <mutex> <optional> <span> <string> <string_view> <utility> <variant> <vector>)
-      # Un module qui journalise lit spdlog par core/log.h : son en-tête le plus lourd.
+      # A module that logs reads spdlog through core/log.h: its heaviest header.
       if("kirari::core_log" IN_LIST ARG_DEPS OR "kirari::core_log" IN_LIST ARG_PRIVATE_DEPS)
         target_precompile_headers(${target} PRIVATE <spdlog/logger.h>)
       endif()
@@ -53,13 +53,12 @@ function(kirari_add_module name)
   add_library(kirari::${name} ALIAS ${target})
 endfunction()
 
-# kirari_add_unit_tests(<module> SOURCES ... [DEPS ...] [MAIN <cible>] [FUZZ])
+# kirari_add_unit_tests(<module> SOURCES ... [DEPS ...] [MAIN <target>] [FUZZ])
 #
-# Un exécutable Catch2 par module, kirari_<module>_tests, découvert par CTest.
-# Les tests vivent dans tests/unit/<module>/, à côté de rien d'autre.
-# MAIN : une cible qui apporte son propre main à la place de celui de Catch2 (tests/support).
-# FUZZ : les cas étiquetés [fuzz] portent aussi le label CTest fuzz, que le préréglage linux-prefix-asan-fuzz
-# rejoue sous ASan et UBSan (une étiquette Catch2 ne devient pas un label CTest).
+# One Catch2 executable per module, kirari_<module>_tests, discovered by CTest. Tests live in
+# tests/unit/<module>/, next to nothing else. MAIN: a target that brings its own main in place of Catch2's
+# (tests/support). FUZZ: the cases tagged [fuzz] also carry the CTest fuzz label, which the
+# linux-prefix-asan-fuzz preset replays under ASan and UBSan (a Catch2 tag does not become a CTest label).
 function(kirari_add_unit_tests module)
   cmake_parse_arguments(ARG "FUZZ" "MAIN" "SOURCES;DEPS" ${ARGN})
   set(target kirari_${module}_tests)
@@ -70,15 +69,15 @@ function(kirari_add_unit_tests module)
     target_link_libraries(${target} PRIVATE kirari::${module} ${ARG_DEPS} Catch2::Catch2WithMain)
   endif()
   kirari_set_warnings(${target})
-  # Les tests aussi (plus de la moitié des unités de compilation) : Catch2 et la bibliothèque standard.
+  # The tests too (more than half of the compilation units): Catch2 and the standard library.
   if(KIRARI_PCH)
     target_precompile_headers(${target} PRIVATE
       <algorithm> <array> <cstdint> <expected> <filesystem> <format> <memory> <optional> <span> <string>
       <string_view> <vector> <catch2/catch_test_macros.hpp> <catch2/catch_approx.hpp>)
   endif()
-  # Les tests refont des calculs de kernels/ref avec ses arrondis : sans contraction en FMA, comme
-  # kirari_kernels (P5.22 : l'option n'est plus PUBLIC, le lecteur livré ne la reçoit plus ; clang contracte
-  # par défaut sur arm64). C++ seul : nvcc refuse l'option.
+  # The tests redo kernels/ref computations with its rounding: without FMA contraction, like kirari_kernels
+  # (the option is no longer PUBLIC, the shipped player no longer receives it; clang contracts by default on
+  # arm64). C++ only: nvcc refuses the option.
   if(NOT MSVC)
     target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=off>)
   endif()

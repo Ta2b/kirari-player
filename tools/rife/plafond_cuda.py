@@ -53,7 +53,7 @@ def count_piece(path, stage, reduce, *, final=False):
         raise ValueError(f"{path}: activations FP16 attendues")
     for node in graph.node:
         if node.op_type == "Mul":
-            continue  # Le facteur résiduel est replié dans les poids et le biais.
+            continue  # The residual factor is folded into the weights and the bias.
         if node.op_type in ("Add", "LeakyRelu"):
             stage.scalar_ops += prod(shapes[node.output[0]])
             continue
@@ -99,7 +99,7 @@ def count_model(prefix, scales, new_encode):
             transfers = 4 * bytes_of(14, d)
             glue = 4 * 14 * sites
         else:
-            # Jusqu'à quatre voisins par interpolation bilinéaire et quatre prises pour la réduction.
+            # Up to four neighbours per bilinear interpolation and four taps for the reduction.
             transfers = min(1, 16 / d**2) * bytes_of(14)
             transfers += sum(bytes_of(56 if j == index - 1 else 16, 2 * old)
                              for j, old in enumerate(scales[:index]))
@@ -107,7 +107,7 @@ def count_model(prefix, scales, new_encode):
             glue = (samples * (4 * index * 10 + 4 * (index - 1) + 9 * 9 + 14 * 9)
                     + (28 * 4 if d > 1 else 0)) * sites
         if d == 1:
-            # Sortie mouvement et aller-retour HWC4 entre la colle D1 et la tête.
+            # Motion output and HWC4 round trip between the D1 glue and the head.
             transfers += bytes_of(5) + 2 * bytes_of(4)
         else:
             transfers += bytes_of(56, 2 * d)

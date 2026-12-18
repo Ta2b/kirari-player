@@ -240,7 +240,7 @@ std::expected<RenderOutcome, Refusal> SubtitleRenderer::render(const SubtitleTra
   // Like mpv: a text track (SRT) may go down into the bottom black bar, an ASS track stays on the image,
   // where its authors placed it.
   const bool use_margins = track.kind() == TrackKind::Text;
-  if (!target_ || shrunk(request.target, shrink_) != *target_) shrink_ = 1;  // demande neuve
+  if (!target_ || shrunk(request.target, shrink_) != *target_) shrink_ = 1;  // new request
   bool may_grow = true;  // new content retries full size, once per request
   while (true) {
     auto outcome = render_at(track, request, pool, use_margins, may_grow);

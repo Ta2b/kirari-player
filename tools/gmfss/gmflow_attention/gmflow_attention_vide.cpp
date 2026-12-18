@@ -1,8 +1,8 @@
-// Les couches d'attention de GMFlow lues par onnx/gmflow_attention_native.h, vidées pour
-// tools/gmfss/gmflow_attention_emule.py : le plan en texte (SORTIE.txt), les poids en float32 petit-boutiste
-// (SORTIE.bin), par couche qkv [384][128], fusion [128][128], γ puis β de la LayerNorm, à l'endroit que dit
-// le texte (en flottants).
-//   gmflow_attention_vide PAIRE.onnx SORTIE
+// The GMFlow attention layers read by onnx/gmflow_attention_native.h, dumped for
+// tools/gmfss/gmflow_attention_emule.py: the plan as text (OUTPUT.txt), the weights as little-endian float32
+// (OUTPUT.bin), per layer qkv [384][128], fusion [128][128], the LayerNorm's γ then β, at the place the text
+// gives (in floats).
+//   gmflow_attention_vide PAIR.onnx OUTPUT
 #include <cstdio>
 #include <filesystem>
 #include <fstream>

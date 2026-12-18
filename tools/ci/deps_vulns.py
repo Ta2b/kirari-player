@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from deps_lag import ROOT, ls_remote, port_version, shipped_version  # noqa: E402
 
 OSV = "https://api.osv.dev/v1/query"
-# Les ports de vcpkg qui touchent des octets hostiles, leur dépôt et le nom de l'étiquette d'une version.
+# The vcpkg ports that touch hostile bytes, their repository and the name of a version's tag.
 PORTS = {
     "ffmpeg": ("https://github.com/FFmpeg/FFmpeg", lambda v: f"n{v}"),
     "freetype": ("https://github.com/freetype/freetype", lambda v: "VER-" + v.replace(".", "-")),
@@ -32,7 +32,7 @@ PORTS = {
     "zlib": ("https://github.com/madler/zlib", lambda v: f"v{v}"),
     "sdl3": ("https://github.com/libsdl-org/SDL", lambda v: f"release-{v}"),
 }
-# Ce que linux-from-source.sh construit et que le paquet livre.
+# What linux-from-source.sh builds and the package ships.
 LINUX = {"ffmpeg", "libass", "libplacebo", "sdl3", "libunibreak"}
 
 
@@ -41,9 +41,9 @@ def tag_commit(url, tag):
     return refs.get(f"refs/tags/{tag}^{{}}") or refs.get(f"refs/tags/{tag}")
 
 
-# Les bibliothèques que le paquet Linux copie d'Ubuntu (paquet binaire, paquet source dans OSV).
-# FriBidi et lcms2 viennent aussi de l'image de construction : le paquet les livre (package-linux.sh ne les range pas
-# parmi les bibliothèques du système) ; FreeType, HarfBuzz et zlib, eux, sont celles du système de l'utilisateur.
+# The libraries the Linux package copies from Ubuntu (binary package, source package in OSV). FriBidi and
+# lcms2 also come from the build image: the package ships them (package-linux.sh does not list them among the
+# system libraries); FreeType, HarfBuzz and zlib are those of the user's system.
 UBUNTU = {"libdav1d7": "dav1d", "libsvtav1enc1d1": "svt-av1", "libfribidi0": "fribidi", "liblcms2-2": "lcms2"}
 UBUNTU_ECOSYSTEM = "Ubuntu:24.04:LTS"
 
@@ -79,11 +79,11 @@ def shipped():
     manifest = json.loads((ROOT / "vcpkg.json").read_text())
     baseline = manifest["builtin-baseline"]
     for port, (url, tag_of) in PORTS.items():
-        # La version livrée : l'override de vcpkg.json avant la baseline (C28-11).
+        # The shipped version: vcpkg.json's override before the baseline.
         version = shipped_version(manifest, port, baseline)
         if not version:
-            # Hors ligne, 404 ou GitHub lent : la bibliothèque n'a pas été relevée. Elle est dite introuvable (code 1)
-            # et non passée sous silence, sans quoi « Aucune faille connue » refermerait l'issue ouverte (B28-08).
+            # Offline, 404 or slow GitHub: the library was not checked. It is reported as not found (code 1)
+            # rather than silently skipped, otherwise "No known vulnerability" would close the open issue.
             out.append((f"{port} (Windows)", "?", "port de vcpkg illisible", None))
             continue
         version = re.sub(r"#\d+$", "", str(version))

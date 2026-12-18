@@ -1,16 +1,15 @@
 #!/bin/bash
-# La porte du grade de l'anneau (chantier 2.11) : chaque plan de shots30.tsv capturé deux fois en PQ 16 bits
-# (sortie HDR10 réelle), avec les options A puis B, puis comparé en ΔE_ITP (de_itp.py).
-#   compare_shots.sh "A" "B" SORTIE        par ex. compare_shots.sh "" "--grade-ring" ~/kirari-reports/porte
-# Environnement : L (le lanceur, lancer.sh), CAL (calibration.mkv), STILLS (les extraits de make_stills.sh),
-# BASE (dossier de réglages copié pour chaque capture, grade et looks de l'utilisateur), WINDOW (taille des
-# instantanés, défaut 1920x1080 ; la taille de l'anneau pour « à taille égale », 3840x2160 pour la 4K),
-# SNAP_AT (seconde de la capture après le début du plan, 4 : le grade adaptatif a une constante de temps ; la
-# capture reste dans le plan nommé, SNAP_AT est ramené à la durée du plan moins 1 s, C46-01), SHOTS
-# (défaut : le shots30.tsv à côté). Un plan dont l'extrait manque est sauté et dit.
-# Critères (docs/decisions.md) : par plan p95 ≤ MAX_P95 (1, 2,5 en 4K) et
-# p99,9 ≤ MAX_P999 (3) ; code retour 1 si un plan les dépasse, si une capture manque, si la mesure échoue ou
-# rend un verdict vide (B46-01). WAIT_MAX (secondes, défaut 600) borne l'attente d'une autre instance d'kirari.
+# The gate of the ring's grade: each shot of shots30.tsv captured twice in 16-bit PQ (real HDR10 output), with
+# options A then B, then compared in ΔE_ITP (de_itp.py).
+#   compare_shots.sh "A" "B" OUTPUT        e.g. compare_shots.sh "" "--grade-ring" ~/kirari-reports/porte
+# Environment: L (the launcher, lancer.sh), CAL (calibration.mkv), STILLS (the excerpts of make_stills.sh),
+# BASE (settings folder copied for each capture, the user's grade and looks), WINDOW (size of the snapshots,
+# default 1920x1080; the ring's size for "at equal size", 3840x2160 for 4K), SNAP_AT (second of the capture
+# after the start of the shot, 4: the adaptive grade has a time constant; the capture stays in the named shot,
+# SNAP_AT is brought back to the shot's duration minus 1 s), SHOTS (default: the shots30.tsv next to it). A
+# shot whose excerpt is missing is skipped and reported. Criteria: per shot p95 ≤ MAX_P95 (1, 2.5 in 4K) and
+# p99.9 ≤ MAX_P999 (3); exit code 1 if a shot exceeds them, if a capture is missing, if the measurement fails
+# or returns an empty verdict. WAIT_MAX (seconds, default 600) bounds the wait for another kirari instance.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 a_opts=${1?options A attendues (chaîne vide possible)}
@@ -30,8 +29,9 @@ mkdir -p "$out/frames"
 summary="$out/resume.tsv"
 printf 'plan\tgenre\tmoyenne\tp95\tp99\tp99.9\tmax\tverdict\n' > "$summary"
 
-# Durée du plan (s) : jusqu'au plan suivant du même fichier de SHOTS, sinon jusqu'à la fin du fichier (ffprobe).
-plan_duration() {  # plan_duration FICHIER DÉBUT SOURCE
+# Duration of the shot (s): up to the next shot of the same SHOTS file, otherwise up to the end of the file
+# (ffprobe).
+plan_duration() {  # plan_duration FILE START SOURCE
   local next total
   next=$(awk -F'\t' -v src="$3" -v t="$2" '$0 !~ /^#/ && $2 == src && $3 + 0 > t + 0 { if (m == "" || $3 + 0 < m) m = $3 + 0 } END { print m }' "$SHOTS")
   if [[ -n "$next" ]]; then
@@ -42,16 +42,17 @@ plan_duration() {  # plan_duration FICHIER DÉBUT SOURCE
   [[ "$total" =~ ^[0-9]+$ ]] && echo $((total - $2)) || echo 0
 }
 
-capture() {  # capture NOM FICHIER DÉBUT OPTIONS SORTIE
+capture() {  # capture NAME FILE START OPTIONS OUTPUT
   local d snap=$SNAP_AT
   d=$(mktemp -d)
-  # La capture reste dans le plan : au plus (durée − 1) s après son début (0 si la durée est inconnue : on garde SNAP_AT).
+  # The capture stays in the shot: at most (duration − 1) s after its start (0 if the duration is unknown:
+  # SNAP_AT is kept).
   local dur
   dur=$(plan_duration "$2" "$3" "$source")
   if ((dur > 1 && snap > dur - 1)); then snap=$((dur - 1)); fi
   [[ -n "$BASE" ]] && cp "$BASE"/*.toml "$d/" 2>/dev/null
   local waited=0
-  while pgrep -x kirari > /dev/null; do  # une instance à la fois
+  while pgrep -x kirari > /dev/null; do  # one instance at a time
     if ((waited >= WAIT_MAX)); then
       rm -rf "$d"
       echo "$1 : une autre instance d'kirari tourne encore après ${WAIT_MAX} s, capture abandonnée" >&2
@@ -102,7 +103,8 @@ PY
 )
   fi
   if [[ "$verdict" != *passe && "$verdict" != *ÉCHEC ]]; then
-    # La mesure n'a rien rendu (PPM tronqué, de_itp.py en erreur) : un plan sans verdict est un échec.
+    # The measurement returned nothing (truncated PPM, de_itp.py in error): a shot without a verdict is a
+    # failure.
     echo "$name : mesure en échec, pas de verdict"
     printf '%s\t%s\t\t\t\t\t\tmesure en échec\n' "$name" "$kind" >> "$summary"
     failed=1

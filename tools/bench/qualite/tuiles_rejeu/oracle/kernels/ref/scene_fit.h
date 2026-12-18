@@ -1,5 +1,5 @@
-// L'ajustement de la caméra de la carte sur ses tuiles (ref::scene_camera_of, kernels/ref/scene_flow.h) :
-// interne à la référence, entre scene_flow.cpp (les tuiles, le classement) et scene_fit.cpp (l'ajustement).
+// The fit of the scene map's camera on its tiles (ref::scene_camera_of, kernels/ref/scene_flow.h): internal
+// to the reference, between scene_flow.cpp (the tiles, the classification) and scene_fit.cpp (the fit).
 #pragma once
 
 #include <algorithm>
@@ -11,18 +11,18 @@
 
 namespace kirari::kernels::ref::scene_fit {
 
-// Une tuile lue sur l'hôte : ses moyennes.
+// A tile read on the host: its means.
 struct TileView {
-  float cx = 0.0F;  // centre, pixels du flux
+  float cx = 0.0F;  // centre, flow pixels
   float cy = 0.0F;
-  float mx = 0.0F;  // vecteur moyen, pixels du flux
+  float mx = 0.0F;  // mean vector, flow pixels
   float my = 0.0F;
-  float spread = 0.0F;   // écart type des vecteurs
-  float matched = 0.0F;  // part de vecteurs sûrs
-  float texture = 0.0F;  // par pixel
+  float spread = 0.0F;   // standard deviation of the vectors
+  float matched = 0.0F;  // share of safe vectors
+  float texture = 0.0F;  // per pixel
   float change = 0.0F;   // |b − a| moyen
   float shift = 0.0F;    // (b − a) moyen
-  float cost = 0.0F;     // coût moyen des vecteurs
+  float cost = 0.0F;     // mean cost of the vectors
   bool valid = false;
 };
 
@@ -35,7 +35,7 @@ inline float texture_weight(const TileView& v) {
   return std::clamp(v.texture / scene::kTextureFloor, 0.0F, 1.0F);
 }
 
-// Le déplacement du modèle en (x, y) : d = (c0 + c1 x + c2 y, c3 + c4 x + c5 y), pixels du flux.
+// The model's displacement at (x, y): d = (c0 + c1 x + c2 y, c3 + c4 x + c5 y), flow pixels.
 struct Displacement {
   std::array<double, 6> c{};
   double dx(double x, double y) const { return c[0] + c[1] * x + c[2] * y; }
@@ -44,16 +44,16 @@ struct Displacement {
 
 struct CameraFit {
   bool fit = false;
-  Displacement model;  // en coordonnées centrées et réduites
+  Displacement model;  // in centred and reduced coordinates
   double residual = 0.0;
-  std::vector<std::uint8_t> decor;  // par tuile : gardée au dernier tour
+  std::vector<std::uint8_t> decor;  // per tile: kept in the last round
 };
 
-// La médiane, celle de numpy : la moyenne des deux du milieu pour un compte pair.
+// The median, numpy's: the mean of the two middle values for an even count.
 double median_of(std::vector<double> values);
 
-// La caméra sur les tuiles views, repère centré en (cx, cy) et réduit par scale ; unit : pixels du flux par
-// pixel à 720p. fit faux s'il reste trop peu de tuiles.
+// The camera on the views tiles, frame of reference centred at (cx, cy) and reduced by scale; unit: flow
+// pixels per pixel at 720p. fit is false if too few tiles remain.
 CameraFit fit_camera(const std::vector<TileView>& views, double cx, double cy, double scale, double unit);
 
 }  // namespace kirari::kernels::ref::scene_fit

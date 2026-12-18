@@ -1,23 +1,26 @@
 name: Release
 
-# La seule entrée d'une release du lecteur : une étiquette v* poussée (ou donnée à la main). Dans l'ordre :
-#   1. la garde (commit, version de l'étiquette, ci.yml vert) ;
-#   2. Linux et Windows en parallèle, le module CUDA natif dans chaque archive (ADR 0018 §2) ; chacun joint ses fichiers à la release de l'étiquette, qui reste une préversion. macOS n'est plus construit : son
-#      support est délaissé pour l'instant (décision de Tatoub, novembre 2026) ; release-macos.yml reste lançable à
-#      la main ;
-#   3. « publier », quand Linux et Windows ont réussi : vérifie que la
-#      release a tout ce qu'elle doit avoir et que ses archives sont celles que les jobs de construction ont produites
-#      (B51-07), signe le manifeste des mises à jour avec la clé Ed25519 du secret AJP_UPDATE_KEY (environnement protégé
-#      « release ») et le joint (A28-02), puis, pour une release finale, la rend finale et « latest » si elle est plus
-#      récente que l'actuelle (A28-03). Une préversion n'a pas de manifeste : le canal Préversions est retiré.
+# The only entry for a player release: a pushed v* tag (or one given by hand). In order:
+#   1. the guard (commit, tag version, green ci.yml);
+# 2. Linux and Windows in parallel, the native CUDA module in each archive; each attaches its files to the
+#      tag's
+#      release, which stays a prerelease. macOS is no longer built: its support is set aside for now;
+#      release-macos.yml can still be run by hand;
+# 3. "publier", once Linux and Windows have succeeded: checks that the release has everything it must have and
+#      that
+#      its archives are the ones the build jobs produced, signs the update manifest with the Ed25519 key of the
+#      AJP_UPDATE_KEY secret (protected "release" environment) and attaches it, then, for a final release, makes it
+#      final and "latest" if it is newer than the current one. A prerelease has no manifest: the Prereleases
+#      channel is removed.
 #
-# Deux voies, au choix de Tatoub (19 novembre 2026) :
-#   - complète (une étiquette poussée, ou lancée à la main sans cocher « sans_tests ») : tout ce qui précède ;
-#   - rapide (release-rapide.yml, ou « sans_tests » coché) : la garde légère (commit et version de l'étiquette
-#     seulement, ci.yml n'est pas demandé), les paquets du lecteur, la
-#     publication. Aucun test, ni règles, ni fumée, ni découpe des modèles livrés.
+# Two paths:
+#   - full (a pushed tag, or run by hand without ticking "sans_tests"): everything above;
+# - quick (release-rapide.yml, or "sans_tests" ticked): the light guard (only the commit and the tag's
+#     version,
+#     ci.yml is not required), the player packages, publication. No tests, rules, smoke test or split of the
+#     shipped models.
 #
-# Aucune étiquette ne se pose sans la demande de Tatoub (GUIDE.md). Configuration du dépôt : docs/signature-des-releases.md.
+# No tag is set without the maintainer's request.
 on:
   push:
     tags: ["v*"]
@@ -31,14 +34,14 @@ on:
         type: boolean
         default: false
 
-# Les releases vivent dans ce dépôt (KIRARI_RELEASE_REPO), écrites avec AJP_RELEASE_TOKEN seul : le jeton du workflow ne sert
-# qu'à lire (B51-12).
+# Releases live in this repository (KIRARI_RELEASE_REPO), written with AJP_RELEASE_TOKEN alone: the workflow
+# token is only used for reading.
 permissions:
   contents: read
   actions: read
-  packages: read  # release-linux.yml appelle rules.yml, qui tourne dans l'image de la CI (ghcr.io)
+  packages: read  # release-linux.yml calls rules.yml, which runs in the CI image (ghcr.io)
 
-# Une seule release par étiquette à la fois, jamais annulée en cours (A28-15).
+# A single release per tag at a time, never cancelled midway.
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
@@ -64,17 +67,17 @@ jobs:
     if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # La clé de signature n'existe que dans cet environnement : ses règles disent quelles étiquettes y ont accès.
+    # The signing key only exists in this environment: its rules say which tags have access to it.
     environment: release
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
-      # Les SHA-256 des archives telles que les jobs de construction les ont produites (vide : non construite).
+      # The SHA-256 of the archives as the build jobs produced them (empty: not built).
       BUILT_LINUX: ${{ needs.linux.outputs.archive-sha256 }}
       BUILT_WINDOWS: ${{ needs.windows.outputs.archive-sha256 }}
-      # L'AppImage et l'installeur, ce que les utilisateurs téléchargent en pratique : au manifeste signé (C51-08).
+      # The AppImage and the installer, what users download in practice: in the signed manifest.
       BUILT_APPIMAGE: ${{ needs.linux.outputs.appimage-sha256 }}
       BUILT_SETUP: ${{ needs.windows.outputs.setup-sha256 }}
-      # macOS n'est plus construit : vide, son archive reste hors du manifeste (B51-11).
+      # macOS is no longer built: empty, its archive stays out of the manifest.
       BUILT_MACOS: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,9 +98,9 @@ jobs:
           gh release download "$TAG" -R "$KIRARI_RELEASE_REPO" -D "$dir" \
             -p kirari-linux-x64.tar.gz -p kirari-windows-x64.zip -p kirari-macos-arm64.zip \
             -p kirari-linux-x86_64.AppImage -p kirari-windows-x64-setup.exe
-          # macOS non construite (échec, hors cible) : une archive restée d'un essai précédent ne se signe pas.
+          # macOS not built (failure, out of target): an archive left from a previous attempt is not signed.
           [ -n "$BUILT_MACOS" ] || rm -f "$dir/kirari-macos-arm64.zip"
-          # Ce qu'on signe est ce que la construction a produit, pas ce que la release contient maintenant (B51-07).
+          # What is signed is what the build produced, not what the release contains now.
           tools/release/check-built-sums.sh "$dir" "kirari-linux-x64.tar.gz=$BUILT_LINUX" \
             "kirari-windows-x64.zip=$BUILT_WINDOWS" "kirari-macos-arm64.zip=$BUILT_MACOS" \
             "kirari-linux-x86_64.AppImage=$BUILT_APPIMAGE" "kirari-windows-x64-setup.exe=$BUILT_SETUP"
@@ -111,12 +114,12 @@ jobs:
           dir="$RUNNER_TEMP/release"
           key="$RUNNER_TEMP/kirari-update-key.pem"
           trap 'rm -f "$key"' EXIT
-          # PEM normalisé et vérifié contre la clé publique du lecteur (collage abîmé, base64 : update-key.sh).
+          # PEM normalised and checked against the player's public key (damaged paste, base64: update-key.sh).
           tools/release/update-key.sh "$key"
           AJP_UPDATE_KEY="$key" tools/release/sign-manifest.sh "${TAG#v}" stable "$dir" \
             "https://github.com/$KIRARI_RELEASE_REPO/releases/download/$TAG" \
             "https://github.com/$KIRARI_RELEASE_REPO/releases/tag/$TAG"
-          # La signature se vérifie avec la clé publique compilée dans le lecteur, archive par archive.
+          # The signature is checked with the public key compiled into the player, archive by archive.
           pub="$(sed -n 's/^set(KIRARI_UPDATE_PUBKEY "\([0-9a-f]*\)".*/\1/p' src/app/CMakeLists.txt)"
           for archive in kirari-linux-x64.tar.gz kirari-windows-x64.zip kirari-macos-arm64.zip \
             kirari-linux-x86_64.AppImage kirari-windows-x64-setup.exe; do
@@ -134,9 +137,9 @@ jobs:
             echo "préversion $TAG publiée (sans manifeste)" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # Le manifeste d'abord : la « latest » ne désigne jamais une release sans lui (A28-02, A28-03).
+          # The manifest first: "latest" never designates a release without it.
           gh release upload "$TAG" -R "$KIRARI_RELEASE_REPO" --clobber "$dir/manifest.toml" "$dir/manifest.toml.sig"
-          # Une relance sur une étiquette plus ancienne ne ramène pas la « latest » en arrière.
+          # A rerun on an older tag does not bring "latest" back.
           current="$(gh release view -R "$KIRARI_RELEASE_REPO" --json tagName -q .tagName 2>/dev/null || true)"
           latest=--latest
           if [ -n "$current" ] && [ "$current" != "$TAG" ] && \

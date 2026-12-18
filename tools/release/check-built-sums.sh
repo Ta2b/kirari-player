@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Le job « publier » de release.yml signe les octets qu'il télécharge du dépôt des releases : ils doivent être ceux
-# que les jobs de construction ont produits. Chaque job de plateforme sort le SHA-256 de son archive (sortie de job,
-# jamais relue dans la release) ; ce script les compare à ce qui a été téléchargé, avant toute signature (B51-07).
-# Une archive dont le SHA-256 attendu est vide n'est pas contrôlée si elle manque aussi dans le dossier (macOS,
-# facultative) ; absente d'un côté seulement, c'est une erreur.
+# release.yml's "publier" job signs the bytes it downloads from the releases repository: they must be those
+# the build jobs produced. Each platform job outputs the SHA-256 of its archive (job output, never read back
+# from the release); this script compares them with what was downloaded, before any signature. An archive
+# whose expected SHA-256 is empty is not checked if it is also missing from the folder (macOS, optional);
+# missing on one side only, it is an error.
 #
-#   tools/release/check-built-sums.sh <dossier téléchargé> <nom de l'archive>=<sha256 construit>...
+#   tools/release/check-built-sums.sh <downloaded folder> <archive name>=<built sha256>...
 set -euo pipefail
 
 [ $# -ge 2 ] || { sed -n '2,10p' "$0"; exit 2; }

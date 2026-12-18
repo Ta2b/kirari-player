@@ -37,11 +37,11 @@ class Recette:
     p16: bool = False
     flot_pv: str = "f32"
     tuile: int = 0
-    echelles: dict = field(default_factory=dict)  # entrée de GEMM -> |max| relevé (calibration)
-    releve: dict | None = None  # calibration en cours : on y range les |max|
+    echelles: dict = field(default_factory=dict)  # GEMM input -> recorded |max| (calibration)
+    releve: dict | None = None  # calibration in progress: the |max| values are stored there
     debordements: int = 0  # sommes f16 devenues infinies
-    gemm8_noms: tuple = ()  # gemm8 limité à ces GEMM (qkv, merge, mlp1, mlp2) ; vide : toutes
-    fp8_jeton: bool = False  # échelle d'activation par jeton (et par tranche de 128 de K au-delà de 256)
+    gemm8_noms: tuple = ()  # gemm8 limited to these GEMMs (qkv, merge, mlp1, mlp2); empty: all
+    fp8_jeton: bool = False  # per-token activation scale (and per slice of 128 of K beyond 256)
 
 
 RECETTES = {
@@ -113,8 +113,8 @@ def gemm(x: torch.Tensor, w: torch.Tensor, r: Recette, nom: str, acc16: bool, fp
     if fp8 and r.fp8_jeton:
         return _gemm8_jeton(x, w, r, acc16)
     if fp8:
-        # Échelle d'activation statique (calibration × 1,25 / 448, comme SPAN), poids par canal de sortie ; à
-        # accumulateur f16, les poids rangés à 448 / 16 au plus (kAcc16Headroom de SPAN).
+        # Static activation scale (calibration × 1.25 / 448, like SPAN), per-output-channel weights; with an
+        # f16 accumulator, weights stored at 448 / 16 at most (SPAN's kAcc16Headroom).
         sa = r.echelles.get(nom, float(x.abs().max())) * 1.25 / E4M3_MAX
         plafond = E4M3_MAX / 16 if acc16 else E4M3_MAX
         sw = (w.abs().amax(1).clamp_min(1e-12) / plafond).view(1, -1)
@@ -136,7 +136,7 @@ def conv(x: torch.Tensor, w: torch.Tensor, b: torch.Tensor | None, stride: int, 
         xs, ws = (x.half().float(), w.half().float()) if r.stockage == "fp16" else (x, w)
         y = F.conv2d(xs, ws, None, stride, pad)
     else:
-        cols = F.unfold(x, (kh, kw), padding=pad, stride=stride)  # [N, C·kh·kw, L], C d'abord
+        cols = F.unfold(x, (kh, kw), padding=pad, stride=stride)  # [N, C·kh·kw, L], C first
         cols = cols.view(n, c, kh * kw, -1).permute(0, 3, 2, 1).reshape(n, oh * ow, kh * kw * c)
         wk = w.permute(0, 2, 3, 1).reshape(o, kh * kw * c)
         y = gemm(cols, wk, r, nom, r.conv_acc16, r.conv8).permute(0, 2, 1).reshape(n, o, oh, ow)
@@ -162,7 +162,7 @@ def bloc_residuel(x: torch.Tensor, sd: dict, p: str, stride: int, r: Recette) ->
     if p + "downsample.0.weight" in sd:
         x = stocke(conv(x, sd[p + "downsample.0.weight"], sd[p + "downsample.0.bias"], stride, 0, r, p + "ds"), r)
         x = instance_norm(x, r)
-    # Fin de bloc : un noyau élément par élément (normes, somme, Relu), une écriture FP16.
+    # Block end: an element-wise kernel (norms, sum, Relu), one FP16 write.
     return stocke(F.relu(x + y), r)
 
 
@@ -274,7 +274,7 @@ def couche(src: torch.Tensor, tgt: torch.Tensor, sd: dict, p: str, splits: int, 
         o = torch.roll(defenetres(o, splits, b, h, w), (sh, sw), (1, 2)).reshape(b, h * w, c)
     else:
         o = attention_tuiles(q, k, v, None, r, r.p16)
-    o = stocke(o, r)  # sortie de l'attention, entrée de la fusion (dans le même noyau si la fusion y est)
+    o = stocke(o, r)  # attention output, fusion input (in the same kernel if the fusion is there)
     msg = couche_layernorm(gemm(o, sd[p + "merge.weight"], r, p + "merge", acc, g8), sd[p + "norm1.weight"],
                            sd[p + "norm1.bias"])
     msg = stocke(msg, r)
@@ -293,7 +293,7 @@ def transformeur(f0: torch.Tensor, f1: torch.Tensor, sd: dict, splits: int, r: R
     for i in range(6):
         p = f"transformer.layers.{i}."
         decale = i % 2 == 1
-        # La cible de l'attention croisée est l'autre moitié du lot telle qu'elle entrait dans le bloc.
+        # The cross-attention's target is the other half of the batch as it entered the block.
         a1 = torch.cat(a0.chunk(2, 0)[::-1], 0)
         a0 = couche(a0, a0, sd, p + "self_attn.", splits, decale, h, w, masque, r, ffn=False)
         a0 = couche(a0, a1, sd, p + "cross_attn_ffn.", splits, decale, h, w, masque, r, ffn=True)
@@ -401,13 +401,13 @@ def gmflow(img0: torch.Tensor, img1: torch.Tensor, sd: dict, r: Recette) -> torc
     x = stocke((torch.cat([img0, img1], 0) - MOYENNE) / ECART, r)
     grossier, fin = squelette(x, sd, r)
     b = img0.shape[0]
-    # Échelle 1/8 : fenêtres 2 × 2, appariement global, propagation globale.
+    # Scale 1/8: 2 × 2 windows, global matching, global propagation.
     f0, f1 = grossier[:b], grossier[b:]
     f0, f1 = ajoute_position(f0, 2, r), ajoute_position(f1, 2, r)
     f0, f1 = transformeur(f0, f1, sd, 2, r)
     flot = appariement_global(f0, f1, r)
     flot = propagation(torch.cat([f0, f1], 0), flot, sd, -1, r)
-    # Échelle 1/4 : les deux sens en lot, f1 déformé par le flot ×2, fenêtres 8 × 8, appariement local r = 4.
+    # Scale 1/4: both directions in a batch, f1 warped by the ×2 flow, 8 × 8 windows, local matching r = 4.
     f0, f1 = torch.cat([fin[:b], fin[b:]], 0), torch.cat([fin[b:], fin[:b]], 0)
     flot = F.interpolate(flot, scale_factor=2, mode="bilinear", align_corners=True) * 2
     f1 = deforme(f1, flot, r)

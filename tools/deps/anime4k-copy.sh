@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# La copie partielle d'Anime4K (third_party/anime4k, PROVENANCE.md) : la vérifier, ou la refaire.
+# The partial copy of Anime4K (third_party/anime4k, PROVENANCE.md): check it, or redo it.
 #
-#   tools/deps/anime4k-copy.sh --check      chaque fichier a la somme de FILES.sha256, et rien de plus (sans réseau)
-#   tools/deps/anime4k-copy.sh --upstream   chaque fichier est celui de l'amont au commit de PROVENANCE.md
-#   tools/deps/anime4k-copy.sh <commit>     recopie les mêmes fichiers depuis ce commit et réécrit FILES.sha256
-#                                           (PROVENANCE.md et THIRD_PARTY_NOTICES.md restent à mettre à jour à la main)
+#   tools/deps/anime4k-copy.sh --check      each file has the sum of FILES.sha256, and nothing more (offline)
+#   tools/deps/anime4k-copy.sh --upstream   each file is upstream's at the commit of PROVENANCE.md
+#   tools/deps/anime4k-copy.sh <commit>     copies the same files again from this commit and rewrites FILES.sha256
+#                                           (PROVENANCE.md and THIRD_PARTY_NOTICES.md are left to update by hand)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DIR="$ROOT/third_party/anime4k"

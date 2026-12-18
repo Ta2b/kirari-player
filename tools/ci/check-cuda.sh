@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
-# Compile la partie CUDA sans GPU, comme la tâche `cuda` de ci.yml : toutes les cibles (noyaux .cu, noyaux natifs
-# du SPAN, module CUDA, leurs tests) et les architectures que la CI livre (sm_75 à sm_120), pas la seule
-# carte locale. La CI ne peut pas les lancer faute de GPU NVIDIA. Ce script sert en local, avant une poussée qui
-# touche src/gpu/nvidia, src/kernels ou les contrats du backend, là où le kit CUDA est installé ; il
-# n'est vert que si la CI le sera. Sous Windows (windows-rtx), les architectures du préréglage restent celles de
-# CMakeLists.txt : seule la liste de CI de Linux est passée.
-# Usage : tools/ci/check-cuda.sh [préréglage] [architectures]
-#         (linux-prefix-cuda par défaut ; windows-rtx sur le PC ; 89-real pour aller vite avec la seule carte locale)
+# Compiles the CUDA part without a GPU, like ci.yml's `cuda` job: all targets (.cu kernels, SPAN's native
+# kernels, CUDA module, their tests) and the architectures CI ships (sm_75 to sm_120), not only the local
+# card. CI cannot run them for lack of an NVIDIA GPU. This script is for local use, before a push that touches
+# src/gpu/nvidia, src/kernels or the backend contracts, where the CUDA toolkit is installed; it is only green
+# if CI will be. On Windows (windows-rtx), the preset's architectures stay those of CMakeLists.txt: only
+# Linux's CI list is passed. Usage: tools/ci/check-cuda.sh [preset] [architectures]
+#         (linux-prefix-cuda by default; windows-rtx on the PC; 89-real to go fast with the local card only)
 set -euo pipefail
 
 preset=${1:-linux-prefix-cuda}
 archs=${2:-75-real;86-real;89-real;120-real;120-virtual}
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-# Les outils du poste de développement (cmake, ninja dans ~/kirari-tools), là où tools/deps les installe : pris s'ils
-# existent, sans rien changer ailleurs.
+# The development machine's tools (cmake, ninja in ~/kirari-tools), where tools/deps installs them: taken if
+# they exist, without changing anything elsewhere.
 for dir in "$HOME/kirari-tools/bin" "$HOME/kirari-tools/venv/bin"; do
   [[ -d "$dir" ]] && PATH="$dir:$PATH"
 done
@@ -24,7 +23,7 @@ command -v nvcc >/dev/null || [[ -n "${CUDACXX:-}" ]] || { echo "nvcc absent : k
 arch=()
 [[ "$preset" == windows-* ]] || arch=("-DKIRARI_CUDA_ARCHITECTURES=$archs")
 cmake --preset "$preset" "${arch[@]}" >/dev/null
-# Construction seule : les tests du backend demandent un GPU NVIDIA pour tourner. Sans --target : tout ce que la
-# tâche `cuda` de la CI construit (noyaux natifs du SPAN et leurs tests compris).
+# Build only: the backend tests need an NVIDIA GPU to run. Without --target: everything CI's `cuda` job builds
+# (SPAN's native kernels and their tests included).
 cmake --build --preset "$preset"
 echo "CUDA : tout compilé ($preset, architectures ${arch[*]:-du préréglage})"

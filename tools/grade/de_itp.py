@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
-from hdr import linear_to_pq, pq_to_linear, read_ppm16  # noqa: E402,F401  (check_hdr.py les reprend d'ici)
+from hdr import linear_to_pq, pq_to_linear, read_ppm16  # noqa: E402,F401  (check_hdr.py takes them from here)
 
 
 RGB_TO_LMS = np.array([[1688, 2146, 262], [683, 2951, 462], [99, 309, 3688]]) / 4096.0

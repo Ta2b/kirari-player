@@ -16,7 +16,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${kirari_boundary
 # Written into a header that only gpu/backend.h reads, rewritten only when it changes: set as a definition on
 # kirari::gpu, it changed the command line of the 543 units that link it, at every edit of the boundary.
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/gpu/boundary_hash.h"
-     CONTENT "// Écrit par src/gpu/CMakeLists.txt : l'empreinte de la frontière (cmake/BoundaryHash.cmake).\n#pragma once\n#define KIRARI_BOUNDARY_HASH 0x${kirari_boundary}ULL\n")
+     CONTENT "// Written by src/gpu/CMakeLists.txt: the boundary fingerprint (cmake/BoundaryHash.cmake).\n#pragma once\n#define KIRARI_BOUNDARY_HASH 0x${kirari_boundary}ULL\n")
 target_include_directories(kirari_gpu INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # Vulkan compute base (vk_compute), under vulkan/compute.

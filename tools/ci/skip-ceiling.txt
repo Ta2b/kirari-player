@@ -1,47 +1,49 @@
-# Plafond des tests sautés par tâche de ci.yml (check-skips.sh, P2.39). Sous lavapipe, sans carte NVIDIA ni
-# modèles : NVDEC (5), Vulkan Video (1), découpe des modèles du catalogue (3), runtimes du fabricant (1).
-# L'interop de mémoire exportée (2) est retirée (C14, A45-10). Novembre 2026 : GMFSS et GMFlow natifs, sans les
-# graphes exportés de GMFSS union (3 : la fusion, #902 ; la paire, #923 ; le squelette de GMFlow, #930, qui lit
-# aussi l'attention et le MLP de GMFlow natif dans la paire), d'où 13. Décembre 2026 : GMFSS sous Vulkan, la paire et
-# la fusion abaissées sans refus (2, net_gmfss_test.cpp, sans les mêmes graphes) ; les runtimes du fabricant ne
-# sautent plus (1) : 14. Puis les trois variantes à matrices coopératives (c64_wino, coopmat par tuiles,
-# coopmat_m8), que lavapipe n'a pas : elles passaient en WARN puis return, sans rien exécuter ; elles se disent
-# sautées : 17. Puis les tuiles en produits float16 par paires (net_conv_tiled_test.cpp, b962a08), qui demandent
-# VK_VALVE_shader_mixed_float_dot_product, que lavapipe n'a pas : 18. Puis quatre cas à matrices coopératives
-# du travail Vulkan sur NVIDIA (tuiles à halo de pas 2, queue par phases de RIFE, tête et queue du bloc 2 de
-# DistilDRBA par matrices), que lavapipe n'a pas, et la découpe de l'encodeur de TemporalFix sur le vrai modèle
-# s2, absent sans modèles (onnx_cache_test.cpp) : 23 (lancement 49485950608). Le relever demande une raison.
+# Ceiling of skipped tests per ci.yml job (check-skips.sh). Under lavapipe, without an NVIDIA card or models:
+# NVDEC (5), Vulkan Video (1), splitting of the catalogue models (3), vendor runtimes (1). The exported memory
+# interop (2) is removed. Native GMFSS and GMFlow, without the exported graphs of GMFSS union (3: the fusion,
+# #902; the pair, #923; the GMFlow skeleton, #930, which also reads native GMFlow's attention and MLP in the
+# pair), hence 13. GMFSS under Vulkan, the pair and the fusion lowered without refusal (2, net_gmfss_test.cpp,
+# without the same graphs); the vendor runtimes no longer skip (1): 14. Then the three variants with
+# cooperative matrices (c64_wino, tiled coopmat, coopmat_m8), which lavapipe lacks: they went WARN then
+# return, executing nothing; they now report as skipped: 17. Then the tiles with paired float16 products
+# (net_conv_tiled_test.cpp, b962a08), which require VK_VALVE_shader_mixed_float_dot_product, which lavapipe
+# lacks: 18. Then four cooperative-matrix cases of the Vulkan work on NVIDIA (stride-2 halo tiles, RIFE's
+# phased tail, head and tail of DistilDRBA's block 2 by matrices), which lavapipe lacks, and the split of
+# TemporalFix's encoder on the real s2 model, absent without models (onnx_cache_test.cpp): 23 (run
+# 49485950608). Raising it requires a reason.
 lavapipe 23
 asan-ubsan 23
 tsan 23
 tsan-pr 0
-# Le rejeu du corpus de fuzz sous ASan, sur chaque pull request : aucun saut.
+# The replay of the fuzz corpus under ASan, on each pull request: no skip.
 asan-fuzz 0
-# Windows (MSVC) : le runner n'a ni GPU ni Vulkan logiciel (C14, compte du premier passage) : rendu (34, dont les curseurs de la pile, la pile fixe et l'écart des éclats, C06, et les éclats sous un blanc des surfaces abaissé, B41-01 ;
-# Anime4K sur l'image, 3 ; saturation en Oklab et peau des visages du grade, 2, joués sous lavapipe),
-# médias
-# (NVDEC 5, Vulkan Video et appareils Vulkan 4), polices de libass sans police système (3), découpe des modèles du
-# catalogue (3), veilleur d'écriture de l'anneau (1). Novembre 2026 : look en table (3, #803) et grade avant le warp
-# (1, #804), rendus GPU joués sous lavapipe ; plafond au compte du passage sur b5ac0da0 (50), plus la découpe de
-# TemporalFix fusionné (#862) sans les modèles du lecteur (51), plus GMFSS et GMFlow natifs sans les graphes exportés
-# de GMFSS union (3, comme sous lavapipe : 54), plus les éclats sur les seuls effets (grade_gpu_effects_test, 2
-# cas de #914 et 2 de #943, rendus GPU joués sous lavapipe : 58), plus la passe du masque image après image (2 cas,
-# la vue sous la pile du lecteur et les chemins de mise à l'échelle, joués sous lavapipe : 60), plus les lueurs
-# vues dans l'image (1 cas, joué sous lavapipe : 61). Décembre 2026 : le suivi des émetteurs et l'écran hors
-# bornes borné une fois (2 cas, rendus GPU joués sous lavapipe : 62), plus le bloc fixe à mi-porte du suivi des
-# émetteurs et le lissage de zone à la cadence vidéo (2 cas, rendus GPU joués sous lavapipe), la paire GMFSS
-# exportée sans les graphes (1 cas, qui échouait au lieu de sauter), moins un cas retiré : 64 ; plus les essais de
-# détection des éclats (grade_gpu_trials_test, 3 cas, rendus GPU joués sous lavapipe : 67).
+# Windows (MSVC): the runner has neither a GPU nor software Vulkan (count of the first pass): rendering (34,
+# including the stack sliders, the fixed stack and the highlight gap, and the highlights under a lowered
+# surface white; Anime4K on the image, 3; Oklab saturation and the grade's skin tones, 2, played under
+# lavapipe), media (NVDEC 5, Vulkan Video and Vulkan devices 4), libass fonts without a system font (3),
+# splitting of the catalogue models (3), the ring's write watcher (1). Then: table look (3, #803) and grade
+# before the warp (1, #804), GPU renders played under lavapipe; ceiling at the count of the pass on b5ac0da0
+# (50), plus the split of fused TemporalFix (#862) without the player's models (51), plus native GMFSS and
+# GMFlow without the exported graphs of GMFSS union (3, as under lavapipe: 54), plus highlights on effects
+# only (grade_gpu_effects_test, 2 cases from #914 and 2 from #943, GPU renders played under lavapipe: 58),
+# plus the frame-by-frame mask pass (2 cases, the view under the player's stack and the scaling paths, played
+# under lavapipe: 60), plus glows seen in the image (1 case, played under lavapipe: 61). Then: emitter
+# tracking and the out-of-bounds screen bounded once (2 cases, GPU renders played under lavapipe: 62), plus
+# the fixed mid-gate block of emitter tracking and zone smoothing at the video cadence (2 cases, GPU renders
+# played under lavapipe), the exported GMFSS pair without the graphs (1 case, which failed instead of
+# skipping), minus one removed case: 64; plus the highlight detection trials (grade_gpu_trials_test, 3 cases,
+# GPU renders played under lavapipe: 67).
 windows 67
-# Tâches sans GPU ni Vulkan logiciel (cœur seul) : aucun test sauté (B28-12).
+# Jobs without a GPU or software Vulkan (core only): no skipped test.
 core-gcc-13 0
 core-clang-20 0
 core-asan-ubsan 0
 core-tsan 0
 arch 0
-# Le lecteur entier sous le GCC d'Arch, lavapipe : comme la tâche lavapipe.
+# The whole player under Arch's GCC, lavapipe: like the lavapipe job.
 arch-player 23
-# La version livrée (Release, LTO) sous lavapipe, dans release-linux.yml : comme la tâche lavapipe (les 14 de
-# décembre, oubliés ici jusqu'au paquet de contrôle sans étiquette, les trois matrices coopératives et les produits
-# float16 par paires, puis les cinq de décembre ci-dessus). asan-ubsan, tsan et arch-player aussi : ils lancent le même lecteur entier sous lavapipe.
+# The shipped version (Release, LTO) under lavapipe, in release-linux.yml: like the lavapipe job (the count of
+# 14, forgotten here until the untagged check package, the three cooperative matrices and the paired float16
+# products, then the five above). asan-ubsan, tsan and arch-player too: they run the same whole player under
+# lavapipe.
 linux-release 23

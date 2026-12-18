@@ -1,6 +1,6 @@
-# Essaie windows/cuda-imports.ps1 sans réseau ni GPU, sur un module fabriqué (C28-12) : la règle « aucun fichier de
-# NVIDIA dans nos archives » est essayée pour le module CUDA livré dans l'archive Windows. dumpbin est doublé ; chaque
-# cas refusé doit l'être pour sa raison, pas parce que le script plante.
+# Tries windows/cuda-imports.ps1 without network or GPU, on a fabricated module: the rule "no NVIDIA file in
+# our archives" is tried for the CUDA module shipped in the Windows archive. dumpbin is stubbed; each refused
+# case must be refused for its reason, not because the script crashes.
 #
 #   pwsh tools/release/test-windows-scripts.ps1
 $ErrorActionPreference = "Stop"
@@ -11,7 +11,7 @@ $system = Join-Path $work "system"
 $stage = Join-Path $work "kirari"
 New-Item -ItemType Directory -Path $fake, "$system/System32", $stage | Out-Null
 $fail = $false
-# Le dumpbin doublé rend les importations de FIXTURE_IMPORTS (séparées par des virgules), comme /dependents.
+# The stubbed dumpbin returns the imports of FIXTURE_IMPORTS (comma-separated), like /dependents.
 Set-Content (Join-Path $fake "dumpbin.ps1") @(
   '$global:LASTEXITCODE = 0',
   'foreach ($name in ($env:FIXTURE_IMPORTS -split ",")) { if ($name) { "    $name" } }')
@@ -20,7 +20,7 @@ Set-Content "$stage/spdlog.dll" "vcpkg"
 $module = Join-Path $stage "kirari_backend_cuda.dll"
 Set-Content $module "module"
 
-# $Want : 0 attendu réussi, 1 attendu refusé avec $Message dans la sortie.
+# $Want: 0 expected to pass, 1 expected to be refused with $Message in the output.
 function Expect([int]$Want, [string]$What, [string]$Message, [string]$Imports) {
   $oldPath = $env:PATH
   $oldSystem = $env:SystemRoot
@@ -51,7 +51,7 @@ try {
 } finally {
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
-# Le dernier cas attendu refusé laisse $LASTEXITCODE à 1 : sans « exit 0 », pwsh -command rendrait ce code
-# et l'étape échouerait alors que tous les cas sont passés.
+# The last case expected to be refused leaves $LASTEXITCODE at 1: without "exit 0", pwsh -command would return
+# that code and the step would fail even though all cases passed.
 if ($fail) { exit 1 }
 exit 0

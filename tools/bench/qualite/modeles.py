@@ -13,7 +13,7 @@ import time
 
 import numpy as np
 
-ALIGN = 64  # kRifeAlign ; 128 pour un export de DistilDRBA à l'échelle 0,5 (« _s05 »)
+ALIGN = 64  # kRifeAlign; 128 for a DistilDRBA export at scale 0.5 ("_s05")
 
 
 def _session(model, provider):
@@ -60,7 +60,7 @@ class Network:
     def __init__(self, path, reference=False, provider="cpu"):
         self.name = os.path.basename(path)
         if reference:
-            import fp32  # ici seulement : span_flicker.py ouvre un réseau sans le paquet onnx
+            import fp32  # here only: span_flicker.py opens a network without the onnx package
 
             self.sess = _session(fp32.promoted_bytes(path), provider)
         else:
