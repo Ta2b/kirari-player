@@ -17,7 +17,7 @@ constexpr int kInputPairs = kInput / 2;
 constexpr int kFeaturePairs = kFeatures / 2;
 static_assert(kSubpixels == 16);
 
-// L'arrondi du flot pour les convolutions du masque se fait ici. Le flot à agrandir garde sa copie FP32.
+// The flow's rounding for the mask convolutions happens here. The flow to enlarge keeps its FP32 copy.
 __global__ void input_kernel(Grid grid, const __half2* features, const float* flow, __half2* out) {
   const int thread = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int cell = thread / kInputPairs;
@@ -33,8 +33,8 @@ __global__ void input_kernel(Grid grid, const __half2* features, const float* fl
   out[at * kInputPairs + c] = value;
 }
 
-// Un demi-warp par cellule du flot, un fil par sous-pixel. Le demi-warp lit les neuf vecteurs une fois
-// (un voisin sur chacun des neuf premiers fils) et les distribue à ses 16 sorties.
+// A half-warp per flow cell, one thread per sub-pixel. The half-warp reads the nine vectors once (one
+// neighbour on each of the first nine threads) and distributes them to its 16 outputs.
 __global__ void __launch_bounds__(kThreads)
     expand_kernel(Grid grid, const __half* mask, const float* flow, float* out) {
   const int thread = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
@@ -45,7 +45,7 @@ __global__ void __launch_bounds__(kThreads)
   const int at = side * grid.pixels() + cell;
   const __half* logits = mask + static_cast<std::size_t>(at) * kChannels;
   const float* side_flow = flow + 2 * side * grid.pixels();
-  // kThreads et la taille traitée sont multiples de 16 : tous les fils nommés participent.
+  // kThreads and the processed size are multiples of 16: all the named threads take part.
   const unsigned group = 0xffffU << (static_cast<unsigned>(threadIdx.x) & 16U);
   float neighbor_x = 0.F, neighbor_y = 0.F;
   if (sub < kNeighbors) {

@@ -1,6 +1,6 @@
-// La paire de GMFSS dans le backend CUDA (onnx/gmfss_pair_split.h, docs/engines.md) : « construire » un
-// manifeste « .gmfsspair » rend un artefact sans rien construire ; « charger » relit GMFlow, le FeatureNet et
-// le MetricNet de la paire entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
+// GMFSS's pair in the CUDA backend (onnx/gmfss_pair_split.h, docs/engines.md): "building" a ".gmfsspair"
+// manifest returns an artifact without building anything; "loading" reads GMFlow, the FeatureNet and the
+// MetricNet of the whole pair it names back into our kernels. A refusal here sends GMFSS to Vulkan.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -30,7 +30,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_gmfss_pair(const ModelSpec& 
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
-  // L'étage demande la forme de frames : les deux images au double de la fusion.
+  // The stage asks for the shape of frames: the two images at twice the fusion's size.
   const Shape expected{.dims = {1, 6, 2 * std::int64_t{h}, 2 * std::int64_t{w}}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected))
     return refuse(RefusalCode::ShapeInvalid,

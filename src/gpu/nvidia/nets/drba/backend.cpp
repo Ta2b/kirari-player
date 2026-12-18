@@ -1,7 +1,7 @@
-// DistilDRBA fusionné dans le backend CUDA (kernels/spec/drba_fused.h) : « construire » un manifeste
-// « .drbafused » rend un artefact sans rien construire ; « charger » relit les poids des quatre morceaux
-// qu'il nomme dans nos noyaux. Un refus ici fait passer la chaîne sur Vulkan (chain_setup.cpp) : l'ONNX
-// d'origine n'est jamais touché.
+// Fused DistilDRBA in the CUDA backend (kernels/spec/drba_fused.h): "building" a ".drbafused" manifest
+// returns an artifact without building anything; "loading" reads the weights of the four pieces it names back
+// into our kernels. A refusal here sends the chain to Vulkan (chain_setup.cpp): the original ONNX is never
+// touched.
 #include "gpu/nvidia/backend.h"
 
 #include <algorithm>
@@ -32,8 +32,8 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
     const auto path = artifact.parent_path() / core::path_from_utf8(manifest->pieces[i]);
     auto bytes = onnx::read_onnx_bytes(path);
     if (!bytes) return std::unexpected(std::move(bytes.error()));
-    // La structure de chaque morceau (couches, canaux d'entrée et de sortie) suffit : une empreinte des
-    // octets cassait dès que la découpe réécrivait le même graphe autrement (mise à jour d'onnx).
+    // The structure of each piece (layers, input and output channels) is enough: a fingerprint of the bytes
+    // broke as soon as the split rewrote the same graph differently (an onnx update).
     auto layers = onnx::rife_native_layers(*bytes);
     if (!layers || !onnx::rife_native_check(*layers, input[i], output[i]))
       return refuse(RefusalCode::GraphInvalid,
@@ -100,13 +100,13 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(con
 std::expected<void, Refusal> CudaBackend::enqueue_drba_fused(DrbaFusedEngine& engine,
                                                              std::span<const Tensor> inputs,
                                                              std::span<Tensor> outputs) {
-  // Un refus avant la chaîne ne laisse pas l'annonce de cet appel au suivant (C03-05) : la paire suivante
-  // réécrit les mêmes tampons pair01 et pair12.
+  // A refusal before the chain does not leave this call's announcement to the next one: the next pair
+  // rewrites the same pair01 and pair12 buffers.
   if (auto ok = bind(); !ok) {
     engine.drop_hint();
     return ok;
   }
-  // La chaîne lit les entrées, écrit la sortie, la zone d'activation et son propre contexte.
+  // The chain reads the inputs, writes the output, the activation zone and its own context.
   const std::shared_ptr<SharedActivations>& zone = arena();
   if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) {
     engine.drop_hint();
@@ -116,16 +116,16 @@ std::expected<void, Refusal> CudaBackend::enqueue_drba_fused(DrbaFusedEngine& en
   GpuTiming& timing = stage_named("moteur DistilDRBA fusionné {}×{}", shape.dims[3], shape.dims[2]);
   role(Role::Interpolation).begin(stream_);
   timing.begin(stream_);
-  // Sur pair01, tous les consommateurs du temps peuvent lire le scalaire posé par rife_time.
-  // Une entrée ordinaire garde son plan dense. Une autre chaîne qui lirait l'entrée ferait reposer le
-  // plan entier (restore_rife_times), ce qui retire également la marque.
+  // On pair01, all the consumers of the time can read the scalar set by rife_time. An ordinary input keeps
+  // its dense plane. Another chain that read the input would set the whole plane again (restore_rife_times),
+  // which also removes the mark.
   const bool scalar_time =
       !inputs.empty() && std::ranges::find(stale_times_, inputs[0].handle + inputs[0].offset,
                                            &StaleTime::key) != stale_times_.end();
   auto queued = engine.enqueue(stream_, zone, inputs, outputs, scalar_time);
   if (queued) {
     note_rife_reader(inputs[0], true);
-    note_rife_reader(inputs[1], true);  // l'entrée 12 ne fournit que des plans RGB au moteur
+    note_rife_reader(inputs[1], true);  // input 12 only supplies RGB planes to the engine
   }
   timing.end(stream_);
   role(Role::Interpolation).end(stream_);

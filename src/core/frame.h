@@ -16,7 +16,7 @@
 
 namespace kirari {
 
-// --- Horodatage ---
+// --- Timestamp ---
 
 // Unknown timestamp, wherever a pts fits in a std::int64_t (DecodedFrame, ring, packets). media translates
 // FFmpeg's AV_NOPTS_VALUE into kNoPts; a module that prefers std::optional (core/cadence) goes through
@@ -55,7 +55,7 @@ enum class ChromaSiting : std::uint8_t { Left, Center, TopLeft };
 
 // HDR10 metadata: mastering display (SMPTE ST 2086) and light levels.
 struct HdrMetadata {
-  std::array<float, 6> primaries_xy{};  // R, G, B en (x, y)
+  std::array<float, 6> primaries_xy{};  // R, G, B as (x, y)
   std::array<float, 2> white_xy{};
   float max_luminance = 0.0F;  // nits
   float min_luminance = 0.0F;  // nits

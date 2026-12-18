@@ -20,7 +20,7 @@ constexpr VkAccessFlags kReadsAndWrites = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_
 
 }  // namespace
 
-// --- Enregistrements ---
+// --- Recordings ---
 
 Recording::~Recording() {
   // End of life: this is not a wait of the stream (host_waits does not count it). A stuck GPU keeps the pool,
@@ -228,7 +228,7 @@ std::expected<BufferView, Refusal> Recorder::parameter(std::uint32_t value) {
   return view;
 }
 
-// --- Commandes ---
+// --- Commands ---
 
 Done Recorder::dispatch(const Pipeline& pipeline, std::span<const BufferView> buffers,
                         std::span<const VkImageView> images, std::span<const std::byte> push,

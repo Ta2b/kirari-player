@@ -145,7 +145,7 @@ TEST_CASE("cadence : aucune dérive sur une longue séquence, contre le calcul e
         const Ratio expected_t = r == 0 ? Ratio{factor.num, factor.num} : Ratio{r, factor.num};
         const std::int64_t left = r == 0 ? whole - 1 : whole;
         const bool same_pair = j == 0 || step.left == SourceId{static_cast<std::uint32_t>(left)};
-        // |pts - (pts_k + Δ·r/num)| <= 1/2, en entiers.
+        // |pts - (pts_k + Δ·r/num)| <= 1/2, in integers.
         const std::int64_t base = ntsc_pts(whole);
         const std::int64_t delta = ntsc_pts(whole + 1) - base;
         const std::int64_t error = *instant.pts_us * factor.num - (base * factor.num + delta * r);

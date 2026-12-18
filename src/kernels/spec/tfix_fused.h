@@ -37,7 +37,7 @@ inline constexpr int kTfixX0 = 15;
 inline constexpr int kTfixX = 26;
 inline constexpr int kTfixY = 11;
 inline constexpr int kTfixConf = 25;
-inline constexpr int kTfixLevels = 3;  // niveaux 8, 4, 2
+inline constexpr int kTfixLevels = 3;  // levels 8, 4, 2
 
 // The image of each support in the window, and its time (FP16 values of the graph, onnx::Expand_182).
 inline constexpr std::array<int, kTfixSupports> kTfixSupportFrame{0, 1, 2, 4, 5, 6};
@@ -82,14 +82,14 @@ constexpr bool tfix_size_valid(int height, int width) {
 }
 
 constexpr std::size_t tfix_align(std::size_t elements) {
-  return (elements + 127U) / 128U * 128U;  // 256 octets en FP16
+  return (elements + 127U) / 128U * 128U;  // 256 bytes in FP16
 }
 
 // What the fused encoder writes for each image in its kept buffer (temporal_window, "features"): at half
 // size, the 2 × 2 averaged image (the network reads it); its features; its three pyramid levels (7 channels
 // each). Offsets in FP16 elements from the start of the buffer.
 struct TfixPacked {
-  std::size_t image = 0;  // demi-taille seulement
+  std::size_t image = 0;  // half size only
   std::size_t traits = 0;
   std::array<std::size_t, kTfixLevels> pyramid{};
   std::size_t elements = 0;

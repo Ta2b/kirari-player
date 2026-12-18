@@ -61,8 +61,7 @@ std::unique_ptr<GmflowTransformerNet> GmflowTransformerNet::create(const onnx::G
                                                                    bool fast) {
   const std::uint64_t batch = scale == 0 ? 2 : 4;
   const auto area = static_cast<std::uint64_t>(height) * static_cast<std::uint64_t>(width);
-  // La longueur d'une fenêtre est un int, les jetons du MLP sont des long et
-  // ses lancements les arrondissent.
+  // A window's length is an int, the MLP's tokens are longs and its launches round them.
   const auto max_tokens = std::min<std::uint64_t>(
       std::numeric_limits<long>::max() - 128, std::numeric_limits<std::size_t>::max() / (3 * kBytesPerToken));
   if (scale < 0 || scale > 1 || height < 1 || width < 1 || area > std::numeric_limits<int>::max() ||
@@ -97,8 +96,7 @@ cudaError_t GmflowTransformerNet::run(cudaStream_t stream, const void* in, void*
       return e;
     if (const auto e = attention_->run_layer(stream, 2 * block + 1, self, current, message); e != cudaSuccess)
       return e;
-    // out peut porter l'entrée du bloc : les deux couches d'attention ont fini
-    // de la lire sur ce flux.
+    // out may carry the block's input: the two attention layers have finished reading it on this stream.
     if (const auto e = mlp_->run(stream, block, self, message, out, tokens_); e != cudaSuccess) return e;
     current = out;
   }

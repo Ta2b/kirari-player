@@ -1,8 +1,7 @@
-// Le RIFE natif (nets/rife/net.h) : les couches de chaque morceau planifiées une fois, leur forme
-// (nets/rife/plan.h) choisie au chargement au chronomètre, puis un lancement par couche. Les activations
-// entre deux couches alternent entre deux tampons de la zone de travail ; l'entrée d'un ResConv reste donc
-// lisible pour son addition résiduelle. Une couche à K découpé range ses sommes partielles dans un troisième
-// tampon, après les deux.
+// The native RIFE (nets/rife/net.h): the layers of each piece planned once, their shape (nets/rife/plan.h)
+// chosen at load time by timing, then one launch per layer. The activations between two layers alternate
+// between two buffers of the work zone; a ResConv's input therefore stays readable for its residual addition.
+// A split-K layer stores its partial sums in a third buffer, after the two.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -34,16 +33,16 @@ constexpr int pad8(int c) {
   return (c + 7) / 8 * 8;
 }
 
-// Où un morceau lit et ce qu'il doit écrire : entrée ih × iw à in_ld canaux par pixel (0 : l'image en plans),
-// sortie attendue out_h × out_w (celle de la transposée) ; glue_scales : pour le dernier bloc en pleine
-// résolution, les échelles des blocs d'avant, dont la colle peut se refaire à la volée (vide sinon).
+// Where a piece reads and what it must write: input ih × iw with in_ld channels per pixel (0: the image in
+// planes), expected output out_h × out_w (that of the transpose); glue_scales: for the last block at full
+// resolution, the scales of the blocks before it, whose glue can be redone on the fly (empty otherwise).
 struct Entry {
   int ih = 0, iw = 0, in_ld = 0, out_h = 0, out_w = 0;
   bool encoder = false;
-  bool finish = false;  // le dernier bloc : sa dernière couche peut faire la fin (finish_layer)
+  bool finish = false;  // the last block: its last layer can do the end (finish_layer)
   std::vector<int> glue_scales;
   int glue_reduce = 1;
-  bool phase_output = false;  // l'encodeur dont la transposée garde ses canaux par pixel (DistilDRBA : 16)
+  bool phase_output = false;  // the encoder whose transpose keeps its channels per pixel (DistilDRBA: 16)
 };
 
 class Net final : public RifeNativeNet {
@@ -66,7 +65,7 @@ class Net final : public RifeNativeNet {
     sms_ = std::max(sms_, 1);
   }
 
-  // L'entrée, le genre et la taille de sortie de la couche i d'un morceau qui commence en at.
+  // The input, kind and output size of layer i of a piece that starts at at.
   static bool layer_shape(const RifeNativeConv& conv, std::size_t i, const Entry& at, Layer& layer,
                           std::string& error) {
     const bool image = at.encoder && i == 0 && at.in_ld == 0;
@@ -77,7 +76,7 @@ class Net final : public RifeNativeNet {
               std::to_string(at.in_ld);
       return false;
     }
-    // Le noyau de l'image échantillonne au pas 2 : une première couche d'un autre pas sortirait fausse.
+    // The image kernel samples at stride 2: a first layer with another stride would come out wrong.
     if (image && (conv.cin != 3 || conv.stride != 2 || conv.transposed)) {
       error = "première couche de l'encodeur : convolution de pas 2 sur 3 canaux attendue";
       return false;
@@ -96,7 +95,7 @@ class Net final : public RifeNativeNet {
     return true;
   }
 
-  // Les couches d'un morceau, chacune réglée au banc ou reprise de tuned.
+  // The layers of a piece, each tuned on the bench or taken over from tuned.
   bool plan(const RifeNativePiece& piece, Entry at, rn::Bench* bench, std::vector<RifeNativeTuned>& tuned,
             std::string& error) {
     const int index = static_cast<int>(pieces_.size());
@@ -207,7 +206,7 @@ class Net final : public RifeNativeNet {
   }
 
  private:
-  // Biais et pente envoyés, poids en FP16 ; les dimensions de la sortie.
+  // Bias and slope uploaded, weights in FP16; the output's dimensions.
   bool build(const RifeNativeConv& conv, Layer& layer, bool last, rn::Dense& dense, std::string& error) {
     if (layer.kind == Kind::kPlanes4 && conv.cout != 4) {
       error = "transposée de l'encodeur : 4 canaux attendus";
@@ -255,24 +254,24 @@ class Net final : public RifeNativeNet {
     return nullptr;
   }
 
-  // La première couche d'un bloc dont l'entrée se calcule à la volée (scales : les échelles des blocs
-  // d'avant, vide sinon ; reduce : celle du bloc, 1 ou 2) : son noyau, s'il en est un pour ses sommes et ses
-  // canaux (X de 28 canaux, 32 rangés ; une convolution de pas 2 sans résiduel, toute en une tuile), et ses
-  // poids rangés pour lui.
+  // The first layer of a block whose input is computed on the fly (scales: the scales of the blocks before
+  // it, empty otherwise; reduce: the block's own, 1 or 2): its kernel, if there is one for its sums and its
+  // channels (X of 28 channels, 32 stored; a stride-2 convolution without residual, all in one tile), and its
+  // weights packed for it.
   bool glue_layer(Layer& layer, const rn::Dense& dense, const std::vector<int>& scales, int reduce,
                   std::string& error) const {
     if (scales.empty() || layer.kind != Kind::kHalf || layer.cin != 32 || layer.residual) return true;
-    // Le noyau est dimensionné pour des sources plus grossières que X d'un facteur 2 au moins (au plus 15 Ko
-    // de relèvement en pleine résolution, 10 Ko à moitié) : un découpage qui en aurait une plus fine garde la
-    // colle à part. La borne de 48 Ko sur toute sa mémoire partagée (tuile et relèvement), que ces échelles
-    // tiennent déjà, n'est qu'une garde : le lancement ne demande pas plus que la part par défaut.
+    // The kernel is sized for sources coarser than X by a factor of at least 2 (at most 15 KB of gathering at
+    // full resolution, 10 KB at half): a split that had a finer one keeps the glue apart. The 48 KB bound on
+    // all its shared memory (tile and gathering), which these scales already meet, is only a guard: the
+    // launch does not ask for more than the default carveout.
     if (std::ranges::any_of(scales, [reduce](int d) { return d < 2 * reduce; }) ||
         rn::glue_smem(scales, reduce) > 48 * 1024)
       return true;
     const int flows = static_cast<int>(scales.size());
     layer.glue = rn::pick_glue(layer.sums, flows, reduce, layer.cout);
     if (layer.glue == nullptr) return true;
-    // À demi-résolution, deux sorties voisines utilisent les mêmes quatre texels de chaque flot.
+    // At half resolution, two neighbouring outputs use the same four texels of each flow.
     if (reduce == 2) {
       if (const auto reuse = d2_glue(layer, scales)) layer.glue = reuse;
     }
@@ -297,17 +296,17 @@ class Net final : public RifeNativeNet {
     return upload_weights(layer.glue_w, dense, layer.cout, error);
   }
 
-  // Les noyaux d'une première ou d'une dernière couche qui finissent autrement : la colle à la volée
-  // (glue_layer), la fin dans l'épilogue (finish_layer).
+  // The kernels of a first or last layer that finish differently: the glue on the fly (glue_layer), the end
+  // in the epilogue (finish_layer).
   bool ends(Layer& layer, const rn::Dense& dense, const Entry& at, bool first, bool last,
             std::string& error) const {
     return (!first || glue_layer(layer, dense, at.glue_scales, at.glue_reduce, error)) &&
            (!last || !at.finish || finish_layer(layer, dense, error));
   }
 
-  // La dernière couche du dernier bloc : son noyau qui fait la fin dans son épilogue, s'il en est un pour la
-  // forme réglée (même tranche et mêmes lignes par warp, sans découpe de K), et ses poids rangés pour une
-  // tuile de 32 (le flot et le masque sont dans la première).
+  // The last layer of the last block: its kernel that does the end in its epilogue, if there is one for the
+  // tuned shape (same slice and same rows per warp, without split K), and its weights packed for a tile of 32
+  // (the flow and the mask are in the first).
   bool finish_layer(Layer& layer, const rn::Dense& dense, std::string& error) const {
     if (layer.kind != Kind::kPhase || layer.cfg.ksplit != 1 || layer.cout % 32 != 0 || layer.out_ld < 20)
       return true;
@@ -320,7 +319,7 @@ class Net final : public RifeNativeNet {
     layer.finish_grid = dim3(static_cast<unsigned>((layer.ow + rn::kTW - 1) / rn::kTW),
                              static_cast<unsigned>((layer.oh + th - 1) / th), 4U);
     layer.finish_smem = rn::smem_bytes(layer.cfg.kc, 32, rn::kernel_size(layer.kind), 1, layer.cfg.rows);
-    if (layer.finish_smem > 48 * 1024) {  // le lancement ne demande pas plus que la part par défaut
+    if (layer.finish_smem > 48 * 1024) {  // the launch does not ask for more than the default carveout
       layer.finish = nullptr;
       return true;
     }
@@ -339,8 +338,8 @@ class Net final : public RifeNativeNet {
     std::vector<RifeNativeTuned>& tuned;
   };
 
-  // Compare d'abord les codes du même calendrier K32. La référence K16 utilisée
-  // pour le réglage général additionne certains produits dans un autre ordre.
+  // First compares the codes of the same K32 schedule. The K16 reference used for general tuning adds some
+  // products in another order.
   void try_resident(rn::Bench& bench, Layer& layer, const void* weights, float fastest, Config& best) const {
     if (!ada_ || layer.sums != ConvSums::kF16 || !rn::can_reside(layer, best)) return;
     const char* const resident_ab = std::getenv("KIRARI_AB_RIFE_RESIDENT");  // env: banc
@@ -355,11 +354,11 @@ class Net final : public RifeNativeNet {
     (void)shape(layer, best);
   }
 
-  // La forme de la couche : celle que tuned garde déjà pour ces sommes, sinon la plus rapide au banc parmi
-  // celles qui rendent la sortie de la forme de référence (tranche et tuile de 16, sans découpe de K : la
-  // plus simple), chacune avec ses poids rangés pour sa tuile.
-  // Rien : la forme gardée ne convient pas, le réglage ordinaire prend la suite. Faux : forme acceptée,
-  // mais envoi des poids refusé (ne pas essayer de masquer cette erreur par un autre noyau).
+  // The layer's shape: the one tuned already keeps for these sums, otherwise the fastest on the bench among
+  // those that return the output of the reference shape (slice and tile of 16, without split K: the
+  // simplest), each with its weights packed for its tile. Nothing: the kept shape does not fit, ordinary
+  // tuning takes over. False: shape accepted, but weight upload refused (do not try to mask this error with
+  // another kernel).
   std::optional<bool> restore_tuned(const Tuning& at, const rn::Dense& dense, Layer& layer,
                                     const rn::Extent& extent, std::string& error) const {
     const auto known = std::ranges::find_if(at.tuned, [&](const RifeNativeTuned& t) {
@@ -374,7 +373,7 @@ class Net final : public RifeNativeNet {
                        .bands = known->bands,
                        .compact_encoder = known->compact_encoder,
                        .resident_residual = known->resident_residual};
-      // Les préréglages compilés sont un autre contrat que les formes lues du verdict.
+      // The compiled presets are a different contract from the shapes read from the verdict.
       if (!autotune_ && shape(layer, cfg)) return upload_weights(layer.w, dense, layer.cfg.ct, error);
       Config base = cfg;
       base.resident_residual = false;
@@ -403,7 +402,7 @@ class Net final : public RifeNativeNet {
       }
       return upload_weights(layer.w, dense, reference.ct, error);
     }
-    std::array<DeviceBuffer, 3> packs;  // tuiles de 16, 32 et 64
+    std::array<DeviceBuffer, 3> packs;  // tiles of 16, 32 and 64
     const auto packed = [&](int ct) -> const void* {
       DeviceBuffer& pack = packs[ct == 16 ? 0 : ct == 32 ? 1 : 2];
       if (pack.as<void>() == nullptr && !upload_weights(pack, dense, ct, error)) return nullptr;
@@ -458,15 +457,15 @@ class Net final : public RifeNativeNet {
     return upload_weights(layer.w, dense, best.ct, error);
   }
 
-  // Ce que block fait à la place de la première ou de la dernière couche : la colle (la première couche la
-  // refait, rn::glue_fits), la fin (la dernière la fait, rn::finish_fits ; Y n'est pas écrit). Nuls : rien.
+  // What block does in place of the first or last layer: the glue (the first layer redoes it, rn::glue_fits),
+  // the end (the last does it, rn::finish_fits; Y is not written). Null: nothing.
   struct Ends {
     const FusedGlueParams* glue = nullptr;
     const FusedFinishParams* finish = nullptr;
     bool encode_hwc4 = false;
   };
 
-  // Les couches d'un morceau ; marks (vide hors profil) : un événement avant la première et après chacune.
+  // The layers of a piece; marks (empty outside profiling): an event before the first and after each one.
   cudaError_t run(cudaStream_t stream, std::size_t piece, const void* in, void* out, void* workspace,
                   std::span<const cudaEvent_t> marks, Ends ends) const {
     if (piece >= pieces_.size() || pieces_[piece].empty()) return cudaErrorInvalidValue;
@@ -510,15 +509,15 @@ class Net final : public RifeNativeNet {
   }
 
   RifeNativePrecision precision_;
-  cudaStream_t loading_;  // la voie du chargement : envois et banc
+  cudaStream_t loading_;  // the loading lane: uploads and bench
   bool autotune_;
   bool direct_lite_1080_;
   int first_block_ = 1;
   int sms_ = 1;
   bool ada_ = false;
   std::int64_t peak_ = 0;
-  std::int64_t partial_ = 0;  // sommes partielles de la plus grande couche à K découpé
-  std::set<int> apart_;       // les blocs qui gardent la colle à part (use_glue)
+  std::int64_t partial_ = 0;  // partial sums of the largest split-K layer
+  std::set<int> apart_;       // the blocks that keep the glue apart (use_glue)
   std::vector<std::vector<Layer>> pieces_;
 };
 
@@ -527,7 +526,7 @@ class Net final : public RifeNativeNet {
 std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<RifeNativePiece, 4>& pieces,
                                                            int height, int width, cudaStream_t stream,
                                                            std::string& error, bool autotune) {
-  // Deux convolutions de pas 2 par bloc, puis ConvTranspose de pas 2.
+  // Two stride-2 convolutions per block, then a stride-2 ConvTranspose.
   if (height <= 0 || width <= 0 || height % 32 != 0 || width % 32 != 0) {
     error = "taille IFNet attendue : multiples de 32";
     return nullptr;
@@ -572,8 +571,8 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
     error = "événements CUDA du réglage";
     return nullptr;
   }
-  // Sommes FP32 partout, comme les noyaux dédiés au 1920×1088 : le modèle est rapide,
-  // on ne rogne pas sa précision.
+  // FP32 sums everywhere, like the kernels dedicated to 1920×1088: the model is fast, its precision is not
+  // trimmed.
   const RifeNativePrecision precision{.body = ConvSums::kF32, .head = ConvSums::kF32};
   auto net = std::make_unique<Net>(precision, stream);
   std::vector<RifeNativeTuned> tuned;
@@ -654,7 +653,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativ
              .encoder = false,
              .glue_scales = {}};
     at.finish = k + 1 == reduce.size();
-    // L'entrée calculée à la volée : le dernier bloc en pleine résolution, l'avant-dernier à moitié.
+    // The input computed on the fly: the last block at full resolution, the one before at half.
     const bool last = k + 1 == reduce.size();
     if (k > 0 && ((last && d == 1) || (k + 2 == reduce.size() && d == 2))) {
       at.glue_scales.assign(reduce.begin(), reduce.begin() + static_cast<std::ptrdiff_t>(k));
@@ -665,7 +664,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativ
       return nullptr;
     }
   }
-  // Les envois sur stream finis avant qu'une autre voie (la lecture) lance le réseau.
+  // The uploads on stream finished before another lane (playback) launches the network.
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     error = std::string("chargement : ") + cudaGetErrorString(result);

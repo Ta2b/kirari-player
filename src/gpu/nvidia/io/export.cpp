@@ -1,6 +1,6 @@
-// Export par puits CUDA du backend CUDA (KernelOps::write_yuv, export_kernels.h) : la sortie
-// de la chaîne écrite en NV12 ou P010 dans l'image du pool de NVENC, sur la voie courante, puis
-// l'image dite finie par un rappel hôte du flux.
+// Export through the CUDA sink of the CUDA backend (KernelOps::write_yuv, export_kernels.h): the chain's
+// output written as NV12 or P010 into the image of NVENC's pool, on the current lane, then the image declared
+// finished by a host callback of the stream.
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
@@ -27,7 +27,7 @@ void* device_pointer(std::uintptr_t address) {
   return reinterpret_cast<void*>(address);  // NOLINT(performance-no-int-to-ptr)
 }
 
-// Le signal de YuvTarget, porté jusqu'au rappel hôte qui le range puis le libère.
+// YuvTarget's signal, carried up to the host callback that stores it then frees it.
 struct DoneSignal {
   std::atomic<std::uint64_t>* done = nullptr;
   std::uint64_t value = 0;
@@ -36,12 +36,12 @@ struct DoneSignal {
 void signal_done(void* opaque) {
   auto* signal = static_cast<DoneSignal*>(opaque);
   signal->done->store(signal->value, std::memory_order_release);
-  delete signal;  // NOLINT(cppcoreguidelines-owning-memory) : alloué par write_yuv pour ce rappel
+  delete signal;  // NOLINT(cppcoreguidelines-owning-memory): allocated by write_yuv for this callback
 }
 
-// Une table de poids copiée sur l'appareil : début de chaque sortie et poids, à la suite. Sur la file de la
-// voie, dans le pool (étape 11.4) : ni cudaMalloc ni cudaMemcpy, qui attendent l'appareil entier ; la file
-// est attendue avant de rendre la main, les tables de l'hôte meurent au retour.
+// A weight table copied to the device: start of each output and weights, in a row. On the lane's stream, in
+// the pool: neither cudaMalloc nor cudaMemcpy, which wait for the whole device; the stream is waited for
+// before returning, the host tables die on return.
 std::expected<void, Refusal> upload(const kernels::ref::Weights& table, int*& start, float*& weights,
                                     cudaStream_t stream) {
   const std::size_t starts = table.start.size() * sizeof(int);
@@ -70,8 +70,8 @@ std::expected<void, Refusal> upload(const kernels::ref::Weights& table, int*& st
 }  // namespace
 
 void CudaBackend::release_yuv_tables(bool behind_lanes) {
-  // Les écritures qui lisent ces tables peuvent être en vol : en lecture, rendues derrière toutes les voies
-  // (free_after_lanes) ; à la destruction, cudaFree attend la fin de tout ce que l'appareil exécute.
+  // The writes that read these tables may be in flight: in playback, returned behind all lanes
+  // (free_after_lanes); at destruction, cudaFree waits for the end of everything the device runs.
   for (void* p : {static_cast<void*>(yuv_.x_start), static_cast<void*>(yuv_.x_weights),
                   static_cast<void*>(yuv_.y_start), static_cast<void*>(yuv_.y_weights), yuv_.rows}) {
     if (p == nullptr) continue;
@@ -128,7 +128,7 @@ std::expected<void, Refusal> CudaBackend::write_yuv(const Tensor& rgb, const Yuv
   }
   if (target.luma == 0 || target.chroma == 0 || target.done == nullptr)
     return refuse(RefusalCode::FieldOutOfRange, "write_yuv : plans ou signal de la cible absents");
-  // Deux échantillons par écriture : adresses et pas alignés sur leur paire.
+  // Two samples per write: addresses and strides aligned on their pair.
   const std::size_t pair = ten_bit ? 4 : 2;
   const std::size_t row = static_cast<std::size_t>(target.width) * pair / 2;
   if (target.luma_pitch < row || target.chroma_pitch < row || target.luma % pair != 0 ||
@@ -137,7 +137,7 @@ std::expected<void, Refusal> CudaBackend::write_yuv(const Tensor& rgb, const Yuv
   }
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = yuv_tables(target.width, target.height, target.siting); !ok) return ok;
-  // Les lignes réduites sont partagées par toutes les écritures : une seule à la fois, toutes voies.
+  // The reduced rows are shared by all writes: only one at a time, all lanes.
   if (auto ok = order({rgb.handle}, {reinterpret_cast<std::uintptr_t>(&yuv_)}); !ok) return ok;
 
   const kernels::Coefficients k = kernels::coefficients(target.matrix);
@@ -171,27 +171,27 @@ std::expected<void, Refusal> CudaBackend::write_yuv(const Tensor& rgb, const Yuv
   timing.begin(stream_);
   if (auto ok = cuda_check(launch_write_yuv(params, stream_), "write_yuv<<<>>>"); !ok) return ok;
   timing.end(stream_);
-  // Le signal écrit par le GPU derrière les noyaux (barrière mémoire comprise) : ni rappel hôte ni fil du
-  // pilote à réveiller, et un contexte perdu ne laisse pas un rappel en suspens.
+  // The signal written by the GPU behind the kernels (memory barrier included): neither host callback nor
+  // driver thread to wake up, and a lost context does not leave a callback pending.
   if (const std::uintptr_t device = mapped_fence(target.done); device != 0) {
     const CUresult r =
         cuStreamWriteValue64(stream_, static_cast<CUdeviceptr>(device),
                              static_cast<cuuint64_t>(target.done_value), CU_STREAM_WRITE_VALUE_DEFAULT);
     if (r == CUDA_SUCCESS) {
-      // WDDM (12.3) : le lot de lancements part tout de suite, signal compris ; sinon il attendrait le
-      // prochain appel qui force l'envoi, une image plus tard.
+      // WDDM: the launch batch leaves at once, signal included; otherwise it would wait for the next call
+      // that forces the submission, one frame later.
       push_launches();
       return {};
     }
-    // Refusé : le rappel hôte, comme sans bloc enregistré.
+    // Refused: the host callback, as without a registered block.
   }
   auto* signal = new (std::nothrow) DoneSignal{.done = target.done, .value = target.done_value};
   if (signal == nullptr) return refuse(RefusalCode::GpuMemoryExhausted, "write_yuv : signal : mémoire");
   if (auto ok = cuda_check(cudaLaunchHostFunc(stream_, signal_done, signal), "cudaLaunchHostFunc"); !ok) {
-    delete signal;  // NOLINT(cppcoreguidelines-owning-memory) : le rappel ne viendra pas
+    delete signal;  // NOLINT(cppcoreguidelines-owning-memory): the callback will not come
     return ok;
   }
-  push_launches();  // WDDM : le rappel part avec ce lot, pas avec l'image suivante
+  push_launches();  // WDDM: the callback leaves with this batch, not with the next frame
   return {};
 }
 
@@ -219,8 +219,8 @@ bool CudaBackend::map_fences(std::span<std::byte> block) {
     return false;
   };
   if (cudaHostGetDevicePointer(&device, block.data(), 0) != cudaSuccess) return give_up();
-  // Un essai : réécrire la valeur déjà là. Un appareil ou un pilote sans opérations mémoire de flux 64 bits
-  // le refuse, le backend garde alors le rappel hôte.
+  // A trial: rewrite the value already there. A device or a driver without 64-bit stream memory operations
+  // refuses it, the backend then keeps the host callback.
   std::uint64_t current = 0;
   std::memcpy(&current, block.data(), sizeof(current));
   if (cuStreamWriteValue64(stream_, static_cast<CUdeviceptr>(reinterpret_cast<std::uintptr_t>(device)),
@@ -238,7 +238,7 @@ void CudaBackend::unmap_fences(std::span<std::byte> block) {
       std::ranges::find_if(mapped_fences_, [&](const MappedFences& m) { return m.host == block.data(); });
   if (it == mapped_fences_.end()) return;
   if (bind()) {
-    // Les écritures de signaux encore en vol visent ce bloc : attendues sur chaque voie.
+    // The signal writes still in flight target this block: waited for on each lane.
     for (cudaStream_t stream : streams_) {
       if (stream != nullptr) cuda_warn(cudaStreamSynchronize(stream), "cudaStreamSynchronize (signaux)");
     }
@@ -254,7 +254,7 @@ std::expected<void, Refusal> CudaBackend::health() {
     const cudaError_t state = cudaStreamQuery(stream);
     if (state == cudaSuccess || state == cudaErrorNotReady) continue;
     if (sticky(state)) return std::unexpected(cuda_refusal(state, "état de l'appareil (cudaStreamQuery)"));
-    // Une erreur d'appel passée s'efface ; une qui survit à sa lecture est un contexte perdu (A01-01).
+    // A past call error is cleared; one that survives its read is a lost context.
     if (const cudaError_t kept = clear_error(); kept != cudaSuccess)
       return std::unexpected(lost_refusal(kept, "état de l'appareil (cudaStreamQuery)"));
   }

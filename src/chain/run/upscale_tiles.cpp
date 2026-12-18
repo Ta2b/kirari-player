@@ -12,7 +12,7 @@
 
 namespace kirari::app::play {
 
-// --- Outils ---
+// --- Helpers ---
 
 namespace {
 

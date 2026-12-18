@@ -313,7 +313,7 @@ std::expected<void, Refusal> VulkanKernelOps::warp(const Tensor& a, const Tensor
   return submit_ring("warp et mélange", **rec, slot, *ring->slot, ring->sync);
 }
 
-// --- Profil ---
+// --- Profile ---
 
 std::vector<GpuStageSummary> VulkanKernelOps::gpu_profile() {
   return clock_ ? clock_->profile() : std::vector<GpuStageSummary>{};

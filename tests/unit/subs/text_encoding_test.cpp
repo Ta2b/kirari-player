@@ -193,7 +193,7 @@ TEST_CASE("to_utf8 : un UTF-8 à l'octet fautif reste de l'UTF-8, l'octet devien
 TEST_CASE("single_byte_char : une case sans caractère devient U+FFFD sous les deux systèmes (C34-07)",
           "[encoding]") {
   using kirari::subs::single_byte_char;
-  CHECK(single_byte_char(0xE3, U'γ') == U'γ');  // γ en CP1253
+  CHECK(single_byte_char(0xE3, U'γ') == U'γ');  // γ in CP1253
   CHECK(single_byte_char(0x41, U'A') == U'A');
   // Refused (MB_ERR_INVALID_CHARS, iconv), in the private use area (Windows, CP1253 0xAA) or as a C1 control
   // (Windows, CP1251 0x98): U+FFFD.

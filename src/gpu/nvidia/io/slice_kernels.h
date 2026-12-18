@@ -27,8 +27,8 @@ inline constexpr int kReduceSpline36 = 3;
 inline constexpr int kMaxReduceTaps = 128;
 
 // Chroma of the source (IngestParams::chroma_layout).
-inline constexpr int kChroma420 = 0;  // demi-largeur, demi-hauteur
-inline constexpr int kChroma422 = 1;  // demi-largeur, pleine hauteur
+inline constexpr int kChroma420 = 0;  // half width, half height
+inline constexpr int kChroma422 = 1;  // half width, full height
 inline constexpr int kChroma444 = 2;  // full: read at the point, without resampling
 
 struct IngestParams {

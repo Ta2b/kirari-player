@@ -141,7 +141,7 @@ TEST_CASE("protobuf : entiers empaquetés tronqués refusés", "[lower][protobuf
 }
 
 TEST_CASE("protobuf : messages tronqués ou incohérents refusés", "[lower][protobuf]") {
-  CHECK(refusal_of(octets({0x08})) == RefusalCode::OnnxMalformed);                       // valeur absente
+  CHECK(refusal_of(octets({0x08})) == RefusalCode::OnnxMalformed);                       // missing value
   CHECK(refusal_of(octets({0x08, 0x80})) == RefusalCode::OnnxMalformed);                 // cut varint
   CHECK(refusal_of(octets({0x12, 0x05, 0x61})) == RefusalCode::OnnxMalformed);           // length beyond
   CHECK(refusal_of(octets({0x15, 0x01, 0x02})) == RefusalCode::OnnxMalformed);           // cut fixed32

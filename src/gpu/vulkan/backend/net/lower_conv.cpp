@@ -195,7 +195,7 @@ std::vector<std::byte> replicated_bias(const std::vector<std::byte>& row, std::u
   std::vector<std::byte> out((16 * line) + (256 * sizeof(std::uint16_t)));
   for (std::size_t r = 0; r < 16; ++r)
     std::memcpy(out.data() + (r * line), row.data(), std::min(row.size(), line));
-  constexpr std::uint16_t kOne = 0x3C00;  // 1.0 en float16
+  constexpr std::uint16_t kOne = 0x3C00;  // 1.0 in float16
   for (std::size_t i = 0; i < 16; ++i) std::memcpy(out.data() + (16 * line) + ((i * 17) * 2), &kOne, 2);
   return out;
 }

@@ -1,8 +1,8 @@
-// Le GridNet natif de GMFSS (nets/gmfss/net.h) : les convolutions planifiées une fois par
-// nets/gmfss/plan.cuh (formes fixes, poids rangés pour le mma, tenseurs placés dans la zone par
-// durée de vie : le résiduel n'est jamais la sortie). Ici, les entrées en plans passent d'abord par pixel
-// dans x0 à x3, et la sortie, 8 canaux par pixel, revient en trois plans bornés. Les morceaux : les trois
-// lignes du GridNet et la queue (onnx::gmfss_grid_pieces).
+// GMFSS's native GridNet (nets/gmfss/net.h): the convolutions planned once by nets/gmfss/plan.cuh (fixed
+// shapes, weights packed for the mma, tensors placed in the zone by lifetime: the residual is never the
+// output). Here, the inputs in planes first go per pixel into x0 to x3, and the output, 8 channels per pixel,
+// comes back into three clamped planes. The pieces: the three rows of the GridNet and the tail
+// (onnx::gmfss_grid_pieces).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -25,7 +25,7 @@ __device__ __forceinline__ std::uint32_t pair_bits(__half lo, __half hi) {
          (static_cast<std::uint32_t>(__half_as_ushort(hi)) << 16U);
 }
 
-// x0 : par pixel, les trois plans de w0, ceux de l'image de l'IFNet, ceux de w1, puis sept zéros.
+// x0: per pixel, the three planes of w0, those of the IFNet's image, those of w1, then seven zeros.
 __global__ void pack_head(const __half* w0, const __half* rife, const __half* w1, long plane, __half* out) {
   const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
   if (i >= plane) return;
@@ -39,13 +39,13 @@ __global__ void pack_head(const __half* w0, const __half* rife, const __half* w1
   to[1] = make_uint4(pair_bits(v[8], v[9]), 0U, 0U, 0U);
 }
 
-// Les deux sources contiennent déjà des demi-flottants. La transposition les déplace bit pour bit.
+// The two sources already contain halves. The transposition moves them bit for bit.
 constexpr int kPackPixels = 32;
 constexpr int kPackChannels = 32;
 constexpr int kPackThreads = kPackPixels * (kPackChannels / 8);
 
-// Une tuile lit 32 pixels consécutifs dans chaque plan et écrit 32 canaux contigus par pixel.
-// Une tuile lit une seule source : la frontière entre les deux images est un multiple de 32 canaux.
+// A tile reads 32 consecutive pixels in each plane and writes 32 contiguous channels per pixel. A tile reads
+// a single source: the boundary between the two images is a multiple of 32 channels.
 template <bool Blocked8>
 __global__ void pack_features(const __half* a, const __half* b, long plane, int channels, __half* out) {
   __shared__ __half tile[kPackChannels][kPackPixels + 1];
@@ -73,7 +73,7 @@ __global__ void pack_features(const __half* a, const __half* b, long plane, int 
   *reinterpret_cast<uint4*>(out + at) = make_uint4(w[0], w[1], w[2], w[3]);
 }
 
-// Les entrées telles que pack_head et pack_features les remplissent : niveau et canaux de x0 à x3.
+// The inputs as pack_head and pack_features fill them: level and channels of x0 to x3.
 struct InputForm {
   int level = 0;
   int channels = 0;
@@ -85,7 +85,7 @@ constexpr std::array<InputForm, onnx::kGmfssGridInputs> kInputForms{{
     {.level = 2, .channels = 2 * 192},
 }};
 
-// La sortie : les trois premiers des 8 canaux par pixel, bornés à [0, 1], en trois plans.
+// The output: the first three of the 8 channels per pixel, clamped to [0, 1], in three planes.
 __global__ void unpack_image(const __half* in, long plane, __half* out) {
   const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
   if (i >= plane) return;
@@ -179,8 +179,7 @@ class Net final : public GmfssNativeNet {
   }
 
  private:
-  // La sortie, l'image au double de la taille ; les entrées, aux formes que remplissent pack_head et
-  // pack_features.
+  // The output, the image at twice the size; the inputs, at the shapes pack_head and pack_features fill.
   bool check(std::string& error) {
     const gmfss_plan::Placed& out = net_.tensor(out_);
     if (out.channels != 8 || out.height != 2 * height_ || out.width != 2 * width_) {
@@ -218,7 +217,7 @@ std::unique_ptr<GmfssNativeNet> GmfssNativeNet::create(const onnx::GmfssGrid& gr
   }
   auto net = std::make_unique<Net>(height, width, features_c8);
   if (!net->plan(grid, gmfss_plan::Tuner{.stream = stream}, error)) return nullptr;
-  // Les envois sur stream finis avant qu'une autre voie (la lecture) lance le réseau.
+  // The uploads on stream finished before another lane (playback) launches the network.
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     error = std::string("chargement : ") + cudaGetErrorString(result);

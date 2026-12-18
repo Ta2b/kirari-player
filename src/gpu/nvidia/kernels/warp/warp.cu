@@ -1,5 +1,5 @@
-// Les noyaux du warp (warp.h) : le warp générique de la bibliothèque, puis le warp final et le mélange,
-// calqués sur kernels/ref/warp.cpp.
+// The warp kernels (warp.h): the library's generic warp, then the final warp and the blend, modelled on
+// kernels/ref/warp.cpp.
 #include <algorithm>
 #include <cstdint>
 #include <cuda_fp16.h>
@@ -14,17 +14,17 @@
 
 namespace kirari::gpu::cuda {
 
-// === Warp générique (bibliothèque) ===
+// === Generic warp (library) ===
 //
-// Le warp générique de la bibliothèque (warp.h), sur les briques de warp.cuh. Un fil par pixel de
-// sortie ; réduite, il parcourt ses 2 × 2 points d'échantillonnage. Pas de relèvement en mémoire partagée :
-// les clients de ce point d'entrée ne sont pas sur le chemin le plus chaud (la colle de RIFE a son noyau).
+// The library's generic warp (warp.h), on the building blocks of warp.cuh. One thread per output pixel;
+// reduced, it goes through its 2 × 2 sampling points. No gathering into shared memory: the clients of this
+// entry point are not on the hottest path (RIFE's glue has its own kernel).
 
 namespace {
 
 constexpr int kMaxChannels = 16;
 
-// Le canal c d'un tenseur FP16 de height × width points, en plans ou par point.
+// Channel c of an FP16 tensor of height × width points, in planes or per point.
 __device__ __forceinline__ float element(const __half* t, int height, int width, int pitch, int c, int y,
                                          int x) {
   const std::int64_t point = static_cast<std::int64_t>(y) * width + x;
@@ -32,7 +32,7 @@ __device__ __forceinline__ float element(const __half* t, int height, int width,
                                  : t[point * pitch + c]);
 }
 
-// Le canal c d'une grille grossière agrandie au point pleine résolution (px, py).
+// Channel c of a coarse grid enlarged at the full-resolution point (px, py).
 __device__ __forceinline__ float enlarged(const __half* t, int height, int width, int pitch, int c,
                                           const warp::Axis& ax, const warp::Axis& ay) {
   return warp::lerp2(element(t, height, width, pitch, c, ay.i0, ax.i0),
@@ -41,8 +41,8 @@ __device__ __forceinline__ float enlarged(const __half* t, int height, int width
                      element(t, height, width, pitch, c, ay.i1, ax.i1), ax, ay);
 }
 
-// Spécialisé sur le filtre, et __maxnreg__ au lieu de __launch_bounds__ : nvcc 13 débordait sinon de quelques
-// octets (--warn-on-spills) à 64 registres sur sm_89 et sm_120.
+// Specialized on the filter, and __maxnreg__ instead of __launch_bounds__: nvcc 13 otherwise spilled a few
+// bytes (--warn-on-spills) at 64 registers on sm_89 and sm_120.
 template <bool Cubic>
 __global__ void __maxnreg__(128)
     warp_planes(WarpPlanesParams p, warp::Bounds window, int out_width, int out_height) {
@@ -116,22 +116,22 @@ __global__ void __maxnreg__(128)
     static_cast<__half*>(p.confidence_out)[o] = __float2half_rn(conf_sum * norm);
 }
 
-// Les paramètres que le noyau lit sans les borner lui-même : tout le reste (flot hors image, grille de flot
-// de taille quelconque) est borné à la lecture.
+// The parameters the kernel reads without clamping them itself: everything else (flow outside the image, flow
+// grid of any size) is clamped at read time.
 bool valid_shape(const WarpPlanesParams& p) {
   return p.image != nullptr && p.out != nullptr && p.channels >= 1 && p.channels <= kMaxChannels &&
          p.height > 0 && p.width > 0 && p.reduce >= 1 && (p.reduce == 1 || p.reduce % 2 == 0) &&
          p.width / p.reduce > 0 && p.height / p.reduce > 0 && (p.out_pitch == 0 || p.out_pitch >= p.channels);
 }
 
-// Fenêtre vide : l'image entière ; sinon dedans.
+// Empty window: the whole image; otherwise inside it.
 bool valid_window(const WarpPlanesParams& p) {
   return p.window_width <= 0 || p.window_height <= 0 ||
          (p.window_left >= 0 && p.window_top >= 0 && p.window_left + p.window_width <= p.width &&
           p.window_top + p.window_height <= p.height);
 }
 
-// Flot tensoriel : une grille non vide et dx, dy dans le pas ; la confiance n'existe que sur elle.
+// Tensor flow: a non-empty grid and dx, dy within the stride; the confidence only exists on it.
 bool valid_flow(const WarpPlanesParams& p) {
   const WarpFlow& f = p.flow;
   if (f.planes == nullptr) return p.confidence == nullptr;
@@ -160,11 +160,11 @@ cudaError_t launch_warp_planes(const WarpPlanesParams& params, cudaStream_t stre
   return cudaGetLastError();
 }
 
-// === Warp final et mélange ===
+// === Final warp and blend ===
 
 namespace {
 
-// --- RVB intercalé du warp ×3 ---
+// --- Interleaved RGB of the ×3 warp ---
 
 struct CatmullPacked {
   __device__ static void sample_n(const Planes& t, int, float x, float y, float (&out)[3]) {
@@ -211,7 +211,7 @@ __global__ void pack_rgb(const __half* src, uint2* dst, std::size_t count) {
   dst[i] = uint2{r | (g << 16), b};
 }
 
-// --- Lectures du flot et des images ---
+// --- Flow and image reads ---
 
 constexpr int kBlock = 16;
 
@@ -238,10 +238,10 @@ __device__ Planes image_planes(const WarpBlendParams& p, const void* data) {
                 .fh = p.height};
 }
 
-// L'instant réglé du pixel (u, v) pour garder les poses (keeping_poses de ref/warp.cpp). at_uv : les quatre
-// canaux du flot lus en (u, v), les mêmes à chaque itération ; chaque point se lit en une fois (sample_n),
-// même résultat que canal par canal.
-// --- Instant des poses ---
+// The adjusted instant of pixel (u, v) to keep the poses (keeping_poses of ref/warp.cpp). at_uv: the four
+// flow channels read at (u, v), the same at each iteration; each point is read at once (sample_n), same
+// result as channel by channel.
+// --- Pose instant ---
 
 template <typename S>
 __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const float (&at_uv)[4]) {
@@ -274,16 +274,16 @@ __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const 
     }
     const float now = hypotf(dx, dy);
     const float r = (before + kernels::kPoseEpsilon) / (before + now + 2.0F * kernels::kPoseEpsilon);
-    // kernels::pose_time, réécrit ici : nvcc n'appelle pas une fonction constexpr de l'hôte.
+    // kernels::pose_time, rewritten here: nvcc does not call a constexpr host function.
     const float timed = t < 0.5F ? 2.0F * t * r : 1.0F - 2.0F * (1.0F - t) * r;
     tp = fminf(fmaxf(timed, kernels::kPoseTimeLimit), 1.0F - kernels::kPoseTimeLimit);
   }
   return tp;
 }
 
-// Le déplacement d'un pixel de la sortie vers a et vers b, en pixels de la fenêtre du mouvement, et le poids
-// de a au mélange.
-// --- Mélange des deux images ---
+// The displacement of an output pixel towards a and towards b, in pixels of the motion window, and the weight
+// of a in the blend.
+// --- Blending the two images ---
 
 struct Shift {
   float ax = 0.0F;
@@ -293,7 +293,7 @@ struct Shift {
   float weight = 0.5F;
 };
 
-// Les deux images lues au déplacement du pixel (x, y), mises à l'échelle de la sortie, puis mélangées.
+// The two images read at the displacement of pixel (x, y), scaled to the output, then blended.
 template <typename S, bool kCubic, bool Packed = false>
 __device__ void blend_images(const WarpBlendParams& p, int x, int y, const Shift& m, float* rgb) {
   const float sx = static_cast<float>(p.width) / static_cast<float>(p.window_width);
@@ -320,11 +320,10 @@ __device__ void blend_images(const WarpBlendParams& p, int x, int y, const Shift
   }
 }
 
-// Mouvement d'ensemble (kernels/spec/warp_pan.h) : le flot lu f remplacé par la translation de la paire à
-// l'instant du flot (pan_time : le milieu, ou time avec at_instant), en pixels de la fenêtre, là où il est
-// petit et proche d'elle. Hors ligne : à un instant variable, la fonction mise en ligne fait déborder les
-// registres du noyau filtré en Catmull-Rom (128, sm_120, --warn-on-spills) ; l'appel n'a lieu qu'avec le
-// mouvement d'ensemble.
+// Global motion (kernels/spec/warp_pan.h): the read flow f replaced by the pair's translation at the flow's
+// instant (pan_time: the middle, or time with at_instant), in pixels of the window, where it is small and
+// close to it. Out of line: at a variable instant, the inlined function makes the Catmull-Rom filtered kernel
+// spill registers (128, sm_120, --warn-on-spills); the call only happens with global motion.
 __device__ __noinline__ void pan_substitute(const WarpBlendParams& p, float sx, float sy, float (&f)[4]) {
   if (p.pan == nullptr || __ldg(p.pan + 2) < 0.5F) return;
   const float dx = __ldg(p.pan);
@@ -341,8 +340,8 @@ __device__ __noinline__ void pan_substitute(const WarpBlendParams& p, float sx, 
     for (int c = 0; c < 4; ++c) f[c] = g[c];
 }
 
-// L'instant réglé lu dans le champ de launch_pose_field, en bilinéaire entre les points du flot, borné à la
-// fenêtre comme Exact.
+// The adjusted instant read in the field of launch_pose_field, bilinear between the flow's points, clamped to
+// the window like Exact.
 __device__ float pose_field_at(const WarpBlendParams& p, float u, float v) {
   u = fminf(fmaxf(u, 0.0F), static_cast<float>(p.window_width - 1));
   v = fminf(fmaxf(v, 0.0F), static_cast<float>(p.window_height - 1));
@@ -359,17 +358,16 @@ __device__ float pose_field_at(const WarpBlendParams& p, float u, float v) {
   return a * (1.0F - fy) + b * fy;
 }
 
-// kernels::slow_fade_weight, réécrit ici : nvcc n'appelle pas une fonction constexpr de l'hôte.
+// kernels::slow_fade_weight, rewritten here: nvcc does not call a constexpr host function.
 __device__ float slow_fade(float d) {
   const float s =
       fminf(fmaxf((d - kernels::kSlowFadeLo) / (kernels::kSlowFadeHi - kernels::kSlowFadeLo), 0.0F), 1.0F);
   return s * s * (3.0F - 2.0F * s);
 }
 
-// Les trois canaux du pixel (x, y) de la sortie : mouvement lu dans la fenêtre, puis les deux
-// images déformées et mélangées. kCubic : les images lues par Catmull-Rom (option cubic, éteinte par
-// défaut), dans des noyaux à eux.
-// --- Le pixel et les noyaux ---
+// The three channels of output pixel (x, y): motion read in the window, then the two images warped and
+// blended. kCubic: the images read by Catmull-Rom (cubic option, off by default), in kernels of their own.
+// --- The pixel and the kernels ---
 
 template <typename S, bool kCubic, bool Packed = false>
 __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
@@ -394,7 +392,7 @@ __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
     bx = at_uv[2];
     by = at_uv[3];
     weight = S::sample(mask, 0, u, v);
-    if (pan) {  // sous un demi-pixel, le masque glisse vers le fondu (ln((1 − t) / t), nul à t = 1/2)
+    if (pan) {  // under half a pixel, the mask slides towards the fade (ln((1 − t) / t), zero at t = 1/2)
       const float mm = fminf(fmaxf(weight, kernels::kMaskEpsilon), 1.0F - kernels::kMaskEpsilon);
       const float w = slow_fade(hypotf(bx - ax, by - ay));
       const float t = p.time;
@@ -466,12 +464,12 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) flow_max(Flo
                           static_cast<std::size_t>(p.window_x + x);
     for (int c = 0; c < 4; ++c)
       m = fmaxf(m, fabsf(__half2float(flow[static_cast<std::size_t>(c) * plane + i])));
-    // Même case que kernels::flow_bin (le quart de pixel est exact en flottant).
+    // Same bin as kernels::flow_bin (the quarter pixel is exact in floating point).
     const float scaled = m * 4.0F;
     atomicAdd(&bins[scaled >= 255.0F ? 255 : static_cast<int>(scaled)], 1U);
   }
   __syncthreads();
-  // L'histogramme du bloc s'ajoute à celui de la paire.
+  // The block's histogram is added to the pair's.
   for (int b = tid; b < kernels::kFlowBins; b += static_cast<int>(blockDim.x * blockDim.y)) {
     if (bins[b] != 0U) atomicAdd(&p.result[b], bins[b]);
   }
@@ -479,9 +477,9 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) flow_max(Flo
 
 }  // namespace
 
-// Mouvement d'ensemble (kernels/spec/warp_pan.h) : un bloc de 16 × 16 fils, kPanGrid² points, réduction en
-// mémoire partagée. La validité ne dépend que des gradients de a : la même à chaque itération.
-// --- Mouvement d'ensemble ---
+// Global motion (kernels/spec/warp_pan.h): a block of 16 × 16 threads, kPanGrid² points, reduction in shared
+// memory. The validity only depends on a's gradients: the same at each iteration.
+// --- Global motion ---
 
 __device__ float pan_luma(const __half* img, int plane, int width, int x, int y) {
   const int i = y * width + x;
@@ -505,7 +503,7 @@ __device__ float pan_luma_bilinear(const __half* img, int plane, int width, int 
   return top * (1.0F - fy) + bottom * fy;
 }
 
-// kernels::pan_point, réécrit ici (constexpr de l'hôte).
+// kernels::pan_point, rewritten here (constexpr host function).
 __device__ int pan_point(int i, int n) {
   const int m = max(4, n / 12);
   return m + (i * (n - 2 * m)) / kernels::kPanGrid;
@@ -593,7 +591,7 @@ cudaError_t launch_pan_global(const WarpBlendParams& params, float* out, cudaStr
 
 namespace {
 
-// Un point du mouvement par fil : l'instant réglé que warp_pixel calculerait à ces coordonnées exactes.
+// One motion point per thread: the adjusted instant that warp_pixel would compute at these exact coordinates.
 __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm)
     pose_field(WarpBlendParams p, float* out) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
@@ -608,7 +606,7 @@ __global__ void __launch_bounds__(kPixelThreads, kHeavyBlocksPerSm)
 
 }  // namespace
 
-// --- Lanceurs ---
+// --- Launchers ---
 
 cudaError_t launch_pose_field(const WarpBlendParams& params, float* out, cudaStream_t stream) {
   pose_field<<<grid_for(params.window_width, params.window_height), dim3(kBlock, kBlock), 0, stream>>>(params,

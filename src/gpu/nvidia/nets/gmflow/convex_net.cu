@@ -108,7 +108,7 @@ class Net final : public GmflowConvexNet {
     auto* hidden = reinterpret_cast<__half*>(static_cast<std::byte*>(workspace) + input_bytes());
     cudaError_t result = launch_gmflow_convex_input(stream, features, flow, height_, width_, packed);
     if (result == cudaSuccess) result = first_.run<16, 32, 3, true>(stream, packed, hidden);
-    // Après la 3 × 3, sa zone d'entrée reçoit les logits de même taille.
+    // After the 3 × 3, its input zone receives the logits of the same size.
     if (result == cudaSuccess) result = mask_.run<64, 16, 1>(stream, hidden, packed);
     if (result == cudaSuccess) result = launch_gmflow_convex(stream, packed, flow, height_, width_, output);
     return result;

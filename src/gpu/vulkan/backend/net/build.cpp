@@ -413,7 +413,7 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
   return fnv1a(std::as_bytes(std::span(text)));
 }
 
-// --- Fichiers ---
+// --- Files ---
 
 std::expected<void, Refusal> write_file(const std::filesystem::path& path, std::span<const std::byte> bytes) {
   // The project's atomic write: a temporary with a name specific to this writer (the player and an export

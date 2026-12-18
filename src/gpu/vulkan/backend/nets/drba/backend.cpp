@@ -44,8 +44,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     const std::size_t i = job < count ? job : job - count + 1;
     const bool fixed = job >= count;
     const bool dropped = glue_conv && i == kernels::kDrbaFusedBlocks;
-    const std::filesystem::path onnx =
-        folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
+    const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);  // names in UTF-8
     auto sha = onnx::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{

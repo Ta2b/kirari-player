@@ -39,7 +39,7 @@ layout(push_constant) uniform Push {
   uint out_width;
   uint flows;    // sources 0 to flows-1: 1 to 4
   uvec4 yh;      // height of each Y
-  uvec4 yw;      // largeur
+  uvec4 yw;      // width
   uvec4 scale;   // output Resize factor of each block
 } pc;
 

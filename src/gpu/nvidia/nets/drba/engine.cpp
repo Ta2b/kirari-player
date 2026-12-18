@@ -18,7 +18,7 @@ constexpr int kLastBlock = kernels::kDrbaFusedBlocks - 1;
 }  // namespace
 
 DrbaFusedEngine::~DrbaFusedEngine() {
-  if (zone_) zone_->drop_region(this);  // sa région ne repousse plus celles des autres moteurs fusionnés
+  if (zone_) zone_->drop_region(this);  // its region no longer pushes back those of the other fused engines
 }
 
 void DrbaFusedEngine::set_layout() {
@@ -81,7 +81,7 @@ namespace {
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
 }
-constexpr int kGenericYPitch = 56;  // les 52 canaux de Y_k par pixel, au pas du moteur commun
+constexpr int kGenericYPitch = 56;  // the 52 channels of Y_k per pixel, at the shared engine's stride
 
 }  // namespace
 
@@ -98,7 +98,7 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_g
   engine->width_ = w;
   std::array<std::array<int, 2>, 3> sizes{};
   std::size_t in_bytes = static_cast<std::size_t>(h / t) * static_cast<std::size_t>(w / t) *
-                         kernels::kDrbaFusedEncodeChannels * 2U;  // un encodage par pixel
+                         kernels::kDrbaFusedEncodeChannels * 2U;  // one encoding per pixel
   std::size_t out_bytes = 0;
   for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
     const kernels::DrbaFusedDims x = kernels::drba_fused_x(key.plan, b, h, w);
@@ -134,8 +134,8 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_g
   return engine;
 }
 
-// Les trois images réduites, une à une : l'encodeur commun écrit 16 canaux par pixel, remis en plans à leur
-// place dans X_2 ; drba_post fait ensuite les échelles 1/2 et 1/4.
+// The three reduced images, one by one: the shared encoder writes 16 channels per pixel, put back into planes
+// at their place in X_2; drba_post then does the 1/2 and 1/4 scales.
 std::expected<void, Refusal> DrbaFusedEngine::encode_generic(cudaStream_t stream, std::byte* base) {
   const int t = plan_.tail, eh = height_ / t, ew = width_ / t;
   const std::size_t plane = static_cast<std::size_t>(eh) * static_cast<std::size_t>(ew) * 2U;
@@ -164,7 +164,7 @@ std::expected<void, Refusal> DrbaFusedEngine::encode_generic(cudaStream_t stream
                     "drba_post<<<>>>");
 }
 
-// Un bloc : X_k en plans → par pixel, le bloc commun, Y_k par pixel → en plans pour la colle et la fin.
+// A block: X_k in planes → per pixel, the shared block, Y_k per pixel → in planes for the glue and the end.
 std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream, std::byte* base, int block) {
   const auto i = static_cast<std::size_t>(block);
   const kernels::DrbaFusedDims x = kernels::drba_fused_x(plan_, block, height_, width_);
@@ -186,8 +186,8 @@ std::expected<void, Refusal> DrbaFusedEngine::block_generic(cudaStream_t stream,
 }
 
 std::size_t DrbaFusedEngine::scratch_offset_for(SharedActivations& zone) {
-  // Sa propre région, au-dessus des activations et des régions des autres moteurs fusionnés de la zone :
-  // RIFE plein et RIFE demi-taille (échelle par paire) ne s'effacent plus l'un l'autre leur encodage gardé.
+  // Its own region, above the activations and the regions of the other fused engines of the zone: full RIFE
+  // and half-size RIFE (per-pair scale) no longer erase each other's kept encoding.
   return static_cast<std::size_t>(zone.region_offset(this, 0, static_cast<std::int64_t>(layout_.bytes)));
 }
 
@@ -204,10 +204,10 @@ std::expected<void, Refusal> DrbaFusedEngine::follow_zone(const std::shared_ptr<
 std::expected<void, Refusal> DrbaFusedEngine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
   const auto needed = static_cast<std::int64_t>(scratch_offset_ + layout_.bytes);
   if (auto ok = zone->reserve(needed); !ok) return ok;
-  if (zone_ && zone_ != zone) zone_->drop_region(this);  // la région suit le moteur dans sa nouvelle zone
+  if (zone_ && zone_ != zone) zone_->drop_region(this);  // the region follows the engine into its new zone
   zone_ = zone;
   zone_generation_ = zone->generation();
-  graphs_.clear();  // les graphes capturés l'étaient sur une autre adresse
+  graphs_.clear();  // the captured graphs were captured on another address
   return {};
 }
 
@@ -241,9 +241,10 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
                            "drba_pre<<<>>>");
       !ok)
     return ok;
-  // Les images réduites et leurs encodages de l'appel précédent sont toujours là (D6) : seul le temps change.
+  // The reduced images and their encodings from the previous call are still there (times-only call): only the
+  // time changes.
   if (!times_only) {
-    // L'encodeur lit les images réduites au début de X_2 et y écrit les encodages juste après.
+    // The encoder reads the reduced images at the start of X_2 and writes the encodings right after them.
     const std::size_t enc_plane = static_cast<std::size_t>(h / t) * static_cast<std::size_t>(w / t);
     if (generic_) {
       if (auto ok = encode_generic(stream, base); !ok) return ok;
@@ -335,8 +336,8 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(cudaStream_t stream,
                                                       const std::shared_ptr<SharedActivations>& arena,
                                                       std::span<const Tensor> inputs,
                                                       std::span<const Tensor> outputs, bool scalar_time) {
-  // L'annonce ne vaut que pour cet appel, refusé ou non (C03-05) : un refus de forme ne la laisse pas à la
-  // paire suivante, qui réécrit les mêmes tampons.
+  // The announcement only holds for this call, refused or not: a shape refusal does not leave it to the next
+  // pair, which rewrites the same buffers.
   const bool announced = std::exchange(times_only_next_, false);
   if (inputs.size() != 2 || (outputs.size() != 1 && outputs.size() != 2))
     return refuse(RefusalCode::ShapeInvalid,
@@ -357,14 +358,15 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(cudaStream_t stream,
                  !matches(outputs[1], Shape{.dims = {1, 1, h, w}})))
     return refuse(RefusalCode::ShapeInvalid,
                   "DistilDRBA fusionné : flot 1×4 et masque 1×1 à la taille du moteur attendus");
-  // Lancé sur une autre voie que celle du chargement, la zone a grandi, ou un moteur entier de la zone a des
-  // activations plus hautes que les tampons (un SPAN chargé après) : tampons repris au-dessus, graphes jetés.
+  // Launched on a lane other than the loading one, the zone has grown, or a whole engine of the zone has
+  // activations higher than the buffers (a SPAN loaded afterwards): buffers taken again above, graphs
+  // dropped.
   if (auto ok = follow_zone(arena); !ok) {
     kept_.reset();
     return ok;
   }
-  // D6 : les mêmes paires, la même zone, les tampons à la même place, que personne n'a touchés depuis l'appel
-  // précédent mené au bout (un moteur entier de la zone n'écrit que sous eux, C03-01).
+  // Times-only call: the same pairs, the same zone, the buffers at the same place, which nobody has touched
+  // since the previous call carried through to the end (a whole engine of the zone only writes below them).
   const std::uintptr_t pair01 = inputs[0].handle + inputs[0].offset;
   const std::uintptr_t pair12 = inputs[1].handle + inputs[1].offset;
   const bool times_only = announced && kept_ && arena->kept_by(this) && kept_->zone == arena->data() &&
@@ -372,7 +374,7 @@ std::expected<void, Refusal> DrbaFusedEngine::enqueue(cudaStream_t stream,
                           kept_->pair01 == pair01 && kept_->pair12 == pair12;
   kept_.reset();
   auto queued = enqueue_chain(stream, arena, inputs, outputs, times_only, scalar_time);
-  // Ses tampons, au-dessus des activations de ses morceaux (qui se sont déclarés).
+  // Its buffers, above the activations of its pieces (which have declared themselves).
   arena->wrote(this, static_cast<std::int64_t>(scratch_offset_),
                static_cast<std::int64_t>(scratch_offset_ + layout_.bytes));
   if (queued) {

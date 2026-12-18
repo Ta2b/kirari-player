@@ -1,6 +1,6 @@
-// La fusion de GMFSS dans le backend CUDA (onnx/gmfss_fused.h, docs/engines.md) : « construire » un
-// manifeste « .gmfssfused » rend un artefact sans rien construire ; « charger » relit le GridNet et l'IFNet
-// de la fusion entière qu'il nomme dans nos noyaux. Un refus ici fait passer GMFSS sur Vulkan.
+// GMFSS's fusion in the CUDA backend (onnx/gmfss_fused.h, docs/engines.md): "building" a ".gmfssfused"
+// manifest returns an artifact without building anything; "loading" reads the GridNet and the IFNet of the
+// whole fusion it names back into our kernels. A refusal here sends GMFSS to Vulkan.
 #include <chrono>
 #include <format>
 #include <string_view>
@@ -20,7 +20,7 @@ namespace {
 
 constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
 
-// Le GridNet lu dans la fusion entière que nomme le manifeste, vérifiée par son empreinte.
+// The GridNet read from the whole fusion the manifest names, checked by its fingerprint.
 std::expected<onnx::GmfssGrid, Refusal> native_grid(const std::filesystem::path& manifest_path) {
   auto manifest = onnx::load_gmfss_manifest(manifest_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
@@ -81,7 +81,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_gmfss_fused(const ModelSpec&
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;
   const int w = manifest->width;
-  // L'étage demande la forme de half0, celle de la fusion entière.
+  // The stage asks for half0's shape, the whole fusion's.
   const Shape expected{.dims = {1, 3, h, w}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected))
     return refuse(

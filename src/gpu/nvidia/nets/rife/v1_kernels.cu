@@ -1,4 +1,4 @@
-// Noyaux de RIFE de la tranche verticale (voir nets/rife/kernels.h).
+// RIFE kernels of the vertical slice (see nets/rife/kernels.h).
 #include <cuda_fp16.h>
 
 #include "gpu/nvidia/io/ordered_sum.cuh"
@@ -9,8 +9,8 @@ namespace kirari::gpu::cuda {
 namespace {
 
 constexpr int kBlock = 16;
-constexpr int kTile = 16;      // bloc des dessins tenus (kernels::kHeldBlock)
-constexpr int kTileRows = 16;  // fils par colonne du bloc : 16 × 16 fils, une ligne chacun
+constexpr int kTile = 16;      // block of held drawings (kernels::kHeldBlock)
+constexpr int kTileRows = 16;  // threads per column of the block: 16 × 16 threads, one row each
 static_assert(kBlock * kBlock == kPixelThreads && kTile * kTileRows == kPixelThreads);
 
 dim3 grid_for(int width, int height) {
@@ -44,10 +44,10 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) rife_input(R
     out[static_cast<std::size_t>(3 + c) * plane + i] =
         inside ? b[static_cast<std::size_t>(c) * source_plane + j] : black;
   }
-  if (p.planes <= 6) return;  // les deux images seules
+  if (p.planes <= 6) return;  // the two images only
   out[6 * plane + i] = __float2half_rn(p.time);
-  if (p.planes < 11 || !p.mesh) return;  // RIFE v2 : la grille est dans le graphe
-  // kernels::rife_mesh et rife_mesh_step.
+  if (p.planes < 11 || !p.mesh) return;  // RIFE v2: the grid is in the graph
+  // kernels::rife_mesh and rife_mesh_step.
   out[7 * plane + i] =
       __float2half_rn(2.0F * static_cast<float>(x) / static_cast<float>(p.padded_width - 1) - 1.0F);
   out[8 * plane + i] =
@@ -106,7 +106,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) area_reduce(
     out[static_cast<std::size_t>(c) * out_plane + to] = __float2half_rn(sum[c] * norm);
 }
 
-// kernels::spline36 en float, côté appareil.
+// kernels::spline36 in float, device side.
 __device__ float spline36(float x) {
   x = fabsf(x);
   if (x < 1.0F) return ((13.0F / 11.0F * x - 453.0F / 209.0F) * x - 3.0F / 209.0F) * x + 1.0F;
@@ -123,8 +123,8 @@ __device__ float spline36(float x) {
 
 constexpr int kSplineTaps = 6;
 
-// Les six prises d'un axe autour du centre source de la sortie i (compute_weights de kernels/ref/resample.h),
-// indices passés au miroir du demi-échantillon (kernels::mirror_index) et poids normalisés à 1.
+// The six taps of an axis around the source centre of output i (compute_weights of kernels/ref/resample.h),
+// indices passed through the half-sample mirror (kernels::mirror_index) and weights normalized to 1.
 struct SplineTaps {
   int at[kSplineTaps];
   float weight[kSplineTaps];
@@ -152,8 +152,8 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) spline36_enl
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
   if (x >= p.out_width || y >= p.out_height) return;
-  // Les prises verticales se calculent ligne par ligne, poids non normalisés divisés à la fin : garder les
-  // deux jeux de six prises débordait de la borne de 64 registres sur sm_75.
+  // The vertical taps are computed row by row, unnormalized weights divided at the end: keeping both sets of
+  // six taps went past the 64-register bound on sm_75.
   const SplineTaps tx = spline_taps(x, p.in_width, p.out_width);
   const float center =
       (static_cast<float>(y) + 0.5F) * static_cast<float>(p.in_height) / static_cast<float>(p.out_height) -
@@ -187,13 +187,13 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) spline36_enl
   for (int c = 0; c < 3; ++c) out[static_cast<std::size_t>(c) * out_plane + to] = __float2half_rn(sum[c]);
 }
 
-// Luma du pixel pointé dans le plan R de trois plans RGB consécutifs, aux coefficients de la source.
+// Luma of the pointed pixel in plane R of three consecutive RGB planes, with the source's coefficients.
 __device__ float luma(const __half* red, std::size_t plane, float kr, float kb) {
   return kr * __half2float(red[0]) + (1.0F - kr - kb) * __half2float(red[plane]) +
          kb * __half2float(red[2 * plane]);
 }
 
-// Un bloc CUDA par bloc de 16 × 16 pixels, tronqué aux bords.
+// One CUDA block per block of 16 × 16 pixels, truncated at the borders.
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) pair_diff(PairDiffParams p) {
   const int x = static_cast<int>(blockIdx.x) * kTile + static_cast<int>(threadIdx.x);
   const int y0 = static_cast<int>(blockIdx.y) * kTile;
@@ -202,8 +202,8 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) pair_diff(Pa
   const auto* b = static_cast<const __half*>(p.b);
   float sum = 0.0F;
   if (x < p.width) {
-    // Pointeurs avancés d'une ligne de fils : sm_120 garde sinon les 24 adresses 64 bits des quatre
-    // lignes déroulées et déborde sous la borne de 64 registres.
+    // Pointers advanced by one row of threads: sm_120 otherwise keeps the 24 64-bit addresses of the four
+    // unrolled rows and spills under the 64-register bound.
     const int last = min(y0 + kTile, p.height);
     const int first = y0 + static_cast<int>(threadIdx.y);
     const std::size_t step = static_cast<std::size_t>(kTileRows) * static_cast<std::size_t>(p.width);

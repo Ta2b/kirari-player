@@ -1,21 +1,20 @@
-// La tête de confiance de TemporalFix natif fondue (tfix_head.h). Couche par couche, ses deux activations du
-// milieu (32 canaux à la moitié du réseau, six appuis) s'écrivaient puis se relisaient : 200 des 390 Mo de la
-// fenêtre en demi-taille (docs/temporalfix.md). Ici, un bloc calcule une tuile
-// de 16 × 8 points de sortie : l'entrée, halo de trois points compris, est copiée une fois en mémoire
-// partagée ; la première convolution en tire 20 × 12 points, la deuxième 18 × 10 (dans le tampon de
-// l'entrée, lue jusqu'au bout avant), la dernière les 16 × 8. Hors de l'image, les activations du milieu
-// valent zéro, comme le bord de la convolution suivante.
+// The fused confidence head of native TemporalFix (tfix_head.h). Layer by layer, its two middle activations
+// (32 channels at half the network's size, six supports) were written then read back: 200 of the window's 390
+// MB at half size (docs/temporalfix.md). Here, a block computes a tile of 16 × 8 output points: the input,
+// halo of three points included, is copied once into shared memory; the first convolution draws 20 × 12
+// points from it, the second 18 × 10 (in the input's buffer, read to the end before), the last the 16 × 8.
+// Outside the image, the middle activations are zero, like the next convolution's border.
 //
-// Les deux premières passent par les tensor cores (mma m16n8k16, sommes f16, mixtes ou f32 comme
-// kernels/conv/conv.cuh) : un fragment m16 est seize points consécutifs de la sortie, lignes de la tuile
-// mises bout à bout ; ldmatrix prend une adresse par ligne, la prise décalant chacune. Les poids sont rangés
-// dans l'ordre des fragments B : un uint2 par lane, par prise, demi-K et tuile de huit sorties. La dernière
-// (un canal) se fait sur les cœurs CUDA, un fil par point, sommes f32, comme single_kernel.
+// The first two go through the Tensor Cores (mma m16n8k16, f16, mixed or f32 sums like
+// kernels/conv/conv.cuh): an m16 fragment is sixteen consecutive output points, the tile's rows put end to
+// end; ldmatrix takes one address per row, the tap shifting each one. The weights are packed in the order of
+// the B fragments: one uint2 per lane, per tap, half-K and tile of eight outputs. The last (one channel) runs
+// on the CUDA cores, one thread per point, f32 sums, like single_kernel.
 //
-// Au pas compact (TfixShape::flow_compact), l'entrée arrive au pas de 24 : ses canaux 24 à 31 (le temps de
-// l'appui, puis le rembourrage nul) ne dépendent pas du point, et la tête les écrit elle-même dans sa tuile.
-// Un quart de moins des 199 Mo de l'entrée à écrire puis relire en pleine taille 1080p ; la tuile garde les
-// mêmes demis.
+// At the compact stride (TfixShape::flow_compact), the input arrives at stride 24: its channels 24 to 31 (the
+// support's time, then the zero padding) do not depend on the point, and the head writes them itself into its
+// tile. A quarter less of the input's 199 MB to write then read back at full size 1080p; the tile keeps the
+// same halves.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -34,16 +33,15 @@ namespace {
 
 namespace cn = conv_native;
 
-constexpr int kC = 32;           // canaux de l'entrée (25 complétés) et du milieu
-constexpr int kStride = kC + 8;  // pas d'un point en mémoire partagée : les lignes de ldmatrix sur des
-                                 // banques distinctes
+constexpr int kC = 32;           // channels of the input (25 padded) and of the middle
+constexpr int kStride = kC + 8;  // point stride in shared memory: ldmatrix rows on distinct banks
 constexpr int kTW = 16;
 constexpr int kTH = 8;
-// Huit warps : deux blocs de 45 Ko par SM sur Ada, seize warps pour couvrir l'attente de ldmatrix et des
-// poids (quatre n'en laissaient que huit, et la tête faisait 36 % du temps GPU de la lecture).
+// Eight warps: two blocks of 45 KB per SM on Ada, sixteen warps to cover the wait for ldmatrix and the
+// weights (four only left eight, and the head took 36 % of playback's GPU time).
 constexpr int kWarps = 8;
 constexpr int kThreads = 32 * kWarps;
-constexpr int kLastLanes = kThreads / (kTW * kTH);  // fils par point de la dernière convolution
+constexpr int kLastLanes = kThreads / (kTW * kTH);  // threads per point of the last convolution
 static_assert(kLastLanes == 2, "deux fils par point de sortie pour la dernière convolution");
 constexpr int kInW = kTW + 6;
 constexpr int kInH = kTH + 6;
@@ -51,37 +49,36 @@ constexpr int kM1W = kTW + 4;
 constexpr int kM1H = kTH + 4;
 constexpr int kM2W = kTW + 2;
 constexpr int kM2H = kTH + 2;
-constexpr int kNt = kC / 8;                   // tuiles n8 d'une couche
-constexpr int kFragWords = 9 * 2 * kNt * 32;  // uint2 rangés d'une couche
-constexpr int kCompactLd = 24;                // l'entrée sans le temps ni le rembourrage
-// Le temps de chaque appui (kernels::kTfixTime), le canal 24 de l'entrée que conf_kernel écrivait. En mémoire
-// constante : un tableau des paramètres lu à un indice variable passait par la pile.
+constexpr int kNt = kC / 8;                   // n8 tiles of a layer
+constexpr int kFragWords = 9 * 2 * kNt * 32;  // packed uint2 of a layer
+constexpr int kCompactLd = 24;                // the input without the time or the padding
+// The time of each support (kernels::kTfixTime), channel 24 of the input that conf_kernel used to write. In
+// constant memory: a parameter array read at a variable index went through the stack.
 __constant__ float kTimes[kernels::kTfixSupports] = {-1.0F,           -0.66650390625F, -0.333251953125F,
                                                      0.333251953125F, 0.66650390625F,  1.0F};
 
 struct HeadParams {
   const __half* in = nullptr;
   __half* out = nullptr;
-  const uint2* w1 = nullptr;  // [prise][demi-K][tuile n8][lane]
+  const uint2* w1 = nullptr;  // [tap][half-K][n8 tile][lane]
   const uint2* w2 = nullptr;
   const float* bias1 = nullptr;
   const float* bias2 = nullptr;
   const float* slope1 = nullptr;
   const float* slope2 = nullptr;
-  const float* w3 = nullptr;  // [prise][canal]
+  const float* w3 = nullptr;  // [tap][channel]
   float bias3 = 0.F;
   int h = 0, w = 0;
 };
 
 __device__ __forceinline__ __half2 activated(float2 v, float2 bias, float2 slope) {
-  // Comme kernels/conv/conv.cuh : la somme et le biais arrondis en f16, puis l'activation.
+  // Like kernels/conv/conv.cuh: the sum and the bias rounded to f16, then the activation.
   const float2 r = __half22float2(__floats2half2_rn(v.x + bias.x, v.y + bias.y));
   return __floats2half2_rn(r.x < 0.F ? r.x * slope.x : r.x, r.y < 0.F ? r.y * slope.y : r.y);
 }
 
-// Une convolution 3 × 3 de 32 vers 32 canaux, activation comprise, de src (IW points de large) vers dst
-// (OW × OH) ; (gx0, gy0) : le point de l'image du premier point de dst. Chaque warp prend deux fragments m16
-// à la fois.
+// A 3 × 3 convolution from 32 to 32 channels, activation included, from src (IW points wide) to dst (OW ×
+// OH); (gx0, gy0): the image point of dst's first point. Each warp takes two m16 fragments at a time.
 template <cn::Acc A, int IW, int OW, int OH>
 __device__ __forceinline__ void conv(const __half* src, __half* dst, const uint2* w, const float* bias,
                                      const float* slope, int gx0, int gy0, int h, int width) {
@@ -148,10 +145,11 @@ __device__ __forceinline__ void conv(const __half* src, __half* dst, const uint2
   }
 }
 
-// Compact : l'entrée au pas de 24, le canal du temps et les zéros posés ici, comme conf_kernel les écrivait.
+// Compact: the input at stride 24, the time channel and the zeros set here, as conf_kernel used to write
+// them.
 template <cn::Acc A, bool Compact = false>
 __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
-  __shared__ __align__(16) __half big[kInW * kInH * kStride];  // l'entrée, puis la deuxième activation
+  __shared__ __align__(16) __half big[kInW * kInH * kStride];  // the input, then the second activation
   __shared__ __align__(16) __half mid[kM1W * kM1H * kStride];
   __shared__ float last[9 * kC];
   const int tid = static_cast<int>(threadIdx.x);
@@ -169,7 +167,7 @@ __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
     const bool ok = gx >= 0 && gx < p.w && gy >= 0 && gy < p.h;
     if constexpr (Compact) {
       if (part == kCompactLd / 8) {
-        // Hors de l'image, le halo reste nul, temps compris.
+        // Outside the image, the halo stays zero, time included.
         const __half2 tail = __halves2half2(ok ? __float2half_rn(kTimes[blockIdx.z]) : __float2half_rn(0.F),
                                             __float2half_rn(0.F));
         *reinterpret_cast<uint4*>(big + point * kStride + kCompactLd) =
@@ -187,7 +185,7 @@ __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
   conv<A, kM1W, kM2W, kM2H>(mid, big, p.w2, p.bias2, p.slope2, tx0 - 1, ty0 - 1, p.h, p.w);
   __syncthreads();
 
-  // Deux fils par point, seize canaux chacun ; les deux sommes se rejoignent par échange de chaîne.
+  // Two threads per point, sixteen channels each; the two sums meet by a lane exchange.
   const int point = tid / kLastLanes;
   const int side = tid % kLastLanes;
   const int ox = point % kTW;
@@ -223,7 +221,7 @@ __global__ void __launch_bounds__(kThreads, 2) head_kernel(HeadParams p) {
       p.out + (static_cast<long>(blockIdx.z) * plane + static_cast<long>(gy) * p.w + gx) * 8) = out;
 }
 
-// Le poids (sortie o, prise, canal c) d'une convolution, zéro dans le rembourrage des canaux.
+// Weight (output o, tap, channel c) of a convolution, zero in the channel padding.
 float weight(const RifeNativeConv& conv, int o, int tap, int c) {
   if (o >= conv.cout || c >= conv.cin) return 0.F;
   return conv.weights[(static_cast<std::size_t>(o) * 9 + tap) * static_cast<std::size_t>(conv.cin) + c];
@@ -232,12 +230,12 @@ float weight(const RifeNativeConv& conv, int o, int tap, int c) {
 std::uint32_t half_pair(float lo, float hi) {
   const __half2 v = __halves2half2(__float2half_rn(lo), __float2half_rn(hi));
   std::uint32_t bits = 0;
-  std::memcpy(&bits, &v, sizeof(bits));  // GCC 16 refuse le reinterpret_cast (strict-aliasing)
+  std::memcpy(&bits, &v, sizeof(bits));  // GCC 16 refuses the reinterpret_cast (strict aliasing)
   return bits;
 }
 
-// Les fragments B d'une couche de 32 sorties : b0 aux canaux 2q et 2q + 1 du demi-K, b1 huit plus loin, la
-// sortie lane / 4 de la tuile.
+// The B fragments of a layer of 32 outputs: b0 at channels 2q and 2q + 1 of the half-K, b1 eight further,
+// output lane / 4 of the tile.
 std::vector<uint2> packed(const RifeNativeConv& conv) {
   std::vector<uint2> out(kFragWords);
   for (int tap = 0; tap < 9; ++tap)
@@ -253,7 +251,7 @@ std::vector<uint2> packed(const RifeNativeConv& conv) {
   return out;
 }
 
-// Une convolution 3 × 3 de pas 1, sans résiduel, de cin canaux (au plus 32) vers cout, activée ou non.
+// A stride-1 3 × 3 convolution, without residual, from cin channels (at most 32) to cout, activated or not.
 bool shaped(const RifeNativeConv& conv, int cin_min, int cout, bool activation) {
   return !conv.transposed && conv.stride == 1 && conv.scale.empty() && conv.cin >= cin_min &&
          conv.cin <= kC && conv.cout == cout && conv.slope.empty() != activation &&

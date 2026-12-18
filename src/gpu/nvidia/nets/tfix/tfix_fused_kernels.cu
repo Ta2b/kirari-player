@@ -1,6 +1,6 @@
-// TemporalFix fusionné (kernels/spec/tfix_fused.h) : l'encodeur fusionné (moyenne 2 × 2, pyramide) et les
-// entrées des blocs (X0, puis la colle de X1 et X2). La tête de confiance et le mélange :
-// tfix_blend_kernels.cu. Référence de chaque pas : tools/temporalfix/fused_reference.py.
+// Fused TemporalFix (kernels/spec/tfix_fused.h): the fused encoder (2 × 2 mean, pyramid) and the blocks'
+// inputs (X0, then the glue of X1 and X2). The confidence head and the blend: tfix_blend_kernels.cu.
+// Reference for each step: tools/temporalfix/fused_reference.py.
 #include "gpu/nvidia/nets/tfix/tfix_glue.cuh"
 
 namespace kirari::gpu::cuda {
@@ -29,8 +29,8 @@ __global__ void pool_kernel(const __half* rgb, __half* image, int height, int wi
   }
 }
 
-// Le flou 5 × 5 (bords à zéro) d'un plan aux deux lignes y0, y0 + dy et deux colonnes x0, x0 + dx, puis le
-// mélange bilinéaire des quatre : la lecture d'un point de niveau.
+// The 5 × 5 blur (zero borders) of a plane at the two rows y0, y0 + dy and two columns x0, x0 + dx, then the
+// bilinear blend of the four: the read of a level point.
 __device__ float blurred_sample(const __half* plane, int height, int width, const Axis& ax, const Axis& ay) {
   constexpr float kBinomial[5] = {1.0F / 16, 4.0F / 16, 6.0F / 16, 4.0F / 16, 1.0F / 16};
   float rows[6][2];
@@ -67,7 +67,7 @@ __device__ float blurred_sample(const __half* plane, int height, int width, cons
   return warp::lerp2(v[0][0], v[0][dx], v[dy][0], v[dy][dx], ax, ay);
 }
 
-// Un fil par point d'un niveau (blockIdx.z), les sept canaux.
+// One thread per point of a level (blockIdx.z), the seven channels.
 __global__ void pyramid_kernel(const __half* image, const __half* traits, __half* packed, int height,
                                int width, unsigned long long off0, unsigned long long off1,
                                unsigned long long off2) {
@@ -92,7 +92,7 @@ __global__ void pyramid_kernel(const __half* image, const __half* traits, __half
   }
 }
 
-// X0 : un fil par point du niveau 8 et par appui (blockIdx.z).
+// X0: one thread per point of level 8 and per support (blockIdx.z).
 __global__ void first_kernel(TfixShape s) {
   const int k = static_cast<int>(blockIdx.z);
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
@@ -118,7 +118,7 @@ __global__ void first_kernel(TfixShape s) {
   tfix::store_point(out, at, o);
 }
 
-// X_level (1 ou 2) : un fil par point du niveau et par appui (blockIdx.z).
+// X_level (1 or 2): one thread per point of the level and per support (blockIdx.z).
 __global__ void glue_kernel(TfixShape s, int level) {
   const int k = static_cast<int>(blockIdx.z);
   const int dh = s.lh[level];

@@ -85,7 +85,7 @@ void main() {
   uint first_out = (gl_WorkGroupID.z % NT) * 16u;
   if (ox0 >= WOUT) return;
 
-  // acc[p * 16 + o] : pixel ox0 + p, canal first_out + o.
+  // acc[p * 16 + o]: pixel ox0 + p, channel first_out + o.
   int acc[PIX * 16u];
   for (uint a = 0u; a < PIX * 16u; ++a) acc[a] = 0;
   for (uint ky = 0u; ky < KH; ++ky) {

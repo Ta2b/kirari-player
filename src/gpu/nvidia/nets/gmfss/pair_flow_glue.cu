@@ -38,7 +38,7 @@ __device__ float half_sample(const __half* src, int w, int x, int y) {
                      {0, 1, .5F}, {0, 1, .5F});
 }
 
-// Resize(0,5) des images entières. GMFlow et la fusion reçoivent les mêmes demi-images.
+// Resize(0.5) of the whole images. GMFlow and the fusion receive the same half images.
 __global__ void reduce_rgb(Images in, int h, int w, __half* out0, __half* out1, __half* copy) {
   const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int side = static_cast<int>(blockIdx.y);
@@ -51,8 +51,8 @@ __global__ void reduce_rgb(Images in, int h, int w, __half* out0, __half* out1, 
   if (copy != nullptr) copy[side * kRgb * plane + i] = value;
 }
 
-// Mouvement réduit (720p) : GMFlow lit les demi-images ramenées à fh × fw, en bilinéaire demi-pixel comme un
-// Resize du graphe. Sa tige normalise ensuite elle-même, comme pour le flot entier.
+// Reduced motion (720p): GMFlow reads the half images brought to fh × fw, half-pixel bilinear like a Resize
+// of the graph. Its stem then normalizes by itself, as for the whole flow.
 __global__ void resample_rgb(const __half* half0, const __half* half1, int h, int w, int fh, int fw,
                              __half* out) {
   const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
@@ -69,8 +69,8 @@ __global__ void resample_rgb(const __half* half0, const __half* half1, int h, in
   out[side * kRgb * plane + i] = __float2half_rn(v);
 }
 
-// Le flot de GMFlow à fh × fw remis à la taille de la fusion : bilinéaire demi-pixel, et chaque axe multiplié
-// par le rapport des tailles (un pixel à fw vaut w / fw pixels à w).
+// GMFlow's flow at fh × fw brought back to the fusion's size: half-pixel bilinear, and each axis multiplied
+// by the ratio of the sizes (one pixel at fw is worth w / fw pixels at w).
 __global__ void flow_scaled(const float* from, int h, int w, int fh, int fw, __half* flow0, __half* flow1) {
   const int i = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int side = static_cast<int>(blockIdx.y);
@@ -122,8 +122,8 @@ __global__ void flow_reduced(Flows top, int h, int w, __half* flow0, __half* flo
   }
 }
 
-// Deux expressions du graphe. Le backwarp des images divise le flot par le demi-axe puis l'ajoute
-// à la grille normalisée. La cohérence construit d'abord x + flot puis normalise cette position.
+// Two expressions of the graph. The images' backwarp divides the flow by the half-axis then adds it to the
+// normalized grid. The consistency check first builds x + flow then normalizes this position.
 template <bool Consistency>
 __device__ float grid_position(int p, float f, float span) {
   float grid;
@@ -169,7 +169,7 @@ __device__ float half_norm(float2 f) {
   return warp::rounded(sqrtf(f.x * f.x + f.y * f.y));
 }
 
-// Concat des 14 plans du modèle d'origine avec les mêmes arrondis FP16 aux interfaces.
+// Concat of the original model's 14 planes with the same FP16 roundings at the interfaces.
 __global__ void metric_inputs(Images images, Flows f, int h, int w, __half* out) {
   const int p = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int plane = h * w;
@@ -177,7 +177,7 @@ __global__ void metric_inputs(Images images, Flows f, int h, int w, __half* out)
   const int x = p % w, y = p / w;
   const float2 a = make_float2(__half2float(f.xy[0][p]), __half2float(f.xy[0][plane + p]));
   const float2 b = make_float2(__half2float(f.xy[1][p]), __half2float(f.xy[1][plane + p]));
-  constexpr float kAlpha = .01000213623046875F;  // la valeur FP16 de 0,01 dans l'ONNX
+  constexpr float kAlpha = .01000213623046875F;  // the FP16 value of 0.01 in the ONNX
   const float bound = warp::rounded(.5F + warp::rounded(kAlpha * warp::rounded(half_norm(a) + half_norm(b))));
   const float hx = warp::rounded(.5F * static_cast<float>(w - 1));
   const float hy = warp::rounded(.5F * static_cast<float>(h - 1));
@@ -206,7 +206,7 @@ __global__ void metric_inputs(Images images, Flows f, int h, int w, __half* out)
 
 }  // namespace
 
-// Le mouvement réduit tient dans la fusion ; flow_height × flow_width égal à la fusion : pas de réduction.
+// The reduced motion fits in the fusion; flow_height × flow_width equal to the fusion: no reduction.
 bool reduced_size(int height, int width, int flow_height, int flow_width) {
   return flow_height >= 4 && flow_width >= 4 && flow_height <= height && flow_width <= width;
 }

@@ -139,7 +139,7 @@ std::vector<std::string> wanted_subtitles(const media::LanguagePriorities& langu
 
 }  // namespace
 
-// --- Ouverture ---
+// --- Opening ---
 
 std::expected<Pipeline::SourceRead, Refusal> Pipeline::read_source(const PipelineConfig& config) {
   auto demuxer = media::Demuxer::open(config.file);

@@ -213,7 +213,7 @@ TEST_CASE("Rendu : un déplacement seul garde l'atlas et change les positions", 
   CHECK(later.atlas == start.atlas);
   REQUIRE(later.rects.size() == start.rects.size());
   CHECK(later.rects.front().src == start.rects.front().src);
-  CHECK(later.rects.front().dst_x > start.rects.front().dst_x + 100);  // 400 px en 1 s, 0,4 s plus tard
+  CHECK(later.rects.front().dst_x > start.rects.front().dst_x + 100);  // 400 px in 1 s, 0.4 s later
   CHECK(draw(later).covered().x0 > draw(start).covered().x0 + 100);
 }
 

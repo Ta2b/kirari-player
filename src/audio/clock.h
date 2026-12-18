@@ -12,7 +12,7 @@ namespace kirari::audio {
 
 class AudioClock final : public MasterClock {
  public:
-  // Thread audio seulement.
+  // Audio thread only.
   void publish(const ClockSnapshot& snapshot) {
     const std::scoped_lock lock(mutex_);
     snapshot_ = snapshot;

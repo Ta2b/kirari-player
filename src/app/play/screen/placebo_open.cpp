@@ -585,7 +585,7 @@ PlaceboScreen::Impl::~Impl() {
                                          .count());
 }
 
-// --- Ouverture ---
+// --- Opening ---
 
 // NOLINTNEXTLINE(readability-function-size)
 std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const ScreenOptions& options) {

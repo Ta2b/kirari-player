@@ -14,7 +14,7 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Libère les tampons de l'essai quoi qu'il arrive.
+// Frees the check's buffers whatever happens.
 struct Buffers {
   void* input = nullptr;
   void* output = nullptr;
@@ -26,8 +26,8 @@ struct Buffers {
   }
 };
 
-// Un contexte perdu remonte en DeviceLost (trial_cuda_refusal), comme pour les essais RIFE et TemporalFix :
-// l'appelant ne garde que ce code pour arrêter le chargement au lieu de continuer sur un contexte mort.
+// A lost context comes up as DeviceLost (trial_cuda_refusal), as for the RIFE and TemporalFix checks: the
+// caller only keeps this code to stop the loading instead of carrying on with a dead context.
 std::unexpected<Refusal> failed(cudaError_t error, const char* step) {
   return std::unexpected(
       trial_cuda_refusal(error, std::format("SPAN FP16 natif : essai au chargement ({})", step)));
@@ -39,7 +39,7 @@ std::size_t index(int c, int y, int x, int height, int width) {
          static_cast<std::size_t>(x);
 }
 
-// L'image d'essai entière en FP16, et sa découpe side × side du haut à gauche en f32 (les mêmes valeurs).
+// The whole check image in FP16, and its top-left side × side crop in f32 (the same values).
 void make_input(int height, int width, int side, std::vector<std::uint16_t>& image,
                 std::vector<float>& crop) {
   image.resize(std::size_t{3} * static_cast<std::size_t>(height) * static_cast<std::size_t>(width));
@@ -53,7 +53,7 @@ void make_input(int height, int width, int side, std::vector<std::uint16_t>& ima
       }
 }
 
-// Les exact × exact premiers pixels de chaque plan de la sortie (3 × 2H × 2W, FP16), en f32.
+// The first exact × exact pixels of each plane of the output (3 × 2H × 2W, FP16), in f32.
 std::expected<std::vector<float>, Refusal> read_corner(const void* output, int height, int width, int exact) {
   std::vector<std::uint16_t> bits(std::size_t{3} * static_cast<std::size_t>(exact) *
                                   static_cast<std::size_t>(exact));
@@ -71,8 +71,8 @@ std::expected<std::vector<float>, Refusal> read_corner(const void* output, int h
   return values;
 }
 
-// PSNR (crête 1) de la carte contre le processeur sur le coin exact × exact ; NaN si une valeur n'est pas
-// finie.
+// PSNR (peak 1) of the card against the processor over the exact × exact corner; NaN if a value is not
+// finite.
 double corner_psnr(const std::vector<float>& gpu, const std::vector<float>& cpu, int side, int exact) {
   const int out = 2 * side;
   double sum = 0.0;

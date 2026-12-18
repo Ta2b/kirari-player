@@ -32,14 +32,14 @@ enum Named : int {
   kX1,
   kX2,
   kX3,
-  kP,  // ligne 0
+  kP,  // row 0
   kA,
   kB,
   kJ,
   kJ2,
   kL,
   kL2,
-  kQ,  // ligne 1
+  kQ,  // row 1
   kD,
   kF,
   kF2,
@@ -47,7 +47,7 @@ enum Named : int {
   kI2,
   kK,
   kK2,
-  kR,  // ligne 2
+  kR,  // row 2
   kE,
   kG,
   kG2,

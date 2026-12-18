@@ -1,14 +1,12 @@
-// Le SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/engines.md) derrière SpanFp8Body : les
-// noyaux de nets/span/native.cuh. 3 · blocs + 3 lancements par image, comme un SPAN lancé couche par
-// couche, mais :
-//   - le dégroupage est fondu au chargement de conv_1 (un lancement de moins) ;
-//   - la concaténation n'existe plus : conv_cat lit les quatre tenseurs là où leurs convolutions les ont
-//     écrits (trois écritures de 2·C octets par pixel en moins) ;
-//   - sommes en f16 par défaut, le débit plein des tensor cores ; en f32 avec SpanFp8Weights::sums ;
-//   - le corps en bandes (SpanFp8Weights::band) : chaque couche lit ce que la précédente vient d'écrire,
-//     encore en L2, au lieu de 4 Go par image en mémoire
-//     (archive/docs-avant-tri:docs/span-native16.md, « Bandes »).
-// La zone de travail tient six tenseurs de C canaux FP16 (768 o par pixel à 64 canaux, comme avant).
+// The native FP16 SPAN (docs/engines.md) behind SpanFp8Body: the kernels of nets/span/native.cuh. 3 · blocks
+// + 3 launches per frame, like a SPAN launched layer by layer, but:
+//   - the unshuffle is fused into the load of conv_1 (one launch fewer);
+// - the concatenation no longer exists: conv_cat reads the four tensors where their convolutions wrote them
+//     (three writes of 2·C bytes per pixel fewer);
+//   - sums in f16 by default, the full Tensor Core rate; in f32 with SpanFp8Weights::sums;
+// - the body in bands (SpanFp8Weights::band): each layer reads what the previous one has just written, still
+//     in L2, instead of 4 GB per frame in memory.
+// The work zone holds six tensors of C FP16 channels (768 B per pixel at 64 channels, as before).
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -34,10 +32,10 @@ namespace sn = span_native;
 using span_bands::Front;
 using span_bands::Rows;
 
-// Les bandes par défaut (SpanFp8Weights::kBandAuto) : le plus de lignes, par pas de 32, tel que deux
-// tranches, la couche lue et la couche écrite, tiennent dans les deux tiers du L2 ; l'image entière si elle y
-// tient ; jamais moins de 64. Au banc de la RTX 4070 Ti (48 Mo de L2, b8f64), ce sont les meilleures :
-// 128 lignes en 1080p, 192 en 720p, l'image entière en 540p.
+// The default bands (SpanFp8Weights::kBandAuto): the most rows, in steps of 32, such that two slices, the
+// layer read and the layer written, fit in two thirds of L2; the whole image if it fits there; never fewer
+// than 64. On the RTX 4070 Ti bench (48 MB of L2, b8f64), these are the best: 128 rows at 1080p, 192 at 720p,
+// the whole image at 540p.
 int auto_band(int width, int height, int channels) {
   int device = 0, l2 = 0;
   if (cudaGetDevice(&device) != cudaSuccess ||
@@ -56,7 +54,7 @@ constexpr std::int64_t align_up(std::int64_t bytes) {
   return (bytes + kAlign - 1) / kAlign * kAlign;
 }
 
-// Le décalage de la sortie (SpanFp8Body::shift_output) : un fil par pixel d'une ligne, ses trois plans.
+// The output's shift (SpanFp8Body::shift_output): one thread per pixel of a row, its three planes.
 __global__ void shift_planes(const __half* from, __half* to, int height, int width, int dx, int dy) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y);
@@ -72,13 +70,13 @@ template <int C, sn::Acc A>
 class NativeBody final : public SpanFp8Body {
   using M = sn::Mode;
   using S = sn::Src;
-  // Mémoire partagée sous 48 Ko, poids partagés compris : aucun cudaFuncSetAttribute, deux blocs par SM.
+  // Shared memory under 48 KB, shared weights included: no cudaFuncSetAttribute, two blocks per SM.
   static_assert(sn::smem_bytes(C, C, 9, true) <= 48 * 1024 && sn::smem_bytes(C, C, 9) <= 48 * 1024 &&
                 sn::smem_bytes(C, sn::kPixel, 9, true) <= 48 * 1024 &&
                 sn::smem_bytes(C, sn::kPixel, 9) <= 48 * 1024);
   static constexpr int kBlocks = SpanFp8Weights::kBlocks;
-  static constexpr int kLayers = kSpanBodyLayers;  // conv_1, les blocs, conv_cat
-  // S0 : conv_1, puis (sur place) conv_cat, que to_pixel lit.
+  static constexpr int kLayers = kSpanBodyLayers;  // conv_1, the blocks, conv_cat
+  // S0: conv_1, then (in place) conv_cat, which to_pixel reads.
   enum Tensor : int { kS0, kK1, kX0, kX1, kT1, kT2, kTensors };
 
  public:
@@ -142,7 +140,7 @@ class NativeBody final : public SpanFp8Body {
       return false;
     }
     static_cast<void>(cudaGetLastError());
-    // En zone compacte, les blocs masqués restent ancrés à la grille globale.
+    // In a compact zone, the masked blocks stay anchored to the global grid.
     const bool bands = (region_ == nullptr || rolling_rows_ != 0) && band_ > 0;
     const int band = bands ? band_ : fh_;
     std::array<int, kLayers> done{};
@@ -162,21 +160,21 @@ class NativeBody final : public SpanFp8Body {
       return false;
     }
     sn::Params p = params(pixel_, static_cast<__half*>(output));
-    p.in[0] = t_[kS0];  // la sortie de conv_cat
+    p.in[0] = t_[kS0];  // the output of conv_cat
     p.surface = ring.surface;
     p.surf_w = ring.width;
     p.surf_h = ring.height;
-    p.mask = core_;  // la queue n'écrit que le cœur ; le corps a calculé sa région
+    p.mask = core_;  // the tail only writes the core; the body computed its region
     run<C, sn::kPixel, 9, 1, S::kNhwc, M::kPixel, false>(stream, p, Rows{0, fh_});
     return !failed(error);
   }
 
-  // Une tuile de noyau : kTH × kTW pixels de demi-résolution, 2 kTH × 2 kTW pixels d'entrée. La portée : un
-  // pixel de demi-résolution par 3×3 sur le plus long chemin (conv_1, trois par bloc, to_pixel ; conv_cat et
-  // la 1×1 de la porte n'en ajoutent pas), comptée sur les couches réellement lancées.
+  // A kernel tile: kTH × kTW half-resolution pixels, 2 kTH × 2 kTW input pixels. The reach: one
+  // half-resolution pixel per 3×3 on the longest path (conv_1, three per block, to_pixel; conv_cat and the
+  // gate's 1×1 do not add any), counted over the layers actually launched.
   kernels::SpanTileGrid tile_grid() const override {
     const int reach = radius(9) + used_ * 3 * radius(9) + radius(1) + radius(9);
-    // Après les arrondis de Winograd, chaque paire lit jusqu'à deux lignes de son voisinage.
+    // After Winograd's roundings, each pair reads up to two rows of its neighbourhood.
     const int vertical_reach = reach + extra_vertical_halo(0, used_ * 3);
     return kernels::SpanTileGrid{.tile_w = 2 * sn::kTW,
                                  .tile_h = 2 * sn::kTH,
@@ -194,7 +192,7 @@ class NativeBody final : public SpanFp8Body {
     const int layers = 2 + 3 * used_;
     int previous_x = -1, previous_y = -1;
     for (int layer = 0; layer < layers; ++layer) {
-      // conv_1, les 3×3 des blocs, conv_cat. Après conv_cat, seul to_pixel lit un halo.
+      // conv_1, the blocks' 3×3, conv_cat. After conv_cat, only to_pixel reads a halo.
       const int ahead = std::max(0, 3 * used_ - layer);
       const int rx = kernels::span_reach_tiles(1 + ahead, sn::kTW);
       const int ry = kernels::span_reach_tiles(1 + ahead + extra_vertical_halo(layer, ahead), sn::kTH);
@@ -263,7 +261,7 @@ class NativeBody final : public SpanFp8Body {
 
   void configure_gates(SpanWinograd winograd) {
     if constexpr (C == 64) {
-      // La porte à 64 canaux réemploie l'épilogue sur le chemin mesuré en 1080p sur Ada.
+      // The 64-channel gate reuses the epilogue on the path measured at 1080p on Ada.
       const bool tuned = used_ == 8 && fw_ == 960 && fh_ == 540 && span_ada_device();
       gate_cache_ = tuned && !shared_ && !wino_ && !vertical_;
       vertical_gate_cat_ = tuned && vertical_ && unrolled_;
@@ -300,12 +298,12 @@ class NativeBody final : public SpanFp8Body {
 
   std::int64_t tensor_bytes(int rows) const { return align_up(std::int64_t{rows} * fw_ * C * 2); }
 
-  // Le rayon d'une convolution de taps positions (1 ou 9).
+  // The radius of a convolution with taps positions (1 or 9).
   static constexpr int radius(int taps) { return taps == 9 ? 1 : 0; }
 
   int extra_vertical_halo(int layer, int ahead) const {
     if (!vertical_) return 0;
-    // Les c2 directes sont aux couches 2, 5, 8... et n'ajoutent pas de ligne au rayon usuel.
+    // The direct c2 are at layers 2, 5, 8... and add no row to the usual radius.
     const int direct = second_direct_ ? std::max(0, used_ - (layer + 1) / 3) : 0;
     return ahead - direct;
   }
@@ -323,11 +321,10 @@ class NativeBody final : public SpanFp8Body {
     return p;
   }
 
-  // Une vague : conv_1 jusqu'à la ligne front.end, puis chaque couche aussi loin que la précédente le permet.
-  // Ce qu'une couche lit vient d'être écrit par la précédente et tient encore en L2. Les tampons partagés
-  // entre couches (T1, T2, X0 et X1 d'un bloc à l'autre) restent justes : la couche qui réécrit un tampon
-  // suit de trois lignes au moins celle qui le lit encore, qui n'y revient jamais en arrière
-  // (docs/engines.md).
+  // A wave: conv_1 up to row front.end, then each layer as far as the previous one allows. What a layer reads
+  // has just been written by the previous one and still fits in L2. The buffers shared between layers (T1,
+  // T2, X0 and X1 from one block to the next) stay correct: the layer that rewrites a buffer follows by at
+  // least three rows the one that still reads it, which never goes back there (docs/engines.md).
   void wave(cudaStream_t stream, const __half* input, Front front) const {
     sn::Params p = params(first_, t_[kS0]);
     p.in[0] = input;
@@ -342,8 +339,7 @@ class NativeBody final : public SpanFp8Body {
     cat.in[3] = t_[kT1];
     cat.input_row_mask[1] = cat.input_row_mask[2] = cat.input_row_mask[3] = rolling;
     const bool fused = (gate_cat_ || vertical_gate_cat_) && region_ == nullptr;
-    const int quantum =
-        vertical_ ? 2 : 1;  // la paire Winograd doit avoir toutes ses entrées avant le lancement
+    const int quantum = vertical_ ? 2 : 1;  // the Winograd pair must have all its inputs before the launch
     for (int b = 0; b < used_; ++b) {
       const __half* in = b == 0 ? t_[kS0] : b == 1 ? t_[kK1] : x[b % 2];
       __half* out = b == 0 ? t_[kK1] : b == last ? x[used_ % 2] : x[(b + 1) % 2];
@@ -370,7 +366,7 @@ class NativeBody final : public SpanFp8Body {
       const Rows rows = front.next(1, quantum);
       if constexpr (A == sn::Acc::kF16) {
         if (fused && b == last) {
-          const Rows cat_rows = front.next(0);  // exactement le même front que celui de la porte
+          const Rows cat_rows = front.next(0);  // exactly the same front as the gate's
           if (vertical_gate_cat_) {
             if (cat_rows.from < cat_rows.to) {
               c3.y0 = cat.y0 = cat_rows.from;
@@ -404,9 +400,9 @@ class NativeBody final : public SpanFp8Body {
       }
       block<M::kGate, false>(stream, c3, rows);
     }
-    // Les tranches de la concaténation du SPAN : sortie de conv_1, du dernier bloc, du premier bloc, premier
-    // Relu du dernier bloc (l'ordre des poids de conv_cat). La sortie s'écrit sur S0, sur place : une 1×1 ne
-    // lit que ses propres pixels, et les blocs ont fini de lire S0 sur ces lignes.
+    // The slices of SPAN's concatenation: output of conv_1, of the last block, of the first block, first Relu
+    // of the last block (the order of conv_cat's weights). The output is written onto S0, in place: a 1×1
+    // only reads its own pixels, and the blocks have finished reading S0 on these rows.
     if (!fused) run<C, C, 1, 4, S::kNhwc, M::kPlain, false>(stream, cat, front.next(0));
   }
 
@@ -417,7 +413,7 @@ class NativeBody final : public SpanFp8Body {
         p.y0 = rows.from;
         p.y1 = rows.to;
         const dim3 grid(grid_.x, static_cast<unsigned>((rows.to - rows.from + sn::kTH - 1) / sn::kTH));
-        // Sans le remplissage, trois blocs résident par SM au lieu de deux avec les poids partagés.
+        // Without the padding, three blocks reside per SM instead of two with the shared weights.
         constexpr int bytes = (sn::kTH + 2) * (sn::kTW + 2) * C * 2;
         sn::conv_kernel<C, C, 9, 1, S::kNhwc, M::kPlain, true, A, false, false, false, true, true>
             <<<grid, sn::kThreads, bytes, stream>>>(p);
@@ -427,7 +423,7 @@ class NativeBody final : public SpanFp8Body {
     run<C, C, 9, 1, S::kNhwc, M::kPlain, true>(stream, p, rows);
   }
 
-  // Les lignes rows d'une convolution ; rien si elles sont vides.
+  // The rows rows of a convolution; nothing if they are empty.
   template <int Cin, int Cout, int Taps, int Sources, sn::Src From, sn::Mode Mode, bool Relu>
   void run(cudaStream_t stream, sn::Params p, Rows rows) const {
     if (rows.from >= rows.to) return;
@@ -464,7 +460,7 @@ class NativeBody final : public SpanFp8Body {
       sn::conv_kernel<Cin, Cout, Taps, Sources, From, Mode, Relu, A><<<grid, sn::kThreads, smem, stream>>>(p);
   }
 
-  // Une 3×3 carrée d’un bloc : directe, Winograd sur les deux axes ou Winograd sur les lignes.
+  // A square 3×3 of a block: direct, Winograd on both axes or Winograd on the rows.
   template <sn::Mode Mode, bool Relu>
   void block(cudaStream_t stream, sn::Params p, Rows rows) const {
     if constexpr (A == sn::Acc::kF16) {
@@ -523,22 +519,22 @@ class NativeBody final : public SpanFp8Body {
   int fh_, fw_;
   dim3 grid_;
   int used_ = kBlocks;
-  int rolling_rows_ = 0;  // banc : lignes allouées pour chacun des cinq temporaires
-  int band_ = 0;          // lignes de demi-résolution par bande (SpanFp8Weights::band), 0 : l'image entière
-  bool shared_ = false;   // poids partagés (SpanFp8Weights::shared_weights)
+  int rolling_rows_ = 0;  // bench: rows allocated for each of the five temporaries
+  int band_ = 0;          // half-resolution rows per band (SpanFp8Weights::band), 0: the whole image
+  bool shared_ = false;   // shared weights (SpanFp8Weights::shared_weights)
   bool layered_masks_ = false;
   bool unrolled_ = false;
-  bool compact_second_ = false;     // tuile C48 et borne FP16 par paire sur Ada 60 SM
-  bool second_direct_ = false;      // compromis vérifié sur Performance Sharp1
-  bool vertical_ = false;           // Winograd le long des paires de lignes
-  bool direct_relu_ = false;        // écrire les ReLU C48 en global depuis les fragments
-  bool wino_ = false;               // les 3×3 des blocs par Winograd (SpanFp8Weights::winograd)
-  bool gate_cache_ = false;         // conserver v float2 entre 1×1 et produit de la porte
-  bool vertical_gate_cat_ = false;  // dernière porte et concaténation dans la même tuile
-  bool vertical_l1_input_ = false;  // les halos voisins du chemin Ada dense peuvent rester en L1
-  bool gate_cat_ = false;           // banc de la porte finale suivie de conv_cat
+  bool compact_second_ = false;     // C48 tile and FP16 bound per pair on a 60-SM Ada
+  bool second_direct_ = false;      // trade-off checked on Performance Sharp1
+  bool vertical_ = false;           // Winograd along the pairs of rows
+  bool direct_relu_ = false;        // write the C48 ReLUs to global memory from the fragments
+  bool wino_ = false;               // the blocks' 3×3 by Winograd (SpanFp8Weights::winograd)
+  bool gate_cache_ = false;         // keep v as float2 between the 1×1 and the gate's product
+  bool vertical_gate_cat_ = false;  // last gate and concatenation in the same tile
+  bool vertical_l1_input_ = false;  // the neighbouring halos of the dense Ada path can stay in L1
+  bool gate_cat_ = false;           // bench of the final gate followed by conv_cat
   bool bound_ = false;
-  const std::uint32_t* region_ = nullptr;  // tuiles qui bougent : masques d'appareil, nuls hors d'un appel
+  const std::uint32_t* region_ = nullptr;  // moving tiles: device masks, null outside a call
   const std::uint32_t* core_ = nullptr;
   Conv first_, cat_, pixel_;
   std::array<std::array<Conv, 3>, kBlocks> conv_;

@@ -201,7 +201,7 @@ void hook() {
 #ifdef AJL_LOOK_NITS
     vec3 clean = w > 0.0 ? ajl_encode(ajl_look_nits(lin / r) * r) : px.rgb;
 #else
-    vec3 clean = w > 0.0 ? ajl_encode(ajl_decode(ajl_look(ajl_encode(lin / r))) * r) : px.rgb;  // look en table
+    vec3 clean = w > 0.0 ? ajl_encode(ajl_decode(ajl_look(ajl_encode(lin / r))) * r) : px.rgb;  // look from the table
 #endif
     if (w >= 1.0) {
         px.rgb = clean;

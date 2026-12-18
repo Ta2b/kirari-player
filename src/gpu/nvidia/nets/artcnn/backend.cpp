@@ -1,6 +1,6 @@
-// ArtCNN natif dans le backend CUDA (nets/artcnn/engine.h) : la copie « .artcnn » de l'ONNX, lue par nos
-// noyaux. Un refus ici laisse l'étage passer sans lui (chain_setup.cpp, load_span) ; l'ONNX d'origine n'est
-// jamais touché.
+// Native ArtCNN in the CUDA backend (nets/artcnn/engine.h): the ".artcnn" copy of the ONNX, read by our
+// kernels. A refusal here lets the stage pass without it (chain_setup.cpp, load_span); the original ONNX is
+// never touched.
 #include "gpu/nvidia/backend.h"
 
 #include <format>
@@ -15,7 +15,7 @@
 namespace kirari::gpu::cuda {
 
 std::expected<Artifact, Refusal> CudaBackend::build_artcnn(const ModelSpec& model, const ShapeSet& shapes) {
-  // Les mma des noyaux de convolution : Turing (sm 7.5) et après, les architectures de la construction.
+  // The mma of the convolution kernels: Turing (sm 7.5) and later, the build's architectures.
   if (properties_.major * 10 + properties_.minor < 75)
     return refuse(RefusalCode::FormatUnsupported,
                   std::format("ArtCNN natif : {} (sm {}.{}) n'est pas pris", properties_.name,
@@ -27,7 +27,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_artcnn(const ModelSpec& mode
     return refuse(RefusalCode::ShapeInvalid, "ArtCNN natif : une forme fixe 1×3×H×W est attendue");
   auto bytes = read_artcnn(model.onnx_path);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  // Un graphe qui n'est pas ArtCNN se refuse ici, avant tout envoi sur l'appareil.
+  // A graph that is not ArtCNN is refused here, before anything is sent to the device.
   if (auto parsed = onnx::artcnn_native(*bytes); !parsed) return std::unexpected(std::move(parsed.error()));
   const ImageKey key{.crc = span_fp8::crc32(*bytes),
                      .height = static_cast<int>(shape.dims[2]),

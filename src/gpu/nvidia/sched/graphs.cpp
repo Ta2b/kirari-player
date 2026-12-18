@@ -15,8 +15,8 @@ FusedGraphs::FusedGraphs(std::size_t capacity, std::string who)
 
 FusedGraphs::~FusedGraphs() {
   for (std::size_t i = 0; i < execs_.size(); ++i) destroy(i);
-  // Le bilan de la séance (B33-03) : combien de passages ont rejoué un graphe, et combien sont restés en
-  // lancement direct faute de place ou après un refus.
+  // The session's summary: how many passes replayed a graph, and how many stayed in direct launch for lack of
+  // room or after a refusal.
   const GraphCounters& c = book_.counters();
   if (c.replays + c.overflow + c.capture_failures + c.launch_failures == 0) return;
   try {
@@ -25,7 +25,7 @@ FusedGraphs::~FusedGraphs() {
         "directs "
         "faute de place",
         who_, c.replays, c.captures, c.capture_failures, c.launch_failures, c.overflow);
-  } catch (...) {  // NOLINT(bugprone-empty-catch) : un destructeur ne lève pas, le journal même a échoué
+  } catch (...) {  // NOLINT(bugprone-empty-catch): a destructor does not throw, the log itself failed
   }
 }
 

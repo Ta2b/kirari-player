@@ -1,7 +1,7 @@
-// TemporalFix fusionné dans le backend CUDA (kernels/spec/tfix_fused.h) : « construire » un manifeste
-// « .tfixfused » rend un artefact sans rien construire ; « charger » relit les poids des morceaux qu'il nomme
-// (l'encodeur, ou les trois blocs et la tête de confiance) dans les noyaux natifs. Un refus ici fait passer
-// l'étage sur Vulkan (chain_temporal.cpp).
+// Fused TemporalFix in the CUDA backend (kernels/spec/tfix_fused.h): "building" a ".tfixfused" manifest
+// returns an artifact without building anything; "loading" reads the weights of the pieces it names (the
+// encoder, or the three blocks and the confidence head) back into the native kernels. A refusal here sends
+// the stage to Vulkan (chain_temporal.cpp).
 #include "gpu/nvidia/backend.h"
 
 #include <cstdint>
@@ -18,9 +18,8 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Les couches des morceaux que nomme le manifeste, vérifiés par
-// leur empreinte, rangées pour TfixNativeNet : l'encodeur seul (coupé avant son Resize), ou les blocs et la
-// tête, les autres places vides.
+// The layers of the pieces the manifest names, checked by their fingerprint, packed for TfixNativeNet: the
+// encoder alone (cut before its Resize), or the blocks and the head, the other places empty.
 std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::filesystem::path& path,
                                                                    const onnx::TfixFusedManifest& manifest) {
   const bool window = manifest.role == onnx::TfixRole::Window;
@@ -41,7 +40,7 @@ std::expected<std::vector<RifeNativePiece>, Refusal> native_pieces(const std::fi
       in = b < kernels::kTfixLevels ? kernels::tfix_block_x(b, 16, 16).channels : kernels::kTfixConf;
       out = b < kernels::kTfixLevels ? kernels::kTfixY : 1;
     } else {
-      // L'encodeur sans son Resize : les noyaux natifs l'agrandissent eux-mêmes.
+      // The encoder without its Resize: the native kernels enlarge it themselves.
       const onnx::TfixSplit split;
       const onnx::SplitTensor from{.name = split.encode_input,
                                    .dims = {1, kernels::kTfixImage, manifest.height, manifest.width}};
@@ -78,7 +77,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& 
   const int h = manifest->height;
   const int w = manifest->width;
   const std::int64_t scale = manifest->half ? 2 : 1;
-  // L'étage demande la forme d'une image de travail.
+  // The stage asks for the shape of a work image.
   const Shape expected{.dims = {1, kernels::kTfixImage, h * scale, w * scale}};
   if (!(shapes.min == expected) || !(shapes.opt == expected) || !(shapes.max == expected)) {
     return refuse(RefusalCode::ShapeInvalid,
@@ -86,7 +85,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& 
                               w * scale, shape_text(shapes)));
   }
   if (progress.stop.stop_requested()) return refuse(RefusalCode::Cancelled, "TemporalFix fusionné annulé");
-  // Les poids sont relus du manifeste au chargement.
+  // The weights are read back from the manifest at load time.
   const bool window = manifest->role == onnx::TfixRole::Window;
   const TfixFusedKey key{.window = window,
                          .height = h,

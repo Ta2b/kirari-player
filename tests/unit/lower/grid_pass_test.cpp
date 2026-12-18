@@ -22,7 +22,7 @@ namespace {
 
 constexpr int kWidth = 1024;
 constexpr int kHeight = 2;
-constexpr float kFlowX = 3.25F;  // exact en float16
+constexpr float kFlowX = 3.25F;  // exact in float16
 
 // The warp of DistilDRBA's export as convert_rife_fp16.py left it: base (float, from the shapes) rounded by a
 // Cast, float16 flow × rounded step, sum, Concat, Transpose, Cast to float16 (the export's

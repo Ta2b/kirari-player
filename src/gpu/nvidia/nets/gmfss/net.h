@@ -101,7 +101,7 @@ class GmfssPairNativeNet : public GmfssNativeParts {
 
 }  // namespace kirari::gpu::cuda
 
-// --- IFNet natif ---
+// --- Native IFNet ---
 
 namespace kirari::gpu::cuda {
 

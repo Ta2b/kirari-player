@@ -1,15 +1,14 @@
 #pragma once
-// La planification commune des petits réseaux natifs de GMFSS (docs/engines.md), faite
-// par nets/gmfss/conv_plan.cu : chaque convolution d'un réseau aux types de onnx/gmfss_grid.h planifiée
-// une fois, ses poids rangés dans l'ordre des fragments B du mma, et les tenseurs placés dans une zone par
-// durée de vie : deux qui vivent ensemble ne se recouvrent jamais (le résiduel n'est donc jamais la sortie),
-// deux qui se suivent partagent la mémoire. Les noyaux sont ceux de kernels/conv (pick.cu) ; chaque
-// convolution y prend, pour chacune des trois sommes, une forme fixe (conv_shape.cu) : celle de référence,
-// ou la tuile large que le masque du plan fixe désigne. Les convolutions se rangent en morceaux, dont les
-// sommes se choisissent à part ; la tête : les convolutions qui écrivent une sortie du réseau. Pour la paire
-// (nets/gmfss/pair_native_net.cu) : des tenseurs externes, donnés au lancement ; une image en trois plans lue
-// par In::kImage en pas 2 ; la zone donnée au lancement, que deux réseaux partagent. Lu par nvcc seulement
-// (C++20).
+// The shared planning of GMFSS's small native networks (docs/engines.md), done by nets/gmfss/conv_plan.cu:
+// each convolution of a network of onnx/gmfss_grid.h types planned once, its weights packed in the order of
+// the mma's B fragments, and the tensors placed in a zone by lifetime: two that live together never overlap
+// (the residual is therefore never the output), two that follow each other share the memory. The kernels are
+// those of kernels/conv (pick.cu); each convolution takes, for each of the three kinds of sums, a fixed shape
+// there (conv_shape.cu): the reference one, or the wide tile that the fixed plan's mask marks. The
+// convolutions are grouped into pieces, whose sums are chosen separately; the head: the convolutions that
+// write an output of the network. For the pair (nets/gmfss/pair_native_net.cu): external tensors, given at
+// launch; an image in three planes read by In::kImage at stride 2; the zone given at launch, which two
+// networks share. Read by nvcc only (C++20).
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -33,13 +32,13 @@ inline unsigned blocks_for(long count) {
   return static_cast<unsigned>((count + 255) / 256);
 }
 
-// Les sommes réglées pour chaque convolution, dans l'ordre de Layer::shapes (celui de ConvSums).
+// The sums set for each convolution, in the order of Layer::shapes (that of ConvSums).
 inline constexpr std::array<ConvSums, 3> kSums{ConvSums::kF16, ConvSums::kMixed, ConvSums::kF32};
 constexpr std::size_t sums_index(ConvSums sums) {
   return static_cast<std::size_t>(sums);
 }
 
-// La forme d'une convolution pour des sommes : son lancement, sa grille et sa mémoire partagée.
+// A convolution's shape for a kind of sums: its launch, its grid and its shared memory.
 struct Shape {
   cn::Config cfg;
   cn::Launch launch = nullptr;
@@ -47,23 +46,23 @@ struct Shape {
   int smem = 0;
 };
 
-// Une convolution : kImage (l'image en trois plans, pas 2), kSame, kHalf, kPhase (transposée par phases) ou
-// kShuffle (3 × 3 et PixelShuffle(2) : la phase (py, px) écrite au pixel (2y + py, 2x + px)).
+// A convolution: kImage (the image in three planes, stride 2), kSame, kHalf, kPhase (transpose by phases) or
+// kShuffle (3 × 3 and PixelShuffle(2): phase (py, px) written at pixel (2y + py, 2x + px)).
 struct Layer {
   cn::Kind kind = cn::Kind::kSame;
-  int cout = 16, phases = 1;  // cout : canaux de sortie d'une phase, complétés à 16
+  int cout = 16, phases = 1;  // cout: output channels of a phase, padded to 16
   int ih = 0, iw = 0, oh = 0, ow = 0;
   int in_ld = 0, out_ld = 0, cin = 0, skip_ld = 0;
   int from = 0, to = 0, skip = -1;
   float in_slope = 1.F;
   bool activation = false;
-  bool blocked8 = false;  // entrée [groupes C8][pixels][8]
-  bool rgb = false;       // dernière convolution 64 → 3 du GridNet, sans résiduel
-  bool head = false;      // écrit une sortie du réseau (Io::kept)
+  bool blocked8 = false;  // input [C8 groups][pixels][8]
+  bool rgb = false;       // last 64 → 3 convolution of the GridNet, without residual
+  bool head = false;      // writes an output of the network (Io::kept)
   int piece = 0;
-  ConvSums sums = ConvSums::kF32;  // les sommes lancées
+  ConvSums sums = ConvSums::kF32;  // the launched sums
   std::array<Shape, kSums.size()> shapes;
-  std::array<DeviceBuffer, 3> packs;  // poids rangés pour les tuiles de 16, 32 et 64 sorties
+  std::array<DeviceBuffer, 3> packs;  // weights packed for the tiles of 16, 32 and 64 outputs
   DeviceBuffer bias, slope;
   const Shape& shape() const { return shapes[sums_index(sums)]; }
 };
@@ -74,42 +73,40 @@ struct Placed {
   int channels = 0;
   std::int64_t offset = 0;
   std::int64_t bytes = 0;
-  int first = 0;      // première écriture (-1 : écrit avant la première convolution)
-  int last = 0;       // dernière lecture (le nombre de convolutions : lu après la dernière)
-  int external = -1;  // rang parmi les tenseurs donnés au lancement ; -1 : dans la zone
+  int first = 0;      // first write (-1: written before the first convolution)
+  int last = 0;       // last read (the number of convolutions: read after the last)
+  int external = -1;  // rank among the tensors given at launch; -1: in the zone
 };
 
-// Ce que le réseau prend et rend hors de ses convolutions. external : les tenseurs dont la mémoire est donnée
-// au lancement (dans l'ordre de bound) ; image : l'un d'eux, trois plans FP16 (-1 : aucun) ; written : ceux
-// de la zone qu'on remplit avant la première convolution ; kept : ceux qu'on lit après la dernière, les
-// sorties du réseau.
+// What the network takes and returns outside its convolutions. external: the tensors whose memory is given at
+// launch (in the order of bound); image: one of them, three FP16 planes (-1: none); written: those of the
+// zone filled before the first convolution; kept: those read after the last, the network's outputs.
 struct Io {
   std::vector<int> external;
   int image = -1;
   std::vector<int> written;
   std::vector<int> kept;
-  int rgb = -1;              // image finale facultative, dans kept
-  bool features_c8 = false;  // GridNet : les trois entrées de caractéristiques
+  int rgb = -1;              // optional final image, in kept
+  bool features_c8 = false;  // GridNet: the three feature inputs
 };
 
-// La voie du chargement, où partent les poids ; fixed_large_mask : les couches à tuile large du plan fixe
-// (un bit par convolution, ConvNet::select_plan).
+// The loading lane, where the weights go; fixed_large_mask: the wide-tile layers of the fixed plan (one bit
+// per convolution, ConvNet::select_plan).
 struct Tuner {
   cudaStream_t stream = nullptr;
   std::uint64_t fixed_large_mask = 0;
 };
 
-// Les lignes lancées et ih, les lignes d'entrée qu'elles lisent (au-delà, le bord de zéros d'une image plus
-// basse).
+// The launched rows and ih, the input rows they read (beyond, the zero border of a lower image).
 struct Rows {
   int ih = 0;
   int oh = 0;
 };
 
-// Ce que le plan (nets/gmfss/conv_plan.cu) emploie pour chaque lancement : une sortie par phases
-// (transposée, PixelShuffle), le paquet de poids d'une tuile, les sommes partielles d'une forme à K découpé,
-// les paramètres d'un lancement sur rows de from vers to (skip : le résiduel, nul sans ; poids w rangés pour
-// la tuile de la forme), et le lancement (avec la fin d'une forme à K découpé).
+// What the plan (nets/gmfss/conv_plan.cu) uses for each launch: an output by phases (transpose,
+// PixelShuffle), the weight pack of a tile, the partial sums of a split-K shape, the parameters of a launch
+// over rows from from to to (skip: the residual, null without; weights w packed for the shape's tile), and
+// the launch (with the end of a split-K shape).
 bool phased(cn::Kind kind);
 std::size_t pack_index(int ct);
 std::int64_t partial_of(const Layer& layer, const cn::Config& cfg, int oh);
@@ -117,35 +114,35 @@ cn::Params params_of(const Layer& layer, Rows rows, const Shape& shape, const __
                      const __half* skip, float* partial, const void* w);
 void enqueue(const Layer& layer, const Shape& shape, cudaStream_t stream, const cn::Params& p);
 
-// Un réseau planifié pour une taille : height × width au niveau 0 (kGmfssFullLevel au double).
+// A network planned for a size: height × width at level 0 (kGmfssFullLevel at twice that).
 class ConvNet {
  public:
   ConvNet(int height, int width);
 
-  // Les tenseurs placés, puis chaque convolution planifiée à sa forme fixe pour chacune des sommes de
-  // kSums. pieces : le morceau de chaque convolution (vide : un seul). Faux et error rempli si une
-  // convolution sort de ce que les noyaux font, ou sur une erreur CUDA (envoi des poids).
+  // The placed tensors, then each convolution planned at its fixed shape for each of the kSums sums. pieces:
+  // each convolution's piece (empty: a single one). False and error filled if a convolution goes beyond what
+  // the kernels do, or on a CUDA error (weight upload).
   bool plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const int> pieces, const Tuner& tuner,
             std::string& error);
 
-  // Octets de la zone des tenseurs, et des sommes partielles de la plus grande forme à K découpé.
+  // Bytes of the tensor zone, and of the partial sums of the largest split-K shape.
   std::int64_t zone_bytes() const { return zone_bytes_; }
   std::int64_t partial_bytes() const { return partial_bytes_; }
   const Placed& tensor(int id) const { return tensors_[static_cast<std::size_t>(id)]; }
-  // Un tenseur de la zone qui commence à zone.
+  // A tensor of the zone that starts at zone.
   static __half* at(void* zone, const Placed& t) {
     return reinterpret_cast<__half*>(static_cast<std::uint8_t*>(zone) + t.offset);
   }
 
   bool tail_ready() const;
   void use_tail(bool enabled) { tail_on_ = enabled && tail_ready(); }
-  // Les sommes de chaque convolution : celles de son morceau (precisions[morceau]), la tête à part.
+  // The sums of each convolution: those of its piece (precisions[piece]), the head apart.
   void use(std::span<const RifeNativePrecision> precisions);
-  // Les poids des tuiles que les sommes posées n'emploient pas : libérés.
+  // The weights of the tiles the set sums do not use: freed.
   void trim();
 
-  // Les convolutions sur stream ; bound : la mémoire des tenseurs externes, dans l'ordre d'Io::external.
-  // Avec rgb, essaie d'écrire directement en trois plans. Renvoie vrai si ces plans ont été écrits.
+  // The convolutions on stream; bound: the memory of the external tensors, in the order of Io::external. With
+  // rgb, tries to write directly into three planes. Returns true if these planes were written.
   bool run(cudaStream_t stream, void* zone, float* partial, std::span<const void* const> bound,
            __half* rgb = nullptr) const;
 

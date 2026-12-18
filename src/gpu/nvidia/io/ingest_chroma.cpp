@@ -1,6 +1,6 @@
-// Ingestion du backend CUDA : les tables du suréchantillonnage de la chroma (B03-02). Mêmes poids que
-// l'ingestion Vulkan et que kernels/ref/color.cpp (kernels::ref::compute_weights, décalages de
-// chroma_shift_up), copiés sur l'appareil une fois par taille, disposition, siting et filtre.
+// Ingestion of the CUDA backend: the chroma upsampling tables. Same weights as the Vulkan ingestion and as
+// kernels/ref/color.cpp (kernels::ref::compute_weights, offsets of chroma_shift_up), copied to the device
+// once per size, layout, siting and filter.
 #include <format>
 
 #include "gpu/nvidia/backend.h"
@@ -12,9 +12,9 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-// Une table copiée sur l'appareil : début de chaque sortie et poids, à la suite. Dans le pool, sur la file de
-// la voie ; cudaMemcpyAsync depuis la mémoire pageable de l'hôte a recopié les tables à son retour, la file
-// est tout de même attendue avant de rendre la main (une fois par changement de taille).
+// A table copied to the device: start of each output and weights, in a row. In the pool, on the lane's
+// stream; cudaMemcpyAsync from the host's pageable memory has copied the tables when it returns, the stream
+// is waited for all the same before returning (once per size change).
 std::expected<void, Refusal> upload_table(const kernels::ref::Weights& table, int*& start, float*& weights,
                                           cudaStream_t stream) {
   const std::size_t starts = table.start.size() * sizeof(int);
@@ -41,8 +41,8 @@ std::expected<void, Refusal> upload_table(const kernels::ref::Weights& table, in
 }  // namespace
 
 void CudaBackend::release_chroma_tables(bool behind_lanes) {
-  // L'ingestion qui lit ces tables peut être en vol sur une autre voie : en lecture, rendues derrière toutes
-  // les voies ; à la destruction, cudaFree attend la fin de tout ce que l'appareil exécute.
+  // The ingestion that reads these tables may be in flight on another lane: in playback, returned behind all
+  // lanes; at destruction, cudaFree waits for the end of everything the device runs.
   for (void* p : {static_cast<void*>(chroma_.x_start), static_cast<void*>(chroma_.x_weights),
                   static_cast<void*>(chroma_.y_start), static_cast<void*>(chroma_.y_weights),
                   static_cast<void*>(chroma_.rows), static_cast<void*>(chroma_.full)}) {
@@ -63,7 +63,7 @@ std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, in
   params.chroma_layout = layout;
   params.chroma_width = layout == kChroma444 ? params.width : (params.width + 1) / 2;
   params.chroma_height = layout == kChroma420 ? (params.height + 1) / 2 : params.height;
-  if (params.chroma_layout == kChroma444) return {};  // lue au point, sans table
+  if (params.chroma_layout == kChroma444) return {};  // read at the point, without a table
   const bool same = chroma_.width == params.width && chroma_.height == params.height &&
                     chroma_.layout == params.chroma_layout && chroma_.siting == siting &&
                     chroma_.filter == filter;

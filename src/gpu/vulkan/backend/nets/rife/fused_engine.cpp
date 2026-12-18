@@ -919,7 +919,7 @@ std::expected<RifeFusedEngine::Glue*, Refusal> RifeFusedEngine::glue_for(
   return glues_.keep(std::move(glue), retired_);
 }
 
-// --- Mise en file ---
+// --- Queuing ---
 
 Done RifeFusedEngine::submit_blocks(BackendQueue& queue, const Glue& glue) {
   for (int k = 0; k < plan_.blocks; ++k) {

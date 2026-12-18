@@ -467,7 +467,7 @@ struct VideoDecoder::State {
   }
 };
 
-// --- Ouverture ---
+// --- Opening ---
 
 namespace {
 

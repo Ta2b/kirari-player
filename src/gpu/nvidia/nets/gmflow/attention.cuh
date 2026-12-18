@@ -1,24 +1,22 @@
 #pragma once
-// Noyaux des couches d'attention du transformeur de GMFlow natif (docs/engines.md, PR 2), sur les
-// fragments de kernels/conv/conv.cuh (mma.sync m16n8k16, deux m16n8k8 sur sm_75 ; ldmatrix ; cp.async dès
-// sm_80).
+// Kernels of the attention layers of the native GMFlow transformer (docs/engines.md), on the fragments of
+// kernels/conv/conv.cuh (mma.sync m16n8k16, two m16n8k8 on sm_75; ldmatrix; cp.async from sm_80 on).
 //
-// Les jetons sont rangés [lot][hauteur · largeur][128] FP16. Une couche, c'est deux lancements :
-//  1. qkv_kernel : la GEMM 128 → 384 (q, k, v d'un coup), sommes selon Acc. q se lit dans query au lot
-//     b, k et v dans keys au lot (b + key_shift) mod lot : en cross-attention, l'autre moitié du lot, par
-//     l'indice, sans copie. Sortie [lot][jetons][384] FP16 (q | k | v).
-//  2. attention_kernel : l'attention par fenêtres, fondue à la FlashAttention-2. Un bloc de 4 warps prend
-//     64 requêtes d'une fenêtre (16 par warp) ; K et V de la fenêtre passent par tuiles de 64 clés en
-//     mémoire partagée (cp.async, K et V chacun dans son tampon : V de la tuile se charge pendant S = QKᵀ,
-//     K de la suivante pendant P · V). S en mma FP16 à sommes f32, facteur et masque en f32 (en base 2 :
-//     exp2), maximum et somme courants en registres, P arrondi en FP16 pour le mma P · V à sommes f32. Le
-//     décalage de Swin est une arithmétique d'adresses : le jeton t de la fenêtre (wy, wx) est à
-//     ((wy · wh + t / ww + sh) mod H, (wx · ww + t mod ww + sw) mod W), la sortie s'écrit à la place de sa
-//     requête ; le masque compare les régions (trois par axe, au bord moins une fenêtre et au bord moins
-//     un décalage) calculées au chargement. Épilogue sans mémoire : O / l arrondi en FP16 devient le
-//     fragment A de la fusion 128 × 128 (poids rangés pour le mma, lus en L1), la LayerNorm se fait sur la
-//     ligne tenue par les quatre fils d'un groupe (moyenne, puis variance des écarts, en f32), puis le
-//     résiduel (self) et une seule écriture FP16.
+// The tokens are stored [batch][height · width][128] FP16. A layer is two launches:
+// 1. qkv_kernel: the 128 → 384 GEMM (q, k, v at once), sums according to Acc. q is read in query at batch b,
+//     k and v in keys at batch (b + key_shift) mod batch: in cross-attention, the other half of the batch, by
+//     index, without a copy. Output [batch][tokens][384] FP16 (q | k | v).
+// 2. attention_kernel: window attention, fused in the FlashAttention-2 manner. A block of 4 warps takes 64
+//     queries of a window (16 per warp); the window's K and V go through tiles of 64 keys in shared memory
+//     (cp.async, K and V each in its own buffer: the tile's V loads during S = QKᵀ, the next one's K during P
+//     · V). S in FP16 mma with f32 sums, factor and mask in f32 (base 2: exp2), running maximum and sum in
+//     registers, P rounded to FP16 for the P · V mma with f32 sums. Swin's shift is address arithmetic: token
+//     t of window (wy, wx) is at ((wy · wh + t / ww + sh) mod H, (wx · ww + t mod ww + sw) mod W), the output
+//     is written in place of its query; the mask compares the regions (three per axis, at the border minus
+//     one window and at the border minus one shift) computed at load time. Epilogue without memory: O / l
+//     rounded to FP16 becomes the A fragment of the 128 × 128 merge (weights packed for the mma, read from
+//     L1), the LayerNorm runs over the row held by the four threads of a group (mean, then variance of the
+//     deviations, in f32), then the residual (self) and a single FP16 write.
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <cuda_runtime_api.h>
@@ -34,32 +32,32 @@ using cn::Acc;
 inline constexpr int kD = 128;
 inline constexpr int kQkv = 3 * kD;
 inline constexpr int kThreads = 128;
-inline constexpr int kRows = 64;        // requêtes d'un bloc, clés d'une tuile, jetons d'un bloc de la GEMM
-inline constexpr int kLds = kD + 8;     // pas d'une ligne en mémoire partagée (sans conflit de banques)
-inline constexpr int kSteps = kD / 16;  // pas k de 16 sur les canaux
-inline constexpr int kPairs = kD / 16;  // paires de tuiles n8 sur les canaux
+inline constexpr int kRows = 64;        // queries of a block, keys of a tile, tokens of a GEMM block
+inline constexpr int kLds = kD + 8;     // stride of a row in shared memory (without bank conflicts)
+inline constexpr int kSteps = kD / 16;  // k step of 16 over the channels
+inline constexpr int kPairs = kD / 16;  // pairs of n8 tiles over the channels
 inline constexpr int kTileBytes = kRows * kLds * 2;
 inline constexpr int kFastQueryRows = 48;
 inline constexpr int kFastQueryThreads = 96;
 inline constexpr int kFastQuerySmem = (kFastQueryRows + 32) * kLds * 2 + 32 * 4;
 inline constexpr int kRegionShift = 28;
 inline constexpr std::uint32_t kTokenMask = (1U << kRegionShift) - 1U;
-inline constexpr int kSmemBytes = 2 * kTileBytes + kRows * 4;  // K, V et les régions des clés
+inline constexpr int kSmemBytes = 2 * kTileBytes + kRows * 4;  // K, V and the keys' regions
 inline constexpr float kLog2e = 1.4426950408889634F;
 
 struct QkvParams {
-  const __half* query = nullptr;  // [lot][tokens][128]
+  const __half* query = nullptr;  // [batch][tokens][128]
   const __half* keys = nullptr;
-  __half* out = nullptr;     // [lot][tokens][384]
-  const uint4* w = nullptr;  // trois parties (q, k, v) de 128 sorties rangées pour le mma
-  long tokens = 0;           // jetons d'une image
+  __half* out = nullptr;     // [batch][tokens][384]
+  const uint4* w = nullptr;  // three parts (q, k, v) of 128 outputs packed for the mma
+  long tokens = 0;           // tokens of an image
   int batch = 0;
-  int key_shift = 0;            // 0, ou lot / 2 (cross-attention)
-  const float* bias = nullptr;  // Projection de propagation seule, 128 sorties.
+  int key_shift = 0;            // 0, or batch / 2 (cross-attention)
+  const float* bias = nullptr;  // Propagation projection only, 128 outputs.
 };
 
-// La géométrie des fenêtres d'une échelle : jetons height × width par image, splits × splits fenêtres de wh ×
-// ww, décalage (sh, sw) nul hors des couches décalées.
+// The window geometry of a scale: height × width tokens per image, splits × splits windows of wh × ww, shift
+// (sh, sw) zero outside the shifted layers.
 struct Grid {
   int height = 0, width = 0;
   int splits = 1;
@@ -70,16 +68,16 @@ struct Grid {
 };
 
 struct AttnParams {
-  const __half* qkv = nullptr;     // [lot][tokens][384]
-  const __half* source = nullptr;  // résiduel [lot][tokens][128], nul en cross-attention
-  __half* out = nullptr;           // [lot][tokens][128]
-  const uint4* merge = nullptr;    // fusion 128 × 128 rangée pour le mma
+  const __half* qkv = nullptr;     // [batch][tokens][384]
+  const __half* source = nullptr;  // residual [batch][tokens][128], null in cross-attention
+  __half* out = nullptr;           // [batch][tokens][128]
+  const uint4* merge = nullptr;    // 128 × 128 merge packed for the mma
   const float* gamma = nullptr;
   const float* beta = nullptr;
   Grid grid;
   long tokens = 0;
   float scale_log2 = 0.F;  // log2(e) / √d
-  float mask_log2 = 0.F;   // le masque (-100) · log2(e)
+  float mask_log2 = 0.F;   // the mask (-100) · log2(e)
   float eps = 1e-5F;
   bool skip_padding = false;
 };
@@ -90,8 +88,7 @@ using ptx::half2_bits;
 using ptx::ldmatrix4_trans;
 using ptx::quad_sum;
 
-// Le jeton t de la fenêtre window : son indice dans l'image et sa région dans l'image décalée (0 hors
-// décalage).
+// Token t of window window: its index in the image and its region in the shifted image (0 without shift).
 __host__ __device__ __forceinline__ int token_of(const Grid& g, int window, int t, int& region) {
   const int wy = window / g.splits, wx = window - wy * g.splits;
   const int r = t / g.ww, c = t - r * g.ww;
@@ -108,8 +105,8 @@ __host__ __device__ __forceinline__ int token_of(const Grid& g, int window, int 
   return y * g.width + x;
 }
 
-// La GEMM QKV : un bloc de 64 jetons et une partie (q, k ou v : blockIdx.y), 16 jetons par warp sur les 128
-// sorties de la partie. Les jetons dans la mémoire partagée (cp.async), les poids lus en L1.
+// The QKV GEMM: a block of 64 tokens and a part (q, k or v: blockIdx.y), 16 tokens per warp over the part's
+// 128 outputs. The tokens in shared memory (cp.async), the weights read from L1.
 template <Acc A, bool kProjection = false>
 __global__ void __launch_bounds__(kThreads) qkv_kernel(QkvParams p) {
   __shared__ __align__(16) __half s[kRows * kLds];
@@ -146,7 +143,7 @@ __global__ void __launch_bounds__(kThreads) qkv_kernel(QkvParams p) {
 #pragma unroll
     for (int nt = 0; nt < 2 * kPairs; ++nt) acc[nt].promote();
   }
-  __syncthreads();  // la tuile d'entrée n'est plus lue : elle reçoit la sortie
+  __syncthreads();  // the input tile is no longer read: it receives the output
   const int g = lane >> 2, t = lane & 3;
 #pragma unroll
   for (int nt = 0; nt < 2 * kPairs; ++nt)
@@ -182,8 +179,8 @@ __device__ __forceinline__ int attention_token(const Grid& g, int window, int t,
   return token_of(g, window, t, region);
 }
 
-// 64 lignes de la partie part (0 : q, 1 : k, 2 : v) des jetons first.. de la fenêtre, en mémoire partagée
-// (pas kLds), zéros au-delà de la fenêtre. regions (non nul) : la région de chaque clé, -1 au-delà.
+// 64 rows of part part (0: q, 1: k, 2: v) of the tokens first.. of the window, in shared memory (stride
+// kLds), zeros beyond the window. regions (non-null): each key's region, -1 beyond.
 template <int Rows, int Threads, bool Indexed>
 __device__ __forceinline__ void load_rows(__half* s, int* regions, const AttnParams& p, const __half* qkv,
                                           int window, int first, int part, const std::uint32_t* index) {
@@ -199,14 +196,14 @@ __device__ __forceinline__ void load_rows(__half* s, int* regions, const AttnPar
   }
 }
 
-// S = Q Kᵀ d'une tuile pour les 16 requêtes du warp : q les fragments A de Q (8 pas sur les canaux), sk la
-// tuile K.
+// S = Q Kᵀ of a tile for the warp's 16 queries: q the A fragments of Q (8 steps over the channels), sk the K
+// tile.
 template <int Groups>
 __device__ __forceinline__ void scores(cn::Frag<Acc::kF32> (&s)[Groups], const std::uint32_t (&q)[kSteps][4],
                                        const __half* sk, int lane) {
 #pragma unroll
   for (int nt = 0; nt < Groups; ++nt) s[nt].clear();
-  // ldmatrix.x4 : clés 16 · np + (lane / 16) · 8 + lane mod 8, canaux 16 · ks + ((lane / 8) mod 2) · 8.
+  // ldmatrix.x4: keys 16 · np + (lane / 16) · 8 + lane mod 8, channels 16 · ks + ((lane / 8) mod 2) · 8.
   const std::uint32_t base =
       cn::smem_u32(sk) +
       static_cast<std::uint32_t>((((lane >> 4) * 8 + (lane & 7)) * kLds + ((lane >> 3) & 1) * 8) * 2);
@@ -221,9 +218,9 @@ __device__ __forceinline__ void scores(cn::Frag<Acc::kF32> (&s)[Groups], const s
     }
 }
 
-// Le softmax en ligne d'une tuile : facteur et masque en base 2, maximum m et somme partielle l du fil
-// (rangées g et g + 8), O remis à l'échelle, P arrondi en FP16 dans les fragments A du mma P · V
-// (un pas de MMA par tranche de 16 clés).
+// The online softmax of a tile: factor and mask in base 2, maximum m and partial sum l of the thread (rows g
+// and g + 8), O rescaled, P rounded to FP16 into the A fragments of the P · V mma (one MMA step per slice of
+// 16 keys).
 template <int KeyRows>
 __device__ __forceinline__ void online_softmax(cn::Frag<Acc::kF32> (&s)[KeyRows / 8],
                                                cn::Frag<Acc::kF32> (&o)[2 * kPairs],
@@ -264,7 +261,7 @@ __device__ __forceinline__ void online_softmax(cn::Frag<Acc::kF32> (&s)[KeyRows 
       o[nt].r[2 * h] *= alpha;
       o[nt].r[2 * h + 1] *= alpha;
     }
-    // Fragment A de P : pas kk = tuiles n8 2kk (a0 rangée g, a1 rangée g + 8) et 2kk + 1 (a2, a3).
+    // A fragment of P: step kk = n8 tiles 2kk (a0 row g, a1 row g + 8) and 2kk + 1 (a2, a3).
 #pragma unroll
     for (int kk = 0; kk < KeyRows / 16; ++kk) {
       pa[kk][h] = half2_bits(x[4 * kk], x[4 * kk + 1]);
@@ -273,8 +270,8 @@ __device__ __forceinline__ void online_softmax(cn::Frag<Acc::kF32> (&s)[KeyRows 
   }
 }
 
-// O += P V d'une tuile. ldmatrix.x4.trans : clés 16 · kk + ((lane / 8) mod 2) · 8 + lane mod 8, canaux
-// 16 · cp + (lane / 16) · 8 ; b0, b1 de la tuile n8 2cp puis de 2cp + 1.
+// O += P V of a tile. ldmatrix.x4.trans: keys 16 · kk + ((lane / 8) mod 2) · 8 + lane mod 8, channels 16 · cp
+// + (lane / 16) · 8; b0, b1 of n8 tile 2cp then of 2cp + 1.
 template <int KeyRows>
 __device__ __forceinline__ void accumulate_pv(cn::Frag<Acc::kF32> (&o)[2 * kPairs],
                                               const std::uint32_t (&pa)[KeyRows / 16][4], const __half* sv,
@@ -293,7 +290,7 @@ __device__ __forceinline__ void accumulate_pv(cn::Frag<Acc::kF32> (&o)[2 * kPair
     }
 }
 
-// Les scores hors fenêtre valent -inf et leur poids est nul : la fin se limite aux lignes utiles.
+// The scores outside the window are -inf and their weight is zero: the end is limited to the useful rows.
 template <int KeyRows>
 __device__ __forceinline__ void short_tile(bool active, const std::uint32_t (&q)[kSteps][4],
                                            cn::Frag<Acc::kF32> (&o)[2 * kPairs], float (&m)[2], float (&l)[2],
@@ -312,8 +309,8 @@ __device__ __forceinline__ void short_tile(bool active, const std::uint32_t (&q)
   if (active) accumulate_pv<KeyRows>(o, pa, sv, lane);
 }
 
-// Borne Normalized: les colonnes sont traitées par groupes de 32. Chaque tuile convertit le
-// dénominateur précédent remis à l'échelle et le réciproque courant avant le mélange FP16.
+// Normalized bound: the columns are processed in groups of 32. Each tile converts the previous rescaled
+// denominator and the current reciprocal before the FP16 blend.
 template <int KeyRows>
 __device__ __forceinline__ void normalized_softmax(const cn::Frag<Acc::kF32> (&s)[KeyRows / 8],
                                                    std::uint32_t (&pa)[KeyRows / 16][4], float (&m)[2],
@@ -392,8 +389,8 @@ __device__ __forceinline__ void normalized_pv(cn::Frag<Acc::kF16> (&o)[2 * kPair
   }
 }
 
-// L'épilogue : O / l en FP16, fusion, LayerNorm, résiduel, écriture. tokens : l'indice dans l'image des
-// rangées g et g + 8 du warp (-1 : au-delà de la fenêtre).
+// The epilogue: O / l in FP16, merge, LayerNorm, residual, write. tokens: the index in the image of rows g
+// and g + 8 of the warp (-1: beyond the window).
 template <Acc A, Acc PV>
 __device__ __forceinline__ void finish(cn::Frag<PV> (&o)[2 * kPairs], const float (&l)[2],
                                        const int (&tokens)[2], const AttnParams& p, int batch, int lane) {
@@ -426,7 +423,8 @@ __device__ __forceinline__ void finish(cn::Frag<PV> (&o)[2 * kPairs], const floa
 #pragma unroll
     for (int nt = 0; nt < 2 * kPairs; ++nt) y[nt].promote();
   }
-  // Le résultat Half de merge avant les statistiques FP32 de LayerNorm : les arrondis de l'ancien TensorRT.
+  // The Half result of merge before the FP32 statistics of LayerNorm: the roundings of the former TensorRT
+  // path.
   if constexpr (A != Acc::kF16) {
 #pragma unroll
     for (auto& tile : y) {
@@ -473,10 +471,10 @@ __device__ __forceinline__ void finish(cn::Frag<PV> (&o)[2 * kPairs], const floa
   }
 }
 
-// Deux blocs par multiprocesseur sur sm_120 : sans ce plancher, ptxas de CUDA 13.4 y vise trois blocs (168
-// registres) et déborde de 16 octets ; avec, 254 registres et rien en mémoire locale. Les autres
-// architectures tiennent sans débordement à leur propre choix, qu'un plancher explicite changerait (même à un
-// bloc, ptxas monte alors à 254 registres).
+// Two blocks per multiprocessor on sm_120: without this floor, CUDA 13.4's ptxas targets three blocks there
+// (168 registers) and spills 16 bytes; with it, 254 registers and nothing in local memory. The other
+// architectures fit without spilling with their own choice, which an explicit floor would change (even at one
+// block, ptxas then goes up to 254 registers).
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
 #define KIRARI_GMFLOW_ATTN_BOUNDS __launch_bounds__(kThreads, 2)
 #else
@@ -495,7 +493,7 @@ __device__ __forceinline__ void short_attention_tail(int tail, bool active,
     short_tile<32>(active, q, o, m, l, qreg, kreg, p, sk, sv, lane);
 }
 
-// blockIdx.x couvre les requêtes de la tuile, blockIdx.y la fenêtre et blockIdx.z le lot.
+// blockIdx.x covers the tile's queries, blockIdx.y the window and blockIdx.z the batch.
 template <Acc A, bool Normalized, int QueryRows, int Threads, bool Indexed = false>
 __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* smem_raw,
                                           const std::uint32_t* index = nullptr) {
@@ -507,16 +505,16 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   const int window = static_cast<int>(blockIdx.y), batch = static_cast<int>(blockIdx.z);
   const int first = static_cast<int>(blockIdx.x) * QueryRows;
-  // Les gains sont mesurés sur Ada. Les autres architectures gardent les tuiles complètes.
+  // The gains are measured on Ada. The other architectures keep the full tiles.
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
   const bool skip_padding = !Normalized && p.skip_padding;
 #else
   constexpr bool skip_padding = false;
 #endif
-  // Les warps hors de la fenêtre participent toujours aux copies et aux barrières du bloc.
+  // The warps outside the window still take part in the block's copies and barriers.
   const bool active = (!skip_padding && !Indexed && QueryRows == kRows) || first + warp * 16 < p.grid.length;
   const __half* qkv = p.qkv + static_cast<long>(batch) * p.tokens * kQkv;
-  // Q dans le tampon de V, K de la première tuile dans le sien ; Q passe en registres.
+  // Q in V's buffer, K of the first tile in its own; Q goes into registers.
   load_rows<QueryRows, Threads, Indexed>(sv, nullptr, p, qkv, window, first, 0, index);
   cp_async_commit();
   load_rows<KeyRows, Threads, Indexed>(sk, kreg, p, qkv, window, 0, 1, index);
@@ -538,7 +536,7 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
     qreg[h] = 0;
     tokens[h] = t < p.grid.length ? attention_token<Indexed>(p.grid, window, t, index, qreg[h]) : -1;
   }
-  __syncthreads();  // Q est en registres : le tampon de V est libre
+  __syncthreads();  // Q is in registers: V's buffer is free
   load_rows<KeyRows, Threads, Indexed>(sv, nullptr, p, qkv, window, 0, 2, index);
   cp_async_commit();
   cn::Frag<Normalized ? Acc::kF16 : Acc::kF32> o[2 * kPairs];
@@ -551,7 +549,7 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
   const int full_tiles = tiles - static_cast<int>(short_last);
 #pragma unroll 1
   for (int j = 0; j < full_tiles; ++j) {
-    cp_async_wait<1>();  // K de la tuile j (V peut encore venir)
+    cp_async_wait<1>();  // K of tile j (V may still be coming)
     __syncthreads();
     std::uint32_t pa[KeyRows / 16][4];
     __half2 old_scale[2], new_scale[2];
@@ -563,12 +561,12 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
       else
         online_softmax<KeyRows>(s, o, pa, m, l, qreg, kreg, p, lane);
     }
-    __syncthreads();  // K et les régions de la tuile ne sont plus lus
+    __syncthreads();  // K and the tile's regions are no longer read
     const bool more = j + 1 < tiles;
     if (more) {
       load_rows<KeyRows, Threads, Indexed>(sk, kreg, p, qkv, window, (j + 1) * KeyRows, 1, index);
       cp_async_commit();
-      cp_async_wait<1>();  // V de la tuile j
+      cp_async_wait<1>();  // V of tile j
     } else {
       cp_async_wait<0>();
     }
@@ -579,7 +577,7 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
       else
         accumulate_pv<KeyRows>(o, pa, sv, lane);
     }
-    __syncthreads();  // V de la tuile n'est plus lu
+    __syncthreads();  // the tile's V is no longer read
     if (more) {
       load_rows<KeyRows, Threads, Indexed>(sv, nullptr, p, qkv, window, (j + 1) * KeyRows, 2, index);
       cp_async_commit();
@@ -591,7 +589,7 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
   if (active) finish<A>(o, l, tokens, p, batch, lane);
 }
 
-// Les autres formes gardent les tuiles de 64 requêtes.
+// The other shapes keep the 64-query tiles.
 template <Acc A, bool Normalized = false>
 __global__ void KIRARI_GMFLOW_ATTN_BOUNDS attention_kernel(AttnParams p) {
   extern __shared__ __align__(16) unsigned char smem_raw[];

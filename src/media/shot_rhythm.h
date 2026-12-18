@@ -47,7 +47,7 @@ std::optional<RhythmPair> rhythm_pair_of(std::span<const float> previous, std::s
 struct ShotRhythm {
   std::uint32_t pairs = 0;
   std::uint32_t held = 0;    // pairs without a new drawing
-  std::uint32_t strong = 0;  // paires fortes (sakuga, grand mouvement)
+  std::uint32_t strong = 0;  // strong pairs (sakuga, large motion)
   float changed = 0.0F;      // average share of changing blocks, pairs with a new drawing
   float grain = 0.0F;        // average grain of still blocks, 8-bit codes
   float still = 0.0F;        // average share of still blocks, all pairs

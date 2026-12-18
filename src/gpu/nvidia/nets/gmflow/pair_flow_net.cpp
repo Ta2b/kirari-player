@@ -23,8 +23,8 @@ namespace {
 
 namespace ir = lower::onnx;
 
-// GMFlow lit les demi-images de la paire telles quelles (half0, half1) : le flot entier. La paire au
-// demi-flot (s05), qui les réduisait encore de moitié, est retirée.
+// GMFlow reads the pair's half images as they are (half0, half1): the whole flow. The pair at half flow
+// (s05), which halved them again, is removed.
 std::expected<void, Refusal> full_flow(std::span<const std::byte> pair) {
   const auto model = ir::read_onnx(pair);
   if (!model) return refuse(RefusalCode::ModelUnreadable, model.error().detail);
@@ -37,7 +37,7 @@ std::expected<void, Refusal> full_flow(std::span<const std::byte> pair) {
   return refuse(RefusalCode::FieldMissing, "GMFlow : la paire au flot entier attendue (half0 et half1)");
 }
 
-// height × width : la fusion ; flow_height × flow_width : GMFlow, la fusion ou le mouvement réduit en 720p.
+// height × width: the fusion; flow_height × flow_width: GMFlow, the fusion or the reduced motion in 720p.
 struct Geometry {
   int height, width;
   int flow_height, flow_width;
@@ -50,8 +50,8 @@ struct Geometry {
 };
 
 bool prefetch_global_keys(const Geometry& g) {
-  // La grille 36 × 60 (GMFlow en 288 × 480, travail 540p) gagne au banc Ada. Une grille 72 × 120 perd à
-  // l'appariement.
+  // The 36 × 60 grid (GMFlow at 288 × 480, 540p work) wins on the Ada bench. A 72 × 120 grid loses at
+  // matching.
   if (g.h(3) != 36 || g.w(3) != 60) return false;
   const char* ab = std::getenv("KIRARI_AB_GMFLOW_GLOBAL_PREFETCH");  // env: banc
   if (ab != nullptr && std::string_view(ab) == "0") return false;
@@ -77,7 +77,7 @@ Layout plan(Geometry g, std::size_t pos8, std::size_t pos4, std::size_t scratch)
     p.size += (bytes + 255U) / 256U * 256U;
     return at;
   };
-  // Les images [2][3] FP16 ne sont plus lues quand l'agrandissement écrit le flot [2][2] FP32.
+  // The [2][3] FP16 images are no longer read when the enlargement writes the [2][2] FP32 flow.
   p.pictures = region(g.area() * 4 * sizeof(float));
   p.features8 = region(2 * g.area(3) * kTokenBytes);
   p.features4 = region(2 * g.area(2) * kTokenBytes);
@@ -216,7 +216,7 @@ class Net final : public GmflowPairFlowNet {
     return launch_gmflow_local_propagate(stream, qk[0], qk[1], flow, h, w, at(layout_.flow1));
   }
 
-  // Après le transformeur, la zone de son entrée est libre et assez grande pour les deux projections.
+  // After the transformer, its input's zone is free and large enough for the two projections.
   std::array<void*, 2> projections(int level) const {
     return {at(layout_.input), at(layout_.input + 2 * g_.area(level) * kTokenBytes)};
   }
@@ -259,9 +259,8 @@ std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::cr
   if (g.flow_height < 32 || g.flow_width < 32 || g.flow_height > height || g.flow_width > width ||
       g.flow_height % 32 != 0 || g.flow_width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "GMFlow natif : taille du mouvement non multiple de 32");
-  // GMFlow rapide : toutes les tailles ; ses noyaux f16 n'existent que sur Ada, ailleurs le
-  // GMFlow natif ordinaire le remplace sans refus. Les formes spécialisées (1080p) se gardent seules à leur
-  // taille.
+  // Fast GMFlow: all sizes; its f16 kernels only exist on Ada, elsewhere the ordinary native GMFlow replaces
+  // it without refusal. The specialized shapes (1080p) only guard themselves at their size.
   if (fast) {
     int device = 0, major = 0, minor = 0;
     if (auto ok = cuda_check(cudaGetDevice(&device), "GMFlow rapide : appareil CUDA"); !ok)

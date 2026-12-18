@@ -105,7 +105,7 @@ struct GpuDevice {
   std::uint32_t pci_device = 0;  // deviceID
   std::string name;              // "NVIDIA GeForce RTX 4070 Ti"
   DeviceUuid uuid{};
-  std::optional<DeviceLuid> luid;      // Windows seulement
+  std::optional<DeviceLuid> luid;      // Windows only
   std::string driver_version;          // readable: "580.82.07", "Mesa 25.1.4"
   std::optional<VulkanDevice> vulkan;  // present if and only if api is Vulkan
 

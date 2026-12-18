@@ -1,9 +1,9 @@
-// Le FeatureNet et le MetricNet natifs de GMFSS (nets/gmfss/net.h) : chaque réseau planifié une fois par
-// nets/gmfss/plan.cuh (formes fixes), dans une zone commune. Le FeatureNet lit l'image
-// en plans (In::kImage, pas 2) et ses trois sorties, rangées par pixel, reviennent en plans ; l'entrée du
-// MetricNet passe d'abord par pixel, et sa sortie (2 canaux sur 8) devient la métrique des six mouvements :
-// tanh × 10, puis les réductions du Resize linéaire de la paire (half_pixel : la moitié est la moyenne 2 × 2,
-// le quart celle des pixels 4x + 1 et 4x + 2 sur chaque axe).
+// GMFSS's native FeatureNet and MetricNet (nets/gmfss/net.h): each network planned once by
+// nets/gmfss/plan.cuh (fixed shapes), in a shared zone. The FeatureNet reads the image in planes (In::kImage,
+// stride 2) and its three outputs, stored per pixel, come back in planes; the MetricNet's input first goes
+// per pixel, and its output (2 channels out of 8) becomes the metric of the six motions: tanh × 10, then the
+// reductions of the pair's linear Resize (half_pixel: the half is the 2 × 2 mean, the quarter that of pixels
+// 4x + 1 and 4x + 2 on each axis).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -32,7 +32,7 @@ __device__ __forceinline__ std::uint32_t pair_bits(__half lo, __half hi) {
          (static_cast<std::uint32_t>(__half_as_ushort(hi)) << 16U);
 }
 
-// Les 14 plans de l'entrée du MetricNet en 16 canaux par pixel (les deux derniers nuls).
+// The 14 planes of the MetricNet's input in 16 channels per pixel (the last two zero).
 __global__ void pack_metric(const __half* planes, long plane, __half* out) {
   const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
   if (i >= plane) return;
@@ -50,8 +50,8 @@ __global__ void pack_metric(const __half* planes, long plane, __half* out) {
   to[1] = make_uint4(w[4], w[5], w[6], w[7]);
 }
 
-// Les count premiers canaux (multiple de 8) d'un tenseur rangé par pixel (ld canaux) en count plans ; huit
-// canaux par fil, les fils voisins sur des pixels voisins (écritures des plans groupées).
+// The first count channels (multiple of 8) of a tensor stored per pixel (ld channels) into count planes;
+// eight channels per thread, neighbouring threads on neighbouring pixels (grouped plane writes).
 __global__ void unpack_planes(const __half* in, int ld, long plane, int count, __half* out) {
   const long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x;
   const int groups = count / 8;
@@ -68,7 +68,7 @@ __global__ void unpack_planes(const __half* in, int ld, long plane, int count, _
   }
 }
 
-// Transposer une tuile rend les lectures NHWC et les écritures planaires contiguës.
+// Transposing a tile makes the NHWC reads and the planar writes contiguous.
 constexpr int kUnpackSide = 32, kUnpackThreads = 256;
 
 __global__ void unpack_tiles(const __half* in, int ld, int plane, int count, __half* out) {
@@ -190,7 +190,7 @@ class Net final : public GmfssPairNativeNet {
   }
 
  private:
-  // Les sorties du FeatureNet aux trois niveaux ; l'entrée et la sortie du MetricNet.
+  // The FeatureNet's outputs at the three levels; the MetricNet's input and output.
   bool check(std::string& error) const {
     for (int level = 0; level < kGmfssFeatureLevels; ++level) {
       const gmfss_plan::Placed& t = features_.tensor(level + 1);
@@ -230,7 +230,7 @@ std::unique_ptr<GmfssPairNativeNet> GmfssPairNativeNet::create(const onnx::Gmfss
   }
   auto net = std::make_unique<Net>(height, width);
   if (!net->plan(nets, gmfss_plan::Tuner{.stream = stream}, error)) return nullptr;
-  // Les envois sur stream finis avant qu'une autre voie (la lecture) lance les réseaux.
+  // The uploads on stream finished before another lane (playback) launches the networks.
   if (const cudaError_t result = cudaStreamSynchronize(stream); result != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     error = std::string("chargement : ") + cudaGetErrorString(result);

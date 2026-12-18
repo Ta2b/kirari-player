@@ -78,7 +78,7 @@ TEST_CASE("tramage : un aplat garde son niveau moyen, codes voisins seulement", 
   REQUIRE(dithered);
   const YuvScale scale = yuv_scale(format, Range::Limited);
   const auto unit = static_cast<float>(quantizer(format).qdiv);
-  const float exact = (gray * scale.yscale + scale.yoff) / unit;  // luma en codes vrais
+  const float exact = (gray * scale.yscale + scale.yoff) / unit;  // luma in true codes
   double total = 0.0;
   for (std::size_t i = 0; i < dithered->y.data.size(); ++i) {
     const float code = static_cast<float>(dithered->y.data[i]) / unit;

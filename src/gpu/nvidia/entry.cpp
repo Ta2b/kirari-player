@@ -1,5 +1,5 @@
-// Points d'entrée du module CUDA (gpu/backend.h). Aucune exception ne traverse la frontière C : un échec
-// devient nullptr et un refus dans init->refusal.
+// Entry points of the CUDA module (gpu/backend.h). No exception crosses the C boundary: a failure becomes
+// nullptr and a refusal in init->refusal.
 #include <format>
 #include <string>
 
@@ -34,7 +34,7 @@ kirari::gpu::Backend* create_backend(int abi, const kirari::gpu::BackendInit* in
     return nullptr;
   }
   try {
-    // Les canaux de la bibliothèque vers le journal du lecteur, comme pour Vulkan.
+    // The library's channels to the player's log, as for Vulkan.
     kirari::gpu::route_module_logs(init->log);
     auto backend = kirari::gpu::cuda::CudaBackend::create(*init);
     if (!backend) {

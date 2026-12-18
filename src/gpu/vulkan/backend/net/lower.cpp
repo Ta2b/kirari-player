@@ -99,7 +99,7 @@ bool reduction_kernel(lower::OpKind op) {
 
 }  // namespace
 
-// --- Outils communs ---
+// --- Shared helpers ---
 
 namespace detail {
 

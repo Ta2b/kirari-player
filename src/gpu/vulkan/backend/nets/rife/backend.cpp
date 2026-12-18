@@ -44,8 +44,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   // (rife_fused_project_matrix), in one dispatch instead of the four Convs per phase of their piece.
   key.matrix_blocks = profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
   for (std::size_t i = 0; i < count; ++i) {
-    const std::filesystem::path onnx =
-        folder / core::path_from_utf8(manifest->pieces[i]);  // noms en UTF-8 (A04-04)
+    const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);  // names in UTF-8
     auto sha = onnx::sha256_file_known(onnx);
     if (!sha) return std::unexpected(std::move(sha.error()));
     const ModelSpec piece{

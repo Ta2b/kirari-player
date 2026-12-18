@@ -1,5 +1,4 @@
-// Sections : Projection de la queue ; Winograd de la queue ; Chemin chaud de la queue.
-//
+// Sections: Tail projection; Tail Winograd; Tail hot path.
 #pragma once
 
 #include <type_traits>
@@ -8,7 +7,7 @@
 #include "gpu/nvidia/nets/drba/sampling.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
 
-// --- Projection de la queue ---
+// --- Tail projection ---
 
 namespace kirari::gpu::cuda::drba_tail_projection {
 namespace cn = conv_native;
@@ -19,7 +18,7 @@ constexpr int kWidth = 16, kRows = 2;
 
 namespace {
 
-// Un CTA projette deux parités horizontales et partage leur prise centrale.
+// A CTA projects two horizontal parities and shares their central tap.
 struct Tile {
   static constexpr int height = kRows * cn::kWarps;
   static constexpr int input_height = height + 1;
@@ -71,9 +70,8 @@ __device__ __forceinline__ void emit(const Sum (&sum)[2][kRows][3], const cn::Pa
   }
 }
 
-// Les poids restent au pas CT32. Les trois groupes utiles calculent les vingt
-// plans et les quatre zéros de remplissage. Chaque phase garde l'ordre K16,
-// puis prise, du noyau transposé de référence.
+// The weights stay at stride CT32. The three useful groups compute the twenty planes and the four padding
+// zeros. Each phase keeps the K16-then-tap order of the reference transposed kernel.
 __global__ void __launch_bounds__(cn::kThreads, 2) project(cn::Params p) {
   extern __shared__ __align__(16) unsigned char raw[];
   auto* tile = reinterpret_cast<__half*>(raw);
@@ -133,7 +131,7 @@ inline void launch(const cn::Params& p, cudaStream_t stream) {
 }
 }  // namespace kirari::gpu::cuda::drba_tail_projection
 
-// --- Winograd de la queue ---
+// --- Tail Winograd ---
 
 namespace kirari::gpu::cuda::drba_tail_wino {
 namespace cn = kirari::gpu::cuda::conv_native;
@@ -297,9 +295,9 @@ inline std::vector<std::uint32_t> pack(const cn::Dense& dense) {
 }
 }  // namespace kirari::gpu::cuda::drba_tail_wino
 
-// --- Chemin chaud de la queue ---
+// --- Tail hot path ---
 
-// La colle X2 fournit les quatre tranches mobiles à la convolution du dernier bloc.
+// The X2 glue supplies the four moving slices to the last block's convolution.
 
 namespace kirari::gpu::cuda::drba_hot {
 namespace {
@@ -346,8 +344,8 @@ __device__ __forceinline__ Tap unpack_tap(const CompactTap& packed, int width) {
   return {base, base + dx, base + dy, base + dx + dy, packed.wx, packed.wy};
 }
 
-// Chaque séquence de huit pixels atteint huit banques vectorielles distinctes.
-// Les deux demi-fragments K8 sont échangés au changement du bit 2 du pixel.
+// Each sequence of eight pixels reaches eight distinct vector banks. The two K8 half-fragments are swapped
+// when bit 2 of the pixel changes.
 __host__ __device__ constexpr int vector_xor(int pixel, int half) {
   return half ^ ((pixel >> 2) & 1);
 }
@@ -547,8 +545,8 @@ __device__ __forceinline__ void accumulate_xor(cn::Frag<cn::Acc::kF32> (&acc)[Wi
   }
 }
 
-// Les plans couvrent une largeur paire et x0 est pair. Charger les pixels
-// par paires laisse seulement le bord gauche impair à lire séparément.
+// The planes cover an even width and x0 is even. Loading the pixels in pairs leaves only the odd left border
+// to read separately.
 template <bool Xor, int Width = cn::kTW>
 __device__ __forceinline__ void load_x2_planes(__half* tile, const __half* source, int width, int height,
                                                int channels, int q, int x0, int y0) {
@@ -608,7 +606,7 @@ __global__ void __launch_bounds__(cn::kThreads, Width == kNarrowWidth ? 4 : (Xor
   static_assert(Width == cn::kTW || (Xor && Width == kNarrowWidth));
   static_assert(!Cold || Xor);
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ != 890
-  // Cette fusion est sélectionnée uniquement avec le bloc fin natif Ada.
+  // This fusion is selected only with the native Ada fine block.
   __trap();
 #else
   using G = GlueTile<Width>;
@@ -631,7 +629,7 @@ __global__ void __launch_bounds__(cn::kThreads, Width == kNarrowWidth ? 4 : (Xor
   const int left = tx * kS - 1, top = ty * kS - 1;
   auto* partial = cache + tid;
   if constexpr (Width == kNarrowWidth) {
-    // Une demi-tuile occupe exactement son fragment du cache historique.
+    // A half-tile exactly fills its fragment of the history cache.
     constexpr int stock_width = (kInputWidth / 2 + cn::kTW - 1) / cn::kTW;
     const auto block = static_cast<std::size_t>(blockIdx.y) * stock_width + blockIdx.x / 2;
     partial += (12 * block + 6 * (blockIdx.x % 2)) * cn::kThreads;
@@ -661,7 +659,7 @@ __global__ void __launch_bounds__(cn::kThreads, Width == kNarrowWidth ? 4 : (Xor
       load_x2_planes<true, Width>(tile, static_cast<const __half*>(g.x), g.width, g.height, kKc, q, left + 1,
                                   top);
       __syncthreads();
-      // La première partie dispose de moins de registres car elle écrit le cache.
+      // The first part has fewer registers because it writes the cache.
       accumulate_xor<false, Width>(acc, tile, p.w, q, warp, lane);
       __syncthreads();
     }

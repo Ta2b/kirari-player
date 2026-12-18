@@ -11,7 +11,7 @@ namespace {
 
 constexpr int kChannels = onnx::kGmflowModel;
 constexpr int kAxisChannels = kChannels / 2;
-constexpr int kPack = 8;  // un uint4
+constexpr int kPack = 8;  // one uint4
 constexpr int kLanes = kChannels / kPack;
 constexpr int kThreads = 128;
 constexpr int kPixels = kThreads / kLanes;
@@ -104,7 +104,7 @@ __global__ void __launch_bounds__(kThreads)
         f = expanded_flow(coarse + (batch - 2) * static_cast<std::int64_t>(coarse_plane), g, x, y);
         quarter[(batch - 2) * static_cast<std::int64_t>(plane) + pixel] = f;
       }
-      // Une moitié de warp partage le flot d'un pixel. Même la fin de grille participe aux échanges.
+      // Half a warp shares a pixel's flow. Even the end of the grid takes part in the exchanges.
       f.x = __shfl_sync(0xffffffffU, f.x, 0, kLanes);
       f.y = __shfl_sync(0xffffffffU, f.y, 0, kLanes);
       if (pixel >= plane) return;

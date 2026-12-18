@@ -1,4 +1,4 @@
-// La clé d'Artifact des réseaux d'image natifs à taille fixe : voir image_key.h.
+// The Artifact key of the fixed-size native image networks: see image_key.h.
 #include "gpu/nvidia/nets/image_key.h"
 
 #include <charconv>

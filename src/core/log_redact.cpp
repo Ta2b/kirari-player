@@ -29,7 +29,7 @@
 namespace kirari {
 namespace {
 
-// --- Dossier personnel ---
+// --- Home folder ---
 
 struct Home {
   std::mutex mutex;

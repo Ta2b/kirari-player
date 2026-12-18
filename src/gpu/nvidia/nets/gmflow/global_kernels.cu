@@ -13,15 +13,15 @@ namespace cn = conv_native;
 struct Params {
   const __half* query;
   const __half* keys;
-  const float2* values;  // Null pour l’appariement : les valeurs sont les coordonnées.
+  const float2* values;  // Null for matching: the values are the coordinates.
   float2* out;
   int width;
   int tokens;
 };
 
-constexpr float kScale = ga::kLog2e / 11.313708498984761F;  // 1/√128, en base 2.
+constexpr float kScale = ga::kLog2e / 11.313708498984761F;  // 1/√128, in base 2.
 
-// Charge une tuile de jetons, zéros au-delà de la grille. Même pas partagé que scores de l'attention.
+// Loads a tile of tokens, zeros beyond the grid. Same shared stride as the attention's scores.
 __device__ __forceinline__ void issue_tile(__half* shared, const __half* input, int begin, int tokens) {
   const int chunk = static_cast<int>(threadIdx.x) & 15;
   for (int row = static_cast<int>(threadIdx.x) >> 4; row < ga::kRows; row += ga::kThreads / 16) {
@@ -45,7 +45,7 @@ __device__ __forceinline__ float group_max(float v) {
   return fmaxf(v, __shfl_xor_sync(0xffffffffU, v, 2));
 }
 
-// Quatre fils d'une ligne gardent leurs parts FP32 du dénominateur et des deux numérateurs.
+// Four threads of a row keep their FP32 shares of the denominator and the two numerators.
 __device__ __forceinline__ void accumulate(Row& row, const cn::Frag<ga::Acc::kF32> (&scores)[8],
                                            const float2* values, int left, int h, int lane) {
   const int t = lane & 3;
@@ -123,8 +123,8 @@ __global__ void __launch_bounds__(ga::kThreads) global_kernel(Params p) {
     cn::Frag<ga::Acc::kF32> scores[8];
     ga::scores(scores, query, shared, lane);
     if constexpr (kPrefetch) {
-      // Tous les scores ont quitté les clés partagées. Charger la tuile suivante pendant le softmax.
-      // Ses valeurs iront dans l'autre tampon pour laisser finir les lectures de celui-ci.
+      // All the scores have left the shared keys. Load the next tile during the softmax. Its values will go
+      // into the other buffer to let the reads of this one finish.
       __syncthreads();
       const int next = from + ga::kRows;
       if (next < p.tokens) issue_tile(shared, k, next, p.tokens);

@@ -55,7 +55,7 @@ core::MovingArea moving_of(std::span<const float> sums, std::uint32_t width, std
 
 }  // namespace
 
-// --- Relectures ---
+// --- Readbacks ---
 
 std::expected<Buffer*, Refusal> VulkanKernelOps::readback(std::optional<Buffer>& buffer, VkDeviceSize bytes,
                                                           std::uint64_t busy_until) {
@@ -252,7 +252,7 @@ std::expected<PairScores, Refusal> VulkanKernelOps::pair_read(const PairRead& sl
                     .moving = moving_of(partials, slot.width, slot.height, slot.levels)};
 }
 
-// --- Mouvement maximal ---
+// --- Maximum motion ---
 
 std::expected<float, Refusal> VulkanKernelOps::flow_max_now(const Motion& motion) {
   return flow_max_start(motion).and_then([&](std::uint64_t ticket) { return flow_max_take(ticket); });

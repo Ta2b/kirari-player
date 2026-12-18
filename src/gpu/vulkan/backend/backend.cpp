@@ -35,7 +35,7 @@
 
 namespace kirari::gpu::vk {
 
-// --- Outils communs ---
+// --- Shared helpers ---
 
 namespace {
 

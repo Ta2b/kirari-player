@@ -13,11 +13,11 @@ namespace kirari::gpu::cuda {
 namespace {
 
 #ifdef _WIN32
-// Sous Windows, CUDA ne prend pas le HANDLE NT : celui du ring sert tel quel, fermé par le ring.
+// Under Windows, CUDA does not take the NT HANDLE: the ring's one serves as is, closed by the ring.
 constexpr HandleKind kKind = HandleKind::OpaqueWin32;
 #else
 constexpr HandleKind kKind = HandleKind::OpaqueFd;
-// Copie d'un descripteur exporté, que CUDA prendra en charge ; -1 si dup échoue.
+// Copy of an exported descriptor, which CUDA will take over; -1 if dup fails.
 int duplicate(const ExportedHandle& handle) {
   return dup(static_cast<int>(handle.value));
 }
@@ -41,13 +41,13 @@ std::expected<std::unique_ptr<ImportedSlot>, Refusal> ImportedSlot::import(const
   std::unique_ptr<ImportedSlot> imported(new ImportedSlot(slot));
   imported->packing_ = ten_bits ? RingPacking::Rgb10a2 : RingPacking::Rgba16;
 
-  // Mémoire et image mappée, avec ou sans le drapeau « dédiée ». Les images du ring viennent de libplacebo,
-  // souvent dédiées : CUDA veut alors le drapeau. Une image sous-allouée (décalage non nul, ou allocation
-  // partagée) l'accepte à l'import et refuse le mappage (cudaErrorInvalidValue) : tout est refait sans.
+  // Memory and mapped image, with or without the "dedicated" flag. The ring's images come from libplacebo,
+  // often dedicated: CUDA then wants the flag. A suballocated image (non-zero offset, or shared allocation)
+  // accepts it at import and refuses the mapping (cudaErrorInvalidValue): everything is redone without it.
   cudaExternalMemoryMipmappedArrayDesc array{};
   array.offset = slot.memory_offset;
-  // RGB10A2 (étape 5.5a) : le format 1010102 de CUDA ; les noyaux n'y font que des écritures brutes de
-  // 32 bits (store_ring), un tableau de 32 bits non signés sert de repli si le pilote refuse ce format.
+  // RGB10A2: CUDA's 1010102 format; the kernels only do raw 32-bit writes there (store_ring), an array of
+  // unsigned 32-bit values serves as the fallback if the driver refuses this format.
   array.formatDesc =
       ten_bits ? cudaCreateChannelDesc(10, 10, 10, 2, cudaChannelFormatKindUnsignedNormalized1010102)
                : cudaCreateChannelDesc(16, 16, 16, 16, cudaChannelFormatKindUnsigned);
@@ -75,7 +75,7 @@ std::expected<std::unique_ptr<ImportedSlot>, Refusal> ImportedSlot::import(const
       return refuse(RefusalCode::IoFailed, std::format("slot {} : dup de la mémoire", slot.index));
     if (const cudaError_t e = cudaImportExternalMemory(&imported->memory_, &memory); e != cudaSuccess) {
       static_cast<void>(cudaGetLastError());
-      close(memory.handle.fd);  // pris par CUDA seulement en cas de succès
+      close(memory.handle.fd);  // taken by CUDA only on success
       imported->memory_ = nullptr;
       return std::unexpected(cuda_refusal(e, "cudaImportExternalMemory"));
     }
@@ -85,7 +85,7 @@ std::expected<std::unique_ptr<ImportedSlot>, Refusal> ImportedSlot::import(const
         e != cudaSuccess) {
       static_cast<void>(cudaGetLastError());
       imported->mipmaps_ = nullptr;
-      // Ferme aussi le descripteur pris à l'import.
+      // Also closes the descriptor taken at import.
       cuda_warn(cudaDestroyExternalMemory(imported->memory_), "cudaDestroyExternalMemory");
       imported->memory_ = nullptr;
       return std::unexpected(cuda_refusal(e, "cudaExternalMemoryGetMappedMipmappedArray"));
@@ -93,9 +93,9 @@ std::expected<std::unique_ptr<ImportedSlot>, Refusal> ImportedSlot::import(const
     return {};
   };
   const auto map_any = [&]() -> std::expected<void, Refusal> {
-    // Le drapeau « dédiée » seulement si Vulkan l'a vraiment dédiée : sur une page partagée d'un bloc
-    // (décalage 0 compris), le pilote Windows accepte le mappage dédié et range mal les tuiles de l'image
-    // (bandes verticales sous SPAN, vues sous TensorRT, dès que l'anneau est plus petit que 2160 lignes).
+    // The "dedicated" flag only if Vulkan really dedicated it: on a shared page of a block (offset 0
+    // included), the Windows driver accepts the dedicated mapping and lays out the image's tiles wrongly
+    // (vertical bands under SPAN, as soon as the ring is smaller than 2160 rows).
     if (slot.dedicated && slot.memory_offset == 0 && map(cudaExternalMemoryDedicated)) return {};
     return map(0);
   };
@@ -162,12 +162,12 @@ std::expected<void, Refusal> ImportedSlot::signal(std::uint64_t value, cudaStrea
                            "cudaSignalExternalSemaphoresAsync");
       !ok)
     return ok;
-  // Sous Windows (WDDM), CUDA garde les lancements dans un lot logiciel jusqu'au prochain appel qui force
-  // l'envoi : le signal partirait avec l'image suivante, une image trop tard pour l'écran qui la jette.
-  // L'interrogation du flux pousse le lot vers le GPU sans attendre ; sans effet sous Linux. Sa réponse
-  // (prêt ou pas encore) ne dit rien d'utile ici. Le signal est déjà enfilé : seule une erreur collante
-  // (contexte perdu) fait échouer l'écriture ; une erreur d'un autre appel restée en attente sur ce fil
-  // (une mesure du profil non relue) est effacée, l'image est bonne.
+  // Under Windows (WDDM), CUDA keeps the launches in a software batch until the next call that forces the
+  // submission: the signal would leave with the next frame, one frame too late for the screen, which drops
+  // it. The stream query pushes the batch to the GPU without waiting; no effect under Linux. Its answer
+  // (ready or not yet) says nothing useful here. The signal is already queued: only a sticky error (lost
+  // context) makes the write fail; an error of another call left pending on this thread (a profile
+  // measurement not read back) is cleared, the frame is good.
   const cudaError_t pushed = cudaStreamQuery(stream);
   if (pushed == cudaSuccess || pushed == cudaErrorNotReady) return {};
   if (sticky(pushed)) return cuda_check(pushed, "cudaStreamQuery");

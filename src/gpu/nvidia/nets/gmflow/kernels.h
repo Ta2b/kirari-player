@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cuda_runtime_api.h>
 
-// --- Agrandissement convexe ---
+// --- Convex upsampling ---
 
 namespace kirari::gpu::cuda {
 

@@ -47,7 +47,7 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
   const int lane = static_cast<int>(threadIdx.x) % kWarp;
   const int point = static_cast<int>(blockIdx.x) * kPixels + static_cast<int>(threadIdx.x) / kWarp;
   const int plane = p.width * p.height;
-  if (point >= plane) return;  // Le warp entier a le même point.
+  if (point >= plane) return;  // The whole warp has the same point.
   const int dir = static_cast<int>(blockIdx.y);
   const int x = point % p.width, y = point / p.width;
   const auto base = static_cast<std::int64_t>(dir) * plane;
@@ -97,9 +97,9 @@ __global__ void __launch_bounds__(kThreads) local_kernel(Params p) {
   }
 }
 
-// Rejeu des frontières du matcher local ONNX : chaque produit FP16 précède la
-// réduction FP32, puis le softmax est stocké en FP16. Le produit suivant est en
-// coordonnées absolues, donc un poids arrondi ne se simplifie plus en déplacement.
+// Replay of the boundaries of the ONNX local matcher: each FP16 product precedes the FP32 reduction, then the
+// softmax is stored in FP16. The next product is in absolute coordinates, so a rounded weight no longer
+// simplifies into a displacement.
 constexpr int kMatchWidth = 9;
 constexpr int kMatchTaps = kMatchWidth * kMatchWidth;
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
@@ -107,7 +107,7 @@ constexpr int kMatchColumnsPerStep = kMatchWidth;
 #else
 constexpr int kMatchColumnsPerStep = 1;
 #endif
-// sqrt(128) est d’abord arrondie en Half, puis le noyau divise en FP32.
+// sqrt(128) is first rounded to Half, then the kernel divides in FP32.
 constexpr float kScoreScale = 1.F / 11.3125F;
 
 __device__ __forceinline__ float round_to_half(float x) {
@@ -143,7 +143,7 @@ __global__ void __launch_bounds__(kThreads) local_reference_match(Params p) {
   const auto* keys = reinterpret_cast<const uint2*>(p.keys + base * kD);
   const auto q = reinterpret_cast<const uint2*>(p.query)[(base + point) * kWarp + lane];
   float peak = -INFINITY;
-  // Sur Ada, dérouler une ligne garde le parcours et les arrondis du graphe ONNX.
+  // On Ada, unrolling a row keeps the traversal and the roundings of the ONNX graph.
 #pragma unroll 1
   for (int step = 0; step < kMatchTaps / kMatchColumnsPerStep; ++step) {
     const int row = kMatchColumnsPerStep == kMatchWidth ? step : step / kMatchWidth;

@@ -1,10 +1,10 @@
-// Sections : Couches ; Fin de l'enveloppe ; Le réseau.
+// Sections: Layers; End of the wrapper; The network.
 //
-// ArtCNN natif (nets/artcnn/net.h). Les convolutions sont celles du moteur commun (kernels/conv/plan.h), en
-// une seule forme par couche, sans réglage au chargement : tranche et tuile de 16 ou 32 canaux, deux lignes
-// par warp, sommes f32. La zone de travail tient trois tampons d'activations par pixel : la sortie de la
-// première couche, gardée pour le résiduel de la sixième, et deux tampons qui alternent ; la dernière couche
-// (les quatre phases, au pas 8) écrit dans le second, que lit la fin.
+// Native ArtCNN (nets/artcnn/net.h). The convolutions are those of the shared engine (kernels/conv/plan.h),
+// in a single shape per layer, without tuning at load time: slice and tile of 16 or 32 channels, two rows per
+// warp, f32 sums. The work zone holds three activation buffers per pixel: the output of the first layer, kept
+// for the sixth's residual, and two buffers that alternate; the last layer (the four phases, at stride 8)
+// writes into the second, which the end reads.
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -21,25 +21,25 @@
 #include "gpu/nvidia/kernels/conv/plan.h"
 #include "gpu/nvidia/nets/artcnn/net.h"
 
-// --- Couches ---
+// --- Layers ---
 
 namespace kirari::gpu::cuda {
 namespace {
 
 namespace cn = conv_native;
 
-constexpr int kRows = 2;     // tuile de 8 × 32 pixels
-constexpr int kPhaseLd = 8;  // la dernière couche : 4 canaux au pas 8 (store écrit huit canaux d'un coup)
+constexpr int kRows = 2;     // tile of 8 × 32 pixels
+constexpr int kPhaseLd = 8;  // the last layer: 4 channels at stride 8 (store writes eight channels at once)
 
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
 }
-// Tranche ou tuile : 32 canaux quand ils s'y divisent, sinon 16 (la tuile de 64 n'existe pas en f32).
+// Slice or tile: 32 channels when they divide into it, otherwise 16 (the 64 tile does not exist in f32).
 constexpr int slice_of(int c) {
   return c % 32 == 0 ? 32 : 16;
 }
 
-// La première couche lit les trois plans de l'image en pas 1 : pick_for ne fait cette lecture qu'en pas 2.
+// The first layer reads the image's three planes at stride 1: pick_for only does this read at stride 2.
 template <int CT>
 void launch_image(dim3 grid, int smem, cudaStream_t stream, const cn::Params& p) {
   cn::conv_kernel<16, CT, 3, 1, kRows, cn::In::kImage, cn::Out::kNhwc, cn::Acc::kF32>
@@ -51,12 +51,12 @@ struct Layer {
   DeviceBuffer w, bias, slope;
   dim3 grid;
   int smem = 0;
-  int cin = 0, cout = 0, tiles = 1;  // canaux complétés à 16
+  int cin = 0, cout = 0, tiles = 1;  // channels padded to 16
   int in_ld = 0, out_ld = 0, out_ch = 0;
   bool relu = false;
 };
 
-// La forme et les poids d'une couche ; faux et error rempli sinon.
+// A layer's shape and weights; false and error filled otherwise.
 bool plan(Layer& layer, const RifeNativeConv& conv, bool image, int height, int width, int out_ld,
           std::string& error) {
   if (image ? conv.cin != 3 : conv.cin % 16 != 0) {
@@ -124,14 +124,14 @@ cn::Params params(const Layer& layer, const __half* in, __half* out, const __hal
 }  // namespace
 }  // namespace kirari::gpu::cuda
 
-// --- Fin de l'enveloppe ---
+// --- End of the wrapper ---
 
 namespace kirari::gpu::cuda {
 namespace {
 
 struct Tail {
   const __half* rgb = nullptr;     // trois plans H × W
-  const __half* phases = nullptr;  // H × W pixels de kPhaseLd canaux, les quatre premiers utiles
+  const __half* phases = nullptr;  // H × W pixels of kPhaseLd channels, the first four useful
   __half* out = nullptr;           // trois plans 2H × 2W
   int h = 0, w = 0;
   float luma[3] = {};
@@ -142,10 +142,11 @@ __device__ __forceinline__ float bounded(float v, float lo, float hi) {
   return fminf(fmaxf(v, lo), hi);
 }
 
-// Un fil par pixel d'entrée, ses quatre pixels de sortie dans chaque plan. La couleur R'G'B' − Y' des 3 × 3
-// voisins (bornés au bord : la coordonnée bornée du Resize demi-pixel) en f32, agrandie en bilinéaire : la
-// sortie (2y + i, 2x + j) prend 3/4 de (y, x) et 1/4 du voisin du côté de i et de j, par axe. Y' agrandie :
-// la phase 2i + j (DepthToSpace DCR), bornée par le Clip du réseau ; puis la somme bornée à [0, 1].
+// One thread per input pixel, its four output pixels in each plane. The colour R'G'B' − Y' of the 3 × 3
+// neighbours (clamped at the border: the clamped coordinate of the half-pixel Resize) in f32, enlarged
+// bilinearly: output (2y + i, 2x + j) takes 3/4 of (y, x) and 1/4 of the neighbour on the side of i and j,
+// per axis. Enlarged Y': phase 2i + j (DepthToSpace DCR), clamped by the network's Clip; then the sum clamped
+// to [0, 1].
 __global__ void tail_kernel(Tail p) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
@@ -169,7 +170,7 @@ __global__ void tail_kernel(Tail p) {
   const long w2 = 2L * p.w, plane2 = 4 * plane;
 #pragma unroll
   for (int i = 0; i < 2; ++i) {
-    const int fy = 2 * i;  // le voisin du dessus pour i = 0, du dessous pour i = 1
+    const int fy = 2 * i;  // the neighbour above for i = 0, below for i = 1
 #pragma unroll
     for (int c = 0; c < 3; ++c) {
       float v[2];
@@ -190,7 +191,7 @@ __global__ void tail_kernel(Tail p) {
 }  // namespace
 }  // namespace kirari::gpu::cuda
 
-// --- Le réseau ---
+// --- The network ---
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -217,7 +218,7 @@ class Net final : public ArtcnnNet {
     auto* a = reinterpret_cast<__half*>(base + act_bytes_);
     auto* b = reinterpret_cast<__half*>(base + 2 * act_bytes_);
     const auto* rgb = static_cast<const __half*>(input);
-    // first → a → b → a → b → a (+ first) → b : chaque couche lit le tampon que la précédente a écrit.
+    // first → a → b → a → b → a (+ first) → b: each layer reads the buffer the previous one wrote.
     const auto run = [&](std::size_t i, const __half* from, __half* to, const __half* skip) {
       const Layer& l = steps[i];
       l.launch(l.grid, l.smem, stream, params(l, from, to, skip, height_, width_));
@@ -269,7 +270,7 @@ std::unique_ptr<ArtcnnNet> ArtcnnNet::create(const ArtcnnLayers& layers, int hei
     if (!plan(net->steps[at], layers.conv[at], i == 0, height, width, last ? kPhaseLd : channels, error))
       return nullptr;
   }
-  // Les envois sont sur le flux par défaut ; le réseau tourne ensuite sur un flux non bloquant.
+  // The uploads are on the default stream; the network then runs on a non-blocking stream.
   if (const cudaError_t e = cudaStreamSynchronize(nullptr); e != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     error = std::string("ArtCNN natif : envoi des poids : ") + cudaGetErrorString(e);

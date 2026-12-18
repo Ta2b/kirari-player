@@ -157,7 +157,7 @@ std::expected<SubtitleTrack, Refusal> SubtitleTrack::load(const AssLibrary& libr
   return extension == ".srt" ? from_srt(library, *script, look) : from_ass(library, *script);
 }
 
-// --- Paquets ---
+// --- Packets ---
 
 std::expected<void, Refusal> SubtitleTrack::add_packet(const SubtitlePacket& packet) {
   if (!timestamp_in_range(packet.start_us) || packet.duration_us < 0 ||

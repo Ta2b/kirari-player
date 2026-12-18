@@ -1,22 +1,21 @@
-// Sections : Noyaux et paramètres ; Convolution ; Porte et concaténation ; Concaténation verticale.
+// Sections: Kernels and parameters; Convolution; Gate and concatenation; Vertical concatenation.
 //
-// Noyaux du SPAN FP16 natif (lot C du chantier AnimeJaNai, docs/engines.md), écrits sans CUTLASS : une
-// seule famille de convolutions, mma.sync m16n8k16 FP16 avec sommes en f16 ou en f32 (Acc).
+// Kernels of the native FP16 SPAN (docs/engines.md), written without CUTLASS: a single family of
+// convolutions, FP16 mma.sync m16n8k16 with sums in f16 or in f32 (Acc).
 //
-// Un bloc de 4 warps calcule une tuile de kTH × kTW pixels de sortie et toutes les colonnes. La tuile
-// d'entrée, halo compris, est copiée une fois en mémoire partagée par cp.async (zéros hors de l'image), au
-// pas Cin + 8 demi-flottants : les huit lignes d'une matrice de ldmatrix tombent sur des banques distinctes.
-// Les poids sont rangés une fois, à l'envoi, dans l'ordre des fragments B du mma (pack_weights) : un __ldg
-// de 16 octets par lane donne deux tuiles n8, coalescé sur le warp. La sortie passe par la mémoire partagée
-// pour s'écrire en lignes entières.
+// A block of 4 warps computes a tile of kTH × kTW output pixels and all the columns. The input tile, halo
+// included, is copied once into shared memory by cp.async (zeros outside the image), at a stride of Cin + 8
+// halves: the eight rows of an ldmatrix matrix fall on distinct banks. The weights are packed once, at
+// upload, in the order of the mma's B fragments (pack_weights): one 16-byte __ldg per lane gives two n8
+// tiles, coalesced over the warp. The output goes through shared memory to be written in whole rows.
 //
-// Modes de l'épilogue :
-//   kPlain : biais (+ Relu), sortie NHWC FP16 ;
-//   kGate  : fin de bloc SPAN, (v + x) · tanh(W1·v + b1), la 1×1 calculée depuis les accumulateurs ;
-//   kPixel : to_pixel, DepthToSpace(4) fondu, sortie NCHW FP16 et/ou emplacement de l'anneau.
-// Entrées : kNhwc (une ou plusieurs sources NHWC sommées sur K : conv_cat lit les quatre tenseurs sans
-// concaténation) ou kImage (conv_1 : l'image NCHW FP16 dégroupée au chargement, 12 canaux + 4 nuls).
-// Le noyau (conv_kernel) et sa boucle à poids partagés sont dans nets/span/native.cuh.
+// Epilogue modes:
+//   kPlain: bias (+ Relu), NHWC FP16 output;
+//   kGate: end of a SPAN block, (v + x) · tanh(W1·v + b1), the 1×1 computed from the accumulators;
+//   kPixel: to_pixel, fused DepthToSpace(4), NCHW FP16 output and/or ring slot.
+// Inputs: kNhwc (one or more NHWC sources summed over K: conv_cat reads the four tensors without
+// concatenation) or kImage (conv_1: the NCHW FP16 image unshuffled at load, 12 channels + 4 zero). The kernel
+// (conv_kernel) and its shared-weight loop are in nets/span/native.cuh.
 
 #pragma once
 
@@ -30,71 +29,71 @@
 #include "gpu/nvidia/io/ring_surface.h"
 #include "gpu/nvidia/kernels/ptx.cuh"
 
-// --- Noyaux et paramètres ---
+// --- Kernels and parameters ---
 
 namespace kirari::gpu::cuda::span_native {
 
 inline constexpr int kWarps = 4;
 inline constexpr int kThreads = kWarps * 32;
-inline constexpr int kTW = 32;              // largeur de tuile : deux fragments m16 par ligne
-inline constexpr int kRows = 2;             // lignes de sortie par warp
-inline constexpr int kTH = kWarps * kRows;  // hauteur de tuile
-inline constexpr int kMF = kRows * 2;       // fragments m16 par warp
-inline constexpr int kPixel = 48;           // sorties de to_pixel
-inline constexpr int kImageCh = 16;         // canaux de conv_1 (12 + 4 nuls)
+inline constexpr int kTW = 32;              // tile width: two m16 fragments per row
+inline constexpr int kRows = 2;             // output rows per warp
+inline constexpr int kTH = kWarps * kRows;  // tile height
+inline constexpr int kMF = kRows * 2;       // m16 fragments per warp
+inline constexpr int kPixel = 48;           // outputs of to_pixel
+inline constexpr int kImageCh = 16;         // channels of conv_1 (12 + 4 zero)
 
 enum class Mode : int { kPlain, kGate, kPixel };
 enum class Src : int { kNhwc, kImage };
 
 struct Params {
-  const __half* in[4] = {};      // sources NHWC (kNhwc), ou in[0] l'image NCHW 3×2fh×2fw (kImage)
-  __half* out = nullptr;         // NHWC Cout, ou (kPixel) NCHW 3×4fh×4fw, ou nul
-  const uint4* w = nullptr;      // poids rangés (pack_weights)
+  const __half* in[4] = {};      // NHWC sources (kNhwc), or in[0] the NCHW image 3×2fh×2fw (kImage)
+  __half* out = nullptr;         // NHWC Cout, or (kPixel) NCHW 3×4fh×4fw, or null
+  const uint4* w = nullptr;      // packed weights (pack_weights)
   const float* bias = nullptr;   // Cout flottants
-  const uint4* w1 = nullptr;     // kGate : la 1×1 rangée de même
-  const float* b1 = nullptr;     // kGate : son biais
-  const __half* skip = nullptr;  // kGate : x, NHWC Cin
-  int fh = 0, fw = 0;            // taille de la convolution (demi-résolution)
-  // Lignes [y0, y1) de la sortie que le lancement calcule (bandes, docs/engines.md) ; y1 = 0 : toutes.
-  // La grille couvre ces lignes seulement ; les lectures prennent toute l'image (halo hors de la bande).
+  const uint4* w1 = nullptr;     // kGate: the 1×1 packed the same way
+  const float* b1 = nullptr;     // kGate: its bias
+  const __half* skip = nullptr;  // kGate: x, NHWC Cin
+  int fh = 0, fw = 0;            // size of the convolution (half resolution)
+  // Rows [y0, y1) of the output that the launch computes (bands, docs/engines.md); y1 = 0: all. The grid
+  // covers these rows only; the reads take the whole image (halo outside the band).
   int y0 = 0, y1 = 0;
-  // Pas d'un pixel des sources et de out en demi-flottants ; 0 : Cin et Cout.
+  // Pixel stride of the sources and of out in halves; 0: Cin and Cout.
   int in_ld = 0, out_ld = 0;
-  // Sommes f16 : mot mis à 1 quand une somme a débordé (bornée de même, sums) ; nul : rien n'est noté.
-  // Aucun appelant ne le pose depuis le retrait du FP8, mais sans cette écriture ptxas 13.5 choisit
-  // 80 registres et déborde de 12 octets sur sm_120 (conv_1, poids partagés) : le retirer demande une
-  // mesure sur RTX 50. Gardé, le code machine reste celui d'avant sur les quatre architectures.
+  // f16 sums: word set to 1 when a sum overflowed (clamped the same way, sums); null: nothing is recorded. No
+  // caller sets it since FP8 was removed, but without this write ptxas 13.5 picks 80 registers and spills 12
+  // bytes on sm_120 (conv_1, shared weights): removing it needs a measurement on an RTX 50. Kept, the machine
+  // code stays the same as before on the four architectures.
   int* overflow = nullptr;
-  RingSurface surface{};  // kPixel : emplacement de l'anneau, object 0 : aucun
+  RingSurface surface{};  // kPixel: ring slot, object 0: none
   int surf_w = 0, surf_h = 0;
-  // Tuiles qui bougent (kernels/spec/span_tiles.h) : un bit par tuile kTH × kTW de la grille du lancement,
-  // ligne par ligne ; un bloc dont le bit est nul sort sans rien lire ni écrire. Nul : toutes les tuiles.
-  // Seulement sur l'image entière (y0 = 0, y1 = 0) : la grille d'une bande n'est pas celle des tuiles.
-  int input_row_mask[4] = {-1, -1, -1, -1};  // tampons pleins : -1
+  // Moving tiles (kernels/spec/span_tiles.h): one bit per kTH × kTW tile of the launch's grid, row by row; a
+  // block whose bit is zero exits without reading or writing anything. Null: all tiles. Only on the whole
+  // image (y0 = 0, y1 = 0): a band's grid is not that of the tiles.
+  int input_row_mask[4] = {-1, -1, -1, -1};  // full buffers: -1
   int output_row_mask = -1, skip_row_mask = -1;
   const std::uint32_t* mask = nullptr;
 };
 
-// La fin des lignes écrites : y1, ou toute l'image.
+// The end of the written rows: y1, or the whole image.
 __host__ __device__ __forceinline__ int row_end(const Params& p) {
   return p.y1 > 0 && p.y1 < p.fh ? p.y1 : p.fh;
 }
 
-// La tuile d'entrée en mémoire partagée : Cin / 8 morceaux de 16 octets par pixel, au pas kPitch morceaux.
-// Les huit lignes d'une matrice de ldmatrix (huit pixels qui se suivent) doivent tomber sur des banques
-// distinctes : un pas impair le donne (un morceau de rembourrage par pixel, le rangement d'origine). Shared
-// (poids partagés, conv_kernel) : à 64 canaux, la tuile n'a pas la place du rembourrage à côté des poids ;
-// elle est rangée sans, le morceau c du pixel p à la place c ^ (p % 8).
+// The input tile in shared memory: Cin / 8 pieces of 16 bytes per pixel, at a stride of kPitch pieces. The
+// eight rows of an ldmatrix matrix (eight consecutive pixels) must fall on distinct banks: an odd stride
+// gives that (one padding piece per pixel, the original layout). Shared (shared weights, conv_kernel): at 64
+// channels, the tile has no room for the padding next to the weights; it is stored without it, piece c of
+// pixel p at place c ^ (p % 8).
 template <int Cin, bool Shared, bool Compact = false>
 struct Tile {
   static constexpr int kChunks = Cin / 8;
   static constexpr bool kSwizzle = Shared && kChunks % 8 == 0;
   static constexpr int kPitch = kSwizzle ? kChunks : kChunks + 1;
-  // L'octet du morceau c du pixel p.
+  // The byte of piece c of pixel p.
   __host__ __device__ static constexpr int at(int p, int c) {
     if constexpr (Compact) {
-      // Bijective par groupes de huit blocs de 16 octets : l'écriture contiguë et
-      // la lecture ldmatrix d'un canal de huit pixels visitent huit banques.
+      // Bijective by groups of eight 16-byte blocks: the contiguous write and the ldmatrix read of a channel
+      // of eight pixels visit eight banks.
       static_assert(Cin == 48 && !Shared);
       const int i = p * kChunks + c;
       return (i ^ ((i >> 3) & 1)) * 16;
@@ -103,13 +102,13 @@ struct Tile {
   }
 };
 
-// Les poids d'un pas k (Cout sorties × 16 entrées) des poids partagés, deux pas en mémoire partagée.
+// The weights of a k step (Cout outputs × 16 inputs) of the shared weights, two steps in shared memory.
 constexpr int weight_stage_bytes(int cout) {
   return cout * 16 * 2;
 }
 
-// Octets de mémoire partagée d'un noyau : la tuile d'entrée (halo compris), plus deux pas de poids s'ils sont
-// partagés, ou la sortie, la plus grande.
+// Bytes of shared memory of a kernel: the input tile (halo included), plus two weight steps if they are
+// shared, or the output, whichever is larger.
 constexpr int smem_bytes(int cin, int cout, int taps, bool shared = false) {
   const int halo = taps == 9 ? 2 : 0;
   const int chunks = cin / 8, pitch = shared && chunks % 8 == 0 ? chunks : chunks + 1;  // Tile::kPitch
@@ -128,15 +127,15 @@ using ptx::smem_u32;
 using ptx::to_half2;
 using ptx::unpack_half2;
 
-// Les sommes d'une convolution :
-//   kF16 : en f16, le débit plein des tensor cores des GeForce ;
-//   kF32 : en f32, la moitié de ce débit : le f32 du cran Qualité y bute sur le calcul.
-// Promues (chaque mma en f16 depuis zéro, ajoutée en f32), elles ont perdu au banc : 14,39 ms et 71,5 dB
-// contre 14,74 ms et 77,9 dB en f32 (docs/decisions.md).
+// The sums of a convolution:
+//   kF16: in f16, the full Tensor Core rate of GeForce cards;
+//   kF32: in f32, half that rate: the f32 of the Quality level hits the compute limit there.
+// Promoted (each mma in f16 from zero, added in f32), they lost on the bench: 14.39 ms and 71.5 dB against
+// 14.74 ms and 77.9 dB in f32.
 enum class Acc : int { kF16, kF32 };
 
-// Accumulateur d'une tuile m16n8 : 2 mots (4 demi-flottants) en f16, 4 flottants en f32. sm_80 et après :
-// mma m16n8k16 ; sm_75 (Turing) : deux m16n8k8 (a0 a1 / b0 : k 0-7 ; a2 a3 / b1 : k 8-15), mêmes fragments.
+// Accumulator of an m16n8 tile: 2 words (4 halves) in f16, 4 floats in f32. sm_80 and later: mma m16n8k16;
+// sm_75 (Turing): two m16n8k8 (a0 a1 / b0: k 0-7; a2 a3 / b1: k 8-15), same fragments.
 template <Acc A>
 struct Frag;
 template <>
@@ -146,7 +145,7 @@ struct Frag<Acc::kF16> {
   __device__ __forceinline__ void mma(const std::uint32_t (&a)[4], std::uint32_t b0, std::uint32_t b1) {
     mma_f16(r, a, b0, b1);
   }
-  // h = 0 : ligne g, colonnes 2t et 2t + 1 ; h = 1 : ligne g + 8.
+  // h = 0: row g, columns 2t and 2t + 1; h = 1: row g + 8.
   __device__ __forceinline__ float2 pair(int h) const { return unpack_half2(r[h]); }
 };
 template <>
@@ -159,8 +158,8 @@ struct Frag<Acc::kF32> {
   __device__ __forceinline__ float2 pair(int h) const { return make_float2(r[2 * h], r[2 * h + 1]); }
 };
 
-// Deux sommes de l'accumulateur (ligne g ou g + 8, pair). En f16, une somme débordée, infinie ou NaN (un
-// débordement des deux signes), est bornée à ±65504, NaN à 0 ; hit le note.
+// Two sums of the accumulator (row g or g + 8, pair). In f16, an overflowed sum, infinite or NaN (an overflow
+// of both signs), is clamped to ±65504, NaN to 0; hit records it.
 template <Acc A>
 __device__ __forceinline__ float2 sums(const Frag<A>& frag, int h, bool& hit) {
   float2 s = frag.pair(h);
@@ -176,7 +175,7 @@ __device__ __forceinline__ float2 sums(const Frag<A>& frag, int h, bool& hit) {
   return s;
 }
 
-// Même borne que fixed_pair<true> du Winograd vertical.
+// Same bound as fixed_pair<true> of vertical Winograd.
 __device__ __forceinline__ float2 packed_sums_no_status(const Frag<Acc::kF16>& frag, int h) {
   const auto& v = reinterpret_cast<const __half2&>(frag.r[h]);
   const auto bounded = __hmin2(__hmax2(v, __float2half2_rn(-65504.F)), __float2half2_rn(65504.F));
@@ -194,8 +193,8 @@ __device__ __forceinline__ float tanh_approx(float x) {
   return y;
 }
 
-// La tuile NHWC de src en mémoire partagée, rangée selon Tile : (Height + 2h) × (kTW + 2h) pixels dont
-// l'origine est (ty0 - h, tx0 - h) ; zéros hors de l'image.
+// The NHWC tile of src in shared memory, stored according to Tile: (Height + 2h) × (kTW + 2h) pixels whose
+// origin is (ty0 - h, tx0 - h); zeros outside the image.
 template <int Cin, int Halo, bool Shared = false, int Height = kTH, bool Rolling = false,
           bool Compact = false>
 __device__ __forceinline__ void load_nhwc(__half* s, const __half* src, int ld, int fh, int fw, int ty0,
@@ -212,8 +211,8 @@ __device__ __forceinline__ void load_nhwc(__half* s, const __half* src, int ld, 
   }
 }
 
-// conv_1 : l'image NCHW 3 × 2fh × 2fw dégroupée au chargement, canal c·4 + a·2 + b = plan c, ligne 2y + a,
-// colonne 2x + b (le dégroupage du SPAN), canaux 12 à 15 nuls. Halo de 1.
+// conv_1: the NCHW image 3 × 2fh × 2fw unshuffled at load, channel c·4 + a·2 + b = plane c, row 2y + a,
+// column 2x + b (SPAN's unshuffle), channels 12 to 15 zero. Halo of 1.
 __device__ __forceinline__ void load_image(__half* s, const __half* img, int fh, int fw, int ty0, int tx0) {
   constexpr int kSW = kTW + 2, kPix = (kTH + 2) * kSW, kLds = kImageCh + 8;
   const long width = 2L * fw, plane = 2L * fh * width;
@@ -234,14 +233,14 @@ __device__ __forceinline__ void load_image(__half* s, const __half* img, int fh,
   }
 }
 
-// Les sommes d'une source sur la tuile : K = taps × Cin, à partir du pas ks0 des poids rangés.
-// acc[f][nt] : fragment f (ligne f / 2 du warp, colonnes 16·(f % 2) à + 15), tuile n8 nt.
+// The sums of a source over the tile: K = taps × Cin, from step ks0 of the packed weights. acc[f][nt]:
+// fragment f (row f / 2 of the warp, columns 16·(f % 2) to + 15), n8 tile nt.
 template <int Cin, int Cout, int Taps, Acc A, bool Compact = false>
 __device__ __forceinline__ void accumulate(Frag<A> (&acc)[kMF][Cout / 8], const __half* s, const uint4* w,
                                            int ks0, int warp, int lane) {
   constexpr int kHalo = Taps == 9 ? 1 : 0, kSW = kTW + 2 * kHalo, kLds = Cin + 8;
   constexpr int kKC = Cin / 16, kNP = Cout / 16, kKS = Taps * kKC;
-  // ldmatrix.x4 : la lane l donne la ligne l % 16 du fragment, demi-K l / 16.
+  // ldmatrix.x4: lane l gives row l % 16 of the fragment, half-K l / 16.
   const std::uint32_t base =
       smem_u32(s) +
       static_cast<std::uint32_t>(((warp * kRows * kSW + (lane & 15)) * kLds + (lane >> 4) * 8) * 2);
@@ -284,7 +283,7 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[kMF][Cout / 8], const 
   }
 }
 
-// La sortie NHWC (Cout canaux) de la tuile, depuis la mémoire partagée au pas Cout + 8, en lignes entières.
+// The tile's NHWC output (Cout channels), from shared memory at stride Cout + 8, in whole rows.
 template <int Cout, int Rows = kTH, bool Rolling = false>
 __device__ __forceinline__ void store_nhwc(const __half* o, const Params& p, int ty0, int tx0) {
   constexpr int kChunks = Cout / 8, kLdo = Cout + 8;
@@ -292,7 +291,7 @@ __device__ __forceinline__ void store_nhwc(const __half* o, const Params& p, int
   for (int i = static_cast<int>(threadIdx.x); i < Rows * kTW * kChunks; i += kThreads) {
     const int q = i / kChunks, c = i - q * kChunks;
     const int y = ty0 + q / kTW, x = tx0 + q % kTW;
-    if (y < p.y0 || y >= ye || x >= p.fw) continue;  // y0 : wino_kernel commence à la ligne paire d'avant
+    if (y < p.y0 || y >= ye || x >= p.fw) continue;  // y0: wino_kernel starts at the even row before
     const int row = Rolling ? y & p.output_row_mask : y;
     const long pixel = static_cast<long>(row) * p.fw + x;
     const uint4 v = *reinterpret_cast<const uint4*>(o + q * kLdo + c * 8);
@@ -300,8 +299,8 @@ __device__ __forceinline__ void store_nhwc(const __half* o, const Params& p, int
   }
 }
 
-// to_pixel : la tuile de 48 canaux (pas 56) en DepthToSpace(4, CRD), canal 16c + 4bh + bw -> plan c, pixel
-// (4y + bh, 4x + bw). Sortie NCHW FP16 par 8 pixels (16 octets), et l'anneau pixel par pixel.
+// to_pixel: the tile of 48 channels (stride 56) in DepthToSpace(4, CRD), channel 16c + 4bh + bw -> plane c,
+// pixel (4y + bh, 4x + bw). NCHW FP16 output by 8 pixels (16 bytes), and the ring pixel by pixel.
 __device__ __forceinline__ void store_pixel(const __half* o, const Params& p, int ty0, int tx0) {
   constexpr int kLdo = kPixel + 8, kRowsOut = 4 * kTH, kChunks = 4 * kTW / 8;
   const int ow = 4 * p.fw, oh = 4 * p.fh, ye = row_end(p);
@@ -319,8 +318,8 @@ __device__ __forceinline__ void store_pixel(const __half* o, const Params& p, in
       v.z = *reinterpret_cast<const std::uint32_t*>(row + 2);
       v.y = *reinterpret_cast<const std::uint32_t*>(row + kLdo);
       v.w = *reinterpret_cast<const std::uint32_t*>(row + kLdo + 2);
-      // Deux écritures de 8 octets : une largeur impaire ne garde pas l'alignement de 16 d'une ligne à
-      // l'autre, et le second pixel peut sortir de l'image.
+      // Two 8-byte writes: an odd width does not keep the 16-byte alignment from one row to the next, and the
+      // second pixel may leave the image.
       __half* at = p.out + c * plane + static_cast<long>(4 * y + bh) * ow + 4 * x;
       *reinterpret_cast<uint2*>(at) = make_uint2(v.x, v.z);
       if (x + 1 < p.fw) *reinterpret_cast<uint2*>(at + 4) = make_uint2(v.y, v.w);
@@ -336,10 +335,10 @@ __device__ __forceinline__ void store_pixel(const __half* o, const Params& p, in
   }
 }
 
-// Fin de bloc : v (biais compris) est dans acc ; o tient x de la tuile (pas Cout + 8). La 1×1 lit v en
-// opérande A (deux tuiles n8 voisines de l'accumulateur font un fragment m16k16) ; o reçoit la sortie.
-// w1s : la 1×1 rangée, en mémoire partagée (lue par lds128 : en __ldg, ptxas sortait ses 64 registres de la
-// boucle des fragments, et la variante f32 débordait).
+// End of block: v (bias included) is in acc; o holds the tile's x (stride Cout + 8). The 1×1 reads v as
+// operand A (two neighbouring n8 tiles of the accumulator make an m16k16 fragment); o receives the output.
+// w1s: the packed 1×1, in shared memory (read by lds128: with __ldg, ptxas took its 64 registers out of the
+// fragment loop, and the f32 variant spilled).
 template <int C, Acc A, bool CacheV = false>
 __device__ __forceinline__ void gate(const Frag<A> (&acc)[kMF][C / 8], __half* o, std::uint32_t w1s,
                                      const Params& p, int warp, int lane, bool& hit) {
@@ -347,8 +346,7 @@ __device__ __forceinline__ void gate(const Frag<A> (&acc)[kMF][C / 8], __half* o
   const int g = lane >> 2, t = lane & 3;
 #pragma unroll
   for (int f = 0; f < kMF; ++f) {
-    // v = somme + biais, recalculé à l'écriture plutôt que gardé : moins de registres (pas de débordement
-    // en f32).
+    // v = sum + bias, recomputed at the write rather than kept: fewer registers (no spill in f32).
     const auto value = [&](int nt, int h) {
       const float2 b = __ldg(reinterpret_cast<const float2*>(p.bias + nt * 8 + 2 * t));
       const float2 s = sums(acc[f][nt], h, hit);
@@ -395,7 +393,7 @@ __device__ __forceinline__ void gate(const Frag<A> (&acc)[kMF][C / 8], __half* o
   }
 }
 
-// Biais (+ Relu) de acc vers o (pas Cout + 8).
+// Bias (+ Relu) from acc to o (stride Cout + 8).
 template <int Cout, bool Relu, Acc A, bool PackedNoStatus = false>
 __device__ __forceinline__ void plain(const Frag<A> (&acc)[kMF][Cout / 8], __half* o, const float* bias,
                                       int warp, int lane, bool& hit) {
@@ -427,10 +425,10 @@ __device__ __forceinline__ void plain(const Frag<A> (&acc)[kMF][Cout / 8], __hal
   }
 }
 
-// Poids FP16 [sortie][position][entrée] (le paquet) rangés dans l'ordre des fragments B de mma m16n8k16 :
-// pas k (position, tranche de 16 entrées), paire de tuiles n8, lane (g = lane / 4, t = lane % 4) ; 4 mots
-// par lane : b0 et b1 de la tuile 2·np, puis de la tuile 2·np + 1. b0 = entrées 2t et 2t + 1 de la sortie
-// 8·tuile + g, b1 = entrées 2t + 8 et 2t + 9 ; la plus petite entrée dans la moitié basse du mot.
+// FP16 weights [output][position][input] (the package) packed in the order of the B fragments of mma
+// m16n8k16: k step (position, slice of 16 inputs), pair of n8 tiles, lane (g = lane / 4, t = lane % 4); 4
+// words per lane: b0 and b1 of tile 2·np, then of tile 2·np + 1. b0 = inputs 2t and 2t + 1 of output 8·tile +
+// g, b1 = inputs 2t + 8 and 2t + 9; the smallest input in the low half of the word.
 inline std::vector<std::uint32_t> pack(const std::uint16_t* w, int cout, int taps, int cin) {
   const int kcs = cin / 16, nps = cout / 16, kss = taps * kcs;
   std::vector<std::uint32_t> out(static_cast<std::size_t>(kss) * nps * 32 * 4);
@@ -457,30 +455,30 @@ inline std::vector<std::uint32_t> pack(const std::uint16_t* w, int cout, int tap
 
 // --- Convolution ---
 
-// La convolution des noyaux natifs du SPAN (docs/engines.md) : conv_kernel, sur les aides de
-// nets/span/native.cuh, et sa boucle à poids partagés (accumulate_shared, « Poids partagés »).
+// The convolution of SPAN's native kernels (docs/engines.md): conv_kernel, on the helpers of
+// nets/span/native.cuh, and its shared-weight loop (accumulate_shared, "Shared weights").
 
 namespace kirari::gpu::cuda::span_native {
 
-// accumulate, poids partagés : les poids d'un pas k (weight_stage_bytes) arrivent une fois par bloc dans la
-// mémoire partagée (wbuf : deux pas, celui qu'on lit et celui qui arrive) au lieu d'une fois par warp depuis
-// le L2, où quatre warps relisaient 74 Ko par tuile à 64 canaux ; une barrière par pas. La tuile est rangée
-// selon Tile<Cin, true>. Mêmes sommes dans le même ordre : sortie identique au bit près.
+// accumulate, shared weights: the weights of a k step (weight_stage_bytes) arrive once per block in shared
+// memory (wbuf: two steps, the one being read and the one arriving) instead of once per warp from L2, where
+// four warps read 74 KB per tile again at 64 channels; one barrier per step. The tile is stored according to
+// Tile<Cin, true>. Same sums in the same order: output identical to the bit.
 template <int Cin, int Cout, int Taps, Acc A>
 __device__ __forceinline__ void accumulate_shared(Frag<A> (&acc)[kMF][Cout / 8], const __half* s,
                                                   const uint4* w, std::uint32_t wbuf, int ks0, int warp,
                                                   int lane) {
   using T = Tile<Cin, true>;
   constexpr int kHalo = Taps == 9 ? 1 : 0, kSW = kTW + 2 * kHalo;
-  constexpr int kKC = Cin / 16, kNP = Cout / 16, kKS = Taps * kKC, kStage = kNP * 32;  // uint4 par pas
+  constexpr int kKC = Cin / 16, kNP = Cout / 16, kKS = Taps * kKC, kStage = kNP * 32;  // uint4 per step
   static_assert(kStage <= kThreads, "un uint4 des poids d'un pas par fil au plus");
   const std::uint32_t tile = smem_u32(s);
-  // Le pas ks des poids vers sa place (ks % 2) : un uint4 par fil.
+  // Step ks of the weights to its place (ks % 2): one uint4 per thread.
   const bool stager = static_cast<int>(threadIdx.x) < kStage;
   const std::uint32_t to = wbuf + static_cast<std::uint32_t>(threadIdx.x) * 16;
   const uint4* from = w + static_cast<long>(ks0) * kStage + threadIdx.x;
   if (stager) cp_async16(to, from, true);
-  // ldmatrix.x4 : la lane l donne la ligne l % 16 du fragment, demi-K l / 16.
+  // ldmatrix.x4: lane l gives row l % 16 of the fragment, half-K l / 16.
   const int row = warp * kRows * kSW + (lane & 15), half = lane >> 4;
 #pragma unroll 1
   for (int tap = 0; tap < Taps; ++tap) {
@@ -492,7 +490,7 @@ __device__ __forceinline__ void accumulate_shared(Frag<A> (&acc)[kMF][Cout / 8],
     for (int kc = 0; kc < kKC; ++kc) {
       const int ks = tap * kKC + kc;
       cp_async_wait_all();
-      __syncthreads();  // le pas ks est là ; plus personne ne lit le pas ks - 1, sa place est libre
+      __syncthreads();  // step ks is here; nobody reads step ks - 1 any more, its place is free
       if (stager && ks + 1 < kKS)
         cp_async16(to + static_cast<std::uint32_t>(((ks + 1) & 1) * kStage * 16), from + (ks + 1) * kStage,
                    true);
@@ -518,7 +516,7 @@ __device__ __forceinline__ void accumulate_shared(Frag<A> (&acc)[kMF][Cout / 8],
 template <int Cout, Acc A, bool CacheV = false, bool Rolling = false>
 __device__ __forceinline__ void gate_tile(const Frag<A> (&acc)[kMF][Cout / 8], __half* s, const Params& p,
                                           int ty0, int tx0, int warp, int lane, bool& hit) {
-  // x de la tuile au pas Cout + 8, puis la 1×1 rangée (Cout² demi-flottants) juste après.
+  // The tile's x at stride Cout + 8, then the packed 1×1 (Cout² halves) right after.
   const std::uint32_t w1s = smem_u32(s) + static_cast<std::uint32_t>(kTH * kTW * (Cout + 8) * 2);
   load_nhwc<Cout, 0, false, kTH, Rolling>(s, p.skip, Cout, p.fh, p.fw, ty0, tx0, p.skip_row_mask);
   for (int i = static_cast<int>(threadIdx.x); i < Cout * Cout / 8; i += kThreads)
@@ -528,20 +526,20 @@ __device__ __forceinline__ void gate_tile(const Frag<A> (&acc)[kMF][Cout / 8], _
   gate<Cout, A, CacheV>(acc, s, w1s, p, warp, lane, hit);
 }
 
-// La fin d'une convolution, une fois les sommes dans acc et la mémoire partagée libre : épilogue (porte ou
-// biais et Relu) vers s, puis l'écriture. Commune à conv_kernel et à wino_kernel (nets/span/wino.cuh).
+// The end of a convolution, once the sums are in acc and shared memory is free: epilogue (gate or bias and
+// Relu) to s, then the write. Shared by conv_kernel and wino_kernel (nets/span/wino.cuh).
 template <int Cout, Mode M, bool Relu, Acc A, bool CacheV = false, bool Rolling = false,
           bool PackedNoStatus = false>
 __device__ __forceinline__ void finish(const Frag<A> (&acc)[kMF][Cout / 8], __half* s, const Params& p,
                                        int ty0, int tx0, int warp, int lane) {
-  bool hit = false;  // une somme f16 débordée (sums)
+  bool hit = false;  // an overflowed f16 sum (sums)
   if constexpr (M == Mode::kGate) {
     gate_tile<Cout, A, CacheV, Rolling>(acc, s, p, ty0, tx0, warp, lane, hit);
   } else {
     if constexpr (PackedNoStatus) static_assert(A == Acc::kF16 && M == Mode::kPlain);
     plain<Cout, Relu, A, PackedNoStatus>(acc, s, p.bias, warp, lane, hit);
   }
-  // Rare : plusieurs fils écrivent la même valeur, sans atomique.
+  // Rare: several threads write the same value, without an atomic.
   if constexpr (A == Acc::kF16)
     if (hit && p.overflow != nullptr) *reinterpret_cast<volatile int*>(p.overflow) = 1;
   __syncthreads();
@@ -555,8 +553,8 @@ template <int Cin, int Cout, int Taps, int Sources, Src From, Mode M, bool Share
 inline constexpr bool kCompactDirect = Cin == 48 && Cout == 48 && Taps == 9 && Sources == 1 &&
                                        From == Src::kNhwc && M == Mode::kPlain && !Shared;
 
-// Une convolution entière. Sources : 1 (kImage, ou une NHWC), ou 4 (conv_cat, K = 4 · Cin). Shared : les
-// poids partagés (accumulate_shared), leurs deux pas juste après la tuile.
+// A whole convolution. Sources: 1 (kImage, or one NHWC), or 4 (conv_cat, K = 4 · Cin). Shared: the shared
+// weights (accumulate_shared), their two steps right after the tile.
 template <int Cin, int Cout, int Taps, int Sources, Src From, Mode M, bool Relu, Acc A, bool Shared = false,
           bool CacheV = false, bool Rolling = false, bool Compact = false, bool PackedNoStatus = false>
 __global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
@@ -569,7 +567,7 @@ __global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
   const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
   const int first = Rolling && p.mask != nullptr ? p.y0 & ~(kTH - 1) : p.y0;
   const int ty0 = first + static_cast<int>(blockIdx.y) * kTH, tx0 = static_cast<int>(blockIdx.x) * kTW;
-  if (p.mask != nullptr) {  // tout le bloc sort ensemble, avant la première barrière
+  if (p.mask != nullptr) {  // the whole block exits together, before the first barrier
     const unsigned tile_row = Rolling ? static_cast<unsigned>(ty0 / kTH) : blockIdx.y;
     const unsigned tile = tile_row * gridDim.x + blockIdx.x;
     if (((__ldg(p.mask + (tile >> 5U)) >> (tile & 31U)) & 1U) == 0U) return;
@@ -583,11 +581,11 @@ __global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
 
 #pragma unroll 1
   for (int src = 0; src < Sources; ++src) {
-    if (src > 0) __syncthreads();  // la source d'avant n'est plus lue
+    if (src > 0) __syncthreads();  // the previous source is no longer read
     if constexpr (From == Src::kImage) {
       load_image(s, p.in[0], p.fh, p.fw, ty0, tx0);
     } else {
-      // Pas p.in[src] : un indice inconnu à la compilation copie le tableau des paramètres sur la pile.
+      // Not p.in[src]: an index unknown at compile time copies the parameter array onto the stack.
       const __half* from = src == 0 ? p.in[0] : src == 1 ? p.in[1] : src == 2 ? p.in[2] : p.in[3];
       int row_mask = -1;
       if constexpr (Rolling)
@@ -608,18 +606,18 @@ __global__ void __launch_bounds__(kThreads) conv_kernel(Params p) {
       accumulate<Cin, Cout, Taps, A, Compact>(acc, s, p.w, src * Taps * (Cin / 16), warp, lane);
     }
   }
-  __syncthreads();  // la tuile d'entrée n'est plus lue : la mémoire partagée reçoit la sortie
+  __syncthreads();  // the input tile is no longer read: shared memory receives the output
   finish<Cout, M, Relu, A, CacheV, Rolling, PackedNoStatus>(acc, s, p, ty0, tx0, warp, lane);
 }
 
 }  // namespace kirari::gpu::cuda::span_native
 
-// --- Porte et concaténation ---
+// --- Gate and concatenation ---
 
 namespace kirari::gpu::cuda::span_native {
 
-// Première source de conv_cat. Les quatre mots du fragment A sont chargés selon le même ordre
-// m16k16 que gate les assemble en registres. La mémoire partagée garde la sortie Half de la porte.
+// First source of conv_cat. The four words of the A fragment are loaded in the same m16k16 order in which
+// gate assembles them in registers. Shared memory keeps the gate's Half output.
 template <int C>
 __device__ __forceinline__ void cat_first_source(Frag<Acc::kF16> (&acc)[kMF][C / 8], const Params& cat,
                                                  int ty0, int tx0, int warp, int lane) {
@@ -635,8 +633,8 @@ __device__ __forceinline__ void cat_first_source(Frag<Acc::kF16> (&acc)[kMF][C /
       const int x = tx0 + 16 * (f & 1) + g;
       const int ch = kc * 16 + 2 * t;
       std::uint32_t a[4] = {};
-      // S0 est aussi la sortie finale de cat. Les lectures de la tuile précèdent les écritures et
-      // restent sur les charges globales ordinaires, puisque le tampon est modifié par le noyau.
+      // S0 is also cat's final output. The tile's reads precede the writes and stay on the ordinary global
+      // loads, since the buffer is modified by the kernel.
       if (y < cat.fh && x < cat.fw) {
         const __half* p = cat.in[0] + (static_cast<long>(y) * cat.fw + x) * C + ch;
         a[0] = *reinterpret_cast<const std::uint32_t*>(p);
@@ -656,8 +654,8 @@ __device__ __forceinline__ void cat_first_source(Frag<Acc::kF16> (&acc)[kMF][C /
   }
 }
 
-// Dernière 3×3 et porte, puis la 1×1 conv_cat. La sortie de la porte est sa deuxième source et ne
-// quitte pas la mémoire partagée. Le reste du calcul est dans l'ordre de conv_kernel.
+// Last 3×3 and gate, then the 1×1 conv_cat. The gate's output is its second source and does not leave shared
+// memory. The rest of the computation is in conv_kernel's order.
 template <int C, bool Shared = false>
 __global__ void __launch_bounds__(kThreads) gate_cat_kernel(Params last, Params cat) {
   extern __shared__ __align__(16) unsigned char smem_raw[];
@@ -706,12 +704,12 @@ __global__ void __launch_bounds__(kThreads) gate_cat_kernel(Params last, Params 
 
 }  // namespace kirari::gpu::cuda::span_native
 
-// --- Concaténation verticale ---
+// --- Vertical concatenation ---
 
 namespace kirari::gpu::cuda::span_native::vertical {
 
-// La porte reste en mémoire partagée. Les trois autres tranches sont déjà en NHWC.
-// Les lectures ordinaires permettent à cat.in[0] et cat.out de désigner le même tampon.
+// The gate stays in shared memory. The other three slices are already in NHWC. The ordinary reads allow
+// cat.in[0] and cat.out to refer to the same buffer.
 
 template <int C>
 __device__ __forceinline__ void gather_cat(std::uint32_t (&a)[4], const __half* in, const Params& cat, int x,

@@ -87,7 +87,7 @@ class GmflowBackboneNet {
 
 }  // namespace kirari::gpu::cuda
 
-// --- Agrandissement convexe ---
+// --- Convex upsampling ---
 
 // Learned mask (3 × 3, Relu, 1 × 1) and ×4 convex upsampling of native GMFlow.
 

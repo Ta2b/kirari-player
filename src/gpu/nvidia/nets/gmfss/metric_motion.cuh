@@ -8,25 +8,25 @@
 namespace kirari::gpu::cuda::gmfss_metric {
 
 struct MotionPlanes {
-  __half* metric[2][3];  // le troisième plan de motion{k}_{l}
+  __half* metric[2][3];  // the third plane of motion{k}_{l}
 };
 
-// La métrique du côté side au pixel (y, x) : tanh arrondi en FP16, puis × 10 arrondi, comme Tanh et Mul de la
-// paire en FP16.
+// The metric of side side at pixel (y, x): tanh rounded to FP16, then × 10 rounded, like the pair's Tanh and
+// Mul in FP16.
 __device__ __forceinline__ float metric_at(const __half* m, int w, int y, int x, int side) {
   const __half t = __float2half(tanhf(__half2float(m[(static_cast<long>(y) * w + x) * 8 + side])));
   return __half2float(__float2half(__half2float(t) * onnx::kGmfssMetricScale));
 }
 
-// Un fil possède la même abscisse dans quatre lignes. Chaque Tanh et ses deux arrondis
-// sont faits une fois, et le voisin à droite fournit l'autre colonne via un échange de registre.
+// A thread owns the same abscissa in four rows. Each Tanh and its two roundings are done once, and the right
+// neighbour supplies the other column through a register exchange.
 template <bool Complete>
 __global__ void metric_motion(const __half* m, int h, int w, MotionPlanes out) {
   const int x = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int y = 4 * static_cast<int>(blockIdx.y);
   unsigned active = 0xffffffffU;
   if constexpr (!Complete) active = __ballot_sync(0xffffffffU, x < w);
-  if (x >= w) return;  // au chemin complet, la largeur est un multiple du warp
+  if (x >= w) return;  // on the full path, the width is a multiple of the warp
 #pragma unroll
   for (int side = 0; side < 2; ++side) {
     float column[4];

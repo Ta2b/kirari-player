@@ -21,7 +21,7 @@ extern "C" {
 
 namespace kirari::exporter {
 
-// --- Cadence fixe ---
+// --- Fixed frame rate ---
 
 std::int64_t repeats_between(std::int64_t previous_us, std::int64_t next_us, int fps_num, int fps_den) {
   if (fps_num <= 0 || fps_den <= 0 || next_us <= previous_us || previous_us == kNoPts) return 0;
@@ -111,7 +111,7 @@ std::expected<std::int64_t, Refusal> picture_pts(ExportWriter::State& s, std::in
 
 }  // namespace
 
-// --- Ouverture ---
+// --- Opening ---
 
 std::expected<std::unique_ptr<ExportWriter>, Refusal> ExportWriter::open(const WriterConfig& config) {
   auto muxer = Muxer::open(config.source, config.output, config.source_video, config.copies);

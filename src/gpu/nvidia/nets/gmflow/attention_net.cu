@@ -1,6 +1,6 @@
-// Les couches d'attention de GMFlow natif (nets/gmflow/net.h) : les poids de chaque couche rangés une
-// fois pour le mma (QKV 384 × 128 en trois parties, fusion 128 × 128), la géométrie des fenêtres de
-// l'échelle, et pour chaque couche deux lancements, la GEMM QKV puis l'attention fondue.
+// The attention layers of native GMFlow (nets/gmflow/net.h): the weights of each layer packed once for the
+// mma (QKV 384 × 128 in three parts, 128 × 128 merge), the window geometry of the scale, and for each layer
+// two launches, the QKV GEMM then the fused attention.
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -25,16 +25,16 @@ using onnx::GmflowAttentionLayer;
 
 static_assert(ga::kD == onnx::kGmflowModel && ga::kQkv == onnx::kGmflowQkv);
 
-// Les noyaux lisent et écrivent les jetons par 16 octets (cp.async, uint4) : un tampon décalé dans un espace
-// de travail partagé doit le rester.
+// The kernels read and write the tokens by 16 bytes (cp.async, uint4): a buffer offset in a shared workspace
+// must stay aligned.
 bool aligned16(const void* p) {
   return reinterpret_cast<std::uintptr_t>(p) % 16 == 0;
 }
 
-// Les poids [n][128] (lignes rows0.. de w, [sortie][entrée]) en FP16 dans l'ordre des fragments B du mma
-// m16n8k16, celui que lisent qkv_kernel et la fusion : pas k (16 entrées), paire de tuiles n8, lane ; b0 =
-// entrées 2t et 2t + 1 de la sortie 8 · tuile + g, b1 = entrées 2t + 8 et 2t + 9 (le rangement de conv_native
-// et du squelette).
+// The weights [n][128] (rows rows0.. of w, [output][input]) in FP16 in the order of the B fragments of the
+// m16n8k16 mma, the one qkv_kernel and the merge read: k step (16 inputs), pair of n8 tiles, lane; b0 =
+// inputs 2t and 2t + 1 of output 8 · tile + g, b1 = inputs 2t + 8 and 2t + 9 (the layout of conv_native and
+// of the backbone).
 void pack(const std::vector<float>& w, int row0, int n, std::vector<std::uint32_t>& out) {
   const auto bits = [&](int row, int k) -> std::uint32_t {
     return __half_as_ushort(__float2half_rn(w[static_cast<std::size_t>(row0 + row) * ga::kD + k]));
@@ -51,8 +51,8 @@ void pack(const std::vector<float>& w, int row0, int n, std::vector<std::uint32_
       }
 }
 
-// Au quart du demi-flot, trois blocs de 48 requêtes couvrent les 135 jetons de la fenêtre.
-// Le chemin est choisi sur Ada. Dans le binaire Turing, quatre blocs imposeraient un spill à ptxas.
+// At a quarter of the half flow, three blocks of 48 queries cover the window's 135 tokens. The path is chosen
+// on Ada. In the Turing binary, four blocks would force ptxas to spill.
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 750
 constexpr int kIndexedMinBlocks = 2;
 #else
@@ -238,7 +238,7 @@ class Net final : public GmflowAttentionNet {
   DeviceBuffer workspace_;
 };
 
-// Les poids d'une projection de propagation : même rangement que la GEMM QKV.
+// The weights of a propagation projection: same layout as the QKV GEMM.
 struct Projection {
   DeviceBuffer w, bias;
 

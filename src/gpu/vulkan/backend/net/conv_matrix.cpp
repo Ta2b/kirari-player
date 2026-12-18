@@ -84,7 +84,7 @@ void add_halo(const Target& target, const MatrixShape& shape, std::vector<Kernel
 void add_direct_epilogue(std::vector<KernelChoice>& out) {
   const std::size_t count = out.size();
   for (std::size_t i = 0; i < count; ++i) {
-    if (out[i].variant != kMatrix) continue;  // sommes en float seulement
+    if (out[i].variant != kMatrix) continue;  // float sums only
     KernelChoice c = out[i];
     c.tuning.resize(std::max<std::size_t>(c.tuning.size(), 4), 0);
     c.tuning[3] = 1;

@@ -29,7 +29,7 @@ TEST_CASE("Graphes : trois captures refusées coupent les graphes", "[gpu][graph
     if (attempt == 0) continue;  // the first launch is warm
     book.captured(false, "refusée");
   }
-  CHECK_FALSE(book.off());  // deux refus seulement
+  CHECK_FALSE(book.off());  // two refusals only
   static_cast<void>(book.next(7));
   book.captured(false, "refusée");
   CHECK(book.off());

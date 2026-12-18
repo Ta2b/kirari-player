@@ -1,4 +1,4 @@
-// Façade des noyaux SPAN FP16 natifs : choix du corps, poids et lancements.
+// Facade of the native FP16 SPAN kernels: choice of the body, weights and launches.
 #include "gpu/nvidia/nets/span/net.h"
 
 #include <cstddef>
@@ -9,10 +9,10 @@
 namespace kirari::gpu::cuda {
 namespace {
 
-constexpr int kStored = 64;  // canaux du paquet (gpu/span_fp8/package.h)
+constexpr int kStored = 64;  // channels of the package (gpu/span_fp8/package.h)
 
-// Poids rangés [outs][taps][groups × kStored] (le paquet) -> [outs][taps][groups × ch] : les ch premières
-// entrées de chaque groupe. Les sorties gardées sont les outs premières, qui se suivent déjà.
+// Packed weights [outs][taps][groups × kStored] (the package) -> [outs][taps][groups × ch]: the first ch
+// inputs of each group. The kept outputs are the first outs, which already follow each other.
 std::vector<std::uint16_t> narrow(const std::uint16_t* from, std::size_t outs, std::size_t taps,
                                   std::size_t groups, std::size_t ch) {
   std::vector<std::uint16_t> out(outs * taps * groups * ch);
@@ -24,8 +24,8 @@ std::vector<std::uint16_t> narrow(const std::uint16_t* from, std::size_t outs, s
   return out;
 }
 
-// Les poids d'un modèle à ch canaux réels rangé en 64 avec des zéros, réduits à ch. Les biais et conv_1 (16
-// entrées) se lisent déjà au début de leurs tableaux : leurs vues restent celles du paquet.
+// The weights of a model with ch real channels stored in 64 with zeros, reduced to ch. The biases and conv_1
+// (16 inputs) are already read at the start of their arrays: their views stay those of the package.
 struct Narrowed {
   std::vector<std::vector<std::uint16_t>> store;
   SpanFp8Weights weights;
@@ -54,10 +54,9 @@ struct SpanFp8Net::Impl {
 SpanFp8Net::SpanFp8Net(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 SpanFp8Net::~SpanFp8Net() = default;
 
-// Ampere (sm 8.6 et 8.7, RTX 30) sans mesure : activé pour que d'autres cartes puissent l'essayer ; la
-// parité au chargement juge. Le binaire 8.6 ne tourne pas sur le sm 8.0 (A100). Turing (sm 7.5, RTX 20 et
-// GTX 16) non mesuré non plus : deux mma m16n8k8 et des copies synchrones (native.cuh), jugés de même par la
-// parité au chargement.
+// Ampere (sm 8.6 and 8.7, RTX 30) without measurement: enabled so that other cards can try it; parity at load
+// time judges. The 8.6 binary does not run on sm 8.0 (A100). Turing (sm 7.5, RTX 20 and GTX 16) not measured
+// either: two m16n8k8 mma and synchronous copies (native.cuh), judged the same way by parity at load time.
 bool SpanFp8Net::supported_fp16_device(int major, int minor) {
   return ((major == 7 && minor == 5) || (major == 8 && (minor == 6 || minor == 7 || minor == 9)) ||
           (major == 12 && minor == 0));
@@ -73,7 +72,7 @@ void SpanFp8Net::bind(void* workspace) {
 
 std::unique_ptr<SpanFp8Net> SpanFp8Net::create(const SpanFp8Weights& weights, int height, int width,
                                                SpanFp8Status& status, std::string& error) {
-  // Deux blocs au moins : le premier et le dernier écrivent chacun leur tranche de la concaténation.
+  // At least two blocks: the first and the last each write their slice of the concatenation.
   if (weights.blocks < 2 || weights.blocks > SpanFp8Weights::kBlocks) {
     status = SpanFp8Status::Failed;
     error = "nombre de blocs hors de 2 à 8";
@@ -95,8 +94,8 @@ std::unique_ptr<SpanFp8Net> SpanFp8Net::create(const SpanFp8Weights& weights, in
     sent = impl->body->upload(weights, status, error);
   }
   if (!sent) return nullptr;
-  // Les poids paginés partent sur la voie par défaut. La première inférence peut être enfilée
-  // sur une voie non bloquante qui ne rejoint pas automatiquement le transfert.
+  // The pageable weights go out on the default stream. The first inference may be queued on a non-blocking
+  // stream that does not automatically join the transfer.
   if (const auto e = cudaStreamSynchronize(nullptr); e != cudaSuccess) {
     status = e == cudaErrorMemoryAllocation ? SpanFp8Status::OutOfMemory : SpanFp8Status::Failed;
     error = cudaGetErrorString(e);

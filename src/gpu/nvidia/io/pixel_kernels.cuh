@@ -1,8 +1,8 @@
-// Règles communes des noyaux pixel du backend CUDA (étude 3) : blocs de 256 fils (16 × 16, mesure
-// comprise), au moins quatre blocs résidents par SM, soit 64 registres au plus par fil ;
-// trois pour les noyaux lourds (warp, Area : 85 registres, la moitié des fils d'un SM d'Ada). ptxas
-// refuse tout débordement de registres (--warn-on-spills en erreur, CMakeLists.txt).
-// Réductions d'un bloc par mélange de registres, sans arbre en mémoire partagée.
+// Rules shared by the pixel kernels of the CUDA backend: blocks of 256 threads (16 × 16, measurement
+// included), at least four resident blocks per SM, that is 64 registers at most per thread; three for the
+// heavy kernels (warp, Area: 85 registers, half the threads of an Ada SM). ptxas refuses any register spill
+// (--warn-on-spills as an error, CMakeLists.txt). Block reductions by register shuffles, without a tree in
+// shared memory.
 #pragma once
 
 #include <cstdint>
@@ -18,10 +18,10 @@ inline constexpr int kPixelBlocksPerSm = 4;
 inline constexpr int kHeavyBlocksPerSm = 3;
 inline constexpr int kWarpSize = 32;
 
-// Combine value sur tout le bloc (op associative, identity neutre) ; le résultat vaut dans le fil 0.
-// Chaque fil du bloc doit l'appeler, y compris hors de l'image (avec identity).
-// Réentrante : la barrière finale garde warps tant que les fils de tête le lisent, deux appels de
-// suite dans un même noyau (somme puis maximum) ne se marchent pas dessus (A01-07).
+// Combines value over the whole block (associative op, neutral identity); the result holds in thread 0. Each
+// thread of the block must call it, including outside the image (with identity). Reentrant: the final barrier
+// keeps warps as long as the leading threads read it, two calls in a row in the same kernel (sum then
+// maximum) do not step on each other.
 template <typename Op>
 __device__ float block_reduce(float value, float identity, Op op) {
   __shared__ float warps[kPixelThreads / kWarpSize];
@@ -40,16 +40,16 @@ __device__ float block_reduce(float value, float identity, Op op) {
   return value;
 }
 
-// kernels/spec/color.h unorm16 : clamp, × 65535, + 0,5, troncature.
+// kernels/spec/color.h unorm16: clamp, × 65535, + 0.5, truncation.
 __device__ inline unsigned short unorm16(float v) {
-  v = v != v ? 0.0F : fminf(fmaxf(v, 0.0F), 1.0F);  // NaN donne 0
+  v = v != v ? 0.0F : fminf(fmaxf(v, 0.0F), 1.0F);  // NaN gives 0
   return static_cast<unsigned short>(v * 65535.0F + 0.5F);
 }
 
-// kernels/spec/ring_pack.h, aux mêmes arrondis (sans contraction en FMA) : unorm10, ring_hash, ring_tpdf,
-// unorm10_dithered.
+// kernels/spec/ring_pack.h, with the same roundings (without contraction into FMA): unorm10, ring_hash,
+// ring_tpdf, unorm10_dithered.
 __device__ inline float clamp_unit(float v) {
-  return v != v ? 0.0F : fminf(fmaxf(v, 0.0F), 1.0F);  // NaN donne 0
+  return v != v ? 0.0F : fminf(fmaxf(v, 0.0F), 1.0F);  // NaN gives 0
 }
 __device__ inline std::uint32_t unorm10(float v) {
   return static_cast<std::uint32_t>(__fadd_rn(__fmul_rn(clamp_unit(v), 1023.0F), 0.5F));
@@ -72,9 +72,8 @@ __device__ inline std::uint32_t unorm10_dithered(float v, int x, int y) {
   return biased >= 1023.0F ? 1023U : static_cast<std::uint32_t>(biased);
 }
 
-// Un pixel RGB dans un emplacement de l'anneau, alpha opaque (étape 5.5b, seule fonction d'écriture de
-// l'anneau). RGBA16 : unorm16 de chaque canal ; RGB10A2 : r | g << 10 | b << 20 | 3 << 30
-// (kernels/spec/ring_pack.h), tramé si surface.dither.
+// An RGB pixel into a ring slot, opaque alpha (the only ring writing function). RGBA16: unorm16 of each
+// channel; RGB10A2: r | g << 10 | b << 20 | 3 << 30 (kernels/spec/ring_pack.h), dithered if surface.dither.
 __device__ inline void store_ring(const RingSurface& surface, int x, int y, float fr, float fg, float fb) {
   if (surface.packing == RingPacking::Rgb10a2) {
     const std::uint32_t pr = surface.dither ? unorm10_dithered(fr, x, y) : unorm10(fr);
@@ -88,7 +87,7 @@ __device__ inline void store_ring(const RingSurface& surface, int x, int y, floa
   surf2Dwrite(pixel, surface.object, x * static_cast<int>(sizeof(ushort4)), y);
 }
 
-// Le même depuis le FP16 d'un tenseur : RGBA16 au bit près de ce que write_rgba16 écrivait (ref::to_rgba16).
+// The same from the FP16 of a tensor: RGBA16 bit-identical to what write_rgba16 wrote (ref::to_rgba16).
 __device__ inline void store_ring(const RingSurface& surface, int x, int y, __half r, __half g, __half b) {
   store_ring(surface, x, y, __half2float(r), __half2float(g), __half2float(b));
 }

@@ -164,7 +164,7 @@ void RingWatcher::run(const std::stop_token& stop) {
                                    .pValues = values.data()};
     const VkResult waited = api_.wait(device_, &info, kTimeoutNs);
     const std::int64_t now = host_now_us();
-    if (waited != VK_SUCCESS && waited != VK_TIMEOUT) return die(waited);  // appareil perdu
+    if (waited != VK_SUCCESS && waited != VK_TIMEOUT) return die(waited);  // device lost
     if (waited != VK_SUCCESS) continue;
     bool written = false;
     {

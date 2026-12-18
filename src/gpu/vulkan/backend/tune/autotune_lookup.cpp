@@ -16,7 +16,7 @@
 
 namespace kirari::gpu::vk::net {
 
-// --- Cache texte ---
+// --- Text cache ---
 
 namespace {
 

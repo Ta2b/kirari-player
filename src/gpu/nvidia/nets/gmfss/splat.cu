@@ -1,5 +1,5 @@
-// Le splat rassemble les contributions par destination. Les mêmes poids et indices servent à tous ses
-// canaux. Les accumulations et la normalisation restent en FP32, avec un seul arrondi FP16 en sortie.
+// The splat gathers the contributions by destination. The same weights and indices serve all its channels.
+// The accumulations and the normalization stay in FP32, with a single FP16 rounding at the output.
 #include <algorithm>
 #include <cstdint>
 #include <cuda_fp16.h>
@@ -16,7 +16,7 @@ constexpr int kDensePlanes = kMaxIndexedSplatChannels + 1;
 constexpr std::size_t kMaxPixels = 960U * 576U;
 
 std::size_t dense_capacity(std::size_t pixels) {
-  // Au plus quatre coins par source et au moins 129 contributions par destination dense.
+  // At most four corners per source and at least 129 contributions per dense destination.
   return 4 * pixels / (kDenseThreshold + 1);
 }
 
@@ -105,8 +105,8 @@ __global__ void index_splat(SoftSplatParams p, SplatIndex index) {
       if (slot < kSlots) {
         index.entries[static_cast<std::size_t>(slot) * pixels + dest] = {src, weight};
       } else if (slot < kDenseThreshold) {
-        // Un identifiant par coin garantit que les producteurs écrivent des entrées distinctes.
-        // Le rassemblement lit la liste après la fin du noyau.
+        // One identifier per corner guarantees that the producers write distinct entries. The gathering reads
+        // the list after the kernel ends.
         const int node = 4 * src + 2 * dy + dx;
         const int previous = atomicExch(index.heads + dest, node);
         index.overflow[node] = {previous, weight};
@@ -128,9 +128,9 @@ __device__ void dense_add(float* value, float source, bool whole_warp) {
   atomicAdd(value, source);
 }
 
-// Les scènes normales sortent sur un drapeau produit sur le GPU. Le nombre de blocs est borné pour
-// limiter le coût de ce lancement. Sur une convergence massive, les additions atomiques globales
-// sont réduites à une par canal, par warp et par destination.
+// Normal scenes exit on a flag produced on the GPU. The number of blocks is bounded to limit the cost of this
+// launch. On a massive convergence, the global atomic additions are reduced to one per channel, per warp and
+// per destination.
 __global__ void scatter_dense(SoftSplatParams p, SplatIndex index, bool write_weights) {
   if (*index.dense_count == 0) return;
   const int pixels = p.width * p.height;
