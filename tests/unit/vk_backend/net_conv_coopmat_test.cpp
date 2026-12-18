@@ -1,7 +1,7 @@
-// La variante coopmat aux poids rangés par tuiles de 16 × 16 et sa découpe de K (net/conv_matrix.h) :
-// candidats, abaissement, poids relus aux indices du noyau, mémoire partagée des modules « _tb » égale au
-// compte de l'hôte. Sans matrices coopératives (lavapipe), rien ne s'exécute : l'abaissement se vérifie sur
-// une cible qui les annonce ; sur un appareil qui les a, chaque nouveau candidat contre l'interpréteur.
+// The coopmat variant with weights stored by 16 × 16 tiles and its K split (net/conv_matrix.h): candidates,
+// lowering, weights read back at the kernel's indices, shared memory of the "_tb" modules equal to the host's
+// count. Without cooperative matrices (lavapipe), nothing runs: the lowering is checked on a target that
+// advertises them; on a device that has them, each new candidate against the interpreter.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -45,8 +45,8 @@ kirari::lower::Graph build(const ModelBuilder& model) {
   return graph;
 }
 
-// Conv 3x3 + Relu → Conv 3x3 + résiduel → Conv 1x1 + Sigmoid → LeakyRelu, en float16 (net_conv_test.cpp) : la
-// deuxième et la troisième Conv lisent du Nhwc16.
+// 3x3 Conv + Relu → 3x3 Conv + residual → 1x1 Conv + Sigmoid → LeakyRelu, in float16 (net_conv_test.cpp): the
+// second and third Convs read Nhwc16.
 ModelBuilder chain_model(std::int64_t cin, std::int64_t mid, std::int64_t h = 13, std::int64_t w = 17) {
   ModelBuilder m;
   m.input("x", {1, cin, h, w}, kirari::lower::onnx::kFloat16);
@@ -64,7 +64,7 @@ ModelBuilder chain_model(std::int64_t cin, std::int64_t mid, std::int64_t h = 13
   return m;
 }
 
-// Une RTX sans GPU : tuiles 16 × 16 × 16 à sommes float et float16, sous-groupes de 32.
+// An RTX without a GPU: 16 × 16 × 16 tiles with float and float16 sums, subgroups of 32.
 vk::net::Target rtx_target() {
   return {.f16_storage = true,
           .f16_math = true,
@@ -131,9 +131,10 @@ std::uint16_t half_at(const std::vector<std::byte>& blob, std::size_t index) {
 
 }  // namespace
 
-// Le noyau lit la tuile (k, j) de B, k multiple de 16, à b_at(k, j) au pas B_STRIDE (net_conv_coopmat.glsl) ;
-// en mémoire partagée, copiée d'un bloc dès k0 × NP, à bs_at au pas BS_STRIDE (uvec4). Aux deux rangements,
-// la même valeur à chaque élément (r, c) de chaque tuile, et le rangement par tuiles contigu.
+// The kernel reads tile (k, j) of B, k a multiple of 16, at b_at(k, j) at stride B_STRIDE
+// (net_conv_coopmat.glsl); in shared memory, copied as a block from k0 × NP, at bs_at at stride BS_STRIDE
+// (uvec4). In both layouts, the same value at each element (r, c) of each tile, and the tiled layout
+// contiguous.
 TEST_CASE("Réseau : poids coopmat par tuiles, mêmes valeurs aux indices que lit le noyau",
           "[vk_backend][conv][coopmat_tb]") {
   for (const auto& [cout, cin, k] : {std::tuple<std::int64_t, std::int64_t, std::int64_t>{64, 64, 3},
@@ -152,10 +153,10 @@ TEST_CASE("Réseau : poids coopmat par tuiles, mêmes valeurs aux indices que li
     bool same = true;
     for (std::size_t k16 = 0; k16 < kk; k16 += 16) {
       for (std::uint32_t j = 0; j < nt; ++j) {
-        // Les deux lectures du noyau : TILED_B = 0 et 1.
+        // The kernel's two reads: TILED_B = 0 and 1.
         const std::size_t old_at = (k16 * np) + (j * 16);
         const std::size_t new_at = (k16 * np) + (j * 256);
-        // SHARED_B : même début de copie k0 × NP ; la lecture de la ligne c16 de l'étape, en demis.
+        // SHARED_B: same copy start k0 × NP; the read of row c16 of the step, in halves.
         const std::size_t c16 = k16 % 64;
         const std::size_t k0 = k16 - c16;
         CHECK(((k0 * np) + (c16 * np) + (j * 256)) == new_at);
@@ -166,7 +167,7 @@ TEST_CASE("Réseau : poids coopmat par tuiles, mêmes valeurs aux indices que li
       }
     }
     CHECK(same);
-    // Une tuile lue est un bloc de 512 octets, et les tuiles se suivent dans l'ordre (k / 16, j).
+    // A tile read is a block of 512 bytes, and the tiles follow each other in the order (k / 16, j).
     if (nt > 1) CHECK(half_at(tiled, 256) == half_at(rows, 16));
   }
 }
@@ -184,7 +185,7 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K proposées, derrière l
     (is_tiled(c) ? tiled : plain).push_back(c);
   }
   REQUIRE_FALSE(plain.empty());
-  // Chaque candidat coopmat d'avant a son jumeau aux poids par tuiles, et rien d'autre.
+  // Each earlier coopmat candidate has its twin with weights by tiles, and nothing else.
   REQUIRE(tiled.size() == plain.size());
   for (std::size_t i = 0; i < plain.size(); ++i) {
     vk::net::detail::MatrixTuning a = vk::net::detail::matrix_tuning(plain[i]);
@@ -194,13 +195,12 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K proposées, derrière l
     a.tiled_b = 1;
     CHECK(std::memcmp(&a, &b, sizeof a) == 0);
   }
-  // Le premier coopmat est celui qui lance le plus de sous-groupes (13 × 17 pixels ne remplissent la carte à
-  // aucun réglage, matrix_fill_first) ; le réglage d'avant le suit.
+  // The first coopmat is the one that launches the most subgroups (13 × 17 pixels fill the card at no
+  // setting, matrix_fill_first); the earlier setting follows it.
   const auto first = std::ranges::find_if(options, is_matrix);
   CHECK(first->tuning == std::vector<std::uint32_t>{1, 4, 0, 0, 0, 0, 8});
   CHECK(std::next(first)->tuning == std::vector<std::uint32_t>{2, 4});
-  // 13 × 17 pixels, 64 canaux : la découpe de K proposée, sans halo ni épilogue en registres ni poids par
-  // tuiles.
+  // 13 × 17 pixels, 64 channels: the K split offered, without halo, register epilogue or weights by tiles.
   const auto splits = std::ranges::count_if(options, is_split);
   CHECK(splits > 0);
   for (const vk::net::KernelChoice& c : options) {
@@ -211,13 +211,13 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K proposées, derrière l
     CHECK(t.tiled_b == 0U);
     CHECK(t.split <= vk::net::detail::kMatrixMaxSplit);
   }
-  // Au-delà de 256 × 256 pixels, plus de découpe de K.
+  // Beyond 256 × 256 pixels, no more K split.
   const kirari::lower::Graph big = build(chain_model(16, 64, 257, 256));
   CHECK(std::ranges::none_of(require_value(vk::net::candidates(big, nth_conv(big, 2), target)), is_split));
 }
 
-// Le jumeau aux poids par tuiles : mêmes constantes et même grille, son module « _tb », ses poids rangés par
-// tuiles ; le septième binding vide sans découpe de K.
+// The twin with weights by tiles: same constants and same grid, its "_tb" module, its weights stored by
+// tiles; the seventh binding empty without K split.
 TEST_CASE("Réseau : coopmat par tuiles abaissée, mêmes constantes, son module et ses poids",
           "[vk_backend][conv][coopmat_tb]") {
   const vk::net::Target target = rtx_target();
@@ -251,7 +251,7 @@ TEST_CASE("Réseau : coopmat par tuiles abaissée, mêmes constantes, son module
       CHECK(w != a.blobs[da[0]->bindings[1].index]);
     }
   }
-  // Huitième réglage hors de 0 et 1, ou neuf réglages : refusés.
+  // Eighth setting outside 0 and 1, or nine settings: refused.
   vk::net::KernelChoice bad{.variant = "coopmat", .tuning = {2, 4, 0, 0, 0, 0, 1, 2}};
   std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
   choices[conv] = bad;
@@ -260,10 +260,9 @@ TEST_CASE("Réseau : coopmat par tuiles abaissée, mêmes constantes, son module
   CHECK_FALSE(vk::net::lower(graph, choices, target).has_value());
 }
 
-// Découpe de K : la Conv coopmat écrit ses sommes brutes dans le tampon de travail (septième binding, SPLIT
-// en constante 40, la grille en z multipliée), puis net_conv_reduce les somme avec l'épilogue ; ses
-// constantes sont celles qu'aurait la Conv directe découpée du même nœud (formes, épilogue, DepthToSpace,
-// tranches).
+// K split: the coopmat Conv writes its raw sums into the work buffer (seventh binding, SPLIT as constant 40,
+// the grid in z multiplied), then net_conv_reduce sums them with the epilogue; its constants are those that
+// the split direct Conv of the same node would have (shapes, epilogue, DepthToSpace, slices).
 TEST_CASE("Réseau : découpe de K de coopmat abaissée, puis la somme des tranches",
           "[vk_backend][conv][coopmat_tb]") {
   const vk::net::Target target = rtx_target();
@@ -279,20 +278,20 @@ TEST_CASE("Réseau : découpe de K de coopmat abaissée, puis la somme des tranc
       CHECK(d[0]->shader.starts_with("net_conv_coopmat_"));
       REQUIRE(d[0]->constants.size() == 41U);
       CHECK(d[0]->constants[40] == split);
-      CHECK(d[0]->groups[2] == split);  // une image, ses 4 tuiles de canaux dans un groupe, split tranches
+      CHECK(d[0]->groups[2] == split);  // one image, its 4 channel tiles in one group, split slices
       REQUIRE(d[0]->bindings.size() == 7U);
       CHECK(d[0]->bindings[6].kind == vk::net::BindingKind::Scratch);
       CHECK(d[1]->shader == "net_conv_reduce_f16");
       CHECK(d[1]->bindings[1].kind == vk::net::BindingKind::Scratch);
       CHECK(p.scratch_bytes >= 64ULL * 13 * 17 * split * 4);
-      // La même somme que celle de la Conv directe découpée du nœud.
+      // The same sum as that of the node's split direct Conv.
       const vk::net::Program q =
           lower_with(graph, conv, {.variant = "direct", .tuning = {4, 64, 1, 0, split}}, target);
       const auto r = dispatches_of(q, conv);
       REQUIRE(r.size() == 2U);
       REQUIRE(r[1]->constants.size() == d[1]->constants.size());
       for (std::size_t i = 0; i < r[1]->constants.size(); ++i) {
-        if (i == 30 || i == 31) continue;  // quads et groupe de la Conv directe, que la somme n'emploie pas
+        if (i == 30 || i == 31) continue;  // quads and group of the direct Conv, which the sum does not use
         INFO("constante " << i);
         CHECK(r[1]->constants[i] == d[1]->constants[i]);
       }
@@ -304,10 +303,10 @@ TEST_CASE("Réseau : découpe de K de coopmat abaissée, puis la somme des tranc
     choices[conv] = {.variant = "coopmat", .tuning = std::move(tuning)};
     return !vk::net::lower(graph, choices, target).has_value();
   };
-  CHECK(refused({1, 4, 0, 0, 0, 0, 16}));  // plus de kMatrixMaxSplit tranches
-  CHECK(refused({1, 4, 0, 1, 0, 0, 2}));   // épilogue en registres
+  CHECK(refused({1, 4, 0, 0, 0, 0, 16}));  // more than kMatrixMaxSplit slices
+  CHECK(refused({1, 4, 0, 1, 0, 0, 2}));   // register epilogue
   CHECK(refused({1, 4, 0, 0, 1, 0, 2}));   // halo
-  // 9 prises × 64 canaux en paquets de 64 : 9 étapes, pas 16 tranches ; la 1 × 1 de 64 canaux n'en a qu'une.
+  // 9 taps × 64 channels in packs of 64: 9 steps, not 16 slices; the 1 × 1 with 64 channels only has one.
   const std::size_t one = nth_conv(graph, 3);
   choices = require_value(vk::net::default_choices(graph, target));
   choices[one] = {.variant = "coopmat", .tuning = {1, 4, 0, 0, 0, 0, 2}};
@@ -316,9 +315,9 @@ TEST_CASE("Réseau : découpe de K de coopmat abaissée, puis la somme des tranc
   CHECK_FALSE(vk::net::detail::matrix_split_fits({.tm = 1, .subgroups = 4, .split = 8}, 7));
 }
 
-// Le compte de l'hôte (matrix_shared_bytes, matrix_halo_shared_bytes) contre la déclaration des modules
-// « _tb » et de leurs voisins, découpe de K comprise (SpecId 40), comme le pilote l'évalue : SpecId 13 COUT,
-// 30 TM, 31 WG, 32 SGS, 33 KC, 36 SHARED_B, 38 HALO.
+// The host's count (matrix_shared_bytes, matrix_halo_shared_bytes) against the declaration of the "_tb"
+// modules and their neighbours, K split included (SpecId 40), as the driver evaluates it: SpecId 13 COUT, 30
+// TM, 31 WG, 32 SGS, 33 KC, 36 SHARED_B, 38 HALO.
 TEST_CASE("Réseau : mémoire partagée des modules coopmat par tuiles égale au compte de l'hôte",
           "[vk_backend][conv][coopmat_tb]") {
   for (const char* name : {"net_conv_coopmat_tb_f16", "net_conv_coopmat_tb_acc16", "net_conv_coopmat_f16",
@@ -349,7 +348,7 @@ TEST_CASE("Réseau : mémoire partagée des modules coopmat par tuiles égale au
                                                          {32, 32},     {33, 32},     {38, 1}};
           CHECK(spirv_shared_bytes(words, h).value_or(0) ==
                 vk::net::detail::matrix_halo_shared_bytes(subgroups, 32, hpix));
-          // 32 canaux d'entrée en un paquet de 32 : une seule fenêtre ; 64 en deux paquets : deux.
+          // 32 input channels in one pack of 32: a single window; 64 in two packs: two.
           std::map<std::uint32_t, std::uint32_t> one = h;
           one[10] = 32;
           CHECK(spirv_shared_bytes(words, one).value_or(0) ==
@@ -363,8 +362,8 @@ TEST_CASE("Réseau : mémoire partagée des modules coopmat par tuiles égale au
   }
 }
 
-// Sur un appareil à matrices coopératives : chaque candidat aux poids par tuiles et chaque découpe de K
-// contre l'interpréteur. Ailleurs (lavapipe), rien ne s'exécute.
+// On a device with cooperative matrices: each candidate with weights by tiles and each K split against the
+// interpreter. Elsewhere (lavapipe), nothing runs.
 TEST_CASE("Réseau : coopmat par tuiles et découpe de K contre l'interpréteur sur l'appareil",
           "[vk_backend][net][conv][coopmat_tb]") {
   NetRig rig = make_net_rig();
@@ -394,10 +393,9 @@ TEST_CASE("Réseau : coopmat par tuiles et découpe de K contre l'interpréteur 
   }
 }
 
-// Sur un appareil à matrices coopératives : chaque tuile à halo d'une 3 × 3 de pas 2 contre l'interpréteur,
-// sur des bords qu'aucune tuile ne couvre entièrement (colonnes et lignes de sortie impaires, entrée de
-// largeur impaire), et un nombre de canaux d'entrée qui n'est pas multiple de 16. Ailleurs, rien ne
-// s'exécute.
+// On a device with cooperative matrices: each halo tile of a stride-2 3 × 3 against the interpreter, on
+// borders that no tile covers entirely (odd output columns and rows, odd input width), and a number of input
+// channels that is not a multiple of 16. Elsewhere, nothing runs.
 TEST_CASE("Réseau : tuiles à halo de pas 2 contre l'interpréteur sur l'appareil",
           "[vk_backend][net][conv][coopmat_halo2]") {
   NetRig rig = make_net_rig();
@@ -411,7 +409,7 @@ TEST_CASE("Réseau : tuiles à halo de pas 2 contre l'interpréteur sur l'appare
   };
   for (const Shape s : {Shape{40, 64, 27, 71}, Shape{64, 128, 68, 120}, Shape{28, 48, 34, 61}}) {
     INFO("pas 2, " << s.cin << " → " << s.cout << ", entrée " << s.h << " × " << s.w);
-    // Une 1 × 1 d'abord : la 3 × 3 lit du Nhwc16, comme les têtes de bloc.
+    // A 1 × 1 first: the 3 × 3 reads Nhwc16, like the block heads.
     ModelBuilder m;
     m.input("x", {1, 3, s.h, s.w}, kirari::lower::onnx::kFloat16);
     add_weight(m, "w0", {s.cin, 3, 1, 1}, true, 50);
@@ -443,9 +441,9 @@ TEST_CASE("Réseau : tuiles à halo de pas 2 contre l'interpréteur sur l'appare
   }
 }
 
-// Le choix déduit sur une petite grille (matrix_fill_first) : le premier réglage qui lance
-// kMatrixFillSubgroups sous-groupes passe devant, sans découpe de K s'il le peut, sinon à la plus courte ;
-// une grande grille garde le premier. Pur : aucun appareil.
+// The deduced choice on a small grid (matrix_fill_first): the first setting that launches
+// kMatrixFillSubgroups subgroups goes first, without K split if it can, otherwise with the shortest; a large
+// grid keeps the first. Pure: no device.
 TEST_CASE("Réseau : coopmat déduit qui remplit la carte sur une petite grille",
           "[vk_backend][conv][coopmat_fill]") {
   namespace d = vk::net::detail;
@@ -470,7 +468,7 @@ TEST_CASE("Réseau : coopmat déduit qui remplit la carte sur une petite grille"
     CHECK(d::matrix_subgroups_launched(s, t) >= d::kMatrixFillSubgroups);
     CHECK(t.split == 8U);
     CHECK(t.halo == 0U);
-    // Le réglage d'avant n'en lançait que 128 : il reste parmi les candidats, juste derrière.
+    // The earlier setting only launched 128: it stays among the candidates, just behind.
     CHECK(d::matrix_subgroups_launched(s, d::matrix_tuning(out[1])) == 128U);
   }
   SECTION("une grande grille garde son premier réglage") {
@@ -485,9 +483,9 @@ TEST_CASE("Réseau : coopmat déduit qui remplit la carte sur une petite grille"
   }
   SECTION("le décompte suit la grille du noyau") {
     const d::MatrixShape s = shape(192, 34, 60);
-    // 2 040 pixels par blocs de 64, 12 tuiles de canaux en un groupe, 4 tranches de K, 4 sous-groupes.
+    // 2,040 pixels in blocks of 64, 12 channel tiles in one group, 4 K slices, 4 subgroups.
     CHECK(d::matrix_subgroups_launched(s, {.tm = 1, .subgroups = 4, .split = 4}) == 32U * 4U * 4U);
-    // Canaux par paires de tuiles : 6 groupes en z.
+    // Channels by pairs of tiles: 6 groups in z.
     CHECK(d::matrix_subgroups_launched(s, {.tm = 2, .subgroups = 2, .ntg = 2}) == 32U * 6U * 2U);
   }
 }

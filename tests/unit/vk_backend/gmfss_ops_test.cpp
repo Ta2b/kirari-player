@@ -1,5 +1,6 @@
-// GMFSS Fortuna Union entre ses deux graphes sur le backend Vulkan (io/gmfss.cpp) : l'entrée de la paire au
-// bord recopié, et les splats d'un instant contre ref::soft_splat, l'instant de la fusion rempli au passage.
+// GMFSS Fortuna Union between its two graphs on the Vulkan backend (io/gmfss.cpp): the pair's input with the
+// border copied, and the splats of one instant against ref::soft_splat, the fusion's instant filled along the
+// way.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -36,8 +37,8 @@ std::size_t element_of(TensorType type) {
   return type == TensorType::F16 ? 2 : 4;
 }
 
-// Une source de planes plans, son mouvement (flot de ±4 pixels, métrique de ±12 : la borne de ±10 sert) et
-// ce que le tenseur en garde.
+// A source of planes planes, its motion (flow of ±4 pixels, metric of ±12: the ±10 bound serves) and what the
+// tensor keeps of it.
 struct SplatCase {
   std::vector<k::PlaneF> source;
   k::ref::SplatMotion motion;
@@ -105,10 +106,10 @@ TEST_CASE("KernelOps : splats de GMFSS d'un instant contre kernels/ref", "[vk_ba
   KernelOps& ops = *backend->kernels();
   for (const TensorType type : types_of(*backend)) {
     CAPTURE(static_cast<int>(type));
-    // Deux tailles et deux nombres de plans : les sommes partagées servent au plus grand.
+    // Two sizes and two plane counts: the shared sums serve the largest.
     SplatCase large = splat_case(*backend, type, 40, 24, 3, 70);
     SplatCase small = splat_case(*backend, type, 20, 12, 5, 90);
-    // La sortie du grand dans une tranche d'un tenseur plus grand, comme warped{k}_1.
+    // The output of the large one in a slice of a larger tensor, like warped{k}_1.
     auto large_out = rgb_tensor(*backend, 40, 24, type, 6);
     Tensor slice = large_out->tensor();
     slice.shape.dims[1] = 3;
@@ -150,8 +151,8 @@ TEST_CASE("KernelOps : splats de GMFSS d'un instant contre kernels/ref", "[vk_ba
   }
 }
 
-// Les huit splats d'un instant, le plus que la chaîne demande, passent en un enregistrement ; neuf sont
-// refusés, comme sous CUDA.
+// The eight splats of one instant, the most the chain asks for, go in one recording; nine are refused, as
+// under CUDA.
 TEST_CASE("KernelOps : huit splats de GMFSS en un passage, neuf refusés", "[vk_backend][kernels][gmfss]") {
   TempDir dir("gmfss_eight");
   auto backend = make_backend(dir.path());

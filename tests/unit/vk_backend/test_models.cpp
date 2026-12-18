@@ -53,7 +53,7 @@ ModelBuilder rife_like(bool half) {
   const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
   m.input("x", {1, 6, 16, 24}, type);
   m.ints("split", {3, 3});
-  m.weight("scales", {4}, {1.0F, 1.0F, 0.5F, 0.5F});  // les échelles d'un Resize restent en float
+  m.weight("scales", {4}, {1.0F, 1.0F, 0.5F, 0.5F});  // the scales of a Resize stay in float
   add_weight(m, "w1", {8, 6, 3, 3}, half, 71);
   add_weight(m, "b1", {8}, half, 72);
   add_weight(m, "wt", {8, 3, 4, 4}, half, 73, 0.2F);

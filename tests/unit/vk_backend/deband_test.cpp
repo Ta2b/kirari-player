@@ -1,5 +1,5 @@
-// Le débandage de la source sous Vulkan (KernelOps::deband) contre la référence kernels/ref/deband.h : au
-// tenseur près là où le décalage tiré est le même, à moins de kDebandSpread ailleurs (sin et cos du pilote).
+// The source's debanding under Vulkan (KernelOps::deband) against the reference kernels/ref/deband.h: to the
+// tensor where the drawn offset is the same, within kDebandSpread elsewhere (the driver's sin and cos).
 #include "kernels/ref/deband.h"
 
 #include <cmath>
@@ -26,7 +26,7 @@ TEST_CASE("KernelOps : débandage de la source, contre kernels/ref", "[vk_backen
   constexpr int kH = 48;
   for (const TensorType type : types) {
     CAPTURE(static_cast<int>(type));
-    // Un aplat en paliers fins (lissé) traversé d'un bruit plus fort (gardé).
+    // A flat area in fine steps (smoothed) crossed by a stronger noise (kept).
     k::RgbImage image = synthetic_rgb(kW, kH, 81, 0.0F, 0.004F);
     for (k::PlaneF& p : image.planes)
       for (int y = 0; y < kH; ++y)
@@ -34,7 +34,7 @@ TEST_CASE("KernelOps : débandage de la source, contre kernels/ref", "[vk_backen
     image = stored(image, type);
     auto t = rgb_tensor(*backend, kW, kH, type);
     write_tensor(*backend, t->tensor(), rgb_bytes(image, type));
-    // Deux fois : l'enregistrement rejoué donne la même image depuis la même source.
+    // Twice: the replayed recording gives the same image from the same source.
     for (int run = 0; run < 2; ++run) {
       if (run == 1) write_tensor(*backend, t->tensor(), rgb_bytes(image, type));
       require_ok(ops.deband(t->tensor()));
@@ -55,8 +55,8 @@ TEST_CASE("KernelOps : débandage de la source, contre kernels/ref", "[vk_backen
         }
       }
       const std::size_t total = 3 * std::size_t{kW * kH};
-      CHECK(off * 100 <= total);    // au plus 1 % des points tirés autrement
-      CHECK(changed * 2 >= total);  // l'aplat est bien débandé
+      CHECK(off * 100 <= total);    // at most 1 % of the points drawn differently
+      CHECK(changed * 2 >= total);  // the flat area is indeed debanded
     }
   }
 }
@@ -78,7 +78,7 @@ TEST_CASE("KernelOps : l'ingestion qui débande rend l'image de l'ingestion puis
   for (const TensorType type : types) {
     CAPTURE(static_cast<int>(type));
     const std::size_t element = type == TensorType::F16 ? 2 : 4;
-    // À taille égale, puis réduite de moitié : les deux chemins de l'ingestion.
+    // At equal size, then halved: the two paths of the ingestion.
     for (const int scale : {1, 2}) {
       CAPTURE(scale);
       const int w = kW / scale;
@@ -91,7 +91,7 @@ TEST_CASE("KernelOps : l'ingestion qui débande rend l'image de l'ingestion puis
       require_ok(ops.ingest(frame, {.deband = true}, fused->tensor()));
       CHECK(read_tensor(*backend, fused->tensor(), bytes) ==
             read_tensor(*backend, separate->tensor(), bytes));
-      // Sans débandage, l'ingestion rend toujours l'image non débandée (l'enregistrement est distinct).
+      // Without debanding, the ingestion still returns the image not debanded (the recording is distinct).
       require_ok(ops.ingest(frame, {}, fused->tensor()));
       auto plain = rgb_tensor(*backend, w, h, type);
       require_ok(ops.ingest(frame, {}, plain->tensor()));

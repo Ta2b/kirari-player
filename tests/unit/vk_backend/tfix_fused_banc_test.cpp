@@ -1,7 +1,7 @@
-// Banc caché du TemporalFix fusionné à 1920 × 1080, comme la chaîne le mène (chain/run/upscale_temporal.cpp)
-// : la fenêtre sur sept images encodées une fois, et l'encodeur d'une image, en demi-taille et en pleine
-// taille ; le profil des dispatchs des réseaux au journal, à comparer au graphe CUDA nœud par nœud du banc
-// croisé.
+// Hidden bench of fused TemporalFix at 1920 × 1080, as the chain runs it (chain/run/upscale_temporal.cpp):
+// the window over seven images encoded once, and the encoder of one image, at half size and at full size; the
+// dispatch profile of the networks in the log, to compare with the CUDA graph node by node of the cross
+// bench.
 //   kirari_vk_backend_tests "[.tfix_fused_banc]"
 #include <array>
 #include <chrono>
@@ -48,7 +48,7 @@ std::unique_ptr<Engine> built(VulkanBackend& backend, const fs::path& manifest, 
   return std::move(*engine);
 }
 
-// Le temps moyen d'une passe, files vidées avant et après (la relecture d'un tenseur attend tout).
+// The mean time of a pass, queues drained before and after (reading a tensor back waits for everything).
 double timed(VulkanBackend& backend, Engine& engine, std::span<const Tensor> inputs,
              std::span<Tensor> outputs) {
   const auto pass = [&] { REQUIRE(backend.enqueue(engine, inputs, outputs)); };
@@ -68,8 +68,8 @@ TEST_CASE("TemporalFix fusionné : temps de la fenêtre à 1920 × 1080", "[.tfi
   if (!fs::is_regular_file(model)) SKIP("modèle TemporalFix absent : " << model.string());
   const bool half = GENERATE(true, false);
   TempDir dir("kirari-tfix-fused-banc");
-  // Comme la lecture : le choix des tables ou le choix déduit, sans mesure ; le journal du backend sur la
-  // sortie, où le profil des dispatchs passe au déchargement des réseaux.
+  // Like playback: the tables' choice or the deduced choice, without measurement; the backend's log on the
+  // output, where the dispatch profile goes when the networks unload.
   auto created = VulkanBackend::create(
       BackendInit{.cache_dir = dir.path() / "cache",
                   .log = [](BackendLogLevel, std::string_view line) { std::cout << line << '\n'; }},
@@ -113,7 +113,7 @@ TEST_CASE("TemporalFix fusionné : temps de la fenêtre à 1920 × 1080", "[.tfi
   const double full = timed(*backend, *window, inputs, outputs);
   std::cout << std::format("\n== TemporalFix fusionné {}×{}, {} : fenêtre {:.3f} ms, encodeur {:.3f} ms ==\n",
                            kWidth, kHeight, half ? "demi-taille" : "pleine taille", full, encode);
-  window.reset();  // le profil des réseaux s'écrit au journal quand ils se déchargent
+  window.reset();  // the networks' profile is written to the log when they unload
   encoder.reset();
 }
 

@@ -1,7 +1,7 @@
-// Le transformeur de GMFlow (graphe « paire » de GMFSS, tools/gmfss/export_gmfss.py) sur le moteur Vulkan :
-// chacune de ses opérations contre l'interpréteur en float, puis la paire entière, qui s'abaisse sans refus
-// et, test caché, tourne sur l'appareil contre l'interpréteur. Sans le modèle (KIRARI_GMFSS_MODEL_DIR), ces
-// deux derniers sont sautés.
+// GMFlow's transformer (GMFSS's "pair" graph, tools/gmfss/export_gmfss.py) on the Vulkan engine: each of its
+// operations against the interpreter in float, then the whole pair, which lowers without refusal and, as a
+// hidden test, runs on the device against the interpreter. Without the model (KIRARI_GMFSS_MODEL_DIR), these
+// last two are skipped.
 //   kirari_vk_backend_tests "[.gmfss_pair]"
 #include <algorithm>
 #include <chrono>
@@ -44,7 +44,7 @@ namespace fs = std::filesystem;
 
 using Dims = std::vector<std::int64_t>;
 
-// Le modèle optimisé, ses entrées de valeurs déterministes dans [lo, hi[, contre l'interpréteur.
+// The optimized model, its inputs of deterministic values in [lo, hi[, against the interpreter.
 void check_model(const ModelBuilder& m, const std::vector<std::pair<std::string, Dims>>& inputs,
                  float lo = -1.0F, float hi = 1.0F, Tolerance tolerance = kFp32) {
   NetRig rig = make_net_rig();
@@ -58,9 +58,9 @@ void check_model(const ModelBuilder& m, const std::vector<std::pair<std::string,
   check_graph(rig, graph, values, tolerance);
 }
 
-// La paire à 256 × 192 (le banc du deuxième lot), passes du moteur jouées. En float16, les Cast entre
-// flottants restent pour l'interpréteur, qui exige des types égaux ; en float, tout est float et ils
-// disparaissent.
+// The pair at 256 × 192 (the bench of the second batch), engine passes played. In float16, the Casts between
+// floats stay for the interpreter, which requires equal types; in float, everything is float and they
+// disappear.
 kirari::lower::Graph pair_graph(const NetRig& rig, bool fp16) {
   const fs::path model = fs::path(KIRARI_GMFSS_MODEL_DIR) / "gmfss_fortuna_union_pair.onnx";
   if (!fs::exists(model)) SKIP("pas de paire GMFSS : " << model.string());
@@ -68,8 +68,8 @@ kirari::lower::Graph pair_graph(const NetRig& rig, bool fp16) {
   const std::vector<kirari::lower::InputShape> shapes{{.name = "frames", .dims = {1, 6, 192, 256}}};
   require_ok(kirari::lower::infer_shapes(graph, shapes));
   require_ok(vk::net::engine_passes(graph, "gmfss_pair", fp16, rig.target, !fp16));
-  // Les Cast d'un booléen vers float16 (les comparaisons de metricnet) gardent leur cible : en float,
-  // l'interpréteur, qui relit les types des attributs, doit y lire float aussi.
+  // The Casts of a boolean to float16 (metricnet's comparisons) keep their target: in float, the interpreter,
+  // which reads the attribute types again, must read float there too.
   for (kirari::lower::Node& node : graph.nodes) {
     auto* cast = std::get_if<kirari::lower::CastAttrs>(&node.attrs);
     if (!fp16 && cast != nullptr && cast->to == kirari::lower::DataType::F16)
@@ -94,7 +94,7 @@ TEST_CASE("GMFSS : MatMul aux lots diffusés", "[vk_backend][net][gmfss]") {
     check_model(m, {{"x", {2, 1, 5, 6}}, {"z", {1, 3, 6, 4}}});
   }
   {
-    // L'attention de GMFlow : (lot, jetons, canaux) × (lot, canaux, jetons).
+    // GMFlow's attention: (batch, tokens, channels) × (batch, channels, tokens).
     ModelBuilder m;
     m.input("q", {2, 48, 32}).input("k", {2, 32, 48});
     m.node("MatMul", {"q", "k"}, {"y"}).output("y");
@@ -103,12 +103,12 @@ TEST_CASE("GMFSS : MatMul aux lots diffusés", "[vk_backend][net][gmfss]") {
 }
 
 TEST_CASE("GMFSS : Softmax, LayerNormalization, InstanceNormalization", "[vk_backend][net][gmfss]") {
-  // Des lignes plus longues que le groupe (300 > 256), puis un axe intérieur.
+  // Rows longer than the group (300 > 256), then an inner axis.
   for (const std::int64_t axis : {-1, 1}) {
     ModelBuilder m;
     m.input("x", {2, 3, 4, 300}).node("Softmax", {"x"}, {"y"}, {attr_int("axis", axis)}).output("y");
     check_model(m, {{"x", {2, 3, 4, 300}}}, -4.0F, 4.0F);
-    // Au-delà de 88, exp déborde en float : seul le décalage par le maximum tient (S3-09).
+    // Beyond 88, exp overflows in float: only the shift by the maximum holds.
     check_model(m, {{"x", {2, 3, 4, 300}}}, -100.0F, 100.0F);
   }
   {
@@ -118,13 +118,13 @@ TEST_CASE("GMFSS : Softmax, LayerNormalization, InstanceNormalization", "[vk_bac
            {attr_int("axis", -1), attr_float("epsilon", 1e-5F)});
     m.output("y");
     check_model(m, {{"x", {1, 50, 128}}}, -2.0F, 3.0F);
-    // Une moyenne loin de zéro : E[x²] − E[x]² y perdrait la variance, deux passes la gardent (S3-09).
-    // L'entrée float à 1000 près ne vaut qu'à 6e-5 près, soit 7e-5 après division par l'écart type (0,87) :
-    // la marge absolue en tient compte, une variance en une passe s'en écarte de 1e-2 et plus.
+    // A mean far from zero: E[x²] − E[x]² would lose the variance, two passes keep it. The float input around
+    // 1000 is only accurate to 6e-5, that is 7e-5 after division by the standard deviation (0.87): the
+    // absolute margin takes it into account, a one-pass variance strays from it by 1e-2 and more.
     check_model(m, {{"x", {1, 50, 128}}}, 1000.0F, 1003.0F, {.rtol = 1e-4F, .atol = 2e-4F});
   }
   {
-    // Deux axes normalisés ensemble, sans biais.
+    // Two axes normalized together, without bias.
     ModelBuilder m;
     m.input("x", {2, 3, 6, 7}).weight("s", {6, 7}, weights(42, 34));
     m.node("LayerNormalization", {"x", "s"}, {"y"}, {attr_int("axis", 2)}).output("y");
@@ -144,9 +144,9 @@ TEST_CASE("GMFSS : Erf", "[vk_backend][net][gmfss]") {
   check_model(m, {{"x", {1, 3, 9, 40}}}, -3.0F, 3.0F);
 }
 
-// Les fenêtres de GMFlow au-delà du rang 4 (net_strided.comp) : partition par Reshape et Transpose de rang 6,
-// dépliage des voisinages 3 × 3 par deux Gather d'indices affines, produit diffusé et somme de rang 7,
-// Softmax sur un axe intérieur de rang 7.
+// GMFlow's windows beyond rank 4 (net_strided.comp): partition by rank-6 Reshape and Transpose, unfolding of
+// the 3 × 3 neighbourhoods by two Gathers of affine indices, broadcast product and rank-7 sum, Softmax on an
+// inner axis of rank 7.
 TEST_CASE("GMFSS : rangs 5 à 7 et Gather d'indices affines", "[vk_backend][net][gmfss]") {
   {
     ModelBuilder m;
@@ -157,7 +157,7 @@ TEST_CASE("GMFSS : rangs 5 à 7 et Gather d'indices affines", "[vk_backend][net]
     check_model(m, {{"x", {1, 8, 6, 8}}});
   }
   {
-    // Indices [k][y] = k + y : la ligne y de la fenêtre k, sur une image bordée de 1.
+    // Indices [k][y] = k + y: row y of window k, on an image bordered by 1.
     ModelBuilder m;
     m.input("x", {2, 3, 7, 9});
     std::vector<std::int64_t> rows;
@@ -182,7 +182,7 @@ TEST_CASE("GMFSS : rangs 5 à 7 et Gather d'indices affines", "[vk_backend][net]
   }
 }
 
-// Le seuil de metricnet (Greater puis Cast vers un flottant) et le masque constant de l'attention (Where).
+// metricnet's threshold (Greater then Cast to a float) and the constant mask of the attention (Where).
 TEST_CASE("GMFSS : comparaison suivie d'un Cast, Where d'une condition constante",
           "[vk_backend][net][gmfss]") {
   {
@@ -209,11 +209,11 @@ TEST_CASE("GMFSS : comparaison suivie d'un Cast, Where d'une condition constante
   }
 }
 
-// Les masques calculés de l'attention en 1080p : booléens rangés en 0 et 1, lus par Not, And, Where et Tile.
+// The computed attention masks at 1080p: booleans stored as 0 and 1, read by Not, And, Where and Tile.
 TEST_CASE("GMFSS : booléens calculés lus par Not, And, Where et Tile", "[vk_backend][net][gmfss]") {
   namespace onnx = kirari::lower::onnx;
   {
-    // Le masque des fenêtres décalées : Equal, Not, Cast vers le booléen, Where d'un scalaire.
+    // The mask of the shifted windows: Equal, Not, Cast to boolean, Where of a scalar.
     ModelBuilder m;
     m.input("x", {2, 6, 10}).input("z", {1, 6, 1});
     m.initializer(tensor_f32("fill", {}, std::vector<float>{-100.0F}));
@@ -224,7 +224,7 @@ TEST_CASE("GMFSS : booléens calculés lus par Not, And, Where et Tile", "[vk_ba
     check_model(m, {{"x", {2, 6, 10}}, {"z", {1, 6, 1}}});
   }
   {
-    // Les bords de la corrélation locale : deux bornes réunies par And, puis Not et Cast vers un flottant.
+    // The borders of the local correlation: two bounds joined by And, then Not and Cast to a float.
     ModelBuilder m;
     m.input("x", {2, 7, 9}).input("lo", {1, 1, 9}).input("hi", {2, 7, 1});
     m.node("GreaterOrEqual", {"x", "lo"}, {"a"});
@@ -235,7 +235,7 @@ TEST_CASE("GMFSS : booléens calculés lus par Not, And, Where et Tile", "[vk_ba
     check_model(m, {{"x", {2, 7, 9}}, {"lo", {1, 1, 9}}, {"hi", {2, 7, 1}}});
   }
   {
-    // Le masque répété pour chaque tête : Tile d'un flottant, puis d'un booléen avant son Cast.
+    // The mask repeated for each head: Tile of a float, then of a boolean before its Cast.
     ModelBuilder m;
     m.input("x", {3, 4, 5}).input("z", {3, 1, 5}).ints("reps", {2, 1, 3});
     m.node("Tile", {"x", "reps"}, {"t"}).output("t");
@@ -248,10 +248,10 @@ TEST_CASE("GMFSS : booléens calculés lus par Not, And, Where et Tile", "[vk_ba
 
 TEST_CASE("GMFSS : la paire s'abaisse sans refus", "[vk_backend][net][gmfss]") {
   NetRig rig = make_net_rig();
-  // En float, puis en float16 (les Cast entre flottants restent).
+  // In float, then in float16 (the Casts between floats stay).
   const bool fp16 = GENERATE(false, true);
   const kirari::lower::Graph graph = pair_graph(rig, fp16);
-  // Chaque refus, un par opérateur : la liste de ce qui manque encore.
+  // Each refusal, one per operator: the list of what is still missing.
   std::map<std::string, std::string> refused;
   vk::net::Lowerer lowerer(graph, rig.target);
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
@@ -267,7 +267,7 @@ TEST_CASE("GMFSS : la paire s'abaisse sans refus", "[vk_backend][net][gmfss]") {
   CHECK(refused.empty());
 }
 
-// Les encodages de position de GMFlow : Sin et Cos, l'argument hors de [-π, π] compris.
+// GMFlow's position encodings: Sin and Cos, the argument outside [-π, π] included.
 TEST_CASE("GMFSS : Sin et Cos des encodages de position", "[vk_backend][net][gmfss]") {
   ModelBuilder m;
   m.input("x", {2, 8, 12});
@@ -278,9 +278,9 @@ TEST_CASE("GMFSS : Sin et Cos des encodages de position", "[vk_backend][net][gmf
   check_model(m, {{"x", {2, 8, 12}}});
 }
 
-// Les deux graphes de production à la taille jouée (1080p : paire en 1088 × 1920, fusion à la demi-taille) :
-// les masques de l'attention de GMFlow (fenêtres décalées, bords de la corrélation), pliés à 256 × 192,
-// dépassent la borne du pliage en 1080p et doivent s'abaisser en booléens rangés en 0 et 1.
+// The two production graphs at the played size (1080p: pair at 1088 × 1920, fusion at half size): the
+// attention masks of GMFlow (shifted windows, borders of the correlation), folded at 256 × 192, exceed the
+// folding bound at 1080p and must be lowered as booleans stored as 0 and 1.
 TEST_CASE("GMFSS : paire et fusion s'abaissent sans refus en 1080p", "[vk_backend][net][gmfss]") {
   NetRig rig = make_net_rig();
   const bool fusion = GENERATE(false, true);
@@ -323,7 +323,7 @@ TEST_CASE("GMFSS : paire et fusion s'abaissent sans refus en 1080p", "[vk_backen
 TEST_CASE("GMFSS : la paire sur l'appareil contre l'interpréteur", "[vk_backend][net][.gmfss_pair]") {
   NetRig rig = make_net_rig();
   const kirari::lower::Graph graph = pair_graph(rig, false);
-  // Deux images lisses, la seconde décalée de 3 pixels vers la droite : un mouvement que GMFlow suit.
+  // Two smooth images, the second shifted by 3 pixels to the right: a motion that GMFlow follows.
   kirari::lower::Value frames{.type = kirari::lower::DataType::F32, .dims = {1, 6, 192, 256}};
   frames.f.resize(std::size_t{6} * 192 * 256);
   for (std::size_t c = 0; c < 6; ++c) {

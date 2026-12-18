@@ -1,5 +1,5 @@
-// Bibliothèque de backend factice d'une autre version de l'interface, construite pour les tests
-// et jamais rangée dans le dépôt : le chargeur doit la refuser avant kirari_backend_create.
+// Dummy backend library of another version of the interface, built for the tests and never stored in the
+// repository: the loader must refuse it before kirari_backend_create.
 #include <cstdint>
 
 #if defined(_WIN32)

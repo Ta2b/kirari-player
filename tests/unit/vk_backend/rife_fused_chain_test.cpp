@@ -1,11 +1,11 @@
-// RIFE fusionné de bout en bout sur le backend Vulkan, en test caché (un vrai RIFE lu en place, quelques
-// secondes sur un GPU, des minutes sur lavapipe) : le manifeste dérivé (onnx/rife_split.h) construit et
-// chargé, contre le RIFE entier sur le même backend, sur une paire d'images synthétiques décalées : PSNR de
-// l'image d'au moins 50 dB, et d'au moins 55 dB contre l'interpréteur en float, qui ne partage aucun noyau
-// avec le moteur (A45-11), aussi en 1024 × 576 ; la variante mouvement, rejouée par le warp de référence
-// contre l'image du RIFE entier. ci.yml le lance, lancé à la main, sur les modèles téléchargés ; sans modèle
-// il est sauté. Et l'encodage gardé d'un appel à l'autre (même paire à un autre instant, paire qui suit), bit
-// à bit contre la chaîne qui encode tout.
+// Fused RIFE end to end on the Vulkan backend, as a hidden test (a real RIFE read in place, a few seconds on
+// a GPU, minutes on lavapipe): the derived manifest (onnx/rife_split.h) built and loaded, against the whole
+// RIFE on the same backend, on a pair of shifted synthetic images: image PSNR of at least 50 dB, and of at
+// least 55 dB against the interpreter in float, which shares no kernel with the engine, also at 1024 × 576;
+// the motion variant, replayed through the reference warp against the whole RIFE's image. ci.yml runs it,
+// when started by hand, on the downloaded models; without a model it is skipped. And the encoding kept from
+// one call to the next (same pair at another instant, following pair), bit for bit against the chain that
+// encodes everything.
 //   kirari_vk_backend_tests "[.rife_fused]"
 #include <algorithm>
 #include <array>
@@ -28,9 +28,9 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// Un dessin d'anime synthétique : aplats, dégradé, un trait net ; shift le décale vers la droite. Un seul
-// trait : une grille de traits périodique décalée de 6 pixels rend le flot ambigu, et le moindre arrondi y
-// change la sortie de plusieurs dB dès 128 × 256 (32 dB à 1024 × 576, tout en float).
+// A synthetic anime drawing: flat areas, gradient, one sharp line; shift moves it to the right. A single
+// line: a periodic grid of lines shifted by 6 pixels makes the flow ambiguous, and the slightest rounding
+// there changes the output by several dB from 128 × 256 on (32 dB at 1024 × 576, all in float).
 kernels::RgbImage drawing(int h, int w, int shift) {
   kernels::RgbImage image;
   for (int c = 0; c < 3; ++c) {
@@ -76,7 +76,8 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   auto fused = backend->load(*fused_artifact);
   if (!fused) FAIL(fused.error().detail);
 
-  // Le RIFE entier, référence de l'image ; la variante mouvement s'y compare par le warp de référence.
+  // The whole RIFE, reference of the image; the motion variant is compared with it through the reference
+  // warp.
   auto whole_artifact = backend->build(spec_of(onnx), fixed(input_shape), progress);
   if (!whole_artifact) FAIL(whole_artifact.error().detail);
   auto whole = backend->load(*whole_artifact);
@@ -99,13 +100,13 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
       mask = rgb_tensor(*backend, w, h, TensorType::F16, 1);
       all.push_back(mask->tensor());
     }
-    for (int i = 0; i < 2; ++i) REQUIRE(backend->enqueue(engine, inputs, all));  // le second rejoue
+    for (int i = 0; i < 2; ++i) REQUIRE(backend->enqueue(engine, inputs, all));  // the second replays
     return planes_from(read_tensor(*backend, out->tensor(), static_cast<std::size_t>(planes * h * w * 2)), w,
                        h, planes, TensorType::F16);
   };
   if (motion) {
-    // Le flot et le masque du chemin fusionné, rejoués par le warp de référence sur a et b : l'image du
-    // RIFE entier (S4-05).
+    // The flow and the mask of the fused path, replayed through the reference warp on a and b: the whole
+    // RIFE's image.
     auto flow_out = rgb_tensor(*backend, w, h, TensorType::F16, 4);
     auto mask_out = rgb_tensor(*backend, w, h, TensorType::F16, 1);
     std::array outputs{flow_out->tensor(), mask_out->tensor()};
@@ -126,7 +127,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
                                        {second.planes.begin(), second.planes.end()}, flow, mask[0], false);
     const double psnr = planes_psnr(replayed, run(**whole, 3));
     WARN(file << " mouvement : PSNR " << psnr << " dB, le warp de référence contre le RIFE entier");
-    CHECK(psnr >= 55.0);  // 67,5 dB mesurés sous lavapipe ; masque inversé : 39 dB, flot inversé : 20 dB
+    CHECK(psnr >= 55.0);  // 67.5 dB measured under lavapipe; inverted mask: 39 dB, inverted flow: 20 dB
     return;
   }
   const auto want = run(**whole, 3);
@@ -146,8 +147,8 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   const double psnr = mse == 0.0 ? 200.0 : 10.0 * std::log10(1.0 / mse);
   WARN(file << " : PSNR " << psnr << " dB contre le RIFE entier, écart maximal " << worst);
   CHECK(psnr >= 50.0);
-  // Contre une référence qui ne passe par aucun noyau Vulkan : l'interpréteur, en float, sur l'entrée
-  // telle que rife_input l'a écrite (A45-11).
+  // Against a reference that goes through no Vulkan kernel: the interpreter, in float, on the input as
+  // rife_input wrote it.
   const auto fed =
       planes_from(read_tensor(*backend, (*input)->tensor(), static_cast<std::size_t>(11 * h * w * 2)), w, h,
                   11, TensorType::F16);
@@ -156,9 +157,9 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   CHECK(fidelity >= 55.0);
 }
 
-// L'encodage gardé d'un appel à l'autre (next_times_only, next_pair_follows) rend les octets exacts d'une
-// chaîne qui encode tout à chaque appel : trois images, deux paires dans deux tampons d'entrée à tour de
-// rôle, deux instants pour la première, sur la variante image et la variante mouvement.
+// The encoding kept from one call to the next (next_times_only, next_pair_follows) gives the exact bytes of a
+// chain that encodes everything at each call: three images, two pairs in two input buffers in turn, two
+// instants for the first, on the image variant and the motion variant.
 void kept_encoding_is_exact(const std::string& file, bool motion) {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / file;
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
@@ -206,8 +207,8 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     }
     return bytes;
   };
-  // Un appel : la paire (first, first + 1) dans le tampon buffer à l'instant t ; whole réécrit tout, sinon
-  // rife_time n'écrit que l'instant.
+  // One call: the pair (first, first + 1) in buffer buffer at instant t; whole rewrites everything, otherwise
+  // rife_time only writes the instant.
   enum class Say { Nothing, TimesOnly, Follows };
   const auto call = [&](std::size_t first, std::size_t buffer, float t, bool whole, Say say) {
     const Tensor& input = inputs[buffer]->tensor();
@@ -223,26 +224,26 @@ void kept_encoding_is_exact(const std::string& file, bool motion) {
     return read();
   };
 
-  // Tout encodé à chaque appel : la référence.
+  // Everything encoded at each call: the reference.
   const auto want_a = call(0, 0, 0.25F, true, Say::Nothing);
   const auto want_b = call(0, 0, 0.75F, true, Say::Nothing);
   const auto want_c = call(1, 1, 0.5F, true, Say::Nothing);
   const auto want_d = call(1, 1, 0.25F, true, Say::Nothing);
-  // Le même chemin en gardant l'encodage : la paire à froid, l'instant seul, la paire qui suit, l'instant
-  // seul.
+  // The same path keeping the encoding: the pair when cold, the instant alone, the following pair, the
+  // instant alone.
   const std::uint64_t before = fused->encodes();
   const auto got_a = call(0, 0, 0.25F, true, Say::Nothing);
   const auto got_b = call(0, 0, 0.75F, false, Say::TimesOnly);
   const auto got_c = call(1, 1, 0.5F, true, Say::Follows);
   const auto got_d = call(1, 1, 0.25F, false, Say::TimesOnly);
-  CHECK(fused->encodes() - before == 3);  // A et B de la première paire, B de la seconde
+  CHECK(fused->encodes() - before == 3);  // A and B of the first pair, B of the second
   CHECK(got_a == want_a);
   CHECK(got_b == want_b);
   CHECK(got_c == want_c);
   CHECK(got_d == want_d);
-  CHECK(want_a != want_b);  // l'instant change bien la sortie
+  CHECK(want_a != want_b);  // the instant does change the output
 
-  // Un instant annoncé sur une autre entrée que celle du dernier appel : l'encodeur repasse, rien de faux.
+  // An instant announced on an input other than the last call's: the encoder runs again, nothing wrong.
   const std::uint64_t again = fused->encodes();
   REQUIRE(
       backend->kernels()->rife_input(images[0]->tensor(), images[1]->tensor(), 0.25F, inputs[0]->tensor()));
@@ -263,7 +264,7 @@ TEST_CASE("RIFE fusionné : l'encodage repris d'un appel à l'autre rend les mê
   SECTION("4.22 lite, mouvement") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", true);
   }
-  SECTION("4.25, mouvement") {  // la voie de lecture sous Vulkan (chain_rife.cpp, vulkan_motion)
+  SECTION("4.25, mouvement") {  // the playback path under Vulkan (chain_rife.cpp, vulkan_motion)
     kept_encoding_is_exact("rife_v4.25.onnx", true);
   }
   SECTION("4.25, image") {
@@ -281,10 +282,10 @@ TEST_CASE("RIFE fusionné : la chaîne Vulkan contre le RIFE entier", "[vk_backe
   SECTION("4.25, image") {
     compare_chain("rife_v4.25.onnx", false);
   }
-  SECTION("4.25, mouvement") {  // la voie de lecture sous Vulkan (chain_rife.cpp, vulkan_motion)
+  SECTION("4.25, mouvement") {  // the playback path under Vulkan (chain_rife.cpp, vulkan_motion)
     compare_chain("rife_v4.25.onnx", true);
   }
-  // Une taille où les blocs travaillent sur des centaines de milliers de pixels, comme en lecture.
+  // A size where the blocks work on hundreds of thousands of pixels, as in playback.
   SECTION("4.25, mouvement, 1024 × 576") {
     compare_chain("rife_v4.25.onnx", true, 576, 1024);
   }

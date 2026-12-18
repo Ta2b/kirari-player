@@ -1,6 +1,6 @@
-// La Conv par canal (net_conv.glsl, KIRARI_CONV_DW) : seule proposée pour une Conv en profondeur sur float16
-// en Nhwc16 ; chacun de ses réglages redonne l'interpréteur, canaux non multiples de 4, résiduel, pas de 2 et
-// sortie du graphe en Nchw compris.
+// The per-channel Conv (net_conv.glsl, KIRARI_CONV_DW): the only one offered for a depthwise Conv on float16
+// in Nhwc16; each of its settings gives back the interpreter, channels that are not multiples of 4, residual,
+// stride 2 and graph output in Nchw included.
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -25,8 +25,8 @@ using kirari::lower::test::ModelBuilder;
 
 namespace {
 
-// 1 × 1 de 8 à 22 (entrée du graphe en Nchw), 3 × 3 par canal avec résiduel, 3 × 3 par canal de pas 2 en
-// sortie.
+// 1 × 1 from 8 to 22 (graph input in Nchw), per-channel 3 × 3 with residual, per-channel 3 × 3 with stride 2
+// as output.
 kirari::lower::Graph depthwise_graph() {
   ModelBuilder m;
   m.input("x", {2, 8, 9, 13}, kirari::lower::onnx::kFloat16);

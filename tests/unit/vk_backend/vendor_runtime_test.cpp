@@ -1,8 +1,7 @@
-// Sorties de référence par modèle. L'interpréteur de lower calcule une fois la sortie de chaque
-// modèle de référence (SPAN et RIFE en petit, le vrai SPAN d'AnimeJaNai s'il est installé) pour
-// une entrée déterministe, l'enregistre sous le dossier des références du build
-// (KIRARI_TEST_REFERENCE_DIR) et la relit ensuite. Le moteur Vulkan sur l'appareil du système
-// (lavapipe en CI) doit la retrouver à la tolérance près.
+// Reference outputs per model. lower's interpreter computes once the output of each reference model (SPAN and
+// RIFE in small, AnimeJaNai's real SPAN if it is installed) for a deterministic input, records it under the
+// build's reference folder (KIRARI_TEST_REFERENCE_DIR) and reads it back afterwards. The Vulkan engine on the
+// system's device (lavapipe in CI) must find it again within the tolerance.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +29,7 @@ namespace {
 
 struct ReferenceModel {
   ModelSpec spec;
-  kirari::lower::Dims input;  // NCHW de l'entrée unique
+  kirari::lower::Dims input;  // NCHW of the single input
   std::size_t seed = 0;
 };
 
@@ -66,13 +65,13 @@ std::string dims_text(const kirari::lower::Dims& dims) {
   return out;
 }
 
-// La référence d'un modèle : son graphe préparé comme le backend le prépare, l'entrée
-// déterministe dans [0, 1[, et la sortie de l'interpréteur, enregistrée ou relue.
+// The reference of a model: its graph prepared as the backend prepares it, the deterministic input in [0, 1[,
+// and the interpreter's output, recorded or read back.
 struct Reference {
   kirari::lower::Graph graph;
   kirari::lower::Value input;
   kirari::lower::Value output;
-  bool recorded = false;  // calculée et écrite par cet appel
+  bool recorded = false;  // computed and written by this call
 };
 
 std::filesystem::path reference_path(const ReferenceModel& m) {
@@ -127,7 +126,7 @@ TEST_CASE("Référence : le moteur Vulkan retrouve la sortie enregistrée de cha
   for (const ReferenceModel& m : reference_models(dir)) {
     INFO(m.spec.id);
     const Reference ref = reference_for(m, rig.target);
-    // Enregistrée au premier passage, relue ensuite à l'identique.
+    // Recorded at the first pass, then read back identically.
     CHECK(std::filesystem::is_regular_file(reference_path(m)));
     const Reference again = reference_for(m, rig.target);
     CHECK_FALSE(again.recorded);

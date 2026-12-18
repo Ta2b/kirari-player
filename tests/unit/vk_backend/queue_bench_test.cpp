@@ -1,8 +1,8 @@
-// Banc caché des files de calcul : DistilDRBA v2 lite et RIFE 4.25 fusionnés à 1920 × 1088, porte stricte,
-// sur chaque file de calcul de l'appareil (famille, rangs 0 à 3), puis sur la voie de l'interpolation du
-// backend à trois files. Le lecteur prend le rang 1 d'une famille de libplacebo, les voies de GMFSS les deux
-// suivants (app/play/screen/placebo_open.cpp) : ce banc dit si une file coûte plus qu'une autre au même
-// travail.
+// Hidden bench of the compute queues: fused DistilDRBA v2 lite and RIFE 4.25 at 1920 × 1088, strict gate, on
+// each compute queue of the device (family, ranks 0 to 3), then on the interpolation lane of the backend with
+// three queues. The player takes rank 1 of one of libplacebo's families, the GMFSS lanes the next two
+// (app/play/screen/placebo_open.cpp): this bench tells whether one queue costs more than another for the same
+// work.
 //   kirari_vk_backend_tests "[.files_banc]"
 #include <array>
 #include <chrono>
@@ -32,8 +32,8 @@ constexpr int kWidth = 1920;
 constexpr int kPasses = 60;
 
 struct Times {
-  double full = 0.0;        // nouvelle paire à chaque passe
-  double times_only = 0.0;  // le même instant rejoué
+  double full = 0.0;        // a new pair at each pass
+  double times_only = 0.0;  // the same instant replayed
 };
 
 std::unique_ptr<Engine> engine(VulkanBackend& backend, const fs::path& manifest, const Shape& shape) {
@@ -49,7 +49,7 @@ std::unique_ptr<Engine> engine(VulkanBackend& backend, const fs::path& manifest,
   return std::move(*loaded);
 }
 
-// Le temps moyen d'une passe, files vidées avant et après (la relecture d'un tenseur attend tout).
+// The mean time of a pass, queues drained before and after (reading a tensor back waits for everything).
 Times timed(VulkanBackend& backend, Engine& net, std::span<const Tensor> inputs, std::span<Tensor> outputs) {
   const auto measure = [&](bool times_only) {
     const auto pass = [&] {
@@ -130,19 +130,19 @@ TEST_CASE("Files de calcul : le même réseau sur chaque file", "[.files_banc]")
         "==\n",
         where, d.full, d.times_only, r.full, r.times_only);
   };
-  // Le cache partagé : les artefacts se construisent une fois, les files suivantes les relisent.
+  // The shared cache: the artifacts are built once, the following queues read them again.
   const BackendInit init{.cache_dir = dir.path() / "cache", .trials = kStrictPrecision};
   for (std::uint32_t family = 0; family < 8; ++family) {
     for (std::uint32_t index = 0; index < 4; ++index) {
       auto created =
           VulkanBackend::create(init, {.queue = CreateOptions::Queue{.family = family, .index = index}});
-      if (!created) continue;  // pas de file de calcul à ce rang
+      if (!created) continue;  // no compute queue at this rank
       std::unique_ptr<VulkanBackend> backend = std::move(*created);
       report(std::format("file {}.{}", family, index), drba(*backend, *drba_manifest),
              rife(*backend, *rife_manifest));
     }
   }
-  // Le backend à trois files : la voie de l'interpolation sur la deuxième file de la famille.
+  // The backend with three queues: the interpolation lane on the family's second queue.
   auto created = VulkanBackend::create(init, {});
   REQUIRE(created);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);

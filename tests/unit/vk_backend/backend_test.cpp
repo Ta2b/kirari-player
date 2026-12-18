@@ -1,6 +1,6 @@
-// Le backend Vulkan par son interface : construction d'un artefact depuis un ONNX, chargement,
-// enqueue rejoué contre l'interpréteur, aller-retour et refus des artefacts, autotuner,
-// opérateur inconnu refusé à la construction, appareil de rendu qui ne convient pas.
+// The Vulkan backend through its interface: building an artifact from an ONNX, loading, enqueue replayed
+// against the interpreter, round trip and refusal of artifacts, autotuner, unknown operator refused at build
+// time, render device that does not suit.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -33,7 +33,7 @@ using kirari::lower::test::ModelBuilder;
 
 namespace {
 
-// SPAN en petit, en float16 : conv 3x3 + Relu, conv 3x3, résiduel, pixel shuffle x2.
+// SPAN in small, in float16: conv 3x3 + Relu, conv 3x3, residual, pixel shuffle x2.
 std::vector<std::byte> span_model(bool half) {
   ModelBuilder m;
   const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -75,7 +75,7 @@ Artifact build(vk::VulkanBackend& backend, const ModelSpec& model, const ShapeSe
   return require_value(backend.build(model, set, progress));
 }
 
-// Le journal d'un backend, écrit depuis ses threads.
+// A backend's log, written from its threads.
 class Journal {
  public:
   void add(std::string_view text) {
@@ -93,7 +93,7 @@ class Journal {
   std::string text_;
 };
 
-// Un backend qui journalise dans journal ; saute sans Vulkan.
+// A backend that logs into journal; skips without Vulkan.
 std::unique_ptr<vk::VulkanBackend> make_logged_backend(Journal& journal, BackendInit init,
                                                        vk::BackendOptions options) {
   init.log = [&journal](BackendLogLevel, std::string_view text) { journal.add(text); };
@@ -124,7 +124,7 @@ TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'inte
   CHECK(std::filesystem::exists(artifact.path));
   CHECK_FALSE(fractions.empty());
   CHECK(fractions.back() == 1.0F);
-  // La barre avance au poids des couches mesurées, sans jamais reculer.
+  // The bar advances by the weight of the measured layers, never going back.
   CHECK(std::ranges::is_sorted(fractions));
   CHECK(std::filesystem::exists(dir.path() / "cache" / "vulkan" / "autotune.tsv"));
 
@@ -144,7 +144,7 @@ TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'inte
   write_tensor(*backend, in->tensor(), rgb_bytes(image, type));
   std::array inputs{in->tensor()};
   std::array outputs{out->tensor()};
-  // Deux passages : le second rejoue l'enregistrement du premier.
+  // Two passes: the second replays the first's recording.
   require_ok(backend->enqueue(*engine, inputs, outputs));
   require_ok(backend->enqueue(*engine, inputs, outputs));
   const Fence fence = require_value(backend->signal());
@@ -153,7 +153,7 @@ TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'inte
 
   const kernels::RgbImage got =
       rgb_from(read_tensor(*backend, out->tensor(), (half ? 2U : 4U) * 3 * 40 * 56), 56, 40, type);
-  // La référence : l'interpréteur sur le même graphe optimisé.
+  // The reference: the interpreter on the same optimized graph.
   const vk::net::BuildRequest request{
       .onnx = model.onnx_path, .model_id = model.id, .input_shape = {1, 3, 20, 28}, .fp16 = half};
   const kirari::lower::Graph graph =
@@ -164,23 +164,22 @@ TEST_CASE("Backend : construction, chargement et enqueue d'un SPAN contre l'inte
   for (const auto& p : got.planes) got_value.f.insert(got_value.f.end(), p.data.begin(), p.data.end());
   require_close(got_value, want[0], half ? kFp16 : kFp32, "SPAN");
 
-  // Mauvais tenseur : refus nommé, rien de soumis.
+  // Wrong tensor: named refusal, nothing submitted.
   auto wrong = require_value(backend->alloc_tensor(type, Shape{{1, 3, 20, 30}}));
   std::array bad{wrong->tensor()};
-  // La relecture de la sortie a elle-même soumis une copie : « rien de soumis » se juge contre la valeur
-  // d'avant.
+  // Reading the output back itself submitted a copy: "nothing submitted" is judged against the earlier value.
   const std::uint64_t before_refusal = require_value(backend->signal()).value;
   require_refusal(backend->enqueue(*engine, bad, outputs), RefusalCode::InputMismatch);
   CHECK(require_value(backend->signal()).value == before_refusal);
 
-  // Un second build trouve l'artefact valable en cache.
+  // A second build finds the valid artifact in the cache.
   const auto again = build(*backend, model, shapes(20, 28));
   CHECK(again.path == artifact.path);
   CHECK(again.cache_key == artifact.cache_key);
 }
 
-// Plus de huit entrées et sorties (DistilDRBA fusionné en a plusieurs) : onze convolutions 1x1 d'une même
-// entrée, chacune une sortie, rejouées contre l'interpréteur.
+// More than eight inputs and outputs (fused DistilDRBA has several): eleven 1x1 convolutions of the same
+// input, each an output, replayed against the interpreter.
 TEST_CASE("Backend : enqueue d'un graphe à onze sorties", "[vk_backend][backend]") {
   TempDir dir("wide");
   auto backend = make_backend(dir.path() / "cache");
@@ -235,46 +234,45 @@ TEST_CASE("Backend : enqueue d'un graphe à onze sorties", "[vk_backend][backend
   }
 }
 
-// C45-01 : l'avis de précision réduite est dans l'artefact et revient à chaque lancement, construit ou déjà
-// là.
+// The reduced precision notice is in the artifact and comes back at each launch, built or already there.
 TEST_CASE("Backend : l'avis de précision réduite suit l'artefact jusqu'au lecteur", "[vk_backend][backend]") {
   TempDir dir("avis");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   const ModelSpec model = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
   const Artifact first = build(*backend, model, shapes(12, 16));
-  CHECK(first.reduced.layers == 0);  // sans autotuner, aucune couche à précision réduite
+  CHECK(first.reduced.layers == 0);  // without the autotuner, no reduced precision layer
   vk::net::ArtifactData data =
       require_value(vk::net::deserialize(require_value(vk::net::read_file(first.path))));
   data.notice =
       PrecisionNotice{.layers = 3, .loss_measured = true, .loss_db = 81.25F, .gain_measured = false};
   require_ok(vk::net::write_file(first.path, vk::net::serialize(data)));
-  const Artifact again = build(*backend, model, shapes(12, 16));  // l'artefact est valable : relu tel quel
+  const Artifact again = build(*backend, model, shapes(12, 16));  // the artifact is valid: read back as is
   CHECK(again.reduced == data.notice);
   const vk::net::ArtifactData back =
       require_value(vk::net::deserialize(require_value(vk::net::read_file(again.path))));
   CHECK(back.notice == data.notice);
 }
 
-// C45-07 : load() reprend l'artefact que build() vient de lire et vérifier au lancement à chaud, sans le
-// relire : le fichier ôté entre les deux ne l'empêche pas, alors qu'un load() seul le relit et le refuse.
+// load() takes the artifact that build() has just read and checked at a warm launch, without reading it
+// again: the file removed between the two does not prevent it, whereas a load() alone reads it again and
+// refuses it.
 TEST_CASE("Backend : load reprend l'artefact vérifié par build au lancement à chaud",
           "[vk_backend][backend]") {
   TempDir dir("chaud");
   auto backend = make_backend(dir.path() / "cache", {.autotune = false});
   const ModelSpec model = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
   const Artifact cold = build(*backend, model, shapes(12, 16));
-  const Artifact warm = build(*backend, model, shapes(12, 16));  // valable : lu et vérifié une fois
+  const Artifact warm = build(*backend, model, shapes(12, 16));  // valid: read and checked once
   REQUIRE(warm.path == cold.path);
   std::filesystem::remove(warm.path);
   auto engine = backend->load(warm);
   CHECK(engine.has_value());
-  // Consommé : un second load relit le fichier, absent maintenant.
+  // Consumed: a second load reads the file again, missing now.
   CHECK_FALSE(backend->load(warm).has_value());
 }
 
-// Le lecteur construit avec une instance et charge avec celle de la chaîne, et un moteur fusionné vérifie
-// tous ses morceaux avant d'en charger un : la réserve est celle du module, et elle garde plusieurs
-// artefacts.
+// The player builds with one instance and loads with the chain's, and a fused engine checks all its pieces
+// before loading one: the store is the module's, and it keeps several artifacts.
 TEST_CASE("Backend : une autre instance charge les artefacts vérifiés par build, plusieurs à la fois",
           "[vk_backend][backend]") {
   TempDir dir("chaud-partage");
@@ -283,7 +281,7 @@ TEST_CASE("Backend : une autre instance charge les artefacts vérifiés par buil
   const ModelSpec fp16 = write_model(dir.path(), "span_fp16", span_model(true), TensorType::F16);
   (void)build(*builder, fp32, shapes(12, 16));
   (void)build(*builder, fp16, shapes(12, 16));
-  const Artifact first = build(*builder, fp32, shapes(12, 16));  // valables : lus et vérifiés une fois
+  const Artifact first = build(*builder, fp32, shapes(12, 16));  // valid: read and checked once
   const Artifact second = build(*builder, fp16, shapes(12, 16));
   REQUIRE(first.path != second.path);
   std::filesystem::remove(first.path);
@@ -291,7 +289,7 @@ TEST_CASE("Backend : une autre instance charge les artefacts vérifiés par buil
   auto chain = make_backend(dir.path() / "cache", {.autotune = false});
   CHECK(chain->load(second).has_value());
   CHECK(chain->load(first).has_value());
-  CHECK_FALSE(chain->load(first).has_value());  // consommé
+  CHECK_FALSE(chain->load(first).has_value());  // consumed
 }
 
 TEST_CASE("Backend : artefact, aller-retour et refus", "[vk_backend][backend]") {
@@ -324,7 +322,7 @@ TEST_CASE("Backend : artefact, aller-retour et refus", "[vk_backend][backend]") 
   changed = data;
   changed.dispatches.front().groups[0] += 1;
   require_refusal(vk::net::verify_artifact(changed, backend->profile()), RefusalCode::FormatVersion);
-  // Sans abaisser, rien n'y paraît ; le chargement refait le programme et réécrit l'artefact.
+  // Without lowering, nothing shows; the load redoes the program and rewrites the artifact.
   require_ok(vk::net::check_artifact(changed, backend->profile()));
   require_ok(vk::net::write_file(artifact.path, vk::net::serialize(changed)));
   CHECK(build(*backend, model, shapes(12, 16)).path == artifact.path);
@@ -338,7 +336,7 @@ TEST_CASE("Backend : artefact, aller-retour et refus", "[vk_backend][backend]") 
   changed.choices.pop_back();
   require_refusal(vk::net::check_artifact(changed, backend->profile()), RefusalCode::FormatVersion);
 
-  // Un artefact abîmé sur le disque n'est pas chargé ; build le refait.
+  // An artifact damaged on disk is not loaded; build redoes it.
   std::ofstream(artifact.path, std::ios::binary | std::ios::trunc).write("abc", 3);
   require_refusal(backend->load(artifact), RefusalCode::CacheIo);
   (void)build(*backend, model, shapes(12, 16));
@@ -386,7 +384,7 @@ TEST_CASE("Backend : adoption de l'appareil de rendu", "[vk_backend][backend]") 
   TempDir dir("adoption");
   auto owner = make_backend(dir.path());
   vk::VkContext& c = owner->context();
-  // L'appareil d'un autre (ici celui du premier backend), décrit comme present le ferait.
+  // Someone else's device (here the first backend's), described as present would do it.
   GpuDevice render{.api = GpuApi::Vulkan,
                    .pci_vendor = c.caps().vendor_id,
                    .pci_device = c.caps().device_id,
@@ -415,7 +413,7 @@ TEST_CASE("Backend : adoption de l'appareil de rendu", "[vk_backend][backend]") 
   CHECK(adopted->match(render.uuid) == DeviceMatch::Same);
   CHECK(adopted->context().device() == c.device());
   CHECK_FALSE(adopted->context().owns_device());
-  // Les unités matricielles ne servent que si render les a activées : ici non.
+  // The matrix units only serve if render has enabled them: not here.
   CHECK_FALSE(adopted->profile().target.matrix_units);
   auto t = require_value(adopted->alloc_tensor(TensorType::F32, Shape{{1, 3, 8, 8}}));
   auto u = require_value(adopted->alloc_tensor(TensorType::F32, Shape{{1, 3, 16, 16}}));
@@ -443,7 +441,7 @@ TEST_CASE("Backend : --profile-dispatches arrive par BackendInit et écrit au jo
     require_ok(backend->wait(require_value(backend->signal())));
     backend->drain();
   }
-  // Le tableau à la décharge du réseau, ou la raison pour laquelle l'appareil ne mesure pas.
+  // The table when the network is unloaded, or the reason why the device does not measure.
   CHECK(journal.text().find("profil des dispatchs") != std::string::npos);
 }
 
@@ -459,10 +457,10 @@ TEST_CASE("Cache Vulkan : l'écriture ne laisse pas de temporaire, les anciens s
     (void)entry;
     ++entries;
   }
-  CHECK(entries == 1);  // le temporaire a été renommé
+  CHECK(entries == 1);  // the temporary was renamed
 
-  // Deux temporaires d'écritures coupées, aux deux formes de nom, vieux de deux heures ; un récent,
-  // qu'un autre écrivain tient peut-être ; un artefact entier.
+  // Two temporaries of interrupted writes, in both name forms, two hours old; a recent one, which another
+  // writer may be holding; a whole artifact.
   const auto touch = [&](const char* name, std::chrono::hours age) {
     std::ofstream(folder / name) << "x";
     std::filesystem::last_write_time(folder / name, std::filesystem::file_time_type::clock::now() - age);
@@ -477,7 +475,7 @@ TEST_CASE("Cache Vulkan : l'écriture ne laisse pas de temporaire, les anciens s
   CHECK_FALSE(std::filesystem::exists(folder / ".reseau.ajpvk.1234-5.tmp"));
   CHECK(std::filesystem::exists(folder / ".autre.ajpvk.99-1.tmp"));
   CHECK(std::filesystem::exists(folder / "reseau.ajpvk"));
-  // Un dossier absent n'est pas une erreur.
+  // A missing folder is not an error.
   CHECK(vk::net::purge_stale_temporaries(dir.path() / "absent") == 0);
 }
 
@@ -491,7 +489,7 @@ TEST_CASE("Backend : un artefact dont le programme a changé repasse la porte au
   const ModelSpec model =
       write_model(dir.path(), "span_porte", span_model(half), half ? TensorType::F16 : TensorType::F32);
   const Artifact artifact = build(*backend, model, shapes(12, 16));
-  // La porte se dit au journal quand elle passe, quand elle se replie ou quand elle ne peut pas être jouée.
+  // The gate reports in the log when it passes, when it falls back or when it cannot be played.
   const auto gates = [&] {
     const std::string text = journal.text();
     std::size_t count = 0;
@@ -503,11 +501,11 @@ TEST_CASE("Backend : un artefact dont le programme a changé repasse la porte au
   };
   const std::size_t built = gates();
   CHECK(built >= 1);
-  // Chargé tel qu'il a été construit : la porte ne rejoue pas.
+  // Loaded as it was built: the gate does not replay.
   (void)require_value(backend->load(artifact));
   CHECK(gates() == built);
-  // Comme après une mise à jour qui change l'abaissement sans changer de version : le programme rangé
-  // n'est plus celui que l'abaissement refait.
+  // As after an update that changes the lowering without changing the version: the stored program is no
+  // longer the one the lowering redoes.
   const std::vector<std::byte> bytes = require_value(vk::net::read_file(artifact.path));
   vk::net::ArtifactData changed = require_value(vk::net::deserialize(bytes));
   changed.dispatches.front().groups[0] += 1;
@@ -520,9 +518,9 @@ TEST_CASE("Backend : un artefact dont le programme a changé repasse la porte au
       backend->profile()));
 }
 
-// La référence du verdict des noyaux natifs (kReferenceKernels) : un cache à part, les noyaux directs, la
-// même sortie que l'interpréteur ; les copies hôte de KernelOps (write_tensor, read_tensor) font
-// l'aller-retour.
+// The reference of the native kernel verdict (kReferenceKernels): a separate cache, the direct kernels, the
+// same output as the interpreter; the host copies of KernelOps (write_tensor, read_tensor) make the round
+// trip.
 TEST_CASE("Backend : référence du verdict des noyaux et copies hôte des tenseurs", "[vk_backend][backend]") {
   TempDir dir("reference");
   Journal journal;
@@ -550,7 +548,7 @@ TEST_CASE("Backend : référence du verdict des noyaux et copies hôte des tense
   std::vector<std::byte> back(sent.size());
   require_ok(ops.read_tensor(in->tensor(), back));
   CHECK(back == sent);
-  // Une taille fausse est refusée sans copie.
+  // A wrong size is refused without a copy.
   std::vector<std::byte> short_read(sent.size() - 2);
   require_refusal(ops.read_tensor(in->tensor(), short_read), RefusalCode::ShapeInvalid);
 

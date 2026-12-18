@@ -1,9 +1,9 @@
-// Relevé caché d'une table pré-réglée (tune/presets.h) sur la carte du poste : chaque réseau de la lecture à
-// sa taille de lecture (reading_models.h), construit comme le lecteur le construit par défaut (« Vérifier les
-// noyaux » et « Vitesse avant précision » cochées, porte stricte de RIFE, DistilDRBA et TemporalFix), mais à
-// l'autotuner entier (kTrialVkAutotune, comme --vk-autotune), dans un cache neuf. Le cache de l'autotuner
-// sort ensuite sur la sortie standard, une ligne « RELEVE| » par couche, d'où tools/vk/presets_from_cache.py
-// tire la table. Sur une carte de la famille, en linux-release, sans autre charge :
+// Hidden capture of a preset table (tune/presets.h) on the machine's card: each playback network at its
+// playback size (reading_models.h), built as the player builds it by default ("Check kernels" and "Speed over
+// precision" checked, strict gate for RIFE, DistilDRBA and TemporalFix), but with the full autotuner
+// (kTrialVkAutotune, like --vk-autotune), in a fresh cache. The autotuner cache then goes to standard output,
+// one "RELEVE|" line per layer, from which tools/vk/presets_from_cache.py draws the table. On a card of the
+// family, in linux-release, without other load:
 //   kirari_vk_backend_tests "[.releve_table]" | sed -n 's/^RELEVE|//p' > NvidiaAda-nvidia-rtx4070ti-2.tsv
 //   mv NvidiaAda-nvidia-rtx4070ti-2.tsv tools/vk/presets/
 //   python3 tools/vk/presets_from_cache.py && clang-format-20 -i src/gpu/vulkan/backend/tune/presets.cpp

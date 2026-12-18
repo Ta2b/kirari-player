@@ -1,8 +1,8 @@
-// Le vidage des sommes float16 du noyau direct en fp16 empaqueté (essai KIRARI_AB_VK_F16P_FLUSH,
-// Target::f16p_flush, FLUSH de net_conv.glsl) : constante posée sur essai seulement et pour cette variante
-// seule ; à huit canaux d'entrée au plus, un seul vidage quel que soit FLUSH, donc la sortie d'avant au bit
-// près ; au-delà, chaque réglage de la variante contre l'interpréteur, à la tolérance du float16 (la porte de
-// l'autotuner et celle de bout en bout jugent sur la carte).
+// The flush of the float16 sums of the direct kernel in packed fp16 (trial KIRARI_AB_VK_F16P_FLUSH,
+// Target::f16p_flush, FLUSH of net_conv.glsl): constant set on trial only and for this variant alone; with at
+// most eight input channels, a single flush whatever FLUSH, hence the earlier output to the bit; beyond that,
+// each setting of the variant against the interpreter, at the float16 tolerance (the autotuner's gate and the
+// end-to-end gate judge on the card).
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -39,8 +39,8 @@ kirari::lower::Graph build(const ModelBuilder& model) {
   return graph;
 }
 
-// Conv 3 × 3 de cin → mid + Relu, Conv 3 × 3 de mid → mid + résiduel, Conv 1 × 1 de mid → 8 : la deuxième et
-// la troisième lisent du Nhwc16 (chemin VEC), la première du Nchw (chemin scalaire).
+// 3 × 3 Conv from cin → mid + Relu, 3 × 3 Conv from mid → mid + residual, 1 × 1 Conv from mid → 8: the second
+// and the third read Nhwc16 (VEC path), the first Nchw (scalar path).
 ModelBuilder chain_model(std::int64_t cin, std::int64_t mid) {
   ModelBuilder m;
   m.input("x", {1, cin, 9, 21}, kirari::lower::onnx::kFloat16);
@@ -76,8 +76,8 @@ std::string describe_choice(std::size_t node, const vk::net::KernelChoice& c) {
 
 }  // namespace
 
-// FLUSH en constante 38, après SPLIT, pour direct_f16p seulement ; la somme des tranches de K et les autres
-// variantes gardent leurs constantes ; sans l'essai, rien ne change.
+// FLUSH as constant 38, after SPLIT, for direct_f16p only; the sum of the K slices and the other variants
+// keep their constants; without the trial, nothing changes.
 TEST_CASE("Réseau : vidage du fp16 empaqueté abaissé seulement sur essai", "[vk_backend][conv][f16p_flush]") {
   const kirari::lower::Graph graph = build(chain_model(16, 64));
   for (std::size_t node = 0; node < graph.nodes.size(); ++node) {
@@ -107,7 +107,8 @@ TEST_CASE("Réseau : vidage du fp16 empaqueté abaissé seulement sur essai", "[
   }
 }
 
-// Huit canaux d'entrée : un seul vidage, à tout FLUSH ; la sortie est celle d'avant l'essai, au bit près.
+// Eight input channels: a single flush, at any FLUSH; the output is the one from before the trial, to the
+// bit.
 TEST_CASE("Réseau : vidage du fp16 empaqueté, huit canaux identiques au bit près sur l'appareil",
           "[vk_backend][net][conv][f16p_flush]") {
   NetRig rig = make_net_rig();
@@ -139,8 +140,8 @@ TEST_CASE("Réseau : vidage du fp16 empaqueté, huit canaux identiques au bit pr
   }
 }
 
-// 16 à 64 canaux d'entrée : chaque réglage de direct_f16p (pixels, sous-groupe, découpe de K) à chaque FLUSH
-// contre l'interpréteur.
+// 16 to 64 input channels: each setting of direct_f16p (pixels, subgroup, K split) at each FLUSH against the
+// interpreter.
 TEST_CASE("Réseau : vidage du fp16 empaqueté contre l'interpréteur sur l'appareil",
           "[vk_backend][net][conv][f16p_flush]") {
   NetRig rig = make_net_rig();
@@ -162,8 +163,8 @@ TEST_CASE("Réseau : vidage du fp16 empaqueté contre l'interpréteur sur l'appa
           std::vector<vk::net::KernelChoice> choices = defaults;
           choices[node] = option;
           INFO("mid " << mid << ", FLUSH " << flush << ", " << describe_choice(node, option));
-          // Sous ASan et lavapipe, un réglage direct_f16p à 64 canaux dépasse les 10 s par défaut (CI
-          // complète du 10 décembre 2026, VK_TIMEOUT) : c'est la lenteur du logiciel, pas un blocage.
+          // Under ASan and lavapipe, a direct_f16p setting with 64 channels exceeds the default 10 s (a full
+          // CI run, VK_TIMEOUT): it is the slowness of the software, not a hang.
           check_graph(rig, graph, inputs, kFp16, choices, std::chrono::minutes(2));
         }
       }

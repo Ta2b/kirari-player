@@ -1,6 +1,6 @@
-// Modèles ONNX de référence des tests du backend Vulkan, écrits par le constructeur de modèles
-// de lower : SPAN et RIFE en petit, en float ou en float16, avec des poids déterministes.
-// Partagés entre les tests du moteur de réseaux et ceux des runtimes des fabricants.
+// Reference ONNX models of the Vulkan backend tests, written by lower's model builder: SPAN and RIFE in
+// small, in float or float16, with deterministic weights. Shared between the network engine tests and those
+// of the vendor runtimes.
 #pragma once
 
 #include <cstddef>
@@ -12,20 +12,20 @@
 
 namespace kirari::gpu::vk::test {
 
-// count valeurs déterministes dans [-scale, scale[.
+// count deterministic values in [-scale, scale[.
 std::vector<float> weights(std::size_t count, std::size_t seed, float scale = 0.3F);
 
-// Poids et biais d'une Conv ou ConvTranspose, en float ou en float16 selon le modèle.
+// Weights and bias of a Conv or ConvTranspose, in float or float16 depending on the model.
 void add_weight(kirari::lower::test::ModelBuilder& m, const std::string& name,
                 const std::vector<std::int64_t>& dims, bool half, std::size_t seed, float scale = 0.3F);
 
-// SPAN en petit : conv 3x3 + PRelu, deux fois, conv 3x3 vers 12 canaux, pixel shuffle x2.
-// Entrée x de 1 × 3 × 24 × 32, sortie y de 1 × 3 × 48 × 64.
+// SPAN in small: conv 3x3 + PRelu, twice, conv 3x3 to 12 channels, pixel shuffle x2. Input x of 1 × 3 × 24 ×
+// 32, output y of 1 × 3 × 48 × 64.
 kirari::lower::test::ModelBuilder span_like(bool half);
 
-// RIFE en petit : deux images, réduction linéaire, conv, ConvTranspose vers un flot, grille par
-// Transpose, GridSample bord et coins alignés, mélange par un masque sigmoïde. Entrée x de
-// 1 × 6 × 16 × 24, sortie y de 1 × 3 × 16 × 24.
+// RIFE in small: two images, linear reduction, conv, ConvTranspose to a flow, grid through Transpose,
+// GridSample with border and aligned corners, blend by a sigmoid mask. Input x of 1 × 6 × 16 × 24, output y
+// of 1 × 3 × 16 × 24.
 kirari::lower::test::ModelBuilder rife_like(bool half = false);
 
 }  // namespace kirari::gpu::vk::test

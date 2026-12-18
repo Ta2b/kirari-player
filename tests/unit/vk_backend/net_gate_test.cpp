@@ -1,6 +1,6 @@
-// La porte de bout en bout de l'autotuner (V9, tune/gate.h) : le réseau aux choix de l'autotuner rejoué
-// contre son jumeau en float. Des variantes justes passent la porte ; une perte de plus de kGateLossDb sous
-// les noyaux de référence ne passe pas, sauf au-dessus de kGateInvisibleDb, où elle ne se voit pas.
+// The autotuner's end-to-end gate (tune/gate.h): the network with the autotuner's choices replayed against
+// its float twin. Correct variants pass the gate; a loss of more than kGateLossDb below the reference kernels
+// does not pass, except above kGateInvisibleDb, where it cannot be seen.
 #include <algorithm>
 #include <cstddef>
 #include <limits>
@@ -49,9 +49,9 @@ TEST_CASE("Porte de bout en bout : les noyaux de référence n'ont aucun écart,
   }
   CHECK(require_value(vk::net::network_drift(*rig.context, *rig.memory, *rig.pipelines, graph, reference,
                                              reference, rig.target)) == 0.0);
-  // La dernière candidate de chaque couche à sommes float (Winograd, autre tuile…) : juste, donc dans la
-  // porte, et gardée telle quelle. Les variantes à précision réduite ne passent plus que sous 0,5 dB de perte
-  // (B45-01) : elles ont leur propre cas plus bas.
+  // The last candidate of each layer with float sums (Winograd, another tile…): correct, hence within the
+  // gate, and kept as is. The reduced precision variants now only pass under 0.5 dB of loss: they have their
+  // own case below.
   std::vector<vk::net::KernelChoice> other;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
     const auto options = require_value(vk::net::candidates(graph, k, rig.target));
@@ -75,16 +75,16 @@ TEST_CASE("Porte de bout en bout : le verdict suit la perte sous les noyaux de r
           "[vk_backend][net][gate]") {
   using vk::net::gate_verdict;
   using vk::net::GateVerdict;
-  // SPAN b5f48 sur lavapipe (docs/engines.md) : 81,6 dB aux noyaux de référence, 74,3 dB en sommes float16.
+  // SPAN b5f48 on lavapipe (docs/engines.md): 81.6 dB with reference kernels, 74.3 dB in float16 sums.
   CHECK(gate_verdict(81.6, 81.6, std::nullopt) == GateVerdict::Keep);
   CHECK(gate_verdict(81.6, 81.2, std::nullopt) == GateVerdict::Keep);
-  // Au-dessus de kGateInvisibleDb, la perte ne se voit pas : SPAN b5f48 en sommes float16 (74,3 dB ici, 70 dB
-  // sur une image réelle) garde ses choix, et sa vitesse sur une GeForce Ada (comme la 0.10.3).
+  // Above kGateInvisibleDb, the loss cannot be seen: SPAN b5f48 in float16 sums (74.3 dB here, 70 dB on a
+  // real image) keeps its choices, and its speed on an Ada GeForce (like 0.10.3).
   CHECK(gate_verdict(81.6, 74.3, std::nullopt) == GateVerdict::Keep);
   CHECK(gate_verdict(75.2, 70.3, 75.0) == GateVerdict::Keep);
   CHECK(gate_verdict(81.6, 78.7, std::nullopt) == GateVerdict::Keep);
-  // Sous ce seuil, la qualité d'abord (B45-01) : plus de 0,5 dB sous le plancher ne passe pas ; la précision
-  // pleine reprend la place si elle tient, sinon les noyaux de référence.
+  // Under this threshold, quality first: more than 0.5 dB below the floor does not pass; full precision takes
+  // its place back if it holds, otherwise the reference kernels.
   CHECK(vk::net::kGateLossDb <= 0.5);
   CHECK(vk::net::kGateInvisibleDb >= 60.0);
   CHECK(gate_verdict(58.0, 57.9, std::nullopt) == GateVerdict::Keep);
@@ -92,13 +92,13 @@ TEST_CASE("Porte de bout en bout : le verdict suit la perte sous les noyaux de r
   CHECK(gate_verdict(58.0, 55.0, 57.8) == GateVerdict::FullPrecision);
   CHECK(gate_verdict(81.6, 50.0, 70.0) == GateVerdict::FullPrecision);
   CHECK(gate_verdict(81.6, 50.0, 52.0) == GateVerdict::Reference);
-  // « Vitesse avant précision » décochée : la seule règle des 0,5 dB, comme avant le seuil invisible.
+  // "Speed over precision" unchecked: only the 0.5 dB rule, as before the invisible threshold.
   CHECK(gate_verdict(81.6, 74.3, std::nullopt, true) == GateVerdict::Reference);
   CHECK(gate_verdict(81.6, 74.3, 81.4, true) == GateVerdict::FullPrecision);
   CHECK(gate_verdict(81.6, 81.2, std::nullopt, true) == GateVerdict::Keep);
-  // RIFE 4.25 : 77,9 contre 77,8 dB, gardé.
+  // RIFE 4.25: 77.9 against 77.8 dB, kept.
   CHECK(gate_verdict(77.9, 77.8, 77.9) == GateVerdict::Keep);
-  // Une valeur non finie dans la sortie : jamais gardée.
+  // A non-finite value in the output: never kept.
   const double broken = -std::numeric_limits<double>::infinity();
   CHECK(gate_verdict(81.6, broken, 81.6) == GateVerdict::FullPrecision);
   CHECK(gate_verdict(81.6, broken, broken) == GateVerdict::Reference);
@@ -130,18 +130,18 @@ TEST_CASE("Porte de bout en bout : le jumeau en float et la fidélité des noyau
       vk::net::network_fidelity(*rig.context, *rig.memory, *rig.pipelines, graph, sets, rig.target));
   REQUIRE(fidelity.db.size() == 2);
   INFO("référence " << fidelity.db[0] << " dB, précision réduite " << fidelity.db[1] << " dB");
-  // Rangement en float16, sommes en float : loin au-dessus de ce qui se voit, mais pas exact.
+  // float16 storage, float sums: far above what can be seen, but not exact.
   CHECK(fidelity.db[0] > 55.0);
   CHECK(fidelity.db[0] < 200.0);
   CHECK(fidelity.db[1] > 40.0);
-  // Les choix sans précision réduite reviennent aux noyaux de référence ou aux sommes en float.
+  // The choices without reduced precision go back to the reference kernels or to float sums.
   const auto wider = vk::net::full_precision(low, reference);
   CHECK(std::ranges::none_of(wider, vk::net::low_precision));
   if (!any_low) CHECK(wider == reference);
-  // La porte entière : ce qu'elle garde ne perd pas plus que la marge sous le plancher.
+  // The whole gate: what it keeps does not lose more than the margin below the floor.
   const auto gated =
       require_value(vk::net::gate_network(*rig.context, *rig.memory, *rig.pipelines, graph, low, rig.target));
-  // Le verdict suit ce que les choix sont devenus : la construction garde le meilleur de deux (backend.cpp).
+  // The verdict follows what the choices became: the build keeps the best of two (backend.cpp).
   CHECK(gated.fallback.empty() == (gated.verdict == vk::net::GateVerdict::Keep));
   if (any_low) {
     CHECK(gated.against_float);
@@ -152,16 +152,16 @@ TEST_CASE("Porte de bout en bout : le jumeau en float et la fidélité des noyau
   }
 }
 
-// Une entrée écrite en Nhwc16 par l'appelant (les têtes des blocs 1 et 2 de DistilDRBA) : le réseau en
-// float16 et son jumeau en float lisent le même dessin, rangé pixel par pixel. Avant, le motif de repli, dont
-// la période dépend du type, leur donnait deux entrées différentes au-delà de 16 381 éléments : la porte
-// jugeait les noyaux de référence à 27 dB.
+// An input written in Nhwc16 by the caller (the heads of blocks 1 and 2 of DistilDRBA): the float16 network
+// and its float twin read the same drawing, stored pixel by pixel. Before, the fallback pattern, whose period
+// depends on the type, gave them two different inputs beyond 16,381 elements: the gate judged the reference
+// kernels at 27 dB.
 TEST_CASE("Porte de bout en bout : une entrée en Nhwc16 se juge sur le même dessin",
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
   kirari::lower::test::ModelBuilder m;
-  m.input("x", {1, 72, 16, 20}, kirari::lower::onnx::kFloat16);  // 23 040 éléments, cp 80 : bourrage
+  m.input("x", {1, 72, 16, 20}, kirari::lower::onnx::kFloat16);  // 23,040 elements, cp 80: padding
   add_weight(m, "w", {16, 72, 3, 3}, true, 97, 0.05F);
   m.node("Conv", {"x", "w"}, {"y"}, {kirari::lower::test::attr_ints("pads", {1, 1, 1, 1})});
   m.output("y", kirari::lower::onnx::kFloat16);
@@ -184,24 +184,24 @@ TEST_CASE("Porte de bout en bout : une précision réduite gardée s'annonce ave
   using vk::net::ReducedChoice;
   const std::vector<KernelChoice> choices{{.variant = "direct"}, {.variant = "coopmat_acc16"}};
   vk::net::Gated gated{.choices = choices, .against_float = true, .db = 80.9, .floor_db = 81.6};
-  // Aucune couche à précision réduite : rien à dire.
+  // No reduced precision layer: nothing to say.
   CHECK(vk::net::reduced_precision_notice("m", std::vector<KernelChoice>{{.variant = "direct"}}, gated, {})
             .empty());
-  // Gain mesuré : 100 µs en précision réduite contre 150 µs en sommes float, soit +50 %.
+  // Measured gain: 100 µs at reduced precision against 150 µs in float sums, that is +50 %.
   const std::vector<ReducedChoice> measured{
       {.node = 1, .variant = "coopmat_acc16", .chosen_us = 100.0, .full_precision_us = 150.0}};
   const std::string notice = vk::net::reduced_precision_notice("span", choices, gated, measured);
   CHECK(notice.contains("précision réduite"));
   CHECK(notice.contains("+50 %"));
   CHECK(notice.contains("-0.70 dB"));
-  // Choix repris du cache : le gain n'est pas mesuré, et l'avis le dit.
+  // Choice taken from the cache: the gain is not measured, and the notice says so.
   const std::vector<ReducedChoice> cached{{.node = 1, .variant = "coopmat_acc16"}};
   CHECK(vk::net::reduced_precision_notice("span", choices, gated, cached).contains("non mesuré"));
-  // Un relevé d'une autre variante au même nœud (reprise par la porte) ne chiffre rien.
+  // A record of another variant at the same node (taken back by the gate) quantifies nothing.
   const std::vector<ReducedChoice> stale{
       {.node = 1, .variant = "direct_f16p", .chosen_us = 10.0, .full_precision_us = 100.0}};
   CHECK(vk::net::reduced_precision_notice("span", choices, gated, stale).contains("non mesuré"));
-  // Porte jugée sans le jumeau en float : la perte n'est pas chiffrée, elle est dite non mesurée.
+  // Gate judged without the float twin: the loss is not quantified, it is reported as not measured.
   gated.against_float = false;
   CHECK(vk::net::reduced_precision_notice("span", choices, gated, measured).contains("perte non mesurée"));
 }
@@ -220,8 +220,8 @@ TEST_CASE("Porte de bout en bout : l'avis chiffré pour l'écran suit le journal
   CHECK(notice.loss_db == Catch::Approx(80.9F));
   CHECK(notice.gain_measured);
   CHECK(notice.gain_percent == Catch::Approx(50.0F));
-  // Choix repris du cache, et porte jugée sans le jumeau en float : ni gain ni perte chiffrés, et l'écran le
-  // dit.
+  // Choice taken from the cache, and gate judged without the float twin: neither gain nor loss quantified,
+  // and the screen says so.
   gated.against_float = false;
   const PrecisionNotice unmeasured = vk::net::precision_notice(
       choices, gated, std::vector<ReducedChoice>{{.node = 1, .variant = "coopmat_acc16"}});
@@ -230,19 +230,18 @@ TEST_CASE("Porte de bout en bout : l'avis chiffré pour l'écran suit le journal
   CHECK_FALSE(unmeasured.gain_measured);
 }
 
-// C45-04 (b) : des noyaux de référence exacts (200 dB) ne rejettent pas une variante juste mais pas
-// identique.
+// Exact reference kernels (200 dB) do not reject a variant that is correct but not identical.
 TEST_CASE("Porte de bout en bout : un plancher exact ne rejette pas une variante à l'arrondi près",
           "[vk_backend][net][gate]") {
   using vk::net::gate_verdict;
   using vk::net::GateVerdict;
   CHECK(gate_verdict(vk::net::kGateExactDb, 100.0, std::nullopt) == GateVerdict::Keep);
   CHECK(gate_verdict(vk::net::kGateExactDb, 140.0, std::nullopt) == GateVerdict::Keep);
-  // Une vraie perte reste rejetée sous un plancher exact (graphe en float32), même au-dessus de
-  // kGateInvisibleDb : la précision y est voulue.
+  // A real loss stays rejected under an exact floor (float32 graph), even above kGateInvisibleDb: precision
+  // is wanted there.
   CHECK(gate_verdict(vk::net::kGateExactDb, 70.0, std::nullopt) == GateVerdict::Reference);
   CHECK(gate_verdict(vk::net::kGateExactDb, 70.0, 100.0) == GateVerdict::FullPrecision);
-  // Un plancher mesuré (float16) garde sa règle : le plafond ne l'atteint pas.
+  // A measured floor (float16) keeps its rule: the ceiling does not reach it.
   CHECK(vk::net::kGateExactFloorDb > 82.0);
   CHECK(gate_verdict(81.6, 81.2, std::nullopt) == GateVerdict::Keep);
   CHECK(gate_verdict(58.0, 56.5, std::nullopt) == GateVerdict::Reference);
@@ -250,8 +249,7 @@ TEST_CASE("Porte de bout en bout : un plancher exact ne rejette pas une variante
 
 namespace {
 
-// Un Conv 3×3 en float dont les poids débordent le float32 : sa sortie est infinie, jumeau et référence
-// compris.
+// A float 3×3 Conv whose weights overflow float32: its output is infinite, twin and reference included.
 kirari::lower::Graph overflowing_graph() {
   using namespace kirari::lower::test;
   ModelBuilder m;
@@ -267,7 +265,7 @@ kirari::lower::Graph overflowing_graph() {
 
 }  // namespace
 
-// C45-04 (a) : un réseau dont le calcul de référence n'est pas fini est refusé, pas gardé faute de juge.
+// A network whose reference computation is not finite is refused, not kept for lack of a judge.
 TEST_CASE("Porte de bout en bout : un calcul de référence non fini refuse la construction",
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();
@@ -290,7 +288,7 @@ TEST_CASE("Porte de bout en bout : un calcul de référence non fini refuse la c
   CHECK(gated.error().code == kirari::RefusalCode::GraphInvalid);
 }
 
-// C45-02 : un arrêt demandé traverse la porte, et la progression avance avec les rejeux.
+// A requested stop goes through the gate, and the progress advances with the replays.
 TEST_CASE("Porte de bout en bout : l'arrêt est lu entre deux rejeux, la progression avance",
           "[vk_backend][net][gate]") {
   NetRig rig = make_net_rig();

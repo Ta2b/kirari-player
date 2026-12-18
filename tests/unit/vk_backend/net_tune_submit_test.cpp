@@ -1,6 +1,6 @@
-// Soumissions de l'autotuner (Autotuner::time_passes) : une mesure ne part plus d'un seul envoi, que le
-// pilote couperait au-delà de son délai (amdgpu : 2 s, carte réinitialisée). Les budgets réduits à l'extrême
-// rendent le découpage visible au compteur des vkQueueSubmit, sur n'importe quel appareil.
+// Autotuner submissions (Autotuner::time_passes): a measurement no longer leaves as a single submission,
+// which the driver would cut beyond its timeout (amdgpu: 2 s, card reset). Budgets reduced to the extreme
+// make the split visible in the vkQueueSubmit counter, on any device.
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -25,7 +25,7 @@ using namespace kirari::gpu::vk::test;
 
 namespace {
 
-// Une Conv 3 × 3 de 16 canaux sur 32 × 32.
+// A 3 × 3 Conv with 16 channels at 32 × 32.
 kirari::lower::Graph one_conv() {
   kirari::lower::test::ModelBuilder m;
   m.input("x", {1, 16, 32, 32});
@@ -38,7 +38,7 @@ kirari::lower::Graph one_conv() {
   return graph;
 }
 
-// Les vkQueueSubmit d'une mesure du premier candidat de la Conv, aux options données.
+// The vkQueueSubmits of a measurement of the Conv's first candidate, with the given options.
 std::uint64_t submits_of(NetRig& rig, const kirari::lower::Graph& graph, const net::TunerOptions& options) {
   const DeviceProfile profile = profile_device(*rig.context);
   std::size_t node = 0;
@@ -46,7 +46,7 @@ std::uint64_t submits_of(NetRig& rig, const kirari::lower::Graph& graph, const n
   REQUIRE(node < graph.nodes.size());
   const auto candidates = require_value(net::candidates(graph, node, profile.target));
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, options);
-  (void)require_value(tuner.measure(graph, node, candidates.front()));  // motif d'entrée envoyé une fois
+  (void)require_value(tuner.measure(graph, node, candidates.front()));  // input pattern uploaded once
   const std::uint64_t before = rig.context->queue_submits();
   const net::Measured measured = require_value(tuner.measure(graph, node, candidates.front()));
   CHECK(measured.median_us > 0.0);
@@ -62,15 +62,15 @@ TEST_CASE("Autotuner : une mesure part en soumissions bornées par la première 
   const kirari::lower::Graph graph = one_conv();
   using std::chrono::hours;
   using std::chrono::nanoseconds;
-  // Première passe au-delà du seuil de lenteur : elle seule mesure, sans autre envoi de passes.
+  // First pass beyond the slowness threshold: it alone measures, without other pass submissions.
   const std::uint64_t alone = submits_of(
       rig, graph,
       {.warmup = 2, .passes = 3, .repeats = 1, .submit_budget = hours(1), .slow_pass = nanoseconds(0)});
-  // Budget d'un envoi plus court que toute passe : une soumission par passe, échauffement compris.
+  // Submission budget shorter than any pass: one submission per pass, warm-up included.
   const std::uint64_t split = submits_of(
       rig, graph,
       {.warmup = 2, .passes = 3, .repeats = 1, .submit_budget = nanoseconds(1), .slow_pass = hours(1)});
-  // Budget large : toutes les passes d'un envoi quand l'appareil horodate, une par envoi sinon.
+  // Wide budget: all passes in one submission when the device has timestamps, one per submission otherwise.
   const std::uint64_t joined = submits_of(
       rig, graph, {.warmup = 2, .passes = 3, .repeats = 1, .submit_budget = hours(1), .slow_pass = hours(1)});
   CHECK(split == alone + 5);

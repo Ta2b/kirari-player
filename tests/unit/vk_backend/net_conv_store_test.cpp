@@ -1,11 +1,10 @@
-// Écritures larges de la Conv directe (net_conv.glsl) : sortie float16 en Nhwc16, quatre canaux par écriture
-// de 8 octets, huit par écriture de 16. Chaque variante directe contre l'interpréteur, puis contre la même
-// variante à un quad et un pixel par invocation : chaque canal somme dans le même ordre quels que soient les
-// quads et les pixels, seule la largeur des écritures change (au bit près sous lavapipe ; le pilote NVIDIA
-// contracte autrement). Cout 16 (16 octets en fp16 empaqueté), 12 (une paire de quads incomplète : 8
-// octets) et 10 (le dernier quad incomplet : 2).
-// Banc caché, « kirari_vk_backend_tests "[.conv_ecritures_banc]" » : médiane de l'autotuner et empreinte de
-// la sortie de chaque candidat direct, à comparer d'une version des shaders à l'autre.
+// Wide writes of the direct Conv (net_conv.glsl): float16 output in Nhwc16, four channels per 8-byte write,
+// eight per 16-byte write. Each direct variant against the interpreter, then against the same variant with
+// one quad and one pixel per invocation: each channel sums in the same order whatever the quads and pixels,
+// only the width of the writes changes (to the bit under lavapipe; the NVIDIA driver contracts differently).
+// Cout 16 (16 bytes in packed fp16), 12 (an incomplete pair of quads: 8 bytes) and 10 (the last quad
+// incomplete: 2). Hidden bench, "kirari_vk_backend_tests "[.conv_ecritures_banc]"": the autotuner's median
+// and the output fingerprint of each direct candidate, to compare from one shader version to the next.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -34,8 +33,8 @@ namespace lw = kirari::lower;
 using lw::test::attr_ints;
 using lw::test::ModelBuilder;
 
-// 1 × 1 vers cin canaux (l'entrée de la 3 × 3 devient une activation en Nhwc16), 3 × 3 vers cout et Relu,
-// 1 × 1 vers 3 canaux : la sortie de la 3 × 3, lue par une Conv, est rangée en Nhwc16.
+// 1 × 1 to cin channels (the 3 × 3's input becomes an activation in Nhwc16), 3 × 3 to cout and Relu, 1 × 1 to
+// 3 channels: the output of the 3 × 3, read by a Conv, is stored in Nhwc16.
 lw::Graph store_graph(std::int64_t cin, std::int64_t cout, std::int64_t h, std::int64_t w) {
   ModelBuilder m;
   m.input("x", {1, 3, h, w}, lw::onnx::kFloat16);
@@ -84,7 +83,7 @@ TEST_CASE("Réseau : écritures larges de la Conv directe, même ordre des somme
     for (const net::KernelChoice& o : require_value(net::candidates(graph, node, rig.target))) {
       if (direct(o)) tried.push_back(o);
     }
-    // Hors des candidats mais permis : quatre quads à deux pixels, deux quads à quatre.
+    // Outside the candidates but allowed: four quads with two pixels, two quads with four.
     tried.push_back({.variant = "direct", .tuning = {4, 64, 2}});
     tried.push_back({.variant = "direct", .tuning = {2, 64, 4}});
     for (const net::KernelChoice& c : tried) {
@@ -93,13 +92,13 @@ TEST_CASE("Réseau : écritures larges de la Conv directe, même ordre des somme
       INFO(c.variant << " " << tuning);
       choices[node] = c;
       check_graph(rig, graph, inputs, kFp16, choices);
-      // La découpe de K somme ses tranches à part : un autre ordre.
+      // The K split sums its slices separately: another order.
       if (c.tuning.size() == 5) continue;
       const auto got = run_on_device(rig, graph, inputs, choices);
       choices[node] = {.variant = c.variant, .tuning = {1, 64}};
       const auto want = run_on_device(rig, graph, inputs, choices);
-      // Même ordre des sommes, mais le pilote peut contracter autrement (FMA) : au bit près sous lavapipe,
-      // à deux unités de float16 près sur NVIDIA (Ada, pilote 620.85).
+      // Same order of the sums, but the driver can contract differently (FMA): to the bit under lavapipe,
+      // within two float16 units on NVIDIA (Ada, driver 620.85).
       REQUIRE(got[0].f.size() == want[0].f.size());
       std::size_t apart = 0;
       for (std::size_t i = 0; i < want[0].f.size(); ++i) {
@@ -111,8 +110,9 @@ TEST_CASE("Réseau : écritures larges de la Conv directe, même ordre des somme
   }
 }
 
-// Chaque candidat direct d'une 3 × 3 C → C après une 1 × 1 : médiane de l'autotuner, nœud seul, et
-// l'empreinte de sa sortie (identique d'une version à l'autre quand seule la largeur des écritures change).
+// Each direct candidate of a C → C 3 × 3 after a 1 × 1: the autotuner's median, node alone, and the
+// fingerprint of its output (identical from one version to the next when only the width of the writes
+// changes).
 TEST_CASE("Banc : écritures larges de la Conv directe", "[.conv_ecritures_banc]") {
   NetRig rig = make_net_rig();
   require_f16(rig);

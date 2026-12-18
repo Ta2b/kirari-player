@@ -1,10 +1,9 @@
-# Tests du backend Vulkan sur l'appareil Vulkan du système (la RTX sur le PC de référence,
-# lavapipe en CI) : chaque opération du moteur de réseaux contre l'interpréteur de lower,
-# graphes façon SPAN et RIFE, artefacts, enregistrements rejoués, KernelOps contre kernels/ref,
-# familles de GPU, autotuner, chargement de la bibliothèque avec la bonne et une mauvaise ABI.
-# Sans Vulkan, les tests qui en ont besoin sont sautés avec leur raison.
+# Tests of the Vulkan backend on the system's Vulkan device (the RTX on the reference PC, lavapipe in CI):
+# each operation of the network engine against lower's interpreter, SPAN-like and RIFE-like graphs, artifacts,
+# replayed recordings, KernelOps against kernels/ref, GPU families, autotuner, loading the library with the
+# right ABI and a wrong one. Without Vulkan, the tests that need it are skipped with their reason.
 
-# Une bibliothèque de backend d'une autre ABI, construite ici et jamais rangée dans le dépôt.
+# A backend library of another ABI, built here and never stored in the repository.
 add_library(kirari_vk_backend_fake MODULE fake_backend.cpp)
 set_target_properties(kirari_vk_backend_fake PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden)
 kirari_set_warnings(kirari_vk_backend_fake)
@@ -69,29 +68,30 @@ kirari_add_unit_tests(vk_backend
     stage_clock_test.cpp
     test_models.cpp
     vendor_runtime_test.cpp
-  # onnx : le SHA-256 du vrai modèle des références (onnx/sha256.h).
+  # onnx: the SHA-256 of the real model of the references (onnx/sha256.h).
   DEPS kirari::lower kirari::kernels kirari::core kirari::onnx ${CMAKE_DL_LIBS}
   MAIN kirari_test_vulkan)
 
-# Sorties de référence par modèle (vendor_runtime_test.cpp) : enregistrées sous le dossier du
-# build, puis comparées au moteur Vulkan.
-# quand son matériel est là. KIRARI_SPAN_MODEL : le vrai SPAN d'AnimeJaNai installé sur le poste,
-# lu en place ; absent, seuls les modèles synthétiques servent.
+# Reference outputs per model (vendor_runtime_test.cpp): recorded under the build folder, then compared with
+# the Vulkan engine when its hardware is there. KIRARI_SPAN_MODEL: AnimeJaNai's real SPAN installed on the
+# machine, read in place; absent, only the synthetic models serve.
 set(KIRARI_SPAN_MODEL "${KIRARI_ANIMEJANAI_ONNX_DIR}/2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
     CACHE FILEPATH "Modèle SPAN ×2 d'AnimeJaNai pour les tests des runtimes")
-# Le dossier des RIFE du lecteur (rife_v4.22_lite.onnx, rife_v4.25.onnx), lus en place par le test caché
-# [.rife_fused] : la chaîne fusionnée contre le RIFE entier, tous deux sur le backend Vulkan.
+# The player's RIFE folder (rife_v4.22_lite.onnx, rife_v4.25.onnx), read in place by the hidden test
+# [.rife_fused]: the fused chain against the whole RIFE, both on the Vulkan backend.
 set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Dossier des RIFE ONNX du lecteur (test caché [.rife_fused])")
-# La paire de GMFSS (gmfss_fortuna_union_pair.onnx, tools/gmfss/export_gmfss.py), lue en place par net_gmfss_test.cpp.
-# tools/release/fetch-models.sh la range avec les RIFE ; sans elle à cet endroit, le voisin « gmfss » de ce dossier,
-# dans l'ordre où cherche le lecteur (src/app/play/engines/gmfss_model.cpp).
+# GMFSS's pair (gmfss_fortuna_union_pair.onnx, tools/gmfss/export_gmfss.py), read in place by
+# net_gmfss_test.cpp. tools/release/fetch-models.sh stores it with the RIFE models; without it in that place,
+# the "gmfss" neighbour of this folder, in the order the player searches
+# (src/app/play/engines/gmfss_model.cpp).
 set(_kirari_gmfss_default "${KIRARI_MODELS_DIR}")
 get_filename_component(_kirari_gmfss_parent "${KIRARI_MODELS_DIR}" DIRECTORY)
 if(NOT EXISTS "${KIRARI_MODELS_DIR}/gmfss_fortuna_union_pair.onnx" AND IS_DIRECTORY "${_kirari_gmfss_parent}/gmfss")
   set(_kirari_gmfss_default "${_kirari_gmfss_parent}/gmfss")
 endif()
 set(KIRARI_GMFSS_MODEL_DIR "${_kirari_gmfss_default}" CACHE PATH "Dossier des graphes ONNX de GMFSS")
-# Les ArtCNN livrés sont rangés dans le dépôt (190 et 51 Ko) : lus en place par net_artcnn_test.cpp.
+# The shipped ArtCNN models are stored in the repository (190 and 51 KB): read in place by
+# net_artcnn_test.cpp.
 target_compile_definitions(kirari_vk_backend_tests PRIVATE
   KIRARI_ARTCNN_MODEL_DIR="${PROJECT_SOURCE_DIR}/tools/upscale/models"
   KIRARI_RIFE_MODEL_DIR="${KIRARI_RIFE_MODEL_DIR}"
@@ -103,7 +103,7 @@ target_compile_definitions(kirari_vk_backend_tests PRIVATE
   KIRARI_SPAN_MODEL="${KIRARI_SPAN_MODEL}")
 add_dependencies(kirari_vk_backend_tests kirari_backend_vulkan kirari_vk_backend_fake)
 
-# Les tests cachés du repli Vulkan sur la vraie carte (B40-02) : RIFE, DistilDRBA et TemporalFix fusionnés contre le
-# moteur entier, la paire GMFSS contre l'interpréteur, le profil de RIFE et les sommes des convolutions (`ctest -L gpu`,
-# voir tests/CMakeLists.txt). Les bancs restent à la main (tools/ci/check-hidden-tests.py les nomme).
+# The hidden tests of the Vulkan fallback on the real card: fused RIFE, DistilDRBA and TemporalFix against the
+# whole engine, the GMFSS pair against the interpreter, RIFE's profile and the convolution sums (`ctest -L
+# gpu`, see tests/CMakeLists.txt). The benches stay manual (tools/ci/check-hidden-tests.py names them).
 kirari_add_hardware_tests(kirari_vk_backend_tests gpu 3600 rife_fused drba_fused tfix_fused gmfss_pair rife_profil artcnn_profil span_profil sommes)

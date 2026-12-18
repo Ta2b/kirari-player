@@ -1,4 +1,4 @@
-// Mouvement d'ensemble du warp sous Vulkan (pan_global.comp, warp_blend.glsl) contre kernels/ref.
+// Global motion of the warp under Vulkan (pan_global.comp, warp_blend.glsl) against kernels/ref.
 #include <catch2/catch_test_macros.hpp>
 
 #include "../kernels/warp_pan_test.h"
@@ -19,7 +19,7 @@ TEST_CASE("KernelOps : warp avec le mouvement d'ensemble, contre la référence"
   constexpr int w = 64;
   constexpr int h = 48;
   for (const bool blind : {true, false}) {
-    // Flot nul (RIFE aveugle) ou déjà égal au mouvement d'ensemble : le même résultat attendu.
+    // Zero flow (blind RIFE) or already equal to the global motion: the same expected result.
     INFO("flot " << (blind ? "nul" : "exact"));
     const TensorType type = TensorType::F32;
     const k::RgbImage a = stored(test::pan_image(w, h, 0.0F, 0.0F), type);
@@ -37,7 +37,7 @@ TEST_CASE("KernelOps : warp avec le mouvement d'ensemble, contre la référence"
     write_tensor(*backend, tb->tensor(), rgb_bytes(b, type));
     write_tensor(*backend, flow->tensor(), planes_bytes(motion.flow, type));
     write_tensor(*backend, mask->tensor(), planes_bytes(std::span(&motion.mask, 1), type));
-    // at_instant : le flot est celui de t (DistilDRBA, RIFE direct), le mouvement d'ensemble suit t.
+    // at_instant: the flow is that of t (DistilDRBA, direct RIFE), the global motion follows t.
     for (const bool at : {false, true}) {
       motion.at_instant = at;
       const Motion m{.flow = flow->tensor(),

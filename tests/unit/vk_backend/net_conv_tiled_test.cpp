@@ -1,10 +1,9 @@
-// La Conv par tuiles en mémoire partagée (net_conv.glsl, KIRARI_CONV_TILED) : proposée sur une entrée float16
-// en Nhwc16 seulement, derrière le direct ; chacun de ses réglages (tranches de K comprises) redonne
-// l'interpréteur, canaux qui ne remplissent pas un paquet, résiduel, pas de 2, 1 × 1 et sortie de canaux non
-// multiples de 16 compris. Sa variante en produits float16 par paires (KIRARI_CONV_DOT2, Target::f16_dot2) de
-// même : écrite en GLSL ordinaire partout où le fp16 existe, par VK_VALVE_shader_mixed_float_dot_product là
-// où le pilote l'expose (RADV seul en Mesa 26.3.1). Sans matrices, des blocs de 12 quads pour 48 et 96
-// canaux.
+// The Conv by tiles in shared memory (net_conv.glsl, KIRARI_CONV_TILED): offered on a float16 input in Nhwc16
+// only, behind the direct kernel; each of its settings (K slices included) gives back the interpreter,
+// channels that do not fill a pack, residual, stride 2, 1 × 1 and output channels that are not multiples of
+// 16 included. Its variant with paired float16 products (KIRARI_CONV_DOT2, Target::f16_dot2) likewise:
+// written in ordinary GLSL wherever fp16 exists, through VK_VALVE_shader_mixed_float_dot_product where the
+// driver exposes it (only RADV in Mesa 26.3.1). Without matrices, blocks of 12 quads for 48 and 96 channels.
 #include <algorithm>
 #include <cstdint>
 #include <span>
@@ -32,8 +31,8 @@ using kirari::lower::test::ModelBuilder;
 
 namespace {
 
-// 1 × 1 de 24 à 40 (entrée du graphe en Nchw : pas de tuiles), 3 × 3 de 40 à 40 avec résiduel, 3 × 3 de pas 2
-// de 40 à 52, 3 × 3 de 52 à 16 en sortie.
+// 1 × 1 from 24 to 40 (graph input in Nchw: no tiles), 3 × 3 from 40 to 40 with residual, 3 × 3 with stride 2
+// from 40 to 52, 3 × 3 from 52 to 16 as output.
 kirari::lower::Graph tiled_graph() {
   ModelBuilder m;
   m.input("x", {1, 24, 9, 13}, kirari::lower::onnx::kFloat16);
@@ -55,8 +54,8 @@ kirari::lower::Graph tiled_graph() {
   return graph;
 }
 
-// 1 × 1 de 24 à 40 (entrée en Nchw), 3 × 3 de 40 à 48, 3 × 3 de pas 2 de 48 à 96, 3 × 3 de 96 à 16 en sortie
-// : deux sorties que 12 quads couvrent sans perte et 16 non.
+// 1 × 1 from 24 to 40 (input in Nchw), 3 × 3 from 40 to 48, 3 × 3 with stride 2 from 48 to 96, 3 × 3 from 96
+// to 16 as output: two outputs that 12 quads cover without waste and 16 do not.
 kirari::lower::Graph quads12_graph() {
   ModelBuilder m;
   m.input("x", {1, 24, 9, 13}, kirari::lower::onnx::kFloat16);
@@ -76,8 +75,8 @@ kirari::lower::Graph quads12_graph() {
   return graph;
 }
 
-// 3 × 3 de 24 à 40 (entrée en Nchw), puis deux 1 × 1 sur Nhwc16 : de 40 à 48 avec biais, de 48 à 36 en
-// sortie. Le choix déduit les prend aux tuiles sans matrices (tune/deduced.h).
+// 3 × 3 from 24 to 40 (input in Nchw), then two 1 × 1 on Nhwc16: from 40 to 48 with bias, from 48 to 36 as
+// output. The deduced choice takes them with tiles without matrices (tune/deduced.h).
 kirari::lower::Graph pointwise_graph() {
   ModelBuilder m;
   m.input("x", {1, 24, 9, 13}, kirari::lower::onnx::kFloat16);
@@ -98,8 +97,8 @@ bool quads12(const vk::net::KernelChoice& c) {
   return c.variant == "tiled" && !c.tuning.empty() && c.tuning[0] == 12;
 }
 
-// Chaque réglage par tuiles de chaque nœud qui en a, comparé à l'interpréteur ; le nombre de nœuds et de
-// réglages vérifiés.
+// Each tiled setting of each node that has some, compared with the interpreter; the number of nodes and
+// settings checked.
 std::pair<std::size_t, std::size_t> check_tiled(NetRig& rig, const kirari::lower::Graph& graph) {
   const std::vector<vk::net::KernelChoice> defaults =
       require_value(vk::net::default_choices(graph, rig.target));
@@ -111,7 +110,7 @@ std::pair<std::size_t, std::size_t> check_tiled(NetRig& rig, const kirari::lower
     const auto candidates = require_value(vk::net::candidates(graph, k, rig.target));
     if (std::ranges::none_of(candidates, [](const auto& c) { return c.variant == "tiled"; })) continue;
     ++nodes;
-    CHECK(candidates.front().variant != "tiled");  // derrière le direct, sa référence
+    CHECK(candidates.front().variant != "tiled");  // behind the direct kernel, its reference
     for (const vk::net::KernelChoice& c : candidates) {
       if (c.variant != "tiled") continue;
       std::vector<vk::net::KernelChoice> choices = defaults;
@@ -127,7 +126,7 @@ std::pair<std::size_t, std::size_t> check_tiled(NetRig& rig, const kirari::lower
   return {nodes, checked};
 }
 
-// OpCapability DotProductFloat16AccFloat32VALVE (6912) dans un module : instruction 17, deux mots.
+// OpCapability DotProductFloat16AccFloat32VALVE (6912) in a module: instruction 17, two words.
 bool declares_capability(std::span<const std::uint32_t> words, std::uint32_t capability) {
   for (std::size_t i = 5; i < words.size();) {
     const std::uint32_t count = words[i] >> 16U;
@@ -144,7 +143,7 @@ TEST_CASE("Conv par tuiles : chaque réglage redonne l'interpréteur", "[vk_back
   NetRig rig = make_net_rig();
   require_f16(rig);
   const auto [nodes, checked] = check_tiled(rig, tiled_graph());
-  CHECK(nodes == 3);  // les trois 3 × 3 ; la 1 × 1 lit l'entrée du graphe en Nchw
+  CHECK(nodes == 3);  // the three 3 × 3; the 1 × 1 reads the graph's input in Nchw
   CHECK(checked >= 3 * 13);
 }
 
@@ -154,7 +153,7 @@ TEST_CASE("Conv par tuiles : les 1 × 1 sur Nhwc16, chaque réglage redonne l'in
   require_f16(rig);
   const kirari::lower::Graph graph = pointwise_graph();
   const auto [nodes, checked] = check_tiled(rig, graph);
-  CHECK(nodes == 2);  // les deux 1 × 1 ; la 3 × 3 lit l'entrée du graphe en Nchw
+  CHECK(nodes == 2);  // the two 1 × 1; the 3 × 3 reads the graph's input in Nchw
   CHECK(checked >= 2 * 13);
   rig.target.f16_dot2 = true;
   rig.target.f16_dot2_glsl = true;
@@ -190,14 +189,14 @@ TEST_CASE("Conv par tuiles : Target::f16_dot2 prend le module en produits float1
   CHECK(modules(target) == std::vector<std::string>(3, "net_conv_tiled_dot2_f16"));
   target.f16_dot2_glsl = true;
   CHECK(modules(target) == std::vector<std::string>(3, "net_conv_tiled_dot2g_f16"));
-  // Seul le module de l'extension demande la capacité de VK_VALVE_shader_mixed_float_dot_product.
+  // Only the extension's module requests the VK_VALVE_shader_mixed_float_dot_product capability.
   CHECK(declares_capability(vk::net::spirv::words("net_conv_tiled_dot2_f16"), 6912));
   CHECK_FALSE(declares_capability(vk::net::spirv::words("net_conv_tiled_dot2g_f16"), 6912));
   CHECK_FALSE(declares_capability(vk::net::spirv::words("net_conv_tiled_f16"), 6912));
 }
 
-// Le rangement par paires (x, poids en float16, bourrage) partout où le fp16 existe : le module en GLSL
-// ordinaire ne diffère de celui de l'extension que par l'instruction.
+// The paired layout (x, weights in float16, padding) wherever fp16 exists: the ordinary GLSL module only
+// differs from the extension's by the instruction.
 TEST_CASE(
     "Conv par tuiles en produits float16 par paires écrits en GLSL : chaque réglage redonne l'interpréteur",
     "[vk_backend][net][conv][tiled]") {
@@ -232,14 +231,14 @@ TEST_CASE("Conv par tuiles : blocs de 12 quads sans matrices, pour 48 et 96 cana
     const auto candidates = require_value(vk::net::candidates(graph, k, target));
     if (std::ranges::any_of(candidates, quads12)) nodes.push_back(k);
   }
-  CHECK(nodes.size() == 2);  // 48 et 96 canaux ; ni la 1 × 1 (entrée en Nchw), ni la sortie de 16
+  CHECK(nodes.size() == 2);  // 48 and 96 channels; neither the 1 × 1 (input in Nchw), nor the output of 16
   CHECK(vk::net::candidate_set(target).ends_with("q12"));
-  // Avec matrices, la liste ne change pas : les tables relevées sous « c13 » restent les leurs.
+  // With matrices, the list does not change: the tables recorded under "c13" stay theirs.
   target.matrix_units = true;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k)
     CHECK(std::ranges::none_of(require_value(vk::net::candidates(graph, k, target)), quads12));
   CHECK_FALSE(vk::net::candidate_set(target).ends_with("q12"));
-  target.matrix_units = false;  // tuiles 8 × 16 × 16 : des matrices aussi
+  target.matrix_units = false;  // 8 × 16 × 16 tiles: matrices too
   target.matrix_m8 = true;
   for (std::size_t k = 0; k < graph.nodes.size(); ++k)
     CHECK(std::ranges::none_of(require_value(vk::net::candidates(graph, k, target)), quads12));
@@ -274,6 +273,6 @@ TEST_CASE(
       }
       release_pipelines(rig);
     }
-    CHECK(checked >= 2 * 2);  // deux réglages de 12 quads sur chacune des deux Conv, tranches de K en plus
+    CHECK(checked >= 2 * 2);  // two settings of 12 quads on each of the two Convs, K slices in addition
   }
 }

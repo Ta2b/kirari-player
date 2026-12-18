@@ -1,9 +1,9 @@
-// La variante coopmat_m8 (tuiles 8 × 16 × 16 des Intel Xe2, net/conv_m8.h) : tuiles lues dans les propriétés
-// du pilote, proposée seulement là où elles sont annoncées et où des sous-groupes de 16 s'exigent, toujours
-// derrière le noyau direct ; abaissée avec son noyau, ses constantes, ses poids rangés comme la variante
-// coopmat et des sous-groupes de 16 exigés ; mémoire partagée comptée par l'hôte égale à celle que déclare le
-// module SPIR-V (évalué avec les constantes du dispatch). Sur un appareil qui annonce ces tuiles, ses sorties
-// contre l'interpréteur ; ailleurs (lavapipe), elle n'est pas exécutée.
+// The coopmat_m8 variant (8 × 16 × 16 tiles of Intel Xe2, net/conv_m8.h): tiles read from the driver's
+// properties, offered only where they are advertised and where subgroups of 16 can be required, always behind
+// the direct kernel; lowered with its kernel, its constants, its weights stored like the coopmat variant and
+// subgroups of 16 required; shared memory counted by the host equal to the one the SPIR-V module declares
+// (evaluated with the dispatch's constants). On a device that advertises these tiles, its outputs against the
+// interpreter; elsewhere (lavapipe), it is not run.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -50,8 +50,8 @@ kirari::lower::Graph build(const ModelBuilder& model) {
   return graph;
 }
 
-// Conv 3x3 + Relu → Conv 3x3 + résiduel → Conv 1x1 + Sigmoid → LeakyRelu, en float16 (net_conv_test.cpp) : la
-// deuxième et la troisième Conv lisent du Nhwc16.
+// 3x3 Conv + Relu → 3x3 Conv + residual → 1x1 Conv + Sigmoid → LeakyRelu, in float16 (net_conv_test.cpp): the
+// second and third Convs read Nhwc16.
 ModelBuilder chain_model(std::int64_t cin, std::int64_t mid) {
   ModelBuilder m;
   m.input("x", {1, cin, 13, 17}, kirari::lower::onnx::kFloat16);
@@ -69,7 +69,7 @@ ModelBuilder chain_model(std::int64_t cin, std::int64_t mid) {
   return m;
 }
 
-// Un Intel Xe2 sous ANV, sans GPU : tuiles 8 × 16 × 16, sous-groupes de 8 à 32 exigeables.
+// An Intel Xe2 under ANV, without a GPU: 8 × 16 × 16 tiles, subgroups from 8 to 32 can be required.
 vk::net::Target xe2_target() {
   return {.f16_storage = true,
           .f16_math = true,
@@ -81,7 +81,7 @@ vk::net::Target xe2_target() {
           .max_workgroup_invocations = 1024};
 }
 
-// Le nth-ième nœud Conv du graphe, à partir de 1.
+// The nth Conv node of the graph, starting from 1.
 std::size_t nth_conv(const kirari::lower::Graph& graph, std::size_t nth) {
   for (std::size_t k = 0, seen = 0; k < graph.nodes.size(); ++k) {
     if (graph.nodes[k].op == kirari::lower::OpKind::Conv && ++seen == nth) return k;
@@ -106,9 +106,9 @@ const vk::net::Dispatch& dispatch_of(const vk::net::Program& program, std::size_
   return *d;
 }
 
-// Le dispatch de la deuxième Conv de chain_model(16, 16) abaissée avec option : noyau, sous-groupes de 16,
-// constantes 29 à 39, grille, et mémoire partagée du module évaluée avec ses constantes, égale au compte de
-// l'hôte et dans l'appareil.
+// The dispatch of the second Conv of chain_model(16, 16) lowered with option: kernel, subgroups of 16,
+// constants 29 to 39, grid, and shared memory of the module evaluated with its constants, equal to the host's
+// count and within the device.
 void check_m8_dispatch(const vk::net::Dispatch& d, const vk::net::KernelChoice& option,
                        const vk::net::Target& target) {
   const std::uint32_t tm = option.tuning[0];
@@ -118,8 +118,8 @@ void check_m8_dispatch(const vk::net::Dispatch& d, const vk::net::KernelChoice& 
   CHECK(d.shader == "net_conv_coopmat_m8_f16");
   CHECK(d.subgroup == 16U);
   REQUIRE(d.constants.size() == 40U);
-  // 29 RESIDUAL (le Add fondu), 30 TM, 31 WG, 32 SGS, 33 KC (16 canaux d'entrée), 34 et 35 DepthToSpace
-  // (aucun), 36 SHARED_B, 37 DIRECT_EPI, 38 HALO, 39 NTG.
+  // 29 RESIDUAL (the fused Add), 30 TM, 31 WG, 32 SGS, 33 KC (16 input channels), 34 and 35 DepthToSpace
+  // (none), 36 SHARED_B, 37 DIRECT_EPI, 38 HALO, 39 NTG.
   const std::vector<std::uint32_t> tail(d.constants.begin() + 29, d.constants.end());
   CHECK(tail == std::vector<std::uint32_t>{1, tm, subgroups * 16, 16, 16, 0, 0, shared_b, 0, 0, 0});
   const std::uint32_t block = subgroups * tm * 8;
@@ -132,8 +132,8 @@ void check_m8_dispatch(const vk::net::Dispatch& d, const vk::net::KernelChoice& 
   CHECK(declared <= target.max_shared_memory);
 }
 
-// Compte de l'hôte contre module, B partagée ou non : la variante _m8 en sous-groupes de 16, la variante
-// coopmat en sous-groupes de 32. SpecId : 13 COUT, 30 TM, 31 WG, 32 SGS, 33 KC, 36 SHARED_B.
+// Host's count against module, B shared or not: the _m8 variant in subgroups of 16, the coopmat variant in
+// subgroups of 32. SpecId: 13 COUT, 30 TM, 31 WG, 32 SGS, 33 KC, 36 SHARED_B.
 void check_matrix_shared(std::uint32_t subgroups, std::uint32_t tm, std::uint32_t kc, std::uint32_t tiles) {
   const std::span<const std::uint32_t> m8 = vk::net::spirv::words(vk::net::detail::kMatrixM8Shader);
   const std::span<const std::uint32_t> wide = vk::net::spirv::words("net_conv_coopmat_f16");
@@ -154,8 +154,8 @@ void check_matrix_shared(std::uint32_t subgroups, std::uint32_t tm, std::uint32_
   }
 }
 
-// Tuiles à halo d'une Conv 3 × 3 de la variante coopmat, B jamais partagée (SpecId 10 : CIN, 64 canaux en
-// plusieurs paquets, donc deux fenêtres ; 16 et 17 : KH, KW ; 20 et 21 : DH, DW ; 38 : HALO).
+// Halo tiles of a 3 × 3 Conv of the coopmat variant, B never shared (SpecId 10: CIN, 64 channels in several
+// packs, hence two windows; 16 and 17: KH, KW; 20 and 21: DH, DW; 38: HALO).
 void check_halo_shared(std::uint32_t subgroups, std::uint32_t tm) {
   const std::span<const std::uint32_t> wide = vk::net::spirv::words("net_conv_coopmat_f16");
   REQUIRE_FALSE(wide.empty());
@@ -187,7 +187,7 @@ VkCooperativeMatrixPropertiesKHR tile(std::uint32_t m, std::uint32_t n, std::uin
 
 }  // namespace
 
-// Les listes de Mesa (src/intel/dev/intel_device_info.c) : Xe2 en 8 × 16 × 16, DG2 (Arc A) en 8 × 8 × 16.
+// Mesa's lists (src/intel/dev/intel_device_info.c): Xe2 in 8 × 16 × 16, DG2 (Arc A) in 8 × 8 × 16.
 TEST_CASE("Profil : tuiles 8 × 16 × 16 lues dans les propriétés du pilote", "[vk_backend][conv][m8]") {
   constexpr auto kF16 = VK_COMPONENT_TYPE_FLOAT16_KHR;
   constexpr auto kF32 = VK_COMPONENT_TYPE_FLOAT32_KHR;
@@ -202,13 +202,13 @@ TEST_CASE("Profil : tuiles 8 × 16 × 16 lues dans les propriétés du pilote", 
   CHECK(x.shapes.find("8×16×16 f16→f32") != std::string::npos);
   const std::vector dg2{tile(8, 8, 16, kF16, kF32), tile(8, 8, 32, kS8, kS32)};
   const vk::MatrixTiles a = vk::matrix_tiles(dg2);
-  CHECK_FALSE(a.m8_f32_sums);  // N = 8 : aucun noyau ne la tuile
+  CHECK_FALSE(a.m8_f32_sums);  // N = 8: no kernel tiles it
   CHECK_FALSE(a.f32_sums);
   CHECK(a.shapes == "8×8×16 f16→f32, 8×8×32 s8→s32");
-  // Une tuile de groupe de travail, ou à sommes float16 seulement, ne compte pas.
+  // A workgroup tile, or one with float16 sums only, does not count.
   CHECK_FALSE(vk::matrix_tiles(std::vector{tile(8, 16, 16, kF16, kF32, VK_SCOPE_WORKGROUP_KHR)}).m8_f32_sums);
   CHECK_FALSE(vk::matrix_tiles(std::vector{tile(8, 16, 16, kF16, kF16)}).m8_f32_sums);
-  // Un appareil en 16 × 16 × 16 (RDNA 3) : rien de la variante _m8.
+  // A device in 16 × 16 × 16 (RDNA 3): nothing of the _m8 variant.
   const std::vector rdna3{tile(16, 16, 16, kF16, kF32), tile(16, 16, 16, kF16, kF16),
                           tile(16, 16, 16, kS8, kS32)};
   const vk::MatrixTiles r = vk::matrix_tiles(rdna3);
@@ -224,7 +224,7 @@ TEST_CASE("Réseau : variante coopmat_m8 jamais proposée sans ses tuiles ni des
   vk::net::Target target = xe2_target();
   const std::size_t conv = nth_conv(graph, 2);
   REQUIRE(std::ranges::any_of(options_of(graph, conv, target), is_m8));
-  target.subgroup_min = 16;  // Xe2 : SIMD16 au moins
+  target.subgroup_min = 16;  // Xe2: SIMD16 at least
   CHECK(std::ranges::any_of(options_of(graph, conv, target), is_m8));
   const auto none = [&](const vk::net::Target& t) {
     for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
@@ -235,11 +235,11 @@ TEST_CASE("Réseau : variante coopmat_m8 jamais proposée sans ses tuiles ni des
   vk::net::Target t = xe2_target();
   t.matrix_m8 = false;
   none(t);
-  t.matrix_units = true;  // une carte en 16 × 16 × 16 (AMD, NVIDIA)
+  t.matrix_units = true;  // a card in 16 × 16 × 16 (AMD, NVIDIA)
   t.matrix_first = true;
   none(t);
   t = xe2_target();
-  t.subgroup_min = 0;  // pas de taille exigeable
+  t.subgroup_min = 0;  // no size that can be required
   t.subgroup_max = 0;
   none(t);
   t.subgroup_min = 32;
@@ -248,7 +248,7 @@ TEST_CASE("Réseau : variante coopmat_m8 jamais proposée sans ses tuiles ni des
   t.subgroup_min = 8;
   t.subgroup_max = 8;
   none(t);
-  // La première Conv lit l'entrée du graphe, hors Nhwc16 : pas de matrices coopératives.
+  // The first Conv reads the graph's input, outside Nhwc16: no cooperative matrices.
   CHECK_FALSE(std::ranges::any_of(options_of(graph, nth_conv(graph, 1), xe2_target()), is_m8));
 }
 
@@ -258,7 +258,7 @@ TEST_CASE("Réseau : variante coopmat_m8 derrière le noyau direct, abaissée en
   vk::net::Target target = xe2_target();
   const std::size_t conv = nth_conv(graph, 2);
   for (const bool first : {false, true}) {
-    target.matrix_first = first;  // sans effet sur _m8 : jamais en tête
+    target.matrix_first = first;  // no effect on _m8: never first
     const auto options = options_of(graph, conv, target);
     CHECK(options.front().variant == "direct");
     CHECK(std::ranges::is_partitioned(options, [](const vk::net::KernelChoice& c) { return !is_m8(c); }));
@@ -273,7 +273,7 @@ TEST_CASE("Réseau : variante coopmat_m8 derrière le noyau direct, abaissée en
     check_m8_dispatch(dispatch_of(require_value(vk::net::lower(graph, choices, target)), conv), option,
                       target);
   }
-  // Le sous-groupe s'exige même quand il égale celui du pilote : un Intel choisit sinon sa largeur SIMD.
+  // The subgroup is required even when it equals the driver's: otherwise an Intel picks its SIMD width.
   target.subgroup_size = 16;
   std::vector<vk::net::KernelChoice> choices = defaults;
   choices[conv] = {.variant = std::string(kM8), .tuning = {2, 4}};
@@ -288,7 +288,7 @@ TEST_CASE("Réseau : coopmat_m8 range ses poids comme coopmat et refuse ce que s
   std::vector<vk::net::KernelChoice> choices = require_value(vk::net::default_choices(graph, target));
   choices[conv] = {.variant = std::string(kM8), .tuning = {2, 4, 1}};
   const vk::net::Program m8 = require_value(vk::net::lower(graph, choices, target));
-  // La même Conv en tuiles 16 × 16 × 16, sur une carte qui les a : mêmes poids, même biais.
+  // The same Conv in 16 × 16 × 16 tiles, on a card that has them: same weights, same bias.
   vk::net::Target wide = target;
   wide.matrix_units = true;
   wide.matrix_m8 = false;
@@ -302,7 +302,7 @@ TEST_CASE("Réseau : coopmat_m8 range ses poids comme coopmat et refuse ce que s
   CHECK(m8.blobs[a.bindings[1].index] == full.blobs[b.bindings[1].index]);
   CHECK(m8.blobs[a.bindings[2].index] == full.blobs[b.bindings[2].index]);
   CHECK(m8.blobs[a.bindings[1].index].size() == std::size_t{9} * 32 * 32 * 2);
-  // Les constantes 0 à 29 (formes, épilogue) sont celles de la variante coopmat.
+  // Constants 0 to 29 (shapes, epilogue) are those of the coopmat variant.
   CHECK(std::equal(a.constants.begin(), a.constants.begin() + 30, b.constants.begin()));
 
   const auto refused = [&](const vk::net::KernelChoice& choice, const vk::net::Target& t, RefusalCode code) {
@@ -327,8 +327,8 @@ TEST_CASE("Réseau : coopmat_m8 range ses poids comme coopmat et refuse ce que s
   refused({.variant = std::string(kM8), .tuning = {2, 4}}, simd8, RefusalCode::FeatureUnavailable);
 }
 
-// SPAN en petit, en float16 : PRelu (pente par canal) et DepthToSpace fondus passent par l'épilogue du noyau
-// _m8.
+// SPAN in small, in float16: fused PRelu (per-channel slope) and DepthToSpace go through the epilogue of the
+// _m8 kernel.
 TEST_CASE("Réseau : coopmat_m8 sur un SPAN en petit, PRelu et DepthToSpace fondus",
           "[vk_backend][conv][m8]") {
   const kirari::lower::Graph graph = build(span_like(true));
@@ -357,9 +357,9 @@ TEST_CASE("Réseau : coopmat_m8 sur un SPAN en petit, PRelu et DepthToSpace fond
   CHECK(space);
 }
 
-// Le compte de l'hôte contre la déclaration du module, évaluée comme le pilote : coopmat_m8, et aussi la
-// variante coopmat en 16 × 16 × 16 (B partagée ou non, tuiles à halo), dont un écart de 32 octets a déjà
-// perdu l'appareil.
+// The host's count against the module's declaration, evaluated as the driver does: coopmat_m8, and also the
+// coopmat variant in 16 × 16 × 16 (B shared or not, halo tiles), of which a 32-byte difference has already
+// lost the device.
 TEST_CASE("Réseau : mémoire partagée des variantes coopmat égale à celle de leur module SPIR-V",
           "[vk_backend][conv][m8]") {
   for (const std::uint32_t subgroups : {1U, 2U, 4U, 8U}) {
@@ -370,7 +370,7 @@ TEST_CASE("Réseau : mémoire partagée des variantes coopmat égale à celle de
       check_halo_shared(subgroups, tm);
     }
   }
-  // En tuiles de 8 pixels, A et l'épilogue prennent deux fois moins de place.
+  // In tiles of 8 pixels, A and the epilogue take half as much space.
   CHECK(vk::net::detail::matrix_m8_shared_bytes(4, 2, 32, 0) <
         vk::net::detail::matrix_shared_bytes(4, 2, 32, 0));
 }
@@ -383,7 +383,7 @@ TEST_CASE("Autotuner et artefacts : un appareil à tuiles 8 × 16 × 16 remesure
   m8.matrix_units = false;
   m8.matrix_m8 = true;
   CHECK(vk::net::candidate_set(m8) == vk::net::candidate_set(plain) + "m8");
-  // Sans matrices d'aucune sorte, « q12 » : les tuiles de 12 quads (add_tiled_candidates).
+  // Without matrices of any kind, "q12": the tiles of 12 quads (add_tiled_candidates).
   CHECK(vk::net::candidate_set(vk::net::Target{}) == vk::net::candidate_set(plain) + "q12");
   vk::DeviceProfile profile;
   profile.key = "8086:e20b:Intel open-source Mesa driver:Mesa 25.2:0";
@@ -394,9 +394,9 @@ TEST_CASE("Autotuner et artefacts : un appareil à tuiles 8 × 16 × 16 remesure
   CHECK(vk::net::artifact_key(request, profile) != before);
 }
 
-// Sur un appareil qui annonce les tuiles 8 × 16 × 16 (Intel Xe2) : chaque réglage de la variante contre
-// l'interpréteur. Ailleurs, rien ne s'exécute : le noyau n'a jamais tourné sous lavapipe, qui n'a pas de
-// matrices coopératives.
+// On a device that advertises 8 × 16 × 16 tiles (Intel Xe2): each setting of the variant against the
+// interpreter. Elsewhere, nothing runs: the kernel has never run under lavapipe, which has no cooperative
+// matrices.
 TEST_CASE("Réseau : coopmat_m8 contre l'interpréteur sur l'appareil", "[vk_backend][net][conv][m8]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_m8) {

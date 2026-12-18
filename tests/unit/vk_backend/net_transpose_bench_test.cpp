@@ -1,9 +1,9 @@
-// Banc caché des ConvTranspose 4 × 4 de pas 2 (dernière couche d'un IFBlock de RIFE ou de DistilDRBA :
-// C → 52 canaux, puis PixelShuffle 2) sur une cible sans matrices coopératives : la collecte générique
-// (net_conv_transpose), la réécriture en une Conv par phase (lower/pass_transpose.cpp) et la Conv unique
-// 3 × 3 à 4 × 52 canaux (DepthToSpace fondu). Chaque Conv prend le meilleur candidat de l'autotuner, le
-// programme entier est chronométré par ses estampilles et sa sortie comparée à l'interpréteur. Sur
-// demande seulement : « kirari_vk_backend_tests "[.transposee_banc]" ».
+// Hidden bench of the 4 × 4 ConvTransposes with stride 2 (last layer of an IFBlock of RIFE or DistilDRBA: C →
+// 52 channels, then PixelShuffle 2) on a target without cooperative matrices: the generic gather
+// (net_conv_transpose), the rewrite as one Conv per phase (lower/pass_transpose.cpp) and the single 3 × 3
+// Conv with 4 × 52 channels (fused DepthToSpace). Each Conv takes the autotuner's best candidate, the whole
+// program is timed by its timestamps and its output compared with the interpreter. On request only:
+// "kirari_vk_backend_tests "[.transposee_banc]"".
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -37,12 +37,12 @@ namespace lw = kirari::lower;
 using lw::test::attr_ints;
 using lw::test::ModelBuilder;
 
-constexpr std::int64_t kOut = 52;  // 4 × 13 : flot, masque et canaux du bloc suivant
+constexpr std::int64_t kOut = 52;  // 4 × 13: flow, mask and channels of the next block
 constexpr std::uint32_t kWarmup = 3;
 constexpr std::uint32_t kTimedRuns = 9;
 
-// Conv 3 × 3 C → C et Relu (l'entrée de la transposée est une activation en Nhwc16, comme dans le bloc),
-// ConvTranspose 4 × 4 de pas 2, PixelShuffle 2.
+// 3 × 3 Conv C → C and Relu (the transposed conv's input is an activation in Nhwc16, as in the block), 4 × 4
+// ConvTranspose with stride 2, PixelShuffle 2.
 ModelBuilder ifblock_tail(std::int64_t c, std::int64_t h, std::int64_t w, bool half) {
   ModelBuilder m;
   const std::int32_t type = half ? lw::onnx::kFloat16 : lw::onnx::kFloat;
@@ -63,11 +63,11 @@ struct Way {
   lw::OptimizeOptions options;
 };
 
-// Le programme aux meilleurs choix de l'autotuner, sa sortie vérifiée, puis la médiane de la somme de ses
-// dispatchs ; le détail par nœud est écrit.
+// The program with the autotuner's best choices, its output checked, then the median of the sum of its
+// dispatches; the per-node detail is written.
 double timed(NetRig& rig, const DeviceProfile& profile, lw::Graph graph, const std::string& scope) {
-  // Full : sans table ni mode, l'autotuner rend le candidat par défaut sans rien mesurer (TuneMode::Tables).
-  // 24 passes d'échauffement, comme TunerOptions : moins laissait la carte mesurer à basse fréquence.
+  // Full: without a table or mode, the autotuner returns the default candidate without measuring anything
+  // (TuneMode::Tables). 24 warm-up passes, like TunerOptions: fewer let the card measure at low frequency.
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
                        {.warmup = 24, .passes = 5, .repeats = 1, .mode = net::TuneMode::Full}, {});
   std::vector<net::KernelChoice> choices;
@@ -118,7 +118,7 @@ TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.trans
       {"phases", {.transpose_conv_channels = 256, .transpose_phases = true}},
       {"conv unique", {.transpose_conv_channels = 1024}},
   };
-  // Le dernier en float : les blocs de RIFE gardés en FP32 (net/build.cpp), où Winograd ne s'offre pas.
+  // The last one in float: RIFE's blocks kept in FP32 (net/build.cpp), where Winograd is not offered.
   struct Shape {
     std::int64_t c, h, w;
     bool half = true;
@@ -140,9 +140,9 @@ TEST_CASE("Banc : ConvTranspose d'IFBlock sans matrices coopératives", "[.trans
   }
 }
 
-// Chaque candidat (direct, Winograd, en float et en fp16 empaqueté) d'une 3 × 3 C → C après une 1 × 1, des
-// grandes grilles de SPAN et TemporalFix aux petites de RIFE, puis de la Conv unique d'une transposée C → 4 ×
-// 52 : médianes de l'autotuner, nœud seul (la règle déduite sans matrices, tune/deduced.cpp).
+// Each candidate (direct, Winograd, in float and in packed fp16) of a C → C 3 × 3 after a 1 × 1, from the
+// large grids of SPAN and TemporalFix to the small ones of RIFE, then of the single Conv of a transposed conv
+// C → 4 × 52: the autotuner's medians, node alone (the deduced rule without matrices, tune/deduced.cpp).
 TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_tuiles_banc]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -172,7 +172,7 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_t
     add_weight(m, "w0", {s.c, 3, 1, 1}, true, 91);
     add_weight(m, "w1", {s.c, s.c, 3, 3}, true, 92, 0.05F);
     add_weight(m, "w2", {3, s.c, 1, 1}, true, 93);
-    // Une 1 × 1 derrière : la 3 × 3 écrit une activation interne en Nhwc16, comme dans un réseau.
+    // A 1 × 1 behind: the 3 × 3 writes an internal activation in Nhwc16, as in a network.
     m.node("Conv", {"x", "w0"}, {"c0"});
     m.node("Conv", {"c0", "w1"}, {"c1"}, {attr_ints("pads", {1, 1, 1, 1})}).node("Relu", {"c1"}, {"r1"});
     m.node("Conv", {"r1", "w2"}, {"y"});
@@ -182,7 +182,7 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_t
     (void)require_value(lw::optimize(graph));
     bench(graph, 1, std::format("3 × 3 {} → {}, {} × {}", s.c, s.c, s.h, s.w));
   }
-  // Les 1 × 1 de SPAN : la Conv de fin de bloc sur la concaténation (256 → 64) et une porte (64 → 64).
+  // SPAN's 1 × 1: the end-of-block Conv on the concatenation (256 → 64) and a gate (64 → 64).
   struct Pointwise {
     std::int64_t cin, cout, h, w;
   };
@@ -211,13 +211,12 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sans matrices coopératives", "[.wino_t
 
 namespace kirari::gpu::vk::test {
 
-// Chaque candidat d'une 3 × 3 C → C sur matrices coopératives, des petites grilles de DistilDRBA (17 × 30,
-// 192 canaux, dans son bloc le plus grossier) aux grandes de SPAN, avec les corps des blocs de RIFE 4.25 en
-// 1080p (192 et 128 canaux en 60 × 34, 96 en 120 × 68, 64 en 240 × 136, 32 en 480 × 272) : médianes de
-// l'autotuner, nœud seul, recettes par défaut du lecteur (jumeaux aux poids par tuiles compris). « lecteur »
-// marque ce que le lecteur prend sans table ni cache (choix déduit, puis l'essai de l'abaissement) sous la
-// porte stricte vérifiée (RIFE, DistilDRBA, TemporalFix : sommes en float, sans cN_wino d'abord), « span »
-// hors d'elle.
+// Each candidate of a C → C 3 × 3 on cooperative matrices, from the small grids of DistilDRBA (17 × 30, 192
+// channels, in its coarsest block) to the large ones of SPAN, with the bodies of RIFE 4.25's blocks at 1080p
+// (192 and 128 channels at 60 × 34, 96 at 120 × 68, 64 at 240 × 136, 32 at 480 × 272): the autotuner's
+// medians, node alone, the player's default recipes (twins with weights by tiles included). "lecteur" marks
+// what the player takes without a table or cache (deduced choice, then the lowering trial) under the checked
+// strict gate (RIFE, DistilDRBA, TemporalFix: float sums, without cN_wino first), "span" outside it.
 TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat_grilles_banc]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -228,7 +227,7 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat
   rig.target = profile.target;
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {},
                        {.warmup = 24, .passes = 7, .repeats = 1}, {});
-  // Comme Autotuner::default_choice, la vérification supposée réussie.
+  // Like Autotuner::default_choice, the check assumed to pass.
   const auto played = [&](std::span<const net::KernelChoice> all, std::uint64_t pixels, std::uint32_t c,
                           bool strict) {
     std::vector<net::KernelChoice> kept;
@@ -261,7 +260,8 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat
     const auto channels = static_cast<std::uint32_t>(s.c);
     const net::KernelChoice strict = played(all, pixels, channels, true);
     const net::KernelChoice loose = played(all, pixels, channels, false);
-    // L'écart au noyau direct, rapporté à sa plus grande sortie : un temps ne vaut que pour une sortie juste.
+    // The difference to the direct kernel, relative to its largest output: a time is only worth something for
+    // a correct output.
     const auto direct = std::ranges::find(all, std::string("direct"), &net::KernelChoice::variant);
     REQUIRE(direct != all.end());
     const std::vector<float> truth = require_value(tuner.measure(graph, 1, *direct)).output;
@@ -285,8 +285,8 @@ TEST_CASE("Banc : candidats d'une 3 × 3 sur matrices coopératives", "[.coopmat
 
 namespace kirari::gpu::vk::test {
 
-// Chaque candidat des têtes de bloc de DistilDRBA en 1080p : une 3 × 3 de pas 2 qui lit l'entrée du graphe
-// (NCHW, écrite par les colles) : 109 → 48 en 272 × 480 (bloc 2), 109 → 64 en 136 × 240 (bloc 1).
+// Each candidate of DistilDRBA's block heads at 1080p: a 3 × 3 with stride 2 that reads the graph's input
+// (NCHW, written by the glues): 109 → 48 at 272 × 480 (block 2), 109 → 64 at 136 × 240 (block 1).
 TEST_CASE("Banc : têtes de bloc de DistilDRBA", "[.drba_tetes_banc]") {
   NetRig rig = make_net_rig();
   require_f16(rig);

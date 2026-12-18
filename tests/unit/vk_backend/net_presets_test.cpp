@@ -1,6 +1,6 @@
-// Tables pré-réglées de l'autotuner Vulkan (tune/presets.h) : choix des tables (famille, voisine, version
-// périmée), ordre de recherche (cache, famille, voisine, défaut), liste courte d'une carte inconnue, et
-// aucune mesure dans le mode par défaut, comptée par Autotuner::timings().
+// Preset tables of the Vulkan autotuner (tune/presets.h): choice of the tables (family, neighbour, stale
+// version), search order (cache, family, neighbour, default), short list of an unknown card, and no
+// measurement in the default mode, counted by Autotuner::timings().
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -35,7 +35,7 @@ using namespace kirari::gpu::vk::test;
 
 namespace {
 
-// Une table d'une seule signature dont les rangs sont des choix : les textes que la table voit vivent ici.
+// A table with a single signature whose ranks are choices: the texts that the table sees live here.
 struct OneLayerTable {
   std::vector<net::KernelChoice> choices;
   std::vector<std::string> tunings;
@@ -60,7 +60,7 @@ struct OneLayerTable {
   OneLayerTable& operator=(const OneLayerTable&) = delete;
 };
 
-// Une Conv 3 × 3 de 8 à 16 canaux : plusieurs variantes, même sous lavapipe.
+// A 3 × 3 Conv from 8 to 16 channels: several variants, even under lavapipe.
 kirari::lower::Graph conv_graph(std::int64_t channels = 8, std::int64_t side = 16) {
   kirari::lower::test::ModelBuilder m;
   m.input("x", {1, channels, side, side});
@@ -90,21 +90,21 @@ TEST_CASE("Tables pré-réglées : famille, voisine et tables périmées", "[vk_
       net::select_presets(tables, GpuFamily::NvidiaAda, DriverKind::NvidiaProprietary, "c13", 18);
   CHECK(ada.own == &tables[0]);
   CHECK(ada.neighbour == nullptr);
-  REQUIRE(ada.ignored.size() == 1);  // celle de c12
+  REQUIRE(ada.ignored.size() == 1);  // that of c12
   CHECK(ada.ignored[0].find("c12") != std::string::npos);
-  // Ampere et Blackwell prennent Ada ; aucune table à eux.
+  // Ampere and Blackwell take Ada; no table of their own.
   for (const GpuFamily family : {GpuFamily::NvidiaAmpere, GpuFamily::NvidiaBlackwell}) {
     const auto near = net::select_presets(tables, family, DriverKind::NvidiaProprietary, "c13", 18);
     CHECK(near.own == nullptr);
     CHECK(near.neighbour == &tables[0]);
   }
-  // Une table d'un autre abaissement est ignorée, et dite.
+  // A table of another lowering is ignored, and reported.
   const auto turing =
       net::select_presets(tables, GpuFamily::NvidiaTuring, DriverKind::NvidiaProprietary, "c13", 18);
   CHECK(turing.own == nullptr);
   CHECK(turing.neighbour == nullptr);
   CHECK(turing.ignored.size() == 1);
-  // RDNA 3 prend RDNA 2, au pilote de la table.
+  // RDNA 3 takes RDNA 2, with the table's driver.
   CHECK(net::select_presets(tables, GpuFamily::AmdRdna3, DriverKind::Radv, "c13", 18).neighbour ==
         &tables[3]);
   CHECK(net::select_presets(tables, GpuFamily::AmdRdna3, DriverKind::AmdProprietary, "c13", 18).neighbour ==
@@ -122,7 +122,7 @@ TEST_CASE("Tables pré-réglées : rangs d'une signature parmi les candidats", "
   const std::vector<net::KernelChoice> candidates{{.variant = "direct", .tuning = {}},
                                                   {.variant = "coopmat", .tuning = {64, 2}},
                                                   {.variant = "pix", .tuning = {4}}};
-  // L'absent des candidats et les réglages illisibles sont ignorés ; l'ordre de la table est gardé.
+  // The one absent from the candidates and the unreadable settings are ignored; the table's order is kept.
   const auto ranks = net::ranked_choices(table, 7, candidates);
   REQUIRE(ranks.size() == 1);
   CHECK(ranks[0] == candidates[1]);
@@ -130,7 +130,7 @@ TEST_CASE("Tables pré-réglées : rangs d'une signature parmi les candidats", "
 }
 
 TEST_CASE("Tables pré-réglées : une voisine sans matrices ne les retire pas", "[vk_backend][autotune]") {
-  // Une Radeon 860M (RDNA 3.5, matrices permises et en tête) qui n'a que la table d'une RX 6500 (RDNA 2).
+  // A Radeon 860M (RDNA 3.5, matrices allowed and first) that only has the table of an RX 6500 (RDNA 2).
   const std::vector<net::KernelChoice> matrices{{.variant = "coopmat", .tuning = {1, 8}},
                                                 {.variant = "coopmat", .tuning = {2, 4}},
                                                 {.variant = "direct", .tuning = {4, 64}},
@@ -140,12 +140,12 @@ TEST_CASE("Tables pré-réglées : une voisine sans matrices ne les retire pas",
   CHECK(net::drops_matrices(rdna2, matrices));
   CHECK(net::short_list(rdna2, matrices) ==
         std::vector<net::KernelChoice>{matrices[2], matrices[4], matrices[3], matrices[0]});
-  // Une voisine qui en porte (Ada pour une Ampere) : ses rangs seuls, avec le noyau direct.
+  // A neighbour that carries some (Ada for an Ampere): its ranks alone, with the direct kernel.
   const std::vector<net::KernelChoice> ada{matrices[1], matrices[4]};
   CHECK_FALSE(net::drops_matrices(ada, matrices));
   CHECK(net::short_list(ada, matrices) ==
         std::vector<net::KernelChoice>{matrices[2], matrices[1], matrices[4]});
-  // Une carte sans matrices (la RX 6500 elle-même) : rien n'est ajouté.
+  // A card without matrices (the RX 6500 itself): nothing is added.
   const std::vector<net::KernelChoice> plain(matrices.begin() + 2, matrices.end());
   CHECK_FALSE(net::drops_matrices(rdna2, plain));
   CHECK(net::short_list(rdna2, plain).size() == 3);
@@ -168,18 +168,18 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
   const std::string cset = net::candidate_set(profile.target);
   const net::TunerOptions tables_only{.mode = net::TuneMode::Tables};
 
-  // Sans table : le choix déduit de la famille, sans rien chronométrer.
+  // Without a table: the family's deduced choice, without timing anything.
   {
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, tables_only, {});
     const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
     const net::KernelChoice& deduced = net::deduced_choice(profile.target, options);
-    // Un choix déduit discordant cède au noyau direct ; lavapipe calcule juste, il reste.
+    // A mismatching deduced choice gives way to the direct kernel; lavapipe computes correctly, it stays.
     CHECK(chosen == deduced);
     CHECK(tuner.defaulted() == 1);
     CHECK(tuner.timings() == 0);
     CHECK(tuner.measured() == 0);
   }
-  // « Vérifier les noyaux » décoché : rien ne se compare, et seules les sommes en float restent.
+  // "Check kernels" unchecked: nothing is compared, and only float sums remain.
   {
     const net::TunerOptions unchecked{.verify = false, .mode = net::TuneMode::Tables};
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, unchecked, {});
@@ -188,7 +188,7 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
     CHECK(tuner.rejected() == 0);
     CHECK(tuner.timings() == 0);
   }
-  // La table de la famille : son premier rang, vérifié, sans mesure.
+  // The family's table: its first rank, checked, without measurement.
   const OneLayerTable own(profile.family, signature, {floats[0], floats[1]}, cset);
   {
     net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, tables_only,
@@ -198,7 +198,7 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
     CHECK(tuner.reverified() == 1);
     CHECK(tuner.timings() == 0);
   }
-  // Le cache de l'utilisateur passe avant la table.
+  // The user cache goes before the table.
   const std::filesystem::path file =
       kirari::test::scratch_root() /
       std::format("kirari-presets-{}.tsv", std::chrono::steady_clock::now().time_since_epoch().count());
@@ -216,7 +216,7 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
     CHECK(tuner.timings() == 0);
   }
   std::filesystem::remove(file);
-  // La famille avant la voisine : une Ampere qui a sa table ne lit pas celle d'Ada.
+  // The family before the neighbour: an Ampere that has its table does not read Ada's.
   DeviceProfile ampere = profile;
   ampere.family = GpuFamily::NvidiaAmpere;
   const OneLayerTable ampere_own(GpuFamily::NvidiaAmpere, signature, {floats[1]}, cset);
@@ -230,9 +230,9 @@ TEST_CASE("Autotuner : ordre de recherche sans mesure", "[vk_backend][autotune]"
   }
 }
 
-// Une Conv en profondeur n'a que ses réglages, sans noyau direct à qui comparer : le rang de la table se
-// prend tel quel, comme le choix déduit, au lieu d'être refusé (sortie « discordante ») au profit du premier
-// réglage.
+// A depthwise Conv only has its settings, without a direct kernel to compare with: the table's rank is taken
+// as is, like the deduced choice, instead of being refused ("mismatching" output) in favour of the first
+// setting.
 TEST_CASE("Autotuner : table d'une Conv en profondeur, sans noyau direct", "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
@@ -277,8 +277,8 @@ TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_bac
   const std::uint64_t signature = net::layer_signature(graph, 0);
   const std::string cset = net::candidate_set(profile.target);
 
-  // Une table d'un autre abaissement ou d'une autre version des candidats : ignorée, dite au journal, et le
-  // candidat par défaut sert.
+  // A table of another lowering or another candidates version: ignored, reported in the log, and the default
+  // candidate serves.
   for (const auto& [candidates, lowering] :
        {std::pair{cset, net::kLoweringVersion - 1}, std::pair{cset + "x", net::kLoweringVersion}}) {
     const OneLayerTable stale(profile.family, signature, {*chosen}, candidates, lowering);
@@ -291,8 +291,8 @@ TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_bac
     CHECK(tuner.decisions()[0].find("ignorée") != std::string::npos);
   }
 
-  // Une Ampere sans table prend celle d'Ada, sans mesure ; les rangs à précision réduite d'une voisine sont
-  // passés.
+  // An Ampere without a table takes Ada's, without measurement; a neighbour's reduced precision ranks are
+  // skipped.
   DeviceProfile ampere = profile;
   ampere.family = GpuFamily::NvidiaAmpere;
   std::vector<net::KernelChoice> ranks;
@@ -306,7 +306,7 @@ TEST_CASE("Autotuner : table périmée ignorée, repli sur la voisine", "[vk_bac
   CHECK(tuner.from_neighbour() == 1);
   CHECK(tuner.timings() == 0);
   CHECK(tuner.measured() == 0);
-  // Turing n'a pas de voisine : le défaut.
+  // Turing has no neighbour: the default.
   DeviceProfile turing = profile;
   turing.family = GpuFamily::NvidiaTuring;
   net::Autotuner alone(*rig.context, *rig.memory, *rig.pipelines, turing, {},
@@ -340,15 +340,15 @@ TEST_CASE("Autotuner : liste courte d'une carte sans table", "[vk_backend][autot
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, file, shortlist,
                        std::span(&ada.table, 1));
   const net::KernelChoice chosen = require_value(tuner.choose(graph, 0, options, "test"));
-  // Les rangs de la voisine et le noyau direct, référence des sorties (et le premier candidat matriciel si la
-  // carte en a) : sondés puis mesurés, rien d'autre.
+  // The neighbour's ranks and the direct kernel, reference of the outputs (and the first matrix candidate if
+  // the card has some): probed then measured, nothing else.
   const std::vector<net::KernelChoice> listed_choices = net::short_list(top, options);
   CHECK(std::ranges::contains(listed_choices, chosen));
   CHECK(tuner.measured() == 1);
   CHECK(tuner.from_neighbour() == 0);
   const std::size_t listed = listed_choices.size();
   CHECK(tuner.timings() >= listed);
-  CHECK(tuner.timings() <= 3 * listed);  // sondage, mesure, reprise d'une mesure bruitée
+  CHECK(tuner.timings() <= 3 * listed);  // probe, measurement, retry of a noisy measurement
   if (options.size() > listed) {
     net::TunerOptions full = quick;
     full.mode = net::TuneMode::Full;
@@ -357,7 +357,8 @@ TEST_CASE("Autotuner : liste courte d'une carte sans table", "[vk_backend][autot
     (void)require_value(everything.choose(graph, 0, options, "test"));
     CHECK(everything.timings() >= options.size());
   }
-  // La mesure va au cache avec son abaissement et ses rangs, que tools/vk/presets_from_cache.py relit.
+  // The measurement goes to the cache with its lowering and its ranks, which tools/vk/presets_from_cache.py
+  // reads.
   require_ok(tuner.save());
   std::ifstream in(file);
   std::string line;
@@ -383,8 +384,8 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   const KernelChoice wino_packed{.variant = "winograd_f16p", .tuning = {1, 64}};
   const KernelChoice matrix{.variant = "coopmat", .tuning = {2, 4}};
   net::Target plain;
-  // Sans matrices, sur une petite grille (ou pixels inconnus) : Winograd en fp16 empaqueté d'abord, puis en
-  // float, puis le direct empaqueté à un pixel.
+  // Without matrices, on a small grid (or unknown pixels): Winograd in packed fp16 first, then in float, then
+  // the packed direct kernel with one pixel.
   const std::array all{direct, packed, packed_two, packed_four, wino, wino_packed};
   CHECK(net::deduced_choice(plain, all) == wino_packed);
   CHECK(net::deduced_choice(plain, all, 68 * 120) == wino_packed);
@@ -392,8 +393,8 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(plain, floats) == wino);
   const std::array no_wino{direct, packed, packed_two};
   CHECK(net::deduced_choice(plain, no_wino) == packed);
-  // Moyenne grille, ou grande à moins de 64 canaux : le direct empaqueté à un pixel ; grande à 64 canaux et
-  // plus : à quatre.
+  // Medium grid, or large with fewer than 64 channels: the packed direct kernel with one pixel; large with 64
+  // channels and more: with four.
   CHECK(net::deduced_choice(plain, all, 136 * 240, 64) == packed);
   CHECK(net::deduced_choice(plain, all, 540 * 960, 32) == packed);
   CHECK(net::deduced_choice(plain, all, 540 * 960, 64) == packed_four);
@@ -403,13 +404,13 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(plain, one_pixel) == packed);
   const std::array only_direct{direct};
   CHECK(net::deduced_choice(plain, only_direct) == direct);
-  // Unités matricielles en tête (Target::matrix_first) : le premier candidat matriciel reste.
+  // Matrix units first (Target::matrix_first): the first matrix candidate stays.
   net::Target matrices;
   matrices.matrix_first = true;
   const std::array with_matrix{matrix, direct, packed_two};
   CHECK(net::deduced_choice(matrices, with_matrix) == matrix);
-  // Sommes en float sur une grande grille : le direct à quatre pixels, à deux sur Intel Gen12
-  // (Target::direct_two_pixels), où quatre débordent.
+  // Float sums on a large grid: the direct kernel with four pixels, two on Intel Gen12
+  // (Target::direct_two_pixels), where four spill.
   const KernelChoice direct_two{.variant = "direct", .tuning = {2, 64, 2}};
   const KernelChoice direct_four{.variant = "direct", .tuning = {2, 64, 4}};
   const std::array float_pixels{direct, direct_two, direct_four};
@@ -417,9 +418,9 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   net::Target gen12 = plain;
   gen12.direct_two_pixels = true;
   CHECK(net::deduced_choice(gen12, float_pixels, 540 * 960, 16) == direct_two);
-  // Une 1 × 1 de 32 canaux et plus : la conv par tuiles, ses canaux transmis à part (pointwise_channels),
-  // comme TemporalFix (48 → 48 en 6 × 135 × 240, 64 → 64 en 6 × 34 × 60) ; sans eux, ou à moins de 32, le
-  // direct à huit quads. Les matrices en tête restent devant.
+  // A 1 × 1 with 32 channels and more: the tiled conv, its channels passed separately (pointwise_channels),
+  // like TemporalFix (48 → 48 at 6 × 135 × 240, 64 → 64 at 6 × 34 × 60); without them, or under 32, the
+  // direct kernel with eight quads. Matrices first stay in front.
   const KernelChoice eight{.variant = "direct_f16p", .tuning = {8, 64}};
   const KernelChoice tiled_wide{.variant = "tiled", .tuning = {16, 128, 2, 0, 1}};
   const KernelChoice tiled_mid{.variant = "tiled", .tuning = {8, 128, 1, 0, 1}};
@@ -428,8 +429,8 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(plain, pointwise, 6 * 135 * 240, 0, 48, 48) == tiled_wide);
   CHECK(net::deduced_choice(plain, pointwise, 6 * 34 * 60, 0, 64, 64) == tiled_mid);
   CHECK(net::deduced_choice(plain, pointwise, 6 * 135 * 240, 0, 48, 16) == eight);
-  // Grille moyenne : les tuiles dès 32 canaux (bloc 2 de DistilDRBA, 48 → 96 en 120 × 68) ; petite grille
-  // (32 × 32 pixels au plus) : 64 canaux et les tranches de K.
+  // Medium grid: the tiles from 32 channels on (block 2 of DistilDRBA, 48 → 96 at 120 × 68); small grid (32 ×
+  // 32 pixels at most): 64 channels and the K slices.
   const KernelChoice tiled_split{.variant = "tiled", .tuning = {4, 64, 1, 0, 8}};
   const std::array mid_grid{direct, packed, wino_packed, tiled_mid, tiled_split};
   CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 48, 96) == tiled_mid);
@@ -437,8 +438,8 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(plain, mid_grid, 30 * 30, 48, 96) == wino_packed);
   CHECK(net::deduced_choice(plain, mid_grid, 30 * 30, 64, 64) == tiled_split);
   CHECK(net::deduced_choice(plain, mid_grid, 120 * 68, 16, 96) == wino_packed);
-  // Sous un quad de sorties (confiance de TemporalFix, 32 → 1 en 6 × 960 × 540) : ni tuiles ni quatre pixels,
-  // le direct à un pixel ; sorties inconnues, ou un quad et plus : les tuiles.
+  // Under one quad of outputs (TemporalFix's confidence, 32 → 1 at 6 × 960 × 540): neither tiles nor four
+  // pixels, the direct kernel with one pixel; unknown outputs, or one quad and more: the tiles.
   const KernelChoice one_quad{.variant = "direct", .tuning = {1, 64}};
   const KernelChoice one_quad_four{.variant = "direct", .tuning = {1, 64, 4}};
   const KernelChoice tiled_large{.variant = "tiled", .tuning = {8, 128, 2, 0, 1}};
@@ -450,8 +451,8 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(plain, confidence_no_tiles, 6 * 960 * 540, 32, 0) == one_quad_four);
   const std::array matrix_pointwise{matrix, direct, tiled_wide};
   CHECK(net::deduced_choice(matrices, matrix_pointwise, 6 * 135 * 240, 0, 48, 48) == matrix);
-  // Grande grille à matrices : les tuiles à halo en sommes float16, sauf sur RDNA 3
-  // (Target::matrix_f16_sums_wide), où ACO déverse leurs registres : la même tuile en sommes float.
+  // Large grid with matrices: the halo tiles in float16 sums, except on RDNA 3
+  // (Target::matrix_f16_sums_wide), where ACO spills their registers: the same tile in float sums.
   const KernelChoice halo16{.variant = "coopmat_acc16", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}};
   const KernelChoice halo32{.variant = "coopmat", .tuning = {4, 8, 0, 0, 1, 0, 1, 1}};
   const KernelChoice halo_direct{.variant = "coopmat", .tuning = {1, 4, 0, 1, 1, 0, 1, 1}};
@@ -464,9 +465,9 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(rdna3, big, 540 * 960, 64, 64) == halo32);
   const std::array no_halo32{direct, halo16, halo_direct};
   CHECK(net::deduced_choice(rdna3, no_halo32, 540 * 960, 64, 64) == halo16);
-  // De 2^14 à 2^18 pixels, 16 canaux au moins, les tuiles à halo 2 × 4 en sommes float (halo_tile) devant les
-  // autres règles : RIFE 4.25 en 1080p, bloc 3 (64 canaux en 136 × 240) et bloc 4 (32 en 272 × 480). Sous
-  // 2^14 pixels (bloc 2, 96 en 68 × 120), la règle des petites grilles.
+  // From 2^14 to 2^18 pixels, 16 channels at least, the 2 × 4 halo tiles in float sums (halo_tile) ahead of
+  // the other rules: RIFE 4.25 at 1080p, block 3 (64 channels at 136 × 240) and block 4 (32 at 272 × 480).
+  // Under 2^14 pixels (block 2, 96 at 68 × 120), the small grid rule.
   const KernelChoice tile{.variant = "coopmat", .tuning = {2, 4, 0, 0, 1, 0, 1, 1}};
   const KernelChoice small_split{.variant = "coopmat", .tuning = {2, 2, 0, 0, 0, 2}};
   const std::array tiles{direct, small_split, halo16, halo32, halo_direct, tile};
@@ -474,13 +475,13 @@ TEST_CASE("Choix déduit : la règle de la famille sans mesure", "[vk_backend][a
   CHECK(net::deduced_choice(units, tiles, 272 * 480, 32, 32) == tile);
   CHECK(net::deduced_choice(rdna3, tiles, 272 * 480, 64, 64) == tile);
   CHECK(net::deduced_choice(units, tiles, 68 * 120, 96, 96) == small_split);
-  // Au-delà de 2^18 pixels (TemporalFix, lots de 6 en 272 × 480), la règle des grandes grilles.
+  // Beyond 2^18 pixels (TemporalFix, batches of 6 at 272 × 480), the large grid rule.
   CHECK(net::deduced_choice(units, tiles, 6 * 272 * 480, 32, 32) == halo16);
   CHECK(net::deduced_choice(rdna3, tiles, 540 * 960, 64, 64) == halo32);
   CHECK(net::deduced_choice(units, tiles, 272 * 480, 8, 8) != tile);
-  // Pas 2 (têtes des blocs de RIFE et de DistilDRBA) : sous 2^14 pixels et dès 48 canaux d'entrée, les tuiles
-  // à halo d'une tuile de M sur quatre sous-groupes, canaux découpés quand ils le sont, sinon entières ;
-  // aucune règle de pas 1. Ailleurs, la règle des petites grilles, ou rien de matriciel, comme avant.
+  // Stride 2 (block heads of RIFE and DistilDRBA): under 2^14 pixels and from 48 input channels on, the halo
+  // tiles of one M tile on four subgroups, channels split when they are, otherwise whole; no stride-1 rule.
+  // Elsewhere, the small grid rule, or nothing matrix-based, as before.
   const KernelChoice strided_split{.variant = "coopmat", .tuning = {1, 4, 0, 0, 1, 2}};
   const KernelChoice strided_whole{.variant = "coopmat", .tuning = {1, 4, 0, 0, 1}};
   const std::array strided{direct, small_split, halo16, tile, strided_whole, strided_split};
@@ -503,7 +504,7 @@ TEST_CASE("Autotuner : sans matrices ni table, une 1 × 1 prend la conv par tuil
   require_f16(rig);
   DeviceProfile profile = profile_device(*rig.context);
   profile.target.matrix_units = profile.target.matrix_first = false;
-  // 3 × 3 de 8 à 64 (entrée en Nchw), puis 1 × 1 de 64 à 64 sur Nhwc16, en 40 × 40.
+  // 3 × 3 from 8 to 64 (input in Nchw), then 1 × 1 from 64 to 64 on Nhwc16, at 40 × 40.
   kirari::lower::test::ModelBuilder m;
   m.input("x", {1, 8, 40, 40}, kirari::lower::onnx::kFloat16);
   add_weight(m, "w1", {64, 8, 3, 3}, true, 111, 0.1F);
@@ -524,7 +525,7 @@ TEST_CASE("Autotuner : sans matrices ni table, une 1 × 1 prend la conv par tuil
   REQUIRE(std::ranges::contains(options, tiled));
   const net::TunerOptions tables_only{.mode = net::TuneMode::Tables};
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, tables_only, {});
-  // Vérifiée contre le noyau direct : lavapipe calcule juste, elle reste.
+  // Checked against the direct kernel: lavapipe computes correctly, it stays.
   CHECK(require_value(tuner.choose(graph, node, options, "test")) == tiled);
   CHECK(tuner.defaulted() == 1);
   CHECK(tuner.timings() == 0);
@@ -534,10 +535,10 @@ TEST_CASE("Autotuner : noyaux non vérifiés, pas de sommes float16 sous la port
           "[vk_backend][autotune]") {
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);
-  // Une carte à matrices hors RDNA 3 : sur une grande grille, le choix déduit prend les tuiles à halo en
-  // sommes float16 (tune/deduced.h). Case décochée, sous la porte stricte, aucune porte ne les rendrait à
-  // leur tuile en float : elles ne sont plus candidates. Sous la porte réduite (SPAN), elles restent. Rien ne
-  // se compile ni ne se mesure ici.
+  // A card with matrices other than RDNA 3: on a large grid, the deduced choice takes the halo tiles in
+  // float16 sums (tune/deduced.h). Box unchecked, under the strict gate, no gate would send them back to
+  // their float tile: they are no longer candidates. Under the reduced gate (SPAN), they stay. Nothing is
+  // compiled or measured here.
   profile.target.matrix_units = true;
   profile.target.matrix_f16_sums_wide = false;
   const kirari::lower::Graph graph = conv_graph(16, 272);
@@ -565,8 +566,8 @@ TEST_CASE("Autotuner : les tuiles à halo de pas 2 passent devant la table, pas 
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);
   profile.target.matrix_units = true;
-  // 64 → 16, 3 × 3 de pas 2, de 128 × 128 à 64 × 64 (2^12 pixels). Noyaux non vérifiés : rien ne se compile
-  // ni ne se mesure ici.
+  // 64 → 16, 3 × 3 with stride 2, from 128 × 128 to 64 × 64 (2^12 pixels). Kernels unchecked: nothing is
+  // compiled or measured here.
   kirari::lower::test::ModelBuilder m;
   m.input("x", {1, 64, 128, 128});
   m.weight("w", {16, 64, 3, 3}, std::vector<float>(static_cast<std::size_t>(16 * 64 * 9), 0.02F));
@@ -590,8 +591,8 @@ TEST_CASE("Autotuner : les tuiles à halo de pas 2 passent devant la table, pas 
     CHECK(require_value(tuner.choose(graph, 0, options, "test")) == halo);
     CHECK(tuner.from_table() == 0);
   }
-  // Sans tuile à halo de pas 2 parmi les candidats, la table, même sous la porte stricte (halo_tile ne lit
-  // pas le pas 2).
+  // Without a stride-2 halo tile among the candidates, the table, even under the strict gate (halo_tile does
+  // not read stride 2).
   const std::vector<net::KernelChoice> no_halo{options[0], shared, tile};
   const net::TunerOptions strict{.strict = true, .verify = false, .mode = net::TuneMode::Tables};
   net::Autotuner tuner(*rig.context, *rig.memory, *rig.pipelines, profile, {}, strict,
@@ -605,7 +606,7 @@ TEST_CASE("Autotuner : sous la porte stricte, les tuiles à halo 2 × 4 passent 
   NetRig rig = make_net_rig();
   DeviceProfile profile = profile_device(*rig.context);
   profile.target.matrix_units = true;
-  // 16 → 16 en 128 × 128 (2^14 pixels). Noyaux non vérifiés : rien ne se compile ni ne se mesure ici.
+  // 16 → 16 at 128 × 128 (2^14 pixels). Kernels unchecked: nothing is compiled or measured here.
   const kirari::lower::Graph graph = conv_graph(16, 128);
   const net::KernelChoice tile{.variant = "coopmat", .tuning = {2, 4, 0, 0, 1, 0, 1, 1}};
   const net::KernelChoice shared{.variant = "coopmat", .tuning = {2, 2, 1}};

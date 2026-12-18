@@ -1,7 +1,7 @@
-// Mémoire de l'hôte pendant l'autotuner entier (TuneMode::Full, --vk-autotune) : les pipelines de chaque
-// variante chronométrée sont rendus après sa couche, sans passer par le cache du backend. Gardés, ils
-// faisaient monter la mémoire vive d'environ 6 Mo par pipeline sous lavapipe (SPAN b8f64 : 1 Gio pour
-// 174 pipelines), et la chaîne entière au-delà de 35 Gio sur une RTX 4070 Ti.
+// Host memory during the full autotuner (TuneMode::Full, --vk-autotune): the pipelines of each timed variant
+// are returned after its layer, without going through the backend's cache. Kept, they made RAM grow by about
+// 6 MB per pipeline under lavapipe (SPAN b8f64: 1 GiB for 174 pipelines), and the whole chain beyond 35 GiB
+// on an RTX 4070 Ti.
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -37,8 +37,8 @@ namespace {
 #define KIRARI_TEST_SANITIZED 1
 #endif
 
-// La mémoire vive du processus (VmRSS), en octets ; rien hors Linux, ni sous TSan ou ASan, dont la mémoire
-// fantôme et la quarantaine font monter VmRSS sans rien garder (+57 Mo sous TSan, CI tsan-pr).
+// The process's RAM (VmRSS), in bytes; nothing outside Linux, nor under TSan or ASan, whose shadow memory and
+// quarantine make VmRSS grow without keeping anything (+57 MB under TSan, CI tsan-pr).
 std::optional<std::uint64_t> resident_bytes() {
 #if !defined(KIRARI_TEST_SANITIZED)
   std::ifstream in("/proc/self/status");
@@ -50,7 +50,7 @@ std::optional<std::uint64_t> resident_bytes() {
   return std::nullopt;
 }
 
-// Une suite de Conv 3 × 3 aux canaux tous différents : chaque couche a ses propres pipelines.
+// A sequence of 3 × 3 Convs with all-different channels: each layer has its own pipelines.
 kirari::lower::Graph conv_chain() {
   const std::vector<std::int64_t> channels{8, 16, 24, 32, 40, 28, 20, 12, 36, 44, 8};
   kirari::lower::test::ModelBuilder m;
@@ -90,8 +90,8 @@ TEST_CASE("Autotuner entier : pipelines d'essai rendus après chaque couche", "[
     (void)require_value(tuner.choose(graph, node, options, "memoire"));
     ++layers;
     probed += options.size();
-    // Rien ne reste des variantes chronométrées : ni pipeline d'essai, ni pipeline dans le cache du backend,
-    // que le moteur et le fichier des pipelines gardent.
+    // Nothing remains of the timed variants: neither trial pipeline, nor pipeline in the backend's cache,
+    // which the engine and the pipeline file keep.
     CHECK(tuner.trial_pipelines() == 0);
     CHECK(rig.pipelines->size() == 0);
     if (layers == 1) after_first = resident_bytes();
@@ -99,9 +99,8 @@ TEST_CASE("Autotuner entier : pipelines d'essai rendus après chaque couche", "[
   REQUIRE(layers >= 8);
   CHECK(tuner.measured() == layers);
   CHECK(tuner.timings() >= probed);
-  // La mémoire vive après la dernière couche reste à celle d'après la première, à une marge près (tas,
-  // blocs de l'allocateur) : les pipelines gardés y ajoutaient près de 1 Mo chacun sous lavapipe, même pour
-  // ces petites couches.
+  // The RAM after the last layer stays at its level after the first, within a margin (heap, allocator
+  // blocks): the kept pipelines added nearly 1 MB each under lavapipe, even for these small layers.
   const std::optional<std::uint64_t> after_last = resident_bytes();
   if (after_first && after_last) {
     INFO(std::format("{} couches, {} candidats : {} Mo après la première, {} Mo après la dernière", layers,

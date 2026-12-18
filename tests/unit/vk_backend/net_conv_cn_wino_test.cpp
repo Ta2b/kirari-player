@@ -1,8 +1,8 @@
-// Les variantes cN_wino (Winograd F(2,3) vertical des 3 × 3 de 16 à 64 canaux, net/conv_cn_wino.h) :
-// proposées seulement pour leurs Conv et là où les tuiles à sommes float16 existent ; mémoire partagée
-// comptée par l'hôte égale à celle du module SPIR-V de chaque largeur ; poids transformés qui redonnent la
-// Conv directe ; sur un appareil qui a ces tuiles, leurs sorties contre l'interpréteur (résiduel, porte de
-// SPAN, bords de l'image incomplets).
+// The cN_wino variants (vertical Winograd F(2,3) of the 3 × 3 from 16 to 64 channels, net/conv_cn_wino.h):
+// offered only for their Convs and where tiles with float16 sums exist; shared memory counted by the host
+// equal to that of the SPIR-V module of each width; transformed weights that give back the direct Conv; on a
+// device that has these tiles, their outputs against the interpreter (residual, SPAN's gate, incomplete image
+// borders).
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -46,8 +46,8 @@ kirari::lower::Graph build(const ModelBuilder& model) {
   return graph;
 }
 
-// Conv 3 × 3 16 → c + Relu, Conv 3 × 3 c → c + Relu, Conv 3 × 3 c → c + résiduel, puis la porte de SPAN
-// ((c3 + r1) × (sigmoïde(c3) − 0,5)) : les deux dernières lisent du Nhwc16.
+// 3 × 3 Conv 16 → c + Relu, 3 × 3 Conv c → c + Relu, 3 × 3 Conv c → c + residual, then SPAN's gate ((c3 + r1)
+// × (sigmoid(c3) − 0.5)): the last two read Nhwc16.
 ModelBuilder body_model(std::int64_t c, std::int64_t h, std::int64_t w) {
   ModelBuilder m;
   m.input("x", {1, 16, h, w}, kirari::lower::onnx::kFloat16);
@@ -66,9 +66,9 @@ ModelBuilder body_model(std::int64_t c, std::int64_t h, std::int64_t w) {
   return m;
 }
 
-// La fin de bloc de SPAN : c3 = Conv 3 × 3, puis (c3 + r2) × sigmoïde(Conv 1 × 1 (c3)), que l'optimiseur
-// range en une Conv 1 × 1 à porte ; une 3 × 3 relit la sortie de la porte (le plan mémoire ne doit pas la
-// ranger sur r2).
+// SPAN's end of block: c3 = 3 × 3 Conv, then (c3 + r2) × sigmoid(1 × 1 Conv (c3)), which the optimizer stores
+// as a 1 × 1 Conv with a gate; a 3 × 3 reads the gate's output again (the memory plan must not store it on
+// r2).
 ModelBuilder gate_model(std::int64_t h, std::int64_t w, std::int64_t c = 64) {
   ModelBuilder m;
   m.input("x", {1, 16, h, w}, kirari::lower::onnx::kFloat16);
@@ -105,7 +105,7 @@ vk::net::Target rtx_target() {
           .max_workgroup_invocations = 1024};
 }
 
-// Une variante Winograd de c canaux (64 : c64_wino, le nom d'avant la généralisation).
+// A Winograd variant of c channels (64: c64_wino, the name from before the generalization).
 auto is_wino_of(std::uint32_t c) {
   return [c](const vk::net::KernelChoice& k) { return k.variant == vk::net::detail::cn_wino_variant(c); };
 }
@@ -119,7 +119,7 @@ std::size_t wino_layers(const kirari::lower::Graph& graph, const vk::net::Target
   return count;
 }
 
-// La Conv 3 × 3 directe de w ([c][c][3][3]) en (y, x) sur une image c × h × w de bord nul, en double.
+// The direct 3 × 3 Conv of w ([c][c][3][3]) at (y, x) on a c × h × w image with a zero border, in double.
 double direct_conv(const std::vector<float>& w, const std::vector<float>& image, int c, int h, int wd, int o,
                    int y, int x) {
   double sum = 0.0;
@@ -139,7 +139,7 @@ double direct_conv(const std::vector<float>& w, const std::vector<float>& image,
 
 TEST_CASE("Réseau : c64_wino proposée pour les 3 × 3 de 64 canaux seulement", "[vk_backend][conv][wino64]") {
   const vk::net::Target target = rtx_target();
-  // La première Conv lit l'entrée du graphe (16 canaux) : seules les deux suivantes.
+  // The first Conv reads the graph's input (16 channels): only the next two.
   CHECK(wino_layers(build(body_model(64, 13, 37)), target) == 2);
   CHECK(wino_layers(build(body_model(48, 13, 37)), target) == 0);
   vk::net::Target f32_sums = target;
@@ -155,7 +155,7 @@ TEST_CASE("Réseau : cN_wino proposée à chaque largeur, de sa seule largeur", 
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
     INFO(c << " canaux");
     const kirari::lower::Graph graph = build(body_model(c, 13, 37));
-    // À 16 canaux, la première Conv (16 → 16) peut l'être aussi si son entrée arrive en Nhwc16.
+    // At 16 channels, the first Conv (16 → 16) can be one too if its input arrives in Nhwc16.
     CHECK(wino_layers(graph, target, c) >= 2);
     for (const std::uint32_t other : vk::net::detail::kWinoChannels)
       if (other != c) CHECK(wino_layers(graph, target, other) == 0);
@@ -167,12 +167,12 @@ TEST_CASE("Réseau : cN_wino proposée à chaque largeur, de sa seule largeur", 
       }
     }
   }
-  // Ni hors de la liste des largeurs, ni sans sommes float16.
+  // Neither outside the list of widths, nor without float16 sums.
   CHECK(wino_layers(build(body_model(80, 13, 37)), target, 80) == 0);
   vk::net::Target f32_sums = target;
   f32_sums.matrix_f16_acc = false;
   CHECK(wino_layers(build(body_model(48, 13, 37)), f32_sums, 48) == 0);
-  // Trois parts à 48 canaux, comme les trois warps du noyau CUDA.
+  // Three parts at 48 channels, like the three warps of the CUDA kernel.
   const kirari::lower::Graph c48 = build(body_model(48, 13, 37));
   bool three = false;
   for (std::size_t k = 0; k < c48.nodes.size(); ++k)
@@ -210,8 +210,8 @@ TEST_CASE("Réseau : mémoire partagée de c64_wino égale à celle de son modul
   }
 }
 
-// Les poids transformés, relus comme le noyau (tuile [dx × 4 + p][entrée / 16][sortie / 16], ligne = entrée),
-// appliqués aux lignes transformées v0…v3 d'une colonne, redonnent la Conv directe sur deux lignes.
+// The transformed weights, read back like the kernel (tile [dx × 4 + p][input / 16][output / 16], row =
+// input), applied to the transformed rows v0…v3 of a column, give back the direct Conv on two rows.
 TEST_CASE("Réseau : poids transformés de cN_wino contre la Conv directe", "[vk_backend][conv][wino64]") {
   constexpr int kH = 6;
   constexpr int kW = 5;
@@ -265,7 +265,7 @@ TEST_CASE("Réseau : poids transformés de cN_wino contre la Conv directe", "[vk
         }
       }
     }
-    // Seul l'arrondi float16 des poids transformés sépare les deux : bien moins que 1 %.
+    // Only the float16 rounding of the transformed weights separates the two: much less than 1 %.
     CHECK(worst < 5e-3);
   }
 }
@@ -285,10 +285,10 @@ TEST_CASE("Réseau : la porte de SPAN fondue dans la 3 × 3 c64_wino qui la pré
       choices[k] = *found;
       ++wino;
     }
-    // c2, c3 et c5 ; à 16 canaux, c1 aussi si son entrée arrive en Nhwc16.
+    // c2, c3 and c5; at 16 channels, c1 too if its input arrives in Nhwc16.
     CHECK(wino >= 3);
     const vk::net::Program program = require_value(vk::net::lower(graph, choices, target));
-    // Une Conv de moins à émettre : la porte, calculée par c3 (constante 35 à 1).
+    // One Conv less to emit: the gate, computed by c3 (constant 35 at 1).
     CHECK(program.dispatches.size() + 1 == graph.nodes.size());
     const std::string shader = vk::net::detail::cn_wino_shader(c);
     const auto fused = std::ranges::count_if(program.dispatches, [&](const vk::net::Dispatch& d) {
@@ -298,7 +298,7 @@ TEST_CASE("Réseau : la porte de SPAN fondue dans la 3 × 3 c64_wino qui la pré
   }
 }
 
-// Sommes en float16 : l'écart de coopmat_acc16, plus large que kFp16.
+// float16 sums: coopmat_acc16's tolerance, wider than kFp16.
 TEST_CASE("Réseau : c64_wino contre l'interpréteur sur l'appareil", "[vk_backend][net][conv][wino64]") {
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_f16_acc) {
@@ -326,7 +326,7 @@ TEST_CASE("Réseau : c64_wino contre l'interpréteur sur l'appareil", "[vk_backe
           check_graph(rig, graph, inputs, kSums16, choices);
         }
       }
-      // Toutes les couches éligibles à la fois : la porte fondue entre deux cN_wino.
+      // All eligible layers at once: the gate fused between two cN_wino.
       std::vector<vk::net::KernelChoice> all = defaults;
       for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
         const auto options = require_value(vk::net::candidates(graph, k, rig.target));

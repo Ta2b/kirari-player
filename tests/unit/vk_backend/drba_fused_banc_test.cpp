@@ -1,7 +1,7 @@
-// Banc caché du DistilDRBA v2 lite fusionné à la taille de la lecture (1920 × 1088) : le temps d'une passe en
-// régime établi, nouvelle paire à chaque passe puis le même instant rejoué (next_times_only : encodeur et pré
-// sautés), et le profil des dispatchs des réseaux au journal. L'écart entre la passe entière et la somme des
-// réseaux est ce que coûtent les noyaux de colle et les trous entre soumissions.
+// Hidden bench of fused DistilDRBA v2 lite at playback size (1920 × 1088): the time of a pass in steady
+// state, a new pair at each pass then the same instant replayed (next_times_only: encoder and pre skipped),
+// and the dispatch profile of the networks in the log. The difference between the whole pass and the sum of
+// the networks is what the glue kernels and the gaps between submissions cost.
 //   kirari_vk_backend_tests "[.drba_fused_banc]"
 #include <array>
 #include <chrono>
@@ -35,18 +35,17 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "distil_drba_v2_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("modèle absent : " << onnx.string());
   TempDir dir("kirari-drba-fused-banc");
-  // Comme la lecture : le choix des tables ou le choix déduit, sans mesure ; le profil des dispatchs au
-  // journal.
-  // Avec et sans matrices coopératives (--vk-no-matrix) ; avec matrices, la recette de la lecture ou le bloc
-  // 2 hors porte stricte (sommes float16 permises, comme la queue du natif CUDA) ; l'image, ou la variante
-  // mouvement (le flot et le masque, celle de la lecture quand SPAN suit).
+  // Like playback: the tables' choice or the deduced choice, without measurement; the dispatch profile in the
+  // log. With and without cooperative matrices (--vk-no-matrix); with matrices, the playback recipe or block
+  // 2 outside the strict gate (float16 sums allowed, like the tail of the native CUDA kernel); the image, or
+  // the motion variant (the flow and the mask, the playback one when SPAN follows).
   const bool matrices = GENERATE(true, false);
   const bool sums16 = GENERATE(false, true);
   const bool motion = GENERATE(false, true);
   if (!matrices && sums16) SKIP("sommes float16 du bloc 2 : avec matrices seulement");
   const std::uint32_t trials = matrices ? 0U : kTrialVkNoMatrix;
   const bool profile = true;
-  // Le journal du backend sur la sortie : le profil des dispatchs y passe au déchargement.
+  // The backend's log on the output: the dispatch profile goes there at unload.
   auto created = VulkanBackend::create(
       BackendInit{.cache_dir = dir.path() / "cache",
                   .log = [](BackendLogLevel, std::string_view line) { std::cout << line << '\n'; },
@@ -113,7 +112,7 @@ TEST_CASE("DistilDRBA fusionné : temps d'une passe à 1920 × 1088", "[.drba_fu
       "instant seul ==\n",
       kWidth, kHeight, matrices ? "matrices" : "sans matrices", sums16 ? "bloc 2 en sommes fp16" : "lecture",
       motion ? "mouvement" : "image", full, times_only);
-  loaded->reset();  // le profil des réseaux s'écrit au journal quand ils se déchargent
+  loaded->reset();  // the networks' profile is written to the log when they unload
 }
 
 }  // namespace kirari::gpu::vk::test

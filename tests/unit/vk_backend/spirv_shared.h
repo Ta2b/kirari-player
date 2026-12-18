@@ -1,7 +1,7 @@
-// La mémoire partagée que déclare un module SPIR-V embarqué, ses constantes de spécialisation données : la
-// somme des tailles de ses variables Workgroup, longueurs de tableaux évaluées comme le ferait le pilote
-// (OpSpecConstantOp sur les constantes de spécialisation). Sert à comparer le compte de l'hôte
-// (matrix_shared_bytes et ses voisins, net/lower_detail.h, net/conv_m8.h) à ce que le noyau déclare vraiment.
+// The shared memory that an embedded SPIR-V module declares, given its specialization constants: the sum of
+// the sizes of its Workgroup variables, array lengths evaluated as the driver would (OpSpecConstantOp on the
+// specialization constants). Serves to compare the host's count (matrix_shared_bytes and its neighbours,
+// net/lower_detail.h, net/conv_m8.h) with what the kernel really declares.
 #pragma once
 
 #include <cstdint>
@@ -11,12 +11,12 @@
 
 namespace kirari::gpu::vk::test {
 
-// constants : SpecId → valeur, la valeur par défaut du module pour les autres. nullopt : module illisible, ou
-// opération de constante que l'évaluateur ne connaît pas.
+// constants: SpecId → value, the module's default value for the others. nullopt: unreadable module, or
+// constant operation that the evaluator does not know.
 std::optional<std::uint64_t> spirv_shared_bytes(std::span<const std::uint32_t> words,
                                                 const std::map<std::uint32_t, std::uint32_t>& constants);
 
-// Les constantes d'un dispatch (Dispatch::constants : SpecId i pour l'entrée i), comme le pipeline les passe.
+// The constants of a dispatch (Dispatch::constants: SpecId i for entry i), as the pipeline passes them.
 std::map<std::uint32_t, std::uint32_t> spec_constants(std::span<const std::uint32_t> constants);
 
 }  // namespace kirari::gpu::vk::test

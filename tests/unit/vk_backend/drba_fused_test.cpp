@@ -1,10 +1,9 @@
-// DistilDRBA fusionné dans le backend Vulkan : la tête du bloc 2 faite par la colle, par matrices
-// coopératives (drba_fused_glue_conv_matrix.comp), contre la colle en plans (drba_fused_glue.comp, que la
-// chaîne cachée
-// [.drba_fused] juge contre le DistilDRBA entier) suivie de la Conv en double ; puis les sommes fixes relues
-// à un autre instant de la même paire (D6). Sa queue faite par la projection (drba_fused_project_matrix.comp)
-// contre la ConvTranspose en double. Sans matrices coopératives (lavapipe), les tests sont sautés ; sous
-// les cales de Mesa, ils compilent les noyaux pour l'audit du code machine.
+// Fused DistilDRBA in the Vulkan backend: the head of block 2 computed by the glue, on cooperative matrices
+// (drba_fused_glue_conv_matrix.comp), against the glue in planes (drba_fused_glue.comp, which the hidden
+// chain [.drba_fused] judges against the whole DistilDRBA) followed by the Conv in double; then the fixed
+// sums read again at another instant of the same pair (times-only call). Its tail computed by the projection
+// (drba_fused_project_matrix.comp) against the ConvTranspose in double. Without cooperative matrices
+// (lavapipe), the tests are skipped; under Mesa's shims, they compile the kernels for the machine code audit.
 #include "kernels/spec/drba_fused.h"
 
 #include <algorithm>
@@ -62,12 +61,12 @@ void run(NetRig& rig, const std::function<Done(Recorder&)>& body) {
   require_ok(body(recorder));
   std::unique_ptr<Recording> recording = require_value(recorder.finish());
   require_ok(rig.context->submit(*recording));
-  // 60 s : sous lavapipe, avec la validation et les autres tests en parallèle, une colle de RIFE en 160 × 96
-  // a dépassé les 10 s par défaut (lancement 49485950608 ; 4 s seule, sans validation).
+  // 60 s: under lavapipe, with validation and the other tests in parallel, a RIFE glue at 160 × 96 exceeded
+  // the default 10 s (CI run 49485950608; 4 s alone, without validation).
   require_ok(rig.context->wait_on_host(recording->last_run(), std::chrono::seconds(60)));
 }
 
-// PSNR rapporté au plus grand |want|, et l'écart maximal.
+// PSNR relative to the largest |want|, and the maximum difference.
 double psnr_of(const std::vector<double>& got, const std::vector<double>& want, double& worst) {
   REQUIRE(got.size() == want.size());
   double square = 0.0;
@@ -83,7 +82,7 @@ double psnr_of(const std::vector<double>& got, const std::vector<double>& want, 
   return mse == 0.0 ? 200.0 : 10.0 * std::log10(peak * peak / mse);
 }
 
-// La tête (Conv 3 × 3 de pas 2, marge 1, LeakyRelu) en double sur X_2 en plans, sortie en Nhwc16.
+// The head (3 × 3 Conv with stride 2, padding 1, LeakyRelu) in double on X_2 in planes, output in Nhwc16.
 std::vector<double> head_of(const net::ConvHead& head, const std::vector<double>& x, int h, int w) {
   const int oh = h / 2;
   const int ow = w / 2;
@@ -118,7 +117,7 @@ TEST_CASE("DistilDRBA fusionné : la queue du bloc 2 faite par la projection sui
   require_f16(rig);
   const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
   if (!rig.target.matrix_units || subgroup == 0) SKIP("appareil sans matrices coopératives");
-  // F de 9 × 37 : la dernière tuile de 16 colonnes et celle de deux lignes débordent.
+  // F of 9 × 37: the last tile of 16 columns and the one of two rows overflow.
   constexpr int h = 9;
   constexpr int w = 37;
   constexpr int ci = 96;
@@ -139,7 +138,7 @@ TEST_CASE("DistilDRBA fusionné : la queue du bloc 2 faite par la projection sui
   std::vector<double> f(static_cast<std::size_t>(h * w * ci));
   for (double& v : f) v = half_of(value(rng));
   const Buffer feature = upload_half(rig, f);
-  // Y_2 tient 52 plans ; la projection n'écrit que les 20 premiers, et rien au-delà.
+  // Y_2 holds 52 planes; the projection only writes the first 20, and nothing beyond.
   const auto plane = static_cast<std::size_t>(4 * h * w);
   const Buffer y = upload_half(rig, std::vector<double>(52 * plane, 7.0));
   run(rig, [&](Recorder& r) {
@@ -162,8 +161,8 @@ TEST_CASE("DistilDRBA fusionné : la tête du bloc 2 faite par la colle suit la 
   require_f16(rig);
   const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
   if (!rig.target.matrix_units || subgroup == 0) SKIP("appareil sans matrices coopératives");
-  // Une image pleine de 160 × 288 (réduction 4) : X_2 de 40 × 72, la sortie de la tête de 20 × 36, dont la
-  // dernière tuile de 16 colonnes déborde ; Y_1 de 10 × 18.
+  // A full image of 160 × 288 (reduction 4): X_2 of 40 × 72, the head's output of 20 × 36, whose last tile of
+  // 16 columns overflows; Y_1 of 10 × 18.
   const kernels::DrbaFusedPlan plan{.tail = 4};
   constexpr int full_h = 160;
   constexpr int full_w = 288;
@@ -177,7 +176,7 @@ TEST_CASE("DistilDRBA fusionné : la tête du bloc 2 faite par la colle suit la 
   std::uniform_real_distribution<double> unit(0.0, 1.0);
   std::uniform_real_distribution<double> flow(-3.0, 3.0);
   std::uniform_real_distribution<double> small(-0.1, 0.1);
-  // Y_1 : ses 16 premiers plans font le flot (canaux 0 à 3 de Z_1), en pixels de X_2 après doublement.
+  // Y_1: its first 16 planes make the flow (channels 0 to 3 of Z_1), in pixels of X_2 after doubling.
   const auto y_plane = static_cast<std::size_t>(y1.height * y1.width);
   std::vector<double> y(static_cast<std::size_t>(y1.elements()));
   for (std::size_t i = 0; i < y.size(); ++i) y[i] = half_of(i < 16 * y_plane ? flow(rng) : small(rng) * 10.0);
@@ -211,8 +210,8 @@ TEST_CASE("DistilDRBA fusionné : la tête du bloc 2 faite par la colle suit la 
   const Buffer y_buffer = upload_half(rig, y);
   const Buffer out = upload_half(rig, std::vector<double>(static_cast<std::size_t>(oh * ow * 48), 0.0));
 
-  // Un instant : la colle en plans écrit X_2 (canaux 57 à 108), la Conv en double en donne la tête attendue ;
-  // la colle par matrices la calcule, sommes fixes calculées (cold) ou relues.
+  // One instant: the glue in planes writes X_2 (channels 57 to 108), the Conv in double gives the expected
+  // head from it; the matrix glue computes it, fixed sums computed (cold) or read again.
   const auto instant = [&](double tau, bool cold, const char* what) {
     set_time(tau);
     const Buffer x_buffer = upload_half(rig, xs);
@@ -235,9 +234,9 @@ TEST_CASE("DistilDRBA fusionné : la tête du bloc 2 faite par la colle suit la 
     return got;
   };
   const std::vector<double> first = instant(0.5, true, "tau 0,5, sommes fixes calculées");
-  // Les mêmes entrées, sommes relues : au bit près.
+  // The same inputs, sums read again: to the bit.
   CHECK(instant(0.5, false, "tau 0,5, sommes fixes relues") == first);
-  // Un autre instant de la paire, de l'autre côté (image 2) : seules les sommes fixes sont reprises.
+  // Another instant of the pair, on the other side (image 2): only the fixed sums are taken back.
   instant(1.25, false, "tau 1,25, sommes fixes relues");
 }
 

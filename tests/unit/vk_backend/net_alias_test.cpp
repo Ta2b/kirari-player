@@ -1,9 +1,8 @@
-// Copies et conversions que le moteur de réseaux évite. Tenseurs sans copie (net/alias.h) :
-// Concat écrit en place par ses producteurs, Split et Reshape lus dans leur source, sortie du
-// graphe comme racine ; chaque cas est comparé à l'interpréteur, puis refait avec un alignement
-// que rien ne tient, où les copies reviennent et le résultat ne change pas. Cast retirés
-// (fold_float_casts) : l'appareil sur le graphe sans eux, contre l'interpréteur sur le graphe
-// d'origine.
+// Copies and conversions that the network engine avoids. Copy-free tensors (net/alias.h): Concat written in
+// place by its producers, Split and Reshape read in their source, graph output as a root; each case is
+// compared with the interpreter, then redone with an alignment that nothing satisfies, where the copies come
+// back and the result does not change. Casts removed (fold_float_casts): the device on the graph without
+// them, against the interpreter on the original graph.
 #include <algorithm>
 #include <cstdint>
 #include <vector>
@@ -29,8 +28,8 @@ using kirari::lower::test::ModelBuilder;
 
 namespace {
 
-// x → Relu, Sigmoid → Concat → Split (2, 4) → Tanh et Reshape → LeakyRelu ; concat_out : le
-// Concat est aussi une sortie du graphe, racine de ses entrées et des sorties du Split.
+// x → Relu, Sigmoid → Concat → Split (2, 4) → Tanh and Reshape → LeakyRelu; concat_out: the Concat is also a
+// graph output, the root of its inputs and of the Split's outputs.
 ModelBuilder copies(std::int32_t type, bool concat_out) {
   ModelBuilder m;
   m.input("x", {1, 3, 16, 16}, type);
@@ -43,8 +42,8 @@ ModelBuilder copies(std::int32_t type, bool concat_out) {
   m.node("LeakyRelu", {"flat"}, {"y2"}, {attr_float("alpha", 0.5F)});
   m.output("y1", type).output("y2", type);
   if (concat_out) {
-    // Le Transpose garde r2 en Nchw, et le Concat y couple r1 : sans quoi, la sortie du graphe
-    // étant seule en Nchw, ses entrées passeraient en Nhwc16 et devraient être recopiées.
+    // The Transpose keeps r2 in Nchw, and the Concat couples r1 to it there: otherwise, the graph output
+    // being alone in Nchw, its inputs would go to Nhwc16 and would have to be copied.
     m.node("Transpose", {"r2"}, {"t"}, {kirari::lower::test::attr_ints("perm", {0, 1, 3, 2})});
     m.output("cat", type).output("t", type);
   }
@@ -77,11 +76,11 @@ void check_copies(NetRig& rig, kirari::lower::DataType type, bool concat_out) {
   const Tolerance tolerance = type == kirari::lower::DataType::F16 ? kFp16 : kFp32;
   INFO((concat_out ? "Concat en sortie" : "Concat interne")
        << ", alignement " << rig.target.storage_alignment);
-  // Un canal en float16 fait 512 octets : chaque tranche tombe sur un décalage que l'appareil lie.
+  // A float16 channel is 512 bytes: each slice lands on an offset the device can bind.
   if (rig.target.storage_alignment <= 512) CHECK(copy_dispatches(graph, rig.target) == 0);
   check_graph(rig, graph, inputs, tolerance);
 
-  // Seules les tranches au décalage 0 restent des vues : r2 et s2 sont recopiés.
+  // Only the slices at offset 0 stay views: r2 and s2 are copied.
   const std::uint32_t kept = rig.target.storage_alignment;
   rig.target.storage_alignment = 1U << 20;
   CHECK(copy_dispatches(graph, rig.target) == 2);
@@ -89,9 +88,9 @@ void check_copies(NetRig& rig, kirari::lower::DataType type, bool concat_out) {
   rig.target.storage_alignment = kept;
 }
 
-// x → trois Conv 3 × 3 (16, 16 et 8 canaux, Relu fondu dans la première) → Concat sur les canaux
-// → Conv 1 × 1 : les trois entrées sont en Nhwc16, lues par le seul Concat, leurs décalages (0, 16, 32)
-// sont des multiples de 16 canaux.
+// x → three 3 × 3 Convs (16, 16 and 8 channels, Relu fused into the first) → Concat on the channels → 1 × 1
+// Conv: the three inputs are in Nhwc16, read by the Concat alone, their offsets (0, 16, 32) are multiples of
+// 16 channels.
 ModelBuilder conv_concat(bool half) {
   ModelBuilder m;
   const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -114,8 +113,8 @@ ModelBuilder conv_concat(bool half) {
   return m;
 }
 
-// x → Conv (5 vers 32 canaux) → Split (16, 16) → Relu et Conv 1 × 1 sur la première tranche, Sigmoid
-// sur la seconde : les deux sorties du Split sont lues dans leur entrée, au pas de pixel de celle-ci.
+// x → Conv (5 to 32 channels) → Split (16, 16) → Relu and 1 × 1 Conv on the first slice, Sigmoid on the
+// second: the two outputs of the Split are read in their input, at its pixel stride.
 ModelBuilder split_views(bool half) {
   ModelBuilder m;
   const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -136,7 +135,7 @@ ModelBuilder split_views(bool half) {
   return m;
 }
 
-// Concat de sorties de Sigmoid, d'Add, de Resize et de Conv : chaque producteur écrit dans sa tranche.
+// Concat of outputs of Sigmoid, Add, Resize and Conv: each producer writes into its slice.
 ModelBuilder producers_concat(bool half) {
   ModelBuilder m;
   const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -173,7 +172,7 @@ TEST_CASE("Réseau : Concat des Conv Nhwc16 écrites dans leur tranche de canaux
   CHECK(vk::net::channel_slab_of(aliases, id("ra"), id("cat"), 0));
   CHECK(vk::net::channel_slab_of(aliases, id("cb"), id("cat"), 16 * channel));
   CHECK(vk::net::channel_slab_of(aliases, id("cc"), id("cat"), 32 * channel));
-  // Réglage de repli : sans lui, ou avec un alignement que le décalage ne tient pas, rien n'est rangé.
+  // Fallback setting: without it, or with an alignment the offset does not satisfy, nothing is stored.
   for (const kirari::lower::Alias& a : vk::net::plan_aliases(graph, 16, false))
     CHECK(a.parent == kirari::lower::kNoTensor);
   CHECK(vk::net::plan_aliases(graph, 1U << 20)[id("cb")].parent == kirari::lower::kNoTensor);
@@ -184,7 +183,7 @@ TEST_CASE("Réseau : Concat des Conv Nhwc16 écrites dans leur tranche de canaux
     return copy_dispatches(graph, rig.target);
   };
   CHECK(concat_dispatches(true) == 0);
-  CHECK(concat_dispatches(false) == 1);  // les trois tranches en une passe (net_concat.comp)
+  CHECK(concat_dispatches(false) == 1);  // the three slices in one pass (net_concat.comp)
 
   const std::vector<kirari::lower::NamedValue> inputs{
       {"x", test_values(kirari::lower::DataType::F32, {1, 5, 13, 17}, 9)}};
@@ -193,11 +192,11 @@ TEST_CASE("Réseau : Concat des Conv Nhwc16 écrites dans leur tranche de canaux
   rig.target.concat_in_place = false;
   const std::vector<kirari::lower::Value> copied = run_on_device(rig, graph, inputs);
   REQUIRE(in_place.size() == copied.size());
-  // Mêmes noyaux, mêmes valeurs : seule la destination change, le résultat est identique bit à bit.
+  // Same kernels, same values: only the destination changes, the result is bit-identical.
   for (std::size_t k = 0; k < in_place.size(); ++k) CHECK(in_place[k].f == copied[k].f);
   rig.target.concat_in_place = true;
   check_graph(rig, graph, inputs, kFp32);
-  // Chaque variante de chaque Conv (directe, Winograd, matrices coopératives) écrit dans sa tranche.
+  // Each variant of each Conv (direct, Winograd, cooperative matrices) writes into its slice.
   const std::vector<vk::net::KernelChoice> defaults =
       require_value(vk::net::default_choices(graph, rig.target));
   for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
@@ -236,11 +235,11 @@ TEST_CASE("Réseau : plan des alias", "[vk_backend][net][alias]") {
   CHECK(vk::net::aliased(aliases, id("s1"), id("cat"), 0));
   CHECK(vk::net::aliased(aliases, id("s2"), id("cat"), 2 * channel));
   CHECK(vk::net::aliased(aliases, id("flat"), id("s2"), 0));
-  // Les sorties et l'entrée du graphe gardent leur propre tampon.
+  // The outputs and the input of the graph keep their own buffer.
   for (const kirari::lower::TensorId k : {id("x"), id("y1"), id("y2"), id("cat")})
     CHECK(aliases[k].parent == kirari::lower::kNoTensor);
 
-  // La famille entière a une place, réservée du premier producteur au dernier lecteur.
+  // The whole family has one place, reserved from the first producer to the last reader.
   const kirari::lower::MemoryPlan plan = require_value(kirari::lower::plan_memory(graph, 256, aliases));
   REQUIRE(plan.allocations.size() == 1);
   CHECK(plan.allocations[0].tensor == id("cat"));
@@ -274,7 +273,7 @@ TEST_CASE("Réseau : Cast autour d'un Resize retirés", "[vk_backend][net][alias
 
 namespace {
 
-// Le graphe avec et sans le réglage, sortie identique bit à bit, puis chaque variante contre l'interpréteur.
+// The graph with and without the setting, bit-identical output, then each variant against the interpreter.
 void check_in_place(NetRig& rig, const kirari::lower::Graph& graph,
                     const std::vector<kirari::lower::NamedValue>& inputs, bool vary_concat, bool vary_split) {
   rig.target.storage_alignment = 16;
@@ -361,10 +360,10 @@ TEST_CASE("Réseau : Concat de sorties Sigmoid, Add, Tanh et Conv écrites dans 
 
 namespace {
 
-// SPAN en petit : x → Conv 5 → 16 (feat) → Conv 3 × 3 et Relu (r1) → Conv 3 × 3 plus feat (s2) → Concat
-// (feat, r1, s2) → Conv 1 × 1. feat et r1 ont d'autres lecteurs que le Concat (une Conv, l'Add ou le résiduel
-// fondu) : ils sont écrits dans leur tranche et lus au pas de pixel du Concat. shared : un second Concat lit
-// aussi feat et r1, sans lire par descripteur ; tous deux sont alors recopiés.
+// SPAN in small: x → Conv 5 → 16 (feat) → 3 × 3 Conv and Relu (r1) → 3 × 3 Conv plus feat (s2) → Concat
+// (feat, r1, s2) → 1 × 1 Conv. feat and r1 have readers other than the Concat (a Conv, the Add or the fused
+// residual): they are written into their slice and read at the Concat's pixel stride. shared: a second Concat
+// also reads feat and r1, without reading through a descriptor; both are then copied.
 ModelBuilder span_concat(bool half, bool shared) {
   ModelBuilder m;
   const std::int32_t type = half ? kirari::lower::onnx::kFloat16 : kirari::lower::onnx::kFloat;
@@ -412,7 +411,7 @@ TEST_CASE("Réseau : Concat dont les entrées ont d'autres lecteurs, rangé en p
       {"x", test_values(kirari::lower::DataType::F32, {1, 5, 13, 17}, 14)}};
   check_in_place(rig, graph, inputs, true, true);
 
-  // Un lecteur qui ne lit pas par descripteur (un autre Concat) : feat et r1 restent à part.
+  // A reader that does not read through a descriptor (another Concat): feat and r1 stay apart.
   const kirari::lower::Graph both = build(span_concat(false, true));
   const std::vector<kirari::lower::Alias> kept = vk::net::plan_aliases(both, 16);
   CHECK(kept[id(both, "feat")].parent == kirari::lower::kNoTensor);
@@ -420,8 +419,8 @@ TEST_CASE("Réseau : Concat dont les entrées ont d'autres lecteurs, rangé en p
   CHECK(vk::net::channel_slab_of(kept, id(both, "s2"), id(both, "cat"), 32 * 4));
   check_graph(rig, both, inputs, kFp32);
 
-  // Matrices coopératives sur une tranche (abaissement seul, en float16) : K suit les 16 canaux de r1, pas
-  // les 48 du pas de pixel du Concat.
+  // Cooperative matrices on a slice (lowering only, in float16): K follows the 16 channels of r1, not the 48
+  // of the Concat's pixel stride.
   const kirari::lower::Graph half = build(span_concat(true, false));
   vk::net::Target target = rig.target;
   target.f16_storage = true;
@@ -437,7 +436,7 @@ TEST_CASE("Réseau : Concat dont les entrées ont d'autres lecteurs, rangé en p
   });
   REQUIRE(reads_r1 != program.dispatches.end());
   CHECK(reads_r1->shader.starts_with("net_conv_coopmat"));
-  CHECK(reads_r1->constants[6] == 48U);   // CXP : le pas de pixel du Concat
+  CHECK(reads_r1->constants[6] == 48U);   // CXP: the Concat's pixel stride
   CHECK(reads_r1->constants[33] == 16U);  // KC
   REQUIRE(reads_r1->bindings[1].kind == vk::net::BindingKind::Blob);
   CHECK(program.blobs[reads_r1->bindings[1].index].size() == std::size_t{9} * 16 * 16 * 2);

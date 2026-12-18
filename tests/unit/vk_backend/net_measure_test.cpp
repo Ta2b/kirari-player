@@ -1,4 +1,4 @@
-// Médiane des mesures du moteur Vulkan, sans appareil.
+// Median of the Vulkan engine's measurements, without a device.
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -13,7 +13,7 @@ TEST_CASE("Mesure Vulkan : médiane", "[vk_backend][measure]") {
   CHECK(median(std::vector<double>{3.0}) == 3.0);
   CHECK(median(std::vector<double>{4.0, 1.0, 3.0}) == 3.0);
   CHECK(median(std::vector<double>{4.0, 1.0, 3.0, 2.0}) == Catch::Approx(2.5));
-  // Un lancement retardé par l'hôte ne déplace pas la médiane.
+  // A launch delayed by the host does not move the median.
   std::vector<double> runs(20, 10.0);
   runs[3] = 80.0;
   CHECK(median(runs) == 10.0);

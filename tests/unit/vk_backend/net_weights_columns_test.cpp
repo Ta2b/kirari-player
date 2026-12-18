@@ -1,10 +1,9 @@
-// Les poids des matrices rangés en colonnes (essai --vk-weights-columns, Target::weights_columns) : aux
-// indices que lisent net_conv_coopmat.glsl et net_conv_cn_wino_f16.comp avec B_COLS, chaque tuile de B a les
-// mêmes valeurs qu'au rangement en lignes, donc les mêmes produits ; l'abaissement ne change rien sans
-// l'essai ; les réglages cN_wino qui déversent leurs registres sur RDNA 3 n'y sont plus proposés. Sur un
-// appareil à matrices coopératives, chaque variante avec et sans l'essai, sorties identiques au bit près ;
-// ailleurs (lavapipe), rien ne s'exécute. Les instructions gagnées (ACO, appareils RADV nuls gfx1152 et
-// gfx1201) sont dans docs/engines.md.
+// Matrix weights stored in columns (trial --vk-weights-columns, Target::weights_columns): at the indices that
+// net_conv_coopmat.glsl and net_conv_cn_wino_f16.comp read with B_COLS, each tile of B has the same values as
+// in the row layout, hence the same products; the lowering changes nothing without the trial; the cN_wino
+// settings that spill their registers on RDNA 3 are no longer offered there. On a device with cooperative
+// matrices, each variant with and without the trial, bit-identical outputs; elsewhere (lavapipe), nothing
+// runs. The instructions saved (ACO, null RADV devices gfx1152 and gfx1201) are in docs/engines.md.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -44,9 +43,9 @@ kirari::lower::Graph build(const ModelBuilder& model) {
   return graph;
 }
 
-// Une 3 × 3 de 16 → c, une 3 × 3 de c → c (cN_wino et coopmat), puis la fin de bloc de SPAN (une 3 × 3 suivie
-// d'une 1 × 1 à porte, fondue dans cN_wino), une 1 × 1 de c → 8 (coopmat seule) : tout ce qui lit des poids
-// en matrice.
+// A 3 × 3 from 16 → c, a 3 × 3 from c → c (cN_wino and coopmat), then SPAN's end of block (a 3 × 3 followed
+// by a 1 × 1 with a gate, fused into cN_wino), a 1 × 1 from c → 8 (coopmat alone): everything that reads
+// weights as a matrix.
 ModelBuilder matrix_model(std::int64_t c, std::int64_t h = 13, std::int64_t w = 37) {
   ModelBuilder m;
   m.input("x", {1, 16, h, w}, kirari::lower::onnx::kFloat16);
@@ -71,7 +70,7 @@ ModelBuilder matrix_model(std::int64_t c, std::int64_t h = 13, std::int64_t w = 
   return m;
 }
 
-// Une RDNA 3 sans GPU : tuiles 16 × 16 × 16 à sommes float et float16, sous-groupes de 32 ou 64.
+// An RDNA 3 without a GPU: 16 × 16 × 16 tiles with float and float16 sums, subgroups of 32 or 64.
 vk::net::Target rdna3_target(bool columns) {
   return {.f16_storage = true,
           .f16_math = true,
@@ -105,8 +104,8 @@ std::uint16_t half_at(const std::vector<std::byte>& blob, std::size_t index) {
   return bits;
 }
 
-// Les deux tuiles 16 × 16 lues du noyau : (r, c) en lignes au pas rows_stride dès rows_at, en colonnes au pas
-// 16 dès cols_at.
+// The kernel's two 16 × 16 tiles read: (r, c) in rows at stride rows_stride from rows_at, in columns at
+// stride 16 from cols_at.
 bool same_tile(const std::vector<std::byte>& rows, std::size_t rows_at, std::size_t rows_stride,
                const std::vector<std::byte>& cols, std::size_t cols_at) {
   bool same = true;
@@ -131,9 +130,9 @@ bool is_matrix(const vk::net::KernelChoice& c) {
 
 }  // namespace
 
-// net_conv_coopmat.glsl avec B_COLS lit la tuile (k, j) à b_at = k × NP + j × 256 au pas 16, en colonnes ; en
-// mémoire partagée (SHARED_B), la copie part de k0 × NP comme avec TILED_B. Sans l'essai, en lignes à k × NP
-// + j × 16 au pas NP.
+// net_conv_coopmat.glsl with B_COLS reads tile (k, j) at b_at = k × NP + j × 256 at stride 16, in columns; in
+// shared memory (SHARED_B), the copy starts from k0 × NP as with TILED_B. Without the trial, in rows at k ×
+// NP + j × 16 at stride NP.
 TEST_CASE("Réseau : poids coopmat en colonnes, mêmes valeurs aux indices que lit le noyau",
           "[vk_backend][conv][weights_columns]") {
   for (const auto& [cout, cin, k] : {std::tuple<std::int64_t, std::int64_t, std::int64_t>{64, 64, 3},
@@ -154,14 +153,14 @@ TEST_CASE("Réseau : poids coopmat en colonnes, mêmes valeurs aux indices que l
         same = same && same_tile(rows, (k16 * np) + (j * 16), np, cols, (k16 * np) + (j * 256));
     }
     CHECK(same);
-    // Les mêmes tuiles que matrix_weights_tiled, chacune transposée.
+    // The same tiles as matrix_weights_tiled, each transposed.
     const std::vector<std::byte> tiled = vk::net::matrix_weights_tiled(w, cinp, np);
     CHECK(same_tile(tiled, 0, 16, cols, 0));
   }
 }
 
-// net_conv_cn_wino_f16.comp lit chaque tuile à tile × 256 au pas 16 ; la porte, en lignes à k × C + j × 16 au
-// pas C, en colonnes à (k / 16 × NT + j) × 256.
+// net_conv_cn_wino_f16.comp reads each tile at tile × 256 at stride 16; the gate, in rows at k × C + j × 16
+// at stride C, in columns at (k / 16 × NT + j) × 256.
 TEST_CASE("Réseau : poids cN_wino et de la porte en colonnes, mêmes valeurs aux indices du noyau",
           "[vk_backend][conv][weights_columns]") {
   for (const std::uint32_t c : vk::net::detail::kWinoChannels) {
@@ -188,8 +187,8 @@ TEST_CASE("Réseau : poids cN_wino et de la porte en colonnes, mêmes valeurs au
   }
 }
 
-// Avec l'essai : B_COLS posé (constante 41 de coopmat, 40 de cN_wino), poids en colonnes, ni jumeaux « _tb »
-// ; sans lui, le programme d'avant (pas de constante de plus).
+// With the trial: B_COLS set (constant 41 of coopmat, 40 of cN_wino), weights in columns, no "_tb" twins;
+// without it, the earlier program (no extra constant).
 TEST_CASE("Réseau : poids en colonnes abaissés seulement sur essai", "[vk_backend][conv][weights_columns]") {
   const kirari::lower::Graph graph = build(matrix_model(64));
   for (std::size_t node = 0; node < graph.nodes.size(); ++node) {
@@ -231,12 +230,12 @@ TEST_CASE("Réseau : poids en colonnes abaissés seulement sur essai", "[vk_back
         const auto np = static_cast<std::uint32_t>((w.dims[0] + 15) / 16 * 16);
         CHECK(blob == vk::net::matrix_weights_columns(w, cinp, np));
       }
-      for (std::size_t d = 1; d < da.size(); ++d) CHECK(*da[d] == *db[d]);  // la somme des tranches de K
+      for (std::size_t d = 1; d < da.size(); ++d) CHECK(*da[d] == *db[d]);  // the sum of the K slices
     }
   }
 }
 
-// RDNA 3 garde une somme float16 par registre : 48 et 64 canaux en une part ne sont plus proposés.
+// RDNA 3 keeps one float16 sum per register: 48 and 64 channels in one part are no longer offered.
 TEST_CASE("Réseau : cN_wino sans les réglages qui déversent sur RDNA 3",
           "[vk_backend][conv][weights_columns]") {
   for (const auto& [c, kept] : {std::pair<std::uint32_t, std::size_t>{64, 4}, {48, 2}, {32, 4}, {16, 2}}) {
@@ -262,8 +261,8 @@ TEST_CASE("Réseau : cN_wino sans les réglages qui déversent sur RDNA 3",
   }
 }
 
-// Sur un appareil à matrices coopératives : chaque variante matricielle avec et sans l'essai, sorties
-// identiques au bit près (mêmes produits, même ordre).
+// On a device with cooperative matrices: each matrix variant with and without the trial, bit-identical
+// outputs (same products, same order).
 TEST_CASE("Réseau : poids en colonnes, sortie identique au bit près sur l'appareil",
           "[vk_backend][net][conv][weights_columns]") {
   NetRig rig = make_net_rig();

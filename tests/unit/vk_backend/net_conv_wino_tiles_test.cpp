@@ -1,7 +1,7 @@
-// Variante winograd_tiles (net/conv_wino_tiles.h) contre l'interpréteur, et au bit près contre winograd aux
-// mêmes quads : largeurs qui ne tombent pas sur un multiple de 2 × WT, canaux d'entrée impairs (le dernier
-// canal seul), activation et DepthToSpace fondus, en sommes float et en fp16 empaqueté. Cible sans matrices
-// coopératives, celle où Winograd est proposé.
+// winograd_tiles variant (net/conv_wino_tiles.h) against the interpreter, and to the bit against winograd
+// with the same quads: widths that do not fall on a multiple of 2 × WT, odd input channels (the last channel
+// alone), fused activation and DepthToSpace, in float sums and in packed fp16. Target without cooperative
+// matrices, the one where Winograd is offered.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -28,8 +28,8 @@ using lw::test::attr_int;
 using lw::test::attr_ints;
 using lw::test::ModelBuilder;
 
-// 1 × 1 vers cin canaux (l'entrée de la 3 × 3 devient une activation en Nhwc16), 3 × 3 vers cout et Relu,
-// DepthToSpace 2 fondu.
+// 1 × 1 to cin channels (the 3 × 3's input becomes an activation in Nhwc16), 3 × 3 to cout and Relu, fused
+// DepthToSpace 2.
 lw::Graph wino_graph(std::int64_t cin, std::int64_t cout, std::int64_t w) {
   ModelBuilder m;
   m.input("x", {1, 3, 7, w}, lw::onnx::kFloat16);
@@ -76,9 +76,9 @@ TEST_CASE("Réseau : Winograd à plusieurs tuiles par invocation", "[vk_backend]
     for (const net::KernelChoice& o : options) {
       if (net::detail::wino_tiles_base(o.variant)) tiles.push_back(o);
     }
-    // Proposés : WT 2 à un quad, en float et en fp16 empaqueté.
+    // Offered: WT 2 with one quad, in float and in packed fp16.
     CHECK(tiles.size() >= 2);
-    // Hors des candidats mais permis : WT 4, et deux quads à WT 2.
+    // Outside the candidates but allowed: WT 4, and two quads with WT 2.
     tiles.push_back({.variant = "winograd_tiles", .tuning = {1, 64, 4}});
     tiles.push_back({.variant = "winograd_tiles_f16p", .tuning = {2, 64, 2}});
     for (const net::KernelChoice& tiled : tiles) {
@@ -90,8 +90,8 @@ TEST_CASE("Réseau : Winograd à plusieurs tuiles par invocation", "[vk_backend]
       choices[node] = {.variant = std::string(*base), .tuning = {tiled.tuning[0], tiled.tuning[1]}};
       REQUIRE(std::ranges::find(options, choices[node]) != options.end());
       const auto want = run_on_device(rig, graph, inputs, choices);
-      // Même ordre des sommes, mais le pilote peut contracter autrement (FMA) : au bit près sous lavapipe,
-      // à deux unités de float16 près sur NVIDIA.
+      // Same order of the sums, but the driver can contract differently (FMA): to the bit under lavapipe,
+      // within two float16 units on NVIDIA.
       REQUIRE(got[0].f.size() == want[0].f.size());
       std::size_t apart = 0;
       for (std::size_t i = 0; i < want[0].f.size(); ++i) {

@@ -1,16 +1,14 @@
-// Audit caché du code machine des réseaux de Kirari (reading_models.h : SPAN, ArtCNN, TemporalFix s2,
-// RIFE 4.25 et 4.22 lite, DistilDRBA v2 lite) : chaque pipeline que la lecture créerait sur l'appareil,
-// compilé sans rien exécuter, avec les statistiques de son compilateur (VK_KHR_pipeline_executable_properties
-// : registres, débordements, mémoire partagée et scratch, vagues par SIMD). Sous la cale drm-shim de Mesa, il
-// lit ce que ACO fait de nos shaders pour une carte AMD absente (RDNA 2, 3, 3.5 et 4) ; recette et résumé
-// dans tools/vk/isa_audit.py.
+// Hidden audit of the machine code of Kirari's networks (reading_models.h: SPAN, ArtCNN, TemporalFix s2, RIFE
+// 4.25 and 4.22 lite, DistilDRBA v2 lite): each pipeline that playback would create on the device, compiled
+// without running anything, with its compiler's statistics (VK_KHR_pipeline_executable_properties: registers,
+// spills, shared and scratch memory, waves per SIMD). Under Mesa's drm-shim, it reads what ACO makes of our
+// shaders for an absent AMD card (RDNA 2, 3, 3.5 and 4); recipe and summary in tools/vk/isa_audit.py.
 //
-// Deux réglages, comme le lecteur : « Vérifier les noyaux » décoché (l'artefact tel que le backend le
-// construit sans rien exécuter) et coché (le choix déduit puis l'essai de l'abaissement, sommes float16
-// permises hors de la porte stricte ; la vérification contre le noyau direct est supposée passer, rien ne
-// s'exécute). Une ligne « AUDIT| » par pipeline distinct. « [.isa_audit_candidats] » compile en plus chaque
-// candidat des couches d'au moins 2^12 pixels de sortie (le corps de DistilDRBA en 1080p, 120 × 68, compris),
-// une ligne « CAND| » chacun.
+// Two settings, like the player: "Check kernels" unchecked (the artifact as the backend builds it without
+// running anything) and checked (the deduced choice then the lowering trial, float16 sums allowed outside the
+// strict gate; the check against the direct kernel is assumed to pass, nothing runs). One "AUDIT|" line per
+// distinct pipeline. "[.isa_audit_candidats]" also compiles each candidate of the layers with at least 2^12
+// output pixels (the body of DistilDRBA at 1080p, 120 × 68, included), one "CAND|" line each.
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -49,7 +47,7 @@ namespace {
 namespace fs = std::filesystem;
 namespace lw = kirari::lower;
 
-// --- Statistiques du compilateur ---
+// --- Compiler statistics ---
 
 std::string statistics(const VkContext& context, VkPipeline pipeline) {
   const auto get = context.instance_functions().vkGetDeviceProcAddr(context.device(),
@@ -84,10 +82,9 @@ std::string statistics(const VkContext& context, VkPipeline pipeline) {
   return line;
 }
 
-// --- Choix « vérification cochée » sans rien exécuter ---
+// --- "Verification checked" choices without running anything ---
 
-// Comme Autotuner::input_channels et pointwise_channels : une 1 × 1 ne compte ses canaux que pour la conv
-// par tuiles.
+// Like Autotuner::input_channels and pointwise_channels: a 1 × 1 only counts its channels for the tiled conv.
 std::pair<std::uint32_t, std::uint32_t> input_channels(const lw::Graph& graph, std::size_t node) {
   const lw::Node& n = graph.nodes[node];
   const auto* conv = std::get_if<lw::ConvAttrs>(&n.attrs);
@@ -100,8 +97,9 @@ std::pair<std::uint32_t, std::uint32_t> input_channels(const lw::Graph& graph, s
   return pointwise ? std::pair{0U, channels} : std::pair{channels, 0U};
 }
 
-// Ce que Autotuner::choose rend sans table ni cache (AMD, Intel), vérification cochée et réussie : l'essai de
-// l'abaissement, sinon le choix déduit ; sous la porte stricte, parmi les sommes en float et coopmat_acc16.
+// What Autotuner::choose returns without a table or cache (AMD, Intel), verification checked and passed: the
+// lowering trial, otherwise the deduced choice; under the strict gate, among the float sums and
+// coopmat_acc16.
 std::vector<net::KernelChoice> checked_choices(const lw::Graph& graph, const net::Target& target,
                                                bool strict) {
   const net::Target tried = net::lowering_trial_target(target, {.strict = strict, .verify = true});
@@ -121,7 +119,7 @@ std::vector<net::KernelChoice> checked_choices(const lw::Graph& graph, const net
     const lw::Dims& o = graph.tensors[graph.nodes[k].outputs[0]].dims;
     const std::uint64_t pixels =
         o.size() == 4 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, o[0] * o[2] * o[3])) : 0;
-    // Comme Autotuner::default_choice : les sorties d'une Conv avant un DepthToSpace fondu.
+    // Like Autotuner::default_choice: the outputs of a Conv before a fused DepthToSpace.
     const lw::Node& n = graph.nodes[k];
     const lw::Dims* w =
         n.op == lw::OpKind::Conv && n.inputs.size() > 1 ? &graph.tensors[n.inputs[1]].dims : nullptr;
@@ -142,14 +140,14 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
   require_f16(rig);
   const DeviceProfile device = profile_device(*rig.context);
   const bool matrices = GENERATE(true, false);
-  // Tuiles 8 × 16 × 16 seules (Intel Xe2, Target::matrix_m8) : matrices aussi, par la variante _m8.
+  // 8 × 16 × 16 tiles alone (Intel Xe2, Target::matrix_m8): matrices too, through the _m8 variant.
   if (matrices && !device.target.matrix_units && !device.target.matrix_m8)
     SKIP("appareil sans matrices coopératives");
   TempDir dir("kirari-isa-audit");
   const std::vector<ReadingModel> list = reading_models(dir.path() / "derived");
   if (list.empty()) SKIP("aucun modèle sous " << KIRARI_RIFE_MODEL_DIR);
 
-  // Vérification décochée : le backend construit sans rien exécuter (ni comparaison, ni porte).
+  // Verification unchecked: the backend builds without running anything (neither comparison nor gate).
   auto created = VulkanBackend::create(BackendInit{.cache_dir = dir.path() / "cache",
                                                    .log =
                                                        [](BackendLogLevel level, std::string_view line) {
@@ -161,7 +159,7 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
                                        {.autotune = true});
   if (!created) SKIP("pas de backend : " << created.error().detail);
   std::unique_ptr<VulkanBackend> backend = std::move(*created);
-  std::map<std::string, std::pair<std::string, bool>> labels;  // id de morceau → réseau, porte stricte
+  std::map<std::string, std::pair<std::string, bool>> labels;  // piece id → network, strict gate
   for (const ReadingModel& m : list) {
     const auto sha = require_value(onnx::sha256_file(m.onnx));
     const ModelSpec spec{
@@ -176,8 +174,8 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
     }
   }
 
-  // Comme le lecteur (VulkanBackend::take_trials) : sans matrices d'abord, puis ses recettes par défaut ;
-  // sans elles, le choix coché perdait cN_wino sur NVIDIA et les produits float16 par paires sous RADV.
+  // Like the player (VulkanBackend::take_trials): without matrices first, then its default recipes; without
+  // them, the checked choice lost cN_wino on NVIDIA and the paired float16 products under RADV.
   DeviceProfile played = device;
   if (!matrices) drop_matrices(played);
   take_lowering_recipes(played);
@@ -193,7 +191,7 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
         const std::vector<net::KernelChoice> choices = checked_choices(data.graph, target, strict);
         dispatches = require_value(net::lower(data.graph, choices, target)).dispatches;
       }
-      // Un pipeline par shader, constantes et sous-groupe ; le nombre de dispatchs qui le prennent.
+      // One pipeline per shader, constants and subgroup; the number of dispatches that take it.
       std::map<std::tuple<std::string, std::vector<std::uint32_t>, std::uint32_t>,
                std::pair<int, std::uint64_t>>
           seen;
@@ -230,14 +228,14 @@ TEST_CASE("Audit du code machine des réseaux de la lecture", "[.isa_audit]") {
 
 namespace kirari::gpu::vk::test {
 
-// Pour chaque couche distincte d'au moins 2^12 pixels de sortie, chaque candidat
-// compilé : ce que le compilateur ferait de l'autre choix, pour régler le choix déduit d'une famille sans la
-// mesurer. Une ligne « CAND| » par candidat.
+// For each distinct layer with at least 2^12 output pixels, each candidate compiled: what the compiler would
+// make of the other choice, to tune the deduced choice of a family without measuring it. One "CAND|" line per
+// candidate.
 TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.isa_audit_candidats]") {
   NetRig rig = make_net_rig();
   require_f16(rig);
-  // Les candidats du lecteur : ses recettes par défaut (jumeaux aux poids par tuiles, produits float16 par
-  // paires), comme VulkanBackend::take_trials.
+  // The player's candidates: its default recipes (twins with weights by tiles, paired float16 products), like
+  // VulkanBackend::take_trials.
   DeviceProfile device = profile_device(*rig.context);
   take_lowering_recipes(device);
   (void)take_f16_dot2(device, rig.context->caps().enabled.mixed_float_dot);
@@ -264,7 +262,7 @@ TEST_CASE("Audit du code machine : tous les candidats des grandes couches", "[.i
                          m.label);
     }
   }
-  std::map<std::uint64_t, bool> done;  // couches déjà vues (net::layer_signature : formes, noyau, pas)
+  std::map<std::uint64_t, bool> done;  // layers already seen (net::layer_signature: shapes, kernel, stride)
   for (const auto& e : fs::directory_iterator(dir.path() / "cache" / "vulkan")) {
     if (e.path().extension() != ".ajpvk") continue;
     const net::ArtifactData data = require_value(net::deserialize(require_value(net::read_file(e.path()))));

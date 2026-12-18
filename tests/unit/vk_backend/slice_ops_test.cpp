@@ -1,6 +1,6 @@
-// Extensions de la tranche verticale (gpu/kernel_ops.h) sur le backend Vulkan, contre les mêmes
-// références que le backend CUDA : réduction fusionnée à l'ingestion, entrée de RIFE depuis
-// le RGB, mesures de la paire, plus grand déplacement, warp à poses gardées.
+// Extensions of the vertical slice (gpu/kernel_ops.h) on the Vulkan backend, against the same references as
+// the CUDA backend: reduction fused into ingestion, RIFE input from RGB, pair measurements, largest
+// displacement, warp with kept poses.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -38,7 +38,7 @@ k::RgbImage download(vk::VulkanBackend& backend, const TensorBuffer& t, int w, i
                   t.tensor().type);
 }
 
-// Noyau de la réduction filtrée (slice_kernels.cu) : triangle, Spline36 ou cubique B, C.
+// Kernel of the filtered reduction (slice_kernels.cu): triangle, Spline36 or cubic B, C.
 double reduce_weight(const Reduction& r, double d) {
   d = std::fabs(d);
   if (r.kind == ReduceKind::Triangle) return std::max(0.0, 1.0 - d);
@@ -57,7 +57,7 @@ double reduce_weight(const Reduction& r, double d) {
   return 0.0;
 }
 
-// La réduction filtrée telle que le backend CUDA la définit, en double, bords répétés.
+// The filtered reduction as the CUDA backend defines it, in double, clamped borders.
 k::RgbImage reduce(const k::RgbImage& in, int ow, int oh, const Reduction& r) {
   const int w = in.width();
   const int h = in.height();
@@ -97,7 +97,7 @@ std::vector<TensorType> types_of(const vk::VulkanBackend& backend) {
   return types;
 }
 
-// Le mouvement de référence et ses tenseurs : plans 32 × 20, fenêtre 24 × 16 en (4, 2).
+// The reference motion and its tensors: planes 32 × 20, window 24 × 16 at (4, 2).
 struct MotionPair {
   k::ref::Motion ref;
   std::unique_ptr<TensorBuffer> flow;
@@ -141,7 +141,7 @@ TEST_CASE("Réduction fusionnée : tables normalisées, fenêtre dans la source"
       }
     }
   }
-  // À l'échelle 1, le triangle ne garde que le pixel lui-même.
+  // At scale 1, the triangle only keeps the pixel itself.
   const auto same = vk::reduction_weights(8, 8, {.kind = ReduceKind::Triangle});
   REQUIRE(same);
   for (int x = 0; x < 8; ++x) {
@@ -203,7 +203,7 @@ TEST_CASE("KernelOps : entrée de RIFE depuis deux images RGB, puis la paire sui
     write_tensor(*backend, ta->tensor(), rgb_bytes(a, type));
     write_tensor(*backend, tb->tensor(), rgb_bytes(b, type));
     const k::RifeGeometry g = k::rife_geometry(70, 38);
-    // ref::rife_input prend les images déjà remplies : noir de studio de la chaîne (0) autour.
+    // ref::rife_input takes the images already padded: the chain's studio black (0) around them.
     const auto pad = [&](const k::RgbImage& i) {
       k::RgbImage p(g.padded_width, g.padded_height, 0.0F);
       for (std::size_t c = 0; c < 3; ++c) {
@@ -213,7 +213,7 @@ TEST_CASE("KernelOps : entrée de RIFE depuis deux images RGB, puis la paire sui
       }
       return p;
     };
-    // v1 : les 11 plans ; v2 : les 7 premiers, la grille est dans le graphe.
+    // v1: the 11 planes; v2: the first 7, the grid is in the graph.
     for (const int planes : {k::kRifeInputChannels, k::kRifeV2InputChannels}) {
       CAPTURE(planes);
       auto input = rgb_tensor(*backend, g.padded_width, g.padded_height, type, planes);
@@ -243,7 +243,7 @@ TEST_CASE("KernelOps : entrée de RIFE depuis deux images RGB, puis la paire sui
         REQUIRE(ops.rife_input(ta->tensor(), tb->tensor(), t, input->tensor()));
         check(a, b, t);
       }
-      // Paire suivante : les images et l'instant seuls, le maillage de rife_input reste.
+      // Next pair: the images and the instant alone, rife_input's mesh stays.
       REQUIRE(ops.rife_pair(tb->tensor(), ta->tensor(), 0.75F, input->tensor()));
       check(b, a, 0.75F);
     }
@@ -265,8 +265,8 @@ TEST_CASE("KernelOps : entrée de RIFE depuis deux images RGB, puis la paire sui
   }
 }
 
-// Un facteur 11011/3200 à 165 Hz donne un instant neuf à chaque image : l'instant est un mot de
-// paramètre de l'enregistrement, pas un mot de sa clé, et kParameterSlots enregistrements suffisent.
+// A factor of 11011/3200 at 165 Hz gives a new instant at each frame: the instant is a parameter word of the
+// recording, not a word of its key, and kParameterSlots recordings are enough.
 TEST_CASE("KernelOps : mille instants, une poignée d'enregistrements", "[vk_backend][kernels]") {
   TempDir dir("rife_times");
   auto backend = make_backend(dir.path());
@@ -290,14 +290,14 @@ TEST_CASE("KernelOps : mille instants, une poignée d'enregistrements", "[vk_bac
   const auto all_equal = [&](const k::PlaneF& p, float t) {
     return std::ranges::all_of(p.data, [t](float v) { return v == t; });
   };
-  // Chaque instant relu : l'enregistrement repris a bien l'instant demandé.
+  // Each instant read back: the reused recording does have the requested instant.
   for (int n = 1; n < 40; ++n) {
     const float t = static_cast<float>(n) / 40.0F;
     CAPTURE(t);
     REQUIRE(ops.rife_time(input->tensor(), t));
     CHECK(all_equal(time_plane(), t));
   }
-  // Mille instants à la suite sans relecture : plus d'exécutions en file que d'enregistrements.
+  // A thousand instants in a row without reading back: more runs queued than recordings.
   float last = 0.0F;
   for (int n = 1; n <= 1000; ++n) {
     last = static_cast<float>(n % 997 + 1) / 1001.0F;
@@ -305,7 +305,7 @@ TEST_CASE("KernelOps : mille instants, une poignée d'enregistrements", "[vk_bac
   }
   CHECK(all_equal(time_plane(), last));
   CHECK(vulkan.recordings() - before <= vk::VulkanKernelOps::kParameterSlots);
-  // Le maillage de rife_input n'a pas bougé.
+  // rife_input's mesh has not moved.
   const auto planes = planes_from(read_tensor(*backend, input->tensor(), 4 * plane * k::kRifeInputChannels),
                                   g.padded_width, g.padded_height, k::kRifeInputChannels, TensorType::F32);
   const auto want = k::ref::rife_input(k::RgbImage(g.padded_width, g.padded_height, 0.0F),
@@ -320,7 +320,7 @@ TEST_CASE("KernelOps : mille instants, une poignée d'enregistrements", "[vk_bac
       worst = std::max(worst, std::fabs(planes[ci].data[i] - (*want)[ci].data[i]));
     CHECK(worst <= 1e-6F);
   }
-  // Hors de ]0, 1[ : refusé avant de reprendre un enregistrement.
+  // Outside ]0, 1[: refused before reusing a recording.
   const auto refused = ops.rife_time(input->tensor(), 1.0F);
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
@@ -350,7 +350,7 @@ TEST_CASE("KernelOps : mesures d'une paire RGB rendues tout de suite", "[vk_back
 
   const auto got = ops.scores_now(ta->tensor(), tb->tensor());
   REQUIRE(got);
-  // La définition de nets/rife/v1_kernels.cu, en double : luma BT.709 du RGB, blocs 16 × 16 tronqués.
+  // The definition of nets/rife/v1_kernels.cu, in double: BT.709 luma of RGB, truncated 16 × 16 blocks.
   constexpr int kBlock = 16;
   double total = 0.0;
   std::uint32_t worst = 0;
@@ -378,7 +378,7 @@ TEST_CASE("KernelOps : mesures d'une paire RGB rendues tout de suite", "[vk_back
   CHECK(std::abs(static_cast<int>(got->worst_block) - static_cast<int>(worst)) <= 1);
   CHECK(got->worst_block > 0);
 
-  // En deux temps : deux mesures en vol, relues dans n'importe quel ordre, chacune une fois.
+  // In two steps: two measurements in flight, read back in any order, each once.
   const auto first = ops.scores_start(ta->tensor(), tb->tensor());
   const auto second = ops.scores_start(ta->tensor(), ta->tensor());
   REQUIRE(first);
@@ -391,15 +391,15 @@ TEST_CASE("KernelOps : mesures d'une paire RGB rendues tout de suite", "[vk_back
   CHECK(earlier->scene_score == got->scene_score);
   CHECK(earlier->worst_block == got->worst_block);
   CHECK_FALSE(ops.scores_take(*first));
-  // Un ticket dépassé par kPendingReadbacks lancements est périmé.
+  // A ticket overtaken by kPendingReadbacks launches is stale.
   const auto old = ops.scores_start(ta->tensor(), tb->tensor());
   REQUIRE(old);
   for (std::size_t k = 0; k < kPendingReadbacks; ++k) REQUIRE(ops.scores_start(ta->tensor(), tb->tensor()));
   CHECK_FALSE(ops.scores_take(*old));
   for (std::size_t k = 0; k < kPendingReadbacks; ++k) CHECK(ops.scores_take(*old + 1 + k));
 
-  // scores_now pendant que kPendingReadbacks tickets sont en vol (DistilDRBA après une image sautée : le pont
-  // et la suivante, puis le contrôle des tuiles de SPAN) : il n'en périme aucun.
+  // scores_now while kPendingReadbacks tickets are in flight (DistilDRBA after a skipped frame: the bridge
+  // and the next one, then SPAN's tile check): it makes none of them stale.
   std::array<std::uint64_t, kPendingReadbacks> flying{};
   for (std::uint64_t& ticket : flying) {
     auto started = ops.scores_start(ta->tensor(), tb->tensor());
@@ -458,7 +458,7 @@ TEST_CASE("KernelOps : warp à poses gardées, contre kernels/ref", "[vk_backend
         CHECK(max_abs_diff(download(*backend, *out, 24, 16), stored(*want, type)) <= k::tolerance::kWarp);
       }
     }
-    // Un mouvement précédent d'une autre fenêtre est refusé.
+    // A previous motion of another window is refused.
     Motion shifted = previous;
     shifted.area.x = 0;
     const auto refused =
@@ -474,7 +474,7 @@ TEST_CASE("KernelOps : analyse d'une image pour le grade, contre kernels/ref", "
   KernelOps& ops = *backend->kernels();
   constexpr int w = 200, h = 120;
   k::RgbImage image = synthetic_rgb(w, h, 17);
-  // Des bandes noires de 12 lignes et un teint, pour que chaque compte serve.
+  // Black bars of 12 rows and a skin tone, so that each count serves.
   for (int y = 0; y < h; ++y) {
     for (int x = 0; x < w; ++x) {
       const bool bar = y < 12 || y >= h - 12;
@@ -499,10 +499,9 @@ TEST_CASE("KernelOps : analyse d'une image pour le grade, contre kernels/ref", "
       const auto ticket = ops.frame_stats_start(t->tensor(), transfer);
       REQUIRE(ticket);
       std::optional<k::FrameStats> got;
-      // Une échéance en temps, pas un nombre d'essais : 2000 essais d'une milliseconde valaient environ 2 s,
-      // que llvmpipe dépasse quand il compile le noyau à la première soumission, sur une machine chargée
-      // (trois tests de front sous Arch en CI). Un GPU réellement figé dépasse aussi la minute, et le test
-      // échoue alors.
+      // A deadline in time, not a number of tries: 2000 tries of one millisecond were worth about 2 s, which
+      // llvmpipe exceeds when it compiles the kernel at the first submission, on a loaded machine (three
+      // tests at once under Arch in CI). A truly frozen GPU also exceeds the minute, and the test then fails.
       const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
       while (!got && std::chrono::steady_clock::now() < deadline) {
         auto taken = ops.frame_stats_take(*ticket);
@@ -511,11 +510,11 @@ TEST_CASE("KernelOps : analyse d'une image pour le grade, contre kernels/ref", "
         if (!got) std::this_thread::sleep_for(std::chrono::milliseconds(1));
       }
       REQUIRE(got);
-      CHECK_FALSE(ops.frame_stats_take(*ticket));  // relu une fois
+      CHECK_FALSE(ops.frame_stats_take(*ticket));  // read back once
       CHECK(got->top == want.top);
       CHECK(got->bottom == want.bottom);
       CHECK(got->left == want.left);
-      // Un point peut changer de case sur un arrondi de pow : les parts restent à quelques points près.
+      // A point can change bin on a pow rounding: the shares stay within a few points.
       const float point = 1.0F / (k::frame_stats::kGridW * k::frame_stats::kGridH);
       CHECK(std::abs(got->skin - want.skin) <= 2.0F * point);
       CHECK(std::abs(got->bright - want.bright) <= 4.0F * point);
@@ -525,10 +524,10 @@ TEST_CASE("KernelOps : analyse d'une image pour le grade, contre kernels/ref", "
       CHECK(std::abs(got->apl_nits - want.apl_nits) <= 1e-3F * std::max(want.apl_nits, 1.0F));
       CHECK(std::abs(got->maxrgb_mean_nits - want.maxrgb_mean_nits) <=
             1e-3F * std::max(want.maxrgb_mean_nits, 1.0F));
-      // Les histogrammes se comparent cumulés (distance du déplacement, en points × cases) : un point que
-      // l'arrondi de pow fait passer dans la case voisine compte une fois, et non deux comme en L1 ; un point
-      // parti loin compte autant de fois qu'il a sauté de cases. Le pow de la PQ du pilote NVIDIA déplace
-      // ainsi ~6 points d'une case sur la grille de l'histogramme I (12,4 points en L1, 8 permis).
+      // The histograms are compared cumulatively (displacement distance, in points × bins): a point that
+      // pow's rounding moves into the neighbouring bin counts once, and not twice as in L1; a point that went
+      // far counts as many times as it jumped bins. The PQ pow of the NVIDIA driver moves ~6 points by one
+      // bin this way on the grid of histogram I (12.4 points in L1, 8 allowed).
       const auto moved = [](const auto& a, const auto& b) {
         float cumulative = 0.0F, sum = 0.0F;
         for (std::size_t i = 0; i < a.size(); ++i) {
