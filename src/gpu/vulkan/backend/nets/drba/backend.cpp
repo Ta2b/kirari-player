@@ -1,7 +1,7 @@
-// DistilDRBA fusionné dans le backend Vulkan (kernels/spec/drba_fused.h) : « construire » un manifeste
-// « .drbafused » construit chacun des quatre morceaux qu'il nomme en artefact .ajpvk, à sa forme fixe ;
-// « charger » les charge et les relie par les noyaux de colle (nets/drba/fused_engine.h). Tout refus ici fait
-// reprendre la chaîne sur le DistilDRBA entier (chain_setup.cpp) : l'ONNX d'origine n'est jamais touché.
+// Fused DistilDRBA in the Vulkan backend (kernels/spec/drba_fused.h): "building" a ".drbafused" manifest
+// builds each of the four pieces it names as an .ajpvk artifact, at its fixed shape; "loading" loads them and
+// joins them through the glue kernels (nets/drba/fused_engine.h). Any refusal here makes the chain fall back
+// to the whole DistilDRBA (chain_setup.cpp): the original ONNX is never touched.
 #include "gpu/vulkan/backend/backend.h"
 
 #include <format>
@@ -31,14 +31,14 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
   const int t = manifest->plan.tail;
-  // Sur une carte à matrices, la colle fait la tête du bloc 2 (drba_fused_glue_conv_matrix.comp) et la
-  // projection sa queue (drba_fused_project_matrix.comp) : son morceau va de la sortie de cette tête à
-  // l'entrée de la queue, et sa partie fixe n'est pas construite.
+  // On a card with matrices, the glue computes the head of block 2 (drba_fused_glue_conv_matrix.comp) and the
+  // projection its tail (drba_fused_project_matrix.comp): its piece goes from the output of this head to the
+  // input of the tail, and its fixed part is not built.
   const bool glue_conv =
       profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
   DrbaFusedKey key{.height = h, .width = w, .plan = manifest->plan, .glue_conv = glue_conv};
-  // L'encodeur, la suite des blocs 0 à 2 (sans les canaux fixes de leur tête), puis les parties fixes de
-  // ces têtes (net/head_split.h), dans l'ordre de DrbaFusedKey::artifacts.
+  // The encoder, the remainder of blocks 0 to 2 (without the fixed channels of their head), then the fixed
+  // parts of these heads (net/head_split.h), in the order of DrbaFusedKey::artifacts.
   const std::size_t jobs = 2 * count - (glue_conv ? 2 : 1);
   for (std::size_t job = 0; job < jobs; ++job) {
     const std::size_t i = job < count ? job : job - count + 1;
@@ -64,16 +64,16 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
                   .stop = progress.stop};
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
-    // Comme le RIFE fusionné (nets/rife/backend.cpp) : FP16 et sommes en float, porte stricte quel que soit
-    // le réglage « Vitesse avant précision ». Sauf le bloc 2 sur une carte à matrices, sommé en float16 comme
-    // la queue du DistilDRBA natif CUDA (nets/drba/tail.cuh) : ses Conv en c96_wino_f16, 26-27 µs au lieu de
-    // 32-33, la fenêtre 0,998 → 0,930 ms (RTX 4070 Ti, 1080p, banc [.drba_fused_banc]) pour 0,02 dB de moins
-    // contre l'interpréteur float (62,22 → 62,20 dB à tau 0,5). Sans matrices, rien à gagner (3,26 ms en
-    // porte stricte, 3,24 la queue permise).
+    // Like fused RIFE (nets/rife/backend.cpp): FP16 and float sums, strict gate whatever the "Speed over
+    // precision" setting. Except block 2 on a card with matrices, summed in float16 like the tail of the
+    // native CUDA DistilDRBA (nets/drba/tail.cuh): its Convs in c96_wino_f16, 26-27 µs instead of 32-33, the
+    // window 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_banc]) for 0.02 dB less against the
+    // float interpreter (62.22 → 62.20 dB at tau 0.5). Without matrices, nothing to gain (3.26 ms with the
+    // strict gate, 3.24 with the tail allowed).
     const bool tail16 = profile_.target.matrix_units && !options_.drba_tail_strict;
     request->strict = !(tail16 && i == kernels::kDrbaFusedBlocks && !fixed);
-    // Les têtes des blocs 1 et 2 lisent X_k en Nhwc16, écrit ainsi par leur colle (drba_fused_glue.comp,
-    // XHWC) : sans la copie de 109 canaux que l'abaissement ajoutait (net/build.cpp).
+    // The heads of blocks 1 and 2 read X_k in Nhwc16, written that way by their glue (drba_fused_glue.comp,
+    // XHWC): without the 109-channel copy that the lowering added (net/build.cpp).
     request->nhwc_input = i >= 2;
     if (dropped) {
       request->head_dropped = true;
@@ -81,9 +81,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
       request->head_channels = kernels::kDrbaFusedFixedChannels;
       request->head_fixed = fixed;
     }
-    // Le dernier bloc ne calcule que le flot et le masque, que la fin lit (D8) : 20 canaux sur 52. Avec les
-    // matrices, sa ConvTranspose est la projection, par phases comme le CUDA (nets/drba/tail.cuh) : sur la
-    // grille de 120 × 68 du 1080p, la Conv 3 × 3 de 80 sorties qui la remplaçait ne lançait que 64 groupes.
+    // The last block only computes the flow and the mask, which the end reads: 20 channels out of 52. With
+    // matrices, its ConvTranspose is the projection, by phases like CUDA (nets/drba/tail.cuh): on the 120 ×
+    // 68 grid of 1080p, the 3 × 3 Conv with 80 outputs that replaced it only launched 64 groups.
     if (dropped) {
       request->tail_dropped = true;
       request->nhwc_output = true;
@@ -99,7 +99,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
 
 namespace {
 
-// La tête et la queue du bloc 2, lues dans son ONNX, que nomme le manifeste.
+// The head and the tail of block 2, read from its ONNX, which the manifest names.
 std::expected<std::pair<net::ConvHead, net::ConvTail>, Refusal> last_block_ends(
     const std::filesystem::path& manifest_path) {
   auto manifest = onnx::load_drba_manifest(manifest_path);
@@ -129,7 +129,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_drba_fused(c
     if (piece == nullptr)
       return refuse(RefusalCode::GraphInvalid, "DistilDRBA fusionné : morceau d'un autre moteur");
     pieces.emplace_back(piece);
-    [[maybe_unused]] auto* released = loaded->release();  // le morceau appartient désormais à pieces
+    [[maybe_unused]] auto* released = loaded->release();  // the piece now belongs to pieces
   }
   std::optional<net::ConvHead> head;
   std::optional<net::ConvTail> tail;

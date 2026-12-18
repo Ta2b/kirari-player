@@ -1,7 +1,6 @@
-// Images décodées en mémoire Vulkan : la VkImage multiplan de FFmpeg lue en place par les
-// noyaux (vues d'un plan chacune, quand l'image est échantillonnable à format mutable), ou
-// copiée par le GPU dans un tampon de disposition serrée ; dans les deux cas, d'abord son passage
-// en GENERAL sur notre file.
+// Decoded frames in Vulkan memory: FFmpeg's multiplane VkImage read in place by the kernels (one view per
+// plane, when the image is sampleable with mutable format), or copied by the GPU into a buffer with tight
+// layout; in both cases, first its transition to GENERAL on our queue.
 #include <array>
 #include <initializer_list>
 
@@ -16,10 +15,10 @@ const PlaneFormats* plane_formats(kernels::Format format) {
   static constexpr PlaneFormats kNv12{.image = VK_FORMAT_G8_B8R8_2PLANE_420_UNORM,
                                       .luma = VK_FORMAT_R8_UNORM,
                                       .chroma = VK_FORMAT_R8G8_UNORM};
-  // P010 : les plans vus en 16 bits pleins, pas en R10X6. Un pilote peut lire R10X6 comme un
-  // UNORM 16 bits (Mesa le fait : 1023 << 6 donne 65472/65535, un code de moins après
-  // l'arrondi) ; en R16, le mot du conteneur revient exact, et planes.glsl le remet aux noyaux
-  // tel que yuv.glsl le lit dans un tampon (6 bits bas à zéro, spec/color.h).
+  // P010: the planes seen as full 16 bits, not as R10X6. A driver can read R10X6 as a 16-bit UNORM (Mesa
+  // does: 1023 << 6 gives 65472/65535, one code less after rounding); in R16, the container's word comes back
+  // exact, and planes.glsl hands it to the kernels as yuv.glsl reads it from a buffer (6 low bits at zero,
+  // spec/color.h).
   static constexpr PlaneFormats kP010{.image = VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16,
                                       .luma = VK_FORMAT_R16_UNORM,
                                       .chroma = VK_FORMAT_R16G16_UNORM};
@@ -113,7 +112,7 @@ std::expected<YuvPlanes, Refusal> VulkanKernelOps::plane_views_for(VkImage image
 
 void VulkanKernelOps::release_plane_views() {
   if (plane_views_.empty()) return;
-  // Un GPU bloqué garde les vues : elles fuient plutôt que d'être rendues sous une lecture.
+  // A stuck GPU keeps the views: they leak rather than being returned under a read.
   if (!context_.settle(queue_.lasts())) {
     plane_views_.clear();
     return;
@@ -125,7 +124,7 @@ void VulkanKernelOps::release_plane_views() {
 }
 
 void VulkanKernelOps::enter_image(VkCommandBuffer cb, const Source& src) const {
-  if (!src.access) return;  // image hôte ou mémo : rien à préparer
+  if (!src.access) return;  // host image or memo: nothing to prepare
   const VulkanImageState& state = src.access->state;
   const bool owned =
       state.queue_family != VK_QUEUE_FAMILY_IGNORED && state.queue_family != context_.queue_family();
@@ -145,7 +144,7 @@ void VulkanKernelOps::enter_image(VkCommandBuffer cb, const Source& src) const {
 }
 
 void VulkanKernelOps::copy_image(VkCommandBuffer cb, const Source& src) const {
-  if (!src.access) return;  // image hôte : rien à copier
+  if (!src.access) return;  // host image: nothing to copy
   enter_image(cb, src);
   std::array<PlaneCopy, 3> planes{};
   const std::uint32_t count = plane_copies(src.view, planes);
@@ -165,7 +164,7 @@ void VulkanKernelOps::copy_image(VkCommandBuffer cb, const Source& src) const {
 
 Done VulkanKernelOps::prepare_image(Recorder& r, const Source& src) const {
   if (!src.access) return {};
-  // Écrit l'image (sa disposition) et, copiée, son tampon d'accueil.
+  // Writes the image (its layout) and, when copied, its receiving buffer.
   const std::array<BufferView, 1> staging{src.view.buffer};
   return r.commands(
       [&](VkCommandBuffer cb) {

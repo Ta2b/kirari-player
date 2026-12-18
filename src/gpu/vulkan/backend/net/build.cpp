@@ -27,19 +27,19 @@
 namespace kirari::gpu::vk::net {
 namespace {
 
-// Sans matrices, les phases d'une ConvTranspose sur une entrée d'au moins 128 × 128 pixels : 4 Conv directes
-// 2 × 2 font 2,25 fois moins de produits que la Conv 3 × 3 unique, que Winograd prend. Sur une petite entrée,
-// leurs dispatches et la copie des phases coûtent plus (RIFE 4.25 en 1080p, --vk-no-matrix, RTX 4070 Ti :
-// bloc 4, 272 × 480, 2,16 ms en une Conv contre 1,42 en phases ; bloc 0, 34 × 60, 0,40 contre
-// 0,71).
+// Without matrices, the phases of a ConvTranspose on an input of at least 128 × 128 pixels: 4 direct 2 × 2
+// Convs do 2.25 times fewer products than the single 3 × 3 Conv, which Winograd takes. On a small input,
+// their dispatches and the copy of the phases cost more (RIFE 4.25 at 1080p, --vk-no-matrix, RTX 4070 Ti:
+// block 4, 272 × 480, 2.16 ms as one Conv against 1.42 in phases; block 0, 34 × 60, 0.40 against 0.71).
 constexpr std::int64_t kPhasesMinPixelsWithoutMatrices = std::int64_t{128} * 128;
-constexpr std::int64_t kInputNhwcMinChannelsWithoutMatrices = 64;  // copie Nhwc16 d'une entrée, sans matrices
+constexpr std::int64_t kInputNhwcMinChannelsWithoutMatrices = 64;  // Nhwc16 copy of an input, without
+                                                                   // matrices
 
-// --- Passes propres à RIFE ---
+// --- Passes specific to RIFE ---
 
-// Le RIFE entier en FP16 n'est pas assez fidèle sur les plans difficiles. Les sorties de la forme
-// RIFE (image ou mouvement) gardent le contrat FP16 du lecteur, mais le calcul est promu avant toute
-// passe : aucun poids × beta ne doit être réarrondi à la demi-précision avant le calcul en float.
+// The whole of RIFE in FP16 is not faithful enough on difficult shots. The outputs of the RIFE form (image or
+// motion) keep the player's FP16 contract, but the computation is promoted before any pass: no weight × beta
+// must be rounded again to half precision before the float computation.
 bool rife_full_precision(const lower::Graph& graph, const std::string& model_id, bool fp16) {
   if (!fp16 || !model_id.starts_with("rife_") || model_id.contains("_fp8") || graph.inputs.size() != 1 ||
       graph.outputs.empty())
@@ -63,8 +63,8 @@ void promote_rife(lower::Graph& graph) {
   }
 }
 
-// Seulement après les passes float : convertir aux frontières du moteur, jamais entre deux couches.
-// Le nom et le type des interfaces restent ceux de l'ONNX que le lecteur a reçu.
+// Only after the float passes: convert at the engine's boundaries, never between two layers. The name and
+// type of the interfaces stay those of the ONNX that the player received.
 void restore_rife_interface(lower::Graph& graph) {
   for (const lower::TensorId id : graph.inputs) {
     const lower::Tensor original = graph.tensors[id];
@@ -105,18 +105,18 @@ void restore_rife_interface(lower::Graph& graph) {
   }
 }
 
-// ArtCNN (tools/upscale/wrap_luma_rgb.py) : interfaces FP16, calcul en FP32 dans le fichier (le réseau
-// d'Artoriuz est en FP32). Le moteur le calcule en FP16 : en FP32, ni float16 ni matrices coopératives,
-// 18,8 ms par 3 × 3 en 1080p sur une RTX 4070 Ti.
+// ArtCNN (tools/upscale/wrap_luma_rgb.py): FP16 interfaces, FP32 computation in the file (Artoriuz's network
+// is FP32). The engine computes it in FP16: in FP32, neither float16 nor cooperative matrices, 18.8 ms per 3
+// × 3 at 1080p on an RTX 4070 Ti.
 bool artcnn_half(const lower::Graph& graph, const std::string& model_id, bool fp16) {
   const auto half = [&](lower::TensorId id) { return graph.tensors[id].type == lower::DataType::F16; };
   return fp16 && model_id.contains("ArtCNN") && !graph.inputs.empty() &&
          std::ranges::all_of(graph.inputs, half) && std::ranges::all_of(graph.outputs, half);
 }
 
-// Les activations et les poids des Conv en float16, les Cast vers le float retournés vers le float16 (ils
-// deviennent des Cast identiques, que fold_float_casts retire) ; les autres constantes (échelles du Resize,
-// bornes du Clip, poids de la luma) gardent leur type, que les noyaux lisent tel quel.
+// The activations and the weights of the Convs in float16, the Casts to float turned back to float16 (they
+// become identity Casts, which fold_float_casts removes); the other constants (Resize scales, Clip bounds,
+// luma weights) keep their type, which the kernels read as is.
 void demote_to_half(lower::Graph& graph) {
   std::vector<bool> weight(graph.tensors.size(), false);
   for (const lower::Node& node : graph.nodes) {
@@ -136,8 +136,7 @@ void demote_to_half(lower::Graph& graph) {
   }
 }
 
-// Chaque sortie du graphe vient d'un nœud : une entrée ou une constante rendue telle quelle
-// n'a pas de noyau.
+// Each output of the graph comes from a node: an input or a constant returned as is has no kernel.
 std::expected<void, Refusal> check_interface(const lower::Graph& graph) {
   const std::vector<std::size_t> producer = lower::producers(graph);
   for (const lower::TensorId id : graph.outputs) {
@@ -152,7 +151,7 @@ std::expected<void, Refusal> check_interface(const lower::Graph& graph) {
 
 }  // namespace
 
-// --- Préparation du graphe ---
+// --- Graph preparation ---
 
 std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::string& model_id, bool fp16,
                                            const Target& target, bool fold_casts, bool nhwc_input,
@@ -165,35 +164,34 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
   } else if (artcnn_half(graph, model_id, fp16)) {
     demote_to_half(graph);
   }
-  // La grille des GridSample en float (DistilDRBA des premiers exports : A44-01), avant que le
-  // pliage des constantes n'arrondisse sa base à travers son Cast.
+  // The grid of the GridSamples in float (DistilDRBA of the first exports), before constant folding rounds
+  // its base through its Cast.
   (void)lower::promote_grid_chains(graph);
-  // Les ConvTranspose deviennent des Conv (au plus 16 tuiles de 16 canaux, net/lower_conv.cpp) : une par
-  // phase quand c'est rentable, sans matrices seulement sur une grande entrée
-  // (kPhasesMinPixelsWithoutMatrices) ; sinon une seule 3 × 3, que Winograd prend. Une entrée que seules des
-  // Conv lisent est recopiée en Nhwc16, la disposition qu'elles exigent (la première Conv d'un bloc de
-  // DistilDRBA).
+  // The ConvTransposes become Convs (at most 16 tiles of 16 channels, net/lower_conv.cpp): one per phase when
+  // it pays off, without matrices only on a large input (kPhasesMinPixelsWithoutMatrices); otherwise a single
+  // 3 × 3, which Winograd takes. An input that only Convs read is copied into Nhwc16, the layout they require
+  // (the first Conv of a DistilDRBA block).
   const lower::OptimizeOptions options{
       .transpose_conv_channels = 256,
       .transpose_phases = true,
       .transpose_phases_min_pixels = target.matrix_units ? 0 : kPhasesMinPixelsWithoutMatrices,
-      // Sans matrices, la copie seulement pour 64 canaux au moins, où la Conv par tuiles la paie
-      // (DistilDRBA en 1080p, RTX 4070 Ti en --vk-no-matrix : têtes des blocs 1 et 2, 0,174 → 0,022 +
-      // 0,084 ms et 0,459 → 0,128 + 0,253 ms) ; les entrées de TemporalFix et de RIFE, plus étroites, y
-      // perdaient (0,3 ms chacune).
+      // Without matrices, the copy only for 64 channels or more, where the Conv by tiles pays for it
+      // (DistilDRBA at 1080p, RTX 4070 Ti with --vk-no-matrix: heads of blocks 1 and 2, 0.174 → 0.022 + 0.084
+      // ms and 0.459 → 0.128 + 0.253 ms); the inputs of TemporalFix and RIFE, narrower, lost with it (0.3 ms
+      // each).
       .input_nhwc = true,
       .input_nhwc_min_channels =
           target.matrix_units || nhwc_any_width ? 0 : kInputNhwcMinChannelsWithoutMatrices,
-      // Sans matrices, une entrée plus étroite reste en plans, plus rapides (tête de TemporalFix 5,8 ms en
-      // direct contre 22 ms en wino_f16 sur Nhwc16, têtes de bloc RIFE plus lentes aussi) ; une plus large
-      // est écrite en Nhwc16 par l'appelant au lieu d'être recopiée.
+      // Without matrices, a narrower input stays in planes, faster (TemporalFix head 5.8 ms direct against 22
+      // ms in wino_f16 on Nhwc16, RIFE block heads slower too); a wider one is written in Nhwc16 by the
+      // caller instead of being copied.
       .input_nhwc_external = nhwc_input,
       .output_nhwc_external = nhwc_output};
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
   const bool has_f16 = std::ranges::any_of(
       graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });
   if (!fp16) {
-    // Tout en float : une constante float16 garde ses valeurs (déjà représentables).
+    // Everything in float: a float16 constant keeps its values (already representable).
     for (lower::Tensor& t : graph.tensors) {
       if (t.type == lower::DataType::F16) t.type = lower::DataType::F32;
       if (t.value.type == lower::DataType::F16) t.value.type = lower::DataType::F32;
@@ -202,10 +200,10 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
     return refuse(RefusalCode::FeatureUnavailable,
                   std::format("{} en float16 : l'appareil n'a pas le stockage 16 bits", model_id));
   }
-  // Les noyaux lisent et écrivent chaque tenseur dans son type : les Cast qu'ils feraient
-  // d'eux-mêmes disparaissent, ceux qu'un modèle FP16 garde autour de Resize par exemple.
+  // The kernels read and write each tensor in its type: the Casts they would do by themselves disappear,
+  // those that an FP16 model keeps around Resize for example.
   if (fold_casts && lower::fold_float_casts(graph) > 0) (void)lower::eliminate_dead_code(graph);
-  // Les réductions remontées devant les Concat et les Split qui les précèdent (net/hoist.h).
+  // The reductions moved up ahead of the Concats and Splits that precede them (net/hoist.h).
   if (hoist_downscales(graph) > 0) (void)lower::eliminate_dead_code(graph);
   if (guarded_rife) {
     if (auto ok = check_interface(graph); !ok) return ok;
@@ -221,10 +219,10 @@ std::expected<lower::Graph, Refusal> prepare_graph(const BuildRequest& request, 
   lower::Graph graph = std::move(*imported);
   if (graph.inputs.empty())
     return refuse(RefusalCode::InputMismatch, std::format("{} : aucune entrée", request.model_id));
-  // Une entrée prend la forme demandée ; plusieurs (DistilDRBA) gardent celles du modèle, que le lecteur
-  // fige avant la construction (derived_model.h), sauf une hauteur et une largeur libres, prises à la forme
-  // demandée : les sept images et leurs traits de TemporalFix (temporal_fix_model.h) suivent la taille de
-  // travail, avec leurs propres canaux.
+  // An input takes the requested shape; several (DistilDRBA) keep the model's, which the player freezes
+  // before the build (derived_model.h), except a free height and width, taken from the requested shape: the
+  // seven images of TemporalFix and their features (temporal_fix_model.h) follow the work size, with their
+  // own channels.
   std::vector<lower::InputShape> shapes;
   for (const lower::TensorId id : graph.inputs) {
     const lower::Tensor& input = graph.tensors[id];
@@ -298,10 +296,10 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
   const std::string scope =
       std::format("{}:{}:{}:{}", request.model_id, request.model_sha256,
                   lower::format_dims(request.input_shape), request.fp16 ? "fp16" : "fp32");
-  // La barre avance au temps que prend chaque couche, pas au nombre de nœuds : seule la première couche d'une
-  // signature se mesure (les suivantes reprennent son choix aussitôt), et sa mesure coûte à peu près ses
-  // candidats × ses éléments de sortie. Avancer par nœud laissait la barre immobile sur les premières
-  // couches, puis la faisait bondir, et le décompte de l'écran de préparation ne pouvait pas la suivre.
+  // The bar advances with the time each layer takes, not with the number of nodes: only the first layer of a
+  // signature is measured (the following ones take its choice at once), and its measurement costs roughly its
+  // candidates × its output elements. Advancing per node left the bar still on the first layers, then made it
+  // jump, and the countdown of the preparation screen could not follow it.
   std::vector<std::vector<KernelChoice>> options(graph->nodes.size());
   std::vector<double> weights(graph->nodes.size(), 0.0);
   std::set<std::uint64_t> seen;
@@ -347,12 +345,12 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
                     .dispatches = std::move(program->dispatches),
                     .shaders = {}};
   data.shaders = shader_hashes(data.dispatches);
-  // Le dernier vingtième est à la porte de bout en bout, qui rejoue le réseau (backend.cpp, C45-02).
+  // The last twentieth is for the end-to-end gate, which replays the network (backend.cpp).
   progress(0.95F, "abaissé");
   return data;
 }
 
-// --- Vérification de l'artefact ---
+// --- Artifact check ---
 
 std::expected<void, Refusal> check_artifact(const ArtifactData& data, const DeviceProfile& profile) {
   if (data.lowering != kLoweringVersion) {
@@ -397,8 +395,8 @@ std::expected<Program, Refusal> verify_artifact(const ArtifactData& data, const 
 }
 
 std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& profile) {
-  // « |m8 » : un appareil à tuiles 8 × 16 × 16 (Target::matrix_m8) refait les artefacts construits avant la
-  // variante coopmat_m8, que l'autotuner mesure alors ; la clé des autres appareils ne change pas.
+  // "|m8": a device with 8 × 16 × 16 tiles (Target::matrix_m8) rebuilds the artifacts built before the
+  // coopmat_m8 variant, which the autotuner then measures; the key of the other devices does not change.
   const std::string text = std::format(
       "{}|{}|{}|{}|{}|{}|{}{}{}{}{}{}{}{}{}{}{}", request.model_id, request.model_sha256,
       lower::format_dims(request.input_shape), request.fp16, profile.key, kLoweringVersion, kArtifactVersion,
@@ -418,8 +416,8 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
 // --- Fichiers ---
 
 std::expected<void, Refusal> write_file(const std::filesystem::path& path, std::span<const std::byte> bytes) {
-  // L'écriture atomique du projet : temporaire au nom propre à cet écrivain (le lecteur et un export qui
-  // compilent le même réseau ne mêlent pas leurs octets), écrit sur le disque avant le renommage (A45-07).
+  // The project's atomic write: a temporary with a name specific to this writer (the player and an export
+  // compiling the same network do not mix their bytes), written to disk before the rename.
   if (auto done = core::write_atomic(path, bytes); !done)
     return refuse(RefusalCode::CacheIo, done.error().detail);
   return {};
@@ -432,18 +430,18 @@ int purge_stale_temporaries(const std::filesystem::path& folder, std::chrono::se
   for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
     if (!it->is_regular_file(error)) continue;
     const std::string name = core::to_utf8(it->path().filename());
-    // « .<nom>.<instant>-<fil>.tmp » de core::write_atomic, « <nom>.tmp-<n>-<n> » des versions précédentes.
+    // ".<name>.<instant>-<thread>.tmp" of core::write_atomic, "<name>.tmp-<n>-<n>" of earlier versions.
     const bool temporary = (name.starts_with('.') && name.ends_with(".tmp")) || name.contains(".tmp-");
     if (!temporary) continue;
     const auto written = it->last_write_time(error);
-    if (error || written > limit) continue;  // récent : un autre écrivain y travaille peut-être
+    if (error || written > limit) continue;  // recent: another writer may be working on it
     if (std::filesystem::remove(it->path(), error)) ++removed;
   }
   return removed;
 }
 
 Purged purge_stale_artifacts(const std::filesystem::path& folder, const DeviceProfile& profile) {
-  // « 10de:2782:NVIDIA: » : la carte et le nom du pilote, sans sa version ni les suffixes d'essai.
+  // "10de:2782:NVIDIA:": the card and the driver's name, without its version or the trial suffixes.
   const std::size_t driver_at = profile.key.find(profile.driver_build);
   if (profile.driver_build.empty() || driver_at == std::string::npos) return {};
   const std::string card = profile.key.substr(0, driver_at);
@@ -457,7 +455,7 @@ Purged purge_stale_artifacts(const std::filesystem::path& folder, const DevicePr
     const auto stamp = read_stamp(
         std::span(head).first(static_cast<std::size_t>(std::max<std::streamsize>(in.gcount(), 0))));
     in.close();
-    if (!stamp) continue;  // pas un artefact du moteur : rien à juger
+    if (!stamp) continue;  // not an artifact of the engine: nothing to judge
     const bool this_card = stamp->device_key.starts_with(card);
     const bool stale =
         stamp->version != kArtifactVersion ||

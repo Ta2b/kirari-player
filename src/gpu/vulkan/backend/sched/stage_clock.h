@@ -1,18 +1,18 @@
-// Le profil GPU de la lecture sous Vulkan (KernelOps::gpu_profile, gpu/gpu_profile.h), comme celui du
-// backend CUDA : chaque étape de la chaîne (ingestion, écriture du ring, moteur SPAN…) bornée par deux
-// estampilles, résumée en nombre de mesures, total, médiane et 95e centile.
+// The GPU profile of playback under Vulkan (KernelOps::gpu_profile, gpu/gpu_profile.h), like the CUDA
+// backend's: each stage of the chain (ingestion, ring write, SPAN engine…) bounded by two timestamps,
+// summarized as number of measurements, total, median and 95th percentile.
 //
-// Une estampille est un petit enregistrement à part (réinitialise sa requête, l'écrit en fin de pipeline),
-// glissé dans le lot sur la file de la voie courante, avant puis après les soumissions de l'étape : la
-// première attend la fin de ce qui la précède sur cette file, la seconde celle de l'étape. Sans barrière en
-// plus dans les enregistrements de la chaîne, sans attente hôte : une paire se relit quand ses deux
-// estampilles sont finies, constaté sans attendre, au début d'une étape suivante ou à profile().
+// A timestamp is a small separate recording (resets its query, writes it at the end of the pipeline), slipped
+// into the batch on the queue of the current lane, before then after the stage's submissions: the first waits
+// for the end of what precedes it on this queue, the second for that of the stage. No extra barrier in the
+// chain's recordings, no host wait: a pair is read back when its two timestamps are finished, observed
+// without waiting, at the start of a following stage or at profile().
 //
-// Comme sous CUDA (GpuTiming), une étape qui attend un sémaphore d'ailleurs (image décodée, slot du ring)
-// compte cette attente. Toutes les paires en vol : l'étape n'est pas mesurée, rien n'attend. Une étape
-// fermée sur une autre file que celle de son ouverture est abandonnée (ses deux estampilles ne se
-// comparent pas). Sans horodatage sur la file de calcul, create() rend nullptr : gpu_profile reste vide.
-// Sinon KernelOps le crée toujours : il tourne à chaque lecture, que --stats soit demandé ou non.
+// As under CUDA (GpuTiming), a stage that waits for a semaphore from elsewhere (decoded frame, ring slot)
+// counts this wait. All pairs in flight: the stage is not measured, nothing waits. A stage closed on a queue
+// other than the one it was opened on is abandoned (its two timestamps do not compare). Without timestamps on
+// the compute queue, create() returns nullptr: gpu_profile stays empty. Otherwise KernelOps always creates
+// it: it runs at every playback, whether --stats is requested or not.
 #pragma once
 
 #include <cstddef>
@@ -35,34 +35,34 @@ namespace kirari::gpu::vk {
 
 class StageClock {
  public:
-  // Paires d'estampilles en vol au plus ; au-delà, une étape n'est pas mesurée.
+  // Timestamp pairs in flight at most; beyond that, a stage is not measured.
   static constexpr std::size_t kPairs = 64;
-  // Mesures gardées par étape pour les centiles ; toutes comptent dans le nombre et le total.
+  // Measurements kept per stage for the percentiles; all count in the number and the total.
   static constexpr std::size_t kMaxSamples = std::size_t{1} << 16U;
   static constexpr std::size_t kNone = ~std::size_t{0};
 
-  // nullptr : la file de calcul n'a pas d'horodatage (timestampValidBits à 0), ou le pool de requêtes
-  // n'a pas pu se créer. Le contexte, l'allocateur et la file doivent survivre à l'horloge.
+  // nullptr: the compute queue has no timestamps (timestampValidBits at 0), or the query pool could not be
+  // created. The context, the allocator and the queue must outlive the clock.
   static std::unique_ptr<StageClock> create(VkContext& context, MemoryAllocator& memory, BackendQueue& queue);
 
   StageClock(const StageClock&) = delete;
   StageClock& operator=(const StageClock&) = delete;
   StageClock(StageClock&&) = delete;
   StageClock& operator=(StageClock&&) = delete;
-  // Attend la fin des estampilles en vol (~Recording) avant de détruire le pool.
+  // Waits for the end of the timestamps in flight (~Recording) before destroying the pool.
   ~StageClock();
 
-  // Ouvre la mesure de l'étape name sur la file de la voie courante : la paire, ou kNone quand l'étape
-  // n'est pas mesurée (toutes en vol, estampille refusée).
+  // Opens the measurement of stage name on the queue of the current lane: the pair, or kNone when the stage
+  // is not measured (all in flight, timestamp refused).
   std::size_t open(std::string_view name);
-  // Ferme la paire ouverte par open ; kNone : rien.
+  // Closes the pair opened by open; kNone: nothing.
   void close(std::size_t pair);
 
-  // Les étapes mesurées jusqu'ici, par nom ; seules les paires finies comptent. Appelable depuis un autre
-  // fil que celui de la file.
+  // The stages measured so far, by name; only finished pairs count. Callable from a thread other than the
+  // queue's.
   std::vector<GpuStageSummary> profile();
 
-  // Ferme la mesure à la fin de la portée : une étape à plusieurs soumissions (RIFE fusionné) en une.
+  // Closes the measurement at the end of the scope: a stage with several submissions (fused RIFE) as one.
   class Scope {
    public:
     Scope(StageClock* clock, std::string_view name)
@@ -83,11 +83,11 @@ class StageClock {
  private:
   enum class State : std::uint8_t { Free, Open, Closed, Abandoned };
   struct Pair {
-    std::unique_ptr<Recording> begin;  // requête 2 i
-    std::unique_ptr<Recording> end;    // requête 2 i + 1
+    std::unique_ptr<Recording> begin;  // query 2 i
+    std::unique_ptr<Recording> end;    // query 2 i + 1
     State state = State::Free;
-    std::size_t stage = 0;  // indice dans stages_
-    std::size_t file = 0;   // la file de l'ouverture
+    std::size_t stage = 0;  // index in stages_
+    std::size_t file = 0;   // the opening queue
   };
   struct Stage {
     std::string name;
@@ -96,10 +96,10 @@ class StageClock {
 
   StageClock(VkContext& context, MemoryAllocator& memory, BackendQueue& queue, net::TimestampSupport support,
              std::unique_ptr<net::QueryPool> pool);
-  // La paire i prête à servir : ses deux estampilles enregistrées (la première fois), sinon refus.
+  // Pair i ready to serve: its two timestamps recorded (the first time), otherwise refusal.
   Done ready(std::size_t i);
   std::expected<std::unique_ptr<Recording>, Refusal> stamp(std::uint32_t query);
-  // Relit les paires finies et libère les abandonnées finies, sans attendre (verrou tenu).
+  // Reads back the finished pairs and frees the finished abandoned ones, without waiting (lock held).
   void collect();
   std::size_t stage_index(std::string_view name);
 
@@ -107,7 +107,7 @@ class StageClock {
   MemoryAllocator& memory_;
   BackendQueue& queue_;
   net::TimestampSupport support_;
-  std::unique_ptr<net::QueryPool> pool_;  // avant pairs_ : détruit après les estampilles
+  std::unique_ptr<net::QueryPool> pool_;  // before pairs_: destroyed after the timestamps
   std::mutex mutex_;
   std::vector<Pair> pairs_;
   std::vector<Stage> stages_;

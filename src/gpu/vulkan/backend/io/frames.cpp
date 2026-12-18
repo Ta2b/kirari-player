@@ -1,8 +1,7 @@
-// Images décodées prêtes à lire : les plans de la VkImage multiplan de FFmpeg lus en place
-// (échantillonnable à format mutable : rien à copier), sinon un tampon YUV de disposition serrée,
-// rempli depuis la mémoire hôte (décodage logiciel, tests) par le fil d'envoi, ou par le GPU
-// depuis l'image, entre begin_vulkan_access et end_vulkan_access ; une image déjà copiée se
-// relit depuis son tampon (mémo). Puis l'ingestion.
+// Decoded frames ready to read: the planes of FFmpeg's multiplane VkImage read in place (sampleable with
+// mutable format: nothing to copy), otherwise a YUV buffer with tight layout, filled from host memory
+// (software decoding, tests) by the upload thread, or by the GPU from the image, between begin_vulkan_access
+// and end_vulkan_access; an image already copied is read again from its buffer (memo). Then the ingestion.
 #include <algorithm>
 #include <bit>
 #include <cstring>
@@ -21,7 +20,7 @@
 
 namespace kirari::gpu::vk {
 
-// --- Formats et images ---
+// --- Formats and images ---
 
 namespace detail {
 
@@ -113,7 +112,7 @@ std::unexpected<Refusal> refuse_frame(RefusalCode code, std::string text) {
 
 }  // namespace
 
-// --- Mémoire de transfert ---
+// --- Transfer memory ---
 
 std::expected<std::size_t, Refusal> VulkanKernelOps::staging_for(kernels::Format format, std::uint32_t width,
                                                                  std::uint32_t height, MemoryUse use,
@@ -124,9 +123,9 @@ std::expected<std::size_t, Refusal> VulkanKernelOps::staging_for(kernels::Format
   ++staging_uses_;
   std::size_t same = 0;
   std::size_t oldest = SIZE_MAX;
-  std::size_t held_free = SIZE_MAX;  // libre, mais son image vit encore
-  std::size_t spare = SIZE_MAX;      // libre, d'une autre forme et sans service depuis longtemps
-  // Libre : la file a fini de le lire, et le fil d'envoi d'y écrire.
+  std::size_t held_free = SIZE_MAX;  // free, but its image still lives
+  std::size_t spare = SIZE_MAX;      // free, of another shape and unused for a long time
+  // Free: the queue has finished reading it, and the upload thread writing to it.
   const auto free = [&](const Staging& s) { return s.busy_until <= *completed && s.upload <= uploaded; };
   for (std::size_t k = 0; k < staging_.size(); ++k) {
     Staging& s = staging_[k];
@@ -137,8 +136,7 @@ std::expected<std::size_t, Refusal> VulkanKernelOps::staging_for(kernels::Format
     }
     ++same;
     if (free(s)) {
-      // Un tampon libre dont l'image vit encore garde son mémo pour une relecture : un autre
-      // libre passe d'abord.
+      // A free buffer whose image still lives keeps its memo for a reread: another free one goes first.
       if (s.held_ptr == nullptr || s.held.expired()) {
         s.used = staging_uses_;
         return k;
@@ -153,8 +151,7 @@ std::expected<std::size_t, Refusal> VulkanKernelOps::staging_for(kernels::Format
     return held_free;
   }
   if (same >= kStagingSlots && oldest != SIZE_MAX) {
-    // Tous occupés : le plus ancien se libère d'abord (attente hôte comptée, rare), et son envoi
-    // s'il en reste un.
+    // All busy: the oldest is freed first (host wait counted, rare), and its upload if one is left.
     if (auto ok = context_.wait_on_host(queue_.at(staging_[oldest].busy_until)); !ok) {
       return std::unexpected(ok.error());
     }
@@ -173,9 +170,9 @@ std::expected<std::size_t, Refusal> VulkanKernelOps::staging_for(kernels::Format
                .layout = *layout,
                .used = staging_uses_};
   if (spare != SIZE_MAX) {
-    // Un tampon libre d'une autre forme (fichier précédent, autre taille) cède sa place : les
-    // tampons de transfert ne s'accumulent pas d'un fichier à l'autre. Sa destruction entre au
-    // journal, qui fait oublier les enregistrements qui le liaient.
+    // A free buffer of another shape (previous file, other size) gives up its place: the transfer buffers do
+    // not pile up from one file to the next. Its destruction goes into the log, which forgets the recordings
+    // that tied it.
     staging_[spare] = std::move(made);
     return spare;
   }
@@ -194,7 +191,7 @@ std::optional<std::size_t> VulkanKernelOps::memo_for(const DecodedFrame& frame, 
   return std::nullopt;
 }
 
-// --- Sources et téléversements ---
+// --- Sources and uploads ---
 
 std::expected<VulkanKernelOps::Source, Refusal> VulkanKernelOps::source(const DecodedFrame& frame,
                                                                         std::size_t avoid, bool direct) {
@@ -218,8 +215,8 @@ std::expected<VulkanKernelOps::Source, Refusal> VulkanKernelOps::source(const De
     if (src.image == VK_NULL_HANDLE)
       return refuse_frame(RefusalCode::ShapeInvalid, "image Vulkan sans VkImage");
     if (const std::uintptr_t pool = frame.data->native_pool_id(); pool != pool_id_) {
-      // Nouveau fichier, flux qui change de taille : l'ancien lot est rendu, ses images peuvent
-      // disparaître et leurs poignées revenir dans le nouveau ; ses vues partent avant lui.
+      // New file, stream that changes size: the old pool is returned, its images can disappear and their
+      // handles come back in the new one; its views go before it.
       release_plane_views();
       pool_ = frame.data->native_pool();
       pool_id_ = pool;
@@ -228,7 +225,7 @@ std::expected<VulkanKernelOps::Source, Refusal> VulkanKernelOps::source(const De
     src.pool = pool_generation_;
   }
   if (const std::optional<std::size_t> memo = memo_for(frame, *format, w, h, avoid)) {
-    // L'image est déjà dans ce tampon, que la file lit dans l'ordre : ni copie ni accès.
+    // The image is already in this buffer, which the queue reads in order: neither copy nor access.
     const Staging& s = staging_[*memo];
     staging_[*memo].used = ++staging_uses_;
     src.view = {.buffer = s.buffer.view(), .format = *format, .width = w, .height = h, .layout = s.layout};
@@ -248,8 +245,8 @@ std::expected<VulkanKernelOps::Source, Refusal> VulkanKernelOps::source(const De
         src.staging = SIZE_MAX;
         return src;
       }
-      // Les vues ne se créent pas (rare : appareil à court) : la copie prend le relais, l'accès reste
-      // ouvert pour elle comme pour une image qui ne se lit pas sur place (A45-06).
+      // The views cannot be created (rare: device short of memory): the copy takes over, access stays open
+      // for it as for an image that cannot be read in place.
     }
   }
   const MemoryUse use = memory == FrameMemory::Host ? MemoryUse::Upload : MemoryUse::Device;
@@ -259,7 +256,7 @@ std::expected<VulkanKernelOps::Source, Refusal> VulkanKernelOps::source(const De
     return std::unexpected(slot.error());
   }
   Staging& s = staging_[*slot];
-  s.held_ptr = nullptr;  // le tampon change d'image : le mémo tombe jusqu'à la soumission
+  s.held_ptr = nullptr;  // the buffer changes image: the memo drops until the submission
   s.held.reset();
   src.view = {.buffer = s.buffer.view(), .format = *format, .width = w, .height = h, .layout = s.layout};
   src.staging = *slot;
@@ -285,8 +282,8 @@ std::expected<VulkanKernelOps::Source, Refusal> VulkanKernelOps::source(const De
                  .row = static_cast<std::uint32_t>(row),
                  .rows = pc.height};
   }
-  // La copie se fait sur le fil d'envoi pendant que ce fil enregistre la suite ; le lot
-  // l'attend avant de partir (uploads_wait).
+  // The copy is done on the upload thread while this thread records what follows; the batch waits for it
+  // before leaving (uploads_wait).
   if (auto ok = upload(frame, *slot, std::span(copies).first(count)); !ok) return std::unexpected(ok.error());
   return src;
 }
@@ -310,8 +307,7 @@ std::expected<void, Refusal> VulkanKernelOps::upload(const DecodedFrame& frame, 
     return made;
   };
   if (!uploads_.try_push(job())) {
-    // Boîte pleine : les envois en file sont attendus (le fil du GPU est en avance), puis le
-    // nôtre entre.
+    // Full box: the queued uploads are waited for (the GPU thread is ahead), then ours goes in.
     if (auto ok = uploads_wait(); !ok) return ok;
     if (!uploads_.try_push(job()))
       return refuse_frame(RefusalCode::ThreadUnavailable, "fil d'envoi : boîte pleine après l'attente");
@@ -323,7 +319,7 @@ std::expected<void, Refusal> VulkanKernelOps::upload(const DecodedFrame& frame, 
 }
 
 void VulkanKernelOps::serve_uploads(const std::stop_token& stop) {
-  // Chaque envoi en file est fait, même à l'arrêt : le lot l'attend peut-être.
+  // Each queued upload is done, even when stopping: the batch may be waiting for it.
   while (std::optional<Inbox<Upload>::Message> message = uploads_.wait(stop)) {
     std::optional<Upload> job(std::get<Upload>(std::move(*message)));
     for (std::uint32_t p = 0; p < job->count; ++p) {
@@ -333,7 +329,7 @@ void VulkanKernelOps::serve_uploads(const std::stop_token& stop) {
                     plane.row);
       }
     }
-    job.reset();  // l'image est rendue avant d'annoncer l'envoi fait
+    job.reset();  // the image is returned before announcing the upload done
     {
       const std::scoped_lock lock(uploads_mutex_);
       ++uploads_done_;
@@ -361,8 +357,8 @@ std::uint64_t VulkanKernelOps::uploads_queued() const {
 
 std::size_t VulkanKernelOps::uploads_pending() const {
   const std::scoped_lock lock(uploads_mutex_);
-  // Le fil d'envoi peut finir un envoi avant que l'émetteur l'ait compté (++uploads_queued_ suit try_push) :
-  // l'écart passe un instant sous zéro.
+  // The upload thread can finish an upload before the sender has counted it (++uploads_queued_ follows
+  // try_push): the difference briefly goes below zero.
   return uploads_queued_ > uploads_done_ ? static_cast<std::size_t>(uploads_queued_ - uploads_done_) : 0;
 }
 
@@ -384,7 +380,7 @@ std::expected<void, Refusal> VulkanKernelOps::submit_frames(Recording& recording
     if (a.state.queue_family != VK_QUEUE_FAMILY_IGNORED) after.queue_family = context_.queue_family();
   }
   std::expected<void, Refusal> ok;
-  {  // l'estampille de fin part dans le même lot que l'ingestion (VulkanKernelOps::submit)
+  {  // the end timestamp leaves in the same batch as the ingestion (VulkanKernelOps::submit)
     const StageClock::Scope timed(clock_.get(), "ingestion");
     ok = queue_.submit(recording, waits_, signals_, clock_ == nullptr);
   }
@@ -397,7 +393,7 @@ std::expected<void, Refusal> VulkanKernelOps::submit_frames(Recording& recording
     if (sources[k].staging == SIZE_MAX) continue;  // lue en place
     Staging& s = staging_[sources[k].staging];
     s.busy_until = value;
-    s.held_ptr = frames[k]->data.get();  // la copie est en route : la prochaine lecture la relit
+    s.held_ptr = frames[k]->data.get();  // the copy is on its way: the next read reads it again
     s.held = frames[k]->data;
   }
   reclaim();
@@ -407,7 +403,7 @@ std::expected<void, Refusal> VulkanKernelOps::submit_frames(Recording& recording
 void VulkanKernelOps::add_source(OpKey& key, const Source& src) {
   key.add(handle_bits(src.view.buffer.buffer)).add(image_bits(src.image)).add(src.pool);
   key.add(src.access ? src.access->state.layout : 0).add(src.access ? src.access->state.queue_family : 0);
-  key.add(src.planes ? 1 : 0);  // les vues des plans suivent (image, lot)
+  key.add(src.planes ? 1 : 0);  // the plane views follow (image, pool)
 }
 
 std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, const IngestSpec& spec,
@@ -416,10 +412,10 @@ std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, 
   if (!dst) return std::unexpected(dst.error());
   auto color = detail::color_spec(frame.color);
   if (!color) return std::unexpected(color.error());
-  pair_levels_ = kernels::pair_levels(color->range);  // les mesures de paire suivent la plage de la source
+  pair_levels_ = kernels::pair_levels(color->range);  // the pair measurements follow the source's range
   const kernels::Filter chroma = spec.chroma;
-  // Tenseur plus petit que l'image : réduction fusionnée, l'image entière passe par un tenseur
-  // F32 de l'enregistrement puis par les tables de reduce_weights.
+  // Tensor smaller than the image: fused reduction, the whole image goes through an F32 tensor of the
+  // recording then through the reduce_weights tables.
   const bool reduced =
       std::cmp_not_equal(dst->width, frame.width) || std::cmp_not_equal(dst->height, frame.height);
   if (std::cmp_greater(dst->width, frame.width) || std::cmp_greater(dst->height, frame.height)) {
@@ -444,11 +440,11 @@ std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, 
   key.add(spec.deband ? 1 : 0);
   auto rec = recording(key, [&](Recorder& r) -> Done {
     if (auto ok = prepare_image(r, *src); !ok) return ok;
-    // Travail de cette exécution seule (la chroma, l'image avant réduction, l'image avant débandage) : un jeu
-    // pour toutes les images du lot.
+    // Work of this run only (the chroma, the image before reduction, the image before debanding): one set for
+    // all images of the pool.
     r.share_scratch(&ingest_scratch_);
-    // Débandage : l'image ingérée dans un tampon de travail, que le débandage rend dans le tenseur, en une
-    // passe au lieu de deux (KernelOps::deband débande sur place, par une copie de retour).
+    // Debanding: the image ingested into a work buffer, which the debanding writes into the tensor, in one
+    // pass instead of two (KernelOps::deband debands in place, through a copy back).
     TensorView target = *dst;
     if (spec.deband) {
       auto work = r.scratch(tensor_bytes(dst->width, dst->height, 3, dst->precision));
@@ -469,8 +465,8 @@ std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, 
       const TensorView image{
           .buffer = *full, .width = w, .height = h, .planes = 3, .precision = Precision::F32};
       if (auto ok = ingest(image); !ok) return ok;
-      // Les tables de réduction, seulement quand l'enregistrement se fait : les calculer à chaque image
-      // coûtait 0,33 ms et quelque 3 000 allocations en 4K vers 1080p, pour un enregistrement déjà en cache.
+      // The reduction tables, only when the recording is made: computing them at each frame cost 0.33 ms and
+      // some 3,000 allocations from 4K to 1080p, for a recording already cached.
       auto wx = reduction_weights(frame.width, static_cast<int>(dst->width), spec.reduce);
       if (!wx) return std::unexpected(wx.error());
       auto wy = reduction_weights(frame.height, static_cast<int>(dst->height), spec.reduce);
@@ -480,7 +476,7 @@ std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, 
     return spec.deband ? runner_.deband_into(r, target, *dst) : Done{};
   });
   if (!rec) return std::unexpected(rec.error());
-  pending.dismiss();  // submit_frames ferme l'accès, soumission faite ou non
+  pending.dismiss();  // submit_frames closes the access, submission made or not
   const std::array frames{&frame};
   std::array sources{*src};
   return submit_frames(**rec, sources, frames);

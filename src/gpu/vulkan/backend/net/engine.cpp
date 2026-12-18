@@ -21,7 +21,7 @@ std::unexpected<Refusal> mismatch(std::string detail) {
 
 }  // namespace
 
-// --- Création et envoi des poids ---
+// --- Creation and upload of the weights ---
 
 std::expected<std::unique_ptr<NetEngine>, Refusal> NetEngine::create(VkContext& context,
                                                                      MemoryAllocator& memory,
@@ -46,7 +46,7 @@ std::expected<std::unique_ptr<NetEngine>, Refusal> NetEngine::create(VkContext& 
 
 NetEngine::~NetEngine() {
   if (!profiling_) return;
-  // Les dernières exécutions, attendues ; un échec de lecture n'empêche pas de journaliser le reste.
+  // The last runs, waited for; a read failure does not prevent logging the rest.
   for (Cached& cached : recordings_) {
     if (cached.stamps != nullptr && cached.recording->submitted() > cached.collected) {
       if (auto ok = read_stamps(cached); !ok && options_.log)
@@ -87,7 +87,7 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
     arena_ = std::move(*arena);
   }
 
-  // Les blobs bout à bout, chacun aligné comme une vue de tampon de stockage, envoyés une fois.
+  // The blobs end to end, each aligned like a storage buffer view, uploaded once.
   VkDeviceSize total = 0;
   for (const auto& blob : program_.blobs) {
     blob_offsets_.push_back(total);
@@ -103,12 +103,12 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
     if (auto ok = upload(context_, memory_, *blobs, 0, bytes); !ok) return std::unexpected(ok.error());
     blobs_ = std::move(*blobs);
   }
-  // Les poids vivent désormais sur l'appareil : l'hôte n'en garde que les tailles.
+  // The weights now live on the device: the host only keeps their sizes.
   for (const auto& blob : program_.blobs) blob_sizes_.push_back(std::max<VkDeviceSize>(blob.size(), 4));
   program_.blobs.clear();
   program_.blobs.shrink_to_fit();
-  // Le graphe ne sert plus qu'à ses formes, types et noms (B45-06) : ses constantes (les poids d'origine, en
-  // float32 sur l'hôte) sont libérées, elles ne se relisent plus.
+  // The graph only serves for its shapes, types and names now: its constants (the original weights, in
+  // float32 on the host) are freed, they are not read again.
   for (lower::Tensor& tensor : graph_.tensors) {
     if (tensor.kind != lower::TensorKind::Constant) continue;
     std::vector<float>().swap(tensor.value.f);
@@ -143,7 +143,7 @@ std::expected<void, Refusal> NetEngine::prepare(PipelineCache& pipelines) {
   return {};
 }
 
-// --- Vues des tenseurs ---
+// --- Tensor views ---
 
 std::expected<BufferView, Refusal> NetEngine::resolve(const Binding& binding,
                                                       std::span<const BufferView> inputs,
@@ -165,7 +165,7 @@ std::expected<BufferView, Refusal> NetEngine::resolve(const Binding& binding,
   }
   const lower::TensorId id = binding.index;
   if (id >= graph_.tensors.size()) return mismatch(std::format("tenseur {} absent", id));
-  // Un tenseur rangé dans un autre : une vue dans la place de sa racine.
+  // A tensor stored in another: a view into the place of its root.
   lower::TensorId root = id;
   VkDeviceSize offset = 0;
   for (std::size_t hops = 0; !program_.aliases.empty() && program_.aliases[root].parent != lower::kNoTensor;
@@ -177,7 +177,7 @@ std::expected<BufferView, Refusal> NetEngine::resolve(const Binding& binding,
   }
   auto base = root_view(root, inputs, outputs);
   if (!base || root == id) return base;
-  // Une tranche de canaux Nhwc16 s'étend sur les pixels du parent : sa vue va jusqu'au bout de la racine.
+  // An Nhwc16 channel slice spans the parent's pixels: its view goes to the end of the root.
   const bool slab = program_.aliases[id].channel_slab && offset < base->size;
   const VkDeviceSize bytes = slab ? base->size - offset : lower::storage_bytes(graph_.tensors[id]);
   if (offset + bytes > base->size) {
@@ -204,7 +204,7 @@ std::expected<BufferView, Refusal> NetEngine::root_view(lower::TensorId id,
   return arena_->view(place->offset, lower::storage_bytes(graph_.tensors[id]));
 }
 
-// --- Enregistrement et profil ---
+// --- Recording and profile ---
 
 std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<const BufferView> inputs,
                                                                      std::span<const BufferView> outputs,
@@ -221,7 +221,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> NetEngine::record(std::span<c
     if (auto ok = pool->create(); !ok) return std::unexpected(ok.error());
     stamps = stamp_pools_.emplace_back(std::move(pool)).get();
   }
-  // Une estampille de fin de pipeline à l'index donné ; la réinitialisation du pool, avant la première.
+  // An end-of-pipeline timestamp at the given index; the pool reset, before the first.
   const auto stamp = [&](std::uint32_t index) -> Done {
     return recorder->commands([&](VkCommandBuffer cb) {
       if (index == 0) stamps->fn().reset(cb, stamps->handle(), 0, stamps->count());
@@ -281,8 +281,8 @@ std::expected<void, Refusal> NetEngine::run_stepwise(std::span<const BufferView>
     }
     auto recording = recorder->finish();
     if (!recording) return std::unexpected(recording.error());
-    // La barrière finale de chaque tranche ordonne la suivante sur la file ; l'attente sépare les envois,
-    // pour que le pilote ne les fonde pas en un seul.
+    // The final barrier of each slice orders the next one on the queue; the wait separates the submissions,
+    // so that the driver does not merge them into one.
     const auto started = std::chrono::steady_clock::now();
     if (auto ok = context_.submit(**recording); !ok) return std::unexpected(ok.error());
     if (auto ok = context_.wait_on_host((*recording)->last_run()); !ok) return std::unexpected(ok.error());
@@ -331,7 +331,7 @@ void NetEngine::collect_idle_profiles() {
   for (Cached& cached : recordings_) {
     if (cached.stamps != nullptr && cached.recording->submitted() > cached.collected &&
         cached.recording->idle()) {
-      // Un échec de lecture perd cette exécution du rapport, pas l'exécution elle-même.
+      // A read failure loses this run from the report, not the run itself.
       if (auto ok = read_stamps(cached); !ok && options_.log)
         options_.log(std::format("profil des dispatchs : lecture refusée ({})", ok.error().detail));
     }
@@ -391,7 +391,7 @@ std::expected<Recording*, Refusal> NetEngine::recording(std::span<const BufferVi
   if (!made) return std::unexpected(made.error());
   if (recordings_.size() >= kMaxRecordings) {
     const auto oldest = std::ranges::min_element(recordings_, {}, &Cached::used);
-    // C45-08 : au-delà de la borne, chaque image refait des enregistrements ; une fois, le journal le dit.
+    // Beyond the bound, each frame redoes recordings; once, the log says so.
     if (!evicted_logged_ && options_.log) {
       evicted_logged_ = true;
       options_.log(

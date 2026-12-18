@@ -1,11 +1,10 @@
-// Programme d'un réseau : un graphe lower abaissé vers les noyaux GLSL du moteur Vulkan.
+// Program of a network: a lower graph lowered to the GLSL kernels of the Vulkan engine.
 //
-// Chaque nœud de l'IR reçoit un choix de noyau (KernelChoice : variante et réglages, choisis par
-// défaut ou par l'autotuner), puis devient un ou plusieurs dispatchs : shader embarqué,
-// constantes de spécialisation, tampons liés, bloc push_constant et nombre de groupes. Les poids
-// rangés pour le noyau choisi forment des blobs, envoyés une fois au chargement. L'abaissement
-// est déterministe : la même IR et les mêmes choix donnent le même programme, ce que load()
-// vérifie contre l'artefact.
+// Each IR node receives a kernel choice (KernelChoice: variant and settings, chosen by default or by the
+// autotuner), then becomes one or more dispatches: embedded shader, specialization constants, bound buffers,
+// push_constant block and number of groups. The weights stored for the chosen kernel form blobs, uploaded
+// once at load time. The lowering is deterministic: the same IR and the same choices give the same program,
+// which load() checks against the artifact.
 #pragma once
 
 #include <array>
@@ -18,31 +17,30 @@
 
 namespace kirari::gpu::vk::net {
 
-// Ce qu'un dispatch lie à un binding : un tenseur du graphe (entrée, sortie ou activation de
-// l'arène), un blob du programme, un petit tampon factice pour un binding que le shader
-// n'utilise pas, ou le tampon de travail du programme (Program::scratch_bytes : les sommes partielles de
-// la découpe de K, V1), partagé par tous ses dispatchs.
+// What a dispatch binds to a binding: a tensor of the graph (input, output or activation of the arena), a
+// blob of the program, a small dummy buffer for a binding the shader does not use, or the program's work
+// buffer (Program::scratch_bytes: the partial sums of the K split), shared by all its dispatches.
 enum class BindingKind : std::uint8_t { Tensor, Blob, Dummy, Scratch };
 
 struct Binding {
   BindingKind kind = BindingKind::Dummy;
-  std::uint32_t index = 0;  // identifiant de tenseur ou rang du blob
+  std::uint32_t index = 0;  // tensor identifier or rank of the blob
   friend bool operator==(const Binding&, const Binding&) = default;
 };
 
 struct Dispatch {
-  std::uint32_t node = 0;  // nœud de l'IR d'où il vient
-  std::string shader;      // nom embarqué, variante comprise (« net_conv_f16 »)
+  std::uint32_t node = 0;  // IR node it comes from
+  std::string shader;      // embedded name, variant included ("net_conv_f16")
   std::vector<std::uint32_t> constants;
   std::vector<Binding> bindings;
-  std::vector<std::uint32_t> push;  // mots du bloc push_constant
+  std::vector<std::uint32_t> push;  // words of the push_constant block
   std::array<std::uint32_t, 3> groups{1, 1, 1};
-  std::uint32_t subgroup = 0;  // taille de sous-groupe exigée ; 0 : celle du pilote
+  std::uint32_t subgroup = 0;  // required subgroup size; 0: the driver's
   friend bool operator==(const Dispatch&, const Dispatch&) = default;
 };
 
-// Noyau choisi pour un nœud : la variante (« direct », « direct_f16p », « coopmat »…) et ses
-// réglages (pour Conv directe : quads, largeur du groupe ; pour coopmat : tuiles).
+// Kernel chosen for a node: the variant ("direct", "direct_f16p", "coopmat"…) and its settings (for a direct
+// Conv: quads, group width; for coopmat: tiles).
 struct KernelChoice {
   std::string variant;
   std::vector<std::uint32_t> tuning;
@@ -51,84 +49,84 @@ struct KernelChoice {
 
 struct Program {
   std::vector<Dispatch> dispatches;
-  std::vector<std::vector<std::byte>> blobs;  // poids rangés, biais, constantes lues par les noyaux
-  std::vector<lower::Alias> aliases;          // un par tenseur (net/alias.h), ou vide : aucun
-  std::uint64_t scratch_bytes = 0;            // tampon de travail (BindingKind::Scratch) ; 0 : aucun
+  std::vector<std::vector<std::byte>> blobs;  // stored weights, biases, constants read by the kernels
+  std::vector<lower::Alias> aliases;          // one per tensor (net/alias.h), or empty: none
+  std::uint64_t scratch_bytes = 0;            // work buffer (BindingKind::Scratch); 0: none
 };
 
-// Ce que l'appareil permet aux noyaux.
+// What the device allows the kernels.
 struct Target {
-  bool f16_storage = false;  // tenseurs float16 (variantes « _f16 »)
-  bool f16_math = false;     // calcul en fp16 (« _f16p »)
-  // Matrices coopératives en tuiles 16 × 16 × 16 proposées (famille et pilote, voir device/family.h).
+  bool f16_storage = false;  // float16 tensors ("_f16" variants)
+  bool f16_math = false;     // fp16 compute ("_f16p")
+  // Cooperative matrices in 16 × 16 × 16 tiles offered (family and driver, see device/family.h).
   bool matrix_units = false;
-  // Et en tête des candidats, choix par défaut sans autotuner : famille de la liste
-  // d'autorisation ; faux pour un appareil hors liste (matrix_units_unlisted).
+  // And first among the candidates, default choice without the autotuner: family of the allow list; false for
+  // a device outside the list (matrix_units_unlisted).
   bool matrix_first = false;
-  // Tuiles 16 × 16 × 16 à sommes float16 aussi annoncées (variante coopmat_acc16, deux fois plus
-  // rapide sur GeForce, retenue seulement si sa sortie concorde).
+  // 16 × 16 × 16 tiles with float16 sums also advertised (coopmat_acc16 variant, twice as fast on GeForce,
+  // kept only if its output agrees).
   bool matrix_f16_acc = false;
-  // Tuiles 16 × 16 × 16 s8 × s8 → s32 annoncées par le pilote, shaderInt8 activé (RDNA 3 et 4) : la
-  // variante coopmat_int8 des Conv quantifiées en INT8 (graphes Q/DQ INT8, SPAN INT8).
+  // 16 × 16 × 16 s8 × s8 → s32 tiles advertised by the driver, shaderInt8 enabled (RDNA 3 and 4): the
+  // coopmat_int8 variant of the Convs quantized to INT8 (INT8 Q/DQ graphs, INT8 SPAN).
   bool matrix_i8 = false;
-  // Tuiles 8 × 16 × 16 f16 × f16 → f32 par sous-groupe annoncées (M = 8 : Intel Xe2 sous ANV, Lunar Lake et
-  // Battlemage), sur un appareil permis qui n'annonce pas la tuile 16 × 16 × 16 et laisse exiger des
-  // sous-groupes de 16 : la variante coopmat_m8 (net/conv_m8.h), toujours derrière le noyau direct.
+  // 8 × 16 × 16 f16 × f16 → f32 tiles per subgroup advertised (M = 8: Intel Xe2 under ANV, Lunar Lake and
+  // Battlemage), on an allowed device that does not advertise the 16 × 16 × 16 tile and lets subgroups of 16
+  // be required: the coopmat_m8 variant (net/conv_m8.h), always behind the direct kernel.
   bool matrix_m8 = false;
-  // Produits scalaires INT8 de quatre octets accélérés (VK_KHR_shader_integer_dot_product, Vulkan 1.3) : la
-  // variante dot4_int8 des Conv quantifiées en INT8 (net/conv_dot4.h), pour les cartes sans tuiles INT8.
+  // Accelerated four-byte INT8 dot products (VK_KHR_shader_integer_dot_product, Vulkan 1.3): the dot4_int8
+  // variant of the Convs quantized to INT8 (net/conv_dot4.h), for the cards without INT8 tiles.
   bool int_dot4 = false;
-  // Les réglages du fp16 empaqueté (pixels, sous-groupe, découpe de K) proposés aussi en sommes float, que la
-  // porte stricte et la vérification décochée gardent (net/conv_float_twins.h) ; faux dans quelques tests.
+  // The packed fp16 settings (pixels, subgroup, K split) also offered in float sums, which the strict gate
+  // and the unchecked verification keep (net/conv_float_twins.h); false in a few tests.
   bool float_twins = true;
-  // Essai --vk-weights-columns : les poids des variantes coopmat et cN_wino rangés en colonnes dans chaque
-  // tuile de 16 × 16 (net/weights.h, matrix_weights_columns), lus ainsi (B_COLS) ; posé seulement sur les
-  // familles dont chaque voie lit une colonne de B (device/family.h, matrix_b_columns_suited).
+  // Trial --vk-weights-columns: the weights of the coopmat and cN_wino variants stored in columns in each 16
+  // × 16 tile (net/weights.h, matrix_weights_columns), read that way (B_COLS); set only on the families where
+  // each lane reads one column of B (device/family.h, matrix_b_columns_suited).
   bool weights_columns = false;
-  // Recettes de l'abaissement (docs/engines.md), posées par le backend sur matrices coopératives
-  // (take_lowering_recipes) ; artefacts et mesures à part (device/profile.h, set_lowering_trial). Éteintes
-  // ici : les tests comparent avec et sans. tile_weights : la variante coopmat que prend la table ou le choix
-  // déduit cède la place à son jumeau aux poids par tuiles (tune/deduced.h, trial_choice). wino_cn (NVIDIA) :
-  // les largeurs de cN_wino à 96 canaux et en sommes float proposées, et cN_wino prise à la place de la table
-  // ou du choix déduit, sauf à 64 canaux. store16 : l'épilogue de coopmat par la mémoire partagée écrit huit
-  // canaux d'un coup (constante 42).
+  // Lowering recipes (docs/engines.md), set by the backend on cooperative matrices (take_lowering_recipes);
+  // separate artifacts and measurements (device/profile.h, set_lowering_trial). Off here: the tests compare
+  // with and without. tile_weights: the coopmat variant that the table or the deduced choice takes gives way
+  // to its twin with weights by tiles (tune/deduced.h, trial_choice). wino_cn (NVIDIA): the cN_wino widths at
+  // 96 channels and in float sums offered, and cN_wino taken instead of the table or the deduced choice,
+  // except at 64 channels. store16: the coopmat epilogue through shared memory writes eight channels at once
+  // (constant 42).
   bool tile_weights = false;
   bool wino_cn = false;
   bool store16 = false;
-  // Sommes float16 d'une tuile 16 × 16 rangées une par registre de 32 bits (WMMA de RDNA 3 en wave32 : 8 VGPR
-  // par tuile, contre 4 sur RDNA 4) : les réglages cN_wino à plus de deux tuiles de sortie par sous-groupe y
-  // déversent leurs registres (net/conv_cn_wino.h).
+  // float16 sums of a 16 × 16 tile stored one per 32-bit register (WMMA of RDNA 3 in wave32: 8 VGPRs per
+  // tile, against 4 on RDNA 4): the cN_wino settings with more than two output tiles per subgroup spill their
+  // registers there (net/conv_cn_wino.h).
   bool matrix_f16_sums_wide = false;
-  // Intel Gen12 (Xe-LP, Xe-LPG, Alchemist) : 128 registres de 32 octets par fil, en SIMD8 au mieux pour ces
-  // noyaux. Le direct en sommes float à quatre pixels par invocation (tune/deduced.h) y déborde sur presque
-  // chaque couche (72 à 121 registres, brw de Mesa 26.3.1, drm-shim, [.isa_audit_candidats]) ; à deux pixels,
-  // jamais. Xe2 ne déborde pas.
+  // Intel Gen12 (Xe-LP, Xe-LPG, Alchemist): 128 registers of 32 bytes per thread, in SIMD8 at best for these
+  // kernels. The direct kernel in float sums with four pixels per invocation (tune/deduced.h) spills there on
+  // almost every layer (72 to 121 registers, Mesa 26.3.1's brw, drm-shim, [.isa_audit_candidats]); with two
+  // pixels, never. Xe2 does not spill.
   bool direct_two_pixels = false;
-  // Essai KIRARI_AB_VK_F16P_FLUSH : canaux d'entrée sommés en float16 avant chaque vidage vers le float dans
-  // le noyau direct en fp16 empaqueté (net_conv.glsl, FLUSH) ; 0 : le vidage d'avant (8 canaux par uvec4 lu,
-  // 16 sinon).
+  // Trial KIRARI_AB_VK_F16P_FLUSH: input channels summed in float16 before each flush to float in the direct
+  // kernel in packed fp16 (net_conv.glsl, FLUSH); 0: the earlier flush (8 channels per uvec4 read, 16
+  // otherwise).
   std::uint32_t f16p_flush = 0;
-  // Essai KIRARI_AB_VK_F16_DOT2 : la variante par tuiles en produits float16 par paires à somme float
-  // (net_conv_tiled_dot2_f16, VK_VALVE_shader_mixed_float_dot_product), mêmes réglages, poids en float16
-  // (BlobType::F16, comme le fp16 empaqueté). f16_dot2_glsl : la même variante écrite en GLSL ordinaire
-  // (net_conv_tiled_dot2g_f16), sans l'extension, que le compilateur d'AMD fond lui-même (pilotes AMD autres
-  // que RADV).
+  // Trial KIRARI_AB_VK_F16_DOT2: the tiled variant with paired float16 products and float sums
+  // (net_conv_tiled_dot2_f16, VK_VALVE_shader_mixed_float_dot_product), same settings, weights in float16
+  // (BlobType::F16, like packed fp16). f16_dot2_glsl: the same variant written in ordinary GLSL
+  // (net_conv_tiled_dot2g_f16), without the extension, which AMD's compiler fuses itself (AMD drivers other
+  // than RADV).
   bool f16_dot2 = false;
   bool f16_dot2_glsl = false;
   std::uint32_t subgroup_size = 0;
-  // Tailles de sous-groupe qu'un dispatch peut exiger ; 0 : aucune (le pilote choisit).
+  // Subgroup sizes that a dispatch can require; 0: none (the driver chooses).
   std::uint32_t subgroup_min = 0;
   std::uint32_t subgroup_max = 0;
   std::uint32_t max_push_constants = 128;
   std::uint32_t max_shared_memory = 16384;
   std::uint32_t max_workgroup_invocations = 128;
-  std::uint32_t max_workgroup_count_x = 65535;  // maxComputeWorkGroupCount[0] : groupes d'un dispatch en x
-  // Les entrées d'un Concat sur les canaux Nhwc16 écrites par leur Conv directement dans leur tranche
-  // (net/alias.h) ; faux : chaque entrée est copiée.
+  std::uint32_t max_workgroup_count_x = 65535;  // maxComputeWorkGroupCount[0]: groups of a dispatch in x
+  // The inputs of a Concat on Nhwc16 channels written by their Conv directly into their slice (net/alias.h);
+  // false: each input is copied.
   bool concat_in_place = true;
-  // Les sorties d'un Split sur les canaux Nhwc16 lues dans leur entrée (net/alias.h) ; faux : copiées.
+  // The outputs of a Split on Nhwc16 channels read in their input (net/alias.h); false: copied.
   bool split_views = true;
-  std::uint32_t storage_alignment = 256;  // minStorageBufferOffsetAlignment : décalage d'une vue liée
+  std::uint32_t storage_alignment = 256;  // minStorageBufferOffsetAlignment: offset of a bound view
 };
 
 }  // namespace kirari::gpu::vk::net

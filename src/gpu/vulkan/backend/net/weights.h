@@ -1,4 +1,4 @@
-// Poids des réseaux rangés pour les noyaux (blobs du programme), une fois, à l'abaissement.
+// Network weights stored for the kernels (blobs of the program), once, at lowering time.
 #pragma once
 
 #include <cstddef>
@@ -11,61 +11,61 @@ namespace kirari::gpu::vk::net {
 
 enum class BlobType : std::uint8_t { F32, F16 };
 
-// Poids d'une Conv directe : ONNX [cout][cin / groupes][kh][kw] vers
-// [groupes × blocs][kh][kw][cin / groupes][lanes], un bloc portant lanes canaux de sortie d'un
-// même groupe, complété de zéros (net_conv.comp).
+// Weights of a direct Conv: ONNX [cout][cin / groups][kh][kw] to [groups × blocks][kh][kw][cin /
+// groups][lanes], one block carrying lanes output channels of the same group, padded with zeros
+// (net_conv.comp).
 std::vector<std::byte> conv_weights(const lower::Tensor& w, std::uint32_t groups, std::uint32_t lanes,
                                     BlobType type);
 
-// Le rangement de conv_weights en float16, chaque paire de canaux d'entrée (ci pair, ci + 1) entrelacée : le
-// demi de la sortie l du canal ci + c à la place 2l + c de leurs 2 × lanes demis ; cin / groupes complété à
-// un nombre pair par un canal nul (net_conv.glsl, KIRARI_CONV_DOT2).
+// The conv_weights layout in float16, each pair of input channels (even ci, ci + 1) interleaved: the half of
+// output l of channel ci + c at place 2l + c of their 2 × lanes halves; cin / groups padded to an even number
+// with a zero channel (net_conv.glsl, KIRARI_CONV_DOT2).
 std::vector<std::byte> conv_weights_pairs(const lower::Tensor& w, std::uint32_t groups, std::uint32_t lanes);
 
-// Même rangement depuis les poids ONNX d'une ConvTranspose [cin][cout / groupes][kh][kw].
+// Same layout from the ONNX weights of a ConvTranspose [cin][cout / groups][kh][kw].
 std::vector<std::byte> conv_transpose_weights(const lower::Tensor& w, std::uint32_t groups,
                                               std::uint32_t lanes);
 
-// Poids d'une Conv par matrices coopératives : la matrice B du produit implicite, K × Np en
-// float16, ligne k = (ky × kw + kx) × cinp + ci (cinp : cin arrondi à 16, rangs de bourrage
-// nuls), colonne = canal de sortie (Np : cout arrondi à 16, colonnes nulles). Groupe unique.
+// Weights of a Conv on cooperative matrices: the B matrix of the implicit product, K × Np in float16, row k =
+// (ky × kw + kx) × cinp + ci (cinp: cin rounded up to 16, zero padding rows), column = output channel (Np:
+// cout rounded up to 16, zero columns). Single group.
 std::vector<std::byte> matrix_weights(const lower::Tensor& w, std::uint32_t cin_padded,
                                       std::uint32_t cout_padded);
 
-// La même matrice B rangée par tuiles de 16 × 16 contiguës, dans l'ordre où le noyau les lit : la tuile
-// (k / 16, j) à partir du demi (k / 16 × Np / 16 + j) × 256, ses 16 lignes de 16 canaux de sortie à la suite
-// (modules net_conv_coopmat_tb_*, KIRARI_COOPMAT_TILED_B). Mêmes valeurs que matrix_weights, autre ordre.
+// The same B matrix stored by contiguous 16 × 16 tiles, in the order the kernel reads them: tile (k / 16, j)
+// from half (k / 16 × Np / 16 + j) × 256, its 16 rows of 16 output channels in a row (modules
+// net_conv_coopmat_tb_*, KIRARI_COOPMAT_TILED_B). Same values as matrix_weights, another order.
 std::vector<std::byte> matrix_weights_tiled(const lower::Tensor& w, std::uint32_t cin_padded,
                                             std::uint32_t cout_padded);
 
-// Les mêmes tuiles, dans le même ordre, chacune rangée en colonnes : l'élément (r, c) de la tuile au demi
-// c × 16 + r (net_conv_coopmat.glsl et net_conv_cn_wino_f16.comp avec B_COLS, essai --vk-weights-columns).
-// Sur RDNA 3 et 4, chaque voie d'un WMMA lit une colonne de B : ses demis sont alors contigus. Mêmes valeurs,
-// autre ordre.
+// The same tiles, in the same order, each stored in columns: element (r, c) of the tile at half c × 16 + r
+// (net_conv_coopmat.glsl and net_conv_cn_wino_f16.comp with B_COLS, trial --vk-weights-columns). On RDNA 3
+// and 4, each lane of a WMMA reads one column of B: its halves are then contiguous. Same values, another
+// order.
 std::vector<std::byte> matrix_weights_columns(const lower::Tensor& w, std::uint32_t cin_padded,
                                               std::uint32_t cout_padded);
 
-// Poids d'une Conv INT8 (matrices coopératives, dot4) : la même matrice B en octets INT8
-// (lower::recover_int8_weights), K × Np octets, rangs et colonnes de bourrage nuls.
+// Weights of an INT8 Conv (cooperative matrices, dot4): the same B matrix as INT8 bytes
+// (lower::recover_int8_weights), K × Np bytes, zero padding rows and columns.
 std::vector<std::byte> matrix_weights_bytes(const lower::Dims& dims, const std::vector<std::uint8_t>& bytes,
                                             std::uint32_t cin_padded, std::uint32_t cout_padded);
 
-// Poids d'une Conv 3 × 3 par Winograd F(2×2, 3×3) : U = G g Gᵀ de chaque paire (cout, cin),
-// 4 × 4 valeurs, rangées [bloc][cin][position][lanes] (en float ou en float16), un bloc portant
-// lanes canaux de sortie complété de zéros (net_conv_wino.glsl). Groupe unique.
+// Weights of a 3 × 3 Conv through Winograd F(2×2, 3×3): U = G g Gᵀ of each (cout, cin) pair, 4 × 4 values,
+// stored [block][cin][position][lanes] (in float or float16), one block carrying lanes output channels padded
+// with zeros (net_conv_wino.glsl). Single group.
 std::vector<std::byte> winograd_weights(const lower::Tensor& w, std::uint32_t lanes, BlobType type);
 
-// Un vecteur par canal de sortie en float (biais, pente PRelu), complété de zéros jusqu'à
-// count ; absent (nullptr) : des zéros.
+// One vector per output channel in float (bias, PRelu slope), padded with zeros up to count; absent
+// (nullptr): zeros.
 std::vector<std::byte> channel_floats(const lower::Tensor* values, std::uint32_t count);
 
-// Biais puis échelles des noyaux INT8, 2 × count floats : les biais complétés de zéros, puis
-// in_scale × échelle de chaque canal de sortie (net_conv_coopmat_int8.glsl, bias.v[count + canal]).
+// Biases then scales of the INT8 kernels, 2 × count floats: the biases padded with zeros, then in_scale ×
+// scale of each output channel (net_conv_coopmat_int8.glsl, bias.v[count + channel]).
 std::vector<std::byte> int8_bias_and_scales(const lower::Tensor* bias,
                                             const std::vector<float>& channel_scale, float in_scale,
                                             std::uint32_t count);
 
-// Une constante lue comme tenseur par un noyau : ses valeurs dans son type, en ordre ligne.
+// A constant read as a tensor by a kernel: its values in its type, in row order.
 std::vector<std::byte> constant_blob(const lower::Tensor& constant);
 
 }  // namespace kirari::gpu::vk::net

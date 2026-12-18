@@ -1,7 +1,7 @@
-// GMFSS Fortuna Union entre ses deux graphes (gpu/kernel_ops.h, kernels/spec/gmfss.h) : l'entrée de la paire
-// et le softmax splatting d'un instant, comme le backend CUDA. Ses deux graphes ONNX passent par le
-// chemin commun des réseaux (net/). Seul le splat poussé, sur la grille de sa source et sans couverture, est
-// là : c'est celui de GMFSS seul (chain/run/upscale_gmfss.cpp) ; le reste est refusé en FormatUnsupported.
+// GMFSS Fortuna Union between its two graphs (gpu/kernel_ops.h, kernels/spec/gmfss.h): the pair's input and
+// the softmax splatting of one instant, like the CUDA backend. Its two ONNX graphs go through the common
+// network path (net/). Only the forward splat, on its source's grid and without coverage, is here: it is the
+// one of GMFSS alone (chain/run/upscale_gmfss.cpp); the rest is refused with FormatUnsupported.
 #include "kernels/spec/gmfss.h"
 
 #include <algorithm>
@@ -24,8 +24,8 @@ namespace {
 using detail::add_view;
 using detail::tensor_view;
 
-// Les huit splats d'un instant de GMFSS seul, comme CUDA (nets/gmfss/kernels.h). Au-delà de treize, la clé
-// d'enregistrement (256 mots, 10 plus 18 par splat avec l'instant) déborderait de toute façon.
+// The eight splats of one instant of GMFSS alone, like CUDA (nets/gmfss/kernels.h). Beyond thirteen, the
+// recording key (256 words, 10 plus 18 per splat with the instant) would overflow anyway.
 constexpr std::size_t kMaxSplatJobs = 8;
 
 std::unexpected<Refusal> refuse_gmfss(RefusalCode code, std::string text) {
@@ -50,7 +50,7 @@ std::expected<SplatViews, Refusal> splat_views(const KernelOps::SplatJob& job) {
   if (!motion) return std::unexpected(motion.error());
   auto out = tensor_view(job.out, source->planes, "soft_splat : sortie");
   if (!out) return std::unexpected(out.error());
-  // La sortie n'est jamais une entrée : la normalisation l'écrit pendant que d'autres splats lisent encore.
+  // The output is never an input: the normalization writes it while other splats are still reading.
   if (same_memory(*out, *source) || same_memory(*out, *motion))
     return refuse_gmfss(RefusalCode::ShapeInvalid, "soft_splat : la sortie est l'une des entrées");
   if (!(job.s >= 0.0F && job.s <= 1.0F))
@@ -61,7 +61,7 @@ std::expected<SplatViews, Refusal> splat_views(const KernelOps::SplatJob& job) {
 
 }  // namespace
 
-// --- Entrée de la paire ---
+// --- Pair input ---
 
 std::expected<void, Refusal> VulkanKernelOps::gmfss_frames(const Tensor& a, const Tensor& b,
                                                            const Tensor& frames) {
@@ -83,7 +83,7 @@ std::expected<void, Refusal> VulkanKernelOps::gmfss_frames(const Tensor& a, cons
   OpKey key;
   key.add(OpCode::GmfssFrames);
   for (const TensorView* view : {&*va, &*vb, &*vf}) add_view(key, *view);
-  // La chaîne ingère en plage limitée : le noir vaut 0, et le bord recopie de toute façon l'image.
+  // The chain ingests in limited range: black is 0, and the border copies the image anyway.
   auto rec = recording(key, [&](Recorder& r) {
     return runner_.rife_frames(r, *va, *vb, *vf, 0.0F, kernels::kGmfssFramePlanes, true);
   });
@@ -91,11 +91,11 @@ std::expected<void, Refusal> VulkanKernelOps::gmfss_frames(const Tensor& a, cons
   return submit("entrée de GMFSS", **rec);
 }
 
-// --- Splats d'un instant ---
+// --- Splats of one instant ---
 
 std::expected<BufferView, Refusal> VulkanKernelOps::splat_sums(VkDeviceSize bytes) {
   if (!splat_sums_ || splat_sums_->size() < bytes) {
-    // Un splat en file lit peut-être encore l'ancien : attendu avant de le rendre.
+    // A queued splat may still read the old one: waited for before returning it.
     if (splat_sums_ && splat_busy_ != 0) {
       if (auto ok = context_.wait_on_host(queue_.at(splat_busy_)); !ok) return std::unexpected(ok.error());
     }
@@ -144,7 +144,7 @@ std::expected<void, Refusal> VulkanKernelOps::soft_splat_fill(std::span<const Sp
   key.add(OpCode::GmfssSplats);
   key.add(detail::handle_bits(sums->buffer)).add(instant ? 1U : 0U);
   if (instant) add_view(key, *instant);
-  // Les instants sont des mots de paramètre, dans l'ordre du corps : celui de la fusion, puis chaque splat.
+  // The instants are parameter words, in the order of the body: the fusion's, then each splat.
   std::vector<std::uint32_t> parameters;
   if (instant) parameters.push_back(std::bit_cast<std::uint32_t>(t));
   for (const SplatViews& v : views) {

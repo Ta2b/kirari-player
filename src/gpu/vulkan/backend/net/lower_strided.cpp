@@ -1,7 +1,8 @@
-// Abaissement vers net_strided.comp : les tenseurs Nchw de rang 5 à 8 que GMFlow fait passer par ses fenêtres
-// (Reshape, Transpose, produit diffusé), ses Gather d'indices constants affines (le dépliage des voisinages
-// 3 × 3 du raffinement), ses comparaisons suivies d'un Cast vers un flottant et son Where d'une condition
-// constante. Une invocation par élément, les pas en entiers signés : la parité avec l'interpréteur d'abord.
+// Lowering to net_strided.comp: the Nchw tensors of rank 5 to 8 that GMFlow passes through its windows
+// (Reshape, Transpose, broadcast product), its Gathers of affine constant indices (the unfolding of the 3 × 3
+// neighbourhoods of the refinement), its comparisons followed by a Cast to a float and its Where of a
+// constant condition. One invocation per element, strides as signed integers: parity with the interpreter
+// first.
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -26,7 +27,7 @@ namespace {
 
 constexpr std::size_t kMaxRank = 8;
 
-// Bloc push de net_strided.comp.
+// Push block of net_strided.comp.
 struct StridedPush {
   std::uint32_t base_a = 0;
   std::uint32_t base_b = 0;
@@ -42,7 +43,7 @@ std::vector<std::int64_t> row_strides(const lower::Dims& dims) {
   return s;
 }
 
-// Pas d'une entrée diffusée sur la sortie (alignée à droite, 0 sur un axe de taille 1) ; vide sinon.
+// Strides of an input broadcast over the output (right-aligned, 0 on an axis of size 1); empty otherwise.
 std::vector<std::int64_t> broadcast_strides(const lower::Dims& in, const lower::Dims& out) {
   if (in.size() > out.size()) return {};
   const std::vector<std::int64_t> own = row_strides(in);
@@ -92,7 +93,7 @@ std::uint32_t op_code(lower::OpKind op) {
   }
 }
 
-// Les indices d'un Gather, s'ils sont affines en leurs coordonnées : le premier, puis un pas par axe.
+// The indices of a Gather, if they are affine in their coordinates: the first, then one step per axis.
 std::optional<std::pair<std::int64_t, std::vector<std::int64_t>>> affine_indices(const lower::Value& idx,
                                                                                  std::int64_t extent) {
   if (idx.i.empty()) return std::nullopt;
@@ -115,7 +116,7 @@ std::optional<std::pair<std::int64_t, std::vector<std::int64_t>>> affine_indices
 
 }  // namespace
 
-// --- Rang au-delà de 4 ---
+// --- Rank above 4 ---
 
 bool Lowerer::takes_strided(const lower::Node& node) const {
   const auto big = [&](lower::TensorId id) {
@@ -205,7 +206,7 @@ std::expected<void, Refusal> Lowerer::strided(std::size_t index) {
         return refuse_node(RefusalCode::ShapeInvalid, n, "diffusion impossible");
       break;
     }
-    default:  // Reshape, Squeeze, Unsqueeze, Identity, Cast : la même mémoire, élément par élément
+    default:  // Reshape, Squeeze, Unsqueeze, Identity, Cast: the same memory, element by element
       if (lower::element_count(in) != lower::element_count(out))
         return refuse_node(RefusalCode::ShapeInvalid, n, "nombres d'éléments différents");
       args.dims = {static_cast<std::int64_t>(lower::element_count(out))};
@@ -244,13 +245,13 @@ std::expected<void, Refusal> Lowerer::gather(std::size_t index) {
   return emit_strided(index, *x, *x, *y, 0, args);
 }
 
-// --- Comparaisons et Where ---
+// --- Comparisons and Where ---
 
 std::expected<void, Refusal> Lowerer::compare(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
-  // Le booléen (I64) se range sur l'appareil en flottant, 0 ou 1. Lu par un seul Cast, la comparaison écrit
-  // dans la sortie de ce Cast, qui n'émet plus rien ; lue ailleurs (Not, And, Where : les masques de
-  // l'attention de GMFlow, trop grands pour le pliage en 1080p), dans sa propre sortie.
+  // The boolean (I64) is stored on the device as a float, 0 or 1. Read by a single Cast, the comparison
+  // writes into that Cast's output, which no longer emits anything; read elsewhere (Not, And, Where: the
+  // attention masks of GMFlow, too large for folding at 1080p), into its own output.
   if (lower::is_graph_output(graph_, n.outputs[0]))
     return refuse_node(RefusalCode::OperatorUnknown, n, "booléen en sortie du graphe");
   const std::vector<std::vector<std::size_t>> readers = lower::consumers(graph_);
@@ -294,7 +295,7 @@ std::expected<void, Refusal> Lowerer::logic(std::size_t index) {
   return emit_strided(index, *a, *b, *y, unary_not ? 11U : 12U, args);
 }
 
-// Tile : chaque axe répété r fois devient deux axes de la sortie, (r, d), le premier de pas nul.
+// Tile: each axis repeated r times becomes two axes of the output, (r, d), the first with zero stride.
 std::expected<void, Refusal> Lowerer::tile(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const lower::Value* repeats = lower::constant_operand(graph_, n, 1);
@@ -320,7 +321,7 @@ std::expected<void, Refusal> Lowerer::tile(std::size_t index) {
   return emit_strided(index, *x, *x, *y, 0, args);
 }
 
-// Une condition calculée (un booléen rangé en 0 et 1) entre un tenseur et un scalaire constant.
+// A computed condition (a boolean stored as 0 and 1) between a tensor and a constant scalar.
 std::expected<void, Refusal> Lowerer::where_computed(std::size_t index, float value, bool first_scalar) {
   const lower::Node& n = graph_.nodes[index];
   auto c = bind(n.inputs[0], true);
@@ -341,7 +342,7 @@ std::expected<void, Refusal> Lowerer::where_computed(std::size_t index, float va
 
 std::expected<void, Refusal> Lowerer::where(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
-  // Condition constante, une des deux valeurs scalaire constante : la condition devient un blob de 0 et 1.
+  // Constant condition, one of the two values a constant scalar: the condition becomes a blob of 0 and 1.
   const lower::Value* cond = lower::constant_operand(graph_, n, 0);
   const lower::Value* first = lower::constant_operand(graph_, n, 1);
   const lower::Value* second = lower::constant_operand(graph_, n, 2);

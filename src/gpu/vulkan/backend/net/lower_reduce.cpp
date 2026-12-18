@@ -1,5 +1,5 @@
-// Abaissement des réductions : ReduceMean, ReduceSum et ReduceL2 (net_reduce.comp), CumSum
-// (net_cum_sum.comp). Le reste est dans net/lower.cpp.
+// Lowering of the reductions: ReduceMean, ReduceSum and ReduceL2 (net_reduce.comp), CumSum
+// (net_cum_sum.comp). The rest is in net/lower.cpp.
 #include <algorithm>
 #include <array>
 #include <format>
@@ -12,11 +12,11 @@
 
 namespace kirari::gpu::vk::net {
 namespace {
-// Éléments par sortie à partir desquels une réduction prend un groupe de 256 fils par sortie.
+// Elements per output from which a reduction takes a group of 256 threads per output.
 constexpr std::uint32_t kReduceGroupFrom = 4096;
-// En deux étages : des sorties d'au moins kReduceSplitFrom éléments, moins de kReduceSplitGroups en tout ;
-// chacune en morceaux d'au moins kReduceGroupFrom éléments, jusqu'à kReduceSplitGroups groupes au premier
-// étage (de quoi occuper toutes les unités d'une grande carte, et une seule lecture par élément).
+// In two stages: outputs of at least kReduceSplitFrom elements, fewer than kReduceSplitGroups in all; each in
+// pieces of at least kReduceGroupFrom elements, up to kReduceSplitGroups groups at the first stage (enough to
+// occupy all the units of a large card, and a single read per element).
 constexpr std::uint32_t kReduceSplitFrom = 65536;
 constexpr std::uint32_t kReduceSplitGroups = 512;
 }  // namespace
@@ -31,20 +31,20 @@ std::expected<void, Refusal> Lowerer::reduce(std::size_t index) {
   if (n.op == lower::OpKind::CumSum) return cum_sum(index);
   auto reduced = reduced_axes(graph_, n);
   if (!reduced) return std::unexpected(reduced.error());
-  if (reduced->empty()) return unary(index);  // noop_with_empty_axes : une copie
+  if (reduced->empty()) return unary(index);  // noop_with_empty_axes: a copy
   auto x = bind(n.inputs[0], true);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0], true);
   if (!y) return std::unexpected(y.error());
   if (y->desc.order != 0) return refuse_node(RefusalCode::ShapeInvalid, n, "sortie Nhwc16");
-  // Au-delà du rang 4 (la fusion des fenêtres de GMFlow) : les axes voisins réduits ensemble réunis.
+  // Beyond rank 4 (GMFlow's window merge): neighbouring axes reduced together are merged.
   if (x->tensor->dims.size() > 4) {
     auto view = collapse_axes(x->tensor->dims, *reduced);
     if (!view) return refuse_node(RefusalCode::ShapeInvalid, n, "plus de quatre groupes d'axes");
     x->desc = view->desc;
     *reduced = view->flags;
   }
-  // La sortie vue avec 1 sur chaque axe réduit : keepdims ne change pas la mémoire.
+  // The output seen with 1 on each reduced axis: keepdims does not change memory.
   std::array<std::uint32_t, 4> kept = dims_of(x->desc);
   std::uint32_t mask = 0;
   const std::size_t skip = 4 - reduced->size();
@@ -58,8 +58,8 @@ std::expected<void, Refusal> Lowerer::reduce(std::size_t index) {
   auto name = shader("net_reduce", tensors);
   if (!name) return std::unexpected(name.error());
   const std::uint32_t mode = n.op == lower::OpKind::ReduceSum ? 1 : n.op == lower::OpKind::ReduceL2 ? 2 : 0;
-  // Un groupe de 256 fils par sortie quand chacune réduit assez d'éléments pour les occuper ; en deux étages
-  // quand les sorties sont trop peu nombreuses pour occuper la carte (net_reduce.comp).
+  // One group of 256 threads per output when each reduces enough elements to occupy them; in two stages when
+  // the outputs are too few to occupy the card (net_reduce.comp).
   const std::uint32_t outputs = count_of(out);
   const std::uint32_t each = count_of(x->desc) / std::max<std::uint32_t>(1, outputs);
   const std::uint32_t parts = each >= kReduceSplitFrom && outputs < kReduceSplitGroups

@@ -20,9 +20,9 @@
 namespace kirari::gpu::vk::net {
 namespace {
 
-// --- Entrées de la porte ---
+// --- Gate inputs ---
 
-// Le motif d'entrée dans le type du tenseur, ramené à [0, 1] comme une image.
+// The input pattern in the tensor's type, brought to [0, 1] like an image.
 std::vector<std::byte> input_bytes(const lower::Tensor& tensor) {
   const std::uint64_t bytes = lower::storage_bytes(tensor);
   std::vector<std::byte> out(bytes, std::byte{0});
@@ -40,19 +40,18 @@ std::vector<std::byte> input_bytes(const lower::Tensor& tensor) {
   return out;
 }
 
-// Le plan, la ligne et la colonne d'un élément d'une entrée [N, C, H, W].
+// The plane, row and column of an element of an input [N, C, H, W].
 struct Place {
   std::int64_t c = 0;
   std::int64_t y = 0;
   std::int64_t x = 0;
 };
 
-// Un dessin, en quatre sortes de zones de 128 pixels qui se suivent (B45-02), pour que le jugement ne tienne
-// pas à un seul motif : (0) aplats de 32 pixels dont un sur deux est sombre, dégradé lent par-dessus, traits
-// sombres d'un pixel ; (1) un long dégradé de ciel en triangle (les bandes que les sommes réduites creusent)
-// ; (2) des traits obliques fins sur un fond clair ; (3) un grain fin autour d'un gris moyen. Les aplats
-// sombres et les traits fins sont ce qu'une somme en float16 abîme d'abord (A45-02). Une entrée de moins de
-// 128 pixels de côté n'a que la zone 0.
+// A drawing, in four kinds of zones of 128 pixels that follow each other, so that the judgement does not rest
+// on a single pattern: (0) flat areas of 32 pixels, one in two of them dark, a slow gradient on top, dark
+// one-pixel lines; (1) a long sky gradient as a triangle (the bands that reduced sums dig); (2) fine oblique
+// lines on a light background; (3) a fine grain around a medium grey. Dark flat areas and fine lines are what
+// a float16 sum damages first. An input under 128 pixels on a side only has zone 0.
 float drawing(Place at) {
   std::uint64_t z = (static_cast<std::uint64_t>(at.c) * 0x9E3779B97F4A7C15ULL) ^
                     (static_cast<std::uint64_t>(at.y / 32) * 0xBF58476D1CE4E5B9ULL) ^
@@ -83,9 +82,9 @@ float drawing(Place at) {
   return line ? 0.04F : std::min(1.0F, (0.9F * level) + shade);
 }
 
-// La valeur de l'entrée à cet élément. 7 ou 11 plans : l'entrée d'un réseau d'interpolation, deux images dont
-// la seconde a glissé de deux pixels, l'instant, puis la grille du v1 (kernels/spec/rife.h) ; sans elle, les
-// warps du réseau liraient n'importe où et la moindre erreur d'arrondi déplacerait toute la sortie.
+// The input's value at this element. 7 or 11 planes: the input of an interpolation network, two images of
+// which the second has slid by two pixels, the instant, then the v1 grid (kernels/spec/rife.h); without it,
+// the network's warps would read anywhere and the slightest rounding error would shift the whole output.
 float gate_value(const lower::Dims& dims, std::uint64_t index) {
   const std::int64_t w = dims[3];
   const std::int64_t h = dims[2];
@@ -109,11 +108,11 @@ float gate_value(const lower::Dims& dims, std::uint64_t index) {
   }
 }
 
-// L'entrée de la porte dans le type du tenseur, arrondie au float16 : le réseau en float16 et son jumeau en
-// float lisent les mêmes valeurs. En Nhwc16 (entrée que l'appelant écrit ainsi, net/build.h nhwc_input), le
-// même dessin rangé pixel par pixel, canaux de bourrage nuls : retombés sur le motif d'input_bytes, dont la
-// période dépend du type, le réseau et son jumeau lisaient deux entrées différentes (blocs 1 et 2 de
-// DistilDRBA jugés à 27 et 32 dB, RX 6500). Hors [N, C, H, W] : le motif de tuning_input ramené à [0, 1].
+// The gate's input in the tensor's type, rounded to float16: the float16 network and its float twin read the
+// same values. In Nhwc16 (an input the caller writes that way, net/build.h nhwc_input), the same drawing
+// stored pixel by pixel, zero padding channels: falling back on the input_bytes pattern, whose period depends
+// on the type, the network and its twin read two different inputs (blocks 1 and 2 of DistilDRBA judged at 27
+// and 32 dB, RX 6500). Outside [N, C, H, W]: the tuning_input pattern brought to [0, 1].
 std::vector<std::byte> gate_bytes(const lower::Tensor& tensor) {
   const bool nhwc = tensor.layout == lower::Layout::Nhwc16;
   if (tensor.dims.size() != 4 || (tensor.layout != lower::Layout::Nchw && !nhwc) || tensor.dims[1] < 1 ||
@@ -127,7 +126,7 @@ std::vector<std::byte> gate_bytes(const lower::Tensor& tensor) {
   const auto cp = static_cast<std::uint64_t>(lower::align_up(tensor.dims[1], 16));
   const std::uint64_t count = lower::element_count(tensor.dims);
   for (std::uint64_t i = 0; i < count; ++i) {
-    // i dans l'ordre [N, C, H, W] ; at, sa place dans la disposition du tenseur.
+    // i in [N, C, H, W] order; at, its place in the tensor's layout.
     const std::uint64_t n = i / (channels * plane);
     const std::uint64_t at = nhwc ? ((n * plane + (i % plane)) * cp) + ((i / plane) % channels) : i;
     const std::uint16_t h = kernels::ref::float_to_half(gate_value(tensor.dims, i));
@@ -141,7 +140,7 @@ std::vector<std::byte> gate_bytes(const lower::Tensor& tensor) {
   return out;
 }
 
-// --- Exécution et fidélité ---
+// --- Run and fidelity ---
 
 double value_at(const std::byte* data, lower::DataType type, std::uint64_t i) {
   if (type == lower::DataType::F16) {
@@ -158,7 +157,7 @@ struct Outputs {
   std::vector<Buffer> buffers;
 };
 
-// Le réseau aux choix donnés, une fois, sur les entrées : ses sorties, lisibles par l'hôte.
+// The network with the given choices, once, on the inputs: its outputs, readable by the host.
 std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& memory,
                                          PipelineCache& pipelines, const lower::Graph& graph,
                                          std::span<const KernelChoice> choices, const Target& target,
@@ -178,7 +177,7 @@ std::expected<Outputs, Refusal> run_once(VkContext& context, MemoryAllocator& me
     out_views.push_back(buffer->view());
     out.buffers.push_back(std::move(*buffer));
   }
-  // Par tranches : le jumeau en float d'un gros réseau dure plusieurs secondes sur une petite carte.
+  // By slices: the float twin of a large network lasts several seconds on a small card.
   if (auto ok = (*engine)->run_stepwise(in_views, out_views); !ok) return std::unexpected(ok.error());
   return out;
 }
@@ -197,8 +196,9 @@ std::expected<std::vector<Buffer>, Refusal> upload_inputs(VkContext& context, Me
   return inputs;
 }
 
-// Le PSNR des sorties `got` (graphe `graph`) contre les sorties `truth` du jumeau en float, en dB, le pic
-// étant la plus grande valeur absolue de la vérité. −∞ pour une valeur non finie, kGateExactDb sans écart.
+// The PSNR of the outputs `got` (graph `graph`) against the outputs `truth` of the float twin, in dB, the
+// peak being the largest absolute value of the truth. −∞ for a non-finite value, kGateExactDb without
+// difference.
 std::expected<double, Refusal> fidelity_db(const lower::Graph& graph, const Outputs& got,
                                            const lower::Graph& twin, const Outputs& truth) {
   double diff = 0.0;
@@ -222,14 +222,14 @@ std::expected<double, Refusal> fidelity_db(const lower::Graph& graph, const Outp
     total += count;
   }
   if (diff <= 0.0 || total == 0) return kGateExactDb;
-  // Une vérité toute nulle avec un écart : rien à comparer en dB, le pire score fini (la valeur reste
-  // jugeable).
+  // An all-zero truth with a difference: nothing to compare in dB, the worst finite score (the value stays
+  // judgeable).
   if (peak <= 0.0) return -kGateExactDb;
   return std::min(kGateExactDb, 10.0 * std::log10(peak * peak * static_cast<double>(total) / diff));
 }
 
-// La porte d'avant (écart quadratique aux noyaux de référence en float16, sur du bruit), quand le jumeau en
-// float ne peut pas être joué.
+// The earlier gate (quadratic difference to the reference kernels in float16, on noise), when the float twin
+// cannot be played.
 std::expected<Gated, Refusal> gate_on_reference(VkContext& context, MemoryAllocator& memory,
                                                 PipelineCache& pipelines, const lower::Graph& graph,
                                                 Gated gated, std::vector<KernelChoice> reference,
@@ -241,7 +241,7 @@ std::expected<Gated, Refusal> gate_on_reference(VkContext& context, MemoryAlloca
   if (*drift <= (low ? kNetworkDriftLow : kNetworkDrift)) return gated;
   if (low) {
     std::vector<KernelChoice> wider = full_precision(gated.choices, reference);
-    // Un réglage que les sommes en float ne prennent pas (refus de l'abaissement) : la référence partout.
+    // A setting that the float sums do not take (lowering refusal): the reference everywhere.
     auto again = network_drift(context, memory, pipelines, graph, wider, reference, target);
     if (again && *again <= kNetworkDrift) {
       gated.choices = std::move(wider);
@@ -259,7 +259,7 @@ std::expected<Gated, Refusal> gate_on_reference(VkContext& context, MemoryAlloca
 
 }  // namespace
 
-// --- Précision de référence et dérive ---
+// --- Reference precision and drift ---
 
 lower::Graph float_twin(const lower::Graph& graph) {
   lower::Graph twin = graph;
@@ -332,8 +332,7 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
                                                   PipelineCache& pipelines, const lower::Graph& graph,
                                                   std::span<const std::vector<KernelChoice>> sets,
                                                   const Target& target, const GateWatch& watch) {
-  // Un arrêt demandé se voit avant chaque rejeu (C45-02) : le jumeau en float, puis un jeu de choix après
-  // l'autre.
+  // A requested stop is seen before each replay: the float twin, then one set of choices after the other.
   const auto cancelled = [&]() -> std::optional<Refusal> {
     if (watch.stop.stop_requested())
       return Refusal{RefusalCode::Cancelled, "construction arrêtée pendant la porte"};
@@ -369,7 +368,7 @@ std::expected<Fidelity, Refusal> network_fidelity(VkContext& context, MemoryAllo
   return out;
 }
 
-// --- Porte d'un réseau ---
+// --- Gate of a network ---
 
 std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& memory,
                                            PipelineCache& pipelines, const lower::Graph& graph,
@@ -383,10 +382,10 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
   std::vector<std::vector<KernelChoice>> sets{*reference, gated.choices};
   if (low) sets.push_back(full_precision(gated.choices, *reference));
   auto fidelity = network_fidelity(context, memory, pipelines, graph, sets, target, watch);
-  // Un arrêt n'est pas un jumeau injouable : il traverse la porte (C45-02).
+  // A stop is not an unplayable twin: it goes through the gate.
   if (!fidelity && fidelity.error().code == RefusalCode::Cancelled) return std::unexpected(fidelity.error());
-  // Le jumeau en float ne se joue pas (mémoire, opérateur sans noyau float) : la porte d'avant. Un réglage
-  // que les sommes en float ne prennent pas est écarté de la liste et rejoué sans lui.
+  // The float twin does not play (memory, operator without a float kernel): the earlier gate. A setting that
+  // the float sums do not take is removed from the list and replayed without it.
   if (!fidelity && low) {
     sets.pop_back();
     fidelity = network_fidelity(context, memory, pipelines, graph, sets, target, watch);
@@ -400,9 +399,8 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
   }
   gated.against_float = true;
   gated.floor_db = fidelity->db[0];
-  // C45-04 : un jumeau ou des noyaux de référence qui sortent une valeur non finie (une constante qui déborde
-  // en float16, un réseau qui diverge) ne jugent rien : -∞ pour tous les jeux passait pour « aucune perte ».
-  // Refus.
+  // A twin or reference kernels that output a non-finite value (a constant that overflows in float16, a
+  // network that diverges) judge nothing: -∞ for all sets passed for "no loss". Refusal.
   if (!std::isfinite(gated.floor_db)) {
     return refuse(RefusalCode::GraphInvalid,
                   "le calcul de référence sort une valeur non finie : le réseau ne peut pas être jugé");
@@ -429,14 +427,14 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
   return gated;
 }
 
-// --- Avis de précision réduite ---
+// --- Reduced precision notice ---
 
 namespace {
 
-// Ce que les relevés de l'autotuner disent des couches gardées à précision réduite.
+// What the autotuner's records say about the layers kept at reduced precision.
 struct ReducedSummary {
   std::size_t layers = 0;
-  std::size_t timed = 0;  // celles dont les deux variantes ont été mesurées
+  std::size_t timed = 0;  // those whose two variants were measured
   double chosen_us = 0.0;
   double full_us = 0.0;
   bool gain_measured() const { return timed > 0 && chosen_us > 0.0; }
@@ -448,8 +446,8 @@ ReducedSummary summarize_reduced(std::span<const KernelChoice> choices,
   ReducedSummary sum;
   sum.layers = static_cast<std::size_t>(std::ranges::count_if(choices, low_precision));
   if (sum.layers == 0) return sum;
-  // Le gain n'est chiffré que pour les couches dont l'autotuner a mesuré les deux variantes ; un relevé dont
-  // le choix a été repris ensuite par la porte (autre variante au même nœud) ne compte pas.
+  // The gain is only quantified for the layers whose two variants the autotuner measured; a record whose
+  // choice was then taken back by the gate (another variant at the same node) does not count.
   for (const ReducedChoice& r : measured) {
     if (r.node >= choices.size() || choices[r.node].variant != r.variant || !r.full_precision_us) continue;
     sum.chosen_us += r.chosen_us;

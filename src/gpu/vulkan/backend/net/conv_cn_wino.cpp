@@ -31,14 +31,14 @@ bool subgroup_ok(const Target& target) {
          (target.subgroup_min != 0 && target.subgroup_min <= kSubgroup && target.subgroup_max >= kSubgroup);
 }
 
-// Tuiles de sortie par sous-groupe au plus en sommes float (huit registres par voie chacune sur une
-// GeForce) : au-delà, les quatre plans de deux lignes dépassent 128 registres de sommes.
+// Output tiles per subgroup at most in float sums (eight registers per lane each on a GeForce): beyond that,
+// the four planes of two rows exceed 128 sum registers.
 constexpr std::uint32_t kFloatSumsTiles = 2;
 
-// Les parts divisent les C / 16 tuiles de canaux de sortie : 1, 2 ou 4 à 64 canaux, 1 ou 3 à 48, 3 ou 6 à 96.
+// The parts divide the C / 16 output channel tiles: 1, 2 or 4 at 64 channels, 1 or 3 at 48, 3 or 6 at 96.
 bool tuning_fits(const Target& target, std::uint32_t channels, std::uint32_t pairs, std::uint32_t parts,
                  bool float_sums = false) {
-  constexpr std::uint32_t kWideSumsTiles = 2;  // tuiles de sortie par sous-groupe sans déversement (RDNA 3)
+  constexpr std::uint32_t kWideSumsTiles = 2;  // output tiles per subgroup without spilling (RDNA 3)
   return (pairs == 1 || pairs == 2) && parts != 0 && (channels / 16) % parts == 0 &&
          (!target.matrix_f16_sums_wide || channels / 16 / parts <= kWideSumsTiles) &&
          (!float_sums || channels / 16 / parts <= kFloatSumsTiles) &&
@@ -48,8 +48,8 @@ bool tuning_fits(const Target& target, std::uint32_t channels, std::uint32_t pai
 
 using Tunings = std::span<const std::array<std::uint32_t, 2>>;
 
-// Les réglages proposés, dans l'ordre : à 64 canaux, ceux d'avant la généralisation ; ailleurs, le plus de
-// sous-groupes d'abord (trois parts à 48 canaux, comme les trois warps de nets/span/wino.cuh).
+// The settings offered, in order: at 64 channels, those from before the generalization; elsewhere, the most
+// subgroups first (three parts at 48 channels, like the three warps of nets/span/wino.cuh).
 Tunings tunings(std::uint32_t channels) {
   static constexpr std::array<std::array<std::uint32_t, 2>, 4> k96{{{2, 3}, {1, 3}, {2, 6}, {1, 6}}};
   static constexpr std::array<std::array<std::uint32_t, 2>, 5> k64{{{2, 2}, {2, 4}, {1, 4}, {2, 1}, {1, 2}}};
@@ -72,10 +72,10 @@ Tunings tunings(std::uint32_t channels) {
   }
 }
 
-// En sommes float : deux tuiles de sortie par sous-groupe au plus ; dès 64 canaux, les plans de sommes de
-// deux paires de lignes dépassent 48 Kio (tuning_fits les écarte d'après la carte). À 96 canaux, six parts
-// d'abord : DistilDRBA bloc 2, 96 → 96 en 68 × 120, 0,035 ms contre 0,042 à trois parts et 0,039 en
-// coopmat_tb (profil par dispatch, RTX 4070 Ti).
+// In float sums: two output tiles per subgroup at most; from 64 channels on, the sum planes of two row pairs
+// exceed 48 KiB (tuning_fits sets them aside according to the card). At 96 channels, six parts first:
+// DistilDRBA block 2, 96 → 96 at 68 × 120, 0.035 ms against 0.042 with three parts and 0.039 in coopmat_tb
+// (per-dispatch profile, RTX 4070 Ti).
 Tunings float_tunings(std::uint32_t channels) {
   static constexpr std::array<std::array<std::uint32_t, 2>, 2> k96{{{1, 6}, {1, 3}}};
   static constexpr std::array<std::array<std::uint32_t, 2>, 3> k64{{{2, 4}, {1, 4}, {1, 2}}};
@@ -88,21 +88,21 @@ Tunings float_tunings(std::uint32_t channels) {
     case 48:
       return k48;
     default:
-      return tunings(channels);  // 32 et 16 : deux tuiles au plus à chaque réglage
+      return tunings(channels);  // 32 and 16: two tiles at most at each setting
   }
 }
 
-// Les largeurs permises d'une forme : celles du défaut, plus celles de Target::wino_cn.
+// The allowed widths of a form: the default ones, plus those of Target::wino_cn.
 bool width_allowed(std::int64_t c, const Target& target, bool float_sums) {
   if (float_sums) return target.wino_cn && std::ranges::contains(kWinoFloatChannels, c);
   return std::ranges::contains(kWinoChannels, c) ||
          (target.wino_cn && std::ranges::contains(kWinoTrialChannels, c));
 }
 
-// --- Conditions de la Conv 3 × 3 et de la porte qui la suit ---
+// --- Conditions on the 3 × 3 Conv and the gate that follows it ---
 
-// Une Conv float16 sans grille de quantification ni groupes, sur des unités matricielles qui somment en
-// float16 (en float pour la forme à sommes float).
+// A float16 Conv without quantization grid or groups, on matrix units that sum in float16 (in float for the
+// float-sum form).
 bool plain_f16_conv(const lower::Node& node, const Target& target, bool float_sums) {
   const auto* attrs = std::get_if<lower::ConvAttrs>(&node.attrs);
   return node.op == lower::OpKind::Conv && attrs != nullptr && target.matrix_units &&
@@ -110,21 +110,21 @@ bool plain_f16_conv(const lower::Node& node, const Target& target, bool float_su
          !(attrs->in_quant > 0.0F) && !(attrs->out_quant > 0.0F);
 }
 
-// Fenêtre 3 × 3 de pas et dilatation 1, marge 1 : la sortie a la taille de l'entrée.
+// 3 × 3 window with stride and dilation 1, padding 1: the output has the input's size.
 template <typename Window>
 bool same_size_3x3(const Window& win) {
   return win && win->kh == 3 && win->kw == 3 && win->sh == 1 && win->sw == 1 && win->dh == 1 &&
          win->dw == 1 && win->pt == 1 && win->pl == 1;
 }
 
-// Fenêtre 1 × 1 de pas 1, sans marge.
+// 1 × 1 window with stride 1, without padding.
 template <typename Window>
 bool pointwise(const Window& win) {
   return win && win->kh == 1 && win->kw == 1 && win->sh == 1 && win->sw == 1 && win->pt == 0 && win->pl == 0;
 }
 
-// v, la sortie de la 3 × 3, peut-elle rester en mémoire partagée : pas de fin fondue qui l'écrit autrement,
-// ni sortie du graphe, ni alias.
+// Can v, the output of the 3 × 3, stay in shared memory: no fused end that writes it otherwise, neither a
+// graph output nor an alias.
 bool private_result(const lower::Graph& graph, const lower::ConvAttrs& attrs, lower::TensorId v,
                     std::span<const lower::Alias> aliases) {
   if (attrs.epilogue.residual || attrs.epilogue.gate || attrs.epilogue.space > 1 ||
@@ -134,7 +134,7 @@ bool private_result(const lower::Graph& graph, const lower::ConvAttrs& attrs, lo
   return std::ranges::none_of(aliases, [&](const lower::Alias& a) { return a.parent == v; });
 }
 
-// Le seul nœud qui lit v après node ; rien s'il y en a plusieurs (v doit alors exister) ou aucun.
+// The only node that reads v after node; nothing if there are several (v must then exist) or none.
 std::optional<std::size_t> sole_reader(const lower::Graph& graph, std::size_t node, lower::TensorId v) {
   std::optional<std::size_t> reader;
   for (std::size_t k = node + 1; k < graph.nodes.size(); ++k) {
@@ -145,7 +145,7 @@ std::optional<std::size_t> sole_reader(const lower::Graph& graph, std::size_t no
   return reader;
 }
 
-// La porte de SPAN : une Conv 1 × 1 à porte fondue, lue sur v, avec un résiduel distinct de v.
+// SPAN's gate: a 1 × 1 Conv with a fused gate, read on v, with a residual distinct from v.
 bool gate_attrs_ok(const lower::Node& g, lower::TensorId v) {
   const auto* ga = std::get_if<lower::ConvAttrs>(&g.attrs);
   if (g.op != lower::OpKind::Conv || ga == nullptr || !ga->epilogue.gate || ga->epilogue.residual ||
@@ -279,7 +279,7 @@ std::vector<std::byte> cn_wino_weights(const lower::Tensor& w, bool columns) {
 
 namespace {
 
-// La forme d'un choix cN_wino si elle convient au nœud, réglages dans leurs bornes ; refus sinon.
+// The form of a cN_wino choice if it suits the node, settings within their bounds; refusal otherwise.
 std::expected<WinoForm, Refusal> checked_form(const lower::Graph& graph, const lower::Node& n,
                                               const KernelChoice& choice, const Target& target) {
   const std::optional<WinoForm> wanted = cn_wino_form(choice.variant);
@@ -306,8 +306,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   const std::uint32_t pairs = choice.tuning[0];
   const std::uint32_t parts = choice.tuning[1];
   const auto& attrs = std::get<lower::ConvAttrs>(n.attrs);
-  // La porte de fin de bloc qui suit, fondue (lower() seulement, sommes float16 seulement) : la sortie est la
-  // sienne.
+  // The end-of-block gate that follows, fused (lower() only, float16 sums only): the output is its own.
   const std::optional<std::size_t> gate =
       fuse_ && !float_sums ? detail::cn_wino_gate(graph_, index, aliases_) : std::optional<std::size_t>{};
   const lower::Node* g = gate ? &graph_.nodes[*gate] : nullptr;
@@ -316,7 +315,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   auto y = bind(g != nullptr ? g->outputs[0] : n.outputs[0]);
   if (!y) return std::unexpected(y.error());
   const Desc4 yc =
-      detail::result_desc(y->desc, attrs.epilogue);  // forme calculée, avant le DepthToSpace fondu
+      detail::result_desc(y->desc, attrs.epilogue);  // computed shape, before the fused DepthToSpace
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
   if (x->desc.n > detail::kMaxGroups || detail::div_up(yc.h, 2 * pairs) > detail::kMaxGroups ||
@@ -349,8 +348,8 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   }
   const auto slope = prelu_slope(n, attrs.epilogue, yc.c);
   if (!slope) return std::unexpected(slope.error());
-  // Constantes 30 à 39 du noyau : PAIRS, WG, CG, SPACE, SPACE_CRD, puis GATE et l'activation de la porte ;
-  // 40, B_COLS, seulement sur essai (le programme d'avant reste le même).
+  // Constants 30 to 39 of the kernel: PAIRS, WG, CG, SPACE, SPACE_CRD, then GATE and the gate's activation;
+  // 40, B_COLS, only on trial (the earlier program stays the same).
   std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
   constants.push_back(pairs);
   constants.push_back(pairs * parts * detail::kSubgroup);
@@ -358,7 +357,7 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   for (const std::uint32_t c : detail::space_constants(attrs.epilogue)) constants.push_back(c);
   constants.insert(constants.end(), gate_constants.begin(), gate_constants.end());
   detail::add_b_columns(constants, target_);
-  // 41, TW, seulement à 16 colonnes : B_COLS (40) est alors posée, à 0 si l'essai ne l'a pas mise.
+  // 41, TW, only at 16 columns: B_COLS (40) is then set, to 0 if the trial did not set it.
   const std::uint32_t tile_width = detail::cn_wino_tile_width(*channels, float_sums);
   if (tile_width != detail::kTileWidth) {
     constants.resize(41, 0);
@@ -372,14 +371,15 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
   emit(index, detail::cn_wino_shader(*channels, float_sums), std::move(constants),
        {x->binding, w, b, *slope, residual, y->binding, gate_w, gate_b}, {},
        {detail::div_up(yc.w, tile_width), detail::div_up(yc.h, 2 * pairs), x->desc.n});
-  // Un sous-groupe par paire de lignes et part de canaux : 32 invocations exigées.
+  // One subgroup per row pair and channel part: 32 invocations required.
   if (target_.subgroup_size != detail::kSubgroup) program_.dispatches.back().subgroup = detail::kSubgroup;
   if (g != nullptr) {
-    // La porte n'émet plus rien. La sortie de la 3 × 3, jamais écrite, se range dans celle de la porte : sa
-    // vie commence ainsi dès ce nœud, et le plan mémoire ne lui donne pas la place d'un tenseur que ce
-    // dispatch lit encore.
+    // The gate no longer emits anything. The output of the 3 × 3, never written, is stored in the gate's: its
+    // life thus starts at this node, and the memory plan does not give it the place of a tensor that this
+    // dispatch still reads.
     absorbed_.resize(graph_.nodes.size(), false);
-    absorbed_[static_cast<std::size_t>(g - graph_.nodes.data())] = true;  // la porte, sans relire gate
+    absorbed_[static_cast<std::size_t>(g - graph_.nodes.data())] = true;  // the gate, without reading gate
+                                                                          // again
     aliases_.resize(graph_.tensors.size());
     aliases_[n.outputs[0]] = {.parent = g->outputs[0]};
   }

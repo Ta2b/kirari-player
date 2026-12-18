@@ -1,8 +1,8 @@
-// Abaissement du transformeur de GMFlow (graphe « paire » de GMFSS) : l'aiguillage de ses opérations hors des
-// noyaux d'image (Gather, comparaisons et Where sont dans net/lower_strided.cpp), MatMul aux lots diffusés
-// (net_mat_mul.comp), Softmax, LayerNormalization et InstanceNormalization (net_normalize.comp). Noyaux
-// simples, une invocation par sortie ou un groupe par bloc : la parité avec l'interpréteur d'abord
-// (lower/op_matrix.cpp), la vitesse ensuite.
+// Lowering of GMFlow's transformer (GMFSS's "pair" graph): the dispatching of its operations outside the
+// image kernels (Gather, comparisons and Where are in net/lower_strided.cpp), MatMul with broadcast batches
+// (net_mat_mul.comp), Softmax, LayerNormalization and InstanceNormalization (net_normalize.comp). Simple
+// kernels, one invocation per output or one group per block: parity with the interpreter first
+// (lower/op_matrix.cpp), speed afterwards.
 #include <algorithm>
 #include <array>
 #include <format>
@@ -19,19 +19,19 @@ namespace kirari::gpu::vk::net {
 using detail::refuse_node;
 
 namespace {
-// Les blocs d'un dispatch de net_normalize.comp sur une grille 2D, un groupe par bloc.
+// The blocks of a net_normalize.comp dispatch on a 2D grid, one group per block.
 std::array<std::uint32_t, 3> block_groups(std::uint32_t blocks) {
   const std::uint32_t x = std::clamp<std::uint32_t>(blocks, 1, 32768);
   return {x, (blocks + x - 1) / x, 1};
 }
-// Les axes parcourus par bloc, dans la vue de rang 4 : l'axe de Softmax seul (le tenseur vu en avant, axe,
-// après, à tout rang), ceux de [axis, rang) de LayerNormalization, les pixels (axes 2 et suivants)
-// d'InstanceNormalization.
+// The axes traversed per block, in the rank-4 view: Softmax's axis alone (the tensor seen as before, axis,
+// after, at any rank), those of [axis, rank) for LayerNormalization, the pixels (axes 2 and after) for
+// InstanceNormalization.
 struct NormBlock {
   std::uint32_t mode = 0;  // 0 Softmax, 1 LayerNormalization, 2 InstanceNormalization
-  std::uint32_t mask = 0;  // bit k : l'axe k de la vue parcouru
+  std::uint32_t mask = 0;  // bit k: axis k of the view traversed
   std::uint32_t channel = 1;
-  std::optional<Desc4> view;  // la vue de Softmax
+  std::optional<Desc4> view;  // Softmax's view
 };
 
 Desc4 softmax_view(const lower::Dims& dims, std::size_t axis) {
@@ -115,7 +115,7 @@ std::expected<void, Refusal> Lowerer::mat_mul(std::size_t index) {
   if (!b) return std::unexpected(b.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
-  // Facteurs de rang 2 au moins (lower/op_matrix.cpp) : vus en rang 4, les lots sont n et c.
+  // Factors of rank 2 at least (lower/op_matrix.cpp): seen at rank 4, the batches are n and c.
   const auto lot = [](std::uint32_t f, std::uint32_t out) { return f == out || f == 1; };
   if (a->desc.w != b->desc.h || a->desc.h != y->desc.h || b->desc.w != y->desc.w ||
       !lot(a->desc.n, y->desc.n) || !lot(a->desc.c, y->desc.c) || !lot(b->desc.n, y->desc.n) ||
@@ -153,7 +153,7 @@ std::expected<void, Refusal> Lowerer::normalize(std::size_t index) {
   const std::uint32_t mode = block->mode;
   const std::uint32_t mask = block->mask;
   const std::uint32_t channel = block->channel;
-  // Échelle et biais : ceux des normalisations, la sortie à leur place pour Softmax (jamais lus).
+  // Scale and bias: those of the normalizations, the output in their place for Softmax (never read).
   Bound scale = *y;
   Bound bias = *y;
   const bool has_bias = mode != 0 && has_input(n, 2);

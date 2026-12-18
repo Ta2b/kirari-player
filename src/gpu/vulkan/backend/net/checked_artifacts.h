@@ -1,11 +1,11 @@
-// Les artefacts que build() vient de lire et de vérifier, repris par load() sans relecture (C45-07). La
-// réserve est celle du module, pas d'une instance : le lecteur construit avec une instance (p.builder) et
-// charge avec celle de la chaîne, et un moteur fusionné vérifie tous ses morceaux avant d'en charger un. Une
-// réserve par instance et d'une seule place ne servait donc jamais dans le lecteur : chaque réseau était lu,
-// désérialisé et vérifié deux fois par ouverture.
+// The artifacts that build() has just read and checked, taken by load() without reading them again. The store
+// is the module's, not an instance's: the player builds with one instance (p.builder) and loads with the
+// chain's, and a fused engine checks all its pieces before loading one. A store per instance with a single
+// place therefore never served in the player: each network was read, deserialized and checked twice per
+// opening.
 //
-// Bornée en octets (la taille des fichiers) et dans le temps : une construction suivie d'aucun chargement
-// (fenêtre fermée pendant l'ouverture) ne garde pas sa mémoire au-delà.
+// Bounded in bytes (the size of the files) and in time: a build followed by no load (window closed during the
+// opening) does not keep its memory beyond that.
 #pragma once
 
 #include <chrono>
@@ -27,7 +27,7 @@ class CheckedArtifacts {
 
   struct Limits {
     std::size_t bytes = std::size_t{256}
-                        << 20;  // plus que toute une chaîne (SPAN, RIFE, DistilDRBA, TemporalFix)
+                        << 20;  // more than a whole chain (SPAN, RIFE, DistilDRBA, TemporalFix)
     Clock::duration age = std::chrono::minutes(10);
   };
 
@@ -38,15 +38,16 @@ class CheckedArtifacts {
   CheckedArtifacts& operator=(CheckedArtifacts&&) = delete;
   ~CheckedArtifacts() = default;
 
-  // La réserve du module.
+  // The module's store.
   static CheckedArtifacts& shared();
 
-  // Garde data, lu à path (bytes octets) et vérifié pour l'appareil device_key. Une entrée du même chemin et
-  // du même appareil est remplacée ; les plus anciennes partent au-delà des bornes.
+  // Keeps data, read at path (bytes bytes) and checked for the device device_key. An entry with the same path
+  // and the same device is replaced; the oldest go beyond the bounds.
   void keep(std::filesystem::path path, std::string device_key, ArtifactData data, std::size_t bytes,
             Clock::time_point now = Clock::now());
 
-  // L'artefact gardé pour path et device_key, retiré de la réserve ; rien sinon, et load() relit le fichier.
+  // The artifact kept for path and device_key, removed from the store; nothing otherwise, and load() reads
+  // the file again.
   std::optional<ArtifactData> take(const std::filesystem::path& path, std::string_view device_key,
                                    Clock::time_point now = Clock::now());
 
@@ -66,7 +67,7 @@ class CheckedArtifacts {
 
   Limits limits_;
   mutable std::mutex mutex_;
-  std::deque<Entry> entries_;  // de la plus ancienne à la plus récente
+  std::deque<Entry> entries_;  // from oldest to newest
   std::size_t bytes_ = 0;
 };
 

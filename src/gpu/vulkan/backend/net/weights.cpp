@@ -9,7 +9,7 @@
 namespace kirari::gpu::vk::net {
 namespace {
 
-// Valeurs rangées en float ou en binary16 (au plus proche, égalités au pair).
+// Values stored as float or binary16 (round to nearest, ties to even).
 class Packer {
  public:
   Packer(std::size_t count, BlobType type)
@@ -145,7 +145,7 @@ std::vector<std::byte> matrix_weights_tiled(const lower::Tensor& w, std::uint32_
   std::size_t pos = 0;
   for (std::size_t kt = 0; kt < k_tiles; ++kt) {
     for (std::size_t j = 0; j < n_tiles; ++j) {
-      // Une ligne de tuile : 16 demis contigus dans les deux rangements.
+      // One tile row: 16 contiguous halves in both layouts.
       for (std::size_t r = 0; r < 16; ++r, pos += 16 * kHalf) {
         const std::size_t from = ((((kt * 16) + r) * cols) + (j * 16)) * kHalf;
         std::memcpy(out.data() + pos, rows.data() + from, 16 * kHalf);
@@ -202,7 +202,7 @@ std::vector<std::byte> winograd_weights(const lower::Tensor& w, std::uint32_t la
   Packer out(static_cast<std::size_t>(blocks * d[1] * 16 * lanes), type);
   for (std::int64_t co = 0; co < d[0]; ++co) {
     for (std::int64_t ci = 0; ci < d[1]; ++ci) {
-      // G g, puis (G g) Gᵀ ; G = [1 0 0 ; ½ ½ ½ ; ½ -½ ½ ; 0 0 1].
+      // G g, then (G g) Gᵀ; G = [1 0 0 ; ½ ½ ½ ; ½ -½ ½ ; 0 0 1].
       std::array<std::array<float, 3>, 4> gg{};
       for (std::size_t kx = 0; kx < 3; ++kx) {
         const auto x = static_cast<std::int64_t>(kx);
@@ -214,7 +214,7 @@ std::vector<std::byte> winograd_weights(const lower::Tensor& w, std::uint32_t la
         gg[2][kx] = 0.5F * (g0 - g1 + g2);
         gg[3][kx] = g2;
       }
-      // Position i × 4 + j de la tuile 4 × 4, lane co % lanes du bloc co / lanes.
+      // Position i × 4 + j of the 4 × 4 tile, lane co % lanes of block co / lanes.
       const auto first = static_cast<std::size_t>((((co / lanes) * d[1]) + ci) * 16 * lanes) +
                          static_cast<std::size_t>(co % lanes);
       for (std::size_t i = 0; i < 4; ++i) {

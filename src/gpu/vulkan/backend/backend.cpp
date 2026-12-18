@@ -43,12 +43,12 @@ std::unexpected<Refusal> refuse_backend(RefusalCode code, std::string text) {
   return std::unexpected(Refusal{.code = code, .detail = std::move(text)});
 }
 
-// Octets denses d'un tenseur NCHW ; refus FormatUnsupported, ShapeInvalid (dimensions hors de
-// [1, 2^24], plus de 2^32 éléments).
+// Dense bytes of an NCHW tensor; refusal FormatUnsupported, ShapeInvalid (dimensions outside [1, 2^24], more
+// than 2^32 elements).
 std::expected<std::uint64_t, Refusal> dense_bytes(TensorType type, const Shape& shape) {
   if (tensor_element_bytes(type) == 0)
     return refuse_backend(RefusalCode::FormatUnsupported, "type de tenseur inconnu");
-  const std::uint64_t bytes = dense_tensor_bytes(type, shape);  // la borne commune (gpu/tensor.h)
+  const std::uint64_t bytes = dense_tensor_bytes(type, shape);  // the common bound (gpu/tensor.h)
   if (bytes == 0)
     return refuse_backend(
         RefusalCode::ShapeInvalid,
@@ -57,7 +57,7 @@ std::expected<std::uint64_t, Refusal> dense_bytes(TensorType type, const Shape& 
   return bytes;
 }
 
-// Nom de fichier sûr pour l'identifiant d'un modèle.
+// Safe file name for a model's identifier.
 std::string file_stem(std::string_view id) {
   std::string out;
   for (const char c : id) {
@@ -72,10 +72,10 @@ std::uintptr_t handle_value(VkSemaphore semaphore) {
   return static_cast<std::uintptr_t>(detail::to_bits(semaphore));
 }
 
-// Tenseur alloué par alloc_tensor : son tampon, libéré à la destruction, une fois fini ce que la
-// file a reçu. Un étage qui s'arrête rend ses tenseurs alors que ses dernières soumissions
-// tournent encore ; un bloc vide retourne aussitôt à l'appareil (MemoryAllocator::release), et le
-// GPU lirait une mémoire rendue.
+// Tensor allocated by alloc_tensor: its buffer, freed at destruction, once what the queue has received is
+// finished. A stage that stops gives back its tensors while its last submissions are still running; an empty
+// block goes back to the device at once (MemoryAllocator::release), and the GPU would read memory that was
+// given back.
 class VulkanTensorBuffer final : public TensorBuffer {
  public:
   VulkanTensorBuffer(VkContext& context, Buffer buffer, TensorType type, const Shape& shape)
@@ -86,7 +86,7 @@ class VulkanTensorBuffer final : public TensorBuffer {
   VulkanTensorBuffer& operator=(const VulkanTensorBuffer&) = delete;
   VulkanTensorBuffer(VulkanTensorBuffer&&) = delete;
   VulkanTensorBuffer& operator=(VulkanTensorBuffer&&) = delete;
-  // GPU bloqué : le tampon et sa mémoire restent en place (Buffer et MemoryAllocator le voient).
+  // Stuck GPU: the buffer and its memory stay in place (Buffer and MemoryAllocator see it).
   ~VulkanTensorBuffer() override { context_.settle(); }
   const Tensor& tensor() const override { return tensor_; }
 
@@ -111,8 +111,8 @@ std::expected<net::BuildRequest, Refusal> request_of(const ModelSpec& model, con
                            .unchecked = unchecked};
 }
 
-// Les noms du profil GPU (sched/stage_clock.h). Un moteur qui agrandit (sortie plus haute
-// que l'entrée) est le SPAN de sa source ; les autres interpolent.
+// The names of the GPU profile (sched/stage_clock.h). An engine that upscales (output taller than the input)
+// is its source's SPAN; the others interpolate.
 std::string_view engine_role(std::span<const Tensor> inputs, std::span<const Tensor> outputs) {
   const bool upscales =
       !inputs.empty() && !outputs.empty() && outputs[0].shape.dims[2] > inputs[0].shape.dims[2];
@@ -131,8 +131,8 @@ std::string fused_stage(std::string_view model, std::span<const Tensor> inputs) 
   return std::format("moteur {} fusionné {}×{}", model, d[3], d[2]);
 }
 
-// Les moteurs fusionnés (RIFE, TemporalFix, DistilDRBA), chacun sous son nom dans le profil GPU ; rien si
-// engine n'en est pas un.
+// The fused engines (RIFE, TemporalFix, DistilDRBA), each under its name in the GPU profile; nothing if
+// engine is not one of them.
 std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, BackendQueue* queue,
                                                           StageClock* clock, std::span<const Tensor> inputs,
                                                           std::span<Tensor> outputs) {
@@ -160,9 +160,9 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
   return drba->enqueue(*queue, inputs, outputs);
 }
 
-// L'essai du vidage du fp16 empaqueté (KIRARI_AB_VK_F16P_FLUSH=16|32|64, registre des essais) : une variable
-// de banc plutôt qu'un bit de BackendInit::trials, tous pris. Rien sans elle ; une autre valeur est écartée,
-// au journal.
+// The trial of the packed fp16 flush (KIRARI_AB_VK_F16P_FLUSH=16|32|64, trial registry): a bench variable
+// rather than a bit of BackendInit::trials, all taken. Nothing without it; another value is discarded, in the
+// log.
 struct BenchFlush {
   std::uint32_t channels = 0;
   std::string_view refused;
@@ -177,8 +177,8 @@ BenchFlush f16p_flush_from_bench() {
   return {.refused = text};
 }
 
-// Les produits float16 par paires selon KIRARI_AB_VK_F16_DOT2 (registre des essais) : « 0 » les éteint (le
-// chemin d'avant, pour un ABBA), « 1 » les force ; absente ou autre valeur, le défaut.
+// Paired float16 products according to KIRARI_AB_VK_F16_DOT2 (trial registry): "0" turns them off (the
+// earlier path, for an ABBA), "1" forces them; absent or another value, the default.
 std::optional<bool> f16_dot2_from_bench() {
   const char* value = std::getenv("KIRARI_AB_VK_F16_DOT2");  // env: banc
   if (value == nullptr) return std::nullopt;
@@ -190,7 +190,7 @@ std::optional<bool> f16_dot2_from_bench() {
 
 }  // namespace
 
-// --- Appareil adopté et ouverture ---
+// --- Adopted device and opening ---
 
 std::expected<AdoptedDevice, Refusal> adopted_device(const GpuDevice& render) {
   if (render.api != GpuApi::Vulkan || !render.vulkan) {
@@ -215,8 +215,8 @@ std::expected<AdoptedDevice, Refusal> adopted_device(const GpuDevice& render) {
       unlock(context, q.family, q.index);
     };
   }
-  // Les voies en plus (V7) : les files libres qui suivent celle du backend, que le créateur de
-  // l'appareil garantit (compute_lanes) ; aucune sinon, une file non créée n'existe pas.
+  // The extra lanes: the free queues that follow the backend's, which the device's creator guarantees
+  // (compute_lanes); none otherwise, a queue that was not created does not exist.
   for (std::uint32_t lane = 1; lane <= std::min(v.compute_lanes, 2U); ++lane)
     adopted.lane_queue_indices.push_back(v.compute.index + lane);
   return adopted;
@@ -224,26 +224,27 @@ std::expected<AdoptedDevice, Refusal> adopted_device(const GpuDevice& render) {
 
 VulkanBackend::VulkanBackend(const BackendInit& init, BackendOptions options)
     : log_(init.log), cache_dir_(init.cache_dir), options_(std::move(options)) {
-  // Le lecteur le demande par BackendInit (--profile-dispatches), les tests par BackendOptions (A45-08).
+  // The player asks for it through BackendInit (--profile-dispatches), the tests through BackendOptions.
   options_.profile_dispatches = options_.profile_dispatches || init.profile_dispatches;
   options_.strict_precision = options_.strict_precision || (init.trials & kStrictPrecision) != 0;
   options_.tuner.verify = options_.tuner.verify && init.kernel_check;
-  // La référence du verdict des noyaux natifs : noyaux de référence partout, sans autotuner ni porte, dans un
-  // cache à part pour qu'un artefact de lecture ne la remplace jamais.
+  // The reference of the native kernel verdict: reference kernels everywhere, without the autotuner or the
+  // gate, in a separate cache so that a playback artifact never replaces it.
   if ((init.trials & kReferenceKernels) != 0) {
     reference_ = true;
     options_.autotune = false;
     if (!cache_dir_.empty()) cache_dir_ /= "reference";
   }
-  // Les temporaires d'une écriture coupée (lecteur tué pendant une construction) ne s'accumulent pas.
+  // The temporaries of an interrupted write (player killed during a build) do not pile up.
   if (cache_dir_.empty()) return;
   if (const int purged = net::purge_stale_temporaries(cache_dir_ / "vulkan"); purged > 0)
     log(BackendLogLevel::Info, std::format("cache Vulkan : {} fichiers temporaires anciens retirés", purged));
 }
 
 VulkanBackend::~VulkanBackend() {
-  kernels_.reset();                                           // attend la file, rend images et vues
-  if (queue_ && context_) context_->settle(queue_->lasts());  // la dernière soumission de chaque voie
+  kernels_.reset();                                           // waits for the queue, gives back images and
+                                                              // views
+  if (queue_ && context_) context_->settle(queue_->lasts());  // the last submission of each lane
   save_pipelines();
 }
 
@@ -251,12 +252,12 @@ void VulkanBackend::save_pipelines() {
   if (!pipelines_ || pipeline_cache_file_.empty()) return;
   const std::scoped_lock lock(pipelines_saved_mutex_);
   const std::vector<std::byte> bytes = seal_pipeline_cache(pipelines_->serialize());
-  // Écrit dès qu'il a grandi, pas seulement à la fermeture : un plantage après un autotune ne le perd pas.
+  // Written as soon as it has grown, not only at closing: a crash after an autotune does not lose it.
   if (bytes.size() <= pipelines_saved_) return;
   if (net::write_file(pipeline_cache_file_, bytes))
     pipelines_saved_ = bytes.size();
   else
-    log(BackendLogLevel::Warn, "cache de pipelines non écrit");  // un cache perdu se refait
+    log(BackendLogLevel::Warn, "cache de pipelines non écrit");  // a lost cache is rebuilt
 }
 
 std::expected<std::unique_ptr<VulkanBackend>, Refusal> VulkanBackend::create(const BackendInit& init,
@@ -285,15 +286,15 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   auto memory = MemoryAllocator::create(*context_, device_limits(*context_));
   if (!memory) return std::unexpected(memory.error());
   memory_ = std::move(*memory);
-  // Le cache de pipelines du pilote revient d'un lancement à l'autre : le pilote écarte lui-même
-  // des octets qui ne sont pas les siens (autre appareil ou autre version).
+  // The driver's pipeline cache comes back from one launch to the next: the driver itself discards bytes that
+  // are not its own (another device or another version).
   if (!cache_dir_.empty()) {
     const DeviceCaps& caps = context_->caps();
     pipeline_cache_file_ =
         cache_dir_ / "vulkan" / std::format("pipelines-{:04x}-{:04x}.bin", caps.vendor_id, caps.device_id);
   }
-  // Un fichier abîmé (tronqué, autre appareil, somme fausse) ne passe plus au pilote : cache vide, fichier
-  // effacé (P2.17). Certains pilotes refusaient de démarrer sur ces octets.
+  // A damaged file (truncated, another device, wrong sum) no longer reaches the driver: empty cache, file
+  // deleted. Some drivers refused to start on those bytes.
   std::vector<std::byte> saved;
   if (!pipeline_cache_file_.empty()) {
     if (auto bytes = net::read_file(pipeline_cache_file_)) {
@@ -318,8 +319,8 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   BackendQueue& made = queue_.emplace(std::move(*queue));
   profile_ = profile_device(*context_);
   take_trials(init.trials);
-  // Les artefacts d'une version précédente du pilote ou de l'abaissement ne se relisent plus : un dossier où
-  // le même réseau restait jusqu'à huit fois (737 Mo sur une RTX 4070 Ti).
+  // The artifacts of a previous version of the driver or of the lowering are no longer read: a folder where
+  // the same network stayed up to eight times (737 MB on an RTX 4070 Ti).
   if (!cache_dir_.empty()) {
     if (const net::Purged purged = net::purge_stale_artifacts(cache_dir_ / "vulkan", profile_);
         purged.files > 0)
@@ -346,10 +347,10 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
   return {};
 }
 
-// Les essais de l'outil : sans matrices coopératives (--vk-no-matrix), tuiles 8 × 16 × 16 (--vk-coopmat-m8),
-// autotuner entier (--vk-autotune), SPAN INT8 en dot4 (--vk-int8-dot4), poids en colonnes
-// (--vk-weights-columns) ; le vidage du fp16 empaqueté par sa variable de banc (KIRARI_AB_VK_F16P_FLUSH) ;
-// les produits float16 par paires, par défaut sous RADV, éteints ou forcés par KIRARI_AB_VK_F16_DOT2.
+// The tool's trials: without cooperative matrices (--vk-no-matrix), 8 × 16 × 16 tiles (--vk-coopmat-m8), full
+// autotuner (--vk-autotune), INT8 SPAN in dot4 (--vk-int8-dot4), weights in columns (--vk-weights-columns);
+// the packed fp16 flush through its bench variable (KIRARI_AB_VK_F16P_FLUSH); paired float16 products, on by
+// default under RADV, turned off or forced by KIRARI_AB_VK_F16_DOT2.
 void VulkanBackend::take_trials(std::uint32_t trials) {
   if ((trials & kTrialVkNoMatrix) != 0) drop_matrices(profile_);
   if ((trials & kTrialVkCoopmatM8) == 0 && drop_matrix_m8(profile_))
@@ -378,12 +379,12 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
   }
 }
 
-// Les Conv en produits float16 par paires (Target::f16_dot2 : tuiles et direct), avec le calcul en float16.
-// Par défaut là où l'appareil a activé VK_VALVE_shader_mixed_float_dot_product (RADV, RDNA 2 et suivantes :
-// ABBA sur RX 6500, DistilDRBA −13 % seul, −22 % derrière TemporalFix). En GLSL ordinaire sous un pilote AMD
-// qui ne l'a pas, seulement forcé (KIRARI_AB_VK_F16_DOT2=1) : son compilateur fond le motif sur RDNA 3
-// (amdllpc), jamais mesuré sur une carte. Clés à part (artefacts et cache de l'autotuner), mêmes tables : la
-// variante garde les réglages des tuiles.
+// Convs with paired float16 products (Target::f16_dot2: tiles and direct), with float16 compute. On by
+// default where the device has enabled VK_VALVE_shader_mixed_float_dot_product (RADV, RDNA 2 and later: ABBA
+// on RX 6500, DistilDRBA −13 % alone, −22 % behind TemporalFix). In ordinary GLSL under an AMD driver that
+// lacks it, only when forced (KIRARI_AB_VK_F16_DOT2=1): its compiler fuses the pattern on RDNA 3 (amdllpc),
+// never measured on a card. Separate keys (artifacts and autotuner cache), same tables: the variant keeps the
+// tile settings.
 void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
   if (bench == false) {
     log(BackendLogLevel::Info, "KIRARI_AB_VK_F16_DOT2=0 : produits float16 par paires éteints");
@@ -404,9 +405,9 @@ void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
            : "Conv en produits float16 par paires (VK_VALVE_shader_mixed_float_dot_product)");
 }
 
-// La table de la famille au journal. Rien ne se mesure sans --vk-autotune, table ou non : une famille sans
-// table prend les rangs de sa voisine, puis le choix déduit de sa règle (tune/deduced.h). Mesurer chaque
-// couche demandait des minutes par réseau et, à 1080p, des dizaines de Go de mémoire vive.
+// The family's table in the log. Nothing is measured without --vk-autotune, table or not: a family without a
+// table takes its neighbour's ranks, then the choice deduced from its rule (tune/deduced.h). Measuring each
+// layer took minutes per network and, at 1080p, tens of GB of RAM.
 void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
       net::select_presets(net::preset_tables(), profile_.family, profile_.driver,
@@ -418,7 +419,7 @@ void VulkanBackend::settle_tables() {
     log(BackendLogLevel::Info, "noyaux non vérifiés (case décochée) : sommes en float seulement, sans porte");
 }
 
-// --- Capacités ---
+// --- Capabilities ---
 
 void VulkanBackend::log(BackendLogLevel level, std::string_view message) const {
   if (log_) log_(level, message);
@@ -426,34 +427,33 @@ void VulkanBackend::log(BackendLogLevel level, std::string_view message) const {
 
 BackendCaps VulkanBackend::capabilities() const {
   const DeviceCaps& caps = context_->caps();
-  return {
-      .name = "vulkan",
-      .device_name = caps.device_name,
-      .driver_version = caps.driver_info,
-      .fp16 = profile_.target.f16_storage,
-      // Les matrices coopératives INT8 (s8 → s32) : les graphes Q/DQ INT8 (onnx_quant.h), là où elles
-      // vont plus vite que le float16 (device/family.h, int8_graphs_allowed) ; sans tuiles, les produits
-      // dot4 (int8_dot4_graphs_allowed), le socle des cartes sans matrices coopératives, sur essai seulement
-      // (--vk-int8-dot4) : jamais mesuré sur l'une d'elles, le cran Performance y laissait la lecture presque
-      // figée sur une RX 6500.
-      .int8 = (profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family)) ||
-              (int8_dot4_ && profile_.target.int_dot4 && int8_dot4_graphs_allowed(profile_.family)),
-      // Les noyaux de colle lisent et écrivent des tenseurs FP16.
-      .rife_fused = profile_.target.f16_storage,
-      .drba_fused = profile_.target.f16_storage,
-      // Les deux graphes de GMFSS passent par le chemin réseau générique, l’éclatement par CAS.
-      .gmfss = profile_.target.f16_storage,
-      .matrix_units = profile_.target.matrix_units,
-      .lanes = queue_ ? queue_->lanes() : 1,
-      // warp_blend_ring et warp_blend_poses_ring : le warp écrit le slot, comme write_ring.
-      .ring_targets = true};
+  return {.name = "vulkan",
+          .device_name = caps.device_name,
+          .driver_version = caps.driver_info,
+          .fp16 = profile_.target.f16_storage,
+          // INT8 cooperative matrices (s8 → s32): the INT8 Q/DQ graphs (onnx_quant.h), where they are faster
+          // than float16 (device/family.h, int8_graphs_allowed); without tiles, the dot4 products
+          // (int8_dot4_graphs_allowed), the base of the cards without cooperative matrices, on trial only
+          // (--vk-int8-dot4): never measured on one of them, the Performance level left playback nearly
+          // frozen there on an RX 6500.
+          .int8 = (profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family)) ||
+                  (int8_dot4_ && profile_.target.int_dot4 && int8_dot4_graphs_allowed(profile_.family)),
+          // The glue kernels read and write FP16 tensors.
+          .rife_fused = profile_.target.f16_storage,
+          .drba_fused = profile_.target.f16_storage,
+          // GMFSS's two graphs go through the generic network path, the splitting through CAS.
+          .gmfss = profile_.target.f16_storage,
+          .matrix_units = profile_.target.matrix_units,
+          .lanes = queue_ ? queue_->lanes() : 1,
+          // warp_blend_ring and warp_blend_poses_ring: the warp writes the slot, like write_ring.
+          .ring_targets = true};
 }
 
 DeviceMatch VulkanBackend::match(const DeviceUuid& render_device) const {
   return render_device == context_->uuid() ? DeviceMatch::Same : DeviceMatch::Different;
 }
 
-// --- Construction et porte de qualité ---
+// --- Build and quality gate ---
 
 std::expected<net::BuildRequest, Refusal> VulkanBackend::request_for(const ModelSpec& model,
                                                                      const ShapeSet& shapes) const {
@@ -480,19 +480,19 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   Artifact artifact{
       .cache_key = std::format("{:016x}", key),
       .path = cache_dir_ / "vulkan" / std::format("{}-{:016x}.ajpvk", file_stem(model.id), key)};
-  // Un artefact déjà construit et toujours valable pour cet appareil et ces shaders sert tel quel, sauf sous
-  // --vk-autotune, qui remesure ce que les tables avaient choisi. Rien ne s'abaisse ici : load le fait, une
-  // fois, pour ranger les poids.
+  // An artifact already built and still valid for this device and these shaders serves as is, except under
+  // --vk-autotune, which re-measures what the tables had chosen. Nothing is lowered here: load does it, once,
+  // to store the weights.
   if (auto bytes = net::read_file(artifact.path); bytes && !remeasure_) {
     if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
-      artifact.reduced = data->notice;  // dit à chaque lancement, pas seulement à la construction (C45-01)
+      artifact.reduced = data->notice;  // said at each launch, not only at build time
       artifact.reused = true;
       const std::size_t size = bytes->size();
       net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), size);  // C45-07
       return artifact;
     }
   }
-  const auto started = std::chrono::steady_clock::now();  // A45-12 : la durée se lit au journal
+  const auto started = std::chrono::steady_clock::now();  // the duration can be read in the log
   std::optional<net::Autotuner> tuner;
   if (options_.autotune) {
     net::TunerOptions tuning = options_.tuner;
@@ -508,26 +508,26 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   if (tuner) {
     for (const std::string& line : tuner->decisions()) log(BackendLogLevel::Debug, model.id + " : " + line);
   }
-  // « Vérifier les noyaux » décoché : pas de porte, l'autotuner n'a gardé que des sommes en float.
+  // "Check kernels" unchecked: no gate, the autotuner only kept float sums.
   if (tuner && options_.tuner.verify) {
     auto verdict = gate(model, *data, tuner ? &*tuner : nullptr, &progress, request.strict);
     if (!verdict) return std::unexpected(verdict.error());
-    // Les rangs d'une table sont relevés couche par couche : chacun concorde seul, leur somme peut sortir
-    // trop loin du calcul en float. RIFE 4.25 sous une table relevée en entier (RTX 4070 Ti) : encodeur aux
-    // noyaux de référence, bloc 3 en sommes float, 4,91 → 5,47 ms par image.
+    // The ranks of a table are recorded layer by layer: each agrees on its own, their sum can end up too far
+    // from the float computation. RIFE 4.25 under a fully recorded table (RTX 4070 Ti): encoder with
+    // reference kernels, block 3 with float sums, 4.91 → 5.47 ms per frame.
     if (*verdict != net::GateVerdict::Keep && tuner->from_table() + tuner->from_neighbour() > 0) {
       if (auto ok = without_table(model, request, *data, *verdict, progress); !ok)
         return std::unexpected(ok.error());
     }
   }
-  // Après une perte de l'appareil, les vérifications des couches ont échoué et chacune a repris son noyau
-  // direct : un tel moteur ne s'écrit pas, la construction se refait au lancement suivant.
+  // After a device loss, the layer checks failed and each went back to its direct kernel: such an engine is
+  // not written, the build is redone at the next launch.
   if (context_->lost())
     return std::unexpected(Refusal{RefusalCode::DeviceLost,
                                    std::format("{} : appareil perdu pendant la construction", model.id)});
   if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
     return std::unexpected(ok.error());
-  save_pipelines();  // les pipelines de l'autotune et de la porte
+  save_pipelines();  // the pipelines of the autotune and of the gate
   artifact.reduced = data->notice;
   if (progress.report) progress.report(1.0F, "terminé");
   log(BackendLogLevel::Info,
@@ -545,7 +545,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   return artifact;
 }
 
-// Le direct de chaque couche, sommes en float (net::reference_choices) : la référence du verdict.
+// The direct kernel of each layer, float sums (net::reference_choices): the reference of the verdict.
 std::expected<void, Refusal> VulkanBackend::to_reference_kernels(net::ArtifactData& data) const {
   auto reference = net::reference_choices(data.graph, profile_.target);
   if (!reference) return std::unexpected(reference.error());
@@ -562,7 +562,7 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
                                                              const Progress* progress,
                                                              std::optional<bool> strict) {
   data.notice = {};
-  // Les noyaux de référence partout, quand les choix de l'autotuner ne peuvent pas être vérifiés.
+  // The reference kernels everywhere, when the autotuner's choices cannot be checked.
   const auto to_reference = [&](std::string_view why) -> std::expected<net::GateVerdict, Refusal> {
     log(BackendLogLevel::Warn, std::format("{} : {}, noyaux de référence partout", model.id, why));
     if (auto ok = to_reference_kernels(data); !ok) return std::unexpected(ok.error());
@@ -574,9 +574,9 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
                              .to = 1.0F};
   auto gated = net::gate_network(*context_, *memory_, *pipelines_, data.graph, data.choices, profile_.target,
                                  watch, strict.value_or(options_.strict_precision));
-  // Un arrêt traverse la porte (C45-02), de même qu'un réseau que ses valeurs non finies empêchent de juger
-  // (C45-04) et qu'un appareil perdu : rien de cela ne se règle par les noyaux de référence, qu'un artefact
-  // garderait ensuite pour de bon (RX 6500 : SPAN en 1080p repris à 1,26 s par image au lieu de 0,4 s).
+  // A stop goes through the gate, as does a network that its non-finite values prevent from being judged and
+  // a lost device: none of these is settled by the reference kernels, which an artifact would then keep for
+  // good (RX 6500: SPAN at 1080p taken again at 1.26 s per frame instead of 0.4 s).
   if (!gated &&
       (gated.error().code == RefusalCode::Cancelled || gated.error().code == RefusalCode::GraphInvalid ||
        gated.error().code == RefusalCode::DeviceLost))
@@ -596,12 +596,12 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
                   "noyaux de référence)",
                   model.id, gated->db, gated->floor_db)
             : std::format("{} : porte de bout en bout passée (écart {:.4f})", model.id, gated->drift));
-    // Une perte de qualité consentie à la vitesse se dit, chiffrée avec son gain (B45-01).
+    // A quality loss accepted for speed is reported, quantified with its gain.
     const auto measured = tuner ? std::span(tuner->reduced()) : std::span<const net::ReducedChoice>();
     if (const std::string notice = net::reduced_precision_notice(model.id, data.choices, *gated, measured);
         !notice.empty())
       log(BackendLogLevel::Warn, notice);
-    // Et à l'écran : l'artefact le garde pour les lancements suivants (C45-01).
+    // And on screen: the artifact keeps it for the following launches.
     data.notice = net::precision_notice(data.choices, *gated, measured);
     return gated->verdict;
   }
@@ -623,7 +623,7 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
   tuning.strict = request.strict;
   net::Autotuner deduced(*context_, *memory_, *pipelines_, profile_, cache_dir_ / "vulkan" / "autotune.tsv",
                          tuning, std::span<const net::PresetTable>{});
-  // La barre reste où la porte l'a laissée : la reconstruction ne la fait pas repartir de zéro.
+  // The bar stays where the gate left it: the rebuild does not restart it from zero.
   Progress quiet{.report = nullptr, .stop = progress.stop};
   auto other = net::build_network(request, profile_, &deduced, nullptr, progress.stop);
   std::expected<net::GateVerdict, Refusal> other_verdict =
@@ -637,7 +637,7 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
                                            model.id, other_verdict.error().detail));
     return {};
   }
-  // À égalité, la table : ses rangs sont mesurés, les choix déduits ne le sont pas.
+  // On a tie, the table: its ranks are measured, the deduced choices are not.
   if (*other_verdict >= verdict) {
     log(BackendLogLevel::Info,
         std::format("{} : choix déduits pas mieux reçus par la porte, ceux de la table gardés", model.id));
@@ -649,14 +649,14 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
   return {};
 }
 
-// --- Chargement d'un moteur ---
+// --- Loading an engine ---
 
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifact& artifact) {
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);
   if (drba_fused_artifact_key_parse(artifact.cache_key)) return load_drba_fused(artifact);
   if (tfix_fused_artifact_key_parse(artifact.cache_key)) return load_tfix_fused(artifact);
-  // Celui que build() vient de vérifier, par cette instance ou une autre du module : ni relu ni désérialisé
-  // (C45-07). La vérification se refait, pour le profil de cette instance.
+  // The one that build() has just checked, through this instance or another one of the module: neither read
+  // back nor deserialized. The check is redone, for this instance's profile.
   std::optional<net::ArtifactData> taken = net::CheckedArtifacts::shared().take(artifact.path, profile_.key);
   if (taken && !net::check_artifact(*taken, profile_)) taken.reset();
   std::expected<net::ArtifactData, Refusal> data = std::unexpected(Refusal{RefusalCode::CacheIo, "artefact"});
@@ -671,8 +671,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   }
   auto program = net::lower(data->graph, data->choices, profile_.target);
   if (!program) return std::unexpected(program.error());
-  // Mêmes graphe, choix, appareil et shaders, mais un abaissement qui a changé sans changer de
-  // version : le programme d'aujourd'hui sert, et l'artefact est réécrit pour lui.
+  // Same graph, choices, device and shaders, but a lowering that changed without changing version: today's
+  // program serves, and the artifact is rewritten for it.
   if (std::vector<net::ShaderHash> shaders = net::shader_hashes(program->dispatches);
       program->dispatches != data->dispatches || shaders != data->shaders) {
     log(BackendLogLevel::Warn, std::format("{} : programme refait autrement qu'à sa construction, artefact "
@@ -680,8 +680,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
                                            core::to_utf8(artifact.path.filename())));
     data->dispatches = program->dispatches;
     data->shaders = std::move(shaders);
-    // Un programme que la porte n'a jamais vu ne sert pas sans elle (A45-13) : elle rejoue comme à la
-    // construction, et son repli éventuel (noyaux de référence) donne le programme chargé.
+    // A program the gate has never seen does not serve without it: it replays as at build time, and its
+    // possible fallback (reference kernels) gives the loaded program.
     if (options_.autotune && options_.tuner.verify) {
       if (auto ok = gate(ModelSpec{.id = core::to_utf8(artifact.path.stem())}, *data); !ok)
         return std::unexpected(ok.error());
@@ -694,7 +694,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
       log(BackendLogLevel::Warn, ok.error().detail);
   }
   net::NetEngineOptions engine_options{.profile_dispatches = options_.profile_dispatches};
-  // Le journal est copié, pas le backend : le moteur écrit son tableau à sa destruction.
+  // The log is copied, not the backend: the engine writes its table at its destruction.
   if (options_.profile_dispatches && log_) {
     engine_options.log = [log = log_](std::string_view text) { log(BackendLogLevel::Info, text); };
   }
@@ -705,13 +705,13 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
   return std::make_unique<VulkanEngine>(std::move(*engine));
 }
 
-// --- Tenseurs, soumission et barrières ---
+// --- Tensors, submission and barriers ---
 
 std::expected<std::unique_ptr<TensorBuffer>, Refusal> VulkanBackend::alloc_tensor(TensorType type,
                                                                                   const Shape& shape) {
   auto dense = dense_bytes(type, shape);
   if (!dense) return std::unexpected(dense.error());
-  // Arrondi à 4 octets : les noyaux lisent et écrivent des mots de 32 bits.
+  // Rounded to 4 bytes: the kernels read and write 32-bit words.
   const std::uint64_t bytes = (*dense + 3) / 4 * 4;
   auto buffer = Buffer::create(*context_, *memory_, bytes, MemoryUse::Device);
   if (!buffer) return std::unexpected(buffer.error());
@@ -720,7 +720,7 @@ std::expected<std::unique_ptr<TensorBuffer>, Refusal> VulkanBackend::alloc_tenso
 
 std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<const Tensor> inputs,
                                                     std::span<Tensor> outputs) {
-  // Le profil GPU (sched/stage_clock.h) : le moteur, et son rôle.
+  // The GPU profile (sched/stage_clock.h): the engine, and its role.
   StageClock* clock = kernels_ ? kernels_->clock() : nullptr;
   if (auto fused = enqueue_fused(engine, queue_ ? &*queue_ : nullptr, clock, inputs, outputs)) return *fused;
   auto* vulkan = dynamic_cast<VulkanEngine*>(&engine);
@@ -732,7 +732,7 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
                           std::format("{} entrées et {} sorties, {} et {} attendues", inputs.size(),
                                       outputs.size(), graph.inputs.size(), graph.outputs.size()));
   }
-  // Chaque tenseur a le type et la forme NCHW de son entrée ou de sa sortie dans le graphe.
+  // Each tensor has the type and NCHW shape of its input or output in the graph.
   const std::span<BufferView> views = vulkan->io_views();
   std::size_t at = 0;
   const auto check = [&](const Tensor& t, lower::TensorId id) -> std::expected<void, Refusal> {
@@ -767,7 +767,7 @@ std::expected<void, Refusal> VulkanBackend::enqueue(Engine& engine, std::span<co
 
 std::expected<Fence, Refusal> VulkanBackend::signal() {
   if (!queue_) return refuse_backend(RefusalCode::DeviceUnavailable, "file du backend absente");
-  // Toutes les voies jointes : la barrière suit tout ce qui a été soumis.
+  // All lanes joined: the barrier follows everything that was submitted.
   auto last = queue_->joined();
   if (!last) return std::unexpected(last.error());
   if (auto ok = queue_->flush(); !ok) return std::unexpected(ok.error());  // attendu ailleurs

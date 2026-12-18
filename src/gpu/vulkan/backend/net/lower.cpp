@@ -1,6 +1,6 @@
-// Abaissement des opérations sans réglage : élément par élément, échantillonnage, moyenne en fenêtre. Les
-// copies à pas et les pixels sont dans net/lower_copy.cpp, les réductions dans net/lower_reduce.cpp, les
-// convolutions dans net/lower_conv.cpp, les opérations de GMFlow dans net/lower_matrix.cpp.
+// Lowering of the operations without settings: element by element, sampling, windowed mean. The strided
+// copies and the pixels are in net/lower_copy.cpp, the reductions in net/lower_reduce.cpp, the convolutions
+// in net/lower_conv.cpp, the GMFlow operations in net/lower_matrix.cpp.
 #include "gpu/vulkan/backend/net/lower.h"
 
 #include <algorithm>
@@ -65,7 +65,7 @@ std::uint32_t activation_code(lower::OpKind op) {
   }
 }
 
-// Les opérations du noyau net_unary (une entrée, valeur par valeur, ou une simple vue).
+// The operations of the net_unary kernel (one input, value by value, or a plain view).
 bool unary_kernel(lower::OpKind op) {
   switch (op) {
     case lower::OpKind::Relu:
@@ -91,7 +91,7 @@ bool unary_kernel(lower::OpKind op) {
   }
 }
 
-// Les opérations de net/lower_reduce.cpp.
+// The operations of net/lower_reduce.cpp.
 bool reduction_kernel(lower::OpKind op) {
   return op == lower::OpKind::ReduceMean || op == lower::OpKind::ReduceSum || op == lower::OpKind::ReduceL2 ||
          op == lower::OpKind::CumSum;
@@ -138,7 +138,7 @@ void put_f(std::vector<std::uint32_t>& push, float value) {
 
 }  // namespace detail
 
-// --- Liaison et émission des passes ---
+// --- Binding and emitting the passes ---
 
 std::expected<Lowerer::Bound, Refusal> Lowerer::bind(lower::TensorId id, bool any_rank) {
   if (id == lower::kNoTensor || id >= graph_.tensors.size()) {
@@ -153,7 +153,7 @@ std::expected<Lowerer::Bound, Refusal> Lowerer::bind(lower::TensorId id, bool an
     if (found == constants_.end()) found = constants_.emplace(id, add_blob(constant_blob(t))).first;
     binding = {.kind = BindingKind::Blob, .index = found->second};
   }
-  // Une tranche de canaux de son parent (net/alias.h) : rangée au pas de pixel du parent.
+  // A channel slice of its parent (net/alias.h): stored at the parent's pixel stride.
   if (id < aliases_.size() && aliases_[id].channel_slab) {
     auto parent = desc_of(graph_, aliases_[id].parent);
     if (!parent) return std::unexpected(parent.error());
@@ -192,7 +192,7 @@ void Lowerer::emit(std::size_t node, std::string shader, std::vector<std::uint32
 void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std::uint32_t> constants,
                           std::vector<Binding> bindings, std::vector<std::uint32_t> push,
                           std::uint64_t count) {
-  // Groupes de 256 invocations sur une grille 2D (linear_invocation de net_tensor.glsl).
+  // Groups of 256 invocations on a 2D grid (linear_invocation of net_tensor.glsl).
   const std::uint64_t groups = std::max<std::uint64_t>(1, (count + 255) / 256);
   const std::uint64_t x = std::min<std::uint64_t>(groups, 32768);
   const std::uint64_t y = (groups + x - 1) / x;
@@ -200,7 +200,7 @@ void Lowerer::emit_linear(std::size_t node, std::string shader, std::vector<std:
        {static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), 1});
 }
 
-// --- Aiguillage d'un nœud ---
+// --- Dispatching a node ---
 
 std::expected<void, Refusal> Lowerer::conv_variant(std::size_t index, const KernelChoice& choice) {
   if (choice.variant == detail::kMatrixM8) return conv_matrix_m8(index, choice);
@@ -283,11 +283,11 @@ bool Lowerer::viewed(const lower::Node& node) const {
   return out < aliases_.size() && aliases_[out].parent == node.inputs[0];
 }
 
-// --- Opérations élément par élément ---
+// --- Element-wise operations ---
 
 namespace {
 
-// Pente (LeakyRelu), échelle (FakeQuantInt8) et bornes (Clip) d'une opération élément par élément.
+// Slope (LeakyRelu), scale (FakeQuantInt8) and bounds (Clip) of an element-wise operation.
 struct UnaryParams {
   float alpha = 0.0F;
   float lo = -std::numeric_limits<float>::infinity();
@@ -319,7 +319,7 @@ std::expected<UnaryParams, Refusal> unary_params(const lower::Graph& graph, cons
 
 std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
-  if (viewed(n)) return {};  // Reshape et ses semblables, vus dans leur entrée
+  if (viewed(n)) return {};  // Reshape and its kind, seen in their input
   auto x = bind(n.inputs[0]);
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
@@ -336,8 +336,8 @@ std::expected<void, Refusal> Lowerer::unary(std::size_t index) {
   const std::array tensors{*x, *y};
   auto name = shader("net_unary", tensors);
   if (!name) return std::unexpected(name.error());
-  // float16 de Nchw vers un Nhwc16 à lui seul (pas une tranche d'un Concat, dont le bourrage serait écrasé) :
-  // huit canaux par invocation, bourrage à 0 (la copie d'entrée de pass_layout.cpp).
+  // float16 from Nchw to an Nhwc16 of its own (not a slice of a Concat, whose padding would be overwritten):
+  // eight channels per invocation, padding at 0 (the input copy of pass_layout.cpp).
   const bool pack8 = x->type == 1 && y->type == 1 && x->desc.order == 0 && y->desc.order == 1 &&
                      y->desc.cp == (y->desc.c + 15) / 16 * 16;
   std::vector<std::uint32_t> push;
@@ -401,7 +401,7 @@ std::expected<void, Refusal> Lowerer::binary(std::size_t index) {
   return {};
 }
 
-// --- Échantillonnage et réductions ---
+// --- Sampling and reductions ---
 
 std::expected<void, Refusal> Lowerer::resize(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
@@ -429,9 +429,9 @@ std::expected<void, Refusal> Lowerer::resize(std::size_t index) {
   return {};
 }
 
-// Une invocation par pixel de R'G'B' : ses 2 × 2 pixels de sortie dans chaque plan, la couleur de ses 3 × 3
-// voisins relue en cache. Tout en plans : la luma n'a qu'un canal, R'G'B' et la sortie sont l'entrée et la
-// sortie du réseau.
+// One invocation per R'G'B' pixel: its 2 × 2 output pixels in each plane, the colour of its 3 × 3 neighbours
+// read again from cache. All in planes: the luma has only one channel, R'G'B' and the output are the
+// network's input and output.
 std::expected<void, Refusal> Lowerer::luma_chroma(std::size_t index) {
   const lower::Node& n = graph_.nodes[index];
   const auto* attrs = std::get_if<lower::LumaChromaAttrs>(&n.attrs);
@@ -506,7 +506,7 @@ std::expected<void, Refusal> Lowerer::average_pool(std::size_t index) {
   return {};
 }
 
-// --- Points d'entrée ---
+// --- Entry points ---
 
 std::expected<Program, Refusal> lower(const lower::Graph& graph, std::span<const KernelChoice> choices,
                                       const Target& target) {

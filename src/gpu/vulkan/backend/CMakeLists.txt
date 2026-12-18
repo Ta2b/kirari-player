@@ -1,7 +1,7 @@
-# vk_backend : le backend Vulkan (gpu/backend.h, ABI 2) et ses noyaux de la chaîne
-# (gpu/kernel_ops.h) sur le socle vk_compute, plus le moteur de réseaux : abaissement des graphes
-# lower vers les shaders de ../shaders, artefacts, autotuner. Bibliothèque statique, testée
-# directement ; kirari_backend_vulkan l'enveloppe en bibliothèque chargée à l'exécution.
+# vk_backend: the Vulkan backend (gpu/backend.h, ABI 2) and its chain kernels (gpu/kernel_ops.h) on the
+# vk_compute base, plus the network engine: lowering of the lower graphs to the shaders of ../shaders,
+# artifacts, autotuner. Static library, tested directly; kirari_backend_vulkan wraps it as a library loaded at
+# run time.
 include(KirariSpirv)
 
 kirari_add_module(vk_backend
@@ -61,7 +61,7 @@ kirari_add_module(vk_backend
   PRIVATE_DEPS kirari::core kirari::kernels kirari::onnx kirari::dep::spdlog)
 
 set(shaders "${PROJECT_SOURCE_DIR}/src/gpu/vulkan/shaders")
-# Une variante « _f16 » (tenseurs float16 permis) de chaque shader de réseau.
+# An "_f16" variant (float16 tensors allowed) of each network shader.
 set(net_shaders
   "${shaders}/net_avg_pool.comp"
   "${shaders}/net_binary.comp"
@@ -101,8 +101,8 @@ kirari_add_spirv(kirari_vk_backend
   VARIANT f16
   DEFINES KIRARI_NET_F16
   VARIANT_SHADERS ${net_shaders}
-  # La variante coopmat aux poids rangés par tuiles de 16 × 16 (net/conv_matrix.h, tuning[7]), un module à
-  # part que --profile-dispatches nomme ; le Winograd des corps de SPAN et d'ArtCNN, un module par largeur
+  # The coopmat variant with weights stored by 16 × 16 tiles (net/conv_matrix.h, tuning[7]), a separate module
+  # that --profile-dispatches names; the Winograd of the SPAN and ArtCNN bodies, one module per width
   # (net/conv_cn_wino.h, kWinoChannels).
   NAMED
     "net_conv_coopmat_tb_f16|${shaders}/net_conv_coopmat_f16.comp|KIRARI_COOPMAT_TILED_B"
@@ -111,7 +111,7 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c32_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32"
     "net_conv_c48_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48"
     "net_conv_c64_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64"
-    # Target::wino_cn (NVIDIA) : 96 canaux (queue de DistilDRBA), et les sommes en float à chaque largeur
+    # Target::wino_cn (NVIDIA): 96 channels (DistilDRBA's tail), and float sums at each width
     # (kWinoTrialChannels, kWinoFloatChannels).
     "net_conv_c96_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96"
     "net_conv_c16_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=16,KIRARI_WINO_F32"
@@ -119,21 +119,20 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c48_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48,KIRARI_WINO_F32"
     "net_conv_c64_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64,KIRARI_WINO_F32"
     "net_conv_c96_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96,KIRARI_WINO_F32"
-    # Target::f16_dot2 : les tuiles en produits float16 par paires (VK_VALVE_shader_mixed_float_dot_product),
-    # hors de spirv-opt et spirv-val (KIRARI_SPIRV_UNCHECKED, cmake/KirariSpirv.cmake).
+    # Target::f16_dot2: the tiles with paired float16 products (VK_VALVE_shader_mixed_float_dot_product),
+    # outside spirv-opt and spirv-val (KIRARI_SPIRV_UNCHECKED, cmake/KirariSpirv.cmake).
     "net_conv_tiled_dot2_f16|${shaders}/net_conv_tiled_f16.comp|KIRARI_CONV_DOT2"
     "net_conv_dot2_f16|${shaders}/net_conv.comp|KIRARI_NET_F16,KIRARI_CONV_DOT2"
-    # Les mêmes en GLSL ordinaire, pour les pilotes AMD autres que RADV (Target::f16_dot2_glsl).
+    # The same in ordinary GLSL, for AMD drivers other than RADV (Target::f16_dot2_glsl).
     "net_conv_tiled_dot2g_f16|${shaders}/net_conv_tiled_f16.comp|KIRARI_CONV_DOT2,KIRARI_DOT2_GLSL"
     "net_conv_dot2g_f16|${shaders}/net_conv.comp|KIRARI_NET_F16,KIRARI_CONV_DOT2,KIRARI_DOT2_GLSL")
 
-# La bibliothèque chargée à l'exécution lie ces bibliothèques statiques : code indépendant de
-# la position.
+# The library loaded at run time links these static libraries: position-independent code.
 set_target_properties(kirari_vk_backend kirari_vk_compute kirari_lower kirari_kernels kirari_core_log kirari_core_os kirari_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# La bibliothèque chargée à l'exécution : kirari_backend_vulkan.so (kirari_backend_<nom>, sans
-# préfixe lib), qui n'exporte que les points d'entrée de gpu/backend.h. Les bibliothèques
-# statiques liées (spdlog, vk_compute, lower…) restent privées à la bibliothèque.
+# The library loaded at run time: kirari_backend_vulkan.so (kirari_backend_<name>, without the lib prefix),
+# which only exports the entry points of gpu/backend.h. The linked static libraries (spdlog, vk_compute,
+# lower…) stay private to the library.
 add_library(kirari_backend_vulkan MODULE entry.cpp)
 target_link_libraries(kirari_backend_vulkan PRIVATE kirari::vk_backend kirari::core_log kirari::dep::spdlog)
 set_target_properties(kirari_backend_vulkan PROPERTIES
@@ -145,8 +144,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 kirari_set_warnings(kirari_backend_vulkan)
 
-# Inspection d'un modèle : opérateurs, formes et mémoire après les passes ; --vulkan décrit le graphe que
-# le moteur Vulkan abaisse (prepare_graph), d'où sa place ici plutôt que dans lower (A44-10).
+# Inspection of a model: operators, shapes and memory after the passes; --vulkan describes the graph that the
+# Vulkan engine lowers (prepare_graph), hence its place here rather than in lower.
 add_executable(kirari_onnx_info tools/onnx_info.cpp)
 target_link_libraries(kirari_onnx_info PRIVATE kirari::vk_backend kirari::lower kirari::kernels)
 kirari_set_warnings(kirari_onnx_info)

@@ -17,7 +17,7 @@ namespace kirari::gpu::vk::net {
 namespace detail {
 namespace {
 
-// Le réglage tient-il dans l'appareil ? Groupes du dispatch en x et en z, invocations du groupe.
+// Does the setting fit in the device? Dispatch groups in x and z, invocations of the group.
 bool tuning_fits(const Target& target, std::uint64_t width, std::uint32_t z, std::uint32_t pix,
                  std::uint32_t wg) {
   return pix >= 1 && pix <= 4 && wg >= 1 && wg <= target.max_workgroup_invocations &&
@@ -87,7 +87,7 @@ std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelC
   if (!x) return std::unexpected(x.error());
   auto y = bind(n.outputs[0]);
   if (!y) return std::unexpected(y.error());
-  const Desc4 yc = detail::result_desc(y->desc, attrs.epilogue);  // avant le DepthToSpace fondu
+  const Desc4 yc = detail::result_desc(y->desc, attrs.epilogue);  // before the fused DepthToSpace
   const std::uint32_t tiles = (yc.c + 15) / 16;
   if (!detail::tuning_fits(target_, yc.w, x->desc.n * tiles, pix, wg) || yc.h > detail::kMaxGroups)
     return detail::refuse_node(RefusalCode::InputMismatch, n, "réglage dot4_int8 hors de ses bornes");
@@ -99,12 +99,12 @@ std::expected<void, Refusal> Lowerer::conv_dot4(std::size_t index, const KernelC
   if (!residual) return std::unexpected(residual.error());
   const auto slope = prelu_slope(n, attrs.epilogue, yc.c);
   if (!slope) return std::unexpected(slope.error());
-  // Octets INT8 et échelles retrouvés des poids, comme coopmat_int8 ; l'entrée arrondie vaut q × in_quant.
+  // INT8 bytes and scales recovered from the weights, like coopmat_int8; the rounded input is q × in_quant.
   auto blobs =
       detail::int8_blobs(graph_.tensors[n.inputs[lower::kConvW]], constant_input(graph_, n, lower::kConvB),
                          attrs.in_quant, ckp(x->desc), tiles * 16);
   if (!blobs) return detail::refuse_node(RefusalCode::ShapeInvalid, n, "poids INT8 non retrouvés");
-  // Constantes 30 à 35 de net_conv_dot4_int8_f16 : PIX, WG, SPACE, SPACE_CRD, IN_Q, OUT_Q.
+  // Constants 30 to 35 of net_conv_dot4_int8_f16: PIX, WG, SPACE, SPACE_CRD, IN_Q, OUT_Q.
   std::vector<std::uint32_t> constants = detail::conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
   constants.push_back(pix);
   constants.push_back(wg);

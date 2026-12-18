@@ -1,16 +1,14 @@
-// TemporalFix fusionné sur le backend Vulkan (kernels/spec/tfix_fused.h, docs/temporalfix.md) : les deux
-// moteurs du cache de l'encodeur, avec l'interface de ceux du backend CUDA
-// (gpu/nvidia/nets/tfix/tfix_fused_engine.h), que l'étage ne distingue pas.
+// Fused TemporalFix on the Vulkan backend (kernels/spec/tfix_fused.h, docs/temporalfix.md): the two engines
+// of the encoder cache, with the interface of the CUDA backend's (gpu/nvidia/nets/tfix/tfix_fused_engine.h),
+// which the stage does not tell apart.
 //
-// - L'encodeur : une image de travail (1 × 3) → son tampon gardé (1 × P plans) : en demi-taille l'image
-// moyennée
-//   2 × 2, puis les traits (le morceau de l'encodeur, un moteur Vulkan), puis les trois niveaux de pyramide.
-// - La fenêtre : sept images de travail (« input_0 » à « input_6 ») et leurs sept tampons gardés («
-// features_0 »
-//   à « features_6 ») → l'image du milieu stabilisée. Les six appuis passent en un lot de six par les trois
-//   blocs et la tête (quatre moteurs Vulkan), reliés par les noyaux tfix_fused_*.comp ; les tampons
-//   intermédiaires vivent dans le tampon du moteur (kernels::tfix_layout, en plans, les entrées que les Conv
-//   lisent en Nhwc16 rangées par pixel).
+// - The encoder: a work image (1 × 3) → its kept buffer (1 × P planes): at half size the 2 × 2 averaged
+//   image, then the features (the encoder's piece, a Vulkan engine), then the three pyramid levels.
+// - The window: seven work images ("input_0" to "input_6") and their seven kept buffers ("features_0" to
+//   "features_6") → the stabilized middle image. The six supports go in a batch of six through the three
+//   blocks and the head (four Vulkan engines), joined by the tfix_fused_*.comp kernels; the intermediate
+//   buffers live in the engine's buffer (kernels::tfix_layout, in planes, the inputs that the Convs read in
+//   Nhwc16 stored per pixel).
 #pragma once
 
 #include <array>
@@ -38,21 +36,21 @@
 
 namespace kirari::gpu::vk {
 
-// La clé d'un Artifact de ce moteur : « tfix-fused-vk:<encoder|window>:<w>x<h>:<half|full>:<a0>|<a1>… », la
-// taille du réseau et les artefacts des morceaux (chemins complets, dans l'ordre du manifeste).
+// The key of an Artifact of this engine: "tfix-fused-vk:<encoder|window>:<w>x<h>:<half|full>:<a0>|<a1>…", the
+// network's size and the artifacts of the pieces (full paths, in the order of the manifest).
 struct TfixFusedKey {
   bool window = false;
-  int height = 0;  // le réseau
+  int height = 0;  // the network
   int width = 0;
   bool half = false;
   std::vector<std::string> artifacts;
 };
 std::string tfix_fused_artifact_key(const TfixFusedKey& key);
-// Rien si la clé est celle d'un autre moteur ou illisible.
+// Nothing if the key is that of another engine or unreadable.
 std::optional<TfixFusedKey> tfix_fused_artifact_key_parse(std::string_view text);
 
-// L'entrée et la sortie d'un morceau (lot de 1 pour l'encodeur, de 6 appuis pour la fenêtre), en plans : le
-// contrat de la construction et du chargement.
+// The input and the output of a piece (batch of 1 for the encoder, of 6 supports for the window), in planes:
+// the contract of the build and of the load.
 struct TfixPieceDims {
   std::array<std::int64_t, 4> input{};
   std::array<std::int64_t, 4> output{};
@@ -61,8 +59,9 @@ TfixPieceDims tfix_piece_dims(bool window, int piece, int height, int width);
 
 class TfixFusedEngine final : public Engine {
  public:
-  // Les morceaux chargés (l'encodeur seul, ou les trois blocs et la tête) : vérifie leurs formes et alloue le
-  // tampon du moteur. Refus : InputMismatch (morceau de forme inattendue), ceux de l'allocation.
+  // The loaded pieces (the encoder alone, or the three blocks and the head): checks their shapes and
+  // allocates the engine's buffer. Refusal: InputMismatch (piece of unexpected shape), those of the
+  // allocation.
   static std::expected<std::unique_ptr<TfixFusedEngine>, Refusal> create(
       VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines, const TfixFusedKey& key,
       std::vector<std::unique_ptr<VulkanEngine>> pieces);
@@ -74,20 +73,19 @@ class TfixFusedEngine final : public Engine {
   std::span<const std::string> output_names() const override { return outputs_; }
   bool window() const { return window_; }
 
-  // L'encodeur : l'image de travail → le tampon gardé. La fenêtre : les sept images puis les sept tampons
-  // gardés → l'image du milieu. Les enregistrements des noyaux sont faits au premier passage de ces tenseurs,
-  // puis rejoués. Refus : InputMismatch (tenseur de type ou de forme inattendus), ceux des enregistrements et
-  // de la file.
+  // The encoder: the work image → the kept buffer. The window: the seven images then the seven kept buffers →
+  // the middle image. The kernel recordings are made at the first pass of these tensors, then replayed.
+  // Refusal: InputMismatch (tensor of unexpected type or shape), those of the recordings and of the queue.
   std::expected<void, Refusal> enqueue(BackendQueue& queue, std::span<const Tensor> inputs,
                                        std::span<const Tensor> outputs);
 
  private:
   TfixFusedEngine(VkContext& context, MemoryAllocator& memory, PipelineCache& pipelines)
       : context_(context), memory_(memory), pipelines_(pipelines), steps_(context.destroyed(), kMaxSteps) {}
-  // Les noyaux de la fenêtre pour ces quatorze entrées et cette sortie : X0, colle des niveaux 1 et 2, entrée
-  // de la tête, mélange (et en demi-taille le report sur l'image entière).
+  // The window's kernels for these fourteen inputs and this output: X0, glue of levels 1 and 2, input of the
+  // head, blend (and at half size the transfer onto the whole image).
   struct Steps {
-    std::array<BufferView, 15> io{};  // l'encodeur : l'image et le tampon gardé, le reste nul
+    std::array<BufferView, 15> io{};  // the encoder: the image and the kept buffer, the rest null
     std::vector<std::unique_ptr<Recording>> steps;
     void retire(RetiredRecordings& retired) {
       for (auto& step : steps) retired.retire(std::move(step));
@@ -104,17 +102,17 @@ class TfixFusedEngine final : public Engine {
   PipelineCache& pipelines_;
   std::vector<std::unique_ptr<VulkanEngine>> pieces_;
   bool window_ = false;
-  int height_ = 0;  // le réseau
+  int height_ = 0;  // the network
   int width_ = 0;
   bool half_ = false;
   kernels::TfixLayout layout_;
-  // Les entrées des morceaux lues en Nhwc16 (la construction les a prises, net/build.h) : bit i pour le
-  // morceau i (kernels::tfix_layout, X_b puis la tête).
+  // The inputs of the pieces read in Nhwc16 (the build took them, net/build.h): bit i for piece i
+  // (kernels::tfix_layout, X_b then the head).
   unsigned hwc_ = 0;
   std::optional<Buffer> zone_;
   std::vector<std::string> inputs_;
   std::vector<std::string> outputs_;
-  // L'encodeur : les enregistrements par paire (image, tampon gardé) ; la fenêtre : par jeu d'entrées.
+  // The encoder: the recordings per (image, kept buffer) pair; the window: per set of inputs.
   static constexpr std::size_t kMaxSteps = 16;
   RecordingSets<Steps> steps_;
   RetiredRecordings retired_;

@@ -1,5 +1,5 @@
-// Copies hôte d'un tenseur dense (KernelOps::write_tensor, read_tensor), pour le verdict des noyaux natifs
-// (app/play/verdict) : hors de la lecture, chaque copie attend la fin de tout ce que les voies ont reçu.
+// Host copies of a dense tensor (KernelOps::write_tensor, read_tensor), for the native kernel verdict
+// (app/play/verdict): outside playback, each copy waits for the end of everything the lanes have received.
 #include <cstring>
 #include <format>
 #include <span>

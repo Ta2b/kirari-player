@@ -1,6 +1,6 @@
-// Tables de poids de la réduction fusionnée à l'ingestion (gpu/kernel_ops.h, IngestSpec.reduce),
-// pour les passes séparables de vk_compute : le même filtre que le backend CUDA
-// (gpu/nvidia/io/slice_kernels.cu, reduce_weight et area_at), calculé une fois sur l'hôte.
+// Weight tables of the reduction fused into ingestion (gpu/kernel_ops.h, IngestSpec.reduce), for the
+// separable passes of vk_compute: the same filter as the CUDA backend (gpu/nvidia/io/slice_kernels.cu,
+// reduce_weight and area_at), computed once on the host.
 #pragma once
 
 #include <expected>
@@ -11,11 +11,11 @@
 
 namespace kirari::gpu::vk {
 
-// dst sorties sur src entrées, dst ≤ src. Area : moyenne exacte de l'empreinte (compute_weights).
-// Triangle, Cubic (B, C) et Spline36 : noyau étiré à l'échelle s = src / dst autour du centre
-// (x + 0,5) s − 0,5, rayon 1, 2 ou 3 × s, poids normalisés, bords répétés. Les indices répétés
-// sont repliés dans une fenêtre contiguë de la source : le miroir des passes n'agit jamais.
-// Refus : ShapeInvalid (dst hors de [1, src]), FieldOutOfRange (B ou C non fini).
+// dst outputs over src inputs, dst ≤ src. Area: exact mean of the footprint (compute_weights). Triangle,
+// Cubic (B, C) and Spline36: kernel stretched by the scale s = src / dst around the centre (x + 0.5) s − 0.5,
+// radius 1, 2 or 3 × s, normalized weights, clamped borders. The clamped indices are folded into a contiguous
+// window of the source: the passes' mirror never acts. Refusal: ShapeInvalid (dst outside [1, src]),
+// FieldOutOfRange (B or C not finite).
 std::expected<WeightTable, Refusal> reduction_weights(int src, int dst, const Reduction& reduction);
 
 }  // namespace kirari::gpu::vk

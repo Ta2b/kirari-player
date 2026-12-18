@@ -15,17 +15,17 @@ namespace {
 
 constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'V', 'K', 'N', 'E', 'T'};
 
-// Un vecteur de nombres (les poids en float, les entiers des valeurs) dont les octets en mémoire sont déjà
-// ceux du format : sur un hôte petit-boutiste, il s'écrit et se lit d'un bloc. Même format, 22,5 Mo de poids
-// pour DistilDRBA lus sans un appel par flottant.
+// A vector of numbers (the weights in float, the integers of the values) whose bytes in memory are already
+// those of the format: on a little-endian host, it is written and read in one block. Same format, 22.5 MB of
+// weights for DistilDRBA read without one call per float.
 template <class T>
 constexpr bool kBlockCopy = std::endian::native == std::endian::little &&
                             (std::is_same_v<T, float> || (std::is_integral_v<T> && !std::is_same_v<T, bool>));
 
-// --- Écriture et lecture binaires ---
+// --- Binary writing and reading ---
 
-// Écriture petit-boutiste : entiers, flottants (bits), énumérations et booléens sur un octet,
-// chaînes et vecteurs précédés de leur taille sur 64 bits.
+// Little-endian writing: integers, floats (bits), enumerations and booleans on one byte, strings and vectors
+// preceded by their size on 64 bits.
 class Writer {
  public:
   template <class T>
@@ -77,8 +77,8 @@ class Writer {
   std::vector<std::byte> out_;
 };
 
-// Lecture symétrique ; la première lecture hors des octets, ou une énumération hors de sa
-// borne, arrête tout (failed()).
+// Symmetric reading; the first read outside the bytes, or an enumeration outside its bound, stops everything
+// (failed()).
 class Reader {
  public:
   explicit Reader(std::span<const std::byte> bytes) : bytes_(bytes) {}
@@ -140,7 +140,7 @@ class Reader {
     return static_cast<T>(v);
   }
 
-  // Une taille de vecteur ou de chaîne : chaque élément occupe au moins un octet.
+  // A vector or string size: each element takes at least one byte.
   std::uint64_t count(std::uint64_t min_element) {
     const auto size = raw<std::uint64_t>();
     if (failed_ || size > (bytes_.size() - at_) / min_element) {
@@ -155,9 +155,9 @@ class Reader {
   bool failed_ = false;
 };
 
-// --- Champs des valeurs, tenseurs et épilogues ---
+// --- Fields of values, tensors and epilogues ---
 
-// Champs de chaque structure, dans l'ordre : la même fonction écrit et lit.
+// Fields of each structure, in order: the same function writes and reads.
 template <class Ar, class S>
 void fields(Ar& ar, S& v)
   requires std::is_same_v<std::remove_const_t<S>, lower::Value>
@@ -195,7 +195,7 @@ void fields(Ar& ar, S& e)
   ar(e.space_mode);
 }
 
-// Attributs : chaque alternative de lower::Attrs.
+// Attributes: each alternative of lower::Attrs.
 template <class Ar, class S>
 void attr_fields(Ar& ar, S& a) {
   using A = std::remove_const_t<S>;
@@ -264,7 +264,7 @@ void attrs_io(Reader& ar, lower::Attrs& attrs) {
   std::visit([&](auto& a) { attr_fields(ar, a); }, attrs);
 }
 
-// --- Champs du graphe et du programme ---
+// --- Fields of the graph and the program ---
 
 template <class Ar, class S>
 void fields(Ar& ar, S& n)
@@ -352,7 +352,7 @@ void fields(Ar& ar, S& a)
   ar(a.notice);
 }
 
-// Les énumérations relues restent dans leurs bornes (la dernière valeur de chacune).
+// The enumerations read back stay within their bounds (the last value of each).
 bool enums_valid(const ArtifactData& a) {
   for (const lower::Tensor& t : a.graph.tensors) {
     if (t.kind > lower::TensorKind::Activation || t.type > lower::DataType::I64 ||
@@ -375,7 +375,7 @@ bool enums_valid(const ArtifactData& a) {
 
 }  // namespace
 
-// --- Hachages, sérialisation ---
+// --- Hashes, serialization ---
 
 std::uint64_t fnv1a(std::span<const std::byte> bytes, std::uint64_t hash) {
   for (const std::byte b : bytes) {

@@ -1,11 +1,11 @@
-// Médiane commune au profil Vulkan et à l'autotuner.
+// Median shared by the Vulkan profile and the autotuner.
 #pragma once
 
 #include <span>
 
 namespace kirari::gpu::vk::net {
 
-// Médiane (moyenne des deux du milieu en nombre pair) ; 0 sans échantillon.
+// Median (mean of the two middle values for an even count); 0 without a sample.
 double median(std::span<const double> samples);
 
 }  // namespace kirari::gpu::vk::net

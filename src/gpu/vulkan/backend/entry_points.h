@@ -1,11 +1,9 @@
-// Points d'entrée extern "C" d'une bibliothèque de backend bâtie sur VulkanBackend
-// (gpu/backend.h) : kirari_backend_vulkan.
-// Aucune exception ne traverse la frontière : le backend rendu est enveloppé par GuardedBackend
-// (gpu/guarded_backend.h), une exception interne devient un refus nommé. Les canaux de la bibliothèque
-// (core/log.h) vont au rappel BackendInit::log ; avec plusieurs backends créés, le dernier rappel reçoit
-// tout.
+// extern "C" entry points of a backend library built on VulkanBackend (gpu/backend.h): kirari_backend_vulkan.
+// No exception crosses the boundary: the returned backend is wrapped by GuardedBackend
+// (gpu/guarded_backend.h), an internal exception becomes a named refusal. The library's channels (core/log.h)
+// go to the BackendInit::log callback; with several backends created, the last callback receives everything.
 //
-// Inclus par un seul fichier de chaque bibliothèque, qui écrit :
+// Included by a single file of each library, which writes:
 //   KIRARI_VULKAN_BACKEND_ENTRY_POINTS("Vulkan", options_function)
 #pragma once
 

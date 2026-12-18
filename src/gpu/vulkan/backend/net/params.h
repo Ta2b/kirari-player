@@ -1,8 +1,7 @@
-// Paramètres des nœuds de l'IR tels que les noyaux les lisent : tenseurs vus en rang 4, fenêtres
-// de convolution résolues (auto_pad), échelles de Resize, découpes, marges, axes réduits.
-// Les règles sont celles de l'interpréteur de lower (op_window.cpp, op_sample.cpp,
-// op_slice.cpp, op_pixel.cpp), recopiées ici parce qu'elles y sont internes ; les tests de
-// tests/unit/vk_backend comparent chaque noyau à l'interpréteur.
+// Parameters of the IR nodes as the kernels read them: tensors seen at rank 4, convolution windows resolved
+// (auto_pad), Resize scales, slices, padding, reduced axes. The rules are those of lower's interpreter
+// (op_window.cpp, op_sample.cpp, op_slice.cpp, op_pixel.cpp), copied here because they are internal there;
+// the tests of tests/unit/vk_backend compare each kernel with the interpreter.
 #pragma once
 
 #include <array>
@@ -16,43 +15,44 @@
 
 namespace kirari::gpu::vk::net {
 
-// Un tenseur vu par net_tensor.glsl (TDesc) : rang 4, les rangs plus petits alignés à droite.
+// A tensor as net_tensor.glsl sees it (TDesc): rank 4, smaller ranks right-aligned.
 struct Desc4 {
   std::uint32_t n = 1;
   std::uint32_t c = 1;
   std::uint32_t h = 1;
   std::uint32_t w = 1;
   std::uint32_t order = 0;  // 0 Nchw, 1 Nhwc16
-  std::uint32_t cp = 1;     // canaux rangés (Nhwc16 : multiple de 16)
+  std::uint32_t cp = 1;     // stored channels (Nhwc16: multiple of 16)
 };
 
-// Canaux de K d'une convolution matricielle : ceux de x complétés à 16 (CKP des noyaux coopmat). cp, le pas
-// de pixel, est plus large quand x est une tranche de canaux de son parent (Lowerer::bind).
+// K channels of a matrix convolution: those of x padded to 16 (CKP of the coopmat kernels). cp, the pixel
+// stride, is wider when x is a channel slice of its parent (Lowerer::bind).
 inline std::uint32_t ckp(const Desc4& x) {
   return (x.c + 15U) / 16U * 16U;
 }
 
-// Un booléen calculé (I64 sortant d'une comparaison, de Not ou de And, ou vu à travers Cast, Tile, Expand et
-// les changements de forme) : rangé sur l'appareil en flottant, 0 ou 1 (type_code 0).
+// A computed boolean (I64 coming out of a comparison, of Not or of And, or seen through Cast, Tile, Expand
+// and shape changes): stored on the device as a float, 0 or 1 (type_code 0).
 bool boolean_tensor(const lower::Graph& graph, lower::TensorId id);
-// Refus ShapeInvalid : forme inconnue, rang au-delà de 4, ou entier I64 qui atteindrait un noyau (sauf
-// booléen).
+// Refusal ShapeInvalid: unknown shape, rank above 4, or I64 integer that would reach a kernel (except a
+// boolean).
 std::expected<Desc4, Refusal> desc_of(const lower::Graph& graph, lower::TensorId id);
-// Un tenseur Nchw de rang quelconque vu à plat (1, 1, 1, éléments) : net_strided.comp ; refus de desc_of hors
-// du rang, et Nhwc16.
+// An Nchw tensor of any rank seen flat (1, 1, 1, elements): net_strided.comp; desc_of's refusal outside the
+// rank, and Nhwc16.
 std::expected<Desc4, Refusal> flat_desc(const lower::Graph& graph, lower::TensorId id);
 std::uint32_t type_code(const lower::Graph& graph, lower::TensorId id);  // 0 float, 1 float16
-// Un tenseur Nchw contigu de dims vu en rang 4 au plus : les axes voisins de même drapeau (réduit ou non,
-// parcouru ou non) réunis, ceux de taille 1 retirés ; la vue et un drapeau par axe gardé. Vide au-delà de 4.
+// A contiguous Nchw tensor of dims seen at rank 4 at most: neighbouring axes with the same flag (reduced or
+// not, traversed or not) merged, those of size 1 removed; the view and one flag per kept axis. Empty beyond
+// 4.
 struct Collapsed {
   Desc4 desc;
   std::vector<bool> flags;
 };
 std::optional<Collapsed> collapse_axes(const lower::Dims& dims, const std::vector<bool>& flags);
-// Rang de l'axe logique dans la vue de rang 4 d'un tenseur de rang rank ; refus hors de [0, rank).
+// Rank of the logical axis in the rank-4 view of a tensor of rank rank; refusal outside [0, rank).
 std::expected<std::uint32_t, Refusal> axis4(const lower::Node& node, std::int64_t axis, std::size_t rank);
 
-// Fenêtre d'une convolution ou d'un pooling, marges du début résolues.
+// Window of a convolution or a pooling, start padding resolved.
 struct Window {
   std::uint32_t kh = 1;
   std::uint32_t kw = 1;
@@ -68,7 +68,7 @@ std::expected<Window, Refusal> conv_window(const lower::Graph& graph, const lowe
 std::expected<Window, Refusal> conv_transpose_window(const lower::Graph& graph, const lower::Node& node);
 std::expected<Window, Refusal> pool_window(const lower::Graph& graph, const lower::Node& node);
 
-// Échelles (hauteur, largeur) de Resize, calculées comme l'interpréteur.
+// Resize scales (height, width), computed like the interpreter.
 std::expected<std::array<float, 2>, Refusal> resize_scales(const lower::Graph& graph,
                                                            const lower::Node& node);
 
@@ -77,26 +77,26 @@ struct SliceAxis {
   std::int64_t step = 1;
   std::int64_t length = 0;
 };
-// Une entrée par axe de l'entrée (rang logique).
+// One entry per input axis (logical rank).
 std::expected<std::vector<SliceAxis>, Refusal> slice_plan(const lower::Graph& graph, const lower::Node& node);
 
-// Marges du début de chaque axe de l'entrée (négatives : découpe) et valeur de remplissage.
+// Start padding of each input axis (negative: cropping) and fill value.
 std::expected<std::vector<std::int64_t>, Refusal> pad_begins(const lower::Graph& graph,
                                                              const lower::Node& node);
-// Remplissage : 0 sans troisième entrée, sinon une constante flottante ; une valeur calculée est refusée.
+// Fill: 0 without a third input, otherwise a float constant; a computed value is refused.
 std::expected<float, Refusal> pad_value(const lower::Graph& graph, const lower::Node& node);
 
-// Axes réduits par ReduceMean, un drapeau par axe de l'entrée ; vide quand le nœud ne fait rien
+// Axes reduced by ReduceMean, one flag per input axis; empty when the node does nothing
 // (noop_with_empty_axes).
 std::expected<std::vector<bool>, Refusal> reduced_axes(const lower::Graph& graph, const lower::Node& node);
 
-// Entiers ou flottants d'une entrée constante du nœud.
+// Integers or floats of a constant input of the node.
 std::expected<std::vector<std::int64_t>, Refusal> const_ints(const lower::Graph& graph,
                                                              const lower::Node& node, std::size_t input);
 std::expected<std::vector<float>, Refusal> const_floats(const lower::Graph& graph, const lower::Node& node,
                                                         std::size_t input);
 bool has_input(const lower::Node& node, std::size_t input);
-// L'entrée input du nœud si elle est constante ; nullptr si elle manque ou se calcule.
+// The node's input input if it is constant; nullptr if it is missing or computed.
 const lower::Tensor* constant_input(const lower::Graph& graph, const lower::Node& node, std::size_t input);
 
 }  // namespace kirari::gpu::vk::net

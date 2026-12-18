@@ -25,11 +25,11 @@ StageClock::StageClock(VkContext& context, MemoryAllocator& memory, BackendQueue
       pairs_(kPairs) {}
 
 StageClock::~StageClock() {
-  // Les estampilles d'abord (chacune attend sa dernière exécution), le pool ensuite (ordre des membres).
+  // The timestamps first (each waits for its last run), the pool afterwards (member order).
   std::scoped_lock lock(mutex_);
   pairs_.clear();
-  // Un GPU bloqué garde les pools des estampilles (~Recording) : le pool de requêtes reste aussi, comme les
-  // autres objets du socle (C49-04).
+  // A stuck GPU keeps the timestamp pools (~Recording): the query pool stays too, like the other objects of
+  // the base.
   if (context_.stalled()) {
     [[maybe_unused]] const net::QueryPool* kept = pool_.release();
   }
@@ -39,7 +39,7 @@ std::expected<std::unique_ptr<Recording>, Refusal> StageClock::stamp(std::uint32
   auto recorder = Recorder::begin(context_, memory_, {.sets = 1, .buffers = 1, .images = 1});
   if (!recorder) return std::unexpected(recorder.error());
   const net::QueryPool& pool = *pool_;
-  // Aucun tampon ni image écrit : l'ordre entre voies n'en attend rien.
+  // No buffer or image written: the ordering between lanes expects nothing from it.
   if (auto ok = recorder->commands(
           [&](VkCommandBuffer cb) {
             pool.fn().reset(cb, pool.handle(), query, 1);
@@ -78,14 +78,14 @@ void StageClock::collect() {
     if (pair.state != State::Closed || !pair.begin->idle() || !pair.end->idle()) continue;
     std::array<std::uint64_t, 2> ticks{};
     const net::QueryPool& pool = *pool_;
-    // Sans VK_QUERY_RESULT_WAIT_BIT : les deux estampilles sont finies, leurs valeurs sont là.
+    // Without VK_QUERY_RESULT_WAIT_BIT: both timestamps are finished, their values are there.
     const VkResult read =
         pool.fn().results(context_.device(), pool.handle(), static_cast<std::uint32_t>(2 * i), 2,
                           sizeof(ticks), ticks.data(), sizeof(std::uint64_t), VK_QUERY_RESULT_64_BIT);
     if (read == VK_SUCCESS) {
       stages_[pair.stage].all.add(static_cast<float>(net::ticks_to_ns(ticks[0], ticks[1], support_) / 1.0e6));
     }
-    pair.state = State::Free;  // une lecture refusée perd la mesure, pas la paire
+    pair.state = State::Free;  // a refused read loses the measurement, not the pair
   }
 }
 
@@ -108,7 +108,7 @@ void StageClock::close(std::size_t i) {
   std::scoped_lock lock(mutex_);
   Pair& pair = pairs_[i];
   if (pair.state != State::Open) return;
-  // Une autre file que celle de l'ouverture, ou une estampille refusée : la paire ne mesure rien de juste.
+  // A queue other than the opening one, or a refused timestamp: the pair measures nothing reliable.
   const bool same = queue_.current_file() == pair.file;
   pair.state = same && context_.enqueue(*pair.end, {}, {}, pair.file) ? State::Closed : State::Abandoned;
 }
