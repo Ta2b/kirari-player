@@ -6,8 +6,8 @@ before the true OLED black. The stack chains the LUTs, each one read as is and m
 11 LUTs are used by default, 19 with the sliders at 100, the others are at intensity 0 and skipped; four textures, one
 per file). The player always reads it through a 129-point table built on the GPU (`render/look_table.h`, `look_table`
 set by `live/chain_hdr.cpp`): between two points, the table interpolates the whole stack instead of walking it, a few
-PQ codes off at worst (12.7 out of 1,023 at 65 points, 7.5 at 129; hidden measurement `mesure : écart de la table
-composée à la pile exacte` in `tests/unit/render`, audit A41-01), for four times less GPU. The exact stack, LUT by LUT
+PQ codes off at worst (12.7 out of 1,023 at 65 points, 7.5 at 129; hidden measurement `measure: deviation of the
+composed table from the exact stack` in `tests/unit/render`, audit A41-01), for four times less GPU. The exact stack, LUT by LUT
 in the shader, only comes back if the GPU refuses the table. A look slider only changes intensities, and the table is
 rebuilt on the GPU without reading anything again. `--bake-looks` writes a 65-point table, for another player.
 

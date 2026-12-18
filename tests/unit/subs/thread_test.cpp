@@ -28,7 +28,7 @@ RenderRequest at(double seconds) {
 
 }  // namespace
 
-TEST_CASE("SubsThread : rend sur son thread et rend la main à cmd::Quit", "[thread]") {
+TEST_CASE("SubsThread: renders on its thread and returns at cmd::Quit", "[thread]") {
   RecordingSink sink;
   auto inbox = std::make_shared<SubsInbox>(kirari::subs::kSubsInboxBounds);
   auto thread = SubsThread::start({}, sink, inbox);
@@ -48,7 +48,7 @@ TEST_CASE("SubsThread : rend sur son thread et rend la main à cmd::Quit", "[thr
   thread->reset();  // waits for the thread to end
 }
 
-TEST_CASE("SubsThread : le 9e rendu attend le retour d'un atlas tenu par render", "[thread]") {
+TEST_CASE("SubsThread: the 9th rendering waits for the return of an atlas held by render", "[thread]") {
   RecordingSink sink;
   auto inbox = std::make_shared<SubsInbox>(kirari::subs::kSubsInboxBounds);
   auto thread = SubsThread::start({}, sink, inbox);
@@ -72,7 +72,7 @@ TEST_CASE("SubsThread : le 9e rendu attend le retour d'un atlas tenu par render"
   kirari::subs::test::check_atlas(ninth.front());
 }
 
-TEST_CASE("SubsThread : l'arrêt du std::jthread réveille la boucle", "[thread]") {
+TEST_CASE("SubsThread: stopping the std::jthread wakes the loop", "[thread]") {
   RecordingSink sink;
   auto inbox = std::make_shared<SubsInbox>(kirari::subs::kSubsInboxBounds);
   auto thread = SubsThread::start({}, sink, inbox);
@@ -82,7 +82,7 @@ TEST_CASE("SubsThread : l'arrêt du std::jthread réveille la boucle", "[thread]
   CHECK(std::chrono::steady_clock::now() - begin < kTimeout);
 }
 
-TEST_CASE("SubsThread : un atlas relâché après le thread est simplement détruit", "[thread]") {
+TEST_CASE("SubsThread: an atlas released after the thread is simply destroyed", "[thread]") {
   RecordingSink sink;
   std::vector<SubtitleFrame> held;
   {
@@ -100,7 +100,7 @@ TEST_CASE("SubsThread : un atlas relâché après le thread est simplement détr
   held.clear();  // the mailbox no longer exists: no access, no leak (ASan)
 }
 
-TEST_CASE("SubsThread : refuse une boîte absente", "[thread]") {
+TEST_CASE("SubsThread: refuses a missing mailbox", "[thread]") {
   RecordingSink sink;
   CHECK(SubsThread::start({}, sink, nullptr).error().code == kirari::RefusalCode::FieldMissing);
 }

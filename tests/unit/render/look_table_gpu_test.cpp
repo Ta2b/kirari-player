@@ -77,12 +77,13 @@ Gaps table_gaps(Gpu& gpu, GradeParams params, bool look_only) {
 
 void print(const char* what, const Gaps& g) {
   std::printf(
-      "%s : écart maximal %.2f codes PQ 10 bits, 99,9 %% sous %.2f, 99 %% sous %.2f, moyen %.3f ; "
-      "%zu couleurs sur %zu à plus d'un code\n",
+      "%s: maximal deviation %.2f 10-bit PQ codes, 99.9%% under %.2f, 99%% under %.2f, mean %.3f; "
+      "%zu colors out of %zu more than one code off\n",
       what, g.max, g.p999, g.p99, g.mean, g.over_one, kColors);
 }
 
-TEST_CASE("look en table : la pile livrée à 129 points, face à la pile LUT par LUT", "[render][gpu][chain]") {
+TEST_CASE("table look: the shipped stack at 129 points, against the stack LUT by LUT",
+          "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -92,7 +93,7 @@ TEST_CASE("look en table : la pile livrée à 129 points, face à la pile LUT pa
   params.look_mixes = pile.mixes;
   params.look_clean = 0.0;  // the look of a single pixel: the table and the stack read the same color
   const Gaps look = table_gaps(gpu, params, true);
-  print("look seul (pied adouci compris)", look);
+  print("look alone (softened toe included)", look);
   // The bounds hold the approximation (docs/anime-hdr.md). The mean gap depends on the GPU: below 0.5 code on
   // lavapipe, 0.524 on an RTX 4070 Ti (driver 620, maximum 7.1 and 99.9% below 4 codes); the bound leaves
   // room for this rounding gap between devices, well below one code.
@@ -102,7 +103,8 @@ TEST_CASE("look en table : la pile livrée à 129 points, face à la pile LUT pa
   CHECK(gpu.grade->look_table_builds() == 1);
 }
 
-TEST_CASE("look en table : refaite au changement d'intensité, sans relire le hook", "[render][gpu][chain]") {
+TEST_CASE("table look: rebuilt when the intensity changes, without reading the hook again",
+          "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -133,7 +135,7 @@ TEST_CASE("look en table : refaite au changement d'intensité, sans relire le ho
   CHECK(sum / static_cast<double>(kPixels * 3) * 1023.0 / 65535.0 < 0.5);
 }
 
-TEST_CASE("look en table : éteinte, le hook exact au bit près", "[render][gpu][chain]") {
+TEST_CASE("table look: off, the exact hook to the bit", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -152,7 +154,7 @@ TEST_CASE("look en table : éteinte, le hook exact au bit près", "[render][gpu]
 
 // The player's whole chain (anime pass, look with the --clean-looks neighborhood, last pass): the gap the eye
 // would see, to measure without a bound.
-TEST_CASE("mesure : la chaîne entière avec le look en table", "[.measure]") {
+TEST_CASE("measure: the whole chain with the table look", "[.measure]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -160,7 +162,7 @@ TEST_CASE("mesure : la chaîne entière avec le look en table", "[.measure]") {
   set_player_output(gpu, pile, 1000.0);
   GradeParams params = player_params(1000.0);
   params.look_mixes = pile.mixes;
-  print("chaîne entière", table_gaps(gpu, params, false));
+  print("whole chain", table_gaps(gpu, params, false));
 }
 
 }  // namespace

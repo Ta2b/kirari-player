@@ -24,7 +24,7 @@ void check_row(std::span<const float> row, const std::vector<double>& want) {
 
 }  // namespace
 
-TEST_CASE("rééchantillonnage : le noyau Spline36 et ses fractions", "[resample]") {
+TEST_CASE("resampling: the Spline36 kernel and its fractions", "[resample]") {
   static_assert(spline36(0.0) == 1.0);
   static_assert(spline36(3.0) == 0.0);
   static_assert(bilinear(0.25) == 0.75);
@@ -39,7 +39,7 @@ TEST_CASE("rééchantillonnage : le noyau Spline36 et ses fractions", "[resample
   CHECK(support(Filter::Bilinear) == 1.0);
 }
 
-TEST_CASE("rééchantillonnage : bords en miroir puis clamp", "[resample]") {
+TEST_CASE("resampling: mirrored edges then clamp", "[resample]") {
   static_assert(mirror_index(-1, 4) == 0);
   static_assert(mirror_index(-2, 4) == 1);
   static_assert(mirror_index(4, 4) == 3);
@@ -50,8 +50,8 @@ TEST_CASE("rééchantillonnage : bords en miroir puis clamp", "[resample]") {
   static_assert(mirror_index(-9, 2) == 0);
 }
 
-TEST_CASE("rééchantillonnage : poids connus, calculés à la main", "[resample][parity]") {
-  SECTION("Spline36 ×2, chroma en siting gauche") {
+TEST_CASE("resampling: known weights, computed by hand", "[resample][parity]") {
+  SECTION("Spline36 ×2, chroma in left siting") {
     const auto w = ref::compute_weights(2, 4, chroma_shift_up(Siting::Left).x, Filter::Spline36);
     REQUIRE(w);
     CHECK(w->taps == 6);
@@ -60,7 +60,7 @@ TEST_CASE("rééchantillonnage : poids connus, calculés à la main", "[resample
     check_row(w->row(1), {3 / 152.0, -18 / 152.0, 91 / 152.0, 91 / 152.0, -18 / 152.0, 3 / 152.0});
     check_row(w->row(2), {0, 0, 1, 0, 0, 0});
   }
-  SECTION("bilinéaire ×2 : (1/4, 3/4) puis (3/4, 1/4)") {
+  SECTION("bilinear ×2: (1/4, 3/4) then (3/4, 1/4)") {
     const auto w = ref::compute_weights(4, 8, 0.0, Filter::Bilinear);
     REQUIRE(w);
     CHECK(w->taps == 2);
@@ -68,7 +68,7 @@ TEST_CASE("rééchantillonnage : poids connus, calculés à la main", "[resample
     check_row(w->row(0), {0.25, 0.75});
     check_row(w->row(1), {0.75, 0.25});
   }
-  SECTION("Area 3:2 : (2/3, 1/3) puis (1/3, 2/3), comme le noyau 1080 vers 720") {
+  SECTION("Area 3:2: (2/3, 1/3) then (1/3, 2/3), like the 1080 to 720 kernel") {
     const auto w = ref::compute_weights(6, 4, 0.0, Filter::Area);
     REQUIRE(w);
     CHECK(w->taps == 2);
@@ -76,14 +76,14 @@ TEST_CASE("rééchantillonnage : poids connus, calculés à la main", "[resample
     check_row(w->row(0), {2 / 3.0, 1 / 3.0});
     check_row(w->row(1), {1 / 3.0, 2 / 3.0});
   }
-  SECTION("Spline36 1080 vers 720 : noyau étiré, 10 prises") {
+  SECTION("Spline36 1080 to 720: stretched kernel, 10 taps") {
     const auto w = ref::compute_weights(1080, 720, 0.0, Filter::Spline36);
     REQUIRE(w);
     CHECK(w->taps == 10);
   }
 }
 
-TEST_CASE("rééchantillonnage : chaque table somme à 1", "[resample]") {
+TEST_CASE("resampling: each table sums to 1", "[resample]") {
   const auto [src, dst, shift, filter] = GENERATE(table<int, int, double, Filter>({
       {960, 1920, 0.25, Filter::Spline36},
       {540, 1080, 0.0, Filter::Spline36},
@@ -105,7 +105,7 @@ TEST_CASE("rééchantillonnage : chaque table somme à 1", "[resample]") {
   }
 }
 
-TEST_CASE("rééchantillonnage : une image uniforme est conservée", "[resample]") {
+TEST_CASE("resampling: a uniform frame is preserved", "[resample]") {
   const auto [sw, sh, dw, dh, filter] = GENERATE(table<int, int, int, int, Filter>({
       {64, 36, 128, 72, Filter::Spline36},
       {96, 54, 64, 36, Filter::Spline36},
@@ -122,7 +122,7 @@ TEST_CASE("rééchantillonnage : une image uniforme est conservée", "[resample]
   for (const float v : out->data) REQUIRE_THAT(v, WithinRel(value, tolerance::kConstantImage));
 }
 
-TEST_CASE("rééchantillonnage : Area 2:1 donne la moyenne de chaque bloc 2 × 2", "[resample][parity]") {
+TEST_CASE("resampling: Area 2:1 gives the mean of each 2 × 2 block", "[resample][parity]") {
   PlaneF in(4, 4);
   for (int y = 0; y < 4; ++y) {
     for (int x = 0; x < 4; ++x) in.at(x, y) = static_cast<float>(x + 4 * y);
@@ -135,7 +135,7 @@ TEST_CASE("rééchantillonnage : Area 2:1 donne la moyenne de chaque bloc 2 × 2
   CHECK(out->at(1, 1) == 12.5F);
 }
 
-TEST_CASE("rééchantillonnage : RGB passe plan par plan, horizontal puis vertical", "[resample]") {
+TEST_CASE("resampling: RGB goes plane by plane, horizontal then vertical", "[resample]") {
   RgbImage in(8, 6, 0.25F);
   in.planes[1] = PlaneF(8, 6, 0.5F);
   const auto out = ref::resize(in, 4, 4, Filter::Spline36);
@@ -155,7 +155,7 @@ TEST_CASE("rééchantillonnage : RGB passe plan par plan, horizontal puis vertic
   CHECK(*both == out->planes[2]);
 }
 
-TEST_CASE("rééchantillonnage : les entrées hors contrat sont refusées", "[resample]") {
+TEST_CASE("resampling: inputs outside the contract are refused", "[resample]") {
   CHECK(ref::compute_weights(720, 1080, 0.0, Filter::Area).error().code == ErrorCode::FilterDirection);
   CHECK(ref::compute_weights(1080, 720, 0.25, Filter::Area).error().code == ErrorCode::ParameterOutOfRange);
   CHECK(ref::compute_weights(0, 720, 0.0, Filter::Spline36).error().code == ErrorCode::DimensionOutOfRange);
@@ -173,7 +173,7 @@ TEST_CASE("rééchantillonnage : les entrées hors contrat sont refusées", "[re
   CHECK(name(ErrorCode::FilterDirection) == "FilterDirection");
 }
 
-TEST_CASE("rééchantillonnage : une table incohérente est refusée, jamais lue", "[resample]") {
+TEST_CASE("resampling: an inconsistent table is refused, never read", "[resample]") {
   const auto good = ref::compute_weights(8, 4, 0.0, Filter::Spline36);
   REQUIRE(good);
   ref::Weights short_start = *good;

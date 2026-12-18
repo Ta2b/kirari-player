@@ -9,7 +9,7 @@ namespace {
 constexpr DrbaFusedPlan kNormal{.tail = 4};
 constexpr DrbaFusedPlan kHalfFlow{.tail = 8};
 
-TEST_CASE("Les découpages de DistilDRBA v2 lite sont valides, d'autres non", "[kernels][drba_fused]") {
+TEST_CASE("The splits of DistilDRBA v2 lite are valid, others are not", "[kernels][drba_fused]") {
   static_assert(drba_fused_plan_valid(kNormal));
   static_assert(drba_fused_plan_valid(kHalfFlow));
   CHECK_FALSE(drba_fused_plan_valid({.tail = 0}));
@@ -24,8 +24,7 @@ TEST_CASE("Les découpages de DistilDRBA v2 lite sont valides, d'autres non", "[
   CHECK(drba_fused_reduce(kHalfFlow, 2) == 8);
 }
 
-TEST_CASE("DRBA fusionné : une taille remplie est prise quand chaque sortie de bloc est entière",
-          "[kernels][drba_fused]") {
+TEST_CASE("Fused DRBA: a padded size is taken when each block output is whole", "[kernels][drba_fused]") {
   CHECK(drba_fused_size_valid(kNormal, 1088, 1920));
   CHECK(drba_fused_size_valid(kNormal, 576, 960));
   CHECK(drba_fused_size_valid(kNormal, 32, 32));
@@ -38,7 +37,7 @@ TEST_CASE("DRBA fusionné : une taille remplie est prise quand chaque sortie de 
   CHECK_FALSE(drba_fused_size_valid(kHalfFlow, 96, 64));
 }
 
-TEST_CASE("Les formes des entrées et sorties de blocs sont celles du graphe à 1088 × 1920",
+TEST_CASE("The shapes of the block inputs and outputs are those of the graph at 1088 × 1920",
           "[kernels][drba_fused]") {
   // X0 58 × 68 × 120, X1 109 × 136 × 240, X2 109 × 272 × 480 ; Y0 52 × 34 × 60, Y1 52 × 68 × 120, Y2 52 × 136
   // × 240.
@@ -64,8 +63,7 @@ TEST_CASE("Les formes des entrées et sorties de blocs sont celles du graphe à 
   CHECK(drba_fused_y(kHalfFlow, 2, 2176, 3840).width == 240);
 }
 
-TEST_CASE("DRBA fusionné : la disposition des tampons, alignée, sans recouvrement, dans l'ordre",
-          "[kernels][drba_fused]") {
+TEST_CASE("Fused DRBA: the buffer layout, aligned, without overlap, in order", "[kernels][drba_fused]") {
   const DrbaFusedLayout layout = drba_fused_layout(kNormal, 1088, 1920);
   std::size_t end = 0;
   for (int k = 0; k < kDrbaFusedBlocks; ++k) {

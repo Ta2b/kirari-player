@@ -44,7 +44,7 @@ std::map<std::int64_t, int> gaps(bool steady, std::int64_t step_us, int pairs = 
 
 }  // namespace
 
-TEST_CASE("Cadence Stable : un pas d'un peu plus d'une période donne deux périodes à chaque image",
+TEST_CASE("Steady cadence: a step of a bit more than a period gives two periods to each frame",
           "[core][free][pacing]") {
   // A recorded session (TemporalFix, 165 Hz): a 6.4 ms step.
   const auto steady = gaps(true, 6'400);
@@ -56,7 +56,7 @@ TEST_CASE("Cadence Stable : un pas d'un peu plus d'une période donne deux péri
   CHECK(highest.at(2) > 0);
 }
 
-TEST_CASE("Cadence Stable : rien ne change tant que le pas tient dans une période", "[core][free][pacing]") {
+TEST_CASE("Steady cadence: nothing changes as long as the step fits in a period", "[core][free][pacing]") {
   CHECK(gaps(true, 5'000) == gaps(false, 5'000));
   CHECK(gaps(true, kPeriod) == gaps(false, kPeriod));
   // A few µs more than the period (content time rounding) stays one period.
@@ -66,8 +66,7 @@ TEST_CASE("Cadence Stable : rien ne change tant que le pas tient dans une pério
 }
 
 // A cap of one period and a few µs (rounding) stays one period with Steady pacing.
-TEST_CASE("Cadence Stable : un plafond d'une période et quelques µs garde une période",
-          "[core][free][pacing]") {
+TEST_CASE("Steady cadence: a ceiling of one period and a few µs keeps one period", "[core][free][pacing]") {
   const auto capped = gaps(true, 5'000, 240, kPeriod, kPeriod + 20);
   REQUIRE(capped.size() == 1);
   CHECK(capped.begin()->first == 1);
@@ -76,8 +75,7 @@ TEST_CASE("Cadence Stable : un plafond d'une période et quelques µs garde une 
 // The measured display phase moves by a few µs from one pair to the next (rounding of the presentation
 // feedback). The last emitted instant, aligned on the old grid, plus one period then falls just after a vsync
 // of the new one: without the margin of an eighth of a period, the next instant would skip one.
-TEST_CASE("Cadence Maximale : une phase d'écran qui tremble de 3 µs ne saute aucun vsync",
-          "[core][free][pacing]") {
+TEST_CASE("Maximal cadence: a display phase that trembles by 3 µs skips no vsync", "[core][free][pacing]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   std::map<std::int64_t, int> out;
@@ -98,7 +96,7 @@ TEST_CASE("Cadence Maximale : une phase d'écran qui tremble de 3 µs ne saute a
   CHECK(out.rbegin()->first == 1);  // one frame at each vsync, none held for two
 }
 
-TEST_CASE("Cadence Stable : sans effet en VRR", "[core][free][pacing]") {
+TEST_CASE("Steady cadence: no effect under VRR", "[core][free][pacing]") {
   FreeGrid steady;
   FreeGrid highest;
   steady.push(stamp(1, 0), {});
@@ -116,7 +114,7 @@ TEST_CASE("Cadence Stable : sans effet en VRR", "[core][free][pacing]") {
   }
 }
 
-TEST_CASE("Cadence Stable : l'hystérésis ne redescend qu'avec une marge", "[core][free][pacing]") {
+TEST_CASE("Steady cadence: the hysteresis comes down only with a margin", "[core][free][pacing]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const auto push = [&](std::uint32_t k, std::int64_t step_us) {
@@ -138,7 +136,7 @@ TEST_CASE("Cadence Stable : l'hystérésis ne redescend qu'avec une marge", "[co
   CHECK(grid.steady_periods() == 1);
 }
 
-TEST_CASE("Écran fixe : un plafond entre une et deux périodes garde sa cadence moyenne",
+TEST_CASE("Fixed display: a ceiling between one and two periods keeps its average cadence",
           "[core][free][pacing]") {
   // 144 fps on a fixed 165 Hz display: two periods at each frame gave 82.5 fps.
   const std::int64_t cap = 1'000'000 / 144;

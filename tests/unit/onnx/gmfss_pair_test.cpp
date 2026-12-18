@@ -57,7 +57,7 @@ GmfssPairNets small_nets() {
 
 }  // namespace
 
-TEST_CASE("GMFSS natif : le manifeste de la paire se relit, un manifeste abîmé est refusé", "[onnx][gmfss]") {
+TEST_CASE("native GMFSS: the pair's manifest is read back, a damaged manifest is refused", "[onnx][gmfss]") {
   const GmfssPairManifest m = manifest();
   const std::string text = format_gmfss_pair_manifest(m);
   const auto parsed = parse_gmfss_pair_manifest(text);
@@ -103,7 +103,7 @@ TEST_CASE("GMFSS natif : le manifeste de la paire se relit, un manifeste abîmé
   CHECK_FALSE(parse_gmfss_pair_manifest(format_gmfss_pair_manifest(reduced)));
 }
 
-TEST_CASE("GMFSS natif : les réseaux de la paire se vérifient, leurs fautes sont refusées", "[onnx][gmfss]") {
+TEST_CASE("native GMFSS: the pair's networks are checked, their faults are refused", "[onnx][gmfss]") {
   CHECK(gmfss_pair_check(small_nets()));
 
   GmfssPairNets same_size = small_nets();
@@ -123,8 +123,7 @@ TEST_CASE("GMFSS natif : les réseaux de la paire se vérifient, leurs fautes so
   CHECK_FALSE(gmfss_pair_check(wide));
 }
 
-TEST_CASE("GMFSS natif : le manifeste se dérive à côté de la paire, l'ancien flot s'efface",
-          "[onnx][gmfss]") {
+TEST_CASE("native GMFSS: the manifest is derived next to the pair, the old flow is erased", "[onnx][gmfss]") {
   const std::filesystem::path dir =
       kirari::test::scratch_root() / std::format("kirari-gmfss-pair-{}", std::random_device{}());
   std::filesystem::create_directories(dir);
@@ -153,12 +152,12 @@ TEST_CASE("GMFSS natif : le manifeste se dérive à côté de la paire, l'ancien
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("GMFSS natif : la paire exportée se lit", "[onnx][gmfss]") {
+TEST_CASE("native GMFSS: the exported pair is read", "[onnx][gmfss]") {
   const std::filesystem::path dir(KIRARI_RIFE_MODEL_DIR);
   const std::filesystem::path pair = dir / "gmfss_fortuna_union_pair.onnx";
   CAPTURE(pair);
   if (std::string(KIRARI_RIFE_MODEL_DIR).empty() || !std::filesystem::is_regular_file(pair))
-    SKIP("paire GMFSS absente de KIRARI_RIFE_MODEL_DIR");
+    SKIP("GMFSS pair missing from KIRARI_RIFE_MODEL_DIR");
   const auto bytes = read_onnx_bytes(pair);
   REQUIRE(bytes);
   const auto nets = gmfss_pair_nets(*bytes);

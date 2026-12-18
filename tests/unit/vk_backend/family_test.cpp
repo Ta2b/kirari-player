@@ -34,7 +34,7 @@ using namespace kirari::gpu;
 using namespace kirari::gpu::vk;
 using namespace kirari::gpu::vk::test;
 
-TEST_CASE("Familles : identifiants PCI connus", "[vk_backend][family]") {
+TEST_CASE("Families: known PCI identifiers", "[vk_backend][family]") {
   CHECK(detect_family(pci::kNvidia, 0x2782, false) == GpuFamily::NvidiaAda);        // RTX 4070 Ti
   CHECK(detect_family(pci::kNvidia, 0x2684, false) == GpuFamily::NvidiaAda);        // RTX 4090
   CHECK(detect_family(pci::kNvidia, 0x2206, false) == GpuFamily::NvidiaAmpere);     // RTX 3080
@@ -138,7 +138,7 @@ TEST_CASE("Families: matrix variant chosen or set aside by device", "[vk_backend
   NetRig rig = make_net_rig();
   require_f16(rig);
   const DeviceProfile profile = profile_device(*rig.context);
-  INFO(rig.context->caps().device_name << " : famille " << name(profile.family));
+  INFO(rig.context->caps().device_name << ": family " << name(profile.family));
   kirari::lower::test::ModelBuilder m;
   m.input("x", {1, 16, 12, 12}, kirari::lower::onnx::kFloat16);
   m.initializer(kirari::lower::test::tensor_f16("w", {16, 16, 3, 3}, std::vector<float>(16 * 16 * 9, 0.01F)));

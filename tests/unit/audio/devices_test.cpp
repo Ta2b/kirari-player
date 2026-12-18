@@ -19,7 +19,7 @@ std::vector<AudioDevice> devices() {
 
 }  // namespace
 
-TEST_CASE("mark_default_device : un seul appareil, le premier de ce nom", "[audio][devices]") {
+TEST_CASE("mark_default_device: a single device, the first with that name", "[audio][devices]") {
   auto list = devices();
   mark_default_device(list, "USB DAC");
   CHECK_FALSE(list[0].is_default);
@@ -27,7 +27,7 @@ TEST_CASE("mark_default_device : un seul appareil, le premier de ce nom", "[audi
   CHECK_FALSE(list[2].is_default);  // the twin is not the default too
 }
 
-TEST_CASE("mark_default_device : sans appareil de ce nom, personne n'est le défaut", "[audio][devices]") {
+TEST_CASE("mark_default_device: without a device of that name, none is the default", "[audio][devices]") {
   auto list = devices();
   mark_default_device(list, "Casque");
   for (const AudioDevice& device : list) CHECK_FALSE(device.is_default);
@@ -38,7 +38,7 @@ TEST_CASE("mark_default_device : sans appareil de ce nom, personne n'est le déf
 }
 
 // The menu's device, by its name; the first of the twins; a vanished name returns the default.
-TEST_CASE("resolve_device : par son nom, sinon le défaut du système", "[audio][devices]") {
+TEST_CASE("resolve_device: by its name, otherwise the system's default", "[audio][devices]") {
   auto list = devices();
   mark_default_device(list, "HDMI");
   const auto usb = resolve_device(list, "USB DAC");

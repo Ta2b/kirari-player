@@ -124,7 +124,7 @@ Value run_window_op(std::string_view op, const Value& x, const Value& w, const s
 
 }  // namespace
 
-TEST_CASE("Conv : 3x3, marges 1, biais", "[lower][ops][conv]") {
+TEST_CASE("Conv: 3x3, pads 1, bias", "[lower][ops][conv]") {
   const Value x = random_floats({1, 3, 6, 7}, 1);
   const Value w = random_floats({4, 3, 3, 3}, 2);
   const std::vector<float> bias = sequence(4, -0.5F, 0.5F, 3);
@@ -137,7 +137,7 @@ TEST_CASE("Conv : 3x3, marges 1, biais", "[lower][ops][conv]") {
   CHECK(max_abs_diff(got.f, expected) < 1e-5F);
 }
 
-TEST_CASE("Conv : groupes, dilatation, pas et marges asymétriques", "[lower][ops][conv]") {
+TEST_CASE("Conv: groups, dilation, strides and asymmetric pads", "[lower][ops][conv]") {
   const Value x = random_floats({2, 4, 9, 8}, 4);
   const Value w = random_floats({6, 2, 3, 3}, 5);
   const Geometry g{.strides = {2, 2}, .pads = {1, 0, 2, 1}, .dilations = {2, 1}, .group = 2};
@@ -149,7 +149,7 @@ TEST_CASE("Conv : groupes, dilatation, pas et marges asymétriques", "[lower][op
   CHECK(max_abs_diff(got.f, expected) < 1e-5F);
 }
 
-TEST_CASE("Conv : en profondeur (groupe = canaux)", "[lower][ops][conv]") {
+TEST_CASE("Conv: depthwise (group = channels)", "[lower][ops][conv]") {
   const Value x = random_floats({1, 4, 5, 5}, 6);
   const Value w = random_floats({8, 1, 3, 3}, 7);
   const Geometry g{.pads = {1, 1, 1, 1}, .group = 4};
@@ -160,7 +160,7 @@ TEST_CASE("Conv : en profondeur (groupe = canaux)", "[lower][ops][conv]") {
   CHECK(max_abs_diff(got.f, expected) < 1e-5F);
 }
 
-TEST_CASE("Conv : auto_pad SAME_UPPER et SAME_LOWER", "[lower][ops][conv]") {
+TEST_CASE("Conv: auto_pad SAME_UPPER and SAME_LOWER", "[lower][ops][conv]") {
   const Value x = random_floats({1, 2, 7, 6}, 9);
   const Value w = random_floats({3, 2, 4, 3}, 10);
   // Output ceil(7/2) x ceil(6/2) = 4 x 3; total pads 3 and 1.
@@ -176,7 +176,7 @@ TEST_CASE("Conv : auto_pad SAME_UPPER et SAME_LOWER", "[lower][ops][conv]") {
   }
 }
 
-TEST_CASE("Conv : formes incohérentes refusées", "[lower][ops][conv]") {
+TEST_CASE("Conv: inconsistent shapes refused", "[lower][ops][conv]") {
   auto conv_model = [](const Dims& w_dims, const std::vector<ProtoWriter>& attrs) {
     ModelBuilder m;
     m.input("x", {1, 4, 5, 5}).weight("w", w_dims, std::vector<float>(count_of(w_dims), 0.5F));
@@ -203,7 +203,7 @@ TEST_CASE("Conv : formes incohérentes refusées", "[lower][ops][conv]") {
   CHECK(refusal(conv_model({2, 4, 3, 3}, {attr_float("group", 1.0F)})).code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("ConvTranspose : suréchantillonnage 2x façon RIFE", "[lower][ops][conv]") {
+TEST_CASE("ConvTranspose: RIFE-like 2x upsampling", "[lower][ops][conv]") {
   const Value x = random_floats({1, 4, 3, 3}, 11);
   const Value w = random_floats({4, 3, 4, 4}, 12);
   const std::vector<float> bias = sequence(3, -1, 1, 13);
@@ -216,7 +216,7 @@ TEST_CASE("ConvTranspose : suréchantillonnage 2x façon RIFE", "[lower][ops][co
   CHECK(max_abs_diff(got.f, expected) < 1e-5F);
 }
 
-TEST_CASE("ConvTranspose : groupes, marges asymétriques, output_padding", "[lower][ops][conv]") {
+TEST_CASE("ConvTranspose: groups, asymmetric pads, output_padding", "[lower][ops][conv]") {
   const Value x = random_floats({2, 4, 3, 2}, 14);
   const Value w = random_floats({4, 2, 3, 3}, 15);
   const Geometry g{.strides = {2, 3}, .pads = {0, 1, 1, 0}, .dilations = {1, 2}, .group = 2};
@@ -230,7 +230,7 @@ TEST_CASE("ConvTranspose : groupes, marges asymétriques, output_padding", "[low
   CHECK(max_abs_diff(got.f, expected) < 1e-5F);
 }
 
-TEST_CASE("ConvTranspose : output_shape fixe les marges, surplus en début", "[lower][ops][conv]") {
+TEST_CASE("ConvTranspose: output_shape sets the pads, surplus at the start", "[lower][ops][conv]") {
   const Value x = random_floats({1, 2, 3, 3}, 16);
   const Value w = random_floats({2, 2, 4, 4}, 17);
   // Full output 8 x 8, requested 7 x 7: one pad at the top and the left (ONNX rule outside SAME_UPPER).
@@ -243,7 +243,7 @@ TEST_CASE("ConvTranspose : output_shape fixe les marges, surplus en début", "[l
   CHECK(max_abs_diff(got.f, expected) < 1e-5F);
 }
 
-TEST_CASE("AveragePool : marges comptées ou non", "[lower][ops][conv]") {
+TEST_CASE("AveragePool: pads counted or not", "[lower][ops][conv]") {
   const Value x = random_floats({1, 2, 5, 6}, 18);
   // An average is a depthwise Conv with weights 1/9, away from the edges.
   const Value ones = floats({2, 1, 3, 3}, std::vector<float>(18, 1.0F / 9.0F));

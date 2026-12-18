@@ -141,7 +141,7 @@ int luma_frame(const DecodedFrame& frame) {
 
 }  // namespace
 
-TEST_CASE("SourceThread : toutes les images, dans l'ordre, identités croissantes", "[media][source]") {
+TEST_CASE("SourceThread: all frames, in order, increasing identities", "[media][source]") {
   Running source(full_clip(), 2);
   std::uint32_t previous_id = 0;
   for (int n = 0; n < 30; ++n) {
@@ -156,7 +156,7 @@ TEST_CASE("SourceThread : toutes les images, dans l'ordre, identités croissante
   CHECK(source.listener.failure_count() == 0);
 }
 
-TEST_CASE("SourceThread : un puits qui refuse fait attendre un Credit, sans boucle active",
+TEST_CASE("SourceThread: a refusing sink makes it wait for a Credit, without a busy loop",
           "[media][source]") {
   Running source(full_clip(), 8, 3);
   REQUIRE(source.sink.wait_refusals(1));
@@ -173,7 +173,7 @@ TEST_CASE("SourceThread : un puits qui refuse fait attendre un Credit, sans bouc
   CHECK(source.listener.wait_end(0));
 }
 
-TEST_CASE("SourceThread : Flush puis seek exact livrent l'image visible à la cible", "[media][source]") {
+TEST_CASE("SourceThread: Flush then exact seek deliver the frame visible at the target", "[media][source]") {
   Running source(seek_clip(), 2);
   std::uint32_t last_id = 0;
   for (int n = 0; n < 3; ++n) last_id = source.pop().id.value;
@@ -201,7 +201,7 @@ TEST_CASE("SourceThread : Flush puis seek exact livrent l'image visible à la ci
   CHECK(luma_frame(again) == 3);
 }
 
-TEST_CASE("SourceThread : seek rapide sur le point clé le plus proche, sans rejet", "[media][source]") {
+TEST_CASE("SourceThread: fast seek to the nearest keyframe, without rejection", "[media][source]") {
   Running source(seek_clip(), 2);
   source.pop();
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
@@ -211,7 +211,7 @@ TEST_CASE("SourceThread : seek rapide sur le point clé le plus proche, sans rej
   CHECK(luma_frame(frame) == 20);
 }
 
-TEST_CASE("SourceThread : paquets audio et sous-titres livrés par piste", "[media][source]") {
+TEST_CASE("SourceThread: audio and subtitle packets delivered per track", "[media][source]") {
   SourceInbox* inbox = nullptr;
   auto credit = [&inbox] { std::ignore = inbox->try_push(Credit{}); };
   auto audio = PacketQueue::create({.max_duration_us = 80'000}, credit);  // 4 packets of 20 ms
@@ -250,7 +250,8 @@ TEST_CASE("SourceThread : paquets audio et sous-titres livrés par piste", "[med
 
 // The end of stream is only reported once the reserve of side packets is delivered; reported earlier, the
 // source goes idle and the audio of the end of the file stays in its reserve.
-TEST_CASE("SourceThread : la fin du flux attend que l'audio de la réserve soit livré", "[media][source]") {
+TEST_CASE("SourceThread: the end of the stream waits until the reserve's audio is delivered",
+          "[media][source]") {
   SourceInbox* inbox = nullptr;
   auto credit = [&inbox] { std::ignore = inbox->try_push(Credit{}); };
   auto audio = PacketQueue::create({.max_duration_us = 80'000}, credit);  // 4 packets of 20 ms
@@ -277,7 +278,7 @@ TEST_CASE("SourceThread : la fin du flux attend que l'audio de la réserve soit 
 // 30 audio packets precede it in the file. Without the priming reserve, the source waited on the full audio
 // queue (8 packets) for a Credit the consumer only returns after the first image: 10 s then failure, on any
 // machine since the thread count is explicit.
-TEST_CASE("SourceThread : la première image passe sans qu'on retire l'audio, même à 16 threads",
+TEST_CASE("SourceThread: the first frame passes without the audio being drained, even at 16 threads",
           "[media][source]") {
   SourceInbox* inbox = nullptr;
   auto credit = [&inbox] { std::ignore = inbox->try_push(Credit{}); };
@@ -315,8 +316,7 @@ TEST_CASE("SourceThread : la première image passe sans qu'on retire l'audio, m�
   CHECK(source.listener.failure_count() == 0);
 }
 
-TEST_CASE("SourceThread : une réserve d'amorçage pleine est un refus PacketBacklog, pas une attente",
-          "[media][source]") {
+TEST_CASE("SourceThread: a full priming reserve is a PacketBacklog refusal, not a wait", "[media][source]") {
   // 64 KiB: 16 PCM packets of 20 ms (3840 bytes + kPacketOverhead). Before the first image at 16 threads, 30
   // audio packets arrive: 8 in the queue, 22 for the reserve.
   auto audio = PacketQueue::create({.max_duration_us = 160'000}, [] {});
@@ -329,7 +329,7 @@ TEST_CASE("SourceThread : une réserve d'amorçage pleine est un refus PacketBac
   CHECK_FALSE(source.sink.pop(source.inbox, 50ms).has_value());
 }
 
-TEST_CASE("SourceThread : un Flush qui ne fait pas croître l'époque est refusé, la lecture continue",
+TEST_CASE("SourceThread: a Flush that does not increase the epoch is refused, playback continues",
           "[media][source]") {
   Running source(full_clip(), 2);
   CHECK(source.pop().pts_us == 0);
@@ -342,7 +342,7 @@ TEST_CASE("SourceThread : un Flush qui ne fait pas croître l'époque est refus�
   CHECK(last == 29 * kFrameUs);
 }
 
-TEST_CASE("SourceThread : un seek hors du fichier est refusé, la position est gardée", "[media][source]") {
+TEST_CASE("SourceThread: a seek outside the file is refused, the position is kept", "[media][source]") {
   Running source(full_clip(), 2);
   CHECK(source.pop().pts_us == 0);
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 60'000'000}}));
@@ -352,7 +352,7 @@ TEST_CASE("SourceThread : un seek hors du fichier est refusé, la position est g
   for (int n = 1; n < 30; ++n) CHECK(source.pop().pts_us == n * kFrameUs);
 }
 
-TEST_CASE("SourceThread : Quit arrête la boucle", "[media][source]") {
+TEST_CASE("SourceThread: Quit stops the loop", "[media][source]") {
   Running source(full_clip(), 1);
   REQUIRE(source.sink.wait_refusals(1));  // one image delivered, the next one waits
   REQUIRE(source.inbox.try_push(Command{cmd::Quit{}}));
@@ -363,7 +363,7 @@ TEST_CASE("SourceThread : Quit arrête la boucle", "[media][source]") {
   CHECK(source.sink.attempts() == attempts);
 }
 
-TEST_CASE("SourceThread : des liens incomplets ou faux sont refusés", "[media][source]") {
+TEST_CASE("SourceThread: incomplete or wrong links are refused", "[media][source]") {
   SourceInbox inbox(kSourceInboxBounds);
   TestSink sink(2);
   TestListener listener;
@@ -395,7 +395,7 @@ TEST_CASE("SourceThread : des liens incomplets ou faux sont refusés", "[media][
   CHECK(not_video.error().code == RefusalCode::TrackUnavailable);
 }
 
-TEST_CASE("SourceThread : un MKV tronqué à 50 % se lit jusqu'au bout lisible, puis fin de flux",
+TEST_CASE("SourceThread: an MKV truncated at 50% plays up to its readable end, then end of stream",
           "[media][source]") {
   Running source(damaged_copy("truncated.mkv", 0.5), 4);
   const std::vector<std::int64_t> pts = play_to_end(source);
@@ -406,7 +406,7 @@ TEST_CASE("SourceThread : un MKV tronqué à 50 % se lit jusqu'au bout lisible, 
   for (const auto& failure : source.listener.failures()) CHECK(failure.recoverable);
 }
 
-TEST_CASE("SourceThread : un bloc abîmé au milieu n'arrête pas la lecture", "[media][source]") {
+TEST_CASE("SourceThread: a damaged block in the middle does not stop playback", "[media][source]") {
   Running source(damaged_copy("corrupt.mkv", 1.0, 0.45, 0.50), 4);
   const std::vector<std::int64_t> pts = play_to_end(source);
   CHECK(source.listener.wait_end(0));
@@ -416,8 +416,7 @@ TEST_CASE("SourceThread : un bloc abîmé au milieu n'arrête pas la lecture", "
   for (const auto& failure : source.listener.failures()) CHECK(failure.recoverable);
 }
 
-TEST_CASE("SourceThread : une erreur de lecture passagère est retentée, rien n'est perdu",
-          "[media][source]") {
+TEST_CASE("SourceThread: a transient read error is retried, nothing is lost", "[media][source]") {
   // Three input-output failures in the middle of the file, like a hesitating network share.
   Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
                  ReadFault{.after_packets = 60, .count = 3, .error = AVERROR(EIO)});
@@ -430,7 +429,7 @@ TEST_CASE("SourceThread : une erreur de lecture passagère est retentée, rien n
 
 // The end of stream that follows is not an end of file. The refusal that precedes it says so, with an I/O
 // code that the session takes as a failure, without chaining the next episode.
-TEST_CASE("SourceThread : une erreur de lecture qui dure se dit en IoFailed avant la fin du flux",
+TEST_CASE("SourceThread: a lasting read error is reported as IoFailed before the end of the stream",
           "[media][source]") {
   Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
                  ReadFault{.after_packets = 60, .count = 1000, .error = AVERROR(EIO), .io_budget_ms = 200});
@@ -447,8 +446,7 @@ TEST_CASE("SourceThread : une erreur de lecture qui dure se dit en IoFailed avan
 }
 
 // An error that does not heal (memory, argument, internal bug) does not wait the 20 s of an I/O failure.
-TEST_CASE("SourceThread : une erreur de lecture qui ne guérit pas est refusée tout de suite",
-          "[media][source]") {
+TEST_CASE("SourceThread: a read error that does not heal is refused at once", "[media][source]") {
   const auto started = std::chrono::steady_clock::now();
   Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
                  ReadFault{.after_packets = 60, .count = 1000, .error = AVERROR(ENOMEM)});
@@ -463,7 +461,7 @@ TEST_CASE("SourceThread : une erreur de lecture qui ne guérit pas est refusée 
 
 // An MP4 demuxer returns AVERROR_EOF after an I/O error, the error staying in the AVIOContext. It is not an
 // end: retries, then a refusal that says so.
-TEST_CASE("SourceThread : une fin de fichier sur erreur d'E/S collée est retentée", "[media][source]") {
+TEST_CASE("SourceThread: an end of file on a sticky I/O error is retried", "[media][source]") {
   Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
                  ReadFault{.after_packets = 60, .count = 3, .error = AVERROR(EIO), .sticky_eof = true});
   const std::vector<std::int64_t> pts = play_count(source, 100);
@@ -473,7 +471,7 @@ TEST_CASE("SourceThread : une fin de fichier sur erreur d'E/S collée est retent
   CHECK(source.listener.failure_count() == 0);
 }
 
-TEST_CASE("SourceThread : une fin de fichier sur erreur d'E/S qui dure se dit", "[media][source]") {
+TEST_CASE("SourceThread: an end of file on a lasting I/O error is reported", "[media][source]") {
   Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
                  ReadFault{.after_packets = 60,
                            .count = 1000,
@@ -489,7 +487,7 @@ TEST_CASE("SourceThread : une fin de fichier sur erreur d'E/S qui dure se dit", 
   CHECK(failures.front().recoverable);
 }
 
-TEST_CASE("SourceThread : après une fin sur erreur, un seek relit le fichier", "[media][source]") {
+TEST_CASE("SourceThread: after an end on error, a seek reads the file again", "[media][source]") {
   Running source(require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
                  ReadFault{.after_packets = 60, .count = 70, .error = AVERROR_INVALIDDATA});
   play_to_end(source);
@@ -501,7 +499,7 @@ TEST_CASE("SourceThread : après une fin sur erreur, un seek relit le fichier", 
   REQUIRE(pts.size() == 100);  // the failed attempts are used up: the whole file reads
 }
 
-TEST_CASE("SourceThread : une source aux dimensions impaires arrive paire, sans refus", "[media][source]") {
+TEST_CASE("SourceThread: a source with odd dimensions arrives even, without refusal", "[media][source]") {
   ClipSpec spec = full_clip();
   spec.name = "odd.mkv";
   spec.width = 65;  // like 853×480: the chain processes even pixels, without hiding the logical size
@@ -529,7 +527,7 @@ TEST_CASE("SourceThread : une source aux dimensions impaires arrive paire, sans 
 
 // A seek refused without touching the file (target beyond the duration) after a Flush. The Flush dropped the
 // held image: playback resumes at it, under the new epoch, without a gap.
-TEST_CASE("SourceThread : un seek refusé sans bouger le fichier reprend à la dernière image tenue",
+TEST_CASE("SourceThread: a seek refused without moving the file resumes at the last held frame",
           "[media][source]") {
   Running source(require_clip(long_clip()), 4);
   play_count(source, 20);
@@ -559,7 +557,8 @@ TEST_CASE("SourceThread : un seek refusé sans bouger le fichier reprend à la d
 
 // Audio that is no longer removed lets the video advance, then the reserve at half its cap holds it back: a
 // wait, never the PacketBacklog refusal that would stop playback.
-TEST_CASE("SourceThread : la réserve à mi-plafond retient la vidéo sans refus", "[media][source]") {
+TEST_CASE("SourceThread: the reserve at half its ceiling holds back the video without refusal",
+          "[media][source]") {
   SourceInbox* inbox = nullptr;
   auto credit = [&inbox] { std::ignore = inbox->try_push(Credit{}); };
   auto audio = PacketQueue::create({.max_duration_us = 160'000}, credit);
@@ -582,7 +581,7 @@ TEST_CASE("SourceThread : la réserve à mi-plafond retient la vidéo sans refus
 // The audio packets after a seek carry the instant where playback really resumes. Successful exact seek: the
 // target. Seek refused, playback back at the last held image: that image, not the missed target, which would
 // drop all audio up to it.
-TEST_CASE("SourceThread : l'audio d'après un seek est rogné là où la lecture reprend", "[media][source]") {
+TEST_CASE("SourceThread: the audio after a seek is trimmed where playback resumes", "[media][source]") {
   auto audio =
       PacketQueue::create({.max_duration_us = kMaxQueueDurationUs, .max_bytes = kMaxQueueBytes}, [] {});
   REQUIRE(audio.has_value());
@@ -627,7 +626,8 @@ TEST_CASE("SourceThread : l'audio d'après un seek est rogné là où la lecture
 
 // A seek refused before the first held image resumes at the start, realigned: audio starts again from 0
 // (trimmed at 0) instead of continuing without a position, its first packets dropped by the Flush.
-TEST_CASE("SourceThread : un seek refusé avant la première image reprend au début", "[media][source][seek]") {
+TEST_CASE("SourceThread: a seek refused before the first frame resumes at the start",
+          "[media][source][seek]") {
   auto audio =
       PacketQueue::create({.max_duration_us = kMaxQueueDurationUs, .max_bytes = kMaxQueueBytes}, [] {});
   REQUIRE(audio.has_value());
@@ -649,7 +649,7 @@ TEST_CASE("SourceThread : un seek refusé avant la première image reprend au d�
 // Exact seek far into a long GOP with B-frames: the unreferenced images more than one second before the
 // target (the first eleven) are not decoded (AVDISCARD_NONREF), and the delivered image and the next one stay
 // the right ones. The luma encodes the number up to image 37.
-TEST_CASE("SourceThread : seek exact dans un long GOP à images B, images justes", "[media][source][seek]") {
+TEST_CASE("SourceThread: exact seek in a long GOP with B frames, correct frames", "[media][source][seek]") {
   ClipSpec spec = seek_clip();
   spec.name = "long-gop-b.mkv";
   spec.frames = 38;
@@ -670,7 +670,7 @@ TEST_CASE("SourceThread : seek exact dans un long GOP à images B, images justes
 
 // At a variable rate, the packet's duration (here 1 ms) is not the image's. The image at 1000 ms lasts until
 // 1083 ms: an exact seek at 1060 ms displays it, and not the image after.
-TEST_CASE("SourceThread : seek exact en cadence variable, l'image qui couvre la cible est livrée",
+TEST_CASE("SourceThread: exact seek at variable frame rate, the frame covering the target is delivered",
           "[media][source][seek]") {
   ClipSpec spec{.name = "cadence-variable.mkv", .frames = 6, .frame_rate = {1000, 1}, .gop = 1};
   spec.frame_ticks = {0, 40, 80, 1000, 1083, 1125};
@@ -685,7 +685,8 @@ TEST_CASE("SourceThread : seek exact en cadence variable, l'image qui couvre la 
 
 // A second seek refused before the first image of the first one goes back to the first one's target, not to
 // the position before.
-TEST_CASE("SourceThread : un seek refusé revient à la cible du seek précédent", "[media][source][seek]") {
+TEST_CASE("SourceThread: a refused seek goes back to the target of the previous seek",
+          "[media][source][seek]") {
   Running source(require_clip(long_clip()), 2);
   CHECK(source.pop().pts_us == 0);
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));

@@ -257,12 +257,12 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
                                            fused_mask.view(), kernels::RifeWarp::Bilinear, false, true);
     });
     score = psnr_of(download_half(rig, fused_first, count), wanted, worst);
-    INFO("fin fondue, " << (motion ? "flot" : "image") << " : PSNR " << score << " dB, écart maximal "
-                        << worst);
+    INFO("fused end, " << (motion ? "flow" : "frame") << ": PSNR " << score << " dB, maximal deviation "
+                       << worst);
     CHECK(score >= 55.0);
     if (motion) {
       score = psnr_of(download_half(rig, fused_mask, area), wanted_mask, worst);
-      INFO("fin fondue, masque : PSNR " << score << " dB, écart maximal " << worst);
+      INFO("fused end, mask: PSNR " << score << " dB, maximal deviation " << worst);
       CHECK(score >= 55.0);
     }
     // The same end on cooperative matrices, on a device that has them (not lavapipe).
@@ -277,12 +277,12 @@ void compare_finish_conv(NetRig& rig, const kernels::RifeFusedPlan& plan, int h,
     const std::vector<double> planes_first = download_half(rig, fused_first, count);
     const std::vector<double> planes_mask = download_half(rig, fused_mask, area);
     score = psnr_of(planes_first, wanted, worst);
-    INFO("end by matrices, " << (motion ? "flot" : "image") << " : PSNR " << score << " dB, écart maximal "
+    INFO("end by matrices, " << (motion ? "flow" : "frame") << ": PSNR " << score << " dB, maximal deviation "
                              << worst);
     CHECK(score >= 55.0);
     if (motion) {
       score = psnr_of(planes_mask, wanted_mask, worst);
-      INFO("end by matrices, mask: PSNR " << score << " dB, écart maximal " << worst);
+      INFO("end by matrices, mask: PSNR " << score << " dB, maximal deviation " << worst);
       CHECK(score >= 55.0);
     }
     // F read in Nhwc16: the same sums, the same bytes.
@@ -320,14 +320,14 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
     y_views.push_back(y.back().view());
     x.push_back(half_buffer(rig, static_cast<std::size_t>(kernels::rife_fused_x(plan, k, h, w).elements())));
   }
-  INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocs, " << w << "x" << h);
+  INFO("plan " << plan.reduce[0] << "…" << plan.blocks << " blocks, " << w << "x" << h);
   double worst = 0.0;
   const auto check_block = [&](int k) {
     const auto dims = kernels::rife_fused_x(plan, k, h, w);
     const std::vector<double> got =
         download_half(rig, x[static_cast<std::size_t>(k)], static_cast<std::size_t>(dims.elements()));
     const double score = psnr_of(got, kernels::ref::rife_fused_block_input(state, k), worst);
-    INFO("X" << k << " : PSNR " << score << " dB, écart maximal " << worst);
+    INFO("X" << k << ": PSNR " << score << " dB, maximal deviation " << worst);
     CHECK(score >= 55.0);
   };
   run(rig, [&](Recorder& r) {
@@ -353,7 +353,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
                                     y[last].view(), image.view(), image.view());
   });
   double score = psnr_of(download_half(rig, image, want.image.size()), want.image, worst);
-  INFO("image : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("frame: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   // The Catmull-Rom warp (RifeWarp, option): same flow, same mask, only the image changes.
   const kernels::ref::RifeFusedResult cubic =
@@ -364,17 +364,17 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
                                     kernels::RifeWarp::CatmullRom);
   });
   score = psnr_of(download_half(rig, image, cubic.image.size()), cubic.image, worst);
-  INFO("image, warp Catmull-Rom : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("frame, Catmull-Rom warp: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   run(rig, [&](Recorder& r) {
     return record_rife_fused_finish(*rig.pipelines, r, plan, h, w, true, input.view(), x[last].view(),
                                     y[last].view(), flow.view(), mask.view());
   });
   score = psnr_of(download_half(rig, flow, want.flow.size()), want.flow, worst);
-  INFO("flot : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("flow: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   score = psnr_of(download_half(rig, mask, want.mask.size()), want.mask, worst);
-  INFO("masque : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("mask: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
 
   // The last block through the fused glue (rife_fused_glue_conv): its first Conv on X computed on the fly,
@@ -403,7 +403,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
   const std::vector<double> want_conv =
       head_conv_of(head, kernels::ref::rife_fused_block_input(state, k), h, w);
   score = psnr_of(download_half(rig, conv, want_conv.size()), want_conv, worst);
-  INFO("colle fondue, Conv : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("fused glue, Conv: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
   // The same on cooperative matrices, on a device that has them (not lavapipe): same X, same flow written.
   if (const std::uint32_t subgroup = rife_fused_finish_matrix_subgroup(rig.target);
@@ -424,7 +424,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
           bias.view(), 16, matrix_conv.view(), matrix_flow.view(), subgroup);
     });
     score = psnr_of(download_half(rig, matrix_conv, want_conv.size()), want_conv, worst);
-    INFO("glue fused by matrices, Conv: PSNR " << score << " dB, écart maximal " << worst);
+    INFO("glue fused by matrices, Conv: PSNR " << score << " dB, maximal deviation " << worst);
     CHECK(score >= 55.0);
     const std::vector<double> fma_flow = download_half(rig, compact, 4 * area);
     score = psnr_of(download_half(rig, matrix_flow, 4 * area), fma_flow, worst);
@@ -457,7 +457,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
           wide_bias.view(), 32, before_conv.view(), matrix_flow.view(), subgroup);
     });
     score = psnr_of(download_half(rig, before_conv, want_before.size()), want_before, worst);
-    INFO("second-to-last block, glue fused by matrices, Conv: PSNR " << score << " dB, écart maximal "
+    INFO("second-to-last block, glue fused by matrices, Conv: PSNR " << score << " dB, maximal deviation "
                                                                      << worst);
     CHECK(score >= 55.0);
   }
@@ -467,7 +467,7 @@ void compare_kernels(NetRig& rig, const kernels::RifeFusedPlan& plan, int h, int
                                     false, true);
   });
   score = psnr_of(download_half(rig, flow, want.flow.size()), want.flow, worst);
-  INFO("flot compact : PSNR " << score << " dB, écart maximal " << worst);
+  INFO("compact flow: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
 
   compare_finish_conv(rig, plan, h, w, input, compact, rng);
@@ -543,7 +543,7 @@ TEST_CASE("Fused RIFE: the tail of a block made by phases follows the ConvTransp
   double worst = 0.0;
   const double score =
       psnr_of(download_half(rig, y, count), by_phase(conv_transpose_of(tail, f, h, w), 2 * h, 2 * w), worst);
-  INFO(ci << " canaux : PSNR " << score << " dB, écart maximal " << worst);
+  INFO(ci << " channels: PSNR " << score << " dB, maximal deviation " << worst);
   CHECK(score >= 55.0);
 }
 

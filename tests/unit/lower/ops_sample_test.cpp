@@ -78,14 +78,14 @@ Value grid_sample(const Value& x, const std::vector<float>& points,
 void check_close(const std::vector<float>& got, const std::vector<float>& expected, float tolerance = 1e-6F) {
   REQUIRE(got.size() == expected.size());
   for (std::size_t k = 0; k < got.size(); ++k) {
-    INFO("élément " << k << " : " << got[k] << " au lieu de " << expected[k]);
+    INFO("element " << k << ": " << got[k] << " instead of " << expected[k]);
     CHECK(std::abs(got[k] - expected[k]) <= tolerance);
   }
 }
 
 }  // namespace
 
-TEST_CASE("DepthToSpace : DCR et CRD d'après leur définition ONNX", "[lower][ops][pixel]") {
+TEST_CASE("DepthToSpace: DCR and CRD from their ONNX definition", "[lower][ops][pixel]") {
   const Value x = random_floats({2, 12, 3, 4}, 1);
   // DCR: [N, b, b, C/b², H, W], perm (0, 3, 4, 1, 5, 2); CRD: [N, C/b², b, b, H, W], perm (0, 1, 4, 2, 5, 3).
   const std::vector<float> dcr = transpose_nd(x.f, {2, 2, 2, 3, 3, 4}, {0, 3, 4, 1, 5, 2});
@@ -97,7 +97,7 @@ TEST_CASE("DepthToSpace : DCR et CRD d'après leur définition ONNX", "[lower][o
   CHECK(got_crd.f == crd);
 }
 
-TEST_CASE("SpaceToDepth : définition ONNX, et inverse de DepthToSpace DCR", "[lower][ops][pixel]") {
+TEST_CASE("SpaceToDepth: ONNX definition, and inverse of DepthToSpace DCR", "[lower][ops][pixel]") {
   const Value x = random_floats({1, 3, 6, 4}, 2);
   // [N, C, H/b, b, W/b, b], perm (0, 3, 5, 1, 2, 4).
   const std::vector<float> expected = transpose_nd(x.f, {1, 3, 3, 2, 2, 2}, {0, 3, 5, 1, 2, 4});
@@ -108,7 +108,7 @@ TEST_CASE("SpaceToDepth : définition ONNX, et inverse de DepthToSpace DCR", "[l
   CHECK(back.f == x.f);
 }
 
-TEST_CASE("DepthToSpace et SpaceToDepth : formes impossibles refusées", "[lower][ops][pixel]") {
+TEST_CASE("DepthToSpace and SpaceToDepth: impossible shapes refused", "[lower][ops][pixel]") {
   ModelBuilder channels;
   channels.input("x", {1, 6, 2, 2})
       .node("DepthToSpace", {"x"}, {"y"}, {attr_int("blocksize", 2)})
@@ -122,7 +122,7 @@ TEST_CASE("DepthToSpace et SpaceToDepth : formes impossibles refusées", "[lower
   CHECK(refusal(missing).code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("Resize linéaire half_pixel 2x, calculé à la main", "[lower][ops][resize]") {
+TEST_CASE("linear half_pixel 2x Resize, computed by hand", "[lower][ops][resize]") {
   // Source coordinates -0.25, 0.25, 0.75, 1.25, clamped to [0, 1].
   const Value got = resize(kSquare, {attr_string("mode", "linear")}, {1, 1, 2, 2});
   CHECK(got.dims == Dims{1, 1, 4, 4});
@@ -130,7 +130,7 @@ TEST_CASE("Resize linéaire half_pixel 2x, calculé à la main", "[lower][ops][r
                       2.5F, 2.75F, 3.25F, 3.5F, 3.0F, 3.25F, 3.75F, 4.0F});
 }
 
-TEST_CASE("Resize linéaire align_corners par tailles", "[lower][ops][resize]") {
+TEST_CASE("linear align_corners Resize by sizes", "[lower][ops][resize]") {
   const Value got =
       resize(kSquare,
              {attr_string("mode", "linear"), attr_string("coordinate_transformation_mode", "align_corners")},
@@ -139,7 +139,7 @@ TEST_CASE("Resize linéaire align_corners par tailles", "[lower][ops][resize]") 
   check_close(got.f, {1.0F, 1.5F, 2.0F, 2.0F, 2.5F, 3.0F, 3.0F, 3.5F, 4.0F});
 }
 
-TEST_CASE("Resize linéaire 0.5x : moyenne de chaque bloc 2x2", "[lower][ops][resize]") {
+TEST_CASE("linear 0.5x Resize: mean of each 2x2 block", "[lower][ops][resize]") {
   std::vector<float> ramp(16);
   for (std::size_t k = 0; k < ramp.size(); ++k) ramp[k] = static_cast<float>(k);
   const Value got = resize(floats({1, 1, 4, 4}, ramp), {attr_string("mode", "linear")}, {1, 1, 0.5F, 0.5F});
@@ -147,7 +147,7 @@ TEST_CASE("Resize linéaire 0.5x : moyenne de chaque bloc 2x2", "[lower][ops][re
   check_close(got.f, {2.5F, 4.5F, 10.5F, 12.5F});
 }
 
-TEST_CASE("Resize au plus proche : asymmetric floor et half_pixel", "[lower][ops][resize]") {
+TEST_CASE("nearest Resize: asymmetric floor and half_pixel", "[lower][ops][resize]") {
   const std::vector<float> expected{1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4};
   const Value floor_mode = resize(
       kSquare,
@@ -166,7 +166,7 @@ TEST_CASE("Resize au plus proche : asymmetric floor et half_pixel", "[lower][ops
         std::vector<float>{2, 4});
 }
 
-TEST_CASE("Resize : axes de l'opset 18 et facteurs refusés", "[lower][ops][resize]") {
+TEST_CASE("Resize: opset 18 axes and refused factors", "[lower][ops][resize]") {
   ModelBuilder axes(18);
   axes.input("x", {1, 1, 2, 2})
       .weight("scales", {2}, {2, 2})
@@ -209,7 +209,7 @@ TEST_CASE("Resize : axes de l'opset 18 et facteurs refusés", "[lower][ops][resi
   CHECK(refusal(repeated).code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("Resize linéaire pytorch_half_pixel : une sortie lit l'origine", "[lower][ops][resize]") {
+TEST_CASE("linear pytorch_half_pixel Resize: one output reads the origin", "[lower][ops][resize]") {
   // Width 4 -> 1: half_pixel reads x = (0 + 0.5) * 4 - 0.5 = 1.5, pytorch_half_pixel reads 0.
   const Value row = floats({1, 1, 1, 4}, {0, 1, 2, 3});
   const std::initializer_list<ProtoWriter> linear{attr_string("mode", "linear")};
@@ -228,14 +228,14 @@ TEST_CASE("Resize linéaire pytorch_half_pixel : une sortie lit l'origine", "[lo
   CHECK(two.f == std::vector<float>{0.5F, 2.5F});
 }
 
-TEST_CASE("GridSample bilinéaire align_corners, calculé à la main", "[lower][ops][grid]") {
+TEST_CASE("bilinear align_corners GridSample, computed by hand", "[lower][ops][grid]") {
   // (0, 0): center; (-1, -1) and (1, 1): corners; (1, -1): top right.
   const Value got = grid_sample(kSquare, {0, 0, -1, -1, 1, 1, 1, -1}, {attr_int("align_corners", 1)});
   CHECK(got.dims == Dims{1, 1, 1, 4});
   check_close(got.f, {2.5F, 1.0F, 4.0F, 2.0F});
 }
 
-TEST_CASE("GridSample bilinéaire sans align_corners : zéros et bord", "[lower][ops][grid]") {
+TEST_CASE("bilinear GridSample without align_corners: zeros and border", "[lower][ops][grid]") {
   // x = ((g + 1) * 2 - 1) / 2: (-1, -1) falls on (-0.5, -0.5), (2, 2) on (2.5, 2.5).
   const std::vector<float> points{0, 0, -1, -1, 0.5F, 0, 2, 2};
   const Value zeros = grid_sample(kSquare, points, {});
@@ -244,7 +244,7 @@ TEST_CASE("GridSample bilinéaire sans align_corners : zéros et bord", "[lower]
   check_close(border.f, {2.5F, 1.0F, 3.0F, 4.0F});
 }
 
-TEST_CASE("GridSample au plus proche, et point non fini", "[lower][ops][grid]") {
+TEST_CASE("nearest GridSample, and non-finite point", "[lower][ops][grid]") {
   // (0.2, -0.6) -> pixel (0.7, -0.1) -> (1, 0) ; (-0.75, 0.75) -> (-0.25, 1.25) -> (0, 1).
   const float nan = std::numeric_limits<float>::quiet_NaN();
   const Value got =
@@ -258,7 +258,7 @@ TEST_CASE("GridSample au plus proche, et point non fini", "[lower][ops][grid]") 
   CHECK(refusal(reflection).code == RefusalCode::OnnxUnsupported);
 }
 
-TEST_CASE("GridSample façon RIFE : plusieurs canaux face à un échantillonnage naïf", "[lower][ops][grid]") {
+TEST_CASE("RIFE-like GridSample: several channels against a naive sampling", "[lower][ops][grid]") {
   const Value x = random_floats({2, 3, 5, 6}, 3);
   const Value grid = random_floats({2, 4, 7, 2}, 4, -1.3F, 1.3F);
   for (const bool border : {false, true}) {

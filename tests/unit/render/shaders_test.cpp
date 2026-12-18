@@ -9,7 +9,7 @@ namespace {
 
 using namespace kirari::render;
 
-TEST_CASE("les hooks embarqués n'ont aucun retour chariot", "[render]") {
+TEST_CASE("the embedded hooks have no carriage return", "[render]") {
   // A Windows checkout turned the .hook files into CRLF: the look's texture mark stayed in the header, the
   // hook's body disappeared, and the LUT stack no longer compiled (rc.1 to rc.3).
   for (const std::string_view text : {shaders::anime_hdr_params, shaders::anime_hdr_anime,
@@ -19,7 +19,7 @@ TEST_CASE("les hooks embarqués n'ont aucun retour chariot", "[render]") {
   }
 }
 
-TEST_CASE("les marques du look sont celles que grade.cpp remplace", "[render]") {
+TEST_CASE("the look's marks are those grade.cpp replaces", "[render]") {
   // grade.cpp removes the whole texture line (mark and "\n"): a mark left in the header cuts the hook.
   const std::string_view look = shaders::anime_hdr_look;
   for (const std::string_view mark : {"//@LOOK_PARAMS@", "//@LOOK_BINDS@\n", "//@LOOK_CHAIN@"}) {

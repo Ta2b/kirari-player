@@ -53,12 +53,12 @@ void measure(NetRig& rig, const std::string& name, const std::filesystem::path& 
     }
     if (layers == 0) continue;
     sets.push_back(std::move(low));
-    labels.push_back(std::format("{} sur {} couches", variant, layers));
+    labels.push_back(std::format("{} out of {} layers", variant, layers));
   }
   const auto fidelity = require_value(
       vk::net::network_fidelity(*rig.context, *rig.memory, *rig.pipelines, graph, sets, rig.target));
   for (std::size_t k = 0; k < labels.size(); ++k) {
-    std::cout << std::format("{} {} : {} : {:.2f} dB ({:+.2f})\n", name, kirari::lower::format_dims(shape),
+    std::cout << std::format("{} {}: {}: {:.2f} dB ({:+.2f})\n", name, kirari::lower::format_dims(shape),
                              labels[k], fidelity.db[k], fidelity.db[k] - fidelity.db[0]);
   }
   CHECK(fidelity.db[0] > 55.0);

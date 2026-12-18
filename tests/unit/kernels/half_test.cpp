@@ -10,7 +10,7 @@
 
 using namespace kirari::kernels;
 
-TEST_CASE("fp16 : valeurs exactes et arrondi au pair", "[half]") {
+TEST_CASE("fp16: exact values and rounding to even", "[half]") {
   CHECK(ref::float_to_half(0.0F) == 0x0000);
   CHECK(ref::float_to_half(-0.0F) == 0x8000);
   CHECK(ref::float_to_half(1.0F) == 0x3C00);
@@ -27,7 +27,7 @@ TEST_CASE("fp16 : valeurs exactes et arrondi au pair", "[half]") {
   CHECK(ref::round_to_half(2.0F - 0x1p-12F) == 2.0F);
 }
 
-TEST_CASE("fp16 : débordement, NaN et sous-normaux", "[half]") {
+TEST_CASE("fp16: overflow, NaN and subnormals", "[half]") {
   CHECK(ref::float_to_half(65519.0F) == 0x7BFF);
   CHECK(ref::float_to_half(65520.0F) == 0x7C00);  // tie: to even, infinity
   CHECK(ref::float_to_half(1e9F) == 0x7C00);
@@ -44,7 +44,7 @@ TEST_CASE("fp16 : débordement, NaN et sous-normaux", "[half]") {
   CHECK(ref::half_to_float(0x8001) == -0x1p-24F);
 }
 
-TEST_CASE("fp16 : aller-retour exact de tous les codes finis", "[half]") {
+TEST_CASE("fp16: exact round trip of every finite code", "[half]") {
   for (std::uint32_t code = 0; code < 0x10000U; ++code) {
     const auto bits = static_cast<std::uint16_t>(code);
     if ((bits & 0x7C00U) == 0x7C00U) continue;  // infinities and NaN
@@ -52,7 +52,7 @@ TEST_CASE("fp16 : aller-retour exact de tous les codes finis", "[half]") {
   }
 }
 
-TEST_CASE("fp16 : une image arrondie plan par plan", "[half]") {
+TEST_CASE("fp16: a frame rounded plane by plane", "[half]") {
   RgbImage image(2, 2, 1.0F / 3.0F);
   image.planes[1].at(1, 1) = 70000.0F;
   const RgbImage rounded = ref::round_to_half(image);
@@ -61,7 +61,7 @@ TEST_CASE("fp16 : une image arrondie plan par plan", "[half]") {
 }
 
 // Taken from the tests of lower's former copy, which now uses this one.
-TEST_CASE("fp16 : décodage des sous-normaux, du zéro signé et des NaN", "[half]") {
+TEST_CASE("fp16: decoding of subnormals, signed zero and NaN", "[half]") {
   CHECK(ref::half_to_float(0x0400) == 0x1p-14F);  // plus petit normal
   CHECK(ref::half_to_float(0x0001) == 0x1p-24F);  // plus petit sous-normal
   CHECK(ref::half_to_float(0x03FF) == 1023.0F * 0x1p-24F);
@@ -78,7 +78,7 @@ TEST_CASE("fp16 : décodage des sous-normaux, du zéro signé et des NaN", "[hal
 }
 
 // A property independent of the algorithm: no fp16 neighbor is closer than the result.
-TEST_CASE("fp16 : le résultat est le fp16 le plus proche", "[half]") {
+TEST_CASE("fp16: the result is the nearest fp16", "[half]") {
   std::mt19937 rng(1234);
   std::uniform_real_distribution<float> exponent(-26.0F, 16.5F);
   std::uniform_real_distribution<float> mantissa(1.0F, 2.0F);
@@ -95,7 +95,7 @@ TEST_CASE("fp16 : le résultat est le fp16 le plus proche", "[half]") {
       if (neighbour < 0 || neighbour >= 0x7C00) continue;
       const double other =
           std::abs(static_cast<double>(ref::half_to_float(static_cast<std::uint16_t>(neighbour))) - f);
-      if (other < chosen) FAIL("f = " << f << " : voisin plus proche que " << h);
+      if (other < chosen) FAIL("f = " << f << ": nearer neighbour than " << h);
     }
   }
 }

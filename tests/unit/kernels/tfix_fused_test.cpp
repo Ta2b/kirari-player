@@ -17,7 +17,7 @@ std::size_t span_of(std::size_t begin, std::size_t next) {
   return next - begin;
 }
 
-TEST_CASE("TemporalFix : une entrée rangée par pixel prend le pas de 16 ou 32 canaux",
+TEST_CASE("TemporalFix: an input stored per pixel takes the stride of 16 or 32 channels",
           "[kernels][tfix_fused]") {
   constexpr TfixLayout planes = tfix_layout(kH, kW, true, false);
   constexpr TfixLayout native = tfix_layout(kH, kW, true, true);

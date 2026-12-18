@@ -21,7 +21,7 @@ TrackInfo track(int index, TrackKind kind, const char* language, bool is_default
 
 }  // namespace
 
-TEST_CASE("selection : la vidéo par défaut, jamais une pochette", "[media][selection]") {
+TEST_CASE("selection: the default video, never a cover", "[media][selection]") {
   TrackInfo cover = track(0, TrackKind::Video, "", true);
   cover.attached_picture = true;
   const std::vector<TrackInfo> tracks{cover, track(1, TrackKind::Video, ""),
@@ -33,7 +33,7 @@ TEST_CASE("selection : la vidéo par défaut, jamais une pochette", "[media][sel
   CHECK(choose_tracks(no_default, {}).video == 3);
 }
 
-TEST_CASE("selection : l'audio suit la langue avant le drapeau défaut", "[media][selection]") {
+TEST_CASE("selection: audio follows the language before the default flag", "[media][selection]") {
   const std::vector<TrackInfo> tracks{track(1, TrackKind::Audio, "eng", true),
                                       track(2, TrackKind::Audio, "jpn"), track(3, TrackKind::Audio, "fre")};
   CHECK(choose_tracks(tracks, LanguagePriorities{.audio = {"ja", "en"}}).audio == 2);
@@ -43,7 +43,7 @@ TEST_CASE("selection : l'audio suit la langue avant le drapeau défaut", "[media
   CHECK(choose_tracks(plain, {}).audio == 5);  // file order
 }
 
-TEST_CASE("selection : sous-titres complets avant panneaux forcés", "[media][selection]") {
+TEST_CASE("selection: full subtitles before forced signs", "[media][selection]") {
   const std::vector<TrackInfo> tracks{
       track(1, TrackKind::Audio, "jpn"), track(2, TrackKind::Subtitle, "fre", false, true),
       track(3, TrackKind::Subtitle, "fre"), track(4, TrackKind::Subtitle, "eng", true)};
@@ -53,7 +53,7 @@ TEST_CASE("selection : sous-titres complets avant panneaux forcés", "[media][se
   CHECK(choose_tracks(tracks, en).subtitle == 4);
 }
 
-TEST_CASE("selection : sans langue voulue, panneaux de la langue de l'audio, puis défaut",
+TEST_CASE("selection: without a wanted language, signs in the audio's language, then default",
           "[media][selection]") {
   const std::vector<TrackInfo> tracks{track(1, TrackKind::Audio, "eng"),
                                       track(2, TrackKind::Subtitle, "eng", false, true),
@@ -71,7 +71,7 @@ TEST_CASE("selection : sans langue voulue, panneaux de la langue de l'audio, pui
   CHECK_FALSE(choose_tracks(nothing, wants_fr).video.has_value());
 }
 
-TEST_CASE("selection : la piste de dialogue avant Signs & Songs, commentaire et SDH", "[media][selection]") {
+TEST_CASE("selection: the dialogue track before Signs & Songs, commentary and SDH", "[media][selection]") {
   TrackInfo signs = track(2, TrackKind::Subtitle, "eng", true);
   signs.title = "Signs & Songs";
   TrackInfo commentary = track(3, TrackKind::Subtitle, "eng");
@@ -90,7 +90,7 @@ TEST_CASE("selection : la piste de dialogue avant Signs & Songs, commentaire et 
   CHECK(choose_tracks(only_signs, en).subtitle == 2);
 }
 
-TEST_CASE("selection : « Full Subtitles (Dialogue + Signs) » est complète, pas une piste de panneaux",
+TEST_CASE("selection: \"Full Subtitles (Dialogue + Signs)\" is complete, not a signs track",
           "[media][selection]") {
   TrackInfo signs = track(2, TrackKind::Subtitle, "eng");
   signs.title = "Signs & Songs";
@@ -102,7 +102,7 @@ TEST_CASE("selection : « Full Subtitles (Dialogue + Signs) » est complète, pa
         3);
 }
 
-TEST_CASE("selection : les sous-titres image ne sont jamais choisis", "[media][selection]") {
+TEST_CASE("selection: image subtitles are never chosen", "[media][selection]") {
   TrackInfo pgs = track(2, TrackKind::Subtitle, "eng", true);
   pgs.codec = "hdmv_pgs_subtitle";
   TrackInfo ass = track(3, TrackKind::Subtitle, "eng");
@@ -113,7 +113,7 @@ TEST_CASE("selection : les sous-titres image ne sont jamais choisis", "[media][s
       choose_tracks(std::vector<TrackInfo>{track(1, TrackKind::Audio, "jpn"), pgs}, en).subtitle.has_value());
 }
 
-TEST_CASE("selection : deux préférences audio + sous-titres, la première entière gagne",
+TEST_CASE("selection: two audio + subtitle preferences, the first whole one wins",
           "[media][selection][presets]") {
   using kirari::media::LanguagePreset;
   const LanguagePriorities jp_fr_then_fr{
@@ -145,7 +145,7 @@ TEST_CASE("selection : deux préférences audio + sous-titres, la première enti
 }
 
 // mov_text and WebVTT are read as text; image subtitles are not read, and are recognized to be reported.
-TEST_CASE("selection : mov_text et WebVTT lisibles, PGS et VobSub image", "[media][selection]") {
+TEST_CASE("selection: mov_text and WebVTT readable, PGS and VobSub image", "[media][selection]") {
   using kirari::media::subtitle_image;
   using kirari::media::subtitle_readable;
   CHECK(subtitle_readable("mov_text"));

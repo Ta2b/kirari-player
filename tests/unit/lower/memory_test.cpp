@@ -38,7 +38,7 @@ void check_disjoint(const MemoryPlan& plan, std::uint64_t alignment = kBufferAli
       const Allocation& q = plan.allocations[b];
       const bool alive_together = p.first <= q.last && q.first <= p.last;
       const bool apart = p.offset + p.bytes <= q.offset || q.offset + q.bytes <= p.offset;
-      if (alive_together && !apart) FAIL("tampons " << p.tensor << " et " << q.tensor << " superposés");
+      if (alive_together && !apart) FAIL("buffers " << p.tensor << " and " << q.tensor << " overlap");
     }
   }
   CHECK(plan.arena_bytes <= plan.unshared_bytes);
@@ -46,7 +46,7 @@ void check_disjoint(const MemoryPlan& plan, std::uint64_t alignment = kBufferAli
 
 }  // namespace
 
-TEST_CASE("mémoire : une chaîne de Conv alterne entre deux tampons", "[lower][memory]") {
+TEST_CASE("memory: a Conv chain alternates between two buffers", "[lower][memory]") {
   Graph graph = build(conv_chain(4));
   REQUIRE(optimize(graph));
   auto planned = plan_memory(graph);
@@ -65,7 +65,7 @@ TEST_CASE("mémoire : une chaîne de Conv alterne entre deux tampons", "[lower][
   check_disjoint(plan);
 }
 
-TEST_CASE("mémoire : un tampon lu plus loin reste réservé", "[lower][memory]") {
+TEST_CASE("memory: a buffer read further on stays reserved", "[lower][memory]") {
   // a is re-read by the last Add: it lives during the whole chain.
   ModelBuilder m;
   m.input("x", {1, 4, 4, 4})
@@ -87,7 +87,7 @@ TEST_CASE("mémoire : un tampon lu plus loin reste réservé", "[lower][memory]"
   check_disjoint(plan);
 }
 
-TEST_CASE("mémoire : tailles diverses, alignement choisi", "[lower][memory]") {
+TEST_CASE("memory: various sizes, chosen alignment", "[lower][memory]") {
   ModelBuilder m;
   m.input("x", {1, 3, 9, 7})
       .weight("w1", {5, 3, 3, 3}, sequence(135, -1, 1, 2))
@@ -122,7 +122,7 @@ TEST_CASE("mémoire : tailles diverses, alignement choisi", "[lower][memory]") {
   CHECK(storage_bytes(graph.tensors[b]) == std::uint64_t{9} * 7 * 32 * 4);
 }
 
-TEST_CASE("disposition : les nœuds qui réinterprètent les axes gardent Nchw", "[lower][memory]") {
+TEST_CASE("layout: the nodes that reinterpret the axes keep Nchw", "[lower][memory]") {
   ModelBuilder m;
   m.input("x", {1, 4, 4, 4})
       .weight("w", {8, 4, 1, 1}, sequence(32, -1, 1, 5))

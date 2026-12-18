@@ -30,7 +30,7 @@ void check_near(const std::vector<float>& got, const std::vector<float>& want) {
 
 }  // namespace
 
-TEST_CASE("MatMul : lots diffusés", "[lower][ops][gmfss]") {
+TEST_CASE("MatMul: broadcast batches", "[lower][ops][gmfss]") {
   ModelBuilder m;
   // b of shape [2, 2] broadcast over the two batches of x [2, 1, 2].
   m.weight("b", {2, 2}, {1, 2, 3, 4});
@@ -55,7 +55,7 @@ TEST_CASE("Softmax, LayerNormalization, InstanceNormalization", "[lower][ops][gm
   check_near(i.f, {-1, 1, -4, 2});
 }
 
-TEST_CASE("Pow, Sin, Cos, Erf, comparaisons, And et Not", "[lower][ops][gmfss]") {
+TEST_CASE("Pow, Sin, Cos, Erf, comparisons, And and Not", "[lower][ops][gmfss]") {
   ModelBuilder pow;
   pow.weight("e", {1}, {2});
   CHECK(run_node(pow, floats({2}, {3, -2}), "Pow", {"x", "e"}).f == std::vector<float>{9, 4});

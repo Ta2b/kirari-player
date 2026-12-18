@@ -39,7 +39,7 @@ class Capture {
 // The player and a backend that share spdlog (vcpkg's spdlog.dll on Windows) have a single default logger:
 // here, a single binary, which amounts to the same for it. The player's callback writes into that logger; set
 // in its dispatcher, it would call itself under its lock.
-TEST_CASE("Journal : les canaux d'un backend vont au rappel du lecteur sans toucher à son journal", "[log]") {
+TEST_CASE("Log: a backend's channels go to the player's callback without touching its log", "[log]") {
   Capture player;
   kirari::install_log_sinks({player.sink()}, spdlog::level::info);
   const std::vector<spdlog::sink_ptr> player_sinks = spdlog::default_logger()->sinks();

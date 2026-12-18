@@ -171,7 +171,7 @@ TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[
   const auto [height, width] = GENERATE(std::pair{540, 960}, std::pair{480, 854});
   // Whole surface, or smaller than the output (cropped slot: nothing beyond is written).
   const int trim = GENERATE(0, 6);
-  INFO(width << "x" << height << ", rognage " << trim);
+  INFO(width << "x" << height << ", trim " << trim);
   span_fp8::Package package = span_fp8::testing::synthetic();
   vary_pixel(package);
   SpanFp8Status status = SpanFp8Status::Ok;

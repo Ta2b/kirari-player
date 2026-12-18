@@ -27,7 +27,7 @@ constexpr int kAudioBytesPerSample = 4;  // stereo s16
 std::unexpected<std::string> fail(std::string_view where, int error) {
   std::array<char, AV_ERROR_MAX_STRING_SIZE> text{};
   av_strerror(error, text.data(), text.size());
-  return std::unexpected(std::format("{} : {}", where, text.data()));
+  return std::unexpected(std::format("{}: {}", where, text.data()));
 }
 
 std::unexpected<std::string> fail(std::string_view where) {
@@ -101,9 +101,9 @@ std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, b
       spec.encoder.empty()
           ? avcodec_find_encoder(spec.codec == VideoCodec::Mpeg4 ? AV_CODEC_ID_MPEG4 : AV_CODEC_ID_FFV1)
           : avcodec_find_encoder_by_name(spec.encoder.c_str());
-  if (codec == nullptr) return fail(std::format("encodeur {} absent de cette construction", spec.encoder));
+  if (codec == nullptr) return fail(std::format("encoder {} missing from this build", spec.encoder));
   AVCodecContext* enc = avcodec_alloc_context3(codec);
-  if (enc == nullptr) return fail("contexte d'encodeur");
+  if (enc == nullptr) return fail("encoder context");
   enc->width = spec.width;
   enc->height = spec.height;
   enc->pix_fmt = spec.pixel_format;
@@ -136,7 +136,7 @@ std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, b
   av_dict_free(&options);
   if (opened < 0) {
     avcodec_free_context(&enc);
-    return fail(std::format("encodeur {}", codec->name), opened);
+    return fail(std::format("encoder {}", codec->name), opened);
   }
   return enc;
 }
@@ -184,7 +184,7 @@ class Writer {
     if (const int err =
             avformat_alloc_output_context2(&out_.ctx, nullptr, spec_.container.c_str(), file.c_str());
         err < 0) {
-      return fail("conteneur", err);
+      return fail("container", err);
     }
     if (auto ok = add_video(); !ok) return ok;
     for (const auto& [width, height] : spec_.extra_videos) add_extra_video(width, height);
@@ -194,7 +194,7 @@ class Writer {
     add_chapters();
     if (const int err = avio_open(&out_.ctx->pb, file.c_str(), AVIO_FLAG_WRITE); err < 0)
       return fail("avio", err);
-    if (const int err = avformat_write_header(out_.ctx, nullptr); err < 0) return fail("en-tête", err);
+    if (const int err = avformat_write_header(out_.ctx, nullptr); err < 0) return fail("header", err);
     if (spec_.interleave_subtitles) {
       // No wait bound between tracks: the muxer keeps everything and orders by dts.
       out_.ctx->max_interleave_delta = std::numeric_limits<std::int64_t>::max();
@@ -206,7 +206,7 @@ class Writer {
     if (!spec_.interleave_subtitles) {
       if (auto ok = write_subtitles(); !ok) return ok;
     }
-    if (const int err = av_write_trailer(out_.ctx); err < 0) return fail("fin", err);
+    if (const int err = av_write_trailer(out_.ctx); err < 0) return fail("trailer", err);
     return {};
   }
 
@@ -291,11 +291,11 @@ class Writer {
     while (true) {
       const int err = avcodec_receive_packet(out_.encoder, out_.packet);
       if (err == AVERROR(EAGAIN) || err == AVERROR_EOF) return {};
-      if (err < 0) return fail("paquet vidéo", err);
+      if (err < 0) return fail("video packet", err);
       av_packet_rescale_ts(out_.packet, out_.encoder->time_base, video_->time_base);
       out_.packet->stream_index = video_->index;
       if (const int w = av_interleaved_write_frame(out_.ctx, out_.packet); w < 0)
-        return fail("écriture vidéo", w);
+        return fail("video write", w);
     }
   }
 
@@ -305,7 +305,7 @@ class Writer {
     out_.frame->format = spec_.pixel_format;
     out_.frame->width = spec_.width;
     out_.frame->height = spec_.height;
-    if (const int err = av_frame_get_buffer(out_.frame, 0); err < 0) return fail("image", err);
+    if (const int err = av_frame_get_buffer(out_.frame, 0); err < 0) return fail("frame", err);
     for (int n = 0; n < spec_.frames; ++n) {
       av_frame_make_writable(out_.frame);
       fill_frame(*out_.frame, spec_, n);
@@ -314,7 +314,7 @@ class Writer {
                              : n) +
                         spec_.video_delay;
       out_.frame->quality = out_.encoder->global_quality;
-      if (const int err = avcodec_send_frame(out_.encoder, out_.frame); err < 0) return fail("encodage", err);
+      if (const int err = avcodec_send_frame(out_.encoder, out_.frame); err < 0) return fail("encoding", err);
       if (auto ok = drain_encoder(); !ok) return ok;
     }
     avcodec_send_frame(out_.encoder, nullptr);
@@ -328,7 +328,7 @@ class Writer {
     for (std::size_t i = 0; i < pcm.size(); ++i) pcm[i] = static_cast<char>(i % 251);
     for (AVStream* st : audio_) {
       for (int k = 0; k < packets; ++k) {
-        if (av_new_packet(out_.packet, static_cast<int>(pcm.size())) < 0) return fail("paquet audio");
+        if (av_new_packet(out_.packet, static_cast<int>(pcm.size())) < 0) return fail("audio packet");
         std::copy(pcm.begin(), pcm.end(), out_.packet->data);
         out_.packet->pts = out_.packet->dts =
             av_rescale_q(static_cast<std::int64_t>(k) * kSamplesPerPacket, {1, kSampleRate}, st->time_base);
@@ -348,7 +348,7 @@ class Writer {
       int order = 0;
       for (const SubtitleEvent& event : spec_.subtitles[s].events) {
         const std::string line = std::format("{},0,Default,,0,0,0,,{}", order++, event.text);
-        if (av_new_packet(out_.packet, static_cast<int>(line.size())) < 0) return fail("paquet ASS");
+        if (av_new_packet(out_.packet, static_cast<int>(line.size())) < 0) return fail("ASS packet");
         std::copy(line.begin(), line.end(), out_.packet->data);
         out_.packet->pts = out_.packet->dts = av_rescale_q(event.start_ms, {1, 1000}, st->time_base);
         out_.packet->duration = av_rescale_q(event.duration_ms, {1, 1000}, st->time_base);
@@ -421,7 +421,7 @@ std::expected<std::filesystem::path, std::string> write_clip(const ClipSpec& spe
   const std::filesystem::path dir = KIRARI_MEDIA_CLIP_DIR;
   std::error_code ec;
   std::filesystem::create_directories(dir, ec);
-  if (ec) return fail(std::format("dossier {} : {}", dir.string(), ec.message()));
+  if (ec) return fail(std::format("folder {}: {}", dir.string(), ec.message()));
   const std::filesystem::path path = dir / spec.name;
   if (written_after_build(path)) return path;
   // Tests run in parallel processes: each writes its own temporary.
@@ -437,7 +437,7 @@ std::expected<std::filesystem::path, std::string> write_clip(const ClipSpec& spe
     std::filesystem::remove(temporary, ec);
     return path;
   }
-  if (ec) return fail(std::format("renommage : {}", ec.message()));
+  if (ec) return fail(std::format("rename: {}", ec.message()));
   return path;
 }
 

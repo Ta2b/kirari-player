@@ -38,7 +38,7 @@ struct Shipped {
 
 }  // namespace
 
-TEST_CASE("ArtCNN natif : les deux modèles livrés se lisent couche par couche", "[onnx][artcnn]") {
+TEST_CASE("native ArtCNN: the two shipped models are read layer by layer", "[onnx][artcnn]") {
   for (const Shipped& model :
        {Shipped{"2x_ArtCNN_C4F32_rgb_fp16.onnx", 32}, Shipped{"2x_ArtCNN_C4F16_rgb_fp16.onnx", 16}}) {
     INFO(model.file);
@@ -56,7 +56,7 @@ TEST_CASE("ArtCNN natif : les deux modèles livrés se lisent couche par couche"
     REQUIRE(net->layers.size() == static_cast<std::size_t>(ArtcnnNative::kLayers));
     for (std::size_t i = 0; i < net->layers.size(); ++i) {
       const RifeNativeLayer& l = net->layers[i];
-      INFO("couche " << i);
+      INFO("layer " << i);
       CHECK(l.cin == (i == 0 ? 1 : model.channels));
       CHECK(l.cout == (i + 1 == net->layers.size() ? 4 : model.channels));
       CHECK(l.weights.size() == static_cast<std::size_t>(l.cout) * 9 * static_cast<std::size_t>(l.cin));
@@ -67,7 +67,7 @@ TEST_CASE("ArtCNN natif : les deux modèles livrés se lisent couche par couche"
   }
 }
 
-TEST_CASE("ArtCNN natif : un autre graphe ou des octets abîmés sont refusés", "[onnx][artcnn]") {
+TEST_CASE("native ArtCNN: another graph or damaged bytes are refused", "[onnx][artcnn]") {
   std::vector<std::byte> bytes = read_model("2x_ArtCNN_C4F16_rgb_fp16.onnx");
   REQUIRE(bytes.size() > 64);
   bytes.resize(bytes.size() / 2);
@@ -75,7 +75,7 @@ TEST_CASE("ArtCNN natif : un autre graphe ou des octets abîmés sont refusés",
   CHECK_FALSE(artcnn_native(std::vector<std::byte>(16, std::byte{0x2a})));
 }
 
-TEST_CASE("ArtCNN natif : le calcul du processeur rend ce que l'interpréteur rend du graphe livré",
+TEST_CASE("native ArtCNN: the CPU computation renders what the interpreter renders from the shipped graph",
           "[onnx][artcnn]") {
   // Neither the height nor the width is a multiple of 8: the edges count.
   constexpr int kH = 18, kW = 26;

@@ -44,7 +44,7 @@ void write_sample(AVFrame& frame, int channel_index, int index, double value) {
       reinterpret_cast<float*>(plane)[slot] = static_cast<float>(value);
       break;
     default:
-      FAIL("format d'échantillon non prévu par le test");
+      FAIL("sample format not foreseen by the test");
   }
 }
 

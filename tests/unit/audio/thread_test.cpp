@@ -45,7 +45,7 @@ bool eventually(Condition condition, std::chrono::milliseconds timeout = 2'000ms
 
 }  // namespace
 
-TEST_CASE("AudioThread : un sinus joue, l'horloge avance au rythme du périphérique", "[audio][thread][sdl]") {
+TEST_CASE("AudioThread: a sine plays, the clock moves at the device's pace", "[audio][thread][sdl]") {
   auto thread = AudioThread::start(open_dummy(), {});
   REQUIRE(thread);
   const auto clip = encode_sine({.seconds = 2.0, .start_us = 1'000'000});
@@ -76,7 +76,7 @@ TEST_CASE("AudioThread : un sinus joue, l'horloge avance au rythme du périphér
   CHECK(clock->snapshot().media_at(host_now_us()) == paused_at);
 }
 
-TEST_CASE("AudioThread : Flush et fin de flux passent par la boîte, l'horloge suit l'époque",
+TEST_CASE("AudioThread: Flush and end of stream go through the inbox, the clock follows the epoch",
           "[audio][thread][sdl]") {
   auto thread = AudioThread::start(open_dummy(), {.max_packets = 64});
   REQUIRE(thread);
@@ -111,7 +111,7 @@ TEST_CASE("AudioThread : Flush et fin de flux passent par la boîte, l'horloge s
   CHECK(ended.media_at(host_now_us()) > 30'350'000);
 }
 
-TEST_CASE("AudioThread : borne des paquets atteinte, un crédit revient quand une place se libère",
+TEST_CASE("AudioThread: packet bound reached, a credit comes back when a place frees up",
           "[audio][thread][sdl]") {
   std::atomic<int> credits{0};
   auto thread = AudioThread::start(
@@ -145,7 +145,7 @@ TEST_CASE("AudioThread : borne des paquets atteinte, un crédit revient quand un
   CHECK(pushed);
 }
 
-TEST_CASE("AudioThread : réglages refusés hors bornes, signalés à l'OSD", "[audio][thread][sdl]") {
+TEST_CASE("AudioThread: settings refused out of bounds, reported to the OSD", "[audio][thread][sdl]") {
   const auto no_packets = AudioThread::start(open_dummy(), {.max_packets = 0});
   REQUIRE_FALSE(no_packets);
   CHECK(no_packets.error().code == RefusalCode::FieldOutOfRange);
@@ -165,7 +165,7 @@ TEST_CASE("AudioThread : réglages refusés hors bornes, signalés à l'OSD", "[
   CHECK(eventually([&] { return refusals.load() == 2; }));
 }
 
-TEST_CASE("AudioThread : l'arrêt par stop_token est immédiat, même en pleine lecture",
+TEST_CASE("AudioThread: stopping through stop_token is immediate, even in full playback",
           "[audio][thread][sdl]") {
   auto thread = AudioThread::start(open_dummy(), {});
   REQUIRE(thread);

@@ -61,7 +61,7 @@ void check_rejected_everywhere(Graph graph, RefusalCode code) {
 
 }  // namespace
 
-TEST_CASE("robustesse : biais d'un autre type que l'entrée refusé", "[lower][robust]") {
+TEST_CASE("robustness: a bias of another type than the input refused", "[lower][robust]") {
   // An I64 bias was read as missing floats: a read outside the buffer.
   for (const std::string_view op : {"Conv", "ConvTranspose"}) {
     INFO(op);
@@ -74,7 +74,7 @@ TEST_CASE("robustesse : biais d'un autre type que l'entrée refusé", "[lower][r
   }
 }
 
-TEST_CASE("robustesse : AveragePool SAME au pas plus grand que le noyau refusé", "[lower][robust]") {
+TEST_CASE("robustness: SAME AveragePool with a stride larger than the kernel refused", "[lower][robust]") {
   // Negative SAME pad: ONNX Runtime shifts the window, the reference does not. Conv brings it back to 0.
   auto model = [](std::string_view op) {
     ModelBuilder m;
@@ -96,7 +96,7 @@ TEST_CASE("robustesse : AveragePool SAME au pas plus grand que le noyau refusé"
   CHECK(y.f == std::vector<float>{x.f[0], x.f[3], x.f[15], x.f[18]});
 }
 
-TEST_CASE("robustesse : Slice à rebours jusqu'à INT_MAX refusé, INT_MIN accepté", "[lower][robust]") {
+TEST_CASE("robustness: backward Slice down to INT_MAX refused, INT_MIN accepted", "[lower][robust]") {
   auto model = [](std::int64_t end) {
     ModelBuilder m;
     m.input("x", {1, 4}).ints("starts", {-1}).ints("ends", {end}).ints("axes", {1}).ints("steps", {-1});
@@ -110,14 +110,14 @@ TEST_CASE("robustesse : Slice à rebours jusqu'à INT_MAX refusé, INT_MIN accep
   CHECK(y.f == std::vector<float>{4, 3, 2, 1});
 }
 
-TEST_CASE("robustesse : Pad à l'axe répété refusé", "[lower][robust]") {
+TEST_CASE("robustness: Pad with a repeated axis refused", "[lower][robust]") {
   ModelBuilder m(18);
   m.input("x", {1, 1, 2, 2}).ints("pads", {1, 1, 1, 1}).ints("axes", {3, -1});
   m.node("Pad", {"x", "pads", "", "axes"}, {"y"}).output("y");
   CHECK(refusal(m).code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("robustesse : règles de Split selon l'opset", "[lower][robust]") {
+TEST_CASE("robustness: Split rules by opset", "[lower][robust]") {
   auto model = [](std::int64_t opset, std::int64_t extent, std::initializer_list<ProtoWriter> attrs) {
     ModelBuilder m(opset);
     m.input("x", {1, extent}).node("Split", {"x"}, {"a", "b"}, attrs).output("a").output("b");
@@ -140,7 +140,7 @@ TEST_CASE("robustesse : règles de Split selon l'opset", "[lower][robust]") {
   CHECK(refusal(both).code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("robustesse : GridSample absent avant l'opset 16", "[lower][robust]") {
+TEST_CASE("robustness: GridSample absent before opset 16", "[lower][robust]") {
   auto model = [](std::int64_t opset) {
     ModelBuilder m(opset);
     m.input("x", {1, 1, 2, 2}).input("grid", {1, 1, 1, 2});
@@ -150,7 +150,7 @@ TEST_CASE("robustesse : GridSample absent avant l'opset 16", "[lower][robust]") 
   CHECK(load_onnx(model(16).bytes()).has_value());
 }
 
-TEST_CASE("robustesse : attribut de Constant au type contraire à son nom", "[lower][robust]") {
+TEST_CASE("robustness: Constant attribute of a type contrary to its name", "[lower][robust]") {
   // value_float declared as Ints: the float read would silently be 0.
   auto model = [](const ProtoWriter& attr) {
     ModelBuilder m;
@@ -165,7 +165,7 @@ TEST_CASE("robustesse : attribut de Constant au type contraire à son nom", "[lo
   CHECK(y.f == std::vector<float>{6});
 }
 
-TEST_CASE("robustesse : graphe construit à la main et incohérent", "[lower][robust]") {
+TEST_CASE("robustness: hand-built and inconsistent graph", "[lower][robust]") {
   REQUIRE(validate(relu_graph()));
   REQUIRE(plan_memory(relu_graph()));
 
@@ -206,7 +206,7 @@ TEST_CASE("robustesse : graphe construit à la main et incohérent", "[lower][ro
   check_rejected_everywhere(written_twice, RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("robustesse : plan mémoire sans formes connues refusé", "[lower][robust]") {
+TEST_CASE("robustness: memory plan without known shapes refused", "[lower][robust]") {
   ModelBuilder m;
   m.input("x", {1, 3, -1, -1}).node("Relu", {"x"}, {"y"}).output("y");
   auto graph = load_onnx(m.bytes());
@@ -216,7 +216,7 @@ TEST_CASE("robustesse : plan mémoire sans formes connues refusé", "[lower][rob
   CHECK(plan.error().code == RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("robustesse : entrée donnée hors de la forme déclarée", "[lower][robust]") {
+TEST_CASE("robustness: input given outside the declared shape", "[lower][robust]") {
   ModelBuilder m;
   m.input("x", {1, 3, -1, -1}).node("Relu", {"x"}, {"y"}).output("y");
   auto graph = load_onnx(m.bytes());
@@ -242,7 +242,7 @@ TEST_CASE("robustesse : entrée donnée hors de la forme déclarée", "[lower][r
   CHECK(huge.error().code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("robustesse : lecture d'un modèle sur disque", "[lower][robust]") {
+TEST_CASE("robustness: reading a model from disk", "[lower][robust]") {
   const std::filesystem::path dir = kirari::test::scratch_root();
   const std::filesystem::path path = dir / "kirari_gpu_ir_robustness_model.onnx";
   ModelBuilder m;
@@ -266,7 +266,7 @@ TEST_CASE("robustesse : lecture d'un modèle sur disque", "[lower][robust]") {
 }
 
 // An excessive TensorProto.dims is refused before being read in full.
-TEST_CASE("onnx : dims de tenseur au-delà du plafond refusées d'emblée", "[lower][robust]") {
+TEST_CASE("onnx: tensor dims beyond the ceiling refused at once", "[lower][robust]") {
   ProtoWriter t;
   t.bytes(1, std::string((std::size_t{1} << 24U) + 1U, '\x01')).varint(2, onnx::kFloat).bytes(8, "w");
   ModelBuilder m;
@@ -276,7 +276,7 @@ TEST_CASE("onnx : dims de tenseur au-delà du plafond refusées d'emblée", "[lo
   CHECK(r.detail.find("too many values in dims") != std::string::npos);
 }
 
-TEST_CASE("onnx : dims de tenseur non empaquetées au-delà du rang maximal refusées", "[lower][robust]") {
+TEST_CASE("onnx: unpacked tensor dims beyond the maximal rank refused", "[lower][robust]") {
   ProtoWriter t;
   for (std::size_t k = 0; k <= kMaxRank; ++k) t.varint(1, 1);
   t.varint(2, onnx::kFloat).bytes(8, "w");
@@ -288,7 +288,7 @@ TEST_CASE("onnx : dims de tenseur non empaquetées au-delà du rang maximal refu
 }
 
 // The tensors of an attribute do not accumulate without a cap.
-TEST_CASE("onnx : tenseurs d'attribut non lus, pas accumulés", "[lower][robust]") {
+TEST_CASE("onnx: attribute tensors not read, not accumulated", "[lower][robust]") {
   ProtoWriter empty;
   empty.varint(1, 0).varint(2, onnx::kFloat);
   ProtoWriter attr;
@@ -306,7 +306,7 @@ TEST_CASE("onnx : tenseurs d'attribut non lus, pas accumulés", "[lower][robust]
 }
 
 // exclude_outside = 1 is not silently ignored.
-TEST_CASE("robustesse : Resize avec exclude_outside refusé", "[lower][robust]") {
+TEST_CASE("robustness: Resize with exclude_outside refused", "[lower][robust]") {
   const auto resize = [](std::int64_t exclude) {
     ModelBuilder m(18);
     m.input("x", {1, 1, 4, 4})
@@ -322,7 +322,7 @@ TEST_CASE("robustesse : Resize avec exclude_outside refusé", "[lower][robust]")
 }
 
 // An OpKind outside the table is not taken for an Identity.
-TEST_CASE("ops : un OpKind hors de la table est refusé", "[lower][robust]") {
+TEST_CASE("ops: an OpKind outside the table is refused", "[lower][robust]") {
   Graph g = relu_graph();
   g.nodes[0].op = static_cast<OpKind>(250);
   const kirari::Refusal r = [&] {

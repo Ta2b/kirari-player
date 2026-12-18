@@ -162,7 +162,7 @@ TEST_CASE("Autotuner: search order without measurement", "[vk_backend][autotune]
   std::ranges::copy_if(options, std::back_inserter(floats), [&](const net::KernelChoice& c) {
     return c != options.front() && !net::low_precision(c);
   });
-  INFO(options.size() << " candidats, " << floats.size() << " aux sommes en float hors le premier");
+  INFO(options.size() << " candidates, " << floats.size() << " with float sums besides the first");
   REQUIRE(floats.size() >= 2);
   const std::uint64_t signature = net::layer_signature(graph, 0);
   const std::string cset = net::candidate_set(profile.target);

@@ -271,11 +271,11 @@ TEST_CASE("transfer: each operation in float against the formula in double", "[v
               k::tolerance::kTransferRelative * std::fabs(d[i]) + k::tolerance::kTransferAbsolute * op.peak;
           const double error = std::fabs(f[i] - d[i]);
           worst = std::max(worst, error / bound);
-          if (error > bound) FAIL_CHECK("input " << c[i] << " : " << f[i] << " contre " << d[i]);
+          if (error > bound) FAIL_CHECK("input " << c[i] << ": " << f[i] << " against " << d[i]);
         }
       }
     }
-    INFO("worst gap: " << worst << " de la borne");
+    INFO("worst gap: " << worst << " of the bound");
     CHECK(worst <= 1.0);
   }
 }
@@ -297,7 +297,7 @@ TEST_CASE("transfer: float16 variant against the reference stored in float16", "
           const double bound = std::fabs(stored) / 1024.0 +
                                k::tolerance::kTransferRelative * std::fabs(stored) +
                                k::tolerance::kTransferAbsolute * op.peak;
-          if (std::fabs(got[i] - stored) > bound) FAIL_CHECK(got[i] << " contre " << stored);
+          if (std::fabs(got[i] - stored) > bound) FAIL_CHECK(got[i] << " against " << stored);
         }
       }
     }

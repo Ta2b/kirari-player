@@ -12,7 +12,7 @@
 using kirari::ClockSnapshot;
 using kirari::audio::AudioClock;
 
-TEST_CASE("ClockSnapshot : extrapole le temps média selon sa vitesse", "[audio][clock]") {
+TEST_CASE("ClockSnapshot: extrapolates the media time from its speed", "[audio][clock]") {
   const ClockSnapshot playing{.media_us = 10'000'000, .host_us = 500'000, .rate = 1.0, .valid = true};
   CHECK(playing.media_at(500'000) == 10'000'000);
   CHECK(playing.media_at(1'500'000) == 11'000'000);
@@ -25,7 +25,7 @@ TEST_CASE("ClockSnapshot : extrapole le temps média selon sa vitesse", "[audio]
   CHECK(ntsc.media_at(1'000'000) == 1'001'000);
 }
 
-TEST_CASE("ClockSnapshot : les sauts d'horodatage sont bornés", "[audio][clock]") {
+TEST_CASE("ClockSnapshot: timestamp jumps are bounded", "[audio][clock]") {
   constexpr auto minimum = std::numeric_limits<std::int64_t>::min();
   constexpr auto maximum = std::numeric_limits<std::int64_t>::max();
   const ClockSnapshot positive{.media_us = maximum - 1, .host_us = 0, .rate = 1.0};
@@ -38,13 +38,13 @@ TEST_CASE("ClockSnapshot : les sauts d'horodatage sont bornés", "[audio][clock]
   CHECK(paused.media_at(maximum) == 123);
 }
 
-TEST_CASE("kirari::host_now_us : horloge monotone", "[audio][clock]") {
+TEST_CASE("kirari::host_now_us: monotonic clock", "[audio][clock]") {
   const std::int64_t first = kirari::host_now_us();
   const std::int64_t second = kirari::host_now_us();
   CHECK(second >= first);
 }
 
-TEST_CASE("AudioClock : un écrivain, plusieurs lecteurs, aucune valeur déchirée", "[audio][clock]") {
+TEST_CASE("AudioClock: one writer, several readers, no torn value", "[audio][clock]") {
   AudioClock clock;
   CHECK_FALSE(clock.snapshot().valid);
   std::atomic<int> torn{0};  // Catch2 does not accept an assertion outside the test thread

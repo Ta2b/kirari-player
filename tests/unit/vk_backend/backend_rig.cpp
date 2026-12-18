@@ -72,7 +72,7 @@ std::unique_ptr<VulkanBackend> make_backend(const std::filesystem::path& cache_d
   if (!backend) {
     const RefusalCode code = backend.error().code;
     if (code == RefusalCode::LibraryUnavailable || code == RefusalCode::DeviceUnavailable) {
-      SKIP("aucun Vulkan : " << describe(backend.error()));
+      SKIP("no Vulkan: " << describe(backend.error()));
     }
     FAIL(describe(backend.error()));
   }

@@ -86,10 +86,10 @@ Names feature_names(const EncoderCache& cache) {
   return names;
 }
 
-TEST_CASE("Cache de l'encodeur : l'encodeur seul lit une image et rend ses traits", "[onnx][tfix_cache]") {
+TEST_CASE("Encoder cache: the encoder alone reads a frame and renders its features", "[onnx][tfix_cache]") {
   const Bytes model = mini_temporal();
 
-  SECTION("Pleine taille") {
+  SECTION("Full size") {
     const auto encoder = cached_encoder(model, EncoderCache{});
     INFO((encoder ? std::string() : encoder.error().detail));
     REQUIRE(encoder);
@@ -106,7 +106,7 @@ TEST_CASE("Cache de l'encodeur : l'encodeur seul lit une image et rend ses trait
     CHECK(graph->nodes[0].inputs[0] == "input");
   }
 
-  SECTION("Demi-taille : moyenne 2 × 2 avant, DepthToSpace après") {
+  SECTION("Half size: 2 × 2 mean before, DepthToSpace after") {
     const auto encoder = cached_encoder(model, EncoderCache{.half = true});
     INFO((encoder ? std::string() : encoder.error().detail));
     REQUIRE(encoder);
@@ -127,10 +127,10 @@ TEST_CASE("Cache de l'encodeur : l'encodeur seul lit une image et rend ses trait
   }
 }
 
-TEST_CASE("Cache de l'encodeur : la fenêtre lit les traits gardés et n'encode plus", "[onnx][tfix_cache]") {
+TEST_CASE("Encoder cache: the window reads the kept features and no longer encodes", "[onnx][tfix_cache]") {
   const Bytes model = mini_temporal();
 
-  SECTION("Pleine taille") {
+  SECTION("Full size") {
     const EncoderCache cache{};
     const auto window = with_cached_encoder(model, cache);
     INFO((window ? std::string() : window.error().detail));
@@ -160,7 +160,7 @@ TEST_CASE("Cache de l'encodeur : la fenêtre lit les traits gardés et n'encode 
     CHECK(named(*graph, "/Reshape_1") != nullptr);
   }
 
-  SECTION("Demi-taille : un quart des canaux par entrée, remis en place par SpaceToDepth") {
+  SECTION("Half size: a quarter of the channels per input, put back in place by SpaceToDepth") {
     const EncoderCache cache{.half = true};
     const auto window = with_cached_encoder(model, cache);
     INFO((window ? std::string() : window.error().detail));
@@ -187,7 +187,7 @@ TEST_CASE("Cache de l'encodeur : la fenêtre lit les traits gardés et n'encode 
   }
 }
 
-TEST_CASE("Cache de l'encodeur : refus", "[onnx][tfix_cache]") {
+TEST_CASE("Encoder cache: refusals", "[onnx][tfix_cache]") {
   const Bytes model = mini_temporal();
   // Half size: the features are stored by four channels.
   CHECK(test::refusal(cached_encoder(model, EncoderCache{.channels = 6, .half = true})) ==
@@ -205,15 +205,15 @@ TEST_CASE("Cache de l'encodeur : refus", "[onnx][tfix_cache]") {
   CHECK(test::refusal(cached_encoder(garbage, EncoderCache{})) == RefusalCode::ModelUnreadable);
 }
 
-TEST_CASE("Cache de l'encodeur : les deux modèles du lecteur se dérivent du vrai TemporalFix",
+TEST_CASE("Encoder cache: the player's two models are derived from the real TemporalFix",
           "[onnx][tfix_cache]") {
   const auto file = std::filesystem::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
   if (std::string_view(KIRARI_TFIX_MODEL_DIR).empty() || !std::filesystem::exists(file))
-    SKIP("TemporalFix s2 absent");
+    SKIP("TemporalFix s2 missing");
   const auto bytes = read_onnx_bytes(file);
   REQUIRE(bytes);
   for (const bool half : {false, true}) {
-    INFO((half ? "demi-taille" : "pleine taille"));
+    INFO((half ? "half size" : "full size"));
     const EncoderCache cache{.half = half};
     const auto encoder = cached_encoder(*bytes, cache);
     INFO((encoder ? std::string() : encoder.error().detail));

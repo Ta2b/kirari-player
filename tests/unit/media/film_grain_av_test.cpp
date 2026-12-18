@@ -49,7 +49,7 @@ OwnedFrame grained_frame(int y_points) {
 
 }  // namespace
 
-TEST_CASE("Grain AV1 : les paramètres exportés sont recopiés tels quels", "[media][grain]") {
+TEST_CASE("AV1 grain: the exported parameters are copied as they are", "[media][grain]") {
   const OwnedFrame frame = grained_frame(2);
   const std::shared_ptr<const Av1Grain> grain = exported_grain(*frame);
   REQUIRE(grain);
@@ -71,7 +71,7 @@ TEST_CASE("Grain AV1 : les paramètres exportés sont recopiés tels quels", "[m
   CHECK_FALSE(grain->limit_output_range);
 }
 
-TEST_CASE("Grain AV1 : rien sans grain visible, sans grain exporté ou pour un grain H.274",
+TEST_CASE("AV1 grain: nothing without visible grain, without exported grain or for an H.274 grain",
           "[media][grain]") {
   CHECK_FALSE(exported_grain(*grained_frame(0)));  // no scaling point: synthesis adds nothing
   const OwnedFrame bare(av_frame_alloc());

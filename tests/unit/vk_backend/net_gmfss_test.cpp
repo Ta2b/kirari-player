@@ -262,7 +262,7 @@ TEST_CASE("GMFSS: the pair lowers without a refusal", "[vk_backend][net][gmfss]"
     }
     if (auto ok = lowerer.node(k, options->front()); !ok) refused.emplace(op, describe(ok.error()));
   }
-  for (const auto& [op, why] : refused) UNSCOPED_INFO(op << " : " << why);
+  for (const auto& [op, why] : refused) UNSCOPED_INFO(op << ": " << why);
   CHECK(refused.empty());
 }
 
@@ -315,7 +315,7 @@ TEST_CASE("GMFSS: pair and fusion lower without a refusal at 1080p", "[vk_backen
     }
     if (auto ok = lowerer.node(k, options->front()); !ok) refused.emplace(op, describe(ok.error()));
   }
-  for (const auto& [op, why] : refused) UNSCOPED_INFO(op << " : " << why);
+  for (const auto& [op, why] : refused) UNSCOPED_INFO(op << ": " << why);
   CHECK(refused.empty());
 }
 
@@ -351,8 +351,8 @@ TEST_CASE("GMFSS: the pair on the device against the interpreter", "[vk_backend]
       sum += e;
       worst = std::max(worst, e);
     }
-    WARN(std::format("{} : écart moyen {:.3g}, max {:.3g}", name, sum / static_cast<double>(got[k].f.size()),
-                     worst));
+    WARN(std::format("{}: mean deviation {:.3g}, max {:.3g}", name,
+                     sum / static_cast<double>(got[k].f.size()), worst));
     require_close(got[k], want[k], {.rtol = 1e-3F, .atol = 1e-3F}, name);
   }
 }

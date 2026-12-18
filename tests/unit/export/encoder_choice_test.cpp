@@ -27,7 +27,7 @@ constexpr GpuVendor kVendors[] = {GpuVendor::Nvidia, GpuVendor::Amd, GpuVendor::
 
 }  // namespace
 
-TEST_CASE("Encodeur : le constructeur d'un identifiant PCI", "[export]") {
+TEST_CASE("Encoder: the vendor of a PCI identifier", "[export]") {
   CHECK(vendor_of(0x10DE) == GpuVendor::Nvidia);
   CHECK(vendor_of(0x1002) == GpuVendor::Amd);
   CHECK(vendor_of(0x1022) == GpuVendor::Amd);
@@ -36,7 +36,7 @@ TEST_CASE("Encodeur : le constructeur d'un identifiant PCI", "[export]") {
   CHECK(vendor_of(0x13B5) == GpuVendor::Other);
 }
 
-TEST_CASE("Encodeur : celui du GPU du rendu d'abord", "[export]") {
+TEST_CASE("Encoder: the render GPU's first", "[export]") {
   CHECK(names(encoder_candidates(Codec::Hevc, Quality::VeryHigh, GpuVendor::Nvidia)).front() == "hevc_nvenc");
   CHECK(names(encoder_candidates(Codec::Hevc, Quality::VeryHigh, GpuVendor::Amd)).front() == "hevc_vulkan");
   CHECK(names(encoder_candidates(Codec::Hevc, Quality::VeryHigh, GpuVendor::Intel)).front() == "hevc_qsv");
@@ -47,7 +47,7 @@ TEST_CASE("Encodeur : celui du GPU du rendu d'abord", "[export]") {
   CHECK(names(encoder_candidates(Codec::Hevc, Quality::High, GpuVendor::Amd))[1] == "hevc_amf");
 }
 
-TEST_CASE("Encodeur : sur une Intel, Vulkan Video avant Quick Sync sur l'appareil du rendu", "[export]") {
+TEST_CASE("Encoder: on an Intel, Vulkan Video before Quick Sync on the render device", "[export]") {
   const std::vector<std::string> shared =
       names(encoder_candidates(Codec::Hevc, Quality::High, GpuVendor::Intel, true));
   REQUIRE(shared.size() >= 2);
@@ -64,8 +64,7 @@ TEST_CASE("Encodeur : sur une Intel, Vulkan Video avant Quick Sync sur l'apparei
   CHECK(names(encoder_candidates(Codec::Av1, Quality::High, GpuVendor::Intel, true)).front() == "av1_vulkan");
 }
 
-TEST_CASE("Encodeur : NVENC lit la mémoire CUDA, VA-API et Vulkan Video chargent leurs surfaces",
-          "[export]") {
+TEST_CASE("Encoder: NVENC reads CUDA memory, VA-API and Vulkan Video load their surfaces", "[export]") {
   for (const EncoderCandidate& c : encoder_candidates(Codec::Hevc, Quality::High, GpuVendor::Amd)) {
     if (c.name == "hevc_vaapi")
       CHECK(c.upload == Upload::Vaapi);
@@ -78,7 +77,7 @@ TEST_CASE("Encodeur : NVENC lit la mémoire CUDA, VA-API et Vulkan Video chargen
   }
 }
 
-TEST_CASE("Encodeur : 10 bits sauf H.264, pas d'AV1 par Quick Sync ni VideoToolbox", "[export]") {
+TEST_CASE("Encoder: 10-bit except H.264, no AV1 through Quick Sync or VideoToolbox", "[export]") {
   for (const GpuVendor vendor : kVendors) {
     for (const EncoderCandidate& c : encoder_candidates(Codec::Hevc, Quality::High, vendor)) CHECK(c.ten_bit);
     for (const EncoderCandidate& c : encoder_candidates(Codec::H264, Quality::High, vendor))
@@ -90,7 +89,7 @@ TEST_CASE("Encodeur : 10 bits sauf H.264, pas d'AV1 par Quick Sync ni VideoToolb
   }
 }
 
-TEST_CASE("Encodeur : sans perte, FFV1 seul, quel que soit le GPU", "[export]") {
+TEST_CASE("Encoder: lossless, FFV1 alone, whatever the GPU", "[export]") {
   for (const GpuVendor vendor : kVendors) {
     const std::vector<EncoderCandidate> candidates =
         encoder_candidates(Codec::Lossless, Quality::VeryHigh, vendor);
@@ -100,7 +99,7 @@ TEST_CASE("Encodeur : sans perte, FFV1 seul, quel que soit le GPU", "[export]") 
   }
 }
 
-TEST_CASE("Encodeur : toujours au moins un candidat, chacun avec des options", "[export]") {
+TEST_CASE("Encoder: always at least one candidate, each with options", "[export]") {
   for (int codec = 0; codec < kCodecCount; ++codec) {
     for (int quality = 0; quality < kQualityCount; ++quality) {
       for (const GpuVendor vendor : kVendors) {
@@ -118,7 +117,7 @@ TEST_CASE("Encodeur : toujours au moins un candidat, chacun avec des options", "
   }
 }
 
-TEST_CASE("Encodeur : NVENC, quantification et passes selon la qualité", "[export]") {
+TEST_CASE("Encoder: NVENC, quantization and passes by quality", "[export]") {
   const EncoderCandidate best = encoder_candidates(Codec::Hevc, Quality::VeryHigh, GpuVendor::Nvidia).front();
   CHECK(has(best.options, "cq", "17"));
   CHECK(has(best.options, "multipass", "qres"));
@@ -134,7 +133,7 @@ TEST_CASE("Encodeur : NVENC, quantification et passes selon la qualité", "[expo
   CHECK_FALSE(has(standard.options, "multipass", "qres"));
 }
 
-TEST_CASE("Encodeur : NVENC, options Ada et Blackwell essayées d'abord", "[export]") {
+TEST_CASE("Encoder: NVENC, Ada and Blackwell options tried first", "[export]") {
   const EncoderCandidate best = encoder_candidates(Codec::Hevc, Quality::VeryHigh, GpuVendor::Nvidia).front();
   REQUIRE(best.recent.size() == 2);
   // UHQ first, then Ada alone: a UHQ refusal keeps the lookahead and the temporal filter.
@@ -159,7 +158,7 @@ TEST_CASE("Encodeur : NVENC, options Ada et Blackwell essayées d'abord", "[expo
   CHECK(encoder_candidates(Codec::Hevc, Quality::High, GpuVendor::Amd).front().recent.empty());
 }
 
-TEST_CASE("Encodeur : libellés", "[export]") {
+TEST_CASE("Encoder: labels", "[export]") {
   CHECK(label(Codec::Hevc) == "HEVC 10-bit");
   CHECK(label(Codec::Lossless) == "FFV1 4:2:0 10-bit, lossless codec");
   CHECK(label(Quality::VeryHigh) == "Very high");

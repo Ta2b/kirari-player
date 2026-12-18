@@ -6,7 +6,7 @@ using kirari::RefusalCode;
 using kirari::subs::parse_srt;
 using kirari::subs::srt_text_to_ass;
 
-TEST_CASE("parse_srt : numéros, CRLF, BOM et horodatages exacts", "[srt]") {
+TEST_CASE("parse_srt: numbers, CRLF, BOM and exact timestamps", "[srt]") {
   const auto cues = parse_srt(
       "\xEF\xBB\xBF"
       "1\r\n"
@@ -27,7 +27,7 @@ TEST_CASE("parse_srt : numéros, CRLF, BOM et horodatages exacts", "[srt]") {
   CHECK((*cues)[1].text == "Fin");
 }
 
-TEST_CASE("parse_srt : numéros facultatifs, lignes vides en trop, fichier vide", "[srt]") {
+TEST_CASE("parse_srt: optional numbers, extra blank lines, empty file", "[srt]") {
   const auto cues =
       parse_srt("\n\n00:00:00,000 --> 00:00:01,000\nA\n\n\n\n00:00:02,000 --> 00:00:03,000\nB\n");
   REQUIRE(cues);
@@ -38,7 +38,7 @@ TEST_CASE("parse_srt : numéros facultatifs, lignes vides en trop, fichier vide"
   CHECK(empty->empty());
 }
 
-TEST_CASE("parse_srt : les horodatages délimitent les cues, même sans ligne vide", "[srt]") {
+TEST_CASE("parse_srt: timestamps delimit the cues, even without a blank line", "[srt]") {
   // Number stuck to the previous text, blank line in a text, numeric text: FFmpeg's SRT demuxer (current
   // player) reads these files this way.
   const auto cues = parse_srt(
@@ -59,7 +59,7 @@ TEST_CASE("parse_srt : les horodatages délimitent les cues, même sans ligne vi
   CHECK((*bare)[1].text == "B");
 }
 
-TEST_CASE("parse_srt : une cue à l'horodatage mal formé est écartée, pas le fichier", "[srt]") {
+TEST_CASE("parse_srt: a cue with a malformed timestamp is discarded, not the file", "[srt]") {
   std::vector<std::string> skipped;
   const auto broken = parse_srt(
       "1\n00:00:01,000 --> 00:00:02,000\nA\n\n2\n00:00:03,000 --> 00:00:04\nB\n\n3\n"
@@ -77,7 +77,7 @@ TEST_CASE("parse_srt : une cue à l'horodatage mal formé est écartée, pas le 
   CHECK(arrow->front().text == "A --> B");
 }
 
-TEST_CASE("parse_srt : refuse un horodatage hors plage ou mal formé, avec la ligne", "[srt]") {
+TEST_CASE("parse_srt: refuses an out-of-range or malformed timestamp, with the line", "[srt]") {
   const auto minutes = parse_srt("1\n00:61:00,000 --> 00:62:00,000\nA\n");
   REQUIRE_FALSE(minutes);
   CHECK(minutes.error().code == RefusalCode::SubtitleFormat);
@@ -98,7 +98,7 @@ TEST_CASE("parse_srt : refuse un horodatage hors plage ou mal formé, avec la li
 
 // "<" without ">" before the end made the search for ">" go to the end for each one (quadratic: minutes for 1
 // MB). A tag of more than 256 bytes stays text.
-TEST_CASE("srt_text_to_ass : une suite de « < » sans balise reste linéaire", "[srt]") {
+TEST_CASE("srt_text_to_ass: a run of \"<\" without a tag stays linear", "[srt]") {
   const std::string trap = std::string(400'000, '<') + ">";
   const std::string out = srt_text_to_ass(trap);
   CHECK(out.size() == trap.size());
@@ -106,7 +106,7 @@ TEST_CASE("srt_text_to_ass : une suite de « < » sans balise reste linéaire", 
   CHECK(srt_text_to_ass("<i>x</i>") == "{\\i1}x{\\i0}");
 }
 
-TEST_CASE("srt_text_to_ass : styles, retours à la ligne et blocs ASS", "[srt]") {
+TEST_CASE("srt_text_to_ass: styles, line breaks and ASS blocks", "[srt]") {
   CHECK(srt_text_to_ass("<i>a</i> <B>b</B> <u>c</u> <s>d</s>") ==
         "{\\i1}a{\\i0} {\\b1}b{\\b0} {\\u1}c{\\u0} {\\s1}d{\\s0}");
   CHECK(srt_text_to_ass("un\ndeux\r\ntrois") == "un\\Ndeux\\Ntrois");
@@ -117,15 +117,14 @@ TEST_CASE("srt_text_to_ass : styles, retours à la ligne et blocs ASS", "[srt]")
 }
 
 // A {…} block without a tag is a comment for libass, so the text would disappear.
-TEST_CASE("srt_text_to_ass : les accolades de texte sont échappées, celles des balises ASS passent",
-          "[srt]") {
+TEST_CASE("srt_text_to_ass: text braces are escaped, those of ASS tags pass", "[srt]") {
   CHECK(srt_text_to_ass("{Soupir} Bonjour") == "\\{Soupir} Bonjour");
   CHECK(srt_text_to_ass("{\\an8}en haut {musique}") == "{\\an8}en haut \\{musique}");
   CHECK(srt_text_to_ass("fin {") == "fin \\{");
 }
 
 // An SRT whose lines only end with '\r' reads like the others.
-TEST_CASE("parse_srt : fins de ligne '\\r' seules et mélangées", "[srt]") {
+TEST_CASE("parse_srt: '\\r' line endings alone and mixed", "[srt]") {
   for (const char* text :
        {"1\r00:00:01,000 --> 00:00:03,000\rBonjour\rtoi\r\r2\r00:00:04,000 --> 00:00:05,000\rFin\r",
         "1\r\n00:00:01,000 --> 00:00:03,000\nBonjour\rtoi\r\n\n2\n00:00:04,000 --> 00:00:05,000\rFin"}) {
@@ -137,7 +136,7 @@ TEST_CASE("parse_srt : fins de ligne '\\r' seules et mélangées", "[srt]") {
   }
 }
 
-TEST_CASE("srt_text_to_ass : couleurs et polices, restaurées à la fermeture", "[srt]") {
+TEST_CASE("srt_text_to_ass: colors and fonts, restored at closing", "[srt]") {
   CHECK(srt_text_to_ass("<font color=\"#FF8000\">orange</font>") == "{\\c&H0080FF&}orange{\\c}");
   CHECK(srt_text_to_ass("<font color=red>rouge</font>") == "{\\c&H0000FF&}rouge{\\c}");
   CHECK(srt_text_to_ass("<font face='Noto Sans' size=\"20\">x</font>") == "{\\fnNoto Sans\\fs20}x{\\fn\\fs}");
@@ -158,14 +157,14 @@ TEST_CASE("srt_text_to_ass : couleurs et polices, restaurées à la fermeture", 
   CHECK(srt_text_to_ass("<font color=\"bleu-roi\">x</font>") == "x");
 }
 
-TEST_CASE("text_track_header : un style Default et un format d'événements", "[srt]") {
+TEST_CASE("text_track_header: a Default style and an event format", "[srt]") {
   const std::string_view header = kirari::subs::text_track_header();
   CHECK(header.find("[Script Info]") != std::string_view::npos);
   CHECK(header.find("Style: Default,") != std::string_view::npos);
   CHECK(header.find("Format: Layer, Start, End, Style") != std::string_view::npos);
 }
 
-TEST_CASE("text_track_header : le bandeau est un BorderStyle 3, le contour un BorderStyle 1", "[srt]") {
+TEST_CASE("text_track_header: the box is a BorderStyle 3, the outline a BorderStyle 1", "[srt]") {
   using kirari::subs::TextLook;
   const std::string_view outline = kirari::subs::text_track_header(TextLook::Outline);
   const std::string_view box = kirari::subs::text_track_header(TextLook::Box);

@@ -108,10 +108,10 @@ TEST_CASE("Fused DistilDRBA: time of a pass at 1920 × 1088", "[.drba_fused_benc
   const double full = timed(false);
   const double times_only = timed(true);
   std::cout << std::format(
-      "\n== DistilDRBA v2 lite fusionné {}×{}, {}, {}, {} : {:.3f} ms par passe (paire neuve), {:.3f} ms à "
-      "instant seul ==\n",
-      kWidth, kHeight, matrices ? "matrices" : "sans matrices", sums16 ? "bloc 2 en sommes fp16" : "lecture",
-      motion ? "mouvement" : "image", full, times_only);
+      "\n== Fused DistilDRBA v2 lite {}×{}, {}, {}, {}: {:.3f} ms per pass (new pair), {:.3f} ms at "
+      "a single instant ==\n",
+      kWidth, kHeight, matrices ? "matrices" : "without matrices", sums16 ? "block 2 in fp16 sums" : "read",
+      motion ? "motion" : "frame", full, times_only);
   loaded->reset();  // the networks' profile is written to the log when they unload
 }
 

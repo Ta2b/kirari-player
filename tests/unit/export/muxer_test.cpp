@@ -91,23 +91,23 @@ Written export_with(const CopyReadFault& fault, const std::stop_token& stop = {}
   return written;
 }
 
-TEST_CASE("Mux : une lecture qui hésite se retente, l'audio va jusqu'au bout", "[export][muxer]") {
+TEST_CASE("Mux: a hesitant read is retried, the audio goes to the end", "[export][muxer]") {
   const Written clean = export_with({});
   REQUIRE(clean.audio_packets > 4);
   CHECK(clean.video_packets == kFrames);
   CHECK(clean.copy_error.empty());
 
-  SECTION("Panne d'E/S passagère") {
+  SECTION("Transient I/O failure") {
     const Written w = export_with({.after_packets = 4, .count = 3, .error = AVERROR(EIO)});
     CHECK(w.audio_packets == clean.audio_packets);
     CHECK(w.copy_error.empty());
   }
-  SECTION("Bloc abîmé") {
+  SECTION("Damaged block") {
     const Written w = export_with({.after_packets = 4, .count = 3, .error = AVERROR_INVALIDDATA});
     CHECK(w.audio_packets == clean.audio_packets);
     CHECK(w.copy_error.empty());
   }
-  SECTION("Erreur d'E/S cachée derrière une fin de fichier") {
+  SECTION("I/O error hidden behind an end of file") {
     const Written w =
         export_with({.after_packets = 4, .count = 2, .error = AVERROR(ETIMEDOUT), .sticky_eof = true});
     CHECK(w.audio_packets == clean.audio_packets);
@@ -115,16 +115,16 @@ TEST_CASE("Mux : une lecture qui hésite se retente, l'audio va jusqu'au bout", 
   }
 }
 
-TEST_CASE("Mux : une panne qui dure arrête les copies et le dit, la vidéo reste", "[export][muxer]") {
+TEST_CASE("Mux: a lasting failure stops the copies and says so, the video stays", "[export][muxer]") {
   const Written clean = export_with({});
-  SECTION("Attente épuisée") {
+  SECTION("Wait exhausted") {
     const Written w =
         export_with({.after_packets = 4, .count = 1'000, .error = AVERROR(EIO), .io_budget_ms = 100});
     CHECK(w.audio_packets < clean.audio_packets);
     CHECK_FALSE(w.copy_error.empty());
     CHECK(w.video_packets == kFrames);
   }
-  SECTION("Erreur qui ne guérit pas : pas d'attente") {
+  SECTION("Error that does not heal: no wait") {
     const auto start = std::chrono::steady_clock::now();
     const Written w = export_with({.after_packets = 4, .count = 1'000, .error = AVERROR(ENOMEM)});
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
@@ -134,7 +134,7 @@ TEST_CASE("Mux : une panne qui dure arrête les copies et le dit, la vidéo rest
   }
 }
 
-TEST_CASE("Mux : un arrêt demandé coupe l'attente d'une panne", "[export][muxer]") {
+TEST_CASE("Mux: a requested stop cuts the wait of a failure", "[export][muxer]") {
   std::stop_source stop;
   stop.request_stop();
   const auto start = std::chrono::steady_clock::now();

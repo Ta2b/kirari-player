@@ -73,7 +73,7 @@ volatile std::sig_atomic_t g_current = -1;  // NOLINT(cppcoreguidelines-avoid-no
 void say_current(int signal) {
   std::array<char, 64> text{};
   std::size_t n = 0;
-  for (const char c : std::string_view("fuzz : arrêt sur l'entrée ")) text[n++] = c;
+  for (const char c : std::string_view("fuzz: stopped on input ")) text[n++] = c;
   long value = g_current;
   std::array<char, 24> digits{};
   std::size_t d = 0;
@@ -182,13 +182,13 @@ void run(Target target, const Bytes& input, long number, const std::filesystem::
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    std::fprintf(stderr, "usage : %s <cible> <corpus> [mutations] [--only <numéro> [--save <fichier>]]\n",
+    std::fprintf(stderr, "usage: %s <target> <corpus> [mutations] [--only <number> [--save <file>]]\n",
                  argv[0]);
     return 2;
   }
   const auto named = std::ranges::find(kTargets, std::string_view(argv[1]), &Named::name);
   if (named == kTargets.end()) {
-    std::fprintf(stderr, "fuzz : cible inconnue %s\n", argv[1]);
+    std::fprintf(stderr, "fuzz: unknown target %s\n", argv[1]);
     return 2;
   }
   const Target target = named->run;
@@ -213,7 +213,7 @@ int main(int argc, char** argv) {
   for (const auto& entry : std::filesystem::directory_iterator(corpus, error))
     if (entry.is_regular_file()) files.push_back(entry.path());
   if (error) {
-    std::fprintf(stderr, "fuzz : corpus %s illisible\n", corpus.string().c_str());
+    std::fprintf(stderr, "fuzz: corpus %s unreadable\n", corpus.string().c_str());
     return 2;
   }
   std::ranges::sort(files);
@@ -233,6 +233,6 @@ int main(int argc, char** argv) {
     const Bytes input = mutate(seeds, rng);
     if (only < 0 || only == number) run(target, input, number, save);
   }
-  std::printf("fuzz : %s, %zu entrées du corpus, %zu mutations\n", argv[1], seeds.size(), mutations);
+  std::printf("fuzz: %s, %zu corpus entries, %zu mutations\n", argv[1], seeds.size(), mutations);
   return 0;
 }

@@ -14,7 +14,7 @@
 using Catch::Approx;
 using namespace kirari::core;
 
-TEST_CASE("vblank : 164,78 Hz retrouvés à 0,01 Hz sur 2 s à ±0,3 ms de gigue", "[core][present]") {
+TEST_CASE("vblank: 164.78 Hz found within 0.01 Hz over 2 s with ±0.3 ms of jitter", "[core][present]") {
   const double period = 1e6 / 164.78;
   std::mt19937 rng(7);
   std::uniform_real_distribution<double> jitter(-300.0, 300.0);
@@ -34,7 +34,7 @@ TEST_CASE("vblank : 164,78 Hz retrouvés à 0,01 Hz sur 2 s à ±0,3 ms de gigue
   CHECK(grid->period_us == Approx(period).margin(0.1));
 }
 
-TEST_CASE("vblank : sans assez d'observations, pas de grille", "[core][present]") {
+TEST_CASE("vblank: without enough observations, no grid", "[core][present]") {
   VblankClock clock;
   for (int i = 0; i < 5; ++i) clock.observe(1'000'000 + i * 16'667, static_cast<std::uint64_t>(i), 0);
   CHECK_FALSE(clock.grid().has_value());
@@ -42,7 +42,7 @@ TEST_CASE("vblank : sans assez d'observations, pas de grille", "[core][present]"
   CHECK(clock.output_latency_us() == 0);
 }
 
-TEST_CASE("vsync : aucune alternance 1-2-1 près du milieu, gigue ±0,3 ms à 60 Hz", "[core][present]") {
+TEST_CASE("vsync: no 1-2-1 alternation near the middle, ±0.3 ms jitter at 60 Hz", "[core][present]") {
   const double period = 16'666.67;
   std::mt19937 rng(11);
   std::uniform_real_distribution<double> jitter(-300.0, 300.0);
@@ -81,7 +81,7 @@ TEST_CASE("vsync : aucune alternance 1-2-1 près du milieu, gigue ±0,3 ms à 60
   CHECK(flips == 1);
 }
 
-TEST_CASE("PLL : la gigue est filtrée, un saut est recalé, une dérive suivie", "[core][clock]") {
+TEST_CASE("PLL: the jitter is filtered, a jump is realigned, a drift followed", "[core][clock]") {
   std::mt19937 rng(3);
   std::uniform_real_distribution<double> jitter(-2000.0, 2000.0);
   ClockPll pll;
@@ -110,7 +110,7 @@ TEST_CASE("PLL : la gigue est filtrée, un saut est recalé, une dérive suivie"
 
 // The first reading after a one-second pause only counts as kMaxIntervalUs; otherwise the integral gain would
 // receive fifty times its share of a single offset.
-TEST_CASE("PLL : un long intervalle compte comme kMaxIntervalUs", "[core][clock]") {
+TEST_CASE("PLL: a long interval counts as kMaxIntervalUs", "[core][clock]") {
   const auto after = [](double interval_us) {
     ClockPll pll;
     static_cast<void>(pll.update(0.0, 20'000.0));
@@ -123,7 +123,7 @@ TEST_CASE("PLL : un long intervalle compte comme kMaxIntervalUs", "[core][clock]
   CHECK(capped.offset_us == Approx(ClockPll::kKp * 5.0 * 1'000.0));  // half the offset, not all of it
 }
 
-TEST_CASE("attente : grossière jusqu'à 1,5 ms avant l'échéance, puis précise", "[core][present]") {
+TEST_CASE("wait: coarse until 1.5 ms before the deadline, then precise", "[core][present]") {
   CHECK(wait_plan(0, 10'000).coarse_ms == 8);
   CHECK(wait_plan(0, 10'000).precise_until_us == 10'000);
   CHECK(wait_plan(0, 1'000).coarse_ms == 0);
@@ -152,18 +152,17 @@ void feed_on_demand(VblankClock& clock, double hz, int frames, double jitter_us,
 
 }  // namespace
 
-TEST_CASE("A12-01 : présentations à l'image neuve, la grille garde la période de l'écran",
-          "[core][present]") {
+TEST_CASE("A12-01: presentations at the new frame, the grid keeps the display's period", "[core][present]") {
   for (const double hz : {60.0, 120.0, 144.0, 164.78}) {
     VblankClock clock;
     clock.set_nominal_period(1e6 / std::round(hz));  // the display announces 60, 120, 144 or 165 Hz
     feed_on_demand(clock, hz, 240, 150.0);           // ten seconds from zero
-    INFO("écran à " << hz << " Hz");
+    INFO("display at " << hz << " Hz");
     CHECK(clock.hz() == Approx(hz).margin(0.01));
   }
 }
 
-TEST_CASE("vblank : sans période annoncée, aucune grille", "[core][present]") {
+TEST_CASE("vblank: without an announced period, no grid", "[core][present]") {
   // Nothing says whether a seen gap counts one vblank or several: the grid would learn the content rate.
   VblankClock clock;
   feed_on_demand(clock, 144.0, 240, 0.0);
@@ -175,7 +174,7 @@ TEST_CASE("vblank : sans période annoncée, aucune grille", "[core][present]") 
   CHECK(clock.hz() == Approx(144.0).margin(0.05));
 }
 
-TEST_CASE("A12-01 : une date hors de la grille est écartée, un autre mode fait repartir", "[core][present]") {
+TEST_CASE("A12-01: a date outside the grid is set aside, another mode starts over", "[core][present]") {
   const double period = 1e6 / 144.0;
   VblankClock clock;
   clock.set_nominal_period(period);
@@ -225,14 +224,14 @@ std::pair<double, double> pll_speed_range(double drift, double interval_us, int 
 
 }  // namespace
 
-TEST_CASE("A12-11 : la PLL audio est réglée en temps, pas en lectures", "[core][clock]") {
+TEST_CASE("A12-11: the audio PLL is tuned in time, not in readings", "[core][clock]") {
   const double drift = 100e-6;  // 100 ppm
   // 10 ms (WASAPI) and 21.3 ms (PipeWire quantum of 1,024 frames), with and without a lost reading: the
   // proposed speed equals the drift within 1 ppm.
   for (const double interval : {10'000.0, 21'333.0}) {
     for (const int lose_every : {0, 3}) {
       const auto [low, high] = pll_speed_range(drift, interval, lose_every);
-      INFO("intervalle " << interval << " µs, une lecture perdue sur " << lose_every);
+      INFO("interval " << interval << " µs, one read lost every " << lose_every);
       CHECK(low == Approx(1.0 + drift).margin(1e-6));
       CHECK(high == Approx(1.0 + drift).margin(1e-6));
     }

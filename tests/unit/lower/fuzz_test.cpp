@@ -122,7 +122,7 @@ int exercise(const std::vector<std::byte>& bytes) {
 
 }  // namespace
 
-TEST_CASE("fuzz : le modèle de départ passe toute la chaîne", "[lower][fuzz]") {
+TEST_CASE("fuzz: the seed model passes the whole chain", "[lower][fuzz]") {
   auto graph = load_onnx(seed_model());
   REQUIRE(graph);
   REQUIRE(infer_shapes(*graph, std::vector<InputShape>{{.name = "x", .dims = {1, 4, 6, 6}}}));
@@ -130,7 +130,7 @@ TEST_CASE("fuzz : le modèle de départ passe toute la chaîne", "[lower][fuzz]"
   CHECK(graph->tensors[graph->outputs[0]].dims == Dims{1, 2, 6, 6});
 }
 
-TEST_CASE("fuzz : octets aléatoires", "[lower][fuzz]") {
+TEST_CASE("fuzz: random bytes", "[lower][fuzz]") {
   std::mt19937 rng(kSeed);
   std::uniform_int_distribution<int> byte(0, 255);
   std::uniform_int_distribution<std::size_t> length(0, 384);
@@ -146,7 +146,7 @@ TEST_CASE("fuzz : octets aléatoires", "[lower][fuzz]") {
   }
 }
 
-TEST_CASE("fuzz : chaque troncature du modèle de départ", "[lower][fuzz]") {
+TEST_CASE("fuzz: each truncation of the seed model", "[lower][fuzz]") {
   const std::vector<std::byte> model = seed_model();
   int complete = 0;
   for (std::size_t size = 0; size < model.size(); ++size) {
@@ -160,7 +160,7 @@ TEST_CASE("fuzz : chaque troncature du modèle de départ", "[lower][fuzz]") {
   CHECK(exercise(model) == 3);
 }
 
-TEST_CASE("fuzz : mutations du modèle de départ", "[lower][fuzz]") {
+TEST_CASE("fuzz: mutations of the seed model", "[lower][fuzz]") {
   const std::vector<std::byte> model = seed_model();
   std::mt19937 rng(kSeed + 1);
   std::uniform_int_distribution<std::size_t> position(0, model.size() - 1);
@@ -190,8 +190,8 @@ TEST_CASE("fuzz : mutations du modèle de départ", "[lower][fuzz]") {
     ++reached[static_cast<std::size_t>(exercise(bytes))];
   }
   // The fuzz goes down to the passes and the interpreter, not only to the decoder.
-  INFO("chargement " << reached[0] << ", formes " << reached[1] << ", passes " << reached[2] << ", complet "
-                     << reached[3]);
+  INFO("loading " << reached[0] << ", shapes " << reached[1] << ", passes " << reached[2] << ", complete "
+                  << reached[3]);
   CHECK(reached[3] > 600);
   CHECK(reached[0] > 600);
 }

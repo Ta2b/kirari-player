@@ -26,7 +26,7 @@ inline Graph build(const ModelBuilder& model, const std::vector<InputShape>& sha
   if (graph) {
     if (auto ok = infer_shapes(*graph, shapes); !ok) graph = std::unexpected(ok.error());
   }
-  if (!graph) FAIL("refus " << kirari::name(graph.error().code) << " : " << graph.error().detail);
+  if (!graph) FAIL("refusal " << kirari::name(graph.error().code) << ": " << graph.error().detail);
   return std::move(*graph);
 }
 
@@ -35,7 +35,7 @@ inline Refusal refusal(const ModelBuilder& model, const std::vector<InputShape>&
   auto graph = load_onnx(model.bytes());
   if (!graph) return graph.error();
   auto ok = infer_shapes(*graph, shapes);
-  if (ok) FAIL("refus attendu");
+  if (ok) FAIL("refusal expected");
   return ok.error();
 }
 
@@ -68,7 +68,7 @@ inline Value random_floats(const Dims& dims, std::size_t seed = 0, float lo = -1
 // Executes the graph and returns its outputs; the test fails on a refusal.
 inline std::vector<NamedValue> execute(const Graph& graph, const std::vector<NamedValue>& inputs) {
   auto outputs = run(graph, inputs);
-  if (!outputs) FAIL("refus " << kirari::name(outputs.error().code) << " : " << outputs.error().detail);
+  if (!outputs) FAIL("refusal " << kirari::name(outputs.error().code) << ": " << outputs.error().detail);
   return std::move(*outputs);
 }
 

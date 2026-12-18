@@ -6,7 +6,7 @@
 
 namespace kirari::core {
 
-TEST_CASE("zone qui bouge : la boîte des blocs au-dessus du seuil", "[moving_area]") {
+TEST_CASE("moving area: the box of the blocks above the threshold", "[moving_area]") {
   // 4 × 3 blocks; two blocks move, at (1, 0) and (2, 2); a third stays at the threshold.
   const std::array<std::uint32_t, 12> d{0, 300, 0, 0, 0, 0, 0, 179, 0, 0, 500, 0};
   const MovingArea m = moving_area(d, 4, moving_limit(70));

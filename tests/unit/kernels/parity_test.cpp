@@ -92,7 +92,7 @@ RgbImage random_rgb(int w, int h, std::mt19937& rng) {
 
 }  // namespace
 
-TEST_CASE("parité : tables de poids de compute() au bit près", "[parity][resample]") {
+TEST_CASE("parity: weight tables of compute() to the bit", "[parity][resample]") {
   const bool bilinear = GENERATE(false, true);
   for (const Siting s : {Siting::Left, Siting::Center, Siting::TopLeft}) {
     for (const int n : {1, 3, 7, 360, 683}) {
@@ -114,7 +114,7 @@ TEST_CASE("parité : tables de poids de compute() au bit près", "[parity][resam
   }
 }
 
-TEST_CASE("parité : échelles et coefficients de make_csp", "[parity][color]") {
+TEST_CASE("parity: scales and coefficients of make_csp", "[parity][color]") {
   for (const Format f : {Format::Nv12, Format::P010, Format::Yuv444p16}) {
     for (const Matrix m : {Matrix::Bt601, Matrix::Bt709, Matrix::Bt2020Ncl}) {
       for (const Range r : {Range::Limited, Range::Full}) {
@@ -132,7 +132,7 @@ TEST_CASE("parité : échelles et coefficients de make_csp", "[parity][color]") 
   }
 }
 
-TEST_CASE("parité : ingestion et sortie 4:2:0, chaque siting et chaque filtre", "[parity][color]") {
+TEST_CASE("parity: 4:2:0 ingestion and output, each siting and each filter", "[parity][color]") {
   const Format format = GENERATE(Format::Nv12, Format::P010);
   const Siting siting = GENERATE(Siting::Left, Siting::Center, Siting::TopLeft);
   const Filter filter = GENERATE(Filter::Spline36, Filter::Bilinear);
@@ -160,7 +160,7 @@ TEST_CASE("parité : ingestion et sortie 4:2:0, chaque siting et chaque filtre",
   }
 }
 
-TEST_CASE("parité : 4:4:4 16 bits, matrice seule", "[parity][color]") {
+TEST_CASE("parity: 16-bit 4:4:4, matrix only", "[parity][color]") {
   const Range range = GENERATE(Range::Limited, Range::Full);
   std::mt19937 rng(23);
   const YuvImage frame = random_yuv(Format::Yuv444p16, 37, 21, rng);
@@ -179,7 +179,7 @@ TEST_CASE("parité : 4:4:4 16 bits, matrice seule", "[parity][color]") {
   CHECK(got == oracle::run_post444(nchw(picture), 37, 21, c));
 }
 
-TEST_CASE("parité : entrée RIFE remplie, préparation fusionnée du moteur", "[parity][rife]") {
+TEST_CASE("parity: padded RIFE input, the engine's fused preparation", "[parity][rife]") {
   const Range range = GENERATE(Range::Limited, Range::Full);
   std::mt19937 rng(29);
   for (const auto& [w, h] : {std::pair{100, 60}, std::pair{130, 70}, std::pair{128, 64}}) {
@@ -207,7 +207,7 @@ TEST_CASE("parité : entrée RIFE remplie, préparation fusionnée du moteur", "
   }
 }
 
-TEST_CASE("parité : coupe de scène et dessins tenus", "[parity][detect]") {
+TEST_CASE("parity: scene cut and held drawings", "[parity][detect]") {
   std::mt19937 rng(31);
   for (const Format f : {Format::Nv12, Format::P010, Format::Yuv444p16}) {
     for (const auto& [w, h] : {std::pair{32, 32}, std::pair{70, 40}, std::pair{200, 100}}) {
@@ -234,7 +234,7 @@ TEST_CASE("parité : coupe de scène et dessins tenus", "[parity][detect]") {
   }
 }
 
-TEST_CASE("parité : warp et mélange à tout instant", "[parity][warp]") {
+TEST_CASE("parity: warp and blend at any instant", "[parity][warp]") {
   std::mt19937 rng(37);
   const int w = 48;
   const int h = 32;

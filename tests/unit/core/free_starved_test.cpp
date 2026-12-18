@@ -68,7 +68,7 @@ struct Session {
 
 }  // namespace
 
-TEST_CASE("free rate : un à-coup du GPU ne coupe pas l'interpolation pour la séance", "[free]") {
+TEST_CASE("free rate: a GPU hiccup does not cut the interpolation for the session", "[free]") {
   Session s;
   play(s.rate, s.grid, s.id, s.now, 2, 10'000);
   CHECK(s.rate.step_us(s.now) == 11'000);
@@ -89,7 +89,7 @@ TEST_CASE("free rate : un à-coup du GPU ne coupe pas l'interpolation pour la s�
   CHECK(later.pairs_of_two == 60 * 24);
 }
 
-TEST_CASE("free rate : un à-coup au plafond de mesure se rattrape aussi", "[free]") {
+TEST_CASE("free rate: a hiccup at the measurement ceiling is caught up too", "[free]") {
   // The step exceeds four pairs: every instant is brought back to the source (a quarter step), no
   // interpolated frame measures anything any more. Only starved pairs bring the estimate down.
   Session s;
@@ -101,7 +101,7 @@ TEST_CASE("free rate : un à-coup au plafond de mesure se rattrape aussi", "[fre
   CHECK(after.step < kSourcePeriod / 2);
 }
 
-TEST_CASE("free rate : un GPU vraiment lent n'est pas pris pour un à-coup", "[free]") {
+TEST_CASE("free rate: a really slow GPU is not taken for a hiccup", "[free]") {
   // 60 ms per interpolated frame: more than a pair. The lone measured frames hold the estimate high, the
   // starved pairs probe it without letting it run away.
   Session s;
@@ -112,7 +112,7 @@ TEST_CASE("free rate : un GPU vraiment lent n'est pas pris pour un à-coup", "[f
   CHECK(s.rate.info(s.now).service_us >= 30'000);
 }
 
-TEST_CASE("free rate : les mesures sont ignorées pendant la reprise, la paire affamée aussi", "[free]") {
+TEST_CASE("free rate: the measurements are ignored during the resume, the starved pair too", "[free]") {
   FreeRate rate;
   const std::int64_t now = 10'000'000;
   rate.cost(2, 2 * 50'000, now);
@@ -124,7 +124,7 @@ TEST_CASE("free rate : les mesures sont ignorées pendant la reprise, la paire a
   CHECK(rate.info(now + FreeRate::kSettleUs).service_us == 44'000);
 }
 
-TEST_CASE("free rate : la paire affamée en mouvement fort baisse le temps qui a fixé son écart", "[free]") {
+TEST_CASE("free rate: the starved pair in strong motion lowers the time that set its gap", "[free]") {
   FreeRate rate;
   const std::int64_t now = 10'000'000;
   rate.cost(2, 2 * 10'000, now);
@@ -139,7 +139,7 @@ TEST_CASE("free rate : la paire affamée en mouvement fort baisse le temps qui a
   CHECK(guess.info(now).service_us == 26'400);
 }
 
-TEST_CASE("free grid : affamée par le pas seulement, pas par l'horloge ni par une coupe", "[free]") {
+TEST_CASE("free grid: starved by the step only, not by the clock or by a cut", "[free]") {
   // The carried step exceeds the pair: the source alone, while an instant fit.
   FreeGrid grid;
   grid.push(stamp(1, 0), {});

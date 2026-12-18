@@ -127,7 +127,7 @@ TEST_CASE("KernelOps: the card's memory is read for the statistics (A45-14)", "[
   auto backend = make_backend(dir.path());
   KernelOps& ops = *backend->kernels();
   const auto before = ops.device_memory();
-  if (!before) SKIP("VK_EXT_memory_budget absent de cet appareil");
+  if (!before) SKIP("VK_EXT_memory_budget missing on this device");
   CHECK(before->total > 0);
   CHECK(before->used <= before->total);
   // One more tensor does not lower what is taken.
@@ -411,7 +411,7 @@ TEST_CASE("Lanes: the dependencies from one lane to another are deduced from the
     backend->use_lane(Lane::Measure);
     require_ok(ops.resample(next.in->tensor(), k::Filter::Area, half->tensor()));
     backend->use_lane(Lane::Upscale);
-    INFO("tour " << round);
+    INFO("round " << round);
     // The read saw the first lane's write, and not the third's.
     CHECK(max_abs_diff(download(*backend, *quarter, 10, 6), now.quarter) <= k::tolerance::kRgbF16);
     CHECK(max_abs_diff(download(*backend, *half, 20, 12), next.half) <= k::tolerance::kRgbF16);

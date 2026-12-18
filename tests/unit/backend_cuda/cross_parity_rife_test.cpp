@@ -124,7 +124,7 @@ void rife_parity(const std::string& file, const std::string& network, bool motio
   const std::vector<kernels::RgbImage> cuda = rife_side(Side::Cuda, onnx, motion);
   REQUIRE(cuda.size() == reference.size());
   for (std::size_t i = 0; i < kInstants.size(); ++i)
-    judge(std::format("{}.{}.t{:.2f}", network, motion ? "mouvement" : "image", kInstants[i]), reference[i],
+    judge(std::format("{}.{}.t{:.2f}", network, motion ? "motion" : "frame", kInstants[i]), reference[i],
           cuda[i]);
 }
 
@@ -183,7 +183,7 @@ void drba_parity(bool motion) {
   const std::vector<kernels::RgbImage> cuda = drba_side(Side::Cuda, onnx, motion);
   REQUIRE(cuda.size() == reference.size());
   for (std::size_t i = 0; i < kInstants.size(); ++i)
-    judge(std::format("distil_drba.{}.t{:.2f}", motion ? "mouvement" : "image", kInstants[i]), reference[i],
+    judge(std::format("distil_drba.{}.t{:.2f}", motion ? "motion" : "frame", kInstants[i]), reference[i],
           cuda[i]);
 }
 

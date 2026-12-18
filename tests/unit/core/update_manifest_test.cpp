@@ -21,7 +21,7 @@ size = 123456
 
 }  // namespace
 
-TEST_CASE("manifeste : lecture", "[update]") {
+TEST_CASE("manifest: reading", "[update]") {
   const auto manifest = parse_update_manifest(kManifest);
   REQUIRE(manifest);
   CHECK(manifest->version == "0.5.0");
@@ -29,7 +29,7 @@ TEST_CASE("manifeste : lecture", "[update]") {
   CHECK(manifest->revoked_keys.empty());
 }
 
-TEST_CASE("manifeste : les sections d'archive, le canal et la date n'empêchent pas la notification (B26-07)",
+TEST_CASE("manifest: the archive sections, the channel and the date do not prevent the notification (B26-07)",
           "[update]") {
   const auto with = [](std::string_view from, std::string_view to) {
     std::string text = kManifest;
@@ -47,7 +47,7 @@ TEST_CASE("manifeste : les sections d'archive, le canal et la date n'empêchent 
   CHECK(parse_update_manifest(std::string(kManifest) + "[macos-arm64]\nurl = 3\n"));
 }
 
-TEST_CASE("manifeste : les clés révoquées se lisent en minuscules", "[update]") {
+TEST_CASE("manifest: the revoked keys read in lowercase", "[update]") {
   const std::string key(64, 'A');
   const auto manifest =
       parse_update_manifest(std::string(kManifest).insert(0, "revoked_keys = [\"" + key + "\"]\n"));
@@ -56,7 +56,7 @@ TEST_CASE("manifeste : les clés révoquées se lisent en minuscules", "[update]
   CHECK_FALSE(parse_update_manifest("revoked_keys = [\"ab\"]\n" + std::string(kManifest)));
 }
 
-TEST_CASE("manifeste : refus nets", "[update]") {
+TEST_CASE("manifest: clean refusals", "[update]") {
   const auto with = [](std::string_view from, std::string_view to) {
     std::string text = kManifest;
     text.replace(text.find(from), from.size(), to);
@@ -70,7 +70,7 @@ TEST_CASE("manifeste : refus nets", "[update]") {
   CHECK_FALSE(parse_update_manifest(with("2027-02-27", "2027-02-30")));
 }
 
-TEST_CASE("manifeste : refusé après son expiration", "[update]") {
+TEST_CASE("manifest: refused after its expiry", "[update]") {
   using namespace std::chrono;
   const auto manifest = parse_update_manifest(kManifest);
   REQUIRE(manifest);
@@ -78,7 +78,7 @@ TEST_CASE("manifeste : refusé après son expiration", "[update]") {
   CHECK(manifest_expired(*manifest, sys_days{2027y / February / 28}));
 }
 
-TEST_CASE("versions : ordre, préversions avant la finale", "[update]") {
+TEST_CASE("versions: order, pre-releases before the final", "[update]") {
   CHECK(compare_versions("0.5.0", "0.4.9") == 1);
   CHECK(compare_versions("0.5.0", "0.5.0") == 0);
   CHECK(compare_versions("0.5.0-preview.2", "0.5.0") == -1);

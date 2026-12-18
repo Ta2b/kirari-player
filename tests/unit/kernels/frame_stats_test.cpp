@@ -34,7 +34,7 @@ void paint(RgbImage& image, int x0, int y0, int x1, int y1, Rgb color) {
 
 }  // namespace
 
-TEST_CASE("Analyse : gris uniforme SDR, en gamma et en lumière linéaire", "[kernels][frame_stats]") {
+TEST_CASE("Analysis: uniform SDR gray, in gamma and in linear light", "[kernels][frame_stats]") {
   const RgbImage gray(256, 144, 0.5F);
   const FrameStats s = measure(gray);
   const float nits = std::pow(0.5F, 2.4F) * fs::kSdrWhiteNits;
@@ -54,7 +54,7 @@ TEST_CASE("Analyse : gris uniforme SDR, en gamma et en lumière linéaire", "[ke
   CHECK(s.right == 1.0F);
 }
 
-TEST_CASE("Analyse : bandes noires écartées, peau et haute lumière isolée", "[kernels][frame_stats]") {
+TEST_CASE("Analysis: black bars set aside, skin and isolated highlight", "[kernels][frame_stats]") {
   RgbImage image(256, 144, 0.0F);
   paint(image, 0, 18, 256, 126, {.r = 0.3F, .g = 0.3F, .b = 0.3F});  // bars of 18 rows at the top and bottom
   paint(image, 0, 18, 128, 72, {.r = 0.9F, .g = 0.7F, .b = 0.55F});  // a light skin tone
@@ -69,7 +69,7 @@ TEST_CASE("Analyse : bandes noires écartées, peau et haute lumière isolée", 
   CHECK(s.maxrgb_nits.back() >= s.maxrgb_nits[2]);
 }
 
-TEST_CASE("Analyse : sources PQ et HLG mesurées en cd/m²", "[kernels][frame_stats]") {
+TEST_CASE("Analysis: PQ and HLG sources measured in cd/m²", "[kernels][frame_stats]") {
   const RgbImage pq(64, 36, ref::pq_inverse_eotf(1000.0F));
   const FrameStats p = measure(pq, FrameTransfer::Pq);
   CHECK_THAT(p.apl_nits, WithinRel(1000.0F, 1e-3F));
@@ -86,6 +86,6 @@ TEST_CASE("Analyse : sources PQ et HLG mesurées en cd/m²", "[kernels][frame_st
              WithinAbs(ref::pq_inverse_eotf(100.0F), 1e-4));
 }
 
-TEST_CASE("Analyse : image trop petite refusée", "[kernels][frame_stats]") {
+TEST_CASE("Analysis: frame too small refused", "[kernels][frame_stats]") {
   CHECK_FALSE(ref::frame_counts(RgbImage(1, 8), FrameTransfer::Sdr));
 }

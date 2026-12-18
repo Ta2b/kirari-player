@@ -18,7 +18,7 @@ SourceStamp src(std::uint32_t id, std::int64_t pts) {
 }
 }  // namespace
 
-TEST_CASE("B12-04 : sur écran fixe, une source juste avant un vsync est montrée telle quelle",
+TEST_CASE("B12-04: on a fixed display, a source just before a vsync is shown as is",
           "[core][cadence_bounds]") {
   // 60 Hz, vsyncs at 0, 16,667, 33,334, 50,001… Right source at 48,001: 2 ms before the vsync at 50,001.
   constexpr std::int64_t kVsync = 16'667;
@@ -33,18 +33,18 @@ TEST_CASE("B12-04 : sur écran fixe, une source juste avant un vsync est montré
   CHECK(source_shown);
   // The next pair does not recompute source 2 at almost zero t.
   const OutputInstant first = b.instants().front();
-  INFO("premier instant de la paire suivante : " << first.t.num << "/" << first.t.den);
+  INFO("first instant of the next pair: " << first.t.num << "/" << first.t.den);
   CHECK((first.is_source() || first.t.value() > 0.25));
 }
 
-TEST_CASE("B12-05 : la cadence affichée du Rapide ne sous-compte pas la tranche en cours",
+TEST_CASE("B12-05: the displayed cadence of Fast does not undercount the current slice",
           "[core][cadence_bounds]") {
   FreeRate rate;
   rate.reset(0);
   for (std::int64_t t = 0; t <= 10'000'000; t += 10'000) rate.produced(1, t);  // 100 i/s pendant 10 s
   for (const std::int64_t at : {10'010'001LL, 10'125'000LL, 10'249'999LL}) {
     const FreeInfo info = rate.info(at);
-    INFO("à " << at << " µs : " << info.fps << " i/s");
+    INFO("at " << at << " µs: " << info.fps << " i/s");
     CHECK(info.fps > 95.0);
     CHECK(info.fps < 105.0);
   }

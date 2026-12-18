@@ -62,7 +62,7 @@ float gain_at(const FlashDim& dim, int x, int y) {
 
 }  // namespace
 
-TEST_CASE("atténuation : toute l'image baisse du même gain, plafonnée au-dessus du bas de la séquence",
+TEST_CASE("attenuation: the whole frame drops by the same gain, capped above the bottom of the sequence",
           "[flash_dimmer]") {
   // 3 s of flashes in the middle of 8 s.
   const auto dims = run(192, 72, 144, kirari::media::kDimDelayUs);
@@ -83,7 +83,8 @@ TEST_CASE("atténuation : toute l'image baisse du même gain, plafonnée au-dess
   CHECK(dims.rbegin()->first <= 144 * kFrameUs + kirari::media::kFlashHoldUs + kirari::media::kDimReleaseUs);
 }
 
-TEST_CASE("atténuation : la pré-analyse part avant le premier flash, l'ingestion après", "[flash_dimmer]") {
+TEST_CASE("attenuation: the pre-analysis starts before the first flash, the ingestion after",
+          "[flash_dimmer]") {
   // With the pre-analysis lookahead, the sequence's first bright image is already dimmed.
   const auto ahead = run(192, 72, 144, kirari::media::kDimDelayUs);
   REQUIRE(ahead.contains(72 * kFrameUs));
@@ -95,7 +96,7 @@ TEST_CASE("atténuation : la pré-analyse part avant le premier flash, l'ingesti
   CHECK(live.begin()->first > 72 * kFrameUs);
 }
 
-TEST_CASE("atténuation : une séquence longue est atténuée dès son début (BT.1702, IRIS)", "[flash_dimmer]") {
+TEST_CASE("attenuation: a long sequence is attenuated from its start (BT.1702, IRIS)", "[flash_dimmer]") {
   // 2.5 flashes per second (5 transitions) for 7 s: under the three-flash rule, dangerous by its duration. It
   // is only recognized after four seconds; the pre-analysis waits until then before returning its images, and
   // the first bright image is already dimmed.
@@ -104,7 +105,7 @@ TEST_CASE("atténuation : une séquence longue est atténuée dès son début (B
   CHECK(gain_at(dims.at(24 * kFrameUs), 0, 0) < 0.6F);
 }
 
-TEST_CASE("atténuation : deux rafales proches, un seul gain, sans remontée au milieu", "[flash_dimmer]") {
+TEST_CASE("attenuation: two close bursts, a single gain, without rising in between", "[flash_dimmer]") {
   // Two 2 s bursts at 6 flashes per second, separated by 1.5 s of bright background: a single sequence. The
   // background of the pause stays under the ceiling set by the first burst, and the gain never comes back up.
   FlashGuard guard;
@@ -136,7 +137,7 @@ TEST_CASE("atténuation : deux rafales proches, un seul gain, sans remontée au 
   }
 }
 
-TEST_CASE("atténuation : la scène entière, de la coupe d'avant à celle d'après", "[flash_dimmer]") {
+TEST_CASE("attenuation: the whole scene, from the cut before to the cut after", "[flash_dimmer]") {
   // Flashes from image 72 to 144; cuts at images 60 (0.5 s before) and 200 (2.3 s after the end of the
   // sequence): the whole shot is dimmed, without a ramp, and nothing around it.
   const auto dims = run(260, 72, 144, kirari::media::kDimDelayUs, 12.0, {60, 200});
@@ -148,12 +149,12 @@ TEST_CASE("atténuation : la scène entière, de la coupe d'avant à celle d'apr
   }
 }
 
-TEST_CASE("atténuation : rien sans séquence dangereuse", "[flash_dimmer]") {
+TEST_CASE("attenuation: nothing without a dangerous sequence", "[flash_dimmer]") {
   // A single flash (an explosion): the sequence is not dangerous, the image does not change.
   CHECK(run(192, 72, 76, kirari::media::kDimDelayUs).empty());
 }
 
-TEST_CASE("atténuation : une image intermédiaire prend le plus bas de ses deux sources", "[flash_dimmer]") {
+TEST_CASE("attenuation: an intermediate frame takes the lowest of its two sources", "[flash_dimmer]") {
   using kirari::media::dim_in;
   const std::vector<FlashDim> dims{{.pts_us = 0, .w = 2, .h = 1, .gains = {0.5F, 1.0F}},
                                    {.pts_us = 41'708, .w = 2, .h = 1, .gains = {0.8F, 0.2F}},
@@ -169,7 +170,7 @@ TEST_CASE("atténuation : une image intermédiaire prend le plus bas de ses deux
   CHECK_FALSE(dim_in(dims, 600'000));
 }
 
-TEST_CASE("atténuation : les cases se mesurent en lumière, pas en code", "[flash_dimmer]") {
+TEST_CASE("attenuation: the cells are measured in light, not in code", "[flash_dimmer]") {
   namespace fs = kirari::kernels::frame_stats;
   constexpr std::size_t kPoints = static_cast<std::size_t>(fs::kGridW) * fs::kGridH;
   // Cell (0, 0) half white, half black; the rest gray at mid-code.

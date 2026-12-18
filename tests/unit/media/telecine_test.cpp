@@ -63,14 +63,14 @@ void telecined(TelecineMeter& meter, int cycles, int bits, int noise = 0) {
 
 }  // namespace
 
-TEST_CASE("TelecineMeter : un 2:3 est reconnu", "[media][telecine]") {
+TEST_CASE("TelecineMeter: a 2:3 is recognized", "[media][telecine]") {
   TelecineMeter meter;
   telecined(meter, 20, 8);
   CHECK(meter.verdict() == TelecineMeter::Verdict::Telecine);
   CHECK(meter.repeats() >= meter.moving() / 3);
 }
 
-TEST_CASE("TelecineMeter : un 2:3 sur 10 bits aussi", "[media][telecine]") {
+TEST_CASE("TelecineMeter: a 10-bit 2:3 too", "[media][telecine]") {
   TelecineMeter meter;
   telecined(meter, 20, 10);
   CHECK(meter.verdict() == TelecineMeter::Verdict::Telecine);
@@ -78,7 +78,7 @@ TEST_CASE("TelecineMeter : un 2:3 sur 10 bits aussi", "[media][telecine]") {
 
 // After a real MPEG-2 encoder, a repeated field differs by 1 to 6 levels from its copy: the earlier absolute
 // threshold (0.6) gave Native, and IVTC was off.
-TEST_CASE("TelecineMeter : un 2:3 bruité comme après MPEG-2 est reconnu", "[media][telecine]") {
+TEST_CASE("TelecineMeter: a 2:3 noisy as after MPEG-2 is recognized", "[media][telecine]") {
   for (const int noise : {2, 4, 6}) {
     CAPTURE(noise);
     TelecineMeter meter;
@@ -87,7 +87,7 @@ TEST_CASE("TelecineMeter : un 2:3 bruité comme après MPEG-2 est reconnu", "[me
   }
 }
 
-TEST_CASE("TelecineMeter : un vrai 30i bruité reste natif", "[media][telecine]") {
+TEST_CASE("TelecineMeter: a noisy true 30i stays native", "[media][telecine]") {
   TelecineMeter meter;
   for (int frame = 0; frame < 100; ++frame)
     push(meter, interlaced(2 * frame, 2 * frame + 1, 8, 4, frame + 1));
@@ -95,20 +95,20 @@ TEST_CASE("TelecineMeter : un vrai 30i bruité reste natif", "[media][telecine]"
 }
 
 // Real 30i, two fields from two instants, which both move from one image to the next.
-TEST_CASE("TelecineMeter : un vrai 30i n'est pas du télécinéma", "[media][telecine]") {
+TEST_CASE("TelecineMeter: a true 30i is not telecine", "[media][telecine]") {
   TelecineMeter meter;
   for (int frame = 0; frame < 100; ++frame) push(meter, interlaced(2 * frame, 2 * frame + 1, 8));
   CHECK(meter.verdict() == TelecineMeter::Verdict::Native);
   CHECK(meter.repeats() == 0);
 }
 
-TEST_CASE("TelecineMeter : une image fixe ne conclut pas", "[media][telecine]") {
+TEST_CASE("TelecineMeter: a still frame does not conclude", "[media][telecine]") {
   TelecineMeter meter;
   for (int frame = 0; frame < 100; ++frame) push(meter, interlaced(0, 0, 8));
   CHECK(meter.verdict() == TelecineMeter::Verdict::Unknown);
 }
 
-TEST_CASE("TelecineMeter : trop peu d'images ne concluent pas", "[media][telecine]") {
+TEST_CASE("TelecineMeter: too few frames do not conclude", "[media][telecine]") {
   TelecineMeter meter;
   telecined(meter, 3, 8);
   CHECK(meter.verdict() == TelecineMeter::Verdict::Unknown);
@@ -116,7 +116,7 @@ TEST_CASE("TelecineMeter : trop peu d'images ne concluent pas", "[media][telecin
 
 // The measurement on a file: too short to conclude, it changes nothing, and reading starts again from the
 // beginning.
-TEST_CASE("measure_telecine : un clip court ne conclut pas et rend le demuxer au début",
+TEST_CASE("measure_telecine: a short clip does not conclude and returns the demuxer to the start",
           "[media][telecine]") {
   auto opened =
       kirari::media::Demuxer::open(kirari::media::test::require_clip(kirari::media::test::seek_clip()));
@@ -132,7 +132,7 @@ TEST_CASE("measure_telecine : un clip court ne conclut pas et rend le demuxer au
 // The measurement opens its decoder under the allowlist, like VideoDecoder::open. An interlaced track with a
 // codec outside the list (rawvideo) does not open it: nothing is read or removed from the demuxer, whose
 // audio remains.
-TEST_CASE("measure_interlace : un décodeur hors de la liste blanche ne s'ouvre pas", "[media][telecine]") {
+TEST_CASE("measure_interlace: a decoder outside the allow list does not open", "[media][telecine]") {
   const kirari::media::test::ClipSpec spec{.name = "rawvideo-entrelace.mkv",
                                            .field_order = AV_FIELD_TT,
                                            .audio = {{.language = "jpn", .is_default = true}},
@@ -157,7 +157,7 @@ TEST_CASE("measure_interlace : un décodeur hors de la liste blanche ne s'ouvre 
   CHECK(audio);
 }
 
-TEST_CASE("Demuxer : set_inverse_telecine corrige la cadence supposée", "[media][telecine]") {
+TEST_CASE("Demuxer: set_inverse_telecine corrects the assumed frame rate", "[media][telecine]") {
   auto opened =
       kirari::media::Demuxer::open(kirari::media::test::require_clip(kirari::media::test::seek_clip()));
   REQUIRE(opened.has_value());

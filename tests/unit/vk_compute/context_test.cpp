@@ -72,7 +72,7 @@ struct OwnDevice {
 // Vulkan 1.2 instance, first device, first compute family, timeline enabled.
 std::unique_ptr<OwnDevice> own_device() {
   auto library = VulkanLibrary::open_system();
-  if (!library) SKIP("aucun Vulkan : " << describe(library.error()));
+  if (!library) SKIP("no Vulkan: " << describe(library.error()));
   auto own = std::make_unique<OwnDevice>(std::move(*library));
   own->global = require_value(load_global(own->library.get_instance_proc_addr()));
   const VkApplicationInfo app{.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = own->api};
@@ -81,7 +81,7 @@ std::unique_ptr<OwnDevice> own_device() {
   own->instance_fn = require_value(load_instance(own->library.get_instance_proc_addr(), own->instance));
   std::uint32_t count = 1;
   const VkResult listed = own->instance_fn.vkEnumeratePhysicalDevices(own->instance, &count, &own->physical);
-  if (count == 0 || own->physical == VK_NULL_HANDLE) SKIP("aucun appareil Vulkan");
+  if (count == 0 || own->physical == VK_NULL_HANDLE) SKIP("no Vulkan device");
   REQUIRE((listed == VK_SUCCESS || listed == VK_INCOMPLETE));
   std::uint32_t families = 0;
   own->instance_fn.vkGetPhysicalDeviceQueueFamilyProperties(own->physical, &families, nullptr);
@@ -179,7 +179,7 @@ TEST_CASE("context: the validation layer names an error in the callback", "[vk_c
                          }});
   if (!validated) {
     require_refusal(validated, RefusalCode::FeatureUnavailable);
-    SKIP("couche de validation absente : " << describe(validated.error()));
+    SKIP("validation layer missing: " << describe(validated.error()));
   }
   VkContext& ctx = **validated;
   const VkBufferCreateInfo info{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,

@@ -29,7 +29,7 @@ ref::SplatMotion uniform(int w, int h, float fx, float fy, float z) {
 
 }  // namespace
 
-TEST_CASE("Sans mouvement, le splat rend la source", "[kernels][gmfss]") {
+TEST_CASE("Without motion, the splat renders the source", "[kernels][gmfss]") {
   const std::vector<PlaneF> source{ramp(6, 4, 0.0F), ramp(6, 4, 0.5F)};
   for (const float s : {0.0F, 0.5F, 1.0F}) {
     auto out = ref::soft_splat(source, uniform(6, 4, 0.0F, 0.0F, 3.0F), s);
@@ -42,7 +42,7 @@ TEST_CASE("Sans mouvement, le splat rend la source", "[kernels][gmfss]") {
   }
 }
 
-TEST_CASE("Un flot entier déplace la source, l'instant le met à l'échelle", "[kernels][gmfss]") {
+TEST_CASE("A whole flow moves the source, the instant scales it", "[kernels][gmfss]") {
   const std::vector<PlaneF> source{ramp(8, 3, 1.0F)};
   // Flow of 4 pixels to the right, at s = 1/2: 2 pixels.
   auto out = ref::soft_splat(source, uniform(8, 3, 4.0F, 0.0F, 0.0F), 0.5F);
@@ -55,7 +55,7 @@ TEST_CASE("Un flot entier déplace la source, l'instant le met à l'échelle", "
   }
 }
 
-TEST_CASE("Deux sources sur un pixel se mêlent par le softmax de leur métrique", "[kernels][gmfss]") {
+TEST_CASE("Two sources on one pixel mix by the softmax of their metric", "[kernels][gmfss]") {
   // Pixel 0 (value 2) stays; pixel 1 (value 6) moves back one pixel: both land on 0.
   PlaneF value(2, 1);
   value.at(0, 0) = 2.0F;
@@ -72,7 +72,7 @@ TEST_CASE("Deux sources sur un pixel se mêlent par le softmax de leur métrique
   CHECK_THAT((*out)[0].at(1, 0), WithinAbs(0.0, 1e-6));
 }
 
-TEST_CASE("Le niveau 1 en deux sources (image, caractéristiques) rend le splat de leur concaténation",
+TEST_CASE("Level 1 in two sources (frame, features) renders the splat of their concatenation",
           "[kernels][gmfss]") {
   // Version 2 export: the pair outputs the image (3 planes) and the features separately; each plane is
   // normalized by the weight of its own pixel, so two splats of the same motion in the slices of warped{k}_1
@@ -99,7 +99,7 @@ TEST_CASE("Le niveau 1 en deux sources (image, caractéristiques) rend le splat 
   }
 }
 
-TEST_CASE("Un demi-pixel partage la source entre deux voisins", "[kernels][gmfss]") {
+TEST_CASE("Half a pixel shares the source between two neighbours", "[kernels][gmfss]") {
   PlaneF value(4, 1, 0.0F);
   value.at(1, 0) = 8.0F;
   ref::SplatMotion motion = uniform(4, 1, 0.0F, 0.0F, 0.0F);
@@ -112,7 +112,7 @@ TEST_CASE("Un demi-pixel partage la source entre deux voisins", "[kernels][gmfss
   CHECK_THAT((*out)[0].at(2, 0), WithinAbs(4.0 / 1.5, 1e-5));
 }
 
-TEST_CASE("Un flot non fini n'apporte rien", "[kernels][gmfss]") {
+TEST_CASE("A non-finite flow brings nothing", "[kernels][gmfss]") {
   const std::vector<PlaneF> source{PlaneF(3, 1, 5.0F)};
   ref::SplatMotion motion = uniform(3, 1, 0.0F, 0.0F, 0.0F);
   motion.planes[0].at(1, 0) = std::numeric_limits<float>::quiet_NaN();
@@ -122,7 +122,7 @@ TEST_CASE("Un flot non fini n'apporte rien", "[kernels][gmfss]") {
   CHECK((*out)[0].at(1, 0) == 0.0F);
 }
 
-TEST_CASE("Le splat refuse ce qui sort du contrat", "[kernels][gmfss]") {
+TEST_CASE("The splat refuses what is outside the contract", "[kernels][gmfss]") {
   const std::vector<PlaneF> source{PlaneF(4, 4)};
   CHECK(ref::soft_splat({}, uniform(4, 4, 0, 0, 0), 0.5F).error().code == ErrorCode::SizeMismatch);
   CHECK(ref::soft_splat(source, uniform(4, 3, 0, 0, 0), 0.5F).error().code == ErrorCode::SizeMismatch);

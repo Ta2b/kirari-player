@@ -27,7 +27,7 @@ struct Driver {
 
 }  // namespace
 
-TEST_CASE("retour de présentation : 600 images, chacune revient avec son vblank", "[core][present]") {
+TEST_CASE("presentation feedback: 600 frames, each comes back with its vblank", "[core][present]") {
   const double period = 1e6 / 164.78;
   std::mt19937 rng(11);
   std::uniform_real_distribution<double> jitter(-300.0, 300.0);
@@ -62,7 +62,7 @@ TEST_CASE("retour de présentation : 600 images, chacune revient avec son vblank
   CHECK(clock.hz() == Approx(164.78).margin(0.01));
 }
 
-TEST_CASE("retour de présentation : file pleine forcée, les demandes reprennent", "[core][present]") {
+TEST_CASE("presentation feedback: forced full queue, the requests resume", "[core][present]") {
   PresentLedger ledger;
   Driver driver{.queue = 1};
   std::uint64_t timed = 0;
@@ -89,7 +89,7 @@ TEST_CASE("retour de présentation : file pleine forcée, les demandes reprennen
   CHECK(ledger.lost() == 0);
 }
 
-TEST_CASE("retour de présentation : une nouvelle swapchain perd ce qui était en vol", "[core][present]") {
+TEST_CASE("presentation feedback: a new swapchain loses what was in flight", "[core][present]") {
   PresentLedger ledger;
   (void)ledger.issue(10, 0);
   (void)ledger.issue(20, 0);
@@ -101,7 +101,7 @@ TEST_CASE("retour de présentation : une nouvelle swapchain perd ce qui était e
   CHECK(ledger.untimed() == 1);
 }
 
-TEST_CASE("retour de présentation : domaine de temps recalé sur l'hôte", "[core][present]") {
+TEST_CASE("presentation feedback: time domain realigned on the host", "[core][present]") {
   TimeDomainMap map;
   CHECK(map.due(0));
   map.calibrate(5'000'000'000ULL, 7'000'000'000ULL, 7'000'000);

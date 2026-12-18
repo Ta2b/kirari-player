@@ -18,7 +18,7 @@ constexpr std::array<std::uint32_t, 8> kInitial = {0x6a09e667, 0xbb67ae85, 0x3c6
 
 }  // namespace
 
-TEST_CASE("SHA-256 : le chemin portable donne le vecteur « abc » de FIPS 180-2", "[sha256]") {
+TEST_CASE("SHA-256: the portable path gives the FIPS 180-2 \"abc\" vector", "[sha256]") {
   // "abc" padded to one block: 0x80 then the length in bits (24) over 8 bytes.
   std::array<std::uint8_t, 64> block{};
   block[0] = 'a';
@@ -33,7 +33,7 @@ TEST_CASE("SHA-256 : le chemin portable donne le vecteur « abc » de FIPS 180-2
   CHECK(state == expected);
 }
 
-TEST_CASE("SHA-256 : le chemin du processeur et le chemin portable s'accordent", "[sha256]") {
+TEST_CASE("SHA-256: the CPU path and the portable path agree", "[sha256]") {
   std::mt19937_64 random(20261112);
   for (const std::size_t blocks : {1U, 2U, 3U, 17U, 1000U}) {
     std::vector<std::uint8_t> data(blocks * 64);

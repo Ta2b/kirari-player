@@ -39,7 +39,7 @@ RefusalCode refusal_of(const ProtoWriter& tensor) {
 
 }  // namespace
 
-TEST_CASE("onnx : ModelProto complet relu champ par champ", "[lower][onnx]") {
+TEST_CASE("onnx: complete ModelProto read back field by field", "[lower][onnx]") {
   ModelBuilder m(13);
   m.input("img", {1, 3, -1, -1})
       .weight("w", {2, 3, 1, 1}, {1, 2, 3, 4, 5, 6})
@@ -86,7 +86,7 @@ TEST_CASE("onnx : ModelProto complet relu champ par champ", "[lower][onnx]") {
   CHECK(g.initializers[0].floats == std::vector<float>{1, 2, 3, 4, 5, 6});
 }
 
-TEST_CASE("onnx : entiers d'attribut empaquetés ou un par un, même lecture", "[lower][onnx]") {
+TEST_CASE("onnx: attribute integers packed or one by one, same read", "[lower][onnx]") {
   // torch.onnx writes attribute ints one varint per integer: that is the form of the shipped models.
   ModelBuilder m(13);
   m.input("img", {1, 3, 8, 8})
@@ -106,7 +106,7 @@ TEST_CASE("onnx : entiers d'attribut empaquetés ou un par un, même lecture", "
   CHECK(attrs[2].ints == std::vector<std::int64_t>{3, 3});
 }
 
-TEST_CASE("onnx : FLOAT en float_data, élément par élément ou empaqueté", "[lower][onnx]") {
+TEST_CASE("onnx: FLOAT in float_data, element by element or packed", "[lower][onnx]") {
   ProtoWriter t = test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{3});
   t.f32(4, 1.0F).packed_floats(4, std::vector<float>{2.0F, -0.5F});
   auto read = read_initializer(t);
@@ -114,7 +114,7 @@ TEST_CASE("onnx : FLOAT en float_data, élément par élément ou empaqueté", "
   CHECK(read->floats == std::vector<float>{1.0F, 2.0F, -0.5F});
 }
 
-TEST_CASE("onnx : FLOAT16 brut et en int32_data, conversion exacte", "[lower][onnx]") {
+TEST_CASE("onnx: raw FLOAT16 and in int32_data, exact conversion", "[lower][onnx]") {
   const std::vector<float> values{1.0F, -2.5F, 65504.0F, 6.103515625e-05F};
   auto raw = read_initializer(test::tensor_f16("w", {4}, values));
   REQUIRE(raw);
@@ -132,7 +132,7 @@ TEST_CASE("onnx : FLOAT16 brut et en int32_data, conversion exacte", "[lower][on
   CHECK(refusal_of(wide) == RefusalCode::OnnxMalformed);
 }
 
-TEST_CASE("onnx : INT64 et INT32 bruts ou typés", "[lower][onnx]") {
+TEST_CASE("onnx: raw or typed INT64 and INT32", "[lower][onnx]") {
   std::string raw64;
   ProtoWriter::append_le(raw64, static_cast<std::uint64_t>(-3), 8);
   ProtoWriter::append_le(raw64, 1ULL << 40U, 8);
@@ -168,7 +168,7 @@ TEST_CASE("onnx : INT64 et INT32 bruts ou typés", "[lower][onnx]") {
   }
 }
 
-TEST_CASE("onnx : une liste d'entiers typés démesurée est refusée avant d'être lue", "[lower][onnx]") {
+TEST_CASE("onnx: an oversized list of typed integers is refused before being read", "[lower][onnx]") {
   // 2^24 + 1 one-byte integers. Read, they would cost eight times the field's size.
   const std::vector<std::int64_t> zeros((std::size_t{1} << 24U) + 1, 0);
   auto refused = read_initializer(
@@ -181,7 +181,7 @@ TEST_CASE("onnx : une liste d'entiers typés démesurée est refusée avant d'ê
   CHECK(read_initializer(test::tensor_i64("w", {1024}, std::span<const std::int64_t>(fits))));
 }
 
-TEST_CASE("onnx : poids externes refusés avec leur propre refus", "[lower][onnx]") {
+TEST_CASE("onnx: external weights refused with their own refusal", "[lower][onnx]") {
   ProtoWriter external = test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{1});
   external.message(13, ProtoWriter{}.bytes(1, "location").bytes(2, "poids.bin")).varint(14, 1);
   auto read = read_initializer(external);
@@ -194,7 +194,7 @@ TEST_CASE("onnx : poids externes refusés avec leur propre refus", "[lower][onnx
   CHECK(refusal_of(location_only) == RefusalCode::OnnxExternalData);
 }
 
-TEST_CASE("onnx : données incohérentes avec la forme refusées", "[lower][onnx]") {
+TEST_CASE("onnx: data inconsistent with the shape refused", "[lower][onnx]") {
   // Too few raw bytes.
   CHECK(refusal_of(test::tensor_header("w", onnx::kFloat, std::vector<std::int64_t>{2}).bytes(9, "abcd")) ==
         RefusalCode::OnnxMalformed);
@@ -220,7 +220,7 @@ TEST_CASE("onnx : données incohérentes avec la forme refusées", "[lower][onnx
         RefusalCode::OnnxMalformed);
 }
 
-TEST_CASE("onnx : types et constructions hors du sous-ensemble refusés", "[lower][onnx]") {
+TEST_CASE("onnx: types and constructs outside the subset refused", "[lower][onnx]") {
   constexpr std::int32_t kDouble = 11;
   CHECK(refusal_of(test::tensor_header("w", kDouble, std::vector<std::int64_t>{1}).bytes(9, "12345678")) ==
         RefusalCode::OnnxUnsupported);
@@ -247,7 +247,7 @@ TEST_CASE("onnx : types et constructions hors du sous-ensemble refusés", "[lowe
   CHECK(onnx::read_onnx(function_ref.bytes()).error().code == RefusalCode::OnnxUnsupported);
 }
 
-TEST_CASE("onnx : ModelProto sans graphe ou avec deux graphes refusé", "[lower][onnx]") {
+TEST_CASE("onnx: ModelProto without a graph or with two graphs refused", "[lower][onnx]") {
   ProtoWriter none;
   none.varint(1, 8).message(8, ProtoWriter{}.varint(2, 17));
   CHECK(onnx::read_onnx(none.data()).error().code == RefusalCode::OnnxMalformed);
@@ -261,7 +261,7 @@ TEST_CASE("onnx : ModelProto sans graphe ou avec deux graphes refusé", "[lower]
   CHECK(onnx::read_onnx({}).error().code == RefusalCode::OnnxMalformed);
 }
 
-TEST_CASE("onnx : champs inconnus ignorés, types filaires vérifiés", "[lower][onnx]") {
+TEST_CASE("onnx: unknown fields ignored, wire types checked", "[lower][onnx]") {
   ModelBuilder m;
   m.input("x", {2}).node("Relu", {"x"}, {"y"}).output("y");
   m.graph().varint(9999, 5).fixed64(13, 7).bytes(10, "documentation");
@@ -300,7 +300,7 @@ TEST_CASE("onnx: a dimension without a value or a name is unknown", "[lower][onn
   CHECK(read->graph.inputs[0].symbols == std::vector<std::string>{"", "?"});
 }
 
-TEST_CASE("onnx : nœuds, initialiseurs, entrées et dimensions sont plafonnés", "[lower][onnx]") {
+TEST_CASE("onnx: nodes, initializers, inputs and dimensions are capped", "[lower][onnx]") {
   // An empty two-byte node costs more than two hundred in memory.
   {
     std::string empty_nodes;

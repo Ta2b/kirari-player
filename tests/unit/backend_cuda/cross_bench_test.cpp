@@ -195,7 +195,7 @@ Times tfix_times(Side side, const fs::path& onnx, bool half) {
 }
 
 void print(const std::string& network, Side side, const Times& t, const char* second) {
-  std::cout << std::format("== {} {} : {:.3f} ms par passe, {:.3f} ms {} ==\n", network, side_name(side),
+  std::cout << std::format("== {} {}: {:.3f} ms per pass, {:.3f} ms {} ==\n", network, side_name(side),
                            t.full, t.times_only, second);
 }
 
@@ -206,22 +206,22 @@ TEST_CASE("Cross bench: RIFE, DistilDRBA and TemporalFix, Vulkan against CUDA at
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   const fs::path models(KIRARI_RIFE_MODEL_DIR);
   for (const Side side : {Side::Vulkan, Side::Cuda}) {
-    for (const auto& [lane, where] : {std::pair{gpu::Lane::Upscale, "voie principale"},
-                                      std::pair{gpu::Lane::Interpolate, "voie de l'interpolation"}}) {
+    for (const auto& [lane, where] : {std::pair{gpu::Lane::Upscale, "main lane"},
+                                      std::pair{gpu::Lane::Interpolate, "interpolation lane"}}) {
       for (const auto& [file, name] :
            {std::pair{"rife_v4.25.onnx", "RIFE 4.25"}, std::pair{"rife_v4.22_lite.onnx", "RIFE 4.22 lite"}}) {
         if (fs::is_regular_file(models / file))
           print(std::format("{}, {}", name, where), side, rife_times(side, models / file, lane),
-                "à instant seul");
+                "at a single instant");
       }
       if (const fs::path drba = models / "distil_drba_v2_lite.onnx"; fs::is_regular_file(drba))
         print(std::format("DistilDRBA v2 lite, {}", where), side, drba_times(side, drba, lane),
-              "à instant seul");
+              "at a single instant");
     }
     if (const fs::path tfix = fs::path(KIRARI_TFIX_MODEL_DIR) / "temporalfix_s2_v1_op18_fp16.onnx";
         fs::is_regular_file(tfix)) {
-      print("TemporalFix normal, demi-taille, fenêtre", side, tfix_times(side, tfix, true), "l'encodeur");
-      print("TemporalFix normal, entier, fenêtre", side, tfix_times(side, tfix, false), "l'encodeur");
+      print("TemporalFix normal, half size, window", side, tfix_times(side, tfix, true), "for the encoder");
+      print("TemporalFix normal, full size, window", side, tfix_times(side, tfix, false), "for the encoder");
     }
   }
 }

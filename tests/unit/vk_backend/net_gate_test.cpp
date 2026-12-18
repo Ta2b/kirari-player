@@ -129,7 +129,7 @@ TEST_CASE("End-to-end gate: the float twin and the fidelity of the reference ker
   const auto fidelity = require_value(
       vk::net::network_fidelity(*rig.context, *rig.memory, *rig.pipelines, graph, sets, rig.target));
   REQUIRE(fidelity.db.size() == 2);
-  INFO("reference " << fidelity.db[0] << " dB, précision réduite " << fidelity.db[1] << " dB");
+  INFO("reference " << fidelity.db[0] << " dB, reduced precision " << fidelity.db[1] << " dB");
   // float16 storage, float sums: far above what can be seen, but not exact.
   CHECK(fidelity.db[0] > 55.0);
   CHECK(fidelity.db[0] < 200.0);

@@ -91,7 +91,7 @@ TEST_CASE("Native FP16 SPAN: follows the FP16 reference", "[cuda][span_native]")
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const int real = GENERATE(48, 64);
   const SpanNativeSums sums = GENERATE(SpanNativeSums::F16, SpanNativeSums::F32);
-  INFO(real << " canaux, sommes " << static_cast<int>(sums));
+  INFO(real << " channels, sums " << static_cast<int>(sums));
   Random random;
   span_fp8::Package package = random_package(random, real, real == 48 ? 5 : 8);
   std::vector<__half> image(kInCount);
@@ -131,7 +131,7 @@ TEST_CASE("Native FP16 SPAN: the shared weights render the same output to the bi
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const int real = GENERATE(48, 64);
   const SpanNativeSums sums = GENERATE(SpanNativeSums::F16, SpanNativeSums::F32);
-  INFO(real << " canaux, sommes " << static_cast<int>(sums));
+  INFO(real << " channels, sums " << static_cast<int>(sums));
   Random random;
   span_fp8::Package package = random_package(random, real, real == 48 ? 5 : 8);
   std::vector<__half> image(kInCount);
@@ -214,7 +214,7 @@ TEST_CASE("Native FP16 SPAN: Winograd follows the direct path, and the bands do 
   const auto [channels, mode] =
       GENERATE(std::pair(64, SpanWinograd::On), std::pair(64, SpanWinograd::Vertical),
                std::pair(48, SpanWinograd::Vertical), std::pair(48, SpanWinograd::VerticalSecondDirect));
-  INFO("mode Winograd : " << static_cast<int>(mode) << ", canaux : " << channels);
+  INFO("Winograd mode: " << static_cast<int>(mode) << ", channels: " << channels);
   Random random;
   span_fp8::Package package = random_package(random, channels, channels == 48 ? 5 : 8);
   std::vector<__half> image(kInCount);

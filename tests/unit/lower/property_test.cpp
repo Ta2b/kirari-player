@@ -282,7 +282,7 @@ void check_plan(const MemoryPlan& plan) {
 
 }  // namespace
 
-TEST_CASE("propriété : graphes aléatoires préservés par les passes", "[lower][passes][property]") {
+TEST_CASE("property: random graphs preserved by the passes", "[lower][passes][property]") {
   PassStats total;
   std::size_t nodes_before = 0;
   std::size_t nodes_after = 0;
@@ -298,7 +298,7 @@ TEST_CASE("propriété : graphes aléatoires préservés par les passes", "[lowe
 
     Graph after = before;
     auto stats = optimize(after);
-    if (!stats) FAIL("refus " << kirari::name(stats.error().code) << " : " << stats.error().detail);
+    if (!stats) FAIL("refusal " << kirari::name(stats.error().code) << ": " << stats.error().detail);
     total.folded += stats->folded;
     total.identities += stats->identities;
     total.pixel_shuffles += stats->pixel_shuffles;
@@ -328,7 +328,7 @@ TEST_CASE("propriété : graphes aléatoires préservés par les passes", "[lowe
     check_plan(*plan);
   }
   // The generator reaches each pass: the property is not checked on untouched graphs.
-  INFO("nœuds " << nodes_before << " -> " << nodes_after);
+  INFO("nodes " << nodes_before << " -> " << nodes_after);
   CHECK(total.identities > 0);
   CHECK(total.pixel_shuffles > 0);
   CHECK(total.bias > 0);

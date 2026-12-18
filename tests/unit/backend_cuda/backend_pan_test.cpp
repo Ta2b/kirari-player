@@ -114,7 +114,7 @@ TEST_CASE("CUDA backend: warp with the overall motion, against the reference", "
   upload(ta->tensor(), planar(a));
   upload(tb->tensor(), planar(b));
   for (const bool blind : {true, false}) {
-    INFO("flot " << (blind ? "nul" : "exact"));
+    INFO("flow " << (blind ? "zero" : "exact"));
     // Zero flow (blind RIFE) or equal to the global motion in the middle; exact values in FP16.
     const float hx = blind ? 0.0F : q(kPanDx / 2);
     const float hy = blind ? 0.0F : q(kPanDy / 2);

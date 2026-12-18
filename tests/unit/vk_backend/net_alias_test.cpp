@@ -74,8 +74,7 @@ void check_copies(NetRig& rig, kirari::lower::DataType type, bool concat_out) {
   const std::vector<kirari::lower::NamedValue> inputs{
       {"x", test_values(type, {1, 3, 16, 16}, 5, -3.0F, 3.0F)}};
   const Tolerance tolerance = type == kirari::lower::DataType::F16 ? kFp16 : kFp32;
-  INFO((concat_out ? "Concat en sortie" : "Concat interne")
-       << ", alignement " << rig.target.storage_alignment);
+  INFO((concat_out ? "Concat as output" : "inner Concat") << ", alignment " << rig.target.storage_alignment);
   // A float16 channel is 512 bytes: each slice lands on an offset the device can bind.
   if (rig.target.storage_alignment <= 512) CHECK(copy_dispatches(graph, rig.target) == 0);
   check_graph(rig, graph, inputs, tolerance);
@@ -204,7 +203,7 @@ TEST_CASE("Network: Concat of Nhwc16 Convs written into their channel slice", "[
     for (std::size_t c = 1; c < options.size(); ++c) {
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[k] = options[c];
-      INFO("node " << k << " : " << options[c].variant);
+      INFO("node " << k << ": " << options[c].variant);
       check_graph(rig, graph, inputs, kFp32, choices);
     }
   }
@@ -295,7 +294,7 @@ void check_in_place(NetRig& rig, const kirari::lower::Graph& graph,
     for (std::size_t c = 1; c < options.size(); ++c) {
       std::vector<vk::net::KernelChoice> choices = defaults;
       choices[k] = options[c];
-      INFO("node " << k << " : " << options[c].variant);
+      INFO("node " << k << ": " << options[c].variant);
       check_graph(rig, graph, inputs, kFp32, choices);
     }
   }

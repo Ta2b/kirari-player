@@ -12,7 +12,7 @@
 namespace kirari::core {
 namespace {
 
-TEST_CASE("Place libre : assez, rien ; pas assez, InsufficientSpace qui dit combien", "[core][files]") {
+TEST_CASE("Free space: enough, nothing; not enough, InsufficientSpace that says how much", "[core][files]") {
   std::error_code error;
   const std::filesystem::path dir = kirari::test::scratch_root();
   CHECK_FALSE(lacking_space(dir, 0));
@@ -27,7 +27,7 @@ TEST_CASE("Place libre : assez, rien ; pas assez, InsufficientSpace qui dit comb
   CHECK(missing->code == RefusalCode::InsufficientSpace);
 }
 
-TEST_CASE("Écriture atomique : un fichier écrit en entier sur un disque qui a la place", "[core][files]") {
+TEST_CASE("Atomic write: a file written whole on a disk that has room", "[core][files]") {
   std::error_code error;
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-file-sync-test.txt";
   REQUIRE(write_text_atomically(file, "contenu"));

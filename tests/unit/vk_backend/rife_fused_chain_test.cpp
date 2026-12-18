@@ -126,7 +126,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
     const auto replayed = motion_image({first.planes.begin(), first.planes.end()},
                                        {second.planes.begin(), second.planes.end()}, flow, mask[0], false);
     const double psnr = planes_psnr(replayed, run(**whole, 3));
-    WARN(file << " mouvement : PSNR " << psnr << " dB, le warp de référence contre le RIFE entier");
+    WARN(file << " motion: PSNR " << psnr << " dB, the reference warp against the whole RIFE");
     CHECK(psnr >= 55.0);  // 67.5 dB measured under lavapipe; inverted mask: 39 dB, inverted flow: 20 dB
     return;
   }
@@ -145,7 +145,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
   }
   const double mse = square / static_cast<double>(count);
   const double psnr = mse == 0.0 ? 200.0 : 10.0 * std::log10(1.0 / mse);
-  WARN(file << " : PSNR " << psnr << " dB contre le RIFE entier, écart maximal " << worst);
+  WARN(file << ": PSNR " << psnr << " dB against the whole RIFE, maximal deviation " << worst);
   CHECK(psnr >= 50.0);
   // Against a reference that goes through no Vulkan kernel: the interpreter, in float, on the input as
   // rife_input wrote it.
@@ -153,7 +153,7 @@ void compare_chain(const std::string& file, bool motion, int h = 64, int w = 128
       planes_from(read_tensor(*backend, (*input)->tensor(), static_cast<std::size_t>(11 * h * w * 2)), w, h,
                   11, TensorType::F16);
   const double fidelity = planes_psnr(got, interpreter_planes(onnx, {fed}, h, w, 3));
-  WARN(file << " : PSNR " << fidelity << " dB contre l'interpréteur en float");
+  WARN(file << ": PSNR " << fidelity << " dB against the interpreter in float");
   CHECK(fidelity >= 55.0);
 }
 
@@ -261,10 +261,10 @@ TEST_CASE("Fused RIFE: the encoding reused from one call to the next renders the
   SECTION("4.22 lite, image") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", false);
   }
-  SECTION("4.22 lite, mouvement") {
+  SECTION("4.22 lite, motion") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", true);
   }
-  SECTION("4.25, mouvement") {  // the playback path under Vulkan (chain_rife.cpp, vulkan_motion)
+  SECTION("4.25, motion") {  // the playback path under Vulkan (chain_rife.cpp, vulkan_motion)
     kept_encoding_is_exact("rife_v4.25.onnx", true);
   }
   SECTION("4.25, image") {
@@ -276,17 +276,17 @@ TEST_CASE("Fused RIFE: the Vulkan chain against the whole RIFE", "[vk_backend][.
   SECTION("4.22 lite, image") {
     compare_chain("rife_v4.22_lite.onnx", false);
   }
-  SECTION("4.22 lite, mouvement") {
+  SECTION("4.22 lite, motion") {
     compare_chain("rife_v4.22_lite.onnx", true);
   }
   SECTION("4.25, image") {
     compare_chain("rife_v4.25.onnx", false);
   }
-  SECTION("4.25, mouvement") {  // the playback path under Vulkan (chain_rife.cpp, vulkan_motion)
+  SECTION("4.25, motion") {  // the playback path under Vulkan (chain_rife.cpp, vulkan_motion)
     compare_chain("rife_v4.25.onnx", true);
   }
   // A size where the blocks work on hundreds of thousands of pixels, as in playback.
-  SECTION("4.25, mouvement, 1024 × 576") {
+  SECTION("4.25, motion, 1024 × 576") {
     compare_chain("rife_v4.25.onnx", true, 576, 1024);
   }
   SECTION("4.25, image, 1024 × 576") {

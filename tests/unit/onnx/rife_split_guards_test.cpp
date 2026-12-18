@@ -8,7 +8,7 @@
 namespace kirari::onnx {
 namespace {
 
-TEST_CASE("C04-02 : un Resize avec antialias est refusé (RIFE)", "[onnx][rife_fused]") {
+TEST_CASE("C04-02: a Resize with antialias is refused (RIFE)", "[onnx][rife_fused]") {
   REQUIRE(analyze_rife(fake_rife(Fake{})).has_value());
   Fake filtered;
   filtered.antialias = true;

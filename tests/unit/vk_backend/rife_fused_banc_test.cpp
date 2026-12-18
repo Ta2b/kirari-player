@@ -102,10 +102,10 @@ void bench(const std::string& name, int width, int height, bool matrices, bool p
   const double with_encoder = timed(true);
   const double without_encoder = timed(false);
   std::cout << std::format(
-      "\n== {} fusionné {}×{}{}{}{} : {:.3f} ms par image (encodeur une fois sur trois), "
-      "{:.3f} ms sans encodeur ==\n",
-      name, width, height, motion ? ", mouvement" : "", matrices ? "" : ", sans matrices",
-      profile ? ", profil des dispatchs" : "", with_encoder, without_encoder);
+      "\n== Fused {} {}×{}{}{}{}: {:.3f} ms per frame (encoder once in three), "
+      "{:.3f} ms without encoder ==\n",
+      name, width, height, motion ? ", motion" : "", matrices ? "" : ", without matrices",
+      profile ? ", dispatch profile" : "", with_encoder, without_encoder);
   loaded->reset();  // the networks' profile is written to the log when they unload
 }
 

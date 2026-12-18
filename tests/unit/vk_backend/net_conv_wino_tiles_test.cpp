@@ -66,7 +66,7 @@ TEST_CASE("Network: Winograd with several tiles per invocation", "[vk_backend][n
     std::int64_t cin, cout, w;
   };
   for (const Case c : {Case{8, 8, 13}, Case{13, 12, 16}, Case{32, 20, 11}}) {
-    INFO("cin " << c.cin << ", cout " << c.cout << ", largeur " << c.w);
+    INFO("cin " << c.cin << ", cout " << c.cout << ", width " << c.w);
     const lw::Graph graph = wino_graph(c.cin, c.cout, c.w);
     const std::size_t node = winograd_node(graph);
     const auto options = require_value(net::candidates(graph, node, rig.target));

@@ -90,7 +90,7 @@ struct Named {
 
   gpu::Tensor at(const std::string& name) const {
     const auto found = std::ranges::find(tensors, name, [](const auto& entry) { return entry.first; });
-    INFO("tensor \"" << name << " »");
+    INFO("tensor \"" << name << "\"");
     REQUIRE(found != tensors.end());
     return found->second->tensor();
   }
@@ -233,9 +233,9 @@ std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, st
 
 void gmfss_parity(std::uint32_t cuda_trials, const std::string& path) {
   const std::optional<GmfssFiles> files = find_files();
-  if (!files) SKIP("graphes GMFSS absents de " << KIRARI_RIFE_MODEL_DIR << " et de son voisin gmfss");
+  if (!files) SKIP("GMFSS graphs missing from " << KIRARI_RIFE_MODEL_DIR << " and from its gmfss neighbour");
   if (!current_format(files->pair))
-    SKIP(core::to_utf8(files->pair) << " : export d'avant le format 2 (tools/gmfss/export_gmfss.py)");
+    SKIP(core::to_utf8(files->pair) << ": export older than format 2 (tools/gmfss/export_gmfss.py)");
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
   const std::vector<kernels::RgbImage> reference = gmfss_side(Side::VulkanReference, *files, 0);
   const std::vector<kernels::RgbImage> cuda = gmfss_side(Side::Cuda, *files, cuda_trials);
@@ -253,7 +253,7 @@ TEST_CASE("Cross parity: GMFSS union, native CUDA against the Vulkan reference",
   }
   // The reference card's path (chain_backend_init): the splats into the native GridNet's input, which the
   // backend only keeps at sm 8.9 and at its measured sizes; elsewhere, the same path as above.
-  SECTION("splats directs") {
+  SECTION("direct splats") {
     gmfss_parity(gpu::kTrialGmfssDirectSplats, "splats_directs");
   }
 }

@@ -30,14 +30,14 @@ class SharedDevice final : public HwDeviceSource {
 
 }  // namespace
 
-TEST_CASE("hw : sans pilote CUDA, le chargement est un refus nommé", "[media][hw]") {
+TEST_CASE("hw: without a CUDA driver, loading is a named refusal", "[media][hw]") {
   auto driver = CudaDriver::load();
-  if (driver) SKIP("pilote CUDA présent : chemin de refus non exercé");
+  if (driver) SKIP("CUDA driver present: refusal path not exercised");
   CHECK(driver.error().code == RefusalCode::HwDecodeUnavailable);
   CHECK_FALSE(driver.error().detail.empty());
 }
 
-TEST_CASE("hw : CUDA exige l'UUID du rendu", "[media][hw]") {
+TEST_CASE("hw: CUDA requires the renderer's UUID", "[media][hw]") {
   auto device = open_hw_device(AV_CODEC_ID_HEVC, HwApi::Cuda, DecoderOptions{});
   REQUIRE_FALSE(device);
   CHECK(device.error().code == RefusalCode::HwDecodeUnavailable);
@@ -49,7 +49,7 @@ TEST_CASE("hw : CUDA exige l'UUID du rendu", "[media][hw]") {
 #endif
 }
 
-TEST_CASE("hw : une API sans décodeur pour ce codec est écartée avant tout appareil", "[media][hw]") {
+TEST_CASE("hw: an API without a decoder for this codec is discarded before any device", "[media][hw]") {
   auto device = open_hw_device(AV_CODEC_ID_FFV1, HwApi::Vaapi, DecoderOptions{});
   REQUIRE_FALSE(device);
   CHECK(device.error().code == RefusalCode::HwDecodeUnavailable);
@@ -58,9 +58,9 @@ TEST_CASE("hw : une API sans décodeur pour ce codec est écartée avant tout ap
   REQUIRE_FALSE(software);
 }
 
-TEST_CASE("hw : appareil Vulkan choisi par l'UUID du rendu (lavapipe)", "[media][hw][vulkan]") {
+TEST_CASE("hw: Vulkan device chosen by the renderer's UUID (lavapipe)", "[media][hw][vulkan]") {
   auto any = open_hw_device(kVulkanCodec, HwApi::Vulkan, DecoderOptions{});
-  if (!any) SKIP("aucun appareil Vulkan : " << any.error().detail);
+  if (!any) SKIP("no Vulkan device: " << any.error().detail);
   REQUIRE(any->device);
   CHECK(any->format == AV_PIX_FMT_VULKAN);
   const std::optional<DeviceUuid> uuid = vulkan_device_uuid(*any->device);
@@ -78,10 +78,10 @@ TEST_CASE("hw : appareil Vulkan choisi par l'UUID du rendu (lavapipe)", "[media]
   CHECK(mismatch.error().detail.find("UUID") != std::string::npos);
 }
 
-TEST_CASE("hw : un appareil Vulkan partagé est repris tel quel, d'un autre type il est refusé",
+TEST_CASE("hw: a shared Vulkan device is taken as is, one of another type is refused",
           "[media][hw][vulkan]") {
   auto created = open_hw_device(kVulkanCodec, HwApi::Vulkan, DecoderOptions{});
-  if (!created) SKIP("aucun appareil Vulkan : " << created.error().detail);
+  if (!created) SKIP("no Vulkan device: " << created.error().detail);
 
   const SharedDevice shared(HwApi::Vulkan, created->device.get());
   auto reused = open_hw_device(kVulkanCodec, HwApi::Vulkan, {.devices = &shared});
@@ -95,10 +95,10 @@ TEST_CASE("hw : un appareil Vulkan partagé est repris tel quel, d'un autre type
   CHECK(refused.error().detail.find("another type") != std::string::npos);
 }
 
-TEST_CASE("hw : Vulkan Video exige une file de l'appareil qui décode le codec", "[media][hw]") {
+TEST_CASE("hw: Vulkan Video requires a device queue that decodes the codec", "[media][hw]") {
   // A shared device where only the queues are set: the check only reads them.
   BufferPtr device(av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_VULKAN));
-  if (!device) SKIP("FFmpeg sans Vulkan");
+  if (!device) SKIP("FFmpeg without Vulkan");
   auto& ctx = *reinterpret_cast<AVHWDeviceContext*>(device->data);
   auto& vk = *static_cast<AVVulkanDeviceContext*>(ctx.hwctx);
   vk.nb_qf = 1;
@@ -118,7 +118,7 @@ TEST_CASE("hw : Vulkan Video exige une file de l'appareil qui décode le codec",
   CHECK_FALSE(vulkan_decode_queue(*device, AV_CODEC_ID_HEVC).has_value());
 }
 
-TEST_CASE("hw : Vulkan ne décode par défaut que les codecs Vulkan Video", "[media][hw]") {
+TEST_CASE("hw: by default Vulkan only decodes Vulkan Video codecs", "[media][hw]") {
   CHECK(is_vulkan_video_codec(AV_CODEC_ID_H264));
   CHECK(is_vulkan_video_codec(AV_CODEC_ID_HEVC));
   CHECK(is_vulkan_video_codec(AV_CODEC_ID_AV1));
@@ -140,7 +140,7 @@ TEST_CASE("hw : Vulkan ne décode par défaut que les codecs Vulkan Video", "[me
   CHECK(mpeg4.error().code == RefusalCode::HwDecodeUnavailable);
 }
 
-TEST_CASE("hw : noms des API", "[media][hw]") {
+TEST_CASE("hw: API names", "[media][hw]") {
   CHECK(name(HwApi::Cuda) == "cuda");
   CHECK(name(HwApi::D3d11va) == "d3d11va");
   CHECK(name(HwApi::Software) == "logiciel");

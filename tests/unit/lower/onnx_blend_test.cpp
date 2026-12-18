@@ -13,7 +13,7 @@
 
 using namespace kirari::lower;
 
-TEST_CASE("onnx : modèle synthétique à l'interface de RIFE v2, marqué", "[lower][onnx]") {
+TEST_CASE("onnx: synthetic model with RIFE v2's interface, marked", "[lower][onnx]") {
   const std::vector<std::byte> bytes = kirari::onnx::blend_model("kirari-test-blend", "1");
   auto model = onnx::read_onnx(bytes);
   REQUIRE(model);
@@ -33,7 +33,7 @@ TEST_CASE("onnx : modèle synthétique à l'interface de RIFE v2, marqué", "[lo
   CHECK(g.inputs[0].symbols[3] == "width");
 }
 
-TEST_CASE("onnx : le graphe de l'interpolateur fait le fondu a + (b − a) t", "[lower][onnx]") {
+TEST_CASE("onnx: the interpolator's graph does the blend a + (b − a) t", "[lower][onnx]") {
   const std::vector<std::byte> bytes = kirari::onnx::blend_model("x", "y");
   auto graph = load_onnx(bytes);
   REQUIRE(graph);

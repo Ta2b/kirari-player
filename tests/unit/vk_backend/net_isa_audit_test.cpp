@@ -166,7 +166,7 @@ TEST_CASE("Machine code audit of the playback networks", "[.isa_audit]") {
         .id = m.onnx.stem().string(), .onnx_path = m.onnx, .sha256 = sha, .precision = TensorType::F16};
     Progress progress;
     auto artifact = backend->build(spec, {.min = m.shape, .opt = m.shape, .max = m.shape}, progress);
-    if (!artifact) FAIL(m.label << " : " << artifact.error().detail);
+    if (!artifact) FAIL(m.label << ": " << artifact.error().detail);
     for (const auto& e : fs::directory_iterator(dir.path() / "cache" / "vulkan")) {
       if (e.path().extension() != ".ajpvk") continue;
       const auto data = require_value(net::deserialize(require_value(net::read_file(e.path()))));
@@ -214,8 +214,8 @@ TEST_CASE("Machine code audit of the playback networks", "[.isa_audit]") {
         std::string spec;
         for (const std::uint32_t c : d.constants) spec += std::format("{},", c);
         std::cout << std::format("AUDIT|{}|{}|{}|{}|{}|{}|[{}]|sg={}|n={}|groups={}{}\n",
-                                 rig.context->caps().device_name, matrices ? "matrices" : "sans",
-                                 checked ? "coche" : "decoche", label, data.model_id, d.shader, spec,
+                                 rig.context->caps().device_name, matrices ? "matrices" : "without",
+                                 checked ? "checked" : "unchecked", label, data.model_id, d.shader, spec,
                                  d.subgroup, found->second.first, found->second.second,
                                  statistics(*rig.context, pipeline->handle()));
         seen.erase(found);
@@ -255,7 +255,7 @@ TEST_CASE("Machine code audit: all the candidates of the large layers", "[.isa_a
     Progress progress;
     if (auto artifact = backend->build(spec, {.min = m.shape, .opt = m.shape, .max = m.shape}, progress);
         !artifact)
-      FAIL(m.label << " : " << artifact.error().detail);
+      FAIL(m.label << ": " << artifact.error().detail);
     for (const auto& e : fs::directory_iterator(dir.path() / "cache" / "vulkan")) {
       if (e.path().extension() != ".ajpvk") continue;
       labels.try_emplace(require_value(net::deserialize(require_value(net::read_file(e.path())))).model_id,

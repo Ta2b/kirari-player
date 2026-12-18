@@ -35,7 +35,7 @@ namespace {
 
 using Bytes = std::vector<std::byte>;
 
-TEST_CASE("Un morceau de graphe est extrait avec ses constantes et ses poids", "[onnx][onnx][rife_fused]") {
+TEST_CASE("A graph piece is extracted with its constants and weights", "[onnx][onnx][rife_fused]") {
   Bytes graph;
   const auto add = [&](const Bytes& n) { delimited(graph, 1, n); };
   add(node("n0", "Relu", {"x"}, {"a"}));
@@ -81,7 +81,7 @@ TEST_CASE("Un morceau de graphe est extrait avec ses constantes et ses poids", "
         RefusalCode::FieldMissing);
 }
 
-TEST_CASE("Un graphe à la structure de RIFE se reconnaît et se coupe", "[onnx][onnx][rife_fused]") {
+TEST_CASE("A graph with the structure of RIFE is recognized and split", "[onnx][onnx][rife_fused]") {
   const Fake fake;
   const Bytes model = fake_rife(fake);
   const auto split = analyze_rife(model);
@@ -114,7 +114,7 @@ TEST_CASE("Un graphe à la structure de RIFE se reconnaît et se coupe", "[onnx]
   CHECK(test::refusal(split_rife(model, *split, 100, 256)) == RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Un graphe qui s'écarte de RIFE n'est pas coupé", "[onnx][onnx][rife_fused]") {
+TEST_CASE("A graph that departs from RIFE is not split", "[onnx][onnx][rife_fused]") {
   Fake wrong_scale;
   wrong_scale.resize_in_scale_override = 0.3;
   CHECK(test::refusal(analyze_rife(fake_rife(wrong_scale))) == RefusalCode::FieldMissing);
@@ -135,28 +135,27 @@ TEST_CASE("Un graphe qui s'écarte de RIFE n'est pas coupé", "[onnx][onnx][rife
   CHECK_FALSE(analyze_rife(broken).has_value());
 }
 
-TEST_CASE("Un graphe aux noms de RIFE mais d'une autre colle n'est pas coupé (B04-01)",
-          "[onnx][onnx][rife_fused]") {
+TEST_CASE("A graph with RIFE's names but another glue is not split (B04-01)", "[onnx][onnx][rife_fused]") {
   // The module names and the constants are RIFE's; it is the links the kernels redo that change. Each must be
   // seen: otherwise the split would give, without any error, wrong intermediate images.
   Fake fake;
   std::string_view which;
   bool by_glue_check = true;  // these defects are refused earlier, by the recognition of the mask or the flow
-  SECTION("encodage non warpé") {
+  SECTION("unwarped encoding") {
     fake.unwarped_encodings = true;
     which = "warped";
   }
-  SECTION("flot non accumulé") {
+  SECTION("non-accumulated flow") {
     fake.flow_not_accumulated = true;
     which = "flow";
     by_glue_check = false;  // the flow's 1/d Mul is already refused before the glue
   }
-  SECTION("mélange sans masque") {
+  SECTION("blend without mask") {
     fake.blend_without_mask = true;
     which = "mask";
     by_glue_check = false;
   }
-  SECTION("grille indépendante du flot") {
+  SECTION("grid independent of the flow") {
     fake.grid_ignores_flow = true;
     which = "grid";
   }
@@ -169,7 +168,7 @@ TEST_CASE("Un graphe aux noms de RIFE mais d'une autre colle n'est pas coupé (B
   CHECK(analyze_rife(fake_rife(Fake{})).has_value());
 }
 
-TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_data et float_data (B04-03)",
+TEST_CASE("A tensor's constants are also read in int64_data, int32_data and float_data (B04-03)",
           "[onnx][onnx]") {
   // A tool that re-saves an ONNX sometimes stores its constants elsewhere than in raw_data.
   const auto model_with = [](const Bytes& init) {
@@ -239,7 +238,7 @@ TEST_CASE("Les constantes d'un tenseur se lisent aussi dans int64_data, int32_da
 
 // The FP16 ↔ FP32 Casts around the Resizes do not count: the kernels redo these operations. A first block
 // finer than 1/8 is no longer taken.
-TEST_CASE("Les Cast autour des Resize ne comptent pas, un bloc au-delà du 1/8 est refusé",
+TEST_CASE("The Casts around the Resizes do not count, a block beyond 1/8 is refused",
           "[onnx][onnx][rife_fused]") {
   Fake cast;
   cast.reduce = {8, 8, 4, 2, 1};  // RIFE 4.25
@@ -256,7 +255,8 @@ TEST_CASE("Les Cast autour des Resize ne comptent pas, un bloc au-delà du 1/8 e
   CHECK_FALSE(analyze_rife(fake_rife(too_deep)).has_value());
 }
 
-TEST_CASE("Le manifeste d'un RIFE fusionné s'écrit, se relit et refuse l'inattendu", "[onnx][rife_fused]") {
+TEST_CASE("The manifest of a fused RIFE is written, read back and refuses the unexpected",
+          "[onnx][rife_fused]") {
   RifeFusedManifest manifest{
       .output = RifeFusedOutput::Motion,
       .height = 192,
@@ -305,7 +305,7 @@ TEST_CASE("Le manifeste d'un RIFE fusionné s'écrit, se relit et refuse l'inatt
   CHECK_FALSE(parse_manifest("kirari-rife-fused 1\ninconnu 1\n"));
 }
 
-TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis les relit",
+TEST_CASE("The derivation writes six pieces and their manifest once, then reads them back",
           "[onnx][rife_fused]") {
   namespace fs = std::filesystem;
   const fs::path dir = kirari::test::scratch_root() / "kirari-rife-split-test";
@@ -397,7 +397,7 @@ TEST_CASE("La dérivation écrit six morceaux et leur manifeste une fois, puis l
 
 // The player's real models, when they are on the machine (KIRARI_RIFE_MODEL_DIR): RIFE 4.25 cut into 5 blocks
 // reduced 8, 8, 4, 2, 1, 4.22 lite into 4 blocks reduced 8, 4, 2, 1.
-TEST_CASE("Les RIFE du catalogue se coupent en six morceaux", "[onnx][onnx][rife_fused]") {
+TEST_CASE("The RIFE models of the catalog split into six pieces", "[onnx][onnx][rife_fused]") {
   const std::filesystem::path dir = KIRARI_RIFE_MODEL_DIR;
   struct Known {
     std::string_view file;
@@ -434,14 +434,14 @@ TEST_CASE("Les RIFE du catalogue se coupent en six morceaux", "[onnx][onnx][rife
     }
     CHECK(nodes > 100);
   }
-  if (!any) SKIP("modèles RIFE du lecteur absents (KIRARI_RIFE_MODEL_DIR)");
+  if (!any) SKIP("the player's RIFE models are missing (KIRARI_RIFE_MODEL_DIR)");
 }
 
 // A derived piece already present is never rewritten as long as kRifeFusedDerivation does not change. This
 // test hashes the pieces of a built graph: if the split produces something else (extract_subgraph, the
 // analysis, value_info), it fails until kRifeFusedDerivation goes up, and the expected fingerprint with it.
 // Without that, an existing installation would keep the old pieces and a new one would have the new ones.
-TEST_CASE("Les morceaux RIFE ne changent pas sans que leur version monte (A04-07)", "[onnx][rife_fused]") {
+TEST_CASE("The RIFE pieces do not change without their version going up (A04-07)", "[onnx][rife_fused]") {
   namespace fs = std::filesystem;
   const fs::path dir = kirari::test::scratch_root() / "kirari-rife-empreinte";
   fs::remove_all(dir);
@@ -468,7 +468,7 @@ TEST_CASE("Les morceaux RIFE ne changent pas sans que leur version monte (A04-07
     hashes += *sha;
   }
   const std::string fingerprint = kirari::onnx::sha256_hex(hashes);
-  INFO("empreinte des morceaux : " << fingerprint);
+  INFO("fingerprint of the pieces: " << fingerprint);
   CHECK(std::string(kRifeFusedDerivation) == "fusion3");
   CHECK(fingerprint == "e48e872256365e95505145e9ab4bfffdff35d120054f1bcf31953c672ef2329e");
   std::error_code ignored;

@@ -296,7 +296,7 @@ Bytes fake_transformer(const FakeTransformer& f) {
 
 }  // namespace
 
-TEST_CASE("GMFlow natif : le faux transformeur se lit, rangé pour les noyaux", "[onnx][gmflow]") {
+TEST_CASE("native GMFlow: the fake transformer is read, laid out for the kernels", "[onnx][gmflow]") {
   const auto read = gmflow_attention(fake_transformer(FakeTransformer{}));
   INFO((read ? std::string() : read.error().detail));
   REQUIRE(read);
@@ -329,7 +329,7 @@ TEST_CASE("GMFlow natif : le faux transformeur se lit, rangé pour les noyaux", 
   CHECK(gmflow_attention_check(a));
 }
 
-TEST_CASE("GMFlow natif : les fautes du faux transformeur sont refusées", "[onnx][gmflow]") {
+TEST_CASE("native GMFlow: the faults of the fake transformer are refused", "[onnx][gmflow]") {
   const auto refused = [](const FakeTransformer& f) {
     const auto read = gmflow_attention(fake_transformer(f));
     return !read && read.error().code == RefusalCode::FieldMissing;
@@ -366,7 +366,7 @@ TEST_CASE("GMFlow natif : les fautes du faux transformeur sont refusées", "[onn
   CHECK(garbage.error().code == RefusalCode::ModelUnreadable);
 }
 
-TEST_CASE("GMFlow natif : le plan de l'attention se tient, ses fautes sont refusées", "[onnx][gmflow]") {
+TEST_CASE("native GMFlow: the attention plan holds, its faults are refused", "[onnx][gmflow]") {
   const auto read = gmflow_attention(fake_transformer(FakeTransformer{}));
   REQUIRE(read);
   const auto broken = [&](auto&& change) {

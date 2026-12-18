@@ -20,7 +20,7 @@ bool has(const EngineOffer& offer, Badge badge) {
 
 }  // namespace
 
-TEST_CASE("Moteurs : RTX 4070 Ti sous Windows", "[engines]") {
+TEST_CASE("Engines: RTX 4070 Ti under Windows", "[engines]") {
   SystemInfo system{
       .os = Os::Windows,
       .gpus = {GpuInfo{.vendor = GpuVendor::Nvidia, .name = "RTX 4070 Ti", .tensor_cores = true}}};
@@ -41,7 +41,7 @@ TEST_CASE("Moteurs : RTX 4070 Ti sous Windows", "[engines]") {
   CHECK(offers.size() == 2);
 }
 
-TEST_CASE("Moteurs : AMD et Intel passent par Vulkan, seul proposé", "[engines]") {
+TEST_CASE("Engines: AMD and Intel go through Vulkan, the only one offered", "[engines]") {
   const std::array systems{
       SystemInfo{.os = Os::Linux, .gpus = {GpuInfo{.vendor = GpuVendor::Amd, .name = "RX 7900 XTX"}}},
       SystemInfo{.os = Os::Windows,
@@ -55,7 +55,7 @@ TEST_CASE("Moteurs : AMD et Intel passent par Vulkan, seul proposé", "[engines]
   }
 }
 
-TEST_CASE("Moteurs : Mac, Vulkan seul recommandé", "[engines]") {
+TEST_CASE("Engines: Mac, Vulkan alone recommended", "[engines]") {
   SystemInfo system{.os = Os::MacOs, .gpus = {GpuInfo{.vendor = GpuVendor::Apple, .name = "M3"}}};
   auto offers = recommend_engines(system);
   CHECK(offers.size() == 1);
@@ -63,7 +63,7 @@ TEST_CASE("Moteurs : Mac, Vulkan seul recommandé", "[engines]") {
   CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
 }
 
-TEST_CASE("Moteurs : sans GPU reconnu, Vulkan seul est recommandé", "[engines]") {
+TEST_CASE("Engines: without a recognized GPU, Vulkan alone is recommended", "[engines]") {
   auto offers = recommend_engines(SystemInfo{.os = Os::Linux});
   CHECK(has(*find(offers, EngineId::Vulkan), Badge::Recommended));
   CHECK(std::ranges::none_of(offers,
@@ -71,7 +71,8 @@ TEST_CASE("Moteurs : sans GPU reconnu, Vulkan seul est recommandé", "[engines]"
 }
 
 // The rule "CUDA only on an RTX card" has its negative NVIDIA case.
-TEST_CASE("Moteurs : une NVIDIA sans tensor cores (GTX) n'a ni TensorRT ni case Moteurs", "[engines]") {
+TEST_CASE("Engines: an NVIDIA without tensor cores (GTX) has neither TensorRT nor an Engines box",
+          "[engines]") {
   const std::array systems{
       SystemInfo{
           .os = Os::Windows,

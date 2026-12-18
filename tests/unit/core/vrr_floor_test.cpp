@@ -4,7 +4,7 @@
 
 namespace kirari::core {
 
-TEST_CASE("VRR : une image tenue 83 ms est représentée 4 fois, à intervalles égaux", "[core][vrr]") {
+TEST_CASE("VRR: a frame held 83 ms is presented again 4 times, at equal intervals", "[core][vrr]") {
   const std::int64_t floor = vrr_floor_us(48);
   CHECK(floor == 18'939);
   const std::int64_t step = floor_step_us(83'000, floor);
@@ -14,7 +14,7 @@ TEST_CASE("VRR : une image tenue 83 ms est représentée 4 fois, à intervalles 
   CHECK(step <= floor);
 }
 
-TEST_CASE("VRR : au plancher ou en dessous, ou sans plancher, rien n'est représenté", "[core][vrr]") {
+TEST_CASE("VRR: at or below the floor, or without a floor, nothing is presented again", "[core][vrr]") {
   CHECK(floor_step_us(18'000, 18'939) == 18'000);
   CHECK(floor_step_us(18'939, 18'939) == 18'939);
   CHECK(floor_step_us(100'000, 0) == 100'000);

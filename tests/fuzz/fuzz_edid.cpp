@@ -16,9 +16,9 @@ int kirari::fuzz::edid(const std::uint8_t* data, std::size_t size) {
   const kirari::app::play::DisplayFacts facts = kirari::app::play::parse_edid(edid);
   // This peak sets the HDR grade: finite and bounded (the highest CTA-861 byte gives 12,540).
   if (facts.peak_nits) {
-    kirari::fuzz::require(std::isfinite(*facts.peak_nits), "une luminance de crête lue est finie");
+    kirari::fuzz::require(std::isfinite(*facts.peak_nits), "a read peak luminance is finite");
     kirari::fuzz::require(*facts.peak_nits > 0.0 && *facts.peak_nits <= 12'600.0,
-                          "une luminance de crête lue est positive et bornée");
+                          "a read peak luminance is positive and bounded");
   }
   return 0;
 }

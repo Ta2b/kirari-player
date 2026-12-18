@@ -89,7 +89,7 @@ TEST_CASE("CUDA backend: native ArtCNN renders the shipped graph's frame, withou
     const fs::path copy = scratch.root / fs::path(file).replace_extension(".artcnn");
     fs::copy_file(onnx, copy);
     for (const auto& [h, w] : {std::array{18, 26}, std::array{72, 120}}) {
-      INFO(file << " à " << w << "x" << h);
+      INFO(file << " at " << w << "x" << h);
       auto artifact =
           loaded.backend->build({.id = "artcnn", .onnx_path = copy, .sha256 = "0"}, fixed(h, w), progress);
       REQUIRE(artifact);

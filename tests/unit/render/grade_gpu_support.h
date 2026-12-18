@@ -92,7 +92,7 @@ struct Gpu {
     if (inst_params.debug && !has_validation_layer(*inst)) {
       layer_missing = true;
       if (mode != kirari::test::ValidationMode::Require)
-        kirari::test::warn_without_layer("libplacebo ne la trouve pas");
+        kirari::test::warn_without_layer("libplacebo does not find it");
     }
     pl_vulkan_params params = pl_vulkan_default_params;
     params.instance = inst->instance;
@@ -122,9 +122,9 @@ struct Gpu {
 // Skips without a device; fails when the validation layer is required and missing.
 inline void require_device(const Gpu& gpu) {
   if (gpu.layer_missing && kirari::test::validation_mode() == kirari::test::ValidationMode::Require) {
-    FAIL("couche de validation Vulkan exigée (KIRARI_TEST_VULKAN_VALIDATION=require) et absente");
+    FAIL("Vulkan validation layer required (KIRARI_TEST_VULKAN_VALIDATION=require) and missing");
   }
-  if (gpu.vk == nullptr) SKIP("pas d'appareil Vulkan");
+  if (gpu.vk == nullptr) SKIP("no Vulkan device");
 }
 
 // The tests' SDR output: BT.709, gamma 2.2 (that of an SDR display under libplacebo).

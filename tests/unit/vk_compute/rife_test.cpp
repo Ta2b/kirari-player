@@ -151,7 +151,7 @@ TEST_CASE("RIFE: complete preparation and end against the reference", "[vk_compu
   Rig rig = make_rig();
   for (const k::Format f : {k::Format::Nv12, k::Format::P010, k::Format::Yuv444p16}) {
     for (const k::Range range : {k::Range::Limited, k::Range::Full}) {
-      INFO("format " << static_cast<int>(f) << ", plage " << static_cast<int>(range));
+      INFO("format " << static_cast<int>(f) << ", range " << static_cast<int>(range));
       const auto [w, h] = frame_size(f, 70, 36);
       const k::RifeGeometry g = k::rife_geometry(w, h);
       const ColorSpec color{.matrix = k::kRifeMatrix, .range = range, .siting = k::kRifeSiting};

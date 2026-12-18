@@ -8,7 +8,7 @@
 using namespace kirari::onnx;
 using kirari::RefusalCode;
 
-TEST_CASE("scan_onnx : entrées, types et dimensions, initialiseurs exclus", "[onnx][onnx]") {
+TEST_CASE("scan_onnx: inputs, types and dimensions, initializers excluded", "[onnx][onnx]") {
   const std::string model =
       test::onnx({.inputs = {{.name = "input", .elem_type = 10, .dims = {1, 11, -1, -1}}},
                   .ops = {"Conv", "GridSample", "Add", "GridSample"},
@@ -21,7 +21,7 @@ TEST_CASE("scan_onnx : entrées, types et dimensions, initialiseurs exclus", "[o
   CHECK(summary->inputs[0].dims == std::vector<std::int64_t>{1, 11, -1, -1});
 }
 
-TEST_CASE("scan_onnx : une entrée entièrement fixée garde ses dimensions", "[onnx][onnx]") {
+TEST_CASE("scan_onnx: a fully fixed input keeps its dimensions", "[onnx][onnx]") {
   const std::string model = test::onnx({.inputs = {{.elem_type = 1, .dims = {1, 3, 720, 1280}}}});
   const auto summary = scan_onnx(test::as_bytes(model));
   REQUIRE(summary);
@@ -29,14 +29,14 @@ TEST_CASE("scan_onnx : une entrée entièrement fixée garde ses dimensions", "[
   CHECK(summary->inputs[0].elem_type == static_cast<int>(OnnxType::Float));
 }
 
-TEST_CASE("onnx_external_locations : triés, dédoublonnés", "[onnx][onnx]") {
+TEST_CASE("onnx_external_locations: sorted, deduplicated", "[onnx][onnx]") {
   const std::string model = test::onnx({.external = {"poids/b.bin", "a.bin", "poids/b.bin"}});
   const auto locations = onnx_external_locations(test::as_bytes(model));
   REQUIRE(locations);
   CHECK(*locations == std::vector<std::string>{"a.bin", "poids/b.bin"});
 }
 
-TEST_CASE("onnx_external_locations : poids d'un sous-graphe d'attribut", "[onnx][onnx]") {
+TEST_CASE("onnx_external_locations: weights of an attribute subgraph", "[onnx][onnx]") {
   // NodeProto.attribute (5) → AttributeProto.g (6) → GraphProto.initializer (5).
   const std::string subgraph = test::field(5, test::initializer("w", "branche.bin"));
   const std::string node = test::field(4, std::string_view("If")) + test::field(5, test::field(6, subgraph));
@@ -46,7 +46,7 @@ TEST_CASE("onnx_external_locations : poids d'un sous-graphe d'attribut", "[onnx]
   CHECK(*locations == std::vector<std::string>{"branche.bin"});
 }
 
-TEST_CASE("scan_onnx : refus d'un ONNX malformé", "[onnx][onnx]") {
+TEST_CASE("scan_onnx: refusal of a malformed ONNX", "[onnx][onnx]") {
   const std::string model = test::onnx({});
   CHECK(test::refusal(scan_onnx(test::as_bytes(std::string_view(model).substr(0, model.size() - 3)))) ==
         RefusalCode::ModelUnreadable);
@@ -60,13 +60,13 @@ TEST_CASE("scan_onnx : refus d'un ONNX malformé", "[onnx][onnx]") {
 }
 
 // Under Windows, a location that is not UTF-8 threw an uncaught exception.
-TEST_CASE("onnx_external_locations : un emplacement qui n'est pas de l'UTF-8 est refusé", "[onnx][onnx]") {
+TEST_CASE("onnx_external_locations: a location that is not UTF-8 is refused", "[onnx][onnx]") {
   const std::string model = test::onnx({.external = {"\xff"}});
   CHECK(test::refusal(onnx_external_locations(test::as_bytes(model))) == RefusalCode::ModelUnreadable);
   CHECK(test::refusal(scan_onnx(test::as_bytes(model))) == RefusalCode::ModelUnreadable);
 }
 
-TEST_CASE("is_safe_location : un poids reste sous le dossier du modèle", "[onnx][onnx]") {
+TEST_CASE("is_safe_location: a weight stays under the model's folder", "[onnx][onnx]") {
   CHECK(is_safe_location("poids/a.bin"));
   CHECK(is_safe_location("a.bin"));
   CHECK_FALSE(is_safe_location(""));
@@ -87,7 +87,7 @@ TEST_CASE("is_safe_location : un poids reste sous le dossier du modèle", "[onnx
   CHECK(is_safe_location("com0.bin"));
 }
 
-TEST_CASE("C04-03 : un emplacement que Windows ne sait pas ouvrir est refusé partout", "[onnx][onnx]") {
+TEST_CASE("C04-03: a location that Windows cannot open is refused everywhere", "[onnx][onnx]") {
   for (const char* hostile :
        {"poids?.bin", "a|b.bin", "a<b>.bin", "tab\t.bin", "a*.bin", "a\"b.bin", "CON .bin", "CONIN$",
         "conout$.bin", "COM\xC2\xB9.bin", "lpt\xC2\xB3", "x/COM\xC2\xB2"}) {

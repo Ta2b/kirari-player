@@ -48,7 +48,7 @@ std::expected<std::vector<NamedValue>, kirari::Refusal> try_run(
 
 }  // namespace
 
-TEST_CASE("Add : diffusion de rangs différents", "[lower][ops][elementwise]") {
+TEST_CASE("Add: broadcast of different ranks", "[lower][ops][elementwise]") {
   const Value a = floats({2, 3, 1}, {1, 2, 3, 4, 5, 6});
   ModelBuilder m;
   m.weight("b", {1, 4}, {10, 20, 30, 40});
@@ -64,7 +64,7 @@ TEST_CASE("Add : diffusion de rangs différents", "[lower][ops][elementwise]") {
   CHECK(refusal(bad).code == RefusalCode::ShapeInvalid);
 }
 
-TEST_CASE("Sub, Mul, Div par un scalaire", "[lower][ops][elementwise]") {
+TEST_CASE("Sub, Mul, Div by a scalar", "[lower][ops][elementwise]") {
   const Value x = floats({4}, {1, -2, 3, 8});
   for (const auto& [op, expected] : std::vector<std::pair<std::string_view, std::vector<float>>>{
            {"Sub", {-1, -4, 1, 6}}, {"Mul", {2, -4, 6, 16}}, {"Div", {0.5F, -1, 1.5F, 4}}}) {
@@ -102,7 +102,7 @@ TEST_CASE("Activations : Relu, LeakyRelu, PRelu, Sigmoid, Tanh, Clip", "[lower][
   CHECK(run_node(clip_hi, x, "Clip", {"x", "", "hi"}).f == std::vector<float>{-2, 0.5F, -0.5F, 0, 0.5F, -4});
 }
 
-TEST_CASE("Cast : F16 arrondit, entiers tronqués, non-fini refusé", "[lower][ops][elementwise]") {
+TEST_CASE("Cast: F16 rounds, integers truncated, non-finite refused", "[lower][ops][elementwise]") {
   const Value x = floats({3}, {1.0F + std::ldexp(1.0F, -12), 2.7F, -2.7F});
   ModelBuilder half;
   const Value h = run_node(half, x, "Cast", {"x"}, {attr_int("to", onnx::kFloat16)});
@@ -121,8 +121,7 @@ TEST_CASE("Cast : F16 arrondit, entiers tronqués, non-fini refusé", "[lower][o
   CHECK(refusal(dbl).code == RefusalCode::OnnxUnsupported);
 }
 
-TEST_CASE("Entiers : Div et Mod refusent la division par zéro et le débordement",
-          "[lower][ops][elementwise]") {
+TEST_CASE("Integers: Div and Mod refuse division by zero and overflow", "[lower][ops][elementwise]") {
   ModelBuilder div;
   div.ints("d", {2, 0});
   auto by_zero = try_run(div, ints({2}, {7, 7}), "Div", {"x", "d"});
@@ -142,8 +141,7 @@ TEST_CASE("Entiers : Div et Mod refusent la division par zéro et le débordemen
         std::vector<std::int64_t>{-1, 1});
 }
 
-TEST_CASE("Entiers : Add, Sub et Mul refusent le débordement au lieu de le replier",
-          "[lower][ops][elementwise]") {
+TEST_CASE("Integers: Add, Sub and Mul refuse overflow instead of wrapping", "[lower][ops][elementwise]") {
   struct Case {
     std::string_view op;
     std::int64_t a;
@@ -177,7 +175,7 @@ TEST_CASE("Entiers : Add, Sub et Mul refusent le débordement au lieu de le repl
   }
 }
 
-TEST_CASE("Concat, Split et anciens attributs split", "[lower][ops][shape]") {
+TEST_CASE("Concat, Split and old split attributes", "[lower][ops][shape]") {
   const Value x = random_floats({1, 2, 2, 3}, 1);
   ModelBuilder concat;
   concat.weight("c", {1, 1, 2, 3}, {9, 9, 9, 9, 9, 9});
@@ -215,7 +213,7 @@ TEST_CASE("Concat, Split et anciens attributs split", "[lower][ops][shape]") {
   CHECK(parts[1].value.dims == Dims{1, 3});
 }
 
-TEST_CASE("Slice : pas négatif, bornes extrêmes, pas de 2", "[lower][ops][shape]") {
+TEST_CASE("Slice: negative step, extreme bounds, step of 2", "[lower][ops][shape]") {
   const Value x = floats({1, 1, 2, 5}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
   ModelBuilder reverse;
   reverse.ints("s", {-1}).ints("e", {kMin}).ints("a", {3}).ints("st", {-1});
@@ -240,7 +238,7 @@ TEST_CASE("Slice : pas négatif, bornes extrêmes, pas de 2", "[lower][ops][shap
   CHECK(refusal(twice).code == RefusalCode::GraphInvalid);
 }
 
-TEST_CASE("Pad : constante, reflect, edge et marges négatives", "[lower][ops][shape]") {
+TEST_CASE("Pad: constant, reflect, edge and negative pads", "[lower][ops][shape]") {
   const Value x = floats({1, 1, 1, 3}, {1, 2, 3});
   ModelBuilder constant;
   constant.ints("p", {0, 0, 0, 2, 0, 0, 0, 1}).weight("v", {}, {-1});
@@ -308,7 +306,7 @@ TEST_CASE("Reshape, Transpose, Squeeze, Unsqueeze, Gather, Shape", "[lower][ops]
   CHECK(s.i == std::vector<std::int64_t>{3, 4});
 }
 
-TEST_CASE("ReduceMean : axes, keepdims et noop_with_empty_axes", "[lower][ops][shape]") {
+TEST_CASE("ReduceMean: axes, keepdims and noop_with_empty_axes", "[lower][ops][shape]") {
   const Value x = floats({1, 2, 2, 2}, {1, 2, 3, 4, 10, 20, 30, 40});
   ModelBuilder spatial(18);
   spatial.ints("axes", {2, 3});
@@ -328,7 +326,7 @@ TEST_CASE("ReduceMean : axes, keepdims et noop_with_empty_axes", "[lower][ops][s
 
 // --- TemporalFix operations ---
 
-TEST_CASE("CumSum : sens et exclusion, comme l'exemple d'ONNX", "[lower][ops][temporal]") {
+TEST_CASE("CumSum: direction and exclusion, like ONNX's example", "[lower][ops][temporal]") {
   const Value x = floats({1, 3}, {1, 2, 3});
   const auto cum = [&](std::int64_t exclusive, std::int64_t reverse) {
     ModelBuilder m;
@@ -343,7 +341,7 @@ TEST_CASE("CumSum : sens et exclusion, comme l'exemple d'ONNX", "[lower][ops][te
   CHECK(cum(1, 1) == std::vector<float>{5, 3, 0});
 }
 
-TEST_CASE("ReduceSum et ReduceL2 : axes en entrée ou en attribut", "[lower][ops][temporal]") {
+TEST_CASE("ReduceSum and ReduceL2: axes as input or as attribute", "[lower][ops][temporal]") {
   const Value x = floats({1, 2, 2}, {3, 4, -6, 8});
   ModelBuilder sum;
   sum.ints("axes", {1});
@@ -356,7 +354,7 @@ TEST_CASE("ReduceSum et ReduceL2 : axes en entrée ou en attribut", "[lower][ops
   CHECK(n.f == std::vector<float>{5, 10});
 }
 
-TEST_CASE("Neg et Tile de GMFSS", "[lower][ops][gmfss]") {
+TEST_CASE("GMFSS's Neg and Tile", "[lower][ops][gmfss]") {
   ModelBuilder neg;
   CHECK(run_node(neg, floats({3}, {-1.5F, 0, 2}), "Neg", {"x"}).f == std::vector<float>{1.5F, -0.0F, -2});
   ModelBuilder neg_ints;

@@ -112,7 +112,7 @@ constexpr std::array kChoices{
     Anime4kChoice{.size = Anime4kSize::Quality, .mode = Anime4kMode::C},
 };
 
-TEST_CASE("Anime4K : chaque jeu de shaders se lit et agrandit net", "[render][gpu][anime4k]") {
+TEST_CASE("Anime4K: each shader set is read and upscales sharply", "[render][gpu][anime4k]") {
   Gpu gpu;
   require_device(gpu);
   const std::vector<std::uint16_t> source = disc();
@@ -139,7 +139,7 @@ TEST_CASE("Anime4K : chaque jeu de shaders se lit et agrandit net", "[render][gp
   }
 }
 
-TEST_CASE("Anime4K : sur une fenêtre à peine plus grande que l'image, pas de ×2", "[render][gpu][anime4k]") {
+TEST_CASE("Anime4K: on a window barely larger than the frame, no ×2", "[render][gpu][anime4k]") {
   // The //!WHEN condition of the ×2 shaders: the window must exceed 1.2 times the image. Below that, the ×2
   // would be downscaled right away, so Anime4K only keeps its restoration (A) or nothing (C).
   Gpu gpu;
@@ -163,7 +163,7 @@ TEST_CASE("Anime4K : sur une fenêtre à peine plus grande que l'image, pas de �
   CHECK(mean_gap(rendered(gpu, source, c->hooks(), kIn * 2), rendered(gpu, source, {}, kIn * 2)) > 1e-3);
 }
 
-TEST_CASE("Anime4K : déplacé, le jeu de shaders reste valide", "[render][gpu][anime4k]") {
+TEST_CASE("Anime4K: once moved, the shader set stays valid", "[render][gpu][anime4k]") {
   Gpu gpu;
   require_device(gpu);
   auto made = Anime4k::create(gpu.vk->gpu, {.size = Anime4kSize::Fast, .mode = Anime4kMode::B});

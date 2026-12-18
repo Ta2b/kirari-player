@@ -7,7 +7,7 @@
 
 namespace kirari::exporter {
 
-TEST_CASE("Conteneur : choisi par l'extension, quelle que soit la casse", "[export]") {
+TEST_CASE("Container: chosen by the extension, whatever the case", "[export]") {
   CHECK(container_of("a/b.mkv") == Container::Matroska);
   CHECK(container_of("a/b.MP4") == Container::Mp4);
   CHECK(container_of("b.Mov") == Container::Mov);
@@ -17,7 +17,7 @@ TEST_CASE("Conteneur : choisi par l'extension, quelle que soit la casse", "[expo
   CHECK(label(Container::Mp4) == "MP4");
 }
 
-TEST_CASE("Conteneur : FFV1 et les polices jointes", "[export]") {
+TEST_CASE("Container: FFV1 and the attached fonts", "[export]") {
   CHECK(carries(Container::Matroska, Codec::Lossless));
   CHECK(carries(Container::Mp4, Codec::Lossless));
   CHECK_FALSE(carries(Container::Mov, Codec::Lossless));
@@ -27,7 +27,7 @@ TEST_CASE("Conteneur : FFV1 et les polices jointes", "[export]") {
   CHECK_FALSE(carries_attachments(Container::Mov));
 }
 
-TEST_CASE("Conteneur : chaque période tombe sur un nombre entier de pas", "[export]") {
+TEST_CASE("Container: each period lands on a whole number of steps", "[export]") {
   CHECK(video_timescale(120'000, 1'001) == 120'000);  // 1001 steps per image
   CHECK(video_timescale(240, 1) == 15'360);           // 64 steps per image
   CHECK(video_timescale(48, 2) == 12'288);            // 24 fps reduced, 512 steps

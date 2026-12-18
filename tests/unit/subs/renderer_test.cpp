@@ -66,7 +66,7 @@ struct Bench {
 
 }  // namespace
 
-TEST_CASE("Rendu : le style Default se place en bas au centre, bordé de noir", "[render]") {
+TEST_CASE("Rendering: the Default style is placed at the bottom center, bordered in black", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const SubtitleFrame frame = bench.render(0.5);
   CHECK(frame.pts_us == 500'000);
@@ -89,7 +89,7 @@ TEST_CASE("Rendu : le style Default se place en bas au centre, bordé de noir", 
   CHECK(black);
 }
 
-TEST_CASE("Rendu : le style Top se place en haut, en jaune", "[render]") {
+TEST_CASE("Rendering: the Top style is placed at the top, in yellow", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const SubtitleFrame frame = bench.render(1.5);
   kirari::subs::test::check_atlas(frame);
@@ -102,7 +102,7 @@ TEST_CASE("Rendu : le style Top se place en haut, en jaune", "[render]") {
   CHECK(frame.rects.front().color == kirari::subs::Rgba8{255, 255, 0, 255});
 }
 
-TEST_CASE("Rendu : \\pos place le texte, \\1c le colore", "[render]") {
+TEST_CASE("Rendering: \\pos places the text, \\1c colors it", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const SubtitleFrame frame = bench.render(2.5);
   kirari::subs::test::check_atlas(frame);
@@ -118,7 +118,7 @@ TEST_CASE("Rendu : \\pos place le texte, \\1c le colore", "[render]") {
   for (const auto& rect : frame.rects) CHECK(rect.color == kirari::subs::Rgba8{255, 0, 0, 255});
 }
 
-TEST_CASE("Rendu : \\alpha devient l'opacité des rectangles", "[render]") {
+TEST_CASE("Rendering: \\alpha becomes the opacity of the rectangles", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const SubtitleFrame frame = bench.render(3.5);
   kirari::subs::test::check_atlas(frame);
@@ -130,7 +130,7 @@ TEST_CASE("Rendu : \\alpha devient l'opacité des rectangles", "[render]") {
   CHECK(peak < 0.55F);
 }
 
-TEST_CASE("Rendu : à la résolution de sortie, sans recadrage du script", "[render]") {
+TEST_CASE("Rendering: at the output resolution, without cropping the script", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const SubtitleFrame frame = bench.render(2.5, 2 * kScriptWidth, 2 * kScriptHeight);
   CHECK(frame.width == 2 * kScriptWidth);
@@ -141,14 +141,14 @@ TEST_CASE("Rendu : à la résolution de sortie, sans recadrage du script", "[ren
   CHECK(box.y0 >= 120);
 }
 
-TEST_CASE("Rendu : rien à dessiner hors des événements", "[render]") {
+TEST_CASE("Rendering: nothing to draw outside the events", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const SubtitleFrame frame = bench.render(6.0);
   CHECK(frame.atlas == nullptr);
   CHECK(frame.rects.empty());
 }
 
-TEST_CASE("Rendu : le décalage lit l'instant pts − délai (P3.72)", "[render]") {
+TEST_CASE("Rendering: the offset reads the instant pts − delay (P3.72)", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   bench.recycle();
   // At 6 s, nothing; a 2 s delay reads instant 4 s, which has its event.
@@ -164,7 +164,7 @@ TEST_CASE("Rendu : le décalage lit l'instant pts − délai (P3.72)", "[render]
   CHECK_FALSE(frame.rects.empty());
 }
 
-TEST_CASE("Rendu : un délai extrême est refusé avant le calcul de l'instant", "[render]") {
+TEST_CASE("Rendering: an extreme delay is refused before computing the instant", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const RenderRequest request{.pts_us = 500'000,
                               .delay_us = std::numeric_limits<std::int64_t>::min(),
@@ -174,7 +174,7 @@ TEST_CASE("Rendu : un délai extrême est refusé avant le calcul de l'instant",
   CHECK(result.error().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("Rendu : un contenu inchangé réutilise l'atlas sans nouveau téléversement", "[render]") {
+TEST_CASE("Rendering: unchanged content reuses the atlas without a new upload", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const SubtitleFrame first = bench.render(0.2);
   const SubtitleFrame second = bench.render(0.6);
@@ -189,7 +189,7 @@ TEST_CASE("Rendu : un contenu inchangé réutilise l'atlas sans nouveau téléve
   CHECK(third.atlas->generation > first.atlas->generation);
 }
 
-TEST_CASE("Rendu : deux rendus successifs ne repartent pas de la même génération (B24-01)", "[render]") {
+TEST_CASE("Rendering: two successive renderings do not start from the same generation (B24-01)", "[render]") {
   std::uint64_t last_of_first = 0;
   {
     Bench first(kirari::subs::test::reference_script());
@@ -205,7 +205,7 @@ TEST_CASE("Rendu : deux rendus successifs ne repartent pas de la même générat
   CHECK(frame.atlas->generation > last_of_first);
 }
 
-TEST_CASE("Rendu : un déplacement seul garde l'atlas et change les positions", "[render]") {
+TEST_CASE("Rendering: a move alone keeps the atlas and changes the positions", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const SubtitleFrame start = bench.render(4.2);
   const SubtitleFrame later = bench.render(4.6);
@@ -217,7 +217,7 @@ TEST_CASE("Rendu : un déplacement seul garde l'atlas et change les positions", 
   CHECK(draw(later).covered().x0 > draw(start).covered().x0 + 100);
 }
 
-TEST_CASE("Rendu : le 9e contenu neuf attend qu'un atlas revienne", "[render]") {
+TEST_CASE("Rendering: the 9th new content waits for an atlas to come back", "[render]") {
   Bench bench(kirari::subs::test::numbered_script(10));
   std::vector<SubtitleFrame> held;
   for (int i = 0; i < 8; ++i) held.push_back(bench.render(i + 0.5));
@@ -238,7 +238,7 @@ TEST_CASE("Rendu : le 9e contenu neuf attend qu'un atlas revienne", "[render]") 
   CHECK(bench.pool.in_flight() == kirari::subs::kMaxAtlasesInFlight);
 }
 
-TEST_CASE("Rendu : l'échelle des polices agrandit le texte, en direct", "[render]") {
+TEST_CASE("Rendering: the font scale enlarges the text, live", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const Box normal = draw(bench.render(0.5)).covered();
   const Box bigger = draw(bench.render(0.5, kScriptWidth, kScriptHeight, 1.5F)).covered();
@@ -252,7 +252,8 @@ TEST_CASE("Rendu : l'échelle des polices agrandit le texte, en direct", "[rende
 
 // The bound of the libass patch (ports/libass): a glyph image beyond four times the image's area, 4096 × 4096
 // at least, is not rendered. An oversized \fscx or drawing took GBs per render thread.
-TEST_CASE("Rendu : un dessin démesuré n'est pas rendu, un dessin qui déborde de l'image l'est", "[render]") {
+TEST_CASE("Rendering: an oversized drawing is not rendered, a drawing that overflows the frame is",
+          "[render]") {
   Bench within(kirari::subs::test::shape_script(-1000, -1000, 3000));  // 9 Mpx, under the bound
   const Box box = draw(within.render(0.5)).covered();
   CHECK(box.x0 == 0);
@@ -264,7 +265,7 @@ TEST_CASE("Rendu : un dessin démesuré n'est pas rendu, un dessin qui déborde 
   CHECK(beyond.render(0.5).rects.empty());
 }
 
-TEST_CASE("Rendu : refuse une cible hors plage", "[render]") {
+TEST_CASE("Rendering: refuses an out-of-range target", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const auto refused = [&](kirari::subs::RenderTarget target) {
     auto outcome =
@@ -280,7 +281,8 @@ TEST_CASE("Rendu : refuse une cible hors plage", "[render]") {
         RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("Rendu : un fichier SRT converti s'affiche à ses horodatages, en bas, coloré", "[render][srt]") {
+TEST_CASE("Rendering: a converted SRT file shows at its timestamps, at the bottom, colored",
+          "[render][srt]") {
   Bench bench(
       "1\n00:00:01,000 --> 00:00:02,000\n<font color=\"#00FF00\">Vert</font>\n\n"
       "2\n00:00:03,000 --> 00:00:04,000\n<i>Penché</i>\nsur deux lignes\n",
@@ -301,8 +303,7 @@ TEST_CASE("Rendu : un fichier SRT converti s'affiche à ses horodatages, en bas,
   CHECK(two.y1 - two.y0 > 3 * (one.y1 - one.y0) / 2);
 }
 
-TEST_CASE("Rendu : en bandes noires, le script se cale sur l'image et ses pixels restent carrés",
-          "[render]") {
+TEST_CASE("Rendering: with black bars, the script fits the frame and its pixels stay square", "[render]") {
   Bench bench(kirari::subs::test::square_script());
   // 16:9 on 16:10: a 20-line bar at the top and bottom. The square stays square (libass made it 11% taller
   // than wide) and sits on the image, 20 lines lower.
@@ -325,7 +326,7 @@ TEST_CASE("Rendu : en bandes noires, le script se cale sur l'image et ses pixels
   CHECK(std::abs((pillarbox.x1 - pillarbox.x0) - (pillarbox.y1 - pillarbox.y0)) <= 2);
 }
 
-TEST_CASE("Rendu : un pixel non carré étire la vidéo à l'affichage, le script la suit", "[render]") {
+TEST_CASE("Rendering: a non-square pixel stretches the video at display, the script follows it", "[render]") {
   Bench bench(kirari::subs::test::square_script());
   // An anamorphic 4:3 DVD: 480 × 480 storage, 4:3 pixel, so 640 × 480 on screen. The video fills the 640 ×
   // 480 window without a bar; with square pixels it would leave 80 columns.
@@ -343,8 +344,7 @@ TEST_CASE("Rendu : un pixel non carré étire la vidéo à l'affichage, le scrip
   CHECK(anamorphic.x0 < square.x0 - 50);
 }
 
-TEST_CASE("Rendu : en bandes noires, l'ASS reste sur l'image, le SRT descend dans la bande",
-          "[render][srt]") {
+TEST_CASE("Rendering: with black bars, ASS stays on the frame, SRT goes down into the bar", "[render][srt]") {
   // 16:9 on 4:3: 60 lines of bar at the bottom, the image ends at line 420.
   const kirari::subs::RenderTarget target{
       .width = 640, .height = 480, .video_width = 640, .video_height = 360};
@@ -359,7 +359,7 @@ TEST_CASE("Rendu : en bandes noires, l'ASS reste sur l'image, le SRT descend dan
   CHECK(in_band.y1 > 420);
 }
 
-TEST_CASE("Rendu : une fenêtre réduite à 0×0 est refusée, sans calcul de placement", "[render]") {
+TEST_CASE("Rendering: a window reduced to 0×0 is refused, without computing placement", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const RenderRequest request{.pts_us = 2'500'000,
                               .target = {.width = 0, .height = 0, .video_width = 1920, .video_height = 1080}};
@@ -368,7 +368,7 @@ TEST_CASE("Rendu : une fenêtre réduite à 0×0 est refusée, sans calcul de pl
   CHECK(outcome.error().code == kirari::RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("Rendu : un écran sans événement n'appelle libass qu'une fois (P3.39)", "[render]") {
+TEST_CASE("Rendering: a screen without an event calls libass only once (P3.39)", "[render]") {
   Bench bench(kirari::subs::test::reference_script());  // nothing after 5 s
   CHECK(bench.render(6.0).rects.empty());
   const std::uint64_t calls = bench.renderer.libass_calls();
@@ -377,9 +377,7 @@ TEST_CASE("Rendu : un écran sans événement n'appelle libass qu'une fois (P3.3
   CHECK_FALSE(bench.render(0.5).rects.empty());  // going back renders again
 }
 
-TEST_CASE(
-    "Rendu : la montée fait passer les dialogues du bas au-dessus de la barre, pas les panneaux (A24-19)",
-    "[render]") {
+TEST_CASE("Rendering: the raise moves bottom dialogue above the bar, not the signs (A24-19)", "[render]") {
   Bench bench(kirari::subs::test::reference_script());
   const float lift = 0.25F;  // a quarter of the height: 90 px out of 360
   // The bottom dialogue rises whole, by about the requested share of the height.

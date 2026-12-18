@@ -86,7 +86,7 @@ TEST_CASE("Whole autotuner: trial pipelines given back after each layer", "[vk_b
   for (std::size_t node = 0; node < graph.nodes.size(); ++node) {
     const auto options = require_value(net::candidates(graph, node, profile.target));
     if (options.size() < 2) continue;
-    INFO(std::format("nœud {} : {} candidats", node, options.size()));
+    INFO(std::format("node {}: {} candidates", node, options.size()));
     (void)require_value(tuner.choose(graph, node, options, "memoire"));
     ++layers;
     probed += options.size();
@@ -103,8 +103,8 @@ TEST_CASE("Whole autotuner: trial pipelines given back after each layer", "[vk_b
   // blocks): the kept pipelines added nearly 1 MB each under lavapipe, even for these small layers.
   const std::optional<std::uint64_t> after_last = resident_bytes();
   if (after_first && after_last) {
-    INFO(std::format("{} couches, {} candidats : {} Mo après la première, {} Mo après la dernière", layers,
-                     probed, *after_first >> 20U, *after_last >> 20U));
+    INFO(std::format("{} layers, {} candidates: {} MB after the first, {} MB after the last", layers, probed,
+                     *after_first >> 20U, *after_last >> 20U));
     CHECK(*after_last <= *after_first + (std::uint64_t{32} << 20U));
   }
 }

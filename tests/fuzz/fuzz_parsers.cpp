@@ -96,7 +96,7 @@ int kirari::fuzz::cube(const std::uint8_t* data, std::size_t size) {
   if (auto lut = kirari::render::parse_cube(text_of(data, size))) {
     // A LUT read is rewritten and read back.
     kirari::fuzz::require(kirari::render::parse_cube(kirari::render::write_cube(*lut)).has_value(),
-                          "une LUT écrite se relit");
+                          "a written LUT is read back");
   }
   return 0;
 }
@@ -111,7 +111,7 @@ int kirari::fuzz::manifest(const std::uint8_t* data, std::size_t size) {
                                                                                      (c >= 'A' && c <= 'Z') ||
                                                                                      c == '.' || c == '-';
                                                                             }),
-                          "une version lue est une ligne de SemVer");
+                          "a read version is a SemVer line");
   }
   return 0;
 }
@@ -121,7 +121,7 @@ int kirari::fuzz::update_state(const std::uint8_t* data, std::size_t size) {
   if (const auto state = kirari::app::play::parse_update_state(text_of(data, size))) {
     const auto reread = kirari::app::play::parse_update_state(kirari::app::play::format_update_state(*state));
     kirari::fuzz::require(reread.has_value() && *reread == *state,
-                          "un update.toml lu se relit à l'identique");
+                          "a read update.toml is read back identically");
   }
   return 0;
 }

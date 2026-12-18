@@ -26,7 +26,7 @@ constexpr std::int64_t kSourcePeriod = 41'708;  // 23,976 i/s
 
 }  // namespace
 
-TEST_CASE("free grid : l'origine émet la source seule", "[free]") {
+TEST_CASE("free grid: the origin emits the source alone", "[free]") {
   FreeGrid grid;
   const CadenceStep step = grid.push(stamp(1, 0), {});
   CHECK(step.event == GridEvent::Start);
@@ -35,7 +35,7 @@ TEST_CASE("free grid : l'origine émet la source seule", "[free]") {
   CHECK(step.instants()[0].pts_us == 0);
 }
 
-TEST_CASE("free grid : instants dans (g, d], strictement croissants, écart au moins le pas", "[free]") {
+TEST_CASE("free grid: instants in (g, d], strictly increasing, gap at least the step", "[free]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const FreeInputs inputs{.ready_us = INT64_MIN, .min_gap_us = 6'000, .step_us = 9'000};
@@ -55,7 +55,7 @@ TEST_CASE("free grid : instants dans (g, d], strictement croissants, écart au m
   }
 }
 
-TEST_CASE("free grid : un instant tout près de la source droite devient la source", "[free]") {
+TEST_CASE("free grid: an instant very close to the right source becomes the source", "[free]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const FreeInputs inputs{.ready_us = 40'000, .min_gap_us = 6'000, .step_us = 9'000};
@@ -68,7 +68,7 @@ TEST_CASE("free grid : un instant tout près de la source droite devient la sour
   CHECK(*next.instants()[0].pts_us == kSourcePeriod + 9'000);
 }
 
-TEST_CASE("free grid : jamais avant l'horloge prédite", "[free]") {
+TEST_CASE("free grid: never before the predicted clock", "[free]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const FreeInputs inputs{.ready_us = 20'000, .min_gap_us = 6'000, .step_us = 8'000};
@@ -79,7 +79,7 @@ TEST_CASE("free grid : jamais avant l'horloge prédite", "[free]") {
   CHECK(step.instants().size() >= 2);
 }
 
-TEST_CASE("free grid : une paire déjà passée n'émet que la source", "[free]") {
+TEST_CASE("free grid: a pair already past only emits the source", "[free]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const FreeInputs inputs{.ready_us = kSourcePeriod + 5'000, .min_gap_us = 6'000, .step_us = 8'000};
@@ -88,7 +88,7 @@ TEST_CASE("free grid : une paire déjà passée n'émet que la source", "[free]"
   CHECK(step.instants()[0].is_source());
 }
 
-TEST_CASE("free grid : sans mesure, deux instants par paire ; au plus dix", "[free]") {
+TEST_CASE("free grid: without a measurement, two instants per pair; ten at most", "[free]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const CadenceStep two = grid.push(stamp(2, kSourcePeriod), FreeInputs{.min_gap_us = 1'000});
@@ -98,7 +98,7 @@ TEST_CASE("free grid : sans mesure, deux instants par paire ; au plus dix", "[fr
   CHECK(many.instants().size() <= kMaxInstantsPerPair);
 }
 
-TEST_CASE("free grid : le moteur borne les instants par paire et le tau reste dans ]0, 1[", "[free]") {
+TEST_CASE("free grid: the engine bounds the instants per pair and tau stays in ]0, 1[", "[free]") {
   for (const std::size_t limit : {std::size_t{1}, std::size_t{2}, std::size_t{3}, std::size_t{6}}) {
     FreeGrid grid;
     grid.push(stamp(1, 0), {});
@@ -117,7 +117,7 @@ TEST_CASE("free grid : le moteur borne les instants par paire et le tau reste da
   }
 }
 
-TEST_CASE("free grid : la phase se reporte d'une paire à l'autre", "[free]") {
+TEST_CASE("free grid: the phase carries over from one pair to the next", "[free]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const FreeInputs inputs{.min_gap_us = 6'000, .step_us = 13'000};
@@ -136,7 +136,7 @@ TEST_CASE("free grid : la phase se reporte d'une paire à l'autre", "[free]") {
   CHECK(worst <= 13'000 + 13'000 / 4);
 }
 
-TEST_CASE("free grid : pts qui ne croît pas ou époque nouvelle : origine", "[free]") {
+TEST_CASE("free grid: pts that does not increase or a new epoch: origin", "[free]") {
   FreeGrid grid;
   grid.push(stamp(1, 1'000), {});
   CHECK(grid.push(stamp(2, 1'000), {}).event == GridEvent::PtsNotIncreasing);
@@ -147,7 +147,7 @@ TEST_CASE("free grid : pts qui ne croît pas ou époque nouvelle : origine", "[f
   CHECK(grid.flush(0).error().code == kirari::RefusalCode::SequenceOrder);
 }
 
-TEST_CASE("free rate : le pas suit le temps de service mesuré avec 10 % de marge", "[free]") {
+TEST_CASE("free rate: the step follows the measured service time with a 10% margin", "[free]") {
   FreeRate rate;
   rate.set_min_gap(6'000);
   rate.reset(0);
@@ -177,7 +177,7 @@ TEST_CASE("free rate : le pas suit le temps de service mesuré avec 10 % de marg
   CHECK(start.step_us(300'000) == 6'000);  // the display bounds from the first second
 }
 
-TEST_CASE("free rate : monte vite, descend lentement", "[free]") {
+TEST_CASE("free rate: rises fast, falls slowly", "[free]") {
   FreeRate rate;
   const std::int64_t now = 5'000'000;
   rate.cost(2, 2 * 10'000, now);
@@ -189,7 +189,7 @@ TEST_CASE("free rate : monte vite, descend lentement", "[free]") {
   CHECK(slow.info(now).service_us >= 18'000);  // and a light scene settles slowly
 }
 
-TEST_CASE("free rate : un à-coup isolé ne fait pas bondir l'écart", "[free]") {
+TEST_CASE("free rate: an isolated hiccup does not make the gap jump", "[free]") {
   // Log of a real playback: 6.1 ms per frame, then a pass at 66 ms (the GPU leaving a still shot).
   FreeRate rate;
   rate.set_min_gap(6'061);
@@ -203,7 +203,7 @@ TEST_CASE("free rate : un à-coup isolé ne fait pas bondir l'écart", "[free]")
   CHECK(rate.info(now).service_us > 30'000);
 }
 
-TEST_CASE("free rate : une passe après un plan fixe ne fait pas monter l'écart", "[free]") {
+TEST_CASE("free rate: a pass after a still shot does not raise the gap", "[free]") {
   // Log of a real playback: 6.1 ms per frame, then passes of 24 to 44 ms, each after a still shot, while
   // holding the drawings.
   FreeRate rate;
@@ -220,7 +220,7 @@ TEST_CASE("free rate : une passe après un plan fixe ne fait pas monter l'écart
   CHECK(rate.info(now).service_us == 8'000);
 }
 
-TEST_CASE("free rate : les pertes d'une passe après un plan fixe ne poussent pas la pression", "[free]") {
+TEST_CASE("free rate: the losses of a pass after a still shot do not push the pressure", "[free]") {
   FreeRate rate;
   rate.set_min_gap(6'061);
   std::int64_t now = 5'000'000;
@@ -236,7 +236,7 @@ TEST_CASE("free rate : les pertes d'une passe après un plan fixe ne poussent pa
   CHECK(rate.pressure(now + 1'500'000) > 1.0);
 }
 
-TEST_CASE("free rate : le mouvement fort annoncé se planifie sur son propre temps de service", "[free]") {
+TEST_CASE("free rate: the announced strong motion is planned on its own service time", "[free]") {
   FreeRate rate;
   rate.set_min_gap(1'000);
   const std::int64_t now = 5'000'000;
@@ -255,7 +255,7 @@ TEST_CASE("free rate : le mouvement fort annoncé se planifie sur son propre tem
   CHECK(odd.step_us(now, true) == odd.step_us(now));
 }
 
-TEST_CASE("free rate : la contre-pression élargit tout de suite et ne se relâche qu'après 1 s", "[free]") {
+TEST_CASE("free rate: the back-pressure widens right away and only relaxes after 1 s", "[free]") {
   FreeRate rate;
   const std::int64_t t0 = 5'000'000;
   rate.cost(2, 2 * 10'000, t0);
@@ -271,7 +271,7 @@ TEST_CASE("free rate : la contre-pression élargit tout de suite et ne se relâc
 }
 
 // A burst counts at most five losses; otherwise a single stutter would carry the pressure to the cap.
-TEST_CASE("free rate : une rafale de vingt pertes ne compte que pour cinq", "[free]") {
+TEST_CASE("free rate: a burst of twenty losses counts only as five", "[free]") {
   FreeRate rate;
   rate.missed(5'000'000, 20);
   CHECK(rate.pressure(5'000'000) == Catch::Approx(std::pow(FreeRate::kPressureStep, 5.0)));
@@ -280,7 +280,7 @@ TEST_CASE("free rate : une rafale de vingt pertes ne compte que pour cinq", "[fr
 }
 
 // A seek during startup does not shorten the warm-up.
-TEST_CASE("free rate : un settle n'écourte pas une attente plus longue", "[free]") {
+TEST_CASE("free rate: a settle does not shorten a longer wait", "[free]") {
   FreeRate rate;
   rate.reset(0);  // startup ignores losses for kStartUs
   rate.settle(1'000'000);
@@ -290,7 +290,7 @@ TEST_CASE("free rate : un settle n'écourte pas une attente plus longue", "[free
   CHECK(rate.pressure(FreeRate::kStartUs + 1) > 1.0);
 }
 
-TEST_CASE("free : dix minutes simulées, GPU de 67 à 55 puis 120 i/s, sans dérive ni retard", "[free]") {
+TEST_CASE("free: ten simulated minutes, GPU from 67 to 55 then 120 fps, without drift or delay", "[free]") {
   // Synthetic master clock at speed 1. The GPU serves the frames one by one; the pair is prepared 120 ms
   // before its pts (decode queue), the video delay is the service time of one frame.
   FreeGrid grid;
@@ -368,7 +368,7 @@ std::int64_t off_grid(std::int64_t pts, std::int64_t origin, std::int64_t period
 
 }  // namespace
 
-TEST_CASE("free grid vsync : instants multiples de la période d'écran à la phase près", "[free][vsync]") {
+TEST_CASE("free grid vsync: instants multiple of the display period up to the phase", "[free][vsync]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const std::int64_t origin = 4'321;
@@ -389,7 +389,7 @@ TEST_CASE("free grid vsync : instants multiples de la période d'écran à la ph
   }
 }
 
-TEST_CASE("free grid vsync : un GPU plus lent laisse l'image tenue des vsyncs de plus", "[free][vsync]") {
+TEST_CASE("free grid vsync: a slower GPU leaves the held frame more vsyncs", "[free][vsync]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   // A 40 ms step (GPU at 25 fps) on a 60 Hz display: one frame every 40 ms on average, never between two
@@ -445,7 +445,7 @@ TEST_CASE("free grid vsync : un GPU plus lent laisse l'image tenue des vsyncs de
   CHECK(late.instants()[0].is_source());
 }
 
-TEST_CASE("free grid vsync : la source seule d'une paire sans instant tombe aussi sur un vsync",
+TEST_CASE("free grid vsync: the lone source of a pair without an instant lands on a vsync too",
           "[free][vsync]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
@@ -470,7 +470,8 @@ TEST_CASE("free grid vsync : la source seule d'une paire sans instant tombe auss
   CHECK(alone > 30);
 }
 
-TEST_CASE("vsync phase : suit la phase des présentations et rend le vsync le plus proche", "[free][vsync]") {
+TEST_CASE("vsync phase: follows the phase of the presentations and returns the nearest vsync",
+          "[free][vsync]") {
   VsyncPhase phase;
   CHECK(phase.nearest(1'000'000) == 1'000'000);  // unknown
   phase.set_period(kVsync);
@@ -482,7 +483,7 @@ TEST_CASE("vsync phase : suit la phase des présentations et rend le vsync le pl
   CHECK(std::abs(snapped - (100 * kVsync + 7'000)) <= kVsync / 2 + 300);
 }
 
-TEST_CASE("free vsync : dix minutes simulées, horloge qui dérive de ±0,1 %, sans dérive de phase",
+TEST_CASE("free vsync: ten simulated minutes, clock drifting by ±0.1%, without phase drift",
           "[free][vsync]") {
   for (const double drift : {+0.001, -0.001}) {
     // Content time advances by (1 + drift) per host µs (audio clock against display clock); the real vsyncs
@@ -540,7 +541,7 @@ TEST_CASE("free vsync : dix minutes simulées, horloge qui dérive de ±0,1 %, s
   }
 }
 
-TEST_CASE("free grid vsync : la source tombée près d'un vsync s'y montre telle quelle (P3.37)",
+TEST_CASE("free grid vsync: the source that lands near a vsync is shown there as is (P3.37)",
           "[free][vsync]") {
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
@@ -557,7 +558,7 @@ TEST_CASE("free grid vsync : la source tombée près d'un vsync s'y montre telle
   CHECK(sources >= 12);  // at least one source in two falls less than half a period from a vsync
 }
 
-TEST_CASE("A12-03 : des instants quelconques ne font jamais une phase", "[free][vsync]") {
+TEST_CASE("A12-03: arbitrary instants never make a phase", "[free][vsync]") {
   // Presentations at arbitrary times (Open level, gaps of several vsyncs: the time follows the submission,
   // not the display): the phase stays unknown. The draw is rng() % kVsync: the sequence of std::mt19937 is
   // fixed by the standard, that of std::uniform_int_distribution is not (libc++ and libstdc++ do not draw the
@@ -576,7 +577,7 @@ TEST_CASE("A12-03 : des instants quelconques ne font jamais une phase", "[free][
   };
   // Ten minutes, five draws.
   for (const unsigned seed : {1U, 2U, 3U, 4U, 5U}) {
-    INFO("tirage " << seed);
+    INFO("draw " << seed);
     CHECK(fooled(seed, 14'400) == 0);
   }
   // The start, where the average weighs the least: 2,000 draws. With kMinNotes at 8, four of them (including
@@ -586,7 +587,7 @@ TEST_CASE("A12-03 : des instants quelconques ne font jamais une phase", "[free][
   CHECK(total == 0);
 }
 
-TEST_CASE("A12-03 : la phase se connaît après quelques vsyncs qui s'accordent, pas avant", "[free][vsync]") {
+TEST_CASE("A12-03: the phase is known after a few agreeing vsyncs, not before", "[free][vsync]") {
   VsyncPhase phase;
   phase.set_period(kVsync);
   const std::int64_t offset = 4'321;

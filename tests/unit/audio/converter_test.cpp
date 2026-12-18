@@ -34,7 +34,7 @@ std::vector<AVChannel> order(std::uint64_t mask) {
 
 }  // namespace
 
-TEST_CASE("PcmConverter : les canaux sortent dans l'ordre documenté par SDL3", "[audio][converter]") {
+TEST_CASE("PcmConverter: the channels come out in the order documented by SDL3", "[audio][converter]") {
   CHECK(order(sdl_channel_mask(1)) == std::vector{AV_CHAN_FRONT_CENTER});
   CHECK(order(sdl_channel_mask(2)) == std::vector{AV_CHAN_FRONT_LEFT, AV_CHAN_FRONT_RIGHT});
   CHECK(order(sdl_channel_mask(3)) ==
@@ -57,8 +57,7 @@ TEST_CASE("PcmConverter : les canaux sortent dans l'ordre documenté par SDL3", 
   CHECK(sdl_channel_mask(9) == 0);
 }
 
-TEST_CASE("PcmConverter : s16 entrelacé vers float32, même fréquence, valeurs exactes",
-          "[audio][converter]") {
+TEST_CASE("PcmConverter: interleaved s16 to float32, same rate, exact values", "[audio][converter]") {
   PcmConverter converter({.sample_rate = 48'000, .channels = 2});
   const auto frame = sine_frame(AV_SAMPLE_FMT_S16, 48'000, 2, 480, 1'000.0, 0.5, 0);
   const auto block = converter.convert(*frame, 3'000'000);
@@ -71,8 +70,7 @@ TEST_CASE("PcmConverter : s16 entrelacé vers float32, même fréquence, valeurs
   }
 }
 
-TEST_CASE("PcmConverter : un changement de format en cours de flux ne perd ni trame ni temps",
-          "[audio][converter]") {
+TEST_CASE("PcmConverter: a format change mid-stream loses neither frame nor time", "[audio][converter]") {
   constexpr double kHz = 1'000.0;
   PcmConverter converter({.sample_rate = 48'000, .channels = 2});
   struct Piece {
@@ -110,7 +108,7 @@ TEST_CASE("PcmConverter : un changement de format en cours de flux ne perd ni tr
   for (int c = 0; c < 2; ++c) CHECK(tone_amplitude(channel(all, 2, c), 48'000, kHz) > 0.3);
 }
 
-TEST_CASE("PcmConverter : sans horodatage, le bloc suit le précédent ; reset l'oublie",
+TEST_CASE("PcmConverter: without a timestamp, the block follows the previous one; reset forgets it",
           "[audio][converter]") {
   PcmConverter converter({.sample_rate = 48'000, .channels = 2});
   const auto frame = sine_frame(AV_SAMPLE_FMT_FLT, 48'000, 2, 480, 1'000.0, 0.5, 0);
@@ -124,7 +122,7 @@ TEST_CASE("PcmConverter : sans horodatage, le bloc suit le précédent ; reset l
   CHECK(after_reset->pts_us == 0);
 }
 
-TEST_CASE("PcmConverter : le rééchantillonnage rend sa queue au drain", "[audio][converter]") {
+TEST_CASE("PcmConverter: resampling gives back its tail at the drain", "[audio][converter]") {
   PcmConverter converter({.sample_rate = 48'000, .channels = 2});
   const auto frame = sine_frame(AV_SAMPLE_FMT_S16, 44'100, 2, 4'410, 1'000.0, 0.5, 0);
   const auto block = converter.convert(*frame, 0);
@@ -134,7 +132,7 @@ TEST_CASE("PcmConverter : le rééchantillonnage rend sa queue au drain", "[audi
   CHECK(std::abs(block->frames() + tail.frames() - 4'800) <= 2);
 }
 
-TEST_CASE("PcmConverter : 5.1 vers stéréo sans normaliser, les crêtes limitées sous 1 (A16-08)",
+TEST_CASE("PcmConverter: 5.1 to stereo without normalizing, peaks limited below 1 (A16-08)",
           "[audio][converter]") {
   constexpr double kHz = 1'000.0;
   // The six channels with the same signal: left = FL + 0.707 FC + 0.707 SL = 2.414 times the signal (LFE left

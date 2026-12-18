@@ -18,11 +18,11 @@
 
 using namespace kirari;
 
-static_assert(std::is_same_v<kirari::RingFormat, RingFormat>, "un seul RingFormat, celui du ring");
-static_assert(std::is_same_v<core::GpuVendor, GpuVendor>, "un seul GpuVendor, celui de l'appareil");
+static_assert(std::is_same_v<kirari::RingFormat, RingFormat>, "a single RingFormat, the ring's");
+static_assert(std::is_same_v<core::GpuVendor, GpuVendor>, "a single GpuVendor, the device's");
 static_assert(sizeof(DeviceUuid) == 16 && sizeof(DeviceLuid) == 8);
 
-TEST_CASE("GpuDevice : le fabricant se déduit de l'identifiant PCI", "[contracts]") {
+TEST_CASE("GpuDevice: the vendor is deduced from the PCI identifier", "[contracts]") {
   CHECK(vendor_from_pci(0x10DE) == GpuVendor::Nvidia);
   CHECK(vendor_from_pci(0x1002) == GpuVendor::Amd);
   CHECK(vendor_from_pci(0x8086) == GpuVendor::Intel);
@@ -46,7 +46,7 @@ TEST_CASE("GpuDevice : le fabricant se déduit de l'identifiant PCI", "[contract
   CHECK(queue_flags::kVideoDecode == 0x20U);
 }
 
-TEST_CASE("Ring : un slot et une image par défaut n'ont rien d'exporté ni d'horodaté", "[contracts]") {
+TEST_CASE("Ring: a default slot and frame have nothing exported or timestamped", "[contracts]") {
   const RingSlotDesc slot;
   CHECK(slot.format == RingFormat::Rgba16Unorm);
   CHECK(slot.memory.kind == HandleKind::None);
@@ -61,7 +61,7 @@ TEST_CASE("Ring : un slot et une image par défaut n'ont rien d'exporté ni d'ho
   CHECK(frame.ready_value == 0);
 }
 
-TEST_CASE("Ring : un SlotFree porte la génération du ring et passe par la boîte gpu", "[contracts]") {
+TEST_CASE("Ring: a SlotFree carries the ring's generation and goes through the gpu inbox", "[contracts]") {
   Inbox<SlotFree, Flush> inbox({2, 1});
   CHECK(inbox.try_push(SlotFree{.slot = 3, .semaphore_value = 8, .generation = 2}));
   std::stop_source never;
@@ -74,7 +74,7 @@ TEST_CASE("Ring : un SlotFree porte la génération du ring et passe par la boî
   CHECK(slot->generation == 2);
 }
 
-TEST_CASE("Ring : chaque image rend son slot, et les valeurs du sémaphore croissent", "[contracts]") {
+TEST_CASE("Ring: each frame gives back its slot, and the semaphore values increase", "[contracts]") {
   // Three rounds of the same slot: gpu waits for the release and signals the next value, which is odd; main
   // returns the next pair, even for a dropped frame (past epoch).
   std::uint64_t released = 0;  // nothing to wait for on the first round
@@ -110,7 +110,7 @@ class HostOnly final : public FrameData {
 
 }  // namespace
 
-TEST_CASE("FrameData : sans redéfinition, l'accès Vulkan est refusé", "[contracts]") {
+TEST_CASE("FrameData: without a redefinition, Vulkan access is refused", "[contracts]") {
   const HostOnly frame;
   auto access = frame.begin_vulkan_access();
   REQUIRE_FALSE(access);

@@ -152,7 +152,7 @@ TEST_CASE("RGB pair measurement: score, blocks and worst block against pair_scor
   Rig rig = make_rig();
   for (const k::Range range : {k::Range::Limited, k::Range::Full}) {
     const float levels = k::pair_levels(range);
-    INFO("niveaux " << levels);
+    INFO("levels " << levels);
     const int w = 100;
     const int h = 70;
     const k::RgbImage a = synthetic_rgb(w, h, 11, 0.0F, 1.0F);

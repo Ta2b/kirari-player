@@ -53,7 +53,7 @@ void check_transfer(float got, double want, double peak) {
 
 }  // namespace
 
-TEST_CASE("transfert : constantes PQ exactes", "[transfer]") {
+TEST_CASE("transfer: exact PQ constants", "[transfer]") {
   static_assert(pq::kM1 == 0.1593017578125F);
   static_assert(pq::kM2 == 78.84375F);
   static_assert(pq::kC1 == 0.8359375F);
@@ -64,7 +64,7 @@ TEST_CASE("transfert : constantes PQ exactes", "[transfer]") {
   CHECK_THAT(hlg::kC, WithinAbs(exact::kHlgC, 3e-8));
 }
 
-TEST_CASE("transfert : PQ, valeurs connues de BT.2100 et BT.2408", "[transfer]") {
+TEST_CASE("transfer: PQ, known values from BT.2100 and BT.2408", "[transfer]") {
   CHECK_THAT(ref::pq_inverse_eotf(100.0F), WithinAbs(0.508078, 1e-5));
   CHECK_THAT(ref::pq_inverse_eotf(203.0F), WithinAbs(0.580689, 1e-5));  // HDR reference white, 58 %
   CHECK_THAT(ref::pq_inverse_eotf(1000.0F), WithinAbs(0.751827, 1e-5));
@@ -81,7 +81,7 @@ TEST_CASE("transfert : PQ, valeurs connues de BT.2100 et BT.2408", "[transfer]")
   CHECK(ref::pq_inverse_eotf(20000.0F) == ref::pq_inverse_eotf(10000.0F));
 }
 
-TEST_CASE("transfert : PQ en float dans la tolérance du double", "[transfer]") {
+TEST_CASE("transfer: PQ in float within the tolerance of the double", "[transfer]") {
   for (int i = 0; i <= 1000; ++i) {
     const double e = i / 1000.0;
     check_transfer(ref::pq_eotf(static_cast<float>(e)), exact::pq_eotf(static_cast<float>(e)), pq::kPeakNits);
@@ -91,7 +91,7 @@ TEST_CASE("transfert : PQ en float dans la tolérance du double", "[transfer]") 
   }
 }
 
-TEST_CASE("transfert : HLG, OETF et OOTF", "[transfer]") {
+TEST_CASE("transfer: HLG, OETF and OOTF", "[transfer]") {
   CHECK(ref::hlg_oetf(0.0F) == 0.0F);
   CHECK_THAT(ref::hlg_oetf(1.0F / 12.0F), WithinAbs(0.5, 1e-6));
   CHECK_THAT(ref::hlg_oetf(1.0F), WithinAbs(1.0, 1e-5));
@@ -123,7 +123,7 @@ TEST_CASE("transfert : HLG, OETF et OOTF", "[transfer]") {
         ErrorCode::ParameterOutOfRange);
 }
 
-TEST_CASE("transfert : sRGB, valeurs connues et continuité au coude", "[transfer]") {
+TEST_CASE("transfer: sRGB, known values and continuity at the knee", "[transfer]") {
   CHECK_THAT(ref::srgb_eotf(0.5F), WithinAbs(0.214041, 1e-6));
   CHECK_THAT(ref::srgb_inverse_eotf(0.18F), WithinAbs(0.461356, 1e-6));  // gris 18 %
   CHECK(ref::srgb_eotf(1.0F) == 1.0F);
@@ -137,7 +137,7 @@ TEST_CASE("transfert : sRGB, valeurs connues et continuité au coude", "[transfe
   }
 }
 
-TEST_CASE("transfert : BT.1886, noir et blanc de l'écran", "[transfer]") {
+TEST_CASE("transfer: BT.1886, the display's black and white", "[transfer]") {
   const auto ideal = ref::bt1886_display(1.0F, 0.0F);
   REQUIRE(ideal);
   CHECK_THAT(ref::bt1886_eotf(0.5F, *ideal), WithinAbs(std::pow(0.5, 2.4), 1e-6));
@@ -154,7 +154,7 @@ TEST_CASE("transfert : BT.1886, noir et blanc de l'écran", "[transfer]") {
   CHECK(ref::bt1886_display(1.0F, -0.1F).error().code == ErrorCode::ParameterOutOfRange);
 }
 
-TEST_CASE("transfert : primaires BT.709 vers BT.2020, BT.2087", "[transfer]") {
+TEST_CASE("transfer: BT.709 to BT.2020 primaries, BT.2087", "[transfer]") {
   constexpr double r00 = kBt709ToBt2020.at(0, 0);  // computed at compile time
   static_assert(r00 > 0.627 && r00 < 0.628);
   const double bt2087[9] = {0.6274, 0.3293, 0.0433, 0.0691, 0.9195, 0.0114, 0.0164, 0.0880, 0.8956};

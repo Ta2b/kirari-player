@@ -20,7 +20,7 @@ using TestInbox = kirari::Inbox<Frame, Command>;
 
 }  // namespace
 
-TEST_CASE("Inbox : chaque type a sa propre borne", "[Inbox]") {
+TEST_CASE("Inbox: each type has its own bound", "[Inbox]") {
   TestInbox inbox({2, 1});
   CHECK(inbox.try_push(Frame{1}));
   CHECK(inbox.try_push(Frame{2}));
@@ -34,7 +34,7 @@ TEST_CASE("Inbox : chaque type a sa propre borne", "[Inbox]") {
   CHECK_FALSE(inbox.try_push(Command{"encore"}, /*reserved=*/true));
 }
 
-TEST_CASE("Inbox : wait rend les messages dans l'ordre d'arrivée et libère la borne", "[Inbox]") {
+TEST_CASE("Inbox: wait returns the messages in arrival order and frees the bound", "[Inbox]") {
   TestInbox inbox({1, 1});
   std::stop_source stop;
   REQUIRE(inbox.try_push(Frame{7}));
@@ -50,7 +50,7 @@ TEST_CASE("Inbox : wait rend les messages dans l'ordre d'arrivée et libère la 
   CHECK(std::get<Command>(*second).text == "pause");
 }
 
-TEST_CASE("Inbox : l'arrêt réveille un thread qui attend", "[Inbox]") {
+TEST_CASE("Inbox: stopping wakes up a waiting thread", "[Inbox]") {
   TestInbox inbox({1, 1});
   bool got_message = true;
   std::jthread consumer([&](std::stop_token stop) { got_message = inbox.wait(stop).has_value(); });
@@ -59,7 +59,7 @@ TEST_CASE("Inbox : l'arrêt réveille un thread qui attend", "[Inbox]") {
   CHECK_FALSE(got_message);
 }
 
-TEST_CASE("Inbox : try_pop prend ce qui attend déjà, dans l'ordre, sans attendre", "[Inbox]") {
+TEST_CASE("Inbox: try_pop takes what is already waiting, in order, without waiting", "[Inbox]") {
   TestInbox inbox({2, 1});
   CHECK_FALSE(inbox.try_pop());
   CHECK(inbox.try_push(Frame{1}));
@@ -80,7 +80,7 @@ TEST_CASE("Inbox : try_pop prend ce qui attend déjà, dans l'ordre, sans attend
   CHECK_FALSE(inbox.try_pop());
 }
 
-TEST_CASE("Inbox : plusieurs producteurs, un consommateur, rien de perdu", "[Inbox]") {
+TEST_CASE("Inbox: several producers, one consumer, nothing lost", "[Inbox]") {
   constexpr int kProducers = 4;
   constexpr int kPerProducer = 1000;
   TestInbox inbox({8, 8});
@@ -107,7 +107,7 @@ TEST_CASE("Inbox : plusieurs producteurs, un consommateur, rien de perdu", "[Inb
   for (int count : seen) CHECK(count == 1);
 }
 
-TEST_CASE("Inbox : wait_for rend la main au délai sans message, et le message sinon", "[Inbox]") {
+TEST_CASE("Inbox: wait_for returns at the deadline without a message, and the message otherwise", "[Inbox]") {
   TestInbox inbox({2, 1});
   std::stop_source stop;
   const auto start = std::chrono::steady_clock::now();

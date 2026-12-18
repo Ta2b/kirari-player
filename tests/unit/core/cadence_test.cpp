@@ -42,7 +42,7 @@ std::int64_t ntsc_pts(std::int64_t k) {
 
 }  // namespace
 
-TEST_CASE("cadence : facteurs refusés et réduits", "[cadence]") {
+TEST_CASE("cadence: factors refused and reduced", "[cadence]") {
   for (Ratio bad : {Ratio{1, 1}, Ratio{0, 1}, Ratio{3, 0}, Ratio{-2, 1}, Ratio{21, 2}, Ratio{11, 1},
                     Ratio{100001, 100000}, Ratio{2, 3}}) {
     auto accumulator = CadenceAccumulator::create(bad);
@@ -55,14 +55,14 @@ TEST_CASE("cadence : facteurs refusés et réduits", "[cadence]") {
   CHECK(make({11011, 3200}).factor() == Ratio{11011, 3200});
 }
 
-TEST_CASE("cadence : reduced() rend la forme irréductible", "[cadence]") {
+TEST_CASE("cadence: reduced() returns the irreducible form", "[cadence]") {
   CHECK(reduced({6, 4}) == Ratio{3, 2});
   CHECK(reduced({3, -6}) == Ratio{-1, 2});
   CHECK(reduced({0, 5}) == Ratio{0, 1});
   CHECK(reduced({11011, 3200}) == Ratio{11011, 3200});
 }
 
-TEST_CASE("cadence : la première source est l'origine de la grille", "[cadence]") {
+TEST_CASE("cadence: the first source is the grid's origin", "[cadence]") {
   CadenceAccumulator accumulator = make({2, 1});
   const CadenceStep step = accumulator.push(stamp(7, 1000));
   CHECK(step.event == GridEvent::Start);
@@ -72,7 +72,7 @@ TEST_CASE("cadence : la première source est l'origine de la grille", "[cadence]
   CHECK(step.instants()[0].pts_us == 1000);
 }
 
-TEST_CASE("cadence : instants de chaque paire, comme rife_acc", "[cadence]") {
+TEST_CASE("cadence: instants of each pair, like rife_acc", "[cadence]") {
   struct Case {
     Ratio factor;
     std::vector<std::vector<Ratio>> pairs;  // repeated pattern
@@ -99,7 +99,7 @@ TEST_CASE("cadence : instants de chaque paire, comme rife_acc", "[cadence]") {
   }
 }
 
-TEST_CASE("cadence : 3/2 fait une interpolation par paire, à t = 2/3 puis t = 1/3", "[cadence]") {
+TEST_CASE("cadence: 3/2 makes one interpolation per pair, at t = 2/3 then t = 1/3", "[cadence]") {
   CadenceAccumulator accumulator = make({3, 2});
   accumulator.push(stamp(0, 0));
   for (std::uint32_t k = 1; k <= 20; ++k) {
@@ -111,7 +111,7 @@ TEST_CASE("cadence : 3/2 fait une interpolation par paire, à t = 2/3 puis t = 1
   }
 }
 
-TEST_CASE("cadence : horodatages interpolés, arrondis au plus proche", "[cadence]") {
+TEST_CASE("cadence: interpolated timestamps, rounded to nearest", "[cadence]") {
   CadenceAccumulator accumulator = make({3, 2});
   accumulator.push(stamp(0, 0));
   const CadenceStep first = accumulator.push(stamp(1, 41708));
@@ -127,7 +127,7 @@ TEST_CASE("cadence : horodatages interpolés, arrondis au plus proche", "[cadenc
   CHECK(half.push(stamp(1, 3)).instants()[0].pts_us == 2);  // 1.5 rounded up
 }
 
-TEST_CASE("cadence : aucune dérive sur une longue séquence, contre le calcul exact", "[cadence]") {
+TEST_CASE("cadence: no drift over a long sequence, against the exact computation", "[cadence]") {
   const std::vector<Ratio> factors{{2, 1}, {3, 1},        {4, 1},        {5, 2},       {5, 3},
                                    {3, 2}, {11011, 3200}, {11011, 1600}, {11011, 4800}};
   for (const Ratio factor : factors) {
@@ -159,7 +159,7 @@ TEST_CASE("cadence : aucune dérive sur une longue séquence, contre le calcul e
   }
 }
 
-TEST_CASE("cadence : 11011/3200 tient 82,5 im/s sur une heure de 23,976 im/s", "[cadence]") {
+TEST_CASE("cadence: 11011/3200 holds 82.5 fps over an hour of 23.976 fps", "[cadence]") {
   CadenceAccumulator accumulator = make({11011, 3200});
   std::int64_t j = 0;
   std::int64_t last = 0;
@@ -176,18 +176,18 @@ TEST_CASE("cadence : 11011/3200 tient 82,5 im/s sur une heure de 23,976 im/s", "
   CHECK(exact - last <= 1);
 }
 
-TEST_CASE("cadence : Flush et époques", "[cadence]") {
+TEST_CASE("cadence: Flush and epochs", "[cadence]") {
   CadenceAccumulator accumulator = make({2, 1});
   CHECK(accumulator.push(stamp(1, 0)).event == GridEvent::Start);
   CHECK(accumulator.push(stamp(2, 40000)).event == GridEvent::Pair);
 
   REQUIRE(accumulator.flush(1));
-  SECTION("une image de l'époque passée est jetée") {
+  SECTION("a frame of the past epoch is dropped") {
     const CadenceStep stale = accumulator.push(stamp(3, 80000, 0));
     CHECK(stale.event == GridEvent::Stale);
     CHECK(stale.instants().empty());
   }
-  SECTION("la première image de la nouvelle époque est l'origine") {
+  SECTION("the first frame of the new epoch is the origin") {
     const CadenceStep origin = accumulator.push(stamp(10, 5'000'000, 1));
     CHECK(origin.event == GridEvent::NewEpoch);
     REQUIRE(origin.instants().size() == 1);
@@ -195,12 +195,12 @@ TEST_CASE("cadence : Flush et époques", "[cadence]") {
     CHECK(accumulator.push(stamp(11, 5'040'000, 1)).event == GridEvent::Pair);
     CHECK(accumulator.push(stamp(12, 5'080'000, 0)).event == GridEvent::Stale);
   }
-  SECTION("une époque plus récente sans Flush vaut un Flush") {
+  SECTION("a more recent epoch without Flush counts as a Flush") {
     CHECK(accumulator.push(stamp(20, 9'000'000, 3)).event == GridEvent::NewEpoch);
     CHECK(accumulator.push(stamp(21, 9'040'000, 3)).event == GridEvent::Pair);
     CHECK(accumulator.push(stamp(22, 9'080'000, 1)).event == GridEvent::Stale);
   }
-  SECTION("une époque plus ancienne est refusée, la même est permise") {
+  SECTION("an older epoch is refused, the same one is allowed") {
     auto older = accumulator.flush(0);
     REQUIRE_FALSE(older);
     CHECK(older.error().code == RefusalCode::SequenceOrder);
@@ -208,7 +208,7 @@ TEST_CASE("cadence : Flush et époques", "[cadence]") {
   }
 }
 
-TEST_CASE("cadence : un pts invalide ou qui ne croît pas resynchronise", "[cadence]") {
+TEST_CASE("cadence: an invalid or non-increasing pts resyncs", "[cadence]") {
   CadenceAccumulator accumulator = make({5, 2});
   accumulator.push(stamp(0, 0));
   CHECK(accumulator.push(stamp(1, 40000)).event == GridEvent::Pair);
@@ -231,7 +231,7 @@ TEST_CASE("cadence : un pts invalide ou qui ne croît pas resynchronise", "[cade
   CHECK(instants_t(accumulator.push(stamp(7, 190000))) == std::vector<Ratio>{{2, 5}, {4, 5}});
 }
 
-TEST_CASE("cadence : stamp_of traduit kNoPts en horodatage absent, et retour", "[cadence]") {
+TEST_CASE("cadence: stamp_of turns kNoPts into a missing timestamp, and back", "[cadence]") {
   const kirari::DecodedFrame unknown{.id = {4}, .epoch = 2};
   CHECK(unknown.pts_us == kirari::kNoPts);  // unknown until media sets it
   const SourceStamp none = stamp_of(unknown);
@@ -248,7 +248,7 @@ TEST_CASE("cadence : stamp_of traduit kNoPts en horodatage absent, et retour", "
   CHECK(kirari::pts_or_unknown(41'708) == 41'708);
 }
 
-TEST_CASE("cadence : resync() après un échec relance la grille à la source droite", "[cadence]") {
+TEST_CASE("cadence: resync() after a failure restarts the grid at the right source", "[cadence]") {
   CadenceAccumulator accumulator = make({3, 2});
   accumulator.push(stamp(0, 0));
   CHECK(instants_t(accumulator.push(stamp(1, 40000))) == std::vector<Ratio>{{2, 3}});
@@ -257,7 +257,7 @@ TEST_CASE("cadence : resync() après un échec relance la grille à la source dr
   CHECK(instants_t(accumulator.push(stamp(2, 80000))) == std::vector<Ratio>{{2, 3}});
 }
 
-TEST_CASE("cadence : horodatages extrêmes sans débordement", "[cadence]") {
+TEST_CASE("cadence: extreme timestamps without overflow", "[cadence]") {
   constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min() + 1;
   constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
   CadenceAccumulator accumulator = make({2, 1});
@@ -268,7 +268,7 @@ TEST_CASE("cadence : horodatages extrêmes sans débordement", "[cadence]") {
   CHECK(step.instants()[1].pts_us == kMax);
 }
 
-TEST_CASE("cadence : une source à cadence variable garde la grille des paires", "[cadence]") {
+TEST_CASE("cadence: a variable frame rate source keeps the pairs' grid", "[cadence]") {
   // Like rife_acc: the instants only depend on the rank of the pair, the timestamps are placed in each pair,
   // whatever its gap.
   CadenceAccumulator accumulator = make({2, 1});
@@ -284,7 +284,7 @@ TEST_CASE("cadence : une source à cadence variable garde la grille des paires",
   }
 }
 
-TEST_CASE("cadence : resync() sans paire en cours ne change rien", "[cadence]") {
+TEST_CASE("cadence: resync() without a pair in progress changes nothing", "[cadence]") {
   CadenceAccumulator accumulator = make({5, 2});
   accumulator.resync();
   CHECK(accumulator.push(stamp(0, 0)).event == GridEvent::Start);
@@ -355,7 +355,8 @@ TEST_CASE("cadence: same sequence as the vf_animejanai.c loop, invalid and backw
 
 // Auto mode changes the factor in small steps: the grid keeps its phase (no rhythm jump) and does not drift,
 // even after tens of minutes of changes.
-TEST_CASE("cadence : retarget garde les instants équidistants, monotones et sans dérive", "[cadence][auto]") {
+TEST_CASE("cadence: retarget keeps the instants equidistant, monotonic and without drift",
+          "[cadence][auto]") {
   constexpr std::int64_t kSourcePeriod = 41'708;  // 23,976 i/s
   const std::int64_t kSeconds = 600;
   auto accumulator = make(Ratio{.num = 67, .den = 24});
@@ -402,14 +403,14 @@ TEST_CASE("cadence : retarget garde les instants équidistants, monotones et san
   CHECK(pts.back() >= source_pts - 2 * kSourcePeriod);
 }
 
-TEST_CASE("cadence : retarget refuse un facteur invalide et ne change rien", "[cadence][auto]") {
+TEST_CASE("cadence: retarget refuses an invalid factor and changes nothing", "[cadence][auto]") {
   auto accumulator = make(Ratio{.num = 3, .den = 2});
   CHECK_FALSE(accumulator.retarget(Ratio{.num = 1, .den = 1}));
   CHECK(accumulator.factor().num == 3);
   CHECK(accumulator.retarget(Ratio{.num = 3, .den = 2}));
 }
 
-TEST_CASE("A12-07 : retarget garde les termes dans leurs bornes", "[cadence][auto]") {
+TEST_CASE("A12-07: retarget keeps the terms within their bounds", "[cadence][auto]") {
   auto accumulator = make(Ratio{.num = 11011, .den = 6400});
   // 11011/3200 (two refreshes per frame at 165 Hz): × 64, the terms left kRatioTerm.
   REQUIRE(accumulator.retarget(Ratio{.num = 11011, .den = 3200}));
@@ -422,7 +423,7 @@ TEST_CASE("A12-07 : retarget garde les termes dans leurs bornes", "[cadence][aut
   CHECK(accumulator.factor() == Ratio{.num = 5 * 64, .den = 2 * 64});
 }
 
-TEST_CASE("A12-10 : une heure à 11011/3200, chaque image sur un vsync sur deux à 165 Hz, sans dérive",
+TEST_CASE("A12-10: an hour at 11011/3200, each frame on every other vsync at 165 Hz, without drift",
           "[cadence][auto]") {
   // 23.976 fps × 11011/3200 = 82.5 fps: one frame every two refreshes of a 165 Hz display.
   auto accumulator = make(Ratio{.num = 11011, .den = 3200});

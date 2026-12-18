@@ -125,7 +125,7 @@ TEST_CASE("Compute queues: the same network on each queue", "[.queues_bench]") {
   REQUIRE(rife_manifest);
   const auto report = [](const std::string& where, const Times& d, const Times& r) {
     std::cout << std::format(
-        "== {} : DistilDRBA {:.3f} ms (paire neuve), {:.3f} ms (instant seul) ; RIFE 4.25 {:.3f} ms, {:.3f} "
+        "== {}: DistilDRBA {:.3f} ms (new pair), {:.3f} ms (single instant); RIFE 4.25 {:.3f} ms, {:.3f} "
         "ms "
         "==\n",
         where, d.full, d.times_only, r.full, r.times_only);

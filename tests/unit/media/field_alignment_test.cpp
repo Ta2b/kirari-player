@@ -41,7 +41,7 @@ void push(FieldAlignmentMeter& meter, const std::vector<std::uint8_t>& image, in
 
 }  // namespace
 
-TEST_CASE("FieldAlignmentMeter : deux champs du même instant sont alignés", "[media][interlace]") {
+TEST_CASE("FieldAlignmentMeter: two fields of the same instant are aligned", "[media][interlace]") {
   for (const int bits : {8, 10}) {
     FieldAlignmentMeter meter;
     for (int n = 0; n < 60; ++n) push(meter, picture(n, n, bits), bits);  // 2:2: (top n, bottom n)
@@ -50,15 +50,14 @@ TEST_CASE("FieldAlignmentMeter : deux champs du même instant sont alignés", "[
   }
 }
 
-TEST_CASE("FieldAlignmentMeter : du vrai entrelacé est peigné", "[media][interlace]") {
+TEST_CASE("FieldAlignmentMeter: true interlaced content is combed", "[media][interlace]") {
   FieldAlignmentMeter meter;
   for (int n = 0; n < 60; ++n) push(meter, picture(2 * n, 2 * n + 1, 8), 8);  // top at t, bottom at t + 1
   CAPTURE(meter.moving(), meter.combed());
   CHECK(meter.verdict() == FieldAlignmentMeter::Verdict::Combed);
 }
 
-TEST_CASE("FieldAlignmentMeter : une image fixe ou trop peu d'images ne concluent pas",
-          "[media][interlace]") {
+TEST_CASE("FieldAlignmentMeter: a still frame or too few frames do not conclude", "[media][interlace]") {
   FieldAlignmentMeter still;
   for (int n = 0; n < 60; ++n) push(still, picture(0, 0, 8), 8);
   CHECK(still.verdict() == FieldAlignmentMeter::Verdict::Unknown);

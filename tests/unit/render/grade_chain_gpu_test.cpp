@@ -39,7 +39,7 @@ std::vector<std::uint16_t> halo(double lit = 195.0) {
 
 // The measurement, before and after: `kirari_render_tests "[.measure]"` writes the chain's neutral curve, to
 // read in displayed nits.
-TEST_CASE("mesure : courbe neutre de la chaîne HDR", "[.measure][gpu]") {
+TEST_CASE("measure: neutral curve of the HDR chain", "[.measure][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -47,7 +47,7 @@ TEST_CASE("mesure : courbe neutre de la chaîne HDR", "[.measure][gpu]") {
   for (const double peak : {400.0, 1000.0, 2000.0}) {
     set_player_output(gpu, stack, peak);
     const GradeParams params = player_params(peak);
-    std::printf("pic %.0f nits\n  code RVB | avant le grade | à l'écran\n", peak);
+    std::printf("peak %.0f nits\n  RGB code | before the grade | on screen\n", peak);
     for (const double code : {0.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 96.0, 128.0, 160.0,
                               192.0, 224.0, 255.0})
       std::printf("  %8.0f | %14.3f | %9.3f\n", code, sdr_code_nits(code),
@@ -62,7 +62,7 @@ namespace kirari::render {
 using namespace gpu_test;
 using Catch::Approx;
 
-TEST_CASE("chaîne HDR : blanc des surfaces vers 70 % du pic, gris moyen inchangé", "[render][gpu][chain]") {
+TEST_CASE("HDR chain: surface white near 70% of the peak, mid gray unchanged", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -72,7 +72,7 @@ TEST_CASE("chaîne HDR : blanc des surfaces vers 70 % du pic, gris moyen inchang
     const GradeParams params = player_params(peak);
     const double white = chain_level(gpu, sdr_code_nits(255.0), params);
     const double grey = chain_level(gpu, sdr_code_nits(128.0), params);
-    INFO("pic " << peak << " : blanc " << white << " nits, RVB 128 à " << grey << " nits");
+    INFO("peak " << peak << ": white " << white << " nits, RGB 128 at " << grey << " nits");
     // 0.11.0-rc.1 put it at half the peak (278, 496 and 992 nits).
     CHECK(white == Approx(expected).epsilon(0.03));
     CHECK(grey > 41.0);
@@ -87,7 +87,7 @@ TEST_CASE("chaîne HDR : blanc des surfaces vers 70 % du pic, gris moyen inchang
       GradeParams moved = params;
       moved.white_level = level;
       const double reached = chain_level(gpu, sdr_code_nits(255.0), moved);
-      INFO("blanc des surfaces à " << level << " du pic : " << reached << " nits");
+      INFO("surface white at " << level << " of the peak: " << reached << " nits");
       CHECK(reached == Approx(level * peak).epsilon(0.03));
       CHECK(gpu.grade->output()->white == Approx(reached).epsilon(0.02));
     }
@@ -99,7 +99,7 @@ TEST_CASE("chaîne HDR : blanc des surfaces vers 70 % du pic, gris moyen inchang
 // the player sets a new stack (set_looks, a new hook) then its strengths. Under 0.11.0-rc.1, the last pass
 // brought white to the same target whatever the stack: the sliders no longer changed anything on bright
 // surfaces.
-TEST_CASE("chaîne HDR : les curseurs de la pile agissent en direct, même quand le nombre de LUT change",
+TEST_CASE("HDR chain: the stack sliders act live, even when the number of LUTs changes",
           "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
@@ -117,8 +117,8 @@ TEST_CASE("chaîne HDR : les curseurs de la pile agissent en direct, même quand
   const double more_highlight = white_with(0, 100);
   const double no_highlight = white_with(0, -100);
   const double again = white_with(0, 0);  // back to the 11 LUTs
-  INFO("blanc " << base << " ; contraste 100 " << more_contrast << ", -100 " << no_contrast
-                << " ; éclats 100 " << more_highlight << ", -100 " << no_highlight);
+  INFO("white " << base << "; contrast 100 " << more_contrast << ", -100 " << no_contrast
+                << "; highlights 100 " << more_highlight << ", -100 " << no_highlight);
   CHECK(more_contrast > 1.1 * base);
   CHECK(no_contrast < 0.85 * base);
   CHECK(more_highlight > 1.1 * base);
@@ -127,7 +127,7 @@ TEST_CASE("chaîne HDR : les curseurs de la pile agissent en direct, même quand
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
-TEST_CASE("chaîne HDR : la pile de 19 emplacements rend l'image de la pile serrée, octet pour octet",
+TEST_CASE("HDR chain: the 19-slot stack renders the image of the packed stack, byte for byte",
           "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
@@ -149,8 +149,7 @@ TEST_CASE("chaîne HDR : la pile de 19 emplacements rend l'image de la pile serr
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
-TEST_CASE("chaîne HDR : le shader et son double en C++ rendent la même courbe neutre",
-          "[render][gpu][chain]") {
+TEST_CASE("HDR chain: the shader and its C++ double render the same neutral curve", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -165,14 +164,13 @@ TEST_CASE("chaîne HDR : le shader et son double en C++ rendent la même courbe 
     const double lifted = sdr_code_nits(code) * kAnimeLift;
     const double model = compress_neutral(look_neutral(stack.chain(), toe, lifted), 203.0, tune.curve_peak);
     const double shader = chain_level(gpu, sdr_code_nits(code), params);
-    INFO("code " << code << " : shader " << shader << " nits, modèle " << model << " nits");
+    INFO("code " << code << ": shader " << shader << " nits, model " << model << " nits");
     CHECK(shader == Approx(model).epsilon(0.03).margin(0.005));
   }
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
-TEST_CASE("chaîne HDR : vrai noir sous RVB 4, nuits gardées au-dessus (décision 17)",
-          "[render][gpu][chain]") {
+TEST_CASE("HDR chain: true black under RGB 4, nights kept above (decision 17)", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -184,7 +182,7 @@ TEST_CASE("chaîne HDR : vrai noir sous RVB 4, nuits gardées au-dessus (décisi
   // RGB 16 came out at 0.02 nit, RGB 32 at 0.74 nit.
   const double night16 = chain_level(gpu, sdr_code_nits(16.0), params);
   const double night32 = chain_level(gpu, sdr_code_nits(32.0), params);
-  INFO("RVB 16 : " << night16 << " nit, RVB 32 : " << night32 << " nit");
+  INFO("RGB 16: " << night16 << " nit, RGB 32: " << night32 << " nit");
   CHECK(night16 > 0.10);
   CHECK(night16 < sdr_code_nits(16.0) * kAnimeLift);
   CHECK(night32 > 1.0);
@@ -192,7 +190,7 @@ TEST_CASE("chaîne HDR : vrai noir sous RVB 4, nuits gardées au-dessus (décisi
   double before = 0.0;
   for (double code = 6.0; code <= 64.0; code += 2.0) {
     const double now = chain_level(gpu, sdr_code_nits(code), params);
-    INFO("code " << code << " : " << now << " nit");
+    INFO("code " << code << ": " << now << " nit");
     CHECK(now > before);
     before = now;
   }
@@ -201,7 +199,7 @@ TEST_CASE("chaîne HDR : vrai noir sous RVB 4, nuits gardées au-dessus (décisi
 
 // Anime gamut expansion (anime-hdr-black.hook, ajk_gamut): a vivid color goes out of BT.709 toward P3, at
 // equal luminance; a gray and a skin tone do not move.
-TEST_CASE("chaîne HDR : couleurs étendues, le vif vers le P3, gris et peau gardés, luminance gardée",
+TEST_CASE("HDR chain: extended colors, vivid toward P3, gray and skin kept, luminance kept",
           "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
@@ -223,14 +221,14 @@ TEST_CASE("chaîne HDR : couleurs étendues, le vif vers le P3, gris et peau gar
     double green, blue;
     bool moves;
   };
-  for (const Ramp& ramp : {Ramp{"rouge vif", 0.15, 0.10, true}, Ramp{"gris", 1.0, 1.0, false},
-                           Ramp{"peau", 0.78, 0.62, false}}) {
+  for (const Ramp& ramp : {Ramp{"vivid red", 0.15, 0.10, true}, Ramp{"gray", 1.0, 1.0, false},
+                           Ramp{"skin", 0.78, 0.62, false}}) {
     const std::vector<std::uint16_t> source = pq_of_sdr_ramp(0.9, ramp.green, ramp.blue);
     const std::vector<Rgb> before = graded_rgb(gpu, source, plain);
     const std::vector<Rgb> after = graded_rgb(gpu, source, wide);
     const std::size_t x = (kSide * 3) / 4;
-    INFO(ramp.name << " : rgb " << before[x][0] << " " << before[x][1] << " " << before[x][2] << " ; "
-                   << luma(before[x]) << " -> " << luma(after[x]) << " nits, bas BT.709 " << low709(before[x])
+    INFO(ramp.name << ": rgb " << before[x][0] << " " << before[x][1] << " " << before[x][2] << "; "
+                   << luma(before[x]) << " -> " << luma(after[x]) << " nits, low BT.709 " << low709(before[x])
                    << " -> " << low709(after[x]));
     CHECK(luma(after[x]) == Approx(luma(before[x])).epsilon(0.02));
     if (ramp.moves) {
@@ -244,7 +242,7 @@ TEST_CASE("chaîne HDR : couleurs étendues, le vif vers le P3, gris et peau gar
 
 // A blue flat area on the BT.709 boundary (the stack pushes blues there): on both sides, the expansion is the
 // same. It used to skip colors already outside BT.709, and the grain of a blue flat area made patches.
-TEST_CASE("chaîne HDR : couleurs étendues, continues à la frontière du BT.709", "[render][gpu][chain]") {
+TEST_CASE("HDR chain: extended colors, continuous at the BT.709 boundary", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -270,12 +268,12 @@ TEST_CASE("chaîne HDR : couleurs étendues, continues à la frontière du BT.70
   const std::vector<Rgb> outside = graded_rgb(gpu, sky(-0.4), wide);
   const std::vector<Rgb> plain = graded_rgb(gpu, sky(0.4), player_params(1000.0));
   const std::size_t x = kSide / 2;
-  INFO("B dedans " << inside[x][2] << ", dehors " << outside[x][2] << ", sans expansion " << plain[x][2]);
+  INFO("B inside " << inside[x][2] << ", outside " << outside[x][2] << ", without expansion " << plain[x][2]);
   for (std::size_t c = 0; c < 3; ++c) CHECK(outside[x][c] == Approx(inside[x][c]).epsilon(0.03).margin(0.5));
   CHECK(std::abs(inside[x][2] - plain[x][2]) > 1.0);  // the expansion does act
 }
 
-TEST_CASE("chaîne HDR : sans pile, la dernière passe ne compresse plus l'image (A41-04)",
+TEST_CASE("HDR chain: without a stack, the last pass no longer compresses the frame (A41-04)",
           "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
@@ -293,7 +291,7 @@ TEST_CASE("chaîne HDR : sans pile, la dernière passe ne compresse plus l'image
   CHECK(graded(gpu, halo(), params)[128] == Approx(195.0 * kAnimeLift).epsilon(0.03));
 }
 
-TEST_CASE("chaîne HDR : un écran hors bornes est borné une fois, shader et dernière passe ensemble",
+TEST_CASE("HDR chain: an out-of-bounds display is bounded once, shader and last pass together",
           "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
@@ -308,7 +306,7 @@ TEST_CASE("chaîne HDR : un écran hors bornes est borné une fois, shader et de
   gpu.grade->set_kwin_match(std::nullopt);
 }
 
-TEST_CASE("sortie SDR de l'anime : le vrai noir OLED s'applique (A41-07)", "[render][gpu][chain]") {
+TEST_CASE("anime SDR output: OLED true black applies (A41-07)", "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -332,7 +330,7 @@ TEST_CASE("sortie SDR de l'anime : le vrai noir OLED s'applique (A41-07)", "[ren
 // The stack reduced to a table deviated from the stack walked LUT by LUT. The measurement gives the old
 // table's gap in 10-bit PQ codes, on the colors the player presents to it: an SDR BT.709 image (grid of 48³
 // codes, gamma 2.4) lifted to 233 nits of white and put into PQ BT.2020.
-TEST_CASE("mesure : écart de la table composée à la pile exacte", "[.measure]") {
+TEST_CASE("measure: deviation of the composed table from the exact stack", "[.measure]") {
   const Pile pile;
   constexpr std::array<std::array<double, 3>, 3> kTo2020{{{0.6274040, 0.3292820, 0.0433136},
                                                           {0.0690970, 0.9195400, 0.0113612},
@@ -360,12 +358,13 @@ TEST_CASE("mesure : écart de la table composée à la pile exacte", "[.measure]
     std::ranges::sort(gaps);
     double sum = 0.0;
     for (const double gap : gaps) sum += gap;
-    std::printf("table de %3d points : écart maximal %5.1f codes PQ 10 bits, 99,9 %% sous %.1f, moyen %.2f\n",
-                size, gaps.back(), gaps[gaps.size() * 999 / 1000], sum / static_cast<double>(gaps.size()));
+    std::printf(
+        "table of %3d points: maximal deviation %5.1f 10-bit PQ codes, 99.9%% under %.1f, mean %.2f\n", size,
+        gaps.back(), gaps[gaps.size() * 999 / 1000], sum / static_cast<double>(gaps.size()));
   }
 }
 
-TEST_CASE("look : le shader parcourt la pile LUT par LUT, sans table composée (A41-01)",
+TEST_CASE("look: the shader walks the stack LUT by LUT, without a composed table (A41-01)",
           "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
@@ -413,8 +412,8 @@ TEST_CASE("look : le shader parcourt la pile LUT par LUT, sans table composée (
       }
     }
     const double count = 3.0 * static_cast<double>(out.size() - 8);
-    INFO("vert " << green << ", bleu " << blue << " : écart moyen à la pile " << from_chain / count
-                 << ", à la table de 65 points " << from_table / count);
+    INFO("green " << green << ", blue " << blue << ": mean deviation from the stack " << from_chain / count
+                  << ", from the 65-point table " << from_table / count);
     // Four codes out of 1,023 on average: eleven GPU trilinear lookups, with 8-bit weights, on a test stack
     // that folds highlights toward black (slope up to 10 in PQ codes, where the gap happens).
     CHECK(from_chain / count < 4e-3);

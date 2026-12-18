@@ -42,7 +42,7 @@ RefusalCode refusal_of(const std::vector<std::byte>& data) {
 
 }  // namespace
 
-TEST_CASE("protobuf : varint sur plusieurs octets", "[lower][protobuf]") {
+TEST_CASE("protobuf: varint over several bytes", "[lower][protobuf]") {
   // Example from the protobuf documentation: field 1 = 150.
   const std::vector<std::byte> data = octets({0x08, 0x96, 0x01});
   auto read = fields(data);
@@ -53,7 +53,7 @@ TEST_CASE("protobuf : varint sur plusieurs octets", "[lower][protobuf]") {
   CHECK((*read)[0].scalar == 150);
 }
 
-TEST_CASE("protobuf : int64 négatif en complément à deux sur dix octets", "[lower][protobuf]") {
+TEST_CASE("protobuf: negative int64 in two's complement over ten bytes", "[lower][protobuf]") {
   const std::vector<std::int64_t> values{-1, std::numeric_limits<std::int64_t>::min(),
                                          std::numeric_limits<std::int64_t>::max(), 0, 300};
   test::ProtoWriter w;
@@ -71,7 +71,7 @@ TEST_CASE("protobuf : int64 négatif en complément à deux sur dix octets", "[l
   CHECK(w.data().size() == 11 + 11 + 10 + 2 + 3);
 }
 
-TEST_CASE("protobuf : int32 hors bornes refusé", "[lower][protobuf]") {
+TEST_CASE("protobuf: out-of-range int32 refused", "[lower][protobuf]") {
   test::ProtoWriter w;
   w.varint(1, std::int64_t{1} << 31).varint(1, -(std::int64_t{1} << 31));
   const std::vector<std::byte> data = w.data();
@@ -83,7 +83,7 @@ TEST_CASE("protobuf : int32 hors bornes refusé", "[lower][protobuf]") {
   CHECK(*low == std::numeric_limits<std::int32_t>::min());
 }
 
-TEST_CASE("protobuf : fixed32, fixed64 et longueur", "[lower][protobuf]") {
+TEST_CASE("protobuf: fixed32, fixed64 and length", "[lower][protobuf]") {
   test::ProtoWriter w;
   w.f32(2, 1.5F).fixed64(4, 0x0102030405060708ULL).bytes(5, "abc");
   const std::vector<std::byte> data = w.data();
@@ -104,7 +104,7 @@ TEST_CASE("protobuf : fixed32, fixed64 et longueur", "[lower][protobuf]") {
   CHECK_FALSE(proto::as_string((*read)[1]));
 }
 
-TEST_CASE("protobuf : listes empaquetées et élément par élément", "[lower][protobuf]") {
+TEST_CASE("protobuf: packed and element-by-element lists", "[lower][protobuf]") {
   const std::vector<std::int64_t> ints{1, -2, 1 << 20};
   const std::vector<float> floats{0.5F, -3.0F};
   test::ProtoWriter w;
@@ -123,7 +123,7 @@ TEST_CASE("protobuf : listes empaquetées et élément par élément", "[lower][
   CHECK(got_floats == std::vector<float>{0.5F, -3.0F, 9.0F});
 }
 
-TEST_CASE("protobuf : floats empaquetés d'une taille non multiple de 4 refusés", "[lower][protobuf]") {
+TEST_CASE("protobuf: packed floats of a size not a multiple of 4 refused", "[lower][protobuf]") {
   const std::vector<std::byte> data = test::ProtoWriter{}.bytes(7, "abcde").data();
   auto read = fields(data);
   REQUIRE(read);
@@ -131,7 +131,7 @@ TEST_CASE("protobuf : floats empaquetés d'une taille non multiple de 4 refusés
   CHECK(proto::append_floats((*read)[0], out).error().code == RefusalCode::OnnxMalformed);
 }
 
-TEST_CASE("protobuf : entiers empaquetés tronqués refusés", "[lower][protobuf]") {
+TEST_CASE("protobuf: truncated packed integers refused", "[lower][protobuf]") {
   const std::vector<std::byte> data =
       octets({0x42, 0x02, 0x01, 0x80});  // field 8, length 2: 1, then a cut varint
   auto read = fields(data);
@@ -140,7 +140,7 @@ TEST_CASE("protobuf : entiers empaquetés tronqués refusés", "[lower][protobuf
   CHECK(proto::append_int64s((*read)[0], out).error().code == RefusalCode::OnnxMalformed);
 }
 
-TEST_CASE("protobuf : messages tronqués ou incohérents refusés", "[lower][protobuf]") {
+TEST_CASE("protobuf: truncated or inconsistent messages refused", "[lower][protobuf]") {
   CHECK(refusal_of(octets({0x08})) == RefusalCode::OnnxMalformed);                       // missing value
   CHECK(refusal_of(octets({0x08, 0x80})) == RefusalCode::OnnxMalformed);                 // cut varint
   CHECK(refusal_of(octets({0x12, 0x05, 0x61})) == RefusalCode::OnnxMalformed);           // length beyond
@@ -160,7 +160,7 @@ TEST_CASE("protobuf : messages tronqués ou incohérents refusés", "[lower][pro
         RefusalCode::OnnxMalformed);
 }
 
-TEST_CASE("protobuf : message vide et numéro de champ maximal", "[lower][protobuf]") {
+TEST_CASE("protobuf: empty message and maximal field number", "[lower][protobuf]") {
   const std::vector<std::byte> none;
   auto empty = fields(none);
   REQUIRE(empty);

@@ -73,7 +73,7 @@ std::string with_matrix(std::string_view matrix) {
 
 }  // namespace
 
-TEST_CASE("vsfilter_bt601_on_bt709 : RGB, YCbCr BT.601 limité sur 8 bits, puis RGB par BT.709", "[compat]") {
+TEST_CASE("vsfilter_bt601_on_bt709: RGB, 8-bit limited BT.601 YCbCr, then RGB through BT.709", "[compat]") {
   // Values of mpv's conversion (mp_get_csp_matrix then mp_map_fixp_color), recomputed separately.
   CHECK(vsfilter_bt601_on_bt709({255, 0, 0, 255}) == Rgba8{255, 24, 0, 255});
   CHECK(vsfilter_bt601_on_bt709({0, 255, 0, 255}) == Rgba8{0, 216, 0, 255});
@@ -88,7 +88,7 @@ TEST_CASE("vsfilter_bt601_on_bt709 : RGB, YCbCr BT.601 limité sur 8 bits, puis 
   CHECK(vsfilter_bt601_on_bt709({255, 0, 0, 0x37}).a == 0x37);  // alpha passes as is
 }
 
-TEST_CASE("vsfilter_converts : seulement TV.601 ou sans en-tête, sur BT.709 limité", "[compat]") {
+TEST_CASE("vsfilter_converts: only TV.601 or without a header, on limited BT.709", "[compat]") {
   CHECK(vsfilter_converts(ScriptMatrix::Bt601Tv, kHd));
   CHECK(vsfilter_converts(ScriptMatrix::Absent, kHd));
   CHECK_FALSE(vsfilter_converts(ScriptMatrix::None, kHd));
@@ -99,8 +99,7 @@ TEST_CASE("vsfilter_converts : seulement TV.601 ou sans en-tête, sur BT.709 lim
   CHECK_FALSE(vsfilter_converts(ScriptMatrix::Bt601Tv, VideoMatrix{.matrix = ColorMatrix::Bt2020Ncl}));
 }
 
-TEST_CASE("Rendu : un script TV.601 sur une vidéo BT.709 prend les couleurs de VSFilter",
-          "[compat][render]") {
+TEST_CASE("Rendering: a TV.601 script on a BT.709 video takes VSFilter's colors", "[compat][render]") {
   Scene tv601(with_matrix("YCbCr Matrix: TV.601"));
   CHECK(tv601.track.script_matrix() == ScriptMatrix::Bt601Tv);
   CHECK(tv601.red_text(kHd) == Rgba8{255, 24, 0, 255});
@@ -120,7 +119,7 @@ TEST_CASE("Rendu : un script TV.601 sur une vidéo BT.709 prend les couleurs de 
   CHECK(none.red_text(kHd) == Rgba8{255, 0, 0, 255});
 }
 
-TEST_CASE("Rendu : même image, autre en-tête de piste, couleurs refaites", "[compat][render]") {
+TEST_CASE("Rendering: same frame, other track header, colors redone", "[compat][render]") {
   // libass sees the same coverages (change 0); only the colors differ.
   Scene scene(with_matrix("YCbCr Matrix: TV.601"));
   const auto plain = kirari::subs::SubtitleTrack::from_ass(scene.library, with_matrix("YCbCr Matrix: None"));
@@ -136,7 +135,7 @@ TEST_CASE("Rendu : même image, autre en-tête de piste, couleurs refaites", "[c
   CHECK(frame.rects.front().color == Rgba8{255, 0, 0, 255});
 }
 
-TEST_CASE("Piste texte : en-tête None, couleurs jamais converties", "[compat][track]") {
+TEST_CASE("Text track: None header, colors never converted", "[compat][track]") {
   auto library = kirari::subs::AssLibrary::create();
   REQUIRE(library);
   auto track = kirari::subs::SubtitleTrack::text(*library);
@@ -145,9 +144,9 @@ TEST_CASE("Piste texte : en-tête None, couleurs jamais converties", "[compat][t
   CHECK_FALSE(track->embeds_fonts());
 }
 
-TEST_CASE("Rendu : les polices d'une section [Fonts] servent sans police système", "[compat][render]") {
+TEST_CASE("Rendering: the fonts of a [Fonts] section serve without a system font", "[compat][render]") {
   const std::vector<std::byte> font = kirari::subs::test::system_font_bytes();
-  if (font.empty()) SKIP("DejaVu Sans absente du système");
+  if (font.empty()) SKIP("DejaVu Sans missing from the system");
   const kirari::subs::RendererOptions no_system{.fonts = kirari::subs::FontProvider::None};
   const kirari::subs::RenderTarget target{.width = 640, .height = 360};
 
@@ -162,9 +161,9 @@ TEST_CASE("Rendu : les polices d'une section [Fonts] servent sans police systèm
   kirari::subs::test::check_atlas(with.frame(0.5, target));
 }
 
-TEST_CASE("SubsWorker : les polices d'un script choisi après un premier rendu servent", "[compat][worker]") {
+TEST_CASE("SubsWorker: the fonts of a script chosen after a first rendering serve", "[compat][worker]") {
   const std::vector<std::byte> font = kirari::subs::test::system_font_bytes();
-  if (font.empty()) SKIP("DejaVu Sans absente du système");
+  if (font.empty()) SKIP("DejaVu Sans missing from the system");
   kirari::subs::test::RecordingSink sink;
   const auto discard = [](std::unique_ptr<kirari::subs::SubtitleAtlas>) {};
   auto worker = kirari::subs::SubsWorker::create({.fonts = kirari::subs::FontProvider::None}, sink, discard);
@@ -187,7 +186,8 @@ TEST_CASE("SubsWorker : les polices d'un script choisi après un premier rendu s
   kirari::subs::test::check_atlas(frames[1]);
 }
 
-TEST_CASE("Rendu : un contenu trop grand pour l'atlas est rendu plus petit, pas jeté", "[compat][render]") {
+TEST_CASE("Rendering: content too large for the atlas is rendered smaller, not thrown away",
+          "[compat][render]") {
   // A full square over the whole image, bordered: fill and border are each 2050 × 2050, and two such
   // rectangles do not fit in 4096 × 4096.
   const std::string script =
@@ -219,8 +219,7 @@ TEST_CASE("Rendu : un contenu trop grand pour l'atlas est rendu plus petit, pas 
   CHECK(again.width == 1025);
 }
 
-TEST_CASE("Rendu : la réplique qui reste après un dessin trop lourd revient en pleine taille",
-          "[compat][render]") {
+TEST_CASE("Rendering: the line left after a drawing too heavy comes back at full size", "[compat][render]") {
   // The full-screen drawing forces the reduced render; once it is over, the line that still lasts is new
   // content that fits in the atlas, rendered at full size.
   const std::string script =

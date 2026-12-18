@@ -57,7 +57,7 @@ struct H {
 };
 }  // namespace
 
-TEST_CASE("Piste en flux : une réplique qui arrive après la demande s'affiche à la demande suivante",
+TEST_CASE("Streamed track: a line that arrives after the request shows at the next request",
           "[worker][lost]") {
   H h;
   h.packet(0, 1000, 2000, "Un");
@@ -69,7 +69,7 @@ TEST_CASE("Piste en flux : une réplique qui arrive après la demande s'affiche 
   CHECK(h.shown(10.12));
 }
 
-TEST_CASE("Piste en flux : seek dans une réplique déjà connue", "[worker][lost]") {
+TEST_CASE("Streamed track: seek inside an already known line", "[worker][lost]") {
   H h;
   h.packet(0, 1000, 2000, "Un");
   h.packet(1, 8000, 6000, "Longue");

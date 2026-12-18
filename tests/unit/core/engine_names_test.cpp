@@ -4,7 +4,7 @@
 
 using namespace kirari::core;
 
-TEST_CASE("Noms des moteurs : stables et réciproques", "[engine_names]") {
+TEST_CASE("Engine names: stable and reciprocal", "[engine_names]") {
   for (const EngineId id : {EngineId::Vulkan, EngineId::Cuda}) {
     CHECK(parse_engine(engine_name(id)) == id);
     CHECK_FALSE(retired_engine(engine_name(id)));

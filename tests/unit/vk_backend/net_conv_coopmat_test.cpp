@@ -231,7 +231,7 @@ TEST_CASE("Network: coopmat by tiles lowered, same constants, its module and its
       tiled.tuning.resize(8, 0);
       tiled.tuning[6] = 1;
       tiled.tuning[7] = 1;
-      INFO(variant << ", " << tuning.size() << " réglages");
+      INFO(variant << ", " << tuning.size() << " settings");
       const vk::net::Program a = lower_with(graph, conv, plain, target);
       const vk::net::Program b = lower_with(graph, conv, tiled, target);
       const auto da = dispatches_of(a, conv);
@@ -269,7 +269,7 @@ TEST_CASE("Network: coopmat K split lowered, then the sum of the slices", "[vk_b
   const std::size_t conv = nth_conv(graph, 2);
   for (const char* variant : {"coopmat", "coopmat_acc16"}) {
     for (const std::uint32_t split : {2U, 4U, 8U}) {
-      INFO(variant << ", " << split << " tranches");
+      INFO(variant << ", " << split << " slices");
       const vk::net::KernelChoice choice{.variant = variant, .tuning = {1, 4, 0, 0, 0, 0, split}};
       const vk::net::Program p = lower_with(graph, conv, choice, target);
       const auto d = dispatches_of(p, conv);
@@ -291,7 +291,7 @@ TEST_CASE("Network: coopmat K split lowered, then the sum of the slices", "[vk_b
       REQUIRE(r[1]->constants.size() == d[1]->constants.size());
       for (std::size_t i = 0; i < r[1]->constants.size(); ++i) {
         if (i == 30 || i == 31) continue;  // quads and group of the direct Conv, which the sum does not use
-        INFO("constante " << i);
+        INFO("constant " << i);
         CHECK(r[1]->constants[i] == d[1]->constants[i]);
       }
       CHECK(r[1]->bindings == d[1]->bindings);
@@ -328,8 +328,8 @@ TEST_CASE("Network: shared memory of the coopmat tile modules equal to the host'
         for (const std::uint32_t kc : {16U, 64U}) {
           for (const std::uint32_t shared_b : {0U, 1U}) {
             for (const std::uint32_t split : {1U, 4U}) {
-              INFO(name << " : " << subgroups << " sous-groupes, tm " << tm << ", kc " << kc << ", B "
-                        << shared_b << ", " << split << " tranches");
+              INFO(name << ": " << subgroups << " subgroups, tm " << tm << ", kc " << kc << ", B " << shared_b
+                        << ", " << split << " slices");
               const std::map<std::uint32_t, std::uint32_t> c{
                   {13, 64}, {30, tm}, {31, subgroups * 32}, {32, 32}, {33, kc}, {36, shared_b}, {40, split}};
               CHECK(spirv_shared_bytes(words, c).value_or(0) ==
@@ -338,7 +338,7 @@ TEST_CASE("Network: shared memory of the coopmat tile modules equal to the host'
           }
         }
         for (const std::uint32_t stride : {1U, 2U}) {
-          INFO(name << " : halo, " << subgroups << " sous-groupes, tm " << tm << ", pas " << stride);
+          INFO(name << ": halo, " << subgroups << " subgroups, tm " << tm << ", stride " << stride);
           const std::uint32_t hpix =
               vk::net::detail::matrix_halo_pixels(subgroups * tm, 3, 3, 1, 1, stride, stride);
           const std::map<std::uint32_t, std::uint32_t> h{{13, 64},     {16, 3},      {17, 3},
@@ -368,7 +368,7 @@ TEST_CASE("Network: coopmat by tiles and K split against the interpreter on the 
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
     SKIP("no cooperative matrices on " << rig.context->caps().device_name
-                                       << " : poids par tuiles et découpe de K non exécutés ici");
+                                       << ": tiled weights and K splitting not run here");
   }
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   for (const auto& [cin, mid] : {std::pair<std::int64_t, std::int64_t>{16, 16}, {12, 48}, {16, 64}}) {
@@ -385,7 +385,7 @@ TEST_CASE("Network: coopmat by tiles and K split against the interpreter on the 
         choices[k] = option;
         std::string tuning;
         for (const std::uint32_t t : option.tuning) tuning += " " + std::to_string(t);
-        INFO("node " << k << " : " << option.variant << tuning);
+        INFO("node " << k << ": " << option.variant << tuning);
         check_graph(rig, graph, inputs, option.variant == "coopmat_acc16" ? kSums16 : kFp16, choices);
       }
     }
@@ -400,14 +400,14 @@ TEST_CASE("Network: stride-2 halo tiles against the interpreter on the device",
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
     SKIP("no cooperative matrices on " << rig.context->caps().device_name
-                                       << " : tuiles à halo de pas 2 non exécutées ici");
+                                       << ": stride 2 halo tiles not run here");
   }
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   struct Shape {
     std::int64_t cin, cout, h, w;
   };
   for (const Shape s : {Shape{40, 64, 27, 71}, Shape{64, 128, 68, 120}, Shape{28, 48, 34, 61}}) {
-    INFO("stride 2, " << s.cin << " → " << s.cout << ", entrée " << s.h << " × " << s.w);
+    INFO("stride 2, " << s.cin << " → " << s.cout << ", input " << s.h << " × " << s.w);
     // A 1 × 1 first: the 3 × 3 reads Nhwc16, like the block heads.
     ModelBuilder m;
     m.input("x", {1, 3, s.h, s.w}, kirari::lower::onnx::kFloat16);

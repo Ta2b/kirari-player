@@ -76,7 +76,7 @@ std::vector<double> rendered(Gpu& gpu, const std::vector<std::uint16_t>& source,
   return row;
 }
 
-TEST_CASE("netteté : rien à 0, un bord plus franc sans halo, les aplats intacts", "[render][gpu][sharpen]") {
+TEST_CASE("sharpness: nothing at 0, a crisper edge without halo, flats intact", "[render][gpu][sharpen]") {
   Gpu gpu;
   require_device(gpu);
   auto sharpen = Sharpen::create(gpu.vk->gpu);
@@ -120,7 +120,7 @@ TEST_CASE("netteté : rien à 0, un bord plus franc sans halo, les aplats intact
 // The edge is measured in encoded values whatever the window size. Before, a downscaled or upscaled image
 // reached the hook in linear light: a quarter of the local difference there was worth much more once encoded,
 // and the dark side of an edge plunged.
-TEST_CASE("netteté : le même liseré borné en fenêtre réduite ou agrandie", "[render][gpu][sharpen]") {
+TEST_CASE("sharpness: the same bounded fringe in a reduced or enlarged window", "[render][gpu][sharpen]") {
   Gpu gpu;
   require_device(gpu);
   auto sharpen = Sharpen::create(gpu.vk->gpu);
@@ -133,7 +133,7 @@ TEST_CASE("netteté : le même liseré borné en fenêtre réduite ou agrandie",
     const std::vector<double> sharp = rendered(gpu, source, sharpen->hook(), side);
     const auto [plain_low, plain_high] = std::ranges::minmax(plain);
     const auto [low, high] = std::ranges::minmax(sharp);
-    INFO("sans netteté " << plain_low << " à " << plain_high << ", avec " << low << " à " << high);
+    INFO("without sharpness " << plain_low << " to " << plain_high << ", with " << low << " to " << high);
     // The scaling filter has its own lobes: sharpening only adds its quarter of the difference to them.
     CHECK(low >= plain_low - 0.25 * 0.3 - 0.004);
     CHECK(high <= plain_high + 0.25 * 0.3 + 0.004);

@@ -34,7 +34,7 @@ std::vector<PcmBlock> decode_all(AudioDecoder& decoder, const std::vector<AudioP
 
 }  // namespace
 
-TEST_CASE("AudioDecoder : PCM s16 stéréo 48 kHz décodé sans perte, horodatage gardé", "[audio][decoder]") {
+TEST_CASE("AudioDecoder: stereo 48 kHz PCM s16 decoded losslessly, timestamp kept", "[audio][decoder]") {
   const auto clip = encode_sine({.encoder = "pcm_s16le", .seconds = 0.25, .start_us = 5'000'000});
   auto decoder = AudioDecoder::open(clip.codec, {.sample_rate = 48'000, .channels = 2});
   REQUIRE(decoder);
@@ -52,7 +52,7 @@ TEST_CASE("AudioDecoder : PCM s16 stéréo 48 kHz décodé sans perte, horodatag
   }
 }
 
-TEST_CASE("AudioDecoder : FLAC mono 44,1 kHz vers stéréo 48 kHz", "[audio][decoder]") {
+TEST_CASE("AudioDecoder: mono 44.1 kHz FLAC to stereo 48 kHz", "[audio][decoder]") {
   const auto clip = encode_sine({.encoder = "flac", .sample_rate = 44'100, .channels = 1, .seconds = 0.5});
   REQUIRE_FALSE(clip.codec.extradata.empty());  // STREAMINFO, required by the decoder
   auto decoder = AudioDecoder::open(clip.codec, {.sample_rate = 48'000, .channels = 2});
@@ -73,7 +73,7 @@ TEST_CASE("AudioDecoder : FLAC mono 44,1 kHz vers stéréo 48 kHz", "[audio][dec
   }
 }
 
-TEST_CASE("AudioDecoder : AAC stéréo vers 5.1, les canaux avant portent le signal", "[audio][decoder]") {
+TEST_CASE("AudioDecoder: stereo AAC to 5.1, the front channels carry the signal", "[audio][decoder]") {
   const auto clip = encode_sine({.encoder = "aac", .sample_rate = 48'000, .channels = 2, .seconds = 0.5});
   auto decoder = AudioDecoder::open(clip.codec, {.sample_rate = 48'000, .channels = 6});
   REQUIRE(decoder);
@@ -87,8 +87,7 @@ TEST_CASE("AudioDecoder : AAC stéréo vers 5.1, les canaux avant portent le sig
 
 // AC-3 and E-AC-3 open with drc_scale at 0 (the mixer's dynamics stay whole); opening with this option
 // succeeds and the stream decodes, as before.
-TEST_CASE("AudioDecoder : AC-3 s'ouvre avec la compression de dynamique éteinte et se décode",
-          "[audio][decoder]") {
+TEST_CASE("AudioDecoder: AC-3 opens with dynamic range compression off and decodes", "[audio][decoder]") {
   const auto clip = encode_sine({.encoder = "ac3", .sample_rate = 48'000, .channels = 2, .seconds = 0.5});
   auto decoder = AudioDecoder::open(clip.codec, {.sample_rate = 48'000, .channels = 2});
   REQUIRE(decoder);
@@ -97,7 +96,7 @@ TEST_CASE("AudioDecoder : AC-3 s'ouvre avec la compression de dynamique éteinte
   CHECK(tone_amplitude(channel(all, 2, 0), 48'000, 1'000.0) > 0.4);
 }
 
-TEST_CASE("AudioDecoder : codec inconnu ou non audio refusé", "[audio][decoder]") {
+TEST_CASE("AudioDecoder: unknown or non-audio codec refused", "[audio][decoder]") {
   const auto unknown = AudioDecoder::open({.codec = "inexistant"}, {});
   REQUIRE_FALSE(unknown);
   CHECK(unknown.error().code == RefusalCode::AudioCodecUnavailable);
@@ -106,14 +105,14 @@ TEST_CASE("AudioDecoder : codec inconnu ou non audio refusé", "[audio][decoder]
   CHECK(video.error().code == RefusalCode::AudioCodecUnavailable);
 }
 
-TEST_CASE("AudioDecoder : format de sortie hors bornes refusé", "[audio][decoder]") {
+TEST_CASE("AudioDecoder: output format out of bounds refused", "[audio][decoder]") {
   const auto refused = AudioDecoder::open({.codec = "pcm_s16le", .sample_rate = 48'000, .channels = 2},
                                           {.sample_rate = 48'000, .channels = 12});
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
 }
 
-TEST_CASE("AudioDecoder : un paquet corrompu est refusé, le décodeur continue", "[audio][decoder]") {
+TEST_CASE("AudioDecoder: a corrupt packet is refused, the decoder goes on", "[audio][decoder]") {
   const auto clip = encode_sine({.encoder = "flac", .sample_rate = 48'000, .channels = 2, .seconds = 0.5});
   auto decoder = AudioDecoder::open(clip.codec, {.sample_rate = 48'000, .channels = 2});
   REQUIRE(decoder);
@@ -126,7 +125,7 @@ TEST_CASE("AudioDecoder : un paquet corrompu est refusé, le décodeur continue"
   CHECK_FALSE(good->empty());
 }
 
-TEST_CASE("AudioDecoder : flush oublie le flux, le décodage reprend au nouvel instant", "[audio][decoder]") {
+TEST_CASE("AudioDecoder: flush forgets the stream, decoding resumes at the new instant", "[audio][decoder]") {
   const auto clip = encode_sine({.encoder = "pcm_s16le", .seconds = 0.2});
   const auto later = encode_sine({.encoder = "pcm_s16le", .seconds = 0.2, .start_us = 60'000'000});
   auto decoder = AudioDecoder::open(clip.codec, {.sample_rate = 44'100, .channels = 2});

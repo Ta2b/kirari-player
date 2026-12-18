@@ -44,7 +44,7 @@ void append(std::vector<float>& to, const std::vector<float>& part, float gain =
 
 }  // namespace
 
-TEST_CASE("l'opening commun à deux épisodes est retrouvé, à des instants différents", "[audio][passage]") {
+TEST_CASE("the opening shared by two episodes is found, at different instants", "[audio][passage]") {
   const std::vector<float> theme = notes(90.0, 7);
   std::vector<float> first;
   append(first, notes(30.0, 1));
@@ -70,12 +70,12 @@ TEST_CASE("l'opening commun à deux épisodes est retrouvé, à des instants dif
   CHECK(passage->b_end == Catch::Approx(140.5).margin(0.6));
 }
 
-TEST_CASE("deux épisodes sans passage commun n'en donnent pas", "[audio][passage]") {
+TEST_CASE("two episodes without a common passage give none", "[audio][passage]") {
   const auto passage = longest_common_passage(fingerprint(notes(120.0, 11)), fingerprint(notes(120.0, 12)));
   CHECK_FALSE(passage);
 }
 
-TEST_CASE("un passage commun trop court n'est pas un générique", "[audio][passage]") {
+TEST_CASE("a common passage that is too short is not a credits sequence", "[audio][passage]") {
   const std::vector<float> jingle = notes(8.0, 5);
   std::vector<float> first = notes(40.0, 1);
   append(first, jingle);
@@ -86,7 +86,7 @@ TEST_CASE("un passage commun trop court n'est pas un générique", "[audio][pass
   CHECK_FALSE(longest_common_passage(fingerprint(first), fingerprint(second)));
 }
 
-TEST_CASE("deux silences numériques ne font pas un passage commun", "[audio][passage]") {
+TEST_CASE("two digital silences do not make a common passage", "[audio][passage]") {
   std::vector<float> first = notes(30.0, 21);
   append(first, silence(40.0));
   append(first, notes(30.0, 22));
@@ -96,15 +96,14 @@ TEST_CASE("deux silences numériques ne font pas un passage commun", "[audio][pa
   CHECK_FALSE(longest_common_passage(fingerprint(first), fingerprint(second)));
 }
 
-TEST_CASE("la recherche du passage commun s'arrête sur demande", "[audio][passage]") {
+TEST_CASE("the search for the common passage stops on request", "[audio][passage]") {
   const std::vector<float> theme = notes(60.0, 7);
   std::stop_source stop;
   stop.request_stop();
   CHECK_FALSE(longest_common_passage(fingerprint(theme), fingerprint(theme), {}, stop.get_token()));
 }
 
-TEST_CASE("le bord se pose sur la trame la plus silencieuse, même quand c'est le bord lui-même",
-          "[audio][passage]") {
+TEST_CASE("the edge lands on the quietest frame, even when it is the edge itself", "[audio][passage]") {
   // 60 s of bitwise opposite fingerprints, except 30 shared seconds: the passage ends right on a frame at
   // -100 dBFS, followed 5 frames later by another at -50 dBFS, noisier, which must not replace it.
   std::mt19937 random(7);
@@ -153,7 +152,7 @@ double at(long frame) {
 }  // namespace
 
 // Alignment on the neighboring silence, to the frame.
-TEST_CASE("Passage : le début se cale sur un silence à dix trames avant", "[audio][passage]") {
+TEST_CASE("Passage: the start snaps to a silence ten frames before", "[audio][passage]") {
   Copied p;
   p.a.loudness[990] = -70.0F;  // outside the passage, 0.32 s from its start
   const auto got = longest_common_passage(p.a, p.b);
@@ -164,7 +163,7 @@ TEST_CASE("Passage : le début se cale sur un silence à dix trames avant", "[au
 }
 
 // An edge already on the lowest silence is not moved toward a louder frame.
-TEST_CASE("Passage : un bord au silence le plus bas y reste", "[audio][passage]") {
+TEST_CASE("Passage: an edge at the lowest silence stays there", "[audio][passage]") {
   Copied p;
   p.a.loudness[2000] = -90.0F;  // the frame right after the passage: true silence
   p.a.loudness[2005] = -50.0F;  // further, just under the threshold

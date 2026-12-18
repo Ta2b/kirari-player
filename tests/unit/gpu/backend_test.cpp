@@ -33,8 +33,8 @@ static_assert(std::is_nothrow_invocable_r_v<std::uint64_t, BackendLayoutFn>);
 static_assert(std::is_nothrow_invocable_r_v<Backend*, BackendCreateFn, int, const BackendInit*>);
 static_assert(std::is_nothrow_invocable_v<BackendDestroyFn, Backend*>);
 static_assert(kBackendLayout != 0);
-static_assert(std::is_same_v<DeviceUuid, kirari::DeviceUuid>, "un seul type d'UUID d'appareil");
-static_assert(std::is_same_v<kirari::media::DeviceUuid, kirari::DeviceUuid>, "media partage le même UUID");
+static_assert(std::is_same_v<DeviceUuid, kirari::DeviceUuid>, "a single device UUID type");
+static_assert(std::is_same_v<kirari::media::DeviceUuid, kirari::DeviceUuid>, "media shares the same UUID");
 static_assert(std::is_abstract_v<KernelOps> && std::has_virtual_destructor_v<KernelOps>);
 static_assert(std::is_abstract_v<TensorBuffer> && std::has_virtual_destructor_v<TensorBuffer>);
 

@@ -17,7 +17,7 @@ namespace {
 constexpr RifeFusedPlan kV425{.blocks = 5, .reduce = {8, 8, 4, 2, 1}};
 constexpr RifeFusedPlan kV422{.blocks = 4, .reduce = {8, 4, 2, 1}};
 
-TEST_CASE("Les découpages de RIFE 4.25 et 4.22 lite sont valides, d'autres non", "[kernels][rife_fused]") {
+TEST_CASE("The splits of RIFE 4.25 and 4.22 lite are valid, others are not", "[kernels][rife_fused]") {
   static_assert(rife_fused_plan_valid(kV425));
   static_assert(rife_fused_plan_valid(kV422));
   CHECK_FALSE(rife_fused_plan_valid({}));
@@ -31,8 +31,7 @@ TEST_CASE("Les découpages de RIFE 4.25 et 4.22 lite sont valides, d'autres non"
   CHECK_FALSE(rife_fused_plan_valid(six));
 }
 
-TEST_CASE("RIFE fusionné : une taille remplie est prise quand chaque sortie de bloc est entière",
-          "[kernels][rife_fused]") {
+TEST_CASE("Fused RIFE: a padded size is taken when each block output is whole", "[kernels][rife_fused]") {
   CHECK(rife_fused_size_valid(kV425, 768, 1280));
   CHECK(rife_fused_size_valid(kV425, 64, 64));
   CHECK(rife_fused_size_valid(kV422, 1088, 1920));
@@ -48,7 +47,7 @@ TEST_CASE("RIFE fusionné : une taille remplie est prise quand chaque sortie de 
   }
 }
 
-TEST_CASE("Les formes des entrées et sorties de blocs sont celles du graphe à 768 × 1280",
+TEST_CASE("The shapes of the block inputs and outputs are those of the graph at 768 × 1280",
           "[kernels][rife_fused]") {
   // RIFE 4.25: X0 15 × 96 × 160, X1 28 × 96 × 160, X2 28 × 192 × 320, X3 28 × 384 × 640, X4 28 × 768 × 1280;
   // Y0 and Y1 52 × 48 × 80, Y2 52 × 96 × 160, Y3 52 × 192 × 320, Y4 52 × 384 × 640.
@@ -75,8 +74,7 @@ TEST_CASE("Les formes des entrées et sorties de blocs sont celles du graphe à 
   CHECK(rife_fused_y(kV422, 3, 768, 1280).height == 384);
 }
 
-TEST_CASE("RIFE fusionné : la disposition des tampons, alignée, sans recouvrement, dans l'ordre",
-          "[kernels][rife_fused]") {
+TEST_CASE("Fused RIFE: the buffer layout, aligned, without overlap, in order", "[kernels][rife_fused]") {
   const RifeFusedLayout layout = rife_fused_layout(kV425, 768, 1280);
   CHECK(layout.encode == 0);
   std::size_t end = fused_align(std::size_t{8} * 768 * 1280 * 2);
@@ -95,7 +93,7 @@ TEST_CASE("RIFE fusionné : la disposition des tampons, alignée, sans recouvrem
   CHECK(layout.bytes > std::size_t{80} << 20U);
 }
 
-TEST_CASE("RIFE fusionné : en HWC8, X et Y prennent leurs canaux arrondis au multiple de 8",
+TEST_CASE("Fused RIFE: in HWC8, X and Y take their channels rounded to a multiple of 8",
           "[kernels][rife_fused]") {
   CHECK(rife_fused_hwc8_pitch(15) == 16);
   CHECK(rife_fused_hwc8_pitch(28) == 32);
@@ -122,7 +120,7 @@ TEST_CASE("RIFE fusionné : en HWC8, X et Y prennent leurs canaux arrondis au mu
 
 // Without flow (the Y are zero), the warp moves nothing: image A of X1 is that of X0 when both reduce the
 // same way, and the flow channels are zero.
-TEST_CASE("La référence : un flot nul laisse les images en place", "[kernels][rife_fused]") {
+TEST_CASE("The reference: a zero flow leaves the frames in place", "[kernels][rife_fused]") {
   constexpr int h = 64;
   constexpr int w = 128;
   const auto area = static_cast<std::size_t>(h) * w;
@@ -170,7 +168,7 @@ TEST_CASE("La référence : un flot nul laisse les images en place", "[kernels][
     CHECK(cubic.image[i] == Catch::Approx(result.image[i]).margin(1e-9));
 }
 
-TEST_CASE("Catmull-Rom : poids de somme 1, passe par les points, rend une rampe exacte",
+TEST_CASE("Catmull-Rom: weights summing to 1, goes through the points, renders an exact ramp",
           "[kernels][rife_fused]") {
   for (const double t : {0.0, 0.1, 0.25, 0.5, 0.75, 0.9}) {
     const std::array<double, 4> w = catmull_rom_weights(t);

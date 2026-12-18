@@ -26,7 +26,7 @@ YuvImage random_frame(Format f, int w, int h, std::uint16_t cb, std::uint16_t cr
 
 }  // namespace
 
-TEST_CASE("RIFE : remplissage mod-64 centré, bords pairs", "[rife]") {
+TEST_CASE("RIFE: centered mod-64 padding, even edges", "[rife]") {
   static_assert(rife_geometry(1280, 720).padded_height == 768);
   static_assert(rife_geometry(1280, 720).top == 24);
   const auto check = [](int w, int h, int pw, int ph, int left, int top) {
@@ -46,7 +46,7 @@ TEST_CASE("RIFE : remplissage mod-64 centré, bords pairs", "[rife]") {
   check(64, 64, 64, 64, 0, 0);
 }
 
-TEST_CASE("RIFE : multiple de 128 (DistilDRBA au demi-flot), fenêtre lue sur le tenseur rempli", "[rife]") {
+TEST_CASE("RIFE: multiple of 128 (DistilDRBA at half flow), window read on the padded tensor", "[rife]") {
   constexpr int kAlign128 = 128;
   // 1080p: 1088 rows at the multiple of 64, 1152 at the multiple of 128.
   static_assert(rife_geometry(1920, 1080).padded_height == 1088);
@@ -75,7 +75,7 @@ TEST_CASE("RIFE : multiple de 128 (DistilDRBA au demi-flot), fenêtre lue sur le
   CHECK_FALSE(rife_fits(0, 1080, 64, 1088));
 }
 
-TEST_CASE("RIFE : bords noir studio, quelle que soit la plage", "[rife]") {
+TEST_CASE("RIFE: studio black edges, whatever the range", "[rife]") {
   CHECK(rife_pad_luma(Format::Nv12) == 16);
   CHECK(rife_pad_chroma(Format::Nv12) == 128);
   CHECK(rife_pad_luma(Format::P010) == 4096);
@@ -87,7 +87,7 @@ TEST_CASE("RIFE : bords noir studio, quelle que soit la plage", "[rife]") {
   CHECK(kRifeChromaFilter == Filter::Bilinear);
 }
 
-TEST_CASE("RIFE : remplir puis recadrer rend l'image", "[rife]") {
+TEST_CASE("RIFE: padding then cropping renders the frame", "[rife]") {
   const Format format = GENERATE(Format::Nv12, Format::P010, Format::Yuv444p16);
   const YuvImage frame = random_frame(format, 100, 60, rife_pad_chroma(format), rife_pad_chroma(format), 3);
   const auto padded = ref::rife_pad(frame);
@@ -106,7 +106,7 @@ TEST_CASE("RIFE : remplir puis recadrer rend l'image", "[rife]") {
   CHECK(*back == frame);
 }
 
-TEST_CASE("RIFE : la préparation suit la conversion BT.709 bilinéaire à l'intérieur", "[rife][parity]") {
+TEST_CASE("RIFE: the preparation follows the bilinear BT.709 conversion inside", "[rife][parity]") {
   // Far from the image's edge, the bilinear chroma only reads samples of the image: the padded values equal
   // those of the image converted alone, bit for bit.
   YuvImage frame = random_frame(Format::Nv12, 40, 20, 0, 0, 5);
@@ -131,14 +131,14 @@ TEST_CASE("RIFE : la préparation suit la conversion BT.709 bilinéaire à l'int
   CHECK_THAT(prepared->planes[1].at(0, 0), WithinAbs(0.0, 1e-6));
 }
 
-TEST_CASE("RIFE : en plage pleine, le bord noir studio vaut 16/255", "[rife]") {
+TEST_CASE("RIFE: in full range, the studio black edge is 16/255", "[rife]") {
   const auto prepared = ref::rife_prepare(YuvImage(Format::Yuv444p16, 64, 32, 0, 32768, 32768), Range::Full);
   REQUIRE(prepared);
   CHECK_THAT(prepared->planes[0].at(0, 0), WithinAbs(4096.0 / 65535.0, 1e-6));
   CHECK_THAT(prepared->planes[0].at(0, 20), WithinAbs(0.0, 1e-6));  // the image, black
 }
 
-TEST_CASE("RIFE : préparer puis finir rend l'image, luma exacte", "[rife][roundtrip]") {
+TEST_CASE("RIFE: preparing then finishing renders the frame, exact luma", "[rife][roundtrip]") {
   const Format format = GENERATE(Format::Nv12, Format::P010, Format::Yuv420p10);
   const YuvImage frame = random_frame(format, 72, 40, rife_pad_chroma(format), rife_pad_chroma(format), 21);
   const RifeGeometry g = rife_geometry(72, 40);
@@ -156,7 +156,7 @@ TEST_CASE("RIFE : préparer puis finir rend l'image, luma exacte", "[rife][round
   CHECK(*full_back == full);
 }
 
-TEST_CASE("RIFE : les 11 plans de l'entrée", "[rife]") {
+TEST_CASE("RIFE: the 11 planes of the input", "[rife]") {
   const RgbImage a(128, 64, 0.25F);
   const RgbImage b(128, 64, 0.75F);
   const auto input = ref::rife_input(a, b, 0.5F);
@@ -173,7 +173,7 @@ TEST_CASE("RIFE : les 11 plans de l'entrée", "[rife]") {
   CHECK(planes[kRifeChannelStepY].at(9, 9) == 2.0F / 63.0F);
 }
 
-TEST_CASE("RIFE : les entrées hors contrat sont refusées", "[rife]") {
+TEST_CASE("RIFE: inputs outside the contract are refused", "[rife]") {
   CHECK(ref::rife_input(RgbImage(100, 64), RgbImage(100, 64), 0.5F).error().code ==
         ErrorCode::DimensionOutOfRange);
   CHECK(ref::rife_input(RgbImage(128, 64), RgbImage(64, 64), 0.5F).error().code == ErrorCode::SizeMismatch);

@@ -61,7 +61,8 @@ int kirari::fuzz::resume(const std::uint8_t* data, std::size_t size) {
   static_cast<void>(play::resume_position(p.store, p.video));
   constexpr std::int64_t kPosition = play::kResumeMinUs + 1'000'000;
   kirari::fuzz::require(play::remember_position(p.store, p.video, kPosition, 0).has_value(),
-                        "la position s'écrit");
-  kirari::fuzz::require(play::resume_position(p.store, p.video) == kPosition, "la position retenue se relit");
+                        "the position is written");
+  kirari::fuzz::require(play::resume_position(p.store, p.video) == kPosition,
+                        "the kept position is read back");
   return 0;
 }

@@ -262,21 +262,22 @@ Report measure(Gpu& gpu, const std::vector<Image>& stills) {
 }
 
 void print(const char* what, const Gaps& g) {
-  std::printf("%s : écart maximal %.2f codes PQ 10 bits, 99,9 %% sous %.2f, 99 %% sous %.2f, moyen %.3f\n",
+  std::printf("%s: maximal deviation %.2f 10-bit PQ codes, 99.9%% under %.2f, 99%% under %.2f, mean %.3f\n",
               what, g.max, g.p999, g.p99, g.mean);
 }
 
 void print(const Report& r) {
-  print("panoramique", r.pan);
+  print("pan", r.pan);
   print("zoom", r.zoom);
-  print("fantôme (flot nul, deux images)", r.ghost);
-  print("sans grade, panoramique", r.pan_plain);
-  print("sans grade, zoom", r.zoom_plain);
-  print("sans grade, fantôme", r.ghost_plain);
+  print("ghost (zero flow, two frames)", r.ghost);
+  print("without grade, pan", r.pan_plain);
+  print("without grade, zoom", r.zoom_plain);
+  print("without grade, ghost", r.ghost_plain);
 }
 
-TEST_CASE("grade avant le warp : l'écart au grade de l'image affichée, plans en mouvement façon cellulo",
-          "[render][gpu][chain]") {
+TEST_CASE(
+    "grade before the warp: the deviation from the grade of the displayed frame, moving cel-style shots",
+    "[render][gpu][chain]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -301,10 +302,10 @@ TEST_CASE("grade avant le warp : l'écart au grade de l'image affichée, plans e
 // Real frames: the shots of data/calibration/calibration.mkv, cut into kSide × kSide by
 // tools/grade/warp_stills.sh (raw 8-bit RGB, one after the other), in the temporary folder. Without them,
 // skipped.
-TEST_CASE("mesure : grade avant le warp sur les plans de calibration", "[.measure]") {
+TEST_CASE("measure: grade before the warp on the calibration shots", "[.measure]") {
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-warp-stills.rgb";
   std::ifstream in(file, std::ios::binary);
-  if (!in) SKIP("pas de " + file.string() + " : lancer tools/grade/warp_stills.sh");
+  if (!in) SKIP("no " + file.string() + ": run tools/grade/warp_stills.sh");
   std::vector<Image> stills;
   std::vector<unsigned char> raw(kPixels * 3);
   while (in.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(raw.size()))) {
@@ -316,7 +317,7 @@ TEST_CASE("mesure : grade avant le warp sur les plans de calibration", "[.measur
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  std::printf("%zu découpes\n", stills.size());
+  std::printf("%zu crops\n", stills.size());
   print(measure(gpu, stills));
 }
 

@@ -22,7 +22,7 @@ TrackInfo track(int index, TrackKind kind, const char* language, const char* tit
 
 }  // namespace
 
-TEST_CASE("titre : les sigles et les noms de langue", "[media][language]") {
+TEST_CASE("title: acronyms and language names", "[media][language]") {
   CHECK(language_from_title("VOSTFR") == "fre");
   CHECK(language_from_title("[VF] 5.1") == "fre");
   CHECK(language_from_title("Français") == "fre");
@@ -36,7 +36,7 @@ TEST_CASE("titre : les sigles et les noms de langue", "[media][language]") {
   CHECK(language_from_title("简体中文") == "chi");
 }
 
-TEST_CASE("titre : la première langue nommée, pas les mots ambigus", "[media][language]") {
+TEST_CASE("title: the first named language, not the ambiguous words", "[media][language]") {
   CHECK(language_from_title("Japanese [English subs]") == "jpn");
   CHECK(language_from_title("Sous-titres en français") == "fre");  // "en" does not count
   CHECK(language_from_title("Commentaires") == "");
@@ -45,7 +45,7 @@ TEST_CASE("titre : la première langue nommée, pas les mots ambigus", "[media][
   CHECK(language_from_title("Frenchie").empty());  // mot entier seulement
 }
 
-TEST_CASE("piste : la balise d'abord, le titre sans elle", "[media][language]") {
+TEST_CASE("track: the tag first, the title without it", "[media][language]") {
   CHECK(track_language(track(0, TrackKind::Audio, "jpn", "VF")) == "jpn");
   CHECK(track_language(track(0, TrackKind::Audio, "", "VF")) == "fre");
   CHECK(track_language(track(0, TrackKind::Audio, "und", "Japanese")) == "jpn");
@@ -54,7 +54,7 @@ TEST_CASE("piste : la balise d'abord, le titre sans elle", "[media][language]") 
   CHECK(track_language(track(0, TrackKind::Audio, "", "Stereo")).empty());
 }
 
-TEST_CASE("choix : les pistes sans balise suivent leur titre", "[media][language]") {
+TEST_CASE("choice: tracks without a tag follow their title", "[media][language]") {
   const std::vector<TrackInfo> tracks{track(0, TrackKind::Video, "", ""),
                                       track(1, TrackKind::Audio, "", "VF"),
                                       track(2, TrackKind::Audio, "", "VO Japonais"),
@@ -73,7 +73,7 @@ TEST_CASE("choix : les pistes sans balise suivent leur titre", "[media][language
 
 // On an audio track, "VOSTFR" and "VOSTA" mean the original version, not French or English; on a subtitle
 // track, they keep their meaning.
-TEST_CASE("langue : « VOSTFR » sur une piste audio ne la dit pas française", "[media][language]") {
+TEST_CASE("language: \"VOSTFR\" on an audio track does not make it French", "[media][language]") {
   CHECK(track_language(track(0, TrackKind::Audio, "", "VOSTFR")).empty());
   CHECK(track_language(track(0, TrackKind::Audio, "", "VOSTA")).empty());
   CHECK(track_language(track(0, TrackKind::Audio, "", "VOSTFR Japonais")) == "jpn");
@@ -81,7 +81,7 @@ TEST_CASE("langue : « VOSTFR » sur une piste audio ne la dit pas française", 
   CHECK(track_language(track(0, TrackKind::Subtitle, "", "VOSTA")) == "eng");
 }
 
-TEST_CASE("choix : la VF demandée l'emporte sur une piste audio « VOSTFR » placée avant",
+TEST_CASE("choice: the requested VF wins over a \"VOSTFR\" audio track placed before it",
           "[media][language]") {
   const std::vector<TrackInfo> tracks{track(0, TrackKind::Video, "", ""),
                                       track(1, TrackKind::Audio, "", "VOSTFR"),

@@ -61,7 +61,7 @@ double oklab_hue(const Rgb& px) {
 
 }  // namespace
 
-TEST_CASE("HDR anime : une surface garde son niveau et son grain", "[render][gpu]") {
+TEST_CASE("anime HDR: a surface keeps its level and its grain", "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -80,7 +80,7 @@ TEST_CASE("HDR anime : une surface garde son niveau et son grain", "[render][gpu
     for (int x = 32; x < kSide - 32; ++x)
       dev_out += std::abs(luma(line[static_cast<std::size_t>(x)]) - mean_out);
     dev_out /= n;
-    INFO("niveau " << level << " : sortie " << mean_out << " nits");
+    INFO("level " << level << ": output " << mean_out << " nits");
     // The fixed lift (1.15), without a rise toward highlights or a per-pixel decision.
     CHECK(mean_out == Catch::Approx(1.15 * mean_in).epsilon(0.03));
     // The grain keeps its relative contrast (3% of the luminance, to within 10%).
@@ -90,7 +90,7 @@ TEST_CASE("HDR anime : une surface garde son niveau et son grain", "[render][gpu
 
 // Emitter detection is removed. It took bright flat areas (teeth, pale skin, sets) and grain for lights, and
 // put patches and white dots on them. These tests all failed on the old grade.
-TEST_CASE("HDR anime : un aplat clair isolé sort comme le même aplat partout", "[render][gpu]") {
+TEST_CASE("anime HDR: an isolated bright flat comes out like the same flat everywhere", "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -100,12 +100,12 @@ TEST_CASE("HDR anime : un aplat clair isolé sort comme le même aplat partout",
   const double alone = luma(
       graded_rgb(gpu, columns([](int x) { return x >= 104 && x < 152 ? 195.0 : 3.0; }), anime_params())[128]);
   const double everywhere = luma(graded_rgb(gpu, columns([](int) { return 195.0; }), anime_params())[128]);
-  INFO("aplat isolé " << alone << " nits, image entière " << everywhere << " nits");
+  INFO("isolated flat " << alone << " nits, whole frame " << everywhere << " nits");
   CHECK(alone == Catch::Approx(everywhere).epsilon(0.005));
   CHECK(alone == Catch::Approx(1.15 * 195.0).epsilon(0.03));
 }
 
-TEST_CASE("HDR anime : le grain d'un blanc ne fait ni point ni plaque", "[render][gpu]") {
+TEST_CASE("anime HDR: the grain of a white makes neither dot nor patch", "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -135,12 +135,12 @@ TEST_CASE("HDR anime : le grain d'un blanc ne fait ni point ni plaque", "[render
     hi = std::max(hi, ratio);
   }
   // To within 2%: the output is quantized to 10-bit PQ (one code is about 1% at 200 nits).
-  INFO("rapport sortie / entrée de " << lo << " à " << hi);
+  INFO("output / input ratio from " << lo << " to " << hi);
   CHECK(lo > 1.15 * 0.98);
   CHECK(hi < 1.15 * 1.02);
 }
 
-TEST_CASE("HDR anime : une image ne dépend pas de celles d'avant", "[render][gpu]") {
+TEST_CASE("anime HDR: a frame does not depend on the ones before", "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -154,7 +154,7 @@ TEST_CASE("HDR anime : une image ne dépend pas de celles d'avant", "[render][gp
   CHECK(after_dark == after_bright);
 }
 
-TEST_CASE("HDR anime vers un écran SDR : le rendu PQ revient au SDR, identique sous le genou",
+TEST_CASE("anime HDR to an SDR display: the PQ rendering goes back to SDR, identical below the knee",
           "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
@@ -179,7 +179,7 @@ TEST_CASE("HDR anime vers un écran SDR : le rendu PQ revient au SDR, identique 
   CHECK(out.back()[0] >= std::pow(0.95, 1.0 / 2.2) - 0.01);
 }
 
-TEST_CASE("HDR anime : le peps (contraste, saturation) se règle, identité à 100 %", "[render][gpu]") {
+TEST_CASE("anime HDR: the pep (contrast, saturation) is adjustable, identity at 100%", "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -209,7 +209,7 @@ TEST_CASE("HDR anime : le peps (contraste, saturation) se règle, identité à 1
   CHECK(luma(more[mid]) == Catch::Approx(luma(base[mid])).epsilon(0.02));
 }
 
-TEST_CASE("HDR anime : la saturation garde la teinte d'un bleu (Oklab)", "[render][gpu]") {
+TEST_CASE("anime HDR: saturation keeps the hue of a blue (Oklab)", "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
@@ -234,7 +234,7 @@ TEST_CASE("HDR anime : la saturation garde la teinte d'un bleu (Oklab)", "[rende
   }
 }
 
-TEST_CASE("HDR anime : les noirs profonds suivent la série, pas le plan (P3.52)", "[render][gpu]") {
+TEST_CASE("anime HDR: deep blacks follow the series, not the shot (P3.52)", "[render][gpu]") {
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);

@@ -193,10 +193,10 @@ void push(ExportWriter& writer, Picture&& picture) {
   for (int i = 0; i < 5000; ++i) {
     if (writer.try_push(std::move(picture))) return;
     const auto failure = writer.failure();
-    if (failure) FAIL("export arrêté : " << failure->detail);
+    if (failure) FAIL("export stopped: " << failure->detail);
     std::this_thread::sleep_for(1ms);
   }
-  FAIL("file de l'écriture jamais libre");
+  FAIL("writer queue never free");
 }
 
 void wait_seen(const HoldingEncoder& encoder, int count) {
@@ -212,7 +212,7 @@ std::filesystem::path output_path(const char* name) {
 
 }  // namespace
 
-TEST_CASE("Écriture : lus en place, les tampons restent à l'encodeur qui garde N images (E9)",
+TEST_CASE("Writer: read in place, the buffers stay with the encoder that keeps N frames (E9)",
           "[export][writer]") {
   const std::filesystem::path output = output_path("kirari-export-writer-in-place.mkv");
   auto encoder = std::make_unique<HoldingEncoder>(8);  // more than there are buffers
@@ -247,8 +247,7 @@ TEST_CASE("Écriture : lus en place, les tampons restent à l'encodeur qui garde
   std::filesystem::remove(output, error);
 }
 
-TEST_CASE("Écriture : copiés dans les images de l'encodeur, les tampons reviennent aussitôt",
-          "[export][writer]") {
+TEST_CASE("Writer: copied into the encoder's frames, the buffers come back at once", "[export][writer]") {
   const std::filesystem::path output = output_path("kirari-export-writer-pool.mkv");
   auto encoder = std::make_unique<HoldingEncoder>(8);
   const HoldingEncoder* fake = encoder.get();
@@ -284,7 +283,7 @@ TEST_CASE("Écriture : copiés dans les images de l'encodeur, les tampons revien
   std::filesystem::remove(output, error);
 }
 
-TEST_CASE("Écriture : la file tient queue_depth images, pas une de plus", "[export][writer]") {
+TEST_CASE("Writer: the queue holds queue_depth frames, not one more", "[export][writer]") {
   const std::size_t depth = GENERATE(kDefaultQueueDepth, std::size_t{8});
   const std::filesystem::path output = output_path("kirari-export-writer-depth.mkv");
   auto encoder = std::make_unique<HoldingEncoder>(0);
@@ -320,7 +319,7 @@ TEST_CASE("Écriture : la file tient queue_depth images, pas une de plus", "[exp
   std::filesystem::remove(output, error);
 }
 
-TEST_CASE("Écriture : répétitions de la cadence fixe", "[export][writer]") {
+TEST_CASE("Writer: repeats of the fixed cadence", "[export][writer]") {
   CHECK(repeats_between(0, 40'000, 25, 1) == 0);
   CHECK(repeats_between(0, 59'999, 25, 1) == 0);  // less than one and a half periods
   CHECK(repeats_between(0, 60'000, 25, 1) == 1);  // rounded to nearest
@@ -369,8 +368,7 @@ std::vector<std::int64_t> write_shown(const char* name, bool constant_rate, Writ
   return pts;
 }
 
-TEST_CASE("Écriture : à cadence fixe, l'image précédente remplit les instants manquants",
-          "[export][writer]") {
+TEST_CASE("Writer: at a fixed cadence, the previous frame fills the missing instants", "[export][writer]") {
   WriterProgress progress;
   const std::vector<std::int64_t> pts = write_shown("kirari-export-writer-constant.mkv", true, progress);
   REQUIRE(pts.size() == 8);
@@ -379,7 +377,7 @@ TEST_CASE("Écriture : à cadence fixe, l'image précédente remplit les instant
   CHECK(progress.repeated == 3);
 }
 
-TEST_CASE("Écriture : à cadence variable, les instants manquants restent vides", "[export][writer]") {
+TEST_CASE("Writer: at a variable cadence, the missing instants stay empty", "[export][writer]") {
   WriterProgress progress;
   const std::vector<std::int64_t> pts = write_shown("kirari-export-writer-variable.mkv", false, progress);
   REQUIRE(pts.size() == kShownUs.size());
@@ -388,7 +386,7 @@ TEST_CASE("Écriture : à cadence variable, les instants manquants restent vides
   CHECK(progress.repeated == 0);
 }
 
-TEST_CASE("Écriture : un MP4 garde chaque instant sur son pas, à 120000/1001 i/s (E5)", "[export][writer]") {
+TEST_CASE("Writer: an MP4 keeps each instant on its step, at 120000/1001 fps (E5)", "[export][writer]") {
   // A source with PCM audio, subtitles and a font: none of it goes into an MP4, and the header is still
   // written.
   static const auto source = media::test::write_clip(media::test::ClipSpec{
@@ -445,7 +443,7 @@ TEST_CASE("Écriture : un MP4 garde chaque instant sur son pas, à 120000/1001 i
   std::filesystem::remove(output, error);
 }
 
-TEST_CASE("Écriture : FFV1 refusé dans un MOV, une extension inconnue aussi", "[export][writer]") {
+TEST_CASE("Writer: FFV1 refused in a MOV, an unknown extension too", "[export][writer]") {
   const auto mov = ExportWriter::open(config_for(output_path("kirari-export-writer-ffv1.mov")),
                                       std::make_unique<HoldingEncoder>(1));
   REQUIRE_FALSE(mov);
@@ -457,7 +455,7 @@ TEST_CASE("Écriture : FFV1 refusé dans un MOV, une extension inconnue aussi", 
   CHECK(avi.error().code == RefusalCode::FileUnwritable);
 }
 
-TEST_CASE("Écriture : un refus de l'encodeur arrête l'export et le dit", "[export][writer]") {
+TEST_CASE("Writer: an encoder refusal stops the export and says so", "[export][writer]") {
   // An encoder that refuses from the first image: the thread stops, try_push refuses afterwards.
   class RefusingEncoder final : public HoldingEncoder {
    public:
@@ -484,8 +482,7 @@ TEST_CASE("Écriture : un refus de l'encodeur arrête l'export et le dit", "[exp
   CHECK_FALSE(std::filesystem::exists(output, error));
 }
 
-TEST_CASE("Écriture : un export refusé laisse intact le fichier qui portait déjà ce nom",
-          "[export][writer]") {
+TEST_CASE("Writer: a refused export leaves the file that already had that name intact", "[export][writer]") {
   class RefusingEncoder final : public HoldingEncoder {
    public:
     RefusingEncoder() : HoldingEncoder(1) {}
@@ -524,7 +521,8 @@ TEST_CASE("Écriture : un export refusé laisse intact le fichier qui portait d�
   std::filesystem::remove(output, error);
 }
 
-TEST_CASE("Écriture : annuler un export laisse finir l'autre vers la même destination", "[export][writer]") {
+TEST_CASE("Writer: cancelling an export lets the other one to the same destination finish",
+          "[export][writer]") {
   const auto output = output_path("kirari-export-writer-overlap.mkv");
   auto first = ExportWriter::open(config_for(output), std::make_unique<HoldingEncoder>(1));
   REQUIRE(first);

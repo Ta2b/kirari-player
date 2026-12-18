@@ -538,7 +538,7 @@ TEST_CASE("KernelOps: analysis of a frame for the grade, against kernels/ref", "
       const float maxrgb = moved(got->maxrgb_hist, want.maxrgb_hist);
       const float ictcp = moved(got->i_hist, want.i_hist);
       const float luma = moved(got->luma_hist, want.luma_hist);
-      INFO("transfert " << static_cast<int>(transfer) << ", type " << static_cast<int>(type));
+      INFO("transfer " << static_cast<int>(transfer) << ", type " << static_cast<int>(type));
       CHECK(maxrgb <= 8.0F * point);
       CHECK(ictcp <= 8.0F * point);
       CHECK(luma <= 8.0F * point);

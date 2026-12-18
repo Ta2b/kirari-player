@@ -64,7 +64,7 @@ void unpack_plane(std::span<const std::byte> in, kernels::PlaneU16& plane, const
 }  // namespace
 
 std::string describe(const Refusal& refusal) {
-  return std::format("{} : {}", name(refusal.code), refusal.detail);
+  return std::format("{}: {}", name(refusal.code), refusal.detail);
 }
 
 Rig make_rig(const CreateOptions& options) {
@@ -77,7 +77,7 @@ Rig make_rig(const CreateOptions& options) {
   if (!context) {
     const RefusalCode code = context.error().code;
     if (code == RefusalCode::LibraryUnavailable || code == RefusalCode::DeviceUnavailable) {
-      SKIP("aucun Vulkan : " << describe(context.error()));
+      SKIP("no Vulkan: " << describe(context.error()));
     }
     FAIL(describe(context.error()));
   }
@@ -91,8 +91,7 @@ Rig make_rig(const CreateOptions& options) {
 
 void require_f16(const Rig& rig) {
   if (!rig.context->caps().enabled.storage_buffer_16bit) {
-    SKIP(rig.context->caps().device_name
-         << " : pas de storageBuffer16BitAccess, variantes float16 non exercées");
+    SKIP(rig.context->caps().device_name << ": no storageBuffer16BitAccess, float16 variants not exercised");
   }
 }
 

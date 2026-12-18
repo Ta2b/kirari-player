@@ -183,7 +183,7 @@ TEST_CASE("Vulkan trials: no cN_wino first under the checked strict gate", "[vk_
 
 TEST_CASE("Vulkan trials: without --vk-wino-cn, the earlier candidates", "[vk_backend][conv][trials]") {
   for (const std::int64_t c : {48, 64, 96}) {
-    INFO(c << " canaux");
+    INFO(c << " channels");
     const kirari::lower::Graph graph = build(tail_model(c));
     const vk::net::Target off = rtx_target();
     for (const auto& options : all_candidates(graph, off)) {
@@ -198,7 +198,7 @@ TEST_CASE("Vulkan trials: --vk-wino-cn offers 96 channels and the float sums", "
   vk::net::Target target = rtx_target();
   target.wino_cn = true;
   for (const std::uint32_t c : vk::net::detail::kWinoFloatChannels) {
-    INFO(c << " canaux");
+    INFO(c << " channels");
     const kirari::lower::Graph graph = build(tail_model(c));
     std::size_t f16 = 0;
     std::size_t f32 = 0;
@@ -241,7 +241,7 @@ TEST_CASE("Vulkan trials: names and modules of the cN_wino trial shapes", "[vk_b
     const auto words = vk::net::spirv::words(cn_wino_shader(channels, float_sums));
     REQUIRE_FALSE(words.empty());
     for (const std::uint32_t pairs : {1U, 2U}) {
-      INFO(channels << " canaux, " << pairs << " paires" << (float_sums ? ", sommes float" : ""));
+      INFO(channels << " channels, " << pairs << " pairs" << (float_sums ? ", float sums" : ""));
       const std::map<std::uint32_t, std::uint32_t> c{
           {30, pairs}, {31, pairs * 32}, {32, 1U}, {41, cn_wino_tile_width(channels, float_sums)}};
       CHECK(spirv_shared_bytes(words, c).value_or(0) == cn_wino_shared_bytes(channels, pairs, float_sums));
@@ -328,14 +328,14 @@ TEST_CASE("Vulkan trials: cN_wino at 96 channels and with float sums against the
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
     WARN("no cooperative matrices on " << rig.context->caps().device_name
-                                       << " : formes d'essai de cN_wino non exécutées ici");
+                                       << ": cN_wino trial shapes not run here");
     return;
   }
   rig.target.wino_cn = true;
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   for (const std::uint32_t c : vk::net::detail::kWinoFloatChannels) {
     for (const auto& [h, w] : {std::pair<std::int64_t, std::int64_t>{13, 37}, {5, 3}, {8, 64}}) {
-      INFO(c << " canaux, " << h << " × " << w);
+      INFO(c << " channels, " << h << " × " << w);
       const kirari::lower::Graph graph = build(tail_model(c, h, w));
       const std::vector<kirari::lower::NamedValue> inputs{
           {"x", test_values(kirari::lower::DataType::F16, {1, 16, h, w}, 43)}};
@@ -346,7 +346,7 @@ TEST_CASE("Vulkan trials: cN_wino at 96 channels and with float sums against the
           if (!trial) continue;
           std::vector<vk::net::KernelChoice> choices = defaults;
           choices[k] = option;
-          INFO("node " << k << " : " << option.variant << " " << option.tuning[0] << "," << option.tuning[1]);
+          INFO("node " << k << ": " << option.variant << " " << option.tuning[0] << "," << option.tuning[1]);
           check_graph(rig, graph, inputs, option.variant.ends_with("_f32") ? kFp16 : kSums16, choices);
         }
       }
@@ -360,11 +360,11 @@ TEST_CASE("Vulkan trials: 16-byte epilogue identical to the bit on the device",
   NetRig rig = make_net_rig();
   if (!rig.target.matrix_units) {
     WARN("no cooperative matrices on " << rig.context->caps().device_name
-                                       << " : épilogue de 16 octets non exécuté ici");
+                                       << ": 16-byte epilogue not run here");
     return;
   }
   for (const std::int64_t c : {48, 64}) {
-    INFO(c << " canaux");
+    INFO(c << " channels");
     const kirari::lower::Graph graph = build(tail_model(c));
     const std::vector<kirari::lower::NamedValue> inputs{
         {"x", test_values(kirari::lower::DataType::F16, {1, 16, 13, 37}, 47)}};
@@ -380,7 +380,7 @@ TEST_CASE("Vulkan trials: 16-byte epilogue identical to the bit on the device",
         choices[k] = option;
         std::string tuning;
         for (const std::uint32_t t : option.tuning) tuning += " " + std::to_string(t);
-        INFO("node " << k << " : " << option.variant << tuning);
+        INFO("node " << k << ": " << option.variant << tuning);
         rig.target = off;
         const auto a = run_on_device(rig, graph, inputs, choices);
         rig.target = on;

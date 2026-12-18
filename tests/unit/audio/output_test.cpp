@@ -36,8 +36,7 @@ std::unique_ptr<AudioOutput> open_dummy() {
 
 }  // namespace
 
-TEST_CASE("AudioOutput : position = poussées - en file - tampon du périphérique, délai compris",
-          "[audio][output]") {
+TEST_CASE("AudioOutput: position = pushed - queued - device buffer, delay included", "[audio][output]") {
   auto sink = std::make_unique<FakeSink>(PcmFormat{.sample_rate = 48'000, .channels = 2}, 480);
   FakeSink& fake = *sink;
   AudioOutput output(std::move(sink));
@@ -53,7 +52,7 @@ TEST_CASE("AudioOutput : position = poussées - en file - tampon du périphériq
   CHECK(output.position(reading) == 1'890'000);
 }
 
-TEST_CASE("AudioOutput : délai hors de ±10 s refusé, l'ancien reste", "[audio][output]") {
+TEST_CASE("AudioOutput: delay outside ±10 s refused, the old one stays", "[audio][output]") {
   AudioOutput output(std::make_unique<FakeSink>(PcmFormat{}));
   REQUIRE(output.set_delay(10'000'000));
   const auto refused = output.set_delay(10'000'001);
@@ -63,7 +62,7 @@ TEST_CASE("AudioOutput : délai hors de ±10 s refusé, l'ancien reste", "[audio
   CHECK_FALSE(output.set_delay(-10'000'001));
 }
 
-TEST_CASE("AudioOutput : un silence de calage ne donne aucune position", "[audio][output]") {
+TEST_CASE("AudioOutput: a padding silence gives no position", "[audio][output]") {
   auto sink = std::make_unique<FakeSink>(PcmFormat{.sample_rate = 48'000, .channels = 2});
   FakeSink& fake = *sink;
   AudioOutput output(std::move(sink));
@@ -76,7 +75,7 @@ TEST_CASE("AudioOutput : un silence de calage ne donne aucune position", "[audio
   CHECK(fake.data()[480 * 2] == 0.25F);
 }
 
-TEST_CASE("AudioOutput : après un vidage, une mesure d'avant est périmée", "[audio][output]") {
+TEST_CASE("AudioOutput: after a flush, a measurement from before is stale", "[audio][output]") {
   auto sink = std::make_unique<FakeSink>(PcmFormat{.sample_rate = 48'000, .channels = 2});
   FakeSink& fake = *sink;
   AudioOutput output(std::move(sink));
@@ -91,7 +90,8 @@ TEST_CASE("AudioOutput : après un vidage, une mesure d'avant est périmée", "[
   CHECK(output.position(fake.play(480, host_now_us())) == 9'010'000);
 }
 
-TEST_CASE("AudioOutput : take_back rend l'audio pas encore consommé, sans le silence", "[audio][output]") {
+TEST_CASE("AudioOutput: take_back returns the audio not yet consumed, without the silence",
+          "[audio][output]") {
   auto sink = std::make_unique<FakeSink>(PcmFormat{.sample_rate = 48'000, .channels = 2});
   FakeSink& fake = *sink;
   AudioOutput output(std::move(sink));
@@ -111,7 +111,7 @@ TEST_CASE("AudioOutput : take_back rend l'audio pas encore consommé, sans le si
   CHECK(output.take_back().empty());
 }
 
-TEST_CASE("AudioOutput : volume de 0 à 2 et rapport à 0,125 % près, sinon refusés", "[audio][output]") {
+TEST_CASE("AudioOutput: volume from 0 to 2 and ratio within 0.125%, otherwise refused", "[audio][output]") {
   auto sink = std::make_unique<FakeSink>(PcmFormat{});
   FakeSink& fake = *sink;
   AudioOutput output(std::move(sink));
@@ -135,7 +135,7 @@ TEST_CASE("AudioOutput : volume de 0 à 2 et rapport à 0,125 % près, sinon ref
   CHECK(output.ratio() == 1.001);
 }
 
-TEST_CASE("AudioOutput SDL : ouverture du pilote dummy au format demandé ou préféré",
+TEST_CASE("SDL AudioOutput: opening of the dummy driver at the requested or preferred format",
           "[audio][output][sdl]") {
   use_dummy_audio();
   auto preferred = AudioOutput::open_sdl();
@@ -152,7 +152,7 @@ TEST_CASE("AudioOutput SDL : ouverture du pilote dummy au format demandé ou pr�
 
 // No audio driver starts at launch. The output opens anyway, dormant, in the requested format; when a driver
 // becomes available, reopen_default() wakes it without restarting anything.
-TEST_CASE("AudioOutput SDL : sans pilote au lancement, la sortie dormante se réveille plus tard",
+TEST_CASE("SDL AudioOutput: without a driver at launch, the dormant output wakes up later",
           "[audio][output][sdl]") {
   SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "pas-un-pilote", SDL_HINT_OVERRIDE);
   auto opened = AudioOutput::open_sdl({.sample_rate = 48'000, .channels = 2});
@@ -185,7 +185,7 @@ TEST_CASE("AudioOutput SDL : sans pilote au lancement, la sortie dormante se ré
   CHECK(output.queued_us() < 100'000);  // the new queue plays
 }
 
-TEST_CASE("AudioOutput SDL : la position suit le périphérique, la pause l'arrête", "[audio][output][sdl]") {
+TEST_CASE("SDL AudioOutput: the position follows the device, pause stops it", "[audio][output][sdl]") {
   const auto output = open_dummy();
   REQUIRE(output->push(1'000'000, frames_of(48'000, 2)));
   std::this_thread::sleep_for(50ms);
@@ -209,7 +209,7 @@ TEST_CASE("AudioOutput SDL : la position suit le périphérique, la pause l'arr�
   CHECK(output->reading().consumed_frames == paused_at);
 }
 
-TEST_CASE("AudioOutput SDL : le périphérique rappelle à chaque demande, mesure cohérente",
+TEST_CASE("SDL AudioOutput: the device calls back at each request, consistent measurement",
           "[audio][output][sdl]") {
   const auto output = open_dummy();
   std::mutex mutex;
@@ -233,7 +233,7 @@ TEST_CASE("AudioOutput SDL : le périphérique rappelle à chaque demande, mesur
   CHECK(readings.back().consumed_frames <= pushed);
 }
 
-TEST_CASE("AudioOutput SDL : volume relu dans la file SDL, vidage au seek", "[audio][output][sdl]") {
+TEST_CASE("SDL AudioOutput: volume read back in the SDL queue, flush on seek", "[audio][output][sdl]") {
   const auto output = open_dummy();
   REQUIRE(output->set_volume(0.5F));
   CHECK(output->volume() == 0.5F);

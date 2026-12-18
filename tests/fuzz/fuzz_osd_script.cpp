@@ -23,9 +23,9 @@ int kirari::fuzz::osd_script(const std::uint8_t* data, std::size_t size) {
   const std::string script = kirari::app::play::osd_script(lines, {.width = 1920, .height = 1080});
   constexpr std::string_view kDialogue = "\nDialogue: ";
   const std::size_t at = script.find(kDialogue);
-  kirari::fuzz::require(at != std::string::npos, "une ligne de dialogue");
-  kirari::fuzz::require(script.find(kDialogue, at + 1) == std::string::npos, "une seule ligne de dialogue");
-  kirari::fuzz::require(script.back() == '\n', "le script finit sa ligne");
+  kirari::fuzz::require(at != std::string::npos, "one dialogue line");
+  kirari::fuzz::require(script.find(kDialogue, at + 1) == std::string::npos, "a single dialogue line");
+  kirari::fuzz::require(script.back() == '\n', "the script ends its line");
   // The text: after the ninth comma of the dialogue line, up to the end.
   std::size_t text = at + kDialogue.size();
   for (int comma = 0; comma < 9; ++comma) text = script.find(',', text) + 1;
@@ -33,12 +33,12 @@ int kirari::fuzz::osd_script(const std::uint8_t* data, std::size_t size) {
   std::size_t breaks = 0;
   for (std::size_t i = 0; i < body.size(); ++i) {
     const char c = body[i];
-    kirari::fuzz::require(c != '\n' && c != '\r' && c != '{' && c != '}', "rien ne sort de la ligne");
+    kirari::fuzz::require(c != '\n' && c != '\r' && c != '{' && c != '}', "nothing leaves the line");
     if (c == '\\') {
-      kirari::fuzz::require(i + 1 < body.size() && body[i + 1] == 'N', "seul \\N est une échappée");
+      kirari::fuzz::require(i + 1 < body.size() && body[i + 1] == 'N', "only \\N is an escape");
       ++breaks;
     }
   }
-  kirari::fuzz::require(breaks + 1 == lines.size(), "autant de \\N que de lignes moins une");
+  kirari::fuzz::require(breaks + 1 == lines.size(), "as many \\N as lines minus one");
   return 0;
 }

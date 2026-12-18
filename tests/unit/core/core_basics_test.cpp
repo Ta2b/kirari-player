@@ -14,7 +14,7 @@
 
 namespace fs = std::filesystem;
 
-TEST_CASE("DynamicLibrary : chemin relatif refusé, fichier absent refusé, symbole absent nommé", "[core]") {
+TEST_CASE("DynamicLibrary: relative path refused, missing file refused, missing symbol named", "[core]") {
   const auto relative = kirari::DynamicLibrary::open("libabsente.so");
   REQUIRE_FALSE(relative);
   CHECK(relative.error().code == kirari::RefusalCode::LibraryUnavailable);
@@ -38,7 +38,7 @@ TEST_CASE("DynamicLibrary : chemin relatif refusé, fichier absent refusé, symb
 #endif
 }
 
-TEST_CASE("text.h : trim et iequal", "[core]") {
+TEST_CASE("text.h: trim and iequal", "[core]") {
   STATIC_REQUIRE(kirari::core::trim("  a b \t\n") == "a b");
   STATIC_REQUIRE(kirari::core::trim(" \t ").empty());
   STATIC_REQUIRE(kirari::core::iequal("Vulkan", "vULKAN"));
@@ -47,7 +47,7 @@ TEST_CASE("text.h : trim et iequal", "[core]") {
 }
 
 #ifndef _WIN32
-TEST_CASE("Écriture atomique : les droits de l'ancien fichier restent (C20-08)", "[core]") {
+TEST_CASE("Atomic write: the old file's permissions stay (C20-08)", "[core]") {
   const fs::path dir = kirari::test::scratch_root() / "kirari-write-perms";
   fs::remove_all(dir);
   const fs::path file = dir / "play.toml";
@@ -72,7 +72,7 @@ struct Fragile {
 
 }  // namespace
 
-TEST_CASE("Inbox : un message qui lève ne garde pas sa place (C20-07)", "[core]") {
+TEST_CASE("Inbox: a message that throws does not keep its place (C20-07)", "[core]") {
   kirari::Inbox<Fragile> inbox({1});
   Fragile bad;
   bad.fail = true;
