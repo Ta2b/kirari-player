@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace kirari::app::play {
@@ -34,6 +35,10 @@ struct CalibrationHost {
   bool on_cuda = false;     // SPAN and RIFE go through CUDA (otherwise Vulkan)
   std::string driver;       // empty: unknown, not compared
   double display_hz = 0.0;  // the display refresh rate; 0: unknown, not compared
+  // The engine asked for (settings.toml: CUDA preferred and shipped), compared with a calibration's
+  // requested_engine: a CUDA that falls back to Vulkan (kernel verdict, refused driver) is still the CUDA
+  // asked for. Unknown: on_cuda.
+  std::optional<bool> asks_cuda;
 };
 
 // What Auto does with a calibration. Followed: its bounds apply. The others: Auto keeps its estimate, and the

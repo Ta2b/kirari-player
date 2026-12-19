@@ -179,9 +179,8 @@ std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCali
   return out;
 }
 
-PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
-                                  const std::optional<MachineCalibration>& calibration, Tier tier,
-                                  bool flicker_dropped, bool matrices) {
+PlaySettings settings_after_bench(PlaySettings chosen, const std::optional<MachineCalibration>& calibration,
+                                  bool flicker_dropped) {
   if (calibration && flicker_dropped) chosen.temporal_fix = TemporalFix::Off;
   if (calibration) {
     // Calibrated Auto: the player reads the measured bounds again (calibration.toml) and rebuilds the chain
@@ -190,13 +189,9 @@ PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
     out.preset = Preset::Auto;
     return out;
   }
-  const CalibrationWish wish = calibration_wish(wizard);
-  if (wish.span && wish.rife) return chosen;  // the estimated Auto
-  // Without a bench, Auto would play both stages: the tier's chain, without the unticked stage, in Custom.
-  return candidate_settings(
-      ChainCandidate{
-          .span = wish.span, .rife = wish.rife, .height = wish.span ? calibration_start_height(tier) : 0},
-      std::move(chosen), calibration_models(tier, matrices));
+  // Without a measure, the estimated Auto, which keeps an unticked stage off (settings.toml:
+  // calibration_span, calibration_rife) and measures on its own later (auto_calibration.h).
+  return chosen;
 }
 
 }  // namespace kirari::app::play

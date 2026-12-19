@@ -22,6 +22,7 @@
 #include <SDL3/SDL_video.h>
 
 #include "app/play/bench/auto_bench.h"
+#include "app/play/bench/auto_calibration.h"
 #include "app/play/bench/bench_events.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/backend_library.h"
@@ -519,10 +520,13 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     if (!auto_calibration.offer(calibration_offered, scripted || opening.bench, chosen, settings_path,
                                 *engines, engines_path))
       return {};  // the window closed
+    // The user's tastes: Auto keeps an unticked stage off, measured or not; a benchmark run plays its level.
+    const CalibrationWish wish =
+        opening.bench ? CalibrationWish{} : stored_wish(*engines, settings_path.parent_path());
     const auto machine_now = [&] {
       return machine_of((*screen)->window(), opening.tier, opening.explored,
                         opening.bench ? std::nullopt : calibrated_chain(settings_path.parent_path(), host),
-                        opening.matrices);
+                        opening.matrices, wish);
     };
     chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
     PlaySettings settings = settings_for(chosen, file_options);
@@ -631,7 +635,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       // machine alone, then playback resumes with what it found.
       if ((*outcome)->calibrate) {
         auto calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
-                                              player.settings_path.parent_path(), settings);
+                                              player.settings_path.parent_path(), settings, wish);
         if (!calibrated) {
           player.quit = true;
           break;

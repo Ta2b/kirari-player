@@ -32,7 +32,7 @@ OpeningMachine opening_machine(const GpuFacts& here, const std::optional<BenchRe
 }
 
 Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
-                   std::optional<CalibratedChain> calibrated, bool matrices) {
+                   std::optional<CalibratedChain> calibrated, bool matrices, const CalibrationWish& wish) {
   return Machine{.tier = tier,
                  .display_height = display_height(window),
                  .display_hz = display_refresh_hz(window),
@@ -40,7 +40,14 @@ Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
                  .explored_rife_model = explored != nullptr ? explored->rife_model : std::string(),
                  .calibrated = std::move(calibrated),
                  .display_width = display_width(window),
-                 .matrices = matrices};
+                 .matrices = matrices,
+                 .wish_span = wish.span,
+                 .wish_rife = wish.rife};
+}
+
+bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths) {
+  return engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda &&
+         cuda_backend_present(paths);
 }
 
 bool relaunch_allowed(bool lost_recently, std::int64_t launched_s) {
@@ -81,7 +88,8 @@ CalibrationHost calibration_host(const GpuFacts& here, SDL_Window* window, const
           .display_height = display_height(window),
           .on_cuda = on_cuda,
           .driver = here.driver,
-          .display_hz = display_refresh_hz(window)};
+          .display_hz = display_refresh_hz(window),
+          .asks_cuda = cuda_asked(engines, paths)};
 }
 
 }  // namespace kirari::app::play

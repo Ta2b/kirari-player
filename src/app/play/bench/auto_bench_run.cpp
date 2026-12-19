@@ -112,7 +112,13 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   // The run's throwaway settings folder: the engines chosen by the user and the wizard already seen
   // (otherwise each run would reopen the welcome screen and not move forward), then the variant's play.toml.
   std::filesystem::create_directories(dir / "settings", error);
-  if (!plan.data.empty() && std::filesystem::exists(plan.data / "settings.toml", error)) {
+  if (plan.engines) {
+    core::Settings engines = *plan.engines;
+    engines.first_run_done = true;
+    engines.first_run_step = 8;
+    if (auto written = core::save_settings(dir / "settings" / "settings.toml", engines); !written)
+      return unprepared(what, std::make_error_code(std::errc::io_error));
+  } else if (!plan.data.empty() && std::filesystem::exists(plan.data / "settings.toml", error)) {
     // The engine chosen by the user, the one Auto compares the calibration with (calibration_host): forcing
     // CUDA when they chose Vulkan would return a measurement Auto never follows.
     std::filesystem::copy_file(plan.data / "settings.toml", dir / "settings" / "settings.toml", error);

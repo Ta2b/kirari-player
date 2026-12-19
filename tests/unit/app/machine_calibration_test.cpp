@@ -5,6 +5,8 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -387,6 +389,13 @@ TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict
   on_vulkan.on_cuda = false;
   CHECK(calibration_use(fell_back, on_cuda) == CalibrationUse::Followed);
   CHECK(calibration_use(fell_back, on_vulkan) == CalibrationUse::OtherEngine);
+  // The second episode: the library open is Vulkan (CUDA refused at opening), CUDA is still the one asked.
+  CalibrationHost refused = on_vulkan;
+  refused.asks_cuda = true;
+  CHECK(calibration_use(fell_back, refused) == CalibrationUse::Followed);
+  CalibrationHost chose_vulkan = on_vulkan;
+  chose_vulkan.asks_cuda = false;
+  CHECK(calibration_use(fell_back, chose_vulkan) == CalibrationUse::OtherEngine);
   const auto read = parse_calibration(format_calibration(fell_back));
   REQUIRE(read);
   CHECK(read->requested_engine == "cuda");
@@ -538,24 +547,31 @@ TEST_CASE("the search lowers SPAN + RIFE to the step where RIFE really runs (A07
   CHECK(clearly_short(cold, 48.0));
 }
 
-TEST_CASE("the search stops after kMaxCalibrationRuns runs, and its bar never stalls",
+TEST_CASE("the search spends its replays early, keeps SPAN alone, and its bar never stalls",
           "[machine_calibration]") {
-  // Nothing holds and every miss is close: each step of both SPAN families and RIFE alone would be played
-  // twice.
+  // Nothing with RIFE holds and every miss is close; SPAN alone holds at 480p only. Replays are spent on the
+  // first runs, every chain is still played once, and SPAN alone at 480p is found.
+  std::map<ChainCandidate, int, bool (*)(const ChainCandidate&, const ChainCandidate&)> played(
+      [](const ChainCandidate& a, const ChainCandidate& b) {
+        return std::tie(a.span, a.rife, a.height, a.finer) < std::tie(b.span, b.rife, b.height, b.finer);
+      });
   int runs = 0;
   const TrialPlayer play = [&](const ChainCandidate& chain, int,
                                bool) -> std::expected<BenchReading, kirari::Refusal> {
     ++runs;
+    ++played[chain];
     BenchReading reading = reading_at(chain.rife ? 44.0 : 24.0);
-    reading.run.dropped = 30;
+    if (chain.rife || chain.height > 480) reading.run.dropped = 30;
     return reading;
   };
   std::vector<float> bar;
   const auto trials =
       run_calibration_trials(play, std::stop_token{}, [&](float f) { bar.push_back(f); }, 720);
   REQUIRE(trials);
-  CHECK(runs == kMaxCalibrationRuns);
-  CHECK(best_candidate(trials->tried) == ChainCandidate{.span = false, .rife = false, .height = 0});
+  CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = false, .height = 480});
+  CHECK(runs == (3 * 2) + 5);  // 720, 540, 480 with RIFE replayed; 360 with RIFE, RIFE alone, SPAN 720 to 480
+  CHECK(runs < kMaxCalibrationRuns);
+  for (const auto& [chain, count] : played) CHECK(count <= 2);
   REQUIRE(bar.size() >= 2);
   for (std::size_t i = 1; i < bar.size(); ++i) CHECK(bar[i] > bar[i - 1]);
   CHECK(bar.back() < 0.95F);

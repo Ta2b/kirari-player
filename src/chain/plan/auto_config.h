@@ -71,6 +71,10 @@ struct Machine {
   // Calibration and the benchmark measure ArtCNN there too (machine_calibration.h: calibration_models):
   // calibrated Auto replays what they measured. The other presets and the menu keep SPAN.
   bool matrices = true;
+  // The stages the user wants in Auto (the wizard's tastes, settings.toml): an unticked one stays off, with
+  // or without a calibration. The other presets and Custom ignore them.
+  bool wish_span = true;
+  bool wish_rife = true;
 };
 
 // The working height of a level on this display, before exploration and the source (0: unknown display,

@@ -79,11 +79,9 @@ std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCali
                                          bool flicker_dropped = false);
 
 // The settings after the bench: the calibrated chain (Auto follows it, calibration.toml written by the
-// bench), or without a bench the estimated Auto; a stage unticked without a bench switches to Custom, the
-// estimated tier's chain without it (its models: calibration_models, matrices says whether the card has
-// matrix units).
-PlaySettings settings_after_bench(const Wizard& wizard, PlaySettings chosen,
-                                  const std::optional<MachineCalibration>& calibration, Tier tier,
-                                  bool flicker_dropped = false, bool matrices = true);
+// bench), or without a bench the estimated Auto, which keeps an unticked stage off (auto_config.h:
+// Machine::wish_span, wish_rife) and measures on its own later.
+PlaySettings settings_after_bench(PlaySettings chosen, const std::optional<MachineCalibration>& calibration,
+                                  bool flicker_dropped = false);
 
 }  // namespace kirari::app::play

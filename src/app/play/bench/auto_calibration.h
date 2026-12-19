@@ -4,10 +4,12 @@
 // changed, the player measures first (engine_screen.h: calibrate_on_screen), on mains power only. "Cancel and
 // watch", closing the window, or a calibration that fails or is still not followed, puts it off for a week.
 // It measures the stages the wizard's tastes keep (settings.toml), on every display and card. Here the
-// decision, pure; the screen in engine_screen.cpp, called from player.cpp.
+// decision, pure, and the tastes read back (stored_wish); the screen in engine_screen.cpp, called from
+// player.cpp.
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <vector>
 
@@ -32,6 +34,7 @@ enum class CalibrationDue : std::uint8_t {
 struct CalibrationFacts {
   bool auto_preset = false;       // the Auto preset; Custom and the fixed presets are the user's choice
   bool on_battery = false;        // a throttled card would bound Auto too low
+  bool wished = true;             // a stage to measure: with neither SPAN nor RIFE wanted, nothing to measure
   std::int64_t today = 0;         // days since 1970-01-01
   std::int64_t postponed_on = 0;  // the day of the last cancel or failure (settings.toml); 0: never
 };
@@ -49,6 +52,9 @@ CalibrationDue calibration_due(const std::optional<MachineCalibration>& measured
 CalibrationWish wish_of(const core::Settings& engines, const std::vector<MachineCalibration>& measured);
 // The same, kept in settings.toml.
 void keep_wish(core::Settings& engines, const CalibrationWish& wish);
+// wish_of with the calibrations of the data folder (machine_calibration.h: load_calibrations): what Auto
+// plays (auto_config.h: Machine::wish_span, wish_rife) and every calibration measures.
+CalibrationWish stored_wish(const core::Settings& engines, const std::filesystem::path& data_dir);
 
 // Today, in days since 1970-01-01 (the system clock).
 std::int64_t today_days();

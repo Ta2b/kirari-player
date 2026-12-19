@@ -8,7 +8,7 @@ namespace kirari::app::play {
 
 CalibrationDue calibration_due(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
                                const CalibrationFacts& facts) {
-  if (!facts.auto_preset || facts.on_battery) return CalibrationDue::None;
+  if (!facts.auto_preset || facts.on_battery || !facts.wished) return CalibrationDue::None;
   const std::int64_t since = facts.today - facts.postponed_on;
   if (facts.postponed_on > 0 && since >= 0 && since < kCalibrationPostponeDays) return CalibrationDue::None;
   if (!measured) return CalibrationDue::Missing;
@@ -33,6 +33,11 @@ CalibrationWish wish_of(const core::Settings& engines, const std::vector<Machine
 void keep_wish(core::Settings& engines, const CalibrationWish& wish) {
   engines.calibration_span = wish.span;
   engines.calibration_rife = wish.rife;
+}
+
+CalibrationWish stored_wish(const core::Settings& engines, const std::filesystem::path& data_dir) {
+  if (engines.calibration_span || engines.calibration_rife) return wish_of(engines, {});
+  return wish_of(engines, load_calibrations(data_dir));
 }
 
 std::int64_t today_days() {

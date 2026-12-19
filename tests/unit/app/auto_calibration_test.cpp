@@ -64,6 +64,9 @@ TEST_CASE("Auto's own calibration: Auto only, on mains, a week after a cancel", 
   CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::None);
   postponed.postponed_on = kToday - kCalibrationPostponeDays;
   CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::Missing);
+  // Neither SPAN nor RIFE wanted: nothing to measure, never an empty calibration every week.
+  CHECK(calibration_due(std::nullopt, kHost, {.auto_preset = true, .wished = false, .today = kToday}) ==
+        CalibrationDue::None);
   // A postponement dated after today (a clock set back) does not hold.
   postponed.postponed_on = kToday + 30;
   CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::Missing);
@@ -81,6 +84,8 @@ TEST_CASE("Auto's own calibration keeps the wizard's tastes, on any display", "[
   CHECK(smooth_off.calibration_rife == false);
   CHECK(wish_of(smooth_off, {}) == CalibrationWish{.span = true, .rife = false});
   CHECK(wish_of(smooth_off, {followed_here()}) == CalibrationWish{.span = true, .rife = false});
+  CHECK(stored_wish(smooth_off, "/nonexistent/kirari") == CalibrationWish{.span = true, .rife = false});
+  CHECK(stored_wish(unset, "/nonexistent/kirari") == CalibrationWish{});
   // Written by an older version: the stages the newest calibration of any display tried.
   CHECK(wish_of(unset, {followed_here()}) == CalibrationWish{});
   MachineCalibration sharp_only = followed_here();

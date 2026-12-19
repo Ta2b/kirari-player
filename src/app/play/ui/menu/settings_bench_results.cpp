@@ -51,16 +51,17 @@ void start_bench(const SettingsChoices& choices, const PlaySettings& base, Machi
       .display_hdr = choices.hdr_output,
       .display_hz = choices.display_hz,
       .matrices = !choices.slow_networks,
-      .requested_engine = choices.calibration_host.on_cuda ? "cuda" : "vulkan"};
+      .requested_engine =
+          choices.calibration_host.asks_cuda.value_or(choices.calibration_host.on_cuda) ? "cuda" : "vulkan"};
   const int height = choices.display_height > 0 ? choices.display_height : 1080;
   const auto tier = static_cast<Tier>(std::clamp(choices.estimated_tier, 0, kTierCount - 1));
   bench.pending = start_task<MachineCalibration>(
       "calibration",
-      [plan, base, height, tier, fraction = bench.fraction,
-       stop = bench.stop]() -> std::expected<MachineCalibration, Refusal> {
+      [plan, base, height, tier, wish = CalibrationWish{.span = choices.wish_span, .rife = choices.wish_rife},
+       fraction = bench.fraction, stop = bench.stop]() -> std::expected<MachineCalibration, Refusal> {
         try {
-          return calibrate_machine(plan, base, height, tier, stop->get_token(),
-                                   [fraction](float f) { fraction->store(f); });
+          return calibrate_machine(
+              plan, base, height, tier, stop->get_token(), [fraction](float f) { fraction->store(f); }, wish);
         } catch (const std::exception& thrown) {  // a thread that throws must not take the player down
           return std::unexpected(Refusal{RefusalCode::ThreadFailed, thrown.what()});
         }

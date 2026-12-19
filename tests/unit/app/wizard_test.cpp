@@ -99,7 +99,7 @@ TEST_CASE("Wizard, \"Keep the recommended settings\": preferences skipped, the b
   CHECK_FALSE(written.autoplay_next);
   CHECK_FALSE(written.skip_button);
   CHECK(written.update_mode == UpdateMode::Never);
-  CHECK(settings_after_bench(wizard, written, std::nullopt, Tier::Normal).preset == Preset::Auto);
+  CHECK(settings_after_bench(written, std::nullopt).preset == Preset::Auto);
 }
 
 TEST_CASE("Your picture: the preferences bound the bench and are written", "[wizard]") {
@@ -120,11 +120,10 @@ TEST_CASE("Your picture: the preferences bound the bench and are written", "[wiz
   CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Strong);
   saved.temporal_fix = TemporalFix::Off;
   CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Normal);
-  // Without a bench, an unticked stage is not played: Custom, the tier's chain without RIFE.
-  written = settings_after_bench(wizard, wizard_play_settings(wizard, saved), std::nullopt, Tier::Normal);
-  CHECK(written.preset == Preset::Custom);
-  CHECK(written.upscale);
-  CHECK_FALSE(written.rife_auto);
+  // Without a bench, the estimated Auto, which keeps the unticked stage off (auto_config.h: wish_rife) and
+  // measures on its own later.
+  written = settings_after_bench(wizard_play_settings(wizard, saved), std::nullopt);
+  CHECK(written.preset == Preset::Auto);
   wizard.sharper = false;
   CHECK_FALSE(bench_wanted(wizard));
 }
@@ -135,7 +134,7 @@ TEST_CASE("the bench's result: the chain calibrated in Auto, the stages kept or 
   MachineCalibration calibration;
   calibration.chosen = ChainCandidate{.span = true, .rife = false, .height = 720};
   calibration.tried = {{.chain = calibration.chosen, .holds = true, .fps = 23.9, .target_fps = 24.0}};
-  const PlaySettings applied = settings_after_bench(wizard, PlaySettings{}, calibration, Tier::Normal);
+  const PlaySettings applied = settings_after_bench(PlaySettings{}, calibration);
   CHECK(applied.preset == Preset::Auto);
   const std::vector<StageVerdict> stages = stage_verdicts(wizard, calibration);
   REQUIRE(stages.size() == 3);  // sharpness, smoothness, stability; no HDR on an SDR screen
@@ -204,8 +203,8 @@ TEST_CASE("the bench: the stability removed on the second pass is written off an
   PlaySettings base = wizard_play_settings(wizard, PlaySettings{});
   CHECK(base.natural_lines);
   CHECK(base.temporal_fix == TemporalFix::Normal);
-  CHECK(settings_after_bench(wizard, base, calibration, Tier::Normal, true).temporal_fix == TemporalFix::Off);
-  CHECK(settings_after_bench(wizard, base, calibration, Tier::Normal).temporal_fix == TemporalFix::Normal);
+  CHECK(settings_after_bench(base, calibration, true).temporal_fix == TemporalFix::Off);
+  CHECK(settings_after_bench(base, calibration).temporal_fix == TemporalFix::Normal);
   const std::vector<StageVerdict> stages = stage_verdicts(wizard, calibration, true);
   REQUIRE(stages.size() == 3);
   CHECK_FALSE(stages[2].kept);  // less flicker: removed first

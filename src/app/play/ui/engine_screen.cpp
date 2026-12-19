@@ -24,6 +24,7 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/player_machine.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/sleep_watch.h"
@@ -143,18 +144,15 @@ bool laptop_gpu(std::string_view name) {
 
 namespace {
 
-// The runs read settings.toml: CUDA when it is the preferred engine and shipped, same rule as
-// calibration_host (player_machine.h).
-bool asks_cuda(const PlayerPaths& paths, const std::filesystem::path& data_dir) {
-  const auto engines = load_engine_settings(paths::engine_settings(data_dir));
-  return engines &&
-         engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda &&
-         cuda_backend_present(paths);
-}
-
-// The calibration trials on this window's screen, in the data folder.
+// The calibration trials on this window's screen, in the data folder. engines: the engines the runs play
+// (the assistant's choice, not yet in settings.toml); nothing: those of settings.toml.
 BenchPlan screen_bench_plan(PlaceboScreen& screen, const PlayerPaths& paths,
-                            const std::filesystem::path& data_dir) {
+                            const std::filesystem::path& data_dir,
+                            const std::optional<core::Settings>& engines = std::nullopt) {
+  std::optional<core::Settings> asked = engines;
+  if (!asked) {
+    if (auto stored = load_engine_settings(paths::engine_settings(data_dir))) asked = std::move(*stored);
+  }
   return BenchPlan{.executable = paths.executable,
                    .video = data_dir / std::string(kBenchClipName),
                    .work_dir = calibration_work_dir(data_dir),
@@ -164,7 +162,8 @@ BenchPlan screen_bench_plan(PlaceboScreen& screen, const PlayerPaths& paths,
                    .display_hdr = screen.hdr_output(),
                    .display_hz = display_refresh_hz(screen.window()),
                    .matrices = matrix_units(gpu_facts(screen)),
-                   .requested_engine = asks_cuda(paths, data_dir) ? "cuda" : "vulkan"};
+                   .requested_engine = asked && cuda_asked(*asked, paths) ? "cuda" : "vulkan",
+                   .engines = engines};
 }
 
 }  // namespace
@@ -296,29 +295,37 @@ std::optional<bool> calibrate_when_due(PlaceboScreen& screen, PlayerUi& ui, cons
   };
   const std::optional<MachineCalibration> before = measured();
   const std::int64_t today = today_days();
+  // The wizard's tastes, kept for the next displays and cards (an older version kept them in the trials).
+  const CalibrationWish wish = stored_wish(engines, data_dir);
   const CalibrationDue due = calibration_due(before, host,
                                              {.auto_preset = chosen.preset == Preset::Auto,
                                               .on_battery = on_battery(),
+                                              .wished = wish.span || wish.rife,
                                               .today = today,
                                               .postponed_on = engines.calibration_postponed});
   if (due == CalibrationDue::None) return false;
   constexpr std::array<std::string_view, 4> kWhy{"", "no calibration yet", "calibration not followed",
                                                  "graphics driver changed"};
   log->info("Auto: calibrating this machine before the video ({})", kWhy[static_cast<std::size_t>(due)]);
-  // The wizard's tastes, kept for the next displays and cards (an older version kept them in the trials).
-  const CalibrationWish wish = wish_of(engines, load_calibrations(data_dir));
+  const auto save = [&] {
+    if (auto written = core::save_settings(engines_path, engines); !written)
+      log->warn("{}", written.error().detail);
+  };
+  // Put off before measuring, taken back once it succeeds: a cancel, a failure, a lost GPU (a TDR the trials
+  // may have caused), a closed window, or a player that dies during it, all wait a week instead of measuring
+  // again at every launch. So does a measure done but still not followed (a card the runs saw otherwise).
   keep_wish(engines, wish);
+  engines.calibration_postponed = today;
+  save();
   const bool open = calibrate_on_screen(screen, ui, paths, data_dir, chosen, wish, true).has_value();
-  // Cancelled, failed, lost with the GPU (a TDR the trials may have caused) or the window closed during it,
-  // or done but still not followed (a card the runs saw otherwise): not offered again before a week, rather
-  // than at every launch. The chain itself is not written into play.toml: Auto rebuilds it from the new
-  // calibration file at each opening (machine_now).
-  const bool done =
-      calibration_due(measured(), host, {.auto_preset = true, .today = today}) == CalibrationDue::None;
-  engines.calibration_postponed = done ? 0 : today;
-  if (!done) log->info("Auto: calibration put off for {} days", kCalibrationPostponeDays);
-  if (auto written = core::save_settings(engines_path, engines); !written)
-    log->warn("{}", written.error().detail);
+  // The chain itself is not written into play.toml: Auto rebuilds it from the new calibration file at each
+  // opening (machine_now).
+  if (calibration_due(measured(), host, {.auto_preset = true, .today = today}) == CalibrationDue::None) {
+    engines.calibration_postponed = 0;
+    save();
+  } else {
+    log->info("Auto: calibration put off for {} days", kCalibrationPostponeDays);
+  }
   if (!open) return std::nullopt;
   return true;
 }
@@ -423,7 +430,7 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
 // The bench screen: started on arriving there, bounded by the preferences, on the settings chosen so far
 // (stability and the grade play during the trials); stopped when leaving it before its end.
 void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesystem::path& play_path,
-                  Tier tier) {
+                  Tier tier, const core::Settings& engines) {
   const Wizard& wizard = shown.wizard;
   if (current(wizard) != WizardStep::Bench) {
     if (shown.bench) shown.bench->cancel();
@@ -445,7 +452,9 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   if (auto play = load_settings(play_path)) base = std::move(*play);
   base = wizard_play_settings(wizard, std::move(base));
   const std::filesystem::path data_dir = play_path.parent_path();
-  BenchPlan plan = screen_bench_plan(s.screen, s.paths, data_dir);
+  // The engines ticked on the Engines screen, saved at the end: an RTX measures under the CUDA it will play,
+  // not under the Vulkan of settings.toml before the assistant, which the first video would measure again.
+  BenchPlan plan = screen_bench_plan(s.screen, s.paths, data_dir, settings_after(shown, engines));
   const int height = plan.display_height;
   shown.bench = std::make_shared<WizardBench>(std::move(plan), height, tier);
   shown.bench->start(base, calibration_wish(wizard));
@@ -465,20 +474,19 @@ std::optional<MachineCalibration> wizard_calibration(const FirstRunView& view) {
 
 // The end of the assistant: settings (the calibrated Auto, or estimated for the card) and registration.
 void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settings& engines,
-                   const std::filesystem::path& play_path, Tier tier) {
+                   const std::filesystem::path& play_path) {
   const auto log = log_channel("app");
   const Wizard& wizard = view.wizard;
   engines = wizard_settings(std::move(engines));
   PlaySettings chosen_play;
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
   const std::optional<MachineCalibration> calibration = wizard_calibration(view);
-  chosen_play =
-      settings_after_bench(wizard, wizard_play_settings(wizard, std::move(chosen_play)), calibration, tier,
-                           calibration && view.bench->flicker_dropped(), matrix_units(gpu_facts(s.screen)));
+  chosen_play = settings_after_bench(wizard_play_settings(wizard, std::move(chosen_play)), calibration,
+                                     calibration && view.bench->flicker_dropped());
   if (calibration) log->info("machine calibration: {}", calibration_notice(*calibration));
   // The bench cancelled or failed: Auto keeps the estimate and does not measure on its own before a week
   // (auto_calibration.h).
-  if (bench_wanted(wizard) && !calibration && !view.bench_on_battery && chosen_play.preset == Preset::Auto)
+  if (bench_wanted(wizard) && !calibration && !view.bench_on_battery)
     engines.calibration_postponed = today_days();
   if (calibration) engines.calibration_postponed = 0;
   keep_wish(engines, calibration_wish(wizard));
@@ -519,7 +527,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   if (view.wizard.at == 0) keep_before_wizard(play_path);
   const auto on_step = [&](FirstRunView& shown) {
     if (!during_playback) save_wizard_progress(s.engines_path, play_path, shown, engines);
-    follow_bench(s, shown, play_path, estimate.tier);
+    follow_bench(s, shown, play_path, estimate.tier, engines);
   };
   int furthest = engines.first_run_step;
   auto chosen_view =
@@ -539,7 +547,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     return true;
   }
   engines = settings_after(**chosen_view, engines);
-  finish_wizard(s, **chosen_view, engines, play_path, estimate.tier);
+  finish_wizard(s, **chosen_view, engines, play_path);
   log->info("engines chosen: {}", chosen_line(engines));
   return true;
 }

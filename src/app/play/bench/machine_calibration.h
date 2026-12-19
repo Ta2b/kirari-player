@@ -183,9 +183,14 @@ bool needs_second_run(const CandidateTrial& trial);
 // keeps its replay: it costs losses, hardly any throughput (one lost second in ten is 10 % of the rate).
 inline constexpr double kClearMissShare = 0.75;
 bool clearly_short(const BenchReading& reading, double target_fps);
-// The runs a search plays at most, replays and timed-out runs included: a card where nothing holds would
-// otherwise climb down two families, a run and its replay per step. The search then keeps what it measured.
-inline constexpr int kMaxCalibrationRuns = 10;
+// Replays (a run that barely holds or misses closely, played again) are only spent among the first
+// kReplayRuns runs: a card where nothing holds would otherwise climb down two families at two runs per step.
+// Without replays the search plays each chain once, at most 11 of them, so at most 14 runs with their
+// replays; kMaxCalibrationRuns only guards against runs that all time out (each replayed once with a build's
+// delay), it does not cut a search short (machine_calibration_test.cpp). A bound in time rather than in runs
+// would cut a laptop's first engine build, which alone can last minutes.
+inline constexpr int kReplayRuns = 6;
+inline constexpr int kMaxCalibrationRuns = 20;
 // The bar after this many runs: linear over a usual search, then slower, never stalled before its end.
 float search_fraction(int runs);
 

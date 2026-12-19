@@ -478,9 +478,11 @@ CalibrationUse calibration_use(const MachineCalibration& calibration, const Cali
   // Vulkan's bounds under CUDA throttle the card, CUDA's under Vulkan overflow it.
   // The engine asked for counts, not the one that played: a CUDA chain that the kernel verdict sent to
   // Vulkan during the runs goes there again in playback, and the Vulkan bounds are the right ones.
-  const std::string& asked =
-      calibration.requested_engine.empty() ? calibration.engine : calibration.requested_engine;
-  if ((asked == "cuda") != host.on_cuda) return CalibrationUse::OtherEngine;
+  if (calibration.requested_engine.empty()) {
+    if ((calibration.engine == "cuda") != host.on_cuda) return CalibrationUse::OtherEngine;
+  } else if ((calibration.requested_engine == "cuda") != host.asks_cuda.value_or(host.on_cuda)) {
+    return CalibrationUse::OtherEngine;
+  }
   return CalibrationUse::Followed;
 }
 
@@ -517,9 +519,11 @@ namespace {
 
 // Rerun both ways: a run that does not hold (the first of a size builds its engine cold and loses a few
 // frames at startup), and a run that barely holds (a lucky measurement); the second pass decides. A run far
-// short of its target is not rerun: the second pass would not change the verdict.
-bool replay_wanted(const CandidateTrial& trial, const std::expected<BenchReading, Refusal>& reading) {
-  if (!reading || !needs_second_run(trial)) return false;
+// short of its target is not rerun: the second pass would not change the verdict. Only among the first
+// kReplayRuns runs (index: the runs played so far).
+bool replay_wanted(const CandidateTrial& trial, const std::expected<BenchReading, Refusal>& reading,
+                   int index) {
+  if (index >= kReplayRuns || !reading || !needs_second_run(trial)) return false;
   return trial.holds || !clearly_short(*reading, trial.target_fps);
 }
 
@@ -579,7 +583,7 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
       if (reading->interval_mean_us > 0) trial.fps = 1e6 / static_cast<double>(reading->interval_mean_us);
       if (reading->interval_p99_us > 0) trial.low_fps = 1e6 / static_cast<double>(reading->interval_p99_us);
     }
-    if (replay_wanted(trial, reading) && retried != *chain) {
+    if (replay_wanted(trial, reading, index) && retried != *chain) {
       log->info("machine calibration: {} {} ({:.1f} % lost, {:.1f} fps for {:.0f}), replayed",
                 describe(*chain), trial.holds ? "barely holds" : "does not hold", trial.lost_percent,
                 trial.fps, trial.target_fps);

@@ -10,6 +10,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -17,6 +18,7 @@
 
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/bench_steps.h"
+#include "core/settings.h"
 
 namespace kirari::app::play {
 
@@ -61,6 +63,9 @@ struct BenchPlan {
   // The engine the runs are asked to play, from settings.toml ("cuda", "vulkan": MachineCalibration::
   // requested_engine); empty: unknown, the engine that played stands for it.
   std::string requested_engine;
+  // The engines the runs play, written as their settings.toml in place of the user's: the assistant's
+  // choice before it is saved. Nothing: the user's settings.toml (data).
+  std::optional<core::Settings> engines;
 };
 
 // The child's command line for a level (level absent: "auto", the machine's estimated level). extra: more
