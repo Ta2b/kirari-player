@@ -58,7 +58,9 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
+#include "app/play/system/update_install.h"
 #include "app/play/system/update_thread.h"
+#include "app/play/system/update_trial.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/visible_error.h"
 #include "core/log.h"
@@ -298,12 +300,15 @@ void before_play(const std::filesystem::path& engines, const std::filesystem::pa
 }
 
 // The update prepared in the background, once the player's threads have stopped (update_install.h); a
-// relaunch then starts the new version. Not for a benchmark run or another data folder.
+// relaunch then starts the new version. A clean closing first ends the trial of the version in place
+// (update_trial.h). Not for a benchmark run or another data folder.
 void install_update(bool normal_launch, const std::filesystem::path& settings_dir,
-                    const kirari::app::play::PlayerPaths& paths, bool played, bool relaunching) {
+                    const kirari::app::play::PlayerPaths& paths,
+                    const std::expected<void, kirari::Refusal>& played) {
   if (!normal_launch) return;
+  const bool clean = played || played.error().code == kirari::RefusalCode::Cancelled;
   kirari::app::play::install_update_at_close(kirari::app::play::paths::play_settings(settings_dir), paths,
-                                             played && relaunching);
+                                             clean);
 }
 
 // "kirari compare <file> --a=… --b=…": two chains side by side (auto_bench_run.h).
@@ -546,6 +551,30 @@ bool scripted_launch(const kirari::app::play::PlayOptions& options, std::span<co
   return options.data_dir || options.bench_out || !kirari::app::play::shares_instance(args);
 }
 
+// A single player: a double click on a video opens it in the window already there. Nothing to claim for a
+// launch that is not the user's player (--data-dir, bench, a scripted run).
+kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptions& options,
+                                              std::span<const std::string_view> args,
+                                              const std::filesystem::path& data) {
+  if (options.data_dir || options.bench_out || data.empty() || !kirari::app::play::shares_instance(args))
+    return {};
+  std::vector<std::string> files;
+  std::error_code absolute;
+  if (!options.file.empty())
+    files.push_back(kirari::core::to_utf8(std::filesystem::absolute(options.file, absolute)));
+  // A relaunched player takes the old one's place, even if it still holds the channel.
+  return kirari::app::play::claim_instance(data, kirari::app::play::instance_key(data), files,
+                                           options.relaunched != kirari::app::play::RelaunchedFor::None);
+}
+
+// A version installed at the last closing that never closed cleanly since, or an installation cut in the
+// middle (update_trial.h): the previous version is back, and starts in this one's place.
+bool update_rolled_back(const std::filesystem::path& data, const std::filesystem::path& executable) {
+  return kirari::app::play::begin_update_trial(kirari::app::play::paths::update_state(data),
+                                               kirari::app::play::find_install_place(executable)) ==
+         kirari::app::play::TrialStep::RolledBack;
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
 int run_player(int argc, char** argv) {
   // The three CUDA lanes, the decoding stream, the copy stream and the networks' auxiliary streams share 8
@@ -611,22 +640,10 @@ int run_player(int argc, char** argv) {
   kirari::app::play::read_system_preferences(place.home);
   if (options->registration != kirari::app::play::Registration::None)
     return run_registration(options->registration, place);
-  // A single player: a double click on a video opens it in the window already there; returned before each
-  // relaunch.
-  std::shared_ptr<kirari::app::play::InstanceListener> instance;
-  if (!options->data_dir && !options->bench_out && !data.empty() &&
-      kirari::app::play::shares_instance(args)) {
-    std::vector<std::string> files;
-    std::error_code absolute;
-    if (!options->file.empty())
-      files.push_back(kirari::core::to_utf8(std::filesystem::absolute(options->file, absolute)));
-    // A relaunched player takes the old one's place, even if it still holds the channel.
-    auto claim =
-        kirari::app::play::claim_instance(data, kirari::app::play::instance_key(data), files,
-                                          options->relaunched != kirari::app::play::RelaunchedFor::None);
-    if (claim.forwarded) return 0;
-    instance = std::move(claim.listener);
-  }
+  // Returned before each relaunch.
+  auto claim = claim_player(*options, args, data);
+  if (claim.forwarded) return 0;
+  std::shared_ptr<kirari::app::play::InstanceListener> instance = std::move(claim.listener);
   // --data-dir: settings, profiles and log elsewhere (the benchmark's runs); engines and models stay.
   std::filesystem::path settings_dir = data;
   if (options->data_dir) {
@@ -638,6 +655,10 @@ int run_player(int argc, char** argv) {
       open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path());
   start_diagnostics(settings_dir, log_file, options->relaunched, scripted_launch(*options, args));
   report_role_refusals();
+  if (instance && normal_launch && update_rolled_back(data, place.executable)) {
+    instance.reset();
+    return relaunch(place.executable, argc, argv, kirari::app::play::RelaunchedFor::Settings, log_file);
+  }
   for (const std::string& flag : options->retired_flags)
     kirari::log_channel("app")->warn(
         "option {} removed: no effect (its setting is the default or no longer exists)", flag);
@@ -710,7 +731,7 @@ int run_player(int argc, char** argv) {
   const auto played = play_then_settle(*options, paths);
   instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
   SDL_Quit();
-  install_update(normal_launch, settings_dir, paths, played.has_value(), engines_updated);
+  install_update(normal_launch, settings_dir, paths, played);
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);
   if (played) return 0;
   // The window closed during a wait (engine, probe) is an intended exit: neither an error nor code 1.

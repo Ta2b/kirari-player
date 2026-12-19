@@ -122,6 +122,12 @@ if ($LASTEXITCODE -ne 0) { throw "production inventory refused" }
 # Authenticode signature of the player and its DLLs before the archive (no effect without a certificate).
 pwsh (Join-Path $PSScriptRoot "windows/sign.ps1") $Stage
 if ($LASTEXITCODE -ne 0) { throw "signature" }
+# Every file of the package, last: an update removes those a newer package no longer lists (update_swap.h), and
+# the setup's uninstaller those an update added (kirari.iss).
+$list = Get-ChildItem -Path $Stage -Recurse -File |
+  ForEach-Object { [IO.Path]::GetRelativePath($Stage, $_.FullName).Replace('\', '/') } |
+  Where-Object { $_ -ne "kirari-files.txt" } | Sort-Object -CaseSensitive
+[IO.File]::WriteAllText((Join-Path $Stage "kirari-files.txt"), (($list -join "`n") + "`n"))
 Compress-Archive -Path $Stage -DestinationPath (Join-Path $Out "kirari-windows-x64.zip") -Force
 Get-ChildItem $Out -File | Where-Object { $_.Name -like "kirari-*" -and $_.Extension -ne ".txt" } | ForEach-Object {
   "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"

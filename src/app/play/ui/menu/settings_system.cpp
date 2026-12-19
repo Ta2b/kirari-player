@@ -212,8 +212,9 @@ void update_choices(PlaySettings& d) {
   }
   const std::array<panel::ChoiceLine, 3> mode_lines{{
       {.name = i18n::tr("Install automatically"),
-       .text = i18n::tr("The new version downloads in the background and installs when you close the player; "
-                        "the next launch is the new version.")},
+       .text = i18n::tr("The new version downloads in the background, slowly during a video, and installs "
+                        "when you close the player. If it does not start properly, the previous version "
+                        "comes back.")},
       {.name = i18n::tr("Notify me only"),
        .text = i18n::tr("A notification when a new version is out; you install it yourself.")},
       {.name = i18n::tr("Never"), .text = i18n::tr("No update notifications.")},
@@ -242,8 +243,8 @@ void update_choices(PlaySettings& d) {
   }
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Check for updates"),
-             i18n::tr("How often Kirari asks for a new version. During a video, it waits for the end. "
-                      "Recommended: Daily."));
+             i18n::tr("How often Kirari asks for a new version. During a video, it waits for the end; a "
+                      "download already started goes on, slowly. Recommended: Daily."));
 }
 
 // The installed version, the one available or ready, the last check.
@@ -251,11 +252,17 @@ void update_version_notes(const UpdateState& state) {
   if (update_public_keys({}).empty())
     note(i18n::tr("This package has no signing key: updates cannot be verified."));
   note(i18n::tr_format("Installed version: {}", installed_version()));
-  if (!state.ready_version.empty())
+  if (!state.ready_version.empty()) {
     note(i18n::tr_format("Kirari {} is downloaded: it installs when you close the player",
                          state.ready_version));
-  else if (!state.latest_version.empty())
+  } else if (const auto progress = download_progress(); progress && progress->total > 0) {
+    constexpr double kMegabyte = 1024.0 * 1024.0;
+    note(i18n::tr_format("Downloading Kirari {}: {} of {} MB", progress->version,
+                         static_cast<int>(static_cast<double>(progress->done) / kMegabyte),
+                         static_cast<int>(static_cast<double>(progress->total) / kMegabyte)));
+  } else if (!state.latest_version.empty()) {
     note(i18n::tr_format("Available: {}", state.latest_version));
+  }
   if (state.last_check_unix > 0) {
     const std::time_t at = static_cast<std::time_t>(state.last_check_unix);
     std::tm local{};
@@ -299,18 +306,23 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
   if (ImGui::Button(i18n::tr("Check now"))) {
     // In Install automatically, the check goes on with the download: the page says when it is ready.
     const bool install = d.update_mode == UpdateMode::Auto && self_updating;
-    result.pending = start_task<std::string>("settings",
-                                             [state_file, install, target = *result.install,
-                                              stop = result.stop] -> std::expected<std::string, Refusal> {
-                                               auto checked =
-                                                   check_updates_now(state_file, stop->get_token());
-                                               if (!checked || !install) return checked;
-                                               return download_update(state_file, target, stop->get_token());
-                                             });
+    result.pending = start_task<std::string>(
+        "settings",
+        [state_file, install, target = *result.install,
+         stop = result.stop] -> std::expected<std::string, Refusal> {
+          auto checked = check_updates_now(state_file, stop->get_token());
+          if (!checked || !install) return checked;
+          return download_update(state_file, target, {.manual = true}, stop->get_token());
+        });
     result.text.clear();
     result.refused = false;
   }
   ImGui::EndDisabled();
+  // Ready: the player can close and start again on this video at once, the new version in place.
+  if (!state.ready_version.empty() && d.update_mode == UpdateMode::Auto && self_updating) {
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("Restart to install"))) result.restart_asked = true;
+  }
   // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
   // user takes the archive or the installer there.
   if (!state.latest_version.empty()) {

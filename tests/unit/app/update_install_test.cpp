@@ -35,7 +35,7 @@ kirari::core::UpdatePackage package_of(std::string_view name, const std::string&
 
 // The release server: the file's content, appended to what a .part already holds (curl -C -).
 PackageFetch serving(const std::string& content, int& calls) {
-  return [content, &calls](std::string_view, const fs::path& file, std::int64_t max_bytes, int,
+  return [content, &calls](std::string_view, const fs::path& file, std::int64_t max_bytes, int, bool,
                            const std::stop_token&) -> std::expected<void, kirari::Refusal> {
     ++calls;
     CHECK(max_bytes == static_cast<std::int64_t>(content.size()));
@@ -53,6 +53,14 @@ Unpack unpacking(const std::string& root, const std::vector<std::pair<std::strin
     return {};
   };
 }
+
+// The swapped player always answers for its version.
+const SelfTest kStarts = [](const fs::path&, std::string_view) -> std::expected<void, kirari::Refusal> {
+  return {};
+};
+const SelfTest kDoesNotStart = [](const fs::path&, std::string_view) -> std::expected<void, kirari::Refusal> {
+  return kirari::refuse(kirari::RefusalCode::LibraryUnavailable, "GLIBC_2.99 not found");
+};
 
 const Unpack kNoUnpack = [](const fs::path&, const fs::path&,
                             const std::stop_token&) -> std::expected<void, kirari::Refusal> {
@@ -89,7 +97,8 @@ TEST_CASE("updates: where this copy lives decides how it updates itself", "[upda
   InstallFacts setup = zip;
   setup.uninstaller = true;
   CHECK(install_place(setup).kind == InstallKind::WindowsSetup);
-  CHECK(package_section(InstallKind::WindowsSetup) == "windows-setup");
+  // The setup's copy is updated from the zip: no setup runs while the player may start again.
+  CHECK(package_section(InstallKind::WindowsSetup) == "windows-x64");
   CHECK(package_section(InstallKind::AppImage) == "linux-appimage");
   CHECK(package_section(InstallKind::Elsewhere).empty());
 }
@@ -110,83 +119,107 @@ TEST_CASE("updates: a release file only comes from the releases repository", "[u
 
 TEST_CASE("updates: the downloaded file must match the signed manifest", "[update-install]") {
   const kirari::test::ScratchDir dir("update-check");
-  const InstallPlace place{.kind = InstallKind::WindowsSetup, .target = dir / "player"};
-  const std::string content = "the new setup";
+  const std::string content = "the new archive";
   int calls = 0;
-  const auto prepared = prepare_package(package_of("kirari-windows-x64-setup.exe", content), place,
-                                        dir / "downloads", serving(content, calls), kNoUnpack, {});
-  REQUIRE(prepared);
-  CHECK(prepared->path == dir / "downloads" / "kirari-windows-x64-setup.exe");
-  CHECK(prepared->sha256 == kirari::onnx::sha256_hex(content));
-  CHECK(read(prepared->path) == content);
-  // Ready from an earlier launch: checked again, not downloaded again.
-  CHECK(prepare_package(package_of("kirari-windows-x64-setup.exe", content), place, dir / "downloads",
-                        serving(content, calls), kNoUnpack, {}));
+  const auto fetched = fetch_package(package_of("kirari-windows-x64.zip", content), "99.0.0",
+                                     dir / "downloads", serving(content, calls), true, {});
+  REQUIRE(fetched);
+  CHECK(*fetched == dir / "downloads" / "99.0.0" / "kirari-windows-x64.zip");
+  CHECK(read(*fetched) == content);
+  // Complete from an earlier launch: checked again, not downloaded again.
+  CHECK(fetch_package(package_of("kirari-windows-x64.zip", content), "99.0.0", dir / "downloads",
+                      serving(content, calls), true, {}));
   CHECK(calls == 1);
 
   // Another content of the same size: refused, and nothing is kept.
-  auto forged = package_of("forged-setup.exe", content);
+  auto forged = package_of("forged.zip", content);
   int forged_calls = 0;
-  const auto refused = prepare_package(forged, place, dir / "downloads",
-                                       serving("THE NEW SETUP", forged_calls), kNoUnpack, {});
+  const auto refused =
+      fetch_package(forged, "99.0.0", dir / "downloads", serving("THE NEW ARCHIVE", forged_calls), true, {});
   REQUIRE_FALSE(refused);
   CHECK(refused.error().code == kirari::RefusalCode::HashMismatch);
-  CHECK_FALSE(fs::exists(dir / "downloads" / "forged-setup.exe.part"));
-  CHECK_FALSE(fs::exists(dir / "downloads" / "forged-setup.exe"));
-  // A name that leaves the folder is not followed.
+  CHECK_FALSE(fs::exists(dir / "downloads" / "99.0.0" / "forged.zip.part"));
+  CHECK_FALSE(fs::exists(dir / "downloads" / "99.0.0" / "forged.zip"));
+  // A name, or a version, that leaves the folder is not followed.
   forged.url = "https://github.com/Ta2b/kirari-player/releases/download/v1/..";
-  CHECK_FALSE(
-      prepare_package(forged, place, dir / "downloads", serving(content, forged_calls), kNoUnpack, {}));
-  CHECK_FALSE(prepare_package(package_of("x.exe", content), {}, dir / "downloads", serving(content, calls),
-                              kNoUnpack, {}));
+  CHECK_FALSE(fetch_package(forged, "99.0.0", dir / "downloads", serving(content, forged_calls), true, {}));
+  CHECK_FALSE(fetch_package(package_of("x.zip", content), "../99", dir / "downloads", serving(content, calls),
+                            true, {}));
 }
 
-TEST_CASE("updates: a cut download goes on where it stopped", "[update-install]") {
+TEST_CASE("updates: a cut download goes on where it stopped, in its version's folder", "[update-install]") {
   const kirari::test::ScratchDir dir("update-resume");
-  const InstallPlace place{.kind = InstallKind::WindowsSetup, .target = dir / "player"};
   const std::string content = "0123456789abcdef";
-  write(dir / "downloads" / "setup.exe.part", content.substr(0, 6));
+  write(dir / "downloads" / "99.0.0" / "k.zip.part", content.substr(0, 6));
   int calls = 0;
-  const auto prepared = prepare_package(package_of("setup.exe", content), place, dir / "downloads",
-                                        serving(content, calls), kNoUnpack, {});
-  REQUIRE(prepared);
+  const auto fetched = fetch_package(package_of("k.zip", content), "99.0.0", dir / "downloads",
+                                     serving(content, calls), true, {});
+  REQUIRE(fetched);
   CHECK(calls == 1);
-  CHECK(read(prepared->path) == content);
+  CHECK(read(*fetched) == content);
+  // The .part of another version is not resumed with these bytes.
+  write(dir / "downloads" / "98.0.0" / "other.zip.part", "older bytes");
+  CHECK(fetch_package(package_of("other.zip", content), "99.0.0", dir / "downloads", serving(content, calls),
+                      true, {}));
+  CHECK(read(dir / "downloads" / "99.0.0" / "other.zip") == content);
   // A .part larger than the file is started again.
-  write(dir / "downloads" / "other.exe.part", content + "garbage");
-  CHECK(prepare_package(package_of("other.exe", content), place, dir / "downloads", serving(content, calls),
-                        kNoUnpack, {}));
-  CHECK(read(dir / "downloads" / "other.exe") == content);
+  write(dir / "downloads" / "99.0.0" / "big.zip.part", content + "garbage");
+  CHECK(fetch_package(package_of("big.zip", content), "99.0.0", dir / "downloads", serving(content, calls),
+                      true, {}));
+  CHECK(read(dir / "downloads" / "99.0.0" / "big.zip") == content);
 }
 
-TEST_CASE("updates: the AppImage is replaced when the player closes", "[update-install]") {
+TEST_CASE("updates: the AppImage is replaced when the player closes, the old one kept", "[update-install]") {
   const kirari::test::ScratchDir dir("update-appimage");
   const fs::path image = dir / "Apps" / "kirari.AppImage";
   write(image, "old player");
   const InstallPlace place{.kind = InstallKind::AppImage, .target = image};
   const std::string content = "new player";
-  int calls = 0;
-  const auto prepared = prepare_package(package_of("kirari-linux-x86_64.AppImage", content), place,
-                                        dir / "downloads", serving(content, calls), kNoUnpack, {});
+  write(dir / "downloads" / "99.0.0" / "kirari.AppImage", content);
+  const auto prepared = prepare_package(dir / "downloads" / "99.0.0" / "kirari.AppImage",
+                                        kirari::onnx::sha256_hex(content), "99.0.0", place, kNoUnpack, {});
   REQUIRE(prepared);
-  CHECK(prepared->path == dir / "Apps" / ".kirari.AppImage.kirari-new");
+  CHECK(prepared->path == dir / "Apps" / ".kirari.AppImage.99.0.0.kirari-new");
   CHECK((fs::status(prepared->path).permissions() & fs::perms::owner_exec) != fs::perms::none);
   CHECK(read(image) == "old player");  // nothing changes before the closing
-  CHECK_FALSE(fs::exists(dir / "downloads" / "kirari-linux-x86_64.AppImage"));
 
   const fs::path state = dir / "data" / "update.toml";
   REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
                                     .ready_version = "99.0.0",
-                                    .ready_path = kirari::core::to_utf8(prepared->path)}));
-  // A relaunch installs it too: the relaunched player is the new one.
-  const auto installed = install_at_close(state, place, /*relaunching=*/true);
+                                    .ready_path = kirari::core::to_utf8(prepared->path),
+                                    .ready_sha256 = prepared->sha256}));
+  const auto installed = install_at_close(state, place, kStarts, kNoUnpack);
   REQUIRE(installed);
   CHECK(*installed);
   CHECK(read(image) == content);
-  CHECK_FALSE(fs::exists(prepared->path));
-  CHECK(load_update_state(state).ready_version.empty());
+  CHECK(read(dir / "Apps" / ".kirari.AppImage.kirari-old") == "old player");
+  const UpdateState after = load_update_state(state);
+  CHECK(after.ready_version.empty());
+  CHECK(after.trial_version == "99.0.0");
+  CHECK(after.swapping_version.empty());
   // Nothing more to install.
-  CHECK_FALSE(*install_at_close(state, place, false));
+  CHECK_FALSE(*install_at_close(state, place, kStarts, kNoUnpack));
+}
+
+TEST_CASE("updates: an AppImage changed since its download is not installed", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-appimage-changed");
+  const fs::path image = dir / "kirari.AppImage";
+  write(image, "old player");
+  write(dir / ".kirari.AppImage.99.0.0.kirari-new", "truncat");
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(state,
+                            {.ready_version = "99.0.0",
+                             .ready_path = kirari::core::to_utf8(dir / ".kirari.AppImage.99.0.0.kirari-new"),
+                             .ready_sha256 = kirari::onnx::sha256_hex("truncated")}));
+  const InstallPlace place{.kind = InstallKind::AppImage, .target = image};
+  const auto installed = install_at_close(state, place, kStarts, kNoUnpack);
+  REQUIRE_FALSE(installed);
+  CHECK(installed.error().code == kirari::RefusalCode::HashMismatch);
+  CHECK(read(image) == "old player");
+  const UpdateState after = load_update_state(state);
+  CHECK(after.ready_version.empty());
+  CHECK(after.attempt_failures == 1);
+  CHECK(after.retry_after_unix > 0);
 }
 
 TEST_CASE("updates: the archive replaces the player's files when it closes", "[update-install]") {
@@ -194,41 +227,112 @@ TEST_CASE("updates: the archive replaces the player's files when it closes", "[u
   const fs::path folder = dir / "kirari-linux-x64";
   write(folder / std::string(kPlayer), "old player");
   write(folder / "lib" / "liba.so", "old lib");
+  write(folder / "lib" / "libgone.so", "dropped by the new version");
   write(folder / "settings-of-mine.txt", "mine");
+  write(folder / "kirari-files.txt",
+        std::string(kPlayer) + "\nkirari-files.txt\nlib/liba.so\nlib/libgone.so\n");
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
-  const std::string archive = "an archive";
-  int calls = 0;
+  write(dir / "downloads" / "99.0.0" / "kirari-linux-x64.tar.gz", "an archive");
   const auto prepared = prepare_package(
-      package_of("kirari-linux-x64.tar.gz", archive), place, dir / "downloads", serving(archive, calls),
-      unpacking("kirari-linux-x64", {{std::string(kPlayer), "new player"},
-                                     {"lib/liba.so", "new lib"},
-                                     {"models/onnx/span.onnx", "model"},
-                                     {"kirari-package.txt", "linux-x64\n"}}),
+      dir / "downloads" / "99.0.0" / "kirari-linux-x64.tar.gz", "", "99.0.0", place,
+      unpacking("kirari-linux-x64",
+                {{std::string(kPlayer), "new player"},
+                 {"lib/liba.so", "new lib"},
+                 {"models/onnx/span.onnx", "model"},
+                 {"kirari-package.txt", "linux-x64\n"},
+                 {"kirari-files.txt", std::string(kPlayer) + "\nkirari-files.txt\nkirari-package.txt\nlib/"
+                                                             "liba.so\nmodels/onnx/span.onnx\n"}}),
       {});
   REQUIRE(prepared);
-  CHECK(prepared->path == folder / ".kirari-update" / "kirari-linux-x64");
-  CHECK_FALSE(fs::exists(dir / "downloads" / "kirari-linux-x64.tar.gz"));  // unpacked, it goes
+  CHECK(prepared->path == folder / ".kirari-update" / "99.0.0" / "kirari-linux-x64");
+  CHECK_FALSE(fs::exists(dir / "downloads" / "99.0.0" / "kirari-linux-x64.tar.gz"));  // unpacked, it goes
   CHECK(read(folder / std::string(kPlayer)) == "old player");
 
   const fs::path state = dir / "data" / "update.toml";
   REQUIRE(save_update_state(
       state, {.ready_version = "99.0.0", .ready_path = kirari::core::to_utf8(prepared->path)}));
-  const auto installed = install_at_close(state, place, false);
+  fs::path tried;
+  const SelfTest seen = [&](const fs::path& executable,
+                            std::string_view version) -> std::expected<void, kirari::Refusal> {
+    tried = executable;
+    CHECK(version == "99.0.0");
+    return {};
+  };
+  const auto installed = install_at_close(state, place, seen, kNoUnpack);
   REQUIRE(installed);
   CHECK(*installed);
+  CHECK(tried == folder / std::string(kPlayer));
   CHECK(read(folder / std::string(kPlayer)) == "new player");
   CHECK(read(folder / "lib" / "liba.so") == "new lib");
   CHECK(read(folder / "models" / "onnx" / "span.onnx") == "model");
   CHECK(read(folder / "settings-of-mine.txt") == "mine");
+  CHECK_FALSE(fs::exists(folder / "lib" / "libgone.so"));  // obsolete: set aside
   CHECK_FALSE(fs::exists(folder / ".kirari-update"));
-  CHECK_FALSE(fs::exists(folder / (std::string(kPlayer) + ".kirari-old")));
   CHECK(load_update_state(state).ready_version.empty());
+  CHECK(load_update_state(state).trial_version == "99.0.0");
 
   // An archive without the player is not prepared.
-  const auto empty = prepare_package(package_of("kirari-linux-x64.tar.gz", archive), place, dir / "downloads",
-                                     serving(archive, calls), unpacking("x", {{"README.txt", "?"}}), {});
+  write(dir / "downloads" / "99.0.1" / "k.tar.gz", "an archive");
+  const auto empty = prepare_package(dir / "downloads" / "99.0.1" / "k.tar.gz", "", "99.0.1", place,
+                                     unpacking("x", {{"README.txt", "?"}}), {});
   REQUIRE_FALSE(empty);
-  CHECK_FALSE(fs::exists(folder / ".kirari-update"));
+  CHECK_FALSE(fs::exists(folder / ".kirari-update" / "99.0.1"));
+}
+
+TEST_CASE("updates: a version that does not start is undone at once and set aside", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-selftest");
+  const fs::path folder = dir / "player";
+  write(folder / std::string(kPlayer), "old player");
+  write(folder / "lib" / "liba.so", "old lib");
+  write(folder / ".kirari-update" / "99.0.0" / "kirari" / std::string(kPlayer), "new player");
+  write(folder / ".kirari-update" / "99.0.0" / "kirari" / "lib" / "liba.so", "new lib");
+  write(folder / ".kirari-update" / "99.0.0" / "kirari" / "lib" / "libnew.so", "added");
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(
+      state, {.latest_version = "99.0.0",
+              .ready_version = "99.0.0",
+              .ready_path = kirari::core::to_utf8(folder / ".kirari-update" / "99.0.0" / "kirari")}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  const auto installed = install_at_close(state, place, kDoesNotStart, kNoUnpack);
+  REQUIRE_FALSE(installed);
+  CHECK(read(folder / std::string(kPlayer)) == "old player");
+  CHECK(read(folder / "lib" / "liba.so") == "old lib");
+  CHECK_FALSE(fs::exists(folder / "lib" / "libnew.so"));
+  const UpdateState after = load_update_state(state);
+  CHECK(after.refused_version == "99.0.0");
+  CHECK(after.trial_version.empty());
+  CHECK(after.swapping_version.empty());
+  CHECK(after.last_error.contains("GLIBC"));
+  // Not downloaded again: the player waits for a newer version.
+  const UpdateFetch no_manifest = [](std::string_view, const fs::path&, int,
+                                     const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    FAIL("no manifest wanted");
+    return {};
+  };
+  int calls = 0;
+  CHECK(download_update(state, place, {}, {}, no_manifest, serving("x", calls), kNoUnpack).has_value());
+  CHECK(calls == 0);
+}
+
+TEST_CASE("updates: a download left unprepared by the video is prepared at closing", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-late");
+  const fs::path folder = dir / "player";
+  write(folder / std::string(kPlayer), "old player");
+  const std::string archive = "the archive";
+  const fs::path file = dir / "data" / "update-downloads" / "99.0.0" / "k.tar.gz";
+  write(file, archive);
+  const fs::path state = dir / "data" / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .fetched_version = "99.0.0",
+                                    .fetched_path = kirari::core::to_utf8(file),
+                                    .fetched_sha256 = kirari::onnx::sha256_hex(archive)}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  const auto installed =
+      install_at_close(state, place, kStarts, unpacking("kirari", {{std::string(kPlayer), "new player"}}));
+  REQUIRE(installed);
+  CHECK(*installed);
+  CHECK(read(folder / std::string(kPlayer)) == "new player");
+  CHECK(load_update_state(state).fetched_version.empty());
 }
 
 TEST_CASE("updates: a prepared update that is missing is forgotten, the player stays", "[update-install]") {
@@ -240,52 +344,47 @@ TEST_CASE("updates: a prepared update that is missing is forgotten, the player s
   REQUIRE(
       save_update_state(state, {.ready_version = "99.0.0", .ready_path = kirari::core::to_utf8(dir.path())}));
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
-  CHECK_FALSE(install_at_close(state, place, false));
+  CHECK_FALSE(install_at_close(state, place, kStarts, kNoUnpack));
   CHECK(read(folder / std::string(kPlayer)) == "old player");
   const UpdateState after = load_update_state(state);
   CHECK(after.ready_version.empty());
   CHECK_FALSE(after.last_error.empty());
   // A version that is not newer than the installed one is not installed.
   REQUIRE(save_update_state(state, {.ready_version = "0.0.0", .ready_path = "x"}));
-  CHECK_FALSE(*install_at_close(state, place, false));
-}
-
-TEST_CASE("updates: a replacement that cannot start moves nothing", "[update-install]") {
-  const kirari::test::ScratchDir dir("update-replace");
-  write(dir / "new" / "a.txt", "new a");
-  write(dir / "new" / "b" / "c.txt", "new c");
-  write(dir / "old" / "a.txt", "old a");
-  write(dir / "old" / "b", "a file where the new version has a folder");
-  CHECK_FALSE(replace_files(dir / "new", dir / "old"));
-  CHECK(read(dir / "old" / "a.txt") == "old a");
-  CHECK(read(dir / "new" / "a.txt") == "new a");
+  CHECK_FALSE(*install_at_close(state, place, kStarts, kNoUnpack));
 }
 
 TEST_CASE("updates: the leftovers of the last installation go at launch", "[update-install]") {
   const kirari::test::ScratchDir dir("update-leftovers");
   const fs::path folder = dir / "player";
-  write(folder / (std::string(kPlayer) + ".kirari-old"), "old");
+  write(folder / (std::string(kPlayer) + ".kirari-bad"), "undone");
   write(folder / "lib" / "liba.so.kirari-old", "old");
-  write(folder / ".kirari-update" / "kirari" / std::string(kPlayer), "half unpacked");
+  write(folder / ".kirari-update" / "98.0.0" / "kirari" / std::string(kPlayer), "older");
+  write(folder / ".kirari-update" / "99.0.0.part" / "kirari" / std::string(kPlayer), "half unpacked");
   write(folder / "lib" / "liba.so", "kept");
-  write(dir / "data" / "update-downloads" / "kirari-linux-x64.tar.gz.part", "half");
-  write(dir / "data" / "update-downloads" / "kirari-windows-x64-setup.exe", "installed");
+  write(dir / "data" / "update-downloads" / "99.0.0" / "kirari-linux-x64.tar.gz.part", "half");
+  write(dir / "data" / "update-downloads" / "98.0.0" / "kirari-linux-x64.tar.gz", "older");
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
   // A newer version is still announced: its .part stays, to be resumed.
   clean_install_leftovers(place, dir / "data", {.latest_version = "99.0.0"});
-  CHECK_FALSE(fs::exists(folder / (std::string(kPlayer) + ".kirari-old")));
+  CHECK_FALSE(fs::exists(folder / (std::string(kPlayer) + ".kirari-bad")));
   CHECK_FALSE(fs::exists(folder / "lib" / "liba.so.kirari-old"));
   CHECK_FALSE(fs::exists(folder / ".kirari-update"));
   CHECK(fs::exists(folder / "lib" / "liba.so"));
-  CHECK(fs::exists(dir / "data" / "update-downloads" / "kirari-linux-x64.tar.gz.part"));
-  CHECK_FALSE(fs::exists(dir / "data" / "update-downloads" / "kirari-windows-x64-setup.exe"));
-  // The update ready to install stays.
-  write(folder / ".kirari-update" / "kirari" / std::string(kPlayer), "ready");
+  CHECK(fs::exists(dir / "data" / "update-downloads" / "99.0.0" / "kirari-linux-x64.tar.gz.part"));
+  CHECK_FALSE(fs::exists(dir / "data" / "update-downloads" / "98.0.0"));
+  // The update ready to install stays, and a kept swap keeps its old files.
+  write(folder / ".kirari-update" / "99.0.0" / "kirari" / std::string(kPlayer), "ready");
+  write(folder / "lib" / "liba.so.kirari-old", "old");
+  write(folder / ".kirari-update-journal", "R lib/liba.so\n");
   clean_install_leftovers(
       place, dir / "data",
-      {.ready_version = "99.0.0", .ready_path = kirari::core::to_utf8(folder / ".kirari-update" / "kirari")});
-  CHECK(fs::exists(folder / ".kirari-update" / "kirari" / std::string(kPlayer)));
-  CHECK_FALSE(fs::exists(dir / "data" / "update-downloads" / "kirari-linux-x64.tar.gz.part"));
+      {.latest_version = "99.0.0",
+       .ready_version = "99.0.0",
+       .ready_path = kirari::core::to_utf8(folder / ".kirari-update" / "99.0.0" / "kirari")});
+  CHECK(fs::exists(folder / ".kirari-update" / "99.0.0" / "kirari" / std::string(kPlayer)));
+  CHECK(fs::exists(folder / "lib" / "liba.so.kirari-old"));
+  CHECK_FALSE(fs::exists(dir / "data" / "update-downloads" / "99.0.0"));
 }
 
 TEST_CASE("updates: without a newer version, or elsewhere, nothing is downloaded", "[update-install]") {
@@ -298,13 +397,22 @@ TEST_CASE("updates: without a newer version, or elsewhere, nothing is downloaded
   };
   int calls = 0;
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
-  CHECK(download_update(state, place, {}, no_manifest, serving("x", calls), kNoUnpack).has_value());
+  CHECK(download_update(state, place, {}, {}, no_manifest, serving("x", calls), kNoUnpack).has_value());
   REQUIRE(
       save_update_state(state, {.latest_version = "99.0.0", .ready_version = "99.0.0", .ready_path = "x"}));
-  const auto ready = download_update(state, place, {}, no_manifest, serving("x", calls), kNoUnpack);
+  const auto ready = download_update(state, place, {}, {}, no_manifest, serving("x", calls), kNoUnpack);
   REQUIRE(ready);
   CHECK(ready->contains("99.0.0"));
   REQUIRE(save_update_state(state, {.latest_version = "99.0.0"}));
-  CHECK_FALSE(download_update(state, {}, {}, no_manifest, serving("x", calls), kNoUnpack));
+  CHECK_FALSE(download_update(state, {}, {}, {}, no_manifest, serving("x", calls), kNoUnpack));
+  // After a failure, the same version waits, without asking the server.
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .attempt_version = "99.0.0",
+                                    .attempt_failures = 1,
+                                    .retry_after_unix = std::int64_t{4'000'000'000}}));
+  CHECK(download_update(state, place, {}, {}, no_manifest, serving("x", calls), kNoUnpack).has_value());
   CHECK(calls == 0);
+  CHECK(retry_delay_seconds(1) == 3600);
+  CHECK(retry_delay_seconds(2) == 4 * 3600);
+  CHECK(retry_delay_seconds(9) == 24 * 3600);
 }

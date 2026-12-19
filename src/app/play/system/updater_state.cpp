@@ -42,9 +42,20 @@ std::string format_update_state(const UpdateState& state) {
   toml::array revoked;
   for (const std::string& key : state.revoked_keys) revoked.push_back(key);
   root.insert("revoked_keys", std::move(revoked));
+  root.insert("fetched_version", state.fetched_version);
+  root.insert("fetched_path", state.fetched_path);
+  root.insert("fetched_sha256", state.fetched_sha256);
   root.insert("ready_version", state.ready_version);
   root.insert("ready_path", state.ready_path);
   root.insert("ready_sha256", state.ready_sha256);
+  root.insert("swapping_version", state.swapping_version);
+  root.insert("trial_version", state.trial_version);
+  root.insert("trial_previous", state.trial_previous);
+  root.insert("refused_version", state.refused_version);
+  root.insert("attempt_version", state.attempt_version);
+  root.insert("trial_launches", std::int64_t{state.trial_launches});
+  root.insert("attempt_failures", std::int64_t{state.attempt_failures});
+  root.insert("retry_after_unix", std::int64_t{state.retry_after_unix});
   std::ostringstream out;
   out << root << '\n';
   return out.str();
@@ -64,9 +75,22 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view text) {
   if (const toml::array* revoked = root["revoked_keys"].as_array())
     for (const toml::node& key : *revoked)
       if (auto hex = key.value<std::string>()) state.revoked_keys.push_back(std::move(*hex));
+  state.fetched_version = root["fetched_version"].value_or(std::string());
+  state.fetched_path = root["fetched_path"].value_or(std::string());
+  state.fetched_sha256 = root["fetched_sha256"].value_or(std::string());
   state.ready_version = root["ready_version"].value_or(std::string());
   state.ready_path = root["ready_path"].value_or(std::string());
   state.ready_sha256 = root["ready_sha256"].value_or(std::string());
+  state.swapping_version = root["swapping_version"].value_or(std::string());
+  state.trial_version = root["trial_version"].value_or(std::string());
+  state.trial_previous = root["trial_previous"].value_or(std::string());
+  state.refused_version = root["refused_version"].value_or(std::string());
+  state.attempt_version = root["attempt_version"].value_or(std::string());
+  state.trial_launches = static_cast<int>(
+      std::clamp(root["trial_launches"].value_or(std::int64_t{0}), std::int64_t{0}, std::int64_t{100}));
+  state.attempt_failures = static_cast<int>(
+      std::clamp(root["attempt_failures"].value_or(std::int64_t{0}), std::int64_t{0}, std::int64_t{100}));
+  state.retry_after_unix = root["retry_after_unix"].value_or(std::int64_t{0});
   return state;
 }
 
@@ -106,10 +130,21 @@ void forget_installed_announce(UpdateState& state, std::string_view installed) {
     const auto order = core::compare_versions(version, installed);
     return order && *order > 0;
   };
+  if (!state.fetched_version.empty() && !newer(state.fetched_version)) {
+    state.fetched_version.clear();
+    state.fetched_path.clear();
+    state.fetched_sha256.clear();
+  }
   if (!state.ready_version.empty() && !newer(state.ready_version)) {
     state.ready_version.clear();
     state.ready_path.clear();
     state.ready_sha256.clear();
+  }
+  if (!state.refused_version.empty() && !newer(state.refused_version)) state.refused_version.clear();
+  if (!state.attempt_version.empty() && !newer(state.attempt_version)) {
+    state.attempt_version.clear();
+    state.attempt_failures = 0;
+    state.retry_after_unix = 0;
   }
   if (state.latest_version.empty() || newer(state.latest_version)) return;
   state.latest_version.clear();
@@ -146,9 +181,11 @@ namespace {
 
 // The keys this version writes, and those of the versions that applied themselves: removed.
 bool own_or_obsolete_key(std::string_view key) {
-  static constexpr std::array<std::string_view, 9> kOwn{
-      "last_check_unix",   "latest_version", "notes_url",  "last_error",  "revoked_keys",
-      "last_attempt_unix", "ready_version",  "ready_path", "ready_sha256"};
+  static constexpr std::array<std::string_view, 20> kOwn{
+      "last_check_unix",   "latest_version",  "notes_url",        "last_error",       "revoked_keys",
+      "last_attempt_unix", "fetched_version", "fetched_path",     "fetched_sha256",   "ready_version",
+      "ready_path",        "ready_sha256",    "swapping_version", "trial_version",    "trial_previous",
+      "refused_version",   "attempt_version", "trial_launches",   "attempt_failures", "retry_after_unix"};
   return std::ranges::contains(kOwn, key) || key.starts_with("staged_") || key.starts_with("unconfirmed_") ||
          key == "previous_version";
 }

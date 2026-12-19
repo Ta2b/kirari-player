@@ -31,15 +31,17 @@ i18n::Translated update_notice(const UpdateState& state);
 
 // At launch if it is due, then again every 30 minutes as long as the player stays open (the "at launch"
 // frequency does not check again); during playback (playing), it waits for the end of the video. In "Install
-// automatically", a newer version is then downloaded and prepared; the leftovers of the last installation go
-// at the first round. The mode and the frequency are read again from play.toml at each round: "Never" chosen
-// in the assistant or in General applies at once. The thread stops with the player.
+// automatically", a newer version is then downloaded, bounded in rate during a video, and prepared once no
+// video plays; the leftovers of the last installation go at the first round. The mode and the frequency are
+// read again from play.toml at each round: "Never" chosen in the assistant or in General applies at once. The
+// thread stops with the player.
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                 std::atomic<bool>& playing, UpdateNews& news);
 
-// When the player closes, after the updates thread has stopped: the prepared update is installed if the mode
-// is still "Install automatically". relaunching: the player starts again at once (update_install.h).
+// When the player closes, after the updates thread has stopped: a clean closing ends the trial of the version
+// in place (update_trial.h), then the prepared update is installed if the mode is still "Install
+// automatically" (update_install.h).
 void install_update_at_close(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                             bool relaunching);
+                             bool closed_cleanly);
 
 }  // namespace kirari::app::play

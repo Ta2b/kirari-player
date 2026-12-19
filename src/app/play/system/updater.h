@@ -43,10 +43,26 @@ struct UpdateState {
   std::string notes_url;
   std::string last_error;
   std::vector<std::string> revoked_keys;  // public keys a verified manifest has revoked
-  // An update downloaded, checked and prepared (update_install.h), installed when the player closes.
+  // The update downloaded and checked against the manifest (update_install.h), not prepared yet.
+  std::string fetched_version;
+  std::string fetched_path;  // UTF-8
+  std::string fetched_sha256;
+  // The update prepared, installed when the player closes.
   std::string ready_version;
-  std::string ready_path;    // UTF-8: what the closing installs (.AppImage, unpacked folder, setup)
-  std::string ready_sha256;  // the setup's, checked again just before it runs
+  std::string ready_path;    // UTF-8: what the closing installs (.AppImage, unpacked folder)
+  std::string ready_sha256;  // the AppImage's, checked again just before the swap
+  // An installation under way: still set at a launch, it was cut and is undone (update_trial.h).
+  std::string swapping_version;
+  // The version installed and in trial, the one it replaced, and its launches so far.
+  std::string trial_version;
+  std::string trial_previous;
+  int trial_launches = 0;
+  // A version that did not start here: not downloaded again, a newer one is.
+  std::string refused_version;
+  // The version whose download or preparation failed, how many times, and when it is tried again.
+  std::string attempt_version;
+  int attempt_failures = 0;
+  std::int64_t retry_after_unix = 0;
   friend bool operator==(const UpdateState&, const UpdateState&) = default;
 };
 
@@ -122,10 +138,10 @@ std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_
 // the repository's releases page (a manifest, or update.toml, does not lead the user elsewhere).
 std::string download_page_url(std::string_view notes_url, std::string_view repo);
 
-// A release file of max_bytes at most, without the rate bound of the small files: a .part already there is
-// resumed (curl -C -), so a download cut by the closing goes on at the next launch.
+// A release file of max_bytes at most: a .part already there is resumed (curl -C -), so a download cut by the
+// closing goes on at the next launch. background: bounded to 8 MB/s, the bound of the small files is 1 MB/s.
 std::expected<void, Refusal> fetch_https_package(std::string_view url, const std::filesystem::path& file,
-                                                 std::int64_t max_bytes, int max_seconds,
+                                                 std::int64_t max_bytes, int max_seconds, bool background,
                                                  const std::stop_token& stop);
 // The player's download: the system's curl, https only (a 404 is refused as TrackUnavailable).
 std::expected<void, Refusal> fetch_https(std::string_view url, const std::filesystem::path& file,

@@ -13,20 +13,20 @@ constexpr std::array kSystemPages{
     Entry{"Notify me only", "Me prévenir seulement"},
     Entry{"Check for updates", "Vérifier les mises à jour"},
     Entry{
-        "The new version downloads in the background and installs when you close the player; the next launch "
-        "is the new version.",
-        "La nouvelle version se télécharge en arrière-plan et s'installe quand vous fermez le lecteur ; le "
-        "lancement suivant est la nouvelle version."},
+        "The new version downloads in the background, slowly during a video, and installs when you close the "
+        "player. If it does not start properly, the previous version comes back.",
+        "La nouvelle version se télécharge en arrière-plan, lentement pendant une vidéo, et s'installe quand "
+        "vous fermez le lecteur. Si elle ne démarre pas correctement, la version précédente revient."},
     Entry{
         "Kirari checks for a new version, signed, and checks the downloaded file against that signature "
         "before "
         "installing it. Recommended: Install automatically.",
         "Kirari cherche une nouvelle version, signée, et vérifie le fichier téléchargé avec cette signature "
         "avant de l'installer. Recommandé : Installer automatiquement."},
-    Entry{
-        "How often Kirari asks for a new version. During a video, it waits for the end. Recommended: Daily.",
-        "À quelle fréquence Kirari cherche une nouvelle version. Pendant une vidéo, il attend la fin. "
-        "Recommandé : Chaque jour."},
+    Entry{"How often Kirari asks for a new version. During a video, it waits for the end; a download already "
+          "started goes on, slowly. Recommended: Daily.",
+          "À quelle fréquence Kirari cherche une nouvelle version. Pendant une vidéo, il attend la fin ; un "
+          "téléchargement déjà commencé continue, lentement. Recommandé : Chaque jour."},
     Entry{"This copy of Kirari is installed by your system or kept elsewhere: the player only announces new "
           "versions.",
           "Cette copie de Kirari est installée par votre système ou rangée ailleurs : le lecteur annonce "
@@ -39,7 +39,23 @@ constexpr std::array kSystemPages{
     Entry{"cannot read", "lecture impossible"},
     Entry{"cannot replace", "remplacement impossible"},
     Entry{"cannot write", "écriture impossible"},
-    Entry{"cannot start the update setup", "impossible de lancer l'installation de la mise à jour"},
+    Entry{"cannot restore", "restauration impossible"},
+    Entry{"Restart to install", "Redémarrer pour installer"},
+    Entry{"Downloading Kirari {}: {} of {} MB", "Téléchargement de Kirari {} : {} sur {} Mo"},
+    Entry{"Kirari {} is downloaded: it is prepared after the video",
+          "Kirari {} est téléchargé : il sera préparé après la vidéo"},
+    Entry{"Kirari {}: the download is tried again later",
+          "Kirari {} : le téléchargement sera retenté plus tard"},
+    Entry{"Kirari {} did not start on this computer: the player waits for the next version",
+          "Kirari {} n'a pas démarré sur cet ordinateur : le lecteur attend la version suivante"},
+    Entry{"Kirari {} does not start on this computer", "Kirari {} ne démarre pas sur cet ordinateur"},
+    Entry{"the release changed during the download", "la version publiée a changé pendant le téléchargement"},
+    Entry{
+        "Kirari {} did not close properly after {} launches: the previous version is back until the next one",
+        "Kirari {} ne s'est pas fermé correctement après {} lancements : la version précédente revient "
+        "jusqu'à la suivante"},
+    Entry{"the installation of Kirari {} was interrupted: the previous version is back",
+          "l'installation de Kirari {} a été interrompue : la version précédente est revenue"},
     Entry{"cannot unpack the update", "impossible de décompresser la mise à jour"},
     Entry{"tar not found: cannot unpack the update",
           "tar introuvable : impossible de décompresser la mise à jour"},

@@ -77,7 +77,9 @@ constexpr std::int64_t kMaxFetchBytes = std::int64_t{1} << 20;
 // as TrackUnavailable, which check_for_update tells apart from an outage.
 // A release file (package): no rate bound, its size is checked against the signed manifest's, and a partial
 // file is resumed.
-enum class FetchKind : std::uint8_t { Small, Package };
+// During playback (PackageBackground), the release file is bounded in rate too, so that the disk and the
+// network stay the video's.
+enum class FetchKind : std::uint8_t { Small, Package, PackageBackground };
 
 std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, int max_seconds,
                                    const std::stop_token& stop, std::int64_t max_bytes = kMaxFetchBytes,
@@ -104,6 +106,10 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
     // refuses before the transfer when it is larger than the manifest's.
     args.emplace_back("--continue-at");
     args.emplace_back("-");
+    if (kind == FetchKind::PackageBackground) {
+      args.emplace_back("--limit-rate");
+      args.emplace_back("8M");
+    }
   }
   // The file is written by its name alone, in curl's working folder: under Windows, a user folder outside the
   // ANSI code page is not read back by curl, an ASCII name always is. A name that is not ASCII keeps the full
@@ -204,9 +210,10 @@ std::expected<void, Refusal> fetch_https(std::string_view url, const fs::path& f
 }
 
 std::expected<void, Refusal> fetch_https_package(std::string_view url, const fs::path& file,
-                                                 std::int64_t max_bytes, int max_seconds,
+                                                 std::int64_t max_bytes, int max_seconds, bool background,
                                                  const std::stop_token& stop) {
-  return fetch(url, file, max_seconds, stop, max_bytes, FetchKind::Package);
+  return fetch(url, file, max_seconds, stop, max_bytes,
+               background ? FetchKind::PackageBackground : FetchKind::Package);
 }
 
 std::expected<void, Refusal> fetch_https_up_to(std::string_view url, const fs::path& file,

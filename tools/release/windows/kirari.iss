@@ -62,30 +62,29 @@ Filename: "{app}\kirari.exe"; Description: "{cm:LaunchProgram,Kirari Player}"; F
 Filename: "{app}\kirari.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "kirari-unregister"
 
 [Code]
-// The player's update (src/app/play/system/update_install.h) starts this setup silent as the player closes,
-// with /KIRARIWAIT=<its process id>: the files are only replaced once that process has ended, a minute at most.
-function OpenProcess(dwDesiredAccess: Cardinal; bInheritHandle: Boolean; dwProcessId: Cardinal): THandle;
-  external 'OpenProcess@kernel32.dll stdcall';
-function WaitForSingleObject(hHandle: THandle; dwMilliseconds: Cardinal): Cardinal;
-  external 'WaitForSingleObject@kernel32.dll stdcall';
-function CloseHandle(hObject: THandle): Boolean;
-  external 'CloseHandle@kernel32.dll stdcall';
-
-function InitializeSetup(): Boolean;
+// The player updates its folder itself from the zip (src/app/play/system/update_install.h): a file a later
+// version added is not in this setup's list. The package's own list, kirari-files.txt, names them; only those
+// go, with what an update keeps aside, before the setup's own files.
+procedure RemoveUpdatedFiles();
 var
-  Pid: Integer;
-  Process: THandle;
+  Files: TArrayOfString;
+  I: Integer;
+  Name: String;
 begin
-  Result := True;
-  Pid := StrToIntDef(ExpandConstant('{param:KIRARIWAIT|0}'), 0);
-  if Pid <= 0 then
+  if not LoadStringsFromFile(ExpandConstant('{app}\kirari-files.txt'), Files) then
     exit;
-  // SYNCHRONIZE: enough to wait for the end of the process.
-  Process := OpenProcess($00100000, False, Pid);
-  if Process = 0 then
-    exit;
-  WaitForSingleObject(Process, 60000);
-  CloseHandle(Process);
+  for I := 0 to GetArrayLength(Files) - 1 do
+  begin
+    Name := Trim(Files[I]);
+    StringChangeEx(Name, '/', '\', True);
+    if (Name = '') or (Pos('..', Name) > 0) or (Pos(':', Name) > 0) or (Copy(Name, 1, 1) = '\') then
+      continue;
+    DeleteFile(ExpandConstant('{app}\') + Name);
+    DeleteFile(ExpandConstant('{app}\') + Name + '.kirari-old');
+    DeleteFile(ExpandConstant('{app}\') + Name + '.kirari-bad');
+  end;
+  DeleteFile(ExpandConstant('{app}\.kirari-update-journal'));
+  DelTree(ExpandConstant('{app}\.kirari-update'), True, True, True);
 end;
 
 // The player's data is not in {app}: settings and logs (%APPDATA%\kirari), kernel verdicts, derived models
@@ -95,6 +94,8 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Roaming, Local: String;
 begin
+  if CurUninstallStep = usUninstall then
+    RemoveUpdatedFiles();
   if (CurUninstallStep <> usPostUninstall) or UninstallSilent then
     exit;
   Roaming := ExpandConstant('{userappdata}\kirari');

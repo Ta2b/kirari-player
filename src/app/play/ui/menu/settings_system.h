@@ -41,6 +41,7 @@ struct UpdateNote {
   std::optional<UpdateState> state;  // update.toml read by the page, read again at most every two seconds
   std::chrono::steady_clock::time_point read_at;
   std::optional<InstallPlace> install;  // found when the page first opens
+  bool restart_asked = false;           // "Restart to install": the panel restarts the player
   UpdateNote() = default;
   ~UpdateNote() { stop->request_stop(); }
   UpdateNote(const UpdateNote&) = delete;

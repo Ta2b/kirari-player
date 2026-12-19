@@ -12,6 +12,7 @@
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/update_install.h"
+#include "app/play/system/update_trial.h"
 #include "app/play/system/updater.h"
 #include "core/log.h"
 #include "core/thread.h"
@@ -30,6 +31,17 @@ i18n::Translated update_notice(const UpdateState& state) {
     return i18n::ui_tr_format("Kirari {} installs when you close the player", state.ready_version);
   return i18n::ui_tr_format("Update {} available (Settings > General > Application)", state.latest_version);
 }
+
+namespace {
+
+void download_once(const std::filesystem::path& update_file, const InstallPlace& install, bool prepare,
+                   const std::stop_token& stop) {
+  const auto downloaded = download_update(update_file, install, {.prepare = prepare}, stop);
+  if (!downloaded && downloaded.error().code != RefusalCode::Cancelled)
+    log_channel("app")->warn("update: {}", downloaded.error().detail);  // i18n-ok: log
+}
+
+}  // namespace
 
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                 std::atomic<bool>& playing, UpdateNews& news) {
@@ -62,10 +74,19 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           const std::int64_t now = core::unix_now_s();
           const bool may_check = first || !playing.load();
           check_updates_if_due(update_file, mode, frequency, may_check, now, stop);
-          if (mode == UpdateMode::Auto && install.kind != InstallKind::Elsewhere && may_check) {
-            const auto downloaded = download_update(update_file, install, stop);
-            if (!downloaded && downloaded.error().code != RefusalCode::Cancelled)
-              log_channel("app")->warn("update: {}", downloaded.error().detail);  // i18n-ok: log
+          if (mode == UpdateMode::Auto && install.kind != InstallKind::Elsewhere) {
+            // During a video, the download only, bounded in rate; the unpacking waits for the video's end
+            // (or, at the latest, the closing).
+            download_once(update_file, install, !playing.load(), stop);
+            const auto unprepared = [&] {
+              const UpdateState current = load_update_state(update_file);
+              return !current.fetched_version.empty() && current.ready_version.empty();
+            };
+            while (unprepared() && playing.load() && !stop.stop_requested()) {
+              std::unique_lock lock(mutex);
+              wake.wait_for(lock, stop, std::chrono::seconds(30), [] { return false; });
+            }
+            if (unprepared() && !stop.stop_requested()) download_once(update_file, install, true, stop);
           }
           if (!news.shown.load() && news.worth_telling(load_update_state(update_file), mode))
             news.fresh.store(true);
@@ -80,11 +101,13 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
 }
 
 void install_update_at_close(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                             bool relaunching) {
+                             bool closed_cleanly) {
+  const std::filesystem::path state = paths::update_state(paths.data);
+  const InstallPlace place = find_install_place(paths.executable);
+  if (closed_cleanly) end_update_trial(state, place);
   const auto saved = peek_settings(settings_path);
   if (!saved || saved->update_mode != UpdateMode::Auto) return;
-  const auto installed =
-      install_at_close(paths::update_state(paths.data), find_install_place(paths.executable), relaunching);
+  const auto installed = install_at_close(state, place);
   if (!installed)
     log_channel("app")->warn("update not installed: {}", installed.error().detail);  // i18n-ok: log
 }

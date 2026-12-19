@@ -1,0 +1,279 @@
+// Swapping a prepared update in, and undoing it (interface in update_swap.h).
+#include "app/play/system/update_swap.h"
+
+#include <algorithm>
+#include <format>
+#include <set>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+#include "app/play/i18n/i18n.h"
+#include "core/file_sync.h"
+#include "core/log.h"
+#include "core/text.h"
+#include "core/text_file.h"
+#include "core/utf8_path.h"
+
+namespace kirari::app::play {
+namespace {
+
+namespace fs = std::filesystem;
+
+fs::path with_suffix(const fs::path& path, std::string_view suffix) {
+  fs::path out = path;
+  out += std::string(suffix);
+  return out;
+}
+
+bool present(const fs::path& path) {
+  std::error_code error;
+  return fs::symlink_status(path, error).type() != fs::file_type::not_found;
+}
+
+void remove_quietly(const fs::path& path) {
+  std::error_code ignored;
+  fs::remove_all(path, ignored);
+}
+
+std::unexpected<Refusal> io_refusal(std::string_view what, const fs::path& path,
+                                    const std::error_code& error) {
+  return refuse(RefusalCode::IoFailed, std::format("{} {}: {}", what, core::to_utf8(path), error.message()));
+}
+
+// A relative path with / whatever the system: the form of the journal and of kirari-files.txt.
+std::string generic_name(const fs::path& relative) {
+  std::string name = core::to_utf8(relative);
+#ifdef _WIN32
+  std::ranges::replace(name, '\\', '/');
+#endif
+  return name;
+}
+
+fs::path journal_of(const fs::path& folder) {
+  return folder / std::string(kSwapJournal);
+}
+
+// --- Journal ---
+
+struct Entry {
+  bool replaced = false;  // R: kept as <path>.kirari-old; A: added
+  fs::path relative;
+};
+
+// A path of the journal or of kirari-files.txt: relative, without "..", not one of the update's own files.
+bool safe_relative(const fs::path& relative) {
+  if (relative.empty() || relative.is_absolute() || relative.has_root_name()) return false;
+  return std::ranges::none_of(relative, [](const fs::path& part) {
+    const std::string text = core::to_utf8(part);
+    return text.empty() || text == "." || text == ".." || text.starts_with(".kirari-");
+  });
+}
+
+std::string format_journal(const std::vector<Entry>& entries) {
+  std::string text;
+  for (const Entry& entry : entries)
+    text += std::format("{} {}\n", entry.replaced ? 'R' : 'A', generic_name(entry.relative));
+  return text;
+}
+
+std::vector<Entry> read_journal(const fs::path& folder) {
+  std::vector<Entry> entries;
+  const auto text = core::read_text_file(journal_of(folder));
+  if (!text) return entries;
+  for (std::string_view line : core::split(*text, '\n')) {
+    line = core::trim(line);
+    if (line.size() < 3 || (line[0] != 'R' && line[0] != 'A') || line[1] != ' ') continue;
+    const fs::path relative = core::path_from_utf8(line.substr(2));
+    if (safe_relative(relative)) entries.push_back({.replaced = line[0] == 'R', .relative = relative});
+  }
+  return entries;
+}
+
+// The files of a package (kirari-files.txt), in the form they are compared in.
+std::set<std::string> file_list(const fs::path& folder, bool case_insensitive) {
+  std::set<std::string> names;
+  const auto text = core::read_text_file(folder / std::string(kFileList));
+  if (!text) return names;
+  for (std::string_view line : core::split(*text, '\n')) {
+    const std::string_view name = core::trim(line);
+    if (name.empty() || !safe_relative(core::path_from_utf8(name))) continue;
+    names.insert(case_insensitive ? core::ascii_lower(name) : std::string(name));
+  }
+  return names;
+}
+
+// --- Rollback of a folder ---
+
+// Each entry checked against the disk: a step the swap never reached is left as it is.
+std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
+  const std::vector<Entry> entries = read_journal(folder);
+  bool restored = false;
+  std::vector<fs::path> discarded;
+  std::error_code error;
+  for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
+    const fs::path target = folder / it->relative;
+    const fs::path old = with_suffix(target, kReplacedSuffix);
+    if (it->replaced && !present(old)) continue;
+    // The new file out of the way first: Windows renames a running file, it does not replace it.
+    if (present(target)) {
+      const fs::path aside = with_suffix(target, kDiscardedSuffix);
+      remove_quietly(aside);
+      if ((error = core::rename_retrying(target, aside)))
+        return io_refusal(i18n::tr("cannot restore"), target, error);
+      discarded.push_back(aside);
+    }
+    if (it->replaced) {
+      if ((error = core::rename_retrying(old, target)))
+        return io_refusal(i18n::tr("cannot restore"), target, error);
+      restored = true;
+    }
+  }
+  for (const fs::path& aside : discarded) remove_quietly(aside);
+  fs::remove(journal_of(folder), error);
+  return restored || !discarded.empty();
+}
+
+void settle_folder(const fs::path& folder) {
+  for (const Entry& entry : read_journal(folder))
+    if (entry.replaced) remove_quietly(with_suffix(folder / entry.relative, kReplacedSuffix));
+  std::error_code ignored;
+  fs::remove(journal_of(folder), ignored);
+}
+
+bool folder_kind(InstallKind kind) {
+  return kind == InstallKind::LinuxArchive || kind == InstallKind::WindowsZip ||
+         kind == InstallKind::WindowsSetup;
+}
+
+}  // namespace
+
+// --- Swap ---
+
+std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& into, bool case_insensitive) {
+  if (present(journal_of(into))) settle_folder(into);
+  std::error_code error;
+  std::vector<fs::path> folders;
+  std::vector<Entry> entries;
+  std::set<std::string> incoming;
+  for (fs::recursive_directory_iterator it(from, error), end; !error && it != end; it.increment(error)) {
+    const fs::path relative = it->path().lexically_relative(from);
+    if (fs::is_directory(it->symlink_status())) {
+      folders.push_back(relative);
+      continue;
+    }
+    entries.push_back({.replaced = present(into / relative), .relative = relative});
+    const std::string name = generic_name(relative);
+    incoming.insert(case_insensitive ? core::ascii_lower(name) : name);
+  }
+  if (error) return io_refusal(i18n::tr("cannot read"), from, error);
+  // Obsolete: listed by the installed package, absent from the new one. A copy without a list loses nothing.
+  std::vector<fs::path> obsolete;
+  for (const std::string& name : file_list(into, case_insensitive)) {
+    const fs::path relative = core::path_from_utf8(name);
+    if (incoming.contains(name) || !present(into / relative) || fs::is_directory(into / relative, error))
+      continue;
+    obsolete.push_back(relative);
+    entries.push_back({.replaced = true, .relative = relative});
+  }
+  for (const fs::path& relative : folders) {
+    fs::create_directories(into / relative, error);
+    if (error) return io_refusal(i18n::tr("cannot write"), into / relative, error);
+  }
+  // The journal before the first move: a crash in the middle is undone at the next launch.
+  if (auto written = core::write_text_atomically(journal_of(into), format_journal(entries)); !written)
+    return std::unexpected(written.error());
+  const auto failed = [&](const fs::path& path) -> std::expected<void, Refusal> {
+    const Refusal why = io_refusal(i18n::tr("cannot replace"), path, error).error();
+    if (auto undone = roll_back_folder(into); !undone)
+      log_channel("app")->error("update: rollback: {}", undone.error().detail);  // i18n-ok: log
+    return std::unexpected(why);
+  };
+  for (const Entry& entry : entries) {
+    const fs::path target = into / entry.relative;
+    if (entry.replaced) {
+      const fs::path old = with_suffix(target, kReplacedSuffix);
+      remove_quietly(old);
+      if ((error = core::rename_retrying(target, old))) return failed(target);
+    }
+    if (std::ranges::contains(obsolete, entry.relative)) continue;
+    if ((error = core::rename_retrying(from / entry.relative, target))) return failed(target);
+  }
+  return {};
+}
+
+fs::path appimage_backup(const fs::path& appimage) {
+  return appimage.parent_path() / std::format(".{}{}", core::to_utf8(appimage.filename()), kReplacedSuffix);
+}
+
+std::expected<void, Refusal> swap_appimage(const fs::path& prepared, const fs::path& appimage) {
+  const fs::path backup = appimage_backup(appimage);
+  remove_quietly(backup);
+  std::error_code error;
+  fs::create_hard_link(appimage, backup, error);
+  if (error) {
+    error.clear();
+    fs::copy_file(appimage, backup, error);
+    if (error) {
+      remove_quietly(backup);
+      return io_refusal(i18n::tr("cannot write"), backup, error);
+    }
+  }
+  if ((error = core::rename_retrying(prepared, appimage))) {
+    remove_quietly(backup);
+    return io_refusal(i18n::tr("cannot replace"), appimage, error);
+  }
+  return {};
+}
+
+// --- Kept swap ---
+
+bool swap_kept(const InstallPlace& place) {
+  if (place.kind == InstallKind::AppImage) return present(appimage_backup(place.target));
+  return folder_kind(place.kind) && present(journal_of(place.target));
+}
+
+std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place) {
+  if (place.kind == InstallKind::AppImage) {
+    const fs::path backup = appimage_backup(place.target);
+    if (!present(backup)) return false;
+    if (const std::error_code error = core::rename_retrying(backup, place.target))
+      return io_refusal(i18n::tr("cannot restore"), place.target, error);
+    return true;
+  }
+  if (!folder_kind(place.kind) || !present(journal_of(place.target))) return false;
+  return roll_back_folder(place.target);
+}
+
+void settle_swap(const InstallPlace& place) {
+  if (place.kind == InstallKind::AppImage) remove_quietly(appimage_backup(place.target));
+  if (folder_kind(place.kind)) settle_folder(place.target);
+}
+
+void set_listed_version(const InstallPlace& place, std::string_view version) {
+#ifdef _WIN32
+  if (place.kind != InstallKind::WindowsSetup || version.empty()) return;
+  // The key the setup writes (tools/release/windows/kirari.iss: AppId, an installation for the user).
+  const wchar_t* const key =
+      L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6F1D2B7A-3C4E-4D5A-9B8E-1A2C3D4E5F60}_is1";
+  HKEY opened = nullptr;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, key, 0, KEY_SET_VALUE, &opened) != ERROR_SUCCESS) return;
+  const std::wstring text = core::path_from_utf8(version).native();
+  RegSetValueExW(opened, L"DisplayVersion", 0, REG_SZ, reinterpret_cast<const BYTE*>(text.c_str()),
+                 static_cast<DWORD>((text.size() + 1) * sizeof(wchar_t)));
+  RegCloseKey(opened);
+#else
+  static_cast<void>(place);
+  static_cast<void>(version);
+#endif
+}
+
+}  // namespace kirari::app::play
