@@ -380,7 +380,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     if (auto reread = load_settings(settings_path)) saved = std::move(*reread);
   }
   // After the wizard, which chooses the update mode.
-  const bool automatic_updates = paths.updates && !options.bench_out && !options.data_dir;
+  const bool automatic_updates = !options.bench_out && !options.data_dir;
   if (automatic_updates) update_threads = start_update_threads(settings_path, paths, playing, update_news);
 
   // --- Videos, one by one ---

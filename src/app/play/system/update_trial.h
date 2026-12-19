@@ -37,6 +37,7 @@ enum class TrialStep : std::uint8_t {
   Go,
   Relaunch,  // the old files are back, or another process just installed: the player starts again (main.cpp)
   Busy,      // another process still installs after kInstallLockWait: the launch says so and stops
+  Broken,    // a rollback could not finish (a file held): the folder is mixed, the launch says so and stops
 };
 
 // At the start of the user's launch (the player instance), before anything is loaded from the player's

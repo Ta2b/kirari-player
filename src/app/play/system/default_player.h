@@ -33,6 +33,8 @@ struct PlayerPlace {
   std::filesystem::path data;
   // The player's own folder (SDL_GetPrefPath): update.toml and updates/ live there.
   std::filesystem::path app_data;
+  // The user's player, holder of the single instance: only it downloads and installs updates.
+  bool installs = false;
 };
 
 inline constexpr std::string_view kAppName = "Kirari Player";

@@ -41,8 +41,8 @@ struct PlayerPaths {
   // Written with relaunch: why (main.cpp passes it to the relaunched player, --relaunched=). nullptr: not
   // said.
   RelaunchedFor* relaunch_reason = nullptr;
-  // The user's player, holder of the single instance: only it checks, downloads and installs updates, and
-  // watches the trial of a new version (update_thread.h). A scripted or separate run does not.
+  // The user's player, holder of the single instance: only it downloads and installs updates, and watches the
+  // trial of a new version (update_thread.h). Another launch (an option, a scripted run) only announces them.
   bool updates = false;
 };
 
@@ -51,7 +51,8 @@ inline PlayerPlace place_of(const PlayerPaths& paths) {
   return {.executable = paths.executable,
           .home = paths.home,
           .data = user_data(paths.data),
-          .app_data = paths.data};
+          .app_data = paths.data,
+          .installs = paths.updates};
 }
 
 // Reads the file to the end, until "q" or the window closes. SDL must be initialized (video and audio) and

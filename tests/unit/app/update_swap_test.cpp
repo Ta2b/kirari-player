@@ -218,7 +218,7 @@ TEST_CASE("update trial: an unfinished rollback is tried again by the old player
   const fs::path state = dir / "update.toml";
   // The second failed launch: lib/liba.so cannot come back (held, as under Windows).
   fail_renames_for_tests("liba.so.kirari-old");
-  CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Go);
+  CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Broken);  // said, and the launch stops
   fail_renames_for_tests("");
   CHECK(read(dir / "old" / "kirari") == "old player");        // the player came back first
   CHECK(read(dir / "old" / "lib" / "liba.so") == "new lib");  // the new library stays until then
@@ -232,6 +232,58 @@ TEST_CASE("update trial: an unfinished rollback is tried again by the old player
   CHECK_FALSE(swap_kept(place));
   CHECK(read_copy_record(place).empty());
   CHECK(load_update_state(state).refused_version == "99.0.0");
+}
+
+TEST_CASE("update trial: a rollback due is not carried on over a version installed by hand",
+          "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-by-hand");
+  const InstallPlace place = installed_in_trial(dir.path());
+  REQUIRE(write_copy_record(
+      place, {.version = "99.0.0", .previous = "98.0.0", .launches = 1, .failures = 1, .pending = true}));
+  const fs::path state = dir / "update.toml";
+  fail_renames_for_tests("liba.so.kirari-old");
+  CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Broken);
+  fail_renames_for_tests("");
+  REQUIRE(swap_kept(place));
+  // The user unpacks 100.0.0 over the folder: the journal, the kept files and the record stay.
+  write(dir / "old" / "kirari", "v100 player");
+  write(dir / "old" / "lib" / "liba.so", "v100 lib");
+  write(dir / "old" / "lib" / "libnew.so", "v100 libnew");
+  write(dir / "old" / "kirari-files.txt", "kirari\nlib/liba.so\nlib/libnew.so\n");
+  CHECK(begin_update_trial(state, place, "100.0.0") == TrialStep::Go);
+  CHECK(read(dir / "old" / "kirari") == "v100 player");
+  CHECK(read(dir / "old" / "lib" / "liba.so") == "v100 lib");
+  CHECK(read(dir / "old" / "lib" / "libnew.so") == "v100 libnew");
+  CHECK_FALSE(swap_kept(place));
+  CHECK(read_copy_record(place).empty());
+}
+
+TEST_CASE("update trial: a rollback with nothing left to bring back says nothing", "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-nothing");
+  const InstallPlace place = installed_in_trial(dir.path());
+  settle_swap(place);  // the kept files are gone (removed by hand)
+  REQUIRE(
+      write_copy_record(place, {.version = "99.0.0", .previous = "98.0.0", .failures = 1, .pending = true}));
+  const fs::path state = dir / "update.toml";
+  CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Go);
+  CHECK(read_copy_record(place).empty());
+  CHECK(load_update_state(state).notice.empty());
+  CHECK(load_update_state(state).refused_version.empty());
+}
+
+TEST_CASE("update trial: a self-test whose rollback did not finish says why at the next launch",
+          "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-selftest-left");
+  two_versions(dir.path());
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
+  REQUIRE(swap_files(dir / "new", dir / "old", false));
+  REQUIRE(write_copy_record(place, {.swapping = "99.0.0", .previous = "98.0.0", .did_not_start = true}));
+  const fs::path state = dir / "update.toml";
+  CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::Relaunch);
+  CHECK(read(dir / "old" / "kirari") == "old player");
+  const UpdateState after = load_update_state(state);
+  CHECK(after.refused_version == "99.0.0");
+  CHECK(after.notice.contains("does not start"));
 }
 
 TEST_CASE("update trial: an installation cut at closing is undone at launch", "[update-swap]") {
@@ -259,7 +311,7 @@ TEST_CASE("update trial: each copy keeps its own trial", "[update-swap]") {
   const fs::path state = dir / "update.toml";
   // Y's cut installation cannot be undone at once: X's trial is untouched.
   fail_renames_for_tests("y/kirari.kirari-old");
-  CHECK(begin_update_trial(state, y, "98.0.0") == TrialStep::Go);
+  CHECK(begin_update_trial(state, y, "98.0.0") == TrialStep::Broken);
   fail_renames_for_tests("");
   CHECK(read_copy_record(x) == CopyRecord{.version = "99.0.0", .previous = "98.0.0"});
   // Then undone: X's trial is still untouched, and X goes on with it.

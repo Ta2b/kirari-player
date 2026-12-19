@@ -305,7 +305,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   ImGui::BeginDisabled(busy);
   if (ImGui::Button(i18n::tr("Check now"))) {
     // In Install automatically, the check goes on with the download: the page says when it is ready.
-    const bool install = d.update_mode == UpdateMode::Auto && self_updating;
+    const bool install = d.update_mode == UpdateMode::Auto && self_updating && place.installs;
     result.pending = start_task<std::string>(
         "settings",
         [state_file, install, playing, target = *result.install,
@@ -321,7 +321,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   }
   ImGui::EndDisabled();
   // Ready: the player can close and start again on this video at once, the new version in place.
-  if (!state.ready_version.empty() && d.update_mode == UpdateMode::Auto && self_updating &&
+  if (!state.ready_version.empty() && d.update_mode == UpdateMode::Auto && place.installs &&
       installs_at_close(state, *result.install)) {
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Restart to install"))) result.restart_asked = true;

@@ -48,6 +48,7 @@ CopyRecord read_copy_record(const InstallPlace& place) {
     if (key == "launches") record.launches = read_count(value);
     if (key == "failures") record.failures = read_count(value);
     if (key == "pending") record.pending = value == "1";
+    if (key == "did_not_start") record.did_not_start = value == "1";
   }
   return record;
 }
@@ -63,9 +64,10 @@ std::expected<void, Refusal> write_copy_record(const InstallPlace& place, const 
     return {};
   }
   return core::write_text_atomically(
-      file, std::format("swapping {}\nversion {}\nprevious {}\nlaunches {}\nfailures {}\npending {}\n",
+      file, std::format("swapping {}\nversion {}\nprevious {}\nlaunches {}\nfailures {}\npending {}\n"
+                        "did_not_start {}\n",
                         record.swapping, record.version, record.previous, record.launches, record.failures,
-                        record.pending ? 1 : 0));
+                        record.pending ? 1 : 0, record.did_not_start ? 1 : 0));
 }
 
 }  // namespace kirari::app::play

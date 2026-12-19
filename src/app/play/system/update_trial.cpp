@@ -13,10 +13,16 @@ namespace kirari::app::play {
 namespace {
 
 // The old files back; the copy forgets its record, update.toml says why at the next video. A rollback that
-// cannot finish (a file held under Windows) keeps the record, marked as due, to try again at the next launch:
-// until then, nothing settles the mixed files.
+// cannot finish (a file held under Windows) keeps the record, marked as due, to try again at the next launch,
+// and this launch stops: the folder is mixed. A swap no longer kept (its journal gone) has nothing to bring
+// back: the record goes, without a word.
 TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace& place, CopyRecord record,
                     const std::string& refused, const std::string& why) {
+  if (!swap_kept(place)) {
+    log_channel("app")->warn("update: nothing to bring back ({})", why);  // i18n-ok: log
+    (void)write_copy_record(place, {});
+    return TrialStep::Go;
+  }
   const auto restored = roll_back_swap(place);
   if (!restored || swap_kept(place)) {
     const std::string detail = restored ? why : why + " (" + restored.error().detail + ")";
@@ -25,9 +31,9 @@ TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace&
     record.pending = false;
     (void)write_copy_record(place, record);
     (void)change_update_state(state_file, [&](UpdateState& s) { s.last_error = detail; });
-    return TrialStep::Go;
+    return TrialStep::Broken;
   }
-  if (*restored && !record.previous.empty()) set_listed_version(place, record.previous);
+  if (!record.previous.empty()) set_listed_version(place, record.previous);
   log_channel("app")->warn("update: {}", why);  // i18n-ok: log
   (void)write_copy_record(place, {});
   (void)change_update_state(state_file, [&](UpdateState& s) {
@@ -35,7 +41,7 @@ TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace&
     s.last_error = why;
     s.notice = why;
   });
-  return *restored ? TrialStep::Relaunch : TrialStep::Go;
+  return TrialStep::Relaunch;
 }
 
 std::string failed_message(const CopyRecord& record) {
@@ -45,19 +51,26 @@ std::string failed_message(const CopyRecord& record) {
       record.version, kTrialFailures);
 }
 
+// A version other than the two the record knows runs: installed by hand over the copy. What the record kept
+// is not brought back over it.
+TrialStep forget_over_hand_install(const InstallPlace& place, std::string_view installed) {
+  log_channel("app")->info("update: {} installed by hand, the kept files go", installed);  // i18n-ok: log
+  settle_swap(place);
+  (void)write_copy_record(place, {});
+  return TrialStep::Go;
+}
+
 // The next launch of the version in trial counted, or the old one back.
 TrialStep judge_trial(const std::filesystem::path& state_file, const InstallPlace& place, CopyRecord record,
                       std::string_view installed) {
-  // A rollback already due and unfinished: tried again whatever version runs (the old player comes back
-  // first, the rest may still be new).
-  if (record.failures >= kTrialFailures && swap_kept(place))
+  const bool known = installed == record.version || installed == record.previous;
+  // A rollback already due and unfinished: tried again by either version (the old player comes back first,
+  // the rest may still be new).
+  if (record.failures >= kTrialFailures && swap_kept(place)) {
+    if (!known) return forget_over_hand_install(place, installed);
     return roll_back(state_file, place, record, record.version, failed_message(record));
-  if (record.version != installed) {
-    // Another version than the one in trial: installed by hand, or the trial was already undone.
-    settle_swap(place);
-    (void)write_copy_record(place, {});
-    return TrialStep::Go;
   }
+  if (record.version != installed) return forget_over_hand_install(place, installed);
   // Pending: the last launch ended before it played a video, however it ended.
   const int failures = record.failures + (record.pending ? 1 : 0);
   if (failures >= kTrialFailures) {
@@ -79,11 +92,18 @@ TrialStep judge_trial(const std::filesystem::path& state_file, const InstallPlac
 TrialStep judge(const std::filesystem::path& state_file, const InstallPlace& place,
                 std::string_view installed) {
   const CopyRecord record = read_copy_record(place);
-  if (!record.swapping.empty())
+  if (!record.swapping.empty()) {
+    if (installed != record.swapping && installed != record.previous)
+      return forget_over_hand_install(place, installed);
+    // A self-test that failed, its rollback unfinished, or an installation cut in the middle.
+    if (record.did_not_start)
+      return roll_back(state_file, place, record, record.swapping,
+                       i18n::tr_format("Kirari {} does not start on this computer", record.swapping));
     return roll_back(
         state_file, place, record, {},
         i18n::tr_format("the installation of Kirari {} was interrupted: the previous version is back",
                         record.swapping));
+  }
   if (!record.version.empty()) return judge_trial(state_file, place, record, installed);
   // A swap kept that no record names (the record lost): the version in place is the one that runs.
   if (swap_kept(place)) settle_swap(place);

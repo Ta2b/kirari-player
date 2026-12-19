@@ -579,8 +579,8 @@ kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptio
 // The user's player, before it loads anything from its folder (update_trial.h). A version installed at the
 // last closing that failed twice since, or an installation cut in the middle: the previous version is back,
 // and starts in this one's place. Also after waiting for another process of the player that was installing:
-// this one started from the old files. An installation that still runs after the wait is said, and the
-// launch stops. The exit code when this launch stops here.
+// this one started from the old files. An installation that still runs after the wait, or a rollback that
+// could not finish, is said, and the launch stops. The exit code when this launch stops here.
 std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
                                const std::filesystem::path& data, const std::filesystem::path& executable,
                                int argc, char** argv, const std::filesystem::path& log_file) {
@@ -595,6 +595,13 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
         play::i18n::tr("Kirari is still installing an update. Open it again in a moment.");
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Kirari Player", text.c_str(), nullptr);
     return 0;
+  }
+  if (step == play::TrialStep::Broken) {
+    const std::string text = play::i18n::tr(
+        "The previous version of Kirari could not be put back entirely: a file is in use. Close the other "
+        "programs, then open Kirari again; if this persists, install Kirari again.");
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
+    return 1;
   }
   return relaunch(executable, argc, argv, play::RelaunchedFor::Settings, log_file);
 }

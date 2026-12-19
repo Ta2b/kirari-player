@@ -411,8 +411,11 @@ TEST_CASE("updates: without a newer version, or elsewhere, nothing is downloaded
   int calls = 0;
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
   CHECK(download_update(state, place, {}, {}, no_manifest, serving("x", calls), kNoUnpack).has_value());
-  REQUIRE(
-      save_update_state(state, {.latest_version = "99.0.0", .ready_version = "99.0.0", .ready_path = "x"}));
+  const fs::path prepared = dir / "player" / ".kirari-update" / "99.0.0" / "kirari";
+  write(prepared / std::string(kPlayer), "new player");
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .ready_version = "99.0.0",
+                                    .ready_path = kirari::core::to_utf8(prepared)}));
   const auto ready = download_update(state, place, {}, {}, no_manifest, serving("x", calls), kNoUnpack);
   REQUIRE(ready);
   CHECK(ready->contains("99.0.0"));
@@ -486,4 +489,26 @@ TEST_CASE("updates: during a video, no new download begins", "[update-install]")
   REQUIRE(waits);
   CHECK(waits->contains("99.0.0"));
   CHECK(calls == 0);
+}
+
+TEST_CASE("updates: another copy's prepared update does not hold this copy back", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-other-ready");
+  const fs::path state = dir / "update.toml";
+  // An AppImage prepared 99.0.0 beside itself, then was deleted or is no longer used.
+  const std::string ready = kirari::core::to_utf8(dir / "apps" / ".kirari.AppImage.99.0.0.kirari-new");
+  REQUIRE(
+      save_update_state(state, {.latest_version = "99.0.0", .ready_version = "99.0.0", .ready_path = ready}));
+  const InstallPlace archive{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
+  write(dir / "player" / std::string(kPlayer), "98 player");
+  int calls = 0;
+  const UpdateFetch manifest = [&calls](std::string_view, const fs::path&, int,
+                                        const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    ++calls;
+    return kirari::refuse(kirari::RefusalCode::IoFailed, "no network in the test");
+  };
+  const auto answer =
+      download_update(state, archive, {.manual = true}, {}, manifest, serving("x", calls), kNoUnpack);
+  CHECK(calls == 1);  // this copy fetches its own
+  CHECK_FALSE(answer);
+  CHECK_FALSE(installs_at_close(load_update_state(state), archive));
 }

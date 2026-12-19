@@ -47,6 +47,14 @@ french.RemoveDataSize=Ils peuvent occuper plusieurs Go. Non : ils restent pour u
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
+[InstallDelete]
+; A setup run over a copy the player updated starts afresh: no rollback or trial of the player's own
+; updates resumes over the files it installs (src/app/play/system/update_trial.h). The files kept aside go at
+; the player's next launch, from kirari-files.txt.
+Type: files; Name: "{app}\.kirari-update-journal"
+Type: files; Name: "{app}\.kirari-update-trial"
+Type: filesandordirs; Name: "{app}\.kirari-update"
+
 [Files]
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 

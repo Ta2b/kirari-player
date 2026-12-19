@@ -587,7 +587,9 @@ struct LoopRunner {
       p.ui.controls().warn(i18n::ui_tr_format("Playback goes on after an error: {}", visible_error(*notice)),
                            host_now_us());
     if (p.update_news && p.update_news->take_unseen())
-      p.ui.controls().warn(update_notice(load_update_state(p.update_news->file)), host_now_us());
+      p.ui.controls().warn(
+          update_notice(load_update_state(p.update_news->file), p.update_news->ready_here.load()),
+          host_now_us());
     free_log.show(chain.live, session.stats().shown_fps);
   }
 

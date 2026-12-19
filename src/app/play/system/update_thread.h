@@ -23,6 +23,8 @@ struct UpdateNews {
   std::atomic<bool> shown{false};     // the notice has appeared
   std::atomic<bool> fresh{false};     // set by the thread: there is something to tell
   std::atomic<bool> installs{false};  // set by the thread: this copy installs its updates itself
+  // Set by the thread: the closing installs the prepared update over this copy (not another copy's).
+  std::atomic<bool> ready_here{false};
   // New frames shown while the video is not paused (player_run.cpp): what the trial of a new version counts.
   std::atomic<std::int64_t> frames_played{0};
   // True only once: something to tell and the notice has not appeared yet.
@@ -31,8 +33,8 @@ struct UpdateNews {
   bool worth_telling(const UpdateState& state, UpdateMode mode) const;
 };
 
-// The notice: the version installed at closing, otherwise the version available.
-i18n::Translated update_notice(const UpdateState& state);
+// The notice: the version installed at closing (ready_here), otherwise the version available.
+i18n::Translated update_notice(const UpdateState& state, bool ready_here);
 // The notice of this launch, once: an update installed or undone (update.toml's notice), the first time
 // "Install automatically" applies, otherwise update_notice when worth telling.
 std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode mode);

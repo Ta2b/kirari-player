@@ -564,11 +564,25 @@ std::expected<Fetched, Refusal> fetch_release(const fs::path& state_file, const 
   return Fetched{.file = *file, .version = version, .sha256 = package->sha256};
 }
 
+// The prepared update is this copy's and still there? Another copy's (an AppImage beside an archive) does not
+// keep this one from downloading its own.
+bool located_here(const fs::path& ready, const InstallPlace& place) {
+  if (place.kind == InstallKind::AppImage) return is_copied_appimage(ready, place.target);
+  return inside(ready, unpack_folder(place.target));
+}
+
+bool ready_for(const UpdateState& state, const InstallPlace& place) {
+  if (state.ready_path.empty()) return false;
+  const fs::path ready = core::path_from_utf8(state.ready_path);
+  std::error_code error;
+  return fs::exists(ready, error) && located_here(ready, place);
+}
+
 // Why this round does not download version: an answer for the page, or nothing.
 std::optional<std::string> not_now(const UpdateState& state, const std::string& version,
-                                   const DownloadWhen& when) {
+                                   const InstallPlace& place, const DownloadWhen& when) {
   if (version.empty()) return i18n::tr("The player is up to date");
-  if (state.ready_version == version) return ready_message(version);
+  if (state.ready_version == version && ready_for(state, place)) return ready_message(version);
   if (state.refused_version == version && !when.manual)
     return i18n::tr_format("Kirari {} did not start on this computer: the player waits for the next version",
                            version);
@@ -602,7 +616,7 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
   std::string version = state.latest_version;
   if (place.kind == InstallKind::Elsewhere && !version.empty())
     return refuse(RefusalCode::FeatureUnavailable, i18n::tr("this copy of the player cannot update itself"));
-  if (auto answer = not_now(state, version, when)) return *answer;
+  if (auto answer = not_now(state, version, place, when)) return *answer;
 
   auto file = fetched_checked(state_file, state, version, place);
   if (!file) {
@@ -719,8 +733,7 @@ const auto forget_ready = [](UpdateState& s) {
 
 // Prepared for this copy? Another copy sharing update.toml (an AppImage and an archive) leaves it alone.
 bool prepared_here(const fs::path& ready, const InstallPlace& place) {
-  if (place.kind == InstallKind::AppImage) return is_copied_appimage(ready, place.target);
-  return inside(ready, unpack_folder(place.target));
+  return located_here(ready, place);
 }
 
 // The video left no time to prepare the download: it is checked again and prepared now, the window closed.
@@ -820,7 +833,10 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
     const auto restored = roll_back_swap(place);
     if (!restored)
       log_channel("app")->error("update: rollback: {}", restored.error().detail);  // i18n-ok: log
-    if (restored.has_value() && !swap_kept(place)) (void)write_copy_record(place, {});
+    // Unfinished: the next launch tries again, and says why.
+    CopyRecord left = swapping;
+    left.did_not_start = true;
+    (void)write_copy_record(place, restored.has_value() && !swap_kept(place) ? CopyRecord{} : left);
     (void)change_update_state(state_file, [&](UpdateState& s) {
       forget_ready(s);
       s.refused_version = version;

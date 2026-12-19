@@ -18,12 +18,13 @@
 namespace kirari::app::play {
 
 struct CopyRecord {
-  std::string swapping;  // an installation under way: still set at a launch, it was cut and is undone
-  std::string version;   // the version in trial
-  std::string previous;  // the version it replaced, listed again by Windows after a rollback
-  int launches = 0;      // launches of the version in trial so far
-  int failures = 0;      // those that ended before a video; kTrialFailures or more: a rollback is due
-  bool pending = false;  // the last launch has not played a video yet
+  std::string swapping;        // an installation under way: still set at a launch, it was cut and is undone
+  std::string version;         // the version in trial
+  std::string previous;        // the version it replaced, listed again by Windows after a rollback
+  int launches = 0;            // launches of the version in trial so far
+  int failures = 0;            // those that ended before a video; kTrialFailures or more: a rollback is due
+  bool pending = false;        // the last launch has not played a video yet
+  bool did_not_start = false;  // swapping: the self-test failed, and the rollback did not finish
   bool empty() const { return swapping.empty() && version.empty(); }
   friend bool operator==(const CopyRecord&, const CopyRecord&) = default;
 };

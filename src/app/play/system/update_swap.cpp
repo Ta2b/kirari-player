@@ -145,6 +145,16 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
   bool restored = false;
   std::vector<std::pair<fs::path, fs::path>> discarded;  // relative, set-aside path
   std::error_code error;
+  // The new files this attempt set aside go, even when it stops halfway: the next attempt skips their
+  // entries.
+  const auto clear_discarded = [&] {
+    std::vector<fs::path> leftovers;
+    for (const auto& [relative, aside] : discarded) {
+      remove_quietly(aside);
+      if (present(aside)) leftovers.push_back(relative);
+    }
+    list_leftovers(folder, leftovers);
+  };
   for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
     const fs::path target = folder / it->relative;
     const fs::path old = with_suffix(target, kReplacedSuffix);
@@ -154,21 +164,20 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
     if (present(target)) {
       aside = with_suffix(target, kDiscardedSuffix);
       remove_quietly(aside);
-      if ((error = move_file(target, aside))) return io_refusal(i18n::tr("cannot restore"), target, error);
+      if ((error = move_file(target, aside))) {
+        clear_discarded();
+        return io_refusal(i18n::tr("cannot restore"), target, error);
+      }
     }
     if (it->replaced && (error = move_file(old, target))) {
       if (!aside.empty()) (void)move_file(aside, target);
+      clear_discarded();
       return io_refusal(i18n::tr("cannot restore"), target, error);
     }
     if (!aside.empty()) discarded.emplace_back(it->relative, aside);
     restored = restored || it->replaced;
   }
-  std::vector<fs::path> leftovers;
-  for (const auto& [relative, aside] : discarded) {
-    remove_quietly(aside);
-    if (present(aside)) leftovers.push_back(relative);
-  }
-  list_leftovers(folder, leftovers);
+  clear_discarded();
   fs::remove(journal_of(folder), error);
   return restored || !discarded.empty();
 }

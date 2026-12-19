@@ -54,6 +54,11 @@ constexpr std::array kSystemPages{
           "one",
           "Kirari {} s'est arrêté {} fois avant de lire une vidéo : la version précédente revient jusqu'à la "
           "suivante"},
+    Entry{
+        "The previous version of Kirari could not be put back entirely: a file is in use. Close the other "
+        "programs, then open Kirari again; if this persists, install Kirari again.",
+        "La version précédente de Kirari n'a pas pu être remise entièrement : un fichier est utilisé. Fermez "
+        "les autres programmes, puis rouvrez Kirari ; si cela continue, réinstallez Kirari."},
     Entry{"Kirari is still installing an update. Open it again in a moment.",
           "Kirari installe encore une mise à jour. Rouvrez-le dans un instant."},
     Entry{
