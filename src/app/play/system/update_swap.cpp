@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -135,7 +136,7 @@ void list_leftovers(const fs::path& folder, const std::vector<fs::path>& leftove
   if (!text.empty() && !text.ends_with('\n')) text += '\n';
   for (const fs::path& relative : leftovers)
     if (!listed.contains(generic_name(relative))) text += generic_name(relative) + "\n";
-  (void)core::write_text_atomically(folder / std::string(kFileList), text);
+  std::ignore = core::write_text_atomically(folder / std::string(kFileList), text);
 }
 
 // Each entry checked against the disk: a step the swap never reached is left as it is. A file that cannot
@@ -170,7 +171,7 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
       }
     }
     if (it->replaced && (error = move_file(old, target))) {
-      if (!aside.empty()) (void)move_file(aside, target);
+      if (!aside.empty()) std::ignore = move_file(aside, target);
       clear_discarded();
       return io_refusal(i18n::tr("cannot restore"), target, error);
     }

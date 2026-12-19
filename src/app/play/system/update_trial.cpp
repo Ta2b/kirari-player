@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <string>
+#include <tuple>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/system/update_record.h"
@@ -20,7 +21,7 @@ TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace&
                     const std::string& refused, const std::string& why) {
   if (!swap_kept(place)) {
     log_channel("app")->warn("update: nothing to bring back ({})", why);  // i18n-ok: log
-    (void)write_copy_record(place, {});
+    std::ignore = write_copy_record(place, {});
     return TrialStep::Go;
   }
   const auto restored = roll_back_swap(place);
@@ -29,14 +30,14 @@ TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace&
     log_channel("app")->error("update: rollback unfinished: {}", detail);  // i18n-ok: log
     if (!record.version.empty()) record.failures = std::max(record.failures, kTrialFailures);
     record.pending = false;
-    (void)write_copy_record(place, record);
-    (void)change_update_state(state_file, [&](UpdateState& s) { s.last_error = detail; });
+    std::ignore = write_copy_record(place, record);
+    std::ignore = change_update_state(state_file, [&](UpdateState& s) { s.last_error = detail; });
     return TrialStep::Broken;
   }
   if (!record.previous.empty()) set_listed_version(place, record.previous);
   log_channel("app")->warn("update: {}", why);  // i18n-ok: log
-  (void)write_copy_record(place, {});
-  (void)change_update_state(state_file, [&](UpdateState& s) {
+  std::ignore = write_copy_record(place, {});
+  std::ignore = change_update_state(state_file, [&](UpdateState& s) {
     if (!refused.empty()) s.refused_version = refused;
     s.last_error = why;
     s.notice = why;
@@ -56,7 +57,7 @@ std::string failed_message(const CopyRecord& record) {
 TrialStep forget_over_hand_install(const InstallPlace& place, std::string_view installed) {
   log_channel("app")->info("update: {} installed by hand, the kept files go", installed);  // i18n-ok: log
   settle_swap(place);
-  (void)write_copy_record(place, {});
+  std::ignore = write_copy_record(place, {});
   return TrialStep::Go;
 }
 
@@ -85,7 +86,7 @@ TrialStep judge_trial(const std::filesystem::path& state_file, const InstallPlac
   ++record.launches;
   record.failures = failures;
   record.pending = true;
-  (void)write_copy_record(place, record);
+  std::ignore = write_copy_record(place, record);
   return TrialStep::Go;
 }
 
@@ -112,7 +113,7 @@ TrialStep judge(const std::filesystem::path& state_file, const InstallPlace& pla
 
 void keep_trial(const InstallPlace& place, std::string_view installed) {
   settle_swap(place);
-  (void)write_copy_record(place, {});
+  std::ignore = write_copy_record(place, {});
   log_channel("app")->info("update: {} kept", installed);  // i18n-ok: log
 }
 
@@ -152,7 +153,7 @@ void prove_trial_launch(const InstallPlace& place, std::string_view installed) {
   CopyRecord record = read_copy_record(place);
   if (!record.pending || !on_trial_here(place, installed)) return;
   record.pending = false;
-  (void)write_copy_record(place, record);
+  std::ignore = write_copy_record(place, record);
 }
 
 void end_update_trial(const std::filesystem::path& state_file, const InstallPlace& place) {
@@ -178,7 +179,7 @@ void close_update_trial(const InstallPlace& place, const onnx::KeyLock& held, st
   // Closed before a video: neither a failure nor a proof.
   if (record.pending) {
     record.pending = false;
-    (void)write_copy_record(place, record);
+    std::ignore = write_copy_record(place, record);
     return;
   }
   keep_trial(place, installed);

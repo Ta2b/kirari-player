@@ -7,6 +7,7 @@
 #include <fstream>
 #include <mutex>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -420,7 +421,7 @@ namespace {
 // The failure of one round for this version: the next waits longer.
 void note_failure(const fs::path& state_file, const std::string& version, const Refusal& why) {
   if (why.code == RefusalCode::Cancelled) return;
-  (void)change_update_state(state_file, [&](UpdateState& s) {
+  std::ignore = change_update_state(state_file, [&](UpdateState& s) {
     if (s.attempt_version != version) {
       s.attempt_version = version;
       s.attempt_failures = 0;
@@ -461,7 +462,7 @@ std::expected<std::optional<fs::path>, Refusal> fetched_checked(const fs::path& 
   const auto hash = onnx::sha256_file(*file);
   if (hash && *hash == state.fetched_sha256) return file;
   remove_quietly(*file);
-  (void)change_update_state(state_file, forget_fetched);
+  std::ignore = change_update_state(state_file, forget_fetched);
   return refuse(RefusalCode::HashMismatch,
                 i18n::tr("the downloaded update does not match the signed manifest"));
 }
@@ -812,7 +813,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   if (state.ready_version.empty() || !prepared_here(ready, place)) return false;
   const std::string version = state.ready_version;
   const auto failed = [&](Refusal why) -> std::expected<bool, Refusal> {
-    (void)change_update_state(state_file, forget_ready);
+    std::ignore = change_update_state(state_file, forget_ready);
     note_failure(state_file, version, why);
     return std::unexpected(std::move(why));
   };
@@ -823,7 +824,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   const CopyRecord swapping{.swapping = version, .previous = std::string(installed_version())};
   if (auto marked = write_copy_record(place, swapping); !marked) return std::unexpected(marked.error());
   if (auto swapped = swap_in(ready, place); !swapped) {
-    if (!swap_kept(place)) (void)write_copy_record(place, {});
+    if (!swap_kept(place)) std::ignore = write_copy_record(place, {});
     return failed(swapped.error());
   }
   remove_quietly(unpack_folder(place.target));
@@ -836,8 +837,8 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
     // Unfinished: the next launch tries again, and says why.
     CopyRecord left = swapping;
     left.did_not_start = true;
-    (void)write_copy_record(place, restored.has_value() && !swap_kept(place) ? CopyRecord{} : left);
-    (void)change_update_state(state_file, [&](UpdateState& s) {
+    std::ignore = write_copy_record(place, restored.has_value() && !swap_kept(place) ? CopyRecord{} : left);
+    std::ignore = change_update_state(state_file, [&](UpdateState& s) {
       forget_ready(s);
       s.refused_version = version;
       s.last_error = tried.error().detail;
@@ -847,8 +848,8 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
     return std::unexpected(tried.error());
   }
   set_listed_version(place, version);
-  (void)write_copy_record(place, {.version = version, .previous = std::string(installed_version())});
-  (void)change_update_state(state_file, [&](UpdateState& s) {
+  std::ignore = write_copy_record(place, {.version = version, .previous = std::string(installed_version())});
+  std::ignore = change_update_state(state_file, [&](UpdateState& s) {
     forget_ready(s);
     s.last_error.clear();
     s.notice = i18n::tr_format("Kirari {} is installed", version);
