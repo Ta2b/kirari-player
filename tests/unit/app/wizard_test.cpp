@@ -70,14 +70,19 @@ TEST_CASE("the end: the Auto preset; a skipped screen overwrites nothing", "[wiz
   CHECK(wizard_play_settings(wizard, PlaySettings{}).update_mode == UpdateMode::Notify);
 }
 
-TEST_CASE("Wizard, \"Keep the recommended settings\": preferences and bench skipped, Auto estimated",
+TEST_CASE("Wizard, \"Keep the recommended settings\": preferences skipped, the bench measures every stage",
           "[wizard]") {
   Wizard wizard = begin_wizard({}, 0);
-  wizard.sharper = false;  // unticked then back to Welcome: no effect once everything is skipped
+  wizard.sharper = false;  // unticked then back to Welcome: no effect once the tastes are skipped
   keep_recommended(wizard);
-  CHECK(current(wizard) == WizardStep::Result);
-  CHECK_FALSE(bench_wanted(wizard));
+  CHECK(current(wizard) == WizardStep::Bench);
+  CHECK(bench_wanted(wizard));
   CHECK(calibration_wish(wizard) == CalibrationWish{});
+  CHECK_FALSE(skipped(wizard, WizardStep::Bench));
+  // Closed during that bench, the assistant resumes before it, at the last taste screen.
+  CHECK(current(begin_wizard({}, wizard.seen)) == WizardStep::Comfort);
+  next(wizard);
+  CHECK(current(wizard) == WizardStep::Result);
   PlaySettings saved;
   saved.temporal_fix = TemporalFix::Off;
   saved.update_mode = UpdateMode::Never;

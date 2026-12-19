@@ -48,7 +48,7 @@ struct Wizard {
   bool hdr_display = false;  // WizardFacts::hdr_display: "HDR colours" is only written if it is shown
   // Bienvenue.
   std::string interface_language;  // "system", "en" or "fr"; empty: play.toml's, unchanged
-  bool keep_recommended = false;   // "Keep the recommended settings": everything skipped, the estimated Auto
+  bool keep_recommended = false;   // "Keep the recommended settings": the tastes skipped, the bench kept
   // What you watch. The language choice (system_language.h): its language (the system's by default), the
   // version, and the track preferences that follow from it; advanced_languages shows them one by one.
   std::string own_language = std::string(system_language());
@@ -84,7 +84,7 @@ bool is_last(const Wizard& wizard);
 void next(Wizard& wizard);      // Next
 void previous(Wizard& wizard);  // Back
 void skip(Wizard& wizard);      // Skip: the screen is noted as skipped, moving on
-// "Keep the recommended settings": the taste screens and the bench are skipped, straight to the result.
+// "Keep the recommended settings": the taste screens are skipped, straight to the bench with every stage.
 void keep_recommended(Wizard& wizard);
 // "Step 3 of 6": the rank among this machine's screens.
 std::string progress_text(const Wizard& wizard);

@@ -76,7 +76,7 @@ kirari_add_module(app
     play/engines/kernel_verdict.cpp play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
     # bench/: the calibration
     play/bench/auto_bench.cpp play/bench/auto_bench_run.cpp play/bench/bench_events.cpp play/bench/bench_steps.cpp
-    play/bench/machine_calibration.cpp
+    play/bench/auto_calibration.cpp play/bench/machine_calibration.cpp
     # export/: the export
     play/export/export_job.cpp play/export/export_run.cpp play/export/export_sink.cpp play/export/screenshot_files.cpp play/export/screenshot_saver.cpp
     play/export/placebo_export.cpp play/export/placebo_export_vulkan.cpp

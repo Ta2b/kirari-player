@@ -161,7 +161,7 @@ bool bench_results_section(PlaySettings& d, const SettingsChoices& choices, Mach
   }
   collect_bench(choices, bench);
   if (bench.running()) {
-    note(i18n::tr("Testing settings on a very demanding sequence: about 5 minutes."));
+    note(i18n::tr("Testing settings on a very demanding sequence: about two minutes."));
     ImGui::ProgressBar(bench.fraction ? bench.fraction->load() : 0.0F, {-1.0F, 0.0F});
     if (ImGui::Button(i18n::tr("Cancel##calibration"))) bench.stop->request_stop();
     return false;

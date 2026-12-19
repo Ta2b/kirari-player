@@ -238,11 +238,16 @@ TEST_CASE("Settings: wizard and sign-up make the round trip", "[settings]") {
   settings.first_run_done = true;
   settings.first_run_step = 5;
   settings.open_with_registered = true;
+  settings.calibration_postponed = 20441;
   const auto text = format_settings(settings);
   REQUIRE(text);
   const auto read = parse_settings(*text);
   REQUIRE(read);
   CHECK(*read == settings);
+  // A negative day is not a postponement.
+  const auto negative = parse_settings("version = 1\ncalibration_postponed = -3\n");
+  REQUIRE(negative);
+  CHECK(negative->calibration_postponed == 0);
 }
 
 TEST_CASE("Settings: a more recent version is read, without being downgraded (A22-07)", "[settings]") {

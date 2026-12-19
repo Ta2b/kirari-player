@@ -117,6 +117,8 @@ void read_rest(const toml::table& root, Settings& settings, const Reader& reader
     settings.first_run_step = static_cast<int>(std::clamp<std::int64_t>(step->value_or(0), 0, 8));
   if (auto registered = reader.take(fields::optional<bool>(root, "open_with_registered", "settings")))
     settings.open_with_registered = registered->value_or(false);
+  if (auto postponed = reader.take(fields::optional<std::int64_t>(root, "calibration_postponed", "settings")))
+    settings.calibration_postponed = std::max<std::int64_t>(postponed->value_or(0), 0);
 
   if (auto playback = reader.take(fields::table(root, "playback", "settings"))) {
     if (auto resume = reader.take(fields::optional<bool>(**playback, "resume_position", "playback")))
@@ -214,6 +216,7 @@ std::expected<std::string, Refusal> format_settings(const Settings& settings,
   root->insert_or_assign("first_run_done", settings.first_run_done);
   root->insert_or_assign("first_run_step", settings.first_run_step);
   root->insert_or_assign("open_with_registered", settings.open_with_registered);
+  root->insert_or_assign("calibration_postponed", settings.calibration_postponed);
   toml::table& engines_table = fields::child(*root, "engines");
   // The lists of the file, read before being replaced: their unknown entries come back.
   const toml::array chosen_on_disk = engines_table.get_as<toml::array>("chosen") != nullptr

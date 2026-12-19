@@ -5,6 +5,7 @@
 //   first_run_done = true
 //   first_run_step = 8
 //   open_with_registered = true
+//   calibration_postponed = 20441
 //   [engines]
 //   chosen = ["vulkan", "cuda"]
 //   installed = ["vulkan", "cuda"]
@@ -43,6 +44,9 @@ struct Settings {
   std::vector<EngineId> installed_engines{EngineId::Vulkan};  // present and verified
   std::array<std::optional<EngineId>, kUsageCount> preferred{EngineId::Vulkan, EngineId::Vulkan};
   bool resume_position = true;  // resume a video where it stopped
+  // The day (since 1970-01-01) the automatic calibration was cancelled or failed; 0: never
+  // (app/play/bench/auto_calibration.h).
+  std::int64_t calibration_postponed = 0;
   friend bool operator==(const Settings&, const Settings&) = default;
 };
 

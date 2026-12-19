@@ -83,12 +83,14 @@ void skip(Wizard& wizard) {
 
 void keep_recommended(Wizard& wizard) {
   wizard.keep_recommended = true;
-  for (const WizardStep step :
-       {WizardStep::Watching, WizardStep::Picture, WizardStep::Comfort, WizardStep::Bench}) {
+  for (const WizardStep step : {WizardStep::Watching, WizardStep::Picture, WizardStep::Comfort}) {
     if (!skipped(wizard, step)) wizard.skipped.push_back(step);
   }
-  wizard.seen = std::max(wizard.seen, static_cast<int>(WizardStep::Bench));
-  wizard.at = wizard.steps.size() - 1;
+  // Straight to the bench, with every stage: the recommended settings are the ones this card holds.
+  const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
+  wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
+                                          : wizard.steps.size() - 1;
+  wizard.seen = std::max(wizard.seen, static_cast<int>(WizardStep::Comfort));
 }
 
 std::string progress_text(const Wizard& wizard) {
@@ -102,7 +104,7 @@ CalibrationWish calibration_wish(const Wizard& wizard) {
 
 bool bench_wanted(const Wizard& wizard) {
   const CalibrationWish wish = calibration_wish(wizard);
-  return !wizard.keep_recommended && (wish.span || wish.rife);
+  return wish.span || wish.rife;
 }
 
 namespace {

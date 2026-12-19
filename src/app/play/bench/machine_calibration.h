@@ -3,18 +3,18 @@
 // the best one the machine holds. The user only sees a loading bar.
 //
 // The tried work heights go up to the sequence's (1080p), on any screen: a 1080p source the card holds is not
-// reduced to half the screen. Three families, in order (a choice judged by eye):
-// 1. SPAN alone, from the estimated level's step: going up to the first that does not hold, or going down to
-//    the first that holds;
-// 2. SPAN + RIFE in Instant auto mode, from the highest step SPAN alone held downwards, down to the first
-//    that holds: RIFE only adds work, a step that SPAN alone does not hold is not held with RIFE;
-// 3. if SPAN + RIFE holds at the highest step with lighter models than the Quality ones, this step replayed
-//    with the Quality ones: a card the table underestimates moves up a model.
+// reduced to half the screen. The search tries first the chain the user wants, as few runs as it takes:
+// 1. SPAN + RIFE in Instant auto mode, from the estimated level's step: going up to the first step that does
+//    not hold, or going down to the first that holds; a card the table estimates right is done in one or two
+//    runs;
+// 2. if it holds at the highest step with lighter models than the Quality ones, this step replayed with the
+//    Quality ones: a card the table underestimates moves up a model;
+// 3. if SPAN + RIFE holds nowhere, RIFE alone (SPAN off), then SPAN alone from the estimated step if RIFE
+//    alone does not hold either.
 // The models are those of the card's estimated level (auto_config.h: SPAN Balanced Sharp b8f64 and RIFE 4.25
 // at Quality and Ultra, SPAN Performance Sharp and RIFE 4.22 lite below), at the Balanced level (FP16) like
-// the Auto that will play (candidate_settings, version 6 below). Without a SPAN step that holds, RIFE alone
-// (SPAN off) is the fallback. DistilDRBA is not tried. Here the search, pure, and the results file; the runs
-// ("kirari play" children, auto_bench_run.h) in the .cpp.
+// the Auto that will play (candidate_settings, version 6 below). DistilDRBA is not tried. Here the search,
+// pure, and the results file; the runs ("kirari play" children, auto_bench_run.h) in the .cpp.
 #pragma once
 
 #include <expected>
@@ -73,7 +73,7 @@ struct CalibrationModels {
 // set_span): a calibration that measured SPAN would bring SPAN back there, which Auto keeps away from these
 // cards.
 CalibrationModels calibration_models(Tier tier, bool matrices);
-// The Quality ones, which family 3's run plays (ChainCandidate::finer); without matrix units, only RIFE moves
+// The Quality ones, which family 2's run plays (ChainCandidate::finer); without matrix units, only RIFE moves
 // up there.
 CalibrationModels finer_models(bool matrices);
 
@@ -81,7 +81,7 @@ struct ChainCandidate {
   bool span = true;
   bool rife = true;
   int height = 0;      // SPAN's work height; without SPAN, 0 (the source as is)
-  bool finer = false;  // played with finer_models instead of the level's models (family 3)
+  bool finer = false;  // played with finer_models instead of the level's models (family 2)
   bool operator==(const ChainCandidate&) const = default;
 };
 
@@ -111,14 +111,14 @@ bool trial_holds(const ChainCandidate& chain, const BenchReading& reading, doubl
 // The tried heights, from the heaviest to the lightest: all of them up to the sequence's.
 std::vector<int> calibration_heights();
 
-// The next run after those already done; nothing when the search is finished. The SPAN-alone family starts
-// from start_height (the step at most equal, the lowest if 0), goes up as long as it holds or down as long as
-// it does not: a fast card does not build all the steps from the bottom. try_finer: the played models are
-// lighter than finer_models, family 3 can move them up.
+// The next run after those already done; nothing when the search is finished. Each family starts from
+// start_height (the step at most equal, the lowest if 0), goes up as long as it holds or down as long as it
+// does not: a fast card does not build all the steps from the bottom. try_finer: the played models are
+// lighter than finer_models, family 2 can move them up.
 std::optional<ChainCandidate> next_candidate(const std::vector<CandidateTrial>& tried, int start_height = 0,
                                              bool try_finer = false);
 // The stages the user wants (the wizard's tastes, wizard.h): the search only tries the chains that keep them.
-// Without SPAN, only RIFE alone is tried; without RIFE, the SPAN-alone family stops there.
+// Without SPAN, only RIFE alone is tried; without RIFE, only SPAN alone.
 struct CalibrationWish {
   bool span = true;
   bool rife = true;
@@ -132,8 +132,8 @@ ChainCandidate best_wished(const std::vector<CandidateTrial>& tried, const Calib
 // The step where the calibration starts for this estimated level: the one the estimated Auto plays there.
 int calibration_start_height(Tier tier);
 // The recommended chain, smoothness first: the highest step where SPAN and RIFE hold together, with the
-// Quality models if they hold there too; otherwise the highest SPAN alone; RIFE alone if SPAN holds nowhere;
-// neither SPAN nor RIFE if nothing holds. The other steps stay in the table, for the user to choose.
+// Quality models if they hold there too; otherwise RIFE alone if it holds; the highest SPAN alone last;
+// neither SPAN nor RIFE if nothing holds. The other trials stay in the table, for the user to choose.
 ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried);
 // A chain's settings, on top of the user's (the chosen HDR, the languages… stay): Custom preset, and for the
 // rest what the calibrated Auto will write (apply_preset): Hermite reduction, SPAN from models and RIFE at
@@ -159,7 +159,7 @@ struct MachineCalibration {
   std::string date;  // AAAA-MM-JJ
   int display_height = 0;
   int version = kCalibrationVersion;  // that of the file read back; below kCalibrationVersion: not followed
-  // The models of the recommended chain: the level's, or finer_models when chosen.finer. Family 3's runs
+  // The models of the recommended chain: the level's, or finer_models when chosen.finer. Family 2's runs
   // (finer) played finer_models, the others the level's.
   CalibrationModels models;
   std::string engine;       // the engine that played the runs ("cuda", "vulkan"); empty: unknown
@@ -175,6 +175,11 @@ float creeping_fraction(float reported, double seconds_since_change);
 // A run is replayed once: when it does not hold, or when it barely holds (more than half the allowed losses
 // per target frame, or a frame rate under 97 % of the target).
 bool needs_second_run(const CandidateTrial& trial);
+// A run far short of its target: a credited frame rate under kClearMissShare of target_fps. A second pass
+// would not turn it around, so the search does not spend one on it. A cold start that loses a few frames
+// keeps its replay: it costs losses, hardly any throughput (one lost second in ten is 10 % of the rate).
+inline constexpr double kClearMissShare = 0.75;
+bool clearly_short(const BenchReading& reading, double target_fps);
 
 // --- Files ---
 

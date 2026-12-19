@@ -205,6 +205,39 @@ void announce_once(Player& player, Announced& announced, UpdateNews& news, Updat
   }
 }
 
+// The resume point: settings.toml ([playback] resume_position) allows it, and --no-resume sets it aside for
+// one playback. A start already chosen (an instant given, a next episode) stays.
+std::int64_t resume_point(Player& player, const PlayOptions& options,
+                          const std::filesystem::path& settings_path, std::int64_t start_us, bool forced) {
+  if (!options.resume || !player.engines.resume_position) return start_us;
+  player.resume_path = paths::resume(settings_path.parent_path());
+  if (start_us != 0 || forced) return start_us;
+  const auto at = resume_from(player.resume_path, options.file);
+  if (!at) return start_us;
+  player.resumed = true;
+  log_channel("app")->info("resuming at {}", format_position(*at));
+  return *at;
+}
+
+// Auto's own calibration (auto_calibration.h), offered once per launch, before the video that opens.
+struct AutoCalibration {
+  PlaceboScreen& screen;
+  PlayerUi& ui;
+  const PlayerPaths& paths;
+  const CalibrationHost& host;
+
+  // False if the window closed during the calibration.
+  bool offer(bool& offered, bool driven, const PlaySettings& chosen,
+             const std::filesystem::path& settings_path, core::Settings& engines,
+             const std::filesystem::path& engines_path) const {
+    if (offered || driven) return true;
+    offered = true;
+    return calibrate_when_due(screen, ui, paths, settings_path.parent_path(), chosen, host, engines,
+                              engines_path)
+        .has_value();
+  }
+};
+
 // A lost GPU (TDR, Xid, sleep) does not come back in this process; the player relaunches itself once, in
 // playback as on the home screen or when the engines open, and says so. A second loss within the minute of
 // the relaunch: the message and the home screen. The --relaunched argument says so even when relaunch.txt
@@ -421,7 +454,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     forced_paused = reopened_after->paused;
   }
   relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);
-  Announced announced;  // the update seen, the calibration of another card
+  Announced announced;               // the update seen, the calibration of another card
+  bool calibration_offered = false;  // Auto's own calibration: at most once per launch
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
   while (true) {
@@ -478,6 +512,12 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // The preset (Auto, Fast…) rebuilds the chain for this card, this screen and this video; Custom leaves
     // the settings as they are.
     const OpeningMachine opening = opening_machine(here, measured_tier, host.on_cuda, file_options, chosen);
+    // Auto without a measure of this machine that it follows measures first (auto_calibration.h); machine_now
+    // then reads the new calibration.toml.
+    const AutoCalibration auto_calibration{.screen = **screen, .ui = **ui, .paths = paths, .host = host};
+    if (!auto_calibration.offer(calibration_offered, scripted || opening.bench, chosen, settings_path,
+                                *engines, engines_path))
+      return {};  // the window closed
     const auto machine_now = [&] {
       return machine_of((*screen)->window(), opening.tier, opening.explored,
                         opening.bench ? std::nullopt : calibrated_chain(settings_path.parent_path(), host),
@@ -553,17 +593,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     bool start_paused = std::exchange(forced_paused, false);
     const bool forced = forced_start.has_value();
     forced_start.reset();
-    // settings.toml ([playback] resume_position) allows it, and --no-resume sets it aside for one playback.
-    if (file_options.resume && player.engines.resume_position) {
-      player.resume_path = paths::resume(settings_path.parent_path());
-      if (start_us == 0 && !forced) {
-        if (const auto at = resume_from(player.resume_path, file)) {
-          start_us = *at;
-          player.resumed = true;
-          log->info("resuming at {}", format_position(start_us));
-        }
-      }
-    }
+    start_us = resume_point(player, file_options, settings_path, start_us, forced);
     std::expected<void, Refusal> result;
     std::optional<std::filesystem::path> next_file;
     while (true) {

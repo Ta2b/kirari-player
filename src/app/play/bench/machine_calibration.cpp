@@ -35,18 +35,39 @@ const CandidateTrial* find(const std::vector<CandidateTrial>& tried, const Chain
   return it == tried.end() ? nullptr : &*it;
 }
 
-// The next step of a SPAN family, from the heaviest to the lightest, down to the first that holds; nothing if
-// it is finished (held: a step held).
-std::optional<int> next_height(const std::vector<CandidateTrial>& tried, ChainCandidate family,
-                               const std::vector<int>& heights, bool& held) {
-  held = false;
-  for (const int height : heights) {
-    family.height = height;
-    const CandidateTrial* trial = find(tried, family);
-    if (trial == nullptr) return height;
+// A SPAN family (alone or with RIFE) from the step at most equal to start_height (the lowest if 0): up as
+// long as it holds, down as long as it does not. The next step to play, or nothing once the family's highest
+// step that holds is known (top: that step, 0 if none holds).
+std::optional<int> climb(const std::vector<CandidateTrial>& tried, ChainCandidate family, int start_height,
+                         int& top) {
+  const std::vector<int> heavy_first = calibration_heights();
+  const std::vector<int> light_first(heavy_first.rbegin(), heavy_first.rend());
+  std::size_t start = 0;
+  for (std::size_t i = 0; i < light_first.size(); ++i)
+    if (light_first[i] <= start_height) start = i;
+  top = 0;
+  const auto at = [&](std::size_t i) {
+    family.height = light_first[i];
+    return find(tried, family);
+  };
+  const CandidateTrial* first = at(start);
+  if (first == nullptr) return light_first[start];
+  if (first->holds) {
+    top = light_first[start];
+    for (std::size_t i = start + 1; i < light_first.size(); ++i) {
+      const CandidateTrial* trial = at(i);
+      if (trial == nullptr) return light_first[i];
+      if (!trial->holds) break;
+      top = light_first[i];
+    }
+    return std::nullopt;
+  }
+  for (std::size_t i = start; i-- > 0;) {
+    const CandidateTrial* trial = at(i);
+    if (trial == nullptr) return light_first[i];
     if (trial->holds) {
-      held = true;
-      return std::nullopt;
+      top = light_first[i];
+      break;
     }
   }
   return std::nullopt;
@@ -78,6 +99,11 @@ bool needs_second_run(const CandidateTrial& trial) {
                                                  : trial.lost_percent > 50.0 * kMaxLossRate;
   const bool slow = trial.target_fps > 0.0 && trial.fps > 0.0 && trial.fps < 0.97 * trial.target_fps;
   return lossy || slow;
+}
+
+bool clearly_short(const BenchReading& reading, double target_fps) {
+  const double fps = credited_fps(reading);
+  return fps > 0.0 && target_fps > 0.0 && fps < kClearMissShare * target_fps;
 }
 
 // --- Verdict of a run ---
@@ -141,55 +167,24 @@ int calibration_start_height(Tier tier) {
 std::optional<ChainCandidate> next_candidate(const std::vector<CandidateTrial>& tried, int start_height,
                                              bool try_finer) {
   const std::vector<int> heavy_first = calibration_heights();
-  const std::vector<int> light_first(heavy_first.rbegin(), heavy_first.rend());
-  // 1. SPAN alone, from the estimated level's step: going up as long as it holds, up to the first that does
-  //    not hold; if it does not hold, going down to the first that holds.
-  std::size_t start = 0;
-  for (std::size_t i = 0; i < light_first.size(); ++i)
-    if (light_first[i] <= start_height) start = i;
+  // 1. The chain the user wants, SPAN + RIFE, from the estimated level's step.
+  int both_top = 0;
+  if (const auto height = climb(tried, ChainCandidate{.span = true, .rife = true}, start_height, both_top))
+    return ChainCandidate{.span = true, .rife = true, .height = *height};
+  if (both_top > 0) {
+    // 2. It holds at the highest step: the Quality models are tried there once.
+    const ChainCandidate finer{.span = true, .rife = true, .height = heavy_first.front(), .finer = true};
+    if (try_finer && both_top == heavy_first.front() && find(tried, finer) == nullptr) return finer;
+    return std::nullopt;
+  }
+  // 3. SPAN + RIFE holds nowhere: RIFE alone (SPAN off), the smoothness fallback; SPAN alone only if RIFE
+  //    alone does not hold either (best_candidate prefers RIFE alone).
+  const CandidateTrial* rife = find(tried, kRifeOnly);
+  if (rife == nullptr) return kRifeOnly;
+  if (rife->holds) return std::nullopt;
   int span_top = 0;
-  const auto span_alone = [&](int height) {
-    return find(tried, ChainCandidate{.span = true, .rife = false, .height = height});
-  };
-  const CandidateTrial* first = span_alone(light_first[start]);
-  if (first == nullptr) return ChainCandidate{.span = true, .rife = false, .height = light_first[start]};
-  if (first->holds) {
-    span_top = light_first[start];
-    for (std::size_t i = start + 1; i < light_first.size(); ++i) {
-      const CandidateTrial* trial = span_alone(light_first[i]);
-      if (trial == nullptr) return ChainCandidate{.span = true, .rife = false, .height = light_first[i]};
-      if (!trial->holds) break;
-      span_top = light_first[i];
-    }
-  } else {
-    for (std::size_t i = start; i-- > 0;) {
-      const CandidateTrial* trial = span_alone(light_first[i]);
-      if (trial == nullptr) return ChainCandidate{.span = true, .rife = false, .height = light_first[i]};
-      if (trial->holds) {
-        span_top = light_first[i];
-        break;
-      }
-    }
-  }
-  if (span_top > 0) {
-    // 2. SPAN + RIFE, from the highest step of SPAN alone downwards, down to the first that holds.
-    std::vector<int> below;
-    for (const int height : heavy_first)
-      if (height <= span_top) below.push_back(height);
-    bool held = false;
-    if (const auto height = next_height(tried, ChainCandidate{.span = true, .rife = true}, below, held))
-      return ChainCandidate{.span = true, .rife = true, .height = *height};
-    if (held) {
-      // 3. The chain holds at the highest step: the Quality models are tried there once.
-      const ChainCandidate finer{.span = true, .rife = true, .height = heavy_first.front(), .finer = true};
-      const CandidateTrial* top =
-          find(tried, ChainCandidate{.span = true, .rife = true, .height = heavy_first.front()});
-      if (try_finer && top != nullptr && top->holds && find(tried, finer) == nullptr) return finer;
-      return std::nullopt;
-    }
-  }
-  // SPAN + RIFE holds nowhere, or SPAN nowhere: RIFE alone (SPAN off), the smoothness fallback.
-  if (find(tried, kRifeOnly) == nullptr) return kRifeOnly;
+  if (const auto height = climb(tried, ChainCandidate{.span = true, .rife = false}, start_height, span_top))
+    return ChainCandidate{.span = true, .rife = false, .height = *height};
   return std::nullopt;
 }
 
@@ -224,10 +219,13 @@ std::optional<ChainCandidate> next_wished(const std::vector<CandidateTrial>& tri
     if (!wish.rife || find(tried, kRifeOnly) != nullptr) return std::nullopt;
     return kRifeOnly;
   }
-  const std::optional<ChainCandidate> chain = next_candidate(tried, start_height, try_finer);
-  // The SPAN-alone family comes before any chain with RIFE: the first that has one closes it.
-  if (!wish.rife && chain && chain->rife) return std::nullopt;
-  return chain;
+  if (!wish.rife) {
+    int top = 0;
+    const auto height = climb(tried, ChainCandidate{.span = true, .rife = false}, start_height, top);
+    if (!height) return std::nullopt;
+    return ChainCandidate{.span = true, .rife = false, .height = *height};
+  }
+  return next_candidate(tried, start_height, try_finer);
 }
 
 ChainCandidate best_wished(const std::vector<CandidateTrial>& tried, const CalibrationWish& wish) {
@@ -473,6 +471,18 @@ std::expected<void, Refusal> save_calibration(const std::filesystem::path& file,
 
 // --- Trials ---
 
+namespace {
+
+// Rerun both ways: a run that does not hold (the first of a size builds its engine cold and loses a few
+// frames at startup), and a run that barely holds (a lucky measurement); the second pass decides. A run far
+// short of its target is not rerun: the second pass would not change the verdict.
+bool replay_wanted(const CandidateTrial& trial, const std::expected<BenchReading, Refusal>& reading) {
+  if (!reading || !needs_second_run(trial)) return false;
+  return trial.holds || !clearly_short(*reading, trial.target_fps);
+}
+
+}  // namespace
+
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,
                                                                  const std::function<void(float)>& fraction,
@@ -480,8 +490,8 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
                                                                  const CalibrationWish& wish) {
   const auto log = log_channel("app");
   CalibrationTrials out;
-  // At most: the steps of both SPAN families, the Quality models, then RIFE alone.
-  const auto most = static_cast<float>(2 * calibration_heights().size() + 2);
+  // A usual search: the steps of SPAN + RIFE and the Quality models; the bar waits at 95 % beyond.
+  const auto most = static_cast<float>(calibration_heights().size() + 1);
   int index = 0;
   std::optional<ChainCandidate> retried;  // the chain already rerun once
   std::optional<ChainCandidate> rebuilt;  // the chain rerun with a build's delay
@@ -524,9 +534,7 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
       if (reading->interval_mean_us > 0) trial.fps = 1e6 / static_cast<double>(reading->interval_mean_us);
       if (reading->interval_p99_us > 0) trial.low_fps = 1e6 / static_cast<double>(reading->interval_p99_us);
     }
-    // Rerun both ways: a run that does not hold (the first of a size builds its engine cold and loses a few
-    // frames at startup), and a run that barely holds (a lucky measurement); the second pass decides.
-    if (reading && needs_second_run(trial) && retried != *chain) {
+    if (replay_wanted(trial, reading) && retried != *chain) {
       log->info("machine calibration: {} {} ({:.1f} % lost, {:.1f} fps for {:.0f}), replayed",
                 describe(*chain), trial.holds ? "barely holds" : "does not hold", trial.lost_percent,
                 trial.fps, trial.target_fps);

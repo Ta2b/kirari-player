@@ -20,6 +20,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_timer.h>
 
+#include "app/play/bench/auto_calibration.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
@@ -162,7 +163,8 @@ BenchPlan screen_bench_plan(PlaceboScreen& screen, const PlayerPaths& paths,
 // loading bar. Nothing if the window closes; a cancelled or failed calibration returns base as it is: the
 // Auto estimated at the first launch, the Custom chain of whoever runs the bench again.
 std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                                const std::filesystem::path& data_dir, PlaySettings base) {
+                                                const std::filesystem::path& data_dir, PlaySettings base,
+                                                const CalibrationWish& wish, bool automatic) {
   const auto log = log_channel("app");
   struct Shared {
     std::mutex mutex;
@@ -177,20 +179,23 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
   shared->changed_us = host_now_us();
   const int height = plan.display_height;
   const Tier tier = estimate_tier(gpu_facts(screen)).tier;
-  auto worker =
-      start_thread("calibration", ThreadReport([shared](const Refusal& refusal) {
-                     const std::scoped_lock lock(shared->mutex);
-                     if (!shared->result) shared->result = std::unexpected(refusal);
-                   }),
-                   [shared, plan, base, height, tier](const std::stop_token& stop, const ThreadReport&) {
-                     auto done = calibrate_machine(plan, base, height, tier, stop, [shared](float fraction) {
-                       const std::scoped_lock lock(shared->mutex);
-                       shared->fraction = fraction;
-                       shared->changed_us = host_now_us();
-                     });
-                     const std::scoped_lock lock(shared->mutex);
-                     shared->result = std::move(done);
-                   });
+  auto worker = start_thread(
+      "calibration", ThreadReport([shared](const Refusal& refusal) {
+        const std::scoped_lock lock(shared->mutex);
+        if (!shared->result) shared->result = std::unexpected(refusal);
+      }),
+      [shared, plan, base, height, tier, wish](const std::stop_token& stop, const ThreadReport&) {
+        auto done = calibrate_machine(
+            plan, base, height, tier, stop,
+            [shared](float fraction) {
+              const std::scoped_lock lock(shared->mutex);
+              shared->fraction = fraction;
+              shared->changed_us = host_now_us();
+            },
+            wish);
+        const std::scoped_lock lock(shared->mutex);
+        shared->result = std::move(done);
+      });
   if (!worker) {
     log->warn("machine calibration: {}", worker.error().detail);
     return base;
@@ -224,11 +229,15 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
       // The bar also moves forward during a long trial (a build), without reaching the next step.
       const double waited = static_cast<double>(host_now_us() - shared->changed_us) / 1e6;
       const std::string building = shared->progress.get().note;
-      view = PrepareView{.label = building.empty() ? i18n::ui_tr("Calibrating this machine")
-                                                   : i18n::ui_tr("Calibrating this machine") +
-                                                         i18n::Translated::data(" · " + building),
-                         .fraction = creeping_fraction(shared->fraction, waited),
-                         .watch_now = &watch_now};
+      view = PrepareView{
+          .label = building.empty()
+                       ? i18n::ui_tr("Calibrating this machine")
+                       : i18n::ui_tr("Calibrating this machine") + i18n::Translated::data(" · " + building),
+          .fraction = creeping_fraction(shared->fraction, waited),
+          .steps = automatic ? std::string(i18n::tr("Once, about two minutes: Auto then plays the finest "
+                                                    "settings this PC holds smoothly."))
+                             : std::string(),
+          .watch_now = &watch_now};
     }
     if (auto shown = screen.show(ShowRequest{.ui = ui.preparation(host_now_us(), view)}); !shown) {
       // GPU lost (TDR, sleep): no use calibrating any longer, the trials in progress are stopped and
@@ -262,6 +271,38 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
   log->info("machine calibration: {}", notice);
   ui.controls().defer(i18n::Translated::data(notice));
   return calibrated;
+}
+
+std::optional<bool> calibrate_when_due(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
+                                       const std::filesystem::path& data_dir, const PlaySettings& chosen,
+                                       const CalibrationHost& host, core::Settings& engines,
+                                       const std::filesystem::path& engines_path) {
+  const auto log = log_channel("app");
+  const auto measured = [&]() -> std::optional<MachineCalibration> {
+    auto loaded = load_calibration_at(data_dir, host.display_height);
+    if (!loaded) return std::nullopt;
+    return std::move(*loaded);
+  };
+  const std::optional<MachineCalibration> before = measured();
+  const std::int64_t today = today_days();
+  const CalibrationDue due = calibration_due(before, host,
+                                             {.auto_preset = chosen.preset == Preset::Auto,
+                                              .on_battery = on_battery(),
+                                              .today = today,
+                                              .postponed_on = engines.calibration_postponed});
+  if (due == CalibrationDue::None) return false;
+  constexpr std::array<std::string_view, 4> kWhy{"", "no calibration yet", "calibration not followed",
+                                                 "graphics driver changed"};
+  log->info("Auto: calibrating this machine before the video ({})", kWhy[static_cast<std::size_t>(due)]);
+  if (!calibrate_on_screen(screen, ui, paths, data_dir, chosen, wish_of(before), true)) return std::nullopt;
+  // Cancelled or failed: the measure is still missing or not followed; not offered again before a week.
+  const bool done =
+      calibration_due(measured(), host, {.auto_preset = true, .today = today}) == CalibrationDue::None;
+  engines.calibration_postponed = done ? 0 : today;
+  if (!done) log->info("Auto: calibration put off for {} days", kCalibrationPostponeDays);
+  if (auto written = core::save_settings(engines_path, engines); !written)
+    log->warn("{}", written.error().detail);
+  return true;
 }
 
 // --- Assistant choices, saving and integration ---
@@ -409,6 +450,11 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
       settings_after_bench(wizard, wizard_play_settings(wizard, std::move(chosen_play)), calibration, tier,
                            calibration && view.bench->flicker_dropped(), matrix_units(gpu_facts(s.screen)));
   if (calibration) log->info("machine calibration: {}", calibration_notice(*calibration));
+  // The bench cancelled or failed: Auto keeps the estimate and does not measure on its own before a week
+  // (auto_calibration.h).
+  if (bench_wanted(wizard) && !calibration && chosen_play.preset == Preset::Auto)
+    engines.calibration_postponed = today_days();
+  if (calibration) engines.calibration_postponed = 0;
   integrate(s.paths, wizard, engines);
   for (const std::string& line : wizard_summary(wizard)) log->info("wizard: {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);

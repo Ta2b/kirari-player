@@ -43,18 +43,18 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
   }
   ImGui::Spacing();
   note(
-      i18n::tr("Kirari already has settings for this card. Keep them, or say what you like and let it "
-               "measure your card, about two minutes."));
+      i18n::tr("Kirari measures what this card plays smoothly, about two minutes, and keeps the finest. "
+               "Say what you like first, or keep the recommended settings."));
   const float tall = ImGui::GetFrameHeight() * 1.4F;
   if (ImGui::Button(i18n::tr("Customize"), {0.0F, tall})) next(wizard);
   panel::tip(i18n::tr("Customize"),
-             i18n::tr("Three short screens of tastes, then Kirari measures what this card plays smoothly. "
-                      "Recommended: for a dedicated graphics card."));
+             i18n::tr("Three short screens of tastes, then Kirari measures what this card plays smoothly "
+                      "with them. Recommended: if you know what you like."));
   ImGui::SameLine();
   if (ImGui::Button(i18n::tr("Keep the recommended settings"), {0.0F, tall})) keep_recommended(wizard);
   panel::tip(i18n::tr("Keep the recommended settings"),
-             i18n::tr("The estimate for this card, without measuring: the player starts at once. Settings "
-                      "(p) can change everything later."));
+             i18n::tr("Every picture stage on, then the measure of this card: nothing to set. Recommended. "
+                      "Settings (p) can change everything later."));
 }
 
 // --- What you watch ---
@@ -161,8 +161,8 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
       skip(wizard);
     }
     panel::tip(i18n::tr("Cancel and keep the estimate"),
-               i18n::tr("Stops measuring: the settings estimated for this card are kept. Settings > Video "
-                        "> General can measure again later."));
+               i18n::tr("Stops measuring: the settings estimated for this card are kept, and Kirari "
+                        "measures again in a week. Settings > Video > General can measure sooner."));
     return;
   }
   const auto result = view.bench->result();

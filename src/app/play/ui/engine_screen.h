@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/backend_library.h"
 #include "app/play/live/chain.h"
 #include "app/play/player/options.h"
@@ -45,9 +46,20 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
 std::int32_t welcome_wait_ms(std::int64_t since_event_us, bool scripted);
 
 // The machine calibration on this window, a loading bar and "Cancel and watch": the calibrated settings, base
-// as it is if it fails or is cancelled, nothing if the window closes.
+// as it is if it fails or is cancelled, nothing if the window closes. wish: the stages it tries
+// (auto_calibration.h: wish_of keeps those of the previous calibration). automatic: started by Auto itself
+// (auto_calibration.h), the bar says why.
 std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                                const std::filesystem::path& data_dir, PlaySettings base);
+                                                const std::filesystem::path& data_dir, PlaySettings base,
+                                                const CalibrationWish& wish = {}, bool automatic = false);
+
+// Auto's own calibration before a video (auto_calibration.h): played on this window when it is due; a cancel
+// or a failure writes the day into settings.toml (engines, at engines_path), which puts the next one off for
+// a week. True if it ran, false if it was not due, nothing if the window closed.
+std::optional<bool> calibrate_when_due(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
+                                       const std::filesystem::path& data_dir, const PlaySettings& chosen,
+                                       const CalibrationHost& host, core::Settings& engines,
+                                       const std::filesystem::path& engines_path);
 
 // The backend libraries shipped with the player or from the build tree (present or not).
 std::vector<std::filesystem::path> backend_candidates(const PlayerPaths& paths);

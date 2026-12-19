@@ -33,7 +33,11 @@ or Steady (a whole number of refreshes between two frames); no effect with VRR. 
 50 fps with Highest rate against 30 with Steady (measured).
 
 The assistant's calibration plays the chain on the card, with the stabilization the user chose, and Auto follows what
-it holds (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. On the
+it holds (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. It tries
+SPAN + RIFE first, from the estimated level's step, and replays a close miss but not a clear one: a card the table
+estimates right is measured in one or two runs. When Auto has no calibration it follows (none yet, an older version,
+another card, display or engine, a new driver branch), it calibrates on its own before the first video of a launch,
+on mains power; "Cancel and watch" puts it off for a week (`auto_calibration.h`). On the
 RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass), with full-size stabilization and
 "Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds
 720p (148 fps), not 1080p (6 to 15 fps), because the unchecked box leaves SPAN with float sums: 26.6 ms per frame

@@ -70,10 +70,10 @@ constexpr std::array kWizardTexts{
     Entry{"Keep the recommended settings", "Garder les réglages recommandés"},
     Entry{"Kept", "Gardé"},
     Entry{"Removed", "Retiré"},
-    Entry{"Kirari already has settings for this card. Keep them, or say what you like and let it measure "
-          "your card, about two minutes.",
-          "Kirari a déjà des réglages pour cette carte. Gardez-les, ou dites ce que vous aimez et laissez-le "
-          "mesurer votre carte, environ deux minutes."},
+    Entry{"Kirari measures what this card plays smoothly, about two minutes, and keeps the finest. Say what "
+          "you like first, or keep the recommended settings.",
+          "Kirari mesure ce que cette carte joue de façon fluide, environ deux minutes, et garde le plus "
+          "fin. Dites d'abord ce que vous aimez, ou gardez les réglages recommandés."},
     Entry{"Kirari plays a short clip with what you ticked, from the finest settings down, and keeps the "
           "finest that stays smooth. The window may flicker.",
           "Kirari joue un court extrait avec ce que vous avez coché, des réglages les plus fins vers les "
@@ -93,21 +93,21 @@ constexpr std::array kWizardTexts{
     Entry{"Smoother motion: off, as you chose", "Mouvement plus fluide : désactivé, comme choisi"},
     Entry{"Steadies lines and colours that tremble from one frame to the next. Recommended: on.",
           "Stabilise les traits et les couleurs qui tremblent d'une image à l'autre. Recommandé : activé."},
-    Entry{"Stops measuring: the settings estimated for this card are kept. Settings > Video > General can "
-          "measure again later.",
-          "Arrête la mesure : les réglages estimés pour cette carte sont gardés. Paramètres > Vidéo > "
-          "Général peut mesurer à nouveau plus tard."},
+    Entry{"Stops measuring: the settings estimated for this card are kept, and Kirari measures again in a "
+          "week. Settings > Video > General can measure sooner.",
+          "Arrête la mesure : les réglages estimés pour cette carte sont gardés, et Kirari mesure à nouveau "
+          "dans une semaine. Paramètres > Vidéo > Général peut mesurer plus tôt."},
     Entry{"Tell me when a new version is out", "Me prévenir quand une nouvelle version sort"},
-    Entry{"The estimate for this card, without measuring: the player starts at once. Settings (p) can change "
-          "everything later.",
-          "L'estimation pour cette carte, sans mesurer : le lecteur démarre tout de suite. Les paramètres "
-          "(p) changent tout ensuite."},
+    Entry{"Every picture stage on, then the measure of this card: nothing to set. Recommended. Settings (p) "
+          "can change everything later.",
+          "Toutes les étapes de l'image activées, puis la mesure de cette carte : rien à régler. "
+          "Recommandé. Les paramètres (p) changent tout ensuite."},
     Entry{"The measurement did not finish: the estimate for this card is kept (see log).",
           "La mesure n'a pas abouti : l'estimation pour cette carte est gardée (voir le journal)."},
-    Entry{"Three short screens of tastes, then Kirari measures what this card plays smoothly. Recommended: "
-          "for a dedicated graphics card.",
-          "Trois courts écrans de goûts, puis Kirari mesure ce que cette carte joue de façon fluide. "
-          "Recommandé : pour une carte graphique dédiée."},
+    Entry{"Three short screens of tastes, then Kirari measures what this card plays smoothly with them. "
+          "Recommended: if you know what you like.",
+          "Trois courts écrans de goûts, puis Kirari mesure ce que cette carte joue de façon fluide avec "
+          "eux. Recommandé : si vous savez ce que vous aimez."},
     Entry{"Tick what you like: Kirari then measures your card and keeps what it plays smoothly.",
           "Cochez ce que vous aimez : Kirari mesure ensuite votre carte et garde ce qu'elle joue de façon "
           "fluide."},
@@ -118,6 +118,9 @@ constexpr std::array kWizardTexts{
     Entry{"skipping is off", "le bouton Passer est désactivé"},
     Entry{"updated by your system", "mis à jour par votre système"},
     Entry{"Calibrating this machine", "Calibration de la machine"},
+    Entry{"Once, about two minutes: Auto then plays the finest settings this PC holds smoothly.",
+          "Une seule fois, environ deux minutes : Auto joue ensuite les réglages les plus fins que ce PC "
+          "tient de façon fluide."},
     Entry{"New graphics card: calibrate this PC again (Video > General)",
           "Nouvelle carte graphique : refaites la calibration de ce PC (Vidéo > Général)"},
     Entry{"Machine calibration failed: settings unchanged (see log)",
