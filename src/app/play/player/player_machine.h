@@ -39,9 +39,9 @@ OpeningMachine opening_machine(const GpuFacts& here, const std::optional<BenchRe
                                PlayOptions& file_options, PlaySettings& chosen);
 // The machine as seen from the screen the window is on: at opening, and when it changes screen. explored: the
 // benchmark's exploration when it holds for this card; calibrated: the screen's calibration; matrices:
-// Machine::matrices; wish: the user's tastes Auto keeps (auto_calibration.h: stored_wish).
+// Machine::matrices.
 Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
-                   std::optional<CalibratedChain> calibrated, bool matrices, const CalibrationWish& wish);
+                   std::optional<CalibratedChain> calibrated, bool matrices);
 // The engine settings.toml asks for: CUDA when it is the preferred one and shipped with the player.
 bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths);
 // The relaunch after a GPU loss, except for a second one within the minute.

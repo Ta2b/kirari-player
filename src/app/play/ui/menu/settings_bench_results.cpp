@@ -57,7 +57,8 @@ void start_bench(const SettingsChoices& choices, const PlaySettings& base, Machi
   const auto tier = static_cast<Tier>(std::clamp(choices.estimated_tier, 0, kTierCount - 1));
   bench.pending = start_task<MachineCalibration>(
       "calibration",
-      [plan, base, height, tier, wish = CalibrationWish{.span = choices.wish_span, .rife = choices.wish_rife},
+      [plan, base, height, tier,
+       wish = CalibrationWish{.span = base.auto_sharper, .rife = base.auto_smoother},
        fraction = bench.fraction, stop = bench.stop]() -> std::expected<MachineCalibration, Refusal> {
         try {
           return calibrate_machine(

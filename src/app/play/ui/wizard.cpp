@@ -160,6 +160,10 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
   // The tier estimated for the card (gpu_tier.h), or the chain the bench calibrated: Auto takes it when the
   // video opens.
   settings.preset = Preset::Auto;
+  // The stages Auto plays and measures: those ticked, every one when the picture screen was skipped.
+  const CalibrationWish wish = calibration_wish(wizard);
+  settings.auto_sharper = wish.span;
+  settings.auto_smoother = wish.rife;
   if (!wizard.interface_language.empty()) settings.language = wizard.interface_language;
   if (!skipped(wizard, WizardStep::Watching)) {
     settings.own_language = wizard.own_language;
@@ -198,6 +202,8 @@ void resume_choices(Wizard& wizard, const PlaySettings& saved) {
   wizard.online_themes = saved.online_themes || saved.animethemes;
   wizard.autoplay_next = saved.autoplay_next;
   wizard.steadier = saved.temporal_fix != TemporalFix::Off;
+  wizard.sharper = saved.auto_sharper;
+  wizard.smoother = saved.auto_smoother;
   wizard.hdr = saved.grade;
   wizard.natural_lines = saved.natural_lines;
   wizard.accent = saved.accent;

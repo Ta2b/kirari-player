@@ -41,7 +41,7 @@ constexpr std::array kWizardTexts{
     Entry{"HDR colours", "Couleurs HDR"},
     Entry{"Played during every trial: the measures above include it.",
           "Joué pendant chaque essai : les mesures ci-dessus le comprennent."},
-    Entry{"The card does not keep up with it at any size.", "La carte ne le tient à aucune taille."},
+    Entry{"The card does not keep up with it alongside the rest.", "La carte ne le tient pas avec le reste."},
     Entry{"The card does not keep up with it on top of the rest.",
           "La carte ne le tient pas en plus du reste."},
     Entry{"{:.1f} frames per second for {:.0f}", "{:.1f} images par seconde pour {:.0f}"},
@@ -118,8 +118,8 @@ constexpr std::array kWizardTexts{
     Entry{"skipping is off", "le bouton Passer est désactivé"},
     Entry{"updated by your system", "mis à jour par votre système"},
     Entry{"Calibrating this machine", "Calibration de la machine"},
-    Entry{"Only once, for a few minutes: Auto then plays the finest settings this PC holds smoothly.",
-          "Une seule fois, pendant quelques minutes : Auto joue ensuite les réglages les plus fins que ce PC "
+    Entry{"For a few minutes: Auto then plays the finest settings this PC holds smoothly.",
+          "Pendant quelques minutes : Auto joue ensuite les réglages les plus fins que ce PC "
           "tient de façon fluide."},
     Entry{
         "On battery: the card is slowed down. Kirari measures it once the PC is plugged in, before a video.",

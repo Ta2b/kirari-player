@@ -104,10 +104,6 @@ struct SettingsChoices {
   // (bench.toml), for this card and this driver.
   std::optional<CalibratedChain> calibrated;
   CalibrationHost calibration_host;  // the machine the bench table compares its measurement with
-  // The stages the user wants in Auto (auto_calibration.h: stored_wish): Auto keeps them, the panel's
-  // calibration measures them.
-  bool wish_span = true;
-  bool wish_rife = true;
   int explored_work_height = 0;
   std::string explored_rife_model;
   std::string gpu_name;           // the card

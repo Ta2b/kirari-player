@@ -450,6 +450,29 @@ TEST_CASE("play.toml: the interface size is saved, automatic without the key", "
   std::filesystem::remove(path);
 }
 
+TEST_CASE("play.toml: the Auto tastes are saved, both ticked without the keys", "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-auto-tastes.toml";
+  std::filesystem::remove_all(path);
+  write_text(path, "[video]\npreset = \"auto\"\n");
+  auto old = load_settings(path);
+  REQUIRE(old);
+  CHECK(old->auto_sharper);
+  CHECK(old->auto_smoother);
+  // A file from before the tastes: the player migrates them from the calibrations only when both are absent.
+  CHECK_FALSE(names_key(path, "video", "auto_smoother"));
+  PlaySettings wanted = *old;
+  wanted.auto_smoother = false;
+  REQUIRE(save_settings(path, wanted));
+  CHECK(names_key(path, "video", "auto_smoother"));
+  CHECK_FALSE(names_key(path, "general", "auto_smoother"));
+  auto again = load_settings(path);
+  REQUIRE(again);
+  CHECK(again->auto_sharper);
+  CHECK_FALSE(again->auto_smoother);
+  CHECK_FALSE(names_key(kirari::test::scratch_root() / "kirari-play-missing.toml", "video", "auto_smoother"));
+  std::filesystem::remove(path);
+}
+
 TEST_CASE("play.toml: two launches, each only rewrites the keys it changed (P2.14)", "[app][settings]") {
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-two.toml";
   std::filesystem::remove(path);

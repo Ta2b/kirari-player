@@ -183,14 +183,11 @@ bool needs_second_run(const CandidateTrial& trial);
 // keeps its replay: it costs losses, hardly any throughput (one lost second in ten is 10 % of the rate).
 inline constexpr double kClearMissShare = 0.75;
 bool clearly_short(const BenchReading& reading, double target_fps);
-// Replays (a run that barely holds or misses closely, played again) are only spent among the first
-// kReplayRuns runs: a card where nothing holds would otherwise climb down two families at two runs per step.
-// Without replays the search plays each chain once, at most 11 of them, so at most 14 runs with their
-// replays; kMaxCalibrationRuns only guards against runs that all time out (each replayed once with a build's
-// delay), it does not cut a search short (machine_calibration_test.cpp). A bound in time rather than in runs
-// would cut a laptop's first engine build, which alone can last minutes.
-inline constexpr int kReplayRuns = 6;
-inline constexpr int kMaxCalibrationRuns = 20;
+// The search plays each chain at most twice (a replay), at most 11 chains: 22 runs, rebuilds after a timeout
+// not counted. kMaxCalibrationRuns only guards against a search that would loop; it never cuts one short
+// (machine_calibration_test.cpp). A bound in time would cut a laptop's first engine build, which alone can
+// last minutes.
+inline constexpr int kMaxCalibrationRuns = 24;
 // The bar after this many runs: linear over a usual search, then slower, never stalled before its end.
 float search_fraction(int runs);
 
@@ -206,6 +203,8 @@ std::filesystem::path calibration_file(const std::filesystem::path& data_dir, in
 // (read as is; calibration_use says whether it is from another display).
 std::expected<MachineCalibration, Refusal> load_calibration_at(const std::filesystem::path& data_dir,
                                                                int display_height, double display_hz = 0.0);
+// A display as its calibration file names it ("1080p-144hz"; "1080p" without a known refresh rate).
+std::string display_key(int display_height, double display_hz);
 // Every calibration of the data folder, the newest first; those that do not read are left out.
 std::vector<MachineCalibration> load_calibrations(const std::filesystem::path& data_dir);
 // The runs' throwaway folder (BenchPlan::work_dir): specific to this launch, under the user's data folder (a
@@ -266,5 +265,17 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
                                                              const std::stop_token& stop,
                                                              const std::function<void(float)>& fraction,
                                                              const CalibrationWish& wish = {});
+
+// calibrate_machine, then, when a wanted stage was removed while stability (TemporalFix) was running, a
+// second pass without it, retained if it keeps more of the wanted stages (stability goes first, then
+// smoothness, then sharpness). The retained calibration is written (plan.data) only at the end, never after a
+// stop request: a cancel during the second pass leaves the files as they were.
+struct SteadyCalibration {
+  std::expected<MachineCalibration, Refusal> result;
+  bool flicker_dropped = false;  // the second pass was retained: stability is to be written as off
+};
+SteadyCalibration calibrate_wished(const BenchPlan& plan, const PlaySettings& base, int display_height,
+                                   Tier tier, const std::stop_token& stop,
+                                   const std::function<void(float)>& fraction, const CalibrationWish& wish);
 
 }  // namespace kirari::app::play

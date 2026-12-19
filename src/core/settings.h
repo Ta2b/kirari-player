@@ -6,8 +6,7 @@
 //   first_run_step = 8
 //   open_with_registered = true
 //   calibration_postponed = 20441
-//   calibration_span = true
-//   calibration_rife = false
+//   calibration_postponed_display = "1080p-144hz"
 //   [engines]
 //   chosen = ["vulkan", "cuda"]
 //   installed = ["vulkan", "cuda"]
@@ -49,10 +48,7 @@ struct Settings {
   // The day (since 1970-01-01) the automatic calibration was cancelled or failed; 0: never
   // (app/play/bench/auto_calibration.h).
   std::int64_t calibration_postponed = 0;
-  // The stages the wizard's tastes keep, which Auto's own calibration measures again on another display or
-  // card: SPAN (a sharper picture) and RIFE (smoother motion). Unset: never chosen, every stage.
-  std::optional<bool> calibration_span;
-  std::optional<bool> calibration_rife;
+  std::string calibration_postponed_display;  // the display it was put off on ("1080p-144hz"); empty: all
   friend bool operator==(const Settings&, const Settings&) = default;
 };
 

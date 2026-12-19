@@ -45,6 +45,17 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   // The preset that carries the machine's level: the name Auto shows in parentheses.
   constexpr std::array<Preset, kTierCount> kByTier{Preset::Economy, Preset::Fast, Preset::Normal,
                                                    Preset::Quality, Preset::Ultra};
+  // The machine the player passes to apply_preset when a video opens (player.cpp).
+  const Machine machine{.tier = detected,
+                        .display_height = choices.display_height,
+                        .display_hz = choices.display_hz,
+                        .explored_work_height = choices.explored_work_height,
+                        .explored_rife_model = choices.explored_rife_model,
+                        .calibrated = choices.calibrated,
+                        .display_width = choices.display_width,
+                        .matrices = !choices.slow_networks};
+  const core::SourceInfo source{
+      .width = choices.source_width, .height = choices.source_height, .fps = choices.source_fps};
   const auto text = [&](Preset preset) {
     if (preset != Preset::Auto) return std::string(label(preset));
     if (choices.calibrated) return std::string(i18n::tr("Auto (calibrated)"));
@@ -58,20 +69,7 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
           preset != Preset::Custom) {
         PlaySettings next = d;
         next.preset = preset;
-        d = with_chain(next, apply_preset(next,
-                                          Machine{.tier = detected,
-                                                  .display_height = choices.display_height,
-                                                  .display_hz = choices.display_hz,
-                                                  .explored_work_height = choices.explored_work_height,
-                                                  .explored_rife_model = choices.explored_rife_model,
-                                                  .calibrated = choices.calibrated,
-                                                  .display_width = choices.display_width,
-                                                  .matrices = !choices.slow_networks,
-                                                  .wish_span = choices.wish_span,
-                                                  .wish_rife = choices.wish_rife},
-                                          core::SourceInfo{.width = choices.source_width,
-                                                           .height = choices.source_height,
-                                                           .fps = choices.source_fps}));
+        d = with_chain(next, apply_preset(next, machine, source));
       }
     }
     ImGui::EndCombo();
@@ -82,6 +80,23 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
                "level of this machine. Changing a setting by hand switches to Custom. Recommended: "
                "Auto."),
       panel::Apply::Reload);
+  if (d.preset != Preset::Auto) return;
+  // The stages Auto plays and measures, chosen in the assistant: a change rebuilds the chain, and Auto
+  // measures this machine again before the next video (auto_calibration.h).
+  const bool sharper = panel::check(
+      i18n::tr("Auto: sharper picture"), d.auto_sharper, kDefaults.auto_sharper,
+      {.title = i18n::tr("Auto: sharper picture"),
+       .body = i18n::tr("Auto upscales the picture (SPAN). Unticked, the video plays at its own size. Kirari "
+                        "measures this PC again before the next video. Recommended: on."),
+       .apply = panel::Apply::Reload});
+  const bool smoother = panel::check(
+      i18n::tr("Auto: smoother motion"), d.auto_smoother, kDefaults.auto_smoother,
+      {.title = i18n::tr("Auto: smoother motion"),
+       .body = i18n::tr("Auto adds frames up to the screen's refresh rate (RIFE). Unticked, the video keeps "
+                        "its own frame rate. Kirari measures this PC again before the next video. "
+                        "Recommended: on."),
+       .apply = panel::Apply::Reload});
+  if (sharper || smoother) d = with_chain(d, apply_preset(d, machine, source));
 }
 
 }  // namespace

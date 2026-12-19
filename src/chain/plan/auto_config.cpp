@@ -207,12 +207,12 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
 // The stages the user unticked stay off in Auto, before a calibration as after one (a calibration bounded by
 // the same tastes already leaves them off). Without SPAN the source plays at its own size, as calibration
 // measures it.
-void keep_wished(ChainSettings& out, const Machine& machine) {
-  if (!machine.wish_span) {
+void keep_wished(ChainSettings& out) {
+  if (!out.auto_sharper) {
     out.upscale = false;
     out.work_height = 0;
   }
-  if (!machine.wish_rife) {
+  if (!out.auto_smoother) {
     out.rife_auto = false;
     out.rife_factor = 0;
   }
@@ -323,7 +323,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   // (follow_calibration).
   if (settings.preset == Preset::Auto && machine.calibrated)
     follow_calibration(out, *machine.calibrated, source);
-  if (settings.preset == Preset::Auto) keep_wished(out, machine);
+  if (settings.preset == Preset::Auto) keep_wished(out);
   return out;
 }
 

@@ -28,7 +28,7 @@ MachineCalibration followed_here() {
 const CalibrationHost kHost{
     .gpu = "RTX 3070", .display_height = 1440, .on_cuda = true, .driver = driver(580, 95)};
 constexpr std::int64_t kToday = 20441;
-constexpr CalibrationFacts kAuto{.auto_preset = true, .today = kToday};
+const CalibrationFacts kAuto{.auto_preset = true, .today = kToday};
 
 }  // namespace
 
@@ -65,7 +65,8 @@ TEST_CASE("Auto's own calibration: Auto only, on mains, a week after a cancel", 
   postponed.postponed_on = kToday - kCalibrationPostponeDays;
   CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::Missing);
   // Neither SPAN nor RIFE wanted: nothing to measure, never an empty calibration every week.
-  CHECK(calibration_due(std::nullopt, kHost, {.auto_preset = true, .wished = false, .today = kToday}) ==
+  CHECK(calibration_due(std::nullopt, kHost,
+                        {.auto_preset = true, .wish = {.span = false, .rife = false}, .today = kToday}) ==
         CalibrationDue::None);
   // A postponement dated after today (a clock set back) does not hold.
   postponed.postponed_on = kToday + 30;
@@ -74,34 +75,53 @@ TEST_CASE("Auto's own calibration: Auto only, on mains, a week after a cancel", 
   CHECK(today_days() < kToday + 365 * 100);
 }
 
-TEST_CASE("Auto's own calibration keeps the wizard's tastes, on any display", "[auto_calibration]") {
-  const kirari::core::Settings unset;
-  CHECK(wish_of(unset, {}) == CalibrationWish{});
-  // Kept in settings.toml: they decide, whatever the calibrations tried (a new display has none).
-  kirari::core::Settings smooth_off;
-  keep_wish(smooth_off, {.span = true, .rife = false});
-  CHECK(smooth_off.calibration_span == true);
-  CHECK(smooth_off.calibration_rife == false);
-  CHECK(wish_of(smooth_off, {}) == CalibrationWish{.span = true, .rife = false});
-  CHECK(wish_of(smooth_off, {followed_here()}) == CalibrationWish{.span = true, .rife = false});
-  CHECK(stored_wish(smooth_off, "/nonexistent/kirari") == CalibrationWish{.span = true, .rife = false});
-  CHECK(stored_wish(unset, "/nonexistent/kirari") == CalibrationWish{});
-  // Written by an older version: the stages the newest calibration of any display tried.
-  CHECK(wish_of(unset, {followed_here()}) == CalibrationWish{});
+TEST_CASE("A postponement holds on its own display only", "[auto_calibration]") {
+  CalibrationFacts postponed = kAuto;
+  postponed.postponed_on = kToday - 1;
+  postponed.display = "1080p-60hz";
+  postponed.postponed_display = "1080p-60hz";
+  CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::None);
+  // Cancelled on the laptop panel, now on the 144 Hz monitor: this display was never put off.
+  postponed.display = "1440p-144hz";
+  CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::Missing);
+  // An older settings.toml did not name the display: the postponement holds everywhere.
+  postponed.postponed_display.clear();
+  CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::None);
+  CHECK(display_key(1080, 143.86) == "1080p-144hz");
+}
+
+TEST_CASE("Auto measures again when the tastes differ from the ones measured", "[auto_calibration]") {
+  CHECK(tried_stages(followed_here()) == CalibrationWish{});
+  CalibrationFacts smooth_off = kAuto;
+  smooth_off.wish = {.span = true, .rife = false};
+  CHECK(calibration_due(followed_here(), kHost, smooth_off) == CalibrationDue::Stale);
+  MachineCalibration sharp_only = followed_here();
+  sharp_only.chosen = {.span = true, .rife = false, .height = 720};
+  sharp_only.tried = {{.chain = {.span = true, .rife = false, .height = 720}, .holds = true},
+                      {.chain = {.span = true, .rife = false, .height = 1080}, .holds = false}};
+  CHECK(tried_stages(sharp_only) == CalibrationWish{.span = true, .rife = false});
+  CHECK(calibration_due(sharp_only, kHost, smooth_off) == CalibrationDue::None);
+  // Motion ticked again: the measure without RIFE no longer bounds Auto.
+  CHECK(calibration_due(sharp_only, kHost, kAuto) == CalibrationDue::Stale);
+}
+
+TEST_CASE("The tastes an older version kept only in its calibrations", "[auto_calibration]") {
+  CHECK(wish_of({}) == CalibrationWish{});
+  CHECK(wish_of({followed_here()}) == CalibrationWish{});
   MachineCalibration sharp_only = followed_here();
   sharp_only.tried = {{.chain = {.span = true, .rife = false, .height = 720}, .holds = true},
                       {.chain = {.span = true, .rife = false, .height = 1080}, .holds = false}};
-  CHECK(wish_of(unset, {sharp_only, followed_here()}) == CalibrationWish{.span = true, .rife = false});
+  CHECK(wish_of({sharp_only, followed_here()}) == CalibrationWish{.span = true, .rife = false});
   MachineCalibration smooth_only = followed_here();
   smooth_only.tried = {{.chain = {.span = false, .rife = true, .height = 0}, .holds = true}};
-  CHECK(wish_of(unset, {smooth_only}) == CalibrationWish{.span = false, .rife = true});
+  CHECK(wish_of({smooth_only}) == CalibrationWish{.span = false, .rife = true});
   // A search that wanted both always tries SPAN + RIFE first, even if only a lighter chain was kept.
   MachineCalibration both = followed_here();
   both.tried = {{.chain = {.span = true, .rife = true, .height = 360}, .holds = false},
                 {.chain = {.span = false, .rife = true, .height = 0}, .holds = false},
                 {.chain = {.span = true, .rife = false, .height = 360}, .holds = true}};
-  CHECK(wish_of(unset, {both}) == CalibrationWish{});
+  CHECK(wish_of({both}) == CalibrationWish{});
   MachineCalibration empty = followed_here();
   empty.tried.clear();
-  CHECK(wish_of(unset, {empty, sharp_only}) == CalibrationWish{.span = true, .rife = false});
+  CHECK(wish_of({empty, sharp_only}) == CalibrationWish{.span = true, .rife = false});
 }

@@ -576,23 +576,27 @@ TEST_CASE("the natural line: AnimeJaNai as trained instead of Sharp1, same size"
 
 TEST_CASE("Auto keeps a stage the user unticked off, measured or not", "[auto_config]") {
   // "Smoother motion" unticked, no calibration yet (cancelled, on battery): the estimate without RIFE.
-  const Machine no_rife{
-      .tier = Tier::Quality, .display_height = 1440, .display_hz = 144.0, .wish_rife = false};
-  const ChainSettings smooth_off = apply_preset(with(Preset::Auto), no_rife, k1080p24);
+  const Machine machine{.tier = Tier::Quality, .display_height = 1440, .display_hz = 144.0};
+  PlaySettings no_rife = with(Preset::Auto);
+  no_rife.auto_smoother = false;
+  const ChainSettings smooth_off = apply_preset(no_rife, machine, k1080p24);
   CHECK_FALSE(smooth_off.rife_auto);
   CHECK(smooth_off.rife_factor == 0);
   CHECK(smooth_off.upscale);
   // "Sharper picture" unticked: the source at its own size, RIFE kept.
-  const Machine no_span{
-      .tier = Tier::Quality, .display_height = 1440, .display_hz = 144.0, .wish_span = false};
-  const ChainSettings sharp_off = apply_preset(with(Preset::Auto), no_span, k1080p24);
+  PlaySettings no_span = with(Preset::Auto);
+  no_span.auto_sharper = false;
+  const ChainSettings sharp_off = apply_preset(no_span, machine, k1080p24);
   CHECK_FALSE(sharp_off.upscale);
   CHECK(sharp_off.work_height == 0);
   CHECK(sharp_off.rife_auto);
-  // Even under a calibration that measured both (an older one, or the menu's before the tastes were kept).
-  Machine calibrated = no_rife;
+  // Even under a calibration that measured both (an older one, before the tastes changed).
+  Machine calibrated = machine;
   calibrated.calibrated = CalibratedChain{.span = true, .rife = true, .height = 720};
-  CHECK_FALSE(apply_preset(with(Preset::Auto), calibrated, k1080p24).rife_auto);
-  // A named preset is the user's choice: their tastes do not cut it.
-  CHECK(apply_preset(with(Preset::Quality), no_rife, k1080p24).rife_auto);
+  CHECK_FALSE(apply_preset(no_rife, calibrated, k1080p24).rife_auto);
+  CHECK(apply_preset(with(Preset::Auto), calibrated, k1080p24).rife_auto);
+  // A named preset is the user's choice: the Auto tastes do not cut it.
+  PlaySettings quality = no_rife;
+  quality.preset = Preset::Quality;
+  CHECK(apply_preset(quality, machine, k1080p24).rife_auto);
 }

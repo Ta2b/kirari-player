@@ -117,12 +117,28 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
                          core::to_utf8(aside.filename()));
 }
 
+// A play.toml from before the Auto stages kept the assistant's tastes in its calibrations only: they become
+// auto_sharper and auto_smoother once, before Auto rebuilds a chain or measures again.
+void migrate_auto_stages(const std::filesystem::path& settings_path, PlaySettings& saved) {
+  if (names_key(settings_path, "video", "auto_smoother") || names_key(settings_path, "video", "auto_sharper"))
+    return;
+  const CalibrationWish older = wish_of(load_calibrations(settings_path.parent_path()));
+  if (older == CalibrationWish{}) return;
+  saved.auto_sharper = older.span;
+  saved.auto_smoother = older.rife;
+  log_channel("app")->info("play.toml: Auto stages taken from the calibration (SPAN {}, RIFE {})", older.span,
+                           older.rife);
+  if (auto written = save_settings(settings_path, saved); !written)
+    log_channel("app")->warn("{}", written.error().detail);
+}
+
 // play.toml, with the notice of the faulty values the default replaced added to the startup notes.
 std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path& path,
                                                      std::vector<std::string>& notes) {
   std::vector<std::string> ignored;
   auto loaded = load_settings(path, &ignored);
   if (std::string note = ignored_values_note(ignored); !note.empty()) notes.push_back(std::move(note));
+  if (loaded) migrate_auto_stages(path, *loaded);
   return loaded;
 }
 
@@ -229,9 +245,8 @@ struct AutoCalibration {
   const CalibrationHost& host;
 
   // False if the window closed during the calibration.
-  bool offer(bool& offered, bool driven, const PlaySettings& chosen,
-             const std::filesystem::path& settings_path, core::Settings& engines,
-             const std::filesystem::path& engines_path) const {
+  bool offer(bool& offered, bool driven, PlaySettings& chosen, const std::filesystem::path& settings_path,
+             core::Settings& engines, const std::filesystem::path& engines_path) const {
     if (offered || driven) return true;
     offered = true;
     return calibrate_when_due(screen, ui, paths, settings_path.parent_path(), chosen, host, engines,
@@ -509,24 +524,24 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     if (auto bench = load_bench(paths::bench(settings_path.parent_path()))) measured_tier = std::move(*bench);
     // The card and the engine of this opening: the measurement only holds for them.
     const GpuFacts here = gpu_facts(**screen);
-    const CalibrationHost host =
-        calibration_host(here, (*screen)->window(), library.get(), library_wanted, *engines, paths);
+    // Read again by machine_now: after a change of screen, its own calibration (height and refresh rate).
+    const auto host = [&] {
+      return calibration_host(here, (*screen)->window(), library.get(), library_wanted, *engines, paths);
+    };
+    const CalibrationHost hosted = host();  // at this opening
     // The preset (Auto, Fast…) rebuilds the chain for this card, this screen and this video; Custom leaves
     // the settings as they are.
-    const OpeningMachine opening = opening_machine(here, measured_tier, host.on_cuda, file_options, chosen);
+    const OpeningMachine opening = opening_machine(here, measured_tier, hosted.on_cuda, file_options, chosen);
     // Auto without a measure of this machine that it follows measures first (auto_calibration.h); machine_now
     // then reads the new calibration.toml.
-    const AutoCalibration auto_calibration{.screen = **screen, .ui = **ui, .paths = paths, .host = host};
+    const AutoCalibration auto_calibration{.screen = **screen, .ui = **ui, .paths = paths, .host = hosted};
     if (!auto_calibration.offer(calibration_offered, scripted || opening.bench, chosen, settings_path,
                                 *engines, engines_path))
       return {};  // the window closed
-    // The user's tastes: Auto keeps an unticked stage off, measured or not; a benchmark run plays its level.
-    const CalibrationWish wish =
-        opening.bench ? CalibrationWish{} : stored_wish(*engines, settings_path.parent_path());
     const auto machine_now = [&] {
       return machine_of((*screen)->window(), opening.tier, opening.explored,
-                        opening.bench ? std::nullopt : calibrated_chain(settings_path.parent_path(), host),
-                        opening.matrices, wish);
+                        opening.bench ? std::nullopt : calibrated_chain(settings_path.parent_path(), host()),
+                        opening.matrices);
     };
     chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
     PlaySettings settings = settings_for(chosen, file_options);
@@ -583,8 +598,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.manual_tracks = &manual_tracks;
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
-    announce_once(player, announced, update_news, saved->update_mode, here.name, host.display_height,
-                  host.display_hz);
+    announce_once(player, announced, update_news, saved->update_mode, here.name, hosted.display_height,
+                  hosted.display_hz);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);
     // Already translated by set_aside(): shown as is.
@@ -635,7 +650,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       // machine alone, then playback resumes with what it found.
       if ((*outcome)->calibrate) {
         auto calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
-                                              player.settings_path.parent_path(), settings, wish);
+                                              player.settings_path.parent_path(), settings);
         if (!calibrated) {
           player.quit = true;
           break;

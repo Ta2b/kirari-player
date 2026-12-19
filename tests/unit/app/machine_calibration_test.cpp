@@ -396,6 +396,12 @@ TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict
   CalibrationHost chose_vulkan = on_vulkan;
   chose_vulkan.asks_cuda = false;
   CHECK(calibration_use(fell_back, chose_vulkan) == CalibrationUse::OtherEngine);
+  // Measured really under CUDA, played under Vulkan: its bounds overflow Vulkan, even with CUDA asked.
+  MachineCalibration under_cuda = fell_back;
+  under_cuda.engine = "cuda";
+  under_cuda.version = kCudaCalibrationVersion;
+  CHECK(calibration_use(under_cuda, refused) == CalibrationUse::OtherEngine);
+  CHECK(calibration_use(under_cuda, on_cuda) == CalibrationUse::Followed);
   const auto read = parse_calibration(format_calibration(fell_back));
   REQUIRE(read);
   CHECK(read->requested_engine == "cuda");
@@ -547,10 +553,10 @@ TEST_CASE("the search lowers SPAN + RIFE to the step where RIFE really runs (A07
   CHECK(clearly_short(cold, 48.0));
 }
 
-TEST_CASE("the search spends its replays early, keeps SPAN alone, and its bar never stalls",
+TEST_CASE("the search replays every close miss, reaches SPAN alone, and its bar never stalls",
           "[machine_calibration]") {
-  // Nothing with RIFE holds and every miss is close; SPAN alone holds at 480p only. Replays are spent on the
-  // first runs, every chain is still played once, and SPAN alone at 480p is found.
+  // Nothing with RIFE holds and every miss is close; SPAN alone holds at 480p only. Every close miss is
+  // replayed (a cold start), each chain at most twice, and SPAN alone at 480p is found within the guard.
   std::map<ChainCandidate, int, bool (*)(const ChainCandidate&, const ChainCandidate&)> played(
       [](const ChainCandidate& a, const ChainCandidate& b) {
         return std::tie(a.span, a.rife, a.height, a.finer) < std::tie(b.span, b.rife, b.height, b.finer);
@@ -569,7 +575,17 @@ TEST_CASE("the search spends its replays early, keeps SPAN alone, and its bar ne
       run_calibration_trials(play, std::stop_token{}, [&](float f) { bar.push_back(f); }, 720);
   REQUIRE(trials);
   CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = false, .height = 480});
-  CHECK(runs == (3 * 2) + 5);  // 720, 540, 480 with RIFE replayed; 360 with RIFE, RIFE alone, SPAN 720 to 480
+  CHECK(runs == (4 * 2) + 2 + (2 * 2) + 1);  // SPAN + RIFE 720 to 360, RIFE alone, SPAN 720 and 540, 480
+  // A refusal of the first runs with RIFE (model missing, video memory full) is not the end: SPAN alone.
+  const TrialPlayer no_rife = [](const ChainCandidate& chain, int,
+                                 bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (chain.rife) return std::unexpected(kirari::Refusal{kirari::RefusalCode::DecodeFailed, "no RIFE"});
+    return reading_at(24.0);
+  };
+  const auto without_rife = run_calibration_trials(no_rife, std::stop_token{}, {}, 720);
+  REQUIRE(without_rife);
+  CHECK(best_candidate(without_rife->tried) == ChainCandidate{.span = true, .rife = false, .height = 1080});
+  CHECK(without_rife->gpu == "RTX 4070 Ti");
   CHECK(runs < kMaxCalibrationRuns);
   for (const auto& [chain, count] : played) CHECK(count <= 2);
   REQUIRE(bar.size() >= 2);

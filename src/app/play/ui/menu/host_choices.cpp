@@ -6,7 +6,6 @@
 #include <utility>
 
 #include "app/play/bench/auto_bench.h"
-#include "app/play/bench/auto_calibration.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player_machine.h"
@@ -37,9 +36,6 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
       .driver = machine.driver,
       .display_hz = display_refresh_hz(screen.window()),
       .asks_cuda = engines ? std::optional<bool>(cuda_asked(*engines, paths)) : std::nullopt};
-  const CalibrationWish wish = stored_wish(engines ? *engines : core::Settings{}, settings_dir);
-  choices.wish_span = wish.span;
-  choices.wish_rife = wish.rife;
   const bool on_cuda = choices.calibration_host.on_cuda;
   choices.machine_tier = static_cast<int>(effective_tier(machine, measured, on_cuda));
   choices.estimated_tier = static_cast<int>(estimate_tier(machine).tier);

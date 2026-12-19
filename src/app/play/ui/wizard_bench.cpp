@@ -17,18 +17,8 @@ struct WizardBench::BenchTarget {
   CalibrationWish wish;
 };
 
-namespace {
-
-// The wanted stages the retained chain keeps.
-int wished_kept(const ChainCandidate& chosen, const CalibrationWish& wish) {
-  return (wish.span && chosen.span ? 1 : 0) + (wish.rife && chosen.rife ? 1 : 0);
-}
-
-}  // namespace
-
-// The bench, on its thread. An exception becomes a ThreadFailed refusal, handed to the reporter
-// (core/thread.h). A wanted stage removed while stability was running: a second pass without it, kept if it
-// removes less (stability goes first, then smoothness, then sharpness).
+// The bench, on its thread (machine_calibration.h: calibrate_wished, its second pass without stability). An
+// exception becomes a ThreadFailed refusal, handed to the reporter (core/thread.h).
 void WizardBench::run_bench(Shared& shared, const BenchPlan& plan, const PlaySettings& base,
                             const BenchTarget& target, const std::stop_token& stop) {
   const auto progress = [&shared](float fraction) {
@@ -36,30 +26,10 @@ void WizardBench::run_bench(Shared& shared, const BenchPlan& plan, const PlaySet
     shared.fraction = fraction;
     shared.changed_us = host_now_us();
   };
-  auto done = calibrate_machine(plan, base, target.height, target.tier, stop, progress, target.wish);
-  const bool all_kept =
-      done && wished_kept(done->chosen, target.wish) == wished_kept(ChainCandidate{}, target.wish);
-  if (done && !all_kept && base.temporal_fix != TemporalFix::Off && !stop.stop_requested()) {
-    log_channel("app")->info("wizard, bench: a stage removed, second pass without stability");
-    PlaySettings steadier_off = base;
-    steadier_off.temporal_fix = TemporalFix::Off;
-    BenchPlan unsaved = plan;
-    unsaved.data.clear();  // calibration.toml is only rewritten if this pass is retained
-    auto again =
-        calibrate_machine(unsaved, steadier_off, target.height, target.tier, stop, progress, target.wish);
-    if (again && wished_kept(again->chosen, target.wish) > wished_kept(done->chosen, target.wish)) {
-      if (auto saved =
-              save_calibration(calibration_file(plan.data, again->display_height, again->display_hz), *again);
-          !saved)
-        log_channel("app")->warn("calibration.toml: {}", saved.error().detail);
-      const std::scoped_lock lock(shared.mutex);
-      shared.flicker_dropped = true;
-      shared.result = std::move(again);
-      return;
-    }
-  }
+  auto done = calibrate_wished(plan, base, target.height, target.tier, stop, progress, target.wish);
   const std::scoped_lock lock(shared.mutex);
-  shared.result = std::move(done);
+  shared.flicker_dropped = done.flicker_dropped;
+  shared.result = std::move(done.result);
 }
 
 WizardBench::WizardBench(BenchPlan plan, int display_height, Tier tier)
@@ -157,7 +127,7 @@ std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCali
                    .kept = chosen.span,
                    .detail = chosen.span
                                  ? i18n::tr_format("{}p working size · {}", chosen.height, measured(trial))
-                                 : i18n::tr("The card does not keep up with it at any size.")});
+                                 : i18n::tr("The card does not keep up with it alongside the rest.")});
   }
   if (wish.rife) {
     out.push_back({.name = i18n::tr("Smoother motion"),
@@ -189,8 +159,8 @@ PlaySettings settings_after_bench(PlaySettings chosen, const std::optional<Machi
     out.preset = Preset::Auto;
     return out;
   }
-  // Without a measure, the estimated Auto, which keeps an unticked stage off (settings.toml:
-  // calibration_span, calibration_rife) and measures on its own later (auto_calibration.h).
+  // Without a measure, the estimated Auto, which keeps an unticked stage off (play.toml:
+  // auto_sharper, auto_smoother) and measures on its own later (auto_calibration.h).
   return chosen;
 }
 
