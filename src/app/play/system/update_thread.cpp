@@ -5,6 +5,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <stop_token>
 #include <utility>
 
@@ -34,14 +35,35 @@ i18n::Translated update_notice(const UpdateState& state) {
 
 namespace {
 
-void download_once(const std::filesystem::path& update_file, const InstallPlace& install, bool prepare,
+void download_once(const std::filesystem::path& update_file, const InstallPlace& install, bool playing,
                    const std::stop_token& stop) {
-  const auto downloaded = download_update(update_file, install, {.prepare = prepare}, stop);
-  if (!downloaded && downloaded.error().code != RefusalCode::Cancelled)
+  const auto downloaded = download_update(update_file, install, {.playing = playing}, stop);
+  if (!downloaded && downloaded.error().code != RefusalCode::Cancelled &&
+      downloaded.error().code != RefusalCode::CacheBusy)
     log_channel("app")->warn("update: {}", downloaded.error().detail);  // i18n-ok: log
 }
 
 }  // namespace
+
+std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode mode) {
+  if (news.shown.load()) return std::nullopt;
+  const UpdateState state = load_update_state(news.file);
+  if (!state.notice.empty()) {
+    news.shown.store(true);
+    (void)change_update_state(news.file, [](UpdateState& s) { s.notice.clear(); });
+    return i18n::Translated::data(state.notice);
+  }
+  // The old "notify" reads as "Install automatically": said once, not changed behind the user's back.
+  if (mode == UpdateMode::Auto && news.installs.load() && !state.mode_announced) {
+    news.shown.store(true);
+    (void)change_update_state(news.file, [](UpdateState& s) { s.mode_announced = true; });
+    return i18n::ui_tr(
+        "Kirari now installs its updates when you close it (Settings > General > Application)");
+  }
+  if (!news.worth_telling(state, mode)) return std::nullopt;
+  news.shown.store(true);
+  return update_notice(state);
+}
 
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                 std::atomic<bool>& playing, UpdateNews& news) {
@@ -75,9 +97,9 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           const bool may_check = first || !playing.load();
           check_updates_if_due(update_file, mode, frequency, may_check, now, stop);
           if (mode == UpdateMode::Auto && install.kind != InstallKind::Elsewhere) {
-            // During a video, the download only, bounded in rate; the unpacking waits for the video's end
-            // (or, at the latest, the closing).
-            download_once(update_file, install, !playing.load(), stop);
+            // During a video, a download already begun goes on, bounded in rate; a new one and the
+            // unpacking wait for the video's end (or, at the latest, the closing).
+            download_once(update_file, install, playing.load(), stop);
             const auto unprepared = [&] {
               const UpdateState current = load_update_state(update_file);
               return !current.fetched_version.empty() && current.ready_version.empty();
@@ -86,7 +108,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
               std::unique_lock lock(mutex);
               wake.wait_for(lock, stop, std::chrono::seconds(30), [] { return false; });
             }
-            if (unprepared() && !stop.stop_requested()) download_once(update_file, install, true, stop);
+            if (unprepared() && !stop.stop_requested()) download_once(update_file, install, false, stop);
           }
           if (!news.shown.load() && news.worth_telling(load_update_state(update_file), mode))
             news.fresh.store(true);
@@ -100,6 +122,32 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
   return {};
 }
 
+std::jthread start_trial_watch(const PlayerPaths& paths, std::atomic<bool>& playing) {
+  const std::filesystem::path update_file = paths::update_state(paths.data);
+  const UpdateState state = load_update_state(update_file);
+  if (state.trial_version.empty() || state.trial_version != installed_version()) return {};
+  const std::filesystem::path executable = paths.executable;
+  auto started =
+      start_thread("update-trial", ThreadReport([](const Refusal& refused) {
+                     log_channel("app")->warn("update: {}", refused.detail);  // i18n-ok: log
+                   }),
+                   [=, &playing](const std::stop_token& stop, const ThreadReport&) {
+                     constexpr auto kSlice = std::chrono::seconds(5);
+                     std::mutex mutex;
+                     std::condition_variable_any wake;
+                     std::chrono::seconds played{0};
+                     while (!stop.stop_requested() && played < std::chrono::seconds(kTrialPlaySeconds)) {
+                       std::unique_lock lock(mutex);
+                       wake.wait_for(lock, stop, kSlice, [] { return false; });
+                       if (playing.load()) played += kSlice;
+                     }
+                     if (!stop.stop_requested())
+                       end_update_trial(update_file, find_install_place(executable));
+                   });
+  if (started) return std::move(*started);
+  return {};
+}
+
 void install_update_at_close(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                              bool closed_cleanly) {
   const std::filesystem::path state = paths::update_state(paths.data);
@@ -110,6 +158,12 @@ void install_update_at_close(const std::filesystem::path& settings_path, const P
   const auto installed = install_at_close(state, place);
   if (!installed)
     log_channel("app")->warn("update not installed: {}", installed.error().detail);  // i18n-ok: log
+}
+
+UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
+                                   std::atomic<bool>& playing, UpdateNews& news) {
+  return {.check = start_update_check(settings_path, paths, playing, news),
+          .trial = start_trial_watch(paths, playing)};
 }
 
 }  // namespace kirari::app::play

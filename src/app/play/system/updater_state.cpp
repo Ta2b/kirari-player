@@ -44,16 +44,21 @@ std::string format_update_state(const UpdateState& state) {
   root.insert("revoked_keys", std::move(revoked));
   root.insert("fetched_version", state.fetched_version);
   root.insert("fetched_path", state.fetched_path);
+  root.insert("fetched_section", state.fetched_section);
   root.insert("fetched_sha256", state.fetched_sha256);
   root.insert("ready_version", state.ready_version);
   root.insert("ready_path", state.ready_path);
   root.insert("ready_sha256", state.ready_sha256);
   root.insert("swapping_version", state.swapping_version);
   root.insert("trial_version", state.trial_version);
+  root.insert("trial_place", state.trial_place);
   root.insert("trial_previous", state.trial_previous);
   root.insert("refused_version", state.refused_version);
+  root.insert("notice", state.notice);
   root.insert("attempt_version", state.attempt_version);
   root.insert("trial_launches", std::int64_t{state.trial_launches});
+  root.insert("trial_failures", std::int64_t{state.trial_failures});
+  root.insert("mode_announced", state.mode_announced);
   root.insert("attempt_failures", std::int64_t{state.attempt_failures});
   root.insert("retry_after_unix", std::int64_t{state.retry_after_unix});
   std::ostringstream out;
@@ -77,17 +82,23 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view text) {
       if (auto hex = key.value<std::string>()) state.revoked_keys.push_back(std::move(*hex));
   state.fetched_version = root["fetched_version"].value_or(std::string());
   state.fetched_path = root["fetched_path"].value_or(std::string());
+  state.fetched_section = root["fetched_section"].value_or(std::string());
   state.fetched_sha256 = root["fetched_sha256"].value_or(std::string());
   state.ready_version = root["ready_version"].value_or(std::string());
   state.ready_path = root["ready_path"].value_or(std::string());
   state.ready_sha256 = root["ready_sha256"].value_or(std::string());
   state.swapping_version = root["swapping_version"].value_or(std::string());
   state.trial_version = root["trial_version"].value_or(std::string());
+  state.trial_place = root["trial_place"].value_or(std::string());
   state.trial_previous = root["trial_previous"].value_or(std::string());
   state.refused_version = root["refused_version"].value_or(std::string());
+  state.notice = root["notice"].value_or(std::string());
   state.attempt_version = root["attempt_version"].value_or(std::string());
   state.trial_launches = static_cast<int>(
       std::clamp(root["trial_launches"].value_or(std::int64_t{0}), std::int64_t{0}, std::int64_t{100}));
+  state.trial_failures = static_cast<int>(
+      std::clamp(root["trial_failures"].value_or(std::int64_t{0}), std::int64_t{0}, std::int64_t{100}));
+  state.mode_announced = root["mode_announced"].value_or(false);
   state.attempt_failures = static_cast<int>(
       std::clamp(root["attempt_failures"].value_or(std::int64_t{0}), std::int64_t{0}, std::int64_t{100}));
   state.retry_after_unix = root["retry_after_unix"].value_or(std::int64_t{0});
@@ -181,11 +192,12 @@ namespace {
 
 // The keys this version writes, and those of the versions that applied themselves: removed.
 bool own_or_obsolete_key(std::string_view key) {
-  static constexpr std::array<std::string_view, 20> kOwn{
+  static constexpr std::array<std::string_view, 25> kOwn{
       "last_check_unix",   "latest_version",  "notes_url",        "last_error",       "revoked_keys",
       "last_attempt_unix", "fetched_version", "fetched_path",     "fetched_sha256",   "ready_version",
       "ready_path",        "ready_sha256",    "swapping_version", "trial_version",    "trial_previous",
-      "refused_version",   "attempt_version", "trial_launches",   "attempt_failures", "retry_after_unix"};
+      "refused_version",   "attempt_version", "trial_launches",   "attempt_failures", "retry_after_unix",
+      "fetched_section",   "trial_place",     "trial_failures",   "notice",           "mode_announced"};
   return std::ranges::contains(kOwn, key) || key.starts_with("staged_") || key.starts_with("unconfirmed_") ||
          key == "previous_version";
 }

@@ -567,12 +567,13 @@ kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptio
                                            options.relaunched != kirari::app::play::RelaunchedFor::None);
 }
 
-// A version installed at the last closing that never closed cleanly since, or an installation cut in the
-// middle (update_trial.h): the previous version is back, and starts in this one's place.
-bool update_rolled_back(const std::filesystem::path& data, const std::filesystem::path& executable) {
-  return kirari::app::play::begin_update_trial(kirari::app::play::paths::update_state(data),
-                                               kirari::app::play::find_install_place(executable)) ==
-         kirari::app::play::TrialStep::RolledBack;
+// A version installed at the last closing that crashed twice since, or an installation cut in the middle
+// (update_trial.h): the previous version is back, and starts in this one's place. Also after waiting for
+// another process of the player that was installing: this one started from the old files.
+bool update_relaunch(const std::filesystem::path& data, const std::filesystem::path& executable) {
+  return kirari::app::play::begin_update_trial(
+             kirari::app::play::paths::update_state(data), kirari::app::play::find_install_place(executable),
+             kirari::app::play::previous_session_crashed()) == kirari::app::play::TrialStep::Relaunch;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
@@ -655,7 +656,7 @@ int run_player(int argc, char** argv) {
       open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path());
   start_diagnostics(settings_dir, log_file, options->relaunched, scripted_launch(*options, args));
   report_role_refusals();
-  if (instance && normal_launch && update_rolled_back(data, place.executable)) {
+  if (instance && normal_launch && update_relaunch(data, place.executable)) {
     instance.reset();
     return relaunch(place.executable, argc, argv, kirari::app::play::RelaunchedFor::Settings, log_file);
   }

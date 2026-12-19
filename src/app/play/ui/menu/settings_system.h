@@ -56,7 +56,8 @@ void language_section(PlaySettings& d);
 bool interface_language_combo(const char* label, std::string& code);
 // The accent colour, taken live (the menu and the assistant).
 void accent_combo(AccentColor& color);
-void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& note);
+// playing: a video is open behind the menu; a download then goes slowly, and the unpacking waits.
+void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& note);
 
 // The default player and "Open with" (General > Application). When the player already is the video player, a
 // word that says so. Nothing offers it at startup.

@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <optional>
 #include <thread>
 
 #include "app/play/i18n/i18n.h"
@@ -28,6 +29,9 @@ struct UpdateNews {
 
 // The notice: the version installed at closing, otherwise the version available.
 i18n::Translated update_notice(const UpdateState& state);
+// The notice of this launch, once: an update installed or undone (update.toml's notice), the first time
+// "Install automatically" applies, otherwise update_notice when worth telling.
+std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode mode);
 
 // At launch if it is due, then again every 30 minutes as long as the player stays open (the "at launch"
 // frequency does not check again); during playback (playing), it waits for the end of the video. In "Install
@@ -37,6 +41,18 @@ i18n::Translated update_notice(const UpdateState& state);
 // thread stops with the player.
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                 std::atomic<bool>& playing, UpdateNews& news);
+
+// A version in trial (update_trial.h) that plays kTrialPlaySeconds of video has proved itself: its old files
+// go. Nothing to watch otherwise.
+std::jthread start_trial_watch(const PlayerPaths& paths, std::atomic<bool>& playing);
+
+// The two threads of the updates, both stopped with the player.
+struct UpdateThreads {
+  std::jthread check;
+  std::jthread trial;
+};
+UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
+                                   std::atomic<bool>& playing, UpdateNews& news);
 
 // When the player closes, after the updates thread has stopped: a clean closing ends the trial of the version
 // in place (update_trial.h), then the prepared update is installed if the mode is still "Install

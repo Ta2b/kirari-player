@@ -50,10 +50,14 @@ constexpr std::array kSystemPages{
           "Kirari {} n'a pas démarré sur cet ordinateur : le lecteur attend la version suivante"},
     Entry{"Kirari {} does not start on this computer", "Kirari {} ne démarre pas sur cet ordinateur"},
     Entry{"the release changed during the download", "la version publiée a changé pendant le téléchargement"},
-    Entry{
-        "Kirari {} did not close properly after {} launches: the previous version is back until the next one",
-        "Kirari {} ne s'est pas fermé correctement après {} lancements : la version précédente revient "
-        "jusqu'à la suivante"},
+    Entry{"Kirari {} stopped unexpectedly {} times: the previous version is back until the next one",
+          "Kirari {} s'est arrêté brutalement {} fois : la version précédente revient jusqu'à la suivante"},
+    Entry{"Kirari {} is available: it downloads after the video",
+          "Kirari {} est disponible : il se télécharge après la vidéo"},
+    Entry{"Kirari {} is installed", "Kirari {} est installé"},
+    Entry{"Kirari now installs its updates when you close it (Settings > General > Application)",
+          "Kirari installe désormais ses mises à jour quand vous le fermez (Paramètres > Général > "
+          "Application)"},
     Entry{"the installation of Kirari {} was interrupted: the previous version is back",
           "l'installation de Kirari {} a été interrompue : la version précédente est revenue"},
     Entry{"cannot unpack the update", "impossible de décompresser la mise à jour"},

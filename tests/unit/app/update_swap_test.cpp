@@ -1,15 +1,19 @@
 #include "app/play/system/update_swap.h"
 
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
 #include "app/play/system/update_selftest.h"
 #include "app/play/system/update_trial.h"
+#include "core/utf8_path.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
@@ -108,22 +112,39 @@ TEST_CASE("update swap: the AppImage keeps its old image until settled", "[updat
   CHECK_FALSE(swap_kept(place));
 }
 
-TEST_CASE("update trial: two launches without a clean closing bring the old version back", "[update-swap]") {
+TEST_CASE("update trial: two crashes bring the old version back", "[update-swap]") {
   const kirari::test::ScratchDir dir("trial-rollback");
   two_versions(dir.path());
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
   REQUIRE(swap_files(dir / "new", dir / "old", false));
   const fs::path state = dir / "update.toml";
-  REQUIRE(save_update_state(
-      state, {.latest_version = "99.0.0", .trial_version = "99.0.0", .trial_previous = "98.0.0"}));
-  CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Go);  // first launch: crashes
-  CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Go);  // second: crashes too
-  CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::RolledBack);
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .trial_version = "99.0.0",
+                                    .trial_place = kirari::core::to_utf8(dir / "old"),
+                                    .trial_previous = "98.0.0"}));
+  // The first launch follows the old version's closing: what that session left says nothing of this one.
+  CHECK(begin_update_trial(state, place, true, "99.0.0") == TrialStep::Go);
+  CHECK(begin_update_trial(state, place, true, "99.0.0") == TrialStep::Go);        // first crash
+  CHECK(begin_update_trial(state, place, true, "99.0.0") == TrialStep::Relaunch);  // second
   CHECK(read(dir / "old" / "kirari") == "old player");
   const UpdateState after = load_update_state(state);
   CHECK(after.refused_version == "99.0.0");
   CHECK(after.trial_version.empty());
-  CHECK_FALSE(after.last_error.empty());
+  CHECK_FALSE(after.notice.empty());  // said at the next video
+}
+
+TEST_CASE("update trial: a closing that is not a crash does not count", "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-shutdown");
+  two_versions(dir.path());
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
+  REQUIRE(swap_files(dir / "new", dir / "old", false));
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(state, {.trial_version = "99.0.0", .trial_previous = "98.0.0"}));
+  // The system closed it, or playback stopped on an error the player reported: no session.open left.
+  for (int launch = 0; launch < 5; ++launch)
+    CHECK(begin_update_trial(state, place, false, "99.0.0") == TrialStep::Go);
+  CHECK(read(dir / "old" / "kirari") == "new player");
+  CHECK(load_update_state(state).trial_failures == 0);
 }
 
 TEST_CASE("update trial: a clean closing keeps the new version", "[update-swap]") {
@@ -133,12 +154,28 @@ TEST_CASE("update trial: a clean closing keeps the new version", "[update-swap]"
   REQUIRE(swap_files(dir / "new", dir / "old", false));
   const fs::path state = dir / "update.toml";
   REQUIRE(save_update_state(state, {.trial_version = "99.0.0", .trial_previous = "98.0.0"}));
-  CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Go);
+  CHECK(begin_update_trial(state, place, false, "99.0.0") == TrialStep::Go);
   end_update_trial(state, place, "99.0.0");
   CHECK_FALSE(swap_kept(place));
   CHECK(load_update_state(state).trial_version.empty());
-  CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Go);
+  CHECK(begin_update_trial(state, place, true, "99.0.0") == TrialStep::Go);
   CHECK(read(dir / "old" / "kirari") == "new player");
+}
+
+TEST_CASE("update trial: another copy sharing update.toml leaves the trial alone", "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-other-copy");
+  two_versions(dir.path());
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
+  REQUIRE(swap_files(dir / "new", dir / "old", false));
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(state, {.trial_version = "99.0.0",
+                                    .trial_place = kirari::core::to_utf8(dir / "old"),
+                                    .trial_previous = "98.0.0"}));
+  const InstallPlace image{.kind = InstallKind::AppImage, .target = dir / "kirari.AppImage"};
+  CHECK(begin_update_trial(state, image, false, "98.0.0") == TrialStep::Go);
+  end_update_trial(state, image, "99.0.0");
+  CHECK(swap_kept(place));
+  CHECK(load_update_state(state).trial_version == "99.0.0");
 }
 
 TEST_CASE("update trial: an installation cut at closing is undone at launch", "[update-swap]") {
@@ -149,11 +186,34 @@ TEST_CASE("update trial: an installation cut at closing is undone at launch", "[
   const fs::path state = dir / "update.toml";
   REQUIRE(save_update_state(state, {.swapping_version = "99.0.0"}));
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
-  CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::RolledBack);
+  CHECK(begin_update_trial(state, place, false, "98.0.0") == TrialStep::Relaunch);
   CHECK(read(dir / "old" / "kirari") == "old player");
   const UpdateState after = load_update_state(state);
   CHECK(after.swapping_version.empty());
   CHECK(after.refused_version.empty());  // a cut is not the version's fault
+}
+
+TEST_CASE("update trial: a launch during the installation waits for it, then starts again", "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-wait");
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(state, {.swapping_version = "99.0.0"}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
+  std::atomic<bool> held{false};
+  std::jthread installing([&] {
+    auto locked = lock_install(dir.path(), true);
+    REQUIRE(locked);
+    held.store(true);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    // The installation ends cleanly: the mark goes before the lock is let go.
+    REQUIRE(save_update_state(state, {.trial_version = "99.0.0"}));
+  });
+  while (!held.load()) std::this_thread::yield();
+  const auto from = std::chrono::steady_clock::now();
+  CHECK(begin_update_trial(state, place, false, "98.0.0") == TrialStep::Relaunch);
+  CHECK(std::chrono::steady_clock::now() - from >= std::chrono::milliseconds(200));
+  installing.join();
+  // The interrupted mark was not taken for a cut installation: the files of the other process stay.
+  CHECK(load_update_state(state).trial_version == "99.0.0");
 }
 
 TEST_CASE("update self-test: the swapped player must name its version", "[update-swap]") {
@@ -164,5 +224,10 @@ TEST_CASE("update self-test: the swapped player must name its version", "[update
   // A program that does not exist, or one that answers something else, does not pass.
   CHECK_FALSE(run_self_test("/nonexistent/kirari", "0.14.0"));
   CHECK_FALSE(run_self_test("/bin/true", "0.14.0"));
+#endif
+#ifdef KIRARI_PLAYER_EXE
+  // The real player answers for its own version, and only for it.
+  CHECK(run_self_test(KIRARI_PLAYER_EXE, installed_version()));
+  CHECK_FALSE(run_self_test(KIRARI_PLAYER_EXE, "99.0.0"));
 #endif
 }

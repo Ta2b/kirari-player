@@ -279,7 +279,7 @@ void update_version_notes(const UpdateState& state) {
 
 }  // namespace
 
-void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result) {
+void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& result) {
   const std::filesystem::path state_file = paths::update_state(place.app_data);
   if (result.pending && result.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     const std::expected<std::string, Refusal> done = result.pending->get();
@@ -308,11 +308,11 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     const bool install = d.update_mode == UpdateMode::Auto && self_updating;
     result.pending = start_task<std::string>(
         "settings",
-        [state_file, install, target = *result.install,
+        [state_file, install, playing, target = *result.install,
          stop = result.stop] -> std::expected<std::string, Refusal> {
           auto checked = check_updates_now(state_file, stop->get_token());
           if (!checked || !install) return checked;
-          return download_update(state_file, target, {.manual = true}, stop->get_token());
+          return download_update(state_file, target, {.playing = playing, .manual = true}, stop->get_token());
         });
     result.text.clear();
     result.refused = false;

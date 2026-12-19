@@ -20,6 +20,7 @@
 // one.
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -32,6 +33,7 @@
 #include "app/play/system/updater.h"
 #include "core/types.h"
 #include "core/update_manifest.h"
+#include "onnx/key_lock.h"
 
 namespace kirari::app::play {
 
@@ -68,8 +70,9 @@ bool package_url_allowed(std::string_view url, std::string_view repo);
 // The executable the closing swaps in: the .AppImage, or kirari[.exe] in the player's folder.
 std::filesystem::path installed_executable(const InstallPlace& place);
 
-// <data>/update-downloads: one folder per version, resumed from one launch to the next (<data>/updates was
-// the folder of the versions that applied themselves, data_dirs.h).
+// <local data>/update-downloads (data_dirs.h: %LOCALAPPDATA% under Windows, not the roaming profile): one
+// folder per version, resumed from one launch to the next (<data>/updates was the folder of the versions that
+// applied themselves).
 std::filesystem::path update_downloads(const std::filesystem::path& app_data);
 
 // A download into a file of max_bytes at most (curl, resumed: fetch_https_package), and the unpacking of an
@@ -115,8 +118,9 @@ std::expected<PreparedUpdate, Refusal> prepare_package(const std::filesystem::pa
 
 // How download_update may go about it.
 struct DownloadWhen {
-  bool prepare = true;  // false during playback: the download only, the unpacking waits
-  bool manual = false;  // "Check now": no rate bound, and no wait after a failure
+  // A video plays: a download already begun goes on, bounded in rate; a new one and the unpacking wait.
+  bool playing = false;
+  bool manual = false;  // "Check now": a download may begin during a video, no wait after a failure
 };
 
 // "Install automatically": when update.toml announces a newer version and this copy updates itself, the
@@ -132,6 +136,12 @@ std::expected<std::string, Refusal> download_update(const std::filesystem::path&
                                                     const std::stop_token& stop,
                                                     const UpdateFetch& fetch_manifest,
                                                     const PackageFetch& fetch_package, const Unpack& unpack);
+
+// Between the player's processes (the one closing and installing, one started again meanwhile): the
+// installation, the preparation, the cleaning and a launch's trial hold <data>/update-install.lock. wait:
+// up to kInstallLockWait, otherwise CacheBusy at once.
+inline constexpr std::chrono::minutes kInstallLockWait{3};
+std::expected<onnx::KeyLock, Refusal> lock_install(const std::filesystem::path& app_data, bool wait);
 
 // The wait after the n-th failure for one version: one hour, then four, then a day.
 std::int64_t retry_delay_seconds(int failures);

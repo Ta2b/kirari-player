@@ -63,28 +63,71 @@ Filename: "{app}\kirari.exe"; Parameters: "--unregister"; Flags: runhidden waitu
 
 [Code]
 // The player updates its folder itself from the zip (src/app/play/system/update_install.h): a file a later
-// version added is not in this setup's list. The package's own list, kirari-files.txt, names them; only those
-// go, with what an update keeps aside, before the setup's own files.
+// version added is not in this setup's list, nor are the old files an update keeps aside (update_swap.h). The
+// package's own list, kirari-files.txt, and the update's journal name them. Read before the uninstaller
+// removes them (usUninstall), deleted after [UninstallRun] has run kirari.exe --unregister (usPostUninstall);
+// nothing outside these lists goes, then the folders left empty.
+var
+  PackageFiles: TArrayOfString;
+  KeptFiles: TArrayOfString;
+
+function SafeRelative(Name: String): String;
+begin
+  Result := Trim(Name);
+  StringChangeEx(Result, '/', '\', True);
+  if (Pos('..', Result) > 0) or (Pos(':', Result) > 0) or (Copy(Result, 1, 1) = '\') then
+    Result := '';
+end;
+
+procedure ReadUpdatedFiles();
+begin
+  if not LoadStringsFromFile(ExpandConstant('{app}\kirari-files.txt'), PackageFiles) then
+    SetArrayLength(PackageFiles, 0);
+  if not LoadStringsFromFile(ExpandConstant('{app}\.kirari-update-journal'), KeptFiles) then
+    SetArrayLength(KeptFiles, 0);
+end;
+
+procedure RemoveEmptyFolders(Name: String);
+var
+  Folder: String;
+begin
+  Folder := ExtractFileDir(Name);
+  while Folder <> '' do
+  begin
+    RemoveDir(ExpandConstant('{app}\') + Folder);
+    Folder := ExtractFileDir(Folder);
+  end;
+end;
+
 procedure RemoveUpdatedFiles();
 var
-  Files: TArrayOfString;
   I: Integer;
   Name: String;
 begin
-  if not LoadStringsFromFile(ExpandConstant('{app}\kirari-files.txt'), Files) then
-    exit;
-  for I := 0 to GetArrayLength(Files) - 1 do
+  for I := 0 to GetArrayLength(PackageFiles) - 1 do
   begin
-    Name := Trim(Files[I]);
-    StringChangeEx(Name, '/', '\', True);
-    if (Name = '') or (Pos('..', Name) > 0) or (Pos(':', Name) > 0) or (Copy(Name, 1, 1) = '\') then
+    Name := SafeRelative(PackageFiles[I]);
+    if Name = '' then
       continue;
     DeleteFile(ExpandConstant('{app}\') + Name);
     DeleteFile(ExpandConstant('{app}\') + Name + '.kirari-old');
     DeleteFile(ExpandConstant('{app}\') + Name + '.kirari-bad');
+    RemoveEmptyFolders(Name);
+  end;
+  // "R <path>": an old file kept as <path>.kirari-old, also when the new list no longer has <path>.
+  for I := 0 to GetArrayLength(KeptFiles) - 1 do
+  begin
+    if Copy(KeptFiles[I], 1, 2) <> 'R ' then
+      continue;
+    Name := SafeRelative(Copy(KeptFiles[I], 3, Length(KeptFiles[I])));
+    if Name = '' then
+      continue;
+    DeleteFile(ExpandConstant('{app}\') + Name + '.kirari-old');
+    RemoveEmptyFolders(Name);
   end;
   DeleteFile(ExpandConstant('{app}\.kirari-update-journal'));
   DelTree(ExpandConstant('{app}\.kirari-update'), True, True, True);
+  RemoveDir(ExpandConstant('{app}'));
 end;
 
 // The player's data is not in {app}: settings and logs (%APPDATA%\kirari), kernel verdicts, derived models
@@ -95,6 +138,8 @@ var
   Roaming, Local: String;
 begin
   if CurUninstallStep = usUninstall then
+    ReadUpdatedFiles();
+  if CurUninstallStep = usPostUninstall then
     RemoveUpdatedFiles();
   if (CurUninstallStep <> usPostUninstall) or UninstallSilent then
     exit;

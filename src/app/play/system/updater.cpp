@@ -108,7 +108,7 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
     args.emplace_back("-");
     if (kind == FetchKind::PackageBackground) {
       args.emplace_back("--limit-rate");
-      args.emplace_back("8M");
+      args.emplace_back("2M");
     }
   }
   // The file is written by its name alone, in curl's working folder: under Windows, a user folder outside the

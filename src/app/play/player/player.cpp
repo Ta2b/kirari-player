@@ -190,11 +190,7 @@ struct Announced {
 void announce_once(Player& player, Announced& announced, UpdateNews& news, UpdateMode mode,
                    const std::string& gpu, int display_height) {
   player.update_news = &news;
-  const UpdateState update = load_update_state(news.file);
-  if (!news.shown.load() && news.worth_telling(update, mode)) {
-    news.shown.store(true);
-    player.notice = update_notice(update);
-  }
+  if (auto notice = take_update_notice(news, mode)) player.notice = std::move(*notice);
   // This screen's calibration, otherwise the old calibration.toml.
   const auto calibration = load_calibration_at(player.settings_path.parent_path(), display_height);
   if (!announced.calibration && calibration && !calibration->gpu.empty() && calibration->gpu != gpu) {
@@ -314,7 +310,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   }
   std::atomic<bool> playing{false};  // the update check waits for the end of the video
   UpdateNews update_news{.file = paths::update_state(paths.data)};  // before the thread that sets it
-  std::jthread update_check;
+  UpdateThreads update_threads;
   const std::filesystem::path settings_path = paths::play_settings(paths::settings_dir(paths));
   std::vector<std::string> startup_notes;  // files set aside, said on the home screen
   auto saved = load_with_notes(settings_path, startup_notes);
@@ -385,7 +381,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   }
   // After the wizard, which chooses the update mode.
   const bool automatic_updates = !options.bench_out && !options.data_dir;
-  if (automatic_updates) update_check = start_update_check(settings_path, paths, playing, update_news);
+  if (automatic_updates) update_threads = start_update_threads(settings_path, paths, playing, update_news);
 
   // --- Videos, one by one ---
   // Launched without a file, the home screen chooses the video, and it comes back at the end of each one. A
