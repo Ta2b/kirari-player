@@ -58,6 +58,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
+#include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/visible_error.h"
 #include "core/log.h"
@@ -294,6 +295,15 @@ void before_play(const std::filesystem::path& engines, const std::filesystem::pa
   stuck_relaunch_args() =
       StuckRelaunch{.executable = executable, .argc = argc, .argv = argv, .log_file = log_file};
   kirari::app::play::set_stuck_relaunch(&relaunch_when_stuck);
+}
+
+// The update prepared in the background, once the player's threads have stopped (update_install.h); a
+// relaunch then starts the new version. Not for a benchmark run or another data folder.
+void install_update(bool normal_launch, const std::filesystem::path& settings_dir,
+                    const kirari::app::play::PlayerPaths& paths, bool played, bool relaunching) {
+  if (!normal_launch) return;
+  kirari::app::play::install_update_at_close(kirari::app::play::paths::play_settings(settings_dir), paths,
+                                             played && relaunching);
 }
 
 // "kirari compare <file> --a=… --b=…": two chains side by side (auto_bench_run.h).
@@ -700,6 +710,7 @@ int run_player(int argc, char** argv) {
   const auto played = play_then_settle(*options, paths);
   instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
   SDL_Quit();
+  install_update(normal_launch, settings_dir, paths, played.has_value(), engines_updated);
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);
   if (played) return 0;
   // The window closed during a wait (engine, probe) is an intended exit: neither an error nor code 1.

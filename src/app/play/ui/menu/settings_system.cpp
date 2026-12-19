@@ -18,6 +18,7 @@
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/paths.h"
+#include "app/play/system/update_install.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -190,60 +191,71 @@ const UpdateState& page_state(UpdateNote& note, const std::filesystem::path& fil
   return *note.state;
 }
 
-}  // namespace
-
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result) {
-  const std::filesystem::path state_file = paths::update_state(place.app_data);
-  if (result.pending && result.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    const std::expected<std::string, Refusal> done = result.pending->get();
-    if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
-    result.pending.reset();
-    result.text = done ? *done : visible_error(done.error());
-    result.refused = !done;
-    result.state.reset();  // the check has just rewritten update.toml
-  }
-  const UpdateState& state = page_state(result, state_file);
-
-  // A simple notification (updater.h): a version exists, and where to get it; nothing is installed.
+// The mode, then the frequency of the checks; the frequency means nothing in "Never".
+void update_choices(PlaySettings& d) {
   section(i18n::tr("Updates"));
-  // A single list, as in Dolphin: "Never" or the frequency of notifications.
-  struct Choice {
+  struct ModeChoice {
     UpdateMode mode;
+    const char* label;
+  };
+  constexpr std::array<ModeChoice, 3> kModes{{
+      {UpdateMode::Auto, "Install automatically"},
+      {UpdateMode::Notify, "Notify me only"},
+      {UpdateMode::Never, "Never"},
+  }};
+  const auto mode = std::ranges::find(kModes, d.update_mode, &ModeChoice::mode);
+  if (panel::combo(i18n::tr("Updates"),
+                   i18n::tr(mode != kModes.end() ? mode->label : "Install automatically"))) {
+    for (const ModeChoice& choice : kModes)
+      if (panel::option(i18n::tr(choice.label), choice.mode == d.update_mode)) d.update_mode = choice.mode;
+    ImGui::EndCombo();
+  }
+  const std::array<panel::ChoiceLine, 3> mode_lines{{
+      {.name = i18n::tr("Install automatically"),
+       .text = i18n::tr("The new version downloads in the background and installs when you close the player; "
+                        "the next launch is the new version.")},
+      {.name = i18n::tr("Notify me only"),
+       .text = i18n::tr("A notification when a new version is out; you install it yourself.")},
+      {.name = i18n::tr("Never"), .text = i18n::tr("No update notifications.")},
+  }};
+  panel::tip(i18n::tr("Updates"),
+             i18n::tr("Kirari checks for a new version, signed, and checks the downloaded file against that "
+                      "signature before installing it. Recommended: Install automatically."),
+             panel::Apply::Live, {}, mode_lines);
+  struct FrequencyChoice {
     UpdateFrequency frequency;
     const char* label;
   };
-  constexpr std::array<Choice, 4> kChoices{{
-      {UpdateMode::Never, UpdateFrequency::Daily, "Never"},
-      {UpdateMode::Notify, UpdateFrequency::Launch, "At every launch"},
-      {UpdateMode::Notify, UpdateFrequency::Daily, "Daily"},
-      {UpdateMode::Notify, UpdateFrequency::Weekly, "Weekly"},
+  constexpr std::array<FrequencyChoice, 3> kFrequencies{{
+      {UpdateFrequency::Launch, "At every launch"},
+      {UpdateFrequency::Daily, "Daily"},
+      {UpdateFrequency::Weekly, "Weekly"},
   }};
-  const auto is_current = [&d](const Choice& c) {
-    return c.mode == d.update_mode && (c.mode == UpdateMode::Never || c.frequency == d.update_frequency);
-  };
-  const auto current = std::ranges::find_if(kChoices, is_current);
-  if (panel::combo(i18n::tr("Notify me"), i18n::tr(current != kChoices.end() ? current->label : "Daily"))) {
-    for (const Choice& choice : kChoices) {
-      if (!panel::option(i18n::tr(choice.label), is_current(choice))) continue;
-      d.update_mode = choice.mode;
-      if (choice.mode == UpdateMode::Notify) d.update_frequency = choice.frequency;
-    }
+  const auto frequency = std::ranges::find(kFrequencies, d.update_frequency, &FrequencyChoice::frequency);
+  ImGui::BeginDisabled(d.update_mode == UpdateMode::Never);
+  if (panel::combo(i18n::tr("Check for updates"),
+                   i18n::tr(frequency != kFrequencies.end() ? frequency->label : "Daily"))) {
+    for (const FrequencyChoice& choice : kFrequencies)
+      if (panel::option(i18n::tr(choice.label), choice.frequency == d.update_frequency))
+        d.update_frequency = choice.frequency;
     ImGui::EndCombo();
   }
-  const std::array<panel::ChoiceLine, 2> lines{{
-      {.name = i18n::tr("Never"), .text = i18n::tr("No update notifications.")},
-      {.name = i18n::tr("At every launch, Daily, Weekly"),
-       .text = i18n::tr("A notification when a new version is out; you install it yourself.")},
-  }};
-  panel::tip(i18n::tr("Notify me"),
-             i18n::tr("Checks for a new version of Kirari, signed, and tells you; nothing is installed. "
-                      "Recommended: Daily."),
-             panel::Apply::Live, {}, lines);
+  ImGui::EndDisabled();
+  panel::tip(i18n::tr("Check for updates"),
+             i18n::tr("How often Kirari asks for a new version. During a video, it waits for the end. "
+                      "Recommended: Daily."));
+}
+
+// The installed version, the one available or ready, the last check.
+void update_version_notes(const UpdateState& state) {
   if (update_public_keys({}).empty())
     note(i18n::tr("This package has no signing key: updates cannot be verified."));
   note(i18n::tr_format("Installed version: {}", installed_version()));
-  if (!state.latest_version.empty()) note(i18n::tr_format("Available: {}", state.latest_version));
+  if (!state.ready_version.empty())
+    note(i18n::tr_format("Kirari {} is downloaded: it installs when you close the player",
+                         state.ready_version));
+  else if (!state.latest_version.empty())
+    note(i18n::tr_format("Available: {}", state.latest_version));
   if (state.last_check_unix > 0) {
     const std::time_t at = static_cast<std::time_t>(state.last_check_unix);
     std::tm local{};
@@ -256,14 +268,45 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     std::strftime(text.data(), text.size(), "%Y-%m-%d %H:%M", &local);
     note(i18n::tr_format("Last check: {}", text.data()));
   }
+}
+
+}  // namespace
+
+void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result) {
+  const std::filesystem::path state_file = paths::update_state(place.app_data);
+  if (result.pending && result.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    const std::expected<std::string, Refusal> done = result.pending->get();
+    if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
+    result.pending.reset();
+    result.text = done ? *done : visible_error(done.error());
+    result.refused = !done;
+    result.state.reset();  // the check has just rewritten update.toml
+  }
+  const UpdateState& state = page_state(result, state_file);
+
+  // updater.h finds the version, update_install.h installs it when the player closes.
+  if (!result.install) result.install = find_install_place(place.executable);
+  const bool self_updating = result.install->kind != InstallKind::Elsewhere;
+  update_choices(d);
+  if (d.update_mode == UpdateMode::Auto && !self_updating)
+    note(i18n::tr(
+        "This copy of Kirari is installed by your system or kept elsewhere: the player only announces "
+        "new versions."));
+  update_version_notes(state);
 
   const bool busy = result.pending != nullptr;
   ImGui::BeginDisabled(busy);
   if (ImGui::Button(i18n::tr("Check now"))) {
-    result.pending = start_task<std::string>(
-        "settings", [state_file, stop = result.stop] -> std::expected<std::string, Refusal> {
-          return check_updates_now(state_file, stop->get_token());
-        });
+    // In Install automatically, the check goes on with the download: the page says when it is ready.
+    const bool install = d.update_mode == UpdateMode::Auto && self_updating;
+    result.pending = start_task<std::string>("settings",
+                                             [state_file, install, target = *result.install,
+                                              stop = result.stop] -> std::expected<std::string, Refusal> {
+                                               auto checked =
+                                                   check_updates_now(state_file, stop->get_token());
+                                               if (!checked || !install) return checked;
+                                               return download_update(state_file, target, stop->get_token());
+                                             });
     result.text.clear();
     result.refused = false;
   }
@@ -287,7 +330,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     note(result.text);
   }
   if (!state.last_error.empty() && result.text.empty())
-    note(i18n::tr_format("The last check failed: {}", i18n::tr_view(state.last_error)));
+    note(i18n::tr_format("The last update attempt failed: {}", i18n::tr_view(state.last_error)));
 }
 
 // --- Report a problem ---

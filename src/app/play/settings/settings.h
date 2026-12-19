@@ -122,9 +122,9 @@ struct PlaySettings : ChainSettings {
   // works on the clean image; the screen puts it back at this strength (render/film_grain.h). 0: no grain;
   // 100: the encoder's, the default. [picture] grain in play.toml, live.
   int grain = 100;
-  // Player updates (updater.h): a notification, "notify" (Notify me, the default) or "never"; the frequency
-  // "launch", "daily", "weekly".
-  UpdateMode update_mode = UpdateMode::Notify;
+  // Player updates (updater.h, update_install.h): "auto" (installed at closing, the default), "notify-only"
+  // or "never"; the frequency "launch", "daily", "weekly".
+  UpdateMode update_mode = UpdateMode::Auto;
   UpdateFrequency update_frequency = UpdateFrequency::Daily;
   // Interface language: "system" (the default, the system's if the interface has it, English otherwise:
   // interface_language), "en" or "fr"; taken live, on the home screen as during playback

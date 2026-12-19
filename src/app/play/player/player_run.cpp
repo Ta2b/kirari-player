@@ -69,6 +69,7 @@
 #include "app/play/settings/save_failure.h"
 #include "app/play/settings/settings_options.h"
 #include "app/play/system/default_player.h"
+#include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/build_progress.h"
 #include "app/play/ui/chain_labels.h"
@@ -586,9 +587,7 @@ struct LoopRunner {
       p.ui.controls().warn(i18n::ui_tr_format("Playback goes on after an error: {}", visible_error(*notice)),
                            host_now_us());
     if (p.update_news && p.update_news->take_unseen())
-      p.ui.controls().warn(i18n::ui_tr_format("Update {} available (Settings > General > Application)",
-                                              load_update_state(p.update_news->file).latest_version),
-                           host_now_us());
+      p.ui.controls().warn(update_notice(load_update_state(p.update_news->file)), host_now_us());
     free_log.show(chain.live, session.stats().shown_fps);
   }
 

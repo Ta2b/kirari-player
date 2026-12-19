@@ -1,9 +1,9 @@
-// Notification of new player versions: a simple notification, the user installs it themselves.
+// The check for new player versions; update_install.h downloads and installs them.
 //
 //   Check: manifest.toml and manifest.toml.sig of the latest release (https, the system's curl), the
 //   Ed25519 signature checked with the public keys compiled into the player. The only data sent: the
-//   HTTPS request. A more recent version is announced (notice and General > Application page) with the
-//   link to its release; the player neither downloads nor installs anything itself.
+//   HTTPS request. A more recent version is announced (notice and General > Application page); in "Install
+//   automatically", update_install.h then fetches the file the signed manifest vouches for.
 // Without a compiled signing key, nothing is trusted: the check says why and does nothing else.
 #pragma once
 
@@ -33,7 +33,7 @@ std::string manifest_url(std::string_view repo);
 // The releases page, where the user takes the new version.
 std::string releases_page(std::string_view repo);
 
-// What the player keeps between two launches (<data>/update.toml). The fields of the versions that applied
+// What the player keeps between two launches (<data>/update.toml). The fields of older versions that applied
 // themselves (staged_*, previous_version, unconfirmed_*…) are ignored when reading.
 struct UpdateState {
   std::int64_t last_check_unix = 0;    // the last check that got an answer from the server
@@ -43,6 +43,10 @@ struct UpdateState {
   std::string notes_url;
   std::string last_error;
   std::vector<std::string> revoked_keys;  // public keys a verified manifest has revoked
+  // An update downloaded, checked and prepared (update_install.h), installed when the player closes.
+  std::string ready_version;
+  std::string ready_path;    // UTF-8: what the closing installs (.AppImage, unpacked folder, setup)
+  std::string ready_sha256;  // the setup's, checked again just before it runs
   friend bool operator==(const UpdateState&, const UpdateState&) = default;
 };
 
@@ -52,8 +56,8 @@ using UpdateFetch = std::function<std::expected<void, Refusal>(
 
 std::string format_update_state(const UpdateState& state);
 std::expected<UpdateState, Refusal> parse_update_state(std::string_view toml_text);
-// Forgets the announcement of a version already installed (or older, or unreadable): after installation, the
-// notice does not come back until the next check, which may take a week.
+// Forgets the announcement, and the prepared update, of a version already installed (or older, or
+// unreadable): after installation, the notice does not come back until the next check, which may take a week.
 void forget_installed_announce(UpdateState& state, std::string_view installed);
 // Missing: the empty state. Unreadable: the empty state, but with the revoked keys that can still be read in
 // it; save_update_state then keeps a copy of the file in <file>.bak. The announcement of a version that is no
@@ -118,6 +122,11 @@ std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_
 // the repository's releases page (a manifest, or update.toml, does not lead the user elsewhere).
 std::string download_page_url(std::string_view notes_url, std::string_view repo);
 
+// A release file of max_bytes at most, without the rate bound of the small files: a .part already there is
+// resumed (curl -C -), so a download cut by the closing goes on at the next launch.
+std::expected<void, Refusal> fetch_https_package(std::string_view url, const std::filesystem::path& file,
+                                                 std::int64_t max_bytes, int max_seconds,
+                                                 const std::stop_token& stop);
 // The player's download: the system's curl, https only (a 404 is refused as TrackUnavailable).
 std::expected<void, Refusal> fetch_https(std::string_view url, const std::filesystem::path& file,
                                          int max_seconds, const std::stop_token& stop);

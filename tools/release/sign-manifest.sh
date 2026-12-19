@@ -10,7 +10,7 @@
 #                                               "stable" is written, the player no longer reads this field)
 #   FOLDER    contains kirari-linux-x64.tar.gz, kirari-windows-x64.zip, kirari-macos-arm64.zip, and the files users
 #             take in practice, kirari-linux-x86_64.AppImage and kirari-windows-x64-setup.exe (those that
-#             exist); the player ignores these sections
+#             exist); the player installs the one that matches its copy (update_install.h)
 #   BASE-URL  https://github.com/Ta2b/kirari-player/releases/download/v0.5.0
 # Produces FOLDER/manifest.toml and FOLDER/manifest.toml.sig (Ed25519, hexadecimal), to attach to the release.
 #

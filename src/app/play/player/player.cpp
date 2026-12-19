@@ -185,16 +185,15 @@ struct Announced {
   bool calibration = false;
 };
 
-// "Notify me": a more recent version seen by the last check. A calibration made on another card no longer
-// serves; redoing it is offered.
+// A version ready to install, or a more recent version the player will not install itself. A calibration made
+// on another card no longer serves; redoing it is offered.
 void announce_once(Player& player, Announced& announced, UpdateNews& news, UpdateMode mode,
                    const std::string& gpu, int display_height) {
   player.update_news = &news;
   const UpdateState update = load_update_state(news.file);
-  if (!news.shown.load() && mode == UpdateMode::Notify && !update.latest_version.empty()) {
+  if (!news.shown.load() && news.worth_telling(update, mode)) {
     news.shown.store(true);
-    player.notice =
-        i18n::ui_tr_format("Update {} available (Settings > General > Application)", update.latest_version);
+    player.notice = update_notice(update);
   }
   // This screen's calibration, otherwise the old calibration.toml.
   const auto calibration = load_calibration_at(player.settings_path.parent_path(), display_height);

@@ -123,12 +123,13 @@ void draw_comfort(const FirstRunView& view, Wizard& wizard) {
   section(i18n::tr("Updates"));
   const std::string_view managed =
       panel::unless(!view.facts.updates_managed, i18n::tr("updated by your system"));
-  bool notify = wizard.update_mode == UpdateMode::Notify;
-  if (panel::check(i18n::tr("Tell me when a new version is out"), notify, true,
-                   {.body = i18n::tr("A notification when a new version is out; you install it yourself. "
-                                     "Recommended: on."),
+  // "Notify me only", chosen in the menu, stays as long as the box is not touched.
+  bool wanted = wizard.update_mode != UpdateMode::Never;
+  if (panel::check(i18n::tr("Keep Kirari up to date"), wanted, true,
+                   {.body = i18n::tr("New versions download in the background and install when you close the "
+                                     "player. Recommended: on."),
                     .unavailable = managed}))
-    wizard.update_mode = notify ? UpdateMode::Notify : UpdateMode::Never;
+    wizard.update_mode = wanted ? UpdateMode::Auto : UpdateMode::Never;
   section(i18n::tr("Default player"));
   panel::check(i18n::tr("Make it the default video player"), wizard.make_default, false,
                {.body = i18n::tr("Videos open in Kirari on a double click. Kirari is added to \"Open "

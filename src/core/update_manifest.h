@@ -6,9 +6,13 @@
 //   notes_url = "https://github.com/…/releases/tag/v0.5.0"
 //   revoked_keys = ["…"]      # public keys (64 hexadecimal digits) the player no longer trusts
 //
-// The player only reads these fields. For verify-download.sh, the manifest also carries the channel, the date
-// and one section per archive ([linux-x64]… with url, sha256, size): it ignores them, so that a damaged
-// section for one platform deprives no one of their notification.
+//   [linux-appimage]           # one section per published file: what the player installs (update_install.h)
+//   url = "https://github.com/…/releases/download/v0.5.0/kirari-linux-x86_64.AppImage"
+//   sha256 = "…"               # 64 hexadecimal digits
+//   size = 178133496
+//
+// The manifest also carries the channel and the date, for verify-download.sh: the player ignores them. A
+// damaged file section is left out of packages, so that it deprives no other platform of its update.
 #pragma once
 
 #include <array>
@@ -24,12 +28,25 @@
 
 namespace kirari::core {
 
+// A file of the release, vouched for by the signature through its hash and its size.
+struct UpdatePackage {
+  std::string section;  // "linux-x64", "linux-appimage", "windows-x64", "windows-setup"…
+  std::string url;      // https
+  std::string sha256;   // lowercase hexadecimal
+  std::int64_t size = 0;
+  friend bool operator==(const UpdatePackage&, const UpdatePackage&) = default;
+};
+
 struct UpdateManifest {
   std::string version;              // "0.5.0" or "0.5.0-rc.1"
   std::chrono::sys_days expires{};  // UTC day after which the manifest is no longer valid
   std::string notes_url;
   std::vector<std::string> revoked_keys;  // revoked public keys, in lowercase hexadecimal
+  std::vector<UpdatePackage> packages;    // the well-formed file sections, in the manifest's order
 };
+
+// The package of this section; nullptr if the manifest has none (or a damaged one).
+const UpdatePackage* find_package(const UpdateManifest& manifest, std::string_view section);
 
 // Refusal for malformed TOML, an unreadable version, a revoked key that is not 64 hexadecimal digits, a
 // notes_url that is not https, a missing or unreadable expires (YYYY-MM-DD).

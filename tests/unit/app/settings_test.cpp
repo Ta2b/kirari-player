@@ -526,9 +526,15 @@ TEST_CASE("TierSupport: Balanced always, Performance and Quality depending on th
 }
 
 TEST_CASE("updates: mode and frequency read and written by their name (P5.29)", "[settings]") {
-  const auto read = parse_settings("[general]\nupdate_mode = \"notify\"\nupdate_frequency = \"weekly\"\n");
+  const auto read =
+      parse_settings("[general]\nupdate_mode = \"notify-only\"\nupdate_frequency = \"weekly\"\n");
   REQUIRE(read);
   CHECK(read->update_mode == UpdateMode::Notify);
+  CHECK(parse_settings(format_settings(*read))->update_mode == UpdateMode::Notify);
+  CHECK(PlaySettings{}.update_mode == UpdateMode::Auto);
+  // "notify", written by every play.toml when notifying was all the player did, is no choice: installed now.
+  CHECK(parse_settings("[general]\nupdate_mode = \"notify\"\n")->update_mode == UpdateMode::Auto);
+  CHECK(parse_settings("[general]\nupdate_mode = \"auto\"\n")->update_mode == UpdateMode::Auto);
   CHECK(read->update_frequency == UpdateFrequency::Weekly);
   const std::string written = format_settings(*read);
   CHECK(parse_settings(written)->update_frequency == UpdateFrequency::Weekly);

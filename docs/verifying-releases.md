@@ -24,3 +24,13 @@ size. It only needs `openssl` and `sha256sum` (or `shasum`), and it can be copie
 
 The Windows installer and executables are not code-signed yet: SmartScreen warns on first launch. The signed
 manifest above still covers `kirari-windows-x64.zip` and `kirari-windows-x64-setup.exe`.
+
+## Automatic installation
+
+In *Install automatically* (General > Application, the default), the player installs new versions itself. The
+signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
+archive), `windows-x64` (the zip) and `windows-setup`. The player downloads the one that matches its copy, checks it
+against the manifest, prepares it in the background, and puts it in place when it closes: the AppImage is renamed
+over the old one, the archive's files over the installed ones, and the setup runs silently once the player has
+exited. Only a copy marked by its archive (`kirari-package.txt`), in a folder the user can write, updates itself; a
+distribution package or a build tree only announces the new version.

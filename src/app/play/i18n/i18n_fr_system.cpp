@@ -8,11 +8,60 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kSystemPages{
+    Entry{"The last update attempt failed: {}", "La dernière tentative de mise à jour a échoué : {}"},
+    Entry{"Install automatically", "Installer automatiquement"},
+    Entry{"Notify me only", "Me prévenir seulement"},
+    Entry{"Check for updates", "Vérifier les mises à jour"},
+    Entry{
+        "The new version downloads in the background and installs when you close the player; the next launch "
+        "is the new version.",
+        "La nouvelle version se télécharge en arrière-plan et s'installe quand vous fermez le lecteur ; le "
+        "lancement suivant est la nouvelle version."},
+    Entry{
+        "Kirari checks for a new version, signed, and checks the downloaded file against that signature "
+        "before "
+        "installing it. Recommended: Install automatically.",
+        "Kirari cherche une nouvelle version, signée, et vérifie le fichier téléchargé avec cette signature "
+        "avant de l'installer. Recommandé : Installer automatiquement."},
+    Entry{
+        "How often Kirari asks for a new version. During a video, it waits for the end. Recommended: Daily.",
+        "À quelle fréquence Kirari cherche une nouvelle version. Pendant une vidéo, il attend la fin. "
+        "Recommandé : Chaque jour."},
+    Entry{"This copy of Kirari is installed by your system or kept elsewhere: the player only announces new "
+          "versions.",
+          "Cette copie de Kirari est installée par votre système ou rangée ailleurs : le lecteur annonce "
+          "seulement les nouvelles versions."},
+    Entry{"Kirari {} is downloaded: it installs when you close the player",
+          "Kirari {} est téléchargé : il s'installe quand vous fermez le lecteur"},
+    Entry{"Kirari {} installs when you close the player",
+          "Kirari {} s'installe quand vous fermez le lecteur"},
+    Entry{"The update is downloading", "La mise à jour se télécharge"},
+    Entry{"cannot read", "lecture impossible"},
+    Entry{"cannot replace", "remplacement impossible"},
+    Entry{"cannot write", "écriture impossible"},
+    Entry{"cannot start the update setup", "impossible de lancer l'installation de la mise à jour"},
+    Entry{"cannot unpack the update", "impossible de décompresser la mise à jour"},
+    Entry{"tar not found: cannot unpack the update",
+          "tar introuvable : impossible de décompresser la mise à jour"},
+    Entry{"the downloaded update does not have the expected size",
+          "la mise à jour téléchargée n'a pas la taille attendue"},
+    Entry{"the downloaded update does not match the signed manifest",
+          "la mise à jour téléchargée ne correspond pas au manifeste signé"},
+    Entry{"the new version has no file for this copy of the player",
+          "la nouvelle version n'a pas de fichier pour cette copie du lecteur"},
+    Entry{"the prepared update is missing", "la mise à jour préparée a disparu"},
+    Entry{"the update archive does not hold the player",
+          "l'archive de mise à jour ne contient pas le lecteur"},
+    Entry{"the update file has an unexpected name", "le fichier de mise à jour a un nom inattendu"},
+    Entry{"the update file has an unexpected size", "le fichier de mise à jour a une taille inattendue"},
+    Entry{"the update file is outside the releases repository",
+          "le fichier de mise à jour est hors du dépôt des versions"},
+    Entry{"this copy of the player cannot update itself",
+          "cette copie du lecteur ne peut pas se mettre à jour"},
     Entry{"A notification when a new version is out; you install it yourself.",
           "Une notification quand une nouvelle version existe ; vous l'installez vous-même."},
     Entry{"Kirari is already the default video player.", "Kirari est déjà le lecteur par défaut des vidéos."},
     Entry{"Download page", "Page de téléchargement"},
-    Entry{"The last check failed: {}", "La dernière vérification a échoué : {}"},
     Entry{"AV1 10-bit: smaller at equal quality; encoded by the GPU (RTX 40/50, Radeon RX 7000/9000, Intel "
           "Arc), otherwise by the CPU, more slowly.",
           "AV1 10 bits : plus compact à qualité égale ; encodé par le GPU (RTX 40/50, Radeon RX 7000/9000, "
@@ -23,7 +72,6 @@ constexpr std::array kSystemPages{
         "lourd, pas plus de détail."},
     Entry{"Add to \"Open with\"", "Ajouter à « Ouvrir avec »"},
     Entry{"At every launch", "À chaque lancement"},
-    Entry{"At every launch, Daily, Weekly", "À chaque lancement, Chaque jour, Chaque semaine"},
     Entry{"At scene cuts and held drawings the previous frame repeats, so the file keeps a constant frame "
           "rate any editor reads.",
           "Aux coupes de scène et dessins tenus, l'image précédente est répétée : le fichier garde une "
@@ -43,11 +91,6 @@ constexpr std::array kSystemPages{
     Entry{"Choose the output file.", "Choisissez le fichier exporté."},
     Entry{"Codec", "Codec"},
     Entry{"Constant frame rate", "Cadence fixe"},
-    Entry{
-        "Checks for a new version of Kirari, signed, and tells you; nothing is installed. Recommended: "
-        "Daily.",
-        "Cherche une nouvelle version de Kirari, signée, et vous prévient ; rien ne s'installe. Recommandé : "
-        "Chaque jour."},
     Entry{"Daily", "Chaque jour"},
     Entry{"Automatic (dedicated card first)", "Automatique (la carte dédiée d'abord)"},
     Entry{"Default", "Par défaut"},
@@ -83,7 +126,6 @@ constexpr std::array kSystemPages{
     Entry{"Make this the default player", "Faire de ce lecteur le lecteur par défaut"},
     Entry{"Never", "Jamais"},
     Entry{"No update notifications.", "Aucune notification de mise à jour."},
-    Entry{"Notify me", "Me prévenir"},
     Entry{"Open a video: the export uses its settings and is named next to it.",
           "Ouvrez une vidéo : l'export reprend ses réglages et se nomme à côté d'elle."},
     Entry{"Playback output · {}x{}", "Sortie de la lecture · {}x{}"},

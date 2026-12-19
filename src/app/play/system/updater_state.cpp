@@ -42,6 +42,9 @@ std::string format_update_state(const UpdateState& state) {
   toml::array revoked;
   for (const std::string& key : state.revoked_keys) revoked.push_back(key);
   root.insert("revoked_keys", std::move(revoked));
+  root.insert("ready_version", state.ready_version);
+  root.insert("ready_path", state.ready_path);
+  root.insert("ready_sha256", state.ready_sha256);
   std::ostringstream out;
   out << root << '\n';
   return out.str();
@@ -61,6 +64,9 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view text) {
   if (const toml::array* revoked = root["revoked_keys"].as_array())
     for (const toml::node& key : *revoked)
       if (auto hex = key.value<std::string>()) state.revoked_keys.push_back(std::move(*hex));
+  state.ready_version = root["ready_version"].value_or(std::string());
+  state.ready_path = root["ready_path"].value_or(std::string());
+  state.ready_sha256 = root["ready_sha256"].value_or(std::string());
   return state;
 }
 
@@ -96,9 +102,16 @@ std::vector<std::string> salvage_revoked_keys(std::string_view text) {
 }  // namespace
 
 void forget_installed_announce(UpdateState& state, std::string_view installed) {
-  if (state.latest_version.empty()) return;
-  const auto order = core::compare_versions(state.latest_version, installed);
-  if (order && *order > 0) return;
+  const auto newer = [&](const std::string& version) {
+    const auto order = core::compare_versions(version, installed);
+    return order && *order > 0;
+  };
+  if (!state.ready_version.empty() && !newer(state.ready_version)) {
+    state.ready_version.clear();
+    state.ready_path.clear();
+    state.ready_sha256.clear();
+  }
+  if (state.latest_version.empty() || newer(state.latest_version)) return;
   state.latest_version.clear();
   state.notes_url.clear();
 }
@@ -133,8 +146,9 @@ namespace {
 
 // The keys this version writes, and those of the versions that applied themselves: removed.
 bool own_or_obsolete_key(std::string_view key) {
-  static constexpr std::array<std::string_view, 6> kOwn{
-      "last_check_unix", "latest_version", "notes_url", "last_error", "revoked_keys", "last_attempt_unix"};
+  static constexpr std::array<std::string_view, 9> kOwn{
+      "last_check_unix",   "latest_version", "notes_url",  "last_error",  "revoked_keys",
+      "last_attempt_unix", "ready_version",  "ready_path", "ready_sha256"};
   return std::ranges::contains(kOwn, key) || key.starts_with("staged_") || key.starts_with("unconfirmed_") ||
          key == "previous_version";
 }
@@ -206,6 +220,11 @@ void adopt_check(UpdateState& current, const UpdateState& before, const UpdateSt
   if (after.latest_version != before.latest_version) current.latest_version = after.latest_version;
   if (after.notes_url != before.notes_url) current.notes_url = after.notes_url;
   if (after.last_error != before.last_error) current.last_error = after.last_error;
+  if (after.ready_version != before.ready_version) {
+    current.ready_version = after.ready_version;
+    current.ready_path = after.ready_path;
+    current.ready_sha256 = after.ready_sha256;
+  }
   for (const std::string& key : after.revoked_keys)
     if (std::ranges::find(current.revoked_keys, key) == current.revoked_keys.end())
       current.revoked_keys.push_back(key);

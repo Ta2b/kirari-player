@@ -127,7 +127,10 @@ TEST_CASE("updates: the state makes the round trip", "[updater]") {
                     .latest_version = "0.6.0",
                     .notes_url = "https://x/y",
                     .last_error = "non",
-                    .revoked_keys = {"ab"}};
+                    .revoked_keys = {"ab"},
+                    .ready_version = "0.6.0",
+                    .ready_path = "/home/u/kirari/.kirari-update/kirari-linux-x64",
+                    .ready_sha256 = "cd"};
   const auto read_back = parse_update_state(format_update_state(state));
   REQUIRE(read_back);
   CHECK(*read_back == state);

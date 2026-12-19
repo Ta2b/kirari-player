@@ -66,7 +66,22 @@ std::optional<std::chrono::sys_days> parse_day(std::string_view text) {
   return std::chrono::sys_days{day};
 }
 
+// A file section: an https address, 64 hexadecimal digits and a positive size; nothing otherwise.
+std::optional<UpdatePackage> parse_package(std::string_view section, const toml::table& table) {
+  UpdatePackage out{.section = std::string(section),
+                    .url = table["url"].value_or(std::string()),
+                    .sha256 = ascii_lower(table["sha256"].value_or(std::string())),
+                    .size = table["size"].value_or(std::int64_t{0})};
+  if (!out.url.starts_with("https://") || !is_sha256_hex(out.sha256) || out.size <= 0) return std::nullopt;
+  return out;
+}
+
 }  // namespace
+
+const UpdatePackage* find_package(const UpdateManifest& manifest, std::string_view section) {
+  const auto found = std::ranges::find(manifest.packages, section, &UpdatePackage::section);
+  return found == manifest.packages.end() ? nullptr : &*found;
+}
 
 std::expected<UpdateManifest, Refusal> parse_update_manifest(std::string_view toml_text) {
   auto root = fields::parse(toml_text, RefusalCode::FileUnreadable, "manifest");
@@ -89,6 +104,9 @@ std::expected<UpdateManifest, Refusal> parse_update_manifest(std::string_view to
       out.revoked_keys.push_back(std::move(hex));
     }
   }
+  for (auto&& [key, node] : *root)
+    if (const toml::table* section = node.as_table())
+      if (auto package = parse_package(key.str(), *section)) out.packages.push_back(std::move(*package));
   if (!parse_version(out.version))
     return refuse(RefusalCode::FieldOutOfRange,
                   std::format("manifest: version \"{}\" unreadable", out.version));

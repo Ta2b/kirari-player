@@ -22,6 +22,12 @@ constexpr std::array kWizardTexts{
     Entry{"Removed first, so that the card keeps up with the rest.",
           "Retiré en premier, pour que la carte tienne le reste."},
     Entry{"Play the next episode", "Lancer l'épisode suivant"},
+    Entry{"Keep Kirari up to date", "Garder Kirari à jour"},
+    Entry{"New versions download in the background and install when you close the player. Recommended: on.",
+          "Les nouvelles versions se téléchargent en arrière-plan et s'installent quand vous fermez le "
+          "lecteur. "
+          "Recommandé : activé."},
+    Entry{"installed automatically", "installées automatiquement"},
     Entry{"Redraws the video at twice its size: firm lines and less blur on a big screen. Recommended: on.",
           "Redessine la vidéo à deux fois sa taille : des traits fermes et moins de flou sur un grand écran. "
           "Recommandé : activé."},
@@ -48,9 +54,6 @@ constexpr std::array kWizardTexts{
     Entry{"{}p working size · {}", "taille de travail {}p · {}"},
     Entry{"A Skip button while the opening or the ending plays. Recommended: on.",
           "Un bouton Passer pendant l'opening ou l'ending. Recommandé : activé."},
-    Entry{"A notification when a new version is out; you install it yourself. Recommended: on.",
-          "Une notification quand une nouvelle version sort ; vous l'installez vous-même. Recommandé : "
-          "activé."},
     Entry{"Adds frames in between, up to the rate of the display: pans and movement flow. Some prefer anime "
           "at its own rhythm. Recommended: on.",
           "Ajoute des images intermédiaires, jusqu'à la fréquence de l'écran : panoramiques et mouvements "
@@ -97,7 +100,6 @@ constexpr std::array kWizardTexts{
           "measure again later.",
           "Arrête la mesure : les réglages estimés pour cette carte sont gardés. Paramètres > Vidéo > "
           "Général peut mesurer à nouveau plus tard."},
-    Entry{"Tell me when a new version is out", "Me prévenir quand une nouvelle version sort"},
     Entry{"The estimate for this card, without measuring: the player starts at once. Settings (p) can change "
           "everything later.",
           "L'estimation pour cette carte, sans mesurer : le lecteur démarre tout de suite. Les paramètres "

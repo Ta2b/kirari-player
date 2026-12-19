@@ -75,22 +75,36 @@ constexpr std::int64_t kMaxFetchBytes = std::int64_t{1} << 20;
 
 // The system's curl: https only, delay and size bounded. A file missing from the server (HTTP 404) is refused
 // as TrackUnavailable, which check_for_update tells apart from an outage.
+// A release file (package): no rate bound, its size is checked against the signed manifest's, and a partial
+// file is resumed.
+enum class FetchKind : std::uint8_t { Small, Package };
+
 std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, int max_seconds,
-                                   const std::stop_token& stop, std::int64_t max_bytes = kMaxFetchBytes) {
+                                   const std::stop_token& stop, std::int64_t max_bytes = kMaxFetchBytes,
+                                   FetchKind kind = FetchKind::Small) {
   const auto curl = system_tool("curl");
   if (!curl)
     return refuse(RefusalCode::LibraryUnavailable, i18n::tr("curl not found: cannot check for updates"));
   // A manifest or an index fits in a few KB. Under Windows, the proxy and revocation checked on a best-effort
   // basis, like the engines.
   std::vector<std::string> args = curl_https_args(url, max_bytes, max_seconds);
-  // --max-filesize does not cut a chunked body: the bounded rate limits what an endless stream writes before
-  // the size check. --max-time bounds each attempt and restarts at each retry: --retry-max-time stops the
-  // retries once max_seconds have passed, an attempt already started can still last max_seconds. At most 2 ×
-  // max_seconds in all, under the process's timeout: curl is no longer killed in the middle of its own
-  // retries.
-  for (std::string arg : {std::string("--limit-rate"), std::string("1M"), std::string("--retry"),
-                          std::string("2"), std::string("--retry-max-time"), std::to_string(max_seconds)})
+  // --max-filesize does not cut a chunked body: for the small files, the bounded rate limits what an endless
+  // stream writes before the size check. --max-time bounds each attempt and restarts at each retry:
+  // --retry-max-time stops the retries once max_seconds have passed, an attempt already started can still
+  // last max_seconds. At most 2 × max_seconds in all, under the process's timeout: curl is no longer killed
+  // in the middle of its own retries.
+  for (std::string arg : {std::string("--retry"), std::string("2"), std::string("--retry-max-time"),
+                          std::to_string(max_seconds)})
     args.push_back(std::move(arg));
+  if (kind == FetchKind::Small) {
+    args.emplace_back("--limit-rate");
+    args.emplace_back("1M");
+  } else {
+    // A release file of 200 MB would take minutes at 1 MB/s. GitHub sends its length, which --max-filesize
+    // refuses before the transfer when it is larger than the manifest's.
+    args.emplace_back("--continue-at");
+    args.emplace_back("-");
+  }
   // The file is written by its name alone, in curl's working folder: under Windows, a user folder outside the
   // ANSI code page is not read back by curl, an ASCII name always is. A name that is not ASCII keeps the full
   // path.
@@ -187,6 +201,12 @@ std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_
 std::expected<void, Refusal> fetch_https(std::string_view url, const fs::path& file, int max_seconds,
                                          const std::stop_token& stop) {
   return fetch(url, file, max_seconds, stop);
+}
+
+std::expected<void, Refusal> fetch_https_package(std::string_view url, const fs::path& file,
+                                                 std::int64_t max_bytes, int max_seconds,
+                                                 const std::stop_token& stop) {
+  return fetch(url, file, max_seconds, stop, max_bytes, FetchKind::Package);
 }
 
 std::expected<void, Refusal> fetch_https_up_to(std::string_view url, const fs::path& file,
