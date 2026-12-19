@@ -54,6 +54,8 @@ constexpr std::array kSystemPages{
           "one",
           "Kirari {} s'est arrêté {} fois avant de lire une vidéo : la version précédente revient jusqu'à la "
           "suivante"},
+    Entry{"Kirari is still installing an update. Open it again in a moment.",
+          "Kirari installe encore une mise à jour. Rouvrez-le dans un instant."},
     Entry{
         "Kirari {} played no video in {} launches: the previous version is back until the next one",
         "Kirari {} n'a lu aucune vidéo en {} lancements : la version précédente revient jusqu'à la suivante"},

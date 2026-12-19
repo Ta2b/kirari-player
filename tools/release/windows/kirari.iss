@@ -67,8 +67,9 @@ Filename: "{app}\kirari.exe"; Parameters: "--unregister"; Flags: runhidden waitu
 // package's own list, kirari-files.txt, and the update's journal name them. Read before the uninstaller
 // removes them (usUninstall), deleted after [UninstallRun] has run kirari.exe --unregister (usPostUninstall);
 // nothing outside these lists goes, then the folders left empty. The player's updates never replace this
-// uninstaller: these names (.kirari-old, .kirari-bad, .kirari-update-journal, .kirari-update, kirari-files.txt)
-// and the journal's format must stay readable by every setup already installed.
+// uninstaller: these names (.kirari-old, .kirari-bad, .kirari-update-journal, .kirari-update-trial,
+// .kirari-update, kirari-files.txt) and the journal's format must stay readable by every setup already
+// installed.
 var
   PackageFiles: TArrayOfString;
   KeptFiles: TArrayOfString;
@@ -128,6 +129,7 @@ begin
     RemoveEmptyFolders(Name);
   end;
   DeleteFile(ExpandConstant('{app}\.kirari-update-journal'));
+  DeleteFile(ExpandConstant('{app}\.kirari-update-trial'));
   DelTree(ExpandConstant('{app}\.kirari-update'), True, True, True);
   RemoveDir(ExpandConstant('{app}'));
 end;

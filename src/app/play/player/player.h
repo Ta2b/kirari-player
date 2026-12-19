@@ -41,6 +41,9 @@ struct PlayerPaths {
   // Written with relaunch: why (main.cpp passes it to the relaunched player, --relaunched=). nullptr: not
   // said.
   RelaunchedFor* relaunch_reason = nullptr;
+  // The user's player, holder of the single instance: only it checks, downloads and installs updates, and
+  // watches the trial of a new version (update_thread.h). A scripted or separate run does not.
+  bool updates = false;
 };
 
 // Where the player lives, for registration and the updates page.

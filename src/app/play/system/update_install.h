@@ -155,20 +155,17 @@ std::int64_t retry_delay_seconds(int failures);
 void clean_install_leftovers(const InstallPlace& place, const std::filesystem::path& app_data,
                              const UpdateState& state);
 
-// The trial (update_trial.h) or the swap that update.toml keeps belongs to this copy? Another copy sharing
-// update.toml (an AppImage and an archive) leaves it.
-bool trial_here(const UpdateState& state, const InstallPlace& place);
-bool swapping_here(const UpdateState& state, const InstallPlace& place);
-// Something to install over this copy at closing: blocked by neither its trial nor a kept swap. A preparation
-// that has not run yet (fetched only) counts: the closing does it.
-bool blocked_here(const UpdateState& state, const InstallPlace& place);
+// This copy is in trial, or an installation or a rollback of it is unfinished (update_record.h): nothing goes
+// over it before. installs_at_close: something to install over this copy at closing, not blocked; a
+// preparation that has not run yet (fetched only) counts, the closing does it.
+bool blocked_here(const InstallPlace& place);
 bool installs_at_close(const UpdateState& state, const InstallPlace& place);
 
 // At closing: the prepared update (or, if the video left no time to prepare it, the downloaded file, prepared
-// now) is put in place and tried (self_test); update.toml forgets it and keeps the trial (update_trial.h). A
-// swap or a trial that fails puts the old files back. Nothing goes over a version of this copy still in trial
-// or a swap still kept. True when an update was installed. held: the install lock, taken by the caller;
-// without it, it is taken here.
+// now) is put in place and tried (self_test); update.toml forgets it, the copy keeps the trial
+// (update_trial.h). A swap or a trial that fails puts the old files back. Nothing goes over a version of this
+// copy still in trial or a swap still kept. True when an update was installed. held: the install lock, taken
+// by the caller; without it, it is taken here.
 std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
                                               const InstallPlace& place, const onnx::KeyLock& held);
 std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,

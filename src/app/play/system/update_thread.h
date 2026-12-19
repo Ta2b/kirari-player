@@ -3,6 +3,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <thread>
@@ -22,6 +23,8 @@ struct UpdateNews {
   std::atomic<bool> shown{false};     // the notice has appeared
   std::atomic<bool> fresh{false};     // set by the thread: there is something to tell
   std::atomic<bool> installs{false};  // set by the thread: this copy installs its updates itself
+  // New frames shown while the video is not paused (player_run.cpp): what the trial of a new version counts.
+  std::atomic<std::int64_t> frames_played{0};
   // True only once: something to tell and the notice has not appeared yet.
   bool take_unseen() { return fresh.exchange(false) && !shown.exchange(true); }
   // A version ready to install, or a version available that the player will not install itself.
@@ -45,7 +48,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
 
 // A version in trial (update_trial.h): kTrialProofSeconds of video prove this launch, kTrialPlaySeconds the
 // version, whose old files then go. Nothing to watch otherwise.
-std::jthread start_trial_watch(const PlayerPaths& paths, std::atomic<bool>& playing);
+std::jthread start_trial_watch(const PlayerPaths& paths, const UpdateNews& news);
 
 // The two threads of the updates, both stopped with the player.
 struct UpdateThreads {
@@ -55,6 +58,10 @@ struct UpdateThreads {
 UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                    std::atomic<bool>& playing, UpdateNews& news);
 
+// Something for the closing to do: a trial of this copy to close, or an update to install. Otherwise the
+// closing takes no lock (main.cpp).
+bool update_work_at_close(const std::filesystem::path& settings_path, const PlayerPaths& paths,
+                          bool closed_cleanly);
 // When the player closes, after the updates thread has stopped, the install lock held (held): a clean
 // closing ends the trial of the version in place (update_trial.h), then the prepared update is installed if
 // the mode is still "Install automatically" (update_install.h).

@@ -642,6 +642,9 @@ struct LoopRunner {
     // presentation time, which the loop chose itself.
     if (*record && (*record)->fresh) chain.live.vsync_note((*record)->vsync_us, p.screen.vblank_grid());
     if (*record && stats_sink) stats_sink->add(**record, host_now_us());
+    // A new frame while the video plays: the trial of a new version counts these (update_trial.h).
+    if (*record && (*record)->fresh && !session.view().paused && p.update_news != nullptr)
+      p.update_news->frames_played.fetch_add(1, std::memory_order_relaxed);
     // Nothing presented (nothing changed, or window hidden): FIFO does not set the pace.
     if (!*record) {
       const std::int64_t wait_us = idle_wait(p.ui, session);

@@ -54,6 +54,10 @@ void settle_swap(const InstallPlace& place);
 // (kirari-files.txt) with a set-aside suffix. Only those: the folder may be large, or a disk's root.
 void remove_set_aside(const std::filesystem::path& folder);
 
+// Tests only: the swap's and the rollback's renames of a path that contains text fail, as for a file another
+// process holds under Windows. Empty: none.
+void fail_renames_for_tests(std::string_view text);
+
 // The version Windows lists in its installed apps, for a copy installed by the setup; nothing elsewhere.
 void set_listed_version(const InstallPlace& place, std::string_view version);
 

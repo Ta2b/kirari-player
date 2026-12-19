@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/system/update_record.h"
 #include "core/utf8_path.h"
 #include "onnx/sha256.h"
 
@@ -195,8 +196,9 @@ TEST_CASE("updates: the AppImage is replaced when the player closes, the old one
   CHECK(read(dir / "Apps" / ".kirari.AppImage.kirari-old") == "old player");
   const UpdateState after = load_update_state(state);
   CHECK(after.ready_version.empty());
-  CHECK(after.trial_version == "99.0.0");
-  CHECK(after.swapping_version.empty());
+  CHECK(read_copy_record(place) ==
+        CopyRecord{.version = "99.0.0", .previous = std::string(installed_version())});
+  CHECK(fs::exists(dir / "Apps" / ".kirari.AppImage.kirari-trial"));
   // Nothing more to install.
   CHECK_FALSE(*install_at_close(state, place, kStarts, kNoUnpack));
 }
@@ -269,7 +271,7 @@ TEST_CASE("updates: the archive replaces the player's files when it closes", "[u
   CHECK_FALSE(fs::exists(folder / "lib" / "libgone.so"));  // obsolete: set aside
   CHECK_FALSE(fs::exists(folder / ".kirari-update"));
   CHECK(load_update_state(state).ready_version.empty());
-  CHECK(load_update_state(state).trial_version == "99.0.0");
+  CHECK(read_copy_record(place).version == "99.0.0");
 
   // An archive without the player is not prepared.
   write(dir / "downloads" / "99.0.1" / "k.tar.gz", "an archive");
@@ -300,8 +302,7 @@ TEST_CASE("updates: a version that does not start is undone at once and set asid
   CHECK_FALSE(fs::exists(folder / "lib" / "libnew.so"));
   const UpdateState after = load_update_state(state);
   CHECK(after.refused_version == "99.0.0");
-  CHECK(after.trial_version.empty());
-  CHECK(after.swapping_version.empty());
+  CHECK(read_copy_record(place).empty());
   CHECK(after.last_error.contains("GLIBC"));
   // Not downloaded again: the player waits for a newer version.
   const UpdateFetch no_manifest = [](std::string_view, const fs::path&, int,
@@ -437,19 +438,16 @@ TEST_CASE("updates: nothing goes over a version still in trial, nor another copy
   write(folder / ".kirari-update" / "99.0.1" / "kirari" / std::string(kPlayer), "next");
   const fs::path state = dir / "update.toml";
   const std::string ready = kirari::core::to_utf8(folder / ".kirari-update" / "99.0.1" / "kirari");
-  REQUIRE(
-      save_update_state(state, {.ready_version = "99.0.1", .ready_path = ready, .trial_version = "99.0.0"}));
+  REQUIRE(save_update_state(state, {.ready_version = "99.0.1", .ready_path = ready}));
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  REQUIRE(write_copy_record(place, {.version = "99.0.0"}));
   CHECK_FALSE(*install_at_close(state, place, kStarts, kNoUnpack));
   CHECK(read(folder / std::string(kPlayer)) == "player in trial");
   CHECK(load_update_state(state).ready_version == "99.0.1");
-  // The trial of another copy that shares update.toml does not hold this one back.
-  UpdateState other{.ready_version = "99.0.1",
-                    .ready_path = ready,
-                    .trial_version = "99.0.0",
-                    .trial_place = kirari::core::to_utf8(dir.path())};
-  CHECK_FALSE(blocked_here(other, place));
-  CHECK(installs_at_close(other, place));
+  CHECK_FALSE(installs_at_close(load_update_state(state), place));
+  // Once the trial is over, the next version goes in.
+  REQUIRE(write_copy_record(place, {}));
+  CHECK(installs_at_close(load_update_state(state), place));
   // The update another copy prepared (an AppImage beside this archive) is left to it.
   REQUIRE(save_update_state(state, {.ready_version = "99.0.1", .ready_path = ready}));
   const InstallPlace image{.kind = InstallKind::AppImage, .target = dir / "kirari.AppImage"};

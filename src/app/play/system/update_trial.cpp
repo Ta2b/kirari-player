@@ -1,59 +1,36 @@
 // The trial of an installed update (interface in update_trial.h).
 #include "app/play/system/update_trial.h"
 
+#include <algorithm>
 #include <string>
-#include <system_error>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/system/update_record.h"
 #include "app/play/system/update_swap.h"
 #include "core/log.h"
-#include "core/utf8_path.h"
 
 namespace kirari::app::play {
 namespace {
 
-void forget_trial(UpdateState& s) {
-  s.trial_version.clear();
-  s.trial_place.clear();
-  s.trial_previous.clear();
-  s.trial_launches = 0;
-  s.trial_failures = 0;
-  s.trial_pending = false;
-}
-
-void forget_swapping(UpdateState& s) {
-  s.swapping_version.clear();
-  s.swapping_place.clear();
-}
-
-// A copy that update.toml names and that is no longer there (moved, renamed, deleted): what it kept is
-// forgotten, otherwise it would hold every other copy back.
-bool gone(const std::string& place) {
-  std::error_code error;
-  return !place.empty() && !std::filesystem::exists(core::path_from_utf8(place), error) && !error;
-}
-
-// The old files back; update.toml forgets the trial and says why at the next video. A rollback that cannot
-// finish (a file held under Windows) keeps everything as it is, marked as failed, to try again at the next
-// launch: until then, nothing settles the mixed files.
-TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace& place,
-                    const UpdateState& state, const std::string& refused, const std::string& why) {
+// The old files back; the copy forgets its record, update.toml says why at the next video. A rollback that
+// cannot finish (a file held under Windows) keeps the record, marked as due, to try again at the next launch:
+// until then, nothing settles the mixed files.
+TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace& place, CopyRecord record,
+                    const std::string& refused, const std::string& why) {
   const auto restored = roll_back_swap(place);
   if (!restored || swap_kept(place)) {
     const std::string detail = restored ? why : why + " (" + restored.error().detail + ")";
     log_channel("app")->error("update: rollback unfinished: {}", detail);  // i18n-ok: log
-    (void)change_update_state(state_file, [&](UpdateState& s) {
-      s.last_error = detail;
-      if (!s.trial_version.empty()) s.trial_failures = kTrialFailures;
-      s.trial_pending = false;
-    });
+    if (!record.version.empty()) record.failures = std::max(record.failures, kTrialFailures);
+    record.pending = false;
+    (void)write_copy_record(place, record);
+    (void)change_update_state(state_file, [&](UpdateState& s) { s.last_error = detail; });
     return TrialStep::Go;
   }
-  if (*restored && !state.trial_previous.empty()) set_listed_version(place, state.trial_previous);
+  if (*restored && !record.previous.empty()) set_listed_version(place, record.previous);
   log_channel("app")->warn("update: {}", why);  // i18n-ok: log
+  (void)write_copy_record(place, {});
   (void)change_update_state(state_file, [&](UpdateState& s) {
-    forget_swapping(s);
-    forget_trial(s);
     if (!refused.empty()) s.refused_version = refused;
     s.last_error = why;
     s.notice = why;
@@ -61,67 +38,61 @@ TrialStep roll_back(const std::filesystem::path& state_file, const InstallPlace&
   return *restored ? TrialStep::Relaunch : TrialStep::Go;
 }
 
-// The trial of this copy, if any: the next launch of the version in place counted, or the old one back.
-TrialStep judge_trial(const std::filesystem::path& state_file, const InstallPlace& place,
-                      const UpdateState& state, std::string_view installed) {
-  if (state.trial_version != installed) {
+std::string failed_message(const CopyRecord& record) {
+  return i18n::tr_format(
+      "Kirari {} stopped before playing a video {} times: the previous version is back "
+      "until the next one",
+      record.version, kTrialFailures);
+}
+
+// The next launch of the version in trial counted, or the old one back.
+TrialStep judge_trial(const std::filesystem::path& state_file, const InstallPlace& place, CopyRecord record,
+                      std::string_view installed) {
+  // A rollback already due and unfinished: tried again whatever version runs (the old player comes back
+  // first, the rest may still be new).
+  if (record.failures >= kTrialFailures && swap_kept(place))
+    return roll_back(state_file, place, record, record.version, failed_message(record));
+  if (record.version != installed) {
     // Another version than the one in trial: installed by hand, or the trial was already undone.
     settle_swap(place);
-    (void)change_update_state(state_file, forget_trial);
+    (void)write_copy_record(place, {});
     return TrialStep::Go;
   }
   // Pending: the last launch ended before it played a video, however it ended.
-  const int failures = state.trial_failures + (state.trial_pending ? 1 : 0);
-  if (failures >= kTrialFailures)
-    return roll_back(
-        state_file, place, state, state.trial_version,
-        i18n::tr_format("Kirari {} stopped before playing a video {} times: the previous version "
-                        "is back until the next one",
-                        state.trial_version, kTrialFailures));
-  if (state.trial_launches >= kTrialLaunches)
-    return roll_back(state_file, place, state, state.trial_version,
+  const int failures = record.failures + (record.pending ? 1 : 0);
+  if (failures >= kTrialFailures) {
+    record.failures = failures;
+    return roll_back(state_file, place, record, record.version, failed_message(record));
+  }
+  if (record.launches >= kTrialLaunches)
+    return roll_back(state_file, place, record, record.version,
                      i18n::tr_format("Kirari {} played no video in {} launches: the previous version is back "
                                      "until the next one",
-                                     state.trial_version, kTrialLaunches));
-  (void)change_update_state(state_file, [&](UpdateState& s) {
-    ++s.trial_launches;
-    s.trial_failures = failures;
-    s.trial_pending = true;
-  });
+                                     record.version, kTrialLaunches));
+  ++record.launches;
+  record.failures = failures;
+  record.pending = true;
+  (void)write_copy_record(place, record);
   return TrialStep::Go;
 }
 
 TrialStep judge(const std::filesystem::path& state_file, const InstallPlace& place,
                 std::string_view installed) {
-  const auto read = read_update_state(state_file);
-  if (!read) return TrialStep::Go;
-  const UpdateState& state = *read;
-  if (!state.swapping_version.empty()) {
-    if (swapping_here(state, place))
-      return roll_back(
-          state_file, place, state, {},
-          i18n::tr_format("the installation of Kirari {} was interrupted: the previous version is back",
-                          state.swapping_version));
-    if (gone(state.swapping_place)) (void)change_update_state(state_file, forget_swapping);
-  }
-  if (state.trial_version.empty()) return TrialStep::Go;
-  if (!trial_here(state, place)) {
-    if (gone(state.trial_place)) (void)change_update_state(state_file, forget_trial);
-    return TrialStep::Go;
-  }
-  return judge_trial(state_file, place, state, installed);
+  const CopyRecord record = read_copy_record(place);
+  if (!record.swapping.empty())
+    return roll_back(
+        state_file, place, record, {},
+        i18n::tr_format("the installation of Kirari {} was interrupted: the previous version is back",
+                        record.swapping));
+  if (!record.version.empty()) return judge_trial(state_file, place, record, installed);
+  // A swap kept that no record names (the record lost): the version in place is the one that runs.
+  if (swap_kept(place)) settle_swap(place);
+  return TrialStep::Go;
 }
 
-// The version in trial, of this copy, with no rollback waiting.
-bool on_trial_here(const UpdateState& state, const InstallPlace& place, std::string_view installed) {
-  return !state.trial_version.empty() && state.trial_version == installed && trial_here(state, place) &&
-         state.trial_failures < kTrialFailures;
-}
-
-void keep_trial(const std::filesystem::path& state_file, const InstallPlace& place,
-                std::string_view installed) {
+void keep_trial(const InstallPlace& place, std::string_view installed) {
   settle_swap(place);
-  (void)change_update_state(state_file, forget_trial);
+  (void)write_copy_record(place, {});
   log_channel("app")->info("update: {} kept", installed);  // i18n-ok: log
 }
 
@@ -135,29 +106,33 @@ TrialStep begin_update_trial(const std::filesystem::path& state_file, const Inst
                              std::string_view installed) {
   if (place.kind == InstallKind::Elsewhere) return TrialStep::Go;
   // The closing player is installing: this process was started from the old files. Once it is done, the
-  // player starts again on the files in place. The installation is bounded (unpacking, self-test); a process
-  // that dies releases the lock.
+  // player starts again on the files in place. A process that dies releases the lock.
   auto locked = lock_install(state_file.parent_path(), false);
   if (!locked && locked.error().code == RefusalCode::CacheBusy) {
     log_channel("app")->info("update: waiting for the installation in progress");  // i18n-ok: log
-    do {
-      locked = lock_install(state_file.parent_path(), true);
-    } while (!locked && locked.error().code == RefusalCode::CacheBusy);
+    locked = lock_install(state_file.parent_path(), true);
+    if (!locked && locked.error().code == RefusalCode::CacheBusy) return TrialStep::Busy;
     return TrialStep::Relaunch;
   }
   if (!locked) return TrialStep::Go;
   return judge(state_file, place, installed);
 }
 
-void prove_trial_launch(const std::filesystem::path& state_file, const InstallPlace& place) {
-  prove_trial_launch(state_file, place, installed_version());
+bool on_trial_here(const InstallPlace& place, std::string_view installed) {
+  const CopyRecord record = read_copy_record(place);
+  return record.swapping.empty() && !record.version.empty() && record.version == installed &&
+         record.failures < kTrialFailures;
 }
 
-void prove_trial_launch(const std::filesystem::path& state_file, const InstallPlace& place,
-                        std::string_view installed) {
-  const auto read = read_update_state(state_file);
-  if (!read || !read->trial_pending || !on_trial_here(*read, place, installed)) return;
-  (void)change_update_state(state_file, [](UpdateState& s) { s.trial_pending = false; });
+void prove_trial_launch(const InstallPlace& place) {
+  prove_trial_launch(place, installed_version());
+}
+
+void prove_trial_launch(const InstallPlace& place, std::string_view installed) {
+  CopyRecord record = read_copy_record(place);
+  if (!record.pending || !on_trial_here(place, installed)) return;
+  record.pending = false;
+  (void)write_copy_record(place, record);
 }
 
 void end_update_trial(const std::filesystem::path& state_file, const InstallPlace& place) {
@@ -166,29 +141,27 @@ void end_update_trial(const std::filesystem::path& state_file, const InstallPlac
 
 void end_update_trial(const std::filesystem::path& state_file, const InstallPlace& place,
                       std::string_view installed) {
-  const auto read = read_update_state(state_file);
-  if (!read || !on_trial_here(*read, place, installed)) return;
+  if (!on_trial_here(place, installed)) return;
   const auto locked = lock_install(state_file.parent_path(), true);
-  if (!locked) return;
-  keep_trial(state_file, place, installed);
+  if (!locked || !on_trial_here(place, installed)) return;
+  keep_trial(place, installed);
 }
 
-void close_update_trial(const std::filesystem::path& state_file, const InstallPlace& place,
-                        const onnx::KeyLock& held) {
-  close_update_trial(state_file, place, held, installed_version());
+void close_update_trial(const InstallPlace& place, const onnx::KeyLock& held) {
+  close_update_trial(place, held, installed_version());
 }
 
-void close_update_trial(const std::filesystem::path& state_file, const InstallPlace& place,
-                        const onnx::KeyLock& held, std::string_view installed) {
+void close_update_trial(const InstallPlace& place, const onnx::KeyLock& held, std::string_view installed) {
   static_cast<void>(held);
-  const auto read = read_update_state(state_file);
-  if (!read || !on_trial_here(*read, place, installed)) return;
+  if (!on_trial_here(place, installed)) return;
+  CopyRecord record = read_copy_record(place);
   // Closed before a video: neither a failure nor a proof.
-  if (read->trial_pending) {
-    (void)change_update_state(state_file, [](UpdateState& s) { s.trial_pending = false; });
+  if (record.pending) {
+    record.pending = false;
+    (void)write_copy_record(place, record);
     return;
   }
-  keep_trial(state_file, place, installed);
+  keep_trial(place, installed);
 }
 
 }  // namespace kirari::app::play

@@ -52,18 +52,6 @@ struct UpdateState {
   std::string ready_version;
   std::string ready_path;    // UTF-8: what the closing installs (.AppImage, unpacked folder)
   std::string ready_sha256;  // the AppImage's, checked again just before the swap
-  // An installation under way, and the copy it goes into (UTF-8): still set at a launch of that copy, it was
-  // cut and is undone (update_trial.h).
-  std::string swapping_version;
-  std::string swapping_place;
-  // The version installed and in trial, the copy it went into (UTF-8), the one it replaced, its launches so
-  // far and those that failed. trial_pending: the last launch has not played a video yet.
-  std::string trial_version;
-  std::string trial_place;
-  std::string trial_previous;
-  int trial_launches = 0;
-  int trial_failures = 0;
-  bool trial_pending = false;
   // A version that did not start here: not downloaded again, a newer one is.
   std::string refused_version;
   // The version whose download or preparation failed, how many times, and when it is tried again.

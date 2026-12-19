@@ -109,7 +109,8 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
               std::unique_lock lock(mutex);
               wake.wait_for(lock, stop, std::chrono::seconds(30), [] { return false; });
             }
-            if (unprepared() && !stop.stop_requested()) download_once(update_file, install, {}, stop);
+            if (unprepared() && !stop.stop_requested())
+              download_once(update_file, install, [&playing] { return playing.load(); }, stop);
           }
           if (!news.shown.load() && news.worth_telling(load_update_state(update_file), mode))
             news.fresh.store(true);
@@ -123,43 +124,53 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
   return {};
 }
 
-std::jthread start_trial_watch(const PlayerPaths& paths, std::atomic<bool>& playing) {
+std::jthread start_trial_watch(const PlayerPaths& paths, const UpdateNews& news) {
   const std::filesystem::path update_file = paths::update_state(paths.data);
-  const UpdateState state = load_update_state(update_file);
-  if (state.trial_version.empty() || state.trial_version != installed_version()) return {};
-  const std::filesystem::path executable = paths.executable;
-  auto started =
-      start_thread("update-trial", ThreadReport([](const Refusal& refused) {
-                     log_channel("app")->warn("update: {}", refused.detail);  // i18n-ok: log
-                   }),
-                   [=, &playing](const std::stop_token& stop, const ThreadReport&) {
-                     constexpr auto kSlice = std::chrono::seconds(5);
-                     std::mutex mutex;
-                     std::condition_variable_any wake;
-                     const InstallPlace place = find_install_place(executable);
-                     std::chrono::seconds played{0};
-                     bool proved = false;
-                     while (!stop.stop_requested() && played < std::chrono::seconds(kTrialPlaySeconds)) {
-                       std::unique_lock lock(mutex);
-                       wake.wait_for(lock, stop, kSlice, [] { return false; });
-                       if (!playing.load()) continue;
-                       played += kSlice;
-                       if (!proved && played >= std::chrono::seconds(kTrialProofSeconds)) {
-                         prove_trial_launch(update_file, place);
-                         proved = true;
-                       }
-                     }
-                     if (!stop.stop_requested()) end_update_trial(update_file, place);
-                   });
+  const InstallPlace place = find_install_place(paths.executable);
+  if (!on_trial_here(place, installed_version())) return {};
+  auto started = start_thread("update-trial", ThreadReport([](const Refusal& refused) {
+                                log_channel("app")->warn("update: {}", refused.detail);  // i18n-ok: log
+                              }),
+                              [=, &news](const std::stop_token& stop, const ThreadReport&) {
+                                // Each second in which new frames were shown, not paused, counts.
+                                std::mutex mutex;
+                                std::condition_variable_any wake;
+                                std::int64_t seen = news.frames_played.load();
+                                int seconds = 0;
+                                bool proved = false;
+                                while (!stop.stop_requested() && seconds < kTrialPlaySeconds) {
+                                  std::unique_lock lock(mutex);
+                                  wake.wait_for(lock, stop, std::chrono::seconds(1), [] { return false; });
+                                  const std::int64_t now_seen = news.frames_played.load();
+                                  if (now_seen == seen) continue;
+                                  seen = now_seen;
+                                  ++seconds;
+                                  if (!proved && seconds >= kTrialProofSeconds) {
+                                    prove_trial_launch(place);
+                                    proved = true;
+                                  }
+                                }
+                                if (!stop.stop_requested()) end_update_trial(update_file, place);
+                              });
   if (started) return std::move(*started);
   return {};
+}
+
+bool update_work_at_close(const std::filesystem::path& settings_path, const PlayerPaths& paths,
+                          bool closed_cleanly) {
+  const InstallPlace place = find_install_place(paths.executable);
+  if (place.kind == InstallKind::Elsewhere) return false;
+  if (closed_cleanly && on_trial_here(place, installed_version())) return true;
+  const auto saved = peek_settings(settings_path);
+  return saved && saved->update_mode == UpdateMode::Auto &&
+         installs_at_close(load_update_state(paths::update_state(paths.data)), place);
 }
 
 void install_update_at_close(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                              bool closed_cleanly, const onnx::KeyLock& held) {
   const std::filesystem::path state = paths::update_state(paths.data);
   const InstallPlace place = find_install_place(paths.executable);
-  if (closed_cleanly) close_update_trial(state, place, held);
+  if (closed_cleanly) close_update_trial(place, held);
   const auto saved = peek_settings(settings_path);
   if (!saved || saved->update_mode != UpdateMode::Auto) return;
   const auto installed = install_at_close(state, place, held);
@@ -170,7 +181,7 @@ void install_update_at_close(const std::filesystem::path& settings_path, const P
 UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                    std::atomic<bool>& playing, UpdateNews& news) {
   return {.check = start_update_check(settings_path, paths, playing, news),
-          .trial = start_trial_watch(paths, playing)};
+          .trial = start_trial_watch(paths, news)};
 }
 
 }  // namespace kirari::app::play

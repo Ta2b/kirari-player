@@ -111,33 +111,64 @@ std::set<std::string> file_list(const fs::path& folder, bool case_insensitive) {
   return names;
 }
 
+// --- Moves ---
+
+std::string& failing_renames() {
+  static std::string text;
+  return text;
+}
+
+std::error_code move_file(const fs::path& from, const fs::path& to) {
+  if (!failing_renames().empty() && core::to_utf8(from).find(failing_renames()) != std::string::npos)
+    return std::make_error_code(std::errc::permission_denied);
+  return core::rename_retrying(from, to);
+}
+
 // --- Rollback of a folder ---
 
-// Each entry checked against the disk: a step the swap never reached is left as it is.
+// New files a rollback could not remove (running under Windows) join the package's list: the next launch
+// and the uninstaller remove them (remove_set_aside, kirari.iss).
+void list_leftovers(const fs::path& folder, const std::vector<fs::path>& leftovers) {
+  if (leftovers.empty()) return;
+  const std::set<std::string> listed = file_list(folder, false);
+  std::string text = core::read_text_file(folder / std::string(kFileList)).value_or(std::string());
+  if (!text.empty() && !text.ends_with('\n')) text += '\n';
+  for (const fs::path& relative : leftovers)
+    if (!listed.contains(generic_name(relative))) text += generic_name(relative) + "\n";
+  (void)core::write_text_atomically(folder / std::string(kFileList), text);
+}
+
+// Each entry checked against the disk: a step the swap never reached is left as it is. A file that cannot
+// come back leaves the new one in place, so that none is missing until the next attempt.
 std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
   const std::vector<Entry> entries = read_journal(folder);
   bool restored = false;
-  std::vector<fs::path> discarded;
+  std::vector<std::pair<fs::path, fs::path>> discarded;  // relative, set-aside path
   std::error_code error;
   for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
     const fs::path target = folder / it->relative;
     const fs::path old = with_suffix(target, kReplacedSuffix);
     if (it->replaced && !present(old)) continue;
     // The new file out of the way first: Windows renames a running file, it does not replace it.
+    fs::path aside;
     if (present(target)) {
-      const fs::path aside = with_suffix(target, kDiscardedSuffix);
+      aside = with_suffix(target, kDiscardedSuffix);
       remove_quietly(aside);
-      if ((error = core::rename_retrying(target, aside)))
-        return io_refusal(i18n::tr("cannot restore"), target, error);
-      discarded.push_back(aside);
+      if ((error = move_file(target, aside))) return io_refusal(i18n::tr("cannot restore"), target, error);
     }
-    if (it->replaced) {
-      if ((error = core::rename_retrying(old, target)))
-        return io_refusal(i18n::tr("cannot restore"), target, error);
-      restored = true;
+    if (it->replaced && (error = move_file(old, target))) {
+      if (!aside.empty()) (void)move_file(aside, target);
+      return io_refusal(i18n::tr("cannot restore"), target, error);
     }
+    if (!aside.empty()) discarded.emplace_back(it->relative, aside);
+    restored = restored || it->replaced;
   }
-  for (const fs::path& aside : discarded) remove_quietly(aside);
+  std::vector<fs::path> leftovers;
+  for (const auto& [relative, aside] : discarded) {
+    remove_quietly(aside);
+    if (present(aside)) leftovers.push_back(relative);
+  }
+  list_leftovers(folder, leftovers);
   fs::remove(journal_of(folder), error);
   return restored || !discarded.empty();
 }
@@ -204,10 +235,10 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     if (entry.replaced) {
       const fs::path old = with_suffix(target, kReplacedSuffix);
       remove_quietly(old);
-      if ((error = core::rename_retrying(target, old))) return failed(target);
+      if ((error = move_file(target, old))) return failed(target);
     }
     if (std::ranges::contains(obsolete, entry.relative)) continue;
-    if ((error = core::rename_retrying(from / entry.relative, target))) return failed(target);
+    if ((error = move_file(from / entry.relative, target))) return failed(target);
   }
   return {};
 }
@@ -247,7 +278,7 @@ std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place) {
   if (place.kind == InstallKind::AppImage) {
     const fs::path backup = appimage_backup(place.target);
     if (!present(backup)) return false;
-    if (const std::error_code error = core::rename_retrying(backup, place.target))
+    if (const std::error_code error = move_file(backup, place.target))
       return io_refusal(i18n::tr("cannot restore"), place.target, error);
     return true;
   }
@@ -258,6 +289,10 @@ std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place) {
 void settle_swap(const InstallPlace& place) {
   if (place.kind == InstallKind::AppImage) remove_quietly(appimage_backup(place.target));
   if (folder_kind(place.kind)) settle_folder(place.target);
+}
+
+void fail_renames_for_tests(std::string_view text) {
+  failing_renames() = std::string(text);
 }
 
 void remove_set_aside(const fs::path& folder) {

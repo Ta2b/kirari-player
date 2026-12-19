@@ -10,7 +10,8 @@
 #include <utility>
 #include <vector>
 
-#ifndef _WIN32
+#ifdef __linux__
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -18,6 +19,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/settings/data_dirs.h"
+#include "app/play/system/update_record.h"
 #include "app/play/system/update_selftest.h"
 #include "app/play/system/update_swap.h"
 #include "core/file_sync.h"
@@ -109,12 +111,21 @@ std::expected<void, Refusal> system_unpack(const fs::path& archive, const fs::pa
   if (exit->kind != onnx::ExitKind::Exited || exit->code != 0)
     return refuse(RefusalCode::IoFailed, std::format("{}: {} {}", i18n::tr("cannot unpack the update"),
                                                      onnx::describe(*exit), last_line));
-#ifndef _WIN32
-  // tar does not flush what it writes: a power cut after the swap could leave empty files (ext4, btrfs)
-  // although the renames and the trial are on disk. NTFS journals the files of a closed handle.
-  ::sync();
-#endif
   return {};
+}
+
+// tar does not flush what it writes: a power cut after the swap could leave empty files (ext4, btrfs)
+// although the renames and the trial are on disk. Only the player's file system is flushed, not a slow USB
+// disk or a network share elsewhere. NTFS journals the files of a closed handle.
+void sync_unpacked(const fs::path& into) {
+#ifdef __linux__
+  const int folder = ::open(into.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (folder < 0) return;
+  ::syncfs(folder);
+  ::close(folder);
+#else
+  static_cast<void>(into);
+#endif
 }
 
 // The archives hold one folder (kirari-linux-x64/, kirari/): the player's files are in it.
@@ -378,6 +389,7 @@ std::expected<PreparedUpdate, Refusal> prepare_archive(const fs::path& file, std
     remove_quietly(into);
     return std::unexpected(unpacked.error());
   }
+  sync_unpacked(into);
   if ((error = core::rename_retrying(into, done, core::kLargeFilePatience))) {
     remove_quietly(into);
     return io_refusal(i18n::tr("cannot write"), done, error);
@@ -683,14 +695,6 @@ void clean_install_leftovers(const InstallPlace& place, const fs::path& app_data
 
 // --- Installation ---
 
-bool trial_here(const UpdateState& state, const InstallPlace& place) {
-  return state.trial_place.empty() || core::path_from_utf8(state.trial_place) == place.target;
-}
-
-bool swapping_here(const UpdateState& state, const InstallPlace& place) {
-  return state.swapping_place.empty() || core::path_from_utf8(state.swapping_place) == place.target;
-}
-
 std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const InstallPlace& place,
                                               const onnx::KeyLock& held) {
   return install_at_close(state_file, place, held, SelfTest(run_self_test), Unpack(system_unpack));
@@ -711,11 +715,6 @@ const auto forget_ready = [](UpdateState& s) {
   s.ready_version.clear();
   s.ready_path.clear();
   s.ready_sha256.clear();
-};
-
-const auto forget_swapping = [](UpdateState& s) {
-  s.swapping_version.clear();
-  s.swapping_place.clear();
 };
 
 // Prepared for this copy? Another copy sharing update.toml (an AppImage and an archive) leaves it alone.
@@ -773,13 +772,12 @@ std::expected<void, Refusal> swap_in(const fs::path& ready, const InstallPlace& 
 
 }  // namespace
 
-bool blocked_here(const UpdateState& state, const InstallPlace& place) {
-  return (!state.trial_version.empty() && trial_here(state, place)) ||
-         (!state.swapping_version.empty() && swapping_here(state, place)) || swap_kept(place);
+bool blocked_here(const InstallPlace& place) {
+  return !read_copy_record(place).empty() || swap_kept(place);
 }
 
 bool installs_at_close(const UpdateState& state, const InstallPlace& place) {
-  if (place.kind == InstallKind::Elsewhere || blocked_here(state, place)) return false;
+  if (place.kind == InstallKind::Elsewhere || blocked_here(place)) return false;
   if (!state.ready_version.empty()) return prepared_here(core::path_from_utf8(state.ready_path), place);
   return fetched_file(state, state.fetched_version, place).has_value();
 }
@@ -794,7 +792,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   if (!read) return std::unexpected(read.error());
   // The version in place has not proved itself yet (update_trial.h), or a rollback is unfinished: nothing
   // goes over it before. A trial of another copy does not concern this one.
-  if (blocked_here(*read, place)) return false;
+  if (blocked_here(place)) return false;
   if (auto late = prepare_late(state_file, place, *read, unpack); !late) return std::unexpected(late.error());
   const UpdateState state = load_update_state(state_file);
   const fs::path ready = core::path_from_utf8(state.ready_path);
@@ -807,17 +805,12 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   };
   if (auto checked = check_prepared(ready, place, state); !checked) return failed(checked.error());
 
-  // The swap, marked first: a closing cut in the middle is undone at the next launch (update_trial.h). A
-  // rollback that could not finish keeps the mark, so the next launch tries again.
-  if (auto marked = change_update_state(state_file,
-                                        [&](UpdateState& s) {
-                                          s.swapping_version = version;
-                                          s.swapping_place = core::to_utf8(place.target);
-                                        });
-      !marked)
-    return std::unexpected(marked.error());
+  // The swap, marked first in the copy: a closing cut in the middle is undone at the next launch
+  // (update_trial.h). A rollback that could not finish keeps the mark, so the next launch tries again.
+  const CopyRecord swapping{.swapping = version, .previous = std::string(installed_version())};
+  if (auto marked = write_copy_record(place, swapping); !marked) return std::unexpected(marked.error());
   if (auto swapped = swap_in(ready, place); !swapped) {
-    if (!swap_kept(place)) (void)change_update_state(state_file, forget_swapping);
+    if (!swap_kept(place)) (void)write_copy_record(place, {});
     return failed(swapped.error());
   }
   remove_quietly(unpack_folder(place.target));
@@ -827,10 +820,9 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
     const auto restored = roll_back_swap(place);
     if (!restored)
       log_channel("app")->error("update: rollback: {}", restored.error().detail);  // i18n-ok: log
-    const bool undone = restored.has_value() && !swap_kept(place);
+    if (restored.has_value() && !swap_kept(place)) (void)write_copy_record(place, {});
     (void)change_update_state(state_file, [&](UpdateState& s) {
       forget_ready(s);
-      if (undone) forget_swapping(s);
       s.refused_version = version;
       s.last_error = tried.error().detail;
       s.notice = i18n::tr_format("Kirari {} does not start on this computer", version);
@@ -839,15 +831,9 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
     return std::unexpected(tried.error());
   }
   set_listed_version(place, version);
+  (void)write_copy_record(place, {.version = version, .previous = std::string(installed_version())});
   (void)change_update_state(state_file, [&](UpdateState& s) {
     forget_ready(s);
-    forget_swapping(s);
-    s.trial_version = version;
-    s.trial_place = core::to_utf8(place.target);
-    s.trial_previous = std::string(installed_version());
-    s.trial_launches = 0;
-    s.trial_failures = 0;
-    s.trial_pending = false;
     s.last_error.clear();
     s.notice = i18n::tr_format("Kirari {} is installed", version);
   });
