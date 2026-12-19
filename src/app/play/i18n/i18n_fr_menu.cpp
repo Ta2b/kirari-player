@@ -252,13 +252,14 @@ constexpr std::array kMenuTexts{
     Entry{"Auto: sharper picture", "Auto : image plus nette"},
     Entry{"Auto: smoother motion", "Auto : mouvement plus fluide"},
     Entry{"Auto upscales the picture (SPAN). Unticked, the video plays at its own size. Kirari measures this "
-          "PC again before the next video. Recommended: on.",
+          "PC again before the next video, on mains power. Recommended: on.",
           "Auto agrandit l'image (SPAN). Décoché, la vidéo garde sa taille. Kirari mesure de nouveau ce PC "
-          "avant la prochaine vidéo. Recommandé : activé."},
+          "avant la prochaine vidéo, sur secteur. Recommandé : activé."},
     Entry{"Auto adds frames up to the screen's refresh rate (RIFE). Unticked, the video keeps its own frame "
-          "rate. Kirari measures this PC again before the next video. Recommended: on.",
+          "rate. Kirari measures this PC again before the next video, on mains power. Recommended: on.",
           "Auto ajoute des images jusqu'à la fréquence de l'écran (RIFE). Décoché, la vidéo garde sa propre "
-          "cadence. Kirari mesure de nouveau ce PC avant la prochaine vidéo. Recommandé : activé."},
+          "cadence. Kirari mesure de nouveau ce PC avant la prochaine vidéo, sur secteur. Recommandé : "
+          "activé."},
     Entry{"Sets upscaling and interpolation together, from Economy (light) to Ultra. Auto picks the level of "
           "this machine. Changing a setting by hand switches to Custom. Recommended: Auto.",
           "Règle ensemble l'agrandissement et l'interpolation, d'Économe (léger) à Ultra. Auto prend le "

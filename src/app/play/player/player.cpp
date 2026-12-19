@@ -237,7 +237,17 @@ std::int64_t resume_point(Player& player, const PlayOptions& options,
   return *at;
 }
 
-// Auto's own calibration (auto_calibration.h), offered once per launch, before the video that opens.
+// The stages an offer of Auto's own calibration was made for: ticked again in the menu (or stability turned
+// on), they are offered once more before the next video.
+struct OfferedStages {
+  bool span = false;
+  bool rife = false;
+  bool steady = false;
+  bool operator==(const OfferedStages&) const = default;
+};
+
+// Auto's own calibration (auto_calibration.h), offered once per launch and stages, before the video that
+// opens.
 struct AutoCalibration {
   PlaceboScreen& screen;
   PlayerUi& ui;
@@ -245,10 +255,14 @@ struct AutoCalibration {
   const CalibrationHost& host;
 
   // False if the window closed during the calibration.
-  bool offer(bool& offered, bool driven, PlaySettings& chosen, const std::filesystem::path& settings_path,
-             core::Settings& engines, const std::filesystem::path& engines_path) const {
-    if (offered || driven) return true;
-    offered = true;
+  bool offer(std::optional<OfferedStages>& offered, bool driven, const PlaySettings& chosen,
+             const std::filesystem::path& settings_path, core::Settings& engines,
+             const std::filesystem::path& engines_path) const {
+    const OfferedStages stages{.span = chosen.auto_sharper,
+                               .rife = chosen.auto_smoother,
+                               .steady = chosen.temporal_fix != TemporalFix::Off};
+    if (offered == stages || driven) return true;
+    offered = stages;
     return calibrate_when_due(screen, ui, paths, settings_path.parent_path(), chosen, host, engines,
                               engines_path)
         .has_value();
@@ -471,8 +485,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     forced_paused = reopened_after->paused;
   }
   relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);
-  Announced announced;               // the update seen, the calibration of another card
-  bool calibration_offered = false;  // Auto's own calibration: at most once per launch
+  Announced announced;                               // the update seen, the calibration of another card
+  std::optional<OfferedStages> calibration_offered;  // Auto's own calibration: once per launch and stages
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
   while (true) {

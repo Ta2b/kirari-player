@@ -169,6 +169,8 @@ struct MachineCalibration {
   std::string driver;       // the card's driver during the measurement; empty: unknown
   bool on_battery = false;  // measured on battery: kept in the table, not followed by Auto
   double display_hz = 0.0;  // the screen's refresh rate during the measurement; 0: unknown
+  // TemporalFix played during the retained runs: its cost is in the bounds. Unknown in older files.
+  std::optional<bool> steady;
 };
 
 // The calibration's bar: the progress reported by calibrate_machine, plus a slow advance during a run that
@@ -190,6 +192,11 @@ bool clearly_short(const BenchReading& reading, double target_fps);
 inline constexpr int kMaxCalibrationRuns = 24;
 // The bar after this many runs: linear over a usual search, then slower, never stalled before its end.
 float search_fraction(int runs);
+
+// The stages a calibration measured (the tastes it was bounded by): each search tries SPAN when it is wanted
+// and RIFE when it is wanted (next_wished), so a stage absent from every trial was not wanted. Without
+// trials, every stage.
+CalibrationWish tried_stages(const MachineCalibration& calibration);
 
 // --- Files ---
 

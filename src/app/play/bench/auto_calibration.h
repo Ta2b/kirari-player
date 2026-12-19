@@ -36,23 +36,17 @@ struct CalibrationFacts {
   // The user's tastes: a calibration that measured other stages is measured again; neither SPAN nor RIFE:
   // nothing to measure.
   CalibrationWish wish;
-  std::int64_t today = 0;         // days since 1970-01-01
-  std::int64_t postponed_on = 0;  // the day of the last cancel or failure (settings.toml); 0: never
-  // The display of this opening and the one the postponement was made on (display_key): another display
-  // is not put off by it. Empty postponed_display (an older settings.toml): every display.
-  std::string display;
-  std::string postponed_display;
+  bool steady = false;     // TemporalFix wanted: a calibration measured otherwise is measured again
+  std::int64_t today = 0;  // days since 1970-01-01
+  // The day of the last cancel or failure on this display (settings.toml: calibration_put_off); 0: never.
+  std::int64_t postponed_on = 0;
 };
 
-// A postponement holds from its day for kCalibrationPostponeDays, on its display; a day ahead of today (a
+// A postponement holds from its day for kCalibrationPostponeDays; a day ahead of today (a
 // clock set back) does not hold, otherwise Auto would wait until the clock catches up.
 CalibrationDue calibration_due(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
                                const CalibrationFacts& facts);
 
-// The stages a calibration measured (the tastes it was bounded by): each search tries SPAN when it is wanted
-// and RIFE when it is wanted (next_wished), so a stage absent from every trial was not wanted. Without
-// trials, every stage.
-CalibrationWish tried_stages(const MachineCalibration& calibration);
 // The tastes an older version kept only in its calibrations (play.toml without auto_sharper and
 // auto_smoother): those of the newest one that has trials; every stage without one.
 CalibrationWish wish_of(const std::vector<MachineCalibration>& measured);

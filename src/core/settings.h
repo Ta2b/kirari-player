@@ -5,14 +5,14 @@
 //   first_run_done = true
 //   first_run_step = 8
 //   open_with_registered = true
-//   calibration_postponed = 20441
-//   calibration_postponed_display = "1080p-144hz"
 //   [engines]
 //   chosen = ["vulkan", "cuda"]
 //   installed = ["vulkan", "cuda"]
 //   preferred = { upscale = "cuda", interpolate = "cuda" }
 //   [playback]
 //   resume_position = true
+//   [calibration_put_off]
+//   1080p-144hz = 20441
 #pragma once
 
 #include <array>
@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,10 +46,10 @@ struct Settings {
   std::vector<EngineId> installed_engines{EngineId::Vulkan};  // present and verified
   std::array<std::optional<EngineId>, kUsageCount> preferred{EngineId::Vulkan, EngineId::Vulkan};
   bool resume_position = true;  // resume a video where it stopped
-  // The day (since 1970-01-01) the automatic calibration was cancelled or failed; 0: never
-  // (app/play/bench/auto_calibration.h).
-  std::int64_t calibration_postponed = 0;
-  std::string calibration_postponed_display;  // the display it was put off on ("1080p-144hz"); empty: all
+  // By display ("1080p-144hz", display_key), the day (since 1970-01-01) its automatic calibration was
+  // cancelled or failed (app/play/bench/auto_calibration.h): a laptop panel and a television each keep
+  // theirs.
+  std::map<std::string, std::int64_t> calibration_put_off;
   friend bool operator==(const Settings&, const Settings&) = default;
 };
 

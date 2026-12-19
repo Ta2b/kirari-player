@@ -101,7 +101,9 @@ std::vector<std::string> wizard_summary(const Wizard& wizard);
 core::Settings wizard_settings(core::Settings settings);
 // The chosen playback settings: languages, openings and endings, picture tastes, comfort, and the Auto preset
 // (the estimated tier, or the calibrated chain wizard_bench then applies). A skipped screen overwrites
-// nothing; an unticked stage stays off in Auto (auto_sharper, auto_smoother).
+// nothing, except the Auto stages: skipping the picture screen ("Keep the recommended settings") keeps the
+// recommended ones, every stage, which its bench measures; an unticked stage stays off in Auto
+// (auto_sharper, auto_smoother).
 PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings);
 // The assistant resumed midway or started again finds the recorded choices.
 void resume_choices(Wizard& wizard, const PlaySettings& saved);

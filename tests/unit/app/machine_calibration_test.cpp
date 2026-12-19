@@ -412,6 +412,28 @@ TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict
   CHECK(calibration_use(older, on_vulkan) == CalibrationUse::Followed);
 }
 
+TEST_CASE("the followed chain carries the stages and the stability it measured", "[machine_calibration]") {
+  MachineCalibration sharp_only{
+      .chosen = {.span = true, .rife = false, .height = 720},
+      .tried = {{.chain = {.span = true, .rife = false, .height = 720}, .holds = true}},
+      .gpu = "RTX 3070",
+      .display_height = 1080,
+      .engine = "vulkan",
+      .steady = false};
+  const CalibrationHost host{.gpu = "RTX 3070", .display_height = 1080};
+  const auto followed = followed_chain(sharp_only, host);
+  REQUIRE(followed);
+  CHECK(followed->tried_span);
+  CHECK_FALSE(followed->tried_rife);  // RIFE ticked again: auto_config plays its estimate
+  CHECK(followed->steady == false);
+  const auto read = parse_calibration(format_calibration(sharp_only));
+  REQUIRE(read);
+  CHECK(read->steady == false);
+  // An older file does not say.
+  sharp_only.steady.reset();
+  CHECK_FALSE(parse_calibration(format_calibration(sharp_only))->steady.has_value());
+}
+
 TEST_CASE("a calibration.toml from before version 2 reads but Auto no longer follows it",
           "[machine_calibration]") {
   // As written by 0.10: trials bounded to half the screen, SPAN FP8, RIFE 4.22 lite.
@@ -654,6 +676,50 @@ TEST_CASE("the search: stop requested, first trial empty, timeout replayed (A07-
   CHECK(long_second);
   CHECK(last > 0.0F);
   CHECK(best_candidate(built->tried) == ChainCandidate{.span = true, .rife = true, .height = 1080});
+}
+
+TEST_CASE("the search: a run that reads nothing is replayed once, a hang stops it", "[machine_calibration]") {
+  const auto refused = [](bool timed_out) {
+    kirari::Refusal refusal{kirari::RefusalCode::DecodeFailed, timed_out ? "timeout" : "crash"};
+    if (timed_out) refusal.key = std::string(kTrialTimedOutKey);
+    return std::unexpected(std::move(refusal));
+  };
+  // A one-off crash of the first run (engines loading): replayed, and SPAN + RIFE is still found.
+  int calls = 0;
+  const TrialPlayer crash_once = [&](const ChainCandidate& chain, int,
+                                     bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (++calls == 1) return refused(false);
+    return reading_at(chain.rife ? 47.9 : 24.0);
+  };
+  const auto crashed = run_calibration_trials(crash_once, std::stop_token{}, {}, 360);
+  REQUIRE(crashed);
+  CHECK(best_candidate(crashed->tried) == ChainCandidate{.span = true, .rife = true, .height = 1080});
+  // A child that hangs past a build's delay too, before any reading: the search stops, as on main, instead
+  // of waiting as long on every further chain.
+  int hung_runs = 0;
+  const TrialPlayer hang = [&](const ChainCandidate&, int,
+                               bool) -> std::expected<BenchReading, kirari::Refusal> {
+    ++hung_runs;
+    return refused(true);
+  };
+  const auto hung = run_calibration_trials(hang, std::stop_token{}, {}, 1080);
+  REQUIRE_FALSE(hung);
+  CHECK(hung.error().key == kTrialTimedOutKey);
+  CHECK(hung_runs == 2);
+  // RIFE that crashes every time: each chain with it twice, then SPAN alone.
+  int rife_runs = 0;
+  const TrialPlayer rife_crashes = [&](const ChainCandidate& chain, int,
+                                       bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (chain.rife) {
+      ++rife_runs;
+      return refused(false);
+    }
+    return reading_at(24.0);
+  };
+  const auto spanned = run_calibration_trials(rife_crashes, std::stop_token{}, {}, 720);
+  REQUIRE(spanned);
+  CHECK(best_candidate(spanned->tried) == ChainCandidate{.span = true, .rife = false, .height = 1080});
+  CHECK(rife_runs % 2 == 0);
 }
 
 TEST_CASE("a version 2 calibration.toml (without a noted engine) reads but is no longer followed",

@@ -75,19 +75,21 @@ TEST_CASE("Auto's own calibration: Auto only, on mains, a week after a cancel", 
   CHECK(today_days() < kToday + 365 * 100);
 }
 
-TEST_CASE("A postponement holds on its own display only", "[auto_calibration]") {
-  CalibrationFacts postponed = kAuto;
-  postponed.postponed_on = kToday - 1;
-  postponed.display = "1080p-60hz";
-  postponed.postponed_display = "1080p-60hz";
-  CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::None);
-  // Cancelled on the laptop panel, now on the 144 Hz monitor: this display was never put off.
-  postponed.display = "1440p-144hz";
-  CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::Missing);
-  // An older settings.toml did not name the display: the postponement holds everywhere.
-  postponed.postponed_display.clear();
-  CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::None);
+TEST_CASE("Auto measures again when the stability differs from the one measured", "[auto_calibration]") {
   CHECK(display_key(1080, 143.86) == "1080p-144hz");
+  CHECK(display_key(1080, 0.0) == "1080p");
+  // An older file does not say: followed whatever the stability.
+  CalibrationFacts steady = kAuto;
+  steady.steady = true;
+  CHECK(calibration_due(followed_here(), kHost, steady) == CalibrationDue::None);
+  MachineCalibration without = followed_here();
+  without.steady = false;
+  CHECK(calibration_due(without, kHost, kAuto) == CalibrationDue::None);
+  CHECK(calibration_due(without, kHost, steady) == CalibrationDue::Stale);  // "Less flicker" turned on since
+  MachineCalibration with = followed_here();
+  with.steady = true;
+  CHECK(calibration_due(with, kHost, steady) == CalibrationDue::None);
+  CHECK(calibration_due(with, kHost, kAuto) == CalibrationDue::Stale);
 }
 
 TEST_CASE("Auto measures again when the tastes differ from the ones measured", "[auto_calibration]") {

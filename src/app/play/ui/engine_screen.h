@@ -55,11 +55,11 @@ std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi&
                                                 bool automatic = false);
 
 // Auto's own calibration before a video (auto_calibration.h): played on this window when it is due; a cancel,
-// a failure or a closed window writes the day into settings.toml (engines, at engines_path), which puts the
-// next one off for a week. Stability, when the measure dropped it to keep the other stages, goes off in
-// chosen and play.toml. True if it ran, false if it was not due, nothing if the window closed.
+// a failure or a closed window writes the day into settings.toml (engines, at engines_path), which puts this
+// display's next one off for a week. It measures with the user's stability and never changes it. True if it
+// ran, false if it was not due, nothing if the window closed.
 std::optional<bool> calibrate_when_due(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                       const std::filesystem::path& data_dir, PlaySettings& chosen,
+                                       const std::filesystem::path& data_dir, const PlaySettings& chosen,
                                        const CalibrationHost& host, core::Settings& engines,
                                        const std::filesystem::path& engines_path);
 

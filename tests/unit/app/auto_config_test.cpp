@@ -595,6 +595,25 @@ TEST_CASE("Auto keeps a stage the user unticked off, measured or not", "[auto_co
   calibrated.calibrated = CalibratedChain{.span = true, .rife = true, .height = 720};
   CHECK_FALSE(apply_preset(no_rife, calibrated, k1080p24).rife_auto);
   CHECK(apply_preset(with(Preset::Auto), calibrated, k1080p24).rife_auto);
+  // Ticked again under a calibration that measured without the stage: the estimate until Auto measures.
+  Machine sharp_measured = machine;
+  sharp_measured.calibrated =
+      CalibratedChain{.span = true, .rife = false, .height = 720, .tried_span = true, .tried_rife = false};
+  CHECK_FALSE(apply_preset(no_rife, sharp_measured, k1080p24).rife_auto);
+  const ChainSettings ticked_again = apply_preset(with(Preset::Auto), sharp_measured, k1080p24);
+  CHECK(ticked_again == apply_preset(with(Preset::Auto), machine, k1080p24));
+  CHECK(ticked_again.rife_auto);
+  // A calibration that wanted RIFE and did not hold it still measured it: followed, without RIFE.
+  Machine rife_refused = machine;
+  rife_refused.calibrated = CalibratedChain{.span = true, .rife = false, .height = 720};
+  CHECK_FALSE(apply_preset(with(Preset::Auto), rife_refused, k1080p24).rife_auto);
+  // Stability turned on since a calibration measured without it: the estimate as well.
+  Machine unsteady = machine;
+  unsteady.calibrated = CalibratedChain{.span = true, .rife = false, .height = 720, .steady = false};
+  PlaySettings steady = with(Preset::Auto);
+  steady.temporal_fix = TemporalFix::Normal;
+  CHECK(apply_preset(steady, unsteady, k1080p24).rife_auto);
+  CHECK_FALSE(apply_preset(with(Preset::Auto), unsteady, k1080p24).rife_auto);
   // A named preset is the user's choice: the Auto tastes do not cut it.
   PlaySettings quality = no_rife;
   quality.preset = Preset::Quality;

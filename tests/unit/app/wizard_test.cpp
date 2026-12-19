@@ -120,7 +120,7 @@ TEST_CASE("Your picture: the preferences bound the bench and are written", "[wiz
   CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Strong);
   saved.temporal_fix = TemporalFix::Off;
   CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Normal);
-  // Without a bench, the estimated Auto, which keeps the unticked stage off (auto_config.h: wish_rife) and
+  // Without a bench, the estimated Auto, which keeps the unticked stage off (play.toml: auto_smoother) and
   // measures on its own later.
   written = settings_after_bench(wizard_play_settings(wizard, saved), std::nullopt);
   CHECK(written.preset == Preset::Auto);

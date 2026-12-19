@@ -79,8 +79,8 @@ std::vector<StageVerdict> stage_verdicts(const Wizard& wizard, const MachineCali
                                          bool flicker_dropped = false);
 
 // The settings after the bench: the calibrated chain (Auto follows it, calibration.toml written by the
-// bench), or without a bench the estimated Auto, which keeps an unticked stage off (auto_config.h:
-// Machine::wish_span, wish_rife) and measures on its own later.
+// bench), or without a bench the estimated Auto, which keeps an unticked stage off (play.toml:
+// auto_sharper, auto_smoother) and measures on its own later.
 PlaySettings settings_after_bench(PlaySettings chosen, const std::optional<MachineCalibration>& calibration,
                                   bool flicker_dropped = false);
 

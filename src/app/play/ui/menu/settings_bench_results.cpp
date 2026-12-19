@@ -108,7 +108,7 @@ std::string downscale_text(const ChainCandidate& chain) {
 // Under the table's header: the models the trials played, and why the Auto does not follow the measurement
 // when that is the case (older version, battery, another engine, another card or screen), or that the driver
 // has changed since.
-void measure_notes(const MachineCalibration& r, const CalibrationHost& host) {
+void measure_notes(const MachineCalibration& r, const CalibrationHost& host, const PlaySettings& d) {
   note(i18n::tr_format("SPAN: {} in FP16 · RIFE: {}",
                        model_label(r.models.span.empty() ? std::string(kDefaultModelFile) : r.models.span),
                        rife_label(r.models.rife.empty() ? std::string(kLightRifeModel) : r.models.rife)));
@@ -127,7 +127,13 @@ void measure_notes(const MachineCalibration& r, const CalibrationHost& host) {
           "Measured on another card or display: Auto keeps its estimate. Run the calibration again."));
       break;
     case CalibrationUse::Followed:
-      if (calibration_driver_changed(r, host))
+      // The tastes or the stability changed since: the estimate plays until Auto measures again.
+      if (tried_stages(r) != CalibrationWish{.span = d.auto_sharper, .rife = d.auto_smoother} ||
+          (r.steady && *r.steady != (d.temporal_fix != TemporalFix::Off)))
+        note(i18n::tr(
+            "Measured for other Auto stages or stability: Auto measures again before the next video, "
+            "on mains power."));
+      else if (calibration_driver_changed(r, host))
         note(i18n::tr(
             "The graphics driver changed since this measure: run the calibration again to refresh it."));
       break;
@@ -177,7 +183,7 @@ bool bench_results_section(PlaySettings& d, const SettingsChoices& choices, Mach
     const MachineCalibration& r = *bench.result;
     note(i18n::tr_format("{} · {} · display {}p", r.gpu.empty() ? i18n::tr("Unknown graphics card") : r.gpu,
                          r.date, r.display_height));
-    measure_notes(r, choices.calibration_host);
+    measure_notes(r, choices.calibration_host, d);
     constexpr ImGuiTableFlags kFlags =
         ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX;
     if (ImGui::BeginTable("##bench", 6, kFlags)) {

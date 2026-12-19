@@ -44,6 +44,11 @@ constexpr std::array kSettingsPages{
           "hauteur de la séquence d'essai ; SPAN la double."},
     Entry{"Measured by an older version: Auto keeps its estimate. Run the calibration again.",
           "Mesuré par une version plus ancienne : Auto garde son estimation. Refaites la calibration."},
+    Entry{
+        "Measured for other Auto stages or stability: Auto measures again before the next video, on mains "
+        "power.",
+        "Mesuré pour d'autres étapes Auto ou une autre stabilité : Auto mesure de nouveau avant la prochaine "
+        "vidéo, sur secteur."},
     Entry{"Measured with another engine: Auto keeps its estimate. Run the calibration again.",
           "Mesuré avec un autre moteur : Auto garde son estimation. Refaites la calibration."},
     Entry{

@@ -81,20 +81,21 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
                "Auto."),
       panel::Apply::Reload);
   if (d.preset != Preset::Auto) return;
-  // The stages Auto plays and measures, chosen in the assistant: a change rebuilds the chain, and Auto
-  // measures this machine again before the next video (auto_calibration.h).
+  // The stages Auto plays and measures, chosen in the assistant: a change rebuilds the chain (the estimate
+  // while no calibration measured them), and Auto measures this machine again before the next video
+  // (player.cpp: OfferedStages, auto_calibration.h).
   const bool sharper = panel::check(
       i18n::tr("Auto: sharper picture"), d.auto_sharper, kDefaults.auto_sharper,
       {.title = i18n::tr("Auto: sharper picture"),
        .body = i18n::tr("Auto upscales the picture (SPAN). Unticked, the video plays at its own size. Kirari "
-                        "measures this PC again before the next video. Recommended: on."),
+                        "measures this PC again before the next video, on mains power. Recommended: on."),
        .apply = panel::Apply::Reload});
   const bool smoother = panel::check(
       i18n::tr("Auto: smoother motion"), d.auto_smoother, kDefaults.auto_smoother,
       {.title = i18n::tr("Auto: smoother motion"),
        .body = i18n::tr("Auto adds frames up to the screen's refresh rate (RIFE). Unticked, the video keeps "
-                        "its own frame rate. Kirari measures this PC again before the next video. "
-                        "Recommended: on."),
+                        "its own frame rate. Kirari measures this PC again before the next video, on mains "
+                        "power. Recommended: on."),
        .apply = panel::Apply::Reload});
   if (sharper || smoother) d = with_chain(d, apply_preset(d, machine, source));
 }

@@ -204,6 +204,16 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
   }
 }
 
+// A calibration bounds the chain the user wants now only if it measured every stage wanted, with the
+// stability wanted: a stage ticked again since (or stability turned on) plays the estimate until Auto
+// measures again. A calibration that wanted RIFE and did not hold it still measured it: followed, without
+// RIFE.
+bool covers(const CalibratedChain& cal, const ChainSettings& wanted) {
+  const bool steady = wanted.temporal_fix != TemporalFix::Off;
+  return (!wanted.auto_sharper || cal.tried_span) && (!wanted.auto_smoother || cal.tried_rife) &&
+         (!steady || cal.steady.value_or(true));
+}
+
 // The stages the user unticked stay off in Auto, before a calibration as after one (a calibration bounded by
 // the same tastes already leaves them off). Without SPAN the source plays at its own size, as calibration
 // measures it.
@@ -321,7 +331,7 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   }
   // Calibrated Auto: the measured chain, adapted to the source and frame rate of this video
   // (follow_calibration).
-  if (settings.preset == Preset::Auto && machine.calibrated)
+  if (settings.preset == Preset::Auto && machine.calibrated && covers(*machine.calibrated, settings))
     follow_calibration(out, *machine.calibrated, source);
   if (settings.preset == Preset::Auto) keep_wished(out);
   return out;
