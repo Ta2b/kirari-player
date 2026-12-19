@@ -70,10 +70,10 @@ constexpr std::array kWizardTexts{
     Entry{"Keep the recommended settings", "Garder les réglages recommandés"},
     Entry{"Kept", "Gardé"},
     Entry{"Removed", "Retiré"},
-    Entry{"Kirari measures what this card plays smoothly, about two minutes, and keeps the finest. Say what "
-          "you like first, or keep the recommended settings.",
-          "Kirari mesure ce que cette carte joue de façon fluide, environ deux minutes, et garde le plus "
-          "fin. Dites d'abord ce que vous aimez, ou gardez les réglages recommandés."},
+    Entry{"Kirari takes a few minutes to measure what this card plays smoothly, and keeps the finest. Say "
+          "what you like first, or keep the recommended settings.",
+          "Kirari prend quelques minutes pour mesurer ce que cette carte joue de façon fluide, et garde le "
+          "plus fin. Dites d'abord ce que vous aimez, ou gardez les réglages recommandés."},
     Entry{"Kirari plays a short clip with what you ticked, from the finest settings down, and keeps the "
           "finest that stays smooth. The window may flicker.",
           "Kirari joue un court extrait avec ce que vous avez coché, des réglages les plus fins vers les "
@@ -118,9 +118,12 @@ constexpr std::array kWizardTexts{
     Entry{"skipping is off", "le bouton Passer est désactivé"},
     Entry{"updated by your system", "mis à jour par votre système"},
     Entry{"Calibrating this machine", "Calibration de la machine"},
-    Entry{"Once, about two minutes: Auto then plays the finest settings this PC holds smoothly.",
-          "Une seule fois, environ deux minutes : Auto joue ensuite les réglages les plus fins que ce PC "
+    Entry{"Only once, for a few minutes: Auto then plays the finest settings this PC holds smoothly.",
+          "Une seule fois, pendant quelques minutes : Auto joue ensuite les réglages les plus fins que ce PC "
           "tient de façon fluide."},
+    Entry{
+        "On battery: the card is slowed down. Kirari measures it once the PC is plugged in, before a video.",
+        "Sur batterie, la carte est ralentie : Kirari la mesure une fois le PC branché, avant une vidéo."},
     Entry{"New graphics card: calibrate this PC again (Video > General)",
           "Nouvelle carte graphique : refaites la calibration de ce PC (Vidéo > Général)"},
     Entry{"Machine calibration failed: settings unchanged (see log)",

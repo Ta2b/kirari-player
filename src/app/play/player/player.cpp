@@ -188,7 +188,7 @@ struct Announced {
 // "Notify me": a more recent version seen by the last check. A calibration made on another card no longer
 // serves; redoing it is offered.
 void announce_once(Player& player, Announced& announced, UpdateNews& news, UpdateMode mode,
-                   const std::string& gpu, int display_height) {
+                   const std::string& gpu, int display_height, double display_hz) {
   player.update_news = &news;
   const UpdateState update = load_update_state(news.file);
   if (!news.shown.load() && mode == UpdateMode::Notify && !update.latest_version.empty()) {
@@ -197,7 +197,8 @@ void announce_once(Player& player, Announced& announced, UpdateNews& news, Updat
         i18n::ui_tr_format("Update {} available (Settings > General > Application)", update.latest_version);
   }
   // This screen's calibration, otherwise the old calibration.toml.
-  const auto calibration = load_calibration_at(player.settings_path.parent_path(), display_height);
+  const auto calibration =
+      load_calibration_at(player.settings_path.parent_path(), display_height, display_hz);
   if (!announced.calibration && calibration && !calibration->gpu.empty() && calibration->gpu != gpu) {
     announced.calibration = true;
     const i18n::Translated redo = i18n::ui_tr("New graphics card: calibrate this PC again (Video > General)");
@@ -578,7 +579,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.manual_tracks = &manual_tracks;
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
-    announce_once(player, announced, update_news, saved->update_mode, here.name, host.display_height);
+    announce_once(player, announced, update_news, saved->update_mode, here.name, host.display_height,
+                  host.display_hz);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);
     // Already translated by set_aside(): shown as is.

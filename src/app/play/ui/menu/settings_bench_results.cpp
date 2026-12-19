@@ -50,7 +50,8 @@ void start_bench(const SettingsChoices& choices, const PlaySettings& base, Machi
       .display_height = choices.display_height,
       .display_hdr = choices.hdr_output,
       .display_hz = choices.display_hz,
-      .matrices = !choices.slow_networks};
+      .matrices = !choices.slow_networks,
+      .requested_engine = choices.calibration_host.on_cuda ? "cuda" : "vulkan"};
   const int height = choices.display_height > 0 ? choices.display_height : 1080;
   const auto tier = static_cast<Tier>(std::clamp(choices.estimated_tier, 0, kTierCount - 1));
   bench.pending = start_task<MachineCalibration>(
@@ -156,12 +157,13 @@ bool bench_results_section(PlaySettings& d, const SettingsChoices& choices, Mach
   bool applied = false;
   if (!bench.read) {
     bench.read = true;
-    if (auto loaded = load_calibration_at(choices.settings_dir, choices.calibration_host.display_height))
+    if (auto loaded = load_calibration_at(choices.settings_dir, choices.calibration_host.display_height,
+                                          choices.calibration_host.display_hz))
       bench.result = std::move(*loaded);
   }
   collect_bench(choices, bench);
   if (bench.running()) {
-    note(i18n::tr("Testing settings on a very demanding sequence: about two minutes."));
+    note(i18n::tr("Testing settings on a very demanding sequence: a few minutes."));
     ImGui::ProgressBar(bench.fraction ? bench.fraction->load() : 0.0F, {-1.0F, 0.0F});
     if (ImGui::Button(i18n::tr("Cancel##calibration"))) bench.stop->request_stop();
     return false;

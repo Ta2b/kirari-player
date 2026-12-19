@@ -81,6 +81,7 @@ struct FirstRunView {
   // The bench of the "Kirari measures your card" screen, started on arriving there (wizard_bench.h); empty
   // with nothing to measure.
   std::shared_ptr<WizardBench> bench;
+  bool bench_on_battery = false;  // arrived on that screen on battery: nothing measured there
 };
 
 // The recommend_engines lines for this GPU, chosen according to the preselection at the first launch,

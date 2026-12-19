@@ -7,6 +7,7 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,15 +48,15 @@ std::int32_t welcome_wait_ms(std::int64_t since_event_us, bool scripted);
 
 // The machine calibration on this window, a loading bar and "Cancel and watch": the calibrated settings, base
 // as it is if it fails or is cancelled, nothing if the window closes. wish: the stages it tries
-// (auto_calibration.h: wish_of keeps those of the previous calibration). automatic: started by Auto itself
-// (auto_calibration.h), the bar says why.
+// (auto_calibration.h: wish_of, the wizard's tastes). automatic: started by Auto itself (auto_calibration.h),
+// the bar says why.
 std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
                                                 const std::filesystem::path& data_dir, PlaySettings base,
                                                 const CalibrationWish& wish = {}, bool automatic = false);
 
-// Auto's own calibration before a video (auto_calibration.h): played on this window when it is due; a cancel
-// or a failure writes the day into settings.toml (engines, at engines_path), which puts the next one off for
-// a week. True if it ran, false if it was not due, nothing if the window closed.
+// Auto's own calibration before a video (auto_calibration.h): played on this window when it is due; a cancel,
+// a failure or a closed window writes the day into settings.toml (engines, at engines_path), which puts the
+// next one off for a week. True if it ran, false if it was not due, nothing if the window closed.
 std::optional<bool> calibrate_when_due(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
                                        const std::filesystem::path& data_dir, const PlaySettings& chosen,
                                        const CalibrationHost& host, core::Settings& engines,

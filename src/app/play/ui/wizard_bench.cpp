@@ -48,7 +48,9 @@ void WizardBench::run_bench(Shared& shared, const BenchPlan& plan, const PlaySet
     auto again =
         calibrate_machine(unsaved, steadier_off, target.height, target.tier, stop, progress, target.wish);
     if (again && wished_kept(again->chosen, target.wish) > wished_kept(done->chosen, target.wish)) {
-      if (auto saved = save_calibration(calibration_file(plan.data, again->display_height), *again); !saved)
+      if (auto saved =
+              save_calibration(calibration_file(plan.data, again->display_height, again->display_hz), *again);
+          !saved)
         log_channel("app")->warn("calibration.toml: {}", saved.error().detail);
       const std::scoped_lock lock(shared.mutex);
       shared.flicker_dropped = true;

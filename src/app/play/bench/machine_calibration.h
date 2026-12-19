@@ -162,7 +162,10 @@ struct MachineCalibration {
   // The models of the recommended chain: the level's, or finer_models when chosen.finer. Family 2's runs
   // (finer) played finer_models, the others the level's.
   CalibrationModels models;
-  std::string engine;       // the engine that played the runs ("cuda", "vulkan"); empty: unknown
+  std::string engine;  // the engine that played the runs ("cuda", "vulkan"); empty: unknown
+  // The engine the runs were asked to play (settings.toml), which calibration_use compares with the host's;
+  // empty (an older file): engine.
+  std::string requested_engine;
   std::string driver;       // the card's driver during the measurement; empty: unknown
   bool on_battery = false;  // measured on battery: kept in the table, not followed by Auto
   double display_hz = 0.0;  // the screen's refresh rate during the measurement; 0: unknown
@@ -180,17 +183,26 @@ bool needs_second_run(const CandidateTrial& trial);
 // keeps its replay: it costs losses, hardly any throughput (one lost second in ten is 10 % of the rate).
 inline constexpr double kClearMissShare = 0.75;
 bool clearly_short(const BenchReading& reading, double target_fps);
+// The runs a search plays at most, replays and timed-out runs included: a card where nothing holds would
+// otherwise climb down two families, a run and its replay per step. The search then keeps what it measured.
+inline constexpr int kMaxCalibrationRuns = 10;
+// The bar after this many runs: linear over a usual search, then slower, never stalled before its end.
+float search_fraction(int runs);
 
 // --- Files ---
 
 // The results file, next to play.toml, which calibrate_machine writes when plan.data is given: one per screen
-// height (calibration-1440p.toml), so that a 1440p screen and a 4K TV each keep their own. display_height ≤
-// 0: calibration.toml, the old single file.
-std::filesystem::path calibration_file(const std::filesystem::path& data_dir, int display_height = 0);
-// This screen's calibration: its file, otherwise the old calibration.toml (read as is; calibration_use says
-// whether it is from another height).
+// height and refresh rate (calibration-1440p-144hz.toml), so that a 1440p screen, a 4K TV and two 1080p
+// screens at 60 and 144 Hz each keep their own. display_hz ≤ 0: calibration-1440p.toml, the file of older
+// versions; display_height ≤ 0: calibration.toml, the old single file.
+std::filesystem::path calibration_file(const std::filesystem::path& data_dir, int display_height = 0,
+                                       double display_hz = 0.0);
+// This screen's calibration: its file, otherwise that of its height alone, otherwise the old calibration.toml
+// (read as is; calibration_use says whether it is from another display).
 std::expected<MachineCalibration, Refusal> load_calibration_at(const std::filesystem::path& data_dir,
-                                                               int display_height);
+                                                               int display_height, double display_hz = 0.0);
+// Every calibration of the data folder, the newest first; those that do not read are left out.
+std::vector<MachineCalibration> load_calibrations(const std::filesystem::path& data_dir);
 // The runs' throwaway folder (BenchPlan::work_dir): specific to this launch, under the user's data folder (a
 // fixed name in /tmp would belong to the first account that calibrates, and an unfindable temporary folder
 // would give a path relative to the current folder). Empty data_dir: empty path, and calibrate_machine

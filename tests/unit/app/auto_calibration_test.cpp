@@ -64,27 +64,39 @@ TEST_CASE("Auto's own calibration: Auto only, on mains, a week after a cancel", 
   CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::None);
   postponed.postponed_on = kToday - kCalibrationPostponeDays;
   CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::Missing);
+  // A postponement dated after today (a clock set back) does not hold.
+  postponed.postponed_on = kToday + 30;
+  CHECK(calibration_due(std::nullopt, kHost, postponed) == CalibrationDue::Missing);
   CHECK(today_days() > kToday);  // the clock reads days since 1970, not seconds
   CHECK(today_days() < kToday + 365 * 100);
 }
 
-TEST_CASE("Auto's own calibration keeps the stages the previous one was bounded by", "[auto_calibration]") {
-  CHECK(wish_of(std::nullopt) == CalibrationWish{});
-  CHECK(wish_of(followed_here()) == CalibrationWish{});
+TEST_CASE("Auto's own calibration keeps the wizard's tastes, on any display", "[auto_calibration]") {
+  const kirari::core::Settings unset;
+  CHECK(wish_of(unset, {}) == CalibrationWish{});
+  // Kept in settings.toml: they decide, whatever the calibrations tried (a new display has none).
+  kirari::core::Settings smooth_off;
+  keep_wish(smooth_off, {.span = true, .rife = false});
+  CHECK(smooth_off.calibration_span == true);
+  CHECK(smooth_off.calibration_rife == false);
+  CHECK(wish_of(smooth_off, {}) == CalibrationWish{.span = true, .rife = false});
+  CHECK(wish_of(smooth_off, {followed_here()}) == CalibrationWish{.span = true, .rife = false});
+  // Written by an older version: the stages the newest calibration of any display tried.
+  CHECK(wish_of(unset, {followed_here()}) == CalibrationWish{});
   MachineCalibration sharp_only = followed_here();
   sharp_only.tried = {{.chain = {.span = true, .rife = false, .height = 720}, .holds = true},
                       {.chain = {.span = true, .rife = false, .height = 1080}, .holds = false}};
-  CHECK(wish_of(sharp_only) == CalibrationWish{.span = true, .rife = false});
+  CHECK(wish_of(unset, {sharp_only, followed_here()}) == CalibrationWish{.span = true, .rife = false});
   MachineCalibration smooth_only = followed_here();
   smooth_only.tried = {{.chain = {.span = false, .rife = true, .height = 0}, .holds = true}};
-  CHECK(wish_of(smooth_only) == CalibrationWish{.span = false, .rife = true});
+  CHECK(wish_of(unset, {smooth_only}) == CalibrationWish{.span = false, .rife = true});
   // A search that wanted both always tries SPAN + RIFE first, even if only a lighter chain was kept.
   MachineCalibration both = followed_here();
   both.tried = {{.chain = {.span = true, .rife = true, .height = 360}, .holds = false},
                 {.chain = {.span = false, .rife = true, .height = 0}, .holds = false},
                 {.chain = {.span = true, .rife = false, .height = 360}, .holds = true}};
-  CHECK(wish_of(both) == CalibrationWish{});
+  CHECK(wish_of(unset, {both}) == CalibrationWish{});
   MachineCalibration empty = followed_here();
   empty.tried.clear();
-  CHECK(wish_of(empty) == CalibrationWish{});
+  CHECK(wish_of(unset, {empty, sharp_only}) == CalibrationWish{.span = true, .rife = false});
 }

@@ -6,8 +6,10 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <system_error>
+#include <vector>
 
 #include <SDL3/SDL_power.h>
 
@@ -102,8 +104,23 @@ bool needs_second_run(const CandidateTrial& trial) {
 }
 
 bool clearly_short(const BenchReading& reading, double target_fps) {
-  const double fps = credited_fps(reading);
+  // A cold start's stall lengthens the mean interval, hardly the median: the faster of the two decides, so
+  // that a run held back only by its start keeps its replay.
+  BenchReading steady = reading;
+  steady.interval_mean_us = reading.interval_median_us > 0
+                                ? std::min(reading.interval_mean_us, reading.interval_median_us)
+                                : reading.interval_mean_us;
+  if (steady.interval_mean_us <= 0) steady.interval_mean_us = reading.interval_median_us;
+  const double fps = credited_fps(steady);
   return fps > 0.0 && target_fps > 0.0 && fps < kClearMissShare * target_fps;
+}
+
+float search_fraction(int runs) {
+  // A usual search: the steps of SPAN + RIFE and the Quality models. Beyond, the bar keeps moving, more
+  // slowly, rather than waiting at its end.
+  const auto usual = static_cast<float>(calibration_heights().size() + 1);
+  const auto done = static_cast<float>(std::max(runs, 0));
+  return 0.05F + (0.9F * done / std::max(usual, done + 1.0F));
 }
 
 // --- Verdict of a run ---
@@ -320,6 +337,7 @@ std::string format_calibration(const MachineCalibration& c) {
   root.insert("span_model", c.models.span);
   root.insert("rife_model", c.models.rife);
   root.insert("engine", c.engine);
+  if (!c.requested_engine.empty()) root.insert("requested_engine", c.requested_engine);
   root.insert("driver", c.driver);
   root.insert("on_battery", c.on_battery);
   if (c.display_hz > 0.0) root.insert("display_hz", c.display_hz);
@@ -371,6 +389,7 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
   out.models = {.span = root["span_model"].value_or(std::string()),
                 .rife = root["rife_model"].value_or(std::string())};
   out.engine = root["engine"].value_or(std::string());
+  out.requested_engine = root["requested_engine"].value_or(std::string());  // absent from older files
   out.driver = root["driver"].value_or(std::string());
   out.on_battery = root["on_battery"].value_or(false);
   out.display_hz = std::max(0.0, root["display_hz"].value_or(0.0));  // absent from older files
@@ -392,9 +411,11 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
   return out;
 }
 
-std::filesystem::path calibration_file(const std::filesystem::path& data_dir, int display_height) {
+std::filesystem::path calibration_file(const std::filesystem::path& data_dir, int display_height,
+                                       double display_hz) {
   if (display_height <= 0) return data_dir / "calibration.toml";
-  return data_dir / std::format("calibration-{}p.toml", display_height);
+  if (display_hz <= 0.0) return data_dir / std::format("calibration-{}p.toml", display_height);
+  return data_dir / std::format("calibration-{}p-{}hz.toml", display_height, std::lround(display_hz));
 }
 
 std::filesystem::path calibration_work_dir(const std::filesystem::path& data_dir) {
@@ -412,12 +433,29 @@ std::expected<MachineCalibration, Refusal> load_calibration(const std::filesyste
 }
 
 std::expected<MachineCalibration, Refusal> load_calibration_at(const std::filesystem::path& data_dir,
-                                                               int display_height) {
+                                                               int display_height, double display_hz) {
+  if (display_height > 0 && display_hz > 0.0) {
+    auto here = load_calibration(calibration_file(data_dir, display_height, display_hz));
+    if (here || here.error().code != RefusalCode::FileUnreadable) return here;
+  }
   if (display_height > 0) {
     auto here = load_calibration(calibration_file(data_dir, display_height));
     if (here || here.error().code != RefusalCode::FileUnreadable) return here;
   }
   return load_calibration(calibration_file(data_dir));
+}
+
+std::vector<MachineCalibration> load_calibrations(const std::filesystem::path& data_dir) {
+  std::vector<MachineCalibration> out;
+  std::error_code error;
+  for (const auto& entry : std::filesystem::directory_iterator(data_dir, error)) {
+    const std::string name = core::to_utf8(entry.path().filename());
+    if (!name.starts_with("calibration") || !name.ends_with(".toml")) continue;
+    if (auto calibration = load_calibration(entry.path())) out.push_back(std::move(*calibration));
+  }
+  // The newest first (YYYY-MM-DD sorts as a date).
+  std::ranges::stable_sort(out, std::ranges::greater{}, &MachineCalibration::date);
+  return out;
 }
 
 // --- Use by Auto ---
@@ -438,7 +476,11 @@ CalibrationUse calibration_use(const MachineCalibration& calibration, const Cali
       std::abs(calibration.display_hz - host.display_hz) > 0.05 * host.display_hz)
     return CalibrationUse::OtherMachine;
   // Vulkan's bounds under CUDA throttle the card, CUDA's under Vulkan overflow it.
-  if ((calibration.engine == "cuda") != host.on_cuda) return CalibrationUse::OtherEngine;
+  // The engine asked for counts, not the one that played: a CUDA chain that the kernel verdict sent to
+  // Vulkan during the runs goes there again in playback, and the Vulkan bounds are the right ones.
+  const std::string& asked =
+      calibration.requested_engine.empty() ? calibration.engine : calibration.requested_engine;
+  if ((asked == "cuda") != host.on_cuda) return CalibrationUse::OtherEngine;
   return CalibrationUse::Followed;
 }
 
@@ -448,7 +490,7 @@ bool calibration_driver_changed(const MachineCalibration& calibration, const Cal
 
 std::optional<CalibratedChain> calibrated_chain(const std::filesystem::path& data_dir,
                                                 const CalibrationHost& host) {
-  auto calibration = load_calibration_at(data_dir, host.display_height);
+  auto calibration = load_calibration_at(data_dir, host.display_height, host.display_hz);
   if (!calibration) return std::nullopt;
   return followed_chain(*calibration, host);
 }
@@ -490,13 +532,16 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
                                                                  const CalibrationWish& wish) {
   const auto log = log_channel("app");
   CalibrationTrials out;
-  // A usual search: the steps of SPAN + RIFE and the Quality models; the bar waits at 95 % beyond.
-  const auto most = static_cast<float>(calibration_heights().size() + 1);
   int index = 0;
   std::optional<ChainCandidate> retried;  // the chain already rerun once
   std::optional<ChainCandidate> rebuilt;  // the chain rerun with a build's delay
   while (const auto chain = next_wished(out.tried, start_height, try_finer, wish)) {
-    if (fraction) fraction(std::min(0.95F, 0.05F + 0.9F * static_cast<float>(index) / most));
+    // A replay or a rebuild already asked for still runs: its first pass is not recorded without it.
+    if (index >= kMaxCalibrationRuns && retried != *chain && rebuilt != *chain) {
+      log->info("machine calibration: {} runs, the search stops with what it measured", index);
+      break;
+    }
+    if (fraction) fraction(search_fraction(index));
     // The first kept run loads, and the first time builds, the engines: it has all its time.
     auto reading = play(*chain, index, out.tried.empty() || rebuilt == *chain);
     if (stop.stop_requested())
@@ -604,12 +649,14 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.gpu = std::move(trials->gpu);
   out.driver = std::move(trials->driver);
   out.engine = std::move(trials->engine);
+  out.requested_engine = plan.requested_engine;
   out.version = out.engine == "cuda" ? kCudaCalibrationVersion : kCalibrationVersion;
   out.chosen = best_wished(out.tried, wish);
   if (out.chosen.finer) out.models = finer_models(plan.matrices);  // the card holds the Quality models
   log->info("machine calibration: recommended {} (engine {})", describe(out.chosen), out.engine);
   if (!plan.data.empty()) {
-    if (auto saved = save_calibration(calibration_file(plan.data, out.display_height), out); !saved)
+    if (auto saved = save_calibration(calibration_file(plan.data, out.display_height, out.display_hz), out);
+        !saved)
       log->warn("calibration.toml: {}", saved.error().detail);
   }
   if (fraction) fraction(1.0F);

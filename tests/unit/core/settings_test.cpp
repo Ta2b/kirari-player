@@ -239,6 +239,8 @@ TEST_CASE("Settings: wizard and sign-up make the round trip", "[settings]") {
   settings.first_run_step = 5;
   settings.open_with_registered = true;
   settings.calibration_postponed = 20441;
+  settings.calibration_span = true;
+  settings.calibration_rife = false;
   const auto text = format_settings(settings);
   REQUIRE(text);
   const auto read = parse_settings(*text);
@@ -248,6 +250,9 @@ TEST_CASE("Settings: wizard and sign-up make the round trip", "[settings]") {
   const auto negative = parse_settings("version = 1\ncalibration_postponed = -3\n");
   REQUIRE(negative);
   CHECK(negative->calibration_postponed == 0);
+  // Never chosen: unset, and nothing written.
+  CHECK_FALSE(negative->calibration_rife);
+  CHECK(format_settings(Settings{})->find("calibration_rife") == std::string::npos);
 }
 
 TEST_CASE("Settings: a more recent version is read, without being downgraded (A22-07)", "[settings]") {

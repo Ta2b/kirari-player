@@ -332,6 +332,71 @@ TEST_CASE("one calibration per display height, the old single file read back (A3
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("two displays of the same height at other refresh rates each keep their calibration",
+          "[machine_calibration]") {
+  const auto dir = kirari::test::scratch_root() / "kirari-calibration-frequences";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  MachineCalibration tv{.chosen = {.span = true, .rife = true, .height = 720},
+                        .tried = {{.chain = {.span = true, .rife = true, .height = 720}, .holds = true}},
+                        .gpu = "RTX 4070 Ti",
+                        .date = "2026-12-01",
+                        .display_height = 1080,
+                        .models = calibration_models(Tier::Quality, true),
+                        .engine = "cuda",
+                        .display_hz = 60.0};
+  MachineCalibration monitor = tv;
+  monitor.date = "2026-12-02";
+  monitor.chosen.height = 540;
+  monitor.display_hz = 143.98;
+  CHECK(calibration_file(dir, 1080, 59.94).filename() == "calibration-1080p-60hz.toml");
+  REQUIRE(save_calibration(calibration_file(dir, 1080, tv.display_hz), tv));
+  REQUIRE(save_calibration(calibration_file(dir, 1080, monitor.display_hz), monitor));
+  const CalibrationHost at_tv{
+      .gpu = "RTX 4070 Ti", .display_height = 1080, .on_cuda = true, .display_hz = 59.94};
+  const CalibrationHost at_monitor{
+      .gpu = "RTX 4070 Ti", .display_height = 1080, .on_cuda = true, .display_hz = 144.0};
+  REQUIRE(calibrated_chain(dir, at_tv));
+  CHECK(calibrated_chain(dir, at_tv)->height == 720);
+  REQUIRE(calibrated_chain(dir, at_monitor));
+  CHECK(calibrated_chain(dir, at_monitor)->height == 540);
+  // The file of an older version, by height alone, still serves a refresh rate without its own.
+  MachineCalibration older = tv;
+  older.display_hz = 0.0;
+  older.chosen.height = 480;
+  REQUIRE(save_calibration(calibration_file(dir, 1080), older));
+  CHECK(load_calibration_at(dir, 1080, 75.0)->chosen.height == 480);
+  // Every file, the newest first.
+  const std::vector<MachineCalibration> all = load_calibrations(dir);
+  REQUIRE(all.size() == 3);
+  CHECK(all.front().date == "2026-12-02");
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict fell back to",
+          "[machine_calibration]") {
+  MachineCalibration fell_back{
+      .chosen = {.span = true, .rife = true, .height = 540},
+      .tried = {{.chain = {.span = true, .rife = true, .height = 540}, .holds = true}},
+      .gpu = "RTX 2070 Super",
+      .display_height = 1080,
+      .engine = "vulkan",
+      .requested_engine = "cuda"};
+  const CalibrationHost on_cuda{.gpu = "RTX 2070 Super", .display_height = 1080, .on_cuda = true};
+  CalibrationHost on_vulkan = on_cuda;
+  on_vulkan.on_cuda = false;
+  CHECK(calibration_use(fell_back, on_cuda) == CalibrationUse::Followed);
+  CHECK(calibration_use(fell_back, on_vulkan) == CalibrationUse::OtherEngine);
+  const auto read = parse_calibration(format_calibration(fell_back));
+  REQUIRE(read);
+  CHECK(read->requested_engine == "cuda");
+  // An older file without it: the engine that played stands for it.
+  MachineCalibration older = fell_back;
+  older.requested_engine.clear();
+  CHECK(calibration_use(older, on_cuda) == CalibrationUse::OtherEngine);
+  CHECK(calibration_use(older, on_vulkan) == CalibrationUse::Followed);
+}
+
 TEST_CASE("a calibration.toml from before version 2 reads but Auto no longer follows it",
           "[machine_calibration]") {
   // As written by 0.10: trials bounded to half the screen, SPAN FP8, RIFE 4.22 lite.
@@ -465,6 +530,38 @@ TEST_CASE("the search lowers SPAN + RIFE to the step where RIFE really runs (A07
   CHECK_FALSE(clearly_short(reading_at(44.0), 48.0));
   CHECK_FALSE(clearly_short(reading_at(26.0, 200), 48.0));  // its held drawings count for it
   CHECK_FALSE(clearly_short(BenchReading{}, 48.0));         // nothing measured: not a verdict
+  // A cold start that stalls lengthens the mean, not the median: the run keeps its replay.
+  BenchReading cold = reading_at(30.0);
+  cold.interval_median_us = static_cast<std::int64_t>(1e6 / 47.0);
+  CHECK_FALSE(clearly_short(cold, 48.0));
+  cold.interval_median_us = static_cast<std::int64_t>(1e6 / 30.0);  // steadily slow: a clear miss
+  CHECK(clearly_short(cold, 48.0));
+}
+
+TEST_CASE("the search stops after kMaxCalibrationRuns runs, and its bar never stalls",
+          "[machine_calibration]") {
+  // Nothing holds and every miss is close: each step of both SPAN families and RIFE alone would be played
+  // twice.
+  int runs = 0;
+  const TrialPlayer play = [&](const ChainCandidate& chain, int,
+                               bool) -> std::expected<BenchReading, kirari::Refusal> {
+    ++runs;
+    BenchReading reading = reading_at(chain.rife ? 44.0 : 24.0);
+    reading.run.dropped = 30;
+    return reading;
+  };
+  std::vector<float> bar;
+  const auto trials =
+      run_calibration_trials(play, std::stop_token{}, [&](float f) { bar.push_back(f); }, 720);
+  REQUIRE(trials);
+  CHECK(runs == kMaxCalibrationRuns);
+  CHECK(best_candidate(trials->tried) == ChainCandidate{.span = false, .rife = false, .height = 0});
+  REQUIRE(bar.size() >= 2);
+  for (std::size_t i = 1; i < bar.size(); ++i) CHECK(bar[i] > bar[i - 1]);
+  CHECK(bar.back() < 0.95F);
+  CHECK(search_fraction(0) == 0.05F);
+  CHECK(search_fraction(6) > search_fraction(5));
+  CHECK(search_fraction(40) < 0.95F);
 }
 
 TEST_CASE("the search: a trial played on another engine than the first does not hold",

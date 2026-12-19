@@ -43,7 +43,7 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
   }
   ImGui::Spacing();
   note(
-      i18n::tr("Kirari measures what this card plays smoothly, about two minutes, and keeps the finest. "
+      i18n::tr("Kirari takes a few minutes to measure what this card plays smoothly, and keeps the finest. "
                "Say what you like first, or keep the recommended settings."));
   const float tall = ImGui::GetFrameHeight() * 1.4F;
   if (ImGui::Button(i18n::tr("Customize"), {0.0F, tall})) next(wizard);
@@ -144,7 +144,12 @@ bool bench_running(const FirstRunView& view) {
 void draw_bench(FirstRunView& view, Wizard& wizard) {
   section(i18n::tr("Measuring your card"));
   if (!view.bench) {
-    note(i18n::tr("Nothing to measure: neither a sharper picture nor smoother motion is ticked."));
+    note(
+        view.bench_on_battery
+            ? i18n::tr(
+                  "On battery: the card is slowed down. Kirari measures it once the PC is plugged in, before "
+                  "a video.")
+            : i18n::tr("Nothing to measure: neither a sharper picture nor smoother motion is ticked."));
     return;
   }
   const WizardBenchView shown = view.bench->view();
