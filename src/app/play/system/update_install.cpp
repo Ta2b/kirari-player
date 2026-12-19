@@ -307,7 +307,7 @@ std::expected<fs::path, Refusal> fetch_package(const core::UpdatePackage& packag
   std::error_code error;
   fs::create_directories(folder, error);
   if (error) return io_refusal(i18n::tr("cannot write"), folder, error);
-  const fs::path file = folder / name;
+  fs::path file = folder / name;
   fs::path part = file;
   part += ".part";
   if (fs::is_regular_file(file, error)) fs::rename(file, part, error);
@@ -338,8 +338,8 @@ std::expected<fs::path, Refusal> fetch_package(const core::UpdatePackage& packag
     return refuse(RefusalCode::HashMismatch,
                   i18n::tr("the downloaded update does not match the signed manifest"));
   }
-  if ((error = core::rename_retrying(part, file, core::kLargeFilePatience)))
-    return io_refusal(i18n::tr("cannot write"), file, error);
+  error = core::rename_retrying(part, file, core::kLargeFilePatience);
+  if (error) return io_refusal(i18n::tr("cannot write"), file, error);
   return file;
 }
 
@@ -391,7 +391,8 @@ std::expected<PreparedUpdate, Refusal> prepare_archive(const fs::path& file, std
     return std::unexpected(unpacked.error());
   }
   sync_unpacked(into);
-  if ((error = core::rename_retrying(into, done, core::kLargeFilePatience))) {
+  error = core::rename_retrying(into, done, core::kLargeFilePatience);
+  if (error) {
     remove_quietly(into);
     return io_refusal(i18n::tr("cannot write"), done, error);
   }
@@ -438,7 +439,7 @@ std::optional<fs::path> fetched_file(const UpdateState& state, std::string_view 
   if (state.fetched_version != version || state.fetched_path.empty() || state.fetched_sha256.empty() ||
       state.fetched_section != package_section(place.kind))
     return std::nullopt;
-  const fs::path file = core::path_from_utf8(state.fetched_path);
+  fs::path file = core::path_from_utf8(state.fetched_path);
   std::error_code error;
   if (!fs::is_regular_file(file, error)) return std::nullopt;
   return file;
@@ -457,7 +458,7 @@ std::expected<std::optional<fs::path>, Refusal> fetched_checked(const fs::path& 
                                                                 const UpdateState& state,
                                                                 std::string_view version,
                                                                 const InstallPlace& place) {
-  const auto file = fetched_file(state, version, place);
+  auto file = fetched_file(state, version, place);
   if (!file) return std::nullopt;
   const auto hash = onnx::sha256_file(*file);
   if (hash && *hash == state.fetched_sha256) return file;
@@ -605,7 +606,7 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
 }
 
 std::expected<std::string, Refusal> download_update(const fs::path& state_file, const InstallPlace& place,
-                                                    DownloadWhen when, const std::stop_token& stop,
+                                                    const DownloadWhen& when, const std::stop_token& stop,
                                                     const UpdateFetch& fetch_manifest,
                                                     const PackageFetch& fetch_package_file,
                                                     const Unpack& unpack) {

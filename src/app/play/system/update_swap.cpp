@@ -165,12 +165,15 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
     if (present(target)) {
       aside = with_suffix(target, kDiscardedSuffix);
       remove_quietly(aside);
-      if ((error = move_file(target, aside))) {
+      error = move_file(target, aside);
+      if (error) {
         clear_discarded();
         return io_refusal(i18n::tr("cannot restore"), target, error);
       }
     }
-    if (it->replaced && (error = move_file(old, target))) {
+    error.clear();
+    if (it->replaced) error = move_file(old, target);
+    if (error) {
       if (!aside.empty()) std::ignore = move_file(aside, target);
       clear_discarded();
       return io_refusal(i18n::tr("cannot restore"), target, error);
@@ -245,10 +248,12 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     if (entry.replaced) {
       const fs::path old = with_suffix(target, kReplacedSuffix);
       remove_quietly(old);
-      if ((error = move_file(target, old))) return failed(target);
+      error = move_file(target, old);
+      if (error) return failed(target);
     }
     if (std::ranges::contains(obsolete, entry.relative)) continue;
-    if ((error = move_file(from / entry.relative, target))) return failed(target);
+    error = move_file(from / entry.relative, target);
+    if (error) return failed(target);
   }
   return {};
 }
@@ -270,7 +275,8 @@ std::expected<void, Refusal> swap_appimage(const fs::path& prepared, const fs::p
       return io_refusal(i18n::tr("cannot write"), backup, error);
     }
   }
-  if ((error = core::rename_retrying(prepared, appimage))) {
+  error = core::rename_retrying(prepared, appimage);
+  if (error) {
     remove_quietly(backup);
     return io_refusal(i18n::tr("cannot replace"), appimage, error);
   }
