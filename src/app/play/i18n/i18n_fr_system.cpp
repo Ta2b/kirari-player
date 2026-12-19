@@ -50,8 +50,13 @@ constexpr std::array kSystemPages{
           "Kirari {} n'a pas démarré sur cet ordinateur : le lecteur attend la version suivante"},
     Entry{"Kirari {} does not start on this computer", "Kirari {} ne démarre pas sur cet ordinateur"},
     Entry{"the release changed during the download", "la version publiée a changé pendant le téléchargement"},
-    Entry{"Kirari {} stopped unexpectedly {} times: the previous version is back until the next one",
-          "Kirari {} s'est arrêté brutalement {} fois : la version précédente revient jusqu'à la suivante"},
+    Entry{"Kirari {} stopped before playing a video {} times: the previous version is back until the next "
+          "one",
+          "Kirari {} s'est arrêté {} fois avant de lire une vidéo : la version précédente revient jusqu'à la "
+          "suivante"},
+    Entry{
+        "Kirari {} played no video in {} launches: the previous version is back until the next one",
+        "Kirari {} n'a lu aucune vidéo en {} lancements : la version précédente revient jusqu'à la suivante"},
     Entry{"Kirari {} is available: it downloads after the video",
           "Kirari {} est disponible : il se télécharge après la vidéo"},
     Entry{"Kirari {} is installed", "Kirari {} est installé"},

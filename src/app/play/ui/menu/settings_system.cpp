@@ -312,14 +312,17 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
          stop = result.stop] -> std::expected<std::string, Refusal> {
           auto checked = check_updates_now(state_file, stop->get_token());
           if (!checked || !install) return checked;
-          return download_update(state_file, target, {.playing = playing, .manual = true}, stop->get_token());
+          return download_update(state_file, target,
+                                 {.playing = [playing] { return playing; }, .manual = true},
+                                 stop->get_token());
         });
     result.text.clear();
     result.refused = false;
   }
   ImGui::EndDisabled();
   // Ready: the player can close and start again on this video at once, the new version in place.
-  if (!state.ready_version.empty() && d.update_mode == UpdateMode::Auto && self_updating) {
+  if (!state.ready_version.empty() && d.update_mode == UpdateMode::Auto && self_updating &&
+      installs_at_close(state, *result.install)) {
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Restart to install"))) result.restart_asked = true;
   }

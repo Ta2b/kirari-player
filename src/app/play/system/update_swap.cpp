@@ -184,6 +184,8 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     obsolete.push_back(relative);
     entries.push_back({.replaced = true, .relative = relative});
   }
+  std::ranges::stable_partition(
+      entries, [](const Entry& entry) { return generic_name(entry.relative) != kExecutableName; });
   for (const fs::path& relative : folders) {
     fs::create_directories(into / relative, error);
     if (error) return io_refusal(i18n::tr("cannot write"), into / relative, error);
@@ -256,6 +258,16 @@ std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place) {
 void settle_swap(const InstallPlace& place) {
   if (place.kind == InstallKind::AppImage) remove_quietly(appimage_backup(place.target));
   if (folder_kind(place.kind)) settle_folder(place.target);
+}
+
+void remove_set_aside(const fs::path& folder) {
+  for (const std::string& name : file_list(folder, false)) {
+    const fs::path file = folder / core::path_from_utf8(name);
+    for (const std::string_view suffix : {kReplacedSuffix, kDiscardedSuffix}) {
+      const fs::path aside = with_suffix(file, suffix);
+      if (present(aside)) remove_quietly(aside);
+    }
+  }
 }
 
 void set_listed_version(const InstallPlace& place, std::string_view version) {

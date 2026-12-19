@@ -25,10 +25,17 @@ inline constexpr std::string_view kDiscardedSuffix = ".kirari-bad";
 inline constexpr std::string_view kSwapJournal = ".kirari-update-journal";
 // Written by the packaging at the root of the archives: every file of the package, one per line.
 inline constexpr std::string_view kFileList = "kirari-files.txt";
+// The player at the root of a folder copy.
+#ifdef _WIN32
+inline constexpr std::string_view kExecutableName = "kirari.exe";
+#else
+inline constexpr std::string_view kExecutableName = "kirari";
+#endif
 
 // The files under from renamed over those under into (folders created as needed), the obsolete ones set
 // aside; case_insensitive: the names of kirari-files.txt compared as Windows does. A failure puts everything
-// back. An earlier swap still kept is settled first.
+// back. An earlier swap still kept is settled first. The player goes in last and comes back first: a swap cut
+// in the middle leaves the old player, which can undo it (update_trial.h).
 std::expected<void, Refusal> swap_files(const std::filesystem::path& from, const std::filesystem::path& into,
                                         bool case_insensitive);
 // The prepared image renamed over appimage, the old one kept beside it.
@@ -43,6 +50,9 @@ bool swap_kept(const InstallPlace& place);
 std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place);
 // The new version proved itself: the old files kept aside go.
 void settle_swap(const InstallPlace& place);
+// What a settled or undone swap could not remove (a running file under Windows): the files of the package
+// (kirari-files.txt) with a set-aside suffix. Only those: the folder may be large, or a disk's root.
+void remove_set_aside(const std::filesystem::path& folder);
 
 // The version Windows lists in its installed apps, for a copy installed by the setup; nothing elsewhere.
 void set_listed_version(const InstallPlace& place, std::string_view version);

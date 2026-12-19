@@ -4,6 +4,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <stop_token>
@@ -35,9 +36,9 @@ i18n::Translated update_notice(const UpdateState& state) {
 
 namespace {
 
-void download_once(const std::filesystem::path& update_file, const InstallPlace& install, bool playing,
-                   const std::stop_token& stop) {
-  const auto downloaded = download_update(update_file, install, {.playing = playing}, stop);
+void download_once(const std::filesystem::path& update_file, const InstallPlace& install,
+                   std::function<bool()> playing, const std::stop_token& stop) {
+  const auto downloaded = download_update(update_file, install, {.playing = std::move(playing)}, stop);
   if (!downloaded && downloaded.error().code != RefusalCode::Cancelled &&
       downloaded.error().code != RefusalCode::CacheBusy)
     log_channel("app")->warn("update: {}", downloaded.error().detail);  // i18n-ok: log
@@ -99,7 +100,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           if (mode == UpdateMode::Auto && install.kind != InstallKind::Elsewhere) {
             // During a video, a download already begun goes on, bounded in rate; a new one and the
             // unpacking wait for the video's end (or, at the latest, the closing).
-            download_once(update_file, install, playing.load(), stop);
+            download_once(update_file, install, [&playing] { return playing.load(); }, stop);
             const auto unprepared = [&] {
               const UpdateState current = load_update_state(update_file);
               return !current.fetched_version.empty() && current.ready_version.empty();
@@ -108,7 +109,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
               std::unique_lock lock(mutex);
               wake.wait_for(lock, stop, std::chrono::seconds(30), [] { return false; });
             }
-            if (unprepared() && !stop.stop_requested()) download_once(update_file, install, false, stop);
+            if (unprepared() && !stop.stop_requested()) download_once(update_file, install, {}, stop);
           }
           if (!news.shown.load() && news.worth_telling(load_update_state(update_file), mode))
             news.fresh.store(true);
@@ -135,27 +136,33 @@ std::jthread start_trial_watch(const PlayerPaths& paths, std::atomic<bool>& play
                      constexpr auto kSlice = std::chrono::seconds(5);
                      std::mutex mutex;
                      std::condition_variable_any wake;
+                     const InstallPlace place = find_install_place(executable);
                      std::chrono::seconds played{0};
+                     bool proved = false;
                      while (!stop.stop_requested() && played < std::chrono::seconds(kTrialPlaySeconds)) {
                        std::unique_lock lock(mutex);
                        wake.wait_for(lock, stop, kSlice, [] { return false; });
-                       if (playing.load()) played += kSlice;
+                       if (!playing.load()) continue;
+                       played += kSlice;
+                       if (!proved && played >= std::chrono::seconds(kTrialProofSeconds)) {
+                         prove_trial_launch(update_file, place);
+                         proved = true;
+                       }
                      }
-                     if (!stop.stop_requested())
-                       end_update_trial(update_file, find_install_place(executable));
+                     if (!stop.stop_requested()) end_update_trial(update_file, place);
                    });
   if (started) return std::move(*started);
   return {};
 }
 
 void install_update_at_close(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                             bool closed_cleanly) {
+                             bool closed_cleanly, const onnx::KeyLock& held) {
   const std::filesystem::path state = paths::update_state(paths.data);
   const InstallPlace place = find_install_place(paths.executable);
-  if (closed_cleanly) end_update_trial(state, place);
+  if (closed_cleanly) close_update_trial(state, place, held);
   const auto saved = peek_settings(settings_path);
   if (!saved || saved->update_mode != UpdateMode::Auto) return;
-  const auto installed = install_at_close(state, place);
+  const auto installed = install_at_close(state, place, held);
   if (!installed)
     log_channel("app")->warn("update not installed: {}", installed.error().detail);  // i18n-ok: log
 }

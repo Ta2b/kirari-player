@@ -9,6 +9,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/system/updater.h"
+#include "onnx/key_lock.h"
 
 namespace kirari::app::play {
 
@@ -42,8 +43,8 @@ std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode 
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                 std::atomic<bool>& playing, UpdateNews& news);
 
-// A version in trial (update_trial.h) that plays kTrialPlaySeconds of video has proved itself: its old files
-// go. Nothing to watch otherwise.
+// A version in trial (update_trial.h): kTrialProofSeconds of video prove this launch, kTrialPlaySeconds the
+// version, whose old files then go. Nothing to watch otherwise.
 std::jthread start_trial_watch(const PlayerPaths& paths, std::atomic<bool>& playing);
 
 // The two threads of the updates, both stopped with the player.
@@ -54,10 +55,10 @@ struct UpdateThreads {
 UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                    std::atomic<bool>& playing, UpdateNews& news);
 
-// When the player closes, after the updates thread has stopped: a clean closing ends the trial of the version
-// in place (update_trial.h), then the prepared update is installed if the mode is still "Install
-// automatically" (update_install.h).
+// When the player closes, after the updates thread has stopped, the install lock held (held): a clean
+// closing ends the trial of the version in place (update_trial.h), then the prepared update is installed if
+// the mode is still "Install automatically" (update_install.h).
 void install_update_at_close(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                             bool closed_cleanly);
+                             bool closed_cleanly, const onnx::KeyLock& held);
 
 }  // namespace kirari::app::play

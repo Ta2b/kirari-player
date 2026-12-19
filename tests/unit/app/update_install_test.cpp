@@ -369,6 +369,9 @@ TEST_CASE("updates: the leftovers of the last installation go at launch", "[upda
   write(folder / ".kirari-update" / "98.0.0" / "kirari" / std::string(kPlayer), "older");
   write(folder / ".kirari-update" / "99.0.0.part" / "kirari" / std::string(kPlayer), "half unpacked");
   write(folder / "lib" / "liba.so", "kept");
+  write(folder / "kirari-files.txt", std::string(kPlayer) + "\nlib/liba.so\n");
+  // Only the package's own files are looked at: the folder may hold anything else.
+  write(folder / "notes.txt.kirari-old", "the user's");
   const fs::path downloads = update_downloads(dir / "data");
   write(downloads / "99.0.0" / "kirari-linux-x64.tar.gz.part", "half");
   write(downloads / "98.0.0" / "kirari-linux-x64.tar.gz", "older");
@@ -379,6 +382,7 @@ TEST_CASE("updates: the leftovers of the last installation go at launch", "[upda
   CHECK_FALSE(fs::exists(folder / "lib" / "liba.so.kirari-old"));
   CHECK_FALSE(fs::exists(folder / ".kirari-update"));
   CHECK(fs::exists(folder / "lib" / "liba.so"));
+  CHECK(fs::exists(folder / "notes.txt.kirari-old"));
   CHECK(fs::exists(downloads / "99.0.0" / "kirari-linux-x64.tar.gz.part"));
   CHECK_FALSE(fs::exists(downloads / "98.0.0"));
   // The update ready to install stays, and a kept swap keeps its old files.
@@ -439,6 +443,13 @@ TEST_CASE("updates: nothing goes over a version still in trial, nor another copy
   CHECK_FALSE(*install_at_close(state, place, kStarts, kNoUnpack));
   CHECK(read(folder / std::string(kPlayer)) == "player in trial");
   CHECK(load_update_state(state).ready_version == "99.0.1");
+  // The trial of another copy that shares update.toml does not hold this one back.
+  UpdateState other{.ready_version = "99.0.1",
+                    .ready_path = ready,
+                    .trial_version = "99.0.0",
+                    .trial_place = kirari::core::to_utf8(dir.path())};
+  CHECK_FALSE(blocked_here(other, place));
+  CHECK(installs_at_close(other, place));
   // The update another copy prepared (an AppImage beside this archive) is left to it.
   REQUIRE(save_update_state(state, {.ready_version = "99.0.1", .ready_path = ready}));
   const InstallPlace image{.kind = InstallKind::AppImage, .target = dir / "kirari.AppImage"};
@@ -472,8 +483,8 @@ TEST_CASE("updates: during a video, no new download begins", "[update-install]")
   };
   int calls = 0;
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
-  const auto waits =
-      download_update(state, place, {.playing = true}, {}, no_manifest, serving("x", calls), kNoUnpack);
+  const auto waits = download_update(state, place, {.playing = [] { return true; }}, {}, no_manifest,
+                                     serving("x", calls), kNoUnpack);
   REQUIRE(waits);
   CHECK(waits->contains("99.0.0"));
   CHECK(calls == 0);

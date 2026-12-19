@@ -15,8 +15,8 @@
 // distribution package, Flatpak or a build tree is never touched, the player then only announces the version.
 //
 // A new version that does not start does not stay: at closing, the swapped player must answer --version
-// (update_selftest), otherwise the old files come back at once; then, two launches that never reach a clean
-// closing bring the old version back too (update_trial.h). Either way that version is set aside until a newer
+// (update_selftest), otherwise the old files come back at once; then, two launches that end before playing a
+// video bring the old version back too (update_trial.h). Either way that version is set aside until a newer
 // one.
 #pragma once
 
@@ -118,9 +118,12 @@ std::expected<PreparedUpdate, Refusal> prepare_package(const std::filesystem::pa
 
 // How download_update may go about it.
 struct DownloadWhen {
-  // A video plays: a download already begun goes on, bounded in rate; a new one and the unpacking wait.
-  bool playing = false;
-  bool manual = false;  // "Check now": a download may begin during a video, no wait after a failure
+  // A video plays, read again before each step: a download already begun goes on, a new one and the
+  // unpacking wait. Empty: no video.
+  std::function<bool()> playing;
+  // "Check now": a download may begin during a video, at full rate outside one, without the wait after a
+  // failure, and a version refused here is tried again. Otherwise the download is always bounded in rate.
+  bool manual = false;
 };
 
 // "Install automatically": when update.toml announces a newer version and this copy updates itself, the
@@ -139,7 +142,8 @@ std::expected<std::string, Refusal> download_update(const std::filesystem::path&
 
 // Between the player's processes (the one closing and installing, one started again meanwhile): the
 // installation, the preparation, the cleaning and a launch's trial hold <data>/update-install.lock. wait:
-// up to kInstallLockWait, otherwise CacheBusy at once.
+// up to kInstallLockWait, otherwise CacheBusy at once. The closing player takes it before it lets the single
+// instance go (main.cpp), and keeps it through the end of the trial and the installation.
 inline constexpr std::chrono::minutes kInstallLockWait{3};
 std::expected<onnx::KeyLock, Refusal> lock_install(const std::filesystem::path& app_data, bool wait);
 
@@ -151,11 +155,25 @@ std::int64_t retry_delay_seconds(int failures);
 void clean_install_leftovers(const InstallPlace& place, const std::filesystem::path& app_data,
                              const UpdateState& state);
 
+// The trial (update_trial.h) or the swap that update.toml keeps belongs to this copy? Another copy sharing
+// update.toml (an AppImage and an archive) leaves it.
+bool trial_here(const UpdateState& state, const InstallPlace& place);
+bool swapping_here(const UpdateState& state, const InstallPlace& place);
+// Something to install over this copy at closing: blocked by neither its trial nor a kept swap. A preparation
+// that has not run yet (fetched only) counts: the closing does it.
+bool blocked_here(const UpdateState& state, const InstallPlace& place);
+bool installs_at_close(const UpdateState& state, const InstallPlace& place);
+
 // At closing: the prepared update (or, if the video left no time to prepare it, the downloaded file, prepared
 // now) is put in place and tried (self_test); update.toml forgets it and keeps the trial (update_trial.h). A
-// swap or a trial that fails puts the old files back. True when an update was installed.
+// swap or a trial that fails puts the old files back. Nothing goes over a version of this copy still in trial
+// or a swap still kept. True when an update was installed. held: the install lock, taken by the caller;
+// without it, it is taken here.
 std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
-                                              const InstallPlace& place);
+                                              const InstallPlace& place, const onnx::KeyLock& held);
+std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
+                                              const InstallPlace& place, const onnx::KeyLock& held,
+                                              const SelfTest& self_test, const Unpack& unpack);
 std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
                                               const InstallPlace& place, const SelfTest& self_test,
                                               const Unpack& unpack);

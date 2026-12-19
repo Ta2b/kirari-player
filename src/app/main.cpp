@@ -299,16 +299,24 @@ void before_play(const std::filesystem::path& engines, const std::filesystem::pa
   kirari::app::play::set_stuck_relaunch(&relaunch_when_stuck);
 }
 
-// The update prepared in the background, once the player's threads have stopped (update_install.h); a
-// relaunch then starts the new version. A clean closing first ends the trial of the version in place
-// (update_trial.h). Not for a benchmark run or another data folder.
-void install_update(bool normal_launch, const std::filesystem::path& settings_dir,
-                    const kirari::app::play::PlayerPaths& paths,
-                    const std::expected<void, kirari::Refusal>& played) {
-  if (!normal_launch) return;
+// The player's closing, once its threads have stopped: the single instance goes, then SDL. Only the user's
+// player (the instance holder) installs the update prepared in the background (update_install.h); a relaunch
+// then starts the new version. It takes the install lock before it lets the instance go, so a player launched
+// meanwhile waits for the installation (update_trial.h). A clean closing first ends the trial of the version
+// in place.
+void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
+                  const std::filesystem::path& data, const kirari::app::play::PlayerPaths& paths,
+                  const std::expected<void, kirari::Refusal>& played) {
+  std::optional<kirari::onnx::KeyLock> held;
+  if (instance && !data.empty()) {
+    if (auto locked = kirari::app::play::lock_install(data, true)) held.emplace(std::move(*locked));
+  }
+  instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
+  SDL_Quit();
+  if (!held) return;
   const bool clean = played || played.error().code == kirari::RefusalCode::Cancelled;
-  kirari::app::play::install_update_at_close(kirari::app::play::paths::play_settings(settings_dir), paths,
-                                             clean);
+  kirari::app::play::install_update_at_close(kirari::app::play::paths::play_settings(paths.settings), paths,
+                                             clean, *held);
 }
 
 // "kirari compare <file> --a=… --b=…": two chains side by side (auto_bench_run.h).
@@ -567,13 +575,13 @@ kirari::app::play::InstanceClaim claim_player(const kirari::app::play::PlayOptio
                                            options.relaunched != kirari::app::play::RelaunchedFor::None);
 }
 
-// A version installed at the last closing that crashed twice since, or an installation cut in the middle
+// A version installed at the last closing that failed twice since, or an installation cut in the middle
 // (update_trial.h): the previous version is back, and starts in this one's place. Also after waiting for
 // another process of the player that was installing: this one started from the old files.
 bool update_relaunch(const std::filesystem::path& data, const std::filesystem::path& executable) {
-  return kirari::app::play::begin_update_trial(
-             kirari::app::play::paths::update_state(data), kirari::app::play::find_install_place(executable),
-             kirari::app::play::previous_session_crashed()) == kirari::app::play::TrialStep::Relaunch;
+  return kirari::app::play::begin_update_trial(kirari::app::play::paths::update_state(data),
+                                               kirari::app::play::find_install_place(executable)) ==
+         kirari::app::play::TrialStep::Relaunch;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity,readability-function-size)
@@ -730,9 +738,7 @@ int run_player(int argc, char** argv) {
 #endif
   before_play(paths.engines, place.executable, argc, argv, log_file);
   const auto played = play_then_settle(*options, paths);
-  instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
-  SDL_Quit();
-  install_update(normal_launch, settings_dir, paths, played);
+  close_player(instance, data, paths, played);
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);
   if (played) return 0;
   // The window closed during a wait (engine, probe) is an intended exit: neither an error nor code 1.
