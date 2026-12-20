@@ -216,6 +216,7 @@ constexpr std::array kSystemPages{
           "Ce fichier existe : il n'est remplacé qu'à la fin d'un export réussi."},
     Entry{"This file is the video being played.", "Ce fichier est la vidéo lue."},
     Entry{"This folder does not exist.", "Ce dossier n'existe pas."},
+    Entry{"This is a file, not a folder.", "C'est un fichier, pas un dossier."},
     Entry{"This folder cannot be written to.", "Ce dossier n'accepte pas l'écriture."},
     Entry{"Give a full path (starting at the root of a drive).",
           "Donnez un chemin complet (depuis la racine d'un disque)."},
