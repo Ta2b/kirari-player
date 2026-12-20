@@ -51,9 +51,12 @@ namespace kirari::app::play {
 // source); the throughput changes. 9: Vulkan carries the native recipes (RIFE, SPAN, DistilDRBA), the
 // throughput changes; without matrix units, the runs upscale with ArtCNN C4F16, which Auto plays (a version 8
 // measured SPAN there). CUDA 7: the NVIDIA backend no longer goes through TensorRT; a version-6 measurement
-// describes a chain that no longer exists.
-inline constexpr int kCalibrationVersion = 9;
-inline constexpr int kCudaCalibrationVersion = 7;
+// describes a chain that no longer exists. 10 and CUDA 8: the losses are counted per target frame over the
+// run's real duration (the player presents on demand, not at each vsync), after a warm-up (kBenchWarmupUs),
+// at the calibrated screen's refresh rate (--display-hz), and a trial that played on another engine than the
+// first is judged instead of being set aside: an older file judged its chains too harshly.
+inline constexpr int kCalibrationVersion = 10;
+inline constexpr int kCudaCalibrationVersion = 8;
 // A run with RIFE holds if the new frames obtained, credited with the instants left without a frame on
 // purpose (the sequence's cuts and held drawings), make at least this share of the doubled frame rate. Below
 // that, Fast mode lowered the factor for lack of time: no frame is lost, but RIFE does not run.
@@ -98,6 +101,10 @@ struct CandidateTrial {
   // Frames lost or missed per target frame, the verdict's scale (kMaxLossPerImage); < 0: unknown (an older
   // file), needs_second_run then takes lost_percent.
   double lost_per_image = -1.0;
+  // The engine that played this trial ("cuda", "vulkan"); empty: an older file. The CUDA kernel verdict is
+  // per size and model, so a search can play both: each trial counts on the engine that playback will use
+  // for that chain.
+  std::string engine;
 };
 
 // The new frames per second of a playback, credited with its instants without a frame on purpose; 0: nothing
@@ -133,7 +140,7 @@ std::optional<ChainCandidate> next_wished(const std::vector<CandidateTrial>& tri
 // best_candidate among the runs that keep the wanted stages.
 ChainCandidate best_wished(const std::vector<CandidateTrial>& tried, const CalibrationWish& wish);
 // The step where the calibration starts for this estimated level: the one the estimated Auto plays there.
-int calibration_start_height(Tier tier);
+int calibration_start_height(Tier tier, int display_height);
 // The recommended chain, smoothness first: the highest step where SPAN and RIFE hold together, with the
 // Quality models if they hold there too; otherwise RIFE alone if it holds; the highest SPAN alone last;
 // neither SPAN nor RIFE if nothing holds. The other trials stay in the table, for the user to choose.

@@ -37,6 +37,16 @@ constexpr std::array kSettingsPages{
           "Calibration terminée : {} pour tenir {:.1f} images par seconde sur {:.0f} visées."},
     Entry{"The next heavier setting lost {:.1f} % of its frames in this test.",
           "Le réglage juste au-dessus perdait {:.1f} % de ses images à ce banc."},
+    Entry{"The next heavier setting reached {:.1f} of {:.0f} frames per second in this test.",
+          "Le réglage juste au-dessus atteignait {:.1f} images par seconde sur {:.0f} visées à ce banc."},
+    Entry{"lighter models (SPAN Performance, RIFE 4.22 lite)",
+          "modèles plus légers (SPAN Performance, RIFE 4.22 lite)"},
+    Entry{"lighter SPAN model (Performance)", "modèle SPAN plus léger (Performance)"},
+    Entry{"FP16 · f32 sums", "FP16 · sommes f32"},
+    Entry{"lighter interpolation model (RIFE 4.22 lite)",
+          "modèle d'interpolation plus léger (RIFE 4.22 lite)"},
+    Entry{"nothing to measure: upscaling and interpolation are both off",
+          "rien à mesurer : la mise à l'échelle et l'interpolation sont toutes deux coupées"},
     Entry{"Interpolation runs in Auto Instant mode. The working resolution goes up to the 1080p of the test "
           "sequence; SPAN doubles it.",
           "L'interpolation tourne en mode auto Instantané. La résolution de travail monte jusqu'à 1080p, la "

@@ -19,6 +19,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/screen/host_facts.h"
+#include "app/play/settings/data_dirs.h"
 #include "chain/plan/model_choice.h"
 #include "core/log.h"
 #include "core/text_file.h"
@@ -131,12 +132,16 @@ double trial_target_fps(const ChainCandidate& chain, std::int64_t period_us) {
 
 namespace {
 
-// The frames lost or missed per target frame during the run: its duration (presentations × screen period) at
-// target_fps.
+// The frames lost or missed per target frame during the run: its duration at target_fps. The player presents
+// on demand (session.cpp: nothing new, no presentation), so presentations × period is only the duration when
+// it presents at each vsync; the new frames × their mean interval is the duration otherwise. The longer of
+// the two is the run's.
 double loss_per_image(const BenchReading& reading, double target_fps) {
   const std::int64_t period = reading.run.period_us > 0 ? reading.run.period_us : 16'667;
-  const double images = static_cast<double>(reading.run.presents) * static_cast<double>(period) * 1e-6 *
-                        std::max(target_fps, 1.0);
+  const double presented_us = static_cast<double>(reading.run.presents) * static_cast<double>(period);
+  const double framed_us = static_cast<double>(reading.new_frames) *
+                           static_cast<double>(std::max<std::int64_t>(reading.interval_mean_us, 0));
+  const double images = std::max(presented_us, framed_us) * 1e-6 * std::max(target_fps, 1.0);
   const auto lost = static_cast<double>(reading.run.dropped + reading.run.missing);
   return images > 0.0 ? lost / images : 1.0;
 }
@@ -164,10 +169,15 @@ CalibrationModels finer_models(bool matrices) {
   return calibration_models(Tier::Quality, matrices);
 }
 
-int calibration_start_height(Tier tier) {
-  // The height that the estimated Auto of this level plays on a 1080p or larger screen (auto_config.cpp).
-  constexpr std::array<int, kTierCount> kStart{360, 540, 720, 1080, 1080};
-  return kStart[static_cast<std::size_t>(tier)];
+int calibration_start_height(Tier tier, int display_height) {
+  // The height that the estimated Auto of this level plays on this screen (auto_config.cpp), on the
+  // calibration's steps; Economy, which plays no SPAN, from the lowest step but one.
+  if (tier == Tier::Economy) return kCalibrationHeights[0];
+  const int level = level_work_height(tier, display_height);
+  int start = kCalibrationHeights.front();
+  for (const int step : kCalibrationHeights)
+    if (step <= level) start = step;
+  return start;
 }
 
 std::optional<ChainCandidate> next_candidate(const std::vector<CandidateTrial>& tried, int start_height,
@@ -253,6 +263,46 @@ int weight(const ChainCandidate& chain) {
 
 }  // namespace
 
+namespace {
+
+// What the kept chain gives up against the full chain: SPAN, its height, interpolation, and the level's
+// lighter models kept because the Quality ones did not hold (or were not tried), a trade-off for speed said
+// as such.
+std::vector<std::string> lowered_parts(const MachineCalibration& calibration) {
+  const ChainCandidate& chain = calibration.chosen;
+  const int top = calibration_heights().front();
+  std::vector<std::string> lowered;
+  if (!chain.span)
+    lowered.emplace_back(i18n::tr("SPAN off"));
+  else if (chain.height < top)
+    lowered.push_back(i18n::tr_format("working resolution {}p instead of {}p", chain.height, top));
+  if (!chain.rife) lowered.emplace_back(i18n::tr("no interpolation"));
+  if (!chain.span || !chain.rife || chain.finer) return lowered;
+  const bool light_span = calibration.models.span.empty();  // the default SPAN, Performance (b5f48)
+  const bool light_rife = calibration.models.rife != kQualityRifeModel;
+  if (light_span && light_rife)
+    lowered.emplace_back(i18n::tr("lighter models (SPAN Performance, RIFE 4.22 lite)"));
+  else if (light_span)
+    lowered.emplace_back(i18n::tr("lighter SPAN model (Performance)"));
+  else if (light_rife)
+    lowered.emplace_back(i18n::tr("lighter interpolation model (RIFE 4.22 lite)"));
+  return lowered;
+}
+
+// The real reason the next heavier chain failed: its losses, or a frame rate short of its target (Fast mode
+// lowered RIFE's factor for lack of time, without losing a frame).
+std::string heavier_reason(const CandidateTrial& heavier) {
+  if (heavier.lost_percent < 100.0 * kMaxLossPerImage && heavier.target_fps > 0.0 &&
+      heavier.fps < kMinRifeShare * heavier.target_fps)
+    return i18n::tr_format(
+        "The next heavier setting reached {:.1f} of {:.0f} frames per second in this test.", heavier.fps,
+        heavier.target_fps);
+  return i18n::tr_format("The next heavier setting lost {:.1f} % of its frames in this test.",
+                         heavier.lost_percent);
+}
+
+}  // namespace
+
 std::string calibration_notice(const MachineCalibration& calibration) {
   const ChainCandidate& chain = calibration.chosen;
   const CandidateTrial* kept = nullptr;
@@ -266,13 +316,7 @@ std::string calibration_notice(const MachineCalibration& calibration) {
   if (kept == nullptr)
     return i18n::tr_format("Calibration done: no setting held the target, the lightest is kept ({}).",
                            describe(chain));
-  const int top = calibration_heights().front();
-  std::vector<std::string> lowered;
-  if (!chain.span)
-    lowered.emplace_back(i18n::tr("SPAN off"));
-  else if (chain.height < top)
-    lowered.push_back(i18n::tr_format("working resolution {}p instead of {}p", chain.height, top));
-  if (!chain.rife) lowered.emplace_back(i18n::tr("no interpolation"));
+  const std::vector<std::string> lowered = lowered_parts(calibration);
   std::string out;
   if (lowered.empty()) {
     out = i18n::tr_format("Calibration done: full quality kept, {:.1f} of {:.0f} frames per second measured.",
@@ -283,9 +327,7 @@ std::string calibration_notice(const MachineCalibration& calibration) {
     out = i18n::tr_format("Calibration done: {} to hold {:.1f} of {:.0f} frames per second.", what, kept->fps,
                           kept->target_fps);
   }
-  if (heavier != nullptr)
-    out += " " + i18n::tr_format("The next heavier setting lost {:.1f} % of its frames in this test.",
-                                 heavier->lost_percent);
+  if (heavier != nullptr) out += " " + heavier_reason(*heavier);
   return out;
 }
 
@@ -349,6 +391,7 @@ std::string format_calibration(const MachineCalibration& c) {
     t.insert("fps", trial.fps);
     t.insert("low_fps", trial.low_fps);
     t.insert("target_fps", trial.target_fps);
+    if (!trial.engine.empty()) t.insert("engine", trial.engine);
     trials.push_back(std::move(t));
   }
   root.insert("trials", std::move(trials));
@@ -396,7 +439,8 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
                            .lost_percent = (*t)["lost_percent"].value_or(-1.0),
                            .fps = (*t)["fps"].value_or(0.0),
                            .low_fps = (*t)["low_fps"].value_or(0.0),
-                           .target_fps = (*t)["target_fps"].value_or(0.0)});
+                           .target_fps = (*t)["target_fps"].value_or(0.0),
+                           .engine = (*t)["engine"].value_or(std::string())});
     }
   }
   if (out.tried.empty())
@@ -418,7 +462,7 @@ std::filesystem::path calibration_file(const std::filesystem::path& data_dir, in
 std::filesystem::path calibration_work_dir(const std::filesystem::path& data_dir) {
   if (data_dir.empty()) return {};
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-  return data_dir / std::format("calibration-essais-{:x}", static_cast<unsigned long long>(stamp));
+  return data_dir / std::format("{}{:x}", kCalibrationTrialsPrefix, static_cast<unsigned long long>(stamp));
 }
 
 std::expected<MachineCalibration, Refusal> load_calibration(const std::filesystem::path& file) {
@@ -550,10 +594,14 @@ CandidateTrial measured_trial(const ChainCandidate& chain,
   }
   trial.holds = trial_holds(chain, *reading, trial.target_fps);
   trial.lost_per_image = loss_per_image(*reading, trial.target_fps);
+  trial.engine = reading->engine;
   const auto presents = std::max<std::int64_t>(reading->run.presents, 1);
   trial.lost_percent = 100.0 * static_cast<double>(reading->run.dropped + reading->run.missing) /
                        static_cast<double>(presents);
-  if (reading->interval_mean_us > 0) trial.fps = 1e6 / static_cast<double>(reading->interval_mean_us);
+  // The credited frame rate the verdict judged, bounded by the target: at 144 Hz, Auto goes beyond the
+  // target, and a raw rate above it read as a miss of another chain.
+  if (const double credited = credited_fps(*reading); credited > 0.0)
+    trial.fps = trial.target_fps > 0.0 ? std::min(credited, trial.target_fps) : credited;
   if (reading->interval_p99_us > 0) trial.low_fps = 1e6 / static_cast<double>(reading->interval_p99_us);
   return trial;
 }
@@ -614,13 +662,11 @@ class TrialSearch {
       silent_ = 0;
     }
     ++runs_;
-    // A run played on another engine than the first (a verdict that sends CUDA's chain to Vulkan) says
-    // nothing about the machine the others measured: it does not hold.
-    if (reading && read_before && reading->engine != out_.engine) {
-      log_->warn("machine calibration: {} played on {} instead of {}, set aside", describe(chain),
+    // A run played on another engine than the first is judged all the same: the CUDA kernel verdict is per
+    // size and model (chain_verdict.h), so playback sends this same chain to the same engine.
+    if (reading && read_before && reading->engine != out_.engine)
+      log_->info("machine calibration: {} played on {} (the first run on {})", describe(chain),
                  reading->engine, out_.engine);
-      reading = std::unexpected(Refusal{RefusalCode::DecodeFailed, "another engine"});
-    }
     const CandidateTrial trial = measured_trial(chain, reading, out_, !read_before);
     read_ = read_ || reading.has_value();
     if (replay_wanted(trial, reading) && retried_ != chain) {
@@ -645,7 +691,7 @@ class TrialSearch {
     for (const ChainCandidate& chain : std::exchange(set_aside_, {})) {
       const auto reading = announced_play(chain, false);
       if (stop_.stop_requested()) return cancelled();
-      if (!reading || reading->engine != out_.engine) continue;
+      if (!reading) continue;
       const CandidateTrial trial = measured_trial(chain, reading, out_, false);
       log_->info("machine calibration: {} read on a second visit, {}", describe(chain),
                  trial.holds ? "holds" : "does not hold");
@@ -668,6 +714,7 @@ class TrialSearch {
     return std::move(out_);
   }
   const CalibrationTrials& trials() const { return out_; }
+  bool halted() const { return halted_; }
   int runs() const { return runs_; }
   int index() const { return index_; }
 
@@ -694,7 +741,15 @@ class TrialSearch {
   std::optional<Refusal> record_unread(const ChainCandidate& chain, const Refusal& refusal,
                                        bool read_before) {
     if (read_before) {
-      if (++silent_ >= 2) return refusal;
+      // The trials already read stay: the search concludes on them (a card that holds 720p and saturates its
+      // memory at 1080p keeps 720p) rather than failing.
+      if (++silent_ >= 2) {
+        log_->warn(
+            "machine calibration: two chains in a row read nothing ({}); the search stops on what it "
+            "measured",
+            refusal.detail);
+        halted_ = true;
+      }
       return std::nullopt;
     }
     if (!unread_) unread_ = refusal;
@@ -711,6 +766,7 @@ class TrialSearch {
   int runs_ = 0;                           // the runs the guard counts: the reruns of an unread run are not
   int silent_ = 0;                         // chains in a row without a reading, after the first reading
   bool read_ = false;                      // a run has given a reading
+  bool halted_ = false;                    // two chains in a row read nothing after a reading
   std::optional<Refusal> unread_;          // the first run's refusal, while no run has given a reading
   std::optional<ChainCandidate> retried_;  // the chain already rerun once after a close verdict
   std::optional<ChainCandidate> rebuilt_;  // the chain rerun with a build's delay
@@ -735,6 +791,7 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
       break;
     }
     if (auto stopped = search.run(*chain)) return std::unexpected(std::move(*stopped));
+    if (search.halted()) break;
   }
   return std::move(search).result();
 }
@@ -745,6 +802,10 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
                                                              const SearchWatch& watch,
                                                              const CalibrationWish& wish) {
   const auto log = log_channel("app");
+  // Neither stage wanted: nothing to measure, and a profile without a trial would not read back.
+  if (!wish.span && !wish.rife)
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange,
+                                   i18n::tr("nothing to measure: upscaling and interpolation are both off")});
   MachineCalibration out;
   out.display_height = display_height;
   out.display_hz = plan.display_hz;
@@ -778,7 +839,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
       out.on_battery = true;
       log->warn("machine calibration: went on battery, measurement underestimated");
     }
-    const std::filesystem::path settings = plan.work_dir / std::format("chaine-{}.toml", index);
+    const std::filesystem::path settings = plan.work_dir / std::format("chain-{}.toml", index);
     const CalibrationModels models = chain.finer ? finer_models(plan.matrices) : out.models;
     if (auto written = save_settings(settings, candidate_settings(chain, base, models)); !written)
       return std::unexpected(std::move(written.error()));
@@ -786,7 +847,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
                         first ? plan.first_allowance : plan.build_allowance);
   };
   auto trials = run_calibration_trials(play, stop, watch,
-                                       {.height = calibration_start_height(tier),
+                                       {.height = calibration_start_height(tier, display_height),
                                         .try_finer = out.models != finer_models(plan.matrices),
                                         .wish = wish});
   if (!trials) return std::unexpected(std::move(trials.error()));
@@ -797,8 +858,13 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.requested_engine = plan.requested_engine;
   out.steady = base.temporal_fix != TemporalFix::Off;
   out.steady_full = *out.steady && base.temporal_fix_full;
-  out.version = out.engine == "cuda" ? kCudaCalibrationVersion : kCalibrationVersion;
   out.chosen = best_wished(out.tried, wish);
+  // The engine of the chosen chain's trial: the one playback will use for it (calibration_use).
+  if (const auto chosen = std::ranges::find_if(
+          out.tried, [&](const CandidateTrial& t) { return t.chain == out.chosen && !t.engine.empty(); });
+      chosen != out.tried.end())
+    out.engine = chosen->engine;
+  out.version = out.engine == "cuda" ? kCudaCalibrationVersion : kCalibrationVersion;
   if (out.chosen.finer) out.models = finer_models(plan.matrices);  // the card holds the Quality models
   log->info("machine calibration: recommended {} (engine {})", describe(out.chosen), out.engine);
   // A stop asked at the very end leaves the profile as it was, as the screen says.

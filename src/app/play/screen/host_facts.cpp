@@ -3,6 +3,7 @@
 #include "app/play/screen/host_facts.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cwchar>
 #include <filesystem>
@@ -105,7 +106,17 @@ DisplaySdl display_sdl(SDL_Window* window) {
   return out;
 }
 
+namespace {
+std::atomic<double> g_simulated_hz{0.0};
+}  // namespace
+
+void simulate_refresh_hz(double hz) {
+  g_simulated_hz.store(hz, std::memory_order_relaxed);
+}
+
 double display_refresh_hz([[maybe_unused]] SDL_Window* window, const DisplaySdl& sdl) {
+  if (const double simulated = g_simulated_hz.load(std::memory_order_relaxed); simulated > 0.0)
+    return simulated;
 #if defined(_WIN32)
   if (const auto windows = windows_mode(window); windows && windows->hz > 1.0) return windows->hz;
 #endif
@@ -336,7 +347,8 @@ GpuFacts gpu_facts(const PlaceboScreen& screen) {
       .tensor_cores = vendor == GpuVendor::Nvidia && facts.cooperative_matrix,
       .wmma = vendor == GpuVendor::Amd && facts.cooperative_matrix && amd_matrix_cores(facts.name),
       .mesa_nvk = vendor == GpuVendor::Nvidia && facts.mesa_nvk,
-      .xmx = vendor == GpuVendor::Intel && facts.cooperative_matrix && intel_matrix_cores(facts.name)};
+      .xmx = vendor == GpuVendor::Intel && facts.cooperative_matrix && intel_matrix_cores(facts.name),
+      .integrated = facts.integrated};
 }
 
 bool on_battery() {

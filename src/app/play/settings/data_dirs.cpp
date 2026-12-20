@@ -279,7 +279,6 @@ int purge_bench_leftovers(const std::filesystem::path& data,
                           const std::function<void(const std::string&)>& said) {
   namespace fs = std::filesystem;
   if (data.empty()) return 0;
-  constexpr std::string_view kTrials = "calibration-essais-";
   constexpr std::string_view kClipPrefix = "bench-clip-v";
   int removed = 0;
   std::error_code error;
@@ -289,7 +288,8 @@ int purge_bench_leftovers(const std::filesystem::path& data,
     const std::string name = core::to_utf8(it->path().filename());
     std::error_code kind;
     bool stale = false;
-    if (name.starts_with(kTrials) && it->is_directory(kind)) {
+    if ((name.starts_with(kCalibrationTrialsPrefix) || name.starts_with(kOldCalibrationTrialsPrefix)) &&
+        it->is_directory(kind)) {
       const fs::file_time_type written = it->last_write_time(kind);
       stale = !kind && now - written > std::chrono::hours(24);
     } else if (name.starts_with(kClipPrefix) && name.ends_with(".mkv") && it->is_regular_file(kind)) {
