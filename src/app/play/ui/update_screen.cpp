@@ -2,9 +2,11 @@
 #include "app/play/ui/update_screen.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <expected>
 #include <format>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -50,12 +52,14 @@ struct Dialog {
   bool bar = false;
   std::optional<float> fraction;  // with bar; nothing: a bar that moves, without a percentage
   std::vector<std::string> buttons;
+  std::string link;  // under the lines, a text link ("What's new"); empty: none
 };
 
 // What a frame gives back besides a button's index.
 constexpr int kNothing = -1;
 constexpr int kClosed = -2;  // the window closed
 constexpr int kBroken = -3;  // the screen no longer shows anything (GPU lost): the launch goes on without it
+constexpr int kLink = -4;    // the text link
 
 // The first button in the accent colour, as the assistant's main button.
 bool main_button(const std::string& label, float tall) {
@@ -69,8 +73,10 @@ bool main_button(const std::string& label, float tall) {
   return pressed;
 }
 
-// Draws d in the middle of the window. The index of the button pressed: Enter is the first, Escape the last.
+// Draws d in the middle of the window, nothing without a heading. The index of the button pressed: Enter is
+// the first, Escape the last.
 int draw_dialog(const Dialog& d, float scale) {
+  if (d.heading.empty()) return kNothing;  // nothing to show yet
   const ImGuiIO& io = ImGui::GetIO();
   const float pad = 24.0F * scale;
   const float width = std::min(560.0F * scale, io.DisplaySize.x - (2.0F * pad));
@@ -88,6 +94,7 @@ int draw_dialog(const Dialog& d, float scale) {
     ImGui::PopFont();
     ImGui::Separator();
     for (const std::string& line : d.lines) panel::wrapped(line);
+    if (!d.link.empty() && ImGui::TextLink(d.link.c_str())) pressed = kLink;
     if (d.bar) {
       ImGui::PushStyleColor(ImGuiCol_PlotHistogram, theme::accent());
       // A negative fraction is ImGui's bar without a percentage.
@@ -97,8 +104,15 @@ int draw_dialog(const Dialog& d, float scale) {
     }
     ImGui::Spacing();
     const float tall = ImGui::GetFrameHeight() * 1.4F;
+    // The buttons on one line, the next one below when it no longer fits (longer French labels).
+    const float right = ImGui::GetWindowContentRegionMax().x;
+    const ImGuiStyle& style = ImGui::GetStyle();
     for (std::size_t i = 0; i < d.buttons.size(); ++i) {
-      if (i > 0) ImGui::SameLine();
+      const float wide = ImGui::CalcTextSize(d.buttons[i].c_str()).x + (style.FramePadding.x * 2.0F);
+      if (i > 0) {
+        ImGui::SameLine();
+        if (ImGui::GetCursorPosX() + wide > right) ImGui::NewLine();
+      }
       const bool clicked =
           i == 0 ? main_button(d.buttons[i], tall) : ImGui::Button(d.buttons[i].c_str(), {0.0F, tall});
       if (clicked) pressed = static_cast<int>(i);
@@ -159,8 +173,10 @@ struct Outcome {
   std::expected<std::string, Refusal> result;
 };
 
-// work on its thread while each frame shows dialog(); its button (the only one) stops it.
-Outcome run_work(OfferWindow& window, const Work& work, const std::function<Dialog()>& dialog) {
+// work on its thread while each frame shows dialog(); its button (the only one) stops it, and so does the
+// deadline (host_now_us), counted as cancelled.
+Outcome run_work(OfferWindow& window, const Work& work, const std::function<Dialog()>& dialog,
+                 std::int64_t deadline_us = std::numeric_limits<std::int64_t>::max()) {
   struct Shared {
     std::mutex mutex;
     std::optional<std::expected<std::string, Refusal>> result;
@@ -181,7 +197,8 @@ Outcome run_work(OfferWindow& window, const Work& work, const std::function<Dial
       const std::scoped_lock lock(shared->mutex);
       if (shared->result) return {.end = End::Done, .result = std::move(*shared->result)};
     }
-    const int pressed = window.frame(dialog());
+    int pressed = window.frame(dialog());
+    if (pressed == kNothing && host_now_us() > deadline_us) pressed = 0;
     if (pressed == kNothing) continue;
     worker->request_stop();  // the download stops; the thread is joined on return
     if (pressed == kClosed) return {.end = End::Closed, .result = {}};
@@ -191,13 +208,24 @@ Outcome run_work(OfferWindow& window, const Work& work, const std::function<Dial
 
 // --- The steps ---
 
-// The check, when it is due. A failure (no network) is only logged: the launch goes on.
+// How long a check runs before its screen appears, and at most: Kirari is often opened on an episode to watch
+// at once, a slow network does not hold it back (the session's thread checks again later).
+constexpr std::int64_t kQuietCheckUs = 700'000;
+constexpr std::int64_t kCheckLimitUs = 5'000'000;
+// "Remind me later": the next offer of the same version, not at the next episode opened.
+constexpr std::int64_t kRemindSeconds = 86'400;
+
+// The check, when it is due. A failure (no network) is only logged, and so is a check skipped or longer than
+// kCheckLimitUs: the launch goes on with what update.toml already knows.
 std::optional<LaunchUpdate> check_if_due(OfferWindow& window, const std::filesystem::path& state_file,
                                          const PlaySettings& saved) {
   if (!update_due(load_update_state(state_file), saved.update_mode, saved.update_frequency,
                   core::unix_now_s()))
     return std::nullopt;
-  const auto checking = [] {
+  // A check answers in a moment: its screen only appears if it lasts, so that nothing flashes at each launch.
+  const std::int64_t shown_from = host_now_us() + kQuietCheckUs;
+  const auto checking = [shown_from] {
+    if (host_now_us() < shown_from) return Dialog{};
     return Dialog{.heading = i18n::tr("Checking for updates"),
                   .lines = {i18n::tr("Kirari asks for its latest version, signed.")},
                   .bar = true,
@@ -205,18 +233,20 @@ std::optional<LaunchUpdate> check_if_due(OfferWindow& window, const std::filesys
   };
   const Outcome checked = run_work(
       window, [state_file](const std::stop_token& stop) { return check_updates_now(state_file, stop); },
-      checking);
+      checking, host_now_us() + kCheckLimitUs);
   if (checked.end == End::Closed) return LaunchUpdate::Closed;
-  if (checked.end != End::Done) return LaunchUpdate::Go;
+  if (checked.end == End::Broken) return LaunchUpdate::Go;
+  // Skipped or too long: a version found by an earlier check is still offered.
+  if (checked.end == End::Cancelled) return std::nullopt;
   if (!checked.result)
     log_channel("app")->info("update check: {}", checked.result.error().detail);  // i18n-ok: log
   return std::nullopt;
 }
 
-enum class Answer : std::uint8_t { Install, Later, Closed };
+enum class Answer : std::uint8_t { Install, Skip, Later, Closed };
 
-// "Ask me": the version available, the installed one, and the choice. installs: this copy updates itself;
-// otherwise, the download page.
+// "Ask me": the version available, the installed one, and the choice, as most applications offer it (install,
+// skip this version, remind me later). installs: this copy updates itself; otherwise, the download page.
 Answer offer(OfferWindow& window, const UpdateState& state, bool installs) {
   Dialog d{.heading = i18n::tr_format("Kirari {} is available", state.latest_version),
            .lines = {i18n::tr_format("Installed version: {}", installed_version())}};
@@ -227,35 +257,49 @@ Answer offer(OfferWindow& window, const UpdateState& state, bool installs) {
     d.lines.emplace_back(
         i18n::tr("Kirari downloads it, checks its signature, then restarts on it. If it does "
                  "not start properly, the previous version comes back."));
-    d.buttons = {i18n::tr("Install now"), i18n::tr("What's new"), i18n::tr("Later")};
+    d.buttons = {i18n::tr("Install now")};
+    d.link = i18n::tr("What's new");
   } else {
     d.lines.emplace_back(
         i18n::tr("This copy of Kirari is installed by your system or kept elsewhere: take the "
                  "new version from its download page."));
-    d.buttons = {i18n::tr("Download page"), i18n::tr("Later")};
+    d.buttons = {i18n::tr("Download page")};
   }
+  d.buttons.emplace_back(i18n::tr("Skip this version"));
+  d.buttons.emplace_back(i18n::tr("Remind me later"));
   d.lines.emplace_back(
       i18n::tr("To install updates without being asked, or to stop checking: Settings > "
                "General > Application."));
+  const int later = static_cast<int>(d.buttons.size()) - 1;
   const std::string notes = download_page_url(state.notes_url, release_repo());
   while (true) {
     const int pressed = window.frame(d);
     if (pressed == kClosed) return Answer::Closed;
-    if (pressed == kBroken || pressed == static_cast<int>(d.buttons.size()) - 1) return Answer::Later;
+    if (pressed == kBroken || pressed == later) return Answer::Later;
+    if (pressed == later - 1) return Answer::Skip;
     if (pressed == 0 && installs) return Answer::Install;
-    if (pressed >= 0) {
+    if (pressed == 0 || pressed == kLink) {
       if (!SDL_OpenURL(notes.c_str()))
         log_channel("app")->warn("update: {}", SDL_GetError());  // i18n-ok: log
-      if (!installs) return Answer::Later;
+      if (pressed == 0) return Answer::Later;                    // the download page: installed by hand
     }
   }
 }
 
-// A message and its only button; Closed if the window closes meanwhile.
-LaunchUpdate said(OfferWindow& window, const Dialog& d) {
+// A failed installation: why, then Continue, or the download page to install it by hand.
+LaunchUpdate failed(OfferWindow& window, const std::string& version, const std::string& why,
+                    const std::string& notes_url) {
+  const Dialog d{.heading = i18n::tr_format("Kirari {} could not be installed", version),
+                 .lines = {why, i18n::tr("This version of Kirari stays. Settings > General > Application can "
+                                         "try again, or the download page has the new version.")},
+                 .buttons = {i18n::tr("Continue"), i18n::tr("Download page")}};
   while (true) {
     const int pressed = window.frame(d);
     if (pressed == kClosed) return LaunchUpdate::Closed;
+    if (pressed == 1) {
+      const std::string url = download_page_url(notes_url, release_repo());
+      if (!SDL_OpenURL(url.c_str())) log_channel("app")->warn("update: {}", SDL_GetError());  // i18n-ok: log
+    }
     if (pressed != kNothing) return LaunchUpdate::Go;
   }
 }
@@ -298,10 +342,7 @@ LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, const InstallPl
   if (!got.result || !installs_at_close(load_update_state(state_file), place)) {
     const std::string why = got.result ? *got.result : visible_error(got.result.error());
     log_channel("app")->warn("update {} not ready: {}", version, why);  // i18n-ok: log
-    return said(window, {.heading = i18n::tr_format("Kirari {} could not be installed", version),
-                         .lines = {why, i18n::tr("This version of Kirari stays. Settings > General > "
-                                                 "Application can try again.")},
-                         .buttons = {i18n::tr("Continue")}});
+    return failed(window, version, why, load_update_state(state_file).notes_url);
   }
   std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = true; });
   if (!ask_relaunch(s.paths, s.file, std::nullopt, false, RelaunchReason::Settings)) {
@@ -345,12 +386,22 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
     news.offered.store(true);
     return install(window, s, place, state.latest_version, false);
   }
+  // A version skipped here waits for a newer one; General > Application can still install it.
+  if (state.skipped_version == state.latest_version) return LaunchUpdate::Go;
+  if (core::unix_now_s() < state.remind_after_unix) return LaunchUpdate::Go;
   news.offered.store(true);
   switch (offer(window, state, installs)) {
     case Answer::Closed:
       return LaunchUpdate::Closed;
     case Answer::Later:
       log_channel("app")->info("update {}: later", state.latest_version);  // i18n-ok: log
+      std::ignore = change_update_state(
+          state_file, [](UpdateState& st) { st.remind_after_unix = core::unix_now_s() + kRemindSeconds; });
+      return LaunchUpdate::Go;
+    case Answer::Skip:
+      log_channel("app")->info("update {}: skipped", state.latest_version);  // i18n-ok: log
+      std::ignore = change_update_state(
+          state_file, [&state](UpdateState& st) { st.skipped_version = state.latest_version; });
       return LaunchUpdate::Go;
     case Answer::Install:
       break;

@@ -26,7 +26,7 @@ namespace kirari::app::play {
 bool UpdateNews::worth_telling(const UpdateState& state, UpdateMode mode) const {
   if (mode == UpdateMode::Never || offered.load()) return false;
   if (!state.ready_version.empty() && ready_here.load()) return true;
-  return !state.latest_version.empty();
+  return !state.latest_version.empty() && state.latest_version != state.skipped_version;
 }
 
 i18n::Translated update_notice(const UpdateState& state, bool ready_here) {

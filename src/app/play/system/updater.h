@@ -55,6 +55,11 @@ struct UpdateState {
   std::string ready_sha256;  // the AppImage's, checked again just before the swap
   // A version that did not start here: not downloaded again, a newer one is.
   std::string refused_version;
+  // "Skip this version" on the launch screen: that version is no longer offered nor announced; a newer one
+  // is.
+  std::string skipped_version;
+  // "Remind me later": the launch screen does not offer the version again before this time (a day later).
+  std::int64_t remind_after_unix = 0;
   // The version whose download or preparation failed, how many times, and when it is tried again.
   std::string attempt_version;
   int attempt_failures = 0;

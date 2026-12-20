@@ -14,7 +14,7 @@ constexpr std::array kWizardTexts{
         "Au démarrage, Kirari cherche une nouvelle version et la propose : Installer maintenant ou Plus "
         "tard. "
         "Paramètres > Général > Application peut aussi les installer sans demander. Recommandé : activé."},
-    Entry{"ask me", "me demander"},
+    Entry{"ask before installing", "demander avant d'installer"},
     Entry{"Restore the settings from before the assistant", "Revenir aux réglages d'avant l'assistant"},
     Entry{
         "Puts back every setting as it was when the assistant last started, and undoes what it chose. The "

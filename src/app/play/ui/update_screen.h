@@ -1,13 +1,13 @@
 // The updates at launch (update_choice.h), on the player's window, after the assistant and before the home
 // screen or the first video: nothing about updates happens without the user seeing it.
 //
-//   A check when one is due, on screen ("Checking for updates", Skip). Then a newer version: in "Ask me", it
-//   is offered with the installed version and its notes (Install now, Later); in "Install automatically", it
-//   is installed without a question. Installing shows the download and the preparation with a bar (Cancel),
-//   then says that the player restarts: the closing swaps the files (update_install.h: signature, size and
-//   SHA-256 checked, self-test, rollback) and the new version starts, on the same video, in trial
-//   (update_trial.h). A copy the player cannot replace (system package) only offers the download page.
-//   Nothing in "Never".
+//   A check when one is due; past a moment, on screen ("Checking for updates", Skip). Then a newer version:
+//   in "Ask before installing", it is offered with the installed version and its notes (Install now, Skip
+//   this version, Remind me later); in "Install automatically", it is installed without a question.
+//   Installing shows the download and the preparation with a bar (Cancel), then says that the player
+//   restarts: the closing swaps the files (update_install.h: signature, size and SHA-256 checked, self-test,
+//   rollback) and the new version starts, on the same video, in trial (update_trial.h). A copy the player
+//   cannot replace (system package) only offers the download page. Nothing in "Never".
 #pragma once
 
 #include <cstdint>
@@ -29,7 +29,7 @@ struct UpdateScreen {
 };
 
 enum class LaunchUpdate : std::uint8_t {
-  Go,       // nothing to install, "Later", cancelled or failed (said on screen): the launch goes on
+  Go,       // nothing to install, skipped, later, cancelled or failed (said on screen): the launch goes on
   Restart,  // the update is ready and asked for: play() returns, the closing installs it and relaunches
   Closed,   // the window closed
 };

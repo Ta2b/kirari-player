@@ -1,6 +1,6 @@
 // The player's update choices: enums, read and written by their name in play.toml ([general] update_mode,
-// update_frequency). "Ask me" keeps the name "notify" that the versions which only announced wrote, so their
-// play.toml keeps asking; the channel key (Pre-releases channel) is ignored.
+// update_frequency). "Ask before installing" keeps the name "notify" that the versions which only announced
+// wrote, so their play.toml keeps asking; the channel key (Pre-releases channel) is ignored.
 #pragma once
 
 #include <array>

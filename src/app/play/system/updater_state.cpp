@@ -50,6 +50,8 @@ std::string format_update_state(const UpdateState& state) {
   root.insert("ready_path", state.ready_path);
   root.insert("ready_sha256", state.ready_sha256);
   root.insert("refused_version", state.refused_version);
+  root.insert("skipped_version", state.skipped_version);
+  root.insert("remind_after_unix", std::int64_t{state.remind_after_unix});
   root.insert("notice", state.notice);
   root.insert("attempt_version", state.attempt_version);
   root.insert("install_asked", state.install_asked);
@@ -82,6 +84,8 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view text) {
   state.ready_path = root["ready_path"].value_or(std::string());
   state.ready_sha256 = root["ready_sha256"].value_or(std::string());
   state.refused_version = root["refused_version"].value_or(std::string());
+  state.skipped_version = root["skipped_version"].value_or(std::string());
+  state.remind_after_unix = root["remind_after_unix"].value_or(std::int64_t{0});
   state.notice = root["notice"].value_or(std::string());
   state.attempt_version = root["attempt_version"].value_or(std::string());
   state.install_asked = root["install_asked"].value_or(false);
@@ -138,6 +142,7 @@ void forget_installed_announce(UpdateState& state, std::string_view installed) {
     state.ready_sha256.clear();
   }
   if (!state.refused_version.empty() && !newer(state.refused_version)) state.refused_version.clear();
+  if (!state.skipped_version.empty() && !newer(state.skipped_version)) state.skipped_version.clear();
   if (!state.attempt_version.empty() && !newer(state.attempt_version)) {
     state.attempt_version.clear();
     state.attempt_failures = 0;
@@ -178,11 +183,11 @@ namespace {
 
 // The keys this version writes, and those of the versions that applied themselves: removed.
 bool own_or_obsolete_key(std::string_view key) {
-  static constexpr std::array<std::string_view, 19> kOwn{
+  static constexpr std::array<std::string_view, 21> kOwn{
       "last_check_unix",   "latest_version",   "notes_url",    "last_error",      "revoked_keys",
       "last_attempt_unix", "fetched_version",  "fetched_path", "fetched_sha256",  "fetched_section",
       "ready_version",     "ready_path",       "ready_sha256", "refused_version", "attempt_version",
-      "attempt_failures",  "retry_after_unix", "notice",       "install_asked"};
+      "attempt_failures",  "retry_after_unix", "notice",       "install_asked",   "skipped_version"};
   // trial_* and swapping_*: each copy keeps them itself (update_record.h).
   return std::ranges::contains(kOwn, key) || key.starts_with("staged_") || key.starts_with("unconfirmed_") ||
          key.starts_with("trial_") || key.starts_with("swapping_") || key == "previous_version";

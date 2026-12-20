@@ -17,6 +17,7 @@
 #include "../../support/scratch_dir.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/settings/data_dirs.h"
+#include "app/play/system/update_thread.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
@@ -131,11 +132,27 @@ TEST_CASE("updates: the state makes the round trip", "[updater]") {
                     .ready_version = "0.6.0",
                     .ready_path = "/home/u/kirari/.kirari-update/kirari-linux-x64",
                     .ready_sha256 = "cd",
+                    .skipped_version = "0.6.0",
+                    .remind_after_unix = 1700086400,
                     .install_asked = true};
   const auto read_back = parse_update_state(format_update_state(state));
   REQUIRE(read_back);
   CHECK(*read_back == state);
   CHECK(load_update_state(kirari::test::scratch_root() / "kirari-no-update.toml") == UpdateState{});
+}
+
+TEST_CASE("updates: a version skipped or already offered at launch is not announced again", "[updater]") {
+  UpdateNews news;
+  const UpdateState available{.latest_version = "99.0.0"};
+  CHECK(news.worth_telling(available, UpdateMode::Ask));
+  CHECK_FALSE(news.worth_telling(available, UpdateMode::Never));
+  UpdateState skipped = available;
+  skipped.skipped_version = "99.0.0";
+  CHECK_FALSE(news.worth_telling(skipped, UpdateMode::Ask));
+  skipped.latest_version = "99.1.0";  // a newer one is
+  CHECK(news.worth_telling(skipped, UpdateMode::Ask));
+  news.offered.store(true);
+  CHECK_FALSE(news.worth_telling(available, UpdateMode::Ask));
 }
 
 TEST_CASE("updates: the installed version is no longer announced after installation (B26-01)", "[updater]") {

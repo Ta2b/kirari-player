@@ -134,7 +134,7 @@ std::vector<std::string> wizard_summary(const Wizard& wizard) {
   std::vector<std::string> out;
   watching_summary(wizard, out);
   if (!skipped(wizard, WizardStep::Comfort)) {
-    std::string_view mode = i18n::tr("ask me");
+    std::string_view mode = i18n::tr("ask before installing");
     if (wizard.update_mode == UpdateMode::Auto) mode = i18n::tr("installed automatically");
     if (wizard.update_mode == UpdateMode::Never) mode = i18n::tr("never");
     out.push_back(i18n::tr_format("Updates: {} (General > Application)", mode));

@@ -201,18 +201,19 @@ void update_choices(PlaySettings& d) {
     const char* label;
   };
   constexpr std::array<ModeChoice, 3> kModes{{
-      {UpdateMode::Ask, "Ask me"},
+      {UpdateMode::Ask, "Ask before installing"},
       {UpdateMode::Auto, "Install automatically"},
       {UpdateMode::Never, "Never"},
   }};
   const auto mode = std::ranges::find(kModes, d.update_mode, &ModeChoice::mode);
-  if (panel::combo(i18n::tr("Updates"), i18n::tr(mode != kModes.end() ? mode->label : "Ask me"))) {
+  if (panel::combo(i18n::tr("Updates"),
+                   i18n::tr(mode != kModes.end() ? mode->label : "Ask before installing"))) {
     for (const ModeChoice& choice : kModes)
       if (panel::option(i18n::tr(choice.label), choice.mode == d.update_mode)) d.update_mode = choice.mode;
     ImGui::EndCombo();
   }
   const std::array<panel::ChoiceLine, 3> mode_lines{{
-      {.name = i18n::tr("Ask me"),
+      {.name = i18n::tr("Ask before installing"),
        .text =
            i18n::tr("At launch, Kirari checks for a new version and offers it on a screen: Install now or "
                     "Later.")},
@@ -226,7 +227,7 @@ void update_choices(PlaySettings& d) {
   panel::tip(i18n::tr("Updates"),
              i18n::tr("Kirari checks for a new version, signed, and checks the downloaded file against that "
                       "signature before installing it. Nothing is downloaded or installed without it being "
-                      "shown. Recommended: Ask me."),
+                      "shown. Recommended: Ask before installing."),
              panel::Apply::Live, {}, mode_lines);
   struct FrequencyChoice {
     UpdateFrequency frequency;
@@ -259,14 +260,16 @@ void update_version_notes(const UpdateState& state, bool ready_here) {
   if (update_public_keys({}).empty())
     note(i18n::tr("This package has no signing key: updates cannot be verified."));
   note(i18n::tr_format("Installed version: {}", installed_version()));
-  if (!state.ready_version.empty() && ready_here) {
-    note(
-        i18n::tr_format("Kirari {} is downloaded: Restart to install puts it in place", state.ready_version));
+  if (ready_here) {
+    note(i18n::tr_format("Kirari {} is downloaded: Restart to install puts it in place",
+                         state.ready_version.empty() ? state.fetched_version : state.ready_version));
   } else if (const auto progress = download_progress(); progress && progress->total > 0) {
     constexpr double kMegabyte = 1024.0 * 1024.0;
     note(i18n::tr_format("Downloading Kirari {}: {} of {} MB", progress->version,
                          static_cast<int>(static_cast<double>(progress->done) / kMegabyte),
                          static_cast<int>(static_cast<double>(progress->total) / kMegabyte)));
+  } else if (!state.latest_version.empty() && state.latest_version == state.skipped_version) {
+    note(i18n::tr_format("Available: {} (skipped at launch)", state.latest_version));
   } else if (!state.latest_version.empty()) {
     note(i18n::tr_format("Available: {}", state.latest_version));
   }
@@ -291,9 +294,9 @@ void restart_to_install(const std::filesystem::path& state_file, UpdateNote& res
   result.restart_asked = true;
 }
 
-// The end of the task in progress: its message, and after "Install now", the restart once the update is
-// ready here.
-void take_finished(UpdateNote& result, const std::filesystem::path& state_file, const PlayerPlace& place) {
+// The end of the task in progress: its message. After "Install now", the page offers "Restart to install", as
+// the applications that download their updates do: playback is not cut without the user's word.
+void take_finished(UpdateNote& result) {
   if (!result.pending || result.pending->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
     return;
   const std::expected<std::string, Refusal> done = result.pending->get();
@@ -302,10 +305,6 @@ void take_finished(UpdateNote& result, const std::filesystem::path& state_file, 
   result.text = done ? *done : visible_error(done.error());
   result.refused = !done;
   result.state.reset();  // the task has just rewritten update.toml
-  const bool install = std::exchange(result.install_after, false);
-  if (done && install && place.installs && result.install &&
-      installs_at_close(load_update_state(state_file), *result.install))
-    restart_to_install(state_file, result);
 }
 
 }  // namespace
@@ -314,7 +313,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   const std::filesystem::path state_file = paths::update_state(place.app_data);
   // updater.h finds the version, update_install.h downloads it and the closing installs it.
   if (!result.install) result.install = find_install_place(place.executable);
-  take_finished(result, state_file, place);
+  take_finished(result);
   const UpdateState& state = page_state(result, state_file);
   const bool self_updating = result.install->kind != InstallKind::Elsewhere;
   update_choices(d);
@@ -337,7 +336,8 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
     result.text.clear();
     result.refused = false;
   }
-  // Asked here, the download may begin during a video (slowly), and the player restarts once it is ready.
+  // Asked here, the download may begin during a video (slowly); "Restart to install" follows once it is
+  // ready.
   if (!state.latest_version.empty() && installs_here && !ready_here && !blocked_here(*result.install)) {
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Install now"))) {
@@ -349,7 +349,6 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
                                    {.playing = [playing] { return playing; }, .manual = true},
                                    stop->get_token());
           });
-      result.install_after = true;
       result.text.clear();
       result.refused = false;
     }

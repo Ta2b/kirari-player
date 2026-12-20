@@ -10,7 +10,22 @@ namespace {
 constexpr std::array kSystemPages{
     Entry{"The last update attempt failed: {}", "La dernière tentative de mise à jour a échoué : {}"},
     Entry{"Install automatically", "Installer automatiquement"},
-    Entry{"Ask me", "Me demander"},
+    Entry{"Ask before installing", "Demander avant d'installer"},
+    Entry{
+        "Kirari checks for a new version, signed, and checks the downloaded file against that signature "
+        "before installing it. Nothing is downloaded or installed without it being shown. Recommended: Ask "
+        "before installing.",
+        "Kirari cherche une nouvelle version, signée, et vérifie le fichier téléchargé avec cette signature "
+        "avant de l'installer. Rien n'est téléchargé ni installé sans que ce soit affiché. Recommandé : "
+        "Demander avant d'installer."},
+    Entry{"Available: {} (skipped at launch)", "Disponible : {} (ignorée au démarrage)"},
+    Entry{"Skip this version", "Ignorer cette version"},
+    Entry{"Remind me later", "Me le rappeler plus tard"},
+    Entry{
+        "This version of Kirari stays. Settings > General > Application can try again, or the download page "
+        "has the new version.",
+        "Cette version de Kirari reste. Paramètres > Général > Application permet de réessayer, ou la page "
+        "de téléchargement propose la nouvelle version."},
     Entry{
         "At launch, Kirari checks for a new version and offers it on a screen: Install now or Later.",
         "Au démarrage, Kirari cherche une nouvelle version et la propose sur un écran : Installer maintenant "
@@ -22,13 +37,6 @@ constexpr std::array kSystemPages{
         "progression, puis redémarre dessus. Si elle ne démarre pas correctement, la version précédente "
         "revient."},
     Entry{"No check, no notification.", "Aucune vérification, aucune notification."},
-    Entry{
-        "Kirari checks for a new version, signed, and checks the downloaded file against that signature "
-        "before installing it. Nothing is downloaded or installed without it being shown. Recommended: Ask "
-        "me.",
-        "Kirari cherche une nouvelle version, signée, et vérifie le fichier téléchargé avec cette signature "
-        "avant de l'installer. Rien n'est téléchargé ni installé sans que ce soit affiché. Recommandé : Me "
-        "demander."},
     Entry{"How often Kirari asks for a new version, at launch. A version found during the session is only "
           "announced. Recommended: At every launch.",
           "À quelle fréquence Kirari cherche une nouvelle version, au démarrage. Une version trouvée pendant "
@@ -52,7 +60,6 @@ constexpr std::array kSystemPages{
         "Kirari la télécharge, vérifie sa signature, puis redémarre dessus. Si elle ne démarre pas "
         "correctement, la version précédente revient."},
     Entry{"What's new", "Nouveautés"},
-    Entry{"Later", "Plus tard"},
     Entry{"This copy of Kirari is installed by your system or kept elsewhere: take the new version from its "
           "download page.",
           "Cette copie de Kirari est installée par votre système ou rangée ailleurs : prenez la nouvelle "
@@ -64,8 +71,6 @@ constexpr std::array kSystemPages{
     Entry{"Downloading: {} of {} MB", "Téléchargement : {} sur {} Mo"},
     Entry{"Checking and preparing the new version", "Vérification et préparation de la nouvelle version"},
     Entry{"Kirari {} could not be installed", "Kirari {} n'a pas pu être installé"},
-    Entry{"This version of Kirari stays. Settings > General > Application can try again.",
-          "Cette version de Kirari reste. Paramètres > Général > Application permet de réessayer."},
     Entry{"Kirari {} is ready", "Kirari {} est prêt"},
     Entry{"Kirari restarts to install it.", "Kirari redémarre pour l'installer."},
     Entry{"Check for updates", "Vérifier les mises à jour"},
