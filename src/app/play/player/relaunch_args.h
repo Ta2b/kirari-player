@@ -28,8 +28,11 @@ std::string windows_quoted(const std::string& argument);
 // relaunched mounted executable would no longer find its libraries there; it would close without reopening.
 std::filesystem::path relaunch_program(const std::filesystem::path& executable, std::string_view appimage);
 
-// Linux: the APPIMAGE variable, set by an AppImage's launcher; empty elsewhere.
+// Linux: the APPIMAGE variable, set by an AppImage's launcher, when this executable really runs from a
+// mounted image; empty elsewhere, and for a variable inherited from another AppImage.
 std::string appimage_launcher();
+// The rule, apart from the environment: variable, if executable is under an AppImage's mount point.
+std::string appimage_of(std::string_view variable, const std::filesystem::path& executable);
 
 // POSIX: all descriptors beyond 2 marked FD_CLOEXEC; nothing open passes to the relaunched player (NVIDIA
 // driver, socket, files): a CUDA context kept by an inherited descriptor would hold on to its video memory.

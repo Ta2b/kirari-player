@@ -1,9 +1,10 @@
-// Notification of new player versions: a simple notification, the user installs it themselves.
+// The check for new player versions; update_install.h downloads and installs them.
 //
 //   Check: manifest.toml and manifest.toml.sig of the latest release (https, the system's curl), the
 //   Ed25519 signature checked with the public keys compiled into the player. The only data sent: the
-//   HTTPS request. A more recent version is announced (notice and General > Application page) with the
-//   link to its release; the player neither downloads nor installs anything itself.
+//   HTTPS request. A more recent version is offered at launch (update_screen.h) and announced on the General
+//   > Application page; update_install.h fetches the file the signed manifest vouches for when the user
+//   installs it, or at launch in "Install automatically".
 // Without a compiled signing key, nothing is trusted: the check says why and does nothing else.
 #pragma once
 
@@ -33,7 +34,7 @@ std::string manifest_url(std::string_view repo);
 // The releases page, where the user takes the new version.
 std::string releases_page(std::string_view repo);
 
-// What the player keeps between two launches (<data>/update.toml). The fields of the versions that applied
+// What the player keeps between two launches (<data>/update.toml). The fields of older versions that applied
 // themselves (staged_*, previous_version, unconfirmed_*…) are ignored when reading.
 struct UpdateState {
   std::int64_t last_check_unix = 0;    // the last check that got an answer from the server
@@ -43,17 +44,50 @@ struct UpdateState {
   std::string notes_url;
   std::string last_error;
   std::vector<std::string> revoked_keys;  // public keys a verified manifest has revoked
+  // The update downloaded and checked against the manifest (update_install.h), not prepared yet.
+  std::string fetched_version;
+  std::string fetched_path;     // UTF-8
+  std::string fetched_section;  // the manifest section it came from: another copy does not take it
+  std::string fetched_sha256;
+  // The update prepared, installed when the player closes.
+  std::string ready_version;
+  std::string ready_path;    // UTF-8: what the closing installs (.AppImage, unpacked folder)
+  std::string ready_sha256;  // the AppImage's, checked again just before the swap
+  // A version that did not start here: not downloaded again, a newer one is.
+  std::string refused_version;
+  // "Skip this version" on the launch screen: that version is no longer offered nor announced; a newer one
+  // is.
+  std::string skipped_version;
+  // "Remind me later": the launch screen does not offer this version again, nor playback announce it, before
+  // this time (a day later). A newer version is offered at once.
+  std::string remind_version;
+  std::int64_t remind_after_unix = 0;
+  // The version whose download or preparation failed, how many times, and when it is tried again.
+  std::string attempt_version;
+  int attempt_failures = 0;
+  std::int64_t retry_after_unix = 0;
+  // Said once at the next video: an update installed, or undone.
+  std::string notice;
+  // The user asked for the prepared update ("Install now", "Restart to install", or "Install automatically"
+  // at launch): the closing that restarts the player installs it, no other (update_thread.h).
+  bool install_asked = false;
   friend bool operator==(const UpdateState&, const UpdateState&) = default;
 };
 
 // A download: the address into the file, in max_seconds at most. The player's is curl; a test gives its own.
 using UpdateFetch = std::function<std::expected<void, Refusal>(
     std::string_view url, const std::filesystem::path& file, int max_seconds, const std::stop_token& stop)>;
+// The manifest and its signature (the address + ".sig") at once, in max_seconds at most. False when they did
+// not both arrive, for whatever reason: the check then fetches them one by one, which tells the errors apart.
+// The player's is one curl --parallel (fetch_https_pair); empty: one by one always.
+using UpdateFetchPair =
+    std::function<bool(std::string_view manifest_url, const std::filesystem::path& manifest,
+                       const std::filesystem::path& signature, int max_seconds, const std::stop_token& stop)>;
 
 std::string format_update_state(const UpdateState& state);
 std::expected<UpdateState, Refusal> parse_update_state(std::string_view toml_text);
-// Forgets the announcement of a version already installed (or older, or unreadable): after installation, the
-// notice does not come back until the next check, which may take a week.
+// Forgets the announcement, and the prepared update, of a version already installed (or older, or
+// unreadable): after installation, the notice does not come back until the next check, which may take a week.
 void forget_installed_announce(UpdateState& state, std::string_view installed);
 // Missing: the empty state. Unreadable: the empty state, but with the revoked keys that can still be read in
 // it; save_update_state then keeps a copy of the file in <file>.bak. The announcement of a version that is no
@@ -83,9 +117,10 @@ std::expected<std::string, Refusal> check_updates_now(const std::filesystem::pat
 // own fields.
 void check_updates_if_due(const std::filesystem::path& file, UpdateMode mode, UpdateFrequency frequency,
                           bool may_check, std::int64_t now_unix, const std::stop_token& stop,
-                          const UpdateFetch& fetch);
+                          const UpdateFetch& fetch, const UpdateFetchPair& both = {});
 std::expected<std::string, Refusal> check_updates_now(const std::filesystem::path& file,
-                                                      const std::stop_token& stop, const UpdateFetch& fetch);
+                                                      const std::stop_token& stop, const UpdateFetch& fetch,
+                                                      const UpdateFetchPair& both = {});
 
 // After an attempt without an answer from the server (no network), the next one waits at least this delay,
 // not the whole chosen period.
@@ -118,6 +153,12 @@ std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_
 // the repository's releases page (a manifest, or update.toml, does not lead the user elsewhere).
 std::string download_page_url(std::string_view notes_url, std::string_view repo);
 
+// A release file of max_bytes at most: a .part already there is resumed (curl -C -), so a download cut by the
+// closing goes on at the next launch. background (a video plays): bounded to 2 MB/s, like the small files' 1
+// MB/s.
+std::expected<void, Refusal> fetch_https_package(std::string_view url, const std::filesystem::path& file,
+                                                 std::int64_t max_bytes, int max_seconds, bool background,
+                                                 const std::stop_token& stop);
 // The player's download: the system's curl, https only (a 404 is refused as TrackUnavailable).
 std::expected<void, Refusal> fetch_https(std::string_view url, const std::filesystem::path& file,
                                          int max_seconds, const std::stop_token& stop);
@@ -125,6 +166,11 @@ std::expected<void, Refusal> fetch_https(std::string_view url, const std::filesy
 std::expected<void, Refusal> fetch_https_up_to(std::string_view url, const std::filesystem::path& file,
                                                std::int64_t max_bytes, int max_seconds,
                                                const std::stop_token& stop);
+// The manifest and its signature in one curl --parallel: one connection setup instead of two in a row, about
+// half the time of the launch check. An older curl without --parallel (before 7.66: Windows 10 never updated)
+// answers false, like any failure.
+bool fetch_https_pair(std::string_view manifest_url, const std::filesystem::path& manifest,
+                      const std::filesystem::path& signature, int max_seconds, const std::stop_token& stop);
 // The public keys the player trusts: the active one, then the backup one if it is compiled, minus the revoked
 // ones.
 std::vector<std::string> update_public_keys(const std::vector<std::string>& revoked);
@@ -132,7 +178,8 @@ std::vector<std::string> update_public_keys(const std::vector<std::string>& revo
 // manifest must be signed by one of them, and no longer holds if its own key is revoked in it.
 std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop, const UpdateFetch& fetch,
                                                      const std::vector<std::string>& keys,
-                                                     std::string_view installed);
+                                                     std::string_view installed,
+                                                     const UpdateFetchPair& both = {});
 
 // The keys a verified manifest revokes, added to kept without duplicates and up to 16 in all: an oversized
 // manifest does not make update.toml grow without end.
@@ -141,6 +188,7 @@ void keep_revoked_keys(std::vector<std::string>& kept, std::vector<std::string> 
 // The check in the background: updates state (attempt, last answer, version seen, revoked keys). Returns the
 // message. To be run outside playback.
 std::expected<std::string, Refusal> run_update_check(UpdateState& state, const std::stop_token& stop,
-                                                     const UpdateFetch& fetch, std::int64_t now_unix);
+                                                     const UpdateFetch& fetch, std::int64_t now_unix,
+                                                     const UpdateFetchPair& both = {});
 
 }  // namespace kirari::app::play

@@ -72,7 +72,7 @@ TEST_CASE("the end: the Auto preset; a skipped screen overwrites nothing", "[wiz
   CHECK(dubbed.language_presets.front() == kirari::media::LanguagePreset{"fre", ""});
   CHECK(wizard_summary(wizard).front() == "Langues : Français, doublé (Langues > Langues)");
   wizard.skipped = {WizardStep::Comfort};
-  CHECK(wizard_play_settings(wizard, PlaySettings{}).update_mode == UpdateMode::Notify);
+  CHECK(wizard_play_settings(wizard, PlaySettings{}).update_mode == UpdateMode::Ask);
 }
 
 TEST_CASE("Wizard, \"Keep the recommended settings\": preferences skipped, the bench measures every stage",

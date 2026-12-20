@@ -69,6 +69,7 @@
 #include "app/play/settings/save_failure.h"
 #include "app/play/settings/settings_options.h"
 #include "app/play/system/default_player.h"
+#include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/build_progress.h"
 #include "app/play/ui/chain_labels.h"
@@ -585,10 +586,15 @@ struct LoopRunner {
     if (const auto notice = session.take_notice())
       p.ui.controls().warn(i18n::ui_tr_format("Playback goes on after an error: {}", visible_error(*notice)),
                            host_now_us());
+    if (p.update_news && take_ready_announce()) {
+      p.update_news->ready_here.store(true);
+      p.update_news->shown.store(true);
+      p.ui.controls().warn(update_notice(load_update_state(p.update_news->file), true), host_now_us());
+    }
     if (p.update_news && p.update_news->take_unseen())
-      p.ui.controls().warn(i18n::ui_tr_format("Update {} available (Settings > General > Application)",
-                                              load_update_state(p.update_news->file).latest_version),
-                           host_now_us());
+      p.ui.controls().warn(
+          update_notice(load_update_state(p.update_news->file), p.update_news->ready_here.load()),
+          host_now_us());
     free_log.show(chain.live, session.stats().shown_fps);
   }
 
@@ -643,6 +649,9 @@ struct LoopRunner {
     // presentation time, which the loop chose itself.
     if (*record && (*record)->fresh) chain.live.vsync_note((*record)->vsync_us, p.screen.vblank_grid());
     if (*record && stats_sink) stats_sink->add(**record, host_now_us());
+    // A new frame while the video plays: the trial of a new version counts these (update_trial.h).
+    if (*record && (*record)->fresh && !session.view().paused && p.update_news != nullptr)
+      p.update_news->frames_played.fetch_add(1, std::memory_order_relaxed);
     // Nothing presented (nothing changed, or window hidden): FIFO does not set the pace.
     if (!*record) {
       const std::int64_t wait_us = idle_wait(p.ui, session);

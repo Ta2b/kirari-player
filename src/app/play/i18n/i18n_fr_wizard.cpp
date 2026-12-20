@@ -8,6 +8,13 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kWizardTexts{
+    Entry{"At launch, Kirari checks for a new version and offers it: Install now, Skip this version or "
+          "Remind me later. Settings > General > Application can also install updates without asking. "
+          "Recommended: on.",
+          "Au démarrage, Kirari cherche une nouvelle version et la propose : Installer maintenant, Ignorer "
+          "cette version ou Me le rappeler plus tard. Paramètres > Général > Application peut aussi "
+          "installer les mises à jour sans demander. Recommandé : activé."},
+    Entry{"ask before installing", "demander avant d'installer"},
     Entry{"Restore the settings from before the assistant", "Revenir aux réglages d'avant l'assistant"},
     Entry{
         "Puts back every setting as it was when the assistant last started, and undoes what it chose. The "
@@ -20,6 +27,8 @@ constexpr std::array kWizardTexts{
     Entry{"How the sharper picture draws lines. Both cost the same.",
           "Comment l'image plus nette trace les traits. Les deux coûtent pareil."},
     Entry{"Play the next episode", "Lancer l'épisode suivant"},
+    Entry{"Keep Kirari up to date", "Garder Kirari à jour"},
+    Entry{"installed automatically", "installées automatiquement"},
     Entry{"Redraws the video at twice its size: firm lines and less blur on a big screen. Recommended: on.",
           "Redessine la vidéo à deux fois sa taille : des traits fermes et moins de flou sur un grand écran. "
           "Recommandé : activé."},
@@ -44,9 +53,6 @@ constexpr std::array kWizardTexts{
     Entry{"{}p working size · {}", "taille de travail {}p · {}"},
     Entry{"A Skip button while the opening or the ending plays. Recommended: on.",
           "Un bouton Passer pendant l'opening ou l'ending. Recommandé : activé."},
-    Entry{"A notification when a new version is out; you install it yourself. Recommended: on.",
-          "Une notification quand une nouvelle version sort ; vous l'installez vous-même. Recommandé : "
-          "activé."},
     Entry{"Adds frames in between, up to the rate of the display: pans and movement flow. Some prefer anime "
           "at its own rhythm. Recommended: on.",
           "Ajoute des images intermédiaires, jusqu'à la fréquence de l'écran : panoramiques et mouvements "
@@ -78,7 +84,6 @@ constexpr std::array kWizardTexts{
           "AnimeThemes. Recommandé : désactivé, rien ne quitte l'ordinateur."},
     Entry{"Sharper picture: off, as you chose", "Image plus nette : désactivée, comme choisi"},
     Entry{"Smoother motion: off, as you chose", "Mouvement plus fluide : désactivé, comme choisi"},
-    Entry{"Tell me when a new version is out", "Me prévenir quand une nouvelle version sort"},
     Entry{"Videos open in Kirari on a double click. Kirari is added to \"Open with\" in any case. "
           "Recommended: your choice.",
           "Les vidéos s'ouvrent dans Kirari d'un double clic. Kirari s'ajoute à « Ouvrir avec » dans tous "
@@ -127,7 +132,6 @@ constexpr std::array kWizardTexts{
     Entry{"bundled with the player", "livré avec le lecteur"},
     Entry{"neither CUDA nor Vulkan chosen: no SPAN or RIFE", "ni CUDA ni Vulkan choisis : ni SPAN ni RIFE"},
     Entry{"never", "jamais"},
-    Entry{"notify me", "me prévenir"},
     Entry{"{} is chosen but does not open on this GPU (see log): {} replaces it.",
           "{} est choisi mais ne s'ouvre pas sur ce GPU (journal) : {} le remplace."},
     Entry{"{} needs a newer graphics driver: update it. {} replaces it until then.",

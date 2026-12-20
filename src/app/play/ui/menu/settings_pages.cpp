@@ -153,7 +153,7 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
                                         : i18n::tr("Turn on \"Skip automatically\" first.")});
   if (!choices.themes_note.empty()) note(choices.themes_note);
   panel::next_box();
-  updates_page(d, choices.place, updates);
+  updates_page(d, choices.place, !choices.no_video, updates);
   panel::next_box();
   default_player_page(choices.place, system, choices.default_player_is_kirari);
   panel::next_box();

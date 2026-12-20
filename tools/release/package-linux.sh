@@ -149,6 +149,9 @@ check_portable "$STAGE" "$STAGE/lib"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
 # Which commit this package comes from: the tag alone does not guarantee it.
 printf 'version %s\ncommit %s\n' "$TAG" "$COMMIT" > "$STAGE/BUILD_INFO.txt"
+# The manifest section that updates this copy: the player replaces it itself (update_install.h). The AppImage,
+# built from this folder, is recognized by its launcher instead.
+printf 'linux-x64\n' > "$STAGE/kirari-package.txt"
 # The README states the glibc the binaries really need (measured) and the tag's status (C51-14).
 GLIBC_NEEDED="$(glibc_needed "$STAGE" "$STAGE/lib")"
 [ -n "$GLIBC_NEEDED" ] || { echo "glibc version of the binaries unreadable (objdump -T)" >&2; exit 1; }
@@ -164,6 +167,10 @@ cp -R "$ROOT/data/luts" "$STAGE/luts"
 "$ROOT/tools/release/fetch-fonts.sh" "$STAGE/fonts"
 # The SPAN and RIFE models, to play right after extraction (KIRARI_WITHOUT_MODELS=1 to do without).
 [ -n "${KIRARI_WITHOUT_MODELS:-}" ] || "$ROOT/tools/release/fetch-models.sh" --production "$STAGE/models"
+
+# Every file of the package, last: an update removes those a newer package no longer lists (update_swap.h).
+(cd "$STAGE" && find . \( -type f -o -type l \) ! -name kirari-files.txt | sed 's|^\./||' | LC_ALL=C sort) \
+  > "$STAGE/kirari-files.txt"
 
 model_check=()
 [ -z "${KIRARI_WITHOUT_MODELS:-}" ] || model_check=(--without-models)

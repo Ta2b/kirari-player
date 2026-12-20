@@ -8,6 +8,7 @@
 #include <format>
 #include <fstream>
 #include <future>
+#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "../../support/scratch_dir.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/settings/data_dirs.h"
+#include "app/play/system/update_thread.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
@@ -101,24 +103,24 @@ UpdateFetch release_of(std::string_view text, std::string_view signature, int& c
 
 TEST_CASE("updates: when to check", "[updater]") {
   UpdateState state;
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 1000));        // never checked
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Daily, 1000));           // never checked
   CHECK_FALSE(update_due(state, UpdateMode::Never, UpdateFrequency::Launch, 1000));  // Never
   state.last_check_unix = 1000;
   state.last_attempt_unix = 1000;
-  CHECK_FALSE(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 1000 + 3600));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 1000 + 86400));
-  CHECK_FALSE(update_due(state, UpdateMode::Notify, UpdateFrequency::Weekly, 1000 + 3 * 86400));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Weekly, 1000 + 7 * 86400));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Launch, 1001));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 500));  // the clock went back
+  CHECK_FALSE(update_due(state, UpdateMode::Ask, UpdateFrequency::Daily, 1000 + 3600));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Daily, 1000 + 86400));
+  CHECK_FALSE(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, 1000 + 3 * 86400));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, 1000 + 7 * 86400));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Launch, 1001));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Daily, 500));  // the clock went back
 }
 
 TEST_CASE("updates: an attempt without network is retried after an hour, not a week", "[updater]") {
   // The last answer is eight days old, the last attempt (without an answer) ten minutes old.
   const std::int64_t now = 100 * 86400;
   UpdateState state{.last_check_unix = now - 8 * 86400, .last_attempt_unix = now - 600};
-  CHECK_FALSE(update_due(state, UpdateMode::Notify, UpdateFrequency::Weekly, now));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Weekly, now - 600 + kUpdateRetrySeconds));
+  CHECK_FALSE(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, now));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, now - 600 + kUpdateRetrySeconds));
 }
 
 TEST_CASE("updates: the state makes the round trip", "[updater]") {
@@ -127,11 +129,59 @@ TEST_CASE("updates: the state makes the round trip", "[updater]") {
                     .latest_version = "0.6.0",
                     .notes_url = "https://x/y",
                     .last_error = "non",
-                    .revoked_keys = {"ab"}};
+                    .revoked_keys = {"ab"},
+                    .ready_version = "0.6.0",
+                    .ready_path = "/home/u/kirari/.kirari-update/kirari-linux-x64",
+                    .ready_sha256 = "cd",
+                    .skipped_version = "0.6.0",
+                    .remind_version = "0.6.0",
+                    .remind_after_unix = 1700086400,
+                    .install_asked = true};
   const auto read_back = parse_update_state(format_update_state(state));
   REQUIRE(read_back);
   CHECK(*read_back == state);
   CHECK(load_update_state(kirari::test::scratch_root() / "kirari-no-update.toml") == UpdateState{});
+}
+
+TEST_CASE("updates: a version skipped or already offered at launch is not announced again", "[updater]") {
+  UpdateNews news;
+  const UpdateState available{.latest_version = "99.0.0"};
+  CHECK(news.worth_telling(available, UpdateMode::Ask));
+  CHECK_FALSE(news.worth_telling(available, UpdateMode::Never));
+  UpdateState skipped = available;
+  skipped.skipped_version = "99.0.0";
+  CHECK_FALSE(news.worth_telling(skipped, UpdateMode::Ask));
+  skipped.latest_version = "99.1.0";  // a newer one is
+  CHECK(news.worth_telling(skipped, UpdateMode::Ask));
+  // A version that did not start here is not announced; a newer one is.
+  UpdateState refused = available;
+  refused.refused_version = "99.0.0";
+  CHECK_FALSE(news.worth_telling(refused, UpdateMode::Ask));
+  refused.latest_version = "99.1.0";
+  CHECK(news.worth_telling(refused, UpdateMode::Ask));
+  // "Remind me later": quiet for the day, during playback too.
+  UpdateState later = available;
+  later.remind_version = "99.0.0";
+  later.remind_after_unix = std::numeric_limits<std::int64_t>::max();
+  CHECK_FALSE(news.worth_telling(later, UpdateMode::Ask));
+  later.remind_after_unix = 1;
+  CHECK(news.worth_telling(later, UpdateMode::Ask));
+  news.offered.store(true);
+  CHECK_FALSE(news.worth_telling(available, UpdateMode::Ask));
+}
+
+TEST_CASE("updates: a download finished from the page is announced once, as ready", "[updater]") {
+  std::ignore = take_ready_announce();
+  CHECK_FALSE(take_ready_announce());
+  announce_ready_here();
+  CHECK(take_ready_announce());
+  CHECK_FALSE(take_ready_announce());
+  // Downloaded only (prepared by the closing): ready all the same.
+  const UpdateState fetched{.latest_version = "99.0.0", .fetched_version = "99.0.0"};
+  UpdateNews news;
+  news.ready_here.store(true);
+  CHECK(news.worth_telling(fetched, UpdateMode::Ask));
+  CHECK(update_notice(fetched, true).str().contains("99.0.0 is ready"));
 }
 
 TEST_CASE("updates: the installed version is no longer announced after installation (B26-01)", "[updater]") {
@@ -282,6 +332,42 @@ TEST_CASE("updates: a more recent signed version is flagged, without downloading
   CHECK_FALSE(same->newer);
 }
 
+TEST_CASE("updates: the manifest and its signature come together, one by one if that fails", "[updater]") {
+  const std::vector<std::string> keys{std::string(kTestKey)};
+  std::vector<std::string> asked;
+  int pairs = 0;
+  const UpdateFetchPair both = [&pairs](std::string_view url, const fs::path& manifest,
+                                        const fs::path& signature, int, const std::stop_token&) {
+    ++pairs;
+    CHECK(url.ends_with("manifest.toml"));
+    write(manifest, std::string(kSignedManifest));
+    write(signature, std::string(kTestSignature));
+    return true;
+  };
+  const auto together = check_for_update(std::stop_token{}, signed_release(asked), keys, "0.10.3", both);
+  REQUIRE(together);
+  CHECK(together->newer);
+  CHECK(pairs == 1);
+  CHECK(asked.empty());  // nothing fetched one by one
+  // An older curl, or any failure of the pair: the two requests one after the other.
+  const UpdateFetchPair refused = [&pairs](std::string_view, const fs::path&, const fs::path&, int,
+                                           const std::stop_token&) {
+    ++pairs;
+    return false;
+  };
+  const auto apart = check_for_update(std::stop_token{}, signed_release(asked), keys, "0.10.3", refused);
+  REQUIRE(apart);
+  CHECK(apart->newer);
+  CHECK(pairs == 2);
+  CHECK(asked.size() == 2);
+  // Skipped on screen during the pair: nothing more is fetched.
+  std::stop_source skip;
+  skip.request_stop();
+  asked.clear();
+  CHECK_FALSE(check_for_update(skip.get_token(), signed_release(asked), keys, "0.10.3", refused));
+  CHECK(asked.empty());
+}
+
 TEST_CASE("updates: a release without a manifest is never read as \"up to date\"", "[updater]") {
   // A 404 on the "latest" manifest is a stated refusal, not "the player is up to date".
   const UpdateFetch missing = [](std::string_view, const fs::path&, int,
@@ -333,16 +419,16 @@ TEST_CASE("updates: an unreadable update.toml makes the check skip (C36-03)", "[
     ++calls;
     return std::unexpected(curl_failure(22, 404));
   };
-  check_updates_if_due(file, UpdateMode::Notify, UpdateFrequency::Launch, true, 5000, std::stop_token{},
+  check_updates_if_due(file, UpdateMode::Ask, UpdateFrequency::Launch, true, 5000, std::stop_token{},
                        counted);
   CHECK(calls == 0);
   CHECK(fs::is_directory(file));
   // Readable (missing: the new state), the due check goes ahead; may_check false holds it back.
   fs::remove_all(file);
-  check_updates_if_due(file, UpdateMode::Notify, UpdateFrequency::Launch, false, 5000, std::stop_token{},
+  check_updates_if_due(file, UpdateMode::Ask, UpdateFrequency::Launch, false, 5000, std::stop_token{},
                        counted);
   CHECK(calls == 0);
-  check_updates_if_due(file, UpdateMode::Notify, UpdateFrequency::Launch, true, 5000, std::stop_token{},
+  check_updates_if_due(file, UpdateMode::Ask, UpdateFrequency::Launch, true, 5000, std::stop_token{},
                        counted);
   CHECK(calls > 0);
   fs::remove_all(dir);

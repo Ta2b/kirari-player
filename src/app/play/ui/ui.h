@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -86,6 +87,9 @@ class PlayerUi {
   const ImDrawData* welcome(std::int64_t now_us, FirstRunView& view);
   // The calibration screen (calibration_view.h), recomposed on every call.
   const ImDrawData* calibration(std::int64_t now_us, CalibrationView& view);
+  // A frame of its own over the window (update_screen.h): draw composes it with ImGui, at the interface's
+  // scale.
+  const ImDrawData* dialog(std::int64_t now_us, const std::function<void(float scale)>& draw);
   // ImGui's keyboard navigation, for as long as the assistant lasts: Tab and the arrows go through the
   // choices, Enter and Space activate them, and letters are no longer player shortcuts.
   void set_keyboard_nav(bool on);

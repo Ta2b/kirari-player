@@ -16,6 +16,7 @@
 
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
+#include "app/play/system/update_install.h"
 #include "app/play/system/updater.h"
 
 namespace kirari::app::play {
@@ -29,9 +30,9 @@ struct SystemNote {
   std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;
 };
 
-// General > Application: the mode, the channel, the frequency, "Check now", going back. The panel that closes
-// stops the check or the download in progress: the future awaited by the destructor hands back control
-// instead of holding the closing for up to 30 minutes.
+// General > Application: the mode, the frequency, "Check now", "Install now". The panel that closes stops the
+// check or the download in progress: the future awaited by the destructor hands back control instead of
+// holding the closing for up to an hour; a download cut this way goes on later.
 struct UpdateNote {
   std::string text;
   bool refused = false;
@@ -39,6 +40,8 @@ struct UpdateNote {
   std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;  // destroyed before stop
   std::optional<UpdateState> state;  // update.toml read by the page, read again at most every two seconds
   std::chrono::steady_clock::time_point read_at;
+  std::optional<InstallPlace> install;  // found when the page first opens
+  bool restart_asked = false;           // "Restart to install": the panel restarts the player
   UpdateNote() = default;
   ~UpdateNote() { stop->request_stop(); }
   UpdateNote(const UpdateNote&) = delete;
@@ -53,7 +56,9 @@ void language_section(PlaySettings& d);
 bool interface_language_combo(const char* label, std::string& code);
 // The accent colour, taken live (the menu and the assistant).
 void accent_combo(AccentColor& color);
-void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& note);
+// playing: a video is open behind the menu; a download then goes slowly, and the unpacking waits for the
+// closing.
+void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& note);
 
 // The default player and "Open with" (General > Application). When the player already is the video player, a
 // word that says so. Nothing offers it at startup.

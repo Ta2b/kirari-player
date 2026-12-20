@@ -7,6 +7,8 @@
 #include <ctime>
 #include <expected>
 #include <format>
+#include <tuple>
+#include <utility>
 
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_video.h>
@@ -18,6 +20,8 @@
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/paths.h"
+#include "app/play/system/update_install.h"
+#include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -190,60 +194,85 @@ const UpdateState& page_state(UpdateNote& note, const std::filesystem::path& fil
   return *note.state;
 }
 
-}  // namespace
-
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result) {
-  const std::filesystem::path state_file = paths::update_state(place.app_data);
-  if (result.pending && result.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    const std::expected<std::string, Refusal> done = result.pending->get();
-    if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
-    result.pending.reset();
-    result.text = done ? *done : visible_error(done.error());
-    result.refused = !done;
-    result.state.reset();  // the check has just rewritten update.toml
-  }
-  const UpdateState& state = page_state(result, state_file);
-
-  // A simple notification (updater.h): a version exists, and where to get it; nothing is installed.
+// The mode, then the frequency of the checks; the frequency means nothing in "Never".
+void update_choices(PlaySettings& d) {
   section(i18n::tr("Updates"));
-  // A single list, as in Dolphin: "Never" or the frequency of notifications.
-  struct Choice {
+  struct ModeChoice {
     UpdateMode mode;
+    const char* label;
+  };
+  constexpr std::array<ModeChoice, 3> kModes{{
+      {UpdateMode::Ask, "Ask before installing"},
+      {UpdateMode::Auto, "Install automatically"},
+      {UpdateMode::Never, "Never"},
+  }};
+  const auto mode = std::ranges::find(kModes, d.update_mode, &ModeChoice::mode);
+  if (panel::combo(i18n::tr("When a new version is out"),
+                   i18n::tr(mode != kModes.end() ? mode->label : "Ask before installing"))) {
+    for (const ModeChoice& choice : kModes)
+      if (panel::option(i18n::tr(choice.label), choice.mode == d.update_mode)) d.update_mode = choice.mode;
+    ImGui::EndCombo();
+  }
+  const std::array<panel::ChoiceLine, 3> mode_lines{{
+      {.name = i18n::tr("Ask before installing"),
+       .text = i18n::tr("At launch, Kirari checks for a new version and offers it on a screen: Install now, "
+                        "Skip this version or Remind me later.")},
+      {.name = i18n::tr("Install automatically"),
+       .text =
+           i18n::tr("At launch, Kirari checks for a new version, downloads and installs it with its "
+                    "progress on screen, then restarts on it. If it does not start properly, the previous "
+                    "version comes back.")},
+      {.name = i18n::tr("Never"), .text = i18n::tr("No check, no notification.")},
+  }};
+  panel::tip(i18n::tr("When a new version is out"),
+             i18n::tr("Kirari checks for a new version and verifies its signature before installing it. "
+                      "Nothing is downloaded or installed without it being shown. Recommended: Ask before "
+                      "installing."),
+             panel::Apply::Live, {}, mode_lines);
+  struct FrequencyChoice {
     UpdateFrequency frequency;
     const char* label;
   };
-  constexpr std::array<Choice, 4> kChoices{{
-      {UpdateMode::Never, UpdateFrequency::Daily, "Never"},
-      {UpdateMode::Notify, UpdateFrequency::Launch, "At every launch"},
-      {UpdateMode::Notify, UpdateFrequency::Daily, "Daily"},
-      {UpdateMode::Notify, UpdateFrequency::Weekly, "Weekly"},
+  constexpr std::array<FrequencyChoice, 3> kFrequencies{{
+      {UpdateFrequency::Launch, "At every launch"},
+      {UpdateFrequency::Daily, "Daily"},
+      {UpdateFrequency::Weekly, "Weekly"},
   }};
-  const auto is_current = [&d](const Choice& c) {
-    return c.mode == d.update_mode && (c.mode == UpdateMode::Never || c.frequency == d.update_frequency);
-  };
-  const auto current = std::ranges::find_if(kChoices, is_current);
-  if (panel::combo(i18n::tr("Notify me"), i18n::tr(current != kChoices.end() ? current->label : "Daily"))) {
-    for (const Choice& choice : kChoices) {
-      if (!panel::option(i18n::tr(choice.label), is_current(choice))) continue;
-      d.update_mode = choice.mode;
-      if (choice.mode == UpdateMode::Notify) d.update_frequency = choice.frequency;
-    }
+  const auto frequency = std::ranges::find(kFrequencies, d.update_frequency, &FrequencyChoice::frequency);
+  ImGui::BeginDisabled(d.update_mode == UpdateMode::Never);
+  if (panel::combo(i18n::tr("Check for updates"),
+                   i18n::tr(frequency != kFrequencies.end() ? frequency->label : "At every launch"))) {
+    for (const FrequencyChoice& choice : kFrequencies)
+      if (panel::option(i18n::tr(choice.label), choice.frequency == d.update_frequency))
+        d.update_frequency = choice.frequency;
     ImGui::EndCombo();
   }
-  const std::array<panel::ChoiceLine, 2> lines{{
-      {.name = i18n::tr("Never"), .text = i18n::tr("No update notifications.")},
-      {.name = i18n::tr("At every launch, Daily, Weekly"),
-       .text = i18n::tr("A notification when a new version is out; you install it yourself.")},
-  }};
-  panel::tip(i18n::tr("Notify me"),
-             i18n::tr("Checks for a new version of Kirari, signed, and tells you; nothing is installed. "
-                      "Recommended: Daily."),
-             panel::Apply::Live, {}, lines);
+  ImGui::EndDisabled();
+  panel::tip(
+      i18n::tr("Check for updates"),
+      i18n::tr("How often Kirari asks for a new version, at launch. A version found during the session "
+               "is only announced. Recommended: At every launch."));
+}
+
+// The installed version, the one available or ready, the last check. ready_here: "Restart to install"
+// installs the prepared update over this copy (not another copy's, not a launch outside the single instance).
+void update_version_notes(const UpdateState& state, bool ready_here) {
   if (update_public_keys({}).empty())
     note(i18n::tr("This package has no signing key: updates cannot be verified."));
   note(i18n::tr_format("Installed version: {}", installed_version()));
-  if (!state.latest_version.empty()) note(i18n::tr_format("Available: {}", state.latest_version));
+  if (ready_here) {
+    note(i18n::tr_format("Kirari {} is downloaded: Restart to install puts it in place",
+                         state.ready_version.empty() ? state.fetched_version : state.ready_version));
+  } else if (const auto progress = download_progress(); progress && progress->total > 0) {
+    constexpr double kMegabyte = 1024.0 * 1024.0;
+    note(i18n::tr_format("Downloading Kirari {}: {} of {} MB", progress->version,
+                         static_cast<int>(static_cast<double>(progress->done) / kMegabyte),
+                         static_cast<int>(static_cast<double>(progress->total) / kMegabyte)));
+  } else if (!state.latest_version.empty() && state.latest_version == state.skipped_version) {
+    note(i18n::tr_format("Available: {} (skipped)", state.latest_version));
+  } else if (!state.latest_version.empty()) {
+    note(i18n::tr_format("Available: {}", state.latest_version));
+  }
   if (state.last_check_unix > 0) {
     const std::time_t at = static_cast<std::time_t>(state.last_check_unix);
     std::tm local{};
@@ -256,6 +285,71 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     std::strftime(text.data(), text.size(), "%Y-%m-%d %H:%M", &local);
     note(i18n::tr_format("Last check: {}", text.data()));
   }
+}
+
+// "Restart to install": the closing installs the prepared update (update_thread.h), then the player starts
+// again on this video.
+void restart_to_install(const std::filesystem::path& state_file, UpdateNote& result) {
+  std::ignore = change_update_state(state_file, [](UpdateState& s) { s.install_asked = true; });
+  result.restart_asked = true;
+}
+
+// The end of the task in progress: its message. After "Install now", the page offers "Restart to install", as
+// the applications that download their updates do: playback is not cut without the user's word.
+void take_finished(UpdateNote& result) {
+  if (!result.pending || result.pending->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    return;
+  const std::expected<std::string, Refusal> done = result.pending->get();
+  if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
+  result.pending.reset();
+  result.text = done ? *done : visible_error(done.error());
+  result.refused = !done;
+  result.state.reset();  // the task has just rewritten update.toml
+}
+
+// "Skip this version" for a copy without a launch screen, and the release's page.
+void release_buttons(const UpdateState& state, const std::filesystem::path& state_file, bool self_updating,
+                     UpdateNote& result) {
+  // A copy the player does not update (system package) has no launch screen to skip a version: the notice
+  // on the video stops here until a newer one.
+  if (!self_updating && !state.latest_version.empty() && state.latest_version != state.skipped_version) {
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("Skip this version"))) {
+      const std::string skipped = state.latest_version;
+      std::ignore =
+          change_update_state(state_file, [&skipped](UpdateState& s) { s.skipped_version = skipped; });
+      result.read_at = {};  // read again at the next frame (state stays valid for this one)
+    }
+  }
+  // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
+  // user takes the archive or the installer there.
+  if (!state.latest_version.empty()) {
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("Download page"))) {
+      const std::string url = download_page_url(state.notes_url, release_repo());
+      SDL_OpenURL(url.c_str());
+    }
+  }
+}
+
+}  // namespace
+
+void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& result) {
+  const std::filesystem::path state_file = paths::update_state(place.app_data);
+  // updater.h finds the version, update_install.h downloads it and the closing installs it.
+  if (!result.install) result.install = find_install_place(place.executable);
+  take_finished(result);
+  const UpdateState& state = page_state(result, state_file);
+  const bool self_updating = result.install->kind != InstallKind::Elsewhere;
+  update_choices(d);
+  if (!self_updating)
+    note(i18n::tr(
+        "This copy of Kirari is installed by your system, or in a folder Kirari cannot write to: the "
+        "player only announces new versions."));
+  // Only the user's player (the single instance) installs, over this copy.
+  const bool installs_here = place.installs && self_updating;
+  const bool ready_here = installs_here && installs_at_close(state, *result.install);
+  update_version_notes(state, ready_here);
 
   const bool busy = result.pending != nullptr;
   ImGui::BeginDisabled(busy);
@@ -267,27 +361,43 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, UpdateNote& result)
     result.text.clear();
     result.refused = false;
   }
-  ImGui::EndDisabled();
-  // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
-  // user takes the archive or the installer there.
-  if (!state.latest_version.empty()) {
+  // Asked here, the download may begin during a video (slowly); "Restart to install" follows once it is
+  // ready.
+  if (!state.latest_version.empty() && installs_here && !ready_here && !blocked_here(*result.install)) {
     ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Download page"))) {
-      const std::string url = download_page_url(state.notes_url, release_repo());
-      SDL_OpenURL(url.c_str());
+    if (ImGui::Button(i18n::tr("Install now"))) {
+      result.pending = start_task<std::string>(
+          "settings",
+          [state_file, playing, target = *result.install,
+           stop = result.stop] -> std::expected<std::string, Refusal> {
+            auto done = download_update(state_file, target,
+                                        {.playing = [playing] { return playing; }, .manual = true},
+                                        stop->get_token());
+            // Said on the video too: the user may have closed the menu meanwhile.
+            if (done && installs_at_close(load_update_state(state_file), target)) announce_ready_here();
+            return done;
+          });
+      result.text.clear();
+      result.refused = false;
     }
   }
+  ImGui::EndDisabled();
+  if (ready_here) {
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("Restart to install"))) restart_to_install(state_file, result);
+  }
+  release_buttons(state, state_file, self_updating, result);
   if (busy) {
     note(i18n::tr("Working…"));
   } else if (result.refused) {
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
     panel::wrapped(result.text.c_str());
     ImGui::PopStyleColor();
-  } else if (!result.text.empty()) {
-    note(result.text);
+  } else if (!result.text.empty() && !ready_here) {
+    note(result.text);  // ready, the note above already says it
   }
   if (!state.last_error.empty() && result.text.empty())
-    note(i18n::tr_format("The last check failed: {}", i18n::tr_view(state.last_error)));
+    note(i18n::tr_format("The last update attempt failed: {}", i18n::tr_view(state.last_error)));
 }
 
 // --- Report a problem ---

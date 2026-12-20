@@ -1,16 +1,22 @@
 // The updates thread (interface in update_thread.h).
 #include "app/play/system/update_thread.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <mutex>
+#include <optional>
 #include <stop_token>
+#include <tuple>
 #include <utility>
 
 #include "app/play/player/player.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
+#include "app/play/system/update_install.h"
+#include "app/play/system/update_trial.h"
 #include "app/play/system/updater.h"
 #include "core/log.h"
 #include "core/thread.h"
@@ -18,17 +24,75 @@
 
 namespace kirari::app::play {
 
+bool UpdateNews::worth_telling(const UpdateState& state, UpdateMode mode) const {
+  if (mode == UpdateMode::Never || offered.load()) return false;
+  if ((!state.ready_version.empty() || !state.fetched_version.empty()) && ready_here.load()) return true;
+  // A version that did not start here waits for a newer one, as on the launch screen (launch_step).
+  return !state.latest_version.empty() && state.latest_version != state.skipped_version &&
+         state.latest_version != state.refused_version && !reminded_later(state, core::unix_now_s());
+}
+
+namespace {
+
+std::atomic<bool>& ready_announce() {
+  static std::atomic<bool> pending{false};
+  return pending;
+}
+
+}  // namespace
+
+void announce_ready_here() {
+  ready_announce().store(true);
+}
+
+bool take_ready_announce() {
+  return ready_announce().exchange(false);
+}
+
+i18n::Translated update_notice(const UpdateState& state, bool ready_here) {
+  // Downloaded only, the closing of the restart prepares it: ready all the same.
+  const std::string& ready = state.ready_version.empty() ? state.fetched_version : state.ready_version;
+  if (!ready.empty() && ready_here)
+    return i18n::ui_tr_format("Kirari {} is ready: Settings > General > Application > Restart to install",
+                              ready);
+  return i18n::ui_tr_format("Update {} available (Settings > General > Application)", state.latest_version);
+}
+
+std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode mode) {
+  if (news.shown.load()) return std::nullopt;
+  const UpdateState state = load_update_state(news.file);
+  if (!state.notice.empty()) {
+    news.shown.store(true);
+    std::ignore = change_update_state(news.file, [](UpdateState& s) { s.notice.clear(); });
+    return i18n::Translated::data(state.notice);
+  }
+  if (!news.worth_telling(state, mode)) return std::nullopt;
+  news.shown.store(true);
+  return update_notice(state, news.ready_here.load());
+}
+
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                                std::atomic<bool>& playing, UpdateNews& news) {
+                                std::atomic<bool>& playing, UpdateNews& news, bool checked_at_launch) {
   const std::filesystem::path update_file = paths::update_state(paths.data);
+  const std::filesystem::path paths_executable = paths.executable;
+  const bool installer = paths.updates;
   auto started = start_thread(
       "updates", ThreadReport([](const Refusal& refused) {
         log_channel("app")->warn("update: {}", refused.detail);  // i18n-ok: log
       }),
       [=, &playing, &news](const std::stop_token& stop, const ThreadReport&) {
+        // A launch that does not hold the instance only announces: for it, this copy updates nothing.
+        const InstallPlace install = installer ? find_install_place(paths_executable) : InstallPlace{};
+        if (installer)
+          clean_install_leftovers(install, update_file.parent_path(), load_update_state(update_file));
         std::mutex mutex;
         std::condition_variable_any wake;
         for (bool first = true; !stop.stop_requested(); first = false) {
+          if (!first || checked_at_launch) {
+            std::unique_lock lock(mutex);
+            wake.wait_for(lock, stop, std::chrono::minutes(30), [] { return false; });
+            if (stop.stop_requested()) return;
+          }
           // Read again without touching play.toml's merge base, which only the player moves forward.
           const auto saved = peek_settings(settings_path);
           if (!saved) {
@@ -36,25 +100,78 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
             // round checks nothing. A missing file, on the other hand, gives the defaults.
             log_channel("app")->info("update: settings unreadable, round skipped ({})",  // i18n-ok: log
                                      saved.error().detail);
-            std::unique_lock lock(mutex);
-            wake.wait_for(lock, stop, std::chrono::minutes(30), [] { return false; });
             continue;
           }
           const UpdateMode mode = saved->update_mode;
           const UpdateFrequency frequency = saved->update_frequency;
-          const std::int64_t now = core::unix_now_s();
-          check_updates_if_due(update_file, mode, frequency, first || !playing.load(), now, stop);
-          if (mode == UpdateMode::Notify && !news.shown.load() &&
-              !load_update_state(update_file).latest_version.empty())
-            news.fresh.store(true);
+          if (frequency == UpdateFrequency::Launch && checked_at_launch) return;
+          check_updates_if_due(update_file, mode, frequency, !playing.load(), core::unix_now_s(), stop);
+          const UpdateState state = load_update_state(update_file);
+          news.ready_here.store(installs_at_close(state, install));
+          if (!news.shown.load() && news.worth_telling(state, mode)) news.fresh.store(true);
           if (frequency == UpdateFrequency::Launch) return;
-          std::unique_lock lock(mutex);
-          wake.wait_for(lock, stop, std::chrono::minutes(30), [] { return false; });
         }
       });
   if (started) return std::move(*started);
   log_channel("app")->warn("update: {}", started.error().detail);  // i18n-ok: log
   return {};
+}
+
+std::jthread start_trial_watch(const PlayerPaths& paths, const UpdateNews& news) {
+  const std::filesystem::path update_file = paths::update_state(paths.data);
+  if (!paths.updates) return {};
+  const InstallPlace place = find_install_place(paths.executable);
+  if (!on_trial_here(place, installed_version())) return {};
+  auto started = start_thread("update-trial", ThreadReport([](const Refusal& refused) {
+                                log_channel("app")->warn("update: {}", refused.detail);  // i18n-ok: log
+                              }),
+                              [=, &news](const std::stop_token& stop, const ThreadReport&) {
+                                // Each second in which new frames were shown, not paused, counts.
+                                std::mutex mutex;
+                                std::condition_variable_any wake;
+                                std::int64_t seen = news.frames_played.load();
+                                int seconds = 0;
+                                bool proved = false;
+                                while (!stop.stop_requested() && seconds < kTrialPlaySeconds) {
+                                  std::unique_lock lock(mutex);
+                                  wake.wait_for(lock, stop, std::chrono::seconds(1), [] { return false; });
+                                  const std::int64_t now_seen = news.frames_played.load();
+                                  if (now_seen == seen) continue;
+                                  seen = now_seen;
+                                  ++seconds;
+                                  if (!proved && seconds >= kTrialProofSeconds) {
+                                    prove_trial_launch(place);
+                                    proved = true;
+                                  }
+                                }
+                                if (!stop.stop_requested()) end_update_trial(update_file, place);
+                              });
+  if (started) return std::move(*started);
+  return {};
+}
+
+bool update_work_at_close(const PlayerPaths& paths, bool closed_cleanly) {
+  const InstallPlace place = find_install_place(paths.executable);
+  if (place.kind == InstallKind::Elsewhere) return false;
+  if (closed_cleanly && on_trial_here(place, installed_version())) return true;
+  const UpdateState state = load_update_state(paths::update_state(paths.data));
+  return state.install_asked;
+}
+
+void install_update_at_close(const PlayerPaths& paths, bool closed_cleanly, bool restarting,
+                             const onnx::KeyLock& held) {
+  const std::filesystem::path state = paths::update_state(paths.data);
+  const InstallPlace place = find_install_place(paths.executable);
+  if (closed_cleanly) close_update_trial(place, held);
+  const auto installed = install_if_asked(state, place, restarting, held);
+  if (!installed)
+    log_channel("app")->warn("update not installed: {}", installed.error().detail);  // i18n-ok: log
+}
+
+UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
+                                   std::atomic<bool>& playing, UpdateNews& news, bool checked_at_launch) {
+  return {.check = start_update_check(settings_path, paths, playing, news, checked_at_launch),
+          .trial = start_trial_watch(paths, news)};
 }
 
 }  // namespace kirari::app::play
