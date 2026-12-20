@@ -7,6 +7,7 @@ version comes from `project()` in `CMakeLists.txt`; `vcpkg.json` copies it (`too
 
 | Version | Highlights |
 |---|---|
+| 0.13.1 | [v0.13.1](https://github.com/Ta2b/kirari-player/releases/tag/v0.13.1): updates installed by the player itself (to install by hand once), calibration offered by the assistant and kept as a profile, English Windows installer |
 | 0.13.0 | [v0.13.0](https://github.com/Ta2b/kirari-player/releases/tag/v0.13.0): no more TensorRT, native CUDA kernels and a bundled Vulkan engine, flash limiter, reworked HDR grade, redesigned interface, openings and endings, anime lists |
 | 0.12.0 | [v0.12.0](https://github.com/Ta2b/kirari-player/releases/tag/v0.12.0) |
 | 0.11.0 | v0.11.0: the chain follows the source, two audits, Anime4K, faster fused RIFE and SPAN, subtitles after a seek |
