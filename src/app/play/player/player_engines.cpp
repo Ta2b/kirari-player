@@ -388,6 +388,19 @@ void note_drba_fallback(const std::optional<DrbaModel>& found, int work_height) 
                            half ? "motion estimated less finely" : "slower");
 }
 
+// The flow at half scale is a precision given up for speed (drba_model.h): said on screen and in the log,
+// with its measured loss and the gain measured only on the processor.
+void note_drba_half_flow(Player& p, const std::optional<DrbaModel>& found) {
+  if (!found || found->align != kDistilDrbaHalfAlign) return;
+  log_channel("app")->info(
+      "DistilDRBA: flow estimated at half scale (3.8 to 4.4 dB less on a simple motion; "
+      "34 to 41 % less time on the processor, GPU gain not measured)");
+  const i18n::Translated half = i18n::ui_tr(
+      "DistilDRBA: motion estimated at half scale for speed (up to 4.4 dB less on a simple motion, GPU gain "
+      "not measured)");
+  p.notice = p.notice.empty() ? half : p.notice + i18n::Translated::data(" · ") + half;
+}
+
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_cuda(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::optional<DrbaModel>& found,
     int work_width, int work_height, int& align, DrbaFusedUse* fused) {
@@ -423,6 +436,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
     DrbaFusedUse* fused, bool* motion, bool image_elsewhere) {
   std::optional<DrbaModel> found = find_distil_drba(dirs, drba_half_flow(work_height));
   note_drba_fallback(found, work_height);
+  note_drba_half_flow(p, found);
   if (backend.capabilities().name == "cuda")
     return prepare_distil_cuda(p, init, backend, found, work_width, work_height, align, fused);
   if (!found) {

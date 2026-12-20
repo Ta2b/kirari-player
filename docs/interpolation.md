@@ -51,9 +51,24 @@ RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass),
 "Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds
 720p (148 fps), not 1080p (6 to 15 fps), because the unchecked box leaves SPAN with float sums: 26.6 ms per frame
 instead of 15.4. In playback under Vulkan, box checked, 1080p takes per source frame 15.4 ms for SPAN and 12.6 ms for
-stabilization, plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
+stabilization (the whole stage in playback; the network's window alone, in the bench, takes 2.10 ms at half size and
+7.30 ms at full size, `temporalfix.md`), plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
 motion, but Fast drops to 30 fps in fights, where a fixed ×2 holds 48: nearly full, the GPU computes instants instead
 of sources it could show.
+
+## A single RIFE pass per calm pair
+
+Beyond ×2, a pair whose motion stays under `kSingleRunMotion720` (15 px at 720p, scaled to RIFE's height; the 99.9th
+percentile of the flow, `src/kernels/spec/warp.h`) takes one RIFE pass at the middle: the other instants are warped
+from its flow and mask (`warp_blend_at`, `src/chain/run/upscale_motion.cpp`) instead of a pass at each instant. A
+pair that moves more, or an instant whose extension from the middle passes the same threshold (`middle_reaches`),
+runs RIFE again. The value is inherited: neither the loss nor the time saved is measured, and the Interpolation
+panel says so beyond ×2.
+
+To measure (RTX 4070 Ti, RIFE 4.25, ×3): the 42 pairs animated on ones of the `kBlendLawB` protocol, instants 1/3 and
+2/3 between sources i and i + 3 against the true image, with the threshold as is and at 0 (a pass at each instant):
+PSNR of the image, PSNR in the occlusions, worst block; and nsys in ABBA on playback for the ms per frame. Decision:
+keep the threshold with its measured loss and gain written here, lower it, or remove the single pass.
 
 ## Reference observations
 

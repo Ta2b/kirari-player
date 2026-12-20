@@ -70,8 +70,8 @@ void stability_section(PlaySettings& d) {
            "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
            "flickering grain) by comparing each frame with the three before and the three after. "
            "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
-           "small movements. Speed: about half the cost of upscaling, as it works at half size and "
-           "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. In Auto, "
+           "small movements. Speed at half size, which keeps the full detail: about 1.7 ms per frame "
+           "with CUDA and 2.1 ms with Vulkan at 1080p (RTX 4070 Ti, the network's window). In Auto, "
            "the calibrated profile stays followed; after turning it on or off, or changing its size, "
            "the Calibration box in Video > General says so, and Calibrate now measures again. "
            "Recommended: Normal with CUDA (an RTX card), otherwise Off."),
@@ -80,8 +80,9 @@ void stability_section(PlaySettings& d) {
   const std::array<panel::Option<bool>, 2> sizes{{
       {false, i18n::tr("Half size"), i18n::tr("Works at half size and keeps the full detail. Recommended.")},
       {true, i18n::tr("Full size"),
-       i18n::tr("Also steadies the finest grain and lines, for about four times the cost (about twice "
-                "upscaling). Only for a high-end RTX card with interpolation low.")},
+       i18n::tr("Also steadies the finest grain and lines, for about four times the cost: about 6.2 ms per "
+                "frame with CUDA and 7.3 ms with Vulkan at 1080p (RTX 4070 Ti, the network's window). For "
+                "a card with time to spare.")},
   }};
   panel::choice(
       i18n::tr("Stabilization size"), d.temporal_fix_full, kDefaults.temporal_fix_full, std::span(sizes),
@@ -247,6 +248,12 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                 .unavailable = panel::unless(upscale_on(d, choices), i18n::tr("upscaling is off"))});
   if (d.upscale && anime4k_size(d.model))
     note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
+  // SPAN reuse on held drawings (chain/run/upscale_reuse.h), always on: a trade-off said with what is known.
+  if (d.upscale && !anime4k_size(d.model))
+    note(
+        i18n::tr("On a held drawing, the upscaled frame is reused (up to 24 in a row) while no block of the "
+                 "picture changes by more than 0.7 of a level: neither the gap nor the time saved is "
+                 "measured yet."));
   panel::next_box();
   section(i18n::tr("Finishing"));
   panel::slider(
