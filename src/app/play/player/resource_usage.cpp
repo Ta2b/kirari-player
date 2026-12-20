@@ -161,6 +161,20 @@ std::string resource_drift(const ProcessResources& first, const ProcessResources
   return out;
 }
 
+std::string DriftWatch::add(const ProcessResources& now, std::uint64_t chains) {
+  if (chains_ != chains) chain_first_.reset();
+  chains_ = chains;
+  if (!chain_first_) chain_first_ = now;
+  if (!session_first_) session_first_ = now;
+  std::string drift = resource_drift(*chain_first_, now);
+  // The session's reference only says what the chain's does not already say.
+  if (const std::string since = resource_drift(*session_first_, now); !since.empty() && since != drift)
+    drift +=
+        std::format("{}since the session's first readout: {}", drift.empty() ? "" : "; ",  // i18n-ok: log
+                    since);
+  return drift;
+}
+
 void return_free_memory() {
 #if defined(__GLIBC__)
   malloc_trim(0);
@@ -184,21 +198,16 @@ std::jthread start_resource_log() {
       [](const std::stop_token& stop, const ThreadReport&) {
         std::mutex mutex;
         std::condition_variable_any wake;
-        std::optional<ProcessResources> first;
-        std::uint64_t chain = chains_opened().load(std::memory_order_relaxed);
+        DriftWatch drift_watch;
         while (true) {
           std::unique_lock lock(mutex);
           if (wake.wait_for(lock, stop, std::chrono::minutes(5), [] { return false; }) ||
               stop.stop_requested())
             return;
           const ProcessResources now = process_resources();
-          if (const std::uint64_t opened = chains_opened().load(std::memory_order_relaxed); opened != chain) {
-            chain = opened;
-            first.reset();
-          }
-          if (!first) first = now;
           log_channel("app")->info("resources: {}{}", describe(now), device_memory_text());  // i18n-ok
-          if (const std::string drift = resource_drift(*first, now); !drift.empty())
+          if (const std::string drift = drift_watch.add(now, chains_opened().load(std::memory_order_relaxed));
+              !drift.empty())
             log_channel("app")->warn("resources rising: {}", drift);  // i18n-ok: log
         }
       });

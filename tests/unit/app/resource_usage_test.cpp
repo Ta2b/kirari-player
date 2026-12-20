@@ -22,4 +22,22 @@ TEST_CASE("B33-05: drift of memory or descriptors is flagged beyond half again",
   CHECK(threads.find("61 threads") != std::string::npos);
 }
 
+// A leak per episode stays under the threshold within each chain; against the session's first readout it
+// shows on the third episode.
+TEST_CASE("resources: a drift across chains is reported", "[app][resources]") {
+  DriftWatch watch;
+  const auto at = [](std::uint64_t mib) {
+    return ProcessResources{.resident_bytes = mib << 20U, .threads = 40, .handles = 100};
+  };
+  CHECK(watch.add(at(400), 1).empty());
+  CHECK(watch.add(at(500), 2).empty());
+  const std::string third = watch.add(at(650), 3);
+  CHECK(third.find("since the session's first readout") != std::string::npos);
+  CHECK(third.find("650") != std::string::npos);
+  // Within one chain, the chain's reference alone speaks.
+  DriftWatch one;
+  CHECK(one.add(at(400), 1).empty());
+  CHECK(one.add(at(700), 1).find("since the session") == std::string::npos);
+}
+
 }  // namespace kirari::app::play

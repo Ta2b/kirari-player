@@ -50,12 +50,14 @@ void ListTracker::follow(const ListWatch& watch) {
   const bool new_folder = wanted && (!was_wanted || watch.file.parent_path() != watch_.file.parent_path() ||
                                      watch.anilist != watch_.anilist || watch.mal != watch_.mal);
   const bool new_file = watch.file != watch_.file;
+  if (new_file) keep_unsent();
   watch_ = watch;
   if (!wanted) {
     question_.reset();
     folder_known_ = false;
     folder_due_ = false;
     send_due_ = false;
+    unsent_.reset();
     return;
   }
   if (new_folder) {
@@ -182,8 +184,9 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
 }
 
 void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>& lock) {
-  const ListWatch watch = watch_;
-  const std::optional<FolderSeries> series = folder_;
+  // An episode whose send failed goes first, even once the player has moved to the next one.
+  const ListWatch watch = unsent_ ? unsent_->watch : watch_;
+  const std::optional<FolderSeries> series = unsent_ ? std::optional(unsent_->series) : folder_;
   lock.unlock();
   ListAccounts accounts = read_list_accounts(accounts_file_);
   const ListAccounts read = accounts;
@@ -220,16 +223,32 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
   }
   if (accounts.mal != read.mal) keep_renewed_mal(accounts_file_, read, accounts);
   lock.lock();
-  send_due_ = false;
   for (const ListSent& one : done) sent_.push_back(one);
-  if (retry && watch_.file == watch.file) {
+  sent(watch, series, retry);
+}
+
+void ListTracker::keep_unsent() {
+  // A send still due for the episode being left (a failure waiting for its retry) stays its own: the next
+  // episode is only sent once watched.
+  if (send_due_ && !unsent_ && folder_known_ && folder_)
+    unsent_ = Unsent{.watch = watch_, .series = *folder_};
+}
+
+void ListTracker::sent(const ListWatch& watch, const std::optional<FolderSeries>& series, bool retry) {
+  send_due_ = false;
+  if (retry) {
+    // Retried later, also when another episode is open meanwhile: this one stays to send (unsent_).
+    if (watch_.file != watch.file && series) unsent_ = Unsent{.watch = watch, .series = *series};
     send_due_ = true;
     ++failures_;
     retry_at_ = Clock::now() + series_retry_delay(failures_);
     return;
   }
-  sent_file_ = watch.file;
   failures_ = 0;
+  // An episode left unsent, now sent: the open one is judged again by follow(), as if nothing had been sent
+  // for it.
+  if (std::exchange(unsent_, std::nullopt)) return;
+  sent_file_ = watch.file;
 }
 
 }  // namespace kirari::app::play
