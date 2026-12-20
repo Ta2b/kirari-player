@@ -3,8 +3,9 @@
 // manifests), as app/play/live/chain_gmfss.cpp prepares them; then run as the gpu stage runs them
 // (chain/run/upscale_gmfss.cpp): the pair's input (gmfss_frames), the "pair" graph on its lane, then at each
 // instant the eight splats and the fusion (gmfss_fuse_splats, or soft_splat_fill and the fusion), the image
-// cropped. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests
-// "[.cross_parity]".
+// cropped. At 640 × 360 and at 1920 × 1080 (the native paths chosen by size), and a second pair whose A
+// takes over the first pair's B. Hidden test, on the NVIDIA card and the player's models:
+// kirari_backend_cuda_tests "[.cross_parity]", also run by `ctest -L parity`.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -19,6 +20,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/engines/kernel_verdict.h"
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
 #include "cross_parity.h"
@@ -161,11 +163,34 @@ std::vector<gpu::KernelOps::SplatJob> splat_jobs(const Named& named, float t) {
 
 // --- One side ---
 
-std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, std::uint32_t cuda_trials) {
-  const auto loaded = open_side(side, cuda_trials);
-  gpu::Backend& backend = *loaded->backend;
+// The work size of a measurement.
+struct Size {
+  int width = kWidth;
+  int height = kHeight;
+};
+constexpr Size kSmall{};
+constexpr Size k1080{.width = 1920, .height = 1080};
+
+// The two graphs of one side, built and loaded at the size, with their tensors, as upscale_gmfss.cpp holds
+// them (a single set: each pass is drained before the next).
+struct GmfssRig {
+  std::unique_ptr<Loaded> loaded;
+  Size size;
+  kernels::RifeGeometry g;
+  std::unique_ptr<gpu::Engine> pair;
+  std::unique_ptr<gpu::Engine> fusion;
+  Named named;
+  std::unique_ptr<gpu::TensorBuffer> frames;
+  std::unique_ptr<gpu::TensorBuffer> padded;
+};
+
+GmfssRig gmfss_rig(Side side, const GmfssFiles& files, std::uint32_t cuda_trials, Size size) {
+  GmfssRig rig{.loaded = open_side(side, cuda_trials),
+               .size = size,
+               .g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign)};
+  gpu::Backend& backend = *rig.loaded->backend;
   REQUIRE(backend.capabilities().gmfss);
-  const kernels::RifeGeometry g = kernels::rife_geometry(kWidth, kHeight, kernels::kGmfssAlign);
+  const kernels::RifeGeometry& g = rig.g;
   fs::path pair_model = fixed_copy(files.pair, g.padded_width, g.padded_height);
   fs::path fusion_model = fixed_copy(files.fusion, g.padded_width, g.padded_height);
   if (side == Side::Cuda) {  // the native kernels alone, at the fusion's size (select_gmfss_manifests)
@@ -178,52 +203,79 @@ std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, st
     pair_model = *pair;
     fusion_model = *fusion;
   }
-  const auto pair = build_engine(
+  rig.pair = build_engine(
       backend, pair_model,
       gpu::Shape{.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}}, gpu::Lane::Pair);
-  const auto fusion =
+  rig.fusion =
       build_engine(backend, fusion_model, gpu::Shape{.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
                    gpu::Lane::Interpolate);
-  REQUIRE(pair->input_names().size() == 1);
-  REQUIRE(fusion->output_names().size() == 1);
-  const Named named = allocate_named(backend, g);
-  std::vector<gpu::Tensor> pair_outputs = named.ordered(pair->output_names());
-  const std::vector<gpu::Tensor> fusion_inputs = named.ordered(fusion->input_names());
-  const gpu::Tensor time = named.at("time");
+  REQUIRE(rig.pair->input_names().size() == 1);
+  REQUIRE(rig.fusion->output_names().size() == 1);
+  rig.named = allocate_named(backend, g);
+  rig.frames = alloc(backend, kernels::kGmfssFramePlanes, g.padded_width, g.padded_height);
+  rig.padded = alloc(backend, 3, g.padded_width, g.padded_height);
+  return rig;
+}
 
+// The features of A taken over from the previous pass's B (Engine::next_gmfss_pair): the tensors of side 1's
+// features become those of side 0, and side 0's, free, receive the new B, as bind_feature_views does with
+// its banks.
+void swap_feature_sides(Named& named) {
+  const auto swap = [&](const std::string& zero, const std::string& one) {
+    const auto find = [&](const std::string& name) {
+      const auto found =
+          std::ranges::find(named.tensors, name, [](const auto& entry) { return entry.first; });
+      REQUIRE(found != named.tensors.end());
+      return found;
+    };
+    std::swap(find(zero)->second, find(one)->second);
+  };
+  swap("feature0_1", "feature1_1");
+  for (int level = 2; level <= kernels::kGmfssLevels; ++level)
+    swap(std::format("source0_{}", level), std::format("source1_{}", level));
+}
+
+// One pair (frames first and first + 1 of the scene), then the image at each instant of kInstants. follows:
+// A is the previous pass's B, its features taken over when the engine can (reused says whether it did).
+std::vector<kernels::RgbImage> gmfss_pass(GmfssRig& rig, int first, bool follows, bool* reused = nullptr) {
+  gpu::Backend& backend = *rig.loaded->backend;
   gpu::KernelOps& ops = *backend.kernels();
-  const auto a = alloc(backend, 3, kWidth, kHeight);
-  const auto b = alloc(backend, 3, kWidth, kHeight);
-  put(backend, a->tensor(), scene_frame(0));
-  put(backend, b->tensor(), scene_frame(1));
-  const auto frames = alloc(backend, kernels::kGmfssFramePlanes, g.padded_width, g.padded_height);
-  const auto padded = alloc(backend, 3, g.padded_width, g.padded_height);
+  const Size size = rig.size;
+  const auto a = alloc(backend, 3, size.width, size.height);
+  const auto b = alloc(backend, 3, size.width, size.height);
+  put(backend, a->tensor(), scene_frame(first, size.width, size.height));
+  put(backend, b->tensor(), scene_frame(first + 1, size.width, size.height));
   backend.use_lane(gpu::Lane::Pair);
-  REQUIRE(ops.gmfss_frames(a->tensor(), b->tensor(), frames->tensor()));
-  static_cast<void>(pair->next_gmfss_pair(false));  // a first pair: nothing to take over
-  const std::array pair_in{frames->tensor()};
-  const auto paired = backend.enqueue(*pair, pair_in, pair_outputs);
+  REQUIRE(ops.gmfss_frames(a->tensor(), b->tensor(), rig.frames->tensor()));
+  const bool takes_over = rig.pair->next_gmfss_pair(follows);
+  if (takes_over) swap_feature_sides(rig.named);
+  if (reused != nullptr) *reused = takes_over;
+  std::vector<gpu::Tensor> pair_outputs = rig.named.ordered(rig.pair->output_names());
+  const std::vector<gpu::Tensor> fusion_inputs = rig.named.ordered(rig.fusion->input_names());
+  const gpu::Tensor time = rig.named.at("time");
+  const std::array pair_in{rig.frames->tensor()};
+  const auto paired = backend.enqueue(*rig.pair, pair_in, pair_outputs);
   INFO((paired ? "" : paired.error().detail));
   REQUIRE(paired);
 
   std::vector<kernels::RgbImage> results;
   backend.use_lane(gpu::Lane::Interpolate);
   for (const float t : kInstants) {
-    const std::vector<gpu::KernelOps::SplatJob> jobs = splat_jobs(named, t);
-    std::array results_out{padded->tensor()};
+    const std::vector<gpu::KernelOps::SplatJob> jobs = splat_jobs(rig.named, t);
+    std::array results_out{rig.padded->tensor()};
     // Like fuse_gmfss: the splats written into the fusion's input when the backend can, otherwise the splats
     // then the fusion.
-    auto fused = ops.gmfss_fuse_splats(*fusion, jobs, time, t, fusion_inputs, results_out);
+    auto fused = ops.gmfss_fuse_splats(*rig.fusion, jobs, time, t, fusion_inputs, results_out);
     if (!fused) {
       INFO(fused.error().detail);
       REQUIRE(fused.error().code == RefusalCode::FormatUnsupported);
       REQUIRE(ops.soft_splat_fill(jobs, time, t));
-      fused = backend.enqueue(*fusion, fusion_inputs, results_out);
+      fused = backend.enqueue(*rig.fusion, fusion_inputs, results_out);
       INFO((fused ? "" : fused.error().detail));
       REQUIRE(fused);
     }
-    const auto cropped = alloc(backend, 3, kWidth, kHeight);
-    REQUIRE(ops.rife_crop(padded->tensor(), cropped->tensor()));
+    const auto cropped = alloc(backend, 3, size.width, size.height);
+    REQUIRE(ops.rife_crop(rig.padded->tensor(), cropped->tensor()));
     results.push_back(take(backend, cropped->tensor()));
   }
   backend.use_lane(gpu::Lane::Upscale);
@@ -231,17 +283,54 @@ std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, st
   return results;
 }
 
-void gmfss_parity(std::uint32_t cuda_trials, const std::string& path) {
+std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, std::uint32_t cuda_trials,
+                                          Size size) {
+  GmfssRig rig = gmfss_rig(side, files, cuda_trials, size);
+  return gmfss_pass(rig, 0, false);  // a first pair: nothing to take over
+}
+
+// The graphs found, of the current format, and both backends: otherwise the reason to skip.
+std::optional<GmfssFiles> usable_files() {
   const std::optional<GmfssFiles> files = find_files();
   if (!files) SKIP("GMFSS graphs missing from " << KIRARI_RIFE_MODEL_DIR << " and from its gmfss neighbour");
   if (!current_format(files->pair))
     SKIP(core::to_utf8(files->pair) << ": export older than format 2 (tools/gmfss/export_gmfss.py)");
   if (const std::string missing = missing_backends(); !missing.empty()) SKIP(missing);
-  const std::vector<kernels::RgbImage> reference = gmfss_side(Side::VulkanReference, *files, 0);
-  const std::vector<kernels::RgbImage> cuda = gmfss_side(Side::Cuda, *files, cuda_trials);
+  return files;
+}
+
+void gmfss_parity(std::uint32_t cuda_trials, const std::string& path, Size size = kSmall) {
+  const std::optional<GmfssFiles> files = usable_files();
+  const std::vector<kernels::RgbImage> reference = gmfss_side(Side::VulkanReference, *files, 0, size);
+  const std::vector<kernels::RgbImage> cuda = gmfss_side(Side::Cuda, *files, cuda_trials, size);
   REQUIRE(cuda.size() == reference.size());
+  const std::string at = size.width == kWidth ? std::string() : std::format(".{}p", size.height);
   for (std::size_t i = 0; i < kInstants.size(); ++i)
-    judge(std::format("gmfss_union.{}.t{:.2f}", path, kInstants[i]), reference[i], cuda[i]);
+    judge(std::format("gmfss_union.{}{}.t{:.2f}", path, at, kInstants[i]), reference[i], cuda[i]);
+}
+
+// The second pair of a shot, its A's features taken over from the first pair's B (the default reuse: the
+// backbone's slots swapped, the FeatureNet aliased), against the same pair computed from scratch on a fresh
+// backend. Above 60 dB: the reuse only changes the order of GMFlow's statistics, never the features read.
+void gmfss_reuse(std::uint32_t cuda_trials, Size size) {
+  const std::optional<GmfssFiles> files = usable_files();
+  cuda_trials |= gpu::kTrialGmfssFeatureReuse;  // the player's default (--gmfss-feature-reuse)
+  std::vector<kernels::RgbImage> taken_over;
+  {  // one backend at a time, as the player holds it
+    GmfssRig shot = gmfss_rig(Side::Cuda, *files, cuda_trials, size);
+    static_cast<void>(gmfss_pass(shot, 0, false));
+    bool reused = false;
+    taken_over = gmfss_pass(shot, 1, true, &reused);
+    REQUIRE(reused);  // otherwise this compares nothing
+  }
+  GmfssRig alone = gmfss_rig(Side::Cuda, *files, cuda_trials, size);
+  const std::vector<kernels::RgbImage> fresh = gmfss_pass(alone, 1, false);
+  REQUIRE(taken_over.size() == fresh.size());
+  for (std::size_t i = 0; i < kInstants.size(); ++i) {
+    const double db = app::play::verdict_psnr(fresh[i], taken_over[i]);
+    INFO("t " << kInstants[i] << ": " << db << " dB between the reused and the fresh pair");
+    CHECK(db >= 60.0);
+  }
 }
 
 }  // namespace
@@ -255,6 +344,27 @@ TEST_CASE("Cross parity: GMFSS union, native CUDA against the Vulkan reference",
   // backend only keeps at sm 8.9 and at its measured sizes; elsewhere, the same path as above.
   SECTION("direct splats") {
     gmfss_parity(gpu::kTrialGmfssDirectSplats, "splats_directs");
+  }
+  // 1080p: the fusion at 960 × 544 or so, where the native GridNet's fixed mask, the ring tail, the
+  // FeatureNet's mask and the compact MLP take over (the default paths at the sizes the player plays).
+  SECTION("splats then fusion, 1080p") {
+    gmfss_parity(0, "common", k1080);
+  }
+  SECTION("direct splats, 1080p") {
+    gmfss_parity(gpu::kTrialGmfssDirectSplats, "splats_directs", k1080);
+  }
+}
+
+TEST_CASE("Cross parity: GMFSS union, the second pair with reused features equals a fresh pair",
+          "[.cross_parity][backend_cuda][cuda][parity]") {
+  SECTION("1080p") {
+    gmfss_reuse(0, k1080);
+  }
+  SECTION("1080p, direct splats") {
+    gmfss_reuse(gpu::kTrialGmfssDirectSplats, k1080);
+  }
+  SECTION("640 x 360") {
+    gmfss_reuse(0, kSmall);
   }
 }
 
