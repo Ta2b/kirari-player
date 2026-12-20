@@ -46,7 +46,7 @@ class DrbaBatchEncoder {
 
 }  // namespace kirari::gpu::cuda
 
-// --- Queue ---
+// --- Tail ---
 
 // Last block of DistilDRBA v2 lite, from HWC8 X2 to the HWC8 flow and mask.
 

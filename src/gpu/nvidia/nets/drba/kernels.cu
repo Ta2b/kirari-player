@@ -168,24 +168,6 @@ __device__ __forceinline__ void store_packed(__half* packed, const __half* value
   *reinterpret_cast<uint4*>(out) = make_uint4(pair(0), pair(1), pair(2), pair(3));
 }
 
-__global__ void __launch_bounds__(kGlueThreads)
-    pack_x2_kernel(const __half* x, __half* packed, int width, int height) {
-  const int thread = static_cast<int>(threadIdx.x);
-  const int ox = static_cast<int>(blockIdx.x) * kGlueWidth + thread % kGlueWidth;
-  const int oy = static_cast<int>(blockIdx.y) * kGlueHeight + thread / kGlueWidth;
-  const int pixel = oy * width + ox, plane = width * height;
-  __shared__ __half values[kFirstDynamicX2 * kSharedStride];
-#pragma unroll 1
-  for (int c = 0; c < kFirstDynamicX2; ++c) values[c * kSharedStride + thread] = x[c * plane + pixel];
-  __syncthreads();
-  constexpr int groups = kFirstDynamicX2 / kPackedGroup;
-#pragma unroll 1
-  for (int i = thread; i < groups * kGlueThreads; i += kGlueThreads) {
-    const int p = i / groups, group = i % groups;
-    store_packed(packed, values + group * kPackedGroup * kSharedStride + p, p, width, group, 0);
-  }
-}
-
 template <bool Packed>
 __global__ void __launch_bounds__(kGlueThreads, Packed ? kPackedGlueBlocks : 0)
     glue_kernel(DrbaGlueParams p) {
@@ -566,16 +548,6 @@ cudaError_t launch_drba_pixels_to_planes(const void* pixels, void* planes, int c
   const long threads = count * channels;
   pixels_to_planes<<<static_cast<unsigned>((threads + 255) / 256), 256, 0, stream>>>(
       static_cast<const __half*>(pixels), static_cast<__half*>(planes), channels, pitch, count);
-  return cudaGetLastError();
-}
-
-cudaError_t launch_drba_pack_x2(const void* x2, void* packed, int height, int width, cudaStream_t stream) {
-  if (x2 == nullptr || packed == nullptr || width <= 0 || height <= 0 || width % kGlueWidth != 0 ||
-      height % kGlueHeight != 0 || height > std::numeric_limits<int>::max() / width / kPackedX2)
-    return cudaErrorInvalidValue;
-  const dim3 grid(static_cast<unsigned>(width / kGlueWidth), static_cast<unsigned>(height / kGlueHeight));
-  pack_x2_kernel<<<grid, kGlueThreads, 0, stream>>>(static_cast<const __half*>(x2),
-                                                    static_cast<__half*>(packed), width, height);
   return cudaGetLastError();
 }
 

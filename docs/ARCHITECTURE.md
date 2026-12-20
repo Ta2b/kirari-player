@@ -6,8 +6,10 @@ from them, opens the engines and starts the threads; the other modules execute w
 
 ## Modules
 
-One folder of `src/` = one module = one CMake target `kirari::<name>` (`kirari_add_module`). The graph is acyclic:
-`app` depends on everything, nothing depends on `app`; `kernels` is a leaf.
+A module is one CMake target `kirari::<name>` (`kirari_add_module`), most often one folder of `src/`; some folders
+hold several (`core`: `core`, `core_types`, `core_log`, `core_os`; `chain`: `chain_plan`, `chain_run`; `gpu`: the
+interface and the backends). The graph is acyclic (`tools/ci/check-module-graph.py`): `app` depends on everything,
+nothing depends on `app`; `kernels` is a leaf.
 
 | Module | Role | Thread |
 |---|---|---|
@@ -31,6 +33,18 @@ Under `src/gpu/vulkan`: `compute/` (the base: device, memory, pipelines, recordi
 into passes, program, weights, artifact), `tune/` (autotuner, pre-tuned tables, quality gate), `io/` (ingestion, ring,
 slice, statistics), `sched/` (queue, deferred steps, clock), `device/` (card family and profile), `tools/`.
 
+## Shared code
+
+`src/lower` is the ONNX representation of the Vulkan engine (import, passes, CPU interpreter), also read by `onnx`;
+the CUDA backend does not link it. Code shared between networks lives with its backend, and is searched there before
+writing another copy:
+
+- CUDA: `src/gpu/nvidia/kernels/` (`ptx.cuh`: `cp.async`, `ldmatrix`, `mma` and the warp reductions; `conv/`: the
+  convolution engine; `warp/`: bilinear sampling, warp and blend);
+- GLSL: `src/kernels/glsl/` (`common.glsl`, `half.glsl`, `tensor.glsl`, `planes.glsl`) and the constants generated
+  from `src/kernels/spec` (`glsl.cpp`);
+- host: the weight readers of `src/onnx` (one layout conversion for all the native networks).
+
 ## The interpolation ring
 
 The frames waiting for interpolation live in a ring of RGBA16 images. RGB10A2 halves its memory and bandwidth; it
@@ -50,7 +64,8 @@ starting the threads; a backend writes through `BackendInit::log`.
 ## Code rules
 
 - C++23 for the host, C++20 for `.cu`. Errors as `std::expected<T, Refusal>`; no exception crosses a module. No
-  mutable global. No `getenv` (an option goes in `play.toml` or on the command line).
+  mutable variable at namespace scope; function-local statics are kept for once-only probes and caches. No `getenv`
+  outside the exceptions `tools/ci/check-no-getenv.sh` lists (an option goes in `play.toml` or on the command line).
 - Catch2 tests, one executable per module (`tests/unit/<module>`), under ASan, UBSan and TSan.
 - Code taken from another repository: repository and commit at the top of the file, a parity test before changing it.
 - The rules CI checks are listed in [`CLAUDE.md`](../CLAUDE.md).
