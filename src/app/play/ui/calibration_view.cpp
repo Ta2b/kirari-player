@@ -64,17 +64,6 @@ std::string changed_choices(const MachineCalibration& measured, const WantedMeas
   return out;
 }
 
-std::string driver_change(const MachineCalibration& measured, const CalibrationHost& host) {
-  const auto before = driver_major(measured.driver);
-  const auto now = driver_major(host.driver);
-  if (!before || !now)
-    return i18n::tr("The graphics driver changed since the last measure: the card's speed may have moved.");
-  return i18n::tr_format(
-      "The graphics driver changed since the last measure (branch {} instead of {}): the card's speed may "
-      "have moved.",
-      *now, *before);
-}
-
 }  // namespace
 
 std::string profile_reason(ProfileState state, const std::optional<MachineCalibration>& measured,
@@ -105,8 +94,6 @@ std::string profile_reason(ProfileState state, const std::optional<MachineCalibr
                        "longer applies.");
     case ProfileState::OnBattery:
       return i18n::tr("The last measure ran on battery, with a slowed-down card.");
-    case ProfileState::DriverChanged:
-      return measured ? driver_change(*measured, host) : std::string();
     case ProfileState::OtherChoices: {
       const std::string changed = measured ? changed_choices(*measured, wanted) : std::string();
       if (changed.empty()) return i18n::tr("Your choices changed since the last measure.");

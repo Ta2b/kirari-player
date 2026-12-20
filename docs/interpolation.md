@@ -40,13 +40,13 @@ hard to measure takes up to about six minutes (22 runs at worst). Nothing is mea
 and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers three ways
 (calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate now" measures
 whenever the user likes. When this display's profile no longer fits the machine (an older version, another card or
-engine, on battery), Auto plays the card's estimate; after a new driver branch it keeps the profile. A notice says
-which when a video opens, once per change, a minor driver update bringing none (`calibration_offer.h`). There is one
-profile per display, not per card: on a laptop with two cards, calibrating on the other card replaces it, and the
-notice is heard once per card, not at every launch. "Copy the results" puts the trials, their frame rates and
-losses in a Markdown table, to share, after a failed measure too; nothing is sent. A manual setting switches to
-Custom and keeps the profile; "Back to the calibrated profile", or Auto chosen in the list, returns to it with the
-choices it was measured with. On the
+engine, on battery), Auto plays the card's estimate and a notice says so when a video opens, once per change
+(`calibration_offer.h`). A new driver is not such a change: it rarely slows a card, so the profile stays followed and
+nothing asks for a new measure. There is one profile per display, not per card: on a laptop with two cards,
+calibrating on the other card replaces it, and the notice is heard once per card, not at every launch. "Copy the
+results" puts the trials, their frame rates and losses in a Markdown table, to share, after a failed measure too;
+nothing is sent. A manual setting switches to Custom and keeps the profile; "Back to the calibrated profile", or Auto
+chosen in the list, returns to it with the choices it was measured with. On the
 RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass), with full-size stabilization and
 "Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds
 720p (148 fps), not 1080p (6 to 15 fps), because the unchecked box leaves SPAN with float sums: 26.6 ms per frame

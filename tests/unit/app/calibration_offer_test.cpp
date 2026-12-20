@@ -54,9 +54,10 @@ TEST_CASE("The profile says why it is not up to date", "[calibration_offer]") {
   CalibrationHost vulkan = kHost;
   vulkan.on_cuda = false;
   CHECK(profile_state(followed_here(), vulkan, kBoth) == ProfileState::OtherEngine);
+  // A new driver branch rarely slows a card: the profile stays up to date, nothing asks for a new measure.
   CalibrationHost new_branch = kHost;
   new_branch.driver = driver(590, 1);
-  CHECK(profile_state(followed_here(), new_branch, kBoth) == ProfileState::DriverChanged);
+  CHECK(profile_state(followed_here(), new_branch, kBoth) == ProfileState::Fresh);
 }
 
 TEST_CASE("The profile measured for other choices is not up to date", "[calibration_offer]") {
@@ -99,7 +100,6 @@ TEST_CASE("Playback announces a profile out of date because of the machine, not 
   CHECK(machine_changed(ProfileState::OldVersion));
   CHECK(machine_changed(ProfileState::OtherCard));
   CHECK(machine_changed(ProfileState::OtherEngine));
-  CHECK(machine_changed(ProfileState::DriverChanged));
   CHECK(machine_changed(ProfileState::OnBattery));
   // Followed, never measured (the assistant offered it), or measured before the user's own change: nothing
   // to announce, the Calibration box says it.
@@ -109,19 +109,17 @@ TEST_CASE("Playback announces a profile out of date because of the machine, not 
 }
 
 TEST_CASE("The change is announced once, whichever card a launch starts on", "[calibration_offer]") {
-  const std::string here = change_key(ProfileState::DriverChanged, kHost);
+  const std::string here = change_key(ProfileState::OtherCard, kHost);
   // The same change, seen again: the same key, not announced twice.
-  CHECK(change_key(ProfileState::DriverChanged, kHost) == here);
-  // A minor driver update, every few weeks on a rolling distribution: the same change, said once.
+  CHECK(change_key(ProfileState::OtherCard, kHost) == here);
+  // A driver update, minor or a new branch, while the cause lasts: the same change, said once.
   CalibrationHost minor = kHost;
   minor.driver = driver(580, 96);
-  CHECK(change_key(ProfileState::DriverChanged, minor) == here);
-  CHECK(change_key(ProfileState::OtherCard, minor) == change_key(ProfileState::OtherCard, kHost));
-  // A new driver branch, another card or engine: a new change.
+  CHECK(change_key(ProfileState::OtherCard, minor) == here);
   CalibrationHost newer = kHost;
   newer.driver = driver(590);
-  CHECK(change_key(ProfileState::DriverChanged, newer) != here);
-  CHECK(change_key(ProfileState::OtherCard, newer) != change_key(ProfileState::OtherCard, kHost));
+  CHECK(change_key(ProfileState::OtherCard, newer) == here);
+  // Another card or engine: a new change.
   CalibrationHost other_card = kHost;
   other_card.gpu = "Intel Arc A770";
   CHECK(change_key(ProfileState::OtherCard, other_card) != change_key(ProfileState::OtherCard, kHost));

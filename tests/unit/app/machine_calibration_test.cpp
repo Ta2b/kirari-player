@@ -258,14 +258,10 @@ TEST_CASE("calibration.toml reads back the trials and the recommendation", "[mac
   vulkan.on_cuda = false;
   CHECK(calibration_use(c, vulkan) == CalibrationUse::OtherEngine);
   CHECK_FALSE(calibrated_chain(dir, vulkan));
-  // Another driver: followed, but the table says so. An unknown driver says nothing.
-  CHECK_FALSE(calibration_driver_changed(c, host));
+  // Another driver, even a new branch: followed.
   CalibrationHost updated = host;
   updated.driver = std::to_string((590U << 22U) | (10U << 14U));
   CHECK(calibration_use(c, updated) == CalibrationUse::Followed);
-  CHECK(calibration_driver_changed(c, updated));
-  updated.driver.clear();
-  CHECK_FALSE(calibration_driver_changed(c, updated));
   // Measured on battery: read back, but Auto does not follow it.
   c.on_battery = true;
   REQUIRE(save_calibration(calibration_file(dir), c));

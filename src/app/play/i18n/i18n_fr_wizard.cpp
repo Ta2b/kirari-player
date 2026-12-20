@@ -206,12 +206,6 @@ constexpr std::array kWizardTexts{
     Entry{"smoother motion unticked", "mouvement plus fluide décoché"},
     Entry{"stabilization at full size", "stabilisation en pleine taille"},
     Entry{"stabilization at half size", "stabilisation en demi-taille"},
-    Entry{"The graphics driver changed since the last measure: the card's speed may have moved.",
-          "Le pilote graphique a changé depuis la dernière mesure : la vitesse de la carte a pu bouger."},
-    Entry{"The graphics driver changed since the last measure (branch {} instead of {}): the card's speed "
-          "may have moved.",
-          "Le pilote graphique a changé depuis la dernière mesure (branche {} au lieu de {}) : la vitesse de "
-          "la carte a pu bouger."},
     Entry{"Kirari has not measured this PC yet.", "Kirari n'a pas encore mesuré ce PC."},
     Entry{"Kirari has not measured this PC on this display yet ({}).",
           "Kirari n'a pas encore mesuré ce PC sur cet écran ({})."},
@@ -322,8 +316,6 @@ constexpr std::array kWizardTexts{
           "General, measures whenever you like.",
           "Pas calibré : Auto joue les réglages estimés pour cette carte. Calibrer maintenant, dans Vidéo > "
           "Général, mesure quand vous voulez."},
-    Entry{"{} Auto keeps the calibrated profile; Calibrate now is in Video > General.",
-          "{} Auto garde le profil calibré ; Calibrer maintenant est dans Vidéo > Général."},
     Entry{"{} Auto plays the estimate for this card meanwhile; Calibrate now is in Video > General.",
           "{} En attendant, Auto joue l'estimation pour cette carte ; Calibrer maintenant est dans Vidéo > "
           "Général."},

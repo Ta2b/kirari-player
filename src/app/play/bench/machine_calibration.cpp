@@ -485,10 +485,6 @@ CalibrationUse calibration_use(const MachineCalibration& calibration, const Cali
   return CalibrationUse::Followed;
 }
 
-bool calibration_driver_changed(const MachineCalibration& calibration, const CalibrationHost& host) {
-  return driver_branch_changed(calibration.driver, host.driver);
-}
-
 std::optional<CalibratedChain> calibrated_chain(const std::filesystem::path& data_dir,
                                                 const CalibrationHost& host) {
   auto calibration = load_calibration_at(data_dir, host.display_height, host.display_hz);

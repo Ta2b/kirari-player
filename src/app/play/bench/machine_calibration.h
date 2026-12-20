@@ -231,9 +231,6 @@ std::expected<MachineCalibration, Refusal> load_calibration(const std::filesyste
 // What Auto does with this calibration on this machine: followed if it is from this version, measured on
 // mains power, on this card, at this screen height and by the engine in service.
 CalibrationUse calibration_use(const MachineCalibration& calibration, const CalibrationHost& host);
-// Followed, but the driver branch has changed since the measurement: the table offers to redo the bench, same
-// rule as bench.toml (driver_branch_changed).
-bool calibration_driver_changed(const MachineCalibration& calibration, const CalibrationHost& host);
 // The chain of calibration.toml (data_dir folder) if Auto follows it (calibration_use): the calibrated Auto's
 // bounds. std::nullopt otherwise.
 std::optional<CalibratedChain> calibrated_chain(const std::filesystem::path& data_dir,
