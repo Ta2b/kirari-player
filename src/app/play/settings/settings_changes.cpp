@@ -27,7 +27,8 @@ void for_each_line(std::string_view text, Visit&& visit) {
 bool private_line(std::string_view section, std::string_view line) {
   if (section.starts_with("[audio.device_delays")) return true;
   const std::string_view key = line.substr(0, line.find_first_of(" ="));
-  return (section == "[general]" && key == "screenshot_folder") || (section == "[audio]" && key == "device");
+  return (section == "[general]" && key == "screenshot_folder") ||
+         (section == "[audio]" && (key == "device" || key == "device_delays"));
 }
 
 }  // namespace
