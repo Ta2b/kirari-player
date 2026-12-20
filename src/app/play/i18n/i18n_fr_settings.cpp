@@ -216,12 +216,13 @@ constexpr std::array kSettingsPages{
     Entry{"Balance", "Équilibre"},
     Entry{"Performance", "Performance"},
     Entry{
-        "SPAN in INT8 on cards with fast integer math (GTX 10 and 16, Radeon RX 5000 and 6000 without "
-        "matrix units, RDNA 4, RTX 20). A speed option: not measured, the picture may lose fine detail. Only "
-        "offered when the INT8 model is installed.",
-        "SPAN en INT8 sur les cartes rapides en calcul entier (GTX 10 et 16, Radeon RX 5000 et 6000 sans "
-        "unités matricielles, RDNA 4, RTX 20). Une option de vitesse : non mesurée, l'image peut perdre des "
-        "détails fins. Proposé seulement quand le modèle INT8 est installé."},
+        "SPAN in INT8 on cards with fast integer math (RTX 20 and GTX 16, RDNA 4, and RTX 30 and 40 under "
+        "Vulkan; GTX 10 and Radeon RX 5000 and 6000 only through a trial). A speed option: not measured, the "
+        "picture may lose fine detail. Only offered when the INT8 model is installed.",
+        "SPAN en INT8 sur les cartes rapides en calcul entier (RTX 20 et GTX 16, RDNA 4, et RTX 30 et 40 "
+        "sous Vulkan ; GTX 10 et Radeon RX 5000 et 6000 seulement par un essai). Une option de vitesse : non "
+        "mesurée, l'image peut perdre des détails fins. Proposé seulement quand le modèle INT8 est "
+        "installé."},
     Entry{"Colors", "Couleurs"},
     Entry{"Look unreadable: {}", "Look illisible : {}"},
     Entry{"All settings", "Tous les réglages"},

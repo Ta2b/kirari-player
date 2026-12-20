@@ -275,11 +275,10 @@ constexpr std::array kMenuTexts{
           "Chaque paire jugée dessin tenu (bleu) ou changement de plan (rouge) teinte l'écran un "
           "instant et va dans kirari.log, pour vérifier ce que le lecteur détecte. Pour cette séance "
           "seulement. Recommandé : désactivé."},
-    Entry{"Smooths visible steps in skies and dark gradients. Can soften fine grain. Speed: minor cost. "
-          "Quality impact: minor; can soften fine grain. Recommended: off.",
-          "Lisse les marches visibles dans les ciels et les dégradés sombres. Peut adoucir un grain fin. "
-          "Vitesse : coût mineur. Impact sur la qualité : mineur ; peut adoucir un grain fin. Recommandé : "
-          "désactivé."},
+    Entry{"Smooths visible steps in skies and dark gradients. Speed: minor cost. Quality impact: minor; can "
+          "soften fine grain. Recommended: off.",
+          "Lisse les marches visibles dans les ciels et les dégradés sombres. Vitesse : coût mineur. Impact "
+          "sur la qualité : mineur ; peut adoucir un grain fin. Recommandé : désactivé."},
     Entry{"On an OLED display, the bar fades after 20 s of pause. Recommended: on.",
           "Sur un écran OLED, la barre s'efface après 20 s de pause. Recommandé : activé."},
     Entry{

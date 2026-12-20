@@ -120,7 +120,7 @@ struct PlaySettings : ChainSettings {
   int sharpness = 0;
   // The sources' AV1 grain (docs/av1-grain.md), from 0 to 100 %. It is always removed at decoding, the chain
   // works on the clean image; the screen puts it back at this strength (render/film_grain.h). 0: no grain;
-  // 100: the encoder's, the default. [picture] grain in play.toml, live.
+  // 100: the encoder's, the default. [upscaling] film_grain in play.toml, live.
   int grain = 100;
   // Player updates (update_choice.h, update_screen.h): "notify" (Ask me, the default), "auto" or "never"; the
   // frequency of the check "launch" (the default), "daily", "weekly".

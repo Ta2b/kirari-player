@@ -69,7 +69,7 @@ direct kernel, then the whole network by the end-to-end gate.
 
 Nothing is measured at load time. A layer takes, in order:
 
-1. its entry in the autotuner cache, when `kirari --vk-autotune` has measured this card;
+1. its entry in the autotuner cache, when `kirari --debug --vk-autotune` has measured this card;
 2. the preset table of the card's family (`tune/presets.h`, built by `tools/vk/presets_from_cache.py` from the
    caches in `tools/vk/presets/`): Ada (from an RTX 4070 Ti) and RDNA 2 under RADV (from an RX 6500);
 3. the table of the nearest family (Ampere and Blackwell: Ada; RDNA 3 and 4: RDNA 2);
