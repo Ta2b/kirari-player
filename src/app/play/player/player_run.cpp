@@ -410,6 +410,9 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
   config.start_us = start_us;
   out.set_sample_aspect(config.video_sar);
   config.stop_after_us = options.stop_after_us;
+  // A benchmark run measures its steady state: the cold start of the child (engines, verdict, first
+  // inferences) stays out of its reading (machine_calibration.h: kBenchWarmupUs).
+  config.measure_after_us = options.bench_out ? kBenchWarmupUs : 0;
   config.fullscreen_after_us = options.fullscreen_after_us;
   config.vsync_index = true;
   config.header = {color.label_text};
@@ -865,6 +868,10 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     return std::nullopt;
   }
   ChainEngines& c = **prepared;
+  // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt
+  // for it rather than played too heavy. The benchmark measures the requested chain as is.
+  if (c.moved_to_vulkan && settings.preset != Preset::Custom && !p.options.bench_out)
+    return Reopen{.settings = settings, .position_us = start_us, .paused = start_paused, .rederive = true};
   const ChainColor color = configure_hdr_and_live(p, settings, c);
 
   // --- File and threads ---

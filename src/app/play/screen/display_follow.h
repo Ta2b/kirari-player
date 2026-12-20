@@ -57,7 +57,7 @@ class DisplayFollow {
   // the HDR output change, and when the window changes screen.
   void follow_windows_hdr(bool display_changed);
   // The opening as seen on a screen of this height, with the card's level and the source.
-  DisplayMove moved_to(int height) const;
+  DisplayMove moved_to(int height, int width) const;
 
   Player& p_;
   Chain& chain_;

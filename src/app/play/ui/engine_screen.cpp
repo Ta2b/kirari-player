@@ -306,8 +306,8 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   if (!calibration && wizard.by_hand) {
     const GpuFacts gpu = gpu_facts(s.screen);
     chosen_play = settings_by_hand(
-        std::move(chosen_play),
-        machine_of(s.screen.window(), estimate_tier(gpu).tier, nullptr, std::nullopt, matrix_units(gpu)));
+        std::move(chosen_play), machine_of(s.screen.window(), estimate_tier(gpu).tier, nullptr, std::nullopt,
+                                           matrix_units(gpu), engines_here(s.paths).on_cuda));
     log->info("wizard: settings by hand, Custom from the estimate for this card");
   }
   integrate(s.paths, wizard, engines);

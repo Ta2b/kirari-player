@@ -113,7 +113,10 @@ struct ChainEngines {
   }
 
   BackendLibrary::Instance backend;
-  std::string backend_name;          // "cuda", "vulkan"
+  std::string backend_name;  // "cuda", "vulkan"
+  // A refused kernel verdict moved the chain from CUDA to Vulkan (chain_verdict.h): a preset rebuilds it for
+  // Vulkan's tier, since the CUDA chain is too heavy there.
+  bool moved_to_vulkan = false;
   std::optional<ModelChoice> model;  // SPAN; nothing: without upscaling, or Anime4K
   // Anime4K in place of SPAN (anime4k_choice.h): the chain returns the work frame as is (factor 1), the
   // screen and the export apply the shaders to it. span_list: the menu's list, which model does not carry

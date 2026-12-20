@@ -12,6 +12,7 @@
 #include "chain/plan/calibrated_chain.h"
 #include "chain/plan/chain_settings.h"
 #include "chain/plan/gpu_tier.h"
+#include "chain/plan/model_choice.h"
 #include "core/source_info.h"
 
 namespace kirari::app::play {
@@ -47,10 +48,9 @@ std::optional<Preset> preset_from_key(std::string_view text);
 // 8.3 ms at 1088 × 1920 on an RTX 4070 Ti with native CUDA, 15.4 ms under Vulkan, for a single SPAN per
 // source frame (41.7 ms at 24 fps); this card's calibration holds the Quality chain at 1080p under CUDA,
 // stabilization included (docs/interpolation.md).
-inline constexpr std::string_view kQualitySpanModel =
-    "2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16.onnx";
-inline constexpr std::string_view kQualityRifeModel = "rife_v4.25.onnx";
-inline constexpr std::string_view kLightRifeModel = "rife_v4.22_lite.onnx";
+inline constexpr std::string_view kQualitySpanModel = kSpanCatalogue[2];  // Sharp1 Balanced, b8f64
+inline constexpr std::string_view kQualityRifeModel = kRife425File;
+inline constexpr std::string_view kLightRifeModel = kRife422LiteFile;
 std::string_view level_span_model(Tier level);  // empty: the player's default model
 std::string_view level_rife_model(Tier level);
 
@@ -71,6 +71,9 @@ struct Machine {
   // Calibration and the benchmark measure ArtCNN there too (machine_calibration.h: calibration_models):
   // calibrated Auto replays what they measured. The other presets and the menu keep SPAN.
   bool matrices = true;
+  // CUDA plays SPAN (CalibrationHost::on_cuda), otherwise Vulkan: the SPAN-only budget of a source that is
+  // not interpolated follows the engine's measured time (auto_config.cpp: span_alone_height).
+  bool on_cuda = false;
 };
 
 // The working height of a level on this display, before exploration and the source (0: unknown display,
@@ -106,11 +109,17 @@ struct DisplayMove {
   double now_hz = 0.0;
   Tier level = Tier::Normal;  // the card's detected level, which Auto follows
   int source_height = 0;      // 0: unknown, the working height is not bounded by the source
+  // The widths, for the height the image takes on the display (a portrait display, a 21:9 one); 0: unknown,
+  // the image takes the whole height.
+  int opened_width = 0;
+  int now_width = 0;
+  int source_width = 0;
   // The same opening, seen on the current display.
-  DisplayMove now(int height, double hz) const {
+  DisplayMove now(int height, double hz, int width = 0) const {
     DisplayMove out = *this;
     out.now_height = height;
     out.now_hz = hz;
+    out.now_width = width;
     return out;
   }
 };

@@ -377,7 +377,6 @@ TEST_CASE("a chain setting made by hand shows, not a playback setting", "[auto_c
         +[](kirari::app::play::PlaySettings& s) { s.cubic_warp = !s.cubic_warp; },
         +[](kirari::app::play::PlaySettings& s) { s.pair_scale = !s.pair_scale; },
         +[](kirari::app::play::PlaySettings& s) { s.strong_middle = !s.strong_middle; },
-        +[](kirari::app::play::PlaySettings& s) { s.auto_cap = s.auto_cap == 60 ? 120 : 60; },
         +[](kirari::app::play::PlaySettings& s) { s.motion_720p = !s.motion_720p; },
         +[](kirari::app::play::PlaySettings& s) { s.rife_model = s.rife_model + "x"; },
         +[](kirari::app::play::PlaySettings& s) {
@@ -513,6 +512,66 @@ TEST_CASE("C07-02: a 60 fps source does not keep the height measured at 24 fps",
   // Unknown frame rate: nothing changes.
   const core::SourceInfo unknown{.width = 1920, .height = 1080, .fps = 0.0};
   CHECK(apply_preset(with(Preset::Auto), fast, unknown).work_height == 1080);
+}
+
+TEST_CASE("the FPS limit does not switch a preset to Custom", "[auto_config]") {
+  const PlaySettings base = with(Preset::Auto);
+  PlaySettings capped = base;
+  capped.auto_cap = 60;
+  CHECK_FALSE(kirari::app::play::preset_chain_differs(base, capped));
+}
+
+TEST_CASE("a calibration that did not keep SPAN never plays an unmeasured SPAN", "[auto_config]") {
+  // Estimated Economy, calibrated with RIFE alone; the user now wants SPAN alone: the estimate, bounded.
+  PlaySettings sharper = with(Preset::Auto);
+  sharper.auto_smoother = false;
+  const Machine igpu{.tier = Tier::Economy,
+                     .display_height = 1080,
+                     .display_hz = 60.0,
+                     .calibrated = CalibratedChain{.span = false, .rife = true, .height = 0}};
+  const ChainSettings out = apply_preset(sharper, igpu, k1080p24);
+  CHECK_FALSE(out.upscale);
+  CHECK(out.work_height == 0);
+}
+
+TEST_CASE("a display of the same height but another width reopens when the image height changes",
+          "[auto_config]") {
+  // A pivoted 1440 × 2560 display, then 2560 × 1440: the 16:9 image takes 810 then 1440 lines.
+  const DisplayMove portrait{.opened_height = 2560,
+                             .now_height = 1440,
+                             .level = Tier::Normal,
+                             .source_height = 1080,
+                             .opened_width = 1440,
+                             .now_width = 2560,
+                             .source_width = 1920};
+  CHECK(display_moves_chain(Preset::Auto, portrait));
+  DisplayMove same = portrait;
+  same.opened_height = 1440;
+  same.opened_width = 2560;
+  CHECK_FALSE(display_moves_chain(Preset::Auto, same));
+}
+
+TEST_CASE("a 60 fps source without interpolation keeps the SPAN-only height", "[auto_config]") {
+  // 59.94 and 50 fps are not interpolated (source_fit.h): SPAN alone has the frame, not the level's chain at
+  // 24 fps. The b8f64 takes 8.3 ms at 1080p under CUDA on the reference card: 1080p fits in 16.7 ms.
+  const core::SourceInfo k1080p60{.width = 1920, .height = 1080, .fps = 59.94};
+  const core::SourceInfo k1080p50{.width = 1920, .height = 1080, .fps = 50.0};
+  Machine cuda{Tier::Quality, 1440, 144.0};
+  cuda.on_cuda = true;
+  CHECK(apply_preset(with(Preset::Quality), cuda, k1080p60).work_height == 1080);
+  CHECK(apply_preset(with(Preset::Auto), cuda, k1080p50).work_height == 1080);
+  // Under Vulkan (15.4 ms at 1080p) the same level only holds 720p at 60 fps, 900p at 50 fps.
+  const Machine vulkan{Tier::Quality, 1440, 144.0};
+  CHECK(apply_preset(with(Preset::Quality), vulkan, k1080p60).work_height == 720);
+  CHECK(apply_preset(with(Preset::Quality), vulkan, k1080p50).work_height == 900);
+  // Ultra (1.2 times the reference) holds 1080p at 60 fps under Vulkan too.
+  CHECK(apply_preset(with(Preset::Ultra), Machine{Tier::Ultra, 1440, 144.0}, k1080p60).work_height == 1080);
+  // Never below the bound of the whole chain at 24 fps, never above the level's height.
+  Machine normal{Tier::Normal, 1440, 144.0};
+  normal.on_cuda = true;
+  CHECK(apply_preset(with(Preset::Auto), normal, k1080p60).work_height == 720);
+  // An anime frame rate keeps the level's budget.
+  CHECK(apply_preset(with(Preset::Quality), vulkan, k1080p24).work_height == 1080);
 }
 
 TEST_CASE("calibrated Auto without SPAN keeps the source", "[auto_config]") {

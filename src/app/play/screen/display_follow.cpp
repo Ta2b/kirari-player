@@ -49,7 +49,10 @@ DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayS
       log_(std::move(log)),
       known_display_(SDL_GetDisplayForWindow(p.screen.window())),
       session_hz_seen_(state.known_hz),
-      opened_{display_height(p.screen.window()), state.known_hz, source_fps},
+      opened_{.opened_height = display_height(p.screen.window()),
+              .opened_hz = state.known_hz,
+              .source_fps = source_fps,
+              .opened_width = display_width(p.screen.window())},
       contract_watch_(p.screen.window(), p.display, log_),  // read again on HDR_STATE_CHANGED and KWin
       vrr_watch_(state.vrr_armed),
       hdr_polled_at_(host_now_us() - kHdrPollUs),  // the first round reads the peak again, for the contract
@@ -158,10 +161,11 @@ void DisplayFollow::follow_vrr(std::optional<bool> reading) {
   }
 }
 
-DisplayMove DisplayFollow::moved_to(int height) const {
-  DisplayMove move = opened_.now(height, state_.known_hz);
+DisplayMove DisplayFollow::moved_to(int height, int width) const {
+  DisplayMove move = opened_.now(height, state_.known_hz, width);
   move.level = static_cast<Tier>(std::clamp(p_.ui.machine_tier(), 0, kTierCount - 1));
   move.source_height = p_.video.height;
+  move.source_width = p_.video.width;
   return move;
 }
 
@@ -172,7 +176,8 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   if (fullscreen == vrr_fullscreen_ && !display_changed) return;
   if (display_changed) log_->info("screen: change detected ({} Hz), reading VRR again", state_.known_hz);
   if (display_changed && !p_.options.bench_out && !p_.options.file.empty() &&
-      display_moves_chain(chain_.running.preset, moved_to(display_height(out.window())))) {
+      display_moves_chain(chain_.running.preset,
+                          moved_to(display_height(out.window()), display_width(out.window())))) {
     chain_.reopen = chain_.running;  // the chain, not the player; tracks and subtitles kept
     chain_.rederive = true;          // rebuilt for the new screen, not copied
   }

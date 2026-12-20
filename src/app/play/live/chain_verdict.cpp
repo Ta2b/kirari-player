@@ -134,6 +134,7 @@ std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendI
   c.backend->drain();
   c.backend = std::move(*backend);
   c.backend_name = c.backend->capabilities().name;
+  c.moved_to_vulkan = true;
   p.library = std::move(*library);
   p.notice = i18n::ui_tr("Our CUDA kernels gave a wrong image on this card: Vulkan takes over (see log)");
   log_channel("app")->warn("kernel verdict: the chain moves to {}",

@@ -30,9 +30,10 @@ std::vector<ShotChoice> plan_shots(std::span<const media::Shot> shots, ShotChoic
     const media::Shot& shot = shots[i];
     const bool follows = i > 0 && shots[i - 1].end_us == shot.start_us;
     ShotChoice previous = follows ? out.back() : first;
-    // Without a cut before it (an analysis resumed in the middle of a shot) or too short to be judged: the
-    // previous choice, so as never to switch in the middle of a real shot or on a flash.
-    if ((follows && !shot.cut_before) || shot.rhythm.pairs < shot_plan::kMinPairs) {
+    // Without a cut before it (an analysis resumed in the middle of a shot, after a gap or at the start) or
+    // too short to be judged: the previous choice (first, after a gap), so as never to switch in the middle
+    // of a real shot or on a flash.
+    if (!shot.cut_before || shot.rhythm.pairs < shot_plan::kMinPairs) {
       previous.judged = false;
       out.push_back(previous);
       continue;

@@ -26,6 +26,9 @@ struct GpuFacts {
   bool wmma = false;                          // AMD RDNA3 or RDNA4 with Vulkan cooperative matrices
   bool mesa_nvk = false;                      // NVIDIA card under NVK, without NVIDIA's driver
   bool xmx = false;  // Intel with XMX units (Arc A and B, Lunar Lake) with Vulkan cooperative matrices
+  // VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: an iGPU whatever its name, and whatever the shared memory its
+  // driver announces as a DEVICE_LOCAL heap (several GiB under Mesa).
+  bool integrated = false;
 };
 
 // Does the AMD card have matrix units (WMMA: RDNA3, RDNA4)? By the driver name: the chip under RADV ("(RADV

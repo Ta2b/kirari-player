@@ -716,7 +716,7 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   add_warp_order_reason(reopen, base, wanted);
   if (wanted.upscale && running.span_precision != wanted.span_precision)
     reopen.emplace_back(i18n::tr_format("SPAN switches to {} (prepared the first time for this size)",
-                                        precision_text(wanted.span_precision)));
+                                        i18n::tr_view(precision_text(wanted.span_precision))));
   add_shape_reasons(reopen, base, wanted, opened);
   return settle(running, wanted, std::move(reopen));
 }

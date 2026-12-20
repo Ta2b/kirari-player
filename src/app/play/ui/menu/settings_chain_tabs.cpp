@@ -94,14 +94,14 @@ void stability_section(PlaySettings& d) {
 
 // --- Precision notch ---
 
-// The precision notch selector: "Balanced · FP16", "Quality · FP32". It only shows the notches this machine
-// provides for this network (Balanced always is) and nothing at all when Balanced is the only one: a notch
-// that is not an option does not appear, neither greyed nor "missing". A notch chosen in play.toml then no
-// longer available reads as "Balanced": the chain takes it.
+// The precision notch selector: "Balanced · FP16", "Quality · FP16 · f32 sums". It only shows the notches
+// this machine provides for this network (Balanced always is) and nothing at all when Balanced is the only
+// one: a notch that is not an option does not appear, neither greyed nor "missing". A notch chosen in
+// play.toml then no longer available reads as "Balanced": the chain takes it.
 bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& support) {
   if (!support.quality) return false;
   const auto text = [](PrecisionTier t) {
-    return std::format("{} · {}", i18n::tr_view(label(t)), precision_text(t));
+    return std::format("{} · {}", i18n::tr_view(label(t)), i18n::tr_view(precision_text(t)));
   };
   const std::string shown = text(support.effective(tier));
   bool changed = false;
