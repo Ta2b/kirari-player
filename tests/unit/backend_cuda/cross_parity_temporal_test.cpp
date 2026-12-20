@@ -1,10 +1,10 @@
 // The cross parity of TemporalFix (cross_parity.h): the same ONNX split into a fused encoder and window
-// (".tfixfused" manifests), which both backends build and load, then run as the chain runs it
-// (app/play/live/chain_temporal.cpp, chain/run/upscale_temporal.cpp): the encoder on each of the seven work
-// images, then the window over the seven images and their encodings, the middle image stabilized at the
-// output. The network at the work size, then at half size; at 640 × 360 and at 1920 × 1080, the size of a
-// 1080p source, where TemporalFix runs before SPAN. Hidden test, on the NVIDIA card and the player's models:
-// kirari_backend_cuda_tests "[.cross_parity]", also run by `ctest -L parity`.
+// (".tfixfused" manifests), which both backends build and load, then run through the player's verdict pass
+// (app/play/engines/verdict_probes.h): the encoder on each of the seven work images, then the window over the
+// seven images and their encodings, the middle image stabilized at the output. The network at the work size,
+// then at half size; at 640 × 360 and at 1920 × 1080, the size of a 1080p source, where TemporalFix runs
+// before SPAN. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests
+// "[.cross_parity]", also run by `ctest -L parity`.
 #include <array>
 #include <cstddef>
 #include <filesystem>
@@ -52,31 +52,14 @@ kernels::RgbImage tfix_side(Side side, const fs::path& onnx, bool half, int widt
     CHECK(window->input_names()[k] == onnx::frame_input_name("input", static_cast<int>(k)));
     CHECK(window->input_names()[kFrames + k] == onnx::feature_input_name("features", static_cast<int>(k)));
   }
-  // The window's images and their encodings, stored as the chain keeps them (tfix_packed_planes).
-  const int packed_planes = kernels::tfix_packed_planes(net_height, net_width, half);
-  std::vector<std::unique_ptr<gpu::TensorBuffer>> frames;
-  std::vector<std::unique_ptr<gpu::TensorBuffer>> packed;
-  std::array<gpu::Tensor, 2 * kFrames> inputs;
-  for (std::size_t k = 0; k < kFrames; ++k) {
-    frames.push_back(alloc(backend, kernels::kTfixImage, width, height));
-    packed.push_back(alloc(backend, packed_planes, width, height));
-    put(backend, frames[k]->tensor(), scene_frame(static_cast<int>(k), width, height));
-    const std::array encode_in{frames[k]->tensor()};
-    std::array encode_out{packed[k]->tensor()};
-    const auto encoded = backend.enqueue(*encoder, encode_in, encode_out);
-    INFO((encoded ? "" : encoded.error().detail));
-    REQUIRE(encoded);
-    inputs[k] = frames[k]->tensor();
-    inputs[kFrames + k] = packed[k]->tensor();
-  }
-  const auto out = alloc(backend, kernels::kTfixImage, width, height);
-  std::array outputs{out->tensor()};
-  const auto ran = backend.enqueue(*window, inputs, outputs);
-  INFO((ran ? "" : ran.error().detail));
-  REQUIRE(ran);
-  kernels::RgbImage result = take(backend, out->tensor());
-  backend.drain();
-  return result;
+  // The player's verdict pass: the encodings stored as the chain keeps them (tfix_packed_planes).
+  const auto images = images_of(app::play::tfix_verdict_pass(
+      backend, *encoder, *window,
+      {.width = width,
+       .height = height,
+       .packed_planes = kernels::tfix_packed_planes(net_height, net_width, half)}));
+  REQUIRE(images.size() == 1);
+  return images.front();
 }
 
 void tfix_parity(const std::string& file, const std::string& strength) {

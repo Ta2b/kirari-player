@@ -1,11 +1,11 @@
 // The cross parity of RIFE (4.25, 4.22 lite) and DistilDRBA (cross_parity.h): the same ONNX split into a
-// fused engine (".rifefused", ".drbafused" manifests), which both backends build and load, then run as the
-// gpu stage runs it (chain/run/upscale_motion.cpp, upscale_drba.cpp): rife_input from the work images, one
-// pass of the engine, then the cropped image (rife_crop) or, in the motion variant, the warp and blend of the
-// two images at the instant (warp_blend). At 640 × 360 and at 1920 × 1080: the native engines choose their
-// path by size (DistilDRBA's dedicated 1920 × 1088 load, RIFE's measured tile presets), and 1080p is what the
-// player plays most. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests
-// "[.cross_parity]", also run by `ctest -L parity`.
+// fused engine (".rifefused", ".drbafused" manifests), which both backends build and load, then run through
+// the player's verdict passes (app/play/engines/verdict_probes.h): rife_input from the work images, the
+// engine, then the cropped image (rife_crop) or, in the motion variant, the warp and blend of the two images
+// at the instant (warp_blend). At 640 × 360 and at 1920 × 1080: the native engines choose their path by size
+// (DistilDRBA's dedicated 1920 × 1088 load, RIFE's measured tile presets), and 1080p is what the player plays
+// most. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests "[.cross_parity]",
+// also run by `ctest -L parity`.
 #include <array>
 #include <filesystem>
 #include <format>
@@ -25,9 +25,6 @@ namespace kirari::test::cross {
 namespace {
 
 namespace fs = std::filesystem;
-
-// The measured instants: one on each side of the middle (DistilDRBA changes its central image at ½).
-constexpr std::array<float, 2> kInstants{0.25F, 0.75F};
 
 // The work size of a measurement.
 struct Size {
@@ -96,7 +93,7 @@ kernels::RgbImage finish(gpu::Backend& backend, const Outputs& out, const kernel
 
 // --- RIFE ---
 
-// Fused RIFE on one side: one pass per instant of kInstants on the pair (0, 1).
+// Fused RIFE on one side: the player's verdict pass (two instants of the pair (0, 1), then the next pair).
 std::vector<kernels::RgbImage> rife_side(Side side, const fs::path& onnx, bool motion, Size size) {
   const auto loaded = open_side(side);
   gpu::Backend& backend = *loaded->backend;
@@ -111,25 +108,8 @@ std::vector<kernels::RgbImage> rife_side(Side side, const fs::path& onnx, bool m
       build_engine(backend, *manifest,
                    gpu::Shape{.dims = {1, kernels::kRifeInputChannels, g.padded_height, g.padded_width}},
                    gpu::Lane::Interpolate);
-  const auto frames = scene(backend, 2, size);
-  const auto input = alloc(backend, kernels::kRifeInputChannels, g.padded_width, g.padded_height);
-  const Outputs out = outputs_for(backend, g, motion);
-  std::vector<kernels::RgbImage> results;
-  backend.use_lane(gpu::Lane::Interpolate);
-  for (const float t : kInstants) {
-    const gpu::Tensor& a = frames[0]->tensor();
-    const gpu::Tensor& b = frames[1]->tensor();
-    REQUIRE(backend.kernels()->rife_input(a, b, t, input->tensor()));
-    const std::array inputs{input->tensor()};
-    std::vector<gpu::Tensor> outputs = out.tensors;
-    const auto ran = backend.enqueue(*engine, inputs, outputs);
-    INFO((ran ? "" : ran.error().detail));
-    REQUIRE(ran);
-    results.push_back(finish(backend, out, g, a, b, t, size));
-  }
-  backend.use_lane(gpu::Lane::Upscale);
-  backend.drain();
-  return results;
+  return images_of(app::play::rife_verdict_pass(
+      backend, *engine, {.geometry = g, .width = size.width, .height = size.height, .motion = motion}));
 }
 
 void rife_parity(const std::string& file, const std::string& network, bool motion, Size size = kSmall) {
@@ -139,15 +119,13 @@ void rife_parity(const std::string& file, const std::string& network, bool motio
   const std::vector<kernels::RgbImage> reference = rife_side(Side::VulkanReference, onnx, motion, size);
   const std::vector<kernels::RgbImage> cuda = rife_side(Side::Cuda, onnx, motion, size);
   REQUIRE(cuda.size() == reference.size());
-  for (std::size_t i = 0; i < kInstants.size(); ++i)
-    judge(row(std::format("{}.{}.t{:.2f}", network, motion ? "motion" : "frame", kInstants[i]), size),
-          reference[i], cuda[i]);
+  for (std::size_t i = 0; i < cuda.size(); ++i)
+    judge(row(std::format("{}.{}.{}", network, motion ? "motion" : "frame", i), size), reference[i], cuda[i]);
 }
 
 // --- DistilDRBA ---
 
-// Fused DistilDRBA on one side over images 0 to 3, a = 1 and b = 2: before ½, centred on a (img0 = the image
-// before); from ½ on, centred on b (img2 = the image after).
+// Fused DistilDRBA on one side: the player's verdict pass (images 0 to 3, an instant on each side of ½).
 std::vector<kernels::RgbImage> drba_side(Side side, const fs::path& onnx, bool motion, Size size) {
   const auto loaded = open_side(side);
   gpu::Backend& backend = *loaded->backend;
@@ -162,34 +140,8 @@ std::vector<kernels::RgbImage> drba_side(Side side, const fs::path& onnx, bool m
   REQUIRE(names.size() == 2);
   CHECK(names[0] == "pair01");
   CHECK(names[1] == "pair12");
-  const auto frames = scene(backend, 4, size);
-  const auto pair01 = alloc(backend, kernels::kDistilDrbaInputPlanes, g.padded_width, g.padded_height);
-  const auto pair12 = alloc(backend, kernels::kDistilDrbaInputPlanes, g.padded_width, g.padded_height);
-  const Outputs out = outputs_for(backend, g, motion);
-  gpu::KernelOps& ops = *backend.kernels();
-  std::vector<kernels::RgbImage> results;
-  backend.use_lane(gpu::Lane::Interpolate);
-  for (const float t : kInstants) {
-    const kernels::DrbaCall call = kernels::drba_call(t);
-    const gpu::Tensor& a = frames[1]->tensor();
-    const gpu::Tensor& b = frames[2]->tensor();
-    const gpu::Tensor& img0 = call.on_b ? a : frames[0]->tensor();
-    const gpu::Tensor& img1 = call.on_b ? b : a;
-    const gpu::Tensor& img2 = call.on_b ? frames[3]->tensor() : b;
-    REQUIRE(ops.rife_input(img0, img1, call.u, pair01->tensor()));
-    REQUIRE(ops.rife_input(img1, img2, call.u, pair12->tensor()));
-    const std::array inputs{pair01->tensor(), pair12->tensor()};
-    std::vector<gpu::Tensor> outputs = out.tensors;
-    const auto ran = backend.enqueue(*engine, inputs, outputs);
-    INFO((ran ? "" : ran.error().detail));
-    REQUIRE(ran);
-    // The warp reads the centre image then that of the chosen side: b then a from ½ on (upscale_drba.cpp).
-    results.push_back(call.on_b ? finish(backend, out, g, b, a, 1.0F - t, size)
-                                : finish(backend, out, g, a, b, t, size));
-  }
-  backend.use_lane(gpu::Lane::Upscale);
-  backend.drain();
-  return results;
+  return images_of(app::play::drba_verdict_pass(
+      backend, *engine, {.geometry = g, .width = size.width, .height = size.height, .motion = motion}));
 }
 
 void drba_parity(bool motion, Size size = kSmall) {
@@ -199,10 +151,13 @@ void drba_parity(bool motion, Size size = kSmall) {
   const std::vector<kernels::RgbImage> reference = drba_side(Side::VulkanReference, onnx, motion, size);
   const std::vector<kernels::RgbImage> cuda = drba_side(Side::Cuda, onnx, motion, size);
   REQUIRE(cuda.size() == reference.size());
-  for (std::size_t i = 0; i < kInstants.size(); ++i)
+  constexpr std::array<float, 2> kInstants{0.25F, 0.75F};  // drba_verdict_pass's
+  for (std::size_t i = 0; i < cuda.size() && i < kInstants.size(); ++i)
     judge(row(std::format("distil_drba.{}.t{:.2f}", motion ? "motion" : "frame", kInstants[i]), size),
           reference[i], cuda[i]);
 }
+
+// --- DistilDRBA, instant only ---
 
 // The call that only changes the instant (upscale_drba.cpp: same frames, rife_time on pair01 and
 // Engine::next_times_only, the fused engine keeping its downscales and encodings) gives the bits of a full

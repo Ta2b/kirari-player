@@ -1,11 +1,12 @@
 // The cross parity of GMFSS Fortuna Union (cross_parity.h): its two graphs fixed to the padded planes
 // (static_gmfss), whole under Vulkan, split for the native kernels under CUDA (".gmfsspair", ".gmfssfused"
-// manifests), as app/play/live/chain_gmfss.cpp prepares them; then run as the gpu stage runs them
-// (chain/run/upscale_gmfss.cpp): the pair's input (gmfss_frames), the "pair" graph on its lane, then at each
-// instant the eight splats and the fusion (gmfss_fuse_splats, or soft_splat_fill and the fusion), the image
-// cropped. At 640 × 360 and at 1920 × 1080 (the native paths chosen by size), and a second pair whose A
-// takes over the first pair's B. Hidden test, on the NVIDIA card and the player's models:
-// kirari_backend_cuda_tests "[.cross_parity]", also run by `ctest -L parity`.
+// manifests), as app/play/live/chain_gmfss.cpp prepares them; then run through the player's verdict pass
+// (app/play/engines/verdict_probes.h): the pair's input (gmfss_frames), the "pair" graph on its lane, then at
+// each instant the eight splats and the fusion (gmfss_fuse_splats, or soft_splat_fill and the fusion), the
+// image cropped. At 640 × 360 and at 1920 × 1080 (the native paths chosen by size). The reuse of A's features
+// by a second pair runs the pass as the gpu stage does (chain/run/upscale_gmfss.cpp), the verdict pass having
+// a single pair. Hidden test, on the NVIDIA card and the player's models: kirari_backend_cuda_tests
+// "[.cross_parity]", also run by `ctest -L parity`.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -38,7 +39,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr std::array<float, 2> kInstants{0.25F, 0.5F};
+constexpr std::array<float, 2> kInstants{0.25F, 0.5F};  // gmfss_verdict_pass's
 
 struct GmfssFiles {
   fs::path pair;
@@ -283,10 +284,13 @@ std::vector<kernels::RgbImage> gmfss_pass(GmfssRig& rig, int first, bool follows
   return results;
 }
 
+// One side through the player's verdict pass: a first pair, then the image at each instant of kInstants.
 std::vector<kernels::RgbImage> gmfss_side(Side side, const GmfssFiles& files, std::uint32_t cuda_trials,
                                           Size size) {
   GmfssRig rig = gmfss_rig(side, files, cuda_trials, size);
-  return gmfss_pass(rig, 0, false);  // a first pair: nothing to take over
+  return images_of(
+      app::play::gmfss_verdict_pass(*rig.loaded->backend, *rig.pair, *rig.fusion,
+                                    {.geometry = rig.g, .width = size.width, .height = size.height}));
 }
 
 // The graphs found, of the current format, and both backends: otherwise the reason to skip.

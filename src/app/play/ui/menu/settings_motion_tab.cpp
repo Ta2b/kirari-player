@@ -119,9 +119,9 @@ void strong_middle_checkbox(PlaySettings& d) {
   panel::check(
       i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, kDefaults.strong_middle,
       {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
-                        "neighbors, which are then a little less accurate. A trial. Speed: up to +30 % "
-                        "on long pans. Quality impact: minor loss. Recommended: off. RIFE with Keep "
-                        "poses only."),
+                        "neighbors, which are then a little less accurate. A trial. Speed: 3 RIFE passes "
+                        "instead of 5 on a long pan at 144 Hz, not measured in playback. Quality impact: "
+                        "minor loss. Recommended: off. RIFE with Keep poses only."),
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife && poses_kept(d),
                                     i18n::tr("RIFE with Keep poses only"))});
 }
