@@ -64,15 +64,26 @@ float tuning_input(lower::DataType type, std::uint64_t index);
 // output is allowed a wider difference than that of float sums, per layer as well as end to end.
 inline bool low_precision(const KernelChoice& c) {
   return c.variant == "coopmat_acc16" || c.variant.ends_with("_f16p") || c.variant == "coopmat_int8" ||
-         (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
+         c.variant == "dot4_int8" || (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
+}
+
+// The variants whose result rounds more than float16 storage with float sums: the reduced precision ones, and
+// the float-sum forms of cN_wino ("c<C>_wino_f32", net/conv_cn_wino.h), whose transformed weights and input
+// transform round in float16 before the float sums. Those keep the per-layer tolerance and the strict gate of
+// float sums (the end-to-end gate measures their loss against the float twin), but their loss is announced
+// with the others (PrecisionNotice).
+inline bool announced_precision(const KernelChoice& c) {
+  return low_precision(c) || (c.variant.starts_with('c') && c.variant.ends_with("_wino_f32"));
 }
 
 // What the timestamps of a measurement say. Reversed: the clock is wrong, the measurement is redone and, at
 // the third reading, moves to the host for all following ones. Equal: the resolution of the driver's clock
 // exceeds the pass's duration (small node), which does not incriminate the clock: more dispatches are chained
-// per pass, and, at the ceiling, this choice alone is timed on the host.
+// per pass, and, at the ceiling, this choice alone is timed on the host. The differences are taken modulo
+// 2^valid_bits (timestampValidBits): a counter that wraps between two stamps is not reversed; a difference
+// past half the counter's range is.
 enum class StampCheck : std::uint8_t { Ok, Backwards, Flat };
-StampCheck check_stamps(std::span<const std::uint64_t> ticks);
+StampCheck check_stamps(std::span<const std::uint64_t> ticks, std::uint32_t valid_bits = 64);
 inline constexpr std::uint32_t kMaxStampRepeats = 192;
 // The dispatches per pass to try when the timestamps are equal: four times as many, up to the ceiling.
 constexpr std::uint32_t longer_repeats(std::uint32_t repeats) {
@@ -126,14 +137,17 @@ struct Measured {
   std::vector<float> output;
 };
 
-// A layer whose kept choice is reduced precision (low_precision), with its time gain: the median of the
-// choice and that of the best float-sum variant measured alongside (nothing: not measured, choice taken from
-// the cache or float variant set aside at its probe). Serves to announce the loss accepted for speed.
+// A layer whose kept choice is announced (announced_precision), with its time gain: the median of the choice
+// and that of the best variant without float16 rounding measured alongside (nothing: not measured, choice
+// taken from the cache or float variant set aside at its probe). From a preset table, the two are the times
+// the table recorded relative to its fastest rank (from_table): a gain measured on the table's card, not on
+// this one. Serves to announce the loss accepted for speed.
 struct ReducedChoice {
   std::size_t node = 0;
   std::string variant;
   double chosen_us = 0.0;
   std::optional<double> full_precision_us;
+  bool from_table = false;
 };
 
 // The target of the lowering recipes (tune/deduced.h): without cN_wino first under the checked strict gate,
@@ -190,10 +204,11 @@ class Autotuner {
   std::optional<KernelChoice> from_cache(const lower::Graph& graph, std::size_t node, const std::string& key,
                                          std::span<const KernelChoice> candidates);
   // The first of a table's ranks whose output agrees with the direct kernel; low: the reduced precision
-  // variants allowed.
+  // variants allowed. An announced choice takes the gain `table` recorded at `signature` (table_gain).
   std::optional<KernelChoice> from_ranks(const lower::Graph& graph, std::size_t node,
                                          std::span<const KernelChoice> ranks,
-                                         std::span<const KernelChoice> candidates, bool low);
+                                         std::span<const KernelChoice> candidates, bool low,
+                                         const PresetTable* table, std::uint64_t signature);
   // The input channels of a group of a Conv with several taps (0: a 1 × 1, or not a Conv).
   static std::uint32_t input_channels(const lower::Graph& graph, std::size_t node);
   // Those of a 1 × 1 Conv (0: another layer).
@@ -273,7 +288,9 @@ class Autotuner {
   std::filesystem::path cache_file_;
   TunerOptions options_;
   PresetSelection tables_;
-  double period_ns_ = 0.0;  // 0: no timestamp queries, host measurement
+  // Period and valid bits of the timestamps; period_ns 0: no timestamp queries, host measurement.
+  double period_ns_ = 0.0;
+  std::uint32_t valid_bits_ = 64;
   // Timestamp readings that do not advance: each is measured again; at the third, the measurement moves to
   // the host.
   std::uint32_t bad_stamps_ = 0;

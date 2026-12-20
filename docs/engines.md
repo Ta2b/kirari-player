@@ -153,6 +153,33 @@ spirv-val (`KIRARI_SPIRV_UNCHECKED`); parity runs on lavapipe through the GLSL v
 `KIRARI_AB_VK_F16_DOT2=0` turns them off, `1` forces the GLSL variant under the AMD proprietary driver (to be
 measured on a Radeon 860M under Windows).
 
+### Reduced precision, announced
+
+A precision the backend gives up for speed is said on screen and in the log when a network loads
+(`gpu::PrecisionNotice`, `src/app/play/ui/chain_notices.cpp`), with its loss against the float twin and its gain,
+each written "not measured" when it is not. The screen keeps quiet only for a loss measured at 60 dB or more (the
+log still says it). What is announced:
+
+- float16 sums and INT8 products (`low_precision`, `tune/autotune.h`), as before;
+- the float-sum forms of `cN_wino` (`c<C>_wino_f32`): their transformed weights and input transform round in
+  float16 before the float sums. The strict gate keeps them (its 0.5 dB rule judges them end to end), but their
+  loss is announced (`announced_precision`). A form with an input transform in float is still to be measured;
+- the pieces of fused RIFE, DistilDRBA and TemporalFix, merged (`merge_notices`): layers added up, the worst loss,
+  the smallest gain;
+- ArtCNN, a float32 network in its file, computed in float16 (`demote_to_half`): neither its loss against
+  float32 nor its gain is measured; in float32 there is neither float16 nor cooperative matrices (18.8 ms per 3 ×
+  3 at 1080p on an RTX 4070 Ti).
+
+The gain comes from the autotuner's timings when it measured this card, otherwise from the preset table: the
+times the table recorded relative to each layer's fastest rank, on the table's card, said as "on the reference
+card". A choice from the user's cache has no gain.
+
+DistilDRBA's fused block 2 sums in float16 on a card with matrices only when "Speed over precision" is checked
+(0.02 dB against the float interpreter, window 0.998 → 0.930 ms, RTX 4070 Ti, 1080p); unchecked, it stays under
+the strict gate like the rest. The fixed part of each DistilDRBA block head (`net/head_split.h`) is a float16
+tensor added to the rest: one more float16 rounding of the size of an activation's storage, not measured; keeping
+it in float needs a float input to the fused engine, to measure on the card first.
+
 ### Diagnostics
 
 - `--profile-dispatches`: time per dispatch in the log.

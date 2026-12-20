@@ -1,3 +1,4 @@
+// Timestamp queries of the network engine; the contract is in query.h.
 #include "gpu/vulkan/backend/tune/query.h"
 
 #include <vector>

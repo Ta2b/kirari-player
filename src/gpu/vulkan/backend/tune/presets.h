@@ -87,6 +87,16 @@ std::string describe(const PresetSelection& selection, GpuFamily family);
 std::vector<KernelChoice> ranked_choices(const PresetTable& table, std::uint64_t signature,
                                          std::span<const KernelChoice> candidates);
 
+// What the table recorded for `chosen` at a signature: its time and that of the best rank that `rounds` does
+// not flag, both relative to the fastest rank of the layer, as measured on the table's card. Nothing when the
+// table lacks either for this layer.
+struct TableGain {
+  double chosen = 1.0;
+  double exact = 1.0;
+};
+std::optional<TableGain> table_gain(const PresetTable& table, std::uint64_t signature,
+                                    const KernelChoice& chosen, bool (*rounds)(const KernelChoice&));
+
 // A variant on cooperative matrices: coopmat and its variations, vertical Winograd (cN_wino, float16 or float
 // sums).
 bool matrix_variant(const KernelChoice& choice);
