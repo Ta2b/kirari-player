@@ -364,6 +364,8 @@ TEST_CASE("updates: a prepared update that is missing is forgotten, the player s
 
 TEST_CASE("updates: the leftovers of the last installation go at launch", "[update-install]") {
   const kirari::test::ScratchDir dir("update-leftovers");
+  // The player's data folder always exists; under Windows, the downloads go to the local one instead.
+  fs::create_directories(dir / "data");
   const fs::path folder = dir / "player";
   write(folder / (std::string(kPlayer) + ".kirari-bad"), "undone");
   write(folder / "lib" / "liba.so.kirari-old", "old");

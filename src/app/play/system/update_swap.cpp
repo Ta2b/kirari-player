@@ -120,7 +120,8 @@ std::string& failing_renames() {
 }
 
 std::error_code move_file(const fs::path& from, const fs::path& to) {
-  if (!failing_renames().empty() && core::to_utf8(from).find(failing_renames()) != std::string::npos)
+  if (!failing_renames().empty() &&
+      core::to_utf8(from.generic_u8string()).find(failing_renames()) != std::string::npos)
     return std::make_error_code(std::errc::permission_denied);
   return core::rename_retrying(from, to);
 }

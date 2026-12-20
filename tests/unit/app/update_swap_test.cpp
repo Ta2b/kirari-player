@@ -22,6 +22,13 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// The player's name in the package: the swap puts it in last and brings it back first.
+#ifdef _WIN32
+const std::string kP = "kirari.exe";
+#else
+const std::string kP = "kirari";
+#endif
+
 void write(const fs::path& file, const std::string& text) {
   fs::create_directories(file.parent_path());
   std::ofstream(file, std::ios::binary) << text;
@@ -34,15 +41,15 @@ std::string read(const fs::path& file) {
 
 // An installed copy and the new version beside it.
 void two_versions(const fs::path& dir) {
-  write(dir / "old" / "kirari", "old player");
+  write(dir / "old" / kP, "old player");
   write(dir / "old" / "lib" / "liba.so", "old lib");
   write(dir / "old" / "lib" / "libgone.so", "dropped");
   write(dir / "old" / "mine.txt", "the user's");
-  write(dir / "old" / "kirari-files.txt", "kirari\nkirari-files.txt\nlib/liba.so\nlib/libgone.so\n");
-  write(dir / "new" / "kirari", "new player");
+  write(dir / "old" / "kirari-files.txt", kP + "\nkirari-files.txt\nlib/liba.so\nlib/libgone.so\n");
+  write(dir / "new" / kP, "new player");
   write(dir / "new" / "lib" / "liba.so", "new lib");
   write(dir / "new" / "lib" / "libnew.so", "added");
-  write(dir / "new" / "kirari-files.txt", "kirari\nkirari-files.txt\nlib/liba.so\nlib/libnew.so\n");
+  write(dir / "new" / "kirari-files.txt", kP + "\nkirari-files.txt\nlib/liba.so\nlib/libnew.so\n");
 }
 
 }  // namespace
@@ -52,16 +59,16 @@ TEST_CASE("update swap: the new files in, the old ones kept until settled", "[up
   two_versions(dir.path());
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
   REQUIRE(swap_files(dir / "new", dir / "old", false));
-  CHECK(read(dir / "old" / "kirari") == "new player");
+  CHECK(read(dir / "old" / kP) == "new player");
   CHECK(read(dir / "old" / "lib" / "libnew.so") == "added");
   CHECK_FALSE(fs::exists(dir / "old" / "lib" / "libgone.so"));
   CHECK(read(dir / "old" / "mine.txt") == "the user's");
   CHECK(swap_kept(place));
   settle_swap(place);
   CHECK_FALSE(swap_kept(place));
-  CHECK_FALSE(fs::exists(dir / "old" / "kirari.kirari-old"));
+  CHECK_FALSE(fs::exists(dir / "old" / (kP + ".kirari-old")));
   CHECK_FALSE(fs::exists(dir / "old" / "lib" / "libgone.so.kirari-old"));
-  CHECK(read(dir / "old" / "kirari") == "new player");
+  CHECK(read(dir / "old" / kP) == "new player");
   // Nothing to undo any more.
   CHECK_FALSE(*roll_back_swap(place));
 }
@@ -74,7 +81,7 @@ TEST_CASE("update swap: a rollback gives back exactly the old copy", "[update-sw
   const auto restored = roll_back_swap(place);
   REQUIRE(restored);
   CHECK(*restored);
-  CHECK(read(dir / "old" / "kirari") == "old player");
+  CHECK(read(dir / "old" / kP) == "old player");
   CHECK(read(dir / "old" / "lib" / "liba.so") == "old lib");
   CHECK(read(dir / "old" / "lib" / "libgone.so") == "dropped");
   CHECK_FALSE(fs::exists(dir / "old" / "lib" / "libnew.so"));
@@ -86,15 +93,16 @@ TEST_CASE("update swap: a rollback gives back exactly the old copy", "[update-sw
 TEST_CASE("update swap: a swap cut in the middle is undone from its journal", "[update-swap]") {
   const kirari::test::ScratchDir dir("swap-cut");
   // The state a power cut leaves: the journal written, the player moved, the library not yet.
-  write(dir / "old" / "kirari.kirari-old", "old player");
-  write(dir / "old" / "kirari", "new player");
+  write(dir / "old" / (kP + ".kirari-old"), "old player");
+  write(dir / "old" / kP, "new player");
   write(dir / "old" / "lib" / "liba.so", "old lib");
-  write(dir / "old" / ".kirari-update-journal", "R kirari\nR lib/liba.so\nA lib/libnew.so\nR ../outside\n");
+  write(dir / "old" / ".kirari-update-journal",
+        "R " + kP + "\nR lib/liba.so\nA lib/libnew.so\nR ../outside\n");
   write(dir / "outside.kirari-old", "never touched");
   const InstallPlace place{.kind = InstallKind::WindowsZip, .target = dir / "old"};
   CHECK(swap_kept(place));
   REQUIRE(*roll_back_swap(place));
-  CHECK(read(dir / "old" / "kirari") == "old player");
+  CHECK(read(dir / "old" / kP) == "old player");
   CHECK(read(dir / "old" / "lib" / "liba.so") == "old lib");
   CHECK(fs::exists(dir / "outside.kirari-old"));
   CHECK_FALSE(swap_kept(place));
@@ -133,7 +141,7 @@ TEST_CASE("update trial: two launches that end before a video bring the old vers
   CHECK(blocked_here(place));
   CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Go);        // the first ended before a video
   CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Relaunch);  // the second
-  CHECK(read(dir / "old" / "kirari") == "old player");
+  CHECK(read(dir / "old" / kP) == "old player");
   const UpdateState after = load_update_state(state);
   CHECK(after.refused_version == "99.0.0");
   CHECK_FALSE(after.notice.empty());  // said at the next video
@@ -151,11 +159,11 @@ TEST_CASE("update trial: a launch that played a video is not a failure, however 
     CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Go);
     prove_trial_launch(place, "99.0.0");
   }
-  CHECK(read(dir / "old" / "kirari") == "new player");
+  CHECK(read(dir / "old" / kP) == "new player");
   CHECK(read_copy_record(place).failures == 0);
   // Never a minute of video nor a clean closing: after kTrialLaunches launches, the old version is back.
   CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Relaunch);
-  CHECK(read(dir / "old" / "kirari") == "old player");
+  CHECK(read(dir / "old" / kP) == "old player");
 }
 
 TEST_CASE("update trial: a clean closing without a video counts for nothing", "[update-swap]") {
@@ -187,7 +195,7 @@ TEST_CASE("update trial: a clean closing after a video keeps the new version", "
   CHECK_FALSE(swap_kept(place));
   CHECK(read_copy_record(place).empty());
   CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Go);
-  CHECK(read(dir / "old" / "kirari") == "new player");
+  CHECK(read(dir / "old" / kP) == "new player");
 }
 
 TEST_CASE("update trial: a minute of video keeps the new version", "[update-swap]") {
@@ -206,7 +214,7 @@ TEST_CASE("update trial: the player goes in last and comes back first", "[update
   REQUIRE(swap_files(dir / "new", dir / "old", false));
   const auto journal = kirari::core::read_text_file(dir / "old" / std::string(kSwapJournal));
   REQUIRE(journal);
-  CHECK(journal->ends_with("R kirari\n"));
+  CHECK(journal->ends_with("R " + kP + "\n"));
 }
 
 TEST_CASE("update trial: an unfinished rollback is tried again by the old player, nothing missing meanwhile",
@@ -220,7 +228,7 @@ TEST_CASE("update trial: an unfinished rollback is tried again by the old player
   fail_renames_for_tests("liba.so.kirari-old");
   CHECK(begin_update_trial(state, place, "99.0.0") == TrialStep::Broken);  // said, and the launch stops
   fail_renames_for_tests("");
-  CHECK(read(dir / "old" / "kirari") == "old player");        // the player came back first
+  CHECK(read(dir / "old" / kP) == "old player");              // the player came back first
   CHECK(read(dir / "old" / "lib" / "liba.so") == "new lib");  // the new library stays until then
   CHECK(swap_kept(place));
   CHECK(read_copy_record(place).failures == kTrialFailures);
@@ -246,12 +254,12 @@ TEST_CASE("update trial: a rollback due is not carried on over a version install
   fail_renames_for_tests("");
   REQUIRE(swap_kept(place));
   // The user unpacks 100.0.0 over the folder: the journal, the kept files and the record stay.
-  write(dir / "old" / "kirari", "v100 player");
+  write(dir / "old" / kP, "v100 player");
   write(dir / "old" / "lib" / "liba.so", "v100 lib");
   write(dir / "old" / "lib" / "libnew.so", "v100 libnew");
-  write(dir / "old" / "kirari-files.txt", "kirari\nlib/liba.so\nlib/libnew.so\n");
+  write(dir / "old" / "kirari-files.txt", kP + "\nlib/liba.so\nlib/libnew.so\n");
   CHECK(begin_update_trial(state, place, "100.0.0") == TrialStep::Go);
-  CHECK(read(dir / "old" / "kirari") == "v100 player");
+  CHECK(read(dir / "old" / kP) == "v100 player");
   CHECK(read(dir / "old" / "lib" / "liba.so") == "v100 lib");
   CHECK(read(dir / "old" / "lib" / "libnew.so") == "v100 libnew");
   CHECK_FALSE(swap_kept(place));
@@ -280,7 +288,7 @@ TEST_CASE("update trial: a self-test whose rollback did not finish says why at t
   REQUIRE(write_copy_record(place, {.swapping = "99.0.0", .previous = "98.0.0", .did_not_start = true}));
   const fs::path state = dir / "update.toml";
   CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::Relaunch);
-  CHECK(read(dir / "old" / "kirari") == "old player");
+  CHECK(read(dir / "old" / kP) == "old player");
   const UpdateState after = load_update_state(state);
   CHECK(after.refused_version == "99.0.0");
   CHECK(after.notice.contains("does not start"));
@@ -318,14 +326,14 @@ TEST_CASE("update trial: an AppImage backup copy cut short is never put back", "
 
 TEST_CASE("update trial: an installation cut at closing is undone at launch", "[update-swap]") {
   const kirari::test::ScratchDir dir("trial-cut");
-  write(dir / "old" / "kirari.kirari-old", "old player");
-  write(dir / "old" / "kirari", "new player");
-  write(dir / "old" / ".kirari-update-journal", "R kirari\n");
+  write(dir / "old" / (kP + ".kirari-old"), "old player");
+  write(dir / "old" / kP, "new player");
+  write(dir / "old" / ".kirari-update-journal", "R " + kP + "\n");
   const fs::path state = dir / "update.toml";
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
   REQUIRE(write_copy_record(place, {.swapping = "99.0.0", .previous = "98.0.0"}));
   CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::Relaunch);
-  CHECK(read(dir / "old" / "kirari") == "old player");
+  CHECK(read(dir / "old" / kP) == "old player");
   CHECK(read_copy_record(place).empty());
   CHECK(load_update_state(state).refused_version.empty());  // a cut is not the version's fault
 }
@@ -333,20 +341,20 @@ TEST_CASE("update trial: an installation cut at closing is undone at launch", "[
 TEST_CASE("update trial: each copy keeps its own trial", "[update-swap]") {
   const kirari::test::ScratchDir dir("trial-copies");
   const InstallPlace x = installed_in_trial(dir.path());
-  write(dir / "y" / "kirari.kirari-old", "old player");
-  write(dir / "y" / "kirari", "new player");
-  write(dir / "y" / ".kirari-update-journal", "R kirari\n");
+  write(dir / "y" / (kP + ".kirari-old"), "old player");
+  write(dir / "y" / kP, "new player");
+  write(dir / "y" / ".kirari-update-journal", "R " + kP + "\n");
   const InstallPlace y{.kind = InstallKind::LinuxArchive, .target = dir / "y"};
   REQUIRE(write_copy_record(y, {.swapping = "99.0.0", .previous = "98.0.0"}));
   const fs::path state = dir / "update.toml";
   // Y's cut installation cannot be undone at once: X's trial is untouched.
-  fail_renames_for_tests("y/kirari.kirari-old");
+  fail_renames_for_tests("y/" + kP + ".kirari-old");
   CHECK(begin_update_trial(state, y, "98.0.0") == TrialStep::Broken);
   fail_renames_for_tests("");
   CHECK(read_copy_record(x) == CopyRecord{.version = "99.0.0", .previous = "98.0.0"});
   // Then undone: X's trial is still untouched, and X goes on with it.
   CHECK(begin_update_trial(state, y, "98.0.0") == TrialStep::Relaunch);
-  CHECK(read(dir / "y" / "kirari") == "old player");
+  CHECK(read(dir / "y" / kP) == "old player");
   CHECK(read_copy_record(x).version == "99.0.0");
   CHECK(begin_update_trial(state, x, "99.0.0") == TrialStep::Go);
   end_update_trial(state, x, "99.0.0");
