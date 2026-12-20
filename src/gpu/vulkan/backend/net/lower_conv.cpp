@@ -356,7 +356,6 @@ std::expected<std::vector<KernelChoice>, Refusal> index_candidates(const lower::
 
 // --- Candidates of a layer ---
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 namespace {
 
 // Conv: K split (fifth setting) for small outputs with many input channels, where the grid does not fill the
@@ -601,7 +600,6 @@ std::string_view conv_feature_problem(const lower::Graph& graph, const lower::No
   if (t.sg != 0 && (t.sg < target.subgroup_min || t.sg > target.subgroup_max || t.wg % t.sg != 0))
     return "subgroup size outside the device";
   if ((t.packed || t.winograd) && quantized(n)) return "FP8 or INT8: direct kernel in float only";
-  if (t.tiled && target.f16_dot2 && quantized(n)) return "paired float16 products: Conv in float only";
   if (t.packed && !(target.f16_math && target.f16_storage)) return "compute fp16 missing";
   if (t.winograd && (t.pix != 1 || !winograd_eligible(graph, n, target)))
     return "Winograd: 3 × 3 Conv of stride 1 in float16 only";
@@ -803,6 +801,10 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   if (!slope) return std::unexpected(slope.error());
   const std::uint32_t pixels = yc.h * yc.w;
   const std::uint32_t bm = subgroups * tm * 16;
+  // The candidates' guard (net/conv_matrix.cpp), repeated here: a choice from a cache or an artifact is
+  // refused at build time, not by the recorder at the opening of a video.
+  if (halo != 1 && div_up(pixels, bm) > target_.max_workgroup_count_x)
+    return refuse_node(RefusalCode::InputMismatch, n, "coopmat: too many groups for the device");
   std::vector<std::uint32_t> constants = conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
   constants.insert(constants.end(), {tm, wg, sgs, kc});
   for (const std::uint32_t c : space_constants(attrs->epilogue)) constants.push_back(c);

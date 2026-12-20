@@ -316,7 +316,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   // then enough, the screen keeps its notices for what can be seen.
   const gpu::PrecisionNotice& precision = (*artifact)->reduced;
   if (const i18n::Translated reduced = reduced_precision_notice(label.name, precision); !reduced.empty()) {
-    if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb)
+    if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb && !precision.half_storage)
       log_channel("app")->info(
           "engine {}: reduced precision on {} layer(s), {:.1f} dB against the computation in "
           "float, no notice on screen",

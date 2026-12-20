@@ -103,6 +103,24 @@ std::vector<KernelChoice> ranked_choices(const PresetTable& table, std::uint64_t
   return out;
 }
 
+std::optional<TableGain> table_gain(const PresetTable& table, std::uint64_t signature,
+                                    const KernelChoice& chosen, bool (*rounds)(const KernelChoice&)) {
+  const auto entry = std::ranges::find(table.entries, signature, &PresetEntry::signature);
+  if (entry == table.entries.end()) return std::nullopt;
+  std::optional<double> mine;
+  std::optional<double> exact;
+  for (const PresetChoice& rank : entry->ranked) {
+    if (rank.variant.empty()) continue;
+    auto tuning = tuning_of(rank.tuning);
+    if (!tuning) continue;
+    const KernelChoice choice{.variant = std::string(rank.variant), .tuning = std::move(*tuning)};
+    if (choice == chosen && !mine) mine = rank.relative;
+    if (!rounds(choice) && (!exact || rank.relative < *exact)) exact = rank.relative;
+  }
+  if (!mine || !exact || *mine <= 0.0) return std::nullopt;
+  return TableGain{.chosen = *mine, .exact = *exact};
+}
+
 // --- Neighbour's ranks ---
 
 bool matrix_variant(const KernelChoice& choice) {

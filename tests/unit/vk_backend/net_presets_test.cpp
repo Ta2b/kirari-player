@@ -129,6 +129,27 @@ TEST_CASE("Preset tables: ranks of a signature among the candidates", "[vk_backe
   CHECK(net::ranked_choices(table, 8, candidates).empty());
 }
 
+TEST_CASE("Preset tables: the gain a table recorded for an announced choice", "[vk_backend][autotune]") {
+  const std::array<net::PresetEntry, 2> entries{{
+      {.signature = 7,
+       .ranked = {{{"c96_wino_f32", "1,6", 1.0}, {"coopmat", "2,4,1", 1.3}, {"coopmat", "1,2", 1.2}}}},
+      {.signature = 8, .ranked = {{{"coopmat_acc16", "1,2", 1.0}, {"c64_wino", "1,1", 1.1}}}},
+  }};
+  const net::PresetTable table{
+      .family = GpuFamily::NvidiaAda, .candidates = "c13", .lowering = 18, .entries = entries};
+  const net::KernelChoice wino{.variant = "c96_wino_f32", .tuning = {1, 6}};
+  const auto gain = net::table_gain(table, 7, wino, net::announced_precision);
+  REQUIRE(gain);
+  CHECK(gain->chosen == 1.0);
+  CHECK(gain->exact == 1.2);  // the best rank without float16 rounding
+  // No rank without float16 rounding, or a choice the table does not rank: nothing to quantify.
+  CHECK_FALSE(
+      net::table_gain(table, 8, {.variant = "coopmat_acc16", .tuning = {1, 2}}, net::announced_precision));
+  CHECK_FALSE(
+      net::table_gain(table, 7, {.variant = "c96_wino_f32", .tuning = {2, 6}}, net::announced_precision));
+  CHECK_FALSE(net::table_gain(table, 9, wino, net::announced_precision));
+}
+
 TEST_CASE("Preset tables: a neighbour without matrices does not remove them", "[vk_backend][autotune]") {
   // A Radeon 860M (RDNA 3.5, matrices allowed and first) that only has the table of an RX 6500 (RDNA 2).
   const std::vector<net::KernelChoice> matrices{{.variant = "coopmat", .tuning = {1, 8}},

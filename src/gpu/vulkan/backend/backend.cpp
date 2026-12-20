@@ -523,6 +523,12 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   if (context_->lost())
     return std::unexpected(
         Refusal{RefusalCode::DeviceLost, std::format("{}: device lost during the build", model.id)});
+  // Without the gate (kernels unchecked), the float16 computation of a float32 network is still announced.
+  data->notice.half_storage = data->half_storage;
+  if (data->half_storage)
+    log(BackendLogLevel::Warn, std::format("{}: float32 network computed in float16 to gain speed (loss "
+                                           "against float32 and gain not measured)",
+                                           model.id));
   if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
     return std::unexpected(ok.error());
   save_pipelines();  // the pipelines of the autotune and of the gate
@@ -560,7 +566,7 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
                                                              const net::Autotuner* tuner,
                                                              const Progress* progress,
                                                              std::optional<bool> strict) {
-  data.notice = {};
+  data.notice = {.half_storage = data.half_storage};
   // The reference kernels everywhere, when the autotuner's choices cannot be checked.
   const auto to_reference = [&](std::string_view why) -> std::expected<net::GateVerdict, Refusal> {
     log(BackendLogLevel::Warn, std::format("{}: {}, reference kernels everywhere", model.id, why));
@@ -601,6 +607,7 @@ std::expected<net::GateVerdict, Refusal> VulkanBackend::gate(const ModelSpec& mo
       log(BackendLogLevel::Warn, notice);
     // And on screen: the artifact keeps it for the following launches.
     data.notice = net::precision_notice(data.choices, *gated, measured);
+    data.notice.half_storage = data.half_storage;
     return gated->verdict;
   }
   auto program = net::lower(data.graph, gated->choices, profile_.target);
@@ -678,10 +685,13 @@ std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifa
                                            core::to_utf8(artifact.path.filename())));
     data->dispatches = program->dispatches;
     data->shaders = std::move(shaders);
-    // A program the gate has never seen does not serve without it: it replays as at build time, and its
-    // possible fallback (reference kernels) gives the loaded program.
+    // A program the gate has never seen does not serve without it: it replays as at build time, under the
+    // rule of its build (strict or not, ArtifactData::strict), and its possible fallback (reference kernels)
+    // gives the loaded program.
     if (options_.autotune && options_.tuner.verify) {
-      if (auto ok = gate(ModelSpec{.id = core::to_utf8(artifact.path.stem())}, *data); !ok)
+      if (auto ok = gate(ModelSpec{.id = core::to_utf8(artifact.path.stem())}, *data, nullptr, nullptr,
+                         data->strict);
+          !ok)
         return std::unexpected(ok.error());
       if (data->dispatches != program->dispatches) {
         program = net::lower(data->graph, data->choices, profile_.target);

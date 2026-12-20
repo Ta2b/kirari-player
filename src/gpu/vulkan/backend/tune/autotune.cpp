@@ -1,3 +1,4 @@
+// The Vulkan engine's autotuner: choosing and measuring a layer; the contract is in autotune.h.
 #include "gpu/vulkan/backend/tune/autotune.h"
 
 #include <algorithm>
@@ -211,7 +212,8 @@ Autotuner::Autotuner(VkContext& context, MemoryAllocator& memory, PipelineCache&
       options_(options),
       tables_(select_presets(presets, profile_.family, profile_.driver, candidate_set(profile_.target),
                              kLoweringVersion)),
-      period_ns_(timestamp_period(context)) {
+      period_ns_(timestamp_support(context).period_ns),
+      valid_bits_(timestamp_support(context).valid_bits) {
   decisions_ = tables_.ignored;
   load_cache();
 }
@@ -222,12 +224,13 @@ namespace {
 
 // At close speed (less than 5 %, or two standard deviations of the fastest, at most 10 %), the variant with
 // float sums wins over the reduced precision one: precision then costs nothing, and a noise difference does
-// not decide. `full_precision_us` receives the best variant with float sums, to quantify the gain.
+// not decide. `full_precision_us` receives the best variant without float16 rounding (announced_precision),
+// to quantify the gain.
 std::optional<Measured> pick_best(std::vector<Measured>& measured, std::optional<double>& full_precision_us) {
   const auto fp16_sums = [](const Measured& m) { return low_precision(m.choice); };
   std::optional<Measured> best;
   for (const Measured& m : measured) {
-    if (!fp16_sums(m) && (!full_precision_us || m.median_us < *full_precision_us))
+    if (!announced_precision(m.choice) && (!full_precision_us || m.median_us < *full_precision_us))
       full_precision_us = m.median_us;
   }
   if (measured.empty()) return best;
@@ -312,7 +315,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     // A lowering trial puts its variant ahead of each rank (tune/deduced.h, with_trials).
     std::vector<KernelChoice> ranks =
         with_trials(trial_target(), ranked_choices(*tables_.own, signature, candidates), candidates);
-    if (auto chosen = from_ranks(graph, node, ranks, candidates, true)) {
+    if (auto chosen = from_ranks(graph, node, ranks, candidates, true, tables_.own, signature)) {
       ++from_table_;
       return *chosen;
     }
@@ -332,7 +335,7 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
     if (options_.mode == TuneMode::ShortList && !ranks.empty())
       return measure_candidates(graph, node, short_list(ranks, candidates), key, stop);
     if (drops_matrices(ranks, candidates)) return default_choice(graph, node, candidates);
-    if (auto chosen = from_ranks(graph, node, ranks, candidates, false)) {
+    if (auto chosen = from_ranks(graph, node, ranks, candidates, false, tables_.neighbour, signature)) {
       ++from_neighbour_;
       return *chosen;
     }
@@ -482,7 +485,7 @@ std::expected<KernelChoice, Refusal> Autotuner::measure_candidates(const lower::
   decisions_.push_back(std::format("node {} ({}): {} {}, {:.1f} ± {:.1f} µs among {} measured", node,
                                    graph.nodes[node].name, best->choice.variant, tuning_text(best->choice),
                                    best->median_us, best->spread_us, measured.size()));
-  if (low_precision(best->choice)) {
+  if (announced_precision(best->choice)) {
     reduced_.push_back({.node = node,
                         .variant = best->choice.variant,
                         .chosen_us = best->median_us,
@@ -808,7 +811,9 @@ std::expected<Autotuner::PassTimes, Refusal> Autotuner::stamped_passes(const Des
     if (auto again = stamp_retry(own, options)) return PassTimes{.retry = again};
     for (std::uint32_t i = 0; i < count; ++i) {
       if (from + i < options.warmup) continue;
-      out.samples.push_back(static_cast<double>(own[i + 1] - own[i]) * period_ns_ / 1000.0 / repeats);
+      out.samples.push_back(
+          ticks_to_ns(own[i], own[i + 1], {.period_ns = period_ns_, .valid_bits = valid_bits_}) / 1000.0 /
+          repeats);
     }
   }
   return out;
@@ -845,7 +850,7 @@ std::expected<Autotuner::PassTimes, Refusal> Autotuner::host_passes(const Descri
 // a clock failure: more dispatches per pass, and, at the ceiling, the host for this choice only.
 std::optional<TunerOptions> Autotuner::stamp_retry(std::span<const std::uint64_t> ticks,
                                                    const TunerOptions& options) {
-  switch (check_stamps(ticks)) {
+  switch (check_stamps(ticks, valid_bits_)) {
     case StampCheck::Ok:
       break;
     case StampCheck::Backwards:
@@ -865,10 +870,15 @@ std::optional<TunerOptions> Autotuner::stamp_retry(std::span<const std::uint64_t
   return std::nullopt;
 }
 
-StampCheck check_stamps(std::span<const std::uint64_t> ticks) {
-  if (std::ranges::adjacent_find(ticks, std::greater<>()) != ticks.end()) return StampCheck::Backwards;
-  if (std::ranges::adjacent_find(ticks, std::equal_to<>()) != ticks.end()) return StampCheck::Flat;
-  return StampCheck::Ok;
+StampCheck check_stamps(std::span<const std::uint64_t> ticks, std::uint32_t valid_bits) {
+  const std::uint64_t mask = valid_bits >= 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << valid_bits) - 1;
+  bool flat = false;
+  for (std::size_t i = 1; i < ticks.size(); ++i) {
+    const std::uint64_t step = (ticks[i] - ticks[i - 1]) & mask;
+    if (step > mask / 2) return StampCheck::Backwards;
+    flat = flat || step == 0;
+  }
+  return flat ? StampCheck::Flat : StampCheck::Ok;
 }
 
 }  // namespace kirari::gpu::vk::net
