@@ -214,10 +214,14 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
     return;
   }
   const auto result = view.bench->result();
-  if (result && *result)
-    note(i18n::tr("Done. The next screen shows what was kept."));
-  else
+  if (!result || !*result) {
+    // Failed: the three ways again, the measure among them.
     note(i18n::tr("The measurement did not finish: the estimate for this card is kept (see log)."));
+    ImGui::Spacing();
+    draw_ways(view, wizard);
+    return;
+  }
+  note(i18n::tr("Done. The next screen shows what was kept."));
   ImGui::BeginDisabled(view.bench_on_battery);
   if (ImGui::Button(i18n::tr("Measure again"))) view.bench_asked = true;
   ImGui::EndDisabled();
