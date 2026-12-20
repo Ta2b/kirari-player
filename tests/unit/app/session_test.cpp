@@ -653,6 +653,21 @@ TEST_CASE("Volume and audio delay go to the audio thread", "[app][session]") {
   CHECK(rig.stages.log[1] == "audio delay -40000");
 }
 
+TEST_CASE("A sound setting refused by a full audio box is sent again", "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig;
+  rig.stages.refuse_audio = 2;
+  rig.session.command(cmd::SetVolume{.gain = 0.5F});
+  rig.session.command(cmd::SetAudioDelay{.delay_us = -40'000});
+  CHECK(rig.stages.log.empty());
+  rig.tick();
+  REQUIRE(rig.stages.log.size() == 2);
+  CHECK(rig.stages.log[0] == "volume 0.50");
+  CHECK(rig.stages.log[1] == "audio delay -40000");
+  rig.tick();  // passed: not sent twice
+  CHECK(rig.stages.log.size() == 2);
+}
+
 TEST_CASE("The bar shows the target of a running seek, then the frame", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig(SessionConfig{.duration_us = 100'000'000});

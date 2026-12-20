@@ -97,6 +97,10 @@ PcmConverter::~PcmConverter() = default;
 std::expected<PcmBlock, Refusal> PcmConverter::convert(const AVFrame& frame,
                                                        std::optional<std::int64_t> pts_us) {
   PcmBlock block{.channels = output_.channels};
+  // After a seek, an untimed first frame would be dated at 0 and make the audio clock jump to the start of
+  // the file: it is left out until a timed one places the stream. At the very start, 0 is its place.
+  if (pts_us) sought_ = false;
+  if (!pts_us && !next_pts_us_ && sought_) return block;
   if (const std::string input = describe(frame); input != input_) {
     block = drain();  // the tail of the old format goes before the new one
     if (auto configured = configure(frame); !configured) return std::unexpected(configured.error());
@@ -126,6 +130,7 @@ void PcmConverter::reset() {
   swr_.reset();
   input_.clear();
   next_pts_us_.reset();
+  sought_ = true;
 }
 
 std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
@@ -170,9 +175,14 @@ int PcmConverter::append(PcmBlock& block, const AVFrame* frame) {
   const std::uint8_t* const* in = frame != nullptr ? frame->extended_data : nullptr;
   const int converted = swr_convert(swr_.get(), out.data(), capacity, in, in_frames);
   block.samples.resize(start + static_cast<std::size_t>(std::max(converted, 0)) * channels);
-  if (downmix_)
-    std::for_each(block.samples.begin() + static_cast<std::ptrdiff_t>(start), block.samples.end(),
-                  [](float& sample) { sample = soft_limit(sample); });
+  // A NaN or an infinity from a damaged stream would reach the hardware as a loud click, and break the
+  // ordering the speech detector sorts with: silence instead.
+  const bool downmix = downmix_;
+  std::for_each(block.samples.begin() + static_cast<std::ptrdiff_t>(start), block.samples.end(),
+                [downmix](float& sample) {
+                  if (!std::isfinite(sample)) sample = 0.0F;
+                  if (downmix) sample = soft_limit(sample);
+                });
   return converted;
 }
 

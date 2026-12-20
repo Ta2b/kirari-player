@@ -112,14 +112,34 @@ TEST_CASE("PcmConverter: without a timestamp, the block follows the previous one
           "[audio][converter]") {
   PcmConverter converter({.sample_rate = 48'000, .channels = 2});
   const auto frame = sine_frame(AV_SAMPLE_FMT_FLT, 48'000, 2, 480, 1'000.0, 0.5, 0);
+  const auto first = PcmConverter({.sample_rate = 48'000, .channels = 2}).convert(*frame, std::nullopt);
+  REQUIRE(first);
+  CHECK(first->pts_us == 0);  // the very start of the stream: 0 is its place
   REQUIRE(converter.convert(*frame, 1'000'000));
   const auto next = converter.convert(*frame, std::nullopt);
   REQUIRE(next);
   CHECK(next->pts_us == 1'010'000);
   converter.reset();
+  // After a seek, an untimed frame is left out instead of being dated at the start of the file.
   const auto after_reset = converter.convert(*frame, std::nullopt);
   REQUIRE(after_reset);
-  CHECK(after_reset->pts_us == 0);
+  CHECK(after_reset->frames() == 0);
+  const auto timed = converter.convert(*frame, 5'000'000);
+  REQUIRE(timed);
+  CHECK(timed->pts_us == 5'000'000);
+  CHECK(timed->frames() == 480);
+}
+
+TEST_CASE("PcmConverter: a NaN or an infinity from the decoder comes out as silence", "[audio][converter]") {
+  PcmConverter converter({.sample_rate = 48'000, .channels = 2});
+  const auto frame = sine_frame(AV_SAMPLE_FMT_FLT, 48'000, 2, 480, 1'000.0, 0.5, 0);
+  auto* samples = reinterpret_cast<float*>(frame->data[0]);
+  samples[10] = std::nanf("");
+  samples[11] = INFINITY;
+  const auto block = converter.convert(*frame, 0);
+  REQUIRE(block);
+  for (const float sample : block->samples) CHECK(std::isfinite(sample));
+  CHECK(block->samples[10] == 0.0F);
 }
 
 TEST_CASE("PcmConverter: resampling gives back its tail at the drain", "[audio][converter]") {

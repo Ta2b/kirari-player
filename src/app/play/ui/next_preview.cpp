@@ -10,39 +10,47 @@
 namespace kirari::app::play {
 
 NextPreview::~NextPreview() {
-  thread_ = {};  // stopped and joined before the image goes
+  stop_reading();
+}
+
+void NextPreview::stop_reading() {
+  stop_or_abandon("next preview", std::move(thread_), exited_.finished(), shared_);
 }
 
 void NextPreview::set(std::optional<std::filesystem::path> next, std::filesystem::path store) {
   {
-    const std::scoped_lock lock(mutex_);
-    if (next == next_) return;
-    next_ = next;
-    image_.reset();
-    fresh_ = false;
+    const std::scoped_lock lock(shared_->mutex);
+    if (next == shared_->next) return;
+    shared_->next = next;
+    shared_->image.reset();
+    shared_->fresh = false;
   }
-  thread_ = {};
+  stop_reading();
   if (!next) return;
-  thread_ = background_thread("next preview", [this, file = std::move(*next), store = std::move(store)](
-                                                  const std::stop_token& stop) { run(stop, file, store); });
+  exited_ = ExitFlag{};
+  thread_ = background_thread("next preview", [shared = shared_, exited = exited_, file = std::move(*next),
+                                               store = std::move(store)](const std::stop_token& stop) {
+    const ExitFlag::Mark mark = exited.mark();
+    run(stop, *shared, file, store);
+  });
 }
 
 bool NextPreview::take_fresh() {
-  const std::scoped_lock lock(mutex_);
-  return std::exchange(fresh_, false);
+  const std::scoped_lock lock(shared_->mutex);
+  return std::exchange(shared_->fresh, false);
 }
 
 std::optional<PreviewTile> NextPreview::tile() {
   std::shared_ptr<const media::PreviewImage> image;
   {
-    const std::scoped_lock lock(mutex_);
-    image = image_;
+    const std::scoped_lock lock(shared_->mutex);
+    image = shared_->image;
   }
   if (!image) return std::nullopt;
   return texture_.show(image);
 }
 
-void NextPreview::run(const std::stop_token& stop, const std::filesystem::path& next,
+void NextPreview::run(const std::stop_token& stop, Shared& shared, const std::filesystem::path& next,
                       const std::filesystem::path& store) {
   auto reader = media::KeyframePreview::open(next, kWidth, stop);
   if (stop.stop_requested()) return;
@@ -61,10 +69,10 @@ void NextPreview::run(const std::stop_token& stop, const std::filesystem::path& 
     log_channel("app")->info("next episode preview: {}", image.error().detail);
     return;
   }
-  const std::scoped_lock lock(mutex_);
-  if (next_ != next) return;
-  image_ = std::make_shared<const media::PreviewImage>(std::move(*image));
-  fresh_ = true;
+  const std::scoped_lock lock(shared.mutex);
+  if (shared.next != next) return;
+  shared.image = std::make_shared<const media::PreviewImage>(std::move(*image));
+  shared.fresh = true;
 }
 
 }  // namespace kirari::app::play

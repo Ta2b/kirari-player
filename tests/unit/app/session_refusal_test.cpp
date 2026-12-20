@@ -88,6 +88,30 @@ TEST_CASE("An end of stream after playback was abandoned is a failure, not an en
   CHECK(rig.session.failure()->detail == "source: lecture d'un paquet, après 6 essais");
 }
 
+TEST_CASE("A read the source abandons is not announced as playback going on", "[app][session]") {
+  Rig rig;
+  Refusal lost{RefusalCode::IoFailed, "packet read, after 9 attempts"};
+  lost.recoverable = true;
+  rig.session.handle(StageRefusal{.stage = "source", .refusal = lost});
+  CHECK_FALSE(rig.session.take_notice().has_value());
+}
+
+TEST_CASE("A seek after an abandoned read reads the file again: the failure goes", "[app][session]") {
+  Rig rig(SessionConfig{.duration_us = 600'000'000});
+  Refusal lost{RefusalCode::IoFailed, "packet read, after 9 attempts"};
+  lost.recoverable = true;
+  rig.session.handle(StageRefusal{.stage = "source", .refusal = lost});
+  rig.session.handle(StreamEnded{.epoch = rig.session.epoch()});
+  REQUIRE(rig.session.failure().has_value());
+  rig.session.command(cmd::Seek{.target_us = 60'000'000});
+  CHECK_FALSE(rig.session.failure().has_value());
+  // A fatal failure stays, whatever the seeks.
+  rig.session.handle(
+      StageRefusal{.stage = "gpu", .refusal = {RefusalCode::DeviceLost, "lost"}, .fatal = true});
+  rig.session.command(cmd::Seek{.target_us = 30'000'000});
+  CHECK(rig.session.failure().has_value());
+}
+
 TEST_CASE("A real end of stream stays an end of episode", "[app][session]") {
   Rig rig;
   rig.session.handle(StageRefusal{.stage = "audio", .refusal = {RefusalCode::AudioDecodeFailed, "paquet"}});

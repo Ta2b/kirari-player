@@ -31,6 +31,8 @@ class SubtitleQueue {
   // answers, which will no longer be used.
   const subs::SubtitleFrame* for_pts(std::int64_t pts);
   void clear() { frames_.clear(); }
+  // Forgets the answers after pts (requested with settings that changed since); kNoPts: all of them.
+  void drop_after(std::int64_t pts);
   std::size_t size() const { return frames_.size(); }
 
  private:

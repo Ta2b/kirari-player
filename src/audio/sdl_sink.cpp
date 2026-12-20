@@ -185,7 +185,7 @@ void SDLCALL on_postmix(void* sink, const SDL_AudioSpec* spec, float* buffer, in
 }
 
 // Above 100% the gain is followed by the soft limiter, instead of the mixer's hard clipping; likewise when
-// SDL must mix to another channel count than the queue's; the gain changes through a kRampMs ramp, and a
+// SDL must mix the queue down to fewer channels; the gain changes through a kRampMs ramp, and a
 // sound that restarts (resume, flush, new queue) fades in.
 void SdlSink::shape(const SDL_AudioSpec& spec, float* buffer, int bytes) {
   if (spec.channels <= 0 || bytes <= 0) return;
@@ -194,7 +194,7 @@ void SdlSink::shape(const SDL_AudioSpec& spec, float* buffer, int bytes) {
                    .sample_rate = spec.freq,
                    .gain = gain_.load(),
                    .fade_in = fade_in_.exchange(false),
-                   .force_limit = spec.channels != format_.channels,
+                   .force_limit = mix_may_clip(format_.channels, spec.channels),
                    .night = night_.load()});
 }
 

@@ -47,6 +47,11 @@ const subs::SubtitleFrame* SubtitleQueue::for_pts(std::int64_t pts) {
   return &frames_.front();
 }
 
+void SubtitleQueue::drop_after(std::int64_t pts) {
+  if (pts == kNoPts) return frames_.clear();
+  while (!frames_.empty() && frames_.back().pts_us > pts) frames_.pop_back();
+}
+
 void SubtitleQueue::forget_before(std::int64_t pts) {
   // Keeps the last answer with pts <= pts (the frame's) and everything after it.
   while (frames_.size() > 1 && frames_[1].pts_us <= pts) frames_.pop_front();

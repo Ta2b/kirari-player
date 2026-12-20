@@ -147,7 +147,7 @@ std::vector<FramePtr> run(Deinterlacer& deinterlacer, std::vector<FramePtr> fram
 
 }  // namespace
 
-TEST_CASE("3:2 telecine at 29.97: the original frames, whole and in order (A15-02)", "[media][deinterlace]") {
+TEST_CASE("3:2 telecine at 29.97: the original frames, whole and in order", "[media][deinterlace]") {
   const std::vector<FramePtr> input = telecined(20);  // 50 fields, 25 interlaced images
   REQUIRE(input.size() == 25);
   Deinterlacer deinterlacer(FieldMode::InverseTelecine);
@@ -169,7 +169,7 @@ TEST_CASE("3:2 telecine at 29.97: the original frames, whole and in order (A15-0
   }
 }
 
-TEST_CASE("bwdif renders the kept frame when the size changes (A15-04)", "[media][deinterlace]") {
+TEST_CASE("bwdif renders the kept frame when the size changes", "[media][deinterlace]") {
   std::vector<FramePtr> frames;
   for (int i = 0; i < 5; ++i) frames.push_back(combed(720, 480, i));
   for (int i = 5; i < 10; ++i) frames.push_back(combed(1920, 1080, i));
@@ -181,7 +181,7 @@ TEST_CASE("bwdif renders the kept frame when the size changes (A15-04)", "[media
   CHECK(out[5]->width == 1920);
 }
 
-TEST_CASE("bwdif keeps the guessed timestamp of a frame without pts (A15-05)", "[media][deinterlace]") {
+TEST_CASE("bwdif keeps the guessed timestamp of a frame without pts", "[media][deinterlace]") {
   std::vector<FramePtr> frames;
   for (int i = 0; i < 4; ++i) {
     FramePtr f = combed(720, 480, i);
@@ -250,7 +250,7 @@ double error_against_source(Deinterlacer& deinterlacer) {
 
 // Fields from the same instant do not lose half their vertical resolution. Measured outside the repository on
 // this pattern: bwdif alone 39.9 dB, fieldmatch then bwdif without loss.
-TEST_CASE("Fields of the same instant: fieldmatch weaves them back, bwdif alone interpolates them (C15-01)",
+TEST_CASE("Fields of the same instant: fieldmatch weaves them back, bwdif alone interpolates them",
           "[media][deinterlace]") {
   Deinterlacer plain(FieldMode::Deinterlace);
   Deinterlacer matched(FieldMode::MatchFields);

@@ -335,11 +335,15 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   av_dict_set(&av_options, "codec_whitelist", av::kAllowedDecoders, 0);
   const int opened = avformat_open_input(&raw, where.c_str(), nullptr, &av_options);
   av_dict_free(&av_options);
-  if (opened < 0) return refuse_av(RefusalCode::MediaUnreadable, shown, opened);
+  // Closed during opening: said as such, not as a damaged file.
+  const auto failed = [&state, &shown](int err) {
+    return refuse_av(err == AVERROR_EXIT || state->interrupted.load() ? RefusalCode::Cancelled
+                                                                      : RefusalCode::MediaUnreadable,
+                     shown, err);
+  };
+  if (opened < 0) return failed(opened);
   state->format.reset(raw);
-  if (const int err = avformat_find_stream_info(raw, nullptr); err < 0) {
-    return refuse_av(RefusalCode::MediaUnreadable, shown, err);
-  }
+  if (const int err = avformat_find_stream_info(raw, nullptr); err < 0) return failed(err);
   state->start_us = raw->start_time == AV_NOPTS_VALUE ? 0 : raw->start_time;
   state->duration_us = raw->duration == AV_NOPTS_VALUE || raw->duration < 0 ? 0 : raw->duration;
 
@@ -353,6 +357,8 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
     Chapter next{.start_us = to_us(chapter.start, chapter.time_base, state->start_us),
                  .end_us = to_us(chapter.end, chapter.time_base, state->start_us),
                  .title = tag(chapter.metadata, "title")};
+    // A Matroska chapter without ChapterTimeEnd: kNoPts would make end − start overflow.
+    if (next.end_us == kNoPts || next.end_us < next.start_us) next.end_us = next.start_us;
     if (seen.emplace(next.start_us, next.title).second) state->chapters.push_back(std::move(next));
   }
   if (raw->nb_chapters > kMaxChapters && state->chapters.size() == kMaxChapters)
@@ -479,7 +485,7 @@ std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, av::ReadRetr
   const bool data = err == AVERROR_INVALIDDATA;
   // Only the I/O failures that can heal (a disk waking up, Wi-Fi changing access point) are retried
   // (av/read_retry.h).
-  if (!av::ReadRetry::heals(err)) {
+  if (!av::ReadRetry::heals(err, packets_read > 0)) {
     auto refused = refuse_av(RefusalCode::DecodeFailed, "packet read, error that does not heal", err);
     refused.error().recoverable = true;
     return refused;

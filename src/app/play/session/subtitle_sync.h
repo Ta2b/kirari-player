@@ -1,8 +1,7 @@
-// Aligning an external subtitle on the video's audio (the first wish of the "one feature for 2026" thread on
-// r/Stremio): the speech of the whole episode (audio/speech.h) against the file's lines
-// (audio/subtitle_offset.h, ffsubsync's method). Requested from the menu, done in the background by
-// SubtitleSyncJob while playback continues; the offset found becomes the subtitle delay, which can be undone.
-// Nothing leaves the machine.
+// Aligning an external subtitle on the video's audio: the speech of the whole episode (audio/speech.h)
+// against the file's lines (audio/subtitle_offset.h, ffsubsync's method). Requested from the menu, done in
+// the background by SubtitleSyncJob while playback continues; the offset found becomes the subtitle delay,
+// which can be undone. Nothing leaves the machine.
 #pragma once
 
 #include <expected>

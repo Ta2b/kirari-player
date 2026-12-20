@@ -1,9 +1,9 @@
 // The series of the current video, requested from AniList once per file, in the background, and requested
-// again as long as the question fails (no network, AniList down): after 30 s, 1 min, 2 min, then every 5 min.
-// A new episode requests again at once. No separate network test: the question itself stands in for one (a
-// test would succeed while AniList is down, or the reverse). The online theme search (theme_finder.h) and
-// Discord (discord_presence.h) share it: one question per episode, and a network that comes back during an
-// episode benefits both.
+// again as long as the question fails (no network, AniList down): after 30 s, 1 min, 2 min, 4 min, then every
+// 5 min. A new episode requests again at once. No separate network test: the question itself stands in for
+// one (a test would succeed while AniList is down, or the reverse). The online theme search (theme_finder.h)
+// and Discord (discord_presence.h) share it: one question per episode, and a network that comes back during
+// an episode benefits both.
 #pragma once
 
 #include <chrono>

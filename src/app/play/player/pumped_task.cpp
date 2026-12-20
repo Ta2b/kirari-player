@@ -78,6 +78,23 @@ std::size_t abandoned_running(Abandoned kind) {
       std::ranges::count_if(registry.threads, [kind](const Left& each) { return each.kind == kind; }));
 }
 
+void stop_or_abandon(std::string_view name, std::jthread thread, std::function<bool()> finished,
+                     std::shared_ptr<const void> keep, std::chrono::milliseconds limit) {
+  if (!thread.joinable()) return;
+  thread.request_stop();
+  const auto until = std::chrono::steady_clock::now() + limit;
+  while (!finished()) {
+    if (std::chrono::steady_clock::now() >= until) {
+      log_channel("app")->warn("{}: no stop within {} ms, left to itself", name, limit.count());
+      abandon_thread(std::move(thread),
+                     [finished = std::move(finished), keep = std::move(keep)] { return finished(); });
+      return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  thread.join();
+}
+
 void finish_after_close(std::string_view name, const std::function<bool()>& finished) {
   // The windows hide: the close button has answered. SDL_GetWindows returns a copy to free.
   const bool video = SDL_WasInit(SDL_INIT_VIDEO) != 0;

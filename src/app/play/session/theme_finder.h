@@ -15,6 +15,7 @@
 #include <string>
 #include <thread>
 
+#include "app/play/player/pumped_task.h"
 #include "app/play/session/chapters.h"
 #include "app/play/session/series_lookup.h"
 #include "app/play/session/theme_search.h"
@@ -28,6 +29,16 @@ struct ThemeSources {
   bool animethemes = false;  // animethemes
   friend bool operator==(const ThemeSources&, const ThemeSources&) = default;
 };
+
+class ThemeFinder;
+
+// Destroying a ThemeFinder stops its search from the window's thread: the search is waited for at most
+// kReaderStopLimit, then left to its fate with the object it reads (a read stuck on a silent network share
+// does not freeze the window at the next episode or at closing).
+struct ThemeFinderRetire {
+  void operator()(ThemeFinder* finder) const;
+};
+using ThemeFinderPtr = std::unique_ptr<ThemeFinder, ThemeFinderRetire>;
 
 class ThemeFinder {
  public:
@@ -81,9 +92,11 @@ class ThemeFinder {
   std::mutex mutex_;
   std::optional<EpisodeThemes> found_;
   std::atomic<std::int64_t> late_frames_{0};
-  // Each long loop of the search checks for the stop: the destructor, on the playback thread, requests it and
-  // joins without waiting.
+  // Each long loop of the search checks for the stop; ThemeFinderRetire waits for it at most
+  // kReaderStopLimit.
+  ExitFlag exited_;
   std::jthread thread_;
+  friend struct ThemeFinderRetire;
 };
 
 }  // namespace kirari::app::play

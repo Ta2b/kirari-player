@@ -1,6 +1,7 @@
 // A file's audio read apart (audio_read.h): mono 8 kHz output through libswresample.
 #include "app/play/session/audio_read.h"
 
+#include <algorithm>
 #include <array>
 #include <condition_variable>
 #include <mutex>
@@ -14,8 +15,12 @@ namespace kirari::app::play {
 
 // --- The pace ---
 
-ReadPace::ReadPace(const media::Demuxer& demuxer, const std::atomic<std::int64_t>* late)
-    : demuxer_(demuxer), late_(late), seen_(late != nullptr ? late->load(std::memory_order_relaxed) : 0) {
+ReadPace::ReadPace(const media::Demuxer& demuxer, const std::atomic<std::int64_t>* late,
+                   std::int64_t full_rate)
+    : demuxer_(demuxer),
+      late_(late),
+      full_rate_(full_rate),
+      seen_(late != nullptr ? late->load(std::memory_order_relaxed) : 0) {
   restart();
 }
 
@@ -45,7 +50,7 @@ bool ReadPace::wait(const std::stop_token& stop) {
     slow_ = slow;
     restart();
   }
-  const std::int64_t rate = slow_ ? kReadBytesPerSecond : kFastBytesPerSecond;
+  const std::int64_t rate = slow_ ? std::min(kReadBytesPerSecond, full_rate_) : full_rate_;
   const auto due =
       start_ + std::chrono::microseconds((demuxer_.bytes_read() - start_bytes_) * 1'000'000 / rate);
   if (due > now) return sleep_unless_stopped(due - now, stop);

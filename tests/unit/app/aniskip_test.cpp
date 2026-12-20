@@ -32,6 +32,12 @@ TEST_CASE("Episode name: group, quality and checksum discarded", "[app][aniskip]
   CHECK(episode_name("Cowboy Bebop (1998) 05") == EpisodeName{"Cowboy Bebop", 0, 5});
 }
 
+TEST_CASE("Episode name: a channel layout, a codec or a year is not the episode", "[app][aniskip]") {
+  CHECK_FALSE(episode_name("Title.1080p.WEB-DL.DDP5.1.H.264-GRP").has_value());
+  CHECK(episode_name("Re:Zero - 2016 Special - 03") == EpisodeName{"Re:Zero - 2016 Special", 0, 3});
+  CHECK(episode_name("Show - 12.5 [1080p]") == EpisodeName{"Show", 0, 12});
+}
+
 TEST_CASE("Episode name: the folder gives the title of a name that only has the number", "[app][aniskip]") {
   CHECK(episode_name("05", "[Group] Frieren (BD 1080p)") == EpisodeName{"Frieren", 0, 5});
   CHECK(episode_name("Episode 05", "Frieren") == EpisodeName{"Frieren", 0, 5});

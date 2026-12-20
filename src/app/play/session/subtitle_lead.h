@@ -5,9 +5,9 @@
 // instants the source has not reached yet. SubtitleLead opens the file a second time, only keeps the chosen
 // track in it and sends it to subs:
 // - at each seek, from kSubtitlePrerollUs before the target up to kSubtitleLeadUs after it (plus |delay|),
-//   then, second, from kSubtitleBackfillUs before the target up to the start of this first range: the lines
-//   started well before the target and still on screen (scrolling credits, a scene's sign). A range already
-//   read is not read again;
+//   then, second and at a restrained pace, from kSubtitleBackfillUs before the target up to the start of
+//   this first range: the lines started well before the target and still on screen (scrolling credits, a
+//   scene's sign). A range already read is not read again;
 // - as long as the delay is negative, up to |delay| + kSubtitleLeadUs after the requested instant.
 // The packets the source also delivers are duplicates the track sets aside (SubtitleTrack::add_packet). An
 // external file does not need it: it is read in full.

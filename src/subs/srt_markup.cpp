@@ -93,11 +93,12 @@ bool safe_face(std::string_view face) {
       face, [](char c) { return c == '{' || c == '}' || c == '\\' || static_cast<unsigned char>(c) < 0x20; });
 }
 
-// The size is an integer. From 1 to 7 without a unit, it is the HTML scale (3: the style's size, 16); beyond,
-// ASS points, bounded at 200. Anything else ("+1", "big", empty, 0): ignored.
+// The size is an integer. From 1 to 7 without a unit, it is the HTML scale around the text style's size (3:
+// the Default style's 22, srt.cpp); beyond, ASS points, bounded at 200. Anything else ("+1", "big", empty,
+// 0): ignored.
 std::optional<std::string> font_size(std::string_view value) {
-  constexpr std::array<int, 7> kHtmlSizes{10, 13, 16, 18,
-                                          24, 32, 48};  // 0,63 ; 0,82 ; 1 ; 1,12 ; 1,5 ; 2 ; 3
+  // 22 × 0.63, 0.82, 1, 1.12, 1.5, 2, 3.
+  constexpr std::array<int, 7> kHtmlSizes{14, 18, 22, 25, 33, 44, 66};
   constexpr int kMaxSize = 200;
   const bool unit = value.ends_with("px") || value.ends_with("pt");  // a unit: ASS points, not the scale
   if (unit) value.remove_suffix(2);

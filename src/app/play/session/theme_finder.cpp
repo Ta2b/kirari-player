@@ -37,14 +37,21 @@ ThemeFinder::ThemeFinder(std::filesystem::path file, std::optional<std::filesyst
       sources_(sources),
       duration_us_(duration_us),
       series_(std::move(series)) {
-  thread_ = background_thread("generiques",
-                              [this, neighbour = std::move(neighbour)](const std::stop_token& stop) mutable {
-                                run(stop, std::move(neighbour));
-                              });
+  thread_ = background_thread("themes", [this, exited = exited_, neighbour = std::move(neighbour)](
+                                            const std::stop_token& stop) mutable {
+    const ExitFlag::Mark mark = exited.mark();
+    run(stop, std::move(neighbour));
+  });
 }
 
 ThemeFinder::~ThemeFinder() {
   thread_.request_stop();
+}
+
+void ThemeFinderRetire::operator()(ThemeFinder* finder) const {
+  std::jthread thread = std::move(finder->thread_);
+  const std::function<bool()> finished = finder->exited_.finished();
+  stop_or_abandon("themes", std::move(thread), finished, std::shared_ptr<const ThemeFinder>(finder));
 }
 
 std::optional<EpisodeThemes> ThemeFinder::result() {

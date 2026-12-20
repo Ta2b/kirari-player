@@ -277,7 +277,10 @@ class Session {
   void on_stream_ended(const StreamEnded& end) {
     if (end.epoch != epoch_) return;
     stream_ended_ = true;
-    if (read_lost_ && !failure_) failure_ = std::move(read_lost_);
+    if (read_lost_ && !failure_) {
+      failure_ = std::move(read_lost_);
+      failure_from_read_ = true;
+    }
   }
   void request_subtitles(const RingFrame& frame);
   void retire(const RingFrame& frame);
@@ -308,8 +311,10 @@ class Session {
   void send_pause();
   void retry_clock();
   void retry_pending(std::int64_t host_now);  // refused seeks and clock commands, at the round that is theirs
-  void resume();                              // cmd::Play
-  void step_frame(int direction);             // cmd::StepFrame
+  std::optional<cmd::SetVolume> pending_volume_;  // refused by the audio box, sent again by retry_pending
+  std::optional<cmd::SetAudioDelay> pending_audio_delay_;
+  void resume();                                            // cmd::Play
+  void step_frame(int direction);                           // cmd::StepFrame
   void frame_lines(std::vector<std::string>& lines) const;  // the lines of the OSD's frames
   void extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const;  // the chain's
   struct ClockRetry {
@@ -347,6 +352,7 @@ class Session {
   bool finished_ = false;
   std::optional<Refusal> failure_;
   std::optional<Refusal> read_lost_;  // playback abandoned by the source in the current epoch
+  bool failure_from_read_ = false;    // failure_ is read_lost_'s: a seek reads the file again
   bool resized_ = false;
   bool quit_ = false;
   EditionPlan plan_;                             // the parts of an ordered edition
@@ -378,6 +384,12 @@ class Session {
   std::optional<std::int64_t> previous_line_us_;  // subtitle_line
   std::optional<std::int64_t> next_line_us_;
   std::size_t subtitle_requests_ = 0;  // requests of the epoch without an answer
+  // Answers still owed for requests made before the delay, the size or the switch changed: subs answers in
+  // order, so the next ones are thrown away instead of being shown for a frame.
+  std::size_t stale_subtitle_answers_ = 0;
+  // The subtitles change look (delay, size, turned on): the answers ahead of the screen and those still owed
+  // are out of date, the frame on screen requests its own again (while paused too).
+  void redo_subtitles();
   // The most recent frame whose request had to wait for an answer: the only one that counts, the previous
   // ones would have given subtitles already out of date.
   std::optional<RingFrame> subtitle_waiting_;

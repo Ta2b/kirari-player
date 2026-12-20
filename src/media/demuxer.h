@@ -49,8 +49,9 @@ struct OpenOptions {
 
 class Demuxer {
  public:
-  // stop: a stop requested during opening (closing the video) interrupts it like interrupt(); opening a file
-  // on a silent share does not hold up the closing.
+  // stop: a stop requested during opening (closing the video) interrupts it like interrupt(), between two
+  // reads: a read() blocked in the kernel (silent mounted share) is not cut, the caller bounds its wait
+  // (run_pumped_for, abandon_thread). Refusal Cancelled when stopped.
   static std::expected<Demuxer, Refusal> open(const std::filesystem::path& path, OpenOptions options = {},
                                               std::stop_token stop = {});
 
@@ -75,8 +76,11 @@ class Demuxer {
   // Reads only these tracks from now on; the container skips the others.
   std::expected<void, Refusal> keep_only(std::span<const int> tracks);
 
-  // Makes the current read or seek and all following ones fail, from any thread: closing does not stay stuck
-  // on a network share that no longer answers. No way back; the Demuxer is only good for destruction.
+  // Makes the current read or seek and all following ones fail, from any thread, as soon as FFmpeg checks its
+  // interrupt callback: a retry wait or the next read returns at once. A read() already blocked in the kernel
+  // (hard-mounted share, SMB waiting for its timeout) returns only when the system gives up; the owner's wait
+  // stays bounded by its own guard (CloseWatch, abandon_thread). No way back; the Demuxer is only good for
+  // destruction.
   void interrupt();
 
   // Next packet in file order; std::nullopt at the end of the file. A read error is retried; if it lasts, the

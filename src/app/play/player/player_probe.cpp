@@ -82,7 +82,7 @@ bool settle_given_probe(std::optional<GivenProbe>& probe, PlaceboScreen& screen,
   if (!video && video.error().code == RefusalCode::Cancelled) return false;
   if (video) {
     given = std::move(*video);
-    SDL_SetWindowTitle(screen.window(), std::format("kirari — {}", recent_title(file)).c_str());
+    SDL_SetWindowTitle(screen.window(), std::format("Kirari Player — {}", recent_title(file)).c_str());
     ui.set_title(recent_title(file));
     return true;
   }

@@ -46,7 +46,8 @@ SourceLoop::SourceLoop(SourceMedia media, SourceLinks links, SourceInbox& inbox)
       reserve_(sinks_of(links_), links_.reserve_bytes) {}
 
 void SourceLoop::run(const std::stop_token& stop) {
-  // Stopping the thread also cuts a read stuck on the file (silent network share).
+  // Stopping the thread also cuts a read waiting on the file between two attempts (silent network share); a
+  // read() blocked in the kernel only returns when the system gives up, the closing guard bounds that wait.
   const std::stop_callback interrupt(stop, [this] { media_.demuxer.interrupt(); });
   while (!stop.stop_requested() && !quit_) {
     // Mail first, without blocking: this thread is the only one that empties the mailbox. One lock per
@@ -157,6 +158,7 @@ void SourceLoop::forget_position() {
   reserve_.clear();
   primed_ = false;
   input_ended_ = false;
+  untimed_drops_ = 0;  // a seek counts its own untimed images, not those of the one it interrupted
 }
 
 // --- Delivery and decoding ---

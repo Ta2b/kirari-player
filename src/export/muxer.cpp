@@ -367,7 +367,7 @@ int Muxer::read_source() {
 // waking up) no longer stops audio and subtitles for the rest of the export. False: the copies stop there,
 // reported by copy_error() except on a requested stop; the encoded video stays.
 bool Muxer::retry_copy(int err, av::ReadRetry& retry, const std::stop_token& stop) {
-  if (av::ReadRetry::heals(err) && retry.may_retry(err)) {
+  if (av::ReadRetry::heals(err, copies_read_ > 0) && retry.may_retry(err)) {
     if (retry.attempts(err) == 0)
       log_channel("export")->warn("reading the copied tracks: {}, retrying", av_error_text(err));
     if (!retry.wait(err, [&stop] { return stop.stop_requested(); })) return false;

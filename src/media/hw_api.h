@@ -73,7 +73,8 @@ struct DecoderOptions {
   std::string cuvid_resize;
   // AV1 grain is not applied at decoding but exported (DecodedFrame::grain), so that the chain works on the
   // clean image; the screen resynthesizes it at the Grain setting (docs/av1-grain.md). The player always sets
-  // it, the export never. No effect outside AV1.
+  // it; the export sets it when libplacebo renders (no sink), which resynthesizes it too. No effect outside
+  // AV1.
   bool grain_split = false;
 };
 

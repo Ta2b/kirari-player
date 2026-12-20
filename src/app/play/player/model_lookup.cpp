@@ -79,7 +79,12 @@ std::expected<ModelChoice, Refusal> choose_rife_model(const PlayOptions& options
                       options.was_given("--rife-model"));
   const std::string_view wanted = nearest_rife_model(settings.rife_model);
   const std::string chosen = std::ranges::contains(kRifeForRtx, wanted) ? std::string(wanted) : "";
-  return choose_in(*found, "rife_v", chosen, options.was_given("--rife-model"));
+  ModelChoice choice = choose_in(*found, "rife_v", chosen, options.was_given("--rife-model"));
+  // Like SPAN: a model of the folder outside the catalogue would be offered, then silently replaced.
+  std::erase_if(choice.available, [](const std::string& name) {
+    return !std::ranges::contains(kRifeForRtx, std::string_view(name));
+  });
+  return choice;
 }
 
 std::vector<std::filesystem::path> motion_model_dirs(const PlayerPaths& paths,

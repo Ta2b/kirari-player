@@ -20,8 +20,20 @@ bool digit(char c) {
   return std::isdigit(static_cast<unsigned char>(c)) != 0;
 }
 
+// A "." that joins rather than separates: between two digits ("DDP5.1", "12.5"), or after a single letter
+// before a digit ("H.264"). Read as a space, it would leave a bare number taken for the episode.
+bool joining_dot(std::string_view stem, std::size_t at, const std::string& word) {
+  if (word.empty() || at + 1 >= stem.size() || !digit(stem[at + 1])) return false;
+  if (word.size() == 1 && std::isalpha(static_cast<unsigned char>(word[0])) != 0) return true;
+  if (!digit(word.back())) return false;
+  // Digits up to the next separator: "2025.1080p" is a year then a quality.
+  std::size_t end = at + 1;
+  while (end < stem.size() && digit(stem[end])) ++end;
+  return end == stem.size() || std::string_view(" _.-[({").contains(stem[end]);
+}
+
 // The name without its groups in brackets, parentheses or braces (group, quality, checksum), "_" and "." read
-// as spaces, split at the spaces.
+// as spaces (joining_dot apart), split at the spaces.
 std::vector<std::string> words_of(std::string_view stem) {
   std::vector<std::string> words;
   std::string word;
@@ -29,14 +41,15 @@ std::vector<std::string> words_of(std::string_view stem) {
   const auto cut = [&] {
     if (!word.empty()) words.push_back(std::exchange(word, {}));
   };
-  for (const char c : stem) {
+  for (std::size_t at = 0; at < stem.size(); ++at) {
+    const char c = stem[at];
     if (c == '[' || c == '(' || c == '{') {
       cut();
       ++depth;
     } else if (c == ']' || c == ')' || c == '}') {
       depth = std::max(0, depth - 1);
     } else if (depth == 0) {
-      if (c == ' ' || c == '_' || c == '.')
+      if (c == ' ' || c == '_' || (c == '.' && !joining_dot(stem, at, word)))
         cut();
       else
         word.push_back(c);
@@ -46,9 +59,16 @@ std::vector<std::string> words_of(std::string_view stem) {
   return words;
 }
 
-// The number that starts at `from` in word and goes to the end, a "v2" version allowed; nothing otherwise.
+// The number that starts at `from` in word and goes to the end, a "v2" version allowed, a half episode
+// ("12.5") read as its whole part; nothing otherwise, nor for a channel layout ("5.1", "2.0").
 std::optional<int> number_in(std::string_view word, std::size_t from = 0) {
   std::string_view digits = word.substr(std::min(from, word.size()));
+  if (const std::size_t dot = digits.find('.'); dot != std::string_view::npos) {
+    if (dot == 1 && digits.size() == 3) return std::nullopt;
+    if (dot == 0 || dot + 1 == digits.size() || !std::ranges::all_of(digits.substr(dot + 1), digit))
+      return std::nullopt;
+    digits = digits.substr(0, dot);
+  }
   if (const std::size_t v = digits.find_first_of("vV"); v != std::string_view::npos && v > 0 &&
                                                         v + 1 < digits.size() &&
                                                         std::ranges::all_of(digits.substr(v + 1), digit))
@@ -104,8 +124,9 @@ std::optional<Found> bare_episode(const std::vector<std::string>& words) {
     const auto episode = number_in(words[i]);
     if (!episode) continue;
     const bool year = words[i].size() == 4 && (words[i].starts_with("19") || words[i].starts_with("20"));
+    if (year) continue;  // after "-" too: "Re:Zero - 2016 Special - 03"
     if (words[i - 1] == "-") return Found{i, 0, *episode};
-    if (!year) last = Found{i, 0, *episode};
+    last = Found{i, 0, *episode};
   }
   if (!last && !words.empty())
     if (const auto episode = number_in(words[0])) last = Found{0, 0, *episode};

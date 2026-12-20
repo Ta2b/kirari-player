@@ -45,6 +45,38 @@ std::size_t abandoned_running(Abandoned kind);
 // std::quick_exit, its files already written.
 bool settle_abandoned_threads(std::chrono::milliseconds grace);
 
+// A background thread that reads a file (previews, theme search), stopped from the window's thread: waited
+// for at most limit, then left to its fate (abandon_thread). A read() blocked in the kernel (silent network
+// share) sees neither the stop nor FFmpeg's interrupt callback. keep: what its body still touches, destroyed
+// only once the thread is joined. finished: true once the body has returned (ExitFlag).
+inline constexpr std::chrono::milliseconds kReaderStopLimit{250};
+void stop_or_abandon(std::string_view name, std::jthread thread, std::function<bool()> finished,
+                     std::shared_ptr<const void> keep = {},
+                     std::chrono::milliseconds limit = kReaderStopLimit);
+
+// Raised when a thread body returns, by an exception too: what stop_or_abandon waits for.
+class ExitFlag {
+ public:
+  // Held by the body for its whole run.
+  class Mark {
+   public:
+    explicit Mark(std::shared_ptr<std::atomic<bool>> flag) : flag_(std::move(flag)) {}
+    Mark(const Mark&) = delete;
+    Mark& operator=(const Mark&) = delete;
+    ~Mark() { flag_->store(true, std::memory_order_release); }
+
+   private:
+    std::shared_ptr<std::atomic<bool>> flag_;
+  };
+  Mark mark() const { return Mark(flag_); }
+  std::function<bool()> finished() const {
+    return [flag = flag_] { return flag->load(std::memory_order_acquire); };
+  }
+
+ private:
+  std::shared_ptr<std::atomic<bool>> flag_ = std::make_shared<std::atomic<bool>>(false);
+};
+
 // Like start_task, but the returned future does not wait for the task on destruction: the thread is kept in
 // the registry of abandoned ones, settle_abandoned_threads decides on exit. For a system command that cannot
 // be stopped (xdg-mime, update-desktop-database) that the user may start just before quitting.
