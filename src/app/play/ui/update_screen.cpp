@@ -2,7 +2,6 @@
 #include "app/play/ui/update_screen.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -137,9 +136,7 @@ int draw_dialog(const Dialog& d, float scale) {
 // for the end (DeferredDrops).
 class OfferWindow {
  public:
-  OfferWindow(const UpdateScreen& s, std::atomic<bool>& shown) : s_(s), shown_(shown) {
-    s_.ui.set_keyboard_nav(true);
-  }
+  explicit OfferWindow(const UpdateScreen& s) : s_(s) { s_.ui.set_keyboard_nav(true); }
   ~OfferWindow() { s_.ui.set_keyboard_nav(false); }
   OfferWindow(const OfferWindow&) = delete;
   OfferWindow& operator=(const OfferWindow&) = delete;
@@ -156,7 +153,6 @@ class OfferWindow {
     }
     ignored_.clear();
     int pressed = kNothing;
-    if (!d.heading.empty()) shown_.store(true);
     const auto shown = s_.screen.show(ShowRequest{
         .ui = s_.ui.dialog(host_now_us(), [&](float scale) { pressed = draw_dialog(d, scale); })});
     if (!shown) {
@@ -169,7 +165,6 @@ class OfferWindow {
 
  private:
   const UpdateScreen& s_;
-  std::atomic<bool>& shown_;  // UpdateNews::screen_shown
   DeferredDrops drops_;
   std::vector<Input> ignored_;
 };
@@ -384,7 +379,7 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
   // A restart of the player (a setting, a lost GPU, the installation just made or undone) shows nothing in
   // the middle of a session: playback's notice and General > Application still tell.
   if (s.relaunched) return LaunchUpdate::Go;
-  OfferWindow window(s, news.screen_shown);
+  OfferWindow window(s);
   if (const auto stop = check_if_due(window, state_file, *saved)) return *stop;
   const UpdateState state = load_update_state(state_file);
   const InstallPlace place = find_install_place(s.paths.executable);

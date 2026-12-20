@@ -23,10 +23,6 @@ struct UpdateNews {
   std::atomic<bool> shown{false};    // the notice has appeared
   std::atomic<bool> fresh{false};    // set by the thread: there is something to tell
   std::atomic<bool> offered{false};  // set by the launch screen (update_screen.h): the user already chose
-  // Set by the launch screen when it appeared at all (a check that lasted, an offer, an installation, a
-  // failure): any other launch screen (the calibration offer) waits for a later launch, so that an episode
-  // opened by a double click meets one screen at most.
-  std::atomic<bool> screen_shown{false};
   // Set by the thread: a prepared update waits for "Restart to install" on this copy (not another copy's).
   std::atomic<bool> ready_here{false};
   // New frames shown while the video is not paused (player_run.cpp): what the trial of a new version counts.

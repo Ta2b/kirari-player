@@ -37,8 +37,7 @@ enum class LaunchUpdate : std::uint8_t {
 };
 
 // Only for the user's player (PlayerPaths::updates); the caller leaves out scripted runs. news.offered is set
-// when a version was put in front of the user, so playback does not announce it again; news.screen_shown when
-// the screen appeared at all, so that another launch screen waits for a later launch.
+// when a version was put in front of the user, so playback does not announce it again.
 LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news);
 
 }  // namespace kirari::app::play
