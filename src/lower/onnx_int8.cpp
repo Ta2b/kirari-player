@@ -79,7 +79,9 @@ std::optional<Tensor> fold_per_channel(const Tensor& weights, const Tensor& scal
   if (dequantize) out.data_type = scale.data_type;
   for (std::size_t k = 0; k < out.floats.size(); ++k) {
     const float s = scale.floats[(k / inner) % scale.floats.size()];
-    out.floats[k] = dequantize ? dequantized(out.floats[k], s, scale.data_type) : on_grid(out.floats[k], s);
+    // On the grid, in the weights' type: a float16 initializer stays representable in binary16.
+    out.floats[k] = dequantize ? dequantized(out.floats[k], s, scale.data_type)
+                               : dequantized(on_grid(out.floats[k], s), 1.0F, out.data_type);
   }
   return out;
 }
@@ -179,7 +181,8 @@ std::size_t fuse_int8_quant_pairs(Graph& graph) {
     const auto d_axis = quant_axis(dequant);
     if (qs == nullptr || ds == nullptr || !q_axis || !d_axis || qs->floats != ds->floats) continue;
 
-    if (qs->dims.empty()) {
+    // A scale of one element (some exporters write [1] for a scalar) is a scalar.
+    if (qs->floats.size() == 1) {
       Node fake{.name = dequant.name.empty() ? quant.name : dequant.name,
                 .op_type = "FakeQuantInt8",
                 .domain = "",

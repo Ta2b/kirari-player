@@ -165,8 +165,10 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
     demote_to_half(graph);
   }
   // The grid of the GridSamples in float (DistilDRBA of the first exports), before constant folding rounds
-  // its base through its Cast.
-  (void)lower::promote_grid_chains(graph);
+  // its base through its Cast. The types it changed are checked again here, before the Convs are lowered.
+  if (lower::promote_grid_chains(graph) > 0) {
+    if (auto ok = lower::infer_shapes(graph); !ok) return std::unexpected(ok.error());
+  }
   // The ConvTransposes become Convs (at most 16 tiles of 16 channels, net/lower_conv.cpp): one per phase when
   // it pays off, without matrices only on a large input (kPhasesMinPixelsWithoutMatrices); otherwise a single
   // 3 × 3, which Winograd takes. An input that only Convs read is copied into Nhwc16, the layout they require
@@ -186,7 +188,8 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
       // ms in wino_f16 on Nhwc16, RIFE block heads slower too); a wider one is written in Nhwc16 by the
       // caller instead of being copied.
       .input_nhwc_external = nhwc_input,
-      .output_nhwc_external = nhwc_output};
+      .output_nhwc_external = nhwc_output,
+      .float16 = fp16};
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
   const bool has_f16 = std::ranges::any_of(
       graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });

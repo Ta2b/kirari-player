@@ -8,7 +8,7 @@
 
 namespace kirari::lower {
 
-// A new channel, which shares the sinks installed by app; each object keeps its own.
+// The module's channel (cached by log_channel), which shares the sinks installed by app.
 inline std::shared_ptr<spdlog::logger> make_logger() {
   return log_channel("lower");
 }
