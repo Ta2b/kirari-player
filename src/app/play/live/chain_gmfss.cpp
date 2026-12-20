@@ -123,6 +123,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const gpu::BackendCaps caps = c.backend->capabilities();
   if (!caps.gmfss) {
     log->warn("GMFSS union: engine {} does not run it, {}", c.backend_name, without);
+    if (p.notice.empty()) p.notice = i18n::ui_tr("GMFSS unavailable: RIFE plays instead");
     return true;
   }
   // The native kernels (".gmfssfused", ".gmfsspair" manifests) only exist under CUDA: Vulkan builds both
@@ -133,6 +134,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const auto usable = find_usable_gmfss(c.model_places, dropped);
   if (!usable) {
     log->warn("GMFSS union refused ({}): {}", usable.error().detail, without);
+    if (p.notice.empty()) p.notice = i18n::ui_tr("GMFSS: model not found, RIFE plays instead");
     return true;
   }
   if (!dropped.empty())
@@ -154,7 +156,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
     log->info("GMFSS union: motion estimated at {}x{} (fusion at {}x{})", motion.width, motion.height,
               g.padded_width / 2, g.padded_height / 2);
   }
-  if (inner.refused(ChainStage::Motion, key) != nullptr) {
+  if (inner.refused(ChainStage::Motion, key, StagePart::Gmfss) != nullptr) {
     log->info("GMFSS union refused earlier in the session: {}", without);
     return true;
   }
@@ -162,7 +164,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
     if (!engine_may_retry(refusal))
       return std::unexpected(StageFailure{.refusal = refusal, .stage = ChainStage::Motion});
     log->warn("GMFSS union refused ({}): {}", refusal.detail, without);
-    inner.failed(ChainStage::Motion, key, refusal);
+    inner.failed(ChainStage::Motion, key, refusal, StagePart::Gmfss);
     return true;
   };
   auto fixed = static_gmfss(chosen, g.padded_width, g.padded_height, paths::derived_models(p.paths));
