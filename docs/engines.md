@@ -22,8 +22,8 @@ the reference shape), with no bench and no bit check (GMFSS: `nets/gmfss/conv_sh
 of DistilDRBA tunes each layer at load time, with a bench that requires the same bits as the reference shape. A
 model without native kernels is refused at load time.
 
-- **SPAN**: native FP16 (vertical Winograd), built for `75-real;86-real;89-real;120`; about 8.3 ms for 1080p →
-  4K on an RTX 4070 Ti. Turing through `mma` m16n8k8 without `cp.async` (correctness checked, speed not measured
+- **SPAN**: native FP16 (vertical Winograd at 1080p on the measurement card, direct elsewhere), built for
+  `75-real;86-real;89-real;120`; about 8.3 ms for 1080p → 4K on an RTX 4070 Ti. Turing through `mma` m16n8k8 without `cp.async` (correctness checked, speed not measured
   on an RTX 20); Ampere and Blackwell are deduced, not measured (`nvidia_generations.cpp`).
 - **ArtCNN** (`nets/artcnn`): the seven convolutions through `conv_native`, then one kernel for the end of the
   RGB envelope; the player passes an ".artcnn" copy of the ONNX. Its speed is still to be measured under nsys.
@@ -60,11 +60,14 @@ Two paths only run on the RTX 4070 Ti, the measurement card, on by default and w
 - **Direct GMFSS splats** (`kTrialGmfssDirectSplats`): splats written directly into the input of the native
   GridNet, at 960 × 576.
 
-Other kernel choices tuned on that card are guarded by its traits, 60 SMs (and sm 8.9 for most), not by its
-name: DistilDRBA (`ada_60_sm_`, `nets/drba/coarse.cu`, `tail.cu`), the GMFSS tile masks at 1080p (GridNet and
-FeatureNet at 960 × 576, `nets/gmfss/conv_plan.cu`), the RIFE glue (`nets/rife/net.cu`), the compact GMFlow MLP
-(`nets/gmflow/mlp_net.cu`) and the second convolution of SPAN b5f48 (`nets/span/native16.cu`). The DistilDRBA
-glue at 1080p (`hot_glue_`, `hot_xor_`, `cold_glue_`, `nets/drba/engine.cpp`) applies to every Ada card.
+Every other kernel choice tuned on that card is guarded by its traits, sm 8.9 and 60 SMs, through one rule
+(`tuned_card`, `src/gpu/nvidia/card_rules.h`), not by sm 8.9 alone: an RTX 4060 (24 SMs), 4080 or 4090 takes
+the common paths. They are: SPAN's vertical Winograd at 1080p and its fusions (gate cache, `gate_cat`, halos in
+L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`); the DistilDRBA kernels dedicated to
+1920 × 1088 (hot and cold glue, interleaved B0 → B1 glue, shared finish tile, narrow tail grid, coarse blocks;
+`nets/drba`); the RIFE presets and glue (`nets/rife`); the GMFSS tile masks, indexed splats and tiled unpack
+(`nets/gmfss`); fast GMFlow, its global key prefetch, paired and compact MLP, indexed attention and skipped
+padding rows (`nets/gmflow`). Several change the order of the sums, hence the image's bits.
 
 Extending them to another card takes an ABBA measurement on it and a bit-identical image.
 
@@ -80,10 +83,14 @@ direct kernel, then the whole network by the end-to-end gate.
 Nothing is measured at load time. A layer takes, in order:
 
 1. its entry in the autotuner cache, when `kirari --vk-autotune` has measured this card;
-2. the preset table of the card's family (`tune/presets.h`, built by `tools/vk/presets_from_cache.py` from the
-   caches in `tools/vk/presets/`): Ada (from an RTX 4070 Ti) and RDNA 2 under RADV (from an RX 6500);
-3. the table of the nearest family (Ampere and Blackwell: Ada; RDNA 3 and 4: RDNA 2);
-4. the deduced choice of the family (`tune/deduced.h`, deduced, not measured).
+2. the preset table recorded on this very card (`tune/presets.h`, built by `tools/vk/presets_from_cache.py`
+   from the caches in `tools/vk/presets/`): the RTX 4070 Ti (10de:2782) and the RX 6500 under RADV (1002:743f),
+   matched by PCI vendor and device (`records_card`);
+3. the deduced choice of the family (`tune/deduced.h`, deduced, not measured).
+
+Another card of the family, or of a neighbouring one (Ampere and Blackwell next to Ada, RDNA 3 and 4 next to
+RDNA 2), does not take these tables: a rank tuned on the 4070 Ti may be slower elsewhere. Their ranks only
+guide a short measurement on that card (`TuneMode::ShortList`).
 
 Measuring every layer used to cost minutes per network and more than 20 GB of RAM at 1080p. The log says at
 startup which table is in use. The hidden test `[.table_capture]` (`table_capture_test.cpp`) captures the table of
@@ -191,7 +198,9 @@ to compare or fall back.
 
 - **SPAN** (Secours, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
   `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu fallback `experimental.sharp1_winograd`), **RIFE** (Secours:
-  `KIRARI_AB_RIFE_RESIDENT`): decided with their migration.
+  `KIRARI_AB_RIFE_RESIDENT`): decided with their migration. `KIRARI_AB_SPAN_L1_INPUT` and the vertical
+  `gate_cat` are on by default on the measurement card only: `=0` turns them off (the earlier path), while
+  `KIRARI_AB_SPAN_GATE_CAT=1` turns on the direct `gate_cat`, off by default.
 - **CUDA reductions** (Essai): `KIRARI_AB_WARP_PAN_ONCE=1` computes `pan_global` once per pair instead of once per
   warp (same estimate); `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and `frame_stats` in two fixed-order
   passes (`io/ordered_sum.cuh`), for bit-reproducible playback.

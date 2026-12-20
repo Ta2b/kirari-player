@@ -5,6 +5,7 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/rife/plan.h"
+#include "gpu/nvidia/tuned_device.h"
 
 // --- Coarse network kernels ---
 
@@ -352,7 +353,7 @@ class Native final : public DrbaCoarseNative {
     cudaDeviceProp properties{};
     if (auto error = cudaGetDevice(&device); error != cudaSuccess) return error;
     if (auto error = cudaGetDeviceProperties(&properties, device); error != cudaSuccess) return error;
-    ada_60_sm_ = properties.major == 8 && properties.minor == 9 && properties.multiProcessorCount == 60;
+    tuned_ = tuned_card(properties);
     for (std::size_t i = 0; i < layers_.size(); ++i) {
       const bool first = i == 0, stride = i <= 1, last = i + 1 == layers_.size();
       const bool residual = !stride && !last;
@@ -404,7 +405,7 @@ class Native final : public DrbaCoarseNative {
       const auto p = layer.bind(state, next, kH / 4, kW / 4, kH / 4, kW / 4, kChannels, kChannels, kChannels);
       const auto* scale = layer.scales.template as<const float>();
       const auto* slope = layer.slopes.template as<const float>();
-      if (ada_60_sm_)
+      if (tuned_)
         coarse::launch<kChannels, kCt, 4, 1, 9>(p, scale, slope, stream);
       else
         coarse::launch<kChannels, kCt, 2, 1>(p, scale, slope, stream);
@@ -434,7 +435,7 @@ class Native final : public DrbaCoarseNative {
 
   std::array<Layer, kLayers> layers_;
   DeviceBuffer workspace_, partial_;
-  bool ada_60_sm_ = false;
+  bool tuned_ = false;
 };
 
 template <int Block>

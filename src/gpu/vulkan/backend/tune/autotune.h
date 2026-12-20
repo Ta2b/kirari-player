@@ -1,15 +1,16 @@
 // Autotuner of the Vulkan engine: for each node that has several variants (convolutions), keeps a variant
 // whose output agrees with the direct kernel's (a driver whose cooperative matrices get it wrong does not
 // break the image). Search order: user cache (per GPU and driver name, model and resolution, layer
-// signature), preset table of the family (tune/presets.h), table of the neighbouring family, then the default
-// candidate. In TuneMode::Tables, nothing is timed: a table or default choice is only checked against the
-// direct kernel, like a cache choice decided under another driver version; the default candidate is the one
-// the family's rule deduces (tune/deduced.h). The player always sticks to that. In TuneMode::Full
+// signature), preset table recorded on this card (tune/presets.h), then the default candidate; the table of
+// another card is not taken without measurement. In TuneMode::Tables, nothing is timed: a table or default
+// choice is only checked against the direct kernel, like a cache choice decided under another driver version;
+// the default candidate is the one the family's rule deduces (tune/deduced.h). The player always sticks to
+// that. In TuneMode::Full
 // (--vk-autotune only), everything the cache does not know is measured, without the tables: each candidate is
 // probed (one pass) then, if it is not far from the fastest, timed alone, on pseudo-random inputs, through
 // timestamp queries: all its passes (warm-up included, several dispatches chained each) in one submission, a
 // timestamp between two, and the median of the counted passes wins. TuneMode::ShortList only measures the
-// first three of the neighbouring table (short_list).
+// first three of another card's table (short_list).
 #pragma once
 
 #include <algorithm>
@@ -79,8 +80,8 @@ constexpr std::uint32_t longer_repeats(std::uint32_t repeats) {
   return grown > kMaxStampRepeats ? kMaxStampRepeats : grown;
 }
 
-// What the autotuner times. Tables, the default: nothing; the first launch on a known family only waits for
-// the output check. ShortList: like Tables, except that a layer only the neighbouring table knows is decided
+// What the autotuner times. Tables, the default: nothing; the first launch on a recorded card only waits for
+// the output check. ShortList: like Tables, except that a layer only another card's table knows is decided
 // by measuring its three ranks (and the direct kernel, reference of the outputs), not all candidates: seconds
 // instead of minutes on an unknown card. Full: the full autotuner, the bench that fills the tables; no table
 // serves there, so that each layer receives its measured ranks.
@@ -164,14 +165,13 @@ class Autotuner {
   // without the cache hiding it. Refusal CacheIo.
   std::expected<void, Refusal> save() const;
 
-  std::size_t measured() const { return measured_; }              // choices decided by measurement
-  std::size_t timings() const { return timings_; }                // candidates timed (probe and measurement)
-  std::size_t from_table() const { return from_table_; }          // choices from the family's table
-  std::size_t from_neighbour() const { return from_neighbour_; }  // choices from the neighbouring table
-  std::size_t defaulted() const { return defaulted_; }            // default candidate, for lack of a table
-  std::size_t cached() const { return cached_; }                  // choices read from the cache or a table
-  std::size_t rejected() const { return rejected_; }              // candidates set aside: mismatching output
-  std::size_t pruned() const { return pruned_; }                  // candidates set aside at their probe
+  std::size_t measured() const { return measured_; }      // choices decided by measurement
+  std::size_t timings() const { return timings_; }        // candidates timed (probe and measurement)
+  std::size_t from_table() const { return from_table_; }  // choices from the family's table
+  std::size_t defaulted() const { return defaulted_; }    // default candidate, for lack of a table
+  std::size_t cached() const { return cached_; }          // choices read from the cache or a table
+  std::size_t rejected() const { return rejected_; }      // candidates set aside: mismatching output
+  std::size_t pruned() const { return pruned_; }          // candidates set aside at their probe
   // choices taken from another version of the driver or of the table, output checked again (counted in
   // cached)
   std::size_t reverified() const { return reverified_; }
@@ -300,7 +300,6 @@ class Autotuner {
   std::size_t reverified_ = 0;
   std::size_t timings_ = 0;
   std::size_t from_table_ = 0;
-  std::size_t from_neighbour_ = 0;
   std::size_t defaulted_ = 0;
   // The pipelines of the timed variants, apart from the backend's and returned after each measured layer,
   // with the VkPipelineCache that keeps their code: each variant of a layer is its own pipeline (its shapes

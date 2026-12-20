@@ -1,9 +1,11 @@
-// Compute lanes of a backend: measurement, upscaling and interpolation each queued on its own queue,
-// overlapping on the device.
+// Compute lanes of a backend: measurement, upscaling, interpolation and GMFSS's pair each queued on its own
+// queue, overlapping on the device.
 //
-// Backend::use_lane chooses the lane of the next calls of the same thread (enqueue, kernels, write_ring). The
-// caller sets no dependency: the backend deduces it from the resources each operation reads and writes
-// (LaneHazards). A wrong lane choice costs overlap, never a wrong result.
+// Backend::use_lane chooses the lane of the next calls (enqueue, kernels, write_ring): a state of the
+// backend, not of the calling thread. A backend is used by one thread at a time; the player sets the lane
+// before handing a load to its loading thread (player_engines.cpp). The caller sets no dependency: the
+// backend deduces it from the resources each operation reads and writes (LaneHazards). A wrong lane choice
+// costs overlap, never a wrong result.
 #pragma once
 
 #include <algorithm>

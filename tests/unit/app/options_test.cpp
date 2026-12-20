@@ -66,7 +66,7 @@ TEST_CASE("RIFE warp: pose field by default, --exact-pose-time turns it off", "[
   CHECK((warp_trials(rife, 3, true, true) & gpu::kTrialPackedWarp) != 0);
   PlaySettings drba;
   drba.motion_engine = MotionEngine::DistilDrba;
-  CHECK(warp_trials(drba, 3, true, false) == 0);
+  CHECK((warp_trials(drba, 3, true, false) & (gpu::kTrialPackedWarp | gpu::kTrialPoseField)) == 0);
   const auto bit = std::ranges::find(kTrialBits, std::string_view("kTrialPoseField"), &TrialBit::name);
   REQUIRE(bit != std::ranges::end(kTrialBits));
   CHECK(bit->set_by == "--exact-pose-time");

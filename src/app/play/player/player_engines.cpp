@@ -35,9 +35,9 @@
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/fused_choice.h"
 #include "chain/plan/hdr_output.h"
+#include "chain/plan/reference_card.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
-#include "gpu/gmfss_trials.h"
 #include "gpu/rife_trials.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
@@ -524,10 +524,9 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
 
 std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool reference_card,
                           bool exact_pose_time) {
-  const bool packed_warp =
-      reference_card && settings.motion_engine == MotionEngine::Rife && order_factor >= 3;
-  const bool pose_field = settings.motion_engine == MotionEngine::Rife && !exact_pose_time;
-  return (packed_warp ? gpu::kTrialPackedWarp : 0U) | (pose_field ? gpu::kTrialPoseField : 0U);
+  const bool rife = settings.motion_engine == MotionEngine::Rife;
+  const bool pose_field = rife && !exact_pose_time;
+  return reference_card_trials(reference_card, rife, order_factor) | (pose_field ? gpu::kTrialPoseField : 0U);
 }
 
 // What the chain's backend receives from the player, trial options included (--profile-dispatches…).
@@ -540,7 +539,6 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
           .profile_dispatches = p.options.profile_dispatches,
           .trials = warp_trials(settings, order_factor, reference_card, p.options.exact_pose_time) |
                     (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
-                    (reference_card ? gpu::kTrialGmfssDirectSplats : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
