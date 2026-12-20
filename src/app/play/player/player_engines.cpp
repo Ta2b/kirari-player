@@ -522,18 +522,13 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
   return config;
 }
 
-namespace {
-
-// The compact warp: reserved for the RTX 4070 Ti (chain/plan/reference_card.h).
-std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool reference_card) {
+std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool reference_card,
+                          bool exact_pose_time) {
   const bool packed_warp =
       reference_card && settings.motion_engine == MotionEngine::Rife && order_factor >= 3;
-  // The instant of the poses on the flow, under RIFE (gpu::kTrialPoseField).
-  const bool pose_field = settings.motion_engine == MotionEngine::Rife;
+  const bool pose_field = settings.motion_engine == MotionEngine::Rife && !exact_pose_time;
   return (packed_warp ? gpu::kTrialPackedWarp : 0U) | (pose_field ? gpu::kTrialPoseField : 0U);
 }
-
-}  // namespace
 
 // What the chain's backend receives from the player, trial options included (--profile-dispatches…).
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor,
@@ -543,7 +538,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
           .cache_dir = p.paths.engines,
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
-          .trials = warp_trials(settings, order_factor, reference_card) |
+          .trials = warp_trials(settings, order_factor, reference_card, p.options.exact_pose_time) |
                     (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
                     (reference_card ? gpu::kTrialGmfssDirectSplats : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
