@@ -171,8 +171,9 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
         return io_refusal(i18n::tr("cannot restore"), target, error);
       }
     }
-    error = it->replaced ? move_file(old, target) : std::error_code();
-    if (it->replaced && error) {
+    error.clear();
+    if (it->replaced) error = move_file(old, target);
+    if (error) {
       if (!aside.empty()) std::ignore = move_file(aside, target);
       clear_discarded();
       return io_refusal(i18n::tr("cannot restore"), target, error);
