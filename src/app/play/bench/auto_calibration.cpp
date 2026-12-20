@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <string>
+#include <string_view>
 
 namespace kirari::app::play {
 
@@ -15,7 +17,7 @@ CalibrationDue calibration_due(const std::optional<MachineCalibration>& measured
   if (!measured) return CalibrationDue::Missing;
   if (calibration_use(*measured, host) != CalibrationUse::Followed) return CalibrationDue::Stale;
   if (tried_stages(*measured) != facts.wish) return CalibrationDue::Stale;
-  if (measured->steady && *measured->steady != facts.steady) return CalibrationDue::Stale;
+  if (stability_differs(*measured, facts.steady, facts.steady_full)) return CalibrationDue::Stale;
   if (calibration_driver_changed(*measured, host)) return CalibrationDue::DriverChanged;
   return CalibrationDue::None;
 }
@@ -25,6 +27,19 @@ CalibrationWish wish_of(const std::vector<MachineCalibration>& measured) {
     if (!calibration.tried.empty()) return tried_stages(calibration);
   }
   return {};
+}
+
+std::string postpone_key(const std::string& display, const CalibrationWish& wish, bool steady, bool full) {
+  std::string stages;
+  const auto add = [&](bool on, std::string_view name) {
+    if (!on) return;
+    if (!stages.empty()) stages += '+';
+    stages += name;
+  };
+  add(wish.span, "sharper");
+  add(wish.rife, "smoother");
+  add(steady, full ? "steady-full" : "steady");
+  return display + "/" + stages;
 }
 
 std::int64_t today_days() {

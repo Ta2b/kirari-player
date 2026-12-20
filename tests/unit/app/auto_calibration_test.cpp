@@ -78,6 +78,12 @@ TEST_CASE("Auto's own calibration: Auto only, on mains, a week after a cancel", 
 TEST_CASE("Auto measures again when the stability differs from the one measured", "[auto_calibration]") {
   CHECK(display_key(1080, 143.86) == "1080p-144hz");
   CHECK(display_key(1080, 0.0) == "1080p");
+  // A postponement holds for what was to be measured: a stage ticked again or stability changed is not put
+  // off by an older cancel.
+  CHECK(postpone_key("1080p-144hz", {}, false, false) == "1080p-144hz/sharper+smoother");
+  CHECK(postpone_key("1080p-144hz", {.span = true, .rife = false}, true, true) ==
+        "1080p-144hz/sharper+steady-full");
+  CHECK(postpone_key("1080p", {}, true, false) != postpone_key("1080p", {}, false, false));
   // An older file does not say: followed whatever the stability.
   CalibrationFacts steady = kAuto;
   steady.steady = true;

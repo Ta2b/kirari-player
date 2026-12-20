@@ -8,8 +8,11 @@
 #include <fstream>
 #include <functional>
 #include <initializer_list>
+#include <memory>
+#include <optional>
 #include <sstream>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL_power.h>
@@ -343,6 +346,7 @@ std::string format_calibration(const MachineCalibration& c) {
   root.insert("on_battery", c.on_battery);
   if (c.display_hz > 0.0) root.insert("display_hz", c.display_hz);
   if (c.steady) root.insert("temporal_fix", *c.steady);
+  if (c.steady.value_or(false)) root.insert("temporal_fix_full", c.steady_full);
   const auto chain_table = [](const ChainCandidate& chain) {
     toml::table t;
     t.insert("span", chain.span);
@@ -396,6 +400,7 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
   out.on_battery = root["on_battery"].value_or(false);
   out.display_hz = std::max(0.0, root["display_hz"].value_or(0.0));  // absent from older files
   out.steady = root["temporal_fix"].value<bool>();                   // likewise
+  out.steady_full = root["temporal_fix_full"].value_or(false);
   if (const toml::table* chosen = root["chosen"].as_table()) out.chosen = chain_of(*chosen);
   if (const toml::array* trials = root["trials"].as_array()) {
     for (const toml::node& node : *trials) {
@@ -517,8 +522,12 @@ std::optional<CalibratedChain> followed_chain(const MachineCalibration& calibrat
                          .span_model = chosen.span ? calibration.models.span : std::string(),
                          .rife_model = calibration.models.rife,
                          .tried_span = tried.span,
-                         .tried_rife = tried.rife,
-                         .steady = calibration.steady};
+                         .tried_rife = tried.rife};
+}
+
+bool stability_differs(const MachineCalibration& calibration, bool steady, bool full) {
+  if (!calibration.steady) return false;
+  return *calibration.steady != steady || (steady && calibration.steady_full != full);
 }
 
 CalibrationWish tried_stages(const MachineCalibration& calibration) {
@@ -597,6 +606,125 @@ Unread unread_outcome(const ChainCandidate& chain, const Refusal& refusal, bool 
   return read_before || chain.rife ? Unread::Record : Unread::Abort;
 }
 
+// The search's runs: what each one read, its reruns, and when the search stops.
+class TrialSearch {
+ public:
+  TrialSearch(const TrialPlayer& play, const std::stop_token& stop) : play_(play), stop_(stop) {}
+
+  // Plays the chain the search asks for. Nothing: go on; a refusal: the search ends on it.
+  std::optional<Refusal> run(const ChainCandidate& chain) {
+    // The first run that reads loads, and the first time builds, the engines: it has all its time.
+    const bool read_before = read_;
+    auto reading = play_(chain, index_++, !read_before || rebuilt_ == chain);
+    if (stop_.stop_requested()) return cancelled();
+    if (!reading) {
+      switch (unread_outcome(chain, reading.error(), read_before, rebuilt_ == chain, crashed_ == chain)) {
+        case Unread::Abort:
+          return std::move(reading.error());
+        case Unread::Rebuild:
+        case Unread::Replay:
+          return rerun_unread(chain, reading.error());
+        case Unread::Record:
+          if (auto stopped = record_unread(chain, reading.error(), read_before)) return stopped;
+          break;
+      }
+    } else {
+      silent_ = 0;
+    }
+    ++runs_;
+    // A run played on another engine than the first (a verdict that sends CUDA's chain to Vulkan) says
+    // nothing about the machine the others measured: it does not hold.
+    if (reading && read_before && reading->engine != out_.engine) {
+      log_->warn("machine calibration: {} played on {} instead of {}, set aside", describe(chain),
+                 reading->engine, out_.engine);
+      reading = std::unexpected(Refusal{RefusalCode::DecodeFailed, "another engine"});
+    }
+    const CandidateTrial trial = measured_trial(chain, reading, out_, !read_before);
+    read_ = read_ || reading.has_value();
+    if (replay_wanted(trial, reading) && retried_ != chain) {
+      log_->info("machine calibration: {} {} ({:.1f} % lost, {:.1f} fps for {:.0f}), replayed",
+                 describe(chain), trial.holds ? "barely holds" : "does not hold", trial.lost_percent,
+                 trial.fps, trial.target_fps);
+      retried_ = chain;
+      return std::nullopt;
+    }
+    log_->info("machine calibration: {} {} ({:.1f} fps for {:.0f})", describe(chain),
+               trial.holds ? "holds" : "does not hold", trial.fps, trial.target_fps);
+    out_.tried.push_back(trial);
+    return std::nullopt;
+  }
+
+  // The chains with RIFE that read nothing twice before any reading (a crash while the engines load), played
+  // once more after the first reading: one that reads now replaces its "does not hold"; a RIFE model missing
+  // fails again at once.
+  std::optional<Refusal> revisit_set_aside() {
+    if (!read_) return std::nullopt;
+    for (const ChainCandidate& chain : std::exchange(set_aside_, {})) {
+      const auto reading = play_(chain, index_++, false);
+      if (stop_.stop_requested()) return cancelled();
+      if (!reading || reading->engine != out_.engine) continue;
+      const CandidateTrial trial = measured_trial(chain, reading, out_, false);
+      log_->info("machine calibration: {} read on a second visit, {}", describe(chain),
+                 trial.holds ? "holds" : "does not hold");
+      std::ranges::replace_if(out_.tried, [&](const CandidateTrial& t) { return t.chain == chain; }, trial);
+    }
+    return std::nullopt;
+  }
+
+  // The guard: past kMaxCalibrationRuns, a rerun already asked for still runs (its first pass is not
+  // recorded without it), nothing else.
+  bool over_budget(const ChainCandidate& chain) const {
+    return runs_ >= kMaxCalibrationRuns && !rerun_of(chain, {retried_, rebuilt_, crashed_});
+  }
+
+  std::expected<CalibrationTrials, Refusal> result() && {
+    if (!read_ && unread_) return std::unexpected(std::move(*unread_));
+    return std::move(out_);
+  }
+  const CalibrationTrials& trials() const { return out_; }
+  int runs() const { return runs_; }
+  int index() const { return index_; }
+
+ private:
+  static Refusal cancelled() { return Refusal{RefusalCode::Cancelled, i18n::tr("evaluation cancelled")}; }
+
+  std::optional<Refusal> rerun_unread(const ChainCandidate& chain, const Refusal& refusal) {
+    const bool timed_out = refusal.key == kTrialTimedOutKey;
+    log_->info("machine calibration: {} read nothing ({}), replayed{}", describe(chain), refusal.detail,
+               timed_out ? " with a build's deadline" : "");
+    (timed_out ? rebuilt_ : crashed_) = chain;
+    return std::nullopt;
+  }
+
+  // A chain recorded without a reading. Before any reading, one with RIFE is set aside for a second visit.
+  // After a reading, two chains in a row that read nothing even replayed (a child that hangs or crashes on
+  // every chain) stop the search, failed, instead of recording "does not hold" for hours.
+  std::optional<Refusal> record_unread(const ChainCandidate& chain, const Refusal& refusal,
+                                       bool read_before) {
+    if (read_before) {
+      if (++silent_ >= 2) return refusal;
+      return std::nullopt;
+    }
+    if (!unread_) unread_ = refusal;
+    if (chain.rife) set_aside_.push_back(chain);
+    return std::nullopt;
+  }
+
+  const TrialPlayer& play_;
+  const std::stop_token& stop_;
+  std::shared_ptr<spdlog::logger> log_ = log_channel("app");
+  CalibrationTrials out_;
+  int index_ = 0;                          // every run, the trial folders' rank
+  int runs_ = 0;                           // the runs the guard counts: the reruns of an unread run are not
+  int silent_ = 0;                         // chains in a row without a reading, after the first reading
+  bool read_ = false;                      // a run has given a reading
+  std::optional<Refusal> unread_;          // the first run's refusal, while no run has given a reading
+  std::optional<ChainCandidate> retried_;  // the chain already rerun once after a close verdict
+  std::optional<ChainCandidate> rebuilt_;  // the chain rerun with a build's delay
+  std::optional<ChainCandidate> crashed_;  // the chain rerun after a run that read nothing
+  std::vector<ChainCandidate> set_aside_;  // read nothing twice before any reading (revisit_set_aside)
+};
+
 }  // namespace
 
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
@@ -604,62 +732,20 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
                                                                  const std::function<void(float)>& fraction,
                                                                  int start_height, bool try_finer,
                                                                  const CalibrationWish& wish) {
-  const auto log = log_channel("app");
-  CalibrationTrials out;
-  int index = 0;                          // every run, the trial folders' rank
-  int runs = 0;                           // the runs the guard counts: the reruns of an unread run are not
-  bool read = false;                      // a run has given a reading
-  std::optional<Refusal> unread;          // the first run's refusal, while no run has given a reading
-  std::optional<ChainCandidate> retried;  // the chain already rerun once after a close verdict
-  std::optional<ChainCandidate> rebuilt;  // the chain rerun with a build's delay
-  std::optional<ChainCandidate> crashed;  // the chain rerun after a run that read nothing
-  while (const auto chain = next_wished(out.tried, start_height, try_finer, wish)) {
-    // A rerun already asked for still runs: its first pass is not recorded without it.
-    if (runs >= kMaxCalibrationRuns && !rerun_of(*chain, {retried, rebuilt, crashed})) {
-      log->info("machine calibration: {} runs, the search stops with what it measured", runs);
+  TrialSearch search(play, stop);
+  while (true) {
+    if (auto stopped = search.revisit_set_aside()) return std::unexpected(std::move(*stopped));
+    const auto chain = next_wished(search.trials().tried, start_height, try_finer, wish);
+    if (!chain) break;
+    if (search.over_budget(*chain)) {
+      log_channel("app")->info("machine calibration: {} runs, the search stops with what it measured",
+                               search.runs());
       break;
     }
-    if (fraction) fraction(search_fraction(index));
-    // The first run that reads loads, and the first time builds, the engines: it has all its time.
-    const bool read_before = read;
-    auto reading = play(*chain, index++, !read_before || rebuilt == *chain);
-    if (stop.stop_requested())
-      return std::unexpected(Refusal{RefusalCode::Cancelled, i18n::tr("evaluation cancelled")});
-    if (!reading) {
-      const Unread next =
-          unread_outcome(*chain, reading.error(), read_before, rebuilt == *chain, crashed == *chain);
-      if (next == Unread::Abort) return std::unexpected(std::move(reading.error()));
-      if (next != Unread::Record) {
-        log->info("machine calibration: {} read nothing ({}), replayed{}", describe(*chain),
-                  reading.error().detail, next == Unread::Rebuild ? " with a build's deadline" : "");
-        (next == Unread::Rebuild ? rebuilt : crashed) = *chain;
-        continue;
-      }
-      if (!read_before && !unread) unread = reading.error();
-    }
-    ++runs;
-    // A run played on another engine than the first (a verdict that sends CUDA's chain to Vulkan) says
-    // nothing about the machine the others measured: it does not hold.
-    if (reading && read_before && reading->engine != out.engine) {
-      log->warn("machine calibration: {} played on {} instead of {}, set aside", describe(*chain),
-                reading->engine, out.engine);
-      reading = std::unexpected(Refusal{RefusalCode::DecodeFailed, "another engine"});
-    }
-    const CandidateTrial trial = measured_trial(*chain, reading, out, !read_before);
-    read = read || reading.has_value();
-    if (replay_wanted(trial, reading) && retried != *chain) {
-      log->info("machine calibration: {} {} ({:.1f} % lost, {:.1f} fps for {:.0f}), replayed",
-                describe(*chain), trial.holds ? "barely holds" : "does not hold", trial.lost_percent,
-                trial.fps, trial.target_fps);
-      retried = *chain;
-      continue;
-    }
-    log->info("machine calibration: {} {} ({:.1f} fps for {:.0f})", describe(*chain),
-              trial.holds ? "holds" : "does not hold", trial.fps, trial.target_fps);
-    out.tried.push_back(trial);
+    if (fraction) fraction(search_fraction(search.index()));
+    if (auto stopped = search.run(*chain)) return std::unexpected(std::move(*stopped));
   }
-  if (!read && unread) return std::unexpected(std::move(*unread));
-  return out;
+  return std::move(search).result();
 }
 
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
@@ -718,6 +804,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   out.engine = std::move(trials->engine);
   out.requested_engine = plan.requested_engine;
   out.steady = base.temporal_fix != TemporalFix::Off;
+  out.steady_full = *out.steady && base.temporal_fix_full;
   out.version = out.engine == "cuda" ? kCudaCalibrationVersion : kCalibrationVersion;
   out.chosen = best_wished(out.tried, wish);
   if (out.chosen.finer) out.models = finer_models(plan.matrices);  // the card holds the Quality models
@@ -745,22 +832,25 @@ SteadyCalibration calibrate_wished(const BenchPlan& plan, const PlaySettings& ba
                                    const std::function<void(float)>& fraction, const CalibrationWish& wish) {
   BenchPlan unsaved = plan;
   unsaved.data.clear();  // written once the retained pass is known
-  // A second pass may follow: each one takes half the bar, so that the second does not start it again.
+  // A second pass may follow: the first takes the bar up to kFirstShare, so that the second neither starts it
+  // again nor leaves it halfway in the usual single pass (the search itself stays under 95 %).
+  constexpr float kFirstShare = 0.8F;
   const bool second_possible = base.temporal_fix != TemporalFix::Off;
-  const auto half = [&](float from) {
-    return std::function<void(float)>([&fraction, from, second_possible](float f) {
-      if (fraction) fraction(second_possible ? from + (0.5F * f) : f);
+  const auto part = [&](float from, float share) {
+    return std::function<void(float)>([&fraction, from, share, second_possible](float f) {
+      if (fraction) fraction(second_possible ? from + (share * f) : f);
     });
   };
-  SteadyCalibration out{.result =
-                            calibrate_machine(unsaved, base, display_height, tier, stop, half(0.0F), wish)};
+  SteadyCalibration out{
+      .result = calibrate_machine(unsaved, base, display_height, tier, stop, part(0.0F, kFirstShare), wish)};
   const bool all_kept =
       out.result && wished_kept(out.result->chosen, wish) == wished_kept(ChainCandidate{}, wish);
   if (out.result && !all_kept && base.temporal_fix != TemporalFix::Off && !stop.stop_requested()) {
     log_channel("app")->info("machine calibration: a stage removed, second pass without stability");
     PlaySettings steadier_off = base;
     steadier_off.temporal_fix = TemporalFix::Off;
-    auto again = calibrate_machine(unsaved, steadier_off, display_height, tier, stop, half(0.5F), wish);
+    auto again = calibrate_machine(unsaved, steadier_off, display_height, tier, stop,
+                                   part(kFirstShare, 1.0F - kFirstShare), wish);
     if (again && wished_kept(again->chosen, wish) > wished_kept(out.result->chosen, wish)) {
       out.result = std::move(again);
       out.flicker_dropped = true;

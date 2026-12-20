@@ -24,11 +24,10 @@ struct CalibratedChain {
   int height = 0;          // the highest working resolution SPAN holds with the recommended chain
   std::string span_model;  // the measured SPAN, played in FP16; empty: the default model
   std::string rife_model;  // the measured RIFE; empty: RIFE 4.22 lite
-  // The stages its search measured, and whether TemporalFix played: a stage wanted now that it did not
-  // measure, or stability added since, is not bounded by it (auto_config.cpp: covers).
+  // The stages its search measured: a stage wanted now that it did not measure plays the estimate, bounded by
+  // what it proved (auto_config.cpp: covers, bounded_estimate).
   bool tried_span = true;
   bool tried_rife = true;
-  std::optional<bool> steady;  // unknown: an older file
   bool operator==(const CalibratedChain&) const = default;
 };
 

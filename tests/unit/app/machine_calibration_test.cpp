@@ -412,7 +412,8 @@ TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict
   CHECK(calibration_use(older, on_vulkan) == CalibrationUse::Followed);
 }
 
-TEST_CASE("the followed chain carries the stages and the stability it measured", "[machine_calibration]") {
+TEST_CASE("the followed chain carries the stages it measured; the file, the stability",
+          "[machine_calibration]") {
   MachineCalibration sharp_only{
       .chosen = {.span = true, .rife = false, .height = 720},
       .tried = {{.chain = {.span = true, .rife = false, .height = 720}, .holds = true}},
@@ -424,11 +425,19 @@ TEST_CASE("the followed chain carries the stages and the stability it measured",
   const auto followed = followed_chain(sharp_only, host);
   REQUIRE(followed);
   CHECK(followed->tried_span);
-  CHECK_FALSE(followed->tried_rife);  // RIFE ticked again: auto_config plays its estimate
-  CHECK(followed->steady == false);
+  CHECK_FALSE(followed->tried_rife);  // RIFE ticked again: auto_config plays its bounded estimate
   const auto read = parse_calibration(format_calibration(sharp_only));
   REQUIRE(read);
   CHECK(read->steady == false);
+  CHECK_FALSE(stability_differs(*read, false, false));
+  CHECK(stability_differs(*read, true, false));
+  sharp_only.steady = true;
+  sharp_only.steady_full = true;
+  const auto full = parse_calibration(format_calibration(sharp_only));
+  REQUIRE(full);
+  CHECK(full->steady_full);
+  CHECK(stability_differs(*full, true, false));  // half size now: measured again
+  CHECK_FALSE(stability_differs(*full, true, true));
   // An older file does not say.
   sharp_only.steady.reset();
   CHECK_FALSE(parse_calibration(format_calibration(sharp_only))->steady.has_value());
@@ -719,7 +728,29 @@ TEST_CASE("the search: a run that reads nothing is replayed once, a hang stops i
   const auto spanned = run_calibration_trials(rife_crashes, std::stop_token{}, {}, 720);
   REQUIRE(spanned);
   CHECK(best_candidate(spanned->tried) == ChainCandidate{.span = true, .rife = false, .height = 1080});
-  CHECK(rife_runs % 2 == 0);
+  CHECK(rife_runs % 3 == 0);  // twice, then once more after SPAN alone read
+  // Two crashes in a row on the first run: set aside, played again after the first reading, and SPAN + RIFE
+  // is found instead of lost for good.
+  int first_calls = 0;
+  const TrialPlayer crash_twice = [&](const ChainCandidate& chain, int,
+                                      bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (++first_calls <= 2) return refused(false);
+    return reading_at(chain.rife ? 47.9 : 24.0);
+  };
+  const auto recovered = run_calibration_trials(crash_twice, std::stop_token{}, {}, 1080);
+  REQUIRE(recovered);
+  CHECK(best_candidate(recovered->tried) == ChainCandidate{.span = true, .rife = true, .height = 1080});
+  // After a reading, two chains in a row that read nothing even replayed: the search stops, failed, instead
+  // of recording "does not hold" chain after chain.
+  int silent_calls = 0;
+  const TrialPlayer dies = [&](const ChainCandidate&, int,
+                               bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (++silent_calls == 1) return reading_at(20.0);  // a clear miss: no replay
+    return refused(false);
+  };
+  const auto died = run_calibration_trials(dies, std::stop_token{}, {}, 1080);
+  REQUIRE_FALSE(died);
+  CHECK(silent_calls == 1 + (2 * 2));
 }
 
 TEST_CASE("a version 2 calibration.toml (without a noted engine) reads but is no longer followed",

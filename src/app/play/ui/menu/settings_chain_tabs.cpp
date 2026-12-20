@@ -70,8 +70,9 @@ void stability_section(PlaySettings& d) {
                      "flickering grain) by comparing each frame with the three before and the three after. "
                      "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
                      "small movements. Speed: about half the cost of upscaling, as it works at half size and "
-                     "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. "
-                     "Recommended: Off, or Normal on an RTX card."),
+                     "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. In Auto, "
+                     "turning it on or off, or changing its size, measures this PC again before the next "
+                     "video. Recommended: Off, or Normal on an RTX card."),
                  .apply = panel::Apply::Reload});
   // The size it works at, just below: the same trade-off of cost against fineness as the level.
   const std::array<panel::Option<bool>, 2> sizes{{

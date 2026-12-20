@@ -298,22 +298,24 @@ std::optional<bool> calibrate_when_due(PlaceboScreen& screen, PlayerUi& ui, cons
   };
   const std::optional<MachineCalibration> before = measured();
   const std::int64_t today = today_days();
-  // The user's tastes (play.toml), on every display and card; the postponement of this display only.
-  const CalibrationWish wish{.span = chosen.auto_sharper, .rife = chosen.auto_smoother};
-  const bool steady = chosen.temporal_fix != TemporalFix::Off;
-  const std::string display = display_key(host.display_height, host.display_hz);
-  const auto put_off = engines.calibration_put_off.find(display);
-  const CalibrationDue due =
-      calibration_due(before, host,
-                      {.auto_preset = chosen.preset == Preset::Auto,
-                       .on_battery = on_battery(),
-                       .wish = wish,
-                       .steady = steady,
-                       .today = today,
-                       .postponed_on = put_off == engines.calibration_put_off.end() ? 0 : put_off->second});
+  // The user's tastes and stability (play.toml), on every display and card; the postponement of this display
+  // only.
+  CalibrationFacts facts{.auto_preset = chosen.preset == Preset::Auto,
+                         .on_battery = on_battery(),
+                         .wish = {.span = chosen.auto_sharper, .rife = chosen.auto_smoother},
+                         .steady = chosen.temporal_fix != TemporalFix::Off,
+                         .steady_full = chosen.temporal_fix_full,
+                         .today = today};
+  const std::string key = postpone_key(display_key(host.display_height, host.display_hz), facts.wish,
+                                       facts.steady, facts.steady_full);
+  if (const auto put_off = engines.calibration_put_off.find(key);
+      put_off != engines.calibration_put_off.end())
+    facts.postponed_on = put_off->second;
+  const CalibrationDue due = calibration_due(before, host, facts);
   if (due == CalibrationDue::None) return false;
-  constexpr std::array<std::string_view, 4> kWhy{
-      "", "no calibration yet", "calibration not followed, or other tastes", "graphics driver changed"};
+  constexpr std::array<std::string_view, 4> kWhy{"", "no calibration yet",
+                                                 "calibration not followed, or other tastes or stability",
+                                                 "graphics driver changed"};
   log->info("Auto: calibrating this machine before the video ({})", kWhy[static_cast<std::size_t>(due)]);
   const auto save = [&] {
     if (auto written = core::save_settings(engines_path, engines); !written)
@@ -325,15 +327,15 @@ std::optional<bool> calibrate_when_due(PlaceboScreen& screen, PlayerUi& ui, cons
   // Postponements past their week are dropped as the file is written.
   std::erase_if(engines.calibration_put_off,
                 [&](const auto& entry) { return today - entry.second >= kCalibrationPostponeDays; });
-  engines.calibration_put_off.insert_or_assign(display, today);
+  engines.calibration_put_off.insert_or_assign(key, today);
   save();
   // The chain itself is not written into play.toml: Auto rebuilds it from the new calibration file at each
   // opening (machine_now).
   const auto calibrated = calibrate_on_screen(screen, ui, paths, data_dir, chosen, true);
-  if (calibration_due(measured(), host,
-                      {.auto_preset = true, .wish = wish, .steady = steady, .today = today}) ==
-      CalibrationDue::None) {
-    engines.calibration_put_off.erase(display);
+  facts.on_battery = false;  // unplugged during it: the measure says so (calibration_use)
+  facts.postponed_on = 0;
+  if (calibration_due(measured(), host, facts) == CalibrationDue::None) {
+    engines.calibration_put_off.erase(key);
     save();
   } else {
     log->info("Auto: calibration put off for {} days", kCalibrationPostponeDays);
@@ -498,11 +500,13 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   if (calibration) log->info("machine calibration: {}", calibration_notice(*calibration));
   // The bench cancelled or failed: Auto keeps the estimate and does not measure on its own before a week
   // (auto_calibration.h).
-  const std::string display =
-      display_key(display_height(s.screen.window()), display_refresh_hz(s.screen.window()));
+  const std::string key =
+      postpone_key(display_key(display_height(s.screen.window()), display_refresh_hz(s.screen.window())),
+                   {.span = chosen_play.auto_sharper, .rife = chosen_play.auto_smoother},
+                   chosen_play.temporal_fix != TemporalFix::Off, chosen_play.temporal_fix_full);
   if (bench_wanted(wizard) && !calibration && !view.bench_on_battery)
-    engines.calibration_put_off.insert_or_assign(display, today_days());
-  if (calibration) engines.calibration_put_off.erase(display);
+    engines.calibration_put_off.insert_or_assign(key, today_days());
+  if (calibration) engines.calibration_put_off.erase(key);
   integrate(s.paths, wizard, engines);
   for (const std::string& line : wizard_summary(wizard)) log->info("wizard: {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);

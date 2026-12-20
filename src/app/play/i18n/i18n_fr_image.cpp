@@ -226,17 +226,20 @@ constexpr std::array kImageTabs{
     Entry{"Stability", "Stabilité"},
     Entry{"Finishing", "Finition"},
     Entry{"Temporal stabilization", "Stabilisation temporelle"},
-    Entry{"Removes the shimmer from one frame to the next (fizzling lines, crawling textures, flickering "
-          "grain) by comparing each frame with the three before and the three after. Upscaling and "
-          "interpolation then work on a steady picture. Stronger also smooths very small movements. Speed: "
-          "about half the cost of upscaling, as it works at half size and keeps the full detail; without "
-          "CUDA (Vulkan), it runs unfused and costs more. Recommended: Off, or Normal on an RTX card.",
-          "Retire le fourmillement d'une image à l'autre (traits qui grésillent, textures qui grouillent, "
-          "grain qui scintille) en comparant chaque image aux trois d'avant et aux trois d'après. "
-          "L'agrandissement et l'interpolation travaillent ensuite sur une image stable. Plus fort lisse "
-          "aussi les tout petits mouvements. Vitesse : environ la moitié de l'agrandissement, car elle "
-          "travaille à demi-taille en gardant tout le détail ; sans CUDA (Vulkan), elle tourne sans "
-          "fusion et coûte davantage. Recommandé : Désactivée, ou Normale sur une carte RTX."},
+    Entry{
+        "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, flickering "
+        "grain) by comparing each frame with the three before and the three after. Upscaling and "
+        "interpolation then work on a steady picture. Stronger also smooths very small movements. Speed: "
+        "about half the cost of upscaling, as it works at half size and keeps the full detail; without "
+        "CUDA (Vulkan), it runs unfused and costs more. In Auto, turning it on or off, or changing its size, "
+        "measures this PC again before the next video. Recommended: Off, or Normal on an RTX card.",
+        "Retire le fourmillement d'une image à l'autre (traits qui grésillent, textures qui grouillent, "
+        "grain qui scintille) en comparant chaque image aux trois d'avant et aux trois d'après. "
+        "L'agrandissement et l'interpolation travaillent ensuite sur une image stable. Plus fort lisse "
+        "aussi les tout petits mouvements. Vitesse : environ la moitié de l'agrandissement, car elle "
+        "travaille à demi-taille en gardant tout le détail ; sans CUDA (Vulkan), elle tourne sans "
+        "fusion et coûte davantage. En Auto, l'activer, la couper ou changer sa taille mesure de nouveau "
+        "ce PC avant la prochaine vidéo. Recommandé : Désactivée, ou Normale sur une carte RTX."},
     Entry{"Stabilization size", "Taille de la stabilisation"},
     Entry{"Half size", "Demi-taille"},
     Entry{"Full size", "Pleine taille"},

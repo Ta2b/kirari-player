@@ -12,7 +12,7 @@
 //   [playback]
 //   resume_position = true
 //   [calibration_put_off]
-//   1080p-144hz = 20441
+//   "1080p-144hz/sharper+smoother" = 20441
 #pragma once
 
 #include <array>
@@ -46,9 +46,9 @@ struct Settings {
   std::vector<EngineId> installed_engines{EngineId::Vulkan};  // present and verified
   std::array<std::optional<EngineId>, kUsageCount> preferred{EngineId::Vulkan, EngineId::Vulkan};
   bool resume_position = true;  // resume a video where it stopped
-  // By display ("1080p-144hz", display_key), the day (since 1970-01-01) its automatic calibration was
-  // cancelled or failed (app/play/bench/auto_calibration.h): a laptop panel and a television each keep
-  // theirs.
+  // By display and stages to measure (app/play/bench/auto_calibration.h: postpone_key), the day (since
+  // 1970-01-01) the automatic calibration was cancelled or failed: a laptop panel and a television each keep
+  // theirs, and a stage ticked again is not put off by an older cancel.
   std::map<std::string, std::int64_t> calibration_put_off;
   friend bool operator==(const Settings&, const Settings&) = default;
 };

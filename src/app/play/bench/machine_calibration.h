@@ -169,8 +169,10 @@ struct MachineCalibration {
   std::string driver;       // the card's driver during the measurement; empty: unknown
   bool on_battery = false;  // measured on battery: kept in the table, not followed by Auto
   double display_hz = 0.0;  // the screen's refresh rate during the measurement; 0: unknown
-  // TemporalFix played during the retained runs: its cost is in the bounds. Unknown in older files.
+  // TemporalFix played during the retained runs, and at full working size (about four times the cost of
+  // half size): its cost is in the bounds. Unknown in older files.
   std::optional<bool> steady;
+  bool steady_full = false;
 };
 
 // The calibration's bar: the progress reported by calibrate_machine, plus a slow advance during a run that
@@ -197,6 +199,8 @@ float search_fraction(int runs);
 // and RIFE when it is wanted (next_wished), so a stage absent from every trial was not wanted. Without
 // trials, every stage.
 CalibrationWish tried_stages(const MachineCalibration& calibration);
+// The stability measured differs from the one wanted (on or off, then its size); an older file: never.
+bool stability_differs(const MachineCalibration& calibration, bool steady, bool full);
 
 // --- Files ---
 

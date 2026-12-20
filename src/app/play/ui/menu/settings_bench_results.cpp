@@ -127,9 +127,10 @@ void measure_notes(const MachineCalibration& r, const CalibrationHost& host, con
           "Measured on another card or display: Auto keeps its estimate. Run the calibration again."));
       break;
     case CalibrationUse::Followed:
-      // The tastes or the stability changed since: the estimate plays until Auto measures again.
-      if (tried_stages(r) != CalibrationWish{.span = d.auto_sharper, .rife = d.auto_smoother} ||
-          (r.steady && *r.steady != (d.temporal_fix != TemporalFix::Off)))
+      // The Auto stages or the stability changed since: Auto measures again (outside Auto, nothing is).
+      if (d.preset == Preset::Auto &&
+          (tried_stages(r) != CalibrationWish{.span = d.auto_sharper, .rife = d.auto_smoother} ||
+           stability_differs(r, d.temporal_fix != TemporalFix::Off, d.temporal_fix_full)))
         note(i18n::tr(
             "Measured for other Auto stages or stability: Auto measures again before the next video, "
             "on mains power."));
