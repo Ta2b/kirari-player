@@ -89,6 +89,7 @@ class PlaceboRing {
     // Exported handle of the semaphore (descriptor, or HANDLE under Windows); closed with the ring.
     std::optional<std::uintptr_t> semaphore_export;
     std::uint64_t placebo_value = 0;  // ready_value libplacebo waits for; 0: held by CUDA
+    std::uint64_t signaled = 0;       // the last value a libplacebo submission signals; 0: none
     // The highest value read from the semaphore: a counting semaphore only goes up, a frame seen ready stays
     // so without calling the driver again.
     mutable std::uint64_t seen_value = 0;
