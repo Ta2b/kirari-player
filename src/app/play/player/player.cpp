@@ -23,6 +23,7 @@
 
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/bench_events.h"
+#include "app/play/bench/calibration_offer.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/backend_library.h"
 #include "app/play/engines/engine_build.h"
@@ -58,6 +59,8 @@
 #include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/build_progress.h"
+#include "app/play/ui/calibration_screen.h"
+#include "app/play/ui/calibration_view.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
@@ -117,12 +120,28 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
                          core::to_utf8(aside.filename()));
 }
 
+// A play.toml from before the Auto stages kept the assistant's tastes in its calibrations only: they become
+// auto_sharper and auto_smoother once, before Auto rebuilds a chain.
+void migrate_auto_stages(const std::filesystem::path& settings_path, PlaySettings& saved) {
+  if (names_key(settings_path, "video", "auto_smoother") || names_key(settings_path, "video", "auto_sharper"))
+    return;
+  const CalibrationWish older = wish_of(load_calibrations(settings_path.parent_path()));
+  if (older == CalibrationWish{}) return;
+  saved.auto_sharper = older.span;
+  saved.auto_smoother = older.rife;
+  log_channel("app")->info("play.toml: Auto stages taken from the calibration (SPAN {}, RIFE {})", older.span,
+                           older.rife);
+  if (auto written = save_settings(settings_path, saved); !written)
+    log_channel("app")->warn("{}", written.error().detail);
+}
+
 // play.toml, with the notice of the faulty values the default replaced added to the startup notes.
 std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path& path,
                                                      std::vector<std::string>& notes) {
   std::vector<std::string> ignored;
   auto loaded = load_settings(path, &ignored);
   if (std::string note = ignored_values_note(ignored); !note.empty()) notes.push_back(std::move(note));
+  if (loaded) migrate_auto_stages(path, *loaded);
   return loaded;
 }
 
@@ -137,15 +156,33 @@ void follow_wizard(const EngineChange& request, Reopen& reopen, const std::files
   reopen.settings_written = true;
 }
 
-// Before another video: the current chain into play.toml, without the session shortcuts.
-void save_before_next(const Player& player, const Reopen& reopen, const PlaySettings& settings,
-                      const PlayOptions& file_options) {
-  if (reopen.settings_written) return;
+// The playback's settings into play.toml, without the session shortcuts.
+void save_playing(const Player& player, const PlaySettings& settings, const PlayOptions& file_options) {
   const PlaySettings kept = with_kept_choices(player.kept, settings);
   if (auto written = save_settings(player.settings_path,
                                    settings_to_save(kept, player.from_file, player.started, file_options));
       !written)
     log_channel("app")->warn("{}", written.error().detail);
+}
+
+// Before another video: the current chain into play.toml.
+void save_before_next(const Player& player, const Reopen& reopen, const PlaySettings& settings,
+                      const PlayOptions& file_options) {
+  if (!reopen.settings_written) save_playing(player, settings, file_options);
+}
+
+// "Calibrate now" in playback: the chain is closed, its video memory freed; the calibration measures the
+// machine alone, then playback resumes with what it kept, Auto adapted to this video (machine_now reads the
+// new profile). The window closed meanwhile: what the screen left is written, and false.
+bool calibrate_in_playback(Player& player, PlaySettings& settings, const auto& machine_now,
+                           const core::SourceInfo& source, const PlayOptions& file_options) {
+  const CalibrationOutcome calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
+                                                            player.settings_path.parent_path(), settings);
+  settings =
+      settings_for(with_chain(calibrated.settings, apply_preset(calibrated.settings, machine_now(), source)),
+                   file_options);
+  if (calibrated.closed) save_playing(player, settings, file_options);
+  return !calibrated.closed;
 }
 
 // After a chain closed for the export or for a restart: true when the player stops there. A setting applied
@@ -186,19 +223,53 @@ struct Announced {
   bool calibration = false;
 };
 
+// The calibrated profile no longer fits this machine (calibration_offer.h): Auto plays the card's estimate,
+// said once per change, when a video opens; nothing blocks the episode.
+void announce_profile(Player& player, const PlaySettings& saved, const CalibrationHost& host) {
+  if (saved.preset != Preset::Auto) return;  // Custom and the fixed presets do not follow the profile
+  const std::filesystem::path data_dir = player.settings_path.parent_path();
+  std::optional<MachineCalibration> measured;
+  if (auto loaded = load_calibration_at(data_dir, host.display_height, host.display_hz))
+    measured = std::move(*loaded);
+  const WantedMeasure wanted = wanted_of(saved);
+  const ProfileState state = profile_state(measured, host, wanted);
+  if (!machine_changed(state)) return;
+  const std::filesystem::path file = paths::notices(data_dir);
+  const std::string key = change_key(state, host, measured);
+  if (load_noticed(file) == key) return;
+  if (auto written = save_noticed(file, key); !written)
+    log_channel("app")->warn("{}", written.error().detail);
+  log_channel("app")->info("calibration: the profile no longer fits ({}), announced once", key);
+  const i18n::Translated redo = i18n::ui_tr_format(
+      "{} Auto plays the estimate for this card meanwhile; Calibrate now is in Video > General.",
+      profile_reason(state, measured, host, wanted));
+  player.notice = player.notice.empty() ? redo : player.notice + i18n::Translated::data(" · ") + redo;
+}
+
 // An update installed or undone, a version ready to install, or a newer version the launch screen did not
-// offer. A calibration made on another card no longer serves; redoing it is offered.
+// offer; a profile that no longer fits.
 void announce_once(Player& player, Announced& announced, UpdateNews& news, UpdateMode mode,
-                   const std::string& gpu, int display_height) {
+                   const PlaySettings& saved, const CalibrationHost& host) {
   player.update_news = &news;
   if (auto notice = take_update_notice(news, mode)) player.notice = std::move(*notice);
-  // This screen's calibration, otherwise the old calibration.toml.
-  const auto calibration = load_calibration_at(player.settings_path.parent_path(), display_height);
-  if (!announced.calibration && calibration && !calibration->gpu.empty() && calibration->gpu != gpu) {
+  if (!announced.calibration) {
     announced.calibration = true;
-    const i18n::Translated redo = i18n::ui_tr("New graphics card: calibrate this PC again (Video > General)");
-    player.notice = player.notice.empty() ? redo : player.notice + i18n::Translated::data(" · ") + redo;
+    announce_profile(player, saved, host);
   }
+}
+
+// The resume point: settings.toml ([playback] resume_position) allows it, and --no-resume sets it aside for
+// one playback. A start already chosen (an instant given, a next episode) stays.
+std::int64_t resume_point(Player& player, const PlayOptions& options,
+                          const std::filesystem::path& settings_path, std::int64_t start_us, bool forced) {
+  if (!options.resume || !player.engines.resume_position) return start_us;
+  player.resume_path = paths::resume(settings_path.parent_path());
+  if (start_us != 0 || forced) return start_us;
+  const auto at = resume_from(player.resume_path, options.file);
+  if (!at) return start_us;
+  player.resumed = true;
+  log_channel("app")->info("resuming at {}", format_position(*at));
+  return *at;
 }
 
 // A lost GPU (TDR, Xid, sleep) does not come back in this process; the player relaunches itself once, in
@@ -391,7 +462,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // starts at the end. Only driven launches (trials, snapshots, benchmark, separate settings folder) skip it.
   const LossRelaunch relaunch_after_loss(paths, options, reopened_after, launched_s);
   const bool scripted = relaunch_after_loss.scripted;
-  if (options.first_run || (!engines->first_run_done && !scripted)) {
+  const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted);
+  if (wizard_runs) {
     auto shown = run_engine_screen(engine_screen, *engines, false, next_key, snapshot);
     if (!shown && relaunch_after_loss(shown.error(), options.file, std::nullopt, false)) return {};
     if (!shown) return std::unexpected(std::move(shown.error()));
@@ -488,14 +560,17 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     if (auto bench = load_bench(paths::bench(settings_path.parent_path()))) measured_tier = std::move(*bench);
     // The card and the engine of this opening: the measurement only holds for them.
     const GpuFacts here = gpu_facts(**screen);
-    const CalibrationHost host =
-        calibration_host(here, (*screen)->window(), library.get(), library_wanted, *engines, paths);
+    // Read again by machine_now: after a change of screen, its own calibration (height and refresh rate).
+    const auto host = [&] {
+      return calibration_host(here, (*screen)->window(), library.get(), library_wanted, *engines, paths);
+    };
+    const CalibrationHost hosted = host();  // at this opening
     // The preset (Auto, Fast…) rebuilds the chain for this card, this screen and this video; Custom leaves
     // the settings as they are.
-    const OpeningMachine opening = opening_machine(here, measured_tier, host.on_cuda, file_options, chosen);
+    const OpeningMachine opening = opening_machine(here, measured_tier, hosted.on_cuda, file_options, chosen);
     const auto machine_now = [&] {
       return machine_of((*screen)->window(), opening.tier, opening.explored,
-                        opening.bench ? std::nullopt : calibrated_chain(settings_path.parent_path(), host),
+                        opening.bench ? std::nullopt : calibrated_chain(settings_path.parent_path(), host()),
                         opening.matrices);
     };
     chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
@@ -553,7 +628,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.manual_tracks = &manual_tracks;
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
-    announce_once(player, announced, update_news, saved->update_mode, here.name, host.display_height);
+    announce_once(player, announced, update_news, saved->update_mode, *saved, hosted);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);
     // Already translated by set_aside(): shown as is.
@@ -568,17 +643,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     bool start_paused = std::exchange(forced_paused, false);
     const bool forced = forced_start.has_value();
     forced_start.reset();
-    // settings.toml ([playback] resume_position) allows it, and --no-resume sets it aside for one playback.
-    if (file_options.resume && player.engines.resume_position) {
-      player.resume_path = paths::resume(settings_path.parent_path());
-      if (start_us == 0 && !forced) {
-        if (const auto at = resume_from(player.resume_path, file)) {
-          start_us = *at;
-          player.resumed = true;
-          log->info("resuming at {}", format_position(start_us));
-        }
-      }
-    }
+    start_us = resume_point(player, file_options, settings_path, start_us, forced);
     std::expected<void, Refusal> result;
     std::optional<std::filesystem::path> next_file;
     while (true) {
@@ -610,16 +675,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       settings = (*outcome)->settings;
       if ((*outcome)->rederive)
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
-      // "Rerun the benchmark": the chain is closed, its video memory freed; the calibration measures the
-      // machine alone, then playback resumes with what it found.
-      if ((*outcome)->calibrate) {
-        auto calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
-                                              player.settings_path.parent_path(), settings);
-        if (!calibrated) {
-          player.quit = true;
-          break;
-        }
-        settings = std::move(*calibrated);
+      if ((*outcome)->calibrate &&
+          !calibrate_in_playback(player, settings, machine_now, source, file_options)) {
+        player.quit = true;
+        break;
       }
       start_us = (*outcome)->position_us;
       start_paused = (*outcome)->paused;

@@ -8,6 +8,7 @@
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/player_machine.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/settings/paths.h"
@@ -26,13 +27,15 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
   std::optional<BenchResult> measured;
   if (auto bench = load_bench(paths::bench(settings_dir))) measured = std::move(*bench);
   const GpuFacts machine = gpu_facts(screen);
+  const auto engines = load_engine_settings(paths::engine_settings(settings_dir));
   // The engine in service: the loaded library's, or on the home screen the preferred one if it is installed.
   choices.calibration_host = {
       .gpu = machine.name,
       .display_height = display_height(screen.window()),
       .on_cuda = choices.engine_in_use == core::EngineId::Cuda && cuda_backend_present(paths),
       .driver = machine.driver,
-      .display_hz = display_refresh_hz(screen.window())};
+      .display_hz = display_refresh_hz(screen.window()),
+      .asks_cuda = engines ? std::optional<bool>(cuda_asked(*engines, paths)) : std::nullopt};
   const bool on_cuda = choices.calibration_host.on_cuda;
   choices.machine_tier = static_cast<int>(effective_tier(machine, measured, on_cuda));
   choices.estimated_tier = static_cast<int>(estimate_tier(machine).tier);

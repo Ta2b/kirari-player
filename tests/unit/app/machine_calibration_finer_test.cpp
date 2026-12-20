@@ -28,10 +28,10 @@ std::vector<CandidateTrial> search(Holds holds, int start_height, bool try_finer
 TEST_CASE("C07-03: a card that holds the highest step tries the Quality models", "[machine_calibration]") {
   using C = ChainCandidate;
   const C finer{.span = true, .rife = true, .height = 1080, .finer = true};
-  // An RTX 3080 estimated as Normal (720p) holds everything: SPAN alone goes up to 1080, SPAN + RIFE holds at
-  // 1080, then the Quality models are tried there, and kept.
+  // An RTX 3080 estimated as Normal (720p) holds everything: SPAN + RIFE goes up from 720 to 1080, then the
+  // Quality models are tried there, and kept.
   auto tried = search([](const C&) { return true; }, 720, true);
-  REQUIRE(tried.size() == 4);
+  REQUIRE(tried.size() == 3);
   CHECK(tried.back().chain == finer);
   CHECK(best_candidate(tried) == finer);
   // They do not hold: the tier's chain stays recommended.
@@ -43,7 +43,7 @@ TEST_CASE("C07-03: a card that holds the highest step tries the Quality models",
   for (const CandidateTrial& trial : tried) CHECK_FALSE(trial.chain.finer);
   // Models already at Quality (try_finer false): no further trial.
   tried = search([](const C&) { return true; }, 1080, false);
-  CHECK(tried.size() == 2);
+  CHECK(tried.size() == 1);
   // The Quality models are those of the Quality tier.
   CHECK(finer_models(true) == calibration_models(Tier::Quality, true));
   CHECK(finer_models(true) != calibration_models(Tier::Normal, true));
@@ -108,7 +108,7 @@ TEST_CASE("C07-05: the accuracy replay counts the losses per targeted frame", "[
     }
     return reading;
   };
-  const auto trials = run_calibration_trials(play, std::stop_token{}, {}, 1080);
+  const auto trials = run_calibration_trials(play, std::stop_token{}, {}, {.height = 1080});
   REQUIRE(trials);
   CHECK(played == 2);
 }
@@ -123,7 +123,8 @@ TEST_CASE("the wizard's preferences bound the search (CalibrationWish)", "[machi
     }
     return tried;
   };
-  // Without smoothness: the SPAN-alone family, then nothing; the best keeps SPAN without RIFE.
+  // Without smoothness: SPAN alone climbs from the start step, then nothing; the best keeps SPAN without
+  // RIFE.
   auto tried = search_wished({.span = true, .rife = false});
   REQUIRE_FALSE(tried.empty());
   for (const CandidateTrial& trial : tried) CHECK_FALSE(trial.chain.rife);

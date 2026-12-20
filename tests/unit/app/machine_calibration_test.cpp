@@ -5,6 +5,8 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -66,22 +68,21 @@ TEST_CASE("without matrix units, the calibration upscales with ArtCNN C4F16, lik
   CHECK(played.work_height == 720);
 }
 
-TEST_CASE("the calibration raises SPAN alone, then lowers SPAN + RIFE from its highest step",
+TEST_CASE("the calibration tries the wanted chain, SPAN + RIFE, first and climbs while it holds",
           "[machine_calibration]") {
   using C = ChainCandidate;
-  // Everything holds: SPAN alone 360 → 1080, then SPAN + RIFE at 1080 straight away; the 1080p source is
+  // Everything holds, from the lowest step: SPAN + RIFE 360 → 1080, never SPAN alone; the 1080p source is
   // kept.
   auto tried = search([](const ChainCandidate&) { return true; });
-  REQUIRE(tried.size() == 6);
-  CHECK(tried[0].chain == C{.span = true, .rife = false, .height = 360});
-  CHECK(tried[4].chain == C{.span = true, .rife = false, .height = 1080});
-  CHECK(tried[5].chain == C{.span = true, .rife = true, .height = 1080});
-  CHECK(best_candidate(tried) == tried[5].chain);
-  // 540p holds at most: SPAN alone stops at the first failure (720), SPAN + RIFE starts from 540.
-  tried = search([](const ChainCandidate& c) { return c.height <= 540; });
   REQUIRE(tried.size() == 5);
-  CHECK(tried[3].chain == C{.span = true, .rife = false, .height = 720});
-  CHECK(tried[4].chain == C{.span = true, .rife = true, .height = 540});
+  CHECK(tried[0].chain == C{.span = true, .rife = true, .height = 360});
+  CHECK(tried[4].chain == C{.span = true, .rife = true, .height = 1080});
+  for (const CandidateTrial& trial : tried) CHECK(trial.chain.rife);
+  CHECK(best_candidate(tried) == tried[4].chain);
+  // 540p holds at most: the climb stops at the first failure (720).
+  tried = search([](const ChainCandidate& c) { return c.height <= 540; });
+  REQUIRE(tried.size() == 4);
+  CHECK(tried[3].chain == C{.span = true, .rife = true, .height = 720});
   CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 540});
 }
 
@@ -91,22 +92,22 @@ TEST_CASE("the calibration starts from the estimated level's step, goes up or do
   CHECK(calibration_start_height(Tier::Ultra) == 1080);
   CHECK(calibration_start_height(Tier::Quality) == 1080);
   CHECK(calibration_start_height(Tier::Normal) == 720);
-  // A 4090 that holds everything: SPAN alone 1080, then SPAN + RIFE 1080; two trials instead of six.
+  // A 4090 that holds everything: SPAN + RIFE 1080, one trial.
   auto tried = search([](const ChainCandidate&) { return true; }, 1080);
-  REQUIRE(tried.size() == 2);
-  CHECK(tried[0].chain == C{.span = true, .rife = false, .height = 1080});
+  REQUIRE(tried.size() == 1);
   CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 1080});
-  // Estimated Quality but 720p at most: SPAN alone goes down from 1080 to 720, SPAN + RIFE starts from 720.
+  // Estimated Quality but 720p at most: down from 1080 to 720.
   tried = search([](const ChainCandidate& c) { return c.height <= 720; }, 1080);
-  REQUIRE(tried.size() == 3);
-  CHECK(tried[1].chain == C{.span = true, .rife = false, .height = 720});
+  REQUIRE(tried.size() == 2);
+  CHECK(tried[1].chain == C{.span = true, .rife = true, .height = 720});
   CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 720});
-  // Estimated Normal (720) and the card holds 1080: SPAN alone goes up from 720 to 1080.
+  // Estimated Normal (720) and the card holds 1080: up from 720 to 1080.
   tried = search([](const ChainCandidate&) { return true; }, 720);
-  REQUIRE(tried.size() == 3);
-  CHECK(tried[1].chain == C{.span = true, .rife = false, .height = 1080});
-  // SPAN nowhere: the family goes all the way down, then RIFE alone.
+  REQUIRE(tried.size() == 2);
+  CHECK(tried[1].chain == C{.span = true, .rife = true, .height = 1080});
+  // SPAN nowhere: SPAN + RIFE goes all the way down, then RIFE alone.
   tried = search([](const ChainCandidate& c) { return !c.span; }, 720);
+  CHECK(tried.size() == 4 + 1);
   CHECK(tried.back().chain == C{.span = false, .rife = true, .height = 0});
   CHECK(best_candidate(tried) == C{.span = false, .rife = true, .height = 0});
 }
@@ -114,25 +115,22 @@ TEST_CASE("the calibration starts from the estimated level's step, goes up or do
 TEST_CASE("the calibration prefers RIFE alone to SPAN alone, SPAN alone when RIFE does not hold",
           "[machine_calibration]") {
   using C = ChainCandidate;
-  // RIFE holds nowhere: SPAN + RIFE goes all the way down, RIFE alone is tried, SPAN alone is kept.
+  // RIFE holds nowhere: SPAN + RIFE fails at the lowest step, RIFE alone too, then SPAN alone climbs.
   auto tried = search([](const ChainCandidate& c) { return c.span && !c.rife && c.height <= 540; });
-  CHECK(tried.size() == 4 + 3 + 1);
+  CHECK(tried.size() == 1 + 1 + 4);
   CHECK(best_candidate(tried) == C{.span = true, .rife = false, .height = 540});
-  // SPAN + RIFE nowhere but RIFE alone holds: smoothness comes before SPAN alone.
+  // SPAN + RIFE nowhere but RIFE alone holds: smoothness comes before SPAN alone, which is not tried.
   tried = search([](const ChainCandidate& c) { return !(c.span && c.rife); });
+  REQUIRE(tried.size() == 2);
   CHECK(tried.back().chain == C{.span = false, .rife = true, .height = 0});
   CHECK(best_candidate(tried) == C{.span = false, .rife = true, .height = 0});
-  // Smoothness first: 480p + RIFE comes before 1080p alone, which stays in the table.
+  // Smoothness first: 480p + RIFE, without trying 1080p alone.
   tried = search([](const ChainCandidate& c) { return !c.rife || c.height <= 480; });
-  CHECK(tried.back().chain == C{.span = true, .rife = true, .height = 480});
   CHECK(best_candidate(tried) == C{.span = true, .rife = true, .height = 480});
-  // SPAN nowhere: RIFE alone, without SPAN + RIFE.
-  tried = search([](const ChainCandidate& c) { return !c.span; });
-  REQUIRE(tried.size() == 2);
-  CHECK(best_candidate(tried) == C{.span = false, .rife = true, .height = 0});
-  // Nothing holds: SPAN alone at its lightest, then RIFE alone; neither one nor the other.
+  for (const CandidateTrial& trial : tried) CHECK(trial.chain.rife);
+  // Nothing holds: SPAN + RIFE, RIFE alone and SPAN alone at their lightest; neither one nor the other.
   tried = search([](const ChainCandidate&) { return false; });
-  CHECK(tried.size() == 2);
+  CHECK(tried.size() == 3);
   CHECK_FALSE(best_candidate(tried).span);
   CHECK_FALSE(best_candidate(tried).rife);
 }
@@ -260,14 +258,10 @@ TEST_CASE("calibration.toml reads back the trials and the recommendation", "[mac
   vulkan.on_cuda = false;
   CHECK(calibration_use(c, vulkan) == CalibrationUse::OtherEngine);
   CHECK_FALSE(calibrated_chain(dir, vulkan));
-  // Another driver: followed, but the table says so. An unknown driver says nothing.
-  CHECK_FALSE(calibration_driver_changed(c, host));
+  // Another driver, even a new branch: followed.
   CalibrationHost updated = host;
   updated.driver = std::to_string((590U << 22U) | (10U << 14U));
   CHECK(calibration_use(c, updated) == CalibrationUse::Followed);
-  CHECK(calibration_driver_changed(c, updated));
-  updated.driver.clear();
-  CHECK_FALSE(calibration_driver_changed(c, updated));
   // Measured on battery: read back, but Auto does not follow it.
   c.on_battery = true;
   REQUIRE(save_calibration(calibration_file(dir), c));
@@ -336,6 +330,115 @@ TEST_CASE("one calibration per display height, the old single file read back (A3
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("two displays of the same height at other refresh rates each keep their calibration",
+          "[machine_calibration]") {
+  const auto dir = kirari::test::scratch_root() / "kirari-calibration-frequences";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  MachineCalibration tv{.chosen = {.span = true, .rife = true, .height = 720},
+                        .tried = {{.chain = {.span = true, .rife = true, .height = 720}, .holds = true}},
+                        .gpu = "RTX 4070 Ti",
+                        .date = "2026-12-01",
+                        .display_height = 1080,
+                        .models = calibration_models(Tier::Quality, true),
+                        .engine = "cuda",
+                        .display_hz = 60.0};
+  MachineCalibration monitor = tv;
+  monitor.date = "2026-12-02";
+  monitor.chosen.height = 540;
+  monitor.display_hz = 143.98;
+  CHECK(calibration_file(dir, 1080, 59.94).filename() == "calibration-1080p-60hz.toml");
+  REQUIRE(save_calibration(calibration_file(dir, 1080, tv.display_hz), tv));
+  REQUIRE(save_calibration(calibration_file(dir, 1080, monitor.display_hz), monitor));
+  const CalibrationHost at_tv{
+      .gpu = "RTX 4070 Ti", .display_height = 1080, .on_cuda = true, .display_hz = 59.94};
+  const CalibrationHost at_monitor{
+      .gpu = "RTX 4070 Ti", .display_height = 1080, .on_cuda = true, .display_hz = 144.0};
+  REQUIRE(calibrated_chain(dir, at_tv));
+  CHECK(calibrated_chain(dir, at_tv)->height == 720);
+  REQUIRE(calibrated_chain(dir, at_monitor));
+  CHECK(calibrated_chain(dir, at_monitor)->height == 540);
+  // The file of an older version, by height alone, still serves a refresh rate without its own.
+  MachineCalibration older = tv;
+  older.display_hz = 0.0;
+  older.chosen.height = 480;
+  REQUIRE(save_calibration(calibration_file(dir, 1080), older));
+  CHECK(load_calibration_at(dir, 1080, 75.0)->chosen.height == 480);
+  // Every file, the newest first.
+  const std::vector<MachineCalibration> all = load_calibrations(dir);
+  REQUIRE(all.size() == 3);
+  CHECK(all.front().date == "2026-12-02");
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("the engine asked for the runs decides, not the one the kernel verdict fell back to",
+          "[machine_calibration]") {
+  MachineCalibration fell_back{
+      .chosen = {.span = true, .rife = true, .height = 540},
+      .tried = {{.chain = {.span = true, .rife = true, .height = 540}, .holds = true}},
+      .gpu = "RTX 2070 Super",
+      .display_height = 1080,
+      .engine = "vulkan",
+      .requested_engine = "cuda"};
+  const CalibrationHost on_cuda{.gpu = "RTX 2070 Super", .display_height = 1080, .on_cuda = true};
+  CalibrationHost on_vulkan = on_cuda;
+  on_vulkan.on_cuda = false;
+  CHECK(calibration_use(fell_back, on_cuda) == CalibrationUse::Followed);
+  CHECK(calibration_use(fell_back, on_vulkan) == CalibrationUse::OtherEngine);
+  // The second episode: the library open is Vulkan (CUDA refused at opening), CUDA is still the one asked.
+  CalibrationHost refused = on_vulkan;
+  refused.asks_cuda = true;
+  CHECK(calibration_use(fell_back, refused) == CalibrationUse::Followed);
+  CalibrationHost chose_vulkan = on_vulkan;
+  chose_vulkan.asks_cuda = false;
+  CHECK(calibration_use(fell_back, chose_vulkan) == CalibrationUse::OtherEngine);
+  // Measured really under CUDA, played under Vulkan: its bounds overflow Vulkan, even with CUDA asked.
+  MachineCalibration under_cuda = fell_back;
+  under_cuda.engine = "cuda";
+  under_cuda.version = kCudaCalibrationVersion;
+  CHECK(calibration_use(under_cuda, refused) == CalibrationUse::OtherEngine);
+  CHECK(calibration_use(under_cuda, on_cuda) == CalibrationUse::Followed);
+  const auto read = parse_calibration(format_calibration(fell_back));
+  REQUIRE(read);
+  CHECK(read->requested_engine == "cuda");
+  // An older file without it: the engine that played stands for it.
+  MachineCalibration older = fell_back;
+  older.requested_engine.clear();
+  CHECK(calibration_use(older, on_cuda) == CalibrationUse::OtherEngine);
+  CHECK(calibration_use(older, on_vulkan) == CalibrationUse::Followed);
+}
+
+TEST_CASE("the followed chain carries the stages it measured; the file, the stability",
+          "[machine_calibration]") {
+  MachineCalibration sharp_only{
+      .chosen = {.span = true, .rife = false, .height = 720},
+      .tried = {{.chain = {.span = true, .rife = false, .height = 720}, .holds = true}},
+      .gpu = "RTX 3070",
+      .display_height = 1080,
+      .engine = "vulkan",
+      .steady = false};
+  const CalibrationHost host{.gpu = "RTX 3070", .display_height = 1080};
+  const auto followed = followed_chain(sharp_only, host);
+  REQUIRE(followed);
+  CHECK(followed->tried_span);
+  CHECK_FALSE(followed->tried_rife);  // RIFE ticked again: auto_config plays its bounded estimate
+  const auto read = parse_calibration(format_calibration(sharp_only));
+  REQUIRE(read);
+  CHECK(read->steady == false);
+  CHECK_FALSE(stability_differs(*read, false, false));
+  CHECK(stability_differs(*read, true, false));
+  sharp_only.steady = true;
+  sharp_only.steady_full = true;
+  const auto full = parse_calibration(format_calibration(sharp_only));
+  REQUIRE(full);
+  CHECK(full->steady_full);
+  CHECK(stability_differs(*full, true, false));  // half size now: measured again
+  CHECK_FALSE(stability_differs(*full, true, true));
+  // An older file does not say.
+  sharp_only.steady.reset();
+  CHECK_FALSE(parse_calibration(format_calibration(sharp_only))->steady.has_value());
+}
+
 TEST_CASE("a calibration.toml from before version 2 reads but Auto no longer follows it",
           "[machine_calibration]") {
   // As written by 0.10: trials bounded to half the screen, SPAN FP8, RIFE 4.22 lite.
@@ -374,13 +477,6 @@ target_fps = 48.0
   CHECK(calibration_use(*read, host) == CalibrationUse::OldVersion);
   CHECK_FALSE(calibrated_chain(dir, host));
   std::filesystem::remove_all(dir);
-}
-
-TEST_CASE("the bar that advances during a build (P3.13)", "[machine_calibration]") {
-  CHECK(creeping_fraction(0.05F, 0.0) == 0.05F);
-  CHECK(creeping_fraction(0.05F, 300.0) > 0.1F);   // five minutes of building: the bar has moved
-  CHECK(creeping_fraction(0.05F, 1e6) <= 0.131F);  // without catching up with the next trial
-  CHECK(creeping_fraction(0.95F, 1e6) <= 0.97F);
 }
 
 namespace {
@@ -441,49 +537,118 @@ TEST_CASE("a trial with RIFE only holds if RIFE really doubles the frame rate (A
 
 TEST_CASE("the search lowers SPAN + RIFE to the step where RIFE really runs (A07-02, A07-11)",
           "[machine_calibration]") {
-  // SPAN alone holds up to 720p; with RIFE, 720p and 540p fall back to 26 fps without loss, 480p holds.
+  // From 720p: RIFE misses a little at 720p (44 fps for 48), far at 540p (26 fps, Fast cut it), holds at
+  // 480p.
   std::map<int, int> played;  // per height, the SPAN + RIFE trials played
   const TrialPlayer play = [&](const ChainCandidate& chain, int,
                                bool) -> std::expected<BenchReading, kirari::Refusal> {
-    if (!chain.rife) {
-      BenchReading reading = reading_at(24.0);
-      if (chain.height > 720) reading.run.dropped = 200;
-      return reading;
-    }
     ++played[chain.height];
+    if (chain.height >= 720) return reading_at(44.0);
     return reading_at(chain.height > 480 ? 26.0 : 47.8);
   };
-  const auto trials = run_calibration_trials(play, std::stop_token{}, {});
+  const auto trials = run_calibration_trials(play, std::stop_token{}, {}, {.height = 720});
   REQUIRE(trials);
   CHECK(trials->gpu == "RTX 4070 Ti");
   CHECK(trials->driver == "581");
   CHECK(trials->engine == "cuda");
   CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = true, .height = 480});
-  // A trial that does not hold is replayed once; one that holds with margin is not.
+  // A close miss is replayed once; a clear miss is not (a second pass would not turn it around); a trial
+  // that holds with margin is not.
   CHECK(played[720] == 2);
-  CHECK(played[540] == 2);
+  CHECK(played[540] == 1);
   CHECK(played[480] == 1);
-  CHECK(played.count(1080) == 0);  // above SPAN alone's highest step: not tried
+  CHECK(played.count(1080) == 0);  // above the first failure: not tried
   for (const CandidateTrial& trial : trials->tried)
     if (trial.chain.rife && trial.chain.height > 480) CHECK_FALSE(trial.holds);
+  // The clear miss: a credited rate under 75 % of the target.
+  CHECK(clearly_short(reading_at(26.0), 48.0));
+  CHECK_FALSE(clearly_short(reading_at(44.0), 48.0));
+  CHECK_FALSE(clearly_short(reading_at(26.0, 200), 48.0));  // its held drawings count for it
+  CHECK_FALSE(clearly_short(BenchReading{}, 48.0));         // nothing measured: not a verdict
+  // A cold start that stalls lengthens the mean, not the median: the run keeps its replay.
+  BenchReading cold = reading_at(30.0);
+  cold.interval_median_us = static_cast<std::int64_t>(1e6 / 47.0);
+  CHECK_FALSE(clearly_short(cold, 48.0));
+  cold.interval_median_us = static_cast<std::int64_t>(1e6 / 30.0);  // steadily slow: a clear miss
+  CHECK(clearly_short(cold, 48.0));
+}
+
+TEST_CASE("the search replays every close miss, reaches SPAN alone, and reports each trial",
+          "[machine_calibration]") {
+  // Nothing with RIFE holds and every miss is close; SPAN alone holds at 480p only. Every close miss is
+  // replayed (a cold start), each chain at most twice, and SPAN alone at 480p is found within the guard of
+  // kMaxCalibrationRuns.
+  std::map<ChainCandidate, int, bool (*)(const ChainCandidate&, const ChainCandidate&)> played(
+      [](const ChainCandidate& a, const ChainCandidate& b) {
+        return std::tie(a.span, a.rife, a.height, a.finer) < std::tie(b.span, b.rife, b.height, b.finer);
+      });
+  int runs = 0;
+  const TrialPlayer play = [&](const ChainCandidate& chain, int,
+                               bool) -> std::expected<BenchReading, kirari::Refusal> {
+    ++runs;
+    ++played[chain];
+    BenchReading reading = reading_at(chain.rife ? 44.0 : 24.0);
+    if (chain.rife || chain.height > 480) reading.run.dropped = 30;
+    return reading;
+  };
+  int started = 0;
+  std::size_t recorded = 0;
+  const SearchWatch watch{.starts = [&](const ChainCandidate&) { ++started; },
+                          .recorded = [&](const CandidateTrial&) { ++recorded; }};
+  const auto trials = run_calibration_trials(play, std::stop_token{}, watch, {.height = 720});
+  REQUIRE(trials);
+  CHECK(started == runs);
+  CHECK(recorded >= trials->tried.size());
+  CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = false, .height = 480});
+  CHECK(runs == (4 * 2) + 2 + (2 * 2) + 1);  // SPAN + RIFE 720 to 360, RIFE alone, SPAN 720 and 540, 480
+  // A refusal of the first runs with RIFE (model missing, video memory full) is not the end: SPAN alone.
+  const TrialPlayer no_rife = [](const ChainCandidate& chain, int,
+                                 bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (chain.rife) return std::unexpected(kirari::Refusal{kirari::RefusalCode::DecodeFailed, "no RIFE"});
+    return reading_at(24.0);
+  };
+  const auto without_rife = run_calibration_trials(no_rife, std::stop_token{}, {}, {.height = 720});
+  REQUIRE(without_rife);
+  CHECK(best_candidate(without_rife->tried) == ChainCandidate{.span = true, .rife = false, .height = 1080});
+  CHECK(without_rife->gpu == "RTX 4070 Ti");
+  CHECK(runs < kMaxCalibrationRuns);
+  for (const auto& [chain, count] : played) CHECK(count <= 2);
+}
+
+TEST_CASE("the search always goes to its end, however long its runs take", "[machine_calibration]") {
+  // Each run takes forty seconds and nothing with RIFE holds; SPAN alone holds at 480p only. The search goes
+  // on well past two minutes and finds it, rather than stopping on a lower step or failing.
+  int runs = 0;
+  const TrialPlayer slow = [&](const ChainCandidate& chain, int,
+                               bool) -> std::expected<BenchReading, kirari::Refusal> {
+    ++runs;
+    if (!chain.rife && chain.height <= 480) return reading_at(24.0);
+    BenchReading reading = reading_at(10.0);
+    reading.run.dropped = 300;
+    return reading;
+  };
+  const auto found = run_calibration_trials(slow, std::stop_token{}, {}, {.height = 1080});
+  REQUIRE(found);
+  CHECK(runs * 40 > 180);
+  CHECK(best_candidate(found->tried) == ChainCandidate{.span = true, .rife = false, .height = 480});
 }
 
 TEST_CASE("the search: a trial played on another engine than the first does not hold",
           "[machine_calibration]") {
-  // Everything holds, but SPAN + RIFE falls on Vulkan (the verdict refuses CUDA): these trials do not count,
-  // and the recorded engine stays the first one's.
+  // Everything holds, but above 360p the chain falls on Vulkan (the verdict refuses CUDA): these trials do
+  // not count, and the recorded engine stays the first one's.
   const TrialPlayer play = [](const ChainCandidate& chain, int,
                               bool) -> std::expected<BenchReading, kirari::Refusal> {
     BenchReading reading = reading_at(chain.rife ? 47.9 : 24.0);
-    if (chain.rife) reading.engine = "vulkan";
+    if (chain.height > 360) reading.engine = "vulkan";
     return reading;
   };
   const auto trials = run_calibration_trials(play, std::stop_token{}, {});
   REQUIRE(trials);
   CHECK(trials->engine == "cuda");
   for (const CandidateTrial& trial : trials->tried)
-    if (trial.chain.rife) CHECK_FALSE(trial.holds);
-  CHECK_FALSE(best_candidate(trials->tried).rife);
+    if (trial.chain.height > 360) CHECK_FALSE(trial.holds);
+  CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = true, .height = 360});
 }
 
 TEST_CASE("the search: stop requested, first trial empty, timeout replayed (A07-11)",
@@ -520,12 +685,79 @@ TEST_CASE("the search: stop requested, first trial empty, timeout replayed (A07-
     if (calls == 3) long_second = first && chain.height == 480;
     return reading_at(chain.rife ? 47.9 : 24.0);
   };
-  float last = 0.0F;
-  const auto built = run_calibration_trials(slow_build, std::stop_token{}, [&](float f) { last = f; });
+  bool reported = false;
+  const auto built = run_calibration_trials(slow_build, std::stop_token{},
+                                            {.recorded = [&](const CandidateTrial&) { reported = true; }});
   REQUIRE(built);
   CHECK(long_second);
-  CHECK(last > 0.0F);
+  CHECK(reported);
   CHECK(best_candidate(built->tried) == ChainCandidate{.span = true, .rife = true, .height = 1080});
+}
+
+TEST_CASE("the search: a run that reads nothing is replayed once, a hang stops it", "[machine_calibration]") {
+  const auto refused = [](bool timed_out) {
+    kirari::Refusal refusal{kirari::RefusalCode::DecodeFailed, timed_out ? "timeout" : "crash"};
+    if (timed_out) refusal.key = std::string(kTrialTimedOutKey);
+    return std::unexpected(std::move(refusal));
+  };
+  // A one-off crash of the first run (engines loading): replayed, and SPAN + RIFE is still found.
+  int calls = 0;
+  const TrialPlayer crash_once = [&](const ChainCandidate& chain, int,
+                                     bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (++calls == 1) return refused(false);
+    return reading_at(chain.rife ? 47.9 : 24.0);
+  };
+  const auto crashed = run_calibration_trials(crash_once, std::stop_token{}, {}, {.height = 360});
+  REQUIRE(crashed);
+  CHECK(best_candidate(crashed->tried) == ChainCandidate{.span = true, .rife = true, .height = 1080});
+  // A child that hangs past a build's delay too, before any reading: the search stops, as on main, instead
+  // of waiting as long on every further chain.
+  int hung_runs = 0;
+  const TrialPlayer hang = [&](const ChainCandidate&, int,
+                               bool) -> std::expected<BenchReading, kirari::Refusal> {
+    ++hung_runs;
+    return refused(true);
+  };
+  const auto hung = run_calibration_trials(hang, std::stop_token{}, {}, {.height = 1080});
+  REQUIRE_FALSE(hung);
+  CHECK(hung.error().key == kTrialTimedOutKey);
+  CHECK(hung_runs == 2);
+  // RIFE that crashes every time: each chain with it twice, then SPAN alone.
+  int rife_runs = 0;
+  const TrialPlayer rife_crashes = [&](const ChainCandidate& chain, int,
+                                       bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (chain.rife) {
+      ++rife_runs;
+      return refused(false);
+    }
+    return reading_at(24.0);
+  };
+  const auto spanned = run_calibration_trials(rife_crashes, std::stop_token{}, {}, {.height = 720});
+  REQUIRE(spanned);
+  CHECK(best_candidate(spanned->tried) == ChainCandidate{.span = true, .rife = false, .height = 1080});
+  CHECK(rife_runs % 3 == 0);  // twice, then once more after SPAN alone read
+  // Two crashes in a row on the first run: set aside, played again after the first reading, and SPAN + RIFE
+  // is found instead of lost for good.
+  int first_calls = 0;
+  const TrialPlayer crash_twice = [&](const ChainCandidate& chain, int,
+                                      bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (++first_calls <= 2) return refused(false);
+    return reading_at(chain.rife ? 47.9 : 24.0);
+  };
+  const auto recovered = run_calibration_trials(crash_twice, std::stop_token{}, {}, {.height = 1080});
+  REQUIRE(recovered);
+  CHECK(best_candidate(recovered->tried) == ChainCandidate{.span = true, .rife = true, .height = 1080});
+  // After a reading, two chains in a row that read nothing even replayed: the search stops, failed, instead
+  // of recording "does not hold" chain after chain.
+  int silent_calls = 0;
+  const TrialPlayer dies = [&](const ChainCandidate&, int,
+                               bool) -> std::expected<BenchReading, kirari::Refusal> {
+    if (++silent_calls == 1) return reading_at(20.0);  // a clear miss: no replay
+    return refused(false);
+  };
+  const auto died = run_calibration_trials(dies, std::stop_token{}, {}, {.height = 1080});
+  REQUIRE_FALSE(died);
+  CHECK(silent_calls == 1 + (2 * 2));
 }
 
 TEST_CASE("a version 2 calibration.toml (without a noted engine) reads but is no longer followed",

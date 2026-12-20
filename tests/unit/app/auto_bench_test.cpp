@@ -141,7 +141,7 @@ TEST_CASE("the measurement replaces the estimate for the same card only", "[auto
         Tier::Quality);
 }
 
-TEST_CASE("the measurement is redone when the driver changes", "[auto_bench]") {
+TEST_CASE("the measurement holds across driver updates, like the calibration", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti",
                      .driver = "2400",
@@ -149,10 +149,10 @@ TEST_CASE("the measurement is redone when the driver changes", "[auto_bench]") {
                      .tensor_cores = true};
   CHECK(effective_tier(gpu, BenchResult{.gpu = gpu.name, .driver = "2400", .level = Tier::Ultra}, false) ==
         Tier::Ultra);
-  // Unreadable drivers that differ: the measurement no longer holds.
+  // An unreadable driver, a minor update (580.82 then 580.95) or a new branch (590.10): still this card's
+  // measurement.
   CHECK(effective_tier(gpu, BenchResult{.gpu = gpu.name, .driver = "v2300", .level = Tier::Ultra}, false) ==
-        Tier::Quality);
-  // 580.82 then 580.95 keeps the measurement; 590.10 discards it, like the calibration.
+        Tier::Ultra);
   GpuFacts updated = gpu;
   updated.driver = std::to_string((580U << 22U) | (95U << 14U));
   const std::string before = std::to_string((580U << 22U) | (82U << 14U));
@@ -160,9 +160,9 @@ TEST_CASE("the measurement is redone when the driver changes", "[auto_bench]") {
                        false) == Tier::Ultra);
   updated.driver = std::to_string((590U << 22U) | (10U << 14U));
   CHECK(effective_tier(updated, BenchResult{.gpu = gpu.name, .driver = before, .level = Tier::Ultra},
-                       false) == Tier::Quality);
-  CHECK(driver_branch_changed(before, updated.driver));
-  CHECK_FALSE(driver_branch_changed(before, ""));
+                       false) == Tier::Ultra);
+  CHECK(driver_major(updated.driver) == 590U);
+  CHECK_FALSE(driver_major("v2300"));
   const auto read = parse_bench(format_bench(BenchResult{.gpu = "g", .driver = "2400", .level = Tier::Fast}));
   REQUIRE(read);
   CHECK(read->driver == "2400");

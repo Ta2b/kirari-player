@@ -51,7 +51,7 @@ Download the latest build from the [Releases](https://github.com/Ta2b/kirari-pla
 - **GPU drivers:** update your graphics driver before first launch. Native CUDA kernels (NVIDIA RTX) require **NVIDIA driver 580.65+ on Linux** or **580.88+ on Windows** (CUDA 13 minimum); older drivers automatically fall back to Vulkan.
 - **macOS:** currently unmaintained and no longer published.
 
-On first launch, a short setup wizard asks for your preferred languages and quality preferences, and can calibrate the pipeline for your machine. During playback, press **`p`** for settings, **`Tab`** for live stats, or run `kirari --help` for CLI options.
+On first launch, a short setup wizard asks for your preferred languages and quality preferences, or keeps the recommended ones, then offers three ways to fit your PC: measure what it plays smoothly (usually one to two minutes), take the settings estimated for your card, or set everything yourself. Nothing is measured without your go-ahead; **Video > General > Calibrate now** measures again whenever you like, and Kirari tells you when a new card or driver makes the last measure out of date. During playback, press **`p`** for settings, **`Tab`** for live stats, or run `kirari --help` for CLI options.
 
 ## Building from Source
 

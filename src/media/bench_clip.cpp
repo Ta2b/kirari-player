@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <stop_token>
 #include <system_error>
 #include <vector>
 
@@ -142,7 +143,39 @@ void draw_frame(AVFrame& frame, int width, int height, int index, int fps) {
 
 // --- Encoding ---
 
-std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, const BenchClipSpec& spec) {
+// The clip's images, encoded and written, then the encoder flushed. A stop between two images ends it: a
+// "Stop" during the first calibration waits for this thread.
+std::expected<void, Refusal> encode_images(AVCodecContext& encoder, AVFormatContext& out,
+                                           const AVStream& stream, AVFrame& frame, AVPacket& packet,
+                                           const BenchClipSpec& spec, const std::stop_token& stop) {
+  const auto drain = [&]() -> std::expected<void, Refusal> {
+    while (true) {
+      const int got = avcodec_receive_packet(&encoder, &packet);
+      if (got == AVERROR(EAGAIN) || got == AVERROR_EOF) return {};
+      if (got < 0) return refuse_av(RefusalCode::DecodeFailed, "encoding", got);
+      av_packet_rescale_ts(&packet, encoder.time_base, stream.time_base);
+      packet.stream_index = stream.index;
+      if (const int err = av_interleaved_write_frame(&out, &packet); err < 0)
+        return refuse_av(RefusalCode::FileUnwritable, "writing", err);
+    }
+  };
+  const int total = spec.fps * spec.seconds;
+  for (int i = 0; i < total; ++i) {
+    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, "calibration clip: stopped");
+    if (const int err = av_frame_make_writable(&frame); err < 0)
+      return refuse_av(RefusalCode::LibraryUnavailable, "image", err);
+    draw_frame(frame, spec.width, spec.height, i, spec.fps);
+    frame.pts = i;
+    if (const int err = avcodec_send_frame(&encoder, &frame); err < 0)
+      return refuse_av(RefusalCode::DecodeFailed, "send", err);
+    if (auto ok = drain(); !ok) return ok;
+  }
+  avcodec_send_frame(&encoder, nullptr);
+  return drain();
+}
+
+std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, const BenchClipSpec& spec,
+                                           const std::stop_token& stop) {
   // MPEG-2: the only FFmpeg-native encoder that hardware decoders read (NVDEC, D3D11VA, VA-API); decoded by
   // the CPU, the clip would not follow the playback path.
   const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_MPEG2VIDEO);
@@ -197,29 +230,8 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
   frame->height = spec.height;
   if (const int err = av_frame_get_buffer(frame.get(), 0); err < 0)
     return refuse_av(RefusalCode::LibraryUnavailable, "image", err);
-  const auto drain = [&]() -> std::expected<void, Refusal> {
-    while (true) {
-      const int got = avcodec_receive_packet(encoder.get(), packet.get());
-      if (got == AVERROR(EAGAIN) || got == AVERROR_EOF) return {};
-      if (got < 0) return refuse_av(RefusalCode::DecodeFailed, "encoding", got);
-      av_packet_rescale_ts(packet.get(), encoder->time_base, stream->time_base);
-      packet->stream_index = stream->index;
-      if (const int err = av_interleaved_write_frame(out.get(), packet.get()); err < 0)
-        return refuse_av(RefusalCode::FileUnwritable, "writing", err);
-    }
-  };
-  const int total = spec.fps * spec.seconds;
-  for (int i = 0; i < total; ++i) {
-    if (const int err = av_frame_make_writable(frame.get()); err < 0)
-      return refuse_av(RefusalCode::LibraryUnavailable, "image", err);
-    draw_frame(*frame, spec.width, spec.height, i, spec.fps);
-    frame->pts = i;
-    if (const int err = avcodec_send_frame(encoder.get(), frame.get()); err < 0)
-      return refuse_av(RefusalCode::DecodeFailed, "send", err);
-    if (auto ok = drain(); !ok) return ok;
-  }
-  avcodec_send_frame(encoder.get(), nullptr);
-  if (auto ok = drain(); !ok) return ok;
+  if (auto encoded = encode_images(*encoder, *out, *stream, *frame, *packet, spec, stop); !encoded)
+    return encoded;
   if (const int err = av_write_trailer(out.get()); err < 0)
     return refuse_av(RefusalCode::FileUnwritable, "trailer", err);
   return {};
@@ -231,11 +243,12 @@ std::expected<void, Refusal> write_clip_to(const std::filesystem::path& file, co
 
 // Writes alongside then renames: an interrupted clip (stop, full disk) never stays under its name, where it
 // would serve all following calibrations.
-std::expected<void, Refusal> write_bench_clip(const std::filesystem::path& file, const BenchClipSpec& spec) {
+std::expected<void, Refusal> write_bench_clip(const std::filesystem::path& file, const BenchClipSpec& spec,
+                                              const std::stop_token& stop) {
   std::filesystem::path partial = file;
   partial += ".partial";
   std::error_code error;
-  auto written = write_clip_to(partial, spec);
+  auto written = write_clip_to(partial, spec, stop);
   if (written && std::filesystem::file_size(partial, error) == 0 && !error)
     written = refuse(RefusalCode::FileUnwritable, "empty calibration clip");
   // On disk before the rename: a power cut right after does not leave a truncated clip under its final name,

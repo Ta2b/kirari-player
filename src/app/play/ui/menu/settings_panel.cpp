@@ -17,7 +17,7 @@
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/menu/close_button.h"
 #include "app/play/ui/menu/panel_style.h"
-#include "app/play/ui/menu/settings_bench_results.h"
+#include "app/play/ui/menu/settings_calibration.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
 #include "app/play/ui/menu/settings_color_tabs.h"
 #include "app/play/ui/menu/settings_engines.h"
@@ -95,8 +95,7 @@ bool SettingsPanel::lists_busy() const {
 
 bool SettingsPanel::busy() const {
   // alpha_: the panel comes back after a slider is released, in a few frames, even while paused.
-  return open_ && ((machine_ && machine_->running()) || (sync_ && sync_->job.running()) || lists_busy() ||
-                   alpha_ < 0.99F);
+  return open_ && ((sync_ && sync_->job.running()) || lists_busy() || alpha_ < 0.99F);
 }
 
 void SettingsPanel::close() {
@@ -219,13 +218,16 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       break;
     }
     case Page::VideoGeneral: {
-      video_general_page(draft_, choices, actions, engine_draft_);
+      // "Back to the calibrated profile" and an applied trial row apply at once, without "Apply": that is
+      // what was asked for. The trials stack under Display.
+      if (!calibration_) calibration_ = std::make_unique<CalibrationNote>();
+      if (video_general_page(draft_, choices, actions, engine_draft_,
+                             [&] { return calibration_section(draft_, choices, *calibration_, actions); }) &&
+          draft_ != running)
+        result.reopen = draft_;
       panel::advanced_header();
-      // An applied calibration row applies at once, without "Apply": that is what was asked for. Its box
-      // stacks under Display.
-      if (!machine_) machine_ = std::make_unique<MachineNote>();
       if (display_section(draft_, choices,
-                          [&] { return bench_results_section(draft_, choices, *machine_, actions); }) &&
+                          [&] { return calibration_trials(draft_, choices, *calibration_); }) &&
           draft_ != running)
         result.reopen = draft_;
       engines_advanced(choices, draft_.kernel_check);
@@ -577,13 +579,7 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
     // The state from before the frame's widgets: copied only when it has changed, not at each frame.
     if (before_ != draft_) before_ = draft_;
     const PlaySettings& before = before_;
-    // A calibration run again here applies at once for "Auto", without waiting for the next video.
-    std::optional<SettingsChoices> recalibrated;
-    if (machine_ && machine_->fresh && *machine_->fresh != choices.calibrated) {
-      recalibrated.emplace(choices);
-      recalibrated->calibrated = *machine_->fresh;
-    }
-    const SettingsChoices& shown = recalibrated ? *recalibrated : choices;
+    const SettingsChoices& shown = choices;
     // This frame's "Apply" banner, measured before drawing the columns: its height follows its text, whatever
     // the language or the number of reasons.
     const ImGuiStyle& style = ImGui::GetStyle();

@@ -389,39 +389,49 @@ int run_bench_command(const std::vector<std::string_view>& args) {
   return write_report(options->report, report->report);
 }
 
-// "kirari calibrate [--display-height=N] [--tier=N] [--no-matrix] [--visible]": the bench of the "Bench
-// results" page, from the command line (runs on a measurement machine); writes calibration.toml in the user's
-// data. --tier: the card's level (0 Economy to 4 Ultra), which gives the models played (auto_config.h); this
-// command does not open the card and cannot estimate it: without --tier, 3 (Quality, Tier::Quality), the
-// level of the measurement machine's RTX 4070 Ti. --no-matrix: the models of a card without matrix units
-// (ArtCNN C4F16 instead of SPAN), which it cannot guess either.
+// A whole option value within [low, high]: "abc" or "99999" never give 0 or an absurd value.
+bool int_in(std::string_view text, int low, int high, int& out) {
+  int value = 0;
+  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+  if (error != std::errc{} || end != text.data() + text.size() || value < low || value > high) return false;
+  out = value;
+  return true;
+}
+
+// "kirari calibrate [--display-height=N] [--display-hz=N] [--tier=N] [--no-matrix] [--visible]": the
+// calibration screen's search, from the command line (runs on a measurement machine); writes this display's
+// calibration file in the user's data. --tier: the card's level (0 Economy to 4 Ultra), which gives the
+// models played (auto_config.h); this command does not open the card and cannot estimate it: without
+// --tier, 3 (Quality, Tier::Quality), the level of the measurement machine's RTX 4070 Ti. --no-matrix: the
+// models of a card without matrix units (ArtCNN C4F16 instead of SPAN), which it cannot guess either.
 int run_calibrate_command(const std::vector<std::string_view>& args) {
   namespace play = kirari::app::play;
   int display_height = 2160;
   int tier = static_cast<int>(play::Tier::Quality);
   bool silent = true;
   bool matrices = true;
+  int display_hz = 0;  // 0: unknown, the file of the height alone
   constexpr const char* kUsage =
-      "kirari calibrate [--display-height=N 360..4320] [--tier=N 0..4] [--no-matrix] [--visible]\n";
+      "kirari calibrate [--display-height=N 360..4320] [--display-hz=N 24..500] [--tier=N 0..4] "
+      "[--no-matrix] [--visible]\n";
   for (const std::string_view arg : args) {
     if (arg == "--help" || arg == "-h") {
       std::fputs(kUsage, stdout);
       return 0;
     }
     if (arg.starts_with("--tier=")) {
-      const std::string_view text = arg.substr(7);
-      const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), tier);
-      if (error != std::errc{} || end != text.data() + text.size() || tier < 0 || tier >= play::kTierCount) {
+      if (!int_in(arg.substr(7), 0, play::kTierCount - 1, tier)) {
         std::fputs("kirari calibrate: --tier=N, N from 0 (Economy) to 4 (Ultra)\n", stderr);
         return 2;
       }
     } else if (arg.starts_with("--display-height=")) {
-      // from_chars and a range: "abc" or "99999" no longer give 0 or an absurd height.
-      const std::string_view text = arg.substr(17);
-      const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), display_height);
-      if (error != std::errc{} || end != text.data() + text.size() || display_height < 360 ||
-          display_height > 4320) {
+      if (!int_in(arg.substr(17), 360, 4320, display_height)) {
         std::fputs("kirari calibrate: --display-height=N, N from 360 to 4320\n", stderr);
+        return 2;
+      }
+    } else if (arg.starts_with("--display-hz=")) {
+      if (!int_in(arg.substr(13), 24, 500, display_hz)) {
+        std::fputs("kirari calibrate: --display-hz=N, N from 24 to 500\n", stderr);
         return 2;
       }
     } else if (arg == "--visible") {
@@ -444,14 +454,28 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
                              .silent = silent,
                              .display_width = display_height * 16 / 9,
                              .display_height = display_height,
+                             .display_hz = static_cast<double>(display_hz),
                              .matrices = matrices};
-  const auto base_settings = play::load_settings(data / "play.toml");
-  const auto done =
-      play::calibrate_machine(plan, base_settings.value_or(play::PlaySettings{}), display_height,
-                              static_cast<play::Tier>(tier), std::stop_token{}, [](float fraction) {
-                                std::fprintf(stdout, "%.0f %%\n", 100.0F * fraction);
-                                std::fflush(stdout);
-                              });
+  // The user's play.toml: its Auto stages bound the search like the player's own calibration. The engine
+  // asked is left unknown: the one that played stands for it (calibration_use).
+  const play::PlaySettings base_settings =
+      play::load_settings(data / "play.toml").value_or(play::PlaySettings{});
+  // Each trial as it starts and as it is read, like the calibration screen.
+  const play::SearchWatch watch{.starts =
+                                    [](const play::ChainCandidate& chain) {
+                                      std::fprintf(stdout, "trying %s\n", play::describe(chain).c_str());
+                                      std::fflush(stdout);
+                                    },
+                                .recorded =
+                                    [](const play::CandidateTrial& trial) {
+                                      std::fprintf(stdout, "  %s, %.1f / %.0f fps\n",
+                                                   trial.holds ? "holds" : "does not hold", trial.fps,
+                                                   trial.target_fps);
+                                      std::fflush(stdout);
+                                    }};
+  const auto done = play::calibrate_machine(
+      plan, base_settings, display_height, static_cast<play::Tier>(tier), std::stop_token{}, watch,
+      {.span = base_settings.auto_sharper, .rife = base_settings.auto_smoother});
   if (!done) return fail(done.error());
   std::fprintf(
       stdout, "SPAN %s FP16, RIFE %s\n",

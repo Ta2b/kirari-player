@@ -20,7 +20,7 @@ std::string_view title(WizardStep step) {
     case WizardStep::Comfort:
       return i18n::tr("Finishing touches");
     case WizardStep::Bench:
-      return i18n::tr("Measuring your card");
+      return i18n::tr("Settings for this PC");
     case WizardStep::Result:
       return i18n::tr("Your settings");
   }
@@ -37,6 +37,8 @@ Wizard begin_wizard(const WizardFacts& facts, int last_step_seen) {
   Wizard wizard;
   wizard.steps = wizard_steps(facts);
   wizard.hdr_display = facts.hdr_display;
+  wizard.steady_recommended = facts.steady_recommended;
+  wizard.steadier = facts.steady_recommended;
   wizard.reduce_motion = system_reduced_motion();  // the desktop first; play.toml, if it exists, wins
   // The one after the last screen seen: the first screen of this machine whose rank exceeds last_step_seen.
   // The bench does not resume midway: an assistant closed during the bench comes back to the tastes screen.
@@ -64,6 +66,9 @@ bool skipped(const Wizard& wizard, WizardStep step) {
   return std::ranges::find(wizard.skipped, step) != wizard.skipped.end();
 }
 void next(Wizard& wizard) {
+  // Leaving Welcome by "Customize" or "Next" walks the taste screens: the recommended way, taken before then
+  // left by "Back", is forgotten.
+  if (current(wizard) == WizardStep::Welcome) wizard.keep_recommended = false;
   // "Next" on a screen passed then seen again through "Previous": it no longer counts as passed.
   std::erase(wizard.skipped, current(wizard));
   wizard.seen = std::max(wizard.seen, static_cast<int>(current(wizard)));
@@ -72,8 +77,11 @@ void next(Wizard& wizard) {
 void previous(Wizard& wizard) {
   if (is_first(wizard)) return;
   --wizard.at;
-  // The bench is not seen again when going back: it starts again from the tastes screen.
-  if (current(wizard) == WizardStep::Bench && !is_first(wizard)) --wizard.at;
+  // The fitting screen is a choice, seen again on the way back. The taste screens "Keep the recommended
+  // settings" skipped were never seen: back goes past them to Welcome, which offers them.
+  if (!wizard.keep_recommended) return;
+  while (!is_first(wizard) && current(wizard) != WizardStep::Bench && skipped(wizard, current(wizard)))
+    --wizard.at;
 }
 void skip(Wizard& wizard) {
   const WizardStep step = current(wizard);
@@ -83,12 +91,25 @@ void skip(Wizard& wizard) {
 
 void keep_recommended(Wizard& wizard) {
   wizard.keep_recommended = true;
-  for (const WizardStep step :
-       {WizardStep::Watching, WizardStep::Picture, WizardStep::Comfort, WizardStep::Bench}) {
+  wizard.steadier = wizard.steady_recommended;
+  for (const WizardStep step : {WizardStep::Watching, WizardStep::Picture, WizardStep::Comfort}) {
     if (!skipped(wizard, step)) wizard.skipped.push_back(step);
   }
-  wizard.seen = std::max(wizard.seen, static_cast<int>(WizardStep::Bench));
-  wizard.at = wizard.steps.size() - 1;
+  // Straight to the bench, with every stage: the recommended settings are the ones this card holds, the
+  // stabilization the same as the picture screen and the menu recommend.
+  const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
+  wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
+                                          : wizard.steps.size() - 1;
+  wizard.seen = std::max(wizard.seen, static_cast<int>(WizardStep::Comfort));
+}
+
+void take_estimate(Wizard& wizard) {
+  wizard.by_hand = false;
+  skip(wizard);
+}
+void set_by_hand(Wizard& wizard) {
+  wizard.by_hand = true;
+  skip(wizard);
 }
 
 std::string progress_text(const Wizard& wizard) {
@@ -102,7 +123,7 @@ CalibrationWish calibration_wish(const Wizard& wizard) {
 
 bool bench_wanted(const Wizard& wizard) {
   const CalibrationWish wish = calibration_wish(wizard);
-  return !wizard.keep_recommended && (wish.span || wish.rife);
+  return wish.span || wish.rife;
 }
 
 namespace {
@@ -159,6 +180,10 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
   // The tier estimated for the card (gpu_tier.h), or the chain the bench calibrated: Auto takes it when the
   // video opens.
   settings.preset = Preset::Auto;
+  // The stages Auto plays and measures: those ticked, every one when the picture screen was skipped.
+  const CalibrationWish wish = calibration_wish(wizard);
+  settings.auto_sharper = wish.span;
+  settings.auto_smoother = wish.rife;
   if (!wizard.interface_language.empty()) settings.language = wizard.interface_language;
   if (!skipped(wizard, WizardStep::Watching)) {
     settings.own_language = wizard.own_language;
@@ -169,12 +194,15 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
     settings.animethemes = wizard.online_themes;
     settings.autoplay_next = wizard.autoplay_next;
   }
-  if (!skipped(wizard, WizardStep::Picture)) {
-    // A notch already chosen in the menu stays; when checked, stability starts from the Normal notch.
+  // A notch already chosen in the menu stays; when checked, stability starts from the Normal notch. "Keep the
+  // recommended settings" sets it too, to the recommendation, and the bench measures with it.
+  if (!skipped(wizard, WizardStep::Picture) || wizard.keep_recommended) {
     if (!wizard.steadier)
       settings.temporal_fix = TemporalFix::Off;
     else if (settings.temporal_fix == TemporalFix::Off)
       settings.temporal_fix = TemporalFix::Normal;
+  }
+  if (!skipped(wizard, WizardStep::Picture)) {
     if (wizard.hdr_display) settings.grade = wizard.hdr;
     settings.natural_lines = wizard.natural_lines;
   }
@@ -183,6 +211,16 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
     settings.reduce_motion = wizard.reduce_motion;
     settings.update_mode = wizard.update_mode;
   }
+  return settings;
+}
+
+PlaySettings settings_by_hand(PlaySettings settings, const Machine& machine) {
+  // The source is not known yet: the chain is this display's; each opening still applies the source's rules
+  // (source_fit.h, chain_work_size).
+  settings.preset = Preset::Auto;
+  const ChainSettings chain = apply_preset(settings, machine, core::SourceInfo{});
+  settings = with_chain(std::move(settings), chain);
+  settings.preset = Preset::Custom;
   return settings;
 }
 
@@ -197,6 +235,8 @@ void resume_choices(Wizard& wizard, const PlaySettings& saved) {
   wizard.online_themes = saved.online_themes || saved.animethemes;
   wizard.autoplay_next = saved.autoplay_next;
   wizard.steadier = saved.temporal_fix != TemporalFix::Off;
+  wizard.sharper = saved.auto_sharper;
+  wizard.smoother = saved.auto_smoother;
   wizard.hdr = saved.grade;
   wizard.natural_lines = saved.natural_lines;
   wizard.accent = saved.accent;

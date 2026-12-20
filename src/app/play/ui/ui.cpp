@@ -665,6 +665,19 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
   return ImGui::GetDrawData();
 }
 
+const ImDrawData* PlayerUi::calibration(std::int64_t now_us, CalibrationView& view) {
+  home_ = false;
+  wizard_ = true;  // Tab and Enter go through its buttons, the wheel does not change the volume
+  begin_frame(now_us);
+  clicks_.clear();
+  draw_calibration(view, look_.scale);
+  spread_hover_ink(now_us);
+  ImGui::Render();
+  draw_ = nullptr;
+  controls_.framed(now_us, ControlsView{}, false);
+  return ImGui::GetDrawData();
+}
+
 const ImDrawData* PlayerUi::dialog(std::int64_t now_us, const std::function<void(float scale)>& draw) {
   home_ = false;
   wizard_ = false;

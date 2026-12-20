@@ -72,10 +72,6 @@ constexpr std::array kMenuTexts{
     Entry{" ; the player restarts on this video, at the same spot",
           " ; le lecteur se relance sur cette vidéo, au même endroit"},
     Entry{"Calibration", "Calibration"},
-    Entry{"Measures which settings this machine holds; Auto then follows them. Playback closes meanwhile, "
-          "then resumes at the same spot.",
-          "Mesure les réglages que cette machine tient ; Auto les suit ensuite. La lecture se ferme pendant "
-          "la mesure, puis reprend au même endroit."},
     Entry{"Anime4K: SDR sources only; an HDR source is upscaled by the display.",
           "Anime4K : sources SDR seulement ; une source HDR est agrandie par l'affichage."},
     Entry{"Output: {} (SPAN ×2).", "Sortie : {} (SPAN ×2)."},
@@ -249,6 +245,8 @@ constexpr std::array kMenuTexts{
           ": ×3 (72 i/s depuis 24)."},
     Entry{"Trials", "Essais"},
     Entry{"Quality preset", "Préréglage de qualité"},
+    Entry{"Auto: sharper picture", "Auto : image plus nette"},
+    Entry{"Auto: smoother motion", "Auto : mouvement plus fluide"},
     Entry{"Sets upscaling and interpolation together, from Economy (light) to Ultra. Auto picks the level of "
           "this machine. Changing a setting by hand switches to Custom. Recommended: Auto.",
           "Règle ensemble l'agrandissement et l'interpolation, d'Économe (léger) à Ultra. Auto prend le "

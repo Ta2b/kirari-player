@@ -14,6 +14,7 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/ui/first_run_draw.h"
+#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/auto_config.h"
@@ -43,6 +44,17 @@ void section(const char* title) {
   ImGui::TextUnformatted(title);
   ImGui::PopStyleColor();
   ImGui::Separator();
+}
+
+bool accent_button(const char* label, float tall) {
+  ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                        inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
+  const bool pressed = ImGui::Button(label, {0.0F, tall});
+  ImGui::PopStyleColor(4);
+  return pressed;
 }
 
 // --- Engines offered and chosen ---
