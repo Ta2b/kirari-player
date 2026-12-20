@@ -36,6 +36,14 @@ slice, statistics), `sched/` (queue, deferred steps, clock), `device/` (card fam
 The frames waiting for interpolation live in a ring of RGBA16 images. RGB10A2 halves its memory and bandwidth; it
 stays under trial (`--ring-rgb10a2`, `--no-ring-rgb10a2`) until its banding is measured on the grade test shots.
 
+## The export
+
+The export replays the chain without a clock (`app/play/export`). Its frames reach the encoder by one of three
+paths: NVENC through CUDA memory (the CUDA sink, or libplacebo's planes copied on the GPU), host buffers for the other
+encoders, and libplacebo rendering straight into the Vulkan Video encoder's images. That last path never ran before
+its trial (`--export-vulkan-frames`, AMD and Intel): it becomes the default if an AMD and an Intel export are
+bit-identical to the host path with less time per frame, and is deleted otherwise.
+
 ## Threads
 
 A thread is started by `start_thread()` (`core/thread.h`); an exception escaping it becomes `ThreadFailed` without

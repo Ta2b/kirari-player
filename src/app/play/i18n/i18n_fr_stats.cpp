@@ -58,6 +58,7 @@ constexpr std::array kStatsTexts{
           "{} {} : {} paires, {} interpolées, {} dessins tenus, {} coupes, {} en retard"},
     Entry{"{}x{} at {} fps · {}", "{}x{} à {} i/s · {}"},
     Entry{"{} · {:.0f} MB", "{} · {:.0f} Mo"},
+    Entry{"{:.0f} MB", "{:.0f} Mo"},
     Entry{"free", "libre"},
     Entry{"Finishing the export", "Finalisation de l'export"},
     Entry{"Playback goes on after an error: {}", "La lecture continue après une erreur : {}"},

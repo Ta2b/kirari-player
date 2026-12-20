@@ -19,7 +19,10 @@ namespace kirari::app::play {
 
 struct ExportDraft {
   ExportJob job;
-  bool chain_set = false;         // job.chain taken from playback when the tab first opens
+  // job.chain follows playback (taken) as long as the tab has not changed it: a chain changed in Upscaling
+  // or Interpolation after a first visit of the tab is exported as played.
+  bool chain_set = false;
+  PlaySettings taken;
   std::array<char, 4096> path{};  // the file, in UTF-8, being entered (long paths)
   bool path_edited = false;       // as long as it is not, the name follows the size and the frame rate
   std::string named_for;          // the size and the frame rate of the proposed name
@@ -49,6 +52,8 @@ struct ExportDraft {
 void export_experimental_note();
 // The footer's button, when the Export tab is open: nothing to draw before the tab has prepared the job.
 void export_button(ExportDraft& draft, std::vector<Input>& actions);
+// The export's chain takes playback's again when playback changed and the tab did not touch it.
+void follow_playback(ExportDraft& draft, const PlaySettings& running);
 void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices);
 
 }  // namespace kirari::app::play

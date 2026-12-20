@@ -331,6 +331,7 @@ class Writer {
         if (av_new_packet(out_.packet, static_cast<int>(pcm.size())) < 0) return fail("audio packet");
         std::copy(pcm.begin(), pcm.end(), out_.packet->data);
         out_.packet->pts = out_.packet->dts =
+            av_rescale_q(spec_.audio_start_ms, {1, 1000}, st->time_base) +
             av_rescale_q(static_cast<std::int64_t>(k) * kSamplesPerPacket, {1, kSampleRate}, st->time_base);
         out_.packet->duration = av_rescale_q(kSamplesPerPacket, {1, kSampleRate}, st->time_base);
         out_.packet->stream_index = st->index;

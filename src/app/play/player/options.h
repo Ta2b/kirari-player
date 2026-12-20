@@ -169,6 +169,9 @@ struct PlayOptions {
   // (UpscaleSetup::smooth_drawings); for this playback, the menu's option (PlaySettings::smooth_drawings,
   // settings_for). Motion RIFE only, off by default.
   bool smooth_drawings = false;
+  // --export-vulkan-frames (trial, kTrialOptions): libplacebo renders the export straight into the Vulkan
+  // Video encoder's images on the screen's device, instead of host buffers the encoder uploads again.
+  bool export_vulkan_frames = false;
   // --present=auto|timing|timing-absolute|wait|wayland|open: the presentation feedback (present_level.h).
   // wait (the default): wp_presentation when the compositor offers it (it timestamps the display, hence the
   // vblank grid), otherwise present_wait2, otherwise open; auto and timing return no feedback on NVIDIA 615 /

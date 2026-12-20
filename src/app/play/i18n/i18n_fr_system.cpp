@@ -192,6 +192,18 @@ constexpr std::array kSystemPages{
     Entry{"Remove from \"Open with\"", "Retirer de « Ouvrir avec »"},
     Entry{"Same engines and settings as playback, with no skipped frame.",
           "Mêmes moteurs et réglages qu'à la lecture, sans image sautée."},
+    Entry{"Engines and settings changed here, apart from playback; no skipped frame.",
+          "Moteurs et réglages changés ici, à part de la lecture ; sans image sautée."},
+    Entry{"Shift the audio by the playback delay ({} ms)", "Décaler l'audio du retard de la lecture ({} ms)"},
+    Entry{
+        "This delay compensates your current speakers or headphones: other devices play the file out of "
+        "sync if it is applied.",
+        "Ce retard compense vos enceintes ou votre casque actuels : appliqué, le fichier sera désynchronisé "
+        "sur les autres appareils."},
+    Entry{"The export grades the interpolated frames themselves, playback grades before interpolating: "
+          "highlights on interpolated frames can differ slightly (not measured).",
+          "L'export étalonne les images interpolées elles-mêmes, la lecture étalonne avant d'interpoler : "
+          "les hautes lumières des images interpolées peuvent légèrement différer (non mesuré)."},
     Entry{"HDR anime grade", "Étalonnage HDR anime"},
     Entry{"Grade the export", "Étalonner l'export"},
     Entry{"Dynamic range", "Plage dynamique"},

@@ -645,14 +645,7 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             log_channel("app")->info("export requested: playback closes during the export");
             to.ui.close_settings();
             to.export_job = start.job;
-            // The playback's tracks and audio delay go into the file.
-            const TrackMenu& tracks = to.pipeline.tracks();
-            to.export_job->copies = {.audio = tracks.audio_selected.value_or(-1),
-                                     .subtitle = tracks.subtitle_selected.value_or(-1) < kExternalSubtitleBase
-                                                     ? tracks.subtitle_selected.value_or(-1)
-                                                     : -1,
-                                     .subtitles_off = !tracks.subtitle_selected,
-                                     .audio_delay_us = std::int64_t{to.running.audio_delay_ms} * 1000};
+            to.export_job->copies = export_copies(start.job, to.pipeline.tracks(), to.running.audio_delay_ms);
             to.reopen = to.running;
           },
           [&](const StartCalibration&) { start_calibration(to); },

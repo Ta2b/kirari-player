@@ -144,6 +144,16 @@ const char* range_label(ExportRange range) {
   return "";
 }
 
+// Playback grades each source frame before the warp; the export grades each output frame, interpolated ones
+// included (Grade::Target::Yuv, docs/anime-hdr.md). The gap on interpolated frames is not measured.
+void grade_order_note(const ExportJob& job) {
+  const Factor factor = export_factor(job.chain);
+  if (factor.num <= factor.den) return;
+  note(
+      i18n::tr("The export grades the interpolated frames themselves, playback grades before interpolating: "
+               "highlights on interpolated frames can differ slightly (not measured)."));
+}
+
 // The file's anime HDR grade, set here apart from playback, and the format that carries it.
 void grade_section(ExportJob& job, bool source_hdr) {
   section(i18n::tr("HDR anime grade"));
@@ -174,13 +184,24 @@ void grade_section(ExportJob& job, bool source_hdr) {
   if (!export_range_allowed(job.range, job.codec) ||
       (job.range == ExportRange::Auto && job.codec == exporter::Codec::H264)) {
     note(i18n::tr("H.264 has 8 bits, too few for HDR10 without banding: the graded file comes out in SDR."));
-    return;
+  } else {
+    note(job.range == ExportRange::Sdr
+             ? i18n::tr("Graded SDR (BT.709), like playback on an SDR screen: plays everywhere.")
+             : i18n::tr("HDR10 (PQ, BT.2020, 1000 nits): needs an HDR screen; SDR screens show it dim or "
+                        "washed out."));
   }
+  grade_order_note(job);
+}
+
+// The playback's audio delay compensates the latency of this output device (Sound tab, kept per device):
+// the file plays on other devices, so it goes in only when asked.
+void audio_delay_box(ExportJob& job, int delay_ms) {
+  if (delay_ms == 0) return;
+  const std::string label = i18n::tr_format("Shift the audio by the playback delay ({} ms)", delay_ms);
+  ImGui::Checkbox((label + "##audio-delay").c_str(), &job.audio_delay);
   note(
-      job.range == ExportRange::Sdr
-          ? i18n::tr("Graded SDR (BT.709), like playback on an SDR screen: plays everywhere.")
-          : i18n::tr("HDR10 (PQ, BT.2020, 1000 nits): needs an HDR screen; SDR screens show it dim or washed "
-                     "out."));
+      i18n::tr("This delay compensates your current speakers or headphones: other devices play the file "
+               "out of sync if it is applied."));
 }
 
 // The codec, the quality and the fixed frame rate of the exported file.
@@ -251,6 +272,14 @@ void export_button(ExportDraft& draft, std::vector<Input>& actions) {
   ImGui::EndDisabled();
 }
 
+void follow_playback(ExportDraft& draft, const PlaySettings& running) {
+  const bool untouched = draft.job.chain == draft.taken;
+  if (draft.chain_set && (!untouched || running == draft.taken)) return;
+  draft.job.chain = running;
+  draft.taken = running;
+  draft.chain_set = true;
+}
+
 void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices) {
   draft.ready.reset();
   if (choices.source_file.empty()) {  // the home screen: no video to export
@@ -266,10 +295,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
     draft.path_edited = false;
     draft.named_for.clear();
   }
-  if (!draft.chain_set) {
-    job.chain = running;
-    draft.chain_set = true;
-  }
+  follow_playback(draft, running);
   const ExportSize source{.width = choices.source_width, .height = choices.source_height};
   const ExportSize chain = chain_output(job.chain, source.width, source.height);
 
@@ -351,6 +377,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
         i18n::tr("MP4 and MOV keep exact frame times, chapters and compatible audio, but no subtitles or "
                  "fonts. Use .mkv to keep everything. Esc cancels."));
   }
+  audio_delay_box(job, running.audio_delay_ms);
   ExportJob start = job;
   start.output = output;
   draft.ready = ExportDraft::Ready{.job = std::move(start),
@@ -358,8 +385,13 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
                                    .blocked = !problem.empty() || size_problem.has_value()};
 
   panel::advanced_header();
-  if (ImGui::Button(i18n::tr("Use the playback settings"))) job.chain = running;
-  note(i18n::tr("Same engines and settings as playback, with no skipped frame."));
+  if (ImGui::Button(i18n::tr("Use the playback settings"))) {
+    job.chain = running;
+    draft.taken = running;  // and follows it again
+  }
+  note(job.chain == running
+           ? i18n::tr("Same engines and settings as playback, with no skipped frame.")
+           : i18n::tr("Engines and settings changed here, apart from playback; no skipped frame."));
   chain_headers(job, choices);
 }
 

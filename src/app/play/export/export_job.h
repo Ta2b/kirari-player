@@ -9,6 +9,7 @@
 #include <string>
 
 #include "app/play/player/options.h"
+#include "app/play/session/tracks.h"
 #include "app/play/settings/settings.h"
 #include "core/frame.h"
 #include "export/container.h"
@@ -33,9 +34,16 @@ struct ExportJob {
   bool constant_rate = true;              // WriterConfig::constant_rate
   ExportRange range = ExportRange::Auto;  // the grade is turned off by chain.grade, apart from playback
   std::filesystem::path output;           // .mkv
-  exporter::CopyChoice copies;            // the tracks chosen during playback
+  // The playback's audio delay compensates this output device's latency (kept per device): it goes into
+  // the file only when the tab asks for it.
+  bool audio_delay = false;
+  exporter::CopyChoice copies;  // the tracks chosen during playback (export_copies)
   friend bool operator==(const ExportJob&, const ExportJob&) = default;
 };
+
+// The tracks the file copies as playback left them: the chosen audio and subtitle tracks become the default
+// ones (an external subtitle file is not copied); the audio delay shifts the sound only if job.audio_delay.
+exporter::CopyChoice export_copies(const ExportJob& job, const TrackMenu& tracks, int audio_delay_ms);
 
 // The automatic frame rate becomes ×2 in the file; a source outside the anime frame rates stays at ×1.
 Factor export_factor(const PlaySettings& s);
@@ -85,6 +93,13 @@ media::Rational export_rate(media::Rational source, Factor factor);
 // "48", "47.952": three decimals at most, without trailing zeros, with a dot; empty if it is unknown. The
 // file name and the export screen write it the same way.
 std::string export_rate_text(media::Rational rate);
+
+// The smallest plausible size of the file: for FFV1, 2 bits per pixel (raw 4:2:0 10-bit takes 15; a ratio
+// above 7.5 is not expected even on flat anime, not measured), so that an export the disk cannot hold is
+// refused before it starts rather than after hours. 0 for the lossy codecs, whose size depends too much on
+// the picture to refuse on an estimate, and for an unknown duration or rate.
+std::uintmax_t export_bytes_floor(ExportSize size, media::Rational rate, std::int64_t duration_us,
+                                  exporter::Codec codec);
 
 // The folder is on a FAT (FAT32, vfat, msdos): a file there does not exceed 4 GiB.
 bool on_fat32(const std::filesystem::path& dir);
