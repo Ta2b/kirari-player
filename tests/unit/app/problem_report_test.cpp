@@ -115,7 +115,8 @@ TEST_CASE("Report: facts header, previous session, minidump and bounds", "[app][
 
   // A short previous session leaves its room to the current one (D19-09).
   parts.previous_log = std::string(1000, 'p') + "\n";
-  parts.current_log = std::string(30000, 'c') + "\n";
+  parts.current_log.clear();
+  for (int line = 0; line < 300; ++line) parts.current_log += std::string(99, 'c') + "\n";
   const std::string shared = compose_report(parts, 20000);
   CHECK(shared.size() <= 20000);
   CHECK(shared.size() > 19000);
