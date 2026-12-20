@@ -79,10 +79,10 @@ void take_from_cuda(pl_gpu gpu, pl_tex tex, VkSemaphore sem, std::uint64_t value
 }
 
 // Waits on the host for each semaphore to reach the last value a submission signals on it, before it is
-// destroyed. pl_gpu_finish only waits for libplacebo's own timeline, and a submission may complete its signals
-// one after the other (lavapipe sets them in turn): a semaphore destroyed with a signal still pending keeps
-// its timeline alive in the Mesa runtime (vk_sync_timeline_finish only collects completed points), a leak
-// that LeakSanitizer reports at exit.
+// destroyed. pl_gpu_finish only waits for libplacebo's own timeline, and a submission may complete its
+// signals one after the other (lavapipe sets them in turn): a semaphore destroyed with a signal still pending
+// keeps its timeline alive in the Mesa runtime (vk_sync_timeline_finish only collects completed points), a
+// leak that LeakSanitizer reports at exit.
 void wait_last_signals(PFN_vkWaitSemaphores wait, VkDevice device, std::span<const VkSemaphore> semaphores,
                        std::span<const std::uint64_t> values) {
   if (wait == nullptr || device == VK_NULL_HANDLE || semaphores.empty()) return;
