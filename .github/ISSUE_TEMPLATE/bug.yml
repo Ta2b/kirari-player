@@ -16,7 +16,7 @@ body:
     id: version
     attributes:
       label: Kirari version
-      placeholder: "0.13.0 (Settings → General → Application)"
+      placeholder: "0.13.1 (Settings → General → Application)"
     validations:
       required: true
   - type: dropdown

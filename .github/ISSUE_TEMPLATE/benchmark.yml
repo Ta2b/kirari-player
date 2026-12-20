@@ -15,7 +15,7 @@ body:
     id: version
     attributes:
       label: Kirari version
-      placeholder: "0.13.0"
+      placeholder: "0.13.1"
     validations:
       required: true
   - type: dropdown
