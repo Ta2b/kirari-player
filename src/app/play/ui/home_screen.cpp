@@ -47,6 +47,7 @@
 #include "app/play/settings/save_failure.h"
 #include "app/play/settings/settings_options.h"
 #include "app/play/system/default_player.h"
+#include "app/play/ui/calibration_screen.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_idle.h"
@@ -247,6 +248,21 @@ bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
   return !shown || *shown;
 }
 
+// "Calibrate now" in the settings: the measure on this window, then play.toml written with what it kept.
+// False if the window closed.
+bool home_calibration(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
+  writer.flush();  // the screen that opens writes play.toml: the home screen's last write first
+  auto calibrated = calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(), st.saved,
+                                        CalibrationEntry::Settings);
+  if (!calibrated) return false;
+  if (*calibrated != st.saved) {
+    st.saved = std::move(*calibrated);
+    if (auto written = save_settings(h.settings_path, st.saved); !written)
+      log_channel("app")->warn("{}", written.error().detail);
+  }
+  return true;
+}
+
 // The home screen switches to another network engine: settings.toml keeps it for the video that will open.
 void keep_engine(const HomeScreen& h, HomeState& st, core::EngineId id) {
   st.engines = using_engine(std::move(st.engines), id);
@@ -374,6 +390,15 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   std::vector<Input> actions;
   std::optional<std::filesystem::path> chosen;
   bool quit = false;
+  // A screen over the home screen that writes play.toml (assistant, calibration): it starts from the
+  // up-to-date settings, and the home screen starts again from what it wrote.
+  const auto over = [&](bool (*screen)(const HomeScreen&, HomeState&, LatestWriter&)) {
+    save();
+    quit = !screen(h, st, writer);
+    from_file = st.saved;
+    started = running = home_settings(h, st.saved);
+    refresh();
+  };
   std::int64_t last_event = opened;  // at rest, the home screen slows down (home_idle.h)
   while (!chosen && !quit) {
     for (; st.next_key < h.options.keys.size() && host_now_us() - opened >= h.options.keys[st.next_key].first;
@@ -421,14 +446,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                               keep_engine(h, st, use.id);
                               refresh();
                             },
-                            [&](const OpenWizard&) {
-                              save();  // the assistant starts from the up-to-date settings
-                              quit = !home_wizard(h, st, writer);
-                              // and the home screen starts again from what it wrote
-                              from_file = st.saved;
-                              started = running = home_settings(h, st.saved);
-                              refresh();
-                            },
+                            [&](const OpenWizard&) { over(home_wizard); },
+                            [&](const StartCalibration&) { over(home_calibration); },
                             [&](const PlayFile& play) {
                               if (play.file.empty() || chosen) return;
                               chosen = play.file;

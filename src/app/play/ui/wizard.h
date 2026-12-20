@@ -2,7 +2,7 @@
 // (machine_calibration.h) and its result explained. The engine picks itself (CUDA on a card that takes it,
 // Vulkan elsewhere). Here the logic, without drawing: which screens, in which order, what was chosen or
 // skipped, the summary and what applies at the end. The drawing is in first_run_wizard.cpp and
-// wizard_screens.cpp, the bench in wizard_bench.h.
+// wizard_screens.cpp, the calibration in calibration_run.h.
 #pragma once
 
 #include <cstdint>
@@ -100,7 +100,7 @@ std::vector<std::string> wizard_summary(const Wizard& wizard);
 // What the end writes: the last screen seen.
 core::Settings wizard_settings(core::Settings settings);
 // The chosen playback settings: languages, openings and endings, picture tastes, comfort, and the Auto preset
-// (the estimated tier, or the calibrated chain wizard_bench then applies). A skipped screen overwrites
+// (the estimated tier, or the calibrated chain calibration_run then applies). A skipped screen overwrites
 // nothing, except the Auto stages: skipping the picture screen ("Keep the recommended settings") keeps the
 // recommended ones, every stage, which its bench measures; an unticked stage stays off in Auto
 // (auto_sharper, auto_smoother).

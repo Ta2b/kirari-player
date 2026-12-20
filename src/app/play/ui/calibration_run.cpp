@@ -1,0 +1,182 @@
+// The calibration on its thread, and its result lines (calibration_run.h).
+#include "app/play/ui/calibration_run.h"
+
+#include <algorithm>
+#include <format>
+#include <utility>
+
+#include "app/play/i18n/i18n.h"
+#include "core/clock.h"
+#include "core/log.h"
+#include "core/thread.h"
+
+namespace kirari::app::play {
+
+float calibration_fraction(double elapsed_s) {
+  return std::clamp(static_cast<float>(elapsed_s / kCalibrationSeconds), 0.0F, 0.97F);
+}
+
+CalibrationRun::CalibrationRun(BenchPlan plan, int display_height, Tier tier)
+    : plan_(std::move(plan)),
+      display_height_(display_height),
+      tier_(tier),
+      shared_(std::make_shared<Shared>()) {
+  plan_.shown = &shared_->progress;  // lives as long as shared_, which the thread keeps
+}
+
+CalibrationRun::~CalibrationRun() {
+  cancel();
+}
+
+void CalibrationRun::start(const PlaySettings& base, const CalibrationWish& wish) {
+  cancel();
+  if (worker_ && worker_->joinable()) worker_->join();
+  worker_.reset();
+  wish_ = wish;
+  steady_ = base.temporal_fix != TemporalFix::Off;
+  shared_ = std::make_shared<Shared>();
+  plan_.shown = &shared_->progress;
+  shared_->started_us = host_now_us();
+  auto worker = start_thread(
+      "calibration", ThreadReport([shared = shared_](const Refusal& refusal) {
+        const std::scoped_lock lock(shared->mutex);
+        if (shared->result) return;
+        shared->result = std::unexpected(refusal);
+        shared->finished_us = host_now_us();
+      }),
+      [shared = shared_, plan = plan_, base, height = display_height_, tier = tier_, wish](
+          const std::stop_token& stop, const ThreadReport&) {
+        // The time the user sees: from "Calibrate now", the writing of the sequence included.
+        const SearchWatch watch{
+            .elapsed_s = [shared] { return static_cast<double>(host_now_us() - shared->started_us) / 1e6; },
+            .starts =
+                [shared](const ChainCandidate& chain) {
+                  const std::scoped_lock lock(shared->mutex);
+                  shared->trying = chain;
+                },
+            .recorded =
+                [shared](const CandidateTrial& trial) {
+                  const std::scoped_lock lock(shared->mutex);
+                  // A chain played again on a second visit replaces its line.
+                  const auto same = std::ranges::find(shared->trials, trial.chain, &CandidateTrial::chain);
+                  if (same != shared->trials.end())
+                    *same = trial;
+                  else
+                    shared->trials.push_back(trial);
+                }};
+        auto done = calibrate_machine(plan, base, height, tier, stop, watch, wish);
+        const std::scoped_lock lock(shared->mutex);
+        shared->trying.reset();
+        shared->result = std::move(done);
+        shared->finished_us = host_now_us();
+      });
+  if (!worker) {
+    log_channel("app")->warn("calibration: {}", worker.error().detail);
+    const std::scoped_lock lock(shared_->mutex);
+    shared_->result = std::unexpected(std::move(worker.error()));
+    shared_->finished_us = shared_->started_us;
+    return;
+  }
+  worker_ = std::move(*worker);
+}
+
+void CalibrationRun::cancel() {
+  if (worker_) worker_->request_stop();
+}
+
+CalibrationProgress CalibrationRun::progress() const {
+  const std::scoped_lock lock(shared_->mutex);
+  const std::int64_t end = shared_->result ? shared_->finished_us : host_now_us();
+  const double elapsed = static_cast<double>(end - shared_->started_us) / 1e6;
+  const bool running = worker_.has_value() && !shared_->result;
+  return {.running = running,
+          .fraction = shared_->result ? 1.0F : calibration_fraction(elapsed),
+          .elapsed_s = static_cast<int>(elapsed),
+          .trying = shared_->trying,
+          .trials = shared_->trials,
+          .note = running ? shared_->progress.get().note : std::string()};
+}
+
+bool CalibrationRun::finished() const {
+  const std::scoped_lock lock(shared_->mutex);
+  return shared_->result.has_value();
+}
+
+std::optional<std::expected<MachineCalibration, Refusal>> CalibrationRun::result() const {
+  const std::scoped_lock lock(shared_->mutex);
+  return shared_->result;
+}
+
+// --- Result ---
+
+namespace {
+
+// The trial played of the retained chain: its achieved frame rate against the target.
+const CandidateTrial* trial_of(const MachineCalibration& calibration, const ChainCandidate& chain) {
+  for (const CandidateTrial& trial : calibration.tried)
+    if (trial.chain == chain) return &trial;
+  return nullptr;
+}
+
+std::string measured(const CandidateTrial* trial) {
+  if (trial == nullptr || trial->target_fps <= 0.0) return {};
+  return i18n::tr_format("{:.1f} frames per second for {:.0f}", trial->fps, trial->target_fps);
+}
+
+}  // namespace
+
+std::vector<StageVerdict> stage_verdicts(const MachineCalibration& calibration, const CalibrationWish& wish,
+                                         bool steady, bool hdr) {
+  std::vector<StageVerdict> out;
+  const ChainCandidate& chosen = calibration.chosen;
+  const CandidateTrial* trial = trial_of(calibration, chosen);
+  if (wish.span) {
+    out.push_back({.name = i18n::tr("Sharper picture"),
+                   .kept = chosen.span,
+                   .detail = chosen.span
+                                 ? i18n::tr_format("{}p working size · {}", chosen.height, measured(trial))
+                                 : i18n::tr("The card does not keep up with it alongside the rest.")});
+  }
+  if (wish.rife) {
+    out.push_back({.name = i18n::tr("Smoother motion"),
+                   .kept = chosen.rife,
+                   .detail = chosen.rife
+                                 ? measured(trial)
+                                 : i18n::tr("The card does not keep up with it on top of the rest.")});
+  }
+  if (steady)
+    out.push_back({.name = i18n::tr("Less flicker"),
+                   .kept = true,
+                   .detail = i18n::tr("Played during every trial: the measures above include it.")});
+  if (hdr)
+    out.push_back({.name = i18n::tr("HDR colours"),
+                   .kept = true,
+                   .detail = i18n::tr("Played during every trial: the measures above include it.")});
+  return out;
+}
+
+PlaySettings settings_after_calibration(PlaySettings chosen,
+                                        const std::optional<MachineCalibration>& calibration) {
+  if (!calibration) return chosen;
+  PlaySettings out = candidate_settings(calibration->chosen, std::move(chosen), calibration->models);
+  out.preset = Preset::Auto;
+  return out;
+}
+
+PlaySettings calibrated_profile(PlaySettings current, const MachineCalibration& calibration) {
+  if (!calibration.tried.empty()) {
+    const CalibrationWish wish = tried_stages(calibration);
+    current.auto_sharper = wish.span;
+    current.auto_smoother = wish.rife;
+  }
+  if (calibration.steady) {
+    if (!*calibration.steady)
+      current.temporal_fix = TemporalFix::Off;
+    else if (current.temporal_fix == TemporalFix::Off)
+      current.temporal_fix = TemporalFix::Normal;
+    current.temporal_fix_full = calibration.steady_full;
+  }
+  return settings_after_calibration(std::move(current), calibration);
+}
+
+}  // namespace kirari::app::play

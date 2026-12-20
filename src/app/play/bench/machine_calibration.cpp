@@ -88,13 +88,6 @@ static_assert(media::BenchClipSpec{}.fps == kCalibrationFps);
 
 // --- Bar, duration and rerun ---
 
-float creeping_fraction(float reported, double seconds_since_change) {
-  constexpr double kCreep = 0.08;
-  constexpr double kSeconds = 120.0;
-  const double extra = kCreep * (1.0 - std::exp(-std::max(seconds_since_change, 0.0) / kSeconds));
-  return std::min(0.97F, reported + static_cast<float>(extra));
-}
-
 bool needs_second_run(const CandidateTrial& trial) {
   if (!trial.holds) return true;
   // Barely: more than half the allowed losses, or a mean frame rate under 97 % of the target. The losses are
@@ -117,14 +110,6 @@ bool clearly_short(const BenchReading& reading, double target_fps) {
   if (steady.interval_mean_us <= 0) steady.interval_mean_us = reading.interval_median_us;
   const double fps = credited_fps(steady);
   return fps > 0.0 && target_fps > 0.0 && fps < kClearMissShare * target_fps;
-}
-
-float search_fraction(int runs) {
-  // A usual search: the steps of SPAN + RIFE and the Quality models. Beyond, the bar keeps moving, more
-  // slowly, rather than waiting at its end.
-  const auto usual = static_cast<float>(calibration_heights().size() + 1);
-  const auto done = static_cast<float>(std::max(runs, 0));
-  return 0.05F + (0.9F * done / std::max(usual, done + 1.0F));
 }
 
 // --- Verdict of a run ---
@@ -606,16 +591,24 @@ Unread unread_outcome(const ChainCandidate& chain, const Refusal& refusal, bool 
   return read_before || chain.rife ? Unread::Record : Unread::Abort;
 }
 
+// Whether the search may play the next chain.
+enum class Budget : std::uint8_t {
+  Within,
+  Runs,  // kMaxCalibrationRuns reached: a search that would loop
+  Time,  // past the time promised
+};
+
 // The search's runs: what each one read, its reruns, and when the search stops.
 class TrialSearch {
  public:
-  TrialSearch(const TrialPlayer& play, const std::stop_token& stop) : play_(play), stop_(stop) {}
+  TrialSearch(const TrialPlayer& play, const std::stop_token& stop, const SearchWatch& watch)
+      : play_(play), stop_(stop), watch_(watch) {}
 
   // Plays the chain the search asks for. Nothing: go on; a refusal: the search ends on it.
   std::optional<Refusal> run(const ChainCandidate& chain) {
     // The first run that reads loads, and the first time builds, the engines: it has all its time.
     const bool read_before = read_;
-    auto reading = play_(chain, index_++, !read_before || rebuilt_ == chain);
+    auto reading = timed_play(chain, !read_before || rebuilt_ == chain);
     if (stop_.stop_requested()) return cancelled();
     if (!reading) {
       switch (unread_outcome(chain, reading.error(), read_before, rebuilt_ == chain, crashed_ == chain)) {
@@ -651,6 +644,7 @@ class TrialSearch {
     log_->info("machine calibration: {} {} ({:.1f} fps for {:.0f})", describe(chain),
                trial.holds ? "holds" : "does not hold", trial.fps, trial.target_fps);
     out_.tried.push_back(trial);
+    if (watch_.recorded) watch_.recorded(trial);
     return std::nullopt;
   }
 
@@ -660,21 +654,34 @@ class TrialSearch {
   std::optional<Refusal> revisit_set_aside() {
     if (!read_) return std::nullopt;
     for (const ChainCandidate& chain : std::exchange(set_aside_, {})) {
-      const auto reading = play_(chain, index_++, false);
+      const auto reading = timed_play(chain, false);
       if (stop_.stop_requested()) return cancelled();
       if (!reading || reading->engine != out_.engine) continue;
       const CandidateTrial trial = measured_trial(chain, reading, out_, false);
       log_->info("machine calibration: {} read on a second visit, {}", describe(chain),
                  trial.holds ? "holds" : "does not hold");
       std::ranges::replace_if(out_.tried, [&](const CandidateTrial& t) { return t.chain == chain; }, trial);
+      if (watch_.recorded) watch_.recorded(trial);
     }
     return std::nullopt;
   }
 
-  // The guard: past kMaxCalibrationRuns, a rerun already asked for still runs (its first pass is not
-  // recorded without it), nothing else.
-  bool over_budget(const ChainCandidate& chain) const {
-    return runs_ >= kMaxCalibrationRuns && !rerun_of(chain, {retried_, rebuilt_, crashed_});
+  // Whether the next chain may start: a rerun already asked for always runs (its first pass is not recorded
+  // without it). Once a chain holds, a new chain must end, replay included, within kCalibrationSeconds;
+  // before, within kCalibrationGuardSeconds; kMaxCalibrationRuns in any case.
+  Budget budget(const ChainCandidate& chain) const {
+    if (rerun_of(chain, {retried_, rebuilt_, crashed_})) return Budget::Within;
+    if (runs_ >= kMaxCalibrationRuns) return Budget::Runs;
+    const double ends = elapsed();
+    if (held()) return ends + (2.0 * mean_run()) > kCalibrationSeconds ? Budget::Time : Budget::Within;
+    return ends + mean_run() > kCalibrationGuardSeconds ? Budget::Time : Budget::Within;
+  }
+  bool held() const {
+    return std::ranges::any_of(out_.tried, [](const CandidateTrial& t) { return t.holds; });
+  }
+  double elapsed() const {
+    if (watch_.elapsed_s) return watch_.elapsed_s();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
   }
 
   std::expected<CalibrationTrials, Refusal> result() && {
@@ -687,6 +694,21 @@ class TrialSearch {
 
  private:
   static Refusal cancelled() { return Refusal{RefusalCode::Cancelled, i18n::tr("evaluation cancelled")}; }
+
+  // A run, said to the screen and timed for the budget.
+  std::expected<BenchReading, Refusal> timed_play(const ChainCandidate& chain, bool first) {
+    if (watch_.starts) watch_.starts(chain);
+    const double before = elapsed();
+    auto reading = play_(chain, index_++, first);
+    played_s_ += std::max(0.0, elapsed() - before);
+    return reading;
+  }
+  // The mean duration of the runs played; before any, kBenchSeconds and a few seconds to open its player.
+  double mean_run() const {
+    constexpr double kOpening = 5.0;
+    if (index_ == 0) return kBenchSeconds + kOpening;
+    return played_s_ / index_;
+  }
 
   std::optional<Refusal> rerun_unread(const ChainCandidate& chain, const Refusal& refusal) {
     const bool timed_out = refusal.key == kTrialTimedOutKey;
@@ -712,6 +734,9 @@ class TrialSearch {
 
   const TrialPlayer& play_;
   const std::stop_token& stop_;
+  const SearchWatch& watch_;
+  std::chrono::steady_clock::time_point started_ = std::chrono::steady_clock::now();
+  double played_s_ = 0.0;  // the time spent in runs, for their mean duration
   std::shared_ptr<spdlog::logger> log_ = log_channel("app");
   CalibrationTrials out_;
   int index_ = 0;                          // every run, the trial folders' rank
@@ -729,20 +754,28 @@ class TrialSearch {
 
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,
-                                                                 const std::function<void(float)>& fraction,
-                                                                 int start_height, bool try_finer,
+                                                                 const SearchWatch& watch, int start_height,
+                                                                 bool try_finer,
                                                                  const CalibrationWish& wish) {
-  TrialSearch search(play, stop);
+  TrialSearch search(play, stop, watch);
+  const auto log = log_channel("app");
   while (true) {
     if (auto stopped = search.revisit_set_aside()) return std::unexpected(std::move(*stopped));
     const auto chain = next_wished(search.trials().tried, start_height, try_finer, wish);
     if (!chain) break;
-    if (search.over_budget(*chain)) {
-      log_channel("app")->info("machine calibration: {} runs, the search stops with what it measured",
-                               search.runs());
+    const Budget budget = search.budget(*chain);
+    if (budget == Budget::Time && !search.held()) {
+      log->warn("machine calibration: nothing held after {:.0f} s, stopped", search.elapsed());
+      Refusal refusal{RefusalCode::DecodeFailed,
+                      i18n::tr("nothing held within three minutes; the settings stay as they were")};
+      refusal.key = std::string(kCalibrationOverTimeKey);
+      return std::unexpected(std::move(refusal));
+    }
+    if (budget != Budget::Within) {
+      log->info("machine calibration: {} runs in {:.0f} s, the search keeps what it measured", search.runs(),
+                search.elapsed());
       break;
     }
-    if (fraction) fraction(search_fraction(search.index()));
     if (auto stopped = search.run(*chain)) return std::unexpected(std::move(*stopped));
   }
   return std::move(search).result();
@@ -751,7 +784,7 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,
-                                                             const std::function<void(float)>& fraction,
+                                                             const SearchWatch& watch,
                                                              const CalibrationWish& wish) {
   const auto log = log_channel("app");
   MachineCalibration out;
@@ -771,7 +804,6 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
       std::filesystem::remove_all(dir, ignored);
     }
   } const cleanup{plan.work_dir};
-  if (fraction) fraction(0.02F);
   if (!std::filesystem::is_regular_file(plan.video, error)) {
     if (auto written = media::write_bench_clip(plan.video); !written)
       return std::unexpected(std::move(written.error()));
@@ -795,7 +827,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
     return play_variant(plan, Variant{.name = describe(chain), .settings = settings}, index, stop,
                         first ? plan.first_allowance : plan.build_allowance);
   };
-  auto trials = run_calibration_trials(play, stop, fraction, calibration_start_height(tier),
+  auto trials = run_calibration_trials(play, stop, watch, calibration_start_height(tier),
                                        out.models != finer_models(plan.matrices), wish);
   if (!trials) return std::unexpected(std::move(trials.error()));
   out.tried = std::move(trials->tried);
@@ -814,58 +846,11 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
         !saved)
       log->warn("calibration.toml: {}", saved.error().detail);
   }
-  if (fraction) fraction(1.0F);
   return out;
 }
 
-namespace {
-
-// The wanted stages the retained chain keeps.
-int wished_kept(const ChainCandidate& chosen, const CalibrationWish& wish) {
-  return (wish.span && chosen.span ? 1 : 0) + (wish.rife && chosen.rife ? 1 : 0);
-}
-
-}  // namespace
-
-SteadyCalibration calibrate_wished(const BenchPlan& plan, const PlaySettings& base, int display_height,
-                                   Tier tier, const std::stop_token& stop,
-                                   const std::function<void(float)>& fraction, const CalibrationWish& wish) {
-  BenchPlan unsaved = plan;
-  unsaved.data.clear();  // written once the retained pass is known
-  // A second pass may follow: the first takes the bar up to kFirstShare, so that the second neither starts it
-  // again nor leaves it halfway in the usual single pass (the search itself stays under 95 %).
-  constexpr float kFirstShare = 0.8F;
-  const bool second_possible = base.temporal_fix != TemporalFix::Off;
-  const auto part = [&](float from, float share) {
-    return std::function<void(float)>([&fraction, from, share, second_possible](float f) {
-      if (fraction) fraction(second_possible ? from + (share * f) : f);
-    });
-  };
-  SteadyCalibration out{
-      .result = calibrate_machine(unsaved, base, display_height, tier, stop, part(0.0F, kFirstShare), wish)};
-  const bool all_kept =
-      out.result && wished_kept(out.result->chosen, wish) == wished_kept(ChainCandidate{}, wish);
-  if (out.result && !all_kept && base.temporal_fix != TemporalFix::Off && !stop.stop_requested()) {
-    log_channel("app")->info("machine calibration: a stage removed, second pass without stability");
-    PlaySettings steadier_off = base;
-    steadier_off.temporal_fix = TemporalFix::Off;
-    auto again = calibrate_machine(unsaved, steadier_off, display_height, tier, stop,
-                                   part(kFirstShare, 1.0F - kFirstShare), wish);
-    if (again && wished_kept(again->chosen, wish) > wished_kept(out.result->chosen, wish)) {
-      out.result = std::move(again);
-      out.flicker_dropped = true;
-    }
-  }
-  if (stop.stop_requested())
-    return {.result = std::unexpected(Refusal{RefusalCode::Cancelled, i18n::tr("evaluation cancelled")})};
-  if (out.result && !plan.data.empty()) {
-    if (auto saved = save_calibration(
-            calibration_file(plan.data, out.result->display_height, out.result->display_hz), *out.result);
-        !saved)
-      log_channel("app")->warn("calibration.toml: {}", saved.error().detail);
-  }
-  if (fraction) fraction(1.0F);
-  return out;
+bool stage_dropped(const ChainCandidate& chosen, const CalibrationWish& wish) {
+  return (wish.span && !chosen.span) || (wish.rife && !chosen.rife);
 }
 
 }  // namespace kirari::app::play

@@ -87,8 +87,8 @@ void draw_wizard(FirstRunView& view, float scale) {
     if (ImGui::Button(i18n::tr("Back"), {0.0F, tall})) previous(wizard);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    // Welcome has its two choices; the bench is skipped through "Cancel and keep the estimate".
-    if (!is_last(wizard) && !is_first(wizard) && current(wizard) != WizardStep::Bench) {
+    // Welcome has its two choices; the calibration is skipped before it starts, or through "Stop".
+    if (!is_last(wizard) && !is_first(wizard) && (current(wizard) != WizardStep::Bench || !view.bench)) {
       if (ImGui::Button(i18n::tr("Skip"), {0.0F, tall})) skip(wizard);
       ImGui::SameLine();
     }
@@ -102,7 +102,7 @@ void draw_wizard(FirstRunView& view, float scale) {
     if (is_last(wizard)) {
       if (ImGui::Button(i18n::tr("Apply and start"), {0.0F, tall})) view.done = true;
     } else {
-      const bool waiting = bench_running(view);
+      const bool waiting = bench_blocks_next(view);
       ImGui::BeginDisabled(waiting);
       if ((ImGui::Button(i18n::tr("Next"), {0.0F, tall}) || enter_goes_next()) && !waiting) next(wizard);
       ImGui::EndDisabled();

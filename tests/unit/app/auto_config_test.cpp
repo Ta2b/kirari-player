@@ -627,6 +627,23 @@ TEST_CASE("Auto keeps a stage the user unticked off, measured or not", "[auto_co
   CHECK(spanned.work_height > 0);
   CHECK_FALSE(spanned.rife_auto);
   CHECK_FALSE(apply_preset(with(Preset::Auto), rife_alone, k1080p24).upscale);  // both wanted: followed
+  // A SPAN-alone calibration where SPAN held at no height: RIFE ticked again plays the estimate's RIFE, but
+  // SPAN stays off, it was measured and nothing held.
+  Machine span_nowhere = machine;
+  span_nowhere.calibrated =
+      CalibratedChain{.span = false, .rife = false, .height = 0, .tried_span = true, .tried_rife = false};
+  const ChainSettings rife_back = apply_preset(with(Preset::Auto), span_nowhere, k1080p24);
+  CHECK_FALSE(rife_back.upscale);
+  CHECK(rife_back.work_height == 0);
+  CHECK(rife_back.rife_auto);
+  // A calibration that measured both and where nothing held is followed: the video at its own size and rate.
+  Machine nothing_held = machine;
+  nothing_held.calibrated =
+      CalibratedChain{.span = false, .rife = false, .height = 0, .tried_span = true, .tried_rife = true};
+  const ChainSettings plain = apply_preset(with(Preset::Auto), nothing_held, k1080p24);
+  CHECK_FALSE(plain.upscale);
+  CHECK_FALSE(plain.rife_auto);
+  CHECK(plain.rife_factor == 0);
   // A named preset is the user's choice: the Auto tastes do not cut it.
   PlaySettings quality = no_rife;
   quality.preset = Preset::Quality;

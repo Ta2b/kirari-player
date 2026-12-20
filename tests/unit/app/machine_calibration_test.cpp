@@ -483,13 +483,6 @@ target_fps = 48.0
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("the bar that advances during a build (P3.13)", "[machine_calibration]") {
-  CHECK(creeping_fraction(0.05F, 0.0) == 0.05F);
-  CHECK(creeping_fraction(0.05F, 300.0) > 0.1F);   // five minutes of building: the bar has moved
-  CHECK(creeping_fraction(0.05F, 1e6) <= 0.131F);  // without catching up with the next trial
-  CHECK(creeping_fraction(0.95F, 1e6) <= 0.97F);
-}
-
 namespace {
 
 // A ten-second playback on a 60 Hz screen: without loss, fps new frames per second.
@@ -584,7 +577,7 @@ TEST_CASE("the search lowers SPAN + RIFE to the step where RIFE really runs (A07
   CHECK(clearly_short(cold, 48.0));
 }
 
-TEST_CASE("the search replays every close miss, reaches SPAN alone, and its bar never stalls",
+TEST_CASE("the search replays every close miss, reaches SPAN alone, and reports each trial",
           "[machine_calibration]") {
   // Nothing with RIFE holds and every miss is close; SPAN alone holds at 480p only. Every close miss is
   // replayed (a cold start), each chain at most twice, and SPAN alone at 480p is found within the guard.
@@ -601,10 +594,14 @@ TEST_CASE("the search replays every close miss, reaches SPAN alone, and its bar 
     if (chain.rife || chain.height > 480) reading.run.dropped = 30;
     return reading;
   };
-  std::vector<float> bar;
-  const auto trials =
-      run_calibration_trials(play, std::stop_token{}, [&](float f) { bar.push_back(f); }, 720);
+  int started = 0;
+  std::size_t recorded = 0;
+  const SearchWatch watch{.starts = [&](const ChainCandidate&) { ++started; },
+                          .recorded = [&](const CandidateTrial&) { ++recorded; }};
+  const auto trials = run_calibration_trials(play, std::stop_token{}, watch, 720);
   REQUIRE(trials);
+  CHECK(started == runs);
+  CHECK(recorded >= trials->tried.size());
   CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = false, .height = 480});
   CHECK(runs == (4 * 2) + 2 + (2 * 2) + 1);  // SPAN + RIFE 720 to 360, RIFE alone, SPAN 720 and 540, 480
   // A refusal of the first runs with RIFE (model missing, video memory full) is not the end: SPAN alone.
@@ -619,12 +616,39 @@ TEST_CASE("the search replays every close miss, reaches SPAN alone, and its bar 
   CHECK(without_rife->gpu == "RTX 4070 Ti");
   CHECK(runs < kMaxCalibrationRuns);
   for (const auto& [chain, count] : played) CHECK(count <= 2);
-  REQUIRE(bar.size() >= 2);
-  for (std::size_t i = 1; i < bar.size(); ++i) CHECK(bar[i] > bar[i - 1]);
-  CHECK(bar.back() < 0.95F);
-  CHECK(search_fraction(0) == 0.05F);
-  CHECK(search_fraction(6) > search_fraction(5));
-  CHECK(search_fraction(40) < 0.95F);
+}
+
+TEST_CASE("the search keeps its time: two minutes once a chain holds, three without",
+          "[machine_calibration]") {
+  // A clock the runs move forward: fifteen seconds each, like a real run and its opening.
+  double now = 0.0;
+  const SearchWatch watch{.elapsed_s = [&] { return now; }};
+  int runs = 0;
+  const TrialPlayer holds = [&](const ChainCandidate& chain, int,
+                                bool) -> std::expected<BenchReading, kirari::Refusal> {
+    now += 15.0;
+    ++runs;
+    return reading_at(chain.rife ? 47.9 : 24.0);
+  };
+  const auto held = run_calibration_trials(holds, std::stop_token{}, watch, 360, true);
+  REQUIRE(held);
+  CHECK(now <= kCalibrationSeconds);
+  CHECK(runs >= 2);
+  CHECK(best_candidate(held->tried).rife);
+  // Nothing holds and each run takes forty seconds (cold engines): the search stops before three minutes and
+  // fails, the settings stay as they were.
+  now = 0.0;
+  const TrialPlayer misses = [&](const ChainCandidate&, int,
+                                 bool) -> std::expected<BenchReading, kirari::Refusal> {
+    now += 40.0;
+    BenchReading reading = reading_at(10.0);
+    reading.run.dropped = 300;
+    return reading;
+  };
+  const auto none = run_calibration_trials(misses, std::stop_token{}, watch, 720);
+  REQUIRE_FALSE(none);
+  CHECK(none.error().key == kCalibrationOverTimeKey);
+  CHECK(now <= kCalibrationGuardSeconds);
 }
 
 TEST_CASE("the search: a trial played on another engine than the first does not hold",
@@ -679,11 +703,12 @@ TEST_CASE("the search: stop requested, first trial empty, timeout replayed (A07-
     if (calls == 3) long_second = first && chain.height == 480;
     return reading_at(chain.rife ? 47.9 : 24.0);
   };
-  float last = 0.0F;
-  const auto built = run_calibration_trials(slow_build, std::stop_token{}, [&](float f) { last = f; });
+  bool reported = false;
+  const auto built = run_calibration_trials(slow_build, std::stop_token{},
+                                            {.recorded = [&](const CandidateTrial&) { reported = true; }});
   REQUIRE(built);
   CHECK(long_second);
-  CHECK(last > 0.0F);
+  CHECK(reported);
   CHECK(best_candidate(built->tried) == ChainCandidate{.span = true, .rife = true, .height = 1080});
 }
 

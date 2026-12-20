@@ -436,12 +436,21 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
   // asked is left unknown: the one that played stands for it (calibration_use).
   const play::PlaySettings base_settings =
       play::load_settings(data / "play.toml").value_or(play::PlaySettings{});
+  // Each trial as it starts and as it is read, like the calibration screen.
+  const play::SearchWatch watch{.starts =
+                                    [](const play::ChainCandidate& chain) {
+                                      std::fprintf(stdout, "trying %s\n", play::describe(chain).c_str());
+                                      std::fflush(stdout);
+                                    },
+                                .recorded =
+                                    [](const play::CandidateTrial& trial) {
+                                      std::fprintf(stdout, "  %s, %.1f / %.0f fps\n",
+                                                   trial.holds ? "holds" : "does not hold", trial.fps,
+                                                   trial.target_fps);
+                                      std::fflush(stdout);
+                                    }};
   const auto done = play::calibrate_machine(
-      plan, base_settings, display_height, static_cast<play::Tier>(tier), std::stop_token{},
-      [](float fraction) {
-        std::fprintf(stdout, "%.0f %%\n", 100.0F * fraction);
-        std::fflush(stdout);
-      },
+      plan, base_settings, display_height, static_cast<play::Tier>(tier), std::stop_token{}, watch,
       {.span = base_settings.auto_sharper, .rife = base_settings.auto_smoother});
   if (!done) return fail(done.error());
   std::fprintf(

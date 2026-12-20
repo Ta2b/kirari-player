@@ -72,10 +72,6 @@ constexpr std::array kMenuTexts{
     Entry{" ; the player restarts on this video, at the same spot",
           " ; le lecteur se relance sur cette vidéo, au même endroit"},
     Entry{"Calibration", "Calibration"},
-    Entry{"Measures which settings this machine holds; Auto then follows them. Playback closes meanwhile, "
-          "then resumes at the same spot.",
-          "Mesure les réglages que cette machine tient ; Auto les suit ensuite. La lecture se ferme pendant "
-          "la mesure, puis reprend au même endroit."},
     Entry{"Anime4K: SDR sources only; an HDR source is upscaled by the display.",
           "Anime4K : sources SDR seulement ; une source HDR est agrandie par l'affichage."},
     Entry{"Output: {} (SPAN ×2).", "Sortie : {} (SPAN ×2)."},
@@ -251,15 +247,6 @@ constexpr std::array kMenuTexts{
     Entry{"Quality preset", "Préréglage de qualité"},
     Entry{"Auto: sharper picture", "Auto : image plus nette"},
     Entry{"Auto: smoother motion", "Auto : mouvement plus fluide"},
-    Entry{"Auto upscales the picture (SPAN). Unticked, the video plays at its own size. Kirari measures this "
-          "PC again before the next video, on mains power. Recommended: on.",
-          "Auto agrandit l'image (SPAN). Décoché, la vidéo garde sa taille. Kirari mesure de nouveau ce PC "
-          "avant la prochaine vidéo, sur secteur. Recommandé : activé."},
-    Entry{"Auto adds frames up to the screen's refresh rate (RIFE). Unticked, the video keeps its own frame "
-          "rate. Kirari measures this PC again before the next video, on mains power. Recommended: on.",
-          "Auto ajoute des images jusqu'à la fréquence de l'écran (RIFE). Décoché, la vidéo garde sa propre "
-          "cadence. Kirari mesure de nouveau ce PC avant la prochaine vidéo, sur secteur. Recommandé : "
-          "activé."},
     Entry{"Sets upscaling and interpolation together, from Economy (light) to Ultra. Auto picks the level of "
           "this machine. Changing a setting by hand switches to Custom. Recommended: Auto.",
           "Règle ensemble l'agrandissement et l'interpolation, d'Économe (léger) à Ultra. Auto prend le "

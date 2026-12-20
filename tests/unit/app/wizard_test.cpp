@@ -6,8 +6,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/ui/calibration_run.h"
 #include "app/play/ui/engine_screen.h"
-#include "app/play/ui/wizard_bench.h"
 #include "french_ui.h"
 
 using namespace kirari::app::play;
@@ -99,7 +99,7 @@ TEST_CASE("Wizard, \"Keep the recommended settings\": preferences skipped, the b
   CHECK_FALSE(written.autoplay_next);
   CHECK_FALSE(written.skip_button);
   CHECK(written.update_mode == UpdateMode::Never);
-  CHECK(settings_after_bench(written, std::nullopt).preset == Preset::Auto);
+  CHECK(settings_after_calibration(written, std::nullopt).preset == Preset::Auto);
 }
 
 TEST_CASE("Your picture: the preferences bound the bench and are written", "[wizard]") {
@@ -120,9 +120,9 @@ TEST_CASE("Your picture: the preferences bound the bench and are written", "[wiz
   CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Strong);
   saved.temporal_fix = TemporalFix::Off;
   CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Normal);
-  // Without a bench, the estimated Auto, which keeps the unticked stage off (play.toml: auto_smoother) and
-  // measures on its own later.
-  written = settings_after_bench(wizard_play_settings(wizard, saved), std::nullopt);
+  // Without a calibration, the estimated Auto, which keeps the unticked stage off (play.toml: auto_smoother);
+  // the next launch offers the calibration.
+  written = settings_after_calibration(wizard_play_settings(wizard, saved), std::nullopt);
   CHECK(written.preset == Preset::Auto);
   wizard.sharper = false;
   CHECK_FALSE(bench_wanted(wizard));
@@ -134,14 +134,18 @@ TEST_CASE("the bench's result: the chain calibrated in Auto, the stages kept or 
   MachineCalibration calibration;
   calibration.chosen = ChainCandidate{.span = true, .rife = false, .height = 720};
   calibration.tried = {{.chain = calibration.chosen, .holds = true, .fps = 23.9, .target_fps = 24.0}};
-  const PlaySettings applied = settings_after_bench(PlaySettings{}, calibration);
+  const PlaySettings applied = settings_after_calibration(PlaySettings{}, calibration);
   CHECK(applied.preset == Preset::Auto);
-  const std::vector<StageVerdict> stages = stage_verdicts(wizard, calibration);
+  CHECK(applied.work_height == 720);
+  CHECK(applied.rife_factor < 2);
+  const std::vector<StageVerdict> stages = stage_verdicts(calibration, calibration_wish(wizard), true, false);
   REQUIRE(stages.size() == 3);  // sharpness, smoothness, stability; no HDR on an SDR screen
   CHECK(stages[0].kept);
   CHECK(stages[0].detail.contains("720p"));
   CHECK_FALSE(stages[1].kept);
   CHECK(stages[2].kept);
+  // An unticked stage has no line; HDR has one when the grade played during the trials.
+  CHECK(stage_verdicts(calibration, {.span = true, .rife = false}, false, true).size() == 2);
 }
 
 TEST_CASE("the wizard resumed midway finds its choices again (P3.3)", "[wizard]") {
@@ -194,18 +198,36 @@ TEST_CASE("Welcome: at rest the screen no longer redraws 60 times per second (A2
   CHECK(welcome_wait_ms(5'000'000, true) == 16);
 }
 
-TEST_CASE("the bench: the stability removed on the second pass is written off and stated", "[wizard]") {
-  kirari::app::play::FrenchUi french;
+TEST_CASE("the calibration: a stage removed with stability on is offered a measure without it", "[wizard]") {
   Wizard wizard = begin_wizard({}, 0);
   wizard.natural_lines = true;
   MachineCalibration calibration;
-  calibration.chosen = ChainCandidate{.span = true, .rife = true, .height = 720};
-  PlaySettings base = wizard_play_settings(wizard, PlaySettings{});
+  calibration.chosen = ChainCandidate{.span = true, .rife = false, .height = 720};
+  const PlaySettings base = wizard_play_settings(wizard, PlaySettings{});
   CHECK(base.natural_lines);
   CHECK(base.temporal_fix == TemporalFix::Normal);
-  CHECK(settings_after_bench(base, calibration, true).temporal_fix == TemporalFix::Off);
-  CHECK(settings_after_bench(base, calibration).temporal_fix == TemporalFix::Normal);
-  const std::vector<StageVerdict> stages = stage_verdicts(wizard, calibration, true);
-  REQUIRE(stages.size() == 3);
-  CHECK_FALSE(stages[2].kept);  // less flicker: removed first
+  // The stability the user chose stays: the calibration never turns it off on its own.
+  CHECK(settings_after_calibration(base, calibration).temporal_fix == TemporalFix::Normal);
+  CHECK(stage_dropped(calibration.chosen, calibration_wish(wizard)));
+  CHECK_FALSE(stage_dropped(calibration.chosen, {.span = true, .rife = false}));
+}
+
+TEST_CASE("back to the calibrated profile: Auto with the choices it was measured with", "[wizard]") {
+  MachineCalibration calibration;
+  calibration.chosen = ChainCandidate{.span = true, .rife = true, .height = 540};
+  calibration.tried = {{.chain = {.span = true, .rife = true, .height = 540}, .holds = true},
+                       {.chain = {.span = true, .rife = true, .height = 720}, .holds = false}};
+  calibration.steady = false;
+  PlaySettings mine;
+  mine.preset = Preset::Custom;
+  mine.auto_smoother = false;
+  mine.temporal_fix = TemporalFix::Strong;
+  const PlaySettings back = calibrated_profile(mine, calibration);
+  CHECK(back.preset == Preset::Auto);
+  CHECK(back.auto_sharper);
+  CHECK(back.auto_smoother);
+  CHECK(back.temporal_fix == TemporalFix::Off);
+  calibration.steady = true;
+  mine.temporal_fix = TemporalFix::Off;
+  CHECK(calibrated_profile(mine, calibration).temporal_fix == TemporalFix::Normal);
 }

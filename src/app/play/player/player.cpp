@@ -22,8 +22,8 @@
 #include <SDL3/SDL_video.h>
 
 #include "app/play/bench/auto_bench.h"
-#include "app/play/bench/auto_calibration.h"
 #include "app/play/bench/bench_events.h"
+#include "app/play/bench/calibration_offer.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/backend_library.h"
 #include "app/play/engines/engine_build.h"
@@ -59,6 +59,7 @@
 #include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/build_progress.h"
+#include "app/play/ui/calibration_screen.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
@@ -237,37 +238,17 @@ std::int64_t resume_point(Player& player, const PlayOptions& options,
   return *at;
 }
 
-// The stages an offer of Auto's own calibration was made for: ticked again in the menu (or stability turned
-// on), they are offered once more before the next video.
-struct OfferedStages {
-  bool span = false;
-  bool rife = false;
-  bool steady = false;
-  bool operator==(const OfferedStages&) const = default;
-};
-
-// Auto's own calibration (auto_calibration.h), offered once per launch and stages, before the video that
-// opens.
-struct AutoCalibration {
-  PlaceboScreen& screen;
-  PlayerUi& ui;
-  const PlayerPaths& paths;
-  const CalibrationHost& host;
-
-  // False if the window closed during the calibration.
-  bool offer(std::optional<OfferedStages>& offered, bool driven, const PlaySettings& chosen,
-             const std::filesystem::path& settings_path, core::Settings& engines,
-             const std::filesystem::path& engines_path) const {
-    const OfferedStages stages{.span = chosen.auto_sharper,
-                               .rife = chosen.auto_smoother,
-                               .steady = chosen.temporal_fix != TemporalFix::Off};
-    if (offered == stages || driven) return true;
-    offered = stages;
-    return calibrate_when_due(screen, ui, paths, settings_path.parent_path(), chosen, host, engines,
-                              engines_path)
-        .has_value();
-  }
-};
+// The calibration's startup question (calibration_offer.h), once per launch, after the wizard (which has its
+// own calibration screen). Never for a driven launch, the runs of a calibration included, nor for the
+// relaunch after a GPU loss, which reopens its video. False if the window closed.
+bool calibration_at_startup(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
+                            const std::filesystem::path& settings_path, PlaySettings& saved,
+                            const core::Settings& engines, StartupFacts facts) {
+  const CalibrationHost host =
+      calibration_host(gpu_facts(screen), screen.window(), nullptr, std::nullopt, engines, paths);
+  facts.on_battery = on_battery();
+  return offer_calibration_at_startup(screen, ui, paths, settings_path, saved, host, facts);
+}
 
 // A lost GPU (TDR, Xid, sleep) does not come back in this process; the player relaunches itself once, in
 // playback as on the home screen or when the engines open, and says so. A second loss within the minute of
@@ -439,7 +420,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // starts at the end. Only driven launches (trials, snapshots, benchmark, separate settings folder) skip it.
   const LossRelaunch relaunch_after_loss(paths, options, reopened_after, launched_s);
   const bool scripted = relaunch_after_loss.scripted;
-  if (options.first_run || (!engines->first_run_done && !scripted)) {
+  const bool wizard_runs = options.first_run || (!engines->first_run_done && !scripted);
+  if (wizard_runs) {
     auto shown = run_engine_screen(engine_screen, *engines, false, next_key, snapshot);
     if (!shown && relaunch_after_loss(shown.error(), options.file, std::nullopt, false)) return {};
     if (!shown) return std::unexpected(std::move(shown.error()));
@@ -448,6 +430,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // there, otherwise it would take back the previous settings and rewrite them on top.
     if (auto reread = load_settings(settings_path)) saved = std::move(*reread);
   }
+  if (!calibration_at_startup(
+          **screen, **ui, paths, settings_path, *saved, *engines,
+          {.driven = scripted || relaunch_after_loss.lost_recently, .wizard_ran = wizard_runs}))
+    return {};  // the window closed
   // After the wizard, which chooses the update mode.
   const bool automatic_updates = !options.bench_out && !options.data_dir;
   if (automatic_updates) update_check = start_update_check(settings_path, paths, playing, update_news);
@@ -485,8 +471,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     forced_paused = reopened_after->paused;
   }
   relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);
-  Announced announced;                               // the update seen, the calibration of another card
-  std::optional<OfferedStages> calibration_offered;  // Auto's own calibration: once per launch and stages
+  Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
   while (true) {
@@ -546,12 +531,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // The preset (Auto, Fast…) rebuilds the chain for this card, this screen and this video; Custom leaves
     // the settings as they are.
     const OpeningMachine opening = opening_machine(here, measured_tier, hosted.on_cuda, file_options, chosen);
-    // Auto without a measure of this machine that it follows measures first (auto_calibration.h); machine_now
-    // then reads the new calibration.toml.
-    const AutoCalibration auto_calibration{.screen = **screen, .ui = **ui, .paths = paths, .host = hosted};
-    if (!auto_calibration.offer(calibration_offered, scripted || opening.bench, chosen, settings_path,
-                                *engines, engines_path))
-      return {};  // the window closed
     const auto machine_now = [&] {
       return machine_of((*screen)->window(), opening.tier, opening.explored,
                         opening.bench ? std::nullopt : calibrated_chain(settings_path.parent_path(), host()),
@@ -660,16 +639,18 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       settings = (*outcome)->settings;
       if ((*outcome)->rederive)
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
-      // "Rerun the benchmark": the chain is closed, its video memory freed; the calibration measures the
-      // machine alone, then playback resumes with what it found.
+      // "Calibrate now": the chain is closed, its video memory freed; the calibration measures the machine
+      // alone, then playback resumes with what it kept, Auto adapted to this video.
       if ((*outcome)->calibrate) {
-        auto calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
-                                              player.settings_path.parent_path(), settings);
+        auto calibrated =
+            calibrate_on_screen(player.screen, player.ui, player.paths, player.settings_path.parent_path(),
+                                settings, CalibrationEntry::Settings);
         if (!calibrated) {
           player.quit = true;
           break;
         }
-        settings = std::move(*calibrated);
+        settings = settings_for(with_chain(*calibrated, apply_preset(*calibrated, machine_now(), source)),
+                                file_options);
       }
       start_us = (*outcome)->position_us;
       start_paused = (*outcome)->paused;

@@ -29,11 +29,17 @@ void application_advanced(PlaySettings& d, FolderField& screenshots);
 bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_dir);
 void statistics_page(PlaySettings& d);
 
-// Video > General: the preset, the HDR output, the engine and the card (engine_draft: settings_engines.h).
-void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
-                        std::optional<core::EngineId>& engine_draft);
+// The chain d's preset gives on this machine, this screen and this video (auto_config.h: apply_preset), the
+// one a video opening would build.
+PlaySettings with_preset_chain(PlaySettings d, const SettingsChoices& choices);
+
+// Video > General: the preset, the calibration (its box, drawn by calibration), the HDR output, the engine
+// and the card (engine_draft: settings_engines.h). Returns what calibration returns.
+bool video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
+                        std::optional<core::EngineId>& engine_draft,
+                        const std::function<bool()>& calibration);
 // Video > General > Advanced: the final composition (filter, debanding), below stacked underneath (the
-// calibration), and the OLED box next to it. Returns what below returns.
+// calibration trials), and the OLED box next to it. Returns what below returns.
 bool display_section(PlaySettings& d, const SettingsChoices& choices, const std::function<bool()>& below);
 
 }  // namespace kirari::app::play

@@ -473,6 +473,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.anilist_list = wanted.anilist_list;
   s.mal_list = wanted.mal_list;
   s.seek_previews = wanted.seek_previews;
+  s.offer_calibration = wanted.offer_calibration;
   s.update_mode = wanted.update_mode;
   s.update_frequency = wanted.update_frequency;
   s.language = wanted.language;

@@ -37,35 +37,11 @@ constexpr std::array kSettingsPages{
           "Calibration terminée : {} pour tenir {:.1f} images par seconde sur {:.0f} visées."},
     Entry{"The next heavier setting lost {:.1f} % of its frames in this test.",
           "Le réglage juste au-dessus perdait {:.1f} % de ses images à ce banc."},
-    Entry{"Cancel##calibration", "Annuler##calibration"},
     Entry{"Interpolation runs in Auto Instant mode. The working resolution goes up to the 1080p of the test "
           "sequence; SPAN doubles it.",
           "L'interpolation tourne en mode auto Instantané. La résolution de travail monte jusqu'à 1080p, la "
           "hauteur de la séquence d'essai ; SPAN la double."},
-    Entry{"Measured by an older version: Auto keeps its estimate. Run the calibration again.",
-          "Mesuré par une version plus ancienne : Auto garde son estimation. Refaites la calibration."},
-    Entry{
-        "Measured for other Auto stages or stability: Auto measures again before the next video, on mains "
-        "power.",
-        "Mesuré pour d'autres étapes Auto ou une autre stabilité : Auto mesure de nouveau avant la prochaine "
-        "vidéo, sur secteur."},
-    Entry{"Measured with another engine: Auto keeps its estimate. Run the calibration again.",
-          "Mesuré avec un autre moteur : Auto garde son estimation. Refaites la calibration."},
-    Entry{
-        "Measured on another card or display: Auto keeps its estimate. Run the calibration again.",
-        "Mesuré sur une autre carte ou un autre écran : Auto garde son estimation. Refaites la calibration."},
-    Entry{"The graphics driver changed since this measure: run the calibration again to refresh it.",
-          "Le pilote graphique a changé depuis cette mesure : refaites la calibration pour la rafraîchir."},
-    Entry{"No calibration yet: the settings are an estimate from the card.",
-          "Pas encore de calibration : les réglages sont estimés d'après la carte."},
-    Entry{"Measured on battery: Auto keeps its estimate. Run the calibration again plugged in.",
-          "Mesuré sur batterie : Auto garde son estimation. Refaites la calibration sur secteur."},
-    Entry{"Run the calibration", "Lancer la calibration"},
-    Entry{"Run the calibration again", "Refaire la calibration"},
     Entry{"SPAN: {} in FP16 · RIFE: {}", "SPAN : {} en FP16 · RIFE : {}"},
-    Entry{"Testing settings on a very demanding sequence: a few minutes.",
-          "Essai des réglages sur une séquence très éprouvante : quelques minutes."},
-    Entry{"The calibration failed: {}", "La calibration a échoué : {}"},
     Entry{"holds", "tient"},
     Entry{"unknown", "inconnu"},
     Entry{"Downscale", "Réduction"},
@@ -76,7 +52,6 @@ constexpr std::array kSettingsPages{
           "machine cannot keep up.",
           "Vert : recommandé, avec de la marge. Orange : tient de justesse, ou rate de peu. Rouge : la "
           "machine ne suit pas."},
-    Entry{"{} · {} · display {}p", "{} · {} · écran {}p"},
     Entry{" ; playback resumes at the same spot", " ; la lecture reprend au même endroit"},
     Entry{"All statistics (Tab)", "Toutes les statistiques (Tab)"},
     Entry{"Application", "Application"},
@@ -400,6 +375,37 @@ constexpr std::array kSettingsPages{
     Entry{"Invalid settings in play.toml went back to their default: {}",
           "Réglages invalides de play.toml remis à leur défaut : {}"},
     Entry{"Settings cannot be saved: {}", "Les réglages ne peuvent pas être enregistrés : {}"},
+    Entry{"Not calibrated on this display yet: Auto plays the settings estimated for this card.",
+          "Pas encore calibré sur cet écran : Auto joue les réglages estimés pour cette carte."},
+    Entry{"Up to date", "À jour"},
+    Entry{"Your own settings play: the profile stays saved.",
+          "Vos propres réglages sont utilisés : le profil reste enregistré."},
+    Entry{"Back to the calibrated profile", "Revenir au profil calibré"},
+    Entry{"Auto again, with the choices this profile was measured with. Your own settings are replaced.",
+          "Auto à nouveau, avec les choix pour lesquels ce profil a été mesuré. Vos propres réglages sont "
+          "remplacés."},
+    Entry{"Kirari plays a short test clip with several settings and keeps the finest this PC holds without "
+          "stutter: about one minute, two at most. Playback closes meanwhile, then resumes at the same spot.",
+          "Kirari lit un court extrait de test avec plusieurs réglages et garde les plus fins que ce PC "
+          "tient sans saccade : environ une minute, deux au plus. La lecture se ferme pendant ce temps, puis "
+          "reprend au même endroit."},
+    Entry{"On battery, the card is slowed down: plug the PC in to calibrate.",
+          "Sur batterie, la carte est ralentie : branchez le PC pour calibrer."},
+    Entry{"Offer the calibration at startup", "Proposer la calibration au démarrage"},
+    Entry{"At startup, when this display has no profile or it is out of date (another card, driver or "
+          "version, other choices), Kirari asks before measuring. Nothing is measured without your answer. "
+          "Recommended: on.",
+          "Au démarrage, quand cet écran n'a pas de profil ou qu'il n'est plus à jour (autre carte, pilote "
+          "ou version, autres choix), Kirari demande avant de mesurer. Rien n'est mesuré sans votre réponse. "
+          "Recommandé : activé."},
+    Entry{"Calibration trials", "Essais de la calibration"},
+    Entry{"Auto upscales the picture (SPAN). Unticked, the video plays at its own size. Recommended: on.",
+          "Auto agrandit l'image (SPAN). Décoché, la vidéo est lue à sa taille d'origine. Recommandé : "
+          "activé."},
+    Entry{"Auto adds frames up to the screen's refresh rate (RIFE). Unticked, the video keeps its own frame "
+          "rate. Recommended: on.",
+          "Auto ajoute des images jusqu'à la fréquence de l'écran (RIFE). Décoché, la vidéo garde sa propre "
+          "cadence. Recommandé : activé."},
 };
 
 }  // namespace

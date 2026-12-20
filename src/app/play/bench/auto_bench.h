@@ -121,6 +121,8 @@ std::expected<void, Refusal> save_bench(const std::filesystem::path& file, const
 // marked "to redo" when its branch changes: the major of driverVersion, encoded at bit 22 by NVIDIA (580.82)
 // as by Mesa (25.2.4). Unknown driver on one side: nothing has changed.
 bool driver_branch_changed(std::string_view measured, std::string_view now);
+// The branch of a driverVersion written in decimal (580 for 580.82); nothing if it does not parse.
+std::optional<std::uint32_t> driver_major(std::string_view driver);
 // Is the measurement from this card, this driver branch and this engine? on_cuda: CUDA plays the upscaling
 // here (CalibrationHost::on_cuda).
 bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda);

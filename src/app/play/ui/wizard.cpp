@@ -20,7 +20,7 @@ std::string_view title(WizardStep step) {
     case WizardStep::Comfort:
       return i18n::tr("Finishing touches");
     case WizardStep::Bench:
-      return i18n::tr("Measuring your card");
+      return i18n::tr("Calibrate your card");
     case WizardStep::Result:
       return i18n::tr("Your settings");
   }

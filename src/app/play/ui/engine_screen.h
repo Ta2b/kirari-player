@@ -46,23 +46,6 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
 // (--keys, --snapshot) is waiting for its time, 250 ms after a second without an event.
 std::int32_t welcome_wait_ms(std::int64_t since_event_us, bool scripted);
 
-// The machine calibration on this window, a loading bar and "Cancel and watch": the calibrated settings, base
-// as it is if it fails or is cancelled, nothing if the window closes. It tries the stages base wants in Auto
-// (auto_sharper, auto_smoother). automatic: started by Auto itself (auto_calibration.h),
-// the bar says why.
-std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                                const std::filesystem::path& data_dir, PlaySettings base,
-                                                bool automatic = false);
-
-// Auto's own calibration before a video (auto_calibration.h): played on this window when it is due; a cancel,
-// a failure or a closed window writes the day into settings.toml (engines, at engines_path), which puts this
-// display's next one off for a week. It measures with the user's stability and never changes it. True if it
-// ran, false if it was not due, nothing if the window closed.
-std::optional<bool> calibrate_when_due(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                       const std::filesystem::path& data_dir, const PlaySettings& chosen,
-                                       const CalibrationHost& host, core::Settings& engines,
-                                       const std::filesystem::path& engines_path);
-
 // The backend libraries shipped with the player or from the build tree (present or not).
 std::vector<std::filesystem::path> backend_candidates(const PlayerPaths& paths);
 

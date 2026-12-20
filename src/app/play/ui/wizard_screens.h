@@ -11,9 +11,11 @@ void draw_watching(Wizard& wizard);
 void draw_picture(Wizard& wizard);
 void draw_comfort(const FirstRunView& view, Wizard& wizard);
 void draw_bench(FirstRunView& view, Wizard& wizard);
-void draw_result(const FirstRunView& view, const Wizard& wizard);
+void draw_result(FirstRunView& view, Wizard& wizard);
 
-// The bench is running: "Next" waits for it to end or for "Cancel and keep the estimate".
+// The calibration is running: "Next" waits for it to end or for "Stop".
 bool bench_running(const FirstRunView& view);
+// "Next" waits on the calibration screen: while it runs, and before "Start the calibration" or "Skip".
+bool bench_blocks_next(const FirstRunView& view);
 
 }  // namespace kirari::app::play

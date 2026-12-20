@@ -150,6 +150,9 @@ struct PlaySettings : ChainSettings {
   // (gpu::BackendInit::kernel_check). Unticked (Video > General > Advanced), like --no-kernel-check, the
   // kernels serve without being judged, and Vulkan only keeps float sums.
   bool kernel_check = true;
+  // At startup, when this display's calibration is missing or out of date, Auto asks whether to measure again
+  // (bench/calibration_offer.h). Unticked ("Don't offer again at startup"), only Video > General calibrates.
+  bool offer_calibration = true;
   // At the end of the video, play the next one in the folder (natural order of names); applies at the next
   // file. No effect from the home screen, which returns to the list.
   bool autoplay_next = true;    // the next episode of the folder at the end, as the README promises

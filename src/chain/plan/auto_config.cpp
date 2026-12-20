@@ -215,9 +215,13 @@ bool covers(const CalibratedChain& cal, const ChainSettings& wanted) {
 }
 
 // The estimate under a calibration that does not give the chain wanted: never above what it proved. SPAN no
-// taller than the height it held (adding RIFE can only lower it), and RIFE off when it was measured and held
-// nowhere.
+// taller than the height it held (adding RIFE can only lower it), off when it was measured and nothing held,
+// not even SPAN alone (the search's last resort); RIFE off when it was measured and held nowhere.
 void bounded_estimate(ChainSettings& out, const CalibratedChain& cal, const core::SourceInfo& source) {
+  if (cal.tried_span && !cal.span && !cal.rife) {
+    out.upscale = false;
+    out.work_height = 0;
+  }
   if (cal.span && cal.height > 0 && out.work_height > 0)
     out.work_height = std::min(out.work_height, height_for_rate(cal.height, source.fps, kCalibrationHeights));
   if (cal.tried_rife && !cal.rife) {

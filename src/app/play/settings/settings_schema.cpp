@@ -283,6 +283,7 @@ std::vector<Entry> make_schema() {
       choice("video", "preset", A::Varies, field(&C::preset), kPresetCount, [](Preset p) { return key(p); }),
       value("video", "auto_sharper", A::Live, field(&C::auto_sharper)),
       value("video", "auto_smoother", A::Live, field(&C::auto_smoother)),
+      value("video", "offer_calibration", A::Live, field(&P::offer_calibration)),
       named("video", "hdr_output", A::Live, field(&C::hdr_mode), kHdrModeCount),
       value("video", "system_hdr", A::Live, field(&P::system_hdr)),
       value("video", "speed_before_precision", A::Restart, field(&P::fast_precision)),

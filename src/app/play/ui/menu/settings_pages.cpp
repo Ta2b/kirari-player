@@ -36,6 +36,18 @@ namespace {
 // The default values: a setting that departs from them is written in bold (panel::check).
 const PlaySettings kDefaults{};
 
+// The machine the player passes to apply_preset when a video opens (player.cpp).
+Machine panel_machine(const SettingsChoices& choices) {
+  return Machine{.tier = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1)),
+                 .display_height = choices.display_height,
+                 .display_hz = choices.display_hz,
+                 .explored_work_height = choices.explored_work_height,
+                 .explored_rife_model = choices.explored_rife_model,
+                 .calibrated = choices.calibrated,
+                 .display_width = choices.display_width,
+                 .matrices = !choices.slow_networks};
+}
+
 // Video > General: the level, from Economy to Ultra, rebuilds the chain (reduction, SPAN, interpolation) for
 // this machine, this screen and this video (auto_config.h: apply_preset). Auto takes the machine's level; a
 // setting made by hand elsewhere switches to Custom, shown only when it is current.
@@ -45,17 +57,6 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   // The preset that carries the machine's level: the name Auto shows in parentheses.
   constexpr std::array<Preset, kTierCount> kByTier{Preset::Economy, Preset::Fast, Preset::Normal,
                                                    Preset::Quality, Preset::Ultra};
-  // The machine the player passes to apply_preset when a video opens (player.cpp).
-  const Machine machine{.tier = detected,
-                        .display_height = choices.display_height,
-                        .display_hz = choices.display_hz,
-                        .explored_work_height = choices.explored_work_height,
-                        .explored_rife_model = choices.explored_rife_model,
-                        .calibrated = choices.calibrated,
-                        .display_width = choices.display_width,
-                        .matrices = !choices.slow_networks};
-  const core::SourceInfo source{
-      .width = choices.source_width, .height = choices.source_height, .fps = choices.source_fps};
   const auto text = [&](Preset preset) {
     if (preset != Preset::Auto) return std::string(label(preset));
     if (choices.calibrated) return std::string(i18n::tr("Auto (calibrated)"));
@@ -69,7 +70,7 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
           preset != Preset::Custom) {
         PlaySettings next = d;
         next.preset = preset;
-        d = with_chain(next, apply_preset(next, machine, source));
+        d = with_preset_chain(std::move(next), choices);
       }
     }
     ImGui::EndCombo();
@@ -81,23 +82,21 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
                "Auto."),
       panel::Apply::Reload);
   if (d.preset != Preset::Auto) return;
-  // The stages Auto plays and measures, chosen in the assistant: a change rebuilds the chain (the estimate
-  // while no calibration measured them), and Auto measures this machine again before the next video
-  // (player.cpp: OfferedStages, auto_calibration.h).
+  // The stages Auto plays, chosen in the assistant: a change rebuilds the chain at once (the estimate for a
+  // stage the profile did not measure), and the Calibration box says the profile was measured otherwise.
   const bool sharper = panel::check(
       i18n::tr("Auto: sharper picture"), d.auto_sharper, kDefaults.auto_sharper,
       {.title = i18n::tr("Auto: sharper picture"),
-       .body = i18n::tr("Auto upscales the picture (SPAN). Unticked, the video plays at its own size. Kirari "
-                        "measures this PC again before the next video, on mains power. Recommended: on."),
+       .body = i18n::tr("Auto upscales the picture (SPAN). Unticked, the video plays at its own size. "
+                        "Recommended: on."),
        .apply = panel::Apply::Reload});
   const bool smoother = panel::check(
       i18n::tr("Auto: smoother motion"), d.auto_smoother, kDefaults.auto_smoother,
       {.title = i18n::tr("Auto: smoother motion"),
        .body = i18n::tr("Auto adds frames up to the screen's refresh rate (RIFE). Unticked, the video keeps "
-                        "its own frame rate. Kirari measures this PC again before the next video, on mains "
-                        "power. Recommended: on."),
+                        "its own frame rate. Recommended: on."),
        .apply = panel::Apply::Reload});
-  if (sharper || smoother) d = with_chain(d, apply_preset(d, machine, source));
+  if (sharper || smoother) d = with_preset_chain(std::move(d), choices);
 }
 
 }  // namespace
@@ -269,20 +268,33 @@ void statistics_page(PlaySettings& d) {
 
 // --- Video > General ---
 
-void video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
-                        std::optional<core::EngineId>& engine_draft) {
+PlaySettings with_preset_chain(PlaySettings d, const SettingsChoices& choices) {
+  const core::SourceInfo source{
+      .width = choices.source_width, .height = choices.source_height, .fps = choices.source_fps};
+  const ChainSettings chain = apply_preset(d, panel_machine(choices), source);
+  return with_chain(std::move(d), chain);
+}
+
+bool video_general_page(PlaySettings& d, const SettingsChoices& choices, std::vector<Input>& actions,
+                        std::optional<core::EngineId>& engine_draft,
+                        const std::function<bool()>& calibration) {
   stages_note(choices, actions);
-  // The preset and the output side by side, the engine and the card below: a separate tab stayed empty
-  // outside RTX cards (a greyed list). The colours are in Image, the FPS in General > On screen.
+  // The preset and the output side by side, the calibration under the preset, the engine and the card next to
+  // it: a separate tab stayed empty outside RTX cards (a greyed list). The colours are in Image, the FPS in
+  // General > On screen.
+  bool applied = false;
   if (panel::begin_boxes()) {
     panel::next_box();
     preset_section(d, choices);
     panel::next_box();
     output_section(d, choices);
     panel::next_box();
+    applied = calibration();
+    panel::next_box();
     engine_section(choices, engine_draft, d.gpu);
     panel::end_boxes();
   }
+  return applied;
 }
 
 // OLED screen care: true black and its threshold, bar hidden while paused, fixed cadence under VRR.

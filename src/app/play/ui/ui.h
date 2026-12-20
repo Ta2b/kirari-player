@@ -18,6 +18,7 @@
 
 #include "app/play/player/links.h"
 #include "app/play/session/input.h"
+#include "app/play/ui/calibration_view.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/first_run.h"
@@ -83,6 +84,8 @@ class PlayerUi {
   void preparing(const PlaySettings& settings);
   // The welcome screen frame (first_run.h), recomposed on every call.
   const ImDrawData* welcome(std::int64_t now_us, FirstRunView& view);
+  // The calibration screen (calibration_view.h), recomposed on every call.
+  const ImDrawData* calibration(std::int64_t now_us, CalibrationView& view);
   // ImGui's keyboard navigation, for as long as the assistant lasts: Tab and the arrows go through the
   // choices, Enter and Space activate them, and letters are no longer player shortcuts.
   void set_keyboard_nav(bool on);

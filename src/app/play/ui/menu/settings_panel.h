@@ -36,7 +36,7 @@ struct ImGuiWindow;
 namespace kirari::app::play {
 
 struct ExportDraft;       // settings_export.h
-struct MachineNote;       // settings_bench_results.h
+struct CalibrationNote;   // settings_calibration.h
 struct SubtitleSyncNote;  // settings_languages.h
 struct ListsNote;         // settings_online.h
 class ListTracker;        // list_tracker.h
@@ -269,8 +269,8 @@ class SettingsPanel {
   std::unique_ptr<ExportDraft> export_;         // the Export tab, kept from one opening to the next
   SystemNote system_;                           // the default player: its last action
   UpdateNote updates_;                          // General > Application: the check in progress or its result
-  std::unique_ptr<MachineNote> machine_;        // Video > General: the calibration results
-  std::unique_ptr<SubtitleSyncNote> sync_;      // Languages > Subtitles: "Align to audio"
+  std::unique_ptr<CalibrationNote> calibration_;  // Video > General: the calibration profile
+  std::unique_ptr<SubtitleSyncNote> sync_;        // Languages > Subtitles: "Align to audio"
   bool lists_busy() const;
   std::unique_ptr<ListsNote> lists_;  // General > Application > Advanced: the connections to the lists
 };

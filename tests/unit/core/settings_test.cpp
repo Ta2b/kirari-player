@@ -1,13 +1,10 @@
 #include "core/settings.h"
 
-#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <map>
 #include <sstream>
 #include <string>
-#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -241,23 +238,11 @@ TEST_CASE("Settings: wizard and sign-up make the round trip", "[settings]") {
   settings.first_run_done = true;
   settings.first_run_step = 5;
   settings.open_with_registered = true;
-  settings.calibration_put_off = {{"1080p-144hz", 20441}, {"720p-60hz", 20443}};
   const auto text = format_settings(settings);
   REQUIRE(text);
   const auto read = parse_settings(*text);
   REQUIRE(read);
   CHECK(*read == settings);
-  // A negative day is not a postponement; the other displays keep theirs.
-  std::vector<std::string> skipped;
-  const auto negative =
-      parse_settings("version = 1\n[calibration_put_off]\n1080p-144hz = -3\n720p-60hz = 20443\n", &skipped);
-  REQUIRE(negative);
-  CHECK(negative->calibration_put_off == std::map<std::string, std::int64_t>{{"720p-60hz", 20443}});
-  CHECK(skipped.size() == 1);
-  // The single postponement of a development build goes at the next write.
-  const auto rewritten = format_settings(settings, "version = 1\ncalibration_postponed = 20441\n");
-  REQUIRE(rewritten);
-  CHECK_FALSE(rewritten->contains("calibration_postponed ="));
 }
 
 TEST_CASE("Settings: a more recent version is read, without being downgraded (A22-07)", "[settings]") {

@@ -24,7 +24,7 @@ struct Reopen {
   bool paused = false;                  // playback was paused: it stays so
   std::optional<EngineChange> engines;  // Engines tab: to do before reopening
   std::optional<ExportJob> export_job;  // Export tab: to do before reopening
-  bool calibrate = false;               // "Rerun the benchmark": the calibration before reopening
+  bool calibrate = false;               // "Calibrate now": the calibration before reopening
   bool restart = false;  // a setting applied at launch (RestartPlayer): play.toml written, then the relaunch
   std::optional<std::filesystem::path> next_file;  // file dropped on the window: play it instead
                                                    // (empty: the home screen)

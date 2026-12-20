@@ -231,9 +231,6 @@ std::expected<void, Refusal> save_reading(const std::filesystem::path& file, con
 
 // --- Card, driver and engine ---
 
-namespace {
-
-// The major of a driverVersion written in decimal; nothing if it does not parse.
 std::optional<std::uint32_t> driver_major(std::string_view driver) {
   if (driver.empty() || driver.size() > 10) return std::nullopt;
   std::uint64_t raw = 0;
@@ -244,8 +241,6 @@ std::optional<std::uint32_t> driver_major(std::string_view driver) {
   if (raw > 0xffffffffULL) return std::nullopt;
   return static_cast<std::uint32_t>(raw >> 22U);
 }
-
-}  // namespace
 
 bool driver_branch_changed(std::string_view measured, std::string_view now) {
   if (measured.empty() || now.empty() || measured == now) return false;

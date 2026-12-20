@@ -1,6 +1,7 @@
-// The machine's calibration (the wizard, then Video > General > "Bench results"): instead of presets, the
-// player tries chains on the same excerpt, very hard for interpolation (media/bench_clip.h), and recommends
-// the best one the machine holds. The user only sees a loading bar.
+// The machine's calibration (the calibration screen, ui/calibration_screen.h; Video > General > Calibration):
+// instead of presets, the player tries chains on the same excerpt, very hard for interpolation
+// (media/bench_clip.h), and keeps the best one the machine holds: this display's calibration profile, which
+// Auto plays. Nothing is measured without the user's "Calibrate now" (bench/calibration_offer.h).
 //
 // The tried work heights go up to the sequence's (1080p), on any screen: a 1080p source the card holds is not
 // reduced to half the screen. The search tries first the chain the user wants, as few runs as it takes:
@@ -11,6 +12,8 @@
 //    Quality ones: a card the table underestimates moves up a model;
 // 3. if SPAN + RIFE holds nowhere, RIFE alone (SPAN off), then SPAN alone from the estimated step if RIFE
 //    alone does not hold either.
+// The user is promised about a minute, two at most (kCalibrationSeconds): once a chain holds, the search
+// keeps the best it measured rather than start a run that would end later.
 // The models are those of the card's estimated level (auto_config.h: SPAN Balanced Sharp b8f64 and RIFE 4.25
 // at Quality and Ultra, SPAN Performance Sharp and RIFE 4.22 lite below), at the Balanced level (FP16) like
 // the Auto that will play (candidate_settings, version 6 below). DistilDRBA is not tried. Here the search,
@@ -175,10 +178,6 @@ struct MachineCalibration {
   bool steady_full = false;
 };
 
-// The calibration's bar: the progress reported by calibrate_machine, plus a slow advance during a run that
-// lasts (an engine build), at most 8 points: it does not stay frozen for minutes.
-float creeping_fraction(float reported, double seconds_since_change);
-
 // A run is replayed once: when it does not hold, or when it barely holds (more than half the allowed losses
 // per target frame, or a frame rate under 97 % of the target).
 bool needs_second_run(const CandidateTrial& trial);
@@ -189,11 +188,18 @@ inline constexpr double kClearMissShare = 0.75;
 bool clearly_short(const BenchReading& reading, double target_fps);
 // The search plays each chain at most twice (a replay), at most 11 chains: 22 runs, rebuilds after a timeout
 // not counted. kMaxCalibrationRuns only guards against a search that would loop; it never cuts one short
-// (machine_calibration_test.cpp). A bound in time would cut a laptop's first engine build, which alone can
-// last minutes.
+// (machine_calibration_test.cpp).
 inline constexpr int kMaxCalibrationRuns = 24;
-// The bar after this many runs: linear over a usual search, then slower, never stalled before its end.
-float search_fraction(int runs);
+// The time the user is promised: about a minute, two at most. Once a chain holds, a new chain is only tried
+// if it and its possible replay end before kCalibrationSeconds (at the mean duration of the runs so far); the
+// best chain measured is kept. A run lasts kBenchSeconds plus the opening of its player.
+inline constexpr double kCalibrationSeconds = 120.0;
+// Without any chain held yet, the search goes on (otherwise there is no result) until a new run would end
+// after kCalibrationGuardSeconds: the calibration then fails and the settings stay. A card that holds nothing
+// is done in about seven runs, under two minutes.
+inline constexpr double kCalibrationGuardSeconds = 180.0;
+// The key of the refusal when nothing held within kCalibrationGuardSeconds.
+inline constexpr std::string_view kCalibrationOverTimeKey = "calibration.over-time";
 
 // The stages a calibration measured (the tastes it was bounded by): each search tries SPAN when it is wanted
 // and RIFE when it is wanted (next_wished), so a stage absent from every trial was not wanted. Without
@@ -259,34 +265,37 @@ struct CalibrationTrials {
   std::string driver;
   std::string engine;
 };
+// What the screen follows of the search, and its clock. Every member may stay empty.
+struct SearchWatch {
+  // The seconds since the calibration started; empty: the steady clock, from the start of the search. The
+  // tests give a clock that their fake runs move forward.
+  std::function<double()> elapsed_s;
+  std::function<void(const ChainCandidate&)> starts;    // a run is about to play this chain
+  std::function<void(const CandidateTrial&)> recorded;  // a trial is kept, after its replay if any
+};
 // The search: next_candidate until the end, each run replayed once when it does not hold or barely holds, or
-// when it exceeded its delay. Refusals: Cancelled on a stop request, the first run's if it returns nothing.
+// when it exceeded its delay, within the time promised (kCalibrationSeconds, kCalibrationGuardSeconds).
+// Refusals: Cancelled on a stop request, the first run's if it returns nothing, kCalibrationOverTimeKey when
+// nothing held within kCalibrationGuardSeconds.
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,
-                                                                 const std::function<void(float)>& fraction,
+                                                                 const SearchWatch& watch,
                                                                  int start_height = 0, bool try_finer = false,
                                                                  const CalibrationWish& wish = {});
 
-// The runs, one after the other (about ten at most): base carries the user's settings, tier the card's
-// estimated level (its models: calibration_models, with plan.matrices), fraction receives the progress (0 to
-// 1). The bench sequence is written to plan.video if it is missing. Refusals: Cancelled on a stop request,
-// DecodeFailed if the first run returns nothing. wish: the stages the wizard keeps (all by default).
+// The runs, one after the other: base carries the user's settings (stability and the grade play during the
+// runs), tier the card's estimated level (its models: calibration_models, with plan.matrices). The bench
+// sequence is written to plan.video if it is missing; the result to plan.data's calibration file for this
+// display, unless plan.data is empty or the search was stopped. Refusals: Cancelled on a stop request,
+// DecodeFailed if the first run returns nothing. wish: the stages to keep (all by default).
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,
-                                                             const std::function<void(float)>& fraction,
+                                                             const SearchWatch& watch = {},
                                                              const CalibrationWish& wish = {});
 
-// calibrate_machine, then, when a wanted stage was removed while stability (TemporalFix) was running, a
-// second pass without it, retained if it keeps more of the wanted stages (stability goes first, then
-// smoothness, then sharpness). The retained calibration is written (plan.data) only at the end, never after a
-// stop request: a cancel during the second pass leaves the files as they were.
-struct SteadyCalibration {
-  std::expected<MachineCalibration, Refusal> result;
-  bool flicker_dropped = false;  // the second pass was retained: stability is to be written as off
-};
-SteadyCalibration calibrate_wished(const BenchPlan& plan, const PlaySettings& base, int display_height,
-                                   Tier tier, const std::stop_token& stop,
-                                   const std::function<void(float)>& fraction, const CalibrationWish& wish);
+// A wanted stage the calibration could not keep: the screen then offers to measure again without stability,
+// whose cost may be what removed it.
+bool stage_dropped(const ChainCandidate& chosen, const CalibrationWish& wish);
 
 }  // namespace kirari::app::play
