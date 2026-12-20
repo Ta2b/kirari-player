@@ -115,6 +115,27 @@ TEST_CASE("CUDA backend: NV12 BT.709 ingestion against the reference", "[backend
   CHECK(worst < 2e-3);  // FP16 over [0, 1]: half a step at 1 is 2^-11 ≈ 4.9e-4
 }
 
+// D01-01: a refused allocation leaves its code pending on the thread; the next launcher, which returns
+// cudaGetLastError(), must not take it as its own.
+TEST_CASE("CUDA backend: a refused allocation does not fail the next launch", "[backend_cuda][cuda]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
+  constexpr int w = 64;
+  constexpr int h = 32;
+  const kernels::YuvImage image(kernels::Format::Nv12, w, h, 16, 128, 128);
+  Loaded loaded;
+  REQUIRE(loaded.backend != nullptr);
+  auto rgb = loaded.backend->alloc_tensor(gpu::TensorType::F16, {.dims = {1, 3, h, w}});
+  REQUIRE(rgb);
+  const auto huge = loaded.backend->alloc_tensor(gpu::TensorType::F32, {.dims = {1, 4, 32768, 32767}});
+  if (huge) SKIP("the card holds 17 GB: nothing refused");
+  CHECK(huge.error().code == RefusalCode::GpuMemoryExhausted);
+  DecodedFrame frame = frame_of(std::make_shared<CudaNv12>(image), w, h);
+  frame.color =
+      ColorInfo{.matrix = ColorMatrix::Bt709, .range = ColorRange::Limited, .siting = ChromaSiting::Left};
+  const auto ingested = loaded.backend->kernels()->ingest(frame, {}, (*rgb)->tensor());
+  CHECK(ingested);
+}
+
 TEST_CASE("CUDA backend: ingestion with fused deband, buffers grown along the way", "[backend_cuda][cuda]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   Loaded loaded;
