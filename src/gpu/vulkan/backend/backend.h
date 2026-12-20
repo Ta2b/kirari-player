@@ -139,6 +139,8 @@ class VulkanBackend final : public Backend {
   std::expected<void, Refusal> without_table(const ModelSpec& model, const net::BuildRequest& request,
                                              net::ArtifactData& data, net::GateVerdict verdict,
                                              Progress& progress);
+  // The autotuner's measurements after a build: a cache that cannot be written is said, without a refusal.
+  void save_measurements(const net::Autotuner& tuner) const;
   // build() of a single network, on a request already made: the pieces of fused RIFE go through it with their
   // own precision (nets/rife/backend.cpp).
   std::expected<net::BuildRequest, Refusal> request_for(const ModelSpec& model, const ShapeSet& shapes) const;
