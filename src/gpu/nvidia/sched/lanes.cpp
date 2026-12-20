@@ -47,10 +47,10 @@ void CudaBackend::release_arenas() {
 }
 
 std::expected<void, Refusal> CudaBackend::create_lanes() {
-  // 8 GB and more, with enough of it free at opening: three lanes; otherwise all go through the upscaling
-  // queue, with a single activation zone. Free memory counts: an 8 GB card of which the desktop, a browser or
-  // a game already holds a share does not pay for the second zone (under WDDM, the driver would overflow into
-  // system memory without an error, and playback would stutter).
+  // 8 GB and more, with enough of it free at opening: the four lanes (gpu/lanes.h); otherwise all go through
+  // the upscaling queue, with a single activation zone. Free memory counts: an 8 GB card of which the
+  // desktop, a browser or a game already holds a share does not pay for the second zone (under WDDM, the
+  // driver would overflow into system memory without an error, and playback would stutter).
   std::size_t free = 0;
   std::size_t total = 0;
   if (cudaMemGetInfo(&free, &total) != cudaSuccess) {
@@ -62,7 +62,7 @@ std::expected<void, Refusal> CudaBackend::create_lanes() {
     // The player recognizes the start of this sentence (player_engines.cpp): it puts it in the report and
     // says it on screen.
     log(BackendLogLevel::Info,
-        std::format("a single compute lane: {} MiB free on {} at opening, {} expected for three", free >> 20U,
+        std::format("a single compute lane: {} MiB free on {} at opening, {} expected for four", free >> 20U,
                     properties_.totalGlobalMem >> 20U, kLaneFreeMemory >> 20U));
   }
   // Priorities per lane (gpu::lane_priority): measurement, then upscaling, then interpolation.

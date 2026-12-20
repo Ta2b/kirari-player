@@ -10,6 +10,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/gmfss/engine.h"
 #include "gpu/nvidia/sched/graphs.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "onnx/gmfss_fused.h"
 #include "onnx/gmfss_native.h"
 #include "onnx/sha256.h"
@@ -93,8 +94,8 @@ std::expected<Artifact, Refusal> CudaBackend::build_gmfss_fused(const ModelSpec&
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_fused(const Artifact& artifact) {
   const std::optional<GmfssFusedKey> key = gmfss_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "native GMFSS: unreadable artifact key");
-  const bool splats = gmfss_direct_splats_ && properties_.major == 8 && properties_.minor == 9 &&
-                      key->height == 576 && key->width == 960;
+  const bool splats =
+      gmfss_direct_splats_ && tuned_card(properties_) && key->height == 576 && key->width == 960;
   if (key->engines[0] == kGmfssCudaTag) {
     const auto started = std::chrono::steady_clock::now();
     auto direct = load_direct_fusion(artifact.path, *key, splats);

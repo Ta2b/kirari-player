@@ -233,6 +233,13 @@ inline PlaySettings with_chain(PlaySettings s, const ChainSettings& chain) {
   return s;
 }
 
+// Precision asked for (gpu::kStrictPrecision): "Speed over precision" unchecked (the Vulkan Precision list),
+// or the Quality notch of SPAN (the CUDA Precision list, where the former does not show). The native kernels
+// then turn off the f16 sums they otherwise keep for speed (docs/engines.md).
+inline bool strict_precision(const PlaySettings& s) {
+  return !s.fast_precision || s.span_precision == PrecisionTier::Quality;
+}
+
 // The "Surface white" slider, in % of the screen's peak (PlaySettings::white_level).
 inline constexpr core::Range<int> kWhiteLevel{20, 100};
 

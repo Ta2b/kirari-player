@@ -679,4 +679,19 @@ TEST_CASE("updates: the download page stays in the releases repository (C26-04)"
   CHECK(download_page_url("https://github.com/o/r/", "o/r") == page);
   CHECK(download_page_url("http://github.com/o/r/releases", "o/r") == page);
   CHECK(download_page_url("", "o/r") == page);
+  // A browser reads %2e%2e as "..".
+  CHECK(download_page_url("https://github.com/o/r/%2e%2e/%2e%2e/x/y", "o/r") == page);
+  CHECK(download_page_url("https://github.com/o/r/releases/tag/v1 \"x", "o/r") == page);
+}
+
+TEST_CASE("Updater: only printable ASCII goes on curl's command line", "[app][updater]") {
+  CHECK(curl_command_url("https://github.com/o/r/releases/latest/download/manifest.toml"));
+  CHECK_FALSE(curl_command_url(""));
+  CHECK_FALSE(curl_command_url("https://a.animethemes.moe/x\xef\xbc\x82.ogg"));  // U+FF02
+  CHECK_FALSE(curl_command_url("https://a.animethemes.moe/x\" -o y"));
+  CHECK_FALSE(curl_command_url("https://a.animethemes.moe/x y"));
+  CHECK_FALSE(curl_command_url("https://a.animethemes.moe/x\\y"));
+  CHECK(curl_command_text(R"({"query":"a b"})"));
+  CHECK_FALSE(curl_command_text("\xc2\xa5"));  // U+00A5, a backslash in cp932
+  CHECK_FALSE(curl_command_text("a\nb"));
 }

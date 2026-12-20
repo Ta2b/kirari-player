@@ -1,3 +1,4 @@
+// The cN_wino variant (vertical Winograd F(2,3) on cooperative matrices); the contract is in conv_cn_wino.h.
 #include "gpu/vulkan/backend/net/conv_cn_wino.h"
 
 #include <algorithm>
@@ -96,7 +97,7 @@ Tunings float_tunings(std::uint32_t channels) {
 bool width_allowed(std::int64_t c, const Target& target, bool float_sums) {
   if (float_sums) return target.wino_cn && std::ranges::contains(kWinoFloatChannels, c);
   return std::ranges::contains(kWinoChannels, c) ||
-         (target.wino_cn && std::ranges::contains(kWinoTrialChannels, c));
+         (target.wino_cn && std::ranges::contains(kWinoRecipeChannels, c));
 }
 
 // --- Conditions on the 3 × 3 Conv and the gate that follows it ---
@@ -175,7 +176,7 @@ std::optional<WinoForm> cn_wino_form(std::string_view variant) {
   const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), channels);
   const bool known = float_sums ? std::ranges::contains(kWinoFloatChannels, channels)
                                 : std::ranges::contains(kWinoChannels, channels) ||
-                                      std::ranges::contains(kWinoTrialChannels, channels);
+                                      std::ranges::contains(kWinoRecipeChannels, channels);
   if (error != std::errc{} || end != digits.data() + digits.size() || !known ||
       variant != cn_wino_variant(channels, float_sums))
     return std::nullopt;
@@ -318,8 +319,9 @@ std::expected<void, Refusal> Lowerer::conv_cn_wino(std::size_t index, const Kern
       detail::result_desc(y->desc, attrs.epilogue);  // computed shape, before the fused DepthToSpace
   auto win = conv_window(graph_, n);
   if (!win) return std::unexpected(win.error());
+  // The width the dispatch uses (16 at 96 channels in float16 sums), not the default one.
   if (x->desc.n > detail::kMaxGroups || detail::div_up(yc.h, 2 * pairs) > detail::kMaxGroups ||
-      detail::div_up(yc.w, detail::kTileWidth) > target_.max_workgroup_count_x)
+      detail::div_up(yc.w, detail::cn_wino_tile_width(*channels, float_sums)) > target_.max_workgroup_count_x)
     return detail::refuse_node(RefusalCode::ShapeInvalid, n, "frame too large for cN_wino");
 
   detail::ConvConstants e;

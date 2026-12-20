@@ -61,7 +61,7 @@ constexpr std::array kImageTabs{
           "Ici, l'interpolation va jusqu'à ×{} (limite de {:.0f} i/s)."},
     Entry{"GMFSS frame rate limit: {:.0f} fps.", "GMFSS est limité à {:.0f} i/s."},
     Entry{"GMFSS could not load for this video. RIFE is running instead.",
-          "GMFSS n’a pas pu se charger pour cette vidéo. RIFE est utilisé à la place."},
+          "GMFSS n'a pas pu se charger pour cette vidéo. RIFE est utilisé à la place."},
     Entry{"Variant", "Variante"},
     Entry{"The lighter or finer version of the chosen engine.",
           "La version plus légère ou plus fine du moteur choisi."},
@@ -104,7 +104,7 @@ constexpr std::array kImageTabs{
     Entry{"Crisper lines, a little harsher; a matter of taste.",
           "Des traits plus nets, un peu plus durs ; affaire de goût."},
     Entry{"Greyed out: the video is already HDR, it is shown without the anime grade.",
-          "Grisé : la vidéo est déjà en HDR, elle s'affiche sans le grade anime."},
+          "Grisé : la vidéo est déjà en HDR, elle s'affiche sans l'étalonnage anime."},
     Entry{"Auto", "Auto"},
     Entry{"Frame rate", "Images par seconde"},
     Entry{"HDR when the system is in HDR and the display is bright enough (350 nits). Recommended.",
@@ -119,16 +119,23 @@ constexpr std::array kImageTabs{
     Entry{"Export skips no frames: each created frame costs a pass.",
           "L'export ne saute aucune image : chaque image créée coûte une passe."},
     Entry{"Fused DistilDRBA", "DistilDRBA fusionné"},
+    Entry{"DistilDRBA: motion estimated at half scale for speed (up to 4.4 dB less on a simple motion, GPU "
+          "gain not measured)",
+          "DistilDRBA : mouvement estimé à demi-échelle pour gagner en vitesse (jusqu'à 4,4 dB de moins sur "
+          "un mouvement simple, gain sur la carte non mesuré)"},
     Entry{"Fused RIFE", "RIFE fusionné"},
     Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
     Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu sur les longs panoramiques"},
-    Entry{"Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
-          "then a little less accurate. A trial. Speed: up to +30 % on long pans. Quality impact: minor "
-          "loss. Recommended: off. RIFE with Keep poses only.",
-          "Les longs panoramiques vont plus vite en reprenant l'image intermédiaire du milieu pour ses "
-          "voisines, alors un peu moins justes. Un essai. Vitesse : jusqu'à +30 % sur les longs "
-          "panoramiques. Impact sur la qualité : perte mineure. Recommandé : désactivé. RIFE avec Garder les "
-          "poses seulement."},
+    Entry{
+        "Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
+        "then a little less accurate. A trial. Speed: 3 RIFE passes instead of 5 on a long pan at 144 Hz, "
+        "not measured in playback. Quality impact: not measured yet. Recommended: off. RIFE with Keep poses "
+        "only.",
+        "Les longs panoramiques vont plus vite en reprenant l'image intermédiaire du milieu pour ses "
+        "voisines, alors un peu moins justes. Un essai. Vitesse : 3 passes RIFE au lieu de 5 sur un long "
+        "panoramique à 144 Hz, non mesuré en lecture. Impact sur la qualité : pas encore mesuré. Recommandé "
+        ": "
+        "désactivé. RIFE avec Garder les poses seulement."},
     Entry{
         "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
         "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
@@ -183,17 +190,21 @@ constexpr std::array kImageTabs{
     Entry{"loss not measured", "perte non mesurée"},
     Entry{"speed {:+.0f} %", "vitesse {:+.0f} %"},
     Entry{"speed gain not measured", "gain de vitesse non mesuré"},
+    Entry{"speed {:+.0f} % on the reference card", "vitesse {:+.0f} % sur la carte de référence"},
+    Entry{"{} engine: float32 network computed in FP16 for speed (loss and gain not measured)",
+          "Moteur {} : réseau float32 calculé en FP16 pour gagner en vitesse (perte et gain non mesurés)"},
     Entry{"Above ×5 DistilDRBA computes more than RIFE: RIFE 4.22 lite is lighter.",
           "Au-delà de ×5, DistilDRBA calcule plus que RIFE : RIFE 4.22 lite est plus léger."},
     Entry{"RIFE model", "Modèle RIFE"},
     Entry{"Resolution", "Résolution"},
     Entry{"Precision", "Précision"},
     Entry{"FP16 where invisible", "FP16 là où rien ne se voit"},
-    Entry{
-        "Reduced precision where the player finds no visible difference, full precision elsewhere. Up to "
-        "about 2× faster; none with the current SPAN models. Recommended.",
-        "Précision réduite là où le lecteur ne trouve aucune différence visible, pleine précision ailleurs. "
-        "Jusqu'à environ 2× plus rapide ; rien avec les modèles SPAN actuels. Recommandé."},
+    Entry{"Reduced precision where the player finds no visible difference (60 dB or more against the full "
+          "computation), full precision elsewhere. The gain depends on the card and the network; the log "
+          "gives the loss and the gain of what was reduced. Recommended.",
+          "Précision réduite là où le lecteur ne trouve aucune différence visible (60 dB ou plus contre le "
+          "calcul complet), pleine précision ailleurs. Le gain dépend de la carte et du réseau ; le journal "
+          "donne la perte et le gain de ce qui a été réduit. Recommandé."},
     Entry{"Full precision everywhere. Only if you see banding or artifacts.",
           "Pleine précision partout. Seulement si vous voyez des aplats en escalier ou des défauts."},
     Entry{"How precisely the Vulkan engine computes the networks.",
@@ -228,18 +239,18 @@ constexpr std::array kImageTabs{
     Entry{"Temporal stabilization", "Stabilisation temporelle"},
     Entry{"Removes the shimmer from one frame to the next (fizzling lines, crawling textures, flickering "
           "grain) by comparing each frame with the three before and the three after. Upscaling and "
-          "interpolation then work on a steady picture. Stronger also smooths very small movements. Speed: "
-          "about half the cost of upscaling, as it works at half size and keeps the full detail; without "
-          "CUDA (Vulkan), it runs unfused and costs more. In Auto, the calibrated profile stays followed; "
+          "interpolation then work on a steady picture. Stronger also smooths very small movements. Speed at "
+          "half size, which keeps the full detail: about 1.7 ms per frame with CUDA and 2.1 ms with Vulkan "
+          "at 1080p (RTX 4070 Ti, the network's window). In Auto, the calibrated profile stays followed; "
           "after turning it on or off, or changing its size, the Calibration box in Video > General says so, "
           "and "
           "Calibrate now measures again. Recommended: Normal with CUDA (an RTX card), otherwise Off.",
           "Retire le fourmillement d'une image à l'autre (traits qui grésillent, textures qui grouillent, "
           "grain qui scintille) en comparant chaque image aux trois d'avant et aux trois d'après. "
           "L'agrandissement et l'interpolation travaillent ensuite sur une image stable. Plus fort lisse "
-          "aussi les tout petits mouvements. Vitesse : environ la moitié de l'agrandissement, car elle "
-          "travaille à demi-taille en gardant tout le détail ; sans CUDA (Vulkan), elle tourne sans "
-          "fusion et coûte davantage. En Auto, le profil calibré reste suivi ; après l'avoir activée, coupée "
+          "aussi les tout petits mouvements. Vitesse à demi-taille, qui garde tout le détail : environ "
+          "1,7 ms par image avec CUDA et 2,1 ms avec Vulkan en 1080p (RTX 4070 Ti, la fenêtre du réseau). "
+          "En Auto, le profil calibré reste suivi ; après l'avoir activée, coupée "
           "ou changé sa taille, l'encadré Calibration de Vidéo > Général le signale, et Calibrer maintenant "
           "mesure à nouveau. Recommandé : Normale avec CUDA (une carte RTX), sinon Désactivée."},
     Entry{"Stabilization size", "Taille de la stabilisation"},
@@ -248,12 +259,12 @@ constexpr std::array kImageTabs{
     Entry{"The size at which the stabilization works.", "La taille où travaille la stabilisation."},
     Entry{"Works at half size and keeps the full detail. Recommended.",
           "Travaille à demi-taille et garde tout le détail. Recommandé."},
-    Entry{
-        "Also steadies the finest grain and lines, for about four times the cost (about twice upscaling). "
-        "Only for a high-end RTX card with interpolation low.",
-        "Stabilise aussi le grain et les traits les plus fins, pour environ quatre fois le coût (à peu près "
-        "deux fois l'agrandissement). Seulement pour une carte RTX haut de gamme avec peu "
-        "d'interpolation."},
+    Entry{"Also steadies the finest grain and lines, for about four times the cost: about 6.2 ms per frame "
+          "with CUDA and 7.3 ms with Vulkan at 1080p (RTX 4070 Ti, the network's window). For a card with "
+          "time to spare.",
+          "Stabilise aussi le grain et les traits les plus fins, pour environ quatre fois le coût : environ "
+          "6,2 ms par image avec CUDA et 7,3 ms avec Vulkan en 1080p (RTX 4070 Ti, la fenêtre du réseau). "
+          "Pour une carte qui a du temps de reste."},
     Entry{"temporal stabilization turns off", "la stabilisation temporelle s'arrête"},
     Entry{"temporal stabilization loads (prepared the first time for this size)",
           "la stabilisation temporelle se charge (préparée la première fois pour cette taille)"},

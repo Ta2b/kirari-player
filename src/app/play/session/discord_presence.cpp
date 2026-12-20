@@ -1,6 +1,7 @@
 // The episode being watched shown on Discord (discord_presence.h).
 #include "app/play/session/discord_presence.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <format>
@@ -19,6 +20,7 @@
 #include "app/play/system/json_scan.h"
 #include "core/log.h"
 #include "core/text.h"
+#include "core/utf8.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -28,6 +30,7 @@ constexpr std::chrono::seconds kRejoinEvery{15};  // Discord looked for again, i
 constexpr std::int64_t kDriftMs = 2000;           // a time that slides less is not worth a send
 constexpr int kActivityWatching = 3;              // "Watching" activity type
 constexpr int kStatusShowsDetails = 2;            // the member list shows the series, not "Kirari"
+constexpr std::size_t kLoggedAnswerBytes = 200;   // of a refusal, in the log
 
 std::string roman(int n) {
   constexpr std::array<std::string_view, 10> kRoman{"",  "i",  "ii",  "iii",  "iv",
@@ -59,9 +62,8 @@ long process_id() {
 
 bool title_says_season(std::string_view title, int season) {
   const std::string t = core::ascii_lower(title);
-  for (const std::string_view word : {"season", "saison", "part ", "cour", "2nd", "3rd", "4th", "5th"})
-    if (t.find(word) != std::string::npos) return true;
-  // A single word worth the number: "Mushoku Tensei II: …", "Oshi no Ko 2".
+  // Whole words only: "Encourage" or "Counterpart" say nothing of a season. A single word can also be worth
+  // the number: "Mushoku Tensei II: …", "Oshi no Ko 2".
   const std::string number = std::to_string(season);
   const std::string numeral = roman(season);
   std::string word;
@@ -70,6 +72,8 @@ bool title_says_season(std::string_view title, int season) {
       word.push_back(c);
       continue;
     }
+    for (const std::string_view says : {"season", "saison", "part", "cour", "2nd", "3rd", "4th", "5th"})
+      if (word == says) return true;
     if (!word.empty() && (word == number || (!numeral.empty() && word == numeral))) return true;
     word.clear();
   }
@@ -92,14 +96,25 @@ DiscordLines discord_lines(const std::filesystem::path& file, const std::optiona
   return lines;
 }
 
+std::string discord_field(std::string_view text) {
+  std::size_t end = 0;
+  for (std::size_t i = 0; i < text.size();) {
+    const std::size_t length = std::max<std::size_t>(core::utf8_sequence_length(text, i), 1);
+    if (i + length > kDiscordFieldBytes) break;
+    i += length;
+    end = i;
+  }
+  return std::string(text.substr(0, end));
+}
+
 std::string discord_activity_command(const std::optional<DiscordShown>& shown, long pid,
                                      std::string_view nonce) {
   std::string activity = "null";
   if (shown) {
     activity = std::format(R"({{"type":{},"status_display_type":{},"details":{})", kActivityWatching,
-                           kStatusShowsDetails, json_quoted(shown->lines.details));
+                           kStatusShowsDetails, json_quoted(discord_field(shown->lines.details)));
     if (!shown->lines.state.empty())
-      activity += std::format(R"(,"state":{})", json_quoted(shown->lines.state));
+      activity += std::format(R"(,"state":{})", json_quoted(discord_field(shown->lines.state)));
     if (shown->start_ms && shown->end_ms)
       activity += std::format(R"(,"timestamps":{{"start":{},"end":{}}})", *shown->start_ms, *shown->end_ms);
     activity +=
@@ -110,6 +125,10 @@ std::string discord_activity_command(const std::optional<DiscordShown>& shown, l
 }
 
 // --- The thread that talks to Discord ---
+
+DiscordPresence::DiscordPresence() : DiscordPresence(discord_ipc_paths()) {}
+
+DiscordPresence::DiscordPresence(std::vector<std::filesystem::path> places) : places_(std::move(places)) {}
 
 DiscordPresence::~DiscordPresence() {
   thread_.request_stop();
@@ -129,7 +148,6 @@ void DiscordPresence::show(std::optional<DiscordShown> shown) {
 
 void DiscordPresence::run(const std::stop_token& stop) {
   DiscordIpc discord;
-  const std::vector<std::filesystem::path> places = discord_ipc_paths();
   std::optional<std::chrono::steady_clock::time_point> tried;
   long sent = 0;
   const auto log = log_channel("app");
@@ -138,7 +156,17 @@ void DiscordPresence::run(const std::stop_token& stop) {
     bool asked = false;
     {
       std::unique_lock lock(mutex_);
-      changed_.wait_for(lock, stop, kRejoinEvery, [this] { return asked_; });
+      if (discord.is_open()) {
+        changed_.wait(lock, stop, [this] { return asked_; });
+      } else if (!wanted_) {
+        // Nothing to show and no channel: nothing to do until playback shows something.
+        changed_.wait(lock, stop, [this] { return wanted_.has_value(); });
+      } else {
+        // No channel: asked_ stays true until a send succeeds, so it cannot wake this wait, or the thread
+        // would spin on a full core; Discord is only looked for again at the next attempt.
+        const auto due = tried ? *tried + kRejoinEvery : std::chrono::steady_clock::now();
+        changed_.wait_until(lock, stop, due, [] { return false; });
+      }
       if (stop.stop_requested()) break;
       wanted = wanted_;
       asked = asked_;
@@ -147,7 +175,7 @@ void DiscordPresence::run(const std::stop_token& stop) {
     // Discord joined (started after Kirari, or restarted): the activity is sent again, even unchanged.
     if (!discord.is_open() && wanted && (!tried || now - *tried >= kRejoinEvery)) {
       tried = now;
-      if (auto opened = discord.open(kDiscordClientId, places); opened) {
+      if (auto opened = discord.open(kDiscordClientId, places_); opened) {
         log->info("Discord joined: the activity is shown there");
         asked = true;
       } else {
@@ -155,10 +183,15 @@ void DiscordPresence::run(const std::stop_token& stop) {
       }
     }
     if (!discord.is_open() || !asked) continue;
-    if (auto answer = discord.command(discord_activity_command(wanted, process_id(), std::to_string(++sent)));
-        !answer) {
+    const auto answer =
+        discord.command(discord_activity_command(wanted, process_id(), std::to_string(++sent)));
+    if (!answer) {
       log->info("{}; retrying in {} s", answer.error().detail, kRejoinEvery.count());
       continue;
+    }
+    if (json_string(*answer, "evt") == "ERROR") {
+      // Refused (a field too long, a rate limit): said once in the log, not sent again until it changes.
+      log->info("Discord refused the activity: {}", answer->substr(0, kLoggedAnswerBytes));
     }
     const std::scoped_lock lock(mutex_);
     if (same_shown(wanted_, wanted)) asked_ = false;

@@ -38,6 +38,9 @@ inline constexpr int kTfixX = 26;
 inline constexpr int kTfixY = 11;
 inline constexpr int kTfixConf = 25;
 inline constexpr int kTfixLevels = 3;  // levels 8, 4, 2
+// The stride of the head's input when the native head is fused with f16 sums: its first 24 channels, the
+// time (channel 24) and the padding redone by the head.
+inline constexpr int kTfixHeadCompactLd = 24;
 
 // The image of each support in the window, and its time (FP16 values of the graph, onnx::Expand_182).
 inline constexpr std::array<int, kTfixSupports> kTfixSupportFrame{0, 1, 2, 4, 5, 6};
@@ -152,7 +155,17 @@ constexpr bool tfix_hwc(unsigned hwc, unsigned bit) {
   return (hwc & bit) != 0U;
 }
 
-constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native, unsigned hwc = 0) {
+// The compact native window (TfixWindowEngine), which the plan of the native kernels decides: flow1, the
+// level-1 glue fused into block 1 (X1 then only holds its flow, two channels per point); flow2, the level-2
+// glue and the head fused (X2 only holds its flow, the head's input has stride kTfixHeadCompactLd). The
+// interleaved path reserves the whole stride, which nothing reads on the compact path.
+struct TfixCompact {
+  bool flow1 = false;
+  bool flow2 = false;
+};
+
+constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native, unsigned hwc = 0,
+                                 TfixCompact compact = {}) {
   TfixLayout layout;
   std::size_t at = 0;
   const auto take = [&at](std::int64_t n) {
@@ -165,13 +178,15 @@ constexpr TfixLayout tfix_layout(int height, int width, bool half, bool native, 
     const auto i = static_cast<std::size_t>(b);
     const TfixDims x = tfix_block_x(b, height, width);
     const TfixDims y = tfix_block_y(b, height, width);
-    layout.x[i] = take(std::int64_t{kTfixSupports} *
-                       tfix_in_ld(x.channels, native || tfix_hwc(hwc, 1U << b)) * x.plane());
+    const bool flow_only = native && ((b == 1 && compact.flow1) || (b == 2 && compact.flow2));
+    const int x_ld = flow_only ? 2 : tfix_in_ld(x.channels, native || tfix_hwc(hwc, 1U << b));
+    layout.x[i] = take(std::int64_t{kTfixSupports} * x_ld * x.plane());
     layout.y[i] = take(std::int64_t{kTfixSupports} * tfix_out_ld(y.channels, native) * y.plane());
   }
   const TfixDims half_level = tfix_level(2, height, width, 1);
-  layout.conf_in = take(static_cast<std::int64_t>(kTfixSupports) *
-                        tfix_in_ld(kTfixConf, native || tfix_hwc(hwc, kTfixHwcConf)) * half_level.plane());
+  const int conf_ld = native && compact.flow2 ? kTfixHeadCompactLd
+                                              : tfix_in_ld(kTfixConf, native || tfix_hwc(hwc, kTfixHwcConf));
+  layout.conf_in = take(static_cast<std::int64_t>(kTfixSupports) * conf_ld * half_level.plane());
   layout.mask_half = take(kTfixSupports * half_level.plane());
   layout.conf_out = take(std::int64_t{kTfixSupports} * tfix_out_ld(1, native) * half_level.plane());
   if (half) layout.net_out = take(TfixDims{kTfixImage, height, width}.elements());

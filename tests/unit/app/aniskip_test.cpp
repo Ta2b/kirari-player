@@ -118,6 +118,11 @@ TEST_CASE("JSON: key followed by blanks, escaped string, enclosing object", "[ap
   CHECK_FALSE(json_string(R"({"t":3})", "t"));
   const std::string_view json = R"({"x":[{"k":"}","v":1},{"v":2}]})";
   CHECK(json_enclosing_object(json, json.find("\"v\":2")) == R"({"v":2})");
+  // A brace inside an earlier string of the same object is not the end of an object.
+  CHECK(json_enclosing_object(json, json.find("\"v\":1")) == R"({"k":"}","v":1})");
+  const std::string_view title = R"({"m":[{"title":"A } B","idMal":7},{"idMal":8}]})";
+  CHECK(json_enclosing_object(title, title.find("\"idMal\":7")) == R"({"title":"A } B","idMal":7})");
+  CHECK(json_enclosing_object(json, 0).empty());
   CHECK(json_quoted("a\nb") == R"("a\u000ab")");
 }
 
@@ -149,6 +154,58 @@ TEST_CASE("AnimeThemes: opening and ending audio, episodes covered", "[app][anis
   CHECK(covers_episode("1, 3-5", 4));
   CHECK_FALSE(covers_episode("1, 3-5", 2));
   CHECK_FALSE(covers_episode("abc", 2));
+}
+
+TEST_CASE("AnimeThemes: an insert song is not an ending", "[app][aniskip]") {
+  constexpr std::string_view kAnswer =
+      R"({"animethemes":[{"type":"ED","animethemeentries":[{"episodes":"1-12","videos":{"nodes":[{"audio":)"
+      R"({"link":"https:\/\/a.animethemes.moe\/X-ED1.ogg"}}]}}]},{"type":"IN","animethemeentries":[)"
+      R"({"episodes":"","videos":{"nodes":[{"audio":{"link":"https:\/\/a.animethemes.moe\/X-IN1.ogg"}}]}}]}]})";
+  const std::vector<ThemeAudio> themes = animethemes_audio(kAnswer);
+  REQUIRE(themes.size() == 1);
+  CHECK(themes[0].link.ends_with("ED1.ogg"));
+  CHECK(theme_for(themes, false, 13) == nullptr);
+}
+
+TEST_CASE("AnimeThemes: a link that is not printable ASCII is set aside", "[app][aniskip]") {
+  // U+FF02, which Windows' best-fit mapping turns into '"' on curl's command line.
+  const std::string answer =
+      R"({"animethemes":[{"type":"OP","animethemeentries":[{"episodes":"","videos":{"nodes":[{"audio":)"
+      R"({"link":"https://a.animethemes.moe/X)"
+      "\xEF\xBC\x82"
+      R"( -o y.ogg"}},{"audio":{"link":"https://a.animethemes.moe/X-OP1.ogg"}}]}}]}]})";
+  const std::vector<ThemeAudio> themes = animethemes_audio(answer);
+  REQUIRE(themes.size() == 1);
+  CHECK(themes[0].link == "https://a.animethemes.moe/X-OP1.ogg");
+}
+
+TEST_CASE("AniSkip answer: a length or a range no episode has is refused", "[app][aniskip]") {
+  CHECK_FALSE(json_number(R"({"a":nan})", "a"));
+  CHECK_FALSE(json_number(R"({"a":inf})", "a"));
+  CHECK_FALSE(json_number(R"({"a":-inf})", "a"));
+  // A vandalised entry: the whole episode as an opening, with a length that passes every comparison.
+  CHECK_FALSE(
+      aniskip_themes(
+          R"({"results":[{"interval":{"startTime":0,"endTime":1439},"skipType":"op","episodeLength":nan}]})",
+          1440.0)
+          .opening);
+  CHECK_FALSE(
+      aniskip_themes(
+          R"({"results":[{"interval":{"startTime":0,"endTime":1439},"skipType":"op","episodeLength":1440}]})",
+          1440.0)
+          .opening);
+  CHECK_FALSE(
+      aniskip_themes(
+          R"({"results":[{"interval":{"startTime":10,"endTime":12},"skipType":"op","episodeLength":1440}]})",
+          1440.0)
+          .opening);
+}
+
+TEST_CASE("AniList: a title from the network is cleaned like a tag", "[app][aniskip]") {
+  const auto series = anilist_series(R"({"data":{"Media":{"title":{"userPreferred":"A\u202Eb\u0000c"}}}})");
+  REQUIRE(series);
+  CHECK(series->title == "Ab c");
+  CHECK_FALSE(anilist_series(R"({"data":{"Media":{"title":{"userPreferred":"\u202E"}}}})"));
 }
 
 // Random notes, like music (the same generator as common_passage_test.cpp).

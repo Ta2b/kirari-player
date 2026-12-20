@@ -74,6 +74,7 @@ kirari_add_module(app
     play/engines/engine_switch.cpp play/engines/engine_tools.cpp
     play/engines/gmfss_model.cpp
     play/engines/kernel_verdict.cpp play/engines/span_variants.cpp play/engines/temporal_fix_model.cpp
+    play/engines/verdict_judge.cpp play/engines/verdict_probes.cpp
     # bench/: the calibration
     play/bench/auto_bench.cpp play/bench/auto_bench_run.cpp play/bench/bench_events.cpp play/bench/bench_steps.cpp
     play/bench/calibration_offer.cpp play/bench/machine_calibration.cpp

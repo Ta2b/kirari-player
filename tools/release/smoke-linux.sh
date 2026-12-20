@@ -9,6 +9,8 @@
 #
 #   tools/release/smoke-linux.sh <kirari-linux-x64.tar.gz> [kirari-linux-x86_64.AppImage] [--inventory-only]
 #
+# --inventory-only (the quick release): the inventory, the libraries (ldd) and --help, a few seconds; no clip.
+#
 # Needs xvfb-run, mesa-vulkan-drivers (lavapipe) and ffmpeg (for the trial clip); without ffmpeg or xvfb-run,
 # the snapshot is skipped with a warning (the rest counts).
 set -euo pipefail
@@ -31,8 +33,6 @@ if [ -n "$appimage" ]; then
   (cd "$work" && "$appimage" --appimage-extract >/dev/null)
   python3 "$here/check-production-package.py" --stage "$work/squashfs-root/usr/lib/kirari" linux
 fi
-[ "$inventory_only" != --inventory-only ] || exit 0
-
 # 1. No missing dependency, for the player and its two modules. The CUDA module links libcuda.so.1, which the
 #    NVIDIA driver installs and the runner does not have: it alone is allowed to be missing.
 for bin in "$root/kirari" "$root/kirari_backend_vulkan.so" "$root/kirari_backend_cuda.so"; do
@@ -48,6 +48,7 @@ echo "dependencies: all found"
 # 2. The player starts.
 "$root/kirari" --help >/dev/null || { echo "::error::kirari --help fails" >&2; exit 1; }
 echo "kirari --help: ok"
+[ "$inventory_only" != --inventory-only ] || exit 0
 
 # 3. A clip, played in software Vulkan up to a snapshot.
 snapshot() {  # clip launcher…: clean data folder, snapshot at 3 s

@@ -1,3 +1,4 @@
+// The float-sum twins of the packed fp16 settings; the contract is in conv_float_twins.h.
 #include "gpu/vulkan/backend/net/conv_float_twins.h"
 
 #include <algorithm>

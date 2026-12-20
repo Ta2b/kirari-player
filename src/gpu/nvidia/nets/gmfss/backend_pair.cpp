@@ -74,6 +74,11 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
                                  ? std::format("direct CUDA GMFSS: pair, motion at {}x{}, {:.3f} ms",
                                                manifest->motion_width, manifest->motion_height, ms)
                                  : std::format("direct CUDA GMFSS: pair, {:.3f} ms", ms));
+  // The f16 sums of fast GMFlow (sm 8.9 only, nets/gmflow/pair_flow_net.cpp) are said with their measure.
+  if (gmflow_fast_ && properties_.major == 8 && properties_.minor == 9)
+    log(BackendLogLevel::Info,
+        "direct CUDA GMFSS: fast GMFlow, f16 sums at the quarter to gain speed (69.6 dB "
+        "against the f32 sums, -10 % on the pair, RTX 4070 Ti)");
   return std::unique_ptr<Engine>(std::move(*direct));
 }
 

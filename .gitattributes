@@ -27,3 +27,9 @@ tools/release/*.txt text eol=lf
 
 # The Anime4K copy (third_party/anime4k): exact bytes, which FILES.sha256 checks.
 third_party/anime4k/** -text
+
+# The embedded fonts and their licences: exact bytes, which their PROVENANCE.md hashes
+# (tools/ci/check-third-party-provenance.sh).
+*.otf binary
+*.ttf binary
+third_party/**/LICENSE.txt -text
