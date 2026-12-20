@@ -22,7 +22,8 @@ std::optional<bool> known_cut(std::span<const media::Shot> shots, std::int64_t a
   const media::Shot* a = shot_of(shots, a_us);
   const media::Shot* b = shot_of(shots, b_us);
   if (a == nullptr || b == nullptr) return std::nullopt;
-  if (a == b) return false;
+  // A cut erased inside the shot to keep it long enough may lie between them: unknown.
+  if (a == b) return a->cut_inside ? std::nullopt : std::optional(false);
   // Between a and b, each shot must start at a known cut: the last one is enough to say "cut", but an
   // intermediate shot without a known cut leaves a hole in the timeline.
   for (const media::Shot* s = a + 1; s <= b; ++s) {
