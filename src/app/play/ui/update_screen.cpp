@@ -2,6 +2,7 @@
 #include "app/play/ui/update_screen.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -130,7 +131,9 @@ int draw_dialog(const Dialog& d, float scale) {
 // for the end (DeferredDrops).
 class OfferWindow {
  public:
-  explicit OfferWindow(const UpdateScreen& s) : s_(s) { s_.ui.set_keyboard_nav(true); }
+  OfferWindow(const UpdateScreen& s, std::atomic<bool>& shown) : s_(s), shown_(shown) {
+    s_.ui.set_keyboard_nav(true);
+  }
   ~OfferWindow() { s_.ui.set_keyboard_nav(false); }
   OfferWindow(const OfferWindow&) = delete;
   OfferWindow& operator=(const OfferWindow&) = delete;
@@ -147,6 +150,7 @@ class OfferWindow {
     }
     ignored_.clear();
     int pressed = kNothing;
+    if (!d.heading.empty()) shown_.store(true);
     const auto shown = s_.screen.show(ShowRequest{
         .ui = s_.ui.dialog(host_now_us(), [&](float scale) { pressed = draw_dialog(d, scale); })});
     if (!shown) {
@@ -159,6 +163,7 @@ class OfferWindow {
 
  private:
   const UpdateScreen& s_;
+  std::atomic<bool>& shown_;  // UpdateNews::screen_shown
   DeferredDrops drops_;
   std::vector<Input> ignored_;
 };
@@ -371,7 +376,7 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
   // A request left by a launch that did not restart: only a restart asked for now installs.
   if (load_update_state(state_file).install_asked)
     std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });
-  OfferWindow window(s);
+  OfferWindow window(s, news.screen_shown);
   if (const auto stop = check_if_due(window, state_file, *saved)) return *stop;
   const UpdateState state = load_update_state(state_file);
   if (state.latest_version.empty()) return LaunchUpdate::Go;
