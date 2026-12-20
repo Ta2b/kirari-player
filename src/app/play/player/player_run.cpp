@@ -145,6 +145,9 @@ struct ModalTurn {
   }
 };
 
+// The pace of the online services: a pause, a new position or a credits result shows within this delay.
+constexpr std::int64_t kServicesPeriodUs = 250'000;
+
 void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions,
                        ModalRepaint& modal) {
   const ModalRepaint::Armed armed(modal);
@@ -157,10 +160,16 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
     if (p.ui.handle(event, host_now_us(), actions)) continue;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
-  follow_series(p, chain);  // before the credits, which wait for it
-  follow_themes(p, chain);
-  follow_discord(p, chain);
-  follow_lists(p, chain);
+  // The online services (series, credits, Discord, lists) at a human pace: each round redid their
+  // formatting, allocations and locks, up to a thousand times per second on the thread that presents.
+  if (const std::int64_t now = host_now_us();
+      now - p.services_at_us >= kServicesPeriodUs || now < p.services_at_us) {
+    p.services_at_us = now;
+    follow_series(p, chain);  // before the credits, which wait for it
+    follow_themes(p, chain);
+    follow_discord(p, chain);
+    follow_lists(p, chain);
+  }
   follow_screenshots(p, chain);
 }
 
