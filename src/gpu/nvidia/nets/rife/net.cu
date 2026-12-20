@@ -570,8 +570,9 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
     error = "CUDA events of the tuning";
     return nullptr;
   }
-  // FP32 sums everywhere, like the kernels dedicated to 1920×1088: the model is fast, its precision is not
-  // trimmed.
+  // FP32 sums everywhere: the model is fast, its precision is not trimmed. The kernels dedicated to 1920×1088
+  // sum in FP32 too, except the eight residual Convs of block 2 (nets/drba/tail.cuh), in FP16 unless
+  // precision is asked for (gpu::kStrictPrecision).
   const RifeNativePrecision precision{.body = ConvSums::kF32, .head = ConvSums::kF32};
   auto net = std::make_unique<Net>(precision, stream);
   std::vector<RifeNativeTuned> tuned;

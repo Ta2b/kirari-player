@@ -129,10 +129,11 @@ using BackendLog = std::function<void(BackendLogLevel level, std::string_view me
 
 // The bits of BackendInit::trials. A removed bit is not reused by another trial. 1U << 0U: the former
 // --l2-keep (RIFE encoding kept in persistent L2), removed without a measured gain; a free bit that nothing
-// reads any more. "Speed over precision" unchecked (General > Engines, PlaySettings::fast_precision): the
-// Vulkan engine gate keeps a reduced precision only within 0.5 dB of the reference kernels, even when the
-// loss does not show (net_gate.h). A setting rather than a trial, carried by these bits so as not to raise
-// kBackendAbi (an installed backend module stays valid). Read by the Vulkan backend; no effect elsewhere.
+// reads any more. Precision asked for (app/play/settings/settings.h, strict_precision: "Speed over precision"
+// unchecked, or SPAN's Quality notch): the Vulkan engine gate keeps a reduced precision only within 0.5 dB of
+// the reference kernels, even when the loss does not show (net_gate.h); the CUDA backend sums DistilDRBA's
+// dedicated tail in f32 and turns fast GMFlow off. A setting rather than a trial, carried by these bits so as
+// not to raise kBackendAbi (an installed backend module stays valid).
 inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 // 1U << 2U: the former --tiled-warp (middle motion per flow point of the tile), removed for lack of gain
 // (docs/interpolation.md); a free bit that nothing reads any more. 1U << 3U: the former --warp-l2 (warp flow

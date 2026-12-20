@@ -552,7 +552,7 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (p.options.vk_int8_dot4 ? gpu::kTrialVkInt8Dot4 : 0U) |
                     (p.options.vk_coopmat_m8 ? gpu::kTrialVkCoopmatM8 : 0U) |
                     (p.options.vk_weights_columns ? gpu::kTrialVkWeightsColumns : 0U) |
-                    (settings.fast_precision ? 0U : gpu::kStrictPrecision),
+                    (strict_precision(settings) ? gpu::kStrictPrecision : 0U),
           .kernel_check = p.options.kernel_check && settings.kernel_check};
 }
 

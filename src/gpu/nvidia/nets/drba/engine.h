@@ -35,7 +35,11 @@ class DrbaFusedEngine final : public Engine {
   // engine (generic).
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load_cuda(
       const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-      const std::array<RifeNativePiece, 4>& recipe, bool ada);
+      const std::array<RifeNativePiece, 4>& recipe, bool ada, bool float_tail = false);
+  // The sizes of the dedicated kernels, whose block-2 tail sums in f16 unless float_tail.
+  static bool dedicated(const DrbaFusedKey& key) {
+    return key.width == 1920 && key.height == 1088 && key.plan.tail == 4;
+  }
   bool generic() const { return generic_ != nullptr; }
   ~DrbaFusedEngine() override;
   DrbaFusedEngine(const DrbaFusedEngine&) = delete;

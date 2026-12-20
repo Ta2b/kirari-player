@@ -39,9 +39,9 @@ void DrbaFusedEngine::set_layout() {
 
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_cuda(
     const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-    const std::array<RifeNativePiece, 4>& recipe, bool ada) {
+    const std::array<RifeNativePiece, 4>& recipe, bool ada, bool float_tail) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "direct CUDA DistilDRBA: activation area missing");
-  if (key.width != 1920 || key.height != 1088 || key.plan.tail != 4) return load_generic(key, shared, recipe);
+  if (!dedicated(key)) return load_generic(key, shared, recipe);
   auto engine = std::unique_ptr<DrbaFusedEngine>(new DrbaFusedEngine());
   engine->plan_ = key.plan;
   engine->height_ = key.height;
@@ -67,7 +67,7 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_c
     if (auto ok = cuda_check(error, std::format("direct CUDA DistilDRBA: block {}", block)); !ok)
       return std::unexpected(std::move(ok.error()));
   }
-  engine->tail_ = DrbaTailNative::create(recipe[3], upload.stream, error);
+  engine->tail_ = DrbaTailNative::create(recipe[3], upload.stream, error, float_tail);
   if (auto ok = cuda_check(error, "direct CUDA DistilDRBA: block 2"); !ok)
     return std::unexpected(std::move(ok.error()));
   engine->set_layout();

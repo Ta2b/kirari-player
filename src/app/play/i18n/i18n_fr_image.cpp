@@ -189,11 +189,12 @@ constexpr std::array kImageTabs{
     Entry{"Resolution", "Résolution"},
     Entry{"Precision", "Précision"},
     Entry{"FP16 where invisible", "FP16 là où rien ne se voit"},
-    Entry{
-        "Reduced precision where the player finds no visible difference, full precision elsewhere. Up to "
-        "about 2× faster; none with the current SPAN models. Recommended.",
-        "Précision réduite là où le lecteur ne trouve aucune différence visible, pleine précision ailleurs. "
-        "Jusqu'à environ 2× plus rapide ; rien avec les modèles SPAN actuels. Recommandé."},
+    Entry{"Reduced precision where the player finds no visible difference (60 dB or more against the full "
+          "computation), full precision elsewhere. The gain depends on the card and the network; the log "
+          "gives the loss and the gain of what was reduced. Recommended.",
+          "Précision réduite là où le lecteur ne trouve aucune différence visible (60 dB ou plus contre le "
+          "calcul complet), pleine précision ailleurs. Le gain dépend de la carte et du réseau ; le journal "
+          "donne la perte et le gain de ce qui a été réduit. Recommandé."},
     Entry{"Full precision everywhere. Only if you see banding or artifacts.",
           "Pleine précision partout. Seulement si vous voyez des aplats en escalier ou des défauts."},
     Entry{"How precisely the Vulkan engine computes the networks.",

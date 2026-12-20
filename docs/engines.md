@@ -58,11 +58,32 @@ glue at 1080p (`hot_glue_`, `hot_xor_`, `cold_glue_`, `nets/drba/engine.cpp`) ap
 
 Extending them to another card takes an ABBA measurement on it and a bit-identical image.
 
+### Precision given up for speed
+
+Where the native kernels sum in f16 rather than f32 to gain time, it is said here, with its measurement or "not
+measured". SPAN's Quality notch, or "Speed over precision" unchecked (`strict_precision`,
+`app/play/settings/settings.h`, carried by `gpu::kStrictPrecision`), turns off those that have an f32 form.
+
+| Where | Sums | Loss | Gain | With precision asked for |
+|---|---|---|---|---|
+| SPAN, Balanced notch | f16 | not measured on a real picture (the verdict accepts it against the Vulkan reference) | Quality costs about 3 ms per frame (b8f64, 1080p → 4K, RTX 4070 Ti) | the Quality notch: f32 |
+| DistilDRBA at 1920×1088, eight residual Convs of block 2 (`nets/drba/tail.cuh`) | f16, transforms in f16 | not measured under CUDA (the same choice under Vulkan: 0.02 dB) | not measured under CUDA | f32 sums |
+| Fast GMFlow, sm 8.9, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
+| TemporalFix (`nets/tfix`) | f16 | not measured | not measured | unchanged: f16 only |
+
+The DistilDRBA tail is announced on screen when it loads (`Artifact::reduced`); fast GMFlow is said in the log.
+To measure the tail: `ctest -L parity` and the DistilDRBA sections of `kirari_backend_cuda_tests "[.cross_parity]"`
+with and without the Quality notch (PSNR against the Vulkan reference), then nsys in ABBA on playback (the
+method of `tools/bench/pr_bench.sh`) at 1080p with DistilDRBA, A in Balanced, B in Quality.
+
 ## Vulkan
 
 The ONNX graph is lowered to GLSL shaders (`src/lower`): direct convolutions, Winograd and cooperative matrices
 in FP16; INT8 by tiles or dot4 products for a Q/DQ INT8 graph (the Performance level of SPAN; dot4 only as a
-trial, `--vk-int8-dot4`). Kernel variants are chosen at load time and checked twice: each layer against the
+trial, `--vk-int8-dot4`). The INT8 SPAN loses 38.5 to 41.8 dB on average against FP16 and 36.1 dB on its worst
+frame (receipts in `tools/span/models`, 12 frames at 960 × 540); its speed gain is not measured, which the menu
+says. To measure it: nsys in ABBA on playback under Vulkan (the method of `tools/bench/pr_bench.sh`), A
+Balanced, B Performance, on an RTX 4070 Ti with and without `--vk-no-matrix`. Kernel variants are chosen at load time and checked twice: each layer against the
 direct kernel, then the whole network by the end-to-end gate.
 
 ### How a layer picks its kernel
