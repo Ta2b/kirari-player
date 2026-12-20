@@ -105,6 +105,10 @@ struct PlayOptions {
   std::vector<std::string> retired_flags;  // removed options read without effect, reported to the log
   // --rife-image: RIFE outputs the image at each instant (without the motion variant), to compare.
   bool rife_image = false;
+  // --exact-pose-time: under CUDA, the instant of kept poses computed at each output pixel, as Vulkan and the
+  // CPU reference do, instead of the default field at the flow's resolution (gpu::kTrialPoseField), to
+  // measure what the field changes.
+  bool exact_pose_time = false;
   // --software-gpu: accepts a software Vulkan device (lavapipe), for runs without a GPU.
   bool software_gpu = false;
   // --sdr: SDR output even on an HDR screen (the swapchain does not request HDR10), for trials.
