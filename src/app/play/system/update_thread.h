@@ -37,6 +37,11 @@ struct UpdateNews {
   bool worth_telling(const UpdateState& state, UpdateMode mode) const;
 };
 
+// A download asked from General > Application ended ready to install here: playback says so once, the menu
+// closed or not (player_run.cpp), as take_ready_announce returns true once.
+void announce_ready_here();
+bool take_ready_announce();
+
 // The notice: the version ready to install (ready_here), otherwise the version available.
 i18n::Translated update_notice(const UpdateState& state, bool ready_here);
 // The notice of this launch, once: an update installed or undone (update.toml's notice), otherwise

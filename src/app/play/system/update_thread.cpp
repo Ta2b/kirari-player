@@ -1,6 +1,7 @@
 // The updates thread (interface in update_thread.h).
 #include "app/play/system/update_thread.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -25,15 +26,34 @@ namespace kirari::app::play {
 
 bool UpdateNews::worth_telling(const UpdateState& state, UpdateMode mode) const {
   if (mode == UpdateMode::Never || offered.load()) return false;
-  if (!state.ready_version.empty() && ready_here.load()) return true;
+  if ((!state.ready_version.empty() || !state.fetched_version.empty()) && ready_here.load()) return true;
   return !state.latest_version.empty() && state.latest_version != state.skipped_version &&
          !reminded_later(state, core::unix_now_s());
 }
 
+namespace {
+
+std::atomic<bool>& ready_announce() {
+  static std::atomic<bool> pending{false};
+  return pending;
+}
+
+}  // namespace
+
+void announce_ready_here() {
+  ready_announce().store(true);
+}
+
+bool take_ready_announce() {
+  return ready_announce().exchange(false);
+}
+
 i18n::Translated update_notice(const UpdateState& state, bool ready_here) {
-  if (!state.ready_version.empty() && ready_here)
+  // Downloaded only, the closing of the restart prepares it: ready all the same.
+  const std::string& ready = state.ready_version.empty() ? state.fetched_version : state.ready_version;
+  if (!ready.empty() && ready_here)
     return i18n::ui_tr_format("Kirari {} is ready: Settings > General > Application > Restart to install",
-                              state.ready_version);
+                              ready);
   return i18n::ui_tr_format("Update {} available (Settings > General > Application)", state.latest_version);
 }
 

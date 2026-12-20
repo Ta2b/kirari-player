@@ -167,7 +167,8 @@ bool reminded_later(const UpdateState& state, std::int64_t now_unix);
 // What the launch screen does once the check is done (update_screen.h), in this order: nothing in "Never",
 // without a newer version, for a copy the player cannot replace (system package: playback only announces it),
 // or over a version still in trial; in "Install automatically", the installation if install_due; in "Ask
-// before installing", the offer, unless that version was skipped or put off by "Remind me later".
+// before installing", the offer, unless that version was skipped, put off by "Remind me later", or did not
+// start here (refused_version).
 enum class LaunchStep : std::uint8_t { Nothing, Offer, Install };
 LaunchStep launch_step(const UpdateState& state, UpdateMode mode, const InstallPlace& place,
                        std::int64_t now_unix);

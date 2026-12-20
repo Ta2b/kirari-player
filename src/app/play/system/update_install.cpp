@@ -799,7 +799,9 @@ LaunchStep launch_step(const UpdateState& state, UpdateMode mode, const InstallP
   if (place.kind == InstallKind::Elsewhere || blocked_here(place)) return LaunchStep::Nothing;
   if (mode == UpdateMode::Auto)
     return install_due(state, place, now_unix) ? LaunchStep::Install : LaunchStep::Nothing;
-  if (state.skipped_version == state.latest_version || reminded_later(state, now_unix))
+  // A version that did not start here is not put forward again; General > Application can still retry it.
+  if (state.skipped_version == state.latest_version || state.refused_version == state.latest_version ||
+      reminded_later(state, now_unix))
     return LaunchStep::Nothing;
   return LaunchStep::Offer;
 }

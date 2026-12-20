@@ -57,9 +57,6 @@ constexpr std::array kSystemPages{
     Entry{"Kirari update", "Mise à jour de Kirari"},
     Entry{"Checking for updates", "Recherche de mises à jour"},
     Entry{"Kirari {} is available", "Kirari {} est disponible"},
-    Entry{"This version did not start on this computer last time: the previous version came back.",
-          "Cette version n'a pas démarré sur cet ordinateur la dernière fois : la version précédente est "
-          "revenue."},
     Entry{
         "Kirari downloads it, checks its signature, then restarts on it. If it does not start properly, the "
         "previous version comes back.",

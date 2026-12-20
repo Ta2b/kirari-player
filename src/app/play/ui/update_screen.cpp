@@ -53,9 +53,10 @@ struct Dialog {
   bool bar = false;
   std::optional<float> fraction;  // with bar; nothing: a bar that moves, without a percentage
   std::vector<std::string> buttons;
-  std::string link;              // under the lines, a text link ("What's new"); empty: none
-  std::optional<int> enter = 0;  // the button Enter presses; nothing: none (a screen with only Cancel)
-  std::optional<int> escape;     // the button Escape presses; nothing: the last one
+  std::string link;                // under the lines, a text link ("What's new"); empty: none
+  std::optional<int> primary = 0;  // the button in the accent colour; nothing: none (Cancel, Skip)
+  std::optional<int> enter = 0;    // the button Enter presses; nothing: none (a screen with only Cancel)
+  std::optional<int> escape;       // the button Escape presses; nothing: the last one
 };
 
 // What a frame gives back besides a button's index.
@@ -116,8 +117,9 @@ int draw_dialog(const Dialog& d, float scale) {
         ImGui::SameLine();
         if (ImGui::GetCursorPosX() + wide > right) ImGui::NewLine();
       }
-      const bool clicked =
-          i == 0 ? main_button(d.buttons[i], tall) : ImGui::Button(d.buttons[i].c_str(), {0.0F, tall});
+      const bool clicked = d.primary == static_cast<int>(i)
+                               ? main_button(d.buttons[i], tall)
+                               : ImGui::Button(d.buttons[i].c_str(), {0.0F, tall});
       if (clicked) pressed = static_cast<int>(i);
     }
   }
@@ -238,7 +240,9 @@ std::optional<LaunchUpdate> check_if_due(OfferWindow& window, const std::filesys
     return Dialog{.heading = i18n::tr("Checking for updates"),
                   .lines = {i18n::tr("Kirari is checking for a new version.")},
                   .bar = true,
-                  .buttons = {i18n::tr("Skip")}};
+                  .buttons = {i18n::tr("Skip")},
+                  .primary = std::nullopt,
+                  .enter = std::nullopt};
   };
   const Outcome checked = run_work(
       window, [state_file](const std::stop_token& stop) { return check_updates_now(state_file, stop); },
@@ -259,9 +263,6 @@ enum class Answer : std::uint8_t { Install, Skip, Later, Closed };
 Answer offer(OfferWindow& window, const UpdateState& state) {
   Dialog d{.heading = i18n::tr_format("Kirari {} is available", state.latest_version),
            .lines = {i18n::tr_format("Installed version: {}", installed_version())}};
-  if (state.refused_version == state.latest_version)
-    d.lines.emplace_back(
-        i18n::tr("This version did not start on this computer last time: the previous version came back."));
   d.lines.emplace_back(
       i18n::tr("Kirari downloads it, checks its signature, then restarts on it. If it does "
                "not start properly, the previous version comes back."));
@@ -308,6 +309,7 @@ Dialog installing(const std::string& version) {
   Dialog d{.heading = i18n::tr_format("Installing Kirari {}", version),
            .bar = true,
            .buttons = {i18n::tr("Cancel")},
+           .primary = std::nullopt,
            .enter = std::nullopt};
   const std::optional<DownloadProgress> progress = download_progress();
   if (progress && progress->total > 0) {
@@ -341,26 +343,31 @@ LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, const InstallPl
   }
   if (!got.result || !installs_at_close(load_update_state(state_file), place)) {
     const std::string why = got.result ? *got.result : visible_error(got.result.error());
-    log_channel("app")->warn("update {} not ready: {}", version, why);  // i18n-ok: log
-    return failed(window, version, why, load_update_state(state_file).notes_url);
+    // The version tried, newer than the one offered if the manifest moved on in between.
+    const UpdateState after = load_update_state(state_file);
+    const std::string& tried = after.latest_version.empty() ? version : after.latest_version;
+    log_channel("app")->warn("update {} not ready: {}", tried, why);  // i18n-ok: log
+    return failed(window, tried, why, after.notes_url);
   }
-  std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = true; });
-  if (!ask_relaunch(s.paths, s.file, std::nullopt, false, RelaunchReason::Settings)) {
-    std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });
-    return LaunchUpdate::Go;
-  }
-  // The version downloaded, newer than the one offered if one came out in between.
   const std::string ready = load_update_state(state_file).latest_version;
-  log_channel("app")->info("update {}: ready, the player restarts to install it", ready);  // i18n-ok: log
-  // Said for a moment before the window closes.
+  // Said for a moment before the restart; closing the window then stops there, nothing installed.
   const Dialog restarting{.heading = i18n::tr_format("Kirari {} is ready", ready),
                           .lines = {i18n::tr("Kirari will restart to install it.")},
                           .bar = true,
                           .fraction = 1.0F,
                           .enter = std::nullopt};
   const std::int64_t until = host_now_us() + 1'500'000;
-  while (host_now_us() < until)
-    if (window.frame(restarting) < kNothing) break;
+  while (host_now_us() < until) {
+    const int pressed = window.frame(restarting);
+    if (pressed == kClosed) return LaunchUpdate::Closed;
+    if (pressed == kBroken) break;
+  }
+  std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = true; });
+  if (!ask_relaunch(s.paths, s.file, std::nullopt, false, RelaunchReason::Settings)) {
+    std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });
+    return LaunchUpdate::Go;
+  }
+  log_channel("app")->info("update {}: ready, the player restarts to install it", ready);  // i18n-ok: log
   return LaunchUpdate::Restart;
 }
 
@@ -374,11 +381,11 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
     std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });
   const auto saved = peek_settings(s.settings_path);
   if (!saved || saved->update_mode == UpdateMode::Never) return LaunchUpdate::Go;
+  // A restart of the player (a setting, a lost GPU, the installation just made or undone) shows nothing in
+  // the middle of a session: playback's notice and General > Application still tell.
+  if (s.relaunched) return LaunchUpdate::Go;
   OfferWindow window(s, news.screen_shown);
-  // A restart of the player (a setting, a lost GPU, the installation just made) does not ask again: what
-  // update.toml already knows is still offered.
-  if (!s.relaunched)
-    if (const auto stop = check_if_due(window, state_file, *saved)) return *stop;
+  if (const auto stop = check_if_due(window, state_file, *saved)) return *stop;
   const UpdateState state = load_update_state(state_file);
   const InstallPlace place = find_install_place(s.paths.executable);
   // Everything else (a copy installed by the system, a version in trial, skipped or put off) waits for

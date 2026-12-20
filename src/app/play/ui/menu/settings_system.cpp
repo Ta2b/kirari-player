@@ -21,6 +21,7 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/paths.h"
 #include "app/play/system/update_install.h"
+#include "app/play/system/update_thread.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -306,6 +307,31 @@ void take_finished(UpdateNote& result) {
   result.state.reset();  // the task has just rewritten update.toml
 }
 
+// "Skip this version" for a copy without a launch screen, and the release's page.
+void release_buttons(const UpdateState& state, const std::filesystem::path& state_file, bool self_updating,
+                     UpdateNote& result) {
+  // A copy the player does not update (system package) has no launch screen to skip a version: the notice
+  // on the video stops here until a newer one.
+  if (!self_updating && !state.latest_version.empty() && state.latest_version != state.skipped_version) {
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("Skip this version"))) {
+      const std::string skipped = state.latest_version;
+      std::ignore =
+          change_update_state(state_file, [&skipped](UpdateState& s) { s.skipped_version = skipped; });
+      result.read_at = {};  // read again at the next frame (state stays valid for this one)
+    }
+  }
+  // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
+  // user takes the archive or the installer there.
+  if (!state.latest_version.empty()) {
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("Download page"))) {
+      const std::string url = download_page_url(state.notes_url, release_repo());
+      SDL_OpenURL(url.c_str());
+    }
+  }
+}
+
 }  // namespace
 
 void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& result) {
@@ -344,9 +370,12 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
           "settings",
           [state_file, playing, target = *result.install,
            stop = result.stop] -> std::expected<std::string, Refusal> {
-            return download_update(state_file, target,
-                                   {.playing = [playing] { return playing; }, .manual = true},
-                                   stop->get_token());
+            auto done = download_update(state_file, target,
+                                        {.playing = [playing] { return playing; }, .manual = true},
+                                        stop->get_token());
+            // Said on the video too: the user may have closed the menu meanwhile.
+            if (done && installs_at_close(load_update_state(state_file), target)) announce_ready_here();
+            return done;
           });
       result.text.clear();
       result.refused = false;
@@ -357,23 +386,15 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Restart to install"))) restart_to_install(state_file, result);
   }
-  // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
-  // user takes the archive or the installer there.
-  if (!state.latest_version.empty()) {
-    ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Download page"))) {
-      const std::string url = download_page_url(state.notes_url, release_repo());
-      SDL_OpenURL(url.c_str());
-    }
-  }
+  release_buttons(state, state_file, self_updating, result);
   if (busy) {
     note(i18n::tr("Working…"));
   } else if (result.refused) {
     ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
     panel::wrapped(result.text.c_str());
     ImGui::PopStyleColor();
-  } else if (!result.text.empty()) {
-    note(result.text);
+  } else if (!result.text.empty() && !ready_here) {
+    note(result.text);  // ready, the note above already says it
   }
   if (!state.last_error.empty() && result.text.empty())
     note(i18n::tr_format("The last update attempt failed: {}", i18n::tr_view(state.last_error)));

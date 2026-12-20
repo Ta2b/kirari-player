@@ -586,6 +586,11 @@ struct LoopRunner {
     if (const auto notice = session.take_notice())
       p.ui.controls().warn(i18n::ui_tr_format("Playback goes on after an error: {}", visible_error(*notice)),
                            host_now_us());
+    if (p.update_news && take_ready_announce()) {
+      p.update_news->ready_here.store(true);
+      p.update_news->shown.store(true);
+      p.ui.controls().warn(update_notice(load_update_state(p.update_news->file), true), host_now_us());
+    }
     if (p.update_news && p.update_news->take_unseen())
       p.ui.controls().warn(
           update_notice(load_update_state(p.update_news->file), p.update_news->ready_here.load()),

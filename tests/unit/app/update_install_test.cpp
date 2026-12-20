@@ -514,6 +514,10 @@ TEST_CASE("updates: the launch screen decides in order: mode, copy, trial, skipp
   later.latest_version = "99.0.1";
   CHECK_FALSE(reminded_later(later, now));
   CHECK(launch_step(later, UpdateMode::Ask, place, now) == LaunchStep::Offer);
+  // A version that did not start here: no offer, nor a new attempt by itself.
+  const UpdateState refused{.latest_version = "99.0.0", .refused_version = "99.0.0"};
+  CHECK(launch_step(refused, UpdateMode::Ask, place, now) == LaunchStep::Nothing);
+  CHECK(launch_step(refused, UpdateMode::Auto, place, now) == LaunchStep::Nothing);
   // A copy in trial takes nothing, whatever the mode.
   REQUIRE(write_copy_record(place, {.version = "98.0.0"}));
   CHECK(launch_step(found, UpdateMode::Ask, place, now) == LaunchStep::Nothing);

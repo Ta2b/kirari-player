@@ -7,8 +7,8 @@
 //   Installing shows the download and the preparation with a bar (Cancel), then says that the player
 //   restarts: the closing swaps the files (update_install.h: signature, size and SHA-256 checked, self-test,
 //   rollback) and the new version starts, on the same video, in trial (update_trial.h). A copy the player
-//   cannot replace (system package) gets no screen, only playback's notice. Nothing in "Never". A restart of
-//   the player does not check again (launch_step decides from what update.toml knows).
+//   cannot replace (system package) gets no screen, only playback's notice. Nothing in "Never", and nothing
+//   on a restart of the player (a setting, a lost GPU, an update installed or undone).
 #pragma once
 
 #include <cstdint>

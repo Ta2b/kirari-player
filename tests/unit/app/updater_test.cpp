@@ -164,6 +164,20 @@ TEST_CASE("updates: a version skipped or already offered at launch is not announ
   CHECK_FALSE(news.worth_telling(available, UpdateMode::Ask));
 }
 
+TEST_CASE("updates: a download finished from the page is announced once, as ready", "[updater]") {
+  std::ignore = take_ready_announce();
+  CHECK_FALSE(take_ready_announce());
+  announce_ready_here();
+  CHECK(take_ready_announce());
+  CHECK_FALSE(take_ready_announce());
+  // Downloaded only (prepared by the closing): ready all the same.
+  const UpdateState fetched{.latest_version = "99.0.0", .fetched_version = "99.0.0"};
+  UpdateNews news;
+  news.ready_here.store(true);
+  CHECK(news.worth_telling(fetched, UpdateMode::Ask));
+  CHECK(update_notice(fetched, true).str().contains("99.0.0 is ready"));
+}
+
 TEST_CASE("updates: the installed version is no longer announced after installation (B26-01)", "[updater]") {
   UpdateState state{.latest_version = "0.9.2", .notes_url = "https://x/y"};
   forget_installed_announce(state, "0.9.2");  // installed: nothing more to announce
