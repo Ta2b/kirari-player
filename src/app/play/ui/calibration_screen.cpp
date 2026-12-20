@@ -124,12 +124,14 @@ class CalibrationScreen {
         hdr_(base_.grade && screen.hdr_output()),
         run_(calibration_plan(screen, paths, data_dir), display_height(screen.window()),
              estimate_tier(gpu_facts(screen)).tier) {
-    view_ = {.stage = entry == CalibrationEntry::Startup ? CalibrationStage::Ask : CalibrationStage::Running,
+    const bool asked = entry != CalibrationEntry::Settings;
+    view_ = {.stage = asked ? CalibrationStage::Ask : CalibrationStage::Running,
              .why = std::move(why),
              .sharper = base_.auto_sharper,
              .smoother = base_.auto_smoother,
              .steadier = base_.temporal_fix != TemporalFix::Off,
-             .at_startup = entry == CalibrationEntry::Startup,
+             .at_startup = asked,
+             .video_waiting = entry == CalibrationEntry::StartupVideo,
              .custom = base_.preset != Preset::Auto};
     if (view_.stage == CalibrationStage::Running) start(base_);
   }
@@ -298,7 +300,8 @@ bool offer_calibration_at_startup(PlaceboScreen& screen, PlayerUi& ui, const Pla
                                                  "driver changed", "other choices"};
   log_channel("app")->info("calibration offered at startup ({})", kWhy[static_cast<std::size_t>(state)]);
   const CalibrationOutcome after =
-      calibrate_on_screen(screen, ui, paths, data_dir, chosen, CalibrationEntry::Startup,
+      calibrate_on_screen(screen, ui, paths, data_dir, chosen,
+                          facts.video_waiting ? CalibrationEntry::StartupVideo : CalibrationEntry::Startup,
                           profile_reason(state, measured, host, wanted));
   if (after.settings != chosen) {
     chosen = after.settings;

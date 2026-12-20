@@ -257,3 +257,17 @@ TEST_CASE("the reason of another engine names the engine of the measure", "[wiza
   CHECK(profile_reason(ProfileState::OtherEngine, vulkan, on_cuda, {}).find("CUDA au lieu de Vulkan") !=
         std::string::npos);
 }
+
+TEST_CASE("\"Later\" says what it leaves: the video waiting, the next launch", "[wizard][calibration]") {
+  kirari::app::play::FrenchUi french;
+  CalibrationView view{.at_startup = true};
+  CHECK(std::string(later_words(view)) ==
+        "Plus tard : Kirari garde ses réglages actuels et redemande au prochain lancement.");
+  view.video_waiting = true;
+  CHECK(std::string(later_words(view)).starts_with("Plus tard : la vidéo démarre"));
+  view.never_again = true;
+  CHECK(std::string(later_words(view)).ends_with("ne demande plus au démarrage."));
+  // From the settings, nothing is asked at startup: only the settings kept are said.
+  CHECK(std::string(later_words(CalibrationView{.at_startup = false})) ==
+        "Plus tard : Kirari garde ses réglages actuels.");
+}

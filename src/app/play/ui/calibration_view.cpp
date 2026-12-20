@@ -125,6 +125,21 @@ std::string profile_line(const MachineCalibration& calibration) {
                          display_words(calibration.display_height, calibration.display_hz), chain);
 }
 
+const char* later_words(const CalibrationView& view) {
+  if (!view.at_startup) return i18n::tr("Later: Kirari keeps its current settings.");
+  if (view.video_waiting)
+    return view.never_again
+               ? i18n::tr(
+                     "Later: the video starts with the current settings, and Kirari no longer asks at "
+                     "startup.")
+               : i18n::tr(
+                     "Later: the video starts with the current settings, and Kirari asks again at the "
+                     "next launch.");
+  return view.never_again
+             ? i18n::tr("Later: Kirari keeps its current settings and no longer asks at startup.")
+             : i18n::tr("Later: Kirari keeps its current settings and asks again at the next launch.");
+}
+
 // --- Drawing ---
 
 namespace {
@@ -154,6 +169,10 @@ void trial_line(const CandidateTrial& trial) {
   ImGui::TextUnformatted(reached.c_str());
 }
 
+bool escape_pressed() {
+  return ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+}
+
 void draw_ask(CalibrationView& view, float tall) {
   if (!view.why.empty()) {
     ImGui::TextWrapped("%s", view.why.c_str());
@@ -163,6 +182,7 @@ void draw_ask(CalibrationView& view, float tall) {
       "Kirari plays a short test clip with several settings and keeps the finest this PC holds "
       "without stutter. Usually one to two minutes, up to about six on a PC that is hard to measure. "
       "Your videos are not touched, and you can stop at any time."));
+  note(i18n::tr("For an exact measure, close games and other heavy applications first."));
   ImGui::Spacing();
   ImGui::TextUnformatted(i18n::tr("What Kirari measures:"));
   ImGui::Checkbox(i18n::tr("Sharper picture"), &view.sharper);
@@ -171,18 +191,14 @@ void draw_ask(CalibrationView& view, float tall) {
   ImGui::Spacing();
   const bool nothing = !view.sharper && !view.smoother;
   if (nothing) note(i18n::tr("Tick a sharper picture or smoother motion: nothing else is measured."));
-  if (!view.at_startup)
-    note(i18n::tr("Later: Kirari keeps its current settings."));
-  else if (view.never_again)
-    note(i18n::tr("Later: Kirari keeps its current settings and no longer asks at startup."));
-  else
-    note(i18n::tr("Later: Kirari keeps its current settings and asks again at the next launch."));
+  note(later_words(view));
   ImGui::Spacing();
   ImGui::BeginDisabled(nothing);
   if (primary(i18n::tr("Calibrate now"), tall)) view.start = true;
   ImGui::EndDisabled();
   ImGui::SameLine();
-  if (ImGui::Button(i18n::tr("Later"), {0.0F, tall})) view.later = true;
+  // Escape answers like any dialog's Cancel: the choice that changes nothing.
+  if (ImGui::Button(i18n::tr("Later"), {0.0F, tall}) || escape_pressed()) view.later = true;
   if (view.at_startup) {
     ImGui::Spacing();
     ImGui::Checkbox(i18n::tr("Don't offer again at startup"), &view.never_again);
@@ -218,11 +234,13 @@ void draw_done(CalibrationView& view, float tall) {
         i18n::tr("Everything stays editable in the settings: Video > General > Calibration brings this "
                  "profile back."));
   ImGui::Spacing();
+  // Escape leaves by the choice that keeps the user's own settings; the running measure has no such key, so
+  // that an Escape meant for full screen does not throw minutes of measure away.
   if (view.custom) {
     if (primary(i18n::tr("Apply the calibrated profile"), tall)) view.close = true;
     ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Keep my settings"), {0.0F, tall})) view.keep_mine = true;
-  } else if (primary(i18n::tr("Continue"), tall)) {
+    if (ImGui::Button(i18n::tr("Keep my settings"), {0.0F, tall}) || escape_pressed()) view.keep_mine = true;
+  } else if (primary(i18n::tr("Continue"), tall) || escape_pressed()) {
     view.close = true;
   }
   if (view.offer_without_steady) {
@@ -269,7 +287,9 @@ void draw_calibration(CalibrationView& view, float scale) {
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
   const char* title = view.stage == CalibrationStage::Ask ? i18n::tr("Calibrate Kirari for this PC?")
-                                                          : i18n::tr("Calibrating Kirari for this PC");
+                      : view.stage == CalibrationStage::Running
+                          ? i18n::tr("Calibrating Kirari for this PC")
+                          : i18n::tr("Calibration of Kirari for this PC");
   // One window whatever the stage: the title changes, not the window (###).
   if (ImGui::Begin(std::format("{}###calibration", title).c_str(), nullptr, kFlags)) {
     const float tall = ImGui::GetFrameHeight() * 1.4F;

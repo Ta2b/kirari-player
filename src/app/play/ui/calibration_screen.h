@@ -26,8 +26,9 @@ BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
 
 // How the screen opens.
 enum class CalibrationEntry : unsigned char {
-  Startup,   // the startup question first, with why and "Don't offer again"
-  Settings,  // "Calibrate now" in the settings: the measure starts at once
+  Startup,       // the startup question first, with why and "Don't offer again"
+  StartupVideo,  // the same, a video given at launch waiting: "Later" plays it
+  Settings,      // "Calibrate now" in the settings: the measure starts at once
 };
 
 // What the screen leaves: the settings as they should be written (the choices edited on the question, the

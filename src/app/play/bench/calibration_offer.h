@@ -44,11 +44,12 @@ ProfileState profile_state(const std::optional<MachineCalibration>& measured, co
 
 // What the startup question depends on besides the profile.
 struct StartupFacts {
-  bool auto_preset = false;  // Custom and the fixed presets are the user's own: nothing is offered
-  bool offer = true;         // play.toml: offer_calibration
-  bool on_battery = false;   // a throttled card would bound Auto too low: asked at a launch on mains power
-  bool driven = false;       // trials, snapshots, benchmarks, a separate data folder
-  bool wizard_ran = false;   // the first-launch assistant has just offered it
+  bool auto_preset = false;    // Custom and the fixed presets are the user's own: nothing is offered
+  bool offer = true;           // play.toml: offer_calibration
+  bool on_battery = false;     // a throttled card would bound Auto too low: asked at a launch on mains power
+  bool driven = false;         // trials, snapshots, benchmarks, a separate data folder
+  bool wizard_ran = false;     // the first-launch assistant has just offered it
+  bool video_waiting = false;  // a video given at launch opens after the question: "Later" says it
 };
 
 // Is the calibration offered at this startup? Never with neither stage wanted: nothing to measure.

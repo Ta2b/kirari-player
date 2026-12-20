@@ -27,8 +27,9 @@ struct CalibrationView {
   bool sharper = true;  // the choices measured, editable here
   bool smoother = true;
   bool steadier = true;
-  bool at_startup = false;   // asked at startup: the "Don't offer again" box is shown
-  bool never_again = false;  // that box
+  bool at_startup = false;     // asked at startup: the "Don't offer again" box is shown
+  bool never_again = false;    // that box
+  bool video_waiting = false;  // a video given at launch opens once the screen ends
   // The measure.
   CalibrationProgress progress;
   // The result.
@@ -52,6 +53,10 @@ void draw_calibration(CalibrationView& view, float scale);
 
 // The bar, the time spent, the trial in progress, the trials done and an engine being prepared.
 void draw_calibration_progress(const CalibrationProgress& progress);
+
+// What "Later" leaves, said on the question before it is chosen: the settings kept, the video waiting, the
+// question at the next launch or no longer.
+const char* later_words(const CalibrationView& view);
 
 // A chain in the user's words: "Sharper from 720p, smoother motion".
 std::string chain_words(const ChainCandidate& chain);

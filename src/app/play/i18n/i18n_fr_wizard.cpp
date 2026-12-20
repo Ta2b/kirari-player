@@ -336,6 +336,14 @@ constexpr std::array kWizardTexts{
           "que ce PC tient sans saccade. Souvent une à deux minutes, jusqu'à six environ sur un PC difficile "
           "à mesurer. La fenêtre peut clignoter et vous pouvez arrêter à tout moment."},
     Entry{"Measure again", "Mesurer de nouveau"},
+    Entry{"Later: the video starts with the current settings, and Kirari no longer asks at startup.",
+          "Plus tard : la vidéo démarre avec les réglages actuels, et Kirari ne demande plus au démarrage."},
+    Entry{
+        "Later: the video starts with the current settings, and Kirari asks again at the next launch.",
+        "Plus tard : la vidéo démarre avec les réglages actuels, et Kirari redemande au prochain lancement."},
+    Entry{"For an exact measure, close games and other heavy applications first.",
+          "Pour une mesure exacte, fermez d'abord les jeux et les autres applications lourdes."},
+    Entry{"Calibration of Kirari for this PC", "Calibration de Kirari pour ce PC"},
 };
 
 }  // namespace

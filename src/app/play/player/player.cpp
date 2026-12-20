@@ -449,9 +449,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // there, otherwise it would take back the previous settings and rewrite them on top.
     if (auto reread = load_settings(settings_path)) saved = std::move(*reread);
   }
-  if (!calibration_at_startup(
-          **screen, **ui, paths, settings_path, *saved, *engines,
-          {.driven = scripted || relaunch_after_loss.lost_recently, .wizard_ran = wizard_runs}))
+  if (!calibration_at_startup(**screen, **ui, paths, settings_path, *saved, *engines,
+                              {.driven = scripted || relaunch_after_loss.lost_recently,
+                               .wizard_ran = wizard_runs,
+                               .video_waiting = given.has_value()}))
     return {};  // the window closed
   // After the wizard, which chooses the update mode.
   const bool automatic_updates = !options.bench_out && !options.data_dir;
