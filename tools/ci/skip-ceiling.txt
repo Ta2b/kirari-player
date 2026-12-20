@@ -45,5 +45,7 @@ arch-player 23
 # The shipped version (Release, LTO) under lavapipe, in release-linux.yml: like the lavapipe job (the count of
 # 14, forgotten here until the untagged check package, the three cooperative matrices and the paired float16
 # products, then the five above). asan-ubsan, tsan and arch-player too: they run the same whole player under
-# lavapipe.
-linux-release 23
+# lavapipe. The shipped version also builds the CUDA module, whose native SPAN tests (span_native_kernels, 7
+# cases) skip without an NVIDIA card: 30 (v0.13.1-rc.1 release run 50681566505, the same 23 as the lavapipe
+# job plus these 7).
+linux-release 30

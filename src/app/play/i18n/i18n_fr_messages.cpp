@@ -160,6 +160,7 @@ constexpr std::array kMessages{
     Entry{"temporary folder: {}", "dossier temporaire : {}"},
     Entry{"no free name for a temporary folder", "aucun nom libre pour un dossier temporaire"},
     Entry{"the file is larger than expected", "le fichier est plus gros que prévu"},
+    Entry{"address refused", "adresse refusée"},
     Entry{"the update manifest is unreadable or incomplete",
           "le manifeste de mise à jour est illisible ou incomplet : mise à jour ignorée"},
     Entry{"the manifest signature is wrong: update ignored",

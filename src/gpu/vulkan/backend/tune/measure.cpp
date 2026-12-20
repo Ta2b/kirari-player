@@ -1,3 +1,4 @@
+// Median shared by the Vulkan profile and the autotuner; the contract is in measure.h.
 #include "gpu/vulkan/backend/tune/measure.h"
 
 #include <algorithm>

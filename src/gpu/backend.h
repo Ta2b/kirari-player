@@ -115,8 +115,9 @@ namespace kirari::gpu {
 // removed (the separate block-2 flow becomes the only path of native TemporalFix when its glue and head are
 // fused). 78: kTrialInterpolateFirst removed (upscaling keeps its queue ahead of interpolation). 79:
 // kTrialVkTileWeights, kTrialVkWinoCn and kTrialVkStore16 removed (now the Vulkan default). 80:
-// BackendInit::filtered_warp and Engine::next_warm removed (leftovers without callers).
-inline constexpr int kBackendAbi = 80;
+// BackendInit::filtered_warp and Engine::next_warm removed (leftovers without callers). 81:
+// PrecisionNotice::gain_from_table and half_storage.
+inline constexpr int kBackendAbi = 81;
 
 using DeviceUuid = kirari::DeviceUuid;
 
@@ -252,16 +253,23 @@ struct Progress {
   std::stop_token stop;
 };
 
-// A precision loss accepted for speed (Vulkan fallback: float16 sums kept by the autotuner, within the limit
-// of the fidelity gate). The player shows it on screen; the log is not enough. layers = 0: nothing to say.
-// Values that were not measured are said to be so: a loss not judged against the float computation, a gain
-// taken from the autotuner's cache.
+// A precision loss accepted for speed (Vulkan: float16 sums or float16 transforms kept by the autotuner,
+// within the limit of the fidelity gate; a float32 network computed in float16). The player shows it on
+// screen; the log is not enough. layers = 0 and no half_storage: nothing to say. Values that were not
+// measured are said to be so: a loss not judged against the float computation, a gain taken from the
+// autotuner's cache.
 struct PrecisionNotice {
   std::uint32_t layers = 0;
   bool loss_measured = false;
   float loss_db = 0.0F;  // PSNR of the kept choices against the float computation
   bool gain_measured = false;
   float gain_percent = 0.0F;  // speed gained on the measured layers, against float sums
+  // The gain comes from the preset table (tune/presets.h): the ranks recorded on the table's card, not timed
+  // on this one.
+  bool gain_from_table = false;
+  // A float32 network (its file) whose activations and Conv weights are computed in float16 (ArtCNN,
+  // net/build.cpp): neither the loss against float32 nor the gain is measured.
+  bool half_storage = false;
   friend bool operator==(const PrecisionNotice&, const PrecisionNotice&) = default;
 };
 
@@ -336,9 +344,10 @@ class Backend {
                                                std::span<Tensor> outputs) = 0;
   virtual std::expected<Fence, Refusal> signal() = 0;
   virtual std::expected<void, Refusal> wait(const Fence& fence) = 0;  // GPU side
-  // The lane of the next calls of this thread (gpu/lanes.h): load() places an engine's activations there,
-  // enqueue() and the kernels are queued on its queue. Dependencies between lanes are the backend's business;
-  // signal() follows the work of all of them. A single-lane backend ignores it.
+  // The lane of the next calls, a state of the backend used by one thread at a time (gpu/lanes.h): load()
+  // places an engine's activations there, enqueue() and the kernels are queued on its queue. Dependencies
+  // between lanes are the backend's business; signal() follows the work of all of them. A single-lane backend
+  // ignores it.
   virtual void use_lane(Lane /*lane*/) {}
   // Waits on the host for the end of all the work queued on each lane: to call before destroying the engines
   // and the buffers it still reads. A backend whose destructions already wait for their queue ignores it.

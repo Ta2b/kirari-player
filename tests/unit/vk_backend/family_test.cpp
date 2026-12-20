@@ -376,6 +376,11 @@ TEST_CASE("Autotuner: equal timestamps lengthen the pass, reversed ones blame th
   CHECK(check_stamps(std::vector<std::uint64_t>{10, 30, 20}) == StampCheck::Backwards);
   CHECK(check_stamps(std::vector<std::uint64_t>{10, 10, 5}) == StampCheck::Backwards);
   CHECK(check_stamps(std::vector<std::uint64_t>{}) == StampCheck::Ok);
+  // A 36-bit counter that wraps between two stamps is not reversed; a real step back still is.
+  constexpr std::uint64_t top = (std::uint64_t{1} << 36U) - 1;
+  CHECK(check_stamps(std::vector<std::uint64_t>{top - 5, 3, 40}, 36) == StampCheck::Ok);
+  CHECK(check_stamps(std::vector<std::uint64_t>{top - 5, 3, 40}) == StampCheck::Backwards);
+  CHECK(check_stamps(std::vector<std::uint64_t>{40, 30}, 36) == StampCheck::Backwards);
   // The dispatches per pass quadruple up to the ceiling, never beyond.
   CHECK(vk::net::longer_repeats(3) == 12);
   CHECK(vk::net::longer_repeats(12) == 48);

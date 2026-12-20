@@ -1,3 +1,4 @@
+// Copy-free tensors of the Vulkan engine (Concat inputs written in place); the contract is in alias.h.
 #include "gpu/vulkan/backend/net/alias.h"
 
 #include <algorithm>

@@ -31,6 +31,7 @@
 #include "gpu/lanes.h"
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/ring_slot.h"
+#include "gpu/nvidia/kernels/conv/sums.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
 
 namespace kirari::gpu::cuda {
@@ -347,7 +348,8 @@ class CudaBackend final : public Backend, public KernelOps {
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
-  bool warp_pan_once_ = false;  // pan_global once per pair (KIRARI_AB_WARP_PAN_ONCE)
+  bool warp_pan_once_ = false;           // pan_global once per pair (KIRARI_AB_WARP_PAN_ONCE)
+  ConvSums tfix_sums_ = ConvSums::kF16;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
   bool gmfss_feature_reuse_ = false;
   bool gmflow_fast_ = true;           // fast GMFlow unless strict_precision_ (docs/engines.md)
   bool gmfss_direct_splats_ = false;  // RTX 4070 Ti only, like packed_warp_

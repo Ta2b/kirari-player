@@ -14,6 +14,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/kernels/warp/warp.h"
 #include "gpu/nvidia/tensor_access.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "kernels/spec/warp.h"
 
 namespace kirari::gpu::cuda {
@@ -138,8 +139,8 @@ std::expected<bool, Refusal> CudaBackend::alloc_warp_pack() {
 }
 
 bool CudaBackend::can_pack_warp(const WarpBlendParams& p) const {
-  return packed_warp_ && p.cubic && properties_.major == 8 && properties_.minor == 9 &&
-         p.width == kPackedWidth && p.height == kPackedHeight;
+  return packed_warp_ && p.cubic && tuned_card(properties_) && p.width == kPackedWidth &&
+         p.height == kPackedHeight;
 }
 
 std::expected<bool, Refusal> CudaBackend::pack_warp_sources(const Tensor& a, const Tensor& b,

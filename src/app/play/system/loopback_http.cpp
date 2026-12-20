@@ -1,6 +1,7 @@
 // The return from an OAuth authorization page (loopback_http.h).
 #include "app/play/system/loopback_http.h"
 
+#include <algorithm>
 #include <format>
 #include <optional>
 #include <utility>
@@ -25,6 +26,8 @@ constexpr std::chrono::milliseconds kStopCheck{200};  // a requested stop is see
                                                       // time
 constexpr std::chrono::seconds kRequestPatience{5};   // the browser sends its request in one go
 constexpr std::size_t kMaxRequestBytes = 8192;
+constexpr std::string_view kPortTaken = "port already taken";
+constexpr std::string_view kTimedOut = "connection abandoned: timed out";
 
 // --- The platform's socket ---
 
@@ -116,13 +119,17 @@ Socket listen_loopback(std::uint16_t port) {
   return s;
 }
 
-std::string read_request_line(Native client) {
+// A connection that sends nothing (a browser's speculative one) holds the wait kRequestPatience at most, and
+// a requested stop is still seen within kStopCheck.
+std::string read_request_line(Native client, const std::stop_token& stop) {
   std::string request;
   const auto until = Clock::now() + kRequestPatience;
   char buffer[1024];
-  while (request.find("\r\n") == std::string::npos && request.size() < kMaxRequestBytes) {
+  while (request.find("\r\n") == std::string::npos && request.size() < kMaxRequestBytes &&
+         !stop.stop_requested()) {
     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now());
-    if (left.count() <= 0 || !wait_readable(client, left)) break;
+    if (left.count() <= 0) break;
+    if (!wait_readable(client, std::min(left, kStopCheck))) continue;
 #ifdef _WIN32
     const auto got = ::recv(client, buffer, static_cast<int>(sizeof buffer), 0);
 #else
@@ -162,17 +169,26 @@ std::optional<std::string> loopback_query(std::string_view request_line, std::st
   return std::string(mark == std::string_view::npos ? std::string_view() : target.substr(mark + 1));
 }
 
+bool loopback_port_taken(const Refusal& refusal) {
+  return refusal.code == RefusalCode::FileUnwritable && refusal.detail.ends_with(kPortTaken);
+}
+
+bool loopback_timed_out(const Refusal& refusal) {
+  return refusal.code == RefusalCode::TrackUnavailable && refusal.detail.ends_with(kTimedOut);
+}
+
 std::expected<std::string, Refusal> await_loopback_return(std::uint16_t port, std::string_view path,
                                                           std::string_view page_html,
                                                           const std::stop_token& stop,
-                                                          std::chrono::milliseconds patience) {
+                                                          std::chrono::milliseconds patience,
+                                                          const LoopbackAccept& accept) {
   const NetworkUse network;
   if (!network.ready) return refuse(RefusalCode::LibraryUnavailable, "local network unavailable");
   const Socket server = listen_loopback(port);
-  if (!server) return refuse(RefusalCode::FileUnwritable, std::format("port {} already taken", port));
+  if (!server) return refuse(RefusalCode::FileUnwritable, std::format("port {}: {}", port, kPortTaken));
   const auto until = Clock::now() + patience;
   while (!stop.stop_requested()) {
-    if (Clock::now() >= until) return refuse(RefusalCode::Cancelled, "connection abandoned: timed out");
+    if (Clock::now() >= until) return refuse(RefusalCode::TrackUnavailable, std::string(kTimedOut));
     if (!wait_readable(server.get(), kStopCheck)) continue;
 #ifdef SOCK_CLOEXEC
     const Socket client(::accept4(server.get(), nullptr, nullptr, SOCK_CLOEXEC));
@@ -180,9 +196,13 @@ std::expected<std::string, Refusal> await_loopback_return(std::uint16_t port, st
     const Socket client(::accept(server.get(), nullptr, nullptr));
 #endif
     if (!client) continue;
-    const auto query = loopback_query(read_request_line(client.get()), path);
+    const auto query = loopback_query(read_request_line(client.get(), stop), path);
     if (!query) {
       answer(client.get(), "404 Not Found", "");
+      continue;
+    }
+    if (accept && !accept(*query)) {
+      answer(client.get(), "400 Bad Request", "");
       continue;
     }
     answer(client.get(), "200 OK", page_html);

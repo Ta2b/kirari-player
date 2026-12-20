@@ -9,6 +9,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/tensor_access.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 
 namespace kirari::gpu::cuda {
@@ -33,11 +34,7 @@ std::vector<RifeNativeTuned> native_preset(const RifeFusedKey& key) {
       key.width != 1920)
     return {};
 
-  int device = 0;
-  cudaDeviceProp card{};
-  if (cudaGetDevice(&device) != cudaSuccess || cudaGetDeviceProperties(&card, device) != cudaSuccess ||
-      card.major != 8 || card.minor != 9 || card.multiProcessorCount != 60)
-    return {};
+  if (!tuned_device()) return {};
 
   constexpr NativeTile ingress{32, 32, 1};
   constexpr NativeTile wide{32, 32, 2};

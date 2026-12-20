@@ -1,3 +1,4 @@
+// Network weights stored for the kernels; the contract is in weights.h.
 #include "gpu/vulkan/backend/net/weights.h"
 
 #include <array>

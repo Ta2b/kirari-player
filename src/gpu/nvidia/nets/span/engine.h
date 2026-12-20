@@ -60,8 +60,9 @@ class SpanFp8Engine final : public Engine {
                                        std::span<const Tensor> inputs, std::span<const Tensor> outputs);
   // enqueue in two steps: enqueue_body checks the tensors, sets the area and launches the body; enqueue_tail
   // launches to_pixel, which writes outputs[0] and, if ring carries a surface, the ring slot. In between, the
-  // caller can wait for the slot on stream. ring: the tail will write the ring, the requested tiles
-  // (next_span_tiles) are dropped and the frame is computed whole.
+  // caller can wait for the slot on stream. ring: the tail will write the ring; with the surface alone
+  // (outputs empty), the requested tiles (next_span_tiles) are dropped and the frame is computed whole, with
+  // the tensor they are kept and written into both.
   std::expected<void, Refusal> enqueue_body(cudaStream_t stream,
                                             const std::shared_ptr<SharedActivations>& arena,
                                             std::span<const Tensor> inputs, std::span<const Tensor> outputs,
