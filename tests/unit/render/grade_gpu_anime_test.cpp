@@ -276,22 +276,25 @@ TEST_CASE("anime HDR: a saturated colour above the display's peak keeps its hue 
   Gpu gpu;
   require_device(gpu);
   REQUIRE(gpu.grade);
-  // An orange ramp up to 10,000 nits, compressed toward a 1000-nit display (white at 203: k = 1). The gamut
-  // expansion raises the red above the peak at the top: a per-channel clip there made G/R rise (toward
-  // yellow).
-  gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 203.0, .peak = 1000.0});
+  // An orange ramp, toward a 1000-nit display under a KDE SDR brightness of 406 (k = 2), without a stack: the
+  // curve compresses nothing, and the top of the ramp passes the panel's peak once multiplied by k. A
+  // per-channel clip there made G/R rise (toward yellow).
+  constexpr double kK = 2.0;
+  gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 203.0 * kK, .peak = 1000.0});
   const std::vector<Rgb> out = graded_rgb(gpu, ramp(10000.0, 0.45, 0.08), anime_params());
   gpu.grade->set_kwin_match(std::nullopt);
-  // The brightest pixel whose red stays clearly under the peak, and the top of the ramp.
+  // The output's signal is displayed nits / k. The brightest pixel whose red stays clearly under the peak,
+  // and the top of the ramp.
   std::size_t below = 0;
   for (std::size_t x = 0; x < out.size(); ++x)
-    if (out[x][0] < 0.8 * kPeak) below = x;
+    if (out[x][0] * kK < 0.8 * kPeak) below = x;
   const Rgb& top = out.back();
   REQUIRE(out[below][0] > 1.0);
-  INFO("below the peak: R " << out[below][0] << " G " << out[below][1] << "; top: R " << top[0] << " G "
-                            << top[1]);
-  CHECK(std::max({top[0], top[1], top[2]}) <= kPeak * 1.01);
-  CHECK(top[1] / top[0] <= out[below][1] / out[below][0] + 0.05);
+  INFO("below the peak: R " << out[below][0] * kK << " G " << out[below][1] * kK << "; top: R " << top[0] * kK
+                            << " G " << top[1] * kK << " (displayed nits)");
+  REQUIRE(top[0] * kK >= 0.99 * kPeak);  // the top does reach the peak: the case is exercised
+  CHECK(std::max({top[0], top[1], top[2]}) * kK <= kPeak * 1.01);
+  CHECK(top[1] / top[0] <= out[below][1] / out[below][0] + 0.03);
 }
 
 // D23-02, awaiting the maintainer's decision on the grade's default levels: kept as a known gap
