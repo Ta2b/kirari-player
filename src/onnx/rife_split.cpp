@@ -450,7 +450,7 @@ bool is_rife_fused_manifest(const std::filesystem::path& path) {
 }
 
 std::string rife_fused_family(const std::filesystem::path& rife_onnx) {
-  return std::format("{}-{}-", core::to_utf8(rife_onnx.stem()), kRifeFusedDerivation);
+  return std::format("{}-{}-", piece_stem(rife_onnx), kRifeFusedDerivation);
 }
 
 std::expected<std::filesystem::path, Refusal> derive_rife_fused(const std::filesystem::path& rife_onnx,
@@ -462,6 +462,8 @@ std::expected<std::filesystem::path, Refusal> derive_rife_fused(const std::files
       std::format("{}{}x{}-{}", rife_fused_family(rife_onnx), height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}-{}{}", stem, output_name(output), kRifeFusedExtension));
+  const auto lock = derivation_lock(dir);
+  if (!lock) return std::unexpected(lock.error());
   // Already derived: the manifest is written last, its presence says the pieces are there.
   if (const auto text = read_manifest(manifest_path)) {
     if (const auto parsed = parse_manifest(*text); parsed && parsed->height == height &&

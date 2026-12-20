@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "lower/onnx_model.h"
+#include "onnx/conv_weights.h"
 #include "onnx/gmflow_onnx_view.h"
 #include "onnx/onnx_conv_node.h"
 
@@ -53,10 +54,7 @@ std::expected<Read, Refusal> read_conv(const OnnxView& view, std::string_view na
   const std::vector<float>& from = weight->floats;
   if (from.size() != cin * cout * 9 || bias->floats.size() != cout)
     return missing(std::format("{}: size of the weights or of the bias", name));
-  conv.weights.resize(from.size());
-  for (std::size_t o = 0; o < cout; ++o)
-    for (std::size_t c = 0; c < cin; ++c)
-      for (std::size_t t = 0; t < 9; ++t) conv.weights[(o * 9 + t) * cin + c] = from[(o * cin + c) * 9 + t];
+  conv.weights = conv_weights_tap_major(from, conv.cout, conv.cin, 9);
   conv.bias = bias->floats;
   return read;
 }

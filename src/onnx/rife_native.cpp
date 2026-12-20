@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "lower/onnx_model.h"
+#include "onnx/conv_weights.h"
 
 namespace kirari::onnx {
 namespace {
@@ -86,27 +87,14 @@ int conv_stride(const ir::Node& node, bool transposed, int kernel, std::int64_t 
   return stride == 1 || stride == 2 ? stride : 0;
 }
 
-// The ONNX weights ([cout][cin][k][k], or [cin][cout][k][k] for the transposed one) stored [cout][k²][cin].
-std::vector<float> reorder(const std::vector<float>& from, const RifeNativeLayer& layer) {
-  const auto taps = static_cast<std::size_t>(layer.kernel) * static_cast<std::size_t>(layer.kernel);
-  const auto cin = static_cast<std::size_t>(layer.cin);
-  const auto cout = static_cast<std::size_t>(layer.cout);
-  std::vector<float> out(from.size());
-  for (std::size_t o = 0; o < cout; ++o)
-    for (std::size_t c = 0; c < cin; ++c)
-      for (std::size_t t = 0; t < taps; ++t) {
-        const std::size_t at = layer.transposed ? (c * cout + o) * taps + t : (o * cin + c) * taps + t;
-        out[(o * taps + t) * cin + c] = from[at];
-      }
-  return out;
-}
-
 // A 1 × 1 Conv (stored as 3 × 3, its only tap at the center) or a per-channel one (stored as a diagonal 3 ×
 // 3), as a layer of [cout][9][cin]; otherwise the weights as they are.
 std::vector<float> expand(const ir::Tensor& weight, const RifeNativeLayer& layer, bool depthwise) {
   const auto cin = static_cast<std::size_t>(layer.cin);
   const auto cout = static_cast<std::size_t>(layer.cout);
-  if (!depthwise && weight.dims[2] == layer.kernel) return reorder(weight.floats, layer);
+  if (!depthwise && weight.dims[2] == layer.kernel)
+    return conv_weights_tap_major(weight.floats, layer.cout, layer.cin, layer.kernel * layer.kernel,
+                                  layer.transposed);
   std::vector<float> out(cout * 9 * cin, 0.0F);
   for (std::size_t o = 0; o < cout; ++o) {
     if (depthwise) {

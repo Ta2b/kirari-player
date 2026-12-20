@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../support/onnx_blend.h"
 #include "app/play/player/options.h"
 #include "app/play/system/updater.h"
 #include "core/update_manifest.h"
@@ -18,7 +19,6 @@
 #include "fuzz_targets.h"
 #include "lower/import.h"
 #include "onnx/drba_split.h"
-#include "onnx/onnx_blend.h"
 #include "onnx/onnx_dims.h"
 #include "onnx/onnx_outputs.h"
 #include "onnx/onnx_scan.h"
@@ -68,7 +68,7 @@ int kirari::fuzz::prepare_onnx(const std::uint8_t* data, std::size_t size) {
   const std::vector<std::byte> raw(reinterpret_cast<const std::byte*>(data),
                                    reinterpret_cast<const std::byte*>(data) + size);
   read_with_prepare(raw);
-  std::vector<std::byte> model = kirari::onnx::blend_model("kirari-fuzz", "1");
+  std::vector<std::byte> model = kirari::onnx::testing::blend_model("kirari-fuzz", "1");
   if (size >= 2 && !model.empty()) {
     const std::size_t at = ((std::size_t{data[0]} << 8U) | data[1]) % model.size();
     for (std::size_t i = 2; i < size && i < 66; ++i)
