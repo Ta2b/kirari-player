@@ -127,18 +127,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          # A written waiver (tools/release/hardware-waivers.txt) replaces the reports, if the kernels have
-          # not moved since its reference prerelease; it is refused otherwise.
+          # A written waiver (tools/release/hardware-waivers.txt) replaces the reports, if nothing judged has
+          # moved since its reference prerelease; it is refused otherwise. The reference must then carry its own
+          # reports, for its own commit: the waiver rests on a run, not on a sentence.
           waived=0
           tools/release/hardware-waiver.sh "$TAG" || waived=$?
-          [ "$waived" -eq 0 ] && exit 0
-          [ "$waived" -eq 3 ] || exit 1
+          [ "$waived" -eq 0 ] || [ "$waived" -eq 3 ] || exit 1
+          release="$TAG"
+          sha="$GITHUB_SHA"
+          if [ "$waived" -eq 0 ]; then
+            release="$(awk -v tag="$TAG" '$1 == tag { print $2; exit }' tools/release/hardware-waivers.txt)"
+            sha="$(git rev-parse "refs/tags/$release^{commit}")"
+          fi
           dir="$(mktemp -d)"
           # The releases repository has a single source, which attach-assets.sh reads too.
           repo="$(sed -n 's/^KIRARI_RELEASE_REPO=//p' tools/release/versions.env | tr -d '\r')"
           for platform in linux windows; do
-            gh release download "$TAG" -R "$repo" -p "hardware-report-$platform.json" -D "$dir" \
-              || { echo "::error::hardware-report-$platform.json is missing from release $TAG: run the hardware tests on the $platform machine and attach it (tools/release/hardware_report.py)"; exit 1; }
-            python3 -I tools/release/hardware_report.py check --sha "$GITHUB_SHA" --platform "$platform" \
-              "$dir/hardware-report-$platform.json" || { echo "::error::$platform hardware test report refused"; exit 1; }
+            gh release download "$release" -R "$repo" -p "hardware-report-$platform.json" -D "$dir" \
+              || { echo "::error::hardware-report-$platform.json is missing from release $release: run the hardware tests on the $platform machine and attach it (tools/release/hardware_report.py)"; exit 1; }
+            python3 -I tools/release/hardware_report.py check --sha "$sha" --platform "$platform" \
+              "$dir/hardware-report-$platform.json" || { echo "::error::$platform hardware test report of $release refused"; exit 1; }
           done

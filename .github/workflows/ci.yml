@@ -268,9 +268,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KIRARI_DEPS_PREFIX }}
-          # TSan: its own prefix, where libass is instrumented; the other jobs keep theirs.
-          key: deps-player-gcc-13-${{ startsWith(matrix.name, 'tsan') && 'tsan-' || '' }}${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
-          restore-keys: deps-player-gcc-13-${{ startsWith(matrix.name, 'tsan') && 'tsan-' || '' }}
+          # TSan and asan-fuzz: their own prefix, where libass is instrumented; the other jobs keep theirs.
+          key: deps-player-gcc-13-${{ startsWith(matrix.name, 'tsan') && 'tsan-' || matrix.name == 'asan-fuzz' && 'asan-' || '' }}${{ hashFiles('tools/deps/linux-from-source.sh', 'ports/libplacebo/*.patch', 'ports/libass/*.patch') }}
+          restore-keys: deps-player-gcc-13-${{ startsWith(matrix.name, 'tsan') && 'tsan-' || matrix.name == 'asan-fuzz' && 'asan-' || '' }}
       # The compilation cache: restored everywhere, saved on main only (below). Branch runs filled the
       # repository's 10 GB quota and evicted everything from it (0 hits out of 916 objects).
       - id: ccache
@@ -280,10 +280,12 @@ jobs:
           key: ccache-player-${{ matrix.name }}-${{ github.sha }}
           restore-keys: ccache-player-${{ matrix.name }}-
       # libass, which renders ASS scripts coming from outside on four threads, is only seen by TSan when built
-      # with it: without that, the "tsan" job saw no race in its multithreaded code.
+      # with it: without that, the "tsan" job saw no race in its multithreaded code. Likewise ASan for the
+      # replay of the ass_render fuzz target (tests/fuzz/fuzz_ass_render.cpp): without it, no write outside a
+      # buffer inside libass is seen.
       - run: tools/deps/linux-from-source.sh "$KIRARI_DEPS_PREFIX" "$RUNNER_TEMP/deps-src"
         env:
-          KIRARI_LIBASS_CFLAGS: ${{ startsWith(matrix.name, 'tsan') && '-fsanitize=thread -g -O1' || '-O2 -g' }}
+          KIRARI_LIBASS_CFLAGS: ${{ startsWith(matrix.name, 'tsan') && '-fsanitize=thread -g -O1' || matrix.name == 'asan-fuzz' && '-fsanitize=address -fno-omit-frame-pointer -g -O1' || '-O2 -g' }}
       # The shipped models, complete scope only (322 MB, never versioned, the RIFE archive kept in cache):
       # before configuration, which sets the test folders (KIRARI_TFIX_MODEL_DIR follows the layout found),
       # and before ctest, which then plays the cases on the real models (catalogue splits, GMFlow, GMFSS).
@@ -339,7 +341,8 @@ jobs:
           ran="$(grep -c '<testcase' "$fused" || true)"
           skipped="$(grep -c '<skipped' "$fused" || true)"
           echo "fused engines: $ran cases, $skipped skipped"
-          [ "$ran" -ge 3 ] && [ "$skipped" -eq 0 ] || { echo "::error::fused engines skipped or missing ($skipped skipped out of $ran)"; exit 1; }
+          # 8 cases: RIFE 4, DistilDRBA 2, TemporalFix 2 (tests/unit/vk_backend).
+          [ "$ran" -ge 8 ] && [ "$skipped" -eq 0 ] || { echo "::error::fused engines skipped or missing ($skipped skipped out of $ran)"; exit 1; }
       # Outside main, only the files that differ from main and those that include a changed header; on main,
       # all of src/. In three jobs (tidy_shard): a single one took 20 min on main.
       - name: clang-tidy on src/
@@ -572,8 +575,10 @@ jobs:
         run: |
           # Reuse the shipped backend's objects and also build the module's tests.
           $targets = @('src/gpu/nvidia/all', 'src/gpu/span_fp8/all')
+          # A renamed folder fails here instead of leaving the job green with no CUDA test built under MSVC.
           foreach ($dir in 'backend_cuda', 'backend_span_fp16_kernels', 'gpu_span_fp8') {
-            if (Test-Path "build/windows-rtx/tests/unit/$dir") { $targets += "tests/unit/$dir/all" }
+            if (-not (Test-Path "build/windows-rtx/tests/unit/$dir")) { throw "tests/unit/$dir is not configured" }
+            $targets += "tests/unit/$dir/all"
           }
           # all MSVC and nvcc errors in one pass
           cmake --build --preset windows-rtx --target @targets -- -k 0
@@ -658,12 +663,9 @@ jobs:
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.ccache.outputs.cache-primary-key }}
-      - run: tools/ci/check-hardware-tests.sh build/linux-prefix-cuda
       # Per-node parity runs on a CUDA machine (ctest -L parity); without a card, the check is that it is
-      # registered and that its cases exist.
-      - run: |
-          test "$(ctest --test-dir build/linux-prefix-cuda -N -L parity | sed -n 's/^Total Tests: *//p')" -ge 1
-          build/linux-prefix-cuda/tests/unit/backend_cuda/kirari_backend_cuda_tests "[parity]" --list-tests
+      # registered and that its cases have not gone down (the script counts them, a floor per executable).
+      - run: tools/ci/check-hardware-tests.sh --cases build/linux-prefix-cuda
       # The pieces of the module that need no card (CUDA refusals, activation zone on a simulated pool, lanes,
       # launch layout): run here, without a driver. A case that touched the card would fail for lack of
       # libcuda.so.1, which would take it out of [no_gpu].

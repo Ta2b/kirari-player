@@ -107,4 +107,48 @@ expect 1 "waiver refused, src/onnx changed" "the hardware tests must be run agai
 expect 1 "waiver refused, the models changed" "the hardware tests must be run again" "$R/hardware-waiver.sh" v1.0.0 waiver
 (cd waiver && git rm -q tools/release/fetch-models.sh && echo b > src/core/a.h && git commit -qam core)
 expect 1 "waiver refused, src/core changed" "the hardware tests must be run again" "$R/hardware-waiver.sh" v1.0.0 waiver
+# The grade, the toolkit version, the dependencies and their patches are judged too.
+(cd waiver && git reset -q --hard v1.0.0-rc.1 && echo e > docs/d.md && git commit -qam docs)
+for changed in src/render/grade.cpp src/app/play/screen/present.cpp tools/release/versions.env \
+  tools/deps/linux-cuda.sh ports/libplacebo/p.patch vcpkg.json data/luts/a.cube; do
+  (cd waiver && mkdir -p "$(dirname "$changed")" && echo x > "$changed" && git add -A && git commit -qm "$changed")
+  expect 1 "waiver refused, $changed changed" "the hardware tests must be run again" "$R/hardware-waiver.sh" v1.0.0 waiver
+  (cd waiver && git reset -q --hard HEAD~1)
+done
+
+# The hardware report: a report whose kernel tests all skipped is refused, whatever the skip ceiling.
+junit() {  # file status-of-the-required-tests [extra testcase lines]
+  {
+    echo '<testsuite>'
+    while IFS= read -r line; do
+      case "$line" in ''|\#*) continue;; esac
+      name="${line#* }"
+      if [ "$2" = skipped ]; then
+        echo "<testcase name=\"$name\" status=\"notrun\"><skipped/></testcase>"
+      else
+        echo "<testcase name=\"$name\" status=\"run\"/>"
+      fi
+    done < "$R/hardware-required.txt"
+    echo '</testsuite>'
+  } > "$1"
+}
+hardware_report() {  # junit parity-file… → hardware report of HEAD, with a recorded card
+  local out="$work/report-$RANDOM.json" parity=()
+  local j=$1; shift
+  for p in "$@"; do parity+=(--parity "$p"); done
+  python3 -I "$R/hardware_report.py" write --platform linux --junit "$j" "${parity[@]}" --out "$out" >/dev/null
+  python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1])); r["gpu"] = "NVIDIA GeForce RTX 4070 Ti, 580"; r["dirty"] = False; json.dump(r, open(sys.argv[1], "w"))' "$out"
+  echo "$out"
+}
+sha="$(git -C "$R" rev-parse HEAD)"
+printf 'span.native\t48.2\n' > "$work/parite.tsv"
+junit "$work/hw-pass.xml" passed
+expect 0 "hardware report, required tests passed" "" \
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/parite.tsv")"
+junit "$work/hw-skip.xml" skipped
+expect 1 "hardware report, every kernel test skipped" "required tests not passed" \
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-skip.xml" "$work/parite.tsv")"
+expect 1 "hardware report without parity margins" "no parity margin attached" \
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml")"
+
 exit "$fail"

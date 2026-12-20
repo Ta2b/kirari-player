@@ -56,6 +56,7 @@ constexpr std::array kTargets{
     Named{"options", &kirari::fuzz::options},
     Named{"update_state", &kirari::fuzz::update_state},
     Named{"prepare_onnx", &kirari::fuzz::prepare_onnx},
+    Named{"online_answers", &kirari::fuzz::online_answers},
 };
 
 using Bytes = std::vector<std::uint8_t>;

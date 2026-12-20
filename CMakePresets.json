@@ -135,7 +135,8 @@
       "cacheVariables": {
         "KIRARI_WITH_CUDA": "ON",
         "KIRARI_CUDA_ARCHITECTURES": "89-real",
-        "KIRARI_HARDWARE_TESTS": "ON"
+        "KIRARI_HARDWARE_TESTS": "ON",
+        "KIRARI_HARDWARE_TESTS_STRICT": "ON"
       }
     },
     {

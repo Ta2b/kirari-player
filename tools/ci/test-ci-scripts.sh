@@ -47,6 +47,9 @@ expect 1 "check-path-string: generic_string() counts" "calls in src/" bash -c \
   "sed -i 's/^readonly kMax=.*/readonly kMax=0/' '$script' && '$script'"
 script="$(repo pn check-path-string.sh 'auto a = core::to_utf8(p);')"
 expect 0 "check-path-string: to_utf8 passes" "" bash -c "sed -i 's/^readonly kMax=.*/readonly kMax=0/' '$script' && '$script'"
+script="$(repo pl check-path-string.sh 'auto a = core::to_utf8(p);')"
+expect 1 "check-path-string: a ceiling above the count refused" "lower kMax to 0" bash -c \
+  "sed -i 's/^readonly kMax=.*/readonly kMax=1/' '$script' && '$script'"
 
 # A month spelled out followed by a year is a date.
 script="$(repo cm check-comments.sh '// exporté avant novembre 2026')"
@@ -55,8 +58,16 @@ script="$(repo ce check-comments.sh '// exported before November 2026')"
 expect 1 "check-comments: \"November 2026\" refused" "comment with a name or a date" "$script"
 script="$(repo cd check-comments.sh '// le 12/11/2026')"
 expect 1 "check-comments: dd/mm/yyyy refused" "comment with a name or a date" "$script"
-script="$(repo cn check-comments.sh '// format example: 2027-02-27')"
-expect 0 "check-comments: a format example passes" "" "$script"
+script="$(repo cn check-comments.sh '// format example: "2027-02-27"')"
+expect 0 "check-comments: a quoted format example passes" "" "$script"
+script="$(repo ci check-comments.sh '// changed on 2026-12-03 for the bench')"
+expect 1 "check-comments: an ISO date refused" "comment with a name or a date" "$script"
+script="$(repo cy check-comments.sh '// since 2026-12')"
+expect 1 "check-comments: an ISO month refused" "comment with a name or a date" "$script"
+script="$(repo ca check-comments.sh '// added by someone in Dec 2026')"
+expect 1 "check-comments: an abbreviated month refused" "comment with a name or a date" "$script"
+script="$(repo cr check-comments.sh '// a 16/10 ratio, 1920x1080, version 2026')"
+expect 0 "check-comments: a ratio and a bare year pass" "" "$script"
 # A comment in French is refused; a quoted French string is not.
 script="$(repo lf check-comment-language.py 'int x;  // la valeur est lue dans les réglages')"
 expect 1 "check-comment-language: a French comment refused" "comments or documents in French" python3 -I "$script"
@@ -65,7 +76,7 @@ expect 0 "check-comment-language: a quoted French string passes" "" python3 -I "
 script="$(repo le check-comment-language.py 'auto s = "les réglages dans la liste";  // read from the settings')"
 expect 0 "check-comment-language: a French literal outside a comment passes" "" python3 -I "$script"
 # A branch that touches src/gpu cites a measurement in a commit message.
-pr_repo() {  # name branch-commit-message
+pr_repo() {  # name branch-commit-subject [branch-commit-body]
   local dir="$work/$1"
   mkdir -p "$dir/tools/ci" "$dir/src/gpu"
   cp "$here/check-pr-measurement.sh" "$dir/tools/ci/"
@@ -74,16 +85,29 @@ pr_repo() {  # name branch-commit-message
   git -C "$dir" add -A && git -C "$dir" -c user.name=t -c user.email=t@t commit -q -m base
   git -C "$dir" checkout -q -b essai
   printf 'int b;\n' > "$dir/src/gpu/k.cpp"
-  git -C "$dir" -c user.name=t -c user.email=t@t commit -q -am "$2"
+  git -C "$dir" -c user.name=t -c user.email=t@t commit -q -am "$2" ${3:+-m "$3"}
   echo "$dir"
 }
 dir="$(pr_repo ms "Speed up the kernel")"
 expect 1 "check-pr-measurement: src/gpu without a measurement refused" "without a measurement cited" \
   bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-measurement.sh"
-dir="$(pr_repo mo "Speed up the kernel: 1.42 → 1.15 ms on the bench")"
-expect 0 "check-pr-measurement: a cited measurement passes" "" bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-measurement.sh"
-dir="$(pr_repo mt "Move the kernel: bit-identical witness on two clips")"
-expect 0 "check-pr-measurement: a cited witness passes" "" bash -c "cd '$dir' && KIRARI_BASE_REF=main tools/ci/check-pr-measurement.sh"
+n=0
+measured() { bash -c "cd '$1' && KIRARI_BASE_REF=main tools/ci/check-pr-measurement.sh"; }
+# A keyword alone is no measurement: "parity", "bench", "3 users" or "100%" said to admit nothing was run.
+for refused in "Do not measure, 3 users" "Rewrite warp kernel for 3 users, parity not run yet" \
+  "Do not run parity yet, 100% unmeasured" "Speed up the kernel: 1.42 → 1.15 ms on the bench" \
+  "Measurement: not applicable" "Parity: pass 0 cases on RTX 4070 Ti" "Parity: not run" \
+  "Witness: bit-identical on two clips" "Measurement: pr_bench 1.42 ms -> 1.15 ms"; do
+  n=$((n + 1))
+  dir="$(pr_repo "mk$n" "Kernel change" "$refused")"
+  expect 1 "check-pr-measurement: \"$refused\" refused" "without a measurement cited" measured "$dir"
+done
+dir="$(pr_repo mo "Speed up the kernel" "Measurement: tools/bench/pr_bench.sh 1.42 ms -> 1.15 ms on RTX 4070 Ti")"
+expect 0 "check-pr-measurement: a structured measurement passes" "" measured "$dir"
+dir="$(pr_repo mp "Fix the tail" "Parity: pass 12 cases on RTX 4070 Ti (ctest -L parity)")"
+expect 0 "check-pr-measurement: a structured parity passes" "" measured "$dir"
+dir="$(pr_repo mt "Move the kernel" "Witness: $(printf 'a%.0s' {1..64}) on two clips")"
+expect 0 "check-pr-measurement: a structured witness passes" "" measured "$dir"
 # The trial registry: a past date fails, a future date passes, a forgotten menu box fails.
 trials_repo() {  # name date ExperimentalSettings-field
   local dir="$work/$1"
@@ -118,6 +142,8 @@ script="$(repo tp check-raw-threads.sh 'std::thread t{&Foo::run, this};')"
 expect 1 "check-raw-threads: std::thread named with braces refused" "not with std::thread" threads_in "$script"
 script="$(repo tq check-raw-threads.sh 'std::jthread start_update_check(const Options& options);')"
 expect 0 "check-raw-threads: a function returning a std::jthread passes" "" threads_in "$script"
+script="$(repo ta check-raw-threads.sh 'auto f = std::async(std::launch::async, [] {});')"
+expect 1 "check-raw-threads: std::async refused" "not with std::thread or std::async" threads_in "$script"
 
 # check-no-getenv's "env:" markers only exempt the variable they name (the script reads the src/ of the
 # current folder).
@@ -147,5 +173,159 @@ expect 0 "check-hidden-tests: registered hidden group" "" python3 -I "$(hidden_r
 expect 1 "check-hidden-tests: forgotten hidden group refused" "registered nowhere" python3 -I "$(hidden_repo hn other)"
 expect 1 "check-hidden-tests: registered group without a case refused" "has no TEST_CASE" \
   python3 -I "$(hidden_repo hv 'essai disparu')"
+script="$(hidden_repo hd "")"
+printf 'catch_discover_tests(kirari_m_tests TEST_SPEC "[trial]" TEST_PREFIX "t: ")\n' >> "$(dirname "$script")/../../tests/unit/m/CMakeLists.txt"
+expect 0 "check-hidden-tests: hidden group discovered one test per case" "" python3 -I "$script"
+
+# The hardware tests and the parity are counted down to their Catch2 cases: a lost [parity] tag is refused.
+hardware_build() {  # name parity-cases-of-backend_cuda
+  local dir="$work/$1"
+  mkdir -p "$dir/tests/unit/backend_cuda" "$dir/tests/unit/backend_span_fp16_kernels"
+  {
+    for t in $(seq 1 6); do echo "add_test(hw$t true)"; echo "set_tests_properties(hw$t PROPERTIES LABELS nvidia)"; done
+    for t in nodes span; do echo "add_test(p$t true)"; echo "set_tests_properties(p$t PROPERTIES LABELS \"nvidia;parity\")"; done
+  } > "$dir/CTestTestfile.cmake"
+  printf '#!/bin/sh\nseq 1 %s\n' "$2" > "$dir/tests/unit/backend_cuda/kirari_backend_cuda_tests"
+  printf '#!/bin/sh\necho one\n' > "$dir/tests/unit/backend_span_fp16_kernels/kirari_span_native_kernel_tests"
+  chmod +x "$dir"/tests/unit/*/kirari_*
+  echo "$dir"
+}
+if command -v ctest >/dev/null; then
+  expect 0 "check-hardware-tests: parity cases at their floor pass" "" \
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hw 12)"
+  expect 1 "check-hardware-tests: a lost [parity] case refused" "[parity] case(s), at least" \
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hl 11)"
+fi
+
+# A checkout that keeps the token on disk is refused, unless the step says why.
+pinned_repo() {  # name checkout-step-lines
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/.github/workflows"
+  cp "$here/check-pinned-actions.sh" "$dir/tools/ci/"
+  printf 'jobs:\n  a:\n    steps:\n%s\n      - run: true\n' "$2" > "$dir/.github/workflows/w.yml"
+  echo "$dir/tools/ci/check-pinned-actions.sh"
+}
+sha="$(printf 'a%.0s' {1..40})"
+expect 1 "check-pinned-actions: a checkout keeping the token refused" "keeps the token on disk" \
+  bash "$(pinned_repo pa "      - uses: actions/checkout@$sha")"
+expect 0 "check-pinned-actions: persist-credentials: false passes" "" \
+  bash "$(pinned_repo pb "      - uses: actions/checkout@$sha
+        with:
+          persist-credentials: false")"
+expect 0 "check-pinned-actions: a stated reason passes" "" \
+  bash "$(pinned_repo pc "      - uses: actions/checkout@$sha
+        # Keeps the token: the job pushes a branch.")"
+expect 1 "check-pinned-actions: an action pinned by tag refused" "actions not pinned by SHA" \
+  bash "$(pinned_repo pd "      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false")"
+
+# --- One refusal per remaining check (a check that never fails guards nothing) ---
+# Runs a check from the root of its throwaway repository, as rules.yml does.
+at_root() { bash -c 'cd "$(dirname "$1")/../.." && "$1"' _ "$1"; }
+script="$(repo na check-no-atoi.sh 'int n = std::atoi(text);')"
+expect 1 "check-no-atoi: atoi refused" "atoi, atof and sscanf are forbidden" at_root "$script"
+script="$(repo nb check-no-atoi.sh 'auto [end, ec] = std::from_chars(a, b, n);  // not atoi(')"
+expect 0 "check-no-atoi: from_chars passes" "" at_root "$script"
+script="$(repo ua check-utilities.sh 'template <class... T> struct Overloaded : T... {};')"
+expect 1 "check-utilities: a local Overloaded refused" "local copy of a shared utility" at_root "$script"
+script="$(repo lp check-log-paths.sh "$(for i in 1 2 3 4 5 6; do echo "log->info(\"{}\", core::to_utf8(path$i));"; done)")"
+expect 1 "check-log-paths: one full path too many refused" "calls write a full path" at_root "$script"
+# check-version: the version of project() everywhere.
+version_repo() {  # name vcpkg-version
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci"
+  cp "$here/check-version.sh" "$dir/tools/ci/"
+  printf 'project(kirari\n  VERSION 1.2.3\n  LANGUAGES CXX)\n' > "$dir/CMakeLists.txt"
+  printf '{\n  "version-semver": "%s"\n}\n' "$2" > "$dir/vcpkg.json"
+  echo '![v](https://img.shields.io/badge/version-1.2.3-blue)' > "$dir/README.md"
+  echo '| 1.2.3 | notes |' > "$dir/CHANGELOG.md"
+  echo "$dir/tools/ci/check-version.sh"
+}
+expect 0 "check-version: one version everywhere passes" "" "$(version_repo va 1.2.3)"
+expect 1 "check-version: vcpkg.json behind refused" "vcpkg.json \"1.2.2\"" "$(version_repo vb 1.2.2)"
+expect 1 "check-version: a tag of another version refused" "does not state the version" "$(version_repo vc 1.2.3)" v1.2.4
+# check-pubkey: three copies of the update key.
+pubkey_repo() {  # name key-of-verify-download.sh
+  local dir="$work/$1" key
+  key="$(printf 'a%.0s' {1..64})"
+  mkdir -p "$dir/tools/ci" "$dir/src/app" "$dir/tools/release" "$dir/docs"
+  cp "$here/check-pubkey.sh" "$dir/tools/ci/"
+  echo "set(KIRARI_UPDATE_PUBKEY \"$key\" CACHE STRING \"\")" > "$dir/src/app/CMakeLists.txt"
+  echo "pub=\${KIRARI_UPDATE_PUBKEY:-$2}" > "$dir/tools/release/verify-download.sh"
+  echo "key: $key" > "$dir/docs/verifying-releases.md"
+  echo "$dir/tools/ci/check-pubkey.sh"
+}
+expect 0 "check-pubkey: three copies agree" "" "$(pubkey_repo ka "$(printf 'a%.0s' {1..64})")"
+expect 1 "check-pubkey: a drifted copy refused" "instead of the player's" "$(pubkey_repo kb "$(printf 'b%.0s' {1..64})")"
+# check-ci-image: ci.yml names the image of its inputs.
+image_repo() {  # name tag-in-ci.yml (empty: the right one)
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci/image" "$dir/tools/ci/requirements" "$dir/tools/release" "$dir/.github/workflows"
+  cp "$here/check-ci-image.sh" "$dir/tools/ci/"
+  cp "$here/image/tag.sh" "$dir/tools/ci/image/"
+  echo 'FROM ubuntu' > "$dir/tools/ci/image/Dockerfile"
+  : > "$dir/tools/release/versions.env"; : > "$dir/tools/ci/requirements/meson.txt"; : > "$dir/tools/ci/requirements/cmake.txt"
+  local tag="${2:-$("$dir/tools/ci/image/tag.sh")}"
+  echo "image: ghcr.io/ta2b/kirari-ci:$tag" > "$dir/.github/workflows/ci.yml"
+  : > "$dir/.github/workflows/rules.yml"
+  echo "$dir/tools/ci/check-ci-image.sh"
+}
+expect 0 "check-ci-image: the inputs' tag passes" "" "$(image_repo ia)"
+expect 1 "check-ci-image: an old tag refused" "ci.yml must name" "$(image_repo ib 000000000000)"
+# check-module-graph: an include of an undeclared module.
+graph_repo() {  # name DEPS-of-b
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/src/a" "$dir/src/b"
+  cp "$here/check-module-graph.py" "$dir/tools/ci/"
+  echo 'kirari_add_module(a SOURCES a.cpp)' > "$dir/src/a/CMakeLists.txt"
+  printf '#pragma once\nint a();\n' > "$dir/src/a/a.h"
+  echo 'int a() { return 1; }' > "$dir/src/a/a.cpp"
+  echo "kirari_add_module(b SOURCES b.cpp $2)" > "$dir/src/b/CMakeLists.txt"
+  printf '#include "a/a.h"\nint b() { return a(); }\n' > "$dir/src/b/b.cpp"
+  echo "$dir/tools/ci/check-module-graph.py"
+}
+expect 0 "check-module-graph: a declared dependency passes" "" python3 -I "$(graph_repo ga 'DEPS kirari::a')"
+expect 1 "check-module-graph: an undeclared include refused" "kirari::a not declared" python3 -I "$(graph_repo gb '')"
+# check-fuzz-targets: a target of CMakeLists.txt not declared for the campaign.
+fuzz_repo() {  # name targets-of-CMakeLists.txt
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/tests/fuzz/corpus/a"
+  cp "$here/check-fuzz-targets.sh" "$here/fuzz-targets.py" "$dir/tools/ci/"
+  echo "set(kirari_fuzz_targets $2)" > "$dir/tests/fuzz/CMakeLists.txt"
+  echo 'int a(const std::uint8_t* data, std::size_t size);' > "$dir/tests/fuzz/fuzz_targets.h"
+  echo "$dir/tools/ci/check-fuzz-targets.sh"
+}
+expect 0 "check-fuzz-targets: declared targets pass" "" "$(fuzz_repo fa a)"
+expect 1 "check-fuzz-targets: a target outside the campaign refused" "they must be the same" "$(fuzz_repo fb 'a b')"
+# check-deps-versions: libplacebo's port at another commit than the Linux prefix.
+deps_repo() {  # name commit-of-the-libplacebo-port
+  local dir="$work/$1" one two
+  one="$(printf '1%.0s' {1..40})"; two="$(printf '2%.0s' {1..40})"
+  mkdir -p "$dir/tools/ci" "$dir/tools/deps" "$dir/ports/libplacebo" "$dir/ports/libass"
+  cp "$here/check-deps-versions.sh" "$dir/tools/ci/"
+  printf '  "libplacebo https://example.invalid/p v1 %s"\n  "libass https://example.invalid/a v2 %s"\n' "$one" "$two" \
+    > "$dir/tools/deps/linux-from-source.sh"
+  : > "$dir/tools/deps/macos-from-source.sh"
+  echo "REF $2" > "$dir/ports/libplacebo/portfile.cmake"
+  echo "REF $two" > "$dir/ports/libass/portfile.cmake"
+  echo '{"overrides": []}' > "$dir/vcpkg.json"
+  echo "$dir/tools/ci/check-deps-versions.sh"
+}
+expect 1 "check-deps-versions: a port behind the Linux prefix refused" "is not at commit" \
+  "$(deps_repo da "$(printf '3%.0s' {1..40})")"
+# check-complexity: a new function beyond the bounds (needs lizard, as in rules.yml).
+if python3 -c 'import lizard' 2>/dev/null; then
+  dir="$work/cx"
+  mkdir -p "$dir/tools/ci" "$dir/src"
+  cp "$here/check-complexity.py" "$dir/tools/ci/"
+  echo '# file	function	CCN	lines' > "$dir/tools/ci/complexity-baseline.txt"
+  { echo 'int f(int x) {'; for i in $(seq 1 30); do echo "  if (x == $i) return $i;"; done; echo '  return 0;'; echo '}'; } > "$dir/src/f.cpp"
+  git -C "$dir" init -q && git -C "$dir" add -A
+  expect 1 "check-complexity: a new function beyond the bounds refused" "split the function" python3 "$dir/tools/ci/check-complexity.py"
+  printf 'src/f.cpp\tf\t40\t40\nsrc/gone.cpp\tg\t30\t30\n' >> "$dir/tools/ci/complexity-baseline.txt"
+  expect 1 "check-complexity: an entry left after its function went under the bounds refused" "remove its entry" \
+    python3 "$dir/tools/ci/check-complexity.py"
+fi
 
 exit "$fail"
