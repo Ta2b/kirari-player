@@ -93,8 +93,6 @@ bool is_last(const Wizard& wizard);
 void next(Wizard& wizard);      // Next
 void previous(Wizard& wizard);  // Back
 void skip(Wizard& wizard);      // Skip: the screen is noted as skipped, moving on
-// "Customize": the taste screens one by one, even after "Keep the recommended settings" then Back.
-void customize(Wizard& wizard);
 // "Keep the recommended settings": the taste screens are skipped, straight to the bench with every stage and
 // the stabilization recommended for this card.
 void keep_recommended(Wizard& wizard);

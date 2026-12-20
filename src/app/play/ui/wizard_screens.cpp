@@ -51,7 +51,7 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
       "Kirari can then measure what this card plays smoothly, in one to two minutes, and keep the finest. "
       "Say what you like first, or keep the recommended settings."));
   const float tall = ImGui::GetFrameHeight() * 1.4F;
-  if (ImGui::Button(i18n::tr("Customize"), {0.0F, tall})) customize(wizard);
+  if (ImGui::Button(i18n::tr("Customize"), {0.0F, tall})) next(wizard);
   panel::tip(i18n::tr("Customize"),
              i18n::tr("Three short screens of tastes, then how to fit this PC: calibrate it, take the "
                       "estimate for this card, or set it yourself. Recommended: if you know what you like."));

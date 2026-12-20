@@ -289,10 +289,14 @@ TEST_CASE("Back: the fitting screen is a choice seen again, the screens never se
   // The taste screens "Keep the recommended settings" skipped: back to Welcome, which offers them.
   previous(wizard);
   CHECK(current(wizard) == WizardStep::Welcome);
-  // "Customize" then walks them one by one, the recommended way forgotten.
-  customize(wizard);
+  // "Customize", or "Next", then walks them one by one, the recommended way forgotten: the summary names the
+  // languages again.
+  next(wizard);
   CHECK(current(wizard) == WizardStep::Watching);
   CHECK_FALSE(wizard.keep_recommended);
+  next(wizard);
+  CHECK_FALSE(wizard_summary(wizard).empty());
+  previous(wizard);
   // Walked by hand, a skipped screen is seen again on the way back.
   skip(wizard);
   REQUIRE(current(wizard) == WizardStep::Picture);

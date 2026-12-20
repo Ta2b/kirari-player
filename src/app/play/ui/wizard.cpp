@@ -66,6 +66,9 @@ bool skipped(const Wizard& wizard, WizardStep step) {
   return std::ranges::find(wizard.skipped, step) != wizard.skipped.end();
 }
 void next(Wizard& wizard) {
+  // Leaving Welcome by "Customize" or "Next" walks the taste screens: the recommended way, taken before then
+  // left by "Back", is forgotten.
+  if (current(wizard) == WizardStep::Welcome) wizard.keep_recommended = false;
   // "Next" on a screen passed then seen again through "Previous": it no longer counts as passed.
   std::erase(wizard.skipped, current(wizard));
   wizard.seen = std::max(wizard.seen, static_cast<int>(current(wizard)));
@@ -98,11 +101,6 @@ void keep_recommended(Wizard& wizard) {
   wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
                                           : wizard.steps.size() - 1;
   wizard.seen = std::max(wizard.seen, static_cast<int>(WizardStep::Comfort));
-}
-
-void customize(Wizard& wizard) {
-  wizard.keep_recommended = false;
-  next(wizard);
 }
 
 void take_estimate(Wizard& wizard) {
