@@ -204,6 +204,9 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
         continue;
       }
       account = std::move(*fresh);
+      // Kept before the send: the renewal replaced the refresh token, and a player killed during the send
+      // would otherwise lose the only one still valid.
+      if (accounts.mal != read.mal) keep_renewed_mal(accounts_file_, read, accounts);
     }
     auto sent =
         send_watched(service, *account, id, watch.name->episode, series->episodes, private_dir_, stop);
@@ -218,7 +221,6 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
       done.push_back({.service = service, .progress = (*sent)->progress, .completed = (*sent)->completed});
     }
   }
-  if (accounts.mal != read.mal) keep_renewed_mal(accounts_file_, read, accounts);
   lock.lock();
   send_due_ = false;
   for (const ListSent& one : done) sent_.push_back(one);

@@ -12,6 +12,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/drba/engine.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "onnx/drba_split.h"
 #include "onnx/model_source.h"
 #include "onnx/rife_native.h"
@@ -89,8 +90,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(con
     return refuse(RefusalCode::FormatUnsupported, "DistilDRBA: artifact of a retired engine");
   auto recipe = direct_recipe(artifact.path);
   if (!recipe) return std::unexpected(std::move(recipe.error()));
-  auto engine =
-      DrbaFusedEngine::load_cuda(*key, arena(), *recipe, properties_.major == 8 && properties_.minor == 9);
+  auto engine = DrbaFusedEngine::load_cuda(*key, arena(), *recipe, tuned_card(properties_));
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("direct CUDA DistilDRBA loaded: {}×{}, {}", key->width, key->height,

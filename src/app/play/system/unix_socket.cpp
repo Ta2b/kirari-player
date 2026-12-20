@@ -79,8 +79,11 @@ Fd connect_to(const std::filesystem::path& path) {
 }
 
 bool read_exact(int fd, std::span<char> out, std::chrono::milliseconds timeout) {
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
   while (!out.empty()) {
-    if (!wait_readable(fd, timeout)) return false;
+    const auto left =
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+    if (left.count() <= 0 || !wait_readable(fd, left)) return false;
     const ssize_t got = ::recv(fd, out.data(), out.size(), 0);
     if (got <= 0) return false;
     out = out.subspan(static_cast<std::size_t>(got));

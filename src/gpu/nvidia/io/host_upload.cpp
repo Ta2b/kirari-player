@@ -77,14 +77,22 @@ std::expected<void, Refusal> HostUploads::reserve(Slot& slot, std::size_t bytes)
     }
     if (auto ok = cuda_check(cudaFreeAsync(slot.device, transfer_), "cudaFreeAsync"); !ok) return ok;
   }
-  if (slot.host != nullptr) outgrown_.push_back(slot.host);
   slot.device = nullptr;
-  slot.host = nullptr;
   slot.bytes = 0;
-  void* host = nullptr;
-  if (auto ok = cuda_check(cudaHostAlloc(&host, bytes, cudaHostAllocWriteCombined), "cudaHostAlloc"); !ok)
-    return ok;
-  slot.host = static_cast<std::byte*>(host);
+  // A pinned buffer left by a refused device allocation is large enough already: kept, so that each retry
+  // does not set aside one more frame of pinned memory until destruction.
+  if (slot.host != nullptr && slot.host_bytes < bytes) {
+    outgrown_.push_back(slot.host);
+    slot.host = nullptr;
+    slot.host_bytes = 0;
+  }
+  if (slot.host == nullptr) {
+    void* host = nullptr;
+    if (auto ok = cuda_check(cudaHostAlloc(&host, bytes, cudaHostAllocWriteCombined), "cudaHostAlloc"); !ok)
+      return ok;
+    slot.host = static_cast<std::byte*>(host);
+    slot.host_bytes = bytes;
+  }
   if (auto ok = cuda_check(cudaMallocAsync(&slot.device, bytes, transfer_), "cudaMallocAsync"); !ok)
     return ok;
   slot.bytes = bytes;

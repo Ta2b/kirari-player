@@ -13,6 +13,8 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/session/list_accounts.h"
+#include "app/play/session/list_client.h"
+#include "app/play/session/list_login_job.h"
 #include "app/play/session/list_tracker.h"
 #include "app/play/session/series_folders.h"
 #include "app/play/system/loopback_http.h"
@@ -37,6 +39,29 @@ std::filesystem::path scratch_dir(std::string_view name) {
   std::filesystem::create_directories(dir);
   return dir;
 }
+
+#ifndef _WIN32
+// A request to 127.0.0.1:port, once the listener is there; the answer's first bytes.
+std::string send_request(std::uint16_t port, std::string_view request) {
+  for (int attempt = 0; attempt < 50; ++attempt) {
+    const int s = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (::connect(s, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0) {
+      (void)::send(s, request.data(), request.size(), 0);
+      char reply[256] = {};
+      const auto got = ::recv(s, reply, sizeof reply - 1, 0);
+      ::close(s);
+      return std::string(reply, got > 0 ? static_cast<std::size_t>(got) : 0);
+    }
+    ::close(s);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  return std::string();
+}
+#endif
 
 }  // namespace
 
@@ -165,25 +190,7 @@ TEST_CASE("Lists: the authorization page's return on 127.0.0.1", "[app][list_log
   auto waited = std::async(std::launch::async, [&] {
     return await_loopback_return(kPort, "/kirari", "<p>ok</p>", stop.get_token(), std::chrono::seconds(10));
   });
-  const auto send = [&](std::string_view request) {
-    for (int attempt = 0; attempt < 50; ++attempt) {
-      const int s = ::socket(AF_INET, SOCK_STREAM, 0);
-      sockaddr_in address{};
-      address.sin_family = AF_INET;
-      address.sin_port = htons(kPort);
-      address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-      if (::connect(s, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0) {
-        (void)::send(s, request.data(), request.size(), 0);
-        char reply[256] = {};
-        const auto got = ::recv(s, reply, sizeof reply - 1, 0);
-        ::close(s);
-        return std::string(reply, got > 0 ? static_cast<std::size_t>(got) : 0);
-      }
-      ::close(s);
-      std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    return std::string();
-  };
+  const auto send = [&](std::string_view request) { return send_request(kPort, request); };
   CHECK(send("GET /favicon.ico HTTP/1.1\r\nHost: localhost\r\n\r\n").starts_with("HTTP/1.1 404"));
   CHECK(send("GET /kirari?code=c&state=s HTTP/1.1\r\nHost: localhost\r\n\r\n").starts_with("HTTP/1.1 200"));
   const auto query = waited.get();
@@ -223,3 +230,80 @@ TEST_CASE("Lists: without a connected account, no question; the card's answer is
         FolderSeries{.anilist_id = 154587, .mal_id = 52991, .episodes = 28, .title = "Sousou no Frieren"});
   std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("Lists: a revoked refresh token asks to reconnect", "[app][list_login]") {
+  // OAuth 2 answers 400 invalid_grant to a dead refresh token (RFC 6749, 5.2).
+  CHECK(refused_token(400, R"({"error":"invalid_grant","message":"Invalid refresh token"})",
+                      TokenUse::Renewal));
+  CHECK(refused_token(401, "", TokenUse::Renewal));
+  CHECK_FALSE(refused_token(500, "", TokenUse::Renewal));
+  CHECK_FALSE(refused_token(200, R"({"access_token":"a"})", TokenUse::Renewal));
+  // A question to the list: 401 or "invalid token" only, a 400 is another error.
+  CHECK(refused_token(401, "", TokenUse::Api));
+  CHECK(refused_token(400, R"({"errors":[{"message":"Invalid token"}]})", TokenUse::Api));
+  CHECK_FALSE(refused_token(400, R"({"error":"bad_request"})", TokenUse::Api));
+}
+
+TEST_CASE("Lists: the return carries this connection's state", "[app][list_login]") {
+  const MalLogin login = new_mal_login();
+  CHECK(mal_return_is_ours(std::format("code=abc&state={}", login.state), login));
+  CHECK(mal_return_is_ours(std::format("error=access_denied&state={}", login.state), login));
+  CHECK_FALSE(mal_return_is_ours("code=abc&state=other", login));
+  CHECK_FALSE(mal_return_is_ours("code=abc", login));
+}
+
+#ifndef _WIN32
+TEST_CASE("Lists: another page's request on the return address does not end the wait", "[app][list_login]") {
+  constexpr std::uint16_t kPort = 47898;
+  std::stop_source stop;
+  auto waited = std::async(std::launch::async, [&] {
+    return await_loopback_return(kPort, "/kirari", "<p>ok</p>", stop.get_token(), std::chrono::seconds(10),
+                                 [](std::string_view query) { return query.contains("state=good"); });
+  });
+  CHECK(send_request(kPort, "GET /kirari?state=x&code=y HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 400"));
+  CHECK(send_request(kPort, "GET /kirari?state=good&code=z HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 200"));
+  const auto query = waited.get();
+  REQUIRE(query);
+  CHECK(*query == "state=good&code=z");
+}
+
+TEST_CASE("Lists: the wait run out says so, it is not a cancellation", "[app][list_login]") {
+  std::stop_source stop;
+  const auto back =
+      await_loopback_return(47897, "/kirari", "", stop.get_token(), std::chrono::milliseconds(50));
+  REQUIRE_FALSE(back);
+  CHECK(loopback_timed_out(back.error()));
+  CHECK(back.error().code != kirari::RefusalCode::Cancelled);
+}
+
+TEST_CASE("Lists: port taken, the pasted address stands in for the return", "[app][list_login]") {
+  // Another program holds the return port: the connection waits for the address of the error page.
+  const int taken = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(kMalRedirectPort);
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  // A bind refused means the port is already someone else's: the same case.
+  if (::bind(taken, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0) ::listen(taken, 1);
+  const auto dir = scratch_dir("login-port");
+  {
+    ListLoginJob job(dir);
+    CHECK_FALSE(job.start_mal().empty());
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    ListLoginState state = job.state();
+    CHECK(state.busy == ListService::MyAnimeList);
+    CHECK(state.waiting_browser);
+    CHECK_FALSE(state.failed);
+    // An address of another connection: refused without going to the network.
+    job.paste_mal("http://localhost:47821/kirari?code=abc&state=not-this-one");
+    for (int i = 0; i < 100 && job.state().busy; ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    state = job.state();
+    CHECK_FALSE(state.busy);
+    CHECK(state.failed == ListService::MyAnimeList);
+    CHECK(state.error == "this address has no answer from MyAnimeList");
+  }
+  ::close(taken);
+  std::filesystem::remove_all(dir);
+}
+#endif

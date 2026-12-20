@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -7,6 +9,7 @@
 #include "gpu/nvidia/nets/drba/net.h"
 #include "gpu/nvidia/nets/drba/tail.cuh"
 #include "gpu/nvidia/nets/rife/plan.h"
+#include "gpu/nvidia/tuned_device.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -186,12 +189,7 @@ class Native final : public DrbaTailNative {
  public:
   cudaError_t setup(std::span<const RifeNativeConv> layers, cudaStream_t stream) {
     if (!compatible_recipe(layers)) return cudaErrorInvalidValue;
-    int device = 0, major = 0, minor = 0, sm_count = 0;
-    ada_60_sm_ = cudaGetDevice(&device) == cudaSuccess &&
-                 cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) == cudaSuccess &&
-                 cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device) == cudaSuccess &&
-                 cudaDeviceGetAttribute(&sm_count, cudaDevAttrMultiProcessorCount, device) == cudaSuccess &&
-                 major == 8 && minor == 9 && sm_count == 60;
+    tuned_ = tuned_device();
     const std::vector<float> slopes(static_cast<std::size_t>(kChannels), 0.2F);
     if (auto status = upload_sync(slopes_, slopes, stream); status != cudaSuccess) return status;
     if (auto status =
@@ -207,8 +205,15 @@ class Native final : public DrbaTailNative {
       return status;
     for (std::size_t i = 0; i < residuals_.size(); ++i) {
       const auto& layer = layers[i + 2];
+      // The kernels apply a LeakyReLU of 0.2 to all eight (slopes_): a model with other slopes, or with other
+      // weight and bias sizes, goes to the common engine (DrbaFusedEngine::load_cuda). The margin admits a
+      // slope stored in FP16 (0.19995).
+      const auto leaky = [](float slope) { return std::fabs(slope - 0.2F) <= 1e-3F; };
       if (layer.cin != kChannels || layer.cout != kChannels || layer.stride != 1 || layer.transposed ||
-          layer.scale.size() != kChannels)
+          layer.scale.size() != kChannels ||
+          layer.weights.size() != static_cast<std::size_t>(9 * kChannels * kChannels) ||
+          layer.bias.size() != kChannels || layer.slope.size() != kChannels ||
+          !std::all_of(layer.slope.begin(), layer.slope.end(), leaky))
         return cudaErrorInvalidValue;
       auto& gpu = residuals_[i];
       auto unscaled = layer;
@@ -221,7 +226,7 @@ class Native final : public DrbaTailNative {
     }
     const auto bytes = workspace_bytes();
     if (auto status = workspace_.allocate(bytes); status != cudaSuccess) return status;
-    if (!ada_60_sm_) return cudaSuccess;
+    if (!tuned_) return cudaSuccess;
     // The narrow grid does not compute the fragments outside the image. The wide fallback may read those
     // locations without producing a pixel from them.
     if (auto status =
@@ -251,7 +256,7 @@ class Native final : public DrbaTailNative {
       if ((!reuse && !compact_tile) || glue->width != entry.iw || glue->height != entry.ih ||
           glue->x == nullptr || glue->y == nullptr || glue->pair01 == nullptr)
         return cudaErrorInvalidValue;
-      const bool narrow = ada_60_sm_ && compact_tile && glue->full_width == 1920 && glue->full_height == 1088;
+      const bool narrow = tuned_ && compact_tile && glue->full_width == 1920 && glue->full_height == 1088;
       if (narrow) {
         constexpr int tile = drba_hot::kNarrowWidth;
         constexpr int smem = drba_hot::kFusedSmem<true, tile>;
@@ -308,7 +313,7 @@ class Native final : public DrbaTailNative {
     }
     const auto& projection = boundary_[2];
     const auto params = projection.params(state, static_cast<__half*>(output));
-    if (ada_60_sm_)
+    if (tuned_)
       drba_tail_projection::launch(params, stream);
     else
       projection.layer.launch(projection.layer.grid, projection.layer.smem, stream, params);
@@ -320,7 +325,7 @@ class Native final : public DrbaTailNative {
   std::array<Residual, 8> residuals_;
   DeviceBuffer slopes_;
   DeviceBuffer workspace_;
-  bool ada_60_sm_ = false;
+  bool tuned_ = false;
 };
 
 }  // namespace

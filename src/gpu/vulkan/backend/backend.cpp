@@ -404,12 +404,12 @@ void VulkanBackend::take_f16_dot2(std::optional<bool> bench) {
            : "Conv in paired float16 products (VK_VALVE_shader_mixed_float_dot_product)");
 }
 
-// The family's table in the log. Nothing is measured without --vk-autotune, table or not: a family without a
-// table takes its neighbour's ranks, then the choice deduced from its rule (tune/deduced.h). Measuring each
-// layer took minutes per network and, at 1080p, tens of GB of RAM.
+// The card's table in the log. Nothing is measured without --vk-autotune, table or not: a card without its
+// own table takes the choice deduced from its family's rule (tune/deduced.h), not the table of another card.
+// Measuring each layer took minutes per network and, at 1080p, tens of GB of RAM.
 void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
-      net::select_presets(net::preset_tables(), profile_.family, profile_.driver,
+      net::select_presets(net::preset_tables(), profile_.family, profile_.driver, profile_.stable_key,
                           net::candidate_set(profile_.target), net::kLoweringVersion);
   for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
   log(BackendLogLevel::Info, remeasure_ ? "--vk-autotune: each layer is measured, tables set aside"
@@ -513,7 +513,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     // The ranks of a table are recorded layer by layer: each agrees on its own, their sum can end up too far
     // from the float computation. RIFE 4.25 under a fully recorded table (RTX 4070 Ti): encoder with
     // reference kernels, block 3 with float sums, 4.91 → 5.47 ms per frame.
-    if (*verdict != net::GateVerdict::Keep && tuner->from_table() + tuner->from_neighbour() > 0) {
+    if (*verdict != net::GateVerdict::Keep && tuner->from_table() > 0) {
       if (auto ok = without_table(model, request, *data, *verdict, progress); !ok)
         return std::unexpected(ok.error());
     }
@@ -535,18 +535,16 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   artifact.reduced = data->notice;
   if (progress.report) progress.report(1.0F, "done");
   log(BackendLogLevel::Info,
-      std::format(
-          "{} built in {:.1f} s: {} nodes, {} dispatches{}", model.id,
-          std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
-          data->graph.nodes.size(), data->dispatches.size(),
-          tuner
-              ? std::format(", {} layers measured, {} from the table, {} from the neighbour, {} by default, "
-                            "{} variants set aside (mismatching output), "
-                            "{} from their probe, {} choices rechecked under this driver ({}, {})",
-                            tuner->measured(), tuner->from_table(), tuner->from_neighbour(),
-                            tuner->defaulted(), tuner->rejected(), tuner->pruned(), tuner->reverified(),
-                            name(profile_.family), profile_.driver_build)
-              : ""));
+      std::format("{} built in {:.1f} s: {} nodes, {} dispatches{}", model.id,
+                  std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
+                  data->graph.nodes.size(), data->dispatches.size(),
+                  tuner ? std::format(", {} layers measured, {} from the table, {} by default, "
+                                      "{} variants set aside (mismatching output), "
+                                      "{} from their probe, {} choices rechecked under this driver ({}, {})",
+                                      tuner->measured(), tuner->from_table(), tuner->defaulted(),
+                                      tuner->rejected(), tuner->pruned(), tuner->reverified(),
+                                      name(profile_.family), profile_.driver_build)
+                        : ""));
   return artifact;
 }
 

@@ -20,6 +20,7 @@
 #include "gpu/nvidia/nets/gmfss/kernels.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/tensor_access.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 
@@ -341,8 +342,9 @@ std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> j
   const std::size_t sums_bytes = staging ? staging->bytes : total;
   // The fusion's eight splats can come out in planes or directly in C8. stage_splats checked that the outputs
   // overlap no input, since the jobs finish one after the other.
-  const bool ada = properties_.major == 8 && properties_.minor == 9;
-  const std::size_t indexed_bytes = !splat_index_oom_ && staging && ada && time.handle != 0 &&
+  // The indexed splats change the order of the FP32 sums: measurement card only (tuned_card).
+  const std::size_t indexed_bytes = !splat_index_oom_ && staging && tuned_card(properties_) &&
+                                            time.handle != 0 &&
                                             jobs.size() == static_cast<std::size_t>(kMaxSplatJobs)
                                         ? index_splats(jobs)
                                         : 0;

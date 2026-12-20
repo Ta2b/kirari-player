@@ -106,16 +106,20 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(con
   auto parts = native_pieces(artifact.path, *manifest);
   if (!parts) return std::unexpected(std::move(parts.error()));
   if (!key->window) {
-    auto engine = TfixEncoderEngine::load_direct(*key, *parts, arena());
+    auto engine = TfixEncoderEngine::load_direct(*key, *parts, arena(), tfix_sums_);
     if (!engine) return std::unexpected(std::move(engine.error()));
     log(BackendLogLevel::Info,
         std::format("direct CUDA TemporalFix: encoder {}×{}", key->width, key->height));
     return std::unique_ptr<Engine>(std::move(*engine));
   }
-  auto engine = TfixWindowEngine::load_direct(*key, *parts, arena());
+  auto engine = TfixWindowEngine::load_direct(*key, *parts, arena(), tfix_sums_);
   if (!engine) return std::unexpected(std::move(engine.error()));
-  log(BackendLogLevel::Info, std::format("direct CUDA TemporalFix: window {}×{}{}{}", key->width, key->height,
-                                         key->half ? ", half size" : "", (*engine)->layout_note()));
+  log(BackendLogLevel::Info,
+      std::format("direct CUDA TemporalFix: window {}×{}{}{}{}", key->width, key->height,
+                  key->half ? ", half size" : "", (*engine)->layout_note(),
+                  tfix_sums_ == ConvSums::kF16     ? ""
+                  : tfix_sums_ == ConvSums::kMixed ? ", mixed sums"
+                                                   : ", f32 sums"));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

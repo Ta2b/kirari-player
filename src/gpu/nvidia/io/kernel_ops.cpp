@@ -480,6 +480,8 @@ std::expected<void, Refusal> CudaBackend::write_tensor(const Tensor& tensor,
   if (auto ok = bind(); !ok) return ok;
   // The kept copies of the warp (RGB layout, global motion) no longer hold for this tensor.
   invalidate_warp_pack(std::span(&tensor.handle, 1));
+  // A write like any other: after the readers of the other lanes, and known to the next ones (gpu/lanes.h).
+  if (auto ok = order({}, {tensor.handle}); !ok) return ok;
   if (auto ok =
           cuda_check(cudaMemcpyAsync(*device, bytes.data(), bytes.size(), cudaMemcpyHostToDevice, stream_),
                      "cudaMemcpyAsync");
@@ -492,6 +494,8 @@ std::expected<void, Refusal> CudaBackend::read_tensor(const Tensor& tensor, std:
   auto device = dense_address(tensor, bytes.size());
   if (!device) return std::unexpected(std::move(device.error()));
   if (auto ok = bind(); !ok) return ok;
+  // After the writer, even on another lane.
+  if (auto ok = order({tensor.handle}, {}); !ok) return ok;
   if (auto ok =
           cuda_check(cudaMemcpyAsync(bytes.data(), *device, bytes.size(), cudaMemcpyDeviceToHost, stream_),
                      "cudaMemcpyAsync");

@@ -122,13 +122,14 @@ constexpr std::array kImageTabs{
     Entry{"Fused RIFE", "RIFE fusionné"},
     Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
     Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu sur les longs panoramiques"},
-    Entry{"Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
-          "then a little less accurate. A trial. Speed: up to +30 % on long pans. Quality impact: minor "
-          "loss. Recommended: off. RIFE with Keep poses only.",
-          "Les longs panoramiques vont plus vite en reprenant l'image intermédiaire du milieu pour ses "
-          "voisines, alors un peu moins justes. Un essai. Vitesse : jusqu'à +30 % sur les longs "
-          "panoramiques. Impact sur la qualité : perte mineure. Recommandé : désactivé. RIFE avec Garder les "
-          "poses seulement."},
+    Entry{
+        "Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
+        "then a little less accurate. A trial. Speed: 3 RIFE passes instead of 5 on a long pan at 144 Hz, "
+        "not measured in playback. Quality impact: minor loss. Recommended: off. RIFE with Keep poses only.",
+        "Les longs panoramiques vont plus vite en reprenant l'image intermédiaire du milieu pour ses "
+        "voisines, alors un peu moins justes. Un essai. Vitesse : 3 passes RIFE au lieu de 5 sur un long "
+        "panoramique à 144 Hz, non mesuré en lecture. Impact sur la qualité : perte mineure. Recommandé : "
+        "désactivé. RIFE avec Garder les poses seulement."},
     Entry{
         "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
         "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "

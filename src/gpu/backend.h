@@ -343,9 +343,10 @@ class Backend {
                                                std::span<Tensor> outputs) = 0;
   virtual std::expected<Fence, Refusal> signal() = 0;
   virtual std::expected<void, Refusal> wait(const Fence& fence) = 0;  // GPU side
-  // The lane of the next calls of this thread (gpu/lanes.h): load() places an engine's activations there,
-  // enqueue() and the kernels are queued on its queue. Dependencies between lanes are the backend's business;
-  // signal() follows the work of all of them. A single-lane backend ignores it.
+  // The lane of the next calls, a state of the backend used by one thread at a time (gpu/lanes.h): load()
+  // places an engine's activations there, enqueue() and the kernels are queued on its queue. Dependencies
+  // between lanes are the backend's business; signal() follows the work of all of them. A single-lane backend
+  // ignores it.
   virtual void use_lane(Lane /*lane*/) {}
   // Waits on the host for the end of all the work queued on each lane: to call before destroying the engines
   // and the buffers it still reads. A backend whose destructions already wait for their queue ignores it.

@@ -16,6 +16,8 @@
 AppId={{6F1D2B7A-3C4E-4D5A-9B8E-1A2C3D4E5F60}
 AppName=Kirari Player
 AppVersion={#AppVer}
+; The setup file's own version resource (AppVer is numeric: project() in CMakeLists.txt).
+VersionInfoVersion={#AppVer}
 AppPublisher=Ta2b
 DefaultDirName={localappdata}\Programs\Kirari Player
 ; The AppId comes from the player before Kirari: the folder of a previous installation is not reused.
