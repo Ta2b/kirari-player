@@ -1,6 +1,7 @@
 # Waivers of the hardware test reports of a final tag (tools/release/hardware-waiver.sh). One line per tag:
-# "<tag> <reference pre-release> <reason>". The guard only accepts it if src/gpu/nvidia, src/kernels,
-# src/lower and src/core have not changed since the reference pre-release.
+# "<tag> <reference pre-release> <reason>". The guard only accepts it if none of the paths the script judges
+# (all of src/, data, the build, the toolkit and dependency versions, the models) has changed since the
+# reference pre-release, and if that pre-release's release carries its own valid hardware reports.
 v0.11.0 v0.11.0-rc.14 no TensorRT, CUDA or FP8 change since rc.14, played on Windows and Linux on the reference machine; since then, subtitles after a seek, AppImage relaunch, fallback key and release notes
 v0.13.0 v0.13.0-rc.36 same commit as rc.36, played on the reference machine; since rc.35, removal of dead code without callers (filtered_warp, next_warm), logo, README and release notes
 v0.13.1 v0.13.1-rc.1 same commit as rc.1; since v0.13.0 the CUDA and Vulkan backends and the kernels only had comments and log messages translated to English; the update system lives in src/app, the calibration choices in src/chain/plan and the bench clip in src/media
