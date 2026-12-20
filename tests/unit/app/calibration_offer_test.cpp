@@ -6,6 +6,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/scratch_dir.h"
+#include "core/file_sync.h"
+#include "core/text_file.h"
+
 using namespace kirari::app::play;
 
 namespace {
@@ -107,6 +111,26 @@ TEST_CASE("The calibration is offered at startup in Auto, on mains, unless decli
   // Neither stage wanted: nothing to measure.
   CHECK_FALSE(offer_at_startup(ProfileState::Missing, kAuto, {.span = false, .rife = false}));
   CHECK(offer_at_startup(ProfileState::Missing, kAuto, {.span = false, .rife = true}));
+}
+
+TEST_CASE("The startup question at most once a day, whatever its answer", "[calibration_offer]") {
+  constexpr std::int64_t kAsked = 1'800'000'000;
+  CHECK_FALSE(asked_recently(0, kAsked));                          // never asked
+  CHECK(asked_recently(kAsked, kAsked + 3600));                    // the next episode, an hour later
+  CHECK_FALSE(asked_recently(kAsked, kAsked + kAskAgainSeconds));  // the next evening
+  CHECK_FALSE(asked_recently(kAsked, kAsked - 60));                // a clock set back asks
+  CHECK_FALSE(offer_at_startup(ProfileState::Missing, {.auto_preset = true, .asked_recently = true}, {}));
+
+  // Its instant survives the launch, beside the other keys of the file; a damaged file asks.
+  const kirari::test::ScratchDir dir("calibration-offer");
+  const auto file = dir / "startup-offers.toml";
+  CHECK(load_question_time(file) == 0);
+  REQUIRE(kirari::core::write_text_atomically(file, "[update]\nasked = 7\n"));
+  REQUIRE(save_question_time(file, kAsked));
+  CHECK(load_question_time(file) == kAsked);
+  CHECK(kirari::core::read_text_file(file)->contains("[update]"));
+  REQUIRE(kirari::core::write_text_atomically(file, "[calibration\nasked = "));
+  CHECK(load_question_time(file) == 0);
 }
 
 TEST_CASE("The tastes an older version kept only in its calibrations", "[calibration_offer]") {

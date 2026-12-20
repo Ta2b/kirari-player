@@ -73,7 +73,7 @@ void stability_section(PlaySettings& d) {
            "small movements. Speed: about half the cost of upscaling, as it works at half size and "
            "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. In Auto, "
            "the calibrated profile stays followed; after turning it on or off, or changing its size, "
-           "Kirari offers the calibration again at the next launch. Recommended: Off, or Normal on "
+           "Kirari offers the calibration again at startup. Recommended: Off, or Normal on "
            "an RTX card."),
        .apply = panel::Apply::Reload});
   // The size it works at, just below: the same trade-off of cost against fineness as the level.

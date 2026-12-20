@@ -27,6 +27,7 @@
 #include "chain/plan/gpu_tier.h"
 #include "core/clock.h"
 #include "core/log.h"
+#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 
@@ -293,7 +294,17 @@ bool offer_calibration_at_startup(PlaceboScreen& screen, PlayerUi& ui, const Pla
   const ProfileState state = profile_state(measured, host, wanted);
   facts.auto_preset = chosen.preset == Preset::Auto;
   facts.offer = chosen.offer_calibration;
-  if (!offer_at_startup(state, facts, wanted.wish)) return true;
+  const std::filesystem::path asked_file = paths::startup_offers(data_dir);
+  const std::int64_t now = core::unix_now_s();
+  facts.asked_recently = asked_recently(load_question_time(asked_file), now);
+  if (!offer_at_startup(state, facts, wanted.wish)) {
+    if (facts.asked_recently && state != ProfileState::Fresh)
+      log_channel("app")->info("calibration not offered: already asked less than a day ago");
+    return true;
+  }
+  // Written first: a window closed on the question counts as seen.
+  if (auto written = save_question_time(asked_file, now); !written)
+    log_channel("app")->warn("{}", written.error().detail);
   constexpr std::array<std::string_view, 8> kWhy{"up to date",     "no calibration for this display",
                                                  "older version",  "another card",
                                                  "other engine",   "measured on battery",

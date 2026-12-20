@@ -65,6 +65,10 @@ inline std::filesystem::path bench(const std::filesystem::path& dir) {
 inline std::filesystem::path resume(const std::filesystem::path& dir) {
   return dir / "resume.tsv";
 }
+// The instant of the last startup questions (calibration_offer.h), next to play.toml.
+inline std::filesystem::path startup_offers(const std::filesystem::path& dir) {
+  return dir / "startup-offers.toml";
+}
 // update.toml: the update state, in the player's folder (paths.data).
 inline std::filesystem::path update_state(const std::filesystem::path& app_data) {
   return app_data / "update.toml";

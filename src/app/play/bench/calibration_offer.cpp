@@ -1,6 +1,17 @@
 // When Kirari offers its calibration (calibration_offer.h).
 #include "app/play/bench/calibration_offer.h"
 
+#include <sstream>
+#include <string>
+
+#include "core/file_sync.h"
+#include "core/text_file.h"
+
+#ifndef TOML_EXCEPTIONS
+#define TOML_EXCEPTIONS 0
+#endif
+#include <toml++-kirari/toml.hpp>
+
 namespace kirari::app::play {
 
 WantedMeasure wanted_of(const PlaySettings& settings) {
@@ -35,10 +46,39 @@ ProfileState profile_state(const std::optional<MachineCalibration>& measured, co
 
 bool offer_at_startup(ProfileState state, const StartupFacts& facts, const CalibrationWish& wish) {
   if (state == ProfileState::Fresh || !facts.auto_preset || !facts.offer || facts.on_battery ||
-      facts.driven || facts.wizard_ran)
+      facts.driven || facts.wizard_ran || facts.asked_recently)
     return false;
   return wish.span || wish.rife;
 }
+
+// --- Once a day ---
+
+bool asked_recently(std::int64_t asked_unix, std::int64_t now_unix) {
+  return asked_unix > 0 && now_unix >= asked_unix && now_unix - asked_unix < kAskAgainSeconds;
+}
+
+std::int64_t load_question_time(const std::filesystem::path& file) {
+  const auto text = core::read_text_file_if_present(file);
+  if (!text || !*text) return 0;
+  const toml::parse_result parsed = toml::parse(**text);
+  if (!parsed) return 0;
+  return parsed.table()["calibration"]["asked"].value_or(std::int64_t{0});
+}
+
+std::expected<void, Refusal> save_question_time(const std::filesystem::path& file, std::int64_t asked_unix) {
+  toml::table root;
+  if (const auto text = core::read_text_file_if_present(file); text && *text) {
+    if (toml::parse_result parsed = toml::parse(**text)) root = std::move(parsed.table());
+  }
+  if (!root.contains("calibration") || !root["calibration"].is_table())
+    root.insert_or_assign("calibration", toml::table{});
+  root["calibration"].as_table()->insert_or_assign("asked", asked_unix);
+  std::ostringstream out;
+  out << root << '\n';
+  return core::write_text_atomically(file, out.str());
+}
+
+// --- Older versions ---
 
 CalibrationWish wish_of(const std::vector<MachineCalibration>& measured) {
   for (const MachineCalibration& calibration : measured) {

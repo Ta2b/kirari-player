@@ -258,11 +258,11 @@ TEST_CASE("the reason of another engine names the engine of the measure", "[wiza
         std::string::npos);
 }
 
-TEST_CASE("\"Later\" says what it leaves: the video waiting, the next launch", "[wizard][calibration]") {
+TEST_CASE("\"Later\" says what it leaves: the video waiting, the next day", "[wizard][calibration]") {
   kirari::app::play::FrenchUi french;
   CalibrationView view{.at_startup = true};
   CHECK(std::string(later_words(view)) ==
-        "Plus tard : Kirari garde ses réglages actuels et redemande au prochain lancement.");
+        "Plus tard : Kirari garde ses réglages actuels et redemande demain.");
   view.video_waiting = true;
   CHECK(std::string(later_words(view)).starts_with("Plus tard : la vidéo démarre"));
   view.never_again = true;

@@ -39,8 +39,8 @@ is measured in one or two runs, about a minute. It always goes to its end, never
 takes up to about six minutes (22 runs at worst). Nothing is measured without the
 user's go-ahead: the assistant's "Start the calibration", Video > General > "Calibrate now", or the question asked at
 startup, on mains power and outside a driven launch, when this display's profile is missing or out of date (an older
-version, another card or engine, a new driver branch, other Auto choices) (`calibration_offer.h`); "Later" asks again
-at the next launch, "Don't offer again at startup" leaves the box in Video > General. A manual setting switches to
+version, another card or engine, a new driver branch, other Auto choices) (`calibration_offer.h`), at most once a day
+so that episodes opened one after another meet it once; "Don't offer again at startup" leaves the box in Video > General. A manual setting switches to
 Custom and keeps the profile; "Back to the calibrated profile", or Auto chosen in the list, returns to it with the
 choices it was measured with. On the
 RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass), with full-size stabilization and

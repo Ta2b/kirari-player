@@ -133,11 +133,11 @@ const char* later_words(const CalibrationView& view) {
                      "Later: the video starts with the current settings, and Kirari no longer asks at "
                      "startup.")
                : i18n::tr(
-                     "Later: the video starts with the current settings, and Kirari asks again at the "
-                     "next launch.");
+                     "Later: the video starts with the current settings, and Kirari asks again "
+                     "tomorrow.");
   return view.never_again
              ? i18n::tr("Later: Kirari keeps its current settings and no longer asks at startup.")
-             : i18n::tr("Later: Kirari keeps its current settings and asks again at the next launch.");
+             : i18n::tr("Later: Kirari keeps its current settings and asks again tomorrow.");
 }
 
 // --- Drawing ---

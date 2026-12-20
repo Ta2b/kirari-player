@@ -268,8 +268,6 @@ constexpr std::array kWizardTexts{
     Entry{"What Kirari measures:", "Ce que Kirari mesure :"},
     Entry{"Tick a sharper picture or smoother motion: nothing else is measured.",
           "Cochez une image plus nette ou un mouvement plus fluide : rien d'autre n'est mesuré."},
-    Entry{"Later: Kirari keeps its current settings and asks again at the next launch.",
-          "Plus tard : Kirari garde ses réglages actuels et redemande au prochain lancement."},
     Entry{"Later: Kirari keeps its current settings.", "Plus tard : Kirari garde ses réglages actuels."},
     Entry{"Calibrate now", "Calibrer maintenant"},
     Entry{"Later", "Plus tard"},
@@ -338,12 +336,13 @@ constexpr std::array kWizardTexts{
     Entry{"Measure again", "Mesurer de nouveau"},
     Entry{"Later: the video starts with the current settings, and Kirari no longer asks at startup.",
           "Plus tard : la vidéo démarre avec les réglages actuels, et Kirari ne demande plus au démarrage."},
-    Entry{
-        "Later: the video starts with the current settings, and Kirari asks again at the next launch.",
-        "Plus tard : la vidéo démarre avec les réglages actuels, et Kirari redemande au prochain lancement."},
     Entry{"For an exact measure, close games and other heavy applications first.",
           "Pour une mesure exacte, fermez d'abord les jeux et les autres applications lourdes."},
     Entry{"Calibration of Kirari for this PC", "Calibration de Kirari pour ce PC"},
+    Entry{"Later: the video starts with the current settings, and Kirari asks again tomorrow.",
+          "Plus tard : la vidéo démarre avec les réglages actuels, et Kirari redemande demain."},
+    Entry{"Later: Kirari keeps its current settings and asks again tomorrow.",
+          "Plus tard : Kirari garde ses réglages actuels et redemande demain."},
 };
 
 }  // namespace
