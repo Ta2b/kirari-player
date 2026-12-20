@@ -148,6 +148,7 @@ struct Flag {
 constexpr Flag kFlags[]{
     {"--fullscreen", &PlayOptions::fullscreen, true},
     {"--hidden", &PlayOptions::hidden, true},
+    {"--log-debug", &PlayOptions::log_debug, true},
     {"--first-run", &PlayOptions::first_run, true},
     {"--rife-image", &PlayOptions::rife_image, true},
     {"--software-gpu", &PlayOptions::software_gpu, true},

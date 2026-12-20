@@ -132,6 +132,27 @@ TEST_CASE("Cleaned log: NT prefix and paths without a drive (C39-11)", "[log]") 
   CHECK(kirari::reduce_log_paths("path Users\\Jean\\Videos\\a.mkv") == "path …/a.mkv");
 }
 
+TEST_CASE("Cleaned log: the sandboxes' system folders stay readable", "[log]") {
+  CHECK(kirari::reduce_log_paths("icd /app/lib/x86_64-linux-gnu/GL/vulkan/icd.d/nvidia_icd.json") ==
+        "icd /app/lib/x86_64-linux-gnu/GL/vulkan/icd.d/nvidia_icd.json");
+  CHECK(kirari::reduce_log_paths("icd /run/host/usr/share/vulkan/icd.d/radeon_icd.x86_64.json") ==
+        "icd /run/host/usr/share/vulkan/icd.d/radeon_icd.x86_64.json");
+  CHECK(kirari::reduce_log_paths("lib /nix/store/abc-mesa/lib/libvulkan_radeon.so") ==
+        "lib /nix/store/abc-mesa/lib/libvulkan_radeon.so");
+  CHECK(kirari::reduce_log_paths("lib /snap/kirari/x1/usr/lib/libva.so.2") ==
+        "lib /snap/kirari/x1/usr/lib/libva.so.2");
+}
+
+TEST_CASE("Cleaned log: a token never leaves in a log line", "[log]") {
+  kirari::set_log_home("");
+  CHECK(kirari::redact_log_text("GET https://anilist.co/api?access_token=SECRET&x=1 failed") ==
+        "GET https://anilist.co/api?access_token=<hidden>&x=1 failed");
+  CHECK(kirari::redact_log_text("Authorization: Bearer abc.def-ghi") == "Authorization: Bearer <hidden>");
+  CHECK(kirari::redact_log_text("{\"refresh_token=r1\"} cb?code=xyz&state=1") ==
+        "{\"refresh_token=<hidden>\"} cb?code=<hidden>&state=1");
+  CHECK(kirari::redact_log_text("decoder exit code=1") == "decoder exit code=1");
+}
+
 TEST_CASE("Cleaned log: the system folders stay readable (C39-11)", "[log]") {
   CHECK(kirari::reduce_log_paths("gpu /dev/dri/renderD128") == "gpu /dev/dri/renderD128");
   CHECK(kirari::reduce_log_paths("lib /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1, ok") ==

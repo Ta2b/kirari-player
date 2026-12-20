@@ -22,6 +22,7 @@
 #include "app/play/screen/windows_hdr.h"
 #include "app/play/system/updater.h"
 #include "core/log.h"
+#include "core/log_file.h"
 #include "core/log_redact.h"
 #include "core/utf8_path.h"
 
@@ -49,6 +50,7 @@ struct State {
   fs::path log_file;
   bool previous_crashed = false;
   bool owns_mark = false;           // session.open carries this process's PID: only it removes it
+  std::string previous_step;        // session.step left by a session that stopped abruptly
   std::string previous_relaunched;  // the reason for the intended relaunch that started this session; empty:
                                     // none
 };
@@ -362,12 +364,19 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
   if (!log_file.empty()) install_crash_dumps(log_file.parent_path() / "crashes");
   set_report_log_file(log_file);
   note_report_fact("kirari", installed_version());
-  note_report_fact("System", os_description());
-  if (const std::string build = build_id_description(); !build.empty()) note_report_fact("Build", build);
+  const std::string system = os_description();
+  const std::string build = build_id_description();
+  note_report_fact("System", system);
+  if (!build.empty()) note_report_fact("Build", build);
+  // In the log too: a kirari.log attached by hand (the player no longer starts) must carry the build that
+  // resolves its stack (module + offset), not only the version.
+  log_channel("app")->info("system: {} · build {}", system, build.empty() ? std::string("unknown") : build);
   // A scripted launch (--keys, --snapshot, benchmark) shares the player's folder without being it: it neither
   // takes nor removes the mark of the player that may be running next to it.
   if (!scripted && !settings_dir.empty() && begin_session(settings_dir))
     log_channel("app")->warn("the previous session stopped abruptly: its log is kirari.log.1");
+  if (const std::string step = previous_session_step(); !step.empty())
+    log_channel("app")->warn("the previous session's last step: {}", step);
   // Windows HDR turned on for a playback and never restored (crash) comes back as it was.
   if (!scripted && !settings_dir.empty()) restore_left_hdr(settings_dir);
   if (relaunched != RelaunchedFor::None) {
@@ -397,7 +406,14 @@ bool begin_session(const fs::path& dir) {
     s.previous_crashed = false;
     return false;
   }
+  {
+    // The previous session's step, read before this one writes its own; a step without a mark is stale.
+    std::ifstream in(dir / "session.step", std::ios::binary);
+    s.previous_step.clear();
+    if (existed && in) std::getline(in, s.previous_step);
+  }
   std::ofstream(mark, std::ios::binary) << own_pid() << '\n';
+  fs::remove(dir / "session.step", error);
   s.owns_mark = true;
   s.previous_crashed = existed;
   return existed;
@@ -408,7 +424,10 @@ void end_session() {
   const std::scoped_lock lock(s.mutex);
   if (s.session_dir.empty()) return;
   std::error_code error;
-  if (s.owns_mark) fs::remove(s.session_dir / "session.open", error);
+  if (s.owns_mark) {
+    fs::remove(s.session_dir / "session.step", error);
+    fs::remove(s.session_dir / "session.open", error);
+  }
   s.owns_mark = false;
   s.session_dir.clear();
 }
@@ -431,6 +450,25 @@ bool previous_session_crashed() {
   return s.previous_crashed;
 }
 
+void note_session_step(std::string_view step) {
+  State& s = state();
+  const std::scoped_lock lock(s.mutex);
+  if (!s.owns_mark || s.session_dir.empty()) return;
+  const fs::path file = s.session_dir / "session.step";
+  std::error_code error;
+  if (step.empty()) {
+    fs::remove(file, error);
+    return;
+  }
+  std::ofstream(file, std::ios::binary | std::ios::trunc) << step << '\n';
+}
+
+std::string previous_session_step() {
+  State& s = state();
+  const std::scoped_lock lock(s.mutex);
+  return s.previous_crashed ? s.previous_step : std::string();
+}
+
 void set_report_log_file(const fs::path& file) {
   State& s = state();
   const std::scoped_lock lock(s.mutex);
@@ -444,14 +482,24 @@ fs::path report_log_file() {
 }
 
 std::string current_report(std::string_view home) {
-  constexpr std::size_t kBody = std::size_t{60} * 1024;  // under the 65,536 characters of an issue body
+  // An issue body holds 65,536 characters in all: the rest of the bug form (description, steps, crash
+  // details) keeps about 12 KiB.
+  constexpr std::size_t kBody = std::size_t{52} * 1024;
   constexpr std::size_t kTail = std::size_t{48} * 1024;
   const fs::path log = report_log_file();
   ReportParts parts;
   parts.facts = report_facts();
+  if (const std::string step = previous_session_step(); !step.empty())
+    parts.facts.emplace_back("Previous session's last step", step);
   parts.home = std::string(home);
   if (!log.empty()) {
     parts.current_log = read_tail(log, kTail);
+    // Past 32 MB in one session the log moved to kirari.1.log and the current part starts almost empty: the
+    // end of the moved part comes first, so that the report keeps its context.
+    if (parts.current_log.size() < kTail) {
+      if (std::string moved = read_tail(log_part(log, 1), kTail - parts.current_log.size()); !moved.empty())
+        parts.current_log = std::move(moved) + parts.current_log;
+    }
     const std::string relaunched = previous_session_relaunched();
     if (previous_session_crashed() || !relaunched.empty()) {
       fs::path previous = log;

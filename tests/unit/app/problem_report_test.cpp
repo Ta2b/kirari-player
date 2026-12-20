@@ -183,6 +183,34 @@ TEST_CASE("Report: the full report attaches the previous session when it crashed
   clear_report_facts();
 }
 
+TEST_CASE("Report: the last step of a session that stopped abruptly survives it, a clean one leaves none",
+          "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-step");
+  end_session();
+  CHECK_FALSE(begin_session(dir));
+  note_session_step("loading engine SPAN (cuda)");
+  note_session_step("playing ep.mkv");  // the loading's step is replaced
+  // A freeze ended by a kill: neither end_session nor the crash handler runs.
+  CHECK(begin_session(dir));
+  CHECK(previous_session_step() == "playing ep.mkv");
+  CHECK(current_report("").find("Previous session's last step: playing ep.mkv") != std::string::npos);
+  end_session();
+  CHECK_FALSE(fs::exists(dir / "session.step"));
+  CHECK_FALSE(begin_session(dir));
+  CHECK(previous_session_step().empty());
+  end_session();
+}
+
+TEST_CASE("Report: a log moved past its size keeps its context in the report", "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-part");
+  write(dir / "kirari.1.log", "context before the move: engine SPAN refused\n");
+  write(dir / "kirari.log", "just after the move\n");
+  set_report_log_file(dir / "kirari.log");
+  const std::string report = current_report("");
+  CHECK(report.find("engine SPAN refused") != std::string::npos);
+  CHECK(report.find("engine SPAN refused") < report.find("just after the move"));
+}
+
 TEST_CASE("Report: a build refusal is held on one line", "[app][report]") {
   clear_report_facts();
   note_build_failure("OutOfMemory", "not enough video memory");

@@ -70,6 +70,7 @@ struct PlayOptions {
   int window_height = 720;
   bool fullscreen = false;                        // --fullscreen: full screen from the opening
   bool hidden = false;                            // --hidden: hidden window (silent benchmark runs)
+  bool log_debug = false;                         // --log-debug: kirari.log keeps the debug lines too
   std::int64_t start_us = 0;                      // --start=S: starting position
   std::int64_t stop_after_us = 0;                 // --seconds=S: quits after S s of playback; 0 never
   std::int64_t fullscreen_after_us = 0;           // --fullscreen-after=S: switches after S s; 0 never

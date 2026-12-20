@@ -10,6 +10,7 @@
 #include <system_error>
 #include <vector>
 
+#include "app/play/player/problem_report.h"
 #include "core/thread_role.h"
 #include "core/utf8_path.h"
 
@@ -195,8 +196,28 @@ LONG WINAPI on_unhandled(EXCEPTION_POINTERS* info) {
   return EXCEPTION_CONTINUE_SEARCH;  // Windows error reporting follows
 }
 
+// An abort, an invalid parameter or a pure call has no exception record: without one the dump names no
+// faulting thread and WinDbg opens it on the writing thread (no .ecxr). One is made here, on the faulting
+// thread, from its own context; the exception codes are the ones Windows gives these ends.
+constexpr DWORD kFatalAppExit = 0x40000015;         // STATUS_FATAL_APP_EXIT: abort, pure call
+constexpr DWORD kInvalidCrtParameter = 0xC0000417;  // STATUS_INVALID_CRUNTIME_PARAMETER
+void dump_here(DWORD code) {
+  CONTEXT context{};
+  RtlCaptureContext(&context);
+  EXCEPTION_RECORD record{};
+  record.ExceptionCode = code;
+  record.ExceptionFlags = EXCEPTION_NONCONTINUABLE;
+#if defined(_M_X64)
+  record.ExceptionAddress = reinterpret_cast<void*>(context.Rip);  // NOLINT(*-reinterpret-cast,*-int-to-ptr)
+#elif defined(_M_ARM64)
+  record.ExceptionAddress = reinterpret_cast<void*>(context.Pc);  // NOLINT(*-reinterpret-cast,*-int-to-ptr)
+#endif
+  EXCEPTION_POINTERS pointers{.ExceptionRecord = &record, .ContextRecord = &context};
+  dump_once(&pointers);  // waits for the writer: record and context outlive the write
+}
+
 void on_abort(int /*signal*/) {
-  dump_once(nullptr);
+  dump_here(kFatalAppExit);
 }
 
 // An invalid parameter passed to the CRT (printf, strcpy_s…) and a pure virtual call would end in __fastfail,
@@ -204,12 +225,12 @@ void on_abort(int /*signal*/) {
 // stop the process.
 void on_invalid_parameter(const wchar_t* /*expression*/, const wchar_t* /*function*/, const wchar_t* /*file*/,
                           unsigned int /*line*/, std::uintptr_t /*reserved*/) {
-  dump_once(nullptr);
+  dump_here(kInvalidCrtParameter);
   std::abort();
 }
 
 void on_pure_call() {
-  dump_once(nullptr);
+  dump_here(kFatalAppExit);
   std::abort();
 }
 #else
@@ -376,10 +397,17 @@ void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
 }
 
 void note_crash_stage(std::string_view stage) {
-  const std::scoped_lock lock(g_stage_writers);
-  const std::size_t length = std::min(stage.size(), g_stage.size() - 1);
-  std::ranges::copy(stage.substr(0, length), g_stage.begin());
-  g_stage[length] = '\0';
+  std::string kept(stage.substr(0, g_stage.size() - 1));
+  // The handler writes the step straight into kirari.log, past the log's own escaping: a file name with a
+  // line feed would add a forged line to a public report.
+  std::ranges::replace_if(
+      kept, [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7f; }, '?');
+  {
+    const std::scoped_lock lock(g_stage_writers);
+    std::ranges::copy(kept, g_stage.begin());
+    g_stage[kept.size()] = '\0';
+  }
+  note_session_step(kept);
 }
 
 std::string crash_stage() {

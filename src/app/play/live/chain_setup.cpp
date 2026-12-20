@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <format>
 #include <span>
+#include <string_view>
 #include <utility>
 
 #include "app/play/engines/drba_model.h"
@@ -526,6 +527,9 @@ WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const 
 
 Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   const auto log = log_channel("app");
+  // The facts of a previous chain (another video, a retry) would read as this one's in the report. "CUDA
+  // lanes" stays: it belongs to the backend, which outlives the chain.
+  for (const std::string_view fact : {"Engine build", "SPAN precision"}) forget_report_fact(fact);
   const media::TrackInfo& video = p.video;
   ChainEngines c;
   take_trials(c, p.options);

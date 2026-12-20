@@ -5,7 +5,6 @@
 
 #include "app/play/player/problem_report.h"
 #include "app/play/settings/settings.h"
-#include "app/play/ui/chain_labels.h"
 #include "chain/plan/auto_config.h"
 
 namespace kirari::app::play {
@@ -57,7 +56,7 @@ std::string settings_changes_text(const PlaySettings& settings) {
 }
 
 void note_preset_facts(const PlaySettings& settings) {
-  note_report_fact("Preset", label(settings.preset));                            // i18n-ok: report
+  note_report_fact("Preset", label_key(settings.preset));  // i18n-ok: report, read in English
   note_report_fact("Changed settings", "\n" + settings_changes_text(settings));  // i18n-ok: report
 }
 

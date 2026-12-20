@@ -1,5 +1,5 @@
-// The cleaned log (log_redact.h): home directory replaced by "~", absolute paths reduced to their file name,
-// control characters escaped.
+// The cleaned log (log_redact.h): home directory replaced by "~", secrets hidden, absolute paths reduced to
+// their file name, control characters escaped.
 #include "core/log_redact.h"
 
 #include <algorithm>
@@ -108,6 +108,37 @@ std::string short_form(const std::string& dir) {
 }
 #endif
 
+// --- Secrets ---
+
+// The value after a secret's marker, up to a space, a quote, '&' or the end, becomes "<hidden>". "code=" is
+// only an OAuth code after '?' or '&' (a URL): "exit code=1" stays readable.
+void hide_secrets(std::string& text) {
+  constexpr std::string_view kMarkers[] = {
+      "access_token=", "refresh_token=", "client_secret=", "bearer ", "?code=", "&code="};
+  constexpr std::string_view kHidden = "<hidden>";
+  constexpr std::string_view kValueEnd = " \t\r\n\"'&,;)]}";
+  const std::string lower = core::ascii_lower(text);
+  std::string out;
+  out.reserve(text.size());
+  std::size_t copied = 0;
+  for (std::size_t at = 0; at < lower.size(); ++at) {
+    for (const std::string_view marker : kMarkers) {
+      if (lower.compare(at, marker.size(), marker) != 0) continue;
+      const std::size_t value = at + marker.size();
+      std::size_t end = text.find_first_of(kValueEnd, value);
+      if (end == std::string::npos) end = text.size();
+      if (end == value) break;
+      out.append(text, copied, value - copied).append(kHidden);
+      copied = end;
+      at = end - 1;
+      break;
+    }
+  }
+  if (copied == 0) return;
+  out.append(text, copied);
+  text = std::move(out);
+}
+
 // --- Path recognition ---
 
 bool is_separator(char c) {
@@ -190,10 +221,13 @@ std::size_t path_end(std::string_view text, std::size_t at) {
 }
 
 // System directories, which carry no user data (the home directory is already replaced before): support wants
-// to see them in full (which Vulkan ICD, which libcuda, Flatpak or system).
+// to see them in full (which Vulkan ICD, which libcuda, Flatpak or system). The sandboxes' own trees too:
+// Flatpak's runtime (/app, /run/host), NixOS's store, Snap's.
 bool is_system_path(std::string_view path) {
   for (const std::string_view prefix :
        {"/usr/", "/lib/", "/lib64/", "/opt/", "/etc/", "/dev/", "/sys/", "/proc/"})
+    if (path.starts_with(prefix)) return true;
+  for (const std::string_view prefix : {"/app/", "/run/host/", "/nix/store/", "/snap/"})
     if (path.starts_with(prefix)) return true;
   if (path.size() > 3 && path[1] == ':' && is_separator(path[2])) {
     const std::string lower = core::ascii_lower(path.substr(3, 20));
@@ -289,6 +323,8 @@ std::string redact_log_text(std::string_view text) {
   for (const std::string& form : home().forms) replace_all(out, form, "~");
   for (const std::string& mount : home().mounts)
     replace_all(out, mount, mount.substr(0, mount.find_last_of('/') + 1) + "<user>");
+  // No call site logs a token today; this keeps a future "warn(url)" from publishing one in an issue.
+  hide_secrets(out);
   return out;
 }
 

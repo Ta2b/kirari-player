@@ -69,6 +69,7 @@ std::string play_usage(bool debug) {
       "  --first-run            first-launch assistant (preferences and calibration), even if already\n"
       "                         seen\n"
       "  --hidden               hidden window (silent benchmark runs)\n"
+      "  --log-debug            kirari.log keeps the debug lines too (when support asks for them)\n"
       "  --keys=S:key,…         keys pressed automatically (tests), e.g. 3:Right,5:Space;\n"
       "                         export or export=FILE.mkv (or .mp4, .mov) starts exporting\n"
       "                         the current chain (export-lossless=FILE.mkv: lossless FFV1);\n"
