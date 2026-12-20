@@ -7,6 +7,7 @@
 #include <fstream>
 #include <mutex>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -306,7 +307,7 @@ std::expected<fs::path, Refusal> fetch_package(const core::UpdatePackage& packag
   std::error_code error;
   fs::create_directories(folder, error);
   if (error) return io_refusal(i18n::tr("cannot write"), folder, error);
-  const fs::path file = folder / name;
+  fs::path file = folder / name;
   fs::path part = file;
   part += ".part";
   if (fs::is_regular_file(file, error)) fs::rename(file, part, error);
@@ -337,8 +338,8 @@ std::expected<fs::path, Refusal> fetch_package(const core::UpdatePackage& packag
     return refuse(RefusalCode::HashMismatch,
                   i18n::tr("the downloaded update does not match the signed manifest"));
   }
-  if ((error = core::rename_retrying(part, file, core::kLargeFilePatience)))
-    return io_refusal(i18n::tr("cannot write"), file, error);
+  error = core::rename_retrying(part, file, core::kLargeFilePatience);
+  if (error) return io_refusal(i18n::tr("cannot write"), file, error);
   return file;
 }
 
@@ -390,7 +391,8 @@ std::expected<PreparedUpdate, Refusal> prepare_archive(const fs::path& file, std
     return std::unexpected(unpacked.error());
   }
   sync_unpacked(into);
-  if ((error = core::rename_retrying(into, done, core::kLargeFilePatience))) {
+  error = core::rename_retrying(into, done, core::kLargeFilePatience);
+  if (error) {
     remove_quietly(into);
     return io_refusal(i18n::tr("cannot write"), done, error);
   }
@@ -420,7 +422,7 @@ namespace {
 // The failure of one round for this version: the next waits longer.
 void note_failure(const fs::path& state_file, const std::string& version, const Refusal& why) {
   if (why.code == RefusalCode::Cancelled) return;
-  (void)change_update_state(state_file, [&](UpdateState& s) {
+  std::ignore = change_update_state(state_file, [&](UpdateState& s) {
     if (s.attempt_version != version) {
       s.attempt_version = version;
       s.attempt_failures = 0;
@@ -437,7 +439,7 @@ std::optional<fs::path> fetched_file(const UpdateState& state, std::string_view 
   if (state.fetched_version != version || state.fetched_path.empty() || state.fetched_sha256.empty() ||
       state.fetched_section != package_section(place.kind))
     return std::nullopt;
-  const fs::path file = core::path_from_utf8(state.fetched_path);
+  fs::path file = core::path_from_utf8(state.fetched_path);
   std::error_code error;
   if (!fs::is_regular_file(file, error)) return std::nullopt;
   return file;
@@ -456,12 +458,12 @@ std::expected<std::optional<fs::path>, Refusal> fetched_checked(const fs::path& 
                                                                 const UpdateState& state,
                                                                 std::string_view version,
                                                                 const InstallPlace& place) {
-  const auto file = fetched_file(state, version, place);
+  auto file = fetched_file(state, version, place);
   if (!file) return std::nullopt;
   const auto hash = onnx::sha256_file(*file);
   if (hash && *hash == state.fetched_sha256) return file;
   remove_quietly(*file);
-  (void)change_update_state(state_file, forget_fetched);
+  std::ignore = change_update_state(state_file, forget_fetched);
   return refuse(RefusalCode::HashMismatch,
                 i18n::tr("the downloaded update does not match the signed manifest"));
 }
@@ -594,8 +596,8 @@ std::optional<std::string> not_now(const UpdateState& state, const std::string& 
 }  // namespace
 
 std::expected<std::string, Refusal> download_update(const fs::path& state_file, const InstallPlace& place,
-                                                    DownloadWhen when, const std::stop_token& stop) {
-  return download_update(state_file, place, std::move(when), stop, UpdateFetch(fetch_https),
+                                                    const DownloadWhen& when, const std::stop_token& stop) {
+  return download_update(state_file, place, when, stop, UpdateFetch(fetch_https),
                          PackageFetch([](std::string_view url, const fs::path& file, std::int64_t max_bytes,
                                          int max_seconds, bool background, const std::stop_token& token) {
                            return fetch_https_package(url, file, max_bytes, max_seconds, background, token);
@@ -604,7 +606,7 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
 }
 
 std::expected<std::string, Refusal> download_update(const fs::path& state_file, const InstallPlace& place,
-                                                    DownloadWhen when, const std::stop_token& stop,
+                                                    const DownloadWhen& when, const std::stop_token& stop,
                                                     const UpdateFetch& fetch_manifest,
                                                     const PackageFetch& fetch_package_file,
                                                     const Unpack& unpack) {
@@ -791,7 +793,7 @@ bool blocked_here(const InstallPlace& place) {
 
 bool installs_at_close(const UpdateState& state, const InstallPlace& place) {
   if (place.kind == InstallKind::Elsewhere || blocked_here(place)) return false;
-  if (!state.ready_version.empty()) return prepared_here(core::path_from_utf8(state.ready_path), place);
+  if (!state.ready_version.empty()) return ready_for(state, place);
   return fetched_file(state, state.fetched_version, place).has_value();
 }
 
@@ -812,7 +814,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   if (state.ready_version.empty() || !prepared_here(ready, place)) return false;
   const std::string version = state.ready_version;
   const auto failed = [&](Refusal why) -> std::expected<bool, Refusal> {
-    (void)change_update_state(state_file, forget_ready);
+    std::ignore = change_update_state(state_file, forget_ready);
     note_failure(state_file, version, why);
     return std::unexpected(std::move(why));
   };
@@ -823,7 +825,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   const CopyRecord swapping{.swapping = version, .previous = std::string(installed_version())};
   if (auto marked = write_copy_record(place, swapping); !marked) return std::unexpected(marked.error());
   if (auto swapped = swap_in(ready, place); !swapped) {
-    if (!swap_kept(place)) (void)write_copy_record(place, {});
+    if (!swap_kept(place)) std::ignore = write_copy_record(place, {});
     return failed(swapped.error());
   }
   remove_quietly(unpack_folder(place.target));
@@ -836,8 +838,8 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
     // Unfinished: the next launch tries again, and says why.
     CopyRecord left = swapping;
     left.did_not_start = true;
-    (void)write_copy_record(place, restored.has_value() && !swap_kept(place) ? CopyRecord{} : left);
-    (void)change_update_state(state_file, [&](UpdateState& s) {
+    std::ignore = write_copy_record(place, restored.has_value() && !swap_kept(place) ? CopyRecord{} : left);
+    std::ignore = change_update_state(state_file, [&](UpdateState& s) {
       forget_ready(s);
       s.refused_version = version;
       s.last_error = tried.error().detail;
@@ -847,8 +849,8 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
     return std::unexpected(tried.error());
   }
   set_listed_version(place, version);
-  (void)write_copy_record(place, {.version = version, .previous = std::string(installed_version())});
-  (void)change_update_state(state_file, [&](UpdateState& s) {
+  std::ignore = write_copy_record(place, {.version = version, .previous = std::string(installed_version())});
+  std::ignore = change_update_state(state_file, [&](UpdateState& s) {
     forget_ready(s);
     s.last_error.clear();
     s.notice = i18n::tr_format("Kirari {} is installed", version);

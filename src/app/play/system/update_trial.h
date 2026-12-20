@@ -7,8 +7,9 @@
 // closed cleanly without a video counts for nothing, up to kTrialLaunches launches without proof. An
 // installation cut in the middle (power cut, the process killed) is undone at the next launch of that copy.
 // The trial is the copy's own (update_record.h): it follows the copy when it moves, and another copy sharing
-// update.toml neither reads nor changes it. A rollback that could not finish is tried again at each launch,
-// whatever version then runs.
+// update.toml neither reads nor changes it. A rollback that could not finish stops the launch and is tried
+// again at the next one, by the version in trial or the one it replaced; a version installed by hand over the
+// copy settles the kept files instead.
 //
 // The version in trial is the one that judges itself: a crash before begin_update_trial (the first steps of
 // main) is not seen. It runs as early as the single instance allows.

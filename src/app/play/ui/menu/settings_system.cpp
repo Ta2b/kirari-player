@@ -247,12 +247,13 @@ void update_choices(PlaySettings& d) {
                       "download already started goes on, slowly. Recommended: Daily."));
 }
 
-// The installed version, the one available or ready, the last check.
-void update_version_notes(const UpdateState& state) {
+// The installed version, the one available or ready, the last check. ready_here: the closing of this launch
+// installs the prepared update (not another copy's, not a launch outside the single instance).
+void update_version_notes(const UpdateState& state, bool ready_here) {
   if (update_public_keys({}).empty())
     note(i18n::tr("This package has no signing key: updates cannot be verified."));
   note(i18n::tr_format("Installed version: {}", installed_version()));
-  if (!state.ready_version.empty()) {
+  if (!state.ready_version.empty() && ready_here) {
     note(i18n::tr_format("Kirari {} is downloaded: it installs when you close the player",
                          state.ready_version));
   } else if (const auto progress = download_progress(); progress && progress->total > 0) {
@@ -299,7 +300,10 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
     note(i18n::tr(
         "This copy of Kirari is installed by your system or kept elsewhere: the player only announces "
         "new versions."));
-  update_version_notes(state);
+  // The closing of this launch installs the prepared update here (not another copy's, nor outside the
+  // single instance).
+  const bool ready_here = place.installs && installs_at_close(state, *result.install);
+  update_version_notes(state, ready_here);
 
   const bool busy = result.pending != nullptr;
   ImGui::BeginDisabled(busy);
@@ -321,8 +325,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   }
   ImGui::EndDisabled();
   // Ready: the player can close and start again on this video at once, the new version in place.
-  if (!state.ready_version.empty() && d.update_mode == UpdateMode::Auto && place.installs &&
-      installs_at_close(state, *result.install)) {
+  if (!state.ready_version.empty() && d.update_mode == UpdateMode::Auto && ready_here) {
     ImGui::SameLine();
     if (ImGui::Button(i18n::tr("Restart to install"))) result.restart_asked = true;
   }

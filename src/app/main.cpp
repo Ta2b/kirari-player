@@ -598,8 +598,8 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
   }
   if (step == play::TrialStep::Broken) {
     const std::string text = play::i18n::tr(
-        "The previous version of Kirari could not be put back entirely: a file is in use. Close the other "
-        "programs, then open Kirari again; if this persists, install Kirari again.");
+        "Some files of the previous version of Kirari could not be put back. Close the other programs, then "
+        "open Kirari again; if this persists, install Kirari again.");
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
     return 1;
   }

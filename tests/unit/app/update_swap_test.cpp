@@ -286,6 +286,36 @@ TEST_CASE("update trial: a self-test whose rollback did not finish says why at t
   CHECK(after.notice.contains("does not start"));
 }
 
+TEST_CASE("update trial: an AppImage swap cut before its rename starts as it is", "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-appimage-link");
+  const fs::path image = dir / "apps" / "Kirari.AppImage";
+  write(image, "98 image");
+  const InstallPlace place{.kind = InstallKind::AppImage, .target = image};
+  // The cut came after the record and the link, before the rename: the backup is the image in place.
+  REQUIRE(write_copy_record(place, {.swapping = "99.0.0", .previous = "98.0.0"}));
+  fs::create_hard_link(image, appimage_backup(image));
+  const fs::path state = dir / "update.toml";
+  CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::Go);
+  CHECK(read(image) == "98 image");
+  CHECK_FALSE(swap_kept(place));
+  CHECK(read_copy_record(place).empty());
+}
+
+TEST_CASE("update trial: an AppImage backup copy cut short is never put back", "[update-swap]") {
+  const kirari::test::ScratchDir dir("trial-appimage-copy");
+  const fs::path image = dir / "apps" / "Kirari.AppImage";
+  write(image, "98 image, two hundred megabytes");
+  const InstallPlace place{.kind = InstallKind::AppImage, .target = image};
+  REQUIRE(write_copy_record(place, {.swapping = "99.0.0", .previous = "98.0.0"}));
+  // Without links, the backup is copied under a temporary name first: a cut leaves only that.
+  fs::path partial = appimage_backup(image);
+  partial += ".kirari-part";
+  write(partial, "98 ima");
+  const fs::path state = dir / "update.toml";
+  CHECK(begin_update_trial(state, place, "98.0.0") == TrialStep::Go);
+  CHECK(read(image) == "98 image, two hundred megabytes");
+}
+
 TEST_CASE("update trial: an installation cut at closing is undone at launch", "[update-swap]") {
   const kirari::test::ScratchDir dir("trial-cut");
   write(dir / "old" / "kirari.kirari-old", "old player");

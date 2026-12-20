@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -135,7 +136,7 @@ void list_leftovers(const fs::path& folder, const std::vector<fs::path>& leftove
   if (!text.empty() && !text.ends_with('\n')) text += '\n';
   for (const fs::path& relative : leftovers)
     if (!listed.contains(generic_name(relative))) text += generic_name(relative) + "\n";
-  (void)core::write_text_atomically(folder / std::string(kFileList), text);
+  std::ignore = core::write_text_atomically(folder / std::string(kFileList), text);
 }
 
 // Each entry checked against the disk: a step the swap never reached is left as it is. A file that cannot
@@ -164,13 +165,15 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
     if (present(target)) {
       aside = with_suffix(target, kDiscardedSuffix);
       remove_quietly(aside);
-      if ((error = move_file(target, aside))) {
+      error = move_file(target, aside);
+      if (error) {
         clear_discarded();
         return io_refusal(i18n::tr("cannot restore"), target, error);
       }
     }
-    if (it->replaced && (error = move_file(old, target))) {
-      if (!aside.empty()) (void)move_file(aside, target);
+    error = it->replaced ? move_file(old, target) : std::error_code();
+    if (it->replaced && error) {
+      if (!aside.empty()) std::ignore = move_file(aside, target);
       clear_discarded();
       return io_refusal(i18n::tr("cannot restore"), target, error);
     }
@@ -244,10 +247,12 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     if (entry.replaced) {
       const fs::path old = with_suffix(target, kReplacedSuffix);
       remove_quietly(old);
-      if ((error = move_file(target, old))) return failed(target);
+      error = move_file(target, old);
+      if (error) return failed(target);
     }
     if (std::ranges::contains(obsolete, entry.relative)) continue;
-    if ((error = move_file(from / entry.relative, target))) return failed(target);
+    error = move_file(from / entry.relative, target);
+    if (error) return failed(target);
   }
   return {};
 }
@@ -262,14 +267,21 @@ std::expected<void, Refusal> swap_appimage(const fs::path& prepared, const fs::p
   std::error_code error;
   fs::create_hard_link(appimage, backup, error);
   if (error) {
+    // No links on this volume (exFAT, FUSE): a full copy, under a temporary name until it is complete, so a
+    // copy cut halfway is never taken for the backup.
+    fs::path partial = backup;
+    partial += ".kirari-part";
     error.clear();
-    fs::copy_file(appimage, backup, error);
+    fs::copy_file(appimage, partial, fs::copy_options::overwrite_existing, error);
+    if (!error) error = core::sync_file(partial);
+    if (!error) error = core::rename_retrying(partial, backup);
     if (error) {
-      remove_quietly(backup);
+      remove_quietly(partial);
       return io_refusal(i18n::tr("cannot write"), backup, error);
     }
   }
-  if ((error = core::rename_retrying(prepared, appimage))) {
+  error = core::rename_retrying(prepared, appimage);
+  if (error) {
     remove_quietly(backup);
     return io_refusal(i18n::tr("cannot replace"), appimage, error);
   }
@@ -287,6 +299,12 @@ std::expected<bool, Refusal> roll_back_swap(const InstallPlace& place) {
   if (place.kind == InstallKind::AppImage) {
     const fs::path backup = appimage_backup(place.target);
     if (!present(backup)) return false;
+    // A swap cut between the link and the rename: the backup is the image in place, nothing to bring back.
+    std::error_code same_error;
+    if (fs::equivalent(backup, place.target, same_error)) {
+      remove_quietly(backup);
+      return false;
+    }
     if (const std::error_code error = move_file(backup, place.target))
       return io_refusal(i18n::tr("cannot restore"), place.target, error);
     return true;

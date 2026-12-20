@@ -132,10 +132,10 @@ struct DownloadWhen {
 // (refused_version) is not downloaded again. The message for the page and the log. One download at a time in
 // the process.
 std::expected<std::string, Refusal> download_update(const std::filesystem::path& state_file,
-                                                    const InstallPlace& place, DownloadWhen when,
+                                                    const InstallPlace& place, const DownloadWhen& when,
                                                     const std::stop_token& stop);
 std::expected<std::string, Refusal> download_update(const std::filesystem::path& state_file,
-                                                    const InstallPlace& place, DownloadWhen when,
+                                                    const InstallPlace& place, const DownloadWhen& when,
                                                     const std::stop_token& stop,
                                                     const UpdateFetch& fetch_manifest,
                                                     const PackageFetch& fetch_package, const Unpack& unpack);

@@ -8,6 +8,7 @@
 #include <mutex>
 #include <optional>
 #include <stop_token>
+#include <tuple>
 #include <utility>
 
 #include "app/play/player/player.h"
@@ -51,13 +52,13 @@ std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode 
   const UpdateState state = load_update_state(news.file);
   if (!state.notice.empty()) {
     news.shown.store(true);
-    (void)change_update_state(news.file, [](UpdateState& s) { s.notice.clear(); });
+    std::ignore = change_update_state(news.file, [](UpdateState& s) { s.notice.clear(); });
     return i18n::Translated::data(state.notice);
   }
   // The old "notify" reads as "Install automatically": said once, not changed behind the user's back.
   if (mode == UpdateMode::Auto && news.installs.load() && !state.mode_announced) {
     news.shown.store(true);
-    (void)change_update_state(news.file, [](UpdateState& s) { s.mode_announced = true; });
+    std::ignore = change_update_state(news.file, [](UpdateState& s) { s.mode_announced = true; });
     return i18n::ui_tr(
         "Kirari now installs its updates when you close it (Settings > General > Application)");
   }

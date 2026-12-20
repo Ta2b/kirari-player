@@ -512,3 +512,14 @@ TEST_CASE("updates: another copy's prepared update does not hold this copy back"
   CHECK_FALSE(answer);
   CHECK_FALSE(installs_at_close(load_update_state(state), archive));
 }
+
+TEST_CASE("updates: a prepared folder that is gone does not count as ready at closing", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-ready-gone");
+  const fs::path state = dir / "update.toml";
+  const InstallPlace place{.kind = InstallKind::WindowsSetup, .target = dir / "player"};
+  write(dir / "player" / std::string(kPlayer), "98 player");
+  const std::string ready = kirari::core::to_utf8(dir / "player" / std::string(kUnpackFolder) / "99.0.0");
+  REQUIRE(
+      save_update_state(state, {.latest_version = "99.0.0", .ready_version = "99.0.0", .ready_path = ready}));
+  CHECK_FALSE(installs_at_close(load_update_state(state), place));
+}
