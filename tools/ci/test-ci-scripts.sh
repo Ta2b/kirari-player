@@ -108,15 +108,23 @@ dir="$(pr_repo mp "Fix the tail" "Parity: pass 12 cases on RTX 4070 Ti (ctest -L
 expect 0 "check-pr-measurement: a structured parity passes" "" measured "$dir"
 dir="$(pr_repo mt "Move the kernel" "Witness: $(printf 'a%.0s' {1..64}) on two clips")"
 expect 0 "check-pr-measurement: a structured witness passes" "" measured "$dir"
-# The trial registry: a past date fails, a future date passes, a forgotten menu box fails.
+# The trial registry: a past date fails, a future date passes, a forgotten menu box fails, a document that does
+# not name its entry fails, an Essai on by default fails, an unregistered trial setting, gate or bit fails.
 trials_repo() {  # name date ExperimentalSettings-field
   local dir="$work/$1"
-  mkdir -p "$dir/tools/ci" "$dir/src/app/play/player" "$dir/src/chain/plan" "$dir/docs"
+  mkdir -p "$dir/tools/ci" "$dir/src/app/play/player" "$dir/src/app/play/settings" "$dir/src/chain/plan" \
+    "$dir/src/render" "$dir/src/gpu" "$dir/docs"
   cp "$here/check-trial-options.py" "$dir/tools/ci/"
-  : > "$dir/docs/a.md"
+  printf -- '--trial, experimental.trial_box, interpolation.trial_setting, kTrialBit\n' > "$dir/docs/a.md"
   printf '{"--trial", Trial::Essai, "%s", "docs/a.md"},\n{"experimental.trial_box", Trial::Essai, "%s", "docs/a.md"},\n' \
     "$2" "$2" > "$dir/src/app/play/player/trial_options.h"
+  printf '{"kTrialBit", "--trial", "docs/a.md"},\n' >> "$dir/src/app/play/player/trial_options.h"
   printf 'struct ExperimentalSettings {\n  bool %s = true;\n};\n' "$3" > "$dir/src/chain/plan/chain_settings.h"
+  printf 'inline constexpr std::uint32_t kTrialBit = 1U << 3U;\n' > "$dir/src/gpu/trials.h"
+  printf 'value("interpolation", "trial_setting", A::Live, field(&C::trial_setting)),\n' \
+    > "$dir/src/app/play/settings/settings_schema.cpp"
+  : > "$dir/src/app/play/settings/settings.h"
+  : > "$dir/src/render/grade_params.h"
   echo "$dir/tools/ci/check-trial-options.py"
 }
 expect 1 "check-trial-options: past date refused" "decision due" \
@@ -129,6 +137,34 @@ bench="$(trials_repo tb 2026-12-31 trial_box)"
 printf 'const char* v = std::getenv("KIRARI_AB_NEW");  // env: bench\n' > "$work/tb/src/bench.cpp"
 expect 1 "check-trial-options: bench variable outside the registry refused" "bench variable missing" \
   python3 -I "$bench" --today=2026-12-02
+unnamed="$(trials_repo tn 2026-12-31 trial_box)"
+printf 'kTrialBit\n' > "$work/tn/docs/a.md"
+expect 1 "check-trial-options: entry its document does not name refused" "not named in docs/a.md" \
+  python3 -I "$unnamed" --today=2026-12-02
+active="$(trials_repo ta 2026-12-31 trial_box)"
+printf '{"KIRARI_AB_ON", Trial::Essai, "2026-12-31", "docs/a.md"},\n' >> "$work/ta/src/app/play/player/trial_options.h"
+printf 'KIRARI_AB_ON\n' >> "$work/ta/docs/a.md"
+printf 'const char* on = std::getenv("KIRARI_AB_ON");  // env: bench\nconst bool fast = on == nullptr || std::string_view(on) != "0";\n' \
+  > "$work/ta/src/bench.cpp"
+expect 1 "check-trial-options: Essai on by default refused" "a Secours, not an Essai" \
+  python3 -I "$active" --today=2026-12-02
+sed -i 's/{"KIRARI_AB_ON", Trial::Essai/{"KIRARI_AB_ON", Trial::Secours/' "$work/ta/src/app/play/player/trial_options.h"
+expect 0 "check-trial-options: Secours on by default accepted" "" python3 -I "$active" --today=2026-12-02
+setting="$(trials_repo ts 2026-12-31 trial_box)"
+printf 'struct C {\n  // Trial, off by default.\n  bool trial_setting = false;\n};\n' >> "$work/ts/src/chain/plan/chain_settings.h"
+expect 1 "check-trial-options: setting called a trial outside the registry refused" "interpolation.trial_setting" \
+  python3 -I "$setting" --today=2026-12-02
+printf '{"interpolation.trial_setting", Trial::Essai, "2026-12-31", "docs/a.md"},\n' \
+  >> "$work/ts/src/app/play/player/trial_options.h"
+expect 0 "check-trial-options: registered trial setting accepted" "" python3 -I "$setting" --today=2026-12-02
+gate="$(trials_repo tg 2026-12-31 trial_box)"
+printf 'inline constexpr bool kNewInAuto = false;\n' > "$work/tg/src/chain/plan/auto_config.h"
+expect 1 "check-trial-options: compile-time gate outside the registry refused" "kNewInAuto: compile-time gate" \
+  python3 -I "$gate" --today=2026-12-02
+bit="$(trials_repo tk 2026-12-31 trial_box)"
+printf 'inline constexpr std::uint32_t kTrialHidden = 1U << 4U;\n' >> "$work/tk/src/gpu/trials.h"
+expect 1 "check-trial-options: trial bit outside the registry refused" "kTrialHidden: trial bit missing" \
+  python3 -I "$bit" --today=2026-12-02
 
 # check-raw-threads refuses a constructed std::thread, lets a declared member through.
 threads_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-raw-threads.sh' _ "$1"; }
