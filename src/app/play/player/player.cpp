@@ -234,7 +234,7 @@ void announce_profile(Player& player, const PlaySettings& saved, const Calibrati
   const ProfileState state = profile_state(measured, host, wanted);
   if (!machine_changed(state)) return;
   const std::filesystem::path file = paths::notices(data_dir);
-  const std::string key = change_key(state, host);
+  const std::string key = change_key(state, host, measured);
   if (load_noticed(file) == key) return;
   if (auto written = save_noticed(file, key); !written)
     log_channel("app")->warn("{}", written.error().detail);

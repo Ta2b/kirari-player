@@ -51,7 +51,7 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
       "Kirari can then measure what this card plays smoothly, in one to two minutes, and keep the finest. "
       "Say what you like first, or keep the recommended settings."));
   const float tall = ImGui::GetFrameHeight() * 1.4F;
-  if (ImGui::Button(i18n::tr("Customize"), {0.0F, tall})) next(wizard);
+  if (ImGui::Button(i18n::tr("Customize"), {0.0F, tall})) customize(wizard);
   panel::tip(i18n::tr("Customize"),
              i18n::tr("Three short screens of tastes, then how to fit this PC: calibrate it, take the "
                       "estimate for this card, or set it yourself. Recommended: if you know what you like."));
@@ -177,20 +177,12 @@ void read_battery(FirstRunView& view) {
   view.battery_read_us = now;
 }
 
-// The three ways, each one click: the measure stays on this screen, the two others move on. The measure is
-// the primary button; a waiting video and a profile already followed are said beside the quicker way.
-void draw_ways(FirstRunView& view, Wizard& wizard) {
-  note(
-      i18n::tr("How should Kirari set the picture on this PC? Settings (p) > Video > General can change it "
-               "later."));
-  if (view.video_waiting)
-    note(i18n::tr(
-        "Your video starts when the assistant ends: Use the estimated settings gets there at once."));
-  const float tall = ImGui::GetFrameHeight() * 1.4F;
-  ImGui::Spacing();
+// The measure, the primary way, or a second one when a profile Auto already follows is kept.
+void draw_calibrate(FirstRunView& view, Wizard& wizard, bool primary, float tall) {
   ImGui::BeginDisabled(view.bench_on_battery);
-  if (view.focus_way && !view.bench_on_battery) ImGui::SetKeyboardFocusHere();
-  if (accent_button(i18n::tr("Calibrate this PC"), tall)) {
+  if (view.focus_way && primary && !view.bench_on_battery) ImGui::SetKeyboardFocusHere();
+  const char* label = i18n::tr("Calibrate this PC");
+  if (primary ? accent_button(label, tall) : ImGui::Button(label, {0.0F, tall})) {
     wizard.by_hand = false;
     view.bench_asked = true;
   }
@@ -199,18 +191,43 @@ void draw_ways(FirstRunView& view, Wizard& wizard) {
     note(
         i18n::tr("On battery, the card is slowed down and the measure would be wrong: plug the PC in to "
                  "calibrate it, or choose another way."));
-  else
+  else if (primary)
     note(
         i18n::tr("Recommended. Kirari plays a short test clip with what you ticked and keeps the finest "
                  "settings this PC holds without stutter: usually one to two minutes, up to about six on a "
                  "PC that is hard to measure. The window may flicker; you can stop at any time."));
-  ImGui::Spacing();
-  if (view.focus_way && view.bench_on_battery) ImGui::SetKeyboardFocusHere();
-  if (view.profile_followed) {
-    if (ImGui::Button(i18n::tr("Keep the calibrated profile"), {0.0F, tall})) take_estimate(wizard);
+  else
+    note(i18n::tr(
+        "Measures again with what you ticked and replaces the profile: usually one to two minutes, "
+        "up to about six on a PC that is hard to measure. The window may flicker; you can stop at any "
+        "time."));
+}
+
+// The three ways, each one click: the measure stays on this screen, the two others move on. The measure is
+// the primary way, unless a profile Auto already follows on this display is kept: measuring again is then the
+// user's idea, not a recommendation.
+void draw_ways(FirstRunView& view, Wizard& wizard) {
+  note(
+      i18n::tr("How should Kirari set the picture on this PC? Settings (p) > Video > General can change it "
+               "later."));
+  const bool keep = view.profile_followed;
+  if (view.video_waiting)
     note(
-        i18n::tr("No measure: Auto keeps following the profile already measured on this display, at once. "
-                 "Calibrate now, in Video > General, measures whenever you like."));
+        keep
+            ? i18n::tr("Your video starts when the assistant ends: Keep the calibrated profile gets there at "
+                       "once.")
+            : i18n::tr("Your video starts when the assistant ends: Use the estimated settings gets there at "
+                       "once."));
+  const float tall = ImGui::GetFrameHeight() * 1.4F;
+  ImGui::Spacing();
+  draw_calibrate(view, wizard, !keep, tall);
+  ImGui::Spacing();
+  if (view.focus_way && (keep || view.bench_on_battery)) ImGui::SetKeyboardFocusHere();
+  if (keep) {
+    if (accent_button(i18n::tr("Keep the calibrated profile"), tall)) take_estimate(wizard);
+    note(i18n::tr(
+        "Recommended. No measure: Auto keeps following the profile already measured on this display, "
+        "at once. Calibrate now, in Video > General, measures whenever you like."));
   } else {
     if (ImGui::Button(i18n::tr("Use the estimated settings"), {0.0F, tall})) take_estimate(wizard);
     note(

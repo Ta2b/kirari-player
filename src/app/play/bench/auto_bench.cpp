@@ -242,17 +242,8 @@ std::optional<std::uint32_t> driver_major(std::string_view driver) {
   return static_cast<std::uint32_t>(raw >> 22U);
 }
 
-bool driver_branch_changed(std::string_view measured, std::string_view now) {
-  if (measured.empty() || now.empty() || measured == now) return false;
-  const auto before = driver_major(measured);
-  const auto after = driver_major(now);
-  // Unreadable on one side: only equal texts say it is the same.
-  if (!before || !after) return true;
-  return *before != *after;
-}
-
 bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda) {
-  if (measured.gpu != gpu.name || driver_branch_changed(measured.driver, gpu.driver)) return false;
+  if (measured.gpu != gpu.name) return false;
   // A level measured under CUDA overflows Vulkan, Vulkan's throttles CUDA.
   return measured.engine.empty() || (measured.engine == "cuda") == on_cuda;
 }

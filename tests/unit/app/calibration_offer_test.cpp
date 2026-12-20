@@ -109,23 +109,25 @@ TEST_CASE("Playback announces a profile out of date because of the machine, not 
 }
 
 TEST_CASE("The change is announced once, whichever card a launch starts on", "[calibration_offer]") {
-  const std::string here = change_key(ProfileState::OtherCard, kHost);
+  const MachineCalibration measured = followed_here();
+  const std::string here = change_key(ProfileState::OtherCard, kHost, measured);
   // The same change, seen again: the same key, not announced twice.
-  CHECK(change_key(ProfileState::OtherCard, kHost) == here);
+  CHECK(change_key(ProfileState::OtherCard, kHost, measured) == here);
   // A driver update, minor or a new branch, while the cause lasts: the same change, said once.
   CalibrationHost minor = kHost;
   minor.driver = driver(580, 96);
-  CHECK(change_key(ProfileState::OtherCard, minor) == here);
+  CHECK(change_key(ProfileState::OtherCard, minor, measured) == here);
   CalibrationHost newer = kHost;
   newer.driver = driver(590);
-  CHECK(change_key(ProfileState::OtherCard, newer) == here);
+  CHECK(change_key(ProfileState::OtherCard, newer, measured) == here);
   // Another card or engine: a new change.
   CalibrationHost other_card = kHost;
   other_card.gpu = "Intel Arc A770";
-  CHECK(change_key(ProfileState::OtherCard, other_card) != change_key(ProfileState::OtherCard, kHost));
+  CHECK(change_key(ProfileState::OtherCard, other_card, measured) != here);
   CalibrationHost vulkan = kHost;
   vulkan.on_cuda = false;
-  CHECK(change_key(ProfileState::OtherEngine, vulkan) != change_key(ProfileState::OtherEngine, kHost));
+  CHECK(change_key(ProfileState::OtherEngine, vulkan, measured) !=
+        change_key(ProfileState::OtherEngine, kHost, measured));
 
   // The last change announced survives the launch, beside the other keys of the file; a damaged file
   // announces again.
@@ -138,6 +140,28 @@ TEST_CASE("The change is announced once, whichever card a launch starts on", "[c
   CHECK(kirari::core::read_text_file(file)->contains("[update]"));
   REQUIRE(kirari::core::write_text_atomically(file, "[calibration\nnoticed = "));
   CHECK(load_noticed(file).empty());
+}
+
+TEST_CASE("A new profile out of date the same way is announced again", "[calibration_offer]") {
+  // An update makes the profile out of date and says so; the user calibrates again; the next update makes
+  // the new profile out of date the same way: a new change, Auto leaving it is said again.
+  MachineCalibration before = followed_here();
+  before.version = kCudaCalibrationVersion - 1;
+  before.date = "2026-11-02";
+  MachineCalibration again = followed_here();
+  again.version = kCudaCalibrationVersion - 1;
+  again.date = "2026-12-20";
+  again.tried.front().fps = 48.0;
+  CHECK(change_key(ProfileState::OldVersion, kHost, before) !=
+        change_key(ProfileState::OldVersion, kHost, again));
+  // Measured the same day, on battery then on battery again: the frame rates still tell the two apart.
+  MachineCalibration second = again;
+  second.tried.front().fps = 47.6;
+  CHECK(change_key(ProfileState::OnBattery, kHost, again) !=
+        change_key(ProfileState::OnBattery, kHost, second));
+  // The same file read again: the same change.
+  CHECK(change_key(ProfileState::OldVersion, kHost, again) ==
+        change_key(ProfileState::OldVersion, kHost, again));
 }
 
 TEST_CASE("The tastes an older version kept only in its calibrations", "[calibration_offer]") {

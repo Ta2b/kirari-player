@@ -36,6 +36,7 @@
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/wizard.h"
+#include "chain/plan/auto_config.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
 #include "core/clock.h"
@@ -250,11 +251,12 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   shown.battery_read_us = host_now_us();
   const std::filesystem::path data_dir = play_path.parent_path();
   if (!asked) {
-    // Without a measure, Auto keeps a profile it already follows on this display, with the engines ticked.
-    shown.profile_followed =
+    // Without a measure, Auto keeps a profile it already follows on this display, with the engines ticked,
+    // if it measured the stages ticked (covers); otherwise it plays the estimate.
+    const std::optional<CalibratedChain> followed =
         calibrated_chain(data_dir, calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
-                                                    settings_after(shown, engines), s.paths))
-            .has_value();
+                                                    settings_after(shown, engines), s.paths));
+    shown.profile_followed = followed && covers(*followed, wizard_play_settings(wizard, PlaySettings{}));
     // Back on the screen: a measure finished with the same tastes stays, its profile is written; other
     // tastes, a stop or a failure need a new one.
     const auto done = shown.bench ? shown.bench->result() : std::nullopt;

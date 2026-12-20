@@ -74,8 +74,11 @@ void next(Wizard& wizard) {
 void previous(Wizard& wizard) {
   if (is_first(wizard)) return;
   --wizard.at;
-  // The bench is not seen again when going back: it starts again from the tastes screen.
-  if (current(wizard) == WizardStep::Bench && !is_first(wizard)) --wizard.at;
+  // The fitting screen is a choice, seen again on the way back. The taste screens "Keep the recommended
+  // settings" skipped were never seen: back goes past them to Welcome, which offers them.
+  if (!wizard.keep_recommended) return;
+  while (!is_first(wizard) && current(wizard) != WizardStep::Bench && skipped(wizard, current(wizard)))
+    --wizard.at;
 }
 void skip(Wizard& wizard) {
   const WizardStep step = current(wizard);
@@ -95,6 +98,11 @@ void keep_recommended(Wizard& wizard) {
   wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
                                           : wizard.steps.size() - 1;
   wizard.seen = std::max(wizard.seen, static_cast<int>(WizardStep::Comfort));
+}
+
+void customize(Wizard& wizard) {
+  wizard.keep_recommended = false;
+  next(wizard);
 }
 
 void take_estimate(Wizard& wizard) {

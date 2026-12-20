@@ -74,7 +74,7 @@ void stability_section(PlaySettings& d) {
            "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. In Auto, "
            "the calibrated profile stays followed; after turning it on or off, or changing its size, "
            "the Calibration box in Video > General says so, and Calibrate now measures again. "
-           "Recommended: Off, or Normal on an RTX card."),
+           "Recommended: Normal with CUDA (an RTX card), otherwise Off."),
        .apply = panel::Apply::Reload});
   // The size it works at, just below: the same trade-off of cost against fineness as the level.
   const std::array<panel::Option<bool>, 2> sizes{{

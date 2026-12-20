@@ -1,12 +1,15 @@
 // When Kirari offers its calibration (calibration_offer.h).
 #include "app/play/bench/calibration_offer.h"
 
+#include <cstdint>
 #include <format>
+#include <span>
 #include <sstream>
 #include <string>
 
 #include "core/file_sync.h"
 #include "core/text_file.h"
+#include "core/xxh64.h"
 
 #ifndef TOML_EXCEPTIONS
 #define TOML_EXCEPTIONS 0
@@ -61,8 +64,25 @@ bool machine_changed(ProfileState state) {
   return false;
 }
 
-std::string change_key(ProfileState state, const CalibrationHost& host) {
-  return std::format("{}|{}|{}", static_cast<int>(state), host.gpu, host.on_cuda ? "cuda" : "vulkan");
+namespace {
+
+// A profile by what it measured: the same file always reads the same, two measures never read the same frame
+// rates.
+std::uint64_t profile_id(const MachineCalibration& measured) {
+  std::string text = std::format("{}|{}", measured.date, measured.version);
+  for (const CandidateTrial& trial : measured.tried)
+    text += std::format("|{}{}{}:{:.1f}/{:.1f}/{:.1f}", trial.chain.span ? 's' : '-',
+                        trial.chain.rife ? 'r' : '-', trial.chain.height, trial.fps, trial.low_fps,
+                        trial.lost_percent);
+  return core::xxh64(std::as_bytes(std::span(text)));
+}
+
+}  // namespace
+
+std::string change_key(ProfileState state, const CalibrationHost& host,
+                       const std::optional<MachineCalibration>& measured) {
+  return std::format("{}|{}|{}|{:016x}", static_cast<int>(state), host.gpu, host.on_cuda ? "cuda" : "vulkan",
+                     measured ? profile_id(*measured) : 0);
 }
 
 std::string load_noticed(const std::filesystem::path& file) {

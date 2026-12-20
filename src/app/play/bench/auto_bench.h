@@ -117,17 +117,14 @@ std::expected<BenchResult, Refusal> load_bench(
     const std::filesystem::path& file);  // absent or unreadable: FileUnreadable refusal
 std::expected<void, Refusal> save_bench(const std::filesystem::path& file, const BenchResult& result);
 
-// A single rule for bench.toml and calibration.toml. A measurement holds across a minor driver update and is
-// marked "to redo" when its branch changes: the major of driverVersion, encoded at bit 22 by NVIDIA (580.82)
-// as by Mesa (25.2.4). Unknown driver on one side: nothing has changed.
-bool driver_branch_changed(std::string_view measured, std::string_view now);
-// The branch of a driverVersion written in decimal (580 for 580.82); nothing if it does not parse.
+// The branch of a driverVersion written in decimal: its major, encoded at bit 22 by NVIDIA (580 for 580.82)
+// as by Mesa (25 for 25.2.4); nothing if it does not parse. The copied results name it.
 std::optional<std::uint32_t> driver_major(std::string_view driver);
-// Is the measurement from this card, this driver branch and this engine? on_cuda: CUDA plays the upscaling
+// Is the measurement from this card and this engine? A new driver, even a new branch, rarely slows a card:
+// the same rule as calibration.toml, which a driver update leaves followed. on_cuda: CUDA plays the upscaling
 // here (CalibrationHost::on_cuda).
 bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda);
-// The tier to apply: the measurement if it is from this card, this driver branch and this engine, otherwise
-// the estimate.
+// The tier to apply: the measurement if it is from this card and this engine, otherwise the estimate.
 Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool on_cuda);
 
 }  // namespace kirari::app::play

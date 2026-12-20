@@ -204,6 +204,8 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
   }
 }
 
+}  // namespace
+
 // A calibration gives the chain the user wants now only if it measured every stage wanted: a stage ticked
 // again since plays the estimate until the user calibrates again (bounded_estimate). A calibration that
 // wanted RIFE and did not hold it still measured it: followed, without RIFE. SPAN wanted alone under a
@@ -214,6 +216,8 @@ bool covers(const CalibratedChain& cal, const ChainSettings& wanted) {
   if ((wanted.auto_sharper && !cal.tried_span) || (wanted.auto_smoother && !cal.tried_rife)) return false;
   return !(wanted.auto_sharper && !wanted.auto_smoother && !cal.span && cal.rife);
 }
+
+namespace {
 
 // The estimate under a calibration that does not give the chain wanted: never above what it proved. SPAN no
 // taller than the height it held (adding RIFE can only lower it), off when it was measured and nothing held,

@@ -41,7 +41,9 @@ TEST_CASE("the wizard moves forward, back, skips and resumes midway", "[wizard]"
   CHECK(current(wizard) == WizardStep::Bench);
   next(wizard);
   CHECK(current(wizard) == WizardStep::Result);
-  previous(wizard);  // the bench is not seen again when going back: back to the tastes
+  previous(wizard);  // the fitting screen is a choice: seen again when going back
+  CHECK(current(wizard) == WizardStep::Bench);
+  previous(wizard);
   CHECK(current(wizard) == WizardStep::Comfort);
   // Closed during the bench, the assistant resumes at the tastes, not in the middle of the trials.
   CHECK(current(begin_wizard(facts, 4)) == WizardStep::Comfort);
@@ -268,14 +270,34 @@ TEST_CASE("Settings for this PC: the estimate or by hand, each one click that mo
   CHECK(current(wizard) == WizardStep::Result);
   CHECK(skipped(wizard, WizardStep::Bench));
   CHECK(wizard.by_hand);
-  // Back to the tastes and forward again: the estimate replaces the choice by hand.
+  // Back from the result: the fitting screen again, where the estimate replaces the choice by hand.
   previous(wizard);
-  next(wizard);
   REQUIRE(current(wizard) == WizardStep::Bench);
   take_estimate(wizard);
   CHECK(current(wizard) == WizardStep::Result);
   CHECK_FALSE(wizard.by_hand);
   CHECK(wizard_play_settings(wizard, PlaySettings{}).preset == Preset::Auto);
+}
+
+TEST_CASE("Back: the fitting screen is a choice seen again, the screens never seen are not", "[wizard]") {
+  Wizard wizard = begin_wizard({}, 0);
+  keep_recommended(wizard);
+  take_estimate(wizard);
+  REQUIRE(current(wizard) == WizardStep::Result);
+  previous(wizard);
+  CHECK(current(wizard) == WizardStep::Bench);
+  // The taste screens "Keep the recommended settings" skipped: back to Welcome, which offers them.
+  previous(wizard);
+  CHECK(current(wizard) == WizardStep::Welcome);
+  // "Customize" then walks them one by one, the recommended way forgotten.
+  customize(wizard);
+  CHECK(current(wizard) == WizardStep::Watching);
+  CHECK_FALSE(wizard.keep_recommended);
+  // Walked by hand, a skipped screen is seen again on the way back.
+  skip(wizard);
+  REQUIRE(current(wizard) == WizardStep::Picture);
+  previous(wizard);
+  CHECK(current(wizard) == WizardStep::Watching);
 }
 
 TEST_CASE("By hand: the estimate for this card and these tastes, kept as Custom settings", "[wizard]") {

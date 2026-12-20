@@ -233,7 +233,7 @@ constexpr std::array kImageTabs{
           "CUDA (Vulkan), it runs unfused and costs more. In Auto, the calibrated profile stays followed; "
           "after turning it on or off, or changing its size, the Calibration box in Video > General says so, "
           "and "
-          "Calibrate now measures again. Recommended: Off, or Normal on an RTX card.",
+          "Calibrate now measures again. Recommended: Normal with CUDA (an RTX card), otherwise Off.",
           "Retire le fourmillement d'une image à l'autre (traits qui grésillent, textures qui grouillent, "
           "grain qui scintille) en comparant chaque image aux trois d'avant et aux trois d'après. "
           "L'agrandissement et l'interpolation travaillent ensuite sur une image stable. Plus fort lisse "
@@ -241,7 +241,7 @@ constexpr std::array kImageTabs{
           "travaille à demi-taille en gardant tout le détail ; sans CUDA (Vulkan), elle tourne sans "
           "fusion et coûte davantage. En Auto, le profil calibré reste suivi ; après l'avoir activée, coupée "
           "ou changé sa taille, l'encadré Calibration de Vidéo > Général le signale, et Calibrer maintenant "
-          "mesure à nouveau. Recommandé : Désactivée, ou Normale sur une carte RTX."},
+          "mesure à nouveau. Recommandé : Normale avec CUDA (une carte RTX), sinon Désactivée."},
     Entry{"Stabilization size", "Taille de la stabilisation"},
     Entry{"Half size", "Demi-taille"},
     Entry{"Full size", "Pleine taille"},

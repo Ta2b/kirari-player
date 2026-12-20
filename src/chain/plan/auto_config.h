@@ -86,6 +86,10 @@ std::optional<Tier> chain_level(Preset preset, Tier detected);
 ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine,
                            const core::SourceInfo& source);
 
+// Does this calibration give the chain wanted, having measured every stage wanted? apply_preset follows it
+// then, and otherwise plays an estimate it bounds.
+bool covers(const CalibratedChain& calibration, const ChainSettings& wanted);
+
 // Does the chain (the one apply_preset writes) differ between a and b? A chain setting changed by hand while
 // a preset is chosen switches the settings to Custom.
 bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b);

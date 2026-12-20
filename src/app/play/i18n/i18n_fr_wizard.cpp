@@ -345,10 +345,6 @@ constexpr std::array kWizardTexts{
         "Your video starts when the assistant ends: Use the estimated settings gets there at once.",
         "Votre vidéo démarre à la fin de l'assistant : Utiliser les réglages estimés y mène tout de suite."},
     Entry{"Keep the calibrated profile", "Garder le profil calibré"},
-    Entry{"No measure: Auto keeps following the profile already measured on this display, at once. Calibrate "
-          "now, in Video > General, measures whenever you like.",
-          "Sans mesure : Auto continue tout de suite de suivre le profil déjà mesuré sur cet écran. Calibrer "
-          "maintenant, dans Vidéo > Général, mesure quand vous voulez."},
     Entry{"Kirari starts from the estimate for this card, as Custom settings it never changes by itself. "
           "Settings (p) > Video sets each stage.",
           "Kirari part de l'estimation pour cette carte, en réglages Personnalisé qu'il ne change jamais de "
@@ -360,6 +356,17 @@ constexpr std::array kWizardTexts{
           "prendre l'estimation ou régler vous-même."},
     Entry{"Auto, calibrated: the profile measured on this display stays followed (Video > General)",
           "Auto, calibré : le profil mesuré sur cet écran reste suivi (Vidéo > Général)"},
+    Entry{"Measures again with what you ticked and replaces the profile: usually one to two minutes, up to "
+          "about six on a PC that is hard to measure. The window may flicker; you can stop at any time.",
+          "Mesure à nouveau avec ce que vous avez coché et remplace le profil : souvent une à deux minutes, "
+          "jusqu'à six environ sur un PC difficile à mesurer. La fenêtre peut clignoter ; vous pouvez "
+          "arrêter à tout moment."},
+    Entry{"Your video starts when the assistant ends: Keep the calibrated profile gets there at once.",
+          "Votre vidéo démarre à la fin de l'assistant : Garder le profil calibré y mène tout de suite."},
+    Entry{"Recommended. No measure: Auto keeps following the profile already measured on this display, at "
+          "once. Calibrate now, in Video > General, measures whenever you like.",
+          "Recommandé. Sans mesure : Auto continue tout de suite de suivre le profil déjà mesuré sur cet "
+          "écran. Calibrer maintenant, dans Vidéo > Général, mesure quand vous voulez."},
 };
 
 }  // namespace

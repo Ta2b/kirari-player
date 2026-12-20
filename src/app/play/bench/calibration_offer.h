@@ -53,10 +53,12 @@ ProfileState profile_state(const std::optional<MachineCalibration>& measured, co
 // other choices (made in the settings, whose Calibration section says so) are announced.
 bool machine_changed(ProfileState state);
 
-// One change: the state and the machine it was seen on, its card and engine, not its driver. A notice is due
-// when it differs from the last one shown, so that a laptop that runs on one card then the other hears it
-// once per card, not at each launch, and a driver update brings nothing new.
-std::string change_key(ProfileState state, const CalibrationHost& host);
+// One change: the state, the machine it was seen on (its card and engine, not its driver) and the profile it
+// concerns. A notice is due when it differs from the last one shown, so that a laptop that runs on one card
+// then the other hears it once per card, not at each launch, and a driver update brings nothing new; a new
+// profile that goes out of date the same way, after the next update for instance, is announced again.
+std::string change_key(ProfileState state, const CalibrationHost& host,
+                       const std::optional<MachineCalibration>& measured);
 
 // The last change announced ([calibration] noticed in notices.toml); empty when the file is missing or does
 // not read, which announces.
