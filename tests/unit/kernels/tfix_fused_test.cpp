@@ -40,5 +40,35 @@ TEST_CASE("TemporalFix: an input stored per pixel takes the stride of 16 or 32 c
   CHECK(span_of(hwc.y[2], hwc.conf_in) == span_of(planes.y[2], planes.conf_in));
 }
 
+TEST_CASE("TemporalFix: the compact native window reserves only what its path reads",
+          "[kernels][tfix_fused]") {
+  constexpr TfixLayout full = tfix_layout(kH, kW, true, true);
+  constexpr TfixLayout flow1 = tfix_layout(kH, kW, true, true, 0, {.flow1 = true});
+  constexpr TfixLayout both = tfix_layout(kH, kW, true, true, 0, {.flow1 = true, .flow2 = true});
+  const auto plane1 = static_cast<std::size_t>(tfix_block_x(1, kH, kW).plane());
+  const auto plane2 = static_cast<std::size_t>(tfix_block_x(2, kH, kW).plane());
+  const auto half = static_cast<std::size_t>(tfix_level(2, kH, kW, 1).plane());
+  // X1 and X2: their flow alone, two channels per point; the head's input at stride 24.
+  CHECK(span_of(flow1.x[1], flow1.y[1]) == tfix_align(std::size_t{kTfixSupports} * 2 * plane1));
+  CHECK(span_of(flow1.x[2], flow1.y[2]) == span_of(full.x[2], full.y[2]));
+  CHECK(span_of(flow1.conf_in, flow1.mask_half) == span_of(full.conf_in, full.mask_half));
+  CHECK(span_of(both.x[2], both.y[2]) == tfix_align(std::size_t{kTfixSupports} * 2 * plane2));
+  CHECK(span_of(both.conf_in, both.mask_half) ==
+        tfix_align(std::size_t{kTfixSupports} * kTfixHeadCompactLd * half));
+  // The rest keeps its size.
+  CHECK(span_of(both.x[0], both.y[0]) == span_of(full.x[0], full.y[0]));
+  for (std::size_t b = 0; b < 3; ++b)
+    CHECK(span_of(both.y[b], b < 2 ? both.x[b + 1] : both.conf_in) ==
+          span_of(full.y[b], b < 2 ? full.x[b + 1] : full.conf_in));
+  CHECK(both.elements - both.conf_out == full.elements - full.conf_out);
+  // A half-size 1080p window: from ~127 MiB to ~59 MiB.
+  CHECK(full.bytes() > 2 * both.bytes());
+  // In planes (Vulkan), the compact choices change nothing.
+  constexpr TfixLayout planes = tfix_layout(kH, kW, true, false);
+  constexpr TfixLayout planes_compact = tfix_layout(kH, kW, true, false, 0, {.flow1 = true, .flow2 = true});
+  CHECK(planes_compact.elements == planes.elements);
+  CHECK(planes_compact.conf_in == planes.conf_in);
+}
+
 }  // namespace
 }  // namespace kirari::kernels

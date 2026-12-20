@@ -104,3 +104,15 @@ TEST_CASE("C30-01: the window closed during a job without a timeout waits for it
   CHECK(done.load());  // the work finished before the objects it reads die
   CHECK(std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(150));
 }
+
+TEST_CASE("D20-02: an immediate job is not charged a polling slice", "[app][pumped]") {
+  // Ten jobs that return at once: a 16 ms sleeping poll cost at least 160 ms; woken by the body, a few
+  // thread starts. The bound leaves room for a loaded machine.
+  const auto start = std::chrono::steady_clock::now();
+  for (int i = 0; i < 10; ++i) {
+    const auto quick = run_pumped_for<int>("quick", std::chrono::seconds(5), false, [i] { return i; });
+    REQUIRE(quick);
+    CHECK(*quick == i);
+  }
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(80));
+}

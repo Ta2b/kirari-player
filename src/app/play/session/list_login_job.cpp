@@ -1,7 +1,9 @@
 // Connecting an account from the menu (list_login_job.h).
 #include "app/play/session/list_login_job.h"
 
+#include <condition_variable>
 #include <expected>
+#include <mutex>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
@@ -20,15 +22,26 @@ constexpr std::string_view kReturnPage =
     "<body style=\"font-family:sans-serif;background:#111;color:#eee;text-align:center;padding-top:20vh\">"
     "<h1>Kirari</h1><p>Back to Kirari. You can close this tab.</p></body>";
 
-// What the menu says about a refused connection; the detail, in French, goes to the log.
+// What the menu says about a refused connection; the detail goes to the log.
 std::string login_failure(ListService service, const Refusal& refusal) {
   if (signed_out(refusal)) return i18n::tr("the service refused the key; connect again");
+  // The port taken and nothing pasted within the same patience: the same wait, run out.
+  if (loopback_timed_out(refusal) || loopback_port_taken(refusal))
+    return i18n::tr("the browser did not come back in time");
   if (refusal.code == RefusalCode::FieldOutOfRange)
     return service == ListService::AniList ? i18n::tr("this is not the code AniList shows")
                                            : i18n::tr("this address has no answer from MyAnimeList");
   if (refusal.code == RefusalCode::LibraryUnavailable) return i18n::tr("curl was not found on this computer");
   if (refusal.code == RefusalCode::FileUnwritable) return i18n::tr("the key could not be saved");
   return i18n::tr("the service did not answer (Internet connection?)");
+}
+
+// Until the token is stopped, or kLoopbackPatience at most.
+void wait_for_paste(const std::stop_token& token) {
+  std::mutex mutex;
+  std::condition_variable_any woken;
+  std::unique_lock lock(mutex);
+  woken.wait_for(lock, token, kLoopbackPatience, [] { return false; });
 }
 
 }  // namespace
@@ -53,7 +66,7 @@ ListAccounts ListLoginJob::accounts() const {
   return accounts_;
 }
 
-// --- Connexions ---
+// --- Connections ---
 
 void ListLoginJob::launch(ListService service, std::function<void(const std::stop_token&)> work,
                           std::optional<std::stop_source> browser) {
@@ -74,6 +87,14 @@ void ListLoginJob::launch(ListService service, std::function<void(const std::sto
 }
 
 void ListLoginJob::finish(ListService service, std::expected<ListAccount, Refusal> found) {
+  // The file is written before the state's lock is taken: the menu reads the state at every frame, and a
+  // slow write (an antivirus holding the file) would freeze it.
+  std::optional<std::expected<ListAccounts, Refusal>> updated;
+  if (found) {
+    const std::scoped_lock file_lock(file_mutex_);
+    updated =
+        update_list_accounts(accounts_file_, [&](ListAccounts& accounts) { accounts.of(service) = *found; });
+  }
   const std::scoped_lock lock(mutex_);
   state_.busy.reset();
   state_.waiting_browser = false;
@@ -85,15 +106,13 @@ void ListLoginJob::finish(ListService service, std::expected<ListAccount, Refusa
                              found.error().detail);
     return;
   }
-  auto updated =
-      update_list_accounts(accounts_file_, [&](ListAccounts& accounts) { accounts.of(service) = *found; });
-  if (!updated) {
+  if (!*updated) {
     state_.failed = service;
-    state_.error = login_failure(service, updated.error());
-    log_channel("app")->warn("lists: account not kept: {}", updated.error().detail);
+    state_.error = login_failure(service, updated->error());
+    log_channel("app")->warn("lists: account not kept: {}", updated->error().detail);
     return;
   }
-  accounts_ = std::move(*updated);
+  accounts_ = std::move(**updated);
   ++state_.serial;
   log_channel("app")->info("lists: connected to {}", service_key(service));
 }
@@ -112,7 +131,15 @@ std::string ListLoginJob::start_mal() {
       ListService::MyAnimeList,
       [this, login, wait](const std::stop_token& stop) {
         const std::stop_callback forward(stop, [wait]() mutable { wait.request_stop(); });
-        auto back = await_loopback_return(kMalRedirectPort, kMalRedirectPath, kReturnPage, wait.get_token());
+        auto back = await_loopback_return(
+            kMalRedirectPort, kMalRedirectPath, kReturnPage, wait.get_token(), kLoopbackPatience,
+            [&login](std::string_view query) { return mal_return_is_ours(query, login); });
+        if (!back && loopback_port_taken(back.error())) {
+          // The browser's return cannot come: the menu keeps its field open for the address of the error
+          // page, which paste_mal hands over by stopping this wait.
+          log_channel("app")->info("lists: {}; waiting for the pasted address", back.error().detail);
+          wait_for_paste(wait.get_token());
+        }
         std::optional<std::string> pasted;
         {
           const std::scoped_lock lock(mutex_);
@@ -146,9 +173,13 @@ void ListLoginJob::cancel() {
 }
 
 void ListLoginJob::disconnect(ListService service) {
+  std::expected<ListAccounts, Refusal> updated;
+  {
+    const std::scoped_lock file_lock(file_mutex_);
+    updated =
+        update_list_accounts(accounts_file_, [&](ListAccounts& accounts) { accounts.of(service).reset(); });
+  }
   const std::scoped_lock lock(mutex_);
-  auto updated =
-      update_list_accounts(accounts_file_, [&](ListAccounts& accounts) { accounts.of(service).reset(); });
   if (!updated) {
     state_.failed = service;
     state_.error = login_failure(service, updated.error());

@@ -8,7 +8,9 @@
 #   fuzz          by hand       libFuzzer campaign of tests/fuzz; the short replay of the corpus runs in ctest
 #
 # CodeQL and fuzzing stay manual, like ci.yml (its header says why): with the CI of a batch of merged PRs and
-# before a release. A scheduled job that fails opens an issue: nobody reads a schedule log.
+# before a release. Nobody reads a schedule log: the vulnerabilities job keeps an issue up to date, the
+# dependencies job opens or updates the "Outdated dependencies" pull request, and a failure is sent by GitHub's
+# usual notice of a failed scheduled run.
 name: Watch
 
 on:
@@ -100,10 +102,17 @@ jobs:
         run: |
           title="Vulnerabilities in shipped dependencies"
           number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
-          if python3 -I tools/ci/deps_vulns.py >"$RUNNER_TEMP/vulns.md"; then
+          code=0
+          python3 -I tools/ci/deps_vulns.py >"$RUNNER_TEMP/vulns.md" || code=$?
+          if [ "$code" -eq 0 ]; then
             cat "$RUNNER_TEMP/vulns.md"
             [ -z "$number" ] || gh issue close "$number" --comment "No open advisory left at the survey of $(date -u +%F)."
             exit 0
+          fi
+          # 2: OSV or GitHub unreachable. The issue keeps the last survey instead of an empty body.
+          if [ "$code" -eq 2 ]; then
+            echo "::error::survey of the advisories impossible (network): the issue is left as it is"
+            exit 1
           fi
           tee -a "$GITHUB_STEP_SUMMARY" <"$RUNNER_TEMP/vulns.md"
           {
@@ -196,7 +205,24 @@ jobs:
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN }}
         run: |
           dir="$RUNNER_TEMP/release"
-          gh release upload "$TAG" -R "$KIRARI_RELEASE_REPO" --clobber "$dir/manifest.toml" "$dir/manifest.toml.sig"
+          # Uploaded under provisional names first, then swapped by renaming: --clobber deleted each asset
+          # before uploading its replacement, and a player checking for updates meanwhile got a 404 or a
+          # signature of the other manifest. What is left is the instant between the two renames, which the
+          # client must tolerate (a failed check is tried again later).
+          staged="$RUNNER_TEMP/staged"
+          mkdir -p "$staged"
+          cp "$dir/manifest.toml" "$staged/manifest.toml.next"
+          cp "$dir/manifest.toml.sig" "$staged/manifest.toml.sig.next"
+          gh release upload "$TAG" -R "$KIRARI_RELEASE_REPO" --clobber "$staged/manifest.toml.next" "$staged/manifest.toml.sig.next"
+          assets="$(gh api "repos/$KIRARI_RELEASE_REPO/releases/tags/$TAG" --jq '.assets[] | "\(.id) \(.name)"')"
+          id_of() { awk -v name="$1" '$2 == name { print $1 }' <<<"$assets"; }
+          for name in manifest.toml manifest.toml.sig; do
+            old="$(id_of "$name")"
+            new="$(id_of "$name.next")"
+            [ -n "$new" ] || { echo "::error::$name.next missing from $TAG after the upload"; exit 1; }
+            [ -z "$old" ] || gh api -X DELETE "repos/$KIRARI_RELEASE_REPO/releases/assets/$old" >/dev/null
+            gh api -X PATCH "repos/$KIRARI_RELEASE_REPO/releases/assets/$new" -f name="$name" >/dev/null
+          done
           echo "manifest of $TAG signed again" | tee -a "$GITHUB_STEP_SUMMARY"
       # GitHub disables the schedules of a public repository without activity for 60 days: "enable" on an
       # already active workflow costs nothing, and on a disabled workflow re-enables it.

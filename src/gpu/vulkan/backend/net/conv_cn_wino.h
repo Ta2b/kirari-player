@@ -8,8 +8,10 @@
 // lowering (net/lower_conv.cpp, net/lower.cpp). Under Target::wino_cn (set on NVIDIA, backend.cpp) come the
 // width 96 (DistilDRBA's tail, eight ResConvs at 96 channels in vertical Winograd under CUDA,
 // nets/drba/tail.cuh) and the float-sum forms ("c<C>_wino_f32", modules net_conv_c<C>_wino_f32): same float16
-// products, sums and sum planes in float, without a fused gate. These are not reduced precision: the strict
-// gate of RIFE, DistilDRBA and TemporalFix keeps them, where it sets aside the float16 sums.
+// products, sums and sum planes in float, without a fused gate. Not reduced precision for the gate: the
+// strict gate of RIFE, DistilDRBA and TemporalFix keeps them, where it sets aside the float16 sums. But their
+// transformed weights and their input transform round in float16 before the float sums, two roundings more
+// than coopmat in float sums: their loss is announced (tune/autotune.h, announced_precision).
 #pragma once
 
 #include <array>
@@ -30,7 +32,7 @@ namespace kirari::gpu::vk::net::detail {
 // The compiled widths (src/gpu/vulkan/backend/CMakeLists.txt, NAMED): float16 sums by default, then those of
 // Target::wino_cn, in float16 sums (96) and in float sums (all).
 inline constexpr std::array<std::uint32_t, 4> kWinoChannels{16, 32, 48, 64};
-inline constexpr std::array<std::uint32_t, 1> kWinoTrialChannels{96};
+inline constexpr std::array<std::uint32_t, 1> kWinoRecipeChannels{96};
 inline constexpr std::array<std::uint32_t, 5> kWinoFloatChannels{16, 32, 48, 64, 96};
 
 // "c<C>_wino" ("c<C>_wino_f32" in float sums), the name of the variant, and "net_conv_c<C>_wino_f16"
@@ -61,7 +63,7 @@ std::uint32_t cn_wino_shared_bytes(std::uint32_t channels, std::uint32_t pairs, 
 // The width C if the variant suits the node, nothing otherwise. 16 × 16 × 16 tiles (with float16 sums for the
 // float16 form), subgroups of 32, 3 × 3 Conv with stride 1, without dilation, border 1, single group, neither
 // FP8 nor INT8, C input and output channels (before a fused DepthToSpace) taken from kWinoChannels (plus
-// kWinoTrialChannels, or kWinoFloatChannels in float sums, under Target::wino_cn), float16 input in Nhwc16,
+// kWinoRecipeChannels, or kWinoFloatChannels in float sums, under Target::wino_cn), float16 input in Nhwc16,
 // constant weights.
 std::optional<std::uint32_t> cn_wino_eligible(const lower::Graph& graph, const lower::Node& node,
                                               const Target& target, bool float_sums = false);

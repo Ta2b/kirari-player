@@ -126,12 +126,16 @@ constexpr std::array kImageTabs{
     Entry{"Fused RIFE", "RIFE fusionné"},
     Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
     Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu sur les longs panoramiques"},
-    Entry{"Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
-          "then a little less accurate. A trial: neither the speed gain nor the quality loss is measured "
-          "yet. Recommended: off. RIFE with Keep poses only.",
-          "Les longs panoramiques vont plus vite en reprenant l'image intermédiaire du milieu pour ses "
-          "voisines, alors un peu moins justes. Un essai : ni le gain de vitesse ni la perte de qualité ne "
-          "sont encore mesurés. Recommandé : désactivé. RIFE avec Garder les poses seulement."},
+    Entry{
+        "Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
+        "then a little less accurate. A trial. Speed: 3 RIFE passes instead of 5 on a long pan at 144 Hz, "
+        "not measured in playback. Quality impact: not measured yet. Recommended: off. RIFE with Keep poses "
+        "only.",
+        "Les longs panoramiques vont plus vite en reprenant l'image intermédiaire du milieu pour ses "
+        "voisines, alors un peu moins justes. Un essai. Vitesse : 3 passes RIFE au lieu de 5 sur un long "
+        "panoramique à 144 Hz, non mesuré en lecture. Impact sur la qualité : pas encore mesuré. Recommandé "
+        ": "
+        "désactivé. RIFE avec Garder les poses seulement."},
     Entry{
         "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
         "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
@@ -186,17 +190,21 @@ constexpr std::array kImageTabs{
     Entry{"loss not measured", "perte non mesurée"},
     Entry{"speed {:+.0f} %", "vitesse {:+.0f} %"},
     Entry{"speed gain not measured", "gain de vitesse non mesuré"},
+    Entry{"speed {:+.0f} % on the reference card", "vitesse {:+.0f} % sur la carte de référence"},
+    Entry{"{} engine: float32 network computed in FP16 for speed (loss and gain not measured)",
+          "Moteur {} : réseau float32 calculé en FP16 pour gagner en vitesse (perte et gain non mesurés)"},
     Entry{"Above ×5 DistilDRBA computes more than RIFE: RIFE 4.22 lite is lighter.",
           "Au-delà de ×5, DistilDRBA calcule plus que RIFE : RIFE 4.22 lite est plus léger."},
     Entry{"RIFE model", "Modèle RIFE"},
     Entry{"Resolution", "Résolution"},
     Entry{"Precision", "Précision"},
     Entry{"FP16 where invisible", "FP16 là où rien ne se voit"},
-    Entry{
-        "Reduced precision where the player finds no visible difference, full precision elsewhere. Up to "
-        "about 2× faster; none with the current SPAN models. Recommended.",
-        "Précision réduite là où le lecteur ne trouve aucune différence visible, pleine précision ailleurs. "
-        "Jusqu'à environ 2× plus rapide ; rien avec les modèles SPAN actuels. Recommandé."},
+    Entry{"Reduced precision where the player finds no visible difference (60 dB or more against the full "
+          "computation), full precision elsewhere. The gain depends on the card and the network; the log "
+          "gives the loss and the gain of what was reduced. Recommended.",
+          "Précision réduite là où le lecteur ne trouve aucune différence visible (60 dB ou plus contre le "
+          "calcul complet), pleine précision ailleurs. Le gain dépend de la carte et du réseau ; le journal "
+          "donne la perte et le gain de ce qui a été réduit. Recommandé."},
     Entry{"Full precision everywhere. Only if you see banding or artifacts.",
           "Pleine précision partout. Seulement si vous voyez des aplats en escalier ou des défauts."},
     Entry{"How precisely the Vulkan engine computes the networks.",

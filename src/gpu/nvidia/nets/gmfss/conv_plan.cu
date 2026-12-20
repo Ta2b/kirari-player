@@ -13,6 +13,7 @@
 
 #include "gpu/nvidia/nets/gmfss/grid.cuh"
 #include "gpu/nvidia/nets/gmfss/plan.cuh"
+#include "gpu/nvidia/tuned_device.h"
 
 namespace kirari::gpu::cuda::gmfss_plan {
 namespace {
@@ -75,14 +76,6 @@ bool shuffle_ring_source(const Layer& layer) {
          layer.out_ld == 64 && layer.phases == 4 && layer.in_slope == 1.F && !layer.activation &&
          layer.skip < 0 && c.kc == 64 && c.ksplit == 1 &&
          layer.packs[pack_index(64)].as<const void>() != nullptr;
-}
-
-bool on_ada() {
-  int device = 0, major = 0, minor = 0;
-  return cudaGetDevice(&device) == cudaSuccess &&
-         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) == cudaSuccess &&
-         cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device) == cudaSuccess &&
-         major == 8 && minor == 9;
 }
 
 template <cn::Acc A>
@@ -175,19 +168,20 @@ ConvNet::ConvNet(int height, int width) : height_(height), width_(width) {
 Tuner ConvNet::select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tuner& tuner) {
   const char* tail = std::getenv("KIRARI_AB_GMFSS_GRID_TAIL");  // env: bench
   Tuner plan = tuner;
-  // GridNet Union 1080p on a 60-SM Ada. A bit marks a layer where CT64/R1 beat CT32 with the same FP32 sums.
-  // The others stay at CT32.
-  const bool ada = io.rgb >= 0 && on_ada();
-  if (ada && sms_ == 60 && io.features_c8 && grid.steps.size() == 45 && height_ == 576 && width_ == 960)
+  // GridNet Union 1080p on the measurement card (tuned_device). A bit marks a layer where CT64/R1 beat CT32
+  // with the same FP32 sums. The others stay at CT32.
+  const bool tuned = tuned_device();
+  const bool rgb_tuned = io.rgb >= 0 && tuned;
+  if (rgb_tuned && io.features_c8 && grid.steps.size() == 45 && height_ == 576 && width_ == 960)
     plan.fixed_large_mask = 0xbfffc17d3bcULL;
   const char* feature = std::getenv("KIRARI_AB_GMFSS_FEATURE_WIDTH");  // env: bench
-  if (io.image >= 0 && grid.steps.size() == 6 && sms_ == 60 && height_ == 576 && width_ == 960 && on_ada() &&
+  if (io.image >= 0 && grid.steps.size() == 6 && height_ == 576 && width_ == 960 && tuned &&
       (feature == nullptr || std::string_view(feature) != "0")) {
     // FeatureNet Union FP32: CT32 for the image, CT64 for the next five layers.
     plan.fixed_large_mask = 0b111110;
   }
-  try_tail_ = ada && width_ <= 960 && height_ >= gmfss_grid_tail::kRingRows && plan.fixed_large_mask != 0 &&
-              (tail == nullptr || std::string_view(tail) != "0");
+  try_tail_ = rgb_tuned && width_ <= 960 && height_ >= gmfss_grid_tail::kRingRows &&
+              plan.fixed_large_mask != 0 && (tail == nullptr || std::string_view(tail) != "0");
   return plan;
 }
 
@@ -216,8 +210,8 @@ bool ConvNet::plan(const onnx::GmfssGrid& grid, const Io& io, std::span<const in
 }
 
 bool ConvNet::fp32_tail_shape(const Layer& first, const Layer& last) const {
-  // try_tail_ already filters the Ada architecture. The FP32 producer is qualified on 60 SMs, the 576×960
-  // Union GridNet and the same shapes as the fixed CT64 → RGB plan.
+  // try_tail_ already filters the measurement card (tuned_device). The FP32 producer is qualified on 60 SMs,
+  // the 576×960 Union GridNet and the same shapes as the fixed CT64 → RGB plan.
   const auto& producer = first.shape().cfg;
   const auto& consumer = last.shape().cfg;
   return first.sums == ConvSums::kF32 && last.sums == ConvSums::kF32 && sms_ == 60 && height_ == 576 &&

@@ -54,7 +54,13 @@ std::string cuda_arch_from_name(std::string_view gpu_name) {
 }
 
 bool span_native_presumed(std::string_view gpu_name) {
-  const auto row = generation_of_arch(cuda_arch_from_name(gpu_name));
+  const std::string arch = cuda_arch_from_name(gpu_name);
+  // A Turing without Tensor cores (GTX 16, MX, T400 to T2000) is refused by the CUDA backend
+  // (gpu/nvidia/card_rules.h): only an RTX or a Tesla T4 has them.
+  const std::string name = core::ascii_lower(std::string(gpu_name));
+  if (arch == "sm75" && name.find("rtx") == std::string::npos && name.find("tesla t4") == std::string::npos)
+    return false;
+  const auto row = generation_of_arch(arch);
   return row && row->span_native;
 }
 

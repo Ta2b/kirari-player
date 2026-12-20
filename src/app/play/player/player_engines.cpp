@@ -35,9 +35,9 @@
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/fused_choice.h"
 #include "chain/plan/hdr_output.h"
+#include "chain/plan/reference_card.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
-#include "gpu/gmfss_trials.h"
 #include "gpu/rife_trials.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/rife.h"
@@ -316,7 +316,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_engi
   // then enough, the screen keeps its notices for what can be seen.
   const gpu::PrecisionNotice& precision = (*artifact)->reduced;
   if (const i18n::Translated reduced = reduced_precision_notice(label.name, precision); !reduced.empty()) {
-    if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb)
+    if (precision.loss_measured && precision.loss_db >= kInvisibleLossDb && !precision.half_storage)
       log_channel("app")->info(
           "engine {}: reduced precision on {} layer(s), {:.1f} dB against the computation in "
           "float, no notice on screen",
@@ -536,18 +536,12 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
   return config;
 }
 
-namespace {
-
-// The compact warp: reserved for the RTX 4070 Ti (chain/plan/reference_card.h).
-std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool reference_card) {
-  const bool packed_warp =
-      reference_card && settings.motion_engine == MotionEngine::Rife && order_factor >= 3;
-  // The instant of the poses on the flow, under RIFE (gpu::kTrialPoseField).
-  const bool pose_field = settings.motion_engine == MotionEngine::Rife;
-  return (packed_warp ? gpu::kTrialPackedWarp : 0U) | (pose_field ? gpu::kTrialPoseField : 0U);
+std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool reference_card,
+                          bool exact_pose_time) {
+  const bool rife = settings.motion_engine == MotionEngine::Rife;
+  const bool pose_field = rife && !exact_pose_time;
+  return reference_card_trials(reference_card, rife, order_factor) | (pose_field ? gpu::kTrialPoseField : 0U);
 }
-
-}  // namespace
 
 // What the chain's backend receives from the player, trial options included (--profile-dispatches…).
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor,
@@ -557,16 +551,15 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
           .cache_dir = p.paths.engines,
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
-          .trials = warp_trials(settings, order_factor, reference_card) |
+          .trials = warp_trials(settings, order_factor, reference_card, p.options.exact_pose_time) |
                     (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
-                    (reference_card ? gpu::kTrialGmfssDirectSplats : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
                     (p.options.vk_int8_dot4 ? gpu::kTrialVkInt8Dot4 : 0U) |
                     (p.options.vk_coopmat_m8 ? gpu::kTrialVkCoopmatM8 : 0U) |
                     (p.options.vk_weights_columns ? gpu::kTrialVkWeightsColumns : 0U) |
-                    (settings.fast_precision ? 0U : gpu::kStrictPrecision),
+                    (strict_precision(settings) ? gpu::kStrictPrecision : 0U),
           .kernel_check = p.options.kernel_check && settings.kernel_check};
 }
 

@@ -1,0 +1,1 @@
+GET /kirari?error=access_denied&state=other HTTP/1.1

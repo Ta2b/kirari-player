@@ -17,6 +17,7 @@
 
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/rife/plan.h"
+#include "gpu/nvidia/tuned_device.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -57,12 +58,10 @@ class Net final : public RifeNativeNet {
     int device = 0;
     if (cudaGetDevice(&device) == cudaSuccess) {
       static_cast<void>(cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device));
-      int major = 0, minor = 0;
-      ada_ = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) == cudaSuccess &&
-             cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device) == cudaSuccess &&
-             major == 8 && minor == 9;
     }
     sms_ = std::max(sms_, 1);
+    // The glue, finish and resident shapes were tuned on the measurement card alone.
+    tuned_ = tuned_device();
   }
 
   // The input, kind and output size of layer i of a piece that starts at at.
@@ -245,7 +244,7 @@ class Net final : public RifeNativeNet {
   }
 
   rn::GlueLaunch d2_glue(const Layer& layer, std::span<const int> scales) const {
-    if (!ada_ || layer.cout != 32) return nullptr;
+    if (!tuned_ || layer.cout != 32) return nullptr;
     if (layer.sums == ConvSums::kF16 && std::ranges::all_of(scales, [](int scale) { return scale % 4 == 0; }))
       return rn::pick_d2_taps(scales);
     if (!autotune_ && layer.sums == ConvSums::kF32 && sms_ == 60 && layer.oh == 272 && layer.ow == 480)
@@ -274,7 +273,7 @@ class Net final : public RifeNativeNet {
     if (reduce == 2) {
       if (const auto reuse = d2_glue(layer, scales)) layer.glue = reuse;
     }
-    if (reduce == 1 && !autotune_ && ada_ && sms_ == 60 && layer.oh == 544 && layer.ow == 960 &&
+    if (reduce == 1 && !autotune_ && tuned_ && sms_ == 60 && layer.oh == 544 && layer.ow == 960 &&
         layer.cout == 16 && layer.sums == ConvSums::kF32) {
       if (const auto fixed = rn::pick_d1_direct32(scales)) layer.glue = fixed;
     }
@@ -283,7 +282,7 @@ class Net final : public RifeNativeNet {
     layer.glue_grid = dim3(static_cast<unsigned>((layer.ow + rn::kTW - 1) / rn::kTW),
                            static_cast<unsigned>((layer.oh + rn::kWarps - 1) / rn::kWarps), 1U);
     layer.glue_smem = rn::glue_smem(scales, reduce);
-    if (ada_ && reduce == 1 && layer.sums == ConvSums::kF16 && layer.cout == 16) {
+    if (tuned_ && reduce == 1 && layer.sums == ConvSums::kF16 && layer.cout == 16) {
       layer.staged_glue_smem = rn::staged_glue_smem(scales);
       if (layer.staged_glue_smem <= 48 * 1024) {
         layer.staged_glue = rn::pick_staged_glue(scales);
@@ -309,7 +308,7 @@ class Net final : public RifeNativeNet {
   bool finish_layer(Layer& layer, const rn::Dense& dense, std::string& error) const {
     if (layer.kind != Kind::kPhase || layer.cfg.ksplit != 1 || layer.cout % 32 != 0 || layer.out_ld < 20)
       return true;
-    const bool shared_phases = ada_ && layer.cin == 32 && layer.ow == 480 && layer.oh == 272 &&
+    const bool shared_phases = tuned_ && layer.cin == 32 && layer.ow == 480 && layer.oh == 272 &&
                                (layer.sums == ConvSums::kF16 || (direct_lite_1080_ && sms_ == 60));
     layer.finish = rn::pick_finish(layer.sums, layer.cfg.kc, layer.cfg.rows, shared_phases);
     if (layer.finish == nullptr) return true;
@@ -340,7 +339,7 @@ class Net final : public RifeNativeNet {
   // First compares the codes of the same K32 schedule. The K16 reference used for general tuning adds some
   // products in another order.
   void try_resident(rn::Bench& bench, Layer& layer, const void* weights, float fastest, Config& best) const {
-    if (!ada_ || layer.sums != ConvSums::kF16 || !rn::can_reside(layer, best)) return;
+    if (!tuned_ || layer.sums != ConvSums::kF16 || !rn::can_reside(layer, best)) return;
     const char* const resident_ab = std::getenv("KIRARI_AB_RIFE_RESIDENT");  // env: bench
     if (resident_ab != nullptr && std::strcmp(resident_ab, "0") == 0) return;
     std::string ignored;
@@ -379,7 +378,8 @@ class Net final : public RifeNativeNet {
       const auto allowed = base.bands > 0 ? rn::stream_configs(layer.sums, layer.kind, extent, sms_)
                                           : rn::configs(layer.sums, layer.kind, extent, sms_);
       if ((!base.bands || rn::can_stream(layer)) &&
-          (!cfg.resident_residual || (ada_ && layer.sums == ConvSums::kF16 && rn::can_reside(layer, base))) &&
+          (!cfg.resident_residual ||
+           (tuned_ && layer.sums == ConvSums::kF16 && rn::can_reside(layer, base))) &&
           std::ranges::any_of(allowed,
                               [&](const Config& candidate) { return same_shape(base, candidate); }) &&
           shape(layer, cfg))
@@ -513,7 +513,7 @@ class Net final : public RifeNativeNet {
   bool direct_lite_1080_;
   int first_block_ = 1;
   int sms_ = 1;
-  bool ada_ = false;
+  bool tuned_ = false;
   std::int64_t peak_ = 0;
   std::int64_t partial_ = 0;  // partial sums of the largest split-K layer
   std::set<int> apart_;       // the blocks that keep the glue apart (use_glue)
@@ -570,8 +570,9 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
     error = "CUDA events of the tuning";
     return nullptr;
   }
-  // FP32 sums everywhere, like the kernels dedicated to 1920×1088: the model is fast, its precision is not
-  // trimmed.
+  // FP32 sums everywhere: the model is fast, its precision is not trimmed. The kernels dedicated to 1920×1088
+  // sum in FP32 too, except the eight residual Convs of block 2 (nets/drba/tail.cuh), in FP16 unless
+  // precision is asked for (gpu::kStrictPrecision).
   const RifeNativePrecision precision{.body = ConvSums::kF32, .head = ConvSums::kF32};
   auto net = std::make_unique<Net>(precision, stream);
   std::vector<RifeNativeTuned> tuned;
