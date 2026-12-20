@@ -190,13 +190,14 @@ TEST_CASE("Verdict: a damaged line is no verdict, and the file keeps the latest 
   CHECK_FALSE(cached_verdict(file, key));
   std::ofstream(file) << verdict_key_text(key) << "\tok\tnan\n";
   CHECK_FALSE(cached_verdict(file, key));
-  // One driver after another: the oldest keys go, the latest stays.
-  for (int driver = 0; driver < 100; ++driver) {
-    key.driver = std::to_string(driver);
-    REQUIRE(keep_verdict(file, key, {.passed = true, .psnr_db = 40.0}));
+  // One card after another (a new driver on the same card replaces its line): the oldest keys go, the latest
+  // stays.
+  for (int card = 0; card < 100; ++card) {
+    key.card = "RTX " + std::to_string(card);
+    REQUIRE(keep_verdict(file, key, {.state = VerdictState::Passed, .psnr_db = 40.0}));
   }
   CHECK(cached_verdict(file, key));
-  key.driver = "0";
+  key.card = "RTX 0";
   CHECK_FALSE(cached_verdict(file, key));
   std::ifstream in(file);
   int lines = 0;
