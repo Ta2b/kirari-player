@@ -95,7 +95,8 @@ TEST_CASE("Wizard, \"Keep the recommended settings\": preferences skipped, the b
   saved.skip_button = false;
   const PlaySettings written = wizard_play_settings(wizard, saved);
   CHECK(written.preset == Preset::Auto);
-  CHECK(written.temporal_fix == TemporalFix::Off);  // the picture screen skipped: nothing overwritten
+  // The stabilization recommended for this card: off without CUDA, whatever the picture screen showed.
+  CHECK(written.temporal_fix == TemporalFix::Off);
   // The "What you watch" screen skipped: the languages and playback chosen before stay.
   CHECK(written.language_version == LanguageVersion::Dubbed);
   CHECK(written.language_presets == saved.language_presets);
@@ -202,7 +203,7 @@ TEST_CASE("Welcome: at rest the screen no longer redraws 60 times per second (A2
 }
 
 TEST_CASE("the calibration: a stage removed with stability on is offered a measure without it", "[wizard]") {
-  Wizard wizard = begin_wizard({}, 0);
+  Wizard wizard = begin_wizard({.steady_recommended = true}, 0);
   wizard.natural_lines = true;
   MachineCalibration calibration;
   calibration.chosen = ChainCandidate{.span = true, .rife = false, .height = 720};
@@ -319,11 +320,59 @@ TEST_CASE("Copy the results: the trials and their frame rates as a table, nothin
                                        .driver = std::to_string(580U << 22U),
                                        .display_hz = 165.0};
   const std::string report = calibration_report(calibration);
+  // The version that measured, not only the one installed: a profile pasted months later says which.
+  CHECK(report.contains("measured on 2026-12-20 (measure version " + std::to_string(kCalibrationVersion) +
+                        ")"));
   CHECK(report.contains("RTX 3070 · driver branch 580 · CUDA · display 1440p, 165 Hz"));
-  CHECK(report.contains("| Settings tried | Frames per second | 1 % low | Target | Verdict |"));
-  CHECK(report.contains("| Sharper from 1080p, smoother motion | 52.4 | 41.0 | 60 | does not hold |"));
-  CHECK(report.contains("| Sharper from 720p, smoother motion | 60.0 | 58.2 | 60 | holds |"));
+  CHECK(report.contains("| Settings tried | Frames per second | 1 % low | Frames lost | Target | Verdict |"));
+  // The losses say why a trial at its target still does not hold.
+  CHECK(
+      report.contains("| Sharper from 1080p, smoother motion | 52.4 | 41.0 | 9.0 % | 60 | does not hold |"));
+  CHECK(report.contains("| Sharper from 720p, smoother motion | 60.0 | 58.2 | 0.0 % | 60 | holds |"));
   CHECK(std::ranges::count(report, '\n') == 8);  // three lines, a blank, the header, its rule, two trials
   kirari::app::play::FrenchUi french;
   CHECK(calibration_report(calibration).contains("| Réglages essayés |"));
+}
+
+TEST_CASE("Copy the results after a failure: why, and the trials played before it", "[wizard][calibration]") {
+  MachineCalibration attempt{.tried = {{.chain = {.span = true, .rife = true, .height = 1080},
+                                        .holds = false,
+                                        .lost_percent = 12.5,
+                                        .fps = 40.0,
+                                        .low_fps = 31.0,
+                                        .target_fps = 48.0},
+                                       {.chain = {.span = true, .rife = true, .height = 720}}},
+                             .gpu = "RX 6500 XT",
+                             .date = "2026-12-20",
+                             .display_height = 1080,
+                             .engine = "vulkan",
+                             .display_hz = 60.0};
+  const std::string report = calibration_report(attempt, "a test player stopped");
+  CHECK(report.contains("Did not finish: a test player stopped"));
+  CHECK_FALSE(report.contains("Kept:"));
+  CHECK(
+      report.contains("| Sharper from 1080p, smoother motion | 40.0 | 31.0 | 12.5 % | 48 | does not hold |"));
+  // A trial that never read: its chain only.
+  CHECK(report.contains("| Sharper from 720p, smoother motion | | | | | did not play |"));
+}
+
+TEST_CASE("Stabilization: one recommendation, whichever way the assistant is walked", "[wizard]") {
+  // Without CUDA it costs the card much more: unticked on the picture screen, off when kept recommended.
+  Wizard plain = begin_wizard({}, 0);
+  CHECK_FALSE(plain.steadier);
+  keep_recommended(plain);
+  CHECK(wizard_play_settings(plain, PlaySettings{}).temporal_fix == TemporalFix::Off);
+  // CUDA on an RTX card: ticked, and on when kept recommended, which the bench then measures.
+  Wizard rtx = begin_wizard({.steady_recommended = true}, 0);
+  CHECK(rtx.steadier);
+  keep_recommended(rtx);
+  CHECK(wizard_play_settings(rtx, PlaySettings{}).temporal_fix == TemporalFix::Normal);
+  // Unticked on the picture screen by someone who walked it before: kept recommended puts it back.
+  Wizard back = begin_wizard({.steady_recommended = true}, 0);
+  back.steadier = false;
+  keep_recommended(back);
+  CHECK(back.steadier);
+  // "Measure without stabilization" on the result of that way is followed.
+  back.steadier = false;
+  CHECK(wizard_play_settings(back, PlaySettings{}).temporal_fix == TemporalFix::Off);
 }

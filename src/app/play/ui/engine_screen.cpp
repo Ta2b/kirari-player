@@ -244,9 +244,17 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
     if (shown.bench) shown.bench->cancel();
     return;
   }
-  // On battery the card is throttled and the measure would not be followed: the button waits for mains power.
+  // On battery the card is throttled and the measure would not be followed: the button waits for mains power
+  // (read again on the screen every few seconds).
   shown.bench_on_battery = on_battery();
+  shown.battery_read_us = host_now_us();
+  const std::filesystem::path data_dir = play_path.parent_path();
   if (!asked) {
+    // Without a measure, Auto keeps a profile it already follows on this display, with the engines ticked.
+    shown.profile_followed =
+        calibrated_chain(data_dir, calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
+                                                    settings_after(shown, engines), s.paths))
+            .has_value();
     // Back on the screen: a measure finished with the same tastes stays, its profile is written; other
     // tastes, a stop or a failure need a new one.
     const auto done = shown.bench ? shown.bench->result() : std::nullopt;
@@ -259,7 +267,6 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   PlaySettings base;
   if (auto play = load_settings(play_path)) base = std::move(*play);
   base = wizard_play_settings(wizard, std::move(base));
-  const std::filesystem::path data_dir = play_path.parent_path();
   // The engines ticked on the Engines screen, saved at the end: an RTX measures under the CUDA it will play,
   // not under the Vulkan of settings.toml before the assistant.
   BenchPlan plan = calibration_plan(s.screen, s.paths, data_dir, settings_after(shown, engines));
@@ -267,6 +274,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   log_channel("app")->info("wizard: calibration started by the user");
   shown.bench = std::make_shared<CalibrationRun>(std::move(plan), height, tier);
   shown.bench->start(base, calibration_wish(wizard));
+  shown.report_copied = false;
 }
 
 // The assistant's finished calibration; nothing if it did not measure, was stopped or failed.
@@ -327,6 +335,11 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const TierEstimate estimate = estimate_tier(gpu);
   const bool from_start = s.options.first_run || s.restart_wizard;
   view.facts.hdr_display = s.screen.hdr_output();  // "HDR colours" is only offered to a screen in HDR
+  view.facts.steady_recommended = std::ranges::any_of(view.engines, [](const EngineRow& row) {
+    return row.offer.id == core::EngineId::Cuda && row.usable && row.chosen;
+  });
+  view.card = gpu;
+  view.video_waiting = !during_playback && !s.options.file.empty();
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
   view.tier_line = i18n::tr_format("Estimated level: {}", tier_label(estimate.tier));
   view.tier_detail = std::string(tier_summary(estimate.tier));

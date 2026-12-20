@@ -35,15 +35,17 @@ or Steady (a whole number of refreshes between two frames); no effect with VRR. 
 The calibration plays the chain on the card, with the stabilization the user chose, and Auto follows what it holds
 (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. It tries SPAN + RIFE
 first, from the estimated level's step, and replays a close miss but not a clear one: a card the table estimates right
-is measured in one or two runs, about a minute. It always goes to its end, never cut for time: a card hard to measure
-takes up to about six minutes (22 runs at worst). Nothing is measured without the
-user's go-ahead, and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers
-three ways (calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate
-now" measures whenever the user likes. When this display's profile no longer fits the machine (an older version,
-another card or engine, a new driver branch, on battery), Auto plays the card's estimate and a notice says so when a
-video opens, once per change (`calibration_offer.h`): a laptop that alternates between two cards does not hear it at
-every launch. "Copy the results" puts the trials and their frame rates in a Markdown table, to share; nothing is
-sent. A manual setting switches to Custom and keeps the profile; "Back to the calibrated profile", or Auto chosen in the list, returns to it with the
+is measured in one or two runs, usually one to two minutes. It always goes to its end, never cut for time: a card
+hard to measure takes up to about six minutes (22 runs at worst). Nothing is measured without the user's go-ahead,
+and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers three ways
+(calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate now" measures
+whenever the user likes. When this display's profile no longer fits the machine (an older version, another card or
+engine, on battery), Auto plays the card's estimate; after a new driver branch it keeps the profile. A notice says
+which when a video opens, once per change, a minor driver update bringing none (`calibration_offer.h`). There is one
+profile per display, not per card: on a laptop with two cards, calibrating on the other card replaces it, and the
+notice is heard once per card, not at every launch. "Copy the results" puts the trials, their frame rates and
+losses in a Markdown table, to share, after a failed measure too; nothing is sent. A manual setting switches to
+Custom and keeps the profile; "Back to the calibrated profile", or Auto chosen in the list, returns to it with the
 choices it was measured with. On the
 RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass), with full-size stabilization and
 "Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds

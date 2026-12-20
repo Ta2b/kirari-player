@@ -112,10 +112,16 @@ TEST_CASE("The change is announced once, whichever card a launch starts on", "[c
   const std::string here = change_key(ProfileState::DriverChanged, kHost);
   // The same change, seen again: the same key, not announced twice.
   CHECK(change_key(ProfileState::DriverChanged, kHost) == here);
-  // A new driver, another card or engine: a new change.
+  // A minor driver update, every few weeks on a rolling distribution: the same change, said once.
+  CalibrationHost minor = kHost;
+  minor.driver = driver(580, 96);
+  CHECK(change_key(ProfileState::DriverChanged, minor) == here);
+  CHECK(change_key(ProfileState::OtherCard, minor) == change_key(ProfileState::OtherCard, kHost));
+  // A new driver branch, another card or engine: a new change.
   CalibrationHost newer = kHost;
   newer.driver = driver(590);
   CHECK(change_key(ProfileState::DriverChanged, newer) != here);
+  CHECK(change_key(ProfileState::OtherCard, newer) != change_key(ProfileState::OtherCard, kHost));
   CalibrationHost other_card = kHost;
   other_card.gpu = "Intel Arc A770";
   CHECK(change_key(ProfileState::OtherCard, other_card) != change_key(ProfileState::OtherCard, kHost));

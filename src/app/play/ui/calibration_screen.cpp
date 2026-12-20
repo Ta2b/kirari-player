@@ -19,7 +19,6 @@
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
 #include "app/play/ui/home_screen.h"
-#include "app/play/ui/visible_error.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
 #include "core/clock.h"
@@ -53,18 +52,8 @@ namespace {
 
 // --- Result ---
 
-// Why a calibration did not finish, in the user's words: a trial player that stopped or took too long says
-// so rather than the generic sentence of its refusal code.
-std::string failure_words(const Refusal& refusal) {
-  if (refusal.key == kTrialSilentKey)
-    return i18n::tr("a test player stopped without measuring (details in the log)");
-  if (refusal.key == kTrialTimedOutKey)
-    return i18n::tr("a test player took too long to start: the card may still be preparing its engines");
-  return visible_error(refusal);
-}
-
 // The end of the screen from the run's result: what was kept, stage by stage, or why nothing was saved.
-void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr) {
+void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr, const GpuFacts& gpu) {
   const auto result = run.result();
   if (!result) return;
   view.stage = CalibrationStage::Done;
@@ -75,8 +64,10 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr) {
     log_channel("app")->warn("calibration: {}; settings unchanged", result->error().detail);
     view.failed = true;
     view.headline = i18n::tr("The calibration did not finish");
-    view.note = i18n::tr_format("Why: {}. The settings stay as they were; you can calibrate again later.",
-                                failure_words(result->error()));
+    const std::string why = failure_words(result->error());
+    view.note =
+        i18n::tr_format("Why: {}. The settings stay as they were; you can calibrate again later.", why);
+    view.report = calibration_report(run.attempt(gpu), why);
     return;
   }
   const MachineCalibration& done = **result;
@@ -106,8 +97,9 @@ class CalibrationScreen {
       : base_(std::move(base)),
         measured_(base_),
         hdr_(base_.grade && screen.hdr_output()),
+        gpu_(gpu_facts(screen)),
         run_(calibration_plan(screen, paths, data_dir), display_height(screen.window()),
-             estimate_tier(gpu_facts(screen)).tier) {
+             estimate_tier(gpu_).tier) {
     view_ = {.custom = base_.preset != Preset::Auto};
     start(base_);
   }
@@ -176,7 +168,7 @@ class CalibrationScreen {
   }
 
   void finish() {
-    show_result(run_, view_, hdr_);
+    show_result(run_, view_, hdr_, gpu_);
     awake_.reset();
   }
 
@@ -194,6 +186,7 @@ class CalibrationScreen {
   PlaySettings base_;
   PlaySettings measured_;
   bool hdr_ = false;
+  GpuFacts gpu_;  // named in the report of a failed run
   CalibrationView view_;
   CalibrationRun run_;
   std::optional<AwakeWhile> awake_;  // the PC does not fall asleep while it measures

@@ -15,7 +15,9 @@ void draw_result(FirstRunView& view, Wizard& wizard);
 
 // The calibration is running: "Next" waits for it to end or for "Stop".
 bool bench_running(const FirstRunView& view);
-// "Next" waits on the calibration screen: while it runs, and before "Start the calibration" or "Skip".
+// The fitting screen shows its three ways: nothing measured yet, or a measure that failed.
+bool way_to_choose(const FirstRunView& view);
+// "Next" waits on the fitting screen: while the calibration runs, and until one of the three ways is taken.
 bool bench_blocks_next(const FirstRunView& view);
 
 }  // namespace kirari::app::play

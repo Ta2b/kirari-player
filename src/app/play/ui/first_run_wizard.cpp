@@ -8,7 +8,6 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/first_run_draw.h"
-#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/wizard.h"
 #include "app/play/ui/wizard_screens.h"
@@ -69,8 +68,7 @@ void draw_wizard(FirstRunView& view, float scale) {
     const bool focus_primary =
         storage->GetInt(shown_step, -1) != static_cast<int>(wizard.at) && io.NavVisible;
     storage->SetInt(shown_step, static_cast<int>(wizard.at));
-    view.focus_way =
-        focus_primary && current(wizard) == WizardStep::Bench && !view.bench && bench_wanted(wizard);
+    view.focus_way = focus_primary && way_to_choose(view);
     note(progress_text(wizard));
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram,
                           theme::accent());  // the accent colour, not the default yellow
@@ -94,23 +92,16 @@ void draw_wizard(FirstRunView& view, float scale) {
       if (ImGui::Button(i18n::tr("Skip"), {0.0F, tall})) skip(wizard);
       ImGui::SameLine();
     }
-    // The main button keeps its accent on hover, lighter: the common hover, dark, dimmed its dark text.
-    ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
-                          inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
     if (focus_primary && !view.focus_way) ImGui::SetKeyboardFocusHere();
     if (is_last(wizard)) {
-      if (ImGui::Button(i18n::tr("Apply and start"), {0.0F, tall})) view.done = true;
+      if (accent_button(i18n::tr("Apply and start"), tall)) view.done = true;
     } else {
       const bool waiting = bench_blocks_next(view);
       ImGui::BeginDisabled(waiting);
-      if ((ImGui::Button(i18n::tr("Next"), {0.0F, tall}) || enter_goes_next()) && !waiting) next(wizard);
+      if ((accent_button(i18n::tr("Next"), tall) || enter_goes_next()) && !waiting) next(wizard);
       ImGui::EndDisabled();
     }
     ImGui::SetItemDefaultFocus();  // on the keyboard, Enter goes from the main button
-    ImGui::PopStyleColor(4);
     if (view.during_playback) {
       ImGui::SameLine();
       if (ImGui::Button(i18n::tr("Cancel"), {0.0F, tall})) view.cancelled = true;

@@ -9,13 +9,14 @@
 #include <imgui.h>
 
 #include "app/play/bench/auto_bench.h"
+#include "app/play/bench/auto_bench_run.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/updater.h"
 #include "app/play/ui/first_run_draw.h"
-#include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/theme.h"
+#include "app/play/ui/visible_error.h"
 
 namespace kirari::app::play {
 
@@ -139,30 +140,40 @@ std::string profile_line(const MachineCalibration& calibration) {
                          kept_words(calibration));
 }
 
-std::string calibration_report(const MachineCalibration& calibration) {
+std::string calibration_report(const MachineCalibration& calibration, std::string_view failure) {
   const auto branch = driver_major(calibration.driver);
   const std::string driver =
       branch ? i18n::tr_format("driver branch {}", *branch) : std::string(i18n::tr("driver unknown"));
   const std::string engine = calibration.engine == "cuda"     ? std::string("CUDA")
                              : calibration.engine == "vulkan" ? std::string("Vulkan")
                                                               : std::string(i18n::tr("engine unknown"));
-  std::string out = i18n::tr_format("Kirari {} · calibration of {}\n", installed_version(), calibration.date);
+  std::string out = i18n::tr_format("Copied from Kirari {} · measured on {} (measure version {})\n",
+                                    installed_version(), calibration.date, calibration.version);
   std::string display = display_words(calibration.display_height, calibration.display_hz);
   if (display.empty()) display = i18n::tr("unknown");
   out += i18n::tr_format("{} · {} · {} · display {}{}\n", gpu_words(calibration), driver, engine, display,
                          calibration.on_battery ? i18n::tr(" · on battery") : "");
-  out += i18n::tr_format("Kept: {}\n\n", kept_words(calibration));
-  out += i18n::tr("| Settings tried | Frames per second | 1 % low | Target | Verdict |\n");
-  out += "|---|---|---|---|---|\n";
+  out += failure.empty() ? i18n::tr_format("Kept: {}\n\n", kept_words(calibration))
+                         : i18n::tr_format("Did not finish: {}\n\n", failure);
+  out += i18n::tr("| Settings tried | Frames per second | 1 % low | Frames lost | Target | Verdict |\n");
+  out += "|---|---|---|---|---|---|\n";
   for (const CandidateTrial& trial : calibration.tried) {
     const bool read = trial.lost_percent >= 0.0 && trial.target_fps > 0.0;
     const std::string verdict =
         !read ? i18n::tr("did not play") : (trial.holds ? i18n::tr("holds") : i18n::tr("does not hold"));
-    out += read ? std::format("| {} | {:.1f} | {:.1f} | {:.0f} | {} |\n", chain_words(trial.chain), trial.fps,
-                              trial.low_fps, trial.target_fps, verdict)
-                : std::format("| {} | | | | {} |\n", chain_words(trial.chain), verdict);
+    out += read ? std::format("| {} | {:.1f} | {:.1f} | {:.1f} % | {:.0f} | {} |\n", chain_words(trial.chain),
+                              trial.fps, trial.low_fps, trial.lost_percent, trial.target_fps, verdict)
+                : std::format("| {} | | | | | {} |\n", chain_words(trial.chain), verdict);
   }
   return out;
+}
+
+std::string failure_words(const Refusal& refusal) {
+  if (refusal.key == kTrialSilentKey)
+    return i18n::tr("a test player stopped without measuring (details in the log)");
+  if (refusal.key == kTrialTimedOutKey)
+    return i18n::tr("a test player took too long to start: the card may still be preparing its engines");
+  return visible_error(refusal);
 }
 
 void draw_copy_results(const std::string& report, bool& copied) {
@@ -180,26 +191,21 @@ namespace {
 
 // The main button, in the accent colour like the assistant's.
 bool primary(const char* label, float tall) {
-  ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
-  ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
-                        inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
-  ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
-  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
-  const bool pressed = ImGui::Button(label, {0.0F, tall});
+  const bool pressed = accent_button(label, tall);
   ImGui::SetItemDefaultFocus();  // on the keyboard, Enter goes from the main button
-  ImGui::PopStyleColor(4);
   return pressed;
 }
 
 // A trial line: its chain, its verdict and what it reached.
 void trial_line(const CandidateTrial& trial) {
   const bool read = trial.lost_percent >= 0.0 && trial.target_fps > 0.0;
-  ImGui::TextColored(trial.holds ? panel::kGood : panel::kWarn, "%s",
-                     trial.holds ? i18n::tr("Holds") : i18n::tr("Does not hold"));
+  const char* verdict =
+      !read ? i18n::tr("Did not play") : (trial.holds ? i18n::tr("Holds") : i18n::tr("Does not hold"));
+  ImGui::TextColored(trial.holds ? panel::kGood : panel::kWarn, "%s", verdict);
   ImGui::SameLine();
   const std::string reached = read ? i18n::tr_format("{} · {:.1f} frames per second for {:.0f}",
                                                      chain_words(trial.chain), trial.fps, trial.target_fps)
-                                   : i18n::tr_format("{} · did not play", chain_words(trial.chain));
+                                   : chain_words(trial.chain);
   ImGui::TextUnformatted(reached.c_str());
 }
 
@@ -212,7 +218,7 @@ void draw_running(CalibrationView& view, float tall) {
   ImGui::Spacing();
   if (ImGui::Button(i18n::tr("Stop"), {0.0F, tall})) view.stop = true;
   ImGui::SameLine();
-  note(i18n::tr("Nothing is saved: the settings stay as they were."));
+  note(i18n::tr("Stop saves nothing: the settings stay as they were."));
   note(i18n::tr("For an exact measure, leave games and other heavy applications closed until the end."));
 }
 

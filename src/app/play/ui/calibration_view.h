@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/play/bench/calibration_offer.h"
@@ -31,7 +32,7 @@ struct CalibrationView {
   std::string note;  // under the verdicts: nothing held, measured on battery, a failure
   bool offer_without_steady =
       false;            // a stage removed with stabilization on: "Measure without stabilization"
-  std::string report;   // the trials as calibration_report writes them; empty after a failure
+  std::string report;   // the trials as calibration_report writes them, those played before a failure too
   bool copied = false;  // "Copy the results" was pressed: the screen says where they went
   bool custom = false;  // the user's own settings: "Apply the calibrated profile" or "Keep my settings"
   // The answers, set by the buttons.
@@ -60,7 +61,11 @@ std::string profile_line(const MachineCalibration& calibration);
 // The results to share (a message, a forum post, a bug report): the version, the card, its driver branch,
 // the engine and the display, what was kept, then each trial with its frame rates and verdict, as a Markdown
 // table. Nothing that names the user or their files.
-std::string calibration_report(const MachineCalibration& calibration);
+// failure: why a run did not finish, said in place of what was kept (the trials played until then).
+std::string calibration_report(const MachineCalibration& calibration, std::string_view failure = {});
+// Why a calibration did not finish, in the user's words: a trial player that stopped or took too long says
+// so rather than the generic sentence of its refusal code.
+std::string failure_words(const Refusal& refusal);
 // "Copy the results": the report to the clipboard, and the line under the button says it was copied. copied:
 // kept by the caller while the screen shows.
 void draw_copy_results(const std::string& report, bool& copied);

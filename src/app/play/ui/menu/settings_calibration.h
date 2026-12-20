@@ -1,7 +1,7 @@
 // Video > General > Calibration: this display's calibration profile (bench/calibration_offer.h), whether Auto
-// follows it and why not, "Calibrate now", "Back to the calibrated profile" when the user's own settings
-// play, and the startup question's box. Under Advanced, the trials the profile was measured from, each with
-// Apply. The profile lives in calibration-<display>.toml, next to play.toml.
+// follows it and why not, "Calibrate now", "Copy the results", and "Back to the calibrated profile" when the
+// user's own settings play. Under Advanced, the trials the profile was measured from, each with Apply. The
+// profile lives in calibration-<display>.toml, next to play.toml.
 #pragma once
 
 #include <cstdint>

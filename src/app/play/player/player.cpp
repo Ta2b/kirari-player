@@ -239,9 +239,17 @@ void announce_profile(Player& player, const PlaySettings& saved, const Calibrati
   if (auto written = save_noticed(file, key); !written)
     log_channel("app")->warn("{}", written.error().detail);
   log_channel("app")->info("calibration: the profile no longer fits ({}), announced once", key);
-  const i18n::Translated redo = i18n::ui_tr_format(
-      "{} Auto plays the settings estimated for this card; Video > General > Calibrate now measures again.",
-      profile_reason(state, measured, host, wanted));
+  // A new driver branch leaves the profile followed (calibration_use): only the other changes bring back the
+  // estimate.
+  const std::string reason = profile_reason(state, measured, host, wanted);
+  const i18n::Translated redo =
+      state == ProfileState::DriverChanged
+          ? i18n::ui_tr_format("{} Auto keeps the calibrated profile; Calibrate now is in Video > General.",
+                               reason)
+          : i18n::ui_tr_format(
+                "{} Auto plays the estimate for this card meanwhile; Calibrate now is in Video > "
+                "General.",
+                reason);
   player.notice = player.notice.empty() ? redo : player.notice + i18n::Translated::data(" · ") + redo;
 }
 

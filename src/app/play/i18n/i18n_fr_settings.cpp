@@ -403,6 +403,8 @@ constexpr std::array kSettingsPages{
           "mesurer. La mesure porte sur les réglages en service : "
           "les changements pas encore appliqués sont abandonnés. La lecture se ferme pendant ce temps, puis "
           "reprend au même endroit."},
+    Entry{"Meanwhile, Auto plays the settings estimated for this card.",
+          "En attendant, Auto joue les réglages estimés pour cette carte."},
 };
 
 }  // namespace

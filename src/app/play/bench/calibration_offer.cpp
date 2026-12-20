@@ -1,10 +1,13 @@
 // When Kirari offers its calibration (calibration_offer.h).
 #include "app/play/bench/calibration_offer.h"
 
+#include <cstdint>
 #include <format>
+#include <optional>
 #include <sstream>
 #include <string>
 
+#include "app/play/bench/auto_bench.h"
 #include "core/file_sync.h"
 #include "core/text_file.h"
 
@@ -64,8 +67,9 @@ bool machine_changed(ProfileState state) {
 }
 
 std::string change_key(ProfileState state, const CalibrationHost& host) {
+  const std::optional<std::uint32_t> branch = driver_major(host.driver);
   return std::format("{}|{}|{}|{}", static_cast<int>(state), host.gpu, host.on_cuda ? "cuda" : "vulkan",
-                     host.driver);
+                     branch ? std::to_string(*branch) : std::string());
 }
 
 std::string load_noticed(const std::filesystem::path& file) {

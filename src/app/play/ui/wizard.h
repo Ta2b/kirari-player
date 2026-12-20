@@ -36,6 +36,9 @@ std::string_view title(WizardStep step);
 struct WizardFacts {
   bool updates_managed = false;  // distribution package, Flatpak: updated elsewhere (greyed-out line)
   bool hdr_display = false;      // the screen is in HDR: "HDR colours" is offered
+  // CUDA on an RTX card: stabilization is recommended there only, as the menu says; without CUDA it runs
+  // unfused and costs much more.
+  bool steady_recommended = false;
 };
 
 // This machine's screens, in order.
@@ -46,8 +49,9 @@ struct Wizard {
   std::vector<WizardStep> steps;
   std::size_t at = 0;
   std::vector<WizardStep> skipped;
-  int seen = 0;              // the furthest reached (WizardStep rank), to resume midway
-  bool hdr_display = false;  // WizardFacts::hdr_display: "HDR colours" is only written if it is shown
+  int seen = 0;                     // the furthest reached (WizardStep rank), to resume midway
+  bool hdr_display = false;         // WizardFacts::hdr_display: "HDR colours" is only written if it is shown
+  bool steady_recommended = false;  // WizardFacts::steady_recommended: "Steadier picture" starts from it
   // Bienvenue.
   std::string interface_language;  // "system", "en" or "fr"; empty: play.toml's, unchanged
   bool keep_recommended = false;   // "Keep the recommended settings": the tastes skipped, the bench kept
@@ -64,7 +68,7 @@ struct Wizard {
   bool sharper = true;         // upscaling (SPAN, or Anime4K on a small card)
   bool natural_lines = false;  // AnimeJaNai's line drawing: natural, or Sharp1 (the default)
   bool smoother = true;        // interpolation up to the screen's refresh rate
-  bool steadier = true;        // TemporalFix
+  bool steadier = false;       // TemporalFix
   bool hdr = true;             // anime HDR grade, when the screen is in HDR
   // Fitting this PC: "I'll set it myself" (Custom settings that Kirari never changes by itself); otherwise
   // Auto, calibrated or estimated.
@@ -89,7 +93,8 @@ bool is_last(const Wizard& wizard);
 void next(Wizard& wizard);      // Next
 void previous(Wizard& wizard);  // Back
 void skip(Wizard& wizard);      // Skip: the screen is noted as skipped, moving on
-// "Keep the recommended settings": the taste screens are skipped, straight to the bench with every stage.
+// "Keep the recommended settings": the taste screens are skipped, straight to the bench with every stage and
+// the stabilization recommended for this card.
 void keep_recommended(Wizard& wizard);
 // The fitting screen's ways besides the calibration, which then moves on: "Use the estimated settings" (Auto
 // without a measure) and "I'll set it myself".

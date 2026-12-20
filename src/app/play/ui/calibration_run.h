@@ -17,6 +17,7 @@
 #include "app/play/bench/auto_bench_run.h"
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/settings/settings.h"
+#include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
 
 namespace kirari::app::play {
@@ -54,6 +55,8 @@ class CalibrationRun {
   bool finished() const;
   // The result once finished: the calibration, or why it failed or was stopped.
   std::optional<std::expected<MachineCalibration, Refusal>> result() const;
+  // What a run that failed measured, for the report: its trials, this display and the card given.
+  MachineCalibration attempt(const GpuFacts& gpu) const;
   CalibrationWish wish() const { return wish_; }
   bool steady() const { return steady_; }  // stability played during the trials
 

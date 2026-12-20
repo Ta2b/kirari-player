@@ -108,6 +108,8 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
     // A profile Auto no longer follows (another card, engine or version, measured on battery) would bring
     // back the estimate, not what it says: "Calibrate now" instead.
     const bool followed = calibration_use(*profile, choices.calibration_host) == CalibrationUse::Followed;
+    if (d.preset == Preset::Auto && !followed)
+      note(i18n::tr("Meanwhile, Auto plays the settings estimated for this card."));
     if (d.preset != Preset::Auto && followed) {
       note(i18n::tr("Your own settings play: the profile stays saved."));
       if (ImGui::Button(i18n::tr("Back to the calibrated profile"))) {

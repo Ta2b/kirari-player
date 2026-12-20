@@ -37,6 +37,8 @@ Wizard begin_wizard(const WizardFacts& facts, int last_step_seen) {
   Wizard wizard;
   wizard.steps = wizard_steps(facts);
   wizard.hdr_display = facts.hdr_display;
+  wizard.steady_recommended = facts.steady_recommended;
+  wizard.steadier = facts.steady_recommended;
   wizard.reduce_motion = system_reduced_motion();  // the desktop first; play.toml, if it exists, wins
   // The one after the last screen seen: the first screen of this machine whose rank exceeds last_step_seen.
   // The bench does not resume midway: an assistant closed during the bench comes back to the tastes screen.
@@ -83,10 +85,12 @@ void skip(Wizard& wizard) {
 
 void keep_recommended(Wizard& wizard) {
   wizard.keep_recommended = true;
+  wizard.steadier = wizard.steady_recommended;
   for (const WizardStep step : {WizardStep::Watching, WizardStep::Picture, WizardStep::Comfort}) {
     if (!skipped(wizard, step)) wizard.skipped.push_back(step);
   }
-  // Straight to the bench, with every stage: the recommended settings are the ones this card holds.
+  // Straight to the bench, with every stage: the recommended settings are the ones this card holds, the
+  // stabilization the same as the picture screen and the menu recommend.
   const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
   wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
                                           : wizard.steps.size() - 1;
@@ -183,12 +187,15 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
     settings.animethemes = wizard.online_themes;
     settings.autoplay_next = wizard.autoplay_next;
   }
-  if (!skipped(wizard, WizardStep::Picture)) {
-    // A notch already chosen in the menu stays; when checked, stability starts from the Normal notch.
+  // A notch already chosen in the menu stays; when checked, stability starts from the Normal notch. "Keep the
+  // recommended settings" sets it too, to the recommendation, and the bench measures with it.
+  if (!skipped(wizard, WizardStep::Picture) || wizard.keep_recommended) {
     if (!wizard.steadier)
       settings.temporal_fix = TemporalFix::Off;
     else if (settings.temporal_fix == TemporalFix::Off)
       settings.temporal_fix = TemporalFix::Normal;
+  }
+  if (!skipped(wizard, WizardStep::Picture)) {
     if (wizard.hdr_display) settings.grade = wizard.hdr;
     settings.natural_lines = wizard.natural_lines;
   }

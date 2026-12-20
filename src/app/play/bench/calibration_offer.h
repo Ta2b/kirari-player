@@ -1,9 +1,10 @@
 // When Kirari speaks of its calibration: never measured behind the user's back. The first-launch assistant
 // offers it, beside the settings estimated for the card and the user's own; afterwards only the user starts
 // it (Video > General, the home screen). When this display's profile no longer fits the machine (another
-// card, engine or driver branch, an update that changed the engines, a measure taken on battery), Auto plays
-// the card's estimate, and a notice says so when a video opens, once per change. Video > General shows the
-// same state (profile_state). Here the decision, pure, and the last change announced (notices.toml).
+// card or engine, an update that changed the engines, a measure taken on battery), Auto plays the card's
+// estimate; a new driver branch keeps the profile. A notice says which when a video opens, once per change.
+// Video > General shows the same state (profile_state). Here the decision, pure, and the last change
+// announced (notices.toml).
 #pragma once
 
 #include <cstdint>
@@ -53,8 +54,10 @@ ProfileState profile_state(const std::optional<MachineCalibration>& measured, co
 // other choices (made in the settings, whose Calibration section says so) are announced.
 bool machine_changed(ProfileState state);
 
-// One change: the state and the machine it was seen on. A notice is due when it differs from the last one
-// shown, so that a laptop that runs on one card then the other hears it once per card, not at each launch.
+// One change: the state and the machine it was seen on, the driver by its branch. A notice is due when it
+// differs from the last one shown, so that a laptop that runs on one card then the other hears it once per
+// card, not at each launch, and a minor driver update (every few weeks on a rolling distribution) brings
+// nothing new.
 std::string change_key(ProfileState state, const CalibrationHost& host);
 
 // The last change announced ([calibration] noticed in notices.toml); empty when the file is missing or does
