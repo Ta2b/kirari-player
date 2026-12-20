@@ -111,6 +111,24 @@ TEST_CASE("HDR follows the system: an HDR display that is too dark stays in SDR"
   CHECK(system_hdr(1000.0));
 }
 
+TEST_CASE("HDR output: Auto, On, Off and --sdr", "[app][settings]") {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  // On: HDR as soon as the system receives it, even under the Auto threshold; never on an SDR display.
+  CHECK(hdr_wanted(HdrMode::On, false, 300.0));
+  CHECK_FALSE(hdr_wanted(HdrMode::On, false, std::nullopt));
+  CHECK_FALSE(hdr_wanted(HdrMode::On, false, nan));
+  CHECK_FALSE(hdr_wanted(HdrMode::On, false, 0.0));
+  // Auto: the system's rule (kMinHdrPeakNits).
+  CHECK_FALSE(hdr_wanted(HdrMode::Auto, false, 300.0));
+  CHECK(hdr_wanted(HdrMode::Auto, false, kMinHdrPeakNits));
+  CHECK(hdr_wanted(HdrMode::Auto, false, 1000.0));
+  CHECK_FALSE(hdr_wanted(HdrMode::Auto, false, std::nullopt));
+  // Off and --sdr keep SDR whatever the display.
+  CHECK_FALSE(hdr_wanted(HdrMode::Off, false, 1000.0));
+  CHECK_FALSE(hdr_wanted(HdrMode::On, true, 1000.0));
+  CHECK_FALSE(hdr_wanted(HdrMode::Auto, true, 1000.0));
+}
+
 TEST_CASE("HDR mode is no longer a setting: only the peak is read, older files too", "[app][settings]") {
   // engine (HDR or SDR) and contrast (adaptive HDR removed) are ignored: HDR follows the system.
   for (const std::string_view engine : {"adaptive", "sdr", "rtx", "maxine"}) {
