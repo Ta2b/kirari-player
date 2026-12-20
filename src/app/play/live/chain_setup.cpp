@@ -47,6 +47,12 @@ void note_gpu_facts(const GpuFacts& gpu, const PlaySettings& settings, const Gpu
   if (device.vendor() == GpuVendor::Nvidia) note_report_fact("NVIDIA driver", device.driver_version);
 }
 
+// The facts of a previous chain (another video, a retry of the user) would read as this one's in the report.
+// "CUDA lanes" stays: it belongs to the backend, which outlives the chain.
+void forget_chain_facts() {
+  for (const std::string_view fact : {"Engine build", "SPAN precision"}) forget_report_fact(fact);
+}
+
 // The wanted precision level is not held: the log and the report say so.
 void warn_span_fallback(spdlog::logger& log, PrecisionTier tier) {
   log.warn("SPAN {}: no usable variant, FP16 instead", label(tier));
@@ -233,6 +239,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
       p.notice =
           i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps);
   }
+  forget_chain_facts();
   // Each round remembers one more refusal: at most two levels and two stages, then a last attempt.
   constexpr int kAttempts = 5;
   std::optional<StageFailure> last;
@@ -527,9 +534,6 @@ WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const 
 
 Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   const auto log = log_channel("app");
-  // The facts of a previous chain (another video, a retry) would read as this one's in the report. "CUDA
-  // lanes" stays: it belongs to the backend, which outlives the chain.
-  for (const std::string_view fact : {"Engine build", "SPAN precision"}) forget_report_fact(fact);
   const media::TrackInfo& video = p.video;
   ChainEngines c;
   take_trials(c, p.options);
