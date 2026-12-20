@@ -75,6 +75,8 @@ jobs:
         run: tools/ci/check-fuzz-targets.sh
       - name: Small-card bench
         run: python3 -I tools/bench/small_gpus.py --selftest
+      - name: PR bench without a GPU
+        run: tools/bench/test-pr-bench.sh
       - name: Reference clips manifest
         run: python3 -I tools/bench/clips.py --selftest
       - name: Module graph
