@@ -101,10 +101,11 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
        .text = i18n::tr("Motion is estimated at the working size: the most precise. Recommended.")},
       {.name = names[1],
        .text = i18n::tr("Motion is estimated on a 720p copy for every pair; the warp keeps the working "
-                        "size. Saves GPU time, with less precise fine motion; slow pans can waver.")},
+                        "size. Less precise fine motion, slow pans can waver; the GPU time saved is not "
+                        "measured yet.")},
       {.name = names[2],
-       .text = i18n::tr("As 720p, and fast pairs are estimated at half that size. Saves more on fast "
-                        "motion, where the loss shows in playback. RIFE only.")},
+       .text = i18n::tr("As 720p, and fast pairs are estimated at half that size: the loss shows on fast "
+                        "motion in playback; the GPU time saved is not measured yet. RIFE only.")},
   }};
   panel::tip(
       i18n::tr("Motion precision"),
@@ -119,8 +120,8 @@ void strong_middle_checkbox(PlaySettings& d) {
   panel::check(
       i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, kDefaults.strong_middle,
       {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
-                        "neighbors, which are then a little less accurate. A trial. Speed: up to +30 % "
-                        "on long pans. Quality impact: minor loss. Recommended: off. RIFE with Keep "
+                        "neighbors, which are then a little less accurate. A trial: neither the speed "
+                        "gain nor the quality loss is measured yet. Recommended: off. RIFE with Keep "
                         "poses only."),
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife && poses_kept(d),
                                     i18n::tr("RIFE with Keep poses only"))});
@@ -524,7 +525,8 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
 
 namespace {
 
-// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output, RIFE's 720p copy.
+// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output, RIFE's 720p copy; RIFE's single pass
+// on calm pairs.
 void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor now, bool exporting) {
   // 4K output: a 1080p (or larger) source without reduction, upscaled by SPAN.
   const bool four_k = d.upscale && (d.work_height == 0 || d.work_height >= choices.source_height) &&
@@ -546,6 +548,13 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
     note(i18n::tr(
         "Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
         "they do."));
+  }
+  // A calm pair takes a single RIFE pass (kernels/spec/warp.h, kSingleRunMotion720): a trade-off whose loss
+  // and gain are not measured yet (docs/interpolation.md), said where it applies, beyond ×2.
+  if (d.motion_engine == MotionEngine::Rife && now.num > 2 * now.den) {
+    note(
+        i18n::tr("Beyond ×2, a calm pair takes one RIFE pass at the middle and the other in-between frames "
+                 "follow its motion: neither the loss nor the time saved is measured yet."));
   }
 }
 

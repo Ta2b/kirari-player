@@ -46,7 +46,7 @@ constexpr std::array kSettingsPages{
     Entry{"unknown", "inconnu"},
     Entry{"Downscale", "Réduction"},
     Entry{"Upscale", "Agrandissement"},
-    Entry{"1% low", "1 % low"},
+    Entry{"1% low", "1 % bas"},
     Entry{"{:.1f} % lost", "{:.1f} % d'images perdues"},
     Entry{"Green: recommended, with margin. Orange: holds just barely, or misses a little. Red: this "
           "machine cannot keep up.",

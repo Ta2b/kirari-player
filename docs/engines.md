@@ -166,6 +166,22 @@ playback with the grade went from about 35 to 104 fps once they moved (RTX 4070 
 remain in use for the engines when the graphics family has a single queue (AMD, Intel), where the effect is
 still to be measured.
 
+## SPAN reuse on held drawings
+
+Always on, on both backends (`src/chain/run/upscale_reuse.h`, `upscale_tiles.h`): a frame whose input does not move
+takes over SPAN's output of the anchor, the last frame really upscaled, instead of a new pass. The rule: no 16 × 16
+block of the input deviates from the anchor's by more than `kHeldThreshold` (0.70 of an 8-bit level, mean gap of
+the block), at most `kMaxInRow` (24) frames in a row, two without a measurement against the anchor. When the frame
+is not taken over whole, the moving tiles recompute only the tiles past the same threshold, at most 24 frames per
+tile, with a whole frame at least every `kFullEvery` (120) frames and when the changed region passes 70 %.
+
+It is a precision given up for speed: a block's mean gap hides a slide on a sharp edge (0.025 pixel makes 0.85
+level). Neither the gap on the output nor the time saved is measured; the only published figure is the share of
+pairs reused (`av1-grain.md`), and the Upscaling panel says so. To measure, on the RTX 4070 Ti with a held clip of
+`tools/bench/clips.toml`: `--span-tiles-check --debug` for the worst block of the frames by tiles, and the replay
+bench `tools/bench/quality/tiles_replay` (which turns `SpanReuse::enabled` off) against playback, then nsys in
+ABBA on playback, SPAN alone and SPAN + RIFE, reuse on against off.
+
 ## Native TemporalFix (CUDA)
 
 When the level 2 glue and the head are fused, the block 2 flow is stored apart (4 bytes per point) and the head
