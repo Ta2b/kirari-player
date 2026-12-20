@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "chain/run/rife_plan.h"
+#include "chain/run/stage_blame.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/trace.h"
@@ -239,7 +240,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::finish_pair_setup(const Deco
   record_pair_flags(frame, facts, free_mode, runs, lead_us);
   if (intermediates_ > 0) mid_ ^= 1U;
   if (intermediates_ > 0 && !copy_pair_ && (setup_.rife != nullptr || by_motion())) {
-    if (auto ok = prepare_rife_input(); !ok) return std::unexpected(std::move(ok.error()));
+    if (auto ok = blame_motion(prepare_rife_input()); !ok) return std::unexpected(std::move(ok.error()));
   }
   spanned_now_ = false;  // SPAN of this frame: at its first use (span_current)
   span_body_queued_ = false;
@@ -252,8 +253,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::finish_pair_setup(const Deco
   if (auto ok = looks_ahead() ? look_ahead(frame, spec) : std::expected<void, Refusal>{};
       !ok && !reuse_.alone)
     return std::unexpected(std::move(ok.error()));
-  return run_early().transform([this] { return outputs_; });  // RIFE passes without a slot
-                                                              // (upscale_early.cpp)
+  // RIFE passes without a slot (upscale_early.cpp).
+  return blame_motion(run_early()).transform([this] { return outputs_; });
 }
 
 std::expected<UpscaleStage::GridChoice, Refusal> UpscaleStage::plan_grid(const DecodedFrame& frame) {
@@ -418,8 +419,9 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_spanned_middle(c
     if (auto ok = span_smooth_b(); !ok) return std::unexpected(std::move(ok.error()));
   }
   const gpu::Tensor& b_spanned = smooth_first_ ? spanned_[span_ahead_buf_]->tensor() : spanned(current_);
-  if (auto ok = drba_motion() ? interpolate_drba_motion(output, true, out)
-                              : interpolate_by_motion(output, spanned(current_ ^ 1U), b_spanned, out);
+  if (auto ok =
+          blame_motion(drba_motion() ? interpolate_drba_motion(output, true, out)
+                                     : interpolate_by_motion(output, spanned(current_ ^ 1U), b_spanned, out));
       !ok) {
     return std::unexpected(std::move(ok.error()));
   }
@@ -441,8 +443,9 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_direct_middle(co
                                                                               Output made) {
   const gpu::RingTarget ring{.slot = &setup_.slots[slot], .sync = sync};
   const gpu::Tensor& now = rgb_[current_]->tensor();
-  if (auto ok = interpolate_by_motion(output, rgb_[current_ ^ 1U]->tensor(),
-                                      smooth_first_ ? smooth_b_rgb() : now, Target{.ring = &ring});
+  if (auto ok =
+          blame_motion(interpolate_by_motion(output, rgb_[current_ ^ 1U]->tensor(),
+                                             smooth_first_ ? smooth_b_rgb() : now, Target{.ring = &ring}));
       !ok)
     return std::unexpected(std::move(ok.error()));
   use_lane(gpu::Lane::Upscale);
@@ -482,7 +485,8 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   next_middle();  // the other buffer: SPAN or the ring write may still be reading the previous one
   if (warps_spanned()) return produce_spanned_middle(frame, output, slot, sync, made);
   if (by_motion() && ring_direct_) return produce_direct_middle(frame, output, slot, sync, made);
-  if (auto ok = interpolate_unspanned(output, instant.t); !ok) return std::unexpected(std::move(ok.error()));
+  if (auto ok = blame_motion(interpolate_unspanned(output, instant.t)); !ok)
+    return std::unexpected(std::move(ok.error()));
   use_lane(gpu::Lane::Upscale);
   if (auto ok = finish(middle(), slot, sync); !ok) return std::unexpected(std::move(ok.error()));
   output_has_source_ = false;
