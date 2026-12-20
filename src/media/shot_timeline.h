@@ -41,6 +41,12 @@ class ShotTimeline {
   // The gains of the image shown at pts_us (dim_in, media/flash_dimmer.h).
   std::optional<FlashDim> dim_at(std::int64_t pts_us) const;
   std::vector<FlashDim> dims() const;
+  // The pre-analysis returns its gains kDimDelayUs after reading an image (media/flash_dimmer.h), while a
+  // shot is known as soon as it is closed: from pending_us on, the gains are still to come. Nothing when all
+  // is returned.
+  void set_dims_pending(std::optional<std::int64_t> pending_us);
+  // The gains of pts_us are all returned: those of dim_at are final.
+  bool dims_settled(std::int64_t pts_us) const;
   // Changes at each addition that modifies the timeline: a shot replaced at an equal count shows.
   std::uint64_t version() const;
   // Changes only when the shots change, not the flashes: a flash sequence whose end slides at each image does
@@ -74,6 +80,7 @@ class ShotTimeline {
   std::vector<std::uint64_t> serials_;
   std::vector<FlashSpan> flashes_;  // sorted, without overlap
   std::vector<FlashDim> dims_;      // sorted by pts
+  std::optional<std::int64_t> dims_pending_;
   std::int64_t origin_us_ = 0;
   std::uint64_t next_serial_ = 1;
   std::uint64_t version_ = 0;
