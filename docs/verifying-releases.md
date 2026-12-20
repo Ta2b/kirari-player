@@ -28,9 +28,10 @@ manifest above still covers `kirari-windows-x64.zip` and `kirari-windows-x64-set
 ## Installing updates
 
 Nothing is downloaded or installed without the user seeing it. At launch, the player checks for a new version
-(General > Application: at every launch by default, daily or weekly). The check's screen, with Skip, only appears if
-the check lasts more than 0.7 s, and the check gives up after 5 s, so an episode opened by a double click is not held
-back. In *Ask before installing*, the default, a newer version is offered on a screen: Install now, Skip this version,
+(General > Application: at every launch by default, daily or weekly). The manifest and its signature come in one
+request (about 0.5 s); the check's screen, with Skip, only appears if the check lasts more than 1.5 s, and the check
+gives up after 5 s, so an episode opened by a double click is not held back. A restart of the player does not check
+again. In *Ask before installing*, the default, a newer version is offered on a screen: Install now, Skip this version,
 Remind me later (the next day), and a What's new link. In *Install automatically*, it is installed without the
 question, with the same screen and its progress bar. *Never* checks nothing. During the session, a version found
 later is only announced; "Install now" in General > Application downloads it, then "Restart to install" installs it.
@@ -42,5 +43,5 @@ closing puts it in place (the AppImage is renamed over the old one, the archive'
 files the new `kirari-files.txt` no longer lists are set aside), and the new version opens on the same video. The
 new player must then answer `--version`; otherwise, or if two of its launches end before a video plays, the
 previous files come back and that version is skipped until a newer one. Only a copy marked by its archive
-(`kirari-package.txt`), in a folder the user can write, updates itself; a distribution package or a build tree only
-offers the download page.
+(`kirari-package.txt`), in a folder the user can write, updates itself; a distribution package or a build tree gets no
+screen, only a notice during playback.
