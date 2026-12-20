@@ -14,4 +14,13 @@ catch_discover_tests(kirari_span_native_kernel_tests TEST_PREFIX "span_native_ke
 if(KIRARI_HARDWARE_TESTS)
   add_test(NAME "parity: native span" COMMAND kirari_span_native_kernel_tests "[parity]")
   set_tests_properties("parity: native span" PROPERTIES LABELS "nvidia;parity" TIMEOUT 600 RUN_SERIAL TRUE)
+  # Outside strict mode, a card without the native FP16 SPAN skips (Catch2's code 4) instead of failing, like
+  # "parity: native nodes".
+  if(NOT KIRARI_HARDWARE_TESTS_STRICT)
+    set_tests_properties("parity: native span" PROPERTIES SKIP_RETURN_CODE 4)
+  endif()
+  add_test(NAME "parity: empty the native span margins" COMMAND "${CMAKE_COMMAND}" -E rm -f
+           "${CMAKE_CURRENT_BINARY_DIR}/parite.tsv")
+  set_tests_properties("parity: empty the native span margins" PROPERTIES FIXTURES_SETUP span_native_parite)
+  set_tests_properties("parity: native span" PROPERTIES FIXTURES_REQUIRED span_native_parite)
 endif()

@@ -1,16 +1,24 @@
-// The verdict of the native CUDA kernels: a network loaded under CUDA runs a whole image at playback size,
-// and its output is compared with that of the same model under Vulkan in reference mode
-// (gpu::kReferenceKernels: each layer's direct kernel, float sums). A broken kernel (wrong index, wrong
-// layout) falls well under the threshold; the FP16 precision difference stays above it. The verdict is kept
-// under the key card × driver × module × model × shape (kernel-verdicts.tsv).
+// The verdict of the native CUDA kernels: each network loaded under CUDA runs the verdict's frames at its
+// playback size, and its output is compared with that of the same model under Vulkan in reference mode
+// (gpu::kReferenceKernels: each layer's direct kernel, float sums). This file holds the frames, the
+// measurement, the thresholds and the cache; the passes are in verdict_probes.h, the decision in
+// verdict_judge.h, the player's side in live/chain_verdict.h.
+//
+// The measurement is not a PSNR alone: a PSNR dilutes what the audits proved visible and still above 30 dB
+// (a uniform shift of 8 levels, a colour cast of 13 levels, a 3 × 3 blur, one wrong full-width row, a seam
+// every 128 columns). Each of these defects has its own criterion below. The thresholds are deduced from the
+// FP16 rounding and from the defects they must catch; the real FP16 against F32 margin of each network is to
+// measure on the card (the verdict logs every criterion, and the cross parity writes them to parite.tsv).
 #pragma once
 
 #include <cstdint>
+#include <ctime>
 #include <expected>
 #include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/types.h"
@@ -19,19 +27,44 @@
 
 namespace kirari::app::play {
 
+// --- Thresholds (deduced, to measure on the card) ---
+
 // Under this PSNR (peak 1.0, over the three planes), the output is no longer the network's: a wrong kernel.
-// Native FP16 measures well above it against the float computation (more than 40 dB expected: deduced, to be
-// measured on the card).
+// Native FP16 is expected well above it against the float computation (more than 40 dB).
 inline constexpr double kKernelVerdictMinDb = 30.0;
 // The same judgement tile by tile: a global PSNR dilutes over a 4K image (a wrong 128 × 128 tile keeps 33 dB
-// there, a wrong seam line 39 dB). A 64 × 64 tile under 25 dB (squared deviation of 0.056) is no longer an
-// FP16 difference, which stays around 40 dB and above on a tile of lines.
+// there). A 64 × 64 tile under 25 dB (squared deviation of 0.056) is no longer an FP16 difference.
 inline constexpr double kKernelVerdictTileMinDb = 25.0;
 inline constexpr int kKernelVerdictTile = 64;
+// The same judgement along a whole row and a whole column: a wrong full-width row of 0.4 keeps 41 dB in a 4K
+// PSNR and 26 dB on its tiles, but 8 dB on its own row; a seam every 128 columns, 10 dB on its columns. FP16
+// rounding spreads evenly: a row stays near the global PSNR.
+inline constexpr double kKernelVerdictLineMinDb = 25.0;
+// The mean signed deviation of a whole plane: a level shift or a colour cast moves it, FP16 rounding does
+// not (its errors average out, well under 0.1 level). One 8-bit level.
+inline constexpr double kKernelVerdictPlaneBias = 1.0 / 255.0;
+// The same on each 64 × 64 tile: a wrong tile shifted by 0.05 (13 levels) keeps 26 dB, above the tile
+// threshold. Four levels.
+inline constexpr double kKernelVerdictTileBias = 4.0 / 255.0;
+// The detail kept: the energy of the differences between neighbouring pixels of the output, against the
+// reference's. A 3 × 3 blur keeps under a half of it, FP16 rounding changes it by a fraction of a percent; a
+// noisy output raises it.
+inline constexpr double kKernelVerdictMinDetail = 0.85;
+inline constexpr double kKernelVerdictMaxDetail = 1.25;
 
-// The verdict's image: flat areas, one-pixel dark lines, gradient and fine noise, like an anime image; the
-// same at each call for a given size.
+// --- Frames ---
+
+// The verdict's image: flat areas, one-pixel dark lines, gradient and fine noise, like an anime image, with a
+// band of saturated primaries and pure black and white flats (where FP16 overflows and clamps show); the same
+// at each call for a given size.
 kernels::RgbImage verdict_image(int width, int height);
+
+// Image index of a short anime scene: verdict_image's background sliding, a ringed shape crossing it in the
+// opposite direction (two motions, occlusions, thin lines). The interpolation and stabilization networks
+// read consecutive frames of it.
+kernels::RgbImage verdict_scene_frame(int index, int width, int height);
+
+// --- Measurement ---
 
 // PSNR of b against a (peak 1.0); infinite if equal. Different sizes: 0.
 double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b);
@@ -39,45 +72,84 @@ double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b);
 double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b,
                                int tile = kKernelVerdictTile);
 
+// Every criterion of output against reference. A NaN or an infinity counts as a whole error.
+struct VerdictMeasure {
+  double psnr_db = 0.0;
+  double tile_db = 0.0;     // worst kKernelVerdictTile tile
+  double line_db = 0.0;     // worst whole row or column
+  double plane_bias = 0.0;  // largest |mean signed deviation| of a plane
+  double tile_bias = 0.0;   // largest |mean signed deviation| of a plane on one tile
+  double detail = 1.0;      // energy of the neighbour differences, output / reference
+  bool same_size = false;
+};
+VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels::RgbImage& output);
+// The first criterion that refuses, in words for the log; empty: the output passes.
+std::string verdict_failure(const VerdictMeasure& m);
+// The lowest of the three PSNR, the number the cache and the log keep.
+double verdict_score_db(const VerdictMeasure& m);
+// "41.2 dB, tile 33.0, line 36.4, bias 0.0003/0.0011, detail 1.002", for the log and the report.
+std::string verdict_measure_text(const VerdictMeasure& m);
+
+// --- Tensor bytes ---
+
 // The bytes of an NCHW tensor (batch 1) of the image, in F16 or F32; and the reverse.
 std::vector<std::byte> tensor_bytes(const kernels::RgbImage& image, gpu::TensorType type);
 kernels::RgbImage image_from_bytes(std::span<const std::byte> bytes, int width, int height,
                                    gpu::TensorType type);
 
-// What identifies a verdict: changing the card, driver, module, model, native variant or trial bits (some
-// change the kernel: Winograd, L2 eviction, strict precision) redoes it.
+// --- Cache ---
+
+// What identifies the verdict of one network: changing the card, driver, module, model, size, native variant
+// or trial bits that touch the network's CUDA kernels redoes it.
 struct KernelVerdictKey {
+  std::string network;  // "span", "temporalfix", "rife-motion", "rife-image", "rife-half", "drba", "gmfss"
   std::string card;
   std::string driver;
-  std::filesystem::path module;  // the CUDA backend's library (size and date enter the key)
-  std::filesystem::path model;   // the model (size and date too)
+  // The CUDA module as it was loaded (module_stamp: name, size and date at opening), not as it is on the disk
+  // now: a module replaced during the session does not lend its name to the verdict of the old one.
+  std::string module;
+  std::filesystem::path model;  // the model (size and date enter the key)
   int width = 0;
   int height = 0;
-  int variant = 0;  // SpanVariantKind of the native variant, -1 without a variant
-  // gpu::BackendInit::trials. The interpolation ones (RIFE's warp, GMFSS) do not touch SPAN's kernels: the
-  // key ignores them, otherwise changing the interpolation engine or factor replayed the verdict.
+  int variant = -1;  // SpanVariantKind of SPAN's native variant, -1 without a variant
+  // gpu::BackendInit::trials. The bits read by the Vulkan backend alone never enter the key; the
+  // interpolation bits do not enter SPAN's, nor SPAN's bits the others'.
   std::uint32_t trials = 0;
 };
+
+// A file's name, size and date: what makes a module or a model the same.
+std::string verdict_file_stamp(const std::filesystem::path& file);
+std::string module_stamp(const std::filesystem::path& file, std::uintmax_t size,
+                         std::filesystem::file_time_type time);
 
 // The key on one line, without a tab.
 std::string verdict_key_text(const KernelVerdictKey& key);
 
+enum class VerdictState : std::uint8_t {
+  Passed,
+  Refused,
+  // The Vulkan reference was missing or refused (memory, build): nothing was judged. Kept for
+  // kVerdictNoReferenceDays, so that each opening does not pay the attempt again.
+  NoReference,
+};
+inline constexpr int kVerdictNoReferenceDays = 7;
+
 struct KernelVerdictRecord {
-  bool passed = false;
-  double psnr_db = 0.0;
+  VerdictState state = VerdictState::Refused;
+  double psnr_db = 0.0;  // verdict_score_db
+  std::time_t kept = 0;  // when it was written (seconds since the epoch); 0 for an older line
+  bool passed() const { return state == VerdictState::Passed; }
 };
 
-// The verdict kept in file for key; nothing if it is missing or if the file does not read.
+// The verdict kept in file for key; nothing if it is missing, if the file does not read, or if a NoReference
+// has expired at now.
 std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& file,
-                                                  const KernelVerdictKey& key);
-// Keeps the verdict (replaces the line with the same key; atomic write).
+                                                  const KernelVerdictKey& key,
+                                                  std::time_t now = std::time(nullptr));
+// Keeps the verdict: replaces the line with the same key and drops those of the same card under another
+// driver or module, which nothing will read again. Atomic write, under a lock shared with the other
+// processes (player and export).
 std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, const KernelVerdictKey& key,
                                           KernelVerdictRecord record);
-
-// Runs input through engine (one input, one output of out_width × out_height, tensors of type) on backend,
-// and returns the output. Refusals: allocation, copy, enqueue, or a backend without host copies.
-std::expected<kernels::RgbImage, Refusal> run_for_verdict(gpu::Backend& backend, gpu::Engine& engine,
-                                                          const kernels::RgbImage& input, int out_width,
-                                                          int out_height, gpu::TensorType type);
 
 }  // namespace kirari::app::play

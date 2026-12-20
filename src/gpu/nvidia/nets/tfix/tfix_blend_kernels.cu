@@ -57,7 +57,7 @@ __device__ void last_at(const Last& l, int qy, int qx, float (&v)[3]) {
 constexpr int kConfTile = 16;
 constexpr int kLowSide = kConfTile + 4;       // level 2: the tile, two more on each side
 constexpr int kFullSide = 2 * kConfTile + 4;  // image: 2 × the tile, two more on each side (blur)
-constexpr int kConfCompactLd = 24;            // the head's input without the time (channel 24) or the padding
+constexpr int kConfCompactLd = kernels::kTfixHeadCompactLd;  // without the time (channel 24) or the padding
 
 // Compact (TfixShape::flow_compact): the six halves of a cell (12 bytes) written then read by three pairs,
 // half the shared memory accesses of the blur, which made 216 of 2 bytes per thread.

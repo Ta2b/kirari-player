@@ -33,7 +33,7 @@ inline constexpr std::size_t kHeaderBytes = 40;
 inline constexpr std::uint32_t kVersion = 2;
 inline constexpr int kBlocks = 8;  // at most; the b8f64 has 8, the b5f48 5
 // At least: the first and last blocks each write their slice of the concatenation, and the kernels
-// (nets/span/fp8_64.cu) refuse a single block.
+// (nvidia/nets/span/native16.cu) refuse a single block.
 inline constexpr int kMinBlocks = 2;
 inline constexpr int kChannels = 64;
 inline constexpr int kUnshuffled = 12;        // channels after the 2×2 unshuffle of the 3 planes
