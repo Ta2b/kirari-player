@@ -742,6 +742,28 @@ std::expected<void, Refusal> Lowerer::reduce_split(std::size_t index, std::span<
 
 // --- Convolution on cooperative matrices ---
 
+namespace {
+
+// The dispatch grid of a coopmat Conv: halo tiles within the device and the shared memory, or, without halo,
+// the candidates' guard (net/conv_matrix.cpp) repeated here, so that a choice from a cache or an artifact is
+// refused at build time, not by the recorder at the opening of a video. Empty: it fits.
+std::string_view matrix_grid_problem(const MatrixTuning& t, const Desc4& yc, const Window& win,
+                                     std::uint32_t hpix, const Target& target) {
+  const std::uint32_t rows = t.subgroups * t.tm;
+  if (t.halo == 1) {
+    if (!detail::matrix_halo_stride(win) || div_up(yc.w, 16) > target.max_workgroup_count_x ||
+        div_up(yc.h, rows) > kMaxGroups ||
+        detail::matrix_halo_shared_bytes(t.subgroups, 16, hpix) > target.max_shared_memory)
+      return "halo tiles out of bounds";
+    return {};
+  }
+  if (div_up(yc.h * yc.w, rows * 16) > target.max_workgroup_count_x)
+    return "coopmat: too many groups for the device";
+  return {};
+}
+
+}  // namespace
+
 std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const KernelChoice& choice) {
   const lower::Node& n = graph_.nodes[index];
   const bool acc16 = choice.variant == kMatrixAcc16;
@@ -782,11 +804,8 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   if (!win) return std::unexpected(win.error());
   const std::uint32_t rows = subgroups * tm;
   const std::uint32_t hpix = detail::matrix_window_pixels(rows, *win);
-  if (halo == 1 && (!detail::matrix_halo_stride(*win) || div_up(yc.w, 16) > target_.max_workgroup_count_x ||
-                    div_up(yc.h, rows) > kMaxGroups ||
-                    detail::matrix_halo_shared_bytes(subgroups, 16, hpix) > target_.max_shared_memory)) {
-    return refuse_node(RefusalCode::InputMismatch, n, "halo tiles out of bounds");
-  }
+  if (const std::string_view problem = matrix_grid_problem(t, yc, *win, hpix, target_); !problem.empty())
+    return refuse_node(RefusalCode::InputMismatch, n, problem);
   const std::uint32_t kc =
       halo == 1 ? matrix_halo_step_channels(ckp(x->desc), subgroups, hpix, target_.max_shared_memory)
                 : matrix_step_channels(ckp(x->desc), subgroups, tm, np_shared, target_.max_shared_memory);
@@ -801,10 +820,6 @@ std::expected<void, Refusal> Lowerer::conv_matrix(std::size_t index, const Kerne
   if (!slope) return std::unexpected(slope.error());
   const std::uint32_t pixels = yc.h * yc.w;
   const std::uint32_t bm = subgroups * tm * 16;
-  // The candidates' guard (net/conv_matrix.cpp), repeated here: a choice from a cache or an artifact is
-  // refused at build time, not by the recorder at the opening of a video.
-  if (halo != 1 && div_up(pixels, bm) > target_.max_workgroup_count_x)
-    return refuse_node(RefusalCode::InputMismatch, n, "coopmat: too many groups for the device");
   std::vector<std::uint32_t> constants = conv_constants(x->desc, x->type, yc, y->type, *win, 1, e);
   constants.insert(constants.end(), {tm, wg, sgs, kc});
   for (const std::uint32_t c : space_constants(attrs->epilogue)) constants.push_back(c);
