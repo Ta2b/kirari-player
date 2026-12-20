@@ -3,6 +3,7 @@
 #include "app/play/system/updater.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <charconv>
 #include <chrono>
@@ -75,22 +76,42 @@ constexpr std::int64_t kMaxFetchBytes = std::int64_t{1} << 20;
 
 // The system's curl: https only, delay and size bounded. A file missing from the server (HTTP 404) is refused
 // as TrackUnavailable, which check_for_update tells apart from an outage.
+// A release file (package): no rate bound, its size is checked against the signed manifest's, and a partial
+// file is resumed.
+// During playback (PackageBackground), the release file is bounded in rate too, so that the disk and the
+// network stay the video's.
+enum class FetchKind : std::uint8_t { Small, Package, PackageBackground };
+
 std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, int max_seconds,
-                                   const std::stop_token& stop, std::int64_t max_bytes = kMaxFetchBytes) {
+                                   const std::stop_token& stop, std::int64_t max_bytes = kMaxFetchBytes,
+                                   FetchKind kind = FetchKind::Small) {
   const auto curl = system_tool("curl");
   if (!curl)
     return refuse(RefusalCode::LibraryUnavailable, i18n::tr("curl not found: cannot check for updates"));
   // A manifest or an index fits in a few KB. Under Windows, the proxy and revocation checked on a best-effort
   // basis, like the engines.
   std::vector<std::string> args = curl_https_args(url, max_bytes, max_seconds);
-  // --max-filesize does not cut a chunked body: the bounded rate limits what an endless stream writes before
-  // the size check. --max-time bounds each attempt and restarts at each retry: --retry-max-time stops the
-  // retries once max_seconds have passed, an attempt already started can still last max_seconds. At most 2 ×
-  // max_seconds in all, under the process's timeout: curl is no longer killed in the middle of its own
-  // retries.
-  for (std::string arg : {std::string("--limit-rate"), std::string("1M"), std::string("--retry"),
-                          std::string("2"), std::string("--retry-max-time"), std::to_string(max_seconds)})
+  // --max-filesize does not cut a chunked body: for the small files, the bounded rate limits what an endless
+  // stream writes before the size check. --max-time bounds each attempt and restarts at each retry:
+  // --retry-max-time stops the retries once max_seconds have passed, an attempt already started can still
+  // last max_seconds. At most 2 × max_seconds in all, under the process's timeout: curl is no longer killed
+  // in the middle of its own retries.
+  for (std::string arg : {std::string("--retry"), std::string("2"), std::string("--retry-max-time"),
+                          std::to_string(max_seconds)})
     args.push_back(std::move(arg));
+  if (kind == FetchKind::Small) {
+    args.emplace_back("--limit-rate");
+    args.emplace_back("1M");
+  } else {
+    // A release file of 200 MB would take minutes at 1 MB/s. GitHub sends its length, which --max-filesize
+    // refuses before the transfer when it is larger than the manifest's.
+    args.emplace_back("--continue-at");
+    args.emplace_back("-");
+    if (kind == FetchKind::PackageBackground) {
+      args.emplace_back("--limit-rate");
+      args.emplace_back("2M");
+    }
+  }
   // The file is written by its name alone, in curl's working folder: under Windows, a user folder outside the
   // ANSI code page is not read back by curl, an ASCII name always is. A name that is not ASCII keeps the full
   // path.
@@ -189,10 +210,48 @@ std::expected<void, Refusal> fetch_https(std::string_view url, const fs::path& f
   return fetch(url, file, max_seconds, stop);
 }
 
+std::expected<void, Refusal> fetch_https_package(std::string_view url, const fs::path& file,
+                                                 std::int64_t max_bytes, int max_seconds, bool background,
+                                                 const std::stop_token& stop) {
+  return fetch(url, file, max_seconds, stop, max_bytes,
+               background ? FetchKind::PackageBackground : FetchKind::Package);
+}
+
 std::expected<void, Refusal> fetch_https_up_to(std::string_view url, const fs::path& file,
                                                std::int64_t max_bytes, int max_seconds,
                                                const std::stop_token& stop) {
   return fetch(url, file, max_seconds, stop, max_bytes);
+}
+
+bool fetch_https_pair(std::string_view manifest_url, const fs::path& manifest, const fs::path& signature,
+                      int max_seconds, const std::stop_token& stop) {
+  const auto curl = system_tool("curl");
+  // Both written by their names alone in their folder, as fetch does: an ASCII name always reads back.
+  const auto ascii = [](const fs::path& file) {
+    return std::ranges::all_of(core::to_utf8(file.filename()),
+                               [](char c) { return static_cast<unsigned char>(c) < 0x80; });
+  };
+  if (!curl || manifest.parent_path() != signature.parent_path() || manifest.parent_path().empty() ||
+      !ascii(manifest) || !ascii(signature))
+    return false;
+  const std::string signature_url = std::format("{}.sig", manifest_url);
+  std::vector<std::string> args = curl_https_args(manifest_url, kMaxFetchBytes, max_seconds);
+  for (std::string arg : {std::string("--limit-rate"), std::string("1M"), std::string("--parallel"),
+                          std::string("-o"), core::to_utf8(manifest.filename()), std::string(manifest_url),
+                          std::string("-o"), core::to_utf8(signature.filename()), signature_url})
+    args.push_back(std::move(arg));
+  const onnx::ProcessSpec spec{.program = *curl,
+                               .args = std::move(args),
+                               .timeout = std::chrono::seconds(max_seconds + 10),
+                               .working_dir = manifest.parent_path()};
+  const auto exit = onnx::run_process(spec, [](std::string_view) {}, stop);
+  if (!exit || exit->kind != onnx::ExitKind::Exited || exit->code != 0) return false;
+  // --max-filesize does not cut a chunked body: the sizes are checked here, as fetch does.
+  return std::ranges::all_of(std::array{manifest, signature}, [](const fs::path& file) {
+    std::error_code error;
+    const auto written = fs::file_size(file, error);
+    return !error && written <= static_cast<std::uintmax_t>(kMaxFetchBytes);
+  });
 }
 
 std::string_view installed_version() {
@@ -273,11 +332,24 @@ std::vector<std::string> allowed_revocations(const std::vector<std::string>& key
   return allowed;
 }
 
+// The key of keys that signed dir's manifest.toml with manifest.toml.sig, keys.end() for none; text: the
+// manifest read. Unreadable, a file reads as empty: the signature then refuses it like any wrong manifest.
+std::vector<std::string>::const_iterator verified_signer(const fs::path& dir,
+                                                         const std::vector<std::string>& keys,
+                                                         std::string& text) {
+  text = core::read_text_file(dir / "manifest.toml").value_or(std::string{});
+  const std::string signature(
+      core::trim(core::read_text_file(dir / "manifest.toml.sig").value_or(std::string{})));
+  return std::ranges::find_if(
+      keys, [&](const std::string& key) { return ed25519_verify_hex(key, text, signature); });
+}
+
 }  // namespace
 
 std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop, const UpdateFetch& fetch,
                                                      const std::vector<std::string>& keys,
-                                                     std::string_view installed) {
+                                                     std::string_view installed,
+                                                     const UpdateFetchPair& both) {
   if (keys.empty())
     return refuse(RefusalCode::LibraryUnavailable,
                   i18n::tr("this package has no signing key: updates cannot be verified"));
@@ -298,6 +370,11 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
   std::string manifest_text;
   auto signer = keys.end();
   for (int attempt = 0; attempt < 2 && signer == keys.end(); ++attempt) {
+    if (attempt == 0 && both && both(url, dir / "manifest.toml", dir / "manifest.toml.sig", 30, stop)) {
+      signer = verified_signer(dir, keys, manifest_text);
+      continue;
+    }
+    if (stop.stop_requested()) return refuse(RefusalCode::Cancelled, i18n::tr("download cancelled"));
     if (auto got = fetch(url, dir / "manifest.toml", 30, stop); !got) {
       // The latest release without a manifest: the release CI always attaches one, its absence is never "up
       // to date", it is reported.
@@ -309,12 +386,7 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
     const auto sig = fetch(url + ".sig", dir / "manifest.toml.sig", 30, stop);
     if (!sig && sig.error().code != RefusalCode::TrackUnavailable) return std::unexpected(sig.error());
     if (!sig) continue;
-    // Unreadable, a file reads as empty: the signature then refuses it like any wrong manifest.
-    manifest_text = core::read_text_file(dir / "manifest.toml").value_or(std::string{});
-    const std::string signature(
-        core::trim(core::read_text_file(dir / "manifest.toml.sig").value_or(std::string{})));
-    signer = std::ranges::find_if(
-        keys, [&](const std::string& key) { return ed25519_verify_hex(key, manifest_text, signature); });
+    signer = verified_signer(dir, keys, manifest_text);
   }
   if (signer == keys.end())
     return refuse(RefusalCode::HashMismatch, i18n::tr("the manifest signature is wrong: update ignored"));
@@ -353,9 +425,11 @@ void keep_revoked_keys(std::vector<std::string>& kept, std::vector<std::string> 
 }
 
 std::expected<std::string, Refusal> run_update_check(UpdateState& state, const std::stop_token& stop,
-                                                     const UpdateFetch& fetch, std::int64_t now_unix) {
+                                                     const UpdateFetch& fetch, std::int64_t now_unix,
+                                                     const UpdateFetchPair& both) {
   state.last_attempt_unix = now_unix;
-  auto checked = check_for_update(stop, fetch, update_public_keys(state.revoked_keys), installed_version());
+  auto checked =
+      check_for_update(stop, fetch, update_public_keys(state.revoked_keys), installed_version(), both);
   // The check counts when the server has answered and we have read it: a verified manifest (even refused
   // afterwards: expired, unreadable), or a release without a manifest (404). Without an answer, or cut off
   // before the signature (no network, cancellation at closing, wrong signature), only the attempt is noted

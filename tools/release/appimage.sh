@@ -4,9 +4,9 @@
 #   tools/release/appimage.sh <kirari-linux-x64.tar.gz> [output-file]
 #
 # Takes package-linux.sh's archive (the player, the Vulkan backend, the native CUDA module, their libraries)
-# and turns it into kirari-linux-x86_64.AppImage; no NVIDIA file is inside. A new version is announced
-# (notification) and downloaded from the releases page, as for the other packages. The "Open with" entry
-# points to the .AppImage file (APPIMAGE variable, set by the launcher). appimagetool is downloaded at the
+# and turns it into kirari-linux-x86_64.AppImage; no NVIDIA file is inside. The player replaces the .AppImage
+# file itself with the next version's, signed in the manifest's linux-appimage section (update_install.h). The
+# "Open with" entry points to the .AppImage file (APPIMAGE variable, set by the launcher). appimagetool is downloaded at the
 # version and hash pinned in versions.env.
 set -euo pipefail
 

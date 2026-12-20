@@ -255,7 +255,7 @@ std::vector<Entry> make_schema() {
       value("general", "reduce_animations", A::Live, field(&P::reduce_motion)),
       value("general", "next_episode", A::Live, field(&P::autoplay_next)),
       value("general", "skip_button", A::Live, field(&P::skip_button)),
-      named("general", "update_mode", A::Live, field(&P::update_mode), 2),
+      named("general", "update_mode", A::Live, field(&P::update_mode), 3),
       named("general", "update_frequency", A::Live, field(&P::update_frequency), 3),
       // General > Application > Advanced
       value("general", "auto_skip", A::Live, field(&P::auto_skip)),

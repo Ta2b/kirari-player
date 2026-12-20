@@ -113,6 +113,13 @@ TEST_CASE("Relaunch: the .AppImage file inside an AppImage, the executable elsew
   CHECK(relaunch_program(mounted, "/home/t/Applications/kirari-linux-x86_64.AppImage") ==
         std::filesystem::path("/home/t/Applications/kirari-linux-x86_64.AppImage"));
   CHECK(relaunch_program("/opt/kirari/kirari", "") == std::filesystem::path("/opt/kirari/kirari"));
+  // APPIMAGE inherited from another AppImage (Obsidian's xdg-open): not this player's file.
+  CHECK(appimage_of("/home/t/Apps/Obsidian.AppImage", "/opt/kirari/kirari").empty());
+  CHECK(appimage_of("/home/t/Apps/kirari.AppImage", "/tmp/.mount_kirariAbC/usr/bin/kirari") ==
+        "/home/t/Apps/kirari.AppImage");
+  CHECK(appimage_of("/home/t/Apps/kirari.AppImage", "/tmp/appimage_extracted_12ab/kirari") ==
+        "/home/t/Apps/kirari.AppImage");
+  CHECK(appimage_of("", "/tmp/.mount_kirariAbC/kirari").empty());
 }
 
 TEST_CASE("Relaunch: the arguments replayed, without the previous --relaunched=", "[app][relaunch]") {

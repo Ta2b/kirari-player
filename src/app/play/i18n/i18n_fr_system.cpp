@@ -8,11 +8,121 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kSystemPages{
-    Entry{"A notification when a new version is out; you install it yourself.",
-          "Une notification quand une nouvelle version existe ; vous l'installez vous-même."},
+    Entry{"The last update attempt failed: {}", "La dernière tentative de mise à jour a échoué : {}"},
+    Entry{"Install automatically", "Installer automatiquement"},
+    Entry{"Ask before installing", "Demander avant d'installer"},
+    Entry{"Skip this version", "Ignorer cette version"},
+    Entry{"Remind me later", "Me le rappeler plus tard"},
+    Entry{
+        "This version of Kirari stays. Settings > General > Application can try again, or the download page "
+        "has the new version.",
+        "Cette version de Kirari reste. Paramètres > Général > Application permet de réessayer, ou la page "
+        "de téléchargement propose la nouvelle version."},
+    Entry{
+        "At launch, Kirari checks for a new version, downloads and installs it with its progress on screen, "
+        "then restarts on it. If it does not start properly, the previous version comes back.",
+        "Au démarrage, Kirari cherche une nouvelle version, la télécharge et l'installe en affichant sa "
+        "progression, puis redémarre dessus. Si elle ne démarre pas correctement, la version précédente "
+        "revient."},
+    Entry{"No check, no notification.", "Aucune vérification, aucune notification."},
+    Entry{"How often Kirari asks for a new version, at launch. A version found during the session is only "
+          "announced. Recommended: At every launch.",
+          "À quelle fréquence Kirari cherche une nouvelle version, au démarrage. Une version trouvée pendant "
+          "la session est seulement annoncée. Recommandé : À chaque démarrage."},
+    Entry{"Install now", "Installer maintenant"},
+    Entry{"Kirari {} is downloaded: Restart to install puts it in place",
+          "Kirari {} est téléchargé : Redémarrer pour installer le met en place"},
+    Entry{"Kirari {} is ready: Settings > General > Application > Restart to install",
+          "Kirari {} est prêt : Paramètres > Général > Application > Redémarrer pour installer"},
+    Entry{"When a new version is out", "Quand une nouvelle version sort"},
+    Entry{"Kirari checks for a new version and verifies its signature before installing it. Nothing is "
+          "downloaded or installed without it being shown. Recommended: Ask before installing.",
+          "Kirari cherche une nouvelle version et vérifie sa signature avant de l'installer. Rien n'est "
+          "téléchargé ni installé sans que ce soit affiché. Recommandé : Demander avant d'installer."},
+    Entry{"Available: {} (skipped)", "Disponible : {} (version ignorée)"},
+    Entry{"At launch, Kirari checks for a new version and offers it on a screen: Install now, Skip this "
+          "version or Remind me later.",
+          "Au démarrage, Kirari cherche une nouvelle version et la propose sur un écran : Installer "
+          "maintenant, Ignorer cette version ou Me le rappeler plus tard."},
+    Entry{"Kirari {} is downloaded. Click Restart to install.",
+          "Kirari {} est téléchargé. Cliquez sur Redémarrer pour installer."},
+    Entry{
+        "This copy of Kirari is installed by your system, or in a folder Kirari cannot write to: the player "
+        "only announces new versions.",
+        "Cette copie de Kirari est installée par votre système, ou dans un dossier où Kirari ne peut pas "
+        "écrire : le lecteur annonce seulement les nouvelles versions."},
+    Entry{"Kirari is checking for a new version.", "Kirari vérifie si une nouvelle version existe."},
+    Entry{"Kirari will restart to install it.", "Kirari va redémarrer pour l'installer."},
+    // The update screen at launch (update_screen.cpp).
+    Entry{"Kirari update", "Mise à jour de Kirari"},
+    Entry{"Checking for updates", "Recherche de mises à jour"},
+    Entry{"Kirari {} is available", "Kirari {} est disponible"},
+    Entry{
+        "Kirari downloads it, checks its signature, then restarts on it. If it does not start properly, the "
+        "previous version comes back.",
+        "Kirari la télécharge, vérifie sa signature, puis redémarre dessus. Si elle ne démarre pas "
+        "correctement, la version précédente revient."},
+    Entry{"What's new", "Nouveautés"},
+    Entry{"To install updates without being asked, or to stop checking: Settings > General > Application.",
+          "Pour installer les mises à jour sans qu'on vous le demande, ou ne plus vérifier : Paramètres > "
+          "Général > "
+          "Application."},
+    Entry{"Installing Kirari {}", "Installation de Kirari {}"},
+    Entry{"Downloading: {} of {} MB", "Téléchargement : {} sur {} Mo"},
+    Entry{"Checking and preparing the new version", "Vérification et préparation de la nouvelle version"},
+    Entry{"Kirari {} could not be installed", "Kirari {} n'a pas pu être installé"},
+    Entry{"Kirari {} is ready", "Kirari {} est prêt"},
+    Entry{"Check for updates", "Vérifier les mises à jour"},
+    Entry{"The update is downloading", "La mise à jour se télécharge"},
+    Entry{"cannot read", "lecture impossible"},
+    Entry{"cannot replace", "remplacement impossible"},
+    Entry{"cannot write", "écriture impossible"},
+    Entry{"cannot restore", "restauration impossible"},
+    Entry{"Restart to install", "Redémarrer pour installer"},
+    Entry{"Downloading Kirari {}: {} of {} MB", "Téléchargement de Kirari {} : {} sur {} Mo"},
+    Entry{"Kirari {}: the download is tried again later",
+          "Kirari {} : le téléchargement sera retenté plus tard"},
+    Entry{"Kirari {} did not start on this computer: the player waits for the next version",
+          "Kirari {} n'a pas démarré sur cet ordinateur : le lecteur attend la version suivante"},
+    Entry{"Kirari {} does not start on this computer", "Kirari {} ne démarre pas sur cet ordinateur"},
+    Entry{"the release changed during the download", "la version publiée a changé pendant le téléchargement"},
+    Entry{"Kirari {} stopped before playing a video {} times: the previous version is back until the next "
+          "one",
+          "Kirari {} s'est arrêté {} fois avant de lire une vidéo : la version précédente revient jusqu'à la "
+          "suivante"},
+    Entry{
+        "Some files of the previous version of Kirari could not be put back. Close the other programs, then "
+        "open Kirari again; if this persists, install Kirari again.",
+        "Certains fichiers de la version précédente de Kirari n'ont pas pu être remis. Fermez les autres "
+        "programmes, puis rouvrez Kirari ; si cela continue, réinstallez Kirari."},
+    Entry{"Kirari is still installing an update. Open it again in a moment.",
+          "Kirari installe encore une mise à jour. Rouvrez-le dans un instant."},
+    Entry{
+        "Kirari {} played no video in {} launches: the previous version is back until the next one",
+        "Kirari {} n'a lu aucune vidéo en {} lancements : la version précédente revient jusqu'à la suivante"},
+    Entry{"Kirari {} is installed", "Kirari {} est installé"},
+    Entry{"the installation of Kirari {} was interrupted: the previous version is back",
+          "l'installation de Kirari {} a été interrompue : la version précédente est revenue"},
+    Entry{"cannot unpack the update", "impossible de décompresser la mise à jour"},
+    Entry{"tar not found: cannot unpack the update",
+          "tar introuvable : impossible de décompresser la mise à jour"},
+    Entry{"the downloaded update does not have the expected size",
+          "la mise à jour téléchargée n'a pas la taille attendue"},
+    Entry{"the downloaded update does not match the signed manifest",
+          "la mise à jour téléchargée ne correspond pas au manifeste signé"},
+    Entry{"the new version has no file for this copy of the player",
+          "la nouvelle version n'a pas de fichier pour cette copie du lecteur"},
+    Entry{"the prepared update is missing", "la mise à jour préparée a disparu"},
+    Entry{"the update archive does not hold the player",
+          "l'archive de mise à jour ne contient pas le lecteur"},
+    Entry{"the update file has an unexpected name", "le fichier de mise à jour a un nom inattendu"},
+    Entry{"the update file has an unexpected size", "le fichier de mise à jour a une taille inattendue"},
+    Entry{"the update file is outside the releases repository",
+          "le fichier de mise à jour est hors du dépôt des versions"},
+    Entry{"this copy of the player cannot update itself",
+          "cette copie du lecteur ne peut pas se mettre à jour"},
     Entry{"Kirari is already the default video player.", "Kirari est déjà le lecteur par défaut des vidéos."},
     Entry{"Download page", "Page de téléchargement"},
-    Entry{"The last check failed: {}", "La dernière vérification a échoué : {}"},
     Entry{"AV1 10-bit: smaller at equal quality; encoded by the GPU (RTX 40/50, Radeon RX 7000/9000, Intel "
           "Arc), otherwise by the CPU, more slowly.",
           "AV1 10 bits : plus compact à qualité égale ; encodé par le GPU (RTX 40/50, Radeon RX 7000/9000, "
@@ -23,7 +133,6 @@ constexpr std::array kSystemPages{
         "lourd, pas plus de détail."},
     Entry{"Add to \"Open with\"", "Ajouter à « Ouvrir avec »"},
     Entry{"At every launch", "À chaque lancement"},
-    Entry{"At every launch, Daily, Weekly", "À chaque lancement, Chaque jour, Chaque semaine"},
     Entry{"At scene cuts and held drawings the previous frame repeats, so the file keeps a constant frame "
           "rate any editor reads.",
           "Aux coupes de scène et dessins tenus, l'image précédente est répétée : le fichier garde une "
@@ -43,11 +152,6 @@ constexpr std::array kSystemPages{
     Entry{"Choose the output file.", "Choisissez le fichier exporté."},
     Entry{"Codec", "Codec"},
     Entry{"Constant frame rate", "Cadence fixe"},
-    Entry{
-        "Checks for a new version of Kirari, signed, and tells you; nothing is installed. Recommended: "
-        "Daily.",
-        "Cherche une nouvelle version de Kirari, signée, et vous prévient ; rien ne s'installe. Recommandé : "
-        "Chaque jour."},
     Entry{"Daily", "Chaque jour"},
     Entry{"Automatic (dedicated card first)", "Automatique (la carte dédiée d'abord)"},
     Entry{"Default", "Par défaut"},
@@ -82,8 +186,6 @@ constexpr std::array kSystemPages{
           "ni polices. Utilisez .mkv pour tout garder. Échap annule."},
     Entry{"Make this the default player", "Faire de ce lecteur le lecteur par défaut"},
     Entry{"Never", "Jamais"},
-    Entry{"No update notifications.", "Aucune notification de mise à jour."},
-    Entry{"Notify me", "Me prévenir"},
     Entry{"Open a video: the export uses its settings and is named next to it.",
           "Ouvrez une vidéo : l'export reprend ses réglages et se nomme à côté d'elle."},
     Entry{"Playback output · {}x{}", "Sortie de la lecture · {}x{}"},

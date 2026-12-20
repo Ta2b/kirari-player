@@ -47,6 +47,13 @@ french.RemoveDataSize=Ils peuvent occuper plusieurs Go. Non : ils restent pour u
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
+[InstallDelete]
+; A setup run over a copy the player updated starts afresh: no rollback or trial of the player's own
+; updates resumes over the files it installs (src/app/play/system/update_trial.h). The journal stays: the
+; player's next launch finds it without a record and removes the files it kept aside.
+Type: files; Name: "{app}\.kirari-update-trial"
+Type: filesandordirs; Name: "{app}\.kirari-update"
+
 [Files]
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
@@ -62,6 +69,78 @@ Filename: "{app}\kirari.exe"; Description: "{cm:LaunchProgram,Kirari Player}"; F
 Filename: "{app}\kirari.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "kirari-unregister"
 
 [Code]
+// The player updates its folder itself from the zip (src/app/play/system/update_install.h): a file a later
+// version added is not in this setup's list, nor are the old files an update keeps aside (update_swap.h). The
+// package's own list, kirari-files.txt, and the update's journal name them. Read before the uninstaller
+// removes them (usUninstall), deleted after [UninstallRun] has run kirari.exe --unregister (usPostUninstall);
+// nothing outside these lists goes, then the folders left empty. The player's updates never replace this
+// uninstaller: these names (.kirari-old, .kirari-bad, .kirari-update-journal, .kirari-update-trial,
+// .kirari-update, kirari-files.txt) and the journal's format must stay readable by every setup already
+// installed.
+var
+  PackageFiles: TArrayOfString;
+  KeptFiles: TArrayOfString;
+
+function SafeRelative(Name: String): String;
+begin
+  Result := Trim(Name);
+  StringChangeEx(Result, '/', '\', True);
+  if (Pos('..', Result) > 0) or (Pos(':', Result) > 0) or (Copy(Result, 1, 1) = '\') then
+    Result := '';
+end;
+
+procedure ReadUpdatedFiles();
+begin
+  if not LoadStringsFromFile(ExpandConstant('{app}\kirari-files.txt'), PackageFiles) then
+    SetArrayLength(PackageFiles, 0);
+  if not LoadStringsFromFile(ExpandConstant('{app}\.kirari-update-journal'), KeptFiles) then
+    SetArrayLength(KeptFiles, 0);
+end;
+
+procedure RemoveEmptyFolders(Name: String);
+var
+  Folder: String;
+begin
+  Folder := ExtractFileDir(Name);
+  while Folder <> '' do
+  begin
+    RemoveDir(ExpandConstant('{app}\') + Folder);
+    Folder := ExtractFileDir(Folder);
+  end;
+end;
+
+procedure RemoveUpdatedFiles();
+var
+  I: Integer;
+  Name: String;
+begin
+  for I := 0 to GetArrayLength(PackageFiles) - 1 do
+  begin
+    Name := SafeRelative(PackageFiles[I]);
+    if Name = '' then
+      continue;
+    DeleteFile(ExpandConstant('{app}\') + Name);
+    DeleteFile(ExpandConstant('{app}\') + Name + '.kirari-old');
+    DeleteFile(ExpandConstant('{app}\') + Name + '.kirari-bad');
+    RemoveEmptyFolders(Name);
+  end;
+  // "R <path>": an old file kept as <path>.kirari-old, also when the new list no longer has <path>.
+  for I := 0 to GetArrayLength(KeptFiles) - 1 do
+  begin
+    if Copy(KeptFiles[I], 1, 2) <> 'R ' then
+      continue;
+    Name := SafeRelative(Copy(KeptFiles[I], 3, Length(KeptFiles[I])));
+    if Name = '' then
+      continue;
+    DeleteFile(ExpandConstant('{app}\') + Name + '.kirari-old');
+    RemoveEmptyFolders(Name);
+  end;
+  DeleteFile(ExpandConstant('{app}\.kirari-update-journal'));
+  DeleteFile(ExpandConstant('{app}\.kirari-update-trial'));
+  DelTree(ExpandConstant('{app}\.kirari-update'), True, True, True);
+  RemoveDir(ExpandConstant('{app}'));
+end;
+
 // The player's data is not in {app}: settings and logs (%APPDATA%\kirari), kernel verdicts, derived models
 // and caches (%LOCALAPPDATA%\kirari), often several GB. Uninstalling says so and offers to remove them; a
 // silent uninstall keeps them.
@@ -69,6 +148,10 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Roaming, Local: String;
 begin
+  if CurUninstallStep = usUninstall then
+    ReadUpdatedFiles();
+  if CurUninstallStep = usPostUninstall then
+    RemoveUpdatedFiles();
   if (CurUninstallStep <> usPostUninstall) or UninstallSilent then
     exit;
   Roaming := ExpandConstant('{userappdata}\kirari');

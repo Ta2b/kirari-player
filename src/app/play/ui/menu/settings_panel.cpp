@@ -371,6 +371,10 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
 
   // The direct part applies at once; the rest waits for "Apply".
   PlaySettings live = applied_now(running, choices);
+  if (std::exchange(updates_.restart_asked, false)) {
+    result.restart = live;
+    return;
+  }
   if (choices.no_video && engine_draft_) {
     if (engine_draft_ != choices.engine_in_use) actions.emplace_back(UseEngine{.id = *engine_draft_});
     engine_draft_.reset();

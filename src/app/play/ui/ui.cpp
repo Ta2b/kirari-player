@@ -7,6 +7,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -657,6 +658,19 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
   begin_frame(now_us);
   clicks_.clear();
   draw_first_run(view, look_.scale);
+  spread_hover_ink(now_us);
+  ImGui::Render();
+  draw_ = nullptr;
+  controls_.framed(now_us, ControlsView{}, false);
+  return ImGui::GetDrawData();
+}
+
+const ImDrawData* PlayerUi::dialog(std::int64_t now_us, const std::function<void(float scale)>& draw) {
+  home_ = false;
+  wizard_ = false;
+  begin_frame(now_us);
+  clicks_.clear();
+  draw(look_.scale);
   spread_hover_ink(now_us);
   ImGui::Render();
   draw_ = nullptr;

@@ -47,6 +47,27 @@ TEST_CASE("manifest: the archive sections, the channel and the date do not preve
   CHECK(parse_update_manifest(std::string(kManifest) + "[macos-arm64]\nurl = 3\n"));
 }
 
+TEST_CASE("manifest: the file sections are read, a damaged one left out", "[update]") {
+  const std::string text =
+      std::string(kManifest) +
+      "[windows-setup]\nurl = \"http://x/kirari-windows-x64-setup.exe\"\n"
+      "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\nsize = 9\n"
+      "[linux-appimage]\nurl = \"https://x/kirari-linux-x86_64.AppImage\"\n"
+      "sha256 = \"0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef\"\nsize = 7\n";
+  const auto manifest = parse_update_manifest(text);
+  REQUIRE(manifest);
+  REQUIRE(manifest->packages.size() == 2);  // the setup in http is left out
+  const UpdatePackage* archive = find_package(*manifest, "linux-x64");
+  REQUIRE(archive != nullptr);
+  CHECK(archive->url ==
+        "https://github.com/Ta2b/kirari-player/releases/download/v0.5.0/kirari-linux-x64.tar.gz");
+  CHECK(archive->size == 123456);
+  const UpdatePackage* image = find_package(*manifest, "linux-appimage");
+  REQUIRE(image != nullptr);
+  CHECK(image->sha256 == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+  CHECK(find_package(*manifest, "windows-setup") == nullptr);
+}
+
 TEST_CASE("manifest: the revoked keys read in lowercase", "[update]") {
   const std::string key(64, 'A');
   const auto manifest =

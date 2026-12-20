@@ -1,0 +1,205 @@
+// Installing a player update without the user (updater.h finds it): the release file that the signed manifest
+// names for this copy of the player is downloaded in the background, checked against the manifest's size and
+// SHA-256, prepared beside the installed player, then put in place when the player closes. The next launch is
+// the new version.
+//
+//   AppImage        the new .AppImage beside the old one, renamed over it at closing (the old one kept)
+//   Linux archive   kirari-linux-x64.tar.gz unpacked into <folder>/.kirari-update/<version>; at closing, its
+//                   files are renamed over the installed ones (update_swap.h)
+//   Windows zip     the same with kirari-windows-x64.zip, through the system's tar.exe: Windows renames a
+//                   running .exe or .dll, the old files go once the new version has proved itself
+//   Windows setup   the copy installed by kirari-windows-x64-setup.exe: updated from the zip like the zip's
+//                   copy, then the version Windows lists in its installed apps follows. No setup runs, so a
+//                   player started again during the installation meets no half-installed folder.
+// Only a copy marked by the packaging (kirari-package.txt) in a folder the user can write updates itself: a
+// distribution package, Flatpak or a build tree is never touched, the player then only announces the version.
+//
+// A new version that does not start does not stay: at closing, the swapped player must answer --version
+// (update_selftest), otherwise the old files come back at once; then, two launches that end before playing a
+// video bring the old version back too (update_trial.h). Either way that version is set aside until a newer
+// one.
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <string_view>
+
+#include "app/play/system/update_choice.h"
+#include "app/play/system/updater.h"
+#include "core/types.h"
+#include "core/update_manifest.h"
+#include "onnx/key_lock.h"
+
+namespace kirari::app::play {
+
+enum class InstallKind : std::uint8_t { Elsewhere, AppImage, LinuxArchive, WindowsZip, WindowsSetup };
+
+struct InstallPlace {
+  InstallKind kind = InstallKind::Elsewhere;
+  std::filesystem::path target;  // the .AppImage file, or the player's folder
+};
+
+// Written by the packaging at the root of the archives: the manifest section that updates them.
+inline constexpr std::string_view kPackageMarker = "kirari-package.txt";
+// The folder the archives are unpacked into, inside the player's folder: renames stay on one volume.
+inline constexpr std::string_view kUnpackFolder = ".kirari-update";
+
+// What a launch knows about its own copy; gathered by find_install_place, separate so the rules are tested.
+struct InstallFacts {
+  std::filesystem::path folder;  // the executable's
+  std::string appimage;          // APPIMAGE (its launcher), empty outside an AppImage
+  std::string marker;            // the first line of kirari-package.txt, empty without it
+  bool uninstaller = false;      // unins000.exe beside the executable: installed by the setup
+  bool folder_writable = false;
+  bool appimage_folder_writable = false;
+  bool windows = false;
+};
+InstallPlace install_place(const InstallFacts& facts);
+InstallPlace find_install_place(const std::filesystem::path& executable);
+
+// The manifest section that updates this kind ("linux-appimage"…); empty for Elsewhere. The setup's copy
+// takes the zip's.
+std::string_view package_section(InstallKind kind);
+// A release file's address: https://github.com/<repo>/releases/download/<tag>/<simple name>, nothing else.
+bool package_url_allowed(std::string_view url, std::string_view repo);
+// The executable the closing swaps in: the .AppImage, or kirari[.exe] in the player's folder.
+std::filesystem::path installed_executable(const InstallPlace& place);
+
+// <local data>/update-downloads (data_dirs.h: %LOCALAPPDATA% under Windows, not the roaming profile): one
+// folder per version, resumed from one launch to the next (<data>/updates was the folder of the versions that
+// applied themselves).
+std::filesystem::path update_downloads(const std::filesystem::path& app_data);
+
+// A download into a file of max_bytes at most (curl, resumed: fetch_https_package), and the unpacking of an
+// archive into a folder (the system's tar). The tests give their own. background: during playback, the
+// download is bounded in rate.
+using PackageFetch = std::function<std::expected<void, Refusal>(
+    std::string_view url, const std::filesystem::path& file, std::int64_t max_bytes, int max_seconds,
+    bool background, const std::stop_token& stop)>;
+using Unpack = std::function<std::expected<void, Refusal>(
+    const std::filesystem::path& archive, const std::filesystem::path& into, const std::stop_token& stop)>;
+// The swapped player started once (update_selftest.h): it must answer for this version.
+using SelfTest = std::function<std::expected<void, Refusal>(const std::filesystem::path& executable,
+                                                            std::string_view version)>;
+
+// What a download in progress has written, for the page: read while the updates thread fills it.
+struct DownloadProgress {
+  std::string version;
+  std::int64_t done = 0;
+  std::int64_t total = 0;
+};
+std::optional<DownloadProgress> download_progress();
+
+// Downloads package into downloads/<version> (a .part goes on where it stopped), checks its size and SHA-256
+// against the manifest's. A file already complete from an earlier launch is checked again, not downloaded.
+std::expected<std::filesystem::path, Refusal> fetch_package(const core::UpdatePackage& package,
+                                                            std::string_view version,
+                                                            const std::filesystem::path& downloads,
+                                                            const PackageFetch& fetch, bool background,
+                                                            const std::stop_token& stop);
+
+struct PreparedUpdate {
+  std::filesystem::path path;  // what the closing installs
+  std::string sha256;          // the AppImage's, checked again before the swap; empty for a folder
+};
+
+// The downloaded file prepared for place: the .AppImage copied beside the old one under a name of its own
+// version, the archive unpacked into <folder>/.kirari-update/<version>. A preparation cut halfway leaves
+// nothing that the closing would take for ready.
+std::expected<PreparedUpdate, Refusal> prepare_package(const std::filesystem::path& file,
+                                                       std::string_view sha256, std::string_view version,
+                                                       const InstallPlace& place, const Unpack& unpack,
+                                                       const std::stop_token& stop);
+
+// How download_update may go about it.
+struct DownloadWhen {
+  // A video plays, read again before each step: the download is bounded in rate and the unpacking waits for
+  // the closing of the restart. Empty: no video.
+  std::function<bool()> playing;
+  // Asked by the user ("Install now"): without the wait after a failure, and a version refused here is tried
+  // again.
+  bool manual = false;
+};
+
+// When update.toml announces a newer version and this copy updates itself, the manifest is fetched and
+// checked again, its file downloaded (fetched_*), then prepared (ready_*): at launch (update_screen.h) or
+// from "Install now" (General > Application), never on its own. After a failure, the same version waits
+// (retry_after_unix), longer each time; a version that did not start here (refused_version) is not downloaded
+// again. The message for the page and the log. One download at a time in the process.
+std::expected<std::string, Refusal> download_update(const std::filesystem::path& state_file,
+                                                    const InstallPlace& place, const DownloadWhen& when,
+                                                    const std::stop_token& stop);
+std::expected<std::string, Refusal> download_update(const std::filesystem::path& state_file,
+                                                    const InstallPlace& place, const DownloadWhen& when,
+                                                    const std::stop_token& stop,
+                                                    const UpdateFetch& fetch_manifest,
+                                                    const PackageFetch& fetch_package, const Unpack& unpack);
+
+// Between the player's processes (the one closing and installing, one started again meanwhile): the
+// installation, the preparation, the cleaning and a launch's trial hold <data>/update-install.lock. wait:
+// up to kInstallLockWait, otherwise CacheBusy at once. The closing player takes it before it lets the single
+// instance go (main.cpp), and keeps it through the end of the trial and the installation.
+inline constexpr std::chrono::minutes kInstallLockWait{3};
+std::expected<onnx::KeyLock, Refusal> lock_install(const std::filesystem::path& app_data, bool wait);
+
+// The wait after the n-th failure for one version: one hour, then four, then a day.
+std::int64_t retry_delay_seconds(int failures);
+
+// At launch: unpacked folders and copied .AppImages that update.toml no longer names, the files a rollback
+// set aside, and the downloads of other versions.
+void clean_install_leftovers(const InstallPlace& place, const std::filesystem::path& app_data,
+                             const UpdateState& state);
+
+// This copy is in trial, or an installation or a rollback of it is unfinished (update_record.h): nothing goes
+// over it before. installs_at_close: something to install over this copy at closing, not blocked; a
+// preparation that has not run yet (fetched only) counts, the closing does it.
+bool blocked_here(const InstallPlace& place);
+bool installs_at_close(const UpdateState& state, const InstallPlace& place);
+// "Remind me later" still holds for the version announced (UpdateState::remind_version).
+bool reminded_later(const UpdateState& state, std::int64_t now_unix);
+
+// What the launch screen does once the check is done (update_screen.h), in this order: nothing in "Never",
+// without a newer version, for a copy the player cannot replace (system package: playback only announces it),
+// or over a version still in trial; in "Install automatically", the installation if install_due; in "Ask
+// before installing", the offer, unless that version was skipped, put off by "Remind me later", or did not
+// start here (refused_version).
+enum class LaunchStep : std::uint8_t { Nothing, Offer, Install };
+LaunchStep launch_step(const UpdateState& state, UpdateMode mode, const InstallPlace& place,
+                       std::int64_t now_unix);
+
+// A newer version this copy can take at launch without being asked: neither refused here nor waiting after a
+// failure (download_update's rules outside "Check now").
+bool install_due(const UpdateState& state, const InstallPlace& place, std::int64_t now_unix);
+
+// At the closing of a restart the user asked for (update_thread.h): the prepared update (or, if a video left
+// no time to prepare it, the downloaded file, prepared now) is put in place and tried (self_test);
+// update.toml forgets it, the copy keeps the trial (update_trial.h). A swap or a trial that fails puts the
+// old files back. Nothing goes over a version of this copy still in trial or a swap still kept. True when an
+// update was installed. held: the install lock, taken by the caller; without it, it is taken here.
+std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
+                                              const InstallPlace& place, const onnx::KeyLock& held);
+std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
+                                              const InstallPlace& place, const onnx::KeyLock& held,
+                                              const SelfTest& self_test, const Unpack& unpack);
+std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
+                                              const InstallPlace& place, const SelfTest& self_test,
+                                              const Unpack& unpack);
+
+// The closing's rule: only a restart the user asked for installs (UpdateState::install_asked, set by the
+// launch screen or "Restart to install"); any closing clears the request, so that a later one installs
+// nothing unasked. True when an update was installed.
+std::expected<bool, Refusal> install_if_asked(const std::filesystem::path& state_file,
+                                              const InstallPlace& place, bool restarting,
+                                              const onnx::KeyLock& held);
+std::expected<bool, Refusal> install_if_asked(const std::filesystem::path& state_file,
+                                              const InstallPlace& place, bool restarting,
+                                              const onnx::KeyLock& held, const SelfTest& self_test,
+                                              const Unpack& unpack);
+
+}  // namespace kirari::app::play

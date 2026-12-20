@@ -63,6 +63,7 @@
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/recent_list.h"
 #include "app/play/ui/ui.h"
+#include "app/play/ui/update_screen.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
@@ -185,17 +186,12 @@ struct Announced {
   bool calibration = false;
 };
 
-// "Notify me": a more recent version seen by the last check. A calibration made on another card no longer
-// serves; redoing it is offered.
+// An update installed or undone, a version ready to install, or a newer version the launch screen did not
+// offer. A calibration made on another card no longer serves; redoing it is offered.
 void announce_once(Player& player, Announced& announced, UpdateNews& news, UpdateMode mode,
                    const std::string& gpu, int display_height) {
   player.update_news = &news;
-  const UpdateState update = load_update_state(news.file);
-  if (!news.shown.load() && mode == UpdateMode::Notify && !update.latest_version.empty()) {
-    news.shown.store(true);
-    player.notice =
-        i18n::ui_tr_format("Update {} available (Settings > General > Application)", update.latest_version);
-  }
+  if (auto notice = take_update_notice(news, mode)) player.notice = std::move(*notice);
   // This screen's calibration, otherwise the old calibration.toml.
   const auto calibration = load_calibration_at(player.settings_path.parent_path(), display_height);
   if (!announced.calibration && calibration && !calibration->gpu.empty() && calibration->gpu != gpu) {
@@ -284,6 +280,26 @@ ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& sav
                                      : std::filesystem::path()};
 }
 
+// The updates after the wizard: the launch's screen (update_screen.h), then the session's threads. None for a
+// benchmark run or a separate settings folder, no screen for a scripted run. false: the player stops (window
+// closed, or a restart to install the update).
+bool start_updates(const EngineScreen& at, bool scripted, std::atomic<bool>& playing, UpdateNews& news,
+                   UpdateThreads& threads) {
+  if (at.options.bench_out || at.options.data_dir) return true;
+  const std::filesystem::path settings_path = paths::play_settings(at.engines_path.parent_path());
+  const bool screened = !scripted && at.paths.updates;
+  if (screened && run_launch_update({.screen = at.screen,
+                                     .ui = at.ui,
+                                     .paths = at.paths,
+                                     .settings_path = settings_path,
+                                     .file = at.options.file,
+                                     .relaunched = at.options.relaunched != RelaunchedFor::None},
+                                    news) != LaunchUpdate::Go)
+    return false;
+  threads = start_update_threads(settings_path, at.paths, playing, news, screened);
+  return true;
+}
+
 }  // namespace
 
 // --- play() ---
@@ -315,7 +331,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   }
   std::atomic<bool> playing{false};  // the update check waits for the end of the video
   UpdateNews update_news{.file = paths::update_state(paths.data)};  // before the thread that sets it
-  std::jthread update_check;
+  UpdateThreads update_threads;
   const std::filesystem::path settings_path = paths::play_settings(paths::settings_dir(paths));
   std::vector<std::string> startup_notes;  // files set aside, said on the home screen
   auto saved = load_with_notes(settings_path, startup_notes);
@@ -384,9 +400,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // there, otherwise it would take back the previous settings and rewrite them on top.
     if (auto reread = load_settings(settings_path)) saved = std::move(*reread);
   }
-  // After the wizard, which chooses the update mode.
-  const bool automatic_updates = !options.bench_out && !options.data_dir;
-  if (automatic_updates) update_check = start_update_check(settings_path, paths, playing, update_news);
+  // After the wizard, which chooses the update mode; a restart to install leaves here.
+  if (!start_updates(engine_screen, scripted, playing, update_news, update_threads)) return {};
 
   // --- Videos, one by one ---
   // Launched without a file, the home screen chooses the video, and it comes back at the end of each one. A
