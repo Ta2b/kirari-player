@@ -176,6 +176,36 @@ TEST_CASE("Verdict: the bytes of an F16 and F32 tensor make the round trip", "[a
   CHECK(image_from_bytes(f16, 20, 11, gpu::TensorType::F16).width() == 0);  // wrong size
 }
 
+TEST_CASE("Verdict: a damaged line is no verdict, and the file keeps the latest keys",
+          "[app][kernel_verdict]") {
+  const std::filesystem::path dir = fresh_dir("damaged");
+  const std::filesystem::path model = dir / "span.onnx";
+  const std::filesystem::path module = dir / "module.so";
+  std::ofstream(model) << "model";
+  std::ofstream(module) << "module";
+  KernelVerdictKey key{
+      .card = "RTX", .driver = "1", .module = module, .model = model, .width = 64, .height = 64};
+  const std::filesystem::path file = dir / "kernel-verdicts.tsv";
+  std::ofstream(file) << verdict_key_text(key) << "\tok\tabc\n";
+  CHECK_FALSE(cached_verdict(file, key));
+  std::ofstream(file) << verdict_key_text(key) << "\tok\tnan\n";
+  CHECK_FALSE(cached_verdict(file, key));
+  // One card after another (a new driver on the same card replaces its line): the oldest keys go, the latest
+  // stays.
+  for (int card = 0; card < 100; ++card) {
+    key.card = "RTX " + std::to_string(card);
+    REQUIRE(keep_verdict(file, key, {.state = VerdictState::Passed, .psnr_db = 40.0}));
+  }
+  CHECK(cached_verdict(file, key));
+  key.card = "RTX 0";
+  CHECK_FALSE(cached_verdict(file, key));
+  std::ifstream in(file);
+  int lines = 0;
+  for (std::string line; std::getline(in, line);) ++lines;
+  CHECK(lines <= 64);
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][kernel_verdict]") {
   const std::filesystem::path dir = fresh_dir("cache");
   const std::filesystem::path model = dir / "span.onnx";

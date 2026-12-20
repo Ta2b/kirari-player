@@ -12,6 +12,8 @@
 #include <limits>
 #include <sstream>
 #include <string_view>
+#include <system_error>
+#include <vector>
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
@@ -320,8 +322,16 @@ std::string clean(std::string text) {
   return text;
 }
 
+// Each driver or module update adds a key: the file keeps the latest ones, and one too large to be ours is
+// not read at each opening.
+constexpr std::size_t kKeptVerdicts = 64;
+constexpr std::uintmax_t kLargestFile = std::uintmax_t{1} << 20U;
+
 std::vector<std::string> lines_of(const std::filesystem::path& file) {
   std::vector<std::string> lines;
+  std::error_code error;
+  const std::uintmax_t size = std::filesystem::file_size(file, error);
+  if (error || size > kLargestFile) return lines;
   std::ifstream in(file, std::ios::binary);
   for (std::string line; std::getline(in, line);)
     if (!line.empty()) lines.push_back(std::move(line));
@@ -413,10 +423,15 @@ std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& f
     else
       continue;
     const std::string_view rest = std::string_view(line).substr(second + 1);
-    const auto parsed = std::from_chars(rest.data(), rest.data() + rest.size(), record.psnr_db);
-    if (parsed.ptr != rest.data() + rest.size() && *parsed.ptr == '\t') {
+    const char* const rest_end = rest.data() + rest.size();
+    const auto parsed = std::from_chars(rest.data(), rest_end, record.psnr_db);
+    // A damaged line is no verdict: the comparison runs again rather than trust it.
+    if (parsed.ec != std::errc{} || !std::isfinite(record.psnr_db)) continue;
+    if (parsed.ptr != rest_end) {
+      if (*parsed.ptr != '\t') continue;
       long long kept = 0;
-      std::from_chars(parsed.ptr + 1, rest.data() + rest.size(), kept);
+      const auto kept_parsed = std::from_chars(parsed.ptr + 1, rest_end, kept);
+      if (kept_parsed.ec != std::errc{} || kept_parsed.ptr != rest_end) continue;
       record.kept = static_cast<std::time_t>(kept);
     }
     if (record.state == VerdictState::NoReference) {
@@ -440,15 +455,19 @@ std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, con
   if (!lock) return std::unexpected(std::move(lock.error()));
   const std::string text = verdict_key_text(key);
   const std::optional<KeyHead> mine = head_of(text);
-  std::ostringstream out;
-  for (const std::string& line : lines_of(file)) {
+  std::vector<std::string> kept_lines;
+  for (std::string& line : lines_of(file)) {
     if (line.starts_with(text + '\t')) continue;
     const std::optional<KeyHead> other = head_of(std::string_view(line).substr(0, line.find('\t')));
     if (mine && other && other->card == mine->card &&
         (other->driver != mine->driver || other->module != mine->module))
       continue;  // a verdict of the old driver or module on this card: nothing reads it again
-    out << line << '\n';
+    kept_lines.push_back(std::move(line));
   }
+  if (kept_lines.size() >= kKeptVerdicts)
+    kept_lines.erase(kept_lines.begin(), kept_lines.end() - (kKeptVerdicts - 1));
+  std::ostringstream out;
+  for (const std::string& line : kept_lines) out << line << '\n';
   // An infinite PSNR (equal outputs) is written as a large number, read back without an error.
   const double db = std::isfinite(record.psnr_db) ? record.psnr_db : 999.0;
   const std::time_t kept = record.kept != 0 ? record.kept : std::time(nullptr);

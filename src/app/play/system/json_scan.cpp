@@ -2,11 +2,13 @@
 #include "app/play/system/json_scan.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <system_error>
 #include <vector>
 
 #include "core/charconv.h"
+#include "core/utf8.h"
 
 namespace kirari::app::play {
 namespace {
@@ -58,6 +60,24 @@ void append_utf8(std::string& out, char32_t c) {
   }
 }
 
+// The code point of one conforming UTF-8 sequence (core::utf8_sequence_length has checked it).
+char32_t utf8_code_point(std::string_view sequence) {
+  const auto byte = [&](std::size_t k) {
+    return static_cast<char32_t>(static_cast<unsigned char>(sequence[k]));
+  };
+  switch (sequence.size()) {
+    case 2:
+      return ((byte(0) & 0x1FU) << 6U) | (byte(1) & 0x3FU);
+    case 3:
+      return ((byte(0) & 0x0FU) << 12U) | ((byte(1) & 0x3FU) << 6U) | (byte(2) & 0x3FU);
+    case 4:
+      return ((byte(0) & 0x07U) << 18U) | ((byte(1) & 0x3FU) << 12U) | ((byte(2) & 0x3FU) << 6U) |
+             (byte(3) & 0x3FU);
+    default:
+      return byte(0);
+  }
+}
+
 // \uXXXX at raw[at] (after the backslash), surrogate pair included; at moves past what is read.
 std::optional<char32_t> unicode_escape(std::string_view raw, std::size_t& at) {
   const auto high = hex4(raw.substr(at + 1));
@@ -95,7 +115,8 @@ std::optional<double> json_number(std::string_view text, std::string_view key) {
   if (i == std::string_view::npos) return std::nullopt;
   double value = 0.0;
   const auto [end, ec] = core::from_chars(text.data() + i, text.data() + text.size(), value);
-  if (ec != std::errc{} || end == text.data() + i) return std::nullopt;
+  // from_chars reads nan and inf, which no answer means and which every comparison would let through.
+  if (ec != std::errc{} || end == text.data() + i || !std::isfinite(value)) return std::nullopt;
   return value;
 }
 
@@ -175,14 +196,31 @@ std::string_view json_enclosing_object(std::string_view json, std::size_t at) {
 
 std::string json_quoted(std::string_view text) {
   std::string out = "\"";
-  for (const char c : text) {
+  const auto escape = [&out](char32_t unit) { out += std::format("\\u{:04x}", static_cast<unsigned>(unit)); };
+  for (std::size_t i = 0; i < text.size();) {
+    const char c = text[i];
     if (c == '"' || c == '\\') {
       out.push_back('\\');
       out.push_back(c);
-    } else if (static_cast<unsigned char>(c) < 0x20) {
-      out += std::format("\\u{:04x}", static_cast<unsigned>(static_cast<unsigned char>(c)));
-    } else {
+      ++i;
+    } else if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) {
+      escape(static_cast<unsigned char>(c));
+      ++i;
+    } else if (static_cast<unsigned char>(c) < 0x80) {
       out.push_back(c);
+      ++i;
+    } else {
+      // Beyond ASCII, always escaped: the request then crosses a command line or a pipe unchanged, whatever
+      // the code page of the program that reads it. A byte that is not UTF-8 becomes U+FFFD.
+      const std::size_t length = core::utf8_sequence_length(text, i);
+      const char32_t code = length == 0 ? char32_t{0xFFFD} : utf8_code_point(text.substr(i, length));
+      i += length == 0 ? 1 : length;
+      if (code < 0x10000) {
+        escape(code);
+      } else {
+        escape(0xD800 + ((code - 0x10000) >> 10U));
+        escape(0xDC00 + ((code - 0x10000) & 0x3FFU));
+      }
     }
   }
   out.push_back('"');

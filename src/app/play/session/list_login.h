@@ -44,6 +44,9 @@ std::string mal_login_url(const MalLogin& login);
 // The code of a return from the authorization page: the "code=…&state=…" query, or the whole pasted address.
 // Nothing if the state is not this connection's, or if the user refused.
 std::optional<std::string> mal_returned_code(std::string_view query_or_url, const MalLogin& login);
+// The return carries this connection's state, whether it brings a code or the user's refusal: any other
+// request on the return address is another page's, and the wait goes on.
+bool mal_return_is_ours(std::string_view query_or_url, const MalLogin& login);
 // The POST bodies to https://myanimelist.net/v1/oauth2/token (application/x-www-form-urlencoded).
 std::string mal_token_body(std::string_view code, const MalLogin& login);
 std::string mal_refresh_body(std::string_view refresh);
