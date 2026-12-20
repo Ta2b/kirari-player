@@ -313,12 +313,14 @@ constexpr std::array kSettingsPages{
           "Désactivé : rien n'est vérifié et le moteur garde des sommes en pleine précision, qui peuvent "
           "être nettement plus lentes (l'agrandissement peut prendre près de deux fois plus de temps). "
           "Recommandé : activé."},
-    Entry{"The first time a model opens at a given size, its picture is compared with the Vulkan "
-          "engine's reference. If our CUDA kernels give a wrong picture on this card, Vulkan takes over. "
-          "Recommended: on.",
-          "La première fois qu'un modèle s'ouvre à une taille donnée, son image est comparée à la "
-          "référence du moteur Vulkan. Si nos noyaux CUDA donnent une image fausse sur cette carte, "
-          "Vulkan prend le relais. Recommandé : activé."},
+    Entry{"The first time a model opens at a given size (upscaler, stabilization, interpolation), its "
+          "picture is compared with the Vulkan engine's reference. If our CUDA kernels give a wrong picture "
+          "on this card, Vulkan takes over; a wrong picture already found stays refused with this box "
+          "off. Recommended: on.",
+          "La première fois qu'un modèle s'ouvre à une taille donnée (agrandissement, stabilisation, "
+          "interpolation), son image est comparée à la référence du moteur Vulkan. Si nos noyaux CUDA "
+          "donnent une image fausse sur cette carte, Vulkan prend le relais ; une image fausse déjà "
+          "constatée reste refusée case décochée. Recommandé : activé."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},

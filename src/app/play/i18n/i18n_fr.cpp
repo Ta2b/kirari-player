@@ -59,6 +59,12 @@ constexpr std::array kPlayer{
           "Nos noyaux CUDA donnent une image fausse sur cette carte : Vulkan prend le relais (voir le "
           "journal)"},
     Entry{"Checking the CUDA kernels", "Vérification des noyaux CUDA"},
+    Entry{"Our CUDA kernels crashed on this card: the player restarted under Vulkan",
+          "Nos noyaux CUDA ont planté sur cette carte : le lecteur a redémarré sous Vulkan"},
+    Entry{"Our CUDA kernels did not run on this card: Vulkan takes over (see log)",
+          "Nos noyaux CUDA ne tournent pas sur cette carte : Vulkan prend le relais (voir le journal)"},
+    Entry{"The CUDA kernels could not be checked against Vulkan on this card (see log)",
+          "Les noyaux CUDA n'ont pas pu être vérifiés contre Vulkan sur cette carte (voir le journal)"},
     Entry{"Engine unchanged: no other one opens (see log)",
           "Moteur inchangé : aucun autre ne s'ouvre (journal)"},
     Entry{"Engine: {}", "Moteur : {}"},

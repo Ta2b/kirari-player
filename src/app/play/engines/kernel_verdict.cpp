@@ -1,10 +1,10 @@
-// The verdict of the native CUDA kernels: image, measurement, cache and passing of an engine
-// (kernel_verdict.h).
+// The verdict of the native CUDA kernels: frames, measurement and cache (kernel_verdict.h).
 #include "app/play/engines/kernel_verdict.h"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -20,10 +20,11 @@
 #include "gpu/gmfss_trials.h"
 #include "gpu/rife_trials.h"
 #include "kernels/ref/half.h"
+#include "onnx/key_lock.h"
 
 namespace kirari::app::play {
 
-// --- Image and measurement ---
+// --- Frames ---
 
 kernels::RgbImage verdict_image(int width, int height) {
   kernels::RgbImage image(width, height);
@@ -33,7 +34,16 @@ kernels::RgbImage verdict_image(int width, int height) {
                                                           {0.32F, 0.20F, 0.38F},
                                                           {0.18F, 0.22F, 0.30F},
                                                           {0.94F, 0.93F, 0.90F}}};
+  // Titles and effects: saturated primaries, pure white and pure black, where a network's FP16 sums overflow
+  // or its output clamps (the C48 Performance package amplifies rounding near saturated colours).
+  constexpr std::array<std::array<float, 3>, 6> kSaturated{{{1.0F, 0.0F, 0.0F},
+                                                            {0.0F, 1.0F, 0.0F},
+                                                            {0.0F, 0.0F, 1.0F},
+                                                            {1.0F, 1.0F, 1.0F},
+                                                            {0.0F, 0.0F, 0.0F},
+                                                            {1.0F, 0.85F, 0.0F}}};
   constexpr int kCell = 48;
+  const int band = height - std::max(1, height / 8);  // the saturated band: the last eighth of the rows
   std::uint32_t noise = 0x9E3779B9U;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
@@ -44,10 +54,13 @@ kernels::RgbImage verdict_image(int width, int height) {
         const float t = static_cast<float>(y) / static_cast<float>(std::max(1, height / 3));
         rgb = {0.35F + 0.4F * t, 0.55F + 0.3F * t, 0.90F};
       }
+      const bool saturated = y >= band && height >= 16;
+      if (saturated) rgb = kSaturated[static_cast<std::size_t>((x / kCell) % 6)];
       // A one-pixel dark line at the edge of the flat areas, and thin diagonals.
       if (x % kCell == 0 || y % kCell == 0 || (x + y) % 97 == 0) rgb = {0.06F, 0.05F, 0.08F};
       noise = noise * 1664525U + 1013904223U;
-      const float grain = (static_cast<float>(noise >> 24U) / 255.0F - 0.5F) * 0.02F;
+      // The saturated flats stay pure: no grain lifts them off 0 or 1.
+      const float grain = saturated ? 0.0F : (static_cast<float>(noise >> 24U) / 255.0F - 0.5F) * 0.02F;
       for (std::size_t c = 0; c < 3; ++c)
         image.planes[c].data[image.planes[c].index(x, y)] = std::clamp(rgb[c] + grain, 0.0F, 1.0F);
     }
@@ -55,27 +68,92 @@ kernels::RgbImage verdict_image(int width, int height) {
   return image;
 }
 
+kernels::RgbImage verdict_scene_frame(int index, int width, int height) {
+  constexpr int kSlideX = 5;  // the background slides 5 pixels right and 2 down per frame
+  constexpr int kSlideY = 2;
+  const int margin = 8 * kSlideX;
+  const kernels::RgbImage back = verdict_image(width + margin, height + margin);
+  kernels::RgbImage image(width, height);
+  // The shape: a bright disc ringed with black, which crosses from right to left, 11 pixels per frame.
+  const float radius = static_cast<float>(height) / 6.0F;
+  const float cx = static_cast<float>(width) * 0.6F - 11.0F * static_cast<float>(index);
+  const float cy = static_cast<float>(height) * 0.55F;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const int bx = std::clamp(x + margin / 2 - kSlideX * index, 0, width + margin - 1);
+      const int by = std::clamp(y + margin / 2 - kSlideY * index, 0, height + margin - 1);
+      const float d = std::hypot(static_cast<float>(x) - cx, static_cast<float>(y) - cy);
+      for (std::size_t c = 0; c < 3; ++c) {
+        float v = back.planes[c].at(bx, by);
+        if (d < radius - 2.0F) {
+          constexpr std::array<float, 3> kSkin{0.97F, 0.80F, 0.70F};
+          v = kSkin[c];
+        } else if (d < radius) {
+          v = 0.05F;  // the line
+        }
+        image.planes[c].at(x, y) = v;
+      }
+    }
+  }
+  return image;
+}
+
+// --- Measurement ---
+
+namespace {
+
+bool same_shape(const kernels::RgbImage& a, const kernels::RgbImage& b) {
+  return a.width() == b.width() && a.height() == b.height() && a.width() > 0 && a.height() > 0;
+}
+
+// A NaN or an infinity in the output is a whole error, not a difference that disappears from the sum.
+double squared(double d) {
+  return std::isfinite(d) ? d * d : 1.0;
+}
+
+double psnr_of(double sum, std::size_t count) {
+  if (sum == 0.0) return std::numeric_limits<double>::infinity();
+  return 10.0 * std::log10(static_cast<double>(count) / sum);
+}
+
+// The energy of the differences between horizontal and vertical neighbours of one plane, the non-finite
+// values left out (the PSNR counts them).
+double detail_energy(const kernels::PlaneF& plane) {
+  double sum = 0.0;
+  for (int y = 0; y < plane.height; ++y) {
+    for (int x = 0; x < plane.width; ++x) {
+      const double v = plane.at(x, y);
+      if (x + 1 < plane.width) {
+        const double d = static_cast<double>(plane.at(x + 1, y)) - v;
+        if (std::isfinite(d)) sum += d * d;
+      }
+      if (y + 1 < plane.height) {
+        const double d = static_cast<double>(plane.at(x, y + 1)) - v;
+        if (std::isfinite(d)) sum += d * d;
+      }
+    }
+  }
+  return sum;
+}
+
+}  // namespace
+
 double verdict_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b) {
-  if (a.width() != b.width() || a.height() != b.height() || a.width() <= 0 || a.height() <= 0) return 0.0;
+  if (!same_shape(a, b)) return 0.0;
   double sum = 0.0;
   std::size_t count = 0;
   for (std::size_t c = 0; c < 3; ++c) {
     const auto& pa = a.planes[c].data;
     const auto& pb = b.planes[c].data;
-    for (std::size_t i = 0; i < pa.size(); ++i) {
-      const double d = static_cast<double>(pa[i]) - static_cast<double>(pb[i]);
-      // A NaN or an infinity in the output is a whole error, not a difference that disappears from the sum.
-      sum += std::isfinite(d) ? d * d : 1.0;
-    }
+    for (std::size_t i = 0; i < pa.size(); ++i)
+      sum += squared(static_cast<double>(pa[i]) - static_cast<double>(pb[i]));
     count += pa.size();
   }
-  if (sum == 0.0) return std::numeric_limits<double>::infinity();
-  return 10.0 * std::log10(static_cast<double>(count) / sum);
+  return psnr_of(sum, count);
 }
 
 double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbImage& b, int tile) {
-  if (a.width() != b.width() || a.height() != b.height() || a.width() <= 0 || a.height() <= 0 || tile <= 0)
-    return 0.0;
+  if (!same_shape(a, b) || tile <= 0) return 0.0;
   const int across = (a.width() + tile - 1) / tile;
   const int down = (a.height() + tile - 1) / tile;
   std::vector<double> sums(static_cast<std::size_t>(across) * static_cast<std::size_t>(down), 0.0);
@@ -87,7 +165,7 @@ double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbIma
         const double d = static_cast<double>(a.planes[c].data[i]) - static_cast<double>(b.planes[c].data[i]);
         const std::size_t cell = (static_cast<std::size_t>(y / tile) * static_cast<std::size_t>(across)) +
                                  static_cast<std::size_t>(x / tile);
-        sums[cell] += std::isfinite(d) ? d * d : 1.0;
+        sums[cell] += squared(d);
         ++counts[cell];
       }
     }
@@ -95,9 +173,100 @@ double verdict_worst_tile_psnr(const kernels::RgbImage& a, const kernels::RgbIma
   double worst = std::numeric_limits<double>::infinity();
   for (std::size_t cell = 0; cell < sums.size(); ++cell) {
     if (sums[cell] == 0.0) continue;
-    worst = std::min(worst, 10.0 * std::log10(static_cast<double>(counts[cell]) / sums[cell]));
+    worst = std::min(worst, psnr_of(sums[cell], counts[cell]));
   }
   return worst;
+}
+
+VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels::RgbImage& output) {
+  VerdictMeasure m;
+  if (!same_shape(reference, output)) return m;
+  m.same_size = true;
+  m.psnr_db = verdict_psnr(reference, output);
+  m.tile_db = verdict_worst_tile_psnr(reference, output);
+  const int width = reference.width();
+  const int height = reference.height();
+  const int tile = kKernelVerdictTile;
+  const int across = (width + tile - 1) / tile;
+  const int down = (height + tile - 1) / tile;
+  std::vector<double> rows(static_cast<std::size_t>(height), 0.0);
+  std::vector<double> columns(static_cast<std::size_t>(width), 0.0);
+  double detail_ref = 0.0;
+  double detail_out = 0.0;
+  for (std::size_t c = 0; c < 3; ++c) {
+    const kernels::PlaneF& want = reference.planes[c];
+    const kernels::PlaneF& got = output.planes[c];
+    std::vector<double> tile_sums(static_cast<std::size_t>(across) * static_cast<std::size_t>(down), 0.0);
+    std::vector<std::size_t> tile_counts(tile_sums.size(), 0);
+    double plane_sum = 0.0;
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        const double d = static_cast<double>(got.at(x, y)) - static_cast<double>(want.at(x, y));
+        const double sq = squared(d);
+        rows[static_cast<std::size_t>(y)] += sq;
+        columns[static_cast<std::size_t>(x)] += sq;
+        // A non-finite value is a whole error of sign +1 in the bias too.
+        const double signed_d = std::isfinite(d) ? d : 1.0;
+        plane_sum += signed_d;
+        const std::size_t cell = (static_cast<std::size_t>(y / tile) * static_cast<std::size_t>(across)) +
+                                 static_cast<std::size_t>(x / tile);
+        tile_sums[cell] += signed_d;
+        ++tile_counts[cell];
+      }
+    }
+    m.plane_bias = std::max(m.plane_bias, std::abs(plane_sum / static_cast<double>(want.area())));
+    for (std::size_t cell = 0; cell < tile_sums.size(); ++cell)
+      m.tile_bias = std::max(
+          m.tile_bias,
+          std::abs(tile_sums[cell] / static_cast<double>(std::max<std::size_t>(1, tile_counts[cell]))));
+    detail_ref += detail_energy(want);
+    detail_out += detail_energy(got);
+  }
+  double worst_line = std::numeric_limits<double>::infinity();
+  for (const double sum : rows)
+    worst_line = std::min(worst_line, psnr_of(sum, 3 * static_cast<std::size_t>(width)));
+  for (const double sum : columns)
+    worst_line = std::min(worst_line, psnr_of(sum, 3 * static_cast<std::size_t>(height)));
+  m.line_db = worst_line;
+  // A flat reference has no detail to lose: only a noisy output, which the PSNR already sees, raises it.
+  m.detail =
+      detail_ref > 0.0 ? detail_out / detail_ref : (detail_out > 0.0 ? kKernelVerdictMaxDetail * 2 : 1.0);
+  return m;
+}
+
+std::string verdict_failure(const VerdictMeasure& m) {
+  if (!m.same_size) return "output of another size";
+  if (!(m.psnr_db >= kKernelVerdictMinDb))
+    return std::format("PSNR {:.1f} dB under {:.0f}", m.psnr_db, kKernelVerdictMinDb);
+  if (!(m.tile_db >= kKernelVerdictTileMinDb))
+    return std::format("worst tile {:.1f} dB under {:.0f}", m.tile_db, kKernelVerdictTileMinDb);
+  if (!(m.line_db >= kKernelVerdictLineMinDb))
+    return std::format("worst row or column {:.1f} dB under {:.0f}", m.line_db, kKernelVerdictLineMinDb);
+  if (!(m.plane_bias <= kKernelVerdictPlaneBias))
+    return std::format("level shift or colour cast {:.4f} over {:.4f}", m.plane_bias,
+                       kKernelVerdictPlaneBias);
+  if (!(m.tile_bias <= kKernelVerdictTileBias))
+    return std::format("local shift {:.4f} over {:.4f}", m.tile_bias, kKernelVerdictTileBias);
+  if (!(m.detail >= kKernelVerdictMinDetail))
+    return std::format("detail {:.3f} of the reference, under {:.2f} (blur)", m.detail,
+                       kKernelVerdictMinDetail);
+  if (!(m.detail <= kKernelVerdictMaxDetail))
+    return std::format("detail {:.3f} of the reference, over {:.2f} (noise)", m.detail,
+                       kKernelVerdictMaxDetail);
+  return {};
+}
+
+double verdict_score_db(const VerdictMeasure& m) {
+  if (!m.same_size) return 0.0;
+  return std::min({m.psnr_db, m.tile_db, m.line_db});
+}
+
+std::string verdict_measure_text(const VerdictMeasure& m) {
+  // Equal outputs give an infinite PSNR: written as a large number.
+  const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
+  return std::format("{:.1f} dB, tile {:.1f}, line {:.1f}, bias {:.4f}/{:.4f}, detail {:.3f}",
+                     shown(m.psnr_db), shown(m.tile_db), shown(m.line_db), m.plane_bias, m.tile_bias,
+                     m.detail);
 }
 
 // --- Tensor bytes ---
@@ -146,19 +315,10 @@ kernels::RgbImage image_from_bytes(std::span<const std::byte> bytes, int width, 
 
 namespace {
 
-// A file's size and date: a replaced module or model changes the key.
-std::string file_stamp(const std::filesystem::path& file) {
-  std::error_code error;
-  const std::uintmax_t size = std::filesystem::file_size(file, error);
-  if (error) return core::to_utf8(file.filename()) + ":?";
-  const auto time = std::filesystem::last_write_time(file, error);
-  const auto ticks = error ? 0 : time.time_since_epoch().count();
-  return std::format("{}:{}:{}", core::to_utf8(file.filename()), size, ticks);
-}
-
 std::string clean(std::string text) {
   std::ranges::replace(text, '\t', ' ');
   std::ranges::replace(text, '\n', ' ');
+  std::ranges::replace(text, '\r', ' ');
   return text;
 }
 
@@ -178,77 +338,142 @@ std::vector<std::string> lines_of(const std::filesystem::path& file) {
   return lines;
 }
 
+// The bits that only the Vulkan backend reads: switching "Speed over precision" or a Vulkan tool does not
+// replay a CUDA verdict.
+constexpr std::uint32_t kVulkanOnlyTrials =
+    gpu::kStrictPrecision | gpu::kTrialVkNoMatrix | gpu::kTrialVkAutotune | gpu::kReferenceKernels |
+    gpu::kTrialVkInt8Dot4 | gpu::kTrialVkWeightsColumns | gpu::kTrialVkCoopmatM8;
+// The interpolation bits (RIFE's warp, GMFSS) do not touch SPAN's kernels, nor SPAN's Winograd the others'.
+constexpr std::uint32_t kInterpolationTrials = gpu::kTrialPackedWarp | gpu::kTrialPoseField |
+                                               gpu::kTrialGmfssFeatureReuse | gpu::kTrialGmfssDirectSplats;
+constexpr std::uint32_t kSpanTrials = gpu::kDisableSharp1Winograd;
+
+std::uint32_t judged_trials(const KernelVerdictKey& key) {
+  const std::uint32_t others = key.network == "span" ? kInterpolationTrials : kSpanTrials;
+  return key.trials & ~kVulkanOnlyTrials & ~others;
+}
+
+// The first three fields of a key text: card, driver, module.
+struct KeyHead {
+  std::string_view card;
+  std::string_view driver;
+  std::string_view module;
+};
+std::optional<KeyHead> head_of(std::string_view text) {
+  const std::size_t first = text.find('|');
+  if (first == std::string_view::npos) return std::nullopt;
+  const std::size_t second = text.find('|', first + 1);
+  if (second == std::string_view::npos) return std::nullopt;
+  const std::size_t third = text.find('|', second + 1);
+  if (third == std::string_view::npos) return std::nullopt;
+  return KeyHead{text.substr(0, first), text.substr(first + 1, second - first - 1),
+                 text.substr(second + 1, third - second - 1)};
+}
+
+std::string_view state_text(VerdictState state) {
+  switch (state) {
+    case VerdictState::Passed:
+      return "ok";
+    case VerdictState::Refused:
+      return "refus";
+    case VerdictState::NoReference:
+      return "noref";
+  }
+  return "refus";
+}
+
 }  // namespace
 
+std::string verdict_file_stamp(const std::filesystem::path& file) {
+  std::error_code error;
+  const std::uintmax_t size = std::filesystem::file_size(file, error);
+  if (error) return core::to_utf8(file.filename()) + ":?";
+  const auto time = std::filesystem::last_write_time(file, error);
+  return module_stamp(file, size, error ? std::filesystem::file_time_type{} : time);
+}
+
+std::string module_stamp(const std::filesystem::path& file, std::uintmax_t size,
+                         std::filesystem::file_time_type time) {
+  return std::format("{}:{}:{}", core::to_utf8(file.filename()), size, time.time_since_epoch().count());
+}
+
 std::string verdict_key_text(const KernelVerdictKey& key) {
-  constexpr std::uint32_t kInterpolationTrials = gpu::kTrialPackedWarp | gpu::kTrialPoseField |
-                                                 gpu::kTrialGmfssFeatureReuse | gpu::kTrialGmfssDirectSplats;
-  return clean(std::format("{}|{}|{}|{}|{}x{}|v{}|t{:08x}", key.card, key.driver, file_stamp(key.module),
-                           file_stamp(key.model), key.width, key.height, key.variant,
-                           key.trials & ~kInterpolationTrials));
+  // The card, driver and module come first: keep_verdict drops the lines of another driver or module by
+  // them. A line written before the network entered the key matches nothing: its verdict is redone once.
+  return clean(std::format("{}|{}|{}|{}|{}x{}|v{}|t{:08x}|{}", key.card, key.driver, key.module,
+                           verdict_file_stamp(key.model), key.width, key.height, key.variant,
+                           judged_trials(key), key.network));
 }
 
 std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& file,
-                                                  const KernelVerdictKey& key) {
+                                                  const KernelVerdictKey& key, std::time_t now) {
   const std::string wanted = verdict_key_text(key);
   for (const std::string& line : lines_of(file)) {
     const std::size_t first = line.find('\t');
     const std::size_t second = first == std::string::npos ? first : line.find('\t', first + 1);
     if (second == std::string::npos || std::string_view(line).substr(0, first) != wanted) continue;
     const std::string_view state = std::string_view(line).substr(first + 1, second - first - 1);
-    if (state != "ok" && state != "refus") continue;
-    double db = 0.0;
-    const std::string_view number = std::string_view(line).substr(second + 1);
+    KernelVerdictRecord record;
+    if (state == "ok")
+      record.state = VerdictState::Passed;
+    else if (state == "refus")
+      record.state = VerdictState::Refused;
+    else if (state == "noref")
+      record.state = VerdictState::NoReference;
+    else
+      continue;
+    const std::string_view rest = std::string_view(line).substr(second + 1);
+    const char* const rest_end = rest.data() + rest.size();
+    const auto parsed = std::from_chars(rest.data(), rest_end, record.psnr_db);
     // A damaged line is no verdict: the comparison runs again rather than trust it.
-    const auto [end, parsed] = std::from_chars(number.data(), number.data() + number.size(), db);
-    if (parsed != std::errc{} || end != number.data() + number.size() || !std::isfinite(db)) continue;
-    return KernelVerdictRecord{.passed = state == "ok", .psnr_db = db};
+    if (parsed.ec != std::errc{} || !std::isfinite(record.psnr_db)) continue;
+    if (parsed.ptr != rest_end) {
+      if (*parsed.ptr != '\t') continue;
+      long long kept = 0;
+      const auto kept_parsed = std::from_chars(parsed.ptr + 1, rest_end, kept);
+      if (kept_parsed.ec != std::errc{} || kept_parsed.ptr != rest_end) continue;
+      record.kept = static_cast<std::time_t>(kept);
+    }
+    if (record.state == VerdictState::NoReference) {
+      constexpr std::time_t kLife = std::time_t{kVerdictNoReferenceDays} * 24 * 3600;
+      if (record.kept <= 0 || now - record.kept > kLife || now < record.kept) return std::nullopt;
+    }
+    return record;
   }
   return std::nullopt;
 }
 
 std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, const KernelVerdictKey& key,
                                           KernelVerdictRecord record) {
-  const std::string text = verdict_key_text(key);
-  std::vector<std::string> kept;
-  for (std::string& line : lines_of(file))
-    if (!line.starts_with(text + '\t')) kept.push_back(std::move(line));
-  if (kept.size() >= kKeptVerdicts) kept.erase(kept.begin(), kept.end() - (kKeptVerdicts - 1));
-  std::ostringstream out;
-  for (const std::string& line : kept) out << line << '\n';
-  // An infinite PSNR (equal outputs) is written as a large number, read back without an error.
-  const double db = std::isfinite(record.psnr_db) ? record.psnr_db : 999.0;
-  out << text << '\t' << (record.passed ? "ok" : "refus") << '\t' << std::format("{:.2f}", db) << '\n';
   std::error_code error;
   std::filesystem::create_directories(file.parent_path(), error);
+  // The player and the export can write at the same time: the read, the change and the write go under one
+  // lock between processes, otherwise one of the two lines was lost and its verdict redone.
+  std::filesystem::path lock_file = file;
+  lock_file += ".lock";
+  auto lock = onnx::KeyLock::acquire(lock_file, {}, onnx::LockWait::Block, std::chrono::seconds(5));
+  if (!lock) return std::unexpected(std::move(lock.error()));
+  const std::string text = verdict_key_text(key);
+  const std::optional<KeyHead> mine = head_of(text);
+  std::vector<std::string> kept_lines;
+  for (std::string& line : lines_of(file)) {
+    if (line.starts_with(text + '\t')) continue;
+    const std::optional<KeyHead> other = head_of(std::string_view(line).substr(0, line.find('\t')));
+    if (mine && other && other->card == mine->card &&
+        (other->driver != mine->driver || other->module != mine->module))
+      continue;  // a verdict of the old driver or module on this card: nothing reads it again
+    kept_lines.push_back(std::move(line));
+  }
+  if (kept_lines.size() >= kKeptVerdicts)
+    kept_lines.erase(kept_lines.begin(), kept_lines.end() - (kKeptVerdicts - 1));
+  std::ostringstream out;
+  for (const std::string& line : kept_lines) out << line << '\n';
+  // An infinite PSNR (equal outputs) is written as a large number, read back without an error.
+  const double db = std::isfinite(record.psnr_db) ? record.psnr_db : 999.0;
+  const std::time_t kept = record.kept != 0 ? record.kept : std::time(nullptr);
+  out << text << '\t' << state_text(record.state) << '\t' << std::format("{:.2f}", db) << '\t'
+      << static_cast<long long>(kept) << '\n';
   return core::write_text_atomically(file, out.str());
-}
-
-// --- Passing an engine ---
-
-std::expected<kernels::RgbImage, Refusal> run_for_verdict(gpu::Backend& backend, gpu::Engine& engine,
-                                                          const kernels::RgbImage& input, int out_width,
-                                                          int out_height, gpu::TensorType type) {
-  gpu::KernelOps* ops = backend.kernels();
-  if (ops == nullptr)
-    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: no KernelOps"});
-  backend.use_lane(gpu::Lane::Upscale);
-  auto in = backend.alloc_tensor(type, gpu::Shape{.dims = {1, 3, input.height(), input.width()}});
-  if (!in) return std::unexpected(std::move(in.error()));
-  auto out = backend.alloc_tensor(type, gpu::Shape{.dims = {1, 3, out_height, out_width}});
-  if (!out) return std::unexpected(std::move(out.error()));
-  if (auto written = ops->write_tensor((*in)->tensor(), tensor_bytes(input, type)); !written)
-    return std::unexpected(std::move(written.error()));
-  const std::array inputs{(*in)->tensor()};
-  std::array outputs{(*out)->tensor()};
-  if (auto ran = backend.enqueue(engine, inputs, outputs); !ran)
-    return std::unexpected(std::move(ran.error()));
-  const std::size_t size = type == gpu::TensorType::F16 ? 2U : 4U;
-  std::vector<std::byte> bytes(3 * static_cast<std::size_t>(out_width) *
-                               static_cast<std::size_t>(out_height) * size);
-  if (auto read = ops->read_tensor((*out)->tensor(), bytes); !read)
-    return std::unexpected(std::move(read.error()));
-  return image_from_bytes(bytes, out_width, out_height, type);
 }
 
 }  // namespace kirari::app::play

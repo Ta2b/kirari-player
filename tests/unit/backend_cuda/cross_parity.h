@@ -3,8 +3,9 @@
 // float sums), on the same ONNX model and the same images, through the public interface the player uses
 // (gpu::Backend, gpu::KernelOps), both modules loaded by dlopen. The outputs are judged like the native
 // kernels' verdict (app/play/engines/kernel_verdict.h): PSNR over the whole image and worst 64 × 64 tile, at
-// the stricter global threshold of the parity. The player's verdict only sees SPAN; these tests see RIFE,
-// DistilDRBA, TemporalFix and GMFSS.
+// the stricter global threshold of the parity, and by the player's other criteria. The networks run through
+// the player's verdict passes (app/play/engines/verdict_probes.h): what the parity measures here is what the
+// player judges on each card.
 //
 // Each judgement writes a row in the KIRARI_PARITE_REPORT report (node_parity.h), with columns ordered like
 // the nodes': network, PSNR (dB), threshold (dB), maximum absolute difference, pixels, PSNR of the worst tile
@@ -12,10 +13,13 @@
 #pragma once
 
 #include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
+#include "app/play/engines/verdict_probes.h"
 #include "backend_fixture.h"
 #include "gpu/backend.h"
 #include "kernels/image.h"
@@ -57,9 +61,11 @@ std::unique_ptr<gpu::TensorBuffer> alloc(gpu::Backend& backend, int channels, in
 void put(gpu::Backend& backend, const gpu::Tensor& tensor, const kernels::RgbImage& image);
 kernels::RgbImage take(gpu::Backend& backend, const gpu::Tensor& tensor);
 
-// Image index of a short anime scene: verdict_image's background sliding, a ringed shape crossing it in the
-// opposite direction (two motions, occlusions, thin lines).
+// Image index of a short anime scene (app::play::verdict_scene_frame, the frames of the player's verdict).
 kernels::RgbImage scene_frame(int index, int width = kWidth, int height = kHeight);
+
+// The images of a verdict pass (app/play/engines/verdict_probes.h), which must have run.
+std::vector<kernels::RgbImage> images_of(std::expected<app::play::VerdictShots, Refusal> shots);
 
 // The CUDA output against the Vulkan reference: global PSNR (peak 1.0) at least kMinDb and worst tile at
 // least kTileMinDb; the report row is written in every case.

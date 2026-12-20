@@ -91,7 +91,7 @@ check_portable() {  # folder of the checked binaries, [other folders shipped alo
 }
 
 # The most recent glibc version the binaries of the given folders need ("2.39"), to state it in README.txt instead
-# of a hand-written number (C51-14): check_portable only looks at library names, not symbol versions.
+# of a hand-written number: check_portable only looks at library names, not symbol versions.
 glibc_needed() {  # folders…
   local top f
   for top in "$@"; do
@@ -152,7 +152,7 @@ printf 'version %s\ncommit %s\n' "$TAG" "$COMMIT" > "$STAGE/BUILD_INFO.txt"
 # The manifest section that updates this copy: the player replaces it itself (update_install.h). The AppImage,
 # built from this folder, is recognized by its launcher instead.
 printf 'linux-x64\n' > "$STAGE/kirari-package.txt"
-# The README states the glibc the binaries really need (measured) and the tag's status (C51-14).
+# The README states the glibc the binaries really need (measured) and the tag's status.
 GLIBC_NEEDED="$(glibc_needed "$STAGE" "$STAGE/lib")"
 [ -n "$GLIBC_NEEDED" ] || { echo "glibc version of the binaries unreadable (objdump -T)" >&2; exit 1; }
 PREVIEW=""

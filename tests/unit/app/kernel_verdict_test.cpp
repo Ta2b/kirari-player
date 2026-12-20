@@ -64,6 +64,107 @@ TEST_CASE("Verdict: a wrong tile passes the global PSNR, not the per-tile judgme
   CHECK(std::isinf(verdict_worst_tile_psnr(a, a)));
 }
 
+// The defects the audits proved visible and above 30 dB (rapports 08 and 63): each one has its criterion.
+TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding is not",
+          "[app][kernel_verdict]") {
+  constexpr int kW = 960;
+  constexpr int kH = 540;
+  const kernels::RgbImage a = verdict_image(kW, kH);
+  const auto refused = [&](const kernels::RgbImage& b) {
+    return !verdict_failure(measure_verdict(a, b)).empty();
+  };
+  const auto changed = [&](auto&& change) {
+    kernels::RgbImage b = a;
+    change(b);
+    return b;
+  };
+  // FP16 rounding, and a noise of RMS 0.005 (46 dB) without a sign: they pass every criterion.
+  const kernels::RgbImage f16 =
+      image_from_bytes(tensor_bytes(a, gpu::TensorType::F16), kW, kH, gpu::TensorType::F16);
+  CHECK(verdict_failure(measure_verdict(a, f16)).empty());
+  std::uint32_t seed = 12345U;
+  const kernels::RgbImage noisy = changed([&](kernels::RgbImage& b) {
+    for (kernels::PlaneF& plane : b.planes)
+      for (float& v : plane.data) {
+        seed = seed * 1664525U + 1013904223U;
+        v += (static_cast<float>(seed >> 8U) / 16777216.0F - 0.5F) * 0.0173F;
+      }
+  });
+  INFO(verdict_measure_text(measure_verdict(a, noisy)));
+  CHECK(verdict_failure(measure_verdict(a, noisy)).empty());
+  // A uniform shift of 8 levels: 30.5 dB, refused by the plane bias.
+  const kernels::RgbImage offset = changed([](kernels::RgbImage& b) {
+    for (kernels::PlaneF& plane : b.planes)
+      for (float& v : plane.data) v += 8.0F / 255.0F;
+  });
+  CHECK(verdict_psnr(a, offset) > kKernelVerdictMinDb);
+  CHECK(refused(offset));
+  // A blue cast of 13 levels.
+  const kernels::RgbImage cast = changed([](kernels::RgbImage& b) {
+    for (float& v : b.planes[2].data) v += 13.0F / 255.0F;
+  });
+  CHECK(verdict_psnr(a, cast) > kKernelVerdictMinDb);
+  CHECK(refused(cast));
+  // A 3 × 3 blur of the whole image.
+  const kernels::RgbImage blur = changed([&](kernels::RgbImage& b) {
+    for (std::size_t c = 0; c < 3; ++c)
+      for (int y = 1; y + 1 < kH; ++y)
+        for (int x = 1; x + 1 < kW; ++x) {
+          float sum = 0.0F;
+          for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx) sum += a.planes[c].at(x + dx, y + dy);
+          b.planes[c].at(x, y) = sum / 9.0F;
+        }
+  });
+  CHECK(refused(blur));
+  // A wrong full-width row of 0.4, and a wrong column every 128 pixels of 0.3.
+  const kernels::RgbImage row = changed([](kernels::RgbImage& b) {
+    for (kernels::PlaneF& plane : b.planes)
+      for (int x = 0; x < kW; ++x) plane.at(x, 300) += 0.4F;
+  });
+  CHECK(verdict_worst_tile_psnr(a, row) > kKernelVerdictTileMinDb);
+  CHECK(refused(row));
+  const kernels::RgbImage seams = changed([](kernels::RgbImage& b) {
+    for (kernels::PlaneF& plane : b.planes)
+      for (int y = 0; y < kH; ++y)
+        for (int x = 127; x < kW; x += 128) plane.at(x, y) += 0.3F;
+  });
+  CHECK(refused(seams));
+  // One 64 × 64 tile shifted by 0.05: 26 dB on its tile, above the tile threshold.
+  const kernels::RgbImage tile = changed([](kernels::RgbImage& b) {
+    for (kernels::PlaneF& plane : b.planes)
+      for (int y = 128; y < 192; ++y)
+        for (int x = 256; x < 320; ++x) plane.at(x, y) += 0.05F;
+  });
+  CHECK(verdict_worst_tile_psnr(a, tile) > kKernelVerdictTileMinDb);
+  CHECK(refused(tile));
+  // A NaN is a whole error; another size is refused.
+  const kernels::RgbImage nan = changed([](kernels::RgbImage& b) { b.planes[1].data[5] = std::nanf(""); });
+  CHECK(measure_verdict(a, nan).psnr_db < measure_verdict(a, f16).psnr_db);
+  CHECK(refused(verdict_image(32, 48)));
+}
+
+TEST_CASE("Verdict: the frame has saturated flats, pure black and white", "[app][kernel_verdict]") {
+  const kernels::RgbImage a = verdict_image(480, 270);
+  bool red = false;
+  bool white = false;
+  bool black = false;
+  for (int y = 0; y < a.height(); ++y)
+    for (int x = 0; x < a.width(); ++x) {
+      const float r = a.planes[0].at(x, y);
+      const float g = a.planes[1].at(x, y);
+      const float b = a.planes[2].at(x, y);
+      red = red || (r == 1.0F && g == 0.0F && b == 0.0F);
+      white = white || (r == 1.0F && g == 1.0F && b == 1.0F);
+      black = black || (r == 0.0F && g == 0.0F && b == 0.0F);
+    }
+  CHECK(red);
+  CHECK(white);
+  CHECK(black);
+  CHECK(verdict_scene_frame(2, 96, 64) == verdict_scene_frame(2, 96, 64));
+  CHECK(verdict_scene_frame(2, 96, 64) != verdict_scene_frame(3, 96, 64));
+}
+
 TEST_CASE("Verdict: the bytes of an F16 and F32 tensor make the round trip", "[app][kernel_verdict]") {
   const kernels::RgbImage a = verdict_image(20, 12);
   const auto f32 = tensor_bytes(a, gpu::TensorType::F32);
@@ -107,21 +208,27 @@ TEST_CASE("Verdict: a damaged line is no verdict, and the file keeps the latest 
 TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][kernel_verdict]") {
   const std::filesystem::path dir = fresh_dir("cache");
   const std::filesystem::path model = dir / "span.onnx";
-  const std::filesystem::path module = dir / "libkirari_backend_cuda.so";
   std::ofstream(model) << "modele";
-  std::ofstream(module) << "module";
-  const KernelVerdictKey key{
-      .card = "RTX\t4070", .driver = "580.1", .module = module, .model = model, .width = 1280, .height = 720};
+  const KernelVerdictKey key{.network = "span",
+                             .card = "RTX\t4070",
+                             .driver = "580.1",
+                             .module = "libkirari_backend_cuda.so:10:1",
+                             .model = model,
+                             .width = 1280,
+                             .height = 720};
   const std::filesystem::path file = dir / "kernel-verdicts.tsv";
   CHECK_FALSE(cached_verdict(file, key));
-  REQUIRE(keep_verdict(file, key, {.passed = false, .psnr_db = 12.5}));
+  REQUIRE(keep_verdict(file, key, {.state = VerdictState::Refused, .psnr_db = 12.5}));
   KernelVerdictKey variant = key;
   variant.variant = 1;
   KernelVerdictKey trials = key;
   trials.trials = 1U << 30U;
+  KernelVerdictKey network = key;
+  network.network = "rife-motion";
   CHECK(verdict_key_text(variant) != verdict_key_text(key));
   CHECK(verdict_key_text(trials) != verdict_key_text(key));
-  // A SPAN kernel trial replays the verdict; interpolation ones do not.
+  CHECK(verdict_key_text(network) != verdict_key_text(key));
+  // A SPAN kernel trial replays SPAN's verdict; interpolation ones and the Vulkan-only bits do not.
   KernelVerdictKey winograd = key;
   winograd.trials = gpu::kDisableSharp1Winograd;
   CHECK(verdict_key_text(winograd) != verdict_key_text(key));
@@ -129,38 +236,83 @@ TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][
   motion.trials = gpu::kTrialPoseField | gpu::kTrialPackedWarp | gpu::kTrialGmfssFeatureReuse |
                   gpu::kTrialGmfssDirectSplats;
   CHECK(verdict_key_text(motion) == verdict_key_text(key));
-  // Another driver, another card or another module replays the verdict.
-  KernelVerdictKey driver = key;
-  driver.driver = "580.2";
+  KernelVerdictKey vulkan = key;
+  vulkan.trials = gpu::kStrictPrecision | gpu::kTrialVkNoMatrix | gpu::kReferenceKernels;
+  CHECK(verdict_key_text(vulkan) == verdict_key_text(key));
+  // RIFE's verdict is the other way round: its warp trials count, SPAN's Winograd does not.
+  KernelVerdictKey rife = network;
+  rife.trials = gpu::kTrialPackedWarp;
+  CHECK(verdict_key_text(rife) != verdict_key_text(network));
+  rife.trials = gpu::kDisableSharp1Winograd;
+  CHECK(verdict_key_text(rife) == verdict_key_text(network));
+  // Another card or another module replays the verdict.
   KernelVerdictKey card = key;
   card.card = "RTX 5070";
   KernelVerdictKey library = key;
-  library.module = dir / "other_module.so";
-  std::ofstream(library.module) << "module";
-  for (const KernelVerdictKey* changed : {&driver, &card, &library}) {
+  library.module = "libkirari_backend_cuda.so:11:2";
+  for (const KernelVerdictKey* changed : {&card, &library}) {
     CHECK(verdict_key_text(*changed) != verdict_key_text(key));
     CHECK_FALSE(cached_verdict(file, *changed));
   }
   KernelVerdictKey other = key;
   other.width = 1920;
-  REQUIRE(keep_verdict(file, other, {.passed = true, .psnr_db = INFINITY}));
+  REQUIRE(keep_verdict(file, other, {.state = VerdictState::Passed, .psnr_db = INFINITY}));
   auto kept = cached_verdict(file, key);
   REQUIRE(kept);
-  CHECK_FALSE(kept->passed);
+  CHECK_FALSE(kept->passed());
   CHECK(kept->psnr_db == 12.5);
-  REQUIRE(keep_verdict(file, key, {.passed = true, .psnr_db = 48.0}));
+  CHECK(kept->kept > 0);
+  REQUIRE(keep_verdict(file, key, {.state = VerdictState::Passed, .psnr_db = 48.0}));
   kept = cached_verdict(file, key);
   REQUIRE(kept);
-  CHECK(kept->passed);
+  CHECK(kept->passed());
   REQUIRE(cached_verdict(file, other));
   CHECK(cached_verdict(file, other)->psnr_db == 999.0);
-  // The module updated in place (same name, another size) replays the verdict, like the model.
-  std::ofstream(module, std::ios::app) << " 1.1";
-  CHECK_FALSE(cached_verdict(file, key));
-  REQUIRE(keep_verdict(file, key, {.passed = true, .psnr_db = 48.0}));
-  REQUIRE(cached_verdict(file, key));
   std::ofstream(model, std::ios::app) << " replaced";
   CHECK_FALSE(cached_verdict(file, key));
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Verdict: a new driver or module drops the old lines of the card", "[app][kernel_verdict]") {
+  const std::filesystem::path dir = fresh_dir("purge");
+  const std::filesystem::path model = dir / "span.onnx";
+  std::ofstream(model) << "modele";
+  const std::filesystem::path file = dir / "kernel-verdicts.tsv";
+  const KernelVerdictKey old_driver{.network = "span",
+                                    .card = "RTX 4070 Ti",
+                                    .driver = "580.1",
+                                    .module = "m:1:1",
+                                    .model = model,
+                                    .width = 64};
+  KernelVerdictKey other_card = old_driver;
+  other_card.card = "RTX 3060";
+  REQUIRE(keep_verdict(file, old_driver, {.state = VerdictState::Passed, .psnr_db = 45.0}));
+  REQUIRE(keep_verdict(file, other_card, {.state = VerdictState::Passed, .psnr_db = 45.0}));
+  KernelVerdictKey new_driver = old_driver;
+  new_driver.driver = "590.2";
+  REQUIRE(keep_verdict(file, new_driver, {.state = VerdictState::Passed, .psnr_db = 46.0}));
+  CHECK_FALSE(cached_verdict(file, old_driver));
+  CHECK(cached_verdict(file, other_card));
+  CHECK(cached_verdict(file, new_driver));
+  // A line from before the network entered the key matches nothing, and an unknown state is not read.
+  std::ofstream(file, std::ios::app) << "RTX 4070 Ti|590.2|m:1:1|x|64x0|v-1|t00000000\tok\t48.00\n"
+                                     << verdict_key_text(other_card) << "x\tmaybe\t1.0\n";
+  CHECK(cached_verdict(file, new_driver));
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Verdict: a missing reference is kept for a week, then tried again", "[app][kernel_verdict]") {
+  const std::filesystem::path dir = fresh_dir("noref");
+  const std::filesystem::path model = dir / "tfix.onnx";
+  std::ofstream(model) << "modele";
+  const std::filesystem::path file = dir / "kernel-verdicts.tsv";
+  const KernelVerdictKey key{.network = "temporalfix-half", .card = "RTX 4060", .model = model};
+  const std::time_t now = 1'800'000'000;
+  REQUIRE(keep_verdict(file, key, {.state = VerdictState::NoReference, .kept = now}));
+  const auto soon = cached_verdict(file, key, now + 3600);
+  REQUIRE(soon);
+  CHECK(soon->state == VerdictState::NoReference);
+  CHECK_FALSE(cached_verdict(file, key, now + (kVerdictNoReferenceDays + 1) * 24 * 3600));
   std::filesystem::remove_all(dir);
 }
 

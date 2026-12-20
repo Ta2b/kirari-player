@@ -196,6 +196,21 @@ class Thresholds(unittest.TestCase):
             self.assertEqual(len(report.check_gates(path, self.report(codes=6.0))), 1)
             self.assertEqual(len(report.check_gates(path, self.report(truth=39.5))), 1)
 
+    def test_a_worse_measure_does_not_loosen_without_asking(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "thresholds.json")
+            report.write_gates(path, self.report())
+            looser = report.write_gates(path, self.report(codes=40.0))
+            self.assertEqual(len(looser), 1)
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["networks"]["r.onnx"]["fidelity_gap_worst_max"], 5.5)
+            report.write_gates(path, self.report(codes=40.0), loosen=True)
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["networks"]["r.onnx"]["fidelity_gap_worst_max"], 50.5)
+            report.write_gates(path, self.report(psnr=70.0))  # a better measure tightens
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["networks"]["r.onnx"]["fidelity_psnr_worst_min"], 69.0)
+
     def test_other_configuration_fails_unless_asked(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "thresholds.json")

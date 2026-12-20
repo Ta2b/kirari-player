@@ -1,9 +1,11 @@
 // Minimal reading of a known JSON (json_scan.h).
 #include "app/play/system/json_scan.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <system_error>
+#include <vector>
 
 #include "core/charconv.h"
 #include "core/utf8.h"
@@ -153,21 +155,29 @@ std::optional<std::string> json_text(std::string_view text, std::string_view key
 }
 
 std::string_view json_enclosing_object(std::string_view json, std::size_t at) {
-  int depth = 0;
-  std::size_t open = std::string_view::npos;
-  for (std::size_t i = at; i-- > 0;) {
-    if (json[i] == '}') ++depth;
-    if (json[i] == '{') {
-      if (depth == 0) {
-        open = i;
-        break;
-      }
-      --depth;
+  // Read forward up to at, strings skipped: counting braces backward took a brace inside an earlier string
+  // ("A } B" in an AniList title) for the end of an object, and gave the parent object.
+  std::vector<std::size_t> opens;
+  bool in_string = false;
+  for (std::size_t i = 0; i < std::min(at, json.size()); ++i) {
+    const char c = json[i];
+    if (in_string) {
+      if (c == '\\')
+        ++i;
+      else if (c == '"')
+        in_string = false;
+    } else if (c == '"') {
+      in_string = true;
+    } else if (c == '{') {
+      opens.push_back(i);
+    } else if (c == '}' && !opens.empty()) {
+      opens.pop_back();
     }
   }
-  if (open == std::string_view::npos) return {};
-  depth = 0;
-  bool in_string = false;
+  if (opens.empty()) return {};
+  const std::size_t open = opens.back();
+  int depth = 0;
+  in_string = false;
   for (std::size_t i = open; i < json.size(); ++i) {
     const char c = json[i];
     if (in_string) {

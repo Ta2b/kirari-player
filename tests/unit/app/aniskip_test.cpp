@@ -118,6 +118,11 @@ TEST_CASE("JSON: key followed by blanks, escaped string, enclosing object", "[ap
   CHECK_FALSE(json_string(R"({"t":3})", "t"));
   const std::string_view json = R"({"x":[{"k":"}","v":1},{"v":2}]})";
   CHECK(json_enclosing_object(json, json.find("\"v\":2")) == R"({"v":2})");
+  // A brace inside an earlier string of the same object is not the end of an object.
+  CHECK(json_enclosing_object(json, json.find("\"v\":1")) == R"({"k":"}","v":1})");
+  const std::string_view title = R"({"m":[{"title":"A } B","idMal":7},{"idMal":8}]})";
+  CHECK(json_enclosing_object(title, title.find("\"idMal\":7")) == R"({"title":"A } B","idMal":7})");
+  CHECK(json_enclosing_object(json, 0).empty());
   CHECK(json_quoted("a\nb") == R"("a\u000ab")");
 }
 

@@ -1,6 +1,6 @@
 # Fuzzing of inputs coming from outside: settings.toml and play.toml, the screen's EDID, the resume memory,
 # OSD text escaped into ASS, ASS scripts rendered by libass, user.toml's [keys], the .span8 package, a
-# Matroska file's chapters. Each target (fuzz_<target>.cpp, fuzz_targets.h) reads arbitrary bytes and also
+# Matroska file's chapters, the answers of the online services. Each target (fuzz_<target>.cpp, fuzz_targets.h) reads arbitrary bytes and also
 # checks its properties (fuzz_check.h: identical read-back, ranges, nothing leaves an ASS line).
 #
 # By default, a replay driver (replay_main.cpp) feeds them their corpus (corpus/<target>/) and deterministic
@@ -16,7 +16,7 @@ set(kirari_fuzz_targets settings play_settings edid resume osd_script ass_render
 # The file and stream readers: one source for all of them, fuzz_parsers.cpp (keys and span_package:
 # fuzz_formats.cpp; the network answers and local channels: fuzz_online.cpp).
 set(kirari_fuzz_parser_targets onnx srt cube manifest options update_state prepare_onnx keys
-    span_package web_answers local_channels)
+    span_package online_answers web_answers local_channels)
 set(kirari_fuzz_sources)
 foreach(name IN LISTS kirari_fuzz_targets)
   list(APPEND kirari_fuzz_sources fuzz_${name}.cpp)

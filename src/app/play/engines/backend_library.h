@@ -35,6 +35,9 @@ class BackendLibrary {
   // The file has changed since opening (engine reinstalled or updated): it must be reopened, once this one is
   // released, to load the new one.
   bool replaced_on_disk() const;
+  // The file's size and date when it was opened: what was loaded, whatever the disk holds since.
+  std::uintmax_t opened_size() const { return size_; }
+  std::filesystem::file_time_type opened_time() const { return stamp_; }
 
   struct Destroy {
     gpu::BackendDestroyFn destroy = nullptr;

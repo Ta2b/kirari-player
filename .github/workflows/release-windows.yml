@@ -198,7 +198,7 @@ jobs:
           if ($env:KIRARI_TAG -and $env:KIRARI_TAG.StartsWith("v$version-")) { $version = $env:KIRARI_TAG.Substring(1) }
           $out = "$env:RUNNER_TEMP/package"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSource=$out\kirari" "/DAppVer=$version" "/DOutput=$out" tools/release/windows/kirari.iss
-          if ($LASTEXITCODE -ne 0) { throw "installeur" }
+          if ($LASTEXITCODE -ne 0) { throw "installer" }
           pwsh tools/release/windows/sign.ps1 "$out/kirari-windows-x64-setup.exe"
           if ($LASTEXITCODE -ne 0) { throw "installer signature" }
           $setup = Get-Item "$out/kirari-windows-x64-setup.exe"
