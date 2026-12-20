@@ -20,8 +20,9 @@ Checks: >
   readability-redundant-*,
 WarningsAsErrors: '*'
 HeaderFilterRegex: 'src/.*'
-# Complexity: no new function beyond these bounds; the functions that already exceed them carry a
-# NOLINTNEXTLINE, to be removed when they are split, never to be added.
+# Complexity: a loose net (cognitive 60, 200 lines); the bound CI applies is lizard's, CCN 25 and 120 lines, with
+# its ratchet list (tools/ci/check-complexity.py, complexity-baseline.txt). A function beyond these looser bounds
+# carries a NOLINTNEXTLINE, to be removed when it is split, never to be added.
 # An ignored std::expected is an error: bugprone-unused-return-value checks it on the result type, safer than
 # a [[nodiscard]] to put on 765 functions; MSVC marks std::expected [[nodiscard]] by itself. std::ignore = …
 # says that a result is left on purpose.

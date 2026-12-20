@@ -1,8 +1,9 @@
 // The native FP16 SPAN's kernels (nets/span/net.h): 1 MiB of 0xA5 canary after the work zone and after the
 // output stays intact and the output is finite, to_pixel writes the ring to the bit of write_rgba16 and
 // follows DepthToSpace. Synthetic package (tests/support/span_fp8_synthetic.h). Then the parity of the whole
-// network against the FP16 reference on fixed random weights. Without a GPU on which the player enables this
-// SPAN (sm 7.5, 8.6, 8.7, 8.9 and 12.0): SKIP.
+// network against the FP16 reference on fixed random weights, at a small size and at 1080p, where the player
+// takes paths of its own (vertical Winograd, C48, gated epilogues). Without a GPU on which the player enables
+// this SPAN (sm 7.5, 8.6, 8.7, 8.9 and 12.0): SKIP.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -23,7 +24,9 @@
 #include "gpu/nvidia/io/slice_kernels.h"
 #include "gpu/nvidia/nets/span/net.h"
 #include "gpu/nvidia/nets/span/ref.h"
+#include "gpu/nvidia/nets/span/view.h"
 #include "gpu/span_fp8/package.h"
+#include "span_random.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -337,6 +340,87 @@ TEST_CASE("Parity: the native FP16 SPAN follows the FP16 reference", "[cuda][spa
                                (winograd == SpanWinograd::On ? ".winograd" : "");
       test::check_node(node, read(out), want,
                        sums == SpanNativeSums::F32 ? 1e-6 : 4e-5);  // measured 6.9e-8 and 3.6e-6
+    }
+  }
+}
+
+// The paths the player loads for a 1080p source (SpanFp8Engine::try_vertical_net, try_direct_relu): vertical
+// Winograd unrolled (b8f64, and b5f48 Performance), its second convolution direct (Sharp1), the C48 ReLU
+// stores, and the direct path, at 1920 × 1080, where the gated epilogues, the L1 halos and the compact second
+// convolution are only taken (fw 960, fh 540; Ada for the gates, 60 SMs for the compact one). Each against
+// the FP16 reference by check_node; the ReLU stores must also give the bits of the unrolled path (the
+// engine keeps them only then).
+TEST_CASE("Parity: the native FP16 SPAN's 1080p paths follow the FP16 reference",
+          "[cuda][span_native][parity]") {
+  if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
+  constexpr int kHeight = 1080, kWidth = 1920;
+  REQUIRE(span_fp8::size_refusal(kHeight, kWidth).empty());
+  const int real = GENERATE(48, 64);
+  INFO(real << " channels, " << kWidth << "x" << kHeight);
+  Random random;
+  const span_fp8::Package package = random_package(random, real, real == 48 ? 5 : 8);
+  const std::size_t in_count = std::size_t{3} * kHeight * kWidth;
+  std::vector<__half> image(in_count);
+  for (__half& value : image) value = __float2half(random.next() + 0.5F);
+  DeviceBytes in(in_count * sizeof(__half));
+  REQUIRE(cudaMemcpy(in.data, image.data(), in_count * sizeof(__half), cudaMemcpyHostToDevice) ==
+          cudaSuccess);
+  const auto read = [&](const DeviceBytes& from) {
+    std::vector<__half> half(in_count * 4);
+    REQUIRE(cudaMemcpy(half.data(), from.data, half.size() * sizeof(__half), cudaMemcpyDeviceToHost) ==
+            cudaSuccess);
+    return half;
+  };
+  const auto values = [](const std::vector<__half>& half) {
+    std::vector<double> out(half.size());
+    for (std::size_t i = 0; i < half.size(); ++i) out[i] = static_cast<double>(__half2float(half[i]));
+    return out;
+  };
+  SpanFp8Status status = SpanFp8Status::Ok;
+  std::string error;
+  DeviceBytes out_ref(in_count * 4 * sizeof(__half));
+  const std::unique_ptr<SpanFp8Reference> reference =
+      SpanFp8Reference::create(span_fp8_view(package), kHeight, kWidth, status, error);
+  INFO(error);
+  REQUIRE(reference != nullptr);
+  REQUIRE(reference->run(nullptr, in.data, out_ref.data, error));
+  REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+  const std::vector<double> want = values(read(out_ref));
+
+  struct Path {
+    SpanWinograd winograd;
+    SpanNativeSums sums;
+    const char* name;
+  };
+  std::vector<Path> paths{{SpanWinograd::Off, SpanNativeSums::F16, "direct.f16"},
+                          {SpanWinograd::Off, SpanNativeSums::F32, "direct.f32"},
+                          {SpanWinograd::VerticalUnrolled, SpanNativeSums::F16, "vertical_unrolled"}};
+  if (real == 48) {
+    paths.push_back({SpanWinograd::VerticalSecondDirect, SpanNativeSums::F16, "vertical_second_direct"});
+    paths.push_back({SpanWinograd::VerticalDirectRelu, SpanNativeSums::F16, "vertical_direct_relu"});
+  }
+  std::vector<__half> unrolled;
+  for (const Path& path : paths) {
+    SpanFp8Weights weights = span_fp8_view(package);
+    weights.winograd = path.winograd;
+    weights.sums = path.sums;
+    const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(weights, kHeight, kWidth, status, error);
+    INFO(path.name << ": " << error);
+    REQUIRE(net != nullptr);
+    DeviceBytes workspace(static_cast<std::size_t>(net->workspace_bytes()));
+    net->bind(workspace.data);
+    DeviceBytes out(in_count * 4 * sizeof(__half));
+    REQUIRE(net->launch(nullptr, in.data, out.data, error));
+    REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+    const std::vector<__half> got = read(out);
+    // f16 sums: the tolerance of the small-size parity (4e-5, measured 3.6e-6 there); to be measured here
+    // (parite.tsv) and tightened.
+    test::check_node(std::string("span.native.1080p.c") + std::to_string(real) + "." + path.name, values(got),
+                     want, path.sums == SpanNativeSums::F32 ? 1e-6 : 4e-5);
+    if (path.winograd == SpanWinograd::VerticalUnrolled) unrolled = got;
+    if (path.winograd == SpanWinograd::VerticalDirectRelu) {
+      REQUIRE(unrolled.size() == got.size());
+      CHECK(std::memcmp(got.data(), unrolled.data(), got.size() * sizeof(__half)) == 0);
     }
   }
 }

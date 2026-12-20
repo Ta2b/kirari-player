@@ -156,9 +156,15 @@ struct FlowView {
   int c;
 };
 template <bool Compact>
-__device__ __forceinline__ FlowView level2_flow(const TfixShape& s, long long plane, int k, int level = 2) {
+__device__ __forceinline__ FlowView level2_flow(const TfixShape& s, long long plane, int k) {
   if constexpr (Compact) return {view(s, s.x[2], 2, plane, k), 0};
-  return {view(s, s.x[level], s.xld[level], plane, k), 24};
+  return {view(s, s.x[2], s.xld[2], plane, k), 24};
+}
+// The input flow of block 2 (channels 24 and 25 of X1), the same way under TfixShape::flow1_compact: the
+// fused level-1 glue alone then writes it, the level-2 glue reads it. plane: level 1's.
+__device__ __forceinline__ FlowView level1_flow(const TfixShape& s, long long plane, int k) {
+  if (s.flow1_compact) return {view(s, s.x[1], 2, plane, k), 0};
+  return {view(s, s.x[1], s.xld[1], plane, k), 24};
 }
 
 // The Resize of a channel of v (h × w, width width) at the target point whose axes are given.

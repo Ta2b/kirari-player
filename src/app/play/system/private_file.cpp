@@ -4,6 +4,7 @@
 #include <format>
 #include <fstream>
 #include <random>
+#include <string>
 #include <system_error>
 
 #if !defined(_WIN32)
@@ -58,6 +59,57 @@ std::expected<void, Refusal> write_private_file(const fs::path& path, std::strin
   if (core::rename_retrying(scratch, path)) return failed("cannot rename");
   core::sync_directory(path.parent_path());
   return {};
+}
+
+std::expected<void, Refusal> write_private_scratch(const fs::path& path, std::string_view text) {
+  const auto failed = [&](std::string_view what) {
+    std::error_code ignored;
+    fs::remove(path, ignored);
+    return refuse(RefusalCode::FileUnwritable, std::format("{}: {}", core::to_utf8(path.filename()), what));
+  };
+  std::error_code error;
+  fs::create_directories(path.parent_path(), error);
+#if defined(_WIN32)
+  // noreplace: never over an existing file, like O_EXCL.
+  std::ofstream out(path, std::ios::binary | std::ios::noreplace);
+  if (!out)
+    return refuse(RefusalCode::FileUnwritable,
+                  std::format("{}: cannot create", core::to_utf8(path.filename())));
+  out.write(text.data(), static_cast<std::streamsize>(text.size()));
+  out.close();
+  if (!out) return failed("cannot write");
+#else
+  const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
+  // Not failed(): the file there is someone else's, it is not removed.
+  if (fd < 0)
+    return refuse(RefusalCode::FileUnwritable,
+                  std::format("{}: cannot create", core::to_utf8(path.filename())));
+  std::string_view left = text;
+  while (!left.empty()) {
+    const ssize_t wrote = ::write(fd, left.data(), left.size());
+    if (wrote <= 0) {
+      ::close(fd);
+      return failed("cannot write");
+    }
+    left.remove_prefix(static_cast<std::size_t>(wrote));
+  }
+  if (::close(fd) != 0) return failed("cannot write");
+#endif
+  return {};
+}
+
+void forget_stale_scratch(const fs::path& dir, std::string_view prefix, std::string_view suffix,
+                          std::chrono::minutes age) {
+  std::error_code error;
+  const auto now = fs::file_time_type::clock::now();
+  for (fs::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
+    const std::string name = core::to_utf8(it->path().filename());
+    std::error_code entry_error;
+    if (!name.starts_with(prefix) || !name.ends_with(suffix) || !it->is_regular_file(entry_error)) continue;
+    const auto written = it->last_write_time(entry_error);
+    if (entry_error || now - written < age) continue;
+    fs::remove(it->path(), entry_error);
+  }
 }
 
 }  // namespace kirari::app::play

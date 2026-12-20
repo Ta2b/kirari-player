@@ -5,6 +5,7 @@
 
 #include "app/play/system/json_scan.h"
 #include "app/play/system/web_query.h"
+#include "media/tag_text.h"
 
 namespace kirari::app::play {
 
@@ -32,9 +33,12 @@ std::string anilist_request(std::string_view search) {
 }
 
 std::optional<AniListSeries> anilist_series(std::string_view answer) {
-  auto title = json_text(answer, "userPreferred");
-  if (!title || title->empty()) return std::nullopt;
-  AniListSeries series{.title = std::move(*title),
+  // Shown on the card, kept in series.tsv and sent to Discord: cleaned like a file's tags (no control
+  // character, no bidirectional mark, bounded length).
+  const auto raw = json_text(answer, "userPreferred");
+  std::string title = raw ? media::clean_tag_text(*raw) : std::string();
+  if (title.find_first_not_of(' ') == std::string::npos) return std::nullopt;
+  AniListSeries series{.title = std::move(title),
                        .id = whole(answer, "id"),
                        .year = whole(answer, "seasonYear"),
                        .episodes = whole(answer, "episodes")};

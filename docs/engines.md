@@ -32,13 +32,23 @@ model without native kernels is refused at load time.
 
 ### Kernel verdict
 
-When a video opens, the SPAN loaded under CUDA processes one full frame at the working size (flat areas, thin
-lines, gradient, noise); its output is compared with the same model under Vulkan in reference mode
-(`gpu::kReferenceKernels`: the direct kernel of each layer, float sums). Below 30 dB PSNR the kernel is judged
-wrong: the whole chain moves to Vulkan, with a notice on screen and in the log. The verdict is cached per card,
-driver, module, model and size (`kernel-verdicts.tsv`). It is turned off by `--no-kernel-check` or the Advanced
+When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, DistilDRBA, GMFSS) is judged
+against the same model under Vulkan in reference mode (`gpu::kReferenceKernels`: the direct kernel of each layer,
+float sums). The inputs are synthetic frames at the working size (flat areas, thin lines, gradient, grain,
+saturated flats, a moving disc); the CUDA side goes through the playback paths: for SPAN the ring epilogue
+(`enqueue_ring`, with and without an output) and the moving tiles, for interpolation two instants and two
+consecutive pairs (`rife_time`, `rife_pair`, `warp_blend`). Each image must pass every criterion: PSNR, worst
+64×64 tile, worst row or column, mean shift of a plane and of a tile (level shift, colour cast) and detail ratio
+(blur or added noise). The thresholds in `kernel_verdict.h` are deduced, to measure on the card. A refusal moves
+the whole chain to Vulkan, with a notice on screen and in the log; a network the native side could not run is
+refused without being kept. A CUDA crash on a screen that still answers is kept as a refusal and the player
+restarts under Vulkan, not as a lost card. Verdicts are cached per card, driver, module, network, model, size and
+trials (`kernel-verdicts.tsv`); a missing Vulkan reference is retried after a week. Opening cost: the SPAN verdict
+was measured at 1.1 s (0.7 s for the reference); the other networks are not measured yet and are paid once per
+key. A kept refusal applies even with the check turned off, which is done by `--no-kernel-check` or the Advanced
 checkbox "Check the kernels" (on by default), which also turns off the Vulkan checks below. Code:
-`src/app/play/engines/kernel_verdict.h` and `src/app/play/live/chain_verdict.h`.
+`src/app/play/engines/kernel_verdict.h`, `verdict_probes.h`, `verdict_judge.h` and
+`src/app/play/live/chain_verdict.h`.
 
 ### Paths reserved for the reference card
 
@@ -181,26 +191,58 @@ input moves to a stride of 24 (the head recomputes time and zeros); otherwise th
 
 ## Trials
 
-Every trial has one line in the registry `src/app/play/player/trial_options.h`, off by default unless said
-otherwise, with its decision date; `tools/ci/check-trial-options.py` fails once the date has passed.
+Every trial has one line in the registry `src/app/play/player/trial_options.h` with its decision date;
+`tools/ci/check-trial-options.py` fails once the date has passed, or when the line's document does not name it. An
+**Essai** is off unless set; a **Secours** keeps the fast path on by default and `=0` gives the former path back,
+to compare or fall back.
 
-- **SPAN** (`KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`, `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu
-  fallback `experimental.sharp1_winograd`), **RIFE** (`KIRARI_AB_RIFE_RESIDENT`): decided with their migration.
-  `KIRARI_AB_SPAN_L1_INPUT` and the vertical `gate_cat` are on by default on the measurement card:
-  `KIRARI_AB_SPAN_L1_INPUT=0` and `KIRARI_AB_SPAN_GATE_CAT=0` turn them off (the earlier path), while
+- **SPAN** (Secours, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
+  `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu fallback `experimental.sharp1_winograd`), **RIFE** (Secours:
+  `KIRARI_AB_RIFE_RESIDENT`): decided with their migration. `KIRARI_AB_SPAN_L1_INPUT` and the vertical
+  `gate_cat` are on by default on the measurement card only: `=0` turns them off (the earlier path), while
   `KIRARI_AB_SPAN_GATE_CAT=1` turns on the direct `gate_cat`, off by default.
-- **CUDA reductions**: `KIRARI_AB_WARP_PAN_ONCE=1` computes `pan_global` once per pair instead of once per warp
-  (same estimate); `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and `frame_stats` in two fixed-order passes
-  (`io/ordered_sum.cuh`), for bit-reproducible playback.
-- **GMFSS and GMFlow** (`KIRARI_AB_GMFLOW_*`, `KIRARI_AB_GMFSS_*`, the fallback `--no-gmfss-feature-reuse`): native
-  kernel shapes and layouts, each to be kept or deleted on an ABBA measurement on the reference card.
+- **CUDA reductions** (Essai): `KIRARI_AB_WARP_PAN_ONCE=1` computes `pan_global` once per pair instead of once per
+  warp (same estimate); `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and `frame_stats` in two fixed-order
+  passes (`io/ordered_sum.cuh`), for bit-reproducible playback.
+- **GMFlow** (Secours, Ada at the 1080p working size, bit-identical outputs; RTX 4070 Ti, November 2026):
+  - `KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER`: window index tables of the strict attention at 72 × 120, same sums;
+    no time recorded;
+  - `KIRARI_AB_GMFLOW_ATTN_PADDING`: the attention skips the padding it does not need; no time recorded;
+  - `KIRARI_AB_GMFLOW_GLOBAL_PREFETCH`: next keys loaded during the softmax at 36 × 60, global matching 0.0837 →
+    0.0737 ms;
+  - `KIRARI_AB_GMFLOW_MLP_PAIRS`: two hidden slices per MLP pass, quarter MLP 0.401 → 0.378 ms, GMFlow 7.65–7.69 →
+    7.47–7.50 ms per pair;
+  - `KIRARI_AB_GMFLOW_MLP_COMPACT96`: 96 tokens per block in the five fast MLPs, 251.9 → 230.5 µs per kernel,
+    GMFlow 6.644 → 6.362 ms in playback;
+  - `KIRARI_AB_GMFLOW_MLP_STRICT64`: the sixth MLP with its fragments in registers, 386.5 → 370.3 µs.
+- **GMFSS** (RTX 4070 Ti, fusion at 960 × 576):
+  - `KIRARI_AB_GMFSS_FEATURE_WIDTH` (Secours): FeatureNet tiles of 32 then 64 channels, 10.163 → 6.246 ms
+    isolated, same FP16 codes;
+  - `KIRARI_AB_GMFSS_GRID_TAIL` (Secours): GridNet's output processed by bands in a ring; no time recorded;
+  - `KIRARI_AB_GMFSS_PACKED_SPLATS=1|2` (Essai): splats grouped by eight channels, splats and fusion 25.42 →
+    24.12 ms in playback, displayed rate unchanged;
+  - `KIRARI_AB_GMFSS_SPLAT_CROP=1` (Essai): the splat window, splats and fusion 25.60 → 26.67 ms: slower in
+    playback;
+  - `--no-gmfss-feature-reuse` (Secours, bit `kTrialGmfssFeatureReuse`): recomputes FeatureNet on both sides;
+    reusing it, the second consecutive pair at 19.47 ms median against 21.95 ms, same FP16 codes.
+
+  Each one is kept or deleted on an ABBA (`tools/bench/trt_abba.py`, GMFSS alone, 1080p) on the reference card;
+  "no time recorded" means that ABBA is the measurement.
 - **Vulkan**:
-  - `--vk-coopmat-m8`: the `coopmat_m8` variant (8 × 16 × 16 tiles of Intel Xe2 XMX under ANV, `net/conv_m8.h`),
-    no longer proposed by default since it never ran on a B580 or a Lunar Lake;
-  - `--vk-weights-columns`: on RDNA 3 and 4, coopmat and `cN_wino` weights stored by columns in each 16 × 16
-    tile (`matrix_weights_columns`), bit-identical, to be judged on a Radeon 860M;
-  - `KIRARI_AB_VK_F16P_FLUSH=16|32|64`: the packed fp16 direct kernel flushes its sums to float every N
-    channels instead of 8, to be judged on an RX 6500 XT.
+  - `--vk-int8-dot4` (bit `kTrialVkInt8Dot4`): SPAN Performance (INT8) in dot4 on a card without cooperative
+    matrices;
+  - `--vk-coopmat-m8` (bit `kTrialVkCoopmatM8`): the `coopmat_m8` variant (8 × 16 × 16 tiles of Intel Xe2 XMX
+    under ANV, `net/conv_m8.h`), no longer proposed by default since it never ran on a B580 or a Lunar Lake;
+  - `--vk-weights-columns` (bit `kTrialVkWeightsColumns`): on RDNA 3 and 4, coopmat and `cN_wino` weights stored
+    by columns in each 16 × 16 tile (`matrix_weights_columns`), bit-identical, to be judged on a Radeon 860M;
+  - `KIRARI_AB_VK_F16P_FLUSH=16|32|64` (Essai): the packed fp16 direct kernel flushes its sums to float every N
+    channels instead of 8, to be judged on an RX 6500 XT;
+  - `KIRARI_AB_VK_F16_DOT2` (Secours): see "Paired float16 products";
+  - the tools `--vk-no-matrix` (bit `kTrialVkNoMatrix`) and `--vk-autotune` (bit `kTrialVkAutotune`): see
+    "Diagnostics".
+- **Auto**: `kLightSpanInAuto` (compile-time gate, off) puts ArtCNN in the Economy and Light tiers once the
+  small-card bench (`tools/bench/light_bench.sh`) shows a better image than Economy without upscaling, at the
+  same cost.
 
 `--span-tiles-check` is a diagnostic tool. Band sweeps (wave tails) are done on the bench:
 `kirari_span_fp8_run --fp16 --winograd-unrolled --bench 200 --band N`.

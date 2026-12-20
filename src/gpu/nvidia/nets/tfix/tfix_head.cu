@@ -49,9 +49,9 @@ constexpr int kM1W = kTW + 4;
 constexpr int kM1H = kTH + 4;
 constexpr int kM2W = kTW + 2;
 constexpr int kM2H = kTH + 2;
-constexpr int kNt = kC / 8;                   // n8 tiles of a layer
-constexpr int kFragWords = 9 * 2 * kNt * 32;  // packed uint2 of a layer
-constexpr int kCompactLd = 24;                // the input without the time or the padding
+constexpr int kNt = kC / 8;                              // n8 tiles of a layer
+constexpr int kFragWords = 9 * 2 * kNt * 32;             // packed uint2 of a layer
+constexpr int kCompactLd = kernels::kTfixHeadCompactLd;  // the input without the time or the padding
 // The time of each support (kernels::kTfixTime), channel 24 of the input that conf_kernel used to write. In
 // constant memory: a parameter array read at a variable index went through the stack.
 __constant__ float kTimes[kernels::kTfixSupports] = {-1.0F,           -0.66650390625F, -0.333251953125F,
