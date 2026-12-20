@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/pumped_task.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/thread.h"
@@ -33,18 +34,31 @@ CalibrationRun::CalibrationRun(BenchPlan plan, int display_height, Tier tier)
 }
 
 CalibrationRun::~CalibrationRun() {
-  cancel();
+  let_go();
+}
+
+void CalibrationRun::let_go() {
+  if (!worker_) return;
+  worker_->request_stop();
+  // Not joined here, on the interface thread, in the middle of a frame: the stop kills the trial player and
+  // waits for its death, which can take seconds. The thread owns copies only (shared_, the plan, the base);
+  // the exit joins it (settle_abandoned_threads).
+  abandon_thread(std::move(*worker_), [shared = shared_] {
+    const std::scoped_lock lock(shared->mutex);
+    return shared->result.has_value();
+  });
+  worker_.reset();
 }
 
 void CalibrationRun::start(const PlaySettings& base, const CalibrationWish& wish) {
-  cancel();
-  if (worker_ && worker_->joinable()) worker_->join();
-  worker_.reset();
+  let_go();
   wish_ = wish;
   steady_ = base.temporal_fix != TemporalFix::Off;
+  base_ = base;
   shared_ = std::make_shared<Shared>();
   plan_.shown = &shared_->progress;
   shared_->started_us = host_now_us();
+  awake_.emplace();
   auto worker =
       start_thread("calibration", ThreadReport([shared = shared_](const Refusal& refusal) {
                      const std::scoped_lock lock(shared->mutex);
@@ -97,6 +111,7 @@ void CalibrationRun::wait() {
 
 CalibrationProgress CalibrationRun::progress() const {
   const std::scoped_lock lock(shared_->mutex);
+  settle_awake();
   const std::int64_t end = shared_->result ? shared_->finished_us : host_now_us();
   const double elapsed = static_cast<double>(end - shared_->started_us) / 1e6;
   const bool running = worker_.has_value() && !shared_->result;
@@ -124,13 +139,24 @@ MachineCalibration CalibrationRun::attempt(const GpuFacts& gpu) const {
       .display_hz = plan_.display_hz};
 }
 
+bool CalibrationRun::measured_as(const PlaySettings& base) const {
+  return base_.grade == base.grade && base_.natural_lines == base.natural_lines &&
+         base_.temporal_fix == base.temporal_fix && base_.temporal_fix_full == base.temporal_fix_full;
+}
+
+void CalibrationRun::settle_awake() const {
+  if (awake_ && shared_->result) awake_.reset();
+}
+
 bool CalibrationRun::finished() const {
   const std::scoped_lock lock(shared_->mutex);
+  settle_awake();
   return shared_->result.has_value();
 }
 
 std::optional<std::expected<MachineCalibration, Refusal>> CalibrationRun::result() const {
   const std::scoped_lock lock(shared_->mutex);
+  settle_awake();
   return shared_->result;
 }
 

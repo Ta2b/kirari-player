@@ -40,11 +40,14 @@ TEST_CASE("The countdown starts from the expected duration then follows the obse
   BuildProgress progress(100.0, 0);
   CHECK_THAT(progress.remaining_seconds(20 * kS), WithinAbs(80.0, 1e-6));  // without steps: by time
   CHECK(progress.remaining_seconds(150 * kS) == 0.0);
-  // The steps say 50% at 20 s: twice as fast as planned. Weighted total 0.5 × 100 + 0.5 × 40.
+  // The steps say 50% at 20 s: twice as fast as planned. Whole duration 0.5 × 100 + 0.5 × 40 = 70, half of it
+  // left.
   progress.marker(0.50F, "kernels: 18 / 37");
-  CHECK_THAT(progress.remaining_seconds(20 * kS), WithinAbs(50.0, 1e-4));
-  // A slow step that stalls pushes the estimate back up, like a file copy.
-  CHECK(progress.remaining_seconds(60 * kS) > progress.remaining_seconds(20 * kS) - 40.0);
+  CHECK_THAT(progress.remaining_seconds(20 * kS), WithinAbs(35.0, 1e-4));
+  // A step that stalls pushes the estimate up, like a file copy (D38-01: it stayed at 30 s whatever the
+  // wait).
+  CHECK(progress.remaining_seconds(60 * kS) > progress.remaining_seconds(20 * kS));
+  CHECK_THAT(progress.remaining_seconds(60 * kS), WithinAbs(55.0, 1e-4));
   progress.finish();
   CHECK(progress.remaining_seconds(60 * kS) == 0.0);
 }
@@ -79,6 +82,16 @@ TEST_CASE("Without a measured build, the default duration is lengthened beyond 7
   // The duration given by the caller (GMFSS): as is at 720p, longer beyond.
   CHECK_THAT(expected_build_seconds(720 * 1280, 170.0), WithinAbs(170.0, 1e-9));
   CHECK(expected_build_seconds(1152 * 1920, 170.0) > 170.0);
+}
+
+TEST_CASE("D38-01: a build ten times longer than planned does not promise its end in seconds",
+          "[app][build]") {
+  BuildProgress progress(60.0, 0);
+  progress.marker(0.50F, "kernels: 18 / 37");
+  // Still at half after ten minutes: far more than the 30 s the expected duration alone would leave.
+  CHECK(progress.remaining_seconds(600 * kS) > 300.0);
+  progress.marker(0.90F, "gate: 2 / 3");
+  CHECK(progress.remaining_seconds(600 * kS) > 50.0);
 }
 
 }  // namespace

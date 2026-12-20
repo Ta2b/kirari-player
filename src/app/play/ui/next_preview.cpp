@@ -3,6 +3,7 @@
 
 #include <utility>
 
+#include "app/play/player/pumped_task.h"
 #include "app/play/session/theme_cache.h"
 #include "app/play/system/background_thread.h"
 #include "core/log.h"
@@ -10,40 +11,52 @@
 namespace kirari::app::play {
 
 NextPreview::~NextPreview() {
-  thread_ = {};  // stopped and joined before the image goes
+  let_go();  // the image it may still write goes into the shared state, not into this object
+}
+
+void NextPreview::let_go() {
+  if (!thread_.joinable()) return;
+  thread_.request_stop();
+  abandon_thread(std::move(thread_), [done = thread_done_] { return done->load(); });
 }
 
 void NextPreview::set(std::optional<std::filesystem::path> next, std::filesystem::path store) {
   {
-    const std::scoped_lock lock(mutex_);
-    if (next == next_) return;
-    next_ = next;
-    image_.reset();
-    fresh_ = false;
+    const std::scoped_lock lock(shared_->mutex);
+    if (next == shared_->next) return;
+    shared_->next = next;
+    shared_->image.reset();
+    shared_->fresh = false;
   }
-  thread_ = {};
+  let_go();
   if (!next) return;
-  thread_ = background_thread("next preview", [this, file = std::move(*next), store = std::move(store)](
-                                                  const std::stop_token& stop) { run(stop, file, store); });
+  thread_done_ = std::make_shared<std::atomic<bool>>(false);
+  thread_ = background_thread("next preview", [shared = shared_, done = thread_done_, file = std::move(*next),
+                                               store = std::move(store)](const std::stop_token& stop) {
+    // Said finished however run ends, a refusal included.
+    const std::unique_ptr<std::atomic<bool>, void (*)(std::atomic<bool>*)> mark(
+        done.get(), [](std::atomic<bool>* finished) { finished->store(true); });
+    run(stop, shared, file, store);
+  });
 }
 
 bool NextPreview::take_fresh() {
-  const std::scoped_lock lock(mutex_);
-  return std::exchange(fresh_, false);
+  const std::scoped_lock lock(shared_->mutex);
+  return std::exchange(shared_->fresh, false);
 }
 
 std::optional<PreviewTile> NextPreview::tile() {
   std::shared_ptr<const media::PreviewImage> image;
   {
-    const std::scoped_lock lock(mutex_);
-    image = image_;
+    const std::scoped_lock lock(shared_->mutex);
+    image = shared_->image;
   }
   if (!image) return std::nullopt;
   return texture_.show(image);
 }
 
-void NextPreview::run(const std::stop_token& stop, const std::filesystem::path& next,
-                      const std::filesystem::path& store) {
+void NextPreview::run(const std::stop_token& stop, const std::shared_ptr<Shared>& shared,
+                      const std::filesystem::path& next, const std::filesystem::path& store) {
   auto reader = media::KeyframePreview::open(next, kWidth, stop);
   if (stop.stop_requested()) return;
   if (!reader) {
@@ -61,10 +74,10 @@ void NextPreview::run(const std::stop_token& stop, const std::filesystem::path& 
     log_channel("app")->info("next episode preview: {}", image.error().detail);
     return;
   }
-  const std::scoped_lock lock(mutex_);
-  if (next_ != next) return;
-  image_ = std::make_shared<const media::PreviewImage>(std::move(*image));
-  fresh_ = true;
+  const std::scoped_lock lock(shared->mutex);
+  if (shared->next != next) return;
+  shared->image = std::make_shared<const media::PreviewImage>(std::move(*image));
+  shared->fresh = true;
 }
 
 }  // namespace kirari::app::play

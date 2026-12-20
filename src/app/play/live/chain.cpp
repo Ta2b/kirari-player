@@ -42,7 +42,7 @@ i18n::Translated volume_text(const Controls& controls) {
 
 // A file in the log: its name only, the public report says neither the folder nor the user.
 std::string file_for_log(const std::filesystem::path& file) {
-  return file.empty() ? std::string("l'accueil") : core::to_utf8(file.filename());
+  return file.empty() ? std::string("the home screen") : core::to_utf8(file.filename());
 }
 
 std::string label_of(const std::vector<TrackEntry>& entries, int track) {

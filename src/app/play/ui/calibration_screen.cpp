@@ -164,13 +164,9 @@ class CalibrationScreen {
     view_.stage = CalibrationStage::Running;
     view_.progress = {};
     run_.start(measured_, {.span = measured_.auto_sharper, .rife = measured_.auto_smoother});
-    awake_.emplace();
   }
 
-  void finish() {
-    show_result(run_, view_, hdr_, gpu_);
-    awake_.reset();
-  }
+  void finish() { show_result(run_, view_, hdr_, gpu_); }
 
   // What a stop, a failure and "Keep my settings" leave: play.toml as it was.
   PlaySettings unchanged() const { return base_; }
@@ -188,8 +184,7 @@ class CalibrationScreen {
   bool hdr_ = false;
   GpuFacts gpu_;  // named in the report of a failed run
   CalibrationView view_;
-  CalibrationRun run_;
-  std::optional<AwakeWhile> awake_;  // the PC does not fall asleep while it measures
+  CalibrationRun run_;  // keeps the PC awake while it measures
 };
 
 }  // namespace
@@ -208,17 +203,26 @@ CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, cons
     ui.set_keyboard_nav(false);
     return outcome;
   };
+  std::int64_t last_shown_us = 0;
   while (true) {
     SDL_Event event;
+    bool input = false;
     while (SDL_PollEvent(&event)) {
       if (drops.keep(event)) continue;
       if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
         return leave(calibration.closed());
+      input = input || event.type != SDL_EVENT_MOUSE_MOTION;
       (void)ui.handle(event, host_now_us(), ignored);
     }
     ignored.clear();
     if (auto outcome = calibration.answer()) return leave(std::move(*outcome));
     calibration.follow();
+    if (calibration.view().stage == CalibrationStage::Running &&
+        !measuring_frame_due(host_now_us(), last_shown_us, input)) {
+      (void)SDL_WaitEventTimeout(nullptr, 100);
+      continue;
+    }
+    last_shown_us = host_now_us();
     if (auto shown = screen.show(ShowRequest{.ui = ui.calibration(host_now_us(), calibration.view())});
         !shown) {
       // GPU lost (TDR, sleep): the trials in progress are stopped and playback, which sees the same loss,

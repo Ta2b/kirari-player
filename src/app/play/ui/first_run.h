@@ -52,6 +52,9 @@ struct EnginesHere {
 struct EngineRow {
   core::EngineOffer offer;
   bool usable = false;  // present and accepted by the driver
+  // Refused by the driver only (too old): kept chosen, so that the player tries it at each launch and takes
+  // it once the driver is updated; until then Vulkan plays, and the fallback note says why.
+  bool waits_for_driver = false;
   bool chosen = false;
   std::string status;  // "shipped with the player", or what prevents it
 };

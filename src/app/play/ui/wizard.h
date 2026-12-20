@@ -52,7 +52,7 @@ struct Wizard {
   int seen = 0;                     // the furthest reached (WizardStep rank), to resume midway
   bool hdr_display = false;         // WizardFacts::hdr_display: "HDR colours" is only written if it is shown
   bool steady_recommended = false;  // WizardFacts::steady_recommended: "Steadier picture" starts from it
-  // Bienvenue.
+  // Welcome.
   std::string interface_language;  // "system", "en" or "fr"; empty: play.toml's, unchanged
   bool keep_recommended = false;   // "Keep the recommended settings": the tastes skipped, the bench kept
   // What you watch. The language choice (system_language.h): its language (the system's by default), the
@@ -73,7 +73,7 @@ struct Wizard {
   // Fitting this PC: "I'll set it myself" (Custom settings that Kirari never changes by itself); otherwise
   // Auto, calibrated or estimated.
   bool by_hand = false;
-  // Confort.
+  // Comfort.
   AccentColor accent = AccentColor::Cyan;
   bool reduce_motion = false;
   UpdateMode update_mode = UpdateMode::Ask;

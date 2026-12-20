@@ -4,6 +4,7 @@
 // by a single-threaded software decoder (media/keyframe_preview.h): a single frame, a few ms.
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -36,14 +37,22 @@ class NextPreview {
   void release_texture() { texture_.release(); }
 
  private:
-  void run(const std::stop_token& stop, const std::filesystem::path& next,
-           const std::filesystem::path& store);
+  // What the decoding thread writes: shared with it, so that an episode changed (or the card destroyed) lets
+  // the old thread go without waiting for its decoding, which can block on a slow share or a sleeping disk.
+  struct Shared {
+    std::mutex mutex;
+    std::optional<std::filesystem::path> next;
+    std::shared_ptr<const media::PreviewImage> image;
+    bool fresh = false;
+  };
+  static void run(const std::stop_token& stop, const std::shared_ptr<Shared>& shared,
+                  const std::filesystem::path& next, const std::filesystem::path& store);
+  // The thread in progress stops and is left to finish on its own (pumped_task.h: abandon_thread).
+  void let_go();
 
-  std::mutex mutex_;
-  std::optional<std::filesystem::path> next_;
-  std::shared_ptr<const media::PreviewImage> image_;
-  bool fresh_ = false;
+  std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
   std::jthread thread_;
+  std::shared_ptr<std::atomic<bool>> thread_done_;
   PreviewTexture texture_;
 };
 

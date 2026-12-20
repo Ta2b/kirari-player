@@ -610,7 +610,6 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   if (impl->window == nullptr) {
     return refuse(RefusalCode::LibraryUnavailable, std::format("SDL_CreateWindow: {}", SDL_GetError()));
   }
-  impl->fullscreen = options.fullscreen && !options.offscreen;
   impl->offscreen = options.offscreen;
   impl->hdr_wanted = options.hdr;
   impl->hdr_allowed = options.hdr;

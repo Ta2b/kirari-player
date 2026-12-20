@@ -10,6 +10,7 @@
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
 #include "app/play/ui/engine_screen.h"
+#include "app/play/ui/loading_settings.h"
 #include "chain/plan/auto_config.h"
 #include "french_ui.h"
 
@@ -47,7 +48,8 @@ TEST_CASE("the wizard moves forward, back, skips and resumes midway", "[wizard]"
   CHECK(current(wizard) == WizardStep::Comfort);
   // Closed during the bench, the assistant resumes at the tastes, not in the middle of the trials.
   CHECK(current(begin_wizard(facts, 4)) == WizardStep::Comfort);
-  CHECK(current(begin_wizard(facts, 5)) == WizardStep::Result);
+  // Closed on the result (D38-07): back to the bench, where the way is chosen again.
+  CHECK(current(begin_wizard(facts, 5)) == WizardStep::Bench);
   CHECK(current(begin_wizard(facts, 8)) == WizardStep::Result);  // rank from an earlier version
 }
 
@@ -401,4 +403,34 @@ TEST_CASE("Stabilization: one recommendation, whichever way the assistant is wal
   // "Measure without stabilization" on the result of that way is followed.
   back.steadier = false;
   CHECK(wizard_play_settings(back, PlaySettings{}).temporal_fix == TemporalFix::Off);
+}
+
+// D38-13: what a preparation stopped by the menu reopens with: a restart before a reload before the live
+// part.
+TEST_CASE("a stopped preparation reopens with restart, then reopen, then live settings", "[wizard]") {
+  PlaySettings current;
+  LoadingChange change;
+  CHECK(change.settings_or(current) == current);
+  CHECK_FALSE(change.stops());
+  PlaySettings live = current;
+  live.sharpness = current.sharpness + 1;
+  change.live = live;
+  CHECK(change.settings_or(current) == live);
+  CHECK_FALSE(change.stops());
+  PlaySettings reopen = current;
+  reopen.work_height = 720;
+  change.reopen = reopen;
+  CHECK(change.settings_or(current) == reopen);
+  CHECK(change.stops());
+  PlaySettings restart = current;
+  restart.gpu = "other";
+  change.restart = restart;
+  CHECK(change.settings_or(current) == restart);
+}
+
+// D38-11: a running measure draws twice a second, or at once on a click or a key, never on a mouse move.
+TEST_CASE("a running measure draws at most twice a second", "[wizard]") {
+  CHECK_FALSE(measuring_frame_due(1'200'000, 1'000'000, false));
+  CHECK(measuring_frame_due(1'200'000, 1'000'000, true));
+  CHECK(measuring_frame_due(1'500'000, 1'000'000, false));
 }

@@ -28,6 +28,8 @@ class SeriesCard {
   // The round: the tracking question (nothing: no card); masked, the menu open on top of it. True as long as
   // the card is on screen or moving: the interface is recomposed.
   bool follow(std::int64_t now_us, const std::optional<SeriesQuestion>& question, bool masked);
+  // Sliding in or out: the only time the card itself needs new frames.
+  bool moving(std::int64_t now_us) const { return motion_.moving(now_us); }
   // Draws it at this corner; the answer given at this round. hovered: the mouse is over it.
   std::optional<SeriesAnswer> draw(std::int64_t now_us, float left, float top, float scale, bool& hovered);
 

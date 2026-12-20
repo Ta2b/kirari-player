@@ -271,7 +271,6 @@ struct PlaceboScreen::Impl {
   // The offscreen rendering target (returns a free frame from the queue), then waiting for the next period.
   std::expected<pl_frame, Refusal> offscreen_target();
   std::int64_t offscreen_present();
-  bool fullscreen = false;
   bool hdr_output = false;
   std::optional<std::filesystem::path> snapshot;
   int snapshot_count = 1;  // presentations to write, numbered if there are several

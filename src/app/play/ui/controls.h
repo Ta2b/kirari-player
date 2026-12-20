@@ -143,6 +143,7 @@ class Controls {
   std::optional<cmd::Seek> drag_to(double fraction, std::int64_t duration_us, std::int64_t now_us);
   cmd::Seek release(double fraction, std::int64_t duration_us);
   bool dragging() const { return dragging_; }
+  void cancel_drag() { dragging_ = false; }  // its release fell outside the bar's frames
   // Fraction displayed while dragging (the head follows the mouse, not the frame).
   std::optional<double> drag_fraction() const {
     return dragging_ ? std::optional(drag_fraction_) : std::nullopt;

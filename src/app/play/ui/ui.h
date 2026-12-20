@@ -214,6 +214,9 @@ class PlayerUi {
   std::vector<Click> clicks_;  // waiting for the ImGui frame that will tell whether they touch the interface
   float wheel_ = 0.0F;         // wheel notches not yet turned into volume steps
   bool cursor_hidden_ = false;
+  // A screen other than playback (preparation, assistant, calibration, dialog, home): the mouse shows again
+  // and a drag on the bar ends.
+  void off_playback();
   bool text_input_ = false;
   bool keyboard_nav_ = false;  // the assistant: Tab, arrows, Enter and Space go to ImGui
   bool home_ = false;          // the home screen is on screen: the menu takes the wheel there

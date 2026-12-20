@@ -30,9 +30,10 @@ class BuildProgress {
   float fraction(std::int64_t now_us) const;
   double elapsed_seconds(std::int64_t now_us) const;
   // The estimated remaining time, like Windows's file copy or 7-Zip: at first the expected duration (past
-  // preparations), then, as soon as the builder's steps tell the progress, more and more the observed speed
-  // (elapsed ÷ fraction), weighted by the fraction done. The estimate can therefore go up when a slow step
-  // starts; 0 once the estimated duration is exceeded or the build is finished.
+  // preparations), then, as soon as the builder's steps tell the progress, the part not done of a whole
+  // duration that moves from the expected one to the observed pace (elapsed ÷ fraction), weighted by the
+  // fraction done. The estimate therefore goes up when a step stalls; 0 once finished, or without steps once
+  // the expected duration is exceeded.
   double remaining_seconds(std::int64_t now_us) const;
   bool stepped() const { return stepped_; }
   // More than one and a half times the expected duration: the bar at 99 % would no longer say anything, the
