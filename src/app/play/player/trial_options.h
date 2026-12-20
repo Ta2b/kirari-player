@@ -84,6 +84,9 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
     {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/engines.md"},
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/engines.md"},
+    // CUDA TemporalFix: the sums of its convolutions, "mixed" or "f32" instead of f16, to measure the quality
+    // f16 costs against the Vulkan reference and the time each option takes (docs/temporalfix.md).
+    {"KIRARI_AB_TFIX_SUMS",                   Trial::Essai, "2027-01-31", "docs/temporalfix.md"},
     // Vulkan: float16 sums of the packed direct path flushed every 16, 32 or 64 channels (device/profile.h).
     {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2026-12-31", "docs/engines.md"},
     // Vulkan: Conv as float16 products in pairs with a float sum (v_dot2_f32_f16, net/program.h,
