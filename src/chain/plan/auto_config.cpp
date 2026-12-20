@@ -206,6 +206,51 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
 
 }  // namespace
 
+// A calibration gives the chain the user wants now only if it measured every stage wanted: a stage ticked
+// again since plays the estimate until the user calibrates again (bounded_estimate). A calibration that
+// wanted RIFE and did not hold it still measured it: followed, without RIFE. SPAN wanted alone under a
+// calibration that kept RIFE alone was never measured alone (RIFE alone ranks first): the estimate too.
+// Stabilization turned on since is no reason to leave it: its bounds can only be too high, and the
+// Calibration section says the profile was measured with other choices.
+bool covers(const CalibratedChain& cal, const ChainSettings& wanted) {
+  if ((wanted.auto_sharper && !cal.tried_span) || (wanted.auto_smoother && !cal.tried_rife)) return false;
+  return !(wanted.auto_sharper && !wanted.auto_smoother && !cal.span && cal.rife);
+}
+
+namespace {
+
+// The estimate under a calibration that does not give the chain wanted: never above what it proved. SPAN no
+// taller than the height it held (adding RIFE can only lower it), off when it was measured and nothing held,
+// not even SPAN alone (the search's last resort); RIFE off when it was measured and held nowhere.
+void bounded_estimate(ChainSettings& out, const CalibratedChain& cal, const core::SourceInfo& source) {
+  if (cal.tried_span && !cal.span && !cal.rife) {
+    out.upscale = false;
+    out.work_height = 0;
+  }
+  if (cal.span && cal.height > 0 && out.work_height > 0)
+    out.work_height = std::min(out.work_height, height_for_rate(cal.height, source.fps, kCalibrationHeights));
+  if (cal.tried_rife && !cal.rife) {
+    out.rife_auto = false;
+    out.rife_factor = 0;
+  }
+}
+
+// The stages the user unticked stay off in Auto, before a calibration as after one (a calibration bounded by
+// the same tastes already leaves them off). Without SPAN the source plays at its own size, as calibration
+// measures it.
+void keep_wished(ChainSettings& out) {
+  if (!out.auto_sharper) {
+    out.upscale = false;
+    out.work_height = 0;
+  }
+  if (!out.auto_smoother) {
+    out.rife_auto = false;
+    out.rife_factor = 0;
+  }
+}
+
+}  // namespace
+
 // --- Level models and names ---
 
 std::string_view level_span_model(Tier level) {
@@ -307,8 +352,13 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
   }
   // Calibrated Auto: the measured chain, adapted to the source and frame rate of this video
   // (follow_calibration).
-  if (settings.preset == Preset::Auto && machine.calibrated)
-    follow_calibration(out, *machine.calibrated, source);
+  if (settings.preset == Preset::Auto && machine.calibrated) {
+    if (covers(*machine.calibrated, settings))
+      follow_calibration(out, *machine.calibrated, source);
+    else
+      bounded_estimate(out, *machine.calibrated, source);
+  }
+  if (settings.preset == Preset::Auto) keep_wished(out);
   return out;
 }
 

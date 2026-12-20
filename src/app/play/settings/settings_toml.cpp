@@ -275,6 +275,15 @@ std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& 
   return parse_settings_lenient(**text);
 }
 
+bool names_key(const std::filesystem::path& path, std::string_view section, std::string_view key) {
+  const auto text = core::read_text_file_if_present(path);
+  if (!text || !*text) return false;
+  const toml::parse_result parsed = toml::parse(**text);
+  if (!parsed) return false;
+  const toml::table* table = parsed.table()[section].as_table();
+  return table != nullptr && table->contains(key);
+}
+
 // --- Writing ---
 
 namespace {

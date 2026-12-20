@@ -19,6 +19,7 @@
 
 #include "app/play/player/links.h"
 #include "app/play/session/input.h"
+#include "app/play/ui/calibration_view.h"
 #include "app/play/ui/controls.h"
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/first_run.h"
@@ -84,6 +85,8 @@ class PlayerUi {
   void preparing(const PlaySettings& settings);
   // The welcome screen frame (first_run.h), recomposed on every call.
   const ImDrawData* welcome(std::int64_t now_us, FirstRunView& view);
+  // The calibration screen (calibration_view.h), recomposed on every call.
+  const ImDrawData* calibration(std::int64_t now_us, CalibrationView& view);
   // A frame of its own over the window (update_screen.h): draw composes it with ImGui, at the interface's
   // scale.
   const ImDrawData* dialog(std::int64_t now_us, const std::function<void(float scale)>& draw);

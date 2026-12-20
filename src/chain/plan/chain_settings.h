@@ -114,6 +114,10 @@ struct ChainSettings {
   // open) and after "Reset all". A play.toml from before the [auto] section reads as Custom: its settings do
   // not move. Outside Custom, the chain is rebuilt for each video.
   Preset preset = Preset::Auto;
+  // The stages Auto plays and measures (the assistant's tastes, Video > General): an unticked one stays off,
+  // calibrated or not. The other presets and Custom ignore them.
+  bool auto_sharper = true;   // SPAN
+  bool auto_smoother = true;  // RIFE
   bool upscale = true;
   // "Restore line art": a source taller than work_height is downscaled then upscaled back by SPAN, which
   // fixes the blur of the lines for four times less computation. Off: such a source keeps all its detail and

@@ -105,7 +105,7 @@ struct Chain {
   std::optional<PlaySettings> reopen;   // requested by the settings menu
   std::optional<EngineChange> engines;  // Engines tab: to do before reopening
   std::optional<ExportJob> export_job;  // Export tab: to do before reopening
-  bool calibrate = false;               // "Rerun the benchmark": to do before reopening
+  bool calibrate = false;               // "Calibrate now": to do before reopening
   bool restart = false;                 // a setting applied at launch: the player restarts (RestartPlayer)
   std::vector<std::filesystem::path>* dropped_subtitles = nullptr;  // Player::dropped_subtitles
   StageMemory* stages = nullptr;                   // the session's refused stages, forgotten by "Retry"

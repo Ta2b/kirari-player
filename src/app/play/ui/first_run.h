@@ -29,7 +29,7 @@
 
 namespace kirari::app::play {
 
-class WizardBench;
+class CalibrationRun;
 
 // Why the driver prevents CUDA (NVIDIA driver too old, or NVK); empty otherwise, and outside NVIDIA.
 std::string cuda_driver_problem(const GpuFacts& gpu);
@@ -78,9 +78,21 @@ struct FirstRunView {
   // Remakes the texts translated at construction (GPU line, level, screen, engine state) when the interface
   // language changes at the Welcome screen.
   std::function<void(FirstRunView&)> retranslate;
-  // The bench of the "Kirari measures your card" screen, started on arriving there (wizard_bench.h); empty
-  // with nothing to measure.
-  std::shared_ptr<WizardBench> bench;
+  // The calibration of the "Settings for this PC" screen (calibration_run.h), started by its button only;
+  // empty before that.
+  std::shared_ptr<CalibrationRun> bench;
+  bool bench_asked = false;          // "Calibrate this PC" pressed, not yet started
+  bool bench_on_battery = false;     // on battery on that screen: the calibration waits for mains power
+  std::int64_t battery_read_us = 0;  // read again every few seconds there: plugged in, the button wakes up
+  bool report_copied = false;        // "Copy the results" pressed
+  GpuFacts card;                     // named in the report of a failed measure
+  bool video_waiting = false;        // a video given at launch starts at the end of the assistant
+  // A profile Auto already follows on this display (the assistant run again): without a measure, Auto keeps
+  // it rather than the estimate.
+  bool profile_followed = false;
+  // On the keyboard, the fitting screen reached with a choice to make: the focus goes to its recommended way,
+  // "Next" waiting for that choice.
+  bool focus_way = false;
 };
 
 // The recommend_engines lines for this GPU, chosen according to the preselection at the first launch,

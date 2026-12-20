@@ -414,6 +414,9 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
                        const OpenedChain* opened) {
   PlaySettings s = running;
   s.preset = wanted.preset;
+  // The Auto tastes: the menu applies them through the chain fields they change, which announce their cost.
+  s.auto_sharper = wanted.auto_sharper;
+  s.auto_smoother = wanted.auto_smoother;
   s.downscale = wanted.downscale;
   s.rife_auto = wanted.rife_auto;
   s.auto_cap = wanted.auto_cap;

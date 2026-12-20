@@ -112,7 +112,13 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   // The run's throwaway settings folder: the engines chosen by the user and the wizard already seen
   // (otherwise each run would reopen the welcome screen and not move forward), then the variant's play.toml.
   std::filesystem::create_directories(dir / "settings", error);
-  if (!plan.data.empty() && std::filesystem::exists(plan.data / "settings.toml", error)) {
+  if (plan.engines) {
+    core::Settings engines = *plan.engines;
+    engines.first_run_done = true;
+    engines.first_run_step = 8;
+    if (auto written = core::save_settings(dir / "settings" / "settings.toml", engines); !written)
+      return unprepared(what, std::make_error_code(std::errc::io_error));
+  } else if (!plan.data.empty() && std::filesystem::exists(plan.data / "settings.toml", error)) {
     // The engine chosen by the user, the one Auto compares the calibration with (calibration_host): forcing
     // CUDA when they chose Vulkan would return a measurement Auto never follows.
     std::filesystem::copy_file(plan.data / "settings.toml", dir / "settings" / "settings.toml", error);
@@ -230,7 +236,7 @@ std::expected<BenchReading, Refusal> play_variant(const BenchPlan& plan, const V
     Refusal refusal{
         RefusalCode::DecodeFailed,
         trial.why.empty() ? i18n::tr_format("the \"{}\" variant produced nothing", variant.name) : trial.why};
-    if (trial.timed_out) refusal.key = std::string(kTrialTimedOutKey);  // a build that takes too long
+    refusal.key = std::string(trial.timed_out ? kTrialTimedOutKey : kTrialSilentKey);
     return std::unexpected(std::move(refusal));
   }
   return std::move(*trial.reading);
@@ -410,7 +416,7 @@ std::expected<Evaluation, Refusal> evaluate_machine(const BenchPlan& plan,
     if (!std::filesystem::is_regular_file(own.video, error)) {
       if (plan.shown != nullptr)
         plan.shown->set(BenchStep::Prepare, i18n::tr("writing the test sequence"), 0.0F);
-      if (auto written = media::write_bench_clip(own.video); !written)
+      if (auto written = media::write_bench_clip(own.video, {}, stop); !written)
         return std::unexpected(std::move(written.error()));
     }
   }

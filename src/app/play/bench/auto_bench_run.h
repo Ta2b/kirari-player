@@ -10,6 +10,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -17,6 +18,7 @@
 
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/bench_steps.h"
+#include "core/settings.h"
 
 namespace kirari::app::play {
 
@@ -26,6 +28,9 @@ inline constexpr int kExplorationSourceHeight = 1080;
 
 // The key of play_variant's refusal when the run exceeded its delay (an engine build, often).
 inline constexpr std::string_view kTrialTimedOutKey = "bench.timed-out";
+// The key of play_variant's refusal when the run's player stopped without a reading (a crash, no device):
+// its reason is in the log, not in the user's words.
+inline constexpr std::string_view kTrialSilentKey = "bench.no-reading";
 
 struct BenchPlan {
   std::filesystem::path executable;  // kirari itself
@@ -58,6 +63,12 @@ struct BenchPlan {
   // Matrix units on the card (gpu_facts.h: matrix_units): without them, the calibration upscales with ArtCNN
   // C4F16, like Auto (calibration_models).
   bool matrices = true;
+  // The engine the runs are asked to play, from settings.toml ("cuda", "vulkan": MachineCalibration::
+  // requested_engine); empty: unknown, the engine that played stands for it.
+  std::string requested_engine;
+  // The engines the runs play, written as their settings.toml in place of the user's: the assistant's
+  // choice before it is saved. Nothing: the user's settings.toml (data).
+  std::optional<core::Settings> engines;
 };
 
 // The child's command line for a level (level absent: "auto", the machine's estimated level). extra: more

@@ -13,6 +13,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <stop_token>
 #include <string_view>
 
 #include "core/types.h"
@@ -32,8 +33,9 @@ struct BenchClipSpec {
 
 // Writes the clip (MKV, MPEG-2, ~30 Mb/s: a decoder every machine has); replaces the file if it exists.
 // Refused: LibraryUnavailable if FFmpeg lacks the encoder or the container, FileUnwritable if the file cannot
-// be written.
+// be written, Cancelled when stop is requested (checked at each image; nothing is left under the name).
 std::expected<void, Refusal> write_bench_clip(const std::filesystem::path& file,
-                                              const BenchClipSpec& spec = {});
+                                              const BenchClipSpec& spec = {},
+                                              const std::stop_token& stop = {});
 
 }  // namespace kirari::media

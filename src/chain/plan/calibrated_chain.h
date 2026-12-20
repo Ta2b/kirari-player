@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace kirari::app::play {
@@ -23,6 +24,10 @@ struct CalibratedChain {
   int height = 0;          // the highest working resolution SPAN holds with the recommended chain
   std::string span_model;  // the measured SPAN, played in FP16; empty: the default model
   std::string rife_model;  // the measured RIFE; empty: RIFE 4.22 lite
+  // The stages its search measured: a stage wanted now that it did not measure plays the estimate, bounded by
+  // what it proved (auto_config.cpp: covers, bounded_estimate).
+  bool tried_span = true;
+  bool tried_rife = true;
   bool operator==(const CalibratedChain&) const = default;
 };
 
@@ -34,6 +39,10 @@ struct CalibrationHost {
   bool on_cuda = false;     // SPAN and RIFE go through CUDA (otherwise Vulkan)
   std::string driver;       // empty: unknown, not compared
   double display_hz = 0.0;  // the display refresh rate; 0: unknown, not compared
+  // The engine asked for (settings.toml: CUDA preferred and shipped), compared with a calibration's
+  // requested_engine: a CUDA that falls back to Vulkan (kernel verdict, refused driver) is still the CUDA
+  // asked for. Unknown: on_cuda.
+  std::optional<bool> asks_cuda;
 };
 
 // What Auto does with a calibration. Followed: its bounds apply. The others: Auto keeps its estimate, and the

@@ -7,9 +7,11 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/backend_library.h"
 #include "app/play/live/chain.h"
 #include "app/play/player/options.h"
@@ -43,11 +45,6 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
 // The wait between two frames of the welcome screen: 16 ms as long as an event has just arrived or a trial
 // (--keys, --snapshot) is waiting for its time, 250 ms after a second without an event.
 std::int32_t welcome_wait_ms(std::int64_t since_event_us, bool scripted);
-
-// The machine calibration on this window, a loading bar and "Cancel and watch": the calibrated settings, base
-// as it is if it fails or is cancelled, nothing if the window closes.
-std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                                const std::filesystem::path& data_dir, PlaySettings base);
 
 // The backend libraries shipped with the player or from the build tree (present or not).
 std::vector<std::filesystem::path> backend_candidates(const PlayerPaths& paths);

@@ -1,14 +1,12 @@
-// The assistant in the player's window (engine_screen.h): screen loop, calibration, saving the choices,
-// system integration, opening the backend and switching engine during playback.
+// The assistant in the player's window (engine_screen.h): screen loop, saving the choices, system
+// integration, opening the backend and switching engine during playback.
 #include "app/play/ui/engine_screen.h"
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <format>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,26 +21,27 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/player_machine.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
-#include "app/play/player/sleep_watch.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/session/scripted_input.h"
 #include "app/play/session/user_keys.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/default_player.h"
+#include "app/play/ui/calibration_run.h"
+#include "app/play/ui/calibration_screen.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
 #include "app/play/ui/wizard.h"
-#include "app/play/ui/wizard_bench.h"
+#include "chain/plan/auto_config.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
 #include "core/clock.h"
 #include "core/keys.h"
 #include "core/log.h"
-#include "core/thread.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -85,8 +84,8 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
   const KeyboardNav nav(ui);
   DeferredDrops drops;  // the video of a second launch waits for the end of the assistant
   while (!view.done && !view.cancelled) {
-    // Each "Next", "Skip" or "Back" saves the choices made so far.
-    if (view.wizard.at != at) {
+    // Each "Next", "Skip" or "Back" saves the choices made so far; "Start the calibration" starts it.
+    if (view.wizard.at != at || view.bench_asked) {
       at = view.wizard.at;
       if (on_step) on_step(view);
     }
@@ -137,132 +136,6 @@ bool laptop_gpu(std::string_view name) {
 }
 
 }  // namespace
-
-// --- Calibration ---
-
-namespace {
-
-// The calibration trials on this window's screen, in the data folder.
-BenchPlan screen_bench_plan(PlaceboScreen& screen, const PlayerPaths& paths,
-                            const std::filesystem::path& data_dir) {
-  return BenchPlan{.executable = paths.executable,
-                   .video = data_dir / std::string(kBenchClipName),
-                   .work_dir = calibration_work_dir(data_dir),
-                   .data = data_dir,
-                   .display_width = display_width(screen.window()),
-                   .display_height = display_height(screen.window()),
-                   .display_hdr = screen.hdr_output(),
-                   .display_hz = display_refresh_hz(screen.window()),
-                   .matrices = matrix_units(gpu_facts(screen))};
-}
-
-}  // namespace
-
-// The calibration of the assistant's machine (machine_calibration.h) on its thread: the user only sees a
-// loading bar. Nothing if the window closes; a cancelled or failed calibration returns base as it is: the
-// Auto estimated at the first launch, the Custom chain of whoever runs the bench again.
-std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                                const std::filesystem::path& data_dir, PlaySettings base) {
-  const auto log = log_channel("app");
-  struct Shared {
-    std::mutex mutex;
-    float fraction = 0.0F;
-    std::int64_t changed_us = 0;  // when fraction has moved
-    BenchProgress progress;       // the note of an engine build (bench_steps.h)
-    std::optional<std::expected<MachineCalibration, Refusal>> result;
-  };
-  auto shared = std::make_shared<Shared>();
-  BenchPlan plan = screen_bench_plan(screen, paths, data_dir);
-  plan.shown = &shared->progress;  // lives as long as shared, which the thread keeps
-  shared->changed_us = host_now_us();
-  const int height = plan.display_height;
-  const Tier tier = estimate_tier(gpu_facts(screen)).tier;
-  auto worker =
-      start_thread("calibration", ThreadReport([shared](const Refusal& refusal) {
-                     const std::scoped_lock lock(shared->mutex);
-                     if (!shared->result) shared->result = std::unexpected(refusal);
-                   }),
-                   [shared, plan, base, height, tier](const std::stop_token& stop, const ThreadReport&) {
-                     auto done = calibrate_machine(plan, base, height, tier, stop, [shared](float fraction) {
-                       const std::scoped_lock lock(shared->mutex);
-                       shared->fraction = fraction;
-                       shared->changed_us = host_now_us();
-                     });
-                     const std::scoped_lock lock(shared->mutex);
-                     shared->result = std::move(done);
-                   });
-  if (!worker) {
-    log->warn("machine calibration: {}", worker.error().detail);
-    return base;
-  }
-  const AwakeWhile awake;  // up to twenty minutes without touching anything
-  bool watch_now = false;
-  bool show_failed = false;  // the display failure is already logged
-  std::vector<Input> ignored;
-  DeferredDrops drops;  // the video of a second launch waits for the end of the calibration
-  while (true) {
-    SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-      if (drops.keep(event)) continue;
-      if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-        worker->request_stop();
-        return std::nullopt;
-      }
-      (void)ui.handle(event, host_now_us(), ignored);  // the "Cancel and watch" button
-    }
-    ignored.clear();
-    // The abandoned calibration keeps the previous settings (those of the assistant at the first launch).
-    if (watch_now) {
-      worker->request_stop();
-      log->info("machine calibration cancelled: settings unchanged");
-      return base;
-    }
-    PrepareView view;
-    {
-      const std::scoped_lock lock(shared->mutex);
-      if (shared->result) break;
-      // The bar also moves forward during a long trial (a build), without reaching the next step.
-      const double waited = static_cast<double>(host_now_us() - shared->changed_us) / 1e6;
-      const std::string building = shared->progress.get().note;
-      view = PrepareView{.label = building.empty() ? i18n::ui_tr("Calibrating this machine")
-                                                   : i18n::ui_tr("Calibrating this machine") +
-                                                         i18n::Translated::data(" · " + building),
-                         .fraction = creeping_fraction(shared->fraction, waited),
-                         .watch_now = &watch_now};
-    }
-    if (auto shown = screen.show(ShowRequest{.ui = ui.preparation(host_now_us(), view)}); !shown) {
-      // GPU lost (TDR, sleep): no use calibrating any longer, the trials in progress are stopped and
-      // playback, which sees the same loss, restarts the player. Any other error is only logged once instead
-      // of ten times per second.
-      if (shown.error().code == RefusalCode::DeviceLost) {
-        worker->request_stop();
-        log->warn("machine calibration: GPU lost ({}); settings unchanged", shown.error().detail);
-        return base;
-      }
-      if (!show_failed) log->warn("machine calibration: {}", shown.error().detail);
-      show_failed = true;
-    } else {
-      show_failed = false;
-    }
-    (void)SDL_WaitEventTimeout(nullptr, 100);
-  }
-  const std::scoped_lock lock(shared->mutex);
-  if (!*shared->result) {
-    log->warn("machine calibration: {}; settings unchanged", shared->result->error().detail);
-    ui.controls().defer(i18n::ui_tr("Machine calibration failed: settings unchanged (see log)"));
-    return base;
-  }
-  // Calibrated Auto: the player reads the measured bounds again (calibration.toml) and rebuilds the chain for
-  // each video; the measured chain, its models included, stays written for whoever switches back to Custom.
-  PlaySettings calibrated =
-      candidate_settings((*shared->result)->chosen, std::move(base), (*shared->result)->models);
-  calibrated.preset = Preset::Auto;
-  // The result is reported (chain kept, cadence, what was lowered) instead of staying in the log.
-  const std::string notice = calibration_notice(**shared->result);
-  log->info("machine calibration: {}", notice);
-  ui.controls().defer(i18n::Translated::data(notice));
-  return calibrated;
-}
 
 // --- Assistant choices, saving and integration ---
 
@@ -361,54 +234,82 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
     log->warn("{}", written.error().detail);
 }
 
-// The bench screen: started on arriving there, bounded by the preferences, on the settings chosen so far
-// (stability and the grade play during the trials); stopped when leaving it before its end.
+// The calibration screen: nothing measured on arriving there, only after "Start the calibration", bounded by
+// the tastes, on the settings chosen so far (stability and the grade play during the trials); stopped when
+// leaving it before its end.
 void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesystem::path& play_path,
-                  Tier tier) {
+                  Tier tier, const core::Settings& engines) {
   const Wizard& wizard = shown.wizard;
+  const bool asked = std::exchange(shown.bench_asked, false);
   if (current(wizard) != WizardStep::Bench) {
     if (shown.bench) shown.bench->cancel();
     return;
   }
-  if (!bench_wanted(wizard)) {
-    shown.bench.reset();
+  // On battery the card is throttled and the measure would not be followed: the button waits for mains power
+  // (read again on the screen every few seconds).
+  shown.bench_on_battery = on_battery();
+  shown.battery_read_us = host_now_us();
+  const std::filesystem::path data_dir = play_path.parent_path();
+  if (!asked) {
+    // Without a measure, Auto keeps a profile it already follows on this display, with the engines ticked,
+    // if it measured the stages ticked (covers); otherwise it plays the estimate.
+    const std::optional<CalibratedChain> followed =
+        calibrated_chain(data_dir, calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
+                                                    settings_after(shown, engines), s.paths));
+    shown.profile_followed = followed && covers(*followed, wizard_play_settings(wizard, PlaySettings{}));
+    // Back on the screen: a measure finished with the same tastes stays, its profile is written; other
+    // tastes, a stop or a failure need a new one.
+    const auto done = shown.bench ? shown.bench->result() : std::nullopt;
+    if (!done || !*done || shown.bench->wish() != calibration_wish(wizard) ||
+        shown.bench->steady() != wizard.steadier)
+      shown.bench.reset();
     return;
   }
+  if (!bench_wanted(wizard) || shown.bench_on_battery) return;
   PlaySettings base;
   if (auto play = load_settings(play_path)) base = std::move(*play);
   base = wizard_play_settings(wizard, std::move(base));
-  const std::filesystem::path data_dir = play_path.parent_path();
-  BenchPlan plan = screen_bench_plan(s.screen, s.paths, data_dir);
+  // The engines ticked on the Engines screen, saved at the end: an RTX measures under the CUDA it will play,
+  // not under the Vulkan of settings.toml before the assistant.
+  BenchPlan plan = calibration_plan(s.screen, s.paths, data_dir, settings_after(shown, engines));
   const int height = plan.display_height;
-  shown.bench = std::make_shared<WizardBench>(std::move(plan), height, tier);
+  log_channel("app")->info("wizard: calibration started by the user");
+  shown.bench = std::make_shared<CalibrationRun>(std::move(plan), height, tier);
   shown.bench->start(base, calibration_wish(wizard));
+  shown.report_copied = false;
 }
 
-// The assistant's finished calibration; nothing if it did not measure, was cancelled or failed.
+// The assistant's finished calibration; nothing if it did not measure, was stopped or failed.
 std::optional<MachineCalibration> wizard_calibration(const FirstRunView& view) {
   if (!view.bench || skipped(view.wizard, WizardStep::Bench)) return std::nullopt;
   auto result = view.bench->result();
   if (!result) return std::nullopt;
   if (!*result) {
-    log_channel("app")->warn("wizard, bench: {}; the estimate stays", result->error().detail);
+    log_channel("app")->warn("wizard, calibration: {}; the estimate stays", result->error().detail);
     return std::nullopt;
   }
   return std::move(**result);
 }
 
-// The end of the assistant: settings (the calibrated Auto, or estimated for the card) and registration.
+// The end of the assistant: settings (the calibrated Auto, the estimated Auto, or Custom settings by hand)
+// and registration. Without a calibration, nothing asks for one: Calibrate now stays in Video > General.
 void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settings& engines,
-                   const std::filesystem::path& play_path, Tier tier) {
+                   const std::filesystem::path& play_path) {
   const auto log = log_channel("app");
   const Wizard& wizard = view.wizard;
   engines = wizard_settings(std::move(engines));
   PlaySettings chosen_play;
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
   const std::optional<MachineCalibration> calibration = wizard_calibration(view);
-  chosen_play =
-      settings_after_bench(wizard, wizard_play_settings(wizard, std::move(chosen_play)), calibration, tier,
-                           calibration && view.bench->flicker_dropped(), matrix_units(gpu_facts(s.screen)));
+  chosen_play = settings_after_calibration(wizard_play_settings(wizard, std::move(chosen_play)), calibration);
   if (calibration) log->info("machine calibration: {}", calibration_notice(*calibration));
+  if (!calibration && wizard.by_hand) {
+    const GpuFacts gpu = gpu_facts(s.screen);
+    chosen_play = settings_by_hand(
+        std::move(chosen_play),
+        machine_of(s.screen.window(), estimate_tier(gpu).tier, nullptr, std::nullopt, matrix_units(gpu)));
+    log->info("wizard: settings by hand, Custom from the estimate for this card");
+  }
   integrate(s.paths, wizard, engines);
   for (const std::string& line : wizard_summary(wizard)) log->info("wizard: {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);
@@ -436,6 +337,11 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   const TierEstimate estimate = estimate_tier(gpu);
   const bool from_start = s.options.first_run || s.restart_wizard;
   view.facts.hdr_display = s.screen.hdr_output();  // "HDR colours" is only offered to a screen in HDR
+  view.facts.steady_recommended = std::ranges::any_of(view.engines, [](const EngineRow& row) {
+    return row.offer.id == core::EngineId::Cuda && row.usable && row.chosen;
+  });
+  view.card = gpu;
+  view.video_waiting = !during_playback && !s.options.file.empty();
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
   view.tier_line = i18n::tr_format("Estimated level: {}", tier_label(estimate.tier));
   view.tier_detail = std::string(tier_summary(estimate.tier));
@@ -446,7 +352,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   if (view.wizard.at == 0) keep_before_wizard(play_path);
   const auto on_step = [&](FirstRunView& shown) {
     if (!during_playback) save_wizard_progress(s.engines_path, play_path, shown, engines);
-    follow_bench(s, shown, play_path, estimate.tier);
+    follow_bench(s, shown, play_path, estimate.tier, engines);
   };
   int furthest = engines.first_run_step;
   auto chosen_view =
@@ -466,7 +372,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     return true;
   }
   engines = settings_after(**chosen_view, engines);
-  finish_wizard(s, **chosen_view, engines, play_path, estimate.tier);
+  finish_wizard(s, **chosen_view, engines, play_path);
   log->info("engines chosen: {}", chosen_line(engines));
   return true;
 }

@@ -1,20 +1,23 @@
-// The machine's calibration (the wizard, then Video > General > "Bench results"): instead of presets, the
-// player tries chains on the same excerpt, very hard for interpolation (media/bench_clip.h), and recommends
-// the best one the machine holds. The user only sees a loading bar.
+// The machine's calibration (the calibration screen, ui/calibration_screen.h; Video > General > Calibration):
+// instead of presets, the player tries chains on the same excerpt, very hard for interpolation
+// (media/bench_clip.h), and keeps the best one the machine holds: this display's calibration profile, which
+// Auto plays. Nothing is measured without the user's "Calibrate now" (bench/calibration_offer.h).
 //
 // The tried work heights go up to the sequence's (1080p), on any screen: a 1080p source the card holds is not
-// reduced to half the screen. Three families, in order (a choice judged by eye):
-// 1. SPAN alone, from the estimated level's step: going up to the first that does not hold, or going down to
-//    the first that holds;
-// 2. SPAN + RIFE in Instant auto mode, from the highest step SPAN alone held downwards, down to the first
-//    that holds: RIFE only adds work, a step that SPAN alone does not hold is not held with RIFE;
-// 3. if SPAN + RIFE holds at the highest step with lighter models than the Quality ones, this step replayed
-//    with the Quality ones: a card the table underestimates moves up a model.
+// reduced to half the screen. The search tries first the chain the user wants, as few runs as it takes:
+// 1. SPAN + RIFE in Instant auto mode, from the estimated level's step: going up to the first step that does
+//    not hold, or going down to the first that holds; a card the table estimates right is done in one or two
+//    runs;
+// 2. if it holds at the highest step with lighter models than the Quality ones, this step replayed with the
+//    Quality ones: a card the table underestimates moves up a model;
+// 3. if SPAN + RIFE holds nowhere, RIFE alone (SPAN off), then SPAN alone from the estimated step if RIFE
+//    alone does not hold either.
+// The search always goes to its end: a card the table estimates right is done in one to two minutes
+// (kUsualCalibrationSeconds), a card hard to measure in up to about six.
 // The models are those of the card's estimated level (auto_config.h: SPAN Balanced Sharp b8f64 and RIFE 4.25
 // at Quality and Ultra, SPAN Performance Sharp and RIFE 4.22 lite below), at the Balanced level (FP16) like
-// the Auto that will play (candidate_settings, version 6 below). Without a SPAN step that holds, RIFE alone
-// (SPAN off) is the fallback. DistilDRBA is not tried. Here the search, pure, and the results file; the runs
-// ("kirari play" children, auto_bench_run.h) in the .cpp.
+// the Auto that will play (candidate_settings, version 6 below). DistilDRBA is not tried. Here the search,
+// pure, and the results file; the runs ("kirari play" children, auto_bench_run.h) in the .cpp.
 #pragma once
 
 #include <expected>
@@ -73,7 +76,7 @@ struct CalibrationModels {
 // set_span): a calibration that measured SPAN would bring SPAN back there, which Auto keeps away from these
 // cards.
 CalibrationModels calibration_models(Tier tier, bool matrices);
-// The Quality ones, which family 3's run plays (ChainCandidate::finer); without matrix units, only RIFE moves
+// The Quality ones, which family 2's run plays (ChainCandidate::finer); without matrix units, only RIFE moves
 // up there.
 CalibrationModels finer_models(bool matrices);
 
@@ -81,7 +84,7 @@ struct ChainCandidate {
   bool span = true;
   bool rife = true;
   int height = 0;      // SPAN's work height; without SPAN, 0 (the source as is)
-  bool finer = false;  // played with finer_models instead of the level's models (family 3)
+  bool finer = false;  // played with finer_models instead of the level's models (family 2)
   bool operator==(const ChainCandidate&) const = default;
 };
 
@@ -111,14 +114,14 @@ bool trial_holds(const ChainCandidate& chain, const BenchReading& reading, doubl
 // The tried heights, from the heaviest to the lightest: all of them up to the sequence's.
 std::vector<int> calibration_heights();
 
-// The next run after those already done; nothing when the search is finished. The SPAN-alone family starts
-// from start_height (the step at most equal, the lowest if 0), goes up as long as it holds or down as long as
-// it does not: a fast card does not build all the steps from the bottom. try_finer: the played models are
-// lighter than finer_models, family 3 can move them up.
+// The next run after those already done; nothing when the search is finished. Each family starts from
+// start_height (the step at most equal, the lowest if 0), goes up as long as it holds or down as long as it
+// does not: a fast card does not build all the steps from the bottom. try_finer: the played models are
+// lighter than finer_models, family 2 can move them up.
 std::optional<ChainCandidate> next_candidate(const std::vector<CandidateTrial>& tried, int start_height = 0,
                                              bool try_finer = false);
 // The stages the user wants (the wizard's tastes, wizard.h): the search only tries the chains that keep them.
-// Without SPAN, only RIFE alone is tried; without RIFE, the SPAN-alone family stops there.
+// Without SPAN, only RIFE alone is tried; without RIFE, only SPAN alone.
 struct CalibrationWish {
   bool span = true;
   bool rife = true;
@@ -132,8 +135,8 @@ ChainCandidate best_wished(const std::vector<CandidateTrial>& tried, const Calib
 // The step where the calibration starts for this estimated level: the one the estimated Auto plays there.
 int calibration_start_height(Tier tier);
 // The recommended chain, smoothness first: the highest step where SPAN and RIFE hold together, with the
-// Quality models if they hold there too; otherwise the highest SPAN alone; RIFE alone if SPAN holds nowhere;
-// neither SPAN nor RIFE if nothing holds. The other steps stay in the table, for the user to choose.
+// Quality models if they hold there too; otherwise RIFE alone if it holds; the highest SPAN alone last;
+// neither SPAN nor RIFE if nothing holds. The other trials stay in the table, for the user to choose.
 ChainCandidate best_candidate(const std::vector<CandidateTrial>& tried);
 // A chain's settings, on top of the user's (the chosen HDR, the languages… stay): Custom preset, and for the
 // rest what the calibrated Auto will write (apply_preset): Hermite reduction, SPAN from models and RIFE at
@@ -159,33 +162,62 @@ struct MachineCalibration {
   std::string date;  // AAAA-MM-JJ
   int display_height = 0;
   int version = kCalibrationVersion;  // that of the file read back; below kCalibrationVersion: not followed
-  // The models of the recommended chain: the level's, or finer_models when chosen.finer. Family 3's runs
+  // The models of the recommended chain: the level's, or finer_models when chosen.finer. Family 2's runs
   // (finer) played finer_models, the others the level's.
   CalibrationModels models;
-  std::string engine;       // the engine that played the runs ("cuda", "vulkan"); empty: unknown
+  std::string engine;  // the engine that played the runs ("cuda", "vulkan"); empty: unknown
+  // The engine the runs were asked to play (settings.toml), which calibration_use compares with the host's;
+  // empty (an older file): engine.
+  std::string requested_engine;
   std::string driver;       // the card's driver during the measurement; empty: unknown
   bool on_battery = false;  // measured on battery: kept in the table, not followed by Auto
   double display_hz = 0.0;  // the screen's refresh rate during the measurement; 0: unknown
+  // TemporalFix played during the retained runs, and at full working size (about four times the cost of
+  // half size): its cost is in the bounds. Unknown in older files.
+  std::optional<bool> steady;
+  bool steady_full = false;
 };
-
-// The calibration's bar: the progress reported by calibrate_machine, plus a slow advance during a run that
-// lasts (an engine build), at most 8 points: it does not stay frozen for minutes.
-float creeping_fraction(float reported, double seconds_since_change);
 
 // A run is replayed once: when it does not hold, or when it barely holds (more than half the allowed losses
 // per target frame, or a frame rate under 97 % of the target).
 bool needs_second_run(const CandidateTrial& trial);
+// A run far short of its target: a credited frame rate under kClearMissShare of target_fps. A second pass
+// would not turn it around, so the search does not spend one on it. A cold start that loses a few frames
+// keeps its replay: it costs losses, hardly any throughput (one lost second in ten is 10 % of the rate).
+inline constexpr double kClearMissShare = 0.75;
+bool clearly_short(const BenchReading& reading, double target_fps);
+// The search plays each chain at most twice (a replay), at most 11 chains: 22 runs, rebuilds after a timeout
+// not counted. kMaxCalibrationRuns only guards against a search that would loop; it never cuts one short
+// (machine_calibration_test.cpp).
+inline constexpr int kMaxCalibrationRuns = 24;
+// The usual duration of a calibration, which the screen shows: two to three runs of kBenchSeconds and their
+// opening, the writing of the clip and the first build of the engines the first time. The search is never
+// cut for time: its worst cases measured, 22 runs, take about six minutes.
+inline constexpr double kUsualCalibrationSeconds = 120.0;
+
+// The stages a calibration measured (the tastes it was bounded by): each search tries SPAN when it is wanted
+// and RIFE when it is wanted (next_wished), so a stage absent from every trial was not wanted. Without
+// trials, every stage.
+CalibrationWish tried_stages(const MachineCalibration& calibration);
+// The stability measured differs from the one wanted (on or off, then its size); an older file: never.
+bool stability_differs(const MachineCalibration& calibration, bool steady, bool full);
 
 // --- Files ---
 
 // The results file, next to play.toml, which calibrate_machine writes when plan.data is given: one per screen
-// height (calibration-1440p.toml), so that a 1440p screen and a 4K TV each keep their own. display_height ≤
-// 0: calibration.toml, the old single file.
-std::filesystem::path calibration_file(const std::filesystem::path& data_dir, int display_height = 0);
-// This screen's calibration: its file, otherwise the old calibration.toml (read as is; calibration_use says
-// whether it is from another height).
+// height and refresh rate (calibration-1440p-144hz.toml), so that a 1440p screen, a 4K TV and two 1080p
+// screens at 60 and 144 Hz each keep their own. display_hz ≤ 0: calibration-1440p.toml, the file of older
+// versions; display_height ≤ 0: calibration.toml, the old single file.
+std::filesystem::path calibration_file(const std::filesystem::path& data_dir, int display_height = 0,
+                                       double display_hz = 0.0);
+// This screen's calibration: its file, otherwise that of its height alone, otherwise the old calibration.toml
+// (read as is; calibration_use says whether it is from another display).
 std::expected<MachineCalibration, Refusal> load_calibration_at(const std::filesystem::path& data_dir,
-                                                               int display_height);
+                                                               int display_height, double display_hz = 0.0);
+// A display as its calibration file names it ("1080p-144hz"; "1080p" without a known refresh rate).
+std::string display_key(int display_height, double display_hz);
+// Every calibration of the data folder, the newest first; those that do not read are left out.
+std::vector<MachineCalibration> load_calibrations(const std::filesystem::path& data_dir);
 // The runs' throwaway folder (BenchPlan::work_dir): specific to this launch, under the user's data folder (a
 // fixed name in /tmp would belong to the first account that calibrates, and an unfindable temporary folder
 // would give a path relative to the current folder). Empty data_dir: empty path, and calibrate_machine
@@ -199,9 +231,6 @@ std::expected<MachineCalibration, Refusal> load_calibration(const std::filesyste
 // What Auto does with this calibration on this machine: followed if it is from this version, measured on
 // mains power, on this card, at this screen height and by the engine in service.
 CalibrationUse calibration_use(const MachineCalibration& calibration, const CalibrationHost& host);
-// Followed, but the driver branch has changed since the measurement: the table offers to redo the bench, same
-// rule as bench.toml (driver_branch_changed).
-bool calibration_driver_changed(const MachineCalibration& calibration, const CalibrationHost& host);
 // The chain of calibration.toml (data_dir folder) if Auto follows it (calibration_use): the calibrated Auto's
 // bounds. std::nullopt otherwise.
 std::optional<CalibratedChain> calibrated_chain(const std::filesystem::path& data_dir,
@@ -227,22 +256,39 @@ struct CalibrationTrials {
   std::string driver;
   std::string engine;
 };
+// What the screen follows of the search. Every member may stay empty.
+struct SearchWatch {
+  std::function<void(const ChainCandidate&)> starts;    // a run is about to play this chain
+  std::function<void(const CandidateTrial&)> recorded;  // a trial is kept, after its replay if any
+};
+// Where a search starts: the card's estimated step (calibration_start_height), whether its models can move
+// up (try_finer, next_candidate) and the stages to keep.
+struct SearchStart {
+  int height = 0;
+  bool try_finer = false;
+  CalibrationWish wish;
+};
 // The search: next_candidate until the end, each run replayed once when it does not hold or barely holds, or
 // when it exceeded its delay. Refusals: Cancelled on a stop request, the first run's if it returns nothing.
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,
-                                                                 const std::function<void(float)>& fraction,
-                                                                 int start_height = 0, bool try_finer = false,
-                                                                 const CalibrationWish& wish = {});
+                                                                 const SearchWatch& watch,
+                                                                 const SearchStart& from = {});
 
-// The runs, one after the other (about ten at most): base carries the user's settings, tier the card's
-// estimated level (its models: calibration_models, with plan.matrices), fraction receives the progress (0 to
-// 1). The bench sequence is written to plan.video if it is missing. Refusals: Cancelled on a stop request,
-// DecodeFailed if the first run returns nothing. wish: the stages the wizard keeps (all by default).
+// The runs, one after the other: base carries the user's settings (stability and the grade play during the
+// runs), tier the card's estimated level (its models: calibration_models, with plan.matrices). The bench
+// sequence is written to plan.video if it is missing; the result to plan.data's calibration file for this
+// display, unless plan.data is empty or the search was stopped. Refusals: Cancelled on a stop request (the
+// writing of the sequence included), DecodeFailed if the first run returns nothing. wish: the stages to keep
+// (all by default).
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,
-                                                             const std::function<void(float)>& fraction,
+                                                             const SearchWatch& watch = {},
                                                              const CalibrationWish& wish = {});
+
+// A wanted stage the calibration could not keep: the screen then offers to measure again without stability,
+// whose cost may be what removed it.
+bool stage_dropped(const ChainCandidate& chosen, const CalibrationWish& wish);
 
 }  // namespace kirari::app::play

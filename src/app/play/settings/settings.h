@@ -283,6 +283,9 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
 // reads a setting again without taking the others back (the updates thread). An edit of the file made while
 // the player is running thus stays protected.
 std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& path);
+// The file has this key in this section (a setting written by the version that knows it); false if the
+// file is missing or does not read.
+bool names_key(const std::filesystem::path& path, std::string_view section, std::string_view key);
 // settings.toml (the chosen and installed engines) read like play.toml: a transient lock (antivirus under
 // Windows) is retried before refusing, so that the assistant does not open on defaults.
 std::expected<core::Settings, Refusal> load_engine_settings(const std::filesystem::path& path,

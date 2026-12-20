@@ -573,3 +573,80 @@ TEST_CASE("the natural line: AnimeJaNai as trained instead of Sharp1, same size"
   CHECK(natural.work_height == apply_preset(with(Preset::Auto), calibrated, k1080p24).work_height);
   CHECK(apply_preset(with(Preset::Auto), calibrated, k1080p24).model == kQualitySpanModel);
 }
+
+TEST_CASE("Auto keeps a stage the user unticked off, measured or not", "[auto_config]") {
+  // "Smoother motion" unticked, no calibration yet (cancelled, on battery): the estimate without RIFE.
+  const Machine machine{.tier = Tier::Quality, .display_height = 1440, .display_hz = 144.0};
+  PlaySettings no_rife = with(Preset::Auto);
+  no_rife.auto_smoother = false;
+  const ChainSettings smooth_off = apply_preset(no_rife, machine, k1080p24);
+  CHECK_FALSE(smooth_off.rife_auto);
+  CHECK(smooth_off.rife_factor == 0);
+  CHECK(smooth_off.upscale);
+  // "Sharper picture" unticked: the source at its own size, RIFE kept.
+  PlaySettings no_span = with(Preset::Auto);
+  no_span.auto_sharper = false;
+  const ChainSettings sharp_off = apply_preset(no_span, machine, k1080p24);
+  CHECK_FALSE(sharp_off.upscale);
+  CHECK(sharp_off.work_height == 0);
+  CHECK(sharp_off.rife_auto);
+  // Even under a calibration that measured both (an older one, before the tastes changed).
+  Machine calibrated = machine;
+  calibrated.calibrated = CalibratedChain{.span = true, .rife = true, .height = 720};
+  CHECK_FALSE(apply_preset(no_rife, calibrated, k1080p24).rife_auto);
+  CHECK(apply_preset(with(Preset::Auto), calibrated, k1080p24).rife_auto);
+  // Ticked again under a calibration that measured without the stage: the estimate until Auto measures, never
+  // above the SPAN height the calibration held (540p here, where the estimate plays 1080p).
+  CHECK(apply_preset(with(Preset::Auto), machine, k1080p24).work_height > 540);
+  Machine sharp_measured = machine;
+  sharp_measured.calibrated =
+      CalibratedChain{.span = true, .rife = false, .height = 540, .tried_span = true, .tried_rife = false};
+  CHECK_FALSE(apply_preset(no_rife, sharp_measured, k1080p24).rife_auto);
+  CHECK(apply_preset(no_rife, sharp_measured, k1080p24).work_height == 540);
+  const ChainSettings ticked_again = apply_preset(with(Preset::Auto), sharp_measured, k1080p24);
+  CHECK(ticked_again.rife_auto);
+  CHECK(ticked_again.upscale);
+  CHECK(ticked_again.work_height <= 540);
+  // A calibration that wanted RIFE and did not hold it still measured it: followed, without RIFE, and
+  // stability turned on since keeps following it (its bounds can only be too high; the calibration is
+  // offered again).
+  Machine rife_refused = machine;
+  rife_refused.calibrated = CalibratedChain{.span = true, .rife = false, .height = 720};
+  CHECK_FALSE(apply_preset(with(Preset::Auto), rife_refused, k1080p24).rife_auto);
+  PlaySettings steady = with(Preset::Auto);
+  steady.temporal_fix = TemporalFix::Normal;
+  CHECK_FALSE(apply_preset(steady, rife_refused, k1080p24).rife_auto);
+  CHECK(apply_preset(steady, rife_refused, k1080p24).work_height <= 720);
+  // SPAN re-ticked under a RIFE-alone calibration whose SPAN was only tried with RIFE: RIFE unticked, SPAN
+  // alone was never measured, so the estimate plays SPAN rather than nothing.
+  Machine rife_alone = machine;
+  rife_alone.calibrated = CalibratedChain{.span = false, .rife = true, .height = 0};
+  PlaySettings sharp_only = with(Preset::Auto);
+  sharp_only.auto_smoother = false;
+  const ChainSettings spanned = apply_preset(sharp_only, rife_alone, k1080p24);
+  CHECK(spanned.upscale);
+  CHECK(spanned.work_height > 0);
+  CHECK_FALSE(spanned.rife_auto);
+  CHECK_FALSE(apply_preset(with(Preset::Auto), rife_alone, k1080p24).upscale);  // both wanted: followed
+  // A SPAN-alone calibration where SPAN held at no height: RIFE ticked again plays the estimate's RIFE, but
+  // SPAN stays off, it was measured and nothing held.
+  Machine span_nowhere = machine;
+  span_nowhere.calibrated =
+      CalibratedChain{.span = false, .rife = false, .height = 0, .tried_span = true, .tried_rife = false};
+  const ChainSettings rife_back = apply_preset(with(Preset::Auto), span_nowhere, k1080p24);
+  CHECK_FALSE(rife_back.upscale);
+  CHECK(rife_back.work_height == 0);
+  CHECK(rife_back.rife_auto);
+  // A calibration that measured both and where nothing held is followed: the video at its own size and rate.
+  Machine nothing_held = machine;
+  nothing_held.calibrated =
+      CalibratedChain{.span = false, .rife = false, .height = 0, .tried_span = true, .tried_rife = true};
+  const ChainSettings plain = apply_preset(with(Preset::Auto), nothing_held, k1080p24);
+  CHECK_FALSE(plain.upscale);
+  CHECK_FALSE(plain.rife_auto);
+  CHECK(plain.rife_factor == 0);
+  // A named preset is the user's choice: the Auto tastes do not cut it.
+  PlaySettings quality = no_rife;
+  quality.preset = Preset::Quality;
+  CHECK(apply_preset(quality, machine, k1080p24).rife_auto);
+}
