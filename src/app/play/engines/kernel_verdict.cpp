@@ -12,6 +12,8 @@
 #include <limits>
 #include <sstream>
 #include <string_view>
+#include <system_error>
+#include <vector>
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
@@ -160,8 +162,16 @@ std::string clean(std::string text) {
   return text;
 }
 
+// Each driver or module update adds a key: the file keeps the latest ones, and one too large to be ours is
+// not read at each opening.
+constexpr std::size_t kKeptVerdicts = 64;
+constexpr std::uintmax_t kLargestFile = std::uintmax_t{1} << 20U;
+
 std::vector<std::string> lines_of(const std::filesystem::path& file) {
   std::vector<std::string> lines;
+  std::error_code error;
+  const std::uintmax_t size = std::filesystem::file_size(file, error);
+  if (error || size > kLargestFile) return lines;
   std::ifstream in(file, std::ios::binary);
   for (std::string line; std::getline(in, line);)
     if (!line.empty()) lines.push_back(std::move(line));
@@ -189,7 +199,9 @@ std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& f
     if (state != "ok" && state != "refus") continue;
     double db = 0.0;
     const std::string_view number = std::string_view(line).substr(second + 1);
-    std::from_chars(number.data(), number.data() + number.size(), db);
+    // A damaged line is no verdict: the comparison runs again rather than trust it.
+    const auto [end, parsed] = std::from_chars(number.data(), number.data() + number.size(), db);
+    if (parsed != std::errc{} || end != number.data() + number.size() || !std::isfinite(db)) continue;
     return KernelVerdictRecord{.passed = state == "ok", .psnr_db = db};
   }
   return std::nullopt;
@@ -198,9 +210,12 @@ std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& f
 std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, const KernelVerdictKey& key,
                                           KernelVerdictRecord record) {
   const std::string text = verdict_key_text(key);
+  std::vector<std::string> kept;
+  for (std::string& line : lines_of(file))
+    if (!line.starts_with(text + '\t')) kept.push_back(std::move(line));
+  if (kept.size() >= kKeptVerdicts) kept.erase(kept.begin(), kept.end() - (kKeptVerdicts - 1));
   std::ostringstream out;
-  for (const std::string& line : lines_of(file))
-    if (!line.starts_with(text + '\t')) out << line << '\n';
+  for (const std::string& line : kept) out << line << '\n';
   // An infinite PSNR (equal outputs) is written as a large number, read back without an error.
   const double db = std::isfinite(record.psnr_db) ? record.psnr_db : 999.0;
   out << text << '\t' << (record.passed ? "ok" : "refus") << '\t' << std::format("{:.2f}", db) << '\n';

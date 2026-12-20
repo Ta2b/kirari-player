@@ -14,15 +14,15 @@ option(KIRARI_FUZZ_LIBFUZZER "libFuzzer targets on top of the replay (Clang: -fs
 
 set(kirari_fuzz_targets settings play_settings edid resume osd_script ass_render mkv_chapters)
 # The file and stream readers: one source for all of them, fuzz_parsers.cpp (keys and span_package:
-# fuzz_formats.cpp).
+# fuzz_formats.cpp; the network answers and local channels: fuzz_online.cpp).
 set(kirari_fuzz_parser_targets onnx srt cube manifest options update_state prepare_onnx keys
-    span_package)
+    span_package web_answers local_channels)
 set(kirari_fuzz_sources)
 foreach(name IN LISTS kirari_fuzz_targets)
   list(APPEND kirari_fuzz_sources fuzz_${name}.cpp)
 endforeach()
 
-add_executable(kirari_fuzz_replay replay_main.cpp ${kirari_fuzz_sources} fuzz_parsers.cpp fuzz_formats.cpp)
+add_executable(kirari_fuzz_replay replay_main.cpp ${kirari_fuzz_sources} fuzz_parsers.cpp fuzz_formats.cpp fuzz_online.cpp)
 target_link_libraries(kirari_fuzz_replay PRIVATE kirari::app kirari::core kirari::lower kirari::gpu_span_fp8 kirari::media kirari::onnx kirari::render
                                               kirari::subs)
 kirari_set_warnings(kirari_fuzz_replay)
@@ -40,7 +40,7 @@ endforeach()
 if(KIRARI_FUZZ_LIBFUZZER)
   foreach(name IN LISTS kirari_fuzz_targets kirari_fuzz_parser_targets)
     if(name IN_LIST kirari_fuzz_parser_targets)
-      add_executable(kirari_fuzz_${name} libfuzzer_entry.cpp fuzz_parsers.cpp fuzz_formats.cpp)
+      add_executable(kirari_fuzz_${name} libfuzzer_entry.cpp fuzz_parsers.cpp fuzz_formats.cpp fuzz_online.cpp)
     else()
       add_executable(kirari_fuzz_${name} libfuzzer_entry.cpp fuzz_${name}.cpp)
     endif()

@@ -1,6 +1,7 @@
 // The local channel to the Discord application (discord_ipc.h).
 #include "app/play/system/discord_ipc.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <format>
@@ -24,6 +25,8 @@ namespace {
 constexpr int kSlots = 10;                              // discord-ipc-0 to discord-ipc-9
 constexpr std::chrono::milliseconds kAnswerWait{2000};  // one answer from Discord, at most
 constexpr std::uint32_t kLongestAnswer = 1U << 20U;     // longer: not Discord, the channel closes
+constexpr int kMostPings = 8;                           // PINGs answered while one answer is awaited
+constexpr std::size_t kLoggedBytes = 200;               // of a refusal's body, in the log
 
 void put_u32(std::string& out, std::uint32_t value) {
   for (int shift = 0; shift < 32; shift += 8) out.push_back(static_cast<char>((value >> shift) & 0xFFU));
@@ -157,8 +160,10 @@ std::vector<std::filesystem::path> discord_ipc_paths() {
 #ifdef _WIN32
   return discord_ipc_paths({});
 #else
+  // Not /tmp without it: another account could create discord-ipc-0 there and read the episode watched.
   const char* runtime = std::getenv("XDG_RUNTIME_DIR");  // env: system
-  return discord_ipc_paths(runtime != nullptr && *runtime != '\0' ? std::filesystem::path(runtime) : "/tmp");
+  if (runtime == nullptr || *runtime == '\0') return {};
+  return discord_ipc_paths(std::filesystem::path(runtime));
 #endif
 }
 
@@ -179,7 +184,7 @@ std::expected<void, Refusal> DiscordIpc::open(std::string_view client_id,
   if (!answer) return std::unexpected(std::move(answer.error()));
   if (json_string(answer->second, "evt") != "READY") {
     channel_.reset();
-    return std::unexpected(gone(std::format("presence refused: {}", answer->second)));
+    return std::unexpected(gone(std::format("presence refused: {}", answer->second.substr(0, kLoggedBytes))));
   }
   return {};
 }
@@ -195,22 +200,30 @@ std::expected<std::string, Refusal> DiscordIpc::command(std::string_view json) {
   return std::move(answer->second);
 }
 
-// The next answer; Discord's PINGs get their PONG along the way.
+// The next answer; Discord's PINGs get their PONG along the way. The whole answer, PINGs included, fits in
+// kAnswerWait: a peer that trickles bytes or PINGs without end does not hold the thread, nor the player's
+// closing that joins it.
 std::expected<std::pair<std::uint32_t, std::string>, Refusal> DiscordIpc::receive() {
-  while (channel_) {
+  const auto deadline = std::chrono::steady_clock::now() + kAnswerWait;
+  const auto left = [&] {
+    return std::max(std::chrono::milliseconds(0), std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                      deadline - std::chrono::steady_clock::now()));
+  };
+  for (int pings = 0; channel_ && pings <= kMostPings; ++pings) {
     std::array<char, 8> head{};
-    if (!channel_->read(head, kAnswerWait)) break;
+    if (!channel_->read(head, left())) break;
     const DiscordHeader header = discord_header(std::string_view(head.data(), head.size()));
     if (header.length > kLongestAnswer) break;
     std::string body(header.length, '\0');
-    if (!channel_->read(body, kAnswerWait)) break;
+    if (!channel_->read(body, left())) break;
     if (header.op == static_cast<std::uint32_t>(DiscordOp::Ping)) {
       channel_->write(discord_frame(DiscordOp::Pong, body));
       continue;
     }
     if (header.op == static_cast<std::uint32_t>(DiscordOp::Close)) {
       channel_.reset();
-      return std::unexpected(gone(std::format("channel closed by Discord: {}", body)));
+      return std::unexpected(
+          gone(std::format("channel closed by Discord: {}", body.substr(0, kLoggedBytes))));
     }
     return std::pair{header.op, std::move(body)};
   }

@@ -88,6 +88,9 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
   const auto curl = system_tool("curl");
   if (!curl)
     return refuse(RefusalCode::LibraryUnavailable, i18n::tr("curl not found: cannot check for updates"));
+  if (!curl_command_url(url))
+    return refuse(RefusalCode::FieldOutOfRange,
+                  std::format("{}: {}", i18n::tr("download"), i18n::tr("address refused")));
   // A manifest or an index fits in a few KB. Under Windows, the proxy and revocation checked on a best-effort
   // basis, like the engines.
   std::vector<std::string> args = curl_https_args(url, max_bytes, max_seconds);
@@ -163,9 +166,10 @@ std::string_view release_repo() {
 
 std::string download_page_url(std::string_view notes_url, std::string_view repo) {
   const std::string prefix = std::format("https://github.com/{}/", repo);
-  // Without "..": a path going up would leave the releases repository.
+  // Without "..", nor any "%" escape (a browser reads "%2e%2e" as ".."): a path going up would leave the
+  // releases repository.
   if (!repo.empty() && notes_url.starts_with(prefix) && notes_url.size() > prefix.size() &&
-      !notes_url.contains(".."))
+      !notes_url.contains("..") && !notes_url.contains('%') && curl_command_url(notes_url))
     return std::string(notes_url);
   return releases_page(repo);
 }
@@ -185,6 +189,14 @@ std::vector<std::string> update_public_keys(const std::vector<std::string>& revo
     if (!is_revoked(key)) keys.push_back(std::move(key));
   }
   return keys;
+}
+
+bool curl_command_text(std::string_view text) {
+  return std::ranges::all_of(text, [](char c) { return c >= 0x20 && c <= 0x7E; });
+}
+
+bool curl_command_url(std::string_view url) {
+  return !url.empty() && curl_command_text(url) && url.find_first_of(" \"\\") == std::string_view::npos;
 }
 
 std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds) {
@@ -231,8 +243,8 @@ bool fetch_https_pair(std::string_view manifest_url, const fs::path& manifest, c
     return std::ranges::all_of(core::to_utf8(file.filename()),
                                [](char c) { return static_cast<unsigned char>(c) < 0x80; });
   };
-  if (!curl || manifest.parent_path() != signature.parent_path() || manifest.parent_path().empty() ||
-      !ascii(manifest) || !ascii(signature))
+  if (!curl || !curl_command_url(manifest_url) || manifest.parent_path() != signature.parent_path() ||
+      manifest.parent_path().empty() || !ascii(manifest) || !ascii(signature))
     return false;
   const std::string signature_url = std::format("{}.sig", manifest_url);
   std::vector<std::string> args = curl_https_args(manifest_url, kMaxFetchBytes, max_seconds);

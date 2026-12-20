@@ -202,6 +202,7 @@ constexpr std::array kSettingsPages{
           "cette adresse ne porte pas de réponse de MyAnimeList"},
     Entry{"curl was not found on this computer", "curl est introuvable sur cet ordinateur"},
     Entry{"the key could not be saved", "la clé n'a pas pu être gardée"},
+    Entry{"the browser did not come back in time", "le navigateur n'est pas revenu à temps"},
     Entry{"the service did not answer (Internet connection?)",
           "le service n'a pas répondu (connexion Internet ?)"},
     Entry{"Screenshots", "Captures d'écran"},

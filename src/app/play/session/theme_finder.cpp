@@ -2,7 +2,9 @@
 #include "app/play/session/theme_finder.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <future>
+#include <mutex>
 #include <utility>
 
 #include "app/play/session/animethemes.h"
@@ -169,6 +171,9 @@ bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, const Episo
   auto asked = ask_aniskip(mal_id, name.episode, duration_us_, stop);
   if (!asked) {
     log_channel("app")->info("AniSkip: {}", asked.error().detail);
+    // No answer (an unknown episode is an empty answer): asked again later, like the series.
+    aniskip_asked_ = false;
+    outage_ = asked.error().code != RefusalCode::Cancelled;
     return false;
   }
   log_channel("app")->info("AniSkip, {} episode {}: opening {}, ending {}", series_search(name), name.episode,
@@ -190,6 +195,8 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
   auto found = ask_animethemes(mal_id, episode, *mine_, store_.parent_path() / "themes-audio", stop);
   if (!found) {
     log_channel("app")->info("AnimeThemes: {}", found.error().detail);
+    animethemes_asked_ = false;
+    outage_ = found.error().code != RefusalCode::Cancelled;
     return false;
   }
   log_channel("app")->info("AnimeThemes, episode {}: opening {}, ending {}", episode,
@@ -225,6 +232,24 @@ bool ThemeFinder::compare_missing(const std::stop_token& stop, const std::filesy
   return added;
 }
 
+// A request without an answer (the network down for a moment) is asked again, spaced out like the series
+// search, as long as the video stays open; true if it added a theme.
+bool ThemeFinder::retry_online(const std::stop_token& stop, EpisodeThemes& themes) {
+  bool added = false;
+  for (int failures = 1; outage_ && !complete(themes) && !stop.stop_requested(); ++failures) {
+    outage_ = false;
+    std::mutex mutex;
+    std::condition_variable_any woken;
+    std::unique_lock lock(mutex);
+    if (woken.wait_for(lock, stop, series_retry_delay(failures), [] { return false; }) ||
+        stop.stop_requested())
+      break;
+    lock.unlock();
+    added = complete_online(stop, themes, std::nullopt) || added;
+  }
+  return added;
+}
+
 void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour) {
   // A reopened episode takes back what was kept, even half of it (the video closed before the end of the
   // search): it is announced at once, and only what is missing is still searched.
@@ -239,6 +264,10 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
     EpisodeThemes completed = themes.value_or(EpisodeThemes{});
     // An empty answer is not kept: the database may learn it later.
     if (complete_online(stop, completed, std::nullopt)) {
+      themes = completed;
+      fresh = true;
+    }
+    if (retry_online(stop, completed)) {
       themes = completed;
       fresh = true;
     }

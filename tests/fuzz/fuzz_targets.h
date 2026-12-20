@@ -27,5 +27,8 @@ int manifest(const std::uint8_t* data, std::size_t size);      // update manifes
 int options(const std::uint8_t* data, std::size_t size);       // command line
 int update_state(const std::uint8_t* data, std::size_t size);  // update.toml
 int prepare_onnx(const std::uint8_t* data, std::size_t size);  // ONNX readers of prepare/
+// fuzz_online.cpp
+int web_answers(const std::uint8_t* data, std::size_t size);     // AniList, AniSkip, AnimeThemes, MAL answers
+int local_channels(const std::uint8_t* data, std::size_t size);  // OAuth return, Discord header
 
 }  // namespace kirari::fuzz
