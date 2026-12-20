@@ -69,6 +69,8 @@ void draw_wizard(FirstRunView& view, float scale) {
     const bool focus_primary =
         storage->GetInt(shown_step, -1) != static_cast<int>(wizard.at) && io.NavVisible;
     storage->SetInt(shown_step, static_cast<int>(wizard.at));
+    view.focus_way =
+        focus_primary && current(wizard) == WizardStep::Bench && !view.bench && bench_wanted(wizard);
     note(progress_text(wizard));
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram,
                           theme::accent());  // the accent colour, not the default yellow
@@ -98,7 +100,7 @@ void draw_wizard(FirstRunView& view, float scale) {
                           inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
-    if (focus_primary) ImGui::SetKeyboardFocusHere();
+    if (focus_primary && !view.focus_way) ImGui::SetKeyboardFocusHere();
     if (is_last(wizard)) {
       if (ImGui::Button(i18n::tr("Apply and start"), {0.0F, tall})) view.done = true;
     } else {

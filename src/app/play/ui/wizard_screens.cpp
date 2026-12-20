@@ -162,6 +162,7 @@ void draw_ways(FirstRunView& view, Wizard& wizard) {
   const float tall = ImGui::GetFrameHeight() * 1.4F;
   ImGui::Spacing();
   ImGui::BeginDisabled(view.bench_on_battery);
+  if (view.focus_way && !view.bench_on_battery) ImGui::SetKeyboardFocusHere();
   if (ImGui::Button(i18n::tr("Calibrate this PC"), {0.0F, tall})) {
     wizard.by_hand = false;
     view.bench_asked = true;
@@ -177,6 +178,7 @@ void draw_ways(FirstRunView& view, Wizard& wizard) {
                  "settings this PC holds without stutter: usually one to two minutes, up to about six on a "
                  "PC that is hard to measure. The window may flicker; you can stop at any time."));
   ImGui::Spacing();
+  if (view.focus_way && view.bench_on_battery) ImGui::SetKeyboardFocusHere();
   if (ImGui::Button(i18n::tr("Use the estimated settings"), {0.0F, tall})) take_estimate(wizard);
   note(
       i18n::tr("No measure: Auto plays the settings estimated for this card, at once. Calibrate now, in "

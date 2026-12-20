@@ -84,6 +84,9 @@ struct FirstRunView {
   bool bench_asked = false;       // "Start the calibration" pressed, not yet started
   bool bench_on_battery = false;  // on battery on that screen: the calibration waits for mains power
   bool report_copied = false;     // the result screen's "Copy the results" pressed
+  // On the keyboard, the fitting screen reached with a choice to make: the focus goes to its recommended way,
+  // "Next" waiting for that choice.
+  bool focus_way = false;
 };
 
 // The recommend_engines lines for this GPU, chosen according to the preselection at the first launch,

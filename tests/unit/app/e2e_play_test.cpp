@@ -210,11 +210,13 @@ TEST_CASE("End to end: the wizard is walked through with the keyboard, \"q\" doe
   REQUIRE(clip);
   const fs::path dir = first_launch_dir("kirari-e2e-assistant");
   // Welcome: Tab goes through the bottom buttons, the language, "Customize" then "Keep the recommended
-  // settings", which Enter picks: the tastes and the bench are skipped, the assistant does not calibrate. The
-  // result gives focus back to "Apply and start", which Enter picks. The last "q" falls during playback.
+  // settings", which Enter picks: the tastes are skipped. "Settings for this PC" puts the focus on "Calibrate
+  // this PC"; Tab leads to "Use the estimated settings", which Enter picks: the assistant does not calibrate.
+  // The result gives focus back to "Apply and start", which Enter picks. The last "q" falls during playback.
   const Run run =
       play(alone(*clip, dir), dir,
-           {"--first-run", "--keys=0.5:q,1:Tab,1.3:Tab,1.6:Tab,1.9:Tab,2.2:Return,3:Return,6.5:q"});
+           {"--first-run",
+            "--keys=0.5:q,1:Tab,1.3:Tab,1.6:Tab,1.9:Tab,2.2:Return,2.7:Tab,3.1:Return,3.8:Return,7.3:q"});
   INFO(run.output);
   CHECK(run.code == 0);
   CHECK(run.output.find("wizard: ") != std::string::npos);
