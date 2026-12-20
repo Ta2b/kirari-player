@@ -36,6 +36,15 @@ slice, statistics), `sched/` (queue, deferred steps, clock), `device/` (card fam
 The frames waiting for interpolation live in a ring of RGBA16 images. RGB10A2 halves its memory and bandwidth; it
 stays under trial (`--ring-rgb10a2`, `--no-ring-rgb10a2`) until its banding is measured on the grade test shots.
 
+## Presentation
+
+The screen waits for the presentation feedback of each frame (`--present=wait`, the default, `present_level.h`),
+taken by default after the on-screen check on the RTX 4070 Ti in November 2026, without a recorded figure.
+`--no-present` (fallback) returns to the former open presentation; it is decided by an ABBA (`trt_abba.py`,
+frames lost and latency) with and without it. `--present=LEVEL` picks another level, a tool like `--pause-at=S`
+(pauses on the same source frame from one run to the next, to compare two `--snapshot`) and `--one-lane` (a
+single compute queue for GMFSS alone too, so the GPU profile gives each engine its own cost).
+
 ## Threads
 
 A thread is started by `start_thread()` (`core/thread.h`); an exception escaping it becomes `ThreadFailed` without

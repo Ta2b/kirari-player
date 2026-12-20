@@ -9,7 +9,7 @@ Versions read: tools/deps/linux-from-source.sh (Linux), the ports of vcpkg.json 
 it is what Windows ships) and ports/libass (Windows); libdav1d and libsvtav1enc of the Linux package come from
 Ubuntu 24.04 (APT_PLAYER of versions.env): their installed version is asked of dpkg, then of OSV in the Ubuntu
 ecosystem. The advisories set aside on purpose, with their reason, are in tools/ci/deps-vulns-ignore.txt. Writes a
-Markdown table; code 0 if nothing is open, 1 otherwise.
+Markdown table; code 0 if nothing is open, 1 otherwise, 2 if the survey could not be made (network).
 """
 import json
 import re
@@ -136,5 +136,13 @@ def main():
     return 1
 
 
+# A survey that could not be made (OSV or GitHub unreachable, an answer that is not JSON) is neither "nothing
+# found" (0) nor "advisories found" (1): the workflow leaves the issue as it is on this code.
+UNREACHABLE = 2
+
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"deps_vulns: survey impossible: {error}", file=sys.stderr)
+        sys.exit(UNREACHABLE)

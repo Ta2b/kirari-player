@@ -262,14 +262,13 @@ TEST_CASE("Network: cN_wino without the tunings that spill on RDNA 3",
 }
 
 // On a device with cooperative matrices: each matrix variant with and without the trial, bit-identical
-// outputs (same products, same order).
+// outputs (same products, same order). Hidden, in the "coopmat" group of the hardware tests (`ctest -L gpu`):
+// lavapipe has no cooperative matrices, and a WARN then return was counted as passed.
 TEST_CASE("Network: column weights, output identical to the bit on the device",
-          "[vk_backend][net][conv][weights_columns]") {
+          "[.coopmat][vk_backend][net][conv][weights_columns]") {
   NetRig rig = make_net_rig();
-  if (!rig.target.matrix_units) {
-    WARN("no cooperative matrices on " << rig.context->caps().device_name << ": column weights not run here");
-    return;
-  }
+  if (!rig.target.matrix_units)
+    SKIP("no cooperative matrices on " << rig.context->caps().device_name << ": column weights not run here");
   for (const std::int64_t c : {48, 64}) {
     INFO(c << " channels");
     const kirari::lower::Graph graph = build(matrix_model(c));

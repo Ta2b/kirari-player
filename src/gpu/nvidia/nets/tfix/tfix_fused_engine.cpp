@@ -10,6 +10,7 @@
 
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
+#include "gpu/nvidia/nets/tfix/tfix_window_chain.h"
 #include "gpu/nvidia/tensor_access.h"
 #include "gpu/nvidia/verdict/fused_trial_refusal.h"
 #include "onnx/onnx_cache.h"
@@ -31,17 +32,13 @@ bool matches(const Tensor& t, const Shape& shape) {
   return t.type == TensorType::F16 && t.shape == shape && t.handle != 0;
 }
 
-void* base_at(void* base, std::size_t elements) {
-  return static_cast<std::byte*>(base) + elements * 2U;
-}
-
 }  // namespace
 
 // --- The encoder ---
 
 std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::load_direct(
     const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-    const std::shared_ptr<SharedActivations>& shared) {
+    const std::shared_ptr<SharedActivations>& shared, ConvSums sums) {
   if (key.window || !kernels::tfix_size_valid(key.height, key.width))
     return refuse(RefusalCode::GraphInvalid, "direct CUDA TemporalFix: invalid encoder key");
   std::unique_ptr<TfixEncoderEngine> engine(new TfixEncoderEngine());
@@ -49,7 +46,7 @@ std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> TfixEncoderEngine::lo
   engine->width_ = key.width;
   engine->half_ = key.half;
   std::string error;
-  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error);
+  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, sums, error);
   if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "direct CUDA TemporalFix: " + error);
   if (auto ok = shared->reserve(engine->native_->encoder_workspace_bytes()); !ok)
     return std::unexpected(std::move(ok.error()));
@@ -119,7 +116,7 @@ Shape TfixWindowEngine::packed_shape() const {
 
 std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load_direct(
     const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-    const std::shared_ptr<SharedActivations>& shared) {
+    const std::shared_ptr<SharedActivations>& shared, ConvSums sums) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "direct CUDA TemporalFix: activation area missing");
   if (!key.window || !kernels::tfix_size_valid(key.height, key.width))
     return refuse(RefusalCode::GraphInvalid, "direct CUDA TemporalFix: invalid window key");
@@ -131,9 +128,12 @@ std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> TfixWindowEngine::load
   for (int r = 0; r < kernels::kTfixFrames; ++r)
     engine->inputs_.push_back(onnx::feature_input_name(kFeatures, r));
   std::string error;
-  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, ConvSums::kF16, error);
+  engine->native_ = TfixNativeNet::create(pieces, key.height, key.width, sums, error);
   if (!engine->native_) return refuse(RefusalCode::FormatUnsupported, "direct CUDA TemporalFix: " + error);
-  engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, true);
+  // The zone reserves only what the plan's path reads (X1 and X2 reduced to their flow when their glue is
+  // fused, the head's input at the stride the head reads).
+  engine->compact_ = tfix_window_compact(*engine->native_);
+  engine->layout_ = kernels::tfix_layout(key.height, key.width, key.half, true, 0, engine->compact_);
   // The kernels' work zone below the window's buffers.
   engine->own_activation_ = engine->native_->workspace_bytes();
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
@@ -198,13 +198,7 @@ std::expected<void, Refusal> TfixWindowEngine::warm_up(const std::shared_ptr<Sha
 }
 
 std::string TfixWindowEngine::layout_note() const {
-  return compact() ? "" : ", block 2 flow interleaved (glue or head not fused)";
-}
-
-// The separate flow assumes the fused level-2 glue (nothing else then reads X2), stride 24 the fused head
-// that redoes the time.
-bool TfixWindowEngine::compact() const {
-  return native_->glues(2) && native_->head_in_ld() == 24;
+  return compact_.flow2 ? "" : ", block 2 flow interleaved (glue or head not fused)";
 }
 
 std::size_t TfixWindowEngine::scratch_offset_for(SharedActivations& zone) {
@@ -234,42 +228,9 @@ std::expected<void, Refusal> TfixWindowEngine::use_zone(const std::shared_ptr<Sh
 
 std::expected<void, Refusal> TfixWindowEngine::run(cudaStream_t stream,
                                                    const std::shared_ptr<SharedActivations>& arena) {
-  const int h = height_;
-  const int w = width_;
   void* const base = static_cast<std::byte*>(arena->data()) + scratch_offset_;
-  TfixShape shape = tfix_shape(h, w, half_, base, true);
-  if (compact()) {
-    shape.flow_compact = true;
-    shape.conf_ld = native_->head_in_ld();
-  }
-  const auto block = [&](int b) -> std::expected<void, Refusal> {
-    const auto i = static_cast<std::size_t>(b);
-    return cuda_check(
-        native_->window(stream, b, base_at(base, layout_.x[i]), base_at(base, layout_.y[i]), arena->data()),
-        "native TemporalFix: block");
-  };
-  if (auto ok = cuda_check(launch_tfix_first(shape, stream), "tfix_first<<<>>>"); !ok) return ok;
-  if (auto ok = block(0); !ok) return ok;
-  for (int level = 1; level < kernels::kTfixLevels; ++level) {
-    if (native_->glues(level)) {
-      if (auto ok = cuda_check(
-              native_->window_glued(stream, level, shape,
-                                    base_at(base, layout_.y[static_cast<std::size_t>(level)]), arena->data()),
-              "native TemporalFix: block, glue included");
-          !ok)
-        return ok;
-      continue;
-    }
-    if (auto ok = cuda_check(launch_tfix_glue(shape, level, stream), "tfix_glue<<<>>>"); !ok) return ok;
-    if (auto ok = block(level); !ok) return ok;
-  }
-  if (auto ok = cuda_check(launch_tfix_conf(shape, stream), "tfix_conf<<<>>>"); !ok) return ok;
-  if (auto ok = cuda_check(native_->window(stream, kernels::kTfixLevels, base_at(base, layout_.conf_in),
-                                           base_at(base, layout_.conf_out), arena->data()),
-                           "native TemporalFix: head");
-      !ok)
-    return ok;
-  return cuda_check(launch_tfix_blend(shape, stream), "tfix_blend<<<>>>");
+  const TfixShape shape = tfix_shape(height_, width_, half_, base, true, compact_);
+  return cuda_check(run_tfix_window(*native_, shape, arena->data(), stream), "native TemporalFix: window");
 }
 
 std::expected<void, Refusal> TfixWindowEngine::enqueue(cudaStream_t stream,
