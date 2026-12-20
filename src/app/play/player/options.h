@@ -58,7 +58,7 @@ inline constexpr double kDefaultKdeSdrNits = 200.0;  // KDE's default SDR bright
 // --motion: RIFE, DistilDRBA or GMFSS union alone (settings.h: MotionEngine, which this file does not see).
 enum class MotionChoice : std::uint8_t { Rife, DistilDrba, Gmfss };
 
-enum class RelaunchedFor : std::uint8_t { None, GpuLost, EngineUpdated, Settings };
+enum class RelaunchedFor : std::uint8_t { None, GpuLost, EngineUpdated, Settings, CudaCrash };
 // The text of --relaunched=; empty for None.
 std::string_view relaunched_name(RelaunchedFor reason);
 

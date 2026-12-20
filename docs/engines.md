@@ -32,13 +32,23 @@ model without native kernels is refused at load time.
 
 ### Kernel verdict
 
-When a video opens, the SPAN loaded under CUDA processes one full frame at the working size (flat areas, thin
-lines, gradient, noise); its output is compared with the same model under Vulkan in reference mode
-(`gpu::kReferenceKernels`: the direct kernel of each layer, float sums). Below 30 dB PSNR the kernel is judged
-wrong: the whole chain moves to Vulkan, with a notice on screen and in the log. The verdict is cached per card,
-driver, module, model and size (`kernel-verdicts.tsv`). It is turned off by `--no-kernel-check` or the Advanced
+When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, DistilDRBA, GMFSS) is judged
+against the same model under Vulkan in reference mode (`gpu::kReferenceKernels`: the direct kernel of each layer,
+float sums). The inputs are synthetic frames at the working size (flat areas, thin lines, gradient, grain,
+saturated flats, a moving disc); the CUDA side goes through the playback paths: for SPAN the ring epilogue
+(`enqueue_ring`, with and without an output) and the moving tiles, for interpolation two instants and two
+consecutive pairs (`rife_time`, `rife_pair`, `warp_blend`). Each image must pass every criterion: PSNR, worst
+64×64 tile, worst row or column, mean shift of a plane and of a tile (level shift, colour cast) and detail ratio
+(blur or added noise). The thresholds in `kernel_verdict.h` are deduced, to measure on the card. A refusal moves
+the whole chain to Vulkan, with a notice on screen and in the log; a network the native side could not run is
+refused without being kept. A CUDA crash on a screen that still answers is kept as a refusal and the player
+restarts under Vulkan, not as a lost card. Verdicts are cached per card, driver, module, network, model, size and
+trials (`kernel-verdicts.tsv`); a missing Vulkan reference is retried after a week. Opening cost: the SPAN verdict
+was measured at 1.1 s (0.7 s for the reference); the other networks are not measured yet and are paid once per
+key. A kept refusal applies even with the check turned off, which is done by `--no-kernel-check` or the Advanced
 checkbox "Check the kernels" (on by default), which also turns off the Vulkan checks below. Code:
-`src/app/play/engines/kernel_verdict.h` and `src/app/play/live/chain_verdict.h`.
+`src/app/play/engines/kernel_verdict.h`, `verdict_probes.h`, `verdict_judge.h` and
+`src/app/play/live/chain_verdict.h`.
 
 ### Paths reserved for the reference card
 
