@@ -6,7 +6,7 @@ dark area (BT.2020 luminance of the PQ codes under the --dark threshold, in nits
 of a single 10-bit code (at most 64 out of 65,535). Output: plateaus per megapixel.
 
 The threshold is in nits: dark gradients show between 0.5 and 20 nits, hence 20 nits by default (PQ code about
-0.36). --dark-pq takes a PQ code instead (the old --dark 0.10 was 0.33 nit: it excluded almost all the useful
+0.36). --dark-pq takes a PQ code instead (the old --dark 0.10 was 0.325 nit: it excluded almost all the useful
 range).
 
   banding.py A.ppm [B.ppm …]                 plateaus of each image

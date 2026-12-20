@@ -1,7 +1,9 @@
 name: Rules
 
-# The repository's rules, without building: format, file size, no getenv or atoi, and each GLSL shader
-# compiled to SPIR-V. Called by ci.yml (run by hand) and by release-linux.yml (before any package), so that
+# The repository's rules, without building: format, file size, no getenv or atoi, and the CPU reference
+# shaders of src/kernels/glsl compiled to SPIR-V. The network shaders of src/gpu/vulkan/shaders (variants and
+# named widths of cmake/KirariSpirv.cmake) are only compiled and validated by a build (KIRARI_REQUIRE_SPIRV_VAL
+# in the CI presets), in ci.yml's jobs. Called by ci.yml (run by hand) and by release-linux.yml (before any package), so that
 # nothing ships without passing them.
 on:
   workflow_call:
@@ -69,10 +71,14 @@ jobs:
         run: tools/ci/check-deps-versions.sh
       - name: Anime4K copy intact
         run: tools/deps/anime4k-copy.sh --check
+      - name: Embedded fonts and protocols intact
+        run: tools/ci/check-third-party-provenance.sh
       - name: Fuzz campaign targets
         run: tools/ci/check-fuzz-targets.sh
       - name: Small-card bench
         run: python3 -I tools/bench/small_gpus.py --selftest
+      - name: PR bench without a GPU
+        run: tools/bench/test-pr-bench.sh
       - name: Reference clips manifest
         run: python3 -I tools/bench/clips.py --selftest
       - name: Module graph

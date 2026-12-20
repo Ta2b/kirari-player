@@ -31,8 +31,8 @@ def vulkan_ms(log_text):
     return [float(v) for v in VULKAN.findall(log_text)]
 
 
-def tensorrt_ms(path):
-    """{stage: median in ms} of the .gpu.tsv, empty without it."""
+def profile_ms(path):
+    """{stage: median in ms} of the .gpu.tsv (the CUDA backend's GPU profile next to --stats), empty without it."""
     if not os.path.exists(path):
         return {}
     out = {}
@@ -68,7 +68,7 @@ def collect(directory):
         base = path[:-len(".tsv")]
         log = read_text(base + ".kirari.log") + read_text(base + ".log")
         summary["vulkan_ms"] = vulkan_ms(log)
-        summary["tensorrt_ms"] = tensorrt_ms(base + ".gpu.tsv")
+        summary["profile_ms"] = profile_ms(base + ".gpu.tsv")
         summary["int8"] = INT8.search(log) is not None
         found.setdefault((int(match[1]), match[3]), []).append(summary)
     return found
@@ -89,11 +89,11 @@ def report(found):
             gpu = [v for r in runs for v in r["vulkan_ms"]]
             stages = {}
             for r in runs:
-                for name, ms in r["tensorrt_ms"].items():
+                for name, ms in r["profile_ms"].items():
                     stages.setdefault(name, []).append(ms)
             notes = []
             if stages:
-                notes.append("TensorRT: " + ", ".join(f"{n} {mean(v):.2f}" for n, v in sorted(stages.items())))
+                notes.append("GPU profile: " + ", ".join(f"{n} {mean(v):.2f}" for n, v in sorted(stages.items())))
             if label == "span-int8":
                 notes.append("INT8 taken" if all(r["int8"] for r in runs) else "INT8 not in the log: FP16?")
             visible = [r["visible"] for r in runs]
@@ -130,12 +130,12 @@ def selftest():
                         if round_no == 1:
                             f.write("SPAN INT8: 2x_b5f48-int8-0123456789abcdef.onnx (PSNR 45.1 dB)\n")
                         else:
-                            f.write("SPAN INT8: refused, mean PSNR 30.2 dB under 42.0\n")
+                            f.write("SPAN INT8: refused, mean PSNR 30.2 dB\n")
                     with open(base + ".gpu.tsv", "w", encoding="utf-8") as f:
                         f.write("etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\nrole upscale\t10\t50.0\t5.0\t6.0\n")
         text = report(collect(tmp))
         assert "artcnn-c4f16" in text and " 3.50 " in text, text
-        assert "TensorRT: role upscale 5.00" in text, text
+        assert "GPU profile: role upscale 5.00" in text, text
         assert "INT8 not in the log" in text, text
         assert " 41.67 " in text, text  # 41.667 ms between two new frames
     print("OK")
