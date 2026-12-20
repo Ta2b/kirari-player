@@ -78,6 +78,19 @@ TEST_CASE("The profile measured for other choices is not up to date", "[calibrat
   CHECK(profile_state(with, kHost, {.steady = true, .steady_full = true}) == ProfileState::OtherChoices);
 }
 
+TEST_CASE("What the settings ask to measure", "[calibration_offer]") {
+  PlaySettings settings;
+  settings.auto_smoother = false;
+  settings.temporal_fix = TemporalFix::Strong;
+  settings.temporal_fix_full = true;
+  const WantedMeasure wanted = wanted_of(settings);
+  CHECK(wanted.wish == CalibrationWish{.span = true, .rife = false});
+  CHECK(wanted.steady);
+  CHECK(wanted.steady_full);
+  settings.temporal_fix = TemporalFix::Off;
+  CHECK_FALSE(wanted_of(settings).steady);
+}
+
 TEST_CASE("The calibration is offered at startup in Auto, on mains, unless declined for good",
           "[calibration_offer]") {
   CHECK(offer_at_startup(ProfileState::Missing, kAuto, {}));

@@ -3,6 +3,12 @@
 
 namespace kirari::app::play {
 
+WantedMeasure wanted_of(const PlaySettings& settings) {
+  return {.wish = {.span = settings.auto_sharper, .rife = settings.auto_smoother},
+          .steady = settings.temporal_fix != TemporalFix::Off,
+          .steady_full = settings.temporal_fix_full};
+}
+
 ProfileState profile_state(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
                            const WantedMeasure& wanted) {
   if (!measured) return ProfileState::Missing;

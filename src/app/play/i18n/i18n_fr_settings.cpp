@@ -384,11 +384,6 @@ constexpr std::array kSettingsPages{
     Entry{"Auto again, with the choices this profile was measured with. Your own settings are replaced.",
           "Auto à nouveau, avec les choix pour lesquels ce profil a été mesuré. Vos propres réglages sont "
           "remplacés."},
-    Entry{"Kirari plays a short test clip with several settings and keeps the finest this PC holds without "
-          "stutter: about one minute, two at most. Playback closes meanwhile, then resumes at the same spot.",
-          "Kirari lit un court extrait de test avec plusieurs réglages et garde les plus fins que ce PC "
-          "tient sans saccade : environ une minute, deux au plus. La lecture se ferme pendant ce temps, puis "
-          "reprend au même endroit."},
     Entry{"On battery, the card is slowed down: plug the PC in to calibrate.",
           "Sur batterie, la carte est ralentie : branchez le PC pour calibrer."},
     Entry{"Offer the calibration at startup", "Proposer la calibration au démarrage"},
@@ -406,6 +401,15 @@ constexpr std::array kSettingsPages{
           "rate. Recommended: on.",
           "Auto ajoute des images jusqu'à la fréquence de l'écran (RIFE). Décoché, la vidéo garde sa propre "
           "cadence. Recommandé : activé."},
+    Entry{"Kirari plays a short test clip with several settings and keeps the finest this PC holds without "
+          "stutter: usually one to two minutes, up to about six on a PC that is hard to measure. It measures "
+          "the settings in use: changes not applied yet are discarded. Playback closes meanwhile, then "
+          "resumes at the same spot.",
+          "Kirari lit un court extrait de test avec plusieurs réglages et garde les plus beaux que ce PC "
+          "tient sans saccade : souvent une à deux minutes, jusqu'à six environ sur un PC difficile à "
+          "mesurer. La mesure porte sur les réglages en service : "
+          "les changements pas encore appliqués sont abandonnés. La lecture se ferme pendant ce temps, puis "
+          "reprend au même endroit."},
 };
 
 }  // namespace

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <string>
 
 #include <imgui.h>
 
@@ -91,12 +92,14 @@ std::string profile_reason(ProfileState state, const std::optional<MachineCalibr
       return i18n::tr_format("The graphics card changed since the last measure: {} instead of {}.", host.gpu,
                              measured ? measured->gpu : std::string());
     case ProfileState::OtherEngine:
-      return host.asks_cuda.value_or(host.on_cuda)
+      // From the engine of the measure (calibration_use): a CUDA asked for that falls back to Vulkan plays
+      // through Vulkan, whatever settings.toml says.
+      return measured && (measured->engine == "cuda" || measured->requested_engine == "cuda")
                  ? i18n::tr(
-                       "Kirari now plays through CUDA instead of Vulkan: the measure made with Vulkan no "
+                       "Kirari now plays through Vulkan instead of CUDA: the measure made with CUDA no "
                        "longer applies.")
                  : i18n::tr(
-                       "Kirari now plays through Vulkan instead of CUDA: the measure made with CUDA no "
+                       "Kirari now plays through CUDA instead of Vulkan: the measure made with Vulkan no "
                        "longer applies.");
     case ProfileState::OnBattery:
       return i18n::tr("The last measure ran on battery, with a slowed-down card.");
@@ -156,10 +159,10 @@ void draw_ask(CalibrationView& view, float tall) {
     ImGui::TextWrapped("%s", view.why.c_str());
     ImGui::Spacing();
   }
-  note(
-      i18n::tr("Kirari plays a short test clip with several settings and keeps the finest this PC holds "
-               "without stutter. About one minute, two at most. Your videos are not touched, and you can "
-               "stop at any time."));
+  note(i18n::tr(
+      "Kirari plays a short test clip with several settings and keeps the finest this PC holds "
+      "without stutter. Usually one to two minutes, up to about six on a PC that is hard to measure. "
+      "Your videos are not touched, and you can stop at any time."));
   ImGui::Spacing();
   ImGui::TextUnformatted(i18n::tr("What Kirari measures:"));
   ImGui::Checkbox(i18n::tr("Sharper picture"), &view.sharper);
@@ -168,9 +171,12 @@ void draw_ask(CalibrationView& view, float tall) {
   ImGui::Spacing();
   const bool nothing = !view.sharper && !view.smoother;
   if (nothing) note(i18n::tr("Tick a sharper picture or smoother motion: nothing else is measured."));
-  note(view.at_startup
-           ? i18n::tr("Later: Kirari keeps its current settings and asks again at the next launch.")
-           : i18n::tr("Later: Kirari keeps its current settings."));
+  if (!view.at_startup)
+    note(i18n::tr("Later: Kirari keeps its current settings."));
+  else if (view.never_again)
+    note(i18n::tr("Later: Kirari keeps its current settings and no longer asks at startup."));
+  else
+    note(i18n::tr("Later: Kirari keeps its current settings and asks again at the next launch."));
   ImGui::Spacing();
   ImGui::BeginDisabled(nothing);
   if (primary(i18n::tr("Calibrate now"), tall)) view.start = true;
@@ -207,6 +213,10 @@ void draw_done(CalibrationView& view, float tall) {
     ImGui::Spacing();
     note(view.note);
   }
+  if (!view.failed)
+    note(
+        i18n::tr("Everything stays editable in the settings: Video > General > Calibration brings this "
+                 "profile back."));
   ImGui::Spacing();
   if (view.custom) {
     if (primary(i18n::tr("Apply the calibrated profile"), tall)) view.close = true;
@@ -230,9 +240,17 @@ void draw_calibration_progress(const CalibrationProgress& progress) {
   ImGui::PushStyleColor(ImGuiCol_PlotHistogram, theme::accent());
   ImGui::ProgressBar(std::clamp(progress.fraction, 0.0F, 1.0F), {-1.0F, 0.0F}, "");  // the time says it
   ImGui::PopStyleColor();
-  ImGui::TextUnformatted(i18n::tr_format("{}:{:02} spent · about one minute, two at most",
-                                         progress.elapsed_s / 60, progress.elapsed_s % 60)
-                             .c_str());
+  // Past the usual duration: the time spent, and what "Stop" keeps.
+  const int minutes = progress.elapsed_s / 60;
+  const int seconds = progress.elapsed_s % 60;
+  std::string spent;
+  if (!progress.running)
+    spent = i18n::tr_format("{}:{:02} spent", minutes, seconds);
+  else if (progress.elapsed_s < static_cast<int>(kUsualCalibrationSeconds))
+    spent = i18n::tr_format("{}:{:02} spent · usually one to two minutes", minutes, seconds);
+  else
+    spent = i18n::tr_format("{}:{:02} spent · longer on this PC; Stop keeps your settings", minutes, seconds);
+  ImGui::TextUnformatted(spent.c_str());
   if (progress.trying)
     note(i18n::tr_format("Trying: {}", chain_words(*progress.trying)));
   else if (progress.running)

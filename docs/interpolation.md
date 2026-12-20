@@ -35,13 +35,14 @@ or Steady (a whole number of refreshes between two frames); no effect with VRR. 
 The calibration plays the chain on the card, with the stabilization the user chose, and Auto follows what it holds
 (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. It tries SPAN + RIFE
 first, from the estimated level's step, and replays a close miss but not a clear one: a card the table estimates right
-is measured in one or two runs. It keeps to about a minute: once a chain holds, a new chain is tried only if it ends
-within two minutes; with nothing held, it stops before three and the settings stay. Nothing is measured without the
+is measured in one or two runs, about a minute. It always goes to its end, never cut for time: a card hard to measure
+takes up to about six minutes (22 runs at worst). Nothing is measured without the
 user's go-ahead: the assistant's "Start the calibration", Video > General > "Calibrate now", or the question asked at
 startup, on mains power and outside a driven launch, when this display's profile is missing or out of date (an older
 version, another card or engine, a new driver branch, other Auto choices) (`calibration_offer.h`); "Later" asks again
 at the next launch, "Don't offer again at startup" leaves the box in Video > General. A manual setting switches to
-Custom and keeps the profile; "Back to the calibrated profile" returns to it. On the
+Custom and keeps the profile; "Back to the calibrated profile", or Auto chosen in the list, returns to it with the
+choices it was measured with. On the
 RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass), with full-size stabilization and
 "Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds
 720p (148 fps), not 1080p (6 to 15 fps), because the unchecked box leaves SPAN with float sums: 26.6 ms per frame

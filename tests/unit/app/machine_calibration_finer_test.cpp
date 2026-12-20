@@ -108,7 +108,7 @@ TEST_CASE("C07-05: the accuracy replay counts the losses per targeted frame", "[
     }
     return reading;
   };
-  const auto trials = run_calibration_trials(play, std::stop_token{}, {}, 1080);
+  const auto trials = run_calibration_trials(play, std::stop_token{}, {}, {.height = 1080});
   REQUIRE(trials);
   CHECK(played == 2);
 }

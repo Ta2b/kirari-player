@@ -119,7 +119,7 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
 }
 
 // A play.toml from before the Auto stages kept the assistant's tastes in its calibrations only: they become
-// auto_sharper and auto_smoother once, before Auto rebuilds a chain or measures again.
+// auto_sharper and auto_smoother once, before Auto rebuilds a chain or the calibration is offered.
 void migrate_auto_stages(const std::filesystem::path& settings_path, PlaySettings& saved) {
   if (names_key(settings_path, "video", "auto_smoother") || names_key(settings_path, "video", "auto_sharper"))
     return;
@@ -154,15 +154,34 @@ void follow_wizard(const EngineChange& request, Reopen& reopen, const std::files
   reopen.settings_written = true;
 }
 
-// Before another video: the current chain into play.toml, without the session shortcuts.
-void save_before_next(const Player& player, const Reopen& reopen, const PlaySettings& settings,
-                      const PlayOptions& file_options) {
-  if (reopen.settings_written) return;
+// The playback's settings into play.toml, without the session shortcuts.
+void save_playing(const Player& player, const PlaySettings& settings, const PlayOptions& file_options) {
   const PlaySettings kept = with_kept_choices(player.kept, settings);
   if (auto written = save_settings(player.settings_path,
                                    settings_to_save(kept, player.from_file, player.started, file_options));
       !written)
     log_channel("app")->warn("{}", written.error().detail);
+}
+
+// Before another video: the current chain into play.toml.
+void save_before_next(const Player& player, const Reopen& reopen, const PlaySettings& settings,
+                      const PlayOptions& file_options) {
+  if (!reopen.settings_written) save_playing(player, settings, file_options);
+}
+
+// "Calibrate now" in playback: the chain is closed, its video memory freed; the calibration measures the
+// machine alone, then playback resumes with what it kept, Auto adapted to this video (machine_now reads the
+// new profile). The window closed meanwhile: what the screen left is written, and false.
+bool calibrate_in_playback(Player& player, PlaySettings& settings, const auto& machine_now,
+                           const core::SourceInfo& source, const PlayOptions& file_options) {
+  const CalibrationOutcome calibrated =
+      calibrate_on_screen(player.screen, player.ui, player.paths, player.settings_path.parent_path(),
+                          settings, CalibrationEntry::Settings);
+  settings =
+      settings_for(with_chain(calibrated.settings, apply_preset(calibrated.settings, machine_now(), source)),
+                   file_options);
+  if (calibrated.closed) save_playing(player, settings, file_options);
+  return !calibrated.closed;
 }
 
 // After a chain closed for the export or for a restart: true when the player stops there. A setting applied
@@ -639,18 +658,10 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       settings = (*outcome)->settings;
       if ((*outcome)->rederive)
         settings = rederived(settings, machine_now(), source, file_options, player.kept);
-      // "Calibrate now": the chain is closed, its video memory freed; the calibration measures the machine
-      // alone, then playback resumes with what it kept, Auto adapted to this video.
-      if ((*outcome)->calibrate) {
-        auto calibrated =
-            calibrate_on_screen(player.screen, player.ui, player.paths, player.settings_path.parent_path(),
-                                settings, CalibrationEntry::Settings);
-        if (!calibrated) {
-          player.quit = true;
-          break;
-        }
-        settings = settings_for(with_chain(*calibrated, apply_preset(*calibrated, machine_now(), source)),
-                                file_options);
+      if ((*outcome)->calibrate &&
+          !calibrate_in_playback(player, settings, machine_now, source, file_options)) {
+        player.quit = true;
+        break;
       }
       start_us = (*outcome)->position_us;
       start_paused = (*outcome)->paused;

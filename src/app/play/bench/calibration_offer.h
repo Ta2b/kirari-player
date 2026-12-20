@@ -35,6 +35,9 @@ struct WantedMeasure {
   bool steady_full = false;
 };
 
+// What these settings ask for.
+WantedMeasure wanted_of(const PlaySettings& settings);
+
 // measured: this display's calibration (load_calibration_at), nothing if there is none.
 ProfileState profile_state(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
                            const WantedMeasure& wanted);

@@ -24,14 +24,15 @@ namespace kirari::app::play {
 // What the screen shows of the calibration in progress.
 struct CalibrationProgress {
   bool running = false;
-  float fraction = 0.0F;  // the time spent against kCalibrationSeconds, under 1 until the end
+  float fraction = 0.0F;  // calibration_fraction, 1 at the end
   int elapsed_s = 0;
   std::optional<ChainCandidate> trying;  // the chain being played
   std::vector<CandidateTrial> trials;    // the trials kept so far, in the order played
   std::string note;                      // an engine being prepared (bench_steps.h), otherwise empty
 };
 
-// The bar while the calibration runs: the time spent against the time promised, never full before the end.
+// The bar while the calibration runs: the time spent against the usual duration (85 % at
+// kUsualCalibrationSeconds), then slower towards 97 %, never full before the end.
 float calibration_fraction(double elapsed_s);
 
 // A calibration started from a screen. When destroyed, it stops the trials in progress.
@@ -47,6 +48,7 @@ class CalibrationRun {
   // base: the settings chosen (stability and the grade play during the trials); wish: the stages to keep.
   void start(const PlaySettings& base, const CalibrationWish& wish);
   void cancel();  // "Stop": nothing is written
+  void wait();    // after cancel(): until the thread ends, its result set
   CalibrationProgress progress() const;
   bool started() const { return worker_.has_value(); }
   bool finished() const;

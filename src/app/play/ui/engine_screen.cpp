@@ -246,7 +246,12 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   // On battery the card is throttled and the measure would not be followed: the button waits for mains power.
   shown.bench_on_battery = on_battery();
   if (!asked) {
-    shown.bench.reset();  // back on the screen: the tastes may have changed since the last measure
+    // Back on the screen: a measure finished with the same tastes stays, its profile is written; other
+    // tastes, a stop or a failure need a new one.
+    const auto done = shown.bench ? shown.bench->result() : std::nullopt;
+    if (!done || !*done || shown.bench->wish() != calibration_wish(wizard) ||
+        shown.bench->steady() != wizard.steadier)
+      shown.bench.reset();
     return;
   }
   if (!bench_wanted(wizard) || shown.bench_on_battery) return;

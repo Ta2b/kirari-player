@@ -30,13 +30,19 @@ enum class CalibrationEntry : unsigned char {
   Settings,  // "Calibrate now" in the settings: the measure starts at once
 };
 
-// The calibration on this window. base: the settings of play.toml. Returns them as they should be written:
-// the choices edited on the question, the calibrated Auto after a measure (or the user's Custom settings if
-// they keep them), "Don't offer again"; base as it is after "Later", a stop or a failure. Nothing if the
-// window closes.
-std::optional<PlaySettings> calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                                const std::filesystem::path& data_dir, PlaySettings base,
-                                                CalibrationEntry entry, std::string why = {});
+// What the screen leaves: the settings as they should be written (the choices edited on the question, the
+// calibrated Auto after a measure or the user's Custom settings if they keep them, "Don't offer again"; base
+// as it is after "Later", a stop or a failure), and whether the window closed, after which the player
+// writes them and quits.
+struct CalibrationOutcome {
+  PlaySettings settings;
+  bool closed = false;
+};
+
+// The calibration on this window. base: the settings of play.toml.
+CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
+                                       const std::filesystem::path& data_dir, PlaySettings base,
+                                       CalibrationEntry entry, std::string why = {});
 
 // The startup question (calibration_offer.h), asked when it is due, once per launch; play.toml
 // (settings_path) is written again when the screen changed chosen. False if the window closed.

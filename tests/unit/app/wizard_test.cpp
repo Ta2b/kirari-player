@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/ui/calibration_run.h"
+#include "app/play/ui/calibration_view.h"
 #include "app/play/ui/engine_screen.h"
 #include "french_ui.h"
 
@@ -230,4 +232,28 @@ TEST_CASE("back to the calibrated profile: Auto with the choices it was measured
   calibration.steady = true;
   mine.temporal_fix = TemporalFix::Off;
   CHECK(calibrated_profile(mine, calibration).temporal_fix == TemporalFix::Normal);
+}
+
+TEST_CASE("the calibration bar follows the time, keeps moving past it, and is never full before the end",
+          "[wizard][calibration]") {
+  CHECK(calibration_fraction(0.0) == 0.0F);
+  constexpr double kUsual = kUsualCalibrationSeconds;
+  CHECK(calibration_fraction(kUsual / 2) < calibration_fraction(kUsual));
+  CHECK(calibration_fraction(kUsual) < calibration_fraction(kUsual + 30.0));
+  CHECK(calibration_fraction(kUsual + 30.0) < calibration_fraction(kUsual + 300.0));
+  CHECK(calibration_fraction(3600.0) < 0.98F);
+  CHECK(calibration_fraction(-5.0) == 0.0F);
+}
+
+TEST_CASE("the reason of another engine names the engine of the measure", "[wizard][calibration]") {
+  kirari::app::play::FrenchUi french;
+  MachineCalibration cuda{.gpu = "RTX 3070", .engine = "cuda", .requested_engine = "cuda"};
+  // CUDA asked for, but the kernel verdict sent the chain to Vulkan: Vulkan plays now.
+  const CalibrationHost fell_back{.gpu = "RTX 3070", .on_cuda = false, .asks_cuda = true};
+  const std::string vulkan_now = profile_reason(ProfileState::OtherEngine, cuda, fell_back, {});
+  CHECK(vulkan_now.find("Vulkan au lieu de CUDA") != std::string::npos);
+  MachineCalibration vulkan{.gpu = "RTX 3070", .engine = "vulkan", .requested_engine = "vulkan"};
+  const CalibrationHost on_cuda{.gpu = "RTX 3070", .on_cuda = true, .asks_cuda = true};
+  CHECK(profile_reason(ProfileState::OtherEngine, vulkan, on_cuda, {}).find("CUDA au lieu de Vulkan") !=
+        std::string::npos);
 }

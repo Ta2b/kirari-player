@@ -205,10 +205,11 @@ void follow_calibration(ChainSettings& out, const CalibratedChain& cal, const co
 }
 
 // A calibration gives the chain the user wants now only if it measured every stage wanted: a stage ticked
-// again since plays the estimate until Auto measures again (bounded_estimate). A calibration that wanted RIFE
-// and did not hold it still measured it: followed, without RIFE. SPAN wanted alone under a calibration that
-// kept RIFE alone was never measured alone (RIFE alone ranks first): the estimate too. Stability turned on
-// since is no reason to leave it: its bounds can only be too high, and Auto measures again.
+// again since plays the estimate until the user calibrates again (bounded_estimate). A calibration that
+// wanted RIFE and did not hold it still measured it: followed, without RIFE. SPAN wanted alone under a
+// calibration that kept RIFE alone was never measured alone (RIFE alone ranks first): the estimate too.
+// Stability turned on since is no reason to leave it: its bounds can only be too high, and the calibration
+// is offered again.
 bool covers(const CalibratedChain& cal, const ChainSettings& wanted) {
   if ((wanted.auto_sharper && !cal.tried_span) || (wanted.auto_smoother && !cal.tried_rife)) return false;
   return !(wanted.auto_sharper && !wanted.auto_smoother && !cal.span && cal.rife);

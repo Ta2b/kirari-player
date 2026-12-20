@@ -28,6 +28,9 @@ inline constexpr int kExplorationSourceHeight = 1080;
 
 // The key of play_variant's refusal when the run exceeded its delay (an engine build, often).
 inline constexpr std::string_view kTrialTimedOutKey = "bench.timed-out";
+// The key of play_variant's refusal when the run's player stopped without a reading (a crash, no device):
+// its reason is in the log, not in the user's words.
+inline constexpr std::string_view kTrialSilentKey = "bench.no-reading";
 
 struct BenchPlan {
   std::filesystem::path executable;  // kirari itself

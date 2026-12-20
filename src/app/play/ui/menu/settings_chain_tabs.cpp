@@ -63,17 +63,19 @@ void stability_section(PlaySettings& d) {
     // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage): label returns a literal
     levels[static_cast<std::size_t>(i)] = {.value = level, .name = i18n::tr(label(level).data())};
   }
-  panel::choice(i18n::tr("Temporal stabilization"), d.temporal_fix, kDefaults.temporal_fix,
-                std::span<const panel::Option<TemporalFix>>(levels),
-                {.body = i18n::tr(
-                     "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
-                     "flickering grain) by comparing each frame with the three before and the three after. "
-                     "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
-                     "small movements. Speed: about half the cost of upscaling, as it works at half size and "
-                     "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. In Auto, "
-                     "turning it on or off, or changing its size, measures this PC again before the next "
-                     "video. Recommended: Off, or Normal on an RTX card."),
-                 .apply = panel::Apply::Reload});
+  panel::choice(
+      i18n::tr("Temporal stabilization"), d.temporal_fix, kDefaults.temporal_fix,
+      std::span<const panel::Option<TemporalFix>>(levels),
+      {.body = i18n::tr(
+           "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
+           "flickering grain) by comparing each frame with the three before and the three after. "
+           "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
+           "small movements. Speed: about half the cost of upscaling, as it works at half size and "
+           "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. In Auto, "
+           "the calibrated profile stays followed; after turning it on or off, or changing its size, "
+           "Kirari offers the calibration again at the next launch. Recommended: Off, or Normal on "
+           "an RTX card."),
+       .apply = panel::Apply::Reload});
   // The size it works at, just below: the same trade-off of cost against fineness as the level.
   const std::array<panel::Option<bool>, 2> sizes{{
       {false, i18n::tr("Half size"), i18n::tr("Works at half size and keeps the full detail. Recommended.")},

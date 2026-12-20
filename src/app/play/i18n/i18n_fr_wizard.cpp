@@ -209,14 +209,7 @@ constexpr std::array kWizardTexts{
           "Langues : {}, VO sous-titrée (Langues > Langues)"},
     Entry{"Languages: chosen track by track (Languages > Languages)",
           "Langues : choisies piste par piste (Langues > Langues)"},
-    Entry{"nothing held within three minutes; the settings stay as they were",
-          "rien n'a tenu en trois minutes ; les réglages restent tels qu'ils étaient"},
     Entry{"The calibration did not finish", "La calibration n'a pas abouti"},
-    Entry{"Nothing held within three minutes: the card may still be preparing its engines. The settings stay "
-          "as they were; you can calibrate again later.",
-          "Rien n'a tenu en trois minutes : la carte prépare peut-être encore ses moteurs. Les réglages "
-          "restent tels qu'ils étaient ; vous pourrez recalibrer plus tard."},
-    Entry{"The settings stay as they were. {}", "Les réglages restent tels qu'ils étaient. {}"},
     Entry{"Calibration profile saved for this display", "Profil de calibration enregistré pour cet écran"},
     Entry{"Nothing held on this PC: Kirari plays the videos as they are, without upscaling or interpolation.",
           "Rien n'a tenu sur ce PC : Kirari lit les vidéos telles quelles, sans agrandissement ni "
@@ -272,12 +265,6 @@ constexpr std::array kWizardTexts{
     Entry{"Does not hold", "Ne tient pas"},
     Entry{"{} · {:.1f} frames per second for {:.0f}", "{} · {:.1f} images par seconde pour {:.0f}"},
     Entry{"{} · did not play", "{} · n'a pas pu être lu"},
-    Entry{
-        "Kirari plays a short test clip with several settings and keeps the finest this PC holds without "
-        "stutter. About one minute, two at most. Your videos are not touched, and you can stop at any time.",
-        "Kirari lit un court extrait de test avec plusieurs réglages et garde les plus fins que ce PC tient "
-        "sans saccade. Environ une minute, deux au plus. Vos vidéos ne sont pas touchées, et vous pouvez "
-        "arrêter à tout moment."},
     Entry{"What Kirari measures:", "Ce que Kirari mesure :"},
     Entry{"Tick a sharper picture or smoother motion: nothing else is measured.",
           "Cochez une image plus nette ou un mouvement plus fluide : rien d'autre n'est mesuré."},
@@ -298,19 +285,11 @@ constexpr std::array kWizardTexts{
         "Stability costs the card a lot: without it, the stage removed above may fit. About one more minute.",
         "La stabilisation coûte beaucoup à la carte : sans elle, l'étape retirée ci-dessus peut tenir. "
         "Environ une minute de plus."},
-    Entry{"{}:{:02} spent · about one minute, two at most",
-          "{}:{:02} écoulées · environ une minute, deux au plus"},
     Entry{"Trying: {}", "Essai : {}"},
     Entry{"Preparing the test clip", "Préparation de l'extrait de test"},
     Entry{"Calibrate Kirari for this PC?", "Calibrer Kirari pour ce PC ?"},
     Entry{"Calibrating Kirari for this PC", "Calibration de Kirari pour ce PC"},
     Entry{"Calibrate your card", "Calibrer votre carte"},
-    Entry{"Kirari plays a short test clip with what you ticked and keeps the finest settings this PC holds "
-          "without stutter. About one minute, two at most. The window may flicker, and you can stop at any "
-          "time.",
-          "Kirari lit un court extrait de test avec ce que vous avez coché et garde les réglages les plus "
-          "fins que ce PC tient sans saccade. Environ une minute, deux au plus. La fenêtre peut clignoter, "
-          "et vous pouvez arrêter à tout moment."},
     Entry{"On battery, the card is slowed down and the measure would be wrong: plug the PC in to calibrate "
           "now, or skip and Kirari offers it at a later launch.",
           "Sur batterie, la carte est ralentie et la mesure serait fausse : branchez le PC pour calibrer "
@@ -328,6 +307,35 @@ constexpr std::array kWizardTexts{
           "later launch.",
           "Non calibré : Auto joue les réglages estimés pour cette carte et propose la calibration à un "
           "prochain lancement."},
+    Entry{"a test player stopped without measuring (details in the log)",
+          "un lecteur d'essai s'est arrêté sans mesurer (détails dans le journal)"},
+    Entry{
+        "a test player took too long to start: the card may still be preparing its engines",
+        "un lecteur d'essai a mis trop longtemps à démarrer : la carte prépare peut-être encore ses moteurs"},
+    Entry{"Why: {}. The settings stay as they were; you can calibrate again later.",
+          "Raison : {}. Les réglages restent tels quels ; vous pourrez calibrer plus tard."},
+    Entry{"Kirari plays a short test clip with several settings and keeps the finest this PC holds without "
+          "stutter. Usually one to two minutes, up to about six on a PC that is hard to measure. Your videos "
+          "are not touched, and you can stop at any time.",
+          "Kirari lit un court extrait de test avec plusieurs réglages et garde les plus beaux que ce PC "
+          "tient sans saccade. Souvent une à deux minutes, jusqu'à six environ sur un PC difficile à "
+          "mesurer. Vos vidéos ne sont pas touchées et vous pouvez arrêter à tout moment."},
+    Entry{"Later: Kirari keeps its current settings and no longer asks at startup.",
+          "Plus tard : Kirari garde ses réglages actuels et ne demande plus au démarrage."},
+    Entry{
+        "Everything stays editable in the settings: Video > General > Calibration brings this profile back.",
+        "Tout reste modifiable dans les réglages : Vidéo > Général > Calibration remet ce profil."},
+    Entry{"{}:{:02} spent", "{}:{:02} écoulées"},
+    Entry{"{}:{:02} spent · usually one to two minutes", "{}:{:02} écoulées · souvent une à deux minutes"},
+    Entry{"{}:{:02} spent · longer on this PC; Stop keeps your settings",
+          "{}:{:02} écoulées · plus long sur ce PC ; Arrêter garde vos réglages"},
+    Entry{"Kirari plays a short test clip with what you ticked and keeps the finest settings this PC holds "
+          "without stutter. Usually one to two minutes, up to about six on a PC that is hard to measure. The "
+          "window may flicker, and you can stop at any time.",
+          "Kirari lit un court extrait de test avec ce que vous avez coché et garde les plus beaux réglages "
+          "que ce PC tient sans saccade. Souvent une à deux minutes, jusqu'à six environ sur un PC difficile "
+          "à mesurer. La fenêtre peut clignoter et vous pouvez arrêter à tout moment."},
+    Entry{"Measure again", "Mesurer de nouveau"},
 };
 
 }  // namespace

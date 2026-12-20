@@ -93,9 +93,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
   section(i18n::tr("Calibration"));
   read_profile(choices, calibration);
   const std::optional<MachineCalibration>& profile = calibration.profile;
-  const WantedMeasure wanted{.wish = {.span = d.auto_sharper, .rife = d.auto_smoother},
-                             .steady = d.temporal_fix != TemporalFix::Off,
-                             .steady_full = d.temporal_fix_full};
+  const WantedMeasure wanted = wanted_of(d);
   const ProfileState state = profile_state(profile, choices.calibration_host, wanted);
   bool applied = false;
   if (!profile) {
@@ -106,7 +104,10 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
       ImGui::TextColored(panel::kGood, "%s", i18n::tr("Up to date"));
     else
       note(profile_reason(state, profile, choices.calibration_host, wanted));
-    if (d.preset != Preset::Auto) {
+    // A profile Auto no longer follows (another card, engine or version, measured on battery) would bring
+    // back the estimate, not what it says: "Calibrate now" instead.
+    const bool followed = calibration_use(*profile, choices.calibration_host) == CalibrationUse::Followed;
+    if (d.preset != Preset::Auto && followed) {
       note(i18n::tr("Your own settings play: the profile stays saved."));
       if (ImGui::Button(i18n::tr("Back to the calibrated profile"))) {
         d = with_preset_chain(calibrated_profile(d, *profile), choices);
@@ -126,8 +127,10 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Calibrate now"),
              i18n::tr("Kirari plays a short test clip with several settings and keeps the finest this PC "
-                      "holds without stutter: about one minute, two at most. Playback closes meanwhile, then "
-                      "resumes at the same spot."),
+                      "holds without stutter: usually one to two minutes, up to about six on a PC that is "
+                      "hard to measure. It measures the settings in use: changes not applied yet are "
+                      "discarded. Playback closes meanwhile, then resumes at the "
+                      "same spot."),
              panel::Apply::Live,
              panel::unless(!calibration.on_battery,
                            i18n::tr("On battery, the card is slowed down: plug the PC in to calibrate.")));

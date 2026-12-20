@@ -374,12 +374,12 @@ bool int_in(std::string_view text, int low, int high, int& out) {
   return true;
 }
 
-// "kirari calibrate [--display-height=N] [--display-hz=N] [--tier=N] [--no-matrix] [--visible]": the bench of
-// the "Bench results" page, from the command line (runs on a measurement machine); writes calibration.toml in
-// the user's data. --tier: the card's level (0 Economy to 4 Ultra), which gives the models played
-// (auto_config.h); this command does not open the card and cannot estimate it: without --tier, 3 (Quality,
-// Tier::Quality), the level of the measurement machine's RTX 4070 Ti. --no-matrix: the models of a card
-// without matrix units (ArtCNN C4F16 instead of SPAN), which it cannot guess either.
+// "kirari calibrate [--display-height=N] [--display-hz=N] [--tier=N] [--no-matrix] [--visible]": the
+// calibration screen's search, from the command line (runs on a measurement machine); writes this display's
+// calibration file in the user's data. --tier: the card's level (0 Economy to 4 Ultra), which gives the
+// models played (auto_config.h); this command does not open the card and cannot estimate it: without
+// --tier, 3 (Quality, Tier::Quality), the level of the measurement machine's RTX 4070 Ti. --no-matrix: the
+// models of a card without matrix units (ArtCNN C4F16 instead of SPAN), which it cannot guess either.
 int run_calibrate_command(const std::vector<std::string_view>& args) {
   namespace play = kirari::app::play;
   int display_height = 2160;

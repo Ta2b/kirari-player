@@ -248,19 +248,18 @@ bool home_wizard(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
   return !shown || *shown;
 }
 
-// "Calibrate now" in the settings: the measure on this window, then play.toml written with what it kept.
-// False if the window closed.
+// "Calibrate now" in the settings: the measure on this window, then play.toml written with what it kept,
+// even when the window closed (false then).
 bool home_calibration(const HomeScreen& h, HomeState& st, LatestWriter& writer) {
   writer.flush();  // the screen that opens writes play.toml: the home screen's last write first
-  auto calibrated = calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(), st.saved,
-                                        CalibrationEntry::Settings);
-  if (!calibrated) return false;
-  if (*calibrated != st.saved) {
-    st.saved = std::move(*calibrated);
+  CalibrationOutcome calibrated = calibrate_on_screen(h.screen, h.ui, h.paths, h.settings_path.parent_path(),
+                                                      st.saved, CalibrationEntry::Settings);
+  if (calibrated.settings != st.saved) {
+    st.saved = std::move(calibrated.settings);
     if (auto written = save_settings(h.settings_path, st.saved); !written)
       log_channel("app")->warn("{}", written.error().detail);
   }
-  return true;
+  return !calibrated.closed;
 }
 
 // The home screen switches to another network engine: settings.toml keeps it for the video that will open.

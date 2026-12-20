@@ -159,8 +159,8 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
   if (!view.bench) {
     note(
         i18n::tr("Kirari plays a short test clip with what you ticked and keeps the finest settings this PC "
-                 "holds without stutter. About one minute, two at most. The window may flicker, and you can "
-                 "stop at any time."));
+                 "holds without stutter. Usually one to two minutes, up to about six on a PC that is hard to "
+                 "measure. The window may flicker, and you can stop at any time."));
     ImGui::Spacing();
     if (view.bench_on_battery)
       note(
@@ -193,6 +193,9 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
     note(i18n::tr("Done. The next screen shows what was kept."));
   else
     note(i18n::tr("The measurement did not finish: the estimate for this card is kept (see log)."));
+  ImGui::BeginDisabled(view.bench_on_battery);
+  if (ImGui::Button(i18n::tr("Measure again"))) view.bench_asked = true;
+  ImGui::EndDisabled();
 }
 
 // --- The result ---

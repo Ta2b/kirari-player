@@ -608,7 +608,8 @@ TEST_CASE("Auto keeps a stage the user unticked off, measured or not", "[auto_co
   CHECK(ticked_again.upscale);
   CHECK(ticked_again.work_height <= 540);
   // A calibration that wanted RIFE and did not hold it still measured it: followed, without RIFE, and
-  // stability turned on since keeps following it (its bounds can only be too high; Auto measures again).
+  // stability turned on since keeps following it (its bounds can only be too high; the calibration is
+  // offered again).
   Machine rife_refused = machine;
   rife_refused.calibrated = CalibratedChain{.span = true, .rife = false, .height = 720};
   CHECK_FALSE(apply_preset(with(Preset::Auto), rife_refused, k1080p24).rife_auto);

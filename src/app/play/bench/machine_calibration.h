@@ -12,8 +12,8 @@
 //    Quality ones: a card the table underestimates moves up a model;
 // 3. if SPAN + RIFE holds nowhere, RIFE alone (SPAN off), then SPAN alone from the estimated step if RIFE
 //    alone does not hold either.
-// The user is promised about a minute, two at most (kCalibrationSeconds): once a chain holds, the search
-// keeps the best it measured rather than start a run that would end later.
+// The search always goes to its end: a card the table estimates right is done in one to two minutes
+// (kUsualCalibrationSeconds), a card hard to measure in up to about six.
 // The models are those of the card's estimated level (auto_config.h: SPAN Balanced Sharp b8f64 and RIFE 4.25
 // at Quality and Ultra, SPAN Performance Sharp and RIFE 4.22 lite below), at the Balanced level (FP16) like
 // the Auto that will play (candidate_settings, version 6 below). DistilDRBA is not tried. Here the search,
@@ -190,16 +190,10 @@ bool clearly_short(const BenchReading& reading, double target_fps);
 // not counted. kMaxCalibrationRuns only guards against a search that would loop; it never cuts one short
 // (machine_calibration_test.cpp).
 inline constexpr int kMaxCalibrationRuns = 24;
-// The time the user is promised: about a minute, two at most. Once a chain holds, a new chain is only tried
-// if it and its possible replay end before kCalibrationSeconds (at the mean duration of the runs so far); the
-// best chain measured is kept. A run lasts kBenchSeconds plus the opening of its player.
-inline constexpr double kCalibrationSeconds = 120.0;
-// Without any chain held yet, the search goes on (otherwise there is no result) until a new run would end
-// after kCalibrationGuardSeconds: the calibration then fails and the settings stay. A card that holds nothing
-// is done in about seven runs, under two minutes.
-inline constexpr double kCalibrationGuardSeconds = 180.0;
-// The key of the refusal when nothing held within kCalibrationGuardSeconds.
-inline constexpr std::string_view kCalibrationOverTimeKey = "calibration.over-time";
+// The usual duration of a calibration, which the screen shows: two to three runs of kBenchSeconds and their
+// opening, the writing of the clip and the first build of the engines the first time. The search is never
+// cut for time: its worst cases measured, 22 runs, take about six minutes.
+inline constexpr double kUsualCalibrationSeconds = 120.0;
 
 // The stages a calibration measured (the tastes it was bounded by): each search tries SPAN when it is wanted
 // and RIFE when it is wanted (next_wished), so a stage absent from every trial was not wanted. Without
@@ -265,29 +259,31 @@ struct CalibrationTrials {
   std::string driver;
   std::string engine;
 };
-// What the screen follows of the search, and its clock. Every member may stay empty.
+// What the screen follows of the search. Every member may stay empty.
 struct SearchWatch {
-  // The seconds since the calibration started; empty: the steady clock, from the start of the search. The
-  // tests give a clock that their fake runs move forward.
-  std::function<double()> elapsed_s;
   std::function<void(const ChainCandidate&)> starts;    // a run is about to play this chain
   std::function<void(const CandidateTrial&)> recorded;  // a trial is kept, after its replay if any
 };
+// Where a search starts: the card's estimated step (calibration_start_height), whether its models can move
+// up (try_finer, next_candidate) and the stages to keep.
+struct SearchStart {
+  int height = 0;
+  bool try_finer = false;
+  CalibrationWish wish;
+};
 // The search: next_candidate until the end, each run replayed once when it does not hold or barely holds, or
-// when it exceeded its delay, within the time promised (kCalibrationSeconds, kCalibrationGuardSeconds).
-// Refusals: Cancelled on a stop request, the first run's if it returns nothing, kCalibrationOverTimeKey when
-// nothing held within kCalibrationGuardSeconds.
+// when it exceeded its delay. Refusals: Cancelled on a stop request, the first run's if it returns nothing.
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,
                                                                  const SearchWatch& watch,
-                                                                 int start_height = 0, bool try_finer = false,
-                                                                 const CalibrationWish& wish = {});
+                                                                 const SearchStart& from = {});
 
 // The runs, one after the other: base carries the user's settings (stability and the grade play during the
 // runs), tier the card's estimated level (its models: calibration_models, with plan.matrices). The bench
 // sequence is written to plan.video if it is missing; the result to plan.data's calibration file for this
-// display, unless plan.data is empty or the search was stopped. Refusals: Cancelled on a stop request,
-// DecodeFailed if the first run returns nothing. wish: the stages to keep (all by default).
+// display, unless plan.data is empty or the search was stopped. Refusals: Cancelled on a stop request (the
+// writing of the sequence included), DecodeFailed if the first run returns nothing. wish: the stages to keep
+// (all by default).
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,
                                                              int display_height, Tier tier,
                                                              const std::stop_token& stop,

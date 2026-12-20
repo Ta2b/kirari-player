@@ -2,6 +2,7 @@
 #include "app/play/ui/calibration_run.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <utility>
 
@@ -13,7 +14,13 @@
 namespace kirari::app::play {
 
 float calibration_fraction(double elapsed_s) {
-  return std::clamp(static_cast<float>(elapsed_s / kCalibrationSeconds), 0.0F, 0.97F);
+  constexpr double kAtUsual = 0.85;
+  constexpr double kCeiling = 0.97;
+  const double t = std::max(0.0, elapsed_s);
+  if (t <= kUsualCalibrationSeconds) return static_cast<float>(kAtUsual * t / kUsualCalibrationSeconds);
+  // A card hard to measure or a first build of the engines: the bar keeps moving, more and more slowly.
+  const double beyond = (t - kUsualCalibrationSeconds) / kUsualCalibrationSeconds;
+  return static_cast<float>(kAtUsual + ((kCeiling - kAtUsual) * (1.0 - std::exp(-beyond))));
 }
 
 CalibrationRun::CalibrationRun(BenchPlan plan, int display_height, Tier tier)
@@ -37,39 +44,38 @@ void CalibrationRun::start(const PlaySettings& base, const CalibrationWish& wish
   shared_ = std::make_shared<Shared>();
   plan_.shown = &shared_->progress;
   shared_->started_us = host_now_us();
-  auto worker = start_thread(
-      "calibration", ThreadReport([shared = shared_](const Refusal& refusal) {
-        const std::scoped_lock lock(shared->mutex);
-        if (shared->result) return;
-        shared->result = std::unexpected(refusal);
-        shared->finished_us = host_now_us();
-      }),
-      [shared = shared_, plan = plan_, base, height = display_height_, tier = tier_, wish](
-          const std::stop_token& stop, const ThreadReport&) {
-        // The time the user sees: from "Calibrate now", the writing of the sequence included.
-        const SearchWatch watch{
-            .elapsed_s = [shared] { return static_cast<double>(host_now_us() - shared->started_us) / 1e6; },
-            .starts =
-                [shared](const ChainCandidate& chain) {
-                  const std::scoped_lock lock(shared->mutex);
-                  shared->trying = chain;
-                },
-            .recorded =
-                [shared](const CandidateTrial& trial) {
-                  const std::scoped_lock lock(shared->mutex);
-                  // A chain played again on a second visit replaces its line.
-                  const auto same = std::ranges::find(shared->trials, trial.chain, &CandidateTrial::chain);
-                  if (same != shared->trials.end())
-                    *same = trial;
-                  else
-                    shared->trials.push_back(trial);
-                }};
-        auto done = calibrate_machine(plan, base, height, tier, stop, watch, wish);
-        const std::scoped_lock lock(shared->mutex);
-        shared->trying.reset();
-        shared->result = std::move(done);
-        shared->finished_us = host_now_us();
-      });
+  auto worker =
+      start_thread("calibration", ThreadReport([shared = shared_](const Refusal& refusal) {
+                     const std::scoped_lock lock(shared->mutex);
+                     if (shared->result) return;
+                     shared->result = std::unexpected(refusal);
+                     shared->finished_us = host_now_us();
+                   }),
+                   [shared = shared_, plan = plan_, base, height = display_height_, tier = tier_, wish](
+                       const std::stop_token& stop, const ThreadReport&) {
+                     const SearchWatch watch{.starts =
+                                                 [shared](const ChainCandidate& chain) {
+                                                   const std::scoped_lock lock(shared->mutex);
+                                                   shared->trying = chain;
+                                                 },
+                                             .recorded =
+                                                 [shared](const CandidateTrial& trial) {
+                                                   const std::scoped_lock lock(shared->mutex);
+                                                   // A chain played again on a second visit replaces its
+                                                   // line.
+                                                   const auto same = std::ranges::find(
+                                                       shared->trials, trial.chain, &CandidateTrial::chain);
+                                                   if (same != shared->trials.end())
+                                                     *same = trial;
+                                                   else
+                                                     shared->trials.push_back(trial);
+                                                 }};
+                     auto done = calibrate_machine(plan, base, height, tier, stop, watch, wish);
+                     const std::scoped_lock lock(shared->mutex);
+                     shared->trying.reset();
+                     shared->result = std::move(done);
+                     shared->finished_us = host_now_us();
+                   });
   if (!worker) {
     log_channel("app")->warn("calibration: {}", worker.error().detail);
     const std::scoped_lock lock(shared_->mutex);
@@ -82,6 +88,10 @@ void CalibrationRun::start(const PlaySettings& base, const CalibrationWish& wish
 
 void CalibrationRun::cancel() {
   if (worker_) worker_->request_stop();
+}
+
+void CalibrationRun::wait() {
+  if (worker_ && worker_->joinable()) worker_->join();
 }
 
 CalibrationProgress CalibrationRun::progress() const {
