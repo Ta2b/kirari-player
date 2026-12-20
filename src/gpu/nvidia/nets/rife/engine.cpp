@@ -1,7 +1,13 @@
+// The fused RIFE engine of the CUDA backend (engine.h): the native network (net.cu) between the fused entry,
+// glue and end, its buffers in the lane's activation zone (kernels/spec/rife_fused.h), the check at load and
+// the compiled shape presets of the reference card (docs/engines.md, "Paths reserved for the reference
+// card"). Reference: RIFE v4 (arXiv 2011.06294), the 4.22 lite and 4.25 models.
 #include "gpu/nvidia/nets/rife/engine.h"
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
+#include <cstring>
 #include <format>
 #include <optional>
 #include <utility>
@@ -15,8 +21,9 @@ namespace kirari::gpu::cuda {
 
 namespace {
 
-// Measured outside playback on an RTX 4070 Ti at 1920×1088. The choices only control the tiles and the slices
-// of the FP32 sums.
+// Chosen outside playback on an RTX 4070 Ti at 1920×1088; the measurement that keeps them belongs in
+// docs/engines.md (still to be recorded there). The choices control the tiles, the slices and the parts of K
+// of the FP32 sums: the parts of K change the order of the sums, hence the bits, against the reference shape.
 struct NativeTile {
   int k = 16;
   int n = 16;
@@ -83,6 +90,14 @@ std::vector<RifeNativeTuned> native_preset(const RifeFusedKey& key) {
   return tuned;
 }
 
+// Trial KIRARI_AB_RIFE_TUNE=1: without a preset (any other card or size), each layer is tuned on the bench
+// among the shapes that return the bits of the reference shape, instead of taking the reference shape. The
+// image does not change; the load time and the pair time are to be measured (docs/engines.md).
+bool tune_without_preset() {
+  const char* const tune = std::getenv("KIRARI_AB_RIFE_TUNE");  // env: bench
+  return tune != nullptr && std::strcmp(tune, "1") == 0;
+}
+
 }  // namespace
 
 RifeFusedEngine::~RifeFusedEngine() {
@@ -104,7 +119,16 @@ std::unique_ptr<RifeFusedEngine> RifeFusedEngine::for_key(const RifeFusedKey& ke
 
 std::expected<void, Refusal> RifeFusedEngine::finish_loading(
     const std::shared_ptr<SharedActivations>& shared) {
-  layout_ = kernels::rife_fused_layout(plan_, height_, width_, true);
+  // Only the buffers the native blocks touch: a block computed on the fly writes no X (the last one only its
+  // compact flow), a last block that does the end writes no Y. At 1920 × 1088 under RIFE 4.25, about 209 MB
+  // of the lane's zone.
+  kernels::RifeFusedUnused unused;
+  for (int b = 1; b < plan_.blocks; ++b)
+    if (glued(b))
+      unused.x_pitch[static_cast<std::size_t>(b)] = b + 1 == plan_.blocks ? kRifeCompactFlowPitch : -1;
+  const FusedFinishParams end{.height = height_, .width = width_, .x_pitch = last_x_pitch()};
+  unused.y_last = fused_end(end);
+  layout_ = kernels::rife_fused_layout(plan_, height_, width_, true, false, 0, unused);
   own_activation_ = net_->workspace_bytes();
   scratch_offset_ = scratch_offset_for(*shared);
   if (auto ok = use_zone(shared); !ok) return ok;
@@ -126,9 +150,10 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
   const std::vector<int> reduce(key.plan.reduce.begin(), key.plan.reduce.begin() + key.plan.blocks);
   constexpr RifeNativePrecision precision{ConvSums::kF32, ConvSums::kF32};
   auto tuned = native_preset(key);
+  const bool autotune = tuned.empty() && tune_without_preset();
   std::string error;
   auto net = RifeNativeNet::create(pieces, reduce, key.height, key.width, precision, scratch.stream, tuned,
-                                   error, false);
+                                   error, autotune);
   if (!net) return refuse(RefusalCode::FormatUnsupported, "CUDA RIFE: " + error);
   auto engine = for_key(key);
   engine->net_ = std::move(net);
@@ -336,18 +361,15 @@ FusedFinishParams RifeFusedEngine::finish_params(const void* in, std::byte* base
   const auto at_ptr = [base](std::size_t offset) { return static_cast<void*>(base + offset); };
   const auto last = static_cast<std::size_t>(plan_.blocks - 1);
   const kernels::FusedDims y_last = kernels::rife_fused_y(plan_, plan_.blocks - 1, h, w);
-  FusedFinishParams finish{
-      .height = h,
-      .width = w,
-      .input = in,
-      .x_last = at_ptr(layout_.x[last]),
-      .y_last = at_ptr(layout_.y[last]),
-      .y_height = y_last.height,
-      .y_width = y_last.width,
-      .x_pitch = glued(plan_.blocks - 1)
-                     ? kRifeCompactFlowPitch
-                     : pitch(kernels::rife_fused_x(plan_, plan_.blocks - 1, h, w).channels),
-      .y_pitch = pitch(y_last.channels)};
+  FusedFinishParams finish{.height = h,
+                           .width = w,
+                           .input = in,
+                           .x_last = at_ptr(layout_.x[last]),
+                           .y_last = at_ptr(layout_.y[last]),
+                           .y_height = y_last.height,
+                           .y_width = y_last.width,
+                           .x_pitch = last_x_pitch(),
+                           .y_pitch = pitch(y_last.channels)};
   if (motion_) {
     finish.flow = tensor_address(outputs[0]);
     finish.mask = tensor_address(outputs[1]);

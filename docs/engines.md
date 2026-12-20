@@ -19,8 +19,11 @@ The module links neither TensorRT nor any NVIDIA library except cudart, statical
 kernels (`src/gpu/nvidia/nets/<network>`), with no engine build at first launch. Convolutions share
 `kernels/conv` (`conv_native`). RIFE and GMFSS use fixed shapes (presets of the RTX 4070 Ti at 1080p, otherwise
 the reference shape), with no bench and no bit check (GMFSS: `nets/gmfss/conv_shape.cu`). Only the generic path
-of DistilDRBA tunes each layer at load time, with a bench that requires the same bits as the reference shape. A
-model without native kernels is refused at load time.
+of DistilDRBA tunes each layer at load time, with a bench that requires the same bits as the reference shape. It
+only tries the shapes that sum in the reference order (slice of 16 channels, K not split, no streaming), varying
+the tile and the rows per warp; a shape that differs is rejected before being timed. Wider slices and split K
+change the order of the sums, so they cannot keep the bits; they come back only with a reference that contains
+them. A model without native kernels is refused at load time.
 
 - **SPAN**: native FP16 (vertical Winograd), built for `75-real;86-real;89-real;120`; about 8.3 ms for 1080p →
   4K on an RTX 4070 Ti. Turing through `mma` m16n8k8 without `cp.async` (correctness checked, speed not measured
@@ -54,7 +57,10 @@ Other kernel choices tuned on that card are guarded by its traits, 60 SMs (and s
 name: DistilDRBA (`ada_60_sm_`, `nets/drba/coarse.cu`, `tail.cu`), the GMFSS tile masks at 1080p (GridNet and
 FeatureNet at 960 × 576, `nets/gmfss/conv_plan.cu`), the RIFE glue (`nets/rife/net.cu`), the compact GMFlow MLP
 (`nets/gmflow/mlp_net.cu`) and the second convolution of SPAN b5f48 (`nets/span/native16.cu`). The DistilDRBA
-glue at 1080p (`hot_glue_`, `hot_xor_`, `cold_glue_`, `nets/drba/engine.cpp`) applies to every Ada card.
+glue at 1080p (`hot_glue_`, `hot_xor_`, `cold_glue_`, `nets/drba/engine.cpp`) and the RGB read of the compact
+RIFE encoder through `mma` m16n8k8 (`kernels/conv/pick.cu`, built for sm 8.9 only) apply to every Ada card. The
+latter has no recorded measurement yet: ABBA on the encoder with and without it (`tools/bench/trt_abba.py`)
+decides whether it stays on Ada, extends to sm 8.0 and later, or goes.
 
 Extending them to another card takes an ABBA measurement on it and a bit-identical image.
 
@@ -179,9 +185,16 @@ otherwise, with its decision date; `tools/ci/check-trial-options.py` fails once 
 
 - **SPAN** (`KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`, `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu
   fallback `experimental.sharp1_winograd`), **RIFE** (`KIRARI_AB_RIFE_RESIDENT`): decided with their migration.
+- **CUDA RIFE without a preset** (`KIRARI_AB_RIFE_TUNE=1`): a card or size other than the RTX 4070 Ti at
+  1920 × 1088 tunes each layer on the bench (same bits as the reference shape, above) instead of taking the
+  reference shape everywhere. To keep as default if the pair gets faster for a bearable load time: measure a
+  1920 × 800 clip in RIFE 4.25 on the reference card with and without it (`tools/bench/trt_abba.py`, nsys range
+  "fused RIFE engine", and the log time between "engine" and "ready").
 - **CUDA reductions**: `KIRARI_AB_WARP_PAN_ONCE=1` computes `pan_global` once per pair instead of once per warp
   (same estimate); `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and `frame_stats` in two fixed-order passes
-  (`io/ordered_sum.cuh`), for bit-reproducible playback.
+  (`io/ordered_sum.cuh`), for bit-reproducible playback. GMFSS is the exception: its splats sum by FP32
+  atomics in a free order, under CUDA (and the order of the indexed slots follows the race of the atomics) as
+  under Vulkan, so two runs of the same frame can differ in their last bits even with the trial.
 - **GMFSS and GMFlow** (`KIRARI_AB_GMFLOW_*`, `KIRARI_AB_GMFSS_*`, the fallback `--no-gmfss-feature-reuse`): native
   kernel shapes and layouts, each to be kept or deleted on an ABBA measurement on the reference card.
 - **Vulkan**:
@@ -191,6 +204,11 @@ otherwise, with its decision date; `tools/ci/check-trial-options.py` fails once 
     tile (`matrix_weights_columns`), bit-identical, to be judged on a Radeon 860M;
   - `KIRARI_AB_VK_F16P_FLUSH=16|32|64`: the packed fp16 direct kernel flushes its sums to float every N
     channels instead of 8, to be judged on an RX 6500 XT.
+  - `KIRARI_AB_VK_ATOMIC_FLOAT=1`: the GMFSS splat adds with the native atomic float addition
+    (`VK_EXT_shader_atomic_float`, enabled where the driver offers it) instead of a compare-exchange loop
+    (about 500 M atomics per interpolated frame at 1080p). The order of the additions is free in both. To be
+    judged on the reference card under Vulkan: `--profile-dispatches` on a 1080p GMFSS clip, time of
+    `gmfss_splat` with and without it.
 
 `--span-tiles-check` is a diagnostic tool. Band sweeps (wave tails) are done on the bench:
 `kirari_span_fp8_run --fp16 --winograd-unrolled --bench 200 --band N`.

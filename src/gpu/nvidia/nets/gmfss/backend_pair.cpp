@@ -64,6 +64,10 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
                                              gmfss_feature_reuse_, gmflow_fast_, manifest->motion_height,
                                              manifest->motion_width);
   if (!direct) return std::unexpected(std::move(direct.error()));
+  if (!(*direct)->fast_refused().empty())
+    log(BackendLogLevel::Warn,
+        std::format("direct CUDA GMFSS: fast GMFlow refused ({}), ordinary GMFlow instead",
+                    (*direct)->fast_refused()));
   const auto ms =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
   log(BackendLogLevel::Info, manifest->motion_height > 0

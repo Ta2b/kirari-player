@@ -1,3 +1,6 @@
+// GMFlow in the GMFSS pair under CUDA (pair_flow_net.h): the backbone, the transformer, the global then the
+// local matching and the convex upsampling, at the fusion's size or at the reduced motion size, with its
+// buffers placed in one work zone. Reference: GMFlow (arXiv 2111.13680), the weights of GMFSS Fortuna Union.
 #include "gpu/nvidia/nets/gmflow/pair_flow_net.h"
 
 #include <algorithm>

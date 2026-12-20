@@ -1,7 +1,8 @@
 // The native RIFE (nets/rife/net.h): the layers of each piece planned once, their shape (nets/rife/plan.h)
-// chosen at load time by timing, then one launch per layer. The activations between two layers alternate
-// between two buffers of the work zone; a ResConv's input therefore stays readable for its residual addition.
-// A split-K layer stores its partial sums in a third buffer, after the two.
+// chosen at load time (a preset, the bench, or the reference shape), then one launch per layer. The
+// activations between two layers alternate between two buffers of the work zone; a ResConv's input therefore
+// stays readable for its residual addition. A split-K layer stores its partial sums in a third buffer, after
+// the two.
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -226,13 +227,21 @@ class Net final : public RifeNativeNet {
     if (layer.activation) {
       std::vector<float> slope(static_cast<std::size_t>(pad16(conv.cout)), 0.F);
       std::copy(conv.slope.begin(), conv.slope.end(), slope.begin());
-      if (!sent(layer.slope.upload(slope.data(), slope.size() * sizeof(float), loading_), error))
-        return false;
+      if (!send(layer.slope, slope.data(), slope.size() * sizeof(float), error)) return false;
     }
-    return sent(layer.bias.upload(dense.bias.data(), dense.bias.size() * sizeof(float), loading_), error);
+    return send(layer.bias, dense.bias.data(), dense.bias.size() * sizeof(float), error);
   }
 
-  static bool sent(cudaError_t result, std::string& error) {
+  // The loading lane belongs to the caller of create, who destroys it on return: forgotten there, an upload
+  // after loading is refused instead of going to a destroyed stream.
+  void loaded() { loaded_ = true; }
+
+  bool send(DeviceBuffer& to, const void* from, std::size_t bytes, std::string& error) const {
+    if (loaded_) {
+      error = "native RIFE weights: upload after loading";
+      return false;
+    }
+    const cudaError_t result = to.upload(from, bytes, loading_);
     if (result == cudaSuccess) return true;
     static_cast<void>(cudaGetLastError());
     error = std::string("native RIFE weights: ") + cudaGetErrorString(result);
@@ -241,7 +250,7 @@ class Net final : public RifeNativeNet {
 
   bool upload_weights(DeviceBuffer& to, const rn::Dense& dense, int ct, std::string& error) const {
     const std::vector<std::uint32_t> packed = rn::packed_weights(dense, ct);
-    return sent(to.upload(packed.data(), packed.size() * sizeof(std::uint32_t), loading_), error);
+    return send(to, packed.data(), packed.size() * sizeof(std::uint32_t), error);
   }
 
   rn::GlueLaunch d2_glue(const Layer& layer, std::span<const int> scales) const {
@@ -372,7 +381,7 @@ class Net final : public RifeNativeNet {
                        .bands = known->bands,
                        .compact_encoder = known->compact_encoder,
                        .resident_residual = known->resident_residual};
-      // The compiled presets are a different contract from the shapes read from the verdict.
+      // The compiled presets of the reference card are taken as they are, without the bench.
       if (!autotune_ && shape(layer, cfg)) return upload_weights(layer.w, dense, layer.cfg.ct, error);
       Config base = cfg;
       base.resident_residual = false;
@@ -413,11 +422,12 @@ class Net final : public RifeNativeNet {
     }
     const void* w = packed(16);
     if (w == nullptr || !at.bench->reference(rn::bench_shot(layer, w), error)) return false;
+    // Only the shapes that sum in the reference order: slice of 16 (slice then tap), K not split, no
+    // streaming (slice of 64, tap then slice). The others cannot return the reference bits on every input,
+    // even when they happen to on the bench's.
     auto configs = rn::configs(layer.sums, layer.kind, extent, sms_);
-    if (rn::can_stream(layer)) {
-      const auto streamed = rn::stream_configs(layer.sums, layer.kind, extent, sms_);
-      configs.insert(configs.end(), streamed.begin(), streamed.end());
-    }
+    std::erase_if(configs,
+                  [](const Config& cfg) { return cfg.kc != 16 || cfg.ksplit != 1 || cfg.bands > 0; });
     Config best = reference;
     float fastest = std::numeric_limits<float>::infinity();
     layer.rejected = 0;
@@ -508,7 +518,8 @@ class Net final : public RifeNativeNet {
   }
 
   RifeNativePrecision precision_;
-  cudaStream_t loading_;  // the loading lane: uploads and bench
+  cudaStream_t loading_;  // the loading lane: uploads and bench, until create returns (loaded_)
+  bool loaded_ = false;
   bool autotune_;
   bool direct_lite_1080_;
   int first_block_ = 1;
@@ -558,6 +569,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_ifnet(const std::array<Rife
       return nullptr;
     }
   }
+  net->loaded();
   return net;
 }
 
@@ -610,6 +622,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create_drba(const std::array<RifeN
     error = cudaGetErrorString(result);
     return nullptr;
   }
+  net->loaded();
   return net;
 }
 
@@ -669,6 +682,7 @@ std::unique_ptr<RifeNativeNet> RifeNativeNet::create(const std::vector<RifeNativ
     error = std::string("loading: ") + cudaGetErrorString(result);
     return nullptr;
   }
+  net->loaded();
   return net;
 }
 
