@@ -140,8 +140,10 @@ jobs:
             sha="$(git rev-parse "refs/tags/$release^{commit}")"
           fi
           dir="$(mktemp -d)"
+          # The releases repository has a single source, which attach-assets.sh reads too.
+          repo="$(sed -n 's/^KIRARI_RELEASE_REPO=//p' tools/release/versions.env | tr -d '\r')"
           for platform in linux windows; do
-            gh release download "$release" -R "$GITHUB_REPOSITORY" -p "hardware-report-$platform.json" -D "$dir" \
+            gh release download "$release" -R "$repo" -p "hardware-report-$platform.json" -D "$dir" \
               || { echo "::error::hardware-report-$platform.json is missing from release $release: run the hardware tests on the $platform machine and attach it (tools/release/hardware_report.py)"; exit 1; }
             python3 -I tools/release/hardware_report.py check --sha "$sha" --platform "$platform" \
               "$dir/hardware-report-$platform.json" || { echo "::error::$platform hardware test report of $release refused"; exit 1; }
