@@ -611,7 +611,7 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
   namespace play = kirari::app::play;
   if (!instance) return std::nullopt;
   const play::TrialStep step =
-      play::begin_update_trial(play::paths::update_state(data), play::find_install_place(executable));
+      play::begin_update_trial(play::paths::update_state(data), play::launch_install_place(executable));
   if (step == play::TrialStep::Go) return std::nullopt;
   instance.reset();
   if (step == play::TrialStep::Busy) {

@@ -34,6 +34,9 @@
 #ifndef KIRARI_UPDATE_PUBKEY
 #define KIRARI_UPDATE_PUBKEY ""
 #endif
+#ifndef KIRARI_UPDATE_PUBKEY_BACKUP
+#define KIRARI_UPDATE_PUBKEY_BACKUP ""
+#endif
 #ifndef KIRARI_VERSION
 #define KIRARI_VERSION "0.0.0"
 #endif
@@ -392,7 +395,7 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
     return refuse(RefusalCode::HashMismatch, i18n::tr("the manifest signature is wrong: update ignored"));
   auto manifest = core::parse_update_manifest(manifest_text);
   if (!manifest) {
-    // core's detail is in French, for the log; the screen says the same thing in the chosen language.
+    // core's detail is technical, for the log; the screen says it in the chosen language.
     log_channel("app")->info("update manifest: {}",  // i18n-ok: log
                              manifest.error().detail);
     return refuse(manifest.error().code, i18n::tr("the update manifest is unreadable or incomplete"));
@@ -453,12 +456,16 @@ std::expected<std::string, Refusal> run_update_check(UpdateState& state, const s
   }
   state.last_error.clear();
   if (!checked->newer) {
+    // A release withdrawn by the maintainer: what was downloaded or prepared for it is not installed at the
+    // next closing either (the folders go with the leftovers, clean_install_leftovers).
     state.latest_version.clear();
     state.notes_url.clear();
+    forget_withdrawn(state, installed_version());
     return checked->message;
   }
   state.latest_version = checked->newer->version;
   state.notes_url = checked->newer->notes_url;
+  forget_withdrawn(state, state.latest_version);
   return checked->message;
 }
 

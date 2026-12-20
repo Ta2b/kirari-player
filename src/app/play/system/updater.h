@@ -89,6 +89,10 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view toml_tex
 // Forgets the announcement, and the prepared update, of a version already installed (or older, or
 // unreadable): after installation, the notice does not come back until the next check, which may take a week.
 void forget_installed_announce(UpdateState& state, std::string_view installed);
+// Forgets the download and the prepared update of a version newer than latest, the newest the signed
+// manifest still announces (or the installed version when it announces nothing newer): a release the
+// maintainer withdrew is not installed at the next closing.
+void forget_withdrawn(UpdateState& state, std::string_view latest);
 // Missing: the empty state. Unreadable: the empty state, but with the revoked keys that can still be read in
 // it; save_update_state then keeps a copy of the file in <file>.bak. The announcement of a version that is no
 // longer new is forgotten.
