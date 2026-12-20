@@ -27,8 +27,9 @@ namespace kirari::app::play {
 bool UpdateNews::worth_telling(const UpdateState& state, UpdateMode mode) const {
   if (mode == UpdateMode::Never || offered.load()) return false;
   if ((!state.ready_version.empty() || !state.fetched_version.empty()) && ready_here.load()) return true;
+  // A version that did not start here waits for a newer one, as on the launch screen (launch_step).
   return !state.latest_version.empty() && state.latest_version != state.skipped_version &&
-         !reminded_later(state, core::unix_now_s());
+         state.latest_version != state.refused_version && !reminded_later(state, core::unix_now_s());
 }
 
 namespace {

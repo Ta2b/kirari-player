@@ -153,6 +153,12 @@ TEST_CASE("updates: a version skipped or already offered at launch is not announ
   CHECK_FALSE(news.worth_telling(skipped, UpdateMode::Ask));
   skipped.latest_version = "99.1.0";  // a newer one is
   CHECK(news.worth_telling(skipped, UpdateMode::Ask));
+  // A version that did not start here is not announced; a newer one is.
+  UpdateState refused = available;
+  refused.refused_version = "99.0.0";
+  CHECK_FALSE(news.worth_telling(refused, UpdateMode::Ask));
+  refused.latest_version = "99.1.0";
+  CHECK(news.worth_telling(refused, UpdateMode::Ask));
   // "Remind me later": quiet for the day, during playback too.
   UpdateState later = available;
   later.remind_version = "99.0.0";
