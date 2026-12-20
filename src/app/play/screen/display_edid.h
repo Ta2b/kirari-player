@@ -19,6 +19,11 @@
 
 #include "render/display_model.h"
 
+#if defined(__linux__)
+struct drm_mode_get_connector;  // <drm/drm_mode.h>
+struct drm_mode_modeinfo;
+#endif
+
 namespace kirari::app::play {
 
 enum class OledSource : std::uint8_t { DisplayId, KnownModel, Heuristic, Unknown };
@@ -87,6 +92,13 @@ std::string describe_for_log(const DisplayFacts& display);
 // sysfs, then /dev/dri/cardN, GETCONNECTOR, GETENCODER and the CRTC's VRR_ENABLED property. Nothing outside
 // Linux or if the system does not say.
 std::optional<bool> vrr_armed_now(std::string_view connector);
+
+#if defined(__linux__)
+// The GETCONNECTOR request that reads the connector's current state without asking the kernel for a probe
+// (count_modes != 0, mode written to `mode`), as libdrm's drmModeGetConnectorCurrent. Pure, for the tests.
+void prepare_current_connector_read(::drm_mode_get_connector& connector, ::drm_mode_modeinfo& mode,
+                                    std::uint32_t connector_id);
+#endif
 
 // The armed state read in DRM, pure. Without a CRTC (output off), nothing is armed; VRR_ENABLED missing
 // (descriptor without DRM_CLIENT_CAP_ATOMIC, driver without VRR) is an unknown state, never "not armed".

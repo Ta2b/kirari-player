@@ -65,7 +65,10 @@ std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared
   attempts.push_back(media::HwApi::D3d11va);
 #endif
 #if defined(__linux__)
-  if (!nvidia_gpu) attempts.push_back(media::HwApi::Vaapi);
+  // On an NVIDIA card (the chain sent to Vulkan by the verdict, or no CUDA module), NVDEC copied to host
+  // memory plays the part D3D11VA plays under Windows: MPEG-2, VC-1 or MPEG-4 ASP stay off the processor.
+  // Without the proprietary driver (NVK), libcuda is missing and the attempt is set aside.
+  attempts.push_back(nvidia_gpu ? media::HwApi::Cuda : media::HwApi::Vaapi);
 #endif
   attempts.push_back(media::HwApi::Software);
   return attempts;

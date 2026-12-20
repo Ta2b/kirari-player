@@ -22,13 +22,16 @@ constexpr std::optional<bool> nv_vrr_armed(std::uint32_t flags, bool in_mode_see
 
 class VrrWatch {
  public:
-  explicit VrrWatch(bool armed) : armed_(armed) {}
+  // known: the system said the starting state; otherwise (Windows without NVAPI) armed is only the state the
+  // pacing assumes, and known_armed() stays empty until a read says it.
+  explicit VrrWatch(bool armed, bool known = true) : armed_(armed), known_(known) {}
 
   // A read (nothing: the system does not say, ignored). Returns the new state when it changes.
   std::optional<bool> observe(std::optional<bool> reading) {
     if (!reading) return std::nullopt;
     if (*reading == armed_) {
       pending_ = false;
+      known_ = true;
       return std::nullopt;
     }
     if (!pending_) {
@@ -37,12 +40,14 @@ class VrrWatch {
     }
     armed_ = *reading;
     pending_ = false;
+    known_ = true;
     return armed_;
   }
 
   // A sure read (present timing): kept at once, without confirmation; nothing, ignored.
   std::optional<bool> observe_sure(std::optional<bool> reading) {
     pending_ = false;
+    if (reading) known_ = true;
     if (!reading || *reading == armed_) return std::nullopt;
     armed_ = *reading;
     return armed_;
@@ -53,12 +58,15 @@ class VrrWatch {
   }
 
   bool armed() const { return armed_; }
+  // The armed state as a read gave it; nothing as long as no read said it.
+  std::optional<bool> known_armed() const { return known_ ? std::optional<bool>(armed_) : std::nullopt; }
 
  private:
   bool armed_;
   // A read different from armed_ waits for its confirmation. A boolean is enough: the only value different
   // from armed_ is !armed_. An optional<bool> would make gcc 13 report an uninitialized read (Release).
   bool pending_ = false;
+  bool known_ = true;
 };
 
 }  // namespace kirari::app::play

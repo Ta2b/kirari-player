@@ -67,8 +67,8 @@ void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output
 // elsewhere, Vulkan Video on the screen's device when FFmpeg shares it (shared_vulkan: the frames stay on the
 // GPU, the Vulkan backend reads them in place), then, under Linux, VA-API (AMD's or Intel's video block) and,
 // under Windows, D3D11VA, copied to host memory, then software decoding. On a Mac, VideoToolbox (the chip's
-// media block) first, copied to host memory. On an NVIDIA card, VA-API only exists through a third-party
-// driver on top of NVDEC: the attempt is skipped (nvidia_gpu).
+// media block) first, copied to host memory. On an NVIDIA card under Linux, VA-API only exists through a
+// third-party driver on top of NVDEC: NVDEC itself is tried instead, copied to host memory (nvidia_gpu).
 std::vector<media::HwApi> decoder_attempts(std::string_view backend, bool shared_vulkan,
                                            bool nvidia_gpu = false);
 

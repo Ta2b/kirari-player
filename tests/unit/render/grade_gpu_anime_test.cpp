@@ -258,4 +258,61 @@ TEST_CASE("anime HDR: deep blacks follow the series, not the shot (P3.52)", "[re
         Catch::Approx(luma(graded_rgb(gpu, dim, dark_shot)[mid])).epsilon(0.01));
 }
 
+TEST_CASE("anime HDR: the output stays opaque when the last pass is skipped (D23-04)", "[render][gpu]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  // PQ output without metadata, true black off: the end-of-grade pass is skipped (//!WHEN), and the anime
+  // pass's alpha reaches the target. It used to carry the emitter mask, 0 with the detector off.
+  const std::vector<std::uint16_t> pixels = graded_image(gpu, ramp(1000.0, 1.0, 1.0), anime_params());
+  const std::size_t row = static_cast<std::size_t>(kSide / 2) * kSide;
+  for (std::size_t x = 0; x < static_cast<std::size_t>(kSide); x += 37) {
+    INFO("x " << x);
+    CHECK(pixels[(row + x) * 4 + 3] == 65535);
+  }
+}
+
+TEST_CASE("anime HDR: a saturated colour above the display's peak keeps its hue (D23-05)", "[render][gpu]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  // An orange ramp up to 10,000 nits, compressed toward a 1000-nit display (white at 203: k = 1). The gamut
+  // expansion raises the red above the peak at the top: a per-channel clip there made G/R rise (toward
+  // yellow).
+  gpu.grade->set_kwin_match(Grade::KwinMatch{.reference = 203.0, .peak = 1000.0});
+  const std::vector<Rgb> out = graded_rgb(gpu, ramp(10000.0, 0.45, 0.08), anime_params());
+  gpu.grade->set_kwin_match(std::nullopt);
+  // The brightest pixel whose red stays clearly under the peak, and the top of the ramp.
+  std::size_t below = 0;
+  for (std::size_t x = 0; x < out.size(); ++x)
+    if (out[x][0] < 0.8 * kPeak) below = x;
+  const Rgb& top = out.back();
+  REQUIRE(out[below][0] > 1.0);
+  INFO("below the peak: R " << out[below][0] << " G " << out[below][1] << "; top: R " << top[0] << " G "
+                            << top[1]);
+  CHECK(std::max({top[0], top[1], top[2]}) <= kPeak * 1.01);
+  CHECK(top[1] / top[0] <= out[below][1] / out[below][0] + 0.05);
+}
+
+// D23-02, awaiting the maintainer's decision on the grade's default levels: kept as a known gap
+// ([!shouldfail] runs it and reports it), not a goal the defaults meet today.
+TEST_CASE("anime SDR output: source white 255 stays 255 with default settings (known gap, D23-02)",
+          "[render][gpu][!shouldfail]") {
+  Gpu gpu;
+  require_device(gpu);
+  REQUIRE(gpu.grade);
+  const auto decision = decide_grade(GradeSettings{}, GradeContext{.route = core::HdrMode::Native,
+                                                                   .source_hdr = false,
+                                                                   .output_pq = true,
+                                                                   .enabled = true,
+                                                                   .peak_nits = kPeak});
+  REQUIRE(decision);
+  GradeParams p = decision->params;
+  sdr_tonemap(p);
+  p.sdr_gamma = 2.2;
+  const std::vector<Rgb> out = graded_codes(gpu, sdr_ramp(1.0, 1.0, 1.0), p);
+  INFO("source white comes out at code " << out.back()[0] * 255.0);
+  CHECK(out.back()[0] >= 254.0 / 255.0);
+}
+
 }  // namespace kirari::render

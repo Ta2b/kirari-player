@@ -30,7 +30,7 @@ DisplayProbe::DisplayProbe(SDL_Window* window, DisplayReaders readers, void (*wa
   if (started)
     thread_ = std::move(*started);
   else
-    log_channel("app")->warn("wireless screen readout, done on the spot: {}",  // i18n-ok: log
+    log_channel("app")->warn("screen readout without its thread, done on the spot: {}",  // i18n-ok: log
                              started.error().detail);
 }
 
@@ -39,9 +39,11 @@ DisplayProbe::~DisplayProbe() {
   changed_.notify_all();
 }
 
-void DisplayProbe::ask(DisplaySdl sdl, bool peak, bool vrr, std::string connector, bool display) {
+std::uint64_t DisplayProbe::ask(DisplaySdl sdl, bool peak, bool vrr, std::string connector, bool display) {
+  std::uint64_t serial = 0;
   {
     const std::scoped_lock lock(mutex_);
+    serial = ++serial_;
     // A request still pending keeps what it already wanted to read again.
     const bool had_peak = pending_ && pending_->peak;
     const bool had_vrr = pending_ && pending_->vrr;
@@ -50,13 +52,15 @@ void DisplayProbe::ask(DisplaySdl sdl, bool peak, bool vrr, std::string connecto
                        .peak = peak || had_peak,
                        .vrr = vrr || had_vrr || !connector.empty(),
                        .connector = std::move(connector),
-                       .display = display || had_display};
+                       .display = display || had_display,
+                       .serial = serial};
   }
   if (!thread_.joinable()) {
     serve_pending();
-    return;
+    return serial;
   }
   changed_.notify_one();
+  return serial;
 }
 
 void DisplayProbe::serve_pending() {
@@ -112,6 +116,7 @@ void DisplayProbe::serve(const Request& request) {
     if (request.display && readers_.display) {
       reading.display_read = true;
       reading.display = readers_.display(window_, request.sdl);
+      reading.display_serial = request.serial;
     }
     reading.took_us = host_now_us() - start;
     {
@@ -129,6 +134,7 @@ void DisplayProbe::serve(const Request& request) {
         if (!reading.display_read && done_->display_read) {
           reading.display_read = true;
           reading.display = std::move(done_->display);
+          reading.display_serial = done_->display_serial;
         }
       }
       done_ = reading;

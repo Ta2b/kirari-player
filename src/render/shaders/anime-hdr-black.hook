@@ -318,8 +318,12 @@ vec4 ajk_pass(vec4 px) {
     } else if (emit_strength > 0.0) {
         n = ajk_emit_boost(n, clamp(px.a, 0.0, 1.0));
     }
+    // Above the peak, the three channels scale together: a per-channel clip after the gamut expansion would
+    // turn a saturated colour's hue.
+    float hi = max(n.r, max(n.g, n.b));
+    if (hi > kwin_peak) n *= kwin_peak / hi;
     // Back to the signal: the compositor will multiply by k, without compressing anything more.
-    px.rgb = ajk_lin_to_pq(min(n, kwin_peak) / (kwin_ref / 203.0 * 10000.0));
+    px.rgb = ajk_lin_to_pq(n / (kwin_ref / 203.0 * 10000.0));
     px.a = 1.0;
     return px;
 }

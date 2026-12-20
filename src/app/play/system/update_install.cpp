@@ -115,15 +115,26 @@ std::expected<void, Refusal> system_unpack(const fs::path& archive, const fs::pa
   return {};
 }
 
-// tar does not flush what it writes: a power cut after the swap could leave empty files (ext4, btrfs)
-// although the renames and the trial are on disk. Only the player's file system is flushed, not a slow USB
-// disk or a network share elsewhere. NTFS journals the files of a closed handle.
+// tar does not flush what it writes: a power cut after the swap could leave empty files (ext4, btrfs, NTFS,
+// which only journals metadata) although the renames and the trial are on disk, and the trial is driven by
+// the new kirari.exe itself. Linux: only the player's file system is flushed, not a slow USB disk or a
+// network share elsewhere. Windows has no syncfs: each extracted file, FlushFileBuffers through sync_file
+// (retried while Defender scans it).
 void sync_unpacked(const fs::path& into) {
 #ifdef __linux__
   const int folder = ::open(into.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (folder < 0) return;
   ::syncfs(folder);
   ::close(folder);
+#elif defined(_WIN32)
+  std::error_code error;
+  for (fs::recursive_directory_iterator it(into, error), end; !error && it != end; it.increment(error)) {
+    std::error_code kind;
+    if (!it->is_regular_file(kind)) continue;
+    if (const std::error_code synced = core::sync_file_retrying(it->path(), core::kLargeFilePatience))
+      log_channel("app")->warn("update: {} not flushed to disk ({})", core::to_utf8(it->path().filename()),
+                               synced.message());
+  }
 #else
   static_cast<void>(into);
 #endif

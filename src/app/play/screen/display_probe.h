@@ -31,7 +31,10 @@ struct DisplayReading {
   std::optional<bool> vrr_armed;        // window_vrr_armed
   bool display_read = false;            // the screen was requested, and read again
   std::optional<DisplayFacts> display;  // window_display
-  std::int64_t took_us = 0;             // the sample's time, for the log
+  // The ask that requested the screen read (DisplayProbe::ask): a read started before a later ask does not
+  // describe what that ask wanted (the window has moved since).
+  std::uint64_t display_serial = 0;
+  std::int64_t took_us = 0;  // the sample's time, for the log
 };
 
 // What the thread reads again: host_facts.h's functions by default, doubles in the tests.
@@ -53,8 +56,9 @@ class DisplayProbe {
   DisplayProbe& operator=(const DisplayProbe&) = delete;
 
   // A sample: the refresh rate always, the peak if `peak`, the armed VRR if `connector` is not empty (Linux)
-  // or if `vrr` (Windows, NVAPI), the window's screen (EDID, NVAPI) if `display`. Main thread.
-  void ask(DisplaySdl sdl, bool peak, bool vrr, std::string connector, bool display = false);
+  // or if `vrr` (Windows, NVAPI), the window's screen (EDID, NVAPI) if `display`. Main thread. Returns this
+  // ask's serial, increasing: a reading answers it once its display_serial is at least that.
+  std::uint64_t ask(DisplaySdl sdl, bool peak, bool vrr, std::string connector, bool display = false);
   // The last finished sample, once; nothing otherwise. Main thread.
   std::optional<DisplayReading> take();
   // A sample is requested or running.
@@ -67,6 +71,7 @@ class DisplayProbe {
     bool vrr = false;
     std::string connector;
     bool display = false;
+    std::uint64_t serial = 0;
   };
   void run(const std::stop_token& stop);
   void serve(const Request& request);
@@ -80,6 +85,7 @@ class DisplayProbe {
   std::condition_variable_any changed_;
   std::optional<Request> pending_;
   bool running_ = false;
+  std::uint64_t serial_ = 0;
   std::optional<DisplayReading> done_;
   std::jthread thread_;  // last: stopped before the rest
 };
