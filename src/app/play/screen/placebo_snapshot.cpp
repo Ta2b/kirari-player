@@ -50,7 +50,8 @@ std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_of
   std::vector<std::uint8_t> pixels(static_cast<std::size_t>(out.width) *
                                    static_cast<std::size_t>(out.height) * 4 * bytes);
   auto rendered = compose(image, sdr);
-  if (rendered) draw_ui(ui_data, sdr);
+  // Without an interface to draw (a capture), draw_ui is not called: with nullptr it frees the kept one.
+  if (rendered && ui_data != nullptr) draw_ui(ui_data, sdr);
   pl_tex_transfer_params download{};
   download.tex = tex;
   download.ptr = pixels.data();
@@ -68,9 +69,10 @@ std::expected<void, Refusal> PlaceboScreen::Impl::save_snapshot(const pl_frame* 
                                                                 const std::filesystem::path& path) {
   // PQ only if the screen receives it; otherwise the snapshot stays in SDR.
   const bool pq = core::to_utf8(path).ends_with(".pq.ppm") && target.color.transfer == PL_COLOR_TRC_PQ;
-  // The loaded grade is the PQ one; rendered in sRGB, the snapshot comes out without it (ticked or unticked,
-  // the same file). Only .pq.ppm is faithful: the log says so.
-  if (!pq && target.color.transfer == PL_COLOR_TRC_PQ && grade && channel)
+  // The loaded grade is the PQ one; rendered in sRGB by the screen, the snapshot comes out without it. A
+  // frame graded before the warp is already graded PQ, which libplacebo brings down to sRGB: no warning then.
+  // Only .pq.ppm is the picture the screen receives.
+  if (!pq && target.color.transfer == PL_COLOR_TRC_PQ && grade && !frame_graded && channel)
     channel->warn(
         "snapshot {}: HDR10 output, the SDR picture has no grade; a .pq.ppm name keeps "
         "the graded picture as the screen receives it",

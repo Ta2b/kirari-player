@@ -48,6 +48,13 @@ bool intel_matrix_cores(std::string_view gpu_name) {
   return false;
 }
 
+MatrixUnits matrix_units_of(GpuVendor vendor, std::string_view gpu_name, bool tile16, bool mesa_nvk) {
+  if (!tile16) return {};
+  return MatrixUnits{.tensor_cores = vendor == GpuVendor::Nvidia && !mesa_nvk,
+                     .wmma = vendor == GpuVendor::Amd && amd_matrix_cores(gpu_name),
+                     .xmx = vendor == GpuVendor::Intel && intel_matrix_cores(gpu_name)};
+}
+
 core::SystemInfo system_of(const GpuFacts& gpu, core::Os os) {
   return core::SystemInfo{.os = os,
                           .gpus = {core::GpuInfo{.vendor = gpu.vendor,

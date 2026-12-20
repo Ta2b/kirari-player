@@ -327,16 +327,17 @@ std::string display_name(SDL_Window* window) {
 GpuFacts gpu_facts(const PlaceboScreen& screen) {
   const PlaceboScreen::DeviceFacts facts = screen.device_facts();
   const GpuVendor vendor = vendor_from_pci(facts.pci_vendor);
-  return GpuFacts{
-      .name = facts.name,
-      .driver = facts.driver,
-      .vendor = vendor,
-      .vram_bytes = facts.vram_bytes,
-      .host_visible_vram_bytes = facts.host_visible_vram_bytes,
-      .tensor_cores = vendor == GpuVendor::Nvidia && facts.cooperative_matrix,
-      .wmma = vendor == GpuVendor::Amd && facts.cooperative_matrix && amd_matrix_cores(facts.name),
-      .mesa_nvk = vendor == GpuVendor::Nvidia && facts.mesa_nvk,
-      .xmx = vendor == GpuVendor::Intel && facts.cooperative_matrix && intel_matrix_cores(facts.name)};
+  const bool nvk = vendor == GpuVendor::Nvidia && facts.mesa_nvk;
+  const MatrixUnits units = matrix_units_of(vendor, facts.name, facts.matrix_tile16, nvk);
+  return GpuFacts{.name = facts.name,
+                  .driver = facts.driver,
+                  .vendor = vendor,
+                  .vram_bytes = facts.vram_bytes,
+                  .host_visible_vram_bytes = facts.host_visible_vram_bytes,
+                  .tensor_cores = units.tensor_cores,
+                  .wmma = units.wmma,
+                  .mesa_nvk = nvk,
+                  .xmx = units.xmx};
 }
 
 bool on_battery() {
