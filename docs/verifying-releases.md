@@ -28,11 +28,12 @@ manifest above still covers `kirari-windows-x64.zip` and `kirari-windows-x64-set
 ## Installing updates
 
 Nothing is downloaded or installed without the user seeing it. At launch, the player checks for a new version
-(General > Application: at every launch by default, daily or weekly), with a "Checking for updates" screen that can
-be skipped. In *Ask me*, the default, a newer version is offered on a screen (Install now, What's new, Later). In
-*Install automatically*, it is installed without the question, with the same screen and its progress bar. *Never*
-checks nothing. During the session, a version found later is only announced; "Install now" in General >
-Application installs it.
+(General > Application: at every launch by default, daily or weekly). The check's screen, with Skip, only appears if
+the check lasts more than 0.7 s, and the check gives up after 5 s, so an episode opened by a double click is not held
+back. In *Ask before installing*, the default, a newer version is offered on a screen: Install now, Skip this version,
+Remind me later (the next day), and a What's new link. In *Install automatically*, it is installed without the
+question, with the same screen and its progress bar. *Never* checks nothing. During the session, a version found
+later is only announced; "Install now" in General > Application downloads it, then "Restart to install" installs it.
 
 The signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
 archive) and `windows-x64` (the zip, which also updates a copy installed by the setup). The player downloads the one
