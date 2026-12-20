@@ -53,7 +53,9 @@ RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass),
 instead of 15.4. In playback under Vulkan, box checked, 1080p takes per source frame 15.4 ms for SPAN and 12.6 ms for
 stabilization, plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
 motion, but Fast drops to 30 fps in fights, where a fixed ×2 holds 48: nearly full, the GPU computes instants instead
-of sources it could show.
+of sources it could show. Since then, with VRR, the instant that would fall past a source gives way to the source:
+with a step of about half a pair, Fast becomes a ×2 anchored on the sources, one inference per pair (simulated; not
+measured in playback yet: `--stats` in a fight, the share of sources, and nsys for the RIFE inferences per pair).
 
 ## Reference observations
 
