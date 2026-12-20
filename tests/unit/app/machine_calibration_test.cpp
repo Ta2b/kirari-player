@@ -262,6 +262,10 @@ TEST_CASE("calibration.toml reads back the trials and the recommendation", "[mac
   CalibrationHost updated = host;
   updated.driver = std::to_string((590U << 22U) | (10U << 14U));
   CHECK(calibration_use(c, updated) == CalibrationUse::Followed);
+  // Written by a newer version (an update undone): its bounds may mean something else here (D57-05).
+  MachineCalibration newer = c;
+  ++newer.version;
+  CHECK(calibration_use(newer, host) == CalibrationUse::OldVersion);
   // Measured on battery: read back, but Auto does not follow it.
   c.on_battery = true;
   REQUIRE(save_calibration(calibration_file(dir), c));

@@ -485,3 +485,30 @@ TEST_CASE("kirari play: each option of the trial registry requires --debug", "[a
 }
 
 }  // namespace kirari::app::play
+
+namespace kirari::app::play {
+
+TEST_CASE("Options: -h and -v are the help and the version, another -x is refused (D19-06)", "[app]") {
+  const auto help = parse_play_options(std::vector<std::string_view>{"-h"});
+  REQUIRE(help);
+  CHECK(help->help);
+  const auto version = parse_play_options(std::vector<std::string_view>{"-v"});
+  REQUIRE(version);
+  CHECK(version->version);
+  const auto unknown = parse_play_options(std::vector<std::string_view>{"-x"});
+  REQUIRE_FALSE(unknown);
+  CHECK(unknown.error().code == RefusalCode::OptionUnknown);
+  // After "--", a file named so.
+  const auto file = parse_play_options(std::vector<std::string_view>{"--", "-h"});
+  REQUIRE(file);
+  CHECK(file->file == std::filesystem::path("-h"));
+}
+
+TEST_CASE("Options: an empty path is refused by name (D19-07)", "[app]") {
+  const auto empty = parse_play_options(std::vector<std::string_view>{"--data-dir=", "a.mkv"});
+  REQUIRE_FALSE(empty);
+  CHECK(empty.error().code == RefusalCode::FieldMissing);
+  CHECK(empty.error().detail.contains("--data-dir"));
+}
+
+}  // namespace kirari::app::play

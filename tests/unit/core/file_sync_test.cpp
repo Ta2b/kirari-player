@@ -130,3 +130,18 @@ TEST_CASE("Atomic write: temporaries abandoned for more than an hour are removed
   CHECK(fs::exists(other));       // the temporary files of another file are not its own
   fs::remove_all(dir);
 }
+
+TEST_CASE("Atomic write: a 240-byte file name (D34-01)", "[core]") {
+  const fs::path dir = kirari::test::scratch_root() / "kirari-write-long-name";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const fs::path file = dir / (std::string(236, 'a') + ".png");
+  REQUIRE(kirari::core::write_text_atomically(file, "x"));
+  CHECK(read_all(file) == "x");
+  CHECK(entries(dir) == 1);  // no temporary file left
+  // Rewritten, still alone.
+  REQUIRE(kirari::core::write_text_atomically(file, "y"));
+  CHECK(read_all(file) == "y");
+  CHECK(entries(dir) == 1);
+  fs::remove_all(dir);
+}

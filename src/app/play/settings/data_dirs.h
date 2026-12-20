@@ -72,8 +72,12 @@ int purge_bench_leftovers(const std::filesystem::path& data,
 int purge_tensorrt_packages(const std::filesystem::path& data,
                             const std::function<void(const std::string&)>& said = {});
 
-// At launch, outside a trial: purge_update_leftovers, purge_bench_leftovers, then the TensorRT engine cache
-// of earlier versions, removed from engines; said receives what goes.
+// The TensorRT engine cache of earlier versions in engines ("aji-v3-*.engine", timing caches, working
+// folders), removed; the rest (Vulkan) stays.
+void purge_tensorrt_engines(const std::filesystem::path& engines,
+                            const std::function<void(const std::string&)>& said);
+// At launch, outside a trial: purge_update_leftovers, purge_bench_leftovers, then purge_tensorrt_engines;
+// said receives what goes.
 void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::path& engines,
                     const std::function<void(const std::string&)>& said = {});
 

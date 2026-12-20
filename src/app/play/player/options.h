@@ -1,13 +1,7 @@
 // Options of "kirari play <file>": what the player reads on the command line, and nothing else (no
 // environment variable).
 //
-//   kirari play <file> [--model=FILE.onnx] [--no-upscale] [--window=WxH] [--fullscreen]
-//                      [--start=S] [--seconds=S] [--fullscreen-after=S] [--stats=FILE]
-//                      [--snapshot=FILE.ppm] [--snapshot-at=S] [--keys=S:key,…]
-//                      [--work-height=N] [--rife=N] [--rife-model=FILE.onnx]
-//                      [--truehdr-peak=NITS]
-//                      [--first-run] [--mute] [--data-dir=FOLDER] [--bench-level=auto|0..4]
-//                      [--bench-out=FILE]
+//   kirari play <file> [options]: the full list is play_usage() (options_usage.cpp), kirari --help
 //   kirari bench <file> [--seconds=S] [--report=FILE] [--windowed]
 //   kirari --register | --unregister
 //
@@ -94,8 +88,8 @@ struct PlayOptions {
   std::optional<std::filesystem::path> rife_model;  // --rife-model: absent, the default one
   // --gmfss-dir: the folder of GMFSS union's two graphs, looked up before RIFE's (gmfss_model.h).
   std::optional<std::filesystem::path> gmfss_dir;
-  // --motion=rife|drba: the interpolation engine for this playback, like the menu; absent, that of play.toml
-  // or of the preset.
+  // --motion=rife|drba|gmfss: the interpolation engine for this playback, like the menu; absent, that of
+  // play.toml or of the preset.
   std::optional<MotionChoice> motion;
   int true_hdr_peak = 0;  // --truehdr-peak=350..4000 nits (limits::kTrueHdrPeak); 0: the peak the
                           // content reaches on the screen

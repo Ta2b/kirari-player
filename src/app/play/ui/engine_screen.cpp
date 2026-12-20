@@ -40,8 +40,10 @@
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
 #include "core/clock.h"
+#include "core/file_sync.h"
 #include "core/keys.h"
 #include "core/log.h"
+#include "core/text_file.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -170,8 +172,12 @@ void keep_before_wizard(const std::filesystem::path& play_path) {
   std::error_code error;
   if (!std::filesystem::is_regular_file(play_path, error)) return;
   const std::filesystem::path copy = paths::play_before_wizard(play_path.parent_path());
-  std::filesystem::copy_file(play_path, copy, std::filesystem::copy_options::overwrite_existing, error);
-  if (error) log_channel("app")->warn("wizard: previous settings not kept ({})", error.message());
+  // Atomically: a power cut during the copy does not leave a cut copy that "Restore" would read as defaults.
+  const auto text = core::read_text_file(play_path);
+  const auto kept = text ? core::write_text_atomically(copy, *text) : std::expected<void, Refusal>();
+  if (!text || !kept)
+    log_channel("app")->warn("wizard: previous settings not kept ({})",  // i18n-ok: log
+                             text ? kept.error().detail : text.error().detail);
 }
 
 // "Open with" and the default player, on a thread, the window pumped: under Linux update-desktop-database and

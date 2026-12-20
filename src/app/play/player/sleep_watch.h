@@ -28,13 +28,10 @@ enum class GapKind : std::uint8_t { Sleep, Freeze };
 // A window event handled during the gap, more than kHeldAfterUs after its start: SDL was running in Windows's
 // modal loop (move, resize), the machine was not asleep.
 inline constexpr std::int64_t kHeldAfterUs = 250'000;
-// window_held: such an event; clocks_split: steady stops during the sleep and the sleep clock does not, the
-// sleep is then recognized by their gap (everywhere: sleep_unaware_now_us). Without this gap, a gap without a
-// held window stays a sleep. Pure.
-constexpr GapKind gap_kind(std::int64_t steady_gap_us, std::int64_t aware_gap_us, bool window_held,
-                           bool clocks_split) {
+// window_held: such an event. Otherwise the sleep is recognized by the gap between the two clocks: the
+// sleep-unaware one stops during it, the other does not (sleep_unaware_now_us, on every system). Pure.
+constexpr GapKind gap_kind(std::int64_t steady_gap_us, std::int64_t aware_gap_us, bool window_held) {
   if (window_held) return GapKind::Freeze;
-  if (!clocks_split) return GapKind::Sleep;
   return aware_gap_us - steady_gap_us >= kSleepGapUs ? GapKind::Sleep : GapKind::Freeze;
 }
 

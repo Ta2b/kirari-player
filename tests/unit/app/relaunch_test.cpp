@@ -145,3 +145,9 @@ TEST_CASE("Relaunch: _spawnv quoting follows CommandLineToArgvW", "[app][relaunc
 
 }  // namespace
 }  // namespace kirari::app::play
+
+TEST_CASE("Relaunch: --first-run is not replayed (D19-03)", "[app][relaunch]") {
+  const std::array<std::string_view, 2> launched{"--first-run", "a.mkv"};
+  const std::vector<std::string> kept = relaunch_arguments(launched, RelaunchedFor::EngineUpdated);
+  CHECK(kept == std::vector<std::string>{"a.mkv", "--relaunched=engine-updated"});
+}

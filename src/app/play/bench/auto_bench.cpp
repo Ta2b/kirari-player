@@ -97,13 +97,13 @@ std::expected<BenchResult, Refusal> parse_bench(std::string_view text) {
     return refuse(RefusalCode::ProfileUnreadable,
                   std::format("bench.toml: {}", parsed.error().description()));
   const toml::table& root = parsed.table();
-  // A measurement made with other chains (an older version) does not decide the tier or the explored height;
-  // the card's estimate replaces it until the next "kirari bench".
+  // A measurement made with other chains (an older version, or a newer one after an update undone) does not
+  // decide the tier or the explored height; the card's estimate replaces it until the next "kirari bench".
   const bool on_cuda = root["engine"].value_or(std::string()) == "cuda";
   if (const std::int64_t version = root["version"].value_or(std::int64_t{0});
-      version < (on_cuda ? kCudaBenchVersion : kBenchVersion))
+      version != (on_cuda ? kCudaBenchVersion : kBenchVersion))
     return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("bench.toml: version {} of an older chain, ignored", version));
+                  std::format("bench.toml: version {} of another chain, ignored", version));
   BenchResult result;
   result.gpu = root["gpu"].value_or(std::string());
   result.driver = root["driver"].value_or(std::string());

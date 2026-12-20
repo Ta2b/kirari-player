@@ -10,7 +10,8 @@
 //   macOS:    nothing to write, Kirari.app's Info.plist declares the videos it opens
 //             (tools/release/package-macos.sh); the Finder does the rest.
 //
-// Nothing is read from the environment: the user's folders come from SDL, as elsewhere.
+// Nothing is read from the environment here: the user's folders come from SDL and config_home (main.cpp), the
+// AppImage's launcher from APPIMAGE (relaunch_args.h).
 #pragma once
 
 #include <expected>
@@ -31,6 +32,9 @@ struct PlayerPlace {
   // User data, SDL_GetPrefPath's (user_data): under Linux $XDG_DATA_HOME, ~/.local/share without the
   // variable. Empty: <home>/.local/share. Only used for registration.
   std::filesystem::path data;
+  // The user's configuration folder (config_home: $XDG_CONFIG_HOME, ~/.config without it), where xdg-mime
+  // writes mimeapps.list. Empty: <home>/.config.
+  std::filesystem::path config;
   // The player's own folder (SDL_GetPrefPath): update.toml and updates/ live there.
   std::filesystem::path app_data;
   // The user's player, holder of the single instance: only it downloads and installs updates.
