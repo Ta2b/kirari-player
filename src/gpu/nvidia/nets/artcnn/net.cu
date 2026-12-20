@@ -58,7 +58,7 @@ struct Layer {
 
 // A layer's shape and weights; false and error filled otherwise.
 bool plan(Layer& layer, const RifeNativeConv& conv, bool image, int height, int width, int out_ld,
-          std::string& error) {
+          std::string& error, cudaError_t& failure) {
   if (image ? conv.cin != 3 : conv.cin % 16 != 0) {
     error = "native ArtCNN: " + std::to_string(conv.cin) + " input channels, multiple of 16 expected";
     return false;
@@ -94,6 +94,7 @@ bool plan(Layer& layer, const RifeNativeConv& conv, bool image, int height, int 
   if (e != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     error = std::string("native ArtCNN: weight upload: ") + cudaGetErrorString(e);
+    failure = e;
     return false;
   }
   return true;
@@ -248,7 +249,8 @@ class Net final : public ArtcnnNet {
 }  // namespace
 
 std::unique_ptr<ArtcnnNet> ArtcnnNet::create(const ArtcnnLayers& layers, int height, int width,
-                                             std::string& error) {
+                                             std::string& error, cudaError_t& failure) {
+  failure = cudaSuccess;
   const int channels = pad16(layers.conv[0].cout);
   if (height <= 0 || width <= 0) {
     error = "native ArtCNN: empty size";
@@ -266,13 +268,15 @@ std::unique_ptr<ArtcnnNet> ArtcnnNet::create(const ArtcnnLayers& layers, int hei
       error = "native ArtCNN: the last layer returns four phases";
       return nullptr;
     }
-    if (!plan(net->steps[at], layers.conv[at], i == 0, height, width, last ? kPhaseLd : channels, error))
+    if (!plan(net->steps[at], layers.conv[at], i == 0, height, width, last ? kPhaseLd : channels, error,
+              failure))
       return nullptr;
   }
   // The uploads are on the default stream; the network then runs on a non-blocking stream.
   if (const cudaError_t e = cudaStreamSynchronize(nullptr); e != cudaSuccess) {
     static_cast<void>(cudaGetLastError());
     error = std::string("native ArtCNN: weight upload: ") + cudaGetErrorString(e);
+    failure = e;
     return nullptr;
   }
   return net;

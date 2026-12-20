@@ -35,7 +35,8 @@ class DrbaBatchEncoder {
   virtual ~DrbaBatchEncoder() = default;
 
   // Builds the fixed plan and imports the ONNX weights. No reference engine.
-  static std::unique_ptr<DrbaBatchEncoder> create(std::span<const RifeNativeConv> model, cudaError_t& error);
+  static std::unique_ptr<DrbaBatchEncoder> create(std::span<const RifeNativeConv> model, cudaStream_t stream,
+                                                  cudaError_t& error);
   static std::size_t scratch_bytes();
 
   // Planar RGB inputs 480×272. Planar encoded outputs at scales 1, 1/2 and 1/4, three frames of 16 channels

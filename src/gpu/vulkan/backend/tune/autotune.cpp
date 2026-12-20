@@ -209,8 +209,8 @@ Autotuner::Autotuner(VkContext& context, MemoryAllocator& memory, PipelineCache&
       profile_(std::move(profile)),
       cache_file_(std::move(cache_file)),
       options_(options),
-      tables_(select_presets(presets, profile_.family, profile_.driver, candidate_set(profile_.target),
-                             kLoweringVersion)),
+      tables_(select_presets(presets, profile_.family, profile_.driver, profile_.stable_key,
+                             candidate_set(profile_.target), kLoweringVersion)),
       period_ns_(timestamp_period(context)) {
   decisions_ = tables_.ignored;
   load_cache();
@@ -322,20 +322,14 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
                       "retired, ineligible, mismatching or outside the strict gate), fallback",
                       node, signature));
   }
-  // The neighbouring table, deduced from another family: its reduced precision ranks are not taken again
-  // without measurement. In short list mode, its ranks are measured, with the direct kernel, reference of the
-  // outputs, and the first matrix candidate if the neighbour has none. Without measurement, a neighbour
-  // without matrices leaves the default, which puts them first.
-  if (tables_.neighbour != nullptr) {
+  // The table of another card, of the family or of the neighbouring one: not taken without measurement, a
+  // rank tuned there may be slower here (docs/engines.md). In short list mode, its ranks are measured on this
+  // card, with the direct kernel, reference of the outputs, and the first matrix candidate if the table has
+  // none.
+  if (tables_.neighbour != nullptr && options_.mode == TuneMode::ShortList) {
     const std::vector<KernelChoice> ranks =
         with_trials(trial_target(), ranked_choices(*tables_.neighbour, signature, candidates), candidates);
-    if (options_.mode == TuneMode::ShortList && !ranks.empty())
-      return measure_candidates(graph, node, short_list(ranks, candidates), key, stop);
-    if (drops_matrices(ranks, candidates)) return default_choice(graph, node, candidates);
-    if (auto chosen = from_ranks(graph, node, ranks, candidates, false)) {
-      ++from_neighbour_;
-      return *chosen;
-    }
+    if (!ranks.empty()) return measure_candidates(graph, node, short_list(ranks, candidates), key, stop);
   }
   return default_choice(graph, node, candidates);
 }

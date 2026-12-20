@@ -17,6 +17,7 @@
 
 #include "core/utf8_path.h"
 #include "gpu/gmfss_trials.h"
+#include "gpu/nvidia/card_rules.h"
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/cuda_warn.h"
 #include "gpu/nvidia/nets/artcnn/engine.h"
@@ -178,12 +179,10 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
     return refuse(RefusalCode::DeviceMismatch, "no CUDA device has the render device UUID");
   }
   backend->device_ = *chosen;
-  // Our native CUDA kernels require Tensor Cores: from the RTX 20 on (sm 7.5). The GTX 16, at sm 7.5 without
-  // Tensor Cores, and older cards go through the Vulkan backend, which the player loads after this refusal
-  // (backend_library.cpp).
+  // Our native CUDA kernels require Tensor Cores (card_rules.h): the cards without them go through the Vulkan
+  // backend, which the player loads after this refusal (backend_library.cpp).
   const cudaDeviceProp& card = backend->properties_;
-  const bool gtx16 = std::string_view(card.name).find("GTX 16") != std::string_view::npos;
-  if (card.major * 10 + card.minor < 75 || gtx16)
+  if (!tensor_cores(card.name, card.major, card.minor))
     return refuse(RefusalCode::FeatureUnavailable,
                   std::format("{} (sm {}.{}): without Tensor cores, this card goes through Vulkan", card.name,
                               card.major, card.minor));

@@ -12,6 +12,7 @@
 #include "gpu/nvidia/nets/gmflow/kernels.h"
 #include "gpu/nvidia/nets/gmflow/net.h"
 #include "gpu/nvidia/nets/gmfss/pair_flow_glue.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "onnx/gmflow_attention_native.h"
 #include "onnx/gmflow_mlp.h"
 #include "onnx/gmflow_native.h"
@@ -50,18 +51,12 @@ struct Geometry {
 };
 
 bool prefetch_global_keys(const Geometry& g) {
-  // The 36 × 60 grid (GMFlow at 288 × 480, 540p work) wins on the Ada bench. A 72 × 120 grid loses at
-  // matching.
+  // The 36 × 60 grid (GMFlow at 288 × 480, 540p work) wins on the measurement card's bench (tuned_device). A
+  // 72 × 120 grid loses at matching.
   if (g.h(3) != 36 || g.w(3) != 60) return false;
   const char* ab = std::getenv("KIRARI_AB_GMFLOW_GLOBAL_PREFETCH");  // env: bench
   if (ab != nullptr && std::string_view(ab) == "0") return false;
-  int device = 0;
-  cudaDeviceProp props{};
-  if (cudaGetDevice(&device) != cudaSuccess || cudaGetDeviceProperties(&props, device) != cudaSuccess) {
-    static_cast<void>(cudaGetLastError());
-    return false;
-  }
-  return props.major == 8 && props.minor == 9;
+  return tuned_device();
 }
 
 struct Layout {
@@ -259,22 +254,10 @@ std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::cr
   if (g.flow_height < 32 || g.flow_width < 32 || g.flow_height > height || g.flow_width > width ||
       g.flow_height % 32 != 0 || g.flow_width % 32 != 0)
     return refuse(RefusalCode::ShapeInvalid, "native GMFlow: motion size not a multiple of 32");
-  // Fast GMFlow: all sizes; its f16 kernels only exist on Ada, elsewhere the ordinary native GMFlow replaces
-  // it without refusal. The specialized shapes (1080p) only guard themselves at their size.
-  if (fast) {
-    int device = 0, major = 0, minor = 0;
-    if (auto ok = cuda_check(cudaGetDevice(&device), "fast GMFlow: CUDA device"); !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (auto ok = cuda_check(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device),
-                             "fast GMFlow: CUDA architecture");
-        !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (auto ok = cuda_check(cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device),
-                             "fast GMFlow: CUDA architecture");
-        !ok)
-      return std::unexpected(std::move(ok.error()));
-    fast = major == 8 && minor == 9;
-  }
+  // Fast GMFlow: all sizes; its f16 kernels only exist on Ada and were measured on the measurement card alone
+  // (tuned_device: −10 % on the pair, 69.6 dB): elsewhere the ordinary native GMFlow replaces it without
+  // refusal. The specialized shapes (1080p) only guard themselves at their size.
+  if (fast) fast = tuned_device();
   auto net = std::make_unique<Net>(g, fast);
   if (auto ok = net->build(pair); !ok) return std::unexpected(std::move(ok.error()));
   return net;

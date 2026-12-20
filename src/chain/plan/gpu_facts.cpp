@@ -20,6 +20,8 @@ bool amd_matrix_cores(std::string_view gpu_name) {
     return std::ranges::any_of(kWmmaChips, [&](std::string_view chip) { return name.contains(chip); });
   }
   if (name.contains("pro w7") || name.contains("r9700")) return true;
+  // Strix Halo under the AMD driver: "AMD Radeon(TM) 8060S Graphics", the RADV GFX1151 above.
+  if (name.contains("8060s") || name.contains("8050s") || name.contains("8040s")) return true;
   // The AMD driver only gives the product: all RX 7000 (laptops included) and 9000.
   for (std::size_t at = name.find("rx "); at != std::string::npos; at = name.find("rx ", at + 1)) {
     const std::string_view model = std::string_view(name).substr(at + 3);
