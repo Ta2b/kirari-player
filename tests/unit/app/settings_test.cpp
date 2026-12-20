@@ -815,3 +815,18 @@ TEST_CASE("play.toml: the startup calibration offer, removed, leaves a file that
   CHECK_FALSE(older->auto_sharper);
   CHECK(kirari::app::play::format_settings(*older).find("offer_calibration") == std::string::npos);
 }
+
+TEST_CASE("Precision asked for: Speed over precision unchecked or SPAN's Quality notch", "[app][settings]") {
+  using kirari::app::play::PlaySettings;
+  using kirari::app::play::PrecisionTier;
+  using kirari::app::play::strict_precision;
+  PlaySettings s;
+  CHECK_FALSE(strict_precision(s));  // the defaults: Balanced, Speed over precision checked
+  s.fast_precision = false;
+  CHECK(strict_precision(s));  // the Vulkan Precision list, Quality row
+  s.fast_precision = true;
+  s.span_precision = PrecisionTier::Quality;
+  CHECK(strict_precision(s));  // the CUDA Precision list, Quality notch
+  s.span_precision = PrecisionTier::Performance;
+  CHECK_FALSE(strict_precision(s));
+}

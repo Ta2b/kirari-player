@@ -3,7 +3,8 @@
 (quantize_static, weights per channel, activations per tensor), calibrated on anime images.
 
 INT8 is a speed option: the receipt records PSNR and SSIM against the original model, without a threshold (the
-Balanced notch keeps FP16). The player takes the variant under Vulkan, where INT8 has a fast kernel (dot4 products
+Balanced notch keeps FP16). The menu states that loss (app/play/ui/menu/settings_chain_tabs.cpp) and that the
+speed gain is not measured; update both when a receipt changes or a gain is measured. The player takes the variant under Vulkan, where INT8 has a fast kernel (dot4 products
 or INT8 tiles, gpu/vulkan/backend/device/family.h), when the receipt names this SPAN's SHA-256
 (app/play/engines/span_variants.h); lowering folds the Q/DQ into the Convs (lower/onnx_fp8.h).
 

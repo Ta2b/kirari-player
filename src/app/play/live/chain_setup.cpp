@@ -348,6 +348,11 @@ std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoic
   auto native = kind == SpanVariantKind::Int8 ? int8_variant(model.path, variants)
                                               : native_variant(kind, model.path, variants);
   if (!native) log_channel("app")->info("SPAN {}: {}", variant_text(kind), native.error().detail);
+  // INT8 is a precision given up for speed: its loss is in its receipt, its gain is not measured.
+  if (native && kind == SpanVariantKind::Int8)
+    log_channel("app")->info(
+        "SPAN INT8: a speed option, loss against FP16 in its receipt (tools/span/models: "
+        "38.5 to 41.8 dB on average), speed gain not measured");
   return native ? std::optional<SpanVariant>(std::move(*native)) : std::nullopt;
 }
 

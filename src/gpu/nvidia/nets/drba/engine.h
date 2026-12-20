@@ -36,7 +36,11 @@ class DrbaFusedEngine final : public Engine {
   // shared finish tile and the interleaved B0 → B1 glue tuned on it.
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load_cuda(
       const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-      const std::array<RifeNativePiece, 4>& recipe, bool tuned);
+      const std::array<RifeNativePiece, 4>& recipe, bool tuned, bool float_tail = false);
+  // The sizes of the dedicated kernels, whose block-2 tail sums in f16 unless float_tail.
+  static bool dedicated(const DrbaFusedKey& key) {
+    return key.width == 1920 && key.height == 1088 && key.plan.tail == 4;
+  }
   bool generic() const { return generic_ != nullptr; }
   ~DrbaFusedEngine() override;
   DrbaFusedEngine(const DrbaFusedEngine&) = delete;

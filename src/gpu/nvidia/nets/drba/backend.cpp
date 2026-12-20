@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <format>
 #include <string_view>
 #include <system_error>
@@ -53,16 +54,23 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
   return result;
 }
 
+// The eight residual Convs of block 2 that the dedicated kernels sum in f16 (nets/drba/tail.cuh).
+constexpr std::uint32_t kTailF16Layers = 8;
+
 std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
                                                  const onnx::DrbaFusedManifest& manifest,
-                                                 const Progress& progress) {
+                                                 const Progress& progress, bool float_tail) {
   if (progress.stop.stop_requested())
     return refuse(RefusalCode::Cancelled, "direct CUDA DistilDRBA cancelled");
   const DrbaFusedKey key{.height = manifest.height,
                          .width = manifest.width,
                          .plan = manifest.plan,
                          .engines = std::vector<std::string>(4, std::string(kCudaDirect))};
-  return Artifact{.cache_key = drba_fused_artifact_key(key), .path = model.onnx_path};
+  Artifact artifact{.cache_key = drba_fused_artifact_key(key), .path = model.onnx_path};
+  // The f16 sums of the dedicated tail, a precision given up for speed: announced, neither the loss against
+  // f32 sums nor the gain measured under CUDA yet (docs/engines.md).
+  if (DrbaFusedEngine::dedicated(key) && !float_tail) artifact.reduced = {.layers = kTailF16Layers};
+  return artifact;
 }
 
 }  // namespace
@@ -80,7 +88,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_drba_fused(const ModelSpec& 
                               "requested {}",
                               h, w, shape_text(shapes)));
   }
-  return direct_artifact(model, *manifest, progress);
+  return direct_artifact(model, *manifest, progress, strict_precision_);
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(const Artifact& artifact) {
@@ -90,11 +98,15 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(con
     return refuse(RefusalCode::FormatUnsupported, "DistilDRBA: artifact of a retired engine");
   auto recipe = direct_recipe(artifact.path);
   if (!recipe) return std::unexpected(std::move(recipe.error()));
-  auto engine = DrbaFusedEngine::load_cuda(*key, arena(), *recipe, tuned_card(properties_));
+  auto engine =
+      DrbaFusedEngine::load_cuda(*key, arena(), *recipe, tuned_card(properties_), strict_precision_);
   if (!engine) return std::unexpected(std::move(engine.error()));
   log(BackendLogLevel::Info,
       std::format("direct CUDA DistilDRBA loaded: {}×{}, {}", key->width, key->height,
-                  (*engine)->generic() ? "shared convolution engine" : "kernels dedicated to 1920×1088"));
+                  (*engine)->generic() ? "shared convolution engine"
+                  : strict_precision_  ? "kernels dedicated to 1920×1088, block 2 in f32 sums"
+                                       : "kernels dedicated to 1920×1088, block 2 in f16 sums (loss and "
+                                         "gain not measured)"));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

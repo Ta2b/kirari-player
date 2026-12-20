@@ -187,8 +187,9 @@ bool compatible_recipe(std::span<const RifeNativeConv> layers) {
 
 class Native final : public DrbaTailNative {
  public:
-  cudaError_t setup(std::span<const RifeNativeConv> layers, cudaStream_t stream) {
+  cudaError_t setup(std::span<const RifeNativeConv> layers, cudaStream_t stream, bool float_sums) {
     if (!compatible_recipe(layers)) return cudaErrorInvalidValue;
+    float_sums_ = float_sums;
     tuned_ = tuned_device();
     const std::vector<float> slopes(static_cast<std::size_t>(kChannels), 0.2F);
     if (auto status = upload_sync(slopes_, slopes, stream); status != cudaSuccess) return status;
@@ -308,7 +309,7 @@ class Native final : public DrbaTailNative {
                               .skip_ld = kChannels,
                               .cin = kChannels};
       drba_tail_wino::launch<kChannels, 16, kChannels>(grid, Tile::kBytes, stream, params,
-                                                       layer.scale.as<const float>());
+                                                       layer.scale.as<const float>(), float_sums_);
       std::swap(state, next);
     }
     const auto& projection = boundary_[2];
@@ -323,6 +324,7 @@ class Native final : public DrbaTailNative {
  private:
   std::array<Boundary, 3> boundary_;
   std::array<Residual, 8> residuals_;
+  bool float_sums_ = false;  // the eight residual Winograd Convs in f32 sums (strict precision)
   DeviceBuffer slopes_;
   DeviceBuffer workspace_;
   bool tuned_ = false;
@@ -331,9 +333,10 @@ class Native final : public DrbaTailNative {
 }  // namespace
 
 std::unique_ptr<DrbaTailNative> DrbaTailNative::create(std::span<const RifeNativeConv> layers,
-                                                       cudaStream_t stream, cudaError_t& error) {
+                                                       cudaStream_t stream, cudaError_t& error,
+                                                       bool float_sums) {
   auto native = std::make_unique<Native>();
-  error = native->setup(layers, stream);
+  error = native->setup(layers, stream, float_sums);
   if (error != cudaSuccess) return {};
   return native;
 }
