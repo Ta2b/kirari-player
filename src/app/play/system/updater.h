@@ -2,8 +2,9 @@
 //
 //   Check: manifest.toml and manifest.toml.sig of the latest release (https, the system's curl), the
 //   Ed25519 signature checked with the public keys compiled into the player. The only data sent: the
-//   HTTPS request. A more recent version is announced (notice and General > Application page); in "Install
-//   automatically", update_install.h then fetches the file the signed manifest vouches for.
+//   HTTPS request. A more recent version is offered at launch (update_screen.h) and announced on the General
+//   > Application page; update_install.h fetches the file the signed manifest vouches for when the user
+//   installs it, or at launch in "Install automatically".
 // Without a compiled signing key, nothing is trusted: the check says why and does nothing else.
 #pragma once
 
@@ -60,8 +61,9 @@ struct UpdateState {
   std::int64_t retry_after_unix = 0;
   // Said once at the next video: an update installed, or undone.
   std::string notice;
-  // "Install automatically" has been announced once: the old "notify" reads as it.
-  bool mode_announced = false;
+  // The user asked for the prepared update ("Install now", "Restart to install", or "Install automatically"
+  // at launch): the closing that restarts the player installs it, no other (update_thread.h).
+  bool install_asked = false;
   friend bool operator==(const UpdateState&, const UpdateState&) = default;
 };
 

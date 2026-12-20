@@ -459,6 +459,28 @@ TEST_CASE("updates: nothing goes over a version still in trial, nor another copy
   CHECK(load_update_state(state).attempt_failures == 0);
 }
 
+TEST_CASE("updates: \"Install automatically\" only takes a version it may take at launch",
+          "[update-install]") {
+  const kirari::test::ScratchDir dir("update-due");
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
+  write(dir / "player" / std::string(kPlayer), "98 player");
+  const std::int64_t now = 1'800'000'000;
+  CHECK(install_due({.latest_version = "99.0.0"}, place, now));
+  CHECK_FALSE(install_due({}, place, now));                                     // up to date
+  CHECK_FALSE(install_due({.latest_version = "99.0.0"}, InstallPlace{}, now));  // a system package
+  // A version that did not start here waits for the next one; a failure waits for its delay.
+  CHECK_FALSE(install_due({.latest_version = "99.0.0", .refused_version = "99.0.0"}, place, now));
+  const UpdateState failed{.latest_version = "99.0.0",
+                           .attempt_version = "99.0.0",
+                           .attempt_failures = 1,
+                           .retry_after_unix = now + 60};
+  CHECK_FALSE(install_due(failed, place, now));
+  CHECK(install_due(failed, place, now + 61));
+  // A copy in trial takes nothing over it.
+  REQUIRE(write_copy_record(place, {.version = "98.0.0"}));
+  CHECK_FALSE(install_due({.latest_version = "99.0.0"}, place, now));
+}
+
 TEST_CASE("updates: a prepared tree missing a listed file is not swapped in", "[update-install]") {
   const kirari::test::ScratchDir dir("update-incomplete");
   const fs::path folder = dir / "player";

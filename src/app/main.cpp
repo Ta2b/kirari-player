@@ -300,22 +300,22 @@ void before_play(const std::filesystem::path& engines, const std::filesystem::pa
 }
 
 // The player's closing, once its threads have stopped: the single instance goes, then SDL. Only the user's
-// player (the instance holder) installs the update prepared in the background (update_install.h); a relaunch
-// then starts the new version. When there is something to do, it takes the install lock before it lets the
-// instance go, so a player launched meanwhile waits for it (update_trial.h), and lets it go before SDL_Quit,
-// which can hang on a driver. A clean closing first ends the trial of the version in place.
+// player (the instance holder) installs an update, the one the user asked for, when it restarts (restarting:
+// the update screen or "Restart to install" asked for it, update_thread.h); the relaunch then starts the new
+// version. When there is something to do, it takes the install lock before it lets the instance go, so a
+// player launched meanwhile waits for it (update_trial.h), and lets it go before SDL_Quit, which can hang on
+// a driver. A clean closing first ends the trial of the version in place.
 void close_player(std::shared_ptr<kirari::app::play::InstanceListener>& instance,
                   const std::filesystem::path& data, const kirari::app::play::PlayerPaths& paths,
-                  const std::expected<void, kirari::Refusal>& played) {
+                  const std::expected<void, kirari::Refusal>& played, bool restarting) {
   const bool clean = played || played.error().code == kirari::RefusalCode::Cancelled;
-  const std::filesystem::path settings = kirari::app::play::paths::play_settings(paths.settings);
   {
     std::optional<kirari::onnx::KeyLock> held;
-    if (instance && !data.empty() && kirari::app::play::update_work_at_close(settings, paths, clean)) {
+    if (instance && !data.empty() && kirari::app::play::update_work_at_close(paths, clean)) {
       if (auto locked = kirari::app::play::lock_install(data, true)) held.emplace(std::move(*locked));
     }
     instance.reset();  // before SDL_Quit: the channel's thread pushes into SDL's queue
-    if (held) kirari::app::play::install_update_at_close(settings, paths, clean, *held);
+    if (held) kirari::app::play::install_update_at_close(paths, clean, played && restarting, *held);
   }
   SDL_Quit();
 }
@@ -761,7 +761,7 @@ int run_player(int argc, char** argv) {
 #endif
   before_play(paths.engines, place.executable, argc, argv, log_file);
   const auto played = play_then_settle(*options, paths);
-  close_player(instance, data, paths, played);
+  close_player(instance, data, paths, played, engines_updated);
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);
   if (played) return 0;
   // The window closed during a wait (engine, probe) is an intended exit: neither an error nor code 1.

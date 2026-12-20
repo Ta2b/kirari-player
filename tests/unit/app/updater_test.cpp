@@ -101,24 +101,24 @@ UpdateFetch release_of(std::string_view text, std::string_view signature, int& c
 
 TEST_CASE("updates: when to check", "[updater]") {
   UpdateState state;
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 1000));        // never checked
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Daily, 1000));           // never checked
   CHECK_FALSE(update_due(state, UpdateMode::Never, UpdateFrequency::Launch, 1000));  // Never
   state.last_check_unix = 1000;
   state.last_attempt_unix = 1000;
-  CHECK_FALSE(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 1000 + 3600));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 1000 + 86400));
-  CHECK_FALSE(update_due(state, UpdateMode::Notify, UpdateFrequency::Weekly, 1000 + 3 * 86400));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Weekly, 1000 + 7 * 86400));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Launch, 1001));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Daily, 500));  // the clock went back
+  CHECK_FALSE(update_due(state, UpdateMode::Ask, UpdateFrequency::Daily, 1000 + 3600));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Daily, 1000 + 86400));
+  CHECK_FALSE(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, 1000 + 3 * 86400));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, 1000 + 7 * 86400));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Launch, 1001));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Daily, 500));  // the clock went back
 }
 
 TEST_CASE("updates: an attempt without network is retried after an hour, not a week", "[updater]") {
   // The last answer is eight days old, the last attempt (without an answer) ten minutes old.
   const std::int64_t now = 100 * 86400;
   UpdateState state{.last_check_unix = now - 8 * 86400, .last_attempt_unix = now - 600};
-  CHECK_FALSE(update_due(state, UpdateMode::Notify, UpdateFrequency::Weekly, now));
-  CHECK(update_due(state, UpdateMode::Notify, UpdateFrequency::Weekly, now - 600 + kUpdateRetrySeconds));
+  CHECK_FALSE(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, now));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, now - 600 + kUpdateRetrySeconds));
 }
 
 TEST_CASE("updates: the state makes the round trip", "[updater]") {
@@ -130,7 +130,8 @@ TEST_CASE("updates: the state makes the round trip", "[updater]") {
                     .revoked_keys = {"ab"},
                     .ready_version = "0.6.0",
                     .ready_path = "/home/u/kirari/.kirari-update/kirari-linux-x64",
-                    .ready_sha256 = "cd"};
+                    .ready_sha256 = "cd",
+                    .install_asked = true};
   const auto read_back = parse_update_state(format_update_state(state));
   REQUIRE(read_back);
   CHECK(*read_back == state);
@@ -336,16 +337,16 @@ TEST_CASE("updates: an unreadable update.toml makes the check skip (C36-03)", "[
     ++calls;
     return std::unexpected(curl_failure(22, 404));
   };
-  check_updates_if_due(file, UpdateMode::Notify, UpdateFrequency::Launch, true, 5000, std::stop_token{},
+  check_updates_if_due(file, UpdateMode::Ask, UpdateFrequency::Launch, true, 5000, std::stop_token{},
                        counted);
   CHECK(calls == 0);
   CHECK(fs::is_directory(file));
   // Readable (missing: the new state), the due check goes ahead; may_check false holds it back.
   fs::remove_all(file);
-  check_updates_if_due(file, UpdateMode::Notify, UpdateFrequency::Launch, false, 5000, std::stop_token{},
+  check_updates_if_due(file, UpdateMode::Ask, UpdateFrequency::Launch, false, 5000, std::stop_token{},
                        counted);
   CHECK(calls == 0);
-  check_updates_if_due(file, UpdateMode::Notify, UpdateFrequency::Launch, true, 5000, std::stop_token{},
+  check_updates_if_due(file, UpdateMode::Ask, UpdateFrequency::Launch, true, 5000, std::stop_token{},
                        counted);
   CHECK(calls > 0);
   fs::remove_all(dir);

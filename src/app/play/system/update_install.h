@@ -121,16 +121,16 @@ struct DownloadWhen {
   // A video plays, read again before each step: a download already begun goes on, a new one and the
   // unpacking wait. Empty: no video.
   std::function<bool()> playing;
-  // "Check now": a download may begin during a video, at full rate outside one, without the wait after a
-  // failure, and a version refused here is tried again. Otherwise the download is always bounded in rate.
+  // Asked by the user ("Install now"): a download may begin during a video, without the wait after a failure,
+  // and a version refused here is tried again.
   bool manual = false;
 };
 
-// "Install automatically": when update.toml announces a newer version and this copy updates itself, the
-// manifest is fetched and checked again, its file downloaded (fetched_*), then prepared (ready_*). After a
-// failure, the same version waits (retry_after_unix), longer each time; a version that did not start here
-// (refused_version) is not downloaded again. The message for the page and the log. One download at a time in
-// the process.
+// When update.toml announces a newer version and this copy updates itself, the manifest is fetched and
+// checked again, its file downloaded (fetched_*), then prepared (ready_*): at launch (update_screen.h) or
+// from "Install now" (General > Application), never on its own. After a failure, the same version waits
+// (retry_after_unix), longer each time; a version that did not start here (refused_version) is not downloaded
+// again. The message for the page and the log. One download at a time in the process.
 std::expected<std::string, Refusal> download_update(const std::filesystem::path& state_file,
                                                     const InstallPlace& place, const DownloadWhen& when,
                                                     const std::stop_token& stop);
@@ -160,12 +160,15 @@ void clean_install_leftovers(const InstallPlace& place, const std::filesystem::p
 // preparation that has not run yet (fetched only) counts, the closing does it.
 bool blocked_here(const InstallPlace& place);
 bool installs_at_close(const UpdateState& state, const InstallPlace& place);
+// A newer version this copy can take at launch without being asked: neither refused here nor waiting after a
+// failure (download_update's rules outside "Check now").
+bool install_due(const UpdateState& state, const InstallPlace& place, std::int64_t now_unix);
 
-// At closing: the prepared update (or, if the video left no time to prepare it, the downloaded file, prepared
-// now) is put in place and tried (self_test); update.toml forgets it, the copy keeps the trial
-// (update_trial.h). A swap or a trial that fails puts the old files back. Nothing goes over a version of this
-// copy still in trial or a swap still kept. True when an update was installed. held: the install lock, taken
-// by the caller; without it, it is taken here.
+// At the closing of a restart the user asked for (update_thread.h): the prepared update (or, if a video left
+// no time to prepare it, the downloaded file, prepared now) is put in place and tried (self_test);
+// update.toml forgets it, the copy keeps the trial (update_trial.h). A swap or a trial that fails puts the
+// old files back. Nothing goes over a version of this copy still in trial or a swap still kept. True when an
+// update was installed. held: the install lock, taken by the caller; without it, it is taken here.
 std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
                                               const InstallPlace& place, const onnx::KeyLock& held);
 std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,

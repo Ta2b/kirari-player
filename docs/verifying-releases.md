@@ -25,14 +25,21 @@ size. It only needs `openssl` and `sha256sum` (or `shasum`), and it can be copie
 The Windows installer and executables are not code-signed yet: SmartScreen warns on first launch. The signed
 manifest above still covers `kirari-windows-x64.zip` and `kirari-windows-x64-setup.exe`.
 
-## Automatic installation
+## Installing updates
 
-In *Install automatically* (General > Application, the default), the player installs new versions itself. The
-signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
+Nothing is downloaded or installed without the user seeing it. At launch, the player checks for a new version
+(General > Application: at every launch by default, daily or weekly), with a "Checking for updates" screen that can
+be skipped. In *Ask me*, the default, a newer version is offered on a screen (Install now, What's new, Later). In
+*Install automatically*, it is installed without the question, with the same screen and its progress bar. *Never*
+checks nothing. During the session, a version found later is only announced; "Install now" in General >
+Application installs it.
+
+The signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
 archive) and `windows-x64` (the zip, which also updates a copy installed by the setup). The player downloads the one
-that matches its copy, checks it against the manifest, prepares it once no video plays, and puts it in place when it
-closes: the AppImage is renamed over the old one, the archive's files over the installed ones, and files the new
-`kirari-files.txt` no longer lists are set aside. The new player must then answer `--version`; otherwise, or if two
-of its launches end before a video plays, the previous files come back and that version is skipped until a newer
-one. Only a copy marked by its archive (`kirari-package.txt`), in a folder the user can write, updates itself; a
-distribution package or a build tree only announces the new version.
+that matches its copy, checks it against the manifest and prepares it, then restarts: on that restart only, the
+closing puts it in place (the AppImage is renamed over the old one, the archive's files over the installed ones, and
+files the new `kirari-files.txt` no longer lists are set aside), and the new version opens on the same video. The
+new player must then answer `--version`; otherwise, or if two of its launches end before a video plays, the
+previous files come back and that version is skipped until a newer one. Only a copy marked by its archive
+(`kirari-package.txt`), in a folder the user can write, updates itself; a distribution package or a build tree only
+offers the download page.

@@ -30,9 +30,9 @@ struct SystemNote {
   std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;
 };
 
-// General > Application: the mode, the frequency, "Check now". The panel that closes stops the check or the
-// download in progress: the future awaited by the destructor hands back control instead of holding the
-// closing for up to an hour; a download cut this way goes on later.
+// General > Application: the mode, the frequency, "Check now", "Install now". The panel that closes stops the
+// check or the download in progress: the future awaited by the destructor hands back control instead of
+// holding the closing for up to an hour; a download cut this way goes on later.
 struct UpdateNote {
   std::string text;
   bool refused = false;
@@ -41,6 +41,7 @@ struct UpdateNote {
   std::optional<UpdateState> state;  // update.toml read by the page, read again at most every two seconds
   std::chrono::steady_clock::time_point read_at;
   std::optional<InstallPlace> install;  // found when the page first opens
+  bool install_after = false;           // the task in progress is "Install now": ready, the player restarts
   bool restart_asked = false;           // "Restart to install": the panel restarts the player
   UpdateNote() = default;
   ~UpdateNote() { stop->request_stop(); }
@@ -56,7 +57,8 @@ void language_section(PlaySettings& d);
 bool interface_language_combo(const char* label, std::string& code);
 // The accent colour, taken live (the menu and the assistant).
 void accent_combo(AccentColor& color);
-// playing: a video is open behind the menu; a download then goes slowly, and the unpacking waits.
+// playing: a video is open behind the menu; a download then goes slowly, and the unpacking waits for the
+// closing.
 void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& note);
 
 // The default player and "Open with" (General > Application). When the player already is the video player, a

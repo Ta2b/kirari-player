@@ -1,0 +1,361 @@
+// The updates at launch (interface in update_screen.h).
+#include "app/play/ui/update_screen.h"
+
+#include <algorithm>
+#include <expected>
+#include <format>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_misc.h>
+#include <imgui.h>
+
+#include "app/play/i18n/i18n.h"
+#include "app/play/player/links.h"
+#include "app/play/player/relaunch_target.h"
+#include "app/play/session/input.h"
+#include "app/play/settings/paths.h"
+#include "app/play/settings/settings.h"
+#include "app/play/system/update_choice.h"
+#include "app/play/system/update_install.h"
+#include "app/play/system/updater.h"
+#include "app/play/ui/home_screen.h"
+#include "app/play/ui/hover_ink.h"
+#include "app/play/ui/menu/panel_style.h"
+#include "app/play/ui/theme.h"
+#include "app/play/ui/visible_error.h"
+#include "core/clock.h"
+#include "core/log.h"
+#include "core/thread.h"
+#include "core/wall_clock.h"
+
+namespace kirari::app::play {
+
+namespace {
+
+// --- The window ---
+
+// What a frame shows: a heading, lines, a bar if any, and buttons, the first one the main one.
+struct Dialog {
+  std::string heading;
+  std::vector<std::string> lines;
+  bool bar = false;
+  std::optional<float> fraction;  // with bar; nothing: a bar that moves, without a percentage
+  std::vector<std::string> buttons;
+};
+
+// What a frame gives back besides a button's index.
+constexpr int kNothing = -1;
+constexpr int kClosed = -2;  // the window closed
+constexpr int kBroken = -3;  // the screen no longer shows anything (GPU lost): the launch goes on without it
+
+// The first button in the accent colour, as the assistant's main button.
+bool main_button(const std::string& label, float tall) {
+  ImGui::PushStyleColor(ImGuiCol_Button, theme::accent());
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                        inked(theme::mix(theme::accent(), ImVec4(1, 1, 1, 1), 0.25F)));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accent_active());
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.05F, 0.07F, 0.12F, 1.0F});
+  const bool pressed = ImGui::Button(label.c_str(), {0.0F, tall});
+  ImGui::PopStyleColor(4);
+  return pressed;
+}
+
+// Draws d in the middle of the window. The index of the button pressed: Enter is the first, Escape the last.
+int draw_dialog(const Dialog& d, float scale) {
+  const ImGuiIO& io = ImGui::GetIO();
+  const float pad = 24.0F * scale;
+  const float width = std::min(560.0F * scale, io.DisplaySize.x - (2.0F * pad));
+  ImGui::SetNextWindowPos({io.DisplaySize.x * 0.5F, io.DisplaySize.y * 0.5F}, ImGuiCond_Always, {0.5F, 0.5F});
+  ImGui::SetNextWindowSizeConstraints({width, 0.0F},
+                                      {width, std::max(width, io.DisplaySize.y - (2.0F * pad))});
+  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
+                                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
+                                      ImGuiWindowFlags_AlwaysAutoResize;
+  int pressed = kNothing;
+  const std::string title = std::format("{}###kirari-update", i18n::tr("Kirari update"));
+  if (ImGui::Begin(title.c_str(), nullptr, kFlags)) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.5F);
+    ImGui::TextUnformatted(d.heading.c_str());
+    ImGui::PopFont();
+    ImGui::Separator();
+    for (const std::string& line : d.lines) panel::wrapped(line);
+    if (d.bar) {
+      ImGui::PushStyleColor(ImGuiCol_PlotHistogram, theme::accent());
+      // A negative fraction is ImGui's bar without a percentage.
+      ImGui::ProgressBar(d.fraction.value_or(static_cast<float>(-ImGui::GetTime())), {-1.0F, 8.0F * scale},
+                         "");
+      ImGui::PopStyleColor();
+    }
+    ImGui::Spacing();
+    const float tall = ImGui::GetFrameHeight() * 1.4F;
+    for (std::size_t i = 0; i < d.buttons.size(); ++i) {
+      if (i > 0) ImGui::SameLine();
+      const bool clicked =
+          i == 0 ? main_button(d.buttons[i], tall) : ImGui::Button(d.buttons[i].c_str(), {0.0F, tall});
+      if (clicked) pressed = static_cast<int>(i);
+    }
+  }
+  ImGui::End();
+  if (pressed != kNothing || d.buttons.empty()) return pressed;
+  if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
+    return 0;
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) return static_cast<int>(d.buttons.size()) - 1;
+  return kNothing;
+}
+
+// The frames of the screen and its events. A video dropped on the window, or sent by a second launch, waits
+// for the end (DeferredDrops).
+class OfferWindow {
+ public:
+  explicit OfferWindow(const UpdateScreen& s) : s_(s) { s_.ui.set_keyboard_nav(true); }
+  ~OfferWindow() { s_.ui.set_keyboard_nav(false); }
+  OfferWindow(const OfferWindow&) = delete;
+  OfferWindow& operator=(const OfferWindow&) = delete;
+  OfferWindow(OfferWindow&&) = delete;
+  OfferWindow& operator=(OfferWindow&&) = delete;
+
+  // One frame of d: the index of the button pressed, kNothing, kClosed or kBroken.
+  int frame(const Dialog& d) {
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+      if (drops_.keep(event)) continue;
+      if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) return kClosed;
+      std::ignore = s_.ui.handle(event, host_now_us(), ignored_);
+    }
+    ignored_.clear();
+    int pressed = kNothing;
+    const auto shown = s_.screen.show(ShowRequest{
+        .ui = s_.ui.dialog(host_now_us(), [&](float scale) { pressed = draw_dialog(d, scale); })});
+    if (!shown) {
+      log_channel("app")->warn("update screen: {}", shown.error().detail);  // i18n-ok: log
+      return kBroken;
+    }
+    std::ignore = SDL_WaitEventTimeout(nullptr, 33);  // the bar moves; an event comes at once
+    return pressed;
+  }
+
+ private:
+  const UpdateScreen& s_;
+  DeferredDrops drops_;
+  std::vector<Input> ignored_;
+};
+
+// --- Work on a thread ---
+
+using Work = std::function<std::expected<std::string, Refusal>(const std::stop_token&)>;
+
+enum class End : std::uint8_t { Done, Cancelled, Closed, Broken };
+struct Outcome {
+  End end = End::Done;
+  std::expected<std::string, Refusal> result;
+};
+
+// work on its thread while each frame shows dialog(); its button (the only one) stops it.
+Outcome run_work(OfferWindow& window, const Work& work, const std::function<Dialog()>& dialog) {
+  struct Shared {
+    std::mutex mutex;
+    std::optional<std::expected<std::string, Refusal>> result;
+  };
+  auto shared = std::make_shared<Shared>();
+  auto worker = start_thread("update-screen", ThreadReport([shared](const Refusal& refused) {
+                               const std::scoped_lock lock(shared->mutex);
+                               if (!shared->result) shared->result = std::unexpected(refused);
+                             }),
+                             [shared, work](const std::stop_token& stop, const ThreadReport&) {
+                               auto done = work(stop);
+                               const std::scoped_lock lock(shared->mutex);
+                               shared->result = std::move(done);
+                             });
+  if (!worker) return {.end = End::Done, .result = std::unexpected(worker.error())};
+  while (true) {
+    {
+      const std::scoped_lock lock(shared->mutex);
+      if (shared->result) return {.end = End::Done, .result = std::move(*shared->result)};
+    }
+    const int pressed = window.frame(dialog());
+    if (pressed == kNothing) continue;
+    worker->request_stop();  // the download stops; the thread is joined on return
+    if (pressed == kClosed) return {.end = End::Closed, .result = {}};
+    return {.end = pressed == kBroken ? End::Broken : End::Cancelled, .result = {}};
+  }
+}
+
+// --- The steps ---
+
+// The check, when it is due. A failure (no network) is only logged: the launch goes on.
+std::optional<LaunchUpdate> check_if_due(OfferWindow& window, const std::filesystem::path& state_file,
+                                         const PlaySettings& saved) {
+  if (!update_due(load_update_state(state_file), saved.update_mode, saved.update_frequency,
+                  core::unix_now_s()))
+    return std::nullopt;
+  const auto checking = [] {
+    return Dialog{.heading = i18n::tr("Checking for updates"),
+                  .lines = {i18n::tr("Kirari asks for its latest version, signed.")},
+                  .bar = true,
+                  .buttons = {i18n::tr("Skip")}};
+  };
+  const Outcome checked = run_work(
+      window, [state_file](const std::stop_token& stop) { return check_updates_now(state_file, stop); },
+      checking);
+  if (checked.end == End::Closed) return LaunchUpdate::Closed;
+  if (checked.end != End::Done) return LaunchUpdate::Go;
+  if (!checked.result)
+    log_channel("app")->info("update check: {}", checked.result.error().detail);  // i18n-ok: log
+  return std::nullopt;
+}
+
+enum class Answer : std::uint8_t { Install, Later, Closed };
+
+// "Ask me": the version available, the installed one, and the choice. installs: this copy updates itself;
+// otherwise, the download page.
+Answer offer(OfferWindow& window, const UpdateState& state, bool installs) {
+  Dialog d{.heading = i18n::tr_format("Kirari {} is available", state.latest_version),
+           .lines = {i18n::tr_format("Installed version: {}", installed_version())}};
+  if (state.refused_version == state.latest_version)
+    d.lines.emplace_back(
+        i18n::tr("This version did not start on this computer last time: the previous version came back."));
+  if (installs) {
+    d.lines.emplace_back(
+        i18n::tr("Kirari downloads it, checks its signature, then restarts on it. If it does "
+                 "not start properly, the previous version comes back."));
+    d.buttons = {i18n::tr("Install now"), i18n::tr("What's new"), i18n::tr("Later")};
+  } else {
+    d.lines.emplace_back(
+        i18n::tr("This copy of Kirari is installed by your system or kept elsewhere: take the "
+                 "new version from its download page."));
+    d.buttons = {i18n::tr("Download page"), i18n::tr("Later")};
+  }
+  d.lines.emplace_back(
+      i18n::tr("To install updates without being asked, or to stop checking: Settings > "
+               "General > Application."));
+  const std::string notes = download_page_url(state.notes_url, release_repo());
+  while (true) {
+    const int pressed = window.frame(d);
+    if (pressed == kClosed) return Answer::Closed;
+    if (pressed == kBroken || pressed == static_cast<int>(d.buttons.size()) - 1) return Answer::Later;
+    if (pressed == 0 && installs) return Answer::Install;
+    if (pressed >= 0) {
+      if (!SDL_OpenURL(notes.c_str()))
+        log_channel("app")->warn("update: {}", SDL_GetError());  // i18n-ok: log
+      if (!installs) return Answer::Later;
+    }
+  }
+}
+
+// A message and its only button; Closed if the window closes meanwhile.
+LaunchUpdate said(OfferWindow& window, const Dialog& d) {
+  while (true) {
+    const int pressed = window.frame(d);
+    if (pressed == kClosed) return LaunchUpdate::Closed;
+    if (pressed != kNothing) return LaunchUpdate::Go;
+  }
+}
+
+// The download of the version and its preparation, with its progress.
+Dialog installing(const std::string& version) {
+  Dialog d{.heading = i18n::tr_format("Installing Kirari {}", version),
+           .bar = true,
+           .buttons = {i18n::tr("Cancel")}};
+  const std::optional<DownloadProgress> progress = download_progress();
+  if (progress && progress->total > 0) {
+    constexpr double kMegabyte = 1024.0 * 1024.0;
+    d.lines.emplace_back(i18n::tr_format("Downloading: {} of {} MB",
+                                         static_cast<int>(static_cast<double>(progress->done) / kMegabyte),
+                                         static_cast<int>(static_cast<double>(progress->total) / kMegabyte)));
+    d.fraction =
+        static_cast<float>(static_cast<double>(progress->done) / static_cast<double>(progress->total));
+  } else {
+    d.lines.emplace_back(i18n::tr("Checking and preparing the new version"));
+  }
+  return d;
+}
+
+// Downloads and prepares the version, then asks the closing to install it (UpdateState::install_asked) and
+// the player to restart. asked: the user chose it now (download_update's manual).
+LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, const InstallPlace& place,
+                     const std::string& version, bool asked) {
+  const std::filesystem::path state_file = paths::update_state(s.paths.data);
+  const Outcome got = run_work(
+      window,
+      [state_file, place, asked](const std::stop_token& stop) {
+        return download_update(state_file, place, {.manual = asked}, stop);
+      },
+      [&version] { return installing(version); });
+  if (got.end == End::Closed) return LaunchUpdate::Closed;
+  if (got.end != End::Done) {
+    log_channel("app")->info("update {}: cancelled", version);  // i18n-ok: log
+    return LaunchUpdate::Go;
+  }
+  if (!got.result || !installs_at_close(load_update_state(state_file), place)) {
+    const std::string why = got.result ? *got.result : visible_error(got.result.error());
+    log_channel("app")->warn("update {} not ready: {}", version, why);  // i18n-ok: log
+    return said(window, {.heading = i18n::tr_format("Kirari {} could not be installed", version),
+                         .lines = {why, i18n::tr("This version of Kirari stays. Settings > General > "
+                                                 "Application can try again.")},
+                         .buttons = {i18n::tr("Continue")}});
+  }
+  std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = true; });
+  if (!ask_relaunch(s.paths, s.file, std::nullopt, false, RelaunchReason::Settings)) {
+    std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });
+    return LaunchUpdate::Go;
+  }
+  log_channel("app")->info("update {}: ready, the player restarts to install it", version);  // i18n-ok: log
+  // Said for a moment before the window closes.
+  const Dialog restarting{.heading = i18n::tr_format("Kirari {} is ready", version),
+                          .lines = {i18n::tr("Kirari restarts to install it.")},
+                          .bar = true,
+                          .fraction = 1.0F};
+  const std::int64_t until = host_now_us() + 1'500'000;
+  while (host_now_us() < until)
+    if (window.frame(restarting) < kNothing) break;
+  return LaunchUpdate::Restart;
+}
+
+}  // namespace
+
+LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
+  if (!s.paths.updates) return LaunchUpdate::Go;
+  const auto saved = peek_settings(s.settings_path);
+  if (!saved || saved->update_mode == UpdateMode::Never) return LaunchUpdate::Go;
+  const std::filesystem::path state_file = paths::update_state(s.paths.data);
+  // A request left by a launch that did not restart: only a restart asked for now installs.
+  if (load_update_state(state_file).install_asked)
+    std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });
+  OfferWindow window(s);
+  if (const auto stop = check_if_due(window, state_file, *saved)) return *stop;
+  const UpdateState state = load_update_state(state_file);
+  if (state.latest_version.empty()) return LaunchUpdate::Go;
+  const InstallPlace place = find_install_place(s.paths.executable);
+  const bool installs = place.kind != InstallKind::Elsewhere;
+  // A version still in trial, or an installation left unfinished, takes nothing over it (update_trial.h):
+  // playback announces the new one.
+  if (installs && blocked_here(place)) return LaunchUpdate::Go;
+  if (saved->update_mode == UpdateMode::Auto && installs) {
+    // A version that did not start here, or that failed a moment ago, waits: playback announces it.
+    if (!install_due(state, place, core::unix_now_s())) return LaunchUpdate::Go;
+    news.offered.store(true);
+    return install(window, s, place, state.latest_version, false);
+  }
+  news.offered.store(true);
+  switch (offer(window, state, installs)) {
+    case Answer::Closed:
+      return LaunchUpdate::Closed;
+    case Answer::Later:
+      log_channel("app")->info("update {}: later", state.latest_version);  // i18n-ok: log
+      return LaunchUpdate::Go;
+    case Answer::Install:
+      break;
+  }
+  return install(window, s, place, state.latest_version, true);
+}
+
+}  // namespace kirari::app::play

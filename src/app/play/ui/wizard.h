@@ -67,7 +67,7 @@ struct Wizard {
   // Confort.
   AccentColor accent = AccentColor::Cyan;
   bool reduce_motion = false;
-  UpdateMode update_mode = UpdateMode::Auto;
+  UpdateMode update_mode = UpdateMode::Ask;
   bool make_default = false;  // default video player, asked at the end
 };
 

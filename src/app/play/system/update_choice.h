@@ -1,6 +1,6 @@
 // The player's update choices: enums, read and written by their name in play.toml ([general] update_mode,
-// update_frequency). "notify", written when notifying was all the player did, reads as "auto"
-// (settings_schema.cpp); the channel key (Pre-releases channel) is ignored.
+// update_frequency). "Ask me" keeps the name "notify" that the versions which only announced wrote, so their
+// play.toml keeps asking; the channel key (Pre-releases channel) is ignored.
 #pragma once
 
 #include <array>
@@ -10,12 +10,14 @@
 
 namespace kirari::app::play {
 
-// Auto: downloaded, then installed when the player closes (update_install.h), the default. Notify: announced
-// only. A copy the player cannot replace (system package) is only announced, even in Auto.
-enum class UpdateMode : std::uint8_t { Auto, Notify, Never };
+// Nothing happens without the user seeing it (update_screen.h). Ask, the default: at launch, a newer version
+// is offered on a screen, installed only on "Install now". Auto: at launch, a newer version is downloaded and
+// installed with its progress on screen, then the player restarts on it. Never: no check. A copy the player
+// cannot replace (system package) is only announced, even in Auto.
+enum class UpdateMode : std::uint8_t { Ask, Auto, Never };
 enum class UpdateFrequency : std::uint8_t { Launch, Daily, Weekly };
 
-inline constexpr std::array<std::string_view, 3> kUpdateModeNames{"auto", "notify-only", "never"};
+inline constexpr std::array<std::string_view, 3> kUpdateModeNames{"notify", "auto", "never"};
 inline constexpr std::array<std::string_view, 3> kUpdateFrequencyNames{"launch", "daily", "weekly"};
 
 constexpr std::string_view name(UpdateMode v) {

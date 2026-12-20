@@ -52,7 +52,7 @@ std::string format_update_state(const UpdateState& state) {
   root.insert("refused_version", state.refused_version);
   root.insert("notice", state.notice);
   root.insert("attempt_version", state.attempt_version);
-  root.insert("mode_announced", state.mode_announced);
+  root.insert("install_asked", state.install_asked);
   root.insert("attempt_failures", std::int64_t{state.attempt_failures});
   root.insert("retry_after_unix", std::int64_t{state.retry_after_unix});
   std::ostringstream out;
@@ -84,7 +84,7 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view text) {
   state.refused_version = root["refused_version"].value_or(std::string());
   state.notice = root["notice"].value_or(std::string());
   state.attempt_version = root["attempt_version"].value_or(std::string());
-  state.mode_announced = root["mode_announced"].value_or(false);
+  state.install_asked = root["install_asked"].value_or(false);
   state.attempt_failures = static_cast<int>(
       std::clamp(root["attempt_failures"].value_or(std::int64_t{0}), std::int64_t{0}, std::int64_t{100}));
   state.retry_after_unix = root["retry_after_unix"].value_or(std::int64_t{0});
@@ -182,7 +182,7 @@ bool own_or_obsolete_key(std::string_view key) {
       "last_check_unix",   "latest_version",   "notes_url",    "last_error",      "revoked_keys",
       "last_attempt_unix", "fetched_version",  "fetched_path", "fetched_sha256",  "fetched_section",
       "ready_version",     "ready_path",       "ready_sha256", "refused_version", "attempt_version",
-      "attempt_failures",  "retry_after_unix", "notice",       "mode_announced"};
+      "attempt_failures",  "retry_after_unix", "notice",       "install_asked"};
   // trial_* and swapping_*: each copy keeps them itself (update_record.h).
   return std::ranges::contains(kOwn, key) || key.starts_with("staged_") || key.starts_with("unconfirmed_") ||
          key.starts_with("trial_") || key.starts_with("swapping_") || key == "previous_version";

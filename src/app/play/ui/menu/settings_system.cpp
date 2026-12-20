@@ -7,6 +7,8 @@
 #include <ctime>
 #include <expected>
 #include <format>
+#include <tuple>
+#include <utility>
 
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_video.h>
@@ -199,29 +201,32 @@ void update_choices(PlaySettings& d) {
     const char* label;
   };
   constexpr std::array<ModeChoice, 3> kModes{{
+      {UpdateMode::Ask, "Ask me"},
       {UpdateMode::Auto, "Install automatically"},
-      {UpdateMode::Notify, "Notify me only"},
       {UpdateMode::Never, "Never"},
   }};
   const auto mode = std::ranges::find(kModes, d.update_mode, &ModeChoice::mode);
-  if (panel::combo(i18n::tr("Updates"),
-                   i18n::tr(mode != kModes.end() ? mode->label : "Install automatically"))) {
+  if (panel::combo(i18n::tr("Updates"), i18n::tr(mode != kModes.end() ? mode->label : "Ask me"))) {
     for (const ModeChoice& choice : kModes)
       if (panel::option(i18n::tr(choice.label), choice.mode == d.update_mode)) d.update_mode = choice.mode;
     ImGui::EndCombo();
   }
   const std::array<panel::ChoiceLine, 3> mode_lines{{
+      {.name = i18n::tr("Ask me"),
+       .text =
+           i18n::tr("At launch, Kirari checks for a new version and offers it on a screen: Install now or "
+                    "Later.")},
       {.name = i18n::tr("Install automatically"),
-       .text = i18n::tr("The new version downloads in the background, slowly during a video, and installs "
-                        "when you close the player. If it does not start properly, the previous version "
-                        "comes back.")},
-      {.name = i18n::tr("Notify me only"),
-       .text = i18n::tr("A notification when a new version is out; you install it yourself.")},
-      {.name = i18n::tr("Never"), .text = i18n::tr("No update notifications.")},
+       .text =
+           i18n::tr("At launch, Kirari checks for a new version, downloads and installs it with its "
+                    "progress on screen, then restarts on it. If it does not start properly, the previous "
+                    "version comes back.")},
+      {.name = i18n::tr("Never"), .text = i18n::tr("No check, no notification.")},
   }};
   panel::tip(i18n::tr("Updates"),
              i18n::tr("Kirari checks for a new version, signed, and checks the downloaded file against that "
-                      "signature before installing it. Recommended: Install automatically."),
+                      "signature before installing it. Nothing is downloaded or installed without it being "
+                      "shown. Recommended: Ask me."),
              panel::Apply::Live, {}, mode_lines);
   struct FrequencyChoice {
     UpdateFrequency frequency;
@@ -235,27 +240,28 @@ void update_choices(PlaySettings& d) {
   const auto frequency = std::ranges::find(kFrequencies, d.update_frequency, &FrequencyChoice::frequency);
   ImGui::BeginDisabled(d.update_mode == UpdateMode::Never);
   if (panel::combo(i18n::tr("Check for updates"),
-                   i18n::tr(frequency != kFrequencies.end() ? frequency->label : "Daily"))) {
+                   i18n::tr(frequency != kFrequencies.end() ? frequency->label : "At every launch"))) {
     for (const FrequencyChoice& choice : kFrequencies)
       if (panel::option(i18n::tr(choice.label), choice.frequency == d.update_frequency))
         d.update_frequency = choice.frequency;
     ImGui::EndCombo();
   }
   ImGui::EndDisabled();
-  panel::tip(i18n::tr("Check for updates"),
-             i18n::tr("How often Kirari asks for a new version. During a video, it waits for the end; a "
-                      "download already started goes on, slowly. Recommended: Daily."));
+  panel::tip(
+      i18n::tr("Check for updates"),
+      i18n::tr("How often Kirari asks for a new version, at launch. A version found during the session "
+               "is only announced. Recommended: At every launch."));
 }
 
-// The installed version, the one available or ready, the last check. ready_here: the closing of this launch
-// installs the prepared update (not another copy's, not a launch outside the single instance).
+// The installed version, the one available or ready, the last check. ready_here: "Restart to install"
+// installs the prepared update over this copy (not another copy's, not a launch outside the single instance).
 void update_version_notes(const UpdateState& state, bool ready_here) {
   if (update_public_keys({}).empty())
     note(i18n::tr("This package has no signing key: updates cannot be verified."));
   note(i18n::tr_format("Installed version: {}", installed_version()));
   if (!state.ready_version.empty() && ready_here) {
-    note(i18n::tr_format("Kirari {} is downloaded: it installs when you close the player",
-                         state.ready_version));
+    note(
+        i18n::tr_format("Kirari {} is downloaded: Restart to install puts it in place", state.ready_version));
   } else if (const auto progress = download_progress(); progress && progress->total > 0) {
     constexpr double kMegabyte = 1024.0 * 1024.0;
     note(i18n::tr_format("Downloading Kirari {}: {} of {} MB", progress->version,
@@ -278,56 +284,80 @@ void update_version_notes(const UpdateState& state, bool ready_here) {
   }
 }
 
+// "Restart to install": the closing installs the prepared update (update_thread.h), then the player starts
+// again on this video.
+void restart_to_install(const std::filesystem::path& state_file, UpdateNote& result) {
+  std::ignore = change_update_state(state_file, [](UpdateState& s) { s.install_asked = true; });
+  result.restart_asked = true;
+}
+
+// The end of the task in progress: its message, and after "Install now", the restart once the update is
+// ready here.
+void take_finished(UpdateNote& result, const std::filesystem::path& state_file, const PlayerPlace& place) {
+  if (!result.pending || result.pending->wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    return;
+  const std::expected<std::string, Refusal> done = result.pending->get();
+  if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
+  result.pending.reset();
+  result.text = done ? *done : visible_error(done.error());
+  result.refused = !done;
+  result.state.reset();  // the task has just rewritten update.toml
+  const bool install = std::exchange(result.install_after, false);
+  if (done && install && place.installs && result.install &&
+      installs_at_close(load_update_state(state_file), *result.install))
+    restart_to_install(state_file, result);
+}
+
 }  // namespace
 
 void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& result) {
   const std::filesystem::path state_file = paths::update_state(place.app_data);
-  if (result.pending && result.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    const std::expected<std::string, Refusal> done = result.pending->get();
-    if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
-    result.pending.reset();
-    result.text = done ? *done : visible_error(done.error());
-    result.refused = !done;
-    result.state.reset();  // the check has just rewritten update.toml
-  }
-  const UpdateState& state = page_state(result, state_file);
-
-  // updater.h finds the version, update_install.h installs it when the player closes.
+  // updater.h finds the version, update_install.h downloads it and the closing installs it.
   if (!result.install) result.install = find_install_place(place.executable);
+  take_finished(result, state_file, place);
+  const UpdateState& state = page_state(result, state_file);
   const bool self_updating = result.install->kind != InstallKind::Elsewhere;
   update_choices(d);
-  if (d.update_mode == UpdateMode::Auto && !self_updating)
+  if (!self_updating)
     note(i18n::tr(
         "This copy of Kirari is installed by your system or kept elsewhere: the player only announces "
         "new versions."));
-  // The closing of this launch installs the prepared update here (not another copy's, nor outside the
-  // single instance).
-  const bool ready_here = place.installs && installs_at_close(state, *result.install);
+  // Only the user's player (the single instance) installs, over this copy.
+  const bool installs_here = place.installs && self_updating;
+  const bool ready_here = installs_here && installs_at_close(state, *result.install);
   update_version_notes(state, ready_here);
 
   const bool busy = result.pending != nullptr;
   ImGui::BeginDisabled(busy);
   if (ImGui::Button(i18n::tr("Check now"))) {
-    // In Install automatically, the check goes on with the download: the page says when it is ready.
-    const bool install = d.update_mode == UpdateMode::Auto && self_updating && place.installs;
     result.pending = start_task<std::string>(
-        "settings",
-        [state_file, install, playing, target = *result.install,
-         stop = result.stop] -> std::expected<std::string, Refusal> {
-          auto checked = check_updates_now(state_file, stop->get_token());
-          if (!checked || !install) return checked;
-          return download_update(state_file, target,
-                                 {.playing = [playing] { return playing; }, .manual = true},
-                                 stop->get_token());
+        "settings", [state_file, stop = result.stop] -> std::expected<std::string, Refusal> {
+          return check_updates_now(state_file, stop->get_token());
         });
     result.text.clear();
     result.refused = false;
   }
-  ImGui::EndDisabled();
-  // Ready: the player can close and start again on this video at once, the new version in place.
-  if (!state.ready_version.empty() && d.update_mode == UpdateMode::Auto && ready_here) {
+  // Asked here, the download may begin during a video (slowly), and the player restarts once it is ready.
+  if (!state.latest_version.empty() && installs_here && !ready_here && !blocked_here(*result.install)) {
     ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Restart to install"))) result.restart_asked = true;
+    if (ImGui::Button(i18n::tr("Install now"))) {
+      result.pending = start_task<std::string>(
+          "settings",
+          [state_file, playing, target = *result.install,
+           stop = result.stop] -> std::expected<std::string, Refusal> {
+            return download_update(state_file, target,
+                                   {.playing = [playing] { return playing; }, .manual = true},
+                                   stop->get_token());
+          });
+      result.install_after = true;
+      result.text.clear();
+      result.refused = false;
+    }
+  }
+  ImGui::EndDisabled();
+  if (ready_here) {
+    ImGui::SameLine();
+    if (ImGui::Button(i18n::tr("Restart to install"))) restart_to_install(state_file, result);
   }
   // The release's page (its notes, from the signed manifest, over https), otherwise the releases page: the
   // user takes the archive or the installer there.

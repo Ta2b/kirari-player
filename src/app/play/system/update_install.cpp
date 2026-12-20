@@ -548,8 +548,9 @@ std::expected<Fetched, Refusal> fetch_release(const fs::path& state_file, const 
   if (!downloading) return std::unexpected(downloading.error());
   log_channel("app")->info("update: downloading {} ({} bytes)", version,  // i18n-ok: log
                            package->size);
-  // Bounded in rate unless the user asked outside a video: the player stays smooth on a slow line.
-  const bool background = !when.manual || playing_now(when);
+  // Bounded in rate during a video: playback stays smooth on a slow line. Outside one, the screen waits for
+  // it.
+  const bool background = playing_now(when);
   auto file = fetch_package(*package, version, update_downloads(state_file.parent_path()), fetch_package_file,
                             background, stop);
   if (!file) return std::unexpected(file.error());
@@ -789,6 +790,13 @@ std::expected<void, Refusal> swap_in(const fs::path& ready, const InstallPlace& 
 
 bool blocked_here(const InstallPlace& place) {
   return !read_copy_record(place).empty() || swap_kept(place);
+}
+
+bool install_due(const UpdateState& state, const InstallPlace& place, std::int64_t now_unix) {
+  const std::string& version = state.latest_version;
+  if (version.empty() || place.kind == InstallKind::Elsewhere || blocked_here(place)) return false;
+  if (state.refused_version == version) return false;
+  return !(state.attempt_version == version && now_unix < state.retry_after_unix);
 }
 
 bool installs_at_close(const UpdateState& state, const InstallPlace& place) {

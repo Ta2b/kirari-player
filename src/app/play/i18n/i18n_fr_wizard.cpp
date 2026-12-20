@@ -8,6 +8,13 @@ namespace kirari::app::play::i18n {
 namespace {
 
 constexpr std::array kWizardTexts{
+    Entry{
+        "At launch, Kirari checks for a new version and offers it: Install now or Later. Settings > General "
+        "> Application can also install them without asking. Recommended: on.",
+        "Au démarrage, Kirari cherche une nouvelle version et la propose : Installer maintenant ou Plus "
+        "tard. "
+        "Paramètres > Général > Application peut aussi les installer sans demander. Recommandé : activé."},
+    Entry{"ask me", "me demander"},
     Entry{"Restore the settings from before the assistant", "Revenir aux réglages d'avant l'assistant"},
     Entry{
         "Puts back every setting as it was when the assistant last started, and undoes what it chose. The "
@@ -23,10 +30,6 @@ constexpr std::array kWizardTexts{
           "Retiré en premier, pour que la carte tienne le reste."},
     Entry{"Play the next episode", "Lancer l'épisode suivant"},
     Entry{"Keep Kirari up to date", "Garder Kirari à jour"},
-    Entry{"New versions download in the background and install when you close the player. Recommended: on.",
-          "Les nouvelles versions se téléchargent en arrière-plan et s'installent quand vous fermez le "
-          "lecteur. "
-          "Recommandé : activé."},
     Entry{"installed automatically", "installées automatiquement"},
     Entry{"Redraws the video at twice its size: firm lines and less blur on a big screen. Recommended: on.",
           "Redessine la vidéo à deux fois sa taille : des traits fermes et moins de flou sur un grand écran. "
@@ -166,7 +169,6 @@ constexpr std::array kWizardTexts{
     Entry{"bundled with the player", "livré avec le lecteur"},
     Entry{"neither CUDA nor Vulkan chosen: no SPAN or RIFE", "ni CUDA ni Vulkan choisis : ni SPAN ni RIFE"},
     Entry{"never", "jamais"},
-    Entry{"notify me", "me prévenir"},
     Entry{"{} is chosen but does not open on this GPU (see log): {} replaces it.",
           "{} est choisi mais ne s'ouvre pas sur ce GPU (journal) : {} le remplace."},
     Entry{"{} needs a newer graphics driver: update it. {} replaces it until then.",

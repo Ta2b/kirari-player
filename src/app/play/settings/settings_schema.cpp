@@ -237,22 +237,6 @@ Entry presets_entry() {
   return with_value_ops(key, field(&PlaySettings::language_presets), read, write);
 }
 
-// The update mode: "notify" was written by every play.toml while notifying was all the player did, so it says
-// nothing of a choice: it reads as "auto". "never" stays.
-Entry update_mode_entry() {
-  Entry entry = named("general", "update_mode", SettingApply::Live, field(&PlaySettings::update_mode),
-                      static_cast<int>(kUpdateModeNames.size()));
-  entry.read = [strict = entry.read](const toml::node& node,
-                                     PlaySettings& s) -> std::expected<void, Refusal> {
-    if (node.value_exact<std::string>() == "notify") {
-      s.update_mode = UpdateMode::Auto;
-      return {};
-    }
-    return strict(node, s);
-  };
-  return entry;
-}
-
 // --- The table ---
 
 // NOLINTNEXTLINE(readability-function-size): one line per setting, in menu order
@@ -271,7 +255,7 @@ std::vector<Entry> make_schema() {
       value("general", "reduce_animations", A::Live, field(&P::reduce_motion)),
       value("general", "next_episode", A::Live, field(&P::autoplay_next)),
       value("general", "skip_button", A::Live, field(&P::skip_button)),
-      update_mode_entry(),
+      named("general", "update_mode", A::Live, field(&P::update_mode), 3),
       named("general", "update_frequency", A::Live, field(&P::update_frequency), 3),
       // General > Application > Advanced
       value("general", "auto_skip", A::Live, field(&P::auto_skip)),
