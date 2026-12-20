@@ -139,6 +139,7 @@ constexpr std::array kPlayer{
           "Mise à jour {} disponible (Paramètres > Général > Application)"},
     Entry{"Vietnamese", "Vietnamien"},
     Entry{"Volume {} %", "Volume {} %"},
+    Entry{"no", "non"},
     Entry{"off", "non"},
     Entry{"on", "oui"},
     Entry{"track {}", "piste {}"},

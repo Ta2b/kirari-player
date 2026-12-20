@@ -173,14 +173,7 @@ class SettingsPanel {
   SettingsPanel(const SettingsPanel&) = delete;
   SettingsPanel& operator=(const SettingsPanel&) = delete;
 
-  void open(const PlaySettings& running) {
-    open_ = true;
-    appear_.follow(true, host_now_us());
-    draft_ = running;
-    seen_ = running;
-    history_.reset(running);
-    engine_draft_.reset();
-  }
+  void open(const PlaySettings& running);
   // Closes, and stops a subtitle alignment in progress (settings_languages.h).
   void close();
   bool is_open() const { return open_; }
@@ -207,6 +200,11 @@ class SettingsPanel {
     std::optional<PlaySettings> reopen;   // confirmed: reopen the chain with these settings
     std::optional<PlaySettings> restart;  // confirmed: write these settings and restart the player
   };
+  // A choice confirmed in the page (Reset all, the calibrated profile, a trial row): reopened, or restarted
+  // when it carries what only a launch takes (the graphics card, restart_reasons). A reload never changes the
+  // card: written with it, the card would only change at the next launch.
+  static void confirm(const PlaySettings& running, const PlaySettings& draft, const SettingsChoices& choices,
+                      Result& result);
   // Draws the panel in the current ImGui frame (if it is open).
   Result draw(const PlaySettings& running, const SettingsChoices& choices, float scale,
               std::vector<Input>& actions, PanelBackdrop backdrop);
@@ -254,8 +252,9 @@ class SettingsPanel {
   float wheel_ = 0.0F;       // the wheel accumulated on the tree (one page per gesture)
   float wheel_idle_s_ = 0.0F;
   bool wheel_locked_ = false;
-  int page_ = 3;        // the displayed tab (settings_panel.cpp: kPages); Video > General at opening
-  int select_tab_ = 2;  // the tab the row must select at the next frame; -1: the clicked one
+  int page_ = 3;  // the displayed tab (settings_panel.cpp: kPages); Video > General at opening
+  int select_tab_ =
+      3;  // the tab the row must select at the next frame (page_ at opening); -1: the clicked one
   float alpha_ = 1.0F;  // the panel's opacity: it fades out while a live slider is held
   PanelSize size_;      // the place chosen during a video; the home screen does not change it
   PanelBackdrop backdrop_ = PanelBackdrop::Video;  // that of the previous frame

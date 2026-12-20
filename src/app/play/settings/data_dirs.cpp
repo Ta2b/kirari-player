@@ -6,6 +6,7 @@
 #include <array>
 #include <cctype>
 #include <chrono>
+#include <cstdint>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -121,9 +122,14 @@ bool cross_volume(const std::error_code& error) {
 #endif
 }
 
+// Kept: personal data, copied to another volume. Rebuilt: caches and diagnostics that the player makes again;
+// to another volume the source is removed instead of copied (several GB before the window, for nothing), and
+// a source left beside a target already there is a leftover of an earlier move, removed.
+enum class Entries : std::uint8_t { Kept, Rebuilt };
+
 int move_entries(const std::filesystem::path& from, const std::filesystem::path& to,
-                 std::span<const std::string_view> names,
-                 const std::function<void(const std::string&)>& said) {
+                 std::span<const std::string_view> names, const std::function<void(const std::string&)>& said,
+                 Entries kind) {
   namespace fs = std::filesystem;
   if (from.empty() || to.empty()) return 0;
   std::error_code same;
@@ -138,11 +144,21 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
     fs::path staging = target;
     staging += ".migration";
     std::error_code error;
+    // A cache among the heavy data is rebuilt too.
+    const bool rebuilt = kind == Entries::Rebuilt || std::ranges::contains(kCaches, name);
     // An interrupted copy (process killed, power cut) only leaves ".migration": once removed, the copy starts
     // again.
     if (fs::exists(staging, error)) fs::remove_all(staging, error);
-    // The target only exists whole (renamed once copied): it is never overwritten.
-    if (!fs::exists(source, error) || fs::exists(target, error)) continue;
+    if (!fs::exists(source, error)) continue;
+    // The target only exists whole (renamed once copied): it is never overwritten. Beside it, a rebuilt
+    // source is what an earlier move could not remove, or what an older player made again.
+    if (fs::exists(target, error)) {
+      if (rebuilt && fs::remove_all(source, error) > 0 && !error) {
+        constexpr std::string_view kLeftover = "{} removed, {} already has it";  // i18n-ok: log
+        say(std::format(kLeftover, core::to_utf8(source), core::to_utf8(to)));
+      }
+      continue;
+    }
     fs::create_directories(to, error);
     fs::rename(source, target, error);
     if (error) {
@@ -152,6 +168,14 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
       if (!cross_volume(error)) {
         constexpr std::string_view kBlocked = "{}: not moved to {} ({})";  // i18n-ok: log
         say(std::format(kBlocked, core::to_utf8(source), core::to_utf8(to), error.message()));
+        continue;
+      }
+      if (rebuilt) {
+        error.clear();
+        fs::remove_all(source, error);
+        constexpr std::string_view kDropped = "{}: on another volume than {}, removed ({})";  // i18n-ok: log
+        say(std::format(kDropped, core::to_utf8(source), core::to_utf8(to),
+                        error ? error.message() : "rebuilt there when needed"));
         continue;
       }
       // Another volume: full copy alongside, then a rename on the target's volume; the source only goes
@@ -195,17 +219,17 @@ constexpr std::array<std::string_view, 14> kDiagnostics{
 
 int move_diagnostics(const std::filesystem::path& from, const std::filesystem::path& to,
                      const std::function<void(const std::string&)>& said) {
-  return move_entries(from, to, kDiagnostics, said);
+  return move_entries(from, to, kDiagnostics, said, Entries::Rebuilt);
 }
 
 int move_heavy_data(const std::filesystem::path& from, const std::filesystem::path& to,
                     const std::function<void(const std::string&)>& said) {
-  return move_entries(from, to, kHeavy, said);
+  return move_entries(from, to, kHeavy, said, Entries::Kept);
 }
 
 int move_cache_data(const std::filesystem::path& from, const std::filesystem::path& to,
                     const std::function<void(const std::string&)>& said) {
-  return move_entries(from, to, kCaches, said);
+  return move_entries(from, to, kCaches, said, Entries::Rebuilt);
 }
 
 std::filesystem::path cache_data([[maybe_unused]] const std::filesystem::path& home,

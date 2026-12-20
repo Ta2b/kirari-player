@@ -13,6 +13,8 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/loading_settings.h"
 #include "app/play/ui/menu/panel_tip.h"
+#include "app/play/ui/menu/settings_export.h"
+#include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/wizard.h"
 
@@ -124,4 +126,54 @@ TEST_CASE("the menu during a build reopens with the settings it confirmed", "[se
   change.reopen = reopen;
   CHECK(change.stops());
   CHECK(change.settings_or(current) == reopen);
+}
+
+// D36-02: Reset all, the calibrated profile or a trial row that carries another graphics card restarts the
+// player; a reload would write the card and keep playing on the old one.
+TEST_CASE("a confirmed choice carrying a new graphics card restarts", "[settings][pages]") {
+  PlaySettings running;
+  running.gpu = "A";
+  PlaySettings draft = running;
+  draft.gpu.clear();
+  const SettingsChoices choices;
+  SettingsPanel::Result result;
+  SettingsPanel::confirm(running, draft, choices, result);
+  CHECK(result.restart.has_value());
+  CHECK_FALSE(result.reopen.has_value());
+  SettingsPanel::Result plain;
+  PlaySettings louder = running;
+  louder.sharpness = running.sharpness + 10;
+  SettingsPanel::confirm(running, louder, choices, plain);
+  CHECK(plain.reopen.has_value());
+  CHECK_FALSE(plain.restart.has_value());
+}
+
+// D36-03: the export's chain follows playback until it is changed in the Export tab.
+TEST_CASE("the export chain follows playback until edited in the tab", "[settings][pages]") {
+  ExportDraft draft;
+  PlaySettings running;
+  running.upscale = false;
+  follow_playback(draft, running);
+  CHECK_FALSE(draft.job.chain.upscale);
+  running.upscale = true;  // AnimeJaNai applied to playback afterwards
+  follow_playback(draft, running);
+  CHECK(draft.job.chain.upscale);
+  draft.job.chain.sharpness = running.sharpness + 5;  // changed in the tab: it stays the export's
+  running.grain = running.grain + 1;
+  follow_playback(draft, running);
+  CHECK(draft.job.chain.sharpness == running.sharpness + 5);
+  CHECK(draft.job.chain.grain != running.grain);
+}
+
+// D36-06: the empty boxes that fill the five choices are not saved.
+TEST_CASE("track choices save without the padding", "[settings][pages]") {
+  using kirari::media::LanguagePreset;
+  const std::vector<LanguagePreset> shown{{.audio = "jpn", .subtitles = "fre"},
+                                          {.audio = "", .subtitles = ""},
+                                          {.audio = "eng", .subtitles = ""},
+                                          {.audio = "", .subtitles = ""},
+                                          {.audio = "", .subtitles = ""}};
+  const auto kept = without_padding(shown);
+  REQUIRE(kept.size() == 3);
+  CHECK(kept[2].audio == "eng");
 }

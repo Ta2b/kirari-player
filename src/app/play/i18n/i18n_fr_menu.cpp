@@ -232,6 +232,7 @@ constexpr std::array kMenuTexts{
           "DistilDRBA et GMFSS (GMFSS avec le moteur CUDA seulement)."},
     Entry{"RIFE, DistilDRBA or GMFSS only", "RIFE, DistilDRBA ou GMFSS seulement"},
     Entry{"working resolution below 1080p", "résolution de travail sous 1080p"},
+    Entry{"GMFSS with the CUDA engine only", "GMFSS avec le moteur CUDA seulement"},
     Entry{"The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "
           "strong graphics cards: on a mid-range card it may not keep up in real time (a message says so), "
           "where DistilDRBA does.",

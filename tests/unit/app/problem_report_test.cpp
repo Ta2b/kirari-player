@@ -264,3 +264,15 @@ TEST_CASE("changed settings are listed, defaults are not", "[problem_report]") {
   CHECK(text.find("sharper_warp") != std::string::npos);
   CHECK(text.find("false") != std::string::npos);
 }
+
+// D35-11: the report says a folder or a device is set, never its name.
+TEST_CASE("changed settings hide the folder and device names", "[problem_report]") {
+  PlaySettings s;
+  s.screenshot_dir = "/home/someone/Pictures/caps";
+  s.audio_device = "Someone's headphones";
+  s.audio_device_delays_ms["Someone's speaker"] = 40;
+  const std::string text = settings_changes_text(s);
+  CHECK(text.find("screenshot_folder = (set)") != std::string::npos);
+  CHECK(text.find("someone") == std::string::npos);
+  CHECK(text.find("Someone") == std::string::npos);
+}

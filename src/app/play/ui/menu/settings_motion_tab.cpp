@@ -52,10 +52,11 @@ void cubic_warp_checkbox(PlaySettings& d) {
 
 // Why the setting is greyed, or empty if it applies. GMFSS only reduces its motion in native CUDA: under
 // Vulkan, its GMFlow keeps the graph's size.
-std::string_view motion_precision_refusal(const PlaySettings& d, bool already_small) {
+std::string_view motion_precision_refusal(const PlaySettings& d, bool already_small, bool on_cuda) {
   const bool gmfss = d.motion_engine == MotionEngine::Gmfss;
   if (d.motion_engine == MotionEngine::DistilDrba || d.motion_engine == MotionEngine::Rife || gmfss) {
     if (already_small) return i18n::tr("working resolution below 1080p");
+    if (gmfss && !on_cuda) return i18n::tr("GMFSS with the CUDA engine only");
     return {};
   }
   return i18n::tr("RIFE, DistilDRBA or GMFSS only");
@@ -68,7 +69,8 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   const bool already_small = choices.source_height > 0 &&
                              chain_work_size(d, choices.source_width, choices.source_height).height < 1080;
   const bool rife = d.motion_engine == MotionEngine::Rife;
-  const std::string_view why = motion_precision_refusal(d, already_small);
+  const std::string_view why =
+      motion_precision_refusal(d, already_small, choices.engine_in_use == core::EngineId::Cuda);
   const std::array<const char*, 3> names{i18n::tr("Full"), i18n::tr("720p"),
                                          i18n::tr("720p, lighter on fast motion")};
   const std::size_t now = d.pair_scale ? 2 : d.motion_720p ? 1 : 0;
@@ -136,12 +138,10 @@ std::string motion_description(const InterpChoice& choice) {
           "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
           "One frame of delay.");
     case InterpLevel::Rife422Lite:
-      return i18n::tr(
-          "The lightest RIFE, with fine lines. Recommended on graphics cards other than NVIDIA RTX.");
+      // Which RIFE suits this card is said once, by the list's advice line (card_advice.h), from its tier.
+      return i18n::tr("The lightest RIFE, with fine lines.");
     case InterpLevel::Rife425:
-      return i18n::tr(
-          "The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite. Recommended on NVIDIA "
-          "RTX.");
+      return i18n::tr("The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite.");
     case InterpLevel::GmfssUnion:
       return i18n::tr(
           "The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "
@@ -266,7 +266,6 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
         d.rife_factor_den = 1;
       }
     }
-    panel::tip(level_name(choice.level).c_str(), motion_description(choice));
   }
 }
 
@@ -394,7 +393,8 @@ void held_drawings_combo(PlaySettings& d) {
 void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
   // At the very top, the screen's maximum: auto_cap is 0 and follows the screen if it changes.
   const int top = choices.display_hz > 0.0 ? static_cast<int>(std::lround(choices.display_hz)) : 240;
-  const int bottom = std::min(48, top);
+  // From the lowest cap play.toml accepts: a cap of 30 is shown as 30, not as the rail's first notch.
+  const int bottom = std::min(kAutoCapMin, top);
   int shown = d.auto_cap == 0 ? top : std::clamp(d.auto_cap, bottom, top);
   const std::string value =
       shown >= top ? i18n::tr_format("Max ({} fps)", top) : i18n::tr_format("{} fps", shown);
@@ -402,7 +402,11 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
   const std::string id = panel::left(i18n::tr("FPS limit"));
   ImGui::SetNextItemWidth(-1.0F);
   // The longest text, reserved at the end, so that the rail does not move when the value changes.
-  if (panel::slider_int(id.c_str(), &shown, bottom, top, value)) d.auto_cap = shown >= top ? 0 : shown;
+  {
+    const panel::BoldIf bold(d.auto_cap != kDefaults.auto_cap);
+    if (panel::slider_int(id.c_str(), &shown, bottom, top, value)) d.auto_cap = shown >= top ? 0 : shown;
+  }
+  panel::reset_on_right_click(d.auto_cap, kDefaults.auto_cap);
   panel::tip(i18n::tr("FPS limit"),
              i18n::tr("The highest frame rate interpolation aims for; a lower limit saves power and heat. "
                       "Recommended: the display maximum."));
@@ -526,6 +530,9 @@ namespace {
 
 // What the card will struggle to hold: DistilDRBA beyond ×5, 4K output, RIFE's 720p copy.
 void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor now, bool exporting) {
+  // In Auto, rife_factor is only a switch: the notes judge the factor the display really takes.
+  if (d.rife_auto && !exporting)
+    now = Factor{.num = top_factor(d, choices.display_hz, choices.source_fps), .den = 1};
   // 4K output: a 1080p (or larger) source without reduction, upscaled by SPAN.
   const bool four_k = d.upscale && (d.work_height == 0 || d.work_height >= choices.source_height) &&
                       choices.source_height >= 1080;
