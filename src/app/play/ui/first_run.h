@@ -78,11 +78,12 @@ struct FirstRunView {
   // Remakes the texts translated at construction (GPU line, level, screen, engine state) when the interface
   // language changes at the Welcome screen.
   std::function<void(FirstRunView&)> retranslate;
-  // The calibration of the "Calibrate your card" screen (calibration_run.h), started by its button only;
+  // The calibration of the "Settings for this PC" screen (calibration_run.h), started by its button only;
   // empty before that.
   std::shared_ptr<CalibrationRun> bench;
   bool bench_asked = false;       // "Start the calibration" pressed, not yet started
   bool bench_on_battery = false;  // on battery on that screen: the calibration waits for mains power
+  bool report_copied = false;     // the result screen's "Copy the results" pressed
 };
 
 // The recommend_engines lines for this GPU, chosen according to the preselection at the first launch,

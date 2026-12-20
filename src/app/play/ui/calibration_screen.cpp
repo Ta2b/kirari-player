@@ -1,12 +1,9 @@
-// The calibration screen's loop (calibration_screen.h): the question, the measure on its thread
-// (calibration_run.h), the result, and the settings they leave.
+// The calibration screen's loop (calibration_screen.h): the measure on its thread (calibration_run.h), the
+// result, and the settings they leave.
 #include "app/play/ui/calibration_screen.h"
 
-#include <array>
-#include <cstddef>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -27,7 +24,6 @@
 #include "chain/plan/gpu_tier.h"
 #include "core/clock.h"
 #include "core/log.h"
-#include "core/wall_clock.h"
 
 namespace kirari::app::play {
 
@@ -54,20 +50,6 @@ BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
 }
 
 namespace {
-
-// --- Choices ---
-
-// The settings the trials play: the question's choices over play.toml. Stability turned on there is the
-// default strength.
-PlaySettings measured_settings(PlaySettings base, const CalibrationView& view) {
-  base.auto_sharper = view.sharper;
-  base.auto_smoother = view.smoother;
-  if (!view.steadier)
-    base.temporal_fix = TemporalFix::Off;
-  else if (base.temporal_fix == TemporalFix::Off)
-    base.temporal_fix = TemporalFix::Normal;
-  return base;
-}
 
 // --- Result ---
 
@@ -98,6 +80,7 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr) {
     return;
   }
   const MachineCalibration& done = **result;
+  view.report = calibration_report(done);
   view.failed = false;
   view.headline = i18n::tr("Calibration profile saved for this display");
   view.verdicts = stage_verdicts(done, run.wish(), run.steady(), hdr);
@@ -115,26 +98,18 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr) {
 
 // --- The screen ---
 
-// The calibration on one window: the question's answers, the run, its result, and what the screen leaves.
+// The calibration on one window: the run of the settings in use, its result, and what the screen leaves.
 class CalibrationScreen {
  public:
   CalibrationScreen(PlaceboScreen& screen, const PlayerPaths& paths, const std::filesystem::path& data_dir,
-                    PlaySettings base, CalibrationEntry entry, std::string why)
+                    PlaySettings base)
       : base_(std::move(base)),
         measured_(base_),
         hdr_(base_.grade && screen.hdr_output()),
         run_(calibration_plan(screen, paths, data_dir), display_height(screen.window()),
              estimate_tier(gpu_facts(screen)).tier) {
-    const bool asked = entry != CalibrationEntry::Settings;
-    view_ = {.stage = asked ? CalibrationStage::Ask : CalibrationStage::Running,
-             .why = std::move(why),
-             .sharper = base_.auto_sharper,
-             .smoother = base_.auto_smoother,
-             .steadier = base_.temporal_fix != TemporalFix::Off,
-             .at_startup = asked,
-             .video_waiting = entry == CalibrationEntry::StartupVideo,
-             .custom = base_.preset != Preset::Auto};
-    if (view_.stage == CalibrationStage::Running) start(base_);
+    view_ = {.custom = base_.preset != Preset::Auto};
+    start(base_);
   }
 
   CalibrationView& view() { return view_; }
@@ -142,11 +117,6 @@ class CalibrationScreen {
   // The answers of this frame; a value when the screen ends.
   std::optional<CalibrationOutcome> answer() {
     const auto log = log_channel("app");
-    if (std::exchange(view_.later, false)) {
-      log->info("calibration: later");
-      return CalibrationOutcome{.settings = unchanged()};
-    }
-    if (std::exchange(view_.start, false)) start(measured_settings(base_, view_));
     if (std::exchange(view_.stop, false)) {
       run_.cancel();
       run_.wait();
@@ -160,7 +130,7 @@ class CalibrationScreen {
       return CalibrationOutcome{.settings = unchanged()};
     }
     if (std::exchange(view_.without_steady, false)) {
-      log->info("calibration: measured again without stability");
+      log->info("calibration: measured again without stabilization");
       PlaySettings plain = measured_;
       plain.temporal_fix = TemporalFix::Off;
       start(plain);
@@ -173,8 +143,8 @@ class CalibrationScreen {
     return std::nullopt;
   }
 
-  // The window closes: the measure stops; what was answered is kept (a profile measured to the end, "Don't
-  // offer again"), the user's own settings too.
+  // The window closes: the measure stops; a profile measured to its end is kept, the user's own settings
+  // too.
   CalibrationOutcome closed() {
     run_.cancel();
     run_.wait();
@@ -196,7 +166,7 @@ class CalibrationScreen {
  private:
   void start(const PlaySettings& settings) {
     measured_ = settings;
-    log_channel("app")->info("calibration started: sharper {}, smoother {}, stability {}",
+    log_channel("app")->info("calibration started: sharper {}, smoother {}, stabilization {}",
                              settings.auto_sharper, settings.auto_smoother,
                              settings.temporal_fix != TemporalFix::Off);
     view_.stage = CalibrationStage::Running;
@@ -210,22 +180,15 @@ class CalibrationScreen {
     awake_.reset();
   }
 
-  // What "Later", a stop, a failure and "Keep my settings" leave: play.toml as it was, with "Don't offer
-  // again" if ticked.
-  PlaySettings unchanged() const {
-    PlaySettings out = base_;
-    if (view_.never_again) out.offer_calibration = false;
-    return out;
-  }
+  // What a stop, a failure and "Keep my settings" leave: play.toml as it was.
+  PlaySettings unchanged() const { return base_; }
 
   // After a measure: the calibrated Auto, which rebuilds the chain from the profile at each opening; the
   // measured chain is written too, for whoever switches to Custom.
   PlaySettings calibrated() const {
     const auto result = run_.result();
     if (!result || !*result) return unchanged();
-    PlaySettings out = settings_after_calibration(measured_, **result);
-    out.offer_calibration = unchanged().offer_calibration;
-    return out;
+    return settings_after_calibration(measured_, **result);
   }
 
   PlaySettings base_;
@@ -241,10 +204,9 @@ class CalibrationScreen {
 // --- Screen loop ---
 
 CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                       const std::filesystem::path& data_dir, PlaySettings base,
-                                       CalibrationEntry entry, std::string why) {
+                                       const std::filesystem::path& data_dir, PlaySettings base) {
   const auto log = log_channel("app");
-  CalibrationScreen calibration(screen, paths, data_dir, std::move(base), entry, std::move(why));
+  CalibrationScreen calibration(screen, paths, data_dir, std::move(base));
   bool show_failed = false;  // a display error is logged once
   std::vector<Input> ignored;
   DeferredDrops drops;  // the video of a second launch waits for the end of the calibration
@@ -279,47 +241,6 @@ CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, cons
     }
     (void)SDL_WaitEventTimeout(nullptr, 100);
   }
-}
-
-// --- Startup question ---
-
-bool offer_calibration_at_startup(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                                  const std::filesystem::path& settings_path, PlaySettings& chosen,
-                                  const CalibrationHost& host, StartupFacts facts) {
-  const std::filesystem::path data_dir = settings_path.parent_path();
-  std::optional<MachineCalibration> measured;
-  if (auto loaded = load_calibration_at(data_dir, host.display_height, host.display_hz))
-    measured = std::move(*loaded);
-  const WantedMeasure wanted = wanted_of(chosen);
-  const ProfileState state = profile_state(measured, host, wanted);
-  facts.auto_preset = chosen.preset == Preset::Auto;
-  facts.offer = chosen.offer_calibration;
-  const std::filesystem::path asked_file = paths::startup_offers(data_dir);
-  const std::int64_t now = core::unix_now_s();
-  facts.asked_recently = asked_recently(load_question_time(asked_file), now);
-  if (!offer_at_startup(state, facts, wanted.wish)) {
-    if (facts.asked_recently && state != ProfileState::Fresh)
-      log_channel("app")->info("calibration not offered: already asked less than a day ago");
-    return true;
-  }
-  // Written first: a window closed on the question counts as seen.
-  if (auto written = save_question_time(asked_file, now); !written)
-    log_channel("app")->warn("{}", written.error().detail);
-  constexpr std::array<std::string_view, 8> kWhy{"up to date",     "no calibration for this display",
-                                                 "older version",  "another card",
-                                                 "other engine",   "measured on battery",
-                                                 "driver changed", "other choices"};
-  log_channel("app")->info("calibration offered at startup ({})", kWhy[static_cast<std::size_t>(state)]);
-  const CalibrationOutcome after =
-      calibrate_on_screen(screen, ui, paths, data_dir, chosen,
-                          facts.video_waiting ? CalibrationEntry::StartupVideo : CalibrationEntry::Startup,
-                          profile_reason(state, measured, host, wanted));
-  if (after.settings != chosen) {
-    chosen = after.settings;
-    if (auto written = save_settings(settings_path, chosen); !written)
-      log_channel("app")->warn("{}", written.error().detail);
-  }
-  return !after.closed;
 }
 
 }  // namespace kirari::app::play

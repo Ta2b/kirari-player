@@ -155,7 +155,7 @@ std::vector<StageVerdict> stage_verdicts(const MachineCalibration& calibration, 
                                  : i18n::tr("The card does not keep up with it on top of the rest.")});
   }
   if (steady)
-    out.push_back({.name = i18n::tr("Less flicker"),
+    out.push_back({.name = i18n::tr("Steadier picture"),
                    .kept = true,
                    .detail = i18n::tr("Played during every trial: the measures above include it.")});
   if (hdr)

@@ -386,13 +386,6 @@ constexpr std::array kSettingsPages{
           "remplacés."},
     Entry{"On battery, the card is slowed down: plug the PC in to calibrate.",
           "Sur batterie, la carte est ralentie : branchez le PC pour calibrer."},
-    Entry{"Offer the calibration at startup", "Proposer la calibration au démarrage"},
-    Entry{"At startup, when this display has no profile or it is out of date (another card, driver or "
-          "version, other choices), Kirari asks before measuring. Nothing is measured without your answer. "
-          "Recommended: on.",
-          "Au démarrage, quand cet écran n'a pas de profil ou qu'il n'est plus à jour (autre carte, pilote "
-          "ou version, autres choix), Kirari demande avant de mesurer. Rien n'est mesuré sans votre réponse. "
-          "Recommandé : activé."},
     Entry{"Calibration trials", "Essais de la calibration"},
     Entry{"Auto upscales the picture (SPAN). Unticked, the video plays at its own size. Recommended: on.",
           "Auto agrandit l'image (SPAN). Décoché, la vidéo est lue à sa taille d'origine. Recommandé : "

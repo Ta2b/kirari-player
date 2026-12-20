@@ -1,16 +1,17 @@
-// When Kirari offers its calibration: never measured behind the user's back. At startup, once per launch, in
-// Auto, on mains power, when this display's calibration profile is missing or no longer matches the machine
-// (another card, engine or driver branch, an update that changed the engines, a measure taken on battery) or
-// the user's choices (the Auto stages, the stability), Kirari asks first and says why; at most once a day
-// (kAskAgainSeconds), and "Don't offer again" unticks play.toml's offer_calibration. The screen is in
-// ui/calibration_screen.h; Video > General shows the same state (profile_state). Here the decision, pure, and
-// the instant of the last question (startup-offers.toml).
+// When Kirari speaks of its calibration: never measured behind the user's back. The first-launch assistant
+// offers it, beside the settings estimated for the card and the user's own; afterwards only the user starts
+// it (Video > General, the home screen). When this display's profile no longer fits the machine (another
+// card, engine or driver branch, an update that changed the engines, a measure taken on battery), Auto plays
+// the card's estimate, and a notice says so when a video opens, once per change. Video > General shows the
+// same state (profile_state). Here the decision, pure, and the last change announced (notices.toml).
 #pragma once
 
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/play/bench/machine_calibration.h"
@@ -45,36 +46,22 @@ WantedMeasure wanted_of(const PlaySettings& settings);
 ProfileState profile_state(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
                            const WantedMeasure& wanted);
 
-// What the startup question depends on besides the profile.
-struct StartupFacts {
-  bool auto_preset = false;     // Custom and the fixed presets are the user's own: nothing is offered
-  bool offer = true;            // play.toml: offer_calibration
-  bool on_battery = false;      // a throttled card would bound Auto too low: asked at a launch on mains power
-  bool driven = false;          // trials, snapshots, benchmarks, a separate data folder
-  bool wizard_ran = false;      // the first-launch assistant has just offered it
-  bool asked_recently = false;  // the question was shown less than kAskAgainSeconds ago
-  bool video_waiting = false;   // a video given at launch opens after the question: "Later" says it
-};
+// --- What playback announces ---
 
-// Is the calibration offered at this startup? Never with neither stage wanted: nothing to measure.
-bool offer_at_startup(ProfileState state, const StartupFacts& facts, const CalibrationWish& wish);
+// A profile measured on another machine than this one: another card, engine or driver branch, an older
+// version, a measure on battery. Neither a missing profile (the assistant offered it, the user chose) nor
+// other choices (made in the settings, whose Calibration section says so) are announced.
+bool machine_changed(ProfileState state);
 
-// --- Once a day ---
+// One change: the state and the machine it was seen on. A notice is due when it differs from the last one
+// shown, so that a laptop that runs on one card then the other hears it once per card, not at each launch.
+std::string change_key(ProfileState state, const CalibrationHost& host);
 
-// The startup question at most once a day, whatever its answer: someone who opens episode after episode by
-// double-clicking them meets it at the first one, not at each. Twenty hours: the next evening for someone who
-// watches at about the same hour.
-inline constexpr std::int64_t kAskAgainSeconds = std::int64_t{20} * 3600;
-
-// Shown at asked_unix (0: never), launched at now_unix: too recent to ask again. A clock set back asks rather
-// than waiting for it to catch up.
-bool asked_recently(std::int64_t asked_unix, std::int64_t now_unix);
-
-// The instant of the last startup question ([calibration] asked in startup-offers.toml); 0 when the file is
-// missing or does not read, which asks.
-std::int64_t load_question_time(const std::filesystem::path& file);
+// The last change announced ([calibration] noticed in notices.toml); empty when the file is missing or does
+// not read, which announces.
+std::string load_noticed(const std::filesystem::path& file);
 // Written over the file's other keys, which stay.
-std::expected<void, Refusal> save_question_time(const std::filesystem::path& file, std::int64_t asked_unix);
+std::expected<void, Refusal> save_noticed(const std::filesystem::path& file, std::string_view key);
 
 // --- Older versions ---
 

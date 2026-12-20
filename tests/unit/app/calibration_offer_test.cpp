@@ -32,7 +32,6 @@ MachineCalibration followed_here() {
 const CalibrationHost kHost{
     .gpu = "RTX 3070", .display_height = 1440, .on_cuda = true, .driver = driver(580, 95)};
 const WantedMeasure kBoth{};
-const StartupFacts kAuto{.auto_preset = true};
 
 }  // namespace
 
@@ -95,42 +94,46 @@ TEST_CASE("What the settings ask to measure", "[calibration_offer]") {
   CHECK_FALSE(wanted_of(settings).steady);
 }
 
-TEST_CASE("The calibration is offered at startup in Auto, on mains, unless declined for good",
+TEST_CASE("Playback announces a profile out of date because of the machine, not of the choices",
           "[calibration_offer]") {
-  CHECK(offer_at_startup(ProfileState::Missing, kAuto, {}));
-  CHECK(offer_at_startup(ProfileState::DriverChanged, kAuto, {}));
-  CHECK_FALSE(offer_at_startup(ProfileState::Fresh, kAuto, {}));
-  // Custom and the fixed presets are the user's own settings.
-  CHECK_FALSE(offer_at_startup(ProfileState::Missing, {}, {}));
-  // "Don't offer again".
-  CHECK_FALSE(offer_at_startup(ProfileState::Missing, {.auto_preset = true, .offer = false}, {}));
-  // On battery the measure would be wrong: asked at a launch on mains power.
-  CHECK_FALSE(offer_at_startup(ProfileState::Missing, {.auto_preset = true, .on_battery = true}, {}));
-  CHECK_FALSE(offer_at_startup(ProfileState::Missing, {.auto_preset = true, .driven = true}, {}));
-  CHECK_FALSE(offer_at_startup(ProfileState::Missing, {.auto_preset = true, .wizard_ran = true}, {}));
-  // Neither stage wanted: nothing to measure.
-  CHECK_FALSE(offer_at_startup(ProfileState::Missing, kAuto, {.span = false, .rife = false}));
-  CHECK(offer_at_startup(ProfileState::Missing, kAuto, {.span = false, .rife = true}));
+  CHECK(machine_changed(ProfileState::OldVersion));
+  CHECK(machine_changed(ProfileState::OtherCard));
+  CHECK(machine_changed(ProfileState::OtherEngine));
+  CHECK(machine_changed(ProfileState::DriverChanged));
+  CHECK(machine_changed(ProfileState::OnBattery));
+  // Followed, never measured (the assistant offered it), or measured before the user's own change: nothing
+  // to announce, the Calibration box says it.
+  CHECK_FALSE(machine_changed(ProfileState::Fresh));
+  CHECK_FALSE(machine_changed(ProfileState::Missing));
+  CHECK_FALSE(machine_changed(ProfileState::OtherChoices));
 }
 
-TEST_CASE("The startup question at most once a day, whatever its answer", "[calibration_offer]") {
-  constexpr std::int64_t kAsked = 1'800'000'000;
-  CHECK_FALSE(asked_recently(0, kAsked));                          // never asked
-  CHECK(asked_recently(kAsked, kAsked + 3600));                    // the next episode, an hour later
-  CHECK_FALSE(asked_recently(kAsked, kAsked + kAskAgainSeconds));  // the next evening
-  CHECK_FALSE(asked_recently(kAsked, kAsked - 60));                // a clock set back asks
-  CHECK_FALSE(offer_at_startup(ProfileState::Missing, {.auto_preset = true, .asked_recently = true}, {}));
+TEST_CASE("The change is announced once, whichever card a launch starts on", "[calibration_offer]") {
+  const std::string here = change_key(ProfileState::DriverChanged, kHost);
+  // The same change, seen again: the same key, not announced twice.
+  CHECK(change_key(ProfileState::DriverChanged, kHost) == here);
+  // A new driver, another card or engine: a new change.
+  CalibrationHost newer = kHost;
+  newer.driver = driver(590);
+  CHECK(change_key(ProfileState::DriverChanged, newer) != here);
+  CalibrationHost other_card = kHost;
+  other_card.gpu = "Intel Arc A770";
+  CHECK(change_key(ProfileState::OtherCard, other_card) != change_key(ProfileState::OtherCard, kHost));
+  CalibrationHost vulkan = kHost;
+  vulkan.on_cuda = false;
+  CHECK(change_key(ProfileState::OtherEngine, vulkan) != change_key(ProfileState::OtherEngine, kHost));
 
-  // Its instant survives the launch, beside the other keys of the file; a damaged file asks.
+  // The last change announced survives the launch, beside the other keys of the file; a damaged file
+  // announces again.
   const kirari::test::ScratchDir dir("calibration-offer");
-  const auto file = dir / "startup-offers.toml";
-  CHECK(load_question_time(file) == 0);
-  REQUIRE(kirari::core::write_text_atomically(file, "[update]\nasked = 7\n"));
-  REQUIRE(save_question_time(file, kAsked));
-  CHECK(load_question_time(file) == kAsked);
+  const auto file = dir / "notices.toml";
+  CHECK(load_noticed(file).empty());
+  REQUIRE(kirari::core::write_text_atomically(file, "[update]\nseen = \"0.9\"\n"));
+  REQUIRE(save_noticed(file, here));
+  CHECK(load_noticed(file) == here);
   CHECK(kirari::core::read_text_file(file)->contains("[update]"));
-  REQUIRE(kirari::core::write_text_atomically(file, "[calibration\nasked = "));
-  CHECK(load_question_time(file) == 0);
+  REQUIRE(kirari::core::write_text_atomically(file, "[calibration\nnoticed = "));
+  CHECK(load_noticed(file).empty());
 }
 
 TEST_CASE("The tastes an older version kept only in its calibrations", "[calibration_offer]") {

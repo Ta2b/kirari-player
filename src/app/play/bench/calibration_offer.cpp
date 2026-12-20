@@ -1,6 +1,7 @@
 // When Kirari offers its calibration (calibration_offer.h).
 #include "app/play/bench/calibration_offer.h"
 
+#include <format>
 #include <sstream>
 #include <string>
 
@@ -44,35 +45,45 @@ ProfileState profile_state(const std::optional<MachineCalibration>& measured, co
   return ProfileState::Fresh;
 }
 
-bool offer_at_startup(ProfileState state, const StartupFacts& facts, const CalibrationWish& wish) {
-  if (state == ProfileState::Fresh || !facts.auto_preset || !facts.offer || facts.on_battery ||
-      facts.driven || facts.wizard_ran || facts.asked_recently)
-    return false;
-  return wish.span || wish.rife;
+// --- What playback announces ---
+
+bool machine_changed(ProfileState state) {
+  switch (state) {
+    case ProfileState::OldVersion:
+    case ProfileState::OtherCard:
+    case ProfileState::OtherEngine:
+    case ProfileState::OnBattery:
+    case ProfileState::DriverChanged:
+      return true;
+    case ProfileState::Fresh:
+    case ProfileState::Missing:
+    case ProfileState::OtherChoices:
+      return false;
+  }
+  return false;
 }
 
-// --- Once a day ---
-
-bool asked_recently(std::int64_t asked_unix, std::int64_t now_unix) {
-  return asked_unix > 0 && now_unix >= asked_unix && now_unix - asked_unix < kAskAgainSeconds;
+std::string change_key(ProfileState state, const CalibrationHost& host) {
+  return std::format("{}|{}|{}|{}", static_cast<int>(state), host.gpu, host.on_cuda ? "cuda" : "vulkan",
+                     host.driver);
 }
 
-std::int64_t load_question_time(const std::filesystem::path& file) {
+std::string load_noticed(const std::filesystem::path& file) {
   const auto text = core::read_text_file_if_present(file);
-  if (!text || !*text) return 0;
+  if (!text || !*text) return {};
   const toml::parse_result parsed = toml::parse(**text);
-  if (!parsed) return 0;
-  return parsed.table()["calibration"]["asked"].value_or(std::int64_t{0});
+  if (!parsed) return {};
+  return parsed.table()["calibration"]["noticed"].value_or(std::string());
 }
 
-std::expected<void, Refusal> save_question_time(const std::filesystem::path& file, std::int64_t asked_unix) {
+std::expected<void, Refusal> save_noticed(const std::filesystem::path& file, std::string_view key) {
   toml::table root;
   if (const auto text = core::read_text_file_if_present(file); text && *text) {
     if (toml::parse_result parsed = toml::parse(**text)) root = std::move(parsed.table());
   }
   if (!root.contains("calibration") || !root["calibration"].is_table())
     root.insert_or_assign("calibration", toml::table{});
-  root["calibration"].as_table()->insert_or_assign("asked", asked_unix);
+  root["calibration"].as_table()->insert_or_assign("noticed", std::string(key));
   std::ostringstream out;
   out << root << '\n';
   return core::write_text_atomically(file, out.str());

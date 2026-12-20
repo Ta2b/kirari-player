@@ -231,16 +231,17 @@ constexpr std::array kImageTabs{
           "interpolation then work on a steady picture. Stronger also smooths very small movements. Speed: "
           "about half the cost of upscaling, as it works at half size and keeps the full detail; without "
           "CUDA (Vulkan), it runs unfused and costs more. In Auto, the calibrated profile stays followed; "
-          "after turning it on or off, or changing its size, Kirari offers the calibration again at startup. "
-          "Recommended: Off, or Normal on an RTX card.",
+          "after turning it on or off, or changing its size, the Calibration box in Video > General says so, "
+          "and "
+          "Calibrate now measures again. Recommended: Off, or Normal on an RTX card.",
           "Retire le fourmillement d'une image à l'autre (traits qui grésillent, textures qui grouillent, "
           "grain qui scintille) en comparant chaque image aux trois d'avant et aux trois d'après. "
           "L'agrandissement et l'interpolation travaillent ensuite sur une image stable. Plus fort lisse "
           "aussi les tout petits mouvements. Vitesse : environ la moitié de l'agrandissement, car elle "
           "travaille à demi-taille en gardant tout le détail ; sans CUDA (Vulkan), elle tourne sans "
           "fusion et coûte davantage. En Auto, le profil calibré reste suivi ; après l'avoir activée, coupée "
-          "ou changé sa taille, Kirari repropose la calibration au démarrage. Recommandé : "
-          "Désactivée, ou Normale sur une carte RTX."},
+          "ou changé sa taille, l'encadré Calibration de Vidéo > Général le signale, et Calibrer maintenant "
+          "mesure à nouveau. Recommandé : Désactivée, ou Normale sur une carte RTX."},
     Entry{"Stabilization size", "Taille de la stabilisation"},
     Entry{"Half size", "Demi-taille"},
     Entry{"Full size", "Pleine taille"},

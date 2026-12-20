@@ -20,6 +20,7 @@ struct CalibrationNote {
   std::optional<MachineCalibration> profile;  // this display's
   bool on_battery = false;                    // read again every few seconds, not at each frame
   std::int64_t battery_read_us = 0;
+  bool copied = false;  // "Copy the results" pressed since the profile was read
 };
 
 // The Calibration box. "Calibrate now" goes into actions (calibration_screen.h runs it); "Back to the

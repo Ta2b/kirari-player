@@ -1,6 +1,6 @@
-// The first-run assistant: six screens, tastes first, then a bench bounded by those tastes
-// (machine_calibration.h) and its result explained. The engine picks itself (CUDA on a card that takes it,
-// Vulkan elsewhere). Here the logic, without drawing: which screens, in which order, what was chosen or
+// The first-run assistant: six screens, tastes first, then how to fit this PC (calibrate it, take the card's
+// estimate, or set it oneself) and the result explained. The engine picks itself (CUDA on a card that takes
+// it, Vulkan elsewhere). Here the logic, without drawing: which screens, in which order, what was chosen or
 // skipped, the summary and what applies at the end. The drawing is in first_run_wizard.cpp and
 // wizard_screens.cpp, the calibration in calibration_run.h.
 #pragma once
@@ -16,6 +16,8 @@
 
 namespace kirari::app::play {
 
+struct Machine;  // auto_config.h
+
 // In the assistant's order. The value is first_run_step's (1 to 6); a higher value from an earlier version
 // resumes at the last screen.
 enum class WizardStep : std::uint8_t {
@@ -23,7 +25,7 @@ enum class WizardStep : std::uint8_t {
   Watching,     // version and subtitles, openings and endings, next episode
   Picture,      // stages as tastes: sharpness, smoothness, stability, HDR
   Comfort,      // optional: accent, animations, updates, default player
-  Bench,        // the bench, bounded by the tastes
+  Bench,        // fitting this PC: the calibration (bounded by the tastes), the estimate, or by hand
   Result,       // what is kept or removed, and why
 };
 inline constexpr int kWizardSteps = 6;
@@ -64,6 +66,9 @@ struct Wizard {
   bool smoother = true;        // interpolation up to the screen's refresh rate
   bool steadier = true;        // TemporalFix
   bool hdr = true;             // anime HDR grade, when the screen is in HDR
+  // Fitting this PC: "I'll set it myself" (Custom settings that Kirari never changes by itself); otherwise
+  // Auto, calibrated or estimated.
+  bool by_hand = false;
   // Confort.
   AccentColor accent = AccentColor::Cyan;
   bool reduce_motion = false;
@@ -86,6 +91,10 @@ void previous(Wizard& wizard);  // Back
 void skip(Wizard& wizard);      // Skip: the screen is noted as skipped, moving on
 // "Keep the recommended settings": the taste screens are skipped, straight to the bench with every stage.
 void keep_recommended(Wizard& wizard);
+// The fitting screen's ways besides the calibration, which then moves on: "Use the estimated settings" (Auto
+// without a measure) and "I'll set it myself".
+void take_estimate(Wizard& wizard);
+void set_by_hand(Wizard& wizard);
 // "Step 3 of 6": the rank among this machine's screens.
 std::string progress_text(const Wizard& wizard);
 
@@ -105,6 +114,10 @@ core::Settings wizard_settings(core::Settings settings);
 // recommended ones, every stage, which its bench measures; an unticked stage stays off in Auto
 // (auto_sharper, auto_smoother).
 PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings);
+// "I'll set it myself": the chain Auto estimates for this card and these tastes, kept as Custom settings,
+// which neither a calibration, nor another card, nor another display changes by itself. machine: the card's
+// estimated level and this display, without a calibration.
+PlaySettings settings_by_hand(PlaySettings settings, const Machine& machine);
 // The assistant resumed midway or started again finds the recorded choices.
 void resume_choices(Wizard& wizard, const PlaySettings& saved);
 

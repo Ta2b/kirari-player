@@ -20,7 +20,7 @@ std::string_view title(WizardStep step) {
     case WizardStep::Comfort:
       return i18n::tr("Finishing touches");
     case WizardStep::Bench:
-      return i18n::tr("Calibrate your card");
+      return i18n::tr("Settings for this PC");
     case WizardStep::Result:
       return i18n::tr("Your settings");
   }
@@ -91,6 +91,15 @@ void keep_recommended(Wizard& wizard) {
   wizard.at = bench != wizard.steps.end() ? static_cast<std::size_t>(bench - wizard.steps.begin())
                                           : wizard.steps.size() - 1;
   wizard.seen = std::max(wizard.seen, static_cast<int>(WizardStep::Comfort));
+}
+
+void take_estimate(Wizard& wizard) {
+  wizard.by_hand = false;
+  skip(wizard);
+}
+void set_by_hand(Wizard& wizard) {
+  wizard.by_hand = true;
+  skip(wizard);
 }
 
 std::string progress_text(const Wizard& wizard) {
@@ -188,6 +197,16 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings) {
     settings.reduce_motion = wizard.reduce_motion;
     settings.update_mode = wizard.update_mode;
   }
+  return settings;
+}
+
+PlaySettings settings_by_hand(PlaySettings settings, const Machine& machine) {
+  // The source is not known yet: the chain is this display's; each opening still applies the source's rules
+  // (source_fit.h, chain_work_size).
+  settings.preset = Preset::Auto;
+  const ChainSettings chain = apply_preset(settings, machine, core::SourceInfo{});
+  settings = with_chain(std::move(settings), chain);
+  settings.preset = Preset::Custom;
   return settings;
 }
 

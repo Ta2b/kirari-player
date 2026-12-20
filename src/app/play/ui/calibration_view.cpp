@@ -11,6 +11,7 @@
 #include "app/play/bench/auto_bench.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/settings/settings.h"
+#include "app/play/system/updater.h"
 #include "app/play/ui/first_run_draw.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
@@ -52,8 +53,8 @@ std::string changed_choices(const MachineCalibration& measured, const WantedMeas
     parts.emplace_back(wanted.wish.rife ? i18n::tr("smoother motion ticked")
                                         : i18n::tr("smoother motion unticked"));
   if (measured.steady && *measured.steady != wanted.steady)
-    parts.emplace_back(wanted.steady ? i18n::tr("less flicker turned on")
-                                     : i18n::tr("less flicker turned off"));
+    parts.emplace_back(wanted.steady ? i18n::tr("stabilization turned on")
+                                     : i18n::tr("stabilization turned off"));
   else if (measured.steady && wanted.steady && measured.steady_full != wanted.steady_full)
     parts.emplace_back(wanted.steady_full ? i18n::tr("stabilization at full size")
                                           : i18n::tr("stabilization at half size"));
@@ -114,30 +115,63 @@ std::string profile_reason(ProfileState state, const std::optional<MachineCalibr
   return {};
 }
 
-std::string profile_line(const MachineCalibration& calibration) {
+namespace {
+
+// What a calibration kept, with its RIFE model and the stabilization played.
+std::string kept_words(const MachineCalibration& calibration) {
   std::string chain = chain_words(calibration.chosen);
   if (calibration.chosen.rife)
     chain += std::format(" ({})", rife_label(calibration.models.rife.empty() ? std::string(kLightRifeModel)
                                                                              : calibration.models.rife));
-  if (calibration.steady.value_or(false)) chain += i18n::tr(", less flicker");
-  return i18n::tr_format("{} · {} · display {}: {}", calibration.date,
-                         calibration.gpu.empty() ? i18n::tr("Unknown graphics card") : calibration.gpu,
-                         display_words(calibration.display_height, calibration.display_hz), chain);
+  if (calibration.steady.value_or(false)) chain += i18n::tr(", stabilization");
+  return chain;
 }
 
-const char* later_words(const CalibrationView& view) {
-  if (!view.at_startup) return i18n::tr("Later: Kirari keeps its current settings.");
-  if (view.video_waiting)
-    return view.never_again
-               ? i18n::tr(
-                     "Later: the video starts with the current settings, and Kirari no longer asks at "
-                     "startup.")
-               : i18n::tr(
-                     "Later: the video starts with the current settings, and Kirari asks again "
-                     "tomorrow.");
-  return view.never_again
-             ? i18n::tr("Later: Kirari keeps its current settings and no longer asks at startup.")
-             : i18n::tr("Later: Kirari keeps its current settings and asks again tomorrow.");
+std::string gpu_words(const MachineCalibration& calibration) {
+  return calibration.gpu.empty() ? std::string(i18n::tr("Unknown graphics card")) : calibration.gpu;
+}
+
+}  // namespace
+
+std::string profile_line(const MachineCalibration& calibration) {
+  return i18n::tr_format("{} · {} · display {}: {}", calibration.date, gpu_words(calibration),
+                         display_words(calibration.display_height, calibration.display_hz),
+                         kept_words(calibration));
+}
+
+std::string calibration_report(const MachineCalibration& calibration) {
+  const auto branch = driver_major(calibration.driver);
+  const std::string driver =
+      branch ? i18n::tr_format("driver branch {}", *branch) : std::string(i18n::tr("driver unknown"));
+  const std::string engine = calibration.engine == "cuda"     ? std::string("CUDA")
+                             : calibration.engine == "vulkan" ? std::string("Vulkan")
+                                                              : std::string(i18n::tr("engine unknown"));
+  std::string out = i18n::tr_format("Kirari {} · calibration of {}\n", installed_version(), calibration.date);
+  std::string display = display_words(calibration.display_height, calibration.display_hz);
+  if (display.empty()) display = i18n::tr("unknown");
+  out += i18n::tr_format("{} · {} · {} · display {}{}\n", gpu_words(calibration), driver, engine, display,
+                         calibration.on_battery ? i18n::tr(" · on battery") : "");
+  out += i18n::tr_format("Kept: {}\n\n", kept_words(calibration));
+  out += i18n::tr("| Settings tried | Frames per second | 1 % low | Target | Verdict |\n");
+  out += "|---|---|---|---|---|\n";
+  for (const CandidateTrial& trial : calibration.tried) {
+    const bool read = trial.lost_percent >= 0.0 && trial.target_fps > 0.0;
+    const std::string verdict =
+        !read ? i18n::tr("did not play") : (trial.holds ? i18n::tr("holds") : i18n::tr("does not hold"));
+    out += read ? std::format("| {} | {:.1f} | {:.1f} | {:.0f} | {} |\n", chain_words(trial.chain), trial.fps,
+                              trial.low_fps, trial.target_fps, verdict)
+                : std::format("| {} | | | | {} |\n", chain_words(trial.chain), verdict);
+  }
+  return out;
+}
+
+void draw_copy_results(const std::string& report, bool& copied) {
+  if (ImGui::Button(i18n::tr("Copy the results"))) {
+    ImGui::SetClipboardText(report.c_str());
+    copied = true;
+  }
+  note(copied ? i18n::tr("Copied: paste them in a message, a forum post or a bug report.")
+              : i18n::tr("Each trial and its frame rates, as a table to share. Nothing is sent anywhere."));
 }
 
 // --- Drawing ---
@@ -173,46 +207,13 @@ bool escape_pressed() {
   return ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 }
 
-void draw_ask(CalibrationView& view, float tall) {
-  if (!view.why.empty()) {
-    ImGui::TextWrapped("%s", view.why.c_str());
-    ImGui::Spacing();
-  }
-  note(i18n::tr(
-      "Kirari plays a short test clip with several settings and keeps the finest this PC holds "
-      "without stutter. Usually one to two minutes, up to about six on a PC that is hard to measure. "
-      "Your videos are not touched, and you can stop at any time."));
-  note(i18n::tr("For an exact measure, close games and other heavy applications first."));
-  ImGui::Spacing();
-  ImGui::TextUnformatted(i18n::tr("What Kirari measures:"));
-  ImGui::Checkbox(i18n::tr("Sharper picture"), &view.sharper);
-  ImGui::Checkbox(i18n::tr("Smoother motion"), &view.smoother);
-  ImGui::Checkbox(i18n::tr("Less flicker"), &view.steadier);
-  ImGui::Spacing();
-  const bool nothing = !view.sharper && !view.smoother;
-  if (nothing) note(i18n::tr("Tick a sharper picture or smoother motion: nothing else is measured."));
-  note(later_words(view));
-  ImGui::Spacing();
-  ImGui::BeginDisabled(nothing);
-  if (primary(i18n::tr("Calibrate now"), tall)) view.start = true;
-  ImGui::EndDisabled();
-  ImGui::SameLine();
-  // Escape answers like any dialog's Cancel: the choice that changes nothing.
-  if (ImGui::Button(i18n::tr("Later"), {0.0F, tall}) || escape_pressed()) view.later = true;
-  if (view.at_startup) {
-    ImGui::Spacing();
-    ImGui::Checkbox(i18n::tr("Don't offer again at startup"), &view.never_again);
-    if (view.never_again)
-      note(i18n::tr("Video > General > Calibration can still calibrate, and offer it again."));
-  }
-}
-
 void draw_running(CalibrationView& view, float tall) {
   draw_calibration_progress(view.progress);
   ImGui::Spacing();
   if (ImGui::Button(i18n::tr("Stop"), {0.0F, tall})) view.stop = true;
   ImGui::SameLine();
   note(i18n::tr("Nothing is saved: the settings stay as they were."));
+  note(i18n::tr("For an exact measure, leave games and other heavy applications closed until the end."));
 }
 
 void draw_done(CalibrationView& view, float tall) {
@@ -245,10 +246,14 @@ void draw_done(CalibrationView& view, float tall) {
   }
   if (view.offer_without_steady) {
     ImGui::SameLine();
-    if (ImGui::Button(i18n::tr("Measure without stability"), {0.0F, tall})) view.without_steady = true;
+    if (ImGui::Button(i18n::tr("Measure without stabilization"), {0.0F, tall})) view.without_steady = true;
     note(
-        i18n::tr("Stability costs the card a lot: without it, the stage removed above may fit. About one "
+        i18n::tr("Stabilization costs the card a lot: without it, the stage removed above may fit. About one "
                  "more minute."));
+  }
+  if (!view.report.empty()) {
+    ImGui::Spacing();
+    draw_copy_results(view.report, view.copied);
   }
 }
 
@@ -286,17 +291,12 @@ void draw_calibration(CalibrationView& view, float scale) {
   ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, io.DisplaySize.y - (2.0F * pad)});
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
-  const char* title = view.stage == CalibrationStage::Ask ? i18n::tr("Calibrate Kirari for this PC?")
-                      : view.stage == CalibrationStage::Running
-                          ? i18n::tr("Calibrating Kirari for this PC")
-                          : i18n::tr("Calibration of Kirari for this PC");
+  const char* title = view.stage == CalibrationStage::Running ? i18n::tr("Calibrating Kirari for this PC")
+                                                              : i18n::tr("Calibration of Kirari for this PC");
   // One window whatever the stage: the title changes, not the window (###).
   if (ImGui::Begin(std::format("{}###calibration", title).c_str(), nullptr, kFlags)) {
     const float tall = ImGui::GetFrameHeight() * 1.4F;
     switch (view.stage) {
-      case CalibrationStage::Ask:
-        draw_ask(view, tall);
-        break;
       case CalibrationStage::Running:
         draw_running(view, tall);
         break;

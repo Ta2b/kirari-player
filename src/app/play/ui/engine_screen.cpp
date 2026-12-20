@@ -21,6 +21,7 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/player_machine.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/screen/host_facts.h"
@@ -280,8 +281,8 @@ std::optional<MachineCalibration> wizard_calibration(const FirstRunView& view) {
   return std::move(**result);
 }
 
-// The end of the assistant: settings (the calibrated Auto, or estimated for the card) and registration.
-// Without a calibration, the next launch offers one (calibration_offer.h).
+// The end of the assistant: settings (the calibrated Auto, the estimated Auto, or Custom settings by hand)
+// and registration. Without a calibration, nothing asks for one: Calibrate now stays in Video > General.
 void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settings& engines,
                    const std::filesystem::path& play_path) {
   const auto log = log_channel("app");
@@ -292,6 +293,13 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   const std::optional<MachineCalibration> calibration = wizard_calibration(view);
   chosen_play = settings_after_calibration(wizard_play_settings(wizard, std::move(chosen_play)), calibration);
   if (calibration) log->info("machine calibration: {}", calibration_notice(*calibration));
+  if (!calibration && wizard.by_hand) {
+    const GpuFacts gpu = gpu_facts(s.screen);
+    chosen_play = settings_by_hand(
+        std::move(chosen_play),
+        machine_of(s.screen.window(), estimate_tier(gpu).tier, nullptr, std::nullopt, matrix_units(gpu)));
+    log->info("wizard: settings by hand, Custom from the estimate for this card");
+  }
   integrate(s.paths, wizard, engines);
   for (const std::string& line : wizard_summary(wizard)) log->info("wizard: {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);

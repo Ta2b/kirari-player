@@ -45,18 +45,19 @@ void draw_welcome(FirstRunView& view, Wizard& wizard) {
   }
   ImGui::Spacing();
   note(i18n::tr(
-      "Kirari can then measure what this card plays smoothly, in about a minute, and keep the finest. "
+      "Kirari can then measure what this card plays smoothly, in one to two minutes, and keep the finest. "
       "Say what you like first, or keep the recommended settings."));
   const float tall = ImGui::GetFrameHeight() * 1.4F;
   if (ImGui::Button(i18n::tr("Customize"), {0.0F, tall})) next(wizard);
   panel::tip(i18n::tr("Customize"),
-             i18n::tr("Three short screens of tastes, then the calibration of this card, which you start. "
-                      "Recommended: if you know what you like."));
+             i18n::tr("Three short screens of tastes, then how to fit this PC: calibrate it, take the "
+                      "estimate for this card, or set it yourself. Recommended: if you know what you like."));
   ImGui::SameLine();
   if (ImGui::Button(i18n::tr("Keep the recommended settings"), {0.0F, tall})) keep_recommended(wizard);
   panel::tip(i18n::tr("Keep the recommended settings"),
-             i18n::tr("Every picture stage on, then the calibration of this card, which you start: nothing "
-                      "to set. Recommended. Settings (p) can change everything later."));
+             i18n::tr("Every picture stage on, then how to fit this PC: calibrate it, take the estimate for "
+                      "this card, or set it yourself. Recommended. Settings (p) can change everything "
+                      "later."));
 }
 
 // --- What you watch ---
@@ -85,7 +86,7 @@ void draw_watching(Wizard& wizard) {
 
 void draw_picture(Wizard& wizard) {
   section(i18n::tr("Your picture"));
-  note(i18n::tr("Tick what you like: Kirari then measures your card and keeps what it plays smoothly."));
+  note(i18n::tr("Tick what you like: Kirari then fits it to this PC, by a measure or by an estimate."));
   wish(i18n::tr("Sharper picture"), wizard.sharper,
        i18n::tr("Redraws the video at twice its size: firm lines and less blur on a big screen. "
                 "Recommended: on."));
@@ -106,8 +107,9 @@ void draw_picture(Wizard& wizard) {
   wish(i18n::tr("Smoother motion"), wizard.smoother,
        i18n::tr("Adds frames in between, up to the rate of the display: pans and movement flow. Some "
                 "prefer anime at its own rhythm. Recommended: on."));
-  wish(i18n::tr("Less flicker"), wizard.steadier,
-       i18n::tr("Steadies lines and colours that tremble from one frame to the next. Recommended: on."));
+  wish(i18n::tr("Steadier picture"), wizard.steadier,
+       i18n::tr("Temporal stabilization: steadies lines and colours that tremble from one frame to the next. "
+                "Recommended: on."));
   if (wizard.hdr_display)
     wish(i18n::tr("HDR colours"), wizard.hdr,
          i18n::tr("Brighter highlights and deeper colours on this HDR display, the same from one scene to "
@@ -137,7 +139,7 @@ void draw_comfort(const FirstRunView& view, Wizard& wizard) {
                                  "with\" in any case. Recommended: your choice.")});
 }
 
-// --- The bench ---
+// --- Fitting this PC ---
 
 bool bench_running(const FirstRunView& view) {
   return view.bench && view.bench->progress().running;
@@ -146,32 +148,56 @@ bool bench_running(const FirstRunView& view) {
 bool bench_blocks_next(const FirstRunView& view) {
   if (current(view.wizard) != WizardStep::Bench) return false;
   if (bench_running(view)) return true;
-  // Nothing measured yet: "Start the calibration" or "Skip", a choice the user makes.
-  return !view.bench && bench_wanted(view.wizard) && !view.bench_on_battery;
+  // Nothing measured yet: one of the three ways, a choice the user makes.
+  return !view.bench && bench_wanted(view.wizard);
 }
 
+namespace {
+
+// The three ways, each one click: the measure stays on this screen, the two others move on.
+void draw_ways(FirstRunView& view, Wizard& wizard) {
+  note(
+      i18n::tr("How should Kirari set the picture on this PC? Settings (p) > Video > General can change it "
+               "later."));
+  const float tall = ImGui::GetFrameHeight() * 1.4F;
+  ImGui::Spacing();
+  ImGui::BeginDisabled(view.bench_on_battery);
+  if (ImGui::Button(i18n::tr("Calibrate this PC"), {0.0F, tall})) {
+    wizard.by_hand = false;
+    view.bench_asked = true;
+  }
+  ImGui::EndDisabled();
+  if (view.bench_on_battery)
+    note(
+        i18n::tr("On battery, the card is slowed down and the measure would be wrong: plug the PC in to "
+                 "calibrate it, or choose another way."));
+  else
+    note(
+        i18n::tr("Recommended. Kirari plays a short test clip with what you ticked and keeps the finest "
+                 "settings this PC holds without stutter: usually one to two minutes, up to about six on a "
+                 "PC that is hard to measure. The window may flicker; you can stop at any time."));
+  ImGui::Spacing();
+  if (ImGui::Button(i18n::tr("Use the estimated settings"), {0.0F, tall})) take_estimate(wizard);
+  note(
+      i18n::tr("No measure: Auto plays the settings estimated for this card, at once. Calibrate now, in "
+               "Video > General, measures whenever you like."));
+  ImGui::Spacing();
+  if (ImGui::Button(i18n::tr("I'll set it myself"), {0.0F, tall})) set_by_hand(wizard);
+  note(
+      i18n::tr("Kirari starts from the same estimate, as Custom settings it never changes by itself. "
+               "Settings (p) > Video sets each stage."));
+}
+
+}  // namespace
+
 void draw_bench(FirstRunView& view, Wizard& wizard) {
-  section(i18n::tr("Calibrate your card"));
+  section(i18n::tr("Settings for this PC"));
   if (!bench_wanted(wizard)) {
     note(i18n::tr("Nothing to measure: neither a sharper picture nor smoother motion is ticked."));
     return;
   }
   if (!view.bench) {
-    note(
-        i18n::tr("Kirari plays a short test clip with what you ticked and keeps the finest settings this PC "
-                 "holds without stutter. Usually one to two minutes, up to about six on a PC that is hard to "
-                 "measure. The window may flicker, and you can stop at any time."));
-    ImGui::Spacing();
-    if (view.bench_on_battery)
-      note(
-          i18n::tr("On battery, the card is slowed down and the measure would be wrong: plug the PC in to "
-                   "calibrate now, or skip and Kirari offers it at a later launch."));
-    ImGui::BeginDisabled(view.bench_on_battery);
-    if (ImGui::Button(i18n::tr("Start the calibration"))) view.bench_asked = true;
-    ImGui::EndDisabled();
-    note(
-        i18n::tr("Skip: Auto plays the settings estimated for this card and offers the calibration at a "
-                 "later launch."));
+    draw_ways(view, wizard);
     return;
   }
   const CalibrationProgress shown = view.bench->progress();
@@ -180,12 +206,11 @@ void draw_bench(FirstRunView& view, Wizard& wizard) {
     ImGui::Spacing();
     if (ImGui::Button(i18n::tr("Stop"))) {
       view.bench->cancel();
-      skip(wizard);
+      take_estimate(wizard);
     }
-    panel::tip(
-        i18n::tr("Stop"),
-        i18n::tr("Stops measuring: the settings estimated for this card are kept, and Kirari offers the "
-                 "calibration at a later launch."));
+    panel::tip(i18n::tr("Stop"),
+               i18n::tr("Stops measuring: Auto plays the settings estimated for this card. Calibrate now, in "
+                        "Video > General, measures whenever you like."));
     return;
   }
   const auto result = view.bench->result();
@@ -214,23 +239,28 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
       if (!stage.detail.empty()) note(stage.detail);
     }
     if (view.bench->steady() && stage_dropped(calibration.chosen, view.bench->wish())) {
-      if (ImGui::Button(i18n::tr("Measure without stability"))) {
+      if (ImGui::Button(i18n::tr("Measure without stabilization"))) {
         wizard.steadier = false;
         const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
         wizard.at = static_cast<std::size_t>(bench - wizard.steps.begin());
         view.bench_asked = true;
       }
       note(
-          i18n::tr("Stability costs the card a lot: without it, the stage removed above may fit. About one "
-                   "more minute."));
+          i18n::tr("Stabilization costs the card a lot: without it, the stage removed above may fit. About "
+                   "one more minute."));
     }
+    ImGui::Spacing();
+    draw_copy_results(calibration_report(calibration), view.report_copied);
   } else {
+    if (wizard.by_hand)
+      ImGui::BulletText("%s", i18n::tr("Custom settings, from the estimate for this card: Kirari never "
+                                       "changes them by itself (Video > General)"));
     ImGui::BulletText("%s", view.tier_line.c_str());
     if (!view.tier_detail.empty()) note(view.tier_detail);
-    if (bench_wanted(wizard))
+    if (!wizard.by_hand && bench_wanted(wizard))
       note(
-          i18n::tr("Not calibrated: Auto plays the settings estimated for this card and offers the "
-                   "calibration at a later launch."));
+          i18n::tr("Not calibrated: Auto plays the settings estimated for this card. Calibrate now, in "
+                   "Video > General, measures whenever you like."));
   }
   const CalibrationWish wished = calibration_wish(wizard);
   if (!wished.span) ImGui::BulletText("%s", i18n::tr("Sharper picture: off, as you chose"));

@@ -87,8 +87,8 @@ void draw_wizard(FirstRunView& view, float scale) {
     if (ImGui::Button(i18n::tr("Back"), {0.0F, tall})) previous(wizard);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    // Welcome has its two choices; the calibration is skipped before it starts, or through "Stop".
-    if (!is_last(wizard) && !is_first(wizard) && (current(wizard) != WizardStep::Bench || !view.bench)) {
+    // Welcome has its two choices, the fitting screen its three ways.
+    if (!is_last(wizard) && !is_first(wizard) && current(wizard) != WizardStep::Bench) {
       if (ImGui::Button(i18n::tr("Skip"), {0.0F, tall})) skip(wizard);
       ImGui::SameLine();
     }

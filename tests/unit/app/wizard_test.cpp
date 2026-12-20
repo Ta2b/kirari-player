@@ -10,6 +10,7 @@
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
 #include "app/play/ui/engine_screen.h"
+#include "chain/plan/auto_config.h"
 #include "french_ui.h"
 
 using namespace kirari::app::play;
@@ -123,7 +124,7 @@ TEST_CASE("Your picture: the preferences bound the bench and are written", "[wiz
   saved.temporal_fix = TemporalFix::Off;
   CHECK(wizard_play_settings(wizard, saved).temporal_fix == TemporalFix::Normal);
   // Without a calibration, the estimated Auto, which keeps the unticked stage off (play.toml: auto_smoother);
-  // the next launch offers the calibration.
+  // Calibrate now, in Video > General, measures whenever the user likes.
   written = settings_after_calibration(wizard_play_settings(wizard, saved), std::nullopt);
   CHECK(written.preset == Preset::Auto);
   wizard.sharper = false;
@@ -258,16 +259,71 @@ TEST_CASE("the reason of another engine names the engine of the measure", "[wiza
         std::string::npos);
 }
 
-TEST_CASE("\"Later\" says what it leaves: the video waiting, the next day", "[wizard][calibration]") {
+TEST_CASE("Settings for this PC: the estimate or by hand, each one click that moves on", "[wizard]") {
+  Wizard wizard = begin_wizard({}, 0);
+  keep_recommended(wizard);
+  REQUIRE(current(wizard) == WizardStep::Bench);
+  set_by_hand(wizard);
+  CHECK(current(wizard) == WizardStep::Result);
+  CHECK(skipped(wizard, WizardStep::Bench));
+  CHECK(wizard.by_hand);
+  // Back to the tastes and forward again: the estimate replaces the choice by hand.
+  previous(wizard);
+  next(wizard);
+  REQUIRE(current(wizard) == WizardStep::Bench);
+  take_estimate(wizard);
+  CHECK(current(wizard) == WizardStep::Result);
+  CHECK_FALSE(wizard.by_hand);
+  CHECK(wizard_play_settings(wizard, PlaySettings{}).preset == Preset::Auto);
+}
+
+TEST_CASE("By hand: the estimate for this card and these tastes, kept as Custom settings", "[wizard]") {
+  Wizard wizard = begin_wizard({}, 0);
+  const Machine machine{.tier = Tier::Normal, .display_height = 2160, .display_hz = 60.0};
+  PlaySettings automatic = wizard_play_settings(wizard, PlaySettings{});
+  const PlaySettings by_hand = settings_by_hand(automatic, machine);
+  CHECK(by_hand.preset == Preset::Custom);
+  // The same chain as the estimated Auto on this display: only who changes it differs.
+  CHECK_FALSE(preset_chain_differs(by_hand, apply_preset(automatic, machine, {})));
+  CHECK(by_hand.upscale);
+  // An unticked taste stays off in the Custom settings too.
+  wizard.smoother = false;
+  automatic = wizard_play_settings(wizard, PlaySettings{});
+  const PlaySettings steady_motion = settings_by_hand(automatic, machine);
+  CHECK_FALSE(steady_motion.rife_auto);
+  CHECK(steady_motion.rife_factor == 0);
+  // Custom is never rebuilt: neither a calibration nor another card changes it (apply_preset).
+  const Machine other{.tier = Tier::Ultra, .display_height = 1080, .display_hz = 144.0};
+  CHECK_FALSE(preset_chain_differs(apply_preset(steady_motion, other, {}), steady_motion));
+}
+
+TEST_CASE("Copy the results: the trials and their frame rates as a table, nothing about the user",
+          "[wizard][calibration]") {
+  const MachineCalibration calibration{.chosen = {.span = true, .rife = true, .height = 720},
+                                       .tried = {{.chain = {.span = true, .rife = true, .height = 1080},
+                                                  .holds = false,
+                                                  .lost_percent = 9.0,
+                                                  .fps = 52.4,
+                                                  .low_fps = 41.0,
+                                                  .target_fps = 60.0},
+                                                 {.chain = {.span = true, .rife = true, .height = 720},
+                                                  .holds = true,
+                                                  .lost_percent = 0.0,
+                                                  .fps = 60.0,
+                                                  .low_fps = 58.2,
+                                                  .target_fps = 60.0}},
+                                       .gpu = "RTX 3070",
+                                       .date = "2026-12-20",
+                                       .display_height = 1440,
+                                       .engine = "cuda",
+                                       .driver = std::to_string(580U << 22U),
+                                       .display_hz = 165.0};
+  const std::string report = calibration_report(calibration);
+  CHECK(report.contains("RTX 3070 · driver branch 580 · CUDA · display 1440p, 165 Hz"));
+  CHECK(report.contains("| Settings tried | Frames per second | 1 % low | Target | Verdict |"));
+  CHECK(report.contains("| Sharper from 1080p, smoother motion | 52.4 | 41.0 | 60 | does not hold |"));
+  CHECK(report.contains("| Sharper from 720p, smoother motion | 60.0 | 58.2 | 60 | holds |"));
+  CHECK(std::ranges::count(report, '\n') == 8);  // three lines, a blank, the header, its rule, two trials
   kirari::app::play::FrenchUi french;
-  CalibrationView view{.at_startup = true};
-  CHECK(std::string(later_words(view)) ==
-        "Plus tard : Kirari garde ses réglages actuels et redemande demain.");
-  view.video_waiting = true;
-  CHECK(std::string(later_words(view)).starts_with("Plus tard : la vidéo démarre"));
-  view.never_again = true;
-  CHECK(std::string(later_words(view)).ends_with("ne demande plus au démarrage."));
-  // From the settings, nothing is asked at startup: only the settings kept are said.
-  CHECK(std::string(later_words(CalibrationView{.at_startup = false})) ==
-        "Plus tard : Kirari garde ses réglages actuels.");
+  CHECK(calibration_report(calibration).contains("| Réglages essayés |"));
 }

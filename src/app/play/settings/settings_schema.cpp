@@ -285,7 +285,6 @@ std::vector<Entry> make_schema() {
       value("video", "auto_smoother", A::Live, field(&C::auto_smoother)),
       named("video", "hdr_output", A::Live, field(&C::hdr_mode), kHdrModeCount),
       value("video", "system_hdr", A::Live, field(&P::system_hdr)),
-      value("video", "offer_calibration", A::Live, field(&P::offer_calibration)),
       value("video", "speed_before_precision", A::Restart, field(&P::fast_precision)),
       value("video", "kernel_check", A::Reload, field(&P::kernel_check)),
       value("video", "gpu", A::Restart, field(&P::gpu)),

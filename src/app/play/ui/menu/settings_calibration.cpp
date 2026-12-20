@@ -42,6 +42,7 @@ void read_profile(const SettingsChoices& choices, CalibrationNote& calibration) 
   }
   if (calibration.read) return;
   calibration.read = true;
+  calibration.copied = false;
   calibration.profile.reset();
   if (auto loaded = load_calibration_at(choices.settings_dir, choices.calibration_host.display_height,
                                         choices.calibration_host.display_hz))
@@ -134,10 +135,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
              panel::Apply::Live,
              panel::unless(!calibration.on_battery,
                            i18n::tr("On battery, the card is slowed down: plug the PC in to calibrate.")));
-  panel::check(i18n::tr("Offer the calibration at startup"), d.offer_calibration, kDefaults.offer_calibration,
-               {.body = i18n::tr("At startup, when this display has no profile or it is out of date (another "
-                                 "card, driver or version, other choices), Kirari asks before measuring. "
-                                 "Nothing is measured without your answer. Recommended: on.")});
+  if (profile && !profile->tried.empty()) draw_copy_results(calibration_report(*profile), calibration.copied);
   return applied;
 }
 

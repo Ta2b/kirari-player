@@ -34,7 +34,6 @@ constexpr std::array kWizardTexts{
           "Opening et ending : proposés, trouvés sur cet ordinateur (Général > Application)"},
     Entry{"Sharper picture", "Image plus nette"},
     Entry{"Smoother motion", "Mouvement plus fluide"},
-    Entry{"Less flicker", "Moins de scintillement"},
     Entry{"HDR colours", "Couleurs HDR"},
     Entry{"Played during every trial: the measures above include it.",
           "Joué pendant chaque essai : les mesures ci-dessus le comprennent."},
@@ -66,12 +65,6 @@ constexpr std::array kWizardTexts{
     Entry{"Keep the recommended settings", "Garder les réglages recommandés"},
     Entry{"Kept", "Gardé"},
     Entry{"Removed", "Retiré"},
-    Entry{
-        "Kirari can then measure what this card plays smoothly, in about a minute, and keep the finest. Say "
-        "what you like first, or keep the recommended settings.",
-        "Kirari peut ensuite mesurer ce que cette carte joue de façon fluide, en une minute environ, et "
-        "garder "
-        "le plus fin. Dites d'abord ce que vous aimez, ou gardez les réglages recommandés."},
     Entry{"Look", "Apparence"},
     Entry{"Look them up online too", "Les chercher aussi en ligne"},
     Entry{"Nothing to measure: neither a sharper picture nor smoother motion is ticked.",
@@ -85,32 +78,15 @@ constexpr std::array kWizardTexts{
           "AnimeThemes. Recommandé : désactivé, rien ne quitte l'ordinateur."},
     Entry{"Sharper picture: off, as you chose", "Image plus nette : désactivée, comme choisi"},
     Entry{"Smoother motion: off, as you chose", "Mouvement plus fluide : désactivé, comme choisi"},
-    Entry{"Steadies lines and colours that tremble from one frame to the next. Recommended: on.",
-          "Stabilise les traits et les couleurs qui tremblent d'une image à l'autre. Recommandé : activé."},
     Entry{"Tell me when a new version is out", "Me prévenir quand une nouvelle version sort"},
-    Entry{
-        "Every picture stage on, then the calibration of this card, which you start: nothing to set. "
-        "Recommended. Settings (p) can change everything later.",
-        "Toutes les étapes de l'image activées, puis la calibration de cette carte, que vous lancez : rien à "
-        "régler. Recommandé. Les paramètres (p) changent tout ensuite."},
     Entry{"The measurement did not finish: the estimate for this card is kept (see log).",
           "La mesure n'a pas abouti : l'estimation pour cette carte est gardée (voir le journal)."},
-    Entry{
-        "Three short screens of tastes, then the calibration of this card, which you start. Recommended: "
-        "if you know what you like.",
-        "Trois courts écrans de goûts, puis la calibration de cette carte, que vous lancez. Recommandé : si "
-        "vous savez ce que vous aimez."},
-    Entry{"Tick what you like: Kirari then measures your card and keeps what it plays smoothly.",
-          "Cochez ce que vous aimez : Kirari mesure ensuite votre carte et garde ce qu'elle joue de façon "
-          "fluide."},
     Entry{"Videos open in Kirari on a double click. Kirari is added to \"Open with\" in any case. "
           "Recommended: your choice.",
           "Les vidéos s'ouvrent dans Kirari d'un double clic. Kirari s'ajoute à « Ouvrir avec » dans tous "
           "les cas. Recommandé : à votre choix."},
     Entry{"skipping is off", "le bouton Passer est désactivé"},
     Entry{"updated by your system", "mis à jour par votre système"},
-    Entry{"New graphics card: calibrate this PC again (Video > General)",
-          "Nouvelle carte graphique : refaites la calibration de ce PC (Vidéo > Général)"},
     Entry{"Default video player: asked at the end of the assistant (General > Application)",
           "Lecteur vidéo par défaut : demandé à la fin de l'assistant (Général > Application)"},
     Entry{"Make it the default video player", "En faire le lecteur vidéo par défaut"},
@@ -230,8 +206,6 @@ constexpr std::array kWizardTexts{
     Entry{"sharper picture unticked", "image plus nette décochée"},
     Entry{"smoother motion ticked", "mouvement plus fluide coché"},
     Entry{"smoother motion unticked", "mouvement plus fluide décoché"},
-    Entry{"less flicker turned on", "moins de scintillement activé"},
-    Entry{"less flicker turned off", "moins de scintillement désactivé"},
     Entry{"stabilization at full size", "stabilisation en pleine taille"},
     Entry{"stabilization at half size", "stabilisation en demi-taille"},
     Entry{"The graphics driver changed since the last measure: the card's speed may have moved.",
@@ -259,52 +233,20 @@ constexpr std::array kWizardTexts{
     Entry{"Your choices changed since the last measure.", "Vos choix ont changé depuis la dernière mesure."},
     Entry{"Your choices changed since the last measure: {}.",
           "Vos choix ont changé depuis la dernière mesure : {}."},
-    Entry{", less flicker", ", moins de scintillement"},
     Entry{"{} · {} · display {}: {}", "{} · {} · écran {} : {}"},
     Entry{"Holds", "Tient"},
     Entry{"Does not hold", "Ne tient pas"},
     Entry{"{} · {:.1f} frames per second for {:.0f}", "{} · {:.1f} images par seconde pour {:.0f}"},
     Entry{"{} · did not play", "{} · n'a pas pu être lu"},
-    Entry{"What Kirari measures:", "Ce que Kirari mesure :"},
-    Entry{"Tick a sharper picture or smoother motion: nothing else is measured.",
-          "Cochez une image plus nette ou un mouvement plus fluide : rien d'autre n'est mesuré."},
-    Entry{"Later: Kirari keeps its current settings.", "Plus tard : Kirari garde ses réglages actuels."},
     Entry{"Calibrate now", "Calibrer maintenant"},
-    Entry{"Later", "Plus tard"},
-    Entry{"Don't offer again at startup", "Ne plus proposer au démarrage"},
-    Entry{"Video > General > Calibration can still calibrate, and offer it again.",
-          "Vidéo > Général > Calibration permet toujours de calibrer, et de la proposer à nouveau."},
     Entry{"Stop", "Arrêter"},
     Entry{"Nothing is saved: the settings stay as they were.",
           "Rien n'est enregistré : les réglages restent tels qu'ils étaient."},
     Entry{"Apply the calibrated profile", "Appliquer le profil calibré"},
-    Entry{"Measure without stability", "Mesurer sans stabilisation"},
-    Entry{
-        "Stability costs the card a lot: without it, the stage removed above may fit. About one more minute.",
-        "La stabilisation coûte beaucoup à la carte : sans elle, l'étape retirée ci-dessus peut tenir. "
-        "Environ une minute de plus."},
     Entry{"Trying: {}", "Essai : {}"},
     Entry{"Preparing the test clip", "Préparation de l'extrait de test"},
-    Entry{"Calibrate Kirari for this PC?", "Calibrer Kirari pour ce PC ?"},
     Entry{"Calibrating Kirari for this PC", "Calibration de Kirari pour ce PC"},
-    Entry{"Calibrate your card", "Calibrer votre carte"},
-    Entry{"On battery, the card is slowed down and the measure would be wrong: plug the PC in to calibrate "
-          "now, or skip and Kirari offers it at a later launch.",
-          "Sur batterie, la carte est ralentie et la mesure serait fausse : branchez le PC pour calibrer "
-          "maintenant, ou passez et Kirari la proposera à un prochain lancement."},
     Entry{"Start the calibration", "Lancer la calibration"},
-    Entry{
-        "Skip: Auto plays the settings estimated for this card and offers the calibration at a later launch.",
-        "Passer : Auto joue les réglages estimés pour cette carte et propose la calibration à un prochain "
-        "lancement."},
-    Entry{"Stops measuring: the settings estimated for this card are kept, and Kirari offers the calibration "
-          "at a later launch.",
-          "Arrête la mesure : les réglages estimés pour cette carte sont gardés, et Kirari propose la "
-          "calibration à un prochain lancement."},
-    Entry{"Not calibrated: Auto plays the settings estimated for this card and offers the calibration at a "
-          "later launch.",
-          "Non calibré : Auto joue les réglages estimés pour cette carte et propose la calibration à un "
-          "prochain lancement."},
     Entry{"a test player stopped without measuring (details in the log)",
           "un lecteur d'essai s'est arrêté sans mesurer (détails dans le journal)"},
     Entry{
@@ -312,14 +254,6 @@ constexpr std::array kWizardTexts{
         "un lecteur d'essai a mis trop longtemps à démarrer : la carte prépare peut-être encore ses moteurs"},
     Entry{"Why: {}. The settings stay as they were; you can calibrate again later.",
           "Raison : {}. Les réglages restent tels quels ; vous pourrez calibrer plus tard."},
-    Entry{"Kirari plays a short test clip with several settings and keeps the finest this PC holds without "
-          "stutter. Usually one to two minutes, up to about six on a PC that is hard to measure. Your videos "
-          "are not touched, and you can stop at any time.",
-          "Kirari lit un court extrait de test avec plusieurs réglages et garde les plus beaux que ce PC "
-          "tient sans saccade. Souvent une à deux minutes, jusqu'à six environ sur un PC difficile à "
-          "mesurer. Vos vidéos ne sont pas touchées et vous pouvez arrêter à tout moment."},
-    Entry{"Later: Kirari keeps its current settings and no longer asks at startup.",
-          "Plus tard : Kirari garde ses réglages actuels et ne demande plus au démarrage."},
     Entry{
         "Everything stays editable in the settings: Video > General > Calibration brings this profile back.",
         "Tout reste modifiable dans les réglages : Vidéo > Général > Calibration remet ce profil."},
@@ -327,22 +261,95 @@ constexpr std::array kWizardTexts{
     Entry{"{}:{:02} spent · usually one to two minutes", "{}:{:02} écoulées · souvent une à deux minutes"},
     Entry{"{}:{:02} spent · longer on this PC; Stop keeps your settings",
           "{}:{:02} écoulées · plus long sur ce PC ; Arrêter garde vos réglages"},
-    Entry{"Kirari plays a short test clip with what you ticked and keeps the finest settings this PC holds "
-          "without stutter. Usually one to two minutes, up to about six on a PC that is hard to measure. The "
-          "window may flicker, and you can stop at any time.",
-          "Kirari lit un court extrait de test avec ce que vous avez coché et garde les plus beaux réglages "
-          "que ce PC tient sans saccade. Souvent une à deux minutes, jusqu'à six environ sur un PC difficile "
-          "à mesurer. La fenêtre peut clignoter et vous pouvez arrêter à tout moment."},
     Entry{"Measure again", "Mesurer de nouveau"},
-    Entry{"Later: the video starts with the current settings, and Kirari no longer asks at startup.",
-          "Plus tard : la vidéo démarre avec les réglages actuels, et Kirari ne demande plus au démarrage."},
-    Entry{"For an exact measure, close games and other heavy applications first.",
-          "Pour une mesure exacte, fermez d'abord les jeux et les autres applications lourdes."},
     Entry{"Calibration of Kirari for this PC", "Calibration de Kirari pour ce PC"},
-    Entry{"Later: the video starts with the current settings, and Kirari asks again tomorrow.",
-          "Plus tard : la vidéo démarre avec les réglages actuels, et Kirari redemande demain."},
-    Entry{"Later: Kirari keeps its current settings and asks again tomorrow.",
-          "Plus tard : Kirari garde ses réglages actuels et redemande demain."},
+    Entry{
+        "{} Auto plays the settings estimated for this card; Video > General > Calibrate now measures again.",
+        "{} Auto joue les réglages estimés pour cette carte ; Vidéo > Général > Calibrer maintenant mesure à "
+        "nouveau."},
+    Entry{"Steadier picture", "Image plus stable"},
+    Entry{"stabilization turned on", "stabilisation activée"},
+    Entry{"stabilization turned off", "stabilisation coupée"},
+    Entry{", stabilization", ", stabilisation"},
+    Entry{"driver branch {}", "pilote branche {}"},
+    Entry{"driver unknown", "pilote inconnu"},
+    Entry{"engine unknown", "moteur inconnu"},
+    Entry{"Kirari {} · calibration of {}\n", "Kirari {} · calibration du {}\n"},
+    Entry{"{} · {} · {} · display {}{}\n", "{} · {} · {} · écran {}{}\n"},
+    Entry{" · on battery", " · sur batterie"},
+    Entry{"Kept: {}\n\n", "Gardé : {}\n\n"},
+    Entry{"| Settings tried | Frames per second | 1 % low | Target | Verdict |\n",
+          "| Réglages essayés | Images par seconde | 1 % bas | Cible | Verdict |\n"},
+    Entry{"did not play", "n'a pas joué"},
+    Entry{"Copy the results", "Copier les résultats"},
+    Entry{"Copied: paste them in a message, a forum post or a bug report.",
+          "Copiés : collez-les dans un message, sur un forum ou dans un rapport de bug."},
+    Entry{"Each trial and its frame rates, as a table to share. Nothing is sent anywhere.",
+          "Chaque essai et ses images par seconde, en tableau à partager. Rien n'est envoyé nulle part."},
+    Entry{"For an exact measure, leave games and other heavy applications closed until the end.",
+          "Pour une mesure exacte, laissez les jeux et les applications lourdes fermés jusqu'à la fin."},
+    Entry{"Measure without stabilization", "Mesurer sans la stabilisation"},
+    Entry{"Stabilization costs the card a lot: without it, the stage removed above may fit. About one more "
+          "minute.",
+          "La stabilisation coûte beaucoup à la carte : sans elle, l'étape retirée plus haut peut passer. "
+          "Environ une minute de plus."},
+    Entry{"Settings for this PC", "Réglages pour ce PC"},
+    Entry{"Kirari can then measure what this card plays smoothly, in one to two minutes, and keep the "
+          "finest. Say what you like first, or keep the recommended settings.",
+          "Kirari peut ensuite mesurer ce que cette carte joue sans saccade, en une à deux minutes, et "
+          "garder le plus fin. Dites d'abord ce que vous aimez, ou gardez les réglages recommandés."},
+    Entry{"Three short screens of tastes, then how to fit this PC: calibrate it, take the estimate for this "
+          "card, or set it yourself. Recommended: if you know what you like.",
+          "Trois courts écrans de goûts, puis comment régler ce PC : le calibrer, prendre l'estimation pour "
+          "cette carte, ou régler vous-même. Recommandé : si vous savez ce que vous aimez."},
+    Entry{"Every picture stage on, then how to fit this PC: calibrate it, take the estimate for this card, "
+          "or set it yourself. Recommended. Settings (p) can change everything later.",
+          "Toutes les étapes d'image activées, puis comment régler ce PC : le calibrer, prendre l'estimation "
+          "pour cette carte, ou régler vous-même. Recommandé. Paramètres (p) peut tout changer plus tard."},
+    Entry{
+        "Tick what you like: Kirari then fits it to this PC, by a measure or by an estimate.",
+        "Cochez ce que vous aimez : Kirari l'ajuste ensuite à ce PC, par une mesure ou par une estimation."},
+    Entry{"Temporal stabilization: steadies lines and colours that tremble from one frame to the next. "
+          "Recommended: on.",
+          "Stabilisation temporelle : stabilise les traits et les couleurs qui tremblent d'une image à "
+          "l'autre. Recommandé : activé."},
+    Entry{"How should Kirari set the picture on this PC? Settings (p) > Video > General can change it later.",
+          "Comment Kirari doit-il régler l'image sur ce PC ? Paramètres (p) > Vidéo > Général pourra le "
+          "changer plus tard."},
+    Entry{"Calibrate this PC", "Calibrer ce PC"},
+    Entry{"On battery, the card is slowed down and the measure would be wrong: plug the PC in to calibrate "
+          "it, or choose another way.",
+          "Sur batterie, la carte est ralentie et la mesure serait fausse : branchez le PC pour le calibrer, "
+          "ou choisissez une autre option."},
+    Entry{
+        "Recommended. Kirari plays a short test clip with what you ticked and keeps the finest settings this "
+        "PC holds without stutter: usually one to two minutes, up to about six on a PC that is hard to "
+        "measure. The window may flicker; you can stop at any time.",
+        "Recommandé. Kirari joue un court extrait de test avec ce que vous avez coché et garde les réglages "
+        "les plus fins que ce PC tient sans saccade : en général une à deux minutes, jusqu'à six environ sur "
+        "un PC difficile à mesurer. La fenêtre peut clignoter ; vous pouvez arrêter à tout moment."},
+    Entry{"Use the estimated settings", "Utiliser les réglages estimés"},
+    Entry{"No measure: Auto plays the settings estimated for this card, at once. Calibrate now, in Video > "
+          "General, measures whenever you like.",
+          "Sans mesure : Auto joue tout de suite les réglages estimés pour cette carte. Calibrer maintenant, "
+          "dans Vidéo > Général, mesure quand vous voulez."},
+    Entry{"I'll set it myself", "Je règle moi-même"},
+    Entry{"Kirari starts from the same estimate, as Custom settings it never changes by itself. Settings (p) "
+          "> Video sets each stage.",
+          "Kirari part de la même estimation, en réglages Personnalisé qu'il ne change jamais de lui-même. "
+          "Paramètres (p) > Vidéo règle chaque étape."},
+    Entry{"Stops measuring: Auto plays the settings estimated for this card. Calibrate now, in Video > "
+          "General, measures whenever you like.",
+          "Arrête la mesure : Auto joue les réglages estimés pour cette carte. Calibrer maintenant, dans "
+          "Vidéo > Général, mesure quand vous voulez."},
+    Entry{"Custom settings, from the estimate for this card: Kirari never changes them by itself (Video > "
+          "General)",
+          "Réglages Personnalisé, à partir de l'estimation pour cette carte : Kirari ne les change jamais de "
+          "lui-même (Vidéo > Général)"},
+    Entry{"Not calibrated: Auto plays the settings estimated for this card. Calibrate now, in Video > "
+          "General, measures whenever you like.",
+          "Pas calibré : Auto joue les réglages estimés pour cette carte. Calibrer maintenant, dans Vidéo > "
+          "Général, mesure quand vous voulez."},
 };
 
 }  // namespace

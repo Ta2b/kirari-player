@@ -37,11 +37,13 @@ The calibration plays the chain on the card, with the stabilization the user cho
 first, from the estimated level's step, and replays a close miss but not a clear one: a card the table estimates right
 is measured in one or two runs, about a minute. It always goes to its end, never cut for time: a card hard to measure
 takes up to about six minutes (22 runs at worst). Nothing is measured without the
-user's go-ahead: the assistant's "Start the calibration", Video > General > "Calibrate now", or the question asked at
-startup, on mains power and outside a driven launch, when this display's profile is missing or out of date (an older
-version, another card or engine, a new driver branch, other Auto choices) (`calibration_offer.h`), at most once a day
-so that episodes opened one after another meet it once; "Don't offer again at startup" leaves the box in Video > General. A manual setting switches to
-Custom and keeps the profile; "Back to the calibrated profile", or Auto chosen in the list, returns to it with the
+user's go-ahead, and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers
+three ways (calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate
+now" measures whenever the user likes. When this display's profile no longer fits the machine (an older version,
+another card or engine, a new driver branch, on battery), Auto plays the card's estimate and a notice says so when a
+video opens, once per change (`calibration_offer.h`): a laptop that alternates between two cards does not hear it at
+every launch. "Copy the results" puts the trials and their frame rates in a Markdown table, to share; nothing is
+sent. A manual setting switches to Custom and keeps the profile; "Back to the calibrated profile", or Auto chosen in the list, returns to it with the
 choices it was measured with. On the
 RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass), with full-size stabilization and
 "Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds

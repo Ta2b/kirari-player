@@ -1,5 +1,5 @@
 // The calibration on its thread (machine_calibration.h: calibrate_machine) while a screen is drawn: the
-// calibration screen (calibration_screen.h) and the assistant's "Calibrate your card" screen. The screen
+// calibration screen (calibration_screen.h) and the assistant's "Settings for this PC" screen. The screen
 // reads its progress: the time spent, the chain being tried, the trials kept so far, an engine being
 // prepared. At its end, the result lines say stage by stage what is kept or removed, and the calibrated
 // settings follow.

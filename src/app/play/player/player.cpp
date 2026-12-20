@@ -60,6 +60,7 @@
 #include "app/play/system/updater.h"
 #include "app/play/ui/build_progress.h"
 #include "app/play/ui/calibration_screen.h"
+#include "app/play/ui/calibration_view.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
@@ -119,7 +120,7 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
 }
 
 // A play.toml from before the Auto stages kept the assistant's tastes in its calibrations only: they become
-// auto_sharper and auto_smoother once, before Auto rebuilds a chain or the calibration is offered.
+// auto_sharper and auto_smoother once, before Auto rebuilds a chain.
 void migrate_auto_stages(const std::filesystem::path& settings_path, PlaySettings& saved) {
   if (names_key(settings_path, "video", "auto_smoother") || names_key(settings_path, "video", "auto_sharper"))
     return;
@@ -174,9 +175,8 @@ void save_before_next(const Player& player, const Reopen& reopen, const PlaySett
 // new profile). The window closed meanwhile: what the screen left is written, and false.
 bool calibrate_in_playback(Player& player, PlaySettings& settings, const auto& machine_now,
                            const core::SourceInfo& source, const PlayOptions& file_options) {
-  const CalibrationOutcome calibrated =
-      calibrate_on_screen(player.screen, player.ui, player.paths, player.settings_path.parent_path(),
-                          settings, CalibrationEntry::Settings);
+  const CalibrationOutcome calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
+                                                            player.settings_path.parent_path(), settings);
   settings =
       settings_for(with_chain(calibrated.settings, apply_preset(calibrated.settings, machine_now(), source)),
                    file_options);
@@ -222,10 +222,32 @@ struct Announced {
   bool calibration = false;
 };
 
-// "Notify me": a more recent version seen by the last check. A calibration made on another card no longer
-// serves; redoing it is offered.
+// The calibrated profile no longer fits this machine (calibration_offer.h): Auto plays the card's estimate,
+// said once per change, when a video opens; nothing blocks the episode.
+void announce_profile(Player& player, const PlaySettings& saved, const CalibrationHost& host) {
+  if (saved.preset != Preset::Auto) return;  // Custom and the fixed presets do not follow the profile
+  const std::filesystem::path data_dir = player.settings_path.parent_path();
+  std::optional<MachineCalibration> measured;
+  if (auto loaded = load_calibration_at(data_dir, host.display_height, host.display_hz))
+    measured = std::move(*loaded);
+  const WantedMeasure wanted = wanted_of(saved);
+  const ProfileState state = profile_state(measured, host, wanted);
+  if (!machine_changed(state)) return;
+  const std::filesystem::path file = paths::notices(data_dir);
+  const std::string key = change_key(state, host);
+  if (load_noticed(file) == key) return;
+  if (auto written = save_noticed(file, key); !written)
+    log_channel("app")->warn("{}", written.error().detail);
+  log_channel("app")->info("calibration: the profile no longer fits ({}), announced once", key);
+  const i18n::Translated redo = i18n::ui_tr_format(
+      "{} Auto plays the settings estimated for this card; Video > General > Calibrate now measures again.",
+      profile_reason(state, measured, host, wanted));
+  player.notice = player.notice.empty() ? redo : player.notice + i18n::Translated::data(" · ") + redo;
+}
+
+// "Notify me": a more recent version seen by the last check; a profile that no longer fits.
 void announce_once(Player& player, Announced& announced, UpdateNews& news, UpdateMode mode,
-                   const std::string& gpu, int display_height, double display_hz) {
+                   const PlaySettings& saved, const CalibrationHost& host) {
   player.update_news = &news;
   const UpdateState update = load_update_state(news.file);
   if (!news.shown.load() && mode == UpdateMode::Notify && !update.latest_version.empty()) {
@@ -233,13 +255,9 @@ void announce_once(Player& player, Announced& announced, UpdateNews& news, Updat
     player.notice =
         i18n::ui_tr_format("Update {} available (Settings > General > Application)", update.latest_version);
   }
-  // This screen's calibration, otherwise the old calibration.toml.
-  const auto calibration =
-      load_calibration_at(player.settings_path.parent_path(), display_height, display_hz);
-  if (!announced.calibration && calibration && !calibration->gpu.empty() && calibration->gpu != gpu) {
+  if (!announced.calibration) {
     announced.calibration = true;
-    const i18n::Translated redo = i18n::ui_tr("New graphics card: calibrate this PC again (Video > General)");
-    player.notice = player.notice.empty() ? redo : player.notice + i18n::Translated::data(" · ") + redo;
+    announce_profile(player, saved, host);
   }
 }
 
@@ -255,18 +273,6 @@ std::int64_t resume_point(Player& player, const PlayOptions& options,
   player.resumed = true;
   log_channel("app")->info("resuming at {}", format_position(*at));
   return *at;
-}
-
-// The calibration's startup question (calibration_offer.h), once per launch, after the wizard (which has its
-// own calibration screen). Never for a driven launch, the runs of a calibration included, nor for the
-// relaunch after a GPU loss, which reopens its video. False if the window closed.
-bool calibration_at_startup(PlaceboScreen& screen, PlayerUi& ui, const PlayerPaths& paths,
-                            const std::filesystem::path& settings_path, PlaySettings& saved,
-                            const core::Settings& engines, StartupFacts facts) {
-  const CalibrationHost host =
-      calibration_host(gpu_facts(screen), screen.window(), nullptr, std::nullopt, engines, paths);
-  facts.on_battery = on_battery();
-  return offer_calibration_at_startup(screen, ui, paths, settings_path, saved, host, facts);
 }
 
 // A lost GPU (TDR, Xid, sleep) does not come back in this process; the player relaunches itself once, in
@@ -449,11 +455,6 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // there, otherwise it would take back the previous settings and rewrite them on top.
     if (auto reread = load_settings(settings_path)) saved = std::move(*reread);
   }
-  if (!calibration_at_startup(**screen, **ui, paths, settings_path, *saved, *engines,
-                              {.driven = scripted || relaunch_after_loss.lost_recently,
-                               .wizard_ran = wizard_runs,
-                               .video_waiting = given.has_value()}))
-    return {};  // the window closed
   // After the wizard, which chooses the update mode.
   const bool automatic_updates = !options.bench_out && !options.data_dir;
   if (automatic_updates) update_check = start_update_check(settings_path, paths, playing, update_news);
@@ -611,8 +612,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     player.manual_tracks = &manual_tracks;
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
-    announce_once(player, announced, update_news, saved->update_mode, here.name, hosted.display_height,
-                  hosted.display_hz);
+    announce_once(player, announced, update_news, saved->update_mode, *saved, hosted);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);
     // Already translated by set_aside(): shown as is.

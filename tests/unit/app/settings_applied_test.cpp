@@ -223,7 +223,6 @@ TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
       {"oled_care", [](PlaySettings& s) { s.oled_care = !s.oled_care; }},
       {"autoplay_next", [](PlaySettings& s) { s.autoplay_next = !s.autoplay_next; }},
       {"seek_previews", [](PlaySettings& s) { s.seek_previews = !s.seek_previews; }},
-      {"offer_calibration", [](PlaySettings& s) { s.offer_calibration = !s.offer_calibration; }},
       {"remaining_time", [](PlaySettings& s) { s.remaining_time = !s.remaining_time; }},
       {"skip_button", [](PlaySettings& s) { s.skip_button = !s.skip_button; }},
       {"auto_skip", [](PlaySettings& s) { s.auto_skip = !s.auto_skip; }},

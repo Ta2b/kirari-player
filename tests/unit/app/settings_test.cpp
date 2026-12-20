@@ -780,18 +780,13 @@ TEST_CASE("Compact warp and direct splats removed from the trials: an old play.t
   CHECK(format_settings(*old).find("gmfss_direct_splats") == std::string::npos);
 }
 
-TEST_CASE("play.toml: the startup calibration offer, on by default and in an older file, turns off",
+TEST_CASE("play.toml: the startup calibration offer, removed, leaves a file that had it readable",
           "[app][settings]") {
-  CHECK(kirari::app::play::PlaySettings{}.offer_calibration);
-  const auto older = kirari::app::play::parse_settings("version = 2\n[video]\nauto_sharper = true\n");
+  // A development build wrote offer_calibration before the question at startup was dropped for the
+  // assistant's choice.
+  const auto older = kirari::app::play::parse_settings(
+      "version = 2\n[video]\nauto_sharper = false\noffer_calibration = false\n");
   REQUIRE(older);
-  CHECK(older->offer_calibration);
-  const auto off = kirari::app::play::parse_settings("version = 2\n[video]\noffer_calibration = false\n");
-  REQUIRE(off);
-  CHECK_FALSE(off->offer_calibration);
-  kirari::app::play::PlaySettings unticked;
-  unticked.offer_calibration = false;
-  const auto again = kirari::app::play::parse_settings(kirari::app::play::format_settings(unticked));
-  REQUIRE(again);
-  CHECK_FALSE(again->offer_calibration);
+  CHECK_FALSE(older->auto_sharper);
+  CHECK(kirari::app::play::format_settings(*older).find("offer_calibration") == std::string::npos);
 }
