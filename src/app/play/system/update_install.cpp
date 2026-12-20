@@ -193,8 +193,9 @@ void set_progress(std::optional<Progress> progress) {
   progress_slot() = std::move(progress);
 }
 
+// Downloaded, prepared or not: "Restart to install" prepares what is left and installs it.
 std::string ready_message(std::string_view version) {
-  return i18n::tr_format("Kirari {} is downloaded: it installs when you close the player", version);
+  return i18n::tr_format("Kirari {} is downloaded. Click Restart to install.", version);
 }
 
 }  // namespace
@@ -472,15 +473,6 @@ bool playing_now(const DownloadWhen& when) {
   return when.playing && when.playing();
 }
 
-// A download of this version already begun (a .part in its folder): it goes on during a video.
-bool download_begun(const fs::path& app_data, std::string_view version) {
-  std::error_code error;
-  for (fs::directory_iterator it(update_downloads(app_data) / std::string(version), error), end;
-       !error && it != end; it.increment(error))
-    if (it->path().extension() == ".part") return true;
-  return false;
-}
-
 // The fetched file prepared and named in update.toml (ready_*). Another process of the player installing or
 // cleaning: the preparation waits for the next round.
 std::expected<std::string, Refusal> prepare_locked(const fs::path& state_file, const InstallPlace& place,
@@ -512,7 +504,7 @@ std::expected<std::string, Refusal> prepare_fetched(const fs::path& state_file, 
                                                     const std::string& version, const Unpack& unpack,
                                                     const std::stop_token& stop) {
   const auto locked = lock_install(state_file.parent_path(), false);
-  if (!locked) return i18n::tr_format("Kirari {} is downloaded: it is prepared after the video", version);
+  if (!locked) return ready_message(version);
   return prepare_locked(state_file, place, file, sha256, version, unpack, stop);
 }
 
@@ -628,9 +620,6 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
   }
   std::string sha256 = state.fetched_sha256;
   if (!*file) {
-    // During a video, a download already begun goes on; a new one waits for the end.
-    if (playing_now(when) && !when.manual && !download_begun(state_file.parent_path(), version))
-      return i18n::tr_format("Kirari {} is available: it downloads after the video", version);
     auto got = fetch_release(state_file, state, place, when, stop, fetch_manifest, fetch_package_file);
     if (!got) {
       if (got.error().code != RefusalCode::CacheBusy) note_failure(state_file, version, got.error());
@@ -640,8 +629,8 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
     version = got->version;
     sha256 = got->sha256;
   }
-  if (playing_now(when))
-    return i18n::tr_format("Kirari {} is downloaded: it is prepared after the video", version);
+  // During a video, the unpacking waits: the closing of the restart does it.
+  if (playing_now(when)) return ready_message(version);
   auto prepared = prepare_fetched(state_file, place, **file, sha256, version, unpack, stop);
   if (!prepared) note_failure(state_file, version, prepared.error());
   return prepared;
@@ -799,6 +788,22 @@ bool install_due(const UpdateState& state, const InstallPlace& place, std::int64
   return !(state.attempt_version == version && now_unix < state.retry_after_unix);
 }
 
+bool reminded_later(const UpdateState& state, std::int64_t now_unix) {
+  return !state.remind_version.empty() && state.remind_version == state.latest_version &&
+         now_unix < state.remind_after_unix;
+}
+
+LaunchStep launch_step(const UpdateState& state, UpdateMode mode, const InstallPlace& place,
+                       std::int64_t now_unix) {
+  if (mode == UpdateMode::Never || state.latest_version.empty()) return LaunchStep::Nothing;
+  if (place.kind == InstallKind::Elsewhere || blocked_here(place)) return LaunchStep::Nothing;
+  if (mode == UpdateMode::Auto)
+    return install_due(state, place, now_unix) ? LaunchStep::Install : LaunchStep::Nothing;
+  if (state.skipped_version == state.latest_version || reminded_later(state, now_unix))
+    return LaunchStep::Nothing;
+  return LaunchStep::Offer;
+}
+
 bool installs_at_close(const UpdateState& state, const InstallPlace& place) {
   if (place.kind == InstallKind::Elsewhere || blocked_here(place)) return false;
   if (!state.ready_version.empty()) return ready_for(state, place);
@@ -865,6 +870,24 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   });
   log_channel("app")->info("update: {} installed", version);  // i18n-ok: log
   return true;
+}
+
+std::expected<bool, Refusal> install_if_asked(const fs::path& state_file, const InstallPlace& place,
+                                              bool restarting, const onnx::KeyLock& held) {
+  return install_if_asked(state_file, place, restarting, held, SelfTest(run_self_test),
+                          Unpack(system_unpack));
+}
+
+std::expected<bool, Refusal> install_if_asked(const fs::path& state_file, const InstallPlace& place,
+                                              bool restarting, const onnx::KeyLock& held,
+                                              const SelfTest& self_test, const Unpack& unpack) {
+  if (!load_update_state(state_file).install_asked) return false;
+  std::ignore = change_update_state(state_file, [](UpdateState& s) { s.install_asked = false; });
+  if (!restarting) {
+    log_channel("app")->info("update: install asked, but the player does not restart");  // i18n-ok: log
+    return false;
+  }
+  return install_at_close(state_file, place, held, self_test, unpack);
 }
 
 }  // namespace kirari::app::play

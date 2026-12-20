@@ -8,6 +8,7 @@
 #include <format>
 #include <fstream>
 #include <future>
+#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
@@ -133,6 +134,7 @@ TEST_CASE("updates: the state makes the round trip", "[updater]") {
                     .ready_path = "/home/u/kirari/.kirari-update/kirari-linux-x64",
                     .ready_sha256 = "cd",
                     .skipped_version = "0.6.0",
+                    .remind_version = "0.6.0",
                     .remind_after_unix = 1700086400,
                     .install_asked = true};
   const auto read_back = parse_update_state(format_update_state(state));
@@ -151,6 +153,13 @@ TEST_CASE("updates: a version skipped or already offered at launch is not announ
   CHECK_FALSE(news.worth_telling(skipped, UpdateMode::Ask));
   skipped.latest_version = "99.1.0";  // a newer one is
   CHECK(news.worth_telling(skipped, UpdateMode::Ask));
+  // "Remind me later": quiet for the day, during playback too.
+  UpdateState later = available;
+  later.remind_version = "99.0.0";
+  later.remind_after_unix = std::numeric_limits<std::int64_t>::max();
+  CHECK_FALSE(news.worth_telling(later, UpdateMode::Ask));
+  later.remind_after_unix = 1;
+  CHECK(news.worth_telling(later, UpdateMode::Ask));
   news.offered.store(true);
   CHECK_FALSE(news.worth_telling(available, UpdateMode::Ask));
 }
@@ -301,6 +310,42 @@ TEST_CASE("updates: a more recent signed version is flagged, without downloading
   const auto same = check_for_update(std::stop_token{}, signed_release(asked), keys, "99.0.0");
   REQUIRE(same);
   CHECK_FALSE(same->newer);
+}
+
+TEST_CASE("updates: the manifest and its signature come together, one by one if that fails", "[updater]") {
+  const std::vector<std::string> keys{std::string(kTestKey)};
+  std::vector<std::string> asked;
+  int pairs = 0;
+  const UpdateFetchPair both = [&pairs](std::string_view url, const fs::path& manifest,
+                                        const fs::path& signature, int, const std::stop_token&) {
+    ++pairs;
+    CHECK(url.ends_with("manifest.toml"));
+    write(manifest, std::string(kSignedManifest));
+    write(signature, std::string(kTestSignature));
+    return true;
+  };
+  const auto together = check_for_update(std::stop_token{}, signed_release(asked), keys, "0.10.3", both);
+  REQUIRE(together);
+  CHECK(together->newer);
+  CHECK(pairs == 1);
+  CHECK(asked.empty());  // nothing fetched one by one
+  // An older curl, or any failure of the pair: the two requests one after the other.
+  const UpdateFetchPair refused = [&pairs](std::string_view, const fs::path&, const fs::path&, int,
+                                           const std::stop_token&) {
+    ++pairs;
+    return false;
+  };
+  const auto apart = check_for_update(std::stop_token{}, signed_release(asked), keys, "0.10.3", refused);
+  REQUIRE(apart);
+  CHECK(apart->newer);
+  CHECK(pairs == 2);
+  CHECK(asked.size() == 2);
+  // Skipped on screen during the pair: nothing more is fetched.
+  std::stop_source skip;
+  skip.request_stop();
+  asked.clear();
+  CHECK_FALSE(check_for_update(skip.get_token(), signed_release(asked), keys, "0.10.3", refused));
+  CHECK(asked.empty());
 }
 
 TEST_CASE("updates: a release without a manifest is never read as \"up to date\"", "[updater]") {

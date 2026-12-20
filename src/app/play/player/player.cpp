@@ -292,7 +292,8 @@ bool start_updates(const EngineScreen& at, bool scripted, std::atomic<bool>& pla
                                      .ui = at.ui,
                                      .paths = at.paths,
                                      .settings_path = settings_path,
-                                     .file = at.options.file},
+                                     .file = at.options.file,
+                                     .relaunched = at.options.relaunched != RelaunchedFor::None},
                                     news) != LaunchUpdate::Go)
     return false;
   threads = start_update_threads(settings_path, at.paths, playing, news, screened);

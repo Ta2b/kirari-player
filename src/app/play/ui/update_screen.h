@@ -7,7 +7,8 @@
 //   Installing shows the download and the preparation with a bar (Cancel), then says that the player
 //   restarts: the closing swaps the files (update_install.h: signature, size and SHA-256 checked, self-test,
 //   rollback) and the new version starts, on the same video, in trial (update_trial.h). A copy the player
-//   cannot replace (system package) only offers the download page. Nothing in "Never".
+//   cannot replace (system package) gets no screen, only playback's notice. Nothing in "Never". A restart of
+//   the player does not check again (launch_step decides from what update.toml knows).
 #pragma once
 
 #include <cstdint>
@@ -26,6 +27,7 @@ struct UpdateScreen {
   const PlayerPaths& paths;
   std::filesystem::path settings_path;  // play.toml
   std::filesystem::path file;           // the launch's video, reopened after the restart; empty: none
+  bool relaunched = false;              // the player restarted itself (--relaunched=)
 };
 
 enum class LaunchUpdate : std::uint8_t {

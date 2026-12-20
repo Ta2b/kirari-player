@@ -26,7 +26,8 @@ namespace kirari::app::play {
 bool UpdateNews::worth_telling(const UpdateState& state, UpdateMode mode) const {
   if (mode == UpdateMode::Never || offered.load()) return false;
   if (!state.ready_version.empty() && ready_here.load()) return true;
-  return !state.latest_version.empty() && state.latest_version != state.skipped_version;
+  return !state.latest_version.empty() && state.latest_version != state.skipped_version &&
+         !reminded_later(state, core::unix_now_s());
 }
 
 i18n::Translated update_notice(const UpdateState& state, bool ready_here) {
@@ -141,13 +142,7 @@ void install_update_at_close(const PlayerPaths& paths, bool closed_cleanly, bool
   const std::filesystem::path state = paths::update_state(paths.data);
   const InstallPlace place = find_install_place(paths.executable);
   if (closed_cleanly) close_update_trial(place, held);
-  if (!load_update_state(state).install_asked) return;
-  std::ignore = change_update_state(state, [](UpdateState& s) { s.install_asked = false; });
-  if (!restarting) {
-    log_channel("app")->info("update: install asked, but the player does not restart");  // i18n-ok: log
-    return;
-  }
-  const auto installed = install_at_close(state, place, held);
+  const auto installed = install_if_asked(state, place, restarting, held);
   if (!installed)
     log_channel("app")->warn("update not installed: {}", installed.error().detail);  // i18n-ok: log
 }

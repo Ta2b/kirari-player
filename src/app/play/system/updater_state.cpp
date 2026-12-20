@@ -51,6 +51,7 @@ std::string format_update_state(const UpdateState& state) {
   root.insert("ready_sha256", state.ready_sha256);
   root.insert("refused_version", state.refused_version);
   root.insert("skipped_version", state.skipped_version);
+  root.insert("remind_version", state.remind_version);
   root.insert("remind_after_unix", std::int64_t{state.remind_after_unix});
   root.insert("notice", state.notice);
   root.insert("attempt_version", state.attempt_version);
@@ -85,6 +86,7 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view text) {
   state.ready_sha256 = root["ready_sha256"].value_or(std::string());
   state.refused_version = root["refused_version"].value_or(std::string());
   state.skipped_version = root["skipped_version"].value_or(std::string());
+  state.remind_version = root["remind_version"].value_or(std::string());
   state.remind_after_unix = root["remind_after_unix"].value_or(std::int64_t{0});
   state.notice = root["notice"].value_or(std::string());
   state.attempt_version = root["attempt_version"].value_or(std::string());
@@ -183,11 +185,12 @@ namespace {
 
 // The keys this version writes, and those of the versions that applied themselves: removed.
 bool own_or_obsolete_key(std::string_view key) {
-  static constexpr std::array<std::string_view, 21> kOwn{
+  static constexpr std::array<std::string_view, 22> kOwn{
       "last_check_unix",   "latest_version",   "notes_url",    "last_error",      "revoked_keys",
       "last_attempt_unix", "fetched_version",  "fetched_path", "fetched_sha256",  "fetched_section",
       "ready_version",     "ready_path",       "ready_sha256", "refused_version", "attempt_version",
-      "attempt_failures",  "retry_after_unix", "notice",       "install_asked",   "skipped_version"};
+      "attempt_failures",  "retry_after_unix", "notice",       "install_asked",   "skipped_version",
+      "remind_version",    "remind_after_unix"};
   // trial_* and swapping_*: each copy keeps them itself (update_record.h).
   return std::ranges::contains(kOwn, key) || key.starts_with("staged_") || key.starts_with("unconfirmed_") ||
          key.starts_with("trial_") || key.starts_with("swapping_") || key == "previous_version";
@@ -279,11 +282,13 @@ std::expected<void, Refusal> keep_check(const fs::path& file, const UpdateState&
 
 void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency frequency, bool may_check,
                           std::int64_t now_unix, const std::stop_token& stop) {
-  check_updates_if_due(file, mode, frequency, may_check, now_unix, stop, UpdateFetch(fetch_https));
+  check_updates_if_due(file, mode, frequency, may_check, now_unix, stop, UpdateFetch(fetch_https),
+                       UpdateFetchPair(fetch_https_pair));
 }
 
 void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency frequency, bool may_check,
-                          std::int64_t now_unix, const std::stop_token& stop, const UpdateFetch& get) {
+                          std::int64_t now_unix, const std::stop_token& stop, const UpdateFetch& get,
+                          const UpdateFetchPair& both) {
   if (!may_check) return;
   // An update.toml that cannot be read this time (antivirus) makes the check skip, rather than run without
   // the revoked keys.
@@ -300,7 +305,7 @@ void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency
   const UpdateState before = std::move(*read);
   if (!update_due(before, mode, frequency, now_unix)) return;
   UpdateState after = before;
-  const auto message = run_update_check(after, stop, get, now_unix);
+  const auto message = run_update_check(after, stop, get, now_unix, both);
   if (const auto kept = keep_check(file, before, after); !kept)
     log_channel("app")->warn("update.toml: {}", kept.error().detail);
   log_channel("app")->info("update: {}",  // i18n-ok: log
@@ -308,14 +313,14 @@ void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency
 }
 
 std::expected<std::string, Refusal> check_updates_now(const fs::path& file, const std::stop_token& stop) {
-  return check_updates_now(file, stop, UpdateFetch(fetch_https));
+  return check_updates_now(file, stop, UpdateFetch(fetch_https), UpdateFetchPair(fetch_https_pair));
 }
 
 std::expected<std::string, Refusal> check_updates_now(const fs::path& file, const std::stop_token& stop,
-                                                      const UpdateFetch& get) {
+                                                      const UpdateFetch& get, const UpdateFetchPair& both) {
   const UpdateState before = load_locked(file);
   UpdateState after = before;
-  auto message = run_update_check(after, stop, get, core::unix_now_s());
+  auto message = run_update_check(after, stop, get, core::unix_now_s(), both);
   const auto kept = keep_check(file, before, after);
   if (!kept && message) return std::unexpected(kept.error());
   return message;

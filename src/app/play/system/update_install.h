@@ -30,6 +30,7 @@
 #include <string>
 #include <string_view>
 
+#include "app/play/system/update_choice.h"
 #include "app/play/system/updater.h"
 #include "core/types.h"
 #include "core/update_manifest.h"
@@ -118,11 +119,11 @@ std::expected<PreparedUpdate, Refusal> prepare_package(const std::filesystem::pa
 
 // How download_update may go about it.
 struct DownloadWhen {
-  // A video plays, read again before each step: a download already begun goes on, a new one and the
-  // unpacking wait. Empty: no video.
+  // A video plays, read again before each step: the download is bounded in rate and the unpacking waits for
+  // the closing of the restart. Empty: no video.
   std::function<bool()> playing;
-  // Asked by the user ("Install now"): a download may begin during a video, without the wait after a failure,
-  // and a version refused here is tried again.
+  // Asked by the user ("Install now"): without the wait after a failure, and a version refused here is tried
+  // again.
   bool manual = false;
 };
 
@@ -160,6 +161,17 @@ void clean_install_leftovers(const InstallPlace& place, const std::filesystem::p
 // preparation that has not run yet (fetched only) counts, the closing does it.
 bool blocked_here(const InstallPlace& place);
 bool installs_at_close(const UpdateState& state, const InstallPlace& place);
+// "Remind me later" still holds for the version announced (UpdateState::remind_version).
+bool reminded_later(const UpdateState& state, std::int64_t now_unix);
+
+// What the launch screen does once the check is done (update_screen.h), in this order: nothing in "Never",
+// without a newer version, for a copy the player cannot replace (system package: playback only announces it),
+// or over a version still in trial; in "Install automatically", the installation if install_due; in "Ask
+// before installing", the offer, unless that version was skipped or put off by "Remind me later".
+enum class LaunchStep : std::uint8_t { Nothing, Offer, Install };
+LaunchStep launch_step(const UpdateState& state, UpdateMode mode, const InstallPlace& place,
+                       std::int64_t now_unix);
+
 // A newer version this copy can take at launch without being asked: neither refused here nor waiting after a
 // failure (download_update's rules outside "Check now").
 bool install_due(const UpdateState& state, const InstallPlace& place, std::int64_t now_unix);
@@ -176,6 +188,17 @@ std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state
                                               const SelfTest& self_test, const Unpack& unpack);
 std::expected<bool, Refusal> install_at_close(const std::filesystem::path& state_file,
                                               const InstallPlace& place, const SelfTest& self_test,
+                                              const Unpack& unpack);
+
+// The closing's rule: only a restart the user asked for installs (UpdateState::install_asked, set by the
+// launch screen or "Restart to install"); any closing clears the request, so that a later one installs
+// nothing unasked. True when an update was installed.
+std::expected<bool, Refusal> install_if_asked(const std::filesystem::path& state_file,
+                                              const InstallPlace& place, bool restarting,
+                                              const onnx::KeyLock& held);
+std::expected<bool, Refusal> install_if_asked(const std::filesystem::path& state_file,
+                                              const InstallPlace& place, bool restarting,
+                                              const onnx::KeyLock& held, const SelfTest& self_test,
                                               const Unpack& unpack);
 
 }  // namespace kirari::app::play

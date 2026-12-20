@@ -206,7 +206,7 @@ void update_choices(PlaySettings& d) {
       {UpdateMode::Never, "Never"},
   }};
   const auto mode = std::ranges::find(kModes, d.update_mode, &ModeChoice::mode);
-  if (panel::combo(i18n::tr("Updates"),
+  if (panel::combo(i18n::tr("When a new version is out"),
                    i18n::tr(mode != kModes.end() ? mode->label : "Ask before installing"))) {
     for (const ModeChoice& choice : kModes)
       if (panel::option(i18n::tr(choice.label), choice.mode == d.update_mode)) d.update_mode = choice.mode;
@@ -214,9 +214,8 @@ void update_choices(PlaySettings& d) {
   }
   const std::array<panel::ChoiceLine, 3> mode_lines{{
       {.name = i18n::tr("Ask before installing"),
-       .text =
-           i18n::tr("At launch, Kirari checks for a new version and offers it on a screen: Install now or "
-                    "Later.")},
+       .text = i18n::tr("At launch, Kirari checks for a new version and offers it on a screen: Install now, "
+                        "Skip this version or Remind me later.")},
       {.name = i18n::tr("Install automatically"),
        .text =
            i18n::tr("At launch, Kirari checks for a new version, downloads and installs it with its "
@@ -224,10 +223,10 @@ void update_choices(PlaySettings& d) {
                     "version comes back.")},
       {.name = i18n::tr("Never"), .text = i18n::tr("No check, no notification.")},
   }};
-  panel::tip(i18n::tr("Updates"),
-             i18n::tr("Kirari checks for a new version, signed, and checks the downloaded file against that "
-                      "signature before installing it. Nothing is downloaded or installed without it being "
-                      "shown. Recommended: Ask before installing."),
+  panel::tip(i18n::tr("When a new version is out"),
+             i18n::tr("Kirari checks for a new version and verifies its signature before installing it. "
+                      "Nothing is downloaded or installed without it being shown. Recommended: Ask before "
+                      "installing."),
              panel::Apply::Live, {}, mode_lines);
   struct FrequencyChoice {
     UpdateFrequency frequency;
@@ -269,7 +268,7 @@ void update_version_notes(const UpdateState& state, bool ready_here) {
                          static_cast<int>(static_cast<double>(progress->done) / kMegabyte),
                          static_cast<int>(static_cast<double>(progress->total) / kMegabyte)));
   } else if (!state.latest_version.empty() && state.latest_version == state.skipped_version) {
-    note(i18n::tr_format("Available: {} (skipped at launch)", state.latest_version));
+    note(i18n::tr_format("Available: {} (skipped)", state.latest_version));
   } else if (!state.latest_version.empty()) {
     note(i18n::tr_format("Available: {}", state.latest_version));
   }
@@ -319,8 +318,8 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   update_choices(d);
   if (!self_updating)
     note(i18n::tr(
-        "This copy of Kirari is installed by your system or kept elsewhere: the player only announces "
-        "new versions."));
+        "This copy of Kirari is installed by your system, or in a folder Kirari cannot write to: the "
+        "player only announces new versions."));
   // Only the user's player (the single instance) installs, over this copy.
   const bool installs_here = place.installs && self_updating;
   const bool ready_here = installs_here && installs_at_close(state, *result.install);

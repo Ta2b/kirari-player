@@ -483,6 +483,83 @@ TEST_CASE("updates: \"Install automatically\" only takes a version it may take a
   CHECK_FALSE(install_due({.latest_version = "99.0.0"}, place, now));
 }
 
+TEST_CASE("updates: the launch screen decides in order: mode, copy, trial, skipped, put off",
+          "[update-install]") {
+  const kirari::test::ScratchDir dir("update-launch-step");
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
+  write(dir / "player" / std::string(kPlayer), "98 player");
+  const std::int64_t now = 1'800'000'000;
+  const UpdateState found{.latest_version = "99.0.0"};
+  CHECK(launch_step(found, UpdateMode::Ask, place, now) == LaunchStep::Offer);
+  CHECK(launch_step(found, UpdateMode::Auto, place, now) == LaunchStep::Install);
+  CHECK(launch_step(found, UpdateMode::Never, place, now) == LaunchStep::Nothing);
+  CHECK(launch_step({}, UpdateMode::Ask, place, now) == LaunchStep::Nothing);  // up to date
+  // A copy installed by the system gets no screen: playback's notice only.
+  CHECK(launch_step(found, UpdateMode::Ask, InstallPlace{}, now) == LaunchStep::Nothing);
+  CHECK(launch_step(found, UpdateMode::Auto, InstallPlace{}, now) == LaunchStep::Nothing);
+  // Skipped: only a newer version is offered; "Install automatically" ignores the skip.
+  UpdateState skipped = found;
+  skipped.skipped_version = "99.0.0";
+  CHECK(launch_step(skipped, UpdateMode::Ask, place, now) == LaunchStep::Nothing);
+  CHECK(launch_step(skipped, UpdateMode::Auto, place, now) == LaunchStep::Install);
+  skipped.latest_version = "99.0.1";
+  CHECK(launch_step(skipped, UpdateMode::Ask, place, now) == LaunchStep::Offer);
+  // Put off: silent until the day is over, and only for the version put off.
+  UpdateState later = found;
+  later.remind_version = "99.0.0";
+  later.remind_after_unix = now + 60;
+  CHECK(reminded_later(later, now));
+  CHECK(launch_step(later, UpdateMode::Ask, place, now) == LaunchStep::Nothing);
+  CHECK(launch_step(later, UpdateMode::Ask, place, now + 61) == LaunchStep::Offer);
+  later.latest_version = "99.0.1";
+  CHECK_FALSE(reminded_later(later, now));
+  CHECK(launch_step(later, UpdateMode::Ask, place, now) == LaunchStep::Offer);
+  // A copy in trial takes nothing, whatever the mode.
+  REQUIRE(write_copy_record(place, {.version = "98.0.0"}));
+  CHECK(launch_step(found, UpdateMode::Ask, place, now) == LaunchStep::Nothing);
+  CHECK(launch_step(found, UpdateMode::Auto, place, now) == LaunchStep::Nothing);
+}
+
+TEST_CASE("updates: only a restart the user asked for installs at closing", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-if-asked");
+  const fs::path image = dir / "Apps" / "kirari.AppImage";
+  write(image, "old player");
+  const InstallPlace place{.kind = InstallKind::AppImage, .target = image};
+  const std::string content = "new player";
+  write(dir / "downloads" / "99.0.0" / "kirari.AppImage", content);
+  const auto prepared = prepare_package(dir / "downloads" / "99.0.0" / "kirari.AppImage",
+                                        kirari::onnx::sha256_hex(content), "99.0.0", place, kNoUnpack, {});
+  REQUIRE(prepared);
+  const fs::path state = dir / "data" / "update.toml";
+  const UpdateState ready{.latest_version = "99.0.0",
+                          .ready_version = "99.0.0",
+                          .ready_path = kirari::core::to_utf8(prepared->path),
+                          .ready_sha256 = prepared->sha256};
+  fs::create_directories(state.parent_path());
+  const auto held = lock_install(state.parent_path(), true);
+  REQUIRE(held);
+  // Downloaded, but nobody asked: closing installs nothing.
+  REQUIRE(save_update_state(state, ready));
+  CHECK_FALSE(*install_if_asked(state, place, true, *held, kStarts, kNoUnpack));
+  CHECK(read(image) == "old player");
+  // Asked, but the player closes without restarting: nothing, and the request goes.
+  UpdateState asked = ready;
+  asked.install_asked = true;
+  REQUIRE(save_update_state(state, asked));
+  CHECK_FALSE(*install_if_asked(state, place, false, *held, kStarts, kNoUnpack));
+  CHECK(read(image) == "old player");
+  CHECK_FALSE(load_update_state(state).install_asked);
+  CHECK(load_update_state(state).ready_version == "99.0.0");
+  // The next restart, not asked again, installs nothing either.
+  CHECK_FALSE(*install_if_asked(state, place, true, *held, kStarts, kNoUnpack));
+  CHECK(read(image) == "old player");
+  // Asked and restarting: installed.
+  REQUIRE(save_update_state(state, asked));
+  CHECK(*install_if_asked(state, place, true, *held, kStarts, kNoUnpack));
+  CHECK(read(image) == content);
+  CHECK_FALSE(load_update_state(state).install_asked);
+}
+
 TEST_CASE("updates: a prepared tree missing a listed file is not swapped in", "[update-install]") {
   const kirari::test::ScratchDir dir("update-incomplete");
   const fs::path folder = dir / "player";
@@ -495,24 +572,6 @@ TEST_CASE("updates: a prepared tree missing a listed file is not swapped in", "[
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
   CHECK_FALSE(install_at_close(state, place, kStarts, kNoUnpack));
   CHECK(read(folder / std::string(kPlayer)) == "old player");
-}
-
-TEST_CASE("updates: during a video, no new download begins", "[update-install]") {
-  const kirari::test::ScratchDir dir("update-playing");
-  const fs::path state = dir / "update.toml";
-  REQUIRE(save_update_state(state, {.latest_version = "99.0.0"}));
-  const UpdateFetch no_manifest = [](std::string_view, const fs::path&, int,
-                                     const std::stop_token&) -> std::expected<void, kirari::Refusal> {
-    FAIL("no manifest wanted");
-    return {};
-  };
-  int calls = 0;
-  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
-  const auto waits = download_update(state, place, {.playing = [] { return true; }}, {}, no_manifest,
-                                     serving("x", calls), kNoUnpack);
-  REQUIRE(waits);
-  CHECK(waits->contains("99.0.0"));
-  CHECK(calls == 0);
 }
 
 TEST_CASE("updates: another copy's prepared update does not hold this copy back", "[update-install]") {
