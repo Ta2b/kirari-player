@@ -2,8 +2,10 @@
 // slots moved to the GENERAL layout through VK_QUEUE_FAMILY_EXTERNAL (core/ring.h: kRingLayout).
 #include <algorithm>
 #include <format>
+#include <span>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "app/play/screen/placebo_impl.h"
 #include "core/log.h"
@@ -74,6 +76,25 @@ void take_from_cuda(pl_gpu gpu, pl_tex tex, VkSemaphore sem, std::uint64_t value
   release.qf = qf;
   release.semaphore = {.sem = sem, .value = value};
   pl_vulkan_release_ex(gpu, &release);
+}
+
+// Waits on the host for each semaphore to reach the last value a submission signals on it, before it is
+// destroyed. pl_gpu_finish only waits for libplacebo's own timeline, and a submission may complete its signals
+// one after the other (lavapipe sets them in turn): a semaphore destroyed with a signal still pending keeps
+// its timeline alive in the Mesa runtime (vk_sync_timeline_finish only collects completed points), a leak
+// that LeakSanitizer reports at exit.
+void wait_last_signals(PFN_vkWaitSemaphores wait, VkDevice device, std::span<const VkSemaphore> semaphores,
+                       std::span<const std::uint64_t> values) {
+  if (wait == nullptr || device == VK_NULL_HANDLE || semaphores.empty()) return;
+  constexpr std::uint64_t kTimeoutNs = 1'000'000'000;
+  const VkSemaphoreWaitInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
+                                 .semaphoreCount = static_cast<std::uint32_t>(semaphores.size()),
+                                 .pSemaphores = semaphores.data(),
+                                 .pValues = values.data()};
+  if (const VkResult waited = wait(device, &info, kTimeoutNs); waited != VK_SUCCESS) {
+    log_channel("app")->warn("ring: semaphores destroyed without their last signal (VkResult {})",
+                             static_cast<int>(waited));
+  }
 }
 
 // The slots' format: RGB10A2 if it is storable and sampleable, otherwise RGBA16; the Vulkan format is checked
@@ -149,6 +170,11 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
   temp_params.type = VK_SEMAPHORE_TYPE_TIMELINE;
   VkSemaphore handover = pl_vulkan_sem_create(gpu, &temp_params);
   if (handover == VK_NULL_HANDLE) return refuse(RefusalCode::VendorCallFailed, "pl_vulkan_sem_create");
+  std::uint64_t handed = 0;  // the last value libplacebo signals on handover
+  const auto drop_handover = [&] {
+    wait_last_signals(wait_, device_, std::span(&handover, 1), std::span(&handed, 1));
+    pl_vulkan_sem_destroy(gpu, &handover);
+  };
 
   // Exporting the memory and the semaphores only serves the CUDA backend, which imports them; the Vulkan
   // backend writes on the rendering device itself. A device that does not export (lavapipe) keeps a ring
@@ -178,10 +204,11 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
     if (exported && slot.semaphore != VK_NULL_HANDLE) slot.semaphore_export = raw_handle(handle);
     const bool ok = slot.tex != nullptr && slot.semaphore != VK_NULL_HANDLE &&
                     hand_to_cuda(gpu, slot.tex, handover, std::uint64_t{i} + 1, family());
+    if (ok) handed = std::uint64_t{i} + 1;
     slots_.push_back(slot);
     if (!ok) {
       pl_gpu_finish(gpu);
-      pl_vulkan_sem_destroy(gpu, &handover);
+      drop_handover();
       clear(gpu);
       return refuse(RefusalCode::VendorCallFailed, std::format("slot {}: creation or handover refused", i));
     }
@@ -191,7 +218,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
     if (ten_bits && vk_format != VK_FORMAT_A2B10G10R10_UNORM_PACK32) {
       // A bit order other than store_ring's: everything is redone in RGBA16.
       pl_gpu_finish(gpu);
-      pl_vulkan_sem_destroy(gpu, &handover);
+      drop_handover();
       clear(gpu);
       return create(gpu, width, height, count, external, RingFormat::Rgba16Unorm, renderable);
     }
@@ -211,7 +238,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
     });
   }
   pl_gpu_finish(gpu);
-  pl_vulkan_sem_destroy(gpu, &handover);
+  drop_handover();
   return descs;
 }
 
@@ -296,6 +323,7 @@ SlotFree PlaceboRing::retire(pl_gpu gpu, const RingFrame& frame) {
       return SlotFree{.slot = frame.slot, .semaphore_value = 0, .generation = UINT32_MAX};
     }
     slot.placebo_value = 0;
+    slot.signaled = frame.ready_value + 1;
   }
   return release_of(frame);
 }
@@ -307,7 +335,17 @@ VkSemaphore PlaceboRing::semaphore_of(const RingFrame& frame) const {
 
 void PlaceboRing::clear(pl_gpu gpu) {
   if (watcher_ != nullptr) watcher_->forget_all();  // its semaphores are about to be destroyed
-  if (gpu != nullptr && !slots_.empty()) pl_gpu_finish(gpu);
+  if (gpu != nullptr && !slots_.empty()) {
+    pl_gpu_finish(gpu);
+    std::vector<VkSemaphore> semaphores;
+    std::vector<std::uint64_t> values;
+    for (const Slot& slot : slots_) {
+      if (slot.semaphore == VK_NULL_HANDLE || slot.signaled == 0) continue;
+      semaphores.push_back(slot.semaphore);
+      values.push_back(slot.signaled);
+    }
+    wait_last_signals(wait_, device_, semaphores, values);
+  }
   for (Slot& slot : slots_) {
     if (gpu != nullptr) {
       pl_tex_destroy(gpu, &slot.tex);
