@@ -69,6 +69,8 @@ jobs:
         run: tools/ci/check-deps-versions.sh
       - name: Anime4K copy intact
         run: tools/deps/anime4k-copy.sh --check
+      - name: Embedded fonts and protocols intact
+        run: tools/ci/check-third-party-provenance.sh
       - name: Fuzz campaign targets
         run: tools/ci/check-fuzz-targets.sh
       - name: Small-card bench
