@@ -21,8 +21,8 @@ The model is cut into five convolution pieces (`src/onnx/tfix_split.*`): the enc
 then per window the three flow blocks and the confidence head, in batches of six taps. Between them, our kernels do
 the glue (Resize, doubled flow, pyramid warp, Concat) and the final blend (`src/gpu/nvidia/nets/tfix`); the whole
 window is a CUDA graph. The convolutions run on our kernels (`conv_native`). 1080p on an RTX 4070 Ti: 27.9 ms
-(original graph) → 10.85 ms (fused, convolutions then under TensorRT, recipe not recorded). Native: 6.1 ms at the
-floor and 8.6 ms median under load (full size); the reference measurement is to be redone with its recipe.
+for the original graph; native: 6.1 ms at the floor and 8.6 ms median under load (full size). The reference
+measurement is to be redone with its recipe (nsys range of the window, clip of `tools/bench/clips.toml`).
 
 Per-pixel passes of TemporalFix (confidence head 2.15 ms, glue 2 × 0.54 ms, blend 0.77 ms) take ~4 ms per source
 frame, the largest per-pixel share of the recommended chain; the head loses 45 % of its shared-memory accesses to

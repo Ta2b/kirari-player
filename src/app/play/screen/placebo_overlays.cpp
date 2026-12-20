@@ -1,6 +1,7 @@
 // PlaceboScreen's layers: the R8 atlas of the subtitles and that of the OSD, uploaded only when they change,
 // drawn in coloured monochrome (subs/subtitle_frame.h).
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <utility>
@@ -10,6 +11,12 @@
 #include "app/play/ui/controls.h"
 
 namespace kirari::app::play {
+namespace {
+
+// The atlas texture grows by steps of this many texels per axis.
+constexpr int kAtlasStep = 256;
+
+}  // namespace
 
 Overlays::~Overlays() {
   pl_tex_destroy(gpu_, &subtitles_.tex);
@@ -22,18 +29,34 @@ std::expected<bool, Refusal> Overlays::add(Layer& layer, const subs::SubtitleFra
   if (!frame.atlas || frame.rects.empty() || frame.width <= 0 || frame.height <= 0) return false;
   const subs::SubtitleAtlas& atlas = *frame.atlas;
   if (layer.atlas != &atlas || layer.generation != atlas.generation) {
-    pl_tex_params params{};
-    params.w = atlas.width;
-    params.h = atlas.height;
-    params.format = pl_find_named_fmt(gpu_, "r8");
-    params.sampleable = true;
-    params.host_writable = true;
-    if (!pl_tex_recreate(gpu_, &layer.tex, &params)) {
-      return std::unexpected(Refusal{RefusalCode::VendorCallFailed,
-                                     std::format("atlas {}x{}: pl_tex_recreate", atlas.width, atlas.height)});
+    // The texture only grows, by steps of kAtlasStep: an animated track (karaoke, typesetting) makes a new
+    // atlas of another size at each source frame, and recreating the image each time cost an allocation on
+    // the thread that presents. Only the atlas's region is uploaded; the rest is cleared so that a stretched
+    // rectangle on its edge does not filter in an older atlas.
+    const auto grown = [](int have, int want) {
+      return std::max(have, (want + kAtlasStep - 1) / kAtlasStep * kAtlasStep);
+    };
+    const bool fits =
+        layer.tex != nullptr && layer.tex->params.w >= atlas.width && layer.tex->params.h >= atlas.height;
+    if (!fits) {
+      pl_tex_params params{};
+      params.w = grown(layer.tex != nullptr ? layer.tex->params.w : 0, atlas.width);
+      params.h = grown(layer.tex != nullptr ? layer.tex->params.h : 0, atlas.height);
+      params.format = pl_find_named_fmt(gpu_, "r8");
+      params.sampleable = true;
+      params.host_writable = true;
+      params.blit_dst = true;
+      if (!pl_tex_recreate(gpu_, &layer.tex, &params)) {
+        return std::unexpected(
+            Refusal{RefusalCode::VendorCallFailed,
+                    std::format("atlas {}x{}: pl_tex_recreate", atlas.width, atlas.height)});
+      }
     }
+    if (layer.tex->params.w > atlas.width || layer.tex->params.h > atlas.height)
+      pl_tex_clear(gpu_, layer.tex, std::array<float, 4>{}.data());
     pl_tex_transfer_params upload{};
     upload.tex = layer.tex;
+    upload.rc = pl_rect3d{.x0 = 0, .y0 = 0, .z0 = 0, .x1 = atlas.width, .y1 = atlas.height, .z1 = 1};
     upload.row_pitch = static_cast<std::size_t>(atlas.width);
     upload.ptr = const_cast<std::uint8_t*>(atlas.pixels.data());  // NOLINT: read only
     if (!pl_tex_upload(gpu_, &upload)) {
