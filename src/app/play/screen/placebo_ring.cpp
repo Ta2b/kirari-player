@@ -170,8 +170,8 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
   temp_params.type = VK_SEMAPHORE_TYPE_TIMELINE;
   VkSemaphore handover = pl_vulkan_sem_create(gpu, &temp_params);
   if (handover == VK_NULL_HANDLE) return refuse(RefusalCode::VendorCallFailed, "pl_vulkan_sem_create");
-  std::uint64_t handed = 0;  // the last value libplacebo signals on handover
-  const auto drop_handover = [&] {
+  // handed: the last value libplacebo signals on handover, one per slot handed over.
+  const auto drop_handover = [&](std::uint64_t handed) {
     wait_last_signals(wait_, device_, std::span(&handover, 1), std::span(&handed, 1));
     pl_vulkan_sem_destroy(gpu, &handover);
   };
@@ -204,11 +204,10 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
     if (exported && slot.semaphore != VK_NULL_HANDLE) slot.semaphore_export = raw_handle(handle);
     const bool ok = slot.tex != nullptr && slot.semaphore != VK_NULL_HANDLE &&
                     hand_to_cuda(gpu, slot.tex, handover, std::uint64_t{i} + 1, family());
-    if (ok) handed = std::uint64_t{i} + 1;
     slots_.push_back(slot);
     if (!ok) {
       pl_gpu_finish(gpu);
-      drop_handover();
+      drop_handover(i);
       clear(gpu);
       return refuse(RefusalCode::VendorCallFailed, std::format("slot {}: creation or handover refused", i));
     }
@@ -218,7 +217,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
     if (ten_bits && vk_format != VK_FORMAT_A2B10G10R10_UNORM_PACK32) {
       // A bit order other than store_ring's: everything is redone in RGBA16.
       pl_gpu_finish(gpu);
-      drop_handover();
+      drop_handover(std::uint64_t{i} + 1);
       clear(gpu);
       return create(gpu, width, height, count, external, RingFormat::Rgba16Unorm, renderable);
     }
@@ -238,7 +237,7 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
     });
   }
   pl_gpu_finish(gpu);
-  drop_handover();
+  drop_handover(count);
   return descs;
 }
 

@@ -25,15 +25,16 @@ target_compile_definitions(kirari_app_tests PRIVATE KIRARI_APP_SOURCE_DIR="${CMA
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_MEDIA_CLIP_DIR="${CMAKE_CURRENT_BINARY_DIR}/clips")
 
 # End to end: the real player, under software Vulkan and Xvfb (lavapipe job). The Catch case is hidden
-# ([.e2e]): only this test runs it, outside the filtered presets (Windows, macOS without a GPU).
+# ([.e2e]): only the "e2e: " tests below run it, outside the filtered presets (Windows, macOS without a GPU).
 target_compile_definitions(kirari_app_tests PRIVATE KIRARI_PLAYER_EXE="$<TARGET_FILE:kirari>")
 add_dependencies(kirari_app_tests kirari)
 # The build's player already has its modules next to it (kirari_local_modules).
 add_test(NAME "app: exact local resources of the player and modules"
   COMMAND "${CMAKE_COMMAND}" "-Dstage_script=${PROJECT_SOURCE_DIR}/cmake/StageLocalAsset.cmake"
     "-Dwork=${CMAKE_CURRENT_BINARY_DIR}/stage-local-asset" -P "${CMAKE_CURRENT_SOURCE_DIR}/stage_local_asset_test.cmake")
-add_test(NAME "e2e: end-to-end playback and acceptance scenarios" COMMAND kirari_app_tests "[e2e]")
-set_tests_properties("e2e: end-to-end playback and acceptance scenarios" PROPERTIES TIMEOUT 400 RUN_SERIAL TRUE)
+# One ctest test per scenario: a single test for all of them hid every failure after the first in the summary.
+catch_discover_tests(kirari_app_tests TEST_SPEC "[e2e]" TEST_PREFIX "e2e: " DISCOVERY_MODE PRE_TEST
+                     PROPERTIES TIMEOUT 400 RUN_SERIAL TRUE)
 
 
 # The CUDA to Vulkan ring on the real card, hidden in its binary: `ctest -L nvidia` (see

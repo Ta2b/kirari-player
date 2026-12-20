@@ -51,4 +51,12 @@ if(KIRARI_HARDWARE_TESTS)
   if(NOT KIRARI_HARDWARE_TESTS_STRICT)
     set_tests_properties("parity: native nodes" PROPERTIES SKIP_RETURN_CODE 4)
   endif()
+  # The margins of this run only: the report is appended to case by case, so it is emptied before the hardware
+  # tests (a ctest fixture, pulled in by any of them) and attached to the hardware report as it stands.
+  add_test(NAME "parity: empty the backend_cuda margins" COMMAND "${CMAKE_COMMAND}" -E rm -f
+           "${CMAKE_CURRENT_BINARY_DIR}/parite.tsv")
+  set_tests_properties("parity: empty the backend_cuda margins" PROPERTIES FIXTURES_SETUP backend_cuda_parite)
+  set_tests_properties("parity: native nodes" "nvidia: kirari_backend_cuda_tests rife_fused"
+                       "nvidia: kirari_backend_cuda_tests tfix_fused" "nvidia: kirari_backend_cuda_tests cross_parity"
+                       PROPERTIES FIXTURES_REQUIRED backend_cuda_parite)
 endif()

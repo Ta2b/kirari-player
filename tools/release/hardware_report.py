@@ -3,12 +3,15 @@
 
 No CI job runs TensorRT, the CUDA kernels, NVDEC or the FP8 kernels: a regression there passes a green CI. Before a
 final tag, the hidden tests (`ctest -L nvidia|gpu|models`) run on the reference machine, and this script writes
-their report, which release-guard.yml checks (`check`: same commit, no failure, skips under the ceiling of
-tools/release/hardware-skip-ceiling.txt).
+their report, which release-guard.yml checks (`check`: same commit, no failure, every test of
+tools/release/hardware-required.txt passed, skips under the ceiling of tools/release/hardware-skip-ceiling.txt,
+the parity margins attached).
 
   Linux    : ctest --preset linux-prefix-cuda-hardware --output-junit hw.xml
   Windows  : ctest --preset windows-rtx --output-junit hw.xml   (every test: rendering and the fallback Vulkan too)
   then     : python3 tools/release/hardware_report.py write --platform linux|windows --junit hw.xml \
+               --parity <build>/tests/unit/backend_cuda/parite.tsv \
+               --parity <build>/tests/unit/backend_span_fp16_kernels/parite.tsv \
                --out hardware-report-<platform>.json
              gh release upload v<VERSION> hardware-report-linux.json hardware-report-windows.json
   check    : python3 tools/release/hardware_report.py check --sha <commit> --platform linux hardware-report-linux.json
@@ -23,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CEILINGS = ROOT / "tools/release/hardware-skip-ceiling.txt"
+REQUIRED = ROOT / "tools/release/hardware-required.txt"
 
 
 def run(*command):
@@ -33,20 +37,35 @@ def run(*command):
 
 
 def read_junit(path):
-    """(total, failures, skipped, names of the skipped) of a ctest JUnit report."""
+    """(total, failures, names of the skipped, names of the passed) of a ctest JUnit report."""
     total = failed = 0
     skipped = []
+    passed = []
     for case in ET.parse(path).getroot().iter("testcase"):
         total += 1
+        name = case.get("name", "?")
         if case.find("failure") is not None or case.find("error") is not None or case.get("status") == "fail":
             failed += 1
-        if case.find("skipped") is not None or case.get("status") == "notrun":
-            skipped.append(case.get("name", "?"))
-    return total, failed, skipped
+        elif case.find("skipped") is not None or case.get("status") in ("notrun", "disabled"):
+            skipped.append(name)
+        else:
+            passed.append(name)
+    return total, failed, skipped, passed
+
+
+def read_parity(paths):
+    """The margin lines of the parite.tsv reports (node_parity.h, cross_parity.cpp) of this run."""
+    rows = []
+    for path in paths:
+        try:
+            rows += [line for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+        except OSError as error:
+            sys.exit(f"hardware_report: {path}: {error}")
+    return rows
 
 
 def write(args):
-    total, failed, skipped = read_junit(args.junit)
+    total, failed, skipped, passed = read_junit(args.junit)
     gpu = run("nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader")
     report = {
         "platform": args.platform,
@@ -57,9 +76,12 @@ def write(args):
         "failed": failed,
         "skipped": len(skipped),
         "skipped_names": skipped,
+        "passed_names": passed,
+        "parity": read_parity(args.parity),
     }
     Path(args.out).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{args.out}: {total} cases, {failed} failures, {len(skipped)} skipped, card \"{report['gpu'] or 'unknown'}\"")
+    print(f"{args.out}: {total} cases, {failed} failures, {len(skipped)} skipped, {len(report['parity'])} parity"
+          f" margins, card \"{report['gpu'] or 'unknown'}\"")
     return 0
 
 
@@ -69,6 +91,18 @@ def ceiling(platform):
         if match:
             return int(match.group(1))
     sys.exit(f"hardware_report: no ceiling for \"{platform}\" in {CEILINGS}")
+
+
+def required(platform):
+    """The tests that must have passed: a skipped kernel test judged nothing, whatever the skip count."""
+    names = []
+    for line in REQUIRED.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^(all|linux|windows)\s+(.+?)\s*$", line)
+        if match and match.group(1) in ("all", platform):
+            names.append(match.group(2))
+    if not names:
+        sys.exit(f"hardware_report: no required test for \"{platform}\" in {REQUIRED}")
+    return names
 
 
 def check(args):
@@ -86,6 +120,12 @@ def check(args):
         problems.append("no test run")
     if report.get("failed", 1) != 0:
         problems.append(f"{report.get('failed')} tests failed")
+    passed = set(report.get("passed_names", []))
+    missing = [name for name in required(args.platform) if name not in passed]
+    if missing:
+        problems.append("required tests not passed (skipped or absent): " + ", ".join(missing))
+    if not report.get("parity"):
+        problems.append("no parity margin attached (write --parity <build>/tests/unit/.../parite.tsv)")
     limit = ceiling(args.platform)
     if report.get("skipped", 10**9) > limit:
         problems.append(f"{report.get('skipped')} tests skipped, more than the ceiling {limit}: "
@@ -104,6 +144,7 @@ def main():
     w.add_argument("--platform", required=True, choices=["linux", "windows"])
     w.add_argument("--junit", required=True)
     w.add_argument("--out", required=True)
+    w.add_argument("--parity", action="append", default=[], help="a parite.tsv report of this run (repeatable)")
     w.set_defaults(run=write)
     c = sub.add_parser("check")
     c.add_argument("--sha", required=True)

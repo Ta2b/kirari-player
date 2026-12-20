@@ -150,6 +150,7 @@ constexpr Flag kFlags[]{
     {"--hidden", &PlayOptions::hidden, true},
     {"--first-run", &PlayOptions::first_run, true},
     {"--rife-image", &PlayOptions::rife_image, true},
+    {"--exact-pose-time", &PlayOptions::exact_pose_time, true},
     {"--software-gpu", &PlayOptions::software_gpu, true},
     {"--sdr", &PlayOptions::sdr, true},
     {"--ring-rgb10a2", &PlayOptions::ring_rgb10a2, true},

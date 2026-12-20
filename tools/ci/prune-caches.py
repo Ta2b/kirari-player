@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A single copy per kind of GitHub Actions cache.
 
-Each run saves its caches under a key that ends with the commit (40 hexadecimal digits) or with the run number:
+Each run saves its caches under a key that ends with the commit (40 hexadecimal digits), with a hashFiles()
+fingerprint (64 hexadecimal digits: the dependency and vcpkg caches) or with the run number:
 the old copy stays until GitHub evicts the oldest beyond 10 GiB, and useful caches are then the ones that go.
 This script keeps, per branch and per kind (the key without that suffix), the most recent copy, and deletes the
 others. It reads and deletes through `gh` (GITHUB_TOKEN with actions: write).
@@ -16,11 +17,11 @@ import re
 import subprocess
 import sys
 
-SUFFIX = re.compile(r"-?(?:[0-9a-f]{40}|\d{8,})$")
+SUFFIX = re.compile(r"-?(?:[0-9a-f]{64}|[0-9a-f]{40}|\d{8,})$")
 
 
 def kind(key: str) -> str:
-    """A cache's kind: its key without the commit or run number that ends it."""
+    """A cache's kind: its key without the commit, fingerprint or run number that ends it."""
     return SUFFIX.sub("", key)
 
 
