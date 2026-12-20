@@ -211,9 +211,11 @@ std::expected<void, Refusal> VulkanKernelOps::pair_launch(PairRead& slot, const 
   for (const TensorView* v : {&*va, &*vb}) add_view(key, *v);
   key.add(detail::handle_bits(sums.buffer)).add(detail::handle_bits(worst.buffer));
   const float levels = pair_levels_;  // the range of the last ingested source, written into the recording
+  const kernels::Coefficients k = pair_k_;  // its matrix, likewise
   key.add(std::bit_cast<std::uint32_t>(levels));
+  key.add(std::bit_cast<std::uint32_t>(k.kr)).add(std::bit_cast<std::uint32_t>(k.kb));
   auto rec =
-      recording(key, [&](Recorder& r) { return runner_.rgb_pair_diff(r, *va, *vb, sums, worst, levels); });
+      recording(key, [&](Recorder& r) { return runner_.rgb_pair_diff(r, *va, *vb, sums, worst, levels, k); });
   if (!rec) return std::unexpected(rec.error());
   if (auto ok = submit("pair measurements", **rec); !ok) return std::unexpected(ok.error());
   // The batch leaves at once: the measurement runs while the host prepares what follows, instead of waiting

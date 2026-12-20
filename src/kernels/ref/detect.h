@@ -30,8 +30,8 @@ struct PairMeasure {
   std::vector<double> block_sums;  // one per block, row after row
 };
 
+// kr, kb: the source's coefficients, as the ingestion takes them.
 Result<PairMeasure> pair_scores(const RgbImage& a, const RgbImage& b, float levels,
-                                const RifeGeometry& geometry, float kr = coefficients(Matrix::Bt709).kr,
-                                float kb = coefficients(Matrix::Bt709).kb);
+                                const RifeGeometry& geometry, float kr, float kb);
 
 }  // namespace kirari::kernels::ref
