@@ -102,11 +102,10 @@ class DrbaFusedEngine final : public Engine {
   kernels::DrbaFusedPlan plan_;
   int height_ = 0;
   int width_ = 0;
-  bool tuned_1080p_ = false;
+  // The measurement card at 1920 × 1088: shared Resize in the finish, interleaved B0 → B1 glue, and the glue
+  // into the last block fused with its narrow tile (the tail refuses it anywhere else).
+  bool tuned_ = false;
   bool packed_tail_ = false;
-  bool hot_glue_ = false;
-  bool hot_xor_ = false;
-  bool cold_glue_ = false;
   std::size_t packed_x_ = 0;
   kernels::DrbaFusedLayout layout_;
   // Start of the intermediate buffers in the area: above the activations of the other networks of the same
