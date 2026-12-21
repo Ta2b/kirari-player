@@ -35,11 +35,10 @@ struct SpanFp8ConvView {
 enum class SpanNativeSums : std::uint8_t { F16, F32 };
 // Shared weights of the native FP16 (SpanFp8Weights::shared_weights): Auto only takes them at 48 channels.
 enum class SpanSharedWeights : std::uint8_t { Auto, On, Off };
-// Winograd of the native FP16: On forces F(2×2, 3×3) and Vertical the transform by pairs of rows. Auto leaves
-// the choice to SpanFp8Engine at load time.
+// Winograd of the native FP16: Vertical and its variants, the transform by pairs of rows. Auto leaves the
+// choice to SpanFp8Engine at load time.
 enum class SpanWinograd : std::uint8_t {
   Auto,
-  On,
   Off,
   Vertical,
   VerticalUnrolled,

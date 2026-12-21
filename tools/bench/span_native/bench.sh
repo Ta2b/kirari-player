@@ -4,7 +4,7 @@
 # band sweep: the player's default (128 lines, or 64 if the L2 cannot hold them) in ABAB, then without bands and
 # at other heights ($BANDS). Forced shared weights, with and without (--shared-weights and --no-shared-weights;
 # the default takes them at 48 channels), go in the same rounds as the default, in reverse order every other
-# round; forced Winograd (--winograd: the 3×3 of the 64-channel blocks) too. The table of times ends up in $OUT/resume.md.
+# round; the vertical Winograd the player keeps (--winograd-unrolled) too. The table of times ends up in $OUT/resume.md.
 #
 # The PC only does the times: correctness is judged on the processor, in the cloud. With EXPORT=FOLDER, the
 # bench writes for each model, in FOLDER/<model>/, the model, the input and one output of each mode (f16 at
@@ -83,9 +83,9 @@ for model in "${MODELS[@]}"; do
     if ((r % 2)); then
       t+=("$(trt_ms "$engine")"); n+=("$(native_ms "$model")")
       s+=("$(native_ms "$model" --shared-weights)"); o+=("$(native_ms "$model" --no-shared-weights)")
-      g+=("$(native_ms "$model" --winograd)")
+      g+=("$(native_ms "$model" --winograd-unrolled)")
     else
-      g+=("$(native_ms "$model" --winograd)")
+      g+=("$(native_ms "$model" --winograd-unrolled)")
       o+=("$(native_ms "$model" --no-shared-weights)"); s+=("$(native_ms "$model" --shared-weights)")
       n+=("$(native_ms "$model")"); t+=("$(trt_ms "$engine")")
     fi
@@ -107,7 +107,7 @@ if [ -n "${EXPORT:-}" ]; then
     "$RUN" "$model" "$H" "$W" "$IN" "$OUT/$name.f16.f32" --fp16 >/dev/null
     "$RUN" "$model" "$H" "$W" "$IN" "$OUT/$name.b0.f32" --fp16 --band 0 >/dev/null
     "$RUN" "$model" "$H" "$W" "$IN" "$OUT/$name.pp.f32" --fp16 --shared-weights >/dev/null
-    "$RUN" "$model" "$H" "$W" "$IN" "$OUT/$name.wg.f32" --fp16 --winograd >/dev/null
+    "$RUN" "$model" "$H" "$W" "$IN" "$OUT/$name.wg.f32" --fp16 --winograd-unrolled >/dev/null
     "$RUN" "$model" "$H" "$W" "$IN" "$OUT/$name.f32.f32" --fp16 --acc32 >/dev/null
     cp "$model" "$dest/model.onnx"
     python3 -I - "$dest" "$IN" "$H" "$W" "$OUT/$name" <<'PY'

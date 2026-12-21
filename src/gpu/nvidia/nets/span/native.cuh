@@ -291,7 +291,7 @@ __device__ __forceinline__ void store_nhwc(const __half* o, const Params& p, int
   for (int i = static_cast<int>(threadIdx.x); i < Rows * kTW * kChunks; i += kThreads) {
     const int q = i / kChunks, c = i - q * kChunks;
     const int y = ty0 + q / kTW, x = tx0 + q % kTW;
-    if (y < p.y0 || y >= ye || x >= p.fw) continue;  // y0: wino_kernel starts at the even row before
+    if (y < p.y0 || y >= ye || x >= p.fw) continue;  // rows above the band are not this launch's
     const int row = Rolling ? y & p.output_row_mask : y;
     const long pixel = static_cast<long>(row) * p.fw + x;
     const uint4 v = *reinterpret_cast<const uint4*>(o + q * kLdo + c * 8);
@@ -527,7 +527,7 @@ __device__ __forceinline__ void gate_tile(const Frag<A> (&acc)[kMF][Cout / 8], _
 }
 
 // The end of a convolution, once the sums are in acc and shared memory is free: epilogue (gate or bias and
-// Relu) to s, then the write. Shared by conv_kernel and wino_kernel (nets/span/wino.cuh).
+// Relu) to s, then the write.
 template <int Cout, Mode M, bool Relu, Acc A, bool CacheV = false, bool Rolling = false,
           bool PackedNoStatus = false>
 __device__ __forceinline__ void finish(const Frag<A> (&acc)[kMF][Cout / 8], __half* s, const Params& p,

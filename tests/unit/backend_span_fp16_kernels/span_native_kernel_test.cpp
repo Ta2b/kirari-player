@@ -323,24 +323,20 @@ TEST_CASE("Parity: the native FP16 SPAN follows the FP16 reference", "[cuda][spa
   REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
   const std::vector<double> want = read(out_ref);
   for (const SpanNativeSums sums : {SpanNativeSums::F16, SpanNativeSums::F32}) {
-    for (const SpanWinograd winograd : {SpanWinograd::Off, SpanWinograd::On}) {
-      if (sums == SpanNativeSums::F32 && winograd == SpanWinograd::On) continue;  // Winograd: f16 sums
-      SpanFp8Weights weights = view(package);
-      weights.sums = sums;
-      weights.winograd = winograd;
-      const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(weights, kHeight, kWidth, status, error);
-      INFO(error);
-      REQUIRE(net != nullptr);
-      DeviceBytes workspace(static_cast<std::size_t>(net->workspace_bytes()));
-      net->bind(workspace.data);
-      DeviceBytes out(in_count * 4 * sizeof(__half));
-      REQUIRE(net->launch(nullptr, in.data, out.data, error));
-      REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
-      const std::string node = std::string("span.native.") + (sums == SpanNativeSums::F32 ? "f32" : "f16") +
-                               (winograd == SpanWinograd::On ? ".winograd" : "");
-      test::check_node(node, read(out), want,
-                       sums == SpanNativeSums::F32 ? 1e-6 : 4e-5);  // measured 6.9e-8 and 3.6e-6
-    }
+    SpanFp8Weights weights = view(package);
+    weights.sums = sums;
+    weights.winograd = SpanWinograd::Off;
+    const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(weights, kHeight, kWidth, status, error);
+    INFO(error);
+    REQUIRE(net != nullptr);
+    DeviceBytes workspace(static_cast<std::size_t>(net->workspace_bytes()));
+    net->bind(workspace.data);
+    DeviceBytes out(in_count * 4 * sizeof(__half));
+    REQUIRE(net->launch(nullptr, in.data, out.data, error));
+    REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+    const std::string node = std::string("span.native.") + (sums == SpanNativeSums::F32 ? "f32" : "f16");
+    test::check_node(node, read(out), want,
+                     sums == SpanNativeSums::F32 ? 1e-6 : 4e-5);  // measured 6.9e-8 and 3.6e-6
   }
 }
 
