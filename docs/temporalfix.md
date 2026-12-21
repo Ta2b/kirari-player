@@ -38,7 +38,8 @@ and X2 keep only their flow when their glue is fused, and the head's input takes
 ### Sums: f16, not measured
 
 Every convolution (encoder, blocks, head) sums in f16, up to 9 × 96 = 864 terms per output in the blocks. Neither the
-loss against float sums nor the gain is measured yet. The bench trial `KIRARI_AB_TFIX_SUMS=mixed` or `=f32` (decision
+loss against float sums nor the gain is measured yet; the screen says so when the native window or encoder loads
+(`Artifact::reduced`), with "Quality · FP32" too, since the f32 form below has never run on a card. The bench trial `KIRARI_AB_TFIX_SUMS=mixed` or `=f32` (decision
 by 2027-01-31, `trial_options.h`) switches all TemporalFix convolutions, to measure both on an RTX card:
 
 1. quality: `KIRARI_AB_TFIX_SUMS=<f16|mixed|f32> kirari_backend_cuda_tests "[.cross_parity]"` (TemporalFix

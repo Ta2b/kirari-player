@@ -250,12 +250,13 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                 .unavailable = panel::unless(upscale_on(d, choices), i18n::tr("upscaling is off"))});
   if (d.upscale && anime4k_size(d.model))
     note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
-  // SPAN reuse on held drawings (chain/run/upscale_reuse.h), always on: a trade-off said with what is known.
+  // SPAN reuse on held drawings (chain/run/upscale_reuse.h), always on: a trade-off said with what is known
+  // (docs/engines.md).
   if (d.upscale && !anime4k_size(d.model))
     note(
         i18n::tr("On a held drawing, the upscaled frame is reused (up to 24 in a row) while no block of the "
-                 "picture changes by more than 0.7 of a level: neither the gap nor the time saved is "
-                 "measured yet."));
+                 "picture changes by more than 0.7 of a level: each reuse skips a SPAN pass (8.3 ms at "
+                 "1080p on an RTX 4070 Ti), the gap on the picture is not measured yet."));
   panel::next_box();
   section(i18n::tr("Finishing"));
   panel::slider(

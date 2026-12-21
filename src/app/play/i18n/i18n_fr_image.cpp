@@ -119,10 +119,6 @@ constexpr std::array kImageTabs{
     Entry{"Export skips no frames: each created frame costs a pass.",
           "L'export ne saute aucune image : chaque image créée coûte une passe."},
     Entry{"Fused DistilDRBA", "DistilDRBA fusionné"},
-    Entry{"DistilDRBA: motion estimated at half scale for speed (up to 4.4 dB less on a simple motion, GPU "
-          "gain not measured)",
-          "DistilDRBA : mouvement estimé à demi-échelle pour gagner en vitesse (jusqu'à 4,4 dB de moins sur "
-          "un mouvement simple, gain sur la carte non mesuré)"},
     Entry{"Fused RIFE", "RIFE fusionné"},
     Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
     Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu sur les longs panoramiques"},

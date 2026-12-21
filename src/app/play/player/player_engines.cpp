@@ -377,40 +377,15 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_rife
 
 namespace {
 
-// The fallback between full flow and half flow is said, in both directions. Half flow in place of full
-// estimates the motion at half the height; full in place of half flow costs more.
-void note_drba_fallback(const std::optional<DrbaModel>& found, int work_height) {
-  if (!found || !found->fallback) return;
-  const bool half = found->align == kDistilDrbaHalfAlign;
-  log_channel("app")->warn("DistilDRBA at {} lines: {} missing, {} instead ({})", work_height,
-                           half ? kDistilDrbaFile : kDistilDrbaHalfFile,
-                           half ? kDistilDrbaHalfFile : kDistilDrbaFile,
-                           half ? "motion estimated less finely" : "slower");
-}
-
-// The flow at half scale is a precision given up for speed (drba_model.h): said on screen and in the log,
-// with its measured loss and the gain measured only on the processor.
-void note_drba_half_flow(Player& p, const std::optional<DrbaModel>& found) {
-  if (!found || found->align != kDistilDrbaHalfAlign) return;
-  log_channel("app")->info(
-      "DistilDRBA: flow estimated at half scale (3.8 to 4.4 dB less on a simple motion; "
-      "34 to 41 % less time on the processor, GPU gain not measured)");
-  const i18n::Translated half = i18n::ui_tr(
-      "DistilDRBA: motion estimated at half scale for speed (up to 4.4 dB less on a simple motion, GPU gain "
-      "not measured)");
-  p.notice = p.notice.empty() ? half : p.notice + i18n::Translated::data(" · ") + half;
-}
-
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_cuda(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend, const std::optional<DrbaModel>& found,
-    int work_width, int work_height, int& align, DrbaFusedUse* fused) {
+    int work_width, int work_height, DrbaFusedUse* fused) {
   // All sizes and all levels: the dedicated kernels at 1920×1088, the shared engine elsewhere, their sums
   // fixed (the precision level changes nothing there).
   if (!found)
     return std::unexpected(
         Refusal{RefusalCode::FormatUnsupported, "direct CUDA DistilDRBA: weights not found"});
-  align = found->align;
-  const auto g = kernels::rife_geometry(work_width, work_height, align);
+  const auto g = kernels::rife_geometry(work_width, work_height);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
   auto manifest =
       onnx::derive_drba_fused(found->path, paths::derived_models(p.paths), g.padded_height, g.padded_width);
@@ -432,24 +407,19 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
-    std::span<const std::filesystem::path> dirs, int work_width, int work_height, int& align,
-    DrbaFusedUse* fused, bool* motion, bool image_elsewhere) {
-  std::optional<DrbaModel> found = find_distil_drba(dirs, drba_half_flow(work_height));
-  note_drba_fallback(found, work_height);
-  note_drba_half_flow(p, found);
+    std::span<const std::filesystem::path> dirs, int work_width, int work_height, DrbaFusedUse* fused,
+    bool* motion, bool image_elsewhere) {
+  std::optional<DrbaModel> found = find_distil_drba(dirs);
   if (backend.capabilities().name == "cuda")
-    return prepare_distil_cuda(p, init, backend, found, work_width, work_height, align, fused);
+    return prepare_distil_cuda(p, init, backend, found, work_width, work_height, fused);
   if (!found) {
     std::string tried;
     for (const std::filesystem::path& dir : dirs)
       tried += std::format("{}{}", tried.empty() ? "" : ", ", core::to_utf8(dir));
-    return std::unexpected(
-        Refusal{RefusalCode::FieldMissing,
-                i18n::tr_format("DistilDRBA: {} not found ({})",
-                                std::format("{}, {}", kDistilDrbaFile, kDistilDrbaHalfFile), tried)});
+    return std::unexpected(Refusal{RefusalCode::FieldMissing,
+                                   i18n::tr_format("DistilDRBA: {} not found ({})", kDistilDrbaFile, tried)});
   }
-  align = found->align;
-  const kernels::RifeGeometry g = kernels::rife_geometry(work_width, work_height, found->align);
+  const kernels::RifeGeometry g = kernels::rife_geometry(work_width, work_height);
   const gpu::Shape shape{.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}};
   // The duration announced at the first build of the whole graph, as long as no past build gives it: 147 s
   // measured at 1920x1088 on an RTX 4070 Ti (motion variant), brought down to 1280x720.

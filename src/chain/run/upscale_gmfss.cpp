@@ -206,7 +206,6 @@ std::expected<void, Refusal> enqueue_pair(const UpscaleSetup& setup, GmfssBuffer
 // --- Allocation and "pair" graph ---
 
 std::expected<void, Refusal> UpscaleStage::allocate_gmfss() {
-  if (auto ok = allocate_half(); !ok) return ok;  // called at the end of allocate, after the scale per pair
   gmfss_.early_t.fill(-1.0F);
   const GmfssSetup& setup = setup_.gmfss;
   if (setup.use == GmfssUse::Off) return {};

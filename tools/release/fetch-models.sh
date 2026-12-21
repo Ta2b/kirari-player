@@ -8,7 +8,7 @@
 #                  MIT licence
 #   <dest>/rife/   RIFE 4.25 and 4.22 lite in fp16 (vs-mlrt's conversions), from the release
 #                  models-rife-fp16-1 of animejanai-inference; RIFE is under the MIT licence
-#                  DistilDRBA v2 lite in fp16, full flow and half flow (_s05), exported by the workflow
+#                  DistilDRBA v2 lite in fp16 (full flow), exported by the workflow
 #                  export-interpolation-models.yml (tools/drba/export_distil_drba.py, from
 #                  routineLife1/DistilDRBA db51bde, weights/v2_lite.pkl), from the release
 #                  models-interp-1 of the releases repository; DistilDRBA is under the MIT licence
@@ -59,7 +59,6 @@ RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$(di
 INTERP_URL="${KIRARI_INTERP_MODELS_URL:-https://github.com/$RELEASE_REPO/releases/download/models-interp-1}"
 INTERP=(
   "40bda3486348dd1ad33f728eeb669f5178e73051bd64ea10c767e0ab8cd17a50 distil_drba_v2_lite.onnx"
-  "2a254537b573ff5777d7fe62336818c850313db8ab8b8e896ba496e06e5ea648 distil_drba_v2_lite_s05.onnx"
   "8a156ed4745a0bab614bb98eb7e9a55d0ab8b3cd745be9d996ec0f06f0bd7272 gmfss_fortuna_union_pair.onnx"
   "8b50ad681f7c32ece405bd6a950f2e509931b0acc62f0064ef8efaa0b988e4b3 gmfss_fortuna_union_fusion.onnx"
 )

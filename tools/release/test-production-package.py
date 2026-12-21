@@ -21,7 +21,7 @@ PUBLIC = {
     "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16-int8-7b804d87320f37b7.onnx", "onnx/2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16-int8-7b804d87320f37b7.toml",
     "onnx/2x_ArtCNN_C4F32_rgb_fp16.onnx", "onnx/2x_ArtCNN_C4F16_rgb_fp16.onnx",
     "rife/rife_v4.25.onnx", "rife/rife_v4.22_lite.onnx",
-    "rife/distil_drba_v2_lite.onnx", "rife/distil_drba_v2_lite_s05.onnx",
+    "rife/distil_drba_v2_lite.onnx",
     "rife/gmfss_fortuna_union_pair.onnx", "rife/gmfss_fortuna_union_fusion.onnx", "temporalfix/temporalfix_s1_v1.1_op18_fp16.onnx",
     "temporalfix/temporalfix_s2_v1_op18_fp16.onnx", "temporalfix/temporalfix_s3_v1_op18_fp16.onnx",
     "onnx/ArtCNN-LICENSE.txt", "rife/GMFSS-Fortuna-MIT.txt", "rife/GMFlow-Apache-2.0.txt",

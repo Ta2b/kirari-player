@@ -459,7 +459,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.smooth_drawings = wanted.smooth_drawings;
     s.cubic_warp = wanted.cubic_warp;
     s.motion_720p = wanted.motion_720p;
-    s.pair_scale = wanted.pair_scale;
   }
   // The RIFE model does not serve another motion engine: changing it reloads nothing.
   if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::Rife)
@@ -548,7 +547,6 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   keep(&PlaySettings::smooth_drawings);
   keep(&PlaySettings::cubic_warp);
   keep(&PlaySettings::motion_720p);
-  keep(&PlaySettings::pair_scale);
   keep(&PlaySettings::span_precision);
   keep(&PlaySettings::experimental);
   return s;
@@ -572,7 +570,7 @@ void add_shape_reasons(std::vector<std::string>& reopen, const PlaySettings& run
 }
 
 // The options of the RIFE stage changed along with RIFE: "Smooth held drawings" (the stage reads five frames
-// ahead, or more), the Catmull-Rom warp and the per-pair scale (a second engine).
+// ahead, or more) and the Catmull-Rom warp.
 void add_rife_option_reasons(std::vector<std::string>& reopen, const PlaySettings& base,
                              const PlaySettings& wanted) {
   if (wanted.rife_factor < 2) return;
@@ -592,10 +590,6 @@ void add_rife_option_reasons(std::vector<std::string>& reopen, const PlaySetting
   if (base.cubic_warp != wanted.cubic_warp) {
     reopen.emplace_back(wanted.cubic_warp ? i18n::tr("the interpolation warp turns Catmull-Rom")
                                           : i18n::tr("the interpolation warp turns bilinear"));
-  }
-  if (base.pair_scale != wanted.pair_scale) {
-    reopen.emplace_back(wanted.pair_scale ? i18n::tr("fast motion is estimated at half size (second engine)")
-                                          : i18n::tr("fast motion is estimated at full size"));
   }
 }
 
@@ -673,7 +667,6 @@ static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, c
   base.smooth_drawings = opened->loaded->smooth_drawings;
   base.cubic_warp = opened->loaded->cubic_warp;
   base.motion_720p = opened->loaded->motion_720p;
-  base.pair_scale = opened->loaded->pair_scale;
   return base;
 }
 

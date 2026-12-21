@@ -167,7 +167,7 @@ std::expected<gpu::PairScores, Refusal> UpscaleStage::drba_scores(const DecodedF
 }
 
 kernels::RifeGeometry UpscaleStage::drba_geometry() const {
-  return kernels::rife_geometry(setup_.rife_width, setup_.rife_height, setup_.drba_align);
+  return kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
 }
 
 std::expected<void, Refusal> UpscaleStage::drba_next(const DecodedFrame& frame, const gpu::IngestSpec& spec,

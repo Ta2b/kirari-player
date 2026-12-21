@@ -8,7 +8,7 @@ Contents
   lib/                         FFmpeg, libplacebo, SDL3, libass and their dependencies
   models/onnx/                 SPAN AnimeJaNai HD V3.1 (Sharp1 and normal, Performance and Balanced), ArtCNN C4F32
                                and C4F16
-  models/rife/                 RIFE 4.25, 4.22 lite, DistilDRBA v2 lite and its half-flow variant (fp16)
+  models/rife/                 RIFE 4.25, 4.22 lite, DistilDRBA v2 lite (fp16)
                                GMFSS Fortuna Union (fp16)
   models/temporalfix/          TemporalFix s1, s2 and s3 (fp16), the temporal stabilization
   models/LICENCES.txt          model licenses (AnimeJaNai: CC BY-NC-SA 4.0; RIFE, DistilDRBA, ArtCNN: MIT;

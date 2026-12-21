@@ -141,6 +141,11 @@ The export keeps the grade (`export_grade`, `src/app/play/export/export_job.h`):
 BT.2020, 1,000-nit peak); H.264 in graded SDR BT.709. No true OLED black, no flash limiter
 ([`flash-limiter.md`](flash-limiter.md)) and no per-shot curve in export.
 
+The export grades each output frame, interpolated ones included, where playback with the "grade before the warp"
+grades each source and warps graded frames; the Export panel says the highlights of interpolated frames can differ,
+not measured. Kept (audit 5, G04): it is not precision given up for speed (grading every output frame costs more),
+and it is the order playback itself takes in every chain listed above without the grade before the warp.
+
 ## Pre-analysis
 
 `media/shot_probe.h` splits the video into shots ahead of playback (`media/shot_cutter.cpp`: a jump beyond 0.28 or

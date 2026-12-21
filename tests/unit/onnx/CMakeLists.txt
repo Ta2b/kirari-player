@@ -18,8 +18,8 @@ add_dependencies(kirari_onnx_tests kirari_onnx_helper)
 # in place for the split test; absent, this test SKIPs.
 set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Folder of the player's RIFE ONNX (split test)")
 target_compile_definitions(kirari_onnx_tests PRIVATE KIRARI_RIFE_MODEL_DIR="${KIRARI_RIFE_MODEL_DIR}")
-# KIRARI_DRBA_MODEL_DIR: the folder of the player's models (distil_drba_v2_lite.onnx,
-# distil_drba_v2_lite_s05.onnx), read in place for the split test; absent, this test SKIPs.
+# KIRARI_DRBA_MODEL_DIR: the folder of the player's models (distil_drba_v2_lite.onnx), read in place for the
+# split test; absent, this test SKIPs.
 set(KIRARI_DRBA_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Folder of the player's DistilDRBA ONNX (split test)")
 target_compile_definitions(kirari_onnx_tests PRIVATE KIRARI_DRBA_MODEL_DIR="${KIRARI_DRBA_MODEL_DIR}")
 # KIRARI_TFIX_MODEL_DIR is shared with the backend's hardware test, see tests/CMakeLists.txt.

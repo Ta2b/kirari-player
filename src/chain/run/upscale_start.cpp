@@ -136,8 +136,6 @@ void UpscaleStage::log_interpolation() const {
   if (strong_derived_ != 0)
     log_channel("gpu")->info("strong pairs: {} instants deduced from the middle (fewer RIFE passes)",
                              strong_derived_);
-  if (halves())
-    log_channel("gpu")->info("per-pair scale: {} half-size passes out of {}", half_.runs, rife_runs_);
   if (setup_.gmfss.use != GmfssUse::Off) {
     log_channel("gpu")->info(
         "GMFSS union: {} pairs, {} fusions, {} pairs ahead of which {} reused and {} without fusion",
@@ -330,7 +328,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
       if (auto ok = alloc(mask_, planes(1, g.padded_width, g.padded_height)); !ok) return ok;
     }
   }
-  return allocate_gmfss();  // after allocate_half
+  return allocate_gmfss();
 }
 
 }  // namespace kirari::app::play

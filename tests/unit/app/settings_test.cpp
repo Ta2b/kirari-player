@@ -688,6 +688,16 @@ TEST_CASE("play.toml: the old slow-pan box reads back without changing anything"
   CHECK(kirari::app::play::format_settings(*old).find("steady_slow_pans") == std::string::npos);
 }
 
+TEST_CASE("play.toml: the retired per-pair scale reads back and is no longer written", "[app][settings]") {
+  const auto old = kirari::app::play::parse_settings(
+      "[interpolation]\nmotion_at_720p = true\nlighter_fast_pairs = true\n");
+  REQUIRE(old.has_value());
+  CHECK(old->motion_720p);  // the 720p notch it came with stays
+  const std::string written = kirari::app::play::format_settings(*old);
+  CHECK(written.find("lighter_fast_pairs") == std::string::npos);
+  CHECK(written.find("motion_at_720p = true") != std::string::npos);
+}
+
 TEST_CASE("play.toml: the table look and the grade before the warp, without a key, an old file read back",
           "[app][settings]") {
   // Always taken now: the earlier keys (look_table, look_one_table, grade_before_warp), even off, read

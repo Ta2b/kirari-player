@@ -56,14 +56,12 @@ std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_
       chain_work_size(s, chain_dimension(source_width), chain_dimension(source_height)).height * kSpanFactor;
   const bool after = s.upscale && warp_after_span(s.span_order, output_height,
                                                   order_factor(s, rates.display_hz, rates.source_fps));
-  // The per-pair scale loads a second RIFE and reduces a and b: its refusal does not hold without it
-  // (unticking it brings interpolation back without waiting for the player to close). The motion at 720p,
-  // the cubic warp and the smoothed drawings change what is built and its memory: lightening the chain with
-  // them tries it again.
-  return std::format("motion|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", common, name(s.motion_engine),
-                     s.rife_model, s.rife_fused, s.drba_fused, s.pair_scale ? "half" : "full",
-                     s.motion_720p ? "720p" : "work", s.cubic_warp ? "cubic" : "linear", s.smooth_drawings,
-                     s.upscale, name(s.span_order), after ? "warp-after" : "warp-before");
+  // The motion at 720p, the cubic warp and the smoothed drawings change what is built and its memory:
+  // lightening the chain with them tries it again.
+  return std::format("motion|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", common, name(s.motion_engine), s.rife_model,
+                     s.rife_fused, s.drba_fused, s.motion_720p ? "720p" : "work",
+                     s.cubic_warp ? "cubic" : "linear", s.smooth_drawings, s.upscale, name(s.span_order),
+                     after ? "warp-after" : "warp-before");
 }
 
 // --- Session memory ---

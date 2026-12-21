@@ -1,5 +1,5 @@
 // RIFE in the chain. Under CUDA, the fused one from our kernels, in motion (flow and mask) except with
-// --rife-image, with its half-size pass; a refusal stops the stage. Under Vulkan, the fused one in motion
+// --rife-image; a refusal stops the stage. Under Vulkan, the fused one in motion
 // (the warp then reads the graded sources once each, source_grade.h) except with --rife-image; otherwise
 // image RIFE, the fused one, then the whole network.
 #include <cstdint>
@@ -136,7 +136,7 @@ std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
                                .geometry = g,
                                .motion = motion,
                                .output = output});
-  return load_half_rife(p, init, c, settings, inner, library, models_dir);
+  return true;
 }
 
 std::expected<bool, StageFailure> RifeLoad::selected(bool use_rife) {

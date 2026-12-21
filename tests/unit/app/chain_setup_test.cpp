@@ -66,6 +66,17 @@ TEST_CASE("GMFSS alone takes the working size without a RIFE engine", "[app][cha
   CHECK(chain.motion_label(settings).find("×10") != std::string::npos);
 }
 
+TEST_CASE("GMFSS with its motion at 720p says so in its label, like RIFE", "[app][chain][gmfss]") {
+  ChainEngines chain;
+  chain.gmfss_use = GmfssUse::Only;
+  chain.work = {.width = 1920, .height = 1080};
+  CHECK(chain.motion_label(PlaySettings{}).find("720p") == std::string::npos);
+  chain.gmfss_motion_720p = true;
+  const std::string label = chain.motion_label(PlaySettings{});
+  CHECK(label.starts_with("GMFSS union"));
+  CHECK(label.find("motion estimated at 720p (speed gain not measured)") != std::string::npos);
+}
+
 TEST_CASE("direct CUDA RIFE has its label", "[app][chain][rife]") {
   ChainEngines chain;
   chain.rife_model = "rife425.onnx";
