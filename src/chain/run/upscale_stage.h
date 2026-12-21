@@ -279,9 +279,9 @@ class UpscaleStage final : public RingStage {
   // waits for that measurement, long finished, and not for the whole GPU queue: the host queues the next pair
   // while the GPU finishes this one. Not with DistilDRBA, which already reads the next frame (drba_next).
   struct Ahead {
-    std::unique_ptr<gpu::TensorBuffer> rgb;    // at the working size
+    std::unique_ptr<gpu::TensorBuffer> rgb;      // at the working size
     std::unique_ptr<gpu::TensorBuffer> at_rife;  // at RIFE's size, if small_ (not "small": a Windows macro)
-    std::optional<SourceId> id;                // the ingested frame, if it is
+    std::optional<SourceId> id;                  // the ingested frame, if it is
     std::uint32_t epoch = 0;
     gpu::Reduction reduce;
     std::uint64_t ticket = 0;  // measurements (left, id) launched; 0: none
