@@ -42,7 +42,7 @@ std::string screen_stamp_line(const ScreenStamp& s) {
 
 #ifdef KIRARI_WITH_WAYLAND_PRESENTATION
 
-// --- Connexion Wayland ---
+// --- Wayland connection ---
 
 struct WaylandPresentation::State {
   struct Pending {

@@ -520,7 +520,7 @@ bool PlaceboScreen::Impl::start_frame(pl_swapchain_frame* frame) {
     if (pending_fbo != nullptr && pending_fbo->params.blit_dst)
       pl_tex_clear(vk->gpu, pending_fbo, std::array<float, 4>{0.0F, 0.0F, 0.0F, 1.0F}.data());
     if (auto sent = submit(nullptr); !sent) channel->warn("presentation: {}", sent.error().detail);
-    pl_swapchain_swap_buffers(swapchain);
+    swap_buffers();
   }
   {
     const PresentWatch::Scope watched(present_watch.get(), "acquiring a swapchain image");
@@ -613,10 +613,11 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   }
   s.hdr_output = target.color.transfer == PL_COLOR_TRC_PQ;
   s.target_color = target.color;
-  s.ready_grade(request.frame);
-
   const RingFrame* frame = request.frame;
+  // The marks of the frame about to be shown first: the grade before the warp is published from its grain.
   s.take_frame_marks(frame);
+  s.ready_grade(frame);
+
   pl_frame image{};
   if (frame != nullptr) {
     auto tex = s.ring.acquire(gpu, *frame);

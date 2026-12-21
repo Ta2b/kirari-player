@@ -112,6 +112,22 @@ TEST_CASE("AMD matrix units: dedicated RDNA3 and RDNA4, and Strix Halo", "[app][
   CHECK_FALSE(amd_matrix_cores("AMD Radeon 860M Graphics (RADV GFX1152)"));
 }
 
+// One rule with the Vulkan backend: the 16 × 16 × 16 float16 tile with float sums (device/profile.cpp), on a
+// card and driver the backend does not set aside.
+TEST_CASE("matrix units: only where the Vulkan backend uses its tiles", "[app][first_run]") {
+  // Arc B580 under ANV: the 8 × 16 × 16 tile only (coopmat_m8, a trial). No matrix units for the plan.
+  CHECK_FALSE(matrix_units_of(GpuVendor::Intel, "Intel(R) Graphics (BMG G21)", false, false).xmx);
+  CHECK(matrix_units_of(GpuVendor::Intel, "Intel(R) Graphics (BMG G21)", true, false).xmx);
+  // An RTX under NVK: the backend excludes NVIDIA outside its own driver.
+  CHECK_FALSE(
+      matrix_units_of(GpuVendor::Nvidia, "NVIDIA GeForce RTX 4070 Ti (NVK AD104)", true, true).tensor_cores);
+  CHECK(matrix_units_of(GpuVendor::Nvidia, "NVIDIA GeForce RTX 4070 Ti", true, false).tensor_cores);
+  CHECK(matrix_units_of(GpuVendor::Amd, "AMD Radeon RX 7900 XTX (RADV NAVI31)", true, false).wmma);
+  CHECK_FALSE(matrix_units_of(GpuVendor::Amd, "AMD Radeon RX 6800 XT", true, false).wmma);
+  const GpuFacts arc{.vendor = GpuVendor::Intel, .vram_bytes = 12ULL << 30U, .xmx = false};
+  CHECK_FALSE(matrix_units(arc));
+}
+
 TEST_CASE("Intel XMX units: Arc A and B, Lunar Lake; not the Xe-LP or Xe-LPG iGPUs", "[app][first_run]") {
   CHECK(intel_matrix_cores("Intel(R) Arc(tm) A770 Graphics (DG2)"));
   CHECK(intel_matrix_cores("Intel(R) Arc(TM) A770 Graphics"));

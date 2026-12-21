@@ -22,11 +22,26 @@ struct GpuFacts {
   GpuVendor vendor = GpuVendor::Other;
   std::uint64_t vram_bytes = 0;
   std::uint64_t host_visible_vram_bytes = 0;  // host-visible VRAM heap: all the VRAM with Resizable BAR
-  bool tensor_cores = false;                  // NVIDIA with Vulkan cooperative matrices: an RTX
-  bool wmma = false;                          // AMD RDNA3 or RDNA4 with Vulkan cooperative matrices
-  bool mesa_nvk = false;                      // NVIDIA card under NVK, without NVIDIA's driver
-  bool xmx = false;  // Intel with XMX units (Arc A and B, Lunar Lake) with Vulkan cooperative matrices
+  // Matrix units as the Vulkan backend uses them (matrix_units_of): a 16 × 16 × 16 float16 tile with float
+  // sums, on a card and driver it does not set aside.
+  bool tensor_cores = false;  // NVIDIA under its own driver: an RTX
+  bool wmma = false;          // AMD RDNA3 or RDNA4
+  bool mesa_nvk = false;      // NVIDIA card under NVK, without NVIDIA's driver
+  bool xmx = false;           // Intel with XMX units (Arc A and B, Lunar Lake)
 };
+
+struct MatrixUnits {
+  bool tensor_cores = false;
+  bool wmma = false;
+  bool xmx = false;
+};
+
+// The single rule for matrix units, the Vulkan backend's (gpu/vulkan/backend/device/profile.cpp,
+// matrix_hardware; family.cpp, the exclusion list): the driver offers the 16 × 16 × 16 float16 tile with
+// float sums (tile16), and the card has units the backend uses. The 8 × 16 × 16 tile of Xe2 is a trial
+// (--vk-coopmat-m8) and the 8 × 8 × 16 tile of the Arc A has no kernel: neither counts. NVIDIA under NVK is
+// excluded by the backend.
+MatrixUnits matrix_units_of(GpuVendor vendor, std::string_view gpu_name, bool tile16, bool mesa_nvk);
 
 // Does the AMD card have matrix units (WMMA: RDNA3, RDNA4)? By the driver name: the chip under RADV ("(RADV
 // GFX1201)"), the product elsewhere ("RX 9070 XT").
