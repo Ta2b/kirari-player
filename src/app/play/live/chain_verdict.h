@@ -16,7 +16,10 @@
 #pragma once
 
 #include <expected>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "app/play/engines/verdict_judge.h"
 #include "app/play/live/chain_setup.h"
@@ -28,6 +31,46 @@ namespace kirari::app::play {
 inline constexpr std::string_view kVerdictMovedKey = "kernel-verdict-moved";
 // The key of a DeviceLost that keep_cuda_crash kept as our kernels' crash: the relaunch says so.
 inline constexpr std::string_view kCudaCrashKey = "cuda-crash";
+
+// --- Without the player ---
+
+// What the verdict judges: SPAN (native and ingest empty), a native network loaded under CUDA, or the
+// ingestion of the source's frames.
+struct JudgedNetwork {
+  VerdictNetwork network;
+  std::optional<NativeNetwork> native;
+  std::optional<IngestProbe> ingest;
+};
+// The networks of c to judge, each under base (card, driver, module, trials, bench) with its own network,
+// model and size; and those the verdict cannot judge (NativeNetwork::unjudged), each with its reason.
+struct VerdictPlan {
+  std::vector<JudgedNetwork> networks;
+  std::vector<std::string> unjudged;  // "GMFSS pair 1920x1080 not judged (motion at 384x224, …)"
+};
+// The warp playback gives the motion networks (ChainEngines::upscale): Catmull-Rom with cubic_warp when
+// motion RIFE is loaded, the global motion with any motion network; no slot.
+WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings);
+// The ingestion as playback makes it for c: frames of the decoded source (width × height, color) into c's
+// work size, with the downscale filter and, SPAN loaded, the debanding of settings.
+IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, int width, int height,
+                          const ColorInfo& color);
+// A motion network judged through Catmull-Rom has its own key ("rife-motion-cubic"). ingest: the ingestion
+// judged too, its settings in its key.
+VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, const WarpPlay& play = {},
+                         const std::optional<IngestProbe>& ingest = std::nullopt);
+
+// The report's "Kernel verdict" fact: each judged network and its outcome (result, in plan's order), then
+// each network left unjudged.
+std::string verdict_fact(const VerdictPlan& plan, const ChainJudgement& result);
+
+// The opening's answer to a judgement: true when the chain must move to Vulkan (move_chain_to_vulkan).
+bool moves_to_vulkan(const ChainJudgement& judged);
+// The failure prepare_chain_once returns once the chain has moved (kVerdictMovedKey), and the test of
+// prepare_chain that starts the round again on Vulkan, without remembering any stage refusal.
+StageFailure moved_to_vulkan_failure();
+bool restarts_on_vulkan(const StageFailure& failure);
+
+// --- With the player ---
 
 // A refusal kept for c's SPAN on this card: read right after SPAN loads, before the other networks load for
 // nothing under CUDA. False outside CUDA.

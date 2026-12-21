@@ -6,10 +6,12 @@
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <memory>
 #include <optional>
 #include <span>
 #include <utility>
 
+#include "app/play/engines/frame_color.h"
 #include "app/play/engines/kernel_verdict.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/gmfss.h"
@@ -65,6 +67,101 @@ std::expected<kernels::RgbImage, Refusal> take_verdict_image(gpu::Backend& backe
                                element_size(tensor.type));
   if (auto read = ops->read_tensor(tensor, bytes); !read) return std::unexpected(std::move(read.error()));
   return image_from_bytes(bytes, width, height, tensor.type);
+}
+
+// --- Ingestion ---
+
+namespace {
+
+// A YUV frame in host memory, as software decoding returns it: luma, then the chroma interleaved (NV12,
+// P010), 8- or 16-bit samples, rows with a margin.
+class HostYuvFrame final : public FrameData {
+ public:
+  explicit HostYuvFrame(const kernels::YuvImage& image)
+      : sample_(static_cast<std::size_t>(kernels::info(image.format).bytes)) {
+    const auto width = static_cast<std::size_t>(image.y.width);
+    const auto height = static_cast<std::size_t>(image.y.height);
+    plane(width, height,
+          [&](std::size_t x, std::size_t y) { return image.y.at(static_cast<int>(x), static_cast<int>(y)); });
+    plane(2 * static_cast<std::size_t>(image.u.width), static_cast<std::size_t>(image.u.height),
+          [&](std::size_t x, std::size_t y) {
+            const kernels::PlaneU16& chroma = x % 2 == 0 ? image.u : image.v;
+            return chroma.at(static_cast<int>(x / 2), static_cast<int>(y));
+          });
+  }
+  FrameMemory memory() const override { return FrameMemory::Host; }
+  int plane_count() const override { return 2; }
+  std::span<const std::byte> host_plane(int plane) const override {
+    return bytes_[static_cast<std::size_t>(plane)];
+  }
+  std::size_t host_stride(int plane) const override { return strides_[static_cast<std::size_t>(plane)]; }
+  std::uintptr_t native_plane(int /*plane*/) const override { return 0; }
+  std::size_t native_pitch(int /*plane*/) const override { return 0; }
+  std::uintptr_t ready_event() const override { return 0; }
+  std::uint64_t ready_value() const override { return 0; }
+
+ private:
+  template <class Sample>
+  void plane(std::size_t samples, std::size_t rows, const Sample& sample) {
+    constexpr std::size_t kMargin = 32;
+    const std::size_t stride = samples * sample_ + kMargin;
+    std::vector<std::byte> bytes(stride * rows);
+    for (std::size_t y = 0; y < rows; ++y) {
+      for (std::size_t x = 0; x < samples; ++x) {
+        const std::uint16_t value = sample(x, y);
+        const std::size_t at = y * stride + x * sample_;
+        bytes[at] = static_cast<std::byte>(value & 0xFFU);
+        if (sample_ == 2) bytes[at + 1] = static_cast<std::byte>(value >> 8U);
+      }
+    }
+    bytes_.push_back(std::move(bytes));
+    strides_.push_back(stride);
+  }
+  std::size_t sample_ = 1;
+  std::vector<std::vector<std::byte>> bytes_;
+  std::vector<std::size_t> strides_;
+};
+
+}  // namespace
+
+std::expected<VerdictShots, Refusal> ingest_verdict_pass(gpu::Backend& backend, const IngestProbe& probe) {
+  gpu::KernelOps* ops = backend.kernels();
+  if (ops == nullptr)
+    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: no KernelOps"});
+  backend.use_lane(gpu::Lane::Upscale);
+  const kernels::RgbImage image = verdict_image(probe.width, probe.height);
+  VerdictShots shots;
+  constexpr std::array kFormats{std::pair{PixelFormat::Nv12, kernels::Format::Nv12},
+                                std::pair{PixelFormat::P010, kernels::Format::P010}};
+  std::uint32_t id = 1;
+  for (const auto& [format, kernel_format] : kFormats) {
+    auto yuv = kernels::ref::rgb_to_yuv(image, kernel_format, kernel_color(probe.color));
+    if (!yuv) return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "verdict: YUV of the ingestion"});
+    const DecodedFrame frame{.id = SourceId{id++},
+                             .width = probe.width,
+                             .height = probe.height,
+                             .format = format,
+                             .color = probe.color,
+                             .data = std::make_shared<HostYuvFrame>(*yuv)};
+    auto rgb = verdict_tensor(backend, 3, probe.out_width, probe.out_height);
+    if (!rgb) return std::unexpected(std::move(rgb.error()));
+    // Like UpscaleStage::ingest_plain: fused where the backend can, otherwise after.
+    gpu::IngestSpec spec = probe.spec;
+    spec.deband = probe.deband && ops->debands_on_ingest();
+    if (auto ingested = ops->ingest(frame, spec, (*rgb)->tensor()); !ingested)
+      return std::unexpected(std::move(ingested.error()));
+    if (probe.deband && !spec.deband) {
+      if (auto debanded = ops->deband((*rgb)->tensor()); !debanded)
+        return std::unexpected(std::move(debanded.error()));
+    }
+    auto out = take_verdict_image(backend, (*rgb)->tensor());
+    if (!out) return std::unexpected(std::move(out.error()));
+    shots.push_back({.what = kernel_format == kernels::Format::Nv12 ? "NV12" : "P010",
+                     .reference = shots.size(),
+                     .image = std::move(*out)});
+  }
+  backend.drain();
+  return shots;
 }
 
 // --- SPAN ---
@@ -331,27 +428,130 @@ std::expected<MotionOutputs, Refusal> motion_outputs(gpu::Backend& backend, cons
   return out;
 }
 
+// The motion of out as playback's warp reads it: the flow's window of width × height in the padded planes,
+// play's filter and global motion; at_instant: estimated at the output's instant (direct RIFE, DistilDRBA),
+// otherwise in the middle of the pair (the law from the middle).
+gpu::Motion played_motion(const MotionOutputs& out, const kernels::RifeGeometry& g, int width, int height,
+                          const WarpPlay& play, bool at_instant) {
+  return {.flow = out.flow->tensor(),
+          .mask = out.mask->tensor(),
+          .area = kernels::Window{.x = g.left, .y = g.top, .width = width, .height = height},
+          .warp = play.warp,
+          .pan_lock = play.pan_lock,
+          .at_instant = at_instant};
+}
+
+// The frame warp_blend makes of a and b (of the output's size, which can be larger than the flow's window:
+// the warp scales the motion).
+std::expected<kernels::RgbImage, Refusal> warp_shot(gpu::Backend& backend, const gpu::Motion& motion,
+                                                    const gpu::Tensor& a, const gpu::Tensor& b, float t) {
+  auto result =
+      verdict_tensor(backend, 3, static_cast<int>(a.shape.dims[3]), static_cast<int>(a.shape.dims[2]));
+  if (!result) return std::unexpected(std::move(result.error()));
+  if (auto blended = backend.kernels()->warp_blend(a, b, motion, t, (*result)->tensor()); !blended)
+    return std::unexpected(std::move(blended.error()));
+  return take_verdict_image(backend, (*result)->tensor());
+}
+
+// The same frame written into play's ring slot by warp_blend_ring, read back; nothing without a slot or
+// without ring targets. Compared with the shot reference, clamped.
+std::expected<std::optional<VerdictShot>, Refusal> ring_warp_shot(gpu::Backend& backend, const WarpPlay& play,
+                                                                  const gpu::Motion& motion,
+                                                                  const gpu::Tensor& a, const gpu::Tensor& b,
+                                                                  float t, std::size_t reference) {
+  if (play.slot == nullptr || !backend.capabilities().ring_targets) return std::nullopt;
+  auto readback =
+      verdict_tensor(backend, 3, static_cast<int>(a.shape.dims[3]), static_cast<int>(a.shape.dims[2]));
+  if (!readback) return std::unexpected(std::move(readback.error()));
+  SlotTimeline timeline{.slot = play.slot};
+  if (auto written = backend.kernels()->warp_blend_ring(a, b, motion, t, timeline.target()); !written)
+    return std::unexpected(std::move(written.error()));
+  auto image = read_slot(backend, timeline, (*readback)->tensor());
+  if (!image) return std::unexpected(std::move(image.error()));
+  return VerdictShot{.what = std::format("ring t {:.2f}", t),
+                     .reference = reference,
+                     .image = std::move(*image),
+                     .clamped = true};
+}
+
 // The frame of an interpolation pass as the stage takes it: the padded image cropped, or the motion applied
 // to a and b at instant t, estimated at the output's instant (at_instant, like direct RIFE and DistilDRBA).
 std::expected<kernels::RgbImage, Refusal> finish_motion(gpu::Backend& backend, const MotionOutputs& out,
                                                         const kernels::RifeGeometry& g, int width, int height,
-                                                        const gpu::Tensor& a, const gpu::Tensor& b, float t) {
-  gpu::KernelOps& ops = *backend.kernels();
-  auto result = verdict_tensor(backend, 3, width, height);
-  if (!result) return std::unexpected(std::move(result.error()));
+                                                        const WarpPlay& play, const gpu::Tensor& a,
+                                                        const gpu::Tensor& b, float t) {
   if (out.image) {
-    if (auto cropped = ops.rife_crop(out.image->tensor(), (*result)->tensor()); !cropped)
+    auto result = verdict_tensor(backend, 3, width, height);
+    if (!result) return std::unexpected(std::move(result.error()));
+    if (auto cropped = backend.kernels()->rife_crop(out.image->tensor(), (*result)->tensor()); !cropped)
       return std::unexpected(std::move(cropped.error()));
-  } else {
-    const gpu::Motion motion{
-        .flow = out.flow->tensor(),
-        .mask = out.mask->tensor(),
-        .area = kernels::Window{.x = g.left, .y = g.top, .width = width, .height = height},
-        .at_instant = true};
-    if (auto blended = ops.warp_blend(a, b, motion, t, (*result)->tensor()); !blended)
-      return std::unexpected(std::move(blended.error()));
+    return take_verdict_image(backend, (*result)->tensor());
   }
-  return take_verdict_image(backend, (*result)->tensor());
+  return warp_shot(backend, played_motion(out, g, width, height, play, true), a, b, t);
+}
+
+// The instant of the warps from the middle: away from ½, where the law from the middle and the global motion
+// differ most from a plain read of the flow.
+constexpr float kFromMiddle = 1.0F / 3.0F;
+
+// RIFE's middle of a pair: the estimate at ½ by the call that only changes the instant, as playback makes it
+// after the pair's other instants; its flow and mask copied apart, so that the next pair keeps it as the
+// previous middle of the poses.
+std::expected<void, Refusal> rife_middle(gpu::Backend& backend, gpu::Engine& engine, const gpu::Tensor& a,
+                                         const gpu::Tensor& b, const gpu::Tensor& input,
+                                         const MotionOutputs& out) {
+  gpu::KernelOps& ops = *backend.kernels();
+  auto filled = ops.rife_time(input, 0.5F);
+  if (filled)
+    engine.next_times_only();
+  else if (filled.error().code == RefusalCode::FormatUnsupported)
+    filled = ops.rife_input(a, b, 0.5F, input);
+  if (!filled) return std::unexpected(std::move(filled.error()));
+  const std::array inputs{input};
+  std::vector<gpu::Tensor> outputs = out.tensors;
+  return backend.enqueue(engine, inputs, outputs);
+}
+
+// The warps of playback beyond the instant's estimate, from the middle of the last pair (a, b): the law from
+// the middle, the poses from the previous pair's middle, the frames at twice the size, the ring.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+std::expected<void, Refusal> rife_played_warps(gpu::Backend& backend, const RifeProbe& probe,
+                                               const MotionOutputs& middle, const MotionOutputs& previous,
+                                               const gpu::Tensor& a, const gpu::Tensor& b,
+                                               const gpu::Tensor& a2, const gpu::Tensor& b2,
+                                               VerdictShots& shots) {
+  const kernels::RifeGeometry& g = probe.geometry;
+  const gpu::Motion from_middle = played_motion(middle, g, probe.width, probe.height, probe.play, false);
+  auto law = warp_shot(backend, from_middle, a, b, kFromMiddle);
+  if (!law) return std::unexpected(std::move(law.error()));
+  const std::size_t law_index = shots.size();
+  shots.push_back({.what = std::format("from the middle t {:.2f}", kFromMiddle),
+                   .reference = law_index,
+                   .image = std::move(*law)});
+  // Keeping poses: the motion of the middle, without the global motion (UpscaleStage::blend_poses).
+  gpu::Motion poses = from_middle;
+  poses.pan_lock = false;
+  const gpu::Motion before = played_motion(previous, g, probe.width, probe.height, probe.play, false);
+  auto result = verdict_tensor(backend, 3, probe.width, probe.height);
+  if (!result) return std::unexpected(std::move(result.error()));
+  if (auto posed =
+          backend.kernels()->warp_blend_poses(a, b, poses, &before, kFromMiddle, (*result)->tensor());
+      !posed)
+    return std::unexpected(std::move(posed.error()));
+  auto posed = take_verdict_image(backend, (*result)->tensor());
+  if (!posed) return std::unexpected(std::move(posed.error()));
+  shots.push_back({.what = std::format("poses t {:.2f}", kFromMiddle),
+                   .reference = shots.size(),
+                   .image = std::move(*posed)});
+  auto doubled = warp_shot(backend, from_middle, a2, b2, kFromMiddle);
+  if (!doubled) return std::unexpected(std::move(doubled.error()));
+  shots.push_back({.what = std::format("frames x2 t {:.2f}", kFromMiddle),
+                   .reference = shots.size(),
+                   .image = std::move(*doubled)});
+  auto ring = ring_warp_shot(backend, probe.play, from_middle, a, b, kFromMiddle, law_index);
+  if (!ring) return std::unexpected(std::move(ring.error()));
+  if (*ring) shots.push_back(std::move(**ring));
+  return {};
 }
 
 }  // namespace
@@ -370,6 +570,15 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
   if (!input) return std::unexpected(std::move(input.error()));
   auto out = motion_outputs(backend, g, probe.motion);
   if (!out) return std::unexpected(std::move(out.error()));
+  // The middles of the two pairs, for the warps from the middle and the poses.
+  std::array<MotionOutputs, 2> middles;
+  if (probe.motion) {
+    for (MotionOutputs& middle : middles) {
+      auto made = motion_outputs(backend, g, true);
+      if (!made) return std::unexpected(std::move(made.error()));
+      middle = std::move(*made);
+    }
+  }
   VerdictShots shots;
   // Pairs (0, 1) then (1, 2): the second takes over the first's B, its encoding reused by the engines that
   // keep it (next_pair_follows) and its input refilled by rife_pair where the backend has it.
@@ -399,12 +608,27 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
       std::vector<gpu::Tensor> outputs = out->tensors;
       if (auto ran = backend.enqueue(engine, inputs, outputs); !ran)
         return std::unexpected(std::move(ran.error()));
-      auto image = finish_motion(backend, *out, g, probe.width, probe.height, a, b, t);
+      auto image = finish_motion(backend, *out, g, probe.width, probe.height, probe.play, a, b, t);
       if (!image) return std::unexpected(std::move(image.error()));
       shots.push_back({.what = std::format("pair {} t {:.2f}", pair, t),
                        .reference = shots.size(),
                        .image = std::move(*image)});
     }
+    if (probe.motion) {
+      if (auto ok =
+              rife_middle(backend, engine, a, b, (*input)->tensor(), middles[static_cast<std::size_t>(pair)]);
+          !ok)
+        return std::unexpected(std::move(ok.error()));
+    }
+  }
+  if (probe.motion) {
+    auto doubled = scene_tensors(backend, 3, 2 * probe.width, 2 * probe.height);
+    if (!doubled) return std::unexpected(std::move(doubled.error()));
+    if (auto ok = rife_played_warps(backend, probe, middles[1], middles[0], (*frames)[1]->tensor(),
+                                    (*frames)[2]->tensor(), (*doubled)[1]->tensor(), (*doubled)[2]->tensor(),
+                                    shots);
+        !ok)
+      return std::unexpected(std::move(ok.error()));
   }
   backend.use_lane(gpu::Lane::Upscale);
   backend.drain();
@@ -413,6 +637,49 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
 
 // --- DistilDRBA ---
 
+namespace {
+
+// DistilDRBA's two inputs at u, from the images img0, img1, img2; times_only: the same images as the previous
+// call, only their time planes rewritten where the backend has it (then Engine::next_times_only).
+std::expected<void, Refusal> drba_inputs(gpu::KernelOps& ops, gpu::Engine& engine,
+                                         const std::array<gpu::Tensor, 3>& images, float u, bool times_only,
+                                         const gpu::Tensor& pair01, const gpu::Tensor& pair12) {
+  if (times_only) {
+    auto timed = ops.rife_time(pair01, u);
+    if (timed) timed = ops.rife_time(pair12, u);
+    if (timed) {
+      engine.next_times_only();
+      return {};
+    }
+    if (timed.error().code != RefusalCode::FormatUnsupported) return timed;
+  }
+  if (auto ok = ops.rife_input(images[0], images[1], u, pair01); !ok) return ok;
+  return ops.rife_input(images[1], images[2], u, pair12);
+}
+
+// The last motion (t from b) at twice the flow's size, then into the ring: the warp of playback after SPAN or
+// with the motion at 720p, and its intermediate frames. a and b: the pair's images; the ring's shot is
+// compared with the second instant's.
+std::expected<void, Refusal> drba_played_warps(gpu::Backend& backend, const DrbaProbe& probe,
+                                               const MotionOutputs& out, const gpu::Tensor& a,
+                                               const gpu::Tensor& b, VerdictShots& shots) {
+  const float t = kInstants[1];
+  const gpu::Motion motion = played_motion(out, probe.geometry, probe.width, probe.height, probe.play, true);
+  auto doubled = scene_tensors(backend, 3, 2 * probe.width, 2 * probe.height);
+  if (!doubled) return std::unexpected(std::move(doubled.error()));
+  auto image = warp_shot(backend, motion, (*doubled)[2]->tensor(), (*doubled)[1]->tensor(), 1.0F - t);
+  if (!image) return std::unexpected(std::move(image.error()));
+  shots.push_back(
+      {.what = std::format("frames x2 t {:.2f}", t), .reference = shots.size(), .image = std::move(*image)});
+  auto ring = ring_warp_shot(backend, probe.play, motion, b, a, 1.0F - t, 1);
+  if (!ring) return std::unexpected(std::move(ring.error()));
+  if (*ring) shots.push_back(std::move(**ring));
+  return {};
+}
+
+}  // namespace
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<VerdictShots, Refusal> drba_verdict_pass(gpu::Backend& backend, gpu::Engine& engine,
                                                        const DrbaProbe& probe) {
   if (backend.kernels() == nullptr)
@@ -430,27 +697,48 @@ std::expected<VerdictShots, Refusal> drba_verdict_pass(gpu::Backend& backend, gp
   if (!out) return std::unexpected(std::move(out.error()));
   VerdictShots shots;
   // Images 0 to 3, a = 1 and b = 2: before ½ centred on a (img0 the image before), from ½ on b (img2 the
-  // image after), the warp reading the centre image then the other (upscale_drba.cpp).
-  for (const float t : kInstants) {
+  // image after), the warp reading the centre image then the other (upscale_drba.cpp). Between the two
+  // instants, one before ½ that only changes the time planes (×5 and more in playback); its shot goes after
+  // the two others.
+  constexpr float kTimesOnly = 0.4F;
+  std::optional<VerdictShot> times_only;
+  for (const float t : {kInstants[0], kTimesOnly, kInstants[1]}) {
     const kernels::DrbaCall call = kernels::drba_call(t);
     const gpu::Tensor& a = (*frames)[1]->tensor();
     const gpu::Tensor& b = (*frames)[2]->tensor();
     const gpu::Tensor& img0 = call.on_b ? a : (*frames)[0]->tensor();
     const gpu::Tensor& img1 = call.on_b ? b : a;
     const gpu::Tensor& img2 = call.on_b ? (*frames)[3]->tensor() : b;
-    if (auto ok = ops.rife_input(img0, img1, call.u, (*pair01)->tensor()); !ok)
-      return std::unexpected(std::move(ok.error()));
-    if (auto ok = ops.rife_input(img1, img2, call.u, (*pair12)->tensor()); !ok)
-      return std::unexpected(std::move(ok.error()));
+    if (auto filled = drba_inputs(ops, engine, {img0, img1, img2}, call.u, t == kTimesOnly,
+                                  (*pair01)->tensor(), (*pair12)->tensor());
+        !filled)
+      return std::unexpected(std::move(filled.error()));
     const std::array inputs{(*pair01)->tensor(), (*pair12)->tensor()};
     std::vector<gpu::Tensor> outputs = out->tensors;
     if (auto ran = backend.enqueue(engine, inputs, outputs); !ran)
       return std::unexpected(std::move(ran.error()));
-    auto image = call.on_b ? finish_motion(backend, *out, g, probe.width, probe.height, b, a, 1.0F - t)
-                           : finish_motion(backend, *out, g, probe.width, probe.height, a, b, t);
+    auto image = call.on_b
+                     ? finish_motion(backend, *out, g, probe.width, probe.height, probe.play, b, a, 1.0F - t)
+                     : finish_motion(backend, *out, g, probe.width, probe.height, probe.play, a, b, t);
     if (!image) return std::unexpected(std::move(image.error()));
-    shots.push_back(
-        {.what = std::format("t {:.2f}", t), .reference = shots.size(), .image = std::move(*image)});
+    VerdictShot shot{.what = std::format("t {:.2f}", t), .image = std::move(*image)};
+    if (t == kTimesOnly) {
+      shot.what += " (times only)";
+      times_only = std::move(shot);
+      continue;
+    }
+    shot.reference = shots.size();
+    shots.push_back(std::move(shot));
+  }
+  if (times_only) {
+    times_only->reference = shots.size();
+    shots.push_back(std::move(*times_only));
+  }
+  if (probe.motion) {
+    if (auto ok =
+            drba_played_warps(backend, probe, *out, (*frames)[1]->tensor(), (*frames)[2]->tensor(), shots);
+        !ok)
+      return std::unexpected(std::move(ok.error()));
   }
   backend.use_lane(gpu::Lane::Upscale);
   backend.drain();
@@ -606,7 +894,7 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
   auto fusion_inputs = named->ordered(fusion.input_names());
   if (!fusion_inputs) return std::unexpected(std::move(fusion_inputs.error()));
   const gpu::Tensor time = *named->at("time");
-  auto images = scene_tensors(backend, 2, probe.width, probe.height);
+  auto images = scene_tensors(backend, 3, probe.width, probe.height);
   if (!images) return std::unexpected(std::move(images.error()));
   auto frames = verdict_tensor(backend, kernels::kGmfssFramePlanes, g.padded_width, g.padded_height);
   if (!frames) return std::unexpected(std::move(frames.error()));
@@ -614,32 +902,43 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
   if (!padded) return std::unexpected(std::move(padded.error()));
   auto cropped = verdict_tensor(backend, 3, probe.width, probe.height);
   if (!cropped) return std::unexpected(std::move(cropped.error()));
-  backend.use_lane(gpu::Lane::Pair);
-  if (auto ok = ops.gmfss_frames((*images)[0]->tensor(), (*images)[1]->tensor(), (*frames)->tensor()); !ok)
-    return std::unexpected(std::move(ok.error()));
-  static_cast<void>(pair.next_gmfss_pair(false));  // a first pair: nothing to take over
-  const std::array pair_in{(*frames)->tensor()};
-  if (auto paired = backend.enqueue(pair, pair_in, *pair_outputs); !paired)
-    return std::unexpected(std::move(paired.error()));
   VerdictShots shots;
-  backend.use_lane(gpu::Lane::Interpolate);
-  for (const float t : {0.25F, 0.5F}) {
-    const std::vector<gpu::KernelOps::SplatJob> jobs = splat_jobs(*named, t);
-    std::array results{(*padded)->tensor()};
-    // Like fuse_gmfss: the splats written into the fusion's input when the backend can, otherwise the splats
-    // then the fusion.
-    auto fused = ops.gmfss_fuse_splats(fusion, jobs, time, t, *fusion_inputs, results);
-    if (!fused && fused.error().code == RefusalCode::FormatUnsupported) {
-      fused = ops.soft_splat_fill(jobs, time, t);
-      if (fused) fused = backend.enqueue(fusion, *fusion_inputs, results);
-    }
-    if (!fused) return std::unexpected(std::move(fused.error()));
-    if (auto ok = ops.rife_crop((*padded)->tensor(), (*cropped)->tensor()); !ok)
+  // Pair (0, 1) at two instants, then pair (1, 2) at one: the second takes over the first one's B, its
+  // features reused where the engine keeps them (kTrialGmfssFeatureReuse, on by default).
+  constexpr std::array<std::array<float, 2>, 2> kPairInstants{{{0.25F, 0.5F}, {0.25F, 0.0F}}};
+  for (std::size_t pair_index = 0; pair_index < 2; ++pair_index) {
+    backend.use_lane(gpu::Lane::Pair);
+    if (auto ok = ops.gmfss_frames((*images)[pair_index]->tensor(), (*images)[pair_index + 1]->tensor(),
+                                   (*frames)->tensor());
+        !ok)
       return std::unexpected(std::move(ok.error()));
-    auto image = take_verdict_image(backend, (*cropped)->tensor());
-    if (!image) return std::unexpected(std::move(image.error()));
-    shots.push_back(
-        {.what = std::format("t {:.2f}", t), .reference = shots.size(), .image = std::move(*image)});
+    static_cast<void>(pair.next_gmfss_pair(pair_index > 0));
+    const std::array pair_in{(*frames)->tensor()};
+    if (auto paired = backend.enqueue(pair, pair_in, *pair_outputs); !paired)
+      return std::unexpected(std::move(paired.error()));
+    backend.use_lane(gpu::Lane::Interpolate);
+    for (const float t : kPairInstants[pair_index]) {
+      if (t <= 0.0F) continue;
+      const std::vector<gpu::KernelOps::SplatJob> jobs = splat_jobs(*named, t);
+      std::array results{(*padded)->tensor()};
+      // Like fuse_gmfss: the splats written into the fusion's input when the backend can, otherwise the
+      // splats then the fusion.
+      auto fused = ops.gmfss_fuse_splats(fusion, jobs, time, t, *fusion_inputs, results);
+      if (!fused && fused.error().code == RefusalCode::FormatUnsupported) {
+        fused = ops.soft_splat_fill(jobs, time, t);
+        if (fused) fused = backend.enqueue(fusion, *fusion_inputs, results);
+      }
+      if (!fused) return std::unexpected(std::move(fused.error()));
+      if (auto ok = ops.rife_crop((*padded)->tensor(), (*cropped)->tensor()); !ok)
+        return std::unexpected(std::move(ok.error()));
+      auto image = take_verdict_image(backend, (*cropped)->tensor());
+      if (!image) return std::unexpected(std::move(image.error()));
+      // The first pair's shots keep their names ("t 0.25"), the cross parity's rows.
+      shots.push_back({.what = pair_index == 0 ? std::format("t {:.2f}", t)
+                                               : std::format("pair {} t {:.2f}", pair_index, t),
+                       .reference = shots.size(),
+                       .image = std::move(*image)});
+    }
   }
   backend.use_lane(gpu::Lane::Upscale);
   backend.drain();

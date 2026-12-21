@@ -328,11 +328,13 @@ constexpr std::array kSettingsPages{
     Entry{"The first time a model opens at a given size (upscaler, stabilization, interpolation), its "
           "picture is compared with the Vulkan engine's reference. If our CUDA kernels give a wrong picture "
           "on this card, Vulkan takes over; a wrong picture already found stays refused with this box "
-          "off. Recommended: on.",
+          "off. GMFSS with its motion at 720p has no Vulkan counterpart and is not compared. Recommended: "
+          "on.",
           "La première fois qu'un modèle s'ouvre à une taille donnée (agrandissement, stabilisation, "
           "interpolation), son image est comparée à la référence du moteur Vulkan. Si nos noyaux CUDA "
           "donnent une image fausse sur cette carte, Vulkan prend le relais ; une image fausse déjà "
-          "constatée reste refusée case décochée. Recommandé : activé."},
+          "constatée reste refusée case décochée. GMFSS avec son mouvement en 720p n'a pas d'équivalent "
+          "Vulkan et n'est pas comparé. Recommandé : activé."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},

@@ -339,19 +339,38 @@ std::vector<std::string> lines_of(const std::filesystem::path& file) {
   return lines;
 }
 
-// The bits that only the Vulkan backend reads: switching "Speed over precision" or a Vulkan tool does not
-// replay a CUDA verdict.
-constexpr std::uint32_t kVulkanOnlyTrials =
-    gpu::kStrictPrecision | gpu::kTrialVkNoMatrix | gpu::kTrialVkAutotune | gpu::kReferenceKernels |
-    gpu::kTrialVkInt8Dot4 | gpu::kTrialVkWeightsColumns | gpu::kTrialVkCoopmatM8;
-// The interpolation bits (RIFE's warp, GMFSS) do not touch SPAN's kernels, nor SPAN's Winograd the others'.
-constexpr std::uint32_t kInterpolationTrials = gpu::kTrialPackedWarp | gpu::kTrialPoseField |
-                                               gpu::kTrialGmfssFeatureReuse | gpu::kTrialGmfssDirectSplats;
+// The bits that only the Vulkan backend reads: switching a Vulkan tool does not replay a CUDA verdict.
+constexpr std::uint32_t kVulkanOnlyTrials = gpu::kTrialVkNoMatrix | gpu::kTrialVkAutotune |
+                                            gpu::kReferenceKernels | gpu::kTrialVkInt8Dot4 |
+                                            gpu::kTrialVkWeightsColumns | gpu::kTrialVkCoopmatM8;
+// The bits that some networks' CUDA kernels read and the others' do not. "Speed over precision" unchecked
+// (kStrictPrecision) sums DistilDRBA's dedicated tail in f32 and turns fast GMFlow off (gpu/backend.h). A bit
+// missing from this list stays in every key: a new trial replays every verdict until it is placed here.
 constexpr std::uint32_t kSpanTrials = gpu::kDisableSharp1Winograd;
+constexpr std::uint32_t kWarpTrials = gpu::kTrialPackedWarp | gpu::kTrialPoseField;
+constexpr std::uint32_t kGmfssTrials = gpu::kTrialGmfssFeatureReuse | gpu::kTrialGmfssDirectSplats;
+constexpr std::uint32_t kNetworkTrials = kSpanTrials | kWarpTrials | kGmfssTrials | gpu::kStrictPrecision;
+
+// The bits of kNetworkTrials that the network's kernels read; all of them for a key that names no network.
+std::uint32_t network_trials(std::string_view network) {
+  if (network == "span") return kSpanTrials;
+  if (network.starts_with("temporalfix") || network.starts_with("ingest")) return 0;
+  if (network.starts_with("rife")) return kWarpTrials;
+  if (network.starts_with("drba")) return kWarpTrials | gpu::kStrictPrecision;
+  if (network.starts_with("gmfss")) return kGmfssTrials | gpu::kStrictPrecision;
+  return kNetworkTrials;
+}
+
+// The revision of the network's verdict pass (verdict_probes.h): a verdict kept by an earlier pass did not
+// judge what the pass judges now. 2: RIFE and DistilDRBA take playback's warps (global motion, law from the
+// middle, poses, frames at twice the size, ring), DistilDRBA its call that only changes the instant, GMFSS
+// the next pair.
+int pass_revision(std::string_view network) {
+  return network.starts_with("rife") || network.starts_with("drba") || network.starts_with("gmfss") ? 2 : 1;
+}
 
 std::uint32_t judged_trials(const KernelVerdictKey& key) {
-  const std::uint32_t others = key.network == "span" ? kInterpolationTrials : kSpanTrials;
-  return key.trials & ~kVulkanOnlyTrials & ~others;
+  return key.trials & ~kVulkanOnlyTrials & ~(kNetworkTrials & ~network_trials(key.network));
 }
 
 // The first three fields of a key text: card, driver, module.
@@ -401,9 +420,12 @@ std::string module_stamp(const std::filesystem::path& file, std::uintmax_t size,
 std::string verdict_key_text(const KernelVerdictKey& key) {
   // The card, driver and module come first: keep_verdict drops the lines of another driver or module by
   // them. A line written before the network entered the key matches nothing: its verdict is redone once.
-  return clean(std::format("{}|{}|{}|{}|{}x{}|v{}|t{:08x}|{}", key.card, key.driver, key.module,
-                           verdict_file_stamp(key.model), key.width, key.height, key.variant,
-                           judged_trials(key), key.network));
+  std::string text = std::format("{}|{}|{}|{}|{}x{}|v{}|t{:08x}|{}", key.card, key.driver, key.module,
+                                 verdict_file_stamp(key.model), key.width, key.height, key.variant,
+                                 judged_trials(key), key.network);
+  if (const int revision = pass_revision(key.network); revision > 1) text += std::format("|p{}", revision);
+  if (!key.bench.empty()) text += "|ab:" + key.bench;
+  return clean(std::move(text));
 }
 
 std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& file,
