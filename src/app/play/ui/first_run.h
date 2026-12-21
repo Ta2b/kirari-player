@@ -23,6 +23,7 @@
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/wizard.h"
 #include "chain/plan/gpu_facts.h"
+#include "chain/plan/gpu_tier.h"
 #include "core/engines.h"
 #include "core/gpu_device.h"
 #include "core/settings.h"
@@ -104,6 +105,13 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
 
 // settings with the chosen engines, those present, the preferred ones that follow, and first_run_done.
 core::Settings settings_after(const FirstRunView& view, core::Settings settings);
+
+// Will the chain of these engines play under CUDA? Its module installed, CUDA preferred for upscaling, and a
+// driver that runs it (cuda_driver_problem): otherwise Vulkan plays, like at opening.
+bool plays_on_cuda(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& engines);
+// The level the assistant shows, calibrates from and freezes in the by-hand settings: the estimate for the
+// engine that will play (estimate_for_engine), the one playback and the menu take.
+Tier wizard_tier(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& engines);
 
 // id is one of the engines chosen at the welcome screen.
 bool chosen(const core::Settings& settings, core::EngineId id);

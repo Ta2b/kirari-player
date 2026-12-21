@@ -7,6 +7,7 @@
 // epoch).
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -67,12 +68,22 @@ std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPa
 
 // The GPU no longer answers during a closing (teardown of the chain or the screen) that nothing bounds. The
 // guard (close_watch.h) then exits the process; a relaunch requested by ask_relaunch (GPU loss) is not lost:
-// the function main set relaunches the player before exiting. Without it, the exit alone (75, EX_TEMPFAIL:
-// the machine, not the video), and relaunch.txt would expire with nobody to read it.
+// the function main set relaunches the player before exiting. Without it, the exit (75, EX_TEMPFAIL: the
+// machine, not the video), and relaunch.txt would expire with nobody to read it; box, when not empty, says
+// why first (a closing the user did not ask for: a window that vanishes without a word looks like a crash).
+// The log is written before the exit.
 void set_stuck_relaunch(void (*relaunch)());
-[[noreturn]] void exit_stuck(std::string_view why);
-// The chain's teardown stuck; the cause said in the log is not only the GPU.
-[[noreturn]] void exit_chain_stuck();
+[[noreturn]] void exit_stuck(std::string_view why, const std::string& box = {});
+// The chain's teardown stuck; the cause said in the log is not only the GPU. tell: the box (the user did not
+// ask to quit, and the run is not scripted).
+[[noreturn]] void exit_chain_stuck(bool tell);
+// What exit_stuck does; pure, for the tests.
+enum class StuckExit : std::uint8_t { Relaunch, Tell, Silent };
+StuckExit stuck_exit(bool relaunch_asked, bool can_relaunch, bool tell);
+// A box on its own thread; returns when it is closed or after kStuckBoxWait without anyone to close it (a
+// bench, an unattended session): the exit is never held up by a click.
+inline constexpr std::chrono::seconds kStuckBoxWait{30};
+void tell_before_exit(const std::string& text);
 inline constexpr int kStuckExitCode = 75;
 
 }  // namespace kirari::app::play

@@ -29,6 +29,7 @@
 # desktop cards from the most to the least powerful, a longer name before the one it contains ("rtx 3060 ti"
 # before "rtx 3060"), finally the family rules for future names. An unknown card falls back on the estimate by
 # vendor, VRAM and matrix units (gpu_tier.cpp). `integrated = true`: iGPU (memory shared with the processor).
+# `vulkan = true`: an NVIDIA row ranked for Vulkan; the other NVIDIA rows rank a card by its CUDA throughput.
 version = 2
 
 rules = [
@@ -119,10 +120,10 @@ rules = [
   { vendor = "nvidia", contains = ["rtx a1000"], tier = 1 },
   { vendor = "nvidia", contains = ["rtx pro 1000"], tier = 1 },
   # Fast (Vulkan): the strongest without Tensor cores, about 11 TFLOPS FP32. To be confirmed by a measurement.
-  { vendor = "nvidia", contains = ["titan v"], tier = 1 },
-  { vendor = "nvidia", contains = ["titan xp"], tier = 1 },
-  { vendor = "nvidia", contains = ["titan x", "pascal"], tier = 1 },
-  { vendor = "nvidia", contains = ["gtx 1080 ti"], tier = 1 },
+  { vendor = "nvidia", contains = ["titan v"], tier = 1, vulkan = true },
+  { vendor = "nvidia", contains = ["titan xp"], tier = 1, vulkan = true },
+  { vendor = "nvidia", contains = ["titan x", "pascal"], tier = 1, vulkan = true },
+  { vendor = "nvidia", contains = ["gtx 1080 ti"], tier = 1, vulkan = true },
   # Economy (Vulkan): the other GTX and GT, and the weakest 4 GB desktop RTX cards.
   { vendor = "nvidia", contains = ["rtx a500"], tier = 0 },
   { vendor = "nvidia", contains = ["rtx a400"], tier = 0 },

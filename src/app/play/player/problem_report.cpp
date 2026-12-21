@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -409,7 +410,7 @@ std::optional<std::uint64_t> process_start(std::uint64_t pid) {
 // report attaches it too.
 void start_diagnostics(const std::filesystem::path& settings_dir, const std::filesystem::path& log_file,
                        RelaunchedFor relaunched, bool scripted) {
-  if (!log_file.empty()) install_crash_dumps(log_file.parent_path() / "crashes");
+  if (!log_file.empty()) install_crash_dumps(log_file.parent_path() / "crashes", log_file);
   set_report_log_file(log_file);
   note_report_fact("kirari", installed_version());
   const std::string system = os_description();
@@ -552,6 +553,10 @@ std::string current_report(std::string_view home) {
     parts.facts.emplace_back("Previous session's last step", step);
   parts.home = std::string(home);
   if (!log.empty()) {
+    // The lines still in the asynchronous queue (an error logged just before the click) go into the file
+    // first; bounded, the window waits a quarter of a second at most.
+    constexpr std::chrono::milliseconds kFlushLimit{250};
+    (void)flush_log(kFlushLimit);
     parts.current_log = read_tail(log, kTail);
     // Past 32 MB in one session the log moved to kirari.1.log and the current part starts almost empty: the
     // end of the moved part comes first, so that the report keeps its context.

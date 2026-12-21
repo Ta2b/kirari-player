@@ -19,7 +19,7 @@
 
 namespace kirari::app::play {
 
-// --- Textes ---
+// --- Text ---
 
 std::string free_status_text(const core::FreeInfo& info) {
   std::string text = i18n::tr_format("Fast · {:.0f} planned fps", info.fps);
@@ -27,7 +27,7 @@ std::string free_status_text(const core::FreeInfo& info) {
   if (info.step_us > 0) text += i18n::tr(" · service gap ") + format_ms(info.step_us);
   if (info.pressure > 1.02) {
     std::string pressure = std::format("{:.2f}", info.pressure);
-    std::ranges::replace(pressure, '.', ',');
+    std::ranges::replace(pressure, '.', i18n::decimal_point());
     text += i18n::tr(" · pressure ×") + pressure;
   }
   if (info.lost > 0) text += i18n::tr_format(" · {} lost", info.lost);

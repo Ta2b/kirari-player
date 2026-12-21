@@ -50,8 +50,8 @@ bool MotionGuard::watch(Chain& chain, double room_hz, double source_fps, std::in
   chain.live.set_rife_factor(Factor{.num = 1, .den = 1});  // the card returned to SPAN; the engine stays
                                                            // loaded
   chain.ui.controls().warn(chain.running.motion_engine == MotionEngine::Gmfss
-                               ? i18n::ui_tr("GMFSS is too heavy for this graphics card at this frame rate: "
-                                             "DistilDRBA keeps up")
+                               ? i18n::ui_tr("Interpolation off: GMFSS is too heavy for this graphics card; "
+                                             "try DistilDRBA")
                                : i18n::ui_tr("Interpolation off: the graphics card cannot keep up"),
                            now_us);
   chain.ui.set_motion_note(

@@ -96,6 +96,10 @@ bool covers(const CalibratedChain& calibration, const ChainSettings& wanted);
 // Does the chain (the one apply_preset writes) differ between a and b? A chain setting changed by hand while
 // a preset is chosen switches the settings to Custom.
 bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b);
+// The preset after an edit in the menu (before: the settings at the start of the frame, after: as edited):
+// Custom when a chain setting changed by hand under the same preset. The Auto tastes (auto_sharper,
+// auto_smoother) are Auto's own: the chain they rebuild keeps Auto.
+Preset preset_after_edit(const ChainSettings& before, const ChainSettings& after);
 
 // The window moved to a display of another height reopens a preset's chain (the working height follows the
 // current display); Custom keeps its own. A display of another refresh rate too, when interpolation turns on

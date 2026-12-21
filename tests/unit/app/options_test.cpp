@@ -259,8 +259,8 @@ TEST_CASE("the chain's working size is computed only once (A08-15)", "[app][opti
   CHECK(chain_work_size(true, false, 1920, 1080, 720) == WorkSize{1920, 1080});
   CHECK(chain_work_size(true, true, 1920, 1080, 720) == WorkSize{1280, 720});  // with it: reduced, then SPAN
   CHECK(chain_work_size(true, false, 854, 480, 720) == WorkSize{854, 480});    // SPAN runs, nothing to reduce
-  CHECK(chain_work_size(false, false, 1920, 1080, 720) ==
-        WorkSize{1280, 720});  // without SPAN: reduction wanted
+  // Without SPAN nothing brings the picture back up: the source is kept (E09-02).
+  CHECK(chain_work_size(false, false, 1920, 1080, 720) == WorkSize{1920, 1080});
   CHECK(chain_work_size(true, false, 1920, 1080, 0) == WorkSize{1920, 1080});
   PlaySettings s;
   s.work_height = 720;
@@ -335,9 +335,9 @@ TEST_CASE("kirari play: RIFE ×3 by default, --rife and --rife-model", "[app][op
   CHECK(factor_text({.num = 48, .den = 24}) == "×2");          // Auto's fine step
   CHECK(factor_text({.num = 11011, .den = 3200}) == "×3.44");  // step aligned at 165 Hz
   // The log stays in French, whatever the interface language.
-  CHECK(factor_log({.num = 3, .den = 2}) == "×1,5");
+  CHECK(factor_log({.num = 3, .den = 2}) == "×1.5");
   CHECK(factor_log({.num = 48, .den = 24}) == "×2");
-  CHECK(factor_log({.num = 11011, .den = 3200}) == "×3,44");
+  CHECK(factor_log({.num = 11011, .den = 3200}) == "×3.44");
   CHECK(default_rife_candidates("/home/x").front() ==
         std::filesystem::path("/home/x/kirari/models/rife/rife_v4.22_lite.onnx"));
 }

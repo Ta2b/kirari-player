@@ -195,7 +195,10 @@ std::expected<BenchReading, Refusal> parse_reading(std::string_view text) {
   reading.interval_p99_us = root["interval_p99_us"].value_or(std::int64_t{0});
   reading.interval_mean_us = root["interval_mean_us"].value_or(std::int64_t{0});
   reading.render_median_us = root["render_median_us"].value_or(std::int64_t{0});
-  reading.work_height = static_cast<int>(root["work_height"].value_or(std::int64_t{0}));
+  const std::int64_t work_height = root["work_height"].value_or(std::int64_t{0});
+  if (work_height < 0 || work_height > 4320)
+    return refuse(RefusalCode::FieldOutOfRange, "trial: work_height out of range");
+  reading.work_height = static_cast<int>(work_height);
   reading.rife_model = root["rife_model"].value_or(std::string());
   reading.span_variant = root["span_variant"].value_or(std::string());
   reading.engine = root["engine"].value_or(std::string());
@@ -251,15 +254,6 @@ bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cud
 Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool on_cuda) {
   if (measured && measured_here(*measured, gpu, on_cuda)) return measured->level;
   return estimate_for_engine(gpu, on_cuda);
-}
-
-Tier estimate_for_engine(const GpuFacts& gpu, bool on_cuda) {
-  const Tier estimated = estimate_tier(gpu).tier;
-  // The NVIDIA rows rank a card by its CUDA throughput. Under Vulkan (kernel verdict refused, driver too old
-  // for the CUDA module, NVK) the same SPAN b8f64 at 1080p takes 15.4 ms instead of 8.3 on the RTX 4070 Ti
-  // (gpu_tiers.toml), 1.86 times slower: about the gap between two tiers (0.4, 0.7, 1.2 times the reference).
-  if (gpu.vendor != GpuVendor::Nvidia || on_cuda || estimated == Tier::Economy) return estimated;
-  return static_cast<Tier>(static_cast<int>(estimated) - 1);
 }
 
 }  // namespace kirari::app::play

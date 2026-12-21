@@ -49,19 +49,80 @@ namespace {
 
 constexpr std::size_t kMaxMessage = std::size_t{64} * 1024;
 constexpr std::string_view kAck = "ok\n";
+// The answer of a player leaving its loop: the sender waits for the channel and takes it.
+constexpr std::string_view kClosing = "closing\n";
 constexpr auto kAckWait = std::chrono::seconds(3);
 constexpr auto kSlice = std::chrono::milliseconds(100);
+constexpr auto kClosingRetry = std::chrono::milliseconds(250);
 // A client's whole message, Linux and Windows: a client that sends a byte now and then holds neither the
 // thread nor the closing that joins it.
 constexpr auto kReadLimit = std::chrono::seconds(2);
 
 constexpr std::string_view kActivationPrefix = "activation=";
 
+// The read stops there; message_ended tells a whole message from one cut by the size limit or a silent
+// sender, which is not acknowledged: the sender then opens its own window instead of losing the files left
+// out.
+bool message_ended(std::string_view message) {
+  return message == "\n" || message.ends_with("\n\n");
+}
 bool message_complete(std::string_view message) {
-  return message == "\n" || message.ends_with("\n\n") || message.size() >= kMaxMessage;
+  return message_ended(message) || message.size() >= kMaxMessage;
+}
+
+enum class Answer : std::uint8_t { Acked, Closing, Silent };
+
+Answer answer_of(std::string_view reply) {
+  if (reply == kAck) return Answer::Acked;
+  if (reply == kClosing) return Answer::Closing;
+  return Answer::Silent;
+}
+
+// The open player answered "closing": this launch waits, then claims again. False once kTakeOverWait has
+// passed (logged): the launch starts alone.
+bool wait_for_closing(bool& told, std::chrono::steady_clock::time_point until) {
+  const auto log = log_channel("app");
+  if (std::chrono::steady_clock::now() >= until) {
+    log->warn("instance: the open player is still closing, this launch starts alone");
+    return false;
+  }
+  if (!told) log->info("instance: the open player is closing, waiting for it to let the channel go");
+  told = true;
+  std::this_thread::sleep_for(kClosingRetry);
+  return true;
+}
+
+// Whether the listener still takes files. mark_instance_closing() sets it under the same lock as the
+// handover: a file is either in SDL's queue before the player leaves its loop, or answered "closing".
+struct ClosingState {
+  std::mutex mutex;
+  bool closing = false;  // under mutex
+};
+
+// The latest listener of the process (one in the player; the tests open several in turn).
+std::mutex g_closing_mutex;             // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+std::weak_ptr<ClosingState> g_closing;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
+std::shared_ptr<ClosingState> register_closing_state() {
+  auto state = std::make_shared<ClosingState>();
+  const std::scoped_lock lock(g_closing_mutex);
+  g_closing = state;
+  return state;
 }
 
 }  // namespace
+
+void mark_instance_closing() {
+  std::shared_ptr<ClosingState> state;
+  {
+    const std::scoped_lock lock(g_closing_mutex);
+    state = g_closing.lock();
+  }
+  if (state == nullptr) return;
+  const std::scoped_lock lock(state->mutex);
+  if (!state->closing) log_channel("app")->info("instance: closing, files from other launches are refused");
+  state->closing = true;
+}
 
 namespace {
 
@@ -137,23 +198,43 @@ namespace {
 
 // Hands the files to SDL then answers the launch that sends them: "ok" only once the files are in the queue,
 // otherwise it opens its own window. A player still starting (SDL not ready before the end of the wait on the
-// other side) answers at once and hands the files over afterwards.
+// other side) answers at once and hands the files over afterwards. A player leaving its loop answers
+// "closing": nobody would read the queue any more (SDL_Quit empties it).
 template <class Reply>
-void hand_over(std::string_view message, const std::stop_token& stop, Reply reply) {
+void hand_over(std::string_view message, ClosingState& closing, const std::stop_token& stop, Reply reply) {
   const std::vector<std::string> files = instance_message_files(message);
   const std::string token = instance_message_token(message);
   const auto log = log_channel("app");
-  log->info("instance: {} file(s) received from another launch{}", files.size(),
-            token.empty() ? "" : ", with an activation token");
+  const auto received = [&] {
+    log->info("instance: {} file(s) received from another launch{}", files.size(),
+              token.empty() ? "" : ", with an activation token");
+  };
   const auto until = std::chrono::steady_clock::now() + kAckWait / 2;
   while (!stop.stop_requested() && SDL_WasInit(SDL_INIT_EVENTS) == 0 &&
          std::chrono::steady_clock::now() < until)
     std::this_thread::sleep_for(kSlice);
+  bool leaving = false;
+  bool pushed = false;
   if (SDL_WasInit(SDL_INIT_EVENTS) != 0) {
-    if (push_forwarded_files(files, token)) reply();
+    {
+      const std::scoped_lock lock(closing.mutex);
+      leaving = closing.closing;
+      if (!leaving) {
+        received();
+        pushed = push_forwarded_files(files, token);
+      }
+    }
+    if (leaving) {
+      // Debug only: the other launch asks again every kClosingRetry until the channel goes.
+      log->debug("instance: closing, {} file(s) left to the other launch", files.size());
+      reply(kClosing);
+    } else if (pushed) {
+      reply(kAck);
+    }
     return;
   }
-  reply();
+  received();
+  reply(kAck);
   while (!stop.stop_requested() && SDL_WasInit(SDL_INIT_EVENTS) == 0) std::this_thread::sleep_for(kSlice);
   if (!stop.stop_requested()) push_forwarded_files(files, token);
 }
@@ -242,7 +323,8 @@ std::wstring pipe_name(std::string_view key) {
 
 class InstanceListener {
  public:
-  InstanceListener(HANDLE pipe, std::wstring name) : pipe_(pipe), name_(std::move(name)) {}
+  InstanceListener(HANDLE pipe, std::wstring name)
+      : pipe_(pipe), name_(std::move(name)), closing_(register_closing_state()) {}
   InstanceListener(const InstanceListener&) = delete;
   InstanceListener& operator=(const InstanceListener&) = delete;
   ~InstanceListener() {
@@ -266,7 +348,8 @@ class InstanceListener {
     CloseHandle(pipe_);
   }
 
-  void start() {
+  // False without a thread: nobody would serve the pipe, each launch would wait for its acknowledgement.
+  bool start() {
     auto started = start_thread("instance", ThreadReport([](const Refusal& refusal) {
                                   const auto log = log_channel("app");
                                   log->warn("instance: {}", refusal.detail);
@@ -275,7 +358,9 @@ class InstanceListener {
                                   serve(stop);
                                   served_.store(true, std::memory_order_release);
                                 });
-    if (started) thread_ = std::move(*started);
+    if (!started) return false;
+    thread_ = std::move(*started);
+    return true;
   }
 
  private:
@@ -296,20 +381,34 @@ class InstanceListener {
       last_error_ = 0;
       if (stop.stop_requested()) break;
       const std::string message = read_message(stop);
-      if (message.empty()) {  // a relaunched player that checks whether the pipe is free, without a message
+      // Empty: a relaunched player that checks whether the pipe is free. Cut: not acknowledged.
+      if (!message.empty() && !message_ended(message))
+        log_channel("app")->warn("instance: message of {} bytes cut, not acknowledged", message.size());
+      if (!message_ended(message)) {
         DisconnectNamedPipe(pipe_);
         continue;
       }
       bool replied = false;
-      hand_over(message, stop, [&] {
+      hand_over(message, *closing_, stop, [&](std::string_view answer) {
         DWORD written = 0;
-        WriteFile(pipe_, kAck.data(), static_cast<DWORD>(kAck.size()), &written, nullptr);
-        FlushFileBuffers(pipe_);
+        WriteFile(pipe_, answer.data(), static_cast<DWORD>(answer.size()), &written, nullptr);
+        wait_client_gone(stop);
         DisconnectNamedPipe(pipe_);
         replied = true;
       });
       if (!replied) DisconnectNamedPipe(pipe_);
     }
+  }
+
+  // DisconnectNamedPipe drops what the client has not read yet: the answer stays until the client closes its
+  // end after reading it, at most kAckWait. FlushFileBuffers would wait without limit for a frozen client,
+  // and the destructor would join this thread forever.
+  void wait_client_gone(const std::stop_token& stop) const {
+    const auto until = std::chrono::steady_clock::now() + kAckWait;
+    DWORD available = 0;
+    while (!stop.stop_requested() && std::chrono::steady_clock::now() < until &&
+           PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr) != 0)
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
 
   // A client's message, read without a blocking ReadFile: only what PeekNamedPipe says is available, at most
@@ -337,20 +436,21 @@ class InstanceListener {
   HANDLE pipe_;
   DWORD last_error_ = 0;  // the last ConnectNamedPipe error logged
   std::wstring name_;
+  std::shared_ptr<ClosingState> closing_;
   std::atomic<bool> served_{false};  // serve has returned
   std::jthread thread_;
 };
 
 namespace {
 
-// True if the player holding the pipe acknowledged receipt.
-bool send_files(const std::wstring& name, const std::string& message) {
+// The answer of the player holding the pipe.
+Answer send_files(const std::wstring& name, const std::string& message) {
   HANDLE pipe = INVALID_HANDLE_VALUE;
   for (int attempt = 0; attempt < 3 && pipe == INVALID_HANDLE_VALUE; ++attempt) {
     pipe = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     if (pipe == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY) WaitNamedPipeW(name.c_str(), 1000);
   }
-  if (pipe == INVALID_HANDLE_VALUE) return false;
+  if (pipe == INVALID_HANDLE_VALUE) return Answer::Silent;
   AllowSetForegroundWindow(ASFW_ANY);  // the first player's window can come to the front
   DWORD written = 0;
   bool acked = WriteFile(pipe, message.data(), static_cast<DWORD>(message.size()), &written, nullptr) != 0 &&
@@ -371,7 +471,36 @@ bool send_files(const std::wstring& name, const std::string& message) {
     reply.append(chunk.data(), read);
   }
   CloseHandle(pipe);
-  return acked && reply == kAck;
+  return acked ? answer_of(reply) : Answer::Silent;
+}
+
+// The pipe taken by this launch (a claim with its listener), given up (an empty claim), or held by another
+// player (nothing: the files go to it).
+std::optional<InstanceClaim> take_pipe(const std::wstring& name, bool take_over,
+                                       std::chrono::steady_clock::time_point until) {
+  for (;;) {
+    HANDLE pipe =
+        CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1,
+                         4096, 4096, 0, nullptr);
+    if (pipe != INVALID_HANDLE_VALUE) {
+      auto listener = std::make_shared<InstanceListener>(pipe, name);
+      if (!listener->start()) return InstanceClaim{};
+      return InstanceClaim{.forwarded = false, .listener = std::move(listener)};
+    }
+    // A pipe already held: ERROR_ACCESS_DENIED (FILE_FLAG_FIRST_PIPE_INSTANCE), or ERROR_PIPE_BUSY when its
+    // only instance is taken (nMaxInstances = 1).
+    if (const DWORD error = GetLastError(); error != ERROR_ACCESS_DENIED && error != ERROR_PIPE_BUSY)
+      return InstanceClaim{};
+    if (!take_over) return std::nullopt;
+    // The frozen player that has just relaunched this one still holds the pipe; it exits shortly.
+    if (std::chrono::steady_clock::now() >= until) {
+      const auto log = log_channel("app");
+      log->warn("instance: channel still held after the restart, this launch starts alone");
+      return InstanceClaim{};
+    }
+    std::this_thread::sleep_for(kSlice);
+  }
 }
 
 }  // namespace
@@ -381,32 +510,17 @@ InstanceClaim claim_instance(const std::filesystem::path& /*channel_dir*/, std::
   try {
     const std::wstring name = pipe_name(key);
     const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
-    for (;;) {
-      HANDLE pipe =
-          CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
-                           PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1,
-                           4096, 4096, 0, nullptr);
-      if (pipe != INVALID_HANDLE_VALUE) {
-        auto listener = std::make_shared<InstanceListener>(pipe, name);
-        listener->start();
-        return {.forwarded = false, .listener = std::move(listener)};
-      }
-      // A pipe already held: ERROR_ACCESS_DENIED (FILE_FLAG_FIRST_PIPE_INSTANCE), or ERROR_PIPE_BUSY when its
-      // only instance is taken (nMaxInstances = 1).
-      if (const DWORD error = GetLastError(); error != ERROR_ACCESS_DENIED && error != ERROR_PIPE_BUSY)
-        return {};
-      if (!take_over) break;
-      // The frozen player that has just relaunched this one still holds the pipe; it exits shortly.
-      if (std::chrono::steady_clock::now() >= until) {
-        const auto log = log_channel("app");
-        log->warn("instance: channel still held after the restart, this launch starts alone");
+    for (bool told = false;;) {
+      if (std::optional<InstanceClaim> taken = take_pipe(name, take_over, until)) return std::move(*taken);
+      const Answer answer = send_files(name, instance_message(files));
+      if (answer == Answer::Acked) return {.forwarded = true, .listener = nullptr};
+      // Silent after "closing": the old player is letting the pipe go (its destructor cancels the wait).
+      if (answer == Answer::Silent && !told) {
+        log_channel("app")->warn("instance: the open player does not answer, this launch starts alone");
         return {};
       }
-      std::this_thread::sleep_for(kSlice);
+      if (!wait_for_closing(told, until)) return {};
     }
-    if (send_files(name, instance_message(files))) return {.forwarded = true, .listener = nullptr};
-    const auto log = log_channel("app");
-    log->warn("instance: the open player does not answer, this launch starts alone");
   } catch (...) {  // NOLINT(bugprone-empty-catch): without a single instance, the player starts anyway
   }
   return {};
@@ -421,7 +535,7 @@ using namespace local_socket;  // Fd, unix_socket, socket_address… (unix_socke
 class InstanceListener {
  public:
   InstanceListener(Fd socket, std::filesystem::path path)
-      : socket_(std::move(socket)), path_(std::move(path)) {}
+      : socket_(std::move(socket)), path_(std::move(path)), closing_(register_closing_state()) {}
   InstanceListener(const InstanceListener&) = delete;
   InstanceListener& operator=(const InstanceListener&) = delete;
   ~InstanceListener() {
@@ -433,13 +547,16 @@ class InstanceListener {
     std::filesystem::remove(path_, error);
   }
 
-  void start() {
+  // False without a thread: nobody would answer on the socket.
+  bool start() {
     auto started = start_thread("instance", ThreadReport([](const Refusal& refusal) {
                                   const auto log = log_channel("app");
                                   log->warn("instance: {}", refusal.detail);
                                 }),
                                 [this](const std::stop_token& stop, const ThreadReport&) { serve(stop); });
-    if (started) thread_ = std::move(*started);
+    if (!started) return false;
+    thread_ = std::move(*started);
+    return true;
   }
 
  private:
@@ -462,12 +579,17 @@ class InstanceListener {
       }
       if (stop.stop_requested()) return;
       if (message.empty()) continue;  // a relaunched player that checks whether the pipe is free
-      hand_over(message, stop, [&] { write_all(client.get(), kAck); });
+      if (!message_ended(message)) {
+        log_channel("app")->warn("instance: message of {} bytes cut, not acknowledged", message.size());
+        continue;
+      }
+      hand_over(message, *closing_, stop, [&](std::string_view answer) { write_all(client.get(), answer); });
     }
   }
 
   Fd socket_;
   std::filesystem::path path_;
+  std::shared_ptr<ClosingState> closing_;
   std::jthread thread_;
 };
 
@@ -480,9 +602,9 @@ std::string launcher_activation_token() {
   return token != nullptr ? std::string(token) : std::string();
 }
 
-// True if the player holding the socket acknowledged receipt.
-bool send_files(int fd, const std::string& message) {
-  if (!write_all(fd, message)) return false;
+// The answer of the player holding the socket.
+Answer send_files(int fd, const std::string& message) {
+  if (!write_all(fd, message)) return Answer::Silent;
   std::string reply;
   std::array<char, 16> chunk{};
   const auto until = std::chrono::steady_clock::now() + kAckWait;
@@ -494,7 +616,65 @@ bool send_files(int fd, const std::string& message) {
     if (got <= 0) break;
     reply.append(chunk.data(), static_cast<std::size_t>(got));
   }
-  return reply == kAck;
+  return answer_of(reply);
+}
+
+// One claim under the lock: the channel taken, the files handed over, or nothing (the launch starts alone);
+// closing: the open player answered that it is leaving, or no longer answers after saying so (waiting): the
+// caller claims again.
+InstanceClaim claim_once(const std::filesystem::path& channel_dir, const sockaddr_un& address,
+                         const std::vector<std::string>& files, bool take_over, bool waiting, bool& closing) {
+  const std::filesystem::path path = channel_dir / "instance.sock";
+  // Two simultaneous launches: without a lock, the second can find the first's socket bound but not yet
+  // listening (ECONNREFUSED), take it for an orphan and remove it. The lock holds from connection to
+  // listening; it falls with the descriptor, even if the player is killed.
+  const Fd lock(::open((channel_dir / "instance.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600));
+  if (lock) ::flock(lock.get(), LOCK_EX);
+  // Two rounds: a socket left by a player stopped dead is removed, and a simultaneous launch that has just
+  // taken it is found on the second. take_over: one more round as long as the old one listens, for
+  // kTakeOverWait at most.
+  const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    Fd client = unix_socket();
+    if (!client) return {};
+    if (::connect(client.get(), as_sockaddr(address), sizeof(sockaddr_un)) == 0) {
+      if (take_over) {
+        if (std::chrono::steady_clock::now() >= until) {
+          const auto log = log_channel("app");
+          log->warn("instance: channel still held after the restart, this launch starts alone");
+          return {};
+        }
+        std::this_thread::sleep_for(kSlice);
+        attempt = -1;  // the old player has not exited yet: one more round
+        continue;
+      }
+      const Answer answer = send_files(client.get(), instance_message(files, launcher_activation_token()));
+      if (answer == Answer::Acked) return {.forwarded = true, .listener = nullptr};
+      closing = answer == Answer::Closing || (waiting && answer == Answer::Silent);
+      if (!closing)
+        log_channel("app")->warn("instance: the open player does not answer, this launch starts alone");
+      return {};
+    }
+    if (errno == ECONNREFUSED) ::unlink(path.c_str());  // nobody behind it: the socket is an orphan
+    Fd server = unix_socket();
+    if (!server) return {};
+    if (::bind(server.get(), as_sockaddr(address), sizeof(sockaddr_un)) == 0 &&
+        ::listen(server.get(), 4) == 0) {
+      ::chmod(path.c_str(), 0600);
+      auto listener = std::make_shared<InstanceListener>(std::move(server), path);
+      if (!listener->start()) return {};
+      return {.forwarded = false, .listener = std::move(listener)};
+    }
+    // File system without sockets (exFAT, mounted NTFS), quota, permissions: without a trace, two windows
+    // would open without anything in the log explaining why.
+    const int failure = errno;
+    if (failure != EADDRINUSE) {
+      log_channel("app")->warn("instance: socket {} impossible ({}), no single instance",
+                               core::to_utf8(path.filename()), std::generic_category().message(failure));
+      return {};
+    }
+  }
+  return {};
 }
 
 }  // namespace
@@ -510,53 +690,13 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
                                core::to_utf8(path).size(), core::to_utf8(path));
       return {};
     }
-    // Two simultaneous launches: without a lock, the second can find the first's socket bound but not yet
-    // listening (ECONNREFUSED), take it for an orphan and remove it. The lock holds from connection to
-    // listening; it falls with the descriptor, even if the player is killed.
-    const Fd lock(::open((channel_dir / "instance.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600));
-    if (lock) ::flock(lock.get(), LOCK_EX);
-    // Two rounds: a socket left by a player stopped dead is removed, and a simultaneous launch that has just
-    // taken it is found on the second. take_over: one more round as long as the old one listens, for
-    // kTakeOverWait at most.
+    // A player closing still holds the socket: claimed again, the lock let go in between, until it leaves.
     const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
-    for (int attempt = 0; attempt < 2; ++attempt) {
-      Fd client = unix_socket();
-      if (!client) return {};
-      if (::connect(client.get(), as_sockaddr(*address), sizeof(sockaddr_un)) == 0) {
-        if (take_over) {
-          if (std::chrono::steady_clock::now() >= until) {
-            const auto log = log_channel("app");
-            log->warn("instance: channel still held after the restart, this launch starts alone");
-            return {};
-          }
-          std::this_thread::sleep_for(kSlice);
-          attempt = -1;  // the old player has not exited yet: one more round
-          continue;
-        }
-        if (send_files(client.get(), instance_message(files, launcher_activation_token())))
-          return {.forwarded = true, .listener = nullptr};
-        const auto log = log_channel("app");
-        log->warn("instance: the open player does not answer, this launch starts alone");
-        return {};
-      }
-      if (errno == ECONNREFUSED) ::unlink(path.c_str());  // nobody behind it: the socket is an orphan
-      Fd server = unix_socket();
-      if (!server) return {};
-      if (::bind(server.get(), as_sockaddr(*address), sizeof(sockaddr_un)) == 0 &&
-          ::listen(server.get(), 4) == 0) {
-        ::chmod(path.c_str(), 0600);
-        auto listener = std::make_shared<InstanceListener>(std::move(server), path);
-        listener->start();
-        return {.forwarded = false, .listener = std::move(listener)};
-      }
-      // File system without sockets (exFAT, mounted NTFS), quota, permissions: without a trace, two windows
-      // would open without anything in the log explaining why.
-      const int failure = errno;
-      if (failure != EADDRINUSE) {
-        log_channel("app")->warn("instance: socket {} impossible ({}), no single instance",
-                                 core::to_utf8(path.filename()), std::generic_category().message(failure));
-        return {};
-      }
+    for (bool told = false;;) {
+      bool closing = false;
+      InstanceClaim claim = claim_once(channel_dir, *address, files, take_over, told, closing);
+      if (!closing) return claim;
+      if (!wait_for_closing(told, until)) return {};
     }
   } catch (...) {  // NOLINT(bugprone-empty-catch): without a single instance, the player starts anyway
   }
