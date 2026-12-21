@@ -63,6 +63,18 @@ TEST_CASE("The fallen subtitle thread cuts the subtitles, not the video (B31-14)
   CHECK(notice->key == kSubtitlesLostKey);
 }
 
+TEST_CASE("Unreadable subtitles are said on screen, the video goes on (E52-06)", "[app][session]") {
+  SessionConfig config;
+  config.subtitles = true;
+  Rig rig(std::move(config));
+  rig.session.handle(
+      StageRefusal{.stage = "subs", .refusal = {RefusalCode::SubtitleUnreadable, "Episode 01.ass: read"}});
+  CHECK_FALSE(rig.session.finished());
+  const auto notice = rig.session.take_notice();
+  REQUIRE(notice.has_value());
+  CHECK(notice->code == RefusalCode::SubtitleUnreadable);
+}
+
 TEST_CASE("A change in the source's size stops the session and requests reopening", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;

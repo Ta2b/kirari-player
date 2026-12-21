@@ -311,6 +311,10 @@ void Session::on_refusal(const StageRefusal& refusal) {
   if (!refusal.fatal && refusal.refusal.recoverable && refusal.refusal.code != RefusalCode::FieldOutOfRange &&
       !source_lost)
     notice_ = refusal.refusal;
+  // A subtitle track that does not read (file too large or refused, malformed SRT, ASS header refused): the
+  // video plays without it, and says why.
+  if (!refusal.fatal && refusal.stage == "subs" && refusal.refusal.code == RefusalCode::SubtitleUnreadable)
+    notice_ = refusal.refusal;
   // The subtitle thread has fallen (libass or its atlas threw, memory full): the video continues without them
   // and says so, instead of waiting at each seek for subtitles that will never come.
   if (!refusal.fatal && refusal.stage == "subs" && refusal.refusal.code == RefusalCode::ThreadFailed) {
