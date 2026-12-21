@@ -119,7 +119,10 @@ EncoderCandidate videotoolbox(Codec codec, Quality quality) {
 EncoderCandidate vaapi(Codec codec, Quality quality) {
   EncoderCandidate c{
       .name = std::format("{}_vaapi", prefix(codec)), .label = "VA-API", .upload = Upload::Vaapi};
-  c.fallback = {{"rc_mode", "CQP"}, {"qp", std::to_string(qp_of(codec, quality))}};
+  // av1_vaapi has no qp option (FFmpeg vaapi_encode_av1.c): its constant quantizer is global_quality, read
+  // as a q-index when AV_CODEC_FLAG_QSCALE is off (vaapi_encode.c, rc_quality).
+  const char* const qp_key = codec == Codec::Av1 ? "global_quality" : "qp";
+  c.fallback = {{"rc_mode", "CQP"}, {qp_key, std::to_string(qp_of(codec, quality))}};
   c.options = c.fallback;
   return c;
 }
@@ -128,9 +131,11 @@ EncoderCandidate media_foundation(Codec codec, Quality quality) {
   constexpr std::array<int, kQualityCount> kQuality{90, 80, 70};  // AVEncCommonQuality, out of 100
   constexpr std::array<std::string_view, kQualityCount> kBitrate{"60M", "40M", "25M"};
   EncoderCandidate c{.name = std::format("{}_mf", prefix(codec)), .label = "Media Foundation"};
+  // mfenc.c sends its quality option to AVEncCommonQuality; global_quality would go to AVEncVideoEncodeQP, a
+  // quantizer where 90 is out of scale.
   c.options = {{"hw_encoding", "1"},
                {"rate_control", "quality"},
-               {"global_quality", std::to_string(kQuality[index(quality)])}};
+               {"quality", std::to_string(kQuality[index(quality)])}};
   c.fallback = {
       {"hw_encoding", "1"}, {"rate_control", "pc_vbr"}, {"b", std::string(kBitrate[index(quality)])}};
   return c;
@@ -273,8 +278,8 @@ std::string_view label(Quality quality) {
 }
 
 bool sets_quality(std::string_view key) {
-  static constexpr std::array<std::string_view, 9> kQualityKeys{
-      "cq", "crf", "qp", "qp_i", "qp_p", "global_quality", "rc", "rate_control", "rc_mode"};
+  static constexpr std::array<std::string_view, 10> kQualityKeys{
+      "cq", "crf", "qp", "qp_i", "qp_p", "global_quality", "quality", "rc", "rate_control", "rc_mode"};
   return std::ranges::find(kQualityKeys, key) != kQualityKeys.end();
 }
 

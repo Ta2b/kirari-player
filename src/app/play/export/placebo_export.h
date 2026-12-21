@@ -1,10 +1,12 @@
 // The export as the screen sees it: each ring frame rendered by libplacebo at the output size, in the
 // encoder's layout (YUV 4:2:0, 10 bits in P010 or in separate planes), with its best scaling filters, then
 // copied without waiting into buffers the encoder reads as is. No subtitles, no interface: the ring frame as
-// the chain made it, at least as fine as on screen. Anime4K, which the screen holds for the open chain
-// (PlaceboScreen::set_anime4k), goes through it: it doubles the ring's work frame to the encoded size. The
-// anime HDR grade too, when the export asks for it (FrameExportSetup::grade): a grade of its own, on an HDR10
-// or SDR BT.709 target.
+// the chain made it, at least as fine as on screen. The screen's finishing passes go through it in the
+// screen's order (placebo_screen.cpp, video_hooks): AV1 grain, Anime4K, which the screen holds for the open
+// chain (PlaceboScreen::set_anime4k) and which doubles the ring's work frame to the encoded size, on an SDR
+// source only, sharpening, then the anime HDR grade when the export asks for it (FrameExportSetup::grade): a
+// grade of its own, on an HDR10 or SDR BT.709 target. Debanding and peak detection follow the screen's rules
+// too. Only the flash limiter and the final window filter stay out.
 //
 // Three paths. For NVENC, device buffers exported to CUDA: the planes are copied into them on the GPU, then
 // by a CUDA copy into a frame of the encoder's pool, and the buffer leaves again at once; nothing goes back
@@ -43,6 +45,7 @@
 #include "render/film_grain.h"
 #include "render/grade.h"
 #include "render/grade_params.h"
+#include "render/sharpen.h"
 
 struct AVBufferRef;
 struct AVFrame;
@@ -78,6 +81,11 @@ struct FrameExportSetup {
   // The AV1 grain set aside at decode time (RingFrame::grain), put back as on screen before Anime4K and the
   // grade, at the Grain setting: 0 to 100 % (docs/av1-grain.md).
   int grain_percent = 100;
+  // The Debanding box: libplacebo debands a frame the engine did not deband before SPAN
+  // (RingFrame::debanded), without its grain under the grade, as on screen.
+  bool deband = false;
+  // Sharpening, 0 to 100 % (render/sharpen.h), on the screen's pass.
+  int sharpness = 0;
 };
 
 class FrameExport {
@@ -180,8 +188,9 @@ class FrameExport {
   FrameExportSetup setup_;
   pl_renderer renderer_ = nullptr;
   std::unique_ptr<render::FilmGrain> grain_ = std::make_unique<render::FilmGrain>();
-  std::optional<render::Grade> grade_;  // setup.grade applied: its hooks after Anime4K's
-  pl_color_space graded_color_{};       // the grade's target: HDR10 or BT.709
+  std::optional<render::Grade> grade_;      // setup.grade applied: its hooks after Anime4K's
+  std::optional<render::Sharpen> sharpen_;  // setup.sharpness above 0
+  pl_color_space graded_color_{};           // the grade's target: HDR10 or BT.709
   // Two sets of output planes, one after the other: rendering a frame does not wait for the readback of the
   // previous one (separate transfer queue on most GPUs).
   static constexpr std::size_t kPlaneSets = 2;

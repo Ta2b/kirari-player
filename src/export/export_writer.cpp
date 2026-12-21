@@ -31,6 +31,13 @@ std::int64_t repeats_between(std::int64_t previous_us, std::int64_t next_us, int
   return periods > 1 && periods <= kMaxRepeatRun + 1 ? periods - 1 : 0;
 }
 
+std::int64_t grid_instant(std::int64_t pts_us, int fps_num, int fps_den) {
+  if (fps_num <= 0 || fps_den <= 0 || pts_us == kNoPts) return pts_us;
+  const std::int64_t step = 1'000'000LL * fps_den;
+  const std::int64_t index = av_rescale_rnd(pts_us, fps_num, step, AV_ROUND_NEAR_INF);
+  return av_rescale_rnd(index, step, fps_num, AV_ROUND_NEAR_INF);
+}
+
 // --- Thread state and images ---
 
 struct ExportWriter::State {
@@ -80,16 +87,44 @@ std::expected<void, Refusal> bind_picture(AVFrame& frame, Picture& picture, cons
 
 // The image's instant on the file's timeline, which starts at 0 for the video and the copied tracks alike
 // (Muxer: the source's start removed).
+// At a fixed rate, on the grid: an image that falls on the previous one's grid instant takes the next one.
 std::expected<std::int64_t, Refusal> picture_pts(ExportWriter::State& s, std::int64_t pts,
                                                  spdlog::logger& log) {
   if (pts == kNoPts) return refuse(RefusalCode::EncodeFailed, "frame: invalid presentation timestamp");
+  const bool grid = s.constant_rate && s.fps_num > 0;
+  if (grid) pts = grid_instant(pts, s.fps_num, s.fps_den);
   if (!s.any || pts > s.last_pts) return pts;
   if (s.last_pts == std::numeric_limits<std::int64_t>::max())
     return refuse(RefusalCode::EncodeFailed, "frame: no step left after the last timestamp");
+  const std::int64_t moved =
+      grid ? grid_instant(av_sat_add64(s.last_pts, av_rescale(1'000'000, s.fps_den, s.fps_num)), s.fps_num,
+                          s.fps_den)
+           : s.last_pts + 1;
   if (s.shifted++ == 0)
-    log.warn("frame at {} µs, not after the previous one ({} µs): moved to {} µs", pts, s.last_pts,
-             s.last_pts + 1);
-  return s.last_pts + 1;
+    log.warn("frame at {} µs, not after the previous one ({} µs): moved to {} µs", pts, s.last_pts, moved);
+  return moved > s.last_pts ? moved : s.last_pts + 1;
+}
+
+// Fixed rate: the last encoded image, repeated in equal parts up to next_pts, on the grid. Returns how many
+// repetitions were encoded.
+std::expected<std::int64_t, Refusal> repeat_last(ExportWriter::State& s, std::int64_t next_pts,
+                                                 const std::stop_token& stop,
+                                                 const FrameEncoder::PacketSink& sink) {
+  if (!s.last) return 0;
+  const std::int64_t repeats = repeats_between(s.last_pts, next_pts, s.fps_num, s.fps_den);
+  const std::int64_t from = s.last_pts;
+  const std::int64_t gap = next_pts - from;
+  std::int64_t done = 0;
+  for (std::int64_t k = 1; k <= repeats && !stop.stop_requested(); ++k) {
+    FramePtr copy(av_frame_clone(s.last.get()));  // one more reference on the same memory
+    if (!copy) return std::unexpected(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
+    copy->pts = grid_instant(from + av_rescale_rnd(gap, k, repeats + 1, AV_ROUND_DOWN), s.fps_num, s.fps_den);
+    copy->duration = gap / (repeats + 1);
+    s.last_pts = copy->pts;
+    if (auto encoded = s.encoder->encode(copy.get(), sink); !encoded) return std::unexpected(encoded.error());
+    ++done;
+  }
+  return done;
 }
 
 }  // namespace
@@ -211,6 +246,20 @@ std::expected<void, Refusal> ExportWriter::finish() {
   return {};
 }
 
+const std::vector<std::string>& ExportWriter::left_out() const {
+  return state_->muxer.left_out();
+}
+
+bool ExportWriter::abandon() {
+  if (thread_.joinable()) {
+    thread_.request_stop();
+    wake_.notify_all();
+    thread_.join();
+  }
+  const std::scoped_lock lock(mutex_);
+  return placed_;
+}
+
 std::string ExportWriter::warning() const {
   const std::scoped_lock lock(mutex_);
   return warning_;
@@ -241,7 +290,7 @@ WriterProgress ExportWriter::progress() const {
 void ExportWriter::run(const std::stop_token& stop) {
   State& s = *state_;
   const auto log = log_channel("export");
-  const auto sink = [&](AVPacket& packet) -> std::expected<void, Refusal> {
+  const FrameEncoder::PacketSink sink = [&](AVPacket& packet) -> std::expected<void, Refusal> {
     auto written = s.muxer.write_video(packet, stop);
     bytes_.store(s.muxer.bytes());
     return written;
@@ -252,25 +301,6 @@ void ExportWriter::run(const std::stop_token& stop) {
     if (!failure_) failure_ = std::move(refusal);
     done_ = true;
     wake_.notify_all();
-  };
-  // Fixed rate: the last encoded image, repeated in equal parts up to next_pts.
-  const auto repeat_last = [&](std::int64_t next_pts) -> std::expected<void, Refusal> {
-    if (!s.last) return {};
-    const std::int64_t repeats = repeats_between(s.last_pts, next_pts, s.fps_num, s.fps_den);
-    if (repeats == 0) return {};
-    const std::int64_t from = s.last_pts;
-    const std::int64_t gap = next_pts - from;
-    for (std::int64_t k = 1; k <= repeats && !stop.stop_requested(); ++k) {
-      FramePtr copy(av_frame_clone(s.last.get()));  // one more reference on the same memory
-      if (!copy) return std::unexpected(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
-      copy->pts = from + av_rescale_rnd(gap, k, repeats + 1, AV_ROUND_DOWN);
-      copy->duration = gap / (repeats + 1);
-      s.last_pts = copy->pts;
-      if (auto encoded = s.encoder->encode(copy.get(), sink); !encoded) return encoded;
-      frames_.fetch_add(1);
-      repeated_.fetch_add(1);
-    }
-    return {};
   };
   FramePtr frame(av_frame_alloc());
   if (!frame) return fail(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
@@ -299,7 +329,10 @@ void ExportWriter::run(const std::stop_token& stop) {
     frame->chroma_location = s.color.siting;
     auto pts = picture_pts(s, picture.pts_us, *log);
     if (!pts) return fail(std::move(pts.error()));
-    if (auto repeated = repeat_last(*pts); !repeated) return fail(std::move(repeated.error()));
+    auto repeated = repeat_last(s, *pts, stop, sink);
+    if (!repeated) return fail(std::move(repeated.error()));
+    frames_.fetch_add(*repeated);
+    repeated_.fetch_add(*repeated);
     if (stop.stop_requested()) return;
     s.last_pts = *pts;
     s.any = true;
@@ -318,6 +351,8 @@ void ExportWriter::run(const std::stop_token& stop) {
   }
   s.last.reset();  // returned before the flush: the caller gets all its images back after finish()
   if (auto flushed = s.encoder->encode(nullptr, sink); !flushed) return fail(std::move(flushed.error()));
+  // Cancelled during the flush: the destination is not touched (the destructor deletes the partial file).
+  if (stop.stop_requested()) return;
   if (auto closed = s.muxer.finish(stop); !closed) return fail(std::move(closed.error()));
   bytes_.store(s.muxer.bytes());
   {
@@ -328,6 +363,7 @@ void ExportWriter::run(const std::stop_token& stop) {
             bytes_.load() / 1'000'000, core::to_utf8(output_));
   if (s.shifted > 0) log->warn("{} frames received at an instant already past, moved", s.shifted);
   const std::scoped_lock lock(mutex_);
+  placed_ = true;
   done_ = true;
   wake_.notify_all();
 }

@@ -8,5 +8,5 @@ the grade's hooks: no network engine, nothing to build.
   (`src/chain/plan/anime4k_choice.h`, `settings_upscale_engine.cpp`).
 - Shaders copied as is into `third_party/anime4k/` (`PROVENANCE.md`, `tools/deps/anime4k-copy.sh --check`).
 - Same rules as SPAN (working size, ×2), but applied by the screen at presentation, once per distinct frame; the
-  export applies the same ×2.
+  export applies the same ×2. On an HDR source neither does: libplacebo's scaling enlarges it instead.
 - Not in Auto yet (`kAnime4kInAuto` off) until the small-card bench has spoken.

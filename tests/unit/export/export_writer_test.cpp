@@ -442,6 +442,11 @@ TEST_CASE("Writer: an MP4 keeps each instant on its step, at 120000/1001 fps (E5
   config.constant_rate = false;
   auto writer = ExportWriter::open(config, std::make_unique<HoldingEncoder>(1, kRate));
   if (!writer) FAIL(writer.error().detail);
+  // F41-11: the tracks left out are said with the export's end, not only in the log.
+  const std::vector<std::string>& left_out = (*writer)->left_out();
+  REQUIRE(left_out.size() == 2);
+  CHECK(left_out[0].starts_with("audio "));
+  CHECK(left_out[1] == "subtitles ass");
   Buffers buffers;
   for (std::int64_t n = 0; n < static_cast<std::int64_t>(kBuffers); ++n) {
     const auto i = buffers.take();
@@ -568,6 +573,126 @@ TEST_CASE("Writer: cancelling an export lets the other one to the same destinati
   REQUIRE((*second)->finish());
   CHECK(std::filesystem::is_regular_file(output));
   std::filesystem::remove(output);
+}
+
+// F41-06: Escape twice during "Finishing the export": the writer is abandoned while the encoder is flushed;
+// the file that already had that name stays, the new one is not put in its place.
+TEST_CASE("Writer: abandoned during the end, the destination is not touched", "[export][writer]") {
+  class SlowFlush final : public HoldingEncoder {
+   public:
+    SlowFlush() : HoldingEncoder(1) {}
+    std::expected<void, Refusal> encode(AVFrame* frame, const PacketSink& sink) override {
+      if (frame == nullptr) {
+        flushing.store(true);
+        std::unique_lock lock(mutex);
+        gate.wait(lock, [this] { return open; });
+      }
+      return HoldingEncoder::encode(frame, sink);
+    }
+    void release() {
+      {
+        const std::scoped_lock lock(mutex);
+        open = true;
+      }
+      gate.notify_all();
+    }
+    std::atomic<bool> flushing{false};
+    std::mutex mutex;
+    std::condition_variable gate;
+    bool open = false;
+  };
+  const std::filesystem::path output = output_path("kirari-export-writer-cancel-end.mkv");
+  {
+    std::ofstream previous(output, std::ios::binary | std::ios::trunc);
+    previous << "old export";
+  }
+  auto encoder = std::make_unique<SlowFlush>();
+  SlowFlush* fake = encoder.get();
+  auto writer = ExportWriter::open(config_for(output), std::move(encoder));
+  REQUIRE(writer);
+  Buffers buffers;
+  push(**writer, buffers.in_place(0, 0));
+  (*writer)->begin_finish();
+  for (int i = 0; i < 5000 && !fake->flushing.load(); ++i) std::this_thread::sleep_for(1ms);
+  REQUIRE(fake->flushing.load());
+  std::thread cancel([&] { writer->reset(); });  // as export_run abandons it
+  std::this_thread::sleep_for(50ms);             // the stop requested while the flush still runs
+  fake->release();
+  cancel.join();
+  std::ifstream kept(output, std::ios::binary);
+  const std::string content((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>());
+  CHECK(content == "old export");
+  kept.close();
+  std::error_code error;
+  std::filesystem::remove(output, error);
+}
+
+TEST_CASE("Writer: abandoning a finished export says it was too late", "[export][writer]") {
+  const std::filesystem::path output = output_path("kirari-export-writer-late-cancel.mkv");
+  auto writer = ExportWriter::open(config_for(output), std::make_unique<HoldingEncoder>(1));
+  REQUIRE(writer);
+  Buffers buffers;
+  push(**writer, buffers.in_place(0, 0));
+  (*writer)->begin_finish();
+  for (int i = 0; i < 5000 && !(*writer)->done(); ++i) std::this_thread::sleep_for(1ms);
+  REQUIRE((*writer)->done());
+  CHECK((*writer)->abandon());  // the file is in place: the caller reports a finished export
+  writer->reset();
+  CHECK(std::filesystem::exists(output));
+  std::error_code error;
+  std::filesystem::remove(output, error);
+}
+
+TEST_CASE("Writer: the fixed cadence's grid", "[export][writer]") {
+  CHECK(grid_instant(0, 24'000, 1'001) == 0);
+  CHECK(grid_instant(42'000, 24'000, 1'001) == 41'708);
+  CHECK(grid_instant(83'000, 24'000, 1'001) == 83'417);
+  CHECK(grid_instant(125'000, 24'000, 1'001) == 125'125);
+  CHECK(grid_instant(40'000, 25, 1) == 40'000);
+  CHECK(grid_instant(59'000, 25, 1) == 40'000);
+  CHECK(grid_instant(61'000, 25, 1) == 80'000);
+  CHECK(grid_instant(123'456, 0, 1) == 123'456);  // unknown rate: as is
+}
+
+// F41-09: an MKV source timed to the millisecond, exported to MP4 at a fixed rate: every frame lasts the same
+// number of steps (1001 at 24000/1001 fps), where the source's instants gave 1008, 984, 1008.
+TEST_CASE("Writer: at a fixed cadence, an MP4 from instants to the millisecond keeps equal steps",
+          "[export][writer]") {
+  const std::filesystem::path output = output_path("kirari-export-writer-grid.mp4");
+  constexpr AVRational kRate{24'000, 1'001};
+  WriterConfig config = config_for(output);
+  config.fps_num = kRate.num;
+  config.fps_den = kRate.den;
+  config.constant_rate = true;
+  auto writer = ExportWriter::open(config, std::make_unique<HoldingEncoder>(1, kRate));
+  if (!writer) FAIL(writer.error().detail);
+  Buffers buffers;
+  for (std::int64_t n = 0; n < static_cast<std::int64_t>(kBuffers); ++n) {
+    const auto i = buffers.take();
+    REQUIRE(i);
+    // The instant rounded to the millisecond, as an MKV source gives it: 0, 42, 83, 125 ms…
+    const std::int64_t exact_us = (n * kRate.den * 1'000'000 + kRate.num / 2) / kRate.num;
+    push(**writer, buffers.in_place(*i, (exact_us + 500) / 1'000 * 1'000));
+  }
+  REQUIRE((*writer)->finish());
+  CHECK((*writer)->progress().repeated == 0);
+  writer->reset();
+
+  AVFormatContext* raw = nullptr;
+  REQUIRE(avformat_open_input(&raw, output.string().c_str(), nullptr, nullptr) == 0);
+  const FormatPtr input(raw);
+  REQUIRE(avformat_find_stream_info(raw, nullptr) >= 0);
+  CHECK(raw->streams[0]->time_base.den == kRate.num);
+  std::vector<std::int64_t> pts;
+  const PacketPtr packet(av_packet_alloc());
+  while (av_read_frame(raw, packet.get()) >= 0) {
+    if (packet->stream_index == 0) pts.push_back(packet->pts);
+    av_packet_unref(packet.get());
+  }
+  REQUIRE(pts.size() == kBuffers);
+  for (std::size_t n = 1; n < pts.size(); ++n) CHECK(pts[n] - pts[n - 1] == kRate.den);
+  std::error_code error;
+  std::filesystem::remove(output, error);
 }
 
 }  // namespace kirari::exporter

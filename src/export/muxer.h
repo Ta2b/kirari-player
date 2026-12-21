@@ -65,9 +65,10 @@ class Muxer {
   std::expected<void, Refusal> write_video(AVPacket& packet, const std::stop_token& stop = {});
   // The remaining copied packets, then the end of the file, renamed to the destination. Refused:
   // EncodeFailed, FileUnwritable. A complete file whose rename keeps being refused is never deleted: it stays
-  // under
-  // "<name> (export N).<ext>" next to the destination, or as the partial file, and the refusal carries
-  // kKeptFileKey (export_writer.h) with that path; stop cuts the waits between attempts.
+  // under "<name> (export N).<ext>" next to the destination, or as the partial file, and the refusal carries
+  // kKeptFileKey (export_writer.h) with that path. stop is a cancellation: it cuts the waits, and requested
+  // before the file has taken its name, the partial file is deleted and the destination left as it was
+  // (EncodeFailed).
   std::expected<void, Refusal> finish(const std::stop_token& stop = {});
   // Closes the file without finishing it and deletes the partial file: an existing file at the same path is
   // only touched at the successful end of finish().
@@ -75,6 +76,9 @@ class Muxer {
   // Non-empty: reading the copied tracks stopped on an error (not the end of the file), audio and subtitles
   // stop there. The export stays written.
   const std::string& copy_error() const { return copy_error_; }
+  // The source's tracks the file does not carry (a format the container refuses, a cover image, another
+  // video track), as "subtitles mov_text": said with the export's end, not only in the log. Set by begin().
+  const std::vector<std::string>& left_out() const { return left_out_; }
   std::int64_t bytes() const;  // bytes written so far
   void fail_copy_reads(CopyReadFault fault) { fault_ = fault; }
   // For the tests: the next `count` renames to the destination fail as if the old file were locked.
@@ -90,11 +94,14 @@ class Muxer {
   int close_output();  // < 0: closing the file failed (final write, full disk)
   // The closed, complete file moved to the destination, or kept (finish()).
   std::expected<void, Refusal> place_finished(const std::stop_token& stop);
+  bool copied_track(unsigned index, AVDictionary** extra);  // begin(): the source's track goes in
+  std::unexpected<Refusal> cancelled();  // abandon(), and the refusal of a cancelled finish()
   std::error_code rename_to_destination();
 
   std::filesystem::path output_path_;
   std::filesystem::path partial_path_;  // written here, then renamed to output_path_ at the end
   std::string copy_error_;
+  std::vector<std::string> left_out_;
   Container container_ = Container::Matroska;
   FormatPtr input_;
   AVFormatContext* output_ = nullptr;

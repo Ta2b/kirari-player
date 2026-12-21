@@ -75,9 +75,15 @@ TEST_CASE("CUDA sink: what prevents it, and the stream it writes", "[app][export
   CHECK(sink_blocker(true, true, exporter::Layout::Yuv420p10, ColorMatrix::Bt709, size, size));
   CHECK(sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Rgb, size, size));
   const auto grain =
-      sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709, size, size, false, true);
+      sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709, size, size, {.av1_grain = true});
   REQUIRE(grain);
   CHECK(*grain == "AV1 grain added back at render");
+  // F41-04, F41-03: sharpening and debanding are libplacebo passes the sink cannot apply.
+  const auto sharpened =
+      sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709, size, size, {.sharpened = true});
+  REQUIRE(sharpened);
+  CHECK(*sharpened == "sharpening applied at render");
+  CHECK(sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709, size, size, {.deband = true}));
   const auto scaled = sink_blocker(true, true, exporter::Layout::P010, ColorMatrix::Bt709,
                                    {.width = 1920, .height = 1080}, size);
   REQUIRE(scaled);

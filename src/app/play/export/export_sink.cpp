@@ -31,10 +31,12 @@ FrameSource pool_frames(AVBufferRef* frames) {
 }
 
 std::optional<std::string> sink_blocker(bool yuv_targets, bool cuda_frames, exporter::Layout layout,
-                                        ColorMatrix matrix, ExportSize size, ExportSize chain, bool graded,
-                                        bool av1_grain) {
-  if (graded) return "anime HDR grade applied at render";
-  if (av1_grain) return "AV1 grain added back at render";
+                                        ColorMatrix matrix, ExportSize size, ExportSize chain,
+                                        const RenderPasses& passes) {
+  if (passes.graded) return "anime HDR grade applied at render";
+  if (passes.av1_grain) return "AV1 grain added back at render";
+  if (passes.sharpened) return "sharpening applied at render";
+  if (passes.deband) return "debanding applied at render";
   if (!yuv_targets) return "the backend does not write YUV";
   if (!cuda_frames) return "the encoder does not read CUDA memory";
   if (layout != exporter::Layout::P010 && layout != exporter::Layout::Nv12)
