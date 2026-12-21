@@ -155,7 +155,7 @@ class PlaceboScreen final : public Screen {
   // texture.
   std::expected<void, Refusal> set_looks(const std::array<const render::CubeLut*, render::kLookSlots>& luts);
   // Final composition: filter that stretches to the window, debanding, sharpening (0 to 100 %,
-  // render/sharpen.h); no effect on the export.
+  // render/sharpen.h). The export applies its own debanding and sharpening (placebo_export.h).
   void set_finish(FinalScaler scaler, bool deband, int sharpness);
   // Resynthesized AV1 grain (render/film_grain.h), from 0 to 100 %; set when the chain opens.
   void set_grain(int percent);

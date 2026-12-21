@@ -26,6 +26,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include "core/frame.h"
 #include "core/types.h"
@@ -74,9 +75,10 @@ struct WriterConfig {
   // Encoder images (cuda_frames()) the caller holds at once, rendered and not yet handed over (FrameExport:
   // its buffers): the CUDA pool counts them on top of the queue.
   std::size_t caller_frames = 6;
-  // Fixed rate: the previous image repeated at the grid instants the chain does not produce (scene cut, held
-  // drawing: the pair is not interpolated), for a file that editing software reads at fps_num / fps_den.
-  // False: these instants are missing, variable rate.
+  // Fixed rate: each image on the grid of fps_num / fps_den (grid_instant), and the previous image repeated
+  // at the grid instants the chain does not produce (scene cut, held drawing: the pair is not interpolated),
+  // for a file that editing software reads at fps_num / fps_den. False: the source's instants as they are,
+  // and these instants missing, variable rate.
   bool constant_rate = true;
 };
 
@@ -85,6 +87,11 @@ struct WriterConfig {
 // Longest run of repetitions filled (five minutes at 120 fps): a larger gap is a timestamp jump in the
 // source, not a held image, and stays as is.
 inline constexpr std::int64_t kMaxRepeatRun = 36'000;
+
+// Fixed rate: the grid instant nearest to pts_us, in µs, on the grid n × 10⁶ × fps_den / fps_num from 0. A
+// source timed to the millisecond (MKV) gives 0, 42, 83 ms at 23.976 fps: on the grid, each image lasts the
+// same number of steps of an MP4 timescale. pts_us unchanged without a known rate.
+std::int64_t grid_instant(std::int64_t pts_us, int fps_num, int fps_den);
 
 // Fixed rate: how many times the image at previous_us repeats before the one at next_us, so that the gap,
 // split into equal parts, approaches the period 10⁶ × fps_den / fps_num µs. Rounded to nearest: a gap of less
@@ -153,6 +160,12 @@ class ExportWriter {
   // closed. Blocks until then. Refused: the thread's first; kKeptFileKey when the finished file could not
   // replace the destination and was kept elsewhere.
   std::expected<void, Refusal> finish();
+  // Cancels: stops the thread and waits for it, without finishing. True if it was too late: the file was
+  // already complete and in place (the caller then reports a finished export). After it, only progress()
+  // and the destructor.
+  bool abandon();
+  // The source's tracks the file does not carry (Muxer::left_out), known from the opening.
+  const std::vector<std::string>& left_out() const;
   // The refusal that stopped the thread, if any.
   std::optional<Refusal> failure() const;
   WriterProgress progress() const;
@@ -182,6 +195,7 @@ class ExportWriter {
   std::deque<Picture> queue_;       // under mutex_
   bool finishing_ = false;          // under mutex_: no more images, flush and close
   bool done_ = false;               // under mutex_: the thread has finished (closed, or refused)
+  bool placed_ = false;             // under mutex_: the finished file is at its destination
   std::optional<Refusal> failure_;  // under mutex_
   std::string warning_;             // under mutex_
   std::atomic<std::int64_t> frames_{0};

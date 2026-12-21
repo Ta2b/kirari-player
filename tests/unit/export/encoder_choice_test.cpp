@@ -1,5 +1,5 @@
-// An export's encoder choice: the order follows the render GPU, H.264 in 8 bits, FFV1 alone lossless, and the
-// reduced option set always included in the full set.
+// An export's encoder choice: the order follows the render GPU, H.264 in 8 bits, FFV1 alone lossless, the
+// reduced option set always included in the full set, and each quality option known to the encoder built.
 #include "export/encoder_choice.h"
 
 #include <algorithm>
@@ -7,6 +7,11 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavutil/opt.h>
+}
 
 namespace kirari::exporter {
 namespace {
@@ -176,6 +181,68 @@ TEST_CASE("Encoder: the options that set the quality are told apart", "[export]"
   for (const GpuVendor vendor : {GpuVendor::Nvidia, GpuVendor::Amd, GpuVendor::Intel}) {
     const EncoderCandidate first = encoder_candidates(Codec::Hevc, Quality::VeryHigh, vendor).front();
     CHECK(std::ranges::any_of(first.options, [](const EncoderOption& o) { return sets_quality(o.key); }));
+  }
+}
+
+// F41-07: mfenc.c sends `quality` to AVEncCommonQuality and `global_quality` to AVEncVideoEncodeQP, a
+// quantizer.
+TEST_CASE("Encoder: Media Foundation sets its quality, not a quantizer", "[export]") {
+  for (const Codec codec : {Codec::Hevc, Codec::H264, Codec::Av1}) {
+    for (const EncoderCandidate& c : encoder_candidates(codec, Quality::VeryHigh, GpuVendor::Other)) {
+      if (!c.name.ends_with("_mf")) continue;
+      CHECK(has(c.options, "quality", "90"));
+      CHECK(has(c.options, "rate_control", "quality"));
+      CHECK(
+          std::ranges::none_of(c.options, [](const EncoderOption& o) { return o.key == "global_quality"; }));
+    }
+  }
+  CHECK(sets_quality("quality"));
+}
+
+// F41-08: av1_vaapi has no qp option; its constant quantizer is global_quality, a q-index.
+TEST_CASE("Encoder: AV1 through VA-API sets its q-index by global_quality", "[export]") {
+  bool seen = false;
+  for (const EncoderCandidate& c : encoder_candidates(Codec::Av1, Quality::High, GpuVendor::Intel)) {
+    if (c.name != "av1_vaapi") continue;
+    seen = true;
+    CHECK(has(c.fallback, "rc_mode", "CQP"));
+    CHECK(has(c.fallback, "global_quality", "92"));
+    CHECK(std::ranges::none_of(c.options, [](const EncoderOption& o) { return o.key == "qp"; }));
+  }
+  CHECK(seen);
+  const EncoderCandidate hevc = [] {
+    for (const EncoderCandidate& c : encoder_candidates(Codec::Hevc, Quality::High, GpuVendor::Intel))
+      if (c.name == "hevc_vaapi") return c;
+    return EncoderCandidate{};
+  }();
+  CHECK(has(hevc.fallback, "qp", "20"));
+}
+
+// A quality option the encoder does not know makes the attempt fail (video_encoder.cpp): every encoder of
+// this FFmpeg build must know each quality option it is given, or it never opens.
+TEST_CASE("Encoder: each quality option exists in the encoder built", "[export]") {
+  for (int codec = 0; codec < kCodecCount; ++codec) {
+    for (int quality = 0; quality < kQualityCount; ++quality) {
+      for (const GpuVendor vendor : kVendors) {
+        for (const EncoderCandidate& c :
+             encoder_candidates(static_cast<Codec>(codec), static_cast<Quality>(quality), vendor)) {
+          const AVCodec* found = avcodec_find_encoder_by_name(c.name.c_str());
+          if (found == nullptr) continue;
+          AVCodecContext* context = avcodec_alloc_context3(found);
+          REQUIRE(context != nullptr);
+          std::vector<std::vector<EncoderOption>> sets{c.options, c.fallback};
+          sets.insert(sets.end(), c.recent.begin(), c.recent.end());
+          for (const auto& set : sets) {
+            for (const EncoderOption& option : set) {
+              if (!sets_quality(option.key)) continue;
+              INFO(c.name << ": " << option.key);
+              CHECK(av_opt_find(context, option.key.c_str(), nullptr, 0, AV_OPT_SEARCH_CHILDREN) != nullptr);
+            }
+          }
+          avcodec_free_context(&context);
+        }
+      }
+    }
   }
 }
 

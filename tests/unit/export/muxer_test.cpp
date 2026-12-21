@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <stop_token>
 #include <string>
 
@@ -44,6 +46,7 @@ struct Written {
   int audio_packets = 0;
   int video_packets = 0;
   std::string copy_error;
+  bool cancelled = false;  // finish() refused by the stop, no file written
 };
 
 int count_packets(const std::filesystem::path& file, AVMediaType type) {
@@ -86,6 +89,11 @@ Written export_with(const CopyReadFault& fault, const std::stop_token& stop = {}
     packet->flags = AV_PKT_FLAG_KEY;
     REQUIRE(muxer->write_video(*packet, stop));
     av_packet_unref(packet.get());
+  }
+  if (stop.stop_requested()) {
+    CHECK_FALSE(muxer->finish(stop));
+    CHECK_FALSE(std::filesystem::exists(output));
+    return Written{.copy_error = muxer->copy_error(), .cancelled = true};
   }
   REQUIRE(muxer->finish(stop));
   Written written{.audio_packets = count_packets(output, AVMEDIA_TYPE_AUDIO),
@@ -148,7 +156,46 @@ TEST_CASE("Mux: a requested stop cuts the wait of a failure", "[export][muxer]")
   // Without the stop, the rule's 20 s of waiting would pass before stopping the copies.
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
   CHECK(w.copy_error.empty());  // the export is abandoned: nothing to report
-  CHECK(w.video_packets == kFrames);
+  CHECK(w.cancelled);           // and its file with it (F41-06)
+}
+
+// F41-06: a cancellation during the end of the file leaves the destination as it was.
+TEST_CASE("Mux: a stop requested during the end leaves the destination untouched", "[export][muxer]") {
+  const std::filesystem::path output = kirari::test::scratch_root() / "kirari-export-muxer-cancelled.mkv";
+  {
+    std::ofstream previous(output, std::ios::binary | std::ios::trunc);
+    previous << "old export";
+  }
+  auto muxer = Muxer::open(source_with_audio(), output);
+  REQUIRE(muxer);
+  const CodecContextPtr encoder(avcodec_alloc_context3(nullptr));
+  REQUIRE(encoder);
+  encoder->codec_type = AVMEDIA_TYPE_VIDEO;
+  encoder->codec_id = AV_CODEC_ID_FFV1;
+  encoder->width = kWidth;
+  encoder->height = kHeight;
+  encoder->pix_fmt = AV_PIX_FMT_YUV420P;
+  encoder->time_base = kMicroseconds;
+  encoder->framerate = {25, 1};
+  REQUIRE(muxer->begin(*encoder));
+  const PacketPtr packet(av_packet_alloc());
+  for (int n = 0; n < kFrames; ++n) {
+    REQUIRE(av_new_packet(packet.get(), 16) == 0);
+    packet->pts = n * kFrameUs;
+    packet->dts = packet->pts;
+    packet->flags = AV_PKT_FLAG_KEY;
+    REQUIRE(muxer->write_video(*packet));
+    av_packet_unref(packet.get());
+  }
+  std::stop_source stop;
+  stop.request_stop();
+  CHECK_FALSE(muxer->finish(stop.get_token()));
+  std::ifstream kept(output, std::ios::binary);
+  const std::string content((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>());
+  CHECK(content == "old export");
+  kept.close();
+  std::error_code error;
+  std::filesystem::remove(output, error);
 }
 
 }  // namespace

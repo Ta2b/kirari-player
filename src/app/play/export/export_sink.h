@@ -56,14 +56,23 @@ struct ExportSinkSetup {
   std::uint32_t generation = 1;
 };
 
-// What prevents the sink for this export, or nothing: a backend without write_yuv, an encoder that does not
-// read CUDA memory, a layout other than P010 or NV12, a stream tagged RGB, or an encoded size other than the
-// chain's output (the libplacebo render scales it), or an HDR grade to apply at render time (graded: the sink
-// writes the ring as is, without libplacebo), or AV1 grain to put back (av1_grain: without libplacebo, the
-// decoder would keep the grain under the networks, and the Grain setting would be ignored).
+// What libplacebo applies at render time and the sink, which writes the ring as is, cannot: the anime HDR
+// grade, AV1 grain to put back (without libplacebo, the decoder would keep the grain under the networks, and
+// the Grain setting would be ignored), sharpening, and the Debanding box (the engine may not deband before
+// SPAN: libplacebo then does it at render, as on screen).
+struct RenderPasses {
+  bool graded = false;
+  bool av1_grain = false;
+  bool sharpened = false;
+  bool deband = false;
+};
+
+// What prevents the sink for this export, or nothing: a render pass (RenderPasses), a backend without
+// write_yuv, an encoder that does not read CUDA memory, a layout other than P010 or NV12, a stream tagged
+// RGB, or an encoded size other than the chain's output (the libplacebo render scales it).
 std::optional<std::string> sink_blocker(bool yuv_targets, bool cuda_frames, exporter::Layout layout,
                                         ColorMatrix matrix, ExportSize size, ExportSize chain,
-                                        bool graded = false, bool av1_grain = false);
+                                        const RenderPasses& passes = {});
 
 // The sink's setting for a stream tagged color, in layout layout (P010 or NV12).
 ExportSinkSetup sink_setup(FrameSource frames, ExportSize size, exporter::Layout layout,

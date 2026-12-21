@@ -177,6 +177,7 @@ Muxer::Muxer(Muxer&& other) noexcept
     : output_path_(std::move(other.output_path_)),
       partial_path_(std::move(other.partial_path_)),
       copy_error_(std::move(other.copy_error_)),
+      left_out_(std::move(other.left_out_)),
       container_(other.container_),
       input_(std::move(other.input_)),
       output_(std::exchange(other.output_, nullptr)),
@@ -238,6 +239,39 @@ std::int64_t Muxer::bytes() const {
   return output_ != nullptr && output_->pb != nullptr ? avio_tell(output_->pb) : written_;
 }
 
+// Whether the source's track is copied; the media tracks left out are kept for left_out(). extra: the
+// metadata an attachment needs to be written.
+bool Muxer::copied_track(unsigned i, AVDictionary** extra) {
+  const auto log = log_channel("export");
+  const AVStream& st = *input_->streams[i];
+  const AVMediaType type = st.codecpar->codec_type;
+  const std::string_view container = label(container_);
+  if (type == AVMEDIA_TYPE_AUDIO || type == AVMEDIA_TYPE_SUBTITLE) {
+    if (carried(container_, *st.codecpar, *output_->oformat)) return true;
+    log->warn("track {} ({}) not copied: {} cannot carry it", i, avcodec_get_name(st.codecpar->codec_id),
+              container);
+    left_out_.push_back(std::format("{} {}", type == AVMEDIA_TYPE_AUDIO ? "audio" : "subtitles",
+                                    avcodec_get_name(st.codecpar->codec_id)));
+    return false;
+  }
+  if (type == AVMEDIA_TYPE_VIDEO && std::cmp_not_equal(i, source_video_)) {
+    // A cover image (attached picture) or another video track: the export carries the encoded video only.
+    const bool cover = (st.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0;
+    log->warn("{} {} not copied", cover ? "cover image" : "video track", i);
+    left_out_.push_back(cover ? "cover image"
+                              : std::format("video {}", avcodec_get_name(st.codecpar->codec_id)));
+    return false;
+  }
+  if (type != AVMEDIA_TYPE_ATTACHMENT) return false;
+  if (!carries_attachments(container_)) {
+    log->warn("attachment {} not copied: {} carries none", i, container);
+    return false;
+  }
+  if (attachment_ready(st, extra)) return true;
+  log->warn("attachment {} not copied: neither name nor type", i);
+  return false;
+}
+
 // --- Header and tracks ---
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -277,21 +311,8 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   for (unsigned i = 0; i < in.nb_streams; ++i) {
     AVStream& st = *in.streams[i];
     const AVMediaType type = st.codecpar->codec_type;
-    const bool media = type == AVMEDIA_TYPE_AUDIO || type == AVMEDIA_TYPE_SUBTITLE;
     AVDictionary* extra = nullptr;
-    bool keep = false;
-    if (media) {
-      keep = carried(container_, *st.codecpar, *out.oformat);
-      if (!keep)
-        log->warn("track {} ({}) not copied: {} cannot carry it", i, avcodec_get_name(st.codecpar->codec_id),
-                  container);
-    } else if (type == AVMEDIA_TYPE_ATTACHMENT) {
-      keep = carries_attachments(container_) && attachment_ready(st, &extra);
-      if (!keep && carries_attachments(container_))
-        log->warn("attachment {} not copied: neither name nor type", i);
-      if (!keep && !carries_attachments(container_))
-        log->warn("attachment {} not copied: {} carries none", i, container);
-    }
+    const bool keep = copied_track(i, &extra);
     if (!keep) {
       av_dict_free(&extra);
       st.discard = AVDISCARD_ALL;
@@ -511,12 +532,17 @@ std::error_code Muxer::rename_to_destination() {
   return moved;
 }
 
+std::unexpected<Refusal> Muxer::cancelled() {
+  abandon();
+  return refuse(RefusalCode::EncodeFailed, "export cancelled before the file took its name");
+}
+
 std::expected<void, Refusal> Muxer::place_finished(const std::stop_token& stop) {
   // The file is complete: it takes the old one's place, in a single step. On Windows the rename is refused
   // while another program holds the old file or scans the new one: it is tried again.
   std::error_code moved;
   for (int attempt = 0; attempt < kRenameAttempts; ++attempt) {
-    if (attempt > 0 && !pause_rename(stop)) break;
+    if (attempt > 0 && !pause_rename(stop)) return cancelled();
     moved = rename_to_destination();
     if (!moved) return {};
     log_channel("export")->warn("{}: rename refused ({}), attempt {} of {}",
@@ -557,6 +583,9 @@ std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
     abandon();
     return refuse_av(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
   }
+  // Cancelled while the end was written (an MP4 index moved on a slow disk takes seconds): the destination
+  // is not touched.
+  if (stop.stop_requested()) return cancelled();
   if (auto placed = place_finished(stop); !placed) return placed;
   finished_ = true;
   opened_ = false;

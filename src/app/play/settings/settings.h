@@ -111,8 +111,8 @@ inline constexpr std::int64_t kSettingsRetryUs = 10'000'000;
 // --- PlaySettings ---
 
 struct PlaySettings : ChainSettings {
-  // libplacebo's final composition (all routes): filter that stretches the chain to the window, and debanding
-  // of flat areas and gradients, without effect on the export; live.
+  // libplacebo's final composition (all routes): filter that stretches the chain to the window (not for the
+  // export), and debanding of flat areas and gradients (the export too); live.
   FinalScaler final_scaler = FinalScaler::Default;
   bool deband = false;
   // Sharpness after SPAN (render/sharpen.h), from 0 to 100 %; 0: the image is not touched. Live, [picture]

@@ -139,6 +139,13 @@ std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboSc
   if (setup.grade) {
     if (auto opened = out->open_grade(gpu); !opened) return std::unexpected(std::move(opened.error()));
   }
+  // Sharpening asked for and unreadable stops the export: the file would differ from playback.
+  if (setup.sharpness > 0) {
+    auto sharpen = render::Sharpen::create(gpu);
+    if (!sharpen) return std::unexpected(std::move(sharpen.error()));
+    sharpen->set_strength(std::clamp(setup.sharpness, 0, 100) / 100.0);
+    out->sharpen_.emplace(std::move(*sharpen));
+  }
   const std::vector<PlaneFormat> planes = planes_of(setup.layout);
   out->plane_count_ = static_cast<int>(planes.size());
   const std::size_t pitch_align = std::max(kPitchAlign, gpu->limits.align_tex_xfer_pitch);
@@ -354,11 +361,23 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
   target.crop = {0, 0, static_cast<float>(setup_.width), static_cast<float>(setup_.height)};
   pl_frame_set_chroma_location(&target, chroma_of(setup_.color.siting));
 
-  // libplacebo's finest filters (EWA Lanczos), without debanding: it would add grain to a frame SPAN has
-  // already cleaned. Dithering to the output's depth.
+  // libplacebo's finest filters (EWA Lanczos), dithering to the output's depth. Debanding as on screen
+  // (PlaceboScreen::Impl::compose): the Debanding box, on a frame the engine did not deband, without grain
+  // under the grade, which would stretch it in dark flat areas.
   pl_render_params params = pl_render_high_quality_params;
+  static const pl_deband_params kQuietDeband = [] {
+    pl_deband_params quiet = pl_deband_default_params;
+    quiet.grain = 0.0F;
+    return quiet;
+  }();
   params.deband_params = nullptr;
-  // The chain's Anime4K on MAIN, then the grade on the output RGB before YCbCr coding.
+  if (setup_.deband && !frame.debanded && frame.graded == 0)
+    params.deband_params = grade_ ? &kQuietDeband : &pl_deband_default_params;
+  // Exported in the source's own space (no grade): nothing to tone map, and a measured peak above the
+  // announced one must not compress the highlights the file carries as they are.
+  if (pl_color_space_equal(&image.color, &target.color)) params.peak_detect_params = nullptr;
+  // The screen's order (video_hooks): grain, Anime4K on MAIN, sharpening, then the grade on the output RGB
+  // before YCbCr coding.
   std::array<const pl_hook*, 16> hooks{};
   std::size_t count = 0;
   const auto add = [&](std::span<const pl_hook* const> some) {
@@ -373,7 +392,12 @@ FrameExport::Converted FrameExport::render(const RingFrame& frame, std::span<con
                        : grain_->hook_for(frame.grain.get(), render::grain_salt(frame.t_num, frame.t_den));
       grain != nullptr)
     add(std::array{grain});
-  add(screen_.anime4k_hooks());
+  // Anime4K on an SDR source only, as on screen: an HDR one would reach its networks PQ-encoded (halos, wrong
+  // contrast). The frame is then enlarged by libplacebo's scaling to the same size.
+  const bool sdr_source = !pl_color_space_is_hdr(&image.color);
+  if (sdr_source) add(screen_.anime4k_hooks());
+  if (const pl_hook* sharp = sharpen_ ? sharpen_->hook_for(sdr_source) : nullptr; sharp != nullptr)
+    add(std::array{sharp});
   if (grade_) add(grade_->hooks());
   params.hooks = hooks.data();
   params.num_hooks = static_cast<int>(count);
