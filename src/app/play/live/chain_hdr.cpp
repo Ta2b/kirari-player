@@ -190,7 +190,7 @@ void LookLoader::request(const PlaySettings& s, const std::filesystem::path& lut
       "looks",
       ThreadReport([](const Refusal& refused) { log_channel("app")->warn("looks: {}", refused.detail); }),
       [state = state_](const std::stop_token& stop, const ThreadReport&) {
-        set_thread_role(ThreadRole::Background);  // reading the .cube files, in the background
+        set_thread_role(ThreadRole::Awaited);  // reading the .cube files, awaited by the grade
         std::unique_lock lock(state->mutex);
         while (state->wake.wait(lock, stop, [&] { return state->pending.has_value(); })) {
           if (stop.stop_requested()) break;  // the request seen with the stop is not read

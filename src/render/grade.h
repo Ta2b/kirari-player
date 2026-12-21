@@ -50,7 +50,7 @@ class Grade {
   std::optional<OutputTune> output() const;
 
   // The look: up to kLookSlots 3D LUTs chained in the shader of anime-hdr-look.hook, each read as is and
-  // blended at its strength (reduced to a 65-point table, the stack would deviate by up to 18 PQ codes).
+  // blended at its strength (the player's single table, look_table.h, is 129 points per side).
   // nullptr: slot skipped. Two slots with the same content share their texture. Remakes the look hook, so
   // only call it when a LUT changes; strengths go through set_params, without remaking anything. Refusal if
   // libplacebo cannot read a texture: the old hook stays.
@@ -64,7 +64,8 @@ class Grade {
   std::array<std::shared_ptr<const CubeLut>, kLookSlots> shared_looks() const;
 
   // The single-table look (GradeParams::look_table, render/look_table.h): true when hooks() puts it in place
-  // of the exact hook; false without a request, or if the GPU refused it (the exact hook then stays).
+  // of the exact hook; false without a request, or if the GPU refused it, at creation or while rendering (the
+  // exact hook then stays).
   bool look_table_active() const;
   // The table builds since its creation (tests).
   std::uint64_t look_table_builds() const;

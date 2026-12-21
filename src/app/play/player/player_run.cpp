@@ -677,8 +677,12 @@ struct LoopRunner {
                          {.apply_auto = [this] { apply_auto(); }, .apply_floor = [this] { apply_floor(); }},
                          log_channel("app"), &LoopWake::push, &wake);
     if (p.display)
-      log_channel("app")->info("VRR: {} · {}", p.display->vrr.value_or(false) ? "capable" : "not capable",
-                               p.display->vrr_armed.value_or(false) ? "armed" : "not armed");
+      log_channel("app")->info(
+          "VRR: {} · {}", p.display->vrr.value_or(false) ? "capable" : "not capable",
+          !p.display->vrr_armed   ? "armed: unknown, the system does not say (paced as not armed until timed "
+                                    "presentation says it)"
+          : *p.display->vrr_armed ? "armed"
+                                  : "not armed");
     // Under Windows, the window dragged or resized: the video advances anyway (modal_repaint.h).
     ModalRepaint modal(ModalTurn{sleep_watch, pipeline, session, chain.live, p.screen, stats_sink});
     while (!session.finished() && !chain.reopen) {

@@ -219,10 +219,10 @@ constexpr std::array kImageTabs{
     Entry{"VRR is off in the system: turn on adaptive sync (KDE: Display > Adaptive sync).",
           "VRR coupé par le système : activez la synchronisation adaptative (KDE : Affichage > "
           "Synchronisation adaptative)."},
-    Entry{"VRR is off in the system: turn on Variable refresh rate in Settings > System > Display > "
-          "Graphics.",
-          "VRR coupé par le système : activez la fréquence d'actualisation variable dans Paramètres > "
-          "Système > Affichage > Graphiques."},
+    Entry{"VRR is off for this window: turn on G-SYNC for windowed and full screen mode (NVIDIA Control "
+          "Panel) or FreeSync (AMD Software: Adrenalin).",
+          "VRR coupé pour cette fenêtre : activez G-SYNC en mode fenêtré et plein écran (Panneau de "
+          "configuration NVIDIA) ou FreeSync (AMD Software : Adrenalin)."},
     Entry{"VRR only works in full screen here: motion may judder in a window.",
           "Ici, le VRR ne marche qu'en plein écran : le mouvement peut saccader en fenêtre."},
     Entry{"VRR is turned off by the system: motion may judder.",

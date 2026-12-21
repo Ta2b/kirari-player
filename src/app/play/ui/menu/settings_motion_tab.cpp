@@ -21,6 +21,7 @@
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
+#include "app/play/ui/menu/vrr_advice.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/source_fit.h"
 #include "core/auto_limits.h"
@@ -418,25 +419,31 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
 
 // The Auto above ×1: what the screen's VRR allows it, and how to arm it.
 void vrr_notes(const SettingsChoices& choices) {
-  if (!choices.display_vrr) {
-    note(i18n::tr("Without VRR, motion may judder at a fixed refresh rate."));
-    panel::tip(i18n::tr("VRR unavailable: turn on G-Sync / FreeSync / Adaptive Sync to avoid judder."));
-  } else if (choices.window_fullscreen && !choices.display_vrr_armed) {
-    note(i18n::tr("VRR is turned off by the system: motion may judder."));
 #ifdef _WIN32
-    panel::tip(
-        i18n::tr("VRR is off in the system: turn on Variable refresh rate in Settings > System > "
-                 "Display > Graphics."));
+  constexpr bool windows = true;
 #else
-    panel::tip(i18n::tr("VRR is off in the system: turn on adaptive sync (KDE: Display > Adaptive sync)."));
+  constexpr bool windows = false;
 #endif
+  switch (vrr_advice(choices.display_vrr, choices.display_vrr_armed, choices.window_fullscreen, windows)) {
+    case VrrAdvice::None:
+      break;
+    case VrrAdvice::Unavailable:
+      note(i18n::tr("Without VRR, motion may judder at a fixed refresh rate."));
+      panel::tip(i18n::tr("VRR unavailable: turn on G-Sync / FreeSync / Adaptive Sync to avoid judder."));
+      break;
+    case VrrAdvice::TurnedOff:
+      note(i18n::tr("VRR is turned off by the system: motion may judder."));
+      // Windows's own "Variable refresh rate" switch only serves DirectX 10 and 11 games: G-SYNC and
+      // FreeSync are set in the driver's panel.
+      panel::tip(windows ? i18n::tr("VRR is off for this window: turn on G-SYNC for windowed and full screen "
+                                    "mode (NVIDIA Control Panel) or FreeSync (AMD Software: Adrenalin).")
+                         : i18n::tr("VRR is off in the system: turn on adaptive sync (KDE: Display > "
+                                    "Adaptive sync)."));
+      break;
+    case VrrAdvice::FullScreenOnly:
+      note(i18n::tr("VRR only works in full screen here: motion may judder in a window."));
+      break;
   }
-#ifndef _WIN32
-  else if (!choices.window_fullscreen && !choices.display_vrr_armed) {
-    // Outside full screen, KDE does not arm VRR.
-    note(i18n::tr("VRR only works in full screen here: motion may judder in a window."));
-  }
-#endif
 }
 
 // A fixed factor during playback (command line, calibration, fallback): the line shows it and brings it back

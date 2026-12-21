@@ -193,7 +193,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .source_rate = media::Rational{.num = 24000, .den = 1001},
       .display_hz = period > 0 ? 1e6 / static_cast<double>(period) : 0.0,
       .display_vrr = display && display->vrr.value_or(false),
-      .display_vrr_armed = display && display->vrr_armed.value_or(false),
+      .display_vrr_armed = display ? display->vrr_armed : std::nullopt,
       .display_oled = display && display->oled,
       .rife_available = rife.has_value() || drba,
       .span_tiers = model ? span_tiers(model->path, {.native = native_span_here(h, st, on_cuda),

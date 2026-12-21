@@ -159,7 +159,7 @@ std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesys
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
   // A single thread, in the background: a thumbnail never takes more than one core, even during a fast hover,
   // and comes after playback (core/thread_role.h). A 1080p keyframe stays under ten or so ms.
-  set_thread_role(ThreadRole::Background);
+  set_thread_role(ThreadRole::Awaited);
   auto decoder = VideoDecoder::open(*video, DecoderOptions{.attempts = {HwApi::Software}, .threads = 1});
   if (!decoder) return std::unexpected(std::move(decoder.error()));
   return KeyframePreview(std::make_unique<State>(State{.demuxer = std::move(*demuxer),

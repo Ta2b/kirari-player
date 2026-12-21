@@ -190,7 +190,11 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
   }
   if (const pl_hook* sharp = sharpen ? sharpen->hook_for(sdr_source) : nullptr; sharp != nullptr)
     add(std::array{sharp});
-  if (graded_now && grade) add(grade->hooks());
+  if (graded_now && grade) {
+    add(grade->hooks());
+    // A look table that failed while rendering hands over to the stack: said once, as at a settings change.
+    if (look_path_noted == 0 && !grade->look_table_active()) note_look_path(grade->params());
+  }
   return count;
 }
 
