@@ -18,7 +18,9 @@
 #include "chain/plan/hdr_output.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
+#include "media/flash_dimmer.h"
 #include "media/shot_cache.h"
+#include "media/shot_timeline.h"
 
 namespace kirari::app::play {
 
@@ -263,7 +265,12 @@ std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us
   if (!to.running.flash_guard) return std::nullopt;
   if (to.shots != nullptr && to.shots->current.timeline && to.shots->current.file == to.file) {
     const media::ShotTimeline& timeline = *to.shots->current.timeline;
-    if (timeline.at(pts_us)) return timeline.dim_at(pts_us);
+    // A known shot whose gains the pre-analysis still holds back (media/shot_timeline.h, dims_settled): the
+    // ingestion's gains as well, the lower of the two, rather than full light.
+    if (timeline.at(pts_us)) {
+      if (timeline.dims_settled(pts_us)) return timeline.dim_at(pts_us);
+      return media::darkest(timeline.dim_at(pts_us), to.live.scenes().dim_at(pts_us));
+    }
   }
   return to.live.scenes().dim_at(pts_us);
 }

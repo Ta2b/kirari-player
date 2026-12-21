@@ -11,9 +11,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "kernels/ref/transfer.h"
 #include "kernels/spec/frame_stats.h"
+#include "kernels/spec/transfer.h"
 #include "media/flash_cells.h"
 #include "media/flash_guard.h"
+#include "media/shot_timeline.h"
 
 namespace {
 
@@ -190,4 +193,92 @@ TEST_CASE("attenuation: the cells are measured in light, not in code", "[flash_d
   const double grey = std::pow((0.5 + 0.055) / 1.055, 2.4);
   CHECK(cells.nits.at(0) / cells.nits.at(1) == Catch::Approx(0.5 / grey).epsilon(0.01));
   CHECK(cells.nits.at(0) == Catch::Approx(0.5 * 203.0).epsilon(0.01));
+}
+
+TEST_CASE("attenuation: a long sequence is attenuated from the cut before it", "[flash_dimmer]") {
+  // 2.5 flashes per second from image 72, a cut 0.96 s before (image 49). The long sequence is only concluded
+  // about 4.6 s after its first transition, and its start goes back to the cut: the pre-analysis must hold
+  // its images longer than that, otherwise the start of the shot is returned at full light before the
+  // sequence is known.
+  const auto dims = run(400, 72, 300, kirari::media::kDimDelayUs, 5.0, {49});
+  CHECK_FALSE(dims.contains(48 * kFrameUs));
+  for (int i = 49; i < 300; ++i) {
+    CAPTURE(i);
+    REQUIRE(dims.contains(i * kFrameUs));
+  }
+}
+
+TEST_CASE("attenuation: a repeated or slightly late pts is skipped, a jump starts over", "[flash_dimmer]") {
+  // The sequence's gains do not depend on a repeated timestamp in the middle of it.
+  FlashDimmer dimmer(0);
+  std::map<std::int64_t, FlashDim> out;
+  for (int i = 0; i < 48; ++i) {
+    const std::int64_t pts = i * kFrameUs;
+    const FlashCells cells = kirari::media::flat_cells(
+        kirari::media::kFlashCellsW, kirari::media::kFlashCellsH, i % 3 == 0 ? 200.0F : 5.0F);
+    dimmer.push(pts, cells, std::optional<std::int64_t>{0}, 10'000'000);
+    if (i == 24) dimmer.push(pts - 10'000, cells, std::optional<std::int64_t>{0}, 10'000'000);
+    for (FlashDim& dim : dimmer.take()) out[dim.pts_us] = dim;
+  }
+  CHECK_FALSE(out.contains((24 * kFrameUs) - 10'000));
+  REQUIRE(out.contains(30 * kFrameUs));
+  CHECK(gain_at(out.at(30 * kFrameUs), 0, 0) <= kirari::media::kDimSceneFloor + 0.001);
+  // A jump back of more than half a second returns what was waiting and starts over, cuts included.
+  FlashDimmer ahead(kirari::media::kDimDelayUs);
+  const auto flat = [](float nits) {
+    return kirari::media::flat_cells(kirari::media::kFlashCellsW, kirari::media::kFlashCellsH, nits);
+  };
+  ahead.push(0, flat(200.0F), std::optional<std::int64_t>{0}, 2'000'000);
+  ahead.push(kFrameUs, flat(5.0F), std::optional<std::int64_t>{0}, 2'000'000);
+  REQUIRE(ahead.pending_from() == 0);
+  ahead.push(-1'000'000, flat(5.0F), std::nullopt, 0);
+  CHECK(ahead.take().size() == 2);
+  CHECK(ahead.pending_from() == -1'000'000);
+}
+
+TEST_CASE("attenuation: saturated red is measured in light, in PQ and HLG too", "[flash_dimmer]") {
+  namespace fs = kirari::kernels::frame_stats;
+  namespace ref = kirari::kernels::ref;
+  using kirari::kernels::FrameTransfer;
+  constexpr std::size_t kPoints = static_cast<std::size_t>(fs::kGridW) * fs::kGridH;
+  // BT.709 red at SDR white, in BT.2020 primaries, encoded in PQ and in HLG (at 1,000 cd/m², SDR white at
+  // 75 % of the signal): the same red as an SDR (1, 0, 0), IRIS's 320.
+  const auto red_of = [&](float r, float g, float b, FrameTransfer transfer) {
+    const std::vector<float> rp(kPoints, r), gp(kPoints, g), bp(kPoints, b);
+    const FlashCells cells = kirari::media::flash_cells_of(rp, gp, bp, transfer, 100.0F);
+    REQUIRE(cells.has_red());
+    return cells.red.at(0);
+  };
+  CHECK(red_of(1.0F, 0.0F, 0.0F, FrameTransfer::Sdr) == Catch::Approx(320.0F));
+  const kirari::kernels::Rgb wide =
+      ref::convert_primaries({.r = 1.0F, .g = 0.0F, .b = 0.0F}, kirari::kernels::kBt709ToBt2020);
+  const float white = kirari::kernels::frame_stats::kSdrWhiteNits;
+  const auto pq = [&](float l) { return ref::pq_inverse_eotf(l * white); };
+  CHECK(red_of(pq(wide.r), pq(wide.g), pq(wide.b), FrameTransfer::Pq) == Catch::Approx(320.0F).epsilon(0.03));
+  // HLG: the display light of a channel is (inverse OETF)^1.2 of 1,000 cd/m².
+  const auto hlg = [&](float l) { return ref::hlg_oetf(std::pow(l * white / 1000.0F, 1.0F / 1.2F)); };
+  CHECK(red_of(hlg(wide.r), hlg(wide.g), hlg(wide.b), FrameTransfer::Hlg) ==
+        Catch::Approx(320.0F).epsilon(0.03));
+  // A gray is not red, in any transfer.
+  CHECK(red_of(0.5F, 0.5F, 0.5F, FrameTransfer::Pq) == 0.0F);
+  CHECK(red_of(0.5F, 0.5F, 0.5F, FrameTransfer::Hlg) == 0.0F);
+}
+
+TEST_CASE("attenuation: gains not yet returned by the pre-analysis fall back on the ingestion",
+          "[flash_dimmer]") {
+  using kirari::media::darkest;
+  const FlashDim half{.pts_us = 0, .w = 1, .h = 1, .gains = {0.5F}};
+  const FlashDim fifth{.pts_us = 0, .w = 1, .h = 1, .gains = {0.2F}};
+  CHECK_FALSE(darkest(std::nullopt, std::nullopt));
+  CHECK(darkest(half, std::nullopt)->gains.at(0) == 0.5F);
+  CHECK(darkest(std::nullopt, fifth)->gains.at(0) == 0.2F);
+  CHECK(darkest(half, fifth)->gains.at(0) == 0.2F);
+  // The timeline knows from which instant the pre-analysis still holds images back.
+  kirari::media::ShotTimeline timeline;
+  CHECK(timeline.dims_settled(5'000'000));
+  timeline.set_dims_pending(3'000'000);
+  CHECK(timeline.dims_settled(2'999'999));
+  CHECK_FALSE(timeline.dims_settled(3'000'000));
+  timeline.set_dims_pending(std::nullopt);
+  CHECK(timeline.dims_settled(3'000'000));
 }

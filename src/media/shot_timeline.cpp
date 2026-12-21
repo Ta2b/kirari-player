@@ -164,6 +164,16 @@ std::vector<FlashDim> ShotTimeline::dims() const {
   return dims_;
 }
 
+void ShotTimeline::set_dims_pending(std::optional<std::int64_t> pending_us) {
+  const std::scoped_lock lock(mutex_);
+  dims_pending_ = pending_us;
+}
+
+bool ShotTimeline::dims_settled(std::int64_t pts_us) const {
+  const std::scoped_lock lock(mutex_);
+  return !dims_pending_ || pts_us < *dims_pending_;
+}
+
 // --- Versions and reading ---
 
 std::uint64_t ShotTimeline::version() const {

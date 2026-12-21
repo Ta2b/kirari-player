@@ -18,15 +18,35 @@ FlashDim darker(const FlashDim& a, const FlashDim& b) {
   return out;
 }
 
+std::optional<FlashDim> darkest(const std::optional<FlashDim>& a, const std::optional<FlashDim>& b) {
+  if (!a) return b;
+  if (!b) return a;
+  return darker(*a, *b);
+}
+
 // --- Images ---
+
+namespace {
+
+double mean_of(const std::vector<float>& values) {
+  double sum = 0.0;
+  for (const float v : values) sum += v;
+  return values.empty() ? 0.0 : sum / static_cast<double>(values.size());
+}
+
+}  // namespace
 
 void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::optional<std::int64_t> danger_from,
                        std::int64_t danger_until) {
-  if (!frames_.empty() && (pts_us <= frames_.back().pts_us || cells.w != frames_.back().cells.w ||
-                           cells.h != frames_.back().cells.h)) {
-    finish();
-    frames_.clear();
-    spans_.clear();
+  if (!frames_.empty()) {
+    const PtsStep step = pts_step(frames_.back().pts_us, pts_us);
+    if (step == PtsStep::Stale) return;
+    if (step == PtsStep::Jump || cells.w != frames_.back().w || cells.h != frames_.back().h) {
+      finish();
+      std::vector<FlashDim> returned = std::move(out_);
+      reset();
+      out_ = std::move(returned);
+    }
   }
   if (cells.empty()) return;
   if (danger_from && danger_until > *danger_from) {
@@ -39,7 +59,11 @@ void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::option
       spans_.push_back({.from_us = *danger_from, .until_us = danger_until});
     }
   }
-  frames_.push_back({.pts_us = pts_us, .cells = cells});
+  frames_.push_back({.pts_us = pts_us,
+                     .w = cells.w,
+                     .h = cells.h,
+                     .nits = mean_of(cells.nits),
+                     .red = cells.has_red() ? std::optional(mean_of(cells.red)) : std::nullopt});
   settle(pts_us, false);
 }
 
@@ -53,6 +77,11 @@ void FlashDimmer::finish() {
 
 void FlashDimmer::cut(std::int64_t pts_us) {
   if (cuts_.empty() || pts_us > cuts_.back()) cuts_.push_back(pts_us);
+}
+
+std::optional<std::int64_t> FlashDimmer::pending_from() const {
+  const auto waiting = std::ranges::find_if(frames_, [](const Frame& frame) { return !frame.done; });
+  return waiting != frames_.end() ? std::optional(waiting->pts_us) : std::nullopt;
 }
 
 void FlashDimmer::reset() {
@@ -89,10 +118,15 @@ double FlashDimmer::strength(std::int64_t pts_us) const {
 }
 
 void FlashDimmer::settle(std::int64_t newest_us, bool all) {
-  for (Frame& frame : frames_) {
+  // The edges only change with a new image: the strength of each kept one, once for all those returned now.
+  std::vector<double> strengths;
+  for (std::size_t i = 0; i < frames_.size(); ++i) {
+    Frame& frame = frames_[i];
     if (frame.done) continue;
     if (!all && newest_us - frame.pts_us < delay_us_) break;
-    render(frame);
+    if (strengths.empty())
+      for (const Frame& other : frames_) strengths.push_back(strength(other.pts_us));
+    render(i, strengths);
     frame.done = true;
   }
   // Kept: those waiting, and the past that the window of an image to return needs.
@@ -107,12 +141,6 @@ void FlashDimmer::settle(std::int64_t newest_us, bool all) {
 
 namespace {
 
-double mean_of(const std::vector<float>& values) {
-  double sum = 0.0;
-  for (const float v : values) sum += v;
-  return values.empty() ? 0.0 : sum / static_cast<double>(values.size());
-}
-
 // The gain that brings the difference from lo to hi under step; 1 when the image does not go low enough to
 // flash.
 double needed(double lo, double hi, double step, double power) {
@@ -122,26 +150,28 @@ double needed(double lo, double hi, double step, double power) {
 
 }  // namespace
 
-void FlashDimmer::render(const Frame& frame) {
-  const double s = strength(frame.pts_us);
+void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths) {
+  const Frame& frame = frames_[index];
+  const double s = strengths[index];
   if (s <= 0.0) {
     scene_.reset();
     return;
   }
   Scene& scene = scene_ ? *scene_ : scene_.emplace(Scene{.last_us = frame.pts_us - kDimFallUs});
   // The low and high of the sequence's images: around this one, and over all the kept lookahead.
-  const bool red = frame.cells.has_red();
+  const bool red = frame.red.has_value();
   double low = 1e30, high = 0.0, ahead_low = 1e30, ahead_high = 0.0;
   double red_low = 1e30, red_high = 0.0, ahead_red_low = 1e30, ahead_red_high = 0.0;
-  for (const Frame& other : frames_) {
-    if (other.pts_us < frame.pts_us - kDimWindowUs || strength(other.pts_us) <= 0.0) continue;
+  for (std::size_t i = 0; i < frames_.size(); ++i) {
+    const Frame& other = frames_[i];
+    if (other.pts_us < frame.pts_us - kDimWindowUs || strengths[i] <= 0.0) continue;
     const bool near = other.pts_us <= frame.pts_us + kDimWindowUs;
-    const double l = mean_of(other.cells.nits);
+    const double l = other.nits;
     ahead_low = std::min(ahead_low, l);
     ahead_high = std::max(ahead_high, l);
     if (near) low = std::min(low, l), high = std::max(high, l);
-    if (!red || !other.cells.has_red()) continue;
-    const double r = mean_of(other.cells.red);
+    if (!red || !other.red) continue;
+    const double r = *other.red;
     ahead_red_low = std::min(ahead_red_low, r);
     ahead_red_high = std::max(ahead_red_high, r);
     if (near) red_low = std::min(red_low, r), red_high = std::max(red_high, r);
@@ -149,7 +179,7 @@ void FlashDimmer::render(const Frame& frame) {
   scene.low = std::min(scene.low, low);
   if (red && red_low < 1e29) scene.red_low = std::min(scene.red_low, red_low);
   // The sequence's gain: right away what the nearby images ask for, in kDimFallUs what the lookahead's ask
-  // for.
+  // for. The red is measured in sRGB codes (flash_cells.h), where a gain on the light weighs its power 1/2.4.
   constexpr double kRedPower = 2.4;
   const double now = std::min(needed(scene.low, high, kDimStepNits, 1.0),
                               needed(scene.red_low, red_high, kDimRedStep, kRedPower));
@@ -161,13 +191,13 @@ void FlashDimmer::render(const Frame& frame) {
   scene.last_us = frame.pts_us;
   // A flash too strong for kDimSceneFloor: the image's ceiling, above the sequence's low.
   double g = scene.gain;
-  const double l = mean_of(frame.cells.nits);
+  const double l = frame.nits;
   if (scene.low < kFlashDarkNits) {
     const double ceiling = (scene.gain * scene.low) + kDimStepNits;
     if (g * l > ceiling) g = ceiling / l;
   }
   if (red && scene.red_low < 1e29) {
-    const double r = mean_of(frame.cells.red);
+    const double r = *frame.red;
     const double scale = std::pow(g, 1.0 / kRedPower);
     const double ceiling = (std::pow(scene.gain, 1.0 / kRedPower) * scene.red_low) + kDimRedStep;
     if (r * scale > ceiling) g = std::pow(ceiling / r, kRedPower);

@@ -25,9 +25,11 @@ void UpscaleStage::analyze_source(const DecodedFrame& frame) {
   if (!frame_stats_ || !setup_.live) return;
   gpu::KernelOps& ops = *setup_.backend->kernels();
   // Finished analyses go to the scenes, in order; a refused analysis is dropped and the next one continues.
+  // Its frame is missing from the scenes like a late one: the flash limiter learns it.
   while (!stats_pending_.empty()) {
     auto taken = ops.frame_stats_take(stats_pending_.front().ticket);
     if (!taken) {
+      setup_.live->scenes().missed(stats_pending_.front().pts_us);
       stats_pending_.erase(stats_pending_.begin());
       continue;
     }

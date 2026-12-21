@@ -171,7 +171,7 @@ TEST_CASE("flashes: under 160 cd/m² only, like IRIS (BT.1702)", "[flash_guard]"
   CHECK_FALSE(first_limit(faint, 16, 20.0F, 28.0F, 5.0));
 }
 
-TEST_CASE("flashes: the first variation counts, rising or falling (A42-17)", "[flash_guard]") {
+TEST_CASE("flashes: the first variation counts, rising or falling", "[flash_guard]") {
   // At 4 Hz, one transition every eighth of a second: the seventh at 875 ms, wherever we start (starting on
   // black used to wait 1,000 ms, its first rise not being counted).
   for (const bool starts_high : {false, true}) {
@@ -189,7 +189,7 @@ TEST_CASE("flashes: the first variation counts, rising or falling (A42-17)", "[f
   CHECK_FALSE(first_limit(slow, 16, 0.0F, 203.0F, 3.0));
 }
 
-TEST_CASE("flashes: an analysis lost during a run of variations counts (A42-18)", "[flash_guard]") {
+TEST_CASE("flashes: an analysis lost during a run of variations counts", "[flash_guard]") {
   // 3 Hz: six transitions per second, under the threshold. A lost image in the middle can hide two.
   FlashGuard guard;
   bool limited = false;
@@ -226,4 +226,101 @@ TEST_CASE("flashes: a still frame is not capped when analyses are missing", "[fl
   lost.push(0, 0.0);
   lost.push(41'708, 120.0);
   for (int i = 2; i < 48; ++i) CHECK_FALSE(lost.missed(i * std::int64_t{41'708}));
+}
+
+namespace {
+
+// Full-screen black and white at 4 Hz (one transition every eighth of a second), 24 fps; every `repeat`-th
+// image carries the timestamp of the one before it (a badly stamped TS or MKV). The instant of the first
+// ceiling.
+std::optional<std::int64_t> first_limit_repeated(int repeat) {
+  FlashGuard guard;
+  for (int i = 1; i < 72; ++i) {
+    const std::int64_t pts = (i % repeat == 0 ? i - 1 : i) * std::int64_t{41'667};
+    const bool white = (i * 41'667 / 125'000) % 2 == 1;
+    if (guard.push(pts, white ? 200.0 : 0.0)) return pts;
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+TEST_CASE("flashes: a repeated pts does not forget the flashes", "[flash_guard]") {
+  // A repeated timestamp used to pass for a jump: the history was erased every seven images and the sequence
+  // was never judged dangerous.
+  const auto at = first_limit_repeated(7);
+  REQUIRE(at);
+  CHECK(*at < 1'500'000);
+  // A lost analysis at a repeated timestamp does not erase anything either.
+  FlashGuard guard;
+  bool limited = false;
+  for (int i = 0; i < 48; ++i) {
+    const std::int64_t pts = i * std::int64_t{41'667};
+    if (i % 5 == 4) CHECK(guard.missed(pts - 41'667) == (pts - 41'667 < guard.limited_until()));
+    limited = guard.push(pts, (i * 41'667 / 125'000) % 2 == 1 ? 200.0 : 0.0) || limited;
+  }
+  CHECK(limited);
+}
+
+TEST_CASE("flashes: a jump forward does not count the gap as flashing", "[flash_guard]") {
+  // 3 flashes per second for 2.5 s, a jump of 2 s, 1.2 s more: never four seconds of flashes out of five.
+  // The gap used to be credited as busy and to complete the long sequence.
+  FlashGuard guard;
+  bool limited = false;
+  const auto push = [&](std::int64_t pts, std::int64_t since) {
+    const bool white = ((pts - since) * 6 / 1'000'000) % 2 == 1;
+    limited = guard.push(pts, white ? 203.0 : 0.0) || limited;
+  };
+  for (std::int64_t pts = 0; pts < 2'500'000; pts += 16'667) push(pts, 0);
+  for (std::int64_t pts = 4'500'000; pts < 5'700'000; pts += 16'667) push(pts, 4'500'000);
+  CHECK_FALSE(limited);
+  // Without the gap, five seconds in a row are a long sequence.
+  FlashGuard steady;
+  bool steady_limited = false;
+  for (std::int64_t pts = 0; pts < 5'000'000; pts += 16'667)
+    steady_limited = steady.push(pts, (pts * 6 / 1'000'000) % 2 == 1 ? 203.0 : 0.0) || steady_limited;
+  CHECK(steady_limited);
+}
+
+TEST_CASE("flashes: the darker frame is that of the whole variation (BT.1702)", "[flash_guard]") {
+  // 150 to 300 cd/m² by steps of 10 per image, at 120 fps: 4 flashes per second. Each variation starts under
+  // 160 cd/m² (rising) or ends there (falling); the pair of images where the sum passes 14 is above 160.
+  FlashGuard guard;
+  bool limited = false;
+  for (int i = 0; i < 240; ++i) {
+    const int phase = i % 30;
+    const double nits = 150.0 + 10.0 * (phase <= 15 ? phase : 30 - phase);
+    limited = guard.push(i * std::int64_t{8'333}, nits) || limited;
+  }
+  CHECK(limited);
+  // Entirely above 160 cd/m²: nothing, like IRIS.
+  FlashGuard bright;
+  bool bright_limited = false;
+  for (int i = 0; i < 240; ++i) {
+    const int phase = i % 30;
+    const double nits = 170.0 + 10.0 * (phase <= 15 ? phase : 30 - phase);
+    bright_limited = bright.push(i * std::int64_t{8'333}, nits) || bright_limited;
+  }
+  CHECK_FALSE(bright_limited);
+}
+
+TEST_CASE("flashes: a tiny opposite difference does not break a variation", "[flash_guard]") {
+  // 20 to 60 cd/m² and back by steps of 8, at 120 fps (6 flashes per second); between two steps, texture
+  // noise moves every zone by more than 0.5 cd/m² but the mean by 0.2 cd/m² only, against the variation. Each
+  // step of 8 alone is under the threshold: the noise used to restart every variation.
+  FlashGuard guard;
+  bool limited = false;
+  for (int i = 0; i < 240; ++i) {
+    const int step = (i / 2) % 10;
+    const double base = 20.0 + 8.0 * (step <= 5 ? step : 10 - step);
+    std::array<float, kFlashZones> zones{};
+    for (std::size_t z = 0; z < zones.size(); ++z) {
+      // Against the direction of the variation: -0.2 while rising, +0.2 while falling.
+      const double against = step < 5 ? -0.2 : 0.2;
+      const double noise = i % 2 == 1 ? (z % 2 == 0 ? 1.2 : -1.2) + against : 0.0;
+      zones.at(z) = static_cast<float>(base + noise);
+    }
+    limited = guard.push(i * std::int64_t{8'333}, zones) || limited;
+  }
+  CHECK(limited);
 }
