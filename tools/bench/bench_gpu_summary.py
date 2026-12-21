@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Summary of the GPU profile of an A/B bench (tools/bench/bench.sh): reads the excerptN-roundT-V-*.gpu.tsv files
 `kirari play --stats` writes next to its records and gives, per stage ("RIFE · rife_v4.25", SPAN…), the median of
-each pass, A then B, and the difference of B's medians against A's.
+each pass, A then B, and the difference of B's medians against A's, judged like bench_summary.py (noise,
+to confirm under five passes, confirmed gain or regression).
 
   python3 -I tools/bench/bench_gpu_summary.py FOLDER
 
@@ -14,6 +15,9 @@ import os
 import re
 import statistics
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bench_summary import verdict  # noqa: E402  (the same noise rule and minimum of passes)
 
 NAME = re.compile(r"excerpt(\d+)-round(\d+)-([AB])-\d+(?:-\d+)?\.gpu\.tsv$")  # bench.sh: -<epoch>-<index>
 
@@ -62,7 +66,8 @@ def report(runs):
             lines.append(f"clip {clip} · {fam} ({names})")
             lines.append("  A: " + " ".join(f"{v:.2f}" for v in a) + f"  median {ma:.2f} ms")
             lines.append("  B: " + " ".join(f"{v:.2f}" for v in b) + f"  median {mb:.2f} ms")
-            lines.append(f"  B against A: {(mb / ma - 1) * 100:+.1f} %" if ma > 0 else "  A is zero")
+            judged = verdict(a, b, higher_is_better=False)
+            lines.append(f"  B against A: {(mb / ma - 1) * 100:+.1f} % ({judged})" if ma > 0 else "  A is zero")
     return "\n".join(lines)
 
 

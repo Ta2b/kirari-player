@@ -106,7 +106,14 @@ def fingerprints(args):
     return 0
 
 
+def personal_path(text):
+    """A home folder (Linux, macOS, ~) or a Windows drive path, with one backslash as written in a file."""
+    return re.search(r"/home/|/Users/|[A-Za-z]:\\|~/", text) is not None
+
+
 def selftest():
+    # The guard itself: a Windows path written as a user writes it is caught.
+    assert personal_path("source = 'C:\\Users\\x\\a.mkv'"), "C:\\Users\\x not caught"
     m = read_manifest()
     names = [c["name"] for c in m["clips"]]
     assert len(names) == len(set(names)), "duplicate clip names"
@@ -120,7 +127,7 @@ def selftest():
         assert c["exercises"], c["name"]
     # No personal path in the manifest (rights and privacy).
     content = MANIFEST.read_text(encoding="utf-8")
-    assert not re.search(r"/home/|/Users/|[A-Za-z]:\\\\|~/", content), "personal path in clips.toml"
+    assert not personal_path(content), "personal path in clips.toml"
     print(f"clips.toml: {len(names)} clips, {len(ids)} source(s), conforms")
     return 0
 

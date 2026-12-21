@@ -28,9 +28,8 @@ def luma(x):
 
 
 def ssim(ref, test):
-    """SSIM over disjoint 8×8 blocks of the BT.709 luminance. Four definitions coexist: 8×8 blocks (measures.py,
-    interp_fp8.py), Gaussian 11 σ 1.5 (quantize_span.py), 7×7 uniform per channel (commun.py); each threshold was
-    set with its own, do not compare them from one tool to another."""
+    """SSIM over disjoint 8×8 blocks of the BT.709 luminance. tools/span/quantize_span.py uses another one
+    (Gaussian 11, σ 1.5): each threshold was set with its own, do not compare them from one tool to the other."""
     a, b = luma(ref), luma(test)
     h, w = (a.shape[0] // 8) * 8, (a.shape[1] // 8) * 8
 

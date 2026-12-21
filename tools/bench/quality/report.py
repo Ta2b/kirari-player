@@ -2,6 +2,14 @@
 
 A threshold is a gate: lowest allowed fidelity PSNR, highest allowed worst fidelity difference (8-bit codes),
 lowest allowed mean truth PSNR. Thresholds only hold for the configuration they name.
+
+What the gates judge: they are relative, written from one measurement plus a margin (write_gates), on the
+configuration of thresholds.json (synthetic 1280x720 scenes, not the anime clips of tools/bench/clips.toml).
+They catch a regression of SPAN, ArtCNN and DistilDRBA, whose worst difference to FP32 stays within two codes.
+RIFE 4.25 and 4.22 lite are NOT judged on their worst difference: their FP16 graphs already differ from FP32 by
+tens of codes on these scenes, so their gate (52.29 and 32.08 codes in thresholds.json) lets through any
+regression below that. Judging them needs absolute gates set on the reference clips (quality.sh on the
+extracts of clips.toml), which no measurement has set yet.
 """
 import json
 import os
@@ -92,8 +100,9 @@ def write_gates(path, report, loosen=False):
                 looser.append(f"{model}: {key} {before} -> {value}")
                 if not loosen:
                     values[key] = before
-    # The networks this run did not measure (--only span) keep their thresholds: rewritten from this run alone,
-    # the file lost them, and check_gates no longer judged those networks.
+    # The networks this run did not measure (--only span) keep their thresholds when the configuration is the
+    # file's: rewritten from this run alone, the file lost them, and check_gates no longer judged those
+    # networks. Another configuration starts a new file: the old thresholds held for the old one only.
     merged = {**old, **gates}
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"config": report["config"], "networks": merged}, f, ensure_ascii=False, indent=1)
