@@ -10,6 +10,7 @@
 #include <format>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -423,8 +424,8 @@ std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& f
     else
       continue;
     const std::string_view rest = std::string_view(line).substr(second + 1);
-    const char* const rest_end = rest.data() + rest.size();
-    const auto parsed = std::from_chars(rest.data(), rest_end, record.psnr_db);
+    const char* const rest_end = std::to_address(rest.end());
+    const auto parsed = std::from_chars(std::to_address(rest.begin()), rest_end, record.psnr_db);
     // A damaged line is no verdict: the comparison runs again rather than trust it.
     if (parsed.ec != std::errc{} || !std::isfinite(record.psnr_db)) continue;
     if (parsed.ptr != rest_end) {
