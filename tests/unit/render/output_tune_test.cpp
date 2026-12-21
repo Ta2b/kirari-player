@@ -157,4 +157,19 @@ TEST_CASE("black toe: true black under RGB 4, nights kept, increasing curve (shi
   }
 }
 
+// D23-01, awaiting the maintainer's decision on the grade's default levels: kept as a known gap
+// ([!shouldfail] runs it and reports it). With "Surface white" at 40 % (the default), the curve is solved to
+// put the source's white at 0.4 × peak, and its top (10,000 nits of content) lands near 526 nits on a
+// 1000-nit display: nothing in an SDR source reaches the panel's peak.
+TEST_CASE("HDR output: something reaches the panel's peak with the default settings (known gap, D23-01)",
+          "[render][tune][!shouldfail]") {
+  const gpu_test::Pile stack;
+  GradeParams p = gpu_test::player_params(1000.0);
+  p.white_level = 0.4;
+  const OutputTune tune = output_tune(p, stack.luts, 203.0, 1000.0);
+  const double top = compress_neutral(10000.0, 203.0, tune.curve_peak) * tune.curve_gain;
+  INFO("surface white " << tune.white << ", top of the curve " << top << " nits");
+  CHECK(top >= 0.9 * 1000.0);
+}
+
 }  // namespace kirari::render

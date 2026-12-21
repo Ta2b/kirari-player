@@ -172,36 +172,36 @@ std::expected<std::optional<std::string>, Refusal> read_file(const std::filesyst
   return text;
 }
 
-// A play.toml with invalid TOML is about to be replaced: a copy keeps it first
+// A play.toml about to be replaced while it holds something the rewrite drops (invalid TOML, a mistaken
+// value, a file the lenient reading gave up on): a copy keeps it first
 // ("play.toml.invalide-YYYYMMDD-HHMMSS"), so that a hand edit made during the session is not lost. Refused
 // without a copy.
 std::expected<void, Refusal> keep_invalid_copy(const std::filesystem::path& path) {
-  // At most kKept copies, the most recent ones; an identical copy already kept is enough: a disk that refuses
-  // writing does not fill the folder with a copy every ten seconds.
-  constexpr std::size_t kKept = 5;
-  const std::string prefix = core::to_utf8(path.filename()) + ".invalide-";
-  std::vector<std::filesystem::path> copies;
-  std::error_code error;
-  for (const auto& entry : std::filesystem::directory_iterator(path.parent_path(), error)) {
-    if (core::to_utf8(entry.path().filename()).starts_with(prefix)) copies.push_back(entry.path());
-  }
-  std::ranges::sort(copies);  // the timestamp sorts the names
+  // An identical copy already kept is enough: a disk that refuses writing does not fill the folder with a
+  // copy every ten seconds.
   const auto current = core::read_text_file_if_present(path);
-  for (const std::filesystem::path& copy : copies) {
+  for (const std::filesystem::path& copy : invalid_copies(path)) {
     const auto kept = core::read_text_file_if_present(copy);
     if (current && kept && *current == *kept) return {};
   }
-  const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-  std::filesystem::path aside = path;
-  aside += std::format(".invalide-{:%Y%m%d-%H%M%S}", now);
+  const std::filesystem::path aside = invalid_copy_name(path);
+  std::error_code error;
   std::filesystem::copy_file(path, aside, std::filesystem::copy_options::overwrite_existing, error);
   if (error)
     return refuse(RefusalCode::FileUnwritable,
                   std::format("{}: cannot copy the old file ({})", core::to_utf8(path), error.message()));
   log_channel("app")->warn("{} invalid: copy kept in {}", core::to_utf8(path.filename()),
                            core::to_utf8(aside.filename()));
-  prune_invalid_copies(path, kKept);  // the common cap, here that of this file
+  prune_invalid_copies(path);
   return {};
+}
+
+// A file from before version 2, set aside as play.toml.v<N> rather than deleted, so that its settings can
+// still be read there; a copy already there (a backup restored by hand twice) is not replaced.
+std::filesystem::path old_version_name(const std::filesystem::path& path, std::int64_t version) {
+  std::filesystem::path kept = path;
+  kept += std::format(".v{}", version);
+  return unused_name(kept);
 }
 
 }  // namespace
@@ -223,8 +223,7 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
   // A file from before version 2 (the sections and keys of that time) is not read: the defaults replace it.
   // It is set aside as play.toml.v<N> rather than deleted, so that its settings can still be read there.
   if (const auto version = file_version(text); version < kSettingsVersion) {
-    std::filesystem::path kept = path;
-    kept += std::format(".v{}", version);
+    const std::filesystem::path kept = old_version_name(path, version);
     std::error_code moved;
     std::filesystem::rename(path, kept, moved);
     // The rename refused (file held, permissions): a copy of the text already read, otherwise the first save
@@ -301,6 +300,50 @@ SaveOrder& save_order() {
   return order;
 }
 
+// A file from before version 2 found at rewrite (restored by hand during the session): kept aside as
+// play.toml.v<N> before the rewrite replaces it, unless the loading already copied it.
+std::expected<void, Refusal> keep_old_version(const std::filesystem::path& path, const std::string& text) {
+  if (text.find_first_not_of(" \t\r\n") == std::string::npos) return {};
+  const std::int64_t version = file_version(text);
+  std::filesystem::path first = path;
+  first += std::format(".v{}", version);
+  if (core::read_text_file_if_present(first).value_or(std::nullopt) == text) return {};
+  return core::write_text_atomically(old_version_name(path, version), text);
+}
+
+// The text to write over a file of this version or a newer one (old): this process's settings (fresh) merged
+// with what the file holds that this process did not change.
+std::expected<std::string, Refusal> merged_text(const std::filesystem::path& path, const toml::table& old,
+                                                const toml::table& fresh) {
+  toml::table merged = fresh;
+  // The file read as at loading: a value it does not know (more recent version) is set aside, without making
+  // the keep_unknown_keys base fail.
+  toml::table pruned = old;
+  const auto on_disk = read_settings_lenient(pruned, nullptr);
+  // Given up on (too many refused values): neither its unknown keys nor its values can be kept, the file is
+  // kept aside before the rewrite replaces it.
+  if (!on_disk)
+    if (auto copy = keep_invalid_copy(path); !copy) return std::unexpected(copy.error());
+  toml::parse_result disk = on_disk ? toml::parse(format_settings(*on_disk)) : toml::parse_result{};
+  // Rewritten in the meantime by another launch: its keys stay, only ours change.
+  if (const auto before = remembered(path); before && disk) {
+    merged = disk.table();
+    apply_own_changes(merged, *before, fresh);
+  }
+  const auto version = old["version"].value<std::int64_t>();
+  const bool newer_file = version && *version > kSettingsVersion;
+  if (on_disk) {
+    keep_unknown_keys(merged, pruned, settings_from_table);
+    // The value set aside comes back as it is as long as this process has not changed it; a mistake in a file
+    // of this version is dropped, the file kept aside first.
+    if (disk && keep_rejected_values(merged, old, pruned, disk.table(), newer_file) > 0)
+      if (auto copy = keep_invalid_copy(path); !copy) return std::unexpected(copy.error());
+  }
+  // Never lowered: the recent version, launched again, knows that an older player went by.
+  if (newer_file) merged.insert_or_assign("version", *version);
+  return ordered_text(merged);
+}
+
 std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& path,
                                                   const PlaySettings& settings);
 
@@ -355,34 +398,18 @@ std::expected<void, Refusal> save_settings_locked(const std::filesystem::path& p
   auto existing = read_file(path);
   if (!existing) return std::unexpected(existing.error());
   set_unreadable(path, false);
-  // An old file (before version 2) is not merged: it is replaced.
+  // An old file (before version 2) is not merged: it is replaced, kept aside first when it appeared since the
+  // loading (a backup restored by hand during the session).
+  if (*existing && file_version(**existing) < kSettingsVersion)
+    if (auto kept = keep_old_version(path, **existing); !kept) return kept;
   if (*existing && file_version(**existing) >= kSettingsVersion) {
     toml::parse_result old = toml::parse(**existing);
     if (!old) {
       if (auto copy = keep_invalid_copy(path); !copy) return copy;
-    }
-    if (old && fresh) {
-      toml::table merged = fresh.table();
-      // The file read as at loading: a value it does not know (more recent version) is set aside, without
-      // making the keep_unknown_keys base fail.
-      toml::table pruned = old.table();
-      const auto on_disk = read_settings_lenient(pruned, nullptr);
-      toml::parse_result disk = on_disk ? toml::parse(format_settings(*on_disk)) : toml::parse_result{};
-      // Rewritten in the meantime by another launch: its keys stay, only ours change.
-      if (const auto before = remembered(path); before && disk) {
-        merged = disk.table();
-        apply_own_changes(merged, *before, fresh.table());
-      }
-      if (on_disk) {
-        keep_unknown_keys(merged, pruned, settings_from_table);
-        // The value set aside comes back as it is as long as this process has not changed it.
-        if (disk) keep_rejected_values(merged, old.table(), pruned, disk.table());
-      }
-      // Never lowered: the recent version, launched again, knows that an older player went by.
-      if (const auto version = old.table()["version"].value<std::int64_t>();
-          version && *version > kSettingsVersion)
-        merged.insert_or_assign("version", *version);
-      text = ordered_text(merged);
+    } else if (fresh) {
+      auto merged = merged_text(path, old.table(), fresh.table());
+      if (!merged) return std::unexpected(merged.error());
+      text = std::move(*merged);
     }
   }
   auto written = core::write_text_atomically(path, text);

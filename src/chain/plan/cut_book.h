@@ -18,8 +18,8 @@
 namespace kirari::app::play {
 
 // The shots' answer for the pair (a, b], a < b: true if b is in a shot that starts at a real cut after a,
-// false if a and b are in the same shot, nothing if one of the two is in no shot or if b's shot starts
-// without a known cut (analysis start).
+// false if a and b are in the same shot, nothing if one of the two is in no shot, if b's shot starts without
+// a known cut (analysis start) or if their shot holds a cut erased to keep it long enough (Shot::cut_inside).
 std::optional<bool> known_cut(std::span<const media::Shot> shots, std::int64_t a_us, std::int64_t b_us);
 
 class CutBook {

@@ -35,6 +35,7 @@
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_shots.h"
 #include "app/play/live/chain_stats.h"
+#include "app/play/live/chain_verdict.h"
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/after_gap.h"
 #include "app/play/player/close_watch.h"
@@ -147,6 +148,9 @@ struct ModalTurn {
   }
 };
 
+// The pace of the online services: a pause, a new position or a credits result shows within this delay.
+constexpr std::int64_t kServicesPeriodUs = 250'000;
+
 void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions,
                        ModalRepaint& modal) {
   const ModalRepaint::Armed armed(modal);
@@ -159,10 +163,16 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
     if (p.ui.handle(event, host_now_us(), actions)) continue;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
-  follow_series(p, chain);  // before the credits, which wait for it
-  follow_themes(p, chain);
-  follow_discord(p, chain);
-  follow_lists(p, chain);
+  // The online services (series, credits, Discord, lists) at a human pace: each round redid their
+  // formatting, allocations and locks, up to a thousand times per second on the thread that presents.
+  if (const std::int64_t now = host_now_us();
+      now - p.services_at_us >= kServicesPeriodUs || now < p.services_at_us) {
+    p.services_at_us = now;
+    follow_series(p, chain);  // before the credits, which wait for it
+    follow_themes(p, chain);
+    follow_discord(p, chain);
+    follow_lists(p, chain);
+  }
   follow_screenshots(p, chain);
 }
 
@@ -413,6 +423,9 @@ SessionConfig make_session_config(Player& p, const PlaySettings& settings, const
   config.start_us = start_us;
   out.set_sample_aspect(config.video_sar);
   config.stop_after_us = options.stop_after_us;
+  // A benchmark run measures its steady state: the cold start of the child (engines, verdict, first
+  // inferences) stays out of its reading (machine_calibration.h: kBenchWarmupUs).
+  config.measure_after_us = options.bench_out ? kBenchWarmupUs : 0;
   config.fullscreen_after_us = options.fullscreen_after_us;
   config.vsync_index = true;
   config.header = {color.label_text};
@@ -670,8 +683,12 @@ struct LoopRunner {
                          {.apply_auto = [this] { apply_auto(); }, .apply_floor = [this] { apply_floor(); }},
                          log_channel("app"), &LoopWake::push, &wake);
     if (p.display)
-      log_channel("app")->info("VRR: {} · {}", p.display->vrr.value_or(false) ? "capable" : "not capable",
-                               p.display->vrr_armed.value_or(false) ? "armed" : "not armed");
+      log_channel("app")->info(
+          "VRR: {} · {}", p.display->vrr.value_or(false) ? "capable" : "not capable",
+          !p.display->vrr_armed   ? "armed: unknown, the system does not say (paced as not armed until timed "
+                                    "presentation says it)"
+          : *p.display->vrr_armed ? "armed"
+                                  : "not armed");
     // Under Windows, the window dragged or resized: the video advances anyway (modal_repaint.h).
     ModalRepaint modal(ModalTurn{sleep_watch, pipeline, session, chain.live, p.screen, stats_sink});
     while (!session.finished() && !chain.reopen) {
@@ -846,6 +863,12 @@ void mask_before_teardown(Player& p, bool closing, bool reopening) {
   }
 }
 
+// The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for
+// it rather than played too heavy. The benchmark measures the requested chain as is.
+bool rebuilt_for_vulkan(const Player& p, const PlaySettings& settings, const ChainEngines& c) {
+  return c.moved_to_vulkan && settings.preset != Preset::Custom && !p.options.bench_out;
+}
+
 }  // namespace
 
 // --- run_chain ---
@@ -872,6 +895,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     return std::nullopt;
   }
   ChainEngines& c = **prepared;
+  if (rebuilt_for_vulkan(p, settings, c))
+    return Reopen{.settings = settings, .position_us = start_us, .paused = start_paused, .rederive = true};
   const ChainColor color = configure_hdr_and_live(p, settings, c);
 
   // --- File and threads ---
@@ -936,8 +961,15 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
   p.stop_at(session.view().position_us, session.paused() || loop.lost_paused);  // relaunch paused
+  // CUDA lost while the screen's device answers: our kernels crashed, not the card. The crash is kept, the
+  // relaunched chain moves to Vulkan instead of crashing again.
+  if (failure && failure->code == RefusalCode::DeviceLost) p.screen.flush();  // a lost device shows there
+  if (failure && failure->code == RefusalCode::DeviceLost && !p.screen.device_lost() &&
+      keep_cuda_crash(p, c, *failure))
+    failure->key = std::string(kCudaCrashKey);
   if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
-    (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, RelaunchReason::GpuLost);
+    (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused,
+                       failure->key == kCudaCrashKey ? RelaunchReason::CudaCrash : RelaunchReason::GpuLost);
   const CloseWatch teardown(kTeardownLimit, exit_chain_stuck);
   session.end();
   p.screen.flush();

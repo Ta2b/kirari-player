@@ -20,8 +20,10 @@ namespace kirari::app::play {
 std::vector<std::string> relaunch_arguments(std::span<const std::string_view> launched,
                                             RelaunchedFor reason) {
   std::vector<std::string> arguments;
+  // --first-run is not replayed: a module installed by the wizard relaunches the player on the video, not on
+  // the wizard's first step.
   for (const std::string_view argument : launched)
-    if (!argument.starts_with("--relaunched=")) arguments.emplace_back(argument);
+    if (!argument.starts_with("--relaunched=") && argument != "--first-run") arguments.emplace_back(argument);
   arguments.push_back("--relaunched=" + std::string(relaunched_name(reason)));
   return arguments;
 }

@@ -408,15 +408,174 @@ TEST_CASE("play.toml: a hand edit survives the update thread's re-read (B36-02)"
   std::filesystem::remove(path);
 }
 
+TEST_CASE("D35-01: a mistaken value of this version is dropped at rewrite, kept aside once",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-mistake";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  write_text(path, "version = 2\n[upscaling]\nwork_height = 99999\n");
+  std::vector<std::string> ignored;
+  auto loaded = load_settings(path, &ignored);
+  REQUIRE(loaded);
+  REQUIRE_FALSE(ignored.empty());
+  // The default chosen again in the menu: the same value as the lenient reading's.
+  REQUIRE(save_settings(path, *loaded));
+  CHECK_FALSE(read_text(path).contains("99999"));
+  std::vector<std::string> again;
+  REQUIRE(load_settings(path, &again));
+  CHECK(again.empty());
+  int copies = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(dir))
+    if (entry.path().filename().string().starts_with("play.toml.invalide-")) {
+      ++copies;
+      CHECK(read_text(entry.path()).contains("99999"));
+    }
+  CHECK(copies == 1);
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("D35-01: an unknown choice name of this version still comes back", "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-unknown-name.toml";
+  write_text(path, "version = 2\n[interpolation]\nengine = \"later_engine\"\n");
+  auto loaded = load_settings(path);
+  REQUIRE(loaded);
+  loaded->volume = 0.5F;
+  REQUIRE(save_settings(path, *loaded));
+  CHECK(read_text(path).contains("later_engine"));
+  std::filesystem::remove(path);
+}
+
+TEST_CASE("D35-02: a refused factor names interpolation.factor and keeps the RIFE model", "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-factor.toml";
+  write_text(path, "version = 2\n[interpolation]\nfactor = 0.5\nrife_model = \"rife_v4.25.onnx\"\n");
+  std::vector<std::string> ignored;
+  const auto loaded = load_settings(path, &ignored);
+  REQUIRE(loaded);
+  REQUIRE(ignored.size() == 1);
+  CHECK(ignored.front().starts_with("interpolation.factor"));
+  CHECK(loaded->rife_model == "rife_v4.25.onnx");
+  std::filesystem::remove(path);
+}
+
+TEST_CASE("D35-05: a v1 file set aside twice keeps both copies", "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-v1-twice";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  for (const char* text : {"version = 1\n# first\n", "version = 1\n# second\n"}) {
+    {
+      std::ofstream out(path, std::ios::binary);
+      out << text;
+    }
+    REQUIRE(load_settings(path));
+  }
+  CHECK(read_text(dir / "play.toml.v1").contains("first"));
+  CHECK(read_text(dir / "play.toml.v1-02").contains("second"));
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("D35-05: a v1 file restored during the session is kept aside before the rewrite",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-v1-restored";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  {
+    std::ofstream out(path, std::ios::binary);
+    out << "version = 1\n[look]\nsaturation = 130\n";
+  }
+  PlaySettings changed;
+  changed.volume = 0.5F;
+  REQUIRE(save_settings(path, changed));
+  CHECK(read_text(dir / "play.toml.v1").contains("saturation = 130"));
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("D35-06: a file the lenient reading gives up on is kept aside before the rewrite",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-given-up";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  // Every known key with a value of the wrong type: far beyond the lenient reading's 64 refusals.
+  std::string text;
+  const std::string defaults = format_settings(PlaySettings{});
+  std::string_view formatted = defaults;
+  int wrong = 0;
+  while (!formatted.empty()) {
+    const std::size_t end = formatted.find('\n');
+    const std::string_view line = formatted.substr(0, end);
+    const std::size_t equals = line.find(" = ");
+    if (equals != std::string_view::npos && !line.starts_with("version")) {
+      text += std::format("{} = {{ wrong = 1 }}\n", line.substr(0, equals));
+      ++wrong;
+    } else {
+      text += std::string(line) + "\n";
+    }
+    if (end == std::string_view::npos) break;
+    formatted.remove_prefix(end + 1);
+  }
+  REQUIRE(wrong > 64);
+  write_text(path, text);
+  PlaySettings changed;
+  changed.volume = 0.5F;
+  REQUIRE(save_settings(path, changed));
+  bool kept = false;
+  for (const auto& entry : std::filesystem::directory_iterator(dir))
+    kept = kept || (entry.path().filename().string().starts_with("play.toml.invalide-") &&
+                    read_text(entry.path()).contains("wrong = 1"));
+  CHECK(kept);
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("D35-10: relative folders, model paths and control characters are refused", "[app][settings]") {
+  PlaySettings s;
+  s.screenshot_dir = "captures";
+  CHECK_FALSE(validate(s));
+  s.screenshot_dir.clear();
+  REQUIRE(validate(s));
+  for (const char* model : {"../x.onnx", "C:x.onnx", "a/b.onnx"}) {
+    PlaySettings m;
+    m.model = model;
+    CHECK_FALSE(validate(m));
+  }
+  PlaySettings g;
+  g.gpu = "card\nname";
+  CHECK_FALSE(validate(g));
+  PlaySettings a;
+  a.audio_device_delays_ms[std::string(600, 'x')] = 10;
+  CHECK_FALSE(validate(a));
+}
+
+TEST_CASE("D35-12: a device delay table new to this process keeps another launch's devices",
+          "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-delays.toml";
+  std::filesystem::remove(path);
+  REQUIRE(save_settings(path, PlaySettings{}));
+  auto ours = load_settings(path);
+  REQUIRE(ours);
+  // Another launch writes a delay for its device in the meantime.
+  PlaySettings other;
+  other.audio_device_delays_ms["Speakers"] = 80;
+  write_text(path, format_settings(other));
+  ours->audio_device_delays_ms["Headphones"] = 30;
+  REQUIRE(save_settings(path, *ours));
+  const auto merged = load_settings(path);
+  REQUIRE(merged);
+  CHECK(merged->audio_device_delays_ms.contains("Speakers"));
+  CHECK(merged->audio_device_delays_ms.contains("Headphones"));
+  std::filesystem::remove(path);
+}
 }  // namespace
 }  // namespace kirari::app::play
 
-TEST_CASE("C36-10: only the last three set-aside copies remain", "[app][settings]") {
+TEST_CASE("C36-10, D35-04: only the last five set-aside copies remain", "[app][settings]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-invalid-copies";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
-  for (const char* stamp :
-       {"20260101-000000", "20260201-000000", "20260301-000000", "20260401-000000", "20260501-000000"})
+  for (const char* stamp : {"20260101-000000", "20260201-000000", "20260301-000000", "20260401-000000",
+                            "20260501-000000", "20260601-000000", "20260701-000000"})
     std::ofstream(dir / (std::string("play.toml.invalide-") + stamp)) << "x";
   std::ofstream(dir / "settings.toml.invalide-20250101-000000") << "x";  // another file: its own
   kirari::app::play::prune_invalid_copies(dir / "play.toml");

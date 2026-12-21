@@ -21,6 +21,15 @@ void for_each_line(std::string_view text, Visit&& visit) {
   }
 }
 
+// Settings that can name the user (a folder under their home, a device they named): the report says they
+// are set, not their value.
+bool private_line(std::string_view section, std::string_view line) {
+  if (section.starts_with("[audio.device_delays")) return true;
+  const std::string_view key = line.substr(0, line.find_first_of(" ="));
+  return (section == "[general]" && key == "screenshot_folder") ||
+         (section == "[audio]" && (key == "device" || key == "device_delays"));
+}
+
 }  // namespace
 
 std::string settings_changes_text(const PlaySettings& settings) {
@@ -50,7 +59,15 @@ std::string settings_changes_text(const PlaySettings& settings) {
       last_section = section;
     }
     out += '\n';
-    out += line;
+    if (private_line(section, line)) {
+      // The key itself is a device name in [audio.device_delays].
+      const std::size_t equals = line.find('=');
+      out += equals == std::string_view::npos || section.starts_with("[audio.device_delays")
+                 ? "(set)"
+                 : std::string(line.substr(0, equals + 1)) + " (set)";
+    } else {
+      out += line;
+    }
   });
   return out.empty() ? "(none)" : out;
 }

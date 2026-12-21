@@ -1,5 +1,6 @@
 #include "app/play/player/options.h"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -12,12 +13,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/player/player_engines.h"
 #include "app/play/player/trial_options.h"
 #include "app/play/session/frame_stats.h"
 #include "app/play/ui/chain_labels.h"
 #include "chain/plan/factor.h"
 #include "doubles.h"
 #include "french_ui.h"
+#include "gpu/rife_trials.h"
 
 namespace kirari::app::play {
 namespace {
@@ -49,6 +52,25 @@ TEST_CASE("GMFSS: FeatureNet reuse, blend budget retired", "[app][options]") {
   CHECK(parse({"épisode.mkv"})->gmfss_feature_reuse);
   CHECK_FALSE(parse({"épisode.mkv", "--no-gmfss-feature-reuse"})->gmfss_feature_reuse);
   CHECK_FALSE(parse({"épisode.mkv", "--gmfss-budget=22,32"}));
+}
+
+// The pose field changes the image (docs/interpolation.md): on by default under RIFE, it can be turned off.
+TEST_CASE("RIFE warp: pose field by default, --exact-pose-time turns it off", "[app][options][trials]") {
+  CHECK_FALSE(parse({"épisode.mkv"})->exact_pose_time);
+  CHECK(parse({"épisode.mkv", "--exact-pose-time"})->exact_pose_time);
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"épisode.mkv", "--exact-pose-time"}));
+  PlaySettings rife;
+  rife.motion_engine = MotionEngine::Rife;
+  CHECK((warp_trials(rife, 2, false, false) & gpu::kTrialPoseField) != 0);
+  CHECK((warp_trials(rife, 2, false, true) & gpu::kTrialPoseField) == 0);
+  CHECK((warp_trials(rife, 3, true, true) & gpu::kTrialPackedWarp) != 0);
+  PlaySettings drba;
+  drba.motion_engine = MotionEngine::DistilDrba;
+  CHECK((warp_trials(drba, 3, true, false) & (gpu::kTrialPackedWarp | gpu::kTrialPoseField)) == 0);
+  const auto bit = std::ranges::find(kTrialBits, std::string_view("kTrialPoseField"), &TrialBit::name);
+  REQUIRE(bit != std::ranges::end(kTrialBits));
+  CHECK(bit->set_by == "--exact-pose-time");
+  CHECK(is_trial("--exact-pose-time"));
 }
 
 TEST_CASE("kirari play: file and options", "[app][options]") {
@@ -548,6 +570,33 @@ TEST_CASE("kirari play: the commands published in the documents are accepted", "
     }
   }
   CHECK(seen >= 4);  // the README's call for testers, the template's, the Linux README's launch lines
+}
+
+}  // namespace kirari::app::play
+
+namespace kirari::app::play {
+
+TEST_CASE("Options: -h and -v are the help and the version, another -x is refused (D19-06)", "[app]") {
+  const auto help = parse_play_options(std::vector<std::string_view>{"-h"});
+  REQUIRE(help);
+  CHECK(help->help);
+  const auto version = parse_play_options(std::vector<std::string_view>{"-v"});
+  REQUIRE(version);
+  CHECK(version->version);
+  const auto unknown = parse_play_options(std::vector<std::string_view>{"-x"});
+  REQUIRE_FALSE(unknown);
+  CHECK(unknown.error().code == RefusalCode::OptionUnknown);
+  // After "--", a file named so.
+  const auto file = parse_play_options(std::vector<std::string_view>{"--", "-h"});
+  REQUIRE(file);
+  CHECK(file->file == std::filesystem::path("-h"));
+}
+
+TEST_CASE("Options: an empty path is refused by name (D19-07)", "[app]") {
+  const auto empty = parse_play_options(std::vector<std::string_view>{"--data-dir=", "a.mkv"});
+  REQUIRE_FALSE(empty);
+  CHECK(empty.error().code == RefusalCode::FieldMissing);
+  CHECK(empty.error().detail.contains("--data-dir"));
 }
 
 }  // namespace kirari::app::play

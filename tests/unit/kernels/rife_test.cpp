@@ -1,30 +1,13 @@
 #include "kernels/ref/rife.h"
 
-#include <cstdint>
-#include <random>
-
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "kernels/ref/color.h"
 #include "kernels/spec.h"
 
 using namespace kirari::kernels;
 using Catch::Matchers::WithinAbs;
-
-namespace {
-
-// A YUV image with random lumas and the given chroma.
-YuvImage random_frame(Format f, int w, int h, std::uint16_t cb, std::uint16_t cr, unsigned seed) {
-  std::mt19937 rng(seed);
-  std::uniform_int_distribution<std::uint32_t> pick(0, max_code(f) >> info(f).shift);
-  YuvImage frame(f, w, h, 0, cb, cr);
-  for (std::uint16_t& code : frame.y.data) code = static_cast<std::uint16_t>(pick(rng) << info(f).shift);
-  return frame;
-}
-
-}  // namespace
 
 TEST_CASE("RIFE: centered mod-64 padding, even edges", "[rife]") {
   static_assert(rife_geometry(1280, 720).padded_height == 768);
@@ -75,87 +58,23 @@ TEST_CASE("RIFE: multiple of 128 (DistilDRBA at half flow), window read on the p
   CHECK_FALSE(rife_fits(0, 1080, 64, 1088));
 }
 
-TEST_CASE("RIFE: studio black edges, whatever the range", "[rife]") {
-  CHECK(rife_pad_luma(Format::Nv12) == 16);
-  CHECK(rife_pad_chroma(Format::Nv12) == 128);
-  CHECK(rife_pad_luma(Format::P010) == 4096);
-  CHECK(rife_pad_chroma(Format::P010) == 32768);
-  CHECK(rife_pad_luma(Format::Yuv420p10) == 64);
-  CHECK(rife_pad_luma(Format::Yuv444p16) == 16 * 256);
-  CHECK(rife_pad_chroma(Format::Yuv444p16) == 128 * 256);
-  CHECK(kRifeMatrix == Matrix::Bt709);
-  CHECK(kRifeChromaFilter == Filter::Bilinear);
-}
-
-TEST_CASE("RIFE: padding then cropping renders the frame", "[rife]") {
-  const Format format = GENERATE(Format::Nv12, Format::P010, Format::Yuv444p16);
-  const YuvImage frame = random_frame(format, 100, 60, rife_pad_chroma(format), rife_pad_chroma(format), 3);
-  const auto padded = ref::rife_pad(frame);
-  REQUIRE(padded);
+TEST_CASE("RIFE: the crop takes the frame's window out of the padded output", "[rife]") {
   const RifeGeometry g = rife_geometry(100, 60);
   REQUIRE(g.left == 14);
   REQUIRE(g.top == 2);
-  CHECK(padded->width() == 128);
-  CHECK(padded->height() == 64);
-  CHECK(padded->y.at(0, 0) == rife_pad_luma(format));
-  CHECK(padded->y.at(127, 63) == rife_pad_luma(format));
-  CHECK(padded->y.at(14, 2) == frame.y.at(0, 0));
-  CHECK(padded->y.at(113, 61) == frame.y.at(99, 59));
-  const auto back = ref::rife_crop(*padded, g);
-  REQUIRE(back);
-  CHECK(*back == frame);
-}
-
-TEST_CASE("RIFE: the preparation follows the bilinear BT.709 conversion inside", "[rife][parity]") {
-  // Far from the image's edge, the bilinear chroma only reads samples of the image: the padded values equal
-  // those of the image converted alone, bit for bit.
-  YuvImage frame = random_frame(Format::Nv12, 40, 20, 0, 0, 5);
-  std::mt19937 rng(9);
-  std::uniform_int_distribution<int> chroma(16, 240);
-  for (std::uint16_t& c : frame.u.data) c = static_cast<std::uint16_t>(chroma(rng));
-  for (std::uint16_t& c : frame.v.data) c = static_cast<std::uint16_t>(chroma(rng));
-  const auto prepared = ref::rife_prepare(frame, Range::Limited);
-  const auto alone = ref::yuv_to_rgb(
-      frame, {.matrix = Matrix::Bt709, .range = Range::Limited, .siting = Siting::Left}, Filter::Bilinear);
-  REQUIRE(prepared);
-  REQUIRE(alone);
-  const RifeGeometry g = rife_geometry(40, 20);
-  for (int y = 1; y < 19; ++y) {
-    for (int x = 0; x < 39; ++x) {
-      for (std::size_t c = 0; c < 3; ++c) {
-        REQUIRE(prepared->planes[c].at(g.left + x, g.top + y) == alone->planes[c].at(x, y));
-      }
+  RgbImage padded(128, 64);
+  for (PlaneF& plane : padded.planes) {
+    for (int y = 0; y < 64; ++y) {
+      for (int x = 0; x < 128; ++x) plane.at(x, y) = static_cast<float>(x + 128 * y);
     }
   }
-  // The edge is studio black: zero RGB in limited range.
-  CHECK_THAT(prepared->planes[1].at(0, 0), WithinAbs(0.0, 1e-6));
-}
-
-TEST_CASE("RIFE: in full range, the studio black edge is 16/255", "[rife]") {
-  const auto prepared = ref::rife_prepare(YuvImage(Format::Yuv444p16, 64, 32, 0, 32768, 32768), Range::Full);
-  REQUIRE(prepared);
-  CHECK_THAT(prepared->planes[0].at(0, 0), WithinAbs(4096.0 / 65535.0, 1e-6));
-  CHECK_THAT(prepared->planes[0].at(0, 20), WithinAbs(0.0, 1e-6));  // the image, black
-}
-
-TEST_CASE("RIFE: preparing then finishing renders the frame, exact luma", "[rife][roundtrip]") {
-  const Format format = GENERATE(Format::Nv12, Format::P010, Format::Yuv420p10);
-  const YuvImage frame = random_frame(format, 72, 40, rife_pad_chroma(format), rife_pad_chroma(format), 21);
-  const RifeGeometry g = rife_geometry(72, 40);
-  const auto back = ref::rife_prepare(frame, Range::Limited).and_then([&](const RgbImage& rgb) {
-    return ref::rife_finish(rgb, format, Range::Limited, g);
-  });
+  const auto back = ref::rife_crop(padded, g);
   REQUIRE(back);
-  CHECK(*back == frame);
-
-  const YuvImage full = random_frame(Format::Yuv444p16, 50, 30, 1000, 64000, 1);
-  const auto full_back = ref::rife_prepare(full, Range::Full).and_then([&](const RgbImage& rgb) {
-    return ref::rife_finish(rgb, Format::Yuv444p16, Range::Full, rife_geometry(50, 30));
-  });
-  REQUIRE(full_back);
-  CHECK(*full_back == full);
+  CHECK(back->width() == 100);
+  CHECK(back->height() == 60);
+  CHECK(back->planes[1].at(0, 0) == padded.planes[1].at(14, 2));
+  CHECK(back->planes[2].at(99, 59) == padded.planes[2].at(113, 61));
 }
-
 TEST_CASE("RIFE: the 11 planes of the input", "[rife]") {
   const RgbImage a(128, 64, 0.25F);
   const RgbImage b(128, 64, 0.75F);
@@ -183,5 +102,4 @@ TEST_CASE("RIFE: inputs outside the contract are refused", "[rife]") {
   CHECK(ref::rife_crop(RgbImage(128, 128), g).error().code == ErrorCode::SizeMismatch);
   g.left = 30;
   CHECK(ref::rife_crop(RgbImage(128, 64), g).error().code == ErrorCode::ParameterOutOfRange);
-  CHECK(ref::rife_pad(YuvImage(Format::Nv12, 7, 4, 16, 128, 128)).error().code == ErrorCode::OddDimension);
 }

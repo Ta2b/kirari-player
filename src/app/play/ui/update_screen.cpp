@@ -6,7 +6,6 @@
 #include <expected>
 #include <format>
 #include <functional>
-#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -179,10 +178,8 @@ struct Outcome {
   std::expected<std::string, Refusal> result;
 };
 
-// work on its thread while each frame shows dialog(); its button (the only one) stops it, and so does the
-// deadline (host_now_us), counted as cancelled.
-Outcome run_work(OfferWindow& window, const Work& work, const std::function<Dialog()>& dialog,
-                 std::int64_t deadline_us = std::numeric_limits<std::int64_t>::max()) {
+// work on its thread while each frame shows dialog(); its button (the only one) stops it.
+Outcome run_work(OfferWindow& window, const Work& work, const std::function<Dialog()>& dialog) {
   struct Shared {
     std::mutex mutex;
     std::optional<std::expected<std::string, Refusal>> result;
@@ -203,8 +200,7 @@ Outcome run_work(OfferWindow& window, const Work& work, const std::function<Dial
       const std::scoped_lock lock(shared->mutex);
       if (shared->result) return {.end = End::Done, .result = std::move(*shared->result)};
     }
-    int pressed = window.frame(dialog());
-    if (pressed == kNothing && host_now_us() > deadline_us) pressed = 0;
+    const int pressed = window.frame(dialog());
     if (pressed == kNothing) continue;
     worker->request_stop();  // the download stops; the thread is joined on return
     if (pressed == kClosed) return {.end = End::Closed, .result = {}};
@@ -214,42 +210,8 @@ Outcome run_work(OfferWindow& window, const Work& work, const std::function<Dial
 
 // --- The steps ---
 
-// How long a check runs before its screen appears, and at most: Kirari is often opened on an episode to watch
-// at once, a slow network does not hold it back (the session's thread checks again later).
-constexpr std::int64_t kQuietCheckUs = 1'500'000;
-constexpr std::int64_t kCheckLimitUs = 5'000'000;
 // "Remind me later": the next offer of the same version, not at the next episode opened.
 constexpr std::int64_t kRemindSeconds = 86'400;
-
-// The check, when it is due. A failure (no network) is only logged, and so is a check skipped or longer than
-// kCheckLimitUs: the launch goes on with what update.toml already knows.
-std::optional<LaunchUpdate> check_if_due(OfferWindow& window, const std::filesystem::path& state_file,
-                                         const PlaySettings& saved) {
-  if (!update_due(load_update_state(state_file), saved.update_mode, saved.update_frequency,
-                  core::unix_now_s()))
-    return std::nullopt;
-  // A check answers in a moment: its screen only appears if it lasts, so that nothing flashes at each launch.
-  const std::int64_t shown_from = host_now_us() + kQuietCheckUs;
-  const auto checking = [shown_from] {
-    if (host_now_us() < shown_from) return Dialog{};
-    return Dialog{.heading = i18n::tr("Checking for updates"),
-                  .lines = {i18n::tr("Kirari is checking for a new version.")},
-                  .bar = true,
-                  .buttons = {i18n::tr("Skip")},
-                  .primary = std::nullopt,
-                  .enter = std::nullopt};
-  };
-  const Outcome checked = run_work(
-      window, [state_file](const std::stop_token& stop) { return check_updates_now(state_file, stop); },
-      checking, host_now_us() + kCheckLimitUs);
-  if (checked.end == End::Closed) return LaunchUpdate::Closed;
-  if (checked.end == End::Broken) return LaunchUpdate::Go;
-  // Skipped or too long: a version found by an earlier check is still offered.
-  if (checked.end == End::Cancelled) return std::nullopt;
-  if (!checked.result)
-    log_channel("app")->info("update check: {}", checked.result.error().detail);  // i18n-ok: log
-  return std::nullopt;
-}
 
 enum class Answer : std::uint8_t { Install, Skip, Later, Closed };
 
@@ -337,7 +299,7 @@ LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, const InstallPl
     return LaunchUpdate::Go;
   }
   if (!got.result || !installs_at_close(load_update_state(state_file), place)) {
-    const std::string why = got.result ? *got.result : visible_error(got.result.error());
+    const std::string why = got.result ? *got.result : update_error(got.result.error());
     // The version tried, newer than the one offered if the manifest moved on in between.
     const UpdateState after = load_update_state(state_file);
     const std::string& tried = after.latest_version.empty() ? version : after.latest_version;
@@ -379,13 +341,16 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
   // A restart of the player (a setting, a lost GPU, the installation just made or undone) shows nothing in
   // the middle of a session: playback's notice and General > Application still tell.
   if (s.relaunched) return LaunchUpdate::Go;
-  OfferWindow window(s);
-  if (const auto stop = check_if_due(window, state_file, *saved)) return *stop;
+  // No check here: the updates thread checks in the background (update_thread.h), so the first image never
+  // waits for the network. Only a version an earlier check found is offered.
   const UpdateState state = load_update_state(state_file);
-  const InstallPlace place = find_install_place(s.paths.executable);
+  const InstallPlace place = launch_install_place(s.paths.executable);
   // Everything else (a copy installed by the system, a version in trial, skipped or put off) waits for
   // playback's notice or General > Application.
-  switch (launch_step(state, saved->update_mode, place, core::unix_now_s())) {
+  const LaunchStep step = launch_step(state, saved->update_mode, place, core::unix_now_s());
+  if (step == LaunchStep::Nothing) return LaunchUpdate::Go;
+  OfferWindow window(s);
+  switch (step) {
     case LaunchStep::Nothing:
       return LaunchUpdate::Go;
     case LaunchStep::Install:

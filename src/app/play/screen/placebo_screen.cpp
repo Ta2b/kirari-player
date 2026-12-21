@@ -190,7 +190,11 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
   }
   if (const pl_hook* sharp = sharpen ? sharpen->hook_for(sdr_source) : nullptr; sharp != nullptr)
     add(std::array{sharp});
-  if (graded_now && grade) add(grade->hooks());
+  if (graded_now && grade) {
+    add(grade->hooks());
+    // A look table that failed while rendering hands over to the stack: said once, as at a settings change.
+    if (look_path_noted == 0 && !grade->look_table_active()) note_look_path(grade->params());
+  }
   return count;
 }
 
@@ -475,8 +479,10 @@ void note_feedback(ScreenTiming& timing, const PresentFeedback& feedback) {
 
 }  // namespace
 
-// The presentation goes out. No other thread opens a command on the pl_gpu meanwhile (a command opened
-// between taking the swapchain image and submitting it makes vk_cmd_submit fail in libplacebo).
+// The presentation goes out. The gpu thread may record on the same pl_gpu meanwhile (the grade before the
+// warp, placebo_source_grade.cpp): libplacebo serializes each call's recording under its pl_gpu lock
+// (pl_gpu_limits.thread_safe under Vulkan; _begin_cmd and _end_cmd in its vulkan/gpu.c), and the swapchain
+// and its image are only touched by this thread, between start_frame and this submission.
 std::expected<void, Refusal> PlaceboScreen::Impl::submit(const pl_vulkan_present* present) {
   frame_pending = false;
   if (present == nullptr) {
@@ -514,7 +520,7 @@ bool PlaceboScreen::Impl::start_frame(pl_swapchain_frame* frame) {
     if (pending_fbo != nullptr && pending_fbo->params.blit_dst)
       pl_tex_clear(vk->gpu, pending_fbo, std::array<float, 4>{0.0F, 0.0F, 0.0F, 1.0F}.data());
     if (auto sent = submit(nullptr); !sent) channel->warn("presentation: {}", sent.error().detail);
-    pl_swapchain_swap_buffers(swapchain);
+    swap_buffers();
   }
   {
     const PresentWatch::Scope watched(present_watch.get(), "acquiring a swapchain image");
@@ -607,10 +613,11 @@ std::expected<ScreenTiming, Refusal> PlaceboScreen::show(const ShowRequest& requ
   }
   s.hdr_output = target.color.transfer == PL_COLOR_TRC_PQ;
   s.target_color = target.color;
-  s.ready_grade(request.frame);
-
   const RingFrame* frame = request.frame;
+  // The marks of the frame about to be shown first: the grade before the warp is published from its grain.
   s.take_frame_marks(frame);
+  s.ready_grade(frame);
+
   pl_frame image{};
   if (frame != nullptr) {
     auto tex = s.ring.acquire(gpu, *frame);

@@ -6,11 +6,13 @@
 #pragma once
 
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/types.h"
 
@@ -25,6 +27,14 @@ std::expected<std::string, Refusal> query_https(std::string_view url,
                                                 std::optional<std::string_view> json_body, int max_seconds,
                                                 const std::stop_token& stop,
                                                 std::size_t max_bytes = kMaxAnswerBytes);
+
+// The arguments query_https gives curl (exposed for the tests): refused unless the url and the body are
+// printable ASCII (curl_command_text, updater.h), which the system's curl.exe reads back unchanged whatever
+// the ANSI code page; json_quoted escapes a title into it.
+std::expected<std::vector<std::string>, Refusal> query_https_args(std::string_view url,
+                                                                  std::optional<std::string_view> json_body,
+                                                                  int max_seconds,
+                                                                  std::size_t max_bytes = kMaxAnswerBytes);
 
 struct PrivateQuery {
   std::string_view url;
@@ -45,6 +55,10 @@ struct PrivateAnswer {
 std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& query,
                                                           const std::filesystem::path& private_dir,
                                                           int max_seconds, const std::stop_token& stop);
+
+// The arguments of a private question whose configuration is config_file (exposed for the tests).
+std::vector<std::string> private_query_args(std::string_view url, std::string_view config_file,
+                                            int max_seconds);
 
 // The lines of curl's configuration file for query (exposed for the tests).
 std::expected<std::string, Refusal> curl_private_config(const PrivateQuery& query);

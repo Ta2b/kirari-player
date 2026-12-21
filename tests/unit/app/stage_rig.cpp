@@ -72,6 +72,8 @@ std::vector<std::uintptr_t> FakeBackend::targets(std::string_view entry) const {
 
 std::expected<void, Refusal> FakeBackend::note(std::string entry, std::uintptr_t target) {
   const std::scoped_lock lock(mutex_);
+  if (!refused_op_.empty() && entry.starts_with(refused_op_))
+    return refuse(RefusalCode::VendorCallFailed, std::format("{}: refused", entry));
   if (target != 0) targets_[entry].push_back(target);
   push(std::move(entry));
   return {};

@@ -17,15 +17,15 @@
 //
 // Passing a slot between main and gpu, in both directions: the image is in kRingLayout
 // (VK_IMAGE_LAYOUT_GENERAL). Toward another API (CUDA), main releases it to VK_QUEUE_FAMILY_EXTERNAL and
-// acquires it back from there; on the same VkDevice, render creates it with concurrent sharing between the
-// families of GpuDevice::vulkan, without ownership transfer. render creates it sampleable and writable
-// (VK_IMAGE_USAGE_STORAGE_BIT): gpu writes it.
+// acquires it back from there; on the same VkDevice, without ownership transfer: libplacebo shares its
+// images between the families of its pools, and the device is created so that the engines' family is one
+// of them (placebo_open.cpp). render creates it sampleable and writable (VK_IMAGE_USAGE_STORAGE_BIT): gpu
+// writes it.
 //
 // A recreated ring (output size or format changed by a new Plan) takes the next generation. gpu stops writing
 // the old one as soon as it receives the new one and ignores a SlotFree of another generation. main no longer
-// presents a RingFrame of an old generation but still waits for its ready_value; it only destroys the old
-// ring after the first RingFrame of the new generation (gpu sends in order: every RingFrame of the old one
-// came before it), once these waits have finished on the GPU.
+// presents a RingFrame of an old generation. The ring is only created when a chain opens, nothing of the old
+// one is in flight then: render destroys it at once (PlaceboRing::create).
 #pragma once
 
 #include <cstdint>

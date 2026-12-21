@@ -19,9 +19,17 @@ namespace kirari::app::play {
 
 // --- The rule ---
 
+bool hdr_state_unknown(long refused) {
+  constexpr long kInvalidParameter = 87;  // ERROR_INVALID_PARAMETER
+  constexpr long kNotSupported = 50;      // ERROR_NOT_SUPPORTED
+  return refused == kInvalidParameter || refused == kNotSupported;
+}
+
 HdrMove hdr_move(bool wanted, const std::optional<std::string>& switched,
                  const std::optional<HdrScreen>& here) {
-  const bool elsewhere = switched && (!here || here->monitor != *switched);
+  // An unread screen (QueryDisplayConfig failing while a dock reconnects) is unknown, not another screen:
+  // nothing would turn HDR back on afterwards.
+  const bool elsewhere = switched && here && here->monitor != *switched;
   const bool turn_on = wanted && here && here->supported && !here->active && (!switched || elsewhere);
   if (switched && (!wanted || elsewhere)) return turn_on ? HdrMove::Swap : HdrMove::Restore;
   return turn_on ? HdrMove::TurnOn : HdrMove::None;
@@ -89,22 +97,32 @@ std::optional<HdrScreen> window_screen(SDL_Window* window) {
   return std::nullopt;
 }
 
-bool set_hdr(const std::string& monitor, bool on) {
+// 24H2's HDR toggle first; the advanced colour toggle only when Windows does not know the first (older
+// system): under 24H2 it turns on automatic colour management, not HDR, and a passing refusal of the first
+// must not leave it on. `only`: the API that turned the screen on, to give it back with the same one.
+std::optional<HdrApi> set_hdr(const std::string& monitor, bool on,
+                              std::optional<HdrApi> only = std::nullopt) {
   const auto active = active_paths();
-  if (!active) return false;
+  if (!active) return std::nullopt;
   for (const DISPLAYCONFIG_PATH_INFO& path : active->paths) {
     if (monitor_of(path) != monitor) continue;
-    SetHdrState state{};
-    state.header = {kSetHdrState, sizeof(state), path.targetInfo.adapterId, path.targetInfo.id};
-    state.value = on ? 1U : 0U;
-    if (DisplayConfigSetDeviceInfo(&state.header) == ERROR_SUCCESS) return true;
+    LONG refused = ERROR_NOT_SUPPORTED;
+    if (only != HdrApi::AdvancedColor) {
+      SetHdrState state{};
+      state.header = {kSetHdrState, sizeof(state), path.targetInfo.adapterId, path.targetInfo.id};
+      state.value = on ? 1U : 0U;
+      refused = DisplayConfigSetDeviceInfo(&state.header);
+      if (refused == ERROR_SUCCESS) return HdrApi::HdrState;
+    }
+    if (only == HdrApi::HdrState || !hdr_state_unknown(refused)) return std::nullopt;
     DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE color{};
     color.header = {DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE, sizeof(color),
                     path.targetInfo.adapterId, path.targetInfo.id};
     color.enableAdvancedColor = on ? 1U : 0U;
-    return DisplayConfigSetDeviceInfo(&color.header) == ERROR_SUCCESS;
+    if (DisplayConfigSetDeviceInfo(&color.header) != ERROR_SUCCESS) return std::nullopt;
+    return HdrApi::AdvancedColor;
   }
-  return false;
+  return std::nullopt;
 }
 
 #else
@@ -112,8 +130,8 @@ bool set_hdr(const std::string& monitor, bool on) {
 std::optional<HdrScreen> window_screen(SDL_Window*) {
   return std::nullopt;
 }
-bool set_hdr(const std::string&, bool) {
-  return false;
+std::optional<HdrApi> set_hdr(const std::string&, bool, std::optional<HdrApi> = std::nullopt) {
+  return std::nullopt;
 }
 
 #endif
@@ -169,22 +187,25 @@ void WindowsHdr::apply(const Request& request) {
   if ((move != HdrMove::TurnOn && move != HdrMove::Swap) || !here) return;
   // The file first: a crash during the toggle leaves enough to restore the screen at the next launch.
   write_marker(marker_, here->monitor);
-  if (!set_hdr(here->monitor, true)) {
+  const std::optional<HdrApi> api = set_hdr(here->monitor, true);
+  if (!api) {
     log_channel("app")->warn("Windows HDR: screen {} refuses the switch", here->monitor);
     remove_marker(marker_);
     return;
   }
   log_channel("app")->info("Windows HDR on for the playback ({})", here->monitor);
   switched_ = here->monitor;
+  switched_api_ = api;
 }
 
 void WindowsHdr::restore() {
   if (!switched_) return;
-  if (set_hdr(*switched_, false))
+  if (set_hdr(*switched_, false, switched_api_))
     log_channel("app")->info("Windows HDR set back as it was ({})", *switched_);
   else
     log_channel("app")->warn("Windows HDR: screen {} could not be set back to SDR", *switched_);
   switched_.reset();
+  switched_api_.reset();
   remove_marker(marker_);
 }
 

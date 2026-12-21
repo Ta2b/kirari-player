@@ -6,8 +6,7 @@
 namespace kirari::app::play {
 
 std::span<const std::string_view> rife_preference(const GpuFacts& gpu) {
-  if ((gpu.vendor == GpuVendor::Nvidia && gpu.tensor_cores) || (gpu.vendor == GpuVendor::Amd && gpu.wmma))
-    return kRifeForRtx;
+  if (matrix_units(gpu)) return kRifeForRtx;
   return kRifeForOthers;
 }
 

@@ -129,6 +129,9 @@ std::expected<std::vector<RingSlotDesc>, Refusal> PlaceboRing::create(pl_gpu gpu
                                                                       std::uint32_t count, bool external,
                                                                       RingFormat wanted, bool renderable) {
   clear(gpu);
+  // A ring lost on refused handovers does not condemn the next one; a real device loss is seen again by
+  // pl_gpu_is_failed and by the semaphores.
+  lost_ = false;
   external_ = external;
   ++generation_;
   auto chosen = ring_format(gpu, wanted, renderable);

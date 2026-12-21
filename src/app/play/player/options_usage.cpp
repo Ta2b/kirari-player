@@ -66,6 +66,7 @@ std::string play_usage(bool debug) {
       "  --data-dir=FOLDER      settings and log in this folder (engines and models shared)\n"
       "  --bench-level=N        plays the chain of level 0 to 4 (or auto); --bench-out=FILE writes the\n"
       "                         measurements there\n"
+      "  --display-hz=HZ        with --hidden: simulates a screen at this refresh rate\n"
       "  --first-run            first-launch assistant (preferences and calibration), even if already\n"
       "                         seen\n"
       "  --hidden               hidden window (silent benchmark runs)\n"
@@ -104,6 +105,8 @@ namespace {
 std::string trial_usage() {
   return "Trial options, with --debug:\n"
          "  --rife-image           image RIFE at every instant (without the motion variant)\n"
+         "  --exact-pose-time      CUDA: instant of kept poses per output pixel, as under Vulkan\n"
+         "                         (default: computed on the flow, then interpolated)\n"
          "  --ring-rgb10a2         RGB10A2 ring under CUDA (half the memory, banding not\n"
          "                         measured yet); default and --no-ring-rgb10a2: RGBA16\n"
          "  --hdr-metadata[=NITS]  HDR10 output with its metadata, KWin's compression done by the\n"

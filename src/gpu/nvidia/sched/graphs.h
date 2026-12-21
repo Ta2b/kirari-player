@@ -1,8 +1,8 @@
-// What the fused engines (RIFE, DistilDRBA) share: their CUDA graphs, a chain of native convolution blocks
-// and glue kernels captured as a single graph per address set, the buffers of their test at load time and the
-// tensors of their stages. The registry is GraphBook, the native SPAN's: same bounded captures, same eviction
-// of stale address sets, same healing after a series of successful replays (a resume from sleep does not turn
-// the graphs off for the whole session), same counters and same notice.
+// What the fused engines (RIFE, DistilDRBA, TemporalFix, GMFSS) share: their CUDA graphs, a chain of native
+// convolution blocks and glue kernels captured as a single graph per address set, the buffers of their test
+// at load time and the tensors of their stages. The registry is GraphBook, the native SPAN's: same bounded
+// captures, same eviction of stale address sets, same healing after a series of successful replays (a resume
+// from sleep does not turn the graphs off for the whole session), same counters and same notice.
 #pragma once
 
 #include <array>

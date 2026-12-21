@@ -85,8 +85,11 @@ std::size_t forwarded_in_queue(std::size_t held) {
                                  SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_FILE);
   if (got < 0 || static_cast<std::size_t>(got) == queued.size()) return held;
   const auto ours =
-      std::ranges::count_if(std::span(queued).first(static_cast<std::size_t>(got)),
-                            [](const SDL_Event& e) { return e.drop.source == kForwardedDrop.data(); });
+      std::ranges::count_if(std::span(queued).first(static_cast<std::size_t>(got)), [](const SDL_Event& e) {
+        // By content: a SDL that copies the strings of a pushed event gives back
+        // another pointer.
+        return e.drop.source != nullptr && std::string_view(e.drop.source) == kForwardedDrop;
+      });
   return std::min(held, static_cast<std::size_t>(ours));
 }
 
@@ -155,8 +158,15 @@ void hand_over(std::string_view message, const std::stop_token& stop, Reply repl
 }  // namespace
 
 bool shares_instance(std::span<const std::string_view> args) {
-  for (const std::string_view arg : args)
-    if (arg.starts_with("--") && !arg.starts_with("--relaunched=")) return false;  // a relaunch shares
+  // The options of everyday use, a shortcut or a .desktop entry ("kirari --fullscreen"): the launch stays the
+  // user's player, with its crash watch, its updates and its HDR restore. A relaunch shares too.
+  constexpr std::array<std::string_view, 6> kShared{"--fullscreen", "--window",    "--mute",
+                                                    "--start",      "--no-resume", "--relaunched"};
+  for (const std::string_view arg : args) {
+    if (arg == "--") break;  // files only after it
+    if (!arg.starts_with("--")) continue;
+    if (!std::ranges::contains(kShared, arg.substr(0, arg.find('=')))) return false;
+  }
   return true;
 }
 
@@ -310,7 +320,7 @@ class InstanceListener {
     const auto until = std::chrono::steady_clock::now() + kReadLimit;
     while (!message_complete(message) && !stop.stop_requested() && std::chrono::steady_clock::now() < until) {
       DWORD available = 0;
-      if (PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr) == 0) break;  // client parti
+      if (PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr) == 0) break;  // client gone
       if (available == 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         continue;

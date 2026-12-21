@@ -210,4 +210,16 @@ inline std::string visible_error(const Refusal& refusal) {
   return i18n::tr_format("error {} (details in the log)", name(refusal.code));
 }
 
+// An update's failure (updater.h, update_install.h): their refusals already say the cause in the interface's
+// language (no network, manifest expired, a copy that cannot update itself), which a family's sentence would
+// turn into a wrong one ("the file cannot be read"). The family's sentence stays for a refusal without its
+// own text, a full disk and a cancellation.
+inline std::string update_error(const Refusal& refusal) {
+  const detail::ErrorFamily family = detail::error_family(refusal.code);
+  if (refusal.detail.empty() || family == detail::ErrorFamily::DiskFull ||
+      family == detail::ErrorFamily::Cancelled)
+    return visible_error(refusal);
+  return refusal.detail;
+}
+
 }  // namespace kirari::app::play

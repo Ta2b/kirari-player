@@ -3,6 +3,7 @@
 #include "app/play/screen/host_facts.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cwchar>
 #include <filesystem>
@@ -19,6 +20,7 @@
 #include "app/play/screen/wayland_output.h"
 #include "app/play/screen/windows_display.h"
 #include "core/utf8_path.h"
+#include "render/display_model.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -105,7 +107,17 @@ DisplaySdl display_sdl(SDL_Window* window) {
   return out;
 }
 
+namespace {
+std::atomic<double> g_simulated_hz{0.0};
+}  // namespace
+
+void simulate_refresh_hz(double hz) {
+  g_simulated_hz.store(hz, std::memory_order_relaxed);
+}
+
 double display_refresh_hz([[maybe_unused]] SDL_Window* window, const DisplaySdl& sdl) {
+  if (const double simulated = g_simulated_hz.load(std::memory_order_relaxed); simulated > 0.0)
+    return simulated;
 #if defined(_WIN32)
   if (const auto windows = windows_mode(window); windows && windows->hz > 1.0) return windows->hz;
 #endif
@@ -204,14 +216,18 @@ bool windows_hdr_active(const wchar_t* device) {
 // headroom 2); the peak the EDID announces bounds it from below, otherwise the mid grey (capped at half the
 // peak) no longer has an effect. When SDL does not see HDR (enabled=false or a headroom of 1.00 with Vulkan)
 // but the system says it is active (Windows, or KWin under Linux): the EDID's peak, otherwise 600 nits (a
-// common HDR10 screen, cautious: too high lights too much). Elsewhere, with SDL's HDR: the headroom × 203
-// nits.
+// common HDR10 screen, cautious: too high lights too much). Under KWin these are displayed nits: the content
+// peak divides them by reference / 203, as the screen contract does (render/display_model.h). Elsewhere,
+// with SDL's HDR: the headroom × 203 nits.
 std::optional<double> uncalibrated_peak_nits(const PeakFacts& facts) {
   constexpr double kUnknownPeakNits = 600.0;
   if (!facts.windows && facts.sdl_hdr) return facts.headroom * 203.0;
   if (facts.sdl_hdr) return std::max(facts.headroom * facts.sdr_white_nits, facts.edid_peak.value_or(0.0));
   if (!facts.system_hdr_active) return std::nullopt;
-  return facts.edid_peak.value_or(kUnknownPeakNits);
+  const double panel = facts.edid_peak.value_or(kUnknownPeakNits);
+  if (facts.windows || !facts.reference_nits) return panel;
+  return render::DisplayModel{.panel_peak_nits = panel, .reference_nits = *facts.reference_nits}
+      .content_peak_nits();
 }
 
 std::optional<ContentPeak> peak_of(const PeakFacts& facts) {
@@ -224,7 +240,8 @@ std::optional<ContentPeak> peak_of(const PeakFacts& facts) {
   if (!estimated) return std::nullopt;
   // The estimate's source, for the log: SDL's headroom, or the EDID's peak when it wins.
   Source source = facts.sdl_hdr ? Source::Headroom : Source::Default;
-  if (facts.windows && facts.edid_peak && *estimated == *facts.edid_peak) source = Source::Edid;
+  if (facts.edid_peak && (facts.windows ? *estimated == *facts.edid_peak : !facts.sdl_hdr))
+    source = Source::Edid;
   return ContentPeak{.nits = *estimated, .source = source};
 }
 
@@ -277,6 +294,7 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
     facts.system_hdr_active = kwin && kwin->hdr;
     if (!facts.system_hdr_active) return std::nullopt;
     facts.edid_peak = display->peak_nits;
+    facts.reference_nits = kwin->reference;
   }
   // SDL's headroom is relative to the compositor's reference white (KDE: the "SDR brightness"), not to 203
   // nits: the peak the system calibrated is read from it (system_peak.h).
@@ -327,16 +345,18 @@ std::string display_name(SDL_Window* window) {
 GpuFacts gpu_facts(const PlaceboScreen& screen) {
   const PlaceboScreen::DeviceFacts facts = screen.device_facts();
   const GpuVendor vendor = vendor_from_pci(facts.pci_vendor);
-  return GpuFacts{
-      .name = facts.name,
-      .driver = facts.driver,
-      .vendor = vendor,
-      .vram_bytes = facts.vram_bytes,
-      .host_visible_vram_bytes = facts.host_visible_vram_bytes,
-      .tensor_cores = vendor == GpuVendor::Nvidia && facts.cooperative_matrix,
-      .wmma = vendor == GpuVendor::Amd && facts.cooperative_matrix && amd_matrix_cores(facts.name),
-      .mesa_nvk = vendor == GpuVendor::Nvidia && facts.mesa_nvk,
-      .xmx = vendor == GpuVendor::Intel && facts.cooperative_matrix && intel_matrix_cores(facts.name)};
+  const bool nvk = vendor == GpuVendor::Nvidia && facts.mesa_nvk;
+  const MatrixUnits units = matrix_units_of(vendor, facts.name, facts.matrix_tile16, nvk);
+  return GpuFacts{.name = facts.name,
+                  .driver = facts.driver,
+                  .vendor = vendor,
+                  .vram_bytes = facts.vram_bytes,
+                  .host_visible_vram_bytes = facts.host_visible_vram_bytes,
+                  .tensor_cores = units.tensor_cores,
+                  .wmma = units.wmma,
+                  .mesa_nvk = nvk,
+                  .xmx = units.xmx,
+                  .integrated = facts.integrated};
 }
 
 bool on_battery() {

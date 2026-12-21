@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -57,7 +58,7 @@ constexpr std::array<SettingsPage, 10> kPages{{
 static_assert(kPages[3].id == Page::VideoGeneral);  // the tab opened first (settings_panel.h: page_)
 
 // A tab's category, counted from 0 in the column's order.
-int category_of(int page) {
+constexpr int category_of(int page) {
   int category = 0;
   for (int i = 1; i <= page; ++i) {
     if (std::string_view(kPages[static_cast<std::size_t>(i)].category) !=
@@ -68,14 +69,14 @@ int category_of(int page) {
 }
 
 // The first tab of a category.
-int first_page(int category) {
+constexpr int first_page(int category) {
   for (int i = 0; i < static_cast<int>(kPages.size()); ++i) {
     if (category_of(i) == category) return i;
   }
   return 0;
 }
 
-int category_count() {
+constexpr int category_count() {
   return category_of(static_cast<int>(kPages.size()) - 1) + 1;
 }
 
@@ -87,7 +88,21 @@ std::span<const SettingsPage> settings_pages() {
 
 // --- Column, tabs and page ---
 
-SettingsPanel::SettingsPanel() : export_(std::make_unique<ExportDraft>()) {}
+SettingsPanel::SettingsPanel() : export_(std::make_unique<ExportDraft>()) {
+  // One remembered tab per category: a ninth category needs a larger array.
+  static_assert(category_count() <= static_cast<int>(std::tuple_size_v<decltype(category_page_)>));
+}
+
+void SettingsPanel::open(const PlaySettings& running) {
+  open_ = true;
+  appear_.follow(true, host_now_us());
+  draft_ = running;
+  seen_ = running;
+  history_.reset(running);
+  engine_draft_.reset();
+  // A calibration made since (the assistant run again, the profile removed) is read again.
+  if (calibration_) calibration_->read = false;
+}
 // A connection to a list in progress: its state changes without user input.
 bool SettingsPanel::lists_busy() const {
   return lists_ && lists_->job && lists_->job->state().busy.has_value();
@@ -203,7 +218,7 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
         panel::next_box();
         application_advanced(draft_, screenshots_folder_);
         panel::next_box();
-        if (reset_section(draft_, choices.settings_dir)) result.reopen = draft_;
+        if (reset_section(draft_, choices.settings_dir)) confirm(running, draft_, choices, result);
         panel::end_boxes();
       }
       break;
@@ -224,12 +239,12 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
       if (video_general_page(draft_, choices, actions, engine_draft_,
                              [&] { return calibration_section(draft_, choices, *calibration_, actions); }) &&
           draft_ != running)
-        result.reopen = draft_;
+        confirm(running, draft_, choices, result);
       panel::advanced_header();
       if (display_section(draft_, choices,
                           [&] { return calibration_trials(draft_, choices, *calibration_); }) &&
           draft_ != running)
-        result.reopen = draft_;
+        confirm(running, draft_, choices, result);
       engines_advanced(choices, draft_.kernel_check);
       break;
     }
@@ -267,6 +282,15 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
 }
 
 // --- Apply, undo, redo ---
+
+void SettingsPanel::confirm(const PlaySettings& running, const PlaySettings& draft,
+                            const SettingsChoices& choices, Result& result) {
+  if (change_between(running, draft, choices.rife_loaded, choices.chain()).cost == ChangeCost::Restart) {
+    result.restart = draft;
+  } else {
+    result.reopen = draft;
+  }
+}
 
 // What goes through without "Apply": without a video, everything except what only a launch takes (idle_part);
 // during a video, the direct part (live_part).

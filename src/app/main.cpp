@@ -57,6 +57,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/settings/data_dirs.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
+#include "app/play/system/config_home.h"
 #include "app/play/system/default_player.h"
 #include "app/play/system/update_install.h"
 #include "app/play/system/update_thread.h"
@@ -253,6 +254,8 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
   const std::filesystem::path program =
       kirari::app::play::relaunch_program(executable, kirari::app::play::appimage_launcher());
   kirari::app::play::close_on_exec_all();
+  // The new process reads its base priority from its first thread: the playback raise does not pass to it.
+  kirari::base_priority_for_exec();
   std::vector<char*> arguments{const_cast<char*>(program.c_str())};
   for (const std::string& argument : kept) arguments.push_back(const_cast<char*>(argument.c_str()));
   arguments.push_back(nullptr);
@@ -277,6 +280,9 @@ struct StuckRelaunch {
   int argc = 0;
   char** argv = nullptr;
   std::filesystem::path log_file;
+  // The reason ask_relaunch gave (PlayerPaths::relaunch_reason): a setting's restart stuck on a mute network
+  // share is not a GPU loss.
+  const kirari::app::play::RelaunchedFor* reason = nullptr;
 };
 StuckRelaunch& stuck_relaunch_args() {
   static StuckRelaunch args;
@@ -284,18 +290,20 @@ StuckRelaunch& stuck_relaunch_args() {
 }
 void relaunch_when_stuck() {
   const StuckRelaunch& args = stuck_relaunch_args();
-  // A stuck shutdown comes from a GPU that no longer answers: the relaunch reports a GPU loss.
+  // The relaunch asked for, replayed with its reason; without one, a stuck shutdown is taken for a GPU that
+  // no longer answers.
+  const auto reason = args.reason != nullptr ? *args.reason : kirari::app::play::RelaunchedFor::GpuLost;
   if (args.argv != nullptr)
-    (void)relaunch(args.executable, args.argc, args.argv, kirari::app::play::RelaunchedFor::GpuLost,
-                   args.log_file, /*fresh=*/true);
+    (void)relaunch(args.executable, args.argc, args.argv, reason, args.log_file, /*fresh=*/true);
 }
 // The engines' folder, and the relaunch armed before playback.
 void before_play(const std::filesystem::path& engines, const std::filesystem::path& executable, int argc,
-                 char** argv, const std::filesystem::path& log_file) {
+                 char** argv, const std::filesystem::path& log_file,
+                 const kirari::app::play::RelaunchedFor* reason) {
   std::error_code error;
   std::filesystem::create_directories(engines, error);
-  stuck_relaunch_args() =
-      StuckRelaunch{.executable = executable, .argc = argc, .argv = argv, .log_file = log_file};
+  stuck_relaunch_args() = StuckRelaunch{
+      .executable = executable, .argc = argc, .argv = argv, .log_file = log_file, .reason = reason};
   kirari::app::play::set_stuck_relaunch(&relaunch_when_stuck);
 }
 
@@ -448,7 +456,7 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
   const auto data = kirari::app::play::prefs_dir();
   std::error_code error;
   const play::BenchPlan plan{.executable = base / std::string(kExecutable),
-                             .video = data / std::string(play::kBenchClipName),
+                             .video = kirari::app::play::local_data(data) / std::string(play::kBenchClipName),
                              .work_dir = play::calibration_work_dir(data),
                              .data = data,
                              .silent = silent,
@@ -500,9 +508,11 @@ int run_registration(kirari::app::play::Registration registration,
 }
 
 // The session's log; returns its file (empty: stderr only). trial_dir: --data-dir, where settings and log
-// then go (the benchmark's runs). debug: --log-debug, the debug lines too (info otherwise).
+// then go (the benchmark's runs). owner: this launch holds the player instance; another one (a scripted run
+// on the user's folder) writes its own kirari-scripted.log, so the log of the player already open is neither
+// rotated away nor mixed. debug: --log-debug, the debug lines too (info otherwise).
 std::filesystem::path open_journal(const std::filesystem::path& home, const std::filesystem::path& data,
-                                   const std::filesystem::path& trial_dir, bool debug) {
+                                   const std::filesystem::path& trial_dir, bool owner, bool debug) {
   // The log also goes to <data>/kirari.log, started anew at each launch: opened from the Finder or Explorer,
   // the player has no terminal, and it is the file to attach to a report. Without a file (read-only folder,
   // path outside the code page), stderr only. Each line goes in cleaned: the home folder becomes "~".
@@ -518,8 +528,9 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
     kirari::app::play::move_diagnostics(data, diagnostics,
                                         [&](const std::string& line) { moved.push_back(line); });
   }
-  const std::filesystem::path log_file =
-      diagnostics.empty() ? std::filesystem::path() : diagnostics / "kirari.log";
+  const std::filesystem::path log_file = diagnostics.empty()           ? std::filesystem::path()
+                                         : owner || !trial_dir.empty() ? diagnostics / "kirari.log"
+                                                                       : diagnostics / "kirari-scripted.log";
   if (!log_file.empty()) {
     // Bounded during the session: past 32 MB, kirari.log becomes kirari.1.log (then kirari.2.log), an evening
     // of playback no longer fills the disk.
@@ -556,6 +567,7 @@ void report_role_refusals() {
     try {
       kirari::log_channel("app")->warn("thread role {}: {}",
                                        role == kirari::ThreadRole::Background ? "background"
+                                       : role == kirari::ThreadRole::Awaited  ? "awaited"
                                        : role == kirari::ThreadRole::Audio    ? "audio"
                                                                               : "playback",
                                        what);
@@ -612,7 +624,7 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
   namespace play = kirari::app::play;
   if (!instance) return std::nullopt;
   const play::TrialStep step =
-      play::begin_update_trial(play::paths::update_state(data), play::find_install_place(executable));
+      play::begin_update_trial(play::paths::update_state(data), play::launch_install_place(executable));
   if (step == play::TrialStep::Go) return std::nullopt;
   instance.reset();
   if (step == play::TrialStep::Busy) {
@@ -638,6 +650,13 @@ int run_player(int argc, char** argv) {
   // Windows (where MSVC's CRT carries the variable into the process environment, which nvcuda.dll reads).
   // Read at the first CUDA call: set here, before any library; a user value takes precedence.
   SDL_setenv_unsafe("CUDA_DEVICE_MAX_CONNECTIONS", "32", 0);
+#if defined(__linux__)
+  // Mesa's Intel driver (ANV) only exposes one graphics queue, which the display and the engines would share:
+  // two, each its own context on the render engine, which the GPU alternates by time slices. A value already
+  // set by the user wins; other drivers ignore it. Read when the Vulkan instance enumerates the devices; set
+  // here, before any thread: glibc's getenv is not safe against a concurrent setenv (fontconfig's thread).
+  SDL_setenv_unsafe("ANV_QUEUE_OVERRIDE", "gc=2", 0);
+#endif
 #ifdef _WIN32
   // The DLLs a loaded library asks for by name alone (the CUDA runtime, NVRTC) are no longer looked for in
   // the PATH or the current folder: the player's folder, System32, and the folders core/dynamic_library.cpp
@@ -688,10 +707,12 @@ int run_player(int argc, char** argv) {
                      // courant
     return fail_shown(
         {kirari::RefusalCode::FileUnwritable, std::string("SDL_GetPrefPath: ") + SDL_GetError()}, *options);
-  const kirari::app::play::PlayerPlace place{.executable = base / std::string(kExecutable),
-                                             .home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)),
-                                             .data = kirari::app::play::user_data(data),
-                                             .app_data = data};
+  const kirari::app::play::PlayerPlace place{
+      .executable = base / std::string(kExecutable),
+      .home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)),
+      .data = kirari::app::play::user_data(data),
+      .config = kirari::app::play::config_home().value_or(std::filesystem::path()),
+      .app_data = data};
   // The system's language and reduced motion, before any setting: the defaults take them.
   kirari::app::play::read_system_preferences(place.home);
   if (options->registration != kirari::app::play::Registration::None)
@@ -707,8 +728,9 @@ int run_player(int argc, char** argv) {
     std::error_code made;
     std::filesystem::create_directories(settings_dir, made);
   }
-  const std::filesystem::path log_file = open_journal(
-      place.home, data, options->data_dir ? settings_dir : std::filesystem::path(), options->log_debug);
+  const std::filesystem::path log_file =
+      open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path(),
+                   instance != nullptr, options->log_debug);
   start_diagnostics(settings_dir, log_file, options->relaunched, scripted_launch(*options, args));
   report_role_refusals();
   if (normal_launch) {
@@ -784,7 +806,7 @@ int run_player(int argc, char** argv) {
 #ifdef KIRARI_BACKEND_VULKAN
   paths.backends.emplace_back(KIRARI_BACKEND_VULKAN);
 #endif
-  before_play(paths.engines, place.executable, argc, argv, log_file);
+  before_play(paths.engines, place.executable, argc, argv, log_file, &relaunch_reason);
   const auto played = play_then_settle(*options, paths);
   close_player(instance, data, paths, played, engines_updated);
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include "kernels/ref/check.h"
 #include "kernels/ref/warp.h"
 
 namespace kirari::kernels::ref {
@@ -36,7 +37,8 @@ float luma_bilinear(const RgbImage& img, float x, float y) {
 PanEstimate pan_estimate(const RgbImage& a, const RgbImage& b) {
   const int w = a.width();
   const int h = a.height();
-  if (w < 16 || h < 16 || b.width() != w || b.height() != h) return {};
+  // Planes that lie about their size are refused like a mismatched pair (ref/check.h): no read outside them.
+  if (w < 16 || h < 16 || !check_same_size(a, b, "global motion").has_value()) return {};
   constexpr int kPoints = kPanGrid * kPanGrid;
   float la[kPoints];
   float gx[kPoints];

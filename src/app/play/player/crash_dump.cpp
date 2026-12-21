@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "app/play/player/problem_report.h"
+#include "core/log.h"
 #include "core/thread_role.h"
 #include "core/utf8_path.h"
 
@@ -181,7 +182,11 @@ void start_dump_writer() {
 }
 
 void dump_once(EXCEPTION_POINTERS* info) {
-  if (g_dumped.exchange(true)) return;
+  if (g_dumped.exchange(true)) {
+    // A second thread crashing meanwhile: Windows would end the process under the first one's writing.
+    if (g_dump_written != nullptr) WaitForSingleObject(g_dump_written, kDumpWaitMs);
+    return;
+  }
   if (g_dump_asked == nullptr) {
     dump_to_dir(info, GetCurrentThreadId());
     return;
@@ -352,7 +357,11 @@ void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
   std::error_code error;
   fs::create_directories(dir, error);
   const std::wstring wide = dir.wstring();
-  if (error || wide.size() >= g_dir.size()) return;
+  if (error || wide.size() >= g_dir.size()) {
+    log_channel("app")->warn("minidumps off: {}",  // i18n-ok: log
+                             error ? error.message() : std::string("folder path too long"));
+    return;
+  }
   prune(dir, kKeptCrashDumps);
   std::ranges::copy(wide, g_dir.begin());
   g_dir[wide.size()] = L'\0';

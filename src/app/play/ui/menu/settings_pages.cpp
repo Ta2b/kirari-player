@@ -47,7 +47,8 @@ Machine panel_machine(const SettingsChoices& choices) {
                  .explored_rife_model = choices.explored_rife_model,
                  .calibrated = choices.calibrated,
                  .display_width = choices.display_width,
-                 .matrices = !choices.slow_networks};
+                 .matrices = !choices.slow_networks,
+                 .on_cuda = choices.calibration_host.on_cuda};
 }
 
 // A preset chosen in the list. Auto, with a profile Auto follows: the stages and the stability it was
@@ -163,7 +164,7 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
   panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Start\"."));
   panel::next_box();
-  report_problem_section(choices.place, choices.gpu_name);
+  report_problem_section(choices.place, choices.gpu_name, system.report);
   panel::end_boxes();
 }
 

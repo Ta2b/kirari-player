@@ -25,7 +25,7 @@ using kirari::Refusal;
 using kirari::RefusalCode;
 using namespace kirari::gpu;
 
-static_assert(kBackendAbi == 80);
+static_assert(kBackendAbi == 81);
 // No exception crosses the entry points: under MSVC, an exception leaving an extern "C" function is undefined
 // behaviour for the caller.
 static_assert(std::is_nothrow_invocable_r_v<int, BackendAbiFn>);

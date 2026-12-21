@@ -1,7 +1,7 @@
 // The bench of the native convolution tuning (kernels/conv/bench.h): each shape of a layer is launched on a
-// varied input, its output compared with that of the reference shape, then timed in a graph.
+// varied input, its output compared bit for bit with that of the reference shape, then, if equal, timed in a
+// graph.
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <cstdint>
 
@@ -23,31 +23,16 @@ __global__ void fill_kernel(__half* p, long n) {
   }
 }
 
-// stats[0]: the largest |want|, stats[1]: the largest |got - want| (infinite if a value is not finite), as
-// float bits: positive, they order like integers.
-template <bool Exact>
-__global__ void compare_kernel(const __half* want, const __half* got, long n, unsigned* stats) {
-  float peak = 0.F;
-  float diff = 0.F;
+// *flag: nonzero when a value differs from the reference by one bit, or is not finite.
+__global__ void compare_kernel(const __half* want, const __half* got, long n, unsigned* flag) {
+  unsigned off = 0;
   for (long i = static_cast<long>(blockIdx.x) * blockDim.x + threadIdx.x; i < n;
        i += static_cast<long>(gridDim.x) * blockDim.x) {
-    const float a = __half2float(want[i]);
-    const float d = fabsf(__half2float(got[i]) - a);
-    peak = fmaxf(peak, fabsf(a));
-    if constexpr (Exact) {
-      if (!isfinite(d) || __half_as_ushort(want[i]) != __half_as_ushort(got[i])) diff = INFINITY;
-    } else {
-      diff = isfinite(d) ? fmaxf(diff, d) : INFINITY;
-    }
+    const float d = __half2float(got[i]) - __half2float(want[i]);
+    if (!isfinite(d) || __half_as_ushort(want[i]) != __half_as_ushort(got[i])) off = 1;
   }
-  for (int offset = 16; offset > 0; offset /= 2) {
-    peak = fmaxf(peak, __shfl_xor_sync(0xFFFFFFFFU, peak, offset));
-    diff = fmaxf(diff, __shfl_xor_sync(0xFFFFFFFFU, diff, offset));
-  }
-  if ((threadIdx.x & 31U) == 0) {
-    atomicMax(&stats[0], __float_as_uint(peak));
-    atomicMax(&stats[1], __float_as_uint(diff));
-  }
+  off = __any_sync(0xFFFFFFFFU, off != 0) ? 1U : 0U;
+  if ((threadIdx.x & 31U) == 0 && off != 0) atomicOr(flag, 1U);
 }
 
 unsigned blocks_for(long n) {
@@ -63,10 +48,13 @@ bool Bench::failed(const char* what, cudaError_t result, std::string& error) {
 }
 
 bool Bench::reserve(const Shot& shot, std::string& error) {
+  // The size is kept only once allocated: after a refusal, a smaller shot does not take a null buffer for a
+  // ready one.
   const auto grow = [&](DeviceBuffer& buffer, std::int64_t& have, std::int64_t want) {
     if (want <= have) return cudaSuccess;
-    have = want;
-    return buffer.allocate(static_cast<std::size_t>(want));
+    const cudaError_t allocated = buffer.allocate(static_cast<std::size_t>(want));
+    if (allocated == cudaSuccess) have = want;
+    return allocated;
   };
   const std::int64_t had = in_bytes_;
   cudaError_t result = grow(in_, in_bytes_, shot.in_bytes);
@@ -76,13 +64,13 @@ bool Bench::reserve(const Shot& shot, std::string& error) {
     result = cudaGetLastError();
   }
   if (result == cudaSuccess && shot.out_bytes > out_bytes_) {
-    out_bytes_ = shot.out_bytes;
-    result = out_.allocate(static_cast<std::size_t>(out_bytes_));
-    if (result == cudaSuccess) result = ref_.allocate(static_cast<std::size_t>(out_bytes_));
+    result = out_.allocate(static_cast<std::size_t>(shot.out_bytes));
+    if (result == cudaSuccess) result = ref_.allocate(static_cast<std::size_t>(shot.out_bytes));
+    if (result == cudaSuccess) out_bytes_ = shot.out_bytes;
   }
   if (result == cudaSuccess)
     result = grow(partial_, partial_bytes_, std::max<std::int64_t>(shot.partial_bytes, 256));
-  if (result == cudaSuccess && stats_.as<void>() == nullptr) result = stats_.allocate(2 * sizeof(unsigned));
+  if (result == cudaSuccess && stats_.as<void>() == nullptr) result = stats_.allocate(sizeof(unsigned));
   return result == cudaSuccess || failed("memory", result, error);
 }
 
@@ -103,28 +91,21 @@ bool Bench::reference(const Shot& shot, std::string& error) {
 
 std::optional<bool> Bench::differs(const Shot& shot, std::string& error) {
   const long n = static_cast<long>(shot.out_bytes / 2);
-  unsigned stats[2] = {0, 0};
-  cudaError_t result = cudaMemsetAsync(stats_.as<void>(), 0, sizeof(stats), stream_);
+  unsigned flag = 0;
+  cudaError_t result = cudaMemsetAsync(stats_.as<void>(), 0, sizeof(flag), stream_);
   if (result == cudaSuccess) {
-    const auto* want = ref_.as<const __half>();
-    const auto* got = out_.as<const __half>();
-    if (shot.bit_exact)
-      compare_kernel<true><<<blocks_for(n), 256, 0, stream_>>>(want, got, n, stats_.as<unsigned>());
-    else
-      compare_kernel<false><<<blocks_for(n), 256, 0, stream_>>>(want, got, n, stats_.as<unsigned>());
+    compare_kernel<<<blocks_for(n), 256, 0, stream_>>>(ref_.as<const __half>(), out_.as<const __half>(), n,
+                                                       stats_.as<unsigned>());
     result = cudaGetLastError();
   }
   if (result == cudaSuccess)
-    result = cudaMemcpyAsync(stats, stats_.as<void>(), sizeof(stats), cudaMemcpyDeviceToHost, stream_);
+    result = cudaMemcpyAsync(&flag, stats_.as<void>(), sizeof(flag), cudaMemcpyDeviceToHost, stream_);
   if (result == cudaSuccess) result = cudaStreamSynchronize(stream_);
   if (result != cudaSuccess) {
     failed("comparison", result, error);
     return std::nullopt;
   }
-  // A layout or read defect strays from the order of the peak, the order of the sums much less
-  // (bench_tolerance, kernels/conv/sums.h).
-  if (shot.bit_exact) return stats[1] != 0;
-  return bench_differs(std::bit_cast<float>(stats[0]), std::bit_cast<float>(stats[1]), shot.sums);
+  return flag != 0;
 }
 
 std::optional<Bench::Timing> Bench::time(const Shot& shot, std::string& error) {
@@ -147,6 +128,7 @@ std::optional<Bench::Timing> Bench::time(const Shot& shot, std::string& error) {
   const std::optional<bool> off = differs(shot, error);
   if (!off) return std::nullopt;
   timing.differs = *off;
+  if (timing.differs) return timing;  // rejected whatever its time: not timed
   cudaGraph_t graph = nullptr;
   cudaError_t result = cudaStreamBeginCapture(stream_, cudaStreamCaptureModeThreadLocal);
   if (result == cudaSuccess) {

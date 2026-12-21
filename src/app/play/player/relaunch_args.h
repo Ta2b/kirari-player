@@ -13,8 +13,8 @@
 
 namespace kirari::app::play {
 
-// The launch's arguments, without a --relaunched= from an earlier relaunch, then this relaunch's: the
-// relaunched player knows it is one and why (options.h).
+// The launch's arguments, without a --relaunched= from an earlier relaunch nor --first-run, then this
+// relaunch's: the relaunched player knows it is one and why (options.h).
 std::vector<std::string> relaunch_arguments(std::span<const std::string_view> launched, RelaunchedFor reason);
 
 // An argument quoted the way CommandLineToArgvW expects: _spawnv puts no argument in quotes, and a path with

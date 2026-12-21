@@ -337,6 +337,41 @@ TEST_CASE("B08-02: a refused internal fallback is kept for the session, in the p
   CHECK(inner.refused(ChainStage::Motion, key) == nullptr);
 }
 
+TEST_CASE("a TemporalFix refused at preparation is said on screen, under its own name", "[stage_fallback]") {
+  StageMemory memory;
+  const std::string key = inner_key("temporal-fix-fused", kLibrary, "tfix.onnx", 1920, 1080);
+  const Refusal why{RefusalCode::GpuMemoryExhausted, "out of memory"};
+  {
+    std::vector<StageNote> notes;
+    bool fresh = false;
+    InnerFallbacks inner(&memory, notes, fresh);
+    inner.failed(ChainStage::Upscale, key, why, StagePart::TemporalFix);
+    const std::string said = stage_notice(notes).str();
+    CHECK(said.find("Temporal stabilization") != std::string::npos);
+    CHECK(said.find("Upscaling") == std::string::npos);
+    CHECK(stage_panel_note(notes).find("Upscaling") == std::string::npos);
+  }
+  {
+    // The next reopening takes the remembered refusal: in the panel only.
+    std::vector<StageNote> notes;
+    bool fresh = false;
+    InnerFallbacks inner(&memory, notes, fresh);
+    REQUIRE(inner.refused(ChainStage::Upscale, key, StagePart::TemporalFix) != nullptr);
+    CHECK(stage_notice(notes).empty());
+    CHECK(stage_panel_note(notes).find("Temporal stabilization") != std::string::npos);
+  }
+  // GMFSS replaced by RIFE says so, apart from a fallback of RIFE's own engine.
+  std::vector<StageNote> notes;
+  bool fresh = false;
+  InnerFallbacks inner(&memory, notes, fresh);
+  inner.failed(ChainStage::Motion, "gmfss", Refusal{RefusalCode::BuilderFailed, "graph"}, StagePart::Gmfss);
+  inner.failed(ChainStage::Motion, "rife-fused", Refusal{RefusalCode::BuilderFailed, "fused"});
+  CHECK(notes.size() == 2);
+  const std::string said = stage_notice(notes).str();
+  CHECK(said.find("GMFSS") != std::string::npos);
+  CHECK(said.find("fallback engine") == std::string::npos);
+}
+
 TEST_CASE("B08-02: \"Cancel and watch\" is not kept as a fallback", "[stage_fallback]") {
   StageMemory memory;
   std::vector<StageNote> notes;

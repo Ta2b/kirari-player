@@ -160,7 +160,8 @@ bool is_digit(char c) {
 // goes out in clear, with the user name, in a public issue.
 bool opens_path(char before) {
   if (static_cast<unsigned char>(before) >= 0x80) return true;
-  constexpr std::string_view kOpeners = " \t\n\"'([{=:,;<>|@`*";
+  // A closing bracket too: "[ffmpeg]/mnt/Anime/a.mkv" is a path glued to a log tag.
+  constexpr std::string_view kOpeners = " \t\n\"'([{)]}=:,;<>|@`*#!";
   return kOpeners.find(before) != std::string_view::npos;
 }
 
@@ -222,10 +223,10 @@ std::size_t path_end(std::string_view text, std::size_t at) {
 
 // System directories, which carry no user data (the home directory is already replaced before): support wants
 // to see them in full (which Vulkan ICD, which libcuda, Flatpak or system). The sandboxes' own trees too:
-// Flatpak's runtime (/app, /run/host), NixOS's store, Snap's.
+// Flatpak's runtime (/app, /run/host), NixOS's store, Snap's. Not /opt/, where a user may keep a media folder
+// ("/opt/Anime Archive/").
 bool is_system_path(std::string_view path) {
-  for (const std::string_view prefix :
-       {"/usr/", "/lib/", "/lib64/", "/opt/", "/etc/", "/dev/", "/sys/", "/proc/"})
+  for (const std::string_view prefix : {"/usr/", "/lib/", "/lib64/", "/etc/", "/dev/", "/sys/", "/proc/"})
     if (path.starts_with(prefix)) return true;
   for (const std::string_view prefix : {"/app/", "/run/host/", "/nix/store/", "/snap/"})
     if (path.starts_with(prefix)) return true;

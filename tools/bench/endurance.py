@@ -4,14 +4,21 @@ the log are recorded every minute. Linux and Windows, Python only (no package).
 
   python3 tools/bench/endurance.py --video=EPISODE.mkv --output=FOLDER [--hours=8] [--kirari=PATH]
                                    [--interval=60] [-- PLAYER OPTIONS]
+  python3 tools/bench/endurance.py --series=FOLDER --output=FOLDER [...]
 
-The output folder receives 400 links to the same video (ep001.mkv, ep002.mkv...): playback moves on to the next
-episode (next_episode setting in a play.toml of the bench's own), so the chain reopens at each episode, like an
-evening of a series. The player is stopped after the requested hours.
+With --video, the output folder receives 400 links to the same video (ep001.mkv, ep002.mkv...): playback moves on
+to the next episode (next_episode setting in a play.toml of the bench's own), so the chain reopens at each
+episode, like an evening of a series. Those links share one fingerprint and carry no series name: after the
+first episode the shot cache, the verdict and the online services (AniList, AniSkip, AnimeThemes) have nothing
+left to do. With --series, a folder of really distinct files named like a series ("Title - 01.mkv", remuxes of
+different sizes) plays instead, which exercises those paths at each episode. The player is stopped after the
+requested hours.
 
-Output: releves.tsv (one line per record), rapport.md (slopes after the first hour and verdict), and the bench's
-settings folder with kirari.log. The verdict fails when a slope exceeds its ceiling: a leak of one handle per
-episode or of a few MB per hour shows over 8 h, not over a minute.
+Output: readings.tsv (one line per record), report.md (slopes after the first hour, per hour and per episode,
+and verdict), and the bench's settings folder with kirari.log. Memory is the private commit on Windows, which
+Windows does not trim like the working set (the player reads the same, resource_usage.cpp). The verdict fails
+when a slope exceeds its ceiling; handles and threads are judged per episode, so that one per episode shows
+whatever the length of the episodes.
 """
 import argparse
 import os
@@ -23,7 +30,9 @@ from pathlib import Path
 
 # Slope ceilings, per hour, measured from the second hour on (warm-up, caches and engines loaded). Healthy
 # playback stays flat within a few MB.
-CEILINGS = {"rss_mio": 32.0, "vram_mio": 64.0, "handles": 20.0}
+CEILINGS = {"rss_mio": 32.0, "vram_mio": 64.0, "handles": 20.0, "threads": 20.0}
+# Per episode chained (after the first hour): a handle or a thread kept by each episode fails the bench.
+PER_EPISODE_CEILINGS = {"handles": 0.5, "threads": 0.5}
 LOG_MAX_MIB = 3 * 32 + 1  # kirari.log and its two rotated parts
 LINKS = 400
 
@@ -40,23 +49,26 @@ def link_(video: Path, folder: Path) -> None:
             os.symlink(video, link)
 
 
-def memory_and_handles(pid: int):
-    """Resident memory (MiB) and the number of handles (open files on Linux)."""
+def memory_handles_threads(pid: int):
+    """Memory (MiB: resident on Linux, private commit on Windows), handles (open files on Linux), threads."""
     if sys.platform.startswith("linux"):
         rss = 0.0
+        threads = -1
         with open(f"/proc/{pid}/status", encoding="utf-8") as status:
             for line in status:
                 if line.startswith("VmRSS:"):
                     rss = int(line.split()[1]) / 1024
-        return rss, len(os.listdir(f"/proc/{pid}/fd"))
+                elif line.startswith("Threads:"):
+                    threads = int(line.split()[1])
+        return rss, len(os.listdir(f"/proc/{pid}/fd")), threads
     if sys.platform == "win32":
         output = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
-             f"$p = Get-Process -Id {pid}; \"$($p.WorkingSet64) $($p.HandleCount)\""],
+             f"$p = Get-Process -Id {pid}; \"$($p.PrivateMemorySize64) $($p.HandleCount) $($p.Threads.Count)\""],
             capture_output=True, text=True, check=False).stdout.split()
-        if len(output) == 2:
-            return int(output[0]) / (1024 * 1024), int(output[1])
-    return float("nan"), -1
+        if len(output) == 3:
+            return int(output[0]) / (1024 * 1024), int(output[1]), int(output[2])
+    return float("nan"), -1, -1
 
 
 def vram_mio() -> float:
@@ -87,7 +99,9 @@ def slope(points):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--video", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--video", type=Path)
+    source.add_argument("--series", type=Path, help="a folder of distinct episodes named like a series")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--hours", type=float, default=8.0)
     parser.add_argument("--interval", type=float, default=60.0)
@@ -98,28 +112,36 @@ def main() -> int:
     output = args.output.resolve()
     episodes = output / "episodes"
     settings = output / "settings"
-    link_(args.video.resolve(), episodes)
+    if args.video:
+        link_(args.video.resolve(), episodes)
+        first_episode = episodes / f"ep001{args.video.suffix}"
+    else:
+        videos = sorted(f for f in args.series.resolve().iterdir() if f.is_file())
+        if not videos:
+            print(f"{args.series}: no episode", file=sys.stderr)
+            return 2
+        first_episode = videos[0]
     settings.mkdir(parents=True, exist_ok=True)
     (settings / "play.toml").write_text("version = 2\n[general]\nnext_episode = true\n", encoding="utf-8")
 
-    command = [args.kirari, "play", str(episodes / f"ep001{args.video.suffix}"), "--fullscreen", "--no-resume",
+    command = [args.kirari, "play", str(first_episode), "--fullscreen", "--no-resume",
                 f"--data-dir={settings}", *args.options]
     start_ = time.monotonic()
     end = start_ + args.hours * 3600
     readings = []
     with open(output / "player.txt", "w", encoding="utf-8") as console, \
             open(output / "readings.tsv", "w", encoding="utf-8") as tsv:
-        tsv.write("secondes\trss_mio\tvram_mio\tpoignees\tjournal_mio\n")
+        tsv.write("seconds\trss_mio\tvram_mio\thandles\tlog_mib\tthreads\n")
         player = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=console, stderr=subprocess.STDOUT)
         while time.monotonic() < end and player.poll() is None:
             time.sleep(args.interval)
             if player.poll() is not None:
                 break
             try:
-                rss, handles = memory_and_handles(player.pid)
+                rss, handles, threads = memory_handles_threads(player.pid)
             except OSError:
                 break
-            line = (time.monotonic() - start_, rss, vram_mio(), handles, log_mib(settings))
+            line = (time.monotonic() - start_, rss, vram_mio(), handles, log_mib(settings), threads)
             readings.append(line)
             tsv.write("\t".join(f"{v:.1f}" if isinstance(v, float) else str(v) for v in line) + "\n")
             tsv.flush()
@@ -140,21 +162,29 @@ def main() -> int:
         failure.append(f"the player stopped by itself (code {code}) after {duration:.2f} h")
     if duration < args.hours * 0.98:
         failure.append(f"short run: {duration:.2f} h of {args.hours} h")
-    lines.append("| reading | start | end | slope per hour (after 1 h) | ceiling |")
-    lines.append("|---|---|---|---|---|")
-    for column, name in ((1, "rss_mio"), (2, "vram_mio"), (3, "handles")):
+    episodes_vus = episodes_log(settings)
+    # Episodes per hour, to turn a slope per hour into a slope per episode.
+    per_hour = episodes_vus / duration if duration > 0 else 0.0
+    lines.append("| reading | start | end | slope per hour (after 1 h) | ceiling | per episode | ceiling |")
+    lines.append("|---|---|---|---|---|---|---|")
+    for column, name in ((1, "rss_mio"), (2, "vram_mio"), (3, "handles"), (5, "threads")):
         p = slope([(r[0], r[column]) for r in stable_ones])
         values = [r[column] for r in readings]
         content = "—" if p is None else f"{p:+.1f}"
         first, last = (f"{values[0]:.1f}", f"{values[-1]:.1f}") if values else ("—", "—")
-        lines.append(f"| {name} | {first} | {last} | {content} | {CEILINGS[name]} |")
+        episode = p / per_hour if p is not None and per_hour > 0 else None
+        episode_text = "—" if episode is None else f"{episode:+.2f}"
+        episode_ceiling = PER_EPISODE_CEILINGS.get(name, "")
+        lines.append(f"| {name} | {first} | {last} | {content} | {CEILINGS[name]} | {episode_text} | "
+                     f"{episode_ceiling} |")
         if p is not None and p > CEILINGS[name]:
             failure.append(f"{name} rises by {p:.1f} per hour (ceiling {CEILINGS[name]})")
+        if episode is not None and name in PER_EPISODE_CEILINGS and episode > PER_EPISODE_CEILINGS[name]:
+            failure.append(f"{name} rises by {episode:.2f} per episode (ceiling {PER_EPISODE_CEILINGS[name]})")
     size = max((r[4] for r in readings), default=0.0)
     lines.append(f"| log_mib | | {size:.1f} | | {LOG_MAX_MIB} at most |")
     if size > LOG_MAX_MIB:
         failure.append(f"the log weighs {size:.1f} MiB")
-    episodes_vus = episodes_log(settings)
     lines += ["", f"episodes chained (log): {episodes_vus}", "",
                "verdict: " + ("passed" if not failure else "failed"), *[f"- {e}" for e in failure]]
     (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -21,12 +21,33 @@ The model is cut into five convolution pieces (`src/onnx/tfix_split.*`): the enc
 then per window the three flow blocks and the confidence head, in batches of six taps. Between them, our kernels do
 the glue (Resize, doubled flow, pyramid warp, Concat) and the final blend (`src/gpu/nvidia/nets/tfix`); the whole
 window is a CUDA graph. The convolutions run on our kernels (`conv_native`). 1080p on an RTX 4070 Ti: 27.9 ms
-(original graph) → 10.85 ms (fused, convolutions then under TensorRT, recipe not recorded). Native: 6.1 ms at the
-floor and 8.6 ms median under load (full size); the reference measurement is to be redone with its recipe.
+for the original graph; native: 6.1 ms at the floor and 8.6 ms median under load (full size). The reference
+measurement is to be redone with its recipe (nsys range of the window, clip of `tools/bench/clips.toml`).
 
 Per-pixel passes of TemporalFix (confidence head 2.15 ms, glue 2 × 0.54 ms, blend 0.77 ms) take ~4 ms per source
 frame, the largest per-pixel share of the recommended chain; the head loses 45 % of its shared-memory accesses to
 bank conflicts.
+
+The plan of the native kernels (output tile, split K, glue fused into the first layer of blocks 1 and 2) depends on
+the card's SM count and the size (`src/gpu/nvidia/nets/tfix/tfix_plan.h`, replayed for other cards by
+`tests/unit/gpu/tfix_plan_test.cpp`). The head reads its input at stride 24 only when the level-2 glue is fused
+too: conf_kernel's compact path goes with it. The window's zone follows the same plan (`kernels::TfixCompact`): X1
+and X2 keep only their flow when their glue is fused, and the head's input takes stride 24 (1080p at half size: about
+127 → 59 MiB, 4K at full size 1.93 → 0.88 GiB, computed by `tfix_layout`; to confirm with `cudaMemGetInfo`).
+
+### Sums: f16, not measured
+
+Every convolution (encoder, blocks, head) sums in f16, up to 9 × 96 = 864 terms per output in the blocks. Neither the
+loss against float sums nor the gain is measured yet. The bench trial `KIRARI_AB_TFIX_SUMS=mixed` or `=f32` (decision
+by 2027-01-31, `trial_options.h`) switches all TemporalFix convolutions, to measure both on an RTX card:
+
+1. quality: `KIRARI_AB_TFIX_SUMS=<f16|mixed|f32> kirari_backend_cuda_tests "[.cross_parity]"` (TemporalFix
+   sections), PSNR and worst tile against the Vulkan reference in `parite.tsv`, for each value;
+2. cost: `tools/bench/trt_abba.py` on playback with Stability Strong at 1080p, A without the variable, B with
+   `mixed`, then with `f32`.
+
+Decision: if mixed or f32 gains visibly (PSNR, worst tile) for a cost the chain absorbs, it becomes the default;
+otherwise f16 stays, with its measured loss written here, and the trial is deleted.
 
 ## Under Vulkan
 

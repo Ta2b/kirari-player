@@ -63,6 +63,9 @@ class LookTable {
   const pl_hook* hook() const;
   // The table builds since creation (tests).
   std::uint64_t builds() const;
+  // A build or a pass failed at render time: libplacebo then drops the hook for the renderer's life, and the
+  // look would vanish without a word (Grade falls back on the exact hook).
+  bool failed() const;
 
  private:
   struct Impl;

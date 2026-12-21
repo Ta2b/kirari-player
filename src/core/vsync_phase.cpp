@@ -36,7 +36,7 @@ bool VsyncPhase::known() const {
 
 double VsyncPhase::phase_us() const {
   const auto period = static_cast<double>(period_us_);
-  double turn = std::atan2(sin_, cos_) / (2.0 * std::numbers::pi);  // (−0,5 ; 0,5]
+  double turn = std::atan2(sin_, cos_) / (2.0 * std::numbers::pi);  // (-0.5, 0.5]
   if (turn < 0.0) turn += 1.0;
   return turn * period;
 }
