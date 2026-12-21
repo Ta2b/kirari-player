@@ -53,6 +53,16 @@ TEST_CASE("Default player: unregistering removes the entry from mimeapps.list (C
   CHECK(without_desktop_id("text/plain=kate.desktop;\n", kDesktopId) == "text/plain=kate.desktop;\n");
 }
 
+TEST_CASE("Default player: mimeapps.list follows XDG_CONFIG_HOME (D55-09)", "[app][default_player]") {
+  using kirari::app::play::mimeapps_file;
+  using kirari::app::play::PlayerPlace;
+  CHECK(mimeapps_file(PlayerPlace{.home = "/home/u", .config = "/cfg"}) ==
+        std::filesystem::path("/cfg") / "mimeapps.list");
+  CHECK(mimeapps_file(PlayerPlace{.home = "/home/u"}) ==
+        std::filesystem::path("/home/u") / ".config" / "mimeapps.list");
+  CHECK(mimeapps_file(PlayerPlace{}).empty());
+}
+
 TEST_CASE("Default player: the .desktop names the player and the video types", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const auto entry = desktop_entry("/opt/kirari-linux-x64/kirari");

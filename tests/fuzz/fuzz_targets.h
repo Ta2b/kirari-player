@@ -20,12 +20,16 @@ int keys(const std::uint8_t* data, std::size_t size);          // user.toml's [k
 int span_package(const std::uint8_t* data, std::size_t size);  // .span8 weight package
 int mkv_chapters(const std::uint8_t* data, std::size_t size);  // an MKV's chapters
 // fuzz_parsers.cpp
-int onnx(const std::uint8_t* data, std::size_t size);          // ONNX model (protobuf)
-int srt(const std::uint8_t* data, std::size_t size);           // SRT, encoding included
-int cube(const std::uint8_t* data, std::size_t size);          // LUT .cube
-int manifest(const std::uint8_t* data, std::size_t size);      // update manifest
-int options(const std::uint8_t* data, std::size_t size);       // command line
-int update_state(const std::uint8_t* data, std::size_t size);  // update.toml
-int prepare_onnx(const std::uint8_t* data, std::size_t size);  // ONNX readers of prepare/
+int onnx(const std::uint8_t* data, std::size_t size);            // ONNX model (protobuf)
+int srt(const std::uint8_t* data, std::size_t size);             // SRT, encoding included
+int cube(const std::uint8_t* data, std::size_t size);            // LUT .cube
+int manifest(const std::uint8_t* data, std::size_t size);        // update manifest
+int options(const std::uint8_t* data, std::size_t size);         // command line
+int update_state(const std::uint8_t* data, std::size_t size);    // update.toml
+int prepare_onnx(const std::uint8_t* data, std::size_t size);    // ONNX readers of prepare/
+int online_answers(const std::uint8_t* data, std::size_t size);  // AniList, AniSkip, AnimeThemes, KWin JSON
+// fuzz_online.cpp
+int web_answers(const std::uint8_t* data, std::size_t size);     // AniList, AniSkip, AnimeThemes, MAL answers
+int local_channels(const std::uint8_t* data, std::size_t size);  // OAuth return, Discord header
 
 }  // namespace kirari::fuzz

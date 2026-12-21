@@ -12,8 +12,9 @@ FOLDER is tools/release/fetch-models.sh's (onnx/ and rife/). For each network, t
              halved then upscaled, compared with the shot, with bicubic as the baseline.
 
 The thresholds of thresholds.json apply to the configuration they name (size, scenes, shots): the bench exits with
-an error if a network does worse. --write-thresholds redoes them from the measurement, with a margin; only to be done
-for an intended improvement or a drop justified by its measurement. Another configuration (--video, --size…) is
+an error if a network does worse. --write-thresholds redoes them from the measurement, with a margin; it only
+tightens them: a looser threshold also needs --loosen-thresholds, for a drop justified by its measurement and
+written down. Another configuration (--video, --size…) is
 a failure, except with --no-thresholds (nothing is then judged).
 """
 import argparse
@@ -95,6 +96,8 @@ def parse(argv):
     p.add_argument("--provider", choices=("cpu", "cuda"), default="cpu")
     p.add_argument("--thresholds", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "thresholds.json"))
     p.add_argument("--write-thresholds", action="store_true")
+    p.add_argument("--loosen-thresholds", action="store_true",
+                   help="with --write-thresholds: also loosen a threshold the measurement no longer meets")
     p.add_argument("--no-thresholds", action="store_true",
                    help="measure another configuration than the one of thresholds.json without failing (nothing is judged)")
     p.add_argument("--json")
@@ -144,8 +147,10 @@ def main(argv=None):
         with open(a.md, "w", encoding="utf-8") as f:
             f.write(report.markdown(doc))
     if a.write_thresholds:
-        report.write_gates(a.thresholds, doc)
+        looser = report.write_gates(a.thresholds, doc, a.loosen_thresholds)
         print(f"thresholds written: {a.thresholds}")
+        for line in looser:
+            print(("loosened: " if a.loosen_thresholds else "kept (--loosen-thresholds to loosen): ") + line)
         return 0
     failures = report.check_gates(a.thresholds, doc, a.no_thresholds)
     for line in failures:

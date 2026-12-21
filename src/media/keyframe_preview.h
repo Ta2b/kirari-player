@@ -22,10 +22,6 @@ class Demuxer;
 class VideoDecoder;
 struct TrackInfo;
 
-// A background software decoder: background_decoder_threads threads, calling thread moved to the background
-// (core/thread_role.h). Nothing from the GPU that playback occupies.
-std::expected<VideoDecoder, Refusal> open_background_decoder(const TrackInfo& video);
-
 // The first image decoded after a seek to the keyframe before target_us; nothing if the seek or decoding
 // fails (at most 400 packets read) or if stop is requested.
 std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder, int track,

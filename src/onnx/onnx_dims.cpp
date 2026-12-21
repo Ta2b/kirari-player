@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 
+#include "onnx/onnx_split.h"
 #include "onnx/protobuf_fields.h"
 
 namespace kirari::onnx {
@@ -16,11 +17,11 @@ namespace {
 
 using protobuf::Bytes;
 using protobuf::Fields;
+using protobuf::malformed;
 using protobuf::put_delimited;
 using protobuf::put_varint;
 using protobuf::RawField;
 
-constexpr std::uint32_t kModelGraph = 7;
 constexpr std::uint32_t kGraphInput = 11;
 constexpr std::uint32_t kGraphOutput = 12;
 constexpr std::uint32_t kGraphValueInfo = 13;
@@ -31,10 +32,6 @@ constexpr std::uint32_t kTensorShape = 2;
 constexpr std::uint32_t kShapeDim = 1;
 constexpr std::uint32_t kDimValue = 1;
 constexpr std::uint32_t kDimParam = 2;
-
-std::unexpected<Refusal> malformed(std::string detail) {
-  return std::unexpected(Refusal{RefusalCode::ModelUnreadable, std::move(detail)});
-}
 
 std::string_view text(Bytes bytes) {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
@@ -125,16 +122,8 @@ std::expected<std::vector<std::byte>, Refusal> with_fixed_dims(std::span<const s
                   std::format("ONNX: dimension \"{}\" = {}, positive expected", d.name, d.value)});
     }
   }
-  std::optional<Bytes> graph;
-  {
-    Fields fields(model);
-    RawField field;
-    while (fields.next(field)) {
-      if (field.number == kModelGraph && field.delimited) graph = field.payload;
-    }
-    if (!fields.ok()) return malformed("ONNX: malformed model protobuf");
-  }
-  if (!graph) return malformed("ONNX: no main graph");
+  auto graph = onnx_graph_field(model);
+  if (!graph) return std::unexpected(std::move(graph.error()));
 
   std::vector<std::byte> new_graph;
   new_graph.reserve(graph->size());
@@ -159,17 +148,7 @@ std::expected<std::vector<std::byte>, Refusal> with_fixed_dims(std::span<const s
   }
   if (!fields.ok()) return malformed("ONNX: malformed graph protobuf");
 
-  std::vector<std::byte> out;
-  out.reserve(model.size());
-  Fields model_fields(model);
-  while (model_fields.next(field)) {
-    if (field.number == kModelGraph && field.delimited) {
-      put_delimited(out, kModelGraph, new_graph);
-    } else {
-      out.insert(out.end(), field.raw.begin(), field.raw.end());
-    }
-  }
-  return out;
+  return protobuf::with_graph(model, new_graph);
 }
 
 }  // namespace kirari::onnx

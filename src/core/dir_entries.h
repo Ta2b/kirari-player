@@ -22,10 +22,4 @@ inline std::vector<std::filesystem::directory_entry> dir_entries(const std::file
   return entries_of(std::filesystem::directory_iterator(dir, error), error);
 }
 
-inline std::vector<std::filesystem::directory_entry> tree_entries(
-    const std::filesystem::path& dir, std::error_code& error,
-    std::filesystem::directory_options options = std::filesystem::directory_options::skip_permission_denied) {
-  return entries_of(std::filesystem::recursive_directory_iterator(dir, options, error), error);
-}
-
 }  // namespace kirari::core

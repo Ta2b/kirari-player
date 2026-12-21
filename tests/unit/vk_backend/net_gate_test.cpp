@@ -229,6 +229,78 @@ TEST_CASE("End-to-end gate: the figures shown on screen follow the log", "[vk_ba
   CHECK_FALSE(unmeasured.gain_measured);
 }
 
+TEST_CASE("End-to-end gate: the float-sum cN_wino forms and dot4 INT8 are announced",
+          "[vk_backend][net][gate]") {
+  using vk::net::KernelChoice;
+  using vk::net::ReducedChoice;
+  // c96_wino_f32 rounds its transformed weights and its input transform in float16: kept by the strict gate,
+  // announced all the same.
+  const KernelChoice wino_f32{.variant = "c96_wino_f32"};
+  CHECK_FALSE(vk::net::low_precision(wino_f32));
+  CHECK(vk::net::announced_precision(wino_f32));
+  // dot4_int8 is the same computation as coopmat_int8: the same tolerance and the same notice.
+  CHECK(vk::net::low_precision(KernelChoice{.variant = "dot4_int8"}));
+  CHECK(vk::net::announced_precision(KernelChoice{.variant = "coopmat"}) == false);
+  const std::vector<KernelChoice> choices{{.variant = "coopmat"}, wino_f32};
+  const vk::net::Gated gated{.choices = choices, .against_float = true, .db = 74.0, .floor_db = 74.2};
+  const PrecisionNotice notice = vk::net::precision_notice(choices, gated, {});
+  CHECK(notice.layers == 1);
+  CHECK(notice.loss_measured);
+  CHECK_FALSE(notice.gain_measured);
+  // The gain of a preset table is said as such, and a timed layer takes precedence over the table.
+  const std::vector<ReducedChoice> table{{.node = 1,
+                                          .variant = "c96_wino_f32",
+                                          .chosen_us = 1.0,
+                                          .full_precision_us = 1.25,
+                                          .from_table = true}};
+  const PrecisionNotice from_table = vk::net::precision_notice(choices, gated, table);
+  CHECK(from_table.gain_measured);
+  CHECK(from_table.gain_from_table);
+  CHECK(from_table.gain_percent == Catch::Approx(25.0F));
+  CHECK(vk::net::reduced_precision_notice("m", choices, gated, table).contains("preset table"));
+  std::vector<ReducedChoice> both = table;
+  both.push_back({.node = 1, .variant = "c96_wino_f32", .chosen_us = 20.0, .full_precision_us = 30.0});
+  const PrecisionNotice timed = vk::net::precision_notice(choices, gated, both);
+  CHECK_FALSE(timed.gain_from_table);
+  CHECK(timed.gain_percent == Catch::Approx(50.0F));
+}
+
+TEST_CASE("End-to-end gate: a fused engine announces what its pieces announce", "[vk_backend][net][gate]") {
+  using vk::net::merge_notices;
+  const PrecisionNotice none{};
+  const PrecisionNotice a{
+      .layers = 2, .loss_measured = true, .loss_db = 70.0F, .gain_measured = true, .gain_percent = 30.0F};
+  const PrecisionNotice b{.layers = 3,
+                          .loss_measured = true,
+                          .loss_db = 64.0F,
+                          .gain_measured = true,
+                          .gain_percent = 12.0F,
+                          .gain_from_table = true};
+  CHECK(merge_notices(none, none) == none);
+  CHECK(merge_notices(none, a) == a);
+  CHECK(merge_notices(a, none) == a);
+  const PrecisionNotice ab = merge_notices(a, b);
+  CHECK(ab.layers == 5);
+  CHECK(ab.loss_measured);
+  CHECK(ab.loss_db == Catch::Approx(64.0F));  // the worst piece
+  CHECK(ab.gain_measured);
+  CHECK(ab.gain_percent == Catch::Approx(12.0F));  // the smallest gain: the whole gains at least that much
+  CHECK(ab.gain_from_table);
+  // A piece whose loss or gain is not measured makes the whole's unmeasured.
+  const PrecisionNotice blind{.layers = 1};
+  const PrecisionNotice a_blind = merge_notices(a, blind);
+  CHECK(a_blind.layers == 3);
+  CHECK_FALSE(a_blind.loss_measured);
+  CHECK_FALSE(a_blind.gain_measured);
+  // Half storage alone weighs on neither the loss nor the gain, and is kept.
+  const PrecisionNotice half{.half_storage = true};
+  const PrecisionNotice a_half = merge_notices(half, a);
+  CHECK(a_half.half_storage);
+  CHECK(a_half.layers == 2);
+  CHECK(a_half.loss_measured);
+  CHECK(a_half.gain_percent == Catch::Approx(30.0F));
+}
+
 // Exact reference kernels (200 dB) do not reject a variant that is correct but not identical.
 TEST_CASE("End-to-end gate: an exact floor does not reject a variant within rounding",
           "[vk_backend][net][gate]") {

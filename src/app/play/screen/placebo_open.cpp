@@ -687,13 +687,6 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
     return refuse(RefusalCode::LibraryUnavailable,
                   std::format("SDL_Vulkan_GetInstanceExtensions: {}", SDL_GetError()));
   }
-#if defined(__linux__)
-  // Mesa's Intel driver (ANV) only exposes one graphics queue, which the display and the engines would share:
-  // two, each its own context on the render engine, which the GPU alternates by time slices. A value already
-  // set by the user wins; other drivers ignore it. Read when the instance enumerates the devices, further
-  // down.
-  SDL_setenv_unsafe("ANV_QUEUE_OVERRIDE", "gc=2", 0);
-#endif
   // The Vulkan loader SDL opened for the window: libplacebo is not always linked to the loader (the Windows
   // vcpkg port builds it without, -Dvk-proc-addr=disabled), and the Mac loads its own by its path, above.
   const auto get_proc_addr =

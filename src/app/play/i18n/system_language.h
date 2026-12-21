@@ -17,9 +17,9 @@
 
 namespace kirari::app::play {
 
-// The user's languages, the preferred one first, as tags ("fr_FR", "en-US", "fr"). home: the user's folder,
-// where KDE stores ~/.config/plasma-localerc; empty, only SDL is read.
-std::vector<std::string> system_locales(const std::filesystem::path& home);
+// The user's languages, the preferred one first, as tags ("fr_FR", "en-US", "fr"). config: the user's
+// configuration folder (config_home), where KDE stores plasma-localerc; empty, only SDL is read.
+std::vector<std::string> system_locales(const std::filesystem::path& config);
 
 // KDE Plasma's languages read from the text of plasma-localerc ([Translations] LANGUAGE, "fr:en_US") or,
 // failing that, from kdeglobals ([Locale] Language); empty without them.
@@ -56,10 +56,11 @@ std::optional<std::string> legacy_default_language(const std::vector<media::Lang
 // ([KDE] AnimationDurationFactor=0 in kdeglobals), GTK (gtk-enable-animations=false in settings.ini, which
 // GNOME copies there), Windows (system animations turned off). The texts, pure, for the tests.
 bool reduced_motion_in(std::string_view kdeglobals, std::string_view gtk_settings);
-bool system_reduces_motion(const std::filesystem::path& home);
+bool system_reduces_motion(const std::filesystem::path& config);
 void set_system_reduced_motion(bool reduced);
 bool system_reduced_motion();
-// Reads the system's language (system_locales, pick_menu_language) and reduced motion at startup.
+// Reads the system's language (system_locales, pick_menu_language) and reduced motion at startup, from
+// config_home (XDG_CONFIG_HOME first), otherwise <home>/.config.
 void read_system_preferences(const std::filesystem::path& home);
 
 // The system language chosen at startup ("eng" as long as none has been) and the default language preferences

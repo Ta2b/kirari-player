@@ -45,6 +45,22 @@ class ProductionTests(unittest.TestCase):
             path = root / "models" / name
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_bytes(b"fixture")
+        player = ["kirari" if platform == "linux" else "kirari.exe", "kirari-package.txt", "LICENSE",
+                  "THIRD_PARTY_NOTICES.md", "luts/Anime.cube"]
+        if platform == "linux":
+            player += ["lib/libSDL3.so.0", "fonts/NotoSansCJKjp-Regular.otf"]
+        for name in player:
+            path = root / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b"fixture")
+        self.relist(root)
+
+    @staticmethod
+    def relist(root):
+        """kirari-files.txt as package-linux.sh and package-windows.ps1 write it."""
+        names = sorted(p.relative_to(root).as_posix() for p in root.rglob("*")
+                       if (p.is_file() or p.is_symlink()) and p.name != "kirari-files.txt")
+        (root / "kirari-files.txt").write_text("".join(name + "\n" for name in names))
 
     def test_production_stage_and_archives(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -87,6 +103,51 @@ class ProductionTests(unittest.TestCase):
             result = self.check("--stage", root)
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("temporalfix_s3", result.stderr)
+
+    def test_requires_player_files_and_an_exact_file_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for platform in ("linux", "windows"):
+                root = Path(tmp) / platform
+                root.mkdir()
+                self.stage(root, platform)
+                self.assertEqual(self.check("--stage", root, platform).returncode, 0)
+                needed = ["luts/Anime.cube", "kirari-package.txt", "LICENSE"]
+                needed += ["lib/libSDL3.so.0", "fonts/NotoSansCJKjp-Regular.otf"] if platform == "linux" else ["kirari.exe"]
+                for name in needed:
+                    with self.subTest(platform=platform, missing=name):
+                        content = (root / name).read_bytes()
+                        (root / name).unlink()
+                        self.relist(root)
+                        result = self.check("--stage", root, platform)
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn(name.split("/")[0], result.stderr)
+                        (root / name).write_bytes(content)
+                        self.relist(root)
+                (root / "kirari-files.txt").unlink()
+                result = self.check("--stage", root, platform)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("kirari-files.txt", result.stderr)
+                self.relist(root)
+                (root / "luts/Extra.cube").write_bytes(b"not listed")
+                result = self.check("--stage", root, platform)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("luts/Extra.cube", result.stderr)
+
+    def test_refuses_every_nvidia_library(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.stage(root, "linux")
+            for name in ("libcudnn.so.9", "libcupti.so.13", "libnppc.so.13", "libnvToolsExt.so.1", "libnvvm.so.4",
+                         "libnccl.so.2", "libnvdisasm.so.13"):
+                with self.subTest(name=name):
+                    path = root / "lib" / name
+                    path.write_bytes(b"nvidia")
+                    self.relist(root)
+                    result = self.check("--stage", root)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(name, result.stderr)
+                    path.unlink()
+                    self.relist(root)
 
     def test_windows_zip_refuses_extra_backend(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -137,7 +198,7 @@ class ProductionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("spdlog.dll", result.stderr)
 
-    def test_appimage_inventory_only_checks_extracted_payload_without_starting_player(self):
+    def test_quick_release_checks_payload_libraries_and_help(self):
         if os.name != "posix":
             self.skipTest("fixture AppImage locale")
         with tempfile.TemporaryDirectory() as tmp:
@@ -146,7 +207,8 @@ class ProductionTests(unittest.TestCase):
             root.mkdir()
             self.stage(root, "linux")
             player = root / "kirari"
-            player.write_text("#!/bin/bash\nexit 99\n")
+            # Answers --help only: the quick release starts it, never plays a clip.
+            player.write_text('#!/bin/bash\n[ "$1" = --help ] || exit 99\n')
             player.chmod(0o755)
             archive = work / "reader.tar.gz"
             with tarfile.open(archive, "w:gz") as dest:
@@ -169,6 +231,7 @@ class ProductionTests(unittest.TestCase):
             root = Path(tmp)
             self.stage(root, "linux")
             (root / "kirari_backend_cuda.so").unlink()
+            self.relist(root)
             result = self.check("--stage", root)
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("kirari_backend_cuda.so", result.stderr)

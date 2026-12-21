@@ -51,11 +51,9 @@ constexpr std::array kSystemPages{
         "only announces new versions.",
         "Cette copie de Kirari est installée par votre système, ou dans un dossier où Kirari ne peut pas "
         "écrire : le lecteur annonce seulement les nouvelles versions."},
-    Entry{"Kirari is checking for a new version.", "Kirari vérifie si une nouvelle version existe."},
     Entry{"Kirari will restart to install it.", "Kirari va redémarrer pour l'installer."},
     // The update screen at launch (update_screen.cpp).
     Entry{"Kirari update", "Mise à jour de Kirari"},
-    Entry{"Checking for updates", "Recherche de mises à jour"},
     Entry{"Kirari {} is available", "Kirari {} est disponible"},
     Entry{
         "Kirari downloads it, checks its signature, then restarts on it. If it does not start properly, the "

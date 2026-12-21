@@ -89,6 +89,10 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view toml_tex
 // Forgets the announcement, and the prepared update, of a version already installed (or older, or
 // unreadable): after installation, the notice does not come back until the next check, which may take a week.
 void forget_installed_announce(UpdateState& state, std::string_view installed);
+// Forgets the download and the prepared update of a version newer than latest, the newest the signed
+// manifest still announces (or the installed version when it announces nothing newer): a release the
+// maintainer withdrew is not installed at the next closing.
+void forget_withdrawn(UpdateState& state, std::string_view latest);
 // Missing: the empty state. Unreadable: the empty state, but with the revoked keys that can still be read in
 // it; save_update_state then keeps a copy of the file in <file>.bak. The announcement of a version that is no
 // longer new is forgotten.
@@ -148,6 +152,13 @@ Refusal curl_failure(int code, int http_status);
 // curl does), https only, redirects included, size and duration bounded, then the system's proxy and
 // revocation (curl_system_args).
 std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds);
+
+// Text curl may receive on its command line. Under Windows, the system's curl.exe reads its command line back
+// in the system's ANSI code page, whose best-fit mapping turns U+FF02 into '"' or U+00A5 into '\\': only
+// printable ASCII crosses it unchanged, so anything else from outside (a title, an address from an answer) is
+// refused or escaped first (json_quoted). An address also refuses the space, the quote and the backslash.
+bool curl_command_text(std::string_view text);
+bool curl_command_url(std::string_view url);
 
 // Where "Download page" leads: the release's notes page if it is under https://github.com/<repo>/, otherwise
 // the repository's releases page (a manifest, or update.toml, does not lead the user elsewhere).

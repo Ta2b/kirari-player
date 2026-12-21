@@ -247,9 +247,10 @@ std::optional<double> black_of(const DisplayFacts& d) {
   return first ? first : second;
 }
 
-// The heuristic only judges on an announced black, peak and average picture level: a 0 byte means "not
-// indicated" in CTA-861, and an LCD that announces a black of 0 without MaxFALL would pass for an OLED (the
-// grade's true black on, crushed shadows). A value is missing: unknown.
+// The heuristic only judges on an announced black, peak and average picture level: a 0 byte for the peak or
+// MaxFALL means "not indicated" in CTA-861.3, and an LCD that announces a black of 0 without MaxFALL would
+// pass for an OLED (the grade's true black on, crushed shadows). A value is missing: unknown. A black byte
+// of 0 is a value there (0 nit) and counts as a deep black.
 void judge_oled(DisplayFacts& d) {
   if ((!d.min_code && !d.min_nits) || !d.peak_nits || !d.frame_average_nits) return;
   const bool black =
@@ -400,6 +401,21 @@ std::vector<DisplayFacts> connected_displays() {
 }
 #else
 #if defined(__linux__)
+}  // namespace
+
+// libdrm's drmModeGetConnectorCurrent: count_modes == 0 asks the kernel for a probe of the connector (EDID
+// read again over DDC/AUX under the mode configuration lock, for the DRM master; logged and demoted for the
+// others by recent kernels, still under the lock); one slot for a mode is the "current state" read.
+void prepare_current_connector_read(drm_mode_get_connector& connector, drm_mode_modeinfo& mode,
+                                    std::uint32_t connector_id) {
+  connector = {};
+  connector.connector_id = connector_id;
+  connector.count_modes = 1;
+  connector.modes_ptr = std::bit_cast<std::uintptr_t>(&mode);
+}
+
+namespace {
+
 // The value of a DRM property of an object (connector, CRTC), by its name; nothing if it is missing.
 std::optional<std::uint64_t> drm_property(int fd, std::uint32_t object, std::uint32_t type,
                                           std::string_view name) {
@@ -465,7 +481,8 @@ class DrmOutput {
       atomic_ = ioctl(fd_, DRM_IOCTL_SET_CLIENT_CAP, &cap) == 0;
     }
     drm_mode_get_connector connector{};
-    connector.connector_id = connector_;
+    drm_mode_modeinfo mode{};
+    prepare_current_connector_read(connector, mode, connector_);
     if (ioctl(fd_, DRM_IOCTL_MODE_GETCONNECTOR, &connector) < 0) return std::nullopt;
     std::uint32_t crtc = 0;
     if (connector.encoder_id != 0) {
@@ -500,10 +517,9 @@ std::vector<DisplayFacts> connected_displays() {
     DisplayFacts facts = parse_edid(edid);
     facts.connector = dir.filename().string();
 #if defined(__linux__)
-    if (auto output = DrmOutput::open(dir)) {
-      facts.vrr = output->capable();
-      facts.vrr_armed = output->armed();
-    }
+    // The armed state is only read for the window's screen (read_display): each read locks the mode
+    // configuration the compositor commits under.
+    if (auto output = DrmOutput::open(dir)) facts.vrr = output->capable();
 #endif
     found.push_back(std::move(facts));
   }
@@ -577,13 +593,19 @@ std::optional<DisplayFacts> pick_display(const std::vector<DisplayFacts>& found,
     named->connector.clear();  // a second screen with the same name: which output carries the window is
                                // unknown
     named->vrr_armed.reset();
+    // The capability is the output's (DRM vrr_capable): kept only when both outputs say the same.
+    if (named->vrr != facts.vrr) named->vrr.reset();
   }
   if (named) return named;
   return by_output.empty() ? found.front() : *by_output.front();
 }
 
 std::optional<DisplayFacts> read_display(std::string_view wanted, std::string_view instance) {
-  return pick_display(connected_displays(), wanted, instance);
+  std::optional<DisplayFacts> picked = pick_display(connected_displays(), wanted, instance);
+#if defined(__linux__)
+  if (picked && !picked->connector.empty()) picked->vrr_armed = vrr_armed_now(picked->connector);
+#endif
+  return picked;
 }
 
 // --- VRR armed right now ---

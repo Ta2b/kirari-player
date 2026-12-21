@@ -40,21 +40,27 @@ namespace {
 class Analysis {
  public:
   Analysis(ShotTimeline& timeline, bool starts_at_cut) : timeline_(timeline), cutter_(starts_at_cut) {}
+  // A stopped analysis returns the gains it holds back, as at a jump: otherwise its last seconds would stay
+  // marked as waiting.
+  ~Analysis() {
+    dimmer_.finish();
+    deliver();
+  }
+  Analysis(const Analysis&) = delete;
+  Analysis& operator=(const Analysis&) = delete;
   // The grid luma of the decoded image is kept for its rhythm (push, media/shot_rhythm.h).
   std::expected<ShotFrame, Refusal> measure(const DecodedFrame& frame) {
     return measure_frame(frame, &luma_);
   }
   void push(ShotFrame frame) {
     frame.rhythm = rhythm_.push(std::move(luma_), kernels::frame_stats::kGridW, kernels::frame_stats::kGridH);
-    const bool cells = !frame.flash.empty();
-    const bool flashing =
-        cells ? flashes_.push(frame.pts_us, frame.flash) : flashes_.push(frame.pts_us, zone_nits_of(frame));
+    // Without the cells of the analysis grid, the zones (media/shot_cutter.h): coarser, but dimmed too.
+    const FlashCells cells = frame.flash.empty() ? zone_cells_of(frame) : frame.flash;
+    const bool flashing = flashes_.push(frame.pts_us, cells);
     const std::optional<std::int64_t> from = flashing ? flashes_.danger_from() : std::nullopt;
     if (from) timeline_.add_flash({.from_us = *from, .until_us = flashes_.limited_until()});
-    if (cells) {
-      dimmer_.push(frame.pts_us, frame.flash, from, flashes_.limited_until());
-      timeline_.add_dims(dimmer_.take());
-    }
+    dimmer_.push(frame.pts_us, cells, from, flashes_.limited_until());
+    deliver();
     if (auto shot = cutter_.push(frame)) {
       timeline_.add(*shot);
       dimmer_.cut(shot->end_us);
@@ -64,19 +70,25 @@ class Analysis {
   void finish(std::int64_t end_us) {
     for (const Shot& shot : cutter_.finish(end_us)) timeline_.add(shot);
     dimmer_.finish();
-    timeline_.add_dims(dimmer_.take());
+    deliver();
   }
   // A new cutting: its first shot only has a real cut before it at the start of the video.
   void restart(bool starts_at_cut) {
     cutter_ = ShotCutter(starts_at_cut);
     flashes_.reset();
     dimmer_.finish();
-    timeline_.add_dims(dimmer_.take());
+    deliver();
     dimmer_.reset();
     rhythm_.reset();
   }
 
  private:
+  // The gains returned go to the timeline, with the instant from which the dimmer still holds images back.
+  void deliver() {
+    timeline_.add_dims(dimmer_.take());
+    timeline_.set_dims_pending(dimmer_.pending_from());
+  }
+
   ShotTimeline& timeline_;
   ShotCutter cutter_;
   FlashGuard flashes_;

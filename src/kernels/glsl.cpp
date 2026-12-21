@@ -157,11 +157,6 @@ void add_rife_warp(Table& t) {
   t.integer("RIFE_CHANNEL_MESH_Y", kRifeChannelMeshY);
   t.integer("RIFE_CHANNEL_STEP_X", kRifeChannelStepX);
   t.integer("RIFE_CHANNEL_STEP_Y", kRifeChannelStepY);
-  for (const Format f : kFormats) {
-    t.unsigned_integer(std::format("RIFE_PAD_LUMA_{}", glsl_name(f)), rife_pad_luma(f),
-                       f == kFormats[0] ? "Studio black edges, whatever the range" : "");
-    t.unsigned_integer(std::format("RIFE_PAD_CHROMA_{}", glsl_name(f)), rife_pad_chroma(f));
-  }
   t.integer("FLOW_BINS", kFlowBins, "Motion histogram: kFlowBins bins of kFlowBinStep pixels (spec/warp.h)");
   t.real("FLOW_BIN_STEP", kFlowBinStep);
   t.real("BLEND_LAW_A", kBlendLawA, "logit(m) = A logit(mm) + B ln((1 - t) / t) + C");

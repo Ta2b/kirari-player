@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <thread>
@@ -122,6 +123,33 @@ TEST_CASE("C11-06: the window's display is read again on the thread, not on the 
   CHECK(reading->display->name == "MAG 272U E16");
   CHECK(reading->peak_read);
   CHECK(gate.display_reads.load() == 1);
+}
+
+TEST_CASE("D22-04: a screen read running before a move does not answer the move's ask", "[display_probe]") {
+  Gate gate;
+  DisplayProbe probe(nullptr, slow_readers(gate), nullptr, nullptr);
+  const std::uint64_t before = probe.ask({.name = "OLED"}, false, false, std::string(), true);
+  std::this_thread::sleep_for(5ms);  // the read of the old screen runs, held back
+  const std::uint64_t moved = probe.ask({.name = "LCD"}, true, false, std::string(), true);
+  CHECK(moved > before);
+  // The first read finishes and is taken before the second one starts: it answers the first ask only.
+  gate.open = true;
+  const auto first = wait_reading(probe);
+  REQUIRE(first);
+  REQUIRE(first->display_read);
+  if (first->display->name == "OLED") {
+    CHECK(first->display_serial == before);
+    CHECK(first->display_serial < moved);
+    const auto second = wait_reading(probe);
+    REQUIRE(second);
+    REQUIRE(second->display_read);
+    CHECK(second->display->name == "LCD");
+    CHECK(second->display_serial == moved);
+  } else {
+    // Both reads merged before the take: the newest screen and its serial.
+    CHECK(first->display->name == "LCD");
+    CHECK(first->display_serial == moved);
+  }
 }
 
 }  // namespace kirari::app::play

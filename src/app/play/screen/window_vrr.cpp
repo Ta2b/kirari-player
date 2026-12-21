@@ -1,6 +1,9 @@
 // VRR armed on the window's screen (host_facts.h). Under Windows, no public DXGI API says whether G-SYNC or
 // FreeSync is engaged: NVAPI says it on an NVIDIA card (nvapi64.dll, shipped with the driver, loaded at run
-// time through nvapi_QueryInterface, without any NVIDIA header or file in our sources).
+// time through nvapi_QueryInterface, without any NVIDIA header or file in our sources). AMD's ADLX
+// (IADLXDisplayFreeSync::IsEnabled) and Intel's IGCL (ctl_adaptivesync_getset_t) only give the driver's
+// setting, not whether this window is served at a variable rate: on those cards arming stays unknown, and
+// timed presentation (VrrWatch::observe_sure) says it where the driver offers it.
 #include <chrono>
 #include <cstdint>
 #include <mutex>

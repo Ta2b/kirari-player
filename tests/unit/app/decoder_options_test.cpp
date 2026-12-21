@@ -37,6 +37,11 @@ TEST_CASE("decoder_options: direct surfaces under CUDA only", "[app][decoder]") 
   nvidia.pci_vendor = pci::kNvidia;
   const media::DecoderOptions on_nvidia = decoder_options("vulkan", nvidia, nullptr);
   CHECK(std::ranges::find(on_nvidia.attempts, media::HwApi::Vaapi) == on_nvidia.attempts.end());
+  // NVDEC, copied to host memory, before software decoding (D55-07); never direct surfaces outside CUDA.
+  CHECK(on_nvidia.attempts == std::vector<media::HwApi>{media::HwApi::Cuda, media::HwApi::Software});
+  CHECK(on_nvidia.download);
+  CHECK(on_nvidia.direct_surfaces == 0);
+  CHECK(std::ranges::find(vulkan.attempts, media::HwApi::Cuda) == vulkan.attempts.end());
 #endif
 #if defined(_WIN32)
   CHECK(std::ranges::find(vulkan.attempts, media::HwApi::D3d11va) != vulkan.attempts.end());

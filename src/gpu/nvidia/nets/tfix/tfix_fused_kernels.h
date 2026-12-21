@@ -47,16 +47,21 @@ struct TfixShape {
   bool native = false;
   int xld[kernels::kTfixLevels] = {};  // NOLINT(modernize-avoid-c-arrays)
   int yld = 0;
-  int conf_ld = 0;  // 24 with flow_compact: the fused head redoes the time channel and the padding
+  int conf_ld = 0;  // kTfixHeadCompactLd with flow_compact: the fused head redoes the time and the padding
   int conf_out_ld = 0;
   // Fused level-2 glue and head (per pixel), the default: X2's flow stored alone at the start of its place,
-  // two channels per point (tfix::level2_flow), and conf_ld of 24.
+  // two channels per point (tfix::level2_flow), and conf_ld of kTfixHeadCompactLd.
   bool flow_compact = false;
+  // Fused level-1 glue: X1's flow stored alone at the start of its place, two channels per point
+  // (tfix::level1_flow).
+  bool flow1_compact = false;
   void* zone = nullptr;              // the start of the window's buffers (TfixLayout)
   const TfixTable* table = nullptr;  // in the area (TfixLayout::table)
 };
 
-TfixShape tfix_shape(int height, int width, bool half, void* zone, bool native);
+// compact: the compact native window (kernels::TfixCompact), whose layout the zone follows.
+TfixShape tfix_shape(int height, int width, bool half, void* zone, bool native,
+                     kernels::TfixCompact compact = {});
 
 // The fused encoder, before the encoder engine (half size): the working frame (3 planes, 2H × 2W) averaged 2
 // × 2 into packed (TfixPacked::image).

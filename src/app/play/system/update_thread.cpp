@@ -34,6 +34,10 @@ bool UpdateNews::worth_telling(const UpdateState& state, UpdateMode mode) const 
 
 namespace {
 
+// How often the thread looks for a download to prepare, and how often it checks for a new version.
+constexpr auto kPrepareRound = std::chrono::seconds(30);
+constexpr auto kCheckRound = std::chrono::minutes(30);
+
 std::atomic<bool>& ready_announce() {
   static std::atomic<bool> pending{false};
   return pending;
@@ -72,7 +76,7 @@ std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode 
 }
 
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                                std::atomic<bool>& playing, UpdateNews& news, bool checked_at_launch) {
+                                std::atomic<bool>& playing, UpdateNews& news) {
   const std::filesystem::path update_file = paths::update_state(paths.data);
   const std::filesystem::path paths_executable = paths.executable;
   const bool installer = paths.updates;
@@ -82,17 +86,27 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
       }),
       [=, &playing, &news](const std::stop_token& stop, const ThreadReport&) {
         // A launch that does not hold the instance only announces: for it, this copy updates nothing.
-        const InstallPlace install = installer ? find_install_place(paths_executable) : InstallPlace{};
+        const InstallPlace install = installer ? launch_install_place(paths_executable) : InstallPlace{};
         if (installer)
           clean_install_leftovers(install, update_file.parent_path(), load_update_state(update_file));
         std::mutex mutex;
         std::condition_variable_any wake;
+        bool checks = true;  // "at every launch" checks once
+        auto next_check = std::chrono::steady_clock::now();
         for (bool first = true; !stop.stop_requested(); first = false) {
-          if (!first || checked_at_launch) {
+          if (!first) {
             std::unique_lock lock(mutex);
-            wake.wait_for(lock, stop, std::chrono::minutes(30), [] { return false; });
+            wake.wait_for(lock, stop, kPrepareRound, [] { return false; });
             if (stop.stop_requested()) return;
           }
+          // A download a video left unprepared: unpacked as soon as no video plays.
+          if (installer && !playing.load()) {
+            if (const auto prepared = prepare_downloaded(update_file, install, stop); !prepared)
+              log_channel("app")->info("update: {}", prepared.error().detail);  // i18n-ok: log
+            news.ready_here.store(installs_at_close(load_update_state(update_file), install));
+          }
+          if (!checks || std::chrono::steady_clock::now() < next_check) continue;
+          next_check = std::chrono::steady_clock::now() + kCheckRound;
           // Read again without touching play.toml's merge base, which only the player moves forward.
           const auto saved = peek_settings(settings_path);
           if (!saved) {
@@ -104,12 +118,14 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           }
           const UpdateMode mode = saved->update_mode;
           const UpdateFrequency frequency = saved->update_frequency;
-          if (frequency == UpdateFrequency::Launch && checked_at_launch) return;
-          check_updates_if_due(update_file, mode, frequency, !playing.load(), core::unix_now_s(), stop);
+          // The launch's check runs here, beside the opening of the video: a few KB, so the first round does
+          // not wait for the end of the video.
+          check_updates_if_due(update_file, mode, frequency, first || !playing.load(), core::unix_now_s(),
+                               stop);
           const UpdateState state = load_update_state(update_file);
           news.ready_here.store(installs_at_close(state, install));
           if (!news.shown.load() && news.worth_telling(state, mode)) news.fresh.store(true);
-          if (frequency == UpdateFrequency::Launch) return;
+          if (frequency == UpdateFrequency::Launch) checks = false;
         }
       });
   if (started) return std::move(*started);
@@ -120,7 +136,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
 std::jthread start_trial_watch(const PlayerPaths& paths, const UpdateNews& news) {
   const std::filesystem::path update_file = paths::update_state(paths.data);
   if (!paths.updates) return {};
-  const InstallPlace place = find_install_place(paths.executable);
+  const InstallPlace place = launch_install_place(paths.executable);
   if (!on_trial_here(place, installed_version())) return {};
   auto started = start_thread("update-trial", ThreadReport([](const Refusal& refused) {
                                 log_channel("app")->warn("update: {}", refused.detail);  // i18n-ok: log
@@ -151,7 +167,7 @@ std::jthread start_trial_watch(const PlayerPaths& paths, const UpdateNews& news)
 }
 
 bool update_work_at_close(const PlayerPaths& paths, bool closed_cleanly) {
-  const InstallPlace place = find_install_place(paths.executable);
+  const InstallPlace place = launch_install_place(paths.executable);
   if (place.kind == InstallKind::Elsewhere) return false;
   if (closed_cleanly && on_trial_here(place, installed_version())) return true;
   const UpdateState state = load_update_state(paths::update_state(paths.data));
@@ -161,7 +177,7 @@ bool update_work_at_close(const PlayerPaths& paths, bool closed_cleanly) {
 void install_update_at_close(const PlayerPaths& paths, bool closed_cleanly, bool restarting,
                              const onnx::KeyLock& held) {
   const std::filesystem::path state = paths::update_state(paths.data);
-  const InstallPlace place = find_install_place(paths.executable);
+  const InstallPlace place = launch_install_place(paths.executable);
   if (closed_cleanly) close_update_trial(place, held);
   const auto installed = install_if_asked(state, place, restarting, held);
   if (!installed)
@@ -169,8 +185,8 @@ void install_update_at_close(const PlayerPaths& paths, bool closed_cleanly, bool
 }
 
 UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                                   std::atomic<bool>& playing, UpdateNews& news, bool checked_at_launch) {
-  return {.check = start_update_check(settings_path, paths, playing, news, checked_at_launch),
+                                   std::atomic<bool>& playing, UpdateNews& news) {
+  return {.check = start_update_check(settings_path, paths, playing, news),
           .trial = start_trial_watch(paths, news)};
 }
 

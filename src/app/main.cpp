@@ -57,6 +57,7 @@ extern char** environ;  // NOLINT : env: inherited by the relaunch
 #include "app/play/settings/data_dirs.h"
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
+#include "app/play/system/config_home.h"
 #include "app/play/system/default_player.h"
 #include "app/play/system/update_install.h"
 #include "app/play/system/update_thread.h"
@@ -253,6 +254,8 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
   const std::filesystem::path program =
       kirari::app::play::relaunch_program(executable, kirari::app::play::appimage_launcher());
   kirari::app::play::close_on_exec_all();
+  // The new process reads its base priority from its first thread: the playback raise does not pass to it.
+  kirari::base_priority_for_exec();
   std::vector<char*> arguments{const_cast<char*>(program.c_str())};
   for (const std::string& argument : kept) arguments.push_back(const_cast<char*>(argument.c_str()));
   arguments.push_back(nullptr);
@@ -555,6 +558,7 @@ void report_role_refusals() {
     try {
       kirari::log_channel("app")->warn("thread role {}: {}",
                                        role == kirari::ThreadRole::Background ? "background"
+                                       : role == kirari::ThreadRole::Awaited  ? "awaited"
                                        : role == kirari::ThreadRole::Audio    ? "audio"
                                                                               : "playback",
                                        what);
@@ -611,7 +615,7 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
   namespace play = kirari::app::play;
   if (!instance) return std::nullopt;
   const play::TrialStep step =
-      play::begin_update_trial(play::paths::update_state(data), play::find_install_place(executable));
+      play::begin_update_trial(play::paths::update_state(data), play::launch_install_place(executable));
   if (step == play::TrialStep::Go) return std::nullopt;
   instance.reset();
   if (step == play::TrialStep::Busy) {
@@ -637,6 +641,13 @@ int run_player(int argc, char** argv) {
   // Windows (where MSVC's CRT carries the variable into the process environment, which nvcuda.dll reads).
   // Read at the first CUDA call: set here, before any library; a user value takes precedence.
   SDL_setenv_unsafe("CUDA_DEVICE_MAX_CONNECTIONS", "32", 0);
+#if defined(__linux__)
+  // Mesa's Intel driver (ANV) only exposes one graphics queue, which the display and the engines would share:
+  // two, each its own context on the render engine, which the GPU alternates by time slices. A value already
+  // set by the user wins; other drivers ignore it. Read when the Vulkan instance enumerates the devices; set
+  // here, before any thread: glibc's getenv is not safe against a concurrent setenv (fontconfig's thread).
+  SDL_setenv_unsafe("ANV_QUEUE_OVERRIDE", "gc=2", 0);
+#endif
 #ifdef _WIN32
   // The DLLs a loaded library asks for by name alone (the CUDA runtime, NVRTC) are no longer looked for in
   // the PATH or the current folder: the player's folder, System32, and the folders core/dynamic_library.cpp
@@ -687,10 +698,12 @@ int run_player(int argc, char** argv) {
                      // courant
     return fail_shown(
         {kirari::RefusalCode::FileUnwritable, std::string("SDL_GetPrefPath: ") + SDL_GetError()}, *options);
-  const kirari::app::play::PlayerPlace place{.executable = base / std::string(kExecutable),
-                                             .home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)),
-                                             .data = kirari::app::play::user_data(data),
-                                             .app_data = data};
+  const kirari::app::play::PlayerPlace place{
+      .executable = base / std::string(kExecutable),
+      .home = sdl_path(SDL_GetUserFolder(SDL_FOLDER_HOME)),
+      .data = kirari::app::play::user_data(data),
+      .config = kirari::app::play::config_home().value_or(std::filesystem::path()),
+      .app_data = data};
   // The system's language and reduced motion, before any setting: the defaults take them.
   kirari::app::play::read_system_preferences(place.home);
   if (options->registration != kirari::app::play::Registration::None)

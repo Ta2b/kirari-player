@@ -13,7 +13,7 @@
 #
 # extracts.tsv: "file<TAB>start in seconds" per line (tools/bench/excerpts.example.tsv). Each pass is a new
 # process, in variant order rotated from one round to the next, after a warm-up that is not counted (engines,
-# caches). Under Vulkan, --profile-dispatches gives each network's GPU time in the log; under TensorRT, the
+# caches). Under Vulkan, --profile-dispatches gives each network's GPU time in the log; under CUDA, the
 # .gpu.tsv file next to the stats. One capture per variant and per excerpt serves to judge the image by eye.
 # --settings: a settings.toml to reuse (the chosen engine); otherwise a fresh machine's, assistant passed. The
 # summary: tools/bench/light_bench_summary.py DIR.

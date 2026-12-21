@@ -27,7 +27,18 @@ TEST_CASE("Windows HDR: turned on for playback, restored afterwards", "[windows_
   // The window changes screen: the old one given back, the new one turned on if it can.
   CHECK(hdr_move(true, std::string("A"), other) == HdrMove::Swap);
   CHECK(hdr_move(true, std::string("A"), plain) == HdrMove::Restore);
-  CHECK(hdr_move(true, std::string("A"), std::nullopt) == HdrMove::Restore);
+  // The screen does not read for a moment (dock reconnecting): unknown, HDR stays on (D22-05); turned off
+  // only when it is no longer wanted.
+  CHECK(hdr_move(true, std::string("A"), std::nullopt) == HdrMove::None);
+  CHECK(hdr_move(false, std::string("A"), std::nullopt) == HdrMove::Restore);
+}
+
+TEST_CASE("Windows HDR: the advanced colour toggle only when 24H2's is unknown (D22-07)", "[windows_hdr]") {
+  using kirari::app::play::hdr_state_unknown;
+  CHECK(hdr_state_unknown(87));        // ERROR_INVALID_PARAMETER
+  CHECK(hdr_state_unknown(50));        // ERROR_NOT_SUPPORTED
+  CHECK_FALSE(hdr_state_unknown(5));   // ERROR_ACCESS_DENIED: a refusal, not an older Windows
+  CHECK_FALSE(hdr_state_unknown(31));  // ERROR_GEN_FAILURE
 }
 
 TEST_CASE("Windows HDR: a crash's file is removed at launch", "[windows_hdr]") {

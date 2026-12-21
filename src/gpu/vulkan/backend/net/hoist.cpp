@@ -1,3 +1,4 @@
+// Reducing Resize moved up ahead of the copies that precede it; the contract is in hoist.h.
 #include "gpu/vulkan/backend/net/hoist.h"
 
 #include <algorithm>
@@ -168,7 +169,7 @@ class Hoister {
   // sizes, if the Resize gives some, follow the output.
   Node resized(const Node& like, TensorId in, TensorId out) {
     Node n = like;
-    n.name = std::format("{}_remonte{}", like.name, serial_++);
+    n.name = std::format("{}_hoisted{}", like.name, serial_++);
     n.inputs[0] = in;
     n.outputs = {out};
     if (n.inputs.size() > kSizes && n.inputs[kSizes] != lower::kNoTensor &&
@@ -183,7 +184,7 @@ class Hoister {
       } else {
         sizes = dims(out);
       }
-      n.inputs[kSizes] = new_ints(std::format("{}_tailles{}", like.name, serial_++), std::move(sizes));
+      n.inputs[kSizes] = new_ints(std::format("{}_sizes{}", like.name, serial_++), std::move(sizes));
     }
     return n;
   }
@@ -234,14 +235,14 @@ class Hoister {
     if (!copied) return false;
     std::vector<Node> add;
     Node merged = cat;
-    merged.name = std::format("{}_remonte{}", cat.name, serial_++);
+    merged.name = std::format("{}_hoisted{}", cat.name, serial_++);
     merged.inputs.clear();
     merged.outputs = {resize.outputs[0]};
     for (const TensorId in : cat.inputs) {
       lower::Dims shape = dims(resize.outputs[0]);
       shape[1] = dims(in)[1];
       const TensorId small =
-          new_activation(tensor(in), std::format("{}_reduit{}", tensor(in).name, serial_++), shape);
+          new_activation(tensor(in), std::format("{}_reduced{}", tensor(in).name, serial_++), shape);
       add.push_back(resized(resize, in, small));
       merged.inputs.push_back(small);
     }
@@ -273,11 +274,11 @@ class Hoister {
     small_y[2] = dims(resize.outputs[0])[2];
     small_y[3] = dims(resize.outputs[0])[3];
     const TensorId reduced =
-        new_activation(tensor(y), std::format("{}_reduit{}", tensor(y).name, serial_++), small_y);
+        new_activation(tensor(y), std::format("{}_reduced{}", tensor(y).name, serial_++), small_y);
     Node reshape = shape_node;
-    reshape.name = std::format("{}_remonte{}", shape_node.name, serial_++);
+    reshape.name = std::format("{}_hoisted{}", shape_node.name, serial_++);
     reshape.inputs = {
-        reduced, new_ints(std::format("{}_forme{}", shape_node.name, serial_++), dims(resize.outputs[0]))};
+        reduced, new_ints(std::format("{}_shape{}", shape_node.name, serial_++), dims(resize.outputs[0]))};
     reshape.outputs = {resize.outputs[0]};
     std::vector<Node> add;
     add.push_back(resized(resize, y, reduced));
@@ -308,9 +309,9 @@ class Hoister {
     small[2] = dims(first.outputs[0])[2];
     small[3] = dims(first.outputs[0])[3];
     const TensorId reduced =
-        new_activation(tensor(z), std::format("{}_reduit{}", tensor(z).name, serial_++), small);
+        new_activation(tensor(z), std::format("{}_reduced{}", tensor(z).name, serial_++), small);
     Node divided = split;
-    divided.name = std::format("{}_remonte{}", split.name, serial_++);
+    divided.name = std::format("{}_hoisted{}", split.name, serial_++);
     divided.inputs[0] = reduced;
     divided.outputs.clear();
     for (const std::size_t reader : resizes) divided.outputs.push_back(g_.nodes[reader].outputs[0]);
