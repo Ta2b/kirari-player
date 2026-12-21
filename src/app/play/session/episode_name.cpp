@@ -38,7 +38,9 @@ std::vector<std::string> words_of(std::string_view stem) {
   std::vector<std::string> words;
   std::string word;
   int depth = 0;
+  // The en and em dashes of release names ("Frieren – 05") separate like "-".
   const auto cut = [&] {
+    if (word == "\xE2\x80\x93" || word == "\xE2\x80\x94") word = "-";
     if (!word.empty()) words.push_back(std::exchange(word, {}));
   };
   for (std::size_t at = 0; at < stem.size(); ++at) {
@@ -60,13 +62,20 @@ std::vector<std::string> words_of(std::string_view stem) {
 }
 
 // The number that starts at `from` in word and goes to the end, a "v2" version allowed, a half episode
-// ("12.5") read as its whole part; nothing otherwise, nor for a channel layout ("5.1", "2.0").
-std::optional<int> number_in(std::string_view word, std::size_t from = 0) {
+// ("12.5") read as its whole part, its decimals in thousandths in part (500); nothing otherwise, nor for a
+// channel layout ("5.1", "2.0").
+std::optional<int> number_in(std::string_view word, std::size_t from = 0, int* part = nullptr) {
   std::string_view digits = word.substr(std::min(from, word.size()));
+  int thousandths = 0;
   if (const std::size_t dot = digits.find('.'); dot != std::string_view::npos) {
     if (dot == 1 && digits.size() == 3) return std::nullopt;
     if (dot == 0 || dot + 1 == digits.size() || !std::ranges::all_of(digits.substr(dot + 1), digit))
       return std::nullopt;
+    int scale = 100;
+    for (const char d : digits.substr(dot + 1, 3)) {
+      thousandths += (d - '0') * scale;
+      scale /= 10;
+    }
     digits = digits.substr(0, dot);
   }
   if (const std::size_t v = digits.find_first_of("vV"); v != std::string_view::npos && v > 0 &&
@@ -76,6 +85,7 @@ std::optional<int> number_in(std::string_view word, std::size_t from = 0) {
   if (digits.empty() || digits.size() > 4 || !std::ranges::all_of(digits, digit)) return std::nullopt;
   int value = 0;
   std::from_chars(digits.data(), digits.data() + digits.size(), value);
+  if (part != nullptr) *part = thousandths;
   return value;
 }
 
@@ -91,6 +101,7 @@ struct Found {
   std::size_t at = 0;  // the first word that is no longer the title
   int season = 0;
   int episode = 0;
+  int part = 0;  // "12.5": 500
 };
 
 // "S02E05", "E05", "EP05", "Episode 5".
@@ -100,36 +111,44 @@ std::optional<Found> marked_episode(const std::vector<std::string>& words) {
     if (w.size() > 3 && w[0] == 'S' && digit(w[1])) {
       const std::size_t e = w.find('E');
       if (e != std::string::npos && e > 1) {
+        int part = 0;
         const auto season = number_in(std::string_view(w).substr(0, e), 1);
-        const auto episode = number_in(w, e + 1);
-        if (season && episode) return Found{i, *season, *episode};
+        const auto episode = number_in(w, e + 1, &part);
+        if (season && episode) return Found{i, *season, *episode, part};
       }
     }
     for (const std::string_view tag : {"EPISODE", "EP", "E"}) {
       if (!w.starts_with(tag)) continue;
+      int part = 0;
       if (w.size() > tag.size()) {
-        if (const auto episode = number_in(w, tag.size())) return Found{i, 0, *episode};
+        if (const auto episode = number_in(w, tag.size(), &part)) return Found{i, 0, *episode, part};
       } else if (i + 1 < words.size() && tag != "E") {
-        if (const auto episode = number_in(words[i + 1])) return Found{i, 0, *episode};
+        if (const auto episode = number_in(words[i + 1], 0, &part)) return Found{i, 0, *episode, part};
       }
     }
   }
   return std::nullopt;
 }
 
+bool year_word(const std::string& word) {
+  return word.size() == 4 && (word.starts_with("19") || word.starts_with("20"));
+}
+
 // A number alone: the one after "-" ("Title - 05"), otherwise the last one that is not a year.
 std::optional<Found> bare_episode(const std::vector<std::string>& words) {
   std::optional<Found> last;
   for (std::size_t i = 1; i < words.size(); ++i) {
-    const auto episode = number_in(words[i]);
+    int part = 0;
+    const auto episode = number_in(words[i], 0, &part);
     if (!episode) continue;
-    const bool year = words[i].size() == 4 && (words[i].starts_with("19") || words[i].starts_with("20"));
-    if (year) continue;  // after "-" too: "Re:Zero - 2016 Special - 03"
-    if (words[i - 1] == "-") return Found{i, 0, *episode};
-    last = Found{i, 0, *episode};
+    if (year_word(words[i])) continue;  // after "-" too: "Re:Zero - 2016 Special - 03"
+    if (words[i - 1] == "-") return Found{i, 0, *episode, part};
+    last = Found{i, 0, *episode, part};
   }
-  if (!last && !words.empty())
-    if (const auto episode = number_in(words[0])) last = Found{0, 0, *episode};
+  // The name alone a number: an episode ("05"), not a year ("2012", "1917": a film).
+  int part = 0;
+  if (!last && !words.empty() && !year_word(words[0]))
+    if (const auto episode = number_in(words[0], 0, &part)) last = Found{0, 0, *episode, part};
   return last;
 }
 
@@ -170,14 +189,14 @@ std::optional<EpisodeName> film_name(const std::vector<std::string>& words) {
   return std::nullopt;
 }
 
-}  // namespace
-
-std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder) {
+// The name and, for an episode, the decimals of its number (part, in thousandths).
+std::optional<EpisodeName> read_name(std::string_view stem, std::string_view folder, int& part) {
   const std::vector<std::string> words = words_of(stem);
   std::optional<Found> found = marked_episode(words);
   if (!found) found = bare_episode(words);
   if (!found) return film_name(words);
   if (found->episode < 1) return std::nullopt;
+  part = found->part;
   EpisodeName name{.season = found->season, .episode = found->episode};
   name.title = title_of(words, found->at, name.season);
   if (name.title.empty()) {
@@ -186,6 +205,23 @@ std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view 
   }
   if (name.title.empty()) return std::nullopt;
   return name;
+}
+
+}  // namespace
+
+std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder) {
+  int part = 0;
+  return read_name(stem, folder, part);
+}
+
+std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_view folder) {
+  int part = 0;
+  const std::optional<EpisodeName> name = read_name(stem, folder, part);
+  if (!name || name->film) return std::nullopt;
+  return EpisodePlace{.series = core::ascii_lower(name->title),
+                      .season = std::max(name->season, 1),
+                      .episode = name->episode,
+                      .part = part};
 }
 
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file) {

@@ -255,7 +255,8 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
                           .kind = media::TrackKind::Subtitle,
                           .codec = extension == ".srt" ? "subrip" : "ass",
                           .language = externals[k].language,
-                          .title = core::to_utf8(externals[k].path.filename())});
+                          .title = core::to_utf8(externals[k].path.filename()),
+                          .forced = externals[k].forced});
   }
   media::TrackChoice choice = media::choose_tracks(candidates, config.languages);
   // The choice made by hand on an earlier video goes before the presets, if it has its match here.
@@ -367,7 +368,8 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
                        .kind = media::TrackKind::Subtitle,
                        .codec = "external",
                        .language = external_[k].language,
-                       .title = core::to_utf8(external_[k].path.filename())});
+                       .title = core::to_utf8(external_[k].path.filename()),
+                       .forced = external_[k].forced});
   }
   const bool cut_by_hand = config.manual.subtitles && !*config.manual.subtitles;
   if (!subtitle && !config.subtitle_track && !cut_by_hand && !external_.empty() &&

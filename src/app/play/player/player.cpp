@@ -335,6 +335,18 @@ std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
   return file_options.start_us;
 }
 
+// A video that does not open brings back to the home screen with the reason. The position and pause forced
+// for it (relaunch, home screen) must not carry over to the next video chosen there.
+std::string drop_unopened(std::filesystem::path& file, const Refusal& refused,
+                          std::optional<std::int64_t>& forced_start, bool& forced_paused) {
+  std::string problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
+                                        visible_error(refused));
+  file.clear();
+  forced_start.reset();
+  forced_paused = false;
+  return problem;
+}
+
 // The window and the swapchain the command line and play.toml request.
 ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& saved, const PlayerPaths& paths,
                              const std::string& title) {
@@ -571,9 +583,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       auto probed = probe_video(file, true);
       if (!probed) {
         log->warn("{}", probed.error().detail);
-        problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
-                                  visible_error(probed.error()));
-        file.clear();
+        problem = drop_unopened(file, probed.error(), forced_start, forced_paused);
         continue;
       }
       video = std::move(*probed);
@@ -628,9 +638,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         if (relaunch_after_loss(opened.error(), file, relaunch_start_us(), forced_paused)) return {};
         if (scripted) return std::unexpected(std::move(opened.error()));
         // The video, chosen on the home screen or by double-click, brings back there with the reason.
-        problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
-                                  visible_error(opened.error()));
-        file.clear();
+        problem = drop_unopened(file, opened.error(), forced_start, forced_paused);
         continue;
       }
       library = std::move(*opened);

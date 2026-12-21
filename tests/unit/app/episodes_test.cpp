@@ -118,6 +118,40 @@ TEST_CASE("Neighbouring episode: two releases of one episode differ only by thei
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Neighbouring episode: mixed fansub groups follow the episode numbers (E25-01)",
+          "[app][episodes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-e2501";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  for (const char* name : {"[A] Show - 01.mkv", "[B] Show - 02.mkv", "[A] Show - 03.mkv", "Show S01E04.mkv"})
+    std::ofstream(dir / name) << "x";
+  CHECK(sibling_episode(dir / "[A] Show - 01.mkv", 1) == dir / "[B] Show - 02.mkv");
+  CHECK(sibling_episode(dir / "[B] Show - 02.mkv", 1) == dir / "[A] Show - 03.mkv");
+  CHECK(sibling_episode(dir / "[A] Show - 03.mkv", 1) == dir / "Show S01E04.mkv");
+  CHECK_FALSE(sibling_episode(dir / "Show S01E04.mkv", 1));
+  CHECK(sibling_episode(dir / "Show S01E04.mkv", -1) == dir / "[A] Show - 03.mkv");
+  CHECK(sibling_episode(dir / "[A] Show - 03.mkv", -1) == dir / "[B] Show - 02.mkv");
+  CHECK(sibling_episode(dir / "[B] Show - 02.mkv", -1) == dir / "[A] Show - 01.mkv");
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Neighbouring episode: one episode from two groups is played once, the same group first (E25-01)",
+          "[app][episodes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-e2501-copies";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  for (const char* name : {"[A] Show - 01.mkv", "[B] Show - 01.mkv", "[A] Show - 02.mkv", "[B] Show - 02.mkv",
+                           "[B] Show - 02.5.mkv", "[B] Show - 03.mkv"})
+    std::ofstream(dir / name) << "x";
+  CHECK(sibling_episode(dir / "[B] Show - 01.mkv", 1) == dir / "[B] Show - 02.mkv");
+  CHECK(sibling_episode(dir / "[A] Show - 01.mkv", 1) == dir / "[A] Show - 02.mkv");
+  CHECK(sibling_episode(dir / "[A] Show - 02.mkv", 1) == dir / "[B] Show - 02.5.mkv");
+  CHECK(sibling_episode(dir / "[B] Show - 02.5.mkv", 1) == dir / "[B] Show - 03.mkv");
+  CHECK(sibling_episode(dir / "[B] Show - 03.mkv", -1) == dir / "[B] Show - 02.5.mkv");
+  CHECK(sibling_episode(dir / "[A] Show - 02.mkv", -1) == dir / "[A] Show - 01.mkv");
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Natural order: full-width digits read as numbers (A13-04)", "[app][episodes]") {
   CHECK(natural_compare("第２話", "第１０話") < 0);
   CHECK(natural_compare("第１０話", "第２話") > 0);

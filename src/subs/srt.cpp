@@ -121,10 +121,18 @@ bool looks_like_timing(std::string_view line) {
   return !line.empty() && is_digit(line.front()) && line.find("-->") != std::string_view::npos;
 }
 
-// A cue starts at i: its timestamp, or its number just before.
+// The timestamp line of the cue whose number is at i: the next line, or the next after blank lines ("1", a
+// blank line, then the timestamp, as some editors export); nothing if no timestamp follows.
+std::optional<std::size_t> timing_after_index(std::span<const std::string_view> lines, std::size_t i) {
+  if (!is_index(lines[i])) return std::nullopt;
+  std::size_t next = i + 1;
+  while (next < lines.size() && is_blank(lines[next])) ++next;
+  return next < lines.size() && looks_like_timing(lines[next]) ? std::optional(next) : std::nullopt;
+}
+
+// A cue starts at i: its timestamp, or its number before it.
 bool starts_cue(std::span<const std::string_view> lines, std::size_t i) {
-  return looks_like_timing(lines[i]) ||
-         (is_index(lines[i]) && i + 1 < lines.size() && looks_like_timing(lines[i + 1]));
+  return looks_like_timing(lines[i]) || timing_after_index(lines, i).has_value();
 }
 
 }  // namespace
@@ -188,7 +196,7 @@ std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
       ++i;
       continue;
     }
-    if (is_index(lines[i]) && starts_cue(lines, i)) ++i;  // cue number, optional
+    if (const auto timing_line = timing_after_index(lines, i)) i = *timing_line;  // cue number, optional
     const auto timing = parse_timing(lines[i]);
     const char* fault = !timing                             ? "timestamp expected"
                         : timing->end_us < timing->start_us ? "end before start"

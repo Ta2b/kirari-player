@@ -46,6 +46,10 @@ bool subtitle_readable(std::string_view codec);
 // Image subtitles (PGS, VobSub, DVB): not read, reported at opening.
 bool subtitle_image(std::string_view codec);
 
+// A subtitle track of dialogue, by its title: neither signs, songs, commentary nor for the hard of hearing,
+// unless it also calls itself complete ("Full Subtitles (Dialogue + Signs)").
+bool is_full_dialogue(const TrackInfo& track);
+
 // Video: the default track, otherwise the first, never a cover image. A track's language: its tag, otherwise
 // the one its title names (track_language.h). Audio: best language, then default flag, then file order.
 // Subtitles: best language, preferring a dialogue track (neither "Signs & Songs", nor commentary, nor SDH),

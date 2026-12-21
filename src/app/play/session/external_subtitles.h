@@ -13,6 +13,7 @@ struct ExternalSubtitle {
   std::filesystem::path path;
   std::string label;     // "External · French · Épisode 01.fr.srt"
   std::string language;  // the tag read in the name ("fr", "eng"); empty without a known language
+  bool forced = false;   // "forced" in the name: signs and foreign lines only, never the dialogue track
 };
 
 // Menu index of the first external track: beyond any container stream.
@@ -20,9 +21,11 @@ inline constexpr int kExternalSubtitleBase = 100'000;
 inline constexpr std::size_t kMaxExternalSubtitles = 16;
 
 // .ass, .ssa and .srt of `video`'s folder (and of its Subs/ folders) whose name starts with the video's,
-// without the [ ] and ( ) tags if needed, followed by nothing or a dot (".fr", ".eng.forced"); and any file
-// of a Subs/<video name>/ folder. Sorted by wanted language (`wanted`, the most wanted first), then by name,
-// before being cut at kMaxExternalSubtitles; empty if the folder cannot be read.
+// without the [ ] and ( ) tags if needed, followed by nothing or a dot (".fr", ".eng.forced"), but not by
+// what names another video (".5" after "Episode 01": the recap 01.5; ".v2", ".part2"); and any file of a
+// Subs/<video name>/ folder. Sorted by wanted language (`wanted`, the most wanted first), then the dialogue
+// before forced, signs, songs or SDH tracks, then by name, before being cut at kMaxExternalSubtitles; empty
+// if the folder cannot be read.
 std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::path& video,
                                                       std::span<const std::string> wanted = {});
 

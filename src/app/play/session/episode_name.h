@@ -3,6 +3,7 @@
 // reading, without a list of groups or series: a misread name finds nothing, it does not mislead.
 #pragma once
 
+#include <compare>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -22,6 +23,18 @@ struct EpisodeName {
 // follows the title ("Chainsaw.Man.The.Movie.Reze.Arc.2025.1080p"); nothing otherwise.
 std::optional<EpisodeName> episode_name(std::string_view stem, std::string_view folder = {});
 std::optional<EpisodeName> file_episode_name(const std::filesystem::path& file);
+
+// The place of an episode in its series, to order a folder whatever the release group: the title in lower
+// case, the season (an unwritten one is the first), the number and its decimals in thousandths ("12.5": 500).
+// Nothing for a name without an episode number, a film included.
+struct EpisodePlace {
+  std::string series;
+  int season = 1;
+  int episode = 0;
+  int part = 0;
+  auto operator<=>(const EpisodePlace&) const = default;
+};
+std::optional<EpisodePlace> episode_place(std::string_view stem, std::string_view folder = {});
 
 // Two files of the same series: a title and a season read in both names, equal regardless of case. A mixed
 // folder (episodes of different series, a film) has no neighbour for the themes.

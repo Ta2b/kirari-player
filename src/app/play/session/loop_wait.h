@@ -1,8 +1,9 @@
 // The display loop's wait until the next frame: an SDL event wait until 1.5 ms before the deadline (a
-// received frame, a key, wake it), then an absolute wait on the monotonic clock: clock_nanosleep with
-// TIMER_ABSTIME under Linux, the thread's timer slack brought down to 1 ns (a few tens of µs); under Windows,
-// a high-resolution timer (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION), otherwise sleep_until at the system
-// timer's millisecond.
+// received frame, a key, wake it), then an absolute wait on the monotonic clock that LoopWake::push still
+// cuts short: a timerfd at the deadline polled with an eventfd under Linux, the thread's timer slack brought
+// down to 1 ns (a few tens of µs); under Windows, a high-resolution timer
+// (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION) waited with an event, otherwise a millisecond wait. Other SDL
+// events (keys) are seen at the deadline.
 #pragma once
 
 #include <atomic>
@@ -21,7 +22,8 @@ struct LoopWake {
 // The wakeup SDL event, registered once.
 std::uint32_t loop_wake_event();
 
-// Waits at most wait_us, returns earlier on an SDL event.
+// Waits at most wait_us, returns earlier on an SDL event during the coarse part, or on LoopWake::push at any
+// point.
 void wait_loop(std::int64_t wait_us);
 
 }  // namespace kirari::app::play
