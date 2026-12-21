@@ -54,10 +54,6 @@ class BackendLibrary {
   static std::expected<std::shared_ptr<BackendLibrary>, Refusal> choose(
       std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init);
 
-  // Keeps library open until the next choose: open of the same, unchanged file returns it instead of
-  // reloading the backend (several seconds under Windows) between the version check and the choice.
-  static void keep_open(std::shared_ptr<BackendLibrary> library);
-
   // One more instance, for a single thread. Refusal: the backend's.
   static std::expected<Instance, Refusal> create(const std::shared_ptr<BackendLibrary>& library,
                                                  const gpu::BackendInit& init);

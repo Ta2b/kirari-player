@@ -219,7 +219,6 @@ TEST_CASE("i18n: no hard-coded French string in the translated files", "[i18n]")
                                         "chain_temporal.cpp",
                                         "chain_upscaler.cpp",
                                         "chapters.cpp",
-                                        "nvidia_generations.cpp",
                                         "fused_choice.cpp",
                                         "engine_tools.cpp",
                                         "engine_build.h",
