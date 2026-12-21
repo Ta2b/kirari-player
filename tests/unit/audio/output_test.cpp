@@ -10,6 +10,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/eventually.h"
 #include "core/clock.h"
 #include "dummy_audio.h"
 #include "fake_sink.h"
@@ -181,8 +182,7 @@ TEST_CASE("SDL AudioOutput: without a driver at launch, the dormant output wakes
   CHECK(output.ratio() == 1.001);
   REQUIRE(output.push(1'000'000, frames_of(4'800, 2)));
   output.resume();
-  std::this_thread::sleep_for(100ms);
-  CHECK(output.queued_us() < 100'000);  // the new queue plays
+  CHECK(kirari::test::eventually([&] { return output.queued_us() < 100'000; }));  // the new queue plays
 }
 
 TEST_CASE("SDL AudioOutput: the position follows the device, pause stops it", "[audio][output][sdl]") {
@@ -193,10 +193,13 @@ TEST_CASE("SDL AudioOutput: the position follows the device, pause stops it", "[
 
   const std::int64_t start = host_now_us();
   output->resume();
-  std::this_thread::sleep_for(300ms);
-  const DeviceReading reading = output->reading();
+  // Until the device has consumed 100 ms, however late the dummy driver starts on a loaded runner.
+  DeviceReading reading{};
+  REQUIRE(kirari::test::eventually([&] {
+    reading = output->reading();
+    return frames_to_us(reading.consumed_frames, 48'000) > 100'000;
+  }));
   const std::int64_t consumed_us = frames_to_us(reading.consumed_frames, 48'000);
-  CHECK(consumed_us > 100'000);
   CHECK(consumed_us < reading.host_us - start + 50'000);  // one buffer ahead at most
   const auto heard = output->position(reading);
   REQUIRE(heard);
@@ -220,7 +223,10 @@ TEST_CASE("SDL AudioOutput: the device calls back at each request, consistent me
   });
   REQUIRE(output->push(0, frames_of(24'000, 2)));
   output->resume();
-  std::this_thread::sleep_for(250ms);
+  REQUIRE(kirari::test::eventually([&] {
+    const std::scoped_lock lock(mutex);
+    return readings.size() >= 3;
+  }));
   output->on_demand({});
   const std::int64_t pushed = output->pushed_frames();
 

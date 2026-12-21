@@ -95,10 +95,15 @@ class PlaceboSourceGrader final : public SourceGrader {
     }
     const bool drawn = render(*in_tex, *out_tex, state, state.deband && !debanded);
     // Returned to the backend even after a failure: the semaphores' values stay increasing.
-    ring_.retire(gpu_, in);
-    ring_.retire(gpu_, out);
+    const SlotFree in_back = ring_.retire(gpu_, in);
+    const SlotFree out_back = ring_.retire(gpu_, out);
     const std::uint64_t out_ready = out_free_ + 1;
     out_free_ = out_ready + 1;
+    // A refused handover leaves a semaphore below the value the next write waits for: the stage would freeze.
+    // Refused instead, the grade goes back to the screen (upscale_span.cpp).
+    if (in_back.generation == UINT32_MAX || out_back.generation == UINT32_MAX || ring_.lost())
+      return refuse(RefusalCode::VendorCallFailed,
+                    "grade before the warp: an image could not be handed back");
     if (!drawn) return refuse(RefusalCode::VendorCallFailed, "grade before the warp: pl_render_image");
     // Output: libplacebo has written it (odd signal), the backend reads it back into the tensor then releases
     // it.

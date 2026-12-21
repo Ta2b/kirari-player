@@ -1,4 +1,4 @@
-// Lookup in the preset tables (tune/presets.h): the family's table, the neighbour's, the stale tables set
+// Lookup in the preset tables (tune/presets.h): the card's table, the neighbour's, the stale tables set
 // aside, and the ranks of a signature among the candidates.
 #include <algorithm>
 #include <charconv>
@@ -44,6 +44,27 @@ std::optional<GpuFamily> neighbour_family(GpuFamily family) {
 
 namespace {
 
+// "10de:2782" of "10de:2782:NVIDIA:…": vendor and device.
+std::string_view card_id(std::string_view key) {
+  const std::size_t first = key.find(':');
+  if (first == std::string_view::npos) return key;
+  return key.substr(0, key.find(':', first + 1));
+}
+
+}  // namespace
+
+bool records_card(const PresetTable& table, std::string_view card) {
+  const std::string_view wanted = card_id(card);
+  if (wanted.empty()) return false;
+  for (const auto part : std::views::split(table.cards, ' ')) {
+    const std::string_view recorded(part.begin(), part.end());
+    if (!recorded.empty() && card_id(recorded) == wanted) return true;
+  }
+  return false;
+}
+
+namespace {
+
 // The table of a family for this driver, a table tied to the driver before a table valid for all; the tables
 // of another version are reported in `ignored`.
 const PresetTable* table_for(std::span<const PresetTable> tables, GpuFamily family, DriverKind driver,
@@ -65,11 +86,16 @@ const PresetTable* table_for(std::span<const PresetTable> tables, GpuFamily fami
 }  // namespace
 
 PresetSelection select_presets(std::span<const PresetTable> tables, GpuFamily family, DriverKind driver,
-                               std::string_view candidates, std::uint32_t lowering) {
+                               std::string_view card, std::string_view candidates, std::uint32_t lowering) {
   PresetSelection out;
-  out.own = table_for(tables, family, driver, candidates, lowering, out.ignored);
-  if (const auto near = neighbour_family(family))
+  const PresetTable* family_table = table_for(tables, family, driver, candidates, lowering, out.ignored);
+  if (family_table != nullptr && records_card(*family_table, card)) {
+    out.own = family_table;
+  } else if (family_table != nullptr) {
+    out.neighbour = family_table;
+  } else if (const auto near = neighbour_family(family)) {
     out.neighbour = table_for(tables, *near, driver, candidates, lowering, out.ignored);
+  }
   return out;
 }
 
@@ -80,7 +106,11 @@ std::string describe(const PresetSelection& selection, GpuFamily family) {
                        t.cards.empty() ? "?" : t.cards, t.candidates, t.lowering);
   };
   if (selection.own != nullptr) return "preset table " + one(*selection.own);
-  if (selection.neighbour != nullptr) return "neighbour's preset table " + one(*selection.neighbour);
+  if (selection.neighbour != nullptr)
+    return std::format(
+        "preset table of another card, {}, not taken without measurement: default choices for {} "
+        "(--vk-autotune to measure)",
+        one(*selection.neighbour), name(family));
   return std::format(
       "no preset table for {}: default choices, without measurement (--vk-autotune to "
       "measure)",
@@ -101,6 +131,24 @@ std::vector<KernelChoice> ranked_choices(const PresetTable& table, std::uint64_t
       out.push_back(std::move(choice));
   }
   return out;
+}
+
+std::optional<TableGain> table_gain(const PresetTable& table, std::uint64_t signature,
+                                    const KernelChoice& chosen, bool (*rounds)(const KernelChoice&)) {
+  const auto entry = std::ranges::find(table.entries, signature, &PresetEntry::signature);
+  if (entry == table.entries.end()) return std::nullopt;
+  std::optional<double> mine;
+  std::optional<double> exact;
+  for (const PresetChoice& rank : entry->ranked) {
+    if (rank.variant.empty()) continue;
+    auto tuning = tuning_of(rank.tuning);
+    if (!tuning) continue;
+    const KernelChoice choice{.variant = std::string(rank.variant), .tuning = std::move(*tuning)};
+    if (choice == chosen && !mine) mine = rank.relative;
+    if (!rounds(choice) && (!exact || rank.relative < *exact)) exact = rank.relative;
+  }
+  if (!mine || !exact || *mine <= 0.0) return std::nullopt;
+  return TableGain{.chosen = *mine, .exact = *exact};
 }
 
 // --- Neighbour's ranks ---

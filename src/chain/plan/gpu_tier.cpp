@@ -95,7 +95,7 @@ TierEstimate estimate_tier(const TierTable& table, const GpuFacts& gpu) {
       gpu.vendor == GpuVendor::Apple || (gpu.vendor != GpuVendor::Nvidia && gpu.vram_bytes <= kGiB);
   if (gpu.vram_bytes != 0 && gpu.vram_bytes < 2 * kGiB)
     return {.tier = Tier::Economy, .integrated = integrated};
-  if (gpu.tensor_cores || gpu.wmma) {
+  if (matrix_units(gpu)) {
     return {.tier = gpu.vram_bytes >= 12 * kGiB ? Tier::Quality : Tier::Normal, .integrated = integrated};
   }
   return {.tier = Tier::Fast, .integrated = integrated};

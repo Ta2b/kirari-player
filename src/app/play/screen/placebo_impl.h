@@ -110,7 +110,7 @@ class PlaceboRing {
   std::uint32_t refused_ = 0;  // slots of this ring lost on a refused handover
 };
 
-// --- Calques ---
+// --- Layers ---
 
 // Subtitles and OSD as monochrome layers, above the frame, in output pixels.
 class Overlays {

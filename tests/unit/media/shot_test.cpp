@@ -412,8 +412,7 @@ TEST_CASE("shots: the flash sequences of the timeline merge", "[media][shots]") 
   CHECK(timeline.version() != before);
 }
 
-TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transition (A42-17)",
-          "[media][shots]") {
+TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transition", "[media][shots]") {
   // What ShotProbe does image by image: the limiter on the image's zones, its sequences in the timeline. Two
   // calm seconds, one second of alternation at 6 Hz, then calm.
   ShotTimeline timeline;
@@ -434,14 +433,26 @@ TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transit
 }
 
 TEST_CASE("shots: the zones of a frame in cd/m² keep its mean luminance", "[media][shots]") {
-  ShotFrame frame = flat(0, 0.5F);
-  frame.light.apl_nits = 40.0F;
-  for (std::size_t i = 0; i < frame.grid.size(); ++i) frame.grid.at(i) = i < 4 ? 0.8F : 0.2F;
+  // PQ and HLG: the zones' shape, brought back to the measured mean luminance.
+  for (const auto transfer : {kirari::kernels::FrameTransfer::Pq, kirari::kernels::FrameTransfer::Hlg}) {
+    ShotFrame frame = flat(0, 0.5F);
+    frame.transfer = transfer;
+    frame.light.apl_nits = 40.0F;
+    for (std::size_t i = 0; i < frame.grid.size(); ++i) frame.grid.at(i) = i < 4 ? 0.8F : 0.2F;
+    const auto zones = zone_nits_of(frame);
+    float sum = 0.0F;
+    for (const float z : zones) sum += z;
+    CHECK(sum / static_cast<float>(zones.size()) == Approx(40.0F));
+    CHECK(zones.at(0) > 10.0F * zones.at(15));  // the bright quarter carries almost all the light
+  }
+  // SDR: the shape by IRIS's sRGB curve; the measured light over the 2.4-gamma light of the zone codes only
+  // sets the scale (texture and saturated colors that a mean code underestimates).
+  ShotFrame frame = flat(0, 0.1F);
+  frame.light.apl_nits = 203.0F * std::pow(0.1F, 2.4F);
   const auto zones = zone_nits_of(frame);
-  float sum = 0.0F;
-  for (const float z : zones) sum += z;
-  CHECK(sum / static_cast<float>(zones.size()) == Approx(40.0F));
-  CHECK(zones.at(0) > 10.0F * zones.at(15));  // the bright quarter carries almost all the light
+  CHECK(zones.at(0) == Approx(203.0F * std::pow((0.1F + 0.055F) / 1.055F, 2.4F)));
+  frame.light.apl_nits *= 2.0F;
+  CHECK(zone_nits_of(frame).at(0) == Approx(2.0F * zones.at(0)));
 }
 
 // The wait for a whole pre-analysis, in 100 ms steps: 5 min. Usually, it finishes in a few seconds. Under
@@ -578,7 +589,12 @@ TEST_CASE("shots: scenes seen at ingestion, cuts and jumps", "[media][shots]") {
   CHECK(bright->stats.mean == Approx(0.8F));
   CHECK(live.at(2 * kFrame)->serial == dark->serial);  // the image before the cut keeps its scene
   CHECK_FALSE(live.at(7 * kFrame + 600'000));          // too far from the last analyzed one
-  live.push(kFrame, gray(0.8F));                       // a backward jump: everything starts over
+  // A repeated or slightly late timestamp (a badly stamped stream) is not a jump: the image is skipped.
+  live.push(6 * kFrame, gray(0.2F));
+  CHECK(live.at(7 * kFrame)->serial == bright->serial);
+  CHECK(live.at(2 * kFrame)->serial == dark->serial);
+  for (int i = 8; i < 30; ++i) live.push(i * kFrame, gray(0.8F));
+  live.push(kFrame, gray(0.8F));  // a backward jump of more than half a second: everything starts over
   CHECK_FALSE(live.at(0));
   CHECK(live.at(kFrame)->serial != bright->serial);
 }

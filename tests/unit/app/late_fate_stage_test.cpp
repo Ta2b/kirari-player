@@ -94,14 +94,14 @@ TEST_CASE("gpu stage: Fast keeps B's SPAN when all its intermediates pass", "[ap
   REQUIRE(rig.collect(1, false));
   REQUIRE(logged(rig, "rife_input"));
 
-  // The two instants 46,060 and 66,060 are late. B (80,000) has no output of its own on the grid; it still
-  // stays the left source of the pair (B, C).
+  // The two instants 46,060 and 66,060 are late. B (80,000), past the last instant, comes out as the source
+  // in its place (free_grid.h); it still stays the left source of the pair (B, C).
   clock.jump(70'000);
   rig.release_all();
   const auto until = std::chrono::steady_clock::now() + 2s;
   while (!rig.stage->idle() && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(1ms);
   REQUIRE(rig.stage->idle());
-  CHECK(pts_of(rig.sink.frames()) == std::vector<std::int64_t>{40'000});
+  CHECK(pts_of(rig.sink.frames()) == std::vector<std::int64_t>{40'000, 80'000});
   CHECK(rig.backend.count("engine rife_motion") == 0);
 
   clock.jump(70'000);
@@ -165,7 +165,8 @@ TEST_CASE("gpu stage: Fast, B's SPAN ahead forces neither a RIFE pass nor a late
   rig.feed(1, 2);
   REQUIRE(rig.collect(1, false));  // A keeps the only slot
   REQUIRE(logged(rig, "rife_input"));
-  const bool enqueued = ahead && source_on_grid;
+  // B past the last instant is on the grid either way (free_grid.h): its SPAN goes ahead whenever allowed.
+  const bool enqueued = ahead;
   if (enqueued) REQUIRE(logged(rig, "engine span", 2));
   CHECK(rig.backend.count("engine span") == (enqueued ? 2 : 1));
   CHECK(rig.backend.count("engine rife_motion") == 0);
@@ -179,9 +180,11 @@ TEST_CASE("gpu stage: Fast, B's SPAN ahead forces neither a RIFE pass nor a late
     CHECK(pts_of(rig.sink.frames()) == std::vector<std::int64_t>{40'000});
     CHECK(rig.backend.count("engine rife_motion") == 0);
   } else {
-    REQUIRE(rig.collect(3));
-    const std::vector<std::int64_t> pts = source_on_grid ? std::vector<std::int64_t>{40'000, 60'000, 80'000}
-                                                         : std::vector<std::int64_t>{40'000, 46'060, 66'060};
+    // Off the grid's step, B still comes out after the last instant, as the source in its place.
+    REQUIRE(rig.collect(source_on_grid ? 3 : 4));
+    const std::vector<std::int64_t> pts = source_on_grid
+                                              ? std::vector<std::int64_t>{40'000, 60'000, 80'000}
+                                              : std::vector<std::int64_t>{40'000, 46'060, 66'060, 80'000};
     CHECK(pts_of(rig.sink.frames()) == pts);
     CHECK(rig.backend.rife_ts() == std::vector<float>{0.5F});
     CHECK(rig.backend.count("engine rife_motion") == 1);

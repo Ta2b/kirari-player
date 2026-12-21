@@ -33,10 +33,10 @@ namespace kirari::gpu::cuda {
 
 class TfixEncoderEngine final : public Engine {
  public:
-  // The native kernels, f16 sums (1 × 3 × H × W → 1 × 4 × H × W).
+  // The native kernels (1 × 3 × H × W → 1 × 4 × H × W); sums: f16 unless the KIRARI_AB_TFIX_SUMS trial.
   static std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> load_direct(
       const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-      const std::shared_ptr<SharedActivations>& shared);
+      const std::shared_ptr<SharedActivations>& shared, ConvSums sums);
 
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
@@ -59,12 +59,12 @@ class TfixEncoderEngine final : public Engine {
 
 class TfixWindowEngine final : public Engine {
  public:
-  // The native kernels, f16 sums; takes the place of the buffers in shared and passes a window of zeros three
-  // times through the whole chain (cold run, capture, replay): a kernel that does not run on this device
-  // shows up at load time.
+  // The native kernels (sums: f16 unless the KIRARI_AB_TFIX_SUMS trial); takes the place of the buffers in
+  // shared and passes a window of zeros three times through the whole chain (cold run, capture, replay): a
+  // kernel that does not run on this device shows up at load time.
   static std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> load_direct(
       const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
-      const std::shared_ptr<SharedActivations>& shared);
+      const std::shared_ptr<SharedActivations>& shared, ConvSums sums);
   ~TfixWindowEngine() override;
   TfixWindowEngine(const TfixWindowEngine&) = delete;
   TfixWindowEngine& operator=(const TfixWindowEngine&) = delete;
@@ -85,9 +85,6 @@ class TfixWindowEngine final : public Engine {
  private:
   TfixWindowEngine() = default;
   std::expected<void, Refusal> run(cudaStream_t stream, const std::shared_ptr<SharedActivations>& arena);
-  // The block-2 flow stored apart and the head's input with pitch 24: the fused level-2 glue and head allow
-  // it.
-  bool compact() const;
   std::expected<void, Refusal> use_zone(const std::shared_ptr<SharedActivations>& zone);
   // Three passes of a window of zeros at the end of loading (cold run, capture, replay).
   std::expected<void, Refusal> warm_up(const std::shared_ptr<SharedActivations>& shared);
@@ -97,6 +94,7 @@ class TfixWindowEngine final : public Engine {
   int height_ = 0;  // the network
   int width_ = 0;
   bool half_ = false;
+  kernels::TfixCompact compact_;  // what the plan of native_ allows (tfix_window_compact)
   kernels::TfixLayout layout_;
   std::unique_ptr<TfixNativeNet> native_;
   std::size_t scratch_offset_ = 0;

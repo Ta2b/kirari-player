@@ -1,3 +1,6 @@
+// GMFlow's local matching at a quarter of the image (kernels.h): the correlation of each token with its
+// neighbours, the softmax and the flow correction, plus the replay of the ONNX matcher's FP16 boundaries
+// (local_reference_match). Reference: GMFlow (arXiv 2111.13680).
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <limits>

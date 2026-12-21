@@ -1,6 +1,7 @@
 # vcpkg port at commit 8f363bdc11359ede4bc51e5eb32a2617538049c8 (MIT licence next to it). The two patches of
-# 1.17.0#1 are stored here with their original SHA-512 checked: github.com answered 503 on the .patch URLs
-# used during Windows configuration.
+# 1.17.0#1 are stored here (github.com answered 503 on the .patch URLs used during Windows configuration); their
+# SHA-256 is pinned in tools/ci/check-deps-versions.sh. The Linux prefix builds upstream 1.17.0 without them: the
+# two systems differ by these backports until upstream releases them.
 
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH

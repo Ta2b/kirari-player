@@ -112,10 +112,14 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
                         kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr);
 
 // The sixteen zones of an image in cd/m², for the flash limiter (media/flash_guard.h): the average luma of
-// each zone turned into light by the source's transfer (gamma 2.4 in SDR, ST 2084 in PQ, inverse OETF and
-// OOTF in HLG, without which an HDR source would see the differences between zones crushed), all brought back
-// to the image's measured average luminance.
+// each zone turned into light by the source's transfer (ST 2084 in PQ, inverse OETF and OOTF in HLG, without
+// which an HDR source would see the differences between zones crushed), brought back to the image's measured
+// average luminance. SDR: IRIS's sRGB curve, as the pre-analysis cells (media/flash_cells.h); the measured
+// light over the 2.4-gamma light of the zone codes (the measure's curve) only sets the scale, which corrects
+// what a mean code underestimates (texture, saturated colors) without the 2.4 gamma's crushed dark grays.
 std::array<float, kShotGrid * kShotGrid> zone_nits_of(const ShotFrame& frame);
+// The same zones as flash limiter cells, 4 × 4 without red.
+FlashCells zone_cells_of(const ShotFrame& frame);
 
 // A sequence of dangerous flashes found by the pre-analysis: the ceiling holds from from_us to until_us.
 struct FlashSpan {

@@ -235,8 +235,6 @@ std::expected<PairScores, Refusal> VulkanKernelOps::pair_read(const PairRead& sl
     return refuse_slice(RefusalCode::SequenceOrder, "pair_read: measurement never started");
   // Intended host wait: the decision to run RIFE depends on this pair (kernels/spec/detect.h). It only covers
   // the measurement, not what the queue has received since.
-  if (!slot.sums || !slot.worst)
-    return refuse_slice(RefusalCode::SequenceOrder, "scores_take: pair measurement without buffers");
   if (auto ok = context_.wait_on_host(queue_.at(slot.value), std::chrono::seconds(10), kQueryBeforeWait); !ok)
     return std::unexpected(ok.error());
   std::vector<float> partials(slot.blocks);

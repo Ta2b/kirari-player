@@ -237,7 +237,7 @@ bool unpack_negated(Point& r, const std::uint8_t* p, const Curve& c) {
   return true;
 }
 
-// --- Scalaires modulo L ---
+// --- Scalars modulo L ---
 
 constexpr std::array<std::uint8_t, 32> kL{0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7,
                                           0xa2, 0xde, 0xf9, 0xde, 0x14, 0,    0,    0,    0,    0,    0,

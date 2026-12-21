@@ -51,10 +51,74 @@ RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass),
 "Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds
 720p (148 fps), not 1080p (6 to 15 fps), because the unchecked box leaves SPAN with float sums: 26.6 ms per frame
 instead of 15.4. In playback under Vulkan, box checked, 1080p takes per source frame 15.4 ms for SPAN and 12.6 ms for
-stabilization, plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
+stabilization (the whole stage in playback; the network's window alone, in the bench, takes 2.10 ms at half size and
+7.30 ms at full size, `temporalfix.md`), plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
 motion, but Fast drops to 30 fps in fights, where a fixed ×2 holds 48: nearly full, the GPU computes instants instead
-of sources it could show.
+of sources it could show. Since then, with VRR, the instant that would fall past a source gives way to the source:
+with a step of about half a pair, Fast becomes a ×2 anchored on the sources, one inference per pair (simulated; not
+measured in playback yet: `--stats` in a fight, the share of sources, and nsys for the RIFE inferences per pair).
+
+## A single RIFE pass per calm pair
+
+Beyond ×2, a pair whose motion stays under `kSingleRunMotion720` (15 px at 720p, scaled to RIFE's height; the 99.9th
+percentile of the flow, `src/kernels/spec/warp.h`) takes one RIFE pass at the middle: the other instants are warped
+from its flow and mask (`warp_blend_at`, `src/chain/run/upscale_motion.cpp`) instead of a pass at each instant. A
+pair that moves more, or an instant whose extension from the middle passes the same threshold (`middle_reaches`),
+runs RIFE again. The value is inherited: neither the loss nor the time saved is measured, and the Interpolation
+panel says so beyond ×2.
+
+To measure (RTX 4070 Ti, RIFE 4.25, ×3): the 42 pairs animated on ones of the `kBlendLawB` protocol, instants 1/3 and
+2/3 between sources i and i + 3 against the true image, with the threshold as is and at 0 (a pass at each instant):
+PSNR of the image, PSNR in the occlusions, worst block; and nsys in ABBA on playback for the ms per frame. Decision:
+keep the threshold with its measured loss and gain written here, lower it, or remove the single pass.
 
 ## Reference observations
 
 GMFSS Union holds fast rotations and pans better to the eye; RIFE matches or beats it in PSNR.
+
+## Trials and fallbacks
+
+Each line of the registry (`src/app/play/player/trial_options.h`) that points here, with its measurement or, when
+there is none, the one that decides. Options take `--debug`.
+
+- **Pose instant from the flow** (`kTrialPoseField`, CUDA, RIFE with kept poses; on by default since decision Q8).
+  The warp computes the instant of kept poses once per flow point, then reads it bilinearly at each output pixel,
+  where Vulkan and the CPU reference compute it at each pixel. RTX 4070 Ti, nsys, SPAN + RIFE in Auto Instant mode:
+  −0.28 ms per warp, warp GPU time 100 → 89 ms per second of playback. Against the per-pixel instant: 65.5 dB at
+  worst on the manifest clips, NMSE 3.8e-3 at worst on the drawing of `backend_motion_test` (threshold 1e-2); the
+  instant blends foreground and background at the edges of held drawings when the output is larger than the
+  flow. `--exact-pose-time` (a tool) goes back to the per-pixel instant, to measure the field on another card:
+  `tools/bench/trt_abba.py` and a `--snapshot` at the same PTS with and without it.
+- `--rife-image` (tool): RIFE outputs the image at each instant, without the motion variant, to compare.
+- `--smooth-drawings` (tool): the "Smooth held drawings" setting for one playback.
+- `--no-skip-held` (fallback): an instant identical to the shown frame is written again. Skipping it, RTX 4070
+  Ti, clip `rezero-fondu`, DistilDRBA, nsys: 4K copies to the ring 2,389 → 947, 403 ms less GPU time on the clip
+  (about 7 %), warp and DistilDRBA unchanged, 4,206 frames presented instead of 5,628, none lost.
+- `--shot-plan` (trial): Auto per shot, DistilDRBA on limited animation, RIFE on sakuga, TemporalFix only on
+  grainy still shots. Its thresholds (`rhythm::`, `shot_plan::`) are set without measurement; it decides on an
+  ABBA (`trt_abba.py`) and an eye judgment on the cut clips of `tools/bench/clips.toml`.
+- `--no-shot-cuts` (fallback): interpolation cuts measured by RIFE alone. The pre-analysis shots decide by default:
+  of 30 disagreements judged frame by frame on Re:Zero, the cuts RIFE saw and the shots did not were flashes or
+  impacts (10 out of 10), and RIFE missed 6 true cuts.
+- `--no-probe-nvdec` (fallback): the pre-analysis decoded in software at full size instead of NVDEC at 256 × 144.
+  NVDEC finds the 18 shots of the test clip within one frame, light within 3 % (hidden test `[.shot_nvdec]`); its
+  time against software is not measured.
+- `--display-loss-pressure` (fallback): frames the display lost while ready widen the Instant step too (the
+  former count, which held Auto Instant mode near 107 fps on a 165 Hz VRR display with the GPU at about 40 %).
+- `--swap-mode`, `--vrr-margin`, `--no-vrr` (tools): the swapchain's present mode, the margin under a VRR
+  display's maximum, a fixed refresh rate with VRR armed.
+- `KIRARI_AB_SWAP_DEPTH=2|3` (trial): the swapchain depth. RTX 4070 Ti, 165 Hz VRR, four alternated runs on the
+  same moving window: depth 3 holds 162.5–162.9 fps confirmed over 17 s against 156.5–160.4 at depth 2, skips
+  fall from 42–63 to 2, the median from submission to display rises from 16.9–17.3 to 17.9–18.0 ms. The decision
+  weighs those skips against one more millisecond of latency, on an ABBA of current main.
+- `interpolation.fewer_fast_passes` ("Reuse the middle frame on long pans", trial, off): the instants of a strong
+  pair near its middle are derived from it, as on a calm pair. At 24 fps to 144 Hz, 3 RIFE passes instead of 5
+  under 45 px of motion at 720p, one under 22.5 px. Quality (`tools/bench/quality/rife_instants.py`, Re:Zero, 40
+  sequences, t = ⅓ and ⅔): −0.26 to +0.46 dB on average, no worse on strong pairs than on calm ones. Playback speed
+  not measured: `trt_abba.py` on a long pan, off then on.
+- `interpolation.lighter_fast_pairs` (third notch of "Motion precision", trial, off): a strong pair estimates
+  its motion at half RIFE's size. Frame by frame no loss was measured, but the loss shows in playback; the gain
+  is not measured (`trt_abba.py` on fast pans and fights).
+- `kDistilDrbaInAuto` (compile-time gate, off): DistilDRBA enters Auto's Quality and Ultra tiers once the quality
+  bench (`tools/bench/quality`) shows it at least as good as RIFE 4.25 against the true frame, at a time the card
+  holds.

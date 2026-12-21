@@ -1,0 +1,1 @@
+GET /kirari?code=abcdef&state=state HTTP/1.1

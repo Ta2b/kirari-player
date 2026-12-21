@@ -130,6 +130,12 @@ std::expected<bool, StageFailure> RifeLoad::cuda_direct() {
   (motion ? c.rife_motion : c.rife) = std::move(**loaded);
   c.rife_fused = true;
   c.rife_cuda_direct = true;
+  c.native_networks.push_back({.role = motion ? NativeRole::RifeMotion : NativeRole::RifeImage,
+                               .model = rife_model,
+                               .size = motion ? c.rife_size : c.work,
+                               .geometry = g,
+                               .motion = motion,
+                               .output = output});
   return load_half_rife(p, init, c, settings, inner, library, models_dir);
 }
 

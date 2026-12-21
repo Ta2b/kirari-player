@@ -4,9 +4,10 @@
 // pre-analysis, which decodes the whole file) occupies all cores. Each thread declares its role at the start
 // of its body; the system does what it can with it:
 // - Windows: MMCSS ("Playback", "Audio") for playback, background mode (processor, I/O and memory) for the
-//     background; neither passes to threads created afterwards, hence a single decoding thread for the
-//     pre-analysis (media/shot_probe.cpp);
-// - Linux: nice 10 for the background (inherited by the threads it creates afterwards, FFmpeg's included);
+//     background, below-normal priority alone for awaited work; neither passes to threads created afterwards,
+//     hence a single decoding thread for the pre-analysis (media/shot_probe.cpp);
+// - Linux: nice 10 for the background and awaited work (inherited by the threads it creates afterwards,
+// FFmpeg's included);
 //     playback is raised by a hook that the application installs (SDL_SetCurrentThreadPriority, which goes
 //     through rtkit when the system has it). That raise does not pass to module threads created afterwards
 //     (return_to_base_priority) nor to the processes they launch;
@@ -21,6 +22,10 @@ enum class ThreadRole {
   Playback,    // render, GPU compute of playback
   Audio,       // audio output
   Background,  // analysis, download: must never delay playback
+  // Work the user waits for (look files, engine build, seek bar thumbnails, screenshots): below playback
+  // like the background, but its disk reads are not throttled (Windows: no background mode, whose very low
+  // I/O priority would hold it behind playback's reads).
+  Awaited,
 };
 
 // Raises the calling thread's priority; returns true if the system granted it. The core does not depend on
@@ -49,6 +54,12 @@ void install_system_thread_names() noexcept;
 // pass on to it. A background thread (nice 10) stays where it is. Elsewhere, nothing: MMCSS (Windows) and
 // quality of service classes (macOS) do not pass to created threads.
 void return_to_base_priority() noexcept;
+
+// Linux: puts the calling thread at that base nice, higher or lower, before an execve or a posix_spawn of the
+// player itself: the new process inherits the caller's nice and would read a raised one (-10) as its base,
+// leaving every module thread and child at the playback rank. Lowering a background nice back may be refused
+// without privileges: nothing is said. Elsewhere, nothing: MMCSS does not pass to a new process.
+void base_priority_for_exec() noexcept;
 
 // The stack a thread keeps for its handler when its own overflows, without which the crash dump runs on an
 // exhausted stack and leaves nothing. Windows: SetThreadStackGuarantee; elsewhere, an alternate stack

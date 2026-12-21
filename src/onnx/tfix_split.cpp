@@ -280,7 +280,7 @@ bool is_tfix_fused_manifest(const std::filesystem::path& path) {
 }
 
 std::string tfix_fused_family(const std::filesystem::path& onnx, TfixRole role, bool half) {
-  return std::format("{}-{}-{}{}-", core::to_utf8(onnx.stem()), kTfixFusedDerivation, role_name(role),
+  return std::format("{}-{}-{}{}-", piece_stem(onnx), kTfixFusedDerivation, role_name(role),
                      half ? "-half" : "");
 }
 
@@ -294,6 +294,8 @@ std::expected<std::filesystem::path, Refusal> derive_tfix_fused(const std::files
       std::format("{}{}x{}-{}", tfix_fused_family(onnx, role, half), height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kTfixFusedExtension));
+  const auto lock = derivation_lock(dir);
+  if (!lock) return std::unexpected(lock.error());
   // Already derived: the manifest is written last, its presence says the pieces are there.
   if (const auto text = read_manifest(manifest_path)) {
     if (const auto parsed = parse_tfix_manifest(*text);

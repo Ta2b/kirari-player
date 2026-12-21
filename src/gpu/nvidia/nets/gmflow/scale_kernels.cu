@@ -1,3 +1,6 @@
+// The inputs of GMFlow's two scales (kernels.h): the sine position table, the eighth-resolution input
+// (features plus positions) and the quarter-resolution input (features, positions and the coarse flow
+// upsampled). Reference: GMFlow (arXiv 2111.13680).
 #include <cstdint>
 #include <cuda_fp16.h>
 #include <limits>

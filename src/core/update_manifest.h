@@ -1,4 +1,4 @@
-// The manifest of a player update (docs/ARCHITECTURE.md): a small TOML file published with the release,
+// The manifest of a player update (docs/verifying-releases.md): a small TOML file published with the release,
 // signed in Ed25519 (manifest.toml.sig, in hexadecimal); the player believes nothing that is not signed.
 //
 //   version = "0.5.0"

@@ -99,17 +99,22 @@ std::vector<Entry> read_journal(const fs::path& folder) {
   return entries;
 }
 
-// The files of a package (kirari-files.txt), in the form they are compared in.
-std::set<std::string> file_list(const fs::path& folder, bool case_insensitive) {
+// The files of a package (kirari-files.txt), as written.
+std::set<std::string> file_list(const fs::path& folder) {
   std::set<std::string> names;
   const auto text = core::read_text_file(folder / std::string(kFileList));
   if (!text) return names;
   for (std::string_view line : core::split(*text, '\n')) {
     const std::string_view name = core::trim(line);
     if (name.empty() || !safe_relative(core::path_from_utf8(name))) continue;
-    names.insert(case_insensitive ? core::ascii_lower(name) : std::string(name));
+    names.emplace(name);
   }
   return names;
+}
+
+// The form a name is compared in: lower case on a case-insensitive file system (Windows).
+std::string compared_name(std::string_view name, bool case_insensitive) {
+  return case_insensitive ? core::ascii_lower(name) : std::string(name);
 }
 
 // --- Moves ---
@@ -132,7 +137,7 @@ std::error_code move_file(const fs::path& from, const fs::path& to) {
 // and the uninstaller remove them (remove_set_aside, kirari.iss).
 void list_leftovers(const fs::path& folder, const std::vector<fs::path>& leftovers) {
   if (leftovers.empty()) return;
-  const std::set<std::string> listed = file_list(folder, false);
+  const std::set<std::string> listed = file_list(folder);
   std::string text = core::read_text_file(folder / std::string(kFileList)).value_or(std::string());
   if (!text.empty() && !text.ends_with('\n')) text += '\n';
   for (const fs::path& relative : leftovers)
@@ -216,15 +221,16 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
       continue;
     }
     entries.push_back({.replaced = present(into / relative), .relative = relative});
-    const std::string name = generic_name(relative);
-    incoming.insert(case_insensitive ? core::ascii_lower(name) : name);
+    incoming.insert(compared_name(generic_name(relative), case_insensitive));
   }
   if (error) return io_refusal(i18n::tr("cannot read"), from, error);
   // Obsolete: listed by the installed package, absent from the new one. A copy without a list loses nothing.
   std::vector<fs::path> obsolete;
-  for (const std::string& name : file_list(into, case_insensitive)) {
+  // Compared in the file system's form, moved and journaled under the name as written.
+  for (const std::string& name : file_list(into)) {
     const fs::path relative = core::path_from_utf8(name);
-    if (incoming.contains(name) || !present(into / relative) || fs::is_directory(into / relative, error))
+    if (incoming.contains(compared_name(name, case_insensitive)) || !present(into / relative) ||
+        fs::is_directory(into / relative, error))
       continue;
     obsolete.push_back(relative);
     entries.push_back({.replaced = true, .relative = relative});
@@ -325,7 +331,7 @@ void fail_renames_for_tests(std::string_view text) {
 }
 
 void remove_set_aside(const fs::path& folder) {
-  for (const std::string& name : file_list(folder, false)) {
+  for (const std::string& name : file_list(folder)) {
     const fs::path file = folder / core::path_from_utf8(name);
     for (const std::string_view suffix : {kReplacedSuffix, kDiscardedSuffix}) {
       const fs::path aside = with_suffix(file, suffix);

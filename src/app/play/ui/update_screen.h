@@ -1,9 +1,9 @@
 // The updates at launch (update_choice.h), on the player's window, after the assistant and before the home
 // screen or the first video: nothing about updates happens without the user seeing it.
 //
-//   A check when one is due; past a moment, on screen ("Checking for updates", Skip). Then a newer version:
-//   in "Ask before installing", it is offered with the installed version and its notes (Install now, Skip
-//   this version, Remind me later); in "Install automatically", it is installed without a question.
+//   No network here: the check runs on the updates thread (update_thread.h). A newer version an earlier check
+//   found: in "Ask before installing", it is offered with the installed version and its notes (Install now,
+//   Skip this version, Remind me later); in "Install automatically", it is installed without a question.
 //   Installing shows the download and the preparation with a bar (Cancel), then says that the player
 //   restarts: the closing swaps the files (update_install.h: signature, size and SHA-256 checked, self-test,
 //   rollback) and the new version starts, on the same video, in trial (update_trial.h). A copy the player

@@ -14,8 +14,8 @@
 
 namespace kirari::gpu::cuda {
 
-// === Generic warp (library) ===
-//
+// --- Generic warp (library) ---
+
 // The library's generic warp (warp.h), on the building blocks of warp.cuh. One thread per output pixel;
 // reduced, it goes through its 2 × 2 sampling points. No gathering into shared memory: the clients of this
 // entry point are not on the hottest path (RIFE's glue has its own kernel).
@@ -160,7 +160,7 @@ cudaError_t launch_warp_planes(const WarpPlanesParams& params, cudaStream_t stre
   return cudaGetLastError();
 }
 
-// === Final warp and blend ===
+// --- Final warp and blend ---
 
 namespace {
 
@@ -238,11 +238,11 @@ __device__ Planes image_planes(const WarpBlendParams& p, const void* data) {
                 .fh = p.height};
 }
 
+// --- Pose instant ---
+
 // The adjusted instant of pixel (u, v) to keep the poses (keeping_poses of ref/warp.cpp). at_uv: the four
 // flow channels read at (u, v), the same at each iteration; each point is read at once (sample_n), same
 // result as channel by channel.
-// --- Pose instant ---
-
 template <typename S>
 __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const float (&at_uv)[4]) {
   const Planes flow = motion_planes(p, p.flow);
@@ -281,10 +281,10 @@ __device__ float pose_time_at(const WarpBlendParams& p, float u, float v, const 
   return tp;
 }
 
-// The displacement of an output pixel towards a and towards b, in pixels of the motion window, and the weight
-// of a in the blend.
 // --- Blending the two images ---
 
+// The displacement of an output pixel towards a and towards b, in pixels of the motion window, and the weight
+// of a in the blend.
 struct Shift {
   float ax = 0.0F;
   float ay = 0.0F;
@@ -304,7 +304,9 @@ __device__ void blend_images(const WarpBlendParams& p, int x, int y, const Shift
   const float fy = static_cast<float>(y);
   using Cubic = std::conditional_t<Packed, CatmullPacked, CatmullRom>;
   using Image = std::conditional_t<kCubic, Cubic, S>;
-  if constexpr (kCubic && std::is_same_v<S, Exact>) {
+  // Each image's tap computed once for its three channels, bilinear as cubic: the same reads and the same
+  // sums as channel by channel.
+  if constexpr (std::is_same_v<S, Exact>) {
     float va[3];
     float vb[3];
     Image::sample_n(a, 0, fx + sx * m.ax, fy + sy * m.ay, va);
@@ -365,10 +367,10 @@ __device__ float slow_fade(float d) {
   return s * s * (3.0F - 2.0F * s);
 }
 
-// The three channels of output pixel (x, y): motion read in the window, then the two images warped and
-// blended. kCubic: the images read by Catmull-Rom (cubic option, off by default), in kernels of their own.
 // --- The pixel and the kernels ---
 
+// The three channels of output pixel (x, y): motion read in the window, then the two images warped and
+// blended. kCubic: the images read by Catmull-Rom (cubic option, off by default), in kernels of their own.
 template <typename S, bool kCubic, bool Packed = false>
 __device__ void warp_pixel(const WarpBlendParams& p, int x, int y, float* rgb) {
   const Planes flow = motion_planes(p, p.flow);
@@ -477,9 +479,10 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) flow_max(Flo
 
 }  // namespace
 
+// --- Global motion ---
+
 // Global motion (kernels/spec/warp_pan.h): a block of 16 × 16 threads, kPanGrid² points, reduction in shared
 // memory. The validity only depends on a's gradients: the same at each iteration.
-// --- Global motion ---
 
 __device__ float pan_luma(const __half* img, int plane, int width, int x, int y) {
   const int i = y * width + x;

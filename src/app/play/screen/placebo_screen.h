@@ -109,7 +109,9 @@ class PlaceboScreen final : public Screen {
     // The largest host-visible heap among the VRAM ones: ~256 MiB without Resizable BAR, the whole VRAM with
     // it; 0 if there is no DEVICE_LOCAL | HOST_VISIBLE type.
     std::uint64_t host_visible_vram_bytes = 0;
-    bool cooperative_matrix = false;
+    // VK_KHR_cooperative_matrix offers the 16 × 16 × 16 float16 tile with float sums, the only one the
+    // backend's kernels tile by default (matrix_units_of).
+    bool matrix_tile16 = false;
     // NVK, Mesa's open driver (VK_DRIVER_ID_MESA_NVK); its version does not have NVIDIA's encoding.
     bool mesa_nvk = false;
   };

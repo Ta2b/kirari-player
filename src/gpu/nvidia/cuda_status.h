@@ -37,7 +37,11 @@ constexpr bool sticky(cudaError_t error) {
   }
 }
 
+// A failed runtime call also leaves its code pending on the thread, and every launcher of the module returns
+// cudaGetLastError(), the oldest pending code: without this read, a refused allocation would fail the next
+// kernel under the allocation's name. A sticky error does not clear and stays visible to the next call.
 inline Refusal cuda_refusal(cudaError_t error, std::string_view call) {
+  if (!sticky(error)) static_cast<void>(cudaGetLastError());
   if (sticky(error))
     return Refusal{RefusalCode::DeviceLost, std::format("CUDA context lost: restart the player ({}: {})",
                                                         call, cudaGetErrorName(error))};

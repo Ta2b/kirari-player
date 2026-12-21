@@ -31,8 +31,9 @@ struct ConvConstants;
 // channels, which earlier artifacts never measured; 15: coopmat with weights by tiles and coopmat K split, a
 // seventh binding; 16: ConvTranspose as Conv also without cooperative matrices; 17: 8- and 16-byte float16
 // writes of the direct, INT8 and transposed Convs, uvec4 reads of Winograd, timings the autotuner never
-// measured; 18: Nhwc16 copy of inputs of 4 MB at most); an artifact of another version is refused at load
-// time.
+// measured; 18: Nhwc16 copy of inputs, bounded at 4 MB then, at 64 MiB now: lower/pass_layout.cpp,
+// kNhwcCopyMaxBytes, which the artifacts follow through kArtifactVersion 25); an artifact of another version
+// is refused at load time.
 inline constexpr std::uint32_t kLoweringVersion = 18;
 
 // Candidate variants of a node, the first being the default; only one for operations without settings.

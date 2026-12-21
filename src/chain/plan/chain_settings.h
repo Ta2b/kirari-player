@@ -12,8 +12,8 @@
 
 #include "chain/plan/factor.h"
 #include "chain/plan/precision.h"
+#include "chain/plan/temporal_fix.h"
 #include "chain/plan/work_size.h"
-#include "chain/run/temporal_fix.h"
 #include "core/profile.h"
 
 namespace kirari::app::play {
@@ -55,7 +55,14 @@ inline constexpr std::array<InterpChoice, 4> kInterpLevels{{
 }};
 // The choice of an engine and of the RIFE model it loads (the empty name of play.toml already resolved);
 // nullopt for another RIFE model alone, or an unplugged engine.
-std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model);
+constexpr std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model) {
+  for (const InterpChoice& choice : kInterpLevels) {
+    if (choice.engine != engine) continue;
+    if (engine == MotionEngine::Rife && choice.rife_model != rife_model) continue;
+    return choice.level;
+  }
+  return std::nullopt;
+}
 
 // The interpolation warp relative to SPAN (motion variant of RIFE or DistilDRBA, with SPAN). Before: SPAN
 // upscales each output, intermediate frames included (×3: three passes per source frame), and cleans the

@@ -48,7 +48,7 @@ Fd connect_to(const std::filesystem::path& path);
 
 bool wait_readable(int fd, std::chrono::milliseconds timeout);
 bool write_all(int fd, std::string_view text);
-// Exactly out.size() bytes, each one awaited at most timeout; false if the peer goes quiet or leaves.
+// Exactly out.size() bytes, all of them within timeout; false if the peer is too slow, goes quiet or leaves.
 bool read_exact(int fd, std::span<char> out, std::chrono::milliseconds timeout);
 
 }  // namespace kirari::app::play::local_socket

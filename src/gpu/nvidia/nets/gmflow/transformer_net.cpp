@@ -1,3 +1,6 @@
+// GMFlow's transformer under CUDA (net.h): the self and cross attention layers, their
+// projections and MLP, on the attention and MLP networks (attention_net.cu, mlp_net.cu). Reference: GMFlow
+// (arXiv 2111.13680).
 #include <algorithm>
 #include <cstdint>
 #include <limits>

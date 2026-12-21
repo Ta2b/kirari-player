@@ -16,6 +16,7 @@
 #include "gpu/nvidia/nets/gmfss/metric_motion.cuh"
 #include "gpu/nvidia/nets/gmfss/net.h"
 #include "gpu/nvidia/nets/gmfss/plan.cuh"
+#include "gpu/nvidia/tuned_device.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -93,13 +94,7 @@ __global__ void unpack_tiles(const __half* in, int ld, int plane, int count, __h
 
 bool tiled_unpack_for(int height, int width) {
   if (height != 576 || width != 960) return false;
-  int device = 0;
-  cudaDeviceProp properties{};
-  if (cudaGetDevice(&device) != cudaSuccess || cudaGetDeviceProperties(&properties, device) != cudaSuccess) {
-    static_cast<void>(cudaGetLastError());
-    return false;
-  }
-  return properties.major == 8 && properties.minor == 9;
+  return tuned_device();
 }
 
 class Net final : public GmfssPairNativeNet {

@@ -4,7 +4,9 @@
 #   frames: a lossless export of the same clip by each side, reduced to a framemd5 (bit-identical or not);
 #   time:   the playback of a clip under nsys, in ABBA, the total GPU time of the kernels of each pass.
 # The report (markdown) gives both; it does not judge an intended drop in time nor an intended change of
-# image.
+# image. An export that fails or writes no frame makes the frames "not measured" and the script exit 1: an
+# empty framemd5 on both sides would read as bit-identical. Two passes per side give a spread, not a verdict:
+# a gain is "to confirm" under bench_summary.py's MIN_ROUNDS (5).
 #
 #   tools/bench/pr_bench.sh REF [BASE]        REF: branch, commit or pull/N/head; BASE: origin/main
 #
@@ -54,13 +56,17 @@ data() {  # data TAG: a fresh copy of the settings (the player rewrites play.tom
   find "$DATA" -maxdepth 1 -type f ! -name 'kirari.log*' ! -name 'resume.tsv*' -exec cp {} "$OUT/data-$1/" \;
 }
 
-images() {  # images SIDE: lossless export of the clip, reduced to its framemd5
+images() {  # images SIDE: lossless export of the clip, reduced to its framemd5; false if not measured
   data "img-$1"
+  rm -f "$OUT/$1.mkv" "$OUT/$1.framemd5"
+  local exported=0
   flock "$LOCK" bash -c "$(declare -f install); OUT='$OUT' APP='$APP' MOD='$MOD' install $1 && \
     '$APP/kirari' --debug --data-dir='$OUT/data-img-$1' --mute --start=0 \
-    --keys=1:export-lossless='$OUT/$1.mkv' '$CLIP' > '$OUT/img-$1.log' 2>&1" || true
-  ffmpeg -v error -i "$OUT/$1.mkv" -map 0:v -f framemd5 - | grep -v '^#' | awk -F, '{print $NF}' > "$OUT/$1.framemd5"
+    --keys=1:export-lossless='$OUT/$1.mkv' '$CLIP' > '$OUT/img-$1.log' 2>&1" || exported=$?
+  [ -s "$OUT/$1.mkv" ] && { ffmpeg -v error -i "$OUT/$1.mkv" -map 0:v -f framemd5 - || true; } \
+    | { grep -v '^#' || true; } | awk -F, '{print $NF}' > "$OUT/$1.framemd5"
   rm -f "$OUT/$1.mkv"
+  [ "$exported" -eq 0 ] && [ -s "$OUT/$1.framemd5" ]
 }
 
 timing() {  # timing SIDE TAG: playback under nsys, total GPU time of the kernels (ms)
@@ -81,10 +87,16 @@ PY
 
 build A "$BASE"
 build B "$REF"
-images A
-images B
-same=$(cmp -s "$OUT/A.framemd5" "$OUT/B.framemd5" && echo oui || echo non)
-diff_frames=$(paste "$OUT/A.framemd5" "$OUT/B.framemd5" | awk '$1 != $2' | wc -l)
+measured=1
+images A || measured=0
+images B || measured=0
+if [ "$measured" -eq 1 ]; then
+  same=$(cmp -s "$OUT/A.framemd5" "$OUT/B.framemd5" && echo yes || echo no)
+  diff_frames=$(paste "$OUT/A.framemd5" "$OUT/B.framemd5" | awk '$1 != $2' | wc -l)
+  frames="$same ($diff_frames different frames of $(wc -l < "$OUT/A.framemd5"))"
+else
+  frames="not measured: an export failed or wrote no frame (img-A.log, img-B.log)"
+fi
 a1=$(timing A A1); b1=$(timing B B1); b2=$(timing B B2); a2=$(timing A A2)
 install A  # the tree goes back to the base
 {
@@ -92,10 +104,15 @@ install A  # the tree goes back to the base
   echo
   echo "Clip: $(basename "$CLIP"). Settings: $(basename "$DATA")."
   echo
-  echo "| | Base | Branche |"
+  echo "| | Base | Branch |"
   echo "|---|---|---|"
-  echo "| Bit-identical frames | $same ($diff_frames different frames of $(wc -l < "$OUT/A.framemd5")) | |"
+  echo "| Bit-identical frames | $frames | |"
   echo "| Kernel GPU time, ABBA (ms) | $a1, $a2 | $b1, $b2 |"
-  awk -v a1="$a1" -v a2="$a2" -v b1="$b1" -v b2="$b2" \
-    'BEGIN { a = (a1 + a2) / 2; b = (b1 + b2) / 2; if (a > 0) printf "| Mean difference | | %+.1f %% |\n", 100 * (b - a) / a }'
-} | tee "$OUT/rapport.md"
+  # Two passes per side: the spread of each side next to the mean difference, never a verdict.
+  awk -v a1="$a1" -v a2="$a2" -v b1="$b1" -v b2="$b2" 'function abs(x) { return x < 0 ? -x : x }
+    BEGIN { a = (a1 + a2) / 2; b = (b1 + b2) / 2
+      if (a > 0) printf "| Mean difference | spread %.1f %% | %+.1f %% (spread %.1f %%), to confirm: 2 passes per side, under 5 |\n",
+        100 * abs(a1 - a2) / a, 100 * (b - a) / a, 100 * abs(b1 - b2) / (b > 0 ? b : 1)
+      else print "| Mean difference | not measured (nsys gave no kernel time) | |" }'
+} | tee "$OUT/report.md"
+[ "$measured" -eq 1 ] || exit 1

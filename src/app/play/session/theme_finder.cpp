@@ -2,7 +2,9 @@
 #include "app/play/session/theme_finder.h"
 
 #include <chrono>
+#include <condition_variable>
 #include <future>
+#include <mutex>
 #include <utility>
 
 #include "app/play/session/animethemes.h"
@@ -12,6 +14,7 @@
 #include "app/play/session/theme_search.h"
 #include "app/play/system/background_thread.h"
 #include "core/log.h"
+#include "core/thread.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -25,6 +28,14 @@ std::string span_text(const std::optional<ThemeRange>& range) {
   if (!range) return "nothing";
   return std::format("{:.1f}–{:.1f} s", static_cast<double>(range->start_us) / 1e6,
                      static_cast<double>(range->end_us) / 1e6);
+}
+
+// The result of a read started by start_task: a thread the system refused is a refusal, not std::terminate.
+template <class T>
+std::expected<T, Refusal> joined(const std::shared_ptr<std::future<std::expected<T, Refusal>>>& task) {
+  if (!task)
+    return std::unexpected(Refusal{RefusalCode::ThreadUnavailable, "themes: no memory for the read"});
+  return task->get();
 }
 
 }  // namespace
@@ -82,10 +93,10 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   };
   // The two files are read at the same time, each on its background thread: on an SSD, two reads go nearly
   // twice as fast as one.
-  auto their_head =
-      std::async(std::launch::async, [&] { return read_episode_head(neighbour, stop, &late_frames_); });
+  const auto their_head = start_task<EpisodeAudio>(
+      "theme head", [&] { return read_episode_head(neighbour, stop, &late_frames_); });
   auto mine = read_episode_head(file_, stop, &late_frames_);
-  auto theirs = their_head.get();
+  auto theirs = joined(their_head);
   if (!mine) return failed(mine.error(), file_);
   if (!theirs) return failed(theirs.error(), neighbour);
   ThemePair pair;
@@ -101,10 +112,10 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
     complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
   fill(pair.first, known);
   publish(pair.first, true, false);
-  auto their_tail = std::async(std::launch::async,
-                               [&] { return read_episode_tail(neighbour, *theirs, stop, &late_frames_); });
+  const auto their_tail = start_task<void>(
+      "theme tail", [&] { return read_episode_tail(neighbour, *theirs, stop, &late_frames_); });
   const auto my_tail = read_episode_tail(file_, *mine, stop, &late_frames_);
-  const auto their_read = their_tail.get();
+  const auto their_read = joined(their_tail);
   if (!my_tail) return failed(my_tail.error(), file_);
   mine_ = *mine;
   if (!their_read) return failed(their_read.error(), neighbour);
@@ -169,6 +180,9 @@ bool ThemeFinder::complete_from_aniskip(const std::stop_token& stop, const Episo
   auto asked = ask_aniskip(mal_id, name.episode, duration_us_, stop);
   if (!asked) {
     log_channel("app")->info("AniSkip: {}", asked.error().detail);
+    // No answer (an unknown episode is an empty answer): asked again later, like the series.
+    aniskip_asked_ = false;
+    outage_ = asked.error().code != RefusalCode::Cancelled;
     return false;
   }
   log_channel("app")->info("AniSkip, {} episode {}: opening {}, ending {}", series_search(name), name.episode,
@@ -190,6 +204,8 @@ bool ThemeFinder::complete_from_animethemes(const std::stop_token& stop, int mal
   auto found = ask_animethemes(mal_id, episode, *mine_, store_.parent_path() / "themes-audio", stop);
   if (!found) {
     log_channel("app")->info("AnimeThemes: {}", found.error().detail);
+    animethemes_asked_ = false;
+    outage_ = found.error().code != RefusalCode::Cancelled;
     return false;
   }
   log_channel("app")->info("AnimeThemes, episode {}: opening {}, ending {}", episode,
@@ -225,6 +241,24 @@ bool ThemeFinder::compare_missing(const std::stop_token& stop, const std::filesy
   return added;
 }
 
+// A request without an answer (the network down for a moment) is asked again, spaced out like the series
+// search, as long as the video stays open; true if it added a theme.
+bool ThemeFinder::retry_online(const std::stop_token& stop, EpisodeThemes& themes) {
+  bool added = false;
+  for (int failures = 1; outage_ && !complete(themes) && !stop.stop_requested(); ++failures) {
+    outage_ = false;
+    std::mutex mutex;
+    std::condition_variable_any woken;
+    std::unique_lock lock(mutex);
+    if (woken.wait_for(lock, stop, series_retry_delay(failures), [] { return false; }) ||
+        stop.stop_requested())
+      break;
+    lock.unlock();
+    added = complete_online(stop, themes, std::nullopt) || added;
+  }
+  return added;
+}
+
 void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem::path> neighbour) {
   // A reopened episode takes back what was kept, even half of it (the video closed before the end of the
   // search): it is announced at once, and only what is missing is still searched.
@@ -239,6 +273,10 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
     EpisodeThemes completed = themes.value_or(EpisodeThemes{});
     // An empty answer is not kept: the database may learn it later.
     if (complete_online(stop, completed, std::nullopt)) {
+      themes = completed;
+      fresh = true;
+    }
+    if (retry_online(stop, completed)) {
       themes = completed;
       fresh = true;
     }

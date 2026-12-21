@@ -11,7 +11,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -64,12 +63,6 @@ struct ShotPlay {
   std::uint64_t temporal_frames = 0;  // frames passed through TemporalFix, and skipped by the plan
   std::uint64_t temporal_skipped = 0;
 };
-
-// The gpu stage under shot-by-shot Auto (upscale_shot.cpp, upscale_stage.h): its interpolation engines
-// counted (DistilDRBA and RIFE for one), and the refusal of a chain shape that the switch does not follow.
-struct UpscaleSetup;
-int estimators_of(const UpscaleSetup& setup);
-std::expected<void, Refusal> check_by_shot(const UpscaleSetup& setup);
 
 // The shots and their choices, shared between main (which sets them when the timeline changes) and the GPU
 // thread (which reads the choice of each frame). Empty: no choice, the stage keeps its engine.
