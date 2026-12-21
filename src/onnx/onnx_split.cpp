@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "kernels/ref/half.h"
 #include "onnx/protobuf_fields.h"
 
 namespace kirari::onnx {
@@ -25,11 +26,13 @@ namespace {
 
 using protobuf::Bytes;
 using protobuf::Fields;
+using protobuf::malformed;
 using protobuf::put_delimited;
 using protobuf::put_varint;
 using protobuf::RawField;
 
-constexpr std::uint32_t kModelGraph = 7;
+using protobuf::kModelGraph;
+using protobuf::with_graph;
 constexpr std::uint32_t kGraphNode = 1;
 constexpr std::uint32_t kGraphName = 2;
 constexpr std::uint32_t kGraphInitializer = 5;
@@ -69,26 +72,12 @@ std::uint64_t times_capped(std::uint64_t elements, std::uint64_t dim) {
   return dim > kElementCap / elements ? kElementCap : std::min(elements * dim, kElementCap);
 }
 
-std::unexpected<Refusal> malformed(std::string detail) {
-  return std::unexpected(Refusal{RefusalCode::ModelUnreadable, std::move(detail)});
-}
-
 std::string text_of(Bytes bytes) {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
 }
 
 Bytes as_bytes(std::string_view text) {
   return {reinterpret_cast<const std::byte*>(text.data()), text.size()};
-}
-
-double half_to_double(std::uint16_t bits) {
-  const std::uint32_t raw = bits;
-  const int sign = (raw >> 15U) != 0 ? -1 : 1;
-  const auto exponent = static_cast<int>((raw >> 10U) & 0x1FU);
-  const auto mantissa = static_cast<int>(raw & 0x3FFU);
-  if (exponent == 0) return sign * std::ldexp(static_cast<double>(mantissa), -24);
-  if (exponent == 31) return mantissa == 0 ? sign * HUGE_VAL : std::nan("");
-  return sign * std::ldexp(1.0 + mantissa / 1024.0, exponent - 15);
 }
 
 // The values of a floating (32 or 16 bits) or 64-bit integer TensorProto of fewer than kMaxConstantElements
@@ -162,11 +151,11 @@ void fill_values(std::int32_t type, std::size_t count, const TensorPayload& data
     for (std::size_t i = 0; i < count; ++i) {
       std::uint16_t bits = 0;
       std::memcpy(&bits, data.raw.data() + i * 2, 2);
-      values.push_back(half_to_double(bits));
+      values.push_back(static_cast<double>(kernels::ref::half_to_float(bits)));
     }
   } else if (type == kFloat16 && data.int32s.size() == count) {
     for (const std::uint64_t value : data.int32s)
-      values.push_back(half_to_double(static_cast<std::uint16_t>(value)));
+      values.push_back(static_cast<double>(kernels::ref::half_to_float(static_cast<std::uint16_t>(value))));
   }
 }
 
@@ -253,24 +242,6 @@ std::vector<std::byte> value_info(const SplitTensor& tensor) {
   return info;
 }
 
-// The model where the graph field is replaced by new_graph, the rest copied.
-std::expected<std::vector<std::byte>, Refusal> with_graph(Bytes model,
-                                                          const std::vector<std::byte>& new_graph) {
-  std::vector<std::byte> out;
-  out.reserve(model.size() + 128);
-  Fields model_fields(model);
-  RawField field;
-  while (model_fields.next(field)) {
-    if (field.number == kModelGraph && field.delimited) {
-      put_delimited(out, kModelGraph, new_graph);
-    } else {
-      out.insert(out.end(), field.raw.begin(), field.raw.end());
-    }
-  }
-  if (!model_fields.ok()) return malformed("ONNX: malformed model protobuf");
-  return out;
-}
-
 }  // namespace
 
 std::expected<std::span<const std::byte>, Refusal> onnx_graph_field(std::span<const std::byte> model) {
@@ -278,7 +249,9 @@ std::expected<std::span<const std::byte>, Refusal> onnx_graph_field(std::span<co
   RawField field;
   std::optional<std::span<const std::byte>> graph;
   while (fields.next(field)) {
-    if (field.number == kModelGraph && field.delimited) graph = field.payload;
+    if (field.number != kModelGraph || !field.delimited) continue;
+    if (graph) return malformed("ONNX: two graph fields in the model");
+    graph = field.payload;
   }
   if (!fields.ok()) return malformed("ONNX: malformed model protobuf");
   if (!graph) return malformed("ONNX: no main graph");
@@ -384,6 +357,22 @@ std::expected<OnnxGraph, Refusal> read_onnx_graph(std::span<const std::byte> mod
   return out;
 }
 
+namespace {
+
+// A node attribute that carries a graph (If, Loop…) is refused, and so is one that does not read to its end.
+std::expected<void, Refusal> check_plain_attribute(Bytes attribute) {
+  Fields inner(attribute);
+  RawField item;
+  while (inner.next(item)) {
+    if (item.number == kAttrGraph || item.number == kAttrGraphs)
+      return std::unexpected(Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs unhandled"});
+  }
+  if (!inner.ok()) return malformed("ONNX: malformed attribute");
+  return {};
+}
+
+}  // namespace
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const std::byte> model,
                                                                 std::span<const SplitTensor> inputs,
@@ -415,13 +404,7 @@ std::expected<std::vector<std::byte>, Refusal> extract_subgraph(std::span<const 
       RawField part;
       while (parts.next(part)) {
         if (part.number == kNodeAttribute && part.delimited) {
-          Fields inner(part.payload);
-          RawField item;
-          while (inner.next(item)) {
-            if (item.number == kAttrGraph || item.number == kAttrGraphs)
-              return std::unexpected(
-                  Refusal{RefusalCode::FormatUnsupported, "ONNX: nested graphs unhandled"});
-          }
+          if (auto plain = check_plain_attribute(part.payload); !plain) return std::unexpected(plain.error());
         }
         if (!part.delimited) continue;
         if (part.number == kNodeInput) node.inputs.push_back(text_of(part.payload));

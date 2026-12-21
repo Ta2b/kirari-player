@@ -79,7 +79,7 @@ void tfix_parity(const std::string& file, const std::string& strength) {
 
 }  // namespace
 
-// The menu's three strengths (chain/run/temporal_fix.h).
+// The menu's three strengths (chain/plan/temporal_fix.h).
 TEST_CASE("Cross parity: fused TemporalFix, CUDA against the Vulkan reference",
           "[.cross_parity][backend_cuda][cuda][parity]") {
   SECTION("Light") {

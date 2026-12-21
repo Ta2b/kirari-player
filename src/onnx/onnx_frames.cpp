@@ -37,7 +37,6 @@ using protobuf::Bytes;
 using protobuf::Fields;
 using protobuf::RawField;
 
-constexpr std::uint32_t kModelGraph = 7;
 constexpr std::uint32_t kGraphNode = 1;
 constexpr std::uint32_t kGraphInitializer = 5;
 constexpr std::uint32_t kGraphInput = 11;
@@ -206,19 +205,7 @@ std::expected<std::vector<std::byte>, Refusal> with_frame_inputs(std::span<const
   for (int k = 0; k < split.frames; ++k)
     new_graph.message(kGraphInput, value_info(frame_input_name(split.input, k), elem_type, dims));
 
-  std::vector<std::byte> out;
-  out.reserve(model.size() + 1024);
-  Fields model_fields(model);
-  RawField field;
-  while (model_fields.next(field)) {
-    if (field.number == kModelGraph && field.delimited) {
-      protobuf::put_delimited(out, kModelGraph, new_graph.data());
-    } else {
-      out.insert(out.end(), field.raw.begin(), field.raw.end());
-    }
-  }
-  if (!model_fields.ok()) return refuse(RefusalCode::ModelUnreadable, "ONNX: malformed model protobuf");
-  return out;
+  return protobuf::with_graph(model, new_graph.data());
 }
 
 }  // namespace kirari::onnx

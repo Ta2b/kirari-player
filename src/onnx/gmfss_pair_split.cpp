@@ -104,20 +104,14 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
   auto sha = sha256_file_known(pair);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path dir = pair.parent_path();
-  const std::string stem = core::to_utf8(pair.stem());
+  const std::string stem = piece_stem(pair);
   const std::string motion = motion_height > 0 ? std::format("-m{}x{}", motion_height, motion_width) : "";
   const std::string name =
       std::format("{}-{}-{}x{}{}-{}", stem, kGmfssPairDerivation, height, width, motion, sha->substr(0, 16));
   std::filesystem::path manifest_path = dir / core::path_from_utf8(name + std::string(kGmfssPairExtension));
   const std::string weights_name = core::to_utf8(pair.filename());
-  // The first derivation added a "flow" that TensorRT built: its files go away.
-  std::error_code error;
-  for (std::filesystem::directory_iterator it(dir, error), last; !error && it != last; it.increment(error)) {
-    if (core::to_utf8(it->path().filename()).starts_with(stem + "-natif1-")) {
-      std::error_code gone;
-      std::filesystem::remove(it->path(), gone);
-    }
-  }
+  const auto lock = derivation_lock(dir);
+  if (!lock) return std::unexpected(lock.error());
   if (const auto text = read_manifest(manifest_path)) {
     if (const auto parsed = parse_gmfss_pair_manifest(*text);
         parsed && parsed->height == height && parsed->width == width &&
@@ -125,6 +119,16 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
         parsed->pieces.front() == weights_name && pieces_intact(dir, *parsed))
       return manifest_path;
   }
+  // The files of the "natif1" derivation (it added a "flow" piece) go away, only when a derivation is due:
+  // an intact manifest returns above without walking the shared folder at each opening.
+  std::error_code error;
+  for (std::filesystem::directory_iterator it(dir, error), last; !error && it != last; it.increment(error)) {
+    if (core::to_utf8(it->path().filename()).starts_with(stem + "-natif1-")) {
+      std::error_code gone;
+      std::filesystem::remove(it->path(), gone);
+    }
+  }
+  error.clear();
   const auto weights_size = std::filesystem::file_size(pair, error);
   if (error) return refuse(RefusalCode::ModelUnreadable, "native GMFSS: size of " + weights_name);
   const GmfssPairManifest manifest{.height = height,
