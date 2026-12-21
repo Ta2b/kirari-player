@@ -5,7 +5,8 @@
 //   t_0 = max(next deadline, last emitted instant + minimum spacing, predicted clock at the end of the
 //   computation) t_{k+1} = t_k + max(minimum spacing, service time × margin)         while t < r.pts.
 // An instant is never before the predicted clock (it would already be past when the frame appears); the last
-// frame of the pair is the right source itself, which replaces the instant too close to it. Everything is in
+// frame of the pair is the right source itself, which replaces the instant too close to it, or the instant
+// that would fall past it (the source costs no inference). Everything is in
 // µs of content time (pts): the phase carries over from one pair to the next (next deadline), without drift
 // since each instant is an exact pts and not a frame count.
 //
