@@ -123,6 +123,7 @@ class AudioPlayer {
   void pause();
   void resume();
   void set_delay(std::int64_t delay_us);
+  void follow_format();
   void apply_ratio(double ratio);
   void release(std::size_t count) const;
   void report(const Refusal& refusal);

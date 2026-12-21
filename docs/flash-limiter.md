@@ -1,6 +1,6 @@
 # Flash limiter
 
-"Limit rapid flashes" (`flash_guard`, on by default) dims, at display time, the areas of the image that flash enough
+"Limit rapid flashes" (`flash_guard`, on by default) dims, at display time, the whole image while it flashes enough
 to trigger a photosensitive epileptic seizure. It applies to any source (SDR, PQ, HLG) and any output (HDR or SDR),
 with the grade on or off. The checkbox is in Video > Image > Flashes, outside the HDR area that is grayed out on an SDR
 output.
@@ -14,8 +14,9 @@ IRIS's 0.1, and looked blinding.
 
 - **A flash**: two opposite transitions of the image's mean luminance. A transition counts if the mean moves in one
   direction by at least 14 cd/m² (IRIS: 20) (differences accumulated over one second at most) and the darker of the two
-  frames is below 160 cd/m²; a difference only counts if a quarter of the screen changed (`media/flash_guard.h`, the
-  IRIS transition).
+  frames is below 160 cd/m²; a difference only counts if a quarter of the screen carries it, cells that moved in its
+  direction by at least half of it, so that a moving background does not count (`media/flash_guard.h`, the IRIS
+  transition).
 - **Red flash**: the same on the mean of saturated red (R/(R+G+B) ≥ 0.8, (R−G−B)×320), threshold 14 (IRIS: 20).
 - **Frequency**: more than three flashes in one second; or, over five seconds, four transitions per second held for
   four seconds (extended sequence, BT.1702 and IRIS).

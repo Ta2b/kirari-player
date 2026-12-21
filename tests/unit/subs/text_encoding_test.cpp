@@ -203,3 +203,13 @@ TEST_CASE("single_byte_char: a cell without a character becomes U+FFFD on both s
   // A defined character beyond U+00FF stays itself (CP1252 0x80: €).
   CHECK(single_byte_char(0x80, U'€') == U'€');
 }
+
+TEST_CASE("to_utf8: curly apostrophes stay Windows-1252 (F32-03)", "[encoding]") {
+  const std::string_view line = "I don\x92t know. It\x92s fine, we\x92re here, you\x92ll see.";
+  const std::string expected =
+      "I don\xE2\x80\x99t know. It\xE2\x80\x99s fine, we\xE2\x80\x99re here, "
+      "you\xE2\x80\x99ll see.";
+  CHECK(to_utf8(line) == expected);
+  CHECK(to_utf8(line, "en") == expected);
+  CHECK(to_utf8(line, "eng.forced") == expected);
+}

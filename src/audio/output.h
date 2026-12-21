@@ -31,6 +31,7 @@ class AudioOutput {
   PcmFormat format() const { return format_; }
   // False: no output opened, the queue is dormant; reopen_default() wakes it.
   bool ready() const { return sink_->ready(); }
+  bool on_fallback() const { return sink_->on_fallback(); }
 
   // Pushes interleaved frames whose first one has media time pts_us.
   std::expected<void, Refusal> push(std::int64_t pts_us, std::span<const float> samples);

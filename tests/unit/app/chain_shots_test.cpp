@@ -92,3 +92,23 @@ TEST_CASE("Grade: a shot cut at the analysis's resume point is not a cut", "[app
 }
 
 }  // namespace kirari::app::play
+
+namespace kirari::app::play {
+
+// A shot only enters the timeline at its end, its flash gains as they come: the gains of a shot still open
+// were ignored for the ingestion's, without lead and without red (F30-03).
+TEST_CASE("Flashes: the gains of a shot still open are used", "[app][shots]") {
+  media::ShotTimeline timeline;
+  const media::FlashDim pre{.pts_us = 0, .w = 1, .h = 1, .gains = {0.3F}};
+  timeline.add_dims(std::span(&pre, 1));
+  const auto chosen = chosen_dim(&timeline, 0, std::nullopt);
+  REQUIRE(chosen);
+  CHECK(chosen->gains.at(0) == Catch::Approx(0.3F));
+  // With the ingestion's gains too: the lower of the two.
+  const media::FlashDim live{.pts_us = 0, .w = 1, .h = 1, .gains = {0.6F}};
+  CHECK(chosen_dim(&timeline, 0, live)->gains.at(0) == Catch::Approx(0.3F));
+  // No timeline for this video: the ingestion.
+  CHECK(chosen_dim(nullptr, 0, live)->gains.at(0) == Catch::Approx(0.6F));
+}
+
+}  // namespace kirari::app::play

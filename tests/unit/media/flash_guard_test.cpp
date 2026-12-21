@@ -375,3 +375,23 @@ TEST_CASE("flashes: a tiny opposite difference does not break a variation", "[fl
   }
   CHECK(limited);
 }
+
+TEST_CASE("flashes: a tenth of the screen over a moving background (F30-01)", "[flash_guard]") {
+  // 15 cells out of 144 alternate between 0 and 203 cd/m² at 5 flashes per second; the background lives at
+  // 30 ± 2 cd/m² (grain, a pan). The average moves by about 21 cd/m², but a tenth of the screen carries it.
+  FlashGuard guard;
+  bool limited = false;
+  std::uint32_t seed = 12345;
+  const auto noise = [&seed] {
+    seed = (seed * 1'103'515'245U) + 12'345U;
+    return (static_cast<float>((seed >> 16) % 401U) / 100.0F) - 2.0F;  // -2 to +2
+  };
+  for (int i = 0; i < 240; ++i) {
+    const bool on = static_cast<int>(i / 48.0 * 10.0) % 2 == 1;
+    FlashCells cells = kirari::media::flat_cells(kFlashCellsW, kFlashCellsH, 30.0F);
+    for (float& cell : cells.nits) cell += noise();
+    for (std::size_t c = 0; c < 15; ++c) cells.nits.at(c) = on ? 203.0F : 0.0F;
+    limited = guard.push(i * std::int64_t{20'833}, cells) || limited;
+  }
+  CHECK_FALSE(limited);
+}

@@ -189,3 +189,56 @@ TEST_CASE("A refused seek whose source finds its position again is not replayed 
 }
 
 }  // namespace kirari::app::play
+
+namespace kirari::app::play {
+
+// An exact seek shows the frame on screen at its target: aimed at the line's start, it shows the frame
+// before, without the line, and the "next line" read from that frame is the same one (F25-01).
+TEST_CASE("Ctrl+arrows land on the first frame that shows the line (F25-01)", "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  SourceRate rate;
+  rate.period_us = 41'708;
+  Rig rig(SessionConfig{.duration_us = 60'000'000, .subtitles = true, .extra = &rate});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  rig.session.handle(
+      subs::SubtitleFrame{.pts_us = 1'000'000, .previous_line_us = 200'000, .next_line_us = 10'000'000});
+  rig.tick();
+  rig.session.command(cmd::Pause{});
+  rig.session.command(cmd::SubtitleSeek{.direction = 1});
+  CHECK(rig.stages.log.back() == "seek 10041707");
+}
+
+}  // namespace kirari::app::play
+
+namespace kirari::app::play {
+
+// A remux whose header duration is short: past it, → goes on instead of coming back to it (F25-06).
+TEST_CASE("A seek past a too short duration is not brought back to it (F25-06)", "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig(SessionConfig{.duration_us = 60'000'000});
+  rig.session.handle(ring_frame(0, 62'000'000));
+  rig.tick();
+  rig.session.command(cmd::SeekRelative{.delta_us = 5'000'000, .exact = true});
+  CHECK(rig.stages.log.back() == "seek 67000000");
+}
+
+}  // namespace kirari::app::play
+
+namespace kirari::app::play {
+
+// A held arrow on a long GOP: the fast seek lands on the keyframe nearest its target, which can be behind
+// the shown frame. The next repeat starts from the target, not from that keyframe (F25-03).
+TEST_CASE("A held arrow never goes back (F25-03)", "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  Rig rig(SessionConfig{.duration_us = 600'000'000});
+  rig.session.handle(ring_frame(0, 2'000'000));
+  rig.tick();
+  rig.session.command(cmd::SeekRelative{.delta_us = 5'000'000, .exact = false});
+  CHECK(rig.stages.log.back() == "seek 7000000 fast");
+  rig.session.handle(ring_frame(1, 0, 1));  // the keyframe nearest 7 s, of a 20 s GOP
+  rig.tick();
+  rig.session.command(cmd::SeekRelative{.delta_us = 5'000'000, .exact = false});
+  CHECK(rig.stages.log.back() == "seek 12000000 fast");
+}
+
+}  // namespace kirari::app::play

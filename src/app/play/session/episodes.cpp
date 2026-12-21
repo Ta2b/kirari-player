@@ -243,6 +243,8 @@ std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir
     std::string extension = core::to_utf8(it->path().extension());
     std::ranges::transform(extension, extension.begin(), folded);
     if (std::ranges::find(video_extensions(), extension) == video_extensions().end()) continue;
+    // "._Show - 02.mkv": the AppleDouble metadata a Mac leaves on a removable drive, not a video.
+    if (core::to_utf8(it->path().filename()).starts_with("._")) continue;
     if (!it->is_regular_file(error)) continue;  // a broken link is not a file: skipped
     const std::string stem = core::to_utf8(it->path().stem());
     if (extra(stem) != among_extras) continue;

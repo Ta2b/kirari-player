@@ -75,6 +75,18 @@ TEST_CASE("Unreadable subtitles are said on screen, the video goes on (E52-06)",
   CHECK(notice->code == RefusalCode::SubtitleUnreadable);
 }
 
+TEST_CASE("Malformed subtitles are said on screen too (F32-05)", "[app][session]") {
+  SessionConfig config;
+  config.subtitles = true;
+  Rig rig(std::move(config));
+  rig.session.handle(
+      StageRefusal{.stage = "subs", .refusal = {RefusalCode::SubtitleFormat, "x.srt: no cue", false}});
+  CHECK_FALSE(rig.session.finished());
+  const auto notice = rig.session.take_notice();
+  REQUIRE(notice.has_value());
+  CHECK(notice->code == RefusalCode::SubtitleFormat);
+}
+
 TEST_CASE("A change in the source's size stops the session and requests reopening", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;

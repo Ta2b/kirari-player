@@ -76,37 +76,47 @@ bool has_mark(std::string_view title, const std::vector<std::string_view>& words
   });
 }
 
-}  // namespace
-
-bool is_credits_chapter(const ChapterMark& chapter) {
+// The kind read in one title; `intro` says whether "Intro" counts as an opening.
+ChapterKind kind_of_title(const ChapterMark& chapter, bool intro) {
   const std::string title = lowered_title(chapter);
   const std::vector<std::string_view> words = title_words(title);
+  constexpr std::string_view kPreview[] = {"preview", "next", "apercu", "aper", "suivant"};
+  if (has_word(words, kPreview) || title.contains("予告")) return ChapterKind::Preview;
   // "Avant-générique", "Pre-credits", "Preview": what comes before a theme is not one. "Pré" is written "pr"
   // once the é is left out of the split into ASCII letters.
   constexpr std::string_view kBefore[] = {"avant", "pre", "pr", "preview", "recap"};
   // Japanese titles: アバン (pre-credits) and 予告 (preview) are not themes; オープニング, エンディング and
   // スタッフ (credits roll) are.
   constexpr std::string_view kBeforeJa[] = {"アバン", "予告"};
-  constexpr std::string_view kCreditsJa[] = {"オープニング", "エンディング", "スタッフ"};
   const auto contains = [&](std::string_view part) { return title.contains(part); };
-  if (has_word(words, kBefore) || std::ranges::any_of(kBeforeJa, contains)) return false;
-  constexpr std::string_view kWords[] = {"opening", "ending", "intro",    "outro",
-                                         "credits", "credit", "generique"};
-  return has_word(words, kWords) || has_mark(title, words, "op") || has_mark(title, words, "ed") ||
-         title.contains("générique") || std::ranges::any_of(kCreditsJa, contains);
+  if (has_word(words, kBefore) || std::ranges::any_of(kBeforeJa, contains)) return ChapterKind::Other;
+  constexpr std::string_view kOpening[] = {"opening"};
+  constexpr std::string_view kIntro[] = {"intro"};
+  if (has_word(words, kOpening) || (intro && has_word(words, kIntro)) || has_mark(title, words, "op") ||
+      title.contains("オープニング"))
+    return ChapterKind::Opening;
+  constexpr std::string_view kEnding[] = {"ending", "outro", "credits", "credit", "generique"};
+  constexpr std::string_view kEndingJa[] = {"エンディング", "スタッフ"};
+  if (has_word(words, kEnding) || has_mark(title, words, "ed") || std::ranges::any_of(kEndingJa, contains))
+    return ChapterKind::Ending;
+  if (title.contains("générique"))
+    return title.contains("début") ? ChapterKind::Opening : ChapterKind::Ending;
+  return ChapterKind::Other;
 }
 
-ChapterKind chapter_kind(const ChapterMark& chapter) {
-  const std::string title = lowered_title(chapter);
-  const std::vector<std::string_view> words = title_words(title);
-  constexpr std::string_view kPreview[] = {"preview", "next", "apercu", "aper", "suivant"};
-  if (has_word(words, kPreview) || title.contains("予告")) return ChapterKind::Preview;
-  if (!is_credits_chapter(chapter)) return ChapterKind::Other;
-  constexpr std::string_view kOpening[] = {"opening", "intro"};
-  if (has_word(words, kOpening) || has_mark(title, words, "op") || title.contains("オープニング") ||
-      title.contains("début"))
-    return ChapterKind::Opening;
-  return ChapterKind::Ending;  // "ED", "Ending", "Outro", "Credits", "Générique de fin", スタッフ
+}  // namespace
+
+ChapterKind chapter_kind(std::span<const ChapterMark> chapters, std::size_t k) {
+  // "Intro" next to an "OP" or "Opening" chapter is the cold open, part of the episode.
+  const bool other_opening = std::ranges::any_of(chapters, [&](const ChapterMark& chapter) {
+    return &chapter != &chapters[k] && kind_of_title(chapter, false) == ChapterKind::Opening;
+  });
+  return kind_of_title(chapters[k], !other_opening);
+}
+
+bool is_credits_chapter(std::span<const ChapterMark> chapters, std::size_t k) {
+  const ChapterKind kind = chapter_kind(chapters, k);
+  return kind == ChapterKind::Opening || kind == ChapterKind::Ending;
 }
 
 std::optional<std::int64_t> chapter_step_target(std::span<const ChapterMark> chapters,
@@ -126,15 +136,15 @@ std::optional<std::int64_t> chapter_step_target(std::span<const ChapterMark> cha
 std::optional<std::int64_t> credits_skip_target(std::span<const ChapterMark> chapters,
                                                 std::int64_t position_us, std::int64_t duration_us) {
   const std::optional<std::size_t> here = chapter_at(chapters, position_us);
-  if (!here || !is_credits_chapter(chapters[*here])) return std::nullopt;
+  if (!here || !is_credits_chapter(chapters, *here)) return std::nullopt;
   if (*here + 1 < chapters.size()) return chapters[*here + 1].start_us;
   return duration_us > 0 ? std::optional(duration_us) : std::nullopt;
 }
 
 MissingThemes themes_missing_from(std::span<const ChapterMark> chapters) {
   MissingThemes missing;
-  for (const ChapterMark& chapter : chapters) {
-    const ChapterKind kind = chapter_kind(chapter);
+  for (std::size_t k = 0; k < chapters.size(); ++k) {
+    const ChapterKind kind = chapter_kind(chapters, k);
     if (kind == ChapterKind::Opening) missing.opening = false;
     if (kind == ChapterKind::Ending) missing.ending = false;
   }

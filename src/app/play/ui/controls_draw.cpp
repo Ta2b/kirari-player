@@ -390,7 +390,7 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
   if (!look.skip_visible || shown <= 0.0F) return {};
   const float rise = pill.amount(now_us);
   const auto here = chapter_at(view.chapters, view.position_us);
-  const ChapterKind kind = here ? chapter_kind(view.chapters[*here]) : ChapterKind::Other;
+  const ChapterKind kind = here ? chapter_kind(view.chapters, *here) : ChapterKind::Other;
   const char* label = kind == ChapterKind::Opening  ? i18n::tr("Skip opening")
                       : kind == ChapterKind::Ending ? i18n::tr("Skip ending")
                                                     : i18n::tr("Skip credits");
@@ -411,7 +411,7 @@ void draw_chapter_marks(const Pen& pen, const ControlsView& view, ImVec2 span, f
     return span.x + static_cast<float>(fraction_of(us, view.duration_us)) * (span.y - span.x);
   };
   for (std::size_t k = 0; k < view.chapters.size(); ++k) {
-    const ChapterKind kind = chapter_kind(view.chapters[k]);
+    const ChapterKind kind = chapter_kind(view.chapters, k);
     if (kind == ChapterKind::Other) continue;
     const std::int64_t end = k + 1 < view.chapters.size() ? view.chapters[k + 1].start_us : view.duration_us;
     pen.list->AddRectFilled({x_of(view.chapters[k].start_us), bar_y - thick * 0.5F},

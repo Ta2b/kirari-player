@@ -223,19 +223,30 @@ TEST_CASE("shots: the start of an analysis after a jump", "[media][shots]") {
   timeline.add(Shot{.start_us = 0, .end_us = 60'000'000});
   timeline.add(Shot{.start_us = 60'000'000, .end_us = 120'000'000});
   // An unknown target: the analysis starts from it.
-  CHECK(restart_for_seek(timeline, 200'000'000, 120'000'000, 600'000'000, kSkip) == 200'000'000);
+  CHECK(restart_for_seek(timeline, 200'000'000, 120'000'000, 120'000'000, 600'000'000, kSkip) == 200'000'000);
   // A known target ahead of the analysis: it starts from the end of the known zone.
-  CHECK(restart_for_seek(timeline, 30'000'000, 10'000'000, 600'000'000, kSkip) == 120'000'000);
+  CHECK(restart_for_seek(timeline, 30'000'000, 10'000'000, 10'000'000, 600'000'000, kSkip) == 120'000'000);
   // A known target behind the analysis: it continues.
-  CHECK_FALSE(restart_for_seek(timeline, 30'000'000, 125'000'000, 600'000'000, kSkip));
+  CHECK_FALSE(restart_for_seek(timeline, 30'000'000, 125'000'000, 125'000'000, 600'000'000, kSkip));
   // Known up to the end of the file: nothing.
-  CHECK_FALSE(restart_for_seek(timeline, 30'000'000, 10'000'000, 120'200'000, kSkip));
+  CHECK_FALSE(restart_for_seek(timeline, 30'000'000, 10'000'000, 10'000'000, 120'200'000, kSkip));
   // Within skip_known_us of the known end: the analysis starts from the target.
-  CHECK(restart_for_seek(timeline, 117'000'000, 10'000'000, 600'000'000, kSkip) == 117'000'000);
+  CHECK(restart_for_seek(timeline, 117'000'000, 10'000'000, 10'000'000, 600'000'000, kSkip) == 117'000'000);
   // A second known zone, further on, where the analysis is: a jump into the first one makes it come back to
   // fill the gap between the two, which playback will cross.
   timeline.add(Shot{.start_us = 200'000'000, .end_us = 260'000'000});
-  CHECK(restart_for_seek(timeline, 30'000'000, 260'000'000, 600'000'000, kSkip) == 120'000'000);
+  CHECK(restart_for_seek(timeline, 30'000'000, 260'000'000, 260'000'000, 600'000'000, kSkip) == 120'000'000);
+}
+
+// The shot under the playhead is only added at its end: a target inside the running pass is measured already,
+// a restart there would cut the shot at an arbitrary place (F29-01).
+TEST_CASE("shots: a target inside the running pass does not restart it (F29-01)", "[media][shots]") {
+  constexpr std::int64_t kSkip = 5'000'000;
+  const ShotTimeline timeline;  // the running shot is not published yet
+  CHECK_FALSE(restart_for_seek(timeline, 12'000'000, 10'000'000, 20'000'000, 600'000'000, kSkip));
+  // Before the pass or beyond its frontier: from the target.
+  CHECK(restart_for_seek(timeline, 5'000'000, 10'000'000, 20'000'000, 600'000'000, kSkip) == 5'000'000);
+  CHECK(restart_for_seek(timeline, 30'000'000, 10'000'000, 20'000'000, 600'000'000, kSkip) == 30'000'000);
 }
 
 // At full speed up to the free lead, then at the requested pace; likewise behind playback.

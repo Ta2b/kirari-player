@@ -20,6 +20,7 @@ class FakeSink final : public AudioSink {
       : format_(format), latency_(latency_frames), keep_data_(keep_data) {}
 
   bool ready() const override { return !dormant_; }
+  bool on_fallback() const override { return fallback_; }
   PcmFormat format() const override { return format_; }
   std::expected<void, Refusal> put(std::span<const float> samples) override {
     if (refuse_puts_) return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "device gone"});
@@ -55,6 +56,7 @@ class FakeSink final : public AudioSink {
     dormant_ = false;
     consumed_ = pushed_;
     paused_ = true;
+    if (next_channels_ > 0) format_.channels = next_channels_;
     return {};
   }
   // The chosen device, if it is back; otherwise a refusal, without changing anything.
@@ -63,6 +65,7 @@ class FakeSink final : public AudioSink {
     if (!chosen_available_) {
       return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "chosen device missing"});
     }
+    fallback_ = false;
     consumed_ = pushed_;
     paused_ = true;
     return {};
@@ -70,6 +73,10 @@ class FakeSink final : public AudioSink {
   void on_returned(std::function<void()> callback) override { returned_ = std::move(callback); }
   // No output opened: the queue is dormant until a successful reopening.
   void set_dormant(bool dormant) { dormant_ = dormant; }
+  // Opened on the system output because the chosen device is missing.
+  void set_fallback(bool fallback) { fallback_ = fallback; }
+  // The default output the next reopen_default lands on has this many channels (0: unchanged).
+  void set_next_channels(int channels) { next_channels_ = channels; }
   // The device refuses every block, as a queue whose device disappeared without a removal event.
   void refuse_puts(bool refuse) { refuse_puts_ = refuse; }
   void set_chosen_available(bool available) { chosen_available_ = available; }
@@ -123,6 +130,8 @@ class FakeSink final : public AudioSink {
   int failed_reopens_ = 0;
   int chosen_reopens_ = 0;
   bool dormant_ = false;
+  bool fallback_ = false;
+  int next_channels_ = 0;
   bool chosen_available_ = false;
   std::function<void()> returned_;
   std::function<void(const DeviceReading&)> demand_;

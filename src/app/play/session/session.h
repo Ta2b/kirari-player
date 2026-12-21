@@ -363,6 +363,14 @@ class Session {
   bool plan_jump_ = false;                       // the seek in progress comes from the plan: it does not
                                                  // recompute it
   std::optional<std::int64_t> pending_seek_us_;  // target of the last seek, until its first frame
+  // The last relative seek (a held arrow): its target and when. The next one of a burst starts from it, not
+  // from the keyframe it landed on, which can be behind it (a GOP longer than the step).
+  struct RelativeBurst {
+    std::int64_t target_us = 0;
+    std::int64_t at_us = 0;
+    bool forward = true;
+  };
+  std::optional<RelativeBurst> burst_;
   // Seek for which a box refused the Flush or the Seek: replayed by tick, until everything goes through.
   struct SeekRetry {
     std::int64_t target_us = 0;

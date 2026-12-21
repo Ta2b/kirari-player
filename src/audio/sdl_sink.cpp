@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -110,6 +111,7 @@ class SdlSink final : public AudioSink {
   }
   std::expected<void, Refusal> reopen_default() override;
   std::expected<void, Refusal> reopen_chosen() override;
+  bool on_fallback() const override { return !request_.device.empty() && on_default_; }
 
   // Device thread, stream lock held by SDL.
   void notify_demand() const;
@@ -189,13 +191,16 @@ void SDLCALL on_postmix(void* sink, const SDL_AudioSpec* spec, float* buffer, in
 // sound that restarts (resume, flush, new queue) fades in.
 void SdlSink::shape(const SDL_AudioSpec& spec, float* buffer, int bytes) {
   if (spec.channels <= 0 || bytes <= 0) return;
-  shaper_.process({buffer, static_cast<std::size_t>(bytes) / sizeof(float)},
-                  {.channels = spec.channels,
-                   .sample_rate = spec.freq,
-                   .gain = gain_.load(),
-                   .fade_in = fade_in_.exchange(false),
-                   .force_limit = mix_may_clip(format_.channels, spec.channels),
-                   .night = night_.load()});
+  const std::span<float> samples{buffer, static_cast<std::size_t>(bytes) / sizeof(float)};
+  // SDL calls the postmix on silence too while the queue is dry (after a seek): the fade waits for the sound,
+  // otherwise it passes on the silence and the sound restarts with a click.
+  const bool sound = std::ranges::any_of(samples, [](float sample) { return sample != 0.0F; });
+  shaper_.process(samples, {.channels = spec.channels,
+                            .sample_rate = spec.freq,
+                            .gain = gain_.load(),
+                            .fade_in = sound && fade_in_.exchange(false),
+                            .force_limit = mix_may_clip(format_.channels, spec.channels),
+                            .night = night_.load()});
 }
 
 // --- Opening and reopening ---
@@ -279,7 +284,19 @@ std::expected<void, Refusal> SdlSink::reopen(SDL_AudioDeviceID device_id) {
     SDL_PauseAudioStreamDevice(old);
     if (had_postmix) SDL_SetAudioPostmixCallback(old_device, nullptr, nullptr);
   }
+  // The queue takes the new device's channels: SDL would otherwise mix 5.1 to stereo itself, with a
+  // normalized matrix (front −10.6 dB), where libswresample keeps the levels (converter.cpp). The player
+  // converts what it holds (AudioOutput::reopen, AudioPlayer::adopt_output).
+  const PcmFormat old_format = format_;
+  if (request_.channels == 0) {
+    SDL_AudioSpec preferred{};
+    if (SDL_GetAudioDeviceFormat(device_id, &preferred, nullptr) && preferred.channels > 0) {
+      if (const auto format = checked({.sample_rate = format_.sample_rate, .channels = preferred.channels}))
+        format_ = *format;
+    }
+  }
   if (auto opened = open_stream(device_id); !opened) {
+    format_ = old_format;
     device_.store(old_device);
     if (old != nullptr) {
       if (had_postmix) SDL_SetAudioPostmixCallback(old_device, &on_postmix, this);

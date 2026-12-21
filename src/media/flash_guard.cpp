@@ -48,13 +48,19 @@ void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> va
     kind.last_mean = mean;
     return;
   }
-  // A difference of the average only counts if a quarter of the screen changed (IRIS: CheckSafeArea).
+  // A difference of the average only counts if a quarter of the screen carries it (IRIS: CheckSafeArea): the
+  // cells that moved in its direction by at least half of it. Counting any cell that moved made the rule
+  // vanish as soon as the background lives (grain, a pan): a blinking tenth of the screen dimmed the whole
+  // picture.
   constexpr double kMoved = 0.5;  // cd/m², or red: under this step, a cell has not changed
+  const double change = mean - kind.last_mean;
+  const double direction = change < 0.0 ? -1.0 : 1.0;
+  const double carried = std::max(kMoved, std::abs(change) / 2.0);
   std::size_t moved = 0;
   for (std::size_t i = 0; i < values.size(); ++i)
-    moved += std::abs(values[i] - kind.last[i]) > kMoved ? 1U : 0U;
+    moved += direction * (values[i] - kind.last[i]) > carried ? 1U : 0U;
   const double area = static_cast<double>(moved) / static_cast<double>(values.size());
-  const double diff = area >= kFlashArea ? mean - kind.last_mean : 0.0;
+  const double diff = area >= kFlashArea ? change : 0.0;
   const double from = kind.last_mean;
   kind.last.assign(values.begin(), values.end());
   kind.last_mean = mean;
@@ -150,7 +156,9 @@ bool FlashGuard::judge(std::int64_t pts_us) {
       // A new sequence: it does not reach back into the previous one, which ended at limited_until_.
       previous_end_ = limited_until_;
       danger_from_ = std::max(from, previous_end_);
+      red_sequence_ = red;
     } else {
+      red_sequence_ = red_sequence_ || red;
       // Held already: a rule that concludes later can still move the start back (the long sequence behind a
       // short one), never into the previous sequence.
       danger_from_ = std::min(danger_from_, std::max(from, previous_end_));

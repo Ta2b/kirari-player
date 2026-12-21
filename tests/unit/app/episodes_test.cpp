@@ -38,6 +38,16 @@ TEST_CASE("Neighbouring episode: next, previous, and nothing at the end", "[app]
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Neighbouring episode: a Mac's AppleDouble file is not an episode (F25-09)", "[app][episodes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-appledouble";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  for (const char* name : {"Show - 01.mkv", "Show - 02.mkv", "._Show - 02.mkv"})
+    std::ofstream(dir / name) << "x";
+  CHECK(sibling_episode(dir / "Show - 01.mkv", 1) == dir / "Show - 02.mkv");
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Neighbouring episode: 12 before 12.5, extras apart, a single version (P3.81)", "[app][episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-p381";
   std::filesystem::remove_all(dir);

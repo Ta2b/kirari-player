@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <system_error>
@@ -50,27 +51,58 @@ bool is_subtitle(const std::filesystem::path& path) {
   return extension == ".ass" || extension == ".ssa" || extension == ".srt";
 }
 
-// The name without the tags in brackets or parentheses ("[Group]", "[1080p]", "(BD)"), underscores as spaces,
-// spaces merged: "[G] Show_-_01 [1080p]" and "Show - 01" are equal.
+bool digit(char c) {
+  return c >= '0' && c <= '9';
+}
+
+// An episode number in brackets ("05", "05v2", "1"): kept by `loose`, since dropping it makes every episode
+// of the folder match. A year ("2019") is not one, so that "(2019)" can still be dropped.
+std::string_view episode_group(std::string_view group) {
+  std::size_t digits = 0;
+  while (digits < group.size() && digit(group[digits])) ++digits;
+  if (digits == 0) return {};
+  const std::string_view rest = group.substr(digits);
+  if (!rest.empty() &&
+      !(rest.size() > 1 && rest.front() == 'v' && std::ranges::all_of(rest.substr(1), digit)))
+    return {};
+  const std::string_view number = group.substr(0, digits);
+  if (number.size() == 4 && (number.starts_with("19") || number.starts_with("20"))) return {};
+  return number;
+}
+
+// The name without the tags in brackets or parentheses ("[Group]", "[1080p]", "(BD)") but with their episode
+// numbers, underscores as spaces, spaces merged: "[G] Show_-_01 [1080p]" and "Show - 01" are equal, and
+// "[G] Show [05][1080p]" is "show 05", never "show".
 std::string loose(std::string_view name) {
   std::string out;
   int depth = 0;
-  for (const char c : name) {
+  std::size_t open = 0;
+  bool after_group = false;
+  const auto space = [&] {
+    if (!out.empty() && out.back() != ' ') out.push_back(' ');
+  };
+  for (std::size_t i = 0; i < name.size(); ++i) {
+    const char c = name[i];
     if (c == '[' || c == '(') {
-      ++depth;
+      if (depth++ == 0) open = i + 1;
     } else if ((c == ']' || c == ')') && depth > 0) {
-      --depth;
+      if (--depth == 0) {
+        const std::string_view number = episode_group(name.substr(open, i - open));
+        if (!number.empty()) {
+          space();
+          out += number;
+          after_group = true;
+        }
+      }
     } else if (depth == 0) {
       const char k = c == '_' ? ' ' : c;
+      if (after_group && k != ' ' && k != '.') space();
+      after_group = false;
       if (k != ' ' || (!out.empty() && out.back() != ' ')) out.push_back(k);
     }
   }
   while (!out.empty() && out.back() == ' ') out.pop_back();
   return out;
-}
-
-bool digit(char c) {
-  return c >= '0' && c <= '9';
 }
 
 // The first tag after the name names another video: the number goes on ("Episode 01" then ".5", the recap
@@ -87,14 +119,23 @@ bool names_another_video(std::string_view video, std::string_view rest) {
   return false;
 }
 
-// What follows the video's name in the subtitle's name (".fr"), or nothing if it is not its own.
-std::optional<std::string> tags_after(const std::string& name, const std::string& stem) {
+// What follows the video's name in the subtitle's name (".fr"), or nothing if it is not its own; `exact` says
+// whether the name matched as it is or only without its tags.
+struct Tags {
+  std::string rest;
+  bool exact = true;
+};
+
+std::optional<Tags> tags_after(const std::string& name, const std::string& stem) {
+  bool exact = true;
   for (const auto& [n, v] : {std::pair{name, stem}, std::pair{loose(name), loose(stem)}}) {
-    if (v.empty() || !n.starts_with(v)) continue;
-    std::string rest = n.substr(v.size());
-    if (rest.empty()) return rest;
-    // "Épisode 010.srt" is not "Épisode 01", nor "Épisode 01.5.srt".
-    if (rest.front() == '.' && !names_another_video(v, rest)) return rest;
+    if (!v.empty() && n.starts_with(v)) {
+      std::string rest = n.substr(v.size());
+      // "Épisode 010.srt" is not "Épisode 01", nor "Épisode 01.5.srt".
+      if (rest.empty() || (rest.front() == '.' && !names_another_video(v, rest)))
+        return Tags{.rest = std::move(rest), .exact = exact};
+    }
+    exact = false;
   }
   return std::nullopt;
 }
@@ -128,6 +169,45 @@ bool is_subs_dir(const std::string& name) {
   return name == "subs" || name == "sub" || name == "subtitles" || name == "subtitle";
 }
 
+// The subtitles of one folder for the video `stem`, and in a Subs/ folder (`subs`) those of its Subs/<video
+// name>/ subfolders. A name read without its tags only counts when no name of the folder matches as it is:
+// "[G] Show [05]" must not take another episode's file when its own is there.
+void scan_folder(const std::filesystem::path& dir, bool subs, const std::string& stem,
+                 std::vector<ExternalSubtitle>& found) {
+  std::vector<ExternalSubtitle> exact;
+  std::vector<ExternalSubtitle> close;
+  std::error_code error;
+  std::size_t scanned = 0;
+  for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
+    if (++scanned > kMaxScannedEntries) {
+      const auto log = log_channel("subs");
+      log->warn("neighbouring subtitle search: {} entries read, the rest is ignored", kMaxScannedEntries);
+      break;
+    }
+    const std::filesystem::path& path = it->path();
+    std::error_code entry;  // distinct from the iterator's
+    if (subs && it->is_directory(entry)) {
+      if (const auto folder = tags_after(core::ascii_lower(core::to_utf8(path.filename())), stem)) {
+        std::error_code inner;
+        std::size_t inside = 0;  // the same bound as the two other walks
+        for (std::filesystem::directory_iterator sub(path, inner), stop;
+             !inner && sub != stop && ++inside <= kMaxScannedEntries; sub.increment(inner)) {
+          std::error_code file_error;
+          if (sub->is_regular_file(file_error) && is_subtitle(sub->path()))
+            add(folder->exact ? exact : close, sub->path(),
+                core::ascii_lower(core::to_utf8(sub->path().stem())));
+        }
+      }
+      continue;
+    }
+    // The name first, a stat per entry only for what starts like the video.
+    if (!is_subtitle(path)) continue;
+    const auto tags = tags_after(core::ascii_lower(core::to_utf8(path.stem())), stem);
+    if (tags && it->is_regular_file(entry)) add(tags->exact ? exact : close, path, tags->rest);
+  }
+  std::ranges::move(exact.empty() ? close : exact, std::back_inserter(found));
+}
+
 }  // namespace
 
 std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::path& video,
@@ -152,38 +232,7 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
     if (it->is_directory(entry) && is_subs_dir(core::ascii_lower(core::to_utf8(it->path().filename()))))
       dirs.push_back(it->path());
   }
-  for (std::size_t d = 0; d < dirs.size(); ++d) {
-    error.clear();
-    scanned = 0;
-    for (std::filesystem::directory_iterator it(dirs[d], error), end; !error && it != end;
-         it.increment(error)) {
-      if (++scanned > kMaxScannedEntries) {
-        const auto log = log_channel("subs");
-        log->warn("neighbouring subtitle search: {} entries read, the rest is ignored", kMaxScannedEntries);
-        break;
-      }
-      const std::filesystem::path& path = it->path();
-      const std::string name = core::ascii_lower(core::to_utf8(path.stem()));
-      std::error_code entry;  // distinct from the iterator's
-      if (d > 0 && it->is_directory(entry)) {
-        if (tags_after(core::ascii_lower(core::to_utf8(path.filename())), stem)) {
-          std::error_code inner;
-          std::size_t inside = 0;  // the same bound as the two other walks
-          for (std::filesystem::directory_iterator sub(path, inner), stop;
-               !inner && sub != stop && ++inside <= kMaxScannedEntries; sub.increment(inner)) {
-            std::error_code file_error;
-            if (sub->is_regular_file(file_error) && is_subtitle(sub->path()))
-              add(found, sub->path(), core::ascii_lower(core::to_utf8(sub->path().stem())));
-          }
-        }
-        continue;
-      }
-      // The name first, a stat per entry only for what starts like the video.
-      if (!is_subtitle(path)) continue;
-      const auto rest = tags_after(name, stem);
-      if (rest && it->is_regular_file(entry)) add(found, path, *rest);
-    }
-  }
+  for (std::size_t d = 0; d < dirs.size(); ++d) scan_folder(dirs[d], d > 0, stem, found);
   // The wanted language first: the cut at kMaxExternalSubtitles must not leave it out. Within a language, the
   // dialogue before a forced, signs or SDH track, which the name order would put first (".en.forced" before
   // ".en.srt"): the first file is the one played when the container has no readable track.

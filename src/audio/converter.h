@@ -24,6 +24,10 @@ std::uint64_t sdl_channel_mask(int channels);
 // Soft limiter: below the knee (0.8) the sample passes as is, beyond it tends toward ±1 without reaching it.
 float soft_limit(float sample);
 
+// A block already in a queue format, brought to another number of channels with the same mixing as decoding
+// (libswresample, matrix not normalized): what a queue reopened on another device takes back.
+std::expected<PcmBlock, Refusal> remix(const PcmBlock& block, int sample_rate, int channels);
+
 class PcmConverter {
  public:
   explicit PcmConverter(PcmFormat output);

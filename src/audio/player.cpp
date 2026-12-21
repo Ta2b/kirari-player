@@ -17,6 +17,7 @@ extern "C" {
 #include <libavutil/common.h>
 }
 
+#include "audio/converter.h"
 #include "audio/log.h"
 #include "core/clock.h"
 #include "core/types.h"
@@ -79,6 +80,12 @@ AudioPlayer::AudioPlayer(std::unique_ptr<AudioOutput> output, const PlayerConfig
   // host clock, and the output is reopened in due time.
   if (!output_->ready()) {
     lose_output(Refusal{RefusalCode::AudioDeviceUnavailable, "no audio output opened at startup"});
+  } else if (output_->on_fallback() && config_.fallback_delay_us) {
+    // The chosen device was already missing: the system output's delay, the chosen one kept for its return.
+    chosen_delay_us_ = output_->delay_us();
+    if (auto set = output_->set_delay(*config_.fallback_delay_us); !set) report(set.error());
+    log_->info("chosen audio device missing: system output, its delay {} ms",
+               *config_.fallback_delay_us / 1000);
   }
 }
 
@@ -145,7 +152,11 @@ void AudioPlayer::handle(const Command& command) {
       pause();
     }
   } else if (const auto* delay = std::get_if<cmd::SetAudioDelay>(&command)) {
-    set_delay(delay->delay_us);
+    if (chosen_delay_us_) {
+      chosen_delay_us_ = delay->delay_us;  // the chosen device's, taken back at its return
+    } else {
+      set_delay(delay->delay_us);
+    }
   } else if (const auto* volume = std::get_if<cmd::SetVolume>(&command)) {
     if (auto set = output_->set_volume(volume->gain); !set) report(set.error());
   }
@@ -166,7 +177,21 @@ void AudioPlayer::handle(const DeviceReading& reading) {
   pump();
 }
 
+// A device with other channels: the decoder mixes to them from now on, and what was decoded for the old one
+// is mixed again.
+void AudioPlayer::follow_format() {
+  const PcmFormat format = output_->format();
+  if (!decoder_ || decoder_->output() == format) return;
+  if (track_) open_decoder(*track_);
+  for (PcmBlock& block : ready_) {
+    if (auto mixed = remix(block, format.sample_rate, format.channels)) block = std::move(*mixed);
+  }
+  std::erase_if(ready_, [&](const PcmBlock& block) { return block.channels != format.channels; });
+}
+
 void AudioPlayer::adopt_output(std::vector<PcmBlock>&& back) {
+  follow_format();
+  output_retry_us_.reset();  // a retry still planned would drop the sound taken back, then reopen again
   pushed_end_us_.reset();
   ready_.insert(ready_.begin(), std::make_move_iterator(back.begin()), std::make_move_iterator(back.end()));
   aligning_ = master_ != nullptr;
@@ -187,10 +212,12 @@ void AudioPlayer::handle(const DeviceRemoved& /*removed*/) {
   }
   adopt_output(std::move(*back));
   log_->warn("audio output removed: sound moves to the system default output");
-  if (config_.fallback_delay_us && *config_.fallback_delay_us != output_->delay_us()) {
-    log_->info("audio delay of the system output: {} ms", *config_.fallback_delay_us / 1000);
+  if (config_.fallback_delay_us && !chosen_delay_us_) {
     chosen_delay_us_ = output_->delay_us();
-    set_delay(*config_.fallback_delay_us);
+    if (*config_.fallback_delay_us != output_->delay_us()) {
+      log_->info("audio delay of the system output: {} ms", *config_.fallback_delay_us / 1000);
+      set_delay(*config_.fallback_delay_us);
+    }
   }
   report(Refusal{RefusalCode::AudioDeviceUnavailable, "audio output removed, sound on the default output"});
   pump();
@@ -276,6 +303,7 @@ bool AudioPlayer::output_back() {
     return false;
   }
   output_retry_us_.reset();
+  follow_format();
   // Like adopt_output: the first block taken back is not compared with the old end of playback.
   pushed_end_us_.reset();
   resampling_ = false;
@@ -419,7 +447,11 @@ bool AudioPlayer::align(PcmBlock& block) {
 
 void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
   const bool starving = reading.consumed_frames >= output_->pushed_frames();
-  if (starving && ended_) {
+  // When SDL resamples the queue, its filter keeps a few frames for good (7 measured from 48 to 44.1 kHz):
+  // at the end of the track, a queue down to them is drained, or the clock would stay on that position.
+  constexpr std::int64_t kResamplerTailFrames = 64;
+  const bool drained = reading.consumed_frames + kResamplerTailFrames >= output_->pushed_frames();
+  if (drained && ended_) {
     // End of track: nothing more will come, the clock continues on the host, at speed 1. If it had stopped
     // (lack of frames before the end, pause), it starts again from where it was; if it was running at the
     // speed corrected by the PLL, it keeps its position and takes back the host's speed.

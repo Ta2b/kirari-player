@@ -7,6 +7,7 @@
 #include <format>
 #include <vector>
 
+#include "audio/converter.h"
 #include "core/types.h"
 
 namespace kirari::audio {
@@ -155,6 +156,14 @@ std::expected<std::vector<PcmBlock>, Refusal> AudioOutput::reopen(bool chosen) {
   timeline_.clear();
   unplayed_.clear();
   paused_ = true;  // the new queue opens paused
+  // The new device may have other channels (sdl_sink.cpp): what was not heard is mixed to them.
+  if (sink_->format() != format_) {
+    format_ = sink_->format();
+    for (PcmBlock& block : back) {
+      auto mixed = remix(block, format_.sample_rate, format_.channels);
+      block = mixed ? std::move(*mixed) : PcmBlock{.pts_us = block.pts_us, .channels = format_.channels};
+    }
+  }
   return back;
 }
 

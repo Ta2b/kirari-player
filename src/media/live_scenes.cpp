@@ -11,11 +11,12 @@ void LiveScenes::push(std::int64_t pts_us, const kernels::FrameStats& stats,
                       kernels::FrameTransfer transfer) {
   const ShotFrame frame = shot_frame_of(pts_us, stats, transfer);
   const std::scoped_lock lock(mutex_);
-  // A repeated or slightly late pts is skipped (pts_step, flash_guard.h); a jump back starts over.
+  // A repeated or slightly late pts is skipped (pts_step, flash_guard.h). A jump, forward as backward, opens
+  // a scene: the history no longer follows the video. A jump back also forgets what lies ahead of it.
   const PtsStep step = previous_ ? pts_step(previous_->pts_us, pts_us) : PtsStep::Next;
   if (step == PtsStep::Stale) return;
   const bool jump = step == PtsStep::Jump && pts_us < previous_->pts_us;
-  if (!previous_ || jump || frame_distance(*previous_, frame) > kLiveCut) {
+  if (!previous_ || step == PtsStep::Jump || frame_distance(*previous_, frame) > kLiveCut) {
     ++serial_;
     frames_ = 0;
     histogram_ = {};
@@ -87,7 +88,8 @@ void LiveScenes::missed(std::int64_t pts_us) {
 }
 
 void LiveScenes::dim(std::int64_t pts_us, bool flashing) {
-  dimmer_.push(pts_us, cells_, flashing ? flashes_.danger_from() : std::nullopt, flashes_.limited_until());
+  dimmer_.push(pts_us, cells_, flashing ? flashes_.danger_from() : std::nullopt, flashes_.limited_until(),
+               flashes_.danger_red());
   for (FlashDim& gains : dimmer_.take()) dims_.push_back(std::move(gains));
   while (dims_.size() > kLiveKept) dims_.pop_front();
 }

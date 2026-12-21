@@ -48,9 +48,10 @@ std::optional<std::string> path_field(const std::filesystem::path& path);
 // Why we read: to look for an entry, or to read again before rewriting the whole file.
 enum class ReadFor : bool { Lookup, Rewrite };
 
-// The file's text; empty if it does not exist. Present but unreadable: refused. Before a rewrite, a few
-// attempts first: a file held for a moment by another program under Windows must not pass for empty,
-// otherwise the rewrite loses all the other entries.
+// The file's text; empty if it does not exist. Present but unreadable: refused. A few attempts first (more
+// before a rewrite): a file held for a moment by another program under Windows must not pass for empty,
+// otherwise the rewrite loses all the other entries, and a lookup that misses the resume point lets the next
+// write forget it.
 std::expected<std::string, Refusal> read_text(const std::filesystem::path& store, ReadFor why);
 
 // The readable entries of the file, from the oldest to the most recent; parse returns a std::optional of an

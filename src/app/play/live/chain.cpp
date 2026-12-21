@@ -95,7 +95,7 @@ namespace {
 // What the screen says after "Skip": the credits skipped, according to the chapter one was in.
 i18n::Translated skipped_toast(const ControlsView& view) {
   const auto here = chapter_at(view.chapters, view.position_us);
-  switch (here ? chapter_kind(view.chapters[*here]) : ChapterKind::Other) {
+  switch (here ? chapter_kind(view.chapters, *here) : ChapterKind::Other) {
     case ChapterKind::Opening:
       return i18n::ui_tr("Opening skipped");
     case ChapterKind::Ending:

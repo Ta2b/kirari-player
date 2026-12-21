@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <memory>
+#include <vector>
 
 extern "C" {
 #include <libavutil/channel_layout.h>
@@ -184,6 +186,33 @@ int PcmConverter::append(PcmBlock& block, const AVFrame* frame) {
                   if (downmix) sample = soft_limit(sample);
                 });
   return converted;
+}
+
+// --- Remixing a queued block ---
+
+std::expected<PcmBlock, Refusal> remix(const PcmBlock& block, int sample_rate, int channels) {
+  if (block.channels == channels) return block;
+  if (block.frames() == 0) return PcmBlock{.pts_us = block.pts_us, .channels = channels};
+  struct FrameFree {
+    void operator()(AVFrame* frame) const { av_frame_free(&frame); }
+  };
+  const std::unique_ptr<AVFrame, FrameFree> frame(av_frame_alloc());
+  if (!frame) return refuse(RefusalCode::AudioDecodeFailed, "av_frame_alloc");
+  frame->format = AV_SAMPLE_FMT_FLT;
+  frame->sample_rate = sample_rate;
+  frame->nb_samples = static_cast<int>(block.frames());
+  av_channel_layout_from_mask(&frame->ch_layout, sdl_channel_mask(block.channels));
+  // Read only: libswresample does not write its input.
+  frame->data[0] = reinterpret_cast<std::uint8_t*>(const_cast<float*>(block.samples.data()));
+  frame->extended_data = frame->data;
+  PcmConverter converter({.sample_rate = sample_rate, .channels = channels});
+  auto out = converter.convert(*frame, block.pts_us);
+  frame->data[0] = nullptr;
+  if (!out) return out;
+  const PcmBlock tail = converter.drain();
+  out->samples.insert(out->samples.end(), tail.samples.begin(), tail.samples.end());
+  out->pts_us = block.pts_us;
+  return out;
 }
 
 }  // namespace kirari::audio

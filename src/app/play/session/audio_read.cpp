@@ -102,6 +102,18 @@ std::expected<void, Refusal> decode_each(media::Demuxer& demuxer, const media::T
   const auto keep = [&](std::vector<audio::PcmBlock>&& blocks) {
     for (audio::PcmBlock& block : blocks) {
       block.drop_before(from_us, audio::kFingerprintRate);
+      if (block.samples.empty()) continue;  // wholly before from_us: the next blocks may not be
+      // A track that starts late or has a hole: silence up to the block, or everything after it would be
+      // shifted (the subtitle sync, the theme edges). Within 10 ms, the timestamps' jitter.
+      const double expected_us =
+          static_cast<double>(from_us) + (static_cast<double>(given) * 1'000'000.0 / audio::kFingerprintRate);
+      const auto gap = static_cast<std::int64_t>((static_cast<double>(block.pts_us) - expected_us) *
+                                                 audio::kFingerprintRate / 1'000'000.0);
+      if (gap > audio::kFingerprintRate / 100) {
+        const std::vector<float> silence(std::min(static_cast<std::size_t>(gap), wanted - given), 0.0F);
+        each(silence);
+        given += silence.size();
+      }
       const std::size_t take = std::min(block.samples.size(), wanted - given);
       if (take == 0) return;
       each(std::span<const float>(block.samples).first(take));

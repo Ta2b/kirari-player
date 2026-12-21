@@ -351,6 +351,7 @@ std::optional<Guess> guessed_euc(std::string_view bytes) {
 // The high bytes of a text, counted by their shape.
 struct HighBytes {
   std::size_t high = 0, paired = 0, lower_cyr = 0, kana = 0, big5_trail = 0;
+  std::size_t high_trail = 0;  // high bytes followed by a high byte: most Chinese pairs, rare in Western text
 };
 
 HighBytes count_high(std::string_view bytes) {
@@ -368,6 +369,7 @@ HighBytes count_high(std::string_view bytes) {
                              static_cast<unsigned char>(bytes[i + 1]) >= 0x40 &&
                              static_cast<unsigned char>(bytes[i + 1]) <= 0x7E;
     if (prev_high || next_high || ascii_trail) ++n.paired;
+    if (next_high) ++n.high_trail;
     if (i + 1 < bytes.size()) {
       const auto t = static_cast<unsigned char>(bytes[i + 1]);
       if ((b == 0x82 && t >= 0x9F && t <= 0xF1) || (b == 0x83 && t >= 0x40 && t <= 0x96)) ++n.kana;
@@ -390,6 +392,9 @@ std::optional<Guess> guessed(std::string_view bytes) {
   if (n.lower_cyr * 10 >= n.high * 6) {
     if (auto guess = try_decode(bytes, kCp1251)) return guess;
   }
+  // Chinese has pairs with a high second byte; a Western text whose high bytes are only curly quotes before a
+  // letter ("don\x92t") has none, and GBK would accept it.
+  if (n.high_trail * 8 < n.high) return std::nullopt;
   if (n.big5_trail > 0) {
     if (auto guess = try_decode(bytes, kBig5)) return guess;
   }

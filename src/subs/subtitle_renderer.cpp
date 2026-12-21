@@ -187,8 +187,9 @@ void SubtitleRenderer::configure(const RenderTarget& target, bool use_margins) {
                   target.width - shown.width - left);
   ass_set_use_margins(renderer_.get(), use_margins ? 1 : 0);
   // The script is written for the video's storage, which the screen stretches by its pixel shape: libass
-  // compensates so that letters keep their proportions (1 for a square pixel).
-  ass_set_pixel_aspect(renderer_.get(), pixel_aspect(target));
+  // compensates so that letters keep their proportions (1 for a square pixel). A text track (SRT, the
+  // use_margins tracks) is not written for the storage: its letters stay square.
+  ass_set_pixel_aspect(renderer_.get(), use_margins ? 1.0 : pixel_aspect(target));
   ass_set_font_scale(renderer_.get(), static_cast<double>(target.font_scale));
   ass_set_line_position(renderer_.get(), static_cast<double>(target.line_lift) * 100.0);
   target_ = target;
