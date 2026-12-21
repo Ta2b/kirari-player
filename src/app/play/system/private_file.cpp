@@ -1,6 +1,8 @@
 // A file readable by the user alone (private_file.h).
 #include "app/play/system/private_file.h"
 
+#include <cerrno>
+#include <chrono>
 #include <format>
 #include <fstream>
 #include <random>
@@ -25,39 +27,72 @@ fs::path private_scratch_name(const fs::path& dir, std::string_view prefix, std:
   return dir / std::format("{}{:08x}{:08x}{}", prefix, seed(), seed(), suffix);
 }
 
-std::expected<void, Refusal> write_private_file(const fs::path& path, std::string_view text) {
+namespace {
+
+// A scratch file older than this has no writer left: a hard stop left it, with a token in it.
+constexpr auto kOrphanAge = std::chrono::hours(1);
+
+// The scratch files of path's earlier writes that a hard stop left behind.
+void remove_orphans(const fs::path& path, const std::string& prefix) {
+  std::error_code error;
+  const auto now = fs::file_time_type::clock::now();
+  for (fs::directory_iterator it(path.parent_path(), error), end; !error && it != end; it.increment(error)) {
+    const std::string name = core::to_utf8(it->path().filename());
+    if (!name.starts_with(prefix) || !name.ends_with(".tmp")) continue;
+    std::error_code stale;
+    const auto written = it->last_write_time(stale);
+    if (!stale && now - written > kOrphanAge) fs::remove(it->path(), stale);
+  }
+}
+
+}  // namespace
+
+std::expected<void, Refusal> write_private_file(const fs::path& given, std::string_view text) {
+  const fs::path path = core::real_destination(given);
   std::error_code error;
   fs::create_directories(path.parent_path(), error);
-  const fs::path scratch =
-      private_scratch_name(path.parent_path(), std::format(".{}.", core::to_utf8(path.filename())), ".tmp");
+  const std::string prefix = std::format(".{}.", core::to_utf8(path.filename()));
+  const fs::path scratch = private_scratch_name(path.parent_path(), prefix, ".tmp");
   const auto failed = [&](std::string_view what) {
     std::error_code ignored;
     fs::remove(scratch, ignored);
     return refuse(RefusalCode::FileUnwritable, std::format("{}: {}", core::to_utf8(path.filename()), what));
   };
-  {
 #if defined(_WIN32)
-    std::ofstream create(scratch, std::ios::binary | std::ios::trunc);
-    if (!create) return failed("cannot create");
-#else
-    // Created at once as 0600, and new: a file opened by someone else while it was readable by everyone,
-    // before the permissions were set, would then read the text written through the same descriptor.
-    const int fd = ::open(scratch.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
-    if (fd < 0) return failed("cannot create");
-    ::close(fd);
-#endif
-  }
-  fs::permissions(scratch, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, error);
-  if (error) return failed("permissions not set");
   {
-    std::ofstream out(scratch, std::ios::binary | std::ios::trunc);
+    // New, like O_EXCL: a name taken by chance is not truncated.
+    std::ofstream out(scratch, std::ios::binary | std::ios::noreplace);
+    if (!out)
+      return refuse(RefusalCode::FileUnwritable,
+                    std::format("{}: cannot create", core::to_utf8(path.filename())));
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     out.close();
     if (!out) return failed("cannot write");
   }
-  if (core::sync_file(scratch)) return failed("cannot write");
+#else
+  // Created at once as 0600, and new, then written through the same descriptor: no moment where another
+  // account could open it.
+  const int fd = ::open(scratch.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
+  if (fd < 0)
+    return refuse(RefusalCode::FileUnwritable,
+                  std::format("{}: cannot create", core::to_utf8(path.filename())));
+  for (std::string_view left = text; !left.empty();) {
+    const ssize_t wrote = ::write(fd, left.data(), left.size());
+    if (wrote < 0 && errno == EINTR) continue;
+    if (wrote <= 0) {
+      ::close(fd);
+      return failed("cannot write");
+    }
+    left.remove_prefix(static_cast<std::size_t>(wrote));
+  }
+  if (::close(fd) != 0) return failed("cannot write");
+#endif
+  // Retried as write_atomic does: under Windows, Defender scanning the new file refuses the flush for a
+  // moment.
+  if (core::sync_file_retrying(scratch)) return failed("cannot write");
   if (core::rename_retrying(scratch, path)) return failed("cannot rename");
   core::sync_directory(path.parent_path());
+  remove_orphans(path, prefix);
   return {};
 }
 

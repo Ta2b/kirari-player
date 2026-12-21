@@ -280,6 +280,9 @@ struct StuckRelaunch {
   int argc = 0;
   char** argv = nullptr;
   std::filesystem::path log_file;
+  // The reason ask_relaunch gave (PlayerPaths::relaunch_reason): a setting's restart stuck on a mute network
+  // share is not a GPU loss.
+  const kirari::app::play::RelaunchedFor* reason = nullptr;
 };
 StuckRelaunch& stuck_relaunch_args() {
   static StuckRelaunch args;
@@ -287,18 +290,20 @@ StuckRelaunch& stuck_relaunch_args() {
 }
 void relaunch_when_stuck() {
   const StuckRelaunch& args = stuck_relaunch_args();
-  // A stuck shutdown comes from a GPU that no longer answers: the relaunch reports a GPU loss.
+  // The relaunch asked for, replayed with its reason; without one, a stuck shutdown is taken for a GPU that
+  // no longer answers.
+  const auto reason = args.reason != nullptr ? *args.reason : kirari::app::play::RelaunchedFor::GpuLost;
   if (args.argv != nullptr)
-    (void)relaunch(args.executable, args.argc, args.argv, kirari::app::play::RelaunchedFor::GpuLost,
-                   args.log_file, /*fresh=*/true);
+    (void)relaunch(args.executable, args.argc, args.argv, reason, args.log_file, /*fresh=*/true);
 }
 // The engines' folder, and the relaunch armed before playback.
 void before_play(const std::filesystem::path& engines, const std::filesystem::path& executable, int argc,
-                 char** argv, const std::filesystem::path& log_file) {
+                 char** argv, const std::filesystem::path& log_file,
+                 const kirari::app::play::RelaunchedFor* reason) {
   std::error_code error;
   std::filesystem::create_directories(engines, error);
-  stuck_relaunch_args() =
-      StuckRelaunch{.executable = executable, .argc = argc, .argv = argv, .log_file = log_file};
+  stuck_relaunch_args() = StuckRelaunch{
+      .executable = executable, .argc = argc, .argv = argv, .log_file = log_file, .reason = reason};
   kirari::app::play::set_stuck_relaunch(&relaunch_when_stuck);
 }
 
@@ -503,9 +508,11 @@ int run_registration(kirari::app::play::Registration registration,
 }
 
 // The session's log; returns its file (empty: stderr only). trial_dir: --data-dir, where settings and log
-// then go (the benchmark's runs).
+// then go (the benchmark's runs). owner: this launch holds the player instance; another one (a scripted run
+// on the user's folder) writes its own kirari-scripted.log, so the log of the player already open is neither
+// rotated away nor mixed.
 std::filesystem::path open_journal(const std::filesystem::path& home, const std::filesystem::path& data,
-                                   const std::filesystem::path& trial_dir) {
+                                   const std::filesystem::path& trial_dir, bool owner) {
   // The log also goes to <data>/kirari.log, started anew at each launch: opened from the Finder or Explorer,
   // the player has no terminal, and it is the file to attach to a report. Without a file (read-only folder,
   // path outside the code page), stderr only. Each line goes in cleaned: the home folder becomes "~".
@@ -521,8 +528,9 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
     kirari::app::play::move_diagnostics(data, diagnostics,
                                         [&](const std::string& line) { moved.push_back(line); });
   }
-  const std::filesystem::path log_file =
-      diagnostics.empty() ? std::filesystem::path() : diagnostics / "kirari.log";
+  const std::filesystem::path log_file = diagnostics.empty()           ? std::filesystem::path()
+                                         : owner || !trial_dir.empty() ? diagnostics / "kirari.log"
+                                                                       : diagnostics / "kirari-scripted.log";
   if (!log_file.empty()) {
     // Bounded during the session: past 32 MB, kirari.log becomes kirari.1.log (then kirari.2.log), an evening
     // of playback no longer fills the disk.
@@ -719,8 +727,8 @@ int run_player(int argc, char** argv) {
     std::error_code made;
     std::filesystem::create_directories(settings_dir, made);
   }
-  const std::filesystem::path log_file =
-      open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path());
+  const std::filesystem::path log_file = open_journal(
+      place.home, data, options->data_dir ? settings_dir : std::filesystem::path(), instance != nullptr);
   start_diagnostics(settings_dir, log_file, options->relaunched, scripted_launch(*options, args));
   report_role_refusals();
   if (normal_launch) {
@@ -796,7 +804,7 @@ int run_player(int argc, char** argv) {
 #ifdef KIRARI_BACKEND_VULKAN
   paths.backends.emplace_back(KIRARI_BACKEND_VULKAN);
 #endif
-  before_play(paths.engines, place.executable, argc, argv, log_file);
+  before_play(paths.engines, place.executable, argc, argv, log_file, &relaunch_reason);
   const auto played = play_then_settle(*options, paths);
   close_player(instance, data, paths, played, engines_updated);
   if (played && engines_updated) return relaunch(place.executable, argc, argv, relaunch_reason, log_file);

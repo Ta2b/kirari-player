@@ -1,7 +1,10 @@
 // A file readable by the user alone: the anime list tokens (list_accounts.h) and the curl configuration that
-// carries them (web_query.h). It is created empty, reserved to the user (0600; under Windows, the settings
-// folder in %APPDATA% already is), then filled, and renamed into place as core::write_text_atomically does:
-// another account on the machine cannot read it at any moment.
+// carries them (web_query.h). Under POSIX it is created new as 0600 and filled through that descriptor; under
+// Windows nothing is added to the rights of the settings folder in %APPDATA%, already the user's alone (no
+// hardening beyond the system's own). Then it is flushed and renamed into place as
+// core::write_text_atomically does, a symbolic link staying a link: another account on the machine cannot
+// read it at any moment. The scratch files a hard stop left for more than an hour are removed; the folder
+// itself keeps the umask's rights, the file's 0600 is what protects it.
 #pragma once
 
 #include <chrono>

@@ -45,6 +45,7 @@ constexpr std::array kStatsTexts{
     Entry{"True black: the ramp does not rise, nothing changed.",
           "Noir absolu : la rampe ne monte pas, rien n'est changé."},
     Entry{"Video ({})", "Vidéo ({})"},
+    Entry{"Upscaled and interpolated anime in real time", "Anime agrandi et interpolé en temps réel"},
     Entry{"Videos", "Vidéos"},
     Entry{"audio missing: the display clock leads", "audio absent : l'horloge de l'écran mène"},
     Entry{"frame {} (σ {}) · render {} · skipped {}{}", "image {} (σ {}) · rendu {} · sautées {}{}"},

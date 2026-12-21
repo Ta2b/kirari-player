@@ -22,7 +22,7 @@ struct Entry {
 // tracking, AniList, MyAnimeList, episodes, title, path; separated by tabs.
 std::optional<Entry> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
-  if (fields.size() != 6 || fields[5].empty() || (fields[0] != "0" && fields[0] != "1")) return std::nullopt;
+  if (fields.size() < 6 || fields[5].empty() || (fields[0] != "0" && fields[0] != "1")) return std::nullopt;
   Entry e;
   int mal = -1;
   if (!tsv::number(fields[1], e.series.anilist_id) || !tsv::number(fields[2], mal) ||
@@ -50,7 +50,7 @@ std::optional<FolderSeries> folder_series(const std::filesystem::path& store,
   const auto entries = tsv::read_entries(store, tsv::ReadFor::Lookup, parse_line);
   if (!entries) return std::nullopt;
   for (const Entry& e : *entries)
-    if (e.path == *key) return e.series;
+    if (tsv::same_path(e.path, *key)) return e.series;
   return std::nullopt;
 }
 
@@ -64,7 +64,7 @@ std::expected<void, Refusal> remember_folder_series(const std::filesystem::path&
   auto loaded = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);
   if (!loaded) return std::unexpected(std::move(loaded.error()));
   std::vector<Entry> entries = std::move(*loaded);
-  std::erase_if(entries, [&](const Entry& e) { return e.path == *key; });
+  std::erase_if(entries, [&](const Entry& e) { return tsv::same_path(e.path, *key); });
   entries.push_back({.series = series, .path = *key});
   tsv::keep_last(entries, kFolderEntries);
   std::string text;

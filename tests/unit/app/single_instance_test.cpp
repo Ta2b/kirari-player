@@ -187,3 +187,22 @@ TEST_CASE("C31-03: a relaunched player does not pass its video to the old one th
   relaunched.listener.reset();
   SDL_Quit();
 }
+
+TEST_CASE("Single instance: the options of everyday use share the instance (D19-01)", "[app][instance]") {
+  const std::array<std::string_view, 2> fullscreen{"--fullscreen", "a.mkv"};
+  const std::array<std::string_view, 4> shortcut{"--window=1280x720", "--mute", "--start", "90"};
+  const std::array<std::string_view, 3> relaunched{"--relaunched=settings", "--no-resume", "a.mkv"};
+  CHECK(shares_instance(fullscreen));
+  CHECK(shares_instance(shortcut));
+  CHECK(shares_instance(relaunched));
+  // Scripted runs, trials and tools keep their own process.
+  const std::array<std::string_view, 2> snapshot{"--snapshot=x.ppm", "a.mkv"};
+  const std::array<std::string_view, 2> trial{"--fullscreen", "--vk-no-matrix"};
+  const std::array<std::string_view, 2> wizard{"--first-run", "a.mkv"};
+  CHECK_FALSE(shares_instance(snapshot));
+  CHECK_FALSE(shares_instance(trial));
+  CHECK_FALSE(shares_instance(wizard));
+  // After "--", only files.
+  const std::array<std::string_view, 2> files{"--", "--keys.mkv"};
+  CHECK(shares_instance(files));
+}

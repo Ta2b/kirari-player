@@ -22,6 +22,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/pumped_task.h"
+#include "core/binary_file.h"
 #include "core/file_sync.h"
 #include "core/text.h"
 #include "core/text_file.h"
@@ -132,6 +133,19 @@ std::expected<void, Refusal> write_registry(std::span<const RegistryValue> value
   }
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
   return {};
+}
+
+// The value in the user's registry is the one this version writes? A missing or different one (an extension
+// or an icon a newer version adds) asks for the registration to be written again.
+bool registry_holds(const RegistryValue& value) {
+  std::array<wchar_t, 2048> data{};
+  DWORD size = static_cast<DWORD>(data.size() * sizeof(wchar_t));
+  const std::wstring key = wide(value.key);
+  const std::wstring name = wide(value.name);
+  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), value.name.empty() ? nullptr : name.c_str(), RRF_RT_REG_SZ,
+                   nullptr, data.data(), &size) != ERROR_SUCCESS)
+    return false;
+  return std::wstring(data.data()) == wide(value.data);
 }
 
 // A key or a value already missing is not an error.
@@ -324,10 +338,14 @@ bool install_icon(const PlayerPlace& place) {
   const fs::path source = place.executable.parent_path() / "kirari.png";
   if (!fs::is_regular_file(source, error)) return false;
   const fs::path target = icon_file(place);
-  if (fs::is_regular_file(target, error) && fs::file_size(target, error) == fs::file_size(source, error))
+  // By content: a new logo of the same size (a PNG compressed again) replaces the old one, and atomically, so
+  // the desktop never reads half an icon.
+  constexpr std::uintmax_t kMaxIconBytes = std::uintmax_t{8} << 20;
+  const auto wanted = core::read_binary_file(source, kMaxIconBytes);
+  if (!wanted) return false;
+  if (const auto current = core::read_binary_file(target, kMaxIconBytes); current && *current == *wanted)
     return true;
-  fs::create_directories(target.parent_path(), error);
-  return !error && fs::copy_file(source, target, fs::copy_options::overwrite_existing, error) && !error;
+  return core::write_atomic(target, *wanted).has_value();
 }
 
 // An entry that still names another present executable is not taken over (two installations that alternate
@@ -386,7 +404,10 @@ std::vector<RegistryValue> registry_values(std::string_view executable) {
       {app, "FriendlyAppName", std::string(kAppName)},
       {app + "\\shell\\open\\command", "", command},
       {std::string(kCapabilities), "ApplicationName", std::string(kAppName)},
-      {std::string(kCapabilities), "ApplicationDescription", "Upscaled and interpolated anime in real time"},
+      {std::string(kCapabilities), "ApplicationDescription",
+       i18n::tr("Upscaled and interpolated anime in real time")},
+      // Settings > Default apps shows this icon rather than a generic one.
+      {std::string(kCapabilities), "ApplicationIcon", std::format("\"{}\",0", executable)},
   };
   for (const std::string_view extension : kExtensions) {
     values.push_back({app + "\\SupportedTypes", std::string(extension), ""});
@@ -500,7 +521,12 @@ bool refresh_registration(const PlayerPlace& place) {
       ERROR_SUCCESS)
     return false;
   const std::string current = core::to_utf8(std::filesystem::path(std::wstring(data.data())));
-  if (current == command->data) return false;
+  // The same executable: written again only if this version's Capabilities differ (an extension, the icon,
+  // the description in another language), like the Linux entry compared whole.
+  if (current == command->data)
+    return !std::ranges::all_of(values, [](const RegistryValue& value) {
+      return !value.key.starts_with(kCapabilities) || registry_holds(value);
+    }) && write_registry(values).has_value();
   // A command that still names another present kirari.exe (a published version and a development folder) is
   // not taken over: two installations that alternate would rewrite it, and Explorer would reload its icons
   // and associations (SHCNE_ASSOCCHANGED), at each launch. Only a command whose executable has disappeared

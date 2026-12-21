@@ -10,7 +10,8 @@
 //   macOS:    nothing to write, Kirari.app's Info.plist declares the videos it opens
 //             (tools/release/package-macos.sh); the Finder does the rest.
 //
-// Nothing is read from the environment: the user's folders come from SDL, as elsewhere.
+// Nothing is read from the environment here: the user's folders come from SDL and config_home (main.cpp), the
+// AppImage's launcher from APPIMAGE (relaunch_args.h).
 #pragma once
 
 #include <expected>
