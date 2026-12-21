@@ -21,16 +21,8 @@ std::span<const BenchVariable> cuda_bench_variables() {
                     std::getenv("KIRARI_AB_ORDERED_REDUCTIONS")},                // env: bench
       BenchVariable{"KIRARI_AB_TFIX_SUMS", std::getenv("KIRARI_AB_TFIX_SUMS")},  // env: bench
       BenchVariable{"KIRARI_AB_GMFLOW_ATTN_PADDING",
-                    std::getenv("KIRARI_AB_GMFLOW_ATTN_PADDING")},  // env: bench
-      BenchVariable{"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",
-                    std::getenv("KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER")},  // env: bench
-      BenchVariable{"KIRARI_AB_GMFLOW_GLOBAL_PREFETCH",
-                    std::getenv("KIRARI_AB_GMFLOW_GLOBAL_PREFETCH")},  // env: bench
-      BenchVariable{"KIRARI_AB_GMFLOW_MLP_COMPACT96",
-                    std::getenv("KIRARI_AB_GMFLOW_MLP_COMPACT96")},                            // env: bench
+                    std::getenv("KIRARI_AB_GMFLOW_ATTN_PADDING")},                             // env: bench
       BenchVariable{"KIRARI_AB_GMFLOW_MLP_PAIRS", std::getenv("KIRARI_AB_GMFLOW_MLP_PAIRS")},  // env: bench
-      BenchVariable{"KIRARI_AB_GMFLOW_MLP_STRICT64",
-                    std::getenv("KIRARI_AB_GMFLOW_MLP_STRICT64")},  // env: bench
       BenchVariable{"KIRARI_AB_GMFSS_FEATURE_WIDTH",
                     std::getenv("KIRARI_AB_GMFSS_FEATURE_WIDTH")},                             // env: bench
       BenchVariable{"KIRARI_AB_GMFSS_GRID_TAIL", std::getenv("KIRARI_AB_GMFSS_GRID_TAIL")},    // env: bench
