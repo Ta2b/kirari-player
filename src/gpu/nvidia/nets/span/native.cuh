@@ -49,7 +49,7 @@ struct Params {
   const __half* in[4] = {};      // NHWC sources (kNhwc), or in[0] the NCHW image 3×2fh×2fw (kImage)
   __half* out = nullptr;         // NHWC Cout, or (kPixel) NCHW 3×4fh×4fw, or null
   const uint4* w = nullptr;      // packed weights (pack_weights)
-  const float* bias = nullptr;   // Cout flottants
+  const float* bias = nullptr;   // Cout floats
   const uint4* w1 = nullptr;     // kGate: the 1×1 packed the same way
   const float* b1 = nullptr;     // kGate: its bias
   const __half* skip = nullptr;  // kGate: x, NHWC Cin

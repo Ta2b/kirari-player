@@ -17,7 +17,7 @@ cmake --preset linux-prefix-cuda -DKIRARI_HARDWARE_TESTS_STRICT=ON -DKIRARI_MODE
   -DKIRARI_RIFE_MODEL_DIR="$models" -DKIRARI_DRBA_MODEL_DIR="$models" -DKIRARI_GMFSS_MODEL_DIR="$gmfss" \
   -DKIRARI_TFIX_MODEL_DIR="$(dirname "$models")/temporalfix"
 cmake --build --preset linux-prefix-cuda
-tools/ci/check-hardware-tests.sh build/linux-prefix-cuda
+tools/ci/check-hardware-tests.sh --cases build/linux-prefix-cuda
 junit="build/linux-prefix-cuda/junit-pc.xml"
 status=0
 ctest --preset linux-prefix-cuda --output-junit "$PWD/$junit" || status=$?

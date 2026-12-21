@@ -246,29 +246,24 @@ class NativeBody final : public SpanFp8Body {
     unrolled_ = weights.winograd == SpanWinograd::VerticalUnrolled;
     if constexpr (A == sn::Acc::kF16) configure_gates(weights.winograd);
     if constexpr (C == 48 && A == sn::Acc::kF16) {
-      compact_second_ = false;
-      if (second_direct_ && vertical_gate_cat_ && weights.shared_weights == SpanSharedWeights::Auto) {
-        int device = 0, multiprocessors = 0;
-        if (cudaGetDevice(&device) == cudaSuccess &&
-            cudaDeviceGetAttribute(&multiprocessors, cudaDevAttrMultiProcessorCount, device) == cudaSuccess)
-          compact_second_ = multiprocessors == 60;
-        else
-          static_cast<void>(cudaGetLastError());
-      }
+      // vertical_gate_cat_ already carries the measurement card's traits (tuned_device).
+      compact_second_ =
+          second_direct_ && vertical_gate_cat_ && weights.shared_weights == SpanSharedWeights::Auto;
     }
     configure_bands(weights);
   }
 
   void configure_gates(SpanWinograd winograd) {
     if constexpr (C == 64) {
-      // The 64-channel gate reuses the epilogue on the path measured at 1080p on Ada.
-      const bool tuned = used_ == 8 && fw_ == 960 && fh_ == 540 && span_ada_device();
+      // The 64-channel gate reuses the epilogue on the path measured at 1080p on the measurement card
+      // (tuned_device: sm 8.9 and 60 SMs), like the C48 choices below.
+      const bool tuned = used_ == 8 && fw_ == 960 && fh_ == 540 && tuned_device();
       gate_cache_ = tuned && !shared_ && !wino_ && !vertical_;
       vertical_gate_cat_ = tuned && vertical_ && unrolled_;
       const char* const l1 = std::getenv("KIRARI_AB_SPAN_L1_INPUT");  // env: bench
       vertical_l1_input_ = vertical_gate_cat_ && (l1 == nullptr || std::string_view(l1) != "0");
     } else if constexpr (C == 48) {
-      vertical_gate_cat_ = vertical_ && used_ == 5 && fw_ == 960 && fh_ == 540 && span_ada_device();
+      vertical_gate_cat_ = vertical_ && used_ == 5 && fw_ == 960 && fh_ == 540 && tuned_device();
       direct_relu_ = vertical_gate_cat_ && winograd == SpanWinograd::VerticalDirectRelu;
     }
     configure_gate_cat_override();
@@ -519,7 +514,7 @@ class NativeBody final : public SpanFp8Body {
   int fh_, fw_;
   dim3 grid_;
   int used_ = kBlocks;
-  int rolling_rows_ = 0;  // bench: rows allocated for each of the five temporaries
+  int rolling_rows_ = 0;  // compact area: rows allocated for each of the five temporaries
   int band_ = 0;          // half-resolution rows per band (SpanFp8Weights::band), 0: the whole image
   bool shared_ = false;   // shared weights (SpanFp8Weights::shared_weights)
   bool layered_masks_ = false;

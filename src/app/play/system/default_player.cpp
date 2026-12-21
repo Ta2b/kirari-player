@@ -253,6 +253,12 @@ std::expected<std::string, Refusal> window_entry(const std::filesystem::path& ex
       exec_argument(path));
 }
 
+std::filesystem::path mimeapps_file(const PlayerPlace& place) {
+  if (!place.config.empty()) return place.config / "mimeapps.list";
+  if (place.home.empty()) return {};
+  return place.home / ".config" / "mimeapps.list";
+}
+
 std::string without_desktop_id(std::string_view mimeapps, std::string_view id) {
   std::string out;
   out.reserve(mimeapps.size());
@@ -570,8 +576,7 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
   }
   std::filesystem::remove(icon_file(place), error);  // the icon copied at registration
   // The lines xdg-mime default wrote no longer point to anything; removed.
-  if (!place.home.empty()) {
-    const std::filesystem::path mimeapps = place.home / ".config" / "mimeapps.list";
+  if (const std::filesystem::path mimeapps = mimeapps_file(place); !mimeapps.empty()) {
     if (auto text = core::read_text_file_if_present(mimeapps); text && *text) {
       if (const std::string cleaned = without_desktop_id(**text, kDesktopId); cleaned != **text)
         std::ignore = core::write_text_atomically(mimeapps, cleaned);

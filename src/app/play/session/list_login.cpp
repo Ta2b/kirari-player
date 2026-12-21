@@ -112,6 +112,11 @@ std::optional<std::string> mal_returned_code(std::string_view query_or_url, cons
   return code;
 }
 
+bool mal_return_is_ours(std::string_view query_or_url, const MalLogin& login) {
+  const auto state = parameter(core::trim(query_or_url), "state");
+  return state && *state == login.state;
+}
+
 std::string mal_token_body(std::string_view code, const MalLogin& login) {
   return std::format("client_id={}&grant_type=authorization_code&code={}&code_verifier={}&redirect_uri={}",
                      kMalClientId, url_encoded(code), login.verifier, url_encoded(kMalRedirect));

@@ -1,0 +1,8 @@
+# Hardware tests that must have passed in a report (hardware_report.py check), per platform ("all", "linux",
+# "windows") and by their ctest name. A skip ceiling alone accepted a report where every kernel test had
+# skipped (no model, no Vulkan module): these are the CUDA kernels' only judges before a final tag.
+all parity: native nodes
+all parity: native span
+all nvidia: kirari_backend_cuda_tests cross_parity
+all nvidia: kirari_backend_cuda_tests rife_fused
+all nvidia: kirari_backend_cuda_tests tfix_fused

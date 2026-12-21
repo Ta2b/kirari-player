@@ -15,6 +15,7 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/attention.cuh"
 #include "gpu/nvidia/nets/gmflow/net.h"
+#include "gpu/nvidia/tuned_device.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -108,15 +109,9 @@ class Net final : public GmflowAttentionNet {
     const bool indexed_quarter =
         scale == 1 && height == 72 && width == 120 && s == 8 && (fast_ || strict_quarter_indexed());
     const bool indexed_eighth = !fast_ && scale == 0 && height == 36 && width == 60 && s == 2;
-    if (indexed_quarter || indexed_eighth) {
-      int device = 0;
-      cudaDeviceProp properties{};
-      if (cudaGetDevice(&device) == cudaSuccess &&
-          cudaGetDeviceProperties(&properties, device) == cudaSuccess)
-        indexed_ = properties.major == 8 && properties.minor == 9;
-      else
-        static_cast<void>(cudaGetLastError());
-    }
+    // The indexed attention and the skipped padding rows were measured on the measurement card alone.
+    tuned_ = tuned_device();
+    indexed_ = (indexed_quarter || indexed_eighth) && tuned_;
     scale_log2_ = a.scale * ga::kLog2e;
     mask_log2_ = a.mask * ga::kLog2e;
     eps_ = a.epsilon;
@@ -194,7 +189,7 @@ class Net final : public GmflowAttentionNet {
       const char* value = std::getenv("KIRARI_AB_GMFLOW_ATTN_PADDING");  // env: bench
       return value == nullptr || std::strcmp(value, "0") != 0;
     }();
-    p.skip_padding = skip_padding;
+    p.skip_padding = skip_padding && tuned_;
     const dim3 grid(static_cast<unsigned>((grid_.length + ga::kRows - 1) / ga::kRows),
                     static_cast<unsigned>(grid_.splits * grid_.splits), static_cast<unsigned>(batch_));
     if (fast_) {
@@ -226,6 +221,7 @@ class Net final : public GmflowAttentionNet {
   }
 
   bool fast_;
+  bool tuned_ = false;
   bool indexed_ = false;
   int batch_;
   long tokens_;

@@ -120,7 +120,7 @@ struct GradeParams {
   double look_pq = 0.0;
   double look_clean = 0.0;  // 1: the stack on the neighborhood's color, grain and steps not stretched
   // 1: the stack read from a 129³-point table built on the GPU (render/look_table.h), one read per pixel
-  // instead of twenty; an approximation (a few PQ codes at worst) that the player always sets
+  // instead of nineteen; an approximation (a few PQ codes at worst) that the player always sets
   // (live/chain_hdr.cpp): 0 is only the struct's value, the tests'.
   double look_table = 0.0;
   // Surface white as a share of the display's peak (0.2 to 1), set by the last pass (output_tune); 0: where

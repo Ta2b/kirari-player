@@ -1,6 +1,8 @@
 // Native TemporalFix, the head's compact input (block 2's flow stored apart, the head at stride 24) against
 // the interleaved path (stride 32), to the bit, on randomly drawn weights and buffers (without a model): from
-// the fused level-2 glue to the blend. And the blend's guard against non-finite confidences.
+// the fused level-2 glue to the blend, then the whole window on the compact zone the plan lays out. The
+// head's stride follows the level-2 glue on this card's plan. And the blend's guard against non-finite
+// confidences.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -19,6 +21,7 @@
 #include "backend_fixture.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_kernels.h"
 #include "gpu/nvidia/nets/tfix/tfix_native_net.h"
+#include "gpu/nvidia/nets/tfix/tfix_window_chain.h"
 #include "kernels/ref/half.h"
 #include "kernels/spec/tfix_fused.h"
 
@@ -156,7 +159,54 @@ struct Window {
   }
 };
 
+// The whole window (run_tfix_window) of net on win's frames, in a zone laid out as its plan wants
+// (tfix_window_compact) and filled with a draw of seed: every buffer read is written first, so the output
+// does not depend on the layout.
+Halves whole_window(const TfixNativeNet& net, const Window& win, std::uint32_t seed) {
+  const kernels::TfixCompact compact = gpu::cuda::tfix_window_compact(net);
+  const kernels::TfixLayout layout = kernels::tfix_layout(win.h, win.w, false, true, 0, compact);
+  std::mt19937 rng(seed);
+  const Device zone(layout.bytes());
+  zone.put(random_halves(layout.elements, rng, -3.F, 3.F));
+  const std::size_t out_count = static_cast<std::size_t>(kernels::kTfixImage) *
+                                static_cast<std::size_t>(win.h) * static_cast<std::size_t>(win.w);
+  const Device out(out_count * 2U);
+  gpu::cuda::TfixTable table;
+  for (int r = 0; r < kernels::kTfixFrames; ++r) {
+    table.rgb[r] = win.images[static_cast<std::size_t>(r)]->get();
+    table.packed[r] = win.packed[static_cast<std::size_t>(r)]->get();
+  }
+  table.out = out.get();
+  REQUIRE(cudaMemcpy(zone.at(layout.table), &table, sizeof(table), cudaMemcpyHostToDevice) == cudaSuccess);
+  const Device work(static_cast<std::size_t>(std::max<std::int64_t>(net.workspace_bytes(), 256)));
+  const gpu::cuda::TfixShape shape = gpu::cuda::tfix_shape(win.h, win.w, false, zone.get(), true, compact);
+  REQUIRE(gpu::cuda::run_tfix_window(net, shape, work.get(), nullptr) == cudaSuccess);
+  return out.take(0, out_count);
+}
+
 }  // namespace
+
+// --- The head's stride and the compact zone ---
+
+TEST_CASE("Native TemporalFix: the head's input stride follows the level 2 glue",
+          "[backend_cuda][cuda][parity][tfix_compact]") {
+  if (!has_cuda()) SKIP("no NVIDIA GPU");
+  std::mt19937 rng(11);
+  const auto pieces = window_pieces(rng);
+  // 144 × 128: on 60 SMs (RTX 4070 Ti), block 2's first layer splits K and its glue is not fused; 270 × 480:
+  // fused. tests/unit/gpu/tfix_plan_test.cpp replays other cards.
+  for (const auto& [h, w] : {std::array{144, 128}, std::array{180, 240}, std::array{270, 480}}) {
+    INFO(w << "x" << h);
+    const auto net = make_net(pieces, h, w, true);
+    CHECK(net->head_in_ld() == (net->glues(2) ? kernels::kTfixHeadCompactLd : 32));
+    // The whole window, compact head and zone or not: the same output, to the bit.
+    const auto plain = make_net(pieces, h, w, false);
+    Window win(h, w, rng);
+    const Halves want = whole_window(*plain, win, 5);
+    CHECK(finite(want));
+    CHECK(whole_window(*net, win, 6) == want);
+  }
+}
 
 // --- The head's compact input ---
 

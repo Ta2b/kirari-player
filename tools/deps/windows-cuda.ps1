@@ -53,10 +53,11 @@ Write-Host "CUDA $Cuda (manifest redistrib_$Cuda.json)"
 $CudaRoot = Join-Path $Dir "cuda"
 Remove-Item -Recurse -Force $CudaRoot -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $CudaRoot | Out-Null
-# nvcc and its front end (nvvm, crt), the runtime and the driver (cudart.lib, cuda.lib), CCCL's headers;
-# components missing from a version (crt, nvvm separate since CUDA 13) are skipped. A renamed component keeps
-# both its names, the old one first: cuda_cccl became cccl.
-foreach ($names in @("cuda_nvcc"), @("cuda_crt"), @("libnvvm"), @("cuda_cudart"), @("cuda_cccl", "cccl")) {
+# nvcc and its front end (nvvm, crt), the runtime and the driver (cudart.lib, cuda.lib), CCCL's headers, NVTX
+# (header only: the Kirari ranges nsys shows, as on Linux); components missing from a version (crt, nvvm
+# separate since CUDA 13) are skipped. A renamed component keeps both its names, the old one first: cuda_cccl
+# became cccl.
+foreach ($names in @("cuda_nvcc"), @("cuda_crt"), @("libnvvm"), @("cuda_cudart"), @("cuda_cccl", "cccl"), @("cuda_nvtx")) {
   $component = $names | Where-Object { $Manifest.$_ -and $Manifest.$_."windows-x86_64" } | Select-Object -First 1
   if (-not $component) {
     Write-Host "  $($names -join ' or '): not in CUDA $Cuda"

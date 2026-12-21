@@ -15,7 +15,7 @@ add_custom_command(
           "-DINPUT=${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" -DNAME=kGpuTiersToml -DNAMESPACE=kirari::app::play
           "-DHEADER=chain/plan/gpu_tier.h" -P "${PROJECT_SOURCE_DIR}/src/app/play/embed_text.cmake"
   DEPENDS "${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" "${PROJECT_SOURCE_DIR}/src/app/play/embed_text.cmake"
-  COMMENT "Embarque data/gpu_tiers.toml"
+  COMMENT "Embeds data/gpu_tiers.toml"
   VERBATIM)
 
 # chain_run: the per-frame stages (upscaling, stabilization, interpolation, ring), without the player: what

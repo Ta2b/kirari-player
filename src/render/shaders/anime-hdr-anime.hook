@@ -481,7 +481,9 @@ vec4 hook() {
     if (yc > 1e-4 && an_punch != 0.0) {
         float an_pivot = 0.4 * white;
         float x = yc / an_pivot;
-        float shaped = an_pivot * pow(x, 1.0 + an_punch * (x >= 1.0 ? 0.55 : 0.40));
+        // The exponent slides from 0.40 (below the pivot) to 0.55 (above) instead of jumping at x = 1: the
+        // value was continuous, the slope was not (a Mach band in grey gradients around the pivot).
+        float shaped = an_pivot * pow(x, 1.0 + an_punch * mix(0.40, 0.55, smoothstep(0.7, 1.4, x)));
         c *= shaped / yc;
         yc = shaped;
     }
@@ -492,6 +494,8 @@ vec4 hook() {
     float m = max(max(c.r, c.g), c.b);
     if (m > 1e-4) c *= shoulder(m, 0.80 * peak, peak) / m;
     px.rgb = nits_to_pq(c);
-    px.a = emit_m;
+    // The mask only travels to the output pass that reads it (emit_on implies kwin_on, which sets alpha back
+    // to 1); otherwise the pass that ends the grade can be skipped and the alpha would reach the swapchain.
+    px.a = emit_on > 0.5 ? emit_m : 1.0;
     return px;
 }

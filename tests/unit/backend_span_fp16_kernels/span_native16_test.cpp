@@ -1,7 +1,7 @@
 // The native FP16 SPAN (docs/engines.md) on fixed random weights: it follows the FP16 reference
-// (nets/span/ref.h), the shared weights give the same output to the bit, and Winograd follows the direct path
-// without the bands or the moving tiles changing a bit. Without a GPU on which the player enables this SPAN
-// (sm 7.5, 8.6, 8.7, 8.9 and 12.0): SKIP.
+// (nets/span/ref.h), the shared weights give the same output to the bit, Winograd follows the direct path
+// without the bands or the moving tiles changing a bit, and the compact work area changes none. Without a GPU
+// on which the player enables this SPAN (sm 7.5, 8.6, 8.7, 8.9 and 12.0): SKIP.
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -248,6 +248,51 @@ TEST_CASE("Native FP16 SPAN: Winograd follows the direct path, and the bands do 
   CHECK(snr >= 50.0);
   CHECK(run(mode, 5) == wino);
   if (channels == 64 && mode == SpanWinograd::Vertical) CHECK(run(SpanWinograd::VerticalUnrolled, 5) == wino);
+}
+
+// The compact work area (rolling temporaries of the direct path, served after a refused allocation at load
+// time) renders the bits of the full area: a row folded too early would only show lower in the frame. 320
+// rows (160 at half resolution) in bands of 32: the 64-row depth folds them.
+TEST_CASE("Native FP16 SPAN: the compact work area renders the bits of the full area",
+          "[cuda][span_native]") {
+  if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
+  constexpr int height = 320, width = kWidth;
+  constexpr std::size_t count = std::size_t{3} * height * width;
+  Random random;
+  span_fp8::Package package = random_package(random, 64, 8);
+  std::vector<__half> image(count);
+  for (__half& value : image) value = __float2half(random.next() + 0.5F);
+  DeviceBytes in(count * sizeof(__half));
+  REQUIRE(cudaMemcpy(in.data, image.data(), count * sizeof(__half), cudaMemcpyHostToDevice) == cudaSuccess);
+  const auto run = [&](bool compact, std::int64_t& bytes) {
+    SpanFp8Weights weights = span_fp8_view(package);
+    weights.sums = SpanNativeSums::F16;
+    weights.winograd = SpanWinograd::Off;
+    weights.shared_weights = SpanSharedWeights::Off;
+    weights.band = 32;
+    weights.compact_workspace = compact;
+    SpanFp8Status status = SpanFp8Status::Ok;
+    std::string error;
+    const std::unique_ptr<SpanFp8Net> net = SpanFp8Net::create(weights, height, width, status, error);
+    INFO(error);
+    REQUIRE(net != nullptr);
+    bytes = net->workspace_bytes();
+    DeviceBytes workspace(static_cast<std::size_t>(bytes));
+    REQUIRE(cudaMemset(workspace.data, 0x7d, static_cast<std::size_t>(bytes)) == cudaSuccess);
+    net->bind(workspace.data);
+    DeviceBytes out(count * 4 * sizeof(__half));
+    REQUIRE(net->launch(nullptr, in.data, out.data, error));
+    REQUIRE(cudaDeviceSynchronize() == cudaSuccess);
+    std::vector<std::uint16_t> bits(count * 4);
+    REQUIRE(cudaMemcpy(bits.data(), out.data, bits.size() * sizeof(std::uint16_t), cudaMemcpyDeviceToHost) ==
+            cudaSuccess);
+    return bits;
+  };
+  std::int64_t full_bytes = 0, compact_bytes = 0;
+  const std::vector<std::uint16_t> full = run(false, full_bytes);
+  const std::vector<std::uint16_t> compact = run(true, compact_bytes);
+  CHECK(compact_bytes < full_bytes);  // the rolling rows are in use
+  CHECK(compact == full);
 }
 
 }  // namespace kirari::gpu::cuda

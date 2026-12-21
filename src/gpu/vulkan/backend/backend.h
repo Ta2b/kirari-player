@@ -1,5 +1,5 @@
-// Vulkan backend (gpu/backend.h, ABI 3): the render device adopted as is (same VkDevice and VkImage as
-// libplacebo, no interop) or, without a given device, a created device (tools, bench, tests); the chain
+// Vulkan backend (gpu/backend.h, ABI kBackendAbi): the render device adopted as is (same VkDevice and VkImage
+// as libplacebo, no interop) or, without a given device, a created device (tools, bench, tests); the chain
 // kernels (io/kernel_ops.h); the lower networks built as artifacts in the cache folder, loaded, then replayed
 // on the backend's queue.
 //
@@ -58,6 +58,10 @@ struct BackendOptions {
   // (nets/drba/backend.cpp).
   bool drba_tail_strict = false;
 };
+
+// DistilDRBA's fused block 2 in float16 sums (nets/drba/backend.cpp): only on a card with matrices, and only
+// when "Speed over precision" is checked (not strict_precision); never under drba_tail_strict.
+bool drba_tail_float16(bool matrix_units, const BackendOptions& options);
 
 // A loaded network: its engine and the names of its inputs and outputs.
 class VulkanEngine final : public Engine {

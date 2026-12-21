@@ -1,3 +1,6 @@
+// The kernels of DistilDRBA v2 lite's last block on CUDA (tail.cu, DrbaTailNative in net.h): the transposed
+// projection, its Winograd form and the hot path fed by the X2 glue. Reference: the last block of the
+// DistilDRBA ONNX graph, checked against the Vulkan engine by tests/unit/backend_cuda/drba_fused_test.cpp.
 // Sections: Tail projection; Tail Winograd; Tail hot path.
 #pragma once
 
@@ -177,7 +180,9 @@ __device__ __forceinline__ void load(__half* s, cn::Params p, int x0, int y0, in
   __syncthreads();
 }
 
-template <int C, int W, int Slice>
+// Sums: kF16 (the default, "Speed over precision" checked) or kF32 (unchecked, gpu::kStrictPrecision). Both
+// keep the transformed weights (pack) and the input transform (transform) in f16.
+template <int C, int W, int Slice, cn::Acc Sums = cn::Acc::kF16>
 __global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(cn::Params p, const float* beta) {
   using T = Tile<C, W, Slice>;
   extern __shared__ __align__(16) unsigned char raw[];
@@ -189,7 +194,7 @@ __global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(cn::Par
   constexpr int kCols = W / 16, kInner = C / 16, kTiles = T::kGroup / 8;
   const int local_y = (warp / (Slice / T::kGroup)) * 2, local_c = (warp % (Slice / T::kGroup)) * T::kGroup;
   const int n = channel0 + local_c;
-  cn::Frag<cn::Acc::kF16> acc[kCols][4][kTiles];
+  cn::Frag<Sums> acc[kCols][4][kTiles];
 #pragma unroll
   for (int f = 0; f < kCols; ++f)
 #pragma unroll
@@ -273,9 +278,13 @@ __global__ void __launch_bounds__((Tile<C, W, Slice>::kThreads), 2) conv(cn::Par
 }
 
 template <int C, int W, int Slice>
-void launch(dim3 grid, int smem, cudaStream_t stream, const cn::Params& p, const float* beta) {
+void launch(dim3 grid, int smem, cudaStream_t stream, const cn::Params& p, const float* beta,
+            bool float_sums) {
   using T = Tile<C, W, Slice>;
-  conv<C, W, Slice><<<grid, T::kThreads, smem, stream>>>(p, beta);
+  if (float_sums)
+    conv<C, W, Slice, cn::Acc::kF32><<<grid, T::kThreads, smem, stream>>>(p, beta);
+  else
+    conv<C, W, Slice><<<grid, T::kThreads, smem, stream>>>(p, beta);
 }
 
 inline std::vector<std::uint32_t> pack(const cn::Dense& dense) {

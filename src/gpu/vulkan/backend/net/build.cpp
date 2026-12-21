@@ -1,3 +1,4 @@
+// Build and reload of the Vulkan engine's networks; the contract is in build.h.
 #include "gpu/vulkan/backend/net/build.h"
 
 #include <algorithm>
@@ -109,9 +110,10 @@ void restore_rife_interface(lower::Graph& graph) {
   }
 }
 
-// ArtCNN (tools/upscale/wrap_luma_rgb.py): FP16 interfaces, FP32 computation in the file (Artoriuz's network
+// ArtCNN (tools/upscale/wrap_luma_rgb.py): FP16 interfaces, FP32 computation in the file (the ArtCNN network
 // is FP32). The engine computes it in FP16: in FP32, neither float16 nor cooperative matrices, 18.8 ms per 3
-// × 3 at 1080p on an RTX 4070 Ti.
+// × 3 at 1080p on an RTX 4070 Ti. A precision loss for speed, neither measured against FP32 nor with its
+// gain: announced (ArtifactData::half_storage, PrecisionNotice::half_storage).
 bool artcnn_half(const lower::Graph& graph, const std::string& model_id, bool fp16) {
   const auto half = [&](lower::TensorId id) { return graph.tensors[id].type == lower::DataType::F16; };
   return fp16 && model_id.contains("ArtCNN") && !graph.inputs.empty() &&
@@ -169,8 +171,10 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
     demote_to_half(graph);
   }
   // The grid of the GridSamples in float (DistilDRBA of the first exports), before constant folding rounds
-  // its base through its Cast.
-  (void)lower::promote_grid_chains(graph);
+  // its base through its Cast. The types it changed are checked again here, before the Convs are lowered.
+  if (lower::promote_grid_chains(graph) > 0) {
+    if (auto ok = lower::infer_shapes(graph); !ok) return std::unexpected(ok.error());
+  }
   // The ConvTransposes become Convs (at most 16 tiles of 16 channels, net/lower_conv.cpp): one per phase when
   // it pays off, without matrices only on a large input (kPhasesMinPixelsWithoutMatrices); otherwise a single
   // 3 × 3, which Winograd takes. An input that only Convs read is copied into Nhwc16, the layout they require
@@ -190,7 +194,8 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
       // ms in wino_f16 on Nhwc16, RIFE block heads slower too); a wider one is written in Nhwc16 by the
       // caller instead of being copied.
       .input_nhwc_external = nhwc_input,
-      .output_nhwc_external = nhwc_output};
+      .output_nhwc_external = nhwc_output,
+      .float16 = fp16};
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
   const bool has_f16 = std::ranges::any_of(
       graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });
@@ -336,11 +341,15 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
   }
   auto program = lower(*graph, choices, profile.target);
   if (!program) return std::unexpected(program.error());
+  // The interfaces stay in float16 after demote_to_half: the same test says the graph was demoted.
+  const bool half_storage = artcnn_half(*graph, request.model_id, request.fp16);
   ArtifactData data{.lowering = kLoweringVersion,
                     .model_id = request.model_id,
                     .model_sha256 = request.model_sha256,
                     .device_key = profile.key,
                     .fp16 = request.fp16,
+                    .strict = request.strict,
+                    .half_storage = half_storage,
                     .graph = std::move(*graph),
                     .choices = std::move(choices),
                     .dispatches = std::move(program->dispatches),
@@ -403,11 +412,11 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
       request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "",
       request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "",
       request.head_channels > 0
-          ? std::format("|tete{}{}", request.head_channels, request.head_fixed ? "f" : "t")
+          ? std::format("|head{}{}", request.head_channels, request.head_fixed ? "f" : "t")
           : std::string(),
-      request.head_dropped ? "|sanstete" : "",
-      request.output_channels > 0 ? std::format("|sorties{}", request.output_channels) : std::string(),
-      request.tail_dropped ? "|sansqueue" : "",
+      request.head_dropped ? "|nohead" : "",
+      request.output_channels > 0 ? std::format("|outputs{}", request.output_channels) : std::string(),
+      request.tail_dropped ? "|notail" : "",
       request.output_phase_group > 0 ? std::format("|phases{}", request.output_phase_group) : std::string(),
       request.nhwc_output ? "|nhwc_out" : "");
   return fnv1a(std::as_bytes(std::span(text)));

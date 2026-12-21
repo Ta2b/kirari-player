@@ -88,7 +88,7 @@ PipeState drain(HANDLE pipe, LineSplitter& lines) {
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop) {
   if (spec.timeout <= milliseconds::zero()) {
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "builder timeout zero or negative"});
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "process timeout zero or negative"});
   }
   SECURITY_ATTRIBUTES inherit{
       .nLength = sizeof(SECURITY_ATTRIBUTES), .lpSecurityDescriptor = nullptr, .bInheritHandle = TRUE};

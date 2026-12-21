@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -251,6 +252,39 @@ TEST_CASE("Backend: the reduced precision notice follows the artifact up to the 
   const vk::net::ArtifactData back =
       require_value(vk::net::deserialize(require_value(vk::net::read_file(again.path))));
   CHECK(back.notice == data.notice);
+}
+
+// ArtCNN, float32 in its file, is computed in float16 (net/build.cpp, demote_to_half): the notice says so at
+// the build and at each launch from the cache, even without the gate.
+TEST_CASE("Backend: the float16 computation of the float32 ArtCNN is announced", "[vk_backend][backend]") {
+  TempDir dir("half-storage");
+  auto backend = make_backend(dir.path() / "cache", {.autotune = false});
+  if (!backend->capabilities().fp16) SKIP("device without float16");
+  const std::filesystem::path file =
+      std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F32_rgb_fp16.onnx";
+  std::ifstream in(file, std::ios::binary);
+  REQUIRE(in);
+  std::vector<char> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  const std::vector<std::byte> bytes(reinterpret_cast<const std::byte*>(raw.data()),
+                                     reinterpret_cast<const std::byte*>(raw.data()) + raw.size());
+  const ModelSpec model = write_model(dir.path(), "2x_ArtCNN_C4F32_rgb_fp16", bytes, TensorType::F16);
+  const Artifact first = build(*backend, model, shapes(12, 16));
+  CHECK(first.reduced.half_storage);
+  CHECK_FALSE(first.reused);
+  const Artifact again = build(*backend, model, shapes(12, 16));
+  CHECK(again.reused);
+  CHECK(again.reduced.half_storage);
+  // A float16 SPAN is computed as its file says: nothing to announce.
+  const ModelSpec span = write_model(dir.path(), "span_fp16", span_model(true), TensorType::F16);
+  CHECK_FALSE(build(*backend, span, shapes(12, 16)).reduced.half_storage);
+}
+
+// DistilDRBA's block 2 in float16 sums only when "Speed over precision" is checked, on a card with matrices.
+TEST_CASE("Backend: DistilDRBA's float16 tail follows the precision setting", "[vk_backend][backend]") {
+  CHECK(vk::drba_tail_float16(true, {}));
+  CHECK_FALSE(vk::drba_tail_float16(true, {.strict_precision = true}));
+  CHECK_FALSE(vk::drba_tail_float16(true, {.drba_tail_strict = true}));
+  CHECK_FALSE(vk::drba_tail_float16(false, {}));
 }
 
 // load() takes the artifact that build() has just read and checked at a warm launch, without reading it

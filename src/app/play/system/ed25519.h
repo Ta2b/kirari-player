@@ -1,4 +1,4 @@
-// Verification of an Ed25519 signature (RFC 8032), for the update manifest (docs/ARCHITECTURE.md). Only
+// Verification of an Ed25519 signature (RFC 8032), for the update manifest (docs/verifying-releases.md). Only
 // verification exists here: the private key never lives in the player. The arithmetic is TweetNaCl's (public
 // domain), rewritten; the curve's constants are recomputed at startup rather than copied, and SHA-512 comes
 // from libavutil.

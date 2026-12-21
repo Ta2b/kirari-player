@@ -14,6 +14,7 @@
 
 #include "kernels/ref/half.h"
 #include "lower/onnx_model.h"
+#include "onnx/conv_weights.h"
 #include "onnx/onnx_conv_node.h"
 
 namespace kirari::onnx {
@@ -40,17 +41,6 @@ const ir::Node* node_of(const Model& model, const std::string& name, std::string
   return found != model.nodes.end() && found->second->op_type == op ? found->second : nullptr;
 }
 
-// The ONNX weights [cout][cin][k][k] stored [cout][k²][cin].
-std::vector<float> reorder(const std::vector<float>& from, int cout, int cin, int kernel) {
-  const auto taps = static_cast<std::size_t>(kernel) * static_cast<std::size_t>(kernel);
-  const auto in = static_cast<std::size_t>(cin);
-  std::vector<float> out(from.size());
-  for (std::size_t o = 0; o < static_cast<std::size_t>(cout); ++o)
-    for (std::size_t c = 0; c < in; ++c)
-      for (std::size_t t = 0; t < taps; ++t) out[(o * taps + t) * in + c] = from[(o * in + c) * taps + t];
-  return out;
-}
-
 // Conv node, with weights "<prefix><module>.weight" (and .bias if bias), which reads input.
 std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_view node_name,
                                              std::string_view module, bool bias, int kernel, int stride,
@@ -74,7 +64,7 @@ std::expected<GmflowConv, Refusal> read_conv(const Model& model, std::string_vie
   GmflowConv conv{.kernel = kernel, .cin = static_cast<int>(d[1]), .cout = static_cast<int>(d[0])};
   const auto count = static_cast<std::size_t>(d[0] * d[1] * kernel * kernel);
   if (weight->second->floats.size() != count) return missing(weight_name + ": size");
-  conv.weights = reorder(weight->second->floats, conv.cout, conv.cin, kernel);
+  conv.weights = conv_weights_tap_major(weight->second->floats, conv.cout, conv.cin, kernel * kernel);
   conv.bias.assign(static_cast<std::size_t>(conv.cout), 0.0F);
   if (bias) {
     const auto b = model.constants.find(bias_name);

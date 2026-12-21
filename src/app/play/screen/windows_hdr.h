@@ -11,6 +11,7 @@
 #pragma once
 
 #include <condition_variable>
+#include <cstdint>
 #include <filesystem>
 #include <mutex>
 #include <optional>
@@ -39,6 +40,12 @@ enum class HdrMove : std::uint8_t {
 };
 HdrMove hdr_move(bool wanted, const std::optional<std::string>& switched,
                  const std::optional<HdrScreen>& here);
+
+// The API that switched the screen: 24H2's HDR state (SET_HDR_STATE), or the older advanced colour toggle.
+enum class HdrApi : std::uint8_t { HdrState, AdvancedColor };
+// SET_HDR_STATE's refusal means "this Windows does not know it" (ERROR_INVALID_PARAMETER,
+// ERROR_NOT_SUPPORTED): only then is the advanced colour toggle tried. Pure.
+bool hdr_state_unknown(long refused);
 
 // The file that keeps the turned-on screen as long as it is not restored.
 std::filesystem::path hdr_marker(const std::filesystem::path& settings_dir);
@@ -71,6 +78,7 @@ class WindowsHdr {
   std::condition_variable_any wake_;
   std::optional<Request> pending_;
   std::optional<std::string> switched_;  // of the thread
+  std::optional<HdrApi> switched_api_;   // of the thread: given back with the API that turned it on
   std::filesystem::path marker_;         // of the thread
   std::jthread thread_;                  // started at the first request
 };

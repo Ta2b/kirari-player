@@ -2,7 +2,8 @@
 """A hidden Catch2 test (tag "[.name]") only runs if someone asks for it by name.
 
 For each tests/unit/<module> folder, each hidden tag of its TEST_CASEs must be:
-- registered by its CMakeLists.txt (kirari_add_hardware_tests, or add_test with the "[name]" filter);
+- registered by its CMakeLists.txt (kirari_add_hardware_tests, add_test with the "[name]" filter, or
+  catch_discover_tests with TEST_SPEC "[name]");
 - or run by a workflow of .github/workflows on this folder's binary;
 - or named in MANUAL, with the reason why it stays manual.
 Conversely, a registered group without any TEST_CASE carrying it is refused: Catch2 then runs nothing and the test
@@ -40,6 +41,7 @@ CASE = re.compile(r"\b(?:TEST_CASE|TEST_CASE_METHOD|TEMPLATE_TEST_CASE|SCENARIO)
 TAG = re.compile(r"\[(\.?)([A-Za-z0-9_]+)\]")
 HARDWARE = re.compile(r"kirari_add_hardware_tests\s*\(([^)]*)\)", re.S)
 ADD_TEST = re.compile(r"add_test\s*\(.*?COMMAND\s+\S+\s+\"(\[[^\"]+\])\"", re.S)
+DISCOVER = re.compile(r"catch_discover_tests\s*\([^)]*?TEST_SPEC\s+\"(\[[^\"]+\])\"", re.S)
 WORKFLOW_RUN = re.compile(r"tests/unit/(\w+)/kirari_\w+(?:\.exe)?\"?\s+\"([^\"]+)\"")
 
 
@@ -69,7 +71,7 @@ def registered_in(cmake_path):
     names = set()
     for call in HARDWARE.finditer(text):
         names.update(call.group(1).split()[3:])  # target, label, timeout, then the groups
-    for spec in ADD_TEST.findall(text):
+    for spec in ADD_TEST.findall(text) + DISCOVER.findall(text):
         names.update(name for _, name in TAG.findall(spec))
     return names
 
