@@ -299,12 +299,9 @@ jobs:
         run: |
           apt-get update -qq && apt-get install -y -qq --no-install-recommends p7zip-full
           tools/release/fetch-models.sh "$HOME/kirari/models"
-          # Without a model, the tests would skip silently: their presence is checked here.
-          for model in rife/rife_v4.25.onnx rife/rife_v4.22_lite.onnx \
-            rife/distil_drba_v2_lite.onnx rife/distil_drba_v2_lite_s05.onnx rife/gmfss_fortuna_union_pair.onnx \
-            rife/gmfss_fortuna_union_fusion.onnx temporalfix/temporalfix_s2_v1_op18_fp16.onnx; do
-            test -f "$HOME/kirari/models/$model" || { echo "model missing: $model" >&2; exit 1; }
-          done
+          # Without a model, the tests would skip silently: their presence is checked here, against the
+          # package's own list.
+          tools/release/check-shipped-models.sh "$HOME/kirari/models" rife temporalfix
       - run: cmake --preset ${{ matrix.preset }}
       - if: ${{ !matrix.tidy }}
         run: cmake --build --preset ${{ matrix.preset }}

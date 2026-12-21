@@ -16,6 +16,9 @@ openssl genpkey -algorithm ed25519 -out "$work/active.pem" 2>/dev/null
 openssl genpkey -algorithm ed25519 -out "$work/backup.pem" 2>/dev/null
 active="$(pub_of "$work/active.pem")"
 backup="$(pub_of "$work/backup.pem")"
+# The versioned list of revoked keys, here a throwaway one that already lists the keys revoked below.
+export KIRARI_REVOKED_KEYS="$work/revoked-keys.txt"
+printf '# test list\n%s\n%s\n' "$active" "$(printf '1%.0s' {1..64})" > "$KIRARI_REVOKED_KEYS"
 
 # update-key.sh: the requested key passes, another does not.
 KIRARI_UPDATE_PUBKEY="$backup" UPDATE_KEY="$(cat "$work/backup.pem")" "$here/update-key.sh" "$work/key.pem" >/dev/null \
@@ -30,7 +33,7 @@ printf 'archive' > "$work/rel/kirari-linux-x64.tar.gz"
 AJP_UPDATE_KEY="$work/key.pem" "$here/sign-manifest.sh" --revoke "$(printf '%s' "$active" | tr 'a-f' 'A-F')" \
   9.9.9 stable "$work/rel" https://example.invalid/v9.9.9 >/dev/null
 manifest="$work/rel/manifest.toml"
-grep -qx "revoked_keys = \[\"$active\"\]" "$manifest" || fail "revoked_keys missing or malformed: $(cat "$manifest")"
+grep -qx "revoked_keys = \[\"$active\", \"$(printf '1%.0s' {1..64})\"\]" "$manifest" || fail "revoked_keys missing or malformed: $(cat "$manifest")"
 # Before the first section, otherwise the player would read it inside [linux-x64].
 [ "$(grep -n '^revoked_keys' "$manifest" | cut -d: -f1)" -lt "$(grep -n '^\[' "$manifest" | head -1 | cut -d: -f1)" ] \
   || fail "revoked_keys after a section"
@@ -72,9 +75,28 @@ grep -q "missing from the manifest" <<<"$out" || fail "no reason for an archive 
 if AJP_UPDATE_KEY="$work/key.pem" "$here/sign-manifest.sh" --revoke abc 9.9.9 stable "$work/rel" x >/dev/null 2>&1; then
   fail "--revoke accepts a malformed key"
 fi
+# A revocation outlives the manifest that made it: the next release, signed as release.yml does (no option),
+# still carries it.
+mkdir -p "$work/next"
+printf 'archive' > "$work/next/kirari-linux-x64.tar.gz"
+AJP_UPDATE_KEY="$work/key.pem" "$here/sign-manifest.sh" 9.9.10 stable "$work/next" https://example.invalid/v9.9.10 >/dev/null
+grep -q "^revoked_keys = \[.*\"$active\"" "$work/next/manifest.toml" ||
+  fail "a release after a revocation lost revoked_keys: $(cat "$work/next/manifest.toml")"
+# A --revoke key the versioned list does not hold would be lost by the next release: refused.
+if out=$(AJP_UPDATE_KEY="$work/key.pem" "$here/sign-manifest.sh" --revoke "$(printf '2%.0s' {1..64})" 9.9.9 stable \
+  "$work/next" x 2>&1); then
+  fail "--revoke accepts a key missing from revoked-keys.txt"
+fi
+grep -q "add it there first" <<<"$out" || fail "no reason for a key missing from revoked-keys.txt: $out"
+# The repository's own list is well formed: a release signs with it.
+KIRARI_REVOKED_KEYS="$here/revoked-keys.txt" AJP_UPDATE_KEY="$work/key.pem" "$here/sign-manifest.sh" 9.9.10 stable \
+  "$work/next" https://example.invalid/v9.9.10 >/dev/null || fail "tools/release/revoked-keys.txt is not readable"
 echo "test-signing: revocation by the backup key verified"
 
-# Re-signing only signs what the old manifest names, with the same bytes.
+# Re-signing only signs what the old manifest names, with the same bytes. The active key signs here: the list
+# only revokes another one.
+export KIRARI_REVOKED_KEYS="$work/revoked-other.txt"
+printf '%s\n' "$(printf '1%.0s' {1..64})" > "$KIRARI_REVOKED_KEYS"
 resign() {  # folder
   KIRARI_UPDATE_PUBKEYS="$active" AJP_UPDATE_KEY="$work/active.pem" "$here/resign-manifest.sh" 9.9.9 "$1" https://example.invalid/v9.9.9
 }
@@ -86,7 +108,7 @@ cp -r "$work/r1" "$work/r2" && cp -r "$work/r1" "$work/r3"
 printf 'macos' > "$work/r1/kirari-macos-arm64.zip"   # leftover of a trial, missing from the old manifest
 resign "$work/r1" >/dev/null || fail "re-signing conforming archives fails"
 grep -q 'macos' "$work/r1/manifest.toml" && fail "re-signing took in an archive the old manifest does not name"
-grep -q "revoked_keys = \[\"$(printf '1%.0s' {1..64})\"\]" "$work/r1/manifest.toml" || fail "revoked_keys lost when re-signing"
+grep -q "^revoked_keys = \[.*\"$(printf '1%.0s' {1..64})\"" "$work/r1/manifest.toml" || fail "revoked_keys lost when re-signing"
 KIRARI_UPDATE_PUBKEY="$active" "$here/verify-download.sh" "$work/r1/manifest.toml" "$work/r1/manifest.toml.sig" \
   "$work/r1/kirari-linux-x64.tar.gz" >/dev/null || fail "the re-signed manifest does not verify"
 printf 'replaced' > "$work/r2/kirari-linux-x64.tar.gz"   # archive changed since the signature
