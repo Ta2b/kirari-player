@@ -16,6 +16,7 @@
 #include "app/play/session/anilist.h"
 #include "app/play/session/animethemes.h"
 #include "app/play/session/aniskip.h"
+#include "app/play/session/episode_name.h"
 #include "app/play/system/json_scan.h"
 #include "app/play/system/updater.h"
 #include "core/update_manifest.h"
@@ -93,6 +94,24 @@ int kirari::fuzz::srt(const std::uint8_t* data, std::size_t size) {
   std::vector<std::string> skipped;
   if (const auto cues = kirari::subs::parse_srt(utf8, &skipped)) {
     for (const auto& cue : *cues) (void)kirari::subs::srt_text_to_ass(cue.text);
+  }
+  return 0;
+}
+
+int kirari::fuzz::episode_names(const std::uint8_t* data, std::size_t size) {
+  // A file name from a torrent, then after a line break the folder that holds it.
+  const std::string text = text_of(data, size);
+  const std::size_t cut = std::min(text.find('\n'), text.size());
+  const std::string_view stem = std::string_view(text).substr(0, cut);
+  const std::string_view folder =
+      cut < text.size() ? std::string_view(text).substr(cut + 1) : std::string_view{};
+  if (const auto name = kirari::app::play::episode_name(stem, folder)) {
+    kirari::fuzz::require(name->episode >= 0 && name->episode <= 9999, "an episode has at most four digits");
+    kirari::fuzz::require(name->season >= 0, "a season is never negative");
+    (void)kirari::app::play::series_search(*name);
+  }
+  if (const auto place = kirari::app::play::episode_place(stem, folder)) {
+    kirari::fuzz::require(place->part >= 0 && place->part < 1000, "a part is in thousandths");
   }
   return 0;
 }
