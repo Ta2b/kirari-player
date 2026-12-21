@@ -7,7 +7,6 @@
 #include <string_view>
 #include <utility>
 
-#include "core/engine_names.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -31,15 +30,6 @@ std::optional<core::EngineId> engine_of_library(const std::filesystem::path& lib
     if (file.contains(word)) return id;
   }
   return std::nullopt;
-}
-
-bool retired_library(const std::filesystem::path& library) {
-  const std::string file = core::to_utf8(library.filename());
-  // The retired engines of core/engine_names.h, and "tensorrt": the CUDA module's old name, read as CUDA in a
-  // file, but its library is the retired TensorRT backend.
-  const auto named = [&](std::string_view word) { return file.contains(word); };
-  return !engine_of_library(library) && file.contains("kirari_backend_") &&
-         (std::ranges::any_of(core::retired_engines(), named) || named("tensorrt"));
 }
 
 std::vector<core::EngineId> switchable_engines(std::span<const std::filesystem::path> candidates) {

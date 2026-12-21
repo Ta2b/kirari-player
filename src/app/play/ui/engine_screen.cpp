@@ -443,6 +443,11 @@ std::vector<core::EngineId> installed_switchable(const PlayerPaths& paths) {
   return switchable_engines(present);
 }
 
+void note_unopened_engines(const Refusal& refused) {
+  log_channel("app")->error("engines: none opens ({}): {}", name(refused.code), refused.detail);
+  note_engine_facts("none", std::format("{}: {}", name(refused.code), refused.detail));
+}
+
 std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const PlayerPaths& paths,
                                                                      const core::Settings& engines,
                                                                      const gpu::BackendInit& probe) {
@@ -454,6 +459,9 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const Playe
       "backend", [within = backends_within(candidates, engines), probe] {
         return BackendLibrary::choose(within, probe);
       });
+  // No engine opens (driver too old, module missing): the cause in the log and in the report, whose engine
+  // facts would otherwise stay empty.
+  if (!library && library.error().code != RefusalCode::Cancelled) note_unopened_engines(library.error());
   // A preferred engine that refuses the device gives up its place quietly: its reason goes to the log.
   if (library) note_engine_facts(core::to_utf8((*library)->path().filename()), (*library)->passed_over());
   if (library && !(*library)->passed_over().empty())

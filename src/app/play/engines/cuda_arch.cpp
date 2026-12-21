@@ -45,7 +45,7 @@ std::string cuda_arch_from_name(std::string_view gpu_name) {
   if (has("blackwell")) return "sm120";
   // The pro cards: "RTX 5000 Ada Generation" is an Ada, "Quadro RTX 4000" a Turing.
   if (has(" ada")) return "sm89";
-  if (has("quadro rtx")) return "sm75";
+  if (has("quadro rtx") || has("tesla t4")) return "sm75";
   if (series('5')) return "sm120";
   if (has("l40") || series('4')) return "sm89";
   if (series('3') || has("rtx a")) return "sm86";

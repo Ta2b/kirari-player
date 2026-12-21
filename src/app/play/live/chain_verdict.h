@@ -1,10 +1,10 @@
 // The verdict of the native CUDA kernels in the chain (engines/verdict_judge.h): every network loaded under
-// CUDA (SPAN, TemporalFix, RIFE and its half-size pass, DistilDRBA, GMFSS) runs the verdict's frames through
-// the calls of playback (engines/verdict_probes.h: SPAN's ring write and moving tiles included), and its
-// output is compared with the same model under Vulkan in reference mode, at the same size. A refusal moves
-// the whole chain to Vulkan, says so in the log, on screen and in the report, and is kept so as not to start
-// again at each opening; a refusal kept for SPAN is read as soon as SPAN is loaded, before the other
-// networks.
+// CUDA (SPAN, TemporalFix at half and full size, RIFE image and motion, DistilDRBA, GMFSS) runs the verdict's
+// frames through the calls of playback (engines/verdict_probes.h: SPAN's ring write and moving tiles
+// included), and its output is compared with the same model under Vulkan in reference mode, at the same size.
+// A refusal moves the whole chain to Vulkan, says so in the log, on screen and in the report, and is kept so
+// as not to start again at each opening; a refusal kept for SPAN is read as soon as SPAN is loaded, before
+// the other networks.
 //
 // A design choice, kept on measurement for SPAN: the verdict runs at opening, before playback, and not on a
 // separate thread once playback has started. SPAN alone, cold: 1.1 s in 1080p and 0.7 s in 720p on an RTX
@@ -15,6 +15,7 @@
 // network beside the CUDA chain.
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -64,6 +65,17 @@ std::string verdict_fact(const VerdictPlan& plan, const ChainJudgement& result);
 
 // The opening's answer to a judgement: true when the chain must move to Vulkan (move_chain_to_vulkan).
 bool moves_to_vulkan(const ChainJudgement& judged);
+// The stage a refused verdict takes away when Vulkan cannot take the chain over: SPAN, and TemporalFix alone
+// (StageFailure::temporal_fix), in the upscaling stage; RIFE, DistilDRBA and GMFSS in the interpolation.
+// Nothing for the ingestion or a kept crash, which no stage carries.
+std::optional<StageFailure> refused_stage(const VerdictPlan& plan, const ChainJudgement& judged);
+
+// What the opening does once the verdict has moved the chain to Vulkan. In playback with a preset, the chain
+// is derived again for Vulkan's tier (run_chain reopens it rederived): the CUDA tier is not prepared under
+// Vulkan first, only to be thrown away. Custom, the export and the benchmark keep the requested chain: the
+// same round again on Vulkan.
+enum class AfterVulkanMove : std::uint8_t { SameRound, Rederive };
+AfterVulkanMove after_vulkan_move(const PlaySettings& settings, bool playback);
 // The failure prepare_chain_once returns once the chain has moved (kVerdictMovedKey), and the test of
 // prepare_chain that starts the round again on Vulkan, without remembering any stage refusal.
 StageFailure moved_to_vulkan_failure();
@@ -76,10 +88,24 @@ bool restarts_on_vulkan(const StageFailure& failure);
 bool span_refusal_kept(Player& p, const gpu::BackendInit& init, const ChainEngines& c);
 
 // The verdict of every network of c (loaded), with the log, the report's "Kernel verdict" fact, and the
-// notice when no reference could be built; a crash kept for this chain (keep_cuda_loss) refuses it at once.
-// Skipped outside the CUDA backend.
-ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
-                                   const PlaySettings& settings);
+// notice when no reference could be built, the video memory was full or the check is off; a crash kept for
+// this chain (keep_cuda_loss) refuses it at once. Skipped outside the CUDA backend. The measures run off the
+// window's thread. stage: refused_stage, for an opening without Vulkan.
+struct ChainVerdict {
+  ChainJudgement judgement;
+  std::optional<StageFailure> stage;
+};
+ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
+                                 const PlaySettings& settings);
+
+// A loss of the device while the CUDA chain loads (a load-time check of the native kernels that faults): the
+// key is the card, driver and module, SPAN's model and the work size, the networks not being known yet.
+// preparation_crash_key needs c's backend. keep_preparation_loss classifies lost like a loss in playback and
+// keeps it; true, with lost's key set to kCudaCrashKey, when the relaunch must play under Vulkan.
+// preparation_crash_kept: a crash or a repeated loss kept under the key, read before loading anything.
+KernelVerdictKey preparation_crash_key(const Player& p, const ChainEngines& c);
+bool keep_preparation_loss(const Player& p, const KernelVerdictKey& key, Refusal& lost);
+bool preparation_crash_kept(const Player& p, const KernelVerdictKey& key);
 
 // A device lost in playback with a CUDA chain (engines/cuda_loss.h for the rules): kept under the chain's
 // crash key (card, driver, module, SPAN model, work size, the networks under CUDA) as our kernels' crash,

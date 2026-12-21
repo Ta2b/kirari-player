@@ -32,6 +32,10 @@ TEST_CASE("Native SPAN presumed only where the CUDA backend takes the card", "[a
   CHECK_FALSE(span_native_presumed("NVIDIA GeForce GTX 1660 SUPER"));
   CHECK_FALSE(span_native_presumed("NVIDIA GeForce GTX 1650"));
   CHECK_FALSE(span_native_presumed("AMD Radeon RX 7900"));
+  // The native SPAN's own list (SpanFp8Net::supported_fp16_device): not sm 8.0 nor sm 10.0, but the T4.
+  CHECK_FALSE(span_native_presumed("NVIDIA A100-SXM4-40GB"));
+  CHECK(kirari::app::play::cuda_arch_from_name("Tesla T4") == "sm75");
+  CHECK(span_native_presumed("Tesla T4"));
 }
 
 }  // namespace

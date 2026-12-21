@@ -50,24 +50,13 @@ std::vector<std::filesystem::path> gmfss_places(std::span<const std::filesystem:
   return places;
 }
 
-namespace {
-
-std::optional<GmfssModels> models_at(const std::filesystem::path& dir) {
+std::optional<GmfssModels> gmfss_models_at(const std::filesystem::path& dir) {
   std::error_code error;
   GmfssModels found{.pair = dir / kGmfssPairFile, .fusion = dir / kGmfssFusionFile};
   if (!std::filesystem::is_regular_file(found.fusion, error) ||
       !std::filesystem::is_regular_file(found.pair, error))
     return std::nullopt;
   return found;
-}
-
-}  // namespace
-
-std::optional<GmfssModels> find_gmfss(std::span<const std::filesystem::path> dirs) {
-  for (const std::filesystem::path& dir : gmfss_places(dirs)) {
-    if (auto found = models_at(dir)) return found;
-  }
-  return std::nullopt;
 }
 
 std::expected<void, Refusal> gmfss_pair_current(const std::filesystem::path& pair) {
@@ -91,7 +80,7 @@ std::expected<GmfssModels, Refusal> find_usable_gmfss(std::span<const std::files
   dropped.clear();
   std::optional<Refusal> first_bad;
   for (const auto& dir : gmfss_places(dirs)) {
-    const auto found = models_at(dir);
+    const auto found = gmfss_models_at(dir);
     if (!found) continue;
     if (auto current = gmfss_pair_current(found->pair); !current) {
       if (!first_bad) first_bad = std::move(current.error());

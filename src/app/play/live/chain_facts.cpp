@@ -43,6 +43,12 @@ void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source,
   for (const auto& [name, value] : playback_facts(facts)) note_report_fact(name, value);
 }
 
+void note_running_facts(const PlaySettings& running, const std::string& chain) {
+  note_preset_facts(running);
+  note_report_fact("Output", running.hdr_native ? "HDR10" : "SDR (graded picture)");
+  if (!chain.empty()) note_report_fact("Chain played", chain);
+}
+
 void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output, const std::string& chain) {
   log_channel("app")->info("{}: {}", core::to_utf8(p.options.file.filename()), chain);
   note_playback_facts(p.video, source, describe_hdr(p.screen.window()), hdr_output, chain, p.options.file);

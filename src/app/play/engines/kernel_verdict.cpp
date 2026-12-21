@@ -14,6 +14,7 @@
 #include <sstream>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "core/file_sync.h"
@@ -69,11 +70,14 @@ kernels::RgbImage verdict_image(int width, int height) {
   return image;
 }
 
-kernels::RgbImage verdict_scene_frame(int index, int width, int height) {
-  constexpr int kSlideX = 5;  // the background slides 5 pixels right and 2 down per frame
-  constexpr int kSlideY = 2;
-  const int margin = 8 * kSlideX;
-  const kernels::RgbImage back = verdict_image(width + margin, height + margin);
+namespace {
+
+constexpr int kSlideX = 5;  // the background slides 5 pixels right and 2 down per frame
+constexpr int kSlideY = 2;
+constexpr int kSceneMargin = 8 * kSlideX;
+
+// Frame index of the scene over its background (verdict_image of the size plus the margin).
+kernels::RgbImage scene_over(const kernels::RgbImage& back, int index, int width, int height) {
   kernels::RgbImage image(width, height);
   // The shape: a bright disc ringed with black, which crosses from right to left, 11 pixels per frame.
   const float radius = static_cast<float>(height) / 6.0F;
@@ -81,8 +85,8 @@ kernels::RgbImage verdict_scene_frame(int index, int width, int height) {
   const float cy = static_cast<float>(height) * 0.55F;
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
-      const int bx = std::clamp(x + margin / 2 - kSlideX * index, 0, width + margin - 1);
-      const int by = std::clamp(y + margin / 2 - kSlideY * index, 0, height + margin - 1);
+      const int bx = std::clamp(x + kSceneMargin / 2 - kSlideX * index, 0, width + kSceneMargin - 1);
+      const int by = std::clamp(y + kSceneMargin / 2 - kSlideY * index, 0, height + kSceneMargin - 1);
       const float d = std::hypot(static_cast<float>(x) - cx, static_cast<float>(y) - cy);
       for (std::size_t c = 0; c < 3; ++c) {
         float v = back.planes[c].at(bx, by);
@@ -97,6 +101,21 @@ kernels::RgbImage verdict_scene_frame(int index, int width, int height) {
     }
   }
   return image;
+}
+
+}  // namespace
+
+kernels::RgbImage verdict_scene_frame(int index, int width, int height) {
+  return scene_over(verdict_image(width + kSceneMargin, height + kSceneMargin), index, width, height);
+}
+
+std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int width, int height) {
+  std::vector<kernels::RgbImage> frames;
+  if (count <= 0) return frames;
+  const kernels::RgbImage back = verdict_image(width + kSceneMargin, height + kSceneMargin);
+  frames.reserve(static_cast<std::size_t>(count));
+  for (int i = first; i < first + count; ++i) frames.push_back(scene_over(back, i, width, height));
+  return frames;
 }
 
 // --- Measurement ---
@@ -135,6 +154,27 @@ double detail_energy(const kernels::PlaneF& plane) {
     }
   }
   return sum;
+}
+
+// The distinct 10-bit levels of each plane over the top third of the rows, summed over the planes; a
+// non-finite value counts for nothing.
+int top_levels(const kernels::RgbImage& image) {
+  constexpr int kLevels = 1024;
+  int total = 0;
+  const int rows = std::max(1, image.height() / 3);
+  for (const kernels::PlaneF& plane : image.planes) {
+    std::array<bool, kLevels> seen{};
+    for (int y = 0; y < rows && y < plane.height; ++y) {
+      for (int x = 0; x < plane.width; ++x) {
+        const float v = plane.at(x, y);
+        if (!std::isfinite(v)) continue;
+        const auto level = static_cast<std::size_t>(std::lround(std::clamp(v, 0.0F, 1.0F) * (kLevels - 1)));
+        seen[level] = true;
+      }
+    }
+    total += static_cast<int>(std::ranges::count(seen, true));
+  }
+  return total;
 }
 
 }  // namespace
@@ -232,6 +272,9 @@ VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels
   // A flat reference has no detail to lose: only a noisy output, which the PSNR already sees, raises it.
   m.detail =
       detail_ref > 0.0 ? detail_out / detail_ref : (detail_out > 0.0 ? kKernelVerdictMaxDetail * 2 : 1.0);
+  // Too few levels in the reference (a flat frame, a small crop) to tell banding: not judged.
+  if (const int want = top_levels(reference); want >= 3 * kKernelVerdictLevelsFrom)
+    m.levels = static_cast<double>(top_levels(output)) / static_cast<double>(want);
   return m;
 }
 
@@ -254,6 +297,9 @@ std::string verdict_failure(const VerdictMeasure& m) {
   if (!(m.detail <= kKernelVerdictMaxDetail))
     return std::format("detail {:.3f} of the reference, over {:.2f} (noise)", m.detail,
                        kKernelVerdictMaxDetail);
+  if (!(m.levels >= kKernelVerdictMinLevels))
+    return std::format("levels {:.3f} of the reference, under {:.2f} (banding)", m.levels,
+                       kKernelVerdictMinLevels);
   return {};
 }
 
@@ -265,9 +311,9 @@ double verdict_score_db(const VerdictMeasure& m) {
 std::string verdict_measure_text(const VerdictMeasure& m) {
   // Equal outputs give an infinite PSNR: written as a large number.
   const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
-  return std::format("{:.1f} dB, tile {:.1f}, line {:.1f}, bias {:.4f}/{:.4f}, detail {:.3f}",
+  return std::format("{:.1f} dB, tile {:.1f}, line {:.1f}, bias {:.4f}/{:.4f}, detail {:.3f}, levels {:.3f}",
                      shown(m.psnr_db), shown(m.tile_db), shown(m.line_db), m.plane_bias, m.tile_bias,
-                     m.detail);
+                     m.detail, m.levels);
 }
 
 // --- Tensor bytes ---
@@ -328,15 +374,24 @@ std::string clean(std::string text) {
 constexpr std::size_t kKeptVerdicts = 64;
 constexpr std::uintmax_t kLargestFile = std::uintmax_t{1} << 20U;
 
-std::vector<std::string> lines_of(const std::filesystem::path& file) {
+// The file's lines; none for a missing file or one too large to be ours. Refusal: the file is there but does
+// not open (held without sharing by an antivirus or a backup under Windows), which a rewrite would empty.
+std::expected<std::vector<std::string>, Refusal> read_lines(const std::filesystem::path& file) {
   std::vector<std::string> lines;
   std::error_code error;
+  if (!std::filesystem::exists(file, error) && !error) return lines;
   const std::uintmax_t size = std::filesystem::file_size(file, error);
-  if (error || size > kLargestFile) return lines;
+  if (!error && size > kLargestFile) return lines;
   std::ifstream in(file, std::ios::binary);
+  if (error || !in)
+    return refuse(RefusalCode::IoFailed, std::format("{}: unreadable", core::to_utf8(file.filename())));
   for (std::string line; std::getline(in, line);)
     if (!line.empty()) lines.push_back(std::move(line));
   return lines;
+}
+
+std::vector<std::string> lines_of(const std::filesystem::path& file) {
+  return read_lines(file).value_or(std::vector<std::string>{});
 }
 
 // The bits that only the Vulkan backend reads: switching a Vulkan tool does not replay a CUDA verdict.
@@ -361,12 +416,15 @@ std::uint32_t network_trials(std::string_view network) {
   return kNetworkTrials;
 }
 
-// The revision of the network's verdict pass (verdict_probes.h): a verdict kept by an earlier pass did not
-// judge what the pass judges now. 2: RIFE and DistilDRBA take playback's warps (global motion, law from the
-// middle, poses, frames at twice the size, ring), DistilDRBA its call that only changes the instant, GMFSS
-// the next pair.
+// The revision of the network's verdict pass (verdict_probes.h) and of its thresholds (kernel_verdict.h): a
+// verdict kept by an earlier pass or under looser thresholds did not judge what the verdict judges now. 2
+// for RIFE, DistilDRBA and GMFSS: playback's warps (global motion, law from the middle, poses, frames at
+// twice the size, ring), DistilDRBA's call that only changes the instant, GMFSS's next pair. One more for
+// every network: the 40 dB floor and the banding criterion.
 int pass_revision(std::string_view network) {
-  return network.starts_with("rife") || network.starts_with("drba") || network.starts_with("gmfss") ? 2 : 1;
+  const int passes =
+      network.starts_with("rife") || network.starts_with("drba") || network.starts_with("gmfss") ? 2 : 1;
+  return passes + 1;
 }
 
 std::uint32_t judged_trials(const KernelVerdictKey& key) {
@@ -415,6 +473,14 @@ std::optional<VerdictState> state_of(std::string_view text) {
   return std::nullopt;
 }
 
+// The state field of a file line ("ok", "refus"…); empty for a damaged line.
+std::string_view state_field(std::string_view line) {
+  const std::size_t tab = line.find('\t');
+  if (tab == std::string_view::npos) return {};
+  const std::size_t next = line.find('\t', tab + 1);
+  return line.substr(tab + 1, next == std::string_view::npos ? std::string_view::npos : next - tab - 1);
+}
+
 // Under the lock shared with the other processes (player and export): the lines read, changed by edit, then
 // written atomically.
 template <class Edit>
@@ -425,7 +491,15 @@ std::expected<void, Refusal> edit_verdicts(const std::filesystem::path& file, co
   lock_file += ".lock";
   auto lock = onnx::KeyLock::acquire(lock_file, {}, onnx::LockWait::Block, std::chrono::seconds(5));
   if (!lock) return std::unexpected(std::move(lock.error()));
-  std::vector<std::string> lines = lines_of(file);
+  // A file held for a moment by another program is read again a few times before giving up the write.
+  constexpr int kReads = 5;
+  auto read = read_lines(file);
+  for (int attempt = 1; !read && attempt < kReads; ++attempt) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    read = read_lines(file);
+  }
+  if (!read) return std::unexpected(std::move(read.error()));
+  std::vector<std::string> lines = std::move(*read);
   edit(lines);
   std::ostringstream out;
   for (const std::string& line : lines) out << line << '\n';
@@ -522,7 +596,15 @@ std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, con
       return mine && other && other->card == mine->card &&
              (other->driver != mine->driver || other->module != mine->module);
     });
-    if (lines.size() >= kKeptVerdicts) lines.erase(lines.begin(), lines.end() - (kKeptVerdicts - 1));
+    // Full: the passed verdicts and missing references go first, the oldest first; a refusal or a crash only
+    // goes when nothing else is left, since losing it replays a chain known to fail.
+    while (lines.size() >= kKeptVerdicts) {
+      const auto cheap = std::ranges::find_if(lines, [](const std::string& line) {
+        const std::string_view state = state_field(line);
+        return state == state_text(VerdictState::Passed) || state == state_text(VerdictState::NoReference);
+      });
+      lines.erase(cheap != lines.end() ? cheap : lines.begin());
+    }
     // An infinite PSNR (equal outputs) is written as a large number, read back without an error.
     const double db = std::isfinite(record.psnr_db) ? record.psnr_db : 999.0;
     const std::time_t kept = record.kept != 0 ? record.kept : std::time(nullptr);
@@ -535,12 +617,8 @@ std::expected<void, Refusal> forget_refusals(const std::filesystem::path& file) 
   std::error_code error;
   if (!std::filesystem::exists(file, error)) return {};
   return edit_verdicts(file, [](std::vector<std::string>& lines) {
-    std::erase_if(lines, [](const std::string& line) {
-      const std::size_t tab = line.find('\t');
-      const std::size_t next = tab == std::string::npos ? tab : line.find('\t', tab + 1);
-      return tab == std::string::npos ||
-             std::string_view(line).substr(tab + 1, next - tab - 1) != state_text(VerdictState::Passed);
-    });
+    std::erase_if(
+        lines, [](const std::string& line) { return state_field(line) != state_text(VerdictState::Passed); });
   });
 }
 

@@ -263,7 +263,6 @@ std::expected<VerdictShots, Refusal> span_reference_pass(gpu::Backend& backend, 
   return shots;
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 namespace {
 
 // The tensors and the slot of the SPAN playback pass.
@@ -387,13 +386,15 @@ std::expected<VerdictShots, Refusal> span_playback_pass(gpu::Backend& backend, g
 
 namespace {
 
+// Scene frames first to first + count - 1, as tensors; the background drawn once for all of them.
 std::expected<std::vector<Buffer>, Refusal> scene_tensors(gpu::Backend& backend, int count, int width,
-                                                          int height) {
+                                                          int height, int first = 0) {
+  const std::vector<kernels::RgbImage> images = verdict_scene_frames(first, count, width, height);
   std::vector<Buffer> frames;
-  for (int i = 0; i < count; ++i) {
+  for (const kernels::RgbImage& image : images) {
     auto made = verdict_tensor(backend, 3, width, height);
     if (!made) return std::unexpected(std::move(made.error()));
-    if (auto put = put_verdict_image(backend, (*made)->tensor(), verdict_scene_frame(i, width, height)); !put)
+    if (auto put = put_verdict_image(backend, (*made)->tensor(), image); !put)
       return std::unexpected(std::move(put.error()));
     frames.push_back(std::move(*made));
   }
@@ -622,10 +623,11 @@ std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gp
     }
   }
   if (probe.motion) {
-    auto doubled = scene_tensors(backend, 3, 2 * probe.width, 2 * probe.height);
+    // Only frames 1 and 2 at twice the size are read: a 4K frame is not drawn for nothing.
+    auto doubled = scene_tensors(backend, 2, 2 * probe.width, 2 * probe.height, 1);
     if (!doubled) return std::unexpected(std::move(doubled.error()));
     if (auto ok = rife_played_warps(backend, probe, middles[1], middles[0], (*frames)[1]->tensor(),
-                                    (*frames)[2]->tensor(), (*doubled)[1]->tensor(), (*doubled)[2]->tensor(),
+                                    (*frames)[2]->tensor(), (*doubled)[0]->tensor(), (*doubled)[1]->tensor(),
                                     shots);
         !ok)
       return std::unexpected(std::move(ok.error()));
@@ -665,9 +667,9 @@ std::expected<void, Refusal> drba_played_warps(gpu::Backend& backend, const Drba
                                                const gpu::Tensor& b, VerdictShots& shots) {
   const float t = kInstants[1];
   const gpu::Motion motion = played_motion(out, probe.geometry, probe.width, probe.height, probe.play, true);
-  auto doubled = scene_tensors(backend, 3, 2 * probe.width, 2 * probe.height);
+  auto doubled = scene_tensors(backend, 2, 2 * probe.width, 2 * probe.height, 1);  // frames 1 and 2
   if (!doubled) return std::unexpected(std::move(doubled.error()));
-  auto image = warp_shot(backend, motion, (*doubled)[2]->tensor(), (*doubled)[1]->tensor(), 1.0F - t);
+  auto image = warp_shot(backend, motion, (*doubled)[1]->tensor(), (*doubled)[0]->tensor(), 1.0F - t);
   if (!image) return std::unexpected(std::move(image.error()));
   shots.push_back(
       {.what = std::format("frames x2 t {:.2f}", t), .reference = shots.size(), .image = std::move(*image)});

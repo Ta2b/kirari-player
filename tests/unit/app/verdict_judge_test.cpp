@@ -10,6 +10,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -95,12 +96,14 @@ TEST_CASE("Chain verdict: a wrong network refuses the chain, and the refusal is 
   CHECK(first.networks[0].outcome == NetworkOutcome::Passed);
   CHECK(first.networks[1].outcome == NetworkOutcome::Refused);
   CHECK(first.refused == "RIFE motion");
+  CHECK(first.refused_index == 1U);
   CHECK(bench.reference_calls == 1);  // one reference instance for both networks
   CHECK(bench.native_calls == 2);
   // Kept: the next opening runs nothing, even with the check turned off.
   const ChainJudgement again = judge_networks(bench.file, bench.networks, false, runs);
   CHECK(again.check == KernelCheck::Refused);
   CHECK(again.networks[1].cached);
+  CHECK(again.refused_index == 1U);
   CHECK(bench.reference_calls == 1);
   CHECK(bench.native_calls == 2);
 }
@@ -194,9 +197,11 @@ TEST_CASE("Chain verdict: a full memory keeps CUDA unjudged, a CUDA pass that fa
   CHECK(taken.networks[0].outcome == NetworkOutcome::MemoryFull);
   static_cast<void>(judge_networks(memory.file, memory.networks, true, full));
   CHECK(memory.native_calls == 2);  // nothing kept: judged again at the next opening
+  // A context lost on an error of the environment (a TDR): refused for this opening, not kept.
   Bench crash("crash", 1);
   auto failed = crash.runs(image, [](std::size_t) -> std::expected<VerdictShots, Refusal> {
-    return std::unexpected(Refusal{RefusalCode::DeviceLost, "cudaErrorIllegalAddress"});
+    return std::unexpected(Refusal{RefusalCode::DeviceLost,
+                                   "CUDA context lost: restart the player (x: cudaErrorLaunchTimeout)"});
   });
   const ChainJudgement crashed = judge_networks(crash.file, crash.networks, true, failed);
   CHECK(crashed.check == KernelCheck::Refused);
@@ -207,6 +212,56 @@ TEST_CASE("Chain verdict: a full memory keeps CUDA unjudged, a CUDA pass that fa
     return std::unexpected(Refusal{RefusalCode::Cancelled, "window closed"});
   });
   CHECK(judge_networks(closed.file, closed.networks, true, cancelled).check == KernelCheck::Skipped);
+  CHECK_FALSE(cached_verdict(closed.file, closed.networks[0].key));
+}
+
+// F52-06: a CUDA pass that loses the context on an error of our kernels is kept as a crash, so that the next
+// launches do not load CUDA, lose the context again and only then move to Vulkan.
+TEST_CASE("Chain verdict: a CUDA pass lost on a kernel fault is kept as a crash", "[app][kernel_verdict]") {
+  const kernels::RgbImage image = verdict_image(64, 48);
+  Bench bench("kernel-fault", 1);
+  auto faulted = bench.runs(image, [](std::size_t) -> std::expected<VerdictShots, Refusal> {
+    return std::unexpected(Refusal{RefusalCode::DeviceLost,
+                                   "CUDA context lost: restart the player (cudaStreamSynchronize: "
+                                   "cudaErrorIllegalAddress)"});
+  });
+  const ChainJudgement first = judge_networks(bench.file, bench.networks, true, faulted);
+  CHECK(first.check == KernelCheck::Refused);
+  CHECK(first.networks[0].outcome == NetworkOutcome::DidNotRun);
+  const auto kept = cached_verdict(bench.file, bench.networks[0].key);
+  REQUIRE(kept);
+  CHECK(kept->state == VerdictState::Crashed);
+  // The next opening reads it without running anything.
+  const ChainJudgement again = judge_networks(bench.file, bench.networks, true, faulted);
+  CHECK(again.check == KernelCheck::Refused);
+  CHECK(bench.native_calls == 1);
+}
+
+// F08-03: the measures go where the caller puts them (the player: off the window's thread); a refusal there
+// (the window closed) judges and keeps nothing.
+TEST_CASE("Chain verdict: the shots are measured through the caller's measure", "[app][kernel_verdict]") {
+  const kernels::RgbImage image = verdict_image(64, 48);
+  Bench bench("measure", 2);
+  auto runs = bench.runs(
+      image, [&](std::size_t) -> std::expected<VerdictShots, Refusal> { return Bench::shots(image); });
+  int measured = 0;
+  runs.measure = [&](const VerdictShots& reference,
+                     const VerdictShots& shots) -> std::expected<std::optional<ShotsMeasure>, Refusal> {
+    ++measured;
+    return measure_shots(reference, shots);
+  };
+  CHECK(judge_networks(bench.file, bench.networks, true, runs).check == KernelCheck::Passed);
+  CHECK(measured == 2);
+  Bench closed("measure-closed", 1);
+  auto closing = closed.runs(
+      image, [&](std::size_t) -> std::expected<VerdictShots, Refusal> { return Bench::shots(image); });
+  closing.measure = [](const VerdictShots&,
+                       const VerdictShots&) -> std::expected<std::optional<ShotsMeasure>, Refusal> {
+    return std::unexpected(Refusal{RefusalCode::Cancelled, "window closed"});
+  };
+  const ChainJudgement judged = judge_networks(closed.file, closed.networks, true, closing);
+  CHECK(judged.check == KernelCheck::Skipped);
+  CHECK(judged.networks[0].outcome == NetworkOutcome::NotJudged);
   CHECK_FALSE(cached_verdict(closed.file, closed.networks[0].key));
 }
 

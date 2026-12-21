@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "app/play/engines/cuda_loss.h"
+
 namespace kirari::app::play {
 
 namespace {
@@ -52,22 +54,19 @@ std::vector<std::size_t> read_kept(const std::filesystem::path& file,
     NetworkJudgement& judged = result.networks[i];
     judged.cached = true;
     judged.score_db = kept->psnr_db;
-    switch (kept->state) {
-      case VerdictState::Passed:
-        judged.outcome = NetworkOutcome::Passed;
-        break;
-      case VerdictState::Refused:
-      case VerdictState::Crashed:
-      case VerdictState::LostTwice:
-      case VerdictState::LossSeen:
-        judged.outcome = NetworkOutcome::Refused;
-        judged.reason = "refused earlier on this card (verdict kept)";
-        if (result.refused.empty()) result.refused = networks[i].label;
-        break;
-      case VerdictState::NoReference:
-        judged.outcome = NetworkOutcome::NoReference;
-        judged.reason = "no Vulkan reference (kept)";
-        break;
+    if (kept->state == VerdictState::Passed) {
+      judged.outcome = NetworkOutcome::Passed;
+    } else if (kept->state == VerdictState::NoReference) {
+      judged.outcome = NetworkOutcome::NoReference;
+      judged.reason = "no Vulkan reference (kept)";
+    } else {  // Refused, or a crash of the pass kept (LossSeen went to pending above)
+      judged.outcome = NetworkOutcome::Refused;
+      judged.reason = kept->state == VerdictState::Crashed ? "crashed earlier on this card (verdict kept)"
+                                                           : "refused earlier on this card (verdict kept)";
+      if (result.refused.empty()) {
+        result.refused = networks[i].label;
+        result.refused_index = i;
+      }
     }
   }
   return pending;
@@ -90,7 +89,8 @@ ChainJudgement concluded(ChainJudgement result) {
 // One network from its two passes: the record to keep, if any. A closed window keeps nothing (NotJudged).
 std::optional<KernelVerdictRecord> judge_one(
     NetworkJudgement& judged, const std::expected<VerdictShots, Refusal>& reference,
-    const std::function<std::expected<VerdictShots, Refusal>()>& native, std::time_t now) {
+    const std::function<std::expected<VerdictShots, Refusal>()>& native, const VerdictRuns& runs,
+    std::time_t now) {
   if (!reference) {
     judged.reason = reference.error().detail;
     if (reference.error().code == RefusalCode::Cancelled) return std::nullopt;
@@ -107,13 +107,28 @@ std::optional<KernelVerdictRecord> judge_one(
   if (!shots) {
     judged.reason = shots.error().detail;
     if (shots.error().code == RefusalCode::Cancelled) return std::nullopt;
-    // Memory taken by another program (a game) is not a defect of our kernels: CUDA stays, unjudged. Any
-    // other failure refuses without being kept: the next opening tries again.
+    // Memory taken by another program (a game) is not a defect of our kernels: CUDA stays, unjudged. A
+    // context lost on an error of our kernels is kept as a crash: otherwise each launch would load CUDA,
+    // lose the context again and only then move to Vulkan. Any other failure refuses without being kept:
+    // the next opening tries again.
     judged.outcome = shots.error().code == RefusalCode::GpuMemoryExhausted ? NetworkOutcome::MemoryFull
                                                                            : NetworkOutcome::DidNotRun;
+    if (shots.error().code == RefusalCode::DeviceLost &&
+        cuda_fault(shots.error().detail) == CudaFault::Kernel)
+      return KernelVerdictRecord{.state = VerdictState::Crashed, .kept = now};
     return std::nullopt;
   }
-  const std::optional<ShotsMeasure> measured = measure_shots(*reference, *shots);
+  std::optional<ShotsMeasure> measured;
+  if (runs.measure) {
+    auto done = runs.measure(*reference, *shots);
+    if (!done) {
+      judged.reason = done.error().detail;
+      return std::nullopt;  // the window closed during the measure: nothing judged
+    }
+    measured = std::move(*done);
+  } else {
+    measured = measure_shots(*reference, *shots);
+  }
   if (!measured) {
     judged.outcome = NetworkOutcome::DidNotRun;
     judged.reason = "no image to compare";
@@ -168,11 +183,14 @@ ChainJudgement judge_networks(const std::filesystem::path& file, std::span<const
   for (std::size_t n = 0; n < pending.size(); ++n) {
     const std::size_t i = pending[n];
     NetworkJudgement& judged = result.networks[i];
-    if (const auto record = judge_one(judged, (*references)[n], [&] { return runs.native(i); }, now))
+    if (const auto record = judge_one(judged, (*references)[n], [&] { return runs.native(i); }, runs, now))
       keep(i, *record);
     const bool refuses =
         judged.outcome == NetworkOutcome::Refused || judged.outcome == NetworkOutcome::DidNotRun;
-    if (refuses && result.refused.empty()) result.refused = networks[i].label;
+    if (refuses && result.refused.empty()) {
+      result.refused = networks[i].label;
+      result.refused_index = i;
+    }
   }
   return concluded(std::move(result));
 }

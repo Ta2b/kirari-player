@@ -5,6 +5,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -76,13 +77,12 @@ TEST_CASE("GMFSS: the pair and the fusion found together", "[app][gmfss]") {
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
   const auto touch = [&](std::string_view name) { std::ofstream(dir / name) << "onnx"; };
-  const std::vector<std::filesystem::path> dirs{dir};
   touch(kGmfssFusionFile);
-  CHECK_FALSE(find_gmfss(dirs));  // the fusion alone
+  CHECK_FALSE(gmfss_models_at(dir));  // the fusion alone
   touch("gmfss_fortuna_union_s05_pair.onnx");
-  CHECK_FALSE(find_gmfss(dirs));  // the old half-flow pair is no longer read
+  CHECK_FALSE(gmfss_models_at(dir));  // the old half-flow pair is no longer read
   touch(kGmfssPairFile);
-  const auto found = find_gmfss(dirs);
+  const auto found = gmfss_models_at(dir);
   REQUIRE(found);
   CHECK(found->pair == dir / kGmfssPairFile);
   CHECK(found->fusion == dir / kGmfssFusionFile);
@@ -91,6 +91,17 @@ TEST_CASE("GMFSS: the pair and the fusion found together", "[app][gmfss]") {
 
 // PC trial: the two graphs were only found once linked into RIFE's folder and RIFE named by --rife-model.
 // They are also looked for in --gmfss-dir and in the "gmfss" neighbour of each RIFE folder.
+namespace {
+
+// The first folder of the search order with both graphs, as find_usable_gmfss walks it.
+std::optional<GmfssModels> first_gmfss(std::span<const std::filesystem::path> dirs) {
+  for (const std::filesystem::path& place : gmfss_places(dirs))
+    if (auto found = gmfss_models_at(place)) return found;
+  return std::nullopt;
+}
+
+}  // namespace
+
 TEST_CASE("GMFSS: searched in --gmfss-dir, then next to RIFE and in the neighbouring gmfss folder",
           "[app][gmfss]") {
   const auto home = kirari::test::scratch_root() / "kirari-gmfss-places";
@@ -107,19 +118,19 @@ TEST_CASE("GMFSS: searched in --gmfss-dir, then next to RIFE and in the neighbou
   CHECK(gmfss_places(trailing) == std::vector<std::filesystem::path>{home / "data/models/rife/",
                                                                      home / "data/models/gmfss",
                                                                      home / "data/models/rife"});
-  CHECK_FALSE(find_gmfss(dirs));
+  CHECK_FALSE(first_gmfss(dirs));
   touch_both(home / "kirari/models/gmfss");  // export_gmfss.py --out ~/kirari/models/gmfss
-  auto found = find_gmfss(dirs);
+  auto found = first_gmfss(dirs);
   REQUIRE(found);
   CHECK(found->pair == home / "kirari/models/gmfss" / kGmfssPairFile);
   touch_both(home / "data/models/gmfss");  // the data folder goes before ~/kirari
-  found = find_gmfss(dirs);
+  found = first_gmfss(dirs);
   REQUIRE(found);
   CHECK(found->fusion == home / "data/models/gmfss" / kGmfssFusionFile);
   // --gmfss-dir goes before everything, even an arbitrary folder (~/ajp-work/gmfss-out).
   touch_both(home / "ajp-work/gmfss-out");
   const std::optional<std::filesystem::path> given = home / "ajp-work/gmfss-out";
-  found = find_gmfss(motion_model_dirs(paths, std::nullopt, given));
+  found = first_gmfss(motion_model_dirs(paths, std::nullopt, given));
   REQUIRE(found);
   CHECK(found->pair == home / "ajp-work/gmfss-out" / kGmfssPairFile);
   std::filesystem::remove_all(home);

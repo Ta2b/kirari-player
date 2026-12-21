@@ -217,5 +217,47 @@ TEST_CASE("Chain verdict: the ingestion is judged under the key of its settings"
   CHECK(std::ranges::none_of(larger.networks, [](const JudgedNetwork& j) { return j.ingest.has_value(); }));
 }
 
+// F52-03: without Vulkan to take over, the refused network's stage goes, not the whole chain served wrong.
+TEST_CASE("Chain verdict: without Vulkan, a refusal takes away its own stage", "[app][kernel_verdict]") {
+  const Folder folder("refused-stage");
+  ChainEngines c;
+  add_networks(c, folder);
+  c.native_networks.insert(
+      c.native_networks.begin(),
+      {.role = NativeRole::TemporalFix, .model = folder.model("tfix.onnx"), .size = c.work});
+  const VerdictPlan plan = plan_verdict(base_key(), c);
+  REQUIRE(plan.networks.size() == 2);  // TemporalFix, RIFE motion (GMFSS at 720p is not judged)
+  const auto refused_at = [](std::size_t i) {
+    return ChainJudgement{.check = KernelCheck::Refused, .refused = "x", .refused_index = i};
+  };
+  const auto temporal = refused_stage(plan, refused_at(0));
+  REQUIRE(temporal);
+  CHECK(temporal->stage == ChainStage::Upscale);
+  CHECK(temporal->temporal_fix);
+  CHECK_FALSE(restarts_on_vulkan(*temporal));
+  const auto motion = refused_stage(plan, refused_at(1));
+  REQUIRE(motion);
+  CHECK(motion->stage == ChainStage::Motion);
+  CHECK_FALSE(motion->temporal_fix);
+  CHECK(motion->refusal.detail.find("RIFE motion") != std::string::npos);
+  // A kept crash names no stage, nor does a judgement without an index.
+  ChainJudgement crashed = refused_at(1);
+  crashed.crashed = true;
+  CHECK_FALSE(refused_stage(plan, crashed));
+  CHECK_FALSE(refused_stage(plan, ChainJudgement{.check = KernelCheck::Refused}));
+}
+
+// F11-01: a preset in playback is derived again for Vulkan before anything loads there; the export, the
+// benchmark and Custom replay the requested chain on Vulkan.
+TEST_CASE("Chain verdict: after a move to Vulkan, a preset is derived again before loading",
+          "[app][kernel_verdict]") {
+  PlaySettings settings;
+  settings.preset = Preset::Auto;
+  CHECK(after_vulkan_move(settings, true) == AfterVulkanMove::Rederive);
+  CHECK(after_vulkan_move(settings, false) == AfterVulkanMove::SameRound);
+  settings.preset = Preset::Custom;
+  CHECK(after_vulkan_move(settings, true) == AfterVulkanMove::SameRound);
+}
+
 }  // namespace
 }  // namespace kirari::app::play

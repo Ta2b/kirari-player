@@ -2,11 +2,14 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/live/chain.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/ui/chain_notices.h"
+#include "app/play/ui/engine_screen.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/source_fit.h"
 #include "doubles.h"
@@ -336,6 +339,43 @@ TEST_CASE("B39-02: the playback facts go at the top of the report, video, displa
   CHECK(facts[3].second == "SPAN ×2 · RIFE ×2");
   // Unknown frame rate: stated, not "0 fps".
   CHECK(playback_facts({.file = "a.mkv"})[0].second.contains("unknown cadence"));
+}
+
+// F60-04: a setting applied live is in the report sent after it, not the opening's value.
+TEST_CASE("The report follows a setting applied live", "[app][chain]") {
+  clear_report_facts();
+  const auto fact = [](std::string_view name) {
+    for (const auto& [key, value] : report_facts())
+      if (key == name) return value;
+    return std::string();
+  };
+  PlaySettings opened;
+  note_running_facts(opened, "SPAN ×2 · RIFE ×2");
+  CHECK_FALSE(fact("Changed settings").contains("500"));
+  PlaySettings live = opened;
+  live.subtitle_delay_ms = 500;
+  live.hdr_native = true;
+  note_running_facts(live, "SPAN ×2 · RIFE ×3");
+  CHECK(fact("Changed settings").contains("500"));
+  CHECK(fact("Output") == "HDR10");
+  CHECK(fact("Chain played") == "SPAN ×2 · RIFE ×3");
+  clear_report_facts();
+}
+
+// F60-02: no engine opens: the cause is in the report, not only on the screen.
+TEST_CASE("An engine that does not open leaves its cause in the report", "[app][chain]") {
+  clear_report_facts();
+  note_unopened_engines(Refusal{RefusalCode::LibraryUnavailable,
+                                "no backend for this device:\n  kirari_backend_cuda.so: missing"});
+  bool engine = false;
+  bool refused = false;
+  for (const auto& [key, value] : report_facts()) {
+    engine = engine || (key == "Engine" && value == "none");
+    refused = refused || (key == "Refused engines" && value.contains("missing"));
+  }
+  CHECK(engine);
+  CHECK(refused);
+  clear_report_facts();
 }
 
 // The wiring of the trial options to the stage. "Off changes nothing", "on does what it says".

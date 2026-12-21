@@ -1,5 +1,4 @@
-// What the player reads from a RIFE model before preparing it: its input planes, and the height below which
-// half-size motion does not serve.
+// What the player reads from a RIFE model before preparing it: its input planes.
 #pragma once
 
 #include <expected>

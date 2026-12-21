@@ -61,6 +61,9 @@ void note_playback_facts(const media::TrackInfo& video, const ColorInfo& source,
                          bool hdr_output, const std::string& chain, const std::filesystem::path& file);
 // The chain that plays: in the log with the file name, and in the report's facts.
 void announce_playback(const Player& p, const ColorInfo& source, bool hdr_output, const std::string& chain);
+// The facts a setting applied live changes (apply_live): "Preset", "Changed settings", "Output" and, when
+// given, "Chain played", so that a report sent after the change does not describe the opening's.
+void note_running_facts(const PlaySettings& running, const std::string& chain);
 
 // --- Decoder ---
 
@@ -123,7 +126,9 @@ struct NativeNetwork {
 struct ChainEngines {
   ChainEngines() = default;
   ChainEngines(ChainEngines&&) noexcept = default;
-  ChainEngines& operator=(ChainEngines&&) noexcept = default;
+  // A defaulted assignment would replace backend first, destroying the old backend before its engines and
+  // without drain(): there is no assignment.
+  ChainEngines& operator=(ChainEngines&&) = delete;
   ChainEngines(const ChainEngines&) = delete;
   ChainEngines& operator=(const ChainEngines&) = delete;
   // The work still enqueued (a last pass of the stopped gpu thread) finishes before the engines, their graphs
@@ -134,8 +139,9 @@ struct ChainEngines {
 
   BackendLibrary::Instance backend;
   std::string backend_name;  // "cuda", "vulkan"
-  // A refused kernel verdict moved the chain from CUDA to Vulkan (chain_verdict.h): a preset rebuilds it for
-  // Vulkan's tier, since the CUDA chain is too heavy there.
+  // A refused kernel verdict moved the chain from CUDA to Vulkan (chain_verdict.h). With a preset in playback
+  // the chain is empty (no backend, no engine): run_chain derives it again for Vulkan's tier, the CUDA tier
+  // being too heavy there, before loading anything.
   bool moved_to_vulkan = false;
   std::optional<ModelChoice> model;  // SPAN; nothing: without upscaling, or Anime4K
   // Anime4K in place of SPAN (anime4k_choice.h): the chain returns the work frame as is (factor 1), the
@@ -189,8 +195,8 @@ struct ChainEngines {
   std::optional<RefusalCode> drba_fused_refused;
   bool drba_motion = false;  // drba returns flow and mask (motion variant, warp after SPAN)
   WorkSize drba_size;        // where DistilDRBA estimates: rife_size in the motion variant, otherwise work
-  // The settings the chain really plays: those requested, without the refused stages and with the levels
-  // brought back to Balanced (stage_fallback.h); stage_notes says what changed.
+  // The settings the chain really plays: those requested, without the refused stages (stage_fallback.h);
+  // stage_notes says what changed.
   PlaySettings played;
   std::vector<StageNote> stage_notes;
   bool fallback_fresh = false;  // an internal fallback refused at this opening, not remembered from before
@@ -233,11 +239,13 @@ std::string library_name(const Player& p);
 // (the work frame, enlarged by the window's filter). True: SPAN is to be loaded (chain_upscaler.cpp).
 bool take_upscaler(Player& p, ChainEngines& c, const PlaySettings& settings);
 
-// The backend of p.library, then the engines settings request for p.video. Nothing: the window closed during
-// a preparation. A refused or cancelled stage (SPAN, interpolation) is remembered in memory and the chain is
-// prepared without it (ChainEngines::played, stage_notes); a refused Quality level only brings its stage back
-// to Balanced. memory nullptr (export, benchmark): the levels still fall back, but a refused stage stays a
-// refusal. Refusals: backend refused, or stage refused without memory.
+// The backend of p.library (another engine if it does not create), then the engines settings request for
+// p.video. Nothing: the window closed during a preparation. A refused or cancelled stage (SPAN, TemporalFix,
+// interpolation) is remembered in memory and the chain is prepared without it (ChainEngines::played,
+// stage_notes). memory nullptr (export, benchmark): a refused stage stays a refusal. A verdict that moves the
+// chain to Vulkan, in playback with a preset (after_vulkan_move): an empty chain with moved_to_vulkan, for
+// run_chain to derive again. A device lost while the CUDA chain loads is kept (keep_preparation_loss).
+// Refusals: backend refused, or stage refused without memory.
 std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, const PlaySettings& settings,
                                                                   StageMemory* memory);
 

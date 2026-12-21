@@ -78,12 +78,12 @@ DecodedFrame ramp(int w, int h) {
 
 }  // namespace
 
-TEST_CASE("Ring: a ramp written by the TensorRT backend is read back by libplacebo within one code",
+TEST_CASE("Ring: a ramp written by the CUDA backend is read back by libplacebo within one code",
           "[.ring_interop][app][ring]") {
   // The backend built with this binary (CMake macro, empty without CUDA): no environment variable, the test
   // is no longer wrongly skipped on a binary built with CUDA.
   const std::string path = KIRARI_BACKEND_CUDA;
-  if (path.empty()) SKIP("binary built without CUDA: no TensorRT backend");
+  if (path.empty()) SKIP("binary built without CUDA: no CUDA backend");
   const RingFormat wanted = GENERATE(RingFormat::Rgba16Unorm, RingFormat::Rgb10a2Unorm);
   const bool ten_bits = wanted == RingFormat::Rgb10a2Unorm;
   CAPTURE(ten_bits);

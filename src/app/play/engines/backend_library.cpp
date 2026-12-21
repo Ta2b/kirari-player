@@ -22,7 +22,7 @@ F symbol(const DynamicLibrary& library, const char* name) {
 
 }  // namespace
 
-// --- Opening and replacement on disk ---
+// --- Opening ---
 
 std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
     std::span<const std::filesystem::path> candidates) {
@@ -76,17 +76,6 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
 }
 
 BackendLibrary::~BackendLibrary() = default;
-
-bool BackendLibrary::replaced_on_disk() const {
-  // The date alone is not enough: tar restores the archive's, and two modules with the same date would pass
-  // for the same one. The size is added; two modules with the same date and the same size remain possible,
-  // but that takes two builds dated the same and of the same length to the byte.
-  std::error_code error;
-  const auto now = std::filesystem::last_write_time(path_, error);
-  if (error) return false;
-  const std::uintmax_t size = std::filesystem::file_size(path_, error);
-  return now != stamp_ || (!error && size != size_);
-}
 
 void BackendLibrary::Destroy::operator()(gpu::Backend* backend) const {
   if (backend != nullptr) destroy(backend);

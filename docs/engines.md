@@ -49,16 +49,21 @@ holds "Speed over precision" for DistilDRBA and GMFSS, whose CUDA kernels read i
 variables that change the CUDA kernels (`src/app/play/player/bench_env.h`). Each image must pass every
 criterion: PSNR, worst
 64×64 tile, worst row or column, mean shift of a plane and of a tile (level shift, colour cast) and detail ratio
-(blur or added noise). The thresholds in `kernel_verdict.h` are deduced, to measure on the card. A refusal moves
-the whole chain to Vulkan, with a notice on screen and in the log; a network the native side could not run is
-refused without being kept. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):
+(blur or added noise), and the distinct levels of the sky gradient (banding). The PSNR floor is the cross
+parity's, 40 dB; the other thresholds in `kernel_verdict.h` are deduced; the real margin of each network is to
+measure on the card. A refusal moves the whole chain to Vulkan, with a notice on screen and in the log; with a
+preset, the chain is derived again for Vulkan's tier before it loads there. Without a Vulkan module to take over,
+the refused network's stage goes (SPAN, TemporalFix or interpolation) until "Retry". A network the native side
+could not run is refused without being kept, unless it lost the CUDA context on a kernel fault (kept as a
+crash). A device lost while the CUDA chain loads is kept like one in playback. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):
 an error that names a kernel fault (illegal address, assert) on a screen that still answers is kept as our crash
 for 30 days; a TDR or an error of the environment (timeout, 999, ECC) is kept as a first loss, and a second one
 with the same chain within 30 minutes keeps it for 3 days; a loss on waking from sleep is not held. A kept crash
 moves the chain (card, driver, module, SPAN model, size and the networks under CUDA) to Vulkan, with a relaunch
 that says so; "Retry" in Video > General forgets the kept refusals and reopens CUDA. Verdicts are cached per card,
-driver, module, network, model, size and trials (`kernel-verdicts.tsv`); a missing Vulkan reference is retried
-after a day, and a reference out of video memory, like a CUDA pass out of memory, is not kept. Opening cost: the
+driver, CUDA and Vulkan modules, network, model, size and trials (`kernel-verdicts.tsv`; a full file drops its
+passed verdicts before its refusals and crashes); a missing Vulkan reference is retried after a day, and a
+reference out of video memory, like a CUDA pass out of memory, is not kept (said on screen). Opening cost: the
 SPAN verdict was measured at 1.1 s (0.7 s for the reference); the other networks are not measured yet and are
 paid once per key. A kept refusal applies even with the check turned off, which is done by `--no-kernel-check` or the Advanced
 checkbox "Check the kernels" (on by default), which also turns off the Vulkan checks below. Code:
