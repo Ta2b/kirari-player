@@ -49,15 +49,17 @@ const TrackInfo* find_track(std::span<const TrackInfo> tracks, std::optional<int
 
 }  // namespace
 
-// A track of signs, songs only, commentary or for the hard of hearing only comes after a complete track of
-// the same language.
+// A track of signs, songs only ("S&S"), forced lines, commentary or for the hard of hearing only comes after
+// a complete track of the same language.
 bool is_full_dialogue(const TrackInfo& track) {
   std::string word;
   const auto special = [&] {
     static constexpr std::string_view kWords[] = {
         "sign", "signs", "song", "songs", "commentary", "commentaire", "sdh", "cc", "hearing",
         // The French words.
-        "panneau", "panneaux", "chanson", "chansons", "karaoke", "malentendants", "sourds"};
+        "panneau", "panneaux", "chanson", "chansons", "karaoke", "malentendants", "sourds",
+        // A forced track named without its flag. "forc": "Forcé", "Forcés", the é ending the ASCII word.
+        "forced", "forc"};
     return std::ranges::find(kWords, word) != std::end(kWords);
   };
   const auto whole = [&] {
@@ -76,6 +78,16 @@ bool is_full_dialogue(const TrackInfo& track) {
       word.clear();
     }
   }
+  // "S&S" (signs and songs) splits into two one-letter words: searched as a sequence, alone.
+  const std::string lower = core::ascii_lower(' ' + track.title + ' ');
+  const auto alone = [&](std::string_view w) {
+    for (std::size_t at = lower.find(w); at != std::string::npos; at = lower.find(w, at + 1)) {
+      const auto alnum = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
+      if (!alnum(lower[at - 1]) && !alnum(lower[at + w.size()])) return true;
+    }
+    return false;
+  };
+  found = found || alone("s&s") || alone("s & s");
   // Japanese titles (看板 signs, 歌詞 lyrics, 解説 and コメ… commentary): UTF-8 is not split into words, the
   // byte sequence is searched.
   static constexpr std::string_view kJapanese[] = {"\xE7\x9C\x8B\xE6\x9D\xBF", "\xE6\xAD\x8C\xE8\xA9\x9E",

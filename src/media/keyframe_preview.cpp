@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <stop_token>
 #include <utility>
 
 #include "core/thread_role.h"
@@ -59,7 +63,7 @@ std::uint8_t to_byte(double value) {
 
 }  // namespace
 
-std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int width) {
+std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int width, double pixel_aspect) {
   if (yuv::is_hdr(frame.color)) return refuse(RefusalCode::FormatUnsupported, "HDR video: no sRGB thumbnail");
   const std::optional<yuv::Layout> layout = yuv::layout_of(frame.format);
   if (!layout) return refuse(RefusalCode::FormatUnsupported, "pixel format not supported for a thumbnail");
@@ -68,11 +72,16 @@ std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int w
   if (frame.width < 2 || frame.height < 2 || width < 2)
     return refuse(RefusalCode::FormatUnsupported, "frame too small for a thumbnail");
 
+  // A pixel shape outside any real source (0 for unknown, a forged SAR) counts as square.
+  constexpr double kMinAspect = 0.25, kMaxAspect = 4.0;
+  if (!std::isfinite(pixel_aspect) || pixel_aspect < kMinAspect || pixel_aspect > kMaxAspect)
+    pixel_aspect = 1.0;
+  const double shown_width = frame.width * pixel_aspect;
   PreviewImage out;
   out.width = std::min(width, frame.width);
   out.height = std::max(
       2,
-      static_cast<int>(std::lround(static_cast<double>(frame.height) * out.width / frame.width / 2.0)) * 2);
+      static_cast<int>(std::lround(static_cast<double>(frame.height) * out.width / shown_width / 2.0)) * 2);
   out.pts_us = frame.pts_us;
   out.rgba.resize(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height) * 4U);
 
@@ -133,7 +142,10 @@ struct KeyframePreview::State {
   VideoDecoder decoder;
   int track = -1;
   int width = 0;
+  double pixel_aspect = 1.0;  // the track's SAR
   std::stop_token stop;
+  // A stop cuts a read in progress (a retry lasts up to 20 s), not only the opening.
+  std::unique_ptr<std::stop_callback<std::function<void()>>> on_stop;
 };
 
 KeyframePreview::KeyframePreview(std::unique_ptr<State> state) : state_(std::move(state)) {}
@@ -162,11 +174,18 @@ std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesys
   set_thread_role(ThreadRole::Awaited);
   auto decoder = VideoDecoder::open(*video, DecoderOptions{.attempts = {HwApi::Software}, .threads = 1});
   if (!decoder) return std::unexpected(std::move(decoder.error()));
-  return KeyframePreview(std::make_unique<State>(State{.demuxer = std::move(*demuxer),
-                                                       .decoder = std::move(*decoder),
-                                                       .track = track,
-                                                       .width = width,
-                                                       .stop = std::move(stop)}));
+  const Rational sar = video->sample_aspect;
+  auto state = std::make_unique<State>(
+      State{.demuxer = std::move(*demuxer),
+            .decoder = std::move(*decoder),
+            .track = track,
+            .width = width,
+            .pixel_aspect = sar.num > 0 && sar.den > 0 ? static_cast<double>(sar.num) / sar.den : 1.0,
+            .stop = std::move(stop)});
+  Demuxer* reader = &state->demuxer;
+  state->on_stop = std::make_unique<std::stop_callback<std::function<void()>>>(
+      state->stop, std::function<void()>([reader] { reader->interrupt(); }));
+  return KeyframePreview(std::move(state));
 }
 
 std::int64_t KeyframePreview::duration_us() const {
@@ -177,7 +196,7 @@ std::expected<PreviewImage, Refusal> KeyframePreview::at(std::int64_t target_us)
   const std::optional<DecodedFrame> frame = keyframe_at(state_->demuxer, state_->decoder, state_->track,
                                                         std::max<std::int64_t>(target_us, 0), state_->stop);
   if (!frame) return refuse(RefusalCode::DecodeFailed, "unreadable keyframe");
-  return preview_of(*frame, state_->width);
+  return preview_of(*frame, state_->width, state_->pixel_aspect);
 }
 
 }  // namespace kirari::media

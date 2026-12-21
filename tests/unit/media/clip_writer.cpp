@@ -116,6 +116,7 @@ std::expected<AVCodecContext*, std::string> open_encoder(const ClipSpec& spec, b
   enc->colorspace = spec.color.matrix;
   enc->color_range = spec.color.range;
   enc->chroma_sample_location = spec.color.siting;
+  enc->sample_aspect_ratio = spec.sample_aspect;
   if (spec.codec == VideoCodec::Mpeg4 && spec.encoder.empty()) {
     enc->flags |= AV_CODEC_FLAG_QSCALE;
     enc->global_quality = FF_QP2LAMBDA * 2;
@@ -220,6 +221,7 @@ class Writer {
     video_->time_base = out_.encoder->time_base;
     video_->avg_frame_rate = spec_.frame_rate;
     video_->codecpar->field_order = spec_.field_order;
+    video_->sample_aspect_ratio = spec_.sample_aspect;
     video_->disposition = AV_DISPOSITION_DEFAULT;
     if (spec_.color.hdr10) add_hdr10(*video_->codecpar);
     return {};

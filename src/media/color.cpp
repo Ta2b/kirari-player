@@ -91,6 +91,7 @@ std::expected<ColorMatrix, Refusal> map_matrix(AVColorSpace space, AVColorPrimar
     case AVCOL_SPC_RGB:
       return ColorMatrix::Rgb;
     case AVCOL_SPC_UNSPECIFIED:
+    case AVCOL_SPC_RESERVED:  // a value an old encoder wrote: guessed, like primaries and siting
       return guessed;
     case AVCOL_SPC_BT2020_CL:  // same coefficients, applied to linear light
       return stand_in(space, ColorMatrix::Bt2020Ncl);
@@ -126,6 +127,8 @@ std::expected<Primaries, Refusal> map_primaries(AVColorPrimaries primaries, Colo
     case AVCOL_PRI_SMPTE432:
       return Primaries::DisplayP3;
     case AVCOL_PRI_UNSPECIFIED:
+    case AVCOL_PRI_RESERVED0:
+    case AVCOL_PRI_RESERVED:
       if (matrix == ColorMatrix::Bt2020Ncl) return Primaries::Bt2020;
       if (matrix != ColorMatrix::Bt601 || !kernels::sd_size(width, height)) return Primaries::Bt709;
       if (height == 576) return Primaries::Bt601_625;
@@ -181,6 +184,8 @@ std::expected<Transfer, Refusal> map_transfer(AVColorTransferCharacteristic trc,
     case AVCOL_TRC_ARIB_STD_B67:
       return Transfer::Hlg;
     case AVCOL_TRC_UNSPECIFIED:
+    case AVCOL_TRC_RESERVED0:  // reserved values an old encoder wrote: guessed, not refused
+    case AVCOL_TRC_RESERVED:
       return range == ColorRange::Limited ? Transfer::Bt1886 : Transfer::Srgb;
     case AVCOL_TRC_SMPTE240M:  // close to BT.709: the difference barely shows
     case AVCOL_TRC_IEC61966_2_4:
@@ -235,6 +240,9 @@ std::expected<PixelFormat, Refusal> map_pixel_format(AVPixelFormat format) {
       return PixelFormat::Nv12;
     case AV_PIX_FMT_P010LE:
       return PixelFormat::P010;
+    // P012 (NVDEC and Vulkan Video surfaces of a 12-bit 4:2:0 stream) keeps its samples in the high bits of
+    // 16-bit words, with the planes of P016: read as P016, the low four bits at zero.
+    case AV_PIX_FMT_P012LE:
     case AV_PIX_FMT_P016LE:
       return PixelFormat::P016;
     case AV_PIX_FMT_YUV420P:
@@ -393,12 +401,11 @@ std::optional<Refusal> unreadable_video(const TrackInfo& track) {
   if (format == AV_PIX_FMT_NONE) return std::nullopt;  // the container does not say: the first image will
   auto mapped = map_pixel_format(format);
   if (!mapped) {
-    // Planar YUV the chain does not read is converted (to_chain_yuv); the rest is refused.
+    // YUV or gray the chain does not read is converted (to_chain_yuv); the rest is refused.
     const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(format);
     const bool convertible =
         desc != nullptr &&
-        (desc->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_PAL)) == 0 &&
-        desc->nb_components >= 3;
+        (desc->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_PAL)) == 0;
     if (!convertible) return mapped.error();
   }
   const FramePtr frame = track_frame(par);

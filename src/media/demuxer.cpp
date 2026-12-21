@@ -74,8 +74,10 @@ namespace {
 
 // At most this many packets read to find the first keyframe after a seek.
 constexpr int kMaxPeekPackets = 1024;
-// At most this many steps back to find a keyframe displayed at or before the target.
-constexpr int kMaxRewinds = 8;
+// At most this many steps back to find a keyframe displayed at or before the target. A container without a
+// keyframe index steps back by kFirstRewindStepUs, doubled at each step: 0.5 s, 1 s… past a GOP of 60 s.
+constexpr int kMaxRewinds = 12;
+constexpr std::int64_t kFirstRewindStepUs = 500'000;
 
 // The file read through an AVIOContext opened separately: FFmpeg's interrupt cuts it.
 class AvioSource final : public ByteSource {
@@ -582,10 +584,11 @@ std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int
   return {};
 }
 
-// av_seek_frame can return a keyframe displayed after the target: index in dts (MP4 with B-frames), open GOP.
-// The images between the target and it would never decode. So we step back before its dts, at most
-// kMaxRewinds times, or until the same keyframe comes back: the target precedes the first image. Returns the
-// pts of the keyframe where reading resumes, kNoPts if unknown.
+// av_seek_frame can return a keyframe displayed after the target: index in dts (MP4 with B-frames), open GOP,
+// no index at all (MPEG-TS, M2TS, MPEG-PS: the keyframe after the aimed dts). The images between the target
+// and it would never decode. So we step back before its dts, then by growing steps while the same keyframe
+// comes back, at most kMaxRewinds times, or until the start of the file: the target precedes the first image.
+// Returns the pts of the keyframe where reading resumes, kNoPts if unknown.
 std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t target_us, int reference) {
   const AVRational time_base = format->streams[reference]->time_base;
   const auto land = [&](std::int64_t aim_us) -> std::expected<std::optional<Packet>, Refusal> {
@@ -597,6 +600,7 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
   std::int64_t aim_us = target_us;
   std::int64_t landed_us = target_us;  // aim of the last successful seek
   std::int64_t last_key_us = kNoPts;
+  std::int64_t step_us = kFirstRewindStepUs;
   for (int rewind = 0; rewind <= kMaxRewinds; ++rewind) {
     auto key = land(aim_us);
     if (!key && rewind > 0) {
@@ -605,11 +609,25 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
       log->debug("seek to {} µs: step back refused ({}), back to {} µs", target_us, key.error().detail,
                  landed_us);
       key = land(landed_us);
+      if (!key) return std::unexpected(key.error());
+      return *key ? (*key)->pts_us : kNoPts;
     }
     if (!key) return std::unexpected(key.error());
-    if (!*key) return kNoPts;
-    const std::int64_t key_pts = (*key)->pts_us;
-    if (key_pts == kNoPts || key_pts <= target_us || key_pts == last_key_us) return key_pts;
+    const std::int64_t key_pts = *key ? (*key)->pts_us : kNoPts;
+    if (*key && (key_pts == kNoPts || key_pts <= target_us)) return key_pts;
+    if (!*key || key_pts == last_key_us) {
+      // No keyframe up to the end, or the same keyframe again: either the target precedes the first image, or
+      // the container has no keyframe index and seeks by dts (MPEG-TS, M2TS, MPEG-PS), landing after the
+      // keyframe before each aim. Step back by growing steps until a keyframe at or before the target, or the
+      // start of the file.
+      if (aim_us <= 0) return key_pts;
+      landed_us = aim_us;
+      aim_us = std::max<std::int64_t>(0, aim_us - step_us);
+      step_us *= 2;
+      log->debug("seek to {} µs: no keyframe at or before it from {} µs, stepping back to {} µs", target_us,
+                 landed_us, aim_us);
+      continue;
+    }
     last_key_us = key_pts;
     landed_us = aim_us;
     const std::int64_t key_us = (*key)->dts_us != kNoPts ? (*key)->dts_us : key_pts;

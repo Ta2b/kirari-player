@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <fstream>
 #include <optional>
 #include <vector>
 
@@ -102,26 +101,6 @@ class File {
 
  private:
   ByteSource& source_;
-  std::uint64_t size_ = 0;
-};
-
-// A file read through std::ifstream: for tests and tools, with no possible interruption.
-class StreamSource final : public ByteSource {
- public:
-  explicit StreamSource(const std::filesystem::path& path) : in_(path, std::ios::binary) {
-    in_.seekg(0, std::ios::end);
-    size_ = in_ ? static_cast<std::uint64_t>(in_.tellg()) : 0;
-  }
-  std::uint64_t size() override { return size_; }
-  bool read(std::uint64_t offset, std::span<std::uint8_t> out) override {
-    in_.clear();
-    in_.seekg(static_cast<std::streamoff>(offset));
-    return static_cast<bool>(
-        in_.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(out.size())));
-  }
-
- private:
-  std::ifstream in_;
   std::uint64_t size_ = 0;
 };
 
@@ -245,11 +224,6 @@ std::optional<std::uint64_t> chapters_in_seek_head(const std::vector<std::uint8_
 }  // namespace
 
 // --- Reading the segment ---
-
-ChapterLayout read_chapter_layout(const std::filesystem::path& path) {
-  StreamSource source(path);
-  return read_chapter_layout(source);
-}
 
 ChapterLayout read_chapter_layout(ByteSource& source) {
   File file(source);

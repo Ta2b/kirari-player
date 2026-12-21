@@ -2,7 +2,11 @@
 // its images brought back to microseconds.
 #include "media/deinterlace.h"
 
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
 #include <format>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,6 +15,7 @@ extern "C" {
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersink.h>
 #include <libavfilter/buffersrc.h>
+#include <libavutil/buffer.h>
 #include <libavutil/frame.h>
 #include <libavutil/mathematics.h>
 }
@@ -110,6 +115,16 @@ std::expected<void, Refusal> Deinterlacer::push(FramePtr frame) {
   if ((frame->flags & AV_FRAME_FLAG_INTERLACED) != 0) active_ = true;
   // The timestamp FFmpeg guessed (pts absent from an AVI or an MPEG-PS) goes through the graph.
   if (frame->best_effort_timestamp != AV_NOPTS_VALUE) frame->pts = frame->best_effort_timestamp;
+  // decimate rewrites the timestamps; the source's travels beside the image (its properties go through
+  // fieldmatch, bwdif and decimate), for take() to resynchronize on it.
+  if (mode_ == FieldMode::InverseTelecine) {
+    av_buffer_unref(&frame->opaque_ref);
+    if (frame->pts != AV_NOPTS_VALUE) {
+      frame->opaque_ref = av_buffer_alloc(sizeof(std::int64_t));
+      if (frame->opaque_ref == nullptr) return refused("image", AVERROR(ENOMEM));
+      std::memcpy(frame->opaque_ref->data, &frame->pts, sizeof(std::int64_t));
+    }
+  }
   if (!graph_ || graph_->width != frame->width || graph_->height != frame->height ||
       graph_->format != frame->format) {
     if (graph_) {
@@ -123,6 +138,7 @@ std::expected<void, Refusal> Deinterlacer::push(FramePtr frame) {
       }
     }
     if (auto built = rebuild(*frame); !built) return built;
+    offset_us_.reset();  // a new decimate starts its own numbering
   }
   if (const int err = av_buffersrc_add_frame_flags(graph_->source, frame.get(), AV_BUFFERSRC_FLAG_KEEP_REF);
       err < 0)
@@ -151,11 +167,32 @@ std::expected<FramePtr, Refusal> Deinterlacer::take() {
     // decimate keeps the duration of an image at 29.97: the output's comes from its rate.
     const AVRational rate = av_buffersink_get_frame_rate(graph_->sink);
     out->duration = rate.num > 0 ? av_rescale(1'000'000, rate.den, rate.num) : 0;
+    resync(*out);
   } else if (out->duration > 0) {
     out->duration = av_rescale_q(out->duration, base, kMicroseconds);
   }
   out->best_effort_timestamp = out->pts;
   return out;
+}
+
+// decimate numbers its images first pts + n × 1001/24000: a gap in the source (lost TS packets, concatenated
+// VOBs) would vanish, and a portion already at 23.976 would shrink by a fifth, the image running ahead of the
+// sound. Its even spacing is kept (in a 3:2 cycle, a kept image's source instant is up to 33 ms off it), and
+// realigned on the source's instant as soon as they drift apart by more than one image, and at the first
+// image (decimate rounds it to its grid).
+void Deinterlacer::resync(AVFrame& out) {
+  std::int64_t source = AV_NOPTS_VALUE;
+  if (out.opaque_ref != nullptr && out.opaque_ref->size == sizeof(std::int64_t))
+    std::memcpy(&source, out.opaque_ref->data, sizeof(std::int64_t));
+  av_buffer_unref(&out.opaque_ref);
+  if (out.pts == AV_NOPTS_VALUE || source == AV_NOPTS_VALUE ||
+      time_distance(source, out.pts) > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+    return;
+  const std::int64_t image = std::max<std::int64_t>(out.duration, 1);
+  if (!offset_us_ ||
+      time_distance(add_saturated(out.pts, *offset_us_), source) > static_cast<std::uint64_t>(image))
+    offset_us_ = source - out.pts;
+  out.pts = add_saturated(out.pts, *offset_us_);
 }
 
 std::expected<FramePtr, Refusal> Deinterlacer::pull() {
@@ -169,6 +206,7 @@ std::expected<FramePtr, Refusal> Deinterlacer::pull() {
 
 void Deinterlacer::reset() {
   graph_.reset();
+  offset_us_.reset();
   drained_.clear();
   active_ = false;
 }

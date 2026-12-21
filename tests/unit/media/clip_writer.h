@@ -72,6 +72,7 @@ struct ClipSpec {
   AVRational frame_rate{25, 1};
   int gop = 10;
   AVFieldOrder field_order = AV_FIELD_UNKNOWN;  // what the container says of the fields (Matroska FieldOrder)
+  AVRational sample_aspect{0, 1};               // pixel shape (SAR); {0, 1}: square, unstated
   int b_frames = 0;
   // pts of each image in steps of 1/frame_rate (variable-rate video); empty: 0, 1, 2… A clip at thousands of
   // images per second takes one-millisecond steps.

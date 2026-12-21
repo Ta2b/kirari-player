@@ -17,6 +17,7 @@ extern "C" {
 }
 
 #include "clips.h"
+#include "packet_queue.h"
 #include "source_harness.h"
 
 using namespace kirari::media;
@@ -695,4 +696,29 @@ TEST_CASE("SourceThread: a refused seek goes back to the target of the previous 
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 3'600'000'000, .exact = true}}));
   const DecodedFrame frame = source.pop_epoch(2);
   CHECK(frame.pts_us >= 2'000'000);
+}
+
+// A read error while seeking is a refused seek, not the source giving up: the session then warns and replays
+// the seek, instead of freezing on the last image and failing at the end of the episode (F27-02).
+TEST_CASE("SourceThread: a seek refused by a read error is SeekFailed", "[media][source][seek]") {
+  const auto before = [](SourceInbox& inbox) {
+    REQUIRE(inbox.try_push(Flush{.epoch = 1}));
+    REQUIRE(inbox.try_push(Command{cmd::Seek{.target_us = 2 * 1'000'000, .exact = true}}));
+  };
+  // Every read fails from the start: the seek, then the way back to the start.
+  Running source(
+      require_clip(long_clip()), 4, 0, {}, 0, kDefaultReserveBytes,
+      ReadFault{.after_packets = 0, .count = 1'000'000, .error = AVERROR(EIO), .io_budget_ms = 200}, before);
+  REQUIRE(source.listener.wait_failure().has_value());
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (source.listener.failure_count() < 2 && std::chrono::steady_clock::now() < deadline)
+    std::this_thread::sleep_for(10ms);
+  const auto failures = source.listener.failures();
+  REQUIRE(failures.size() == 2);
+  for (const kirari::Refusal& refused : failures) {
+    INFO(refused.detail);
+    CHECK(refused.code == RefusalCode::SeekFailed);
+    CHECK(refused.recoverable);
+  }
+  CHECK(failures.back().detail.starts_with("position lost"));
 }

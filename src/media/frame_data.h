@@ -35,6 +35,15 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
                                                       const ColorInfo* fallback_color = nullptr,
                                                       bool* color_fallback_used = nullptr);
 
+// Whether a GPU image in `memory` whose pool holds `sw_format` reaches the chain as it is. CUDA ingestion
+// reads the interleaved 4:2:0 formats (NV12, P010, P016, and P012 read as P016); Vulkan ingestion also reads
+// planar 4:2:0 and Yuv444p16 (compute decoders). Anything else (4:2:2, 4:4:4 under 16 bits, a format unknown
+// to map_pixel_format) has no GPU conversion: the decoder goes to software, where it is converted. Other
+// memories are copied to host memory first: true.
+bool device_format_readable(FrameMemory memory, AVPixelFormat sw_format);
+// The same for a decoded image, false for an image of an unknown device; true in host memory.
+bool device_frame_readable(const AVFrame& frame);
+
 // AVFrame held by an image of this module, nullptr for another FrameData. Tests only: the playback path
 // sticks to FrameData.
 const AVFrame* av_frame_of(const FrameData& data);

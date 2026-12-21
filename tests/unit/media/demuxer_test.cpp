@@ -240,6 +240,33 @@ TEST_CASE("Demuxer: the exact seek steps back under a keyframe displayed after t
   CHECK((*nearest)->pts_us == av_rescale(12 * 1001, 1'000'000, 24000));
 }
 
+TEST_CASE("Demuxer: the exact seek on MPEG-TS starts from the keyframe before the target (F27-01)",
+          "[media][demuxer]") {
+  // MPEG-TS has no keyframe index: av_seek_frame lands by dts just before the target, the keyframe read after
+  // it is the next GOP's, and stepping back to just before it lands on it again. GOP of 5 s.
+  test::ClipSpec spec = test::seek_clip();
+  spec.name = "long_gop.ts";
+  spec.container = "mpegts";
+  spec.frames = 375;
+  spec.gop = 125;
+  spec.audio.clear();
+  spec.subtitles.clear();
+  Demuxer demuxer = open_clip(spec);
+  for (const int n : {175, 300, 130, 260, 30}) {
+    const std::int64_t target = n * test::kFrameUs;
+    INFO("target " << target << " µs");
+    REQUIRE(demuxer.seek(target, 0, SeekTarget::PreviousKeyframe));
+    std::optional<Packet> key;
+    while (!key) {
+      auto packet = demuxer.read();
+      REQUIRE(packet.has_value());
+      REQUIRE(packet->has_value());
+      if ((*packet)->track == 0 && (*packet)->keyframe) key = std::move(**packet);
+    }
+    CHECK(key->pts_us == (n / 125) * 125 * test::kFrameUs);
+  }
+}
+
 TEST_CASE("Demuxer: before the first video frame, the seek renders the first keyframe", "[media][demuxer]") {
   // Audio starts at 0, video at image 5: the first keyframe is displayed after the target, and stepping back
   // further finds nothing earlier.

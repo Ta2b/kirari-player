@@ -386,3 +386,31 @@ TEST_CASE("VideoDecoder: without a software fallback, a named refusal lists the 
   CHECK(decoder.error().detail.find("cuda") != std::string::npos);
   CHECK(decoder.error().detail.find("videotoolbox") != std::string::npos);
 }
+
+TEST_CASE("VideoDecoder: a 4:4:4 Vulkan Video track goes to software without a GPU attempt (F28-03)",
+          "[media][decoder]") {
+  // Vulkan Video would keep its 4:4:4 or 4:2:2 images on the GPU, where no ingestion reads them; software
+  // decoding converts them. The parameters of an HEVC RExt track, nothing to decode.
+  AVCodecParameters* par = avcodec_parameters_alloc();
+  REQUIRE(par != nullptr);
+  par->codec_type = AVMEDIA_TYPE_VIDEO;
+  par->codec_id = AV_CODEC_ID_HEVC;
+  par->format = AV_PIX_FMT_YUV444P10LE;
+  par->profile = AV_PROFILE_HEVC_REXT;
+  par->width = 64;
+  par->height = 48;
+  auto copied = kirari::media::CodecParameters::copy_of(*par);
+  avcodec_parameters_free(&par);
+  REQUIRE(copied.has_value());
+  TrackInfo track;
+  track.index = 0;
+  track.kind = kirari::media::TrackKind::Video;
+  track.codec = "hevc";
+  track.width = 64;
+  track.height = 48;
+  track.parameters = *copied;
+  auto decoder = VideoDecoder::open(track, {.attempts = {HwApi::Vulkan, HwApi::Software}});
+  REQUIRE(decoder.has_value());
+  CHECK(decoder->api() == HwApi::Software);
+  CHECK(decoder->rejected().empty());
+}

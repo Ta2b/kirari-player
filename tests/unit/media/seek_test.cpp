@@ -14,6 +14,7 @@ extern "C" {
 
 #include "clips.h"
 #include "media/source.h"
+#include "packet_queue.h"
 #include "source_harness.h"
 
 using namespace kirari::media;

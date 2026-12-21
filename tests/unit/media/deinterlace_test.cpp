@@ -2,6 +2,7 @@
 // as in 480i, with its timestamp.
 #include "media/deinterlace.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <utility>
@@ -167,6 +168,31 @@ TEST_CASE("3:2 telecine at 29.97: the original frames, whole and in order", "[me
     if (i > 0) CHECK(out[i]->pts - out[i - 1]->pts == Catch::Approx(41'708).margin(2));
     CHECK(out[i]->duration == 41'708);
   }
+}
+
+// decimate rewrites the timestamps as first pts + n × 1001/24000: a gap in the source (lost TS packets,
+// concatenated VOBs) would vanish and the image would run ahead of the sound (F28-02). The source's
+// timestamps stay authoritative as soon as they drift from decimate's by more than one image.
+TEST_CASE("telecine: a timestamp gap survives decimate", "[media][deinterlace]") {
+  std::vector<FramePtr> input = telecined(40);  // 50 interlaced images
+  REQUIRE(input.size() == 50);
+  constexpr std::int64_t kGapUs = 10'000'000;
+  for (std::size_t i = 25; i < input.size(); ++i) input[i]->pts += kGapUs;
+  const std::int64_t last_in = input.back()->pts;
+  Deinterlacer deinterlacer(FieldMode::InverseTelecine);
+  const std::vector<FramePtr> out = run(deinterlacer, std::move(input));
+  REQUIRE(out.size() >= 38);
+  CHECK(out.front()->pts == 0);
+  std::int64_t widest = 0;
+  for (std::size_t i = 1; i < out.size(); ++i) {
+    CAPTURE(i);
+    CHECK(out[i]->pts > out[i - 1]->pts);
+    widest = std::max(widest, out[i]->pts - out[i - 1]->pts);
+  }
+  CHECK(widest > kGapUs);
+  CHECK(widest < kGapUs + 2 * 41'708);
+  // The end stays on the source's clock, within one image.
+  CHECK(std::abs(out.back()->pts - last_in) <= 41'708);
 }
 
 TEST_CASE("bwdif renders the kept frame when the size changes", "[media][deinterlace]") {

@@ -8,9 +8,11 @@
 // one field.
 #pragma once
 
+#include <cstdint>
 #include <deque>
 #include <expected>
 #include <memory>
+#include <optional>
 
 #include "core/types.h"
 #include "media/av_util.h"
@@ -45,10 +47,12 @@ class Deinterlacer {
   struct Graph;
   std::expected<FramePtr, Refusal> take();  // an image of the graph, in microseconds
   std::expected<void, Refusal> rebuild(const AVFrame& frame);
+  void resync(AVFrame& out);  // telecine: decimate's timestamps realigned on the source's
   std::unique_ptr<Graph> graph_;
   std::deque<FramePtr> drained_;  // the old graph's images, returned before the new one's
   FieldMode mode_ = FieldMode::Deinterlace;
   bool active_ = false;
+  std::optional<std::int64_t> offset_us_;  // source instant minus decimate's, since the last realignment
 };
 
 }  // namespace kirari::media

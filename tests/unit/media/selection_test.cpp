@@ -155,3 +155,21 @@ TEST_CASE("selection: mov_text and WebVTT readable, PGS and VobSub image", "[med
   CHECK(subtitle_image("dvd_subtitle"));
   CHECK_FALSE(subtitle_image("ass"));
 }
+
+TEST_CASE("selection: S&S and Forced titles are not the dialogue track (F27-03)", "[media][selection]") {
+  const LanguagePriorities en{.audio = {"jpn"}, .subtitles = {"en"}};
+  for (const char* title : {"S&S", "English S & S", "English (Forced)", "Forcés", "[forcé]"}) {
+    INFO(title);
+    // The partial track first and marked default, without the forced flag; the dialogue track after it.
+    TrackInfo partial = track(2, TrackKind::Subtitle, "eng", true);
+    partial.title = title;
+    TrackInfo dialogue = track(3, TrackKind::Subtitle, "eng");
+    dialogue.title = "Dialogue";
+    CHECK(choose_tracks(std::vector<TrackInfo>{track(1, TrackKind::Audio, "jpn"), partial, dialogue}, en)
+              .subtitle == 3);
+  }
+  // Words that only contain the sequence stay a whole title.
+  TrackInfo inside = track(2, TrackKind::Subtitle, "eng", true);
+  inside.title = "Kiss&Sing Fansub";
+  CHECK(kirari::media::is_full_dialogue(inside));
+}
