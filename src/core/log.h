@@ -13,6 +13,7 @@
 // Target kirari::core_log: depends on spdlog only, as a private dependency of the modules.
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -50,6 +51,11 @@ int run_logged(const std::function<int()>& body);
 // Flushes and closes the log (spdlog::shutdown): the asynchronous queue is written up to its last line.
 // Nothing logs afterwards.
 void close_log();
+
+// Writes every line logged so far and flushes the sinks, waiting for the asynchronous queue at most limit;
+// the log stays open. For an exit that skips close_log (std::_Exit after a stuck closing) or a reader of the
+// file (the problem report). False if the queue was not written in time.
+bool flush_log(std::chrono::milliseconds limit);
 
 // std::set_terminate: the cause (the current exception, if any) is logged, the log closed by close_log(),
 // then std::abort(). A std::terminate does not lose the last lines.

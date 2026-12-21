@@ -9,9 +9,10 @@
 
 namespace kirari::app::play {
 
-// The last five dumps kept in dir; to call once, early, from main.
+// The last five dumps kept in dir; to call once, early, from main. log_file: the launch's log, where the
+// crash line goes (empty: kirari.log beside dir).
 inline constexpr int kKeptCrashDumps = 5;
-void install_crash_dumps(const std::filesystem::path& dir);
+void install_crash_dumps(const std::filesystem::path& dir, const std::filesystem::path& log_file = {});
 
 // The current step ("building engine SPAN (cuda)", "playing ep.mkv"), held in a fixed buffer: a hard crash
 // writes it at the end of kirari.log, whereas the log's last lines, still in its asynchronous queue, are

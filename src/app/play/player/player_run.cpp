@@ -51,6 +51,7 @@
 #include "app/play/player/pumped_task.h"
 #include "app/play/player/relaunch_target.h"
 #include "app/play/player/resource_usage.h"
+#include "app/play/player/single_instance.h"
 #include "app/play/player/sleep_notice.h"
 #include "app/play/player/sleep_watch.h"
 #include "app/play/screen/display_edid.h"
@@ -863,6 +864,16 @@ void mask_before_teardown(Player& p, bool closing, bool reopening) {
   }
 }
 
+// The teardown begins. A player leaving for good (closing, relaunch) stops taking the files of other
+// launches: nobody would read them (single_instance.h). A teardown stuck past kTeardownLimit exits the
+// process, saying so when the user did not ask to quit (a reopening, a failure) and the run is not scripted.
+void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, bool leaving) {
+  if (leaving || (p.paths.relaunch != nullptr && *p.paths.relaunch)) mark_instance_closing();
+  const PlayOptions& o = p.options;
+  const bool scripted = o.hidden || o.bench_out || o.snapshot || !o.keys.empty() || o.stop_after_us > 0;
+  guard.emplace(kTeardownLimit, [tell = !leaving && !scripted] { exit_chain_stuck(tell); });
+}
+
 // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for
 // it rather than played too heavy. The benchmark measures the requested chain as is.
 bool rebuilt_for_vulkan(const Player& p, const PlaySettings& settings, const ChainEngines& c) {
@@ -882,6 +893,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   note_crash_stage(std::format("preparing the chain of {} (engines, kernel verdict)", file_name));
   settings = prepare_settings(p, settings, start_us, start_paused);
   const PlayOptions options = options_for(p.options, settings);
+  // Set at the teardown, destroyed last: it also guards the destructors (telemetry joins its NVML thread).
+  std::optional<CloseWatch> teardown;
   // A refused or cancelled stage lets the video play without it; the benchmark measures the requested chain
   // or nothing.
   const ResourcesAfterTeardown ring_release(p.screen);  // after the backend, then the reading
@@ -970,10 +983,11 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
     (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused,
                        failure->key == kCudaCrashKey ? RelaunchReason::CudaCrash : RelaunchReason::GpuLost);
-  const CloseWatch teardown(kTeardownLimit, exit_chain_stuck);
+  const bool leaving = session.quit_asked() && !reopen;
+  guard_teardown(teardown, p, leaving);
   session.end();
   p.screen.flush();
-  mask_before_teardown(p, session.quit_asked() && !reopen, reopen.has_value());
+  mask_before_teardown(p, leaving, reopen.has_value());
   chain_stats.stop();  // its reading reads the backend's kernels, destroyed by prepared->reset()
   pipeline->reset();
   check_post_teardown_health(c, failure);

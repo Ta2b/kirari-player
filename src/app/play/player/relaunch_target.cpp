@@ -4,16 +4,24 @@
 
 #include <atomic>
 #include <charconv>
+#include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <memory>
 #include <string_view>
 #include <system_error>
+#include <thread>
 
+#include <SDL3/SDL_messagebox.h>
+
+#include "app/play/i18n/i18n.h"
 #include "app/play/player/player.h"
 #include "app/play/session/frame_stats.h"
 #include "core/file_sync.h"
 #include "core/log.h"
+#include "core/thread.h"
 #include "core/utf8_path.h"
 #include "core/wall_clock.h"
 
@@ -155,21 +163,52 @@ void set_stuck_relaunch(void (*relaunch)()) {
   stuck_relaunch().store(relaunch, std::memory_order_release);
 }
 
-void exit_chain_stuck() {
+void exit_chain_stuck(bool tell) {
   exit_stuck(
       "closing the chain blocked for 60 s (silent GPU, or file on a disk or share "
-      "that no longer answers)");
+      "that no longer answers)",
+      tell ? i18n::tr("Closing the video blocked for a minute (graphics driver, or a file on a disk or share "
+                      "that no longer answers). Kirari will close: start it again.")
+           : std::string());
 }
 
-void exit_stuck(std::string_view why) {
+StuckExit stuck_exit(bool relaunch_asked, bool can_relaunch, bool tell) {
+  if (relaunch_asked && can_relaunch) return StuckExit::Relaunch;
+  return tell ? StuckExit::Tell : StuckExit::Silent;
+}
+
+void tell_before_exit(const std::string& text) {
+  auto closed = std::make_shared<std::atomic<bool>>(false);
+  auto box =
+      start_thread("stuck exit box", ThreadReport([](const Refusal&) {}),
+                   [closed, text](const std::stop_token&, const ThreadReport&) {
+                     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
+                     closed->store(true, std::memory_order_release);
+                   });
+  if (!box) return;
+  // Detached: the exit that follows takes it away, closed or not.
+  box->detach();
+  const auto until = std::chrono::steady_clock::now() + kStuckBoxWait;
+  while (!closed->load(std::memory_order_acquire) && std::chrono::steady_clock::now() < until)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+
+void exit_stuck(std::string_view why, const std::string& box) {
   const auto log = log_channel("app");
-  const bool relaunch = relaunch_asked().load(std::memory_order_acquire);
+  void (*const again)() = stuck_relaunch().load(std::memory_order_acquire);
+  const StuckExit action =
+      stuck_exit(relaunch_asked().load(std::memory_order_acquire), again != nullptr, !box.empty());
   // The cause comes from the caller: a stuck teardown can also be a file read on a silent network share, not
   // only the GPU.
-  log->error("{}: the player exits without waiting for it{}", why, relaunch ? " and restarts" : "");
-  log->flush();
-  if (void (*const again)() = stuck_relaunch().load(std::memory_order_acquire); relaunch && again != nullptr)
+  log->error("{}: the player exits without waiting for it{}", why,
+             action == StuckExit::Relaunch ? " and restarts" : "");
+  // std::_Exit skips close_log: without this wait, the asynchronous queue would lose the line that explains
+  // the exit (the relaunch closes the log itself).
+  constexpr std::chrono::seconds kFlushLimit{2};
+  if (!flush_log(kFlushLimit)) std::fputs("kirari: the log could not be written before exiting\n", stderr);
+  if (action == StuckExit::Relaunch)
     again();  // POSIX: execv replaces the process; Windows: the new player starts, this one exits
+  if (action == StuckExit::Tell) tell_before_exit(box);
   std::_Exit(kStuckExitCode);
 }
 
