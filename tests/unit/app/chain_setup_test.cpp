@@ -351,12 +351,12 @@ TEST_CASE("The report follows a setting applied live", "[app][chain]") {
   };
   PlaySettings opened;
   note_running_facts(opened, "SPAN ×2 · RIFE ×2");
-  CHECK_FALSE(fact("Changed settings").contains("500"));
+  CHECK_FALSE(fact("Changed settings").contains("subtitle_size"));
   PlaySettings live = opened;
-  live.subtitle_delay_ms = 500;
+  live.subtitle_scale = 1.5F;  // a live setting play.toml keeps
   live.hdr_native = true;
   note_running_facts(live, "SPAN ×2 · RIFE ×3");
-  CHECK(fact("Changed settings").contains("500"));
+  CHECK(fact("Changed settings").contains("subtitle_size"));
   CHECK(fact("Output") == "HDR10");
   CHECK(fact("Chain played") == "SPAN ×2 · RIFE ×3");
   clear_report_facts();
