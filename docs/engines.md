@@ -74,8 +74,8 @@ the common paths. They are: SPAN's vertical Winograd at 1080p and its fusions (g
 L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`); the DistilDRBA kernels dedicated to
 1920 × 1088 (hot and cold glue, interleaved B0 → B1 glue, shared finish tile, narrow tail grid, coarse blocks;
 `nets/drba`); the RIFE presets and glue (`nets/rife`); the GMFSS tile masks, indexed splats and tiled unpack
-(`nets/gmfss`); fast GMFlow, its global key prefetch, paired and compact MLP, indexed attention and skipped
-padding rows (`nets/gmflow`). Several change the order of the sums, hence the image's bits.
+(`nets/gmfss`); fast GMFlow, its paired MLP and skipped padding
+rows (`nets/gmflow`). Several change the order of the sums, hence the image's bits.
 
 The RIFE presets (`native_preset`, `nets/rife/engine.cpp`) and the RGB read of the compact RIFE encoder through
 `mma` m16n8k8 (`mma_rgb_k8`, `kernels/conv/pick.cu`, built for sm 8.9 only, taken by those presets or by the
@@ -295,17 +295,14 @@ to compare or fall back.
   passes (`io/ordered_sum.cuh`), for bit-reproducible playback. GMFSS is the exception: its splats sum by FP32
   atomics in a free order, under CUDA (and the order of the indexed slots follows the race of the atomics) as
   under Vulkan, so two runs of the same frame can differ in their last bits even with the trial.
-- **GMFlow** (Secours, Ada at the 1080p working size, bit-identical outputs; RTX 4070 Ti, November 2026):
-  - `KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER`: window index tables of the strict attention at 72 × 120, same sums;
-    no time recorded;
+- **GMFlow** (Secours, measurement card, bit-identical outputs; RTX 4070 Ti, November 2026):
   - `KIRARI_AB_GMFLOW_ATTN_PADDING`: the attention skips the padding it does not need; no time recorded;
-  - `KIRARI_AB_GMFLOW_GLOBAL_PREFETCH`: next keys loaded during the softmax at 36 × 60, global matching 0.0837 →
-    0.0737 ms;
   - `KIRARI_AB_GMFLOW_MLP_PAIRS`: two hidden slices per MLP pass, quarter MLP 0.401 → 0.378 ms, GMFlow 7.65–7.69 →
-    7.47–7.50 ms per pair;
-  - `KIRARI_AB_GMFLOW_MLP_COMPACT96`: 96 tokens per block in the five fast MLPs, 251.9 → 230.5 µs per kernel,
-    GMFlow 6.644 → 6.362 ms in playback;
-  - `KIRARI_AB_GMFLOW_MLP_STRICT64`: the sixth MLP with its fragments in registers, 386.5 → 370.3 µs.
+    7.47–7.50 ms per pair.
+
+  The indexed attention, the global keys prefetch and the compact MLPs (96 tokens, strict 64) only fired on the
+  72 × 120 and 36 × 60 grids of the retired half flow: no working size reaches them since GMFlow reads the
+  fusion's half images, so they were deleted with their trials. Their gains were never measured at 960 × 576.
 - **GMFSS** (RTX 4070 Ti, fusion at 960 × 576):
   - `KIRARI_AB_GMFSS_FEATURE_WIDTH` (Secours): FeatureNet tiles of 32 then 64 channels, 10.163 → 6.246 ms
     isolated, same FP16 codes;

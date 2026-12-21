@@ -1,7 +1,6 @@
 // The attention layers of native GMFlow (nets/gmflow/net.h): the weights of each layer packed once for the
 // mma (QKV 384 × 128 in three parts, 128 × 128 merge), the window geometry of the scale, and for each layer
 // two launches, the QKV GEMM then the fused attention.
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -52,47 +51,6 @@ void pack(const std::vector<float>& w, int row0, int n, std::vector<std::uint32_
       }
 }
 
-// At a quarter of the half flow, three blocks of 48 queries cover the window's 135 tokens. The path is chosen
-// on Ada. In the Turing binary, four blocks would force ptxas to spill.
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 750
-constexpr int kIndexedMinBlocks = 2;
-#else
-constexpr int kIndexedMinBlocks = 4;
-#endif
-
-__global__ void __launch_bounds__(ga::kFastQueryThreads, kIndexedMinBlocks)
-    attention_normalized_indexed(ga::AttnParams p, const std::uint32_t* index) {
-  extern __shared__ __align__(16) unsigned char smem_raw[];
-  ga::attention<ga::Acc::kF16, true, ga::kFastQueryRows, ga::kFastQueryThreads, true>(p, smem_raw, index);
-}
-
-__global__ void __launch_bounds__(ga::kThreads, 2)
-    attention_strict_indexed(ga::AttnParams p, const std::uint32_t* index) {
-  extern __shared__ __align__(16) unsigned char smem_raw[];
-  ga::attention<ga::Acc::kF32, false, ga::kRows, ga::kThreads, true>(p, smem_raw, index);
-}
-
-std::vector<std::uint32_t> window_indices(ga::Grid g, bool shifted) {
-  g.shifted = shifted;
-  g.sh = shifted ? g.wh / 2 : 0;
-  g.sw = shifted ? g.ww / 2 : 0;
-  std::vector<std::uint32_t> indices(static_cast<std::size_t>(g.height) * g.width);
-  for (int window = 0; window < g.splits * g.splits; ++window) {
-    for (int t = 0; t < g.length; ++t) {
-      int region = 0;
-      const int token = ga::token_of(g, window, t, region);
-      indices[static_cast<std::size_t>(window) * g.length + t] =
-          static_cast<std::uint32_t>(token) | (static_cast<std::uint32_t>(region) << ga::kRegionShift);
-    }
-  }
-  return indices;
-}
-
-bool strict_quarter_indexed() {
-  const char* choice = std::getenv("KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER");  // env: bench
-  return choice == nullptr || std::strcmp(choice, "0") != 0;
-}
-
 struct Layer {
   DeviceBuffer qkv, merge, gamma, beta;
   bool shifted = false;
@@ -106,12 +64,8 @@ class Net final : public GmflowAttentionNet {
     const int s = a.splits[static_cast<std::size_t>(scale)];
     grid_ = {.height = height, .width = width, .splits = s, .wh = height / s, .ww = width / s};
     grid_.length = grid_.wh * grid_.ww;
-    const bool indexed_quarter =
-        scale == 1 && height == 72 && width == 120 && s == 8 && (fast_ || strict_quarter_indexed());
-    const bool indexed_eighth = !fast_ && scale == 0 && height == 36 && width == 60 && s == 2;
-    // The indexed attention and the skipped padding rows were measured on the measurement card alone.
+    // The skipped padding rows were measured on the measurement card alone.
     tuned_ = tuned_device();
-    indexed_ = (indexed_quarter || indexed_eighth) && tuned_;
     scale_log2_ = a.scale * ga::kLog2e;
     mask_log2_ = a.mask * ga::kLog2e;
     eps_ = a.epsilon;
@@ -134,16 +88,6 @@ class Net final : public GmflowAttentionNet {
         return false;
     }
     if (!sent(workspace_.allocate(static_cast<std::size_t>(workspace_bytes())), error)) return false;
-    if (indexed_) {
-      for (const bool shifted : {false, true}) {
-        const auto indices = window_indices(grid_, shifted);
-        if (indices_[shifted].upload(indices.data(), indices.size() * sizeof(std::uint32_t)) != cudaSuccess) {
-          static_cast<void>(cudaGetLastError());
-          indexed_ = false;
-          break;
-        }
-      }
-    }
     return true;
   }
 
@@ -194,18 +138,7 @@ class Net final : public GmflowAttentionNet {
                     static_cast<unsigned>(grid_.splits * grid_.splits), static_cast<unsigned>(batch_));
     if (fast_) {
       constexpr int smem = (ga::kRows + 32) * ga::kLds * 2 + 32 * 4;
-      if (indexed_) {
-        const dim3 short_grid(
-            static_cast<unsigned>((grid_.length + ga::kFastQueryRows - 1) / ga::kFastQueryRows), grid.y,
-            grid.z);
-        attention_normalized_indexed<<<short_grid, ga::kFastQueryThreads, ga::kFastQuerySmem, stream>>>(
-            p, indices_[l.shifted].as<const std::uint32_t>());
-      } else {
-        ga::attention_kernel<ga::Acc::kF16, true><<<grid, ga::kThreads, smem, stream>>>(p);
-      }
-    } else if (indexed_) {
-      attention_strict_indexed<<<grid, ga::kThreads, ga::kSmemBytes, stream>>>(
-          p, indices_[l.shifted].as<const std::uint32_t>());
+      ga::attention_kernel<ga::Acc::kF16, true><<<grid, ga::kThreads, smem, stream>>>(p);
     } else {
       ga::attention_kernel<ga::Acc::kF32><<<grid, ga::kThreads, ga::kSmemBytes, stream>>>(p);
     }
@@ -222,7 +155,6 @@ class Net final : public GmflowAttentionNet {
 
   bool fast_;
   bool tuned_ = false;
-  bool indexed_ = false;
   int batch_;
   long tokens_;
   ga::Grid grid_;
@@ -230,7 +162,6 @@ class Net final : public GmflowAttentionNet {
   float mask_log2_ = 0.F;
   float eps_ = 1e-5F;
   std::vector<Layer> layers_;
-  std::array<DeviceBuffer, 2> indices_;
   DeviceBuffer workspace_;
 };
 

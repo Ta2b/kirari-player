@@ -119,9 +119,8 @@ class GmflowConvexNet {
 namespace kirari::gpu::cuda {
 
 // The kernel's block: 64 tokens (4 warps, two blocks per SM, 45 KB of shared memory, any card) or 128 (8
-// warps, one block per SM, 78 KB: not on Turing). The fast quarter of the half flow on Ada can use 96 tokens.
-// Its last FP32 sums and its partial sizes use the 64-token block.
-enum class GmflowMlpBlock : int { k64 = 4, k96Fast = 6, k128 = 8 };
+// warps, one block per SM, 78 KB: not on Turing).
+enum class GmflowMlpBlock : int { k64 = 4, k128 = 8 };
 
 class GmflowMlpNet {
  public:
