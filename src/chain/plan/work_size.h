@@ -33,10 +33,10 @@ inline constexpr int kMaxOutputHeight = 2160;
 // The working height that keeps the double of a width x height source within 4K (even width included).
 int span_height_cap(int width, int height);
 // The working size the chain plays, the only one to read: the engines, the ring, the stage and the export
-// take it here. It is work_size, except when SPAN is asked for but does not run for lack of "Restore line
-// art": the source is then kept as is, never downscaled for nothing. When SPAN runs, the working image fits
-// in half of 4K (span_height_cap): a 1440p source with "Source, no downscale" is downscaled to 1080p then
-// doubled to 2160p, not 2880p.
+// take it here. It is work_size, except when SPAN does not run (upscaling off, or a source taller than the
+// step without "Restore line art"): the source is then kept as is, never downscaled for nothing. When SPAN
+// runs, the working image fits in half of 4K (span_height_cap): a 1440p source with "Source, no downscale" is
+// downscaled to 1080p then doubled to 2160p, not 2880p.
 WorkSize chain_work_size(bool upscale, bool restore_lines, int width, int height, int work_height);
 
 }  // namespace kirari::app::play

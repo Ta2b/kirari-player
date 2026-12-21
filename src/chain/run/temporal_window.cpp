@@ -37,12 +37,16 @@ std::size_t TemporalWindow::claim(const DecodedFrame& frame, const gpu::Reductio
 
 std::array<std::size_t, kTemporalFixFrames> TemporalWindow::window(std::size_t center, bool* mirrored) const {
   const Raw& middle = raws_[center];
-  // The neighbors of the same epoch and the same downscale, on either side of the middle pts, nearest first.
+  // The neighbors of the same epoch, the same downscale and the same debanding, on either side of the middle
+  // pts, nearest first: after the grade turns debanding on or off, the window mirrors rather than mixing the
+  // two kinds of grain.
   std::vector<std::size_t> before;
   std::vector<std::size_t> after;
   for (std::size_t i = 0; i < raws_.size(); ++i) {
     const Raw& r = raws_[i];
-    if (i == center || !r.filled || r.epoch != middle.epoch || !(r.reduce == middle.reduce)) continue;
+    if (i == center || !r.filled || r.epoch != middle.epoch || !(r.reduce == middle.reduce) ||
+        r.debanded != middle.debanded)
+      continue;
     if (r.pts_us < middle.pts_us) before.push_back(i);
     if (r.pts_us > middle.pts_us) after.push_back(i);
   }

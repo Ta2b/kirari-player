@@ -56,7 +56,7 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
               net_width, net_height);
     return FusedLoad::Declined;
   }
-  if (inner.refused(ChainStage::Upscale, key) != nullptr) {
+  if (inner.refused(ChainStage::Upscale, key, StagePart::TemporalFix) != nullptr) {
     log->info("fused temporal stabilization refused earlier in the session: encoder cache graph");
     return FusedLoad::Declined;
   }

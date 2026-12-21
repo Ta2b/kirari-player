@@ -133,9 +133,5 @@ bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cud
 // The tier to apply: the measurement if it is from this card and this engine, otherwise the estimate for this
 // engine (estimate_for_engine).
 Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool on_cuda);
-// The estimated tier (gpu_tier.h) for the engine that plays: an NVIDIA card under Vulkan one tier lower, its
-// rule having been set from its CUDA throughput. AMD and Intel rows are left as they are: their Vulkan
-// throughput against the reference card is not measured (docs/engines.md).
-Tier estimate_for_engine(const GpuFacts& gpu, bool on_cuda);
 
 }  // namespace kirari::app::play

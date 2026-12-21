@@ -5,7 +5,8 @@
 // The session memory (StageMemory) remembers each refusal by the stage's signature (model, level, size,
 // engine): the next video, or a reopening, does not restart a 20-minute build already refused. A refused
 // Quality level only makes its stage fall back to Balanced; a cancellation makes nothing fall back at all, it
-// retires the cancelled stage alone, for the current video.
+// retires the cancelled stage, for the current video, and the interpolation that would build after it; never
+// a stage loaded before it (SPAN under a cancelled TemporalFix).
 #pragma once
 
 #include <algorithm>

@@ -68,6 +68,7 @@ std::expected<TierTable, Refusal> parse_tier_table(std::string_view text) {
       rule.contains.push_back(normalized(*text_part));
     }
     rule.integrated = row->get("integrated") != nullptr && row->get("integrated")->value_or(false);
+    rule.vulkan = row->get("vulkan") != nullptr && row->get("vulkan")->value_or(false);
     table.rules.push_back(std::move(rule));
   }
   return table;
@@ -87,21 +88,36 @@ TierEstimate estimate_tier(const TierTable& table, const GpuFacts& gpu) {
     if (rule.vendor != gpu.vendor) continue;
     const bool all =
         std::ranges::all_of(rule.contains, [&](const std::string& part) { return name.contains(part); });
-    if (all) return {.tier = rule.tier, .matched = true, .integrated = rule.integrated};
+    if (all)
+      return {.tier = rule.tier,
+              .matched = true,
+              .integrated = rule.integrated,
+              .cuda_ranked = rule.vendor == GpuVendor::Nvidia && !rule.vulkan};
   }
   // Unknown: what the card can do. Matrix units run neural networks; without them, the VRAM tells the card's
   // class. An iGPU is told by the device type first: Mesa announces the shared system memory as its VRAM, and
   // names recent Intel iGPUs generically ("Intel(R) Graphics (RPL-S)"), so neither the size nor a rule
-  // recognizes it.
+  // recognizes it. An unread heap (0) tells nothing: a discrete card stays one.
   const bool integrated = gpu.vendor == GpuVendor::Apple || gpu.integrated ||
-                          (gpu.vendor != GpuVendor::Nvidia && gpu.vram_bytes <= kGiB);
+                          (gpu.vendor != GpuVendor::Nvidia && gpu.vram_bytes != 0 && gpu.vram_bytes <= kGiB);
   const bool matrices = matrix_units(gpu);
   if (gpu.vram_bytes != 0 && gpu.vram_bytes < 2 * kGiB)
     return {.tier = Tier::Economy, .integrated = integrated};
   if (integrated && !matrices) return {.tier = Tier::Economy, .integrated = true};
   if (matrices && !integrated)
-    return {.tier = gpu.vram_bytes >= 12 * kGiB ? Tier::Quality : Tier::Normal, .integrated = false};
+    return {.tier = gpu.vram_bytes >= 12 * kGiB ? Tier::Quality : Tier::Normal,
+            .integrated = false,
+            .cuda_ranked = gpu.vendor == GpuVendor::Nvidia};
   return {.tier = Tier::Fast, .integrated = integrated};
+}
+
+Tier estimate_for_engine(const TierTable& table, const GpuFacts& gpu, bool on_cuda) {
+  const TierEstimate estimated = estimate_tier(table, gpu);
+  // Under Vulkan (kernel verdict refused, driver too old for the CUDA module, NVK) the same SPAN b8f64 at
+  // 1080p takes 15.4 ms instead of 8.3 on the RTX 4070 Ti (gpu_tiers.toml), 1.86 times slower: about the gap
+  // between two tiers (0.4, 0.7, 1.2 times the reference).
+  if (!estimated.cuda_ranked || on_cuda || estimated.tier == Tier::Economy) return estimated.tier;
+  return static_cast<Tier>(static_cast<int>(estimated.tier) - 1);
 }
 
 }  // namespace kirari::app::play

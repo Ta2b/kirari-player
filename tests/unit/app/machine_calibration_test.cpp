@@ -959,3 +959,54 @@ TEST_CASE("the end of the calibration states the kept chain and what was lowered
   c.tried = {trial(full, false, 12.5, 30.0, 48.0)};
   CHECK(calibration_notice(c).contains("no setting held the target"));
 }
+
+// E12-01: ArtCNN played in place of SPAN is a lighter upscaler, said as such, and the level's lighter models
+// of a chain with one stage too.
+TEST_CASE("the end of the calibration names ArtCNN on a card without matrix units", "[machine_calibration]") {
+  const ChainCandidate full{.span = true, .rife = true, .height = 1080};
+  MachineCalibration c;
+  c.models = calibration_models(Tier::Quality, false);
+  c.chosen = full;
+  c.tried = {CandidateTrial{
+      .chain = full, .holds = true, .lost_percent = 0.1, .fps = 48.0, .low_fps = 48.0, .target_fps = 48.0}};
+  std::string notice = calibration_notice(c);
+  CHECK_FALSE(notice.contains("full quality"));
+  CHECK(notice.contains("ArtCNN"));
+  // The finer models held too: still ArtCNN.
+  c.chosen.finer = true;
+  c.tried[0].chain.finer = true;
+  c.models = finer_models(false);
+  notice = calibration_notice(c);
+  CHECK(notice.contains("ArtCNN"));
+  // SPAN alone with the level's Performance model.
+  const ChainCandidate spans{.span = true, .rife = false, .height = 1080};
+  c.models = calibration_models(Tier::Normal, true);
+  c.chosen = spans;
+  c.tried = {CandidateTrial{
+      .chain = spans, .holds = true, .lost_percent = 0.0, .fps = 24.0, .low_fps = 24.0, .target_fps = 24.0}};
+  notice = calibration_notice(c);
+  CHECK(notice.contains("lighter SPAN model (Performance)"));
+  CHECK_FALSE(notice.contains("ArtCNN"));
+}
+
+// E12-10: a display height out of range is refused, not narrowed to an arbitrary int.
+TEST_CASE("calibration.toml refuses a display height out of range", "[machine_calibration]") {
+  MachineCalibration c{.chosen = {.span = true, .rife = true, .height = 720},
+                       .tried = {{.chain = {.span = true, .rife = true, .height = 720},
+                                  .holds = true,
+                                  .lost_percent = 0.0,
+                                  .fps = 48.0,
+                                  .target_fps = 48.0}},
+                       .gpu = "RTX 4070 Ti",
+                       .date = "2026-11-01",
+                       .display_height = 1080,
+                       .engine = "vulkan"};
+  REQUIRE(parse_calibration(format_calibration(c)));
+  std::string text = format_calibration(c);
+  const std::size_t at = text.find("display_height = 1080");
+  REQUIRE(at != std::string::npos);
+  text.replace(at, std::string_view("display_height = 1080").size(), "display_height = 10000000000");
+  const auto read = parse_calibration(text);
+  REQUIRE_FALSE(read);
+  CHECK(read.error().code == kirari::RefusalCode::ProfileUnreadable);
+}

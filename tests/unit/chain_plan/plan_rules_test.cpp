@@ -1,12 +1,16 @@
 // Pure rules of the chain plan (src/chain/plan), linked without the player: HDR output, the interpolation
-// factor, the SPAN-only height of a source that is not interpolated, the 4K bound of the working size.
+// factor, the SPAN-only height of a source that is not interpolated, the tier for the engine, the working
+// size without upscaling and its 4K bound, the calibrated Auto on an Economy card, the Auto tastes in the
+// menu.
 #include <cmath>
+#include <cstdint>
 #include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "chain/plan/auto_config.h"
 #include "chain/plan/factor.h"
+#include "chain/plan/gpu_tier.h"
 #include "chain/plan/hdr_output.h"
 #include "chain/plan/source_fit.h"
 #include "chain/plan/work_size.h"
@@ -56,6 +60,118 @@ TEST_CASE("plan: a 50 fps source keeps the height SPAN alone holds", "[chain_pla
   calibrated.calibrated = CalibratedChain{.span = true, .rife = true, .height = 1080};
   ChainSettings automatic;
   CHECK(apply_preset(automatic, calibrated, pal50).work_height == 720);
+}
+
+namespace {
+
+constexpr std::uint64_t kGiB = std::uint64_t{1} << 30U;
+
+}  // namespace
+
+TEST_CASE("plan: the Vulkan rows of NVIDIA cards are not lowered under Vulkan (E58-01)", "[chain_plan]") {
+  const GpuFacts gtx{
+      .name = "NVIDIA GeForce GTX 1080 Ti", .vendor = GpuVendor::Nvidia, .vram_bytes = 11 * kGiB};
+  CHECK(estimate_tier(gtx).tier == Tier::Fast);
+  CHECK(estimate_for_engine(gtx, false) == Tier::Fast);
+  CHECK(estimate_for_engine(gtx, true) == Tier::Fast);
+  const GpuFacts titan{.name = "NVIDIA TITAN Xp", .vendor = GpuVendor::Nvidia, .vram_bytes = 12 * kGiB};
+  CHECK(estimate_for_engine(titan, false) == Tier::Fast);
+  // A row ranked by its CUDA throughput goes one tier lower under Vulkan.
+  const GpuFacts rtx{.name = "NVIDIA GeForce RTX 3060",
+                     .vendor = GpuVendor::Nvidia,
+                     .vram_bytes = 12 * kGiB,
+                     .tensor_cores = true};
+  CHECK(estimate_for_engine(rtx, true) == Tier::Fast);
+  CHECK(estimate_for_engine(rtx, false) == Tier::Economy);
+  // An unknown NVIDIA card: lowered when its estimate comes from its Tensor cores, not otherwise.
+  const GpuFacts unknown_rtx{.name = "NVIDIA GeForce RTX 9090",
+                             .vendor = GpuVendor::Nvidia,
+                             .vram_bytes = 16 * kGiB,
+                             .tensor_cores = true};
+  CHECK(estimate_tier(TierTable{}, unknown_rtx).cuda_ranked);
+  CHECK(estimate_for_engine(TierTable{}, unknown_rtx, false) == Tier::Normal);
+  const GpuFacts unknown_gtx{
+      .name = "NVIDIA GeForce GTX 9090", .vendor = GpuVendor::Nvidia, .vram_bytes = 8 * kGiB};
+  CHECK(estimate_for_engine(TierTable{}, unknown_gtx, false) == Tier::Fast);
+  // AMD and Intel are left as they are.
+  const GpuFacts amd{
+      .name = "AMD Radeon RX 7900 XTX", .vendor = GpuVendor::Amd, .vram_bytes = 24 * kGiB, .wmma = true};
+  CHECK(estimate_for_engine(amd, false) == estimate_tier(amd).tier);
+}
+
+TEST_CASE("plan: a discrete card whose VRAM is unread is not taken for an iGPU (E09-09)", "[chain_plan]") {
+  const GpuFacts amd{.name = "AMD Radeon Unknown", .vendor = GpuVendor::Amd, .vram_bytes = 0};
+  const TierEstimate estimate = estimate_tier(TierTable{}, amd);
+  CHECK_FALSE(estimate.integrated);
+  CHECK(estimate.tier == Tier::Fast);
+  const GpuFacts small{.name = "AMD Radeon Unknown", .vendor = GpuVendor::Amd, .vram_bytes = kGiB / 2};
+  CHECK(estimate_tier(TierTable{}, small).tier == Tier::Economy);
+}
+
+TEST_CASE("plan: without upscaling the source keeps its size (E09-02)", "[chain_plan]") {
+  CHECK(chain_work_size(false, true, 1920, 1080, 540) == WorkSize{1920, 1080});
+  CHECK(chain_work_size(false, false, 1920, 1080, 720) == WorkSize{1920, 1080});
+  CHECK(chain_work_size(false, true, 3840, 2160, 720) == WorkSize{3840, 2160});
+  // With SPAN: reduced then doubled, as before.
+  CHECK(chain_work_size(true, true, 1920, 1080, 540) == WorkSize{960, 540});
+  // The menu's "Upscaling: Off" under Auto Normal (540p) leaves Custom at the source's size.
+  ChainSettings off;
+  off.preset = Preset::Custom;
+  off.upscale = false;
+  off.work_height = 540;
+  CHECK(chain_work_size(off, 1920, 1080) == WorkSize{1920, 1080});
+}
+
+TEST_CASE("plan: an Economy card calibrated with RIFE alone interpolates (E09-01)", "[chain_plan]") {
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 23.976};
+  Machine machine{.tier = Tier::Economy, .display_height = 1080, .display_hz = 60.0};
+  machine.calibrated = CalibratedChain{.span = false, .rife = true};
+  const ChainSettings automatic;
+  REQUIRE(covers(*machine.calibrated, automatic));
+  const ChainSettings out = apply_preset(automatic, machine, source);
+  CHECK(out.rife_auto);
+  CHECK(out.rife_factor == 2);
+  CHECK_FALSE(out.upscale);
+  CHECK(out.work_height == 0);
+  // The same card without a calibration plays Economy: neither SPAN nor RIFE.
+  machine.calibrated.reset();
+  const ChainSettings economy = apply_preset(automatic, machine, source);
+  CHECK_FALSE(economy.upscale);
+  CHECK(economy.rife_factor == 0);
+  // SPAN alone wanted under a calibration that kept RIFE alone: not covered, Economy's estimate.
+  machine.calibrated = CalibratedChain{.span = false, .rife = true};
+  ChainSettings sharper_only;
+  sharper_only.auto_smoother = false;
+  const ChainSettings bounded = apply_preset(sharper_only, machine, source);
+  CHECK_FALSE(bounded.upscale);
+  CHECK(bounded.rife_factor == 0);
+}
+
+TEST_CASE("plan: the Auto tastes keep the Auto preset (E36-01)", "[chain_plan]") {
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 23.976};
+  const Machine machine{.tier = Tier::Normal, .display_height = 1080, .display_hz = 60.0};
+  const ChainSettings before = apply_preset(ChainSettings{}, machine, source);
+  REQUIRE(before.preset == Preset::Auto);
+  // Unticking "Auto: sharper picture" rebuilds the chain (with_preset_chain): still Auto.
+  ChainSettings unticked = before;
+  unticked.auto_sharper = false;
+  unticked = apply_preset(unticked, machine, source);
+  REQUIRE(preset_chain_differs(before, unticked));
+  CHECK(preset_after_edit(before, unticked) == Preset::Auto);
+  ChainSettings smoother = before;
+  smoother.auto_smoother = false;
+  smoother = apply_preset(smoother, machine, source);
+  CHECK(preset_after_edit(before, smoother) == Preset::Auto);
+  // A chain setting by hand: Custom.
+  ChainSettings by_hand = before;
+  by_hand.upscale = false;
+  CHECK(preset_after_edit(before, by_hand) == Preset::Custom);
+  // Another preset chosen, or nothing changed: kept.
+  ChainSettings quality = before;
+  quality.preset = Preset::Quality;
+  quality.upscale = false;
+  CHECK(preset_after_edit(before, quality) == Preset::Quality);
+  CHECK(preset_after_edit(before, before) == Preset::Auto);
 }
 
 TEST_CASE("plan: SPAN never doubles beyond 4K, whatever the source", "[chain_plan]") {
