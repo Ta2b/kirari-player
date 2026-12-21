@@ -1,6 +1,7 @@
-// Debanding of a source's RGB image, at its size, before SPAN (KernelOps::deband): libplacebo's algorithm
-// (pl_shader_deband, one iteration, no grain), done once per source instead of on each frame presented in 4K,
-// and before the network sharpens the steps of an 8-bit gradient.
+// Debanding of a source's RGB image, at its size, before SPAN (KernelOps::deband): inspired by libplacebo's
+// pl_shader_deband (one iteration), but with integer offsets, a fixed noise per pixel, no grain and no
+// bilinear read, like its reference kernels/ref/deband.cpp and the Vulkan shader. Done once per source
+// instead of on each frame presented in 4K, and before the network sharpens the steps of an 8-bit gradient.
 #pragma once
 
 #include <cuda_runtime_api.h>

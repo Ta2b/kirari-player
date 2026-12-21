@@ -86,10 +86,27 @@ struct RepeatedLog {
   std::int64_t since_us = 0;
 };
 
+RepeatedLog& repeated_log() {
+  static RepeatedLog repeated;
+  return repeated;
+}
+
+// The count still pending when the screen closes: a message repeated until then would otherwise be written
+// once, without its number.
+void flush_repeated_log(spdlog::logger& log) {
+  RepeatedLog& repeated = repeated_log();
+  const std::scoped_lock lock(repeated.mutex);
+  if (repeated.repeats > 0)
+    log.warn("libplacebo: previous message repeated {} times in {} s", repeated.repeats,
+             (host_now_us() - repeated.since_us) / 1'000'000);
+  repeated.last.clear();
+  repeated.repeats = 0;
+}
+
 void placebo_log(void* priv, pl_log_level level, const char* message) {
   if (level > PL_LOG_WARN) return;
   auto* log = static_cast<spdlog::logger*>(priv);
-  static RepeatedLog repeated;
+  RepeatedLog& repeated = repeated_log();
   {
     const std::scoped_lock lock(repeated.mutex);
     const std::int64_t now = host_now_us();
@@ -329,14 +346,20 @@ std::string preferred_rtx_name(pl_vk_inst inst) {
   if (enumerate(inst->instance, &count, nullptr) != VK_SUCCESS || count < 2) return {};
   std::vector<VkPhysicalDevice> devices(count);
   if (enumerate(inst->instance, &count, devices.data()) != VK_SUCCESS) return {};
+  // A software device (lavapipe, installed next to a single RTX) is not a second card, as in device_names.
+  std::string rtx;
+  int cards = 0;
   for (VkPhysicalDevice device : devices) {
     VkPhysicalDeviceProperties properties{};
     properties_of(device, &properties);
-    if (properties.vendorID == kNvidiaPci && properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU &&
+    if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
+    ++cards;
+    if (rtx.empty() && properties.vendorID == kNvidiaPci &&
+        properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU &&
         std::string_view(properties.deviceName).contains("RTX"))
-      return properties.deviceName;
+      rtx = properties.deviceName;
   }
-  return {};
+  return cards >= 2 ? rtx : std::string();
 }
 
 // The card to request from libplacebo: the options', otherwise the preferred RTX (null: automatic choice).
@@ -621,6 +644,7 @@ PlaceboScreen::Impl::~Impl() {
   if (surface != VK_NULL_HANDLE) SDL_Vulkan_DestroySurface(inst->instance, surface, nullptr);
   pl_vk_inst_destroy(&inst);
   pl_log_destroy(&log);
+  if (channel) flush_repeated_log(*channel);
   if (window != nullptr) SDL_DestroyWindow(window);
   // The surface's destruction goes to the compositor before the process hands over to SDL_Quit.
   SDL_PumpEvents();
@@ -770,9 +794,11 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
     impl->channel->info("engines on their own queue (family {}, queue {}), beside the display",
                         engines.family, engines.index);
   } else {
+    // Queue 0 of the compute family, which libplacebo also submits to (its compute passes, or the display
+    // when that family is the graphics one): not necessarily the display queue.
     impl->channel->warn(
-        "engines on the display queue (family {}): the device has no other one, each "
-        "engine pass delays the displayed frame",
+        "engines on queue 0 of family {}, shared with libplacebo (no free queue): its passes and the "
+        "engines' wait for each other",
         engines.family);
   }
   auto osd = OsdText::create();

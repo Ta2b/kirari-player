@@ -160,6 +160,57 @@ TEST_CASE("flashes: a long sequence under three flashes per second (BT.1702, IRI
   CHECK(*at <= 5'200'000);
 }
 
+TEST_CASE("flashes: a long sequence keeps its start when a short one takes over (E30-01)", "[flash_guard]") {
+  // 2.5 flashes per second for 4 s (the long rule only), then 4 per second for 2 s: the short rule concludes
+  // first with a start in the last second, the long one after with a start at the first flash.
+  FlashGuard guard;
+  std::optional<std::int64_t> first_turn;
+  std::optional<std::int64_t> from;
+  bool was_on = false;
+  for (int i = 0; i < 6 * 48; ++i) {
+    const double t = i / 48.0;
+    const double phase = t < 4.0 ? t * 5.0 : 20.0 + ((t - 4.0) * 8.0);
+    const bool on = static_cast<int>(phase) % 2 == 1;
+    const std::int64_t pts = i * std::int64_t{20'833};
+    if (on != was_on && !first_turn) first_turn = pts;
+    was_on = on;
+    if (guard.push(pts, on ? 203.0 : 0.0)) from = guard.danger_from();
+  }
+  REQUIRE(first_turn);
+  REQUIRE(from);
+  CHECK(*from <= *first_turn + 50'000);
+}
+
+TEST_CASE("flashes: a later rule does not move the start into the previous sequence (E30-01)",
+          "[flash_guard]") {
+  // A burst at 6 flashes per second, a pause of 1.5 s (the hold, then calm), then the slow-then-fast strobe:
+  // the second sequence's start may go back to its own first flash, not into the first burst.
+  FlashGuard guard;
+  std::int64_t first_end = 0;
+  std::optional<std::int64_t> second_from;
+  bool in_first = true;
+  for (int i = 0; i < 12 * 48; ++i) {
+    const double t = i / 48.0;
+    bool on = false;
+    if (t < 1.0) {
+      on = static_cast<int>(t * 12.0) % 2 == 1;
+    } else if (t >= 2.5 && t < 8.5) {
+      const double s = t - 2.5;
+      on = static_cast<int>(s < 4.0 ? s * 5.0 : 20.0 + ((s - 4.0) * 8.0)) % 2 == 1;
+    }
+    const std::int64_t pts = i * std::int64_t{20'833};
+    const bool limited = guard.push(pts, on ? 203.0 : 0.0);
+    if (in_first && !limited && t > 1.0) {
+      in_first = false;
+      first_end = pts;
+    }
+    if (!in_first && limited) second_from = guard.danger_from();
+  }
+  REQUIRE_FALSE(in_first);
+  REQUIRE(second_from);
+  CHECK(*second_from >= first_end);
+}
+
 TEST_CASE("flashes: under 160 cd/m² only, like IRIS (BT.1702)", "[flash_guard]") {
   // The dark image at 160 cd/m² or more: not a flash, whatever the difference (IRIS: 0.8 of white).
   FlashGuard dark;

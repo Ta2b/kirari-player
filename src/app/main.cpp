@@ -240,17 +240,21 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
   kirari::app::play::end_session();  // an intended relaunch is not a crash
   kirari::close_log();               // execv replaces the process: the log queue is written before
 #ifdef _WIN32
-  static_cast<void>(fresh);  // _spawnv always launches a new process
-  // The executable is kept in a string that lives until the launch (c_str() of a temporary would dangle).
-  const std::string program = executable.string();
-  std::vector<std::string> arguments{kirari::app::play::windows_quoted(program)};
-  for (const std::string& argument : kept) arguments.push_back(kirari::app::play::windows_quoted(argument));
-  std::vector<const char*> pointers;
-  for (const std::string& argument : arguments) pointers.push_back(argument.c_str());
+  static_cast<void>(fresh);  // _wspawnv always launches a new process
+  // Wide strings, whatever the code page: a folder named in Japanese does not depend on the UTF-8 manifest.
+  // The arguments are UTF-8 (the manifest's argv), quoted, then widened. Kept until the launch.
+  const auto wide = [](const std::string& utf8) { return kirari::core::path_from_utf8(utf8).native(); };
+  const std::wstring program = executable.native();
+  std::vector<std::wstring> arguments{
+      wide(kirari::app::play::windows_quoted(kirari::core::to_utf8(executable)))};
+  for (const std::string& argument : kept)
+    arguments.push_back(wide(kirari::app::play::windows_quoted(argument)));
+  std::vector<const wchar_t*> pointers;
+  for (const std::wstring& argument : arguments) pointers.push_back(argument.c_str());
   pointers.push_back(nullptr);
-  if (_spawnv(_P_NOWAIT, program.c_str(), pointers.data()) != -1) return 0;
+  if (_wspawnv(_P_NOWAIT, program.c_str(), pointers.data()) != -1) return 0;
   const int error = errno;
-  return relaunch_failed(log_file, std::format("_spawnv: {} (errno {})", std::strerror(error), error));
+  return relaunch_failed(log_file, std::format("_wspawnv: {} (errno {})", std::strerror(error), error));
 #else
   // In an AppImage, the .AppImage file: close_on_exec_all makes the mount disappear at relaunch.
   const std::filesystem::path program =

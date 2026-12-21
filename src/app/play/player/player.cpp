@@ -317,6 +317,16 @@ std::string unreadable_text(const std::filesystem::path& file, const std::option
                          visible_error(*why));
 }
 
+// The files set aside at startup, in one line.
+std::string joined_notes(const std::vector<std::string>& notes) {
+  std::string line;
+  for (const std::string& note : notes) {
+    if (note.empty()) continue;
+    line += line.empty() ? note : " · " + note;
+  }
+  return line;
+}
+
 // A scripted run (benchmark, snapshot, keys, hidden window): its exit code says an unreadable file.
 bool scripted_open(const PlayOptions& options) {
   return options.hidden || options.bench_out || options.snapshot || !options.keys.empty();
@@ -333,6 +343,18 @@ std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
     if (const auto at = resume_from(paths::resume(settings_path.parent_path()), file)) return *at;
   }
   return file_options.start_us;
+}
+
+// A video that does not open brings back to the home screen with the reason. The position and pause forced
+// for it (relaunch, home screen) must not carry over to the next video chosen there.
+std::string drop_unopened(std::filesystem::path& file, const Refusal& refused,
+                          std::optional<std::int64_t>& forced_start, bool& forced_paused) {
+  std::string problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
+                                        visible_error(refused));
+  file.clear();
+  forced_start.reset();
+  forced_paused = false;
+  return problem;
 }
 
 // The window and the swapchain the command line and play.toml request.
@@ -519,11 +541,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const bool from_home = !given || (reopened_after && launch_options.file.empty());
   std::filesystem::path file = unreadable.empty() ? options.file : std::filesystem::path();
   std::string problem = unreadable;  // the chosen video does not read: said on the home screen
-  std::string set_aside_notes;       // play.toml or settings.toml set aside
-  for (const std::string& note : startup_notes) {
-    if (note.empty()) continue;
-    set_aside_notes += set_aside_notes.empty() ? note : " · " + note;
-  }
+  std::string set_aside_notes = joined_notes(startup_notes);  // play.toml or settings.toml set aside
   // On the home screen, under its buttons; in direct playback, on the first video's image.
   if (from_home && !set_aside_notes.empty())
     problem += problem.empty() ? set_aside_notes : " · " + set_aside_notes;
@@ -550,8 +568,11 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
+  WindowsHdr windows_hdr;  // destroyed before the window: its thread joined, then the screen restored
   while (true) {
     if (file.empty()) {
+      // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
+      windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
       auto picked = run_home(home, state, problem);
       if (!picked && relaunch_after_loss(picked.error(), {}, std::nullopt, false)) return {};
@@ -571,9 +592,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       auto probed = probe_video(file, true);
       if (!probed) {
         log->warn("{}", probed.error().detail);
-        problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
-                                  visible_error(probed.error()));
-        file.clear();
+        problem = drop_unopened(file, probed.error(), forced_start, forced_paused);
         continue;
       }
       video = std::move(*probed);
@@ -628,9 +647,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         if (relaunch_after_loss(opened.error(), file, relaunch_start_us(), forced_paused)) return {};
         if (scripted) return std::unexpected(std::move(opened.error()));
         // The video, chosen on the home screen or by double-click, brings back there with the reason.
-        problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
-                                  visible_error(opened.error()));
-        file.clear();
+        problem = drop_unopened(file, opened.error(), forced_start, forced_paused);
         continue;
       }
       library = std::move(*opened);
@@ -668,7 +685,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .details = settings.stats.all,
                   .next_key = next_key,
                   .engines = std::move(*engines),
-                  .display = window_display((*screen)->window())};
+                  .display = window_display((*screen)->window()),
+                  .windows_hdr = windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
     library_now = &player.library;
     engines_now = &player.engines;

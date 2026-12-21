@@ -80,6 +80,9 @@ struct DisplayFacts {
 
 // What an EDID says (128 bytes per block, extensions included); an unreadable block is ignored.
 DisplayFacts parse_edid(std::span<const std::uint8_t> edid);
+// A luminance a screen can announce: finite and positive, 10,000 nits at most (the PQ ceiling). A half float
+// 0x7C00 (infinity) or a NaN from a damaged EDID is not kept, nor is such a value from DXGI.
+bool plausible_nits(double nits);
 // "MAG 272U E16 · HDR10, peak 1037 nits, average 265, black 0.00064 nit · OLED: no (EDID)"
 std::string describe(const DisplayFacts& display);
 // For the log, after describe: empty as long as a single EDID block announces the peak or the black;
@@ -112,7 +115,8 @@ constexpr std::optional<bool> vrr_armed_from(std::uint32_t crtc, std::optional<s
 // connector named in full ("DP-2" for "card1-DP-2"), then the EDID's name. Two screens of the same model
 // carry the same name: if the first won, its connector would pass for the window's (VRR armed and KWin
 // settings of the other screen). The common EDID is returned, without a connector or a state specific to an
-// output: unknown rather than wrong. Without any recognized name, the first.
+// output: unknown rather than wrong. Several screens without any recognized name: nothing, for the same
+// reason.
 //
 // instance (Windows): the interface path of the window's monitor (EnumDisplayDevices,
 // EDD_GET_DEVICE_INTERFACE_NAME), or its instance identifier. The screen whose connector (SetupAPI's instance

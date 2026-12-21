@@ -60,11 +60,9 @@ GlueLaunch pick_d2_direct32(std::span<const int> scales);
 GlueLaunch pick_d1_direct32(std::span<const int> scales);
 // Its shared memory bytes, for sources of scales scales (the last carries 52 channels).
 int glue_smem(std::span<const int> scales, int reduce);
-// D1 in FP16 on Ada: the narrow tile separates the flow and the warp in the same CUDA block.
+// The narrow tile of the D2 glue (pick_d2_taps, pick_d2_direct32): the flow and the warp in two steps of
+// the same CUDA block.
 inline constexpr int kStagedGlueWidth = 16;
-// The fixed scales are only kept for the measured plans and the per-pixel stored encoding.
-GlueLaunch pick_staged_glue(std::span<const int> scales);
-int staged_glue_smem(std::span<const int> scales);
 
 // The last layer of the last block (the transposed), end included (nets/rife/finish.cu): only its first tile
 // of 32 channels (the block's flow and the mask are there), then fused_finish in its epilogue instead of
@@ -96,7 +94,6 @@ struct Layer {
   int in_ld = 0, out_ld = 0, out_ch = 0, cin = 0;
   bool residual = false;
   bool activation = false;
-  int rejected = 0;  // shapes discarded when tuning: output different from the reference
   DeviceBuffer w, bias, slope;
   dim3 grid;
   int smem = 0;
@@ -109,10 +106,6 @@ struct Layer {
   int glue_smem = 0;
   std::vector<int> glue_scales;
   int glue_reduce = 1;
-  GlueLaunch staged_glue = nullptr;
-  dim3 staged_glue_grid;
-  int staged_glue_smem = 0;
-  bool stage_motion = false;
   // The last layer of the last block, end included (pick_finish): its kernel (null otherwise), its weights
   // stored for a tile of 32, its tiles of 32 per phase, its grid and its shared memory.
   FinishLaunch finish = nullptr;

@@ -37,6 +37,10 @@ std::string square_script();
 // overflow the image.
 std::string shape_script(int left, int top, int side);
 
+// Script on 640×360 with `events` lines shown together on [0, 2) s: blurred text (\blur), edge blur with
+// border and shadow (\be), blurred drawings, karaoke on a moving line. Enough work for libass's threads.
+std::string busy_script(int events);
+
 inline constexpr int kScriptWidth = 640;
 inline constexpr int kScriptHeight = 360;
 

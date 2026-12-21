@@ -212,8 +212,8 @@ TEST_CASE("Native FP16 SPAN: Winograd follows the direct path, and the bands do 
           "[cuda][span_native]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const auto [channels, mode] =
-      GENERATE(std::pair(64, SpanWinograd::On), std::pair(64, SpanWinograd::Vertical),
-               std::pair(48, SpanWinograd::Vertical), std::pair(48, SpanWinograd::VerticalSecondDirect));
+      GENERATE(std::pair(64, SpanWinograd::Vertical), std::pair(48, SpanWinograd::Vertical),
+               std::pair(48, SpanWinograd::VerticalSecondDirect));
   INFO("Winograd mode: " << static_cast<int>(mode) << ", channels: " << channels);
   Random random;
   span_fp8::Package package = random_package(random, channels, channels == 48 ? 5 : 8);
@@ -239,7 +239,7 @@ TEST_CASE("Native FP16 SPAN: Winograd follows the direct path, and the bands do 
     const bool vertical =
         winograd == SpanWinograd::Vertical || winograd == SpanWinograd::VerticalUnrolled || second_direct;
     CHECK(grid.accepts_shift(2, 2) == !vertical);
-    if (winograd != SpanWinograd::On && band == 5) check_layered_tiles(*net, in, workspace, second_direct);
+    if (band == 5) check_layered_tiles(*net, in, workspace, second_direct);
     return launch_once(*net, in);
   };
   const std::vector<double> direct = run(SpanWinograd::Off, 0), wino = run(mode, 0);

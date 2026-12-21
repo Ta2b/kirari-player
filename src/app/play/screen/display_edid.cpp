@@ -40,6 +40,11 @@
 #endif
 
 namespace kirari::app::play {
+
+bool plausible_nits(double nits) {
+  return std::isfinite(nits) && nits > 0.0 && nits <= 10'000.0;
+}
+
 namespace {
 
 // --- EDID blocks ---
@@ -68,12 +73,6 @@ double half_to_double(std::uint16_t h) {
   if (exponent == 0) return sign * std::ldexp(mantissa, -24);
   if (exponent == 31) return sign * INFINITY;
   return sign * std::ldexp(mantissa + 1024, exponent - 25);
-}
-
-// A luminance a screen can announce: finite and positive, 10,000 nits at most (the PQ ceiling). A half float
-// 0x7C00 (infinity) or a NaN from a damaged EDID is not kept.
-bool plausible_nits(double nits) {
-  return std::isfinite(nits) && nits > 0.0 && nits <= 10'000.0;
 }
 
 std::string monitor_name(std::span<const std::uint8_t> base) {
@@ -597,7 +596,9 @@ std::optional<DisplayFacts> pick_display(const std::vector<DisplayFacts>& found,
     if (named->vrr != facts.vrr) named->vrr.reset();
   }
   if (named) return named;
-  return by_output.empty() ? found.front() : *by_output.front();
+  // Several screens and none recognised (a name with neither the output nor the EDID's, or the same output
+  // on two cards): unknown rather than another screen's peak, black and VRR floor.
+  return std::nullopt;
 }
 
 std::optional<DisplayFacts> read_display(std::string_view wanted, std::string_view instance) {

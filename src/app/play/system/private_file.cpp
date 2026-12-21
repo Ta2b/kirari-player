@@ -59,6 +59,24 @@ std::unexpected<Refusal> write_failure(const fs::path& path, std::string_view wh
 std::error_code last_error() {
   return {errno, std::generic_category()};
 }
+
+// The whole text through fd, then fd closed, in every case. A signal during write (curl's SIGCHLD, a
+// profiler) is not a failure: the write is taken up again. The error is the system's cause, empty when it
+// gave none.
+std::expected<void, std::error_code> write_all(int fd, std::string_view text) {
+  for (std::string_view left = text; !left.empty();) {
+    const ssize_t wrote = ::write(fd, left.data(), left.size());
+    if (wrote < 0 && errno == EINTR) continue;
+    if (wrote <= 0) {
+      const std::error_code cause = wrote < 0 ? last_error() : std::error_code{};
+      ::close(fd);
+      return std::unexpected(cause);
+    }
+    left.remove_prefix(static_cast<std::size_t>(wrote));
+  }
+  if (::close(fd) != 0) return std::unexpected(last_error());
+  return {};
+}
 #endif
 
 }  // namespace
@@ -90,17 +108,7 @@ std::expected<void, Refusal> write_private_file(const fs::path& given, std::stri
   // account could open it.
   const int fd = ::open(scratch.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
   if (fd < 0) return write_failure(path, "cannot create", last_error());
-  for (std::string_view left = text; !left.empty();) {
-    const ssize_t wrote = ::write(fd, left.data(), left.size());
-    if (wrote < 0 && errno == EINTR) continue;
-    if (wrote <= 0) {
-      const std::error_code cause = wrote < 0 ? last_error() : std::error_code{};
-      ::close(fd);
-      return failed("cannot write", cause);
-    }
-    left.remove_prefix(static_cast<std::size_t>(wrote));
-  }
-  if (::close(fd) != 0) return failed("cannot write", last_error());
+  if (auto written = write_all(fd, text); !written) return failed("cannot write", written.error());
 #endif
   // Retried as write_atomic does: under Windows, Defender scanning the new file refuses the flush for a
   // moment.
@@ -133,17 +141,7 @@ std::expected<void, Refusal> write_private_scratch(const fs::path& path, std::st
   const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
   // Not failed(): the file there is someone else's, it is not removed.
   if (fd < 0) return write_failure(path, "cannot create", last_error());
-  for (std::string_view left = text; !left.empty();) {
-    const ssize_t wrote = ::write(fd, left.data(), left.size());
-    if (wrote < 0 && errno == EINTR) continue;
-    if (wrote <= 0) {
-      const std::error_code cause = wrote < 0 ? last_error() : std::error_code{};
-      ::close(fd);
-      return failed("cannot write", cause);
-    }
-    left.remove_prefix(static_cast<std::size_t>(wrote));
-  }
-  if (::close(fd) != 0) return failed("cannot write", last_error());
+  if (auto written = write_all(fd, text); !written) return failed("cannot write", written.error());
 #endif
   return {};
 }

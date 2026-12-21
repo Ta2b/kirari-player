@@ -40,7 +40,8 @@ kirari_add_module(app
     # screen/: the screen (libplacebo, Wayland, physical display, VRR)
     play/screen/display_contract.cpp play/screen/display_edid.cpp play/screen/display_follow.cpp
     play/screen/display_gpu.cpp play/screen/display_probe.cpp play/screen/look_catalog.cpp
-    play/screen/placebo_cache.cpp play/screen/placebo_feedback.cpp play/screen/placebo_grade.cpp
+    play/screen/graded_outputs.cpp play/screen/placebo_cache.cpp play/screen/placebo_feedback.cpp
+    play/screen/placebo_grade.cpp play/screen/placebo_peak.cpp
     play/screen/placebo_imgui.cpp play/screen/placebo_offscreen.cpp play/screen/placebo_open.cpp
     play/screen/placebo_overlays.cpp play/screen/placebo_present.cpp play/screen/placebo_ring.cpp
     play/screen/placebo_screen.cpp play/screen/placebo_snapshot.cpp play/screen/placebo_source_grade.cpp

@@ -260,6 +260,9 @@ vec3 ajk_gamut(vec3 n) {
     // saturation already goes from 0.5 to 0.8 (an SDR skin (255, 199, 158): 0.65, 0.74 after the stack);
     // beyond 0.9, these are clear reds and oranges (fire, hair), expanded.
     float d = hi - lo;
+    // No expansion at this saturation (w below is 0): returned before the hue, which divides by d (NaN on an
+    // exact gray, left to the driver's NaN handling).
+    if (sat <= 0.15) return n;
     float hue = hi == r709.r ? mod((r709.g - r709.b) / d, 6.0) / 6.0
                              : (hi == r709.g ? ((r709.b - r709.r) / d + 2.0) / 6.0 : ((r709.r - r709.g) / d + 4.0) / 6.0);
     float skin = smoothstep(0.0, 0.03, hue) * (1.0 - smoothstep(0.11, 0.15, hue)) * (1.0 - smoothstep(0.85, 0.95, sat));

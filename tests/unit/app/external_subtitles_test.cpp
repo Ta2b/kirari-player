@@ -1,6 +1,7 @@
 #include "app/play/session/external_subtitles.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -8,6 +9,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "core/utf8_path.h"
+#include "media/selection.h"
+#include "media/track.h"
 
 using kirari::app::play::find_external_subtitles;
 
@@ -78,5 +82,64 @@ TEST_CASE("External subtitles: the wanted language goes before the cut at 16 (A1
   REQUIRE(found.size() == kirari::app::play::kMaxExternalSubtitles);
   CHECK(found[0].path.filename() == "28_French.srt");
   CHECK(found[1].path.filename() == "2_English.srt");
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("External subtitles: the dialogue before the forced track of its language (E32-01)",
+          "[subtitles]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-forced";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir / "Subs" / "Episode 01");
+  touch(dir / "Episode 01.mkv");
+  touch(dir / "Episode 01.en.forced.srt");
+  touch(dir / "Episode 01.en.srt");
+  touch(dir / "Subs" / "Episode 01" / "3_English [Forced].srt");
+  touch(dir / "Subs" / "Episode 01" / "4_English.srt");
+  const auto found = find_external_subtitles(dir / "Episode 01.mkv");
+  REQUIRE(found.size() == 4);
+  // The first file is the one played when the container has no readable track (pipeline.cpp).
+  CHECK_FALSE(found[0].forced);
+  CHECK_FALSE(found[1].forced);
+  CHECK(found[2].forced);
+  CHECK(found[3].forced);
+  CHECK(std::ranges::count_if(found, [](const auto& s) { return s.forced; }) == 2);
+
+  // The track choice among them, as the pipeline offers them (Pipeline::choose): the complete track.
+  std::vector<kirari::media::TrackInfo> candidates;
+  for (std::size_t k = 0; k < found.size(); ++k)
+    candidates.push_back({.index = 100 + static_cast<int>(k),
+                          .kind = kirari::media::TrackKind::Subtitle,
+                          .codec = "subrip",
+                          .language = found[k].language,
+                          .title = kirari::core::to_utf8(found[k].path.filename()),
+                          .forced = found[k].forced});
+  kirari::media::LanguagePriorities priorities;
+  priorities.subtitles = {"eng"};
+  const auto choice = kirari::media::choose_tracks(candidates, priorities);
+  REQUIRE(choice.subtitle);
+  CHECK_FALSE(found.at(static_cast<std::size_t>(*choice.subtitle - 100)).forced);
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("External subtitles: a recap episode or another part is not the video's (E32-03)", "[subtitles]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-recap";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  touch(dir / "Show - 01.mkv");
+  touch(dir / "Show - 01.srt");
+  touch(dir / "Show - 01.5.srt");
+  touch(dir / "Show - 01.5.en.srt");
+  touch(dir / "Show - 01.v2.srt");
+  touch(dir / "Show - 01.part2.srt");
+  touch(dir / "Show - 01.en.srt");
+  touch(dir / "Movie.mkv");
+  touch(dir / "Movie.2.srt");  // a second track of a video whose name ends in a letter: its own
+  const auto found = find_external_subtitles(dir / "Show - 01.mkv");
+  REQUIRE(found.size() == 2);
+  CHECK(found[0].path.filename() == "Show - 01.en.srt");
+  CHECK(found[1].path.filename() == "Show - 01.srt");
+  const auto movie = find_external_subtitles(dir / "Movie.mkv");
+  REQUIRE(movie.size() == 1);
+  CHECK(movie[0].path.filename() == "Movie.2.srt");
   std::filesystem::remove_all(dir);
 }

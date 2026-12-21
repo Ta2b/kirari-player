@@ -130,3 +130,62 @@ TEST_CASE("libass parity: enlarged output, smaller source video, change of targe
   CHECK(after.width == 1920);
   parity.check(4.5, large);  // \move at the new scale
 }
+
+namespace {
+
+// The canvases of one script rendered at these instants by a renderer with `threads` libass threads.
+std::vector<Canvas> rendered(kirari::subs::AssLibrary& library, const kirari::subs::SubtitleTrack& track,
+                             int threads, const RenderTarget& target, const std::vector<double>& instants) {
+  std::vector<std::unique_ptr<SubtitleAtlas>> returned;
+  kirari::subs::AtlasPool pool{
+      [&](std::unique_ptr<SubtitleAtlas> atlas) { returned.push_back(std::move(atlas)); }};
+  auto renderer = kirari::subs::SubtitleRenderer::create(library, {.render_threads = threads});
+  REQUIRE(renderer);
+  std::vector<Canvas> out;
+  for (const double seconds : instants) {
+    for (auto& atlas : returned) pool.give_back(std::move(atlas));
+    returned.clear();
+    const RenderRequest request{
+        .pts_us = static_cast<std::int64_t>(seconds * 1e6), .epoch = 0, .target = target};
+    auto outcome = renderer->render(track, request, pool);
+    REQUIRE(outcome);
+    REQUIRE(std::holds_alternative<SubtitleFrame>(*outcome));
+    out.push_back(kirari::subs::test::draw(std::get<SubtitleFrame>(*outcome)));
+  }
+  return out;
+}
+
+}  // namespace
+
+// The player renders with four libass threads (pipeline.h), through the multithreaded-rendering patch
+// (ports/libass): its output must be the single thread's, bit for bit, on the reference script and on a
+// script of 200 simultaneous lines (blur, edge blur, drawings, karaoke) that spreads over the threads.
+TEST_CASE("libass parity: four render threads give the single thread's image, bit for bit", "[parity]") {
+  auto library = kirari::subs::AssLibrary::create().value();
+  const RenderTarget target{.width = 1280, .height = 720, .video_width = 640, .video_height = 360};
+  const auto reference =
+      kirari::subs::SubtitleTrack::from_ass(library, kirari::subs::test::reference_script()).value();
+  const std::vector<double> lines{0.5, 1.5, 2.5, 3.5, 4.5};
+  const auto one = rendered(library, reference, 1, target, lines);
+  const auto four = rendered(library, reference, 4, target, lines);
+  REQUIRE(one.size() == four.size());
+  for (std::size_t i = 0; i < one.size(); ++i) {
+    INFO("reference script, pts " << lines[i] << " s");
+    check_same(four[i], one[i]);
+  }
+
+  const auto busy =
+      kirari::subs::SubtitleTrack::from_ass(library, kirari::subs::test::busy_script(200)).value();
+  const std::vector<double> instants{0.0, 0.25, 0.6, 1.0, 1.4, 1.9};
+  const auto busy_one = rendered(library, busy, 1, target, instants);
+  // Twice with four threads: a race shows as a difference from one run to the next as well.
+  for (int run = 0; run < 2; ++run) {
+    const auto busy_four = rendered(library, busy, 4, target, instants);
+    REQUIRE(busy_four.size() == busy_one.size());
+    for (std::size_t i = 0; i < busy_one.size(); ++i) {
+      INFO("busy script, run " << run << ", pts " << instants[i] << " s");
+      CHECK(busy_one[i].covered().x1 > 0);  // something is drawn
+      check_same(busy_four[i], busy_one[i]);
+    }
+  }
+}

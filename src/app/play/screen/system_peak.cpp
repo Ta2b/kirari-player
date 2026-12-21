@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 
+#include "app/play/screen/display_edid.h"
 #include "app/play/system/config_home.h"
 #include "app/play/system/json_scan.h"
 #include "core/log.h"
@@ -123,10 +124,13 @@ std::optional<double> dxgi_peak(HMONITOR monitor, double* full_frame_nits) {
       if (SUCCEEDED(output->QueryInterface(__uuidof(IDXGIOutput6), reinterpret_cast<void**>(&output6)))) {
         DXGI_OUTPUT_DESC1 desc{};
         if (SUCCEEDED(output6->GetDesc1(&desc)) &&
-            desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 && desc.MaxLuminance > 0.0F &&
+            desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 &&
+            plausible_nits(static_cast<double>(desc.MaxLuminance)) &&
             (monitor == nullptr || desc.Monitor == monitor) && (!best || desc.MaxLuminance > *best)) {
           best = static_cast<double>(desc.MaxLuminance);
-          full_frame = static_cast<double>(desc.MaxFullFrameLuminance);
+          full_frame = plausible_nits(static_cast<double>(desc.MaxFullFrameLuminance))
+                           ? static_cast<double>(desc.MaxFullFrameLuminance)
+                           : 0.0;
         }
         output6->Release();
       }

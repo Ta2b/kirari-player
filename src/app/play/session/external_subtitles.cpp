@@ -8,6 +8,7 @@
 #include <optional>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
@@ -17,6 +18,8 @@
 #include "core/text.h"
 #include "core/utf8_path.h"
 #include "media/language.h"
+#include "media/selection.h"
+#include "media/track.h"
 
 namespace kirari::app::play {
 namespace {
@@ -66,14 +69,48 @@ std::string loose(std::string_view name) {
   return out;
 }
 
+bool digit(char c) {
+  return c >= '0' && c <= '9';
+}
+
+// The first tag after the name names another video: the number goes on ("Episode 01" then ".5", the recap
+// 01.5), or a version or a part ("v2", "part2", "ep3").
+bool names_another_video(std::string_view video, std::string_view rest) {
+  const std::string_view tag = rest.substr(1, rest.find('.', 1) - 1);
+  if (tag.empty()) return false;
+  if (digit(tag.front())) return !video.empty() && digit(video.back());
+  for (const std::string_view mark : {"v", "part", "pt", "ep"}) {
+    if (tag.size() > mark.size() && tag.starts_with(mark) &&
+        std::ranges::all_of(tag.substr(mark.size()), digit))
+      return true;
+  }
+  return false;
+}
+
 // What follows the video's name in the subtitle's name (".fr"), or nothing if it is not its own.
 std::optional<std::string> tags_after(const std::string& name, const std::string& stem) {
   for (const auto& [n, v] : {std::pair{name, stem}, std::pair{loose(name), loose(stem)}}) {
     if (v.empty() || !n.starts_with(v)) continue;
     std::string rest = n.substr(v.size());
-    if (rest.empty() || rest.front() == '.') return rest;  // "Épisode 010.srt" is not "Épisode 01"
+    if (rest.empty()) return rest;
+    // "Épisode 010.srt" is not "Épisode 01", nor "Épisode 01.5.srt".
+    if (rest.front() == '.' && !names_another_video(v, rest)) return rest;
   }
   return std::nullopt;
+}
+
+// "forced" among the words of the tags ("eng.forced", "3_English [Forced]").
+bool forced_in(std::string_view tags) {
+  std::string word;
+  for (const char c : std::string(tags) + ' ') {
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+      word.push_back(core::ascii_lower(c));
+    } else {
+      if (word == "forced") return true;
+      word.clear();
+    }
+  }
+  return false;
 }
 
 void add(std::vector<ExternalSubtitle>& found, const std::filesystem::path& path, std::string_view tags) {
@@ -83,7 +120,8 @@ void add(std::vector<ExternalSubtitle>& found, const std::filesystem::path& path
        .label = language.empty()
                     ? i18n::tr_format("External · {}", core::to_utf8(path.filename()))
                     : i18n::tr_format("External · {} · {}", language, core::to_utf8(path.filename())),
-       .language = tag});
+       .language = tag,
+       .forced = forced_in(tags)});
 }
 
 bool is_subs_dir(const std::string& name) {
@@ -146,9 +184,13 @@ std::vector<ExternalSubtitle> find_external_subtitles(const std::filesystem::pat
       if (rest && it->is_regular_file(entry)) add(found, path, *rest);
     }
   }
-  // The wanted language first: the cut at kMaxExternalSubtitles must not leave it out.
+  // The wanted language first: the cut at kMaxExternalSubtitles must not leave it out. Within a language, the
+  // dialogue before a forced, signs or SDH track, which the name order would put first (".en.forced" before
+  // ".en.srt"): the first file is the one played when the container has no readable track.
   std::ranges::sort(found, {}, [&](const ExternalSubtitle& s) {
-    return std::pair(-media::language_score(wanted, s.language), core::to_utf8(s.path.filename()));
+    const std::string name = core::to_utf8(s.path.filename());
+    const bool dialogue = !s.forced && media::is_full_dialogue(media::TrackInfo{.title = name});
+    return std::tuple(-media::language_score(wanted, s.language), !dialogue, name);
   });
   if (found.size() > kMaxExternalSubtitles) found.resize(kMaxExternalSubtitles);
   return found;

@@ -120,12 +120,12 @@ bool FlashGuard::dangerous(Kind& kind, std::int64_t pts_us, std::int64_t& from) 
                        .first_turn_us = kind.turns.empty() ? pts_us : kind.turns.front()});
   while (!kind.busy.empty() && kind.busy.front().pts_us <= pts_us - kFlashLongWindowUs) kind.busy.pop_front();
   // Two transitions make a flash: more than three flashes, at least seven transitions in the second.
-  if (in_second > std::ptrdiff_t{2} * kFlashesPerSecond) {
-    from = kind.turns.front();
-    return true;
-  }
-  // The long sequence: the time spent at kFlashLongTransitions or more, over the last five seconds.
-  if (in_second < kFlashLongTransitions || kind.busy.size() < 2) return false;
+  const bool fast = in_second > std::ptrdiff_t{2} * kFlashesPerSecond;
+  if (fast) from = kind.turns.front();
+  // The long sequence: the time spent at kFlashLongTransitions or more, over the last five seconds. Judged
+  // even when the short rule holds: its start is older (a strobe that speeds up is dangerous from its first
+  // seconds, IRIS's extended sequence), and the short rule's would leave them undimmed.
+  if (in_second < kFlashLongTransitions || kind.busy.size() < 2) return fast;
   std::int64_t busy_us = 0;
   std::optional<std::int64_t> first;
   // It starts at the first transition of its first loaded second, not at the end of that second.
@@ -134,8 +134,8 @@ bool FlashGuard::dangerous(Kind& kind, std::int64_t pts_us, std::int64_t& from) 
     busy_us += std::next(it)->pts_us - it->pts_us;
     if (!first) first = it->first_turn_us;
   }
-  if (busy_us < kFlashLongBusyUs || !first) return false;
-  from = *first;
+  if (busy_us < kFlashLongBusyUs || !first) return fast;
+  from = fast ? std::min(from, *first) : *first;
   return true;
 }
 
@@ -146,7 +146,15 @@ bool FlashGuard::judge(std::int64_t pts_us) {
   const bool red = dangerous(red_, pts_us, from_red);
   if (lum || red) {
     const std::int64_t from = lum && red ? std::min(from_lum, from_red) : lum ? from_lum : from_red;
-    if (pts_us >= limited_until_) danger_from_ = from;
+    if (pts_us >= limited_until_) {
+      // A new sequence: it does not reach back into the previous one, which ended at limited_until_.
+      previous_end_ = limited_until_;
+      danger_from_ = std::max(from, previous_end_);
+    } else {
+      // Held already: a rule that concludes later can still move the start back (the long sequence behind a
+      // short one), never into the previous sequence.
+      danger_from_ = std::min(danger_from_, std::max(from, previous_end_));
+    }
     limited_until_ = pts_us + kFlashHoldUs;
   }
   return pts_us < limited_until_;

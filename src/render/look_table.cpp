@@ -311,8 +311,9 @@ std::expected<void, Refusal> LookTable::set_looks(std::string_view look_hook_tex
   impl_->lut_names = std::move(names);
   impl_->built = false;
   // libplacebo drops a hook that failed for the session, by its signature: a new stack takes a new one, so
-  // that removing a faulty LUT gives the look back.
+  // that removing a faulty LUT gives the look back; the table is tried again with it.
   ++impl_->hook.signature;
+  impl_->failed = false;
   return {};
 }
 

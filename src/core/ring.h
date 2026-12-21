@@ -100,9 +100,11 @@ struct RingFrame {
   std::int64_t planned_gap_us = 0;
   // The frame's sources were debanded before SPAN (KernelOps::deband): the display no longer debands.
   bool debanded = false;
-  // The frame's sources were graded at the output of SPAN (chain/run/source_grade.h): the display shows it as
-  // is, in the color space of its output, without going through the grade again.
-  bool graded = false;
+  // The frame's sources were graded at the output of SPAN (chain/run/source_grade.h): the display shows it
+  // without going through the grade again, in the color space of the output it was graded for. 0: not graded;
+  // otherwise that output's serial (SourceGradeState::output), which the display turns back into its color
+  // space: after an HDR/SDR switch, the frames already graded are not those of the new output.
+  std::uint32_t graded = 0;
   std::uint32_t epoch = 0;        // from a past epoch: main does not present it, but returns the slot
   std::uint64_t ready_value = 0;  // value of the slot's semaphore to wait for before reading
   // Host instant (host_now_us) when gpu submitted the write of the slot; 0: unknown. main derives the frame

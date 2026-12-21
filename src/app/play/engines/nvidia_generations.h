@@ -1,7 +1,7 @@
-// What Auto takes from each NVIDIA generation: one row per generation, what the card can do for Kirari and,
-// for each choice, whether it is measured or deduced. Only Ada is measured (RTX 4070 Ti, the measurement
-// machine's card); the others are deduced from their architecture compared with Ada. Each card's tier stays
-// that of data/gpu_tiers.toml (its FP16 matrix throughput compared with the 4070 Ti).
+// What Auto takes from each NVIDIA generation: one row per generation, its architectures and whether the
+// native SPAN is presumed there (cuda_arch.cpp). The backend decides at creation (gpu/nvidia/card_rules.h);
+// this table only lets the menu presume it before a backend opens. Each card's tier stays that of
+// data/gpu_tiers.toml (its FP16 matrix throughput compared with the 4070 Ti).
 #pragma once
 
 #include <optional>
@@ -14,12 +14,8 @@ enum class NvidiaGeneration : unsigned char { Turing, Ampere, Ada, Hopper, Black
 
 struct GenerationRow {
   NvidiaGeneration generation;
-  std::string_view name;
   std::span<const std::string_view> archs;  // "sm75", "sm86"…
   bool span_native = false;                 // native SPAN FP16 (SpanFp8Net::supported_fp16_device)
-  bool gmflow_fast = false;                 // fast GMFlow's f16 kernels (nets/gmflow/pair_flow_net.cpp)
-  std::string_view measured;                // what is measured on this generation
-  std::string_view deduced;                 // what is deduced, and from what
 };
 
 // All generations, from the oldest to the most recent.

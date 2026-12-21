@@ -27,6 +27,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/screen/placebo_impl.h"
+#include "app/play/screen/placebo_peak.h"
 #include "app/play/session/osd_text.h"
 #include "app/play/session/present_watch.h"
 #include "app/play/ui/visible_error.h"
@@ -232,17 +233,12 @@ void PlaceboScreen::Impl::keep_pass_times(bool graded_now) const {
     anime4k_gpu_us.add(static_cast<std::uint32_t>(anime4k_frame_ns / 1000));
 }
 
-std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image, const pl_frame& target) {
+std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image, const pl_frame& target,
+                                                          bool profiled) {
   KIRARI_TRACE("composition");
   pl_render_params params = pl_render_default_params;
-  // A frame already graded in the exact space of the target (PQ bounded at the screen's peak) has nothing to
-  // measure: libplacebo's peak detection added a full-size pass and a synchronous GPU readback on the display
-  // thread there. Under a loaded CUDA chain, RTX 4070 Ti, 165 Hz, HDR10: render p50/p99 2.7/21 ms with it,
-  // 0.2/0.6 ms without; display drops 167 to 272 against 108 over 20 s, identical output. Delayed detection
-  // (allow_delayed) did not hold: 148 drops.
-  if (frame_graded && image != nullptr && target.color.transfer == PL_COLOR_TRC_PQ &&
-      target.color.hdr.max_luma > 0.0F && std::isfinite(target.color.hdr.max_luma) &&
-      pl_color_space_equal(&image->color, &target.color))
+  // The peak measurement: only where it changes the output (placebo_peak.h).
+  if (image != nullptr && !peak_detection_needed(image->color, target.color, frame_graded))
     params.peak_detect_params = nullptr;
   switch (final_scaler) {
     case FinalScaler::Default:
@@ -275,19 +271,21 @@ std::expected<void, Refusal> PlaceboScreen::Impl::compose(const pl_frame* image,
   }
   // The GPU time of each pass, always recorded (libplacebo returns it one or two frames late): all passes for
   // the display, the grade's and Anime4K's separately.
-  params.info_callback = [](void* priv, const pl_render_info* info) {
-    static_cast<Impl*>(priv)->note_pass(*info->pass);
-  };
-  params.info_priv = const_cast<Impl*>(this);
-  grade_frame_ns = 0;
-  anime4k_frame_ns = 0;
-  display_frame_ns = 0;
+  if (profiled) {
+    params.info_callback = [](void* priv, const pl_render_info* info) {
+      static_cast<Impl*>(priv)->note_pass(*info->pass);
+    };
+    params.info_priv = const_cast<Impl*>(this);
+    grade_frame_ns = 0;
+    anime4k_frame_ns = 0;
+    display_frame_ns = 0;
+  }
   // Without an image, pl_render_image clears the target by itself (border, black): a separate clear would be
   // one full-screen write too many per presentation.
   if (!pl_render_image(renderer, image, &target, &params)) {
     return std::unexpected(Refusal{RefusalCode::VendorCallFailed, "pl_render_image failed"});
   }
-  if (image != nullptr) keep_pass_times(graded_now);
+  if (image != nullptr && profiled) keep_pass_times(graded_now);
   return {};
 }
 

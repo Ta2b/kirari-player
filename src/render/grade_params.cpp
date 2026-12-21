@@ -45,7 +45,7 @@ void apply_scene_light(const GradeSettings& s, GradeParams& p) {
 
 // The punch of the anime pass (100%: the method as is).
 void apply_anime(const GradeSettings& s, GradeParams& p) {
-  p.an_punch = std::clamp((s.anime_contrast - 100) / 100.0, -1.0, 2.0);
+  p.an_punch = std::clamp((s.anime_contrast - 100) / 100.0, -1.0, 1.0);  // kAnimePercent: 0 to 200 %
   p.an_chroma = std::clamp(s.anime_saturation / 100.0, 0.0, 2.0);
   // Extended colors, always whole: the HDR grade uses the display's gamut; whoever wants the source's colors
   // turns the grade off.
@@ -58,8 +58,11 @@ void apply_anime(const GradeSettings& s, GradeParams& p) {
 
 std::expected<void, Refusal> check_grade_settings(const GradeSettings& s) {
   using namespace grade_limits;
-  for (const auto& result : {check("shadows", s.shadows, kShadows), check("black_lo", s.black_lo, kBlackNits),
-                             check("black_hi", s.black_hi, kBlackNits)}) {
+  const core::Range<double> percent{kAnimePercent.lo, kAnimePercent.hi};
+  for (const auto& result :
+       {check("shadows", s.shadows, kShadows), check("black_lo", s.black_lo, kBlackNits),
+        check("black_hi", s.black_hi, kBlackNits), check("anime_contrast", s.anime_contrast, percent),
+        check("anime_saturation", s.anime_saturation, percent)}) {
     if (!result) return result;
   }
   return {};
@@ -131,7 +134,9 @@ std::optional<BlackThresholds> black_thresholds(std::span<const double> step_nit
   const std::size_t above = std::min(below + 1, step_nits.size() - 1);
   const double hi = std::lerp(step_nits[below], step_nits[above], at - static_cast<double>(below));
   const double lo = 0.5 * (step_nits[0] + step_nits[1]);
-  if (!(hi > lo) || lo < 0.0) return std::nullopt;
+  // A first step above the thresholds' range (an aberrant ramp, a raised output) would make decide_grade
+  // refuse the whole grade: no true black instead.
+  if (!(hi > lo) || lo < 0.0 || lo >= grade_limits::kBlackNits.hi) return std::nullopt;
   return BlackThresholds{.lo = lo, .hi = std::min(hi, grade_limits::kBlackNits.hi)};
 }
 

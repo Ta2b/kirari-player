@@ -275,6 +275,7 @@ class Session {
   void on_frame(const RingFrame& frame);
   void on_subtitles(subs::SubtitleFrame&& frame);
   void on_refusal(const StageRefusal& refusal);
+  void on_subtitle_refusal(const Refusal& refusal);  // a non-fatal refusal of the subs thread
   // The source abandoned playback (drive unplugged, share lost): its end of stream is not the end of the
   // video. A failure, which says so and does not move on to the next episode.
   void on_stream_ended(const StreamEnded& end) {

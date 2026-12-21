@@ -27,12 +27,14 @@ using kirari::media::FlashGuard;
 
 constexpr std::int64_t kFrameUs = 41'708;  // 23,976 i/s
 
-// A video of `frames` images: the left half of the screen (cells 0 to 7) alternates between 0 and 400 cd/m²
-// at `transitions` transitions per second (6 flashes for 12) from flash_from to flash_to (in images), the
-// rest is a fixed background at 300 cd/m². The limiter and the pre-analysis dimming read it as the timeline
-// would; returns the gains per image.
-std::map<std::int64_t, FlashDim> run(int frames, int flash_from, int flash_to, std::int64_t delay_us,
-                                     double transitions = 12.0, const std::vector<int>& cuts = {}) {
+// A video of `frames` images: the left half of the screen (cells 0 to 7) is at 400 cd/m² while phase(i), the
+// transitions since the flashes started, is even, at 0 otherwise and outside the flashes (no phase); the rest
+// is a fixed background at 300 cd/m². The limiter and the pre-analysis dimming read it as the timeline would;
+// returns the gains per image.
+template <class Phase>
+std::map<std::int64_t, FlashDim> run_phase(int frames, std::int64_t delay_us, Phase phase,
+                                           const std::vector<int>& cuts = {},
+                                           const std::vector<int>& lost = {}) {
   FlashGuard guard;
   FlashDimmer dimmer(delay_us);
   std::map<std::int64_t, FlashDim> out;
@@ -43,12 +45,13 @@ std::map<std::int64_t, FlashDim> run(int frames, int flash_from, int flash_to, s
     const std::int64_t pts = i * kFrameUs;
     FlashCells cells =
         kirari::media::flat_cells(kirari::media::kFlashCellsW, kirari::media::kFlashCellsH, 300.0F);
-    const bool flashing = i >= flash_from && i < flash_to;
-    const bool on = flashing && static_cast<int>((i - flash_from) * kFrameUs / 1e6 * transitions) % 2 == 0;
+    const std::optional<double> at = phase(i);
+    const bool on = at && static_cast<int>(*at) % 2 == 0;
     for (int y = 0; y < cells.h; ++y) {
       for (int x = 0; x < 8; ++x)
         cells.nits.at(static_cast<std::size_t>((y * cells.w) + x)) = on ? 400.0F : 0.0F;
     }
+    if (std::ranges::contains(lost, i)) cells = FlashCells{};  // the analysis of this image is missing
     const bool danger = guard.push(pts, cells);
     dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until());
     if (std::ranges::contains(cuts, i)) dimmer.cut(pts);
@@ -57,6 +60,18 @@ std::map<std::int64_t, FlashDim> run(int frames, int flash_from, int flash_to, s
   dimmer.finish();
   keep();
   return out;
+}
+
+// Flashes at `transitions` transitions per second (6 flashes for 12) from flash_from to flash_to (in images).
+std::map<std::int64_t, FlashDim> run(int frames, int flash_from, int flash_to, std::int64_t delay_us,
+                                     double transitions = 12.0, const std::vector<int>& cuts = {}) {
+  return run_phase(
+      frames, delay_us,
+      [&](int i) -> std::optional<double> {
+        if (i < flash_from || i >= flash_to) return std::nullopt;
+        return static_cast<double>(i - flash_from) * static_cast<double>(kFrameUs) / 1e6 * transitions;
+      },
+      cuts);
 }
 
 float gain_at(const FlashDim& dim, int x, int y) {
@@ -106,6 +121,50 @@ TEST_CASE("attenuation: a long sequence is attenuated from its start (BT.1702, I
   const auto dims = run(240, 24, 192, kirari::media::kDimDelayUs, 5.0);
   REQUIRE(dims.contains(24 * kFrameUs));
   CHECK(gain_at(dims.at(24 * kFrameUs), 0, 0) < 0.6F);
+}
+
+TEST_CASE("attenuation: a strobe that speeds up is attenuated from its slow start (IRIS, E30-01)",
+          "[flash_dimmer]") {
+  // The IRIS case of an extended sequence: 2.5 flashes per second (5 transitions) for 4 s, under the
+  // three-flash rule, then 4 flashes per second (8 transitions) for 2 s. The short rule concludes first,
+  // about half a second after the change, with a start 1 s back; the long one concludes after, with a start
+  // at the first flash. IRIS marks the whole sequence from its first flash: its first bright image is dimmed.
+  constexpr int kStart = 24;
+  const auto seconds = [](int i) {
+    return static_cast<double>(i - kStart) * static_cast<double>(kFrameUs) / 1e6;
+  };
+  const auto dims = run_phase(260, kirari::media::kDimDelayUs, [&](int i) -> std::optional<double> {
+    const double t = seconds(i);
+    if (t < 0.0 || t >= 6.0) return std::nullopt;
+    return t < 4.0 ? t * 5.0 : 20.0 + ((t - 4.0) * 8.0);
+  });
+  REQUIRE(dims.contains(kStart * kFrameUs));
+  CHECK(gain_at(dims.at(kStart * kFrameUs), 0, 0) < 0.6F);
+  // Two seconds in, still at the slow rate: dimmed as well.
+  const int two_s = kStart + 48;
+  REQUIRE(dims.contains(two_s * kFrameUs));
+  CHECK(gain_at(dims.at(two_s * kFrameUs), 0, 0) < 0.9F);
+}
+
+TEST_CASE("attenuation: lost analyses in a sequence do not start it over (E30-06)", "[flash_dimmer]") {
+  // 3 s at 6 flashes per second; the analyses of three images in the middle are missing. The light does not
+  // come back after them: the same gains as without the loss, on the images that have one.
+  const std::vector<int> lost{100, 101, 102};
+  const auto whole = run(192, 72, 144, kirari::media::kDimDelayUs);
+  const auto holed = run_phase(
+      192, kirari::media::kDimDelayUs,
+      [](int i) -> std::optional<double> {
+        if (i < 72 || i >= 144) return std::nullopt;
+        return static_cast<double>(i - 72) * static_cast<double>(kFrameUs) / 1e6 * 12.0;
+      },
+      {}, lost);
+  for (int i = 103; i < 120; ++i) {
+    CAPTURE(i);
+    const std::int64_t pts = i * kFrameUs;
+    if (!whole.contains(pts)) continue;  // an image without a gain under 1
+    REQUIRE(holed.contains(pts));
+    CHECK(gain_at(holed.at(pts), 0, 0) <= gain_at(whole.at(pts), 0, 0) + 0.05F);
+  }
 }
 
 TEST_CASE("attenuation: two close bursts, a single gain, without rising in between", "[flash_dimmer]") {

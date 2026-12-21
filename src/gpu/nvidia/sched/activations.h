@@ -81,6 +81,15 @@ class SharedActivations {
     }
     return offset;
   }
+  // reserve for the fused engine user, whose region (region_offset) ends at bytes; joined: user already holds
+  // this area. A refusal on an area user has not joined (a load, a move to another lane) also takes its
+  // region back out: a failed engine would otherwise push the regions of the others up for the rest of the
+  // session.
+  std::expected<void, Refusal> reserve_region(const void* user, bool joined, std::int64_t bytes) {
+    auto reserved = reserve(bytes);
+    if (!reserved && !joined) drop_region(user);
+    return reserved;
+  }
   void drop_region(const void* user) {
     std::erase_if(regions_, [user](const Region& r) { return r.user == user; });
     std::erase_if(keepers_, [user](const Keeper& k) { return k.user == user; });

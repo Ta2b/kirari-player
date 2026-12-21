@@ -65,7 +65,7 @@ class RingStage : public VideoStage, public FrameSink {
     SourceId right;
     bool uninterpolated = false;  // RingFrame::uninterpolated
     bool debanded = false;        // RingFrame::debanded
-    bool graded = false;          // RingFrame::graded
+    std::uint32_t graded = 0;     // RingFrame::graded
     bool repeated = false;        // RingFrame::repeated: copy of a frame already computed
   };
   // Number of outputs of frame (1 to kMaxOutputs), decided once when it reaches the head; 1 by default. A

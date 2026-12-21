@@ -75,6 +75,43 @@ std::string numbered_script(int lines) {
   return script;
 }
 
+std::string busy_script(int events) {
+  std::string script(kHeader);
+  for (int i = 0; i < events; ++i) {
+    const int x = 20 + ((i * 37) % 600);
+    const int y = 20 + ((i * 53) % 320);
+    switch (i % 4) {
+      case 0:  // blurred text
+        script += std::format(
+            "Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{{\\an7\\pos({},{})\\blur{}}}Line {}\\N"
+            "second row\n",
+            x, y, 1 + (i % 5), i);
+        break;
+      case 1:  // edge blur, border and shadow
+        script += std::format(
+            "Dialogue: 1,0:00:00.00,0:00:02.00,Default,,0,0,0,,{{\\an5\\pos({},{})\\be{}\\bord2\\shad1}}Sign "
+            "{}\n",
+            x, y, 1 + (i % 3), i);
+        break;
+      case 2:  // blurred drawing
+        script += std::format(
+            "Dialogue: 2,0:00:00.00,0:00:02.00,Default,,0,0,0,,{{\\an7\\pos({},{})\\blur2\\p1}}m 0 0 l {} 0 "
+            "{} {} "
+            "0 {}{{\\p0}}\n",
+            x, y, 8 + (i % 30), 8 + (i % 30), 8 + (i % 20), 8 + (i % 20));
+        break;
+      default:  // karaoke with a moving line
+        script += std::format(
+            "Dialogue: "
+            "3,0:00:00.00,0:00:02.00,Default,,0,0,0,,{{\\move({},{},{},{})\\k20}}ka{{\\k30}}ra{{\\k40}}"
+            "o{{\\k50}}ke\n",
+            x, y, 640 - x, y);
+        break;
+    }
+  }
+  return script;
+}
+
 float Canvas::opacity_at(int x, int y) const {
   return opacity[index(x, y, width)];
 }

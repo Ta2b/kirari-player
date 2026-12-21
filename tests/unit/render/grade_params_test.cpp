@@ -143,6 +143,20 @@ TEST_CASE("true black: thresholds drawn from the measured ramp") {
   // Flat or failed: nothing.
   CHECK_FALSE(black_thresholds(std::vector<double>(kBlackRampSteps, 0.0), 2.0));
   CHECK_FALSE(black_thresholds(std::vector<double>{0.1}, 2.0));
+  // A raised output, the first step above the thresholds' range: nothing, rather than a decision that
+  // refuses the whole grade (E23-11).
+  for (std::size_t k = 0; k < ramp.size(); ++k) ramp[k] = 60.0 + static_cast<double>(k);
+  CHECK_FALSE(black_thresholds(ramp, 2.0));
+}
+
+TEST_CASE("grade settings: the anime pass's percentages out of range are refused (E23-12)", "[render]") {
+  GradeSettings settings;
+  CHECK(check_grade_settings(settings));
+  settings.anime_contrast = 300;
+  CHECK_FALSE(check_grade_settings(settings));
+  settings.anime_contrast = 200;
+  settings.anime_saturation = -10;
+  CHECK_FALSE(check_grade_settings(settings));
 }
 
 TEST_CASE("anime SDR output: surfaces at SDR white, headroom for the shot's highlights, true black kept",

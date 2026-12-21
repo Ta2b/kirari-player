@@ -1,6 +1,17 @@
 // Windows's display configuration (windows_display.h).
 #include "app/play/screen/windows_display.h"
 
+namespace kirari::app::play {
+
+HdrState hdr_of(const AdvancedColorFacts& facts) {
+  if (facts.info2)
+    return {.supported = (*facts.info2 & (1U << 4)) != 0, .active = (*facts.info2 & (1U << 5)) != 0};
+  return {.supported = facts.supported && !facts.wide_enforced,
+          .active = facts.enabled && !facts.wide_enforced};
+}
+
+}  // namespace kirari::app::play
+
 #if defined(_WIN32)
 #include <cwchar>
 
@@ -36,12 +47,34 @@ std::optional<ActivePaths> active_paths() {
   return std::nullopt;
 }
 
-std::optional<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO> advanced_color(const DISPLAYCONFIG_PATH_INFO& path) {
+namespace {
+// The Windows 11 24H2 structure (wingdi.h, SDK 10.0.26100), restated here: an older SDK does not have it.
+constexpr auto kGetAdvancedColorInfo2 = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(15);
+struct AdvancedColorInfo2 {
+  DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+  UINT32 value;  // AdvancedColorFacts::info2
+  UINT32 color_encoding;
+  UINT32 bits_per_channel;
+  UINT32 active_color_mode;
+};
+}  // namespace
+
+std::optional<AdvancedColorFacts> advanced_color(const DISPLAYCONFIG_PATH_INFO& path) {
+  AdvancedColorFacts out;
+  AdvancedColorInfo2 info2{};
+  info2.header = {kGetAdvancedColorInfo2, sizeof(info2), path.targetInfo.adapterId, path.targetInfo.id};
+  if (DisplayConfigGetDeviceInfo(&info2.header) == ERROR_SUCCESS) out.info2 = info2.value;
   DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO color{};
   color.header = {DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, sizeof(color), path.targetInfo.adapterId,
                   path.targetInfo.id};
-  if (DisplayConfigGetDeviceInfo(&color.header) != ERROR_SUCCESS) return std::nullopt;
-  return color;
+  if (DisplayConfigGetDeviceInfo(&color.header) == ERROR_SUCCESS) {
+    out.supported = color.advancedColorSupported != 0;
+    out.enabled = color.advancedColorEnabled != 0;
+    out.wide_enforced = color.wideColorEnforced != 0;
+  } else if (!out.info2) {
+    return std::nullopt;
+  }
+  return out;
 }
 
 std::optional<WindowMonitor> window_monitor(SDL_Window* window) {

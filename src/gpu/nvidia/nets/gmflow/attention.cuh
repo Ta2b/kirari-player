@@ -37,11 +37,6 @@ inline constexpr int kLds = kD + 8;     // stride of a row in shared memory (wit
 inline constexpr int kSteps = kD / 16;  // k step of 16 over the channels
 inline constexpr int kPairs = kD / 16;  // pairs of n8 tiles over the channels
 inline constexpr int kTileBytes = kRows * kLds * 2;
-inline constexpr int kFastQueryRows = 48;
-inline constexpr int kFastQueryThreads = 96;
-inline constexpr int kFastQuerySmem = (kFastQueryRows + 32) * kLds * 2 + 32 * 4;
-inline constexpr int kRegionShift = 28;
-inline constexpr std::uint32_t kTokenMask = (1U << kRegionShift) - 1U;
 inline constexpr int kSmemBytes = 2 * kTileBytes + kRows * 4;  // K, V and the keys' regions
 inline constexpr float kLog2e = 1.4426950408889634F;
 
@@ -168,28 +163,17 @@ __global__ void __launch_bounds__(kThreads) qkv_kernel(QkvParams p) {
   }
 }
 
-template <bool Indexed>
-__device__ __forceinline__ int attention_token(const Grid& g, int window, int t, const std::uint32_t* index,
-                                               int& region) {
-  if constexpr (Indexed) {
-    const std::uint32_t entry = __ldg(index + static_cast<long>(window) * g.length + t);
-    region = static_cast<int>(entry >> kRegionShift);
-    return static_cast<int>(entry & kTokenMask);
-  }
-  return token_of(g, window, t, region);
-}
-
 // 64 rows of part part (0: q, 1: k, 2: v) of the tokens first.. of the window, in shared memory (stride
 // kLds), zeros beyond the window. regions (non-null): each key's region, -1 beyond.
-template <int Rows, int Threads, bool Indexed>
+template <int Rows, int Threads>
 __device__ __forceinline__ void load_rows(__half* s, int* regions, const AttnParams& p, const __half* qkv,
-                                          int window, int first, int part, const std::uint32_t* index) {
+                                          int window, int first, int part) {
   const int chunk = static_cast<int>(threadIdx.x) & 15;
   for (int row = static_cast<int>(threadIdx.x) >> 4; row < Rows; row += Threads / 16) {
     const int t = first + row;
     const bool ok = t < p.grid.length;
     int region = -1;
-    const int token = ok ? attention_token<Indexed>(p.grid, window, t, index, region) : 0;
+    const int token = ok ? token_of(p.grid, window, t, region) : 0;
     const __half* from = qkv + static_cast<long>(token) * kQkv + part * kD + chunk * 8;
     cn::cp_async16(cn::smem_u32(s + row * kLds + chunk * 8), from, ok);
     if (regions != nullptr && chunk == 0) regions[row] = ok ? region : -1;
@@ -494,9 +478,8 @@ __device__ __forceinline__ void short_attention_tail(int tail, bool active,
 }
 
 // blockIdx.x covers the tile's queries, blockIdx.y the window and blockIdx.z the batch.
-template <Acc A, bool Normalized, int QueryRows, int Threads, bool Indexed = false>
-__device__ __forceinline__ void attention(const AttnParams& p, unsigned char* smem_raw,
-                                          const std::uint32_t* index = nullptr) {
+template <Acc A, bool Normalized, int QueryRows, int Threads>
+__device__ __forceinline__ void attention(const AttnParams& p, unsigned char* smem_raw) {
   static_assert(QueryRows == 16 * (Threads / 32));
   constexpr int KeyRows = Normalized ? 32 : kRows;
   auto* sk = reinterpret_cast<__half*>(smem_raw);
@@ -512,12 +495,12 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
   constexpr bool skip_padding = false;
 #endif
   // The warps outside the window still take part in the block's copies and barriers.
-  const bool active = (!skip_padding && !Indexed && QueryRows == kRows) || first + warp * 16 < p.grid.length;
+  const bool active = (!skip_padding && QueryRows == kRows) || first + warp * 16 < p.grid.length;
   const __half* qkv = p.qkv + static_cast<long>(batch) * p.tokens * kQkv;
   // Q in V's buffer, K of the first tile in its own; Q goes into registers.
-  load_rows<QueryRows, Threads, Indexed>(sv, nullptr, p, qkv, window, first, 0, index);
+  load_rows<QueryRows, Threads>(sv, nullptr, p, qkv, window, first, 0);
   cp_async_commit();
-  load_rows<KeyRows, Threads, Indexed>(sk, kreg, p, qkv, window, 0, 1, index);
+  load_rows<KeyRows, Threads>(sk, kreg, p, qkv, window, 0, 1);
   cp_async_commit();
   cp_async_wait<1>();
   __syncthreads();
@@ -534,10 +517,10 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
   for (int h = 0; h < 2; ++h) {
     const int t = first + warp * 16 + (lane >> 2) + 8 * h;
     qreg[h] = 0;
-    tokens[h] = t < p.grid.length ? attention_token<Indexed>(p.grid, window, t, index, qreg[h]) : -1;
+    tokens[h] = t < p.grid.length ? token_of(p.grid, window, t, qreg[h]) : -1;
   }
   __syncthreads();  // Q is in registers: V's buffer is free
-  load_rows<KeyRows, Threads, Indexed>(sv, nullptr, p, qkv, window, 0, 2, index);
+  load_rows<KeyRows, Threads>(sv, nullptr, p, qkv, window, 0, 2);
   cp_async_commit();
   cn::Frag<Normalized ? Acc::kF16 : Acc::kF32> o[2 * kPairs];
 #pragma unroll
@@ -564,7 +547,7 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
     __syncthreads();  // K and the tile's regions are no longer read
     const bool more = j + 1 < tiles;
     if (more) {
-      load_rows<KeyRows, Threads, Indexed>(sk, kreg, p, qkv, window, (j + 1) * KeyRows, 1, index);
+      load_rows<KeyRows, Threads>(sk, kreg, p, qkv, window, (j + 1) * KeyRows, 1);
       cp_async_commit();
       cp_async_wait<1>();  // V of tile j
     } else {
@@ -579,7 +562,7 @@ __device__ __forceinline__ void attention(const AttnParams& p, unsigned char* sm
     }
     __syncthreads();  // the tile's V is no longer read
     if (more) {
-      load_rows<KeyRows, Threads, Indexed>(sv, nullptr, p, qkv, window, (j + 1) * KeyRows, 2, index);
+      load_rows<KeyRows, Threads>(sv, nullptr, p, qkv, window, (j + 1) * KeyRows, 2);
       cp_async_commit();
     }
   }
