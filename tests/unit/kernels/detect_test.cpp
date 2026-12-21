@@ -37,7 +37,7 @@ TEST_CASE("held drawings: a far-off blink is not a held drawing (P3.23)", "[dete
     for (int y = 500; y < 502; ++y)
       for (int x = 900; x < 903; ++x) plane.at(x, y) = 160.0F / 255.0F;
   }
-  const auto m = ref::pair_scores(a, b, 255.0F, rife_geometry(w, h));
+  const auto m = ref::pair_scores(a, b, 255.0F, rife_geometry(w, h), bt709.kr, bt709.kb);
   REQUIRE(m);
   CHECK_FALSE(is_held(m->worst_block));
 }
