@@ -156,10 +156,12 @@ int fail(const kirari::Refusal& refusal) {
 
 // A refusal before any window, launched by a double click: without a console, nobody reads stderr, a box says
 // it. SDL_ShowSimpleMessageBox does without SDL_Init. No box during a scripted run (--keys, --snapshot,
-// bench, hidden window), which must finish on its own.
+// bench, hidden window, --seconds), which must finish on its own.
 int fail_shown(const kirari::Refusal& refusal, const kirari::app::play::PlayOptions& options) {
   const int code = fail(refusal);
-  if (!options.keys.empty() || options.snapshot || options.bench_out || options.hidden) return code;
+  if (!options.keys.empty() || options.snapshot || options.bench_out || options.hidden ||
+      options.stop_after_us > 0)
+    return code;
   const std::string text = "kirari: " + refusal.detail;
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text.c_str(), nullptr);
   return code;
@@ -582,10 +584,12 @@ void report_role_refusals() {
 }
 
 // The player, then waiting for a write that the end of a video did not wait for (slow disk): it finishes
-// before the process leaves.
+// before the process leaves. The channel stays held until close_player, but no longer takes files: nobody
+// reads SDL's queue any more.
 std::expected<void, kirari::Refusal> play_then_settle(const kirari::app::play::PlayOptions& options,
                                                       const kirari::app::play::PlayerPaths& paths) {
   auto played = kirari::app::play::play(options, paths);
+  kirari::app::play::mark_instance_closing();
   kirari::app::play::LatestWriter::wait_abandoned(std::chrono::seconds(5));
   return played;
 }

@@ -352,7 +352,9 @@ void on_fatal_signal(int signo) {
 
 // --- Installation and public accessors ---
 
-void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
+void install_crash_dumps([[maybe_unused]] const fs::path& dir, const fs::path& log_file) {
+  // The launch's own log: a scripted run writes kirari-scripted.log, not the open player's kirari.log.
+  const fs::path log_path = log_file.empty() ? dir.parent_path() / "kirari.log" : log_file;
 #ifdef _WIN32
   std::error_code error;
   fs::create_directories(dir, error);
@@ -365,7 +367,7 @@ void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
   prune(dir, kKeptCrashDumps);
   std::ranges::copy(wide, g_dir.begin());
   g_dir[wide.size()] = L'\0';
-  const std::wstring log = (dir.parent_path() / "kirari.log").wstring();
+  const std::wstring log = log_path.wstring();
   if (log.size() < g_log.size()) {
     std::ranges::copy(log, g_log.begin());
     g_log[log.size()] = L'\0';
@@ -381,7 +383,7 @@ void install_crash_dumps([[maybe_unused]] const fs::path& dir) {
   // next launch (problem_report.h).
   kirari::reserve_crash_stack();
 #else
-  const std::string log = core::to_utf8(dir.parent_path() / "kirari.log");
+  const std::string log = core::to_utf8(log_path);
   if (log.size() >= g_log_path.size()) return;
   std::ranges::copy(log, g_log_path.begin());
   g_log_path[log.size()] = '\0';

@@ -601,6 +601,29 @@ TEST_CASE("Backend: an artifact whose program changed goes through the gate agai
       backend->profile()));
 }
 
+// The gate's lines are only written at build time: a network read back from the cache says in the log of
+// each session which kernels its build kept (E60-02). The reference build keeps the reference everywhere.
+TEST_CASE("Backend: a network read from the cache says its kernels in the log (E60-02)",
+          "[vk_backend][backend]") {
+  TempDir dir("reused-log");
+  Journal journal;
+  auto backend = make_logged_backend(
+      journal, BackendInit{.cache_dir = dir.path() / "cache", .trials = kReferenceKernels}, {});
+  const bool half = backend->profile().target.f16_storage;
+  const ModelSpec model =
+      write_model(dir.path(), "span_reused", span_model(half), half ? TensorType::F16 : TensorType::F32);
+  const Artifact first = build(*backend, model, shapes(12, 16));
+  CHECK_FALSE(first.reused);
+  CHECK_FALSE(journal.text().contains("engine read from the cache"));
+  const Artifact again = build(*backend, model, shapes(12, 16));
+  REQUIRE(again.reused);
+  const vk::net::ArtifactData data =
+      require_value(vk::net::deserialize(require_value(vk::net::read_file(again.path))));
+  CHECK(journal.text().contains(
+      std::format("span_reused: engine read from the cache, {0} of {0} nodes at their reference kernel",
+                  data.choices.size())));
+}
+
 // The reference of the native kernel verdict (kReferenceKernels): a separate cache, the direct kernels, the
 // same output as the interpreter; the host copies of KernelOps (write_tensor, read_tensor) make the round
 // trip.
