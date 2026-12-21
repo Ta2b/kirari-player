@@ -1,4 +1,4 @@
-# Exports the ONNX graphs of DistilDRBA (full flow and half flow) and GMFSS Fortuna Union, and stores them as
+# Exports the ONNX graphs of DistilDRBA (full flow) and GMFSS Fortuna Union, and stores them as
 # an artifact. With "publish", also attaches them to a models-interp-<N> release of the releases repository
 # ("release" input), from which tools/release/fetch-models.sh takes them for the packages.
 #
@@ -108,10 +108,13 @@ jobs:
       - name: Models release
         if: inputs.publish
         env:
-          KIRARI_RELEASE_REPO: ${{ vars.AJP_RELEASE_REPO || github.repository }}
           GH_TOKEN: ${{ secrets.AJP_RELEASE_TOKEN || github.token }}
           RELEASE: ${{ inputs.release }}
         run: |
+          # The releases repository fetch-models.sh downloads from: the same file names it, not a variable that
+          # could still name another repository.
+          KIRARI_RELEASE_REPO="$(sed -n 's/^KIRARI_RELEASE_REPO=//p' tools/release/versions.env | tr -d '\r')"
+          [ -n "$KIRARI_RELEASE_REPO" ] || { echo "::error::KIRARI_RELEASE_REPO missing from tools/release/versions.env"; exit 1; }
           [[ "$RELEASE" =~ ^models-interp-[0-9]+$ ]] || { echo "::error::release \"$RELEASE\": models-interp-<N> expected"; exit 1; }
           gh release view "$RELEASE" -R "$KIRARI_RELEASE_REPO" >/dev/null 2>&1 \
             || gh release create "$RELEASE" -R "$KIRARI_RELEASE_REPO" --latest=false \

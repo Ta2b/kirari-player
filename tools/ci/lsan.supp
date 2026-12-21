@@ -34,8 +34,9 @@ leak:libnvidia-gpucomp.so
 # - ALSA: SDL's device detection (ALSA_DetectDevices) goes through libasound and its plugins, unloaded before
 #   the end: their allocations no longer have a module name, hence the line on the caller.
 # - SDL3: two internal allocations of 88 bytes (SDL_realloc_REAL), whose stack stops in libSDL3 (built without
-#   frame pointers). A leak of our code going through SDL_realloc would keep our frames above and stay visible
-#   on Windows and under tsan.
+#   frame pointers). LSan suppresses a leak as soon as any frame of its stack matches: a leak of our code
+#   allocated through SDL_realloc is hidden too, and LSan runs neither on Windows nor under TSan. Our code
+#   never keeps an SDL_realloc buffer; one that did would need a test without this line.
 leak:libfontconfig.so
 leak:_Xutf8TextListToTextProperty
 leak:ALSA_DetectDevices

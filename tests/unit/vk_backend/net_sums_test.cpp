@@ -29,11 +29,13 @@ namespace {
 
 constexpr std::array<std::string_view, 4> kLow{"coopmat_acc16", "direct_f16p", "winograd_f16p", "c64_wino"};
 
-void measure(NetRig& rig, const std::string& name, const std::filesystem::path& onnx,
+// False when the model is missing: the case then SKIPs once the present ones are measured, instead of
+// passing green without a single assertion.
+bool measure(NetRig& rig, const std::string& name, const std::filesystem::path& onnx,
              const kirari::lower::Dims& shape) {
   if (!std::filesystem::exists(onnx)) {
     std::cout << name << ": model missing\n";
-    return;
+    return false;
   }
   const vk::net::BuildRequest request{
       .onnx = onnx, .model_id = onnx.stem().string(), .model_sha256 = "", .input_shape = shape, .fp16 = true};
@@ -62,6 +64,7 @@ void measure(NetRig& rig, const std::string& name, const std::filesystem::path& 
                              labels[k], fidelity.db[k], fidelity.db[k] - fidelity.db[0]);
   }
   CHECK(fidelity.db[0] > 55.0);
+  return true;
 }
 
 }  // namespace
@@ -70,7 +73,10 @@ TEST_CASE("Measurement: reduced precision against the float computation on the r
   NetRig rig = make_net_rig();
   require_f16(rig);
   const std::filesystem::path rife(KIRARI_RIFE_MODEL_DIR);
-  measure(rig, "SPAN b5f48", KIRARI_SPAN_MODEL, {1, 3, 360, 640});
-  measure(rig, "RIFE 4.25", rife / "rife_v4.25.onnx", {1, 11, 384, 640});
-  measure(rig, "RIFE 4.22 lite", rife / "rife_v4.22_lite.onnx", {1, 11, 384, 640});
+  std::string missing;
+  if (!measure(rig, "SPAN b5f48", KIRARI_SPAN_MODEL, {1, 3, 360, 640})) missing += " SPAN b5f48";
+  if (!measure(rig, "RIFE 4.25", rife / "rife_v4.25.onnx", {1, 11, 384, 640})) missing += " RIFE 4.25";
+  if (!measure(rig, "RIFE 4.22 lite", rife / "rife_v4.22_lite.onnx", {1, 11, 384, 640}))
+    missing += " RIFE 4.22 lite";
+  if (!missing.empty()) SKIP("model missing:" << missing);
 }
