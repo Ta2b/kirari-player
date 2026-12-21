@@ -19,13 +19,6 @@ constexpr Coefficients bt709 = coefficients(Matrix::Bt709);
 
 }  // namespace
 
-TEST_CASE("scene cut: normalization by the format's peak", "[detect]") {
-  CHECK(scene_norm(Format::Nv12) == 1.0F / 255.0F);
-  CHECK(scene_norm(Format::P010) == 1.0F / 65472.0F);
-  CHECK(scene_norm(Format::Yuv444p16) == 1.0F / 65535.0F);
-  CHECK(scene_norm(Format::Yuv420p10) == 1.0F / 1023.0F);
-}
-
 TEST_CASE("held drawings: a far-off blink is not a held drawing (P3.23)", "[detect]") {
   // A 3 × 2 pixel eye that closes (40 levels): 240 / 1024 = 0.23 level at 32 × 32, wrongly held; 240 / 256 =
   // 0.94 at 16 × 16, above the threshold.
@@ -43,15 +36,15 @@ TEST_CASE("held drawings: a far-off blink is not a held drawing (P3.23)", "[dete
 }
 
 TEST_CASE("pair measurement: the source's range sets the levels (C50-01)", "[detect]") {
-  // Two gray flat areas that jump, like a cut: the YUV contract and the player's measurement on
+  // Two gray flat areas that jump, like a cut: the luma step in 8-bit levels and the player's measurement on
   // the ingested RGB must agree in both ranges. With 219 in full range, the score came out 14.1 % too low.
   const int w = 256;
   const int h = 128;
   const RifeGeometry g = rife_geometry(w, h);
   const YuvImage a(Format::Nv12, w, h, 60, 128, 128);
   const YuvImage b(Format::Nv12, w, h, 110, 128, 128);
-  // The YUV contract of spec/detect.h on these lumas: |110 − 60| × scene_norm(NV12), over every pixel.
-  const double contract = 50.0 * double{scene_norm(Format::Nv12)};
+  // The step on these 8-bit lumas: |110 − 60| / 255, over every pixel.
+  const double contract = 50.0 / 255.0;
   for (const Range range : {Range::Limited, Range::Full}) {
     INFO("range " << (range == Range::Full ? "full" : "limited"));
     const ref::ColorSpec color{.matrix = Matrix::Bt709, .range = range, .siting = Siting::Left};

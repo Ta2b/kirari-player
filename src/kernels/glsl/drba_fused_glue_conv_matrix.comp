@@ -78,7 +78,7 @@ float lerp_z(uint c, DrbaEnlarge e, uint zh, uint zw) {
   float b = DRBA_READ_Z(c, e.y0, e.x1, zh, zw);
   float d = DRBA_READ_Z(c, e.y1, e.x0, zh, zw);
   float f = DRBA_READ_Z(c, e.y1, e.x1, zh, zw);
-  return rounded(mix4(a, b, d, f, e.wx, e.wy));
+  return rounded(bilinear_blend(a, b, d, f, e.wx, e.wy));
 }
 
 // Plane p of X_2 sampled by tap n of tile point i.
@@ -89,7 +89,7 @@ float x_tap(uint p, uint n, uint i) {
   const uint i10 = i00 + (anchor >> 31u) * pc.width;
   const uint i11 = i10 + (i01 - i00);
   const vec2 f = fractions[n * kCells + i];
-  return mix4(float(x.v[i00]), float(x.v[i01]), float(x.v[i10]), float(x.v[i11]), f.x, f.y);
+  return bilinear_blend(float(x.v[i00]), float(x.v[i01]), float(x.v[i10]), float(x.v[i11]), f.x, f.y);
 }
 
 // --- The tile's points ---

@@ -9,6 +9,7 @@
 #define KIRARI_TFIX_FUSED_GLSL
 
 #include "half.glsl"
+#include "bilinear.glsl"
 
 #extension GL_EXT_control_flow_attributes : require
 #extension GL_EXT_shader_16bit_storage : require
@@ -208,7 +209,7 @@ Axis resize_axis(int p, int n_in, int n_out) {
 }
 
 float lerp2(float a, float b, float c, float e, Axis x, Axis y) {
-  return (a * (1.0 - x.w) + b * x.w) * (1.0 - y.w) + (c * (1.0 - x.w) + e * x.w) * y.w;
+  return bilinear_blend(a, b, c, e, x.w, y.w);
 }
 
 // Bilinear GridSample with zeros outside (tfix::zero_tap): four neighbors, their weights zero outside, and

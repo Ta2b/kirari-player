@@ -1,4 +1,4 @@
-#include "gpu/vulkan/compute/image.h"
+#include "storage_image.h"
 
 #include <array>
 #include <cstddef>

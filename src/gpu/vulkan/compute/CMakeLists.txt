@@ -12,7 +12,6 @@ kirari_add_module(vk_compute
     context_create.cpp
     descriptors.cpp
     functions.cpp
-    image.cpp
     kernel_dispatch.cpp
     kernel_runner.cpp
     kernel_types.cpp
@@ -68,7 +67,6 @@ set(tensor_shaders
   "${glsl}/rife_fused_glue_conv_matrix.comp"
   "${glsl}/rife_fused_pack.comp"
   "${glsl}/rife_frames.comp"
-  "${glsl}/transfer.comp"
   "${glsl}/pan_global.comp"
   "${glsl}/warp_blend.comp"
   "${glsl}/warp_blend_ring.comp")

@@ -279,12 +279,18 @@ TEST_CASE("Backend: the float16 computation of the float32 ArtCNN is announced",
   CHECK_FALSE(build(*backend, span, shapes(12, 16)).reduced.half_storage);
 }
 
-// DistilDRBA's block 2 in float16 sums only when "Speed over precision" is checked, on a card with matrices.
+// DistilDRBA's block 2 in float16 sums only when "Speed over precision" is checked, on a card with matrices
+// whose choices are timed (its own table, or --vk-autotune).
 TEST_CASE("Backend: DistilDRBA's float16 tail follows the precision setting", "[vk_backend][backend]") {
-  CHECK(vk::drba_tail_float16(true, {}));
-  CHECK_FALSE(vk::drba_tail_float16(true, {.strict_precision = true}));
-  CHECK_FALSE(vk::drba_tail_float16(true, {.drba_tail_strict = true}));
-  CHECK_FALSE(vk::drba_tail_float16(false, {}));
+  CHECK(vk::drba_tail_float16(true, true, {}));
+  CHECK_FALSE(vk::drba_tail_float16(true, true, {.strict_precision = true}));
+  CHECK_FALSE(vk::drba_tail_float16(true, true, {.drba_tail_strict = true}));
+  CHECK_FALSE(vk::drba_tail_float16(false, true, {}));
+}
+
+// Off the tables, the gain of the float16 tail was never timed on the card: float sums.
+TEST_CASE("Backend: DistilDRBA's float16 tail only on a measured card", "[vk_backend][backend]") {
+  CHECK_FALSE(vk::drba_tail_float16(true, false, {}));
 }
 
 // load() takes the artifact that build() has just read and checked at a warm launch, without reading it

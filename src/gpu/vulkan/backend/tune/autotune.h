@@ -76,6 +76,11 @@ inline bool announced_precision(const KernelChoice& c) {
   return low_precision(c) || (c.variant.starts_with('c') && c.variant.ends_with("_wino_f32"));
 }
 
+// The candidates with float sums (none of low_precision), plus coopmat_acc16 when kept_acc16: its sums are in
+// float16, but under the end-to-end gate, the gate can send it back to its float tile (tune/gate.h,
+// full_precision).
+std::vector<KernelChoice> float_sums(std::span<const KernelChoice> candidates, bool kept_acc16 = false);
+
 // What the timestamps of a measurement say. Reversed: the clock is wrong, the measurement is redone and, at
 // the third reading, moves to the host for all following ones. Equal: the resolution of the driver's clock
 // exceeds the pass's duration (small node), which does not incriminate the clock: more dispatches are chained
@@ -114,12 +119,11 @@ struct TunerOptions {
   bool strict = false;
   // "Check kernels" (BackendInit::kernel_check): each choice is compared with the direct kernel. Unchecked,
   // nothing is compared and the end-to-end gate does not run; with nothing left to judge a precision loss,
-  // only the variants with float sums stay candidates, plus coopmat_acc16 outside the strict gate (SPAN,
-  // Autotuner::choose).
+  // only the variants with float sums stay candidates (Autotuner::choose).
   bool verify = true;
   // Tables, always at load time, table or not: nothing is measured, an unknown layer takes the deduced choice
-  // (tune/deduced.h). Full only on request (--vk-autotune, kTrialVkAutotune); ShortList for the tests and the
-  // tool.
+  // (tune/deduced.h), in float sums on a card that no table records. Full only on request (--vk-autotune,
+  // kTrialVkAutotune); ShortList for the tests and the tool.
   TuneMode mode = TuneMode::Tables;
   // Target duration of a measurement submission, and duration of a first pass beyond which it alone measures
   // the candidate (Autotuner::time_passes): far below the driver's timeout (amdgpu, Windows: 2 s), even when

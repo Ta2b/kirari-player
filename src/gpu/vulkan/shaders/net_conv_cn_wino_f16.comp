@@ -1,6 +1,6 @@
 #version 450
 // 3 × 3 Conv from C channels to C (stride 1, border 1) through vertical Winograd F(2,3) and cooperative
-// matrices, sums in float16: the kernel of SPAN bodies. C, a multiple of 16 up to 64, comes from compilation
+// matrices, sums in float16: the kernel of SPAN bodies. C, a multiple of 16 up to 96, comes from compilation
 // (-DKIRARI_WINO_CHANNELS, one module per width named net_conv_c<C>_wino_f16, backend/CMakeLists.txt): 64 for
 // SPAN C64, 48 for AnimeJaNai Performance (b5f48), 32 and 16 for ArtCNN. A group covers TW columns (32, 16
 // for DistilDRBA's tail) and 2 × PAIRS output rows; the window of these rows (with one border row and column

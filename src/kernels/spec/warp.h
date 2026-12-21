@@ -67,9 +67,10 @@ inline constexpr float kBlendLawC = 0.0F;
 inline constexpr float kMaskEpsilon = 1e-4F;
 
 // Below this maximal motion, measured at 720p and scaled to the height RIFE works at, a single RIFE pass
-// serves the whole pair (warp_blend_at at the other instants). A quality-for-time trade-off whose gain and
-// loss are both unmeasured (an inherited value), said in the Interpolation panel beyond ×2: see "A single
-// RIFE pass per calm pair" in docs/interpolation.md, which gives the measurement to make.
+// serves the whole pair (warp_blend_at at the other instants). A quality-for-time trade-off (an inherited
+// value), said in the Interpolation panel beyond ×2. "A single RIFE pass per calm pair" in
+// docs/interpolation.md gives its loss with RIFE 4.22 lite (−0.26 dB on average, −8.04 dB at worst) and its
+// gain (4.2 ms per pass saved at 1080p); RIFE 4.25 remains to be measured.
 inline constexpr float kSingleRunMotion720 = 15.0F;
 
 // "Maximal" motion of a pair: the 99.9th percentile of the per-point displacements (the largest of the four

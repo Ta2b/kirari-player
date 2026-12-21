@@ -1,8 +1,8 @@
 #version 450
-// Planes 0 to 5 of RIFE's input from two RGB images already ingested (gpu/kernel_ops.h, rife_input): a then b
-// in rife_geometry's window, the chain's studio black around them, or the nearest pixel of the image
-// (replicate: the input of GMFSS's pair, gmfss_frames). Planes 6 to 10 come from rife_constants.comp.
-// Reference: kernels/ref/rife.cpp (rife_input); same computation as rife_kernels.cu (rife_input).
+// Planes 0 to 5 of RIFE's input from two RGB images already ingested (gpu/kernel_ops.h, rife_input): a then b in
+// rife_geometry's window, the chain's studio black around them, or the nearest pixel of the image (replicate: the input
+// of GMFSS's pair, gmfss_frames). Planes 6 to 10 come from rife_constants.comp. Reference: kernels/ref/rife.cpp
+// (rife_input); same computation as gpu/nvidia/nets/rife/v1_kernels.cu (rife_input).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 

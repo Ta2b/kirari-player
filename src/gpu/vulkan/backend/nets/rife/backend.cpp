@@ -104,15 +104,9 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(const Artifact& artifact) {
   const std::optional<RifeFusedKey> key = rife_fused_artifact_key_parse(artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "fused RIFE: unreadable artifact key");
-  std::vector<std::unique_ptr<VulkanEngine>> pieces;
-  for (const std::string& path : key->artifacts) {
-    auto loaded = load(Artifact{.cache_key = {}, .path = core::path_from_utf8(path)});
-    if (!loaded) return std::unexpected(std::move(loaded.error()));
-    auto* piece = dynamic_cast<VulkanEngine*>(loaded->get());
-    if (piece == nullptr) return refuse(RefusalCode::GraphInvalid, "fused RIFE: piece from another engine");
-    pieces.emplace_back(piece);
-    [[maybe_unused]] auto* released = loaded->release();  // the piece now belongs to pieces
-  }
+  auto loaded_pieces = load_pieces(key->artifacts, "fused RIFE");
+  if (!loaded_pieces) return std::unexpected(std::move(loaded_pieces.error()));
+  std::vector<std::unique_ptr<VulkanEngine>> pieces = std::move(*loaded_pieces);
   // The heads that the glue computes and the tail that the end computes, read from the ONNX of their block
   // (the artifact's manifest).
   auto manifest = onnx::load_rife_manifest(artifact.path);

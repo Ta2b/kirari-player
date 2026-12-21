@@ -505,7 +505,7 @@ std::string reduced_precision_notice(std::string_view model, std::span<const Ker
                                      const Gated& gated, std::span<const ReducedChoice> measured) {
   const ReducedSummary sum = summarize_reduced(choices, measured);
   if (sum.layers == 0) return {};
-  std::string gain = "speed gain not measured (choices taken from the cache)";
+  std::string gain = "speed gain not measured (choices not timed in this build)";
   if (sum.gain_measured() && sum.from_table) {
     gain = std::format(
         "gain {:+.0f} % in speed on {} layer(s) of {}, recorded by the preset table on its card (relative "

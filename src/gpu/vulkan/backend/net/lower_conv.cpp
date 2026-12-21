@@ -117,9 +117,10 @@ using detail::space_constants;
 
 constexpr std::string_view kDirect = "direct";
 constexpr std::string_view kPacked = "direct_f16p";
-constexpr std::string_view kWinograd = "winograd";             // F(2×2, 3×3)
-constexpr std::uint32_t kMaxSplit = 8;                         // K slices at most
-constexpr std::uint64_t kSplitMaxPixels = 256ULL * 256ULL;     // K split offered up to here
+constexpr std::string_view kWinograd = "winograd";  // F(2×2, 3×3)
+// K slices at most, and the K split offered up to this many output pixels: the bounds of the matrix kernels.
+constexpr std::uint32_t kMaxSplit = detail::kMatrixMaxSplit;
+constexpr std::uint64_t kSplitMaxPixels = detail::kMatrixSplitMaxPixels;
 constexpr std::string_view kWinogradPacked = "winograd_f16p";  // F(2×2, 3×3) in packed fp16
 constexpr std::string_view kTiled = "tiled";  // tiles in shared memory (net_conv.glsl, KIRARI_CONV_TILED)
 constexpr std::string_view kDepthwise = "depthwise";  // one quad of channels per invocation (KIRARI_CONV_DW)

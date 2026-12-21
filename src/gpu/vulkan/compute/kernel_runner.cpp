@@ -1,4 +1,4 @@
-// Constant RIFE input, warp and blend, transfer functions. The other kernels are in kernels_color.cpp
+// Constant RIFE input, warp and blend. The other kernels are in kernels_color.cpp
 // (colour, resampling) and kernels_window.cpp (windows, detections).
 #include "gpu/vulkan/compute/kernel_runner.h"
 
@@ -15,14 +15,6 @@ namespace {
 
 using detail::bytes_of;
 using detail::groups_for;
-
-bool is_hlg_display(TransferOp op) {
-  return op == TransferOp::HlgOotf;
-}
-
-bool is_bt1886(TransferOp op) {
-  return op == TransferOp::Bt1886Eotf || op == TransferOp::Bt1886InverseEotf;
-}
 
 // The motion window fits in its plane; on 64 bits, x + width does not overflow.
 Done check_window(const kernels::Window& area, const TensorView& flow) {
@@ -185,37 +177,6 @@ Done KernelRunner::warp(Recorder& recorder, const TensorView& a, const TensorVie
                            *time,    pan};
   return detail::run(*pipelines_, recorder, "warp_blend", a.precision, constants, buffers, {}, bytes_of(push),
                      groups);
-}
-
-Done KernelRunner::transfer(Recorder& recorder, TransferOp op, const TensorView& src, const TensorView& dst,
-                            const DisplayParams& display) {
-  if (static_cast<int>(op) > static_cast<int>(TransferOp::Bt2020ToBt709)) {
-    return refuse(RefusalCode::InputMismatch, std::format("unknown transfer {}", static_cast<int>(op)));
-  }
-  const Features& enabled = context_->caps().enabled;
-  if (auto ok = check_tensor(src, 3, enabled, "transfer: source"); !ok) return ok;
-  if (auto ok = check_tensor(dst, 3, enabled, "transfer: target"); !ok) return ok;
-  if (auto ok = check_same_size(src.width, src.height, dst.width, dst.height, "transfer"); !ok) return ok;
-  if (src.precision != dst.precision)
-    return refuse(RefusalCode::InputMismatch, "transfer: different precisions");
-  HlgDisplay hlg;
-  if (is_hlg_display(op)) {
-    auto checked = hlg_display(display.hlg_peak);
-    if (!checked) return std::unexpected(checked.error());
-    hlg = *checked;
-  }
-  Bt1886Display bt1886;
-  if (is_bt1886(op)) {
-    auto checked = bt1886_display(display.bt1886_white, display.bt1886_black);
-    if (!checked) return std::unexpected(checked.error());
-    bt1886 = *checked;
-  }
-  const detail::TransferPush push{src.width, src.height, hlg.peak,     hlg.gamma,
-                                  bt1886.a,  bt1886.b,   bt1886.black, bt1886.white};
-  const std::array constants{static_cast<std::uint32_t>(op)};
-  const std::array buffers{src.buffer, dst.buffer};
-  return detail::run(*pipelines_, recorder, "transfer", src.precision, constants, buffers, {}, bytes_of(push),
-                     {groups_for(src.width), groups_for(src.height), 1});
 }
 
 }  // namespace kirari::gpu::vk

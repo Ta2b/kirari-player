@@ -194,14 +194,15 @@ The deduced choice, in short:
 - float-sum twins of every fp16-packed setting (`net/conv_float_twins.h`), so the strict gate and the unchecked
   mode always have a float candidate.
 
-Off the cards of the tables, the deduced choice takes float16 sums on large grids (`coopmat_acc16`, `cN_wino`)
-from the RTX 4070 Ti's timings, never timed on the card that plays. Kept (audit 5, G04): each such layer passes
-the layer check and the end-to-end gate, is announced as reduced precision with "gain not measured", and "Quality ·
-FP32" turns it off; the float twins on the same card have no timing either, so neither side has a figure that
-would justify a switch. `table_capture_test.cpp` on another card gives that figure.
+Off the cards of the tables, the deduced choice keeps float sums (`Autotuner::default_choice`, audit 6, H05): its
+float16 forms (`coopmat_acc16`, `cN_wino`, packed fp16) come from the RTX 4070 Ti's timings, never timed on the
+card that plays, so their loss had no measured gain. DistilDRBA's block 2 stays in float sums there too
+(`drba_tail_float16`). The card a table records keeps the rule measured on it. Cost on other cards: not measured;
+`tools/bench/bench.sh` under Vulkan, or `table_capture_test.cpp`, on such a card gives the figure that would
+bring the float16 forms back.
 
 With "Check the kernels" off (`--no-kernel-check`), neither the layer check nor the gate runs, and only
-float-sum variants remain candidates, since nothing judges a precision loss any more.
+float-sum variants remain candidates, SPAN included, since nothing judges a precision loss any more.
 
 ### Fused networks
 
@@ -226,8 +227,8 @@ audited off-card (below). FP8 is retired everywhere: an ONNX with FP8 Q/DQ is re
 The recipes of the native CUDA path are applied by default on cooperative matrices (`take_lowering_recipes`),
 with their own artifacts and autotuner cache key, as a variant that the layer check and the gate judge like any
 other: 16-byte stores (`Target::store16`), weights by tiles (`Target::tile_weights`), both bit-identical, and
-`cN_wino` first on NVIDIA for each C → C 3 × 3 except at 64 channels (`Target::wino_cn`), where it made SPAN
-b8f64 slower. `cN_wino` is not proposed under the strict gate for TemporalFix, whose end-to-end gate it failed.
+`cN_wino` first on NVIDIA Ada, the only family an ABBA measured, for each C → C 3 × 3 except at 64 channels
+(`Target::wino_cn`), where it made SPAN b8f64 slower. `cN_wino` is not proposed under the strict gate for TemporalFix, whose end-to-end gate it failed.
 
 ### Paired float16 products
 

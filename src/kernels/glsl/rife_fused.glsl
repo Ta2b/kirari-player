@@ -1,11 +1,12 @@
-// Full-resolution glue of fused RIFE (kernels/spec/rife_fused.h), shared by the three kernels
-// rife_fused_entry, rife_fused_glue and rife_fused_finish: port of the CUDA kernels
-// (gpu/nvidia/rife_fused_kernels.cu), formulas and FP16 roundings at the same places, except the warp grid
-// (pixel_tap). Reference: kernels/ref/rife_fused.cpp. Included after tensor.glsl.
+// Full-resolution glue of fused RIFE (kernels/spec/rife_fused.h), shared by the three kernels rife_fused_entry,
+// rife_fused_glue and rife_fused_finish: port of the CUDA kernels (gpu/nvidia/nets/rife/fused_kernels.cu, glue.cu,
+// finish.cu), formulas and FP16 roundings at the same places, except the warp grid (pixel_tap). Reference:
+// kernels/ref/rife_fused.cpp. Included after tensor.glsl.
 #ifndef KIRARI_RIFE_FUSED_GLSL
 #define KIRARI_RIFE_FUSED_GLSL
 
 #include "half.glsl"
+#include "bilinear.glsl"
 
 // The FP16 rounding of a graph output (Resize, Mul, Add, Cast, Sigmoid…).
 float rounded(float v) {
@@ -38,13 +39,6 @@ FusedTap pixel_tap(uint x, uint y, float flow_x, float flow_y, uint w, uint h) {
   t.wx = ix - float(t.x0);
   t.wy = iy - float(t.y0);
   return t;
-}
-
-float mix4(float a, float b, float d, float e, float wx, float wy) {
-  precise float top = a * (1.0 - wx) + b * wx;
-  precise float bottom = d * (1.0 - wx) + e * wx;
-  precise float v = top * (1.0 - wy) + bottom * wy;
-  return v;
 }
 
 #endif  // KIRARI_RIFE_FUSED_GLSL

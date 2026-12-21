@@ -1,6 +1,7 @@
 #version 450
-// Deband of a source's RGB image before SPAN (KernelOps::deband): libplacebo's algorithm (pl_shader_deband,
-// one iteration, without grain), like the CUDA kernel (gpu/nvidia/io/deband_kernels.cuh). Reference:
+// Deband of a source's RGB image before SPAN (KernelOps::deband): libplacebo's rule (pl_shader_deband, one
+// iteration, without grain) on a fixed cross of points rather than its per-frame rectangle (ref/deband.h),
+// like the CUDA kernel (gpu/nvidia/io/deband_kernels.cuh). Reference:
 // kernels/ref/deband.cpp; the offset goes through sin and cos, which a driver does not fix bit for bit
 // (ref/deband.h, kDebandSpread). In place in two passes: COPY = 0 debands src into dst (the work buffer),
 // COPY = 1 copies dst back into the image.

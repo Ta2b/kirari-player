@@ -416,6 +416,7 @@ void VulkanBackend::settle_tables() {
   const net::PresetSelection tables =
       net::select_presets(net::preset_tables(), profile_.family, profile_.driver, profile_.stable_key,
                           net::candidate_set(profile_.target), net::kLoweringVersion);
+  measured_card_ = remeasure_ || tables.own != nullptr;
   for (const std::string& line : tables.ignored) log(BackendLogLevel::Info, line);
   log(BackendLogLevel::Info, remeasure_ ? "--vk-autotune: each layer is measured, tables set aside"
                                         : net::describe(tables, profile_.family));
@@ -703,6 +704,22 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
 }
 
 // --- Loading an engine ---
+
+std::expected<std::vector<std::unique_ptr<VulkanEngine>>, Refusal> VulkanBackend::load_pieces(
+    std::span<const std::string> artifacts, std::string_view engine) {
+  std::vector<std::unique_ptr<VulkanEngine>> pieces;
+  pieces.reserve(artifacts.size());
+  for (const std::string& path : artifacts) {
+    auto loaded = load(Artifact{.cache_key = {}, .path = core::path_from_utf8(path)});
+    if (!loaded) return std::unexpected(std::move(loaded.error()));
+    if (dynamic_cast<VulkanEngine*>(loaded->get()) == nullptr)
+      return refuse(RefusalCode::GraphInvalid, std::format("{}: piece from another engine", engine));
+    // A single owner at each step: the piece leaves loaded before it enters pieces.
+    std::unique_ptr<VulkanEngine> piece(static_cast<VulkanEngine*>(loaded->release()));
+    pieces.push_back(std::move(piece));
+  }
+  return pieces;
+}
 
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load(const Artifact& artifact) {
   if (rife_fused_artifact_key_parse(artifact.cache_key)) return load_rife_fused(artifact);

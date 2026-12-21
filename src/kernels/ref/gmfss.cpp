@@ -57,8 +57,8 @@ Result<void> check_source(const std::vector<PlaneF>& source, float s) {
   if (!(s >= 0.0F && s <= 1.0F)) {
     return fail(ErrorCode::ParameterOutOfRange, std::format("splat: instant {} outside [0, 1]", s));
   }
-  if (auto ok = check_plane(source.front(), "splat: source"); !ok) return ok;
   for (const PlaneF& p : source) {
+    if (auto ok = check_plane(p, "splat: source"); !ok) return ok;
     if (auto ok = check_same_size(source.front(), p, "splat: source"); !ok) return ok;
   }
   return {};
@@ -70,6 +70,7 @@ Result<std::vector<PlaneF>> soft_splat(const std::vector<PlaneF>& source, const 
                                        float s) {
   if (auto ok = check_source(source, s); !ok) return std::unexpected(ok.error());
   for (const PlaneF& p : motion.planes) {
+    if (auto ok = check_plane(p, "splat: motion"); !ok) return std::unexpected(ok.error());
     if (auto ok = check_same_size(source.front(), p, "splat: motion"); !ok)
       return std::unexpected(ok.error());
   }

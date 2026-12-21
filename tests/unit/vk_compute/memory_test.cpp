@@ -8,8 +8,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "gpu/vulkan/compute/destroyed_log.h"
-#include "gpu/vulkan/compute/image.h"
 #include "rig.h"
+#include "storage_image.h"
 
 using namespace kirari;
 using namespace kirari::gpu::vk;
@@ -124,6 +124,72 @@ TEST_CASE("memory: own blocks kept spare up to large_spares", "[vk_compute][memo
   }
   // Larger than the whole reserve: given back at once.
   CHECK(memory->reserved() == 0);
+}
+
+namespace {
+
+// A driver whose heap holds a single block at a time, whatever the budget says: another program took the
+// rest of the video memory.
+struct OneBlockHeap {
+  static inline PFN_vkAllocateMemory allocate = nullptr;
+  static inline PFN_vkFreeMemory free = nullptr;
+  static inline int live = 0;
+
+  static VKAPI_ATTR VkResult VKAPI_CALL allocate_memory(VkDevice device, const VkMemoryAllocateInfo* info,
+                                                        const VkAllocationCallbacks* callbacks,
+                                                        VkDeviceMemory* memory) {
+    if (live >= 1) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    const VkResult result = allocate(device, info, callbacks, memory);
+    if (result == VK_SUCCESS) ++live;
+    return result;
+  }
+  static VKAPI_ATTR void VKAPI_CALL free_memory(VkDevice device, VkDeviceMemory memory,
+                                                const VkAllocationCallbacks* callbacks) {
+    if (memory != VK_NULL_HANDLE) --live;
+    free(device, memory, callbacks);
+  }
+
+  // The context's table is its own (VkContext::fn); the test swaps two of its entries and puts them back.
+  explicit OneBlockHeap(VkContext& context)
+      : table(const_cast<DeviceFunctions&>(context.fn())) {  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+    allocate = table.vkAllocateMemory;
+    free = table.vkFreeMemory;
+    live = 0;
+    table.vkAllocateMemory = &allocate_memory;
+    table.vkFreeMemory = &free_memory;
+  }
+  ~OneBlockHeap() {
+    table.vkAllocateMemory = allocate;
+    table.vkFreeMemory = free;
+  }
+  OneBlockHeap(const OneBlockHeap&) = delete;
+  OneBlockHeap& operator=(const OneBlockHeap&) = delete;
+  OneBlockHeap(OneBlockHeap&&) = delete;
+  OneBlockHeap& operator=(OneBlockHeap&&) = delete;
+
+  DeviceFunctions& table;
+};
+
+}  // namespace
+
+// The budget is taken once; when the driver runs short before it, the empty blocks in reserve go back to the
+// device before the request is refused.
+TEST_CASE("memory: a driver out of memory gives back the reserve before refusing", "[vk_compute][memory]") {
+  Rig rig = make_rig();
+  OneBlockHeap heap(*rig.context);
+  {
+    auto memory = require_value(MemoryAllocator::create(
+        *rig.context, {.block_size = kMiB, .budget = 16 * kMiB, .large_spares = 8 * kMiB}));
+    {
+      Buffer kept = require_value(Buffer::create(*rig.context, *memory, 4 * kMiB, MemoryUse::Device));
+    }
+    REQUIRE(memory->spare_count() == 1);
+    auto bigger = Buffer::create(*rig.context, *memory, 6 * kMiB, MemoryUse::Device);
+    REQUIRE(bigger.has_value());
+    CHECK(memory->spare_count() == 0);
+    CHECK(memory->reserved() == 6 * kMiB);
+  }
+  CHECK(OneBlockHeap::live == 0);
 }
 
 TEST_CASE("memory: device limits within bounds", "[vk_compute][memory]") {

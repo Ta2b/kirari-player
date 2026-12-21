@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 #include <functional>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -211,7 +212,13 @@ std::expected<MemoryAllocator::Block*, Refusal> MemoryAllocator::new_block(std::
   const VkMemoryAllocateInfo info{
       .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = size, .memoryTypeIndex = type};
   VkDeviceMemory memory = VK_NULL_HANDLE;
-  const VkResult allocated = context_.fn().vkAllocateMemory(context_.device(), &info, nullptr, &memory);
+  VkResult allocated = context_.fn().vkAllocateMemory(context_.device(), &info, nullptr, &memory);
+  // The driver is short where the budget, taken once at creation, is not (another program took video memory
+  // since): the empty blocks in reserve go back to the device, then one more try on the same type.
+  if (allocated == VK_ERROR_OUT_OF_DEVICE_MEMORY && !context_.stalled() && spare_count() > 0) {
+    evict_spares(std::numeric_limits<VkDeviceSize>::max());
+    allocated = context_.fn().vkAllocateMemory(context_.device(), &info, nullptr, &memory);
+  }
   if (auto ok = check(allocated, std::format("vkAllocateMemory({} o, type {})", size, type)); !ok) {
     heap_full = allocated == VK_ERROR_OUT_OF_DEVICE_MEMORY;
     return std::unexpected(ok.error());

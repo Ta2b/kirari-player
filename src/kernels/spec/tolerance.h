@@ -43,7 +43,8 @@ inline constexpr double kSceneScoreRelative = 1e-4;
 // A port's warp and blend against the reference, with identical fp16 tensors: FMA contraction and fp16
 // output, checked at t = 1/2. At other instants, the margin must also absorb approximate logf and expf.
 // Checked for the GLSL port on lavapipe at instants 0.25, 0.3, 0.7 and 0.75, kept poses included
-// (tests/unit/vk_compute/warp_test.cpp); still to be confirmed by the CUDA port's golden.
+// (tests/unit/vk_compute/warp_test.cpp). The CUDA golden (tests/unit/backend_cuda/backend_motion_test.cpp)
+// still compares with a literal 2e-3 of its own.
 inline constexpr float kWarp = 2.0F / 1024.0F;
 
 }  // namespace kirari::kernels::tolerance

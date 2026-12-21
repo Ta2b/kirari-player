@@ -80,11 +80,21 @@ void BackendQueue::add_waits(const LaneHazards::Op& op) {
 }
 
 void BackendQueue::wait(const TimelinePoint& point) {
+  // One point per semaphore, the highest value: a lane that submits nothing for a while (Pair without GMFSS)
+  // keeps a bounded list, and its first submission waits for the same thing.
+  const auto add = [&point](std::vector<TimelinePoint>& pending) {
+    const auto same = std::ranges::find(pending, point.semaphore, &TimelinePoint::semaphore);
+    if (same == pending.end()) {
+      pending.push_back(point);
+    } else if (same->value < point.value) {
+      same->value = point.value;
+    }
+  };
   if (files_ == 1) {
-    lanes_[kMain].pending.push_back(point);
+    add(lanes_[kMain].pending);
     return;
   }
-  for (LaneState& state : lanes_) state.pending.push_back(point);
+  for (LaneState& state : lanes_) add(state.pending);
 }
 
 Done BackendQueue::submit(Recording& recording, std::span<const TimelinePoint> extra_waits,
