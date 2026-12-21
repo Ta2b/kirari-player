@@ -128,11 +128,26 @@ std::string verdict_key_text(const KernelVerdictKey& key);
 enum class VerdictState : std::uint8_t {
   Passed,
   Refused,
-  // The Vulkan reference was missing or refused (memory, build): nothing was judged. Kept for
-  // kVerdictNoReferenceDays, so that each opening does not pay the attempt again.
+  // The Vulkan reference was missing or refused (no module, device or build refused): nothing was judged.
+  // Kept for kVerdictNoReferenceDays, so that each opening does not pay the attempt again. A reference out of
+  // video memory is not kept, like a CUDA pass out of memory (verdict_judge.h).
   NoReference,
+  // A chain's crash key (live/chain_verdict.h): the chain plays under Vulkan until the line expires or
+  // "Retry" forgets it. Crashed: an error that names a fault of our kernels (cuda_loss.h), kept
+  // kVerdictCrashDays. LostTwice: a second loss of the device with the same chain within kVerdictLossWindowS
+  // (a TDR, an error of the environment), kept kVerdictLostTwiceDays.
+  Crashed,
+  LostTwice,
+  // One loss of the device with this chain: not a refusal, only the first of two (kVerdictLossWindowS).
+  LossSeen,
 };
-inline constexpr int kVerdictNoReferenceDays = 7;
+inline constexpr int kVerdictNoReferenceDays = 1;
+inline constexpr int kVerdictCrashDays = 30;
+inline constexpr int kVerdictLostTwiceDays = 3;
+inline constexpr std::time_t kVerdictLossWindowS = 30 * 60;
+// How long a line of this state is read, in seconds; nothing: until the key changes (card, driver, module,
+// model) or "Retry" forgets it.
+std::optional<std::time_t> verdict_life_s(VerdictState state);
 
 struct KernelVerdictRecord {
   VerdictState state = VerdictState::Refused;
@@ -141,8 +156,8 @@ struct KernelVerdictRecord {
   bool passed() const { return state == VerdictState::Passed; }
 };
 
-// The verdict kept in file for key; nothing if it is missing, if the file does not read, or if a NoReference
-// has expired at now.
+// The verdict kept in file for key; nothing if it is missing, if the file does not read, or if its life
+// (verdict_life_s) has expired at now.
 std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& file,
                                                   const KernelVerdictKey& key,
                                                   std::time_t now = std::time(nullptr));
@@ -151,5 +166,8 @@ std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& f
 // processes (player and export).
 std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, const KernelVerdictKey& key,
                                           KernelVerdictRecord record);
+// "Retry" (live/chain.cpp): every line but the passed verdicts is dropped (refusals, crashes, losses, missing
+// references), so that the next opening judges CUDA again. A missing file is not an error.
+std::expected<void, Refusal> forget_refusals(const std::filesystem::path& file);
 
 }  // namespace kirari::app::play

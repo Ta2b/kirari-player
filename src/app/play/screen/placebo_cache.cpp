@@ -75,7 +75,10 @@ void PlaceboScreen::Impl::open_shader_cache(const std::filesystem::path& file) {
   purge_cache_parts(file);
   std::error_code error;
   const std::uintmax_t on_disk = std::filesystem::file_size(file, error);
-  if (!error && on_disk > params.max_total_size) {
+  // pl_cache_save writes up to max_total_size of objects plus a header for the file and each object: a full
+  // cache of ours is a little larger than the ceiling, and must still read back.
+  constexpr std::uintmax_t kHeadersMargin = 4u << 20u;
+  if (!error && on_disk > params.max_total_size + kHeadersMargin) {
     // Never written by us at this size: damaged or from elsewhere, it is not read into memory.
     impl.channel->warn("shader cache: {} MB on disk, more than the ceiling, ignored", on_disk >> 20u);
   } else if (std::ifstream in(file, std::ios::binary); !error && in) {

@@ -21,6 +21,8 @@ inline constexpr std::string_view kAudioOnlyKey = "audio-only";
 inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";
 inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";
 inline constexpr std::string_view kSurfaceLostKey = "surface-lost";  // the screen, not the card
+// A DeviceLost that keep_cuda_loss (live/chain_verdict.h) kept against the CUDA chain: the relaunch says so.
+inline constexpr std::string_view kCudaCrashKey = "cuda-crash";
 inline constexpr std::string_view kSpanOddSizeKey = "span.odd-size";
 inline constexpr std::string_view kExportOddSizeKey = "export.odd-size";
 inline constexpr std::string_view kExportOddSourceKey = "export.odd-source";

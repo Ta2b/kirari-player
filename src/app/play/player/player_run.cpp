@@ -24,6 +24,7 @@
 #include "app/play/bench/auto_bench.h"
 #include "app/play/bench/bench_events.h"
 #include "app/play/engines/backend_library.h"
+#include "app/play/engines/cuda_loss.h"
 #include "app/play/engines/drba_model.h"
 #include "app/play/engines/engine_build.h"
 #include "app/play/engines/engine_switch.h"
@@ -532,6 +533,7 @@ struct LoopRunner {
   SleepNotice sleep_notice{&LoopWake::push, &wake};  // the sleep announced before
   bool sleep_announced = false;
   bool lost_paused = false;          // the sleep paused before the GPU loss
+  bool lost_on_gap = false;          // the GPU loss was seen by after_gap: never held against CUDA
   const WindowEvents window_events;  // the title bar held under Windows is not a sleep
   ScreenSaverHold screen_saver;      // turned off only while a video advances
   InteractionYield interaction;      // resizing, menu on a struggling playback: interface first
@@ -573,9 +575,11 @@ struct LoopRunner {
     }
     if (AfterGap after = after_gap(session, c, p.ui, sleep_watch, window_events, sleep_announced);
         after.lost || after.reopen) {
+      if (after.paused) p.woke_us = suspend_aware_now_us();
       if (after.lost) {
         failure = std::move(*after.lost);
         lost_paused = after.paused;
+        lost_on_gap = true;
         return false;
       }
       chain.reopen = chain.running;
@@ -730,6 +734,8 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .opened = c.opened,
                .auto_peak = color.auto_peak,
                .kept = p.kept,
+               .retry_cuda = p.cuda_set_aside ? std::function<void()>([&p] { forget_kept_refusals(p); })
+                                              : std::function<void()>(),
                .file = p.options.file,
                .display = p.display,
                .header_text =
@@ -840,15 +846,24 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
   return reopen;
 }
 
-void check_post_teardown_health(const ChainEngines& c, std::optional<Refusal>& failure) {
+// True if the failure became a GPU loss here.
+bool check_post_teardown_health(const ChainEngines& c, std::optional<Refusal>& failure) {
   // A fatal refusal first seen elsewhere (NVDEC on waking, the screen) on a dead device: the backend says so,
   // and playback is handled as a GPU loss (message, relaunch).
-  if (!failure || failure->code == RefusalCode::DeviceLost) return;
+  if (!failure || failure->code == RefusalCode::DeviceLost) return false;
   if (auto healthy = c.backend->kernels()->health();
       !healthy && healthy.error().code == RefusalCode::DeviceLost) {
     log_channel("app")->warn("{}: the device is lost ({})", failure->detail, healthy.error().detail);
     failure = std::move(healthy.error());
+    return true;
   }
+  return false;
+}
+
+// A GPU loss with a CUDA chain (keep_cuda_loss): the key that makes the relaunch play it under Vulkan.
+void classify_chain_loss(const Player& p, const ChainEngines& c, Refusal& failure, bool near_sleep) {
+  if (failure.code == RefusalCode::DeviceLost && keep_cuda_loss(p, c, failure, near_sleep))
+    failure.key = std::string(kCudaCrashKey);
 }
 
 // The teardown that follows takes seconds (joining threads, waiting for the GPU, engines): window visible and
@@ -961,22 +976,23 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
   p.stop_at(session.view().position_us, session.paused() || loop.lost_paused);  // relaunch paused
-  // CUDA lost while the screen's device answers: our kernels crashed, not the card. The crash is kept, the
-  // relaunched chain moves to Vulkan instead of crashing again.
+  // A GPU loss with a CUDA chain: our kernels' crash, a second loss with the same chain (a TDR) or a first
+  // one (keep_cuda_loss). Kept, the relaunched chain moves to Vulkan instead of losing the device again; a
+  // loss around a sleep is not held against CUDA.
+  const bool near_sleep =
+      loop.lost_on_gap || (p.woke_us != 0 && suspend_aware_now_us() - p.woke_us < kLossAfterSleepUs);
   if (failure && failure->code == RefusalCode::DeviceLost) p.screen.flush();  // a lost device shows there
-  if (failure && failure->code == RefusalCode::DeviceLost && !p.screen.device_lost() &&
-      keep_cuda_crash(p, c, *failure))
-    failure->key = std::string(kCudaCrashKey);
+  if (failure) classify_chain_loss(p, c, *failure, near_sleep);
   if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
-    (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused,
-                       failure->key == kCudaCrashKey ? RelaunchReason::CudaCrash : RelaunchReason::GpuLost);
+    (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure));
   const CloseWatch teardown(kTeardownLimit, exit_chain_stuck);
   session.end();
   p.screen.flush();
   mask_before_teardown(p, session.quit_asked() && !reopen, reopen.has_value());
   chain_stats.stop();  // its reading reads the backend's kernels, destroyed by prepared->reset()
   pipeline->reset();
-  check_post_teardown_health(c, failure);
+  // Lost only now: classified here, the relaunch follows in play() (LossRelaunch reads the key).
+  if (check_post_teardown_health(c, failure) && failure) classify_chain_loss(p, c, *failure, near_sleep);
   keep_gpu_profile(c.backend->kernels()->gpu_profile(), options.stats, p.options.bench_out);  // 0.2
   prepared->reset();
   if (failure) return std::unexpected(std::move(*failure));

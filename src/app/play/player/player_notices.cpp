@@ -7,15 +7,18 @@ namespace kirari::app::play {
 
 i18n::Translated relaunch_notice(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened,
                                  bool video_reopens, std::string& problem) {
-  const bool crashed = options.relaunched == RelaunchedFor::CudaCrash ||
-                       (reopened && reopened->reason == RelaunchReason::CudaCrash);
-  if (!crashed && options.relaunched != RelaunchedFor::GpuLost &&
-      !(reopened && reopened->reason == RelaunchReason::GpuLost))
-    return {};
-  // The card did not stop: our CUDA kernels did, and the chain moved to Vulkan (chain_verdict.h).
+  const auto was = [&](RelaunchedFor launched, RelaunchReason reason) {
+    return options.relaunched == launched || (reopened && reopened->reason == reason);
+  };
+  const bool crashed = was(RelaunchedFor::CudaCrash, RelaunchReason::CudaCrash);
+  const bool surface = was(RelaunchedFor::SurfaceLost, RelaunchReason::SurfaceLost);
+  if (!crashed && !surface && !was(RelaunchedFor::GpuLost, RelaunchReason::GpuLost)) return {};
+  // The card did not stop: our CUDA kernels did, and the chain moved to Vulkan (chain_verdict.h); or the
+  // screen went away.
   i18n::Translated note =
-      crashed ? i18n::ui_tr("Our CUDA kernels crashed on this card: the player restarted under Vulkan")
-              : i18n::ui_tr("The graphics card stopped responding: the player restarted");
+      crashed   ? i18n::ui_tr("Our CUDA kernels crashed on this card: the player restarted under Vulkan")
+      : surface ? i18n::ui_tr("The display was turned off or disconnected: the player restarted")
+                : i18n::ui_tr("The graphics card stopped responding: the player restarted");
   if (video_reopens) return note;
   problem += problem.empty() ? note.str() : " · " + note.str();
   return {};
