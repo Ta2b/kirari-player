@@ -333,6 +333,7 @@ TEST_CASE("kirari play: RIFE ×3 by default, --rife and --rife-model", "[app][op
   CHECK(factor_text({.num = 3, .den = 2}) == "×1.5");  // in English, the default language
   CHECK(factor_text({.num = 3, .den = 1}) == "×3");
   CHECK(factor_text({.num = 48, .den = 24}) == "×2");          // Auto's fine step
+  CHECK(factor_text({.num = 4, .den = 2}) == "×2");            // not reduced: not "×2.5" (E37-15)
   CHECK(factor_text({.num = 11011, .den = 3200}) == "×3.44");  // step aligned at 165 Hz
   // The log stays in French, whatever the interface language.
   CHECK(factor_log({.num = 3, .den = 2}) == "×1.5");

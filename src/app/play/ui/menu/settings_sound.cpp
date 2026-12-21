@@ -108,7 +108,7 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
   d.audio_delay_ms = std::clamp(d.audio_delay_ms, limits::kAudioDelayMs.lo, limits::kAudioDelayMs.hi);
   panel::cell();
   panel::check(
-      i18n::tr("Sync playback to the display"), d.display_sync, PlaySettings{}.display_sync,
+      i18n::tr("Sync playback to the display"), d.display_sync, panel::defaults().display_sync,
       {.body = i18n::tr("On a fixed-rate display, every frame lasts the same time: no regular judder. "
                         "Playback speed changes by at most 0.125 %, and sound follows inaudibly. "
                         "Recommended: on.")});

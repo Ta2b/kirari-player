@@ -279,6 +279,11 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   PlaySettings base;
   if (auto play = load_settings(play_path)) base = std::move(*play);
   base = wizard_play_settings(wizard, std::move(base));
+  // A measure finished with other tastes, or that played other settings, is not this measure.
+  const auto stale = [&] {
+    return shown.bench->wish() != calibration_wish(wizard) || shown.bench->steady() != wizard.steadier ||
+           !shown.bench->measured_as(base);
+  };
   if (!asked) {
     // Without a measure, Auto keeps a profile it already follows on this display, with the engines ticked,
     // if it measured the stages ticked (covers); otherwise it plays the estimate.
@@ -289,12 +294,14 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
     // Back on the screen: a measure finished with the same tastes stays, its profile written at the end;
     // other tastes, a stop or a failure need a new one.
     const auto done = shown.bench ? shown.bench->result() : std::nullopt;
-    if (!done || !*done || shown.bench->wish() != calibration_wish(wizard) ||
-        shown.bench->steady() != wizard.steadier || !shown.bench->measured_as(base))
-      shown.bench.reset();
+    if (!done || !*done || stale()) shown.bench.reset();
     return;
   }
-  if (!bench_wanted(wizard) || shown.bench_on_battery) return;
+  if (!bench_wanted(wizard) || shown.bench_on_battery) {
+    // Asked but not started (on battery, nothing ticked): the old result does not stand for these choices.
+    if (shown.bench && stale()) shown.bench.reset();
+    return;
+  }
   // The engines ticked on the Engines screen, saved at the end: an RTX measures under the CUDA it will play,
   // not under the Vulkan of settings.toml before the assistant.
   BenchPlan plan = calibration_plan(s.screen, s.paths, data_dir, settings_after(shown, engines));

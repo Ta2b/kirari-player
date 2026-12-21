@@ -69,6 +69,7 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr, con
   view.verdicts.clear();
   view.note.clear();
   view.offer_without_steady = false;
+  view.copied = false;  // a new report: "Copied" spoke of the previous one
   if (!*result) {
     log_channel("app")->warn("calibration: {}; settings unchanged", result->error().detail);
     view.failed = true;
@@ -121,17 +122,25 @@ class CalibrationScreen {
   // The answers of this frame; a value when the screen ends.
   std::optional<CalibrationOutcome> answer() {
     const auto log = log_channel("app");
-    if (std::exchange(view_.stop, false)) {
+    if (std::exchange(view_.stop, false) && !view_.stopping && view_.stage == CalibrationStage::Running) {
       run_.cancel();
-      run_.wait();
-      // Stopped as it ended: the profile is written, the screen says what it kept.
-      if (const auto result = run_.result(); result && *result) {
-        log->info("calibration: stopped after its end, the profile is kept");
-        finish();
-        return std::nullopt;
+      view_.stopping = true;
+    }
+    if (view_.stopping) {
+      switch (stop_end(run_.result())) {
+        case StopEnd::Waiting:
+          view_.progress = run_.progress();
+          return std::nullopt;
+        case StopEnd::KeepProfile:
+          // Stopped as it ended: the profile is written, the screen says what it kept.
+          log->info("calibration: stopped after its end, the profile is kept");
+          view_.stopping = false;
+          finish();
+          return std::nullopt;
+        case StopEnd::Unchanged:
+          log->info("calibration stopped: settings unchanged");
+          return CalibrationOutcome{.settings = unchanged()};
       }
-      log->info("calibration stopped: settings unchanged");
-      return CalibrationOutcome{.settings = unchanged()};
     }
     if (std::exchange(view_.without_steady, false)) {
       log->info("calibration: measured again without stabilization");
@@ -148,10 +157,9 @@ class CalibrationScreen {
   }
 
   // The window closes: the measure stops; a profile measured to its end is kept, the user's own settings
-  // too.
+  // too. The thread is not joined here: the run lets it go when destroyed, and the exit joins it.
   CalibrationOutcome closed() {
     run_.cancel();
-    run_.wait();
     return {.settings = view_.custom ? unchanged() : calibrated(), .closed = true};
   }
 
@@ -162,7 +170,7 @@ class CalibrationScreen {
   }
 
   void follow() {
-    if (view_.stage != CalibrationStage::Running) return;
+    if (view_.stage != CalibrationStage::Running || view_.stopping) return;
     view_.progress = run_.progress();
     if (run_.finished()) finish();
   }

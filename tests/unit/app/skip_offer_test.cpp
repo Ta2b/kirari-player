@@ -85,5 +85,22 @@ TEST_CASE("Automatic skip: 0 s skips at once, Escape cancels", "[app][skip_offer
   CHECK(later.visible());  // the button stays, as without automatic skipping
 }
 
+TEST_CASE("The next episode card holds the end: neither Enter nor the automatic skip act (E37-05)",
+          "[app][skip_offer]") {
+  SkipOffer offer;
+  std::vector<Input> actions;
+  const SkipChoice card{.button = true, .automatic = true, .delay_s = 3, .next_card = true};
+  offer.follow(0, at(10'000'000), card, true, actions);
+  CHECK_FALSE(offer.visible());
+  offer.follow(5'000'000, at(15'000'000), card, true, actions);
+  CHECK(actions.empty());
+  // "Watch credits" closes the card: the theme still plays, no countdown comes back on it.
+  SkipChoice watched = card;
+  watched.next_card = false;
+  offer.follow(6'000'000, at(16'000'000), watched, true, actions);
+  offer.follow(9'000'000, at(19'000'000), watched, true, actions);
+  CHECK(actions.empty());
+}
+
 }  // namespace
 }  // namespace kirari::app::play

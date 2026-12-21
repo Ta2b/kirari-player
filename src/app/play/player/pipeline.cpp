@@ -35,8 +35,9 @@ namespace {
 // Audio packets in flight for a TrueHD, MLP or DTS file: about 2 s of TrueHD, 15 s of DTS.
 constexpr std::size_t kHighRatePackets = 1536;
 
+// kind: already translated, so that the i18n test sees each literal.
 std::string track_text(std::string_view kind, const media::TrackInfo& track) {
-  std::string text = std::format("{} {}", i18n::tr(std::string(kind).c_str()), track.codec);
+  std::string text = std::format("{} {}", kind, track.codec);
   if (!track.language.empty()) text += std::format(" {}", track.language);
   if (!track.title.empty()) text += std::format(" \"{}\"", track.title);
   return text;
@@ -583,13 +584,15 @@ SessionConfig Pipeline::session_config() const {
 
 std::vector<std::string> Pipeline::describe() const {
   std::vector<std::string> lines;
-  lines.push_back(std::format("{} {}x{} ({})", track_text("video", video_track_), video_track_.width,
-                              video_track_.height, decoder_api_));
+  lines.push_back(std::format("{} {}x{} ({})", track_text(i18n::tr("video"), video_track_),
+                              video_track_.width, video_track_.height, decoder_api_));
   if (video_track_.decoded_crop())
     lines.front() +=
         i18n::tr_format("; decoder crop {}x{}", video_track_.decoded_width(), video_track_.decoded_height());
-  lines.push_back(audio_track_ ? track_text("audio", *audio_track_) : i18n::tr("audio: none, host clock"));
-  lines.push_back(subtitle_track_ ? track_text("subtitles", *subtitle_track_) : i18n::tr("subtitles: none"));
+  lines.push_back(audio_track_ ? track_text(i18n::tr("audio"), *audio_track_)
+                               : i18n::tr("audio: none, host clock"));
+  lines.push_back(subtitle_track_ ? track_text(i18n::tr("subtitles"), *subtitle_track_)
+                                  : i18n::tr("subtitles: none"));
   return lines;
 }
 

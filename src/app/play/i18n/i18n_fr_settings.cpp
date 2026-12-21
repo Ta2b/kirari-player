@@ -49,9 +49,9 @@ constexpr std::array kSettingsPages{
           "modèle d'interpolation plus léger (RIFE 4.22 lite)"},
     Entry{"nothing to measure: upscaling and interpolation are both off",
           "rien à mesurer : la mise à l'échelle et l'interpolation sont toutes deux coupées"},
-    Entry{"Interpolation runs in Auto Instant mode. The working resolution goes up to the 1080p of the test "
+    Entry{"Interpolation runs in Auto mode. The working resolution goes up to the 1080p of the test "
           "sequence; SPAN doubles it.",
-          "L'interpolation tourne en mode auto Instantané. La résolution de travail monte jusqu'à 1080p, la "
+          "L'interpolation tourne en mode Auto. La résolution de travail monte jusqu'à 1080p, la "
           "hauteur de la séquence d'essai ; SPAN la double."},
     Entry{"SPAN: {} in FP16 · RIFE: {}", "SPAN : {} en FP16 · RIFE : {}"},
     Entry{"holds", "tient"},

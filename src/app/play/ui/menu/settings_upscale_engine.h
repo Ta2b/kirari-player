@@ -20,6 +20,9 @@ std::optional<UpscaleEngine> upscale_engine(std::string_view model);
 // The model of an engine and a variant (0: the lightest), with or without Sharp1 when it has one.
 std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sharp);
 
+// The model the engine list sets when this engine is chosen (empty: none of its variants is installed).
+std::string_view upscale_engine_pick(UpscaleEngine engine, const SettingsChoices& choices, bool sharp);
+
 // The engine list and its tooltip; it turns upscaling on or off and sets the model.
 void upscale_combo(PlaySettings& d, const SettingsChoices& choices);
 // The current engine's variant: Fast or HQ, Light or Standard, Performance or Balanced.

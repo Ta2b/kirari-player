@@ -77,6 +77,9 @@ bool update_leftovers(const std::filesystem::path& updates, bool signed_by_updat
 
 std::filesystem::path local_data(const std::filesystem::path& roaming) {
 #ifdef _WIN32
+  // Without a roaming folder (SDL found none), %LOCALAPPDATA% itself would become the heavy folder, and the
+  // engine and package purges would sweep that shared folder.
+  if (roaming.empty()) return {};
   PWSTR found = nullptr;
   if (SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &found) == S_OK && found) {
     std::filesystem::path local(found);
@@ -84,6 +87,7 @@ std::filesystem::path local_data(const std::filesystem::path& roaming) {
     // The name of SDL's folder ("kirari\", trailing separator included).
     std::filesystem::path pref = roaming;
     if (!pref.has_filename()) pref = pref.parent_path();
+    if (pref.filename().empty()) return roaming;
     local /= pref.filename();
     std::error_code made;
     std::filesystem::create_directories(local, made);
@@ -156,6 +160,11 @@ int move_entries(const std::filesystem::path& from, const std::filesystem::path&
       if (rebuilt && fs::remove_all(source, error) > 0 && !error) {
         constexpr std::string_view kLeftover = "{} removed, {} already has it";  // i18n-ok: log
         say(std::format(kLeftover, core::to_utf8(source), core::to_utf8(to)));
+      } else if (!rebuilt) {
+        // A kept entry (models, downloads) is never merged: the one left behind is said, not silently kept
+        // in a roaming profile.
+        constexpr std::string_view kLeft = "{} left in {} (already in {})";  // i18n-ok: log
+        say(std::format(kLeft, name, core::to_utf8(from), core::to_utf8(to)));
       }
       continue;
     }

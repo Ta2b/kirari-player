@@ -54,6 +54,7 @@ void CalibrationRun::start(const PlaySettings& base, const CalibrationWish& wish
   let_go();
   wish_ = wish;
   steady_ = base.temporal_fix != TemporalFix::Off;
+  grade_ = base.grade;
   base_ = base;
   shared_ = std::make_shared<Shared>();
   plan_.shown = &shared_->progress;
@@ -105,8 +106,9 @@ void CalibrationRun::cancel() {
   if (worker_) worker_->request_stop();
 }
 
-void CalibrationRun::wait() {
-  if (worker_ && worker_->joinable()) worker_->join();
+StopEnd stop_end(const std::optional<std::expected<MachineCalibration, Refusal>>& result) {
+  if (!result) return StopEnd::Waiting;
+  return result->has_value() ? StopEnd::KeepProfile : StopEnd::Unchanged;
 }
 
 CalibrationProgress CalibrationRun::progress() const {

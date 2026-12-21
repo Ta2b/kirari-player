@@ -94,6 +94,20 @@ TEST_CASE("play.toml v2: each key written once, in table order", "[app][settings
   CHECK(*back == PlaySettings{});
 }
 
+TEST_CASE("play.toml: an unknown section whose name needs quotes stays valid TOML (E35-01)",
+          "[app][settings][schema]") {
+  toml::table root = default_table();
+  root.insert("my section", toml::table{{"kept", 1}});
+  root.insert("a\"b", toml::table{{"kept", 2}});
+  const std::string text = ordered_text(root);
+  const auto back = toml::parse(text);
+  REQUIRE(back);
+  CHECK(back.table()["my section"]["kept"].value<int>() == 1);
+  CHECK(back.table()["a\"b"]["kept"].value<int>() == 2);
+  CHECK(back.table()["audio"].is_table());  // the known sections stay bare
+  CHECK(text.contains("\n[audio]\n"));
+}
+
 TEST_CASE("play.toml v2: a missing key keeps its default", "[app][settings][schema]") {
   for (const SettingKey& key : setting_keys()) {
     CAPTURE(key.section, key.name);

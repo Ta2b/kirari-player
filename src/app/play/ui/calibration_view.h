@@ -38,6 +38,7 @@ struct CalibrationView {
   bool custom = false;  // the user's own settings: "Apply the calibrated profile" or "Keep my settings"
   // The answers, set by the buttons.
   bool stop = false;            // "Stop"
+  bool stopping = false;        // "Stop" was pressed: the trial in progress ends, the screen keeps drawing
   bool close = false;           // "Continue", "Apply the calibrated profile"
   bool keep_mine = false;       // "Keep my settings"
   bool without_steady = false;  // "Measure without stabilization"

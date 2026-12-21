@@ -20,11 +20,6 @@ using panel::note;
 using panel::section;
 using render::grade_limits::kAnimePercent;
 
-namespace {
-// The grade's default values: a slider that departs from them is written in bold.
-const render::GradeSettings kGradeDefaults = PlaySettings{}.grade_values;
-}  // namespace
-
 // --- Video > General: output ---
 
 void output_section(PlaySettings& d, const SettingsChoices& choices) {
@@ -36,12 +31,12 @@ void output_section(PlaySettings& d, const SettingsChoices& choices) {
       {HdrMode::Off, i18n::tr("Off"), i18n::tr("SDR, even on an HDR display.")},
   }};
   panel::choice(
-      i18n::tr("HDR"), d.hdr_mode, PlaySettings{}.hdr_mode, std::span(modes),
+      i18n::tr("HDR"), d.hdr_mode, panel::defaults().hdr_mode, std::span(modes),
       {.body = i18n::tr("The picture sent to the display. HDR needs HDR turned on in the system.")});
   note(choices.hdr_output ? i18n::tr("Now: HDR10.") : i18n::tr("Now: SDR."));
 #if defined(_WIN32)
   panel::check(
-      i18n::tr("Turn on the system's HDR during playback"), d.system_hdr, PlaySettings{}.system_hdr,
+      i18n::tr("Turn on the system's HDR during playback"), d.system_hdr, panel::defaults().system_hdr,
       {.body = i18n::tr("Turns on HDR for the display of the window when a video starts, and puts it back as "
                         "it was when the video ends, when the window moves to another display, and at the "
                         "next start after a crash. Only that display changes. Recommended: on if the desktop "
@@ -70,10 +65,10 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
     return;
   }
   panel::cell();
-  percent_slider(i18n::tr("Saturation"), g.anime_saturation, kGradeDefaults.anime_saturation,
+  percent_slider(i18n::tr("Saturation"), g.anime_saturation, panel::defaults().grade_values.anime_saturation,
                  i18n::tr("Color intensity. Recommended: 100 %."));
   panel::cell();
-  percent_slider(i18n::tr("Contrast"), g.anime_contrast, kGradeDefaults.anime_contrast,
+  percent_slider(i18n::tr("Contrast"), g.anime_contrast, panel::defaults().grade_values.anime_contrast,
                  i18n::tr("Gap between dark and bright areas. Recommended: 100 %."));
   panel::cell();
   grade_slider(i18n::tr("Deep blacks"), g.shadows, render::grade_limits::kShadows);
@@ -83,7 +78,7 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
                       "Lower it if shadows lose detail. Recommended: 0.50."));
   panel::end_grid();
   if (ImGui::Button(i18n::tr("Defaults##couleurs"))) {
-    const PlaySettings defaults;
+    const PlaySettings& defaults = panel::defaults();
     g.anime_saturation = defaults.grade_values.anime_saturation;
     g.anime_contrast = defaults.grade_values.anime_contrast;
     g.shadows = defaults.grade_values.shadows;
@@ -97,7 +92,7 @@ static void colors_section(PlaySettings& d, bool source_hdr) {
 // any source (render/flash_dim.h, before the grade).
 static void flashes_section(PlaySettings& d) {
   section(i18n::tr("Flashes"));
-  const PlaySettings defaults;
+  const PlaySettings& defaults = panel::defaults();
   panel::check(i18n::tr("Limit rapid flashes"), d.flash_guard, defaults.flash_guard,
                {.body = i18n::tr("Dims the whole picture during flashing that could trigger seizures "
                                  "(more than three flashes a second, red flashes, long flashing sequences), "
@@ -110,26 +105,35 @@ static void lut_section(PlaySettings& d, bool source_hdr) {
   section(i18n::tr("LUT"));
   ImGui::BeginDisabled(source_hdr);
   // One slider per row: in a half box, two side by side no longer had room for their value.
+  // In bold away from the default, reset by a right click, like the other sliders.
+  const PlaySettings& defaults = panel::defaults();
   {
-    const std::string contrast = panel::left(i18n::tr("LUT contrast"));
-    panel::slider_int(contrast.c_str(), &d.look_contrast, -100, 100, std::to_string(d.look_contrast));
+    {
+      const panel::BoldIf bold(d.look_contrast != defaults.look_contrast);
+      const std::string contrast = panel::left(i18n::tr("LUT contrast"));
+      panel::slider_int(contrast.c_str(), &d.look_contrast, -100, 100, std::to_string(d.look_contrast));
+    }
     panel::live_preview();
+    panel::reset_on_right_click(d.look_contrast, defaults.look_contrast);
     panel::tip(
         i18n::tr("LUT contrast"),
         i18n::tr(
             "More or less contrast than the reference look. Higher makes colors punchier; lower is softer "
             "and "
             "closer to the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
-    const std::string highlight = panel::left(i18n::tr("LUT highlights"));
-    panel::slider_int(highlight.c_str(), &d.look_highlight, -100, 100, std::to_string(d.look_highlight));
+    {
+      const panel::BoldIf bold(d.look_highlight != defaults.look_highlight);
+      const std::string highlight = panel::left(i18n::tr("LUT highlights"));
+      panel::slider_int(highlight.c_str(), &d.look_highlight, -100, 100, std::to_string(d.look_highlight));
+    }
     panel::live_preview();
+    panel::reset_on_right_click(d.look_highlight, defaults.look_highlight);
     panel::tip(
         i18n::tr("LUT highlights"),
         i18n::tr("How much lights, sparks and skies shine. Higher makes them brighter; lower stays closer to "
                  "the source. 0: the reference look; −100: removed; 100: doubled. Recommended: 0."));
   }
   if (ImGui::Button(i18n::tr("Defaults##lut"))) {
-    const PlaySettings defaults;
     d.look_contrast = defaults.look_contrast;
     d.look_highlight = defaults.look_highlight;
   }
@@ -201,7 +205,7 @@ void image_page(PlaySettings& d, const SettingsChoices& choices) {
     // Greyed on an HDR source, the reason in the tooltip.
     const std::string_view source_hdr =
         choices.source_hdr ? std::string_view(i18n::tr("the source is already HDR")) : std::string_view();
-    const PlaySettings defaults;
+    const PlaySettings& defaults = panel::defaults();
     ImGui::BeginDisabled(choices.source_hdr);
     panel::cell();
     int white = d.white_level;

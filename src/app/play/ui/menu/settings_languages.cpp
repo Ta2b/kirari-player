@@ -150,6 +150,7 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
   // opening the page would count as a change ("Undo" would light up).
   std::vector<media::LanguagePreset> presets = kept;
   presets.resize(limits::kLanguagePresets);
+  const std::size_t filled = std::min(kept.size(), presets.size());
   bool any = false;
   // The five choices in boxes two by two.
   if (!panel::begin_boxes()) return;
@@ -178,16 +179,16 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
         {box_max.x - (2.0F * side) - ImGui::GetStyle().ItemSpacing.x - (10.0F * side / 16.0F),
          box_min.y - (side * 0.5F)});
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0F, 0.0F});
-    ImGui::BeginDisabled(rank == 0);
-    if (ImGui::ArrowButtonEx("##avant", ImGuiDir_Up, {side, side})) {
+    ImGui::BeginDisabled(!can_move_choice(rank, -1, filled));
+    if (ImGui::ArrowButtonEx("##up", ImGuiDir_Up, {side, side})) {
       std::swap(presets[rank], presets[rank - 1]);
       changed = true;
     }
     panel::tip(i18n::tr("Move up"), i18n::tr("Tries this choice before the one above it."));
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::BeginDisabled(rank + 1 == presets.size());
-    if (ImGui::ArrowButtonEx("##apres", ImGuiDir_Down, {side, side})) {
+    ImGui::BeginDisabled(!can_move_choice(rank, 1, filled));
+    if (ImGui::ArrowButtonEx("##down", ImGuiDir_Down, {side, side})) {
       std::swap(presets[rank], presets[rank + 1]);
       changed = true;
     }
@@ -203,6 +204,11 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
   }
   panel::end_boxes();
   if (any) kept = without_padding(std::move(presets));
+}
+
+bool can_move_choice(std::size_t rank, int step, std::size_t filled) {
+  if (step < 0) return rank > 0 && rank < filled;
+  return rank + 1 < filled;
 }
 
 std::vector<media::LanguagePreset> without_padding(std::vector<media::LanguagePreset> presets) {

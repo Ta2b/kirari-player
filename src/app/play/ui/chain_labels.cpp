@@ -51,7 +51,8 @@ std::string_view tier_summary(Tier tier) {
 }
 
 std::string factor_text(Factor factor) {
-  if (factor.den == 2) return std::format("×{}{}5", factor.num / 2, i18n::decimal_point());
+  if (factor.den == 2 && factor.num % 2 != 0)
+    return std::format("×{}{}5", factor.num / 2, i18n::decimal_point());
   if (factor.den <= 1 || factor.num % factor.den == 0)
     return std::format("×{}", factor.num / std::max(factor.den, 1));
   // An Auto factor (fine step or exact fraction of a fixed-rate screen): two decimals, "×3.44".

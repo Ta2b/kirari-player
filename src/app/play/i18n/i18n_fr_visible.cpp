@@ -117,6 +117,7 @@ constexpr std::array kVisibleTexts{
     Entry{"timing", "mesure du temps"},
     Entry{"unnamed display", "écran sans nom"},
     Entry{"video", "vidéo"},
+    Entry{"audio", "audio"},
     Entry{"{} was invalid: copy kept as {}", "{} était invalide : copie gardée sous {}"},
     Entry{"{} · input {}x{} · {}", "{} · entrée {}x{} · {}"},
 };

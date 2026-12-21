@@ -2,6 +2,7 @@
 // dubbed version) and, in Advanced, the track preferences one by one.
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -20,6 +21,10 @@ void track_choices(std::vector<media::LanguagePreset>& presets, LanguageVersion&
 // The choices shown, without the empty ones added at the end to fill the five boxes: saved, an empty choice
 // matches any file and cuts the fallback to its default or forced subtitles. One moved up stays.
 std::vector<media::LanguagePreset> without_padding(std::vector<media::LanguagePreset> presets);
+// The arrows of a track choice (step −1: up, 1: down) among filled kept choices: they only reorder those. A
+// blank box shown after them, moved up, became a choice that matches any file and cut the fallback to the
+// choices it passed.
+bool can_move_choice(std::size_t rank, int step, std::size_t filled);
 
 // "Align to audio" (Languages > Subtitles): the alignment in progress or its result. Closing the menu stops
 // it (SettingsPanel::close): a delay does not change out of sight of whoever requested it.

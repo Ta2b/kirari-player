@@ -3,6 +3,7 @@
 // the trials.
 #include "app/play/settings/settings_schema.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -11,6 +12,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -451,6 +453,28 @@ toml::table line_of(std::string_view key, const toml::node& node) {
   return line;
 }
 
+// A section name as a TOML header writes it: bare when it can be ("[video]"), quoted otherwise ("["my
+// section"]"). Written bare, a name a newer version or a hand edit gave was invalid TOML at the next reading,
+// and the whole file went back to the defaults.
+std::string header_key(std::string_view name) {
+  const bool bare = !name.empty() && std::ranges::all_of(name, [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+  });
+  if (bare) return std::string(name);
+  std::string quoted = "\"";
+  for (const char c : name) {
+    if (c == '"' || c == '\\') {
+      quoted += '\\';
+      quoted += c;
+    } else if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) {
+      quoted += std::format("\\u{:04X}", static_cast<unsigned>(static_cast<unsigned char>(c)));
+    } else {
+      quoted += c;
+    }
+  }
+  return quoted + '"';
+}
+
 }  // namespace
 
 std::string ordered_text(const toml::table& root) {
@@ -462,14 +486,15 @@ std::string ordered_text(const toml::table& root) {
     keys[e.key.section].push_back(e.key.name);
   }
   std::ostringstream out;
-  out << "# Settings of \"kirari play\", written by the settings menu.\n";
+  out << "# Settings of \"kirari play\", written by the settings menu. Comments added by hand are not "
+         "kept.\n";
   // The values outside sections (the version) first, then the sections.
   for (const auto& [name, node] : root) {
     if (node.is_table()) continue;
     out << line_of(name.str(), node) << '\n';
   }
   const auto write_section = [&](std::string_view name, const toml::table& table) {
-    out << "\n[" << name << "]\n";
+    out << "\n[" << header_key(name) << "]\n";
     std::set<std::string_view> done;
     for (const std::string_view key : keys[name]) {
       if (const toml::node* node = table.get(key)) {

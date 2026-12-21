@@ -18,7 +18,7 @@ inline constexpr std::int64_t kAppearUs = 240'000;
 void set_reduced_motion(bool reduced);
 bool reduced_motion();
 
-// --- Courbes ---
+// --- Curves ---
 
 // A cubic Bézier curve (0, 0), (x1, y1), (x2, y2), (1, 1), like cubic-bezier() in CSS: the progress at
 // instant t, t bounded to [0, 1].

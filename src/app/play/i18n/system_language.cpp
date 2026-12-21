@@ -3,6 +3,7 @@
 #include "app/play/i18n/system_language.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
@@ -29,7 +30,8 @@ namespace kirari::app::play {
 namespace {
 
 std::string g_system_language = "eng";  // NOLINT: set once at startup, before the settings
-bool g_system_reduced_motion = false;   // NOLINT: set once at startup, before the settings
+// Atomic: read by the interface and settings threads, which nothing orders against the startup write.
+std::atomic<bool> g_system_reduced_motion{false};  // NOLINT: set at startup, before the settings
 
 std::string read_text(const std::filesystem::path& file) {
   std::ifstream in(file, std::ios::binary);
@@ -173,11 +175,11 @@ bool system_reduces_motion([[maybe_unused]] const std::filesystem::path& config)
 }
 
 void set_system_reduced_motion(bool reduced) {
-  g_system_reduced_motion = reduced;
+  g_system_reduced_motion.store(reduced, std::memory_order_relaxed);
 }
 
 bool system_reduced_motion() {
-  return g_system_reduced_motion;
+  return g_system_reduced_motion.load(std::memory_order_relaxed);
 }
 
 void read_system_preferences(const std::filesystem::path& home) {

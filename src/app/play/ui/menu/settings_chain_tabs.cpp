@@ -26,9 +26,6 @@ using panel::section;
 
 namespace {
 
-// The default values: a setting that departs from them is written in bold (panel::check).
-const PlaySettings kDefaults{};
-
 struct HeightChoice {
   int lines;
   const char* label;
@@ -64,7 +61,7 @@ void stability_section(PlaySettings& d) {
     levels[static_cast<std::size_t>(i)] = {.value = level, .name = i18n::tr(label(level).data())};
   }
   panel::choice(
-      i18n::tr("Temporal stabilization"), d.temporal_fix, kDefaults.temporal_fix,
+      i18n::tr("Temporal stabilization"), d.temporal_fix, panel::defaults().temporal_fix,
       std::span<const panel::Option<TemporalFix>>(levels),
       {.body = i18n::tr(
            "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
@@ -85,7 +82,8 @@ void stability_section(PlaySettings& d) {
                 "a card with time to spare.")},
   }};
   panel::choice(
-      i18n::tr("Stabilization size"), d.temporal_fix_full, kDefaults.temporal_fix_full, std::span(sizes),
+      i18n::tr("Stabilization size"), d.temporal_fix_full, panel::defaults().temporal_fix_full,
+      std::span(sizes),
       {.body = i18n::tr("The size at which the stabilization works."),
        .apply = panel::Apply::Reload,
        .unavailable = panel::unless(d.temporal_fix != TemporalFix::Off, i18n::tr("stabilization is off"))});
@@ -124,11 +122,13 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
                       "(1080p to 4K, RTX 4070 Ti); elsewhere it needs an "
                       "FP32 version of the model, 2 to 3× slower. Quality also sums in FP32 where the other "
                       "networks keep FP16 for speed (DistilDRBA's last block at 1080p, GMFSS motion on an "
-                      "RTX 40). Quality impact of FP16: not measured on a real picture yet. "
+                      "RTX 40). Quality impact: FP16 not measured on a real picture yet. "
                       "Recommended: Quality if the card keeps up, otherwise Balanced."),
              panel::Apply::Reload);
   return changed;
 }
+
+namespace {
 
 // The precision under Vulkan, in the same list as NVIDIA's notches: Performance loads INT8 SPAN when it is
 // there (int8: span_tiers, a speed option without a quality gate, its loss taken from the models' receipts,
@@ -145,7 +145,7 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
   bool changed = false;
   bool open = false;
   {
-    const panel::BoldIf bold(on_int8 || d.fast_precision != kDefaults.fast_precision);
+    const panel::BoldIf bold(on_int8 || d.fast_precision != panel::defaults().fast_precision);
     open = ImGui::BeginCombo(panel::left(i18n::tr("Precision")).c_str(), shown.c_str());
   }
   // A row's choice: SPAN's notch and the engine's gate together.
@@ -162,10 +162,10 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
     ImGui::EndCombo();
   }
   // The default of both together: Balanced and the engine's gate.
-  if ((on_int8 || d.fast_precision != kDefaults.fast_precision) && ImGui::BeginPopupContextItem()) {
+  if ((on_int8 || d.fast_precision != panel::defaults().fast_precision) && ImGui::BeginPopupContextItem()) {
     if (ImGui::MenuItem(i18n::tr("Reset to default"))) {
       d.span_precision = PrecisionTier::Balanced;
-      d.fast_precision = kDefaults.fast_precision;
+      d.fast_precision = panel::defaults().fast_precision;
       changed = true;
     }
     ImGui::EndPopup();
@@ -192,6 +192,8 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
   return changed;
 }
 
+}  // namespace
+
 // --- Upscaling tab ---
 
 void image_tab(PlaySettings& d, const SettingsChoices& choices) {
@@ -211,7 +213,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   const std::string height_label =
       height != kHeights.end() ? label_of(*height) : resolution_text(d.work_height);
   if (panel::combo(i18n::tr("Working resolution"), height_label.c_str(),
-                   d.work_height != kDefaults.work_height)) {
+                   d.work_height != panel::defaults().work_height)) {
     for (const HeightChoice& choice : kHeights) {
       if (panel::option(label_of(choice).c_str(), choice.lines == d.work_height))
         d.work_height = choice.lines;
@@ -220,7 +222,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
     if (height == kHeights.end()) panel::option(height_label.c_str(), true);
     ImGui::EndCombo();
   }
-  panel::reset_on_right_click(d.work_height, kDefaults.work_height);
+  panel::reset_on_right_click(d.work_height, panel::defaults().work_height);
   panel::tip(
       i18n::tr("Working resolution"),
       std::string(i18n::tr("The size the upscaler works at, then doubles (720p gives 1440p). Higher keeps "
@@ -239,7 +241,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   upscale_combo(d, choices);
   upscale_variant(d, choices);
   lines_choice(d, choices);
-  panel::check(i18n::tr("Restore line art"), d.restore_lines, kDefaults.restore_lines,
+  panel::check(i18n::tr("Restore line art"), d.restore_lines, panel::defaults().restore_lines,
                {.body = i18n::tr(
                     "Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, "
                     "firmer lines, redrawn by the upscaler. Off: such a video is shown as is, with its "
@@ -259,13 +261,13 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
   panel::next_box();
   section(i18n::tr("Finishing"));
   panel::slider(
-      i18n::tr("Sharpness"), d.sharpness, kDefaults.sharpness, limits::kSharpness.lo, limits::kSharpness.hi,
-      std::format("{} %", d.sharpness),
+      i18n::tr("Sharpness"), d.sharpness, panel::defaults().sharpness, limits::kSharpness.lo,
+      limits::kSharpness.hi, std::format("{} %", d.sharpness),
       {.body = i18n::tr("Makes lines crisper after upscaling, without halos. Too high makes the picture "
                         "look harsh. Speed: imperceptible cost. Recommended: 0 %, to taste.")},
       i18n::tr("Off"), i18n::tr("Strong"));
-  panel::slider(i18n::tr("Film grain"), d.grain, kDefaults.grain, limits::kGrain.lo, limits::kGrain.hi,
-                std::format("{} %", d.grain),
+  panel::slider(i18n::tr("Film grain"), d.grain, panel::defaults().grain, limits::kGrain.lo,
+                limits::kGrain.hi, std::format("{} %", d.grain),
                 {.body = i18n::tr(
                      "For AV1 sources that carry film grain: the grain is always removed before upscaling "
                      "and interpolation, then drawn again on the displayed picture at this strength. 0 %: no "
@@ -291,7 +293,7 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
     filters[static_cast<std::size_t>(i)] = {.value = filter, .name = name.c_str()};
   }
   panel::choice(
-      i18n::tr("Downscaler"), d.downscale, kDefaults.downscale,
+      i18n::tr("Downscaler"), d.downscale, panel::defaults().downscale,
       std::span<const panel::Option<Downscale>>(filters),
       {.body = i18n::tr("How the video is shrunk before upscaling. Hermite keeps lines clean, with no "
                         "halos; Spline36 keeps a little more detail. Quality impact: minor. "

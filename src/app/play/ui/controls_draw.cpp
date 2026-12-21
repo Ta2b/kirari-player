@@ -6,11 +6,13 @@
 #include <cfloat>
 #include <cmath>
 #include <format>
+#include <iterator>
 #include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -121,10 +123,16 @@ void above_item() {
   }
 }
 
+// The pointer's place on the bar, nothing when ImGui no longer knows the mouse (focus lost, mouse gone).
+std::optional<double> valid_pointer(double pointer) {
+  if (!ImGui::IsMousePosValid()) return std::nullopt;
+  return pointer;
+}
+
 void tooltip(std::string_view text) {
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
   above_item();
-  const std::string shown = french_spaces(text);  // ":", "%" do not go alone at the start of a line
+  const std::string shown = localized_spaces(text);  // ":", "%" do not go alone at the start of a line
   ImGui::SetTooltip("%s", shown.c_str());
 }
 
@@ -135,11 +143,15 @@ void gear_tooltip(std::string_view chain_note, float scale) {
   ImGui::BeginTooltip();
   ImGui::TextUnformatted(i18n::tr("Settings (p)"));
   if (!chain_note.empty()) {
-    const std::string note = french_spaces(chain_note);
+    const std::string note = localized_spaces(chain_note);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 360.0F * scale);
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{1.0F, 0.76F, 0.40F, 1.0F});  // the menu's kWarn
     ImGui::TextUnformatted(note.c_str());
     ImGui::PopStyleColor();
+    // The notice under the frame has no button: the way to try the stage again is said here.
+    ImGui::TextUnformatted(
+        localized_spaces(i18n::tr("Settings > Video > General offers \"Retry\" to prepare the stage again."))
+            .c_str());
     ImGui::PopTextWrapPos();
   }
   ImGui::EndTooltip();
@@ -203,17 +215,22 @@ void draw_preview(const Pen& pen, BarPreviews& previews, std::int64_t at_us, flo
                         white(pen.opacity), round);
 }
 
-// text cut with "…" to fit in max_width (one whole UTF-8 character at a time).
+// text cut with "…" to fit in max_width (whole UTF-8 characters). A binary search over the character
+// boundaries: a long fansub file name measured once per removed character cost O(n²) per composed frame.
 std::string ellipsize(std::string text, float max_width) {
   if (ImGui::CalcTextSize(text.c_str()).x <= max_width) return text;
-  while (!text.empty()) {
-    std::size_t cut = text.size() - 1;
-    while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0U) == 0x80U) --cut;  // continuation byte
-    text.resize(cut);
-    const std::string shown = text + "…";
-    if (ImGui::CalcTextSize(shown.c_str()).x <= max_width) return shown;
-  }
-  return {};
+  std::vector<std::size_t> cuts{0};  // the byte lengths that end on a whole character, shortest first
+  for (std::size_t i = 1; i < text.size(); ++i)
+    if ((static_cast<unsigned char>(text[i]) & 0xC0U) != 0x80U) cuts.push_back(i);
+  const auto fits = [&](std::size_t length) {
+    const std::string shown = text.substr(0, length) + "…";
+    return ImGui::CalcTextSize(shown.c_str()).x <= max_width;
+  };
+  // The first cut that no longer fits; the widths grow with the length.
+  const auto past = std::ranges::partition_point(cuts, fits);
+  if (past == cuts.begin()) return {};
+  text.resize(*std::prev(past));
+  return text + "…";
 }
 
 void draw_title(const Pen& pen, std::string_view title, float width) {
@@ -254,7 +271,7 @@ void draw_toast(const Controls& controls, float width, float height, float botto
   const auto toast = controls.toast(now_us);
   if (!toast) return;
   // French typography of short messages: ":", "%" do not go alone at the start of a line.
-  std::string text = i18n::language() == i18n::Language::French ? french_spaces(*toast) : std::string(*toast);
+  std::string text = localized_spaces(*toast);
   const float opacity = controls.toast_opacity(now_us);
   ImDrawList* list = ImGui::GetForegroundDrawList();
   const ImVec2 pad{16.0F * scale, 8.0F * scale};
@@ -377,8 +394,8 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
   const char* label = kind == ChapterKind::Opening  ? i18n::tr("Skip opening")
                       : kind == ChapterKind::Ending ? i18n::tr("Skip ending")
                                                     : i18n::tr("Skip credits");
-  const bool hovered = pill_button("##passer", label, screen.x, top + (1.0F - rise) * 8.0F * s, s,
-                                   shown * rise, pressed, look.skip_countdown);
+  const bool hovered = pill_button("##skip", label, screen.x, top + (1.0F - rise) * 8.0F * s, s, shown * rise,
+                                   pressed, look.skip_countdown);
   if (pressed) actions.emplace_back(SkipCredits{});
   return {.hovered = hovered, .shown = look.skip_offer > 0.0F || counting};
 }
@@ -602,7 +619,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
           actions.emplace_back(Command{*seek});
       }
       if (ImGui::IsItemDeactivated() && controls.dragging())
-        actions.emplace_back(Command{controls.release(pointer, view.duration_us)});
+        actions.emplace_back(Command{controls.release(valid_pointer(pointer), view.duration_us)});
     }
     const double played = controls.drag_fraction().value_or(fraction_of(view.position_us, view.duration_us));
     const bool lit = (bar_hovered || bar_active) && seekable;
@@ -771,7 +788,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                                         ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
-    if (ImGui::Begin("##regarder", nullptr, kFlags) && ImGui::Button(label)) *view.watch_now = true;
+    if (ImGui::Begin("##watch_now", nullptr, kFlags) && ImGui::Button(label)) *view.watch_now = true;
     ImGui::End();
     ImGui::PopStyleVar();
   }
@@ -783,7 +800,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
                                         ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
-    if (ImGui::Begin("##parametres", nullptr, kFlags) && ImGui::Button(i18n::tr("Settings (p)")))
+    if (ImGui::Begin("##settings_button", nullptr, kFlags) && ImGui::Button(i18n::tr("Settings (p)")))
       *view.open_settings = true;
     ImGui::End();
     ImGui::PopStyleVar();

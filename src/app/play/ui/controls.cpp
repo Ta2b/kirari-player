@@ -64,6 +64,14 @@ float line_lift(int reserved, int height) {
   return std::min(static_cast<float>(reserved) / static_cast<float>(height), subs::kMaxLineLift);
 }
 
+int bar_reserve(float bar_height, float opacity) {
+  if (!(bar_height > 0.0F) || !(opacity > 0.0F)) return 0;
+  const int full = static_cast<int>(std::ceil(bar_height));
+  if (opacity >= 1.0F) return full;
+  const int steps = static_cast<int>(std::ceil(bar_height * opacity / static_cast<float>(kBarReserveStep)));
+  return std::min(steps * kBarReserveStep, full);
+}
+
 double fraction_of(std::int64_t position_us, std::int64_t duration_us) {
   if (duration_us <= 0 || position_us == kNoPts) return 0.0;
   return std::clamp(static_cast<double>(position_us) / static_cast<double>(duration_us), 0.0, 1.0);
@@ -87,6 +95,10 @@ void Controls::activity(std::int64_t now_us) {
   if (!active_at_ || left_ || now_us - *active_at_ >= kHideAfterUs + kFadeUs) shown_since_ = now_us;
   active_at_ = now_us;
   left_ = false;
+}
+
+void Controls::resumed(std::int64_t now_us) {
+  if (opacity(now_us, true) == 1.0F && active_at_) active_at_ = now_us;
 }
 
 void Controls::pointer_left(std::int64_t now_us) {
@@ -161,11 +173,11 @@ std::optional<cmd::Seek> Controls::drag_to(double fraction, std::int64_t duratio
   return cmd::Seek{.target_us = target, .exact = false};
 }
 
-cmd::Seek Controls::release(double fraction, std::int64_t duration_us) {
+cmd::Seek Controls::release(std::optional<double> fraction, std::int64_t duration_us) {
   dragging_ = false;
   drag_seek_at_.reset();
   drag_target_us_ = -1;
-  return cmd::Seek{.target_us = time_at(fraction, duration_us), .exact = true};
+  return cmd::Seek{.target_us = time_at(fraction.value_or(drag_fraction_), duration_us), .exact = true};
 }
 
 // --- Messages and notices ---
@@ -186,10 +198,13 @@ const Controls::Notice* Controls::notice_at(std::int64_t now_us) const {
 void Controls::notify(const i18n::Translated& text, std::int64_t now_us) {
   toast_ = text.str();
   toast_at_us_ = now_us;
-  // The waiting notices start again after this short message, in their order.
+  // The waiting notices start again after this short message, in their order; one already on screen only
+  // for what it had left (at least kNoticeResumeUs), not from its beginning.
   std::int64_t cursor = now_us + kToastUs;
   for (Notice& notice : notices_) {
-    if (notice.at_us + notice.duration_us <= now_us) continue;
+    const std::int64_t end = notice.at_us + notice.duration_us;
+    if (end <= now_us) continue;
+    if (notice.at_us < now_us) notice.duration_us = std::max(end - now_us, kNoticeResumeUs);
     notice.at_us = cursor;
     cursor += notice.duration_us;
   }

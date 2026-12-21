@@ -95,7 +95,7 @@ std::string window_title(const std::filesystem::path& file) {
 }
 
 // A configuration file the player did not understand will be rewritten at the next settings change: it is set
-// aside first ("name.invalide-YYYYMMDD-HHMMSS"), so that no valid setting it contained is lost without a
+// aside first ("name.invalid-YYYYMMDD-HHMMSS"), so that no valid setting it contained is lost without a
 // copy. An unreadable file (lock, permissions) is not moved: load_settings and save_settings leave it intact,
 // and the session says so. Returns the message to show on the home screen.
 std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
@@ -114,7 +114,7 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
   }
   log_channel("app")->warn("{} set aside in {}", core::to_utf8(path.filename()),
                            core::to_utf8(aside.filename()));
-  prune_invalid_copies(path);
+  prune_invalid_copies(path, aside);
   return i18n::tr_format("{} was invalid: copy kept as {}", core::to_utf8(path.filename()),
                          core::to_utf8(aside.filename()));
 }

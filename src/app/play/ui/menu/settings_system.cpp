@@ -52,8 +52,10 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
   if (last.pending && last.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     const std::expected<std::string, Refusal> done = last.pending->get();
     if (!done) log_channel("app")->warn("registration: {} {}", name(done.error().code), done.error().detail);
-    last =
-        done ? SystemNote{.text = *done} : SystemNote{.text = visible_error(done.error()), .refused = true};
+    // Only the action's own fields: the line of "Copy the report", which shares this note, stays.
+    last.text = done ? *done : visible_error(done.error());
+    last.refused = !done;
+    last.pending.reset();
   }
   const bool busy = last.pending != nullptr;
   const auto start = [&](std::expected<std::string, Refusal> (*action)(const PlayerPlace&)) {
@@ -172,7 +174,7 @@ void language_section(PlaySettings& d) {
                "change shows at once. Recommended: System."));
   ui_scale_combo(d.ui_scale);
   accent_combo(d.accent);
-  panel::check(i18n::tr("Reduce animations"), d.reduce_motion, PlaySettings{}.reduce_motion,
+  panel::check(i18n::tr("Reduce animations"), d.reduce_motion, panel::defaults().reduce_motion,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
                                  "sliding. Recommended: off, unless motion on screen bothers you.")});
   // The language is set by apply_live (playback) or on the home screen when it changes, not here at each

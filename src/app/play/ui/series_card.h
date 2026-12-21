@@ -15,6 +15,7 @@
 namespace kirari::app::play {
 
 inline constexpr std::int64_t kSeriesCardUs = 20'000'000;
+inline constexpr std::int64_t kSeriesCardStepUs = 250'000;  // the most one round adds to the time on screen
 
 struct SeriesAnswer {
   std::filesystem::path folder;

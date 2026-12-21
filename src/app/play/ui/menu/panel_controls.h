@@ -113,8 +113,8 @@ inline void slider_ends(const char* low, const char* high) {
 // the pressed button colour, the label on the left (left), in bold away from reference. The group is the last
 // element: the tooltip that follows covers all of it. Returns true if the choice changed.
 inline bool segmented(const char* label, int& chosen, int reference, std::span<const char* const> names) {
+  const BoldIf bold(chosen != reference);  // the label too, like the other settings
   const std::string id = left(label);
-  const BoldIf bold(chosen != reference);
   const ImGuiStyle& style = ImGui::GetStyle();
   const float each =
       (ImGui::GetContentRegionAvail().x - style.ItemInnerSpacing.x * static_cast<float>(names.size() - 1)) /

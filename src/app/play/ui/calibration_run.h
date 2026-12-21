@@ -49,8 +49,7 @@ class CalibrationRun {
 
   // base: the settings chosen (stability and the grade play during the trials); wish: the stages to keep.
   void start(const PlaySettings& base, const CalibrationWish& wish);
-  void cancel();  // "Stop": nothing is written
-  void wait();    // after cancel(): until the thread ends, its result set
+  void cancel();  // "Stop": nothing is written; the screen follows the end with finished() and stop_end
   CalibrationProgress progress() const;
   bool started() const { return worker_.has_value(); }
   bool finished() const;
@@ -59,7 +58,8 @@ class CalibrationRun {
   // What a run that failed measured, for the report: its trials, this display and the card given.
   MachineCalibration attempt(const GpuFacts& gpu) const;
   CalibrationWish wish() const { return wish_; }
-  bool steady() const { return steady_; }  // stability played during the trials
+  bool steady() const { return steady_; }       // stability played during the trials
+  bool grade_played() const { return grade_; }  // the HDR grade was on in the settings the trials played
   // The measure played what base asks now: the same grade, lines and stability (with its full size). Another
   // choice made since needs a new measure, otherwise the result would say it includes the grade.
   bool measured_as(const PlaySettings& base) const;
@@ -79,6 +79,7 @@ class CalibrationRun {
   Tier tier_ = Tier::Normal;
   CalibrationWish wish_;
   bool steady_ = false;
+  bool grade_ = false;
   PlaySettings base_;  // the settings the trials played
   std::shared_ptr<Shared> shared_;
   // The PC neither sleeps nor turns its screen off while it measures (up to twenty minutes without a key
@@ -91,6 +92,12 @@ class CalibrationRun {
   void let_go();
   std::optional<std::jthread> worker_;
 };
+
+// After "Stop": the run is asked to stop and the screen keeps drawing until its thread ends (joining it on
+// the interface thread froze the window while the trial player died). A run that ended before the stop
+// reached it keeps its profile; any other end leaves the settings as they were.
+enum class StopEnd : unsigned char { Waiting, KeepProfile, Unchanged };
+StopEnd stop_end(const std::optional<std::expected<MachineCalibration, Refusal>>& result);
 
 // A result line: a wanted stage, kept or removed, with what the calibration measured of it.
 struct StageVerdict {

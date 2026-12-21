@@ -227,7 +227,7 @@ TEST_CASE("play.toml invalid: a copy is kept before the rewrite (B22-04)", "[app
   REQUIRE(save_settings(path, changed));
   int copies = 0;
   for (const auto& entry : std::filesystem::directory_iterator(dir)) {
-    if (entry.path().filename().string().starts_with("play.toml.invalide-")) {
+    if (entry.path().filename().string().starts_with("play.toml.invalid-")) {
       ++copies;
       CHECK(read_text(entry.path()) == broken);
     }
@@ -249,7 +249,7 @@ TEST_CASE("play.toml invalid: an identical copy already kept is enough, six at m
   const auto count = [&] {
     int copies = 0;
     for (const auto& entry : std::filesystem::directory_iterator(dir))
-      if (entry.path().filename().string().starts_with("play.toml.invalide-")) ++copies;
+      if (entry.path().filename().string().starts_with("play.toml.invalid-")) ++copies;
     return copies;
   };
   PlaySettings changed;
@@ -387,6 +387,18 @@ TEST_CASE("play.toml keeps the grade and interpolation from before a session sho
   CHECK(untouched == running);
 }
 
+TEST_CASE("play.toml: the update thread's re-read refuses a giant file like a load (E35-10)",
+          "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-giant.toml";
+  std::filesystem::remove_all(path);
+  std::string giant = format_settings(PlaySettings{});
+  giant.append(std::size_t{2} << 20, '\n');  // valid TOML, beyond the 1 MB cap
+  write_text(path, giant);
+  CHECK_FALSE(peek_settings(path));
+  CHECK_FALSE(names_key(path, "audio", "volume"));
+  std::filesystem::remove(path);
+}
+
 TEST_CASE("play.toml: a hand edit survives the update thread's re-read (B36-02)", "[app][settings]") {
   const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-peek.toml";
   std::filesystem::remove_all(path);
@@ -427,7 +439,7 @@ TEST_CASE("D35-01: a mistaken value of this version is dropped at rewrite, kept 
   CHECK(again.empty());
   int copies = 0;
   for (const auto& entry : std::filesystem::directory_iterator(dir))
-    if (entry.path().filename().string().starts_with("play.toml.invalide-")) {
+    if (entry.path().filename().string().starts_with("play.toml.invalid-")) {
       ++copies;
       CHECK(read_text(entry.path()).contains("99999"));
     }
@@ -456,6 +468,24 @@ TEST_CASE("D35-02: a refused factor names interpolation.factor and keeps the RIF
   CHECK(ignored.front().starts_with("interpolation.factor"));
   CHECK(loaded->rife_model == "rife_v4.25.onnx");
   std::filesystem::remove(path);
+}
+
+TEST_CASE("E35-05: an empty play.toml reads as absent, never set aside as play.toml.v0", "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-empty";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  for (const char* text : {"", " \n\r\n"}) {
+    {
+      std::ofstream out(path, std::ios::binary);
+      out << text;
+    }
+    const auto loaded = load_settings(path);
+    REQUIRE(loaded);
+    CHECK(*loaded == PlaySettings{});
+    CHECK_FALSE(std::filesystem::exists(dir / "play.toml.v0"));
+  }
+  std::filesystem::remove_all(dir);
 }
 
 TEST_CASE("D35-05: a v1 file set aside twice keeps both copies", "[app][settings]") {
@@ -523,7 +553,7 @@ TEST_CASE("D35-06: a file the lenient reading gives up on is kept aside before t
   REQUIRE(save_settings(path, changed));
   bool kept = false;
   for (const auto& entry : std::filesystem::directory_iterator(dir))
-    kept = kept || (entry.path().filename().string().starts_with("play.toml.invalide-") &&
+    kept = kept || (entry.path().filename().string().starts_with("play.toml.invalid-") &&
                     read_text(entry.path()).contains("wrong = 1"));
   CHECK(kept);
   std::filesystem::remove_all(dir);
@@ -584,6 +614,34 @@ TEST_CASE("C36-10, D35-04: only the last five set-aside copies remain", "[app][s
   CHECK(std::filesystem::exists(dir / "play.toml.invalide-20260301-000000"));
   CHECK(std::filesystem::exists(dir / "play.toml.invalide-20260501-000000"));
   CHECK(std::filesystem::exists(dir / "settings.toml.invalide-20250101-000000"));
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("E35-02, E35-07: the copy just made stays, old and new names are pruned together",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-invalid-made";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  for (const char* stamp : {"20260301-000000", "20260401-000000", "20260501-000000"})
+    std::ofstream(dir / (std::string("play.toml.invalide-") + stamp)) << "x";
+  for (const char* stamp : {"20260601-000000", "20260701-000000"})
+    std::ofstream(dir / (std::string("play.toml.invalid-") + stamp)) << "x";
+  // The clock was set back: the copy made now is named older than all the others.
+  const std::filesystem::path made = dir / "play.toml.invalid-20260101-000000";
+  std::ofstream(made) << "x";
+  const auto listed = kirari::app::play::invalid_copies(dir / "play.toml");
+  REQUIRE(listed.size() == 6);
+  CHECK(listed.front() == made);
+  CHECK(listed.back() == dir / "play.toml.invalid-20260701-000000");
+  kirari::app::play::prune_invalid_copies(dir / "play.toml", made);
+  CHECK(std::filesystem::exists(made));  // before: removed at once, the user's file replaced without a copy
+  CHECK_FALSE(std::filesystem::exists(dir / "play.toml.invalide-20260301-000000"));
+  CHECK(std::filesystem::exists(dir / "play.toml.invalide-20260401-000000"));
+  CHECK(kirari::app::play::invalid_copies(dir / "play.toml").size() == kirari::app::play::kKeptInvalidCopies);
+  CHECK(kirari::app::play::invalid_copy_name(dir / "play.toml")
+            .filename()
+            .string()
+            .starts_with("play.toml.invalid-"));
   std::filesystem::remove_all(dir);
 }
 

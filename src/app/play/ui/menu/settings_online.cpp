@@ -18,8 +18,6 @@ using panel::kWarn;
 using panel::note;
 using panel::section;
 
-const PlaySettings kDefaults{};
-
 void warn(const std::string& text) {
   ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
   panel::wrapped(text.c_str());
@@ -108,7 +106,7 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   section(i18n::tr("Anime lists"));
   account_line(ListService::AniList, lists, state, accounts.anilist);
   panel::check(
-      i18n::tr("Update my AniList list"), d.anilist_list, kDefaults.anilist_list,
+      i18n::tr("Update my AniList list"), d.anilist_list, panel::defaults().anilist_list,
       {.body = i18n::tr("When you have watched 85% of an episode, its number goes to your AniList list "
                         "(never backwards: an episode watched again changes nothing). The series of "
                         "a folder is asked once, on a small card at the top left. Recommended: off, "
@@ -116,7 +114,7 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
        .unavailable = accounts.anilist ? std::string_view() : i18n::tr("Connect AniList first.")});
   ImGui::Spacing();
   account_line(ListService::MyAnimeList, lists, state, accounts.mal);
-  panel::check(i18n::tr("Update my MyAnimeList list"), d.mal_list, kDefaults.mal_list,
+  panel::check(i18n::tr("Update my MyAnimeList list"), d.mal_list, panel::defaults().mal_list,
                {.body = i18n::tr("The same for MyAnimeList, with the series found on AniList. Recommended: "
                                  "off, it uses the Internet."),
                 .unavailable = accounts.mal ? std::string_view() : i18n::tr("Connect MyAnimeList first.")});
@@ -141,14 +139,14 @@ void online_page(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   // The themes requested online when the chapters and the episode comparison are not enough.
   section(i18n::tr("Openings and endings"));
   panel::check(
-      i18n::tr("Ask AniSkip"), d.online_themes, kDefaults.online_themes,
+      i18n::tr("Ask AniSkip"), d.online_themes, panel::defaults().online_themes,
       {.body = i18n::tr(
            "When chapters and the comparison find nothing, the player asks AniSkip, a shared database "
            "of skip times. The series title read from the file name goes to AniList, then its "
            "MyAnimeList number, the episode number and the video length go to AniSkip; nothing else "
            "leaves the computer. Recommended: off, it uses the Internet.")});
   panel::check(
-      i18n::tr("Ask AnimeThemes"), d.animethemes, kDefaults.animethemes,
+      i18n::tr("Ask AnimeThemes"), d.animethemes, panel::defaults().animethemes,
       {.body = i18n::tr(
            "When the rest finds nothing, the player downloads the opening and ending music of the "
            "series from AnimeThemes (a few MB each) and finds it in the sound of the episode. Only the "
@@ -157,7 +155,7 @@ void online_page(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
   panel::next_box();
   section(i18n::tr("Discord"));
   panel::check(
-      i18n::tr("Show what I watch"), d.discord, kDefaults.discord,
+      i18n::tr("Show what I watch"), d.discord, panel::defaults().discord,
       {.body = i18n::tr(
            "Your Discord friends see \"Watching Kirari\", the series and the episode, with the time left. "
            "The series name comes from AniList (the title read from the file name goes there), else from "

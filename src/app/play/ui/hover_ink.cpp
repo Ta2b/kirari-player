@@ -351,6 +351,12 @@ void spread_hover_ink(std::int64_t now_us) {
         spread_in(*window->DrawList, inks()[k], state.rest[k], window, state.from, grown);
     }
   }
+  // A window gone (a closed popup, a tooltip) leaves its entry: forgotten, the map no longer grows with them.
+  std::erase_if(seen(), [&](const auto& entry) {
+    return std::ranges::none_of(g.Windows, [&](const ImGuiWindow* each) {
+      return each == entry.first && each->Active && !each->Hidden;
+    });
+  });
   for (const ImGuiWindow* each : g.Windows)
     if (each->Active && !each->Hidden)
       seen()[each].assign(each->DrawList->VtxBuffer.begin(), each->DrawList->VtxBuffer.end());

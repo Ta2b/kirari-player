@@ -15,7 +15,9 @@ namespace kirari::app::play {
 // The step reported by the backend in the interface's language; an unknown step stays as it is.
 std::string build_stage_text(std::string_view stage);
 
-// Expected duration, in seconds, without a previous build of the model.
+// Expected duration, in seconds, without a previous build of the model. Inherited from the retired TensorRT
+// builder (SPAN at 720p on the 4070 Ti); the first Vulkan and CUDA preparations are not measured yet: the
+// Vulkan steps correct the countdown once they come.
 inline constexpr double kDefaultBuildSeconds = 60.0;
 
 class BuildProgress {

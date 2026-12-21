@@ -19,6 +19,13 @@ bool SkipOffer::follow(std::int64_t now_us, const ControlsView& view, const Skip
     from_us_ = view.position_us;
     cancelled_ = false;
   }
+  if (choice.next_card) {
+    cancelled_ = true;  // the card leaving does not bring a countdown back on this theme
+    visible_ = false;
+    offer_ = 0.0F;
+    countdown_ = -1.0F;
+    return false;
+  }
   const std::int64_t age = now_us - since_us_;
   offer_ = !key_ || age >= kOfferUs + kFadeUs
                ? 0.0F
