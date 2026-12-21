@@ -34,6 +34,8 @@ constexpr std::array kPlayer{
     Entry{"Screenshot failed (see the log)", "Capture impossible (voir le journal)"},
     Entry{"Screenshot skipped: the previous ones are still being saved",
           "Capture laissée : les précédentes s'enregistrent encore"},
+    Entry{"Screenshot skipped: no free name left for this instant",
+          "Capture laissée : plus aucun nom libre pour cet instant"},
     Entry{"Starts in {}", "Commence dans {}"},
     Entry{"Play now", "Lire maintenant"},
     Entry{"Watch credits", "Voir le générique"},
@@ -84,6 +86,9 @@ constexpr std::array kPlayer{
     Entry{"Export cancelled", "Export annulé"},
     Entry{"Export done: {} ({} frames, {:.0f} MB, {})", "Export terminé : {} ({} images, {:.0f} Mo, {})"},
     Entry{"Export stopped: {}", "Export arrêté : {}"},
+    Entry{"Export finished, but the existing file could not be replaced: the export is saved as {}",
+          "Export terminé, mais le fichier existant n'a pas pu être remplacé : l'export est enregistré sous "
+          "{}"},
     Entry{"Chapters stored in other files are not played (linked opening or ending)",
           "Les chapitres rangés dans d'autres fichiers ne sont pas joués (générique lié)"},
     Entry{"French", "Français"},

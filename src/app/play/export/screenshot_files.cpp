@@ -67,7 +67,8 @@ std::filesystem::path screenshot_path(const std::filesystem::path& folder, const
   };
   for (int copy = 2; used(file) && copy < 1000; ++copy)
     file = dir / core::path_from_utf8(std::format("{} ({}).png", stem, copy));
-  return file;
+  // Past "(999)", no name rather than replacing a screenshot already taken.
+  return used(file) ? std::filesystem::path() : file;
 }
 
 }  // namespace kirari::app::play

@@ -226,6 +226,10 @@ constexpr std::array kSystemPages{
           "Ce fichier existe : il n'est remplacé qu'à la fin d'un export réussi."},
     Entry{"This file is the video being played.", "Ce fichier est la vidéo lue."},
     Entry{"This folder does not exist.", "Ce dossier n'existe pas."},
+    Entry{"This drive is FAT32: a file there stops at 4 GiB, too small for an export. Choose a folder on an "
+          "NTFS, exFAT or ext4 drive.",
+          "Ce disque est en FAT32 : un fichier s'y arrête à 4 Gio, trop peu pour un export. Choisissez un "
+          "dossier sur un disque NTFS, exFAT ou ext4."},
     Entry{"This is a file, not a folder.", "C'est un fichier, pas un dossier."},
     Entry{"This folder cannot be written to.", "Ce dossier n'accepte pas l'écriture."},
     Entry{"Give a full path (starting at the root of a drive).",

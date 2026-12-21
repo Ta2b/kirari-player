@@ -34,6 +34,11 @@ struct CopyReadFault {
   int io_budget_ms = 0;
 };
 
+// Renames to the destination tried by finish() before keeping the file under another name, and their spacing:
+// five seconds for another player to let go of the old file, or an antivirus of the new one.
+inline constexpr int kRenameAttempts = 10;
+inline constexpr int kRenamePauseMs = 500;
+
 class Muxer {
  public:
   // Opens the source and prepares the output, without creating the file, in the container of its extension.
@@ -58,7 +63,11 @@ class Muxer {
   // is consumed. A failing read of the copied tracks is retried like the video's (av/read_retry.h); stop cuts
   // the wait. Refused: EncodeFailed.
   std::expected<void, Refusal> write_video(AVPacket& packet, const std::stop_token& stop = {});
-  // The remaining copied packets, then the end of the file. Refused: EncodeFailed.
+  // The remaining copied packets, then the end of the file, renamed to the destination. Refused:
+  // EncodeFailed, FileUnwritable. A complete file whose rename keeps being refused is never deleted: it stays
+  // under
+  // "<name> (export N).<ext>" next to the destination, or as the partial file, and the refusal carries
+  // kKeptFileKey (export_writer.h) with that path; stop cuts the waits between attempts.
   std::expected<void, Refusal> finish(const std::stop_token& stop = {});
   // Closes the file without finishing it and deletes the partial file: an existing file at the same path is
   // only touched at the successful end of finish().
@@ -68,6 +77,8 @@ class Muxer {
   const std::string& copy_error() const { return copy_error_; }
   std::int64_t bytes() const;  // bytes written so far
   void fail_copy_reads(CopyReadFault fault) { fault_ = fault; }
+  // For the tests: the next `count` renames to the destination fail as if the old file were locked.
+  void fail_renames(int count) { failed_renames_ = count; }
 
  private:
   Muxer() = default;
@@ -77,6 +88,9 @@ class Muxer {
   bool retry_copy(int err, av::ReadRetry& retry, const std::stop_token& stop);
   std::expected<void, Refusal> write_copies(std::int64_t until_us, const std::stop_token& stop);
   int close_output();  // < 0: closing the file failed (final write, full disk)
+  // The closed, complete file moved to the destination, or kept (finish()).
+  std::expected<void, Refusal> place_finished(const std::stop_token& stop);
+  std::error_code rename_to_destination();
 
   std::filesystem::path output_path_;
   std::filesystem::path partial_path_;  // written here, then renamed to output_path_ at the end
@@ -100,6 +114,7 @@ class Muxer {
   CopyReadFault fault_;
   std::uint64_t copies_read_ = 0;    // packets read from the source, for fault_
   std::int64_t dropped_copies_ = 0;  // copied packets the mux refused (write_copies)
+  int failed_renames_ = 0;           // for fail_renames
 };
 
 }  // namespace kirari::exporter

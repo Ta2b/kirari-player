@@ -115,17 +115,26 @@ std::expected<std::shared_ptr<ExportSink>, Refusal> ExportSink::open(ExportSinkS
 }
 
 ExportSink::~ExportSink() {
-  // The writes promised and not yet signalled: the GPU may still be writing their frames.
-  const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(kDrainTimeoutUs);
+  // The writes promised and not yet signalled: the GPU may still be writing their frames. The wait lasts as
+  // long as signals keep coming.
+  const auto stall = std::chrono::microseconds(kStallTimeoutUs);
+  auto until = std::chrono::steady_clock::now() + stall;
+  std::uint64_t seen = signalled();
   bool drained = false;
-  while (true) {
+  while (!lost_.load(std::memory_order_relaxed)) {
     drained = true;
     {
       const std::scoped_lock lock(mutex_);
       for (std::size_t i = 0; i < issued_.size(); ++i)
         drained = drained && fences_->done[i].load(std::memory_order_acquire) >= issued_[i];
     }
-    if (drained || std::chrono::steady_clock::now() >= until) break;
+    if (drained) break;
+    const auto now = std::chrono::steady_clock::now();
+    if (const std::uint64_t now_seen = signalled(); now_seen != seen) {
+      seen = now_seen;
+      until = now + stall;
+    }
+    if (now >= until) break;
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   if (!drained) {
@@ -136,6 +145,12 @@ ExportSink::~ExportSink() {
       const AVFrame* lost = frame.release();
     return;
   }
+}
+
+std::uint64_t ExportSink::signalled() const {
+  std::uint64_t sum = 0;
+  for (std::uint32_t i = 0; i < setup_.slots; ++i) sum += fences_->done[i].load(std::memory_order_acquire);
+  return sum;
 }
 
 std::expected<void, Refusal> ExportSink::check(const AVFrame& frame) const {
