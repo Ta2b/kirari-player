@@ -35,8 +35,12 @@ if [ "${reference%%-*}" != "$tag" ]; then
 fi
 git -C "$root" rev-parse -q --verify "refs/tags/$reference^{commit}" >/dev/null \
   || { echo "::error::waiver of $tag: the tag $reference cannot be found" >&2; exit 1; }
-judged=(src data cmake CMakeLists.txt CMakePresets.json vcpkg.json ports tools/deps tools/release/versions.env
-        tools/release/fetch-models.sh tools/release/models-production.txt tools/upscale/models tools/span/models)
+# third_party is compiled into the player (Anime4K shaders, fonts, Wayland protocols); tests holds the hardware
+# tests themselves; the packaging scripts decide what ships beside the engines.
+judged=(src data cmake CMakeLists.txt CMakePresets.json vcpkg.json ports third_party tests tools/deps
+        tools/release/versions.env tools/release/fetch-models.sh tools/release/models-production.txt
+        tools/release/package-linux.sh tools/release/package-windows.ps1 tools/release/linux tools/release/windows
+        tools/upscale/models tools/span/models)
 changed="$(git -C "$root" diff --name-only "$reference" HEAD -- "${judged[@]}")"
 if [ -n "$changed" ]; then
   echo "::error::waiver of $tag refused: $(wc -l <<<"$changed") files of ${judged[*]} changed since $reference, the hardware tests must be run again" >&2

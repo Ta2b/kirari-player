@@ -18,11 +18,15 @@ import subprocess
 import sys
 
 SUFFIX = re.compile(r"-?(?:[0-9a-f]{64}|[0-9a-f]{40}|\d{8,})$")
+# The Windows keys name the runner image (ImageOS-ImageVersion, "win25-20251215.1.0"): its version changes about
+# every week, and each one would otherwise stay a kind of its own, kept forever.
+IMAGE_VERSION = re.compile(r"(-win\d+)-\d{8}(?:\.\d+)*(?=-|$)")
 
 
 def kind(key: str) -> str:
-    """A cache's kind: its key without the commit, fingerprint or run number that ends it."""
-    return SUFFIX.sub("", key)
+    """A cache's kind: its key without the commit, fingerprint or run number that ends it, nor the version of
+    the runner image."""
+    return IMAGE_VERSION.sub(r"\1", SUFFIX.sub("", key))
 
 
 def stale(caches: list[dict]) -> list[dict]:

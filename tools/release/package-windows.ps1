@@ -90,19 +90,20 @@ foreach ($name in "vcruntime140.dll", "msvcp140.dll") {
 Remove-Item "$Stage/vulkan-1.dll" -ErrorAction SilentlyContinue
 Copy-Item "$Root/data/luts" (Join-Path $Stage "luts") -Recurse
 
-# --- The native CUDA module, next to kirari.exe (main.cpp looks for it there). ---
-# It only imports nvcuda.dll from NVIDIA, from the driver (windows/cuda-imports.ps1). Signed with the rest
-# below.
+# --- The native CUDA module, next to kirari.exe (main.cpp looks for it there). Signed with the rest below. ---
 $CudaCheck = @("--without-cuda")
+$Engines = @(Join-Path $Stage "kirari_backend_vulkan.dll")
 if ($Cuda -eq "ON") {
   $module = "$Build/src/gpu/nvidia/kirari_backend_cuda.dll"
   if (-not (Test-Path $module)) { throw "CUDA module missing ($module)" }
   Copy-Item $module $Stage
-  $module = Join-Path $Stage "kirari_backend_cuda.dll"
-  pwsh (Join-Path $PSScriptRoot "windows/cuda-imports.ps1") $module $Stage
-  if ($LASTEXITCODE -ne 0) { throw "CUDA module imports refused" }
+  $Engines += Join-Path $Stage "kirari_backend_cuda.dll"
   $CudaCheck = @()
 }
+# Each engine finds all its imports in the package (windows/pe-imports.ps1): the build tree has vcpkg's DLLs
+# beside every binary, the package only has what was copied above; only the CUDA module imports nvcuda.dll.
+pwsh (Join-Path $PSScriptRoot "windows/pe-imports.ps1") $Stage @Engines
+if ($LASTEXITCODE -ne 0) { throw "engine imports refused" }
 
 # --- The shipped SPAN and RIFE models (as on Linux): Git's bash, not WSL's. ---
 if (-not $env:KIRARI_WITHOUT_MODELS) {

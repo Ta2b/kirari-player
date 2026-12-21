@@ -15,7 +15,7 @@ lavapipe 23
 asan-ubsan 23
 tsan 23
 tsan-pr 0
-# The replay of the fuzz corpus under ASan, on each pull request: no skip.
+# The replay of the fuzz corpus under ASan, on each run: no skip.
 asan-fuzz 0
 # Windows (MSVC): the runner has neither a GPU nor software Vulkan (count of the first pass): rendering (34,
 # including the stack sliders, the fixed stack and the highlight gap, and the highlights under a lowered
@@ -46,6 +46,7 @@ arch-player 23
 # 14, forgotten here until the untagged check package, the three cooperative matrices and the paired float16
 # products, then the five above). asan-ubsan, tsan and arch-player too: they run the same whole player under
 # lavapipe. The shipped version also builds the CUDA module, whose native SPAN tests (span_native_kernels, 7
-# cases) skip without an NVIDIA card: 30 (v0.13.1-rc.1 release run 50681566505, the same 23 as the lavapipe
-# job plus these 7).
-linux-release 30
+# cases) skipped without an NVIDIA card: 30 (v0.13.1-rc.1 release run 50681566505, the same 23 as the lavapipe
+# job plus these 7). The linux-release test preset now leaves them out like backend_cuda (its filter named a
+# prefix that no longer exists, span_fp8_kernels): back to the 23 of the lavapipe job.
+linux-release 23

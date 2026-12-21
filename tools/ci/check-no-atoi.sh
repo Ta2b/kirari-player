@@ -4,6 +4,9 @@
 # comments and strings.
 set -euo pipefail
 names='atoi|atol|atoll|atof|sscanf|swscanf|vsscanf|strtod|strtof|strtold|strtol|strtoll|strtoul|strtoull|stoi|stol|stoll|stoul|stoull|stof|stod|stold'
+# The stream, wide and Microsoft variants too.
+names+='|scanf|fscanf|vscanf|vfscanf|wscanf|fwscanf|strtoimax|strtoumax|wcstol|wcstoll|wcstoul|wcstoull|wcstod|wcstof'
+names+='|_wtoi|_wtol|_wtof|_atoi64|_wtoi64|_strtoi64|_strtoui64'
 hits=$(git ls-files -z -- 'src/*' | KIRARI_NAMES="$names" xargs -0 perl -ne '
   BEGIN { $re = qr/\b(?:$ENV{KIRARI_NAMES})\s*\(/ }
   (my $code = $_) =~ s{\x27(?:\\.|[^\x27\\])\x27}{}g;
