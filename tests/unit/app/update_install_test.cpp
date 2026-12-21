@@ -7,6 +7,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <linux/capability.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+
 #include "../../support/scratch_dir.h"
 #include "app/play/system/update_record.h"
 #include "core/utf8_path.h"
@@ -16,6 +24,46 @@ using namespace kirari::app::play;
 namespace fs = std::filesystem;
 
 namespace {
+
+// A file this thread cannot read while the object lives: held without sharing under Windows (an antivirus or
+// an indexer), without permissions under Linux. Root reads past permissions, so its file access override
+// capabilities leave this thread's effective set for the time.
+class Unreadable {
+ public:
+  explicit Unreadable(const fs::path& file) : file_(file) {
+#ifdef _WIN32
+    held_ =
+        CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+#else
+    fs::permissions(file, fs::perms::none);
+    if (geteuid() == 0 && syscall(SYS_capget, &header_, saved_) == 0) {
+      __user_cap_data_struct lowered[2] = {saved_[0], saved_[1]};
+      lowered[0].effective &= ~((1U << CAP_DAC_OVERRIDE) | (1U << CAP_DAC_READ_SEARCH));
+      lowered_ = syscall(SYS_capset, &header_, lowered) == 0;
+    }
+#endif
+  }
+  ~Unreadable() {
+#ifdef _WIN32
+    if (held_ != INVALID_HANDLE_VALUE) CloseHandle(held_);
+#else
+    if (lowered_) syscall(SYS_capset, &header_, saved_);
+    fs::permissions(file_, fs::perms::owner_read | fs::perms::owner_write);
+#endif
+  }
+  Unreadable(const Unreadable&) = delete;
+  Unreadable& operator=(const Unreadable&) = delete;
+
+ private:
+  fs::path file_;
+#ifdef _WIN32
+  HANDLE held_ = INVALID_HANDLE_VALUE;
+#else
+  __user_cap_header_struct header_{.version = _LINUX_CAPABILITY_VERSION_3, .pid = 0};
+  __user_cap_data_struct saved_[2]{};
+  bool lowered_ = false;
+#endif
+};
 
 void write(const fs::path& file, const std::string& text) {
   fs::create_directories(file.parent_path());
@@ -380,14 +428,11 @@ TEST_CASE("updates: a fetched file that cannot be read this time is kept (E39-02
                                     .fetched_section = "linux-x64",
                                     .fetched_sha256 = kirari::onnx::sha256_hex(archive)}));
   const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
-  // Held by another program: the read fails, as under Windows with a sharing violation.
-  fs::permissions(file, fs::perms::none);
-  if (std::ifstream(file, std::ios::binary).is_open()) {
-    fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write);
-    SKIP("the account reads a file without permissions (root)");
+  {
+    const Unreadable held(file);
+    REQUIRE_FALSE(std::ifstream(file, std::ios::binary).is_open());
+    CHECK_FALSE(prepare_downloaded(state, place, {}, kNoUnpack));
   }
-  CHECK_FALSE(prepare_downloaded(state, place, {}, kNoUnpack));
-  fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write);
   CHECK(fs::exists(file));
   const UpdateState kept = load_update_state(state);
   CHECK(kept.fetched_version == "99.0.0");
