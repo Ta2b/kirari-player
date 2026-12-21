@@ -2,8 +2,8 @@
 // interpolation engine) runs on it. The output instants come from core/cadence.h.
 //
 // RIFE does not run on a pair that does not move or that cuts:
-//   - scene cut (kernels/spec/detect.h, score > 0.120): blending two shots would make a ghost;
-// - held drawing (worst 16 × 16 block under 0.70 level, kHeldThreshold): interpolating a frame with itself
+//   - scene cut (score > kSceneCutThreshold, kernels/spec/detect.h): blending two shots makes a ghost;
+//   - held drawing (worst 16 × 16 block under 0.70 level, kHeldThreshold): interpolating a frame with itself
 //     gives the same frame again, at the cost of RIFE;
 //   - zero, negative pts gap or one longer than kMaxPairGapUs (hole, resume);
 //   - no source a in the same epoch (start, seek).

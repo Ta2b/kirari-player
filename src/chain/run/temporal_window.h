@@ -49,7 +49,7 @@ class TemporalWindow {
   std::size_t claim(const DecodedFrame& frame, const gpu::Reduction& reduce, bool debanded);
   void set_debanded(std::size_t index, bool debanded) { raws_[index].debanded = debanded; }
   // The kTemporalFixFrames buffers around center, in time order (the middle: center), taken among those of
-  // the same epoch and the same downscale, mirrored at the edges. mirrored: true if an edge was used.
+  // the same epoch, downscale and debanding, mirrored at the edges. mirrored: true if an edge was used.
   std::array<std::size_t, kTemporalFixFrames> window(std::size_t center, bool* mirrored = nullptr) const;
   // Forget everything (the chain changes downscale, a refusal).
   void clear();

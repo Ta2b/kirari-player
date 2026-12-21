@@ -2,6 +2,8 @@
 #include "core/log.h"
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
@@ -14,6 +16,7 @@
 
 #include <spdlog/async.h>
 #include <spdlog/sinks/dist_sink.h>
+#include <spdlog/sinks/sink.h>
 #include <spdlog/spdlog.h>
 
 namespace kirari {
@@ -99,7 +102,8 @@ void new_generation() {
   ++cache.generation;
 }
 
-std::shared_ptr<spdlog::logger> make_channel(std::string_view module, const spdlog::logger* source) {
+std::shared_ptr<spdlog::logger> make_channel(std::string_view module,
+                                             const std::shared_ptr<spdlog::logger>& source) {
   {
     ModuleHub& routed = module_hub();
     const std::scoped_lock lock(routed.mutex);
@@ -113,8 +117,9 @@ std::shared_ptr<spdlog::logger> make_channel(std::string_view module, const spdl
   // contents of its dispatcher under its lock) and its level is atomic: copying it while another thread uses
   // it is safe. After close_log, no default logger any more: a channel without sinks, which says nothing and
   // does not crash (a detached thread that logs after shutdown).
+  // The default logger read once, by the caller: close_log may take it away in between.
   if (source == nullptr) return std::make_shared<spdlog::logger>(std::string(module));
-  return spdlog::default_logger()->clone(std::string(module));
+  return source->clone(std::string(module));
 }
 
 }  // namespace
@@ -129,7 +134,7 @@ std::shared_ptr<spdlog::logger> log_channel(std::string_view module) {
   if (found != cache.channels.end() && found->second.generation == cache.generation &&
       found->second.source == source.get())
     return found->second.logger;
-  std::shared_ptr<spdlog::logger> channel = make_channel(module, source.get());
+  std::shared_ptr<spdlog::logger> channel = make_channel(module, source);
   cache.channels.insert_or_assign(
       std::string(module),
       ChannelCache::Entry{.logger = channel, .generation = cache.generation, .source = source.get()});
@@ -229,6 +234,52 @@ void close_log() {
   const std::scoped_lock lock(cache.mutex);
   cache.channels.clear();
   ++cache.generation;
+}
+
+namespace {
+
+// The last message of a flush: the pool thread writes in order, so when it reaches this sink's flush, every
+// line queued before it is written and the sinks flushed (the default logger's flush was queued first).
+class FlushFence final : public spdlog::sinks::sink {
+ public:
+  void log(const spdlog::details::log_msg& /*msg*/) override {}
+  void flush() override {
+    const std::scoped_lock lock(mutex_);
+    reached_ = true;
+    reached_signal_.notify_all();
+  }
+  void set_pattern(const std::string& /*pattern*/) override {}
+  void set_formatter(std::unique_ptr<spdlog::formatter> /*formatter*/) override {}
+
+  bool wait(std::chrono::milliseconds limit) {
+    std::unique_lock lock(mutex_);
+    return reached_signal_.wait_for(lock, limit, [this] { return reached_; });
+  }
+
+ private:
+  std::mutex mutex_;
+  std::condition_variable reached_signal_;
+  bool reached_ = false;  // under mutex_
+};
+
+}  // namespace
+
+bool flush_log(std::chrono::milliseconds limit) {
+  try {
+    const std::shared_ptr<spdlog::logger> current = spdlog::default_logger();
+    if (current == nullptr) return true;  // after close_log: nothing left to write
+    current->flush();                     // synchronous logger: written now; asynchronous: queued
+    const std::shared_ptr<spdlog::details::thread_pool> pool = spdlog::thread_pool();
+    if (pool == nullptr || std::dynamic_pointer_cast<spdlog::async_logger>(current) == nullptr) return true;
+    auto fence = std::make_shared<FlushFence>();
+    // Never blocks on a full queue: a stuck writer makes the wait run out instead.
+    const auto marker = std::make_shared<spdlog::async_logger>("flush", fence, pool,
+                                                               spdlog::async_overflow_policy::overrun_oldest);
+    marker->flush();
+    return fence->wait(limit);
+  } catch (...) {  // spdlog may throw (pool gone): the caller exits anyway
+    return false;
+  }
 }
 
 void install_terminate_flush() {

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <spdlog/sinks/basic_file_sink.h>
 
 #include "../../support/scratch_dir.h"
 #include "app/play/player/options.h"
@@ -16,7 +17,14 @@
 #include "app/play/player/player_notices.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/player/relaunch_target.h"
+#include "core/log.h"
 #include "core/wall_clock.h"
+
+#ifndef _WIN32
+#include <iterator>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace kirari::app::play {
 namespace {
@@ -27,6 +35,40 @@ std::filesystem::path fresh_dir(std::string_view name) {
   std::filesystem::create_directories(dir);
   return dir;
 }
+
+// A stuck closing the user did not ask for no longer exits without a word (E52-04); a relaunch asked for
+// still wins over the box.
+TEST_CASE("Stuck closing: a box unless a relaunch is asked, nothing for the user's own quit (E52-04)",
+          "[app][relaunch]") {
+  CHECK(stuck_exit(false, true, true) == StuckExit::Tell);
+  CHECK(stuck_exit(false, true, false) == StuckExit::Silent);
+  CHECK(stuck_exit(true, true, true) == StuckExit::Relaunch);
+  CHECK(stuck_exit(true, false, true) == StuckExit::Tell);  // nothing set to relaunch with
+  CHECK(stuck_exit(true, false, false) == StuckExit::Silent);
+}
+
+#ifndef _WIN32
+// exit_stuck ends with std::_Exit, which skips close_log: the line that explains the exit must already be in
+// the file of the asynchronous log (E60-01).
+TEST_CASE("Stuck closing: the cause is in the log file before the exit (E60-01)", "[app][relaunch]") {
+  const std::filesystem::path file = fresh_dir("kirari-stuck-exit") / "kirari.log";
+  const pid_t child = fork();
+  REQUIRE(child >= 0);
+  if (child == 0) {
+    install_log_sinks({std::make_shared<spdlog::sinks::basic_file_sink_mt>(file.string(), true)},
+                      spdlog::level::info, /*asynchronous=*/true);
+    for (int i = 0; i < 2000; ++i) log_channel("app")->info("playing, frame {}", i);
+    exit_chain_stuck(/*tell=*/false);
+  }
+  int status = 0;
+  REQUIRE(waitpid(child, &status, 0) == child);
+  REQUIRE(WIFEXITED(status));
+  CHECK(WEXITSTATUS(status) == kStuckExitCode);
+  std::ifstream in(file);
+  const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  CHECK(text.contains("closing the chain blocked for 60 s"));
+}
+#endif
 
 TEST_CASE("relaunch.txt: round trip, instant and pause kept, read once", "[app][relaunch]") {
   const std::filesystem::path store = fresh_dir("kirari-relaunch-round") / "relaunch.txt";

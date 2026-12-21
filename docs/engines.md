@@ -84,13 +84,14 @@ L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`); the D
 (`nets/gmfss`); fast GMFlow, its global key prefetch, paired and compact MLP, indexed attention and skipped
 padding rows (`nets/gmflow`). Several change the order of the sums, hence the image's bits.
 
-The RIFE presets (`native_preset`, `nets/rife/engine.cpp`) and the RGB read of the compact RIFE encoder through
-`mma` m16n8k8 (`mma_rgb_k8`, `kernels/conv/pick.cu`, built for sm 8.9 only, taken by those presets or by the
-`KIRARI_AB_RIFE_TUNE` bench) have no recorded measurement yet. They have no switch, so each one is in the trial
-registry with a date and is measured against a build without it: `tools/bench/pr_bench.sh` on a branch where
-`native_preset` returns nothing, then on one without `mma_rgb_k8`, RIFE 4.25 and 4.22 lite at 1080p on the RTX
-4070 Ti (frames, and the nsys range "fused RIFE engine"). Kept if faster, deleted otherwise; two presets split K
-(block 1 of 4.25), so their image differs in its last bits from the reference shape.
+The RIFE presets (`native_preset`, `nets/rife/engine.cpp`: the measurement card at 1920 × 1088) and the RGB read
+of the compact RIFE encoder through `mma` m16n8k8 (`mma_rgb_k8`, `kernels/conv/pick.cu`, built for sm 8.9 only,
+taken by those presets or, among the shapes that return the reference bits, by the `KIRARI_AB_RIFE_TUNE` bench)
+have no recorded measurement yet. They have no switch, so each one is in the trial registry with a date and is
+measured against a build without it: `tools/bench/pr_bench.sh` on a branch where `native_preset` returns nothing,
+then on one without `mma_rgb_k8`, RIFE 4.25 and 4.22 lite at 1080p on the RTX 4070 Ti (frames, and the nsys range
+"fused RIFE engine"). Kept if faster, deleted otherwise; two presets split K (block 1 of 4.25), so their image
+differs in its last bits from the reference shape.
 
 Extending them to another card takes an ABBA measurement on it and a bit-identical image.
 

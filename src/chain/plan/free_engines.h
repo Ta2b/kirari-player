@@ -5,9 +5,10 @@
 //   the free grid has no constraint.
 // - DistilDRBA: drba_call(t) takes any t in ]0, 1[ (window centered on a before the middle, on b after); one
 //   graph pass per instant.
+// - GMFSS Fortuna Union: one pass per instant at its tau, like RIFE.
 // - At most kMaxInstantsPerPair instants per pair for all: it is the bound of the ring
 //   (RingStage::kMaxOutputs).
-// - Apple (the system's optical flow): instants fixed by the system, no arbitrary tau: Auto.
+// - Apple, retired and only read from old play.toml files (interp_retired.h): no arbitrary tau, Auto.
 #pragma once
 
 #include <cstdint>

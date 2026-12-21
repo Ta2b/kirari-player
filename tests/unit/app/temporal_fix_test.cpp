@@ -68,6 +68,15 @@ TEST_CASE("Stabilization: the window is mirrored at the start and the end, like 
   CHECK(ids(two, first) == std::vector<std::uint32_t>{2, 2, 2, 1, 2, 2, 2});
 }
 
+// E10-10: the grade toggling debanding does not mix debanded and plain neighbours in one window.
+TEST_CASE("Stabilization: the window keeps the middle frame's debanding", "[app][temporal]") {
+  TemporalWindow w(10);
+  std::array<std::size_t, 5> at{};
+  for (std::uint32_t id = 1; id <= 5; ++id) at[id - 1] = w.claim(frame(id), {}, id >= 4);
+  CHECK(ids(w, at[1]) == std::vector<std::uint32_t>{1, 1, 1, 2, 3, 3, 3});
+  CHECK(ids(w, at[4]) == std::vector<std::uint32_t>{4, 4, 4, 5, 4, 4, 4});
+}
+
 TEST_CASE("Stabilization: a seek forgets the previous epoch, the smallest pts goes first",
           "[app][temporal]") {
   TemporalWindow w(3);

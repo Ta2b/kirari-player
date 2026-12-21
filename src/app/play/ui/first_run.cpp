@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <optional>
 #include <string_view>
@@ -184,6 +185,16 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
   }
   prefer_chosen(settings);
   return settings;
+}
+
+bool plays_on_cuda(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& engines) {
+  return here.on_cuda &&
+         engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda &&
+         cuda_driver_problem(gpu).empty();
+}
+
+Tier wizard_tier(const GpuFacts& gpu, const EnginesHere& here, const core::Settings& engines) {
+  return estimate_for_engine(gpu, plays_on_cuda(gpu, here, engines));
 }
 
 PlaySettings within_engines(PlaySettings settings, const core::Settings& engines,

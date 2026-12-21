@@ -24,6 +24,7 @@ struct TierRule {
   std::vector<std::string> contains;  // lower case, all required
   Tier tier = Tier::Normal;
   bool integrated = false;
+  bool vulkan = false;  // ranked for Vulkan (an NVIDIA card without Tensor cores), not for CUDA
 };
 
 struct TierTable {
@@ -42,6 +43,9 @@ struct TierEstimate {
   Tier tier = Tier::Fast;
   bool matched = false;     // a rule of the table: otherwise an estimate from the facts
   bool integrated = false;  // iGPU
+  // Ranked by CUDA throughput: an NVIDIA row not marked `vulkan`, or an unknown NVIDIA card with Tensor
+  // cores.
+  bool cuda_ranked = false;
 };
 
 // The card's tier: a rule of the table, otherwise an estimate by vendor, VRAM, matrix units (Tensor cores,
@@ -49,6 +53,15 @@ struct TierEstimate {
 TierEstimate estimate_tier(const TierTable& table, const GpuFacts& gpu);
 inline TierEstimate estimate_tier(const GpuFacts& gpu) {
   return estimate_tier(builtin_tier_table(), gpu);
+}
+
+// The estimated tier for the engine that plays: a card ranked by its CUDA throughput one tier lower under
+// Vulkan. The rows already ranked for Vulkan (GTX 1080 Ti, TITAN), AMD and Intel are left as they are: their
+// Vulkan throughput against the reference card is not measured (docs/engines.md). The wizard, the menu and
+// playback all take it here.
+Tier estimate_for_engine(const TierTable& table, const GpuFacts& gpu, bool on_cuda);
+inline Tier estimate_for_engine(const GpuFacts& gpu, bool on_cuda) {
+  return estimate_for_engine(builtin_tier_table(), gpu, on_cuda);
 }
 
 }  // namespace kirari::app::play

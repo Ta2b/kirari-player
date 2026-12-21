@@ -87,4 +87,36 @@ TEST_CASE("Crash under POSIX: a line in kirari.log, then the signal's normal end
 #endif
   std::filesystem::remove_all(root, error);
 }
+
+// A scripted run writes kirari-scripted.log while the user's player keeps kirari.log open: the crash line
+// goes to the launch's own log (E19-05, E60-03).
+TEST_CASE("Crash under POSIX: the line goes to the launch's own log", "[app][crash]") {
+  const std::filesystem::path root = kirari::test::scratch_root() / "kirari-crash-scripted-test";
+  std::error_code error;
+  std::filesystem::remove_all(root, error);
+  std::filesystem::create_directories(root / "crashes", error);
+  {
+    std::ofstream(root / "kirari.log") << "player\n";
+    std::ofstream(root / "kirari-scripted.log") << "scripted\n";
+  }
+  const pid_t child = fork();
+  REQUIRE(child >= 0);
+  if (child == 0) {
+    const rlimit no_core{0, 0};
+    setrlimit(RLIMIT_CORE, &no_core);
+    kirari::app::play::install_crash_dumps(root / "crashes", root / "kirari-scripted.log");
+    std::raise(SIGFPE);
+    _exit(0);
+  }
+  int status = 0;
+  REQUIRE(waitpid(child, &status, 0) == child);
+  CHECK(WIFSIGNALED(status));
+  const auto read = [&](const char* name) {
+    std::ifstream in(root / name);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  CHECK(read("kirari.log") == "player\n");
+  CHECK(read("kirari-scripted.log").find("crash: signal 8 (SIGFPE)") != std::string::npos);
+  std::filesystem::remove_all(root, error);
+}
 #endif

@@ -45,7 +45,7 @@ class PairMarks {
 };
 
 // The kirari.log line of a recorded pair: "pair held 12.345 s → 12.387 s, worst block 0.41 (held ≤ 0.70),
-// score 0.031 (cut > 0.120), shots: same shot". known_cut: the answer of the pre-analysis shots, nothing
+// score 0.031 (cut > 0.119), shots: same shot". known_cut: the answer of the pre-analysis shots, nothing
 // outside their timeline. useful_area: the share of the image outside black bars (the score is relative to
 // it).
 std::string pair_mark_line(const PairMark& mark, const gpu::PairScores& scores, std::optional<bool> known_cut,

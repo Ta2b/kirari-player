@@ -265,9 +265,9 @@ int weight(const ChainCandidate& chain) {
 
 namespace {
 
-// What the kept chain gives up against the full chain: SPAN, its height, interpolation, and the level's
-// lighter models kept because the Quality ones did not hold (or were not tried), a trade-off for speed said
-// as such.
+// What the kept chain gives up against the full chain: SPAN, its height, interpolation, and the lighter
+// models it plays: ArtCNN C4F16 in place of SPAN on a card without matrix units, or the level's lighter
+// models kept because the Quality ones did not hold (or were not tried), a trade-off for speed said as such.
 std::vector<std::string> lowered_parts(const MachineCalibration& calibration) {
   const ChainCandidate& chain = calibration.chosen;
   const int top = calibration_heights().front();
@@ -277,9 +277,12 @@ std::vector<std::string> lowered_parts(const MachineCalibration& calibration) {
   else if (chain.height < top)
     lowered.push_back(i18n::tr_format("working resolution {}p instead of {}p", chain.height, top));
   if (!chain.rife) lowered.emplace_back(i18n::tr("no interpolation"));
-  if (!chain.span || !chain.rife || chain.finer) return lowered;
-  const bool light_span = calibration.models.span.empty();  // the default SPAN, Performance (b5f48)
-  const bool light_rife = calibration.models.rife != kQualityRifeModel;
+  const bool artcnn = chain.span && calibration.models.span == kLightestSpanModel;
+  if (artcnn) lowered.emplace_back(i18n::tr("ArtCNN C4F16 instead of SPAN (no matrix units)"));
+  if (chain.finer) return lowered;
+  // The default SPAN, Performance (b5f48).
+  const bool light_span = chain.span && calibration.models.span.empty();
+  const bool light_rife = chain.rife && calibration.models.rife != kQualityRifeModel;
   if (light_span && light_rife)
     lowered.emplace_back(i18n::tr("lighter models (SPAN Performance, RIFE 4.22 lite)"));
   else if (light_span)
@@ -416,7 +419,11 @@ std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view te
   MachineCalibration out;
   out.gpu = root["gpu"].value_or(std::string());
   out.date = root["date"].value_or(std::string());
-  out.display_height = static_cast<int>(root["display_height"].value_or(std::int64_t{0}));
+  const std::int64_t display_height = root["display_height"].value_or(std::int64_t{0});
+  if (display_height < 0 || display_height > 4320)
+    return std::unexpected(
+        Refusal{RefusalCode::ProfileUnreadable, "calibration.toml: display_height outside 0 to 4320"});
+  out.display_height = static_cast<int>(display_height);
   // Without a version: a file from before it (1). "span_fp8" from version-1 files is ignored.
   out.version =
       static_cast<int>(std::clamp<std::int64_t>(root["version"].value_or(std::int64_t{1}), 1, 1000));

@@ -28,7 +28,8 @@ struct Factor {
 std::optional<Factor> parse_factor(std::string_view text);
 // Is the factor allowed (0 or 1: no interpolation)?
 bool valid_factor(Factor factor);
-// The factor for a log, in French whatever the interface language: "×3", "×2,5", "×3,44".
+// The factor for a log, in English like the rest of the log, whatever the interface language: "×3", "×2.5",
+// "×3.44".
 std::string factor_log(Factor factor);
 
 }  // namespace kirari::app::play
