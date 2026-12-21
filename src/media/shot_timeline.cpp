@@ -147,7 +147,8 @@ void ShotTimeline::add_dims(std::span<const FlashDim> dims) {
   for (const FlashDim& dim : dims) {
     const auto at = std::ranges::lower_bound(dims_, dim.pts_us, {}, &FlashDim::pts_us);
     if (at != dims_.end() && at->pts_us == dim.pts_us) {
-      *at = dim;
+      // A pass that decodes the zone again starts from a limiter without history: it keeps the darker gain.
+      *at = darker(*at, dim);
     } else {
       dims_.insert(at, dim);
     }

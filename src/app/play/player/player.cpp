@@ -554,8 +554,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // A refused or cancelled stage ("Cancel and watch") lets the video play without it; the refusal holds for
   // the session, the cancellation for its video (stage_fallback.h). play.toml keeps nothing of it.
   StageMemory stage_memory;
-  ManualTracks manual_tracks;        // from one episode to the next
-  i18n::Translated engine_fallback;  // the chosen engine replaced at opening: to say on the video
+  ManualTracks manual_tracks;         // from one episode to the next
+  int session_subtitle_delay_ms = 0;  // likewise: "for the session", never in play.toml
+  i18n::Translated engine_fallback;   // the chosen engine replaced at opening: to say on the video
   // PlayFile: the next file's instant and pause, in place of the resume point.
   std::optional<std::int64_t> forced_start;
   bool forced_paused = false;
@@ -613,6 +614,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         .width = video.width, .height = video.height, .fps = fps_of(video.frame_rate)};
 
     PlaySettings chosen = *saved;
+    chosen.subtitle_delay_ms = session_subtitle_delay_ms;
     // The tier measured by "Calibrate this machine" (bench.toml), if it is from this card.
     std::optional<BenchResult> measured_tier;
     if (auto bench = load_bench(paths::bench(settings_path.parent_path()))) measured_tier = std::move(*bench);
@@ -754,6 +756,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         save_before_next(player, **outcome, settings, file_options);
         player.unsaved.reset();
         next_file = (*outcome)->next_file;
+        session_subtitle_delay_ms = (*outcome)->settings.subtitle_delay_ms;
         forced_start = (*outcome)->next_start_us;
         forced_paused = (*outcome)->next_paused;
         break;

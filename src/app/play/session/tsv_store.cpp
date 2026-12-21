@@ -73,7 +73,7 @@ std::optional<std::string> path_field(const std::filesystem::path& path) {
 }
 
 std::expected<std::string, Refusal> read_text(const std::filesystem::path& store, ReadFor why) {
-  const int attempts = why == ReadFor::Rewrite ? 10 : 1;
+  const int attempts = why == ReadFor::Rewrite ? 10 : 3;
   for (int attempt = 1;; ++attempt) {
     auto text = core::read_text_file_if_present(store);
     if (text) return std::move(*text).value_or(std::string());

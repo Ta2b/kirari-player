@@ -412,6 +412,15 @@ TEST_CASE("shots: the flash sequences of the timeline merge", "[media][shots]") 
   CHECK(timeline.version() != before);
 }
 
+TEST_CASE("shots: a pass over a known zone keeps the darker flash gain (F29-06)", "[media][shots]") {
+  ShotTimeline timeline;
+  timeline.add_dims(std::vector<FlashDim>{{.pts_us = 1'000'000, .w = 1, .h = 1, .gains = {0.3F}}});
+  // Redecoded from the middle of the series, without the limiter's history: a weaker gain.
+  timeline.add_dims(std::vector<FlashDim>{{.pts_us = 1'000'000, .w = 1, .h = 1, .gains = {0.7F}}});
+  REQUIRE(timeline.dim_at(1'000'000));
+  CHECK(timeline.dim_at(1'000'000)->gains.at(0) == Approx(0.3F));
+}
+
 TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transition", "[media][shots]") {
   // What ShotProbe does image by image: the limiter on the image's zones, its sequences in the timeline. Two
   // calm seconds, one second of alternation at 6 Hz, then calm.

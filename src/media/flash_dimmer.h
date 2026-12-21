@@ -88,10 +88,11 @@ class FlashDimmer {
   // delay_us: kDimDelayUs for the pre-analysis, 0 for the analysis at ingestion.
   explicit FlashDimmer(std::int64_t delay_us = kDimDelayUs) : delay_us_(delay_us) {}
 
-  // The source image at pts_us, and the dangerous sequence the limiter has just marked, if any. A repeated or
-  // slightly late pts is skipped, a jump returns what is waiting and starts over (pts_step, flash_guard.h).
+  // The source image at pts_us, and the dangerous sequence the limiter has just marked, if any, with whether
+  // the saturated red rule marked it (FlashGuard::danger_red). A repeated or slightly late pts is skipped, a
+  // jump returns what is waiting and starts over (pts_step, flash_guard.h).
   void push(std::int64_t pts_us, const FlashCells& cells, std::optional<std::int64_t> danger_from,
-            std::int64_t danger_until);
+            std::int64_t danger_until, bool danger_red);
   // A cut at pts_us (the first image of the next shot): a sequence's edges align on it.
   void cut(std::int64_t pts_us);
   // The images returned since last time, with at least one gain under 1.
@@ -116,11 +117,14 @@ class FlashDimmer {
   struct Span {
     std::int64_t from_us = 0;
     std::int64_t until_us = 0;
+    bool red = false;  // marked by the red rule: red is capped in it; a luminance strobe leaves red alone
   };
 
   // The edges of the sequence closest to pts_us, aligned on the cuts.
   double strength(std::int64_t pts_us) const;
-  // The gain the sequence asks for, seen from the images kept from from_us on.
+  // A sequence marked by the red rule reaches pts_us, its edges included.
+  bool red_at(std::int64_t pts_us) const;
+  // The gain the sequence asks for at frames_[index], seen from the images kept around it.
   // strengths: that of each kept image, in the order of frames_.
   void render(std::size_t index, const std::vector<double>& strengths);
   void settle(std::int64_t newest_us, bool all);

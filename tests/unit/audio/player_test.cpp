@@ -564,3 +564,20 @@ TEST_CASE("AudioPlayer: display master at the same speed, the ratio stays exactl
     REQUIRE(rig.fake->ratio() == 1.0);
   }
 }
+
+// The chosen device was already missing at opening: the queue plays on the system output, which keeps its
+// own delay; the chosen device's delay waits for its return (F31-01).
+TEST_CASE("AudioPlayer: chosen device missing at opening, the system output's delay", "[audio][player]") {
+  auto sink = std::make_unique<kirari::audio::test::FakeSink>(PcmFormat{}, kLatency);
+  kirari::audio::test::FakeSink* fake = sink.get();
+  fake->set_fallback(true);
+  fake->set_chosen_available(false);
+  AudioPlayer player(std::make_unique<AudioOutput>(std::move(sink)), PlayerConfig{.fallback_delay_us = 0},
+                     {});
+  player.handle(Command{cmd::SetAudioDelay{.delay_us = -200'000}});  // the headset's, sent by the session
+  CHECK(player.output().delay_us() == 0);
+  fake->set_chosen_available(true);
+  player.handle(DeviceReturned{});
+  CHECK(fake->chosen_reopens() == 1);
+  CHECK(player.output().delay_us() == -200'000);
+}

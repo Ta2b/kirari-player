@@ -17,7 +17,7 @@ bool next_card_due(const ControlsView& view, const std::string& next_episode) {
   // A clip shorter than the lead (a 15 s preview) would show the card from its first frame.
   if (view.position_us >= view.duration_us - std::min(kNextEpisodeLeadUs, view.duration_us / 4)) return true;
   const auto here = chapter_at(view.chapters, view.position_us);
-  if (here && chapter_kind(view.chapters[*here]) == ChapterKind::Ending) return true;
+  if (here && chapter_kind(view.chapters, *here) == ChapterKind::Ending) return true;
   // A theme without an ending title that runs to the end ("Credits") also announces the end.
   const auto credits = credits_skip_target(view.chapters, view.position_us, view.duration_us);
   return credits && *credits >= view.duration_us;

@@ -128,6 +128,10 @@ std::optional<ShotScene> next_live(Chain& to);
 // where it has passed, which dims before the first flash; otherwise those of ingestion, one or two flashes
 // late. Nothing if the limiter is unticked.
 std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us);
+// The choice behind flash_dim_at, between the pre-analysis's timeline (null: none for this video) and the
+// ingestion's gains `live`.
+std::optional<media::FlashDim> chosen_dim(const media::ShotTimeline* timeline, std::int64_t pts_us,
+                                          const std::optional<media::FlashDim>& live);
 // Dangerous flashes around the upcoming frame (media/flash_guard.h): marked ahead by the pre-analysis,
 // otherwise seen at ingestion. For the log: the dimming happens at display time (flash_dim.h).
 bool next_flashing(Chain& to);

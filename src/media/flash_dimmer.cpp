@@ -37,7 +37,7 @@ double mean_of(const std::vector<float>& values) {
 }  // namespace
 
 void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::optional<std::int64_t> danger_from,
-                       std::int64_t danger_until) {
+                       std::int64_t danger_until, bool danger_red) {
   // The pts steps follow every image, those without analysis too, as the limiter's do (FlashGuard::missed):
   // a run of lost analyses is not a jump at the return, and an image without cells is not a change of grid.
   const PtsStep step = pts_step(last_pts_, pts_us);
@@ -58,8 +58,9 @@ void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::option
     if (!spans_.empty() && *danger_from <= spans_.back().until_us + kDimJoinUs) {
       spans_.back().from_us = std::min(spans_.back().from_us, *danger_from);
       spans_.back().until_us = std::max(spans_.back().until_us, danger_until);
+      spans_.back().red = spans_.back().red || danger_red;
     } else {
-      spans_.push_back({.from_us = *danger_from, .until_us = danger_until});
+      spans_.push_back({.from_us = *danger_from, .until_us = danger_until, .red = danger_red});
     }
   }
   frames_.push_back({.pts_us = pts_us,
@@ -121,6 +122,13 @@ double FlashDimmer::strength(std::int64_t pts_us) const {
   return s;
 }
 
+bool FlashDimmer::red_at(std::int64_t pts_us) const {
+  return std::ranges::any_of(spans_, [&](const Span& span) {
+    return span.red && pts_us >= span.from_us - kDimCutLeadUs - kDimLeadUs &&
+           pts_us < span.until_us + kDimSceneUs + kDimReleaseUs;
+  });
+}
+
 void FlashDimmer::settle(std::int64_t newest_us, bool all) {
   // The edges only change with a new image: the strength of each kept one, once for all those returned now.
   std::vector<double> strengths;
@@ -162,8 +170,9 @@ void FlashDimmer::render(std::size_t index, const std::vector<double>& strengths
     return;
   }
   Scene& scene = scene_ ? *scene_ : scene_.emplace(Scene{.last_us = frame.pts_us - kDimFallUs});
-  // The low and high of the sequence's images: around this one, and over all the kept lookahead.
-  const bool red = frame.red.has_value();
+  // The low and high of the sequence's images: around this one, and over all the kept lookahead. Red only in
+  // a sequence the red rule marked: after a luminance strobe, a still red picture would fall to kDimFloor.
+  const bool red = frame.red.has_value() && red_at(frame.pts_us);
   double low = 1e30, high = 0.0, ahead_low = 1e30, ahead_high = 0.0;
   double red_low = 1e30, red_high = 0.0, ahead_red_low = 1e30, ahead_red_high = 0.0;
   for (std::size_t i = 0; i < frames_.size(); ++i) {

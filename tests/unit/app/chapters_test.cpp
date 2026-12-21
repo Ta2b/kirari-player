@@ -147,3 +147,24 @@ TEST_CASE("A file that marks only the ending keeps searching for its opening", "
                                       {.start_us = 1'300'000'000, .title = "ED"}};
   CHECK_FALSE(themes_missing_from(both).any());  // both marked: nothing is searched
 }
+
+TEST_CASE("Chapters: an Intro before the OP is the cold open (F25-04)", "[app][chapters]") {
+  const std::vector<ChapterMark> cold_open{
+      {.start_us = 0, .title = "Intro"},
+      {.start_us = 90'000'000, .title = "OP"},
+      {.start_us = 180'000'000, .title = "Part A"},
+      {.start_us = 1'300'000'000, .title = "ED"},
+  };
+  constexpr std::int64_t kLength = 1'440'000'000;
+  CHECK_FALSE(credits_skip_target(cold_open, 10'000'000, kLength));
+  CHECK(chapter_kind(cold_open, 0) == ChapterKind::Other);
+  CHECK(chapter_kind(cold_open, 1) == ChapterKind::Opening);
+  CHECK(credits_skip_target(cold_open, 100'000'000, kLength) == 180'000'000);
+  // "Intro" alone stays the opening.
+  const std::vector<ChapterMark> intro{{.start_us = 0, .title = "Intro"},
+                                       {.start_us = 90'000'000, .title = "Part A"},
+                                       {.start_us = 1'300'000'000, .title = "Outro"}};
+  CHECK(chapter_kind(intro, 0) == ChapterKind::Opening);
+  CHECK(credits_skip_target(intro, 10'000'000, kLength) == 90'000'000);
+  CHECK(themes_missing_from(cold_open).opening == false);
+}

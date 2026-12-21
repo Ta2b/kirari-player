@@ -515,7 +515,7 @@ std::string themes_note(std::span<const ChapterMark> chapters, std::int64_t dura
   std::string opening;
   std::string ending;
   for (std::size_t k = 0; k < chapters.size(); ++k) {
-    const ChapterKind kind = chapter_kind(chapters[k]);
+    const ChapterKind kind = chapter_kind(chapters, k);
     if (kind != ChapterKind::Opening && kind != ChapterKind::Ending) continue;
     const std::int64_t end = k + 1 < chapters.size() ? chapters[k + 1].start_us : duration_us;
     std::string& text = kind == ChapterKind::Opening ? opening : ending;

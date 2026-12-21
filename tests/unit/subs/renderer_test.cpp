@@ -344,6 +344,24 @@ TEST_CASE("Rendering: a non-square pixel stretches the video at display, the scr
   CHECK(anamorphic.x0 < square.x0 - 50);
 }
 
+TEST_CASE("Rendering: a text track keeps square letters on a non-square pixel (F32-04)", "[render][srt]") {
+  // The same SRT over a 480 × 480 storage, at the same height on screen: an SRT is not written for the
+  // storage, its letters do not widen with the 4:3 pixel.
+  Bench srt("1\n00:00:00,000 --> 00:00:01,000\nWWWW\n", Bench::Format::Srt);
+  const Box square =
+      draw(srt.render_on(0.5, {.width = 640, .height = 480, .video_width = 480, .video_height = 480}))
+          .covered();
+  const Box anamorphic = draw(srt.render_on(0.5, {.width = 640,
+                                                  .height = 480,
+                                                  .video_width = 480,
+                                                  .video_height = 480,
+                                                  .sample_aspect = 4.0 / 3.0}))
+                             .covered();
+  REQUIRE_FALSE(square.empty());
+  REQUIRE_FALSE(anamorphic.empty());
+  CHECK(std::abs((anamorphic.x1 - anamorphic.x0) - (square.x1 - square.x0)) <= 2);
+}
+
 TEST_CASE("Rendering: with black bars, ASS stays on the frame, SRT goes down into the bar", "[render][srt]") {
   // 16:9 on 4:3: 60 lines of bar at the bottom, the image ends at line 420.
   const kirari::subs::RenderTarget target{

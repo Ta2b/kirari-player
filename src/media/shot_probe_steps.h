@@ -14,11 +14,13 @@ namespace kirari::media {
 // it is. Already analyzed far enough: nothing. Known up to the end of the file (the last seconds): nothing; a
 // known target ahead of the analysis makes it start from the end of the known zone, without redecoding the
 // zone. Likewise when the analysis is further, at the end of another known zone: the gap between the two,
-// which playback will cross, would never be analyzed.
+// which playback will cross, would never be analyzed. A target inside the running pass (from `pass_start` to
+// `frontier`) is already measured, its shot only not closed yet: restarting there would cut that shot.
 inline std::optional<std::int64_t> restart_for_seek(const ShotTimeline& timeline, std::int64_t to,
-                                                    std::int64_t frontier, std::int64_t file_end_us,
-                                                    std::int64_t skip_known_us) {
+                                                    std::int64_t pass_start, std::int64_t frontier,
+                                                    std::int64_t file_end_us, std::int64_t skip_known_us) {
   constexpr std::int64_t kEndSlackUs = 500'000;
+  if (to >= pass_start && to <= frontier) return std::nullopt;
   const std::int64_t known = timeline.analyzed_until(to);
   if (file_end_us > 0 && known >= file_end_us - kEndSlackUs) return std::nullopt;
   if (known - to < skip_known_us) return to;

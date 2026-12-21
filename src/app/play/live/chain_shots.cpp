@@ -258,18 +258,22 @@ bool next_flashing(Chain& to) {
   return live && live->flashing;
 }
 
+std::optional<media::FlashDim> chosen_dim(const media::ShotTimeline* timeline, std::int64_t pts_us,
+                                          const std::optional<media::FlashDim>& live) {
+  if (timeline == nullptr) return live;
+  // A closed shot whose gains are all returned: the pre-analysis alone, which dims before the first flash.
+  if (timeline->at(pts_us) && timeline->dims_settled(pts_us)) return timeline->dim_at(pts_us);
+  // A shot still open (it only enters the timeline at its end, its gains as they come), or gains held back:
+  // the lower of the two, so that the pre-analysis's lead and its red are not ignored.
+  return media::darkest(timeline->dim_at(pts_us), live);
+}
+
 std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us) {
   if (!to.running.flash_guard) return std::nullopt;
-  if (to.shots != nullptr && to.shots->current.timeline && to.shots->current.file == to.file) {
-    const media::ShotTimeline& timeline = *to.shots->current.timeline;
-    // A known shot whose gains the pre-analysis still holds back (media/shot_timeline.h, dims_settled): the
-    // ingestion's gains as well, the lower of the two, rather than full light.
-    if (timeline.at(pts_us)) {
-      if (timeline.dims_settled(pts_us)) return timeline.dim_at(pts_us);
-      return media::darkest(timeline.dim_at(pts_us), to.live.scenes().dim_at(pts_us));
-    }
-  }
-  return to.live.scenes().dim_at(pts_us);
+  const bool followed =
+      to.shots != nullptr && to.shots->current.timeline && to.shots->current.file == to.file;
+  return chosen_dim(followed ? to.shots->current.timeline.get() : nullptr, pts_us,
+                    to.live.scenes().dim_at(pts_us));
 }
 
 void feed_plan_shots(Chain& to) {
@@ -287,7 +291,23 @@ void feed_plan_shots(Chain& to) {
   to.live.cuts().set_shots(std::move(shots));
 }
 
+namespace {
+
+// Nothing read the shots at the opening, so this file has no analysis: the limiter ticked (or the grade
+// turned on) during playback starts it here, as the opening would have.
+void start_shots_late(Chain& to) {
+  if (to.shots == nullptr || to.shots->current.file == to.file ||
+      !wants_shots(to.shot_cuts, to.running, to.source_hdr, to.screen.hdr_output(), to.shot_plan))
+    return;
+  const std::int64_t position = to.session.view().position_us;
+  open_shots(*to.shots, to.file, to.running, position == kNoPts ? 0 : position,
+             ShotOutput{.source_hdr = to.source_hdr, .hdr_output = to.screen.hdr_output()});
+}
+
+}  // namespace
+
 std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us) {
+  start_shots_late(to);
   if (to.shots == nullptr || !to.shots->current.timeline || to.shots->current.file != to.file) {
     const auto pts = next_pts(to);
     return pts ? live_scene(to, *pts) : std::nullopt;

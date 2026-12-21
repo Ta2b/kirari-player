@@ -143,3 +143,46 @@ TEST_CASE("External subtitles: a recap episode or another part is not the video'
   CHECK(movie[0].path.filename() == "Movie.2.srt");
   std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("External subtitles: a bracketed episode number keeps its own file (F32-01)", "[subtitles]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-numbers";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  for (int i = 1; i <= 24; ++i) {
+    const std::string number = (i < 10 ? "0" : "") + std::to_string(i);
+    touch(dir / ("[G] Show [" + number + "].mkv"));
+    touch(dir / ("[G] Show [" + number + "].ass"));
+    touch(dir / ("Other (" + number + ").mkv"));
+    touch(dir / ("Other (" + number + ").srt"));
+    touch(dir / ("Title [" + number + "][1080p][x265].mkv"));
+    touch(dir / ("Title [" + number + "].en.ass"));
+  }
+  for (const int episode : {5, 17}) {
+    const std::string number = (episode < 10 ? "0" : "") + std::to_string(episode);
+    const auto show = find_external_subtitles(dir / ("[G] Show [" + number + "].mkv"));
+    REQUIRE(show.size() == 1);
+    CHECK(show[0].path.filename() == "[G] Show [" + number + "].ass");
+    const auto other = find_external_subtitles(dir / ("Other (" + number + ").mkv"));
+    REQUIRE(other.size() == 1);
+    CHECK(other[0].path.filename() == "Other (" + number + ").srt");
+    // No exact name: the loose form, which keeps the number.
+    const auto title = find_external_subtitles(dir / ("Title [" + number + "][1080p][x265].mkv"));
+    REQUIRE(title.size() == 1);
+    CHECK(title[0].path.filename() == "Title [" + number + "].en.ass");
+    CHECK(title[0].language == "en");
+  }
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("External subtitles: a loose name only without an exact one (F32-01)", "[subtitles]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-external-subs-exact-first";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  touch(dir / "[G] Show - 01 [1080p].mkv");
+  touch(dir / "[G] Show - 01 [1080p].ass");
+  touch(dir / "[H] Show - 01 [720p].ass");  // another release's timing
+  const auto found = find_external_subtitles(dir / "[G] Show - 01 [1080p].mkv");
+  REQUIRE(found.size() == 1);
+  CHECK(found[0].path.filename() == "[G] Show - 01 [1080p].ass");
+  std::filesystem::remove_all(dir);
+}

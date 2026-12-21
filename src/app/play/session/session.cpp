@@ -86,13 +86,22 @@ void Session::command(const Command& command) {
                  },
                  [this](const cmd::SeekRelative& seek) {
                    seek_lost_at_us_.reset();
+                   // A key repeat comes every 30 to 50 ms: within this, the same burst.
+                   constexpr std::int64_t kBurstUs = 500'000;
+                   const bool forward = seek.delta_us >= 0;
+                   const bool burst =
+                       burst_ && burst_->forward == forward && last_tick_us_ - burst_->at_us <= kBurstUs;
                    std::int64_t base = 0;
                    if (pending_seek_us_) {
                      base = *pending_seek_us_;
                    } else if (current_ && current_->pts_us != kNoPts) {
                      base = current_->pts_us;
                    }
-                   seek_to(base + seek.delta_us, seek.exact);
+                   if (burst)
+                     base = forward ? std::max(base, burst_->target_us) : std::min(base, burst_->target_us);
+                   const std::int64_t target = base + seek.delta_us;
+                   burst_ = RelativeBurst{.target_us = target, .at_us = last_tick_us_, .forward = forward};
+                   seek_to(target, seek.exact);
                  },
                  [this](const cmd::StepFrame& step) { step_frame(step.direction); },
                  [this](const cmd::Quit&) {
@@ -122,7 +131,9 @@ void Session::command(const Command& command) {
                    // next frame.
                    previous_line_us_.reset();
                    next_line_us_.reset();
-                   seek_to(*target, true);
+                   // An exact seek shows the frame on screen at its target, which starts before the line:
+                   // aim at the first frame that shows it.
+                   seek_to(*target + source_period() - 1, true);
                  },
                  [this](const cmd::ToggleOsd&) {
                    show_stats_.all = !show_stats_.all;
@@ -193,7 +204,10 @@ void Session::toggle_fullscreen() {
 
 void Session::seek_to(std::int64_t target_us, bool exact) {
   target_us = std::max<std::int64_t>(target_us, 0);
-  if (config_.duration_us > 0) target_us = std::min(target_us, config_.duration_us);
+  // A header duration shorter than the file (a remux): once playback is past it, the demuxer bounds the seek
+  // (known_extent_us), otherwise → would bring back to it.
+  const bool past_duration = current_ && current_->pts_us != kNoPts && current_->pts_us > config_.duration_us;
+  if (config_.duration_us > 0 && !past_duration) target_us = std::min(target_us, config_.duration_us);
   if (!plan_jump_) {
     // Outside the edition's parts, the start of the next one; after the last, the end.
     const std::optional<std::int64_t> planned = plan_.seek(target_us);
@@ -326,7 +340,8 @@ void Session::on_refusal(const StageRefusal& refusal) {
 void Session::on_subtitle_refusal(const Refusal& refusal) {
   // A track that does not read (file too large or refused, malformed SRT, ASS header refused): the video
   // plays without it, and says why.
-  if (refusal.code == RefusalCode::SubtitleUnreadable) notice_ = refusal;
+  if (refusal.code == RefusalCode::SubtitleUnreadable || refusal.code == RefusalCode::SubtitleFormat)
+    notice_ = refusal;
   // The subtitle thread has fallen (libass or its atlas threw, memory full): the video continues without them
   // and says so, instead of waiting at each seek for subtitles that will never come.
   if (refusal.code == RefusalCode::ThreadFailed) {

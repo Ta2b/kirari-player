@@ -34,6 +34,9 @@ class AudioSink {
   // False when no output could open: the queue is dormant, answers Refusal to everything and plays nothing;
   // reopen_default() wakes it when an output appears.
   virtual bool ready() const { return true; }
+  // A device was chosen, but the queue plays on the system's default output (the device was missing at
+  // opening): the chosen device's delay does not hold here.
+  virtual bool on_fallback() const { return false; }
   // Queue input format: interleaved float32, channels in SDL3's order.
   virtual PcmFormat format() const = 0;
   virtual std::expected<void, Refusal> put(std::span<const float> samples) = 0;

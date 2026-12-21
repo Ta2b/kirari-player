@@ -6,8 +6,8 @@
 // - A transition: the image's average luminance varies in one direction by at least 14 cd/m² (differences in
 //   the same direction add up over a second at most), the darker image under 160 cd/m² (IRIS: 0.1 and 0.8 of
 //   relative luminance, for a white of 200 cd/m²). A difference only counts if at least a quarter of the
-//   screen changed. Saturated red: the same on the average of red, threshold 14 on IRIS's scale
-//   (media/flash_cells.h). A flash is a pair of opposite transitions.
+//   screen carries it (cells moved in its direction by half of it). Saturated red: the same on the average of
+//   red, threshold 14 on IRIS's scale (media/flash_cells.h). A flash is a pair of opposite transitions.
 // - The thresholds are 30% below those of IRIS (20): IRIS judges for a television with a white of 200 cd/m²,
 //   an HDR screen shows SDR white higher (265 cd/m² on a 1,000 cd/m² QD-OLED) and its highlights well beyond.
 //   The night lightning of Re:Zero S4E18 (3:37) stayed at a 0.09 difference, under IRIS's 0.1.
@@ -86,6 +86,8 @@ class FlashGuard {
     return last_pts_ < limited_until_ ? std::optional(danger_from_) : std::nullopt;
   }
   std::int64_t limited_until() const { return limited_until_; }
+  // The saturated red rule marked the current sequence (alone or with luminance): only then is red capped.
+  bool danger_red() const { return last_pts_ < limited_until_ && red_sequence_; }
 
   void reset();
 
@@ -127,6 +129,7 @@ class FlashGuard {
   std::int64_t limited_until_ = INT64_MIN;
   std::int64_t danger_from_ = 0;
   std::int64_t previous_end_ = INT64_MIN;  // the end of the sequence before the current one
+  bool red_sequence_ = false;              // the red rule concluded during the current sequence
   bool started_ = false;
   bool missing_ = false;  // the last image seen is a lost analysis
 };

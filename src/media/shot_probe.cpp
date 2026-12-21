@@ -59,7 +59,7 @@ class Analysis {
     const bool flashing = flashes_.push(frame.pts_us, cells);
     const std::optional<std::int64_t> from = flashing ? flashes_.danger_from() : std::nullopt;
     if (from) timeline_.add_flash({.from_us = *from, .until_us = flashes_.limited_until()});
-    dimmer_.push(frame.pts_us, cells, from, flashes_.limited_until());
+    dimmer_.push(frame.pts_us, cells, from, flashes_.limited_until(), flashes_.danger_red());
     deliver();
     if (auto shot = cutter_.push(frame)) {
       timeline_.add(*shot);
@@ -386,6 +386,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   // The end of a skipped known zone (the jump falls back on the previous keyframe: this guard keeps it from
   // repeating); reset to zero at any other start, otherwise a second pass would decode it whole.
   std::int64_t skipped_to = -1;
+  std::int64_t pass_start = start_us;  // where the running pass started: measured from there to the frontier
   const auto restart = [&](std::int64_t at_us) -> bool {
     analysis.finish(last_pts + last_duration);
     Demuxer& demuxer = open->opened.demuxer;
@@ -399,6 +400,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
     skipped_to = -1;
     finished.store(false, std::memory_order_release);
     frontier.store(at_us, std::memory_order_relaxed);
+    pass_start = at_us;
     last_pts = at_us;
     return true;
   };
@@ -413,8 +415,8 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   bool ended = false;
   while (!stop.stop_requested()) {
     if (const std::int64_t to = seek_to.exchange(-1, std::memory_order_relaxed); to >= 0) {
-      if (const auto from =
-              restart_for_seek(*timeline, to, frontier_us(), file_end_us, options.skip_known_us)) {
+      if (const auto from = restart_for_seek(*timeline, to, pass_start, frontier_us(), file_end_us,
+                                             options.skip_known_us)) {
         if (!open) {
           auto reopened = open_file(file, stop, options);
           if (!reopened) return fail(std::move(reopened.error()));

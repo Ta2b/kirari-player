@@ -250,3 +250,23 @@ TEST_CASE("SDL AudioOutput: volume read back in the SDL queue, flush on seek", "
   CHECK(output->queued_us() == 0);
   CHECK(output->pushed_frames() == 48'000);  // the indices do not go back
 }
+
+// A 5.1 queue reopened on a stereo device: the queue takes its channels, and what was not heard is mixed by
+// libswresample, levels kept, instead of SDL's normalized matrix (front left −10.6 dB) (F31-02).
+TEST_CASE("AudioOutput: reopened on a stereo device, the queue follows", "[audio][output]") {
+  auto sink = std::make_unique<FakeSink>(PcmFormat{.sample_rate = 48'000, .channels = 6});
+  FakeSink& fake = *sink;
+  AudioOutput output(std::move(sink));
+  std::vector<float> front_left(static_cast<std::size_t>(4'800) * 6, 0.0F);
+  for (std::size_t i = 0; i < front_left.size(); i += 6) front_left[i] = 0.5F;
+  REQUIRE(output.push(0, front_left));
+  fake.set_next_channels(2);
+  const auto back = output.reopen_default();
+  REQUIRE(back);
+  CHECK(output.format().channels == 2);
+  REQUIRE(back->size() == 1);
+  CHECK(back->front().channels == 2);
+  CHECK(back->front().frames() == 4'800);
+  CHECK(std::abs(back->front().samples.at(200) - 0.5F) < 0.01F);  // left, at its level
+  CHECK(std::abs(back->front().samples.at(201)) < 0.01F);
+}

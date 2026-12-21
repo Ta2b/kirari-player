@@ -39,14 +39,22 @@ std::optional<std::int64_t> chapter_step_target(std::span<const ChapterMark> cha
                                                 std::int64_t position_us, std::int64_t duration_us,
                                                 int direction);
 
-// What a chapter is according to its title, to colour the bar: opening theme, ending theme, preview of the
-// next episode, or other.
+// What chapter k is according to its title, to colour the bar: opening theme, ending theme, preview of the
+// next episode, or other. "Intro" is an opening, unless another chapter is one ("OP", "Opening"): it is then
+// the cold open.
 enum class ChapterKind : std::uint8_t { Other, Opening, Ending, Preview };
-ChapterKind chapter_kind(const ChapterMark& chapter);
+ChapterKind chapter_kind(std::span<const ChapterMark> chapters, std::size_t k);
+// A title alone, as a file's only chapter.
+inline ChapterKind chapter_kind(const ChapterMark& chapter) {
+  return chapter_kind(std::span(&chapter, 1), 0);
+}
 
-// Is the chapter a theme (opening, ending, intro, outro, credits) according to its title? "OP", "ED 2",
+// Is chapter k a theme (opening, ending, intro, outro, credits) according to its title? "OP", "ED 2",
 // "Opening", "Générique de fin"… Matroska titles have no standard; without a title, never.
-bool is_credits_chapter(const ChapterMark& chapter);
+bool is_credits_chapter(std::span<const ChapterMark> chapters, std::size_t k);
+inline bool is_credits_chapter(const ChapterMark& chapter) {
+  return is_credits_chapter(std::span(&chapter, 1), 0);
+}
 
 // Where "skip the theme" leads from position_us: the start of the next chapter if we are in a theme, the end
 // of the video if it is the last chapter; nothing outside a theme.

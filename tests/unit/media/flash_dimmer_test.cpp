@@ -53,7 +53,8 @@ std::map<std::int64_t, FlashDim> run_phase(int frames, std::int64_t delay_us, Ph
     }
     if (std::ranges::contains(lost, i)) cells = FlashCells{};  // the analysis of this image is missing
     const bool danger = guard.push(pts, cells);
-    dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until());
+    dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until(),
+                guard.danger_red());
     if (std::ranges::contains(cuts, i)) dimmer.cut(pts);
     keep();
   }
@@ -180,7 +181,8 @@ TEST_CASE("attenuation: two close bursts, a single gain, without rising in betwe
     const FlashCells cells = kirari::media::flat_cells(kirari::media::kFlashCellsW,
                                                        kirari::media::kFlashCellsH, on ? 200.0F : 5.0F);
     const bool danger = guard.push(pts, cells);
-    dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until());
+    dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until(),
+                guard.danger_red());
     for (FlashDim& dim : dimmer.take()) out[dim.pts_us] = dim;
   }
   dimmer.finish();
@@ -275,8 +277,8 @@ TEST_CASE("attenuation: a repeated or slightly late pts is skipped, a jump start
     const std::int64_t pts = i * kFrameUs;
     const FlashCells cells = kirari::media::flat_cells(
         kirari::media::kFlashCellsW, kirari::media::kFlashCellsH, i % 3 == 0 ? 200.0F : 5.0F);
-    dimmer.push(pts, cells, std::optional<std::int64_t>{0}, 10'000'000);
-    if (i == 24) dimmer.push(pts - 10'000, cells, std::optional<std::int64_t>{0}, 10'000'000);
+    dimmer.push(pts, cells, std::optional<std::int64_t>{0}, 10'000'000, false);
+    if (i == 24) dimmer.push(pts - 10'000, cells, std::optional<std::int64_t>{0}, 10'000'000, false);
     for (FlashDim& dim : dimmer.take()) out[dim.pts_us] = dim;
   }
   CHECK_FALSE(out.contains((24 * kFrameUs) - 10'000));
@@ -287,10 +289,10 @@ TEST_CASE("attenuation: a repeated or slightly late pts is skipped, a jump start
   const auto flat = [](float nits) {
     return kirari::media::flat_cells(kirari::media::kFlashCellsW, kirari::media::kFlashCellsH, nits);
   };
-  ahead.push(0, flat(200.0F), std::optional<std::int64_t>{0}, 2'000'000);
-  ahead.push(kFrameUs, flat(5.0F), std::optional<std::int64_t>{0}, 2'000'000);
+  ahead.push(0, flat(200.0F), std::optional<std::int64_t>{0}, 2'000'000, false);
+  ahead.push(kFrameUs, flat(5.0F), std::optional<std::int64_t>{0}, 2'000'000, false);
   REQUIRE(ahead.pending_from() == 0);
-  ahead.push(-1'000'000, flat(5.0F), std::nullopt, 0);
+  ahead.push(-1'000'000, flat(5.0F), std::nullopt, 0, false);
   CHECK(ahead.take().size() == 2);
   CHECK(ahead.pending_from() == -1'000'000);
 }
@@ -340,4 +342,32 @@ TEST_CASE("attenuation: gains not yet returned by the pre-analysis fall back on 
   CHECK_FALSE(timeline.dims_settled(3'000'000));
   timeline.set_dims_pending(std::nullopt);
   CHECK(timeline.dims_settled(3'000'000));
+}
+
+TEST_CASE("attenuation: a still red picture after a luminance strobe is not crushed (F30-02)",
+          "[flash_dimmer]") {
+  // Two seconds of black and white flashes at 6 per second without red, then, in the same scene, a still red
+  // picture at 43 cd/m² (IRIS red 320). The red cap only holds for a sequence the red rule marked.
+  FlashGuard guard;
+  FlashDimmer dimmer(kirari::media::kDimDelayUs);
+  std::map<std::int64_t, FlashDim> out;
+  for (int i = 0; i < 160; ++i) {
+    const std::int64_t pts = i * kFrameUs;
+    const bool strobe = i < 48;
+    const bool on = strobe && static_cast<int>(i * kFrameUs / 1e6 * 12.0) % 2 == 0;
+    FlashCells cells = kirari::media::flat_cells(kirari::media::kFlashCellsW, kirari::media::kFlashCellsH,
+                                                 strobe ? (on ? 203.0F : 0.0F) : 43.0F);
+    cells.red.assign(cells.nits.size(), strobe ? 0.0F : 320.0F);
+    const bool danger = guard.push(pts, cells);
+    dimmer.push(pts, cells, danger ? guard.danger_from() : std::nullopt, guard.limited_until(),
+                guard.danger_red());
+    for (FlashDim& dim : dimmer.take()) out[dim.pts_us] = dim;
+  }
+  dimmer.finish();
+  for (FlashDim& dim : dimmer.take()) out[dim.pts_us] = dim;
+  for (int i = 80; i < 110; ++i) {
+    CAPTURE(i);
+    if (!out.contains(i * kFrameUs)) continue;  // no gain under 1
+    CHECK(gain_at(out.at(i * kFrameUs), 0, 0) >= kirari::media::kDimSceneFloor - 0.001F);
+  }
 }

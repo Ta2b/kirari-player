@@ -117,3 +117,14 @@ TEST_CASE("live scenes: the zones of a flat SDR frame have the light of the pre-
     CHECK(zones.at(5) == Catch::Approx(cells.nits.at(20)).epsilon(0.02).margin(0.01));
   }
 }
+
+TEST_CASE("live scenes: a jump forward opens a scene (F29-05)", "[live_scenes]") {
+  const FrameStats near = gray(0.5F);
+  LiveScenes live;
+  live.push(0, near);
+  live.push(kFrameUs, near);
+  live.push(kFrameUs + 10'000'000, near);  // same picture, ten seconds further
+  REQUIRE(live.at(kFrameUs));
+  REQUIRE(live.at(kFrameUs + 10'000'000));
+  CHECK(live.at(kFrameUs + 10'000'000)->serial != live.at(kFrameUs)->serial);
+}

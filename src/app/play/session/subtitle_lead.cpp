@@ -169,7 +169,9 @@ void SubtitleLead::seek(std::int64_t target_us) {
   {
     const std::scoped_lock lock(c.mutex);
     ++c.generation;
-    c.place = std::max<std::int64_t>(target_us - kSubtitlePrerollUs, 0);
+    // A positive delay shows lines read that much earlier in the file.
+    const std::int64_t later = std::max<std::int64_t>(c.delay_us, 0);
+    c.place = std::max<std::int64_t>(target_us - later - kSubtitlePrerollUs, 0);
     c.want_us = target_us + std::max<std::int64_t>(-c.delay_us, 0) + kSubtitleLeadUs;
     c.read_us = Core::kNothingRead;
     c.at_us = *c.place;
@@ -177,7 +179,7 @@ void SubtitleLead::seek(std::int64_t target_us) {
     c.forward_us = Core::kNothingRead;
     c.ended = false;
     c.backfill.reset();
-    const std::int64_t from = std::max<std::int64_t>(target_us - kSubtitleBackfillUs, 0);
+    const std::int64_t from = std::max<std::int64_t>(target_us - later - kSubtitleBackfillUs, 0);
     if (*c.place > from && !c.is_covered(from, *c.place))
       c.backfill = Core::Range{.from = from, .to = *c.place};
   }
@@ -343,7 +345,9 @@ void SubtitleLead::Core::read_one(const Job& job, const std::stop_token& stop) {
     const std::scoped_lock lock(mutex);
     if (generation == job.generation) {
       ended = true;
-      note_covered(std::numeric_limits<std::int64_t>::max() / 2);  // up to the end of the file
+      // Up to the end of the file only at its real end: after a read error (a share cut for a moment), the
+      // rest is not read, and a later jump must still read back what it needs.
+      if (packet) note_covered(std::numeric_limits<std::int64_t>::max() / 2);
     }
     return;
   }
