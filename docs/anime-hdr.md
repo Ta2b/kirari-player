@@ -49,8 +49,9 @@ source:
   median) in libplacebo's only queue, the screen's, and each composition sent meanwhile stayed behind it (15.1 ms
   median instead of 1.87 ms); 163 of the 165 skipped frames of an nsys trace followed one (RTX 4070 Ti, KDE
   Wayland 165 Hz, HDR10, TemporalFix + SPAN + RIFE 4.25). The effect on the display losses in HDR10 is not
-  measured yet. `KIRARI_AB_GRADE_QUEUE_WAIT=1` (fallback) gives back the wait in the queue: it is decided by an
-  ABBA of display losses in HDR10, with and without it (`tools/bench/bench.sh`).
+  measured yet. `KIRARI_AB_GRADE_QUEUE_WAIT=1` (fallback) gives back the wait in the queue: it is decided by
+  2027-01-31 on an ABBA of display losses in HDR10, with and without it
+  (`tools/bench/bench.sh --b-env="KIRARI_AB_GRADE_QUEUE_WAIT=1"`).
 - **Playback without the "grade before the warp"** (GMFSS, Smooth, RIFE in its image variant, `--rife-image` or under
   Vulkan without the fused engine, warp before SPAN, no interpolation, Anime4K or active AV1 grain) **and export**
   (`Grade::Target::Yuv`, `PREOUTPUT` pass before YCbCr encoding): the grade and the detector run on each presented or
@@ -107,7 +108,10 @@ It follows the system (`system_hdr`, `src/chain/plan/hdr_output.h`), read again 
 
 Video > General > HDR: Auto (the default), On, Off (`hdr_wanted`). A source that is already HDR (PQ, HLG) is never
 graded. `--hdr-metadata[=NITS]` (a tool) sets the SDR brightness KWin's compression is matched to, instead of reading
-it from KDE.
+it from KDE. `--no-hdr-metadata` (fallback, until 2027-01-31) outputs without metadata and leaves the compression to
+KWin (Windows: none); there is no measurement yet. Measurement plan: HDR10 captures with and without it under KDE and
+Windows 11, on a 1,000-nit display; deleted at its date unless a capture shows the grade's compression losing to
+KWin's.
 
 On Windows, "Turn on the system's HDR during playback" (`video.system_hdr`, off by default,
 `src/app/play/screen/windows_hdr.h`) turns on HDR for the window's display only at the start of a video, on a separate
@@ -132,7 +136,8 @@ reading, as for a manual switch.
 - Pure black at 0 below RGB 4, a softened toe up to RGB 48.
 - No per-shot exposure (it made the same set jump between two shots); in SDR, the highlight headroom still follows the
   shot, changed at the cut frame. `--no-anime-shots` (fallback) keeps it fixed in SDR as in HDR; no figure was
-  recorded for the per-shot headroom, which is decided by eye on the cut clips of `tools/bench/clips.toml`.
+  recorded for the per-shot headroom, which is decided by 2027-01-31 by eye on the cut clips of
+  `tools/bench/clips.toml` (`--snapshot` with and without it, SDR output).
 - `tests/unit/render/grade_chain_gpu_test.cpp` checks these levels on the shipped LUTs.
 
 ## Export

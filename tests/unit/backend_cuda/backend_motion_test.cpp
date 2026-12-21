@@ -230,7 +230,7 @@ TEST_CASE("CUDA backend: exact warp at widths of 128 and 192 bytes (C01-01)", "[
               .tolerance = 2e-3});
 }
 
-// The pose instant from the flow (kTrialPoseField, the player's default): computed at the motion's points
+// The pose instant from the flow (kPoseField, the player's default): computed at the motion's points
 // then interpolated; the warp without poses does not change, the warp with poses stays close to the exact
 // reference.
 TEST_CASE("CUDA backend: warp with the poses instant in the flow, close to the reference",
@@ -244,7 +244,7 @@ TEST_CASE("CUDA backend: warp with the poses instant in the flow, close to the r
               .tolerance = 2e-3,
               .poses_max_nmse = 1e-2,  // measured 3.8e-3 at worst on this drawing (65.5 dB at worst on the
                                        // clips)
-              .trials = gpu::kTrialPoseField});
+              .trials = gpu::kPoseField});
 }
 
 TEST_CASE("CUDA backend: RIFE input, 11 planes filled, then crop of the window",

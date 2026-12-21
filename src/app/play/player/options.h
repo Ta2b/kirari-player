@@ -101,11 +101,12 @@ struct PlayOptions {
   bool version = false;   // --version: the player's version, then nothing else
   bool debug = false;     // --debug: the trial options are accepted
   std::vector<std::string> retired_flags;  // removed options read without effect, reported to the log
-  // --rife-image: RIFE outputs the image at each instant (without the motion variant), to compare.
+  // --rife-image (fallback, trial_options.h): RIFE outputs the image at each instant (the former path,
+  // without the motion variant), to compare.
   bool rife_image = false;
-  // --exact-pose-time: under CUDA, the instant of kept poses computed at each output pixel, as Vulkan and the
-  // CPU reference do, instead of the default field at the flow's resolution (gpu::kTrialPoseField), to
-  // measure what the field changes.
+  // --exact-pose-time (fallback, trial_options.h): under CUDA, the instant of kept poses computed at each
+  // output pixel, as Vulkan and the CPU reference do, instead of the default field at the flow's resolution
+  // (gpu::kPoseField), to measure what the field changes.
   bool exact_pose_time = false;
   // --software-gpu: accepts a software Vulkan device (lavapipe), for runs without a GPU.
   bool software_gpu = false;
@@ -130,9 +131,6 @@ struct PlayOptions {
 #else
   bool kde_sdr_auto = false;
 #endif
-  // The pre-analysis shots give the interpolation's cuts (RIFE only reports the disagreements);
-  // --no-shot-cuts turns them off.
-  bool shot_cuts = true;  // default (disagreements judged on the frame)
   // --shot-plan, trial: the shot-by-shot Auto (shot_plan.h). DistilDRBA loaded with RIFE, one or the other
   // depending on the rhythm of each shot read by the pre-analysis; TemporalFix skipped on shots without
   // grain.
@@ -147,7 +145,6 @@ struct PlayOptions {
   // --profile-dispatches: GPU time and number of dispatches per shader of the Vulkan networks, in the log
   // when a network unloads (BackendInit::profile_dispatches).
   bool profile_dispatches = false;
-  bool gmfss_feature_reuse = true;  // reuses FeatureNet when two pairs share the same source
   bool vk_no_matrix = false;        // --vk-no-matrix: Vulkan without cooperative matrices (kTrialVkNoMatrix).
   bool vk_int8_dot4 = false;        // --vk-int8-dot4: INT8 SPAN in dot4 without matrices (kTrialVkInt8Dot4).
   bool vk_coopmat_m8 = false;       // --vk-coopmat-m8: Intel Xe2's 8 × 16 × 16 tiles (kTrialVkCoopmatM8).
@@ -190,11 +187,9 @@ struct PlayOptions {
   // --no-vrr: treats the screen as fixed-rate even if VRR is armed (trial of Fast mode on vsyncs).
   bool no_vrr = false;
   // The high frame rate (cadence_watch.h): --swap-mode=fifo|mailbox|immediate|relaxed, the swapchain's
-  // present mode (fifo by default); --display-loss-pressure, frames lost by the display while they were ready
-  // count in Fast mode's back-pressure; --vrr-margin=N, the margin below a VRR screen's maximum, in % (1 by
+  // present mode (fifo by default); --vrr-margin=N, the margin below a VRR screen's maximum, in % (1 by
   // default, from 0 to 10).
   SwapMode swap_mode = SwapMode::Fifo;
-  bool display_loss_pressure = false;
   double vrr_margin_pct = 1.0;
   // --no-resume: neither resuming at the remembered position, nor remembering the position (resume.h).
   bool resume = true;

@@ -318,7 +318,6 @@ void gmfss_parity(std::uint32_t cuda_trials, const std::string& path, Size size 
 // backend. Above 60 dB: the reuse only changes the order of GMFlow's statistics, never the features read.
 void gmfss_reuse(std::uint32_t cuda_trials, Size size) {
   const std::optional<GmfssFiles> files = usable_files();
-  cuda_trials |= gpu::kTrialGmfssFeatureReuse;  // the player's default (--gmfss-feature-reuse)
   std::vector<kernels::RgbImage> taken_over;
   {  // one backend at a time, as the player holds it
     GmfssRig shot = gmfss_rig(Side::Cuda, *files, cuda_trials, size);

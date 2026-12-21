@@ -4,8 +4,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -177,10 +175,9 @@ class Net final : public GmflowMlpNet {
       return false;
     // Only the shape measured on the measurement card (tuned_card) and whose every split can group the slices
     // by two.
-    const char* ab = std::getenv("KIRARI_AB_GMFLOW_MLP_PAIRS");  // env: bench
-    paired_ = tuned_card(major, minor, sms_) && warps_ == 4 &&
-              hidden_ % (2 * kMaxSplits * gm::kHiddenTile) == 0 &&
-              (ab == nullptr || std::strcmp(ab, "0") != 0);
+    // reserved path: gmflow_mlp_pairs
+    paired_ =
+        tuned_card(major, minor, sms_) && warps_ == 4 && hidden_ % (2 * kMaxSplits * gm::kHiddenTile) == 0;
     const int smem = paired_ ? gm::Block<4>::kWideSmemBytes
                              : (warps_ == 8 ? gm::Block<8>::kSmemBytes : gm::Block<4>::kSmemBytes);
     if (smem > std::max(optin, kDefaultSmem)) {

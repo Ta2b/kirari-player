@@ -1,9 +1,9 @@
-// A single source of truth for cuts (--shot-cuts, on by default): the shots of the pre-analysis
+// A single source of truth for cuts: the shots of the pre-analysis
 // (media/shot_timeline.h), which main gives to the book, say whether a frame pair (a, b) spans a cut. When
 // the timeline covers the pair, interpolation takes its answer and RIFE's measurement only reports
 // disagreements; outside the timeline (not analyzed yet, analysis start without a known cut), nothing: the
 // measurement decides. The ring grade also reads there the start of each shot, where its temporal memory
-// starts over. Empty book (--no-shot-cuts): the measurement decides alone.
+// starts over. Empty book (no pre-analysis yet): the measurement decides alone.
 #pragma once
 
 #include <cstdint>

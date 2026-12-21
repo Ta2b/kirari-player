@@ -105,9 +105,9 @@ namespace {
 // The trial options (--debug), apart from play_usage: the list grows with each trial.
 std::string trial_usage() {
   return "Trial options, with --debug:\n"
-         "  --rife-image           image RIFE at every instant (without the motion variant)\n"
-         "  --exact-pose-time      CUDA: instant of kept poses per output pixel, as under Vulkan\n"
-         "                         (default: computed on the flow, then interpolated)\n"
+         "  --rife-image           fallback: image RIFE at every instant (without the motion variant)\n"
+         "  --exact-pose-time      fallback: CUDA instant of kept poses per output pixel, as under\n"
+         "                         Vulkan (default: computed on the flow, then interpolated)\n"
          "  --ring-rgb10a2         RGB10A2 ring under CUDA (half the memory, banding not\n"
          "                         measured yet); default and --no-ring-rgb10a2: RGBA16\n"
          "  --hdr-metadata[=NITS]  HDR10 output with its metadata, KWin's compression done by the\n"
@@ -115,8 +115,6 @@ std::string trial_usage() {
          "                         default on Linux and Windows; --no-hdr-metadata: compression\n"
          "                         left to KWin (Windows: clipping at the screen's peak)\n"
          "  --no-probe-nvdec       shot pre-analysis decoded in software (default: NVDEC at 256x144)\n"
-         "  --no-shot-cuts         interpolation cuts measured by RIFE alone (default: the pre-analysis\n"
-         "                         shots decide, RIFE when they do not cover the pair)\n"
          "  --shot-plan            trial: Auto per shot, DistilDRBA on limited animation, RIFE on\n"
          "                         sakuga, TemporalFix only on grainy still shots (pre-analysis rhythm)\n"
          "  --one-lane             a single compute queue for GMFSS alone too (the default elsewhere):\n"
@@ -141,7 +139,6 @@ std::string trial_usage() {
          "  --vk-weights-columns   trial: on RDNA 3 and 4, Vulkan stores matrix weights by column (same\n"
          "                         output, fewer loads)\n"
          "  --span-tiles-check     measurement: 1 in 24 tiled SPAN frames also computed whole and compared\n"
-         "  --no-gmfss-feature-reuse trial: recompute FeatureNet on both sides of every GMFSS pair\n"
          "  --pause-at=S           pauses on the first source image at S seconds or later, the same\n"
          "                         image from one run to the next (to compare two --snapshot runs)\n"
          "  --present=LEVEL        presentation feedback wait (default), auto, timing, timing-absolute\n"
@@ -150,9 +147,7 @@ std::string trial_usage() {
          "                         ids and waits only), timing-plain (timing, default swapchain)\n"
          "  --no-vrr               fixed refresh screen even if VRR is armed (Auto mode tool)\n"
          "  --swap-mode=MODE       swapchain present mode: fifo (default), mailbox, immediate, relaxed\n"
-         "  --vrr-margin=N         Auto mode stays N % under a VRR screen's maximum (default 1)\n"
-         "  --display-loss-pressure  frames the display lost while ready widen the Auto step too\n"
-         "                         (former count)\n";
+         "  --vrr-margin=N         Auto mode stays N % under a VRR screen's maximum (default 1)\n";
 }
 
 }  // namespace

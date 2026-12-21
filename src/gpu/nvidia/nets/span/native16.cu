@@ -255,23 +255,28 @@ class NativeBody final : public SpanFp8Body {
     if constexpr (C == 64) {
       // The 64-channel gate reuses the epilogue on the path measured at 1080p on the measurement card
       // (tuned_device: sm 8.9 and 60 SMs), like the C48 choices below.
+      // reserved paths: span_gate_cache, KIRARI_AB_SPAN_GATE_CAT, KIRARI_AB_SPAN_L1_INPUT
       const bool tuned = used_ == 8 && fw_ == 960 && fh_ == 540 && tuned_device();
       gate_cache_ = tuned && !shared_ && !vertical_;
       vertical_gate_cat_ = tuned && vertical_ && unrolled_;
       const char* const l1 = std::getenv("KIRARI_AB_SPAN_L1_INPUT");  // env: bench
       vertical_l1_input_ = vertical_gate_cat_ && (l1 == nullptr || std::string_view(l1) != "0");
     } else if constexpr (C == 48) {
+      // reserved paths: KIRARI_AB_SPAN_GATE_CAT, span_direct_relu
       vertical_gate_cat_ = vertical_ && used_ == 5 && fw_ == 960 && fh_ == 540 && tuned_device();
       direct_relu_ = vertical_gate_cat_ && winograd == SpanWinograd::VerticalDirectRelu;
     }
     configure_gate_cat_override();
   }
 
+  // Two trials: KIRARI_AB_SPAN_GATE_CAT=0 turns the vertical gate_cat off (a Secours), and
+  // KIRARI_AB_SPAN_DIRECT_GATE_CAT=1 turns the direct one on outside the vertical Winograd (an Essai).
   void configure_gate_cat_override() {
-    const char* fuse = std::getenv("KIRARI_AB_SPAN_GATE_CAT");  // env: bench
-    if (fuse != nullptr && std::string_view(fuse) == "0") vertical_gate_cat_ = false;
+    const char* vertical = std::getenv("KIRARI_AB_SPAN_GATE_CAT");  // env: bench
+    if (vertical != nullptr && std::string_view(vertical) == "0") vertical_gate_cat_ = false;
+    const char* direct = std::getenv("KIRARI_AB_SPAN_DIRECT_GATE_CAT");  // env: bench
     const bool compatible = C == 48 ? used_ == 5 : used_ == 8 && !shared_;
-    gate_cat_ = compatible && !vertical_ && fuse != nullptr && std::string_view(fuse) == "1";
+    gate_cat_ = compatible && !vertical_ && direct != nullptr && std::string_view(direct) == "1";
   }
 
   void configure_bands(const SpanFp8Weights& weights) {

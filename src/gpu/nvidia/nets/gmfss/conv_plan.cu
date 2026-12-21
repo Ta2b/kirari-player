@@ -170,13 +170,12 @@ Tuner ConvNet::select_plan(const onnx::GmfssGrid& grid, const Io& io, const Tune
   Tuner plan = tuner;
   // GridNet Union 1080p on the measurement card (tuned_device). A bit marks a layer where CT64/R1 beat CT32
   // with the same FP32 sums. The others stay at CT32.
+  // reserved paths: gmfss_grid_masks, gmfss_feature_width, KIRARI_AB_GMFSS_GRID_TAIL
   const bool tuned = tuned_device();
   const bool rgb_tuned = io.rgb >= 0 && tuned;
   if (rgb_tuned && io.features_c8 && grid.steps.size() == 45 && height_ == 576 && width_ == 960)
     plan.fixed_large_mask = 0xbfffc17d3bcULL;
-  const char* feature = std::getenv("KIRARI_AB_GMFSS_FEATURE_WIDTH");  // env: bench
-  if (io.image >= 0 && grid.steps.size() == 6 && height_ == 576 && width_ == 960 && tuned &&
-      (feature == nullptr || std::string_view(feature) != "0")) {
+  if (io.image >= 0 && grid.steps.size() == 6 && height_ == 576 && width_ == 960 && tuned) {
     // FeatureNet Union FP32: CT32 for the image, CT64 for the next five layers.
     plan.fixed_large_mask = 0b111110;
   }

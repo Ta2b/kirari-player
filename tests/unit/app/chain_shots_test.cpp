@@ -5,28 +5,32 @@
 
 namespace kirari::app::play {
 
-TEST_CASE("Pre-analysis: no shots to read for an HDR source without native grade or limiter",
+TEST_CASE("Pre-analysis: no shots to read for an HDR source without native grade, limiter or interpolation",
           "[app][shots]") {
   PlaySettings settings;
   settings.grade = true;
   settings.hdr_native = false;
   settings.flash_guard = false;
+  settings.rife_factor = 0;
   ShotWork work;
   open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{.source_hdr = true});
   CHECK(work.current.probe == nullptr);
   CHECK(work.current.timeline == nullptr);
 }
 
-TEST_CASE("Pre-analysis: nothing without grade or limiter", "[app][shots]") {
+TEST_CASE("Pre-analysis: nothing without grade, limiter or interpolation", "[app][shots]") {
   PlaySettings settings;
   settings.grade = false;
   settings.flash_guard = false;
+  settings.rife_factor = 0;
   ShotWork work;
   open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{});
   CHECK(work.current.probe == nullptr);
   CHECK(work.current.timeline == nullptr);
 }
 
+// Interpolation always takes its cuts from the shots (--no-shot-cuts is removed, docs/interpolation.md): a
+// player's ShotWork starts the analysis for it alone.
 TEST_CASE("Pre-analysis: without grade, it starts when interpolation reads the shot cuts (A42-09)",
           "[app][shots]") {
   PlaySettings settings;
@@ -34,7 +38,6 @@ TEST_CASE("Pre-analysis: without grade, it starts when interpolation reads the s
   settings.flash_guard = false;
   settings.rife_factor = 2;
   ShotWork work;
-  work.shot_cuts = true;
   open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{.source_hdr = true});
   REQUIRE(work.current.probe != nullptr);  // it will fail on this file, without disturbing playback
   CHECK(work.current.timeline != nullptr);
@@ -55,12 +58,13 @@ TEST_CASE("Pre-analysis: the limiter starts it everywhere", "[app][shots]") {
 }
 
 // In HDR output, the grade drops per-shot exposure and the headroom by scene; it only reads dangerous flashes
-// from the shots. Without the limiter, the second decode of the whole file does not start.
+// from the shots. Without the limiter or interpolation, the second decode of the whole file does not start.
 TEST_CASE("Pre-analysis: with HDR output, only with the flash limiter", "[app][shots]") {
   PlaySettings settings;
   settings.grade = true;
   settings.hdr_native = true;
   settings.flash_guard = false;
+  settings.rife_factor = 0;
   ShotWork work;
   open_shots(work, "nonexistent.mkv", settings, 0, ShotOutput{.hdr_output = true});
   CHECK(work.current.probe == nullptr);

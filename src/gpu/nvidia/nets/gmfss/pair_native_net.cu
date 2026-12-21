@@ -94,7 +94,7 @@ __global__ void unpack_tiles(const __half* in, int ld, int plane, int count, __h
 
 bool tiled_unpack_for(int height, int width) {
   if (height != 576 || width != 960) return false;
-  return tuned_device();
+  return tuned_device();  // reserved path: gmfss_tiled_unpack
 }
 
 class Net final : public GmfssPairNativeNet {

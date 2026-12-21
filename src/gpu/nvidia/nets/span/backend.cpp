@@ -66,7 +66,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_span_fp8(const ModelSpec& mo
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_span_fp8(const Artifact& artifact) {
   const std::optional<ImageKey> key = parse_image_key(kSpanKeyPrefix, artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "SPAN: unreadable artifact key");
-  const bool vertical_winograd = tuned_card(properties_);
+  const bool vertical_winograd = tuned_card(properties_);  // reserved path: span_vertical_winograd
   auto engine = SpanFp8Engine::load(artifact.path, key->crc, key->height, key->width, arena(),
                                     vertical_winograd, sharp1_winograd_);
   if (!engine) return std::unexpected(std::move(engine.error()));

@@ -356,7 +356,7 @@ class Native final : public DrbaCoarseNative {
     cudaDeviceProp properties{};
     if (auto error = cudaGetDevice(&device); error != cudaSuccess) return error;
     if (auto error = cudaGetDeviceProperties(&properties, device); error != cudaSuccess) return error;
-    tuned_ = tuned_card(properties);
+    tuned_ = tuned_card(properties);  // reserved path: drba_coarse_blocks
     for (std::size_t i = 0; i < layers_.size(); ++i) {
       const bool first = i == 0, stride = i <= 1, last = i + 1 == layers_.size();
       const bool residual = !stride && !last;

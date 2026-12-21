@@ -243,8 +243,7 @@ TEST_CASE("Verdict: kept by key, replaced, lost when the model changes", "[app][
   winograd.trials = gpu::kDisableSharp1Winograd;
   CHECK(verdict_key_text(winograd) != verdict_key_text(key));
   KernelVerdictKey motion = key;
-  motion.trials = gpu::kTrialPoseField | gpu::kTrialPackedWarp | gpu::kTrialGmfssFeatureReuse |
-                  gpu::kTrialGmfssDirectSplats;
+  motion.trials = gpu::kPoseField | gpu::kTrialPackedWarp | gpu::kTrialGmfssDirectSplats;
   CHECK(verdict_key_text(motion) == verdict_key_text(key));
   KernelVerdictKey vulkan = key;
   vulkan.trials = gpu::kStrictPrecision | gpu::kTrialVkNoMatrix | gpu::kReferenceKernels;

@@ -99,7 +99,7 @@ class GmfssPairEngine final : public Engine {
   // motion_height × motion_width: the size where GMFlow estimates the motion (0: that of the graph).
   static std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> load_direct(
       std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int height, int width,
-      cudaStream_t stream, bool feature_reuse, bool fast, int motion_height = 0, int motion_width = 0);
+      cudaStream_t stream, bool fast, int motion_height = 0, int motion_width = 0);
   ~GmfssPairEngine() override;
   GmfssPairEngine(const GmfssPairEngine&) = delete;
   GmfssPairEngine& operator=(const GmfssPairEngine&) = delete;
@@ -109,7 +109,7 @@ class GmfssPairEngine final : public Engine {
   // Not empty: fast GMFlow was refused at load on this card, for this reason, and the ordinary one runs.
   const std::string& fast_refused() const { return fast_refused_; }
   bool next_gmfss_pair(bool follows) override {
-    reuse_next_ = follows && feature_reuse_ && right_features_.front().handle != 0;
+    reuse_next_ = follows && right_features_.front().handle != 0;
     return reuse_next_;
   }
   std::span<const Tensor> take_right_features();
@@ -148,7 +148,6 @@ class GmfssPairEngine final : public Engine {
   std::unique_ptr<GmflowPairFlowNet> gmflow_;
   GmfssContract contract_;
   std::string fast_refused_;
-  bool feature_reuse_ = false;
   bool reuse_next_ = false;
   std::array<Tensor, onnx::kGmfssFeatureLevels> right_features_{};
   int height_ = 0;

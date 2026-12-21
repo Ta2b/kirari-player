@@ -510,7 +510,7 @@ std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool r
                           bool exact_pose_time) {
   const bool rife = settings.motion_engine == MotionEngine::Rife;
   const bool pose_field = rife && !exact_pose_time;
-  return reference_card_trials(reference_card, rife, order_factor) | (pose_field ? gpu::kTrialPoseField : 0U);
+  return reference_card_trials(reference_card, rife, order_factor) | (pose_field ? gpu::kPoseField : 0U);
 }
 
 // What the chain's backend receives from the player, trial options included (--profile-dispatches…).
@@ -522,7 +522,6 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
           .log = backend_log(),
           .profile_dispatches = p.options.profile_dispatches,
           .trials = warp_trials(settings, order_factor, reference_card, p.options.exact_pose_time) |
-                    (p.options.gmfss_feature_reuse ? gpu::kTrialGmfssFeatureReuse : 0U) |
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |

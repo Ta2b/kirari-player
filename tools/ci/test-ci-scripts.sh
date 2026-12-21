@@ -109,7 +109,8 @@ expect 0 "check-pr-measurement: a structured parity passes" "" measured "$dir"
 dir="$(pr_repo mt "Move the kernel" "Witness: $(printf 'a%.0s' {1..64}) on two clips")"
 expect 0 "check-pr-measurement: a structured witness passes" "" measured "$dir"
 # The trial registry: a past date fails, a future date passes, a forgotten menu box fails, a document that does
-# not name its entry fails, an Essai on by default fails, an unregistered trial setting, gate or bit fails.
+# not name its entry fails, an Essai on by default fails, an unregistered trial setting, gate or bit fails, a
+# path reserved to the reference card without its dated line fails, an unmeasured line without a recipe fails.
 trials_repo() {  # name date ExperimentalSettings-field
   local dir="$work/$1"
   mkdir -p "$dir/tools/ci" "$dir/src/app/play/player" "$dir/src/app/play/settings" "$dir/src/chain/plan" \
@@ -165,6 +166,45 @@ bit="$(trials_repo tk 2026-12-31 trial_box)"
 printf 'inline constexpr std::uint32_t kTrialHidden = 1U << 4U;\n' >> "$work/tk/src/gpu/trials.h"
 expect 1 "check-trial-options: trial bit outside the registry refused" "kTrialHidden: trial bit missing" \
   python3 -I "$bit" --today=2026-12-02
+printf 'inline constexpr std::uint32_t kHiddenBit = 1U << 5U;\n' > "$work/tk/src/gpu/trials.h"
+printf 'inline constexpr std::uint32_t kTrialBit = 1U << 3U;\n' >> "$work/tk/src/gpu/trials.h"
+expect 1 "check-trial-options: bit without the Trial prefix outside the registry refused" \
+  "kHiddenBit: trial bit missing" python3 -I "$bit" --today=2026-12-02
+card="$(trials_repo tr 2026-12-31 trial_box)"
+printf 'inline constexpr std::uint32_t kTrialCard = 1U << 4U;\n' >> "$work/tr/src/gpu/trials.h"
+printf '{"kTrialCard", "reference card", "docs/a.md"},\n' >> "$work/tr/src/app/play/player/trial_options.h"
+printf 'kTrialCard\n' >> "$work/tr/docs/a.md"
+expect 1 "check-trial-options: reference card bit without a dated line refused" "governed by reference card" \
+  python3 -I "$card" --today=2026-12-02
+# A path reserved to the reference card names its line of kTrialReservedPaths; a Retenu has no date and lives
+# there only.
+reserved="$(trials_repo tv 2026-12-31 trial_box)"
+mkdir -p "$work/tv/src/gpu/nvidia"
+printf 'const bool fast = tuned_card(properties);\n' > "$work/tv/src/gpu/nvidia/x.cu"
+expect 1 "check-trial-options: reserved path without a marker refused" "without a \"reserved path: name\" marker" \
+  python3 -I "$reserved" --today=2026-12-02
+printf '// reserved path: fast_path\nconst bool fast = tuned_card(properties);\n' > "$work/tv/src/gpu/nvidia/x.cu"
+expect 1 "check-trial-options: reserved path outside the registry refused" "reserved path fast_path is not in" \
+  python3 -I "$reserved" --today=2026-12-02
+printf 'inline constexpr TrialOption kTrialReservedPaths[]{\n    {"fast_path", Trial::Retenu, "", "docs/a.md"},\n};\n' \
+  >> "$work/tv/src/app/play/player/trial_options.h"
+printf 'fast_path\n' >> "$work/tv/docs/a.md"
+expect 0 "check-trial-options: reserved path in the registry accepted" "" python3 -I "$reserved" --today=2026-12-02
+sed -i 's/{"fast_path", Trial::Retenu, ""/{"fast_path", Trial::Retenu, "2026-12-31"/' \
+  "$work/tv/src/app/play/player/trial_options.h"
+expect 1 "check-trial-options: Retenu with a date refused" "a retenu line has no date" \
+  python3 -I "$reserved" --today=2026-12-02
+sed -i 's/{"--trial", Trial::Essai, "2026-12-31"/{"--trial", Trial::Retenu, ""/' \
+  "$work/tv/src/app/play/player/trial_options.h"
+expect 1 "check-trial-options: Retenu outside kTrialReservedPaths refused" "--trial: Retenu outside" \
+  python3 -I "$reserved" --today=2026-12-02
+# A dated line its document calls unmeasured carries its recipe.
+unmeasured="$(trials_repo tu 2026-12-31 trial_box)"
+printf -- '- `--trial` (trial): no figure was recorded.\n' >> "$work/tu/docs/a.md"
+expect 1 "check-trial-options: unmeasured entry without a recipe refused" "--trial: docs/a.md says it is not measured" \
+  python3 -I "$unmeasured" --today=2026-12-02
+sed -i '1i // Measure: bench.sh with and without it.' "$work/tu/src/app/play/player/trial_options.h"
+expect 0 "check-trial-options: unmeasured entry with its recipe accepted" "" python3 -I "$unmeasured" --today=2026-12-02
 
 # check-raw-threads refuses a constructed std::thread, lets a declared member through.
 threads_in() { bash -c 'cd "$(dirname "$1")/../.." && tools/ci/check-raw-threads.sh' _ "$1"; }

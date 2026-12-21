@@ -62,8 +62,6 @@ class LatestWriter;  // latest_writer.h
 struct ShotWork {
   std::filesystem::path cache_dir;  // empty: no cache
   media::ShotProbeOptions probe;    // the analysis's settings (--probe-nvdec: cuvid_resize)
-  // --shot-cuts: interpolation reads its cuts in the shots, so the analysis also starts without a grade.
-  bool shot_cuts = false;
   bool shot_plan = false;  // --shot-plan: the shot-by-shot Auto reads the rhythm of the shots (shot_plan.h)
   ShotJob current;
   // The playback's write thread: the cache of complete shots is written there. Null: in place.
@@ -133,8 +131,8 @@ std::optional<media::FlashDim> flash_dim_at(const Chain& to, std::int64_t pts_us
 // Dangerous flashes around the upcoming frame (media/flash_guard.h): marked ahead by the pre-analysis,
 // otherwise seen at ingestion. For the log: the dimming happens at display time (flash_dim.h).
 bool next_flashing(Chain& to);
-// The known shots passed to the planner of the screen's v2 grade, and to the cut book under --shot-cuts, when
-// the timeline changes.
+// The known shots passed to the planner of the screen's v2 grade, and to the cut book, when the timeline
+// changes.
 void feed_plan_shots(Chain& to);
 
 }  // namespace kirari::app::play

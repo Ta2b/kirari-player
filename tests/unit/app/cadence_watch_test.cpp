@@ -1,6 +1,6 @@
-// The high frame rate (cadence_watch.h), in a single case: display losses stay out of back-pressure (except
-// --display-loss-pressure), the frame seen ready a round earlier, the presentation modes, the final line that
-// says what bounded the frame rate and the motion-only frame rate.
+// The high frame rate (cadence_watch.h), in a single case: display losses stay out of back-pressure, the
+// frame seen ready a round earlier, the presentation modes, the final line that says what bounded the frame
+// rate and the motion-only frame rate.
 #include "app/play/session/cadence_watch.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -18,9 +18,8 @@ TEST_CASE("High cadence: display losses, ready frames, bounds", "[app][cadence]"
   CHECK(name(SwapMode::Immediate) == "immediate");
 
   // Three skipped of which two were ready on time, three gaps in the pts: a single GPU loss.
-  CHECK(pressure_losses({.missing = 3, .dropped = 3, .dropped_ready = 2}, false) == 1);
-  CHECK(pressure_losses({.missing = 3, .dropped = 3, .dropped_ready = 2}, true) == 3);
-  CHECK(pressure_losses({.missing = 0, .dropped = 2, .dropped_ready = 2}, false) == 0);
+  CHECK(pressure_losses({.missing = 3, .dropped = 3, .dropped_ready = 2}) == 1);
+  CHECK(pressure_losses({.missing = 0, .dropped = 2, .dropped_ready = 2}) == 0);
 
   ReadySeen seen;
   seen.note({1, 1, 10}, 1'000);

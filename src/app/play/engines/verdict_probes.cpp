@@ -904,7 +904,7 @@ std::expected<VerdictShots, Refusal> gmfss_verdict_pass(gpu::Backend& backend, g
   if (!cropped) return std::unexpected(std::move(cropped.error()));
   VerdictShots shots;
   // Pair (0, 1) at two instants, then pair (1, 2) at one: the second takes over the first one's B, its
-  // features reused where the engine keeps them (kTrialGmfssFeatureReuse, on by default).
+  // features reused where the engine keeps them (the CUDA pair engine).
   constexpr std::array<std::array<float, 2>, 2> kPairInstants{{{0.25F, 0.5F}, {0.25F, 0.0F}}};
   for (std::size_t pair_index = 0; pair_index < 2; ++pair_index) {
     backend.use_lane(gpu::Lane::Pair);
