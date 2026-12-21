@@ -109,23 +109,23 @@ KernelVerdictKey crash_key(const Player& p, const ChainEngines& c) {
   return key;
 }
 
-VerdictNetwork span_network(const KernelVerdictKey& base, const ChainEngines& c) {
+VerdictNetwork span_network(const KernelVerdictKey& base, const ChainEngines& c, const ModelChoice& model) {
   KernelVerdictKey key = base;
   key.network = "span";
-  key.model = c.model->path;
+  key.model = model.path;
   key.width = c.work.width;
   key.height = c.work.height;
   key.variant = c.span_variant ? static_cast<int>(c.span_variant->kind) : -1;
-  return {.key = std::move(key),
-          .label =
-              std::format("SPAN {} {}x{}", core::to_utf8(c.model->path.stem()), c.work.width, c.work.height)};
+  return {
+      .key = std::move(key),
+      .label = std::format("SPAN {} {}x{}", core::to_utf8(model.path.stem()), c.work.width, c.work.height)};
 }
 
 std::vector<Judged> judged_networks(const Player& p, const gpu::BackendInit& init, const ChainEngines& c) {
   const auto log = log_channel("app");
   const KernelVerdictKey base = chain_key(p, init.trials, c);
   std::vector<Judged> judged;
-  if (c.engine && c.model) judged.push_back({.network = span_network(base, c)});
+  if (c.engine && c.model) judged.push_back({.network = span_network(base, c, *c.model)});
   for (const NativeNetwork& n : c.native_networks) {
     if (!n.unjudged.empty()) {
       log->info("kernel verdict: {} not judged ({})", network_label(n.role), n.unjudged);
@@ -336,8 +336,8 @@ void note_verdict_fact(std::span<const Judged> judged, const ChainJudgement& res
 
 bool span_refusal_kept(Player& p, const gpu::BackendInit& init, const ChainEngines& c) {
   if (c.backend_name != "cuda" || !c.engine || !c.model) return false;
-  const std::optional<KernelVerdictRecord> kept =
-      cached_verdict(p.paths.engines / kVerdictFile, span_network(chain_key(p, init.trials, c), c).key);
+  const std::optional<KernelVerdictRecord> kept = cached_verdict(
+      p.paths.engines / kVerdictFile, span_network(chain_key(p, init.trials, c), c, *c.model).key);
   if (!kept || kept->state != VerdictState::Refused) return false;
   log_channel("app")->warn("kernel verdict: SPAN {}x{} refused on this card ({:.1f} dB, verdict kept)",
                            c.work.width, c.work.height, kept->psnr_db);
@@ -355,6 +355,7 @@ ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, cons
   }
   const std::vector<Judged> judged = judged_networks(p, init, c);
   std::vector<VerdictNetwork> networks;
+  networks.reserve(judged.size());
   for (const Judged& j : judged) networks.push_back(j.network);
   std::vector<std::vector<RingSlotDesc>> rings;  // SPAN's verification slot, alive during its pass
   bool shown = false;

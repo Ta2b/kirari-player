@@ -221,7 +221,7 @@ class CudaBackend final : public Backend, public KernelOps {
   // Fused DistilDRBA (nets/drba/backend.cpp): a ".drbafused" manifest instead of the ONNX, through the native
   // kernels.
   std::expected<Artifact, Refusal> build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
-                                                    Progress& progress);
+                                                    Progress& progress) const;
   std::expected<std::unique_ptr<Engine>, Refusal> load_drba_fused(const Artifact& artifact);
   std::expected<void, Refusal> enqueue_drba_fused(DrbaFusedEngine& engine, std::span<const Tensor> inputs,
                                                   std::span<Tensor> outputs);

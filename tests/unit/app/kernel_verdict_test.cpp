@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "core/utf8_path.h"
 #include "gpu/gmfss_trials.h"
 #include "gpu/rife_trials.h"
 
@@ -183,8 +184,12 @@ TEST_CASE("Verdict: a damaged line is no verdict, and the file keeps the latest 
   const std::filesystem::path module = dir / "module.so";
   std::ofstream(model) << "model";
   std::ofstream(module) << "module";
-  KernelVerdictKey key{
-      .card = "RTX", .driver = "1", .module = module, .model = model, .width = 64, .height = 64};
+  KernelVerdictKey key{.card = "RTX",
+                       .driver = "1",
+                       .module = core::to_utf8(module),
+                       .model = model,
+                       .width = 64,
+                       .height = 64};
   const std::filesystem::path file = dir / "kernel-verdicts.tsv";
   std::ofstream(file) << verdict_key_text(key) << "\tok\tabc\n";
   CHECK_FALSE(cached_verdict(file, key));
