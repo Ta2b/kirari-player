@@ -18,7 +18,7 @@
 #ifndef TOML_EXCEPTIONS
 #define TOML_EXCEPTIONS 0
 #endif
-#include <toml++-kirari/toml.hpp>
+#include <toml++/toml.hpp>
 
 namespace kirari::core::fields {
 

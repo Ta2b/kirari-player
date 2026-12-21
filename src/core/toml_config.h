@@ -3,19 +3,13 @@
 // TOML_MAX_NESTED_VALUES and TOML_ASSERT_ASSUME.
 #pragma once
 
-// The copy fixed by cmake/TomlFixes.cmake: <toml++-kirari/toml.hpp>, never <toml++/toml.hpp>, whose parser
-// has undefined behavior on a malformed file.
-#ifndef KIRARI_TOML_FIXED
-#error "include <toml++-kirari/toml.hpp>, the copy of toml++ patched by cmake/TomlFixes.cmake"
-#endif
-
 // A version of toml++ that would read this file before its own definition of TOML_ASSUME would overwrite it
 // without a warning (system header): the error says so.
 #ifndef TOML_ASSUME
 #error "toml++ reads TOML_CONFIG_HEADER before TOML_ASSUME: check src/core/toml_config.h"
 #endif
 // In Release, TOML_ASSERT_ASSUME becomes __assume (MSVC) or __builtin_assume (Clang): a parser precondition
-// that toml++ takes for granted and that a malformed input violates (like the one TomlFixes.cmake fixes)
+// that toml++ takes for granted and that a malformed input violates (like toml++'s #305 before 3.5.1)
 // would let the compiler remove the branch that reports the error. Nothing is assumed: the check stays in
 // Debug (TOML_ASSERT), without effect elsewhere.
 #undef TOML_ASSUME

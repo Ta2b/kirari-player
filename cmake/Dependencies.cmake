@@ -16,17 +16,15 @@ function(kirari_alias_dep name target)
 endfunction()
 
 # toml++ header-only, everywhere: vcpkg's compiled library (Windows) only exports the exception API
-# (toml::ex), and kirari builds with TOML_EXCEPTIONS=0 (toml::noex). Its headers are read from the patched
-# copy of cmake/TomlFixes.cmake (<toml++-kirari/toml.hpp>), and src/core/toml_config.h completes its
-# configuration.
-include("${CMAKE_CURRENT_LIST_DIR}/TomlFixes.cmake")
+# (toml::ex), and kirari builds with TOML_EXCEPTIONS=0 (toml::noex). 3.5.1 at least: from that version, the parser
+# no longer reaches TOML_UNREACHABLE on a non-ASCII character that is not a space (#305, found by tests/fuzz).
+# src/core/toml_config.h completes its configuration.
 # The minimums state what the repository pins (DEPS of tools/deps/linux-from-source.sh, vcpkg.json's
 # overrides), not "any version". tools/ci/check-deps-versions.sh cross-checks these numbers with DEPS.
-find_package(tomlplusplus 3.5 CONFIG REQUIRED)
+find_package(tomlplusplus 3.5.1 CONFIG REQUIRED)
 get_target_property(kirari_toml_include tomlplusplus::tomlplusplus INTERFACE_INCLUDE_DIRECTORIES)
-kirari_toml_fixed_include("${kirari_toml_include}" kirari_toml_fixed)
 add_library(kirari_toml_headers INTERFACE)
-target_include_directories(kirari_toml_headers SYSTEM INTERFACE "${kirari_toml_fixed}")
+target_include_directories(kirari_toml_headers SYSTEM INTERFACE "${kirari_toml_include}")
 target_compile_definitions(kirari_toml_headers INTERFACE TOML_HEADER_ONLY=1
                                                       "TOML_CONFIG_HEADER=\"${CMAKE_CURRENT_LIST_DIR}/../src/core/toml_config.h\"")
 kirari_alias_dep(toml kirari_toml_headers)
