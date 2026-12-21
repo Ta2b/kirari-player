@@ -492,7 +492,7 @@ TEST_CASE("SPAN, RIFE and DistilDRBA: the precision step reloads the chain", "[a
   const Change span = change_between(running, wanted, true);
   CHECK(span.cost == ChangeCost::Reopen);
   CHECK(span.reason.find("SPAN") != std::string::npos);
-  CHECK(span.reason.find("FP32") != std::string::npos);
+  CHECK(span.reason.find("f32 sums") != std::string::npos);
   // Without SPAN, nothing to reload.
   running.upscale = false;
   wanted.upscale = false;
@@ -539,7 +539,7 @@ TEST_CASE("TierSupport: Balanced always, Performance and Quality depending on th
   CHECK(int8.effective(PrecisionTier::Performance) == PrecisionTier::Performance);
   CHECK(precision_text(PrecisionTier::Performance) == "INT8");
   CHECK(precision_text(PrecisionTier::Balanced) == "FP16");
-  CHECK(precision_text(PrecisionTier::Quality) == "FP32");
+  CHECK(precision_text(PrecisionTier::Quality) == "FP16 · f32 sums");  // f32 sums, FP16 weights
   CHECK(label(PrecisionTier::Balanced) == "Balance");
 }
 

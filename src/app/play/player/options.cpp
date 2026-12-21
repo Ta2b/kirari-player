@@ -59,12 +59,13 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
 }
 
 // The options with a value, in the order they are looked up (--snapshot-at before --snapshot).
-constexpr std::array<std::string_view, 25> kValuedOptions{
+constexpr std::array<std::string_view, 26> kValuedOptions{
     "--model",        "--window",      "--start",           "--seconds",          "--fullscreen-after",
     "--stats",        "--snapshot-at", "--snapshot-frames", "--snapshot",         "--keys",
     "--work-height",  "--rife-model",  "--anime-contrast",  "--anime-saturation", "--rife",
     "--truehdr-peak", "--data-dir",    "--bake-looks",      "--bench-level",      "--bench-out",
-    "--motion",       "--swap-mode",   "--vrr-margin",      "--pause-at",         "--gmfss-dir"};
+    "--motion",       "--swap-mode",   "--vrr-margin",      "--pause-at",         "--gmfss-dir",
+    "--display-hz"};
 
 // The options that only give a path.
 using PathMember = std::optional<std::filesystem::path> PlayOptions::*;
@@ -189,6 +190,12 @@ std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
 }
 
 // The fine settings: the grade's punch (--anime-*, in %) and the high frame rate (cadence_watch.h).
+// The options tuning() reads.
+bool is_tuning(std::string_view name) {
+  return name.starts_with("--anime-") || name == "--swap-mode" || name == "--vrr-margin" ||
+         name == "--display-hz";
+}
+
 std::expected<void, Refusal> tuning(std::string_view name, std::string_view text, PlayOptions& options) {
   if (name == "--swap-mode") {
     const auto mode = parse_swap_mode(text);
@@ -196,6 +203,14 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
       return refuse(RefusalCode::FieldOutOfRange,
                     std::format("--swap-mode: \"{}\" is not fifo, mailbox, immediate or relaxed", text));
     options.swap_mode = *mode;
+    return {};
+  }
+  if (name == "--display-hz") {
+    const auto hz = number<double>(text);
+    if (!hz || !(*hz >= 20.0 && *hz <= 1000.0))  // NaN too
+      return refuse(RefusalCode::FieldOutOfRange,
+                    std::format("--display-hz: \"{}\" is not a refresh rate from 20 to 1000 Hz", text));
+    options.display_hz = *hz;
     return {};
   }
   if (name == "--vrr-margin") {
@@ -263,6 +278,9 @@ std::expected<PlayOptions, Refusal> validate_play_options(PlayOptions options) {
   }
   if (options.model && options.model->extension() == ".span8")
     return refuse(RefusalCode::OptionUnknown, kSpanPackageRefusal);
+  // A visible window presents at its screen's real refresh rate: only a hidden run simulates another one.
+  if (options.display_hz > 0.0 && !options.hidden)
+    return refuse(RefusalCode::OptionUnknown, "--display-hz needs --hidden");
   return options;  // without a file: the home screen (home_screen.h)
 }
 
@@ -395,7 +413,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
                           std::format("{}: \"{}\" outside {} to {}", name, text, range.lo, range.hi));
           }
           options.true_hdr_peak = *setting;
-        } else if (name.starts_with("--anime-") || name == "--swap-mode" || name == "--vrr-margin") {
+        } else if (is_tuning(name)) {
           applied = tuning(name, text, options);
         } else if (name == "--rife") {
           const auto factor = parse_factor(text);

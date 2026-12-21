@@ -65,6 +65,44 @@ TEST_CASE("iGPUs are flagged", "[gpu_tier]") {
   CHECK_FALSE(of("NVIDIA GeForce RTX 4070 Ti", GpuVendor::Nvidia, 12, true).integrated);
 }
 
+TEST_CASE("an unknown iGPU is told by its device type, not its shared memory", "[gpu_tier]") {
+  kirari::app::play::FrenchUi french;
+  // Mesa announces the system memory as the DEVICE_LOCAL heap of a recent Intel iGPU, under a generic name.
+  GpuFacts raptor{.name = "Intel(R) Graphics (RPL-S)", .vendor = GpuVendor::Intel, .vram_bytes = 16 * kGiB};
+  raptor.integrated = true;
+  const TierEstimate estimate = estimate_tier(raptor);
+  CHECK(estimate.tier == Tier::Economy);
+  CHECK(estimate.integrated);
+  // An unknown dedicated card with matrix units keeps its estimate; XMX counts as matrix units.
+  CHECK(estimate_tier(GpuFacts{.name = "Intel(R) Arc(TM) B990",
+                               .vendor = GpuVendor::Intel,
+                               .vram_bytes = 16 * kGiB,
+                               .xmx = true})
+            .tier != Tier::Economy);
+  CHECK(estimate_tier(GpuFacts{.name = "Intel(R) Xe Future",
+                               .vendor = GpuVendor::Intel,
+                               .vram_bytes = 16 * kGiB,
+                               .xmx = true})
+            .tier == Tier::Quality);
+}
+
+TEST_CASE("broad name rules no longer catch dedicated cards", "[gpu_tier]") {
+  kirari::app::play::FrenchUi french;
+  // "r9" was for the R9 290/390; "arc", "graphics" for the Meteor Lake iGPU.
+  CHECK(of("AMD Radeon AI PRO R9700", GpuVendor::Amd, 32, false, true).tier >= Tier::Quality);
+  const TierEstimate b60 = of("Intel(R) Arc(TM) Pro B60 Graphics", GpuVendor::Intel, 24);
+  CHECK(b60.tier == Tier::Normal);
+  CHECK_FALSE(b60.integrated);
+  CHECK(of("Intel(R) Arc(TM) Pro A60 Graphics", GpuVendor::Intel, 12).tier == Tier::Fast);
+  CHECK_FALSE(of("Intel(R) Arc(TM) Pro A40 Graphics", GpuVendor::Intel, 6).integrated);
+  CHECK(of("AMD Radeon Graphics (RADV GFX1201)", GpuVendor::Amd, 16, false, true).tier != Tier::Economy);
+  CHECK(of("AMD Radeon Graphics (RADV GFX1200)", GpuVendor::Amd, 16, false, true).tier == Tier::Normal);
+  // The Meteor Lake iGPU under Windows stays an Economy iGPU.
+  const TierEstimate meteor = of("Intel(R) Arc(TM) Graphics", GpuVendor::Intel, 16);
+  CHECK(meteor.tier == Tier::Economy);
+  CHECK(meteor.integrated);
+}
+
 TEST_CASE("laptop RTX cards without a rule for their name go under the desktop card (A07-08)", "[gpu_tier]") {
   kirari::app::play::FrenchUi french;
   const auto nvidia = [](std::string name) { return of(std::move(name), GpuVendor::Nvidia, 8, true).tier; };

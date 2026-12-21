@@ -114,6 +114,7 @@ class PlaceboScreen final : public Screen {
     bool matrix_tile16 = false;
     // NVK, Mesa's open driver (VK_DRIVER_ID_MESA_NVK); its version does not have NVIDIA's encoding.
     bool mesa_nvk = false;
+    bool integrated = false;  // VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
   };
   DeviceFacts device_facts() const;
   // The names of all Vulkan cards in the system, for choosing the card (laptops with two cards).

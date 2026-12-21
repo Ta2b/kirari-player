@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 #include "app/play/i18n/i18n.h"
 #include "core/frame.h"
@@ -137,6 +138,19 @@ void FrameStats::hold(bool on) {
   if (held == on) return;
   held = on;
   if (!on) restart_window();
+}
+
+void FrameStats::restart_measure() {
+  FrameStats fresh;
+  fresh.last_new_present_us = last_new_present_us;
+  fresh.last_present_us = last_present_us;
+  fresh.last_new_pts_us = last_new_pts_us;
+  fresh.shown_fps = shown_fps;
+  fresh.fps_since_us = fps_since_us;
+  fresh.fps_frames = fps_frames;
+  fresh.fps_held = fps_held;
+  fresh.held = held;
+  *this = std::move(fresh);
 }
 
 std::string format_ms(std::int64_t us) {

@@ -844,6 +844,7 @@ PlaceboScreen::DeviceFacts PlaceboScreen::device_facts() const {
     facts.name = properties.deviceName;
     facts.pci_vendor = properties.vendorID;
     facts.driver = std::to_string(properties.driverVersion);
+    facts.integrated = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
   }
   const auto properties2_of = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceProperties2"));

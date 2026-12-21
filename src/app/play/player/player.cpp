@@ -392,6 +392,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::int64_t launched_s = core::unix_now_s();
   const std::optional<RelaunchTarget> reopened_after = take_relaunch(options, paths, launched_s);
   set_bench_child(options.bench_out.has_value());  // a benchmark run talks to its parent (bench_events.h)
+  simulate_refresh_hz(options.display_hz);         // --display-hz, hidden runs only (validate_play_options)
   FontSearch fonts = FontSearch::start();          // while the settings are read and the screen opens
   // A scripted run reads the given file before opening the window: an unreadable file opens none, and the
   // exit code says so. Otherwise the probe runs while the screen opens and is waited for once the window is
@@ -568,25 +569,18 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     // The card and the engine of this opening: the measurement only holds for them.
     const GpuFacts here = gpu_facts(**screen);
     // Read again by machine_now: after a change of screen, its own calibration (height and refresh rate).
+    // The library and the engine settings move into the Player during playback: host() reads them there
+    // (a screen change, a kernel verdict that sends the chain to Vulkan).
+    const std::shared_ptr<BackendLibrary>* library_now = &library;
+    const core::Settings* engines_now = &*engines;
     const auto host = [&] {
-      return calibration_host(here, (*screen)->window(), library.get(), library_wanted, *engines, paths);
+      return calibration_host(here, (*screen)->window(), library_now->get(), library_wanted, *engines_now,
+                              paths);
     };
-    const CalibrationHost hosted = host();  // at this opening
-    // The preset (Auto, Fast…) rebuilds the chain for this card, this screen and this video; Custom leaves
-    // the settings as they are.
-    const OpeningMachine opening = opening_machine(here, measured_tier, hosted.on_cuda, file_options, chosen);
-    const auto machine_now = [&] {
-      return machine_of((*screen)->window(), opening.tier, opening.explored,
-                        opening.bench ? std::nullopt : calibrated_chain(settings_path.parent_path(), host()),
-                        opening.matrices);
-    };
-    chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
-    PlaySettings settings = settings_for(chosen, file_options);
-    if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
-    static_cast<void>((*ui)->controls().set_volume(settings.volume));
     const auto relaunch_start_us = [&] {
       return relaunch_position(forced_start, file_options, *engines, settings_path, file);
     };
+    // The library opens before the preset's chain: Auto's tier depends on the engine that plays.
     // Another engine chosen since (home screen, Settings): the library reopens on it, otherwise the choice
     // would be saved without being applied.
     const std::optional<core::EngineId> wanted =
@@ -616,6 +610,19 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         engine_fallback = fallback_notice(library->passed_over_code(), *wanted, *in_use);
     }
 
+    const CalibrationHost hosted = host();  // at this opening
+    // The preset (Auto, Fast…) rebuilds the chain for this card, this screen and this video; Custom leaves
+    // the settings as they are.
+    const OpeningMachine opening = opening_machine(here, measured_tier, hosted.on_cuda, file_options, chosen);
+    // run_chain reopens rederived when a refused kernel verdict moves the chain to Vulkan.
+    const auto machine_now = [&] {
+      return machine_playing((*screen)->window(), here, measured_tier, opening, settings_path.parent_path(),
+                             host());
+    };
+    chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
+    PlaySettings settings = settings_for(chosen, file_options);
+    if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
+    static_cast<void>((*ui)->controls().set_volume(settings.volume));
     Player player{.options = file_options,
                   .paths = paths,
                   .screen = **screen,
@@ -630,6 +637,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .next_key = next_key,
                   .engines = std::move(*engines),
                   .display = window_display((*screen)->window())};
+    library_now = &player.library;
+    engines_now = &player.engines;
     player.shots = options.bench_out ? nullptr : &shots;  // chain_shots.h, shot_work
     player.stages = &stage_memory;
     player.manual_tracks = &manual_tracks;

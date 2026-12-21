@@ -39,6 +39,14 @@ TEST_CASE("Fast: the warp and the ring follow the display, not the requested fac
   CHECK(ring_depth(gmfss, Factor{}, 60.0, 23.976) == 4U);
 }
 
+TEST_CASE("a fixed ×4.5 takes the ring beyond ×4", "[app][chain]") {
+  PlaySettings s;
+  s.rife_auto = false;
+  CHECK(ring_depth(s, Factor{.num = 4, .den = 1}, 60.0, 23.976) == 6U);
+  CHECK(ring_depth(s, Factor{.num = 9, .den = 2}, 60.0, 23.976) == 8U);
+  CHECK(ring_depth(s, Factor{.num = 5, .den = 2}, 60.0, 23.976) == 4U);
+}
+
 TEST_CASE("GMFSS alone takes the working size without a RIFE engine", "[app][chain][gmfss]") {
   ChainEngines chain;
   chain.gmfss_use = GmfssUse::Only;

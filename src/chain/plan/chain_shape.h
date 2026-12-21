@@ -12,7 +12,6 @@
 #include "chain/plan/chain_settings.h"
 #include "chain/plan/factor.h"
 #include "core/types.h"
-#include "gpu/backend.h"
 
 namespace kirari::app::play {
 

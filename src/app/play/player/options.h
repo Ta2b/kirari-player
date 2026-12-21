@@ -22,6 +22,7 @@
 #include "app/play/session/cadence_watch.h"
 #include "app/play/session/present_level.h"
 #include "chain/plan/factor.h"
+#include "chain/plan/model_choice.h"
 #include "chain/plan/work_size.h"
 #include "core/profile.h"
 #include "core/types.h"
@@ -30,10 +31,9 @@ namespace kirari::app::play {
 
 // --- Models, factors and bounds ---
 
-inline constexpr std::string_view kDefaultModelFile =
-    "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx";
+inline constexpr std::string_view kDefaultModelFile = kDefaultSpanModel;
 // Default RIFE: RIFE 4.22 lite, read in place like SPAN.
-inline constexpr std::string_view kDefaultRifeFile = "rife_v4.22_lite.onnx";
+inline constexpr std::string_view kDefaultRifeFile = kRife422LiteFile;
 inline constexpr int kMaxSnapshotFrames = 240;
 
 namespace limits {
@@ -62,8 +62,11 @@ struct PlayOptions {
   bool upscale = true;                         // --no-upscale: source image as is
   int window_width = 1280;                     // --window=LxH
   int window_height = 720;
-  bool fullscreen = false;                        // --fullscreen: full screen from the opening
-  bool hidden = false;                            // --hidden: hidden window (silent benchmark runs)
+  bool fullscreen = false;  // --fullscreen: full screen from the opening
+  bool hidden = false;      // --hidden: hidden window (silent benchmark runs)
+  // --display-hz: the refresh rate a hidden run simulates (the calibrated screen's, which need not be the one
+  // the hidden window lands on); 0: the window's screen.
+  double display_hz = 0.0;
   std::int64_t start_us = 0;                      // --start=S: starting position
   std::int64_t stop_after_us = 0;                 // --seconds=S: quits after S s of playback; 0 never
   std::int64_t fullscreen_after_us = 0;           // --fullscreen-after=S: switches after S s; 0 never

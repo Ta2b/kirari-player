@@ -35,18 +35,18 @@ bool holds(const BenchRun& run) {
   return lost <= kMaxLossRate && run.lag_p95_us <= kMaxLagPeriods * period;
 }
 
-std::optional<int> next_work_height(int tenue, int source_height) {
+std::optional<int> next_work_height(int held, int source_height) {
   constexpr std::array<int, 5> kHeights{480, 540, 720, 900, 1080};
   for (const int height : kHeights) {
-    if (height <= tenue) continue;
+    if (height <= held) continue;
     if (source_height > 0 && height > source_height) return std::nullopt;  // never higher than the source
     return height;
   }
   return std::nullopt;
 }
 
-std::optional<std::string> next_rife_model(const std::string& tenu) {
-  if (tenu == kLightRifeModel) return std::string(kQualityRifeModel);
+std::optional<std::string> next_rife_model(const std::string& held) {
+  if (held == kLightRifeModel) return std::string(kQualityRifeModel);
   return std::nullopt;
 }
 
@@ -250,7 +250,16 @@ bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cud
 
 Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool on_cuda) {
   if (measured && measured_here(*measured, gpu, on_cuda)) return measured->level;
-  return estimate_tier(gpu).tier;
+  return estimate_for_engine(gpu, on_cuda);
+}
+
+Tier estimate_for_engine(const GpuFacts& gpu, bool on_cuda) {
+  const Tier estimated = estimate_tier(gpu).tier;
+  // The NVIDIA rows rank a card by its CUDA throughput. Under Vulkan (kernel verdict refused, driver too old
+  // for the CUDA module, NVK) the same SPAN b8f64 at 1080p takes 15.4 ms instead of 8.3 on the RTX 4070 Ti
+  // (gpu_tiers.toml), 1.86 times slower: about the gap between two tiers (0.4, 0.7, 1.2 times the reference).
+  if (gpu.vendor != GpuVendor::Nvidia || on_cuda || estimated == Tier::Economy) return estimated;
+  return static_cast<Tier>(static_cast<int>(estimated) - 1);
 }
 
 }  // namespace kirari::app::play

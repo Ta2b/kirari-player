@@ -244,6 +244,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
   // Each round remembers one more refusal: at most two levels and two stages, then a last attempt.
   constexpr int kAttempts = 5;
   std::optional<StageFailure> last;
+  bool moved_to_vulkan = false;  // by a refused verdict, in an earlier round
   for (int attempt = 0; attempt < kAttempts; ++attempt) {
     // Read at each round: the verdict can move the chain from CUDA to Vulkan between two rounds, and a
     // refusal is remembered under the module it was tried on.
@@ -261,6 +262,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     if (chain) {
       if (*chain) {
         ChainEngines& c = **chain;
+        c.moved_to_vulkan = moved_to_vulkan;
         note_opened(c, p, plan->settings);
         // The fused one falling back to the whole network is said on screen, not only in the log; once, at
         // its refusal, not at each reopening that takes up the remembered fallback.
@@ -273,7 +275,10 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     StageFailure& failure = chain.error();
     if (failure.refusal.key == kWindowClosedKey) return std::nullopt;  // window closed, like "q"
     // The verdict moved the chain to Vulkan: the same round again on it, nothing remembered.
-    if (failure.refusal.key == kVerdictMovedKey) continue;
+    if (failure.refusal.key == kVerdictMovedKey) {
+      moved_to_vulkan = true;
+      continue;
+    }
     // A dropped video stops the whole preparation: nothing is remembered, playback moves to it. A lost device
     // is not a stage refusal: the whole chain stops, the restart follows.
     if (!failure.stage || preparation_stopped(failure.refusal) ||

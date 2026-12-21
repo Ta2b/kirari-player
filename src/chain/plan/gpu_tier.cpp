@@ -90,14 +90,17 @@ TierEstimate estimate_tier(const TierTable& table, const GpuFacts& gpu) {
     if (all) return {.tier = rule.tier, .matched = true, .integrated = rule.integrated};
   }
   // Unknown: what the card can do. Matrix units run neural networks; without them, the VRAM tells the card's
-  // class.
-  const bool integrated =
-      gpu.vendor == GpuVendor::Apple || (gpu.vendor != GpuVendor::Nvidia && gpu.vram_bytes <= kGiB);
+  // class. An iGPU is told by the device type first: Mesa announces the shared system memory as its VRAM, and
+  // names recent Intel iGPUs generically ("Intel(R) Graphics (RPL-S)"), so neither the size nor a rule
+  // recognizes it.
+  const bool integrated = gpu.vendor == GpuVendor::Apple || gpu.integrated ||
+                          (gpu.vendor != GpuVendor::Nvidia && gpu.vram_bytes <= kGiB);
+  const bool matrices = matrix_units(gpu);
   if (gpu.vram_bytes != 0 && gpu.vram_bytes < 2 * kGiB)
     return {.tier = Tier::Economy, .integrated = integrated};
-  if (matrix_units(gpu)) {
-    return {.tier = gpu.vram_bytes >= 12 * kGiB ? Tier::Quality : Tier::Normal, .integrated = integrated};
-  }
+  if (integrated && !matrices) return {.tier = Tier::Economy, .integrated = true};
+  if (matrices && !integrated)
+    return {.tier = gpu.vram_bytes >= 12 * kGiB ? Tier::Quality : Tier::Normal, .integrated = false};
   return {.tier = Tier::Fast, .integrated = integrated};
 }
 

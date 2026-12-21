@@ -102,6 +102,9 @@ struct FrameStats {
   void restart_window();
   // The pause set (held) or lifted; lifted, the window starts again.
   void hold(bool on);
+  // The counts and the whole-playback measurements start again from here, the pacing state kept: what
+  // follows a benchmark run's warm-up (SessionConfig::measure_after_us).
+  void restart_measure();
 };
 
 // "41.7 ms": milliseconds with one decimal, with the interface's decimal separator (i18n::decimal_point).

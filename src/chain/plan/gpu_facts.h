@@ -28,6 +28,9 @@ struct GpuFacts {
   bool wmma = false;          // AMD RDNA3 or RDNA4
   bool mesa_nvk = false;      // NVIDIA card under NVK, without NVIDIA's driver
   bool xmx = false;           // Intel with XMX units (Arc A and B, Lunar Lake)
+  // VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: an iGPU whatever its name, and whatever the shared memory its
+  // driver announces as a DEVICE_LOCAL heap (several GiB under Mesa).
+  bool integrated = false;
 };
 
 struct MatrixUnits {

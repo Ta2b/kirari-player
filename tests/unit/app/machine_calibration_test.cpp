@@ -1,6 +1,7 @@
 #include "app/play/bench/machine_calibration.h"
 
 #include <filesystem>
+#include <format>
 #include <map>
 #include <stop_token>
 #include <string>
@@ -89,9 +90,13 @@ TEST_CASE("the calibration tries the wanted chain, SPAN + RIFE, first and climbs
 TEST_CASE("the calibration starts from the estimated level's step, goes up or down (B07-14)",
           "[machine_calibration]") {
   using C = ChainCandidate;
-  CHECK(calibration_start_height(Tier::Ultra) == 1080);
-  CHECK(calibration_start_height(Tier::Quality) == 1080);
-  CHECK(calibration_start_height(Tier::Normal) == 720);
+  // The height the estimated Auto plays on this screen (level_work_height), on the calibration's steps.
+  CHECK(calibration_start_height(Tier::Ultra, 1080) == 1080);
+  CHECK(calibration_start_height(Tier::Quality, 1080) == 1080);
+  CHECK(calibration_start_height(Tier::Normal, 1080) == 540);
+  CHECK(calibration_start_height(Tier::Normal, 1440) == 720);
+  CHECK(calibration_start_height(Tier::Fast, 1080) == 480);
+  CHECK(calibration_start_height(Tier::Economy, 1080) == 360);
   // A 4090 that holds everything: SPAN + RIFE 1080, one trial.
   auto tried = search([](const ChainCandidate&) { return true; }, 1080);
   REQUIRE(tried.size() == 1);
@@ -645,22 +650,24 @@ TEST_CASE("the search always goes to its end, however long its runs take", "[mac
   CHECK(best_candidate(found->tried) == ChainCandidate{.span = true, .rife = false, .height = 480});
 }
 
-TEST_CASE("the search: a trial played on another engine than the first does not hold",
-          "[machine_calibration]") {
-  // Everything holds, but above 360p the chain falls on Vulkan (the verdict refuses CUDA): these trials do
-  // not count, and the recorded engine stays the first one's.
+TEST_CASE("a first trial sent to Vulkan does not discard the CUDA trials", "[machine_calibration]") {
+  // The kernel verdict is per size: SPAN + RIFE at 1080p plays on Vulkan and does not hold there; below it
+  // plays on CUDA and holds. Each trial counts on the engine that played it, as playback will.
   const TrialPlayer play = [](const ChainCandidate& chain, int,
                               bool) -> std::expected<BenchReading, kirari::Refusal> {
-    BenchReading reading = reading_at(chain.rife ? 47.9 : 24.0);
-    if (chain.height > 360) reading.engine = "vulkan";
-    return reading;
+    if (chain.height == 1080) {
+      BenchReading slow = reading_at(chain.rife ? 30.0 : 20.0);
+      slow.engine = "vulkan";
+      return slow;
+    }
+    return reading_at(chain.rife ? 47.9 : 24.0);
   };
-  const auto trials = run_calibration_trials(play, std::stop_token{}, {});
+  const auto trials = run_calibration_trials(play, std::stop_token{}, {}, {.height = 1080});
   REQUIRE(trials);
-  CHECK(trials->engine == "cuda");
+  CHECK(trials->engine == "vulkan");  // the first reading's
+  CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = true, .height = 720});
   for (const CandidateTrial& trial : trials->tried)
-    if (trial.chain.height > 360) CHECK_FALSE(trial.holds);
-  CHECK(best_candidate(trials->tried) == ChainCandidate{.span = true, .rife = true, .height = 360});
+    CHECK(trial.engine == (trial.chain.height == 1080 ? "vulkan" : "cuda"));
 }
 
 TEST_CASE("the search: stop requested, first trial empty, timeout replayed (A07-11)",
@@ -759,8 +766,8 @@ TEST_CASE("the search: a run that reads nothing is replayed once, a hang stops i
   const auto recovered = run_calibration_trials(crash_twice, std::stop_token{}, {}, {.height = 1080});
   REQUIRE(recovered);
   CHECK(best_candidate(recovered->tried) == ChainCandidate{.span = true, .rife = true, .height = 1080});
-  // After a reading, two chains in a row that read nothing even replayed: the search stops, failed, instead
-  // of recording "does not hold" chain after chain.
+  // After a reading, two chains in a row that read nothing even replayed: the search stops on what it read,
+  // instead of recording "does not hold" chain after chain or throwing the readings away.
   int silent_calls = 0;
   const TrialPlayer dies = [&](const ChainCandidate&, int,
                                bool) -> std::expected<BenchReading, kirari::Refusal> {
@@ -768,8 +775,30 @@ TEST_CASE("the search: a run that reads nothing is replayed once, a hang stops i
     return refused(false);
   };
   const auto died = run_calibration_trials(dies, std::stop_token{}, {}, {.height = 1080});
-  REQUIRE_FALSE(died);
+  REQUIRE(died);
   CHECK(silent_calls == 1 + (2 * 2));
+  CHECK(died->tried.size() == 3);  // the one read, then two that read nothing
+}
+
+TEST_CASE("a trial's losses are counted per target frame whatever the presentation mode",
+          "[machine_calibration]") {
+  // The player presents on demand: 240 presentations in ten seconds at 60 Hz for SPAN alone at 24 fps.
+  // One frame lost in 240 is under the 0.5 % allowed; counted on presentations × period (4 s), it was 1 %.
+  BenchReading reading{.gpu = "RTX 4070 Ti", .driver = "581", .engine = "cuda"};
+  reading.run = {.presents = 240, .dropped = 1, .lag_p95_us = 4000, .period_us = 16'667};
+  reading.interval_mean_us = 41'667;
+  reading.new_frames = 240;
+  CHECK(trial_holds({.span = true, .rife = false, .height = 720}, reading, 24.0));
+  reading.run.dropped = 2;  // 0.83 %: over
+  CHECK_FALSE(trial_holds({.span = true, .rife = false, .height = 720}, reading, 24.0));
+}
+
+TEST_CASE("a calibration with nothing to measure is refused before any trial", "[machine_calibration]") {
+  const BenchPlan plan{.executable = "/x/kirari", .video = "/v/a.mkv", .work_dir = "/nonexistent/kirari"};
+  const auto refused = calibrate_machine(plan, PlaySettings{}, 1080, Tier::Normal, std::stop_token{}, {},
+                                         CalibrationWish{.span = false, .rife = false});
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == kirari::RefusalCode::FieldOutOfRange);
 }
 
 TEST_CASE("a version 2 calibration.toml (without a noted engine) reads but is no longer followed",
@@ -857,7 +886,8 @@ TEST_CASE("the new RIFE lane only expires the Vulkan calibration", "[machine_cal
   CHECK(calibration_use(measure, host) == CalibrationUse::OldVersion);
   measure.version = kCudaCalibrationVersion;
   CHECK(calibration_use(measure, host) == CalibrationUse::Followed);
-  CHECK(format_calibration(measure).find("version = 7") != std::string::npos);
+  CHECK(format_calibration(measure).find(std::format("version = {}", kCudaCalibrationVersion)) !=
+        std::string::npos);
 }
 
 TEST_CASE("calibration: the trials folder is clean at launch, under the data (A25-11)",
@@ -892,6 +922,7 @@ TEST_CASE("the end of the calibration states the kept chain and what was lowered
   const ChainCandidate spans{.span = true, .rife = false, .height = 1080};
   const ChainCandidate low{.span = true, .rife = false, .height = 720};
   MachineCalibration c;
+  c.models = {.span = std::string(kQualitySpanModel), .rife = std::string(kQualityRifeModel)};
   // The heaviest chain holds: nothing lowered, but the measurement is stated.
   c.chosen = full;
   c.tried = {trial(full, true, 0.2, 47.5, 48.0)};
@@ -908,6 +939,16 @@ TEST_CASE("the end of the calibration states the kept chain and what was lowered
   CHECK(lowered.contains("24.0 of 24"));
   CHECK(lowered.contains("8.0 %"));  // the lightest of the heavier trials, not the heaviest
   CHECK_FALSE(lowered.contains("12.5 %"));
+  // The level's lighter models kept, the Quality ones not holding: not "full quality".
+  c.models = {};
+  c.chosen = full;
+  c.tried = {trial(full, true, 0.2, 47.5, 48.0),
+             trial({.span = true, .rife = true, .height = 1080, .finer = true}, false, 0.0, 40.0, 48.0)};
+  const std::string light = calibration_notice(c);
+  CHECK_FALSE(light.contains("full quality"));
+  CHECK(light.contains("lighter models (SPAN Performance, RIFE 4.22 lite)"));
+  CHECK(light.contains("reached 40.0 of 48"));  // the Quality trial lost nothing: short of its target
+  c.models = {.span = std::string(kQualitySpanModel), .rife = std::string(kQualityRifeModel)};
   // Nothing held: the lightest is kept, and that is stated.
   c.tried = {trial(full, false, 12.5, 30.0, 48.0)};
   CHECK(calibration_notice(c).contains("no setting held the target"));
