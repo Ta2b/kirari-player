@@ -54,14 +54,14 @@ DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayS
               .source_fps = source_fps,
               .opened_width = display_width(p.screen.window())},
       contract_watch_(p.screen.window(), p.display, log_),  // read again on HDR_STATE_CHANGED and KWin
-      vrr_watch_(state.vrr_armed),
+      vrr_watch_(state.vrr_armed, p.display && p.display->vrr_armed.has_value()),
       hdr_polled_at_(host_now_us() - kHdrPollUs),  // the first round reads the peak again, for the contract
       mode_seen_(chain.running.hdr_mode),
       probe_(p.screen.window(), system_display_readers(), wake, context) {}
 
 void DisplayFollow::poll() {
   PlaceboScreen& out = p_.screen;
-  if (const auto contract = contract_watch_.tick()) out.set_contract(*contract);  // 8.2
+  if (const auto contract = contract_watch_.tick()) out.set_contract(*contract);
   // HDR and peak follow the system and the screen (Windows, KDE): read again on an event, otherwise by
   // polling (kHdrPollUs).
   const bool changed = contract_watch_.take_peak_change();
@@ -99,7 +99,7 @@ void DisplayFollow::take() {
     state_.known_period_us = std::llround(1e6 / reading->hz);
   }
   // The screen first: its contract and its OLED care before the peak that follows them.
-  if (reading->display_read) follow_display_facts(reading->display);
+  if (reading->display_read) follow_display_facts(reading->display, reading->display_serial);
   if (reading->peak_read) {
     contract_watch_.set_system_peak(reading->peak);
     const std::optional<double> nits = reading->peak ? std::optional(reading->peak->nits) : std::nullopt;
@@ -198,12 +198,21 @@ void DisplayFollow::follow_window(const DisplaySdl& sdl, bool display_changed) {
   // too.
   display_moved_ = display_moved_ || display_changed;
   const bool vrr = p_.display.has_value();
-  probe_.ask(sdl, display_changed, vrr, vrr ? p_.display->connector : std::string(), true);
+  const std::uint64_t serial =
+      probe_.ask(sdl, display_changed, vrr, vrr ? p_.display->connector : std::string(), true);
+  if (display_changed) moved_serial_ = serial;
 }
 
-void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& display) {
-  const bool moved = std::exchange(display_moved_, false);
-  if (!display) return;
+void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& display, std::uint64_t serial) {
+  // Only a read asked after the move describes the new screen: one already running keeps the flag.
+  const bool moved = display_moved_ && serial >= moved_serial_;
+  if (moved) display_moved_ = false;
+  if (!display) {
+    // The new screen does not read (dock, virtual screen): unknown rather than the previous screen's black,
+    // OLED and primaries.
+    if (moved) contract_watch_.set_display(p_.display = std::nullopt);
+    return;
+  }
   // The new screen: its contract; its peak, its OLED care and its true black follow with the peak read in the
   // same sample.
   if (moved) contract_watch_.set_display(p_.display = display);
@@ -211,7 +220,8 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
   log_->info("VRR: {}", display->vrr.value_or(false) ? "capable" : "not capable");
   // Arming goes through VrrWatch: an isolated NVAPI or DRM read does not switch the floor and Auto, timed
   // presentation stays the priority.
-  p_.ui.set_display_vrr(display->vrr.value_or(false), vrr_watch_.armed(), fullscreen_of(p_.screen.window()));
+  p_.ui.set_display_vrr(display->vrr.value_or(false), vrr_watch_.known_armed(),
+                        fullscreen_of(p_.screen.window()));
   follow_vrr(display->vrr_armed);
 }
 

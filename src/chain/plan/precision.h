@@ -61,7 +61,6 @@ struct TierSupport {
   constexpr PrecisionTier effective(PrecisionTier tier) const {
     return has(tier) ? tier : PrecisionTier::Balanced;
   }
-  constexpr bool any_choice() const { return performance || quality; }
   friend constexpr bool operator==(const TierSupport&, const TierSupport&) = default;
 };
 

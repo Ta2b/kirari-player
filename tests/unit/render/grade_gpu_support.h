@@ -19,7 +19,7 @@
 #include <libplacebo/renderer.h>
 #include <libplacebo/vulkan.h>
 
-#include "core/dynamic_library.h"
+#include "../../support/vulkan_loader.h"
 #include "render/grade.h"
 #include "vulkan_validation.h"
 
@@ -54,23 +54,8 @@ inline bool has_validation_layer(const pl_vk_inst_t& inst) {
   return false;
 }
 
-// A windowless Vulkan GPU, its renderer and the grade. The Vulkan loader's vkGetInstanceProcAddr, given to
-// pl_vk_inst_create as the player does (placebo_open.cpp): the vcpkg port of libplacebo, on Windows, is built
-// without a link to the loader (-Dvk-proc-addr=disabled), and without it the instance fails; all render tests
-// were then skipped, even on a PC with a GPU. Elsewhere, nullptr: libplacebo takes the loader it is linked
-// against.
-inline PFN_vkGetInstanceProcAddr vulkan_loader() {
-#if defined(_WIN32)
-  static const auto library = kirari::DynamicLibrary::open_system("vulkan-1.dll");
-  if (!library) return nullptr;
-  const auto entry =
-      library->symbol<std::remove_pointer_t<PFN_vkGetInstanceProcAddr>>("vkGetInstanceProcAddr");
-  return entry ? *entry : nullptr;
-#else
-  return nullptr;
-#endif
-}
-
+// A windowless Vulkan GPU, its renderer and the grade; the instance takes the Vulkan loader as the player
+// does (vulkan_loader.h).
 struct Gpu {
   pl_log log = nullptr;
   pl_vk_inst inst = nullptr;
@@ -85,7 +70,7 @@ struct Gpu {
     log = pl_log_create(PL_API_VER, &log_params);
     const kirari::test::ValidationMode mode = kirari::test::validation_mode();
     pl_vk_inst_params inst_params{};
-    inst_params.get_proc_addr = vulkan_loader();
+    inst_params.get_proc_addr = kirari::test::vulkan_loader();
     inst_params.debug = mode != kirari::test::ValidationMode::Off;
     inst = pl_vk_inst_create(log, &inst_params);
     if (inst == nullptr) return;

@@ -118,6 +118,39 @@ TEST_CASE("Fused RIFE: in HWC8, X and Y take their channels rounded to a multipl
   CHECK(hwc8.bytes > planes.bytes);
 }
 
+TEST_CASE("D04-04: the native layout leaves out the X and Y no native block touches",
+          "[kernels][rife_fused]") {
+  // RIFE 4.25 at 1920 × 1088 under CUDA: the last block (D1) computed on the fly keeps its compact flow (4
+  // values per pixel), the one before (D2) nothing, and the last layer does the end without writing Y.
+  constexpr int h = 1088;
+  constexpr int w = 1920;
+  const RifeFusedLayout full = rife_fused_layout(kV425, h, w, true);
+  RifeFusedUnused unused;
+  unused.x_pitch[3] = -1;
+  unused.x_pitch[4] = 4;
+  unused.y_last = true;
+  const RifeFusedLayout trimmed = rife_fused_layout(kV425, h, w, true, false, 0, unused);
+  CHECK(trimmed.encode == full.encode);
+  for (std::size_t i = 0; i < 3; ++i) {  // the blocks before are unchanged
+    CHECK(trimmed.x[i] == full.x[i]);
+    CHECK(trimmed.y[i] == full.y[i]);
+  }
+  CHECK(trimmed.y[3] == trimmed.x[3]);  // X_3 empty
+  CHECK(trimmed.y[3] - trimmed.x[2] == full.x[3] - full.x[2]);
+  CHECK(trimmed.y[4] - trimmed.x[4] == fused_align(std::size_t{4} * h * w * 2));  // compact flow
+  CHECK(trimmed.bytes == trimmed.y[4]);                                           // Y_4 empty
+  // 117 MB (X_4 from 32 to 4 values), 33 MB (X_3) and 58 MB (Y_4): about 209 MB fewer.
+  const std::size_t saved = full.bytes - trimmed.bytes;
+  CHECK(saved == fused_align(std::size_t{32} * h * w * 2) - fused_align(std::size_t{4} * h * w * 2) +
+                     fused_align(std::size_t{32} * (h / 2) * (w / 2) * 2) +
+                     fused_align(std::size_t{56} * (h / 2) * (w / 2) * 2));
+  CHECK(saved > std::size_t{200} * 1000 * 1000);
+  // Nothing left out: the same layout as without the argument.
+  const RifeFusedLayout same = rife_fused_layout(kV425, h, w, true, false, 0, RifeFusedUnused{});
+  CHECK(same.bytes == full.bytes);
+  CHECK(same.y[4] == full.y[4]);
+}
+
 // Without flow (the Y are zero), the warp moves nothing: image A of X1 is that of X0 when both reduce the
 // same way, and the flow channels are zero.
 TEST_CASE("The reference: a zero flow leaves the frames in place", "[kernels][rife_fused]") {

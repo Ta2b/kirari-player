@@ -412,6 +412,7 @@ std::expected<void, Refusal> VulkanKernelOps::ingest(const DecodedFrame& frame, 
   auto color = detail::color_spec(frame.color);
   if (!color) return std::unexpected(color.error());
   pair_levels_ = kernels::pair_levels(color->range);  // the pair measurements follow the source's range
+  pair_k_ = kernels::coefficients(color->matrix);     // and its matrix
   const kernels::Filter chroma = spec.chroma;
   // Tensor smaller than the image: fused reduction, the whole image goes through an F32 tensor of the
   // recording then through the reduce_weights tables.

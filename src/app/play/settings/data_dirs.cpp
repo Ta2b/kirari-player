@@ -329,6 +329,11 @@ void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::pa
                     const std::function<void(const std::string&)>& said) {
   purge_update_leftovers(data, said);
   purge_bench_leftovers(data, said);
+  purge_tensorrt_engines(engines, said);
+}
+
+void purge_tensorrt_engines(const std::filesystem::path& engines,
+                            const std::function<void(const std::string&)>& said) {
   if (engines.empty()) return;
   // The TensorRT engine cache of earlier versions ("aji-v3-*.engine", their neighbours, the timing caches and
   // the working folders): nothing reads it any more. The rest of engines (Vulkan) stays.

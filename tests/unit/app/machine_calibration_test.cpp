@@ -219,6 +219,7 @@ TEST_CASE("calibration.toml reads back the trials and the recommendation", "[mac
                        .gpu = "RTX 4070 Ti",
                        .date = "2026-11-01",
                        .display_height = 1440,
+                       .version = kCudaCalibrationVersion,
                        .models = calibration_models(Tier::Quality, true),
                        .engine = "cuda",
                        .driver = "581"};
@@ -233,7 +234,7 @@ TEST_CASE("calibration.toml reads back the trials and the recommendation", "[mac
   CHECK(read->tried[1].target_fps == 48.0);
   CHECK(read->gpu == "RTX 4070 Ti");
   CHECK(read->display_height == 1440);
-  CHECK(read->version == kCalibrationVersion);
+  CHECK(read->version == kCudaCalibrationVersion);
   CHECK(read->models == c.models);
   CHECK(read->engine == "cuda");
   CHECK(read->driver == "581");
@@ -267,6 +268,10 @@ TEST_CASE("calibration.toml reads back the trials and the recommendation", "[mac
   CalibrationHost updated = host;
   updated.driver = std::to_string((590U << 22U) | (10U << 14U));
   CHECK(calibration_use(c, updated) == CalibrationUse::Followed);
+  // Written by a newer version (an update undone): its bounds may mean something else here (D57-05).
+  MachineCalibration newer = c;
+  ++newer.version;
+  CHECK(calibration_use(newer, host) == CalibrationUse::OldVersion);
   // Measured on battery: read back, but Auto does not follow it.
   c.on_battery = true;
   REQUIRE(save_calibration(calibration_file(dir), c));
@@ -282,6 +287,7 @@ TEST_CASE("a calibration made at another display refresh rate is no longer follo
                        .tried = {{.chain = {.span = true, .rife = true, .height = 720}, .holds = true}},
                        .gpu = "RTX 4070 Ti",
                        .display_height = 1440,
+                       .version = kCudaCalibrationVersion,
                        .engine = "cuda",
                        .display_hz = 60.0};
   const auto read = parse_calibration(format_calibration(c));
@@ -290,6 +296,10 @@ TEST_CASE("a calibration made at another display refresh rate is no longer follo
   const CalibrationHost at60{
       .gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true, .display_hz = 59.94};
   CHECK(calibration_use(*read, at60) == CalibrationUse::Followed);
+  // Written by a newer version, then the update undone: not followed either (D57-05).
+  MachineCalibration newer = *read;
+  newer.version = kCudaCalibrationVersion + 1;
+  CHECK(calibration_use(newer, at60) == CalibrationUse::OldVersion);
   CalibrationHost at240 = at60;
   at240.display_hz = 240.0;
   CHECK(calibration_use(*read, at240) == CalibrationUse::OtherMachine);
@@ -312,6 +322,7 @@ TEST_CASE("one calibration per display height, the old single file read back (A3
                           .tried = {{.chain = {.span = true, .rife = true, .height = 720}, .holds = true}},
                           .gpu = "RTX 4070 Ti",
                           .display_height = 1440,
+                          .version = kCudaCalibrationVersion,
                           .models = calibration_models(Tier::Quality, true),
                           .engine = "cuda"};
   const CalibrationHost at_desk{.gpu = "RTX 4070 Ti", .display_height = 1440, .on_cuda = true};
@@ -345,6 +356,7 @@ TEST_CASE("two displays of the same height at other refresh rates each keep thei
                         .gpu = "RTX 4070 Ti",
                         .date = "2026-12-01",
                         .display_height = 1080,
+                        .version = kCudaCalibrationVersion,
                         .models = calibration_models(Tier::Quality, true),
                         .engine = "cuda",
                         .display_hz = 60.0};

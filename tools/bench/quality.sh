@@ -11,10 +11,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/kirari-release-models"
 MODELS="$CACHE/modeles"
-for model in distil_drba_v2_lite rife_v4.25 rife_v4.22_lite; do
-  if [ ! -f "$MODELS/rife/$model.onnx" ]; then
-    "$ROOT/tools/release/fetch-models.sh" "$MODELS" "$CACHE"
-    break
-  fi
-done
+# Every time: fetch-models.sh keeps its archives in the cache and checks each model's SHA-256, so a cache with
+# rife/ but without onnx/ (or a damaged file) is completed instead of failing on a missing file.
+"$ROOT/tools/release/fetch-models.sh" "$MODELS" "$CACHE"
 exec python3 -I "$ROOT/tools/bench/quality/bench.py" --models "$MODELS" "$@"

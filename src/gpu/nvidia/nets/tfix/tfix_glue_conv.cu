@@ -40,7 +40,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2)
   // whose core (the 8 × 64 points without halo) contains a point also writes its flow.
   const int y0 = ty0 * kS - 1, x0 = tx0 * kS - 1;
   const long long plane = static_cast<long long>(p.ih) * p.iw;
-  const tfix::FlowView flow = level != 2       ? tfix::level2_flow<false>(s, plane, k, level)
+  const tfix::FlowView flow = level != 2       ? tfix::level1_flow(s, plane, k)
                               : s.flow_compact ? tfix::level2_flow<true>(s, plane, k)
                                                : tfix::level2_flow<false>(s, plane, k);
   for (int q = static_cast<int>(threadIdx.x); q < G::kIR * G::kIC; q += cn::kThreads) {

@@ -1,34 +1,55 @@
-// The verdict of the native CUDA kernels in the chain (engines/kernel_verdict.h): the SPAN loaded under CUDA
-// is compared with the Vulkan reference of the same model at the work size; a refusal moves the chain to
-// Vulkan, says so in the log and on screen, and is kept so as not to start again at each opening.
+// The verdict of the native CUDA kernels in the chain (engines/verdict_judge.h): every network loaded under
+// CUDA (SPAN, TemporalFix, RIFE and its half-size pass, DistilDRBA, GMFSS) runs the verdict's frames through
+// the calls of playback (engines/verdict_probes.h: SPAN's ring write and moving tiles included), and its
+// output is compared with the same model under Vulkan in reference mode, at the same size. A refusal moves
+// the whole chain to Vulkan, says so in the log, on screen and in the report, and is kept so as not to start
+// again at each opening; a refusal kept for SPAN is read as soon as SPAN is loaded, before the other
+// networks.
 //
-// A design choice, kept on measurement: the verdict runs at opening, before playback, and not on a separate
-// thread once playback has started. Cold, 1.1 s in 1080p (the largest input of SPAN ×2) and 0.7 s in 720p on
-// an RTX 4070 Ti, under the 2 s per chain budget; nothing afterwards as long as the verdict key (card,
-// driver, module, model, size) does not change. A separate thread would add a switch in the middle of
-// playback to save at most a second. The player's library is one for the whole chain, so a refusal sends all
-// networks to Vulkan, not only SPAN. RIFE, DistilDRBA, TemporalFix and GMFSS are not judged yet (multiple
-// inputs, or no Vulkan manifest for GMFSS).
+// A design choice, kept on measurement for SPAN: the verdict runs at opening, before playback, and not on a
+// separate thread once playback has started. SPAN alone, cold: 1.1 s in 1080p and 0.7 s in 720p on an RTX
+// 4070 Ti. Each other network adds the build of its Vulkan reference (its pieces cached on the disk like any
+// Vulkan engine) and a few passes: not measured, paid once per verdict key (card, driver, module, model,
+// size); a known key costs a read of kernel-verdicts.tsv. The references are built and run one network at a
+// time in one Vulkan instance, each released before the next, so that the video memory holds one reference
+// network beside the CUDA chain.
 #pragma once
 
 #include <expected>
+#include <string_view>
 
+#include "app/play/engines/verdict_judge.h"
 #include "app/play/live/chain_setup.h"
 
 namespace kirari::app::play {
 
-enum class KernelCheck : std::uint8_t {
-  Passed,   // conforming output, or verdict kept as conforming
-  Refused,  // under the threshold: the chain must move to Vulkan
-  Skipped,  // not under CUDA, turned off (--no-kernel-check, Advanced box) or without a Vulkan reference
-};
+// The refusal prepare_chain_once returns after moving the chain to Vulkan: prepare_chain starts the round
+// again on the Vulkan library, without remembering any stage refusal.
+inline constexpr std::string_view kVerdictMovedKey = "kernel-verdict-moved";
+// The key of a DeviceLost that keep_cuda_crash kept as our kernels' crash: the relaunch says so.
+inline constexpr std::string_view kCudaCrashKey = "cuda-crash";
 
-// The verdict of c's SPAN (c.engine, already loaded). Nothing is judged outside the CUDA backend.
-KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
-                               const PlaySettings& settings);
+// A refusal kept for c's SPAN on this card: read right after SPAN loads, before the other networks load for
+// nothing under CUDA. False outside CUDA.
+bool span_refusal_kept(Player& p, const gpu::BackendInit& init, const ChainEngines& c);
 
-// p.library and c.backend move to the Vulkan library; the loaded SPAN and its variant are released. Refusals:
-// no Vulkan installed, or it refuses the device.
-std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendInit& init, ChainEngines& c);
+// The verdict of every network of c (loaded), with the log, the report's "Kernel verdict" fact, and the
+// notice when no reference could be built; a crash kept for this chain (keep_cuda_crash) refuses it at once.
+// Skipped outside the CUDA backend.
+ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
+                                   const PlaySettings& settings);
+
+// A sticky CUDA error in playback (lost, a DeviceLost from the CUDA backend) while the screen's device stays
+// healthy is a crash of our kernels on this card, not a lost card: it is kept as a refusal under the chain's
+// key (card, driver, module, SPAN model, work size), so that the relaunch, which the dead CUDA context
+// requires, plays this chain under Vulkan instead of crashing again. False outside CUDA, or for a loss that
+// is not CUDA's.
+bool keep_cuda_crash(const Player& p, const ChainEngines& c, const Refusal& lost);
+
+// The chain released (its engines, then its CUDA backend), a Vulkan backend created for the next round in
+// p.spare_backend, p.library moved to Vulkan, the notice and the report's facts set (refused: what refused).
+// Refusals: no Vulkan installed, or it refuses the device; c is then left as it was.
+std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                                  const ChainJudgement& refused);
 
 }  // namespace kirari::app::play

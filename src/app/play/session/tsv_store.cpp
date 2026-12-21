@@ -6,10 +6,32 @@
 #include <system_error>
 #include <thread>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+#include "core/text.h"
 #include "core/text_file.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play::tsv {
+
+bool same_path(std::string_view a, std::string_view b) {
+#if defined(_WIN32)
+  if (core::iequal(a, b)) return true;
+  const std::wstring wa = core::path_from_utf8(a).wstring();
+  const std::wstring wb = core::path_from_utf8(b).wstring();
+  return CompareStringOrdinal(wa.data(), static_cast<int>(wa.size()), wb.data(), static_cast<int>(wb.size()),
+                              TRUE) == CSTR_EQUAL;
+#elif defined(__APPLE__)
+  return core::iequal(a, b);
+#else
+  return a == b;
+#endif
+}
 
 std::vector<std::string_view> lines(std::string_view text) {
   std::vector<std::string_view> out;

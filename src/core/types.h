@@ -30,7 +30,7 @@ struct SourceId {
   X(FileUnwritable)      /* write or rename impossible */                                                    \
   X(InsufficientSpace)   /* not enough free space to install an engine (says how much is needed and how much \
                             is left) */                                                                      \
-  X(FormatVersion)       /* unknown version of settings.toml, of an index or of an INI */                    \
+  X(FormatVersion)       /* unknown version of settings.toml, or of an index */                              \
   X(KeyUnknown)          /* unknown key or action name */                                                    \
   X(KeyConflict)         /* two actions on the same shortcut */                                              \
   X(OptionUnknown)       /* unknown command-line option */                                                   \

@@ -66,6 +66,15 @@ TEST_CASE("onnx_external_locations: a location that is not UTF-8 is refused", "[
   CHECK(test::refusal(scan_onnx(test::as_bytes(model))) == RefusalCode::ModelUnreadable);
 }
 
+// The guard of onnx_scan.h ("stays under the model's folder") was computed for no tensor location.
+TEST_CASE("onnx_external_locations: a location outside the model's folder is refused", "[onnx][onnx]") {
+  for (const char* escaping : {"../w.bin", "/etc/passwd", "C:w.bin", "weights\\w.bin"}) {
+    const std::string model = test::onnx({.external = {escaping}});
+    CHECK(test::refusal(onnx_external_locations(test::as_bytes(model))) == RefusalCode::ModelUnreadable);
+    CHECK(test::refusal(scan_onnx(test::as_bytes(model))) == RefusalCode::ModelUnreadable);
+  }
+}
+
 TEST_CASE("is_safe_location: a weight stays under the model's folder", "[onnx][onnx]") {
   CHECK(is_safe_location("weights/a.bin"));
   CHECK(is_safe_location("a.bin"));

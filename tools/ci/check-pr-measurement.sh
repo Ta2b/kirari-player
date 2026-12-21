@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# A branch that touches src/gpu or src/kernels cites a measurement in one of its commit messages (PR template:
-# .github/pull_request_template.md): a time, a bench (pr_bench, nsys, ncu), a parity, or, for a move without a
-# change of computation, the witness (bit-identical image fingerprint). Light on purpose: it asks for a
-# measurement to be stated, not for it to be good. On main, or without main's history, nothing to do.
+# A branch that touches src/gpu or src/kernels cites its proof in one of its commit messages (PR template:
+# .github/pull_request_template.md), as a structured line, checked by its form:
+#   Measurement: <command> <before> -> <after> on <card>   two values with their unit (ms, us, µs, fps, %)
+#   Parity: pass <n> cases on <card>                       ctest -L parity, n at least 1
+#   Witness: <64 hex>                                      bit-identical image fingerprint (sha256), or the
+#                                                          fingerprint of the unchanged code tokens of a move
+# A keyword alone ("bench", "parity not run yet", "3 users") proves nothing and is refused. No CI job runs a
+# native kernel (the cuda job only compiles): this line is the only barrier before a merge. On main, or
+# without main's history, nothing to do.
 set -euo pipefail
 base_ref="${KIRARI_BASE_REF:-origin/main}"
 if ! git rev-parse --verify -q "$base_ref" >/dev/null; then
@@ -21,10 +26,16 @@ fi
 # The log is read in full first: under pipefail, a grep -q that exits at the first match closes the pipe, git
 # log dies of SIGPIPE and the test failed on a branch with a long history (measurement cited all the same).
 messages=$(git log --format=%B "$base..HEAD")
-if grep -qiE 'measur|mesur|pr_bench|nsys|ncu|bench|banc|parit|witness|t(e|é)moin|[0-9]+([,.][0-9]+)? ?(ms|µs|us|dB|%)' <<<"$messages"; then
+value='[0-9]+([.,][0-9]+)? ?(ms|us|µs|fps|%)'
+measurement="^Measurement: +[^ ].* ${value} *(->|→) *${value} +on +[^ ]+"
+parity='^Parity: +pass(ed)? +0*[1-9][0-9]* +(cases?|tests?) +on +[^ ]+'
+witness='^Witness: +[0-9a-f]{64}([^0-9a-f]|$)'
+if grep -qE "$measurement|$parity|$witness" <<<"$messages"; then
   echo "measurement: cited"
   exit 0
 fi
 printf '%s\n' "$touched"
-echo "::error::src/gpu or src/kernels changed without a measurement cited in the commit messages (before/after, bench, parity, witness)"
+echo "::error::src/gpu or src/kernels changed without a measurement cited in the commit messages: one line" \
+  "\"Measurement: <command> <before> -> <after> on <card>\", \"Parity: pass <n> cases on <card>\" or" \
+  "\"Witness: <64 hex fingerprint>\""
 exit 1

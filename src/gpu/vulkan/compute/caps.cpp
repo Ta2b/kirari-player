@@ -80,6 +80,11 @@ void read_link(const VkBaseInStructure& link, Features& f) {
       f.mixed_float_dot = f.mixed_float_dot || yes(dot.shaderMixedFloatDotProductFloat16AccFloat32);
       break;
     }
+    case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT: {
+      const auto& atomic = reinterpret_cast<const VkPhysicalDeviceShaderAtomicFloatFeaturesEXT&>(link);
+      f.buffer_float32_atomic_add = f.buffer_float32_atomic_add || yes(atomic.shaderBufferFloat32AtomicAdd);
+      break;
+    }
     case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES: {
       const auto& float16 = reinterpret_cast<const VkPhysicalDeviceShaderFloat16Int8Features&>(link);
       f.shader_float16 = f.shader_float16 || yes(float16.shaderFloat16);
@@ -195,6 +200,9 @@ Features available_features(const InstanceFunctions& fn, VkPhysicalDevice device
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MIXED_FLOAT_DOT_PRODUCT_FEATURES_VALVE,
       .pNext = v12.pNext};
   if (has_extension(extensions, VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_EXTENSION_NAME)) v12.pNext = &dot;
+  VkPhysicalDeviceShaderAtomicFloatFeaturesEXT atomic{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT, .pNext = v12.pNext};
+  if (has_extension(extensions, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME)) v12.pNext = &atomic;
   VkPhysicalDeviceFeatures2 all{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &v11};
   fn.vkGetPhysicalDeviceFeatures2(device, &all);
   return features_from_chain(&all);
@@ -238,6 +246,7 @@ std::string describe(const DeviceCaps& caps) {
   if (f.integer_dot_product)
     matrices += caps.int_dot4_accelerated ? ", accelerated INT8 dot4 products" : ", slow INT8 dot4 products";
   if (f.mixed_float_dot) matrices += ", paired float16 products (VALVE)";
+  if (f.buffer_float32_atomic_add) matrices += ", atomic float addition";
   const auto flag = [](bool on, const char* name) { return on ? std::format(", {}", name) : std::string{}; };
   return std::format(
       "{} ({} {}), Vulkan {}, UUID {}{}{}{}{}{}{}{}{}, subgroups of {}, push {} B, group {} "

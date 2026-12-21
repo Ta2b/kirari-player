@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "lower/onnx_model.h"
+#include "onnx/conv_weights.h"
 #include "onnx/gmflow_onnx_view.h"
 #include "onnx/onnx_conv_node.h"
 
@@ -117,21 +118,6 @@ bool bind(Model& model, int id, std::string_view name) {
   return bound == name;
 }
 
-// The ONNX weights ([cout][cin][k][k], or [cin][cout][k][k] for the transposed one) stored [cout][k²][cin].
-std::vector<float> reorder(const std::vector<float>& from, const GmfssGridConv& conv, int kernel) {
-  const auto taps = static_cast<std::size_t>(kernel) * static_cast<std::size_t>(kernel);
-  const auto cin = static_cast<std::size_t>(conv.cin);
-  const auto cout = static_cast<std::size_t>(conv.cout);
-  std::vector<float> out(from.size());
-  for (std::size_t o = 0; o < cout; ++o)
-    for (std::size_t c = 0; c < cin; ++c)
-      for (std::size_t t = 0; t < taps; ++t) {
-        const std::size_t at = conv.transposed ? (c * cout + o) * taps + t : (o * cin + c) * taps + t;
-        out[(o * taps + t) * cin + c] = from[at];
-      }
-  return out;
-}
-
 // A convolution read: its stored weights, and its node in the graph.
 struct Read {
   GmfssGridConv conv;
@@ -166,7 +152,8 @@ std::expected<Read, Refusal> read_conv(const Model& model, std::string_view name
                      static_cast<std::size_t>(kernel * kernel);
   if (weight->floats.size() != count || bias->floats.size() != static_cast<std::size_t>(conv.cout))
     return missing(std::format("{}: size of the weights or of the bias", name));
-  conv.weights = reorder(weight->floats, conv, kernel);
+  conv.weights =
+      conv_weights_tap_major(weight->floats, conv.cout, conv.cin, kernel * kernel, conv.transposed);
   conv.bias = bias->floats;
   return Read{.conv = std::move(conv), .node = nodes[0]};
 }

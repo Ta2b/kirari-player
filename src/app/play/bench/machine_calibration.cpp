@@ -505,7 +505,8 @@ CalibrationUse calibration_use(const MachineCalibration& calibration, const Cali
   // From an older version: its bounds (half the screen, RIFE 4.22 lite, RIFE cut by Fast counted as holding)
   // are below or beside what the estimated Auto gives.
   const int wanted = calibration.engine == "cuda" ? kCudaCalibrationVersion : kCalibrationVersion;
-  if (calibration.version < wanted) return CalibrationUse::OldVersion;
+  // From a newer version too (an update undone): its bounds may mean something else here.
+  if (calibration.version != wanted) return CalibrationUse::OldVersion;
   // On battery: the estimated Auto is better than the bounds of a throttled card.
   if (calibration.on_battery) return CalibrationUse::OnBattery;
   if (calibration.gpu != host.gpu ||

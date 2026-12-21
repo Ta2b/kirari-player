@@ -13,6 +13,7 @@
 #include "../../support/scratch_dir.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
+#include "app/play/player/player_notices.h"
 #include "app/play/player/relaunch_args.h"
 #include "app/play/player/relaunch_target.h"
 #include "core/wall_clock.h"
@@ -43,6 +44,28 @@ TEST_CASE("relaunch.txt: round trip, instant and pause kept, read once", "[app][
   CHECK(read->reason == RelaunchReason::GpuLost);
   CHECK_FALSE(std::filesystem::exists(store));
   CHECK_FALSE(take_relaunch_target(store, 1010));
+}
+
+// D52-01: our CUDA kernels crashing on a healthy screen is not a lost card; the relaunch keeps its reason and
+// says the truth.
+TEST_CASE("Relaunch: a CUDA crash keeps its reason and is not said as a lost card", "[app][relaunch]") {
+  const std::filesystem::path store = fresh_dir("kirari-relaunch-crash") / "relaunch.txt";
+  REQUIRE(write_relaunch_target(
+      store, RelaunchTarget{.file = "/v/a.mkv", .reason = RelaunchReason::CudaCrash, .written_s = 100}));
+  const auto read = take_relaunch_target(store, 110);
+  REQUIRE(read);
+  CHECK(read->reason == RelaunchReason::CudaCrash);
+  PlayOptions crashed;
+  crashed.relaunched = RelaunchedFor::CudaCrash;
+  CHECK(relaunched_name(RelaunchedFor::CudaCrash) == "cuda-crash");
+  std::string problem;
+  const i18n::Translated said = relaunch_notice(crashed, std::nullopt, true, problem);
+  CHECK(said.str().find("CUDA") != std::string::npos);
+  CHECK(said.str().find("stopped responding") == std::string::npos);
+  PlayOptions lost;
+  lost.relaunched = RelaunchedFor::GpuLost;
+  CHECK(relaunch_notice(lost, std::nullopt, true, problem).str().find("stopped responding") !=
+        std::string::npos);
 }
 
 TEST_CASE("C18-02: a relaunch at open does not impose 0:00, resume applies", "[app][relaunch]") {
@@ -141,6 +164,12 @@ TEST_CASE("Relaunch: _spawnv quoting follows CommandLineToArgvW", "[app][relaunc
   // A quote in the argument: preceded by its doubled backslashes and a backslash.
   CHECK(windows_quoted("a\\\"b c") == "\"a\\\\\\\"b c\"");
   CHECK(windows_quoted("tab\there") == "\"tab\there\"");
+}
+
+TEST_CASE("Relaunch: --first-run is not replayed (D19-03)", "[app][relaunch]") {
+  const std::array<std::string_view, 2> launched{"--first-run", "a.mkv"};
+  const std::vector<std::string> kept = relaunch_arguments(launched, RelaunchedFor::EngineUpdated);
+  CHECK(kept == std::vector<std::string>{"a.mkv", "--relaunched=engine-updated"});
 }
 
 }  // namespace

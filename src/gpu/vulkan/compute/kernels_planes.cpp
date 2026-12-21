@@ -1,33 +1,18 @@
-// The kernels that read a decoded frame in place, plane by plane (planes.glsl), instead of its packed copy:
-// ingestion, RIFE padding, scene cut, held drawings. Same contracts and same results as their YuvView
-// counterparts; the push blocks keep the layout of the original shaders, whose offsets and pitches are not
-// used here.
+// The ingestion that reads a decoded frame in place, plane by plane (planes.glsl), instead of its packed
+// copy. Same contract and same results as its YuvView counterpart; the push block keeps the layout of the
+// original shader, whose offsets and pitches are not used here.
 #include <array>
 #include <format>
 #include <string_view>
 
 #include "gpu/vulkan/compute/kernel_dispatch.h"
 #include "gpu/vulkan/compute/kernel_runner.h"
-#include "kernels/spec/detect.h"
 
 namespace kirari::gpu::vk {
 namespace {
 
 using detail::bytes_of;
 using detail::groups_for;
-
-constexpr std::uint32_t kEdgeLuma = 0;
-constexpr std::uint32_t kEdgeChroma = 1;
-constexpr auto kHeldBlock = static_cast<std::uint32_t>(kernels::kHeldBlock);
-
-// Two comparable frames: conforming planes, same format, same dimensions.
-Done check_pair(const YuvPlanes& a, const YuvPlanes& b, std::string_view what) {
-  if (auto ok = check_planes(a, what); !ok) return ok;
-  if (auto ok = check_planes(b, what); !ok) return ok;
-  if (a.format != b.format)
-    return refuse(RefusalCode::InputMismatch, std::format("{}: different formats", what));
-  return check_same_size(a.width, a.height, b.width, b.height, what);
-}
 
 }  // namespace
 
@@ -77,88 +62,6 @@ Done KernelRunner::ingest(Recorder& recorder, const YuvPlanes& src, const ColorS
   const std::array buffers{*full, dst.buffer};
   return detail::run_planes(*pipelines_, recorder, "ingest_combine_planes", dst.precision, constants, buffers,
                             src.views, bytes_of(planes), {groups_for(w), groups_for(h), 1});
-}
-
-Done KernelRunner::rife_pad(Recorder& recorder, const YuvPlanes& src, const YuvView& padded) {
-  if (auto ok = check_planes(src, "RIFE padding: frame planes"); !ok) return ok;
-  if (auto ok = check_yuv(padded, "RIFE padding: padded frame"); !ok) return ok;
-  if (padded.format != src.format) {
-    return refuse(RefusalCode::InputMismatch,
-                  std::format("RIFE padding: formats {} and {} differ", static_cast<int>(padded.format),
-                              static_cast<int>(src.format)));
-  }
-  if (!kernels::rife_fits(static_cast<int>(src.width), static_cast<int>(src.height),
-                          static_cast<int>(padded.width), static_cast<int>(padded.height))) {
-    return refuse(RefusalCode::InputMismatch,
-                  std::format("RIFE padding: {}x{} padded, multiples of {} at least {}x{} expected",
-                              padded.width, padded.height, kernels::kRifeAlign, src.width, src.height));
-  }
-  const kernels::RifeGeometry g =
-      kernels::rife_window(static_cast<int>(src.width), static_cast<int>(src.height),
-                           static_cast<int>(padded.width), static_cast<int>(padded.height));
-  const kernels::FormatInfo info = kernels::info(src.format);
-  const auto bytes = static_cast<std::uint32_t>(info.bytes);
-  const std::uint32_t src_cw = chroma_width(src.format, src.width);
-  const std::uint32_t dst_cw = chroma_width(padded.format, padded.width);
-  const std::uint32_t src_ch = chroma_height(src.format, src.height);
-  const std::uint32_t dst_ch = chroma_height(padded.format, padded.height);
-  const auto constants = detail::yuv_constants(src.format, kernels::kRifeMatrix, kernels::Range::Limited);
-  const std::array buffers{padded.buffer};
-  // Luma from plane 0, then the two chroma samples per pixel from plane 1.
-  const std::array<detail::YuvWindowPush, 2> pushes{
-      detail::YuvWindowPush{0, 0, src.width, src.height, padded.layout.luma.offset, padded.layout.luma.pitch,
-                            padded.width, padded.height, g.left, g.top, kEdgeLuma},
-      detail::YuvWindowPush{0, 0, 2U * src_cw, src_ch, padded.layout.cb.offset, padded.layout.cb.pitch,
-                            2U * dst_cw, dst_ch, 2 * (g.left / 2), g.top / 2, kEdgeChroma}};
-  for (std::size_t i = 0; i < pushes.size(); ++i) {
-    const detail::YuvWindowPush& p = pushes[i];
-    const std::array plane{src.views[i]};
-    if (auto ok = detail::run_planes(
-            *pipelines_, recorder, "yuv_window_planes", Precision::F32, constants, buffers, plane,
-            bytes_of(p), {groups_for((p.dst_width * bytes + 3U) / 4U), groups_for(p.dst_height), 1});
-        !ok) {
-      return ok;
-    }
-  }
-  return {};
-}
-
-Done KernelRunner::scene_diff(Recorder& recorder, const YuvPlanes& a, const YuvPlanes& b,
-                              const BufferView& partials) {
-  if (auto ok = check_pair(a, b, "scene cut"); !ok) return ok;
-  const std::uint32_t count = scene_partial_count(a.width, a.height);
-  if (partials.size < VkDeviceSize{count} * sizeof(float)) {
-    return refuse(RefusalCode::InputMismatch,
-                  std::format("scene cut: {} B for {} partial sums", partials.size, count));
-  }
-  const auto constants = detail::yuv_constants(a.format, kernels::Matrix::Bt709, kernels::Range::Limited);
-  const detail::PairPush push{0, 0, 0, 0, a.width, a.height};
-  const std::array buffers{partials};
-  const std::array lumas{a.views[0], b.views[0]};
-  return detail::run_planes(*pipelines_, recorder, "scene_diff_planes", Precision::F32, constants, buffers,
-                            lumas, bytes_of(push), {groups_for(a.width), groups_for(a.height), 1});
-}
-
-Done KernelRunner::block_diff(Recorder& recorder, const YuvPlanes& a, const YuvPlanes& b,
-                              const BufferView& result) {
-  if (auto ok = check_pair(a, b, "held drawings"); !ok) return ok;
-  const std::uint32_t count = block_count(a.width, a.height);
-  if (result.size < (VkDeviceSize{count} + 1U) * sizeof(std::uint32_t)) {
-    return refuse(RefusalCode::InputMismatch,
-                  std::format("held drawings: {} B for {} blocks and the worst", result.size, count));
-  }
-  if (auto ok =
-          recorder.fill({.buffer = result.buffer, .offset = result.offset, .size = sizeof(std::uint32_t)}, 0);
-      !ok) {
-    return ok;
-  }
-  const auto constants = detail::yuv_constants(a.format, kernels::Matrix::Bt709, kernels::Range::Limited);
-  const detail::PairPush push{0, 0, 0, 0, a.width, a.height};
-  const std::array buffers{result};
-  const std::array lumas{a.views[0], b.views[0]};
-  return detail::run_planes(*pipelines_, recorder, "block_diff_planes", Precision::F32, constants, buffers,
-                            lumas, bytes_of(push),
-                            {groups_for(a.width, kHeldBlock), groups_for(a.height, kHeldBlock), 1});
 }
 
 }  // namespace kirari::gpu::vk

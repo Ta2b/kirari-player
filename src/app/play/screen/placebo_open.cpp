@@ -32,6 +32,7 @@
 
 #include "app/play/player/close_watch.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/screen/engine_queue.h"
 #include "app/play/screen/host_facts.h"
 #include "app/play/screen/placebo_impl.h"
 #include "app/play/screen/placebo_present.h"
@@ -131,17 +132,16 @@ void unlock_placebo_queue(void* context, std::uint32_t family, std::uint32_t ind
 // (preemption, time slices). Graphics first: on NVIDIA (RTX 4070 Ti, driver 620.85.02, [.queues_bench]), the
 // same network on the second queue of the compute family costs 29 % (DistilDRBA, 0.957 → 1.233 ms) to 49 %
 // (RIFE 4.25, 3.252 → 4.846 ms) more than on the first or on the second of the graphics family. Elsewhere
-// (RADV, ANV, AMD and Intel drivers) the graphics family has only one queue: nothing changes. Under MoltenVK,
-// one queue per family, each a Metal command queue, all general: libplacebo creates them all (extra_queues)
-// and the backend takes another family; a ring slot passes from one to the other without an ownership
-// transfer, without effect under MoltenVK. Elsewhere, another family would require this transfer at each
-// slot: the backend stays in libplacebo's, where its images are shared (VK_SHARING_MODE_CONCURRENT).
+// (RADV, ANV, AMD and Intel drivers) the graphics family has only one queue: the backend takes the compute
+// family, which libplacebo must then count among its pools to share its images with it (engine_queue.h,
+// create_device). Under MoltenVK, one queue per family, each a Metal command queue, all general: libplacebo
+// creates them all (extra_queues) and the backend takes another family; a ring slot passes from one to the
+// other without an ownership transfer, without effect under MoltenVK.
 #ifdef __APPLE__
 constexpr VkQueueFlags kBackendQueueFlags = VK_QUEUE_COMPUTE_BIT;
 #else
 constexpr VkQueueFlags kBackendQueueFlags = 0;
 #endif
-constexpr std::uint32_t kPlaceboQueues = 1;  // pl_vulkan_params.queue_count
 
 // The queues requested from libplacebo: one queue per family for it, the video families for FFmpeg, and all
 // the compute ones for the engines. Without async compute, its compute passes stay on its graphics queue. On
@@ -149,35 +149,12 @@ constexpr std::uint32_t kPlaceboQueues = 1;  // pl_vulkan_params.queue_count
 // networks themselves placed on that family (RTX 4070 Ti, driver 620.85.02, Vulkan playback of TemporalFix,
 // SPAN and RIFE 4.25: TemporalFix 12.2 → 8.5 ms per window, 35 → 104 fps in motion, and 116 → 117 fps without
 // a grade). The compute families stay created: the engines run there when the graphics family has only one
-// queue (AMD and Intel drivers).
+// queue (AMD and Intel drivers), and async compute is then turned on (create_device).
 void set_placebo_queues(pl_vulkan_params& params) {
   params.extra_queues = kVideoQueueFlags | kBackendQueueFlags | VK_QUEUE_COMPUTE_BIT;
   params.queue_count = static_cast<int>(kPlaceboQueues);  // the next queue stays with the engines
   params.async_compute = false;
 }
-
-// The most specialized compute family, the one libplacebo would take for its async compute (find_qf in
-// vulkan/context.c): on a tie, the one with the most queues.
-std::uint32_t compute_family(std::span<const VkQueueFamilyProperties> families, std::uint32_t graphics) {
-  constexpr VkQueueFlags kMask = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_TRANSFER_BIT | VK_QUEUE_COMPUTE_BIT;
-  if (graphics >= families.size()) return graphics;
-  std::uint32_t best = graphics;
-  for (std::uint32_t family = 0; family < families.size(); ++family) {
-    const VkQueueFamilyProperties& f = families[family];
-    if ((f.queueFlags & VK_QUEUE_COMPUTE_BIT) == 0) continue;
-    const VkQueueFamilyProperties& b = families[best];
-    if ((f.queueFlags & kMask) < (b.queueFlags & kMask) ||
-        (f.queueFlags == b.queueFlags && f.queueCount > b.queueCount))
-      best = family;
-  }
-  return best;
-}
-
-struct EngineQueue {
-  QueueRef queue;
-  bool shared = true;               // queue 0 of the compute family, under libplacebo's lock
-  std::uint32_t family_queues = 0;  // queues of its family, all created by libplacebo; 0: no lane
-};
 
 // The adapter's LUID (VkPhysicalDeviceIDProperties), which D3D11VA finds through DXGI to decode on the
 // rendering GPU; nothing outside Windows, or if the driver does not give it.
@@ -200,44 +177,53 @@ std::optional<DeviceLuid> device_luid(pl_vulkan vk) {
 #endif
 }
 
-EngineQueue engine_queue(pl_vulkan vk) {
-  const auto graphics = static_cast<std::uint32_t>(vk->queue_graphics.index);
+// The queue families of libplacebo's device.
+std::vector<VkQueueFamilyProperties> queue_families(pl_vulkan vk) {
   const auto get_families = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
       vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceQueueFamilyProperties"));
-  if (get_families == nullptr) return EngineQueue{.queue = {.family = graphics, .index = 0}};
+  if (get_families == nullptr) return {};
   std::uint32_t count = 0;
   get_families(vk->phys_device, &count, nullptr);
   std::vector<VkQueueFamilyProperties> families(count);
   get_families(vk->phys_device, &count, families.data());
-  const std::uint32_t compute = compute_family(families, graphics);
-  const EngineQueue shared{.queue = {.family = compute, .index = 0}};
-  const auto computes = [&](std::uint32_t family) {
-    return family < count && (families[family].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
-  };
-  for (const std::uint32_t family : {graphics, compute}) {
-    if (computes(family) && families[family].queueCount > kPlaceboQueues)
-      return EngineQueue{.queue = {.family = family, .index = kPlaceboQueues},
-                         .shared = false,
-                         .family_queues = families[family].queueCount};
-  }
-  if constexpr (kBackendQueueFlags != 0) {
-    const auto transfer = static_cast<std::uint32_t>(vk->queue_transfer.index);
-    for (std::uint32_t family = 0; family < count; ++family) {
-      const bool placebo = family == graphics || family == compute || family == transfer;
-      if (!placebo && families[family].queueCount > 0 &&
-          (families[family].queueFlags & kBackendQueueFlags) == kBackendQueueFlags) {
-        return EngineQueue{.queue = {.family = family, .index = 0}, .shared = false};
-      }
-    }
-  }
-  return shared;
+  return families;
+}
+
+EngineQueueChoice engine_queue(pl_vulkan vk) {
+  const auto graphics = static_cast<std::uint32_t>(vk->queue_graphics.index);
+  const std::vector<VkQueueFamilyProperties> families = queue_families(vk);
+  if (families.empty()) return EngineQueueChoice{.family = graphics, .index = 0};
+  return choose_engine_queue(families, graphics, static_cast<std::uint32_t>(vk->queue_transfer.index),
+                             kBackendQueueFlags);
+}
+
+// Engines on the compute family write images that libplacebo only shares with its pools (engine_queue.h):
+// the compute family must be one of them.
+bool engines_outside_pools(pl_vulkan vk) {
+  const auto graphics = static_cast<std::uint32_t>(vk->queue_graphics.index);
+  const std::vector<VkQueueFamilyProperties> families = queue_families(vk);
+  return !families.empty() && needs_compute_pool(engine_queue(vk), families, graphics);
+}
+
+// The device's UUID, to create the same device again.
+std::optional<std::array<std::uint8_t, VK_UUID_SIZE>> device_uuid(pl_vulkan vk) {
+  const auto get_properties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+      vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceProperties2"));
+  if (get_properties == nullptr) return std::nullopt;
+  VkPhysicalDeviceIDProperties ids{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+  VkPhysicalDeviceProperties2 properties{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+                                         .pNext = &ids};
+  get_properties(vk->phys_device, &properties);
+  std::array<std::uint8_t, VK_UUID_SIZE> uuid{};
+  std::copy_n(ids.deviceUUID, uuid.size(), uuid.begin());
+  return uuid;
 }
 
 // libplacebo's device as gpu/backend.h describes it: a Vulkan backend adopts it instead of creating another
 // one, and so reads the ring's images without exporting them. The lock only on a shared queue: on its own,
 // the backend submits alone (nobody else touches it, FFmpeg only receives libplacebo's queues).
 VulkanDevice vulkan_description(pl_vulkan vk) {
-  const EngineQueue engines = engine_queue(vk);
+  const EngineQueueChoice engines = engine_queue(vk);
   VulkanDevice d{.instance = vk->instance,
                  .physical_device = vk->phys_device,
                  .device = vk->device,
@@ -245,7 +231,7 @@ VulkanDevice vulkan_description(pl_vulkan vk) {
                  .api_version = vk->api_version,
                  .enabled_features = vk->features,
                  .graphics = {.family = static_cast<std::uint32_t>(vk->queue_graphics.index), .index = 0},
-                 .compute = engines.queue};
+                 .compute = {.family = engines.family, .index = engines.index}};
   // The queues following the backend's, created by libplacebo (the whole family) and that it does not use:
   // extra compute lanes (at most two), only outside a shared queue. Counted on the family, not on
   // pl_vulkan_queue::count, which only counts libplacebo's pool. FFmpeg only receives queue 0 of libplacebo's
@@ -363,6 +349,74 @@ const char* pick_device(const ScreenOptions& options, ScreenImpl& impl) {
   if (impl.device_choice.empty()) return nullptr;
   impl.channel->info("several cards: the NVIDIA RTX card \"{}\" is preferred", impl.device_choice);
   return impl.device_choice.c_str();
+}
+
+// The device chosen and created, before anything is made on it: when the engines go to the compute family
+// (a graphics family of one queue: AMD, Intel), the same device again with async compute, so that the
+// compute family is one of libplacebo's pools and its images are shared with it (engine_queue.h). Its own
+// compute passes then go to queue 0 of that family, the engines keep the next one. False: the device is
+// lost and could not be created again.
+template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
+bool share_with_engines(ScreenImpl& impl, pl_vulkan_params& params) {
+  if (params.async_compute || !engines_outside_pools(impl.vk)) return true;
+  const auto uuid = device_uuid(impl.vk);
+  if (!uuid) {
+    impl.channel->warn("engines on the compute family, device without a UUID: async compute stays off");
+    return true;
+  }
+  impl.channel->info("engines on the compute family: device created again with async compute");
+  pl_vulkan_destroy(&impl.vk);
+  params.async_compute = true;
+  params.device_name = nullptr;
+  std::copy(uuid->begin(), uuid->end(), std::begin(params.device_uuid));
+  impl.vk = pl_vulkan_create(impl.log, &params);
+  return impl.vk != nullptr;
+}
+
+// The device: the requested card, otherwise libplacebo's choice, then shared with the engines.
+template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
+std::expected<void, Refusal> create_device(ScreenImpl& impl, pl_vulkan_params& params) {
+  impl.vk = pl_vulkan_create(impl.log, &params);
+  if (impl.vk == nullptr && params.device_name != nullptr) {
+    // The chosen card is no longer there (eGPU unplugged, driver changed): libplacebo chooses.
+    impl.channel->warn("card \"{}\" not found: automatic choice", params.device_name);
+    params.device_name = nullptr;
+    impl.vk = pl_vulkan_create(impl.log, &params);
+  }
+  if (impl.vk == nullptr) return refuse(RefusalCode::DeviceMismatch, "pl_vulkan_create: no suitable device");
+  if (!share_with_engines(impl, params))
+    return refuse(RefusalCode::DeviceMismatch, "pl_vulkan_create with async compute failed");
+  return {};
+}
+
+// --- Matrix tiles ---
+
+// The 16 × 16 × 16 float16 tile with float sums, per subgroup, that VK_KHR_cooperative_matrix offers: the
+// test of the Vulkan backend (device/profile.cpp, offers_tile), read on the physical device.
+bool offers_matrix_tile16(pl_vulkan vk) {
+  const auto extensions = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(
+      vk->get_proc_addr(vk->instance, "vkEnumerateDeviceExtensionProperties"));
+  std::uint32_t count = 0;
+  if (extensions == nullptr || extensions(vk->phys_device, nullptr, &count, nullptr) != VK_SUCCESS)
+    return false;
+  std::vector<VkExtensionProperties> list(count);
+  if (extensions(vk->phys_device, nullptr, &count, list.data()) != VK_SUCCESS) return false;
+  if (std::ranges::none_of(list, [](const VkExtensionProperties& e) {
+        return std::string_view(e.extensionName) == VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME;
+      }))
+    return false;
+  const auto query = reinterpret_cast<PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR>(
+      vk->get_proc_addr(vk->instance, "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR"));
+  std::uint32_t tiles = 0;
+  if (query == nullptr || query(vk->phys_device, &tiles, nullptr) != VK_SUCCESS || tiles == 0) return false;
+  std::vector<VkCooperativeMatrixPropertiesKHR> properties(
+      tiles, VkCooperativeMatrixPropertiesKHR{.sType = VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR});
+  if (query(vk->phys_device, &tiles, properties.data()) != VK_SUCCESS) return false;
+  return std::ranges::any_of(properties, [](const VkCooperativeMatrixPropertiesKHR& p) {
+    return p.MSize == 16 && p.NSize == 16 && p.KSize == 16 && p.AType == VK_COMPONENT_TYPE_FLOAT16_KHR &&
+           p.BType == VK_COMPONENT_TYPE_FLOAT16_KHR && p.CType == VK_COMPONENT_TYPE_FLOAT32_KHR &&
+           p.ResultType == VK_COMPONENT_TYPE_FLOAT32_KHR && p.scope == VK_SCOPE_SUBGROUP_KHR;
+  });
 }
 
 // --- Presentation guard ---
@@ -633,13 +687,6 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
     return refuse(RefusalCode::LibraryUnavailable,
                   std::format("SDL_Vulkan_GetInstanceExtensions: {}", SDL_GetError()));
   }
-#if defined(__linux__)
-  // Mesa's Intel driver (ANV) only exposes one graphics queue, which the display and the engines would share:
-  // two, each its own context on the render engine, which the GPU alternates by time slices. A value already
-  // set by the user wins; other drivers ignore it. Read when the instance enumerates the devices, further
-  // down.
-  SDL_setenv_unsafe("ANV_QUEUE_OVERRIDE", "gc=2", 0);
-#endif
   // The Vulkan loader SDL opened for the window: libplacebo is not always linked to the loader (the Windows
   // vcpkg port builds it without, -Dvk-proc-addr=disabled), and the Mac loads its own by its path, above.
   const auto get_proc_addr =
@@ -678,14 +725,7 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
   vk_params.num_opt_extensions = static_cast<int>(extensions.size());
   set_placebo_queues(vk_params);
   vk_params.device_name = pick_device(options, *impl);
-  impl->vk = pl_vulkan_create(impl->log, &vk_params);
-  if (impl->vk == nullptr && vk_params.device_name != nullptr) {
-    // The chosen card is no longer there (eGPU unplugged, driver changed): libplacebo chooses.
-    impl->channel->warn("card \"{}\" not found: automatic choice", vk_params.device_name);
-    vk_params.device_name = nullptr;
-    impl->vk = pl_vulkan_create(impl->log, &vk_params);
-  }
-  if (impl->vk == nullptr) return refuse(RefusalCode::DeviceMismatch, "pl_vulkan_create: no suitable device");
+  if (auto created = create_device(*impl, vk_params); !created) return std::unexpected(created.error());
   const pl_gpu gpu = impl->vk->gpu;
   if (auto share = VulkanShare::create(impl->inst, impl->vk)) {
     impl->share = std::move(*share);
@@ -834,18 +874,7 @@ PlaceboScreen::DeviceFacts PlaceboScreen::device_facts() const {
                                                                 properties.memoryHeaps[type.heapIndex].size);
     }
   }
-  const auto extensions = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(
-      vk->get_proc_addr(vk->instance, "vkEnumerateDeviceExtensionProperties"));
-  std::uint32_t count = 0;
-  if (extensions != nullptr && extensions(vk->phys_device, nullptr, &count, nullptr) == VK_SUCCESS) {
-    std::vector<VkExtensionProperties> list(count);
-    if (extensions(vk->phys_device, nullptr, &count, list.data()) == VK_SUCCESS) {
-      for (const VkExtensionProperties& extension : list) {
-        const std::string_view name(extension.extensionName);
-        facts.cooperative_matrix |= name == "VK_KHR_cooperative_matrix" || name == "VK_NV_cooperative_matrix";
-      }
-    }
-  }
+  facts.matrix_tile16 = offers_matrix_tile16(vk);
   return facts;
 }
 

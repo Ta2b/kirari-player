@@ -10,7 +10,8 @@
 //   macOS:    nothing to write, Kirari.app's Info.plist declares the videos it opens
 //             (tools/release/package-macos.sh); the Finder does the rest.
 //
-// Nothing is read from the environment: the user's folders come from SDL, as elsewhere.
+// Nothing is read from the environment here: the user's folders come from SDL and config_home (main.cpp), the
+// AppImage's launcher from APPIMAGE (relaunch_args.h).
 #pragma once
 
 #include <expected>
@@ -31,6 +32,9 @@ struct PlayerPlace {
   // User data, SDL_GetPrefPath's (user_data): under Linux $XDG_DATA_HOME, ~/.local/share without the
   // variable. Empty: <home>/.local/share. Only used for registration.
   std::filesystem::path data;
+  // The user's configuration folder (config_home: $XDG_CONFIG_HOME first), where xdg-mime writes
+  // mimeapps.list. Empty: <home>/.config.
+  std::filesystem::path config;
   // The player's own folder (SDL_GetPrefPath): update.toml and updates/ live there.
   std::filesystem::path app_data;
   // The user's player, holder of the single instance: only it downloads and installs updates.
@@ -75,6 +79,9 @@ std::filesystem::path window_desktop_file(const PlayerPlace& place);
 bool make_window_known(const PlayerPlace& place);
 // The text of mimeapps.list without the entry id in the type lists; an emptied list removes its line, the
 // rest is returned as it is.
+// The mimeapps.list xdg-mime writes to: <config>/mimeapps.list, otherwise <home>/.config/mimeapps.list;
+// empty without either folder.
+std::filesystem::path mimeapps_file(const PlayerPlace& place);
 std::string without_desktop_id(std::string_view mimeapps, std::string_view id);
 
 // The user's data according to SDL's preferences folder (<data>/kirari/, SDL_GetPrefPath("", "kirari"));

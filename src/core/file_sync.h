@@ -39,12 +39,13 @@ std::error_code sync_file_retrying(const std::filesystem::path& file,
                                    std::chrono::milliseconds patience = kRenamePatience);
 
 // The project's only atomic write: a uniquely named temporary file in the same directory
-// (".<name>.<instant>-<thread>.tmp"), written to disk, then renamed over path, and the directory written in
-// turn. A reader sees the whole old file or the whole new one; a power cut does not leave an empty file. The
-// directory is created if needed; the temporary file is removed on failure. On Windows, a rename refused
-// because another process holds the file open is retried for about 1.5 s. A symbolic link stays a link: the
-// file it names is replaced. After the write, temporary files of the same name left for more than an hour by
-// a hard stop are removed.
+// (".<name>.<instant>-<thread>.tmp", or ".<xxh64 of the name>.<instant>-<thread>.tmp" for a name longer than
+// 160 bytes, which would otherwise pass NAME_MAX), written to disk, then renamed over path, and the directory
+// written in turn. A reader sees the whole old file or the whole new one; a power cut does not leave an empty
+// file. The directory is created if needed; the temporary file is removed on failure. On Windows, a rename
+// refused because another process holds the file open is retried for about 1.5 s. A symbolic link stays a
+// link: the file it names is replaced (real_destination). After the first write of a file in the process,
+// temporary files of the same name left for more than an hour by a hard stop are removed.
 std::expected<void, Refusal> write_atomic(const std::filesystem::path& path,
                                           std::span<const std::byte> bytes);
 // Fewer than needed free bytes under dir (or its first existing parent): the InsufficientSpace refusal that
@@ -53,5 +54,10 @@ std::expected<void, Refusal> write_atomic(const std::filesystem::path& path,
 std::optional<Refusal> lacking_space(const std::filesystem::path& dir, std::uintmax_t needed);
 
 std::expected<void, Refusal> write_text_atomically(const std::filesystem::path& path, std::string_view text);
+
+// The file a write to path replaces: a symbolic link (play.toml kept in a dotfiles repository, for example)
+// stays a link, and the file it names is replaced. Chained links are followed; a broken link designates the
+// file it would name.
+std::filesystem::path real_destination(const std::filesystem::path& path);
 
 }  // namespace kirari::core

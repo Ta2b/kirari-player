@@ -10,7 +10,7 @@ The visible cadence comes from the Wayland compositor's timestamped feedback. Th
 diagnostics. START and END bound the PTS in seconds, END excluded.
 
 A difference is established if |mean(B) - mean(A)| exceeds twice the largest range (max - min) of the two
-variants, with at least MIN_TOURS passes on each side. Its sign and the direction of the measurement tell a gain
+variants, with at least MIN_ROUNDS passes on each side. Its sign and the direction of the measurement tell a gain
 from a regression. With fewer passes, the difference stays "to be confirmed".
 """
 import csv

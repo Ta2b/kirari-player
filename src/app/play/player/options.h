@@ -1,13 +1,7 @@
 // Options of "kirari play <file>": what the player reads on the command line, and nothing else (no
 // environment variable).
 //
-//   kirari play <file> [--model=FILE.onnx] [--no-upscale] [--window=WxH] [--fullscreen]
-//                      [--start=S] [--seconds=S] [--fullscreen-after=S] [--stats=FILE]
-//                      [--snapshot=FILE.ppm] [--snapshot-at=S] [--keys=S:key,…]
-//                      [--work-height=N] [--rife=N] [--rife-model=FILE.onnx]
-//                      [--truehdr-peak=NITS]
-//                      [--first-run] [--mute] [--data-dir=FOLDER] [--bench-level=auto|0..4]
-//                      [--bench-out=FILE]
+//   kirari play <file> [options]: the full list is play_usage() (options_usage.cpp), kirari --help
 //   kirari bench <file> [--seconds=S] [--report=FILE] [--windowed]
 //   kirari --register | --unregister
 //
@@ -58,7 +52,7 @@ inline constexpr double kDefaultKdeSdrNits = 200.0;  // KDE's default SDR bright
 // --motion: RIFE, DistilDRBA or GMFSS union alone (settings.h: MotionEngine, which this file does not see).
 enum class MotionChoice : std::uint8_t { Rife, DistilDrba, Gmfss };
 
-enum class RelaunchedFor : std::uint8_t { None, GpuLost, EngineUpdated, Settings };
+enum class RelaunchedFor : std::uint8_t { None, GpuLost, EngineUpdated, Settings, CudaCrash };
 // The text of --relaunched=; empty for None.
 std::string_view relaunched_name(RelaunchedFor reason);
 
@@ -97,8 +91,8 @@ struct PlayOptions {
   std::optional<std::filesystem::path> rife_model;  // --rife-model: absent, the default one
   // --gmfss-dir: the folder of GMFSS union's two graphs, looked up before RIFE's (gmfss_model.h).
   std::optional<std::filesystem::path> gmfss_dir;
-  // --motion=rife|drba: the interpolation engine for this playback, like the menu; absent, that of play.toml
-  // or of the preset.
+  // --motion=rife|drba|gmfss: the interpolation engine for this playback, like the menu; absent, that of
+  // play.toml or of the preset.
   std::optional<MotionChoice> motion;
   int true_hdr_peak = 0;  // --truehdr-peak=350..4000 nits (limits::kTrueHdrPeak); 0: the peak the
                           // content reaches on the screen
@@ -108,6 +102,10 @@ struct PlayOptions {
   std::vector<std::string> retired_flags;  // removed options read without effect, reported to the log
   // --rife-image: RIFE outputs the image at each instant (without the motion variant), to compare.
   bool rife_image = false;
+  // --exact-pose-time: under CUDA, the instant of kept poses computed at each output pixel, as Vulkan and the
+  // CPU reference do, instead of the default field at the flow's resolution (gpu::kTrialPoseField), to
+  // measure what the field changes.
+  bool exact_pose_time = false;
   // --software-gpu: accepts a software Vulkan device (lavapipe), for runs without a GPU.
   bool software_gpu = false;
   // --sdr: SDR output even on an HDR screen (the swapchain does not request HDR10), for trials.

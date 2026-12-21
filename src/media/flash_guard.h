@@ -50,6 +50,18 @@ inline constexpr std::int64_t kFlashHoldUs = 1'000'000;
 inline constexpr double kFlashArea = 0.25;      // of the screen that changes, for a difference to count
 inline constexpr std::size_t kFlashZones = 16;  // the analysis at ingestion: 4 × 4 zones
 
+// A timestamp equal to the last one or behind it by at most kFlashJumpUs (a badly stamped TS or MKV, two
+// frames with the same best-effort timestamp) is not a jump: the image is skipped. Beyond it, backward or
+// forward, the history no longer follows the video and starts over: a gap would otherwise compare two
+// unrelated images and count its whole length as flashing.
+inline constexpr std::int64_t kFlashJumpUs = 500'000;
+enum class PtsStep : std::uint8_t { Next, Stale, Jump };
+constexpr PtsStep pts_step(std::int64_t last_us, std::int64_t pts_us) {
+  if (last_us == INT64_MIN) return PtsStep::Next;
+  if (pts_us <= last_us) return last_us - pts_us <= kFlashJumpUs ? PtsStep::Stale : PtsStep::Jump;
+  return pts_us - last_us > kFlashJumpUs ? PtsStep::Jump : PtsStep::Next;
+}
+
 class FlashGuard {
  public:
   // The source image at pts_us. True as long as the dangerous sequence holds.
@@ -64,6 +76,8 @@ class FlashGuard {
   // once per series of lost images. Outside that, nothing: a single transition followed by lost images (the
   // start of a video, a loaded GPU) would mark a still image.
   bool missed(std::int64_t pts_us);
+  // The sequence holds at the last image seen.
+  bool limited() const { return last_pts_ < limited_until_; }
 
   // The start of the current dangerous sequence: the first transition of the second (or of the five seconds,
   // for a long sequence) that triggered it. Nothing outside a sequence.
@@ -79,9 +93,16 @@ class FlashGuard {
   struct Kind {
     std::vector<float> last;  // the previous image, cell by cell
     double last_mean = 0.0;
-    // The differences of the current variation, in one direction, over a second at most, and their sum.
-    std::deque<std::pair<std::int64_t, double>> run;
+    // The differences of the current variation, in one direction, over a second at most, and their sum. Each
+    // keeps the mean it started from: the darker image of a transition is the lowest of its variation.
+    struct Step {
+      std::int64_t pts_us = 0;
+      double diff = 0.0;
+      double from = 0.0;
+    };
+    std::deque<Step> run;
     double run_sum = 0.0;
+    bool counted = false;            // the variation has made its transition
     std::deque<std::int64_t> turns;  // transitions of the last second
     // The last five seconds, image by image: at least kFlashLongTransitions in the second, and the first
     // transition of that second (the start of the long sequence).

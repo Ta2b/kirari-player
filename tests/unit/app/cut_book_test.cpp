@@ -32,6 +32,15 @@ TEST_CASE("cuts: same shot, next shot, outside the timeline", "[app][shots]") {
   CHECK_FALSE(known_cut(shots, 2020'000, 2020'000));  // not a pair
 }
 
+TEST_CASE("cuts: a shot that swallowed a short shot's cuts says nothing inside", "[app][shots]") {
+  // A montage of two-image shots merged into one: the measurement decides there, not "same shot".
+  std::vector<Shot> shots{shot(0, 2000), shot(2000, 4000)};
+  shots.at(0).cut_inside = true;
+  CHECK_FALSE(known_cut(shots, 1000'000, 1041'000));
+  CHECK(known_cut(shots, 2083'000, 2125'000) == false);
+  CHECK(known_cut(shots, 1980'000, 2020'000) == true);
+}
+
 TEST_CASE("cuts: an analysis start is not a known cut", "[app][shots]") {
   const std::vector<Shot> shots{shot(0, 1000), shot(1000, 2000, false)};
   CHECK_FALSE(known_cut(shots, 980'000, 1020'000));

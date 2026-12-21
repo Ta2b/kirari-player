@@ -6,10 +6,13 @@
 // path_from_utf8. tools/ci/check-path-string.sh keeps path::string() calls from multiplying.
 #pragma once
 
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <string>
 #include <string_view>
+
+#include "core/utf8.h"
 
 namespace kirari::core {
 
@@ -60,7 +63,27 @@ inline std::string to_utf8(const std::filesystem::path& path) {
 #endif
 }
 
+// Never throws either: an invalid byte (a damaged resume.tsv) becomes U+FFFD, where MSVC's conversion would
+// throw std::system_error. Under Linux the bytes stay as they are, since a file name may hold any.
 inline std::filesystem::path path_from_utf8(std::string_view text) {
+#ifdef _WIN32
+  if (!is_utf8(text)) {
+    std::u8string valid;
+    valid.reserve(text.size());
+    for (std::size_t i = 0; i < text.size();) {
+      const std::size_t length = utf8_sequence_length(text, i);
+      if (length == 0) {
+        valid += u8"\uFFFD";
+        ++i;
+      } else {
+        valid.append(text.begin() + static_cast<std::ptrdiff_t>(i),
+                     text.begin() + static_cast<std::ptrdiff_t>(i + length));
+        i += length;
+      }
+    }
+    return {valid};
+  }
+#endif
   return {std::u8string(text.begin(), text.end())};
 }
 

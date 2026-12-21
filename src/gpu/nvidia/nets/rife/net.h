@@ -30,10 +30,11 @@ class RifeNativeNet {
 
   virtual ~RifeNativeNet() = default;
   // pieces: the encoder then the blocks; reduce: d_k of each block; height × width: the padded size. Each
-  // layer takes the shape (slice, tile, rows per warp, parts of K, weights ahead or streaming) that is
-  // fastest on this card, timed here on the stream lane, or the one tuned already keeps; tuned receives the
-  // new ones. Nothing, and error filled, if a layer goes beyond what the kernels do, if the weights do not
-  // upload, or on a CUDA error during tuning.
+  // layer takes the shape tuned already keeps (the compiled presets of the reference card, taken without the
+  // bench); otherwise, with autotune, the fastest on the bench among the shapes that return the reference
+  // shape's bits (slice of 16, K not split: tile and rows per warp vary), timed here on the stream lane, and
+  // tuned receives it; without autotune, the reference shape. Nothing, and error filled, if a layer goes
+  // beyond what the kernels do, if the weights do not upload, or on a CUDA error during tuning.
   static std::unique_ptr<RifeNativeNet> create(const std::vector<RifeNativePiece>& pieces,
                                                const std::vector<int>& reduce, int height, int width,
                                                RifeNativePrecision precision, cudaStream_t stream,

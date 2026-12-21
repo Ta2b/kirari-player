@@ -58,7 +58,10 @@ struct PeakFacts {
   // The system says HDR is active, which SDL does not always see: "Use HDR" under Windows, the output's
   // "highDynamicRange" in KWin's file under Linux.
   bool system_hdr_active = false;
-  std::optional<double> edid_peak;          // the peak the EDID announces
+  std::optional<double> edid_peak;  // the peak the EDID announces
+  // Linux: the compositor's reference white (KWin's "SDR brightness"). KWin shows content × reference / 203,
+  // so a peak in displayed nits (the EDID's) is brought back to content units with it.
+  std::optional<double> reference_nits;
   std::optional<double> system_peak;        // the system's calibrated peak (system_peak_nits)
   std::optional<double> system_full_frame;  // Windows: its full field (DXGI)
 };

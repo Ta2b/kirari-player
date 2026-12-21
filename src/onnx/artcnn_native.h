@@ -1,5 +1,5 @@
 // ArtCNN wrapped in RGB by tools/upscale/wrap_luma_rgb.py, read for the native kernels of the CUDA backend
-// (nets/artcnn): the input's luma Y' (1 × 1 Conv of R'G'B'), Artoriuz's network (a 3 × 3 Conv to C channels,
+// (nets/artcnn): the input's luma Y' (1 × 1 Conv of R'G'B'), the ArtCNN network (a 3 × 3 Conv to C channels,
 // four 3 × 3 Convs each followed by a Relu, a Conv whose output receives the first one's, a Conv to 4
 // channels, ×2 DCR DepthToSpace, Clip), the color R'G'B' − Y' upscaled by half-pixel bilinear then added to
 // the upscaled luma, clamped to [0, 1]. Any other graph is refused.

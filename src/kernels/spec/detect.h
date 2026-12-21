@@ -36,8 +36,7 @@ constexpr bool is_scene_cut(double score) {
 //   worst = max of the deviations; held if worst × 100 ≤ threshold × 256, threshold in hundredths of a level.
 // 16 and not 32: at 32 × 32, a distant blink or a changing digit was diluted under the threshold.
 inline constexpr int kHeldBlock = 16;
-inline constexpr std::uint32_t kHeldThreshold = 70;   // 0.70 of an 8-bit level
-inline constexpr std::uint32_t kHeldNoiseFloor = 40;  // 0.40: within the noise, never by default
+inline constexpr std::uint32_t kHeldThreshold = 70;  // 0.70 of an 8-bit level
 
 constexpr std::uint32_t held_scale(Format f) {
   return 256U / level_unit(f);
@@ -49,11 +48,10 @@ constexpr bool is_held(std::uint32_t worst_block, std::uint32_t threshold = kHel
 
 // The measurement the player actually makes. It does not compare the YUV codes above but the RGB it ingested
 // (rgb_pair_diff.comp on the Vulkan side, pair_diff on the CUDA side):
-//   Y  = kr R + (1 − kr − kb) G + kb B in float, with the source's coefficients (BT.709 as Vulkan fallback);
-//   s  = Σ |Ya − Yb| over a 16 × 16 block truncated at the edges, reduced in float;
-//   total = Σ of the blocks' s, in double on the host;
-//   cut score = total × (levels / 255) / (w × h);
-//   worst block = max of trunc(s / n × levels × 256), n = pixels of the block;
+//   Y  = kr R + (1 − kr − kb) G + kb B in float, with the source's coefficients (those of the ingestion), on
+//   both backends; s  = Σ |Ya − Yb| over a 16 × 16 block truncated at the edges, reduced in float; total = Σ
+//   of the blocks' s, in double on the host; cut score = total × (levels / 255) / (w × h); worst block = max
+//   of trunc(s / n × levels × 256), n = pixels of the block;
 // levels = pair_levels(source range): the ingested RGB keeps the scale of the source's range, which a step of
 // 219 (limited) or 255 (full) brings back to 8-bit levels. Taking 219 in full range gave a score 14.1 % too
 // low (0.168 instead of 0.196) and a worst block likewise. The thresholds above apply to these values.

@@ -582,3 +582,43 @@ TEST_CASE("passes: the graph folded by fold_float_casts is not runnable, the one
   CHECK(run(graph, inputs));
   CHECK_FALSE(run(folded, inputs));
 }
+
+// SPAN's gate, Mul(Add(x, r), act(Conv(x))): enters the Conv's epilogue, outputs unchanged.
+TEST_CASE("passes: SPAN's gate fuses into the Conv", "[lower][passes]") {
+  ModelBuilder m(17);
+  m.input("x", {1, 4, 6, 6})
+      .weight("w", {4, 4, 3, 3}, sequence(144, -0.3F, 0.3F, 3))
+      .weight("b", {4}, {0.1F, -0.2F, 0.05F, 0.0F})
+      .node("Conv", {"x", "w", "b"}, {"c"}, {attr_ints("pads", {1, 1, 1, 1})})
+      .node("Sigmoid", {"c"}, {"s"})
+      .node("Tanh", {"x"}, {"r"})
+      .node("Add", {"x", "r"}, {"xr"})
+      .node("Mul", {"xr", "s"}, {"y"})
+      .output("y");
+  const Graph before = build(m);
+  Graph after;
+  const PassStats stats =
+      check_preserved(before, after, {{.name = "x", .value = random_floats({1, 4, 6, 6}, 4)}});
+  CHECK(stats.gates == 1);
+  CHECK(count_ops(after, OpKind::Mul) == 0);
+}
+
+// TemporalFix's window: a rank-5 tensor with a leading 1, read by a Gather and a ReduceMean, brought down to
+// rank 4 without changing the outputs.
+TEST_CASE("passes: a rank-5 window with a leading 1 is brought down to rank 4", "[lower][passes]") {
+  ModelBuilder m(17);
+  m.input("x", {1, 14, 4, 4})
+      .ints("shape5", {1, 7, 2, 4, 4})
+      .initializer(scalar_i64("three", 3))
+      .node("Reshape", {"x", "shape5"}, {"window"})
+      .node("Gather", {"window", "three"}, {"centre"}, {attr_int("axis", 1)})
+      .node("ReduceMean", {"window"}, {"mean"}, {attr_ints("axes", {1}), attr_int("keepdims", 0)})
+      .node("Sub", {"centre", "mean"}, {"y"})
+      .output("y");
+  const Graph before = build(m);
+  Graph after;
+  const PassStats stats =
+      check_preserved(before, after, {{.name = "x", .value = random_floats({1, 14, 4, 4}, 5)}});
+  CHECK(stats.ranks > 0);
+  for (const Tensor& t : after.tensors) CHECK(t.dims.size() <= 4);
+}

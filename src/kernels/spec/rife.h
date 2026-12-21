@@ -7,11 +7,6 @@
 // gpu/vulkan/backend/io/slice.cpp), whatever the source's range. The output is not converted back to YUV:
 // rife_crop on the RGB. The grid constants (planes 7 to 10) and the instant (plane 6) are below.
 //
-// WHAT IS NOW ONLY A REFERENCE. RIFE's own YUV conversion (rife_pad_luma, rife_pad_chroma, kRifeMatrix,
-// kRifeChromaFilter, kRifeSiting: studio-black YUV edges, forced BT.709, bilinear chroma) describes the
-// original port. The player no longer follows it; it only serves the tests of ref/rife.h, hence goldens that
-// can stay green without saying anything about the player: do not use them to judge the actual behavior.
-//
 // Tests: tests/unit/kernels/rife_test.cpp.
 #pragma once
 
@@ -59,23 +54,6 @@ constexpr bool rife_fits(int width, int height, int padded_width, int padded_hei
   return width > 0 && height > 0 && padded_width >= width && padded_height >= height &&
          padded_width % kRifeAlign == 0 && padded_height % kRifeAlign == 0;
 }
-
-// Original port, tests only: the edges are studio black in YUV, whatever the range: Y = 16 and Cb = Cr = 128
-// 8-bit levels (std.AddBorders). In full range, this black is therefore 16/255 after the matrix. The player
-// pads the ingested RGB with 0.
-constexpr std::uint16_t rife_pad_luma(Format f) {
-  return static_cast<std::uint16_t>(16U * level_unit(f));
-}
-
-constexpr std::uint16_t rife_pad_chroma(Format f) {
-  return static_cast<std::uint16_t>(128U * level_unit(f));
-}
-
-// Original port, tests only: RIFE's own conversion, that of rife_cuda.py: BT.709 matrix whatever the source,
-// bilinear 4:2:0 chroma with left siting, at the input as at the output.
-inline constexpr Matrix kRifeMatrix = Matrix::Bt709;
-inline constexpr Filter kRifeChromaFilter = Filter::Bilinear;
-inline constexpr Siting kRifeSiting = Siting::Left;
 
 // RIFE's v1 input (vsmlrt get_rife_input): 11 pw × ph planes, in fp16.
 //   0-2: image a in RGB, 3-5: image b, 6: instant t,

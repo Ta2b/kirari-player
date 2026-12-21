@@ -151,6 +151,7 @@ constexpr Flag kFlags[]{
     {"--hidden", &PlayOptions::hidden, true},
     {"--first-run", &PlayOptions::first_run, true},
     {"--rife-image", &PlayOptions::rife_image, true},
+    {"--exact-pose-time", &PlayOptions::exact_pose_time, true},
     {"--software-gpu", &PlayOptions::software_gpu, true},
     {"--sdr", &PlayOptions::sdr, true},
     {"--ring-rgb10a2", &PlayOptions::ring_rgb10a2, true},
@@ -178,13 +179,14 @@ constexpr Flag kFlags[]{
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
 };
 
-// --relaunched=gpu-lost|engine-updated|settings: set by main.cpp on the relaunched process.
+// --relaunched=gpu-lost|engine-updated|settings|cuda-crash: set by main.cpp on the relaunched process.
 std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
   const std::string_view reason = arg.substr(std::string_view("--relaunched=").size());
-  for (const RelaunchedFor known :
-       {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated, RelaunchedFor::Settings})
+  for (const RelaunchedFor known : {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated,
+                                    RelaunchedFor::Settings, RelaunchedFor::CudaCrash})
     if (reason == relaunched_name(known)) return known;
-  return refuse(RefusalCode::FieldOutOfRange, std::format("{}: gpu-lost, engine-updated or settings", arg));
+  return refuse(RefusalCode::FieldOutOfRange,
+                std::format("{}: gpu-lost, engine-updated, settings or cuda-crash", arg));
 }
 
 // The fine settings: the grade's punch (--anime-*, in %) and the high frame rate (cadence_watch.h).
@@ -282,6 +284,30 @@ std::expected<PlayOptions, Refusal> validate_play_options(PlayOptions options) {
   return options;  // without a file: the home screen (home_screen.h)
 }
 
+// An argument without "--": the video, one at a time, or a short form a user types by habit (-h, -?, -v). Any
+// other "-x" is an option, not a file: a file named so is given after "--" (only_files).
+std::expected<void, Refusal> file_or_short(std::string_view arg, bool only_files, PlayOptions& options) {
+  if (!only_files && (arg == "-h" || arg == "-?" || arg == "-v")) {
+    (arg == "-v" ? options.version : options.help) = true;
+    return {};
+  }
+  if (!only_files && arg.size() == 2 && arg.front() == '-')
+    return refuse(RefusalCode::OptionUnknown, std::format("unknown option: {}", arg));
+  if (!options.file.empty())
+    return refuse(RefusalCode::OptionUnknown, std::format("one file at a time: \"{}\" is one too many", arg));
+  options.file = std::filesystem::path(arg);
+  return {};
+}
+
+// A path option's value; an empty one (--data-dir=$UNSET in a script) would mean the current folder, or the
+// user's.
+std::expected<void, Refusal> path_value(std::string_view name, std::string_view text,
+                                        std::optional<std::filesystem::path>& path) {
+  if (text.empty()) return refuse(RefusalCode::FieldMissing, std::format("{}: empty path", name));
+  path = std::filesystem::path(text);
+  return {};
+}
+
 }  // namespace
 
 // --- Reading "play" ---
@@ -296,11 +322,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
     if (!only_files && !options.debug && is_trial(arg))
       return refuse(RefusalCode::OptionUnknown, std::format("{}: trial option, give --debug too", arg));
     if (only_files || !arg.starts_with("--")) {
-      if (!options.file.empty()) {
-        return refuse(RefusalCode::OptionUnknown,
-                      std::format("one file at a time: \"{}\" is one too many", arg));
-      }
-      options.file = std::filesystem::path(arg);
+      if (auto taken = file_or_short(arg, only_files, options); !taken) return std::unexpected(taken.error());
       continue;
     }
     if (arg == "--") {
@@ -363,7 +385,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
         options.given.emplace_back(name);
         const std::string_view text = **value;
         if (const auto member = path_option(name)) {
-          options.*(*member) = std::filesystem::path(text);
+          applied = path_value(name, text, options.*(*member));
         } else if (name == "--motion") {
           applied = motion(text, options);
         } else if (name == "--window") {
@@ -436,6 +458,8 @@ std::string_view relaunched_name(RelaunchedFor reason) {
       return "engine-updated";
     case RelaunchedFor::Settings:
       return "settings";
+    case RelaunchedFor::CudaCrash:
+      return "cuda-crash";
     case RelaunchedFor::None:
       break;
   }

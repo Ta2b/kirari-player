@@ -32,7 +32,7 @@ layout(push_constant) uniform Push {
   uint width;
   uint height;
   float hlg_peak;  // Lw, cd/m²
-  float hlg_gamma;  // 1,2 + 0,42 log10(Lw / 1000)
+  float hlg_gamma;  // 1.2 + 0.42 log10(Lw / 1000)
   float bt1886_a;
   float bt1886_b;
   float bt1886_black;  // Lb

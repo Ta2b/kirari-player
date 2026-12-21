@@ -1,22 +1,31 @@
-// The verdict of the native CUDA kernels in the chain: the Vulkan reference, the comparison, the switch
-// (chain_verdict.h).
+// The verdict of the native CUDA kernels in the chain: the networks to judge, their Vulkan references, the
+// CUDA passes, the switch (chain_verdict.h).
 #include "app/play/live/chain_verdict.h"
 
-#include <algorithm>
 #include <cmath>
 #include <format>
+#include <memory>
+#include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "app/play/engines/engine_switch.h"
-#include "app/play/engines/kernel_verdict.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
+#include "app/play/settings/paths.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
+#include "kernels/spec/distil_drba.h"
+#include "kernels/spec/gmfss.h"
+#include "kernels/spec/tfix_fused.h"
+#include "onnx/drba_split.h"
+#include "onnx/rife_split.h"
 #include "onnx/sha256.h"
+#include "onnx/tfix_split.h"
 
 namespace kirari::app::play {
 
@@ -31,115 +40,439 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> vulkan_library(const Pla
   return BackendLibrary::open(vulkan);
 }
 
-// The output of the same model under Vulkan in reference mode: an instance of its own, on the work thread,
-// its artifacts apart (gpu::kReferenceKernels), the network in F32 end to end.
-std::expected<kernels::RgbImage, Refusal> reference_output(std::shared_ptr<BackendLibrary> library,
-                                                           gpu::BackendInit init, const ChainEngines& c,
-                                                           const std::filesystem::path& onnx,
-                                                           const kernels::RgbImage& input) {
-  init.trials |= gpu::kReferenceKernels;
-  const gpu::Shape shape{.dims = {1, 3, c.work.height, c.work.width}};
-  const int out_width = c.work.width * c.factor;
-  const int out_height = c.work.height * c.factor;
-  return run_pumped<kernels::RgbImage>(
-      "verdict",
-      [library = std::move(library), init, onnx, shape, input, out_width,
-       out_height]() -> std::expected<kernels::RgbImage, Refusal> {
-        auto sha = onnx::sha256_file_known(onnx);
-        if (!sha) return std::unexpected(std::move(sha.error()));
-        auto backend = BackendLibrary::create(library, init);
-        if (!backend) return std::unexpected(std::move(backend.error()));
-        gpu::Progress progress;
-        auto artifact = (*backend)->build({.id = core::to_utf8(onnx.stem()),
-                                           .onnx_path = onnx,
-                                           .sha256 = *sha,
-                                           .precision = gpu::TensorType::F32},
-                                          {.min = shape, .opt = shape, .max = shape}, progress);
-        if (!artifact) return std::unexpected(std::move(artifact.error()));
-        auto engine = (*backend)->load(*artifact);
-        if (!engine) return std::unexpected(std::move(engine.error()));
-        return run_for_verdict(**backend, **engine, input, out_width, out_height, gpu::TensorType::F32);
-      });
+// --- The networks to judge ---
+
+// What the verdict judges: SPAN (role empty), or a native network.
+struct Judged {
+  VerdictNetwork network;
+  std::optional<NativeNetwork> native;  // nothing: SPAN
+};
+
+std::string_view network_name(const NativeNetwork& n) {
+  switch (n.role) {
+    case NativeRole::TemporalFix:
+      return n.half ? "temporalfix-half" : "temporalfix-full";
+    case NativeRole::RifeImage:
+      return "rife-image";
+    case NativeRole::RifeMotion:
+      return "rife-motion";
+    case NativeRole::RifeHalf:
+      return "rife-half";
+    case NativeRole::Drba:
+      return n.motion ? "drba-motion" : "drba-image";
+    case NativeRole::Gmfss:
+      return "gmfss";
+  }
+  return "native";
+}
+
+std::string_view network_label(NativeRole role) {
+  switch (role) {
+    case NativeRole::TemporalFix:
+      return "TemporalFix";
+    case NativeRole::RifeImage:
+      return "RIFE";
+    case NativeRole::RifeMotion:
+      return "RIFE motion";
+    case NativeRole::RifeHalf:
+      return "RIFE half-size motion";
+    case NativeRole::Drba:
+      return "DistilDRBA";
+    case NativeRole::Gmfss:
+      return "GMFSS";
+  }
+  return "network";
+}
+
+// The key shared by every network of the chain: card, driver, module as loaded, trial bits.
+KernelVerdictKey chain_key(const Player& p, std::uint32_t trials, const ChainEngines& c) {
+  const gpu::BackendCaps caps = c.backend->capabilities();
+  // CUDA only gives its API version ("CUDA 13.0"), the same from a 580 driver to a 590: the full driver
+  // version, read by Vulkan, replays the verdict after an update.
+  return KernelVerdictKey{
+      .card = caps.device_name,
+      .driver = std::format("{} · {}", caps.driver_version, p.screen.device().driver_version),
+      .module = p.library
+                    ? module_stamp(p.library->path(), p.library->opened_size(), p.library->opened_time())
+                    : std::string(),
+      .trials = trials};
+}
+
+// A crash of our kernels kept for this chain: the card, driver and module, SPAN's model and the work size;
+// the trial bits are not known at the crash and do not enter it.
+KernelVerdictKey crash_key(const Player& p, const ChainEngines& c) {
+  KernelVerdictKey key = chain_key(p, 0, c);
+  key.network = "crash";
+  if (c.model) key.model = c.model->path;
+  key.width = c.work.width;
+  key.height = c.work.height;
+  return key;
+}
+
+VerdictNetwork span_network(const KernelVerdictKey& base, const ChainEngines& c) {
+  KernelVerdictKey key = base;
+  key.network = "span";
+  key.model = c.model->path;
+  key.width = c.work.width;
+  key.height = c.work.height;
+  key.variant = c.span_variant ? static_cast<int>(c.span_variant->kind) : -1;
+  return {.key = std::move(key),
+          .label =
+              std::format("SPAN {} {}x{}", core::to_utf8(c.model->path.stem()), c.work.width, c.work.height)};
+}
+
+std::vector<Judged> judged_networks(const Player& p, const gpu::BackendInit& init, const ChainEngines& c) {
+  const auto log = log_channel("app");
+  const KernelVerdictKey base = chain_key(p, init.trials, c);
+  std::vector<Judged> judged;
+  if (c.engine && c.model) judged.push_back({.network = span_network(base, c)});
+  for (const NativeNetwork& n : c.native_networks) {
+    if (!n.unjudged.empty()) {
+      log->info("kernel verdict: {} not judged ({})", network_label(n.role), n.unjudged);
+      continue;
+    }
+    KernelVerdictKey key = base;
+    key.network = network_name(n);
+    key.model = n.model;
+    key.width = n.size.width;
+    key.height = n.size.height;
+    judged.push_back(
+        {.network = {.key = std::move(key),
+                     .label = std::format("{} {} {}x{}", network_label(n.role), core::to_utf8(n.model.stem()),
+                                          n.size.width, n.size.height)},
+         .native = n});
+  }
+  return judged;
+}
+
+// --- The reference ---
+
+// A network of the reference: built (ONNX or manifest) at its fixed shape in the reference instance, then
+// loaded with its activations on lane. precision: F32 for SPAN, whose reference is the ONNX in float end to
+// end; the default elsewhere, under the reference kernels' float sums, as the cross parity measures them.
+std::expected<std::unique_ptr<gpu::Engine>, Refusal> reference_engine(
+    gpu::Backend& backend, const std::filesystem::path& model, const gpu::Shape& shape, gpu::Lane lane,
+    std::optional<gpu::TensorType> precision = std::nullopt) {
+  auto sha = onnx::sha256_file_known(model);
+  if (!sha) return std::unexpected(std::move(sha.error()));
+  gpu::ModelSpec spec{.id = core::to_utf8(model.stem()), .onnx_path = model, .sha256 = *sha};
+  if (precision) spec.precision = *precision;
+  gpu::Progress progress;
+  auto artifact = backend.build(spec, {.min = shape, .opt = shape, .max = shape}, progress);
+  if (!artifact) return std::unexpected(std::move(artifact.error()));
+  backend.use_lane(lane);
+  auto engine = backend.load(*artifact);
+  backend.use_lane(gpu::Lane::Upscale);
+  return engine;
+}
+
+// What a reference pass needs, copied for the work thread.
+struct ReferenceJob {
+  std::optional<NativeNetwork> native;
+  std::filesystem::path span_model;
+  WorkSize work;
+  int factor = 1;
+};
+
+// The reference pass of one network; its engines go at the end, before the next network's are built.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+std::expected<VerdictShots, Refusal> reference_pass(gpu::Backend& backend, const ReferenceJob& job,
+                                                    const std::filesystem::path& derived) {
+  if (!job.native) {
+    auto engine = reference_engine(backend, job.span_model, {.dims = {1, 3, job.work.height, job.work.width}},
+                                   gpu::Lane::Upscale, gpu::TensorType::F32);
+    if (!engine) return std::unexpected(std::move(engine.error()));
+    return span_reference_pass(backend, **engine, job.work.width, job.work.height, job.factor,
+                               gpu::TensorType::F32);
+  }
+  const NativeNetwork& n = *job.native;
+  const kernels::RifeGeometry& g = n.geometry;
+  switch (n.role) {
+    case NativeRole::RifeImage:
+    case NativeRole::RifeMotion:
+    case NativeRole::RifeHalf: {
+      auto manifest = onnx::derive_rife_fused(n.model, derived, g.padded_height, g.padded_width, n.output);
+      if (!manifest) return std::unexpected(std::move(manifest.error()));
+      auto engine = reference_engine(
+          backend, *manifest, {.dims = {1, kernels::kRifeInputChannels, g.padded_height, g.padded_width}},
+          gpu::Lane::Interpolate);
+      if (!engine) return std::unexpected(std::move(engine.error()));
+      return rife_verdict_pass(
+          backend, **engine,
+          {.geometry = g, .width = n.size.width, .height = n.size.height, .motion = n.motion});
+    }
+    case NativeRole::Drba: {
+      auto manifest = onnx::derive_drba_fused(n.model, derived, g.padded_height, g.padded_width);
+      if (!manifest) return std::unexpected(std::move(manifest.error()));
+      auto engine = reference_engine(
+          backend, *manifest, {.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}},
+          gpu::Lane::Interpolate);
+      if (!engine) return std::unexpected(std::move(engine.error()));
+      return drba_verdict_pass(
+          backend, **engine,
+          {.geometry = g, .width = n.size.width, .height = n.size.height, .motion = n.motion});
+    }
+    case NativeRole::TemporalFix: {
+      const int net_height = n.half ? n.size.height / 2 : n.size.height;
+      const int net_width = n.half ? n.size.width / 2 : n.size.width;
+      const gpu::Shape shape{.dims = {1, kernels::kTfixImage, n.size.height, n.size.width}};
+      auto encoder_manifest =
+          onnx::derive_tfix_fused(n.model, derived, onnx::TfixRole::Encoder, net_height, net_width, n.half);
+      if (!encoder_manifest) return std::unexpected(std::move(encoder_manifest.error()));
+      auto window_manifest =
+          onnx::derive_tfix_fused(n.model, derived, onnx::TfixRole::Window, net_height, net_width, n.half);
+      if (!window_manifest) return std::unexpected(std::move(window_manifest.error()));
+      auto encoder = reference_engine(backend, *encoder_manifest, shape, gpu::Lane::Upscale);
+      if (!encoder) return std::unexpected(std::move(encoder.error()));
+      auto window = reference_engine(backend, *window_manifest, shape, gpu::Lane::Upscale);
+      if (!window) return std::unexpected(std::move(window.error()));
+      return tfix_verdict_pass(backend, **encoder, **window,
+                               {.width = n.size.width,
+                                .height = n.size.height,
+                                .packed_planes = kernels::tfix_packed_planes(net_height, net_width, n.half)});
+    }
+    case NativeRole::Gmfss: {
+      auto pair = reference_engine(backend, n.model,
+                                   {.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
+                                   gpu::Lane::Pair);
+      if (!pair) return std::unexpected(std::move(pair.error()));
+      auto fusion =
+          reference_engine(backend, n.fusion, {.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
+                           gpu::Lane::Interpolate);
+      if (!fusion) return std::unexpected(std::move(fusion.error()));
+      return gmfss_verdict_pass(backend, **pair, **fusion,
+                                {.geometry = g, .width = n.size.width, .height = n.size.height});
+    }
+  }
+  return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: unknown network"});
+}
+
+// --- The CUDA passes ---
+
+// The chain's engine for a native network, or nothing if it is not loaded any more.
+std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const NativeNetwork& n) {
+  gpu::Backend& backend = *c.backend;
+  const auto missing = [] {
+    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: engine not loaded"});
+  };
+  const RifeProbe rife{
+      .geometry = n.geometry, .width = n.size.width, .height = n.size.height, .motion = n.motion};
+  switch (n.role) {
+    case NativeRole::RifeImage:
+      if (!c.rife) return missing();
+      return rife_verdict_pass(backend, *c.rife, rife);
+    case NativeRole::RifeMotion:
+      if (!c.rife_motion) return missing();
+      return rife_verdict_pass(backend, *c.rife_motion, rife);
+    case NativeRole::RifeHalf:
+      if (!c.rife_motion_half) return missing();
+      return rife_verdict_pass(backend, *c.rife_motion_half, rife);
+    case NativeRole::Drba:
+      if (!c.drba) return missing();
+      return drba_verdict_pass(
+          backend, *c.drba,
+          {.geometry = n.geometry, .width = n.size.width, .height = n.size.height, .motion = n.motion});
+    case NativeRole::TemporalFix:
+      if (!c.temporal_fix || !c.temporal_encoder) return missing();
+      return tfix_verdict_pass(
+          backend, *c.temporal_encoder, *c.temporal_fix,
+          {.width = n.size.width, .height = n.size.height, .packed_planes = c.temporal_features});
+    case NativeRole::Gmfss:
+      if (!c.gmfss_pair || !c.gmfss_fusion) return missing();
+      return gmfss_verdict_pass(backend, *c.gmfss_pair, *c.gmfss_fusion,
+                                {.geometry = n.geometry, .width = n.size.width, .height = n.size.height});
+  }
+  return missing();
+}
+
+// --- Log and report ---
+
+std::string_view outcome_text(NetworkOutcome outcome) {
+  switch (outcome) {
+    case NetworkOutcome::Passed:
+      return "passes";
+    case NetworkOutcome::Refused:
+      return "refused";
+    case NetworkOutcome::DidNotRun:
+      return "did not run";
+    case NetworkOutcome::NoReference:
+      return "no Vulkan reference";
+    case NetworkOutcome::MemoryFull:
+      return "video memory full, not judged";
+    case NetworkOutcome::NotJudged:
+      return "not judged";
+  }
+  return "";
+}
+
+void log_judgement(std::span<const Judged> judged, const ChainJudgement& result) {
+  const auto log = log_channel("app");
+  for (std::size_t i = 0; i < judged.size(); ++i) {
+    const NetworkJudgement& n = result.networks[i];
+    const std::string measure = n.measure ? ", " + verdict_measure_text(*n.measure) : std::string();
+    const std::string shot = n.shot.empty() ? std::string() : std::format(" (worst: {})", n.shot);
+    const std::string reason = n.reason.empty() ? std::string() : std::format(": {}", n.reason);
+    const bool bad = n.outcome == NetworkOutcome::Refused || n.outcome == NetworkOutcome::DidNotRun;
+    log->log(bad ? spdlog::level::warn : spdlog::level::info, "kernel verdict: {}{}{}{}: {}{}",
+             judged[i].network.label, n.cached ? " (kept)" : "", measure, shot, outcome_text(n.outcome),
+             reason);
+  }
+  if (!result.not_kept.empty()) log->warn("kernel verdict: not kept ({})", result.not_kept);
+}
+
+// The report's "Kernel verdict" fact: what the maintainer reads first when a CUDA picture is reported.
+void note_verdict_fact(std::span<const Judged> judged, const ChainJudgement& result) {
+  std::string text;
+  for (std::size_t i = 0; i < judged.size(); ++i) {
+    if (!text.empty()) text += "; ";
+    const NetworkJudgement& n = result.networks[i];
+    text += std::format("{} {}", judged[i].network.label, outcome_text(n.outcome));
+    if (n.outcome == NetworkOutcome::Refused && !n.reason.empty()) text += std::format(" ({})", n.reason);
+  }
+  note_report_fact("Kernel verdict", text.empty() ? std::string("nothing in native CUDA") : text);
 }
 
 }  // namespace
 
-KernelCheck check_span_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
-                               const PlaySettings& settings) {
-  if (!p.options.kernel_check || !settings.kernel_check) return KernelCheck::Skipped;
-  if (c.backend_name != "cuda" || !c.engine || !c.model) return KernelCheck::Skipped;
-  const auto log = log_channel("app");
-  const gpu::BackendCaps caps = c.backend->capabilities();
-  // CUDA only gives its API version ("CUDA 13.0"), the same from a 580 driver to a 590: the full driver
-  // version, read by Vulkan, replays the verdict after an update.
-  const KernelVerdictKey key{
-      .card = caps.device_name,
-      .driver = std::format("{} · {}", caps.driver_version, p.screen.device().driver_version),
-      .module = p.library->path(),
-      .model = c.model->path,
-      .width = c.work.width,
-      .height = c.work.height,
-      .variant = c.span_variant ? static_cast<int>(c.span_variant->kind) : -1,
-      .trials = init.trials};
-  const std::filesystem::path file = p.paths.engines / kVerdictFile;
-  if (const std::optional<KernelVerdictRecord> kept = cached_verdict(file, key)) {
-    if (!kept->passed)
-      log->warn("kernel verdict: SPAN {}x{} refused on this card ({:.1f} dB, verdict kept)", c.work.width,
-                c.work.height, kept->psnr_db);
-    return kept->passed ? KernelCheck::Passed : KernelCheck::Refused;
-  }
-  auto library = vulkan_library(p.paths);
-  if (!library) {
-    log->info("kernel verdict: no Vulkan reference ({})", library.error().detail);
-    return KernelCheck::Skipped;
-  }
-  show_loading(p.screen, p.ui, i18n::ui_tr("Checking the CUDA kernels"));
-  const kernels::RgbImage input = verdict_image(c.work.width, c.work.height);
-  auto reference = reference_output(*library, init, c, c.model->path, input);
-  if (!reference) {
-    log->info("kernel verdict: Vulkan reference refused ({}); SPAN without a verdict",
-              reference.error().detail);
-    return KernelCheck::Skipped;
-  }
-  // The chain's tensors are in F16 (chain/run/upscale_*.cpp).
-  auto native = run_for_verdict(*c.backend, *c.engine, input, reference->width(), reference->height(),
-                                gpu::TensorType::F16);
-  if (!native) {
-    log->warn("kernel verdict: the CUDA SPAN did not run ({})", native.error().detail);
-    return KernelCheck::Refused;  // an engine that does not run on one frame will not run in playback
-  }
-  const double db = verdict_psnr(*reference, *native);
-  const double tile_db = verdict_worst_tile_psnr(*reference, *native);
-  const bool passed = db >= kKernelVerdictMinDb && tile_db >= kKernelVerdictTileMinDb;
-  const std::string_view said = passed ? "passes" : "refused";  // i18n-ok: log
-  const auto shown = [](double value) { return std::isfinite(value) ? value : 999.0; };
-  log->info(
-      "kernel verdict: SPAN {} {}x{}, {:.1f} dB against the Vulkan reference (threshold {:.0f}), worst tile "
-      "{:.1f} dB (threshold {:.0f}): {}",
-      core::to_utf8(c.model->path.stem()), c.work.width, c.work.height, shown(db), kKernelVerdictMinDb,
-      shown(tile_db), kKernelVerdictTileMinDb, said);
-  if (auto kept = keep_verdict(file, key, {.passed = passed, .psnr_db = std::min(db, tile_db)}); !kept)
-    log->warn("kernel verdict: not kept ({})", kept.error().detail);
-  return passed ? KernelCheck::Passed : KernelCheck::Refused;
+bool span_refusal_kept(Player& p, const gpu::BackendInit& init, const ChainEngines& c) {
+  if (c.backend_name != "cuda" || !c.engine || !c.model) return false;
+  const std::optional<KernelVerdictRecord> kept =
+      cached_verdict(p.paths.engines / kVerdictFile, span_network(chain_key(p, init.trials, c), c).key);
+  if (!kept || kept->state != VerdictState::Refused) return false;
+  log_channel("app")->warn("kernel verdict: SPAN {}x{} refused on this card ({:.1f} dB, verdict kept)",
+                           c.work.width, c.work.height, kept->psnr_db);
+  return true;
 }
 
-std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendInit& init, ChainEngines& c) {
+ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
+                                   const PlaySettings& settings) {
+  if (c.backend_name != "cuda") return {};
+  if (const auto crashed = cached_verdict(p.paths.engines / kVerdictFile, crash_key(p, c));
+      crashed && crashed->state == VerdictState::Refused) {
+    log_channel("app")->warn("kernel verdict: our CUDA kernels crashed with this chain on this card (kept)");
+    note_report_fact("Kernel verdict", "refused: CUDA crash kept for this chain");
+    return {.check = KernelCheck::Refused, .crashed = true, .refused = "a CUDA crash in playback (kept)"};
+  }
+  const std::vector<Judged> judged = judged_networks(p, init, c);
+  std::vector<VerdictNetwork> networks;
+  for (const Judged& j : judged) networks.push_back(j.network);
+  std::vector<std::vector<RingSlotDesc>> rings;  // SPAN's verification slot, alive during its pass
+  bool shown = false;
+  const auto show = [&] {
+    if (!std::exchange(shown, true)) show_loading(p.screen, p.ui, i18n::ui_tr("Checking the CUDA kernels"));
+  };
+  const VerdictRuns runs{
+      .reference = [&](std::span<const std::size_t> indices)
+          -> std::expected<std::vector<std::expected<VerdictShots, Refusal>>, Refusal> {
+        show();
+        auto library = vulkan_library(p.paths);
+        if (!library) return std::unexpected(std::move(library.error()));
+        gpu::BackendInit reference_init = init;
+        reference_init.trials |= gpu::kReferenceKernels;
+        std::vector<ReferenceJob> jobs;
+        for (const std::size_t i : indices) {
+          ReferenceJob job{.native = judged[i].native, .work = c.work, .factor = c.factor};
+          if (!job.native) job.span_model = c.model->path;
+          jobs.push_back(std::move(job));
+        }
+        using Shots = std::vector<std::expected<VerdictShots, Refusal>>;
+        // One instance on the work thread, its artifacts apart (gpu::kReferenceKernels); each network built,
+        // run, then released before the next.
+        return run_pumped<Shots>(
+            "verdict",
+            [library = *library, reference_init, jobs = std::move(jobs),
+             derived = paths::derived_models(p.paths)]() -> std::expected<Shots, Refusal> {
+              auto backend = BackendLibrary::create(library, reference_init);
+              if (!backend) return std::unexpected(std::move(backend.error()));
+              Shots shots;
+              for (const ReferenceJob& job : jobs) shots.push_back(reference_pass(**backend, job, derived));
+              (*backend)->drain();
+              return shots;
+            });
+      },
+      .native = [&](std::size_t i) -> std::expected<VerdictShots, Refusal> {
+        show();
+        const RingSlotDesc* slot = nullptr;
+        if (!judged[i].native) {
+          // SPAN's verification slot, on the screen like the playback ring; without it (no exported memory),
+          // the ring write is not judged, the tensor output is.
+          auto ring = p.screen.create_ring(c.work.width * c.factor, c.work.height * c.factor, 1, true);
+          if (ring && !ring->empty()) {
+            rings.push_back(std::move(*ring));
+            slot = &rings.back().front();
+          } else {
+            log_channel("app")->info("kernel verdict: no verification ring ({}), SPAN judged without it",
+                                     ring ? "empty" : ring.error().detail);
+          }
+        }
+        // The window pumped meanwhile; the chain's engines are borrowed until the pass returns.
+        return run_pumped_borrowing<VerdictShots>(
+            "verdict-cuda", [&c, native = judged[i].native, slot]() -> std::expected<VerdictShots, Refusal> {
+              if (native) return native_pass(c, *native);
+              return span_playback_pass(*c.backend, *c.engine, c.work.width, c.work.height, c.factor, slot);
+            });
+      }};
+  const bool enabled = p.options.kernel_check && settings.kernel_check;
+  ChainJudgement result = judge_networks(p.paths.engines / kVerdictFile, networks, enabled, runs);
+  log_judgement(judged, result);
+  note_verdict_fact(judged, result);
+  // Nothing was checked and nothing will be for a week: said once, so that a CUDA picture is not believed
+  // checked.
+  if (result.new_no_reference && result.check != KernelCheck::Refused) {
+    const i18n::Translated said =
+        i18n::ui_tr("The CUDA kernels could not be checked against Vulkan on this card (see log)");
+    p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+  }
+  return result;
+}
+
+std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendInit& init, ChainEngines& c,
+                                                  const ChainJudgement& refused) {
   auto library = vulkan_library(p.paths);
   if (!library) return std::unexpected(std::move(library.error()));
   auto backend = run_pumped<BackendLibrary::Instance>(
       "backend", [library = *library, init] { return BackendLibrary::create(library, init); });
   if (!backend) return std::unexpected(std::move(backend.error()));
-  c.engine.reset();  // before its backend
-  c.span_variant.reset();
-  c.backend->drain();
-  c.backend = std::move(*backend);
-  c.backend_name = c.backend->capabilities().name;
-  c.moved_to_vulkan = true;
+  {
+    // The work still queued finishes, then the engines go, then their backend (~ChainEngines and the order
+    // of its members).
+    const ChainEngines released = std::move(c);
+  }
+  p.spare_backend = std::move(*backend);  // the next round's backend
   p.library = std::move(*library);
-  p.notice = i18n::ui_tr("Our CUDA kernels gave a wrong image on this card: Vulkan takes over (see log)");
-  log_channel("app")->warn("kernel verdict: the chain moves to {}",
+  bool ran = !refused.crashed;
+  for (const NetworkJudgement& n : refused.networks) ran = ran && n.outcome != NetworkOutcome::DidNotRun;
+  // A crash already said by the relaunch notice (player_notices.cpp) is not said twice.
+  const i18n::Translated said =
+      refused.crashed ? i18n::Translated{}
+      : ran ? i18n::ui_tr("Our CUDA kernels gave a wrong image on this card: Vulkan takes over (see log)")
+            : i18n::ui_tr("Our CUDA kernels did not run on this card: Vulkan takes over (see log)");
+  if (!said.empty()) p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+  note_report_fact("Kernel verdict", std::format("refused: {}; the chain moved to {}", refused.refused,
+                                                 core::to_utf8(p.library->path().filename())));
+  note_engine_facts(core::to_utf8(p.library->path().filename()), p.library->passed_over());
+  log_channel("app")->warn("kernel verdict: {} refused, the chain moves to {}", refused.refused,
                            core::to_utf8(p.library->path().filename()));
   return {};
+}
+
+bool keep_cuda_crash(const Player& p, const ChainEngines& c, const Refusal& lost) {
+  if (c.backend_name != "cuda" || !c.backend || lost.code != RefusalCode::DeviceLost ||
+      lost.detail.find("CUDA") == std::string::npos)
+    return false;
+  const KernelVerdictKey key = crash_key(p, c);
+  const auto log = log_channel("app");
+  if (auto kept = keep_verdict(p.paths.engines / kVerdictFile, key, {.state = VerdictState::Refused});
+      !kept) {
+    log->warn("CUDA crash not kept ({}): treated as a lost card", kept.error().detail);
+    return false;
+  }
+  log->error(
+      "our CUDA kernels crashed, the screen's device answers ({}): crash kept, the chain {}x{} plays "
+      "under Vulkan from now on",
+      lost.detail, c.work.width, c.work.height);
+  note_report_fact("Kernel verdict", std::format("CUDA crash in playback: {}", lost.detail));
+  return true;
 }
 
 }  // namespace kirari::app::play

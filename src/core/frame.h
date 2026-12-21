@@ -38,7 +38,7 @@ enum class PixelFormat : std::uint8_t {
   Nv12,         // 8 bits, interleaved chroma
   P010,         // 10 bits in 16, interleaved chroma
   P016,         // 16 bits, interleaved chroma
-  Yuv420p,      // 8 bits planaire
+  Yuv420p,      // 8-bit planar
   Yuv420p10,    // 10 bits in 16, planar
   Yuv444p16,    // proven fallback of the ring
   Yuv422p16,    // 16-bit planar 4:2:2, software decoding only (DecoderOptions::host_422)
