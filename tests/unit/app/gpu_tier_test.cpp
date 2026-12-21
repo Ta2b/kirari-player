@@ -47,7 +47,11 @@ TEST_CASE("known cards fall into the expected tier", "[gpu_tier]") {
   CHECK(of("AMD Radeon RX 7900 XTX (RADV NAVI31)", GpuVendor::Amd, 24, false, true).tier == Tier::Quality);
   CHECK(of("AMD Radeon RX 6600", GpuVendor::Amd, 8).tier == Tier::Fast);
   CHECK(of("AMD Radeon RX 580 Series", GpuVendor::Amd, 8).tier == Tier::Economy);
-  CHECK(of("Intel(R) Arc(tm) A770 Graphics", GpuVendor::Intel, 16).tier == Tier::Normal);
+  // Arc and RDNA 2: no matrix units used by the Vulkan backend by default, Fast until a measurement.
+  CHECK(of("Intel(R) Arc(tm) A770 Graphics", GpuVendor::Intel, 16).tier == Tier::Fast);
+  CHECK(of("Intel(R) Arc(TM) B580 Graphics", GpuVendor::Intel, 12).tier == Tier::Fast);
+  CHECK(of("AMD Radeon RX 6800 XT", GpuVendor::Amd, 16).tier == Tier::Fast);
+  CHECK(of("AMD Radeon RX 6900 XT", GpuVendor::Amd, 16).tier == Tier::Fast);
   CHECK(of("Intel(R) UHD Graphics 630", GpuVendor::Intel, 1).tier == Tier::Economy);
   CHECK(of("Apple M3 Pro", GpuVendor::Apple, 18).tier == Tier::Quality);
   CHECK(of("Apple M2", GpuVendor::Apple, 8).tier == Tier::Normal);
@@ -56,6 +60,15 @@ TEST_CASE("known cards fall into the expected tier", "[gpu_tier]") {
   CHECK(of("NVIDIA GeForce RTX 4070 Laptop GPU", GpuVendor::Nvidia, 8, true).tier == Tier::Normal);
   CHECK(of("NVIDIA RTX A500 Laptop GPU", GpuVendor::Nvidia, 4, true).tier == Tier::Fast);
   CHECK(of("NVIDIA RTX A6000", GpuVendor::Nvidia, 48, true).tier == Tier::Quality);
+}
+
+TEST_CASE("Strix Halo takes the same tier under RADV and under Windows", "[gpu_tier]") {
+  kirari::app::play::FrenchUi french;
+  const Tier radv = of("AMD Radeon 8050S Graphics (RADV GFX1151)", GpuVendor::Amd, 32, false, true).tier;
+  CHECK(radv == Tier::Normal);
+  CHECK(of("AMD Radeon(TM) 8050S Graphics", GpuVendor::Amd, 32, false, true).tier == radv);
+  CHECK(of("AMD Radeon(TM) 8040S Graphics", GpuVendor::Amd, 32, false, true).tier == radv);
+  CHECK(of("AMD Radeon(TM) 8060S Graphics", GpuVendor::Amd, 32, false, true).tier == radv);
 }
 
 TEST_CASE("iGPUs are flagged", "[gpu_tier]") {
@@ -91,7 +104,7 @@ TEST_CASE("broad name rules no longer catch dedicated cards", "[gpu_tier]") {
   // "r9" was for the R9 290/390; "arc", "graphics" for the Meteor Lake iGPU.
   CHECK(of("AMD Radeon AI PRO R9700", GpuVendor::Amd, 32, false, true).tier >= Tier::Quality);
   const TierEstimate b60 = of("Intel(R) Arc(TM) Pro B60 Graphics", GpuVendor::Intel, 24);
-  CHECK(b60.tier == Tier::Normal);
+  CHECK(b60.tier == Tier::Fast);
   CHECK_FALSE(b60.integrated);
   CHECK(of("Intel(R) Arc(TM) Pro A60 Graphics", GpuVendor::Intel, 12).tier == Tier::Fast);
   CHECK_FALSE(of("Intel(R) Arc(TM) Pro A40 Graphics", GpuVendor::Intel, 6).integrated);
