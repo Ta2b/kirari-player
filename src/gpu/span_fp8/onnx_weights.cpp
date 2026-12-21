@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <map>
@@ -16,6 +17,7 @@
 #include "core/binary_file.h"
 #include "core/utf8_path.h"
 #include "kernels/ref/half.h"
+#include "onnx/conv_weights.h"
 
 namespace kirari::gpu::span_fp8 {
 namespace {
@@ -46,23 +48,29 @@ std::expected<void, Refusal> check_weight(const Tensor& w, const std::string& we
   if ((w.data_type != lower::onnx::kFloat && w.data_type != lower::onnx::kFloat16) ||
       w.floats.size() != count)
     return refuse(std::format("{}: {} float values expected", weight, count));
+  // The package stores the weights in FP16: an FP32 model is rounded there, and a weight beyond its range
+  // would become infinite.
+  for (const float v : w.floats)
+    if (!std::isfinite(kernels::ref::half_to_float(kernels::ref::float_to_half(v))))
+      return refuse(std::format("{}: weight {} outside the FP16 range", weight, v));
   return {};
 }
 
-// (output, input, row, column) -> (output, row, column, input) in FP16, outputs padded with zeros up to
-// out_to and inputs up to in_to (0: no padding). A 48-channel model stored in 64.
+// (output, input, row, column) -> (output, row, column, input) through the shared permutation
+// (onnx/conv_weights.h), then in FP16, outputs padded with zeros up to out_to and inputs up to in_to (0: no
+// padding). A 48-channel model stored in 64.
 std::vector<std::uint16_t> krsc_padded(const Tensor& w, std::int64_t out_to, std::int64_t in_to) {
   const auto o = static_cast<std::size_t>(w.dims[0]), i = static_cast<std::size_t>(w.dims[1]);
-  const auto r = static_cast<std::size_t>(w.dims[2]), s = static_cast<std::size_t>(w.dims[3]);
+  const auto taps = static_cast<std::size_t>(w.dims[2] * w.dims[3]);
+  const std::vector<float> tap_major = kirari::onnx::conv_weights_tap_major(
+      w.floats, static_cast<int>(o), static_cast<int>(i), static_cast<int>(taps));
   const std::size_t outs = std::max(o, static_cast<std::size_t>(out_to));
   const std::size_t padded = std::max(i, static_cast<std::size_t>(in_to));
-  std::vector<std::uint16_t> out(outs * r * s * padded, 0);
+  std::vector<std::uint16_t> out(outs * taps * padded, 0);
   for (std::size_t oo = 0; oo < o; ++oo)
-    for (std::size_t ii = 0; ii < i; ++ii)
-      for (std::size_t rr = 0; rr < r; ++rr)
-        for (std::size_t ss = 0; ss < s; ++ss)
-          out[((oo * r + rr) * s + ss) * padded + ii] =
-              kernels::ref::float_to_half(w.floats[((oo * i + ii) * r + rr) * s + ss]);
+    for (std::size_t t = 0; t < taps; ++t)
+      for (std::size_t ii = 0; ii < i; ++ii)
+        out[(oo * taps + t) * padded + ii] = kernels::ref::float_to_half(tap_major[(oo * taps + t) * i + ii]);
   return out;
 }
 

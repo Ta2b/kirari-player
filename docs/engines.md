@@ -18,10 +18,11 @@ reason to keep another engine. An old `settings.toml` that says `tensorrt` reads
 The module links neither TensorRT nor any NVIDIA library except cudart, statically: every network runs on our
 kernels (`src/gpu/nvidia/nets/<network>`), with no engine build at first launch. Convolutions share
 `kernels/conv` (`conv_native`). RIFE and GMFSS use fixed shapes (presets of the RTX 4070 Ti at 1080p, otherwise
-the reference shape), with no bench and no bit check (GMFSS: `nets/gmfss/conv_shape.cu`). Only the generic path
-of DistilDRBA tunes each layer at load time, with a bench that requires the same bits as the reference shape. It
-only tries the shapes that sum in the reference order (slice of 16 channels, K not split, no streaming), varying
-the tile and the rows per warp; a shape that differs is rejected before being timed. Wider slices and split K
+the reference shape), with no bench and no bit check (GMFSS: `nets/gmfss/conv_shape.cu`); RIFE's trial
+`KIRARI_AB_RIFE_TUNE` benches its layers instead. The generic path of DistilDRBA tunes each layer at load time,
+with a bench that requires the same bits as the reference shape. It only tries the shapes that sum in the
+reference order (slice of 16 channels, K not split), varying the tile and the rows per warp; a shape that differs
+is rejected before being timed. Native RIFE, GMFSS's IFNet and that generic path sum in f32 only. Wider slices and split K
 change the order of the sums, so they cannot keep the bits; they come back only with a reference that contains
 them. A model without native kernels is refused at load time.
 
@@ -80,9 +81,9 @@ Two paths only run on the RTX 4070 Ti, the measurement card, on by default and w
 - **Direct GMFSS splats** (`kTrialGmfssDirectSplats`, `gmfss_direct_splats`): splats written directly into the
   input of the native GridNet, at 960 × 576; no time recorded.
 
-Every other kernel choice tuned on that card is guarded by its traits, sm 8.9 and 60 SMs, through one rule
-(`tuned_card`, `src/gpu/nvidia/card_rules.h`), not by sm 8.9 alone: an RTX 4060 (24 SMs), 4080 or 4090 takes
-the common paths. They are: SPAN's vertical Winograd at 1080p and its fusions (gate cache, `gate_cat`, halos in
+Every other kernel choice tuned on that card is guarded by its name and its traits, sm 8.9 and 60 SMs, through
+one rule (`tuned_card`, `src/gpu/nvidia/card_rules.h`), not by sm 8.9 alone: an RTX 4060 (24 SMs), 4080 or 4090
+takes the common paths, and so does the RTX 4500 Ada Generation (the same chip with 60 SMs, never measured). They are: SPAN's vertical Winograd at 1080p and its fusions (gate cache, `gate_cat`, halos in
 L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`); the DistilDRBA kernels dedicated to
 1920 × 1088 (hot and cold glue, interleaved B0 → B1 glue, shared finish tile, narrow tail grid, coarse blocks;
 `nets/drba`); the RIFE presets and glue (`nets/rife`); the GMFSS tile masks, indexed splats and tiled unpack
@@ -130,7 +131,7 @@ measured". SPAN's Quality notch, or "Quality · FP32" in the Vulkan Precision li
 | Where | Sums | Loss | Gain | With precision asked for |
 |---|---|---|---|---|
 | SPAN, Balanced notch | f16 | not measured on a real picture (the verdict accepts it against the Vulkan reference) | Quality costs about 3 ms per frame (b8f64, 1080p → 4K, RTX 4070 Ti) | the Quality notch: f32 |
-| SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load; against f32 sums only for the Performance packages (b5f48) | timed against the direct kernel at each load, in the log | the Quality notch: direct kernel, f32 |
+| SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load; against f32 sums only for the Performance packages (b5f48) | timed against the direct kernel at each load (three ABBA rounds), kept only when at least 2 % faster (`nets/span/kernel_trial.h`), in the log | the Quality notch: direct kernel, f32 |
 | DistilDRBA at 1920×1088, eight residual Convs of block 2 (`nets/drba/tail.cuh`) | f16, transforms in f16 | not measured under CUDA (the same choice under Vulkan: 0.02 dB) | not measured under CUDA (the same choice under Vulkan: window 0.998 → 0.930 ms) | f32 sums, transforms and transformed weights still in f16: announced |
 | Fast GMFlow, sm 8.9, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
 | TemporalFix (`nets/tfix`) | f16 | not measured | not measured | unchanged: f16 only (the f32 form is the trial `KIRARI_AB_TFIX_SUMS`, never run on a card) |
@@ -139,7 +140,7 @@ The DistilDRBA tail and TemporalFix's f16 sums are announced on screen when they
 precision asked for too where it keeps f16; fast GMFlow is said in the log.
 
 Decisions (audit 5, G04), without a new measurement: all kept. The vertical Winograd only runs on the measurement
-card, where each load times it and checks it; the DistilDRBA tail took 0.02 dB and −7 % on its window under Vulkan,
+card, where each load times it and checks it, and keeps it only for a gain of 2 % or more (audit 6, F03-01); the DistilDRBA tail took 0.02 dB and −7 % on its window under Vulkan,
 the same transform; TemporalFix keeps f16 because its f32 form has never run on a card, and changing kernels without
 parity is refused here. Each stays announced until `ctest -L parity` and the protocols above put figures in this
 table.

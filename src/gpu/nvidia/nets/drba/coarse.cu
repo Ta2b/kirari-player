@@ -269,8 +269,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2) project_planar(cn::Params p) 
   const int z = static_cast<int>(blockIdx.z);
   const int phase = z / p.tiles, n0 = z % p.tiles * kCt;
   cn::Frag<kAcc> sums[kPhaseRows * 2][kCt / 8];
-  cn::conv_sums<kKc, kCt, 2, 1, kPhaseRows, cn::In::kNhwc, kAcc, false>(sums, tile, p, ty, tx, z, 0, warp,
-                                                                        lane);
+  cn::conv_sums<kKc, kCt, 2, 1, kPhaseRows, cn::In::kNhwc, kAcc>(sums, tile, p, ty, tx, z, 0, warp, lane);
   __syncthreads();
   cn::stage<kCt, kPhaseRows, kAcc>(sums, tile, p.bias + z * kCt, warp, lane);
   __syncthreads();

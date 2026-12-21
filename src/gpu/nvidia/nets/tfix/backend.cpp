@@ -139,7 +139,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_tfix_fused(Engine& engine, std
                                                              std::span<Tensor> outputs) {
   if (auto ok = bind(); !ok) return ok;
   const std::shared_ptr<SharedActivations>& zone = arena();
-  if (auto ok = order_engine(&engine, inputs, outputs, false); !ok) return ok;
+  if (auto ok = order_engine(&engine, inputs, outputs); !ok) return ok;
   auto* window = dynamic_cast<TfixWindowEngine*>(&engine);
   const Shape shape = inputs.empty() ? Shape{} : inputs[0].shape;
   GpuTiming& timing = stage_named("fused TemporalFix {} {}×{}", window != nullptr ? "window" : "encoder",

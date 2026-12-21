@@ -49,7 +49,7 @@ Shape shape_for(const Layer& layer, ConvSums sums, const cn::Config& cfg, bool f
   else if (layer.blocked8)
     s.launch = cn::pick_blocked8(sums, cfg);
   else
-    s.launch = cn::pick_for(sums, layer.kind, cfg.kc, cfg.ct, cfg.rows, cfg.ahead);
+    s.launch = cn::pick_for(sums, layer.kind, cfg.kc, cfg.ct, cfg.rows);
   const int th = cn::kWarps * cfg.rows, tiles = (layer.oh + th - 1) / th;
   s.grid = dim3(static_cast<unsigned>((layer.ow + cn::kTW - 1) / cn::kTW), static_cast<unsigned>(tiles),
                 static_cast<unsigned>(layer.phases * (layer.cout / cfg.ct) * cfg.ksplit));

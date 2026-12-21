@@ -96,7 +96,7 @@ void launch_rgb(cudaStream_t stream, const Shape& shape, cn::Params p) {
 bool supports_rgb(const Layer& layer, const Shape& shape, bool ring = false) {
   const cn::Config& cfg = shape.cfg;
   const bool rows = cfg.rows == 2 || (ring && cfg.rows == 1 && layer.sums == ConvSums::kF16);
-  return layer.rgb && cfg.ct == 16 && rows && cfg.ksplit == 1 && cfg.bands == 0 && !cfg.ahead &&
+  return layer.rgb && cfg.ct == 16 && rows && cfg.ksplit == 1 &&
          (cfg.kc == 16 || cfg.kc == 32 || cfg.kc == 64);
 }
 
@@ -216,7 +216,7 @@ bool ConvNet::fp32_tail_shape(const Layer& first, const Layer& last) const {
   return first.sums == ConvSums::kF32 && last.sums == ConvSums::kF32 && sms_ == 60 && height_ == 576 &&
          width_ == 960 && layers_.size() == 45 && first.ih == height_ && first.iw == width_ &&
          first.oh == height_ && first.ow == width_ && producer.ct == 64 && producer.rows == 1 &&
-         !producer.ahead && producer.bands == 0 && consumer.kc == 16 && consumer.rows == 2;
+         consumer.kc == 16 && consumer.rows == 2;
 }
 
 bool ConvNet::tail_ready() const {

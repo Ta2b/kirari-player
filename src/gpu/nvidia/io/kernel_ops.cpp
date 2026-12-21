@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <cuda.h>
 #include <format>
 #include <span>
 
@@ -170,6 +169,10 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
     if (!layout) return refuse(RefusalCode::FormatUnsupported, "host ingestion: format without a layout");
   }
   if (auto ok = bind(); !ok) return ok;
+  // Debanding: at the same size, in the ingestion itself; reduced, the ingestion writes into the work buffer
+  // and the debanding into rgb.
+  const bool same_size = out_width == frame.width && out_height == frame.height;
+  params.deband = spec.deband && same_size;
   // The chroma with the requested filter, like the Vulkan ingestion.
   if (auto ok = chroma_tables(params, format->chroma, siting_of(frame.color.siting), spec.chroma); !ok)
     return ok;
@@ -187,10 +190,6 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
     ingest_rows_size_ = rows;
   }
   params.rows = ingest_rows_;
-  // Debanding: at the same size, in the ingestion itself; reduced, the ingestion writes into the work buffer
-  // and the debanding into rgb.
-  const bool same_size = out_width == frame.width && out_height == frame.height;
-  params.deband = spec.deband && same_size;
   const bool deband_pass = spec.deband && !same_size;
   const std::size_t deband_bytes =
       std::size_t{3} * static_cast<std::size_t>(out_width) * static_cast<std::size_t>(out_height) * 2U;
@@ -225,9 +224,10 @@ std::expected<void, Refusal> CudaBackend::ingest(const DecodedFrame& frame, cons
   chain_span_->start(rgb.handle, stream_);  // the source, until the end of its SPAN
   GpuTiming& timing = stage("ingestion");
   timing.begin(stream_);
-  if (auto ok = cuda_check(launch_ingest(params, stream_), "ingest<<<>>>"); !ok) return ok;
-  // Held from the moment the ingestion is queued, before the debanding (release_source).
+  const auto launched = cuda_check(launch_ingest(params, stream_), "ingest<<<>>>");
+  // Held once queued, before the debanding, even after a refused launch (the chroma rows may be queued).
   if (auto ok = release_source(host, frame); !ok) return ok;
+  if (!launched) return launched;
   if (deband_pass) {
     const DebandParams deband{
         .in = deband_out_, .out = tensor_address(rgb), .width = out_width, .height = out_height};
@@ -421,12 +421,10 @@ std::expected<void, Refusal> CudaBackend::resample(const Tensor& in, kernels::Fi
       sizeof(std::uint16_t);
   if (auto ok = bind(); !ok) return ok;
   if (auto ok = order({in.handle}, {out.handle}); !ok) return ok;
-  const CUresult copied = cuMemcpyDtoDAsync(static_cast<CUdeviceptr>(out.handle) + out.offset,
-                                            static_cast<CUdeviceptr>(in.handle) + in.offset, bytes, stream_);
-  if (copied != CUDA_SUCCESS)
-    return refuse(RefusalCode::VendorCallFailed,
-                  std::format("cuMemcpyDtoDAsync: error {}", static_cast<int>(copied)));
-  return {};
+  // Through the runtime, so that a lost context comes up as DeviceLost (cuda_check).
+  return cuda_check(
+      cudaMemcpyAsync(tensor_address(out), tensor_address(in), bytes, cudaMemcpyDeviceToDevice, stream_),
+      "cudaMemcpyAsync");
 }
 
 std::expected<void, Refusal> CudaBackend::rescale(const Tensor& in, kernels::Filter filter,

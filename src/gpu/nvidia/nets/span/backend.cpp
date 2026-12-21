@@ -113,7 +113,7 @@ std::expected<void, Refusal> CudaBackend::enqueue_span_fp8(SpanFp8Engine& engine
     reads = {inputs[0], *previous};
     ordered = reads;
   }
-  if (auto ok = order_engine(&engine, ordered, outputs, false); !ok) return ok;
+  if (auto ok = order_engine(&engine, ordered, outputs); !ok) return ok;
   const Shape shape = engine.input_shape();
   constexpr const char* precision = "native FP16 SPAN";
   GpuTiming& timing =

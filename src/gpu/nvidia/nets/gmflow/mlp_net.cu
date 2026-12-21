@@ -166,18 +166,15 @@ class Net final : public GmflowMlpNet {
   }
 
   bool prepare_device(bool fast, std::string& error) {
-    int device = 0, optin = 0, major = 0, minor = 0;
+    int device = 0, optin = 0;
     if (!sent(cudaGetDevice(&device), error) ||
         !sent(cudaDeviceGetAttribute(&sms_, cudaDevAttrMultiProcessorCount, device), error) ||
-        !sent(cudaDeviceGetAttribute(&optin, cudaDevAttrMaxSharedMemoryPerBlockOptin, device), error) ||
-        !sent(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device), error) ||
-        !sent(cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device), error))
+        !sent(cudaDeviceGetAttribute(&optin, cudaDevAttrMaxSharedMemoryPerBlockOptin, device), error))
       return false;
     // Only the shape measured on the measurement card (tuned_card) and whose every split can group the slices
     // by two.
     // reserved path: gmflow_mlp_pairs
-    paired_ =
-        tuned_card(major, minor, sms_) && warps_ == 4 && hidden_ % (2 * kMaxSplits * gm::kHiddenTile) == 0;
+    paired_ = tuned_device() && warps_ == 4 && hidden_ % (2 * kMaxSplits * gm::kHiddenTile) == 0;
     const int smem = paired_ ? gm::Block<4>::kWideSmemBytes
                              : (warps_ == 8 ? gm::Block<8>::kSmemBytes : gm::Block<4>::kSmemBytes);
     if (smem > std::max(optin, kDefaultSmem)) {

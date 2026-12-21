@@ -451,19 +451,12 @@ std::string shape_text(const ShapeSet& shapes) {
 }
 
 std::expected<void, Refusal> CudaBackend::order_engine(const void* engine, std::span<const Tensor> inputs,
-                                                       std::span<const Tensor> outputs, bool restores) {
+                                                       std::span<const Tensor> outputs) {
   order_reads_.clear();
   order_writes_.clear();
   order_writes_.push_back(reinterpret_cast<std::uintptr_t>(arena().get()));
   order_writes_.push_back(reinterpret_cast<std::uintptr_t>(engine));
-  for (const Tensor& tensor : inputs) {
-    order_reads_.push_back(tensor.handle);
-    // restore_rife_times will rewrite this input's instant plane on the current lane: a write, which the
-    // reads still in flight on another lane precede, and which the following ones will wait for.
-    const std::uintptr_t key = tensor.handle + tensor.offset;
-    if (restores && std::ranges::find(stale_times_, key, &StaleTime::key) != stale_times_.end())
-      order_writes_.push_back(tensor.handle);
-  }
+  for (const Tensor& tensor : inputs) order_reads_.push_back(tensor.handle);
   for (const Tensor& tensor : outputs) order_writes_.push_back(tensor.handle);
   return order(order_reads_, order_writes_);
 }

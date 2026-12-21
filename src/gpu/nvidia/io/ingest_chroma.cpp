@@ -98,13 +98,6 @@ std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, in
         release_chroma_tables(true);
         return ok;
       }
-      if (auto ok = cuda_check(
-              cudaMallocAsync(reinterpret_cast<void**>(&chroma_.full), chroma_full_bytes(params), stream_),
-              "cudaMallocAsync");
-          !ok) {
-        release_chroma_tables(true);
-        return ok;
-      }
     }
     chroma_.width = params.width;
     chroma_.height = params.height;
@@ -119,6 +112,21 @@ std::expected<void, Refusal> CudaBackend::chroma_tables(IngestParams& params, in
   params.y_weights = chroma_.y_weights;
   params.y_taps = chroma_.y_taps;
   params.chroma_rows = chroma_.rows;
+  params.chroma_full = chroma_.full;
+  return chroma_full_for_deband(params);
+}
+
+std::expected<void, Refusal> CudaBackend::chroma_full_for_deband(IngestParams& params) {
+  if (params.chroma_layout != kChroma420 || !params.deband) return {};
+  if (chroma_.full == nullptr) {
+    if (auto ok = cuda_check(
+            cudaMallocAsync(reinterpret_cast<void**>(&chroma_.full), chroma_full_bytes(params), stream_),
+            "cudaMallocAsync");
+        !ok) {
+      chroma_.full = nullptr;
+      return ok;
+    }
+  }
   params.chroma_full = chroma_.full;
   return {};
 }

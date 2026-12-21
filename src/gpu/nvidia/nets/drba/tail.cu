@@ -89,7 +89,7 @@ __global__ void __launch_bounds__(rn::kThreads, 2)
       rn::load_nhwc<Kc, S, Geometry::kIR, Geometry::kIC, false>(tile, p, q * Kc, ty * S - 1, tx * S - 1);
     rn::cp_async_wait_all();
     __syncthreads();
-    rn::accumulate<Kc, CT, KH, S, Rows, rn::Acc::kF32, false>(acc, tile, weights, q, kcs, 0, 9, warp, lane);
+    rn::accumulate<Kc, CT, KH, S, Rows, rn::Acc::kF32>(acc, tile, weights, q, kcs, 0, 9, warp, lane);
     if constexpr (!Reuse) {
       if (q + 1 == kFixedChunks) {
 #pragma unroll

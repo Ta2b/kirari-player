@@ -73,7 +73,7 @@ __global__ void __launch_bounds__(cn::kThreads, 2)
     for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].clear();
   const int kcs = p.cin / 16;
   const uint4* w = p.w + static_cast<long>(tile) * kKH * kKH * kcs * (CT / 16) * 32;
-  cn::accumulate<kKc, CT, kKH, kS, kRows, A, false>(acc, sm, w, 0, kcs, 0, kKH * kKH, warp, lane);
+  cn::accumulate<kKc, CT, kKH, kS, kRows, A>(acc, sm, w, 0, kcs, 0, kKH * kKH, warp, lane);
   __syncthreads();  // the input tile is no longer read: shared memory receives the output
   const int n0 = tile * CT;
   cn::stage<CT, kRows, A>(acc, sm, p.bias + n0, warp, lane);

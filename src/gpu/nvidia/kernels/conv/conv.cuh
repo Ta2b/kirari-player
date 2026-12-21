@@ -23,15 +23,16 @@
 #include <cuda_runtime_api.h>
 #include <type_traits>
 
+#include "gpu/nvidia/kernels/conv/tile.h"
 #include "gpu/nvidia/kernels/ptx.cuh"
 
 // --- Convolution kernels ---
 
 namespace kirari::gpu::cuda::conv_native {
 
-inline constexpr int kWarps = 4;
+inline constexpr int kWarps = conv_tile::kWarps;
 inline constexpr int kThreads = kWarps * 32;
-inline constexpr int kTW = 32;
+inline constexpr int kTW = conv_tile::kTW;
 
 // Input: FP16 NHWC at stride in_ld, or (kImage) three FP16 planes of an image, padded to 16 with zero
 // channels.
@@ -225,13 +226,10 @@ __device__ __forceinline__ void load_image(__half* s, const Params& p, int y0, i
 }
 
 // The sums of taps [t0, t1) of a slice: (Kc / 16) k steps per tap, starting from slice q of the packed
-// weights. The B fragments of the next step load during the mma of the current step; Ahead: those of the
-// whole next tap, from the start of the current tap (a second set of registers). The weights of a wide layer
-// do not fit in L1 and come from L2, whose latency exceeds the mma of a single step; the tuning at load time
-// chooses, layer by layer, between occupancy and distance. The order of the sums is the same. In mixed sums,
-// each tap ends with its carry into f32. acc[f][nt]: fragment f (row f / 2 of the warp, columns 16·(f % 2) to
+// weights. The B fragments of the next step load during the mma of the current step. In mixed sums, each tap
+// ends with its carry into f32. acc[f][nt]: fragment f (row f / 2 of the warp, columns 16·(f % 2) to
 // + 15), n8 tile nt.
-template <int Kc, int CT, int KH, int S, int Rows, Acc A, bool Ahead = false>
+template <int Kc, int CT, int KH, int S, int Rows, Acc A>
 __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], const __half* s, const uint4* w,
                                            int q, int kcs, int t0, int t1, int warp, int lane) {
   using G = Geometry<KH, S, Rows>;
@@ -269,48 +267,26 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], con
 #pragma unroll
       for (int nt = 0; nt < CT / 8; ++nt) acc[f][nt].promote();
   };
-  if constexpr (Ahead) {
-    uint4 b[kSub][kNP];  // the next tap
-#pragma unroll
-    for (int sub = 0; sub < kSub; ++sub) fetch(b[sub], t0, sub);
+  uint4 b[kNP];
+  fetch(b, t0, 0);
 #pragma unroll 1
-    for (int tap = t0; tap < t1; ++tap) {
-      const int dy = tap / KH, dx = tap - dy * KH;
-      const int col0 = S == 1 ? dx : ((dx & 1) != 0 ? G::kEven : 0) + (dx >> 1);
-      uint4 cur[kSub][kNP];
+  for (int tap = t0; tap < t1; ++tap) {
+    const int dy = tap / KH, dx = tap - dy * KH;
+    const int col0 = S == 1 ? dx : ((dx & 1) != 0 ? G::kEven : 0) + (dx >> 1);
 #pragma unroll
-      for (int sub = 0; sub < kSub; ++sub)
+    for (int sub = 0; sub < kSub; ++sub) {
+      uint4 next[kNP];
 #pragma unroll
-        for (int np = 0; np < kNP; ++np) cur[sub][np] = b[sub][np];
-      if (tap + 1 < t1)
+      for (int np = 0; np < kNP; ++np) next[np] = b[np];
+      if (sub + 1 < kSub)
+        fetch(next, tap, sub + 1);
+      else if (tap + 1 < t1)
+        fetch(next, tap + 1, 0);
+      step(b, dy, col0, sub);
 #pragma unroll
-        for (int sub = 0; sub < kSub; ++sub) fetch(b[sub], tap + 1, sub);
-#pragma unroll
-      for (int sub = 0; sub < kSub; ++sub) step(cur[sub], dy, col0, sub);
-      promote();
+      for (int np = 0; np < kNP; ++np) b[np] = next[np];
     }
-  } else {
-    uint4 b[kNP];
-    fetch(b, t0, 0);
-#pragma unroll 1
-    for (int tap = t0; tap < t1; ++tap) {
-      const int dy = tap / KH, dx = tap - dy * KH;
-      const int col0 = S == 1 ? dx : ((dx & 1) != 0 ? G::kEven : 0) + (dx >> 1);
-#pragma unroll
-      for (int sub = 0; sub < kSub; ++sub) {
-        uint4 next[kNP];
-#pragma unroll
-        for (int np = 0; np < kNP; ++np) next[np] = b[np];
-        if (sub + 1 < kSub)
-          fetch(next, tap, sub + 1);
-        else if (tap + 1 < t1)
-          fetch(next, tap + 1, 0);
-        step(b, dy, col0, sub);
-#pragma unroll
-        for (int np = 0; np < kNP; ++np) b[np] = next[np];
-      }
-      promote();
-    }
+    promote();
   }
 }
 
@@ -480,7 +456,7 @@ __global__ void reduce_kernel(ParamsOf<Batch> p, int width) {
 // (ty0, tx0), the weight pack z (phase · tiles + tile), share kz of K; s, the shared memory of the input
 // tile. KH = 3: 3 × 3 with border 1, stride S. KH = 2 (S = 1): phase z / tiles of a 4 × 4 stride-2 transpose,
 // whose two taps per axis are at offsets py - 1 and py.
-template <int Kc, int CT, int KH, int S, int Rows, In I, Acc A, bool Ahead>
+template <int Kc, int CT, int KH, int S, int Rows, In I, Acc A>
 __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __half* s, const Params& p,
                                           int ty0, int tx0, int z, int kz, int warp, int lane) {
   using G = Geometry<KH, S, Rows>;
@@ -516,14 +492,14 @@ __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __ha
     }
     const int t0 = u0 > q * kTaps ? u0 - q * kTaps : 0;
     const int t1 = u1 - q * kTaps < kTaps ? u1 - q * kTaps : kTaps;
-    accumulate<Kc, CT, KH, S, Rows, A, Ahead>(acc, s, w, q, kcs, t0, t1, warp, lane);
+    accumulate<Kc, CT, KH, S, Rows, A>(acc, s, w, q, kcs, t0, t1, warp, lane);
   }
 }
 
 // A convolution (conv_sums), finished in shared memory (stage) then written (store), or its partial sums
 // (spill) when K is split. Batch: a batch of images (BatchParams); without it, RIFE keeps its former
 // registers.
-template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A, bool Ahead = false, bool Batch = false>
+template <int Kc, int CT, int KH, int S, int Rows, In I, Out O, Acc A, bool Batch = false>
 __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
   static_assert(Kc % 16 == 0 && CT % 16 == 0, "channels by 16");
   static_assert(I != In::kImage || Kc == 16, "the frame fits in one slice of 16 channels");
@@ -543,7 +519,7 @@ __global__ void __launch_bounds__(kThreads, 2) conv_kernel(ParamsOf<Batch> p) {
   const int phase = z / p.tiles, tile = z - phase * p.tiles;
 
   Frag<A> acc[Rows * 2][CT / 8];
-  conv_sums<Kc, CT, KH, S, Rows, I, A, Ahead>(acc, s, p, ty0, tx0, z, kz, warp, lane);
+  conv_sums<Kc, CT, KH, S, Rows, I, A>(acc, s, p, ty0, tx0, z, kz, warp, lane);
   if (p.ksplit > 1) {
     spill<CT, Rows, A, Batch>(acc, p, ty0, tx0, z, kz, warp, lane);
     return;

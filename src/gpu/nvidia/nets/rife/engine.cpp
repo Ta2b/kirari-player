@@ -146,12 +146,11 @@ std::expected<std::unique_ptr<RifeFusedEngine>, Refusal> RifeFusedEngine::load(
     return std::unexpected(std::move(ok.error()));
 
   const std::vector<int> reduce(key.plan.reduce.begin(), key.plan.reduce.begin() + key.plan.blocks);
-  constexpr RifeNativePrecision precision{ConvSums::kF32, ConvSums::kF32};
   auto tuned = native_preset(key);
   const bool autotune = tuned.empty() && tune_without_preset();
   std::string error;
-  auto net = RifeNativeNet::create(pieces, reduce, key.height, key.width, precision, scratch.stream, tuned,
-                                   error, autotune);
+  auto net =
+      RifeNativeNet::create(pieces, reduce, key.height, key.width, scratch.stream, tuned, error, autotune);
   if (!net) return refuse(RefusalCode::FormatUnsupported, "CUDA RIFE: " + error);
   auto engine = for_key(key);
   engine->net_ = std::move(net);

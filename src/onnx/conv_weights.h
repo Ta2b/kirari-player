@@ -1,6 +1,7 @@
 // The weight layout of the native convolution kernels: an ONNX Conv weight [cout][cin][k][k] (ConvTranspose:
 // [cin][cout][k][k]) reordered as [cout][k²][cin], the layout every CUDA layer reads. The one copy of this
-// permutation for the weight readers of onnx/ (RIFE, GMFSS, GMFlow, ArtCNN, the GMFSS pair).
+// permutation for the weight readers of onnx/ (RIFE, GMFSS, GMFlow, ArtCNN, the GMFSS pair) and of the SPAN
+// package (gpu/span_fp8/onnx_weights.cpp).
 #pragma once
 
 #include <span>
