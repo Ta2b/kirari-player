@@ -98,6 +98,9 @@ kirari_add_spirv(kirari_vk_compute
     "ingest_combine_planes_f16|${glsl}/ingest_combine.comp|KIRARI_FROM_PLANES,KIRARI_TENSOR_F16"
     "scene_diff_planes|${glsl}/scene_diff.comp|KIRARI_FROM_PLANES"
     "yuv_window_planes|${glsl}/yuv_window.comp|KIRARI_FROM_PLANES"
+  # GMFSS splat with the native atomic float addition (VK_EXT_shader_atomic_float).
+    "gmfss_splat_atomic|${glsl}/gmfss_splat.comp|KIRARI_ATOMIC_FLOAT"
+    "gmfss_splat_atomic_f16|${glsl}/gmfss_splat.comp|KIRARI_ATOMIC_FLOAT,KIRARI_TENSOR_F16"
   VARIANT f16
   DEFINES KIRARI_TENSOR_F16
   VARIANT_SHADERS ${tensor_shaders})

@@ -21,23 +21,21 @@ namespace {
 
 constexpr char kGmfssCudaTag[] = "cuda-fixe-v1";
 
-// The GridNet read from the whole fusion the manifest names, checked by its fingerprint.
-std::expected<onnx::GmfssGrid, Refusal> native_grid(const std::filesystem::path& manifest_path) {
-  auto manifest = onnx::load_gmfss_manifest(manifest_path);
-  if (!manifest) return std::unexpected(std::move(manifest.error()));
-  auto bytes = onnx::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[0], manifest->digests[0]);
+// The GridNet read from the whole fusion the manifest names, checked by its fingerprint. The manifest is read
+// once by the caller.
+std::expected<onnx::GmfssGrid, Refusal> native_grid(const std::filesystem::path& manifest_path,
+                                                    const onnx::GmfssFusedManifest& manifest) {
+  auto bytes = onnx::read_gmfss_piece(manifest_path.parent_path(), manifest.pieces[0], manifest.digests[0]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   auto grid = onnx::gmfss_grid(*bytes);
   return grid;
 }
 
 std::expected<std::array<RifeNativePiece, 4>, Refusal> native_ifnet(
-    const std::filesystem::path& manifest_path) {
-  auto manifest = onnx::load_gmfss_manifest(manifest_path);
-  if (!manifest) return std::unexpected(std::move(manifest.error()));
-  auto bytes = onnx::read_gmfss_piece(manifest_path.parent_path(), manifest->pieces[1], manifest->digests[1]);
+    const std::filesystem::path& manifest_path, const onnx::GmfssFusedManifest& manifest) {
+  auto bytes = onnx::read_gmfss_piece(manifest_path.parent_path(), manifest.pieces[1], manifest.digests[1]);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
-  auto layers = onnx::gmfss_ifnet_blocks(*bytes, manifest->height, manifest->width);
+  auto layers = onnx::gmfss_ifnet_blocks(*bytes, manifest.height, manifest.width);
   if (!layers) return std::unexpected(std::move(layers.error()));
   std::array<RifeNativePiece, 4> pieces;
   for (std::size_t k = 0; k < pieces.size(); ++k) {
@@ -61,9 +59,9 @@ std::expected<std::unique_ptr<GmfssFusedEngine>, Refusal> load_direct_fusion(
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   if (key.height != manifest->height || key.width != manifest->width)
     return refuse(RefusalCode::ShapeInvalid, "CUDA GMFSS fusion: artifact size inconsistent");
-  auto grid = native_grid(path);
+  auto grid = native_grid(path, *manifest);
   if (!grid) return std::unexpected(std::move(grid.error()));
-  auto ifnet = native_ifnet(path);
+  auto ifnet = native_ifnet(path, *manifest);
   if (!ifnet) return std::unexpected(std::move(ifnet.error()));
   FusedScratch loading;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&loading.stream, cudaStreamNonBlocking),

@@ -1,3 +1,7 @@
+// The GMFSS fusion engine under CUDA (engine.h, GmfssFusedEngine): the native IFNet and GridNet of GMFSS
+// Fortuna Union on the inputs the pair and the splats wrote, and the GridNet slices the splats can write
+// directly (packed_splats). Reference: GMFSS Fortuna Union, the fusion exported by
+// tools/gmfss/export_gmfss.py.
 #include "gpu/nvidia/nets/gmfss/engine.h"
 
 #include <algorithm>

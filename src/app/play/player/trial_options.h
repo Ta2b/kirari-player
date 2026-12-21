@@ -98,6 +98,8 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Secours, "2026-12-22", "docs/engines.md"},
     {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Secours, "2026-12-22", "docs/engines.md"},
     {"KIRARI_AB_RIFE_RESIDENT",               Trial::Secours, "2026-12-22", "docs/engines.md"},
+    // CUDA RIFE without a preset: tuned on the bench, same bits as the reference shape (nets/rife/engine.cpp).
+    {"KIRARI_AB_RIFE_TUNE",                   Trial::Essai, "2027-01-31", "docs/engines.md"},
     {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/engines.md"},
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/engines.md"},
     // CUDA TemporalFix: the sums of its convolutions, "mixed" or "f32" instead of f16, to measure the quality
@@ -105,6 +107,8 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_TFIX_SUMS",                   Trial::Essai, "2027-01-31", "docs/temporalfix.md"},
     // Vulkan: float16 sums of the packed direct path flushed every 16, 32 or 64 channels (device/profile.h).
     {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2026-12-31", "docs/engines.md"},
+    // Vulkan: GMFSS splat by native atomic float addition (VK_EXT_shader_atomic_float, gmfss_splat.comp).
+    {"KIRARI_AB_VK_ATOMIC_FLOAT",             Trial::Essai, "2027-01-31", "docs/engines.md"},
     // Vulkan: Conv as float16 products in pairs with a float sum (v_dot2_f32_f16, net/program.h,
     // Target::f16_dot2), by default under RADV; 0 turns it off (fallback, ABBA), 1 forces it in GLSL under
     // the AMD driver (trial to measure on a Radeon 860M).
