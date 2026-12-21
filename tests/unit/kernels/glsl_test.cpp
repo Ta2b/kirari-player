@@ -83,7 +83,6 @@ TEST_CASE("GLSL: the numbers are those of spec.h", "[glsl]") {
   CHECK(held.type == GlslType::Uint);
   CHECK(held.integer == kHeldThreshold);
   CHECK(find(constants, "KIRARI_RIFE_ALIGN").integer == kRifeAlign);
-  CHECK(find(constants, "KIRARI_RIFE_PAD_LUMA_P010").integer == 4096);
   // mat3 column by column: the second value is row 1 of column 0.
   const GlslConstant& m = find(constants, "KIRARI_BT709_TO_BT2020");
   REQUIRE(m.values.size() == 9);

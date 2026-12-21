@@ -218,10 +218,4 @@ Done KernelRunner::transfer(Recorder& recorder, TransferOp op, const TensorView&
                      {groups_for(src.width), groups_for(src.height), 1});
 }
 
-double scene_sum(std::span<const float> partials) {
-  double sum = 0.0;
-  for (const float partial : partials) sum += static_cast<double>(partial);
-  return sum;
-}
-
 }  // namespace kirari::gpu::vk

@@ -1,3 +1,4 @@
+// The coopmat_m8 variant (8 × 16 × 16 tiles); the contract is in conv_m8.h.
 #include "gpu/vulkan/backend/net/conv_m8.h"
 
 #include <array>

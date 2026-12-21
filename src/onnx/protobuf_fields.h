@@ -5,7 +5,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "lower/protobuf.h"
@@ -65,6 +68,36 @@ inline void put_delimited(std::vector<std::byte>& out, std::uint32_t number, Byt
   put_varint(out, (std::uint64_t{number} << 3U) | 2U);
   put_varint(out, payload.size());
   out.insert(out.end(), payload.begin(), payload.end());
+}
+
+// The refusal of a model whose protobuf does not read: one code for every reader and rewrite of onnx/.
+inline std::unexpected<Refusal> malformed(std::string detail) {
+  return std::unexpected(Refusal{RefusalCode::ModelUnreadable, std::move(detail)});
+}
+
+inline constexpr std::uint32_t kModelGraph = 7;  // ModelProto.graph
+
+// The model with its main graph replaced by new_graph, the other fields copied as they are and in their
+// order: the one copy of this rewrite. Two graph fields (protobuf merges them, a rewrite would keep one of
+// them unchanged) are refused, as onnx_graph_field refuses them.
+inline std::expected<std::vector<std::byte>, Refusal> with_graph(Bytes model, Bytes new_graph) {
+  std::vector<std::byte> out;
+  out.reserve(model.size() + new_graph.size());
+  Fields fields(model);
+  RawField field;
+  bool replaced = false;
+  while (fields.next(field)) {
+    if (field.number == kModelGraph && field.delimited) {
+      if (replaced) return malformed("ONNX: two graph fields in the model");
+      put_delimited(out, kModelGraph, new_graph);
+      replaced = true;
+    } else {
+      out.insert(out.end(), field.raw.begin(), field.raw.end());
+    }
+  }
+  if (!fields.ok()) return malformed("ONNX: malformed model protobuf");
+  if (!replaced) return malformed("ONNX: no main graph");
+  return out;
 }
 
 }  // namespace kirari::onnx::protobuf

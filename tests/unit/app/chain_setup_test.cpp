@@ -263,6 +263,23 @@ TEST_CASE("C45-01: a kept reduced precision is shown on screen, quantified or no
   CHECK_FALSE(blind.contains("dB"));
   CHECK_FALSE(blind.empty());
   CHECK(blind != full);
+  // A gain from the preset table is said to be the reference card's.
+  gpu::PrecisionNotice table = measured;
+  table.gain_from_table = true;
+  const std::string from_table = reduced_precision_notice("RIFE", table).str();
+  CHECK(from_table.contains("+50"));
+  CHECK(from_table.contains("reference card"));
+  // A float32 network computed in float16 is announced, alone or with reduced layers.
+  const std::string half =
+      reduced_precision_notice("ArtCNN", gpu::PrecisionNotice{.half_storage = true}).str();
+  CHECK(half.contains("ArtCNN"));
+  CHECK(half.contains("FP16"));
+  CHECK(half.contains("not measured"));
+  gpu::PrecisionNotice both = measured;
+  both.half_storage = true;
+  const std::string with_layers = reduced_precision_notice("ArtCNN", both).str();
+  CHECK(with_layers.contains("FP16"));
+  CHECK(with_layers.contains("+50"));
 }
 
 TEST_CASE("B08-01: Ctrl+I turns interpolation back on at the factor the session had, not at ×3",

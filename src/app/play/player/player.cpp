@@ -33,6 +33,7 @@
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/chain_stats.h"
+#include "app/play/live/chain_verdict.h"
 #include "app/play/player/crash_dump.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player_engines.h"
@@ -288,7 +289,9 @@ struct LossRelaunch {
         scripted(options.stop_after_us > 0 || options.snapshot || !options.keys.empty() ||
                  options.bench_out || options.data_dir),
         lost_recently(options.relaunched == RelaunchedFor::GpuLost ||
-                      (reopened && reopened->reason == RelaunchReason::GpuLost)),
+                      options.relaunched == RelaunchedFor::CudaCrash ||
+                      (reopened && (reopened->reason == RelaunchReason::GpuLost ||
+                                    reopened->reason == RelaunchReason::CudaCrash))),
         launched_s(now_s) {}
 
   // True if the player relaunches: play() then returns without an error.
@@ -296,7 +299,11 @@ struct LossRelaunch {
                   std::optional<std::int64_t> start_us, bool paused) const {
     if (scripted || refused.code != RefusalCode::DeviceLost) return false;
     if (!relaunch_allowed(lost_recently, launched_s)) return false;
-    if (!ask_relaunch(paths, file, start_us, paused, RelaunchReason::GpuLost)) return false;
+    // Our kernels crashed on a healthy screen (run_chain, cuda_crash): the relaunch says so, its chain plays
+    // under Vulkan.
+    const RelaunchReason reason =
+        refused.key == kCudaCrashKey ? RelaunchReason::CudaCrash : RelaunchReason::GpuLost;
+    if (!ask_relaunch(paths, file, start_us, paused, reason)) return false;
     log_channel("app")->error("{}; the player restarts", refused.detail);
     return true;
   }

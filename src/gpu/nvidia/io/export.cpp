@@ -2,6 +2,7 @@
 // output written as NV12 or P010 into the image of NVENC's pool, on the current lane, then the image declared
 // finished by a host callback of the stream.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -248,7 +249,11 @@ void CudaBackend::unmap_fences(std::span<std::byte> block) {
 
 std::expected<void, Refusal> CudaBackend::health() {
   if (auto ok = bind(); !ok) return ok;
-  for (cudaStream_t stream : streams_) {
+  // The lanes, and the uploads of software decoding, whose copy fails outside any lane.
+  std::array<cudaStream_t, kLanes + 1> queues{};
+  std::ranges::copy(streams_, queues.begin());
+  if (uploads_) queues.back() = uploads_->transfer();
+  for (cudaStream_t stream : queues) {
     if (stream == nullptr) continue;
     const cudaError_t state = cudaStreamQuery(stream);
     if (state == cudaSuccess || state == cudaErrorNotReady) continue;

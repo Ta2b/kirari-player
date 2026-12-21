@@ -30,6 +30,17 @@ TEST_CASE("CUDA: no pending error in a fresh process", "[backend_cuda][cuda]") {
   CHECK(clear_error() == cudaSuccess);
 }
 
+// D01-01: a refused call does not leave its code to the next launcher, which reads cudaGetLastError().
+TEST_CASE("CUDA: a refused allocation leaves no pending error", "[backend_cuda][cuda]") {
+  int count = 0;
+  if (cudaGetDeviceCount(&count) != cudaSuccess || count == 0) SKIP("no NVIDIA GPU");
+  void* huge = nullptr;
+  const auto refused = cuda_check(cudaMalloc(&huge, std::size_t{1} << 50), "cudaMalloc");
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == RefusalCode::GpuMemoryExhausted);
+  CHECK(cudaGetLastError() == cudaSuccess);
+}
+
 TEST_CASE("CUDA: the sticky error of the trial is kept without runtime state or stream",
           "[backend_cuda][cuda][no_gpu]") {
   CHECK(trial_cuda_refusal(cudaErrorIllegalAddress, "trial").code == RefusalCode::DeviceLost);

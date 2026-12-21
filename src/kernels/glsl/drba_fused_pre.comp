@@ -7,7 +7,7 @@
 
 layout(local_size_x = 256) in;
 
-layout(std430, binding = 0) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // 7 plans
+layout(std430, binding = 0) readonly buffer Pair01 { KIRARI_TENSOR v[]; } pair01;  // 7 planes
 layout(std430, binding = 1) readonly buffer Pair12 { KIRARI_TENSOR v[]; } pair12;
 layout(std430, binding = 2) writeonly buffer X0 { KIRARI_TENSOR v[]; } x0;
 layout(std430, binding = 3) writeonly buffer X1 { KIRARI_TENSOR v[]; } x1;

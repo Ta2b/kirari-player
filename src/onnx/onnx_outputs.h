@@ -1,7 +1,7 @@
 // Changing the outputs of an ONNX graph, at the protobuf format level, without an onnx dependency: used to
 // derive from RIFE its "motion" variant, which outputs the flow and the mask instead of the image
 // (kernels/spec/warp.h). All the rest of the model (nodes, weights, metadata) is copied byte for byte; nodes
-// that became useless remain, TensorRT drops them.
+// that became useless remain, and the readers that walk back from the outputs never reach them.
 #pragma once
 
 #include <cstddef>

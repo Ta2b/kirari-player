@@ -153,6 +153,13 @@ Refusal curl_failure(int code, int http_status);
 // revocation (curl_system_args).
 std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds);
 
+// Text curl may receive on its command line. Under Windows, the system's curl.exe reads its command line back
+// in the system's ANSI code page, whose best-fit mapping turns U+FF02 into '"' or U+00A5 into '\\': only
+// printable ASCII crosses it unchanged, so anything else from outside (a title, an address from an answer) is
+// refused or escaped first (json_quoted). An address also refuses the space, the quote and the backslash.
+bool curl_command_text(std::string_view text);
+bool curl_command_url(std::string_view url);
+
 // Where "Download page" leads: the release's notes page if it is under https://github.com/<repo>/, otherwise
 // the repository's releases page (a manifest, or update.toml, does not lead the user elsewhere).
 std::string download_page_url(std::string_view notes_url, std::string_view repo);

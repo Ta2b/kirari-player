@@ -30,7 +30,7 @@ std::optional<bool> ansi_page_decides(std::uint32_t page, std::u16string_view te
 #ifdef _WIN32
 namespace {
 
-// The SYSTEM's ANSI code page, the one programs without a UTF-8 manifest read back (trtexec, curl, tar).
+// The SYSTEM's ANSI code page, the one programs without a UTF-8 manifest read back (curl, tar).
 // kirari's executables carry activeCodePage=UTF-8: for them CP_ACP is 65001, whatever the system's page. 0
 // when it cannot be read.
 UINT system_ansi_code_page() {

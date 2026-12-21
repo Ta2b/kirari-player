@@ -8,20 +8,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/eventually.h"
+
 namespace kirari::app::play {
 namespace {
 
 using std::chrono::milliseconds;
 
-// Waits for a condition to become true, at most two seconds.
-template <typename Condition>
-bool eventually(Condition&& condition) {
-  for (int i = 0; i < 400; ++i) {
-    if (condition()) return true;
-    std::this_thread::sleep_for(milliseconds(5));
-  }
-  return false;
-}
+using test::eventually;
 
 }  // namespace
 
@@ -46,9 +40,16 @@ TEST_CASE("On-demand sampling: it runs while it is read, sleeps afterwards, rest
   REQUIRE(eventually([&] { return rounds >= 5; }));
 
   // The OSD hidden: no more reading, the reading falls asleep (at most one round still under way).
+  // Waits until no round has started for 100 ms (a loaded runner may take longer than a fixed 200 ms to let
+  // the round under way end), then checks that it stays asleep.
   reading = false;
-  std::this_thread::sleep_for(milliseconds(200));
-  const int asleep = rounds;
+  int asleep = rounds;
+  REQUIRE(eventually([&] {
+    const int seen = rounds;
+    std::this_thread::sleep_for(milliseconds(100));
+    asleep = rounds;
+    return asleep == seen;
+  }));
   std::this_thread::sleep_for(milliseconds(300));
   CHECK(rounds <= asleep + 1);
 
