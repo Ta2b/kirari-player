@@ -73,7 +73,8 @@ int staged_glue_smem(std::span<const int> scales);
 // weights stored for a tile of 32, without splitting K.
 using FinishLaunch = void (*)(dim3 grid, int smem, cudaStream_t stream, const Params& p,
                               const FusedFinishParams& f);
-// shared_phases: the four phases in one CTA, reserved to the Lite K32 head measured at 1080p.
+// shared_phases: the four phases in one CTA (finish_four), requested with FP32 sums only for RIFE 4.22 lite
+// at 1920 × 1088 on a 60-SM Ada card (net.cu, finish_layer).
 FinishLaunch pick_finish(ConvSums sums, int kc, int rows, bool shared_phases = false);
 
 }  // namespace kirari::gpu::cuda::rife_native
@@ -233,16 +234,15 @@ inline bool finish_fits(const Layer& layer, const FusedFinishParams& f) {
          (f.x_pitch == 0 || f.x_pitch == 32 || f.x_pitch == kRifeCompactFlowPitch);
 }
 
-// The launch of a layer for the bench (kernels/conv/bench.h), of the set shape (shape), weights w. Every kept
-// shape returns the same bits as the reference: the tuning chooses the speed, never the image (a change to
-// the kernels does not change the export through another tuning). layer must live as long as the launch.
+// The launch of a layer for the bench (kernels/conv/bench.h), of the set shape (shape), weights w. Every
+// shape the bench keeps returns the same bits as the reference: the tuning chooses the speed, never the
+// image. The compiled presets of the reference card are not benched, and those that split K do not return the
+// reference's bits (nets/rife/engine.cpp). layer must live as long as the launch.
 inline Bench::Shot bench_shot(const Layer& layer, const void* w) {
   return Bench::Shot{
       .in_bytes = layer.in_bytes(),
       .out_bytes = layer.out_bytes(),
       .partial_bytes = layer.partial_bytes(),
-      .sums = layer.sums,
-      .bit_exact = true,
       .enqueue = [&layer, w](cudaStream_t stream, const __half* in, __half* out, float* partial) {
         enqueue(layer, stream, params(layer, in, out, partial, w));
       }};

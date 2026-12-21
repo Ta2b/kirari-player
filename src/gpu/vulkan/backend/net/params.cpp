@@ -1,3 +1,4 @@
+// Parameters of the IR nodes as the kernels read them; the contract is in params.h.
 #include "gpu/vulkan/backend/net/params.h"
 
 #include <algorithm>

@@ -1,4 +1,8 @@
-// Sections: Glue relay; Native glue.
+// The first convolution of a block of the native RIFE with its input computed on the fly (nets/rife/plan.h,
+// pick_glue, pick_d2_taps): the relay layout that gathers the flow and the attributes of the previous blocks,
+// then the glue kernels at full resolution (D1) and at half (D2). Same roundings and same order of the sums
+// as fused_glue followed by conv_kernel (nets/rife/fused.cuh, kernels/conv/conv.cuh). Sections: Glue relay;
+// Native glue.
 #include <cstddef>
 #include <cstdint>
 #include <span>

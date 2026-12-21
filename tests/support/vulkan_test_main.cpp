@@ -15,5 +15,7 @@ int main(int argc, char* argv[]) {
   if (errors.empty()) return result;
   std::fprintf(stderr, "\n%zu Vulkan validation layer error(s):\n", errors.size());
   for (const std::string& error : errors) std::fprintf(stderr, "  %s\n", error.c_str());
-  return result != 0 ? result : 1;
+  // 1 whatever Catch2 returned: its 4 ("everything skipped", SKIP_RETURN_CODE in tests/CMakeLists.txt) would
+  // have turned a recorded layer error into a green "Skipped".
+  return 1;
 }

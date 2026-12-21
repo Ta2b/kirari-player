@@ -4,6 +4,7 @@
 // described from them (upscale()).
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <memory>
@@ -34,6 +35,7 @@
 #include "kernels/spec/rife.h"
 #include "media/hw_api.h"
 #include "media/source.h"
+#include "onnx/rife_split.h"
 
 namespace kirari::app::play {
 
@@ -99,6 +101,24 @@ media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice&
 
 // --- Engines of one opening ---
 
+// A network loaded in our native CUDA kernels besides SPAN, and what its Vulkan reference builds for the
+// verdict (chain_verdict.h): the source model, which the reference derives into the same pieces as the
+// loader, at the same size. The loaders note one per network they load under CUDA.
+enum class NativeRole : std::uint8_t { TemporalFix, RifeImage, RifeMotion, RifeHalf, Drba, Gmfss };
+struct NativeNetwork {
+  NativeRole role = NativeRole::RifeMotion;
+  std::filesystem::path model;     // RIFE's ONNX, DistilDRBA's, TemporalFix's; GMFSS: its pair graph fixed
+  std::filesystem::path fusion;    // GMFSS: its fusion graph fixed to the same planes
+  WorkSize size;                   // the frames the network reads
+  kernels::RifeGeometry geometry;  // RIFE, DistilDRBA, GMFSS: its padded planes
+  bool motion = false;             // RIFE, DistilDRBA: flow and mask (warp after), otherwise the image
+  onnx::RifeFusedOutput output = onnx::RifeFusedOutput::Motion;  // RIFE: the fused split's output
+  bool half = false;                                             // TemporalFix: the network at half size
+  // The size the verdict cannot reproduce under Vulkan (GMFSS's motion at 720p, CUDA only): not judged, said
+  // in the log.
+  std::string unjudged;
+};
+
 // Declaration order = reverse destruction order: the engines go before their backend.
 struct ChainEngines {
   ChainEngines() = default;
@@ -120,8 +140,9 @@ struct ChainEngines {
   // then.
   std::optional<render::Anime4kChoice> anime4k;
   std::optional<ModelChoice> span_list;
-  std::optional<SpanVariant> span_variant;  // its native variant, built in its place (span_variants.h)
-  int factor = 1;                           // kSpanFactor with SPAN
+  std::optional<SpanVariant> span_variant;     // its native variant, built in its place (span_variants.h)
+  std::vector<NativeNetwork> native_networks;  // the other networks in native CUDA (NativeNetwork)
+  int factor = 1;                              // kSpanFactor with SPAN
   int order_factor = 0;  // the factor that decides the order of the warp and SPAN (0: unknown, in Auto)
   // This opening's shape (ring, warp order) and its measurements: what a setting changed live must find
   // again, otherwise the chain reopens (chain_shape.h).

@@ -36,8 +36,7 @@ constexpr bool is_scene_cut(double score) {
 //   worst = max of the deviations; held if worst × 100 ≤ threshold × 256, threshold in hundredths of a level.
 // 16 and not 32: at 32 × 32, a distant blink or a changing digit was diluted under the threshold.
 inline constexpr int kHeldBlock = 16;
-inline constexpr std::uint32_t kHeldThreshold = 70;   // 0.70 of an 8-bit level
-inline constexpr std::uint32_t kHeldNoiseFloor = 40;  // 0.40: within the noise, never by default
+inline constexpr std::uint32_t kHeldThreshold = 70;  // 0.70 of an 8-bit level
 
 constexpr std::uint32_t held_scale(Format f) {
   return 256U / level_unit(f);

@@ -31,17 +31,6 @@ struct StreamEnd {
   std::uint32_t epoch = 0;
 };
 
-// Opaque base of a Program (engines of a Plan), built by prepare, run by gpu.
-class ProgramBase {
- public:
-  virtual ~ProgramBase() = default;
-  virtual std::uint64_t plan_hash() const = 0;
-};
-
-struct Install {
-  std::shared_ptr<const ProgramBase> program;
-};
-
 // User commands, routed by app to the threads concerned.
 namespace cmd {
 struct Play {};

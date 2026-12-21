@@ -102,13 +102,14 @@ TEST_CASE("free rate: a hiccup at the measurement ceiling is caught up too", "[f
 }
 
 TEST_CASE("free rate: a really slow GPU is not taken for a hiccup", "[free]") {
-  // 60 ms per interpolated frame: more than a pair. The lone measured frames hold the estimate high, the
-  // starved pairs probe it without letting it run away.
+  // 60 ms per interpolated frame: more than a pair. One pair in two carries an interpolated frame, then its
+  // source in place of the instant past it; these hold the estimate high, the starved pairs between them
+  // probe it without letting it run away.
   Session s;
   s.rate.cost(2, 2 * 60'000, s.now);
   const Played slow = play(s.rate, s.grid, s.id, s.now, 30, 60'000);
-  CHECK(slow.pairs_of_two == 0);
-  CHECK(slow.lone > 0);
+  CHECK(slow.pairs_of_two > 0);
+  CHECK(slow.starved > 0);
   CHECK(s.rate.info(s.now).service_us >= 30'000);
 }
 

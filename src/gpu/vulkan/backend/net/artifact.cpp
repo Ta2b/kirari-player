@@ -1,3 +1,4 @@
+// The Vulkan engine's artifact: serialization, check and reading back; the contract is in artifact.h.
 #include "gpu/vulkan/backend/net/artifact.h"
 
 #include <array>
@@ -334,6 +335,8 @@ void fields(Ar& ar, S& n)
   ar(n.loss_db);
   ar(n.gain_measured);
   ar(n.gain_percent);
+  ar(n.gain_from_table);
+  ar(n.half_storage);
 }
 
 template <class Ar, class S>
@@ -345,6 +348,8 @@ void fields(Ar& ar, S& a)
   ar(a.model_sha256);
   ar(a.device_key);
   ar(a.fp16);
+  ar(a.strict);
+  ar(a.half_storage);
   ar(a.graph);
   ar(a.choices);
   ar(a.dispatches);
@@ -352,8 +357,11 @@ void fields(Ar& ar, S& a)
   ar(a.notice);
 }
 
-// The enumerations read back stay within their bounds (the last value of each).
-bool enums_valid(const ArtifactData& a) {
+// The enumerations that choose a code path on the host stay within their bounds (the last value of each):
+// tensor kind, type and layout, operation, fill type, binding kind. The others (activation, padding, resize,
+// grid, block and pad modes…) only become shader constants; a file whose xxHash64 sum holds carries what
+// the build wrote.
+bool host_enums_valid(const ArtifactData& a) {
   for (const lower::Tensor& t : a.graph.tensors) {
     if (t.kind > lower::TensorKind::Activation || t.type > lower::DataType::I64 ||
         t.layout > lower::Layout::Nhwc16 || t.value.type > lower::DataType::I64) {
@@ -450,7 +458,7 @@ std::expected<ArtifactData, Refusal> deserialize(std::span<const std::byte> byte
   Reader reader(body.subspan(kHeader));
   ArtifactData data;
   reader(data);
-  if (reader.failed() || !reader.done() || !enums_valid(data)) {
+  if (reader.failed() || !reader.done() || !host_enums_valid(data)) {
     return std::unexpected(
         Refusal{RefusalCode::CacheIo, "artifact unreadable: field truncated or out of bounds"});
   }

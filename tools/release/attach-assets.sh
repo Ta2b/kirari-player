@@ -30,6 +30,14 @@ gh release view "$tag" -R "$repo" >/dev/null 2>&1 \
   || gh release view "$tag" -R "$repo" >/dev/null
 
 pre="$(gh release view "$tag" -R "$repo" --json isPrerelease -q .isPrerelease)"
+# A release created by hand to hold the hardware reports is final and "latest" by default: "latest" would name
+# a release without a signed manifest until "publish". Without manifest.toml it goes back to a pre-release,
+# which "publish" makes final.
+if [ "$pre" != true ] && ! gh release view "$tag" -R "$repo" --json assets -q '.assets[].name' | grep -qx manifest.toml
+then
+  gh release edit "$tag" -R "$repo" --prerelease --latest=false
+  pre=true
+fi
 clobber=()
 if [ "$pre" = true ]; then
   clobber=(--clobber)

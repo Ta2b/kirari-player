@@ -1,15 +1,16 @@
 // Autotuner of the Vulkan engine: for each node that has several variants (convolutions), keeps a variant
 // whose output agrees with the direct kernel's (a driver whose cooperative matrices get it wrong does not
 // break the image). Search order: user cache (per GPU and driver name, model and resolution, layer
-// signature), preset table of the family (tune/presets.h), table of the neighbouring family, then the default
-// candidate. In TuneMode::Tables, nothing is timed: a table or default choice is only checked against the
-// direct kernel, like a cache choice decided under another driver version; the default candidate is the one
-// the family's rule deduces (tune/deduced.h). The player always sticks to that. In TuneMode::Full
+// signature), preset table recorded on this card (tune/presets.h), then the default candidate; the table of
+// another card is not taken without measurement. In TuneMode::Tables, nothing is timed: a table or default
+// choice is only checked against the direct kernel, like a cache choice decided under another driver version;
+// the default candidate is the one the family's rule deduces (tune/deduced.h). The player always sticks to
+// that. In TuneMode::Full
 // (--vk-autotune only), everything the cache does not know is measured, without the tables: each candidate is
 // probed (one pass) then, if it is not far from the fastest, timed alone, on pseudo-random inputs, through
 // timestamp queries: all its passes (warm-up included, several dispatches chained each) in one submission, a
 // timestamp between two, and the median of the counted passes wins. TuneMode::ShortList only measures the
-// first three of the neighbouring table (short_list).
+// first three of another card's table (short_list).
 #pragma once
 
 #include <algorithm>
@@ -63,15 +64,26 @@ float tuning_input(lower::DataType type, std::uint64_t index);
 // output is allowed a wider difference than that of float sums, per layer as well as end to end.
 inline bool low_precision(const KernelChoice& c) {
   return c.variant == "coopmat_acc16" || c.variant.ends_with("_f16p") || c.variant == "coopmat_int8" ||
-         (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
+         c.variant == "dot4_int8" || (c.variant.starts_with('c') && c.variant.ends_with("_wino"));
+}
+
+// The variants whose result rounds more than float16 storage with float sums: the reduced precision ones, and
+// the float-sum forms of cN_wino ("c<C>_wino_f32", net/conv_cn_wino.h), whose transformed weights and input
+// transform round in float16 before the float sums. Those keep the per-layer tolerance and the strict gate of
+// float sums (the end-to-end gate measures their loss against the float twin), but their loss is announced
+// with the others (PrecisionNotice).
+inline bool announced_precision(const KernelChoice& c) {
+  return low_precision(c) || (c.variant.starts_with('c') && c.variant.ends_with("_wino_f32"));
 }
 
 // What the timestamps of a measurement say. Reversed: the clock is wrong, the measurement is redone and, at
 // the third reading, moves to the host for all following ones. Equal: the resolution of the driver's clock
 // exceeds the pass's duration (small node), which does not incriminate the clock: more dispatches are chained
-// per pass, and, at the ceiling, this choice alone is timed on the host.
+// per pass, and, at the ceiling, this choice alone is timed on the host. The differences are taken modulo
+// 2^valid_bits (timestampValidBits): a counter that wraps between two stamps is not reversed; a difference
+// past half the counter's range is.
 enum class StampCheck : std::uint8_t { Ok, Backwards, Flat };
-StampCheck check_stamps(std::span<const std::uint64_t> ticks);
+StampCheck check_stamps(std::span<const std::uint64_t> ticks, std::uint32_t valid_bits = 64);
 inline constexpr std::uint32_t kMaxStampRepeats = 192;
 // The dispatches per pass to try when the timestamps are equal: four times as many, up to the ceiling.
 constexpr std::uint32_t longer_repeats(std::uint32_t repeats) {
@@ -79,8 +91,8 @@ constexpr std::uint32_t longer_repeats(std::uint32_t repeats) {
   return grown > kMaxStampRepeats ? kMaxStampRepeats : grown;
 }
 
-// What the autotuner times. Tables, the default: nothing; the first launch on a known family only waits for
-// the output check. ShortList: like Tables, except that a layer only the neighbouring table knows is decided
+// What the autotuner times. Tables, the default: nothing; the first launch on a recorded card only waits for
+// the output check. ShortList: like Tables, except that a layer only another card's table knows is decided
 // by measuring its three ranks (and the direct kernel, reference of the outputs), not all candidates: seconds
 // instead of minutes on an unknown card. Full: the full autotuner, the bench that fills the tables; no table
 // serves there, so that each layer receives its measured ranks.
@@ -125,14 +137,17 @@ struct Measured {
   std::vector<float> output;
 };
 
-// A layer whose kept choice is reduced precision (low_precision), with its time gain: the median of the
-// choice and that of the best float-sum variant measured alongside (nothing: not measured, choice taken from
-// the cache or float variant set aside at its probe). Serves to announce the loss accepted for speed.
+// A layer whose kept choice is announced (announced_precision), with its time gain: the median of the choice
+// and that of the best variant without float16 rounding measured alongside (nothing: not measured, choice
+// taken from the cache or float variant set aside at its probe). From a preset table, the two are the times
+// the table recorded relative to its fastest rank (from_table): a gain measured on the table's card, not on
+// this one. Serves to announce the loss accepted for speed.
 struct ReducedChoice {
   std::size_t node = 0;
   std::string variant;
   double chosen_us = 0.0;
   std::optional<double> full_precision_us;
+  bool from_table = false;
 };
 
 // The target of the lowering recipes (tune/deduced.h): without cN_wino first under the checked strict gate,
@@ -164,14 +179,13 @@ class Autotuner {
   // without the cache hiding it. Refusal CacheIo.
   std::expected<void, Refusal> save() const;
 
-  std::size_t measured() const { return measured_; }              // choices decided by measurement
-  std::size_t timings() const { return timings_; }                // candidates timed (probe and measurement)
-  std::size_t from_table() const { return from_table_; }          // choices from the family's table
-  std::size_t from_neighbour() const { return from_neighbour_; }  // choices from the neighbouring table
-  std::size_t defaulted() const { return defaulted_; }            // default candidate, for lack of a table
-  std::size_t cached() const { return cached_; }                  // choices read from the cache or a table
-  std::size_t rejected() const { return rejected_; }              // candidates set aside: mismatching output
-  std::size_t pruned() const { return pruned_; }                  // candidates set aside at their probe
+  std::size_t measured() const { return measured_; }      // choices decided by measurement
+  std::size_t timings() const { return timings_; }        // candidates timed (probe and measurement)
+  std::size_t from_table() const { return from_table_; }  // choices from the family's table
+  std::size_t defaulted() const { return defaulted_; }    // default candidate, for lack of a table
+  std::size_t cached() const { return cached_; }          // choices read from the cache or a table
+  std::size_t rejected() const { return rejected_; }      // candidates set aside: mismatching output
+  std::size_t pruned() const { return pruned_; }          // candidates set aside at their probe
   // choices taken from another version of the driver or of the table, output checked again (counted in
   // cached)
   std::size_t reverified() const { return reverified_; }
@@ -190,10 +204,11 @@ class Autotuner {
   std::optional<KernelChoice> from_cache(const lower::Graph& graph, std::size_t node, const std::string& key,
                                          std::span<const KernelChoice> candidates);
   // The first of a table's ranks whose output agrees with the direct kernel; low: the reduced precision
-  // variants allowed.
+  // variants allowed. An announced choice takes the gain `table` recorded at `signature` (table_gain).
   std::optional<KernelChoice> from_ranks(const lower::Graph& graph, std::size_t node,
                                          std::span<const KernelChoice> ranks,
-                                         std::span<const KernelChoice> candidates, bool low);
+                                         std::span<const KernelChoice> candidates, bool low,
+                                         const PresetTable* table, std::uint64_t signature);
   // The input channels of a group of a Conv with several taps (0: a 1 × 1, or not a Conv).
   static std::uint32_t input_channels(const lower::Graph& graph, std::size_t node);
   // Those of a 1 × 1 Conv (0: another layer).
@@ -273,7 +288,9 @@ class Autotuner {
   std::filesystem::path cache_file_;
   TunerOptions options_;
   PresetSelection tables_;
-  double period_ns_ = 0.0;  // 0: no timestamp queries, host measurement
+  // Period and valid bits of the timestamps; period_ns 0: no timestamp queries, host measurement.
+  double period_ns_ = 0.0;
+  std::uint32_t valid_bits_ = 64;
   // Timestamp readings that do not advance: each is measured again; at the third, the measurement moves to
   // the host.
   std::uint32_t bad_stamps_ = 0;
@@ -300,7 +317,6 @@ class Autotuner {
   std::size_t reverified_ = 0;
   std::size_t timings_ = 0;
   std::size_t from_table_ = 0;
-  std::size_t from_neighbour_ = 0;
   std::size_t defaulted_ = 0;
   // The pipelines of the timed variants, apart from the backend's and returned after each measured layer,
   // with the VkPipelineCache that keeps their code: each variant of a layer is its own pipeline (its shapes

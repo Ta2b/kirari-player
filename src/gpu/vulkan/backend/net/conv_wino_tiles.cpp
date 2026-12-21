@@ -1,3 +1,4 @@
+// The winograd_tiles variant (Winograd F(2×2, 3×3) without matrices); the contract is in conv_wino_tiles.h.
 #include "gpu/vulkan/backend/net/conv_wino_tiles.h"
 
 #include <algorithm>

@@ -21,9 +21,8 @@ enum class LockWait : std::uint8_t {
   TryOnly,  // returns CacheBusy at once if the lock is held
 };
 
-// Beyond this, a Block wait returns CacheBusy: another frozen process does not block forever. Longer than the
-// longest build measured, that of a TensorRT engine (about twenty minutes), since removed; not measured again
-// for Vulkan builds.
+// Beyond this, a Block wait returns CacheBusy: another frozen process does not block forever. Not measured:
+// the bound only has to exceed the longest download or derivation an instance can hold the lock for.
 inline constexpr std::chrono::minutes kMaxLockWait{45};
 
 class KeyLock {

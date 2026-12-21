@@ -16,12 +16,6 @@ namespace kirari::media {
 
 // --- Decoding a keyframe ---
 
-std::expected<VideoDecoder, Refusal> open_background_decoder(const TrackInfo& video) {
-  set_thread_role(ThreadRole::Awaited);
-  return VideoDecoder::open(
-      video, DecoderOptions{.attempts = {HwApi::Software}, .threads = background_decoder_threads()});
-}
-
 std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder, int track,
                                         std::int64_t target_us, const std::stop_token& stop) {
   if (!demuxer.seek(target_us, track, SeekTarget::NearestKeyframe)) return std::nullopt;

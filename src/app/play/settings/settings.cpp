@@ -272,15 +272,6 @@ std::string_view badge_text(Badge badge) {
   return {};
 }
 
-std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model) {
-  for (const InterpChoice& choice : kInterpLevels) {
-    if (choice.engine != engine) continue;
-    if (engine == MotionEngine::Rife && choice.rife_model != rife_model) continue;
-    return choice.level;
-  }
-  return std::nullopt;
-}
-
 std::optional<Badge> badge_of(Downscale filter) {
   switch (filter) {
     case Downscale::Hermite:

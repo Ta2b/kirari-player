@@ -16,6 +16,19 @@ std::int64_t up_to_vsync(std::int64_t x, std::int64_t period, std::int64_t origi
   return r == 0 ? x : x + (period - r);
 }
 
+// The next instant t falls past the source d: where the source is shown in its place, or nothing.
+// On a fixed-rate display, at the vsync t if it is less than half a period after the source. Otherwise the
+// next pair would recompute it through the network at almost zero t: one more inference and a slightly
+// softened frame instead of the original drawing. With VRR, at its pts, provided it keeps the minimum spacing
+// to the last frame (earliest). Otherwise the phase stays the one the origin set, never on a source, and the
+// next pair recomputes the source at a small t. The source costs no inference: with a step of about half a
+// pair, this anchors a x2 on the sources, one inference per pair instead of two.
+std::optional<std::int64_t> source_past(std::int64_t t, std::int64_t d, std::int64_t vsync, std::int64_t snap,
+                                        std::int64_t earliest) {
+  if (vsync > 0) return t - d < snap ? std::optional(t) : std::nullopt;
+  return d >= earliest ? std::optional(d) : std::nullopt;
+}
+
 }  // namespace
 
 CadenceStep FreeGrid::origin(const SourceStamp& source, GridEvent event) {
@@ -104,14 +117,16 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
       break;
     }
   }
-  // On a fixed-rate display, the vsync less than half a period after the source also shows it as is.
-  // Otherwise the next pair would recompute it through the network at almost zero t: one more inference and a
-  // slightly softened frame instead of the original drawing.
-  if (vsync > 0 && !source_shown && emitted > 0 && emitted < limit && t > d && t - d < snap) {
-    out.add({.t = {1, 1}, .pts_us = t});  // at the vsync time, like a source caught up before it
-    last_emitted_ = t;
-    ++emitted;
-    base += step;  // the source took the instant of `base`; the next pair aligns after it
+  if (!source_shown && emitted > 0 && emitted < limit && t > d) {
+    if (const std::optional<std::int64_t> at =
+            source_past(t, d, vsync, snap, last_emitted_.value_or(INT64_MIN) + spacing)) {
+      out.add({.t = {1, 1}, .pts_us = *at});
+      last_emitted_ = *at;
+      ++emitted;
+      // The source took the place of the instant; the next one comes one step after it (on a fixed-rate
+      // display, `base` keeps the phase).
+      base = vsync > 0 ? base + step : *at + step;
+    }
   }
   if (emitted == 0) {
     // The GPU cannot fit a frame in this pair: the source alone, as without interpolation. On a fixed-rate

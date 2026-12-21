@@ -17,9 +17,9 @@ enum class Format : std::uint8_t {
   Nv12,       // 8-bit 4:2:0, interleaved CbCr chroma
   P010,       // 10 bits in 16, MSB-aligned (6 low bits zero), interleaved 4:2:0
   P016,       // 16-bit 4:2:0, interleaved chroma
-  Yuv420p,    // 8 bits 4:2:0 planaire
+  Yuv420p,    // 8 bits 4:2:0 planar
   Yuv420p10,  // 10 bits in 16, LSB-aligned, planar 4:2:0
-  Yuv444p16,  // 16 bits 4:4:4 planaire
+  Yuv444p16,  // 16 bits 4:4:4 planar
 };
 
 enum class Matrix : std::uint8_t { Bt601, Bt709, Bt2020Ncl };
@@ -255,8 +255,8 @@ constexpr std::uint16_t unorm16(float v) {
 // an SD image, BT.709 otherwise. SD: fewer than 1280 columns and at most 576 rows, the rule of mpv and
 // libplacebo. The player's only rule: media/color.cpp, the export (export/av_handles.cpp) and the subtitle
 // colors (app/play/player/pipeline.cpp) read it here.
-inline constexpr int kSdWidthLimit = 1280;  // exclue
-inline constexpr int kSdMaxHeight = 576;    // incluse
+inline constexpr int kSdWidthLimit = 1280;  // excluded
+inline constexpr int kSdMaxHeight = 576;    // included
 
 constexpr bool sd_size(int width, int height) {
   return width < kSdWidthLimit && height <= kSdMaxHeight;

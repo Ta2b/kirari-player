@@ -274,6 +274,12 @@ bool mixed_dot_offered(const Features& available, std::span<const VkExtensionPro
          has_extension(present, VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_EXTENSION_NAME);
 }
 
+// Atomic float addition on storage buffers (the GMFSS splat), enabled where the driver offers it.
+bool atomic_float_offered(const Features& available, std::span<const VkExtensionProperties> present) {
+  return available.buffer_float32_atomic_add &&
+         has_extension(present, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
+}
+
 }  // namespace
 
 Done VkContext::create_device(const CreateOptions& options) {
@@ -322,6 +328,8 @@ Done VkContext::create_device(const CreateOptions& options) {
   if (pipeline_stats) add_extension(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
   const bool mixed_dot = mixed_dot_offered(available, present);
   if (mixed_dot) add_extension(VK_VALVE_SHADER_MIXED_FLOAT_DOT_PRODUCT_EXTENSION_NAME);
+  const bool atomic_float = atomic_float_offered(available, present);
+  if (atomic_float) add_extension(VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
   VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR stats_features{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR,
       .pNext = nullptr,
@@ -337,7 +345,12 @@ Done VkContext::create_device(const CreateOptions& options) {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MIXED_FLOAT_DOT_PRODUCT_FEATURES_VALVE,
       .pNext = tail_chain,
       .shaderMixedFloatDotProductFloat16AccFloat32 = VK_TRUE};
-  void* const extension_chain = mixed_dot ? static_cast<void*>(&dot_features) : tail_chain;
+  void* const dot_chain = mixed_dot ? static_cast<void*>(&dot_features) : tail_chain;
+  VkPhysicalDeviceShaderAtomicFloatFeaturesEXT atomic_features{
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT,
+      .pNext = dot_chain,
+      .shaderBufferFloat32AtomicAdd = VK_TRUE};
+  void* const extension_chain = atomic_float ? static_cast<void*>(&atomic_features) : dot_chain;
   VkPhysicalDeviceVulkan13Features v13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                                        .pNext = extension_chain,
                                        .subgroupSizeControl = flag(available.subgroup_size_control),
