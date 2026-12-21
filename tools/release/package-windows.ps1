@@ -41,7 +41,8 @@ if ($env:KIRARI_VCPKG_TRIPLET) {
 # A pre-release tag (v0.11.0-rc.1) gives its suffix to the binary: it states the tag's version.
 $Suffix = if ($Tag.StartsWith("v$Version-")) { $Tag.Substring("v$Version".Length) } else { "" }
 $Build = Join-Path $Root "build/windows-release"
-cmake --preset windows-release -S $Root -B $Build "-DKIRARI_WITH_CUDA=$Cuda" "-DKIRARI_VERSION_SUFFIX=$Suffix" @Extra
+# A shipped build refuses to lose a feature to a missing optional dependency (ImGui's FreeType).
+cmake --preset windows-release -S $Root -B $Build -DKIRARI_REQUIRE_OPTIONAL_DEPS=ON "-DKIRARI_WITH_CUDA=$Cuda" "-DKIRARI_VERSION_SUFFIX=$Suffix" @Extra
 if ($LASTEXITCODE -ne 0) { throw "configuration" }
 cmake --build $Build -- -k 0  # all of MSVC's errors in one pass
 if ($LASTEXITCODE -ne 0) { throw "build" }

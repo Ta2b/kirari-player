@@ -120,7 +120,11 @@ if (( CORE_ONLY )); then
 fi
 
 cmake_dep vulkan-headers
-cmake_dep sdl3 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+# SDL3 picks its audio and video backends from the system libraries it finds: their versions enter the
+# signature through an option that changes nothing else, so that installing one (PipeWire) rebuilds SDL3
+# instead of keeping a prefix without that backend.
+cmake_dep sdl3 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+  "-DKIRARI_SYSTEM_LIBS=$(system_libs libpipewire-0.3 libpulse alsa wayland-client libdecor-0 xkbcommon x11 dbus-1 libudev | tr ' ' ',')"
 
 # imgui has no build system: its sources are installed, which cmake/Dependencies.cmake compiles, without a
 # backend (the player calls none).

@@ -34,7 +34,8 @@
 
 namespace {
 
-// A copy at the exact size: ASan sees any read beyond it.
+// A copy at the exact size, plus its terminator: ASan sees a read beyond it, except under 16 bytes, where the
+// string's inline buffer hides it.
 std::string text_of(const std::uint8_t* data, std::size_t size) {
   return {reinterpret_cast<const char*>(data), size};
 }

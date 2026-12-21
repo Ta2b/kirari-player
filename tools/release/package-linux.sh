@@ -32,7 +32,9 @@ pack() {  # parent-folder entry archive.tar.gz: sorted tar, neutral owner, gzip 
 # A pre-release tag (v0.11.0-rc.1) gives its suffix to the binary: it states the tag's version.
 SUFFIX=""
 case "$TAG" in "v$VERSION"-*) SUFFIX="${TAG#"v$VERSION"}" ;; esac
-cmake --preset linux-release -S "$ROOT" \
+# A shipped build refuses to lose a feature to a missing optional dependency (fontconfig, libva, Wayland,
+# ImGui's FreeType), which configuration otherwise only reports.
+cmake --preset linux-release -S "$ROOT" -DKIRARI_REQUIRE_OPTIONAL_DEPS=ON \
   -DKIRARI_WITH_CUDA="${KIRARI_WITH_CUDA:-OFF}" -DKIRARI_VERSION_SUFFIX="$SUFFIX" \
   ${KIRARI_BUILD_TESTS:+-DKIRARI_BUILD_TESTS="$KIRARI_BUILD_TESTS"}
 cmake --build --preset linux-release

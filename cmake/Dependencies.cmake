@@ -78,7 +78,14 @@ kirari_alias_dep(ffmpeg PkgConfig::KIRARI_FFMPEG)
 # adds. Without this check, an official library found before the prefix's passed configuration and only failed
 # at link time, far from its cause.
 function(kirari_require_patched name include_dirs header symbol)
-  find_file(KIRARI_${name}_HEADER NAMES ${header} HINTS ${include_dirs} NO_CACHE)
+  # The header of the library pkg-config found, the one linked: CMAKE_PREFIX_PATH and the default paths come
+  # before HINTS, and could pass the check with another copy's header. The default paths only when pkg-config
+  # gives no folder (it leaves out the system's /usr/include).
+  if(include_dirs)
+    find_file(KIRARI_${name}_HEADER NAMES ${header} PATHS ${include_dirs} NO_DEFAULT_PATH NO_CACHE)
+  else()
+    find_file(KIRARI_${name}_HEADER NAMES ${header} NO_CACHE)
+  endif()
   if(KIRARI_${name}_HEADER)
     file(STRINGS "${KIRARI_${name}_HEADER}" found REGEX "${symbol}" LIMIT_COUNT 1)
   endif()

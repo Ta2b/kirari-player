@@ -1,6 +1,6 @@
 name: Rules
 
-# The repository's rules, without building: format, file size, no getenv or atoi, and the CPU reference
+# The repository's rules, without building: format, no getenv or atoi, and the CPU reference
 # shaders of src/kernels/glsl compiled to SPIR-V. The network shaders of src/gpu/vulkan/shaders (variants and
 # named widths of cmake/KirariSpirv.cmake) are only compiled and validated by a build (KIRARI_REQUIRE_SPIRV_VAL
 # in the CI presets), in ci.yml's jobs. Called by ci.yml (run by hand) and by release-linux.yml (before any package), so that
