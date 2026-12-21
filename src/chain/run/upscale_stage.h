@@ -280,7 +280,7 @@ class UpscaleStage final : public RingStage {
   // while the GPU finishes this one. Not with DistilDRBA, which already reads the next frame (drba_next).
   struct Ahead {
     std::unique_ptr<gpu::TensorBuffer> rgb;    // at the working size
-    std::unique_ptr<gpu::TensorBuffer> small;  // at RIFE's size, if small_
+    std::unique_ptr<gpu::TensorBuffer> at_rife;  // at RIFE's size, if small_ (not "small": a Windows macro)
     std::optional<SourceId> id;                // the ingested frame, if it is
     std::uint32_t epoch = 0;
     gpu::Reduction reduce;
@@ -705,7 +705,7 @@ class UpscaleStage final : public RingStage {
   }
   const gpu::Tensor& smooth_b_rife() const {
     if (smooth_far_) return smooth_far_small_ ? smooth_far_small_->tensor() : smooth_far_rgb_->tensor();
-    return ahead_.small ? ahead_.small->tensor() : ahead_.rgb->tensor();
+    return ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
   }
   bool smooth_first_ = false;
   bool smooth_second_ = false;

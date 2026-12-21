@@ -464,7 +464,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   // A grade that would not open (hooks, look LUT) is known before the writer tags the file for it.
   if (auto problem = FrameExport::grade_problem(
           p.screen, FrameExportSetup{.grade = graded.params, .looks = graded.looks}))
-    graded = ExportGraded{.refused = std::move(*problem)};
+    graded = ExportGraded{.refused = std::move(problem)};
   if (graded.refused)
     log->warn("export: grade refused ({}), the file is exported without it", graded.refused->detail);
   // The ring, the conversion and the write queue: two pairs in flight if the lanes allow it.

@@ -31,7 +31,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_ahead() {
   };
   if (auto ok = alloc(ahead_.rgb, setup_.work_width, setup_.work_height); !ok) return ok;
   if (small_[0]) {
-    if (auto ok = alloc(ahead_.small, setup_.rife_width, setup_.rife_height); !ok) return ok;
+    if (auto ok = alloc(ahead_.at_rife, setup_.rife_width, setup_.rife_height); !ok) return ok;
   }
   // Shot by shot: the stage starts under RIFE (drba() false), DistilDRBA's buffers are added here.
   if (setup_.drba_by_shot) {
@@ -51,7 +51,7 @@ bool UpscaleStage::take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& 
   // The old buffer of rgb_[current_] (the frame before the previous one) will receive the next one.
   std::swap(rgb_[current_], ahead_.rgb);
   debanded_ = ahead_.debanded;
-  if (ahead_.small) std::swap(small_[current_], ahead_.small);
+  if (ahead_.at_rife) std::swap(small_[current_], ahead_.at_rife);
   return true;
 }
 
@@ -109,15 +109,15 @@ std::expected<void, Refusal> UpscaleStage::look_ahead(const DecodedFrame& frame,
   auto debanded = ingest_source(*after, spec, ahead_.rgb->tensor());
   if (!debanded) return std::unexpected(std::move(debanded.error()));
   ahead_.debanded = *debanded;
-  if (ahead_.small) {
-    if (auto ok = ops.ingest(*after, gpu::IngestSpec{}, ahead_.small->tensor()); !ok) return ok;
+  if (ahead_.at_rife) {
+    if (auto ok = ops.ingest(*after, gpu::IngestSpec{}, ahead_.at_rife->tensor()); !ok) return ok;
   }
   ahead_.id = after->id;
   ahead_.epoch = after->epoch;
   ahead_.reduce = spec.reduce;
   ahead_.ticket = 0;
   if (!ahead_scores_ || !(always_scores || reuse_.measures_pairs() || next_pair_measured())) return {};
-  const gpu::Tensor& next_source = ahead_.small ? ahead_.small->tensor() : ahead_.rgb->tensor();
+  const gpu::Tensor& next_source = ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
   auto ticket = ops.scores_start(decision_source(rife_source(current_)), decision_source(next_source));
   if (!ticket) {
     if (ticket.error().code != RefusalCode::FormatUnsupported)

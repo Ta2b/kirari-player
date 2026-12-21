@@ -309,7 +309,7 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
   }
   gpu::KernelOps& ops = *setup_.backend->kernels();
   const std::uint32_t set = gmfss_.set ^ 1U;
-  const gpu::Tensor& next = ahead_.small ? ahead_.small->tensor() : ahead_.rgb->tensor();
+  const gpu::Tensor& next = ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
   const gpu::Lane back = lane_;
   use_lane(gpu::Lane::Pair);
   auto ok = ops.gmfss_frames(rife_source(current_), next, gmfss_.frames->tensor());
