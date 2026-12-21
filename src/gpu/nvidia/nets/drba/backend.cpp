@@ -76,7 +76,7 @@ std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
 }  // namespace
 
 std::expected<Artifact, Refusal> CudaBackend::build_drba_fused(const ModelSpec& model, const ShapeSet& shapes,
-                                                               Progress& progress) {
+                                                               Progress& progress) const {
   auto manifest = onnx::load_drba_manifest(model.onnx_path);
   if (!manifest) return std::unexpected(std::move(manifest.error()));
   const int h = manifest->height;

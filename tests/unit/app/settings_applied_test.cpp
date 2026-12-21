@@ -379,7 +379,12 @@ TEST_CASE("An absurd screenshots folder is refused at write (A22-09)", "[app][se
   CHECK_FALSE(validate(s));
   s.screenshot_dir = "/tmp/a\nb";
   CHECK_FALSE(validate(s));
+  // A full path in the system's form: under Windows, "/srv/captures" has no drive and is refused.
+#ifdef _WIN32
+  s.screenshot_dir = "C:/srv/captures";
+#else
   s.screenshot_dir = "/srv/captures";
+#endif
   CHECK(validate(s));
 }
 

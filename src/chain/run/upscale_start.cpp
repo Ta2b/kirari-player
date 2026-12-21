@@ -299,8 +299,8 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     if (auto ok = alloc(output_, out_shape); !ok) return ok;
   }
   if (interpolates() && (setup_.rife_width != w || setup_.rife_height != h)) {
-    for (auto& small : small_) {
-      if (auto ok = alloc(small, planes(3, setup_.rife_width, setup_.rife_height)); !ok) return ok;
+    for (auto& buffer : small_) {
+      if (auto ok = alloc(buffer, planes(3, setup_.rife_width, setup_.rife_height)); !ok) return ok;
     }
   }
   if (interpolates() && !warps_spanned() && !ring_direct_) {
