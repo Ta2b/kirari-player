@@ -174,7 +174,7 @@ TEST_CASE("Pause: a setting made before the ring recomputes the held frame", "[a
   Session session(SessionConfig{.extra = &rates}, stages, screen, clock);
   for (int k = 0; k < 4; ++k) {
     RingFrame f = output_frame(static_cast<std::uint32_t>(k), k);
-    f.graded = true;  // graded before the warp
+    f.graded = 1;  // graded before the warp
     session.handle(f);
   }
   REQUIRE(session.tick(screen.now_us));

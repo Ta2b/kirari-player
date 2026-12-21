@@ -8,6 +8,7 @@
 #include <format>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "app/play/screen/placebo_impl.h"
@@ -49,7 +50,7 @@ std::expected<std::vector<std::uint8_t>, Refusal> PlaceboScreen::Impl::render_of
   const std::size_t bytes = pq ? 2 : 1;
   std::vector<std::uint8_t> pixels(static_cast<std::size_t>(out.width) *
                                    static_cast<std::size_t>(out.height) * 4 * bytes);
-  auto rendered = compose(image, sdr);
+  auto rendered = compose(image, sdr, false);
   // Without an interface to draw (a capture), draw_ui is not called: with nullptr it frees the kept one.
   if (rendered && ui_data != nullptr) draw_ui(ui_data, sdr);
   pl_tex_transfer_params download{};
@@ -134,6 +135,11 @@ void PlaceboScreen::Impl::take_capture(const pl_frame* image, const pl_frame& ta
   // The offscreen render and its readback (pl_tex_download) hold this presentation for one more render and a
   // 33 MB copy in 4K, once per key press: an asynchronous readback (pl_buf, returned on a later round) would
   // avoid it. Key presses are rare, and ScreenshotSaver bounds what waits in memory.
+  // On an HDR10 output the loaded grade is the PQ one: the sRGB screenshot comes out without it (with it,
+  // tone-mapped by libplacebo, when the frame was graded before the warp). Said once, as --snapshot does.
+  if (target.color.transfer == PL_COLOR_TRC_PQ && grade && !frame_graded &&
+      !std::exchange(capture_sdr_noted, true))
+    channel->warn("screenshot: HDR10 output, the screenshot is saved in SDR without the anime grade");
   auto pixels = render_offscreen(image, shown, out, nullptr, false);
   if (!pixels) {
     channel->warn("screenshot: {}", pixels.error().detail);

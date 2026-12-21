@@ -76,8 +76,9 @@ std::array<float, 3> sample_lut(const CubeLut& lut, const std::array<float, 3>& 
 // The neutral LUT (identity) of `size` points.
 CubeLut identity_lut(int size);
 
-// A LUT whose name or title says "pq", "hdr" or "2020" expects PQ BT.2020 (graded for HDR); any other is read
-// as an SDR BT.709 LUT.
+// A LUT whose name or title has one of the whole words "pq", "hdr", "hdr10", "st2084", "2084", "bt2020" or
+// "rec2020" expects PQ BT.2020 (graded for HDR); any other is read as an SDR BT.709 LUT ("look_2020" is a
+// dated SDR LUT).
 bool look_is_pq(std::string_view name, std::string_view title);
 
 }  // namespace kirari::render

@@ -2,6 +2,7 @@
 // target identical to the source. Lavapipe is enough; without a Vulkan device, the test is skipped.
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -31,9 +32,9 @@ std::vector<std::uint16_t> step(double dark, double light) {
 }
 
 // The middle row, in values from 0 to 1 (red channel), after the hook (or without a hook), on a target of
-// `side` pixels per side (the source's by default).
+// `side` pixels per side (the source's by default); SDR, or PQ source and target.
 std::vector<double> rendered(Gpu& gpu, const std::vector<std::uint16_t>& source, const pl_hook* hook,
-                             int side = kSide) {
+                             int side = kSide, bool sdr = true) {
   const pl_gpu g = gpu.vk->gpu;
   pl_tex_params tex_params{};
   tex_params.w = kSide;
@@ -59,8 +60,8 @@ std::vector<double> rendered(Gpu& gpu, const std::vector<std::uint16_t>& source,
     render.hooks = &hook;
     render.num_hooks = 1;
   }
-  const pl_frame image = frame_of(in, true);
-  pl_frame target = frame_of(out, true);
+  const pl_frame image = frame_of(in, sdr);
+  pl_frame target = frame_of(out, sdr);
   target.crop = {0, 0, static_cast<float>(side), static_cast<float>(side)};
   REQUIRE(pl_render_image(gpu.renderer, &image, &target, &render));
   const auto width = static_cast<std::size_t>(side);
@@ -139,6 +140,45 @@ TEST_CASE("sharpness: the same bounded fringe in a reduced or enlarged window", 
     CHECK(high <= plain_high + 0.25 * 0.3 + 0.004);
     CHECK(high - low > plain_high - plain_low + 0.01);  // and it acts
   }
+}
+
+// An HDR source must not be linearized by the hook (E23-03): a LINEAR pass made libplacebo scale it in linear
+// light as soon as its FBO is floating point, and the hook read that light (1.0 = 203 nits) as PQ codes.
+TEST_CASE("sharpness on an HDR source: scaled as without it, sharpened in PQ codes",
+          "[render][gpu][sharpen]") {
+  Gpu gpu;
+  require_device(gpu);
+  auto sharpen = Sharpen::create(gpu.vk->gpu);
+  REQUIRE(sharpen);
+  // A step from 100 to 1000 nits in PQ codes (0.51 and 0.75): above 203 nits on both sides.
+  const std::vector<std::uint16_t> source = step(0.5081, 0.7518);
+  for (const int side : {kSide / 2, kSide * 2}) {
+    CAPTURE(side);
+    const std::vector<double> plain = rendered(gpu, source, nullptr, side, false);
+    // A minimal strength: the scaling of the image is the one it has without sharpening, to the precision of
+    // the hook's intermediate texture (half float).
+    sharpen->set_strength(1e-6);
+    const std::vector<double> faint = rendered(gpu, source, sharpen->hook_for(false), side, false);
+    for (std::size_t x = 0; x < plain.size(); ++x) {
+      CAPTURE(x);
+      CHECK(faint[x] == Catch::Approx(plain[x]).margin(1.0 / 1023.0));
+    }
+    // Full strength: the edge is sharpened, bright as it is, within its bounded fringe.
+    sharpen->set_strength(1.0);
+    const std::vector<double> sharp = rendered(gpu, source, sharpen->hook_for(false), side, false);
+    const auto [plain_low, plain_high] = std::ranges::minmax(plain);
+    const auto [low, high] = std::ranges::minmax(sharp);
+    INFO("without sharpness " << plain_low << " to " << plain_high << ", with " << low << " to " << high);
+    CHECK(high - low > plain_high - plain_low + 0.01);
+    CHECK(low >= plain_low - (0.25 * (0.7518 - 0.5081)) - 0.004);
+    CHECK(high <= plain_high + (0.25 * (0.7518 - 0.5081)) + 0.004);
+  }
+}
+
+TEST_CASE("sharpness: the HDR variant drops the LINEAR pass and sharpens on PREOUTPUT", "[render][sharpen]") {
+  const std::string hdr = encoded_sharpen("//!PARAM a\n//!HOOK LINEAR\nx\n//!HOOK SCALED\ny\n");
+  CHECK(hdr == "//!PARAM a\n//!HOOK PREOUTPUT\ny\n");
+  CHECK(encoded_sharpen("//!HOOK SCALED\n").empty());
 }
 
 }  // namespace

@@ -113,27 +113,26 @@ std::expected<void, Refusal> ImGuiLayer::update_texture(ImTextureData& texture) 
     if (tex == nullptr) return std::unexpected(render_failed("pl_tex_create (interface texture)"));
     texture.SetTexID(adopt(tex));
   }
-  // Upload from the origin to the bottom-right corner of the updated rectangles (the whole texture at
-  // creation): libplacebo 7.360's Vulkan path takes the end of the rectangle as its size (imageExtent =
-  // rc.x1), so a rectangle that does not start at (0, 0) overflows the image.
-  int right = texture.Width;
-  int bottom = texture.Height;
-  if (!create) {
-    right = 0;
-    bottom = 0;
-    for (const ImTextureRect& rect : texture.Updates) {
-      right = std::max(right, rect.x + rect.w);
-      bottom = std::max(bottom, rect.y + rect.h);
-    }
-  }
-  if (right > 0 && bottom > 0) {
+  // The whole texture at creation, otherwise each updated rectangle alone: libplacebo v7.387's Vulkan path
+  // copies the rectangle's own extent from its own offset (vulkan/gpu_tex.c: imageExtent = pl_rect_w(rc)),
+  // ptr pointing at its first texel with the atlas's pitch (gpu/utils.c reads the bare minimum from there).
+  const auto upload = [&](int x, int y, int w, int h) -> std::expected<void, Refusal> {
+    if (w <= 0 || h <= 0) return {};
     pl_tex_transfer_params transfer{};
     transfer.tex = tex;
-    transfer.rc = {.x0 = 0, .y0 = 0, .z0 = 0, .x1 = right, .y1 = bottom, .z1 = 1};
+    transfer.rc = {.x0 = x, .y0 = y, .z0 = 0, .x1 = x + w, .y1 = y + h, .z1 = 1};
     transfer.row_pitch = static_cast<std::size_t>(texture.GetPitch());
-    transfer.ptr = texture.GetPixelsAt(0, 0);
+    transfer.ptr = texture.GetPixelsAt(x, y);
     if (!pl_tex_upload(gpu_, &transfer))
       return std::unexpected(render_failed("pl_tex_upload (interface texture)"));
+    return {};
+  };
+  if (create) {
+    if (auto sent = upload(0, 0, texture.Width, texture.Height); !sent) return sent;
+  } else {
+    for (const ImTextureRect& rect : texture.Updates) {
+      if (auto sent = upload(rect.x, rect.y, rect.w, rect.h); !sent) return sent;
+    }
   }
   texture.SetStatus(ImTextureStatus_OK);
   return {};

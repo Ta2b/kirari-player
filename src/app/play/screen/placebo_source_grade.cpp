@@ -63,13 +63,13 @@ class PlaceboSourceGrader final : public SourceGrader {
 
   bool available() const override { return share_->available(); }
 
-  std::expected<bool, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb, bool debanded,
-                                     const GradedSource& /*source*/) override {
+  std::expected<std::uint32_t, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb, bool debanded,
+                                              const GradedSource& /*source*/) override {
     const SourceGradeState state = share_->get();
     if (!state.params) {
       ++left_;
       left_why_ = state.off;
-      return false;
+      return 0U;
     }
     if (rgb.shape.dims.size() != 4) return refuse(RefusalCode::ShapeInvalid, "grade before the warp: tensor");
     const int width = static_cast<int>(rgb.shape.dims[3]);
@@ -110,7 +110,7 @@ class PlaceboSourceGrader final : public SourceGrader {
     if (auto ok = ops.read_ring(slots_[kOut], {.wait_value = out_ready, .signal_value = out_free_}, rgb); !ok)
       return std::unexpected(std::move(ok.error()));
     ++graded_;
-    return true;
+    return state.output;
   }
 
  private:

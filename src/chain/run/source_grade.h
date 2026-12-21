@@ -43,8 +43,11 @@ struct SourceGradeState {
   std::optional<render::Grade::KwinMatch> kwin;
   pl_color_space source{};  // the color of the ring frames
   pl_color_space target{};  // the output's: the graded frames are in it
-  bool deband = false;      // libplacebo debanding, without grain (the display's, under the grade)
-  std::string_view off;     // without params: why, for the final log of the grade before the warp
+  // target's serial, changed with it (RingFrame::graded): the display tags each graded frame with the output
+  // it was graded for.
+  std::uint32_t output = 0;
+  bool deband = false;   // libplacebo debanding, without grain (the display's, under the grade)
+  std::string_view off;  // without params: why, for the final log of the grade before the warp
 };
 
 class SourceGradeShare {
@@ -83,12 +86,13 @@ class SourceGrader {
   virtual ~SourceGrader() = default;
   virtual bool available() const { return false; }
   // rgb (planar RGB the size of the ring slots, SPAN's output) graded in place, on the backend's current
-  // lane. True: graded; false: nothing to grade now, the frame stays as is and the display will grade it.
+  // lane. Graded: the serial of the output it was graded for (SourceGradeState::output); 0: nothing to grade
+  // now, the frame stays as is and the display will grade it.
   // Refusal: the backend without read_ring, a refused image or render; the stage then stops grading, and the
   // display takes the grade back. debanded: the source was debanded before SPAN (KernelOps::deband),
   // libplacebo does not deband it a second time. source: the epoch and pts of the frame.
-  virtual std::expected<bool, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb, bool debanded,
-                                             const GradedSource& source) = 0;
+  virtual std::expected<std::uint32_t, Refusal> grade(gpu::KernelOps& ops, const gpu::Tensor& rgb,
+                                                      bool debanded, const GradedSource& source) = 0;
 };
 
 }  // namespace kirari::app::play

@@ -214,8 +214,9 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
     return;
   }
   // The new screen: its contract; its peak, its OLED care and its true black follow with the peak read in the
-  // same sample.
-  if (moved) contract_watch_.set_display(p_.display = display);
+  // same sample. An EDID that did not read at the opening (dock, screen waking slowly) is taken as soon as it
+  // reads, without waiting for the window to move.
+  if (moved || !p_.display) contract_watch_.set_display(p_.display = display);
   if (p_.display && display->vrr.value_or(false)) p_.display->vrr = true;  // capable
   log_->info("VRR: {}", display->vrr.value_or(false) ? "capable" : "not capable");
   // Arming goes through VrrWatch: an isolated NVAPI or DRM read does not switch the floor and Auto, timed

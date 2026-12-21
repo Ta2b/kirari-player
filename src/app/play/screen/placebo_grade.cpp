@@ -350,6 +350,7 @@ void PlaceboScreen::Impl::publish_source_grade(const pl_color_space& target) {
   }
   state.source = source;
   state.target = target;
+  state.output = graded_outputs.publish(target);
   state.deband = deband;
   source_grade_share->put(std::move(state));
 }

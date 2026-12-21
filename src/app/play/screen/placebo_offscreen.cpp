@@ -15,8 +15,14 @@ std::expected<pl_frame, Refusal> PlaceboScreen::Impl::offscreen_target() {
   offscreen_index = (offscreen_index + 1) % offscreen_tex.size();
   // Two images queued, like the swapchain (kSwapchainDepth): the image from two rounds ago must be finished
   // before being rewritten, otherwise the GPU would fall behind without anything saying so.
+  // Bounded: a hung GPU fails the bench run instead of spinning forever (200 × 50 ms, 10 s).
+  constexpr int kMaxPolls = 200;
   if (tex != nullptr) {
+    int polls = 0;
     while (pl_tex_poll(gpu, tex, 50'000'000)) {
+      if (++polls >= kMaxPolls)
+        return std::unexpected(
+            Refusal{RefusalCode::DeviceLost, "offscreen image still busy after 10 s"});  // i18n-ok: log
     }
   }
   pl_tex_params params{};

@@ -132,6 +132,16 @@ bool dispatch(pl_dispatch dp, pl_shader* sh, pl_tex target) {
   return pl_dispatch_finish(dp, &run);
 }
 
+// A custom pass on sh, then dispatched. Refused, the shader goes back to the pool (pl_dispatch_abort);
+// pl_dispatch_finish releases it in every case.
+bool dispatch_custom(pl_dispatch dp, pl_shader* sh, const pl_custom_shader& pass, pl_tex target) {
+  if (!pl_shader_custom(*sh, &pass)) {
+    pl_dispatch_abort(dp, sh);
+    return false;
+  }
+  return dispatch(dp, sh, target);
+}
+
 }  // namespace
 
 // --- Hook ---
@@ -203,7 +213,7 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
   pass.output_w = sw;
   pass.output_h = sh_h;
   pl_shader sh = pl_dispatch_begin(params.dispatch);
-  if (!pl_shader_custom(sh, &pass) || !dispatch(params.dispatch, &sh, ycc)) {
+  if (!dispatch_custom(params.dispatch, &sh, pass, ycc)) {
     ++failed_;
     return failed;
   }
@@ -241,7 +251,7 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
   to_delta.output = PL_SHADER_SIG_COLOR;
   to_delta.descriptors = shown_desc.data();
   to_delta.num_descriptors = 1;
-  if (!pl_shader_custom(sh, &to_delta) || !dispatch(params.dispatch, &sh, delta)) {
+  if (!dispatch_custom(params.dispatch, &sh, to_delta, delta)) {
     ++failed_;
     return failed;
   }
@@ -267,7 +277,7 @@ pl_hook_res FilmGrain::apply(const pl_hook_params& params) {
   add_pass.output_w = ow;
   add_pass.output_h = oh;
   sh = pl_dispatch_begin(params.dispatch);
-  if (!pl_shader_custom(sh, &add_pass) || !dispatch(params.dispatch, &sh, out)) {
+  if (!dispatch_custom(params.dispatch, &sh, add_pass, out)) {
     ++failed_;
     return failed;
   }

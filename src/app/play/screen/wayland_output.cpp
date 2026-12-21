@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <wayland-client.h>
 
 #include <SDL3/SDL_properties.h>
@@ -82,9 +83,11 @@ void on_global_remove(void* /*data*/, wl_registry* /*registry*/, std::uint32_t /
 
 constexpr wl_registry_listener kRegistry{.global = on_global, .global_remove = on_global_remove};
 
-// All v4 outputs: one round trip for the globals, a second one for the bound outputs' events.
-std::vector<WaylandOutput> list_outputs(wl_display* display) {
+// All v4 outputs: one round trip for the globals, a second one for the bound outputs' events. Nothing if a
+// round trip fails.
+std::optional<std::vector<WaylandOutput>> list_outputs(wl_display* display) {
   std::vector<WaylandOutput> out;
+  bool read = false;
   wl_event_queue* queue = wl_display_create_queue(display);
   auto* wrapper = static_cast<wl_display*>(wl_proxy_create_wrapper(display));
   if (queue != nullptr && wrapper != nullptr) {
@@ -92,8 +95,7 @@ std::vector<WaylandOutput> list_outputs(wl_display* display) {
     Listing listing;
     wl_registry* registry = wl_display_get_registry(wrapper);
     wl_registry_add_listener(registry, &kRegistry, &listing);
-    const bool read =
-        wl_display_roundtrip_queue(display, queue) >= 0 && wl_display_roundtrip_queue(display, queue) >= 0;
+    read = wl_display_roundtrip_queue(display, queue) >= 0 && wl_display_roundtrip_queue(display, queue) >= 0;
     for (const auto& bound : listing.outputs) {
       if (read) out.push_back(bound->facts);
       wl_output_release(bound->proxy);
@@ -102,6 +104,7 @@ std::vector<WaylandOutput> list_outputs(wl_display* display) {
   }
   if (wrapper != nullptr) wl_proxy_wrapper_destroy(wrapper);
   if (queue != nullptr) wl_event_queue_destroy(queue);
+  if (!read) return std::nullopt;
   return out;
 }
 
@@ -127,7 +130,10 @@ std::string wayland_connector(SDL_DisplayID display) {
   auto* wl = static_cast<wl_display*>(SDL_GetPointerProperty(
       SDL_GetGlobalProperties(), SDL_PROP_GLOBAL_VIDEO_WAYLAND_WL_DISPLAY_POINTER, nullptr));
   if (wl == nullptr) return {};
-  std::string connector = output_at(list_outputs(wl), bounds.x, bounds.y);
+  // A failed round trip (slow connection at launch) is not kept: the next read tries again.
+  const std::optional<std::vector<WaylandOutput>> outputs = list_outputs(wl);
+  if (!outputs) return {};
+  std::string connector = output_at(*outputs, bounds.x, bounds.y);
   known[display] = Known{.x = bounds.x, .y = bounds.y, .connector = connector};
   return connector;
 }

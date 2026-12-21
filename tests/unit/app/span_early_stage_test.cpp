@@ -50,10 +50,10 @@ std::size_t rank_of(const std::vector<std::string>& log, std::string_view prefix
 class LaneGrader final : public SourceGrader {
  public:
   explicit LaneGrader(const test::FakeBackend& backend) : backend_(backend) {}
-  std::expected<bool, Refusal> grade(gpu::KernelOps& /*ops*/, const gpu::Tensor& /*rgb*/, bool /*debanded*/,
-                                     const GradedSource& /*source*/) override {
+  std::expected<std::uint32_t, Refusal> grade(gpu::KernelOps& /*ops*/, const gpu::Tensor& /*rgb*/,
+                                              bool /*debanded*/, const GradedSource& /*source*/) override {
     lanes.push_back(backend_.lane());
-    return true;
+    return 1U;
   }
   std::vector<gpu::Lane> lanes;  // read once the stage is stopped
 

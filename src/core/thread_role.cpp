@@ -121,8 +121,8 @@ bool set_thread_role(ThreadRole role) noexcept {
       return true;
     }
     case ThreadRole::Background:
-      // Background mode also lowers the thread's I/O and memory priority, like Linux's nice 10; without it
-      // (refused), the low priority alone.
+      // Background mode also lowers the thread's I/O and memory priority (Linux: nice 10 and the lowest
+      // best-effort I/O level); without it (refused), the low priority alone.
       if (SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) != 0) return true;
       if (SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) != 0)
         return refused(role, "background mode refused, low priority only");
@@ -143,8 +143,16 @@ bool set_thread_role(ThreadRole role) noexcept {
 #elif defined(__linux__)
   // On Linux, the nice priority is specific to each thread (PRIO_PROCESS with the thread identifier).
   if (role == ThreadRole::Background || role == ThreadRole::Awaited) {
-    if (setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10) != 0)
-      return refused(role, "nice 10 refused");
+    const auto tid = static_cast<id_t>(syscall(SYS_gettid));
+    if (setpriority(PRIO_PROCESS, tid, 10) != 0) return refused(role, "nice 10 refused");
+    // Background also lowers its I/O, as Windows's background mode does: nice does not reach the disk under
+    // the NVMe schedulers (none, mq-deadline). Best effort, lowest level (IOPRIO_CLASS_BE 2, level 7); a
+    // refusal leaves the processor priority alone.
+    if (role == ThreadRole::Background) {
+      constexpr int kWhoThread = 1;  // IOPRIO_WHO_PROCESS, a thread identifier
+      constexpr int kBestEffortLowest = (2 << 13) | 7;
+      static_cast<void>(syscall(SYS_ioprio_set, kWhoThread, static_cast<int>(tid), kBestEffortLowest));
+    }
     return true;
   }
   // Without a hook (tests, before SDL_Init), nothing is asked: nothing refused either.

@@ -317,6 +317,16 @@ std::string unreadable_text(const std::filesystem::path& file, const std::option
                          visible_error(*why));
 }
 
+// The files set aside at startup, in one line.
+std::string joined_notes(const std::vector<std::string>& notes) {
+  std::string line;
+  for (const std::string& note : notes) {
+    if (note.empty()) continue;
+    line += line.empty() ? note : " · " + note;
+  }
+  return line;
+}
+
 // A scripted run (benchmark, snapshot, keys, hidden window): its exit code says an unreadable file.
 bool scripted_open(const PlayOptions& options) {
   return options.hidden || options.bench_out || options.snapshot || !options.keys.empty();
@@ -531,11 +541,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const bool from_home = !given || (reopened_after && launch_options.file.empty());
   std::filesystem::path file = unreadable.empty() ? options.file : std::filesystem::path();
   std::string problem = unreadable;  // the chosen video does not read: said on the home screen
-  std::string set_aside_notes;       // play.toml or settings.toml set aside
-  for (const std::string& note : startup_notes) {
-    if (note.empty()) continue;
-    set_aside_notes += set_aside_notes.empty() ? note : " · " + note;
-  }
+  std::string set_aside_notes = joined_notes(startup_notes);  // play.toml or settings.toml set aside
   // On the home screen, under its buttons; in direct playback, on the first video's image.
   if (from_home && !set_aside_notes.empty())
     problem += problem.empty() ? set_aside_notes : " · " + set_aside_notes;
@@ -562,8 +568,11 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
+  WindowsHdr windows_hdr;  // destroyed before the window: its thread joined, then the screen restored
   while (true) {
     if (file.empty()) {
+      // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
+      windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
       auto picked = run_home(home, state, problem);
       if (!picked && relaunch_after_loss(picked.error(), {}, std::nullopt, false)) return {};
@@ -676,7 +685,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .details = settings.stats.all,
                   .next_key = next_key,
                   .engines = std::move(*engines),
-                  .display = window_display((*screen)->window())};
+                  .display = window_display((*screen)->window()),
+                  .windows_hdr = windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
     library_now = &player.library;
     engines_now = &player.engines;
