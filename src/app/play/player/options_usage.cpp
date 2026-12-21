@@ -128,6 +128,8 @@ std::string trial_usage() {
          "                         on HDR output the lift is always fixed)\n"
          "  --smooth-drawings      a drawing held 2 to 6 frames blends into motion (motion RIFE; the\n"
          "                         Video menu option \"Held drawings\" > \"Smooth\" for this playback)\n"
+         "  --export-vulkan-frames export: rendered straight into the Vulkan Video encoder's images\n"
+         "                         (AMD, Intel; default: host buffers the encoder uploads)\n"
          "  --no-emitters          Bright lights off for this playback (the saved setting stays)\n"
          "  --emitters-mask        tool: heat map of the Bright lights mask (playback and HDR10 export)\n"
          "  --vk-no-matrix         tool: Vulkan as on a card without cooperative matrices (RX 6500)\n"

@@ -17,8 +17,6 @@
 #include <variant>
 #include <vector>
 
-#include <SDL3/SDL_events.h>
-#include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_timer.h>
 
@@ -31,6 +29,7 @@ extern "C" {
 }
 
 #include "app/play/export/export_depth.h"
+#include "app/play/export/export_events.h"
 #include "app/play/export/export_job.h"
 #include "app/play/export/export_sink.h"
 #include "app/play/export/placebo_export.h"
@@ -69,10 +68,6 @@ std::string seconds_text(double seconds) {
 
 // --- Window events ---
 
-// A cancellation asks for confirmation: an export may last hours, and cancelling it deletes the file. Escape
-// or q a first time arms the cancellation, a second within 5 s does it.
-constexpr std::int64_t kCancelConfirmUs = 5'000'000;
-
 // Closing the window during the export: a box asks whether to stop everything (true) or carry on.
 bool confirm_quit(PlaceboScreen& screen) {
   const std::string text = i18n::tr("Stop the export? The file being written will be deleted.");
@@ -92,40 +87,18 @@ bool confirm_quit(PlaceboScreen& screen) {
   return SDL_ShowMessageBox(&data, &chosen) && chosen == 1;
 }
 
-// A key or the window during the export: cancel, quit, full screen, details (Tab). armed_at: instant of the
-// first cancellation request, awaiting its confirmation.
-std::optional<ExportEnd> poll_export_events(PlaceboScreen& screen, bool& details,
-                                            std::optional<std::int64_t>& armed_at) {
-  std::optional<ExportEnd> end;
-  const std::int64_t now = host_now_us();
-  if (armed_at && now - *armed_at > kCancelConfirmUs) armed_at.reset();
-  SDL_Event event;
-  while (SDL_PollEvent(&event)) {
-    if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-      if (confirm_quit(screen)) end = ExportEnd::Quit;
-    } else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-      if (event.key.key == SDLK_ESCAPE || event.key.key == SDLK_Q) {
-        if (!armed_at) {
-          armed_at = now;
-        } else if (!end) {
-          end = ExportEnd::Cancelled;
-        }
-      } else if (event.key.key == SDLK_TAB) {
-        details = !details;
-      } else if (event.key.key == SDLK_F) {
-        screen.set_fullscreen(!screen.fullscreen());
-      }
-    }
-  }
-  return end;
+ExportEventHooks event_hooks(PlaceboScreen& screen) {
+  return {.confirm_quit = [&screen] { return confirm_quit(screen); },
+          .toggle_fullscreen = [&screen] { screen.set_fullscreen(!screen.fullscreen()); }};
 }
 
 // --- Destination ---
 
-// The destination before preparing the engines: it can be written, there is room left (at least 512 MiB, and
-// the source's size preferably), and a FAT32 (4 GiB per file) is flagged.
+// The destination before preparing the engines: it can be written, there is room left (at least 512 MiB and
+// the file's smallest plausible size, export_bytes_floor; the source's size preferably), and a FAT32 (4 GiB
+// per file) is flagged.
 std::optional<Refusal> destination_problem(const std::filesystem::path& output,
-                                           const std::filesystem::path& source) {
+                                           const std::filesystem::path& source, std::uintmax_t floor_bytes) {
   std::error_code error;
   if (output.empty() || std::filesystem::equivalent(output, source, error))
     return Refusal{RefusalCode::FileUnwritable, "the exported file would replace the source"};
@@ -146,9 +119,10 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
   const auto space = std::filesystem::space(dir, space_error);
   const std::uintmax_t source_bytes = std::filesystem::file_size(source, size_error);
   constexpr std::uintmax_t kMinFree = 512ULL << 20;
-  if (!space_error && space.available < kMinFree)
+  if (!space_error && space.available < std::max(kMinFree, floor_bytes))
     return Refusal{RefusalCode::FileUnwritable,
-                   std::format("{} MiB free in {}", space.available >> 20, core::to_utf8(dir))};
+                   std::format("{} MiB free in {}, the file needs at least {} MiB", space.available >> 20,
+                               core::to_utf8(dir), std::max(kMinFree, floor_bytes) >> 20)};
   if (!space_error && !size_error && space.available < source_bytes)
     log_channel("app")->warn("export: {} MiB free, the source takes {}", space.available >> 20,
                              source_bytes >> 20);
@@ -174,6 +148,8 @@ struct ExportGraded {
   ExportGrade look = ExportGrade::None;
   std::optional<render::GradeParams> params;
   std::array<std::shared_ptr<const render::CubeLut>, render::kLookSlots> looks{};
+  // The grade asked for and refused: the export goes on without it and its notice says why.
+  std::optional<Refusal> refused;
   std::string_view label() const { return look == ExportGrade::Hdr10 ? "HDR · " : ""; }
 };
 
@@ -191,34 +167,33 @@ ExportGraded graded_export(const Player& p, const ExportJob& job, const ColorInf
     out.params = *choice.sdr_anime;
     out.params->sdr_gamma = 2.4;
   }
-  if (!out.params) {
-    log_channel("app")->warn("export: grade refused, chain frame as is");
-    return ExportGraded{};
-  }
+  if (!out.params)
+    return ExportGraded{.refused = Refusal{RefusalCode::FeatureUnavailable, "no grade for this target"}};
   if (out.look == ExportGrade::Hdr10)
     out.looks = load_looks(s, paths::luts(p.paths)).luts;  // SDR turns it off
   return out;
 }
 
-// The conversion by libplacebo to the open encoder, with the export's grade. Reading the file for the export,
-// without sound or subtitles. AV1 grain is removed at decode time when libplacebo renders the export (without
-// a sink): it puts it back like the screen does (FrameExportSetup::grain_percent). Direct writing by the gpu
-// stage (export_sink.h) has no libplacebo: it only writes a source without grain to put back (AV1 with the
-// Grain setting at 0, or another codec), where the decoder removes nothing.
-PipelineConfig export_pipeline(const Player& p, const ChainEngines& c, bool sink) {
+// Reading the file for the export, without sound or subtitles. AV1 grain is always set aside at decode time,
+// as in playback (docs/av1-grain.md): the chain works on the clean picture. libplacebo puts it back at the
+// Grain setting like the screen does (FrameExportSetup::grain_percent); the CUDA sink (export_sink.h), which
+// has no libplacebo, only takes a source whose grain stays out (Grain at 0, av1_grain_to_restore).
+PipelineConfig export_pipeline(const Player& p, const ChainEngines& c) {
   media::DecoderOptions decoder =
       decoder_options(c.backend_name, p.screen.device(), p.screen.shared_devices(), c.held_extras());
-  decoder.grain_split = !sink;
+  decoder.grain_split = true;
   return {.file = p.options.file, .decoder = std::move(decoder), .audio = false, .subtitles = false};
 }
 
+// vulkan_frames: the Vulkan Video path, under trial (--export-vulkan-frames, docs/ARCHITECTURE.md).
 FrameExportSetup frame_setup(exporter::ExportWriter& writer, ExportSize size, const ExportDepth& depth,
-                             const ExportGraded& graded, int grain) {
+                             const ExportGraded& graded, int grain, bool vulkan_frames) {
   return FrameExportSetup{.width = size.width,
                           .height = size.height,
                           .layout = writer.layout(),
                           .color = writer.color(),
                           .cuda_frames = writer.cuda_frames(),
+                          .vulkan_frames = vulkan_frames ? writer.vulkan_frames() : nullptr,
                           .buffers = depth.buffers,
                           .grade = graded.params,
                           .grade_pq = graded.look == ExportGrade::Hdr10,
@@ -252,6 +227,178 @@ std::shared_ptr<ExportSink> try_export_sink(exporter::ExportWriter& writer, bool
   return {};
 }
 
+// --- The export loop ---
+
+// What moves between the gpu thread, the conversion (libplacebo or the CUDA sink) and the writing.
+struct Flow {
+  Pipeline& pipeline;
+  exporter::ExportWriter& writer;
+  FrameExport* frames = nullptr;          // libplacebo, or
+  ExportSink* sink = nullptr;             // the CUDA sink
+  std::deque<RingFrame> waiting;          // received from the gpu thread, not yet converted
+  std::optional<exporter::Picture> held;  // sink: taken at the slot, refused by the full queue
+  std::int64_t head_since = 0;            // sink: since when the first frame has been waiting for its signal
+  bool ended = false;                     // StreamEnded seen
+  std::optional<Refusal> failure;
+  std::int64_t converted = 0;
+  std::int64_t last_pts = 0;
+
+  bool idle() const { return waiting.empty() && (frames != nullptr ? frames->idle() : !held); }
+};
+
+// The converted frames handed to the writing, in order, as long as it accepts them.
+bool deliver_converted(Flow& f) {
+  if (f.frames == nullptr) return false;
+  bool moved = false;
+  const std::function<bool(exporter::Picture&&)> push = [&](exporter::Picture&& picture) {
+    return f.writer.try_push(std::move(picture));
+  };
+  while (true) {
+    auto delivered = f.frames->deliver(push);
+    if (!delivered) {
+      f.failure = std::move(delivered.error());
+      return moved;
+    }
+    if (!*delivered) return moved;
+    moved = true;
+  }
+}
+
+// The gpu thread's mailbox: ring frames, end of the stream, refusals.
+void take_messages(Flow& f) {
+  f.pipeline.pump();
+  while (auto message = try_take(f.pipeline.inbox())) {
+    std::visit(Overloaded{[&](RingFrame& frame) { f.waiting.push_back(frame); }, [](subs::SubtitleFrame&) {},
+                          [&](const StreamEnded&) { f.ended = true; },
+                          [&](const StageRefusal& refusal) {
+                            if (refusal.fatal || refusal.stage == "gpu") {
+                              if (!f.failure) f.failure = refusal.refusal;
+                            } else {
+                              log_channel("app")->warn("export: {}: {}", refusal.stage,
+                                                       refusal.refusal.detail);
+                            }
+                          }},
+               *message);
+  }
+}
+
+// Sink: each finished frame goes to writing in order, its slot leaves again with a new frame.
+bool pump_sink(Flow& f) {
+  bool moved = false;
+  while (f.sink != nullptr) {
+    if (!f.held) {
+      if (f.waiting.empty()) break;
+      if (!f.sink->ready(f.waiting.front())) {
+        const std::int64_t now = host_now_us();
+        if (f.head_since == 0) f.head_since = now;
+        if (now - f.head_since >= kYuvSignalTimeoutUs)
+          f.failure = Refusal{RefusalCode::EncodeFailed, "export: YUV write never signalled by the GPU"};
+        break;
+      }
+      f.head_since = 0;
+      const RingFrame frame = f.waiting.front();
+      auto taken = f.sink->take(frame.slot);
+      if (!taken) {
+        f.failure = std::move(taken.error());
+        break;
+      }
+      f.waiting.pop_front();
+      static_cast<void>(f.pipeline.stages().slot_free(release_of(frame)));
+      f.held = exporter::Picture{.pts_us = frame.pts_us, .frame = std::move(*taken)};
+      f.last_pts = frame.pts_us;
+      ++f.converted;
+      moved = true;
+    }
+    if (!f.writer.try_push(std::move(*f.held))) break;  // refused: the frame stays in held
+    f.held.reset();
+  }
+  return moved;
+}
+
+// libplacebo: each ring frame rendered into a free buffer, its slot returned at once.
+bool pump_frames(Flow& f) {
+  bool moved = false;
+  while (f.frames != nullptr && !f.waiting.empty() && f.frames->has_room()) {
+    const RingFrame frame = f.waiting.front();
+    f.waiting.pop_front();
+    FrameExport::Converted done = f.frames->convert(frame);
+    static_cast<void>(f.pipeline.stages().slot_free(done.freed));
+    if (done.failure) {
+      f.failure = std::move(done.failure);
+      break;
+    }
+    f.last_pts = frame.pts_us;
+    ++f.converted;
+    moved = true;
+  }
+  return moved;
+}
+
+// --- Progress ---
+
+struct ProgressText {
+  ExportSize size;
+  media::Rational rate;
+  std::string chain;
+  std::filesystem::path output;
+  std::int64_t duration_us = 0;
+  std::int64_t started_us = 0;
+};
+
+void draw_progress(Player& p, const Flow& f, const ProgressText& text, bool armed, bool details,
+                   std::int64_t now) {
+  const double elapsed = static_cast<double>(now - text.started_us) / 1e6;
+  const float fraction =
+      text.duration_us > 0
+          ? std::clamp(static_cast<float>(f.last_pts) / static_cast<float>(text.duration_us), 0.0F, 1.0F)
+          : 0.0F;
+  const std::string left =
+      fraction > 0.01F ? seconds_text(elapsed * (1.0 - fraction) / fraction) : std::string("…");
+  const PrepareView view{
+      .label = armed ? i18n::ui_tr("Press Esc again to cancel the export and delete the file")
+                     : i18n::ui_tr("Exporting · Esc to cancel"),
+      .fraction = text.duration_us > 0 ? std::optional(fraction) : std::nullopt,
+      .details = {i18n::tr_format("{} frames · {:.1f} fps · elapsed {} · left ~{}", f.converted,
+                                  elapsed > 0.0 ? static_cast<double>(f.converted) / elapsed : 0.0,
+                                  seconds_text(elapsed), left),
+                  i18n::tr_format("{}x{} at {} fps · {}", text.size.width, text.size.height,
+                                  export_rate_text(text.rate), f.writer.encoder()),
+                  text.chain,
+                  i18n::tr_format("{} · {:.0f} MB", core::to_utf8(text.output),
+                                  static_cast<double>(f.writer.progress().bytes) / 1e6)},
+      .show_details = details};
+  if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, view)}); !shown)
+    log_channel("app")->warn("export: {}", shown.error().detail);
+}
+
+// The end of the writing (encoder flush, rest of the tracks, MP4 index moved to the head: seconds on a slow
+// disk) with the window alive: Escape twice or closing the window abandon it, the partial file is deleted.
+std::optional<ExportEnd> wait_finish(Player& p, exporter::ExportWriter& writer, bool& details,
+                                     std::optional<std::int64_t>& armed_at) {
+  writer.begin_finish();
+  const ExportEventHooks hooks = event_hooks(p.screen);
+  std::int64_t shown_at = 0;
+  bool was_armed = armed_at.has_value();
+  while (!writer.done()) {
+    const std::int64_t now = host_now_us();
+    if (auto end = poll_export_events(hooks, now, details, armed_at)) return end;
+    if (was_armed != armed_at.has_value()) shown_at = 0;
+    was_armed = armed_at.has_value();
+    if (now - shown_at >= kProgressEveryUs) {
+      shown_at = now;
+      const PrepareView view{
+          .label = armed_at ? i18n::ui_tr("Press Esc again to cancel the export and delete the file")
+                            : i18n::ui_tr("Finishing the export"),
+          .details = {i18n::tr_format("{:.0f} MB", static_cast<double>(writer.progress().bytes) / 1e6)},
+          .show_details = details};
+      if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, view)}); !shown)
+        log_channel("app")->warn("export: {}", shown.error().detail);
+    }
+    SDL_Delay(10);
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
 // --- Export ---
@@ -268,8 +415,15 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   const ExportSize source_size{video.width, video.height};
   // Before the engines, the encoder or any file creation, even for an even output or one without SPAN.
   if (const auto problem = export_source_problem(source_size)) return stopped(*problem);
+  const ExportSize planned_size = export_size(chain_output(job.chain, video.width, video.height),
+                                              {.width = video.width, .height = video.height}, job.height);
+  const media::Rational planned_rate =
+      export_rate(video.frame_rate, export_factor(job.chain, fps_of(video.frame_rate)));
   // The destination folder before preparing the engines, which takes time: a late refusal would waste it.
-  if (auto problem = destination_problem(job.output, p.options.file)) return stopped(*problem);
+  if (auto problem =
+          destination_problem(job.output, p.options.file,
+                              export_bytes_floor(planned_size, planned_rate, video.duration_us, job.codec)))
+    return stopped(*problem);
   std::vector<std::string> unavailable;
   const PlaySettings settings = within_engines(export_chain(job.chain), p.engines, unavailable);
   for (const std::string& line : unavailable) log->warn("{}", line);
@@ -297,10 +451,6 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (rate.num <= 0) rate = export_rate({.num = 24'000, .den = 1'001}, factor);  // unknown frame rate
   // The offered name follows what the engines really do (a missing engine: neither ×2 nor 4K).
   std::filesystem::path out_path = job.output;
-  const ExportSize planned_size = export_size(chain_output(job.chain, video.width, video.height),
-                                              {.width = video.width, .height = video.height}, job.height);
-  const media::Rational planned_rate =
-      export_rate(video.frame_rate, export_factor(job.chain, fps_of(video.frame_rate)));
   if (out_path == default_export_path(p.options.file, planned_size, planned_rate) &&
       (planned_size.width != size.width || planned_rate.num * rate.den != rate.num * planned_rate.den)) {
     out_path = default_export_path(p.options.file, size, rate);
@@ -310,7 +460,13 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   // resizing, even when the grade is off (an HDR source, for instance).
   const ColorInfo source_color = media::track_color(video).value_or(ColorInfo{});
   p.screen.set_source_color(source_color);
-  const ExportGraded graded = graded_export(p, job, source_color);
+  ExportGraded graded = graded_export(p, job, source_color);
+  // A grade that would not open (hooks, look LUT) is known before the writer tags the file for it.
+  if (auto problem = FrameExport::grade_problem(
+          p.screen, FrameExportSetup{.grade = graded.params, .looks = graded.looks}))
+    graded = ExportGraded{.refused = std::move(*problem)};
+  if (graded.refused)
+    log->warn("export: grade refused ({}), the file is exported without it", graded.refused->detail);
   // The ring, the conversion and the write queue: two pairs in flight if the lanes allow it.
   const ExportDepth depth = export_depth(c.one_lane ? 1 : c.backend->capabilities().lanes);
   show_loading(p.screen, p.ui, i18n::ui_tr("Opening the export"));
@@ -342,7 +498,8 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   auto sink = try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth,
                               graded, av1_grain_to_restore(video, settings.grain));
   if (!sink) {
-    auto opened = FrameExport::open(p.screen, frame_setup(**writer, size, depth, graded, settings.grain));
+    auto opened = FrameExport::open(
+        p.screen, frame_setup(**writer, size, depth, graded, settings.grain, p.options.export_vulkan_frames));
     if (!opened) return stopped(opened.error());
     frames = std::move(*opened);
   }
@@ -351,9 +508,9 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   live->set_rife_factor(factor);
   live->set_reduction(reduction_of(settings.downscale));
   set_live_motion(*live, settings);
-  const PipelineConfig config = export_pipeline(p, c, sink != nullptr);
   auto pipeline = Pipeline::open(
-      config, [&](VideoStageInit stage) -> std::expected<std::unique_ptr<VideoStage>, Refusal> {
+      export_pipeline(p, c),
+      [&](VideoStageInit stage) -> std::expected<std::unique_ptr<VideoStage>, Refusal> {
         const int width = stage.track->decoded_width();
         const int height = stage.track->decoded_height();
         const WorkSize sized = chain_work_size(settings, width, height);
@@ -379,156 +536,71 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
       });
   if (!pipeline) return stopped(pipeline.error());
 
-  const std::int64_t duration_us = (*pipeline)->session_config().duration_us;
-  const std::string chain_text =
-      std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label());
+  const ProgressText progress{
+      .size = size,
+      .rate = rate,
+      .chain = std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label()),
+      .output = out_path,
+      .duration_us = (*pipeline)->session_config().duration_us,
+      .started_us = host_now_us()};
   log->info("export: {} → {}; {}x{} at {} fps · {}; {}", core::to_utf8(p.options.file.filename()),
             core::to_utf8(out_path.filename()), size.width, size.height, export_rate_text(rate),
-            (*writer)->encoder(), chain_text);
+            (*writer)->encoder(), progress.chain);
   log->info("export: profile {}: {} slots, {} conversion buffers, write queue of {}",
             depth.throughput ? "throughput" : "memory", depth.ring_slots, depth.buffers, depth.queue);
 
-  std::deque<RingFrame> waiting;          // received from the gpu thread, not yet converted
-  std::optional<exporter::Picture> held;  // sink: taken at the slot, refused by the full queue
-  std::int64_t head_since = 0;            // sink: since when the first frame has been waiting for its signal
-  bool ended = false;                     // StreamEnded vu
-  std::optional<Refusal> failure;
+  Flow flow{.pipeline = **pipeline, .writer = **writer, .frames = frames.get(), .sink = sink.get()};
+  const ExportEventHooks hooks = event_hooks(p.screen);
   std::optional<ExportEnd> interrupted;
-  std::int64_t converted = 0;
-  std::int64_t last_pts = 0;
   bool details = true;
   std::optional<std::int64_t> cancel_armed_at;
-  const std::int64_t started = host_now_us();
   std::int64_t shown_at = 0;
-  const std::function<bool(exporter::Picture&&)> push = [&](exporter::Picture&& picture) {
-    return (*writer)->try_push(std::move(picture));
-  };
   while (true) {
     const bool was_armed = cancel_armed_at.has_value();
-    interrupted = poll_export_events(p.screen, details, cancel_armed_at);
+    interrupted = poll_export_events(hooks, host_now_us(), details, cancel_armed_at);
     if (was_armed != cancel_armed_at.has_value()) shown_at = 0;  // the label changes at once
     if (interrupted) break;
     if (auto refused = (*writer)->failure()) {
-      failure = std::move(*refused);
+      flow.failure = std::move(*refused);
       break;
     }
-    bool moved = false;
-    while (frames) {
-      auto delivered = frames->deliver(push);
-      if (!delivered) {
-        failure = std::move(delivered.error());
-        break;
-      }
-      if (!*delivered) break;
-      moved = true;
-    }
-    if (failure) break;
+    bool moved = deliver_converted(flow);
+    if (flow.failure) break;
     // Read before emptying the mailbox: the gpu thread posts its RingFrames before reporting itself idle.
-    const bool drained = ended && (*pipeline)->video_idle();
-    (*pipeline)->pump();
-    while (auto message = try_take((*pipeline)->inbox())) {
-      std::visit(Overloaded{[&](RingFrame& frame) { waiting.push_back(frame); }, [](subs::SubtitleFrame&) {},
-                            [&](const StreamEnded&) { ended = true; },
-                            [&](const StageRefusal& refusal) {
-                              if (refusal.fatal || refusal.stage == "gpu") {
-                                if (!failure) failure = refusal.refusal;
-                              } else {
-                                log->warn("export: {}: {}", refusal.stage, refusal.refusal.detail);
-                              }
-                            }},
-                 *message);
-    }
-    if (failure) break;
-    // Sink: each finished frame goes to writing in order, its slot leaves again with a new frame.
-    while (sink) {
-      if (!held) {
-        if (waiting.empty()) break;
-        if (!sink->ready(waiting.front())) {
-          const std::int64_t now = host_now_us();
-          if (head_since == 0) head_since = now;
-          if (now - head_since >= kYuvSignalTimeoutUs)
-            failure = Refusal{RefusalCode::EncodeFailed, "export: YUV write never signalled by the GPU"};
-          break;
-        }
-        head_since = 0;
-        const RingFrame frame = waiting.front();
-        auto taken = sink->take(frame.slot);
-        if (!taken) {
-          failure = std::move(taken.error());
-          break;
-        }
-        waiting.pop_front();
-        static_cast<void>((*pipeline)->stages().slot_free(release_of(frame)));
-        held = exporter::Picture{.pts_us = frame.pts_us, .frame = std::move(*taken)};
-        last_pts = frame.pts_us;
-        ++converted;
-        moved = true;
-      }
-      if (!(*writer)->try_push(std::move(*held))) break;  // refused: the frame stays in held
-      held.reset();
-    }
-    if (failure) break;
-    while (frames && !waiting.empty() && frames->has_room()) {
-      const RingFrame frame = waiting.front();
-      waiting.pop_front();
-      FrameExport::Converted done = frames->convert(frame);
-      static_cast<void>((*pipeline)->stages().slot_free(done.freed));
-      if (done.failure) {
-        failure = std::move(done.failure);
-        break;
-      }
-      last_pts = frame.pts_us;
-      ++converted;
-      moved = true;
-    }
-    if (failure) break;
-    if (drained && waiting.empty() && (frames ? frames->idle() : !held)) break;
-
+    const bool drained = flow.ended && (*pipeline)->video_idle();
+    take_messages(flow);
+    if (flow.failure) break;
+    moved = pump_sink(flow) || moved;
+    if (flow.failure) break;
+    moved = pump_frames(flow) || moved;
+    if (flow.failure) break;
+    if (drained && flow.idle()) break;
     const std::int64_t now = host_now_us();
     if (now - shown_at >= kProgressEveryUs) {
       shown_at = now;
-      const double elapsed = static_cast<double>(now - started) / 1e6;
-      const float fraction =
-          duration_us > 0
-              ? std::clamp(static_cast<float>(last_pts) / static_cast<float>(duration_us), 0.0F, 1.0F)
-              : 0.0F;
-      const std::string left =
-          fraction > 0.01F ? seconds_text(elapsed * (1.0 - fraction) / fraction) : std::string("…");
-      const PrepareView view{
-          .label = cancel_armed_at ? i18n::ui_tr("Press Esc again to cancel the export and delete the file")
-                                   : i18n::ui_tr("Exporting · Esc to cancel"),
-          .fraction = duration_us > 0 ? std::optional(fraction) : std::nullopt,
-          .details = {i18n::tr_format("{} frames · {:.1f} fps · elapsed {} · left ~{}", converted,
-                                      elapsed > 0.0 ? static_cast<double>(converted) / elapsed : 0.0,
-                                      seconds_text(elapsed), left),
-                      i18n::tr_format("{}x{} at {} fps · {}", size.width, size.height, export_rate_text(rate),
-                                      (*writer)->encoder()),
-                      chain_text,
-                      i18n::tr_format("{} · {:.0f} MB", core::to_utf8(out_path),
-                                      static_cast<double>((*writer)->progress().bytes) / 1e6)},
-          .show_details = details};
-      if (auto shown = p.screen.show(ShowRequest{.ui = p.ui.preparation(now, view)}); !shown)
-        log->warn("export: {}", shown.error().detail);
+      draw_progress(p, flow, progress, cancel_armed_at.has_value(), details, now);
     }
     if (!moved) SDL_Delay(1);
   }
 
   std::string truncated;  // the source could not be read to the end for the copied tracks
-  if (!interrupted && !failure) {
-    show_loading(p.screen, p.ui, i18n::ui_tr("Finishing the export"));
-    if (auto finished = (*writer)->finish(); !finished)
-      failure = std::move(finished.error());
-    else
-      truncated = (*writer)->warning();
+  if (!interrupted && !flow.failure) {
+    interrupted = wait_finish(p, **writer, details, cancel_armed_at);
+    if (!interrupted) {
+      if (auto finished = (*writer)->finish(); !finished)
+        flow.failure = std::move(finished.error());
+      else
+        truncated = (*writer)->warning();
+    }
   }
-  const double elapsed = static_cast<double>(host_now_us() - started) / 1e6;
+  const double elapsed = static_cast<double>(host_now_us() - progress.started_us) / 1e6;
   const exporter::WriterProgress written = (*writer)->progress();
   // Shutdown order: the slots returned, the threads stopped, the writing (abandoned if it is not finished:
   // the partial file is deleted), the conversion, then the engines before their backend.
-  for (const RingFrame& frame : waiting)
+  for (const RingFrame& frame : flow.waiting)
     static_cast<void>((*pipeline)->stages().slot_free(sink ? release_of(frame) : p.screen.retire(frame)));
-  waiting.clear();
-  held.reset();
+  flow.waiting.clear();
+  flow.held.reset();
   (*pipeline)->stages().quit();
   pipeline->reset();
   writer->reset();
@@ -538,14 +610,16 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
 
   if (interrupted == ExportEnd::Quit) return {.end = ExportEnd::Quit};
   if (interrupted == ExportEnd::Cancelled) {
-    log->info("export cancelled after {} frames", converted);
+    log->info("export cancelled after {} frames", flow.converted);
     return {.end = ExportEnd::Cancelled, .notice = i18n::ui_tr("Export cancelled")};
   }
-  if (failure) return stopped(*failure);
+  if (flow.failure) return stopped(*flow.failure);
   log->info("export done: {} frames, {} bytes, {:.1f} s", written.frames, written.bytes, elapsed);
   i18n::Translated notice =
       i18n::ui_tr_format("Export done: {} ({} frames, {:.0f} MB, {})", core::to_utf8(out_path.filename()),
                          written.frames, static_cast<double>(written.bytes) / 1e6, seconds_text(elapsed));
+  if (graded.refused)
+    notice = notice + i18n::ui_tr_format(" — without the anime grade ({})", visible_error(*graded.refused));
   if (!truncated.empty())
     notice =
         notice +

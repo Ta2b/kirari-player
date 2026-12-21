@@ -10,6 +10,7 @@ namespace {
 
 constexpr std::array kPlayer{
     Entry{" · forced", " · forcés"},
+    Entry{" — without the anime grade ({})", " — sans l'étalonnage anime ({})"},
     Entry{" — warning: audio and subtitles stop early, the source could not be read again ({})",
           " — attention : l'audio et les sous-titres s'arrêtent avant la fin, la source n'a pas pu être "
           "relue ({})"},

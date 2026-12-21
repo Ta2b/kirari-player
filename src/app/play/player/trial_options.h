@@ -63,6 +63,8 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--no-anime-shots",         Trial::Secours, "2026-12-31", "docs/anime-hdr.md"},
     {"--no-hdr-metadata",        Trial::Secours, "2026-12-31", "docs/anime-hdr.md"},
     {"--no-emitters",            Trial::Secours, "2027-01-31", "docs/anime-hdr.md"},
+    // The export.
+    {"--export-vulkan-frames",   Trial::Essai,   "2027-02-28", "docs/ARCHITECTURE.md"},
     // The measurement and diagnostic tools.
     {"--emitters-mask",          Trial::Outil,   "",           "docs/anime-hdr.md"},
     {"--hdr-metadata",           Trial::Outil,   "",           "docs/anime-hdr.md"},

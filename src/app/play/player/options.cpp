@@ -178,6 +178,7 @@ constexpr Flag kFlags[]{
     {"--no-emitters", &PlayOptions::no_emitters, true},
     {"--emitters-mask", &PlayOptions::emitters_mask, true},
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
+    {"--export-vulkan-frames", &PlayOptions::export_vulkan_frames, true},
 };
 
 // --relaunched=gpu-lost|engine-updated|settings|cuda-crash: set by main.cpp on the relaunched process.

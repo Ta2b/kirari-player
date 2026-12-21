@@ -93,12 +93,11 @@ std::expected<void, Refusal> bind_picture(AVFrame& frame, Picture& picture, cons
   return {};
 }
 
-// The copied tracks and the video stay on the same container timeline.
-std::expected<std::int64_t, Refusal> picture_pts(ExportWriter::State& s, std::int64_t source_pts,
+// The image's instant on the file's timeline, which starts at 0 for the video and the copied tracks alike
+// (Muxer: the source's start removed).
+std::expected<std::int64_t, Refusal> picture_pts(ExportWriter::State& s, std::int64_t pts,
                                                  spdlog::logger& log) {
-  const std::int64_t pts = av_sat_add64(source_pts, s.muxer.start_us());
-  if (source_pts == kNoPts || pts == kNoPts)
-    return refuse(RefusalCode::EncodeFailed, "frame: invalid presentation timestamp");
+  if (pts == kNoPts) return refuse(RefusalCode::EncodeFailed, "frame: invalid presentation timestamp");
   if (!s.any || pts > s.last_pts) return pts;
   if (s.last_pts == std::numeric_limits<std::int64_t>::max())
     return refuse(RefusalCode::EncodeFailed, "frame: no step left after the last timestamp");
@@ -204,11 +203,21 @@ bool ExportWriter::try_push(Picture&& picture) {
   return true;
 }
 
+void ExportWriter::begin_finish() {
+  const std::scoped_lock lock(mutex_);
+  finishing_ = true;
+  wake_.notify_all();
+}
+
+bool ExportWriter::done() const {
+  const std::scoped_lock lock(mutex_);
+  return done_;
+}
+
 std::expected<void, Refusal> ExportWriter::finish() {
+  begin_finish();
   {
     std::unique_lock lock(mutex_);
-    finishing_ = true;
-    wake_.notify_all();
     wake_.wait(lock, [this] { return done_; });
   }
   if (thread_.joinable()) thread_.join();

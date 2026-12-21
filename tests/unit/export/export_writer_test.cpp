@@ -319,6 +319,40 @@ TEST_CASE("Writer: the queue holds queue_depth frames, not one more", "[export][
   std::filesystem::remove(output, error);
 }
 
+// The end of the writing (D41-07): begin_finish returns at once, the window keeps pumping its events until
+// done(), even while the encoder is still busy.
+TEST_CASE("Writer: the end starts without blocking the caller", "[export][writer]") {
+  const std::filesystem::path output = output_path("kirari-export-writer-finish.mkv");
+  auto encoder = std::make_unique<HoldingEncoder>(0);
+  HoldingEncoder* fake = encoder.get();
+  fake->close_gate();
+  auto writer = ExportWriter::open(config_for(output), std::move(encoder));
+  REQUIRE(writer);
+  std::vector<std::uint8_t> memory(Buffers::bytes());
+  std::uint8_t* base = memory.data();
+  push(**writer, Picture{.planes = {base, base + Buffers::luma_bytes(),
+                                    base + Buffers::luma_bytes() + Buffers::chroma_bytes()},
+                         .pitches = {kWidth * 2, kWidth, kWidth},
+                         .bytes = Buffers::bytes(),
+                         .pts_us = 0,
+                         .release = [] {}});
+  for (int i = 0; i < 5000 && fake->entered() < 1; ++i) std::this_thread::sleep_for(1ms);
+  REQUIRE(fake->entered() == 1);
+
+  (*writer)->begin_finish();
+  CHECK_FALSE((*writer)->done());
+  CHECK_FALSE((*writer)->try_push(Picture{}));  // no more frames once the end has begun
+  fake->open_gate();
+  for (int i = 0; i < 5000 && !(*writer)->done(); ++i) std::this_thread::sleep_for(1ms);
+  CHECK((*writer)->done());
+  REQUIRE((*writer)->finish());
+  CHECK((*writer)->progress().frames == 1);
+  CHECK(std::filesystem::exists(output));
+  writer->reset();
+  std::error_code error;
+  std::filesystem::remove(output, error);
+}
+
 TEST_CASE("Writer: repeats of the fixed cadence", "[export][writer]") {
   CHECK(repeats_between(0, 40'000, 25, 1) == 0);
   CHECK(repeats_between(0, 59'999, 25, 1) == 0);  // less than one and a half periods

@@ -141,6 +141,12 @@ class ExportWriter {
   // Hands an image to the thread, without waiting. false: queue full (the image stays with the caller,
   // release is not called) or export stopped by a refusal (failure()).
   bool try_push(Picture&& picture);
+  // Starts the end without waiting: no more images, the thread encodes those handed over, flushes the
+  // encoder, copies the rest of the tracks and closes the file (MP4 and MOV rewrite it to move the index).
+  // The caller keeps its window alive until done(); destroying the writer before abandons the file.
+  void begin_finish();
+  // The thread has finished: the file is closed, or a refusal stopped it.
+  bool done() const;
   // All handed-over images encoded, the encoder flushed, the copied tracks through to the end and the file
   // closed. Blocks until then. Refused: the thread's first.
   std::expected<void, Refusal> finish();
