@@ -41,6 +41,9 @@ struct DisplaySdl {
 };
 DisplaySdl display_sdl(SDL_Window* window);
 double display_refresh_hz(SDL_Window* window, const DisplaySdl& sdl);
+// A hidden benchmark run (--display-hz) simulates the calibrated screen's refresh rate, whatever screen its
+// hidden window lands on: display_refresh_hz then returns it. 0: the window's screen. Set once at launch.
+void simulate_refresh_hz(double hz);
 std::optional<double> content_peak_nits(SDL_Window* window, const DisplaySdl& sdl);
 // The same peak with its source and, under Windows, DXGI's full field. Off the presenting thread
 // (display_probe.h): DXGI, the registry and the EDID are read there.
@@ -55,7 +58,10 @@ struct PeakFacts {
   // The system says HDR is active, which SDL does not always see: "Use HDR" under Windows, the output's
   // "highDynamicRange" in KWin's file under Linux.
   bool system_hdr_active = false;
-  std::optional<double> edid_peak;          // the peak the EDID announces
+  std::optional<double> edid_peak;  // the peak the EDID announces
+  // Linux: the compositor's reference white (KWin's "SDR brightness"). KWin shows content × reference / 203,
+  // so a peak in displayed nits (the EDID's) is brought back to content units with it.
+  std::optional<double> reference_nits;
   std::optional<double> system_peak;        // the system's calibrated peak (system_peak_nits)
   std::optional<double> system_full_frame;  // Windows: its full field (DXGI)
 };

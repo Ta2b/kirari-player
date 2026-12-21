@@ -15,6 +15,7 @@
 #include <string>
 #include <thread>
 
+#include "app/play/player/pumped_task.h"
 #include "app/play/session/chapters.h"
 #include "app/play/session/series_lookup.h"
 #include "app/play/session/theme_search.h"
@@ -28,6 +29,16 @@ struct ThemeSources {
   bool animethemes = false;  // animethemes
   friend bool operator==(const ThemeSources&, const ThemeSources&) = default;
 };
+
+class ThemeFinder;
+
+// Destroying a ThemeFinder stops its search from the window's thread: the search is waited for at most
+// kReaderStopLimit, then left to its fate with the object it reads (a read stuck on a silent network share
+// does not freeze the window at the next episode or at closing).
+struct ThemeFinderRetire {
+  void operator()(ThemeFinder* finder) const;
+};
+using ThemeFinderPtr = std::unique_ptr<ThemeFinder, ThemeFinderRetire>;
 
 class ThemeFinder {
  public:
@@ -59,11 +70,12 @@ class ThemeFinder {
   // What is already found, returned by result() before the end of the search; keep: also kept in the store,
   // for a reopened video, with finished false as long as the search is not finished.
   void publish(const EpisodeThemes& themes, bool keep, bool finished = false);
-  // Fills the opening or the ending missing from themes through AniSkip, then AnimeThemes, each asked once;
-  // true if it added one. patience: the wait for the series (AniList), without a limit if empty.
+  // Fills the opening or the ending missing from themes through AniSkip, then AnimeThemes, each answering
+  // once; true if it added one. patience: the wait for the series (AniList), without a limit if empty.
   bool complete_online(const std::stop_token& stop, EpisodeThemes& themes,
                        std::optional<std::chrono::milliseconds> patience);
   bool ask_online_first(const std::stop_token& stop, std::optional<EpisodeThemes>& themes);
+  bool retry_online(const std::stop_token& stop, EpisodeThemes& themes);
   bool compare_missing(const std::stop_token& stop, const std::filesystem::path& neighbour,
                        std::optional<EpisodeThemes>& themes);
   bool complete_from_aniskip(const std::stop_token& stop, const EpisodeName& name, int mal_id,
@@ -78,12 +90,15 @@ class ThemeFinder {
   std::optional<EpisodeAudio> mine_;  // the episode's sound, once read
   bool aniskip_asked_ = false;
   bool animethemes_asked_ = false;
+  bool outage_ = false;  // the last AniSkip or AnimeThemes request got no answer
   std::mutex mutex_;
   std::optional<EpisodeThemes> found_;
   std::atomic<std::int64_t> late_frames_{0};
-  // Each long loop of the search checks for the stop: the destructor, on the playback thread, requests it and
-  // joins without waiting.
+  // Each long loop of the search checks for the stop; ThemeFinderRetire waits for it at most
+  // kReaderStopLimit.
+  ExitFlag exited_;
   std::jthread thread_;
+  friend struct ThemeFinderRetire;
 };
 
 }  // namespace kirari::app::play

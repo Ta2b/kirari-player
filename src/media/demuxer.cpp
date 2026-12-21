@@ -34,6 +34,7 @@ extern "C" {
 #include "media/log.h"
 #include "media/mkv_chapters.h"
 #include "media/tag_text.h"
+#include "media/video_bounds.h"
 
 namespace kirari::media {
 
@@ -148,38 +149,43 @@ Rational frame_rate_of(const AVStream& stream) {
   return standard_frame_rate({rate.num, rate.den});
 }
 
-// The bounds of a playable video and the number of chapters kept.
-constexpr int kMaxVideoSide = 8192;
-constexpr int kMaxVideoAspect = 8;
+// The number of chapters kept.
 constexpr std::size_t kMaxChapters = 1000;
 
-// The attached fonts copied per opening do not exceed this total; the rest is set aside.
-constexpr std::int64_t kMaxAttachmentBytes = std::int64_t{512} << 20;
+// The attached fonts copied per opening do not exceed this total, the one bridges.h passes to libass; the
+// rest is set aside before any copy.
+constexpr std::int64_t kMaxAttachmentBytes = std::int64_t{256} << 20;
+// Nor this number: each one makes libass reload its fonts.
+constexpr int kMaxAttachedFonts = 500;
 
 // A video track outside the bounds of a playable source, or nothing.
 std::optional<Refusal> out_of_bounds(const AVCodecParameters& par) {
-  const int longest = std::max(par.width, par.height);
-  const int shortest = std::min(par.width, par.height);
-  if (longest > kMaxVideoSide || (shortest > 0 && longest > kMaxVideoAspect * shortest))
-    return Refusal{RefusalCode::FormatUnsupported,
-                   std::format("{}×{} video: beyond {} per side or a 1:{} ratio", par.width, par.height,
-                               kMaxVideoSide, kMaxVideoAspect)};
-  return std::nullopt;
+  return video_out_of_bounds(par.width, par.height);
 }
 
-// `attachment_bytes`: what remains of the total of fonts to copy. An attachment that is not a font is not
-// copied at all: FFmpeg already keeps a whole copy of it, a second one is waste.
-std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kind,
-                                           std::int64_t& attachment_bytes) {
+// What remains of the fonts to copy in one opening.
+struct FontBudget {
+  std::int64_t bytes = 0;
+  int count = 0;
+  bool fits(int size) const { return size <= bytes && count > 0; }
+  void take(int size) {
+    bytes -= size;
+    --count;
+  }
+};
+
+// An attachment that is not a font is not copied at all: FFmpeg already keeps a whole copy of it, a second
+// one is waste.
+std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kind, FontBudget& fonts) {
   const AVCodecParameters& par = *stream.codecpar;
   std::shared_ptr<const CodecParameters> parameters;
   if (kind != TrackKind::Attachment ||
       (is_font_attachment(tag(stream.metadata, "filename"), tag(stream.metadata, "mimetype")) &&
-       par.extradata_size <= attachment_bytes)) {
+       fonts.fits(par.extradata_size))) {
     auto copied = CodecParameters::copy_of(par);
     if (!copied) return std::unexpected(copied.error());
     parameters = std::move(*copied);
-    if (kind == TrackKind::Attachment) attachment_bytes -= par.extradata_size;
+    if (kind == TrackKind::Attachment) fonts.take(par.extradata_size);
   }
 
   TrackInfo info{
@@ -278,7 +284,8 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
   // only refused if no playable video remains.
   std::optional<Refusal> dropped_video;
   bool has_video = false;
-  std::int64_t attachment_bytes = options.attachments ? kMaxAttachmentBytes : 0;
+  FontBudget fonts{.bytes = options.attachments ? kMaxAttachmentBytes : 0,
+                   .count = options.attachments ? kMaxAttachedFonts : 0};
   for (unsigned i = 0; i < raw->nb_streams; ++i) {
     const AVStream& stream = *raw->streams[i];
     const std::optional<TrackKind> kind = kind_of(stream.codecpar->codec_type);
@@ -294,13 +301,13 @@ static std::expected<void, Refusal> describe_streams(const AVFormatContext& form
       }
       has_video = true;
     }
-    if (*kind == TrackKind::Attachment && stream.codecpar->extradata_size > attachment_bytes &&
+    if (*kind == TrackKind::Attachment && !fonts.fits(stream.codecpar->extradata_size) &&
         is_font_attachment(tag(stream.metadata, "filename"), tag(stream.metadata, "mimetype")))
-      log.warn("{}: attached font {} ({} bytes) set aside, beyond {} MiB of fonts", shown, stream.index,
-               stream.codecpar->extradata_size, kMaxAttachmentBytes >> 20);
+      log.warn("{}: attached font {} ({} bytes) set aside, beyond {} MiB or {} fonts", shown, stream.index,
+               stream.codecpar->extradata_size, kMaxAttachmentBytes >> 20, kMaxAttachedFonts);
     if (*kind == TrackKind::Video && stream.codecpar->color_space == AVCOL_SPC_BT2020_CL)
       log.warn("{}: constant-luminance BT.2020 matrix not supported, guessed from the size", shown);
-    auto info = describe(stream, *kind, attachment_bytes);
+    auto info = describe(stream, *kind, fonts);
     if (!info) return std::unexpected(info.error());
     tracks.push_back(std::move(*info));
   }
@@ -335,11 +342,15 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
   av_dict_set(&av_options, "codec_whitelist", av::kAllowedDecoders, 0);
   const int opened = avformat_open_input(&raw, where.c_str(), nullptr, &av_options);
   av_dict_free(&av_options);
-  if (opened < 0) return refuse_av(RefusalCode::MediaUnreadable, shown, opened);
+  // Closed during opening: said as such, not as a damaged file.
+  const auto failed = [&state, &shown](int err) {
+    return refuse_av(err == AVERROR_EXIT || state->interrupted.load() ? RefusalCode::Cancelled
+                                                                      : RefusalCode::MediaUnreadable,
+                     shown, err);
+  };
+  if (opened < 0) return failed(opened);
   state->format.reset(raw);
-  if (const int err = avformat_find_stream_info(raw, nullptr); err < 0) {
-    return refuse_av(RefusalCode::MediaUnreadable, shown, err);
-  }
+  if (const int err = avformat_find_stream_info(raw, nullptr); err < 0) return failed(err);
   state->start_us = raw->start_time == AV_NOPTS_VALUE ? 0 : raw->start_time;
   state->duration_us = raw->duration == AV_NOPTS_VALUE || raw->duration < 0 ? 0 : raw->duration;
 
@@ -353,6 +364,8 @@ std::expected<Demuxer, Refusal> Demuxer::open(const std::filesystem::path& path,
     Chapter next{.start_us = to_us(chapter.start, chapter.time_base, state->start_us),
                  .end_us = to_us(chapter.end, chapter.time_base, state->start_us),
                  .title = tag(chapter.metadata, "title")};
+    // A Matroska chapter without ChapterTimeEnd: kNoPts would make end − start overflow.
+    if (next.end_us == kNoPts || next.end_us < next.start_us) next.end_us = next.start_us;
     if (seen.emplace(next.start_us, next.title).second) state->chapters.push_back(std::move(next));
   }
   if (raw->nb_chapters > kMaxChapters && state->chapters.size() == kMaxChapters)
@@ -479,7 +492,7 @@ std::expected<bool, Refusal> Demuxer::State::on_read_error(int err, av::ReadRetr
   const bool data = err == AVERROR_INVALIDDATA;
   // Only the I/O failures that can heal (a disk waking up, Wi-Fi changing access point) are retried
   // (av/read_retry.h).
-  if (!av::ReadRetry::heals(err)) {
+  if (!av::ReadRetry::heals(err, packets_read > 0)) {
     auto refused = refuse_av(RefusalCode::DecodeFailed, "packet read, error that does not heal", err);
     refused.error().recoverable = true;
     return refused;

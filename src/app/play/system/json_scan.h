@@ -10,8 +10,8 @@
 
 namespace kirari::app::play {
 
-// The number that follows ""key":" in text (the first key with this name); nothing without the key, or for
-// null.
+// The number that follows ""key":" in text (the first key with this name); nothing without the key, for null,
+// or for a value that is not finite.
 std::optional<double> json_number(std::string_view text, std::string_view key);
 
 // The string that follows ""key":", without its quotes and without reading its escapes (a key or a code does
@@ -26,7 +26,8 @@ std::optional<std::string> json_text(std::string_view text, std::string_view key
 // included); empty if there is none.
 std::string_view json_enclosing_object(std::string_view json, std::size_t at);
 
-// text in quotes, for a request: \", \\ and control characters escaped.
+// text in quotes, for a request: \", \\, control characters and everything beyond ASCII escaped (\uXXXX,
+// surrogate pairs included), so the result is printable ASCII alone.
 std::string json_quoted(std::string_view text);
 
 }  // namespace kirari::app::play

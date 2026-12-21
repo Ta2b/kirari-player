@@ -8,10 +8,14 @@
 #include <fstream>
 #include <functional>
 #include <ios>
+#include <mutex>
+#include <span>
 #include <string>
 #include <thread>
+#include <unordered_set>
 
 #include "core/utf8_path.h"
+#include "core/xxh64.h"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -132,9 +136,31 @@ namespace {
 // one another process is writing right now.
 constexpr auto kOrphanAge = std::chrono::hours(1);
 
-// The real destination: a symbolic link (play.toml kept in a dotfiles repository, for example) stays a link,
-// and the file it names is replaced. Chained links are followed; a broken link designates the file it would
-// name.
+// Beyond this, a file name gives its temporary files a fixed-length prefix: ".<name>.<instant>-<thread>.tmp"
+// adds up to 40 bytes, and a name of 216 to 255 bytes (a screenshot named after a Japanese title) would pass
+// NAME_MAX (255 bytes on ext4, btrfs, xfs) once the temporary file is named.
+constexpr std::size_t kLongName = 160;
+
+// The start of the temporary files' names of path: ".<name>." or, for a long name, ".<xxh64 of the name>.".
+std::string temp_prefix(const std::filesystem::path& path) {
+  const std::string name = to_utf8(path.filename());
+  if (name.size() <= kLongName) return "." + name + ".";
+  return std::format(".{:016x}.", xxh64(std::as_bytes(std::span(name))));
+}
+
+// The files whose orphans were already looked for in this process: an orphan only comes from a hard stop of
+// an earlier one, and the scan of a large folder (screenshots, plans) costs on each write.
+bool first_sweep(const std::filesystem::path& path) {
+  static std::mutex mutex;
+  static std::unordered_set<std::string> swept;
+  constexpr std::size_t kMaxRemembered = 4096;
+  const std::scoped_lock lock(mutex);
+  if (swept.size() >= kMaxRemembered) swept.clear();
+  return swept.insert(to_utf8(path)).second;
+}
+
+}  // namespace
+
 std::filesystem::path real_destination(const std::filesystem::path& path) {
   std::filesystem::path target = path;
   std::error_code error;
@@ -146,11 +172,14 @@ std::filesystem::path real_destination(const std::filesystem::path& path) {
   return target;
 }
 
-// The abandoned ".<name>.*.tmp" files next to the file, from its earlier writes.
+namespace {
+
+// The abandoned temporary files next to the file, from its earlier writes, once per process.
 void remove_orphan_temps(const std::filesystem::path& path) {
+  if (!first_sweep(path)) return;
   const std::filesystem::path folder =
       path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
-  const std::string prefix = "." + to_utf8(path.filename()) + ".";
+  const std::string prefix = temp_prefix(path);
   std::error_code error;
   std::filesystem::directory_iterator it(folder, error);
   if (error) return;
@@ -186,10 +215,8 @@ std::expected<void, Refusal> write_atomic(const std::filesystem::path& given,
   const std::filesystem::path path = real_destination(given);
   std::error_code error;
   if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), error);
-  std::filesystem::path name = ".";
-  name += path.filename();
-  name += "." + temp_suffix() + ".tmp";
-  const std::filesystem::path temp = path.parent_path() / name;
+  const std::filesystem::path temp =
+      path.parent_path() / path_from_utf8(temp_prefix(path) + temp_suffix() + ".tmp");
   {
     std::ofstream out(temp, std::ios::binary | std::ios::trunc);
     out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));

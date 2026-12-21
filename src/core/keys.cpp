@@ -317,7 +317,7 @@ std::expected<Entry, std::string> read_entry(std::string_view name, const toml::
   if (!chord) return std::unexpected(std::format("{} = {}", name, *text));
   const bool plain = !chord->ctrl && !chord->alt && !chord->meta;
   if (fixed_chord(*chord) && !(plain && file_wins_key(chord->key)))
-    return std::unexpected(std::format("{} = {} (fixed)", name, *text));  // A24-06
+    return std::unexpected(std::format("{} = {} (fixed)", name, *text));
   return Entry{.action = *action, .chord = *chord};
 }
 

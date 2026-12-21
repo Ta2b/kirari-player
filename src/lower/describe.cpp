@@ -116,10 +116,12 @@ std::string describe_nodes(const Graph& graph) {
 std::string describe_stats(const PassStats& stats) {
   return std::format(
       "  folded {}, dead {}, no-op {}, rearrangements {}, biases {}, INT8 folded {}, residuals {}, "
-      "activations {}, gates {}, DepthToSpace fused {}, grids folded {}, ConvTranspose as Conv {}, "
-      "NHWC16 tensors {}\n",
+      "activations {}, gates {}, DepthToSpace fused {}, luma and colour ends {}, grids folded {}, "
+      "ConvTranspose as Conv {}, DepthToSpace and SpaceToDepth pairs cancelled {}, Gathers as Slices {}, "
+      "rank-5 tensors brought down {}, Tiles as Expands {}, inputs copied to NHWC16 {}, NHWC16 tensors {}\n",
       stats.folded, stats.dead, stats.identities, stats.pixel_shuffles, stats.bias, stats.quants,
-      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.grid_transposes, stats.transposes,
+      stats.residuals, stats.activations, stats.gates, stats.spaces, stats.luma_chroma, stats.grid_transposes,
+      stats.transposes, stats.space_pairs, stats.gathers, stats.ranks, stats.tiles, stats.input_copies,
       stats.nhwc);
 }
 

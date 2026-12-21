@@ -16,6 +16,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/gpu_counters.h"
+#include "app/play/system/background_thread.h"
 #include "core/charconv.h"
 #include "core/clock.h"
 #include "core/dir_entries.h"
@@ -457,12 +458,16 @@ std::optional<GpuSample> GpuTelemetry::sample(std::int64_t /*host_us*/, bool /*f
 
 // --- Opening on a separate thread ---
 
-LateTelemetry::LateTelemetry(GpuDevice device)
-    : thread_([this, device = std::move(device)] {
-        telemetry_ = GpuTelemetry::open(device);
-        if (telemetry_) energy_start_mj_ = telemetry_->energy_mj(host_now_us());
-        ready_.store(true, std::memory_order_release);
-      }) {}
+LateTelemetry::LateTelemetry(GpuDevice device) {
+  // Through start_thread: named, at base priority, an exception from the opening logged rather than
+  // std::terminate, and a thread the system refuses leaves the OSD without telemetry instead of stopping the
+  // chain.
+  thread_ = background_thread("telemetry", [this, device = std::move(device)](const std::stop_token&) {
+    telemetry_ = GpuTelemetry::open(device);
+    if (telemetry_) energy_start_mj_ = telemetry_->energy_mj(host_now_us());
+    ready_.store(true, std::memory_order_release);
+  });
+}
 
 LateTelemetry::~LateTelemetry() {
   if (thread_.joinable()) thread_.join();

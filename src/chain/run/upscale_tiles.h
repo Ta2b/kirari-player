@@ -183,7 +183,7 @@ class SpanTiles {
                                  // the summary
   std::uint64_t input_key_ = 0;  // the input recipe of the last computed frame
   Counted last_;                 // the last frame by tiles, for refused()
-  // Bilan.
+  // Summary.
   std::uint64_t planned_ = 0;
   std::uint64_t tiled_ = 0;
   std::uint64_t tiles_done_ = 0;  // core tiles, summed over the frames by tiles

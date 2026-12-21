@@ -138,6 +138,11 @@ std::string reduced_precision_notice(std::string_view model, std::span<const Ker
 PrecisionNotice precision_notice(std::span<const KernelChoice> choices, const Gated& gated,
                                  std::span<const ReducedChoice> measured);
 
+// The notice of a fused engine (RIFE, DistilDRBA, TemporalFix), from those of its pieces: the layers added
+// up, the worst loss, and the smallest gain (the whole gains at least that much on its announced layers). A
+// loss or a gain is measured only if it is for every piece that has something to announce.
+PrecisionNotice merge_notices(const PrecisionNotice& whole, const PrecisionNotice& piece);
+
 // The autotuner's choices if they pass the gate; otherwise those that pass it (see above).
 std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& memory,
                                            PipelineCache& pipelines, const lower::Graph& graph,

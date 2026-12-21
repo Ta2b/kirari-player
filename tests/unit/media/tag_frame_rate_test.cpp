@@ -42,6 +42,11 @@ TEST_CASE("clean_tag_text: UTF-8 repaired, controls and bidirectional marks remo
   CHECK(clean_tag_text("before\xE2\x80\xAE"
                        "after") == "beforeafter");              // U+202E
   CHECK(clean_tag_text("x\xE2\x81\xA6y\xE2\x81\xA9") == "xy");  // U+2066, U+2069
+  CHECK(clean_tag_text("Subtitles\xE2\x80\xA8"
+                       "Full") == "Subtitles Full");  // U+2028
+  CHECK(clean_tag_text("a\xC2\x85"
+                       "b") == "a b");                        // U+0085, C1
+  CHECK(clean_tag_text("\xEF\xBB\xBFz\xE2\x80\x8B") == "z");  // U+FEFF, U+200B
   CHECK(clean_tag_text("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E") == "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E");
 }
 

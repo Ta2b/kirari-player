@@ -35,7 +35,8 @@ std::optional<DrbaModel> find_distil_drba(std::span<const std::filesystem::path>
 // The flow at scale 0.5 for this estimation height: from 2160 rows on, the advice of DistilDRBA's author.
 // Measured on the quality bench: the half flow does four times fewer operations and 34 to 41 % less time on
 // the processor, for 3.8 to 4.4 dB less on a simple motion and as much as the whole flow on an action
-// excerpt. At 1440 rows the whole flow stays light: the loss is not justified there.
+// excerpt. At 1440 rows the whole flow stays light: the loss is not justified there. The GPU gain is not
+// measured: the player says so on screen when the half flow loads (player_engines.cpp).
 inline constexpr int kDrbaHalfFlowHeight = 2160;
 bool drba_half_flow(int work_height);
 

@@ -154,7 +154,6 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
         d.upscale = true;
         set_model(d, choices, model);
       }
-      panel::tip(entry.name, i18n::tr(entry.description));
     }
     ImGui::EndCombo();
   }

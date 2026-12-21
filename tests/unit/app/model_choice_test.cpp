@@ -53,8 +53,8 @@ TEST_CASE("RIFE model: the default, the menu's choice, the folder's list", "[app
   // 4.26, removed, stays a file of the folder like any other: the default is 4.22 lite.
   CHECK(plain->path == fake.rife / "rife_v4.22_lite.onnx");
   CHECK(plain->default_name == "rife_v4.22_lite.onnx");
-  CHECK(plain->available == std::vector<std::string>{"rife_v4.18.onnx", "rife_v4.22_lite.onnx",
-                                                     "rife_v4.26.onnx", "rife_v4.26_heavy.onnx"});
+  // The menu only offers the catalogue, like SPAN's: a model outside it would be replaced by the default.
+  CHECK(plain->available == std::vector<std::string>{"rife_v4.22_lite.onnx"});
   settings.rife_model = "rife_v4.22_lite.onnx";
   CHECK(choose_rife_model(PlayOptions{}, fake.home, settings)->path == fake.rife / "rife_v4.22_lite.onnx");
   settings.rife_model =

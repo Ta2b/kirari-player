@@ -1,4 +1,5 @@
-// "kirari bench" and the "Calibrate this machine" button: launching the runs of auto_bench.h. Each run is a
+// "kirari bench" and the calibration (machine_calibration.h: calibrate_machine): launching the runs of
+// auto_bench.h. Each run is a
 // short child process, "kirari play" with the sound off, a throwaway settings folder (--data-dir: neither the
 // user's play.toml, user.toml nor log are touched) and the forced level (--bench-level); it writes its
 // measurements into a file (--bench-out) that the parent reads back. A child that crashes or exceeds its
@@ -46,11 +47,14 @@ struct BenchPlan {
   // A run without a window (--hidden, off-screen rendering): on every desktop, neither presentation nor the
   // compositor count in the measurement.
   bool silent = true;
-  // A run's delay is added to its duration. The first run loads and, the first time, builds the machine's
-  // engines: on a laptop this goes well beyond 3 minutes (a SPAN alone takes 2.5 on an RTX 4070 Ti), and a
-  // run killed in the middle of a build keeps nothing: the next one starts again from the same point. It
-  // therefore has a long delay; the following runs, once a level has held, a short delay: a level whose
-  // engines are long to build is reported as "untested", it does not freeze the evaluation.
+  // A run's delay is added to its duration. The first run loads the machine's engines and, the first time,
+  // prepares them: the Vulkan autotuner and pipeline caches, the CUDA module's native kernels (no engine
+  // build since TensorRT left). These delays were sized for TensorRT builds (a SPAN alone took 2.5 minutes
+  // on an RTX 4070 Ti); the first run's real duration on a fresh install is not measured: the log's "trial:"
+  // lines of a first calibration, under Vulkan and under CUDA, on a laptop, give it, and first_allowance
+  // follows. Until then the first run keeps its long delay; the following runs, once a level has held, a
+  // short one: a level whose engines are long to prepare is reported as "untested", it does not freeze the
+  // evaluation.
   std::chrono::seconds first_allowance{20 * 60};
   std::chrono::seconds build_allowance{4 * 60};
   // An explored height needs one more engine (one per shape): the exploration gets the delay of a build,

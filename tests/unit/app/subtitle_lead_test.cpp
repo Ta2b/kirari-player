@@ -135,6 +135,22 @@ TEST_CASE("Subtitles ahead: nothing without a negative delay, without seek or wi
   CHECK(rig.lead.sent() == 0);
 }
 
+// The requests that follow a seek at once, with a negative delay, do not move the placement of its preroll
+// forward to the keyframe of the frame requested: the line started before the keyframe still arrives.
+TEST_CASE("Subtitles ahead: a negative delay does not cancel the seek's preroll", "[app][subs]") {
+  Rig rig;
+  rig.lead.select(kSubtitles);
+  rig.lead.follow(0, -2'000'000);  // the delay known before the seek
+  rig.lead.seek(6'000'000);
+  for (std::int64_t pts = 6'040'000; pts <= 7'200'000; pts += 40'000) {
+    rig.lead.follow(pts, -2'000'000);
+    std::this_thread::sleep_for(1ms);
+  }
+  const std::vector<std::int64_t> starts = rig.starts();
+  CHECK(has(starts, 1'000'000));  // before the 4 s keyframe, still on screen at 6 s
+  CHECK(has(starts, 9'000'000));  // read ahead for the delay
+}
+
 // A track change waits for the seek that follows it (Pipeline::select_subtitles), then reads the new one
 // again.
 TEST_CASE("Subtitles ahead: the track chosen after a seek is re-read at the next seek", "[app][subs]") {

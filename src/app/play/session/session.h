@@ -95,9 +95,12 @@ struct SessionConfig {
   std::int64_t duration_us = 0;  // 0: unknown; bounds relative seeks
   // The end of the audio track when it ends before the video; 0: unknown or not before.
   std::int64_t audio_end_us = 0;
-  std::vector<ChapterMark> chapters;     // of the file, in order
-  std::vector<PlayPart> parts;           // ordered edition played in its order; empty: the file
-  std::int64_t stop_after_us = 0;        // quits after this playback time; 0 never
+  std::vector<ChapterMark> chapters;  // of the file, in order
+  std::vector<PlayPart> parts;        // ordered edition played in its order; empty: the file
+  std::int64_t stop_after_us = 0;     // quits after this playback time; 0 never
+  // The statistics start again this long after the first presentation; 0 never. A benchmark run: its
+  // child's cold start (engines loaded, first inferences, kernel verdict) is not the chain's steady state.
+  std::int64_t measure_after_us = 0;
   std::int64_t fullscreen_after_us = 0;  // switches to full screen after this time; 0 never
   bool subtitles = false;                // a track is chosen: request their images
   int video_width = 0;                   // storage size of the video, for libass
@@ -277,7 +280,10 @@ class Session {
   void on_stream_ended(const StreamEnded& end) {
     if (end.epoch != epoch_) return;
     stream_ended_ = true;
-    if (read_lost_ && !failure_) failure_ = std::move(read_lost_);
+    if (read_lost_ && !failure_) {
+      failure_ = std::move(read_lost_);
+      failure_from_read_ = true;
+    }
   }
   void request_subtitles(const RingFrame& frame);
   void retire(const RingFrame& frame);
@@ -308,8 +314,10 @@ class Session {
   void send_pause();
   void retry_clock();
   void retry_pending(std::int64_t host_now);  // refused seeks and clock commands, at the round that is theirs
-  void resume();                              // cmd::Play
-  void step_frame(int direction);             // cmd::StepFrame
+  std::optional<cmd::SetVolume> pending_volume_;  // refused by the audio box, sent again by retry_pending
+  std::optional<cmd::SetAudioDelay> pending_audio_delay_;
+  void resume();                                            // cmd::Play
+  void step_frame(int direction);                           // cmd::StepFrame
   void frame_lines(std::vector<std::string>& lines) const;  // the lines of the OSD's frames
   void extra_lines(const StatsSettings& show, std::vector<std::string>& lines) const;  // the chain's
   struct ClockRetry {
@@ -347,6 +355,7 @@ class Session {
   bool finished_ = false;
   std::optional<Refusal> failure_;
   std::optional<Refusal> read_lost_;  // playback abandoned by the source in the current epoch
+  bool failure_from_read_ = false;    // failure_ is read_lost_'s: a seek reads the file again
   bool resized_ = false;
   bool quit_ = false;
   EditionPlan plan_;                             // the parts of an ordered edition
@@ -378,6 +387,12 @@ class Session {
   std::optional<std::int64_t> previous_line_us_;  // subtitle_line
   std::optional<std::int64_t> next_line_us_;
   std::size_t subtitle_requests_ = 0;  // requests of the epoch without an answer
+  // Answers still owed for requests made before the delay, the size or the switch changed: subs answers in
+  // order, so the next ones are thrown away instead of being shown for a frame.
+  std::size_t stale_subtitle_answers_ = 0;
+  // The subtitles change look (delay, size, turned on): the answers ahead of the screen and those still owed
+  // are out of date, the frame on screen requests its own again (while paused too).
+  void redo_subtitles();
   // The most recent frame whose request had to wait for an answer: the only one that counts, the previous
   // ones would have given subtitles already out of date.
   std::optional<RingFrame> subtitle_waiting_;
@@ -409,7 +424,9 @@ class Session {
   std::int64_t input_shown(std::int64_t present_us);                 // PresentRecord::input_us, then
                                                                      // forgotten
 
-  bool fresh_ = false;       // this round shows a new frame
+  bool fresh_ = false;                 // this round shows a new frame
+  std::int64_t first_present_us_ = 0;  // the first presentation, for measure_after_us
+  bool measure_restarted_ = false;
   bool shown_once_ = false;  // a presentation has taken place: the next one only if something changes
   // What the subtitles of the last presentation showed: a more recent answer with the same content (same
   // atlas, same rectangles) does not recompose the screen.
@@ -465,6 +482,9 @@ class Session {
   // instant it appears.
   std::int64_t pacing_period_us() const;
   void pace(const RingFrame& frame, std::int64_t visible_us);
+  // A presentation counted in the statistics, which start again once after the warm-up
+  // (SessionConfig::measure_after_us).
+  void count_presented(std::int64_t render_us, std::int64_t present_us, bool fresh, std::int64_t period);
   // Display sync: the speed that locks the output, requested when it changes.
   void follow_display();
   // The filling of the screen's queue, smoothed: an acquisition that waited for a free image (more than a

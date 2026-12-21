@@ -32,7 +32,7 @@ class DriftRegulator {
  private:
   DriftGains gains_;
   double filtered_s_ = 0.0;
-  double integral_ = 0.0;  // secondes × secondes
+  double integral_ = 0.0;  // seconds × seconds
   double ratio_ = 1.0;
   bool primed_ = false;
 };

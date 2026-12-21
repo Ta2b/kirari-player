@@ -1,6 +1,6 @@
 // The chain according to the source: interpolation only runs at an anime frame rate. The two other source
 // rules live elsewhere: no grade on a source that is already HDR (render::decide_grade), output never above
-// 4K (chain_work_size, options.h).
+// 4K (chain_work_size, work_size.h).
 #pragma once
 
 #include <array>

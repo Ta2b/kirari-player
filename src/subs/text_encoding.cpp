@@ -155,12 +155,12 @@ constexpr Legacy kEucJp{20932, "EUC-JP"};
 // name names the language: "ep01.pl.srt", "ep01.tr.srt".
 constexpr Legacy kCp1250{1250, "CP1250", nullptr,
                          true};  // central Europe: Polish, Czech, Hungarian, Romanian…
-constexpr Legacy kCp1253{1253, "CP1253", nullptr, true};  // grec
-constexpr Legacy kCp1254{1254, "CP1254", nullptr, true};  // turc
+constexpr Legacy kCp1253{1253, "CP1253", nullptr, true};  // Greek
+constexpr Legacy kCp1254{1254, "CP1254", nullptr, true};  // Turkish
 constexpr Legacy kCp1255{1255, "CP1255", nullptr, true};  // Hebrew
-constexpr Legacy kCp1256{1256, "CP1256", nullptr, true};  // arabe, persan
-constexpr Legacy kCp1257{1257, "CP1257", nullptr, true};  // baltes
-constexpr Legacy kCp1258{1258, "CP1258", nullptr, true};  // vietnamien
+constexpr Legacy kCp1256{1256, "CP1256", nullptr, true};  // Arabic, Persian
+constexpr Legacy kCp1257{1257, "CP1257", nullptr, true};  // Baltic
+constexpr Legacy kCp1258{1258, "CP1258", nullptr, true};  // Vietnamese
 constexpr Legacy kCp874{874, "CP874", nullptr, true};     // Thai
 
 bool same(Legacy a, Legacy b) {

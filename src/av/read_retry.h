@@ -23,8 +23,16 @@ inline constexpr int kMaxRetryWaitMs = 1000;
 inline constexpr int kDataRetries = 64;
 
 // A read error that can heal by waiting: an I/O or network failure. ENOMEM, EINVAL, AVERROR_BUG… do not heal:
-// no 20 s freeze for nothing.
-inline bool io_error_may_heal(int err) {
+// no 20 s freeze for nothing. Except under Windows, once the file has already been read: the C library maps
+// the Win32 errors of a vanishing share or disk (ERROR_NETNAME_DELETED, ERROR_UNEXP_NET_ERR,
+// ERROR_SEM_TIMEOUT, ERROR_DEVICE_NOT_CONNECTED) to EINVAL through _dosmaperr, so an EINVAL on a file that
+// read a moment ago is such a failure, not a bad argument.
+inline bool io_error_may_heal(int err, bool read_before = false) {
+#ifdef _WIN32
+  if (read_before && err == AVERROR(EINVAL)) return true;
+#else
+  (void)read_before;
+#endif
   for (const int code : {EIO, ETIMEDOUT, ECONNRESET, ECONNABORTED, ENETDOWN, ENETUNREACH, ENETRESET,
                          EHOSTUNREACH, EAGAIN, ENODEV, ENXIO, EPIPE}) {
     if (err == AVERROR(code)) return true;
@@ -40,8 +48,11 @@ class ReadRetry {
  public:
   explicit ReadRetry(int io_budget_ms = kIoRetryBudgetMs) : io_budget_ms_(io_budget_ms) {}
 
-  // An error worth a retry: damaged data, or a failure that can heal.
-  static bool heals(int err) { return err == AVERROR_INVALIDDATA || io_error_may_heal(err); }
+  // An error worth a retry: damaged data, or a failure that can heal. read_before: the file has already
+  // given packets in this reading.
+  static bool heals(int err, bool read_before = false) {
+    return err == AVERROR_INVALIDDATA || io_error_may_heal(err, read_before);
+  }
 
   // Retries already made for this kind of error: 0 at the first.
   int attempts(int err) const { return err == AVERROR_INVALIDDATA ? data_errors_ : io_errors_; }

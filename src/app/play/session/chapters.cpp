@@ -64,6 +64,18 @@ bool has_word(const std::vector<std::string_view>& words, const std::string_view
       words, [&](std::string_view word) { return std::ranges::find(list, word) != std::end(list); });
 }
 
+// "OP" and "ED" are marks, not words: alone, numbered ("ED 1", "OP2") or before a separator ("OP - title").
+// Followed by an apostrophe or by another word, they are a name ("Ed's Adventure", "Ed Elric").
+bool has_mark(std::string_view title, const std::vector<std::string_view>& words, std::string_view mark) {
+  return std::ranges::any_of(words, [&](std::string_view word) {
+    if (word != mark) return false;
+    std::size_t after = static_cast<std::size_t>(word.data() - title.data()) + word.size();
+    if (after < title.size() && title[after] == '\'') return false;
+    while (after < title.size() && title[after] == ' ') ++after;
+    return after == title.size() || std::isalpha(static_cast<unsigned char>(title[after])) == 0;
+  });
+}
+
 }  // namespace
 
 bool is_credits_chapter(const ChapterMark& chapter) {
@@ -78,9 +90,10 @@ bool is_credits_chapter(const ChapterMark& chapter) {
   constexpr std::string_view kCreditsJa[] = {"オープニング", "エンディング", "スタッフ"};
   const auto contains = [&](std::string_view part) { return title.contains(part); };
   if (has_word(words, kBefore) || std::ranges::any_of(kBeforeJa, contains)) return false;
-  constexpr std::string_view kWords[] = {"op",    "ed",      "opening", "ending",   "intro",
-                                         "outro", "credits", "credit",  "generique"};
-  return has_word(words, kWords) || title.contains("générique") || std::ranges::any_of(kCreditsJa, contains);
+  constexpr std::string_view kWords[] = {"opening", "ending", "intro",    "outro",
+                                         "credits", "credit", "generique"};
+  return has_word(words, kWords) || has_mark(title, words, "op") || has_mark(title, words, "ed") ||
+         title.contains("générique") || std::ranges::any_of(kCreditsJa, contains);
 }
 
 ChapterKind chapter_kind(const ChapterMark& chapter) {
@@ -89,8 +102,9 @@ ChapterKind chapter_kind(const ChapterMark& chapter) {
   constexpr std::string_view kPreview[] = {"preview", "next", "apercu", "aper", "suivant"};
   if (has_word(words, kPreview) || title.contains("予告")) return ChapterKind::Preview;
   if (!is_credits_chapter(chapter)) return ChapterKind::Other;
-  constexpr std::string_view kOpening[] = {"op", "opening", "intro"};
-  if (has_word(words, kOpening) || title.contains("オープニング") || title.contains("début"))
+  constexpr std::string_view kOpening[] = {"opening", "intro"};
+  if (has_word(words, kOpening) || has_mark(title, words, "op") || title.contains("オープニング") ||
+      title.contains("début"))
     return ChapterKind::Opening;
   return ChapterKind::Ending;  // "ED", "Ending", "Outro", "Credits", "Générique de fin", スタッフ
 }
@@ -145,7 +159,7 @@ std::vector<ChapterMark> with_themes(std::span<const ChapterMark> chapters, cons
       return mark.start_us >= range->start_us && mark.start_us <= range->end_us;
     });
     out.push_back(ChapterMark{.start_us = range->end_us, .title = title_at(range->end_us)});
-    out.push_back(ChapterMark{.start_us = range->start_us, .title = title});
+    out.push_back(ChapterMark{.start_us = range->start_us, .title = title, .found = true});
   };
   place(themes.opening, "Opening");
   place(themes.ending, "Ending");
@@ -157,8 +171,12 @@ std::vector<ChapterMark> with_themes(std::span<const ChapterMark> chapters, cons
 
 i18n::Translated chapter_label(std::span<const ChapterMark> chapters, std::size_t index) {
   i18n::Translated label = i18n::ui_tr_format("Chapter {}/{}", index + 1, chapters.size());
-  if (index < chapters.size() && !chapters[index].title.empty())
-    label = label + i18n::Translated::data(" · " + chapters[index].title);
+  if (index >= chapters.size() || chapters[index].title.empty()) return label;
+  const ChapterMark& chapter = chapters[index];
+  if (chapter.found)
+    return label + i18n::Translated::data(" · ") +
+           (chapter.title == "Opening" ? i18n::ui_tr("Opening") : i18n::ui_tr("Ending"));
+  label = label + i18n::Translated::data(" · " + chapter.title);
   return label;
 }
 

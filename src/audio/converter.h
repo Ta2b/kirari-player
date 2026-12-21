@@ -51,6 +51,7 @@ class PcmConverter {
   std::unique_ptr<SwrContext, SwrFree> swr_;
   std::string input_;  // format, rate and layout of the current input
   std::optional<std::int64_t> next_pts_us_;
+  bool sought_ = false;   // reset since the last timestamp: an untimed frame has no place yet
   bool downmix_ = false;  // more input than output channels: soft limiter after mixing
 };
 

@@ -3,8 +3,10 @@
 // queue, read afterwards by the loop that waits for them.
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -44,6 +46,38 @@ std::size_t abandoned_running(Abandoned kind);
 // stays stuck: it could log after close_log or touch SDL after SDL_Quit, and the caller then ends with
 // std::quick_exit, its files already written.
 bool settle_abandoned_threads(std::chrono::milliseconds grace);
+
+// A background thread that reads a file (previews, theme search), stopped from the window's thread: waited
+// for at most limit, then left to its fate (abandon_thread). A read() blocked in the kernel (silent network
+// share) sees neither the stop nor FFmpeg's interrupt callback. keep: what its body still touches, destroyed
+// only once the thread is joined. finished: true once the body has returned (ExitFlag).
+inline constexpr std::chrono::milliseconds kReaderStopLimit{250};
+void stop_or_abandon(std::string_view name, std::jthread thread, std::function<bool()> finished,
+                     std::shared_ptr<const void> keep = {},
+                     std::chrono::milliseconds limit = kReaderStopLimit);
+
+// Raised when a thread body returns, by an exception too: what stop_or_abandon waits for.
+class ExitFlag {
+ public:
+  // Held by the body for its whole run.
+  class Mark {
+   public:
+    explicit Mark(std::shared_ptr<std::atomic<bool>> flag) : flag_(std::move(flag)) {}
+    Mark(const Mark&) = delete;
+    Mark& operator=(const Mark&) = delete;
+    ~Mark() { flag_->store(true, std::memory_order_release); }
+
+   private:
+    std::shared_ptr<std::atomic<bool>> flag_;
+  };
+  Mark mark() const { return Mark(flag_); }
+  std::function<bool()> finished() const {
+    return [flag = flag_] { return flag->load(std::memory_order_acquire); };
+  }
+
+ private:
+  std::shared_ptr<std::atomic<bool>> flag_ = std::make_shared<std::atomic<bool>>(false);
+};
 
 // Like start_task, but the returned future does not wait for the task on destruction: the thread is kept in
 // the registry of abandoned ones, settle_abandoned_threads decides on exit. For a system command that cannot
@@ -113,12 +147,14 @@ class PumpedTask {
                        const std::scoped_lock lock(shared->mutex);
                        if (!shared->result && !shared->abandoned) shared->result = std::unexpected(refusal);
                        shared->finished = true;
+                       shared->done.notify_all();
                      }),
                      [shared, fn = std::move(fn)](const std::stop_token&, const ThreadReport&) mutable {
                        std::optional<std::expected<T, Refusal>> done{fn()};
                        const std::scoped_lock lock(shared->mutex);
                        if (!shared->abandoned) shared->result = std::move(done);
                        shared->finished = true;
+                       shared->done.notify_all();
                        // abandoned: done is destroyed here, on this thread, under the lock
                      });
     if (!started) return std::unexpected(std::move(started.error()));
@@ -137,11 +173,15 @@ class PumpedTask {
   // Waits for the result, the window pumped (pump) as long as it is missing. limit counts from the start.
   // Past limit, the thread is left to its fate and the refusal says IoFailed. When the window closes
   // (closable): bounded work is left to its fate, work without a limit is waited for with the window hidden
-  // (finish_after_close); the refusal says Cancelled.
+  // (finish_after_close); the refusal says Cancelled. Between two pumps the wait sleeps on the body's
+  // notification, not a fixed slice: work done in microseconds returns at once, where a 16 ms sleep cost a
+  // whole slice per task (31 ms under the default Windows timer), several times per video opening.
   std::expected<T, Refusal> wait(std::optional<std::chrono::milliseconds> limit, bool pump, bool closable) {
     constexpr auto kSlice = std::chrono::milliseconds(16);
     bool closed = false;
-    while (!limit || std::chrono::steady_clock::now() - from_ < *limit) {
+    while (true) {
+      const auto now = std::chrono::steady_clock::now();
+      if (limit && now - from_ >= *limit) break;
       if (auto done = take()) {
         thread_.join();  // the body returned its result: immediate join
         return std::move(*done);
@@ -151,7 +191,10 @@ class PumpedTask {
         closed = true;
         break;
       }
-      std::this_thread::sleep_for(kSlice);
+      std::chrono::steady_clock::duration nap = kSlice;
+      if (limit) nap = std::min(nap, from_ + *limit - now);
+      std::unique_lock lock(shared_->mutex);
+      shared_->done.wait_for(lock, nap, [this] { return shared_->result.has_value(); });
     }
     if (closed && !limit) {
       const std::shared_ptr<Shared> shared = shared_;
@@ -175,6 +218,7 @@ class PumpedTask {
  private:
   struct Shared {
     std::mutex mutex;
+    std::condition_variable done;
     std::optional<std::expected<T, Refusal>> result;
     bool finished = false;
     bool abandoned = false;

@@ -40,6 +40,8 @@ inline constexpr std::array<std::string_view, 6> kSpanCatalogue{
     "2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx",
     kLightSpanModel,
     kLightestSpanModel};
+// The player's default SPAN (an empty `model` setting): Sharp1 Performance, b5f48.
+inline constexpr std::string_view kDefaultSpanModel = kSpanCatalogue[3];
 
 // Catalog models with 2×2 unshuffling need two even dimensions. An odd logical shape is refused until the
 // dedicated padding is qualified.
@@ -56,11 +58,12 @@ constexpr bool span_unshuffle_fits(std::string_view filename, WorkSize work) {
 // the same graph entirely in FP32; those Resize ops moved to FP32 recover nothing (47.56 dB on both sides),
 // the loss is elsewhere. --rife-model reads any other file, for trials.
 //
-// The default model, the first present in this order: 4.25 on an RTX, 4.22 lite if it is missing; 4.22 lite,
-// lighter, on other cards (AMD, Intel, GTX), 4.25 if it is missing. No historical model is taken
+// The default model, the first present in this order: 4.25 on an RTX and on an AMD card with WMMA (RDNA 3 and
+// 4), 4.22 lite if it is missing; 4.22 lite, lighter, on other cards (AMD without WMMA, Intel, GTX), 4.25 if
+// it is missing. No historical model is taken
 // automatically if both public models are missing.
-inline constexpr std::array<std::string_view, 2> kRifeForRtx{"rife_v4.25.onnx", "rife_v4.22_lite.onnx"};
-inline constexpr std::array<std::string_view, 2> kRifeForOthers{"rife_v4.22_lite.onnx", "rife_v4.25.onnx"};
+inline constexpr std::array<std::string_view, 2> kRifeForRtx{kRife425File, kRife422LiteFile};
+inline constexpr std::array<std::string_view, 2> kRifeForOthers{kRife422LiteFile, kRife425File};
 std::span<const std::string_view> rife_preference(const GpuFacts& gpu);
 
 }  // namespace kirari::app::play

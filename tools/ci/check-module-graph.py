@@ -49,6 +49,12 @@ def modules():
                         mod["deps"].append(dep.group(1))
                         if section == "DEPS":
                             mod["public"].append(dep.group(1))
+            # A module whose sources all sit in one subfolder (chain/plan, chain/run) owns that subfolder: two
+            # modules of one CMakeLists.txt are then told apart, and their includes checked like any other.
+            if mod["sources"]:
+                common = os.path.commonpath([os.path.dirname(s) for s in mod["sources"]])
+                if common.startswith(base + os.sep):
+                    mod["dir"] = common
             found[name] = mod
     return found
 

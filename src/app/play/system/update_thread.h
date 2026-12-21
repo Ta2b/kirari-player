@@ -44,14 +44,14 @@ i18n::Translated update_notice(const UpdateState& state, bool ready_here);
 // update_notice when worth telling.
 std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode mode);
 
-// Every 30 minutes as long as the player stays open, a check if it is due ("daily", "weekly"; "at every
-// launch" does not check again), never during a video: a newer version is only announced, nothing is
-// downloaded. The launch's check is the launch screen's (update_screen.h); without it (checked_at_launch
-// false: another process of the player, a scripted run), the first round checks if it is due. The mode and
-// the frequency are read again from play.toml at each round: "Never" applies at once. The leftovers of the
-// last installation go at the first round. The thread stops with the player.
+// The check, off the launch's critical path: at the first round, beside the opening of the video, then every
+// 30 minutes as long as the player stays open if it is due ("daily", "weekly"; "at every launch" checks
+// once), later rounds never during a video. A newer version is only announced, nothing is downloaded. Every
+// 30 seconds without a video, a download a video left unprepared is unpacked (prepare_downloaded). The mode
+// and the frequency are read again from play.toml at each round: "Never" applies at once. The leftovers of
+// the last installation go at the first round. The thread stops with the player.
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                                std::atomic<bool>& playing, UpdateNews& news, bool checked_at_launch);
+                                std::atomic<bool>& playing, UpdateNews& news);
 
 // A version in trial (update_trial.h): kTrialProofSeconds of video prove this launch, kTrialPlaySeconds the
 // version, whose old files then go. Nothing to watch otherwise.
@@ -63,7 +63,7 @@ struct UpdateThreads {
   std::jthread trial;
 };
 UpdateThreads start_update_threads(const std::filesystem::path& settings_path, const PlayerPaths& paths,
-                                   std::atomic<bool>& playing, UpdateNews& news, bool checked_at_launch);
+                                   std::atomic<bool>& playing, UpdateNews& news);
 
 // Something for the closing to do: a trial of this copy to close, or an update the user asked for (installed
 // if the player restarts, forgotten otherwise). Otherwise the closing takes no lock (main.cpp).

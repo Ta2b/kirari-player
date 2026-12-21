@@ -60,7 +60,8 @@ Done KernelRunner::rife_frames(Recorder& recorder, const TensorView& a, const Te
 }
 
 Done KernelRunner::rgb_pair_diff(Recorder& recorder, const TensorView& a, const TensorView& b,
-                                 const BufferView& sums, const BufferView& worst, float levels) {
+                                 const BufferView& sums, const BufferView& worst, float levels,
+                                 kernels::Coefficients k) {
   const Features& enabled = context_->caps().enabled;
   if (auto ok = check_tensor(a, 3, enabled, "measurements: frame a"); !ok) return ok;
   if (auto ok = check_tensor(b, 3, enabled, "measurements: frame b"); !ok) return ok;
@@ -79,7 +80,7 @@ Done KernelRunner::rgb_pair_diff(Recorder& recorder, const TensorView& a, const 
       !ok) {
     return ok;
   }
-  const detail::RgbPairPush push{a.width, a.height, levels};
+  const detail::RgbPairPush push{a.width, a.height, levels, k.kr, k.kb};
   const std::array buffers{a.buffer, b.buffer, sums, worst};
   return detail::run(*pipelines_, recorder, "rgb_pair_diff", a.precision, {}, buffers, {}, bytes_of(push),
                      {groups_for(a.width, kHeldBlock), groups_for(a.height, kHeldBlock), 1});

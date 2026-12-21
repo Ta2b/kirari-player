@@ -36,7 +36,7 @@ BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
     if (auto stored = load_engine_settings(paths::engine_settings(data_dir))) asked = std::move(*stored);
   }
   return BenchPlan{.executable = paths.executable,
-                   .video = data_dir / std::string(kBenchClipName),
+                   .video = paths::bench_clip(paths),
                    .work_dir = calibration_work_dir(data_dir),
                    .data = data_dir,
                    .display_width = display_width(screen.window()),
@@ -84,7 +84,10 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr, con
         "The PC ran on battery during the measure, which slows the card down: Auto keeps its "
         "estimate and offers to measure again on mains power.");
   view.offer_without_steady = run.steady() && stage_dropped(done.chosen, run.wish());
-  log_channel("app")->info("calibration: {}", calibration_notice(done));
+  // What was lowered for speed (models, height, a stage), said on screen and not only in the log.
+  const std::string notice = calibration_notice(done);
+  if (view.note.empty()) view.note = notice;
+  log_channel("app")->info("calibration: {}", notice);
 }
 
 // --- The screen ---

@@ -4,22 +4,34 @@
 // 12-03.250.png".
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <string_view>
 
 namespace kirari::app::play {
 
+// The longest file name part kept from a video's name: the full name, with the instant, "(999)" and the
+// extension, stays under NAME_MAX (255 bytes).
+inline constexpr std::size_t kNameStemBytes = 160;
+
+// The first max_bytes bytes of a UTF-8 text at most, cut between two characters.
+std::string utf8_prefix(std::string_view text, std::size_t max_bytes);
+
 // A name without the characters Windows refuses (< > : " / \ | ? * and control characters), and without a
-// space or dot at the end; "Kirari" if nothing is left.
+// space or dot at the end, bounded to kNameStemBytes; a name Windows reserves (CON, PRN, AUX, NUL, COM1 to
+// COM9, LPT1 to LPT9, with or without an extension) gets a leading "_"; "Kirari" if nothing is left.
 std::string file_name_safe(std::string_view name);
 
 // "12-03.250", "1-02-03.250" beyond an hour: the instant, readable and sortable in a file name.
 std::string screenshot_clock(std::int64_t position_us);
 
-// The path of video's screenshot at position_us under folder; a file already there gives "… (2).png".
+// The path of video's screenshot at position_us under folder; a file already there, or a name reserved by a
+// screenshot still waiting to be written (taken), gives "… (2).png".
 std::filesystem::path screenshot_path(const std::filesystem::path& folder, const std::filesystem::path& video,
-                                      std::int64_t position_us);
+                                      std::int64_t position_us,
+                                      const std::function<bool(const std::filesystem::path&)>& taken = {});
 
 }  // namespace kirari::app::play

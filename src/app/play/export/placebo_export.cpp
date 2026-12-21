@@ -203,14 +203,32 @@ std::expected<std::unique_ptr<FrameExport>, Refusal> FrameExport::open(PlaceboSc
   return out;
 }
 
-// The export's grade, its own (the screen keeps its own): its parameters, its LUT stack, the exported frame
-// rate. In PQ, the last pass compresses towards the file's peak as playback does towards the screen's, at the
-// content's reference white (203 nits: PQ goes through as is, as under Windows).
-std::expected<void, Refusal> FrameExport::open_grade(pl_gpu gpu) {
-  if (!setup_.grade) return {};
+namespace {
+
+// The export's grade, its own (the screen keeps its own), with its LUT stack.
+std::expected<render::Grade, Refusal> made_grade(pl_gpu gpu, const FrameExportSetup& setup) {
   auto grade = render::Grade::create(gpu, render::Grade::Target::Yuv);
   if (!grade) return std::unexpected(std::move(grade.error()));
-  if (auto set = grade->set_looks(setup_.looks); !set) return std::unexpected(std::move(set.error()));
+  if (auto set = grade->set_looks(setup.looks); !set) return std::unexpected(std::move(set.error()));
+  return grade;
+}
+
+}  // namespace
+
+std::optional<Refusal> FrameExport::grade_problem(PlaceboScreen& screen, const FrameExportSetup& setup) {
+  if (!setup.grade) return std::nullopt;
+  auto grade = made_grade(screen.impl_->vk->gpu, setup);
+  if (!grade) return std::move(grade.error());
+  return std::nullopt;
+}
+
+// Its parameters and the exported frame rate. In PQ, the last pass compresses towards the file's peak as
+// playback does towards the screen's, at the content's reference white (203 nits: PQ goes through as is, as
+// under Windows).
+std::expected<void, Refusal> FrameExport::open_grade(pl_gpu gpu) {
+  if (!setup_.grade) return {};
+  auto grade = made_grade(gpu, setup_);
+  if (!grade) return std::unexpected(std::move(grade.error()));
   const render::GradeParams& params = *setup_.grade;
   grade->set_params(params);
   if (setup_.grade_pq) {

@@ -59,6 +59,7 @@ TEST_CASE("C07-03: the recommendation of the Quality models reads back and Auto 
                                  {.chain = finer, .holds = true}},
                        .gpu = "RTX 3080",
                        .display_height = 1440,
+                       .version = kCudaCalibrationVersion,
                        .models = finer_models(true),
                        .engine = "cuda"};
   const auto read = parse_calibration(format_calibration(c));

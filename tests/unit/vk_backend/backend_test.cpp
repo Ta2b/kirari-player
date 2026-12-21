@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -253,6 +254,39 @@ TEST_CASE("Backend: the reduced precision notice follows the artifact up to the 
   CHECK(back.notice == data.notice);
 }
 
+// ArtCNN, float32 in its file, is computed in float16 (net/build.cpp, demote_to_half): the notice says so at
+// the build and at each launch from the cache, even without the gate.
+TEST_CASE("Backend: the float16 computation of the float32 ArtCNN is announced", "[vk_backend][backend]") {
+  TempDir dir("half-storage");
+  auto backend = make_backend(dir.path() / "cache", {.autotune = false});
+  if (!backend->capabilities().fp16) SKIP("device without float16");
+  const std::filesystem::path file =
+      std::filesystem::path(KIRARI_ARTCNN_MODEL_DIR) / "2x_ArtCNN_C4F32_rgb_fp16.onnx";
+  std::ifstream in(file, std::ios::binary);
+  REQUIRE(in);
+  std::vector<char> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  const std::vector<std::byte> bytes(reinterpret_cast<const std::byte*>(raw.data()),
+                                     reinterpret_cast<const std::byte*>(raw.data()) + raw.size());
+  const ModelSpec model = write_model(dir.path(), "2x_ArtCNN_C4F32_rgb_fp16", bytes, TensorType::F16);
+  const Artifact first = build(*backend, model, shapes(12, 16));
+  CHECK(first.reduced.half_storage);
+  CHECK_FALSE(first.reused);
+  const Artifact again = build(*backend, model, shapes(12, 16));
+  CHECK(again.reused);
+  CHECK(again.reduced.half_storage);
+  // A float16 SPAN is computed as its file says: nothing to announce.
+  const ModelSpec span = write_model(dir.path(), "span_fp16", span_model(true), TensorType::F16);
+  CHECK_FALSE(build(*backend, span, shapes(12, 16)).reduced.half_storage);
+}
+
+// DistilDRBA's block 2 in float16 sums only when "Speed over precision" is checked, on a card with matrices.
+TEST_CASE("Backend: DistilDRBA's float16 tail follows the precision setting", "[vk_backend][backend]") {
+  CHECK(vk::drba_tail_float16(true, {}));
+  CHECK_FALSE(vk::drba_tail_float16(true, {.strict_precision = true}));
+  CHECK_FALSE(vk::drba_tail_float16(true, {.drba_tail_strict = true}));
+  CHECK_FALSE(vk::drba_tail_float16(false, {}));
+}
+
 // load() takes the artifact that build() has just read and checked at a warm launch, without reading it
 // again: the file removed between the two does not prevent it, whereas a load() alone reads it again and
 // refuses it.
@@ -476,6 +510,57 @@ TEST_CASE("Vulkan cache: the write leaves no temporary file, the old ones are pu
   CHECK(std::filesystem::exists(folder / "network.ajpvk"));
   // A missing folder is not an error.
   CHECK(vk::net::purge_stale_temporaries(dir.path() / "absent") == 0);
+}
+
+// Each work size of each network makes its own artifact: per network, only the most recently served stay,
+// and none unused for months (a derived model removed, a card gone).
+TEST_CASE("Vulkan cache: the artifacts of a network are bounded by their last use", "[vk_backend][backend]") {
+  TempDir dir("bound");
+  const std::filesystem::path folder = dir.path() / "vulkan";
+  std::filesystem::create_directories(folder);
+  const auto now = std::filesystem::file_time_type::clock::now();
+  const auto artifact = [&](std::string_view network, int k, std::chrono::hours age) {
+    const std::filesystem::path path = folder / std::format("{}-{:016x}.ajpvk", network, k);
+    std::ofstream(path) << "artifact";
+    std::filesystem::last_write_time(path, now - age);
+    return path;
+  };
+  std::vector<std::filesystem::path> span;
+  for (int k = 0; k < 12; ++k) span.push_back(artifact("span_x2", k, std::chrono::hours(k)));
+  const std::filesystem::path rife = artifact("rife_4.25", 1, std::chrono::hours(1));
+  const std::filesystem::path forgotten = artifact("drba-1920x800", 2, std::chrono::hours(24 * 200));
+  std::ofstream(folder / "autotune.tsv") << "kept";
+  const vk::net::Purged purged = vk::net::purge_unused_artifacts(folder);
+  CHECK(purged.files == 12 - static_cast<int>(vk::net::kArtifactsKept) + 1);
+  for (std::size_t k = 0; k < span.size(); ++k)
+    CHECK(std::filesystem::exists(span[k]) == (k < vk::net::kArtifactsKept));
+  CHECK(std::filesystem::exists(rife));
+  CHECK_FALSE(std::filesystem::exists(forgotten));
+  CHECK(std::filesystem::exists(folder / "autotune.tsv"));
+  // A reuse refreshes the date: the oldest kept becomes the newest.
+  vk::net::touch_artifact(span[vk::net::kArtifactsKept - 1]);
+  (void)artifact("span_x2", 100, std::chrono::hours(0));
+  (void)vk::net::purge_unused_artifacts(folder);
+  CHECK(std::filesystem::exists(span[vk::net::kArtifactsKept - 1]));
+  CHECK_FALSE(std::filesystem::exists(span[vk::net::kArtifactsKept - 2]));
+}
+
+// A network built and checked in memory serves even when the cache cannot be written (disk full, read-only
+// folder): load() takes it from the store, instead of losing the stage for the session.
+TEST_CASE("Backend: an artifact that cannot be written still loads", "[vk_backend][backend]") {
+  TempDir dir("unwritable");
+  const std::filesystem::path cache = dir.path() / "cache";
+  std::filesystem::create_directories(cache);
+  std::ofstream(cache / "vulkan") << "a file where the folder should be";  // refused even to root
+  Journal journal;
+  auto backend = make_logged_backend(journal, BackendInit{.cache_dir = cache}, {.autotune = false});
+  const ModelSpec model = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
+  Progress progress;
+  auto artifact = backend->build(model, shapes(12, 16), progress);
+  REQUIRE(artifact.has_value());
+  CHECK_FALSE(std::filesystem::exists(artifact->path));
+  CHECK(journal.text().contains("engine not kept on disk"));
+  CHECK(backend->load(*artifact).has_value());
 }
 
 TEST_CASE("Backend: an artifact whose program changed goes through the gate again at load (A45-13)",

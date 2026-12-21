@@ -34,7 +34,7 @@ class PhaseTrim {
   // The position of a new frame on the vblank grid: its fractional index (VblankGrid::index_of of the instant
   // where its pts falls on the clock). Returns true when the published correction changes.
   bool note(double vblank_index, std::int64_t now_us) {
-    const double position = vblank_index - std::round(vblank_index);  // [−0,5 ; 0,5]
+    const double position = vblank_index - std::round(vblank_index);  // [-0.5, 0.5]
     if (samples_ == 0) {
       position_ = position;
     } else {

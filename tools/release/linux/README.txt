@@ -31,7 +31,9 @@ Models
 
 Launch
   ./kirari play "episode.mkv" --fullscreen
-  ./kirari play "episode.mkv" --stats        cost per frame, to tune the chain
+  ./kirari play "episode.mkv" --stats=stats.csv
+                                             cost per frame in a CSV file, to tune the chain (key Tab
+                                             shows the live statistics on screen)
   The first launch shows the first-launch assistant (preferences and starting settings).
 
 CUDA (NVIDIA RTX 20 cards and later)
@@ -39,7 +41,7 @@ CUDA (NVIDIA RTX 20 cards and later)
   driver (no NVIDIA file is shipped). Without an RTX card, Vulkan is used, for any card.
 
 4 GB GPUs (RX 6500, RX 6500M, RX 6400)
-  Pick a light chain in the menu (key p, Video page: modest upscaling, 1080p), then go up if --stats leaves room.
+  Pick a light chain in the menu (key p, Video page: modest upscaling, 1080p), then go up if the statistics (key Tab) leave room.
   Plug the display into the graphics card. With an Intel iGPU enabled, the video is decoded by it (VA-API), which
   leaves the graphics card to SPAN and RIFE.
 

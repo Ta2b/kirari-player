@@ -141,8 +141,8 @@ TEST_CASE("srt_text_to_ass: colors and fonts, restored at closing", "[srt]") {
   CHECK(srt_text_to_ass("<font color=red>red</font>") == "{\\c&H0000FF&}red{\\c}");
   CHECK(srt_text_to_ass("<font face='Noto Sans' size=\"20\">x</font>") == "{\\fnNoto Sans\\fs20}x{\\fn\\fs}");
   // The HTML scale 1 to 7 becomes readable sizes, beyond that bounded points.
-  CHECK(srt_text_to_ass("<font size=\"3\">x</font>") == "{\\fs16}x{\\fs}");
-  CHECK(srt_text_to_ass("<font size=\"5\">x</font>") == "{\\fs24}x{\\fs}");
+  CHECK(srt_text_to_ass("<font size=\"3\">x</font>") == "{\\fs22}x{\\fs}");  // the style's size
+  CHECK(srt_text_to_ass("<font size=\"5\">x</font>") == "{\\fs33}x{\\fs}");
   CHECK(srt_text_to_ass("<font size=\"20\">x</font>") == "{\\fs20}x{\\fs}");
   CHECK(srt_text_to_ass("<font size=\"5px\">x</font>") == "{\\fs5}x{\\fs}");
   CHECK(srt_text_to_ass("<font size=\"9999\">x</font>") == "{\\fs200}x{\\fs}");

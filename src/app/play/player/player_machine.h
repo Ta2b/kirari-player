@@ -39,9 +39,15 @@ OpeningMachine opening_machine(const GpuFacts& here, const std::optional<BenchRe
                                PlayOptions& file_options, PlaySettings& chosen);
 // The machine as seen from the screen the window is on: at opening, and when it changes screen. explored: the
 // benchmark's exploration when it holds for this card; calibrated: the screen's calibration; matrices:
-// Machine::matrices.
+// Machine::matrices; on_cuda: Machine::on_cuda.
 Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
-                   std::optional<CalibratedChain> calibrated, bool matrices);
+                   std::optional<CalibratedChain> calibrated, bool matrices, bool on_cuda);
+// The machine for the engine that plays now (now.on_cuda): the library opened for the video, then the Vulkan
+// a refused kernel verdict moves the chain to. Its tier and exploration follow that engine; a benchmark run
+// keeps its imposed level, without exploration or calibration.
+Machine machine_playing(SDL_Window* window, const GpuFacts& here, const std::optional<BenchResult>& measured,
+                        const OpeningMachine& opening, const std::filesystem::path& data_dir,
+                        const CalibrationHost& now);
 // The engine settings.toml asks for: CUDA when it is the preferred one and shipped with the player.
 bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths);
 // The relaunch after a GPU loss, except for a second one within the minute.

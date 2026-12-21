@@ -27,7 +27,8 @@ after each change of either.
 A cache is collected by "kirari --vk-autotune" (TuneMode::Full: each layer measured, tables set aside, networks
 rebuilt) on a card of the family, one playback per network and work size, with a clean XDG_CACHE_HOME; the file is
 <XDG_CACHE_HOME>/kirari/engines/vulkan/autotune.tsv. Each table keeps the driver and the card of the collection
-(.driver_build, .cards), which the log states at startup.
+(.driver_build, .cards), which the log states at startup; the player takes a table only on the cards of
+.cards (PCI vendor and device), another card of the family keeps its deduced choices.
 
 The collected caches are filed in tools/vk/presets, named "<Family>-<card>-<n>.tsv": without --family, the script
 reads them all, and a new family is added without losing the others. Without any source, it stops with an error

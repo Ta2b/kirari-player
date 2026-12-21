@@ -37,6 +37,16 @@ constexpr std::array kSettingsPages{
           "Calibration terminée : {} pour tenir {:.1f} images par seconde sur {:.0f} visées."},
     Entry{"The next heavier setting lost {:.1f} % of its frames in this test.",
           "Le réglage juste au-dessus perdait {:.1f} % de ses images à ce banc."},
+    Entry{"The next heavier setting reached {:.1f} of {:.0f} frames per second in this test.",
+          "Le réglage juste au-dessus atteignait {:.1f} images par seconde sur {:.0f} visées à ce banc."},
+    Entry{"lighter models (SPAN Performance, RIFE 4.22 lite)",
+          "modèles plus légers (SPAN Performance, RIFE 4.22 lite)"},
+    Entry{"lighter SPAN model (Performance)", "modèle SPAN plus léger (Performance)"},
+    Entry{"FP16 · f32 sums", "FP16 · sommes f32"},
+    Entry{"lighter interpolation model (RIFE 4.22 lite)",
+          "modèle d'interpolation plus léger (RIFE 4.22 lite)"},
+    Entry{"nothing to measure: upscaling and interpolation are both off",
+          "rien à mesurer : la mise à l'échelle et l'interpolation sont toutes deux coupées"},
     Entry{"Interpolation runs in Auto Instant mode. The working resolution goes up to the 1080p of the test "
           "sequence; SPAN doubles it.",
           "L'interpolation tourne en mode auto Instantané. La résolution de travail monte jusqu'à 1080p, la "
@@ -46,7 +56,7 @@ constexpr std::array kSettingsPages{
     Entry{"unknown", "inconnu"},
     Entry{"Downscale", "Réduction"},
     Entry{"Upscale", "Agrandissement"},
-    Entry{"1% low", "1 % low"},
+    Entry{"1% low", "1 % bas"},
     Entry{"{:.1f} % lost", "{:.1f} % d'images perdues"},
     Entry{"Green: recommended, with margin. Orange: holds just barely, or misses a little. Red: this "
           "machine cannot keep up.",
@@ -202,6 +212,7 @@ constexpr std::array kSettingsPages{
           "cette adresse ne porte pas de réponse de MyAnimeList"},
     Entry{"curl was not found on this computer", "curl est introuvable sur cet ordinateur"},
     Entry{"the key could not be saved", "la clé n'a pas pu être gardée"},
+    Entry{"the browser did not come back in time", "le navigateur n'est pas revenu à temps"},
     Entry{"the service did not answer (Internet connection?)",
           "le service n'a pas répondu (connexion Internet ?)"},
     Entry{"Screenshots", "Captures d'écran"},
@@ -216,12 +227,14 @@ constexpr std::array kSettingsPages{
     Entry{"Balance", "Équilibre"},
     Entry{"Performance", "Performance"},
     Entry{
-        "SPAN in INT8 on cards with fast integer math (GTX 10 and 16, Radeon RX 5000 and 6000 without "
-        "matrix units, RDNA 4, RTX 20). A speed option: not measured, the picture may lose fine detail. Only "
-        "offered when the INT8 model is installed.",
-        "SPAN en INT8 sur les cartes rapides en calcul entier (GTX 10 et 16, Radeon RX 5000 et 6000 sans "
-        "unités matricielles, RDNA 4, RTX 20). Une option de vitesse : non mesurée, l'image peut perdre des "
-        "détails fins. Proposé seulement quand le modèle INT8 est installé."},
+        "SPAN in INT8 on cards with fast integer math (RTX 20 and GTX 16, RDNA 4, and RTX 30 and 40 under "
+        "Vulkan; GTX 10 and Radeon RX 5000 and 6000 only through a trial). A speed option that loses fine "
+        "detail: 38.5 to 41.8 dB on average against FP16, 36.1 dB on the worst frame (12 test frames); speed "
+        "gain not measured. Only offered when the INT8 model is installed.",
+        "SPAN en INT8 sur les cartes rapides en calcul entier (RTX 20 et GTX 16, RDNA 4, et RTX 30 et 40 "
+        "sous Vulkan ; GTX 10 et Radeon RX 5000 et 6000 seulement par un essai). Une option de vitesse qui "
+        "perd des détails fins : 38,5 à 41,8 dB en moyenne contre le FP16, 36,1 dB sur la pire image (12 "
+        "images de test) ; gain de vitesse non mesuré. Proposé seulement quand le modèle INT8 est installé."},
     Entry{"Colors", "Couleurs"},
     Entry{"Look unreadable: {}", "Look illisible : {}"},
     Entry{"All settings", "Tous les réglages"},
@@ -312,12 +325,14 @@ constexpr std::array kSettingsPages{
           "Désactivé : rien n'est vérifié et le moteur garde des sommes en pleine précision, qui peuvent "
           "être nettement plus lentes (l'agrandissement peut prendre près de deux fois plus de temps). "
           "Recommandé : activé."},
-    Entry{"The first time a model opens at a given size, its picture is compared with the Vulkan "
-          "engine's reference. If our CUDA kernels give a wrong picture on this card, Vulkan takes over. "
-          "Recommended: on.",
-          "La première fois qu'un modèle s'ouvre à une taille donnée, son image est comparée à la "
-          "référence du moteur Vulkan. Si nos noyaux CUDA donnent une image fausse sur cette carte, "
-          "Vulkan prend le relais. Recommandé : activé."},
+    Entry{"The first time a model opens at a given size (upscaler, stabilization, interpolation), its "
+          "picture is compared with the Vulkan engine's reference. If our CUDA kernels give a wrong picture "
+          "on this card, Vulkan takes over; a wrong picture already found stays refused with this box "
+          "off. Recommended: on.",
+          "La première fois qu'un modèle s'ouvre à une taille donnée (agrandissement, stabilisation, "
+          "interpolation), son image est comparée à la référence du moteur Vulkan. Si nos noyaux CUDA "
+          "donnent une image fausse sur cette carte, Vulkan prend le relais ; une image fausse déjà "
+          "constatée reste refusée case décochée. Recommandé : activé."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},

@@ -62,6 +62,9 @@ struct InstallFacts {
 };
 InstallPlace install_place(const InstallFacts& facts);
 InstallPlace find_install_place(const std::filesystem::path& executable);
+// find_install_place, gathered once per process and kept: the closing then writes no probe file in the
+// player's folder, and a disk full at that moment does not turn the copy into Elsewhere.
+InstallPlace launch_install_place(const std::filesystem::path& executable);
 
 // The manifest section that updates this kind ("linux-appimage"…); empty for Elsewhere. The setup's copy
 // takes the zip's.
@@ -176,6 +179,16 @@ LaunchStep launch_step(const UpdateState& state, UpdateMode mode, const InstallP
 // A newer version this copy can take at launch without being asked: neither refused here nor waiting after a
 // failure (download_update's rules outside "Check now").
 bool install_due(const UpdateState& state, const InstallPlace& place, std::int64_t now_unix);
+
+// A download left unprepared by a video (DownloadWhen::playing), prepared now that no video plays: the
+// updates thread calls it, so the closing of "Restart to install" only swaps the files. Nothing to do,
+// another process installing, or this process busy with its own download: nothing happens, the next round
+// tries again.
+std::expected<void, Refusal> prepare_downloaded(const std::filesystem::path& state_file,
+                                                const InstallPlace& place, const std::stop_token& stop);
+std::expected<void, Refusal> prepare_downloaded(const std::filesystem::path& state_file,
+                                                const InstallPlace& place, const std::stop_token& stop,
+                                                const Unpack& unpack);
 
 // At the closing of a restart the user asked for (update_thread.h): the prepared update (or, if a video left
 // no time to prepare it, the downloaded file, prepared now) is put in place and tried (self_test);

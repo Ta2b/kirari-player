@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <span>
 #include <string>
@@ -148,6 +149,65 @@ TEST_CASE("KernelOps: GMFSS splats of an instant against kernels/ref", "[vk_back
           planes_from(read_tensor(*backend, time->tensor(), element_of(type)), 1, 1, 1, type);
       CHECK(std::fabs(instant[0].data[0] - t) <= tolerance);
     }
+  }
+}
+
+// D18-04: the variant with the native atomic float addition (trial KIRARI_AB_VK_ATOMIC_FLOAT=1) gives the
+// reference's sums, like the compare-exchange loop, on a device that enables shaderBufferFloat32AtomicAdd
+// (lavapipe does).
+TEST_CASE("KernelOps: GMFSS splat by native atomic float addition against kernels/ref",
+          "[vk_backend][kernels][gmfss]") {
+  TempDir dir("gmfss_atomic");
+  auto backend = make_backend(dir.path());
+  if (!backend->context().caps().enabled.buffer_float32_atomic_add)
+    SKIP("shaderBufferFloat32AtomicAdd not enabled on this device");
+  KernelOps& ops = *backend->kernels();
+  struct Trial {
+    Trial() {
+#ifdef _WIN32
+      _putenv_s("KIRARI_AB_VK_ATOMIC_FLOAT", "1");
+#else
+      setenv("KIRARI_AB_VK_ATOMIC_FLOAT", "1", 1);
+#endif
+    }
+    Trial(const Trial&) = delete;
+    Trial& operator=(const Trial&) = delete;
+    ~Trial() {
+#ifdef _WIN32
+      _putenv_s("KIRARI_AB_VK_ATOMIC_FLOAT", "");
+#else
+      unsetenv("KIRARI_AB_VK_ATOMIC_FLOAT");
+#endif
+    }
+  };
+  for (const TensorType type : types_of(*backend)) {
+    CAPTURE(static_cast<int>(type));
+    constexpr int w = 64;
+    constexpr int h = 40;
+    constexpr int planes = 5;
+    SplatCase c = splat_case(*backend, type, w, h, planes, 110);
+    auto out = rgb_tensor(*backend, w, h, type, planes);
+    Tensor none{};
+    const float s = 0.4F;
+    const std::array job{KernelOps::SplatJob{.source = c.source_tensor->tensor(),
+                                             .motion = c.motion_tensor->tensor(),
+                                             .s = s,
+                                             .out = out->tensor()}};
+    {
+      const Trial trial;
+      REQUIRE(ops.soft_splat_fill(job, none, 0.5F));
+    }
+    const auto want = k::ref::soft_splat(c.source, c.motion, s);
+    REQUIRE(want);
+    const auto got = planes_from(
+        read_tensor(*backend, out->tensor(), element_of(type) * static_cast<std::size_t>(w * h * planes)), w,
+        h, planes, type);
+    const float tolerance = type == TensorType::F16 ? 2.0F * k::tolerance::kRgbF16 : 1e-5F;
+    float worst = 0.0F;
+    for (std::size_t p = 0; p < want->size(); ++p)
+      for (std::size_t i = 0; i < (*want)[p].data.size(); ++i)
+        worst = worse(worst, std::fabs(got[p].data[i] - (*want)[p].data[i]));
+    CHECK(worst <= tolerance);
   }
 }
 

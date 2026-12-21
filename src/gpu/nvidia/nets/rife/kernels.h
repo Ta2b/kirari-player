@@ -137,7 +137,7 @@ struct RifeInputParams {
   int padded_height = 0;
   int left = 0;
   int top = 0;
-  float black = 0.0F;     // studio black in RGB: 0 in limited range, 16/255 in full range
+  float black = 0.0F;     // black in the chain's RGB: always 0, the chain ingests in limited range
   float time = 0.5F;      // instant t, 0 < t < 1
   void* input = nullptr;  // 1 × planes × padded_height × padded_width, FP16
   // 11 for RIFE; 7 for RIFE v2 (frames and instant, without grids); 6: the two frames alone.

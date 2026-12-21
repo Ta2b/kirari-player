@@ -81,7 +81,8 @@ ImVec4 color_of(Rating rating) {
 // The reduction before SPAN: the working height, "no" when the image keeps its size (without SPAN, or at
 // least the sequence's height).
 std::string downscale_text(const ChainCandidate& chain) {
-  if (!chain.span || chain.height <= 0 || chain.height >= media::BenchClipSpec{}.height) return "no";
+  if (!chain.span || chain.height <= 0 || chain.height >= media::BenchClipSpec{}.height)
+    return i18n::tr("no");
   return std::format("{}p", chain.height);
 }
 

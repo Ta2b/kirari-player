@@ -64,6 +64,15 @@ TEST_CASE("Ordered edition: a seek goes into the part that contains its target, 
   CHECK(nothing(EditionPlan().shown(9'000'000, 40'000)));
 }
 
+TEST_CASE("Ordered edition: a last frame rounded to the millisecond still leaves the part",
+          "[app][chapters]") {
+  EditionPlan plan({{.start_us = 0, .end_us = 1'000'000}, {.start_us = 5'000'000}});
+  CHECK(nothing(plan.shown(0, 41'708)));
+  CHECK(nothing(plan.shown(917'000, 41'708)));
+  // 958 291 + 41 708 falls 1 µs short of the end: still the part's last frame, not one more to show.
+  CHECK(jump_of(plan.shown(958'291, 41'708)) == 5'000'000);
+}
+
 TEST_CASE("Ordered edition: a part up to the end of the file ends with it", "[app][chapters]") {
   EditionPlan plan({{.start_us = 1'000'000, .end_us = 2'000'000}, {.start_us = 0}});
   CHECK(jump_of(plan.shown(0, 0)) == 1'000'000);

@@ -241,7 +241,6 @@ constexpr std::array kWizardTexts{
     Entry{"Trying: {}", "Essai : {}"},
     Entry{"Preparing the test clip", "Préparation de l'extrait de test"},
     Entry{"Calibrating Kirari for this PC", "Calibration de Kirari pour ce PC"},
-    Entry{"Start the calibration", "Lancer la calibration"},
     Entry{"a test player stopped without measuring (details in the log)",
           "un lecteur d'essai s'est arrêté sans mesurer (détails dans le journal)"},
     Entry{

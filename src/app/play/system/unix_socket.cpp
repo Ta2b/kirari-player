@@ -3,6 +3,9 @@
 
 #ifndef _WIN32
 
+#include <algorithm>
+#include <cerrno>
+#include <cstdint>
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
@@ -19,6 +22,26 @@ constexpr int kNoSignal = MSG_NOSIGNAL;  // a peer that left does not kill the p
 #else
 constexpr int kNoSignal = 0;  // macOS: SO_NOSIGPIPE on the socket
 #endif
+
+// A write waits this long at most for a peer that no longer reads (Discord frozen, a player stuck).
+constexpr std::chrono::milliseconds kWriteTimeout{2000};
+
+// The milliseconds left until deadline, at least 0.
+int left_ms(std::chrono::steady_clock::time_point deadline) {
+  const auto left =
+      std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+  return static_cast<int>(std::max<std::int64_t>(left.count(), 0));
+}
+
+// poll for events until deadline; a signal (EINTR: a debugger, SIGCONT) is not a failure.
+bool wait_for(int fd, short events, std::chrono::steady_clock::time_point deadline) {
+  while (true) {
+    pollfd watched{.fd = fd, .events = events, .revents = 0};
+    const int ready = ::poll(&watched, 1, left_ms(deadline));
+    if (ready > 0) return true;
+    if (ready == 0 || errno != EINTR) return false;
+  }
+}
 
 }  // namespace
 
@@ -57,15 +80,21 @@ const sockaddr* as_sockaddr(const sockaddr_un& address) {
 }
 
 bool wait_readable(int fd, std::chrono::milliseconds timeout) {
-  pollfd watched{.fd = fd, .events = POLLIN, .revents = 0};
-  return ::poll(&watched, 1, static_cast<int>(timeout.count())) > 0;
+  return wait_for(fd, POLLIN, std::chrono::steady_clock::now() + timeout);
 }
 
 bool write_all(int fd, std::string_view text) {
+  // Without blocking, each part awaited by poll: the whole write is bounded by kWriteTimeout.
+  const auto deadline = std::chrono::steady_clock::now() + kWriteTimeout;
   while (!text.empty()) {
-    const ssize_t sent = ::send(fd, text.data(), text.size(), kNoSignal);
-    if (sent <= 0) return false;
-    text.remove_prefix(static_cast<std::size_t>(sent));
+    const ssize_t sent = ::send(fd, text.data(), text.size(), kNoSignal | MSG_DONTWAIT);
+    if (sent > 0) {
+      text.remove_prefix(static_cast<std::size_t>(sent));
+      continue;
+    }
+    if (sent < 0 && errno == EINTR) continue;
+    if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && wait_for(fd, POLLOUT, deadline)) continue;
+    return false;
   }
   return true;
 }
@@ -79,8 +108,11 @@ Fd connect_to(const std::filesystem::path& path) {
 }
 
 bool read_exact(int fd, std::span<char> out, std::chrono::milliseconds timeout) {
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
   while (!out.empty()) {
-    if (!wait_readable(fd, timeout)) return false;
+    const auto left =
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+    if (left.count() <= 0 || !wait_readable(fd, left)) return false;
     const ssize_t got = ::recv(fd, out.data(), out.size(), 0);
     if (got <= 0) return false;
     out = out.subspan(static_cast<std::size_t>(got));

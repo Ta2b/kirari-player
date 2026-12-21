@@ -1,7 +1,5 @@
 // OSD text rendered by libass, like the subtitles: a script with a single dialogue line, at the top left,
 // rendered at the output size into an R8 atlas. The screen draws it through the same path as the subtitles.
-//
-// Temporary: the player's OSD will be ImGui, drawn by render (pl_dispatch_vertex).
 #pragma once
 
 #include <cstdint>

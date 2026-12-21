@@ -36,6 +36,8 @@ constexpr std::int64_t kMaxResyncUs = 1'000'000;
 // beyond the bound, an intended jump in the stream (program change) that the clock follows.
 constexpr std::int64_t kGapFillUs = 100'000;
 constexpr std::int64_t kMaxGapFillUs = 10'000'000;
+// Three refused blocks in a row: a dead device, not a hiccup.
+constexpr int kPushFailuresBeforeLoss = 3;
 
 bool positive(double value) {
   return std::isfinite(value) && value > 0.0;
@@ -355,9 +357,16 @@ bool AudioPlayer::push(PcmBlock& block) {
   if (block.frames() == 0) return true;
   fill_gap(block.pts_us);
   if (auto pushed = output_->push(block.pts_us, block.samples); !pushed) {
+    // A device that refuses every block is gone: one refusal and the reopen schedule, not one line per block.
+    if (++push_failures_ >= kPushFailuresBeforeLoss) {
+      push_failures_ = 0;
+      lose_output(pushed.error());
+      return false;  // ready_ was emptied: the caller must not pop it
+    }
     report(pushed.error());
     return true;
   }
+  push_failures_ = 0;
   pushed_end_us_ = av_sat_add64(block.pts_us, frames_to_us(block.frames(), output_->format().sample_rate));
   // First frames of the epoch: the position is known before it is heard.
   if (!clock_->snapshot().valid) {
@@ -446,7 +455,12 @@ void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
 void AudioPlayer::follow(std::int64_t heard_us, const DeviceReading& reading) {
   if (!master_ || aligning_) return;
   const ClockSnapshot master = master_->snapshot();
-  if (!master.valid || master.epoch != epoch_ || master.rate == 0.0) return;
+  // A stopped screen clock (pause): the next reading after it would count the whole pause as one step of the
+  // regulator's integral.
+  if (!master.valid || master.epoch != epoch_ || master.rate == 0.0) {
+    last_follow_us_.reset();
+    return;
+  }
   const std::int64_t error_us = av_sat_sub64(heard_us, master.media_at(reading.host_us));
   if (error_us > config_.resync_us || error_us < -config_.resync_us) {
     log_->info("{} ms off the screen: resync", error_us / 1000);
@@ -492,6 +506,7 @@ void AudioPlayer::realign() {
 
 void AudioPlayer::pause() {
   restart_pll();  // the clock stops: the heard − host difference will start from elsewhere
+  last_follow_us_.reset();
   if (paused_) return;
   paused_ = true;
   output_->pause();

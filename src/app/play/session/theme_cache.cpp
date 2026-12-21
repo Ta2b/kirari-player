@@ -45,7 +45,7 @@ std::optional<ThemeRange> range_of(std::int64_t start, std::int64_t end) {
 // One line: size, start and end of the opening, of the ending, path; separated by tabs.
 std::optional<Entry> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
-  if (fields.size() != 6 || fields[5].empty()) return std::nullopt;
+  if (fields.size() < 6 || fields[5].empty()) return std::nullopt;  // later fields appended (tsv_store.h)
   Entry e;
   std::array<std::int64_t, 4> at{};
   if (!tsv::number(fields[0], e.size)) return std::nullopt;
@@ -72,7 +72,7 @@ std::optional<CachedThemes> cached_search(const std::filesystem::path& store,
   const auto entries = tsv::read_entries(store, tsv::ReadFor::Lookup, parse_line);
   if (!entries) return std::nullopt;
   for (const Entry& e : *entries)
-    if (e.path == wanted->path && e.size == wanted->size)
+    if (tsv::same_path(e.path, wanted->path) && e.size == wanted->size)
       return CachedThemes{.themes = e.themes, .finished = e.finished};
   return std::nullopt;
 }
@@ -95,7 +95,7 @@ std::expected<void, Refusal> remember_themes(const std::filesystem::path& store,
   auto loaded = tsv::read_entries(store, tsv::ReadFor::Rewrite, parse_line);
   if (!loaded) return std::unexpected(std::move(loaded.error()));
   std::vector<Entry> entries = std::move(*loaded);
-  std::erase_if(entries, [&](const Entry& e) { return e.path == entry->path; });
+  std::erase_if(entries, [&](const Entry& e) { return tsv::same_path(e.path, entry->path); });
   entries.push_back(std::move(*entry));
   tsv::keep_last(entries, kThemeEntries);
   std::string text;

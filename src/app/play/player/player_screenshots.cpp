@@ -27,8 +27,11 @@ std::filesystem::path screenshot_folder(const std::string& chosen) {
 
 void follow_screenshots(Player& p, Chain& chain) {
   if (auto capture = chain.screen.take_capture()) {
-    const std::filesystem::path file = screenshot_path(screenshot_folder(chain.running.screenshot_dir),
-                                                       p.options.file, chain.session.view().position_us);
+    // Two screenshots of the same instant (with and without subtitles) do not share a name while the first
+    // is still being written.
+    const std::filesystem::path file = screenshot_path(
+        screenshot_folder(chain.running.screenshot_dir), p.options.file, chain.session.view().position_us,
+        [&](const std::filesystem::path& path) { return p.screenshots.reserved(path); });
     if (!p.screenshots.save(std::move(*capture), file))
       chain.ui.controls().notify(i18n::ui_tr("Screenshot skipped: the previous ones are still being saved"),
                                  host_now_us());

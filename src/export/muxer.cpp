@@ -102,7 +102,9 @@ bool carried(Container container, const AVCodecParameters& par, const AVOutputFo
 
 // --- Chapters ---
 
-std::expected<void, Refusal> copy_chapters(const AVFormatContext& in, AVFormatContext& out) {
+// The chapters on the file's timeline, which starts at 0 like the video (start_us: the source's start).
+std::expected<void, Refusal> copy_chapters(const AVFormatContext& in, AVFormatContext& out,
+                                           std::int64_t start_us) {
   if (in.nb_chapters == 0) return {};
   out.chapters = static_cast<AVChapter**>(av_calloc(in.nb_chapters, sizeof(AVChapter*)));
   if (out.chapters == nullptr) return refuse(RefusalCode::EncodeFailed, "mux: chapters");
@@ -112,8 +114,9 @@ std::expected<void, Refusal> copy_chapters(const AVFormatContext& in, AVFormatCo
     if (to == nullptr) return refuse(RefusalCode::EncodeFailed, "mux: chapter");
     to->id = from.id;
     to->time_base = from.time_base;
-    to->start = from.start;
-    to->end = from.end;
+    const std::int64_t shift = av_rescale_q(start_us, kMicroseconds, from.time_base);
+    to->start = std::max<std::int64_t>(0, av_sat_sub64(from.start, shift));
+    to->end = std::max<std::int64_t>(to->start, av_sat_sub64(from.end, shift));
     av_dict_copy(&to->metadata, from.metadata, 0);
     out.chapters[out.nb_chapters++] = to;
   }
@@ -187,7 +190,8 @@ Muxer::Muxer(Muxer&& other) noexcept
       opened_(std::exchange(other.opened_, false)),
       finished_(other.finished_),
       fault_(other.fault_),
-      copies_read_(other.copies_read_) {}
+      copies_read_(other.copies_read_),
+      dropped_copies_(other.dropped_copies_) {}
 
 Muxer::~Muxer() {
   if (opened_ && !finished_) {
@@ -316,7 +320,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   }
 
   // The chapters, as ffmpeg -map_chapters copies them.
-  if (auto ok = copy_chapters(in, out); !ok) return ok;
+  if (auto ok = copy_chapters(in, out, start_us_); !ok) return ok;
 
   if ((out.oformat->flags & AVFMT_NOFILE) == 0) {
     purge_stale_partials(output_path_.parent_path());
@@ -367,7 +371,7 @@ int Muxer::read_source() {
 // waking up) no longer stops audio and subtitles for the rest of the export. False: the copies stop there,
 // reported by copy_error() except on a requested stop; the encoded video stays.
 bool Muxer::retry_copy(int err, av::ReadRetry& retry, const std::stop_token& stop) {
-  if (av::ReadRetry::heals(err) && retry.may_retry(err)) {
+  if (av::ReadRetry::heals(err, copies_read_ > 0) && retry.may_retry(err)) {
     if (retry.attempts(err) == 0)
       log_channel("export")->warn("reading the copied tracks: {}, retrying", av_error_text(err));
     if (!retry.wait(err, [&stop] { return stop.stop_requested(); })) return false;
@@ -409,7 +413,8 @@ std::expected<void, Refusal> Muxer::read_copy(const std::stop_token& stop) {
     }
     const AVRational time_base = input_->streams[index]->time_base;
     const std::int64_t ts = pending_->dts != AV_NOPTS_VALUE ? pending_->dts : pending_->pts;
-    if (ts != AV_NOPTS_VALUE) pending_us_ = to_us(ts, time_base);  // otherwise: with the previous one
+    // On the file's timeline, like the video: otherwise with the previous one.
+    if (ts != AV_NOPTS_VALUE) pending_us_ = av_sat_sub64(to_us(ts, time_base), start_us_);
     return {};
   }
 }
@@ -419,8 +424,12 @@ std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us, const st
     const auto index = static_cast<std::size_t>(pending_->stream_index);
     AVStream* to = output_->streams[map_[index]];
     av_packet_rescale_ts(pending_.get(), input_->streams[index]->time_base, to->time_base);
-    if (choice_.audio_delay_us != 0 && to->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
-      const std::int64_t shift = av_rescale_q(choice_.audio_delay_us, kMicroseconds, to->time_base);
+    // The source's start goes away, as ffmpeg does: a Blu-ray m2ts that starts at 10:00 gives a file that
+    // starts at 0, with the video (RingFrame instants count from the source's start).
+    std::int64_t shift = -av_rescale_q(start_us_, kMicroseconds, to->time_base);
+    if (choice_.audio_delay_us != 0 && to->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
+      shift = av_sat_add64(shift, av_rescale_q(choice_.audio_delay_us, kMicroseconds, to->time_base));
+    if (shift != 0) {
       if (pending_->pts != AV_NOPTS_VALUE)
         pending_->pts = std::max<std::int64_t>(AV_NOPTS_VALUE + 1, av_sat_add64(pending_->pts, shift));
       if (pending_->dts != AV_NOPTS_VALUE)
@@ -428,8 +437,16 @@ std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us, const st
     }
     pending_->stream_index = to->index;
     pending_->pos = -1;
-    if (const int err = av_interleaved_write_frame(output_, pending_.get()); err < 0)
-      return refuse_av(RefusalCode::EncodeFailed, "mux: copied packet", err);
+    if (const int err = av_interleaved_write_frame(output_, pending_.get()); err < 0) {
+      // A packet the mux refuses (EINVAL: a dts that goes back in a damaged source) is dropped and the
+      // track goes on: reading errors of these tracks do not stop the export either. A write error (full
+      // disk) stops it.
+      if (err != AVERROR(EINVAL)) return refuse_av(RefusalCode::EncodeFailed, "mux: copied packet", err);
+      av_packet_unref(pending_.get());
+      if (dropped_copies_++ == 0)
+        log_channel("export")->warn("copied track {}: packet refused by the mux ({}), dropped", index,
+                                    av_error_text(err));
+    }
     if (auto next = read_copy(stop); !next) return next;
   }
   return {};
@@ -467,6 +484,8 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::sto
 
 std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
   if (auto copied = write_copies(std::numeric_limits<std::int64_t>::max(), stop); !copied) return copied;
+  if (dropped_copies_ > 1)
+    log_channel("export")->warn("{} copied packets refused by the mux, dropped", dropped_copies_);
   if (const int err = av_write_trailer(output_); err < 0)
     return refuse_av(RefusalCode::EncodeFailed, "mux: end of file", err);
   written_ = bytes();

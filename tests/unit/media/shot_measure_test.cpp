@@ -167,10 +167,12 @@ TEST_CASE("shots: the zones of a PQ source keep their real spread (C42-04)", "[m
   const auto zones = zone_nits_of(frame);
   CHECK(zones.at(0) == Approx(bright).epsilon(0.01));
   CHECK(zones.at(15) == Approx(dark).epsilon(0.01));
-  // An SDR source keeps gamma 2.4.
+  // An SDR source takes IRIS's sRGB curve, like the pre-analysis cells (media/flash_cells.h).
   frame.transfer = kirari::kernels::FrameTransfer::Sdr;
   const auto sdr = zone_nits_of(frame);
-  CHECK(sdr.at(0) / sdr.at(15) == Approx(std::pow(0.58 / 0.38, 2.4)).epsilon(0.01));
+  CHECK(
+      sdr.at(0) / sdr.at(15) ==
+      Approx(kirari::kernels::ref::srgb_eotf(0.58F) / kirari::kernels::ref::srgb_eotf(0.38F)).epsilon(0.01));
 }
 
 // A whole shot that only covers part of a known neighbor leaves it the rest.

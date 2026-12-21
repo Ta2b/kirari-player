@@ -417,3 +417,26 @@ TEST_CASE("update self-test: the swapped player must name its version", "[update
   CHECK_FALSE(run_self_test(KIRARI_PLAYER_EXE, "99.0.0"));
 #endif
 }
+
+TEST_CASE("update swap: on a case-insensitive file system, a renamed case is not obsolete (D39-10)",
+          "[update-swap]") {
+  const kirari::test::ScratchDir dir("swap-case");
+  write(dir / "old" / kP, "old player");
+  write(dir / "old" / "Foo.dll", "old foo");
+  write(dir / "old" / "Gone.DLL", "dropped");
+  write(dir / "old" / "kirari-files.txt", kP + "\nkirari-files.txt\nFoo.dll\nGone.DLL\n");
+  write(dir / "new" / kP, "new player");
+  write(dir / "new" / "foo.dll", "new foo");
+  write(dir / "new" / "kirari-files.txt", kP + "\nkirari-files.txt\nfoo.dll\n");
+  REQUIRE(swap_files(dir / "new", dir / "old", /*case_insensitive=*/true));
+  // Foo.dll is the incoming foo.dll under another case: not set aside as obsolete.
+  CHECK_FALSE(fs::exists(dir / "old" / "Foo.dll.kirari-old"));
+  CHECK(read(dir / "old" / "foo.dll") == "new foo");
+  // Gone.DLL is set aside under its own name, as written in the list.
+  CHECK_FALSE(fs::exists(dir / "old" / "Gone.DLL"));
+  CHECK(read(dir / "old" / "Gone.DLL.kirari-old") == "dropped");
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "old"};
+  REQUIRE(roll_back_swap(place));
+  CHECK(read(dir / "old" / "Gone.DLL") == "dropped");
+  CHECK(read(dir / "old" / kP) == "old player");
+}

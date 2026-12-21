@@ -84,6 +84,27 @@ bool extra(std::string_view stem) {
   return false;
 }
 
+// The trailing groups of a release name ("[1080p][A1B2C3D4]", "(BD 1080p)") after the episode number: they
+// change from one version to the next (the CRC always does) and are left out of the key. Kept when no number
+// comes before them, or when one of them is the number itself ("Show 2 [05][1080p]").
+std::string without_trailing_groups(std::string key) {
+  std::size_t end = key.size();
+  bool number_group = false;
+  while (true) {
+    while (end > 0 && key[end - 1] == ' ') --end;
+    if (end == 0 || (key[end - 1] != ']' && key[end - 1] != ')')) break;
+    const char open = key[end - 1] == ']' ? '[' : '(';
+    const std::size_t from = key.rfind(open, end - 1);
+    if (from == std::string::npos) break;
+    const std::string_view inside(key.data() + from + 1, end - from - 2);
+    number_group = number_group || (!inside.empty() && std::ranges::all_of(inside, digit));
+    end = from;
+  }
+  if (end == key.size() || number_group || end == 0 || !digit(key[end - 1])) return key;
+  key.resize(end);
+  return key;
+}
+
 // The name without its version ("01v2" gives "01") and the version (1 without a mark): two versions of the
 // same episode are not played one after the other.
 std::pair<std::string, int> without_version(std::string_view stem) {
@@ -103,7 +124,7 @@ std::pair<std::string, int> without_version(std::string_view stem) {
     }
     key.push_back(stem[i]);
   }
-  return {key, version};
+  return {without_trailing_groups(std::move(key)), version};
 }
 
 }  // namespace
@@ -240,8 +261,10 @@ bool GrowingFile::grew(const std::filesystem::path& file, std::chrono::milliseco
   if (of(file).size > size) return true;
   std::error_code error;
   const auto written = std::filesystem::last_write_time(file, error);
-  if (error || std::filesystem::file_time_type::clock::now() - written > std::chrono::seconds(10))
-    return false;
+  // A date in the future (exFAT written in another time zone, a NAS whose clock runs ahead) says nothing of a
+  // download in progress: only a write of the last ten seconds is waited for.
+  const auto age = std::filesystem::file_time_type::clock::now() - written;
+  if (error || age < std::chrono::seconds(0) || age > std::chrono::seconds(10)) return false;
   const auto until = std::chrono::steady_clock::now() + wait;
   while (std::chrono::steady_clock::now() < until) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));

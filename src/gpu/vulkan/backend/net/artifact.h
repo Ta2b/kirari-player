@@ -51,8 +51,10 @@ namespace kirari::gpu::vk::net {
 // 2^18 pixels, ahead of the tables under the strict gate; 43: output of the other blocks stored by phases, as
 // the glue reads it; 44: c96_wino with 16 columns per group; 45: block 2 of fused DistilDRBA without its
 // final ConvTranspose (with matrices); 46: blocks of fused RIFE without their final ConvTranspose (with
-// matrices); 47: stride-2 halo tiles of the block heads on small grids
-inline constexpr std::uint32_t kArtifactVersion = 47;
+// matrices); 47: stride-2 halo tiles of the block heads on small grids; 48: ArtifactData::strict and
+// half_storage, PrecisionNotice::gain_from_table and half_storage (a reloaded artifact is judged by the gate
+// of its build; the float16 computation of a float32 network is announced)
+inline constexpr std::uint32_t kArtifactVersion = 48;
 
 struct ShaderHash {
   std::string shader;
@@ -64,8 +66,10 @@ struct ArtifactData {
   std::uint32_t lowering = 0;  // kLoweringVersion at build time
   std::string model_id;
   std::string model_sha256;
-  std::string device_key;  // DeviceProfile::key
-  bool fp16 = true;        // requested precision (ModelSpec::precision)
+  std::string device_key;     // DeviceProfile::key
+  bool fp16 = true;           // requested precision (ModelSpec::precision)
+  bool strict = false;        // the gate of the build (BuildRequest::strict): a reloaded program replays it
+  bool half_storage = false;  // a float32 network computed in float16 (net/build.cpp, demote_to_half)
   lower::Graph graph;
   std::vector<KernelChoice> choices;  // one per node
   std::vector<Dispatch> dispatches;   // the program without its blobs

@@ -59,10 +59,15 @@ std::string stage_signature(ChainStage stage, const PlaySettings& settings, int 
 // internal fallback within the stage (fused RIFE → whole, SPAN variant → the next, motion RIFE → image,
 // DistilDRBA → RIFE, fused DistilDRBA → whole); the stage still plays.
 enum class StageChange : std::uint8_t { Cancelled, Dropped, Fallback };
+// What a fallback leaves aside within its stage: the stage's own engine, TemporalFix (SPAN plays without
+// it) or GMFSS (RIFE plays in its place). Their notes have their own text, said on screen at the refusal.
+enum class StagePart : std::uint8_t { Engine, TemporalFix, Gmfss };
 struct StageNote {
   ChainStage stage = ChainStage::Upscale;
   StageChange change = StageChange::Dropped;
   Refusal refusal;
+  StagePart part = StagePart::Engine;
+  bool fresh = false;  // a fallback refused at this opening, not remembered from before
 };
 
 class StageMemory {
@@ -121,11 +126,11 @@ class InnerFallbacks {
  public:
   InnerFallbacks(StageMemory* memory, std::vector<StageNote>& notes, bool& fresh)
       : memory_(memory), notes_(notes), fresh_(fresh) {}
-  const Refusal* refused(ChainStage stage, const std::string& key);
-  void failed(ChainStage stage, std::string key, const Refusal& refusal);
+  const Refusal* refused(ChainStage stage, const std::string& key, StagePart part = StagePart::Engine);
+  void failed(ChainStage stage, std::string key, const Refusal& refusal, StagePart part = StagePart::Engine);
 
  private:
-  void note(ChainStage stage, const Refusal& refusal);
+  void note(ChainStage stage, const Refusal& refusal, StagePart part, bool fresh);
   StageMemory* memory_;
   std::vector<StageNote>& notes_;
   bool& fresh_;
@@ -161,7 +166,8 @@ std::optional<ChainStage> retreat_stage(StageMemory* memory, const Refusal& refu
                                         const std::filesystem::path& file, const StageRates& rates = {});
 
 // The on-screen notice for these changes, empty if there are none: "Upscaling unavailable: playing without it
-// (Video > General: Retry)".
+// (Video > General: Retry)". A fallback of the stage's own engine is said at its refusal by the fused notice
+// (chain_notices.h); TemporalFix or GMFSS left aside are said here, at their refusal only.
 i18n::Translated stage_notice(const std::vector<StageNote>& notes);
 // The panel's line, with the log's reason.
 std::string stage_panel_note(const std::vector<StageNote>& notes);

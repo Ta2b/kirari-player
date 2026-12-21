@@ -25,13 +25,16 @@ std::filesystem::path local_data(const std::filesystem::path& roaming);
 // Moves to `to` the heavy data an earlier version left in `from`, one by one, when `to` does not have them
 // already; `said` receives one line per entry moved or refused. Returns the number of entries moved. From one
 // volume to another, the copy is made into "<name>.migration", renamed once whole; a ".migration" left by an
-// interrupted copy is removed and the copy starts again.
+// interrupted copy is removed and the copy starts again. A cache (engines, modeles, plans, shaders.cache) is
+// not copied to another volume: removed, it is rebuilt there; beside a target already there, its source is
+// removed.
 int move_heavy_data(const std::filesystem::path& from, const std::filesystem::path& to,
                     const std::function<void(const std::string&)>& said = {});
 
 // The log (kirari.log and its parts, the three kept sessions), crashes/ and bench-clip-v4.mkv of an earlier
 // version, from the settings folder (from, roaming under Windows) to the local folder (to), like
-// move_heavy_data. Before the log opens: said must not write it at once.
+// move_heavy_data, as a cache: a source left beside its target is removed. Before the log opens: said must
+// not write it at once.
 int move_diagnostics(const std::filesystem::path& from, const std::filesystem::path& to,
                      const std::function<void(const std::string&)>& said = {});
 
@@ -60,9 +63,15 @@ int purge_misplaced(const std::filesystem::path& shared,
 int purge_update_leftovers(const std::filesystem::path& data,
                            const std::function<void(const std::string&)>& said = {});
 
-// The bench's leftovers in the data folder: the "calibration-essais-*" folders of a killed calibration, older
-// than a day (the name is unique, nothing takes them back), and the "bench-clip-v*.mkv" of earlier versions
-// (today's, machine_calibration.h, stays). Returns the number of entries removed.
+// The prefix of a calibration's throwaway folder (machine_calibration.h: calibration_work_dir); the
+// "calibration-essais-" of earlier versions is purged too, for one version.
+inline constexpr std::string_view kCalibrationTrialsPrefix = "calibration-trials-";
+inline constexpr std::string_view kOldCalibrationTrialsPrefix = "calibration-essais-";
+
+// The bench's leftovers in the data folder: the calibration folders of a killed calibration
+// (kCalibrationTrialsPrefix), older than a day (the name is unique, nothing takes them back), and the
+// "bench-clip-v*.mkv" of earlier versions (today's, machine_calibration.h, stays). Returns the number of
+// entries removed.
 int purge_bench_leftovers(const std::filesystem::path& data,
                           const std::function<void(const std::string&)>& said = {});
 
@@ -72,8 +81,12 @@ int purge_bench_leftovers(const std::filesystem::path& data,
 int purge_tensorrt_packages(const std::filesystem::path& data,
                             const std::function<void(const std::string&)>& said = {});
 
-// At launch, outside a trial: purge_update_leftovers, purge_bench_leftovers, then the TensorRT engine cache
-// of earlier versions, removed from engines; said receives what goes.
+// The TensorRT engine cache of earlier versions in engines ("aji-v3-*.engine", timing caches, working
+// folders), removed; the rest (Vulkan) stays.
+void purge_tensorrt_engines(const std::filesystem::path& engines,
+                            const std::function<void(const std::string&)>& said);
+// At launch, outside a trial: purge_update_leftovers, purge_bench_leftovers, then purge_tensorrt_engines;
+// said receives what goes.
 void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::path& engines,
                     const std::function<void(const std::string&)>& said = {});
 

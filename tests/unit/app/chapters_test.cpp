@@ -59,6 +59,11 @@ TEST_CASE("chapters: credits are recognized by their title", "[app][chapters]") 
     CHECK(is_credits_chapter({.start_us = 0, .title = title}));
   for (const char* title : {"", "Avant-générique", "Partie A", "Preview", "Episode", "Cooperation", "アバン",
                             "次回予告", "Pré-générique", "Pré-OP"})
+    CHECK_FALSE(
+        is_credits_chapter({.start_us = 0, .title = title}));  // "OP" and "ED" as marks, not as names.
+  for (const char* title : {"OP - Kawaki wo Ameku", "Part B - ED", "ED2"})
+    CHECK(is_credits_chapter({.start_us = 0, .title = title}));
+  for (const char* title : {"Ed's Adventure", "Ed Elric", "Op Art"})
     CHECK_FALSE(is_credits_chapter({.start_us = 0, .title = title}));
 }
 

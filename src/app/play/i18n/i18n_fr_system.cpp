@@ -51,11 +51,9 @@ constexpr std::array kSystemPages{
         "only announces new versions.",
         "Cette copie de Kirari est installée par votre système, ou dans un dossier où Kirari ne peut pas "
         "écrire : le lecteur annonce seulement les nouvelles versions."},
-    Entry{"Kirari is checking for a new version.", "Kirari vérifie si une nouvelle version existe."},
     Entry{"Kirari will restart to install it.", "Kirari va redémarrer pour l'installer."},
     // The update screen at launch (update_screen.cpp).
     Entry{"Kirari update", "Mise à jour de Kirari"},
-    Entry{"Checking for updates", "Recherche de mises à jour"},
     Entry{"Kirari {} is available", "Kirari {} est disponible"},
     Entry{
         "Kirari downloads it, checks its signature, then restarts on it. If it does not start properly, the "
@@ -192,6 +190,18 @@ constexpr std::array kSystemPages{
     Entry{"Remove from \"Open with\"", "Retirer de « Ouvrir avec »"},
     Entry{"Same engines and settings as playback, with no skipped frame.",
           "Mêmes moteurs et réglages qu'à la lecture, sans image sautée."},
+    Entry{"The export's own settings below differ from playback's.",
+          "Les réglages propres à l'export, ci-dessous, diffèrent de ceux de la lecture."},
+    Entry{"Shift the audio by the playback delay ({} ms)", "Décaler l'audio du retard de la lecture ({} ms)"},
+    Entry{
+        "This delay compensates your current speakers or headphones: other devices play the file out of "
+        "sync if it is applied.",
+        "Ce retard compense vos enceintes ou votre casque actuels : appliqué, le fichier sera désynchronisé "
+        "sur les autres appareils."},
+    Entry{"The export grades the interpolated frames themselves, playback grades before interpolating: "
+          "highlights on interpolated frames can differ slightly (not measured).",
+          "L'export étalonne les images interpolées elles-mêmes, la lecture étalonne avant d'interpoler : "
+          "les hautes lumières des images interpolées peuvent légèrement différer (non mesuré)."},
     Entry{"HDR anime grade", "Étalonnage HDR anime"},
     Entry{"Grade the export", "Étalonner l'export"},
     Entry{"Dynamic range", "Plage dynamique"},
@@ -214,6 +224,7 @@ constexpr std::array kSystemPages{
           "Ce fichier existe : il n'est remplacé qu'à la fin d'un export réussi."},
     Entry{"This file is the video being played.", "Ce fichier est la vidéo lue."},
     Entry{"This folder does not exist.", "Ce dossier n'existe pas."},
+    Entry{"This is a file, not a folder.", "C'est un fichier, pas un dossier."},
     Entry{"This folder cannot be written to.", "Ce dossier n'accepte pas l'écriture."},
     Entry{"Give a full path (starting at the root of a drive).",
           "Donnez un chemin complet (depuis la racine d'un disque)."},

@@ -83,7 +83,7 @@ std::vector<std::string> Session::osd_lines() const {
     lines.push_back(std::format("{} / {}{}", format_position(position), format_position(config_.duration_us),
                                 paused_ ? i18n::tr(" · paused") : ""));
   }
-  // Refusals (stage name, internal code, detail in French) are for the statistics and the log: overlaid on
+  // Refusals (stage name, internal code, detail) are for the statistics and the log: overlaid on
   // the image, a transient refusal would stay there until the end of the episode.
   if (show.all) lines.insert(lines.end(), refusals_.begin(), refusals_.end());
   return lines;

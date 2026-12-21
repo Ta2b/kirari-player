@@ -6,8 +6,8 @@
 namespace kirari::subs {
 
 // Bounds of the accepted timestamps and durations, in microseconds.
-inline constexpr std::int64_t kMaxTimestampUs = std::int64_t{100} * 24 * 3600 * 1'000'000;  // 100 jours
-inline constexpr std::int64_t kMaxEventDurationUs = std::int64_t{24} * 3600 * 1'000'000;    // 24 heures
+inline constexpr std::int64_t kMaxTimestampUs = std::int64_t{100} * 24 * 3600 * 1'000'000;  // 100 days
+inline constexpr std::int64_t kMaxEventDurationUs = std::int64_t{24} * 3600 * 1'000'000;    // 24 hours
 
 constexpr bool timestamp_in_range(std::int64_t us) {
   return -kMaxTimestampUs <= us && us <= kMaxTimestampUs;

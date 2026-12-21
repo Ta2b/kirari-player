@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <string_view>
 #include <utility>
 
 #include "gpu/nvidia/cuda_status.h"
@@ -39,37 +40,47 @@ void DrbaFusedEngine::set_layout() {
 
 std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_cuda(
     const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-    const std::array<RifeNativePiece, 4>& recipe, bool ada) {
+    const std::array<RifeNativePiece, 4>& recipe, bool tuned, bool float_tail) {
   if (!shared) return refuse(RefusalCode::GraphInvalid, "direct CUDA DistilDRBA: activation area missing");
-  if (key.width != 1920 || key.height != 1088 || key.plan.tail != 4) return load_generic(key, shared, recipe);
+  if (!dedicated(key)) return load_generic(key, shared, recipe);
   auto engine = std::unique_ptr<DrbaFusedEngine>(new DrbaFusedEngine());
   engine->plan_ = key.plan;
   engine->height_ = key.height;
   engine->width_ = key.width;
-  engine->ada_1080p_ = ada;
+  engine->tuned_1080p_ = tuned;
   engine->packed_tail_ = true;
-  engine->hot_glue_ = ada;
-  engine->hot_xor_ = ada;
-  engine->cold_glue_ = ada;
+  engine->hot_glue_ = tuned;
+  engine->hot_xor_ = tuned;
+  engine->cold_glue_ = tuned;
 
   FusedScratch upload;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&upload.stream, cudaStreamNonBlocking),
                            "direct CUDA DistilDRBA: weights lane");
       !ok)
     return std::unexpected(std::move(ok.error()));
+  // A piece whose shapes, sizes or slopes are not those of the dedicated kernels (another export of the same
+  // architecture) answers cudaErrorInvalidValue without a CUDA call: the common engine takes the model.
+  const auto checked = [](cudaError_t error, std::string_view piece) -> std::expected<void, Refusal> {
+    if (error == cudaErrorInvalidValue) return {};
+    return cuda_check(error, std::format("direct CUDA DistilDRBA: {}", piece));
+  };
   cudaError_t error = cudaSuccess;
-  engine->cuda_encode_ = DrbaBatchEncoder::create(recipe[0], error);
-  if (auto ok = cuda_check(error, "direct CUDA DistilDRBA: encoder"); !ok)
-    return std::unexpected(std::move(ok.error()));
-  for (int block = 0; block < 2; ++block) {
+  engine->cuda_encode_ = DrbaBatchEncoder::create(recipe[0], upload.stream, error);
+  if (auto ok = checked(error, "encoder"); !ok) return std::unexpected(std::move(ok.error()));
+  for (int block = 0; block < 2 && error == cudaSuccess; ++block) {
     engine->coarse_[static_cast<std::size_t>(block)] =
         DrbaCoarseNative::create(block, recipe[static_cast<std::size_t>(block) + 1], upload.stream, error);
-    if (auto ok = cuda_check(error, std::format("direct CUDA DistilDRBA: block {}", block)); !ok)
+    if (auto ok = checked(error, std::format("block {}", block)); !ok)
       return std::unexpected(std::move(ok.error()));
   }
-  engine->tail_ = DrbaTailNative::create(recipe[3], upload.stream, error);
-  if (auto ok = cuda_check(error, "direct CUDA DistilDRBA: block 2"); !ok)
-    return std::unexpected(std::move(ok.error()));
+  if (error == cudaSuccess) {
+    engine->tail_ = DrbaTailNative::create(recipe[3], upload.stream, error, float_tail);
+    if (auto ok = checked(error, "block 2"); !ok) return std::unexpected(std::move(ok.error()));
+  }
+  if (error == cudaErrorInvalidValue) {
+    static_cast<void>(cudaGetLastError());
+    return load_generic(key, shared, recipe);
+  }
   engine->set_layout();
   engine->scratch_offset_ = engine->scratch_offset_for(*shared);
   if (auto ok = engine->use_zone(shared); !ok) return std::unexpected(std::move(ok.error()));
@@ -273,7 +284,7 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
                             .flow = outputs.size() == 2 ? tensor_address(outputs[0]) : nullptr,
                             .mask = outputs.size() == 2 ? tensor_address(outputs[1]) : nullptr,
                             .y_pitch = tail_ ? DrbaTailNative::kOutputPitch : 0,
-                            .shared_resize = ada_1080p_,
+                            .shared_resize = tuned_1080p_,
                         },
                         stream),
                     "drba_finish<<<>>>");
@@ -324,7 +335,7 @@ std::expected<void, Refusal> DrbaFusedEngine::run_blocks(cudaStream_t stream,
         fused = glue;
       } else {
         const auto launch =
-            b == 0 && ada_1080p_ && plan_.tail == 4 ? launch_drba_glue_b1_interleaved : launch_drba_glue;
+            b == 0 && tuned_1080p_ && plan_.tail == 4 ? launch_drba_glue_b1_interleaved : launch_drba_glue;
         if (auto ok = cuda_check(launch(glue, stream), "drba_glue<<<>>>"); !ok) return ok;
       }
     }

@@ -94,13 +94,17 @@ void Session::command(const Command& command) {
                    quit_ = true;
                  },
                  [this](const cmd::SetVolume& volume) {
+                   pending_volume_.reset();
                    if (!stages_.audio(volume)) {
+                     pending_volume_ = volume;  // the bar shows it: the sound must follow
                      on_refusal({.stage = "main",
                                  .refusal = {RefusalCode::PacketBacklog, "volume: audio mailbox full"}});
                    }
                  },
                  [this](const cmd::SetAudioDelay& delay) {
+                   pending_audio_delay_.reset();
                    if (!stages_.audio(delay)) {
+                     pending_audio_delay_ = delay;
                      on_refusal({.stage = "main",
                                  .refusal = {RefusalCode::PacketBacklog, "audio delay: audio mailbox full"}});
                    }
@@ -125,14 +129,20 @@ void Session::command(const Command& command) {
 void Session::set_subtitle_delay(std::int64_t delay_us) {
   if (delay_us == config_.subtitle_delay_us) return;
   config_.subtitle_delay_us = delay_us;
-  if (current_) request_subtitles(*current_);  // like the size: the frame on screen requests its own again
+  redo_subtitles();
 }
 
 void Session::set_subtitle_scale(float scale) {
   if (scale == config_.subtitle_scale) return;
   config_.subtitle_scale = scale;
-  // The kept answers are at the old size: the frame on screen requests its own again (while paused too), the
-  // following ones arrive at the new size.
+  redo_subtitles();
+}
+
+void Session::redo_subtitles() {
+  // The answer of the frame on screen stays until its replacement arrives: no frame without subtitles.
+  subtitles_.drop_after(current_ ? current_->pts_us : kNoPts);
+  held_subtitle_pts_.reset();
+  stale_subtitle_answers_ = subtitle_requests_;
   if (current_) request_subtitles(*current_);
 }
 
@@ -161,7 +171,9 @@ void Session::set_output(std::string output) {
 
 void Session::set_subtitles(bool on) {
   config_.subtitles = on;
-  if (on) return;
+  // An external file turned on without a seek: nothing else would request the frame on screen, a paused
+  // video would stay without its line until playback resumes.
+  if (on) return redo_subtitles();
   subtitles_.clear();
   previous_line_us_.reset();
   next_line_us_.reset();
@@ -202,6 +214,7 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   target_host_us_ = 0;  // the epoch's first frame has no target date
   phase_trim_.reset();  // the clock restarts at an arbitrary phase of the vblank grid
   read_lost_.reset();   // a seek reads the file again (the source restarts, media/source.h)
+  if (std::exchange(failure_from_read_, false)) failure_.reset();
   start_pts_.reset();
   // The Seek goes out even if a box refused its Flush: the source that received its own waits for this Seek
   // to resume (media/source.h). The broadcast is then replayed, at a new epoch, as long as a box has refused
@@ -225,6 +238,7 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   stats_.restart_pacing();
   subtitles_.clear();
   subtitle_requests_ = 0;
+  stale_subtitle_answers_ = 0;
   subtitle_waiting_.reset();
   subtitle_pts_.reset();
   held_subtitle_pts_.reset();
@@ -259,9 +273,17 @@ void Session::on_subtitles(subs::SubtitleFrame&& frame) {
     subtitle_waiting_.reset();
     request_subtitles(waiting);
   }
+  if (stale_subtitle_answers_ > 0) {
+    --stale_subtitle_answers_;
+    return;
+  }
   if (!config_.subtitles) return;  // disabled since the request
-  previous_line_us_ = frame.previous_line_us;
-  next_line_us_ = frame.next_line_us;
+  // The neighbouring lines (Ctrl+arrows) are those of the instant on screen: an answer requested ahead (ring
+  // frames, line changes) gives them only once it is shown (subtitles_now).
+  if (!current_ || frame.pts_us <= current_->pts_us) {
+    previous_line_us_ = frame.previous_line_us;
+    next_line_us_ = frame.next_line_us;
+  }
   note_subtitle_change(frame.next_change_us);
   subtitles_.push(std::move(frame), current_ ? current_->pts_us : kNoPts);
 }
@@ -277,7 +299,11 @@ void Session::on_refusal(const StageRefusal& refusal) {
                        .detail = std::format("{}: {}", refusal.stage, refusal.refusal.detail),
                        .key = refusal.refusal.key};  // the key signals a refusal by the GPU stage
   if (refusal.fatal || resized_) finished_ = true;
-  if (!refusal.fatal && refusal.refusal.recoverable && refusal.refusal.code != RefusalCode::FieldOutOfRange)
+  // A read the source abandons ends the video (read_lost_ below): "playback goes on" would say the opposite.
+  const bool source_lost = refusal.stage == "source" && (refusal.refusal.code == RefusalCode::DecodeFailed ||
+                                                         refusal.refusal.code == RefusalCode::IoFailed);
+  if (!refusal.fatal && refusal.refusal.recoverable && refusal.refusal.code != RefusalCode::FieldOutOfRange &&
+      !source_lost)
     notice_ = refusal.refusal;
   // The subtitle thread has fallen (libass or its atlas threw, memory full): the video continues without them
   // and says so, instead of waiting at each seek for subtitles that will never come.
@@ -289,8 +315,7 @@ void Session::on_refusal(const StageRefusal& refusal) {
                       .key = std::string(kSubtitlesLostKey)};
   }
   // The source returns an end of stream after this refusal (media/source.h): kept for on_stream_ended.
-  if (!refusal.fatal && refusal.refusal.recoverable && refusal.stage == "source" &&
-      (refusal.refusal.code == RefusalCode::DecodeFailed || refusal.refusal.code == RefusalCode::IoFailed)) {
+  if (!refusal.fatal && refusal.refusal.recoverable && source_lost) {
     read_lost_ = Refusal{refusal.refusal.code, std::format("{}: {}", refusal.stage, refusal.refusal.detail)};
   }
   // The source did not find a position again after a refused seek: nothing will come before another seek. It
@@ -319,6 +344,9 @@ void Session::retry_pending(std::int64_t host_now) {
     seek_to(*pending_seek_us_, true);  // keeps the doubled delay: seek_lost_at_us_ is still set
   }
   retry_clock();
+  // A refused volume or audio delay: the last value is sent again at each round until it passes.
+  if (pending_volume_ && stages_.audio(*pending_volume_)) pending_volume_.reset();
+  if (pending_audio_delay_ && stages_.audio(*pending_audio_delay_)) pending_audio_delay_.reset();
 }
 
 // A refused Play or Pause (audio box full) is repeated at each round, as long as it still holds. Lost, a
@@ -411,9 +439,11 @@ void Session::choose(std::int64_t host_now) {
     target_host_us_ = 0;
     fresh_ = true;
     prerolling_ = false;
+    // The clock starts when it is rendered (shown_at). An untimed first frame starts it at the seek's target
+    // (or 0): from INT64_MIN, no timed frame would ever be due.
+    start_pts_ = first->pts_us != kNoPts ? first->pts_us : pending_seek_us_.value_or(0);
     pending_seek_us_.reset();
     last_fresh_host_us_ = host_now;
-    start_pts_ = first->pts_us;  // the clock starts when it is rendered (shown_at)
     return;
   }
   const ClockSnapshot now = clock_.snapshot();
@@ -504,6 +534,10 @@ Session::SubtitleTick Session::subtitles_now(std::int64_t host_now) {
   if (current_) {
     tick.frame = subtitles_.for_pts(subtitle_time(host_now));
     tick.gap = tick.frame == nullptr && subtitles_.size() > 0;
+    if (tick.frame != nullptr) {
+      previous_line_us_ = tick.frame->previous_line_us;
+      next_line_us_ = tick.frame->next_line_us;
+    }
   }
   tick.changed = !same_look(shown_subtitles_, tick.frame);
   return tick;
@@ -623,7 +657,7 @@ std::expected<std::optional<PresentRecord>, Refusal> Session::tick(std::int64_t 
     note_queue_wait(timing->acquire_us, period);
     stats_.subtitle_gaps += static_cast<std::int64_t>(subtitles.gap);
     const std::int64_t previous = stats_.last_new_present_us;
-    stats_.presented(timing->render_us, timing->present_us, fresh, period);
+    count_presented(timing->render_us, timing->present_us, fresh, period);
     if (fresh && current_) pace(*current_, host_now + display_delay_us(period));
     record = PresentRecord{.seq = ++presented_seq_,
                            .host_us = timing->present_us,
@@ -724,6 +758,16 @@ std::int64_t Session::pacing_period_us() const {
   // A screen slower than the output skips frames by construction: its period counts.
   const std::int64_t nominal = config_.extra != nullptr ? config_.extra->output_period_us() : 0;
   return nominal > 0 ? std::max(nominal, display_period()) : 0;
+}
+
+void Session::count_presented(std::int64_t render_us, std::int64_t present_us, bool fresh,
+                              std::int64_t period) {
+  stats_.presented(render_us, present_us, fresh, period);
+  if (config_.measure_after_us <= 0 || measure_restarted_) return;
+  if (first_present_us_ == 0) first_present_us_ = present_us;
+  if (present_us - first_present_us_ < config_.measure_after_us) return;
+  measure_restarted_ = true;
+  stats_.restart_measure();
 }
 
 void Session::pace(const RingFrame& frame, std::int64_t visible_us) {

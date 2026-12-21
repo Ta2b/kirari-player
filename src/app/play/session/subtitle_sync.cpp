@@ -5,6 +5,7 @@
 
 #include "app/play/session/audio_read.h"
 #include "app/play/system/background_thread.h"
+#include "audio/fingerprint.h"
 #include "audio/speech.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
@@ -12,6 +13,9 @@
 #include "subs/subtitle_track.h"
 
 namespace kirari::app::play {
+
+// decode_each gives the fingerprint's mono rate; the speech detector reads it as is.
+static_assert(audio::kSpeechRate == audio::kFingerprintRate, "decode_each feeds SpeechDetector at its rate");
 
 std::expected<audio::OffsetFound, Refusal> sync_to_audio(const std::filesystem::path& video,
                                                          const std::filesystem::path& subtitles,

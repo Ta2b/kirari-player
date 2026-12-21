@@ -16,6 +16,8 @@ namespace kirari::app::play {
 struct ChapterMark {
   std::int64_t start_us = 0;
   std::string title;  // empty: untitled
+  bool found =
+      false;  // a theme found by the search (with_themes): its English title is translated at display
 };
 
 // Within this time from the start of the current chapter, "previous" leads to the chapter before; beyond it,

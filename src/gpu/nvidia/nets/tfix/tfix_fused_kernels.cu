@@ -139,9 +139,11 @@ dim3 grid_for(int width, int height, int z) {
 
 }  // namespace
 
-TfixShape tfix_shape(int height, int width, bool half, void* zone, bool native) {
+TfixShape tfix_shape(int height, int width, bool half, void* zone, bool native,
+                     kernels::TfixCompact compact) {
+  if (!native) compact = {};
   const kernels::TfixPacked packed = kernels::tfix_packed(height, width, half);
-  const kernels::TfixLayout layout = kernels::tfix_layout(height, width, half, native);
+  const kernels::TfixLayout layout = kernels::tfix_layout(height, width, half, native, 0, compact);
   TfixShape s;
   s.height = height;
   s.width = width;
@@ -166,7 +168,9 @@ TfixShape tfix_shape(int height, int width, bool half, void* zone, bool native) 
   for (int b = 0; b < kernels::kTfixLevels; ++b)
     s.xld[b] = kernels::tfix_in_ld(b == 0 ? kernels::kTfixX0 : kernels::kTfixX, native);
   s.yld = kernels::tfix_out_ld(kernels::kTfixY, native);
-  s.conf_ld = kernels::tfix_in_ld(kernels::kTfixConf, native);
+  s.flow_compact = compact.flow2;
+  s.flow1_compact = compact.flow1;
+  s.conf_ld = compact.flow2 ? kernels::kTfixHeadCompactLd : kernels::tfix_in_ld(kernels::kTfixConf, native);
   s.conf_out_ld = kernels::tfix_out_ld(1, native);
   s.conf_in = layout.conf_in;
   s.mask_half = layout.mask_half;
