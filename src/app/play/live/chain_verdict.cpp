@@ -442,7 +442,7 @@ std::vector<ReferenceJob> reference_jobs(std::span<const JudgedNetwork> judged,
                      .work = c.work,
                      .factor = c.factor,
                      .play = play};
-    if (!job.native && !job.ingest) job.span_model = c.model->path;
+    if (!job.native && !job.ingest && c.model) job.span_model = c.model->path;
     jobs.push_back(std::move(job));
   }
   return jobs;
@@ -459,7 +459,7 @@ const RingSlotDesc* verification_slot(Player& p, const JudgedNetwork& j, const C
                       native->role == NativeRole::Drba);
   const bool span = !native && !j.ingest;
   if (!span && !warps) return nullptr;
-  const WorkSize size = span ? WorkSize{c.work.width * c.factor, c.work.height * c.factor} : native->size;
+  const WorkSize size = native ? native->size : WorkSize{c.work.width * c.factor, c.work.height * c.factor};
   auto ring = p.screen.create_ring(size.width, size.height, 1, true);
   if (!ring || ring->empty()) {
     log_channel("app")->info("kernel verdict: no verification ring ({}), {} judged without it",
