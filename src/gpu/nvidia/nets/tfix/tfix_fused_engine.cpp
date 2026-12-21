@@ -1,7 +1,7 @@
 // Sections: The encoder; The window.
 //
 // Fused TemporalFix seen as two gpu::Engine (tfix_fused_engine.h): the loading of the native kernels, then
-// the encoder and the window queued, each as a replayed CUDA graph.
+// the encoder queued kernel by kernel at each ingested frame, the window as a replayed CUDA graph.
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
 
 #include <algorithm>

@@ -37,19 +37,15 @@ std::string drba_fused_artifact_key(const DrbaFusedKey& key);
 // Nothing if the key is that of another engine or unreadable.
 std::optional<DrbaFusedKey> drba_fused_artifact_key_parse(std::string_view text);
 
-// The key of a fused TemporalFix Artifact (kernels/spec/tfix_fused.h): "tfix-fused:<encoder|window>:
-// <h>x<w>:<half 0|1>:<engine0>,…[:hwc8]", the size being that of the network, the engines the cache files in
-// manifest order (encoder; or blocks 0 to 2 and the confidence head). "hwc8": the window's engines have
-// per-pixel I/O; an older key, without it, stays readable (engines in planes). A single engine kTfixCudaTag:
-// no engine file, the weights read from the manifest into the native kernels ("Always use native CUDA").
+// The key of a fused TemporalFix Artifact (kernels/spec/tfix_fused.h): "tfix-fused:<encoder|window>:<h>x<w>:
+// <half 0|1>:cuda-direct-v1", the size being that of the network. No engine file: the weights are read back
+// from the manifest into the native kernels; any other key (the retired engines' files) is refused.
 inline constexpr std::string_view kTfixCudaTag = "cuda-direct-v1";
 struct TfixFusedKey {
   bool window = true;
   int height = 0;
   int width = 0;
   bool half = false;
-  std::vector<std::string> engines;
-  bool hwc8 = false;
 };
 std::string tfix_fused_artifact_key(const TfixFusedKey& key);
 std::optional<TfixFusedKey> tfix_fused_artifact_key_parse(std::string_view text);

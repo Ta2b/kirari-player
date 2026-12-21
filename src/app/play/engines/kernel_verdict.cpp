@@ -399,8 +399,8 @@ constexpr std::uint32_t kVulkanOnlyTrials = gpu::kTrialVkNoMatrix | gpu::kTrialV
                                             gpu::kReferenceKernels | gpu::kTrialVkInt8Dot4 |
                                             gpu::kTrialVkWeightsColumns | gpu::kTrialVkCoopmatM8;
 // The bits that some networks' CUDA kernels read and the others' do not. "Speed over precision" unchecked
-// (kStrictPrecision) sums DistilDRBA's dedicated tail in f32 and turns fast GMFlow off (gpu/backend.h). A bit
-// missing from this list stays in every key: a new trial replays every verdict until it is placed here.
+// (kStrictPrecision) turns fast GMFlow off (gpu/backend.h); DistilDRBA and TemporalFix sum in f32 either way.
+// A bit missing from this list stays in every key: a new trial replays every verdict until it is placed here.
 constexpr std::uint32_t kSpanTrials = gpu::kDisableSharp1Winograd;
 constexpr std::uint32_t kWarpTrials = gpu::kTrialPackedWarp | gpu::kPoseField;
 constexpr std::uint32_t kGmfssTrials = gpu::kTrialGmfssDirectSplats;
@@ -411,7 +411,7 @@ std::uint32_t network_trials(std::string_view network) {
   if (network == "span") return kSpanTrials;
   if (network.starts_with("temporalfix") || network.starts_with("ingest")) return 0;
   if (network.starts_with("rife")) return kWarpTrials;
-  if (network.starts_with("drba")) return kWarpTrials | gpu::kStrictPrecision;
+  if (network.starts_with("drba")) return kWarpTrials;
   if (network.starts_with("gmfss")) return kGmfssTrials | gpu::kStrictPrecision;
   return kNetworkTrials;
 }

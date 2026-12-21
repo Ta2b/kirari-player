@@ -108,6 +108,8 @@ class GmfssPairEngine final : public Engine {
   std::span<const std::string> output_names() const override;
   // Not empty: fast GMFlow was refused at load on this card, for this reason, and the ordinary one runs.
   const std::string& fast_refused() const { return fast_refused_; }
+  // Fast GMFlow runs (GmflowPairFlowNet::fast).
+  bool fast_gmflow() const { return gmflow_->fast(); }
   bool next_gmfss_pair(bool follows) override {
     reuse_next_ = follows && right_features_.front().handle != 0;
     return reuse_next_;

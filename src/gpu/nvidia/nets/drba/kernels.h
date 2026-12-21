@@ -23,7 +23,7 @@ struct DrbaPreParams {
   int reduce0 = 0;  // s_0, s_1, s_2: the input downscales of the three blocks
   int reduce1 = 0;
   int reduce2 = 0;
-  const void* pair01 = nullptr;  // 7 plans FP16
+  const void* pair01 = nullptr;  // 7 FP16 planes
   const void* pair12 = nullptr;
   void* x0 = nullptr;
   void* x1 = nullptr;
@@ -52,7 +52,6 @@ struct DrbaGlueParams {
   int full_height = 0;  // full resolution (the tau plane of pair01)
   int full_width = 0;
   void* x = nullptr;
-  void* packed_x2 = nullptr;  // HWC8 109 planes, 112 values per pixel
   bool compact_time = false;  // the time is read from plane 57 of the compact buffer
   bool scalar_time = false;   // the time is read directly from pair01 then duplicated into X_k
 };

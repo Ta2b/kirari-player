@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cuda_fp16.h>
 
+#include "gpu/nvidia/kernels/ptx.cuh"
 #include "gpu/nvidia/kernels/warp/warp.cuh"
 #include "gpu/nvidia/nets/rife/fused.cuh"
 #include "gpu/nvidia/nets/rife/kernels.h"
@@ -187,7 +188,7 @@ __global__ void __maxnreg__(128) fused_glue(FusedGlueParams p) {
   auto* x = static_cast<__half*>(p.x);
   if constexpr (Coarse) {
 #pragma unroll
-    for (int c = 0; c < 28; ++c) v[c] = warp::sum_quad(v[c]) * 0.25F;
+    for (int c = 0; c < 28; ++c) v[c] = ptx::quad_sum(v[c]) * 0.25F;
     if (!active) return;
     const int q = lane & 3;  // each of the output's four threads writes a quarter of it
     if (p.x_pitch > 0) {

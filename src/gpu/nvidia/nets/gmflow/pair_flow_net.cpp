@@ -83,6 +83,7 @@ Layout plan(Geometry g, std::size_t pos8, std::size_t pos4, std::size_t scratch)
 class Net final : public GmflowPairFlowNet {
  public:
   Net(Geometry g, bool fast) : g_(g), fast_(fast) {}
+  bool fast() const override { return fast_; }
   ~Net() override {
     if (buffer_ != nullptr) static_cast<void>(cudaFree(buffer_));
   }

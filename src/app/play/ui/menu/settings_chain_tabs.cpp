@@ -121,8 +121,8 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
                       "about 3 ms more per frame with AnimeJaNai Balanced and 0.3 ms with Performance "
                       "(1080p to 4K, RTX 4070 Ti); elsewhere it needs an "
                       "FP32 version of the model, 2 to 3× slower. Quality also sums in FP32 where the other "
-                      "networks keep FP16 for speed (DistilDRBA's last block at 1080p, GMFSS motion on an "
-                      "RTX 40). Quality impact: FP16 not measured on a real picture yet. "
+                      "networks keep FP16 for speed (GMFSS motion on an RTX 4070 Ti). Quality impact: FP16 "
+                      "not measured on a real picture yet. "
                       "Recommended: Quality if the card keeps up, otherwise Balanced."),
              panel::Apply::Reload);
   return changed;

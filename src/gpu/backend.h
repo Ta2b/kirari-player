@@ -132,8 +132,8 @@ using BackendLog = std::function<void(BackendLogLevel level, std::string_view me
 // --l2-keep (RIFE encoding kept in persistent L2), removed without a measured gain; a free bit that nothing
 // reads any more. Precision asked for (app/play/settings/settings.h, strict_precision: "Quality · FP32" in
 // the Precision list, or SPAN's Quality notch): the Vulkan engine gate keeps a reduced precision only within
-// 0.5 dB of the reference kernels, even when the loss does not show (net_gate.h); the CUDA backend sums
-// DistilDRBA's dedicated tail in f32 and turns fast GMFlow off. A setting rather than a trial, carried by
+// 0.5 dB of the reference kernels, even when the loss does not show (net_gate.h); the CUDA backend turns
+// fast GMFlow off. A setting rather than a trial, carried by
 // these bits so as not to raise kBackendAbi (an installed backend module stays valid).
 inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 // 1U << 2U: the former --tiled-warp (middle motion per flow point of the tile), removed for lack of gain

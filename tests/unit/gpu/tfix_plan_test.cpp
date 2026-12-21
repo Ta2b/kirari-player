@@ -49,7 +49,8 @@ TEST_CASE("Native TemporalFix plan: the head's input stride follows the level 2 
       CHECK_FALSE(compact_of(false, net_head_ld(c.height, c.width, cout, ConvSums::kF16, c.sms)).flow2);
     }
   }
-  // The parity tests' size on the 4070 Ti: the glue fuses, the head reads stride 24.
+  // 1080p at half size (block 2 at 270 × 480) on the 4070 Ti, with f16 sums: the glue fuses, the head reads
+  // stride 24.
   REQUIRE(block_glue_fuses(2, 270, 480, 24, ConvSums::kF16, 60));
   CHECK(net_head_ld(270, 480, 24, ConvSums::kF16, 60) == kernels::kTfixHeadCompactLd);
 }
@@ -96,12 +97,12 @@ TEST_CASE("Native TemporalFix plan: the tile and split K fill two waves", "[gpu]
   CHECK(shape_of(Kind::kImage, 16, 16, 4, 4, 1, ConvSums::kF16, 170).ksplit == 1);
 }
 
-TEST_CASE("Native TemporalFix plan: the sums trial", "[gpu][tfix_plan]") {
+TEST_CASE("Native TemporalFix plan: f32 sums unless the sums trial asks otherwise", "[gpu][tfix_plan]") {
   CHECK(sums_named("mixed") == ConvSums::kMixed);
-  CHECK(sums_named("f32") == ConvSums::kF32);
   CHECK(sums_named("f16") == ConvSums::kF16);
-  CHECK(sums_named("") == ConvSums::kF16);
-  CHECK(sums_named("F32") == ConvSums::kF16);
+  CHECK(sums_named("f32") == ConvSums::kF32);
+  CHECK(sums_named("") == ConvSums::kF32);
+  CHECK(sums_named("F16") == ConvSums::kF32);
 }
 
 }  // namespace

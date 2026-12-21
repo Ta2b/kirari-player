@@ -45,7 +45,7 @@ for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pai
 global motion, the law from the middle, the poses, frames at twice the flow's size, the ring write), DistilDRBA's
 call that only changes the instant and GMFSS's second pair. GMFSS with its motion at 720p has no Vulkan
 counterpart: it is not judged, which the log, the report and the checkbox's tooltip say. A verdict's key also
-holds "Speed over precision" for DistilDRBA and GMFSS, whose CUDA kernels read it, and the `KIRARI_AB_*` bench
+holds "Speed over precision" for GMFSS, whose CUDA kernels read it, and the `KIRARI_AB_*` bench
 variables that change the CUDA kernels (`src/app/play/player/bench_env.h`). Each image must pass every
 criterion: PSNR, worst
 64×64 tile, worst row or column, mean shift of a plane and of a tile (level shift, colour cast) and detail ratio
@@ -84,8 +84,8 @@ Every other kernel choice tuned on that card is guarded by its traits, sm 8.9 an
 (`tuned_card`, `src/gpu/nvidia/card_rules.h`), not by sm 8.9 alone: an RTX 4060 (24 SMs), 4080 or 4090 takes
 the common paths. They are: SPAN's vertical Winograd at 1080p and its fusions (gate cache, `gate_cat`, halos in
 L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`); the DistilDRBA kernels dedicated to
-1920 × 1088 (hot and cold glue, interleaved B0 → B1 glue, shared finish tile, narrow tail grid, coarse blocks;
-`nets/drba`); the RIFE presets and glue (`nets/rife`); the GMFSS tile masks, indexed splats and tiled unpack
+1920 × 1088 (batched encoder, coarse blocks, hot and cold glue, interleaved B0 → B1 glue, shared finish tile,
+narrow tail grid: the whole dedicated engine, `DrbaFusedEngine::dedicated`; `nets/drba`); the RIFE presets and glue (`nets/rife`); the GMFSS tile masks, indexed splats and tiled unpack
 (`nets/gmfss`); fast GMFlow, its paired MLP and skipped padding
 rows (`nets/gmflow`). Several change the order of the sums, hence the image's bits.
 
@@ -131,21 +131,20 @@ measured". SPAN's Quality notch, or "Quality · FP32" in the Vulkan Precision li
 |---|---|---|---|---|
 | SPAN, Balanced notch | f16 | not measured on a real picture (the verdict accepts it against the Vulkan reference) | Quality costs about 3 ms per frame (b8f64, 1080p → 4K, RTX 4070 Ti) | the Quality notch: f32 |
 | SPAN, vertical Winograd at 1080p, measurement card (`nets/span/wino.cuh`) | f16, input transform and transformed weights in f16 | at least 50 dB against the direct f16 kernel on a synthetic target, checked at each load; against f32 sums only for the Performance packages (b5f48) | timed against the direct kernel at each load, in the log | the Quality notch: direct kernel, f32 |
-| DistilDRBA at 1920×1088, eight residual Convs of block 2 (`nets/drba/tail.cuh`) | f16, transforms in f16 | not measured under CUDA (the same choice under Vulkan: 0.02 dB) | not measured under CUDA (the same choice under Vulkan: window 0.998 → 0.930 ms) | f32 sums, transforms and transformed weights still in f16: announced |
-| Fast GMFlow, sm 8.9, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
-| TemporalFix (`nets/tfix`) | f16 | not measured | not measured | unchanged: f16 only (the f32 form is the trial `KIRARI_AB_TFIX_SUMS`, never run on a card) |
+| Fast GMFlow, measurement card, the quarter (`nets/gmflow`) | f16 (QKV, attention, first MLP layers) | 69.6 dB against f32 sums (RTX 4070 Ti) | −10 % on the pair (RTX 4070 Ti) | f32 sums |
 
-The DistilDRBA tail and TemporalFix's f16 sums are announced on screen when they load (`Artifact::reduced`), with
-precision asked for too where it keeps f16; fast GMFlow is said in the log.
+Fast GMFlow is said in the log.
 
-Decisions (audit 5, G04), without a new measurement: all kept. The vertical Winograd only runs on the measurement
-card, where each load times it and checks it; the DistilDRBA tail took 0.02 dB and −7 % on its window under Vulkan,
-the same transform; TemporalFix keeps f16 because its f32 form has never run on a card, and changing kernels without
-parity is refused here. Each stays announced until `ctest -L parity` and the protocols above put figures in this
-table.
-To measure the tail: `ctest -L parity` and the DistilDRBA sections of `kirari_backend_cuda_tests "[.cross_parity]"`
-with and without the Quality notch (PSNR against the Vulkan reference), then nsys in ABBA on playback (the
-method of `tools/bench/pr_bench.sh`) at 1080p with DistilDRBA, A in Balanced, B in Quality.
+Decision (audit 5, G04), without a new measurement: SPAN's vertical Winograd is kept; it only runs on the
+measurement card, where each load times it and checks it.
+
+Returned to f32 sums (audit 6, H03), as nothing measured what f16 gained: the eight residual Convs of DistilDRBA's
+block 2 at 1920×1088 (the vertical Winograd F(2,3) in f16, input transform and transformed weights in f16, is
+deleted; they run on the shared direct kernel, the residual's β folded into the weights like every native ResConv;
+under Vulkan the same Winograd took 0.02 dB and saved 0.07 ms on a 0.998 ms window), and every TemporalFix
+convolution (f16 and mixed sums stay the bench trial `KIRARI_AB_TFIX_SUMS`, docs/temporalfix.md). Their cost is not
+measured: `tools/bench/pr_bench.sh` at 1080p with DistilDRBA, and `tools/bench/bench.sh` with Stability Strong,
+against the commit before; if playback no longer keeps up, the faster form comes back with its measurement here.
 
 ## Vulkan
 

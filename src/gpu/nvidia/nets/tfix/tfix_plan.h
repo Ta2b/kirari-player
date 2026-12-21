@@ -97,13 +97,13 @@ constexpr int head_in_ld(bool compact_head, bool fused_head, bool glue2, ConvSum
              : kernels::tfix_in_ld(kernels::kTfixConf, true);
 }
 
-// The sums of every TemporalFix convolution (encoder, blocks, head): f16 by default; the bench trial
-// KIRARI_AB_TFIX_SUMS (trial_options.h) takes "mixed" or "f32", to measure what f16 costs in quality
-// (docs/temporalfix.md). Any other value keeps f16.
+// The sums of every TemporalFix convolution (encoder, blocks, head): f32 by default, the precise path; the
+// bench trial KIRARI_AB_TFIX_SUMS (trial_options.h) takes "f16" or "mixed", to measure what they gain in time
+// and lose in quality (docs/temporalfix.md). Any other value keeps f32.
 constexpr ConvSums sums_named(std::string_view name) {
+  if (name == "f16") return ConvSums::kF16;
   if (name == "mixed") return ConvSums::kMixed;
-  if (name == "f32") return ConvSums::kF32;
-  return ConvSums::kF16;
+  return ConvSums::kF32;
 }
 
 // The compact window that follows: X1 holds only its flow when block 1 takes in its glue, X2 when the head

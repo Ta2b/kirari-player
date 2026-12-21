@@ -3,7 +3,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cuda_fp16.h>
-#include <limits>
 
 #include "gpu/nvidia/nets/drba/kernels.h"
 #include "gpu/nvidia/nets/drba/sampling.cuh"
@@ -146,47 +145,16 @@ cudaError_t launch_post_planes(const DrbaPostParams& p, void* dst, cudaStream_t 
 }
 
 constexpr int kGlueWidth = 32, kGlueHeight = 4, kGlueThreads = kGlueWidth * kGlueHeight;
-constexpr int kPackedX2 = 112, kFirstDynamicX2 = 56, kPackedGroup = 8;
-constexpr int kSharedStride = kGlueThreads + 1;
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
-// The Blackwell machine code needs more than 96 registers for this variant.
-constexpr int kPackedGlueBlocks = 4;
-#else
-constexpr int kPackedGlueBlocks = 5;
-#endif
-
-// The NCHW read is contiguous per warp, the HWC8 rewrite grouped by 16 bytes.
-__device__ __forceinline__ void store_packed(__half* packed, const __half* values, int pixel, int width,
-                                             int group, int first) {
-  const int x = static_cast<int>(blockIdx.x) * kGlueWidth + pixel % kGlueWidth;
-  const int y = static_cast<int>(blockIdx.y) * kGlueHeight + pixel / kGlueWidth;
-  auto* out = packed + (y * width + x) * kPackedX2 + first + group * kPackedGroup;
-  const auto pair = [&](int pair) {
-    return static_cast<unsigned>(__half_as_ushort(values[(2 * pair) * kSharedStride])) |
-           (static_cast<unsigned>(__half_as_ushort(values[(2 * pair + 1) * kSharedStride])) << 16U);
-  };
-  *reinterpret_cast<uint4*>(out) = make_uint4(pair(0), pair(1), pair(2), pair(3));
-}
-
-template <bool Packed>
-__global__ void __launch_bounds__(kGlueThreads, Packed ? kPackedGlueBlocks : 0)
-    glue_kernel(DrbaGlueParams p) {
+__global__ void __launch_bounds__(kGlueThreads) glue_kernel(DrbaGlueParams p) {
   const int ox = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
   const int oy = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
-  if constexpr (!Packed) {
-    if (ox >= p.width || oy >= p.height) return;
-  }
-  __shared__ __half tile[Packed ? (kPackedX2 - kFirstDynamicX2) * kSharedStride : 1];
-  const int lane = static_cast<int>(threadIdx.y * blockDim.x + threadIdx.x);
+  if (ox >= p.width || oy >= p.height) return;
   const std::size_t plane = static_cast<std::size_t>(p.height) * static_cast<std::size_t>(p.width);
   const std::size_t o =
       static_cast<std::size_t>(oy) * static_cast<std::size_t>(p.width) + static_cast<std::size_t>(ox);
   auto* x = static_cast<__half*>(p.x);
   const auto store = [&](int channel, __half value) {
-    if constexpr (Packed)
-      tile[(channel - kFirstDynamicX2) * kSharedStride + lane] = value;
-    else
-      x[static_cast<std::size_t>(channel) * plane + o] = value;
+    x[static_cast<std::size_t>(channel) * plane + o] = value;
   };
   // Z of the previous block: at half the resolution of X_k.
   const SourceZ z{static_cast<const __half*>(p.y), p.height / 2, p.width / 2};
@@ -223,23 +191,7 @@ __global__ void __launch_bounds__(kGlueThreads, Packed ? kPackedGlueBlocks : 0)
     for (int k = 0; k < 16; ++k)
       store(63 + 16 * n + k, __float2half_rn(sample(x + (encoding + k) * plane, t)));
   }
-  if constexpr (Packed) {
-    store(56, x[56 * plane + o]);
-    store(kTimeChannel, p.scalar_time ? __float2half_rn(tau)
-                                      : x[(p.compact_time ? kFirstTimeChannel : kTimeChannel) * plane + o]);
-#pragma unroll
-    for (int c = 109; c < kPackedX2; ++c) store(c, __ushort_as_half(0));
-    __syncthreads();
-    auto* packed = static_cast<__half*>(p.packed_x2);
-    constexpr int groups = (kPackedX2 - kFirstDynamicX2) / kPackedGroup;
-    for (int i = lane; i < groups * kGlueThreads; i += kGlueThreads) {
-      const int j = i / groups, group = i % groups;
-      store_packed(packed, tile + group * kPackedGroup * kSharedStride + j, j, p.width, group,
-                   kFirstDynamicX2);
-    }
-  } else if (p.scalar_time) {
-    store(kTimeChannel, __float2half_rn(tau));
-  }
+  if (p.scalar_time) store(kTimeChannel, __float2half_rn(tau));
 }
 
 constexpr int kB1Height = 136, kB1Width = 240, kB1Pixels = kB1Height * kB1Width;
@@ -478,22 +430,13 @@ cudaError_t launch_drba_post(const DrbaPostParams& params, cudaStream_t stream) 
 
 cudaError_t launch_drba_glue(const DrbaGlueParams& params, cudaStream_t stream) {
   const dim3 block(kGlueWidth, kGlueHeight);
-  const dim3 grid = grid_for(params.width, params.height, block);
-  if (params.packed_x2 != nullptr) {
-    if (params.width <= 0 || params.height <= 0 || params.width % kGlueWidth != 0 ||
-        params.height % kGlueHeight != 0 ||
-        params.height > std::numeric_limits<int>::max() / params.width / kPackedX2)
-      return cudaErrorInvalidValue;
-    glue_kernel<true><<<grid, block, 0, stream>>>(params);
-  } else {
-    glue_kernel<false><<<grid, block, 0, stream>>>(params);
-  }
+  glue_kernel<<<grid_for(params.width, params.height, block), block, 0, stream>>>(params);
   return cudaGetLastError();
 }
 
 cudaError_t launch_drba_glue_b1_interleaved(const DrbaGlueParams& params, cudaStream_t stream) {
   if (params.width != kB1Width || params.height != kB1Height || params.full_width != 1920 ||
-      params.full_height != 1088 || params.packed_x2 != nullptr || params.compact_time)
+      params.full_height != 1088 || params.compact_time)
     return launch_drba_glue(params, stream);
   constexpr int tiles = (kB1Pixels + kB1Threads - 1) / kB1Threads;
   glue_b1_interleaved<<<3 * tiles, kB1Threads, 0, stream>>>(params);
@@ -558,8 +501,6 @@ cudaError_t launch_drba_finish(const DrbaFinishParams& params, cudaStream_t stre
     finish_motion_pairs<<<grid, dim3(kFinishWidth, kFinishHeight / 2), 0, stream>>>(params);
   else if (params.shared_resize && params.upscale == 4)
     finish_kernel<4><<<grid, block, 0, stream>>>(params);
-  else if (params.shared_resize && params.upscale == 8)
-    finish_kernel<8><<<grid, block, 0, stream>>>(params);
   else
     finish_kernel<0><<<grid, block, 0, stream>>>(params);
   return cudaGetLastError();
