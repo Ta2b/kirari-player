@@ -9,10 +9,13 @@ target_link_libraries(kirari_span_native_kernel_tests PRIVATE
   Catch2::Catch2WithMain)
 target_compile_definitions(kirari_span_native_kernel_tests PRIVATE KIRARI_PARITE_REPORT="${CMAKE_CURRENT_BINARY_DIR}/parite.tsv")
 kirari_set_warnings(kirari_span_native_kernel_tests)
-catch_discover_tests(kirari_span_native_kernel_tests TEST_PREFIX "span_native_kernels: " DISCOVERY_MODE PRE_TEST)
+# Labelled cuda, like backend_cuda's cases: the Linux hardware report runs them.
+catch_discover_tests(kirari_span_native_kernel_tests TEST_PREFIX "span_native_kernels: " DISCOVERY_MODE PRE_TEST
+                     PROPERTIES LABELS cuda)
 # The parity of the native FP16 SPAN (node_parity.h), with that of the other nodes: `ctest -L parity`.
 if(KIRARI_HARDWARE_TESTS)
-  add_test(NAME "parity: native span" COMMAND kirari_span_native_kernel_tests "[parity]")
+  kirari_hardware_reporter(reporter "parity: native span")
+  add_test(NAME "parity: native span" COMMAND kirari_span_native_kernel_tests "[parity]" ${reporter})
   set_tests_properties("parity: native span" PROPERTIES LABELS "nvidia;parity" TIMEOUT 600 RUN_SERIAL TRUE)
   # Outside strict mode, a card without the native FP16 SPAN skips (Catch2's code 4) instead of failing, like
   # "parity: native nodes".

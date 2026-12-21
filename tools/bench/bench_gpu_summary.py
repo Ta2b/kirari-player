@@ -15,7 +15,7 @@ import re
 import statistics
 import sys
 
-NAME = re.compile(r"excerpt(\d+)-round(\d+)-([AB])-\d+\.gpu\.tsv$")
+NAME = re.compile(r"excerpt(\d+)-round(\d+)-([AB])-\d+(?:-\d+)?\.gpu\.tsv$")  # bench.sh: -<epoch>-<index>
 
 
 def read(path):

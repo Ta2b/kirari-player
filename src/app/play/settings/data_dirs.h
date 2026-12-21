@@ -57,9 +57,10 @@ int move_cache_data(const std::filesystem::path& from, const std::filesystem::pa
 int purge_misplaced(const std::filesystem::path& shared,
                     const std::function<void(const std::string&)>& said = {});
 
-// The <data>/updates folder of the versions that updated themselves (prepared archives, extract, previous
-// copy of the old installation): the update is a simple notification, it is removed at launch. Nothing goes
-// if it contains anything other than versions, extract and previous. Returns 1 if it is removed.
+// The <data>/updates folder of an earlier updater (prepared archives, extract, previous copy of the old
+// installation): the current one works in update-downloads (update_install.cpp), nothing reads this folder
+// again, it is removed at launch. Nothing goes if it contains anything other than versions, extract and
+// previous. Returns 1 if it is removed.
 int purge_update_leftovers(const std::filesystem::path& data,
                            const std::function<void(const std::string&)>& said = {});
 

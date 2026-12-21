@@ -1,13 +1,21 @@
-// The local sockets (unix_socket.h): a write to a peer that no longer reads is bounded in time.
+// The local sockets (unix_socket.h): a connection to a listener that no longer accepts and a write to a peer
+// that no longer reads are bounded in time.
 #ifndef _WIN32
 
 #include "app/play/system/unix_socket.h"
 
+#include <cerrno>
 #include <chrono>
+#include <fcntl.h>
+#include <filesystem>
+#include <future>
 #include <string>
 #include <sys/socket.h>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+
+#include "../../support/scratch_dir.h"
 
 using namespace kirari::app::play::local_socket;
 
@@ -29,6 +37,33 @@ TEST_CASE("Local socket: a write to a mute peer gives up in time (D33-06)", "[ap
   std::string got(5, '\0');
   CHECK(read_exact(b.get(), got, std::chrono::milliseconds(500)));
   CHECK(got == "hello");
+}
+
+TEST_CASE("Local socket: a connection to a listener whose backlog is full gives up in time (E33-04)",
+          "[app][socket]") {
+  const kirari::test::ScratchDir dir("socket-backlog");
+  const std::filesystem::path path = dir / "frozen.sock";
+  const auto address = socket_address(path);
+  REQUIRE(address);
+  // A listener that never accepts (Discord stopped), its backlog filled by connections left pending.
+  Fd listener = unix_socket();
+  REQUIRE(listener);
+  REQUIRE(::bind(listener.get(), as_sockaddr(*address), sizeof(sockaddr_un)) == 0);
+  REQUIRE(::listen(listener.get(), 0) == 0);
+  std::vector<Fd> pending;
+  for (int i = 0; i < 64; ++i) {
+    Fd client = unix_socket();
+    REQUIRE(client);
+    ::fcntl(client.get(), F_SETFL, ::fcntl(client.get(), F_GETFL) | O_NONBLOCK);
+    if (::connect(client.get(), as_sockaddr(*address), sizeof(sockaddr_un)) != 0) break;
+    pending.push_back(std::move(client));
+  }
+  REQUIRE(errno == EAGAIN);
+  auto connecting = std::async(std::launch::async, [&] { return connect_to(path); });
+  const bool answered = connecting.wait_for(std::chrono::seconds(4)) == std::future_status::ready;
+  if (!answered) listener = Fd();  // releases a connect that would block for good
+  CHECK(answered);
+  CHECK_FALSE(connecting.get());
 }
 
 #endif

@@ -84,6 +84,11 @@ constexpr std::array kMessages{
           "longer answers). Kirari will close: start it again.",
           "La fermeture de la vidéo bloque depuis une minute (pilote graphique, ou fichier sur un disque ou "
           "un partage qui ne répond plus). Kirari va se fermer : relancez-le."},
+    Entry{
+        "Kirari stopped responding inside the graphics driver and will close. Start it again: if it freezes "
+        "there once more, it will present frames without presentation feedback on this driver.",
+        "Kirari ne répond plus dans le pilote graphique et va se fermer. Relancez-le : s'il s'y fige encore "
+        "une fois, il présentera les images sans retour de présentation sur ce pilote."},
     Entry{"bench.toml: ", "bench.toml : "},
     Entry{"cannot write the downloaded file", "impossible d'écrire le fichier téléchargé"},
     Entry{"comparison cancelled", "comparaison annulée"},

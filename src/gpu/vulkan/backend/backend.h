@@ -60,7 +60,7 @@ struct BackendOptions {
 };
 
 // DistilDRBA's fused block 2 in float16 sums (nets/drba/backend.cpp): only on a card with matrices, and only
-// when "Speed over precision" is checked (not strict_precision); never under drba_tail_strict.
+// when the Precision list is not on "Quality · FP32" (not strict_precision); never under drba_tail_strict.
 bool drba_tail_float16(bool matrix_units, const BackendOptions& options);
 
 // A loaded network: its engine and the names of its inputs and outputs.

@@ -2,8 +2,11 @@
 // and AniSkip, and the reading of their answers (real answers, Frieren episode 1).
 #include "app/play/session/aniskip.h"
 
+#include <chrono>
 #include <cmath>
+#include <format>
 #include <random>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -171,6 +174,20 @@ TEST_CASE("AnimeThemes: an insert song is not an ending", "[app][aniskip]") {
   REQUIRE(themes.size() == 1);
   CHECK(themes[0].link.ends_with("ED1.ogg"));
   CHECK(theme_for(themes, false, 13) == nullptr);
+}
+
+TEST_CASE("AnimeThemes: a 1 MiB answer is read in one pass (E56-01)", "[app][aniskip]") {
+  // Keys without a link, then many distinct links: each was searched again to the end of the answer.
+  std::string types;
+  while (types.size() < (std::size_t{1} << 20)) types += R"("type",)";
+  std::string links = R"({"type":"OP","episodes":"",)";
+  for (int i = 0; links.size() < (std::size_t{1} << 20); ++i)
+    links += std::format(R"("link":"https://a.animethemes.moe/X-{}.ogg",)", i);
+  const auto start = std::chrono::steady_clock::now();
+  CHECK(animethemes_audio(types).empty());
+  CHECK(animethemes_audio(links).size() > 10000);
+  // Minutes before; a few milliseconds now, a wide margin for a Debug build on a loaded machine.
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
 }
 
 TEST_CASE("AnimeThemes: a link that is not printable ASCII is set aside", "[app][aniskip]") {

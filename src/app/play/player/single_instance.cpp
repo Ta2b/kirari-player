@@ -54,6 +54,9 @@ constexpr std::string_view kClosing = "closing\n";
 constexpr auto kAckWait = std::chrono::seconds(3);
 constexpr auto kSlice = std::chrono::milliseconds(100);
 constexpr auto kClosingRetry = std::chrono::milliseconds(250);
+// A client's whole message, Linux and Windows: a client that sends a byte now and then holds neither the
+// thread nor the closing that joins it.
+constexpr auto kReadLimit = std::chrono::seconds(2);
 
 constexpr std::string_view kActivationPrefix = "activation=";
 
@@ -310,8 +313,6 @@ std::vector<std::string> instance_message_files(std::string_view message) {
 
 namespace {
 
-constexpr auto kReadLimit = std::chrono::seconds(2);  // a client's message, as under Linux
-
 std::wstring pipe_name(std::string_view key) {
   std::wstring name = L"\\\\.\\pipe\\";
   for (const char c : key) name += static_cast<wchar_t>(c);  // ASCII: "kirari-" and digits
@@ -566,11 +567,17 @@ class InstanceListener {
       if (!client) continue;
       std::string message;
       std::array<char, 4096> chunk{};
-      while (!message_complete(message) && wait_readable(client.get(), std::chrono::milliseconds(2000))) {
+      const auto until = std::chrono::steady_clock::now() + kReadLimit;
+      while (!message_complete(message) && !stop.stop_requested()) {
+        const auto left =
+            std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now());
+        if (left.count() <= 0) break;
+        if (!wait_readable(client.get(), std::min(left, std::chrono::milliseconds(kSlice)))) continue;
         const ssize_t got = ::recv(client.get(), chunk.data(), chunk.size(), 0);
         if (got <= 0) break;
         message.append(chunk.data(), static_cast<std::size_t>(got));
       }
+      if (stop.stop_requested()) return;
       if (message.empty()) continue;  // a relaunched player that checks whether the pipe is free
       if (!message_ended(message)) {
         log_channel("app")->warn("instance: message of {} bytes cut, not acknowledged", message.size());

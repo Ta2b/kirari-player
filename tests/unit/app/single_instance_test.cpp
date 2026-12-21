@@ -6,6 +6,7 @@
 #include <format>
 #include <future>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -138,6 +139,38 @@ TEST_CASE("Single instance: two simultaneous launches, only one takes the place 
 }
 
 #ifndef _WIN32
+TEST_CASE("Single instance: a client that sends a byte now and then does not hold the closing (E56-03)",
+          "[app][instance]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-drip";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  auto claim = claim_instance(dir, instance_key(dir), {});
+  REQUIRE(claim.listener != nullptr);
+  const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  REQUIRE(fd >= 0);
+  sockaddr_un address{};
+  address.sun_family = AF_UNIX;
+  const std::string text = (dir / "instance.sock").string();
+  REQUIRE(text.size() < sizeof(address.sun_path));
+  std::memcpy(static_cast<char*>(address.sun_path), text.c_str(), text.size() + 1);
+  REQUIRE(::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0);
+  // A byte every 500 ms for 6 s, never the end of a message: each wait used to start over for 2 s.
+  std::jthread drip([fd](const std::stop_token& stop) {
+    for (int i = 0; i < 12 && !stop.stop_requested(); ++i) {
+      ::send(fd, "x", 1, MSG_NOSIGNAL);
+      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+  });
+  std::this_thread::sleep_for(std::chrono::milliseconds(700));
+  const auto start = std::chrono::steady_clock::now();
+  claim.listener.reset();
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(1500));
+  drip.request_stop();
+  drip.join();
+  ::close(fd);
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Single instance: a socket left by a player stopped dead is taken over (A19-13)",
           "[app][instance]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-stale";

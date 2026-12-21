@@ -69,7 +69,7 @@ kirari_add_module(app
     play/settings/settings_toml_lenient.cpp
     # engines/: installing, building and deriving the engines
     play/engines/backend_library.cpp play/engines/derived_model.cpp play/engines/drba_model.cpp
-    play/engines/engine_build.cpp play/engines/cuda_arch.cpp play/engines/nvidia_generations.cpp
+    play/engines/engine_build.cpp play/engines/cuda_loss.cpp play/engines/cuda_arch.cpp play/engines/nvidia_generations.cpp
    
     play/engines/engine_switch.cpp play/engines/engine_tools.cpp
     play/engines/gmfss_model.cpp

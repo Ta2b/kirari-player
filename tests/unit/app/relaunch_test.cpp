@@ -110,6 +110,28 @@ TEST_CASE("Relaunch: a CUDA crash keeps its reason and is not said as a lost car
         std::string::npos);
 }
 
+TEST_CASE("Relaunch: a lost window surface is said as the display, not the card (E52-07)",
+          "[app][relaunch]") {
+  CHECK(loss_reason(Refusal{.code = RefusalCode::DeviceLost, .detail = "x", .key = "surface-lost"}) ==
+        RelaunchReason::SurfaceLost);
+  CHECK(loss_reason(Refusal{.code = RefusalCode::DeviceLost, .detail = "x", .key = "cuda-crash"}) ==
+        RelaunchReason::CudaCrash);
+  CHECK(loss_reason(Refusal{RefusalCode::DeviceLost, "vkQueueSubmit"}) == RelaunchReason::GpuLost);
+  const std::filesystem::path store = fresh_dir("kirari-relaunch-surface") / "relaunch.txt";
+  REQUIRE(write_relaunch_target(
+      store, RelaunchTarget{.file = "/v/a.mkv", .reason = RelaunchReason::SurfaceLost, .written_s = 100}));
+  const auto read = take_relaunch_target(store, 110);
+  REQUIRE(read);
+  CHECK(read->reason == RelaunchReason::SurfaceLost);
+  CHECK(relaunched_name(RelaunchedFor::SurfaceLost) == "surface-lost");
+  PlayOptions unplugged;
+  unplugged.relaunched = RelaunchedFor::SurfaceLost;
+  std::string problem;
+  const std::string said = relaunch_notice(unplugged, std::nullopt, true, problem).str();
+  CHECK(said.find("display") != std::string::npos);
+  CHECK(said.find("graphics card") == std::string::npos);
+}
+
 TEST_CASE("C18-02: a relaunch at open does not impose 0:00, resume applies", "[app][relaunch]") {
   const std::filesystem::path store = fresh_dir("kirari-relaunch-nostart") / "relaunch.txt";
   REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/a.mkv", .written_s = 50}));

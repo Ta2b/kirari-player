@@ -35,8 +35,8 @@ enum class NetworkOutcome : std::uint8_t {
   Passed,
   Refused,      // its image is wrong (or a refusal kept for it)
   DidNotRun,    // its CUDA pass failed: refused too, but not kept (a passing error must not stick)
-  NoReference,  // its Vulkan reference was missing or refused
-  MemoryFull,   // its CUDA pass ran out of video memory: neither judged nor refused
+  NoReference,  // its Vulkan reference was missing or refused (kept a day)
+  MemoryFull,   // its CUDA pass or its reference ran out of video memory: neither judged, refused nor kept
   NotJudged,    // the check is turned off
 };
 
@@ -71,7 +71,8 @@ struct VerdictRuns {
 
 // Judges networks: a refusal kept in file refuses the chain without running anything, even with the check
 // turned off (enabled false), which otherwise only reads the cache; the networks without a kept verdict run
-// their two passes, and each verdict is kept (a pass that did not run and a full memory are not).
+// their two passes, and each verdict is kept (a pass that did not run and a full memory, on either side,
+// are not).
 ChainJudgement judge_networks(const std::filesystem::path& file, std::span<const VerdictNetwork> networks,
                               bool enabled, const VerdictRuns& runs, std::time_t now = std::time(nullptr));
 

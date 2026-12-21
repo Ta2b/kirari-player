@@ -19,6 +19,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/player.h"
 #include "app/play/session/frame_stats.h"
+#include "app/play/ui/visible_error.h"
 #include "core/file_sync.h"
 #include "core/log.h"
 #include "core/thread.h"
@@ -51,6 +52,8 @@ std::string_view reason_name(RelaunchReason reason) {
       return "settings";
     case RelaunchReason::CudaCrash:
       return "cuda-crash";
+    case RelaunchReason::SurfaceLost:
+      return "surface-lost";
     case RelaunchReason::EngineUpdated:
       break;
   }
@@ -58,6 +61,12 @@ std::string_view reason_name(RelaunchReason reason) {
 }
 
 }  // namespace
+
+RelaunchReason loss_reason(const Refusal& lost) {
+  if (lost.key == kCudaCrashKey) return RelaunchReason::CudaCrash;
+  if (lost.key == kSurfaceLostKey) return RelaunchReason::SurfaceLost;
+  return RelaunchReason::GpuLost;
+}
 
 std::filesystem::path relaunch_target_file(const std::filesystem::path& data) {
   return data / "relaunch.txt";
@@ -99,10 +108,11 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
       } else if (key == "paused") {
         target.paused = value == "1";
       } else if (key == "reason") {
-        target.reason = value == "gpu-lost"     ? RelaunchReason::GpuLost
-                        : value == "settings"   ? RelaunchReason::Settings
-                        : value == "cuda-crash" ? RelaunchReason::CudaCrash
-                                                : RelaunchReason::EngineUpdated;
+        target.reason = value == "gpu-lost"       ? RelaunchReason::GpuLost
+                        : value == "settings"     ? RelaunchReason::Settings
+                        : value == "cuda-crash"   ? RelaunchReason::CudaCrash
+                        : value == "surface-lost" ? RelaunchReason::SurfaceLost
+                                                  : RelaunchReason::EngineUpdated;
       } else if (key == "written_s" && parse_int(value, number)) {
         target.written_s = number;
         has_time = true;
@@ -133,10 +143,11 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
   }
   *paths.relaunch = true;
   if (paths.relaunch_reason != nullptr)
-    *paths.relaunch_reason = reason == RelaunchReason::GpuLost     ? RelaunchedFor::GpuLost
-                             : reason == RelaunchReason::Settings  ? RelaunchedFor::Settings
-                             : reason == RelaunchReason::CudaCrash ? RelaunchedFor::CudaCrash
-                                                                   : RelaunchedFor::EngineUpdated;
+    *paths.relaunch_reason = reason == RelaunchReason::GpuLost       ? RelaunchedFor::GpuLost
+                             : reason == RelaunchReason::Settings    ? RelaunchedFor::Settings
+                             : reason == RelaunchReason::CudaCrash   ? RelaunchedFor::CudaCrash
+                             : reason == RelaunchReason::SurfaceLost ? RelaunchedFor::SurfaceLost
+                                                                     : RelaunchedFor::EngineUpdated;
   relaunch_asked().store(true, std::memory_order_release);
   return true;
 }

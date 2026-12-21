@@ -379,8 +379,38 @@ std::string_view state_text(VerdictState state) {
       return "refus";
     case VerdictState::NoReference:
       return "noref";
+    case VerdictState::Crashed:
+      return "crash";
+    case VerdictState::LostTwice:
+      return "lost";
+    case VerdictState::LossSeen:
+      return "strike";
   }
   return "refus";
+}
+
+std::optional<VerdictState> state_of(std::string_view text) {
+  for (const VerdictState state : {VerdictState::Passed, VerdictState::Refused, VerdictState::NoReference,
+                                   VerdictState::Crashed, VerdictState::LostTwice, VerdictState::LossSeen})
+    if (text == state_text(state)) return state;
+  return std::nullopt;
+}
+
+// Under the lock shared with the other processes (player and export): the lines read, changed by edit, then
+// written atomically.
+template <class Edit>
+std::expected<void, Refusal> edit_verdicts(const std::filesystem::path& file, const Edit& edit) {
+  std::error_code error;
+  std::filesystem::create_directories(file.parent_path(), error);
+  std::filesystem::path lock_file = file;
+  lock_file += ".lock";
+  auto lock = onnx::KeyLock::acquire(lock_file, {}, onnx::LockWait::Block, std::chrono::seconds(5));
+  if (!lock) return std::unexpected(std::move(lock.error()));
+  std::vector<std::string> lines = lines_of(file);
+  edit(lines);
+  std::ostringstream out;
+  for (const std::string& line : lines) out << line << '\n';
+  return core::write_text_atomically(file, out.str());
 }
 
 }  // namespace
@@ -415,14 +445,9 @@ std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& f
     if (second == std::string::npos || std::string_view(line).substr(0, first) != wanted) continue;
     const std::string_view state = std::string_view(line).substr(first + 1, second - first - 1);
     KernelVerdictRecord record;
-    if (state == "ok")
-      record.state = VerdictState::Passed;
-    else if (state == "refus")
-      record.state = VerdictState::Refused;
-    else if (state == "noref")
-      record.state = VerdictState::NoReference;
-    else
-      continue;
+    const std::optional<VerdictState> read = state_of(state);
+    if (!read) continue;
+    record.state = *read;
     const std::string_view rest = std::string_view(line).substr(second + 1);
     const char* const rest_end = std::to_address(rest.end());
     const auto parsed = std::from_chars(std::to_address(rest.begin()), rest_end, record.psnr_db);
@@ -435,46 +460,66 @@ std::optional<KernelVerdictRecord> cached_verdict(const std::filesystem::path& f
       if (kept_parsed.ec != std::errc{} || kept_parsed.ptr != rest_end) continue;
       record.kept = static_cast<std::time_t>(kept);
     }
-    if (record.state == VerdictState::NoReference) {
-      constexpr std::time_t kLife = std::time_t{kVerdictNoReferenceDays} * 24 * 3600;
-      if (record.kept <= 0 || now - record.kept > kLife || now < record.kept) return std::nullopt;
-    }
+    if (const std::optional<std::time_t> life = verdict_life_s(record.state);
+        life && (record.kept <= 0 || now - record.kept > *life || now < record.kept))
+      return std::nullopt;
     return record;
+  }
+  return std::nullopt;
+}
+
+std::optional<std::time_t> verdict_life_s(VerdictState state) {
+  constexpr std::time_t kDay = std::time_t{24} * 3600;
+  switch (state) {
+    case VerdictState::Passed:
+    case VerdictState::Refused:
+      return std::nullopt;
+    case VerdictState::NoReference:
+      return kVerdictNoReferenceDays * kDay;
+    case VerdictState::Crashed:
+      return kVerdictCrashDays * kDay;
+    case VerdictState::LostTwice:
+      return kVerdictLostTwiceDays * kDay;
+    case VerdictState::LossSeen:
+      return kVerdictLossWindowS;
   }
   return std::nullopt;
 }
 
 std::expected<void, Refusal> keep_verdict(const std::filesystem::path& file, const KernelVerdictKey& key,
                                           KernelVerdictRecord record) {
-  std::error_code error;
-  std::filesystem::create_directories(file.parent_path(), error);
   // The player and the export can write at the same time: the read, the change and the write go under one
   // lock between processes, otherwise one of the two lines was lost and its verdict redone.
-  std::filesystem::path lock_file = file;
-  lock_file += ".lock";
-  auto lock = onnx::KeyLock::acquire(lock_file, {}, onnx::LockWait::Block, std::chrono::seconds(5));
-  if (!lock) return std::unexpected(std::move(lock.error()));
   const std::string text = verdict_key_text(key);
   const std::optional<KeyHead> mine = head_of(text);
-  std::vector<std::string> kept_lines;
-  for (std::string& line : lines_of(file)) {
-    if (line.starts_with(text + '\t')) continue;
-    const std::optional<KeyHead> other = head_of(std::string_view(line).substr(0, line.find('\t')));
-    if (mine && other && other->card == mine->card &&
-        (other->driver != mine->driver || other->module != mine->module))
-      continue;  // a verdict of the old driver or module on this card: nothing reads it again
-    kept_lines.push_back(std::move(line));
-  }
-  if (kept_lines.size() >= kKeptVerdicts)
-    kept_lines.erase(kept_lines.begin(), kept_lines.end() - (kKeptVerdicts - 1));
-  std::ostringstream out;
-  for (const std::string& line : kept_lines) out << line << '\n';
-  // An infinite PSNR (equal outputs) is written as a large number, read back without an error.
-  const double db = std::isfinite(record.psnr_db) ? record.psnr_db : 999.0;
-  const std::time_t kept = record.kept != 0 ? record.kept : std::time(nullptr);
-  out << text << '\t' << state_text(record.state) << '\t' << std::format("{:.2f}", db) << '\t'
-      << static_cast<long long>(kept) << '\n';
-  return core::write_text_atomically(file, out.str());
+  return edit_verdicts(file, [&](std::vector<std::string>& lines) {
+    std::erase_if(lines, [&](const std::string& line) {
+      if (line.starts_with(text + '\t')) return true;
+      const std::optional<KeyHead> other = head_of(std::string_view(line).substr(0, line.find('\t')));
+      // A verdict of the old driver or module on this card: nothing reads it again.
+      return mine && other && other->card == mine->card &&
+             (other->driver != mine->driver || other->module != mine->module);
+    });
+    if (lines.size() >= kKeptVerdicts) lines.erase(lines.begin(), lines.end() - (kKeptVerdicts - 1));
+    // An infinite PSNR (equal outputs) is written as a large number, read back without an error.
+    const double db = std::isfinite(record.psnr_db) ? record.psnr_db : 999.0;
+    const std::time_t kept = record.kept != 0 ? record.kept : std::time(nullptr);
+    lines.push_back(
+        std::format("{}\t{}\t{:.2f}\t{}", text, state_text(record.state), db, static_cast<long long>(kept)));
+  });
+}
+
+std::expected<void, Refusal> forget_refusals(const std::filesystem::path& file) {
+  std::error_code error;
+  if (!std::filesystem::exists(file, error)) return {};
+  return edit_verdicts(file, [](std::vector<std::string>& lines) {
+    std::erase_if(lines, [](const std::string& line) {
+      const std::size_t tab = line.find('\t');
+      const std::size_t next = tab == std::string::npos ? tab : line.find('\t', tab + 1);
+      return tab == std::string::npos ||
+             std::string_view(line).substr(tab + 1, next - tab - 1) != state_text(VerdictState::Passed);
+    });
+  });
 }
 
 }  // namespace kirari::app::play
