@@ -1,6 +1,7 @@
 // The first-launch assistant on screen: one screen per step (wizard.h, wizard_screens.cpp), the progress bar
 // and the Back, Skip, Next buttons; the result ends with "Apply and start".
 #include <algorithm>
+#include <format>
 #include <string>
 
 #include <imgui.h>
@@ -60,7 +61,10 @@ void draw_wizard(FirstRunView& view, float scale) {
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings;
   Wizard& wizard = view.wizard;
-  if (ImGui::Begin(i18n::tr("Welcome"), nullptr, kFlags)) {
+  // The step's title, with a fixed identifier: a language chosen on the first screen, or the next step, does
+  // not make a new window that would lose the keyboard focus and the state kept below.
+  const std::string window = std::format("{}###kirari-wizard", title(current(wizard)));
+  if (ImGui::Begin(window.c_str(), nullptr, kFlags)) {
     // On the keyboard, a new screen puts the focus back on its main button: the button chosen on the previous
     // screen ("Keep the recommended settings") disappeared with it, and Tab would lead nowhere.
     ImGuiStorage* storage = ImGui::GetStateStorage();

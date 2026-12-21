@@ -5,6 +5,7 @@
 // profile.
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -69,5 +70,13 @@ std::string failure_words(const Refusal& refusal);
 // "Copy the results": the report to the clipboard, and the line under the button says it was copied. copied:
 // kept by the caller while the screen shows.
 void draw_copy_results(const std::string& report, bool& copied);
+
+// While a measure runs, its window draws at most twice a second (the bar moves once a second) and a moving
+// mouse alone draws nothing: each frame is drawn on the card being measured and counts in the trials. input:
+// a click, a key or the wheel since the last frame, answered at once.
+inline constexpr std::int64_t kMeasuringFrameUs = 500'000;
+constexpr bool measuring_frame_due(std::int64_t now_us, std::int64_t last_shown_us, bool input) {
+  return input || now_us - last_shown_us >= kMeasuringFrameUs;
+}
 
 }  // namespace kirari::app::play

@@ -302,11 +302,12 @@ OutputSize PlaceboScreen::size() const {
 }
 
 void PlaceboScreen::set_fullscreen(bool on) {
-  if (SDL_SetWindowFullscreen(impl_->window, on)) impl_->fullscreen = on;
+  (void)SDL_SetWindowFullscreen(impl_->window, on);
 }
 
 bool PlaceboScreen::fullscreen() const {
-  return impl_->fullscreen;
+  // Read from SDL: the window manager can leave or enter fullscreen behind our back (title bar, shortcut).
+  return (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
 SlotFree PlaceboScreen::retire(const RingFrame& frame) {

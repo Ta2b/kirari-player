@@ -15,6 +15,17 @@
 
 namespace kirari::app::play {
 
+TEST_CASE("D50-08: a language preference reloads the video to choose the tracks again", "[app][settings]") {
+  const PlaySettings running;
+  PlaySettings wanted = running;
+  wanted.language_version = running.language_version == LanguageVersion::Original ? LanguageVersion::Dubbed
+                                                                                  : LanguageVersion::Original;
+  const Change change = change_between(running, wanted, true);
+  CHECK(change.cost == ChangeCost::Reopen);
+  CHECK(change.reason.contains("tracks are chosen again"));
+  CHECK(live_part(running, wanted, true).language_version == running.language_version);
+}
+
 TEST_CASE("Trials are read back and reloaded", "[app][settings]") {
   const PlaySettings started;
   CHECK(started.experimental.sharp1_winograd);

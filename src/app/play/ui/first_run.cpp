@@ -157,6 +157,7 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
         row.status = here.on_cuda ? i18n::tr("bundled with the player") : i18n::tr("not in this build");
         if (std::string problem = cuda_driver_problem(gpu); row.usable && !problem.empty()) {
           row.usable = false;
+          row.waits_for_driver = true;
           row.status = std::move(problem);
         }
         break;
@@ -164,7 +165,7 @@ FirstRunView first_run_view(const GpuFacts& gpu, const EnginesHere& here, const 
     // The engine chooses itself: the one recommend_engines preselects for this card at the first launch, then
     // the one the Engine box keeps (using_engine).
     const bool wanted = current.first_run_done ? chosen(current, offer.id) : offer.preselected;
-    row.chosen = offer.id == core::EngineId::Vulkan || (wanted && row.usable);
+    row.chosen = offer.id == core::EngineId::Vulkan || (wanted && (row.usable || row.waits_for_driver));
     view.engines.push_back(std::move(row));
   }
   return view;
@@ -175,6 +176,8 @@ core::Settings settings_after(const FirstRunView& view, core::Settings settings)
   settings.chosen_engines.clear();
   settings.installed_engines.clear();
   for (const EngineRow& row : view.engines) {
+    // An engine the driver refuses for now stays chosen: not written off as Vulkan for good.
+    if (row.waits_for_driver && row.chosen) settings.chosen_engines.push_back(row.offer.id);
     if (!row.usable) continue;
     settings.installed_engines.push_back(row.offer.id);
     if (row.chosen || row.offer.id == core::EngineId::Vulkan) settings.chosen_engines.push_back(row.offer.id);
@@ -231,7 +234,11 @@ std::vector<std::string> engines_summary(const std::vector<EngineRow>& rows) {
     // here.
     if (!row.usable && !row.status.empty() && row.offer.id != core::EngineId::Vulkan &&
         std::ranges::contains(row.offer.badges, core::Badge::Recommended))
-      refused.push_back(i18n::tr_format("{} is not available here: {}", label, row.status));
+      refused.push_back(
+          row.waits_for_driver && row.chosen
+              ? i18n::tr_format("{} is not available yet: {}. Kirari takes it once the driver is updated.",
+                                label, row.status)
+              : i18n::tr_format("{} is not available here: {}", label, row.status));
     if (!row.chosen || !row.usable) continue;
     kept += (kept.empty() ? "" : ", ") + std::string(label);
   }

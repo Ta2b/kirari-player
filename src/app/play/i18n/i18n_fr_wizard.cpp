@@ -115,6 +115,8 @@ constexpr std::array kWizardTexts{
     Entry{"Opening the export", "Ouverture de l'export"},
     Entry{"Next", "Suivant"},
     Entry{"{} is not available here: {}", "{} n'est pas disponible ici : {}"},
+    Entry{"{} is not available yet: {}. Kirari takes it once the driver is updated.",
+          "{} n'est pas encore disponible : {}. Kirari le prendra une fois le pilote mis à jour."},
     Entry{"{}: recommended for this card but not selected. Playback will use a slower engine.",
           "{} : recommandé pour cette carte mais pas coché. La lecture prendra un moteur plus lent."},
     Entry{"Engines: {}", "Moteurs : {}"},

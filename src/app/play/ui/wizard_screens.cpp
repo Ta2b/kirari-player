@@ -31,7 +31,7 @@ void wish(const char* label, bool& value, const char* body) {
 
 }  // namespace
 
-// --- Bienvenue ---
+// --- Welcome ---
 
 void draw_welcome(FirstRunView& view, Wizard& wizard) {
   section(i18n::tr("Welcome"));
@@ -85,7 +85,7 @@ void draw_watching(Wizard& wizard) {
                 "Recommended: on."));
 }
 
-// --- Votre image ---
+// --- Your picture ---
 
 void draw_picture(Wizard& wizard) {
   section(i18n::tr("Your picture"));
@@ -122,7 +122,7 @@ void draw_picture(Wizard& wizard) {
                   "the next. Recommended: on."));
 }
 
-// --- Confort ---
+// --- Comfort ---
 
 void draw_comfort(const FirstRunView& view, Wizard& wizard) {
   section(i18n::tr("Look"));
@@ -337,6 +337,12 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
   if (!wished.span) ImGui::BulletText("%s", i18n::tr("Sharper picture: off, as you chose"));
   if (!wished.rife) ImGui::BulletText("%s", i18n::tr("Smoother motion: off, as you chose"));
   for (const std::string& line : wizard_summary(wizard)) ImGui::BulletText("%s", line.c_str());
+  // What keeps the engine recommended for this card away (an old driver, a missing module): said here, not
+  // only in the log. The first line, the engines kept, says nothing new.
+  const std::vector<std::string> engines = engines_summary(view.engines);
+  ImGui::PushStyleColor(ImGuiCol_Text, panel::kWarn);
+  for (std::size_t i = 1; i < engines.size(); ++i) panel::wrapped(engines[i]);
+  ImGui::PopStyleColor();
   note(i18n::tr("Everything can be changed later in Settings (p). To redo this: kirari --first-run."));
 }
 

@@ -213,7 +213,7 @@ Entry delays_entry() {
 // The language preferences: an array of { audio, subtitles }, from the most wanted to the least wanted.
 // Outside Custom, they are rebuilt from own and version (finish_languages).
 Entry presets_entry() {
-  const SettingKey key{.section = "languages", .name = "presets", .apply = SettingApply::Live};
+  const SettingKey key{.section = "languages", .name = "presets", .apply = SettingApply::Reload};
   Read read = [key](const toml::node& node, PlaySettings& s) -> std::expected<void, Refusal> {
     const toml::array* list = node.as_array();
     if (list == nullptr || list->size() > limits::kLanguagePresets)
@@ -344,8 +344,8 @@ std::vector<Entry> make_schema() {
       value("audio", "sync_to_display", A::Live, field(&P::display_sync)),
       value("audio", "display_latency_ms", A::Live, field(&P::video_latency_ms)),
       // Languages
-      value("languages", "own", A::Live, field(&P::own_language)),
-      choice("languages", "version", A::Live, field(&P::language_version), 3,
+      value("languages", "own", A::Reload, field(&P::own_language)),
+      choice("languages", "version", A::Reload, field(&P::language_version), 3,
              [](LanguageVersion v) { return version_name(v); }),
       presets_entry(),
       value("languages", "subtitle_size", A::Live, field(&P::subtitle_scale), 2),

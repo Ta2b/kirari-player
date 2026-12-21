@@ -501,9 +501,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.volume = wanted.volume;
   s.subtitle_scale = wanted.subtitle_scale;
   s.subtitle_delay_ms = wanted.subtitle_delay_ms;
-  s.language_presets = wanted.language_presets;  // at the next file
-  s.own_language = wanted.own_language;
-  s.language_version = wanted.language_version;
   s.grade = wanted.grade;
   s.grade_values = wanted.grade_values;
   s.look_contrast = wanted.look_contrast;
@@ -624,6 +621,19 @@ Change reopen_for(const std::vector<std::string>& reasons) {
                 .reason = reason + i18n::tr(" ; playback resumes at the same spot")};
 }
 
+// Sound and subtitles: the device, night mode, the subtitle style, and the languages, which choose the
+// tracks again when the video opens (player/pipeline.cpp).
+void add_track_reasons(std::vector<std::string>& reopen, const PlaySettings& running,
+                       const PlaySettings& wanted) {
+  if (running.audio_device != wanted.audio_device) reopen.emplace_back(i18n::tr("the output device changes"));
+  if (running.audio_night != wanted.audio_night) reopen.emplace_back(i18n::tr("night mode changes"));
+  if (running.subtitle_box != wanted.subtitle_box)
+    reopen.emplace_back(i18n::tr("the subtitle style changes"));
+  if (running.language_presets != wanted.language_presets || running.own_language != wanted.own_language ||
+      running.language_version != wanted.language_version)
+    reopen.emplace_back(i18n::tr("the audio and subtitle tracks are chosen again"));
+}
+
 // Fused on or off for the requested interpolation: RIFE (six engines) or DistilDRBA (four).
 void add_fused_reasons(std::vector<std::string>& reopen, const PlaySettings& base,
                        const PlaySettings& wanted) {
@@ -715,10 +725,7 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
     reopen.emplace_back(upscale_reason(wanted));
   else if (running.work_height != wanted.work_height)
     reopen.emplace_back(i18n::tr("the working resolution changes"));
-  if (running.audio_device != wanted.audio_device) reopen.emplace_back(i18n::tr("the output device changes"));
-  if (running.audio_night != wanted.audio_night) reopen.emplace_back(i18n::tr("night mode changes"));
-  if (running.subtitle_box != wanted.subtitle_box)
-    reopen.emplace_back(i18n::tr("the subtitle style changes"));
+  add_track_reasons(reopen, running, wanted);
   if (wanted.rife_factor >= 2 && running.rife_factor < 2 && !rife_loaded)
     reopen.emplace_back(i18n::tr("the interpolation engine loads (prepared the first time for this size)"));
   if (wanted.rife_factor >= 2 && base.motion_engine != wanted.motion_engine)

@@ -83,8 +83,9 @@ int draw_dialog(const Dialog& d, float scale) {
   const float pad = 24.0F * scale;
   const float width = std::min(560.0F * scale, io.DisplaySize.x - (2.0F * pad));
   ImGui::SetNextWindowPos({io.DisplaySize.x * 0.5F, io.DisplaySize.y * 0.5F}, ImGuiCond_Always, {0.5F, 0.5F});
+  // At most the window's height: a low window (800 × 400) keeps the buttons at the bottom of the box visible.
   ImGui::SetNextWindowSizeConstraints({width, 0.0F},
-                                      {width, std::max(width, io.DisplaySize.y - (2.0F * pad))});
+                                      {width, std::max(120.0F * scale, io.DisplaySize.y - (2.0F * pad))});
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
                                       ImGuiWindowFlags_AlwaysAutoResize;

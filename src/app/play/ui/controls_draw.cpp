@@ -219,10 +219,12 @@ std::string ellipsize(std::string text, float max_width) {
 void draw_title(const Pen& pen, std::string_view title, float width) {
   if (title.empty()) return;
   const float pad = 18.0F * pen.scale;
-  const float size = ImGui::GetFontSize() * 1.1F;
+  constexpr float kTitleScale = 1.1F;
+  const float size = ImGui::GetFontSize() * kTitleScale;
+  // Cut with "…" like the clock, not mid-glyph by the clip; ellipsize measures at the font's own size.
+  const std::string shown = ellipsize(std::string(title), (width - 2.0F * pad) / kTitleScale);
   pen.list->PushClipRect({pad, 0.0F}, {width - pad, size * 3.0F});
-  pen.list->AddText(ImGui::GetFont(), size, {pad, pad}, white(0.94F * pen.opacity), title.data(),
-                    title.data() + title.size());
+  pen.list->AddText(ImGui::GetFont(), size, {pad, pad}, white(0.94F * pen.opacity), shown.c_str());
   pen.list->PopClipRect();
 }
 
@@ -462,7 +464,7 @@ void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, Im
   const std::string total =
       look.remaining_time && view.duration_us > 0
           ? "−" + format_clock(remaining_us(view.position_us, view.duration_us), view.duration_us)
-          : format_clock(view.duration_us, view.duration_us);
+          : format_clock(view.duration_us > 0 ? view.duration_us : kNoPts, view.duration_us);  // 0: unknown
   std::string clock = std::format("{} / {}", format_clock(view.position_us, view.duration_us), total);
   if (const auto chapter = chapter_at(view.chapters, view.position_us);
       chapter && !view.chapters[*chapter].title.empty())

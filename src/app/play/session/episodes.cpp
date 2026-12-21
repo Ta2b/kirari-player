@@ -201,8 +201,9 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
   std::vector<Video> videos;
   std::size_t scanned = 0;
   for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
-    // Cap on reading a folder (network share), the extension before any stat.
-    if (++scanned > kMaxScannedEntries) break;
+    // Cap on reading a folder (network share), the extension before any stat. A cut walk would sort a partial
+    // list and name a wrong neighbour: no neighbour instead.
+    if (++scanned > kMaxScannedEntries) return std::nullopt;
     std::string extension = core::to_utf8(it->path().extension());
     std::ranges::transform(extension, extension.begin(), folded);
     if (std::ranges::find(video_extensions(), extension) == video_extensions().end()) continue;

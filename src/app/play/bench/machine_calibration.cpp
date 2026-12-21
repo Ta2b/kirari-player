@@ -871,7 +871,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
   // A stop asked at the very end leaves the profile as it was, as the screen says.
   if (stop.stop_requested())
     return std::unexpected(Refusal{RefusalCode::Cancelled, i18n::tr("evaluation cancelled")});
-  if (!plan.data.empty()) {
+  if (!plan.data.empty() && plan.write_profile) {
     if (auto saved = save_calibration(calibration_file(plan.data, out.display_height, out.display_hz), out);
         !saved)
       log->warn("calibration.toml: {}", saved.error().detail);

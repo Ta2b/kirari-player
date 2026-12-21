@@ -377,6 +377,8 @@ constexpr std::array kSettingsPages{
           "le moteur d'interpolation est chargé (préparé la première fois pour cette taille)"},
     Entry{"the output device changes", "l'appareil de sortie change"},
     Entry{"night mode changes", "le mode nuit change"},
+    Entry{"the audio and subtitle tracks are chosen again",
+          "les pistes audio et de sous-titres sont choisies à nouveau"},
     Entry{"the subtitle style changes", "l'allure des sous-titres change"},
     Entry{"the working resolution changes", "la résolution de travail change"},
     Entry{"warp order follows the output", "l'ordre du warp suit la sortie"},

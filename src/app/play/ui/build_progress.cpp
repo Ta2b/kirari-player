@@ -73,13 +73,14 @@ float BuildProgress::fraction(std::int64_t now_us) const {
 double BuildProgress::remaining_seconds(std::int64_t now_us) const {
   if (finished_) return 0.0;
   const double elapsed = elapsed_seconds(now_us);
-  double total = expected_s_;
   // Under 5 %, the observed speed does not say anything yet (reading the model, first tactics).
-  if (stepped_ && marker_ >= 0.05F) {
-    const double done = marker_;
-    total = (1.0 - done) * expected_s_ + done * (elapsed / done);
-  }
-  return std::max(total - elapsed, 0.0);
+  if (!stepped_ || marker_ < 0.05F) return std::max(expected_s_ - elapsed, 0.0);
+  // The whole build's duration, from the expected one at first to the observed pace (elapsed ÷ done) as the
+  // steps advance; what is left of it is the part not done. A step that stalls lengthens the observed pace,
+  // so the estimate goes up instead of freezing.
+  const double done = marker_;
+  const double whole = (1.0 - done) * expected_s_ + done * (elapsed / done);
+  return (1.0 - done) * whole;
 }
 
 }  // namespace kirari::app::play

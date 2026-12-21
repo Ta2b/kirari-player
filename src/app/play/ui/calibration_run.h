@@ -16,6 +16,7 @@
 
 #include "app/play/bench/auto_bench_run.h"
 #include "app/play/bench/machine_calibration.h"
+#include "app/play/player/sleep_watch.h"
 #include "app/play/settings/settings.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
@@ -59,6 +60,9 @@ class CalibrationRun {
   MachineCalibration attempt(const GpuFacts& gpu) const;
   CalibrationWish wish() const { return wish_; }
   bool steady() const { return steady_; }  // stability played during the trials
+  // The measure played what base asks now: the same grade, lines and stability (with its full size). Another
+  // choice made since needs a new measure, otherwise the result would say it includes the grade.
+  bool measured_as(const PlaySettings& base) const;
 
  private:
   struct Shared {
@@ -75,7 +79,16 @@ class CalibrationRun {
   Tier tier_ = Tier::Normal;
   CalibrationWish wish_;
   bool steady_ = false;
+  PlaySettings base_;  // the settings the trials played
   std::shared_ptr<Shared> shared_;
+  // The PC neither sleeps nor turns its screen off while it measures (up to twenty minutes without a key
+  // press), whoever started the run: the Calibrate now screen or the assistant. Released on the interface
+  // thread, at the first look that sees the result (a const look: hence mutable), or with the run.
+  mutable std::optional<AwakeWhile> awake_;
+  // The result seen on the interface thread: the PC may sleep again.
+  void settle_awake() const;
+  // Stops the thread without waiting for it (a Stop, a new measure, the run destroyed).
+  void let_go();
   std::optional<std::jthread> worker_;
 };
 

@@ -1,12 +1,15 @@
 // The neighbouring episode: natural name order, video extensions only, list ends.
 #include "app/play/session/episodes.h"
 
+#include <cstddef>
 #include <filesystem>
+#include <format>
 #include <fstream>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/session/folder_scan.h"
 
 namespace kirari::app::play {
 namespace {
@@ -83,6 +86,17 @@ TEST_CASE("Neighbouring episode: an extra stuck to its number is not an episode 
   std::filesystem::remove(dir / "Show - CMYK.mkv");
   CHECK_FALSE(sibling_episode(dir / "Show - 12.mkv", 1));
   CHECK(sibling_episode(dir / "Show - CM01.mkv", 1) == dir / "Show - Menu01.mkv");  // from extra to extra
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Neighbouring episode: a folder past the scan cap names no wrong neighbour (D50-10)",
+          "[app][episodes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-d5010";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  for (std::size_t i = 0; i <= kMaxScannedEntries; ++i)
+    std::ofstream(dir / std::format("{:05}.mkv", i)) << "";
+  CHECK_FALSE(sibling_episode(dir / "00010.mkv", 1).has_value());
   std::filesystem::remove_all(dir);
 }
 

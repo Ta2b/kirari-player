@@ -39,6 +39,9 @@ struct BenchPlan {
   std::filesystem::path work_dir;    // where to put the runs' throwaway folders
   std::filesystem::path data;  // the user's data: their settings.toml (chosen engines) goes to the runs,
                                // without which each run would reopen the wizard; empty: "already seen" only
+  // The calibration profile written into data at the end of the measure (calibrate_machine); false: the
+  // caller writes it, as the assistant does once its result is kept ("Cancel" changes nothing).
+  bool write_profile = true;
   int seconds = kBenchSeconds;
   bool fullscreen = true;  // the real screen, like playback
   // A run without a window (--hidden, off-screen rendering): on every desktop, neither presentation nor the

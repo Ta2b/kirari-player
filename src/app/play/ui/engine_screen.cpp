@@ -32,6 +32,7 @@
 #include "app/play/system/default_player.h"
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_screen.h"
+#include "app/play/ui/calibration_view.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
@@ -73,6 +74,23 @@ class KeyboardNav {
   PlayerUi& ui_;
 };
 
+// One round of the window's events. During a measure, a mouse move neither wakes the screen nor counts as
+// activity. true: an event other than a mouse move (measuring_frame_due).
+bool poll_welcome(PlayerUi& ui, DeferredDrops& drops, const core::KeyMap& keys, bool measuring,
+                  std::int64_t& last_event_us, std::vector<Input>& actions) {
+  SDL_Event event;
+  bool pressed = false;
+  while (SDL_PollEvent(&event)) {
+    const bool motion = event.type == SDL_EVENT_MOUSE_MOTION;
+    pressed = pressed || !motion;
+    if (!measuring || !motion) last_event_us = host_now_us();
+    if (drops.keep(event)) continue;
+    if (ui.handle(event, host_now_us(), actions)) continue;
+    if (auto key = input_of(event, keys)) actions.push_back(*key);
+  }
+  return pressed;
+}
+
 // The screen until "Start" or "Cancel"; nothing if the user quits. The trial keys (--keys) that fall during
 // the screen are pressed there, counted from its opening.
 std::expected<std::optional<FirstRunView>, Refusal> welcome(
@@ -83,6 +101,7 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
   std::vector<Input> actions;
   std::size_t at = view.wizard.at;
   std::int64_t last_event_us = started;
+  std::int64_t last_shown_us = 0;
   const KeyboardNav nav(ui);
   DeferredDrops drops;  // the video of a second launch waits for the end of the assistant
   while (!view.done && !view.cancelled) {
@@ -94,13 +113,9 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
     for (; next_key < options.keys.size() && host_now_us() - started >= options.keys[next_key].first;
          ++next_key)
       press(options.keys[next_key].second, screen.window());
-    SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-      last_event_us = host_now_us();
-      if (drops.keep(event)) continue;
-      if (ui.handle(event, last_event_us, actions)) continue;
-      if (auto input = input_of(event, keys)) actions.push_back(*input);
-    }
+    // A measure running: frames are counted in its trials (measuring_frame_due).
+    const bool measuring = view.bench && view.bench->started() && !view.bench->finished();
+    const bool pressed = poll_welcome(ui, drops, keys, measuring, last_event_us, actions);
     for (const Input& input : actions) {
       if (const auto* command = std::get_if<Command>(&input)) {
         if (std::holds_alternative<cmd::Quit>(*command)) {
@@ -115,10 +130,13 @@ std::expected<std::optional<FirstRunView>, Refusal> welcome(
     }
     actions.clear();
     snapshot.maybe(screen, started);
-    if (auto shown = screen.show(ShowRequest{.ui = ui.welcome(host_now_us(), view)}); !shown)
-      return std::unexpected(std::move(shown.error()));
-    // One frame every 16 ms (250 ms at rest), earlier if an event arrives.
     const bool scripted = next_key < options.keys.size() || snapshot.path.has_value();
+    if (!measuring || scripted || measuring_frame_due(host_now_us(), last_shown_us, pressed)) {
+      last_shown_us = host_now_us();
+      if (auto shown = screen.show(ShowRequest{.ui = ui.welcome(host_now_us(), view)}); !shown)
+        return std::unexpected(std::move(shown.error()));
+    }
+    // One frame every 16 ms (250 ms at rest), earlier if an event arrives.
     (void)SDL_WaitEventTimeout(nullptr, welcome_wait_ms(host_now_us() - last_event_us, scripted));
   }
   return view;
@@ -256,6 +274,10 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   shown.bench_on_battery = on_battery();
   shown.battery_read_us = host_now_us();
   const std::filesystem::path data_dir = play_path.parent_path();
+  // The settings the trials play: play.toml with the assistant's choices (stability and the grade included).
+  PlaySettings base;
+  if (auto play = load_settings(play_path)) base = std::move(*play);
+  base = wizard_play_settings(wizard, std::move(base));
   if (!asked) {
     // Without a measure, Auto keeps a profile it already follows on this display, with the engines ticked,
     // if it measured the stages ticked (covers); otherwise it plays the estimate.
@@ -263,21 +285,20 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
         calibrated_chain(data_dir, calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
                                                     settings_after(shown, engines), s.paths));
     shown.profile_followed = followed && covers(*followed, wizard_play_settings(wizard, PlaySettings{}));
-    // Back on the screen: a measure finished with the same tastes stays, its profile is written; other
-    // tastes, a stop or a failure need a new one.
+    // Back on the screen: a measure finished with the same tastes stays, its profile written at the end;
+    // other tastes, a stop or a failure need a new one.
     const auto done = shown.bench ? shown.bench->result() : std::nullopt;
     if (!done || !*done || shown.bench->wish() != calibration_wish(wizard) ||
-        shown.bench->steady() != wizard.steadier)
+        shown.bench->steady() != wizard.steadier || !shown.bench->measured_as(base))
       shown.bench.reset();
     return;
   }
   if (!bench_wanted(wizard) || shown.bench_on_battery) return;
-  PlaySettings base;
-  if (auto play = load_settings(play_path)) base = std::move(*play);
-  base = wizard_play_settings(wizard, std::move(base));
   // The engines ticked on the Engines screen, saved at the end: an RTX measures under the CUDA it will play,
   // not under the Vulkan of settings.toml before the assistant.
   BenchPlan plan = calibration_plan(s.screen, s.paths, data_dir, settings_after(shown, engines));
+  // Written by finish_wizard if the measure is kept: "Cancel" or the estimate leave the profile as it was.
+  plan.write_profile = false;
   const int height = plan.display_height;
   log_channel("app")->info("wizard: calibration started by the user");
   shown.bench = std::make_shared<CalibrationRun>(std::move(plan), height, tier);
@@ -308,7 +329,15 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   if (auto play = load_settings(play_path)) chosen_play = std::move(*play);
   const std::optional<MachineCalibration> calibration = wizard_calibration(view);
   chosen_play = settings_after_calibration(wizard_play_settings(wizard, std::move(chosen_play)), calibration);
-  if (calibration) log->info("machine calibration: {}", calibration_notice(*calibration));
+  if (calibration) {
+    log->info("machine calibration: {}", calibration_notice(*calibration));
+    // The profile the calibrated Auto follows, written now that the measure is kept (follow_bench).
+    if (auto saved = save_calibration(
+            calibration_file(play_path.parent_path(), calibration->display_height, calibration->display_hz),
+            *calibration);
+        !saved)
+      log->warn("calibration.toml: {}", saved.error().detail);
+  }
   if (!calibration && wizard.by_hand) {
     const GpuFacts gpu = gpu_facts(s.screen);
     chosen_play = settings_by_hand(

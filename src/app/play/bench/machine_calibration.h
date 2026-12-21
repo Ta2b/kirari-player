@@ -211,9 +211,10 @@ bool stability_differs(const MachineCalibration& calibration, bool steady, bool 
 
 // --- Files ---
 
-// The results file, next to play.toml, which calibrate_machine writes when plan.data is given: one per screen
-// height and refresh rate (calibration-1440p-144hz.toml), so that a 1440p screen, a 4K TV and two 1080p
-// screens at 60 and 144 Hz each keep their own. display_hz ≤ 0: calibration-1440p.toml, the file of older
+// The results file, next to play.toml, which calibrate_machine writes when plan.data is given (and
+// plan.write_profile; otherwise its caller does): one per screen height and refresh rate
+// (calibration-1440p-144hz.toml), so that a 1440p screen, a 4K TV and two 1080p screens at 60 and 144 Hz
+// each keep their own. display_hz ≤ 0: calibration-1440p.toml, the file of older
 // versions; display_height ≤ 0: calibration.toml, the old single file.
 std::filesystem::path calibration_file(const std::filesystem::path& data_dir, int display_height = 0,
                                        double display_hz = 0.0);

@@ -344,10 +344,12 @@ bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
     return true;
   }
   const ImGuiKey key = imgui_key(event.key.key);
-  // Menu open, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z go to ImGui: settings_panel reads Undo and Redo there. The
-  // release always goes through, so that no key stays pressed if Ctrl is released first.
+  // A release always reaches ImGui, whether or not it keeps the key: a field closed by Enter leaves text
+  // input before Enter is released, and ImGui, which never saw the release, would repeat Enter into the next
+  // field. Likewise Ctrl+Z released Ctrl first.
+  if (event.type == SDL_EVENT_KEY_UP && key != ImGuiKey_None) io.AddKeyEvent(key, false);
+  // Menu open, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z go to ImGui: settings_panel reads Undo and Redo there.
   const bool history_key = settings_open() && (key == ImGuiKey_Z || key == ImGuiKey_Y);
-  if (history_key && event.type == SDL_EVENT_KEY_UP) io.AddKeyEvent(key, false);
   if (history_key && event.type == SDL_EVENT_KEY_DOWN && (mod & SDL_KMOD_CTRL) != 0 && !text_input_) {
     io.AddKeyEvent(key, true);
     input_pending_ = true;
@@ -356,7 +358,7 @@ bool PlayerUi::handle_key(const SDL_Event& event, std::vector<Input>& actions) {
   // Outside input, the keyboard assistant keeps for itself the keys ImGui knows: "q" does not close the
   // player there. The others (F11) follow the shortcut path.
   if (!text_input_ && (!keyboard_nav_ || key == ImGuiKey_None)) return false;
-  if (key != ImGuiKey_None) io.AddKeyEvent(key, event.type == SDL_EVENT_KEY_DOWN);
+  if (key != ImGuiKey_None && event.type == SDL_EVENT_KEY_DOWN) io.AddKeyEvent(key, true);
   input_pending_ = true;
   return true;
 }
@@ -457,6 +459,9 @@ bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<I
       return false;
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+    // Moved to another screen of the same scale but another height: the automatic scale follows the height
+    // (auto_ui_scale), and neither event above comes.
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
       apply_scale();
       input_pending_ = true;
       return false;
@@ -557,8 +562,11 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
       .button = running_.skip_button, .automatic = running_.auto_skip, .delay_s = running_.auto_skip_delay_s};
   const bool offer_due =
       skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
-  const bool card_due =
+  const bool card_shown =
       lists_ && series_card_.follow(now_us, lists_->question(), panel_.is_open() || look_.keep_visible);
+  // The card asks for frames only while it slides, at most every kUiFrameUs; still, it is drawn with
+  // whatever else recomposes, and an input on it recomposes like any other.
+  const bool card_due = card_shown && series_card_.moving(now_us) && now_us - last_frame_us_ >= kUiFrameUs;
   if (input_pending_) last_input_us_ = now_us;
   if (!offer_due && !card_due && !controls_.needs_frame(now_us, view, redraw_asked(now_us)))
     return UiFrame{.draw = draw_, .changed = false, .serial = serial_, .bottom = bottom_, .top = top_};
@@ -579,7 +587,7 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   shown.toast_slot = panel_.toast_slot();
   shown.chain_note = choices_.stage_note;
   bool drawn = draw_controls(controls_, shown, look_, now_us, actions);
-  if (card_due) drawn = draw_series_card(now_us) || drawn;
+  if (card_shown) drawn = draw_series_card(now_us) || drawn;
   panel_drawn_ = panel_.wants_draw();
   if (panel_drawn_) {
     draw_panel_over_video(now_us, view, actions);
@@ -630,6 +638,7 @@ bool PlayerUi::draw_series_card(std::int64_t now_us) {
 
 const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& view,
                                         std::vector<Input>* actions) {
+  off_playback();
   home_ = false;
   wizard_ = false;
   begin_frame(now_us);
@@ -653,6 +662,7 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
 }
 
 const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
+  off_playback();
   home_ = false;
   wizard_ = true;  // the wheel scrolls the language list or the screen frame, not the volume
   begin_frame(now_us);
@@ -666,6 +676,7 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
 }
 
 const ImDrawData* PlayerUi::calibration(std::int64_t now_us, CalibrationView& view) {
+  off_playback();
   home_ = false;
   wizard_ = true;  // Tab and Enter go through its buttons, the wheel does not change the volume
   begin_frame(now_us);
@@ -679,6 +690,7 @@ const ImDrawData* PlayerUi::calibration(std::int64_t now_us, CalibrationView& vi
 }
 
 const ImDrawData* PlayerUi::dialog(std::int64_t now_us, const std::function<void(float scale)>& draw) {
+  off_playback();
   home_ = false;
   wizard_ = false;
   begin_frame(now_us);
@@ -691,11 +703,18 @@ const ImDrawData* PlayerUi::dialog(std::int64_t now_us, const std::function<void
   return ImGui::GetDrawData();
 }
 
-const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vector<Input>& actions) {
-  if (cursor_hidden_) {  // back from a playback where the mouse had been hidden
+void PlayerUi::off_playback() {
+  if (cursor_hidden_) {  // back from a playback where the mouse had been hidden: these screens have buttons
     SDL_ShowCursor();
     cursor_hidden_ = false;
   }
+  // A drag on the bar released while it was not drawn (N pressed during the drag): its release was never
+  // seen, the bar would stay up.
+  controls_.cancel_drag();
+}
+
+const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vector<Input>& actions) {
+  off_playback();
   home_ = true;
   wizard_ = false;
   pending_pause_us_ = 0;
@@ -723,6 +742,9 @@ const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vecto
 
 void PlayerUi::set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host) {
   const bool rescale = restyle(running, running_);
+  // The end card only announces an episode that continuous playback will start (player_after.cpp).
+  if (running.autoplay_next != running_.autoplay_next)
+    look_.next_title = running.autoplay_next ? look_.next_episode : std::string();
   running_ = running;
   if (rescale) apply_scale();
   refresh_host_ = refresh_host;
@@ -754,6 +776,9 @@ void PlayerUi::preparing(const PlaySettings& settings) {
 
 void PlayerUi::set_running(const PlaySettings& running) {
   const bool rescale = restyle(running, running_);
+  // The end card only announces an episode that continuous playback will start (player_after.cpp).
+  if (running.autoplay_next != running_.autoplay_next)
+    look_.next_title = running.autoplay_next ? look_.next_episode : std::string();
   running_ = running;
   if (rescale) apply_scale();
   input_pending_ = true;

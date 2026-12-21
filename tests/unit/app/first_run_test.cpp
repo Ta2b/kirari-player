@@ -316,6 +316,22 @@ TEST_CASE("CUDA module missing or refused by the driver: Vulkan only", "[app][fi
   CHECK(row_of(refused, core::EngineId::Cuda)->status.find("575.64") != std::string::npos);
 }
 
+// D38-02: a driver too old at the first launch does not write CUDA off for good, and the result says why.
+TEST_CASE("CUDA refused by an old driver stays chosen and is said on the result", "[app][first_run]") {
+  GpuFacts old = kRtx;
+  old.driver = std::to_string((575U << 22U) | (64U << 14U));
+  const FirstRunView refused = first_run_view(old, kHere);
+  const core::Settings after = settings_after(refused, {});
+  CHECK(chosen(after, core::EngineId::Cuda));
+  CHECK_FALSE(std::ranges::contains(after.installed_engines, core::EngineId::Cuda));
+  const auto summary = engines_summary(refused.engines);
+  CHECK(std::ranges::any_of(summary, [](const std::string& line) { return line.contains("575.64"); }));
+  // Driver updated: the next look at the engines offers CUDA as chosen and usable.
+  const FirstRunView updated = first_run_view(kRtx, kHere, after);
+  CHECK(row_of(updated, core::EngineId::Cuda)->usable);
+  CHECK(row_of(updated, core::EngineId::Cuda)->chosen);
+}
+
 TEST_CASE("Wizard already finished: the kept engine prevails over the preselection (C25-04)",
           "[app][first_run]") {
   core::Settings saved;

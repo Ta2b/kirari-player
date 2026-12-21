@@ -42,10 +42,13 @@ Wizard begin_wizard(const WizardFacts& facts, int last_step_seen) {
   wizard.reduce_motion = system_reduced_motion();  // the desktop first; play.toml, if it exists, wins
   // The one after the last screen seen: the first screen of this machine whose rank exceeds last_step_seen.
   // The bench does not resume midway: an assistant closed during the bench comes back to the tastes screen.
+  // Closed on the result, it comes back to the bench: the way chosen there (measure, estimate, by hand) and
+  // its measure are not kept, the result would show what was not chosen.
   for (std::size_t i = 0; i < wizard.steps.size(); ++i) {
     if (static_cast<int>(wizard.steps[i]) > last_step_seen) {
       wizard.at = i;
-      if (wizard.steps[i] == WizardStep::Bench && i > 0) --wizard.at;
+      if ((wizard.steps[i] == WizardStep::Bench || wizard.steps[i] == WizardStep::Result) && i > 0)
+        --wizard.at;
       return wizard;
     }
   }
