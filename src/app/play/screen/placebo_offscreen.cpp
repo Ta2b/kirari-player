@@ -5,6 +5,7 @@
 #include <thread>
 
 #include "app/play/screen/placebo_impl.h"
+#include "app/play/screen/placebo_peak.h"
 #include "core/clock.h"
 
 namespace kirari::app::play {
@@ -41,8 +42,10 @@ std::expected<pl_frame, Refusal> PlaceboScreen::Impl::offscreen_target() {
   target.planes[0].components = 4;
   for (int c = 0; c < 4; ++c) target.planes[0].component_mapping[c] = c;
   target.repr = pl_color_repr_rgb;
-  // The output playback would have: HDR10 when the screen is in HDR (without --sdr), sRGB otherwise.
-  target.color = hdr_wanted ? pl_color_space_hdr10 : pl_color_space_monitor;
+  // The output playback would have: HDR10 when the screen is in HDR (without --sdr), with the metadata
+  // match_kwin announces to the swapchain (otherwise the peak detection, synchronous, would run at each frame
+  // where playback skips it), sRGB otherwise.
+  target.color = hdr_wanted ? hinted_hdr10(hinted_max_nits, hinted_max_fall) : pl_color_space_monitor;
   target.crop = {0, 0, static_cast<float>(params.w), static_cast<float>(params.h)};
   return target;
 }

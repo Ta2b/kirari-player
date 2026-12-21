@@ -26,7 +26,7 @@ namespace kirari::app::play {
 
 class SubtitleLead;
 
-// --- Horloges ---
+// --- Clocks ---
 
 // Master clock without an audio track, or when the screen leads: host time, started and stopped by the
 // session, at the speed that aligns the output with the vsyncs (1 otherwise).

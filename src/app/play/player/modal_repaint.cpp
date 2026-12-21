@@ -31,7 +31,6 @@ void ModalRepaint::exposed(bool live_resize) {
   if (std::this_thread::get_id() != owner_ || !live_resize || !armed_ || inside_ || stopped_) return;
   inside_ = true;
   stopped_ = !paint_();
-  ++painted_;
   inside_ = false;
 }
 

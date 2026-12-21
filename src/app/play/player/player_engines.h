@@ -24,6 +24,7 @@
 #include "app/play/live/stage_fallback.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
+#include "app/play/player/relaunch_target.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/screen/windows_hdr.h"
@@ -114,8 +115,13 @@ struct Player {
   // The subtitles dropped on the window during this video: added back at each reopening of the chain, in the
   // same order, hence at the same numbers.
   std::vector<std::filesystem::path> dropped_subtitles;
+  // The three above, for a relaunch on this video (relaunch_target.h).
+  RelaunchTracks relaunch_tracks() const {
+    return {.audio = audio_track, .subtitle = subtitle_track, .dropped_subtitles = dropped_subtitles};
+  }
   core::Settings engines;               // settings.toml: the engines chosen on the welcome screen
   std::optional<DisplayFacts> display;  // the screen according to its EDID (OLED or not)
+  std::uint32_t display_of = 0;         // the SDL_DisplayID display was read on (follow_window_display)
   std::filesystem::path resume_path;    // playback memory (resume.h); empty: none
   bool resumed = false;                 // playback resumes where it had stopped: to announce
   i18n::Translated notice;              // to announce at the next opening (engine changed)

@@ -1,6 +1,7 @@
 #include "app/play/screen/windows_hdr.h"
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 
@@ -49,6 +50,14 @@ TEST_CASE("Windows HDR: a crash's file is removed at launch", "[windows_hdr]") {
   std::filesystem::create_directories(dir);
   std::ofstream(hdr_marker(dir)) << "\\\\?\\DISPLAY#ABC#1\n";
   restore_left_hdr(dir);
+#if defined(_WIN32)
+  // F22-08: a screen that could not be set back keeps the file, tried again at the next launch...
+  CHECK(std::filesystem::exists(hdr_marker(dir)));
+  // ...for a month at most.
+  std::filesystem::last_write_time(hdr_marker(dir),
+                                   std::filesystem::file_time_type::clock::now() - std::chrono::days(31));
+  restore_left_hdr(dir);
+#endif
   CHECK_FALSE(std::filesystem::exists(hdr_marker(dir)));
   restore_left_hdr(dir);  // without a file: nothing
   std::filesystem::remove_all(dir);

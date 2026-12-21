@@ -21,10 +21,11 @@ namespace kirari::app::play {
 // The source (SDL_DropEvent::source) of a file coming from another launch: the window comes to the front.
 inline constexpr std::string_view kForwardedDrop = "kirari-instance";
 
-// A launch of the user's player: files, and the options of everyday use (--fullscreen, --window, --mute,
-// --start, --no-resume), which a second launch drops when it hands its file to the window already open.
-// Scripted runs (--keys, --snapshot, --seconds), trials, tools and any other option keep their own process. A
-// relaunched player (--relaunched=) takes the place of the one it replaces.
+// A launch of the user's player: files, the options of everyday use (--fullscreen, --window, --mute, --start,
+// --no-resume) and the diagnostic ones (--log-debug, --debug, --sdr, --software-gpu, --no-kernel-check),
+// which a second launch drops when it hands its file to the window already open. Scripted runs (--keys,
+// --snapshot, --seconds), trials, tools and any other option keep their own process. A relaunched player
+// (--relaunched=) takes the place of the one it replaces.
 bool shares_instance(std::span<const std::string_view> args);
 
 // The channel's name for this settings folder: stable from one version to the next (FNV-1a of its path).

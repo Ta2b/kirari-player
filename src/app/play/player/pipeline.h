@@ -92,7 +92,6 @@ class Pipeline {
   // The gpu thread no longer has a frame in progress (VideoStage::idle): after StreamEnded, no more RingFrame
   // will arrive except those already in the mailbox.
   bool video_idle() const { return video_->idle(); }
-  const media::TrackInfo& video_track() const { return video_track_; }
   // Matroska with chapters linked to other files: these parts are not played, to announce.
   bool chapters_flattened() const { return chapters_flattened_; }
   // What the session must know about the file: duration, size, subtitles.

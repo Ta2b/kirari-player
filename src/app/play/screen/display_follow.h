@@ -24,6 +24,14 @@ class logger;
 
 namespace kirari::app::play {
 
+// The window's screen read again before a chain opens, when the window is no longer on the screen display was
+// read on (read_on): a move to another screen reopens the chain, which must not keep the first screen's OLED,
+// black, primaries and VRR. read gives the new screen's facts. True if it was read again. Pure but for read.
+bool reread_display(std::optional<DisplayFacts>& display, std::uint32_t& read_on, std::uint32_t window_on,
+                    const std::function<std::optional<DisplayFacts>()>& read);
+// The same for the player's window (SDL, EDID, NVAPI), said in the log.
+void follow_window_display(Player& p);
+
 // What Auto mode reads from the screen (run_chain: apply_auto).
 struct DisplayState {
   // The screen's refresh rate, kept when the system no longer gives it: a screen turned back on spends a

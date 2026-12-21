@@ -1,6 +1,7 @@
 #include "app/play/session/present_stats.h"
 
 #include <algorithm>
+#include <memory>
 #include <sstream>
 #include <string>
 
@@ -25,11 +26,12 @@ TEST_CASE("The --stats option: the header names each written column, in order", 
 }
 
 TEST_CASE("B32-04: --stats is written on the writer thread, all lines, in order", "[app][stats]") {
-  std::ostringstream out;
+  const auto stream = std::make_shared<std::ostringstream>();
+  std::ostringstream& out = *stream;
   {
     LatestWriter writer;
     {
-      StatsSink sink(out, writer);
+      StatsSink sink(stream, writer);
       for (std::int64_t seq = 1; seq <= 2000; ++seq)
         sink.add(PresentRecord{.seq = seq, .host_us = seq}, seq * 1000);  // two seconds: four packets
       writer.flush();

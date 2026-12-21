@@ -569,6 +569,13 @@ std::string current_report(std::string_view home) {
       fs::path previous = log;
       previous += ".1";
       parts.previous_log = read_tail(previous, kTail);
+      // The same for its moved part: kirari.1.log.1 is from the same session as kirari.log.1.
+      if (parts.previous_log.size() < kTail) {
+        fs::path moved_part = log_part(log, 1);
+        moved_part += ".1";
+        if (std::string moved = read_tail(moved_part, kTail - parts.previous_log.size()); !moved.empty())
+          parts.previous_log = std::move(moved) + parts.previous_log;
+      }
       if (!previous_session_crashed()) parts.previous_title = "restarted: " + relaunched;
     }
     // The minidump is only named if the previous session crashed: an old unrelated .dmp would make one ask

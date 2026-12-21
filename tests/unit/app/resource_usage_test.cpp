@@ -42,6 +42,17 @@ TEST_CASE("resources: a drift across chains is reported", "[app][resources]") {
   CHECK(one.add(at(700), 1).find("since the session") == std::string::npos);
 }
 
+TEST_CASE("F54-02: the home screen before the first chain is not the session's reference",
+          "[app][resources]") {
+  DriftWatch watch;
+  const auto at = [](std::uint64_t mib) {
+    return ProcessResources{.resident_bytes = mib << 20U, .threads = 40, .handles = 100};
+  };
+  CHECK(watch.add(at(200), 0).empty());  // home screen, no chain yet
+  CHECK(watch.add(at(900), 1).empty());  // a chain opens: its memory is no leak
+  CHECK(watch.add(at(950), 1).empty());
+}
+
 TEST_CASE("D55-10: Linux memory is the private part, like Windows's commit", "[resources]") {
   // VmRSS counts mapped files and GPU buffers; RssAnon + VmSwap is what the process allocated itself.
   const std::string status =

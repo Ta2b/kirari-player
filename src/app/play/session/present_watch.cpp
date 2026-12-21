@@ -119,6 +119,9 @@ void PresentWatch::run(const std::stop_token& stop) {
 
 void PresentWatch::stalled(const char* stage, std::int64_t for_us) {
   const auto log = log_channel("app");
+  // A TDR or a wake-up holds the call as a lost GPU does: the player relaunches on its video, as after a
+  // loss, rather than closing in the middle of the episode.
+  const bool relaunching = ask_stall_relaunch();
   const std::string record = present_stall_record(present_stall_text(file_), key_, core::unix_now_s());
   const bool confirmed = !confirmed_present_stall(record).empty();
   if (auto written = core::write_text_atomically(file_, record); !written)
@@ -135,7 +138,7 @@ void PresentWatch::stalled(const char* stage, std::int64_t for_us) {
   (void)flush_log(kFlushLimit);
   // The box before exiting: the player exits when it is closed, or after kStuckBoxWait without anyone to
   // close it; otherwise teardown would wait for the guard, hence for a click.
-  if (tell_)
+  if (tell_ && !relaunching)
     tell_before_exit(confirmed
                          ? i18n::tr("Kirari stopped responding inside the graphics driver and will close. "
                                     "Start it again: it will present frames without presentation "

@@ -6,6 +6,17 @@
 
 namespace kirari::app::play {
 
+pl_color_space hinted_hdr10(double max_nits, double max_fall) {
+  pl_color_space space = pl_color_space_hdr10;
+  if (max_nits > 0.0) {
+    space.hdr.max_luma = static_cast<float>(max_nits);
+    space.hdr.min_luma = 0.0001F;
+    space.hdr.max_cll = static_cast<float>(max_nits);
+    space.hdr.max_fall = static_cast<float>(max_fall);  // 0 without a grade: unknown, not announced
+  }
+  return space;
+}
+
 bool peak_detection_needed(const pl_color_space& image, const pl_color_space& target,
                            bool graded_before_warp) {
   const float target_peak = target.hdr.max_luma;

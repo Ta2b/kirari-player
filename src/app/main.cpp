@@ -173,7 +173,7 @@ int fail_arguments(const kirari::Refusal& refusal, std::span<const std::string_v
   const int code = fail(refusal);
   const bool scripted = std::ranges::any_of(args, [](std::string_view arg) {
     return arg.starts_with("--hidden") || arg.starts_with("--keys") || arg.starts_with("--snapshot") ||
-           arg.starts_with("--bench-out");
+           arg.starts_with("--bench-out") || arg.starts_with("--seconds");
   });
 #ifdef _WIN32
   const bool terminal = _isatty(_fileno(stderr)) != 0;

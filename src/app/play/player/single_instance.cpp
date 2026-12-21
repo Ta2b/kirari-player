@@ -243,9 +243,20 @@ void hand_over(std::string_view message, ClosingState& closing, const std::stop_
 
 bool shares_instance(std::span<const std::string_view> args) {
   // The options of everyday use, a shortcut or a .desktop entry ("kirari --fullscreen"): the launch stays the
-  // user's player, with its crash watch, its updates and its HDR restore. A relaunch shares too.
-  constexpr std::array<std::string_view, 6> kShared{"--fullscreen", "--window",    "--mute",
-                                                    "--start",      "--no-resume", "--relaunched"};
+  // user's player, with its crash watch, its updates and its HDR restore. A relaunch shares too. So do the
+  // diagnostic options support asks for (docs/support.md: "kirari --log-debug"): the session they reproduce
+  // must be written to kirari.log, with its crash mark.
+  constexpr std::array kShared{std::string_view("--fullscreen"),
+                               std::string_view("--window"),
+                               std::string_view("--mute"),
+                               std::string_view("--start"),
+                               std::string_view("--no-resume"),
+                               std::string_view("--relaunched"),
+                               std::string_view("--log-debug"),
+                               std::string_view("--debug"),
+                               std::string_view("--sdr"),
+                               std::string_view("--software-gpu"),
+                               std::string_view("--no-kernel-check")};
   for (const std::string_view arg : args) {
     if (arg == "--") break;  // files only after it
     if (!arg.starts_with("--")) continue;
@@ -443,12 +454,21 @@ class InstanceListener {
 
 namespace {
 
-// The answer of the player holding the pipe.
+// The answer of the player holding the pipe. The pipe has a single instance, served one launch at a time: a
+// season opened from Explorer starts a launch per file, and every release of the pipe wakes all of them for
+// one winner. Each one keeps trying while the pipe is busy, up to kTakeOverWait, as the Unix socket's queue
+// waits; a fixed count of attempts let the losers start their own window.
 Answer send_files(const std::wstring& name, const std::string& message) {
   HANDLE pipe = INVALID_HANDLE_VALUE;
-  for (int attempt = 0; attempt < 3 && pipe == INVALID_HANDLE_VALUE; ++attempt) {
+  const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
+  for (;;) {
     pipe = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (pipe == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY) WaitNamedPipeW(name.c_str(), 1000);
+    if (pipe != INVALID_HANDLE_VALUE || GetLastError() != ERROR_PIPE_BUSY) break;
+    const auto left =
+        std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now());
+    if (left.count() <= 0) break;
+    if (WaitNamedPipeW(name.c_str(), static_cast<DWORD>(std::min<std::int64_t>(left.count(), 1000))) == 0)
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   if (pipe == INVALID_HANDLE_VALUE) return Answer::Silent;
   AllowSetForegroundWindow(ASFW_ANY);  // the first player's window can come to the front

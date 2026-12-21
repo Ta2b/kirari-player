@@ -45,7 +45,13 @@ AfterGap after_gap_seen(Session& session, Controls& controls, std::int64_t gap_u
   }
   if (sleep) session.command(cmd::Pause{});
   if (at != kNoPts && !out.reopen) session.command(cmd::Seek{.target_us = at, .exact = true});
-  if (sleep) controls.notify(i18n::ui_tr("Paused after sleep"), now_us);
+  // A reopening chain shows "Loading" for seconds: the message waits for its first frame, or it would expire
+  // before anyone sees why the video is paused.
+  if (sleep && out.reopen) {
+    controls.defer(i18n::ui_tr("Paused after sleep"));
+  } else if (sleep) {
+    controls.notify(i18n::ui_tr("Paused after sleep"), now_us);
+  }
   return out;
 }
 

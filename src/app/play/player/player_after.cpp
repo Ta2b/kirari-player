@@ -20,9 +20,6 @@
 namespace kirari::app::play {
 namespace {
 
-// The I/O of the video's folder (growing file, next episode): beyond this, left to their fate, playback goes
-// on as if they had found nothing.
-constexpr std::chrono::milliseconds kFolderIoLimit{5000};
 // A source that changes size 4 times in a minute is refused: the chain would reopen endlessly.
 constexpr std::int64_t kResizeWindowUs = 60'000'000;
 constexpr std::size_t kResizesRefused = 4;

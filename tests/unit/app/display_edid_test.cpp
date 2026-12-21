@@ -173,6 +173,17 @@ TEST_CASE("Display contract: KWin, then SDL's headroom, then the EDID", "[app][d
   CHECK(describe(bare).find("nits (EDID") != std::string::npos);
 }
 
+TEST_CASE("F22-04: DisplayID technology 000b (unspecified) leaves OLED to the other sources",
+          "[app][display]") {
+  std::vector<std::uint8_t> edid = oled_edid();
+  edid[133 + 0x1E] = 0b0'000'0'101;  // unspecified
+  CHECK_FALSE(parse_edid(edid).displayid_oled);
+  edid[133 + 0x1E] = 0b0'001'0'101;  // LCD: said
+  const DisplayFacts lcd = parse_edid(edid);
+  REQUIRE(lcd.displayid_oled);
+  CHECK_FALSE(*lcd.displayid_oled);
+}
+
 TEST_CASE("DisplayID 2.0: an infinite or absurd luminance is not kept (A11-05)", "[app][display]") {
   std::vector<std::uint8_t> edid = oled_edid();
   edid[133 + 0x1A] = 0x00;  // peak: half-float 0x7C00, infinity

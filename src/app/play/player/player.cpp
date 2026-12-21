@@ -201,7 +201,8 @@ bool leaves_after(Player& player, const PlayerPaths& paths, const Reopen& outcom
   }
   if (!outcome.restart || paths.relaunch == nullptr) return false;
   save_before_next(player, outcome, outcome.settings, file_options);
-  ask_relaunch(paths, file, outcome.position_us, outcome.paused, RelaunchReason::Settings);
+  ask_relaunch(paths, file, outcome.position_us, outcome.paused, RelaunchReason::Settings,
+               player.relaunch_tracks());
   player.quit = true;
   return true;
 }
@@ -288,23 +289,22 @@ struct LossRelaunch {
       : paths(at),
         scripted(options.stop_after_us > 0 || options.snapshot || !options.keys.empty() ||
                  options.bench_out || options.data_dir),
-        lost_recently(options.relaunched == RelaunchedFor::GpuLost ||
-                      options.relaunched == RelaunchedFor::CudaCrash ||
-                      options.relaunched == RelaunchedFor::SurfaceLost ||
-                      (reopened && (reopened->reason == RelaunchReason::GpuLost ||
-                                    reopened->reason == RelaunchReason::CudaCrash ||
-                                    reopened->reason == RelaunchReason::SurfaceLost))),
+        lost_recently(relaunched_after_loss(options, reopened)),
         launched_s(now_s) {}
 
   // True if the player relaunches: play() then returns without an error.
   bool operator()(const Refusal& refused, const std::filesystem::path& file,
-                  std::optional<std::int64_t> start_us, bool paused) const {
+                  std::optional<std::int64_t> start_us, bool paused,
+                  const RelaunchTracks& tracks = {}) const {
     if (scripted || refused.code != RefusalCode::DeviceLost) return false;
     if (!relaunch_allowed(lost_recently, launched_s)) return false;
     // Our kernels crashed, or the device was lost twice with the same CUDA chain (run_chain, keep_cuda_loss):
     // the relaunch says so, its chain plays under Vulkan.
     const RelaunchReason reason = loss_reason(refused);
-    if (!ask_relaunch(paths, file, start_us, paused, reason)) return false;
+    // Already asked by run_chain before its teardown, for the same reason: relaunch.txt is not written again.
+    const bool asked = paths.relaunch != nullptr && *paths.relaunch && paths.relaunch_reason != nullptr &&
+                       *paths.relaunch_reason == relaunched_for(reason);
+    if (!asked && !ask_relaunch(paths, file, start_us, paused, reason, tracks)) return false;
     log_channel("app")->error("{}; the player restarts", refused.detail);
     return true;
   }
@@ -398,7 +398,11 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> open_screen(const ScreenO
     return screen.device_name.empty() || open.device_facts().name == screen.device_name;
   };
   while (std::chrono::steady_clock::now() < until) {
-    if (opened ? card_back(**opened) : opened.error().code != RefusalCode::DeviceMismatch) break;
+    // An instance or swapchain refused while the driver resets is LibraryUnavailable: tried again too.
+    if (opened ? card_back(**opened)
+               : opened.error().code != RefusalCode::DeviceMismatch &&
+                     opened.error().code != RefusalCode::LibraryUnavailable)
+      break;
     log_channel("app")->info("after the GPU loss, the card is not back yet ({}): new attempt in {} s",
                              opened ? (*opened)->device_facts().name : opened.error().detail,
                              kCardRetryStep.count());
@@ -427,6 +431,45 @@ bool start_updates(const EngineScreen& at, bool scripted, std::atomic<bool>& pla
     return false;
   threads = start_update_threads(settings_path, at.paths, playing, news);
   return true;
+}
+
+// The interface returns its textures to the screen before they go, whatever the exit.
+class ReleaseUi {
+ public:
+  ReleaseUi(PlayerUi& ui, PlaceboScreen& screen) : ui_(ui), screen_(screen) {}
+  ReleaseUi(const ReleaseUi&) = delete;
+  ReleaseUi& operator=(const ReleaseUi&) = delete;
+  ReleaseUi(ReleaseUi&&) = delete;
+  ReleaseUi& operator=(ReleaseUi&&) = delete;
+  ~ReleaseUi() { ui_.release(screen_); }
+
+ private:
+  PlayerUi& ui_;
+  PlaceboScreen& screen_;
+};
+
+// A swapchain call frozen by a TDR relaunches on this video too (present_watch.h), as long as it plays and a
+// loss may relaunch (armed).
+class StallRelaunchArmed {
+ public:
+  StallRelaunchArmed(bool armed, const PlayerPaths& paths, const std::filesystem::path& file,
+                     const RelaunchTracks& tracks) {
+    if (armed) set_stall_relaunch(paths, file, tracks);
+  }
+  StallRelaunchArmed(const StallRelaunchArmed&) = delete;
+  StallRelaunchArmed& operator=(const StallRelaunchArmed&) = delete;
+  StallRelaunchArmed(StallRelaunchArmed&&) = delete;
+  StallRelaunchArmed& operator=(StallRelaunchArmed&&) = delete;
+  ~StallRelaunchArmed() { clear_stall_relaunch(); }
+};
+
+// The tracks of the video a relaunch reopens (relaunch_target.h), for its first opening only.
+void take_relaunch_tracks(Player& player, std::optional<RelaunchTracks>& tracks) {
+  std::optional<RelaunchTracks> kept = std::exchange(tracks, std::nullopt);
+  if (!kept) return;
+  player.audio_track = kept->audio;
+  player.subtitle_track = kept->subtitle;
+  player.dropped_subtitles = std::move(kept->dropped_subtitles);
 }
 
 }  // namespace
@@ -475,7 +518,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] only
   const std::string title = window_title(given ? options.file : std::filesystem::path());
   auto screen = open_screen(screen_options(options, *saved, paths, title),
-                            options.relaunched == RelaunchedFor::GpuLost);
+                            relaunched_after_loss(options, reopened_after));
   if (!screen) return std::unexpected(std::move(screen.error()));
   allow_screensaver();
   auto ui = PlayerUi::create((*screen)->window(), given ? recent_title(options.file) : "", fonts);
@@ -483,20 +526,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   note_ignored_keys((*ui)->controls());
   if (!settle_given_probe(given_probe, **screen, **ui, options.file, given, unreadable_why)) return {};
   const std::string unreadable = unreadable_text(options.file, unreadable_why);
-  // The interface returns its textures to the screen before they go, whatever the exit.
-  class Release {
-   public:
-    Release(PlayerUi& ui, PlaceboScreen& screen) : ui_(ui), screen_(screen) {}
-    Release(const Release&) = delete;
-    Release& operator=(const Release&) = delete;
-    Release(Release&&) = delete;
-    Release& operator=(Release&&) = delete;
-    ~Release() { ui_.release(screen_); }
-
-   private:
-    PlayerUi& ui_;
-    PlaceboScreen& screen_;
-  } const release(**ui, **screen);
+  const ReleaseUi release(**ui, **screen);
   SnapshotPlan snapshot{.path = options.snapshot,
                         .at_us = options.snapshot_at_us,
                         .frames = options.snapshot_frames,
@@ -559,10 +589,12 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   // PlayFile: the next file's instant and pause, in place of the resume point.
   std::optional<std::int64_t> forced_start;
   bool forced_paused = false;
-  i18n::Translated relaunch_note;  // said on the video reopened after a GPU loss
+  i18n::Translated relaunch_note;                 // said on the video reopened after a GPU loss
+  std::optional<RelaunchTracks> relaunch_tracks;  // the relaunched video's tracks, for its first opening
   if (reopened_after && given) {
     forced_start = reopened_after->start_us;
     forced_paused = reopened_after->paused;
+    relaunch_tracks = reopened_after->tracks;
   }
   relaunch_note = relaunch_notice(options, reopened_after, !file.empty() && given, problem);
   Announced announced;  // the update seen, the calibration of another card
@@ -688,13 +720,16 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .display = window_display((*screen)->window()),
                   .windows_hdr = windows_hdr};
     player.cuda_set_aside = cuda_set_aside;
+    player.display_of = SDL_GetDisplayForWindow((*screen)->window());
     library_now = &player.library;
     engines_now = &player.engines;
     player.shots = options.bench_out ? nullptr : &shots;  // chain_shots.h, shot_work
     player.stages = &stage_memory;
     player.manual_tracks = &manual_tracks;
+    take_relaunch_tracks(player, relaunch_tracks);
     player.relaunch_on_loss =
         !scripted && relaunch_allowed(relaunch_after_loss.lost_recently, relaunch_after_loss.launched_s);
+    const StallRelaunchArmed stall_relaunch(player.relaunch_on_loss, paths, file, player.relaunch_tracks());
     announce_once(player, announced, update_news, saved->update_mode, *saved, hosted);
     announce_first(player.notice, relaunch_note);
     announce_first(player.notice, engine_fallback);
@@ -732,7 +767,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
           // An updated engine relaunches the player: on this video, at this instant.
           if (paths.relaunch != nullptr && *paths.relaunch)
             ask_relaunch(paths, file, (*outcome)->position_us, (*outcome)->paused,
-                         RelaunchReason::EngineUpdated);
+                         RelaunchReason::EngineUpdated, player.relaunch_tracks());
           player.quit = true;
           break;
         }
@@ -771,7 +806,9 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       if (scripted || player.quit) return result;
       if (result.error().key == kWindowClosedKey) return {};  // the close button during a load: quit
       // The GPU lost: a relaunch on this video, at this instant (relaunch_after_loss).
-      if (relaunch_after_loss(result.error(), file, player.stopped_at_us, player.stopped_paused)) return {};
+      if (relaunch_after_loss(result.error(), file, player.stopped_at_us, player.stopped_paused,
+                              player.relaunch_tracks()))
+        return {};
       log->error("{}", result.error().detail);
       failed = i18n::tr_format("\"{}\" stopped: {}", core::to_utf8(file.filename()),
                                visible_error(result.error()));

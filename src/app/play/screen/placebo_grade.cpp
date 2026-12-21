@@ -23,6 +23,7 @@
 
 #include "app/play/player/options.h"
 #include "app/play/screen/placebo_impl.h"
+#include "app/play/screen/placebo_peak.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/session/osd_text.h"
 #include "core/clock.h"
@@ -263,7 +264,8 @@ bool PlaceboScreen::Impl::kwin_metadata() const {
 }
 
 void PlaceboScreen::Impl::match_kwin() {
-  if (!grade || swapchain == nullptr) return;
+  // Offscreen (bench runs): the same grade and the same announced space as the swapchain would have.
+  if (!grade || (swapchain == nullptr && !offscreen)) return;
   if (sdr_forced) {  // swapchain in SDR: nothing to announce, and an announcement would put it back into
                      // HDR10
     if (kwin_applied) ++grade_serial;
@@ -298,14 +300,8 @@ void PlaceboScreen::Impl::match_kwin() {
   if (max_nits == hinted_max_nits && max_fall == hinted_max_fall) return;
   hinted_max_nits = max_nits;
   hinted_max_fall = max_fall;
-  pl_color_space space = pl_color_space_hdr10;
-  if (max_nits > 0.0) {
-    space.hdr.max_luma = static_cast<float>(max_nits);
-    space.hdr.min_luma = 0.0001F;
-    space.hdr.max_cll = static_cast<float>(max_nits);
-    space.hdr.max_fall = static_cast<float>(max_fall);  // 0 without a grade: unknown, not announced
-  }
-  pl_swapchain_colorspace_hint(swapchain, &space);
+  const pl_color_space space = hinted_hdr10(max_nits, max_fall);
+  if (swapchain != nullptr) pl_swapchain_colorspace_hint(swapchain, &space);
   channel->info(
       "--hdr-metadata: announced maximum {:.0f} nits, MaxFALL {:.0f} (peak {:.0f}, SDR white {:.0f})",
       max_nits, max_fall, peak, reference);

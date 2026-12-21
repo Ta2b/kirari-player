@@ -179,7 +179,9 @@ std::string DriftWatch::add(const ProcessResources& now, std::uint64_t chains) {
   if (chains_ != chains) chain_first_.reset();
   chains_ = chains;
   if (!chain_first_) chain_first_ = now;
-  if (!session_first_) session_first_ = now;
+  // The home screen before the first chain is no reference: a chain's memory would pass for a leak.
+  if (!session_first_ && chains > 0) session_first_ = now;
+  if (!session_first_) return resource_drift(*chain_first_, now);
   std::string drift = resource_drift(*chain_first_, now);
   // The session's reference only says what the chain's does not already say.
   if (const std::string since = resource_drift(*session_first_, now); !since.empty() && since != drift)

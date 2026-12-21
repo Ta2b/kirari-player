@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -86,6 +87,95 @@ TEST_CASE("relaunch.txt: round trip, instant and pause kept, read once", "[app][
   CHECK(read->reason == RelaunchReason::GpuLost);
   CHECK_FALSE(std::filesystem::exists(store));
   CHECK_FALSE(take_relaunch_target(store, 1010));
+}
+
+TEST_CASE("F50-02: a relaunch keeps the audio track, the subtitle track and the dropped subtitles",
+          "[app][relaunch]") {
+  const std::filesystem::path store = fresh_dir("kirari-relaunch-tracks") / "relaunch.txt";
+  const RelaunchTarget written{
+      .file = "/v/e01.mkv",
+      .start_us = 5'000'000,
+      .reason = RelaunchReason::GpuLost,
+      .written_s = 1000,
+      .tracks = {.audio = 2, .subtitle = 4, .dropped_subtitles = {"/v/e01.fr.ass", "/v/sous-titres é.srt"}}};
+  REQUIRE(write_relaunch_target(store, written));
+  const auto read = take_relaunch_target(store, 1001);
+  REQUIRE(read);
+  CHECK(read->tracks.audio == 2);
+  REQUIRE(read->tracks.subtitle);
+  CHECK(*read->tracks.subtitle == 4);
+  CHECK(read->tracks.dropped_subtitles == written.tracks.dropped_subtitles);
+  // Subtitles turned off stay off; nothing written keeps the choice by language.
+  const RelaunchTarget off{
+      .file = "/v/e01.mkv", .written_s = 1000, .tracks = {.subtitle = std::optional<int>()}};
+  REQUIRE(write_relaunch_target(store, off));
+  const auto read_off = take_relaunch_target(store, 1001);
+  REQUIRE(read_off);
+  CHECK_FALSE(read_off->tracks.audio);
+  REQUIRE(read_off->tracks.subtitle);
+  CHECK_FALSE(*read_off->tracks.subtitle);
+  REQUIRE(write_relaunch_target(store, RelaunchTarget{.file = "/v/e01.mkv", .written_s = 1000}));
+  const auto read_plain = take_relaunch_target(store, 1001);
+  REQUIRE(read_plain);
+  CHECK_FALSE(read_plain->tracks.subtitle);
+  CHECK(read_plain->tracks.dropped_subtitles.empty());
+}
+
+TEST_CASE("F20-01: every relaunch after a loss waits for the card, a TDR classed as a CUDA crash too",
+          "[app][relaunch]") {
+  PlayOptions options;
+  CHECK_FALSE(relaunched_after_loss(options, std::nullopt));
+  for (const RelaunchedFor reason :
+       {RelaunchedFor::GpuLost, RelaunchedFor::CudaCrash, RelaunchedFor::SurfaceLost}) {
+    options.relaunched = reason;
+    CHECK(relaunched_after_loss(options, std::nullopt));
+  }
+  for (const RelaunchedFor reason : {RelaunchedFor::Settings, RelaunchedFor::EngineUpdated}) {
+    options.relaunched = reason;
+    CHECK_FALSE(relaunched_after_loss(options, std::nullopt));
+  }
+  options.relaunched = RelaunchedFor::Settings;
+  CHECK(relaunched_after_loss(options, RelaunchTarget{.reason = RelaunchReason::CudaCrash}));
+}
+
+TEST_CASE("F19-03: a relaunch asked on the home screen comes back to it, not to the launch's file",
+          "[app][relaunch]") {
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-home");
+  bool relaunch = false;
+  const PlayerPaths paths{.data = dir, .relaunch = &relaunch};
+  REQUIRE(ask_relaunch(paths, {}, std::nullopt, false, RelaunchReason::Settings));
+  PlayOptions options;
+  options.file = "/v/ep1.mkv";  // the launch's argument, replayed
+  options.relaunched = RelaunchedFor::Settings;
+  const auto taken = take_relaunch(options, paths, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(taken->file.empty());
+  CHECK(options.file.empty());
+}
+
+TEST_CASE("F24-01: a presentation frozen by a TDR relaunches on the video playing", "[app][relaunch]") {
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-stall");
+  bool relaunch = false;
+  RelaunchedFor reason = RelaunchedFor::None;
+  const PlayerPaths paths{.data = dir, .relaunch = &relaunch, .relaunch_reason = &reason};
+  // Nothing armed (home screen, scripted run, second loss within the minute): the guard exits as before.
+  clear_stall_relaunch();
+  CHECK_FALSE(ask_stall_relaunch());
+  CHECK_FALSE(relaunch);
+  set_stall_relaunch(paths, dir / "e01.mkv", RelaunchTracks{.audio = 1});
+  CHECK(ask_stall_relaunch());
+  CHECK(relaunch);
+  CHECK(reason == RelaunchedFor::GpuLost);
+  const auto target = take_relaunch_target(relaunch_target_file(dir), core::unix_now_s());
+  REQUIRE(target);
+  CHECK(target->file == dir / "e01.mkv");
+  CHECK(target->reason == RelaunchReason::GpuLost);
+  CHECK_FALSE(target->start_us);  // the remembered resume point applies
+  CHECK(target->tracks.audio == 1);
+  clear_stall_relaunch();
+  relaunch = false;
+  CHECK_FALSE(ask_stall_relaunch());
+  CHECK_FALSE(relaunch);
 }
 
 // D52-01: our CUDA kernels crashing on a healthy screen is not a lost card; the relaunch keeps its reason and
@@ -240,6 +330,28 @@ TEST_CASE("Relaunch: the arguments replayed, without the previous --relaunched="
   CHECK(kept[0] == "C:\\Mes vidéos\\a.mkv");
   CHECK(kept[1] == "--fullscreen");
   CHECK(kept[2] == "--relaunched=gpu-lost");
+}
+
+TEST_CASE("F19-04: --relaunched= goes before \"--\", where it is still read as an option",
+          "[app][relaunch]") {
+  const std::array<std::string_view, 3> launched{"--fullscreen", "--", "-episode.mkv"};
+  const std::vector<std::string> kept = relaunch_arguments(launched, RelaunchedFor::GpuLost);
+  REQUIRE(kept.size() == 4);
+  CHECK(kept[0] == "--fullscreen");
+  CHECK(kept[1] == "--relaunched=gpu-lost");
+  CHECK(kept[2] == "--");
+  CHECK(kept[3] == "-episode.mkv");
+  // The replayed line reads back: one file, the reason.
+  std::vector<std::string_view> replayed(kept.begin(), kept.end());
+  const auto options = parse_play_options(replayed);
+  REQUIRE(options);
+  CHECK(options->file == "-episode.mkv");
+  CHECK(options->relaunched == RelaunchedFor::GpuLost);
+  // A file named like an option after "--" is a file, not a previous reason.
+  const std::array<std::string_view, 2> odd{"--", "--relaunched=x.mkv"};
+  const std::vector<std::string> odd_kept = relaunch_arguments(odd, RelaunchedFor::Settings);
+  REQUIRE(odd_kept.size() == 3);
+  CHECK(odd_kept[2] == "--relaunched=x.mkv");
 }
 
 TEST_CASE("Relaunch: _spawnv quoting follows CommandLineToArgvW", "[app][relaunch]") {

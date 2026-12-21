@@ -83,7 +83,7 @@ void StatsSink::flush() {
   // One key per batch, in order (the writing thread takes the pending keys in order): no batch replaces
   // another one.
   writer_.post(std::format("stats.{:012}", ++chunks_),
-               [out = &out_, text = std::exchange(pending_, {})]() -> std::expected<void, Refusal> {
+               [out = out_, text = std::exchange(pending_, {})]() -> std::expected<void, Refusal> {
                  out->write(text.data(), static_cast<std::streamsize>(text.size()));
                  out->flush();
                  // A full disk or a lost share: the bench reading these lines must not take a truncated file.

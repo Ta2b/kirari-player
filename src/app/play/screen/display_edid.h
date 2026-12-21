@@ -46,7 +46,7 @@ struct DisplayFacts {
   std::optional<double> cta_min_nits;
   std::optional<double> displayid_peak_nits;
   std::optional<double> displayid_min_nits;
-  std::optional<bool> displayid_oled;  // block 0x21 read: AMOLED or not
+  std::optional<bool> displayid_oled;  // block 0x21: AMOLED or LCD; unspecified: nothing
   bool oled = false;
   // Usable variable refresh rate (VRR): DRM property vrr_capable under Linux (the compositor arms it as it
   // pleases, KDE in full screen); under Windows, the EDID's VRR range (vrr_range), never presentation without

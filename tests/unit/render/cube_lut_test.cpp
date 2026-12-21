@@ -228,3 +228,18 @@ TEST_CASE("write_cube: the written LUT is read back within 1e-6, title and size 
 
 }  // namespace
 }  // namespace kirari::render
+
+namespace kirari::render {
+
+TEST_CASE("F23-15: a zero written with a large exponent is a zero", "[render][lut]") {
+  std::string text = cube_text(17);
+  const std::size_t first = text.find('\n') + 1;  // the first node, black: "0 0 0"
+  text.replace(first, text.find('\n', first) - first, "0e999 0.0e400 -0e999");
+  const auto lut = parse_cube(text);
+  REQUIRE(lut);
+  CHECK(lut->rgb[0] == 0.0F);
+  CHECK(lut->rgb[1] == 0.0F);
+  CHECK(lut->rgb[2] == 0.0F);
+}
+
+}  // namespace kirari::render
