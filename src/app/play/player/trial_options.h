@@ -1,9 +1,10 @@
-// The trial registry: the command-line options accepted only with --debug, the menu's "(test)" boxes
-// (PlaySettings::experimental) and the KIRARI_AB_ bench variables, each with its kind, its decision date and
-// where it is decided. Rule: no trial without a date, a measurement and a decision.
-// tools/ci/check-trial-options.py reads these tables and makes the rules fail when a date has passed: one
-// then decides (keep as default, keep as fallback, delete) or pushes the date back with a justification in
-// the PR.
+// The trial registry: the command-line options accepted only with --debug, the menu settings marked as
+// trials (PlaySettings::experimental and the boxes whose tooltip says "A trial" or "experimental"), the
+// KIRARI_AB_ bench variables, the compile-time gates of the chain plan and the bits of
+// gpu::BackendInit::trials, each with its kind, its decision date and where it is decided. Rule: no trial
+// without a date, a measurement and a decision. tools/ci/check-trial-options.py reads these tables and makes
+// the rules fail when a date has passed or when the cited document does not name the entry: one then decides
+// (keep as default, keep as fallback, delete) or pushes the date back with a justification in the PR.
 #pragma once
 
 #include <algorithm>
@@ -14,8 +15,9 @@
 namespace kirari::app::play {
 
 enum class Trial : std::uint8_t {
-  Essai,    // a toggle to judge: default, fallback or deletion at the given date
-  Secours,  // the old path of a default, to compare or fall back; deleted at the date unless measured
+  Essai,    // a toggle to judge, off by default: default, fallback or deletion at the given date
+  Secours,  // the old path of a default (the new path is on), to compare or fall back; deleted at the date
+            // unless measured
   Outil,    // a measurement or diagnostic aid, without a date; does not change the default
 };
 
@@ -23,7 +25,15 @@ struct TrialOption {
   std::string_view name;  // the option without a value ("--present"), or the play.toml key ("experimental.…")
   Trial kind;
   std::string_view until;  // YYYY-MM-DD, the decision; empty for a tool
-  std::string_view where;  // the document or the work that decides
+  std::string_view where;  // the document that names it, with its measurement or its recipe
+};
+
+// A bit of gpu::BackendInit::trials (backend.h, rife_trials.h, gmfss_trials.h). set_by: the registry line
+// that turns it on or off, or "reference card" (chain/plan/reference_card.h).
+struct TrialBit {
+  std::string_view name;  // the constant
+  std::string_view set_by;
+  std::string_view where;  // the document that names it
 };
 
 // --- The registry ---
@@ -34,6 +44,7 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--span-tiles-check",       Trial::Outil,   "",           "docs/engines.md"},
     // RIFE, DistilDRBA and the warp.
     {"--rife-image",             Trial::Outil,   "",           "docs/interpolation.md"},
+    {"--exact-pose-time",        Trial::Outil,   "",           "docs/interpolation.md"},
     // GMFSS and GMFlow.
     {"--no-gmfss-feature-reuse", Trial::Secours, "2027-01-05", "docs/engines.md"},
     // The ring, the held frames and shot by shot.
@@ -68,45 +79,80 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--vk-weights-columns",     Trial::Essai,   "2026-12-31", "docs/engines.md"},
 };
 
-// The menu's "(test)" boxes, kept in play.toml ([experimental]). A command-line option can set one for one
-// playback.
+// The menu's trial settings, by their play.toml key: the "(test)" boxes ([experimental]) and the settings
+// whose model comment or tooltip calls them a trial or experimental. A command-line option can set one for
+// one playback.
 inline constexpr TrialOption kTrialSettings[]{
     {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/engines.md"},
+    {"interpolation.lighter_fast_pairs", Trial::Essai,   "2027-01-31", "docs/interpolation.md"},
+    {"interpolation.fewer_fast_passes",  Trial::Essai,   "2027-01-31", "docs/interpolation.md"},
+    {"hdr.bright_lights",                Trial::Essai,   "2027-01-31", "docs/anime-hdr.md"},
 };
 
 // The environment variables of the A/B trials ("env: bench" marker, tools/ci/check-no-getenv.sh): the only
 // exception to the "no getenv" rule, held in the same registry and to the same dates.
 inline constexpr TrialOption kTrialEnv[]{
-    // SPAN, RIFE and DistilDRBA: decided at their migration.
-    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
-    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
-    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Essai, "2026-12-22", "docs/engines.md"},
-    {"KIRARI_AB_RIFE_RESIDENT",               Trial::Essai, "2026-12-22", "docs/engines.md"},
+    // A Secours line keeps a default path on and gives its former path back with "=0"; an Essai stays off
+    // unless set. SPAN, RIFE and DistilDRBA: decided at their migration.
+    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Secours, "2026-12-22", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Secours, "2026-12-22", "docs/engines.md"},
+    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Secours, "2026-12-22", "docs/engines.md"},
+    {"KIRARI_AB_RIFE_RESIDENT",               Trial::Secours, "2026-12-22", "docs/engines.md"},
+    // CUDA RIFE without a preset: tuned on the bench, same bits as the reference shape (nets/rife/engine.cpp).
+    {"KIRARI_AB_RIFE_TUNE",                   Trial::Essai, "2027-01-31", "docs/engines.md"},
     {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/engines.md"},
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2026-12-31", "docs/engines.md"},
+    // CUDA TemporalFix: the sums of its convolutions, "mixed" or "f32" instead of f16, to measure the quality
+    // f16 costs against the Vulkan reference and the time each option takes (docs/temporalfix.md).
+    {"KIRARI_AB_TFIX_SUMS",                   Trial::Essai, "2027-01-31", "docs/temporalfix.md"},
     // Vulkan: float16 sums of the packed direct path flushed every 16, 32 or 64 channels (device/profile.h).
     {"KIRARI_AB_VK_F16P_FLUSH",               Trial::Essai, "2026-12-31", "docs/engines.md"},
+    // Vulkan: GMFSS splat by native atomic float addition (VK_EXT_shader_atomic_float, gmfss_splat.comp).
+    {"KIRARI_AB_VK_ATOMIC_FLOAT",             Trial::Essai, "2027-01-31", "docs/engines.md"},
     // Vulkan: Conv as float16 products in pairs with a float sum (v_dot2_f32_f16, net/program.h,
     // Target::f16_dot2), by default under RADV; 0 turns it off (fallback, ABBA), 1 forces it in GLSL under
     // the AMD driver (trial to measure on a Radeon 860M).
-    {"KIRARI_AB_VK_F16_DOT2",                 Trial::Essai, "2027-01-31", "docs/engines.md"},
+    {"KIRARI_AB_VK_F16_DOT2",                 Trial::Secours, "2027-01-31", "docs/engines.md"},
     // Vulkan: compiler statistics per pipeline (registers, scratch memory), a diagnostic
     // (compute/context_create.cpp, tools/vk/isa_audit.py).
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/engines.md"},
     // GMFSS and GMFlow.
-    {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Essai, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Essai, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFLOW_GLOBAL_PREFETCH",      Trial::Essai, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFLOW_MLP_COMPACT96",        Trial::Essai, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFLOW_MLP_PAIRS",            Trial::Essai, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFLOW_MLP_STRICT64",         Trial::Essai, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFSS_FEATURE_WIDTH",         Trial::Essai, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Essai, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Secours, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Secours, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_GLOBAL_PREFETCH",      Trial::Secours, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_MLP_COMPACT96",        Trial::Secours, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_MLP_PAIRS",            Trial::Secours, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFLOW_MLP_STRICT64",         Trial::Secours, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFSS_FEATURE_WIDTH",         Trial::Secours, "2027-01-05", "docs/engines.md"},
+    {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Secours, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFSS_SPLAT_CROP",            Trial::Essai, "2027-01-05", "docs/engines.md"},
     // Presentation.
-    {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Essai, "2026-12-31", "docs/interpolation.md"},
+    {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Secours, "2026-12-31", "docs/anime-hdr.md"},
     {"KIRARI_AB_SWAP_DEPTH",                  Trial::Essai, "2026-12-31", "docs/interpolation.md"},
+};
+
+// The compile-time gates of the chain plan (auto_config.h): a path built and tested, kept out of Auto until
+// its bench has spoken.
+inline constexpr TrialOption kTrialConstants[]{
+    {"kDistilDrbaInAuto",                     Trial::Essai, "2027-01-31", "docs/interpolation.md"},
+    {"kLightSpanInAuto",                      Trial::Essai, "2027-01-31", "docs/engines.md"},
+    {"kAnime4kInAuto",                        Trial::Essai, "2027-01-31", "docs/anime4k.md"},
+};
+
+// The trial bits of gpu::BackendInit::trials, set by chain_backend_init (player_engines.cpp): each one is
+// governed by a line of the tables above, or reserved to the reference card. The pose field is the default
+// under RIFE since its measurement (docs/interpolation.md); --exact-pose-time turns it off.
+inline constexpr TrialBit kTrialBits[]{
+    {"kTrialPoseField",          "--exact-pose-time",        "docs/interpolation.md"},
+    {"kTrialPackedWarp",         "reference card",           "docs/engines.md"},
+    {"kTrialGmfssDirectSplats",  "reference card",           "docs/engines.md"},
+    {"kTrialGmfssFeatureReuse",  "--no-gmfss-feature-reuse", "docs/engines.md"},
+    {"kTrialVkNoMatrix",         "--vk-no-matrix",           "docs/engines.md"},
+    {"kTrialVkAutotune",         "--vk-autotune",            "docs/engines.md"},
+    {"kTrialVkInt8Dot4",         "--vk-int8-dot4",           "docs/engines.md"},
+    {"kTrialVkCoopmatM8",        "--vk-coopmat-m8",          "docs/engines.md"},
+    {"kTrialVkWeightsColumns",   "--vk-weights-columns",     "docs/engines.md"},
 };
 // clang-format on
 

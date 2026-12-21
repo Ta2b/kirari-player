@@ -27,7 +27,7 @@ struct CurlRun {
   std::string body;
 };
 
-// --- Lancer curl ---
+// --- Running curl ---
 
 std::expected<CurlRun, Refusal> run_curl(const fs::path& curl, std::vector<std::string> args, int max_seconds,
                                          const std::stop_token& stop, std::size_t max_bytes) {
@@ -78,6 +78,11 @@ std::string curl_quoted(std::string_view value) {
   return out;
 }
 
+constexpr std::string_view kCurlConfigPrefix = ".curl-";
+constexpr std::string_view kCurlConfigSuffix = ".conf";
+// Far beyond the longest question: a configuration this old was left by a player killed during curl.
+constexpr std::chrono::minutes kStaleConfig{10};
+
 bool one_line(std::string_view value) {
   return value.find_first_of(std::string_view("\r\n\0", 3)) == std::string_view::npos;
 }
@@ -86,11 +91,11 @@ bool one_line(std::string_view value) {
 
 // --- Questions ---
 
-std::expected<std::string, Refusal> query_https(std::string_view url,
-                                                std::optional<std::string_view> json_body, int max_seconds,
-                                                const std::stop_token& stop, std::size_t max_bytes) {
-  const auto curl = system_tool("curl");
-  if (!curl) return refuse(RefusalCode::LibraryUnavailable, "curl not found");
+std::expected<std::vector<std::string>, Refusal> query_https_args(std::string_view url,
+                                                                  std::optional<std::string_view> json_body,
+                                                                  int max_seconds, std::size_t max_bytes) {
+  if (!curl_command_url(url) || (json_body && !curl_command_text(*json_body)))
+    return refuse(RefusalCode::FieldOutOfRange, "request: only printable ASCII goes on curl's command line");
   std::vector<std::string> args = curl_https_args(url, static_cast<std::int64_t>(max_bytes), max_seconds);
   if (json_body) {
     // --data-raw: a leading "@" does not make it read a file from the machine.
@@ -99,7 +104,17 @@ std::expected<std::string, Refusal> query_https(std::string_view url,
       args.push_back(std::move(arg));
   }
   end_with_status(args, url);
-  auto run = run_curl(*curl, std::move(args), max_seconds, stop, max_bytes);
+  return args;
+}
+
+std::expected<std::string, Refusal> query_https(std::string_view url,
+                                                std::optional<std::string_view> json_body, int max_seconds,
+                                                const std::stop_token& stop, std::size_t max_bytes) {
+  auto args = query_https_args(url, json_body, max_seconds, max_bytes);
+  if (!args) return std::unexpected(args.error());
+  const auto curl = system_tool("curl");
+  if (!curl) return refuse(RefusalCode::LibraryUnavailable, "curl not found");
+  auto run = run_curl(*curl, std::move(*args), max_seconds, stop, max_bytes);
   if (!run) return std::unexpected(run.error());
   if (run->exit_code != 0) return std::unexpected(curl_failure(run->exit_code, run->status));
   if (run->too_long) return refuse(RefusalCode::DecodeFailed, "reply longer than expected");
@@ -122,14 +137,30 @@ std::expected<std::string, Refusal> curl_private_config(const PrivateQuery& quer
   return text;
 }
 
+std::vector<std::string> private_query_args(std::string_view url, std::string_view config_file,
+                                            int max_seconds) {
+  std::vector<std::string> args =
+      curl_https_args(url, static_cast<std::int64_t>(kMaxAnswerBytes), max_seconds);
+  // Without -f: a refusal from the server (expired token, 401) returns its status and its body instead of a
+  // silent failure. Without -L: these endpoints never redirect, and the token has no reason to follow one.
+  std::erase(args, std::string("-fsSL"));
+  for (std::string arg : {std::string("-sS"), std::string("-K"), std::string(config_file)})
+    args.push_back(std::move(arg));
+  end_with_status(args, url);
+  return args;
+}
+
 std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& query,
                                                           const std::filesystem::path& private_dir,
                                                           int max_seconds, const std::stop_token& stop) {
+  if (!curl_command_url(query.url))
+    return refuse(RefusalCode::FieldOutOfRange, "request: only printable ASCII goes on curl's command line");
   const auto curl = system_tool("curl");
   if (!curl) return refuse(RefusalCode::LibraryUnavailable, "curl not found");
   auto config = curl_private_config(query);
   if (!config) return std::unexpected(config.error());
-  const fs::path file = private_scratch_name(private_dir, ".curl-", ".conf");
+  forget_stale_scratch(private_dir, kCurlConfigPrefix, kCurlConfigSuffix, kStaleConfig);
+  const fs::path file = private_scratch_name(private_dir, kCurlConfigPrefix, kCurlConfigSuffix);
   // The token does not stay on the disk, whatever the exit.
   const struct Erase {
     const fs::path& file;
@@ -138,16 +169,9 @@ std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& qu
       fs::remove(file, ignored);
     }
   } erase{file};
-  if (auto written = write_private_file(file, *config); !written) return std::unexpected(written.error());
-  std::vector<std::string> args =
-      curl_https_args(query.url, static_cast<std::int64_t>(kMaxAnswerBytes), max_seconds);
-  // Without -f: a refusal from the server (expired token, 401) returns its status and its body instead of a
-  // silent failure.
-  std::erase(args, std::string("-fsSL"));
-  for (std::string arg : {std::string("-sSL"), std::string("-K"), onnx::ansi_safe_path(file)})
-    args.push_back(std::move(arg));
-  end_with_status(args, query.url);
-  auto run = run_curl(*curl, std::move(args), max_seconds, stop, kMaxAnswerBytes);
+  if (auto written = write_private_scratch(file, *config); !written) return std::unexpected(written.error());
+  auto run = run_curl(*curl, private_query_args(query.url, onnx::ansi_safe_path(file), max_seconds),
+                      max_seconds, stop, kMaxAnswerBytes);
   if (!run) return std::unexpected(run.error());
   if (run->exit_code != 0) return std::unexpected(curl_failure(run->exit_code, run->status));
   if (run->too_long) return refuse(RefusalCode::DecodeFailed, "reply longer than expected");

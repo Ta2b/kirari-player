@@ -43,6 +43,12 @@ std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendIn
   if (!*fused) return false;
   c.rife_motion_half = std::move(**fused);
   c.rife_half_size = half;
+  c.native_networks.push_back({.role = NativeRole::RifeHalf,
+                               .model = *c.rife_model,
+                               .size = half,
+                               .geometry = g,
+                               .motion = true,
+                               .output = onnx::RifeFusedOutput::Motion});
   log->info("per-pair scale: strong motion estimated at {}x{} (instead of {}x{})", half.width, half.height,
             c.rife_size.width, c.rife_size.height);
   return true;

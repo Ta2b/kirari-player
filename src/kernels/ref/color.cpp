@@ -47,7 +47,7 @@ Result<void> check_yuv(const YuvImage& image) {
     }
   }
   for (const PlaneU16* p : {&image.y, &image.u, &image.v}) {
-    if (auto ok = check_plane(*p, "plan YUV"); !ok) return ok;
+    if (auto ok = check_plane(*p, "YUV plane"); !ok) return ok;
     if (auto ok = check_samples(*p, image.format, "YUV sample"); !ok) return ok;
   }
   return {};

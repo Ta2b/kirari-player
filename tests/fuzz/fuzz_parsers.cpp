@@ -1,7 +1,7 @@
 // The file and stream readers fed from outside: an ONNX model (the repository's only protobuf reader), an SRT
-// and its encoding, a .cube LUT, a deflate stream (downloaded wheels and zips), the update manifest, the
-// engine index, update.toml, the import of an AnimeJaNai .ini, the command line. Each reads arbitrary bytes
-// without crashing or reading outside the buffer; some also check a property (fuzz_check.h).
+// and its encoding, a .cube LUT, the update manifest, update.toml, the command line, and the answers of the
+// online services (AniList, AniSkip, AnimeThemes, read by json_scan.h). Each reads arbitrary bytes without
+// crashing or reading outside the buffer; some also check a property (fuzz_check.h).
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -13,6 +13,10 @@
 
 #include "../support/onnx_blend.h"
 #include "app/play/player/options.h"
+#include "app/play/session/anilist.h"
+#include "app/play/session/animethemes.h"
+#include "app/play/session/aniskip.h"
+#include "app/play/system/json_scan.h"
 #include "app/play/system/updater.h"
 #include "core/update_manifest.h"
 #include "fuzz_check.h"
@@ -137,5 +141,31 @@ int kirari::fuzz::options(const std::uint8_t* data, std::size_t size) {
     rest = end == std::string_view::npos ? std::string_view{} : rest.substr(end + 1);
   }
   (void)kirari::app::play::parse_play_options(args);
+  return 0;
+}
+
+// An answer of AniList, AniSkip or AnimeThemes, or KWin's JSON: a server or a proxy can send anything. The
+// enclosing object of any position is a part of the answer, between braces, that contains that position.
+int kirari::fuzz::online_answers(const std::uint8_t* data, std::size_t size) {
+  const std::string answer = text_of(data, size);
+  (void)kirari::app::play::anilist_series(answer);
+  (void)kirari::app::play::anilist_candidates(answer);
+  (void)kirari::app::play::aniskip_themes(answer, 1440.0);
+  for (const auto& theme : kirari::app::play::animethemes_audio(answer))
+    (void)kirari::app::play::covers_episode(theme.episodes, 3);
+  for (const std::string_view key : {"idMal", "startTime", "link", "userPreferred"}) {
+    (void)kirari::app::play::json_number(answer, key);
+    (void)kirari::app::play::json_string(answer, key);
+    (void)kirari::app::play::json_text(answer, key);
+  }
+  for (std::size_t at = 0; at < answer.size(); at += 1 + answer.size() / 16) {
+    const std::string_view object = kirari::app::play::json_enclosing_object(answer, at);
+    if (object.empty()) continue;
+    const auto start = static_cast<std::size_t>(object.data() - answer.data());
+    kirari::fuzz::require(start <= at && at < start + object.size() && start + object.size() <= answer.size(),
+                          "the enclosing object contains the position, inside the answer");
+    kirari::fuzz::require(object.front() == '{' && object.back() == '}',
+                          "an enclosing object is between braces");
+  }
   return 0;
 }

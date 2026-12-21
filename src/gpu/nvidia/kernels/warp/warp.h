@@ -34,7 +34,7 @@ struct WarpFlow {
 };
 
 struct WarpPlanesParams {
-  const void* image = nullptr;  // channels plans FP16 height × width
+  const void* image = nullptr;  // channel planes, FP16, height × width
   int channels = 0;             // 1 to 16
   int height = 0;
   int width = 0;
@@ -120,8 +120,9 @@ cudaError_t launch_warp_blend_packed(const WarpBlendParams& params, cudaStream_t
 // estimate is reliable, 0 otherwise. A single block; pan of params is not read.
 cudaError_t launch_pan_global(const WarpBlendParams& params, float* out, cudaStream_t stream);
 
-// Largest |displacement| of the 4 flow planes within the window, in window pixels, written as float bits into
-// *result (reset by the caller; positive values compare like integers).
+// Histogram of the largest |displacement| of the 4 flow planes at each point of the window
+// (kernels::flow_bin, quarter-pixel bins), added into result[0 .. kernels::kFlowBins - 1]: kFlowBins counters
+// (1 KB) the caller allocates and resets; the host takes the percentile from them.
 struct FlowMaxParams {
   const void* flow = nullptr;
   int plane_width = 0;

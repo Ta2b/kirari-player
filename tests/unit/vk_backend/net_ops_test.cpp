@@ -175,10 +175,7 @@ TEST_CASE("Network: strided copies (Concat, Split, Slice, Transpose, Reshape)", 
 // leaves the in-place slice intact.
 TEST_CASE("Network: Concat in one pass, in-place input included", "[vk_backend][net]") {
   NetRig rig = make_net_rig();
-  if (!rig.target.f16_storage) {
-    WARN("no 16-bit storage: the float16 Concat is not run here");
-    return;
-  }
+  if (!rig.target.f16_storage) SKIP("no 16-bit storage: the float16 Concat is not run here");
   ModelBuilder m;
   m.input("x", {2, 4, 9, 14}, kirari::lower::onnx::kFloat16);
   add_weight(m, "w1", {16, 4, 3, 3}, true, 81);

@@ -187,7 +187,7 @@ std::expected<std::string, Refusal> upscaled_luma(Reader& r, ArtcnnNative& net, 
   return (*clip)->outputs[0];
 }
 
-// Artoriuz's network, from y to the clamped upscaled luma.
+// The ArtCNN network, from y to the clamped upscaled luma.
 std::expected<std::string, Refusal> body(Reader& r, ArtcnnNative& net, const std::string& y) {
   std::string current = y, first;
   for (int i = 0; i < ArtcnnNative::kLayers; ++i) {

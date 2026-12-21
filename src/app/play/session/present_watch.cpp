@@ -90,7 +90,7 @@ void PresentWatch::tell_then_wait() {
                    [closed](const std::stop_token&, const ThreadReport&) {
                      SDL_ShowSimpleMessageBox(
                          SDL_MESSAGEBOX_ERROR, "Kirari Player",
-                         i18n::tr("kirari stopped responding inside the graphics driver and will close. "
+                         i18n::tr("Kirari stopped responding inside the graphics driver and will close. "
                                   "Start it again: it will present frames without presentation "
                                   "feedback on this driver."),
                          nullptr);

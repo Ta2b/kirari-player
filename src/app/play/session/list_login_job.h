@@ -54,10 +54,10 @@ class ListLoginJob {
 
   std::filesystem::path settings_dir_;
   std::filesystem::path accounts_file_;
+  std::mutex file_mutex_;  // one write of accounts_file_ at a time, outside mutex_
   mutable std::mutex mutex_;
   ListLoginState state_;
   ListAccounts accounts_;
-  std::optional<MalLogin> mal_;
   std::optional<std::string> mal_pasted_;
   std::stop_source browser_wait_;  // stopped by paste_mal: the pasted address takes the place of the return
   std::jthread thread_;            // last: stopped and joined before the rest

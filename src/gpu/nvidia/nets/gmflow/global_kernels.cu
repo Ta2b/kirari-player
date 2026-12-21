@@ -1,3 +1,6 @@
+// GMFlow's global matching and flow propagation (kernels.h): each token against all the tokens of the other
+// image (or of its own for the propagation), softmax shares kept in FP32 per row of threads. Reference:
+// GMFlow (arXiv 2111.13680).
 #include <cstdint>
 #include <limits>
 

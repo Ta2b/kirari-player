@@ -1,3 +1,7 @@
+// The IFNet of GMFSS Fortuna Union under CUDA (net.h, GmfssIfnetNative): the native RIFE convolutions
+// (nets/rife/net.h, create_ifnet) between an input kernel (frames and flow resized at each block's scale,
+// ONNX GridSample) and an output kernel (PixelShuffle of the transpose, flow accumulated). Reference: the
+// IFNet of RIFE (arXiv 2011.06294) as GMFSS Fortuna Union exports it (tools/gmfss/export_gmfss.py).
 #include <algorithm>
 #include <array>
 #include <cstddef>
