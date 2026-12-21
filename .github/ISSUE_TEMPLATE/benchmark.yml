@@ -8,7 +8,7 @@ body:
         Thank you for helping calibrate Kirari across real GPUs!
         To collect Vulkan kernel presets + playback timings on your card, run:
         ```sh
-        kirari --vk-autotune --stats=stats.csv your_episode.mkv
+        kirari --debug --vk-autotune --stats=stats.csv your_episode.mkv
         ```
         Then attach or paste the `autotune.tsv` cache file (`~/.cache/kirari/engines/vulkan/autotune.tsv` on Linux, or under `$XDG_CACHE_HOME`; `%LOCALAPPDATA%\kirari\engines\vulkan\autotune.tsv` on Windows) and the log from **Settings → General → Report a problem**.
   - type: input

@@ -172,10 +172,12 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
   }
   const std::array<panel::ChoiceLine, 3> lines{{
       {.name = performance,
-       .text = i18n::tr("SPAN in INT8 on cards with fast integer math (GTX 10 and 16, Radeon RX 5000 and "
-                        "6000 without matrix units, RDNA 4, RTX 20). A speed option that loses fine detail: "
-                        "38.5 to 41.8 dB on average against FP16, 36.1 dB on the worst frame (12 test "
-                        "frames); speed gain not measured. Only offered when the INT8 model is installed.")},
+       .text =
+           i18n::tr("SPAN in INT8 on cards with fast integer math (RTX 20 and GTX 16, RDNA 4, and RTX 30 "
+                    "and 40 under Vulkan; GTX 10 and Radeon RX 5000 and 6000 only through a trial). A "
+                    "speed option that loses fine detail: 38.5 to 41.8 dB on average against FP16, 36.1 dB "
+                    "on the worst frame (12 test frames); speed gain not measured. Only offered when the "
+                    "INT8 model is installed.")},
       {.name = balanced,
        .text = i18n::tr("Reduced precision where the player finds no visible difference (60 dB or more "
                         "against the full computation), full precision elsewhere. The gain depends on the "

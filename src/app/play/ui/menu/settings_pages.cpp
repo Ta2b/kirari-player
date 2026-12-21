@@ -332,9 +332,8 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
                 {.body = i18n::tr("How the picture is stretched to the window. Recommended: the default.")});
   panel::check(
       i18n::tr("Debanding"), d.deband, kDefaults.deband,
-      {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Can soften fine grain. "
-                        "Speed: minor cost. Quality impact: minor; can soften fine grain. Recommended: "
-                        "off.")});
+      {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Speed: minor cost. Quality "
+                        "impact: minor; can soften fine grain. Recommended: off.")});
   const bool changed = below();
   panel::next_box();
   oled_section(d, choices);

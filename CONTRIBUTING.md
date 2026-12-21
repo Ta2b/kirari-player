@@ -2,7 +2,7 @@
 
 Issues, GPU benchmarks, and pull requests in **English** or **French** are welcome.
 
-- **Hardware testers & benchmarks:** you don't need to write C++ to make a huge impact. Testing on **AMD Radeon**, **Intel Arc / iGPU**, **Windows**, or **NVIDIA RTX 20/30/50** and sharing logs or `--vk-autotune` results via the [GPU Benchmark template](.github/ISSUE_TEMPLATE/benchmark.yml) directly improves Auto calibration and Vulkan presets for everyone.
+- **Hardware testers & benchmarks:** you don't need to write C++ to make a huge impact. Testing on **AMD Radeon**, **Intel Arc / iGPU**, **Windows**, or **NVIDIA RTX 20/30/50** and sharing logs or `--debug --vk-autotune` results via the [GPU Benchmark template](.github/ISSUE_TEMPLATE/benchmark.yml) directly improves Auto calibration and Vulkan presets for everyone.
 - **Security vulnerabilities:** never open a public issue — see [`SECURITY.md`](SECURITY.md).
 - **Code & architecture guide:** read [`CLAUDE.md`](CLAUDE.md) first (build, tests, layout, coding rules), then [`docs/README.md`](docs/README.md). Code comments and documents are written in English (older French comments are being translated); UI strings (`i18n::tr("…")`) are in English with French translations in `src/app/play/i18n/`.
 
@@ -13,9 +13,9 @@ Issues, GPU benchmarks, and pull requests in **English** or **French** are welco
 - Run `clang-format-20 -i` on modified C++/CUDA files before pushing.
 - Any PR touching `src/gpu` or `src/kernels` must cite a measurement (ABBA benchmark, `nsys`, parity test, or bit-exact reference witness) in its commit message, as a structured line checked by its form: `Measurement: <command> <before> -> <after> on <card>`, `Parity: pass <n> cases on <card>` or `Witness: <64 hex fingerprint>` (`tools/ci/check-pr-measurement.sh`).
 
-## What CI Checks Automatically
+## What CI Checks (Run by the Maintainer, by Hand)
 
-Code formatting (`clang-format-20`), function complexity ratchet (`check-complexity.py`), acyclic module graph (`check-module-graph.py`), dated trial registry (`check-trial-options.py`), no stray `getenv`/`atoi`/raw threads, compiled GLSL shaders, `-Werror` on Linux and Windows, `clang-tidy` on changed files, unit & E2E tests on software Vulkan (`lavapipe`), CUDA compilation without a GPU, SHA-pinned GitHub Actions, and CodeQL.
+No workflow runs on a pull request: `ci.yml` and CodeQL are started by hand, in batches on `main`, and a PR merges on its local checks. Before opening one, run the scripts of `.github/workflows/rules.yml` (`tools/ci/check-*.sh`, `check-*.py`), `clang-format-20` and the tests of the modules you touched, and say so in the PR. What `ci.yml` checks: code formatting (`clang-format-20`), function complexity ratchet (`check-complexity.py`), acyclic module graph (`check-module-graph.py`), dated trial registry (`check-trial-options.py`), no stray `getenv`/`atoi`/raw threads, compiled GLSL shaders, `-Werror` on Linux and Windows, `clang-tidy` on changed files, unit & E2E tests on software Vulkan (`lavapipe`), CUDA compilation without a GPU, SHA-pinned GitHub Actions, and CodeQL.
 
 ## What You Should Verify Locally (and Note in Your PR)
 

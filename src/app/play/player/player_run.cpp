@@ -11,6 +11,7 @@
 #include <format>
 #include <fstream>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -38,6 +39,7 @@
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/after_gap.h"
 #include "app/play/player/close_watch.h"
+#include "app/play/player/crash_dump.h"
 #include "app/play/player/gpu_profile_out.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/player/latest_writer.h"
@@ -90,6 +92,7 @@
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/settings.h"
+#include "core/utf8_path.h"
 #include "core/vrr_floor.h"
 #include "media/demuxer.h"
 #include "media/selection.h"
@@ -873,6 +876,10 @@ bool rebuilt_for_vulkan(const Player& p, const PlaySettings& settings, const Cha
 std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings settings,
                                                         std::int64_t start_us, bool start_paused) {
   // --- Preparing the engines ---
+  // The crash steps of this chain (crash_dump.h): what a crash 40 minutes into playback must not blame on
+  // the engines' loading.
+  const std::string file_name = core::to_utf8(p.options.file.filename());
+  note_crash_stage(std::format("preparing the chain of {} (engines, kernel verdict)", file_name));
   settings = prepare_settings(p, settings, start_us, start_paused);
   const PlayOptions options = options_for(p.options, settings);
   // A refused or cancelled stage lets the video play without it; the benchmark measures the requested chain
@@ -943,7 +950,9 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
                   .keys = configured_keys(),
                   .actions = actions,
                   .source_fps = fps_of(p.video.frame_rate)};
+  note_crash_stage(std::format("playing {}", file_name));
   loop.run(failure);
+  note_crash_stage(std::format("closing the chain of {}", file_name));
   loop.finish_writes();
   p.quit = session.quit_asked();
   log_chain_end(p, c, chain, session, telemetry, loop.cadence, color.span_variant, bench_period_us);

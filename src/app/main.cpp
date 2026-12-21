@@ -510,9 +510,9 @@ int run_registration(kirari::app::play::Registration registration,
 // The session's log; returns its file (empty: stderr only). trial_dir: --data-dir, where settings and log
 // then go (the benchmark's runs). owner: this launch holds the player instance; another one (a scripted run
 // on the user's folder) writes its own kirari-scripted.log, so the log of the player already open is neither
-// rotated away nor mixed.
+// rotated away nor mixed. debug: --log-debug, the debug lines too (info otherwise).
 std::filesystem::path open_journal(const std::filesystem::path& home, const std::filesystem::path& data,
-                                   const std::filesystem::path& trial_dir, bool owner) {
+                                   const std::filesystem::path& trial_dir, bool owner, bool debug) {
   // The log also goes to <data>/kirari.log, started anew at each launch: opened from the Finder or Explorer,
   // the player has no terminal, and it is the file to attach to a report. Without a file (read-only folder,
   // path outside the code page), stderr only. Each line goes in cleaned: the home folder becomes "~".
@@ -543,7 +543,8 @@ std::filesystem::path open_journal(const std::filesystem::path& home, const std:
       sinks.push_back(kirari::redacting_sink(std::move(file_sink)));
   }
   const bool logs_to_file = sinks.size() > 1;
-  kirari::install_log_sinks(std::move(sinks), spdlog::level::info, /*asynchronous=*/true);  // 1.11
+  kirari::install_log_sinks(std::move(sinks), debug ? spdlog::level::debug : spdlog::level::info,
+                            /*asynchronous=*/true);  // 1.11
   log_open() = true;
   if (logs_to_file) {
     // A crash in a driver flushes nothing (no safe flush from a signal): a quarter of a second at most is
@@ -727,8 +728,9 @@ int run_player(int argc, char** argv) {
     std::error_code made;
     std::filesystem::create_directories(settings_dir, made);
   }
-  const std::filesystem::path log_file = open_journal(
-      place.home, data, options->data_dir ? settings_dir : std::filesystem::path(), instance != nullptr);
+  const std::filesystem::path log_file =
+      open_journal(place.home, data, options->data_dir ? settings_dir : std::filesystem::path(),
+                   instance != nullptr, options->log_debug);
   start_diagnostics(settings_dir, log_file, options->relaunched, scripted_launch(*options, args));
   report_role_refusals();
   if (normal_launch) {

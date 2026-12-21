@@ -1,7 +1,7 @@
 # Temporal stabilization (TemporalFix)
 
-Video > Upscaling > Stability (`[image] temporal_fix`: `off`, `light`, `normal`, `strong`; "Full size" in Advanced,
-half size by default). Off by default. Fused under CUDA and under Vulkan.
+Video > Upscaling > Stability (`[upscaling] stabilization`: `off`, `light`, `normal`, `strong`; "Stabilization size" in
+the same box, `stabilization_full_size`, half size by default). Off by default. Fused under CUDA and under Vulkan.
 
 TemporalFix (pifroggi, [vs_temporalfix](https://github.com/pifroggi/vs_temporalfix), Apache 2.0) removes the flicker
 from one frame to the next (grain, compression noise, lines that move for no reason): the network reads seven frames,

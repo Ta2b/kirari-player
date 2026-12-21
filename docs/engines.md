@@ -110,7 +110,7 @@ direct kernel, then the whole network by the end-to-end gate.
 
 Nothing is measured at load time. A layer takes, in order:
 
-1. its entry in the autotuner cache, when `kirari --vk-autotune` has measured this card;
+1. its entry in the autotuner cache, when `kirari --debug --vk-autotune` has measured this card;
 2. the preset table recorded on this very card (`tune/presets.h`, built by `tools/vk/presets_from_cache.py`
    from the caches in `tools/vk/presets/`): the RTX 4070 Ti (10de:2782) and the RX 6500 under RADV (1002:743f),
    matched by PCI vendor and device (`records_card`);

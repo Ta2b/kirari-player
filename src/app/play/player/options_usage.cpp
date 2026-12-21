@@ -67,7 +67,10 @@ std::string play_usage(bool debug) {
       "  --bench-level=N        plays the chain of level 0 to 4 (or auto); --bench-out=FILE writes the\n"
       "                         measurements there\n"
       "  --display-hz=HZ        with --hidden: simulates a screen at this refresh rate\n"
-      "  --first-run            welcome screen (engines), even if already seen\n"
+      "  --first-run            first-launch assistant (preferences and calibration), even if already\n"
+      "                         seen\n"
+      "  --hidden               hidden window (silent benchmark runs)\n"
+      "  --log-debug            kirari.log keeps the debug lines too (when support asks for them)\n"
       "  --keys=S:key,…         keys pressed automatically (tests), e.g. 3:Right,5:Space;\n"
       "                         export or export=FILE.mkv (or .mp4, .mov) starts exporting\n"
       "                         the current chain (export-lossless=FILE.mkv: lossless FFV1);\n"
@@ -82,13 +85,15 @@ std::string play_usage(bool debug) {
       "                         else 1000)\n"
       "kirari --register           registers the player with the system (\"Open with\", default\n"
       "                         player); --unregister removes this registration\n"
-      "Keys: space pause, ← → seek 5 s, ↑ ↓ volume, m mute, f full screen (Esc leaves it), q quit,\n"
-      "  a next audio track, j next subtitles, n / Shift+n next / previous episode,\n"
+      "Keys: space pause, ← → seek 5 s, ↑ ↓ volume, m mute, f, F11 or Alt+Enter full screen (Esc leaves\n"
+      "  it), q quit, a next audio track, j next subtitles, Ctrl+← / Ctrl+→ previous / next subtitle line,\n"
+      "  n / Shift+n next / previous episode, s / Shift+s screenshot with / without subtitles,\n"
       "  Page↑ / Page↓ next / previous chapter, o skip the credits, . and , frame by frame, z / x\n"
       "  subtitle delay, Ctrl+- / Ctrl++ audio delay, p settings, Tab statistics, Ctrl+0 neither grade nor\n"
       "  interpolation (the upscaling stays), Ctrl+G grade, Ctrl+I interpolation.\n"
       "Other commands: kirari bench (rates the machine), kirari compare (two chains side by side),\n"
-      "  kirari calibrate (the bench of the Results page); kirari bench --help, kirari compare --help\n",
+      "  kirari calibrate (the measure of Video > General > Calibration); kirari bench --help,\n"
+      "  kirari compare --help, kirari calibrate --help\n",
       kDefaultModelFile, kDefaultRifeFile, limits::kTrueHdrPeak.lo, limits::kTrueHdrPeak.hi);
   if (!debug) return usage + "Trial options: kirari --debug --help\n";
   return usage + trial_usage();
@@ -122,7 +127,9 @@ std::string trial_usage() {
          "  --no-anime-shots       fixed lift on SDR output too (default: the grade decided per shot;\n"
          "                         on HDR output the lift is always fixed)\n"
          "  --smooth-drawings      a drawing held 2 to 6 frames blends into motion (motion RIFE; the\n"
-         "                         Video menu option \"Smooth held drawings\" for this playback)\n"
+         "                         Video menu option \"Held drawings\" > \"Smooth\" for this playback)\n"
+         "  --no-emitters          Bright lights off for this playback (the saved setting stays)\n"
+         "  --emitters-mask        tool: heat map of the Bright lights mask (playback and HDR10 export)\n"
          "  --vk-no-matrix         tool: Vulkan as on a card without cooperative matrices (RX 6500)\n"
          "  --vk-autotune          tool: Vulkan times every layer and rebuilds its networks instead of\n"
          "                         taking the shipped tables of its GPU family (fills the tables)\n"

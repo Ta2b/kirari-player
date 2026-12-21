@@ -506,6 +506,72 @@ TEST_CASE("kirari play: each option of the trial registry requires --debug", "[a
   }
 }
 
+// --- Commands published to users ---
+
+namespace {
+
+// The "kirari …" commands of a document, as a user would copy them: from "kirari", "./kirari" or "kirari.exe"
+// followed by an option, "play" or a quoted file, to the closing backtick, a closing quote of the line, two
+// spaces (the comment column of README.txt) or the end of the line. "play" is dropped, as main() does.
+std::vector<std::vector<std::string>> published_commands(const std::filesystem::path& file) {
+  std::vector<std::vector<std::string>> commands;
+  std::ifstream in(file, std::ios::binary);
+  for (std::string line; std::getline(in, line);) {
+    for (std::size_t at = line.find("kirari"); at != std::string::npos; at = line.find("kirari", at + 1)) {
+      const bool starts = at == 0 || std::string_view(" `/").contains(line[at - 1]);
+      std::size_t next = at + std::string_view("kirari").size();
+      if (line.compare(next, 4, ".exe") == 0) next += 4;
+      if (!starts || line.compare(next, 1, " ") != 0) continue;
+      std::string rest = line.substr(next + 1);
+      if (const std::size_t end = rest.find_first_of('`'); end != std::string::npos) rest.resize(end);
+      if (const std::size_t end = rest.find("  "); end != std::string::npos) rest.resize(end);
+      if (!(rest.starts_with("-") || rest.starts_with("play ") || rest.starts_with('"'))) continue;
+      std::vector<std::string> args;
+      std::string arg;
+      bool quoted = false;
+      for (const char c : rest + ' ') {
+        if (c == '"') {
+          quoted = !quoted;
+        } else if (c == ' ' && !quoted) {
+          if (!arg.empty()) args.push_back(std::exchange(arg, {}));
+        } else {
+          arg += c;
+        }
+      }
+      if (!args.empty() && args.front() == "play") args.erase(args.begin());
+      if (!args.empty()) commands.push_back(std::move(args));
+    }
+  }
+  return commands;
+}
+
+}  // namespace
+
+// README, the issue template, the READMEs shipped in the archives and the documents: every command they give
+// is one the player accepts as written (a trial option written there without --debug is refused).
+TEST_CASE("kirari play: the commands published in the documents are accepted", "[app][options]") {
+  const std::filesystem::path root = std::filesystem::path(KIRARI_APP_SOURCE_DIR) / ".." / "..";
+  std::vector<std::filesystem::path> files{
+      root / "README.md", root / "CONTRIBUTING.md", root / ".github/ISSUE_TEMPLATE/benchmark.yml",
+      root / "tools/release/linux/README.txt", root / "tools/release/windows/README.txt"};
+  for (const auto& entry : std::filesystem::directory_iterator(root / "docs"))
+    if (entry.path().extension() == ".md") files.push_back(entry.path());
+  std::size_t seen = 0;
+  for (const auto& file : files) {
+    for (const auto& command : published_commands(file)) {
+      ++seen;
+      const std::vector<std::string_view> args(command.begin(), command.end());
+      const auto parsed = parse_play_options(args);
+      INFO(file.filename().generic_string()
+           << ": kirari "
+           << std::accumulate(command.begin(), command.end(), std::string(),
+                              [](std::string a, const auto& b) { return std::move(a) + b + ' '; }));
+      CHECK(parsed);
+    }
+  }
+  CHECK(seen >= 4);  // the README's call for testers, the template's, the Linux README's launch lines
+}
+
 }  // namespace kirari::app::play
 
 namespace kirari::app::play {

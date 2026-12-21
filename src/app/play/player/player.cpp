@@ -175,6 +175,7 @@ void save_before_next(const Player& player, const Reopen& reopen, const PlaySett
 // new profile). The window closed meanwhile: what the screen left is written, and false.
 bool calibrate_in_playback(Player& player, PlaySettings& settings, const auto& machine_now,
                            const core::SourceInfo& source, const PlayOptions& file_options) {
+  note_crash_stage("calibrating in playback");
   const CalibrationOutcome calibrated = calibrate_on_screen(player.screen, player.ui, player.paths,
                                                             player.settings_path.parent_path(), settings);
   settings =
@@ -191,6 +192,7 @@ bool leaves_after(Player& player, const PlayerPaths& paths, const Reopen& outcom
   if (outcome.export_job) {
     const ExportOutcome exported = [&] {
       const AwakeWhile awake;  // neither sleep nor screen off during an export, as during a build
+      note_crash_stage(std::format("exporting {}", core::to_utf8(file.filename())));
       return run_export(player, *outcome.export_job);
     }();
     player.quit = exported.end == ExportEnd::Quit;
