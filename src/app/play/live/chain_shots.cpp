@@ -71,6 +71,9 @@ void keep_on_stop(const std::shared_ptr<ShotJob::Cache>& state, const std::files
   if (dir.empty() || !state->read.load(std::memory_order_acquire)) return;
   if (state->complete.load(std::memory_order_acquire) || state->kept.load(std::memory_order_acquire)) return;
   if (timeline.size() == 0 || state->key.empty()) return;
+  // A finished analysis may be kept by the window's thread at the same moment (keep_if_done): the first to
+  // take kept writes it, the other nothing. A part is not taken: a later stop writes a longer one.
+  if (complete && state->kept.exchange(true, std::memory_order_acq_rel)) return;
   try {
     if (media::save_shot_cache(dir, state->key, timeline.shots(), complete, media::kShotCacheKeep,
                                timeline.flashes(), variant, timeline.dims())) {
@@ -150,7 +153,8 @@ void keep_if_done(const ShotWork& work, ShotJob& job) {
       note_cache_failure(dir);
     return {};
   };
-  job.cache->kept.store(true, std::memory_order_release);  // stopping the analysis no longer writes its part
+  // Taken first by the analysis stopping (keep_on_stop): it writes, not this one.
+  if (job.cache->kept.exchange(true, std::memory_order_acq_rel)) return;
   if (work.writer != nullptr) {
     work.writer->post("shots:" + job.cache->key, save);
   } else {

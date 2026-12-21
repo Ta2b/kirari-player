@@ -22,6 +22,7 @@
 #include "app/play/settings/paths.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/chain_notices.h"
+#include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/auto_config.h"
@@ -216,11 +217,8 @@ void log_stage_note(spdlog::logger& log, const StageNote& note) {
   const char* what = temporal                            ? "temporal stabilization"
                      : note.stage == ChainStage::Upscale ? "SPAN"
                                                          : "interpolation";
-  const char* change = "step refused, Balanced (FP16) instead";
-  if (note.change == StageChange::Cancelled)
-    change = "build cancelled, playing without it";
-  else if (note.change == StageChange::Dropped || temporal)
-    change = "refused, playing without it";
+  const char* change = note.change == StageChange::Cancelled ? "build cancelled, playing without it"
+                                                             : "refused, playing without it";
   log.warn("{}: {} ({})", what, change, note.refusal.detail);
 }
 
@@ -266,8 +264,10 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
           i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps);
   }
   forget_chain_facts();
-  // Each round remembers one more refusal: at most two levels and two stages, then a last attempt.
-  constexpr int kAttempts = 5;
+  // Each round remembers one more refusal: TemporalFix, SPAN and interpolation, each possibly once under CUDA
+  // and once more under Vulkan after a verdict move, then a last attempt without them. The move itself is not
+  // a refusal and takes no round.
+  constexpr int kAttempts = 7;
   std::optional<StageFailure> last;
   bool moved_to_vulkan = false;  // by a refused verdict, in an earlier round
   for (int attempt = 0; attempt < kAttempts; ++attempt) {
@@ -294,9 +294,16 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     }
     StageFailure& failure = chain.error();
     if (failure.refusal.key == kWindowClosedKey) return std::nullopt;  // window closed, like "q"
-    // The verdict moved the chain to Vulkan: the same round again on it, nothing remembered.
+    // The verdict moved the chain to Vulkan: the same round again on it, nothing remembered, or, for a
+    // preset in playback, an empty chain marked moved at once (run_chain derives it again for Vulkan's tier).
     if (restarts_on_vulkan(failure)) {
-      moved_to_vulkan = true;
+      if (after_vulkan_move(settings, memory != nullptr) == AfterVulkanMove::Rederive) {
+        log->info("kernel verdict: the chain is derived again for Vulkan before it loads");
+        ChainEngines moved;
+        moved.moved_to_vulkan = true;
+        return std::optional<ChainEngines>(std::move(moved));
+      }
+      if (!std::exchange(moved_to_vulkan, true)) --attempt;  // one move, which takes no round
       continue;
     }
     // A dropped video stops the whole preparation: nothing is remembered, playback moves to it. A lost device
@@ -311,9 +318,11 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
               failure.refusal.detail);
     // The end of the build log goes with "Report a problem". A cancellation is not a failure to report.
     if (!watch_now(failure.refusal)) note_build_failure(name(failure.refusal.code), failure.refusal.detail);
-    const std::string signature = failure.temporal_fix && watch_now(failure.refusal)
-                                      ? temporal_cancel_signature(library)
-                                      : stage_signature(stage, plan->settings, width, height, library, rates);
+    // TemporalFix refused alone (a verdict without Vulkan) goes like its refusal in playback: SPAN stays.
+    const std::string signature =
+        !failure.temporal_fix        ? stage_signature(stage, plan->settings, width, height, library, rates)
+        : watch_now(failure.refusal) ? temporal_cancel_signature(library)
+                                     : temporal_refusal_signature(library, width, height);
     refused.remember({.stage = stage,
                       .signature = signature,
                       .refusal = failure.refusal,
@@ -436,16 +445,26 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
 }
 
 // The chain released and moved to Vulkan after a refused verdict (chain_verdict.h): the round starts again
-// there. Without Vulkan to take it over, the CUDA chain stays, in the log.
+// there. Without Vulkan to take it over, the refused stage goes (prepare_chain remembers it and prepares
+// the chain without it, "Retry" brings it back); a refusal no stage carries (the ingestion, a kept crash)
+// leaves the CUDA chain, said on screen.
 std::optional<StageFailure> moved_to_vulkan(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                            const ChainJudgement& refused) {
-  if (auto moved = move_chain_to_vulkan(p, init, c, refused); !moved) {
-    log_channel("app")->warn("kernel verdict: no Vulkan to take over ({}); the CUDA chain stays",
-                             moved.error().detail);
-    // A picture judged wrong is not served without a word.
+                                            const ChainVerdict& refused) {
+  if (auto moved = move_chain_to_vulkan(p, init, c, refused.judgement); !moved) {
+    const auto log = log_channel("app");
     const i18n::Translated said =
-        i18n::ui_tr("Our CUDA kernels were refused on this card and Vulkan cannot take over (see log)");
+        refused.stage
+            ? i18n::ui_tr(
+                  "Our CUDA kernels were refused on this card and Vulkan cannot take over: playing "
+                  "without the refused stage (see log)")
+            : i18n::ui_tr("Our CUDA kernels were refused on this card and Vulkan cannot take over (see log)");
     p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+    if (refused.stage) {
+      log->warn("kernel verdict: no Vulkan to take over ({}); {} goes", moved.error().detail,
+                refused.judgement.refused);
+      return refused.stage;
+    }
+    log->warn("kernel verdict: no Vulkan to take over ({}); the CUDA chain stays", moved.error().detail);
     return std::nullopt;
   }
   return moved_to_vulkan_failure();
@@ -457,8 +476,13 @@ std::expected<bool, StageFailure> load_judged_span(Player& p, const gpu::Backend
                                                    const PlaySettings& settings) {
   auto loaded = load_span(p, init, c, settings);
   if (!loaded || !*loaded || !span_refusal_kept(p, init, c)) return loaded;
-  const ChainJudgement kept{.check = KernelCheck::Refused,
-                            .refused = std::format("SPAN {}x{} (verdict kept)", c.work.width, c.work.height)};
+  const std::string label = std::format("SPAN {}x{} (verdict kept)", c.work.width, c.work.height);
+  const ChainVerdict kept{
+      .judgement = {.check = KernelCheck::Refused, .refused = label},
+      .stage = StageFailure{
+          .refusal = {.code = RefusalCode::FeatureUnavailable,
+                      .detail = std::format("kernel verdict: {} refused, no Vulkan to take over", label)},
+          .stage = ChainStage::Upscale}};
   if (auto moved = moved_to_vulkan(p, init, c, kept)) return std::unexpected(std::move(*moved));
   return true;
 }
@@ -472,8 +496,8 @@ std::optional<StageFailure> loaded_chain_refused(Player& p, const gpu::BackendIn
                Refusal{RefusalCode::FieldMissing, "GMFSS alone: no GMFSS engine and no fallback RIFE loaded"},
                ChainStage::Motion)
         .error();
-  const ChainJudgement judged = check_chain_kernels(p, init, c, settings);
-  if (!moves_to_vulkan(judged)) return std::nullopt;
+  const ChainVerdict judged = check_chain_kernels(p, init, c, settings);
+  if (!moves_to_vulkan(judged.judgement)) return std::nullopt;
   return moved_to_vulkan(p, init, c, judged);
 }
 
@@ -542,6 +566,13 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   const auto log = log_channel("app");
   const bool direct = c.backend_name == "cuda";
   const std::string drba_key = inner_key("drba", library, {}, c.work.width, c.work.height);
+  // A missing model is not a kernel that fails: RIFE takes its place under CUDA too, rather than the whole
+  // interpolation going for the session.
+  if (!c.drba_found && c.rife_model) {
+    log->warn("DistilDRBA: model not found in the motion folders, RIFE instead");
+    p.ui.controls().warn(i18n::ui_tr("DistilDRBA unavailable: using RIFE"), host_now_us());
+    return true;
+  }
   if (!direct && inner.refused(ChainStage::Motion, drba_key) != nullptr) {
     log->info("DistilDRBA refused earlier in the session: {}",
               c.rife_model ? "RIFE" : "without interpolation");
@@ -604,6 +635,53 @@ WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const 
              : work;
 }
 
+// The interpolation an opening wants, decided before its backend exists.
+struct WantedMotion {
+  bool drba = false;        // DistilDRBA chosen, or shot by shot
+  bool shots_drba = false;  // the shot-by-shot Auto: DistilDRBA in addition to RIFE
+  bool gmfss_only = false;
+};
+
+// The engines of an opening on c's backend: SPAN (and a kept refusal of it), TemporalFix, DistilDRBA, RIFE
+// or GMFSS, the shot-by-shot settlement, then the verdict.
+Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, const PlaySettings& settings,
+                      const WantedMotion& wanted);
+
+// BackendLibrary::create refused at an opening: the other installed engines, like at the first opening, the
+// first that creates replacing p.library for the session (said on screen). A lost device or a closed
+// window is returned as it is, like the refusal when no other engine creates.
+std::expected<BackendLibrary::Instance, Refusal> other_backend(Player& p, const gpu::BackendInit& init,
+                                                               const Refusal& refused) {
+  const auto log = log_channel("app");
+  if (refused.code == RefusalCode::DeviceLost || refused.code == RefusalCode::Cancelled)
+    return std::unexpected(refused);
+  const std::string current = library_name(p);
+  log->warn("backend {} refused at this opening ({}: {}): the other engines are tried", current,
+            name(refused.code), refused.detail);
+  std::vector<std::filesystem::path> others = backend_candidates(p.paths);
+  std::erase_if(others, [&](const std::filesystem::path& path) {
+    return p.library && path.filename() == p.library->path().filename();
+  });
+  if (others.empty()) return std::unexpected(refused);
+  auto library = run_pumped<std::shared_ptr<BackendLibrary>>(
+      "backend", [others, init] { return BackendLibrary::choose(others, init); });
+  if (!library) {
+    log->warn("no other engine opens: {}", library.error().detail);
+    if (library.error().code == RefusalCode::DeviceLost || library.error().code == RefusalCode::Cancelled)
+      return std::unexpected(std::move(library.error()));
+    return std::unexpected(refused);
+  }
+  auto backend = run_pumped<BackendLibrary::Instance>(
+      "backend", [library = *library, init] { return BackendLibrary::create(library, init); });
+  if (!backend) return std::unexpected(refused);
+  p.library = std::move(*library);
+  note_engine_facts(library_name(p), std::format("{}: {} ({})", current, refused.detail, name(refused.code)));
+  log->warn("backend {} in place of {} for this session", library_name(p), current);
+  const i18n::Translated said = i18n::ui_tr("The engine did not start: another one plays (see log)");
+  p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+  return backend;
+}
+
 Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   const auto log = log_channel("app");
   const media::TrackInfo& video = p.video;
@@ -662,6 +740,7 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   const bool want_gmfss_only = gmfss_wanted(settings) == GmfssUse::Only;
   if (settings.rife_factor >= 2 && !c.rife_model && !(want_drba && c.drba_found) && !want_gmfss_only)
     return stage_refused(std::move(rife_found.error()), ChainStage::Motion);
+  const WantedMotion wanted{.drba = want_drba, .shots_drba = shots_drba, .gmfss_only = want_gmfss_only};
   show_loading(p.screen, p.ui, i18n::ui_tr("Loading"));
   const gpu::BackendInit init = chain_backend_init(p, settings, c.order_factor, c.reference_card);
   // On a refusal, the backend outlives its engines in p.spare_backend.
@@ -679,12 +758,34 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   } else {
     auto backend = run_pumped<BackendLibrary::Instance>(  // the window pumped
         "backend", [library = p.library, init] { return BackendLibrary::create(library, init); });
+    if (!backend) backend = other_backend(p, init, backend.error());
     if (!backend) return stage_refused(std::move(backend.error()), std::nullopt);
     c.backend = std::move(*backend);
   }
   c.backend_name = c.backend->capabilities().name;
   announce_backend(*log, *c.backend, gpu, p.library->path());
+  if (c.backend_name != "cuda") return load_engines(p, init, c, settings, wanted);
+  // A loss of the CUDA context while loading (a load-time check of a native kernel that faults) is kept like
+  // one in playback: the relaunch, or the next launch, plays this chain under Vulkan instead of losing the
+  // device again before any verdict.
+  const KernelVerdictKey crash_at = preparation_crash_key(p, c);
+  if (preparation_crash_kept(p, crash_at)) {
+    const ChainVerdict kept{.judgement = {.check = KernelCheck::Refused,
+                                          .crashed = true,
+                                          .refused = "a device loss while loading the CUDA chain (kept)"}};
+    if (auto moved = moved_to_vulkan(p, init, c, kept)) return std::unexpected(std::move(*moved));
+  }
+  Prepared loaded = load_engines(p, init, c, settings, wanted);
+  if (!loaded) static_cast<void>(keep_preparation_loss(p, crash_at, loaded.error().refusal));
+  return loaded;
+}
 
+Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, const PlaySettings& settings,
+                      const WantedMotion& wanted) {
+  const media::TrackInfo& video = p.video;
+  const bool want_drba = wanted.drba;
+  const bool shots_drba = wanted.shots_drba;
+  const bool want_gmfss_only = wanted.gmfss_only;
   if (c.model) {
     auto upscaled = load_judged_span(p, init, c, settings);
     if (!upscaled) return std::unexpected(std::move(upscaled.error()));
@@ -705,9 +806,13 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   auto rife = load_motion(p, init, c, settings, inner, library);
   if (!rife) return std::unexpected(std::move(rife.error()));
   if (!*rife) return std::nullopt;
+  // Shot by shot may return DistilDRBA: decided before the verdict, which then neither builds its reference
+  // nor names it in the crash key.
+  settle_chain(c, p.options);
+  if (!c.drba)
+    std::erase_if(c.native_networks, [](const NativeNetwork& n) { return n.role == NativeRole::Drba; });
   if (auto failed = loaded_chain_refused(p, init, c, settings, want_gmfss_only))
     return std::unexpected(std::move(*failed));
-  settle_chain(c, p.options);
   return std::optional<ChainEngines>(std::move(c));
 }
 

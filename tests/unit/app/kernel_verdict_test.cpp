@@ -3,10 +3,12 @@
 #include "app/play/engines/kernel_verdict.h"
 
 #include <cmath>
+#include <cstdint>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -57,7 +59,7 @@ TEST_CASE("Verdict: a wrong tile passes the global PSNR, not the per-tile judgme
   for (kernels::PlaneF& plane : hole.planes)
     for (int y = 200; y < 232; ++y)
       for (int x = 300; x < 332; ++x) plane.data[plane.index(x, y)] = 0.0F;
-  CHECK(verdict_psnr(a, hole) > kKernelVerdictMinDb);
+  CHECK(verdict_psnr(a, hole) > 30.0);  // the former floor
   CHECK(verdict_worst_tile_psnr(a, hole) < kKernelVerdictTileMinDb);
   // FP16 alone stays far above both thresholds.
   const auto f16 = tensor_bytes(a, gpu::TensorType::F16);
@@ -66,7 +68,8 @@ TEST_CASE("Verdict: a wrong tile passes the global PSNR, not the per-tile judgme
   CHECK(std::isinf(verdict_worst_tile_psnr(a, a)));
 }
 
-// The defects the audits proved visible and above 30 dB (rapports 08 and 63): each one has its criterion.
+// The defects the audits proved visible and above 30 dB, the former floor (rapports 08 and 63): each one has
+// its criterion.
 TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding is not",
           "[app][kernel_verdict]") {
   constexpr int kW = 960;
@@ -99,13 +102,13 @@ TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding i
     for (kernels::PlaneF& plane : b.planes)
       for (float& v : plane.data) v += 8.0F / 255.0F;
   });
-  CHECK(verdict_psnr(a, offset) > kKernelVerdictMinDb);
+  CHECK(verdict_psnr(a, offset) > 30.0);
   CHECK(refused(offset));
   // A blue cast of 13 levels.
   const kernels::RgbImage cast = changed([](kernels::RgbImage& b) {
     for (float& v : b.planes[2].data) v += 13.0F / 255.0F;
   });
-  CHECK(verdict_psnr(a, cast) > kKernelVerdictMinDb);
+  CHECK(verdict_psnr(a, cast) > 30.0);
   CHECK(refused(cast));
   // A 3 × 3 blur of the whole image.
   const kernels::RgbImage blur = changed([&](kernels::RgbImage& b) {
@@ -144,6 +147,64 @@ TEST_CASE("Verdict: the defects a PSNR lets through are refused, FP16 rounding i
   const kernels::RgbImage nan = changed([](kernels::RgbImage& b) { b.planes[1].data[5] = std::nanf(""); });
   CHECK(measure_verdict(a, nan).psnr_db < measure_verdict(a, f16).psnr_db);
   CHECK(refused(verdict_image(32, 48)));
+}
+
+// F63-01: a noise of 5 levels RMS (34 dB) and a 6-bit or 8-bit banding (47 dB) passed the 30 dB floor; FP16
+// rounding and a noise of 1.3 levels still pass.
+TEST_CASE("Verdict: a 5-level noise and a banded gradient are refused, FP16 is not",
+          "[app][kernel_verdict]") {
+  constexpr int kW = 960;
+  constexpr int kH = 540;
+  const kernels::RgbImage a = verdict_image(kW, kH);
+  const auto failure = [&](const kernels::RgbImage& b) { return verdict_failure(measure_verdict(a, b)); };
+  std::uint32_t seed = 777U;
+  const auto noise = [&](float rms) {
+    kernels::RgbImage b = a;
+    // Uniform in [-h, h]: RMS h / sqrt(3).
+    const float half = rms * std::sqrt(3.0F);
+    for (kernels::PlaneF& plane : b.planes)
+      for (float& v : plane.data) {
+        seed = seed * 1664525U + 1013904223U;
+        v += (static_cast<float>(seed >> 8U) / 16777216.0F * 2.0F - 1.0F) * half;
+      }
+    return b;
+  };
+  const kernels::RgbImage five = noise(0.02F);
+  INFO(verdict_measure_text(measure_verdict(a, five)));
+  CHECK(measure_verdict(a, five).psnr_db > 30.0);
+  CHECK_FALSE(failure(five).empty());
+  CHECK(failure(noise(0.005F)).empty());
+  const auto quantized = [&](int bits) {
+    kernels::RgbImage b = a;
+    const auto top = static_cast<float>((1 << bits) - 1);
+    for (kernels::PlaneF& plane : b.planes)
+      for (float& v : plane.data) v = std::round(v * top) / top;
+    return b;
+  };
+  for (const int bits : {6, 8}) {
+    const kernels::RgbImage banded = quantized(bits);
+    CAPTURE(bits);
+    INFO(verdict_measure_text(measure_verdict(a, banded)));
+    CHECK(measure_verdict(a, banded).psnr_db > kKernelVerdictMinDb);
+    CHECK(failure(banded).contains("banding"));
+  }
+  const kernels::RgbImage f16 =
+      image_from_bytes(tensor_bytes(a, gpu::TensorType::F16), kW, kH, gpu::TensorType::F16);
+  CHECK(measure_verdict(a, f16).levels > 0.95);
+  CHECK(failure(f16).empty());
+  CHECK(failure(quantized(12)).empty());
+  // A frame without a gradient to count is not judged on its levels.
+  const kernels::RgbImage flat(64, 48);
+  CHECK(measure_verdict(flat, flat).levels == 1.0);
+}
+
+// F08-02: the scene's frames drawn together are the frames drawn one by one.
+TEST_CASE("Verdict: the scene's frames share one background, the same images", "[app][kernel_verdict]") {
+  const std::vector<kernels::RgbImage> frames = verdict_scene_frames(1, 2, 96, 64);
+  REQUIRE(frames.size() == 2);
+  CHECK(frames[0] == verdict_scene_frame(1, 96, 64));
+  CHECK(frames[1] == verdict_scene_frame(2, 96, 64));
+  CHECK(verdict_scene_frames(0, 0, 96, 64).empty());
 }
 
 TEST_CASE("Verdict: the frame has saturated flats, pure black and white", "[app][kernel_verdict]") {
@@ -212,6 +273,35 @@ TEST_CASE("Verdict: a damaged line is no verdict, and the file keeps the latest 
     for (std::string line; std::getline(in, line);) ++lines;
   }
   CHECK(lines <= 64);
+  std::filesystem::remove_all(dir);
+}
+
+// F08-07: a full file drops its passed verdicts first, a kept crash stays.
+TEST_CASE("Verdict: a full file keeps its crashes and refusals before its passed verdicts",
+          "[app][kernel_verdict]") {
+  const std::filesystem::path dir = fresh_dir("evict");
+  const std::filesystem::path model = dir / "span.onnx";
+  std::ofstream(model) << "model";
+  const std::filesystem::path file = dir / "kernel-verdicts.tsv";
+  KernelVerdictKey crash{
+      .network = "crash:span", .card = "RTX", .driver = "1", .module = "m", .model = model};
+  crash.width = 64;
+  crash.height = 64;
+  REQUIRE(keep_verdict(file, crash, {.state = VerdictState::Crashed, .kept = std::time(nullptr)}));
+  KernelVerdictKey refused = crash;
+  refused.network = "span";
+  REQUIRE(keep_verdict(file, refused, {.state = VerdictState::Refused, .psnr_db = 20.0}));
+  KernelVerdictKey passed = crash;
+  passed.network = "rife-motion";
+  for (int size = 0; size < 70; ++size) {
+    passed.width = 100 + size;
+    REQUIRE(keep_verdict(file, passed, {.state = VerdictState::Passed, .psnr_db = 50.0}));
+  }
+  REQUIRE(cached_verdict(file, crash));
+  CHECK(cached_verdict(file, crash)->state == VerdictState::Crashed);
+  REQUIRE(cached_verdict(file, refused));
+  CHECK(cached_verdict(file, refused)->state == VerdictState::Refused);
+  CHECK(cached_verdict(file, passed));  // the latest
   std::filesystem::remove_all(dir);
 }
 

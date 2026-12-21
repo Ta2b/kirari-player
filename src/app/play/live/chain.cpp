@@ -11,6 +11,7 @@
 #include <variant>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/live/chain_setup.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/screen/look_catalog.h"
@@ -267,6 +268,11 @@ void show_held(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   }
 }
 
+// The report's facts after a live change: the settings and the chain that play now.
+void note_live_facts(const Chain& to) {
+  note_running_facts(to.running, to.header_text ? to.header_text(to.running) : std::string());
+}
+
 }  // namespace
 
 // Live settings from the settings menu: RIFE, reduction, HDR, sound, statistics.
@@ -330,6 +336,7 @@ void apply_live(Chain& to, const PlaySettings& wanted, std::int64_t now_us) {
   r = wanted;
   r.volume = controls.volume();
   to.ui.set_running(r);
+  note_live_facts(to);
   to.dirty = true;
 }
 

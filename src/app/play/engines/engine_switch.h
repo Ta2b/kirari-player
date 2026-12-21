@@ -16,8 +16,6 @@ namespace kirari::app::play {
 // The engine of a backend library, by its name ("kirari_backend_cuda.so"); nothing for a file that is not
 // one.
 std::optional<core::EngineId> engine_of_library(const std::filesystem::path& library);
-// The library of a retired engine left by an old version.
-bool retired_library(const std::filesystem::path& library);
 
 // The network engines whose library is among candidates, without duplicates, in the tab's order: Vulkan,
 // CUDA.

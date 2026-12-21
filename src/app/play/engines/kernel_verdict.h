@@ -6,9 +6,10 @@
 //
 // The measurement is not a PSNR alone: a PSNR dilutes what the audits proved visible and still above 30 dB
 // (a uniform shift of 8 levels, a colour cast of 13 levels, a 3 × 3 blur, one wrong full-width row, a seam
-// every 128 columns). Each of these defects has its own criterion below. The thresholds are deduced from the
-// FP16 rounding and from the defects they must catch; the real FP16 against F32 margin of each network is to
-// measure on the card (the verdict logs every criterion, and the cross parity writes them to parite.tsv).
+// every 128 columns). Each of these defects has its own criterion below. The global floor is the cross
+// parity's (tests/unit/backend_cuda/cross_parity.h, 40 dB); the others are deduced from the FP16 rounding and
+// from the defects they must catch. The real FP16 against F32 margin of each network is to measure on the
+// card (the verdict logs every criterion, and the cross parity writes them to parite.tsv).
 #pragma once
 
 #include <cstdint>
@@ -30,8 +31,9 @@ namespace kirari::app::play {
 // --- Thresholds (deduced, to measure on the card) ---
 
 // Under this PSNR (peak 1.0, over the three planes), the output is no longer the network's: a wrong kernel.
-// Native FP16 is expected well above it against the float computation (more than 40 dB).
-inline constexpr double kKernelVerdictMinDb = 30.0;
+// The cross parity's floor: 30 dB let a uniform noise of 7.6 levels RMS through (30.5 dB), 34 dB one of 5
+// levels. A refusal too many only sends the chain to Vulkan.
+inline constexpr double kKernelVerdictMinDb = 40.0;
 // The same judgement tile by tile: a global PSNR dilutes over a 4K image (a wrong 128 × 128 tile keeps 33 dB
 // there). A 64 × 64 tile under 25 dB (squared deviation of 0.056) is no longer an FP16 difference.
 inline constexpr double kKernelVerdictTileMinDb = 25.0;
@@ -51,6 +53,12 @@ inline constexpr double kKernelVerdictTileBias = 4.0 / 255.0;
 // noisy output raises it.
 inline constexpr double kKernelVerdictMinDetail = 0.85;
 inline constexpr double kKernelVerdictMaxDetail = 1.25;
+// Banding: the distinct 10-bit levels of each plane over the top third of the frame (verdict_image's sky
+// gradient), output against reference. A 6-bit quantization keeps 47 dB but about a sixteenth of the levels,
+// an 8-bit one a quarter; FP16 keeps them all (its step under 0.5 is finer than 10 bits). Judged only where
+// the reference has enough levels to count.
+inline constexpr double kKernelVerdictMinLevels = 0.5;
+inline constexpr int kKernelVerdictLevelsFrom = 64;
 
 // --- Frames ---
 
@@ -63,6 +71,9 @@ kernels::RgbImage verdict_image(int width, int height);
 // opposite direction (two motions, occlusions, thin lines). The interpolation and stabilization networks
 // read consecutive frames of it.
 kernels::RgbImage verdict_scene_frame(int index, int width, int height);
+// Frames first to first + count - 1 of the same scene, its background drawn once: the same images as
+// verdict_scene_frame, for the cost of one background (a 4K background is most of a frame's time).
+std::vector<kernels::RgbImage> verdict_scene_frames(int first, int count, int width, int height);
 
 // --- Measurement ---
 
@@ -80,6 +91,7 @@ struct VerdictMeasure {
   double plane_bias = 0.0;  // largest |mean signed deviation| of a plane
   double tile_bias = 0.0;   // largest |mean signed deviation| of a plane on one tile
   double detail = 1.0;      // energy of the neighbour differences, output / reference
+  double levels = 1.0;      // distinct levels of the top third, output / reference (banding)
   bool same_size = false;
 };
 VerdictMeasure measure_verdict(const kernels::RgbImage& reference, const kernels::RgbImage& output);
@@ -102,11 +114,12 @@ kernels::RgbImage image_from_bytes(std::span<const std::byte> bytes, int width, 
 // What identifies the verdict of one network: changing the card, driver, module, model, size, native variant
 // or trial bits that touch the network's CUDA kernels redoes it.
 struct KernelVerdictKey {
-  std::string network;  // "span", "temporalfix", "rife-motion", "rife-image", "rife-half", "drba", "gmfss"
+  std::string network;  // "span", "temporalfix", "rife-motion", "rife-image", "drba", "gmfss"…
   std::string card;
   std::string driver;
   // The CUDA module as it was loaded (module_stamp: name, size and date at opening), not as it is on the disk
-  // now: a module replaced during the session does not lend its name to the verdict of the old one.
+  // now: a module replaced during the session does not lend its name to the verdict of the old one. The
+  // player adds the Vulkan module of the reference (live/chain_verdict.cpp).
   std::string module;
   std::filesystem::path model;  // the model (size and date enter the key)
   int width = 0;

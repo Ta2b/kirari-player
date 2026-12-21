@@ -33,8 +33,10 @@ struct VerdictNetwork {
 
 enum class NetworkOutcome : std::uint8_t {
   Passed,
-  Refused,      // its image is wrong (or a refusal kept for it)
-  DidNotRun,    // its CUDA pass failed: refused too, but not kept (a passing error must not stick)
+  Refused,  // its image is wrong (or a refusal kept for it)
+  // Its CUDA pass failed: refused too, but not kept (a passing error must not stick), unless the pass lost
+  // the CUDA context on an error that names our kernels (cuda_loss.h), kept as a crash.
+  DidNotRun,
   NoReference,  // its Vulkan reference was missing or refused (kept a day)
   MemoryFull,   // its CUDA pass or its reference ran out of video memory: neither judged, refused nor kept
   NotJudged,    // the check is turned off
@@ -54,27 +56,12 @@ struct ChainJudgement {
   std::vector<NetworkJudgement> networks;  // in the order of the networks given
   bool new_no_reference = false;           // a NoReference was kept at this call (said once on screen)
   bool crashed = false;                    // a CUDA crash kept for the chain (live/chain_verdict.h)
-  // The first refused network: its label and what refused it, for the notice and the report.
+  // The first refused network: its label and what refused it, for the notice and the report, and its index
+  // in the networks given.
   std::string refused;
+  std::optional<std::size_t> refused_index;
   std::string not_kept;  // why a verdict could not be written, if one could not
 };
-
-// The passes, by index into the networks. reference: the Vulkan reference pass of each network of indices,
-// in their order, in one Vulkan instance (a refusal of the instance refuses them all); native: the CUDA pass
-// of one network.
-struct VerdictRuns {
-  std::function<std::expected<std::vector<std::expected<VerdictShots, Refusal>>, Refusal>(
-      std::span<const std::size_t> indices)>
-      reference;
-  std::function<std::expected<VerdictShots, Refusal>(std::size_t index)> native;
-};
-
-// Judges networks: a refusal kept in file refuses the chain without running anything, even with the check
-// turned off (enabled false), which otherwise only reads the cache; the networks without a kept verdict run
-// their two passes, and each verdict is kept (a pass that did not run and a full memory, on either side,
-// are not).
-ChainJudgement judge_networks(const std::filesystem::path& file, std::span<const VerdictNetwork> networks,
-                              bool enabled, const VerdictRuns& runs, std::time_t now = std::time(nullptr));
 
 // The worst measure of shots against the reference's images: each shot against reference[shot.reference],
 // clamped to [0, 1] for a ring shot. The failing shot first; nothing if a shot names no reference image.
@@ -84,5 +71,27 @@ struct ShotsMeasure {
   std::string failure;  // empty: every shot passes
 };
 std::optional<ShotsMeasure> measure_shots(const VerdictShots& reference, const VerdictShots& shots);
+
+// The passes, by index into the networks. reference: the Vulkan reference pass of each network of indices,
+// in their order, in one Vulkan instance (a refusal of the instance refuses them all); native: the CUDA pass
+// of one network. measure: measure_shots where the caller wants it run (the player: off the window's thread,
+// 4K shots take seconds); empty, on the calling thread. A refusal of measure (the window closed) judges
+// nothing.
+struct VerdictRuns {
+  std::function<std::expected<std::vector<std::expected<VerdictShots, Refusal>>, Refusal>(
+      std::span<const std::size_t> indices)>
+      reference;
+  std::function<std::expected<VerdictShots, Refusal>(std::size_t index)> native;
+  std::function<std::expected<std::optional<ShotsMeasure>, Refusal>(const VerdictShots& reference,
+                                                                    const VerdictShots& shots)>
+      measure;
+};
+
+// Judges networks: a refusal kept in file refuses the chain without running anything, even with the check
+// turned off (enabled false), which otherwise only reads the cache; the networks without a kept verdict run
+// their two passes, and each verdict is kept (a pass that did not run and a full memory, on either side,
+// are not).
+ChainJudgement judge_networks(const std::filesystem::path& file, std::span<const VerdictNetwork> networks,
+                              bool enabled, const VerdictRuns& runs, std::time_t now = std::time(nullptr));
 
 }  // namespace kirari::app::play

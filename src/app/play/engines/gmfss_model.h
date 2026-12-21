@@ -33,8 +33,8 @@ int gmfss_frame_limit(double source_fps);
 // ~/kirari/models/rife, the --out tools/gmfss/export_gmfss.py suggests), without duplicates.
 std::vector<std::filesystem::path> gmfss_places(std::span<const std::filesystem::path> dirs);
 
-// The first folder with the fusion and the pair, from the files' names.
-std::optional<GmfssModels> find_gmfss(std::span<const std::filesystem::path> dirs);
+// The fusion and the pair of one folder, from the files' names; nothing if either is missing.
+std::optional<GmfssModels> gmfss_models_at(const std::filesystem::path& dir);
 
 // The pair's outputs the stage reads at level 1 (format 2 of export_gmfss.py, metadata "ajp.gmfss.export"):
 // an older export (format 1, source{k}_1 with 67 channels) does not have them.

@@ -236,16 +236,16 @@ namespace kirari::app::play {
 namespace {
 
 TEST_CASE("NVIDIA generations: one line per generation", "[app][gpu_tier]") {
-  for (const GenerationRow& row : nvidia_generations()) {
-    CHECK_FALSE(row.archs.empty());
-    for (const std::string_view arch : row.archs)
-      CHECK(generation_of_arch(arch)->generation == row.generation);
+  for (const std::string_view arch : {"sm75", "sm80", "sm86", "sm87", "sm89", "sm90", "sm100", "sm120"}) {
+    REQUIRE(generation_of_arch(arch));
+    CHECK(std::ranges::find(generation_of_arch(arch)->archs, arch) != generation_of_arch(arch)->archs.end());
   }
-  CHECK(generation_of_arch("sm89")->generation == NvidiaGeneration::Ada);
   CHECK(generation_of_arch("sm120")->span_native);
   CHECK(generation_of_arch("sm86")->span_native);
   CHECK(generation_of_arch("sm75")->span_native);
   CHECK_FALSE(generation_of_arch("sm90")->span_native);
+  CHECK_FALSE(generation_of_arch("sm80")->span_native);
+  CHECK_FALSE(generation_of_arch("sm100")->span_native);
   CHECK_FALSE(generation_of_arch("sm61"));
 }
 

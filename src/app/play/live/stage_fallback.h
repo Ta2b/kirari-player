@@ -3,8 +3,8 @@
 // "Retry".
 //
 // The session memory (StageMemory) remembers each refusal by the stage's signature (model, level, size,
-// engine): the next video, or a reopening, does not restart a 20-minute build already refused. A refused
-// Quality level only makes its stage fall back to Balanced; a cancellation makes nothing fall back at all, it
+// engine): the next video, or a reopening, does not restart a 20-minute build already refused. A refusal
+// retires its stage (SPAN's precision variants fall back inside its loading, chain_setup.cpp); a cancellation
 // retires the cancelled stage, for the current video, and the interpolation that would build after it; never
 // a stage loaded before it (SPAN under a cancelled TemporalFix).
 #pragma once
@@ -137,9 +137,8 @@ class InnerFallbacks {
   bool& fresh_;
 };
 
-// The settings to try: wanted without the stages the memory refuses, a refused level brought back to Balanced
-// first. allow_drop false (export, benchmark): only the levels fall back, a refused stage stays a refusal
-// (nothing). notes receives what changed.
+// The settings to try: wanted without the stages the memory refuses. allow_drop false (export, benchmark): a
+// refused stage stays a refusal (nothing). notes receives what changed.
 struct StagePlan {
   PlaySettings settings;
   std::vector<StageNote> notes;

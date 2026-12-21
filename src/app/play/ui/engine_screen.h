@@ -52,8 +52,12 @@ std::vector<std::filesystem::path> backend_candidates(const PlayerPaths& paths);
 // The network engines whose library is on the machine, for the Engine box.
 std::vector<core::EngineId> installed_switchable(const PlayerPaths& paths);
 
+// No engine opened: the refusal (each candidate's reason) in the log and in the report ("Engine" none,
+// "Refused engines" the reasons), which would otherwise say nothing of the cause.
+void note_unopened_engines(const Refusal& refused);
+
 // The library for the chosen engines, the preferred engine's tried first; Vulkan stays the fallback
-// (BackendLibrary::choose).
+// (BackendLibrary::choose). A refusal other than a closed window is noted (note_unopened_engines).
 std::expected<std::shared_ptr<BackendLibrary>, Refusal> open_backend(const PlayerPaths& paths,
                                                                      const core::Settings& engines,
                                                                      const gpu::BackendInit& probe);

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <ctime>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -198,9 +199,16 @@ void LookLoader::request(const PlaySettings& s, const std::filesystem::path& lut
           state->pending.reset();
           const std::uint64_t asked = state->asked;
           lock.unlock();
-          LoadedLooks looks = load_looks(settings, dir);
+          // A reading that throws (memory short on a pile of 65³ LUTs) loses this request, not the thread:
+          // the next change of look is read again.
+          std::optional<LoadedLooks> looks;
+          try {
+            looks = load_looks(settings, dir);
+          } catch (const std::exception& error) {
+            log_channel("app")->warn("looks: reading failed ({}), the current looks stay", error.what());
+          }
           lock.lock();
-          state->done.emplace(std::move(looks));
+          if (looks) state->done = std::move(looks);
           state->finished = asked;
         }
       });

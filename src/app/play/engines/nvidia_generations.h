@@ -10,16 +10,11 @@
 
 namespace kirari::app::play {
 
-enum class NvidiaGeneration : unsigned char { Turing, Ampere, Ada, Hopper, Blackwell };
-
 struct GenerationRow {
-  NvidiaGeneration generation;
   std::span<const std::string_view> archs;  // "sm75", "sm86"…
   bool span_native = false;                 // native SPAN FP16 (SpanFp8Net::supported_fp16_device)
 };
 
-// All generations, from the oldest to the most recent.
-std::span<const GenerationRow> nvidia_generations();
 // An architecture's row ("sm89"); nothing for an architecture outside the table (before Turing, unknown).
 std::optional<GenerationRow> generation_of_arch(std::string_view arch);
 

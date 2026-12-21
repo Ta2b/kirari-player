@@ -78,6 +78,17 @@ constexpr std::array kPlayer{
           "Nos noyaux CUDA ne tournent pas sur cette carte : Vulkan prend le relais (voir le journal)"},
     Entry{"The CUDA kernels could not be checked against Vulkan on this card (see log)",
           "Les noyaux CUDA n'ont pas pu être vérifiés contre Vulkan sur cette carte (voir le journal)"},
+    Entry{"The CUDA kernels could not be checked: video memory full (see log)",
+          "Les noyaux CUDA n'ont pas pu être vérifiés : mémoire vidéo pleine (voir le journal)"},
+    Entry{"The CUDA kernels are not checked: \"Check the kernels\" is off",
+          "Les noyaux CUDA ne sont pas vérifiés : « Vérifier les noyaux » est décoché"},
+    Entry{
+        "Our CUDA kernels were refused on this card and Vulkan cannot take over: playing without the refused "
+        "stage (see log)",
+        "Nos noyaux CUDA sont refusés sur cette carte et Vulkan ne peut pas prendre le relais : lecture sans "
+        "l'étage refusé (voir le journal)"},
+    Entry{"The engine did not start: another one plays (see log)",
+          "Le moteur n'a pas démarré : un autre joue (voir le journal)"},
     Entry{"Engine unchanged: no other one opens (see log)",
           "Moteur inchangé : aucun autre ne s'ouvre (journal)"},
     Entry{"Engine: {}", "Moteur : {}"},
