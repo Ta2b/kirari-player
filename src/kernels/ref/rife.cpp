@@ -12,15 +12,6 @@ namespace kirari::kernels::ref {
 namespace {
 
 template <class T>
-Plane<T> place(const Plane<T>& src, int width, int height, int left, int top, T fill) {
-  Plane<T> out(width, height, fill);
-  for (int y = 0; y < src.height; ++y) {
-    for (int x = 0; x < src.width; ++x) out.at(left + x, top + y) = src.at(x, y);
-  }
-  return out;
-}
-
-template <class T>
 Plane<T> window(const Plane<T>& src, int left, int top, int width, int height) {
   Plane<T> out(width, height);
   for (int y = 0; y < height; ++y) {
@@ -46,32 +37,7 @@ Result<void> check_geometry(int width, int height, const RifeGeometry& g) {
   return {};
 }
 
-ColorSpec rife_color(Range range) {
-  return {.matrix = kRifeMatrix, .range = range, .siting = kRifeSiting};
-}
-
 }  // namespace
-
-Result<YuvImage> rife_pad(const YuvImage& frame) {
-  if (auto ok = check_yuv(frame); !ok) return std::unexpected(ok.error());
-  const RifeGeometry g = rife_geometry(frame.width(), frame.height());
-  const std::uint16_t black = rife_pad_luma(frame.format);
-  const std::uint16_t neutral = rife_pad_chroma(frame.format);
-  YuvImage out;
-  out.format = frame.format;
-  out.y = place(frame.y, g.padded_width, g.padded_height, g.left, g.top, black);
-  if (info(frame.format).subsampled) {
-    // left and top are even: the chroma stays aligned.
-    const int cw = g.padded_width / 2;
-    const int ch = g.padded_height / 2;
-    out.u = place(frame.u, cw, ch, g.left / 2, g.top / 2, neutral);
-    out.v = place(frame.v, cw, ch, g.left / 2, g.top / 2, neutral);
-  } else {
-    out.u = place(frame.u, g.padded_width, g.padded_height, g.left, g.top, neutral);
-    out.v = place(frame.v, g.padded_width, g.padded_height, g.left, g.top, neutral);
-  }
-  return out;
-}
 
 Result<RgbImage> rife_crop(const RgbImage& padded, const RifeGeometry& geometry) {
   if (auto ok = check_rgb(padded, "RIFE output"); !ok) return std::unexpected(ok.error());
@@ -82,39 +48,6 @@ Result<RgbImage> rife_crop(const RgbImage& padded, const RifeGeometry& geometry)
     out.planes[c] = window(padded.planes[c], geometry.left, geometry.top, geometry.width, geometry.height);
   }
   return out;
-}
-
-Result<YuvImage> rife_crop(const YuvImage& padded, const RifeGeometry& geometry) {
-  if (auto ok = check_yuv(padded); !ok) return std::unexpected(ok.error());
-  if (auto ok = check_geometry(padded.width(), padded.height(), geometry); !ok)
-    return std::unexpected(ok.error());
-  const bool sub = info(padded.format).subsampled;
-  if (sub) {
-    if (auto ok = check_frame(geometry.width, geometry.height, "4:2:0 window"); !ok) {
-      return std::unexpected(ok.error());
-    }
-  }
-  const int d = sub ? 2 : 1;
-  YuvImage out;
-  out.format = padded.format;
-  out.y = window(padded.y, geometry.left, geometry.top, geometry.width, geometry.height);
-  out.u = window(padded.u, geometry.left / d, geometry.top / d, geometry.width / d, geometry.height / d);
-  out.v = window(padded.v, geometry.left / d, geometry.top / d, geometry.width / d, geometry.height / d);
-  return out;
-}
-
-Result<RgbImage> rife_prepare(const YuvImage& frame, Range range) {
-  return rife_pad(frame).and_then(
-      [range](const YuvImage& padded) { return yuv_to_rgb(padded, rife_color(range), kRifeChromaFilter); });
-}
-
-Result<YuvImage> rife_finish(const RgbImage& padded, Format format, Range range,
-                             const RifeGeometry& geometry) {
-  if (auto ok = check_rgb(padded, "RIFE output"); !ok) return std::unexpected(ok.error());
-  if (auto ok = check_geometry(padded.width(), padded.height(), geometry); !ok)
-    return std::unexpected(ok.error());
-  return rgb_to_yuv(padded, format, rife_color(range), kRifeChromaFilter)
-      .and_then([&geometry](const YuvImage& yuv) { return rife_crop(yuv, geometry); });
 }
 
 Result<std::array<PlaneF, 4>> rife_constant_planes(int padded_width, int padded_height) {

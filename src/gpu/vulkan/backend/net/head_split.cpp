@@ -1,3 +1,4 @@
+// A network split on its first Conv's input channels; the contract is in head_split.h.
 #include "gpu/vulkan/backend/net/head_split.h"
 
 #include <algorithm>
@@ -46,7 +47,7 @@ std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool 
   const std::int64_t width = padded && !fixed ? lower::align_up(kept, 16) : kept;
   const auto taps = static_cast<std::size_t>(w->dims[2] * w->dims[3]);
   lower::Tensor sliced = graph.tensors[conv.inputs[kConvW]];
-  sliced.name += fixed ? "/fixe" : "/temps";
+  sliced.name += fixed ? "/fixed" : "/time";
   sliced.dims[1] = width;
   sliced.value.dims[1] = width;
   sliced.value.f.clear();
@@ -70,15 +71,15 @@ std::expected<void, Refusal> split_head(lower::Graph& graph, int channels, bool 
     graph.outputs = {y};
   } else {
     lower::Tensor fixed_part = graph.tensors[y];
-    fixed_part.name = "fixe";
+    fixed_part.name = "fixed";
     fixed_part.kind = lower::TensorKind::Input;
     const lower::TensorId s = lower::add_tensor(graph, std::move(fixed_part));
     lower::Tensor partial = graph.tensors[y];
-    partial.name += "/temps";
+    partial.name += "/time";
     const lower::TensorId t = lower::add_tensor(graph, std::move(partial));
     graph.nodes[n].outputs[0] = t;
     graph.nodes.insert(graph.nodes.begin() + static_cast<std::ptrdiff_t>(n) + 1,
-                       lower::Node{.name = graph.tensors[t].name + "/fixe",
+                       lower::Node{.name = graph.tensors[t].name + "/fixed",
                                    .op = lower::OpKind::Add,
                                    .attrs = {},
                                    .inputs = {t, s},
@@ -194,7 +195,7 @@ std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int chann
   // Weights [input][output][kh][kw]: the first channels outputs of each input.
   const auto taps = static_cast<std::size_t>(w->dims[2] * w->dims[3]);
   lower::Tensor weights = graph.tensors[writer->inputs[lower::kConvW]];
-  weights.name += "/coupe";
+  weights.name += "/cut";
   weights.dims[1] = channels;
   weights.value.dims[1] = channels;
   weights.value.f.clear();
@@ -206,7 +207,7 @@ std::expected<void, Refusal> keep_output_channels(lower::Graph& graph, int chann
   std::optional<lower::Tensor> bias;
   if (b != nullptr) {
     bias = graph.tensors[writer->inputs[lower::kConvB]];
-    bias->name += "/coupe";
+    bias->name += "/cut";
     bias->dims = {channels};
     bias->value.dims = {channels};
     bias->value.f.resize(static_cast<std::size_t>(channels));

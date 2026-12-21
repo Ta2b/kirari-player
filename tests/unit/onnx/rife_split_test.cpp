@@ -395,6 +395,29 @@ TEST_CASE("The derivation writes six pieces and their manifest once, then reads 
   fs::remove_all(dir, ignored);
 }
 
+#ifndef _WIN32
+// A model name legal under Linux but not under Windows: its pieces were written, then their manifest was
+// refused at each opening by the piece-name guard. The stem's forbidden characters now become "_".
+TEST_CASE("A model named with a Windows-forbidden character derives readable pieces", "[onnx][rife_fused]") {
+  namespace fs = std::filesystem;
+  const fs::path dir = kirari::test::scratch_root() / "kirari-rife-split-name-test";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const Bytes model = fake_rife(Fake{});
+  const fs::path source = dir / "rife:4.25.onnx";
+  {
+    std::ofstream out(source, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(model.data()), static_cast<std::streamsize>(model.size()));
+  }
+  const auto manifest = derive_rife_fused(source, dir / "models", 128, 256, RifeFusedOutput::Image);
+  REQUIRE(manifest);
+  CHECK(manifest->filename().string().starts_with("rife_4.25-"));
+  CHECK(load_rife_manifest(*manifest).has_value());
+  std::error_code ignored;
+  fs::remove_all(dir, ignored);
+}
+#endif
+
 // The player's real models, when they are on the machine (KIRARI_RIFE_MODEL_DIR): RIFE 4.25 cut into 5 blocks
 // reduced 8, 8, 4, 2, 1, 4.22 lite into 4 blocks reduced 8, 4, 2, 1.
 TEST_CASE("The RIFE models of the catalog split into six pieces", "[onnx][onnx][rife_fused]") {

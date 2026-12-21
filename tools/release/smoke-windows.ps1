@@ -4,6 +4,9 @@
 # the folder. No snapshot: the runner has no software Vulkan.
 #
 #   pwsh tools/release/smoke-windows.ps1 <kirari-windows-x64.zip> [kirari-windows-x64-setup.exe] [-InventoryOnly]
+#
+# -InventoryOnly (the quick release) runs the same trials: they take seconds, and a quick release is signed
+# and becomes "latest" like any other.
 param(
   [Parameter(Mandatory = $true)][string]$Zip,
   [string]$Setup,
@@ -27,7 +30,7 @@ try {
   Expand-Archive -Path $Zip -DestinationPath $portable
   $exe = Get-ChildItem $portable -Recurse -Filter kirari.exe | Select-Object -First 1
   if (-not $exe) { throw "${Zip}: no kirari.exe" }
-  if (-not $InventoryOnly) { Test-Start $exe.FullName "zip" }
+  Test-Start $exe.FullName "zip"
 
   if ($Setup) {
     $dir = Join-Path $work "installed"
@@ -36,7 +39,7 @@ try {
     if ($p.ExitCode -ne 0) { throw "installer: code $($p.ExitCode) (log: $log)" }
     python "$PSScriptRoot/check-production-package.py" --stage $dir windows
     if ($LASTEXITCODE -ne 0) { throw "installation inventory refused" }
-    if (-not $InventoryOnly) { Test-Start (Join-Path $dir "kirari.exe") "installeur" }
+    Test-Start (Join-Path $dir "kirari.exe") "installer"
     $uninstall = Get-ChildItem $dir -Filter "unins*.exe" | Select-Object -First 1
     if (-not $uninstall) { throw "installer: no uninstaller in $dir" }
     $p = Start-Process -FilePath $uninstall.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru

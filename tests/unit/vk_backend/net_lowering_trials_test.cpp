@@ -323,14 +323,13 @@ TEST_CASE("Vulkan trials: separate keys under a lowering trial", "[vk_backend][t
 // --- On the device ---
 
 // cN_wino trial forms against the interpreter; c96_wino requires float16 sums, the float forms do not.
+// Hidden, in the "coopmat" group of the hardware tests (`ctest -L gpu`), like the one below.
 TEST_CASE("Vulkan trials: cN_wino at 96 channels and with float sums against the interpreter",
-          "[vk_backend][net][conv][trials]") {
+          "[.coopmat][vk_backend][net][conv][trials]") {
   NetRig rig = make_net_rig();
-  if (!rig.target.matrix_units) {
-    WARN("no cooperative matrices on " << rig.context->caps().device_name
+  if (!rig.target.matrix_units)
+    SKIP("no cooperative matrices on " << rig.context->caps().device_name
                                        << ": cN_wino trial shapes not run here");
-    return;
-  }
   rig.target.wino_cn = true;
   constexpr Tolerance kSums16{.rtol = 2e-2F, .atol = 1e-2F};
   for (const std::uint32_t c : vk::net::detail::kWinoFloatChannels) {
@@ -356,13 +355,11 @@ TEST_CASE("Vulkan trials: cN_wino at 96 channels and with float sums against the
 
 // STORE16: each coopmat variant, output bit-identical to the one from before the trial.
 TEST_CASE("Vulkan trials: 16-byte epilogue identical to the bit on the device",
-          "[vk_backend][net][conv][trials]") {
+          "[.coopmat][vk_backend][net][conv][trials]") {
   NetRig rig = make_net_rig();
-  if (!rig.target.matrix_units) {
-    WARN("no cooperative matrices on " << rig.context->caps().device_name
+  if (!rig.target.matrix_units)
+    SKIP("no cooperative matrices on " << rig.context->caps().device_name
                                        << ": 16-byte epilogue not run here");
-    return;
-  }
   for (const std::int64_t c : {48, 64}) {
     INFO(c << " channels");
     const kirari::lower::Graph graph = build(tail_model(c));

@@ -97,14 +97,4 @@ inline std::string format(const toml::table& root) {
   return out.str();
 }
 
-// File version: mandatory, equal to `expected`, otherwise FormatVersion.
-inline std::expected<void, Refusal> check_version(const toml::table& root, std::int64_t expected,
-                                                  std::string_view what) {
-  auto version = required<std::int64_t>(root, "version", what);
-  if (!version) return std::unexpected(version.error());
-  if (*version != expected)
-    return refuse(RefusalCode::FormatVersion, std::format("{} version = {}", what, *version));
-  return {};
-}
-
 }  // namespace kirari::core::fields

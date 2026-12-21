@@ -16,6 +16,11 @@ namespace kirari::app::play {
 namespace {
 
 constexpr int kAskSeconds = 10;
+// AniSkip is fed by its users: a range outside these lengths is no opening or ending (a vandalised entry
+// covering the whole episode would skip it all). The longest TV themes run about 1 min 30 s, and a theme
+// with its scenes about 3 min.
+constexpr double kShortestThemeS = 10.0;
+constexpr double kLongestThemeS = 240.0;
 
 // A range of the answer: the type, the start and the end in seconds, the length of the submitted episode.
 struct Submitted {
@@ -39,7 +44,7 @@ std::optional<ThemeRange> range_of(const Submitted& s, double length_s) {
   if (std::abs(s.length_s - length_s) > kAniSkipLengthSlackS) return std::nullopt;
   const double start = std::clamp(s.start_s, 0.0, length_s);
   const double end = std::clamp(s.end_s, 0.0, length_s);
-  if (!(end > start)) return std::nullopt;
+  if (!(end - start >= kShortestThemeS && end - start <= kLongestThemeS)) return std::nullopt;
   return ThemeRange{std::llround(start * 1e6), std::llround(end * 1e6)};
 }
 

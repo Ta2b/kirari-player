@@ -20,6 +20,7 @@
 #include "gpu/nvidia/nets/gmfss/kernels.h"
 #include "gpu/nvidia/nets/rife/kernels.h"
 #include "gpu/nvidia/tensor_access.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/rife.h"
 
@@ -124,16 +125,20 @@ std::size_t splat_l2_budget() {
   return l2 >= kMinSplatL2 ? l2 / 2 : 0;
 }
 
+// in_l2: the steps keep each sum in half the L2. Otherwise (a card with less than 32 MB of L2) one step per
+// job on a single buffer the size of the largest: the eight sums of the fusion at once weighed 501 MB at
+// 960 × 576 (1.9 GB at 1920 × 1088), the largest job alone 144 MB. Same kernels and same sums job by job.
 struct SplatStaging {
   std::array<int, kMaxSplatJobs> channels{};
   std::size_t bytes = 0;
+  bool in_l2 = false;
 };
 
 std::optional<SplatStaging> stage_splats(std::span<const KernelOps::SplatJob> jobs, std::size_t total) {
   if (total <= kMinSplatL2 / 2) return std::nullopt;
   const std::size_t budget = splat_l2_budget();
-  if (budget == 0 || total <= budget) return std::nullopt;
-  SplatStaging plan;
+  if (budget != 0 && total <= budget) return std::nullopt;
+  SplatStaging plan{.in_l2 = budget != 0};
   for (std::size_t i = 0; i < jobs.size(); ++i) {
     const KernelOps::SplatJob& job = jobs[i];
     // The full batch reads all its inputs before writing. Keep this order if they share a buffer with an
@@ -145,7 +150,8 @@ std::optional<SplatStaging> stage_splats(std::span<const KernelOps::SplatJob> jo
     const int width = width_of(job.source);
     const int height = height_of(job.source);
     const auto plane = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    const int channels = gmfss_splat::stage_channels(plane, pushed_planes(job), budget);
+    const int channels =
+        plan.in_l2 ? gmfss_splat::stage_channels(plane, pushed_planes(job), budget) : pushed_planes(job);
     if (channels == 0) return std::nullopt;
     plan.channels[i] = channels;
     plan.bytes =
@@ -341,8 +347,9 @@ std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> j
   const std::size_t sums_bytes = staging ? staging->bytes : total;
   // The fusion's eight splats can come out in planes or directly in C8. stage_splats checked that the outputs
   // overlap no input, since the jobs finish one after the other.
-  const bool ada = properties_.major == 8 && properties_.minor == 9;
-  const std::size_t indexed_bytes = !splat_index_oom_ && staging && ada && time.handle != 0 &&
+  // The indexed splats change the order of the FP32 sums: measurement card only (tuned_card).
+  const std::size_t indexed_bytes = !splat_index_oom_ && staging && staging->in_l2 &&
+                                            tuned_card(properties_) && time.handle != 0 &&
                                             jobs.size() == static_cast<std::size_t>(kMaxSplatJobs)
                                         ? index_splats(jobs)
                                         : 0;

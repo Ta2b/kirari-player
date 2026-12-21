@@ -42,9 +42,13 @@ TEST_CASE("free grid: instants in (g, d], strictly increasing, gap at least the 
   const CadenceStep step = grid.push(stamp(2, kSourcePeriod), inputs);
   REQUIRE(step.event == GridEvent::Pair);
   const auto instants = step.instants();
-  REQUIRE(instants.size() == 4);  // 6, 15, 24 and 33 ms: the GPU step, without jumping to the source
+  // 6, 15, 24 and 33 ms: the GPU step; then the source, which costs no inference, rather than an instant
+  // past it.
+  REQUIRE(instants.size() == 5);
+  CHECK(instants[4].is_source());
+  CHECK(*instants[4].pts_us == kSourcePeriod);
   std::int64_t previous = 0;
-  for (std::size_t i = 0; i < instants.size(); ++i) {
+  for (std::size_t i = 0; i < 4; ++i) {
     const std::int64_t pts = *instants[i].pts_us;
     CHECK(pts > previous);
     CHECK(pts <= kSourcePeriod);
@@ -52,6 +56,26 @@ TEST_CASE("free grid: instants in (g, d], strictly increasing, gap at least the 
     CHECK(instants[i].t.num == pts);
     CHECK(pts - previous == (i == 0 ? 6'000 : 9'000));
     previous = pts;
+  }
+}
+
+TEST_CASE("free grid: a step of half a pair shows the source with one inference", "[free]") {
+  // RIFE or GMFSS at about 19 ms an instant, 23.976 fps, VRR: the step is about half a pair. Each pair after
+  // the first shows one interpolated instant and the source, not two instants with the phase of the origin.
+  for (const std::int64_t step_us : {std::int64_t{20'854}, std::int64_t{21'000}}) {
+    CAPTURE(step_us);
+    FreeGrid grid;
+    grid.push(stamp(1, 0), {});
+    const FreeInputs inputs{.min_gap_us = 6'061, .step_us = step_us};
+    grid.push(stamp(2, kSourcePeriod), inputs);
+    for (std::uint32_t k = 2; k <= 40; ++k) {
+      const CadenceStep step = grid.push(stamp(k + 1, k * kSourcePeriod), inputs);
+      const auto instants = step.instants();
+      REQUIRE(instants.size() == 2);
+      CHECK_FALSE(instants[0].is_source());
+      CHECK(instants[1].is_source());
+      CHECK(*instants[1].pts_us == k * kSourcePeriod);
+    }
   }
 }
 
@@ -92,7 +116,9 @@ TEST_CASE("free grid: without a measurement, two instants per pair; ten at most"
   FreeGrid grid;
   grid.push(stamp(1, 0), {});
   const CadenceStep two = grid.push(stamp(2, kSourcePeriod), FreeInputs{.min_gap_us = 1'000});
-  CHECK(two.instants().size() == 2);
+  REQUIRE(two.instants().size() == 3);  // two instants, then the source in place of the one past it
+  CHECK_FALSE(two.instants()[1].is_source());
+  CHECK(two.instants()[2].is_source());
   // A tiny step: the pair is bounded to kMaxInstantsPerPair instants.
   const CadenceStep many = grid.push(stamp(3, 2 * kSourcePeriod), FreeInputs{.min_gap_us = 1, .step_us = 10});
   CHECK(many.instants().size() <= kMaxInstantsPerPair);
@@ -310,6 +336,7 @@ TEST_CASE("free: ten simulated minutes, GPU from 67 to 55 then 120 fps, without 
   std::int64_t late = 0;
   std::int64_t sources = 0;
   std::vector<std::int64_t> per_phase(3, 0);
+  std::vector<std::int64_t> computed_per_phase(3, 0);  // without the sources, which cost no inference
   std::int64_t pts = 0;
   grid.push(stamp(0, 0), {});
   constexpr std::int64_t kTotal = 600'000'000;
@@ -332,7 +359,9 @@ TEST_CASE("free: ten simulated minutes, GPU from 67 to 55 then 120 fps, without 
       gpu_free = std::max(gpu_free, now) + service;
       if (!at.is_source() && gpu_free > value + 2'000) ++late;
       ++images;
-      per_phase[static_cast<std::size_t>(std::min<std::int64_t>(now / 200'000'000, 2))]++;
+      const auto phase = static_cast<std::size_t>(std::min<std::int64_t>(now / 200'000'000, 2));
+      per_phase[phase]++;
+      if (!at.is_source()) computed_per_phase[phase]++;
     }
     rate.produced(static_cast<int>(instants.size()), now);
     if (instants.size() >= 2)
@@ -342,16 +371,17 @@ TEST_CASE("free: ten simulated minutes, GPU from 67 to 55 then 120 fps, without 
   // The video kept its speed: each emitted pts is exact and the end of the film is reached, without drift.
   CHECK(pts - last_pts < 30'000);  // the last emitted frame is one step from the last source, no more
   CHECK(sources == pts / kSourcePeriod);
-  // Throughput follows the GPU: roughly 1/(1.1·service) below the display, bounded by it above.
-  const double fps0 = static_cast<double>(per_phase[0]) / 200.0;
-  const double fps1 = static_cast<double>(per_phase[1]) / 200.0;
-  const double fps2 = static_cast<double>(per_phase[2]) / 200.0;
-  CHECK(fps0 > 50.0);
-  CHECK(fps0 < 66.0);
-  CHECK(fps1 > 42.0);
-  CHECK(fps1 < 54.0);
-  CHECK(fps2 > 80.0);
-  CHECK(fps2 < 121.0);
+  // Throughput follows the GPU: roughly 1/(1.1·service) below the display, bounded by it above. The computed
+  // frames are bounded by the GPU; the sources shown as is come on top, free.
+  const auto fps = [](std::int64_t frames) { return static_cast<double>(frames) / 200.0; };
+  CHECK(fps(per_phase[0]) > 50.0);
+  CHECK(fps(computed_per_phase[0]) < 66.0);
+  CHECK(fps(per_phase[1]) > 42.0);
+  CHECK(fps(computed_per_phase[1]) < 54.0);
+  CHECK(fps(per_phase[2]) > 80.0);
+  CHECK(fps(per_phase[2]) < 121.0);
+  // At 55 fps the step is about half a pair: a x2 anchored on the sources, one inference per pair.
+  CHECK(fps(computed_per_phase[1]) < 26.0);
   CHECK(late * 100 < images);  // less than 1 % of frames finished after their instant
 }
 

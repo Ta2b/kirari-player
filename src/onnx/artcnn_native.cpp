@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "lower/onnx_model.h"
+#include "onnx/conv_weights.h"
 
 // --- Graph reading ---
 
@@ -91,11 +92,7 @@ std::expected<RifeNativeLayer, Refusal> conv3(const Reader& r, const ir::Node& n
   const auto cout = static_cast<std::size_t>(layer.cout), cin = static_cast<std::size_t>(layer.cin);
   if (layer.cout < 1 || layer.cin < 1 || w->floats.size() != cout * cin * 9)
     return unknown(node.name + ": weight size");
-  layer.weights.resize(w->floats.size());
-  for (std::size_t o = 0; o < cout; ++o)
-    for (std::size_t c = 0; c < cin; ++c)
-      for (std::size_t t = 0; t < 9; ++t)
-        layer.weights[(o * 9 + t) * cin + c] = w->floats[(o * cin + c) * 9 + t];
+  layer.weights = conv_weights_tap_major(w->floats, layer.cout, layer.cin, 9);
   layer.bias.assign(cout, 0.F);
   if (node.inputs.size() >= 3 && !node.inputs[2].empty()) {
     const ir::Tensor* b = r.constant(node.inputs[2]);
@@ -190,7 +187,7 @@ std::expected<std::string, Refusal> upscaled_luma(Reader& r, ArtcnnNative& net, 
   return (*clip)->outputs[0];
 }
 
-// Artoriuz's network, from y to the clamped upscaled luma.
+// The ArtCNN network, from y to the clamped upscaled luma.
 std::expected<std::string, Refusal> body(Reader& r, ArtcnnNative& net, const std::string& y) {
   std::string current = y, first;
   for (int i = 0; i < ArtcnnNative::kLayers; ++i) {

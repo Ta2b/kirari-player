@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -28,10 +29,22 @@
 #include "core/text_file.h"
 #include "core/types.h"
 #include "core/utf8_path.h"
+#include "onnx/key_lock.h"
 #include "onnx/onnx_scan.h"
 #include "onnx/sha256.h"
 
 namespace kirari::onnx {
+
+// The model's stem as it starts the names of its pieces: a character Windows refuses in a file name (":" is
+// legal under Linux) becomes "_", so that the pieces pass is_piece_file_name when their manifest is read
+// back. The fingerprint in each name keeps two models apart.
+inline std::string piece_stem(const std::filesystem::path& model) {
+  std::string stem = core::to_utf8(model.stem());
+  for (char& c : stem) {
+    if (static_cast<unsigned char>(c) < 0x20 || std::string_view("<>:\"|?*\\").contains(c)) c = '_';
+  }
+  return stem;
+}
 
 // Does the file exist with exactly this size?
 inline bool file_has_size(const std::filesystem::path& file, std::uintmax_t size) {
@@ -216,6 +229,11 @@ inline std::optional<std::string> read_manifest(const std::filesystem::path& pat
 template <class Manifest>
 std::expected<void, Refusal> keep_piece(const std::filesystem::path& dir, std::string file,
                                         const std::vector<std::byte>& model, Manifest& manifest) {
+  // A name the manifest reader would refuse (a Windows device name, a trailing dot) is refused here, naming
+  // the file, instead of a manifest written and then refused at every opening.
+  if (!is_piece_file_name(file))
+    return refuse(RefusalCode::FieldOutOfRange,
+                  std::format("derived piece \"{}\": not a portable file name, rename the model", file));
   const std::string digest = sha256_hex(byte_text(model));
   const std::filesystem::path path = dir / core::path_from_utf8(file);
   if (!file_matches(path, model.size(), digest)) {
@@ -226,6 +244,19 @@ std::expected<void, Refusal> keep_piece(const std::filesystem::path& dir, std::s
   manifest.sizes.push_back(model.size());
   manifest.digests.push_back(digest);
   return {};
+}
+
+// Held while a derivation checks, then writes, its pieces and manifest: two instances (or two openings) that
+// derive in the same folder no longer rename over a piece the other one is reading, which Windows refuses.
+// One lock file per folder; a derivation takes seconds, so the wait is bounded at five minutes (not
+// measured) instead of kMaxLockWait, and its refusal (CacheBusy) is the stage's ordinary retry.
+inline std::expected<KeyLock, Refusal> derivation_lock(const std::filesystem::path& dir) {
+  std::error_code error;
+  std::filesystem::create_directories(dir, error);
+  if (error)
+    return refuse(RefusalCode::FileUnwritable,
+                  std::format("derived models: {} ({})", core::to_utf8(dir), error.message()));
+  return KeyLock::acquire(dir / ".derive.lock", {}, LockWait::Block, std::chrono::minutes(5));
 }
 
 // The manifest, written last: its presence says the pieces are there.

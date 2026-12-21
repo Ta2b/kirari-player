@@ -83,6 +83,14 @@ imgui="$(sed -n 's/^set(KIRARI_IMGUI_VERSION_WANTED "\([0-9.]*\)").*/\1/p' cmake
   echo "imgui: cmake/Dependencies.cmake expects '$imgui', DEPS pins '$(dep_version imgui)'" >&2
   bad=1
 }
+# spdlog's two backported patches (ports/spdlog, Windows only): the files stay those of vcpkg's 1.17.0#1. The
+# Linux prefix builds upstream 1.17.0 without them.
+while read -r sum file; do
+  echo "$sum  $file" | sha256sum -c --status - || { echo "$file: not the patch of vcpkg's spdlog 1.17.0#1" >&2; bad=1; }
+done <<'SUMS'
+3010a100f6f819ae2c1da79cd4da52f1d3764432d528deafb745e3cea73993d0 ports/spdlog/spdlog-backport-3541.patch
+4f0be3aa4e0b877dbb020eb66083fe491063d3d6860ee57e72c8053dc752f19a ports/spdlog/spdlog-backport-3543.patch
+SUMS
 # meson: versions.env and the hashed requirements state the same version.
 meson="$(sed -n 's/^MESON_VERSION=//p' tools/release/versions.env)"
 grep -q "^meson==$meson " tools/ci/requirements/meson.txt || {

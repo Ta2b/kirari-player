@@ -1,3 +1,4 @@
+// Build and reload of the Vulkan engine's networks; the contract is in build.h.
 #include "gpu/vulkan/backend/net/build.h"
 
 #include <algorithm>
@@ -105,9 +106,10 @@ void restore_rife_interface(lower::Graph& graph) {
   }
 }
 
-// ArtCNN (tools/upscale/wrap_luma_rgb.py): FP16 interfaces, FP32 computation in the file (Artoriuz's network
+// ArtCNN (tools/upscale/wrap_luma_rgb.py): FP16 interfaces, FP32 computation in the file (the ArtCNN network
 // is FP32). The engine computes it in FP16: in FP32, neither float16 nor cooperative matrices, 18.8 ms per 3
-// × 3 at 1080p on an RTX 4070 Ti.
+// × 3 at 1080p on an RTX 4070 Ti. A precision loss for speed, neither measured against FP32 nor with its
+// gain: announced (ArtifactData::half_storage, PrecisionNotice::half_storage).
 bool artcnn_half(const lower::Graph& graph, const std::string& model_id, bool fp16) {
   const auto half = [&](lower::TensorId id) { return graph.tensors[id].type == lower::DataType::F16; };
   return fp16 && model_id.contains("ArtCNN") && !graph.inputs.empty() &&
@@ -338,11 +340,15 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
   if (tuner != nullptr) {
     if (auto ok = tuner->save(); !ok) return std::unexpected(ok.error());
   }
+  // The interfaces stay in float16 after demote_to_half: the same test says the graph was demoted.
+  const bool half_storage = artcnn_half(*graph, request.model_id, request.fp16);
   ArtifactData data{.lowering = kLoweringVersion,
                     .model_id = request.model_id,
                     .model_sha256 = request.model_sha256,
                     .device_key = profile.key,
                     .fp16 = request.fp16,
+                    .strict = request.strict,
+                    .half_storage = half_storage,
                     .graph = std::move(*graph),
                     .choices = std::move(choices),
                     .dispatches = std::move(program->dispatches),
@@ -405,11 +411,11 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
       request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "",
       request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "",
       request.head_channels > 0
-          ? std::format("|tete{}{}", request.head_channels, request.head_fixed ? "f" : "t")
+          ? std::format("|head{}{}", request.head_channels, request.head_fixed ? "f" : "t")
           : std::string(),
-      request.head_dropped ? "|sanstete" : "",
-      request.output_channels > 0 ? std::format("|sorties{}", request.output_channels) : std::string(),
-      request.tail_dropped ? "|sansqueue" : "",
+      request.head_dropped ? "|nohead" : "",
+      request.output_channels > 0 ? std::format("|outputs{}", request.output_channels) : std::string(),
+      request.tail_dropped ? "|notail" : "",
       request.output_phase_group > 0 ? std::format("|phases{}", request.output_phase_group) : std::string(),
       request.nhwc_output ? "|nhwc_out" : "");
   return fnv1a(std::as_bytes(std::span(text)));

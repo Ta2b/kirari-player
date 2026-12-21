@@ -17,8 +17,8 @@ name: Release
 #   - full (a pushed tag, or run by hand without ticking "skip_tests"): everything above;
 # - quick (quick-release.yml, or "skip_tests" ticked): the light guard (only the commit and the tag's
 #     version,
-#     ci.yml is not required), the player packages, publication. No tests, rules, smoke test or split of the
-#     shipped models.
+#     ci.yml is not required), the player packages, a quick smoke test (inventory, libraries, the player
+#     answers --help), publication. No tests, rules, playback smoke test or split of the shipped models.
 #
 # No tag is set without the maintainer's request.
 on:
@@ -30,7 +30,7 @@ on:
         description: "Tag to (re)build and publish"
         required: true
       skip_tests:
-        description: "Quick release: build and publish only (no CI required, no rules, no tests, no smoke test)"
+        description: "Quick release: build and publish (no CI required, no rules, no tests; only the quick smoke test)"
         type: boolean
         default: false
 

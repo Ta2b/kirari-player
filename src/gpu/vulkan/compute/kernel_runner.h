@@ -37,14 +37,6 @@ class KernelRunner {
   Done ingest(Recorder& recorder, const YuvPlanes& src, const ColorSpec& color, const TensorView& dst,
               kernels::Filter chroma = kernels::kChainChromaFilter);
 
-  // RGB tensor → quantized YUV in dst's format (ref rgb_to_yuv), chroma reduced to the siting of color
-  // (kOutputSiting for the chain, kRifeSiting for RIFE).
-  Done output_yuv(Recorder& recorder, const TensorView& src, const ColorSpec& color, const YuvView& dst,
-                  kernels::Filter chroma = kernels::kChainChromaFilter);
-
-  // RGB tensor → RGBA16 UNORM image of the same dimensions, opaque alpha (ref to_rgba16).
-  Done output_rgba16(Recorder& recorder, const TensorView& src, const StorageImage& dst);
-
   // Separable resampling of a tensor (ref resize): even dimensions in [2, 16384].
   Done resize(Recorder& recorder, const TensorView& src, const TensorView& dst, kernels::Filter filter);
   // The same pass with the caller's tables (wx: widths, wy: heights), for example those of the downscale
@@ -52,12 +44,7 @@ class KernelRunner {
   Done resize(Recorder& recorder, const TensorView& src, const TensorView& dst, const WeightTable& wx,
               const WeightTable& wy);
 
-  // Centred mod-64 padding, studio-black edges (ref rife_pad): padded has the padded size of
-  // rife_geometry(src) and the format of src.
-  Done rife_pad(Recorder& recorder, const YuvView& src, const YuvView& padded);
-  Done rife_pad(Recorder& recorder, const YuvPlanes& src, const YuvView& padded);
   // Crop of the window of rife_geometry(dst) from a padded output (ref rife_crop).
-  Done rife_crop(Recorder& recorder, const YuvView& padded, const YuvView& dst);
   Done rife_crop(Recorder& recorder, const TensorView& padded, const TensorView& dst);
   // Constant planes 6 to 10 of RIFE's input tensor (11 planes pw × ph), t in [0, 1].
   Done rife_constants(Recorder& recorder, const TensorView& input, float t);
@@ -118,16 +105,7 @@ class KernelRunner {
   Done transfer(Recorder& recorder, TransferOp op, const TensorView& src, const TensorView& dst,
                 const DisplayParams& display = {});
 
-  // Scene cut on the lumas of a and b: one float partial sum per 16 × 16 group into partials
-  // (scene_partial_count values), to be added up by scene_sum after the execution.
-  Done scene_diff(Recorder& recorder, const YuvView& a, const YuvView& b, const BufferView& partials);
-  Done scene_diff(Recorder& recorder, const YuvPlanes& a, const YuvPlanes& b, const BufferView& partials);
-  // Held drawings: result[0] receives the worst difference, result[1 + by × blocks_x + bx] that of each 32 ×
-  // 32 block (1 + block_count uint32 values); result[0] is reset to 0 at each execution.
-  Done block_diff(Recorder& recorder, const YuvView& a, const YuvView& b, const BufferView& result);
-  Done block_diff(Recorder& recorder, const YuvPlanes& a, const YuvPlanes& b, const BufferView& result);
-
-  static std::uint32_t scene_partial_count(std::uint32_t width, std::uint32_t height);
+  // 16 × 16 blocks of the pair measurement (rgb_pair_diff), truncated at the edges.
   static std::uint32_t block_count(std::uint32_t width, std::uint32_t height);
 
  private:
@@ -140,9 +118,5 @@ class KernelRunner {
   const VkContext* context_;
   PipelineCache* pipelines_;
 };
-
-// Double-precision sum of scene_diff's partial sums. RIFE's score divides it by the padded area pw × ph
-// (kernels::rife_geometry), then compares with kernels::is_scene_cut.
-double scene_sum(std::span<const float> partials);
 
 }  // namespace kirari::gpu::vk
