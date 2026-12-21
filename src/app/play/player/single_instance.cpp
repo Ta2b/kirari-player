@@ -513,7 +513,8 @@ InstanceClaim claim_instance(const std::filesystem::path& /*channel_dir*/, std::
       if (std::optional<InstanceClaim> taken = take_pipe(name, take_over, until)) return std::move(*taken);
       const Answer answer = send_files(name, instance_message(files));
       if (answer == Answer::Acked) return {.forwarded = true, .listener = nullptr};
-      if (answer == Answer::Silent) {
+      // Silent after "closing": the old player is letting the pipe go (its destructor cancels the wait).
+      if (answer == Answer::Silent && !told) {
         log_channel("app")->warn("instance: the open player does not answer, this launch starts alone");
         return {};
       }
@@ -612,9 +613,10 @@ Answer send_files(int fd, const std::string& message) {
 }
 
 // One claim under the lock: the channel taken, the files handed over, or nothing (the launch starts alone);
-// closing: the open player answered that it is leaving, the caller claims again.
+// closing: the open player answered that it is leaving, or no longer answers after saying so (waiting): the
+// caller claims again.
 InstanceClaim claim_once(const std::filesystem::path& channel_dir, const sockaddr_un& address,
-                         const std::vector<std::string>& files, bool take_over, bool& closing) {
+                         const std::vector<std::string>& files, bool take_over, bool waiting, bool& closing) {
   const std::filesystem::path path = channel_dir / "instance.sock";
   // Two simultaneous launches: without a lock, the second can find the first's socket bound but not yet
   // listening (ECONNREFUSED), take it for an orphan and remove it. The lock holds from connection to
@@ -641,7 +643,7 @@ InstanceClaim claim_once(const std::filesystem::path& channel_dir, const sockadd
       }
       const Answer answer = send_files(client.get(), instance_message(files, launcher_activation_token()));
       if (answer == Answer::Acked) return {.forwarded = true, .listener = nullptr};
-      closing = answer == Answer::Closing;
+      closing = answer == Answer::Closing || (waiting && answer == Answer::Silent);
       if (!closing)
         log_channel("app")->warn("instance: the open player does not answer, this launch starts alone");
       return {};
@@ -685,7 +687,7 @@ InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::stri
     const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
     for (bool told = false;;) {
       bool closing = false;
-      InstanceClaim claim = claim_once(channel_dir, *address, files, take_over, closing);
+      InstanceClaim claim = claim_once(channel_dir, *address, files, take_over, told, closing);
       if (!closing) return claim;
       if (!wait_for_closing(told, until)) return {};
     }
