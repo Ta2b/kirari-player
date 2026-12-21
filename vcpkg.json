@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "kirari",
   "version-semver": "0.13.1",
-  "builtin-baseline": "085a2c3559229d0f0828d8eabc5d8acecefef2ba",
+  "builtin-baseline": "5e414067b97f3bf65f33057b407bc51e56abf413",
   "dependencies": [
     "tomlplusplus",
     {
