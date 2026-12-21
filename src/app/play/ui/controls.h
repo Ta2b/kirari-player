@@ -34,6 +34,8 @@ inline constexpr std::int64_t kNoticeUs = 4'000'000;       // duration of a noti
                                                            // fallback)
 inline constexpr std::int64_t kNoticeCharUs = 70'000;      // a long notice lasts longer, 70 ms per character
 inline constexpr std::int64_t kNoticeMaxUs = 8'000'000;
+inline constexpr std::int64_t kNoticeResumeUs =
+    1'500'000;  // a notice cut by a short message resumes this long at least
 inline constexpr std::size_t kNoticesKept = 6;
 inline constexpr std::int64_t kDragSeekUs = 120'000;        // seeks at most at this pace while dragging
 inline constexpr std::int64_t kUiFrameUs = 16'000;          // interface recomposed at most at ~60 Hz
@@ -42,10 +44,9 @@ inline constexpr std::int64_t kPositionStepUs = 1'000'000;  // displayed positio
 inline constexpr float kMaxVolume = 1.5F;                   // 150 %; cmd::SetVolume accepts up to 2
 inline constexpr float kVolumeStep = 0.05F;
 
-// What the session shows, read by the drawing at each interface frame. The place of short messages when the
-// menu is open: its footer, to the right of Undo and Redo, in window pixels. A message placed above the bar
-// fell on the bottom of the menu; it is read where one is looking, and the menu's errors are now in a single
-// place.
+// The place of short messages when the menu is open: its footer, to the right of Undo and Redo, in window
+// pixels. A message placed above the bar fell on the bottom of the menu; it is read where one is looking, and
+// the menu's errors are now in a single place.
 struct ToastSlot {
   float left = 0.0F;
   float top = 0.0F;
@@ -53,6 +54,7 @@ struct ToastSlot {
   float bottom = 0.0F;
 };
 
+// What the session shows, read by the drawing at each interface frame.
 struct ControlsView {
   std::int64_t position_us = kNoPts;
   std::int64_t duration_us = 0;  // 0: unknown, the bar does not allow seeking
@@ -88,6 +90,12 @@ std::vector<bool> bottom_cluster(std::span<const std::pair<float, float>> spans,
 // The lift requested from libass (subs::RenderTarget::line_lift) for a bar of reserved pixels on an output of
 // height pixels: the share of the height the bar takes, at most half; 0 without a bar.
 float line_lift(int reserved, int height);
+// The pixels the bar reserves at an edge of the output (UiFrame::bottom, UiFrame::top), following its fade:
+// the subtitles and the messages move with the bar instead of jumping by its whole height as soon as it
+// starts to show. Steps of kBarReserveStep pixels bound the libass renders a fade asks for (each new lift is
+// a new request).
+inline constexpr int kBarReserveStep = 8;
+int bar_reserve(float bar_height, float opacity);
 
 // Bar fraction ↔ time, bounded to [0, 1] and [0, duration].
 double fraction_of(std::int64_t position_us, std::int64_t duration_us);
@@ -101,6 +109,8 @@ class Controls {
  public:
   // Movement, click or wheel: the bar appears (fade) and the fade-out delay starts again.
   void activity(std::int64_t now_us);
+  // Playback resumes: a bar shown by the pause stays the usual delay, then fades, instead of vanishing.
+  void resumed(std::int64_t now_us);
   // The mouse left the window: the bar fades out without waiting (except while paused or in the menu).
   void pointer_left(std::int64_t now_us);
   // Mouse over the bar, menu open or dragging: the bar stays.
@@ -138,10 +148,12 @@ class Controls {
   static std::optional<VideoClick> click(int clicks);
 
   // Progress bar. Click: the head follows the mouse (press); dragging: seeks to the keyframe, at most every
-  // kDragSeekUs and only if the target changed; on release, an exact seek.
+  // kDragSeekUs and only if the target changed; on release, an exact seek. A release without a valid pointer
+  // (nothing: the window lost the focus, or the mouse left it, before the button came up) seeks where the
+  // drag was, not to 0:00.
   void press(double fraction);
   std::optional<cmd::Seek> drag_to(double fraction, std::int64_t duration_us, std::int64_t now_us);
-  cmd::Seek release(double fraction, std::int64_t duration_us);
+  cmd::Seek release(std::optional<double> fraction, std::int64_t duration_us);
   bool dragging() const { return dragging_; }
   void cancel_drag() { dragging_ = false; }  // its release fell outside the bar's frames
   // Fraction displayed while dragging (the head follows the mouse, not the frame).

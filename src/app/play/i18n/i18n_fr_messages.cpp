@@ -51,6 +51,8 @@ constexpr std::array kMessages{
           "Sous macOS, l'inscription suit Kirari.app : pour la retirer, mettez l'app à la corbeille."},
     Entry{"Only \"{}\" holds.\n", "Seule « {} » tient.\n"},
     Entry{"Open a video", "Ouvrir une vidéo"},
+    Entry{"The file dialog could not open: drop a video on this window instead.",
+          "La boîte d'ouverture n'a pas pu s'ouvrir : déposez plutôt une vidéo sur cette fenêtre."},
     Entry{"the latest release has no update manifest: check the releases page",
           "la dernière release n'a pas de manifeste de mise à jour : voir la page des releases"},
     Entry{"Pick the video in the open window.", "Choisissez la vidéo dans la fenêtre ouverte."},

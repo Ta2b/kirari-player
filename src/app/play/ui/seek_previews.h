@@ -4,9 +4,9 @@
 // YouTube, without ever waiting for decoding. Nothing runs as long as the bar is not hovered.
 //
 // Cost: one more demuxer and single-threaded software decoder, one frame per thumbnail (a few ms in 1080p
-// H.264 on one core), at most kCached thumbnails of 224 px (less than 10 MB). The thread only touches a state
-// it shares: a read stuck on a silent share is left to its fate (stop_or_abandon) instead of freezing the
-// window at the next video or at closing.
+// H.264 on one core), at most kCached thumbnails 224 px wide in RGBA (about 18 MB in 16:9, 24 MB in 4:3). The
+// thread only touches a state it shares: a read stuck on a silent share is left to its fate (stop_or_abandon)
+// instead of freezing the window at the next video or at closing.
 #pragma once
 
 #include <condition_variable>

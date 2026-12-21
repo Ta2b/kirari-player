@@ -11,6 +11,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -396,4 +397,34 @@ TEST_CASE("Visible errors: each refusal code has a sentence, not only its Englis
     }
   }
   CHECK(by_name == 0);
+}
+
+// AnimeThemes only receives the MyAnimeList number (animethemes.cpp); the episode number and the video length
+// go to AniSkip alone (aniskip.cpp). A clause that names AnimeThemes never names them (E40-01: the assistant
+// said both went to AnimeThemes).
+TEST_CASE("i18n: no text says the episode or the video length goes to AnimeThemes (E40-01)", "[i18n]") {
+  const auto clauses = [](std::string_view text) {
+    std::vector<std::string_view> out;
+    while (!text.empty()) {
+      const std::size_t end = text.find_first_of(".;");
+      out.push_back(text.substr(0, end));
+      if (end == std::string_view::npos) break;
+      text.remove_prefix(end + 1);
+    }
+    return out;
+  };
+  int checked = 0;
+  for (const kirari::app::play::i18n::Entry& entry : kirari::app::play::i18n::french_entries()) {
+    for (const auto& [text, length, episode] : {std::tuple{entry.english, "length", "episode number"},
+                                                std::tuple{entry.french, "durée", "numéro de l'épisode"}}) {
+      for (const std::string_view clause : clauses(text)) {
+        if (!clause.contains("AnimeThemes")) continue;
+        ++checked;
+        INFO(clause);
+        CHECK_FALSE(clause.contains(length));
+        CHECK_FALSE(clause.contains(episode));
+      }
+    }
+  }
+  CHECK(checked > 0);
 }

@@ -90,10 +90,12 @@ void set_model(PlaySettings& d, const SettingsChoices& choices, std::string_view
 }
 
 // The model an engine chosen in the list takes: the default one if there is one, otherwise its preferred
-// variant, the current model's Sharp1 flavour kept; a missing variant gives way to the other one.
+// variant, the current model's Sharp1 flavour kept; a missing variant gives way to the other one. Without
+// matrix units, ArtCNN takes its lightest variant, the one the advice names and Auto plays (set_span): the
+// Standard one is four times heavier.
 std::string_view pick(const EngineEntry& entry, const SettingsChoices& choices, bool sharp) {
   int at = variant_of(entry, choices.default_model);
-  if (at < 0) at = entry.preferred;
+  if (at < 0) at = entry.engine == UpscaleEngine::ArtCnn && choices.slow_networks ? 0 : entry.preferred;
   for (int i : {at, 1 - at}) {
     const Variant& v = entry.variants.at(static_cast<std::size_t>(i));
     const std::string_view model = sharp ? v.sharp : v.model;
@@ -114,6 +116,10 @@ std::optional<UpscaleEngine> upscale_engine(std::string_view model) {
     if (variant_of(entry, model) >= 0) return entry.engine;
   }
   return std::nullopt;
+}
+
+std::string_view upscale_engine_pick(UpscaleEngine engine, const SettingsChoices& choices, bool sharp) {
+  return pick(entry_of(engine), choices, sharp);
 }
 
 std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sharp) {

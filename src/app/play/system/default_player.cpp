@@ -204,10 +204,15 @@ std::span<const std::string_view> video_extensions() {
 
 const char* video_dialog_pattern() {
   static const std::string pattern = [] {
+    // The portal and GTK compare these patterns case-sensitively: "Episode 01.MKV" needs its own.
     std::string joined;
     for (const std::string_view extension : kExtensions) {
+      const std::string_view lower = extension.substr(1);
+      std::string upper(lower);
+      for (char& c : upper) c = core::ascii_upper(c);
       if (!joined.empty()) joined += ';';
-      joined += extension.substr(1);
+      joined += lower;
+      if (upper != lower) joined += ';' + upper;
     }
     return joined;
   }();

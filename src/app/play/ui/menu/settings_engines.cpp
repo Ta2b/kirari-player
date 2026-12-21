@@ -158,7 +158,7 @@ void engines_advanced(const SettingsChoices& choices, bool& kernel_check) {
   section(i18n::tr("Engines"));
   const bool cuda = choices.engine_in_use == core::EngineId::Cuda;
   panel::check(
-      i18n::tr("Check the kernels"), kernel_check, PlaySettings{}.kernel_check,
+      i18n::tr("Check the kernels"), kernel_check, panel::defaults().kernel_check,
       {.body = cuda ? i18n::tr("The first time a model opens at a given size (upscaler, stabilization, "
                                "interpolation), its picture is compared with the Vulkan engine's reference. "
                                "If our CUDA kernels give a wrong picture on this card, Vulkan takes over; a "

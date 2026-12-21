@@ -29,7 +29,7 @@ void draw_wizard_step(FirstRunView& view, Wizard& wizard) {
       draw_picture(wizard);
       break;
     case WizardStep::Comfort:
-      draw_comfort(view, wizard);
+      draw_comfort(wizard);
       break;
     case WizardStep::Bench:
       draw_bench(view, wizard);

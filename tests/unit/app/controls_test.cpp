@@ -3,11 +3,13 @@
 #include "app/play/ui/controls.h"
 
 #include <array>
+#include <cmath>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "app/play/session/input.h"
+#include "app/play/ui/controls_draw.h"
 #include "app/play/ui/motion.h"
 
 namespace kirari::app::play {
@@ -45,6 +47,22 @@ TEST_CASE("Bottom subtitles rise above the visible bar", "[app][controls]") {
   CHECK(subtitle_lift(1400.0F, 1440.0F, 190.0F) == 150.0F);
   CHECK(subtitle_lift(1200.0F, 1440.0F, 190.0F) == 0.0F);  // already above
   CHECK(subtitle_lift(1400.0F, 1440.0F, 0.0F) == 0.0F);    // bar hidden
+}
+
+TEST_CASE("The subtitles rise with the bar's fade, by steps, not by its whole height at once (E37-02)",
+          "[app][controls]") {
+  Controls controls;
+  controls.activity(10 * kS);
+  const float bar = controls_height(1.0F);
+  CHECK(bar_reserve(bar, controls.opacity(10 * kS, false)) == 0);  // the fade starts: nothing reserved yet
+  const int half = bar_reserve(bar, controls.opacity(10 * kS + kFadeUs / 2, false));
+  CHECK(half > 0);
+  CHECK(half < static_cast<int>(bar));
+  CHECK(half % kBarReserveStep == 0);
+  CHECK(bar_reserve(bar, controls.opacity(10 * kS + kFadeUs, false)) == static_cast<int>(std::ceil(bar)));
+  CHECK(bar_reserve(100.0F, 0.01F) == kBarReserveStep);
+  CHECK(bar_reserve(100.0F, 0.99F) == 100);  // never above the bar
+  CHECK(bar_reserve(0.0F, 1.0F) == 0);
 }
 
 TEST_CASE("Bar fraction and time answer each other, bounded", "[app][controls]") {
@@ -110,6 +128,20 @@ TEST_CASE("OLED: while paused, the bar fades after 20 s without activity, except
   CHECK(controls.opacity(30 * kS + kPausedHideUs + kFadeUs, true) == 1.0F);
 }
 
+TEST_CASE("Pause and resume from the keyboard fade the bar in and out (E37-04)", "[app][controls]") {
+  Controls controls;
+  controls.activity(0);
+  const std::int64_t pause_at = kHideAfterUs + 10 * kS;  // the bar has long faded
+  controls.activity(pause_at);                           // what the pause key does (chain.cpp)
+  CHECK(controls.opacity(pause_at, true) == 0.0F);
+  CHECK_THAT(controls.opacity(pause_at + kFadeUs / 2, true), WithinAbs(0.5, 1e-3));
+  const std::int64_t resume_at = pause_at + 30 * kS;
+  CHECK(controls.opacity(resume_at, false) == 0.0F);  // before: resumed, the bar vanished at once
+  controls.resumed(resume_at);  // the resume key: the bar stays the usual delay, then fades
+  CHECK(controls.opacity(resume_at, false) == 1.0F);
+  CHECK_THAT(controls.opacity(resume_at + kHideAfterUs + kFadeUs / 2, false), WithinAbs(0.5, 1e-3));
+}
+
 TEST_CASE("The bar stays while paused, over a menu or during a drag", "[app][controls]") {
   Controls controls;
   controls.activity(0);
@@ -159,6 +191,18 @@ TEST_CASE("Dragging on the bar makes spaced fast seeks, releasing an exact seek"
   CHECK(last.exact);
   CHECK_FALSE(controls.dragging());
   CHECK_FALSE(controls.drag_fraction());
+}
+
+TEST_CASE("A drag released without a valid pointer seeks where the drag was, not to 0:00 (E37-03)",
+          "[app][controls]") {
+  Controls controls;
+  constexpr std::int64_t duration = 100 * kS;
+  controls.press(0.25);
+  static_cast<void>(controls.drag_to(0.6, duration, 0));
+  const cmd::Seek last = controls.release(std::nullopt, duration);
+  CHECK(last.target_us == 60 * kS);
+  CHECK(last.exact);
+  CHECK_FALSE(controls.dragging());
 }
 
 TEST_CASE("Without a known duration, the bar does not seek while dragging", "[app][controls]") {
@@ -229,6 +273,18 @@ TEST_CASE("A brief message goes in front of a notice, which resumes afterwards",
   const std::int64_t after = kS + 1'000'000 + kToastUs;
   REQUIRE(controls.toast(after + 1));
   CHECK(*controls.toast(after + 1) == "Quality lost");
+}
+
+TEST_CASE("A notice almost read resumes for what it had left, not from its start (E37-17)",
+          "[app][controls]") {
+  Controls controls;
+  controls.warn(i18n::Translated::data("Quality lost"), 0);  // shown kNoticeUs from 0
+  const std::int64_t cut = kNoticeUs - 400'000;
+  controls.notify(i18n::Translated::data("Volume 80 %"), cut);
+  const std::int64_t resumes = cut + kToastUs;
+  REQUIRE(controls.toast(resumes + 1));
+  CHECK(*controls.toast(resumes + 1) == "Quality lost");
+  CHECK_FALSE(controls.toast(resumes + kNoticeResumeUs + 1));  // before: shown kNoticeUs again
 }
 
 TEST_CASE("The interface is recomposed only when it changes", "[app][controls]") {

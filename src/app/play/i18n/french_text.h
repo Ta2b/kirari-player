@@ -5,6 +5,8 @@
 #include <string>
 #include <string_view>
 
+#include "app/play/i18n/i18n.h"
+
 namespace kirari::app::play {
 
 // The non-breaking space of French typography: « » and : ; ? ! % never go alone at the start of a line (ImGui
@@ -27,6 +29,12 @@ inline std::string french_spaces(std::string_view text) {
     }
   }
   return out;
+}
+
+// French spaces only in the French interface: an English tooltip or message keeps a file or chapter name
+// ("Show : final") as it is written.
+inline std::string localized_spaces(std::string_view text) {
+  return i18n::language() == i18n::Language::French ? french_spaces(text) : std::string(text);
 }
 
 }  // namespace kirari::app::play

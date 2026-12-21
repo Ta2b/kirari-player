@@ -33,15 +33,12 @@ using panel::section;
 
 namespace {
 
-// The default values: a setting that departs from them is written in bold (panel::check).
-const PlaySettings kDefaults{};
-
 // --- Option checkboxes ---
 
 // The Catmull-Rom warp (PlaySettings::cubic_warp): on by default.
 void cubic_warp_checkbox(PlaySettings& d) {
   panel::check(
-      i18n::tr("Sharper in-between frames"), d.cubic_warp, kDefaults.cubic_warp,
+      i18n::tr("Sharper in-between frames"), d.cubic_warp, panel::defaults().cubic_warp,
       {.body = i18n::tr("In-between frames keep finer lines: the picture is moved with a sharper filter "
                         "(Catmull-Rom). Speed: about −3 %. Quality impact: minor gain. Recommended: on. "
                         "RIFE only."),
@@ -121,7 +118,7 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
 // Fewer RIFE passes on strong pairs (PlaySettings::strong_middle): a trial, off by default.
 void strong_middle_checkbox(PlaySettings& d) {
   panel::check(
-      i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, kDefaults.strong_middle,
+      i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, panel::defaults().strong_middle,
       {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
                         "neighbors, which are then a little less accurate. A trial. Speed: 3 RIFE passes "
                         "instead of 5 on a long pan at 144 Hz, not measured in playback. Quality impact: "
@@ -358,7 +355,7 @@ const char* held_label(HeldDrawings held) {
 
 void held_drawings_combo(PlaySettings& d) {
   const HeldDrawings now = held_of(d);
-  const HeldDrawings reference = held_of(kDefaults);
+  const HeldDrawings reference = held_of(panel::defaults());
   const bool rife = d.motion_engine == MotionEngine::Rife;
   ImGui::BeginDisabled(!rife);
   bool open = false;
@@ -405,10 +402,10 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
   ImGui::SetNextItemWidth(-1.0F);
   // The longest text, reserved at the end, so that the rail does not move when the value changes.
   {
-    const panel::BoldIf bold(d.auto_cap != kDefaults.auto_cap);
+    const panel::BoldIf bold(d.auto_cap != panel::defaults().auto_cap);
     if (panel::slider_int(id.c_str(), &shown, bottom, top, value)) d.auto_cap = shown >= top ? 0 : shown;
   }
-  panel::reset_on_right_click(d.auto_cap, kDefaults.auto_cap);
+  panel::reset_on_right_click(d.auto_cap, panel::defaults().auto_cap);
   panel::tip(i18n::tr("FPS limit"),
              i18n::tr("The highest frame rate interpolation aims for; a lower limit saves power and heat. "
                       "Recommended: the display maximum."));
@@ -471,7 +468,7 @@ void fixed_combo(PlaySettings& d) {
 // In Auto, cutting interpolation when the card does not keep up (motion_cut.h); greyed with a fixed factor.
 void keep_up_checkbox(PlaySettings& d) {
   panel::check(
-      i18n::tr("Turn off if the graphics card can't keep up"), d.auto_off, kDefaults.auto_off,
+      i18n::tr("Turn off if the graphics card can't keep up"), d.auto_off, panel::defaults().auto_off,
       {.body = i18n::tr("If the card can't keep up for about 10 s, interpolation stops for this video "
                         "and upscaling keeps running, instead of stuttering. Recommended: on. Auto only."),
        .unavailable = panel::unless(d.rife_auto, i18n::tr("Auto mode only"))});
@@ -486,7 +483,7 @@ void pacing_combo(PlaySettings& d) {
       {false, i18n::tr("Highest rate"),
        i18n::tr("As many frames as the card can render, at slightly uneven intervals. Recommended.")},
   }};
-  panel::choice(i18n::tr("Frame pacing"), d.steady_pacing, kDefaults.steady_pacing, std::span(modes),
+  panel::choice(i18n::tr("Frame pacing"), d.steady_pacing, panel::defaults().steady_pacing, std::span(modes),
                 {.body = i18n::tr("What to show when the card can't render every refresh. No effect with "
                                   "VRR.")});
 }

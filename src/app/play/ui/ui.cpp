@@ -25,6 +25,7 @@
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/host_choices.h"
+#include "app/play/ui/next_card.h"
 #include "app/play/ui/theme.h"
 #include "app/play/ui/ui_fonts.h"
 #include "app/play/ui/ui_scale.h"
@@ -558,8 +559,10 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   }
   if (running_.seek_previews && previews_.take_fresh()) input_pending_ = true;  // a thumbnail arrived
   if (next_preview_.take_fresh()) input_pending_ = true;
-  const SkipChoice skip_choice{
-      .button = running_.skip_button, .automatic = running_.auto_skip, .delay_s = running_.auto_skip_delay_s};
+  const SkipChoice skip_choice{.button = running_.skip_button,
+                               .automatic = running_.auto_skip,
+                               .delay_s = running_.auto_skip_delay_s,
+                               .next_card = next_card_due(view, look_.next_episode)};
   const bool offer_due =
       skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
   const bool card_shown =
@@ -600,9 +603,9 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   controls_.framed(now_us, view, drawn);
   follow_text_input();
   draw_ = drawn ? ImGui::GetDrawData() : nullptr;
-  const bool bar = controls_.shown(now_us, view.paused);
-  bottom_ = bar ? static_cast<int>(std::ceil(controls_height(look_.scale))) : 0;
-  top_ = bar ? static_cast<int>(std::ceil(title_height(look_.scale))) : 0;
+  const float bar = controls_.opacity(now_us, view.paused);
+  bottom_ = bar_reserve(controls_height(look_.scale), bar);
+  top_ = bar_reserve(title_height(look_.scale), bar);
   return UiFrame{.draw = draw_,
                  .changed = true,
                  .serial = serial_,

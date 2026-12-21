@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -76,6 +77,15 @@ TEST_CASE("Default player: the .desktop names the player and the video types", "
   const std::string mimes = line_of(*entry, "MimeType");
   for (const std::string_view mime : video_mime_types()) CHECK(mimes.contains(std::string(mime) + ";"));
   CHECK(mimes.contains("video/x-matroska;"));
+}
+
+TEST_CASE("Open a video: the filter finds upper-case extensions too (E37-08)", "[app][default_player]") {
+  std::vector<std::string_view> patterns;
+  for (const auto part : std::views::split(std::string_view(video_dialog_pattern()), ';'))
+    patterns.emplace_back(part.begin(), part.end());
+  CHECK(std::ranges::contains(patterns, std::string_view("mkv")));
+  CHECK(std::ranges::contains(patterns, std::string_view("MKV")));
+  CHECK(std::ranges::contains(patterns, std::string_view("M2TS")));
 }
 
 TEST_CASE("Default player: the entry carries the application identifier and the icon (B19-01)",
@@ -385,7 +395,10 @@ TEST_CASE("The engines and caches of an older version move to the local folder, 
   CHECK_FALSE(fs::exists(roaming / "engines"));
   CHECK(fs::exists(roaming / "backends" / "cuda"));
   CHECK(fs::is_regular_file(roaming / "play.toml"));
-  CHECK(said.size() == 1);
+  // The move of engines, then the kept backends left in the roaming profile, said (E35-12).
+  REQUIRE(said.size() == 2);
+  CHECK(std::ranges::any_of(said,
+                            [](const std::string& line) { return line.starts_with("backends left in"); }));
   CHECK(move_heavy_data(roaming, roaming) == 0);
 #ifndef _WIN32
   CHECK(kirari::app::play::local_data(roaming) == roaming);  // outside Windows, the same folder

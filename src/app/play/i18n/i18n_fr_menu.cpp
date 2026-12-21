@@ -85,7 +85,7 @@ constexpr std::array kMenuTexts{
           "frame with AnimeJaNai Balanced and 0.3 ms with Performance (1080p to 4K, RTX 4070 Ti); "
           "elsewhere it needs an FP32 version of the model, 2 to 3× slower. Quality also sums in FP32 where "
           "the other networks keep FP16 for speed (DistilDRBA's last block at 1080p, GMFSS motion on an RTX "
-          "40). Quality impact of FP16: not measured on a real picture yet. Recommended: Quality if the card "
+          "40). Quality impact: FP16 not measured on a real picture yet. Recommended: Quality if the card "
           "keeps up, otherwise Balanced.",
           "Qualité fait ses sommes en pleine précision (FP32) au lieu du FP16, avec les mêmes poids : "
           "l'image reste au plus près du modèle. Vitesse : sur une RTX 40 ou 50 (nos propres noyaux), "
@@ -93,7 +93,7 @@ constexpr std::array kMenuTexts{
           "4K, RTX 4070 Ti) ; ailleurs, il faut une version FP32 du "
           "modèle, 2 à 3× plus lente. Qualité somme aussi en FP32 là où les autres réseaux gardent le FP16 "
           "pour la vitesse (dernier bloc de DistilDRBA en 1080p, mouvement de GMFSS sur une RTX 40). Impact "
-          "du FP16 sur la qualité : pas encore mesuré sur une vraie image. Recommandé : Qualité si la carte "
+          "sur la qualité : FP16 pas encore mesuré sur une vraie image. Recommandé : Qualité si la carte "
           "suit, sinon Équilibré."},
     Entry{"Restore line art", "Restaurer les traits"},
     Entry{"Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, firmer "

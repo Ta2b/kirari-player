@@ -19,6 +19,9 @@ struct SkipChoice {
   bool button = true;      // PlaySettings::skip_button
   bool automatic = false;  // PlaySettings::auto_skip
   int delay_s = 3;         // PlaySettings::auto_skip_delay_s
+  // The next episode card holds the end (next_card_due), shown or closed by "Watch credits": the button is
+  // not drawn there, so neither Enter nor the automatic skip act on it.
+  bool next_card = false;
 };
 
 class SkipOffer {

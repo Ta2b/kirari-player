@@ -1,5 +1,5 @@
-// The chain's texts for the interface: labels of the presets, priorities and levels, written factor, Auto
-// refusals. The plan (src/chain/plan) only keeps their keys, without translation.
+// The chain's texts for the interface: labels of the presets, priorities and levels, the tier summaries and
+// the written factor. The plan (src/chain/plan) only keeps their keys, without translation.
 #pragma once
 
 #include <string>

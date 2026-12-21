@@ -34,8 +34,7 @@ std::string_view title(WizardStep step);
 
 // What the machine allows or shows.
 struct WizardFacts {
-  bool updates_managed = false;  // distribution package, Flatpak: updated elsewhere (greyed-out line)
-  bool hdr_display = false;      // the screen is in HDR: "HDR colours" is offered
+  bool hdr_display = false;  // the screen is in HDR: "HDR colours" is offered
   // CUDA on an RTX card: stabilization is recommended there only, as the menu says; without CUDA it runs
   // unfused and costs much more.
   bool steady_recommended = false;

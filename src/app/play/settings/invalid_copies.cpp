@@ -5,24 +5,41 @@
 #include <chrono>
 #include <format>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
 
+namespace {
+
+constexpr std::string_view kSuffix = ".invalid-";
+constexpr std::string_view kOldSuffix = ".invalide-";  // the name before; still pruned
+
+}  // namespace
+
 std::vector<std::filesystem::path> invalid_copies(const std::filesystem::path& path) {
-  const std::string prefix = core::to_utf8(path.filename()) + ".invalide-";
+  const std::string name = core::to_utf8(path.filename());
   const std::filesystem::path dir = path.has_parent_path() ? path.parent_path() : std::filesystem::path(".");
-  std::vector<std::filesystem::path> copies;
+  // The copy with its timestamp, YYYYMMDD-HHMMSS then "-NN" for a second copy of the same second: the order
+  // of the stamps is that of dates.
+  std::vector<std::pair<std::string, std::filesystem::path>> copies;
   std::error_code error;
   for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
-    if (core::to_utf8(it->path().filename()).starts_with(prefix)) copies.push_back(it->path());
+    const std::string file = core::to_utf8(it->path().filename());
+    for (const std::string_view suffix : {kSuffix, kOldSuffix}) {
+      const std::string prefix = name + std::string(suffix);
+      if (file.starts_with(prefix)) copies.emplace_back(file.substr(prefix.size()), it->path());
+    }
   }
-  // YYYYMMDD-HHMMSS, then "-N" for a second copy of the same second: the order of the names is that of dates.
   std::ranges::sort(copies);
-  return copies;
+  std::vector<std::filesystem::path> paths;
+  paths.reserve(copies.size());
+  for (auto& [stamp, copy] : copies) paths.push_back(std::move(copy));
+  return paths;
 }
 
 std::filesystem::path unused_name(const std::filesystem::path& wanted) {
@@ -42,16 +59,19 @@ std::filesystem::path unused_name(const std::filesystem::path& wanted) {
 std::filesystem::path invalid_copy_name(const std::filesystem::path& path) {
   const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
   std::filesystem::path aside = path;
-  aside += std::format(".invalide-{:%Y%m%d-%H%M%S}", now);
+  aside += std::format("{}{:%Y%m%d-%H%M%S}", kSuffix, now);
   return unused_name(aside);
 }
 
-void prune_invalid_copies(const std::filesystem::path& path, std::size_t kept) {
+void prune_invalid_copies(const std::filesystem::path& path, const std::filesystem::path& made,
+                          std::size_t kept) {
   const std::vector<std::filesystem::path> copies = invalid_copies(path);
-  if (copies.size() <= kept) return;
-  for (std::size_t i = 0; i + kept < copies.size(); ++i) {
+  std::size_t left = copies.size();
+  for (const std::filesystem::path& copy : copies) {
+    if (left <= kept) break;
+    if (!made.empty() && copy == made) continue;
     std::error_code gone;
-    std::filesystem::remove(copies[i], gone);
+    if (std::filesystem::remove(copy, gone)) --left;
   }
 }
 

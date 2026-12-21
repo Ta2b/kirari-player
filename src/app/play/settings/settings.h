@@ -184,10 +184,10 @@ struct PlaySettings : ChainSettings {
   float subtitle_scale = 1.0F;  // subtitle size
   bool subtitle_box = false;    // text subtitles on a banner rather than outlined (subs/srt.h)
   // Languages wanted when opening a file, from the most wanted to the least wanted (ISO 639 tags: "jpn",
-  // "fre"); empty: the file's flags. A track without a tag follows its title ("VOSTFR", "Japanese"). Apply at
-  // the next file; the bar changes the current track. Audio and subtitles wanted together, from the preferred
-  // preset to the next: the first whose audio and subtitles exist in the file is taken (media/selection.h).
-  // Empty audio: "as in the file"; empty subtitles: none.
+  // "fre"); empty: the file's flags. A track without a tag follows its title ("VOSTFR", "Japanese"). A change
+  // reopens the video with them; the bar changes the current track. Audio and subtitles wanted together, from
+  // the preferred preset to the next: the first whose audio and subtitles exist in the file is taken
+  // (media/selection.h). Empty audio: "as in the file"; empty subtitles: none.
   std::vector<media::LanguagePreset> language_presets = default_language_presets();
   // The simple choice that gave these preferences (language_presets_for): the user's language and the
   // version; Custom when they were set one by one in Advanced.

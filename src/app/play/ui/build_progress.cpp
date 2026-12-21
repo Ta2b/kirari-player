@@ -28,8 +28,8 @@ constexpr double kPixelExponent = 0.8;
 constexpr std::int64_t kReferencePixels = std::int64_t{1280} * 720;
 
 // More pixels lengthen the build; fewer hardly shorten it (the fixed time dominates: SPAN 64 s at 540p
-// against 60 s at 720p, RIFE 34 s at 960x576 against 23 s at 1280x768, measured on the 4070 Ti with the old
-// TensorRT builder).
+// against 60 s at 720p, RIFE 34 s at 960x576 against 23 s at 1280x768, measured on the 4070 Ti with the
+// retired TensorRT builder; not measured again for Vulkan and CUDA).
 double scaled(double seconds, std::int64_t from_pixels, std::int64_t to_pixels) {
   if (from_pixels <= 0 || to_pixels <= from_pixels) return seconds;
   return seconds *

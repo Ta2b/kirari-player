@@ -35,9 +35,6 @@ using panel::section;
 
 namespace {
 
-// The default values: a setting that departs from them is written in bold (panel::check).
-const PlaySettings kDefaults{};
-
 // The machine the player passes to apply_preset when a video opens (player.cpp).
 Machine panel_machine(const SettingsChoices& choices) {
   return Machine{.tier = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1)),
@@ -77,7 +74,8 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
     if (choices.calibrated) return std::string(i18n::tr("Auto (calibrated)"));
     return i18n::tr_format("Auto ({})", label(kByTier[static_cast<std::size_t>(detected)]));
   };
-  if (panel::combo(i18n::tr("Quality preset"), text(d.preset).c_str(), d.preset != kDefaults.preset)) {
+  if (panel::combo(i18n::tr("Quality preset"), text(d.preset).c_str(),
+                   d.preset != panel::defaults().preset)) {
     for (int i = 0; i < kPresetCount; ++i) {
       const auto preset = static_cast<Preset>(i);
       if (preset == Preset::Custom && d.preset != Preset::Custom) continue;
@@ -97,13 +95,13 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   // The stages Auto plays, chosen in the assistant: a change rebuilds the chain at once (the estimate for a
   // stage the profile did not measure), and the Calibration box says the profile was measured otherwise.
   const bool sharper = panel::check(
-      i18n::tr("Auto: sharper picture"), d.auto_sharper, kDefaults.auto_sharper,
+      i18n::tr("Auto: sharper picture"), d.auto_sharper, panel::defaults().auto_sharper,
       {.title = i18n::tr("Auto: sharper picture"),
        .body = i18n::tr("Auto upscales the picture (SPAN). Unticked, the video plays at its own size. "
                         "Recommended: on."),
        .apply = panel::Apply::Reload});
   const bool smoother = panel::check(
-      i18n::tr("Auto: smoother motion"), d.auto_smoother, kDefaults.auto_smoother,
+      i18n::tr("Auto: smoother motion"), d.auto_smoother, panel::defaults().auto_smoother,
       {.title = i18n::tr("Auto: smoother motion"),
        .body = i18n::tr("Auto adds frames up to the screen's refresh rate (RIFE). Unticked, the video keeps "
                         "its own frame rate. Recommended: on."),
@@ -124,10 +122,10 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   panel::next_box();
   section(i18n::tr("Playback"));
   panel::check(
-      i18n::tr("Autoplay next episode"), d.autoplay_next, kDefaults.autoplay_next,
+      i18n::tr("Autoplay next episode"), d.autoplay_next, panel::defaults().autoplay_next,
       {.body = i18n::tr("Plays the next file of the folder at the end. N: next, Shift+N: previous, O: "
                         "skip credits. Recommended: on.")});
-  panel::check(i18n::tr("Offer to skip the opening and ending"), d.skip_button, kDefaults.skip_button,
+  panel::check(i18n::tr("Offer to skip the opening and ending"), d.skip_button, panel::defaults().skip_button,
                {.body = i18n::tr(
                     "During an opening or an ending, a button offers to skip it, like Netflix. The player "
                     "finds them from the chapters, or else by comparing the episode with its neighbour in "
@@ -139,13 +137,13 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
                                         ? std::string_view()
                                         : i18n::tr("Turn on \"Offer to skip the opening and ending\" first.");
   panel::check(
-      i18n::tr("Skip automatically"), d.auto_skip, kDefaults.auto_skip,
+      i18n::tr("Skip automatically"), d.auto_skip, panel::defaults().auto_skip,
       {.body = i18n::tr("Skips the opening and the ending by itself, after the delay below. The button "
                         "fills up meanwhile, and Escape cancels. A theme you go back into is not skipped "
                         "again. Recommended: off."),
        .unavailable = no_offer});
   panel::slider(
-      i18n::tr("Delay before skipping"), d.auto_skip_delay_s, kDefaults.auto_skip_delay_s,
+      i18n::tr("Delay before skipping"), d.auto_skip_delay_s, panel::defaults().auto_skip_delay_s,
       limits::kAutoSkipDelayS.lo, limits::kAutoSkipDelayS.hi, std::format("{} s", d.auto_skip_delay_s),
       {.body = i18n::tr("Seconds of the theme played before it is skipped; 0 skips it as soon as it "
                         "starts. Paused, the count waits. Recommended: 3 s."),
@@ -236,7 +234,7 @@ bool reset_section(PlaySettings& draft, const std::filesystem::path& settings_di
 void statistics_page(PlaySettings& d) {
   section(i18n::tr("Progress bar"));
   panel::check(
-      i18n::tr("Previews on the progress bar"), d.seek_previews, kDefaults.seek_previews,
+      i18n::tr("Previews on the progress bar"), d.seek_previews, panel::defaults().seek_previews,
       {.body = i18n::tr("Shows a small picture of the video when the mouse is over the progress bar. "
                         "The picture is the nearest keyframe, a few seconds before or at the pointed "
                         "time. It uses one processor core while the mouse is over "
@@ -244,14 +242,14 @@ void statistics_page(PlaySettings& d) {
                         "on otherwise.")});
   section(i18n::tr("On-screen statistics"));
   panel::check(
-      i18n::tr("Show FPS"), d.stats.fps, kDefaults.stats.fps,
+      i18n::tr("Show FPS"), d.stats.fps, panel::defaults().stats.fps,
       {.body = i18n::tr("The frame rate on screen, top left. Tab shows every statistic. Recommended: "
                         "off.")});
-  panel::check(i18n::tr("All statistics (Tab)"), d.stats.all, kDefaults.stats.all, {});
+  panel::check(i18n::tr("All statistics (Tab)"), d.stats.all, panel::defaults().stats.all, {});
   // "All statistics" ticked, the detail is of no use: greyed, two checkboxes per row.
   ImGui::BeginDisabled(d.stats.all);
   if (panel::begin_grid("##stats")) {
-    const StatsSettings& base = kDefaults.stats;
+    const StatsSettings& base = panel::defaults().stats;
     const std::array<std::tuple<const char*, bool*, bool>, 7> boxes{{
         {i18n::tr("Pipeline"), &d.stats.chain, base.chain},
         {i18n::tr("Frames"), &d.stats.frames, base.frames},
@@ -271,7 +269,7 @@ void statistics_page(PlaySettings& d) {
   panel::advanced_header();
   section(i18n::tr("Debugging"));
   panel::check(
-      i18n::tr("Show held and cut pairs"), d.stats.pairs, kDefaults.stats.pairs,
+      i18n::tr("Show held and cut pairs"), d.stats.pairs, panel::defaults().stats.pairs,
       {.body = i18n::tr(
            "Each pair judged a held drawing (blue) or a scene cut (red) tints the screen for a moment "
            "and goes to kirari.log, to check what the player detects. This session only. Recommended: "
@@ -328,10 +326,10 @@ bool display_section(PlaySettings& d, const SettingsChoices& choices, const std:
        i18n::tr("Sharper still, with a slight risk of halos. Speed: a few % of card time in 4K.")},
   }};
   // NOLINTEND(bugprone-suspicious-stringview-data-usage)
-  panel::choice(i18n::tr("Scaler"), d.final_scaler, kDefaults.final_scaler, std::span(scalers),
+  panel::choice(i18n::tr("Scaler"), d.final_scaler, panel::defaults().final_scaler, std::span(scalers),
                 {.body = i18n::tr("How the picture is stretched to the window. Recommended: the default.")});
   panel::check(
-      i18n::tr("Debanding"), d.deband, kDefaults.deband,
+      i18n::tr("Debanding"), d.deband, panel::defaults().deband,
       {.body = i18n::tr("Smooths visible steps in skies and dark gradients. Speed: minor cost. Quality "
                         "impact: minor; can soften fine grain. Recommended: off.")});
   const bool changed = below();
@@ -352,7 +350,7 @@ static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
       {OledBlack::Off, label(OledBlack::Off).data(), i18n::tr("Blacks as in the video.")},
   }};
   // NOLINTEND(bugprone-suspicious-stringview-data-usage)
-  panel::choice(i18n::tr("True black"), d.oled_black, kDefaults.oled_black, std::span(blacks),
+  panel::choice(i18n::tr("True black"), d.oled_black, panel::defaults().oled_black, std::span(blacks),
                 {.body = i18n::tr(
                      "On an OLED, near-black areas become truly black: deeper blacks, no grey glow. The very "
                      "darkest details can merge into black. Recommended: Auto.")});
@@ -366,11 +364,11 @@ static void oled_section(PlaySettings& d, const SettingsChoices& choices) {
     panel::live_preview();
   }
   panel::check(
-      i18n::tr("Hide the bar when paused (burn-in)"), d.oled_care, kDefaults.oled_care,
+      i18n::tr("Hide the bar when paused (burn-in)"), d.oled_care, panel::defaults().oled_care,
       {.body = i18n::tr("On an OLED display, the bar fades after 20 s of pause. Recommended: on."),
        .unavailable = panel::unless(oled || choices.display_oled, i18n::tr("the display is not an OLED"))});
   panel::check(
-      i18n::tr("Steady frame rate (VRR flicker)"), d.steady_cadence, kDefaults.steady_cadence,
+      i18n::tr("Steady frame rate (VRR flicker)"), d.steady_cadence, panel::defaults().steady_cadence,
       {.body = i18n::tr("On an OLED with VRR, keeps the refresh rate constant so dark scenes stop "
                         "flickering. Costs a little card work. Speed: one more composition per refresh. "
                         "Recommended: off; on if dark scenes flicker."),

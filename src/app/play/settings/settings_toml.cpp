@@ -174,7 +174,7 @@ std::expected<std::optional<std::string>, Refusal> read_file(const std::filesyst
 
 // A play.toml about to be replaced while it holds something the rewrite drops (invalid TOML, a mistaken
 // value, a file the lenient reading gave up on): a copy keeps it first
-// ("play.toml.invalide-YYYYMMDD-HHMMSS"), so that a hand edit made during the session is not lost. Refused
+// ("play.toml.invalid-YYYYMMDD-HHMMSS"), so that a hand edit made during the session is not lost. Refused
 // without a copy.
 std::expected<void, Refusal> keep_invalid_copy(const std::filesystem::path& path) {
   // An identical copy already kept is enough: a disk that refuses writing does not fill the folder with a
@@ -192,7 +192,7 @@ std::expected<void, Refusal> keep_invalid_copy(const std::filesystem::path& path
                   std::format("{}: cannot copy the old file ({})", core::to_utf8(path), error.message()));
   log_channel("app")->warn("{} invalid: copy kept in {}", core::to_utf8(path.filename()),
                            core::to_utf8(aside.filename()));
-  prune_invalid_copies(path);
+  prune_invalid_copies(path, aside);
   return {};
 }
 
@@ -220,6 +220,9 @@ std::expected<PlaySettings, Refusal> load_settings(const std::filesystem::path& 
   set_unreadable(path, false);
   if (!*read_text) return PlaySettings{};  // absent
   const std::string& text = **read_text;
+  // Empty or blank (cut to 0 bytes by a power cut, emptied by hand): nothing to keep, read as absent rather
+  // than set aside as play.toml.v0 at every such launch.
+  if (text.find_first_not_of(" \t\r\n") == std::string::npos) return PlaySettings{};
   // A file from before version 2 (the sections and keys of that time) is not read: the defaults replace it.
   // It is set aside as play.toml.v<N> rather than deleted, so that its settings can still be read there.
   if (const auto version = file_version(text); version < kSettingsVersion) {
@@ -267,15 +270,17 @@ std::expected<core::Settings, Refusal> load_engine_settings(const std::filesyste
   return core::load_settings(path, skipped);
 }
 
+// Through read_file, like a load: its size cap holds here too (the lenient reading of a giant file cost
+// minutes on the update thread).
 std::expected<PlaySettings, Refusal> peek_settings(const std::filesystem::path& path) {
-  auto text = core::read_text_file_if_present(path);
+  auto text = read_file(path);
   if (!text) return std::unexpected(text.error());
   if (!*text || file_version(**text) < kSettingsVersion) return PlaySettings{};
   return parse_settings_lenient(**text);
 }
 
 bool names_key(const std::filesystem::path& path, std::string_view section, std::string_view key) {
-  const auto text = core::read_text_file_if_present(path);
+  const auto text = read_file(path);
   if (!text || !*text) return false;
   const toml::parse_result parsed = toml::parse(**text);
   if (!parsed) return false;

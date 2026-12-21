@@ -75,9 +75,9 @@ void draw_watching(Wizard& wizard) {
        i18n::tr("A Skip button while the opening or the ending plays. Recommended: on."));
   panel::check(i18n::tr("Look them up online too"), wizard.online_themes, false,
                {.body = i18n::tr("When the video does not mark the opening and ending, the series title goes "
-                                 "to AniList, then its MyAnimeList number, the episode number and the video "
-                                 "length go to AniSkip and AnimeThemes. Recommended: off, nothing leaves the "
-                                 "computer."),
+                                 "to AniList, then its MyAnimeList number goes to AniSkip and AnimeThemes; "
+                                 "the episode number and the video length go to AniSkip only. Recommended: "
+                                 "off, nothing leaves the computer."),
                 .unavailable = panel::unless(wizard.skip_offer, i18n::tr("skipping is off"))});
   section(i18n::tr("Episodes"));
   wish(i18n::tr("Play the next episode"), wizard.autoplay_next,
@@ -124,23 +124,20 @@ void draw_picture(Wizard& wizard) {
 
 // --- Comfort ---
 
-void draw_comfort(const FirstRunView& view, Wizard& wizard) {
+void draw_comfort(Wizard& wizard) {
   section(i18n::tr("Look"));
   accent_combo(wizard.accent);
   panel::check(i18n::tr("Reduce animations"), wizard.reduce_motion, false,
                {.body = i18n::tr("Menus, the bar and the cards appear and go at once, without fading or "
                                  "sliding. Recommended: off, unless motion on screen bothers you.")});
   section(i18n::tr("Updates"));
-  const std::string_view managed =
-      panel::unless(!view.facts.updates_managed, i18n::tr("updated by your system"));
   // "Install automatically", chosen in the menu, stays as long as the box is not touched.
   bool wanted = wizard.update_mode != UpdateMode::Never;
   if (panel::check(
           i18n::tr("Keep Kirari up to date"), wanted, true,
           {.body = i18n::tr("At launch, Kirari checks for a new version and offers it: Install now, "
                             "Skip this version or Remind me later. Settings > General > Application can "
-                            "also install updates without asking. Recommended: on."),
-           .unavailable = managed}))
+                            "also install updates without asking. Recommended: on.")}))
     wizard.update_mode = wanted ? UpdateMode::Ask : UpdateMode::Never;
   section(i18n::tr("Default player"));
   panel::check(i18n::tr("Make it the default video player"), wizard.make_default, false,
@@ -297,7 +294,7 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
   if (result && *result) {
     const MachineCalibration& calibration = **result;
     for (const StageVerdict& stage : stage_verdicts(calibration, view.bench->wish(), view.bench->steady(),
-                                                    view.facts.hdr_display && wizard.hdr)) {
+                                                    view.facts.hdr_display && view.bench->grade_played())) {
       ImGui::TextColored(stage.kept ? panel::kGood : panel::kWarn, "%s",
                          stage.kept ? i18n::tr("Kept") : i18n::tr("Removed"));
       ImGui::SameLine();
@@ -305,7 +302,10 @@ void draw_result(FirstRunView& view, Wizard& wizard) {
       if (!stage.detail.empty()) note(stage.detail);
     }
     if (view.bench->steady() && stage_dropped(calibration.chosen, view.bench->wish())) {
-      if (ImGui::Button(i18n::tr("Measure without stabilization"))) {
+      ImGui::BeginDisabled(view.bench_on_battery);  // no measure starts on battery
+      const bool again = ImGui::Button(i18n::tr("Measure without stabilization"));
+      ImGui::EndDisabled();
+      if (again) {
         wizard.steadier = false;
         const auto bench = std::ranges::find(wizard.steps, WizardStep::Bench);
         wizard.at = static_cast<std::size_t>(bench - wizard.steps.begin());

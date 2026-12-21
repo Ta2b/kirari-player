@@ -1,4 +1,6 @@
 // The upscaling engine the menu reads from a play.toml model, and the model it derives from it.
+#include <string>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/settings/settings.h"
@@ -31,6 +33,18 @@ TEST_CASE("upscaling: a play.toml from before the engines keeps its model", "[ap
   REQUIRE(read);
   CHECK(read->upscale);
   CHECK(upscale_engine(read->model) == UpscaleEngine::ArtCnn);
+}
+
+TEST_CASE("upscaling: without matrix units, ArtCNN chosen in the list is the light variant (E36-05)",
+          "[app][menu]") {
+  SettingsChoices choices;
+  choices.default_model = std::string(kSpanCatalogue[1]);
+  choices.models = {std::string(kSpanCatalogue[1]), std::string(kLightestSpanModel),
+                    std::string(kLightSpanModel)};
+  choices.slow_networks = true;
+  CHECK(upscale_engine_pick(UpscaleEngine::ArtCnn, choices, false) == kLightestSpanModel);
+  choices.slow_networks = false;  // with them, its recommended Standard variant
+  CHECK(upscale_engine_pick(UpscaleEngine::ArtCnn, choices, false) == kLightSpanModel);
 }
 
 }  // namespace kirari::app::play

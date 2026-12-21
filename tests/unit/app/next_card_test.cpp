@@ -26,5 +26,15 @@ TEST_CASE("Next card: the ending, then the last seconds", "[app][next_card]") {
   CHECK_FALSE(next_card_due(at(1'405'000'000), ""));
 }
 
+TEST_CASE("Next card: a clip shorter than the lead does not show it from its first frame (E37-06)",
+          "[app][next_card]") {
+  ControlsView clip;
+  clip.duration_us = 15'000'000;
+  clip.position_us = 0;
+  CHECK_FALSE(next_card_due(clip, "Show - 03"));
+  clip.position_us = 12'000'000;  // the last quarter
+  CHECK(next_card_due(clip, "Show - 03"));
+}
+
 }  // namespace
 }  // namespace kirari::app::play

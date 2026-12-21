@@ -39,7 +39,10 @@ bool SeriesCard::follow(std::int64_t now_us, const std::optional<SeriesQuestion>
     choosing_ = false;
     seen_us_ = 0;
   }
-  if (last_us_ > 0 && motion_.wanted() && !hovered_) seen_us_ += now_us - last_us_;
+  // A gap between two rounds (a suspend, a window dragged) counts as one round at most, as begin_frame caps
+  // DeltaTime: the card does not vanish at once after a pause of the machine.
+  if (last_us_ > 0 && motion_.wanted() && !hovered_)
+    seen_us_ += std::clamp<std::int64_t>(now_us - last_us_, 0, kSeriesCardStepUs);
   last_us_ = now_us;
   if (seen_us_ >= kSeriesCardUs) gone_ = true;
   motion_.follow(question_ && !question_->candidates.empty() && !gone_ && !masked, now_us);

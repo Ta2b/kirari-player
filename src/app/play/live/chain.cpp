@@ -546,6 +546,12 @@ void apply(const Input& input, Chain& to, std::int64_t now_us) {
             }
             if (std::holds_alternative<cmd::StepFrame>(command)) controls.activity(now_us);
             if (std::holds_alternative<cmd::TogglePause>(command)) {
+              // The bar fades in at a pause and out after the usual delay at a resume, rather than popping.
+              if (session.paused()) {
+                controls.resumed(now_us);
+              } else {
+                controls.activity(now_us);
+              }
               log_channel("app")->info("action: {}", session.paused() ? "play" : "pause");
             } else if (const auto* seek = std::get_if<cmd::Seek>(&command)) {
               log_channel("app")->info("action: seek {}{}", format_position(seek->target_us),

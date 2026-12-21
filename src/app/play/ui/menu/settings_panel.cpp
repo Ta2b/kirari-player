@@ -218,7 +218,9 @@ void SettingsPanel::draw_page(const PlaySettings& running, const SettingsChoices
         panel::next_box();
         application_advanced(draft_, screenshots_folder_);
         panel::next_box();
-        if (reset_section(draft_, choices.settings_dir)) confirm(running, draft_, choices, result);
+        // Nothing changed (already at the defaults): no reload for nothing.
+        if (reset_section(draft_, choices.settings_dir) && draft_ != running)
+          confirm(running, draft_, choices, result);
         panel::end_boxes();
       }
       break;

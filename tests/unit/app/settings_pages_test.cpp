@@ -94,6 +94,14 @@ TEST_CASE("notes keep quotation marks and high punctuation with their word", "[s
   CHECK(french_spaces("") == "");
 }
 
+TEST_CASE("the bar's tooltips and messages keep English names as written (E37-11)", "[settings][typo]") {
+  using kirari::app::play::localized_spaces;
+  CHECK(localized_spaces("Next episode (N): Show : final") == "Next episode (N): Show : final");
+  i18n::set_language(i18n::Language::French);
+  CHECK(localized_spaces("Suivant : fin") == "Suivant\xC2\xA0: fin");
+  i18n::set_language(i18n::Language::English);
+}
+
 TEST_CASE("a tooltip splits into description, speed, quality and recommendation", "[settings][tip]") {
   using kirari::app::play::panel::split_tip;
   const auto parts = split_tip(
@@ -110,6 +118,32 @@ TEST_CASE("a tooltip splits into description, speed, quality and recommendation"
   CHECK(french.speed == "environ −3 %");
   CHECK(french.recommended == "activé");
   CHECK(split_tip("Une phrase seule.").text == "Une phrase seule.");
+}
+
+TEST_CASE("every tooltip that speaks of the quality impact uses the marker the box reads (E36-12)",
+          "[settings][tip]") {
+  using kirari::app::play::panel::split_tip;
+  int seen = 0;
+  for (const i18n::Entry& entry : i18n::french_entries()) {
+    // The marker's own entry (the bold label) is not a tooltip.
+    if (!entry.english.contains("Quality impact") || entry.english.starts_with("Quality impact")) continue;
+    ++seen;
+    INFO(entry.english);
+    CHECK_FALSE(split_tip(std::string(entry.english)).quality.empty());
+    CHECK_FALSE(split_tip(std::string(entry.french)).quality.empty());
+  }
+  CHECK(seen > 0);
+}
+
+TEST_CASE("track choices: a blank box after the kept ones never moves above them (E36-15)",
+          "[settings][languages]") {
+  // Two kept choices, three blank boxes shown after them.
+  CHECK_FALSE(can_move_choice(0, -1, 2));
+  CHECK(can_move_choice(1, -1, 2));
+  CHECK(can_move_choice(0, 1, 2));
+  CHECK_FALSE(can_move_choice(1, 1, 2));   // down would put a blank box above it
+  CHECK_FALSE(can_move_choice(2, -1, 2));  // before: the blank box went up and cut the fallback
+  CHECK_FALSE(can_move_choice(3, 1, 2));
 }
 
 TEST_CASE("the menu during a build reopens with the settings it confirmed", "[settings][loading]") {

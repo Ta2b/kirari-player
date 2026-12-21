@@ -27,7 +27,7 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   const float height = ImGui::GetFrameHeight() * 1.3F;
   const float width = ImGui::GetContentRegionAvail().x - cross - style.ItemSpacing.x;
   const ImVec2 at = ImGui::GetCursorScreenPos();
-  if (ImGui::Selectable("##reprendre", false, ImGuiSelectableFlags_None, {width, height}))
+  if (ImGui::Selectable("##resume", false, ImGuiSelectableFlags_None, {width, height}))
     view.open_recent = index;
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
     ImGui::SetTooltip("%s", core::to_utf8(row.file).c_str());
@@ -106,7 +106,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
   ImGui::SetNextWindowSize({width, 0.0F}, ImGuiCond_Always);  // height: its content
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
-  if (ImGui::Begin("##accueil", nullptr, kFlags)) {
+  if (ImGui::Begin("##home", nullptr, kFlags)) {
     // The logo to the left of the title, the height of two title lines.
     ImGui::PushFont(nullptr, style.FontSizeBase * 2.2F);
     if (logo != nullptr) {

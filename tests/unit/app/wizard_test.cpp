@@ -240,6 +240,17 @@ TEST_CASE("back to the calibrated profile: Auto with the choices it was measured
   CHECK(calibrated_profile(mine, calibration).temporal_fix == TemporalFix::Normal);
 }
 
+TEST_CASE("Stop: the screen waits for the run's end without joining it, then keeps a finished profile only",
+          "[wizard][calibration]") {
+  // E38-01: Stop joined the calibration thread on the interface thread; the screen now draws "Stopping…"
+  // while the thread ends, and reads its result once it is there.
+  CHECK(stop_end(std::nullopt) == StopEnd::Waiting);
+  CHECK(stop_end(std::expected<MachineCalibration, kirari::Refusal>(MachineCalibration{})) ==
+        StopEnd::KeepProfile);
+  CHECK(stop_end(std::expected<MachineCalibration, kirari::Refusal>(std::unexpected(
+            kirari::Refusal{kirari::RefusalCode::Cancelled, "stopped"}))) == StopEnd::Unchanged);
+}
+
 TEST_CASE("the calibration bar follows the time, keeps moving past it, and is never full before the end",
           "[wizard][calibration]") {
   CHECK(calibration_fraction(0.0) == 0.0F);

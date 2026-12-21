@@ -193,7 +193,10 @@ void trial_line(const CandidateTrial& trial) {
   const std::string reached = read ? i18n::tr_format("{} · {:.1f} frames per second for {:.0f}",
                                                      chain_words(trial.chain), trial.fps, trial.target_fps)
                                    : chain_words(trial.chain);
+  // Wrapped: in French or at a large scale, a long chain went past the fixed-width window.
+  ImGui::PushTextWrapPos(0.0F);
   ImGui::TextUnformatted(reached.c_str());
+  ImGui::PopTextWrapPos();
 }
 
 bool escape_pressed() {
@@ -203,7 +206,13 @@ bool escape_pressed() {
 void draw_running(CalibrationView& view, float tall) {
   draw_calibration_progress(view.progress);
   ImGui::Spacing();
-  if (ImGui::Button(i18n::tr("Stop"), {0.0F, tall})) view.stop = true;
+  if (view.stopping) {
+    ImGui::BeginDisabled();
+    ImGui::Button(i18n::tr("Stopping…"), {0.0F, tall});
+    ImGui::EndDisabled();
+  } else if (ImGui::Button(i18n::tr("Stop"), {0.0F, tall})) {
+    view.stop = true;
+  }
   ImGui::SameLine();
   note(i18n::tr("Stop saves nothing: the settings stay as they were."));
   note(i18n::tr("For an exact measure, leave games and other heavy applications closed until the end."));

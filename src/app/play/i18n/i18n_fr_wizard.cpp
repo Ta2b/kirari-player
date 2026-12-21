@@ -77,11 +77,11 @@ constexpr std::array kWizardTexts{
           "Rien à mesurer : ni l'image plus nette ni le mouvement plus fluide ne sont cochés."},
     Entry{"Offer to skip them", "Proposer de les passer"},
     Entry{"When the video does not mark the opening and ending, the series title goes to AniList, then its "
-          "MyAnimeList number, the episode number and the video length go to AniSkip and AnimeThemes. "
-          "Recommended: off, nothing leaves the computer.",
+          "MyAnimeList number goes to AniSkip and AnimeThemes; the episode number and the video length go to "
+          "AniSkip only. Recommended: off, nothing leaves the computer.",
           "Quand la vidéo ne marque pas l'opening et l'ending, le titre de la série part vers AniList, puis "
-          "son numéro MyAnimeList, le numéro de l'épisode et la durée de la vidéo vers AniSkip et "
-          "AnimeThemes. Recommandé : désactivé, rien ne quitte l'ordinateur."},
+          "son numéro MyAnimeList vers AniSkip et AnimeThemes ; le numéro de l'épisode et la durée de la "
+          "vidéo partent vers AniSkip seulement. Recommandé : désactivé, rien ne quitte l'ordinateur."},
     Entry{"Sharper picture: off, as you chose", "Image plus nette : désactivée, comme choisi"},
     Entry{"Smoother motion: off, as you chose", "Mouvement plus fluide : désactivé, comme choisi"},
     Entry{"Videos open in Kirari on a double click. Kirari is added to \"Open with\" in any case. "
@@ -89,7 +89,6 @@ constexpr std::array kWizardTexts{
           "Les vidéos s'ouvrent dans Kirari d'un double clic. Kirari s'ajoute à « Ouvrir avec » dans tous "
           "les cas. Recommandé : à votre choix."},
     Entry{"skipping is off", "le bouton Passer est désactivé"},
-    Entry{"updated by your system", "mis à jour par votre système"},
     Entry{"Default video player: asked at the end of the assistant (General > Application)",
           "Lecteur vidéo par défaut : demandé à la fin de l'assistant (Général > Application)"},
     Entry{"Make it the default video player", "En faire le lecteur vidéo par défaut"},
@@ -237,6 +236,7 @@ constexpr std::array kWizardTexts{
     Entry{"{} · {:.1f} frames per second for {:.0f}", "{} · {:.1f} images par seconde pour {:.0f}"},
     Entry{"Calibrate now", "Calibrer maintenant"},
     Entry{"Stop", "Arrêter"},
+    Entry{"Stopping…", "Arrêt en cours…"},
     Entry{"Apply the calibrated profile", "Appliquer le profil calibré"},
     Entry{"Trying: {}", "Essai : {}"},
     Entry{"Preparing the test clip", "Préparation de l'extrait de test"},

@@ -66,7 +66,7 @@ TEST_CASE("Screensaver: inhibited only when a video advances", "[app][sleep]") {
   CHECK(must_stay_awake(true, false, false));
   CHECK_FALSE(must_stay_awake(true, true, false));    // paused
   CHECK_FALSE(must_stay_awake(true, false, true));    // end of the video
-  CHECK_FALSE(must_stay_awake(false, false, false));  // accueil, assistant
+  CHECK_FALSE(must_stay_awake(false, false, false));  // home, assistant
 }
 
 TEST_CASE("Relaunch: the video and the instant read back once, not a file from another session",

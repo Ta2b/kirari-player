@@ -103,6 +103,11 @@ class FilePick {
     const std::scoped_lock lock(mutex_);
     return std::exchange(chosen_, std::nullopt);
   }
+  // The dialog could not open (no portal nor zenity/kdialog, an error of the system's picker): once, true.
+  bool take_failure() {
+    const std::scoped_lock lock(mutex_);
+    return std::exchange(failed_, false);
+  }
 
   // One dialog at a time, opened from the player's window, in the videos folder.
   static void show(const std::shared_ptr<FilePick>& pick, SDL_Window* window) {
@@ -126,6 +131,7 @@ class FilePick {
     pick.open_ = false;
     if (files == nullptr) {
       log_channel("app")->warn("Open a video: {}", SDL_GetError());
+      pick.failed_ = true;
     } else if (files[0] != nullptr) {
       pick.chosen_ = core::path_from_utf8(files[0]);
     }
@@ -133,6 +139,7 @@ class FilePick {
 
   mutable std::mutex mutex_;
   bool open_ = false;
+  bool failed_ = false;
   std::optional<std::filesystem::path> chosen_;
   std::string start_in_;
 };
@@ -415,6 +422,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
       if (auto input = input_of(event, keys)) actions.push_back(*input);
     }
     if (!chosen) chosen = pick->take().or_else([&] { return recent_actions(view, recent); });
+    if (pick->take_failure())
+      view.problem = i18n::tr("The file dialog could not open: drop a video on this window instead.");
     for (const Input& input : actions) {
       std::visit(Overloaded{[&](const Command& command) {
                               if (std::holds_alternative<cmd::Quit>(command)) quit = true;

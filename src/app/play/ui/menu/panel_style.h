@@ -10,6 +10,7 @@
 
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/settings/settings.h"
 #include "app/play/ui/menu/panel_state.h"
 #include "app/play/ui/menu/panel_tip.h"
 #include "app/play/ui/theme.h"
@@ -25,6 +26,14 @@ inline constexpr ImVec4 kWarn{1.0F, 0.76F, 0.40F, 1.0F};
 inline constexpr ImVec4 kTitle{0.86F, 0.90F, 1.0F, 1.0F};  // box titles
 inline constexpr ImVec4 kGood = theme::kGood;              // Recommended badge
 inline constexpr ImVec4 kExperimental = kWarn;             // Experimental badge: amber, not error
+
+// The default settings, against which a setting is written in bold and reset by a right click. Built at first
+// use: a static PlaySettings built while the program loaded froze the language defaults before the system's
+// language was read.
+inline const PlaySettings& defaults() {
+  static const PlaySettings value;
+  return value;
+}
 
 // The menu's layout state (panel_state.h), carried by the ImGui context.
 inline State& state() {

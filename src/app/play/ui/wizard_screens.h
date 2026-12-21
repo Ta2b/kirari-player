@@ -9,7 +9,7 @@ namespace kirari::app::play {
 void draw_welcome(FirstRunView& view, Wizard& wizard);
 void draw_watching(Wizard& wizard);
 void draw_picture(Wizard& wizard);
-void draw_comfort(const FirstRunView& view, Wizard& wizard);
+void draw_comfort(Wizard& wizard);
 void draw_bench(FirstRunView& view, Wizard& wizard);
 void draw_result(FirstRunView& view, Wizard& wizard);
 

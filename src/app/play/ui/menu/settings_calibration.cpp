@@ -27,8 +27,6 @@ using panel::section;
 
 namespace {
 
-const PlaySettings kDefaults{};
-
 // The battery is read again every five seconds: the box is drawn at each frame while the menu is open.
 constexpr std::int64_t kBatteryReadUs = 5'000'000;
 
@@ -101,7 +99,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
   if (!profile) {
     note(i18n::tr("Not calibrated on this display yet: Auto plays the settings estimated for this card."));
   } else {
-    ImGui::TextWrapped("%s", profile_line(*profile).c_str());
+    panel::wrapped(profile_line(*profile));
     if (state == ProfileState::Fresh)
       ImGui::TextColored(panel::kGood, "%s", i18n::tr("Up to date"));
     else
@@ -175,8 +173,8 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices, Calibra
       };
       const bool rendered = trial.lost_percent >= 0.0;
       cell(downscale_text(trial.chain));
-      cell(trial.chain.span ? "on" : "off");  // the requested words, in both languages
-      cell(trial.chain.rife ? "on" : "off");
+      cell(trial.chain.span ? i18n::tr("on") : i18n::tr("off"));
+      cell(trial.chain.rife ? i18n::tr("on") : i18n::tr("off"));
       cell(rendered ? std::format("{:.1f} / {:.0f}", i18n::LocalDecimal{trial.fps}, trial.target_fps)
                     : std::string("-"));
       cell(rendered ? std::format("{:.1f}", i18n::LocalDecimal{trial.low_fps}) : std::string("-"));
@@ -196,7 +194,7 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices, Calibra
       i18n::tr("Green: recommended, with margin. Orange: holds just barely, or misses a little. Red: this "
                "machine cannot keep up."));
   panel::tip(
-      i18n::tr("Interpolation runs in Auto Instant mode. The working resolution goes up to the 1080p of the "
+      i18n::tr("Interpolation runs in Auto mode. The working resolution goes up to the 1080p of the "
                "test sequence; SPAN doubles it."));
   return applied;
 }
