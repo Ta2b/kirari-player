@@ -14,17 +14,21 @@
 
 #include "app/play/engines/cuda_loss.h"
 #include "app/play/engines/engine_switch.h"
+#include "app/play/engines/frame_color.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/bench_env.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
+#include "chain/run/live_settings.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "kernels/spec/distil_drba.h"
 #include "kernels/spec/gmfss.h"
 #include "kernels/spec/tfix_fused.h"
+#include "media/track.h"
 #include "onnx/drba_split.h"
 #include "onnx/rife_split.h"
 #include "onnx/sha256.h"
@@ -44,12 +48,6 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> vulkan_library(const Pla
 }
 
 // --- The networks to judge ---
-
-// What the verdict judges: SPAN (role empty), or a native network.
-struct Judged {
-  VerdictNetwork network;
-  std::optional<NativeNetwork> native;  // nothing: SPAN
-};
 
 std::string_view network_name(const NativeNetwork& n) {
   switch (n.role) {
@@ -87,7 +85,7 @@ std::string_view network_label(NativeRole role) {
   return "network";
 }
 
-// The key shared by every network of the chain: card, driver, module as loaded, trial bits.
+// The key shared by every network of the chain: card, driver, module as loaded, trial bits, bench variables.
 KernelVerdictKey chain_key(const Player& p, std::uint32_t trials, const ChainEngines& c) {
   const gpu::BackendCaps caps = c.backend->capabilities();
   // CUDA only gives its API version ("CUDA 13.0"), the same from a 580 driver to a 590: the full driver
@@ -98,7 +96,8 @@ KernelVerdictKey chain_key(const Player& p, std::uint32_t trials, const ChainEng
       .module = p.library
                     ? module_stamp(p.library->path(), p.library->opened_size(), p.library->opened_time())
                     : std::string(),
-      .trials = trials};
+      .trials = trials,
+      .bench = cuda_bench_text()};
 }
 
 // A crash of our kernels kept for this chain: the card, driver and module, SPAN's model, the work size and
@@ -132,30 +131,6 @@ VerdictNetwork span_network(const KernelVerdictKey& base, const ChainEngines& c,
       .label = std::format("SPAN {} {}x{}", core::to_utf8(model.path.stem()), c.work.width, c.work.height)};
 }
 
-std::vector<Judged> judged_networks(const Player& p, const gpu::BackendInit& init, const ChainEngines& c) {
-  const auto log = log_channel("app");
-  const KernelVerdictKey base = chain_key(p, init.trials, c);
-  std::vector<Judged> judged;
-  if (c.engine && c.model) judged.push_back({.network = span_network(base, c, *c.model)});
-  for (const NativeNetwork& n : c.native_networks) {
-    if (!n.unjudged.empty()) {
-      log->info("kernel verdict: {} not judged ({})", network_label(n.role), n.unjudged);
-      continue;
-    }
-    KernelVerdictKey key = base;
-    key.network = network_name(n);
-    key.model = n.model;
-    key.width = n.size.width;
-    key.height = n.size.height;
-    judged.push_back(
-        {.network = {.key = std::move(key),
-                     .label = std::format("{} {} {}x{}", network_label(n.role), core::to_utf8(n.model.stem()),
-                                          n.size.width, n.size.height)},
-         .native = n});
-  }
-  return judged;
-}
-
 // --- The reference ---
 
 // A network of the reference: built (ONNX or manifest) at its fixed shape in the reference instance, then
@@ -180,15 +155,18 @@ std::expected<std::unique_ptr<gpu::Engine>, Refusal> reference_engine(
 // What a reference pass needs, copied for the work thread.
 struct ReferenceJob {
   std::optional<NativeNetwork> native;
+  std::optional<IngestProbe> ingest;
   std::filesystem::path span_model;
   WorkSize work;
   int factor = 1;
+  WarpPlay play;  // without a slot: the reference writes no ring
 };
 
 // The reference pass of one network; its engines go at the end, before the next network's are built.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<VerdictShots, Refusal> reference_pass(gpu::Backend& backend, const ReferenceJob& job,
                                                     const std::filesystem::path& derived) {
+  if (job.ingest) return ingest_verdict_pass(backend, *job.ingest);
   if (!job.native) {
     auto engine = reference_engine(backend, job.span_model, {.dims = {1, 3, job.work.height, job.work.width}},
                                    gpu::Lane::Upscale, gpu::TensorType::F32);
@@ -208,9 +186,12 @@ std::expected<VerdictShots, Refusal> reference_pass(gpu::Backend& backend, const
           backend, *manifest, {.dims = {1, kernels::kRifeInputChannels, g.padded_height, g.padded_width}},
           gpu::Lane::Interpolate);
       if (!engine) return std::unexpected(std::move(engine.error()));
-      return rife_verdict_pass(
-          backend, **engine,
-          {.geometry = g, .width = n.size.width, .height = n.size.height, .motion = n.motion});
+      return rife_verdict_pass(backend, **engine,
+                               {.geometry = g,
+                                .width = n.size.width,
+                                .height = n.size.height,
+                                .motion = n.motion,
+                                .play = job.play});
     }
     case NativeRole::Drba: {
       auto manifest = onnx::derive_drba_fused(n.model, derived, g.padded_height, g.padded_width);
@@ -219,9 +200,12 @@ std::expected<VerdictShots, Refusal> reference_pass(gpu::Backend& backend, const
           backend, *manifest, {.dims = {1, kernels::kDistilDrbaInputPlanes, g.padded_height, g.padded_width}},
           gpu::Lane::Interpolate);
       if (!engine) return std::unexpected(std::move(engine.error()));
-      return drba_verdict_pass(
-          backend, **engine,
-          {.geometry = g, .width = n.size.width, .height = n.size.height, .motion = n.motion});
+      return drba_verdict_pass(backend, **engine,
+                               {.geometry = g,
+                                .width = n.size.width,
+                                .height = n.size.height,
+                                .motion = n.motion,
+                                .play = job.play});
     }
     case NativeRole::TemporalFix: {
       const int net_height = n.half ? n.size.height / 2 : n.size.height;
@@ -261,13 +245,17 @@ std::expected<VerdictShots, Refusal> reference_pass(gpu::Backend& backend, const
 // --- The CUDA passes ---
 
 // The chain's engine for a native network, or nothing if it is not loaded any more.
-std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const NativeNetwork& n) {
+std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const NativeNetwork& n,
+                                                 const WarpPlay& play) {
   gpu::Backend& backend = *c.backend;
   const auto missing = [] {
     return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: engine not loaded"});
   };
-  const RifeProbe rife{
-      .geometry = n.geometry, .width = n.size.width, .height = n.size.height, .motion = n.motion};
+  const RifeProbe rife{.geometry = n.geometry,
+                       .width = n.size.width,
+                       .height = n.size.height,
+                       .motion = n.motion,
+                       .play = play};
   switch (n.role) {
     case NativeRole::RifeImage:
       if (!c.rife) return missing();
@@ -280,9 +268,12 @@ std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const Na
       return rife_verdict_pass(backend, *c.rife_motion_half, rife);
     case NativeRole::Drba:
       if (!c.drba) return missing();
-      return drba_verdict_pass(
-          backend, *c.drba,
-          {.geometry = n.geometry, .width = n.size.width, .height = n.size.height, .motion = n.motion});
+      return drba_verdict_pass(backend, *c.drba,
+                               {.geometry = n.geometry,
+                                .width = n.size.width,
+                                .height = n.size.height,
+                                .motion = n.motion,
+                                .play = play});
     case NativeRole::TemporalFix:
       if (!c.temporal_fix || !c.temporal_encoder) return missing();
       return tfix_verdict_pass(
@@ -316,34 +307,128 @@ std::string_view outcome_text(NetworkOutcome outcome) {
   return "";
 }
 
-void log_judgement(std::span<const Judged> judged, const ChainJudgement& result) {
+void log_judgement(const VerdictPlan& plan, const ChainJudgement& result) {
   const auto log = log_channel("app");
-  for (std::size_t i = 0; i < judged.size(); ++i) {
+  for (std::size_t i = 0; i < plan.networks.size(); ++i) {
     const NetworkJudgement& n = result.networks[i];
     const std::string measure = n.measure ? ", " + verdict_measure_text(*n.measure) : std::string();
     const std::string shot = n.shot.empty() ? std::string() : std::format(" (worst: {})", n.shot);
     const std::string reason = n.reason.empty() ? std::string() : std::format(": {}", n.reason);
     const bool bad = n.outcome == NetworkOutcome::Refused || n.outcome == NetworkOutcome::DidNotRun;
     log->log(bad ? spdlog::level::warn : spdlog::level::info, "kernel verdict: {}{}{}{}: {}{}",
-             judged[i].network.label, n.cached ? " (kept)" : "", measure, shot, outcome_text(n.outcome),
-             reason);
+             plan.networks[i].network.label, n.cached ? " (kept)" : "", measure, shot,
+             outcome_text(n.outcome), reason);
   }
+  // Under CUDA without any check: said as a warning, the CUDA picture of this network is not vouched for.
+  for (const std::string& unjudged : plan.unjudged) log->warn("kernel verdict: {}", unjudged);
   if (!result.not_kept.empty()) log->warn("kernel verdict: not kept ({})", result.not_kept);
 }
 
 // The report's "Kernel verdict" fact: what the maintainer reads first when a CUDA picture is reported.
-void note_verdict_fact(std::span<const Judged> judged, const ChainJudgement& result) {
-  std::string text;
-  for (std::size_t i = 0; i < judged.size(); ++i) {
-    if (!text.empty()) text += "; ";
-    const NetworkJudgement& n = result.networks[i];
-    text += std::format("{} {}", judged[i].network.label, outcome_text(n.outcome));
-    if (n.outcome == NetworkOutcome::Refused && !n.reason.empty()) text += std::format(" ({})", n.reason);
-  }
-  note_report_fact("Kernel verdict", text.empty() ? std::string("nothing in native CUDA") : text);
+void note_verdict_fact(const VerdictPlan& plan, const ChainJudgement& result) {
+  note_report_fact("Kernel verdict", verdict_fact(plan, result));
 }
 
 }  // namespace
+
+// --- Without the player ---
+
+WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings) {
+  return {.warp = settings.cubic_warp && c.rife_motion ? kernels::RifeWarp::CatmullRom
+                                                       : kernels::RifeWarp::Bilinear,
+          .pan_lock = c.rife_motion || c.drba_motion};
+}
+
+IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, int width, int height,
+                          const ColorInfo& color) {
+  // UpscaleStage::ingest_plain: the reduction of the live settings, the default chroma filter, the debanding
+  // before SPAN when the grade asks for it (LiveSettings::deband_source).
+  return {.width = width,
+          .height = height,
+          .color = color,
+          .out_width = c.work.width,
+          .out_height = c.work.height,
+          .spec = {.reduce = reduction_of(settings.downscale)},
+          .deband = settings.deband && c.engine != nullptr};
+}
+
+VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, const WarpPlay& play,
+                         const std::optional<IngestProbe>& ingest) {
+  VerdictPlan plan;
+  if (c.engine && c.model) plan.networks.push_back({.network = span_network(base, c, *c.model)});
+  for (const NativeNetwork& n : c.native_networks) {
+    const std::string label = std::format("{} {} {}x{}", network_label(n.role), core::to_utf8(n.model.stem()),
+                                          n.size.width, n.size.height);
+    if (!n.unjudged.empty()) {
+      plan.unjudged.push_back(std::format("{} not judged ({})", label, n.unjudged));
+      continue;
+    }
+    KernelVerdictKey key = base;
+    key.network = network_name(n);
+    // The warp's filter is judged with the motion: switching cubic_warp replays the verdict.
+    if (n.motion && play.warp == kernels::RifeWarp::CatmullRom) key.network += "-cubic";
+    // RIFE's image output read through Catmull-Rom is another split; GMFSS's fusion is another model.
+    if (n.role == NativeRole::RifeImage && n.output == onnx::RifeFusedOutput::ImageCubic)
+      key.network += "-cubic";
+    if (n.role == NativeRole::Gmfss) key.network += " fusion " + verdict_file_stamp(n.fusion);
+    key.model = n.model;
+    key.width = n.size.width;
+    key.height = n.size.height;
+    plan.networks.push_back({.network = {.key = std::move(key), .label = label}, .native = n});
+  }
+  if (ingest && ingest->out_width > 0 && ingest->out_width <= ingest->width && ingest->out_height > 0 &&
+      ingest->out_height <= ingest->height) {
+    KernelVerdictKey key = base;
+    const kernels::ref::ColorSpec color = kernel_color(ingest->color);
+    const gpu::Reduction& reduce = ingest->spec.reduce;
+    // Everything that picks the ingestion's kernels and coefficients: the source's size and colour, the
+    // reduction and its filter, the debanding.
+    key.network = std::format("ingest-{}x{}-m{}r{}s{}-k{}b{:.3f}c{:.3f}-d{}", ingest->width, ingest->height,
+                              static_cast<int>(color.matrix), static_cast<int>(color.range),
+                              static_cast<int>(color.siting), static_cast<int>(reduce.kind), reduce.b,
+                              reduce.c, ingest->deband ? 1 : 0);
+    key.width = ingest->out_width;
+    key.height = ingest->out_height;
+    plan.networks.push_back(
+        {.network = {.key = std::move(key),
+                     .label = std::format("Ingestion {}x{} to {}x{}", ingest->width, ingest->height,
+                                          ingest->out_width, ingest->out_height)},
+         .ingest = ingest});
+  }
+  return plan;
+}
+
+std::string verdict_fact(const VerdictPlan& plan, const ChainJudgement& result) {
+  std::string text;
+  for (std::size_t i = 0; i < plan.networks.size() && i < result.networks.size(); ++i) {
+    if (!text.empty()) text += "; ";
+    const NetworkJudgement& n = result.networks[i];
+    text += std::format("{} {}", plan.networks[i].network.label, outcome_text(n.outcome));
+    if (n.outcome == NetworkOutcome::Refused && !n.reason.empty()) text += std::format(" ({})", n.reason);
+  }
+  // A network left out is named: a report that only lists the judged ones reads as a chain fully checked.
+  for (const std::string& unjudged : plan.unjudged) {
+    if (!text.empty()) text += "; ";
+    text += unjudged;
+  }
+  return text.empty() ? std::string("nothing in native CUDA") : text;
+}
+
+bool moves_to_vulkan(const ChainJudgement& judged) {
+  return judged.check == KernelCheck::Refused;
+}
+
+StageFailure moved_to_vulkan_failure() {
+  return {.refusal = Refusal{.code = RefusalCode::FeatureUnavailable,
+                             .detail = "kernel verdict: the chain moves to Vulkan",
+                             .key = std::string(kVerdictMovedKey)}};
+}
+
+bool restarts_on_vulkan(const StageFailure& failure) {
+  return failure.refusal.key == kVerdictMovedKey;
+}
+
+// --- With the player ---
 
 bool span_refusal_kept(Player& p, const gpu::BackendInit& init, const ChainEngines& c) {
   if (c.backend_name != "cuda" || !c.engine || !c.model) return false;
@@ -354,6 +439,57 @@ bool span_refusal_kept(Player& p, const gpu::BackendInit& init, const ChainEngin
                            c.work.width, c.work.height, kept->psnr_db);
   return true;
 }
+
+namespace {
+
+// The Vulkan reference's work for the networks of indices.
+std::vector<ReferenceJob> reference_jobs(std::span<const JudgedNetwork> judged,
+                                         std::span<const std::size_t> indices, const ChainEngines& c,
+                                         const WarpPlay& play) {
+  std::vector<ReferenceJob> jobs;
+  for (const std::size_t i : indices) {
+    ReferenceJob job{.native = judged[i].native,
+                     .ingest = judged[i].ingest,
+                     .work = c.work,
+                     .factor = c.factor,
+                     .play = play};
+    if (!job.native && !job.ingest && c.model) job.span_model = c.model->path;
+    jobs.push_back(std::move(job));
+  }
+  return jobs;
+}
+
+// The verification slot of a pass that writes the ring in playback, on the screen like the playback ring:
+// SPAN's at its output size, a motion network's at its frames' size (its intermediate frames). Without it (no
+// exported memory), the ring write is not judged, the tensor output is. Nothing for the other passes.
+const RingSlotDesc* verification_slot(Player& p, const JudgedNetwork& j, const ChainEngines& c,
+                                      std::vector<std::vector<RingSlotDesc>>& rings) {
+  const std::optional<NativeNetwork>& native = j.native;
+  const bool warps = native && native->motion &&
+                     (native->role == NativeRole::RifeMotion || native->role == NativeRole::RifeHalf ||
+                      native->role == NativeRole::Drba);
+  const bool span = !native && !j.ingest;
+  if (!span && !warps) return nullptr;
+  const WorkSize size = native ? native->size : WorkSize{c.work.width * c.factor, c.work.height * c.factor};
+  auto ring = p.screen.create_ring(size.width, size.height, 1, true);
+  if (!ring || ring->empty()) {
+    log_channel("app")->info("kernel verdict: no verification ring ({}), {} judged without it",
+                             ring ? "empty" : ring.error().detail, j.network.label);
+    return nullptr;
+  }
+  rings.push_back(std::move(*ring));
+  return &rings.back().front();
+}
+
+// The CUDA pass of one judged network, on the chain's engines.
+std::expected<VerdictShots, Refusal> cuda_pass(const ChainEngines& c, const JudgedNetwork& j,
+                                               const WarpPlay& play) {
+  if (j.ingest) return ingest_verdict_pass(*c.backend, *j.ingest);
+  if (j.native) return native_pass(c, *j.native, play);
+  return span_playback_pass(*c.backend, *c.engine, c.work.width, c.work.height, c.factor, play.slot);
+}
+
+}  // namespace
 
 ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
                                    const PlaySettings& settings) {
@@ -371,11 +507,15 @@ ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, cons
                                              : "refused: CUDA crash kept for this chain");
     return {.check = KernelCheck::Refused, .crashed = true, .refused = "a CUDA crash in playback (kept)"};
   }
-  const std::vector<Judged> judged = judged_networks(p, init, c);
+  const WarpPlay play = played_warp(c, settings);
+  const VerdictPlan judged =
+      plan_verdict(chain_key(p, init.trials, c), c, play,
+                   played_ingest(c, settings, p.video.decoded_width(), p.video.decoded_height(),
+                                 media::track_color(p.video).value_or(ColorInfo{})));
   std::vector<VerdictNetwork> networks;
-  networks.reserve(judged.size());
-  for (const Judged& j : judged) networks.push_back(j.network);
-  std::vector<std::vector<RingSlotDesc>> rings;  // SPAN's verification slot, alive during its pass
+  networks.reserve(judged.networks.size());
+  for (const JudgedNetwork& j : judged.networks) networks.push_back(j.network);
+  std::vector<std::vector<RingSlotDesc>> rings;  // the verification slots, alive during their pass
   bool shown = false;
   const auto show = [&] {
     if (!std::exchange(shown, true)) show_loading(p.screen, p.ui, i18n::ui_tr("Checking the CUDA kernels"));
@@ -388,12 +528,7 @@ ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, cons
         if (!library) return std::unexpected(std::move(library.error()));
         gpu::BackendInit reference_init = init;
         reference_init.trials |= gpu::kReferenceKernels;
-        std::vector<ReferenceJob> jobs;
-        for (const std::size_t i : indices) {
-          ReferenceJob job{.native = judged[i].native, .work = c.work, .factor = c.factor};
-          if (!job.native) job.span_model = c.model->path;
-          jobs.push_back(std::move(job));
-        }
+        std::vector<ReferenceJob> jobs = reference_jobs(judged.networks, indices, c, play);
         using Shots = std::vector<std::expected<VerdictShots, Refusal>>;
         // One instance on the work thread, its artifacts apart (gpu::kReferenceKernels); each network built,
         // run, then released before the next.
@@ -411,24 +546,12 @@ ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, cons
       },
       .native = [&](std::size_t i) -> std::expected<VerdictShots, Refusal> {
         show();
-        const RingSlotDesc* slot = nullptr;
-        if (!judged[i].native) {
-          // SPAN's verification slot, on the screen like the playback ring; without it (no exported memory),
-          // the ring write is not judged, the tensor output is.
-          auto ring = p.screen.create_ring(c.work.width * c.factor, c.work.height * c.factor, 1, true);
-          if (ring && !ring->empty()) {
-            rings.push_back(std::move(*ring));
-            slot = &rings.back().front();
-          } else {
-            log_channel("app")->info("kernel verdict: no verification ring ({}), SPAN judged without it",
-                                     ring ? "empty" : ring.error().detail);
-          }
-        }
+        const RingSlotDesc* slot = verification_slot(p, judged.networks[i], c, rings);
         // The window pumped meanwhile; the chain's engines are borrowed until the pass returns.
         return run_pumped_borrowing<VerdictShots>(
-            "verdict-cuda", [&c, native = judged[i].native, slot]() -> std::expected<VerdictShots, Refusal> {
-              if (native) return native_pass(c, *native);
-              return span_playback_pass(*c.backend, *c.engine, c.work.width, c.work.height, c.factor, slot);
+            "verdict-cuda",
+            [&c, network = judged.networks[i], play, slot]() -> std::expected<VerdictShots, Refusal> {
+              return cuda_pass(c, network, {.warp = play.warp, .pan_lock = play.pan_lock, .slot = slot});
             });
       }};
   const bool enabled = p.options.kernel_check && settings.kernel_check;

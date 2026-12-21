@@ -6,7 +6,7 @@
 kirari_add_module(app
   SOURCES
     # player/: the process and its threads (launch, options, wiring, loop)
-    play/player/after_gap.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/gpu_profile_out.cpp
+    play/player/after_gap.cpp play/player/bench_env.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/gpu_profile_out.cpp
     play/player/gpu_telemetry.cpp play/player/gpu_counters.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
     play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
     play/player/player.cpp play/player/player_after.cpp play/player/player_engines.cpp

@@ -13,37 +13,10 @@ extern "C" {
 #include <libavutil/hwcontext.h>
 }
 
+#include "app/play/engines/frame_color.h"
 #include "core/log.h"
 
 namespace kirari::app::play {
-namespace {
-
-kernels::Matrix matrix_of(ColorMatrix matrix) {
-  switch (matrix) {
-    case ColorMatrix::Bt601:
-      return kernels::Matrix::Bt601;
-    case ColorMatrix::Bt2020Ncl:
-      return kernels::Matrix::Bt2020Ncl;
-    case ColorMatrix::Bt709:
-    case ColorMatrix::Rgb:
-      break;
-  }
-  return kernels::Matrix::Bt709;
-}
-
-kernels::Siting siting_of(ChromaSiting siting) {
-  switch (siting) {
-    case ChromaSiting::Center:
-      return kernels::Siting::Center;
-    case ChromaSiting::TopLeft:
-      return kernels::Siting::TopLeft;
-    case ChromaSiting::Left:
-      break;
-  }
-  return kernels::Siting::Left;
-}
-
-}  // namespace
 
 FrameSource pool_frames(AVBufferRef* frames) {
   return [frames]() -> std::expected<exporter::OwnedFrame, Refusal> {
@@ -81,9 +54,9 @@ ExportSinkSetup sink_setup(FrameSource frames, ExportSize size, exporter::Layout
       .width = size.width,
       .height = size.height,
       .format = layout == exporter::Layout::Nv12 ? kernels::Format::Nv12 : kernels::Format::P010,
-      .matrix = matrix_of(color.matrix),
-      .range = color.range == ColorRange::Full ? kernels::Range::Full : kernels::Range::Limited,
-      .siting = siting_of(color.siting),
+      .matrix = kernel_matrix(color.matrix),
+      .range = kernel_color(color).range,
+      .siting = kernel_siting(color.siting),
       .slots = slots};
 }
 

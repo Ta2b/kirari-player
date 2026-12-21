@@ -9,7 +9,7 @@
 
 namespace kirari::gpu::cuda {
 
-TEST_CASE("Fused DistilDRBA (TensorRT): the artifact key reads back, a damaged key is refused",
+TEST_CASE("Fused DistilDRBA (native CUDA): the artifact key reads back, a damaged key is refused",
           "[gpu][fused_keys]") {
   const DrbaFusedKey key{
       .height = 1088, .width = 1920, .plan = {.tail = 4}, .engines = {"enc", "b0", "b1", "b2"}};
@@ -29,7 +29,7 @@ TEST_CASE("Fused DistilDRBA (TensorRT): the artifact key reads back, a damaged k
   CHECK_FALSE(drba_fused_artifact_key_parse("drba-fused:1088x1920:4x:enc,b0,b1,b2"));
 }
 
-TEST_CASE("Fused TemporalFix (TensorRT): the artifact key reads back, a damaged key is refused",
+TEST_CASE("Fused TemporalFix (native CUDA): the artifact key reads back, a damaged key is refused",
           "[gpu][fused_keys]") {
   const TfixFusedKey key{
       .window = true, .height = 540, .width = 960, .half = true, .engines = {"b0", "b1", "b2", "c"}};
@@ -66,8 +66,7 @@ TEST_CASE("Fused TemporalFix (TensorRT): the artifact key reads back, a damaged 
       tfix_fused_artifact_key_parse("tfix-fused:window:540x960:0:enc"));  // a single engine, not the tag
 }
 
-TEST_CASE("Native GMFSS (TensorRT): the artifact key reads back, a damaged key is refused",
-          "[gpu][fused_keys]") {
+TEST_CASE("Native GMFSS (CUDA): the artifact key reads back, a damaged key is refused", "[gpu][fused_keys]") {
   const GmfssFusedKey key{.height = 384, .width = 640, .engines = {"fusion.engine", "ifnet.engine"}};
   const std::string text = gmfss_fused_artifact_key(key);
   CHECK(text == "gmfss-fused:384x640:fusion.engine,ifnet.engine");
@@ -82,7 +81,7 @@ TEST_CASE("Native GMFSS (TensorRT): the artifact key reads back, a damaged key i
   CHECK_FALSE(gmfss_fused_artifact_key_parse("tfix-fused:encoder:1080x1920:0:enc"));
 }
 
-TEST_CASE("Native GMFSS (TensorRT): the pair key reads back, and is not taken for the fusion's",
+TEST_CASE("Native GMFSS (CUDA): the pair key reads back, and is not taken for the fusion's",
           "[gpu][fused_keys]") {
   const GmfssFusedKey key{.height = 384, .width = 640, .engines = {"pair.engine", "flow.engine"}};
   const std::string text = gmfss_pair_artifact_key(key);

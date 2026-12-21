@@ -35,12 +35,19 @@ them. A model without native kernels is refused at load time.
 
 ### Kernel verdict
 
-When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, DistilDRBA, GMFSS) is judged
-against the same model under Vulkan in reference mode (`gpu::kReferenceKernels`: the direct kernel of each layer,
-float sums). The inputs are synthetic frames at the working size (flat areas, thin lines, gradient, grain,
-saturated flats, a moving disc); the CUDA side goes through the playback paths: for SPAN the ring epilogue
-(`enqueue_ring`, with and without an output) and the moving tiles, for interpolation two instants and two
-consecutive pairs (`rife_time`, `rife_pair`, `warp_blend`). Each image must pass every criterion: PSNR, worst
+When a video opens, every network loaded under CUDA (SPAN, TemporalFix, RIFE, DistilDRBA, GMFSS) and the
+ingestion of the source's frames are judged against the same model or call under Vulkan in reference mode
+(`gpu::kReferenceKernels`: the direct kernel of each layer, float sums). The inputs are synthetic frames at the
+working size (flat areas, thin lines, gradient, grain, saturated flats, a moving disc); the CUDA side goes through
+the playback paths: the ingestion of NV12 and P010 host frames in the source's colour, with the downscale filter
+and the debanding; for SPAN the ring epilogue (`enqueue_ring`, with and without an output) and the moving tiles;
+for interpolation two instants and two consecutive pairs (`rife_time`, `rife_pair`), the warp as played (filter,
+global motion, the law from the middle, the poses, frames at twice the flow's size, the ring write), DistilDRBA's
+call that only changes the instant and GMFSS's second pair. GMFSS with its motion at 720p has no Vulkan
+counterpart: it is not judged, which the log, the report and the checkbox's tooltip say. A verdict's key also
+holds "Speed over precision" for DistilDRBA and GMFSS, whose CUDA kernels read it, and the `KIRARI_AB_*` bench
+variables that change the CUDA kernels (`src/app/play/player/bench_env.h`). Each image must pass every
+criterion: PSNR, worst
 64×64 tile, worst row or column, mean shift of a plane and of a tile (level shift, colour cast) and detail ratio
 (blur or added noise). The thresholds in `kernel_verdict.h` are deduced, to measure on the card. A refusal moves
 the whole chain to Vulkan, with a notice on screen and in the log; a network the native side could not run is
