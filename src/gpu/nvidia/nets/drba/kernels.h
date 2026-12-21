@@ -76,7 +76,6 @@ cudaError_t launch_drba_post(const DrbaPostParams& params, cudaStream_t stream);
 cudaError_t launch_drba_glue(const DrbaGlueParams& params, cudaStream_t stream);
 // Planar variant B0 to B1. The caller filters Ada and the launcher checks the shape.
 cudaError_t launch_drba_glue_b1_interleaved(const DrbaGlueParams& params, cudaStream_t stream);
-cudaError_t launch_drba_pack_x2(const void* x2, void* packed, int height, int width, cudaStream_t stream);
 // The generic direct path (all sizes): from NCHW planes to a per-pixel layout with pitch pitch (channels
 // beyond channels at zero; pitch a multiple of 8, addresses aligned on 16 bytes), and the inverse.
 cudaError_t launch_drba_planes_to_pixels(const void* planes, void* pixels, int channels, int pitch,

@@ -1,4 +1,7 @@
-// Sections: Coarse network kernels; Native coarse network.
+// Blocks B0 and B1 of DistilDRBA v2 lite on CUDA (DrbaCoarseNative, net.h), at 1920 × 1088 / 4, planar
+// X/Y ports like the glue around them. Reference: the blocks of the DistilDRBA ONNX graph, checked against
+// the Vulkan engine by tests/unit/backend_cuda/drba_fused_test.cpp. Sections: Coarse network kernels; Native
+// coarse network.
 #include <array>
 #include <cstddef>
 

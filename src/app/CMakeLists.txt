@@ -97,7 +97,7 @@ add_custom_command(
           "-DINPUT=${PROJECT_SOURCE_DIR}/third_party/inter/Inter-Regular.ttf" -DNAME=kUiFontTtf
           -DNAMESPACE=kirari::app::play "-DHEADER=app/play/ui/ui_fonts.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   DEPENDS "${PROJECT_SOURCE_DIR}/third_party/inter/Inter-Regular.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
-  COMMENT "Embarque third_party/inter/Inter-Regular.ttf"
+  COMMENT "Embeds third_party/inter/Inter-Regular.ttf"
   VERBATIM)
 # The home screen logo (logo.h), embedded byte for byte.
 add_custom_command(
@@ -106,7 +106,7 @@ add_custom_command(
           "-DINPUT=${PROJECT_SOURCE_DIR}/tools/release/linux/kirari.png" -DNAME=kLogoPng
           -DNAMESPACE=kirari::app::play "-DHEADER=app/play/ui/logo.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
   DEPENDS "${PROJECT_SOURCE_DIR}/tools/release/linux/kirari.png" "${CMAKE_CURRENT_SOURCE_DIR}/play/embed_text.cmake"
-  COMMENT "Embarque tools/release/linux/kirari.png"
+  COMMENT "Embeds tools/release/linux/kirari.png"
   VERBATIM)
 # The subtitle font (subtitle_fonts.h), its four styles embedded byte for byte.
 foreach(kirari_style IN ITEMS "regular;Regular" "italic;Italic" "bold;Bold" "bold_italic;BoldItalic")

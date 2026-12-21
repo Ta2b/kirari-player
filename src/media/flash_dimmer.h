@@ -106,8 +106,6 @@ class FlashDimmer {
   // The edges of the sequence closest to pts_us, aligned on the cuts.
   double strength(std::int64_t pts_us) const;
   bool inside(std::int64_t pts_us) const;
-  // The gain the sequence asks for, seen from the images kept from from_us on.
-  double scene_gain(std::int64_t from_us, std::int64_t until_us) const;
   void render(const Frame& frame);
   void settle(std::int64_t newest_us, bool all);
 

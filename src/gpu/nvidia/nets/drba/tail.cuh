@@ -1,3 +1,6 @@
+// The kernels of DistilDRBA v2 lite's last block on CUDA (tail.cu, DrbaTailNative in net.h): the transposed
+// projection, its Winograd form and the hot path fed by the X2 glue. Reference: the last block of the
+// DistilDRBA ONNX graph, checked against the Vulkan engine by tests/unit/backend_cuda/drba_fused_test.cpp.
 // Sections: Tail projection; Tail Winograd; Tail hot path.
 #pragma once
 

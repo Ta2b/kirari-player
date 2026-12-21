@@ -1,3 +1,7 @@
+// DistilDRBA v2 lite's encoder on CUDA, in batches of three frames for the 1920 × 1088 plan downscaled by 4
+// (DrbaBatchEncoder, net.h): planar RGB 480 × 272 in, three frames of 16 encoded channels out at scales 1,
+// 1/2 and 1/4. Reference: the encoder of the DistilDRBA ONNX graph, checked against the Vulkan engine by
+// tests/unit/backend_cuda/drba_fused_test.cpp.
 #include <array>
 #include <cstddef>
 #include <cstdint>
