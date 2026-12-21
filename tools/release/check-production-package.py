@@ -20,7 +20,9 @@ NVIDIA_PREFIXES = (
     "libnvfatbin", "nvfatbin", "libcufft", "cufft", "libcurand", "curand", "libcusolver", "cusolver",
     "libcusparse", "cusparse", "libcudnn", "cudnn", "libcupti", "cupti", "libnpp", "npp", "libnvtoolsext",
     "nvtoolsext", "libnvtx", "nvtx", "libnvvm", "nvvm", "libnccl", "nccl", "libnvdisasm", "nvdisasm",
-    "libnvjpeg", "nvjpeg", "libnvblas", "nvblas", "libcutensor", "cutensor", "libnvcomp", "nvcomp")
+    "libnvjpeg", "nvjpeg", "libnvblas", "nvblas", "libcutensor", "cutensor", "libnvcomp", "nvcomp",
+    # The video and display libraries of the driver: decoding, encoding, optical flow, NVAPI.
+    "libnvcuvid", "nvcuvid", "nvencodeapi", "libnvidia-encode", "nvofapi", "libnvidia-opticalflow", "nvapi")
 # The player's own files, without which the package does not work: the executable, the HDR grade's LUTs, the
 # package kind the updater reads (kirari-package.txt), the file list it removes by (kirari-files.txt), the
 # licences; under Linux, the bundled libraries and the last-resort Japanese font too. A folder counts when it

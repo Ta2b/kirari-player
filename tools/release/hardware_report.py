@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Report of the hardware tests of an NVIDIA machine: what the CI cannot judge without a card.
 
-No CI job runs TensorRT, the CUDA kernels, NVDEC or the FP8 kernels: a regression there passes a green CI. Before a
-final tag, the hidden tests (`ctest -L nvidia|gpu|models`) run on the reference machine, and this script writes
-their report, which release-guard.yml checks (`check`: same commit, no failure, every test of
-tools/release/hardware-required.txt passed, skips under the ceiling of tools/release/hardware-skip-ceiling.txt,
-the parity margins attached).
+No CI job runs the CUDA kernels or NVDEC: a regression there passes a green CI. Before a final tag, the tests
+that need the card (`ctest -L nvidia|gpu|models|cuda`) run on the reference machine, and this script writes
+their report, which release-guard.yml checks (`check`: same commit, an RTX card, a clean tree, no failure,
+every test of tools/release/hardware-required.txt passed with none of its Catch cases skipped, skips under the
+ceiling of tools/release/hardware-skip-ceiling.txt, the parity margins attached).
 
   Linux    : ctest --preset linux-prefix-cuda-hardware --output-junit hw.xml
   Windows  : ctest --preset windows-rtx --output-junit hw.xml   (every test: rendering and the fallback Vulkan too)
   then     : python3 tools/release/hardware_report.py write --platform linux|windows --junit hw.xml \
+               --cases <build>/hardware-cases \
                --parity <build>/tests/unit/backend_cuda/parite.tsv \
                --parity <build>/tests/unit/backend_span_fp16_kernels/parite.tsv \
                --out hardware-report-<platform>.json
@@ -53,6 +54,36 @@ def read_junit(path):
     return total, failed, skipped, passed
 
 
+def case_file(name):
+    """The Catch JUnit report of a hardware ctest test: tests/CMakeLists.txt names it by MAKE_C_IDENTIFIER."""
+    stem = re.sub(r"[^A-Za-z0-9_]", "_", name)
+    return "_" + stem if stem[:1].isdigit() else stem
+
+
+def read_cases(folder):
+    """Per hardware ctest test, its Catch cases: Catch returns 0 when only some cases skip, so ctest's report
+    shows the group as passed. {file stem: {"passed": n, "failed": n, "skipped": [case names]}}."""
+    groups = {}
+    for path in sorted(Path(folder).glob("*.xml")):
+        passed = failed = 0
+        skipped = []
+        try:
+            root = ET.parse(path).getroot()
+        except (OSError, ET.ParseError) as error:
+            sys.exit(f"hardware_report: {path}: {error}")
+        for case in root.iter("testcase"):
+            if case.find("failure") is not None or case.find("error") is not None:
+                failed += 1
+            elif case.find("skipped") is not None:
+                skipped.append(case.get("name", "?"))
+            else:
+                passed += 1
+        groups[path.stem] = {"passed": passed, "failed": failed, "skipped": skipped}
+    if not groups:
+        sys.exit(f"hardware_report: no Catch case report in {folder} (configure with KIRARI_HARDWARE_TESTS=ON)")
+    return groups
+
+
 def read_parity(paths):
     """The margin lines of the parite.tsv reports (node_parity.h, cross_parity.cpp) of this run."""
     rows = []
@@ -70,13 +101,15 @@ def write(args):
     report = {
         "platform": args.platform,
         "commit": run("git", "rev-parse", "HEAD"),
-        "dirty": bool(run("git", "status", "--porcelain", "--untracked-files=no")),
+        # Untracked files too: a .cu created and not added is compiled into the tested build.
+        "dirty": bool(run("git", "status", "--porcelain", "--untracked-files=normal")),
         "gpu": gpu.splitlines()[0] if gpu else "",
         "total": total,
         "failed": failed,
         "skipped": len(skipped),
         "skipped_names": skipped,
         "passed_names": passed,
+        "cases": read_cases(args.cases),
         "parity": read_parity(args.parity),
     }
     Path(args.out).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -116,6 +149,8 @@ def check(args):
         problems.append("tree modified at launch time")
     if not report.get("gpu"):
         problems.append("no NVIDIA card recorded (nvidia-smi)")
+    elif "RTX" not in report["gpu"]:
+        problems.append(f"card \"{report['gpu']}\" is not an RTX: the CUDA backend only runs on RTX")
     if report.get("total", 0) < 1:
         problems.append("no test run")
     if report.get("failed", 1) != 0:
@@ -124,6 +159,21 @@ def check(args):
     missing = [name for name in required(args.platform) if name not in passed]
     if missing:
         problems.append("required tests not passed (skipped or absent): " + ", ".join(missing))
+    cases = report.get("cases")
+    if cases is None:
+        # Reports written before the case reports existed (the waivers of past prereleases refer to them).
+        print(f"hardware_report: {args.platform}: warning: no Catch case report, partial skips not checked",
+              file=sys.stderr)
+    else:
+        for name in required(args.platform):
+            if name in missing:
+                continue
+            group = cases.get(case_file(name))
+            if group is None:
+                problems.append(f"{name}: no Catch case report (write --cases <build>/hardware-cases)")
+            elif group.get("skipped") or group.get("failed") or group.get("passed", 0) < 1:
+                problems.append(f"{name}: {group.get('passed', 0)} cases passed, {group.get('failed', 0)} failed,"
+                                f" skipped: " + (", ".join(group.get("skipped", [])) or "none"))
     if not report.get("parity"):
         problems.append("no parity margin attached (write --parity <build>/tests/unit/.../parite.tsv)")
     limit = ceiling(args.platform)
@@ -144,6 +194,7 @@ def main():
     w.add_argument("--platform", required=True, choices=["linux", "windows"])
     w.add_argument("--junit", required=True)
     w.add_argument("--out", required=True)
+    w.add_argument("--cases", required=True, help="the build's hardware-cases folder (Catch reports per test)")
     w.add_argument("--parity", action="append", default=[], help="a parite.tsv report of this run (repeatable)")
     w.set_defaults(run=write)
     c = sub.add_parser("check")

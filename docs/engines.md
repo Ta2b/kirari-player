@@ -335,7 +335,8 @@ to compare or fall back.
 The CUDA module ships in the Linux and Windows archives (`package-linux.sh`, `package-windows.ps1`), next to
 `kirari_backend_vulkan`, and is rebuilt for every release: cudart linked statically (redistributable under the
 CUDA EULA, attachment A), the driver's `libcuda`/`nvcuda.dll`, no NVIDIA file. `check-production-package.py`
-and `windows/cuda-imports.ps1` check it (no NVIDIA import other than `nvcuda.dll`). Build kit:
+and `windows/pe-imports.ps1` check it (no NVIDIA import other than `nvcuda.dll`, every other import found in
+the system or the package, as for `kirari_backend_vulkan`). Build kit:
 `tools/deps/linux-cuda.sh`, `tools/deps/windows-cuda.ps1`. NVIDIA driver 580.65 (Linux) or 580.88 (Windows) or
 later, the minimum for CUDA 13.
 

@@ -61,16 +61,16 @@ permissions:
   packages: read  # the image of the Linux jobs (tools/ci/image), on ghcr.io
 
 # A branch only keeps its last run; on main, each commit run is tested to the end: the release guard requires
-# ci.yml green on the tag's commit.
+# ci.yml green on the tag's commit. GitHub keeps one pending run per group and drops the previous pending one,
+# so on main the group also names the parts: a complete run queued behind a partial one is not dropped.
 concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: ci-${{ github.ref == 'refs/heads/main' && format('{0}-{1}{2}{3}{4}{5}{6}', github.sha, inputs.complete, inputs.core, inputs.linux_player, inputs.windows, inputs.cuda, inputs.allow_arch_red) || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   # Next to the workspace, as an absolute path: actions/cache refuses paths that contain "..", and the
   # dependency cache was never saved.
   KIRARI_DEPS_PREFIX: ${{ github.workspace }}-deps
-  APT_COMPILERS: clang-20 clang-tidy-20 clang-format-20
   CCACHE_DIR: ${{ github.workspace }}-ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_MAXSIZE: 600M
@@ -737,12 +737,13 @@ jobs:
           key: ${{ steps.ccache.outputs.cache-primary-key }}
 
   # The run's witness: the release guard is not satisfied with a green run, it reads this file. It only exists
-  # if no job failed. A final tag (without "-") requires complete=true, ref=main and allow_arch_red=false; a
+  # if no job failed, timed out or was cancelled. A final tag (without "-") requires complete=true, ref=main and allow_arch_red=false; a
   # prerelease only requires green.
   verdict:
     name: Run witness
     needs: [rules, core, arch, arch-player, clang-player, player, windows, windows-cuda, cuda]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    # A job past its timeout-minutes ends as cancelled, not failure: !cancelled() only sees the whole run.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

@@ -212,6 +212,12 @@ expect 1 "check-hidden-tests: registered group without a case refused" "has no T
 script="$(hidden_repo hd "")"
 printf 'catch_discover_tests(kirari_m_tests TEST_SPEC "[trial]" TEST_PREFIX "t: ")\n' >> "$(dirname "$script")/../../tests/unit/m/CMakeLists.txt"
 expect 0 "check-hidden-tests: hidden group discovered one test per case" "" python3 -I "$script"
+# "[.][group]" hides the case as "[.group]" does; a workflow command continued on the next line runs it too.
+script="$(hidden_repo hz trial)"
+printf 'TEST_CASE("forgotten", "[.][m][forgotten]") {\n}\n' >> "$(dirname "$script")/../../tests/unit/m/a_test.cpp"
+expect 1 "check-hidden-tests: a case hidden by a lone [.] without registration refused" "hidden by [.]" python3 -I "$script"
+printf 'run: build/tests/unit/m/kirari_m_tests \\\n  "[forgotten]"\n' > "$(dirname "$script")/../../.github/workflows/w.yml"
+expect 0 "check-hidden-tests: a workflow command continued on the next line runs it" "" python3 -I "$script"
 
 # The hardware tests and the parity are counted down to their Catch2 cases: a lost [parity] tag is refused.
 hardware_build() {  # name parity-cases-of-backend_cuda
@@ -222,15 +228,15 @@ hardware_build() {  # name parity-cases-of-backend_cuda
     for t in nodes span; do echo "add_test(p$t true)"; echo "set_tests_properties(p$t PROPERTIES LABELS \"nvidia;parity\")"; done
   } > "$dir/CTestTestfile.cmake"
   printf '#!/bin/sh\nseq 1 %s\n' "$2" > "$dir/tests/unit/backend_cuda/kirari_backend_cuda_tests"
-  printf '#!/bin/sh\necho one\n' > "$dir/tests/unit/backend_span_fp16_kernels/kirari_span_native_kernel_tests"
+  printf '#!/bin/sh\nseq 1 2\n' > "$dir/tests/unit/backend_span_fp16_kernels/kirari_span_native_kernel_tests"
   chmod +x "$dir"/tests/unit/*/kirari_*
   echo "$dir"
 }
 if command -v ctest >/dev/null; then
   expect 0 "check-hardware-tests: parity cases at their floor pass" "" \
-    "$here/check-hardware-tests.sh" --cases "$(hardware_build hw 12)"
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hw 15)"
   expect 1 "check-hardware-tests: a lost [parity] case refused" "[parity] case(s), at least" \
-    "$here/check-hardware-tests.sh" --cases "$(hardware_build hl 11)"
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hl 14)"
 fi
 
 # A checkout that keeps the token on disk is refused, unless the step says why.
@@ -263,6 +269,8 @@ script="$(repo na check-no-atoi.sh 'int n = std::atoi(text);')"
 expect 1 "check-no-atoi: atoi refused" "atoi, atof and sscanf are forbidden" at_root "$script"
 script="$(repo nb check-no-atoi.sh 'auto [end, ec] = std::from_chars(a, b, n);  // not atoi(')"
 expect 0 "check-no-atoi: from_chars passes" "" at_root "$script"
+script="$(repo nc check-no-atoi.sh 'const int n = _wtoi(argument);')"
+expect 1 "check-no-atoi: the Microsoft wide variant refused" "atoi, atof and sscanf are forbidden" at_root "$script"
 script="$(repo ua check-utilities.sh 'template <class... T> struct Overloaded : T... {};')"
 expect 1 "check-utilities: a local Overloaded refused" "local copy of a shared utility" at_root "$script"
 script="$(repo lp check-log-paths.sh "$(for i in 1 2 3 4 5 6; do echo "log->info(\"{}\", core::to_utf8(path$i));"; done)")"
@@ -323,6 +331,21 @@ graph_repo() {  # name DEPS-of-b
 }
 expect 0 "check-module-graph: a declared dependency passes" "" python3 -I "$(graph_repo ga 'DEPS kirari::a')"
 expect 1 "check-module-graph: an undeclared include refused" "kirari::a not declared" python3 -I "$(graph_repo gb '')"
+# A backend loaded at run time (add_library MODULE, with a static kirari_backend_* library) is a module too.
+backend_repo() {  # name link-of-the-backend
+  local dir
+  dir="$(dirname "$(dirname "$(dirname "$(graph_repo "$1" 'DEPS kirari::a')")")")"
+  mkdir -p "$dir/src/be/k"
+  printf 'add_library(kirari_backend_k STATIC k/k.cu)\nadd_library(kirari_backend_x MODULE x.cpp)\n' > "$dir/src/be/CMakeLists.txt"
+  echo "target_link_libraries(kirari_backend_x PRIVATE kirari_backend_k $2)" >> "$dir/src/be/CMakeLists.txt"
+  echo 'int x() { return 0; }' > "$dir/src/be/x.cpp"
+  printf '#include "a/a.h"\nint k() { return a(); }\n' > "$dir/src/be/k/k.cu"
+  echo "$dir/tools/ci/check-module-graph.py"
+}
+expect 0 "check-module-graph: a backend's static kernels include what the backend links" "" \
+  python3 -I "$(backend_repo gc kirari::a)"
+expect 1 "check-module-graph: a backend's static kernels include an unlinked module" "src/be/k/k.cu includes a/a.h" \
+  python3 -I "$(backend_repo gd '')"
 # check-fuzz-targets: a target of CMakeLists.txt not declared for the campaign.
 fuzz_repo() {  # name targets-of-CMakeLists.txt
   local dir="$work/$1"
@@ -350,8 +373,22 @@ deps_repo() {  # name commit-of-the-libplacebo-port
 }
 expect 1 "check-deps-versions: a port behind the Linux prefix refused" "is not at commit" \
   "$(deps_repo da "$(printf '3%.0s' {1..40})")"
-# check-complexity: a new function beyond the bounds (needs lizard, as in rules.yml).
-if python3 -c 'import lizard' 2>/dev/null; then
+# prune-caches: one kind per Windows cache across the weekly versions of the runner image.
+expect 0 "prune-caches: the runner image version is not a kind of its own" "" python3 -I -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("prune", sys.argv[1])
+prune = importlib.util.module_from_spec(spec); spec.loader.exec_module(prune)
+h = "a" * 64
+assert prune.kind(f"vcpkg-windows-x64-win25-20251215.1.0-{h}") == prune.kind(f"vcpkg-windows-x64-win25-20251222.2.0-{h}") == "vcpkg-windows-x64-win25"
+assert prune.kind("sccache-windows-ci-win25-20251215.1.0-" + "b" * 40) == "sccache-windows-ci-win25"
+assert prune.kind("ccache-linux-" + "c" * 40) == "ccache-linux"
+' "$here/prune-caches.py"
+# check-complexity: a new function beyond the bounds. lizard is installed by rules.yml before this script
+# (tools/ci/requirements/regles.txt): without it the rule is not tried, which is a failure, not a skip.
+if ! python3 -c 'import lizard' 2>/dev/null; then
+  echo "FAIL: check-complexity not tried: lizard missing (pip install --user --require-hashes -r tools/ci/requirements/regles.txt)" >&2
+  fail=1
+else
   dir="$work/cx"
   mkdir -p "$dir/tools/ci" "$dir/src"
   cp "$here/check-complexity.py" "$dir/tools/ci/"
