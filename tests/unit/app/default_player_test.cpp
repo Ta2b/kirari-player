@@ -482,6 +482,16 @@ TEST_CASE("The files of an older version leave the shared folder, those of other
   fs::remove_all(shared.parent_path());
 }
 
+TEST_CASE("An empty plans/ of another program stays in the shared folder (E57-08)", "[app]") {
+  namespace fs = std::filesystem;
+  const fs::path shared = kirari::test::scratch_root() / "kirari-purge-plans" / "AppData";
+  fs::remove_all(shared.parent_path());
+  fs::create_directories(shared / "plans");
+  CHECK(kirari::app::play::purge_misplaced(shared) == 0);
+  CHECK(fs::is_directory(shared / "plans"));
+  fs::remove_all(shared.parent_path());
+}
+
 TEST_CASE("a file still downloading is not finished (P3.27)", "[episodes]") {
   const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-growing";
   std::filesystem::create_directories(dir);

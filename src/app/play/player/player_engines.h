@@ -154,6 +154,12 @@ struct Player {
   // A GPU loss will relaunch the player (not a second loss within the minute, not a scripted run); the
   // relaunch is then requested before the teardown, which the closing guard can cut short.
   bool relaunch_on_loss = false;
+  // The last waking from a sleep (suspend_aware_now_us, 0: none): a GPU loss soon after is the sleep's, not
+  // our CUDA kernels' (keep_cuda_loss). It survives the chain reopened on waking.
+  std::int64_t woke_us = 0;
+  // The kernel verdict or a kept crash moved the chain to Vulkan (move_chain_to_vulkan): the panel offers
+  // "Retry", which forgets what was kept and reopens CUDA. It follows the library to the next videos.
+  bool cuda_set_aside = false;
   // The build instance for one opening's engines (EngineRequest::builder), set by prepare_chain and returned
   // at its end: it does not keep a CUDA context during playback.
   std::shared_ptr<BackendLibrary::Instance> builder;

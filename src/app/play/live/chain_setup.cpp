@@ -430,6 +430,10 @@ std::optional<StageFailure> moved_to_vulkan(Player& p, const gpu::BackendInit& i
   if (auto moved = move_chain_to_vulkan(p, init, c, refused); !moved) {
     log_channel("app")->warn("kernel verdict: no Vulkan to take over ({}); the CUDA chain stays",
                              moved.error().detail);
+    // A picture judged wrong is not served without a word.
+    const i18n::Translated said =
+        i18n::ui_tr("Our CUDA kernels were refused on this card and Vulkan cannot take over (see log)");
+    p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
     return std::nullopt;
   }
   return StageFailure{.refusal = Refusal{.code = RefusalCode::FeatureUnavailable,

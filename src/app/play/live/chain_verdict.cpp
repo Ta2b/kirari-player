@@ -2,7 +2,9 @@
 // CUDA passes, the switch (chain_verdict.h).
 #include "app/play/live/chain_verdict.h"
 
+#include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <format>
 #include <memory>
 #include <span>
@@ -10,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/engines/cuda_loss.h"
 #include "app/play/engines/engine_switch.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/problem_report.h"
@@ -98,11 +101,19 @@ KernelVerdictKey chain_key(const Player& p, std::uint32_t trials, const ChainEng
       .trials = trials};
 }
 
-// A crash of our kernels kept for this chain: the card, driver and module, SPAN's model and the work size;
-// the trial bits are not known at the crash and do not enter it.
+// A crash of our kernels kept for this chain: the card, driver and module, SPAN's model, the work size and
+// the networks under CUDA, so that a crash in GMFSS does not send the RIFE chains to Vulkan. The trial bits
+// are not known at the crash and do not enter it.
 KernelVerdictKey crash_key(const Player& p, const ChainEngines& c) {
   KernelVerdictKey key = chain_key(p, 0, c);
+  std::vector<std::string_view> names;
+  if (c.engine && c.model) names.emplace_back("span");
+  for (const NativeNetwork& n : c.native_networks) names.push_back(network_name(n));
+  std::ranges::sort(names);
+  const auto [first, last] = std::ranges::unique(names);
+  names.erase(first, last);
   key.network = "crash";
+  for (const std::string_view name : names) key.network += std::format(":{}", name);
   if (c.model) key.model = c.model->path;
   key.width = c.work.width;
   key.height = c.work.height;
@@ -348,9 +359,16 @@ ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, cons
                                    const PlaySettings& settings) {
   if (c.backend_name != "cuda") return {};
   if (const auto crashed = cached_verdict(p.paths.engines / kVerdictFile, crash_key(p, c));
-      crashed && crashed->state == VerdictState::Refused) {
-    log_channel("app")->warn("kernel verdict: our CUDA kernels crashed with this chain on this card (kept)");
-    note_report_fact("Kernel verdict", "refused: CUDA crash kept for this chain");
+      crashed && (crashed->state == VerdictState::Crashed || crashed->state == VerdictState::LostTwice)) {
+    const bool twice = crashed->state == VerdictState::LostTwice;
+    const std::time_t left = crashed->kept + verdict_life_s(crashed->state).value_or(0) - std::time(nullptr);
+    log_channel("app")->warn(
+        "kernel verdict: {} with this chain on this card (kept {:.1f} more days, or "
+        "\"Retry\")",
+        twice ? "the device was lost twice" : "our CUDA kernels crashed",
+        static_cast<double>(left) / (24.0 * 3600.0));
+    note_report_fact("Kernel verdict", twice ? "refused: two device losses kept for this chain"
+                                             : "refused: CUDA crash kept for this chain");
     return {.check = KernelCheck::Refused, .crashed = true, .refused = "a CUDA crash in playback (kept)"};
   }
   const std::vector<Judged> judged = judged_networks(p, init, c);
@@ -417,7 +435,7 @@ ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, cons
   ChainJudgement result = judge_networks(p.paths.engines / kVerdictFile, networks, enabled, runs);
   log_judgement(judged, result);
   note_verdict_fact(judged, result);
-  // Nothing was checked and nothing will be for a week: said once, so that a CUDA picture is not believed
+  // Nothing was checked and nothing will be for a day: said once, so that a CUDA picture is not believed
   // checked.
   if (result.new_no_reference && result.check != KernelCheck::Refused) {
     const i18n::Translated said =
@@ -441,6 +459,7 @@ std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendI
   }
   p.spare_backend = std::move(*backend);  // the next round's backend
   p.library = std::move(*library);
+  p.cuda_set_aside = true;
   bool ran = !refused.crashed;
   for (const NetworkJudgement& n : refused.networks) ran = ran && n.outcome != NetworkOutcome::DidNotRun;
   // A crash already said by the relaunch notice (player_notices.cpp) is not said twice.
@@ -457,23 +476,61 @@ std::expected<void, Refusal> move_chain_to_vulkan(Player& p, const gpu::BackendI
   return {};
 }
 
-bool keep_cuda_crash(const Player& p, const ChainEngines& c, const Refusal& lost) {
-  if (c.backend_name != "cuda" || !c.backend || lost.code != RefusalCode::DeviceLost ||
-      lost.detail.find("CUDA") == std::string::npos)
-    return false;
-  const KernelVerdictKey key = crash_key(p, c);
+bool keep_cuda_loss(const Player& p, const ChainEngines& c, const Refusal& lost, bool near_sleep) {
+  const bool cuda = c.backend_name == "cuda" && c.backend;
+  const std::filesystem::path file = p.paths.engines / kVerdictFile;
+  const KernelVerdictKey key = cuda ? crash_key(p, c) : KernelVerdictKey{};
+  const auto seen = cuda ? cached_verdict(file, key) : std::nullopt;
+  const LossVerdict verdict =
+      classify_loss(lost, {.cuda_chain = cuda,
+                           .screen_lost = p.screen.device_lost().has_value(),
+                           .near_sleep = near_sleep,
+                           .seen_recently = seen && seen->state == VerdictState::LossSeen});
   const auto log = log_channel("app");
-  if (auto kept = keep_verdict(p.paths.engines / kVerdictFile, key, {.state = VerdictState::Refused});
-      !kept) {
-    log->warn("CUDA crash not kept ({}): treated as a lost card", kept.error().detail);
+  if (verdict == LossVerdict::LostCard) {
+    if (cuda && near_sleep && lost.code == RefusalCode::DeviceLost)
+      log->warn("device lost around a sleep ({}): not held against the CUDA chain", lost.detail);
     return false;
   }
-  log->error(
-      "our CUDA kernels crashed, the screen's device answers ({}): crash kept, the chain {}x{} plays "
-      "under Vulkan from now on",
-      lost.detail, c.work.width, c.work.height);
-  note_report_fact("Kernel verdict", std::format("CUDA crash in playback: {}", lost.detail));
-  return true;
+  const VerdictState state = verdict == LossVerdict::KernelCrash ? VerdictState::Crashed
+                             : verdict == LossVerdict::LostTwice ? VerdictState::LostTwice
+                                                                 : VerdictState::LossSeen;
+  if (auto kept = keep_verdict(file, key, {.state = state}); !kept) {
+    log->warn("device loss not kept ({}): treated as a lost card", kept.error().detail);
+    return false;
+  }
+  switch (verdict) {
+    case LossVerdict::KernelCrash:
+      log->error(
+          "our CUDA kernels crashed, the screen's device answers ({}): crash kept for {} days, the "
+          "chain {}x{} plays under Vulkan until then (or \"Retry\")",
+          lost.detail, kVerdictCrashDays, c.work.width, c.work.height);
+      note_report_fact("Kernel verdict", std::format("CUDA crash in playback: {}", lost.detail));
+      return true;
+    case LossVerdict::LostTwice:
+      log->error(
+          "device lost again with the same CUDA chain ({}): kept for {} days, the chain {}x{} plays "
+          "under Vulkan until then (or \"Retry\")",
+          lost.detail, kVerdictLostTwiceDays, c.work.width, c.work.height);
+      note_report_fact("Kernel verdict", std::format("device lost twice with CUDA: {}", lost.detail));
+      return true;
+    case LossVerdict::FirstLoss:
+    case LossVerdict::LostCard:
+      log->warn(
+          "device lost with the CUDA chain ({}): kept as a first loss, a second one within {} min "
+          "moves the chain to Vulkan",
+          lost.detail, kVerdictLossWindowS / 60);
+      return false;
+  }
+  return false;
+}
+
+void forget_kept_refusals(const Player& p) {
+  const auto log = log_channel("app");
+  if (auto forgotten = forget_refusals(p.paths.engines / kVerdictFile); !forgotten)
+    log->warn("retry: kept CUDA refusals not forgotten ({})", forgotten.error().detail);
+  else
+    log->info("retry: kept CUDA refusals, crashes and losses forgotten");
 }
 
 }  // namespace kirari::app::play

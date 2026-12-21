@@ -45,7 +45,7 @@ std::vector<std::size_t> read_kept(const std::filesystem::path& file,
   std::vector<std::size_t> pending;
   for (std::size_t i = 0; i < networks.size(); ++i) {
     const std::optional<KernelVerdictRecord> kept = cached_verdict(file, networks[i].key, now);
-    if (!kept) {
+    if (!kept || kept->state == VerdictState::LossSeen) {
       pending.push_back(i);
       continue;
     }
@@ -57,6 +57,9 @@ std::vector<std::size_t> read_kept(const std::filesystem::path& file,
         judged.outcome = NetworkOutcome::Passed;
         break;
       case VerdictState::Refused:
+      case VerdictState::Crashed:
+      case VerdictState::LostTwice:
+      case VerdictState::LossSeen:
         judged.outcome = NetworkOutcome::Refused;
         judged.reason = "refused earlier on this card (verdict kept)";
         if (result.refused.empty()) result.refused = networks[i].label;
@@ -91,6 +94,12 @@ std::optional<KernelVerdictRecord> judge_one(
   if (!reference) {
     judged.reason = reference.error().detail;
     if (reference.error().code == RefusalCode::Cancelled) return std::nullopt;
+    // The reference out of memory beside the loaded CUDA chain is as passing as the CUDA pass out of memory:
+    // not kept, tried again at the next opening.
+    if (reference.error().code == RefusalCode::GpuMemoryExhausted) {
+      judged.outcome = NetworkOutcome::MemoryFull;
+      return std::nullopt;
+    }
     judged.outcome = NetworkOutcome::NoReference;
     return KernelVerdictRecord{.state = VerdictState::NoReference, .kept = now};
   }
@@ -139,12 +148,18 @@ ChainJudgement judge_networks(const std::filesystem::path& file, std::span<const
 
   auto references = runs.reference(pending);
   if (!references || references->size() != pending.size()) {
-    // The window closed during the references: nothing judged, nothing kept.
+    // The window closed during the references: nothing judged, nothing kept. Memory full: nothing kept
+    // either (judge_one).
     const bool closed = !references && references.error().code == RefusalCode::Cancelled;
+    const bool memory = !references && references.error().code == RefusalCode::GpuMemoryExhausted;
     const std::string why = references ? "reference passes missing" : references.error().detail;
     for (const std::size_t i : pending) {
       result.networks[i].reason = why;
       if (closed) continue;
+      if (memory) {
+        result.networks[i].outcome = NetworkOutcome::MemoryFull;
+        continue;
+      }
       result.networks[i].outcome = NetworkOutcome::NoReference;
       keep(i, {.state = VerdictState::NoReference, .kept = now});
     }

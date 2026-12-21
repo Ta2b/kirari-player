@@ -44,11 +44,16 @@ consecutive pairs (`rife_time`, `rife_pair`, `warp_blend`). Each image must pass
 64×64 tile, worst row or column, mean shift of a plane and of a tile (level shift, colour cast) and detail ratio
 (blur or added noise). The thresholds in `kernel_verdict.h` are deduced, to measure on the card. A refusal moves
 the whole chain to Vulkan, with a notice on screen and in the log; a network the native side could not run is
-refused without being kept. A CUDA crash on a screen that still answers is kept as a refusal and the player
-restarts under Vulkan, not as a lost card. Verdicts are cached per card, driver, module, network, model, size and
-trials (`kernel-verdicts.tsv`); a missing Vulkan reference is retried after a week. Opening cost: the SPAN verdict
-was measured at 1.1 s (0.7 s for the reference); the other networks are not measured yet and are paid once per
-key. A kept refusal applies even with the check turned off, which is done by `--no-kernel-check` or the Advanced
+refused without being kept. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):
+an error that names a kernel fault (illegal address, assert) on a screen that still answers is kept as our crash
+for 30 days; a TDR or an error of the environment (timeout, 999, ECC) is kept as a first loss, and a second one
+with the same chain within 30 minutes keeps it for 3 days; a loss on waking from sleep is not held. A kept crash
+moves the chain (card, driver, module, SPAN model, size and the networks under CUDA) to Vulkan, with a relaunch
+that says so; "Retry" in Video > General forgets the kept refusals and reopens CUDA. Verdicts are cached per card,
+driver, module, network, model, size and trials (`kernel-verdicts.tsv`); a missing Vulkan reference is retried
+after a day, and a reference out of video memory, like a CUDA pass out of memory, is not kept. Opening cost: the
+SPAN verdict was measured at 1.1 s (0.7 s for the reference); the other networks are not measured yet and are
+paid once per key. A kept refusal applies even with the check turned off, which is done by `--no-kernel-check` or the Advanced
 checkbox "Check the kernels" (on by default), which also turns off the Vulkan checks below. Code:
 `src/app/play/engines/kernel_verdict.h`, `verdict_probes.h`, `verdict_judge.h` and
 `src/app/play/live/chain_verdict.h`.

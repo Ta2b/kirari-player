@@ -130,15 +130,14 @@ TEST_CASE("Chain verdict: passing networks are kept, and a new network alone is 
   CHECK(off.reference_calls == 0);
 }
 
-TEST_CASE("Chain verdict: without a Vulkan reference, nothing is judged for a week",
-          "[app][kernel_verdict]") {
+TEST_CASE("Chain verdict: without a Vulkan reference, nothing is judged for a day", "[app][kernel_verdict]") {
   Bench bench("noref", 1);
   int references = 0;
   const VerdictRuns runs{
       .reference = [&](std::span<const std::size_t>)
           -> std::expected<std::vector<std::expected<VerdictShots, Refusal>>, Refusal> {
         ++references;
-        return std::unexpected(Refusal{RefusalCode::GpuMemoryExhausted, "vkAllocateMemory"});
+        return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "no Vulkan module"});
       },
       .native = [](std::size_t) -> std::expected<VerdictShots, Refusal> {
         return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "not reached"});
@@ -148,13 +147,39 @@ TEST_CASE("Chain verdict: without a Vulkan reference, nothing is judged for a we
   CHECK(first.check == KernelCheck::Skipped);
   CHECK(first.new_no_reference);
   CHECK(first.networks[0].outcome == NetworkOutcome::NoReference);
-  const ChainJudgement later = judge_networks(bench.file, bench.networks, true, runs, now + 3 * 24 * 3600);
+  const ChainJudgement later = judge_networks(bench.file, bench.networks, true, runs, now + 3600);
   CHECK(later.check == KernelCheck::Skipped);
   CHECK_FALSE(later.new_no_reference);
   CHECK(references == 1);
-  // Past the week, the attempt is made again.
-  static_cast<void>(judge_networks(bench.file, bench.networks, true, runs, now + 8 * 24 * 3600));
+  // Past the day, the attempt is made again.
+  static_cast<void>(judge_networks(bench.file, bench.networks, true, runs, now + 2 * 24 * 3600));
   CHECK(references == 2);
+}
+
+TEST_CASE("Chain verdict: a reference out of memory is not kept, like a CUDA pass out of memory (E52-03)",
+          "[app][kernel_verdict]") {
+  const kernels::RgbImage image = verdict_image(64, 48);
+  for (const bool whole_instance : {false, true}) {
+    Bench bench(whole_instance ? "refmem-instance" : "refmem-network", 1);
+    int references = 0;
+    const VerdictRuns runs{
+        .reference = [&](std::span<const std::size_t> indices)
+            -> std::expected<std::vector<std::expected<VerdictShots, Refusal>>, Refusal> {
+          ++references;
+          const Refusal full{RefusalCode::GpuMemoryExhausted, "vkAllocateMemory"};
+          if (whole_instance) return std::unexpected(full);
+          return std::vector<std::expected<VerdictShots, Refusal>>(indices.size(), std::unexpected(full));
+        },
+        .native = [&](std::size_t) -> std::expected<VerdictShots, Refusal> { return Bench::shots(image); }};
+    const ChainJudgement first = judge_networks(bench.file, bench.networks, true, runs);
+    CHECK(first.check == KernelCheck::Skipped);
+    CHECK_FALSE(first.new_no_reference);
+    CHECK(first.networks[0].outcome == NetworkOutcome::MemoryFull);
+    CHECK_FALSE(cached_verdict(bench.file, bench.networks[0].key));
+    // The next opening tries the reference again.
+    static_cast<void>(judge_networks(bench.file, bench.networks, true, runs));
+    CHECK(references == 2);
+  }
 }
 
 TEST_CASE("Chain verdict: a full memory keeps CUDA unjudged, a CUDA pass that fails refuses without keeping",
