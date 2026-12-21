@@ -167,6 +167,27 @@ TEST_CASE("Shared activations: two fused engines, two regions, two kept encoding
   CHECK_FALSE(zone.kept_by(&full));
 }
 
+TEST_CASE("Shared activations: an engine refused on an area leaves no region there (E05-03)",
+          "[backend_cuda][no_gpu]") {
+  FakePool pool{.ceiling = 4 << 20};
+  SharedActivations zone;
+  pool.attach(zone);
+  int rife = 0, drba = 0, retry = 0;
+  const std::int64_t a = zone.region_offset(&rife, 0, kMiB);
+  REQUIRE(zone.reserve_region(&rife, false, a + kMiB));
+  // DistilDRBA loads above RIFE, the area refuses to grow: the failed engine's region goes with it.
+  const std::int64_t b = zone.region_offset(&drba, 0, 60 * kMiB);
+  CHECK(b == kMiB);
+  const auto refused = zone.reserve_region(&drba, false, b + 60 * kMiB);
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == RefusalCode::GpuMemoryExhausted);
+  // "Retry": the next engine takes the same place, not one 60 MiB higher.
+  CHECK(zone.region_offset(&retry, 0, kMiB) == kMiB);
+  // An engine that already held the area keeps its region through a refused growth: its destructor drops it.
+  REQUIRE_FALSE(zone.reserve_region(&rife, true, 8 * kMiB));
+  CHECK(zone.region_offset(&retry, 0, kMiB) == kMiB);
+}
+
 TEST_CASE("Compute lanes: two lanes from 7.5 GiB of memory and 4.4 GiB free (C01-09)",
           "[backend_cuda][no_gpu]") {
   constexpr std::size_t kGiB = std::size_t{1} << 30;
