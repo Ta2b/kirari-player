@@ -46,6 +46,28 @@ if KIRARI_UPDATE_PUBKEY="$backup" "$here/verify-download.sh" "$manifest" "$manif
   "$work/rel/kirari-linux-x64.tar.gz" >/dev/null 2>&1; then
   fail "the signature does not cover revoked_keys"
 fi
+# verify-download.sh trusts the backup key beside the active one, as the player does.
+AJP_UPDATE_KEY="$work/key.pem" "$here/sign-manifest.sh" --revoke "$active" 9.9.9 stable "$work/rel" \
+  https://example.invalid/v9.9.9 >/dev/null
+KIRARI_UPDATE_PUBKEY="$active" KIRARI_UPDATE_PUBKEY_BACKUP="$backup" "$here/verify-download.sh" "$manifest" \
+  "$manifest.sig" "$work/rel/kirari-linux-x64.tar.gz" >/dev/null || fail "the backup key is not trusted"
+# A manifest signed by a key it revokes is refused (a stolen active key cannot pass that way).
+mkdir -p "$work/self"
+printf 'archive' > "$work/self/kirari-linux-x64.tar.gz"
+AJP_UPDATE_KEY="$work/active.pem" "$here/sign-manifest.sh" --revoke "$active" 9.9.9 stable "$work/self" \
+  https://example.invalid/v9.9.9 >/dev/null
+if out=$(KIRARI_UPDATE_PUBKEY="$active" KIRARI_UPDATE_PUBKEY_BACKUP="$backup" "$here/verify-download.sh" \
+  "$work/self/manifest.toml" "$work/self/manifest.toml.sig" "$work/self/kirari-linux-x64.tar.gz" 2>&1); then
+  fail "a manifest signed by a key it revokes verifies"
+fi
+grep -q revoked <<<"$out" || fail "no reason for the revoked key: $out"
+# An archive the manifest does not name: refused with its reason, not silently.
+printf 'other' > "$work/self/other.zip"
+if out=$(KIRARI_UPDATE_PUBKEY="$active" KIRARI_UPDATE_PUBKEY_BACKUP="$backup" "$here/verify-download.sh" "$work/rel/manifest.toml" \
+  "$work/rel/manifest.toml.sig" "$work/self/other.zip" 2>&1); then
+  fail "an archive missing from the manifest verifies"
+fi
+grep -q "missing from the manifest" <<<"$out" || fail "no reason for an archive missing from the manifest: $out"
 # A malformed key is refused before any signature.
 if AJP_UPDATE_KEY="$work/key.pem" "$here/sign-manifest.sh" --revoke abc 9.9.9 stable "$work/rel" x >/dev/null 2>&1; then
   fail "--revoke accepts a malformed key"
@@ -67,7 +89,7 @@ grep -q 'macos' "$work/r1/manifest.toml" && fail "re-signing took in an archive 
 grep -q "revoked_keys = \[\"$(printf '1%.0s' {1..64})\"\]" "$work/r1/manifest.toml" || fail "revoked_keys lost when re-signing"
 KIRARI_UPDATE_PUBKEY="$active" "$here/verify-download.sh" "$work/r1/manifest.toml" "$work/r1/manifest.toml.sig" \
   "$work/r1/kirari-linux-x64.tar.gz" >/dev/null || fail "the re-signed manifest does not verify"
-printf 'remplacee' > "$work/r2/kirari-linux-x64.tar.gz"   # archive changed since the signature
+printf 'replaced' > "$work/r2/kirari-linux-x64.tar.gz"   # archive changed since the signature
 if resign "$work/r2" >/dev/null 2>&1; then fail "re-signing launders a replaced archive"; fi
 rm "$work/r3/kirari-linux-x64.tar.gz"
 if resign "$work/r3" >/dev/null 2>&1; then fail "re-signing accepts that an archive of the manifest is missing"; fi

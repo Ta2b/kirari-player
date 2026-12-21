@@ -139,10 +139,12 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::file
   auto sha = sha256_file_known(fusion);
   if (!sha) return std::unexpected(std::move(sha.error()));
   const std::filesystem::path dir = fusion.parent_path();
-  const std::string stem = std::format("{}-{}-{}x{}-{}", core::to_utf8(fusion.stem()), kGmfssFusedDerivation,
-                                       height, width, sha->substr(0, 16));
+  const std::string stem = std::format("{}-{}-{}x{}-{}", piece_stem(fusion), kGmfssFusedDerivation, height,
+                                       width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kGmfssFusedExtension));
+  const auto lock = derivation_lock(dir);
+  if (!lock) return std::unexpected(lock.error());
   // Already derived: the manifest is written last, its presence says the IFNet is there.
   if (const auto text = read_manifest(manifest_path)) {
     if (const auto parsed = parse_gmfss_manifest(*text);
@@ -169,12 +171,13 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::file
 std::expected<std::vector<std::byte>, Refusal> read_gmfss_piece(const std::filesystem::path& dir,
                                                                 const std::string& piece,
                                                                 const std::string& digest) {
-  const std::filesystem::path file = dir / core::path_from_utf8(piece);
-  auto sha = sha256_file_known(file);
-  if (!sha) return std::unexpected(std::move(sha.error()));
-  if (*sha != digest)
+  // The fingerprint of the bytes read, not a remembered one keyed by size and date: a piece replaced at the
+  // same size and date (a restore that keeps the dates) is caught, and the file is read once.
+  auto bytes = read_onnx_bytes(dir / core::path_from_utf8(piece));
+  if (!bytes) return std::unexpected(std::move(bytes.error()));
+  if (sha256_hex(byte_text(*bytes)) != digest)
     return refuse(RefusalCode::ModelUnreadable, std::format("native GMFSS: {} changed", piece));
-  return read_onnx_bytes(file);
+  return bytes;
 }
 
 }  // namespace kirari::onnx

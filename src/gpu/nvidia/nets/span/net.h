@@ -16,6 +16,7 @@
 #include <string>
 
 #include "gpu/nvidia/io/ring_surface.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "kernels/spec/span_tiles.h"
 
 // --- Facade ---
@@ -45,16 +46,6 @@ enum class SpanWinograd : std::uint8_t {
   VerticalSecondDirect,
   VerticalDirectRelu
 };
-
-inline bool span_ada_device() {
-  int device = 0;
-  cudaDeviceProp props{};
-  if (cudaGetDevice(&device) != cudaSuccess || cudaGetDeviceProperties(&props, device) != cudaSuccess) {
-    static_cast<void>(cudaGetLastError());
-    return false;
-  }
-  return props.major == 8 && props.minor == 9;
-}
 
 // The content of a gpu/span_fp8/package.h, without its vectors. The pointers only serve during create().
 struct SpanFp8Weights {

@@ -19,7 +19,7 @@ float hlg_inverse_oetf(float signal);
 // Validated HLG display: peak Lw in [400, 2000] cd/m², black 0.
 struct HlgDisplay {
   float peak = 1000.0F;
-  float gamma = 1.2F;  // 1,2 + 0,42 log10(Lw / 1000)
+  float gamma = 1.2F;  // 1.2 + 0.42 log10(Lw / 1000)
 };
 Result<HlgDisplay> hlg_display(float peak_nits);
 

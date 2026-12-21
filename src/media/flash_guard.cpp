@@ -12,7 +12,9 @@ namespace kirari::media {
 
 bool FlashGuard::push(std::int64_t pts_us, const FlashCells& cells) {
   if (cells.empty()) return missed(pts_us);
-  if (pts_us <= last_pts_ || cells.w != w_ || cells.h != h_) {
+  const PtsStep step = pts_step(last_pts_, pts_us);
+  if (step == PtsStep::Stale) return limited();
+  if (step == PtsStep::Jump || cells.w != w_ || cells.h != h_) {
     reset();
     w_ = cells.w;
     h_ = cells.h;
@@ -53,34 +55,50 @@ void FlashGuard::feed(Kind& kind, std::int64_t pts_us, std::span<const float> va
     moved += std::abs(values[i] - kind.last[i]) > kMoved ? 1U : 0U;
   const double area = static_cast<double>(moved) / static_cast<double>(values.size());
   const double diff = area >= kFlashArea ? mean - kind.last_mean : 0.0;
-  const double darker = std::min(mean, kind.last_mean);
+  const double from = kind.last_mean;
   kind.last.assign(values.begin(), values.end());
   kind.last_mean = mean;
   // Differences in the same direction add up over a second at most; a difference in the other direction
-  // starts over.
+  // starts over, unless the mean barely moved (under kMoved: the texture changed, not the light), which would
+  // otherwise cut a rise into steps that each stay under the threshold.
   const auto same_sign = [](double a, double b) { return (a <= 0.0 && b <= 0.0) || (a >= 0.0 && b >= 0.0); };
-  const double before = kind.run_sum;
-  if (same_sign(before, diff)) {
-    while (!kind.run.empty() && kind.run.front().first <= pts_us - 1'000'000) {
-      kind.run_sum -= kind.run.front().second;
+  if (same_sign(kind.run_sum, diff) || std::abs(diff) < kMoved) {
+    while (!kind.run.empty() && kind.run.front().pts_us <= pts_us - 1'000'000) {
+      kind.run_sum -= kind.run.front().diff;
       kind.run.pop_front();
     }
   } else {
     kind.run.clear();
     kind.run_sum = 0.0;
+    kind.counted = false;
   }
-  kind.run.emplace_back(pts_us, diff);
+  kind.run.push_back({.pts_us = pts_us, .diff = diff, .from = from});
   kind.run_sum += diff;
   // A transition when the sum passes the threshold, once per variation: a rise that continues does not make
-  // another (IRIS: IsFlashTransition).
+  // another (IRIS: IsFlashTransition). A variation that passes the threshold above kFlashDarkNits counts as
+  // soon as it reaches below it: a fall from 300 to 150 cd/m² by small steps is a transition.
   const double threshold = luminance ? kFlashStepNits : kFlashRedStep;
-  if (same_sign(before, kind.run_sum) && std::abs(before) >= threshold) return;
-  if (std::abs(kind.run_sum) >= threshold && (!luminance || darker < kFlashDarkNits))
-    kind.turns.push_back(pts_us);
+  if (std::abs(kind.run_sum) < threshold) {
+    kind.counted = false;
+    return;
+  }
+  if (kind.counted) return;
+  double darker = mean;
+  for (const Kind::Step& step : kind.run) darker = std::min(darker, step.from);
+  if (luminance && darker >= kFlashDarkNits) return;
+  kind.counted = true;
+  kind.turns.push_back(pts_us);
 }
 
 bool FlashGuard::missed(std::int64_t pts_us) {
-  if (pts_us <= last_pts_) return pts_us < limited_until_;
+  const PtsStep step = pts_step(last_pts_, pts_us);
+  if (step == PtsStep::Stale) return limited();
+  if (step == PtsStep::Jump) {
+    reset();
+    last_pts_ = pts_us;
+    return false;
+  }
+  last_pts_ = pts_us;
   std::deque<std::int64_t>& turns = luminance_.turns;
   while (!turns.empty() && turns.front() <= pts_us - 1'000'000) turns.pop_front();
   if (!missing_ && std::ssize(turns) >= 2 * kFlashesPerSecond - 1) turns.push_back(pts_us);
@@ -92,7 +110,7 @@ void FlashGuard::reset() {
   *this = FlashGuard{};
 }
 
-// --- Jugement ---
+// --- Judgement ---
 
 bool FlashGuard::dangerous(Kind& kind, std::int64_t pts_us, std::int64_t& from) {
   while (!kind.turns.empty() && kind.turns.front() <= pts_us - 1'000'000) kind.turns.pop_front();

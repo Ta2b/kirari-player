@@ -22,6 +22,12 @@ namespace kirari::app::play {
 // The token refused by the service (expired, revoked): the account needs reconnecting, it is not an outage.
 bool signed_out(const Refusal& refusal);
 
+// What a token is used for: a question to the list, or the renewal of the MyAnimeList token.
+enum class TokenUse : std::uint8_t { Api, Renewal };
+// Whether an answer refuses the token (exposed for the tests): 401 or "invalid token" for a question; for a
+// renewal, also 400 or "invalid_grant", the refresh token being dead.
+bool refused_token(int status, std::string_view body, TokenUse use);
+
 // The AniList account of the pasted token, checked by asking for its name.
 std::expected<ListAccount, Refusal> connect_anilist(std::string_view pasted,
                                                     const std::filesystem::path& private_dir,

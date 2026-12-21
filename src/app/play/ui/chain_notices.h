@@ -13,9 +13,10 @@ namespace kirari::app::play {
 // The opening's notice when a fused engine was refused; empty otherwise.
 i18n::Translated fused_refusal_notice(const OpenedChain& opened);
 
-// The notice of a precision loss accepted for speed (Vulkan fallback): the number of layers, the loss against
-// the float computation and the speed gain, each one stated as "not measured" when it is not. Empty without a
-// layer.
+// The notice of a precision loss accepted for speed (Vulkan): the number of layers, the loss against the
+// float computation and the speed gain, each one stated as "not measured" when it is not, a gain from the
+// preset table as recorded on its card; a float32 network computed in float16. Empty when there is nothing to
+// say.
 i18n::Translated reduced_precision_notice(const std::string& engine, const gpu::PrecisionNotice& reduced);
 
 }  // namespace kirari::app::play

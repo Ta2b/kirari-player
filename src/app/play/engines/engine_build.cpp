@@ -41,7 +41,7 @@ std::expected<std::unique_ptr<EngineBuild>, Refusal> EngineBuild::start(EngineRe
         if (wake != nullptr) wake(context);
       }),
       [self, request = std::move(request)](const std::stop_token& stop, const ThreadReport&) mutable {
-        set_thread_role(ThreadRole::Background);  // a rebuild does not compete with rendering
+        set_thread_role(ThreadRole::Awaited);  // a rebuild does not compete with rendering
         self->run(stop, request);
       });
   if (!thread) return std::unexpected(std::move(thread.error()));

@@ -62,7 +62,7 @@ std::expected<OnnxGraph, Refusal> read_onnx_graph(std::span<const std::byte> mod
 struct SplitTensor {
   std::string name;
   std::int32_t elem_type = 10;
-  std::vector<std::int64_t> dims;  // empty: shape left to TensorRT (outputs); -1: free dimension
+  std::vector<std::int64_t> dims;  // empty: shape left to the consumer (outputs); -1: free dimension
 };
 
 // The model reduced to the nodes that lead from inputs to outputs: graph inputs = inputs (given shapes),

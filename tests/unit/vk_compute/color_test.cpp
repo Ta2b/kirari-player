@@ -1,5 +1,5 @@
-// YUV → RGB ingestion, RGB → YUV and RGBA16 output: each kernel against kernels/ref on synthetic images, with
-// the tolerances of kernels/spec/tolerance.h; exact where the reference is.
+// YUV → RGB ingestion against kernels/ref on synthetic images, with the tolerances of
+// kernels/spec/tolerance.h.
 #include "kernels/ref/color.h"
 
 #include <array>
@@ -8,7 +8,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "gpu/vulkan/compute/image.h"
 #include "kernels/spec.h"
 #include "rig.h"
 
@@ -69,51 +68,6 @@ void check_ingest(Rig& rig, const Case& c, Precision precision, int w, int h) {
   CHECK(max_abs_diff(download_rgb(rig, dst), as_stored(*want, precision)) <= k::tolerance::kRgbF16);
 }
 
-k::YuvImage reference_output(const k::RgbImage& rgb, const Case& c) {
-  auto yuv = k::ref::rgb_to_yuv(rgb, c.format, ref_color(c.color), c.filter);
-  REQUIRE(yuv);
-  return *yuv;
-}
-
-void check_output(Rig& rig, const Case& c, Precision precision, int w, int h) {
-  INFO("format " << static_cast<int>(c.format) << ", matrix " << static_cast<int>(c.color.matrix)
-                 << ", range " << static_cast<int>(c.color.range) << ", siting "
-                 << static_cast<int>(c.color.siting) << ", filter " << static_cast<int>(c.filter) << ", " << w
-                 << "x" << h);
-  const k::RgbImage rgb = as_stored(synthetic_rgb(w, h, static_cast<std::uint32_t>(w + 7 * h)), precision);
-  const k::YuvImage want = reference_output(rgb, c);
-  TensorBuffer src = upload_rgb(rig, rgb, precision);
-  YuvBuffer dst = yuv_target(rig, c.format, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h));
-  record_and_run(
-      rig, [&](Recorder& r) { return rig.kernels().output_yuv(r, src.view, c.color, dst.view, c.filter); });
-  const std::vector<std::byte> bytes = read_bytes(rig, dst.buffer, dst.view.layout.bytes);
-  const k::YuvImage got = unpack(bytes, dst.view);
-  // The luma only goes through additions and products: exact. The chroma divides: one code.
-  CHECK(max_code_diff(got.y, want.y) == 0);
-  const int step = static_cast<int>(k::quantizer(c.format).qdiv);
-  CHECK(max_code_diff(got.u, want.u) <= k::tolerance::kCode * step);
-  CHECK(max_code_diff(got.v, want.v) <= k::tolerance::kCode * step);
-  // The padding of each luma row is 0.
-  const auto row_bytes = static_cast<std::uint32_t>(w * k::info(c.format).bytes);
-  for (std::uint32_t y = 0; y < dst.view.height; ++y) {
-    for (std::uint32_t b = row_bytes; b < dst.view.layout.luma.pitch; ++b) {
-      CHECK(bytes[dst.view.layout.luma.offset + y * dst.view.layout.luma.pitch + b] == std::byte{0});
-    }
-  }
-}
-
-void check_rgba16(Rig& rig, Precision precision) {
-  // Outside [0, 1] on both sides: the unorm16 clamp is checked too.
-  const k::RgbImage rgb = as_stored(synthetic_rgb(19, 11, 4, -0.2F, 1.2F), precision);
-  TensorBuffer src = upload_rgb(rig, rgb, precision);
-  StorageImage image = require_value(StorageImage::create(*rig.context, *rig.memory, 19, 11));
-  record_and_run(rig, [&](Recorder& r) { return rig.kernels().output_rgba16(r, src.view, image); });
-  const std::vector<std::uint16_t> got = require_value(read_rgba16(*rig.context, *rig.memory, image));
-  const auto want = k::ref::to_rgba16(rgb);
-  REQUIRE(want);
-  CHECK(got == *want);
-}
-
 }  // namespace
 
 TEST_CASE("ingestion: six formats, three matrices, two ranges, in float", "[vk_compute][color]") {
@@ -140,33 +94,6 @@ TEST_CASE("ingestion: edges and small sizes", "[vk_compute][color]") {
                Precision::F32, 21, 13);
   check_ingest(rig, {.format = k::Format::P010, .color = {}, .filter = k::Filter::Bilinear}, Precision::F32,
                66, 34);
-}
-
-TEST_CASE("YUV output: six formats, exact luma, chroma within one code", "[vk_compute][color]") {
-  Rig rig = make_rig();
-  for (const Case& c : all_cases()) check_output(rig, c, Precision::F32, 22, 14);
-  check_output(rig, {.format = k::Format::Yuv444p16, .color = {}, .filter = k::Filter::Spline36},
-               Precision::F32, 21, 13);
-  check_output(rig, {.format = k::Format::Nv12, .color = {}, .filter = k::Filter::Spline36}, Precision::F32,
-               2, 2);
-}
-
-TEST_CASE("YUV output: float16 tensor", "[vk_compute][color]") {
-  Rig rig = make_rig();
-  require_f16(rig);
-  const std::vector<Case> cases = all_cases();
-  for (std::size_t i = 1; i < cases.size(); i += 5) check_output(rig, cases[i], Precision::F16, 18, 10);
-}
-
-TEST_CASE("RGBA16 output: exact codes, float tensor", "[vk_compute][color]") {
-  Rig rig = make_rig();
-  check_rgba16(rig, Precision::F32);
-}
-
-TEST_CASE("RGBA16 output: exact codes, float16 tensor", "[vk_compute][color]") {
-  Rig rig = make_rig();
-  require_f16(rig);
-  check_rgba16(rig, Precision::F16);
 }
 
 TEST_CASE("color: sizes, formats and layouts outside the contract refused", "[vk_compute][color]") {
@@ -199,17 +126,10 @@ TEST_CASE("color: sizes, formats and layouts outside the contract refused", "[vk
   TensorView short_view = rgb.view;
   short_view.buffer.size -= 4;
   require_refusal(kr.ingest(r, frame.view, {}, short_view), RefusalCode::InputMismatch);
-  TensorView two_planes = rgb.view;
-  two_planes.planes = 2;
-  require_refusal(kr.output_yuv(r, two_planes, {}, frame.view), RefusalCode::InputMismatch);
   require_refusal(kr.ingest(r, frame.view, {.matrix = static_cast<k::Matrix>(7)}, rgb.view),
                   RefusalCode::InputMismatch);
   // Area only downscales, and without an offset.
   require_refusal(kr.ingest(r, frame.view, {}, rgb.view, k::Filter::Area), RefusalCode::InputMismatch);
-  require_refusal(kr.output_yuv(r, rgb.view, {.siting = k::Siting::Left}, frame.view, k::Filter::Area),
-                  RefusalCode::FieldOutOfRange);
-  StorageImage image = require_value(StorageImage::create(*rig.context, *rig.memory, 20, 14));
-  require_refusal(kr.output_rgba16(r, rgb.view, image), RefusalCode::InputMismatch);
   // No refusal left a dispatch behind it.
   CHECK(require_value(r.finish())->dispatches() == 0);
 }

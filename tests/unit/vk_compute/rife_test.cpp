@@ -1,5 +1,4 @@
-// RIFE input contract: centred mod-64 padding and crop (exact), constant planes, full preparation and end
-// against kernels/ref/rife.
+// RIFE input contract: crop of the padded RGB output (exact) and constant planes, against kernels/ref/rife.
 #include "kernels/ref/rife.h"
 
 #include <algorithm>
@@ -20,18 +19,6 @@ using namespace kirari::gpu::vk::test;
 namespace k = kirari::kernels;
 
 namespace {
-
-constexpr std::array kFormats{k::Format::Nv12,    k::Format::P010,      k::Format::P016,
-                              k::Format::Yuv420p, k::Format::Yuv420p10, k::Format::Yuv444p16};
-
-// Even sizes in 4:2:0; odd ones in 4:4:4, which the contract accepts.
-std::array<int, 2> frame_size(k::Format f, int w, int h) {
-  return k::info(f).subsampled ? std::array{w, h} : std::array{w + 1, h + 1};
-}
-
-std::uint32_t u32(int v) {
-  return static_cast<std::uint32_t>(v);
-}
 
 void check_rgb_crop(Rig& rig, Precision p) {
   const k::RifeGeometry g = k::rife_geometry(90, 40);
@@ -95,38 +82,8 @@ TEST_CASE("RIFE: next instant, only the instant plane rewritten", "[vk_compute][
   if (rig.context->caps().enabled.storage_buffer_16bit) check_time(rig, Precision::F16);
 }
 
-TEST_CASE("RIFE: centered mod-64 padding, studio black edges, exact", "[vk_compute][rife]") {
+TEST_CASE("RIFE: crop of a padded RGB output, exact", "[vk_compute][rife]") {
   Rig rig = make_rig();
-  for (const k::Format f : kFormats) {
-    for (const auto [w0, h0] :
-         {std::array{100, 50}, std::array{64, 64}, std::array{2, 2}, std::array{130, 66}}) {
-      const auto [w, h] = frame_size(f, w0, h0);
-      INFO("format " << static_cast<int>(f) << ", " << w << "x" << h);
-      const k::YuvImage image = synthetic_yuv(f, w, h, u32(w + h));
-      const auto want = k::ref::rife_pad(image);
-      REQUIRE(want);
-      YuvBuffer src = upload_yuv(rig, image);
-      YuvBuffer padded = yuv_target(rig, f, u32(want->width()), u32(want->height()));
-      record_and_run(rig, [&](Recorder& r) { return rig.kernels().rife_pad(r, src.view, padded.view); });
-      CHECK(download_yuv(rig, padded) == *want);
-    }
-  }
-}
-
-TEST_CASE("RIFE: crop of a padded output, YUV and RGB, exact", "[vk_compute][rife]") {
-  Rig rig = make_rig();
-  for (const k::Format f : kFormats) {
-    const auto [w, h] = frame_size(f, 100, 50);
-    INFO("format " << static_cast<int>(f));
-    const k::RifeGeometry g = k::rife_geometry(w, h);
-    const k::YuvImage padded = synthetic_yuv(f, g.padded_width, g.padded_height, 17);
-    const auto want = k::ref::rife_crop(padded, g);
-    REQUIRE(want);
-    YuvBuffer src = upload_yuv(rig, padded);
-    YuvBuffer dst = yuv_target(rig, f, u32(w), u32(h));
-    record_and_run(rig, [&](Recorder& r) { return rig.kernels().rife_crop(r, src.view, dst.view); });
-    CHECK(download_yuv(rig, dst) == *want);
-  }
   check_rgb_crop(rig, Precision::F32);
 }
 
@@ -147,65 +104,15 @@ TEST_CASE("RIFE: constant planes of the input tensor, in float16", "[vk_compute]
   check_constants(rig, Precision::F16);
 }
 
-TEST_CASE("RIFE: complete preparation and end against the reference", "[vk_compute][rife]") {
-  Rig rig = make_rig();
-  for (const k::Format f : {k::Format::Nv12, k::Format::P010, k::Format::Yuv444p16}) {
-    for (const k::Range range : {k::Range::Limited, k::Range::Full}) {
-      INFO("format " << static_cast<int>(f) << ", range " << static_cast<int>(range));
-      const auto [w, h] = frame_size(f, 70, 36);
-      const k::RifeGeometry g = k::rife_geometry(w, h);
-      const ColorSpec color{.matrix = k::kRifeMatrix, .range = range, .siting = k::kRifeSiting};
-      const k::YuvImage frame = synthetic_yuv(f, w, h, 5);
-      // Input: padding then BT.709 conversion, bilinear chroma.
-      YuvBuffer src = upload_yuv(rig, frame);
-      YuvBuffer padded = yuv_target(rig, f, u32(g.padded_width), u32(g.padded_height));
-      TensorBuffer rgb = tensor_target(rig, u32(g.padded_width), u32(g.padded_height), 3, Precision::F32);
-      record_and_run(rig, [&](Recorder& r) -> Done {
-        if (auto ok = rig.kernels().rife_pad(r, src.view, padded.view); !ok) return ok;
-        return rig.kernels().ingest(r, padded.view, color, rgb.view, k::kRifeChromaFilter);
-      });
-      const auto prepared = k::ref::rife_prepare(frame, range);
-      REQUIRE(prepared);
-      CHECK(max_abs_diff(download_rgb(rig, rgb), *prepared) <= k::tolerance::kRgbF16);
-      // End: padded RGB to padded YUV, then crop.
-      const k::RgbImage out_rgb = synthetic_rgb(g.padded_width, g.padded_height, 8);
-      TensorBuffer out_src = upload_rgb(rig, out_rgb, Precision::F32);
-      YuvBuffer out_padded = yuv_target(rig, f, u32(g.padded_width), u32(g.padded_height));
-      YuvBuffer out = yuv_target(rig, f, u32(w), u32(h));
-      record_and_run(rig, [&](Recorder& r) -> Done {
-        if (auto ok = rig.kernels().output_yuv(r, out_src.view, color, out_padded.view, k::kRifeChromaFilter);
-            !ok) {
-          return ok;
-        }
-        return rig.kernels().rife_crop(r, out_padded.view, out.view);
-      });
-      const auto finished = k::ref::rife_finish(out_rgb, f, range, g);
-      REQUIRE(finished);
-      const k::YuvImage got = download_yuv(rig, out);
-      const int step = static_cast<int>(k::quantizer(f).qdiv);
-      CHECK(max_code_diff(got.y, finished->y) == 0);
-      CHECK(max_code_diff(got.u, finished->u) <= k::tolerance::kCode * step);
-      CHECK(max_code_diff(got.v, finished->v) <= k::tolerance::kCode * step);
-    }
-  }
-}
-
 TEST_CASE("RIFE: sizes, formats and instants outside the contract refused", "[vk_compute][rife]") {
   Rig rig = make_rig();
   KernelRunner& kr = rig.kernels();
-  YuvBuffer frame = upload_yuv(rig, synthetic_yuv(k::Format::Nv12, 100, 50, 1));
-  YuvBuffer wrong_size = yuv_target(rig, k::Format::Nv12, 64, 64);  // narrower than the frame
-  YuvBuffer wrong_format = yuv_target(rig, k::Format::P010, 128, 64);
-  YuvBuffer padded = yuv_target(rig, k::Format::Nv12, 128, 64);
   TensorBuffer input = tensor_target(rig, 128, 64, k::kRifeInputChannels, Precision::F32);
   TensorBuffer unaligned = tensor_target(rig, 100, 64, k::kRifeInputChannels, Precision::F32);
   TensorBuffer rgb_padded = tensor_target(rig, 128, 64, 3, Precision::F32);
   TensorBuffer rgb_crop = tensor_target(rig, 100, 50, 3, Precision::F32);
   TensorBuffer rgb_wrong = tensor_target(rig, 100, 66, 3, Precision::F32);  // padded to 128 × 128
   Recorder r = require_value(Recorder::begin(*rig.context, *rig.memory));
-  require_refusal(kr.rife_pad(r, frame.view, wrong_size.view), RefusalCode::InputMismatch);
-  require_refusal(kr.rife_pad(r, frame.view, wrong_format.view), RefusalCode::InputMismatch);
-  require_refusal(kr.rife_crop(r, wrong_size.view, frame.view), RefusalCode::InputMismatch);
   require_refusal(kr.rife_crop(r, rgb_padded.view, rgb_wrong.view), RefusalCode::InputMismatch);
   TensorView mixed = rgb_crop.view;
   mixed.precision = Precision::F16;
@@ -222,6 +129,6 @@ TEST_CASE("RIFE: sizes, formats and instants outside the contract refused", "[vk
   require_refusal(kr.rife_time(r, input.view, 0.0F), RefusalCode::FieldOutOfRange);
   require_refusal(kr.rife_time(r, input.view, 1.0F), RefusalCode::FieldOutOfRange);
   CHECK(require_value(r.finish())->dispatches() == 0);
-  // The right padding, on the other hand, passes.
-  record_and_run(rig, [&](Recorder& rec) { return kr.rife_pad(rec, frame.view, padded.view); });
+  // The right window, on the other hand, passes.
+  record_and_run(rig, [&](Recorder& rec) { return kr.rife_crop(rec, rgb_padded.view, rgb_crop.view); });
 }

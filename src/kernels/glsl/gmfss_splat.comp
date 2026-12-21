@@ -3,10 +3,15 @@
 // weighted by e^(s z) and each corner's bilinear share, into float sums; the plane that follows the source's
 // receives the weights. gmfss_normalize.comp then divides. The motion has the source's size. The atomic
 // addition goes through a compare-exchange on the float's bit pattern: atomic float addition
-// (VK_EXT_shader_atomic_float) is not on all cards. The order of additions stays free, as under CUDA. Instant
-// s is read from a parameter word, rewritten from one run to the next without re-recording. Reference:
+// (VK_EXT_shader_atomic_float) is not on all cards. KIRARI_ATOMIC_FLOAT builds the variant with the native
+// addition, for the devices that enable shaderBufferFloat32AtomicAdd: one atomic instead of a read, a
+// compare-exchange and its retries. The order of additions stays free in both, as under CUDA. Instant s is
+// read from a parameter word, rewritten from one run to the next without re-recording. Reference:
 // kernels/ref/gmfss.cpp (soft_splat); same computation as nets/gmfss/kernels.cu.
 #extension GL_GOOGLE_include_directive : require
+#ifdef KIRARI_ATOMIC_FLOAT
+#extension GL_EXT_shader_atomic_float : require
+#endif
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
 
@@ -14,7 +19,11 @@ layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(std430, binding = 0) readonly buffer Source { KIRARI_TENSOR v[]; } source;
 layout(std430, binding = 1) readonly buffer Motion { KIRARI_TENSOR v[]; } motion;
+#ifdef KIRARI_ATOMIC_FLOAT
+layout(std430, binding = 2) buffer Sums { float v[]; } sums;
+#else
 layout(std430, binding = 2) buffer Sums { uint v[]; } sums;
+#endif
 layout(std430, binding = 3) readonly buffer Params { float s; } params;
 
 layout(push_constant) uniform Push {
@@ -24,12 +33,16 @@ layout(push_constant) uniform Push {
 } pc;
 
 void add(uint i, float value) {
+#ifdef KIRARI_ATOMIC_FLOAT
+  atomicAdd(sums.v[i], value);
+#else
   uint seen = sums.v[i];
   for (;;) {
     uint before = atomicCompSwap(sums.v[i], seen, floatBitsToUint(uintBitsToFloat(seen) + value));
     if (before == seen) break;
     seen = before;
   }
+#endif
 }
 
 void main() {

@@ -18,6 +18,7 @@
 #endif
 
 #include "app/play/session/tracks.h"
+#include "app/play/system/config_home.h"
 #include "core/text.h"
 #include "media/language.h"
 
@@ -104,7 +105,7 @@ std::string_view env_or_empty(const char* value) {
 
 }  // namespace
 
-std::vector<std::string> system_locales(const std::filesystem::path& home) {
+std::vector<std::string> system_locales(const std::filesystem::path& config) {
   std::vector<std::string> out;
 #if !defined(_WIN32) && !defined(__APPLE__)
   out = gettext_locales(env_or_empty(std::getenv("LANGUAGE")),     // env: system
@@ -129,8 +130,7 @@ std::vector<std::string> system_locales(const std::filesystem::path& home) {
     const std::string code = primary(tag);
     return code.empty() || code == "c" || code == "posix" || code == "en";
   });
-  if (vague && !home.empty()) {
-    const std::filesystem::path config = home / ".config";
+  if (vague && !config.empty()) {
     std::vector<std::string> kde =
         kde_locales(read_text(config / "plasma-localerc"), read_text(config / "kdeglobals"));
     out.insert(out.begin(), kde.begin(), kde.end());
@@ -158,15 +158,14 @@ bool reduced_motion_in(std::string_view kdeglobals, std::string_view gtk_setting
   return gtk == "false" || gtk == "0";
 }
 
-bool system_reduces_motion([[maybe_unused]] const std::filesystem::path& home) {
+bool system_reduces_motion([[maybe_unused]] const std::filesystem::path& config) {
 #ifdef _WIN32
   BOOL animations = TRUE;
   return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0) != FALSE && animations == FALSE;
 #elif defined(__APPLE__)
   return false;
 #else
-  if (home.empty()) return false;
-  const std::filesystem::path config = home / ".config";
+  if (config.empty()) return false;
   const std::string kde = read_text(config / "kdeglobals");
   return reduced_motion_in(kde, read_text(config / "gtk-4.0" / "settings.ini")) ||
          reduced_motion_in(kde, read_text(config / "gtk-3.0" / "settings.ini"));
@@ -182,8 +181,10 @@ bool system_reduced_motion() {
 }
 
 void read_system_preferences(const std::filesystem::path& home) {
-  set_system_language(pick_menu_language(system_locales(home)));
-  set_system_reduced_motion(system_reduces_motion(home));
+  const std::filesystem::path config =
+      config_home().value_or(home.empty() ? std::filesystem::path() : home / ".config");
+  set_system_language(pick_menu_language(system_locales(config)));
+  set_system_reduced_motion(system_reduces_motion(config));
 }
 
 // --- Chosen language and interface language ---

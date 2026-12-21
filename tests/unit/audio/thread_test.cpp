@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../../support/eventually.h"
 #include "audio/audio_thread.h"
 #include "core/clock.h"
 #include "core/clock_pll.h"
@@ -20,6 +21,7 @@ using kirari::RefusalCode;
 using namespace kirari::audio;
 using kirari::audio::test::encode_sine;
 using kirari::audio::test::use_dummy_audio;
+using kirari::test::eventually;
 using namespace std::chrono_literals;
 namespace cmd = kirari::cmd;
 
@@ -30,17 +32,6 @@ std::unique_ptr<AudioOutput> open_dummy() {
   auto output = AudioOutput::open_sdl({.sample_rate = 48'000, .channels = 2});
   REQUIRE(output);
   return std::move(*output);
-}
-
-// Waits for a condition to become true, at most timeout.
-template <class Condition>
-bool eventually(Condition condition, std::chrono::milliseconds timeout = 2'000ms) {
-  const auto deadline = std::chrono::steady_clock::now() + timeout;
-  while (!condition()) {
-    if (std::chrono::steady_clock::now() > deadline) return false;
-    std::this_thread::sleep_for(5ms);
-  }
-  return true;
 }
 
 }  // namespace

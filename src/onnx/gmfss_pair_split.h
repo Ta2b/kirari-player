@@ -41,8 +41,8 @@ std::expected<GmfssPairManifest, Refusal> load_gmfss_pair_manifest(const std::fi
 
 bool is_gmfss_pair_manifest(const std::filesystem::path& path);
 
-// Version of the derivation: it goes into the file names. "natif1" added a "flow" that TensorRT built; its
-// files are erased at the next derivation.
+// Version of the derivation: it goes into the file names. The files of "natif1" (an extra "flow" piece) are
+// erased at the next derivation.
 inline constexpr std::string_view kGmfssPairDerivation = "natif2";
 
 // The manifest of pair pair (FP16), written next to it: the caller passes the copy derived into its derived

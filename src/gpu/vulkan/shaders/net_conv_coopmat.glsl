@@ -42,7 +42,7 @@
 // the module only declares the types of this tile. The host requires subgroups of 16 (net/conv_m8.cpp).
 #ifdef KIRARI_COOPMAT_M8
 #ifdef KIRARI_COOPMAT_ACC16
-#error "KIRARI_COOPMAT_M8 : sommes en float seulement"
+#error "KIRARI_COOPMAT_M8: float sums only"
 #endif
 #define KIRARI_TILE_M 8
 #else
@@ -55,7 +55,7 @@
 // the reads of B change.
 #ifdef KIRARI_COOPMAT_TILED_B
 #ifdef KIRARI_COOPMAT_M8
-#error "KIRARI_COOPMAT_TILED_B : tuiles 16 × 16 × 16 seulement"
+#error "KIRARI_COOPMAT_TILED_B: 16 × 16 × 16 tiles only"
 #endif
 const uint TILED_B = 1u;
 #else

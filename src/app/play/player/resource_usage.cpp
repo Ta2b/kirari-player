@@ -35,8 +35,7 @@ namespace kirari::app::play {
 
 namespace {
 
-#ifdef __linux__
-// "VmRSS:   812345 kB": the value in bytes; nothing if the field is missing.
+// "VmRSS:   812345 kB": the value in KiB; nothing if the field is missing.
 std::optional<std::uint64_t> status_kib(std::string_view text, std::string_view field) {
   const auto at = text.find(field);
   if (at == std::string_view::npos) return std::nullopt;
@@ -53,16 +52,22 @@ std::optional<std::uint64_t> status_kib(std::string_view text, std::string_view 
   if (!digits) return std::nullopt;
   return value;
 }
-#endif
 
 }  // namespace
+
+std::optional<std::uint64_t> private_bytes_from_status(std::string_view status) {
+  if (const auto anon = status_kib(status, "RssAnon:"))
+    return (*anon + status_kib(status, "VmSwap:").value_or(0)) * 1024;
+  if (const auto rss = status_kib(status, "VmRSS:")) return *rss * 1024;
+  return std::nullopt;
+}
 
 ProcessResources process_resources() {
   ProcessResources out;
 #ifdef __linux__
   std::ifstream in("/proc/self/status");
   const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-  if (const auto rss = status_kib(text, "VmRSS:")) out.resident_bytes = *rss * 1024;
+  out.resident_bytes = private_bytes_from_status(text);
   if (const auto threads = status_kib(text, "Threads:")) out.threads = static_cast<int>(*threads);
   std::error_code error;
   int fds = 0;

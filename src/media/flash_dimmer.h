@@ -20,6 +20,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <iterator>
@@ -39,9 +40,12 @@ inline constexpr std::int64_t kDimFallUs = 400'000;  // from 1 to kDimSceneFloor
 inline constexpr std::int64_t kDimJoinUs = 3'000'000;
 inline constexpr std::int64_t kDimSceneUs = 4'000'000;
 inline constexpr std::int64_t kDimCutLeadUs = 1'000'000;
-// The slowest rule to conclude, the long sequence (kFlashLongWindowUs), plus the ramp before and a margin:
-// what the pre-analysis keeps in memory, a few hundred cells per image.
-inline constexpr std::int64_t kDimDelayUs = kFlashLongWindowUs + kDimLeadUs + 150'000;
+// The slowest rule to conclude, the long sequence: it starts at the first transition of the second that
+// opened its five-second window (kFlashLongWindowUs, plus up to one second), and its dimming goes back to the
+// cut before it (kDimCutLeadUs, longer than the kDimLeadUs ramp); plus a margin. What the pre-analysis keeps
+// in memory, two numbers per image.
+inline constexpr std::int64_t kDimDelayUs = kFlashLongWindowUs + 1'000'000 + kDimCutLeadUs + 150'000;
+static_assert(kDimCutLeadUs >= kDimLeadUs);
 inline constexpr double kDimStepNits = 10.0;
 inline constexpr double kDimRedStep = 10.0;
 inline constexpr double kDimSceneFloor = 0.2;  // the gain of a whole scene
@@ -59,6 +63,9 @@ struct FlashDim {
 
 // The gains of two neighboring images combined: the lowest of each cell (an intermediate image).
 FlashDim darker(const FlashDim& a, const FlashDim& b);
+// The lower of two sources of gains for the same image, either possibly absent (the pre-analysis and the
+// analysis at ingestion).
+std::optional<FlashDim> darkest(const std::optional<FlashDim>& a, const std::optional<FlashDim>& b);
 
 // Two consecutive dimmed source images: less than 100 ms apart (24 fps, and anime on twos).
 inline constexpr std::int64_t kDimPairUs = 100'000;
@@ -81,7 +88,8 @@ class FlashDimmer {
   // delay_us: kDimDelayUs for the pre-analysis, 0 for the analysis at ingestion.
   explicit FlashDimmer(std::int64_t delay_us = kDimDelayUs) : delay_us_(delay_us) {}
 
-  // The source image at pts_us, and the dangerous sequence the limiter has just marked, if any.
+  // The source image at pts_us, and the dangerous sequence the limiter has just marked, if any. A repeated or
+  // slightly late pts is skipped, a jump returns what is waiting and starts over (pts_step, flash_guard.h).
   void push(std::int64_t pts_us, const FlashCells& cells, std::optional<std::int64_t> danger_from,
             std::int64_t danger_until);
   // A cut at pts_us (the first image of the next shot): a sequence's edges align on it.
@@ -91,11 +99,18 @@ class FlashDimmer {
   // Returns everything waiting (end of the video, jump).
   void finish();
   void reset();
+  // The first image not returned yet: its gains and those after it are still to come. Nothing when all is
+  // returned.
+  std::optional<std::int64_t> pending_from() const;
 
  private:
+  // An image, by the means its gain reads: luminance, and saturated red if measured.
   struct Frame {
     std::int64_t pts_us = 0;
-    FlashCells cells;
+    int w = 0;
+    int h = 0;
+    double nits = 0.0;
+    std::optional<double> red;
     bool done = false;
   };
   struct Span {
@@ -105,10 +120,9 @@ class FlashDimmer {
 
   // The edges of the sequence closest to pts_us, aligned on the cuts.
   double strength(std::int64_t pts_us) const;
-  bool inside(std::int64_t pts_us) const;
   // The gain the sequence asks for, seen from the images kept from from_us on.
-  double scene_gain(std::int64_t from_us, std::int64_t until_us) const;
-  void render(const Frame& frame);
+  // strengths: that of each kept image, in the order of frames_.
+  void render(std::size_t index, const std::vector<double>& strengths);
   void settle(std::int64_t newest_us, bool all);
 
   std::int64_t delay_us_;

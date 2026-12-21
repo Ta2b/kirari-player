@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "kernels/ref/transfer.h"
+#include "kernels/spec/transfer.h"
 
 namespace kirari::media {
 namespace {
@@ -25,7 +26,24 @@ float channel_light(float code, kernels::FrameTransfer transfer) {
     case kernels::FrameTransfer::Sdr:
       break;
   }
-  return c <= 0.04045F ? c / 12.92F : std::pow((c + 0.055F) / 1.055F, 2.4F);
+  return kernels::ref::srgb_eotf(c);
+}
+
+// The saturated red of a point. SDR: on the encoded channels, like IRIS. PQ and HLG: the codes do not weigh
+// the channels like an SDR code (the dark channels of a red come out relatively higher, and the ratio fell
+// under 0.8 for a visible red), so the point is brought to the sRGB code it would have in SDR: BT.709
+// primaries, relative to SDR white, out-of-gamut and above-white values clipped.
+float red_of(float r, float g, float b, kernels::FrameTransfer transfer) {
+  if (transfer == kernels::FrameTransfer::Sdr) return red_saturation(r, g, b);
+  // The light of channel_light relative to SDR white: cd/m² in PQ, a share of the 1,000 cd/m² peak in HLG.
+  const float scale =
+      (transfer == kernels::FrameTransfer::Pq ? 1.0F : 1000.0F) / kernels::frame_stats::kSdrWhiteNits;
+  const kernels::Rgb wide{.r = channel_light(r, transfer) * scale,
+                          .g = channel_light(g, transfer) * scale,
+                          .b = channel_light(b, transfer) * scale};
+  const kernels::Rgb narrow = kernels::ref::convert_primaries(wide, kernels::kBt2020ToBt709);
+  return red_saturation(kernels::ref::srgb_inverse_eotf(narrow.r), kernels::ref::srgb_inverse_eotf(narrow.g),
+                        kernels::ref::srgb_inverse_eotf(narrow.b));
 }
 
 }  // namespace
@@ -54,7 +72,7 @@ FlashCells flash_cells_of(std::span<const float> r, std::span<const float> g, st
       const std::size_t c = (static_cast<std::size_t>(cy) * kFlashCellsW) + static_cast<std::size_t>(cx);
       cells.nits[c] += (kr * channel_light(r[p], transfer)) + (kg * channel_light(g[p], transfer)) +
                        (kb * channel_light(b[p], transfer));
-      cells.red[c] += red_saturation(r[p], g[p], b[p]);
+      cells.red[c] += red_of(r[p], g[p], b[p], transfer);
       ++count[c];
     }
   }

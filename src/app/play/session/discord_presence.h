@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
@@ -15,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include "app/play/session/anilist.h"
 #include "app/play/session/episode_name.h"
@@ -48,13 +50,20 @@ struct DiscordShown {
   bool operator==(const DiscordShown&) const = default;
 };
 
+// Discord refuses an activity whose details or state exceed 128 characters: each is cut to 128 UTF-8 bytes,
+// never in the middle of a character.
+inline constexpr std::size_t kDiscordFieldBytes = 128;
+std::string discord_field(std::string_view text);
+
 // The SET_ACTIVITY command; without shown, the activity cleared.
 std::string discord_activity_command(const std::optional<DiscordShown>& shown, long pid,
                                      std::string_view nonce);
 
 class DiscordPresence {
  public:
-  DiscordPresence() = default;
+  DiscordPresence();
+  // Where the Discord application is looked for (discord_ipc_paths by default; a test gives its own).
+  explicit DiscordPresence(std::vector<std::filesystem::path> places);
   ~DiscordPresence();
   DiscordPresence(const DiscordPresence&) = delete;
   DiscordPresence& operator=(const DiscordPresence&) = delete;
@@ -66,6 +75,7 @@ class DiscordPresence {
  private:
   void run(const std::stop_token& stop);
 
+  std::vector<std::filesystem::path> places_;
   std::mutex mutex_;
   std::condition_variable_any changed_;
   std::optional<DiscordShown> wanted_;

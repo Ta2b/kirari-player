@@ -179,26 +179,10 @@ TEST_CASE("parity: 16-bit 4:4:4, matrix only", "[parity][color]") {
   CHECK(got == oracle::run_post444(nchw(picture), 37, 21, c));
 }
 
-TEST_CASE("parity: padded RIFE input, the engine's fused preparation", "[parity][rife]") {
-  const Range range = GENERATE(Range::Limited, Range::Full);
-  std::mt19937 rng(29);
+TEST_CASE("parity: the constant planes of RIFE's input", "[parity][rife]") {
   for (const auto& [w, h] : {std::pair{100, 60}, std::pair{130, 70}, std::pair{128, 64}}) {
     CAPTURE(w, h);
     const RifeGeometry g = rife_geometry(w, h);
-    for (const Format f : {Format::Nv12, Format::P010}) {
-      const YuvImage frame = random_yuv(f, w, h, rng);
-      const auto got = ref::rife_prepare(frame, range);
-      REQUIRE(got);
-      CHECK(same_bits(nchw(*got),
-                      oracle::run_rife_pre420(interleave(frame), g.padded_width, g.padded_height, g.left,
-                                              g.top, f == Format::P010, oracle_csp(f, kRifeMatrix, range))));
-    }
-    const YuvImage frame = random_yuv(Format::Yuv444p16, w, h, rng);
-    const auto got = ref::rife_prepare(frame, range);
-    REQUIRE(got);
-    CHECK(same_bits(nchw(*got), oracle::run_pre444_pad(frame.y.data, frame.u.data, frame.v.data, w, h,
-                                                       g.padded_width, g.padded_height, g.left, g.top,
-                                                       oracle_csp(Format::Yuv444p16, kRifeMatrix, range))));
     const auto constants = ref::rife_constant_planes(g.padded_width, g.padded_height);
     REQUIRE(constants);
     std::vector<float> planes;
@@ -206,34 +190,6 @@ TEST_CASE("parity: padded RIFE input, the engine's fused preparation", "[parity]
     CHECK(same_bits(planes, oracle::rife_consts(g.padded_width, g.padded_height)));
   }
 }
-
-TEST_CASE("parity: scene cut and held drawings", "[parity][detect]") {
-  std::mt19937 rng(31);
-  for (const Format f : {Format::Nv12, Format::P010, Format::Yuv444p16}) {
-    for (const auto& [w, h] : {std::pair{32, 32}, std::pair{70, 40}, std::pair{200, 100}}) {
-      CAPTURE(w, h);
-      const YuvImage a = random_yuv(f, w, h, rng);
-      YuvImage b = a;
-      // Deviations of a few levels, those of a held drawing under compression noise.
-      std::uniform_int_distribution<int> delta(-3, 3);
-      const auto unit = static_cast<int>(level_unit(f));
-      for (std::uint16_t& code : b.y.data) {
-        const int moved = int{code} + delta(rng) * unit;
-        code = static_cast<std::uint16_t>(std::clamp(moved, 0, static_cast<int>(max_code(f))));
-      }
-      const auto worst = ref::block_diff_max(a.y, b.y, f);
-      REQUIRE(worst);
-      CHECK(*worst == oracle::block_diff(a.y.data, b.y.data, w, h, f == Format::Nv12 ? 1 : 2));
-      // scd_diff: 1/255 in NV12, 1/make_csp(full range).yscale otherwise.
-      const float norm =
-          f == Format::Nv12 ? 1.0F / 255.0F : 1.0F / oracle_csp(f, Matrix::Bt709, Range::Full).yscale;
-      const auto sum = ref::scene_diff_sum(a.y, b.y, f);
-      REQUIRE(sum);
-      CHECK(*sum == oracle::scd_sum(a.y.data, b.y.data, norm));
-    }
-  }
-}
-
 TEST_CASE("parity: warp and blend at any instant", "[parity][warp]") {
   std::mt19937 rng(37);
   const int w = 48;

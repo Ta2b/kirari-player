@@ -126,6 +126,13 @@ class RifeFusedEngine final : public Engine {
   void forget_passes();
   // The parameters of the end of a pass: input in, area base (scratch_offset_ included), outputs.
   FusedFinishParams finish_params(const void* in, std::byte* base, std::span<const Tensor> outputs) const;
+  // The pitch the end reads the last block's X at: its compact flow when the network computes that block on
+  // the fly, its full X otherwise.
+  int last_x_pitch() const {
+    return glued(plan_.blocks - 1)
+               ? kRifeCompactFlowPitch
+               : pitch(kernels::rife_fused_x(plan_, plan_.blocks - 1, height_, width_).channels);
+  }
   // Does the last block do the end: the network can do it for finish.
   bool fused_end(const FusedFinishParams& finish) const { return net_->can_finish(plan_.blocks - 1, finish); }
 

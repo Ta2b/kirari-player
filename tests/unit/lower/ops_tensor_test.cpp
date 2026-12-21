@@ -121,6 +121,31 @@ TEST_CASE("Cast: F16 rounds, integers truncated, non-finite refused", "[lower][o
   CHECK(refusal(dbl).code == RefusalCode::OnnxUnsupported);
 }
 
+TEST_CASE("Cast to bool: non-zero is true, as ONNX says", "[lower][ops][elementwise]") {
+  ModelBuilder m;
+  m.input("x", {4})
+      .node("Cast", {"x"}, {"b"}, {attr_int("to", onnx::kBool)})
+      .node("Cast", {"b"}, {"y"}, {attr_int("to", onnx::kFloat)})
+      .output("y");
+  const Graph graph = build(m);
+  const Value y = execute1(graph, {{.name = "x", .value = floats({4}, {0.5F, 2.0F, -0.3F, 0.0F})}});
+  CHECK(y.f == std::vector<float>{1, 1, 1, 0});
+}
+
+TEST_CASE("Cast to bool: not removed as a no-op on integers that are not 0 or 1", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("x", {3})
+      .ints("n", {2, 0, -3})
+      .node("Cast", {"n"}, {"b"}, {attr_int("to", onnx::kBool)})
+      .node("Cast", {"b"}, {"bf"}, {attr_int("to", onnx::kFloat)})
+      .node("Mul", {"x", "bf"}, {"y"})
+      .output("y");
+  Graph graph = build(m);
+  REQUIRE(optimize(graph));
+  const Value y = execute1(graph, {{.name = "x", .value = floats({3}, {5.0F, 5.0F, 5.0F})}});
+  CHECK(y.f == std::vector<float>{5, 0, 5});
+}
+
 TEST_CASE("Integers: Div and Mod refuse division by zero and overflow", "[lower][ops][elementwise]") {
   ModelBuilder div;
   div.ints("d", {2, 0});

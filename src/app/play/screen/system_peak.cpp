@@ -162,7 +162,7 @@ std::optional<double> system_peak_nits([[maybe_unused]] std::string_view connect
   if (!output) {
     // Only KDE keeps a readable calibrated peak; elsewhere, SDL's headroom assumes a white of 203 nits.
     tell_peak(
-        std::format("system peak: no output {} in ~/.config/kwinoutputconfig.json (KDE "
+        std::format("system peak: no output {} in kwinoutputconfig.json (KDE "
                     "only): peak = SDL headroom × 203 nits",
                     port));
     return std::nullopt;

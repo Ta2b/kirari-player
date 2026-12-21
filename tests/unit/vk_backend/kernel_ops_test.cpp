@@ -178,13 +178,10 @@ TEST_CASE("KernelOps: resampling, RIFE output, warp", "[vk_backend][kernels]") {
       CHECK(max_abs_diff(download(*backend, *out, w, h), stored(*want, type)) <= k::tolerance::kRgbF16);
     }
 
-    // RIFE output: the window of an image padded mod 64 (ref::rife_prepare).
-    const k::YuvImage yuv = synthetic_yuv(k::Format::Nv12, 70, 38, 6);
+    // RIFE output: the window of an image padded mod 64.
     const k::RifeGeometry g = k::rife_geometry(70, 38);
     auto padded = rgb_tensor(*backend, g.padded_width, g.padded_height, type);
-    const auto prepared = k::ref::rife_prepare(yuv, k::Range::Full);
-    REQUIRE(prepared);
-    const k::RgbImage got_padded = stored(*prepared, type);
+    const k::RgbImage got_padded = stored(synthetic_rgb(g.padded_width, g.padded_height, 6), type);
     write_tensor(*backend, padded->tensor(), rgb_bytes(got_padded, type));
     auto cropped = rgb_tensor(*backend, 70, 38, type);
     require_ok(ops.rife_crop(padded->tensor(), cropped->tensor()));

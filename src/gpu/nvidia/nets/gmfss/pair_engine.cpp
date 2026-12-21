@@ -1,6 +1,10 @@
+// The GMFSS pair engine under CUDA (engine.h, GmfssPairEngine): GMFlow's flow (nets/gmflow), the native
+// FeatureNet and MetricNet, the reuse of the right image's features by the next pair, in one CUDA graph.
+// Reference: GMFSS Fortuna Union, the pair exported by tools/gmfss/export_gmfss.py.
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -48,8 +52,14 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
     std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int h, int w, cudaStream_t stream,
     bool feature_reuse, bool fast, int motion_height, int motion_width) {
   auto flow = GmflowPairFlowNet::create(pair, h, w, fast, motion_height, motion_width);
-  // Fast GMFlow only exists on Ada: elsewhere, the ordinary native GMFlow.
-  if (!flow && fast) flow = GmflowPairFlowNet::create(pair, h, w, false, motion_height, motion_width);
+  // create already takes the ordinary GMFlow off Ada: a refusal of the fast one here is a native kernel that
+  // fails on an Ada card (memory, shared memory). The ordinary GMFlow takes over, and the cause is kept for
+  // the caller's log: a bug to fix, not to hide.
+  std::string fast_refused;
+  if (!flow && fast) {
+    fast_refused = flow.error().detail;
+    flow = GmflowPairFlowNet::create(pair, h, w, false, motion_height, motion_width);
+  }
   if (!flow) return std::unexpected(std::move(flow.error()));
   std::string error;
   auto net = GmfssPairNativeNet::create(nets, h, w, stream, error);
@@ -60,6 +70,7 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
   engine->native_ = std::move(net);
   engine->gmflow_ = std::move(*flow);
   engine->feature_reuse_ = feature_reuse;
+  engine->fast_refused_ = std::move(fast_refused);
   engine->contract_.inputs = {"frames"};
   engine->contract_.input_shapes = {
       Shape{.dims = {1, 2 * kImagePlanes, 2 * std::int64_t{h}, 2 * std::int64_t{w}}}};

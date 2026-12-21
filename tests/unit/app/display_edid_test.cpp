@@ -10,6 +10,11 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <spdlog/spdlog.h>
 
+#if defined(__linux__)
+#include <drm/drm.h>
+#include <drm/drm_mode.h>
+#endif
+
 #include "app/play/screen/display_contract.h"
 #include "app/play/screen/display_gpu.h"
 #include "app/play/screen/host_facts.h"
@@ -342,6 +347,13 @@ TEST_CASE("Window's display: two displays of the same model are no longer confus
   CHECK(pick_display(found, "LG TV")->connector == "card1-HDMI-A-1");
   CHECK(pick_display({tv}, "n'importe quoi")->connector == "card1-HDMI-A-1");
   CHECK_FALSE(pick_display({}, "DP-1"));
+  // The VRR capability is the output's: two outputs that disagree make it unknown, agreeing ones keep it
+  // (D22-08).
+  left.vrr = true;
+  right.vrr = false;
+  CHECK_FALSE(pick_display({left, right}, "MAG 272U 27\"")->vrr.has_value());
+  right.vrr = true;
+  CHECK(pick_display({left, right}, "MAG 272U 27\"")->vrr == true);
 }
 
 TEST_CASE("Display contract: under Windows the peak follows the system's SDR white, not 203 (A11-06)",
@@ -385,6 +397,27 @@ TEST_CASE("Content peak without a calibrated peak: each system's rule (A11-12)",
         Catch::Approx(1000.0));
   CHECK(uncalibrated_peak_nits({.windows = true, .system_hdr_active = true}) == Catch::Approx(600.0));
   CHECK_FALSE(uncalibrated_peak_nits({.windows = true, .edid_peak = 1000.0}));
+}
+
+TEST_CASE("KDE HDR that SDL does not see: the EDID's peak in content units (D22-02)", "[app][edid]") {
+  using kirari::app::play::ContentPeak;
+  using kirari::app::play::peak_of;
+  using kirari::app::play::uncalibrated_peak_nits;
+  // SDR brightness 300 in KDE (k = 300 / 203): a 1000-nit panel shows 1000 / k = 677 nits of content.
+  CHECK(uncalibrated_peak_nits({.system_hdr_active = true, .edid_peak = 1000.0, .reference_nits = 300.0}) ==
+        Catch::Approx(1000.0 * 203.0 / 300.0));
+  // Without an EDID peak, the cautious 600 displayed nits, in the same units.
+  CHECK(uncalibrated_peak_nits({.system_hdr_active = true, .reference_nits = 300.0}) ==
+        Catch::Approx(600.0 * 203.0 / 300.0));
+  // Without KWin's reference, the content reference: unchanged.
+  CHECK(uncalibrated_peak_nits({.system_hdr_active = true, .edid_peak = 1000.0}) == Catch::Approx(1000.0));
+  // Windows shows PQ as is: a reference never scales its EDID peak.
+  CHECK(uncalibrated_peak_nits(
+            {.windows = true, .system_hdr_active = true, .edid_peak = 1000.0, .reference_nits = 300.0}) ==
+        Catch::Approx(1000.0));
+  const auto peak = peak_of({.system_hdr_active = true, .edid_peak = 1000.0, .reference_nits = 300.0});
+  REQUIRE(peak);
+  CHECK(peak->source == ContentPeak::Source::Edid);
 }
 
 namespace {
@@ -711,3 +744,18 @@ TEST_CASE("Display's card: the DRM connector names its card, the mismatch is rep
   CHECK_FALSE(screen_card_warns(igpu, 1080, 60.0));
   CHECK_FALSE(screen_card_warns({.name = "RTX", .renders = true}, 2160, 240.0));
 }
+
+#if defined(__linux__)
+TEST_CASE("DRM connector read does not request a probe (D22-01)", "[app][edid]") {
+  drm_mode_get_connector connector{};
+  connector.count_props = 7;  // left over from an earlier read: cleared
+  drm_mode_modeinfo mode{};
+  kirari::app::play::prepare_current_connector_read(connector, mode, 42);
+  CHECK(connector.connector_id == 42);
+  // count_modes == 0 is the kernel's "probe this connector" request.
+  CHECK(connector.count_modes >= 1);
+  CHECK(connector.modes_ptr == reinterpret_cast<std::uintptr_t>(&mode));
+  CHECK(connector.count_props == 0);
+  CHECK(connector.count_encoders == 0);
+}
+#endif

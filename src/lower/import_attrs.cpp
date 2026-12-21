@@ -384,7 +384,7 @@ std::expected<ImportedAttrs, Refusal> import_attrs(OpKind op, const onnx::Node& 
       if (*to < 0 || *to > 64) return r.invalid(std::format("type {}", *to));
       auto type = data_type_of(static_cast<std::int32_t>(*to), node.name);
       if (!type) return std::unexpected(type.error());
-      return ImportedAttrs{.attrs = CastAttrs{.to = *type}};
+      return ImportedAttrs{.attrs = CastAttrs{.to = *type, .boolean = *to == onnx::kBool}};
     }
     case OpKind::Mod: {
       auto fmod = r.integer("fmod", 0);
@@ -417,8 +417,7 @@ std::expected<DataType, Refusal> data_type_of(std::int32_t onnx_type, std::strin
       return DataType::F16;
     case onnx::kInt64:
     case onnx::kInt32:
-    case onnx::kBool:  // GMFlow's booleans come from comparisons (0 or 1): a Cast to bool
-                       // keeps them
+    case onnx::kBool:  // held as 0 or 1 (CastAttrs::boolean)
       return DataType::I64;
     default:
       return std::unexpected(

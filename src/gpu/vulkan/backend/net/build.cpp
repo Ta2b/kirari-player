@@ -1,15 +1,20 @@
+// Build and reload of the Vulkan engine's networks; the contract is in build.h.
 #include "gpu/vulkan/backend/net/build.h"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <format>
 #include <fstream>
+#include <map>
 #include <numeric>
 #include <set>
+#include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
@@ -105,9 +110,10 @@ void restore_rife_interface(lower::Graph& graph) {
   }
 }
 
-// ArtCNN (tools/upscale/wrap_luma_rgb.py): FP16 interfaces, FP32 computation in the file (Artoriuz's network
+// ArtCNN (tools/upscale/wrap_luma_rgb.py): FP16 interfaces, FP32 computation in the file (the ArtCNN network
 // is FP32). The engine computes it in FP16: in FP32, neither float16 nor cooperative matrices, 18.8 ms per 3
-// × 3 at 1080p on an RTX 4070 Ti.
+// × 3 at 1080p on an RTX 4070 Ti. A precision loss for speed, neither measured against FP32 nor with its
+// gain: announced (ArtifactData::half_storage, PrecisionNotice::half_storage).
 bool artcnn_half(const lower::Graph& graph, const std::string& model_id, bool fp16) {
   const auto half = [&](lower::TensorId id) { return graph.tensors[id].type == lower::DataType::F16; };
   return fp16 && model_id.contains("ArtCNN") && !graph.inputs.empty() &&
@@ -165,8 +171,10 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
     demote_to_half(graph);
   }
   // The grid of the GridSamples in float (DistilDRBA of the first exports), before constant folding rounds
-  // its base through its Cast.
-  (void)lower::promote_grid_chains(graph);
+  // its base through its Cast. The types it changed are checked again here, before the Convs are lowered.
+  if (lower::promote_grid_chains(graph) > 0) {
+    if (auto ok = lower::infer_shapes(graph); !ok) return std::unexpected(ok.error());
+  }
   // The ConvTransposes become Convs (at most 16 tiles of 16 channels, net/lower_conv.cpp): one per phase when
   // it pays off, without matrices only on a large input (kPhasesMinPixelsWithoutMatrices); otherwise a single
   // 3 × 3, which Winograd takes. An input that only Convs read is copied into Nhwc16, the layout they require
@@ -186,7 +194,8 @@ std::expected<void, Refusal> engine_passes(lower::Graph& graph, const std::strin
       // ms in wino_f16 on Nhwc16, RIFE block heads slower too); a wider one is written in Nhwc16 by the
       // caller instead of being copied.
       .input_nhwc_external = nhwc_input,
-      .output_nhwc_external = nhwc_output};
+      .output_nhwc_external = nhwc_output,
+      .float16 = fp16};
   if (auto ok = lower::optimize(graph, options); !ok) return std::unexpected(ok.error());
   const bool has_f16 = std::ranges::any_of(
       graph.tensors, [](const lower::Tensor& t) { return t.type == lower::DataType::F16; });
@@ -332,14 +341,15 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
   }
   auto program = lower(*graph, choices, profile.target);
   if (!program) return std::unexpected(program.error());
-  if (tuner != nullptr) {
-    if (auto ok = tuner->save(); !ok) return std::unexpected(ok.error());
-  }
+  // The interfaces stay in float16 after demote_to_half: the same test says the graph was demoted.
+  const bool half_storage = artcnn_half(*graph, request.model_id, request.fp16);
   ArtifactData data{.lowering = kLoweringVersion,
                     .model_id = request.model_id,
                     .model_sha256 = request.model_sha256,
                     .device_key = profile.key,
                     .fp16 = request.fp16,
+                    .strict = request.strict,
+                    .half_storage = half_storage,
                     .graph = std::move(*graph),
                     .choices = std::move(choices),
                     .dispatches = std::move(program->dispatches),
@@ -402,11 +412,11 @@ std::uint64_t artifact_key(const BuildRequest& request, const DeviceProfile& pro
       request.strict ? "|strict" : "", profile.target.matrix_m8 ? "|m8" : "",
       request.unchecked ? "|unchecked" : "", request.nhwc_input ? "|nhwc_in" : "",
       request.head_channels > 0
-          ? std::format("|tete{}{}", request.head_channels, request.head_fixed ? "f" : "t")
+          ? std::format("|head{}{}", request.head_channels, request.head_fixed ? "f" : "t")
           : std::string(),
-      request.head_dropped ? "|sanstete" : "",
-      request.output_channels > 0 ? std::format("|sorties{}", request.output_channels) : std::string(),
-      request.tail_dropped ? "|sansqueue" : "",
+      request.head_dropped ? "|nohead" : "",
+      request.output_channels > 0 ? std::format("|outputs{}", request.output_channels) : std::string(),
+      request.tail_dropped ? "|notail" : "",
       request.output_phase_group > 0 ? std::format("|phases{}", request.output_phase_group) : std::string(),
       request.nhwc_output ? "|nhwc_out" : "");
   return fnv1a(std::as_bytes(std::span(text)));
@@ -470,6 +480,63 @@ Purged purge_stale_artifacts(const std::filesystem::path& folder, const DevicePr
     error.clear();
   }
   return purged;
+}
+
+namespace {
+
+// "<network>-<16 hexadecimal digits>.ajpvk": the network's name; empty for another file.
+std::string artifact_network(const std::filesystem::path& path) {
+  if (path.extension() != ".ajpvk") return {};
+  const std::string stem = core::to_utf8(path.stem());
+  constexpr std::size_t kKeyDigits = 16;
+  if (stem.size() < kKeyDigits + 2 || stem[stem.size() - kKeyDigits - 1] != '-') return {};
+  const std::string_view key = std::string_view(stem).substr(stem.size() - kKeyDigits);
+  if (!std::ranges::all_of(key, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }))
+    return {};
+  return stem.substr(0, stem.size() - kKeyDigits - 1);
+}
+
+}  // namespace
+
+Purged purge_unused_artifacts(const std::filesystem::path& folder, std::size_t keep,
+                              std::chrono::hours unused_for) {
+  struct Served {
+    std::filesystem::path path;
+    std::filesystem::file_time_type when;
+    std::uintmax_t bytes = 0;
+  };
+  std::map<std::string, std::vector<Served>, std::less<>> networks;
+  std::error_code error;
+  for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+    std::error_code unread;
+    if (!it->is_regular_file(unread)) continue;
+    std::string network = artifact_network(it->path());
+    if (network.empty()) continue;
+    const auto when = it->last_write_time(unread);
+    if (unread) continue;
+    const std::uintmax_t bytes = it->file_size(unread);
+    networks[std::move(network)].push_back(
+        Served{.path = it->path(), .when = when, .bytes = unread ? 0 : bytes});
+  }
+  const auto oldest = std::filesystem::file_time_type::clock::now() - unused_for;
+  Purged purged;
+  for (auto& [network, files] : networks) {
+    std::ranges::sort(files, [](const Served& a, const Served& b) { return a.when > b.when; });
+    for (std::size_t k = 0; k < files.size(); ++k) {
+      if (k < keep && files[k].when >= oldest) continue;
+      std::error_code gone;
+      if (std::filesystem::remove(files[k].path, gone)) {
+        ++purged.files;
+        purged.bytes += files[k].bytes;
+      }
+    }
+  }
+  return purged;
+}
+
+void touch_artifact(const std::filesystem::path& path) {
+  std::error_code ignored;
+  std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), ignored);
 }
 
 std::expected<std::vector<std::byte>, Refusal> read_file(const std::filesystem::path& path) {

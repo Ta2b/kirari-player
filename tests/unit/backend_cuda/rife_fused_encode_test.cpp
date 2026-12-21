@@ -13,6 +13,7 @@
 #include <cuda_runtime_api.h>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -294,10 +295,11 @@ TEST_CASE("Fused RIFE: the encoding reused from one call to the next renders the
   }
 }
 
-// The native RIFE's tuning chooses each layer's shape by timing; it must only choose the speed, never the
-// image. Two complete tunings on the same engines (the second folder takes them over from the first, without
-// the verdicts) give the same bytes. Hidden test, on the NVIDIA card and the player's models.
-TEST_CASE("Native RIFE: two complete tunings render the same bytes",
+// D04-03, D02-01: without a preset (640 × 384 has none), KIRARI_AB_RIFE_TUNE=1 tunes each layer on the bench,
+// which only keeps the shapes that return the reference shape's bits: it chooses the speed, never the image.
+// The reference shape everywhere and the tuned shapes give the same bytes. Hidden test, on the NVIDIA card
+// and the player's models.
+TEST_CASE("Native RIFE: the tuned shapes render the bytes of the reference shape",
           "[.][backend_cuda][cuda][rife_fused][parity]") {
   const fs::path onnx = fs::path(KIRARI_RIFE_MODEL_DIR) / "rife_v4.22_lite.onnx";
   if (!fs::is_regular_file(onnx)) SKIP("model missing: " << onnx.string());
@@ -308,12 +310,8 @@ TEST_CASE("Native RIFE: two complete tunings render the same bytes",
   for (std::size_t run = 0; run < runs.size(); ++run) {
     const fs::path dir = kirari::test::scratch_root() / ("kirari-rife-tuning-" + std::to_string(run));
     fs::remove_all(dir);
-    if (run > 0) {
-      // The engines of the first pass, without its native RIFE verdicts: only the tuning is redone.
-      fs::copy(kirari::test::scratch_root() / "kirari-rife-tuning-0", dir, fs::copy_options::recursive);
-      for (const auto& entry : fs::directory_iterator(dir))
-        if (entry.path().filename().string().starts_with("rife-natif-")) fs::remove(entry.path());
-    }
+    std::optional<BenchVariable> tune;
+    if (run > 0) tune.emplace("KIRARI_AB_RIFE_TUNE", "1");
     Loaded loaded(0, dir);
     REQUIRE(loaded.backend != nullptr);
     gpu::Backend& backend = *loaded.backend;

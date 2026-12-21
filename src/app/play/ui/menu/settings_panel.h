@@ -43,20 +43,20 @@ class ListTracker;        // list_tracker.h
 
 // What the panel offers, set by the player.
 struct SettingsChoices {
-  std::filesystem::path luts_dir;   // the user's .cube files (look_catalog.h)
-  std::vector<std::string> models;  // SPAN files of the models folder
-  std::string default_model;        // the one an empty name designates
-  int source_width = 0;             // the video being played (Export tab)
-  int source_height = 0;            // reduction only makes sense under this height
-  double source_fps = 0.0;          // frames per second of the source; 0: unknown
-  bool source_hdr = false;          // the video is PQ or HLG: no anime grade (Colours greyed)
-  media::Rational source_rate;      // the same, exact (export name and frame rate)
-  double display_hz = 0.0;          // screen refresh rate; 0: unknown
-  bool display_vrr = false;         // the screen supports VRR (vrr_capable)
-  bool display_vrr_armed = false;   // the system has armed it right now
-  bool display_oled = false;        // the EDID says OLED (true black, bar care)
-  bool window_fullscreen = false;   // KDE only arms VRR in full screen
-  bool rife_available = false;      // an interpolation is possible: RIFE, DistilDRBA
+  std::filesystem::path luts_dir;         // the user's .cube files (look_catalog.h)
+  std::vector<std::string> models;        // SPAN files of the models folder
+  std::string default_model;              // the one an empty name designates
+  int source_width = 0;                   // the video being played (Export tab)
+  int source_height = 0;                  // reduction only makes sense under this height
+  double source_fps = 0.0;                // frames per second of the source; 0: unknown
+  bool source_hdr = false;                // the video is PQ or HLG: no anime grade (Colours greyed)
+  media::Rational source_rate;            // the same, exact (export name and frame rate)
+  double display_hz = 0.0;                // screen refresh rate; 0: unknown
+  bool display_vrr = false;               // the screen supports VRR (vrr_capable)
+  std::optional<bool> display_vrr_armed;  // the system has armed it right now; nothing: it does not say
+  bool display_oled = false;              // the EDID says OLED (true black, bar care)
+  bool window_fullscreen = false;         // KDE only arms VRR in full screen
+  bool rife_available = false;            // an interpolation is possible: RIFE, DistilDRBA
   // The precision notches (precision.h) the machine provides: Balanced always; Quality depending on the
   // engine.
   TierSupport span_tiers;              // for the current SPAN model (span_variants.h)

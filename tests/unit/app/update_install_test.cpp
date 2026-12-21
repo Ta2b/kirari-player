@@ -337,6 +337,35 @@ TEST_CASE("updates: a download left unprepared by the video is prepared at closi
   CHECK(load_update_state(state).fetched_version.empty());
 }
 
+TEST_CASE("updates: a download left unprepared by the video is prepared once the video ends",
+          "[update-install]") {
+  const kirari::test::ScratchDir dir("update-after-video");
+  const fs::path folder = dir / "player";
+  write(folder / std::string(kPlayer), "old player");
+  const std::string archive = "the archive";
+  const fs::path file = update_downloads(dir / "data") / "99.0.0" / "k.tar.gz";
+  write(file, archive);
+  const fs::path state = dir / "data" / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .fetched_version = "99.0.0",
+                                    .fetched_path = kirari::core::to_utf8(file),
+                                    .fetched_section = "linux-x64",
+                                    .fetched_sha256 = kirari::onnx::sha256_hex(archive)}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  // The updates thread's round, before any closing: the unpacking is done there.
+  REQUIRE(prepare_downloaded(state, place, {}, unpacking("kirari", {{std::string(kPlayer), "new player"}})));
+  const UpdateState prepared = load_update_state(state);
+  CHECK(prepared.ready_version == "99.0.0");
+  CHECK(prepared.fetched_version.empty());
+  CHECK(read(folder / std::string(kPlayer)) == "old player");
+  // A second round has nothing left to do; the closing only swaps.
+  REQUIRE(prepare_downloaded(state, place, {}, kNoUnpack));
+  const auto installed = install_at_close(state, place, kStarts, kNoUnpack);
+  REQUIRE(installed);
+  CHECK(*installed);
+  CHECK(read(folder / std::string(kPlayer)) == "new player");
+}
+
 TEST_CASE("updates: a prepared update that is missing is forgotten, the player stays", "[update-install]") {
   const kirari::test::ScratchDir dir("update-missing");
   const fs::path folder = dir / "player";

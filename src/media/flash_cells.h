@@ -6,9 +6,10 @@
 // light and not as code (an average code underestimates a half-white cell). The analysis at ingestion only
 // has its sixteen zones (shot_cutter.h, zone_nits_of): 4 × 4 cells, without red.
 //
-// Saturated red: the working rule of WCAG 2.2 (criterion 2.3.1) and of EA IRIS (BSD-3), on the encoded
-// channels: a point with R / (R + G + B) ≥ 0.8 is worth (R − G − B) × 320, the others 0; a variation of 20
-// counts. The cell keeps the average of its points.
+// Saturated red: the working rule of WCAG 2.2 (criterion 2.3.1) and of EA IRIS (BSD-3), on the sRGB-encoded
+// channels: a point with R / (R + G + B) ≥ 0.8 is worth (R − G − B) × 320, the others 0; a variation of 14
+// counts (kFlashRedStep, 30 % under IRIS's 20). PQ and HLG points are first brought to the sRGB code they
+// would have in SDR. The cell keeps the average of its points.
 #pragma once
 
 #include <cstddef>
@@ -37,7 +38,7 @@ struct FlashCells {
   bool has_red() const { return !empty() && red.size() == nits.size(); }
 };
 
-// The share of saturated red of an encoded point (R'G'B' from 0 to 1).
+// The share of saturated red of an sRGB-encoded point (R'G'B' from 0 to 1).
 constexpr float red_saturation(float r, float g, float b) {
   const float sum = r + g + b;
   if (sum <= 0.0F || r < kRedRatio * sum) return 0.0F;

@@ -65,7 +65,8 @@ std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
     const std::string_view rest = answer.substr(next);
     if (key == "\"type\"") {
       const auto type = json_string(rest, "type");
-      if (type == "OP" || type == "ED") opening = *type == "OP";
+      // Another kind (an insert song, "IN") is neither: its links are not kept under the previous theme's.
+      opening = type == "OP" || type == "ED" ? std::optional<bool>(*type == "OP") : std::nullopt;
     } else if (key == "\"episodes\"") {
       episodes = std::string(json_string(rest, "episodes").value_or(""));
     } else if (const auto raw = json_string(rest, "link"); raw && opening) {
@@ -73,7 +74,8 @@ std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
       std::string link(*raw);
       for (std::size_t at = link.find("\\/"); at != std::string::npos; at = link.find("\\/", at))
         link.erase(at, 1);
-      if (!link.starts_with(kAudioHost)) continue;
+      // Printable ASCII only: the address goes on curl's command line (curl_command_url).
+      if (!link.starts_with(kAudioHost) || !curl_command_url(link)) continue;
       const ThemeAudio audio{*opening, episodes, std::move(link)};
       if (std::ranges::find(out, audio) == out.end()) out.push_back(audio);
     }

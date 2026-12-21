@@ -26,8 +26,7 @@ Result<void> check_yuv(const YuvImage& image);
 Result<RgbImage> yuv_to_rgb(const YuvImage& in, const ColorSpec& color, Filter chroma = kChainChromaFilter);
 
 // Output: planar float RGB → quantized YUV of the format, without dithering by default. The chain passes
-// kOutputSiting; RIFE passes kRifeSiting; the export through the CUDA sink, Bayer8 and the siting of its
-// stream.
+// kOutputSiting; the export through the CUDA sink, Bayer8 and the siting of its stream.
 Result<YuvImage> rgb_to_yuv(const RgbImage& in, Format format, const ColorSpec& color,
                             Filter chroma = kChainChromaFilter, Dither dither = Dither::None);
 

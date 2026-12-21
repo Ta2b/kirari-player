@@ -2,6 +2,7 @@
 // evaluates the stack's GLSL at the nodes of the 3D table, and the look pass that reads it.
 #include "render/look_table.h"
 
+#include <atomic>
 #include <cmath>
 #include <format>
 #include <string>
@@ -86,6 +87,7 @@ struct LookTable::Impl {
   Inputs in;
   bool built = false;
   std::uint64_t builds = 0;
+  std::atomic<bool> failed{false};  // written by the render thread
   pl_hook hook{};
 
   Impl() = default;
@@ -155,6 +157,7 @@ pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   if (!built) {
     if (!build(params.dispatch)) {
       res.failed = true;
+      failed = true;
       return res;
     }
     built = true;
@@ -164,6 +167,7 @@ pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   pl_tex out = params.get_tex(params.priv, w, h);
   if (out == nullptr || !out->params.storable) {
     res.failed = true;
+    failed = true;
     return res;
   }
   pl_color_repr repr = params.repr;
@@ -195,6 +199,7 @@ pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   if (!pl_shader_custom(sh, &custom)) {
     pl_dispatch_abort(params.dispatch, &sh);
     res.failed = true;
+    failed = true;
     return res;
   }
   pl_dispatch_compute_params run{};
@@ -206,6 +211,7 @@ pl_hook_res LookTable::Impl::run(const pl_hook_params& params) {
   run.height = h;
   if (!pl_dispatch_compute(params.dispatch, &run)) {
     res.failed = true;
+    failed = true;
     return res;
   }
   const float sx = static_cast<float>(w) / static_cast<float>(params.tex->params.w);
@@ -326,6 +332,10 @@ const pl_hook* LookTable::hook() const {
 
 std::uint64_t LookTable::builds() const {
   return impl_->builds;
+}
+
+bool LookTable::failed() const {
+  return impl_->failed.load();
 }
 
 LookTable::LookTable(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
