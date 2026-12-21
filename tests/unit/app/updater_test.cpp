@@ -19,6 +19,7 @@
 #include "app/play/bench/machine_calibration.h"
 #include "app/play/settings/data_dirs.h"
 #include "app/play/system/update_thread.h"
+#include "app/play/ui/visible_error.h"
 
 using namespace kirari::app::play;
 namespace fs = std::filesystem;
@@ -121,6 +122,16 @@ TEST_CASE("updates: an attempt without network is retried after an hour, not a w
   UpdateState state{.last_check_unix = now - 8 * 86400, .last_attempt_unix = now - 600};
   CHECK_FALSE(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, now));
   CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Weekly, now - 600 + kUpdateRetrySeconds));
+}
+
+TEST_CASE("updates: at each launch, an attempt without network waits an hour too", "[updater]") {
+  const std::int64_t now = 100 * 86400;
+  UpdateState state{.last_check_unix = 0, .last_attempt_unix = now - 10};
+  CHECK_FALSE(update_due(state, UpdateMode::Ask, UpdateFrequency::Launch, now));
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Launch, now - 10 + kUpdateRetrySeconds));
+  // An answered check does not hold the next launch back.
+  state.last_check_unix = now - 10;
+  CHECK(update_due(state, UpdateMode::Ask, UpdateFrequency::Launch, now));
 }
 
 TEST_CASE("updates: the state makes the round trip", "[updater]") {
@@ -694,4 +705,39 @@ TEST_CASE("Updater: only printable ASCII goes on curl's command line", "[app][up
   CHECK(curl_command_text(R"({"query":"a b"})"));
   CHECK_FALSE(curl_command_text("\xc2\xa5"));  // U+00A5, a backslash in cp932
   CHECK_FALSE(curl_command_text("a\nb"));
+}
+
+TEST_CASE("updates: a network failure is told as such, not as an unreadable file", "[updater]") {
+  const std::string offline = update_error(curl_failure(6, 0));
+  CHECK(offline.contains("Internet"));
+  CHECK(offline != visible_error(kirari::Refusal{kirari::RefusalCode::DecodeFailed, ""}));
+  CHECK(update_error(curl_failure(28, 0)).contains("too long"));
+  CHECK(update_error(kirari::Refusal{kirari::RefusalCode::FeatureUnavailable,
+                                     "this copy of the player cannot update itself"})
+            .contains("cannot update itself"));
+  // A refusal without its own text keeps the family's sentence.
+  CHECK(update_error(kirari::Refusal{kirari::RefusalCode::InsufficientSpace, "write: ENOSPC"}) ==
+        visible_error(kirari::Refusal{kirari::RefusalCode::InsufficientSpace, ""}));
+}
+
+TEST_CASE("updates: a release withdrawn from the manifest is not installed at closing", "[updater]") {
+  UpdateState state{.latest_version = "0.14.0",
+                    .fetched_version = "0.14.0",
+                    .fetched_path = "/d/0.14.0/k.tar.gz",
+                    .fetched_section = "linux-x64",
+                    .fetched_sha256 = "cd",
+                    .ready_version = "0.14.0",
+                    .ready_path = "/k/.kirari-update/0.14.0",
+                    .ready_sha256 = "ab"};
+  // The manifest still announces it: kept.
+  UpdateState kept = state;
+  forget_withdrawn(kept, "0.14.0");
+  CHECK(kept.ready_version == "0.14.0");
+  CHECK(kept.fetched_version == "0.14.0");
+  // "latest" went back to 0.13.1: the download and the prepared tree are forgotten.
+  forget_withdrawn(state, "0.13.1");
+  CHECK(state.ready_version.empty());
+  CHECK(state.ready_path.empty());
+  CHECK(state.fetched_version.empty());
+  CHECK(state.fetched_section.empty());
 }

@@ -128,6 +128,24 @@ std::vector<std::string> salvage_revoked_keys(std::string_view text) {
 
 }  // namespace
 
+void forget_withdrawn(UpdateState& state, std::string_view latest) {
+  const auto withdrawn = [&](const std::string& version) {
+    const auto order = core::compare_versions(version, latest);
+    return !version.empty() && (!order || *order > 0);
+  };
+  if (withdrawn(state.fetched_version)) {
+    state.fetched_version.clear();
+    state.fetched_path.clear();
+    state.fetched_section.clear();
+    state.fetched_sha256.clear();
+  }
+  if (withdrawn(state.ready_version)) {
+    state.ready_version.clear();
+    state.ready_path.clear();
+    state.ready_sha256.clear();
+  }
+}
+
 void forget_installed_announce(UpdateState& state, std::string_view installed) {
   const auto newer = [&](const std::string& version) {
     const auto order = core::compare_versions(version, installed);
@@ -268,6 +286,12 @@ void adopt_check(UpdateState& current, const UpdateState& before, const UpdateSt
     current.ready_path = after.ready_path;
     current.ready_sha256 = after.ready_sha256;
   }
+  if (after.fetched_version != before.fetched_version) {
+    current.fetched_version = after.fetched_version;
+    current.fetched_path = after.fetched_path;
+    current.fetched_section = after.fetched_section;
+    current.fetched_sha256 = after.fetched_sha256;
+  }
   for (const std::string& key : after.revoked_keys)
     if (std::ranges::find(current.revoked_keys, key) == current.revoked_keys.end())
       current.revoked_keys.push_back(key);
@@ -328,14 +352,14 @@ std::expected<std::string, Refusal> check_updates_now(const fs::path& file, cons
 
 bool update_due(const UpdateState& state, UpdateMode mode, UpdateFrequency frequency, std::int64_t now_unix) {
   if (mode == UpdateMode::Never) return false;
-  if (frequency == UpdateFrequency::Launch) return true;
   // A clock that went backwards: check, rather than waiting for it to catch up with the kept date.
   if (now_unix < state.last_check_unix || now_unix < state.last_attempt_unix) return true;
   // A recent attempt that got no answer (no network): a new attempt after an hour, not after the whole
-  // period.
+  // period, nor at each launch.
   if (state.last_attempt_unix > state.last_check_unix &&
       now_unix - state.last_attempt_unix < kUpdateRetrySeconds)
     return false;
+  if (frequency == UpdateFrequency::Launch) return true;
   const std::int64_t interval =
       frequency == UpdateFrequency::Weekly ? std::int64_t{7} * 86400 : std::int64_t{86400};
   return state.last_check_unix == 0 || now_unix - state.last_check_unix >= interval;
