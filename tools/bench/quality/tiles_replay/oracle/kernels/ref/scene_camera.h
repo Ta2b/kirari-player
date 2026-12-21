@@ -1,3 +1,7 @@
+// Frozen copy, kept only as tiles_replay's oracle: the scene map (NVOF) it describes is retired from the
+// player. The files it cites (app/play/scene_map.cpp, gpu/nvidia/scene_*.cu, carte_lecteur.py,
+// nvof_mesures.py, carte_rejeu) no longer exist outside git history; the product's code is not here.
+//
 // Reference of the scene map's camera refinement (kernels/spec/scene_camera.h), and what the player draws
 // from it. scene_camera_refine sets the contract of the CUDA port (gpu/nvidia/scene_camera_kernels.cu) and
 // serves the tests and the bench (carte_rejeu); scene_camera_request and scene_camera_apply are player code

@@ -1,3 +1,7 @@
+// Frozen copy, kept only as tiles_replay's oracle: the scene map (NVOF) it describes is retired from the
+// player. The files it cites (app/play/scene_map.cpp, gpu/nvidia/scene_*.cu, carte_lecteur.py,
+// nvof_mesures.py, carte_rejeu) no longer exist outside git history; the product's code is not here.
+//
 // Reference of the scene map (kernels/spec/scene_flow.h). scene_luma and scene_tile_sums set the contract of
 // the CUDA port (gpu/nvidia/scene_flow_kernels.cu) and only serve the tests; scene_motion_of is player code,
 // like frame_stats_of: it draws the map from the kernel's sums, with the class history the player keeps from

@@ -1,3 +1,7 @@
+// Frozen copy, kept only as tiles_replay's oracle: the scene map (NVOF) it describes is retired from the
+// player. The files it cites (app/play/scene_map.cpp, gpu/nvidia/scene_*.cu, carte_lecteur.py,
+// nvof_mesures.py, carte_rejeu) no longer exist outside git history; the product's code is not here.
+//
 // Contract of the refinement of the scene map's camera (the camera gate of the NVIDIA flow plan, the bench's
 // method: tools/bench/quality/nvof_mesures.py, refine_affine and photo_residual). The affine model the map
 // fits on the NVOF vectors (ref::scene_camera_of) is biased below the pixel on slow cameras (on a slow pan of

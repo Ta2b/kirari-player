@@ -1,3 +1,7 @@
+// Frozen copy, kept only as tiles_replay's oracle: the scene map (NVOF) it describes is retired from the
+// player. The files it cites (app/play/scene_map.cpp, gpu/nvidia/scene_*.cu, carte_lecteur.py,
+// nvof_mesures.py, carte_rejeu) no longer exist outside git history; the product's code is not here.
+//
 // The fit of the scene map's camera on its tiles (ref::scene_camera_of, kernels/ref/scene_flow.h): internal
 // to the reference, between scene_flow.cpp (the tiles, the classification) and scene_fit.cpp (the fit).
 #pragma once
