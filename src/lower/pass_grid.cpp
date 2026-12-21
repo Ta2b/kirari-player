@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -77,9 +78,12 @@ class Chains {
     std::vector<Node> nodes;
     nodes.reserve(graph_.nodes.size());
     std::vector<std::size_t> lifted;  // positions in `nodes` of the nodes that now write float
-    for (Node& node : graph_.nodes) {
+    std::vector<std::size_t> casts;   // positions of the chain's Casts already to float (not lifted)
+    for (std::size_t n = 0; n < graph_.nodes.size(); ++n) {
+      Node& node = graph_.nodes[n];
       const bool chain = node.outputs.size() == 1 && marked_[node.outputs[0]];
       if (!chain) {
+        if (visited_[n] && node.op == OpKind::Cast) casts.push_back(nodes.size());
         nodes.push_back(std::move(node));
         continue;
       }
@@ -101,7 +105,9 @@ class Chains {
       nodes.push_back(std::move(clone));
       lifted.push_back(nodes.size() - 1);
     }
-    // The chain reads the twins; GridSample reads its grid's twin.
+    // The chain reads the twins, its Casts already to float included (otherwise they would still read the
+    // float16 sum and the twin would be dead); GridSample reads its grid's twin.
+    lifted.insert(lifted.end(), casts.begin(), casts.end());
     for (const std::size_t k : lifted) {
       for (TensorId& in : nodes[k].inputs) {
         if (in != kNoTensor && twin[in] != kNoTensor) in = twin[in];
@@ -198,10 +204,16 @@ class Chains {
     for (const std::size_t k : lifted) lift[k] = nodes[k].op != OpKind::Cast;
     std::vector<Node> out;
     out.reserve(nodes.size());
+    // One Cast per float16 tensor, however many lifted nodes read it: written before its first reader.
+    std::unordered_map<TensorId, TensorId> made;
     for (std::size_t k = 0; k < nodes.size(); ++k) {
       Node& node = nodes[k];
       for (TensorId& in : node.inputs) {
         if (!lift[k] || in == kNoTensor || graph_.tensors[in].type != DataType::F16) continue;
+        if (const auto found = made.find(in); found != made.end()) {
+          in = found->second;
+          continue;
+        }
         std::string name = graph_.tensors[in].name + "/f32";  // before add_tensor, which moves the tensors
         const TensorId cast = add_tensor(graph_, Tensor{.name = name,
                                                         .kind = TensorKind::Activation,
@@ -213,6 +225,7 @@ class Chains {
                            .attrs = CastAttrs{.to = DataType::F32},
                            .inputs = {in},
                            .outputs = {cast}});
+        made.emplace(in, cast);
         in = cast;
       }
       out.push_back(std::move(node));

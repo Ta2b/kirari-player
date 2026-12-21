@@ -1,7 +1,8 @@
 # Floor of the number of cases per JUnit report, per job (check-skips.sh): a shorter report is a missing
 # target or a filter that removed everything, not a success. At 95 % of the actual count read in the CI logs
 # (the count goes up when tests are added, never the reverse; check-skips.sh says when a floor falls below 95
-# %): lavapipe 2439 cases, windows about 1970, tsan-pr about 210. asan-ubsan, tsan, arch-player and
+# %): lavapipe 2439 cases, windows about 1970 plus the 28 cases of chain_plan, gpu_span_fp8, core_log_async and
+# core_log_close added to its filter (about 1998), tsan-pr about 210. asan-ubsan, tsan, arch-player and
 # linux-release run the same whole player under lavapipe, with no ctest filter (CMakePresets.json; linux-release
 # only leaves out the CUDA tests, not built there): lavapipe's floor, not the old 1795, under which a test target
 # no longer built under the sanitizers (600 cases) passed. core-tsan runs a subset, without a recent count.
@@ -10,7 +11,7 @@ asan-ubsan 2310
 tsan 2310
 tsan-pr 200
 asan-fuzz 18
-windows 1870
+windows 1895
 core-gcc-13 305
 core-clang-20 305
 core-asan-ubsan 305

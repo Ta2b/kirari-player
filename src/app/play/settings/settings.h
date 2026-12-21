@@ -72,7 +72,7 @@ std::string_view label(OledBlack mode);  // "Auto", for the menu
 // On-screen statistics: all (Tab), or measurement by measurement.
 struct StatsSettings {
   bool all = false;
-  bool fps = false;       // the cadence shown alone, at the top left (Video > General)
+  bool fps = false;       // the cadence shown alone, at the top left (General > On screen)
   bool chain = false;     // models, sizes, engine
   bool frames = false;    // time per frame, σ, composition, skipped frames
   bool rife = false;      // interpolated pairs, held drawings, cuts
@@ -140,10 +140,10 @@ struct PlaySettings : ChainSettings {
   // The graphics card for playback (laptops with two cards): its Vulkan name; empty, libplacebo's choice (the
   // dedicated card first). Changing it restarts the player.
   std::string gpu;
-  // "Speed over precision" (Video > General): the Vulkan engine keeps its sums in float16 when the loss
-  // cannot be seen (above 60 dB against the float computation, gpu/vulkan/backend/tune/gate.h), instead of
-  // the strict 0.5 dB rule that makes SPAN twice as slow on an Ada GeForce. Unticked: the strict rule
-  // (gpu::kStrictPrecision). Changing it restarts the player; the engines are rebuilt.
+  // The Precision list (Video > Upscaling) off "Quality · FP32": the Vulkan engine keeps its sums in float16
+  // when the loss cannot be seen (above 60 dB against the float computation, gpu/vulkan/backend/tune/gate.h),
+  // instead of the strict 0.5 dB rule that makes SPAN twice as slow on an Ada GeForce. "Quality · FP32": the
+  // strict rule (gpu::kStrictPrecision). Changing it restarts the player; the engines are rebuilt.
   bool fast_precision = true;
   // "Check kernels" at the first opening of a model and a size: under CUDA, the native kernels' verdict
   // (live/chain_verdict.h); under Vulkan, each layer against its direct kernel and the end-to-end gate
@@ -233,7 +233,7 @@ inline PlaySettings with_chain(PlaySettings s, const ChainSettings& chain) {
   return s;
 }
 
-// Precision asked for (gpu::kStrictPrecision): "Speed over precision" unchecked (the Vulkan Precision list),
+// Precision asked for (gpu::kStrictPrecision): "Quality · FP32" in the Vulkan Precision list,
 // or the Quality notch of SPAN (the CUDA Precision list, where the former does not show). The native kernels
 // then turn off the f16 sums they otherwise keep for speed (docs/engines.md).
 inline bool strict_precision(const PlaySettings& s) {

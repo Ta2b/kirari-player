@@ -2,10 +2,12 @@
 #include "app/play/session/animethemes.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <format>
 #include <limits>
 #include <system_error>
+#include <unordered_set>
 
 #include "app/play/session/anilist.h"
 #include "app/play/system/json_scan.h"
@@ -47,19 +49,21 @@ std::string animethemes_query(int mal_id) {
 std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
   // Reading in document order: a theme "type", then the "episodes" of each of its entries, then the "link" of
   // their audios. The video links (v.animethemes.moe) are set aside.
+  // Each key's next place is kept and searched again only once passed: a key absent from a 1 MiB answer is
+  // not searched to its end at each occurrence of the others, which made the reading quadratic.
   std::vector<ThemeAudio> out;
+  std::unordered_set<std::string> seen;
   std::optional<bool> opening;
   std::string episodes;
+  constexpr std::array<std::string_view, 3> kKeys{"\"type\"", "\"episodes\"", "\"link\""};
+  std::array<std::size_t, kKeys.size()> places{};
+  for (std::size_t k = 0; k < kKeys.size(); ++k) places[k] = answer.find(kKeys[k]);
   for (std::size_t from = 0; from < answer.size();) {
-    std::size_t next = std::string_view::npos;
-    std::string_view key;
-    for (const std::string_view k : {"\"type\"", "\"episodes\"", "\"link\""}) {
-      const std::size_t at = answer.find(k, from);
-      if (at < next) {
-        next = at;
-        key = k;
-      }
-    }
+    for (std::size_t k = 0; k < kKeys.size(); ++k)
+      if (places[k] != std::string_view::npos && places[k] < from) places[k] = answer.find(kKeys[k], from);
+    const std::size_t first = static_cast<std::size_t>(std::ranges::min_element(places) - places.begin());
+    const std::size_t next = places[first];
+    const std::string_view key = kKeys[first];
     if (next == std::string_view::npos) break;
     from = next + key.size();
     const std::string_view rest = answer.substr(next);
@@ -76,8 +80,9 @@ std::vector<ThemeAudio> animethemes_audio(std::string_view answer) {
         link.erase(at, 1);
       // Printable ASCII only: the address goes on curl's command line (curl_command_url).
       if (!link.starts_with(kAudioHost) || !curl_command_url(link)) continue;
-      const ThemeAudio audio{*opening, episodes, std::move(link)};
-      if (std::ranges::find(out, audio) == out.end()) out.push_back(audio);
+      // A set beside the list: a search of the list for each link was quadratic too.
+      if (seen.insert(std::format("{}\n{}\n{}", *opening ? 'O' : 'E', episodes, link)).second)
+        out.push_back(ThemeAudio{*opening, episodes, std::move(link)});
     }
   }
   return out;

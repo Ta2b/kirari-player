@@ -67,7 +67,10 @@ jobs:
     if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # The signing key only exists in this environment: its rules say which tags have access to it.
+    # The signing key only exists in this environment, and only its deployment rules protect it: a workflow file
+    # changed on a branch runs as written. The quick path (quick-release.yml) runs this workflow on its branch
+    # and watch.yml's manifest job on the default branch, so the rules must allow main and the v* tags, nothing
+    # else: an environment open to any branch hands AJP_UPDATE_KEY to whoever can push one.
     environment: release
     env:
       TAG: ${{ inputs.tag || github.ref_name }}

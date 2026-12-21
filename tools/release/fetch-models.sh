@@ -51,8 +51,8 @@ RIFE=(
   "de0fb71ae50fe082eb3903fd5cf752063dea5e9fd61e8bbf3c4577e11b877c9c rife_v4.25.onnx"
   "8b30b93ef8ab0b3cd1bb8905ad8b911eb887ff4b2900558eb1914d99568e2ca5 rife_v4.22_lite.onnx"
 )
-RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$(dirname "$0")/versions.env")}"  # the releases repository,
-                                                                                                              # configurable
+# The releases repository, configurable; versions.env checked out with CRLF must not leave a \r in the URL.
+RELEASE_REPO="${KIRARI_RELEASE_REPO:-$(sed -n 's/^KIRARI_RELEASE_REPO=//p' "$(dirname "$0")/versions.env" | tr -d '\r')}"
 # DistilDRBA: the grid of its warps is in FP32 since a later export. Both SHAs are pinned here: a
 # republication of models-interp-1 only changes the packages with a change to this file, hence with a
 # measurement on the quality bench (whose model cache is keyed on this file).

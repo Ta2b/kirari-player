@@ -110,7 +110,8 @@ expect 1 "waiver refused, src/core changed" "the hardware tests must be run agai
 # The grade, the toolkit version, the dependencies and their patches are judged too.
 (cd waiver && git reset -q --hard v1.0.0-rc.1 && echo e > docs/d.md && git commit -qam docs)
 for changed in src/render/grade.cpp src/app/play/screen/present.cpp tools/release/versions.env \
-  tools/deps/linux-cuda.sh ports/libplacebo/p.patch vcpkg.json data/luts/a.cube; do
+  tools/deps/linux-cuda.sh ports/libplacebo/p.patch vcpkg.json data/luts/a.cube third_party/anime4k/x.glsl \
+  tests/unit/backend_cuda/cross_parity.h tools/release/windows/pe-imports.ps1 tools/release/package-linux.sh; do
   (cd waiver && mkdir -p "$(dirname "$changed")" && echo x > "$changed" && git add -A && git commit -qm "$changed")
   expect 1 "waiver refused, $changed changed" "the hardware tests must be run again" "$R/hardware-waiver.sh" v1.0.0 waiver
   (cd waiver && git reset -q --hard HEAD~1)
@@ -132,23 +133,56 @@ junit() {  # file status-of-the-required-tests [extra testcase lines]
     echo '</testsuite>'
   } > "$1"
 }
-hardware_report() {  # junit parity-file… → hardware report of HEAD, with a recorded card
+cases() {  # folder skipped-group → one Catch JUnit report per required test, as tests/CMakeLists.txt writes
+  mkdir -p "$1"
+  while IFS= read -r line; do
+    case "$line" in ''|\#*) continue;; esac
+    name="${line#* }"
+    stem="$(printf '%s' "$name" | sed 's/[^A-Za-z0-9_]/_/g')"
+    {
+      echo '<testsuites><testsuite>'
+      echo '<testcase name="a case" status="run"/>'
+      if [ "$name" = "$2" ]; then
+        echo '<testcase name="GMFSS against Vulkan" status="run"><skipped type="SKIP">no exported graph</skipped></testcase>'
+      fi
+      echo '</testsuite></testsuites>'
+    } > "$1/$stem.xml"
+  done < "$R/hardware-required.txt"
+}
+hardware_report() {  # junit cases-folder parity-file… → hardware report of HEAD, with a recorded card
   local out="$work/report-$RANDOM.json" parity=()
-  local j=$1; shift
+  local j=$1 c=$2; shift 2
   for p in "$@"; do parity+=(--parity "$p"); done
-  python3 -I "$R/hardware_report.py" write --platform linux --junit "$j" "${parity[@]}" --out "$out" >/dev/null
-  python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1])); r["gpu"] = "NVIDIA GeForce RTX 4070 Ti, 580"; r["dirty"] = False; json.dump(r, open(sys.argv[1], "w"))' "$out"
+  python3 -I "$R/hardware_report.py" write --platform linux --junit "$j" --cases "$c" "${parity[@]}" --out "$out" >/dev/null
+  python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1])); r["gpu"] = sys.argv[2]; r["dirty"] = False; json.dump(r, open(sys.argv[1], "w"))' \
+    "$out" "${CARD:-NVIDIA GeForce RTX 4070 Ti, 580}"
   echo "$out"
 }
 sha="$(git -C "$R" rev-parse HEAD)"
 printf 'span.native\t48.2\n' > "$work/parite.tsv"
 junit "$work/hw-pass.xml" passed
+cases "$work/cases-pass" none
+cases "$work/cases-partial" "nvidia: kirari_backend_cuda_tests cross_parity"
 expect 0 "hardware report, required tests passed" "" \
-  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/parite.tsv")"
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/parite.tsv")"
 junit "$work/hw-skip.xml" skipped
 expect 1 "hardware report, every kernel test skipped" "required tests not passed" \
-  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-skip.xml" "$work/parite.tsv")"
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-skip.xml" "$work/cases-pass" "$work/parite.tsv")"
 expect 1 "hardware report without parity margins" "no parity margin attached" \
-  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml")"
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/cases-pass")"
+# Catch returns 0 when only some cases of a group skip: ctest shows cross_parity passed, its case report does not.
+expect 1 "hardware report, one cross parity case skipped inside a passed group" "skipped: GMFSS against Vulkan" \
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$(hardware_report "$work/hw-pass.xml" "$work/cases-partial" "$work/parite.tsv")"
+expect 1 "hardware report, a required test without its case report" "no Catch case report" \
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux \
+  "$(rm "$work/cases-partial/parity__native_span.xml"; hardware_report "$work/hw-pass.xml" "$work/cases-partial" "$work/parite.tsv")"
+expect 1 "hardware report from a card that is not an RTX" "is not an RTX" \
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux \
+  "$(CARD="NVIDIA GeForce GTX 1080 Ti, 580" hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/parite.tsv")"
+# A report written before the case reports (a past prerelease's, which a waiver refers to) is judged as before.
+old_report="$(hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/parite.tsv")"
+python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1])); del r["cases"]; json.dump(r, open(sys.argv[1], "w"))' "$old_report"
+expect 0 "hardware report written before the case reports" "" \
+  python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$old_report"
 
 exit "$fail"

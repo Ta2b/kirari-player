@@ -1,5 +1,6 @@
 // Passes on the IR, after shape inference. Each one preserves the interpreter's outputs (up to FP32 rounding)
-// and the topological order of the nodes.
+// and the topological order of the nodes, except fold_float_casts, which writes a graph for the engine's
+// typed kernels and not for the interpreter (see below).
 #pragma once
 
 #include <expected>

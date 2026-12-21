@@ -240,6 +240,12 @@ std::optional<std::size_t> cn_wino_gate(const lower::Graph& graph, std::size_t n
   if (!reader) return std::nullopt;
   const lower::Node& g = graph.nodes[*reader];
   if (!gate_attrs_ok(g, v)) return std::nullopt;
+  // The fused dispatch runs at the 3 × 3's rank and reads the gate's residual there: a residual written
+  // between the two would be read before its producer.
+  const lower::TensorId r = g.inputs[lower::kConvResidual];
+  for (std::size_t k = node + 1; k < *reader; ++k) {
+    if (std::ranges::count(graph.nodes[k].outputs, r) != 0) return std::nullopt;
+  }
   const lower::Tensor* w = constant_input(graph, g, lower::kConvW);
   const lower::Tensor& out = graph.tensors[g.outputs[0]];
   const std::int64_t c = graph.tensors[v].dims.size() == 4 ? graph.tensors[v].dims[1] : 0;

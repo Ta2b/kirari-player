@@ -23,6 +23,7 @@
 #include "gpu/vulkan/backend/net/lower.h"
 #include "lower/graph.h"
 #include "lower/import.h"
+#include "lower/memory_plan.h"
 #include "lower/ops.h"
 #include "lower/passes.h"
 #include "lower/shape.h"
@@ -206,6 +207,60 @@ TEST_CASE("GMFSS: comparison followed by a Cast, Where of a constant condition",
     m.output("y");
     check_model(m, {{"x", {2, 5, 9}}});
   }
+}
+
+// A comparison read by a Cast that is not the next node: the comparison writes into the Cast's output, whose
+// place must then be reserved from the comparison on. Otherwise the memory plan gives it the place of a
+// tensor computed in between (t here), which overwrites the mask before the Mul reads it.
+ModelBuilder compare_then_cast_later() {
+  ModelBuilder m;
+  m.input("x", {1, 4, 8, 8});
+  m.initializer(tensor_f32("k", {}, std::vector<float>{0.25F}));
+  m.node("Relu", {"x"}, {"a"});
+  m.node("Greater", {"a", "k"}, {"g"});
+  m.node("Sigmoid", {"x"}, {"t"});
+  m.node("Tanh", {"t"}, {"u"});
+  m.node("Cast", {"g"}, {"c"}, {attr_int("to", kirari::lower::onnx::kFloat)});
+  m.node("Mul", {"c", "u"}, {"y"}).output("y");
+  return m;
+}
+
+TEST_CASE("GMFSS: comparison read by a later Cast keeps its place in the memory plan",
+          "[vk_backend][net][gmfss]") {
+  namespace lw = kirari::lower;
+  lw::Graph graph = require_value(lw::load_onnx(compare_then_cast_later().bytes()));
+  require_ok(lw::infer_shapes(graph));
+  (void)require_value(lw::optimize(graph));
+  const auto index_of = [&](lw::OpKind op) {
+    const auto found = std::ranges::find_if(graph.nodes, [&](const lw::Node& n) { return n.op == op; });
+    REQUIRE(found != graph.nodes.end());
+    return static_cast<std::size_t>(found - graph.nodes.begin());
+  };
+  const std::size_t compare = index_of(lw::OpKind::Greater);
+  const std::size_t cast = index_of(lw::OpKind::Cast);
+  REQUIRE(cast > compare + 1);  // a node in between: the case to cover
+  const lw::TensorId mask = graph.nodes[compare].outputs[0];
+  const lw::TensorId cast_out = graph.nodes[cast].outputs[0];
+
+  const vk::net::Target target{.storage_alignment = 256};
+  const auto choices = require_value(vk::net::default_choices(graph, target));
+  const vk::net::Program program = require_value(vk::net::lower(graph, choices, target));
+  const lw::MemoryPlan plan = require_value(lw::plan_memory(graph, 256, program.aliases));
+  const auto place = [&](lw::TensorId id) {
+    return std::ranges::find_if(plan.allocations, [&](const lw::Allocation& a) { return a.tensor == id; });
+  };
+  // The boolean, never written, has no place of its own; the Cast's output lives from the comparison on.
+  CHECK(place(mask) == plan.allocations.end());
+  const auto out = place(cast_out);
+  REQUIRE(out != plan.allocations.end());
+  CHECK(out->first <= compare);
+  for (const lw::Allocation& other : plan.allocations) {
+    if (other.tensor == cast_out || other.last < compare || other.first > out->last) continue;
+    INFO(graph.tensors[other.tensor].name << " shares the place of the Cast's output");
+    CHECK((other.offset + other.bytes <= out->offset || out->offset + out->bytes <= other.offset));
+  }
+
+  check_model(compare_then_cast_later(), {{"x", {1, 4, 8, 8}}});
 }
 
 // The computed attention masks at 1080p: booleans stored as 0 and 1, read by Not, And, Where and Tile.

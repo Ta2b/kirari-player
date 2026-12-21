@@ -61,9 +61,9 @@ recommendation in blue, the apply mode in amber (`split_tip`). What changes is t
 - A list: one bold line per choice, its cost, its use, like Dolphin's resamplers.
 - Short: three to six lines at a 28-character width. What does not fit goes into the documentation.
 
-## For the declarative registry
+## For the declarative registry (planned, not built)
 
-Each setting becomes an entry: `play.toml` key, label, tooltip, page and group, display condition (for example "RTX
+Each setting would become an entry: `play.toml` key, label, tooltip, page and group, display condition (for example "RTX
 under CUDA", written once), reason for graying out, apply mode, and kind (setting or trial, trials going to
 Advanced). Like `ConfigControl`, a shared function draws the checkbox, its tooltip and its badge from the entry, and a
 setting that differs from the default can be shown in bold. A test checks that each entry has its translation, its

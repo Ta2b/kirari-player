@@ -1,7 +1,8 @@
 // Internal representation (IR) of a network: named tensors and operations.
 //
-// Common basis of the in-house Vulkan engine and of the future Metal generator. The operation set is limited
-// to SPAN, RIFE, DistilDRBA, TemporalFix and the AnimeJaNai models; any other operator is refused at import.
+// Common basis of the in-house Vulkan engine and of the CUDA backend's model readers. The operation set is
+// limited to the networks the player runs (SPAN and the AnimeJaNai models, ArtCNN, TemporalFix, RIFE,
+// DistilDRBA, GMFSS); any other operator, or an internal one named in a file, is refused at import.
 // The parameters ONNX passes as inputs (Reshape shapes, Slice bounds, Resize scales…) stay inputs: constant
 // folding makes them constant.
 #pragma once
@@ -183,9 +184,6 @@ struct ConvAttrs {
   float in_quant = 0.0F;
   float out_quant = 0.0F;
 };
-
-// The value returned by a Conv's rounding: v on the INT8 grid of scale scale.
-float quant_round(float v, float scale);
 
 struct ConvTransposeAttrs {
   Pair kernel{0, 0};

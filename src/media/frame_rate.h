@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 
 #include "media/track.h"
 
@@ -28,6 +29,9 @@ constexpr Rational standard_frame_rate(Rational rate) {
     const std::int64_t lhs = std::int64_t{rate.num} * s.den;  // r * (d*b)
     const std::int64_t rhs = std::int64_t{s.num} * rate.den;  // s * (d*b)
     const std::int64_t gap = lhs > rhs ? lhs - rhs : rhs - lhs;
+    // Beyond rhs / 999 the gap exceeds 0.1% anyway; below, gap * 10^6 stays far from the int64 limit, which a
+    // forged rate (1/2147483647) overflowed before.
+    if (gap > rhs / 999) return std::numeric_limits<std::int64_t>::max();
     return gap * 1'000'000 / rhs;
   };
   Rational best = rate;

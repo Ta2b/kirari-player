@@ -230,14 +230,18 @@ inline std::optional<std::string> read_manifest(const std::filesystem::path& pat
 // A piece under dir/file: rewritten unless it is already there with its size and fingerprint; its name, size
 // and fingerprint go into the manifest. write_atomic creates the folder, and its refusal says why it is
 // missing.
+// A name the manifest reader would refuse (a Windows device name, a trailing dot, ":") is refused before
+// writing, naming the file, instead of a manifest written and then refused at every opening.
+inline std::expected<void, Refusal> portable_piece(std::string_view file) {
+  if (is_piece_file_name(file)) return {};
+  return refuse(RefusalCode::FieldOutOfRange,
+                std::format("derived piece \"{}\": not a portable file name, rename the model", file));
+}
+
 template <class Manifest>
 std::expected<void, Refusal> keep_piece(const std::filesystem::path& dir, std::string file,
                                         const std::vector<std::byte>& model, Manifest& manifest) {
-  // A name the manifest reader would refuse (a Windows device name, a trailing dot) is refused here, naming
-  // the file, instead of a manifest written and then refused at every opening.
-  if (!is_piece_file_name(file))
-    return refuse(RefusalCode::FieldOutOfRange,
-                  std::format("derived piece \"{}\": not a portable file name, rename the model", file));
+  if (auto portable = portable_piece(file); !portable) return portable;
   const std::string digest = sha256_hex(byte_text(model));
   const std::filesystem::path path = dir / core::path_from_utf8(file);
   if (!file_matches(path, model.size(), digest)) {

@@ -1,0 +1,221 @@
+// The chain's side of the kernel verdict without a GPU (app/play/live/chain_verdict.h): the networks judged
+// and those left out, the report's fact, and the link from a refused judgement to the move to Vulkan, through
+// the decision and the cache of verdict_judge.h.
+#include "app/play/live/chain_verdict.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "../../support/scratch_dir.h"
+#include "kernels/spec/gmfss.h"
+#include "kernels/spec/rife.h"
+
+namespace kirari::app::play {
+namespace {
+
+struct Folder {
+  std::filesystem::path dir;
+  explicit Folder(const std::string& name)
+      : dir(kirari::test::scratch_root() / ("kirari-chain-verdict-" + name)) {
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+  }
+  ~Folder() { std::filesystem::remove_all(dir); }
+  Folder(const Folder&) = delete;
+  Folder& operator=(const Folder&) = delete;
+  std::filesystem::path model(const std::string& name) const {
+    const std::filesystem::path path = dir / name;
+    std::ofstream(path) << name;
+    return path;
+  }
+};
+
+class NamedEngine final : public gpu::Engine {
+ public:
+  std::span<const std::string> input_names() const override { return names_; }
+  std::span<const std::string> output_names() const override { return names_; }
+
+ private:
+  std::vector<std::string> names_{"input"};
+};
+
+KernelVerdictKey base_key() {
+  return {.card = "RTX 5070", .driver = "CUDA 13.0 · 590.1", .module = "libkirari_backend_cuda.so:10:1"};
+}
+
+// A CUDA chain with motion RIFE and GMFSS, the latter with its motion at 720p (chain_gmfss.cpp), which has
+// no Vulkan counterpart.
+void add_networks(ChainEngines& c, const Folder& folder) {
+  c.backend_name = "cuda";
+  const WorkSize work{1920, 1080};
+  c.work = work;
+  c.native_networks.push_back({.role = NativeRole::RifeMotion,
+                               .model = folder.model("rife_v4.25.onnx"),
+                               .size = {1280, 720},
+                               .geometry = kernels::rife_geometry(1280, 720),
+                               .motion = true});
+  c.native_networks.push_back(
+      {.role = NativeRole::Gmfss,
+       .model = folder.model("gmfss_pair.onnx"),
+       .fusion = folder.model("gmfss_fusion.onnx"),
+       .size = work,
+       .geometry = kernels::rife_geometry(work.width, work.height, kernels::kGmfssAlign),
+       .unjudged = "motion at 384x224, without a Vulkan counterpart"});
+}
+
+TEST_CASE("Chain verdict: a network left unjudged is named in the report", "[app][kernel_verdict]") {
+  const Folder folder("unjudged");
+  ChainEngines c;
+  add_networks(c, folder);
+  const VerdictPlan plan = plan_verdict(base_key(), c);
+  REQUIRE(plan.networks.size() == 1);
+  CHECK(plan.networks[0].network.key.network == "rife-motion");
+  REQUIRE(plan.unjudged.size() == 1);
+  CHECK(plan.unjudged[0].find("GMFSS") != std::string::npos);
+  const ChainJudgement passed{.check = KernelCheck::Passed,
+                              .networks = {NetworkJudgement{.outcome = NetworkOutcome::Passed}}};
+  const std::string fact = verdict_fact(plan, passed);
+  INFO(fact);
+  CHECK(fact.find("RIFE motion") != std::string::npos);
+  CHECK(fact.find("passes") != std::string::npos);
+  CHECK(fact.find("GMFSS") != std::string::npos);
+  CHECK(fact.find("not judged (motion at 384x224") != std::string::npos);
+}
+
+TEST_CASE("Chain verdict: the warp of playback is judged under its own key", "[app][kernel_verdict]") {
+  const Folder folder("warp");
+  ChainEngines c;
+  add_networks(c, folder);
+  PlaySettings settings;
+  settings.cubic_warp = true;
+  // Without motion RIFE loaded, the warp stays bilinear (ChainEngines::upscale).
+  WarpPlay play = played_warp(c, settings);
+  CHECK(play.warp == kernels::RifeWarp::Bilinear);
+  CHECK_FALSE(play.pan_lock);
+  c.rife_motion = std::make_unique<NamedEngine>();
+  play = played_warp(c, settings);
+  CHECK(play.warp == kernels::RifeWarp::CatmullRom);
+  CHECK(play.pan_lock);
+  CHECK(play.slot == nullptr);
+  const VerdictPlan cubic = plan_verdict(base_key(), c, play);
+  const VerdictPlan bilinear = plan_verdict(base_key(), c);
+  REQUIRE(cubic.networks.size() == 1);
+  REQUIRE(bilinear.networks.size() == 1);
+  CHECK(cubic.networks[0].network.key.network == "rife-motion-cubic");
+  CHECK(verdict_key_text(cubic.networks[0].network.key) !=
+        verdict_key_text(bilinear.networks[0].network.key));
+  // GMFSS's fusion model enters its key, beside its pair graph.
+  c.native_networks[1].unjudged.clear();
+  const std::string before = verdict_key_text(plan_verdict(base_key(), c).networks.back().network.key);
+  std::ofstream(c.native_networks[1].fusion, std::ios::app) << " replaced";
+  CHECK(verdict_key_text(plan_verdict(base_key(), c).networks.back().network.key) != before);
+}
+
+TEST_CASE(
+    "Chain verdict: a native pass that gives a wrong frame moves the chain to Vulkan and keeps the refusal",
+    "[app][kernel_verdict]") {
+  const Folder folder("moved");
+  const std::filesystem::path file = folder.dir / "kernel-verdicts.tsv";
+  ChainEngines c;
+  add_networks(c, folder);
+  c.native_networks.push_back({.role = NativeRole::Drba,
+                               .model = folder.model("distil_drba_v2_lite.onnx"),
+                               .size = {1280, 720},
+                               .geometry = kernels::rife_geometry(1280, 720),
+                               .motion = true});
+  const VerdictPlan plan = plan_verdict(base_key(), c);
+  REQUIRE(plan.networks.size() == 2);
+  std::vector<VerdictNetwork> networks;
+  for (const JudgedNetwork& j : plan.networks) networks.push_back(j.network);
+
+  const kernels::RgbImage right = verdict_image(64, 48);
+  kernels::RgbImage wrong = right;
+  for (float& v : wrong.planes[1].data) v = 1.0F - v;  // a green plane inverted: a wrong kernel
+  int reference_calls = 0;
+  int native_calls = 0;
+  const VerdictRuns runs{
+      .reference = [&](std::span<const std::size_t> indices)
+          -> std::expected<std::vector<std::expected<VerdictShots, Refusal>>, Refusal> {
+        ++reference_calls;
+        return std::vector<std::expected<VerdictShots, Refusal>>(
+            indices.size(), VerdictShots{{.what = "t 0.25", .image = right}});
+      },
+      .native = [&](std::size_t i) -> std::expected<VerdictShots, Refusal> {
+        ++native_calls;
+        // DistilDRBA's kernels are wrong on this card, RIFE's right.
+        return VerdictShots{
+            {.what = "t 0.25", .image = plan.networks[i].native->role == NativeRole::Drba ? wrong : right}};
+      }};
+  const ChainJudgement first = judge_networks(file, networks, true, runs);
+  CHECK(first.check == KernelCheck::Refused);
+  CHECK(first.refused.find("DistilDRBA") != std::string::npos);
+  REQUIRE(moves_to_vulkan(first));
+  CHECK(verdict_fact(plan, first).find("DistilDRBA distil_drba_v2_lite 1280x720 refused") !=
+        std::string::npos);
+  // The failure of the opening once the chain has moved: prepare_chain starts the round again on Vulkan,
+  // without remembering a stage refusal; a stage refusal does not.
+  const StageFailure moved = moved_to_vulkan_failure();
+  CHECK(restarts_on_vulkan(moved));
+  CHECK_FALSE(moved.stage);
+  CHECK_FALSE(restarts_on_vulkan(
+      StageFailure{.refusal = {RefusalCode::BuilderFailed, "SPAN refused"}, .stage = ChainStage::Upscale}));
+  const int reference_before = reference_calls;
+  const int native_before = native_calls;
+  // The next opening on this card: refused from the cache, without running anything, even check turned off.
+  for (const bool enabled : {true, false}) {
+    const ChainJudgement again = judge_networks(file, networks, enabled, runs);
+    CHECK(again.check == KernelCheck::Refused);
+    CHECK(moves_to_vulkan(again));
+  }
+  CHECK(reference_calls == reference_before);
+  CHECK(native_calls == native_before);
+  // A judgement that passes, or that judged nothing, keeps CUDA.
+  CHECK_FALSE(moves_to_vulkan(ChainJudgement{.check = KernelCheck::Passed}));
+  CHECK_FALSE(moves_to_vulkan(ChainJudgement{.check = KernelCheck::Skipped}));
+}
+
+TEST_CASE("Chain verdict: the ingestion is judged under the key of its settings", "[app][kernel_verdict]") {
+  const Folder folder("ingest");
+  ChainEngines c;
+  add_networks(c, folder);
+  c.work = {1280, 720};
+  PlaySettings settings;
+  settings.deband = false;
+  const ColorInfo color{.matrix = ColorMatrix::Bt709, .range = ColorRange::Limited};
+  const IngestProbe probe = played_ingest(c, settings, 1920, 1080, color);
+  CHECK(probe.out_width == 1280);
+  CHECK(probe.out_height == 720);
+  CHECK_FALSE(probe.deband);
+  const VerdictPlan plan = plan_verdict(base_key(), c, {}, probe);
+  REQUIRE(plan.networks.size() == 2);
+  const JudgedNetwork& ingest = plan.networks.back();
+  REQUIRE(ingest.ingest);
+  CHECK(ingest.network.label == "Ingestion 1920x1080 to 1280x720");
+  CHECK(ingest.network.key.network.starts_with("ingest-1920x1080"));
+  // Another filter, another colour or the debanding (SPAN loaded) picks other kernels: another verdict.
+  settings.downscale = Downscale::Spline36;
+  const VerdictPlan spline = plan_verdict(base_key(), c, {}, played_ingest(c, settings, 1920, 1080, color));
+  CHECK(verdict_key_text(spline.networks.back().network.key) != verdict_key_text(ingest.network.key));
+  const VerdictPlan full = plan_verdict(
+      base_key(), c, {},
+      played_ingest(c, settings, 1920, 1080, {.matrix = ColorMatrix::Bt709, .range = ColorRange::Full}));
+  CHECK(verdict_key_text(full.networks.back().network.key) !=
+        verdict_key_text(spline.networks.back().network.key));
+  settings.deband = true;
+  CHECK_FALSE(played_ingest(c, settings, 1920, 1080, color).deband);  // without SPAN, no debanding here
+  c.engine = std::make_unique<NamedEngine>();
+  CHECK(played_ingest(c, settings, 1920, 1080, color).deband);
+  // A work larger than the source (never the chain's) is not an ingestion to judge.
+  c.work = {3840, 2160};
+  const VerdictPlan larger = plan_verdict(base_key(), c, {}, played_ingest(c, settings, 1920, 1080, color));
+  CHECK(std::ranges::none_of(larger.networks, [](const JudgedNetwork& j) { return j.ingest.has_value(); }));
+}
+
+}  // namespace
+}  // namespace kirari::app::play

@@ -97,11 +97,13 @@ std::expected<void, Refusal> declare_input(Builder& b, const onnx::ValueInfo& in
 std::expected<Node, Refusal> import_node(Builder& b, const onnx::Node& source, std::size_t index,
                                          std::int64_t opset) {
   const std::string label = node_label(source, index);
-  if (!is_default_domain(source.domain)) {
+  const bool internal = source.domain == kInternalDomain;
+  const std::optional<OpKind> op =
+      internal || is_default_domain(source.domain) ? op_from_onnx(source.op_type, internal) : std::nullopt;
+  if (!op && !is_default_domain(source.domain)) {
     return std::unexpected(
         Refusal{RefusalCode::OperatorUnknown, std::format("{}:{}", source.domain, source.op_type)});
   }
-  const auto op = op_from_onnx(source.op_type);
   if (!op) return std::unexpected(Refusal{RefusalCode::OperatorUnknown, source.op_type});
   if (source.inputs.size() > op_info(*op).onnx_max_inputs) {
     return invalid(std::format("{}: {} inputs for {}", label, source.inputs.size(), source.op_type));

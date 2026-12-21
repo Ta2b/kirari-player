@@ -7,8 +7,9 @@ namespace kirari::gpu::vk {
 namespace {
 
 // Read by every submission, written by the one whose accesses are unknown: it waits for everything, and
-// everything after it waits for it.
-constexpr std::uintptr_t kUnknownAccess = 2;
+// everything after it waits for it. Outside the values of a buffer handle, which a small integer could be on
+// a driver that numbers its handles.
+constexpr std::uintptr_t kUnknownAccess = ~std::uintptr_t{0};
 
 }  // namespace
 

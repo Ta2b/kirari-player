@@ -299,7 +299,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Anime4K (embedded shaders)
 Anime4K, © 2019-2021 bloc97, MIT license. Nine mpv GLSL shaders (commit `7684e95`, `third_party/anime4k/`), embedded
-as is in the player for Anime4K upscaling (Video > Model). https://github.com/bloc97/Anime4K
+as is in the player for Anime4K upscaling (Video > Upscaling). https://github.com/bloc97/Anime4K
 
 ```
 MIT License

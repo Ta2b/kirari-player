@@ -22,6 +22,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/pumped_task.h"
+#include "app/play/player/relaunch_args.h"
 #include "core/binary_file.h"
 #include "core/file_sync.h"
 #include "core/text.h"
@@ -467,13 +468,11 @@ void forget_default_player() {
 #if !defined(_WIN32) && !defined(__APPLE__)
 namespace {
 // In an AppImage the executable is mounted at a temporary place: the entry points to the .AppImage file
-// itself (APPIMAGE variable set by its launcher).
+// itself. The variable is validated as for the relaunch: one inherited from another AppImage (a terminal
+// inside an IDE packaged that way) would register that application in place of the player.
 std::filesystem::path launcher_of(const PlayerPlace& place) {
-  std::filesystem::path launcher = place.executable;
-  // NOLINTNEXTLINE(concurrency-mt-unsafe)
-  const char* image = std::getenv("APPIMAGE");  // env: launcher
-  if (image != nullptr && *image != '\0') launcher = image;
-  return launcher;
+  const std::string image = appimage_launcher();
+  return image.empty() ? place.executable : std::filesystem::path(image);
 }
 }  // namespace
 #endif
@@ -596,23 +595,23 @@ std::expected<std::string, Refusal> unregister_player(const PlayerPlace& place) 
   const std::filesystem::path file = desktop_file(place);
   std::error_code error;
   // The hidden entry goes too, with the icon; the next launch puts them back.
-  if (std::filesystem::remove(window_desktop_file(place), error))
-    std::filesystem::remove(icon_file(place), error);
+  std::filesystem::remove(window_desktop_file(place), error);
   error.clear();
-  if (!std::filesystem::remove(file, error)) {
-    if (error) {
-      return refuse(RefusalCode::FileUnwritable, std::format("{}: {}", core::to_utf8(file), error.message()));
-    }
-    return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
-  }
-  std::filesystem::remove(icon_file(place), error);  // the icon copied at registration
-  // The lines xdg-mime default wrote no longer point to anything; removed.
+  const bool registered = std::filesystem::remove(file, error);
+  if (error)
+    return refuse(RefusalCode::FileUnwritable, std::format("{}: {}", core::to_utf8(file), error.message()));
+  std::filesystem::remove(icon_file(place), error);
+  // The lines xdg-mime default wrote no longer point to anything; removed, even when the entry was already
+  // gone (deleted by hand): the desktop would otherwise keep a default that no longer exists.
+  bool cleaned_mimeapps = false;
   if (const std::filesystem::path mimeapps = mimeapps_file(place); !mimeapps.empty()) {
     if (auto text = core::read_text_file_if_present(mimeapps); text && *text) {
       if (const std::string cleaned = without_desktop_id(**text, kDesktopId); cleaned != **text)
-        std::ignore = core::write_text_atomically(mimeapps, cleaned);
+        cleaned_mimeapps = core::write_text_atomically(mimeapps, cleaned).has_value();
     }
   }
+  if (!registered && !cleaned_mimeapps)
+    return std::string(i18n::tr("Kirari was not registered: nothing to remove."));
   refresh_desktop_database(file.parent_path());
   return std::string(i18n::tr("Kirari is no longer in \"Open with\"."));
 #endif
@@ -624,7 +623,8 @@ std::expected<std::string, Refusal> choose_as_default(const PlayerPlace& place) 
   return default_once_registered(*registered);
 }
 
-std::expected<std::string, Refusal> default_once_registered([[maybe_unused]] const std::string& registered) {
+namespace {
+std::expected<std::string, Refusal> make_default([[maybe_unused]] const std::string& registered) {
 #if defined(_WIN32)
   // Windows 11 opens the player's page, with "Set default" for all its types; Windows 10 opens the list of
   // default apps.
@@ -656,6 +656,15 @@ std::expected<std::string, Refusal> default_once_registered([[maybe_unused]] con
       i18n::tr("xdg-mime not found (xdg-utils package): right-click a video > Open with > Kirari and "
                "tick \"always\""));
 #endif
+}
+}  // namespace
+
+std::expected<std::string, Refusal> default_once_registered(const std::string& registered) {
+  auto made = make_default(registered);
+  // A question asked while xdg-mime default ran (the page refreshes every few seconds) got the old answer:
+  // asked again, rather than kept kDefaultFresh after the success message.
+  forget_default_player();
+  return made;
 }
 
 // --- Default player? ---

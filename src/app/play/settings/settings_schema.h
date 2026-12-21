@@ -1,7 +1,7 @@
 // play.toml, version 2: one entry per setting, in menu order (section, key, PlaySettings field, application
 // mode). Reading, writing and the report of changed settings all come from this table (settings_schema.cpp):
-// adding a setting to the file means adding a line to it. A file of an older version is set aside at loading
-// as play.toml.v<N>, the defaults replace it (load_settings).
+// adding a setting to the file means adding a line to it. A file of an older version is set aside as
+// play.toml.v<N> at loading, the defaults replace it (load_settings).
 #pragma once
 
 #include <cstdint>

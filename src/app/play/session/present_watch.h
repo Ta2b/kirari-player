@@ -2,9 +2,13 @@
 // present_wait2, present timing) freezes the window's thread in an acquisition or a presentation: RTX 4070
 // Laptop, NVIDIA driver 621.01 under Windows, "Not responding" from the home screen, nothing more in the log,
 // while the same machine responds with --debug --no-present. A separate thread sees the call that does not
-// return, says so in the log, writes present-stall.txt (the card and the driver), warns and exits. The next
-// launch presents without feedback on this card and this driver, like --no-present; another driver or another
-// card tries it again.
+// return, says so in the log, writes present-stall.txt (the card and the driver), warns and exits.
+//
+// The call is timed on a clock that stops during the system's sleep (sleep_unaware_now_us: under Windows the
+// host clock counts the sleep, and a FIFO acquisition caught by the sleep would last the whole sleep). One
+// freeze is only noted: a TDR or a wake-up can hold one call for seconds. A second freeze with the same card
+// and driver within kPresentStallConfirmS confirms it: the next launches present without feedback on this
+// card and this driver, like --no-present; another driver or another card tries it again.
 #pragma once
 
 #include <atomic>
@@ -12,6 +16,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <stop_token>
 #include <string>
@@ -24,17 +29,35 @@ namespace kirari::app::play {
 // change less than a second.
 inline constexpr std::chrono::milliseconds kPresentStallLimit{4000};
 
+// Two freezes further apart than this are two accidents, not a driver that freezes.
+inline constexpr std::int64_t kPresentStallConfirmS = 7 * 24 * 3600;
+
 // The card and the driver, as the file keeps them: "NVIDIA GeForce RTX 4070 Laptop GPU · 9b404000" (Vulkan's
 // driverVersion, raw). Pure.
 std::string present_stall_key(std::string_view device, std::uint32_t driver_version);
-// The file's first line; empty if it is missing or cannot be read.
+// The file's text: a confirmed freeze is the key alone on the first line; a first freeze is
+// "first<TAB>key<TAB>seconds since the epoch". What the guard writes after a freeze of key at now_s, the
+// file holding before: the key alone if before is the same key, confirmed or a first freeze within
+// kPresentStallConfirmS, otherwise a first freeze. Pure.
+std::string present_stall_record(std::string_view before, std::string_view key, std::int64_t now_s);
+// The confirmed key of a file's text; empty for a first freeze or an empty text. Pure.
+std::string confirmed_present_stall(std::string_view text);
+// The file's whole text; empty if it is missing or cannot be read.
+std::string present_stall_text(const std::filesystem::path& file);
+// The file's confirmed key (confirmed_present_stall); empty if it is missing or cannot be read.
 std::string read_present_stall(const std::filesystem::path& file);
 
 class PresentWatch {
  public:
+  // The clock of the guarded calls, and what a freeze does (stage, microseconds): injected by the tests.
+  using Clock = std::int64_t (*)();
+  using OnStall = std::function<void(const char* stage, std::int64_t for_us)>;
+
   // file: present-stall.txt; key: the device's present_stall_key; tell: a box before exiting (not for a trial
   // without a visible window).
   PresentWatch(std::filesystem::path file, std::string key, bool tell);
+  // The guard alone: clock times the calls, on_stall receives a freeze.
+  PresentWatch(Clock clock, OnStall on_stall);
   ~PresentWatch();
   PresentWatch(const PresentWatch&) = delete;
   PresentWatch& operator=(const PresentWatch&) = delete;
@@ -58,12 +81,17 @@ class PresentWatch {
  private:
   void run(const std::stop_token& stop);
   [[noreturn]] void stalled(const char* stage, std::int64_t for_us);
-  // The box, on its own thread; returns when it is closed or after kStallBoxWait.
-  void tell_then_wait();
+
+  // The box, on its own thread, its text depending on whether this freeze confirms an earlier one; returns
+  // when it is closed or after kStallBoxWait.
+  void tell_then_wait(bool confirmed);
+  void start();
 
   std::filesystem::path file_;
   std::string key_;
   bool tell_ = false;
+  Clock clock_ = nullptr;
+  OnStall on_stall_;
   std::atomic<std::int64_t> since_us_{0};  // entry into the guarded call; 0: none
   std::atomic<const char*> stage_{nullptr};
   std::mutex mutex_;

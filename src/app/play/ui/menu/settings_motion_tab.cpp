@@ -40,7 +40,7 @@ void cubic_warp_checkbox(PlaySettings& d) {
   panel::check(
       i18n::tr("Sharper in-between frames"), d.cubic_warp, panel::defaults().cubic_warp,
       {.body = i18n::tr("In-between frames keep finer lines: the picture is moved with a sharper filter "
-                        "(Catmull-Rom). Speed: about −3 %. Quality impact: minor gain. Recommended: on. "
+                        "(Catmull-Rom). Speed: slight cost. Quality impact: minor gain. Recommended: on. "
                         "RIFE only."),
        .apply = panel::Apply::Reload,
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife, i18n::tr("RIFE only"))});
@@ -140,7 +140,7 @@ std::string motion_description(const InterpChoice& choice) {
       // Which RIFE suits this card is said once, by the list's advice line (card_advice.h), from its tier.
       return i18n::tr("The lightest RIFE, with fine lines.");
     case InterpLevel::Rife425:
-      return i18n::tr("The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite.");
+      return i18n::tr("The most precise RIFE, slightly heavier than RIFE 4.22 lite.");
     case InterpLevel::GmfssUnion:
       return i18n::tr(
           "The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "

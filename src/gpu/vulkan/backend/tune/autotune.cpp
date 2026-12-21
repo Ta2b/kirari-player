@@ -283,9 +283,12 @@ std::expected<KernelChoice, Refusal> Autotuner::choose(const lower::Graph& graph
   if (candidates.size() == 1) return candidates.front();
   const std::uint64_t signature = layer_signature(graph, node);
   // The card and the driver's name, not its version: a driver update re-measures nothing. The version of the
-  // candidates: an entry decided before a variant was added is measured again.
-  const std::string key = std::format("{}|{}|{:016x}|{}{}", profile_.stable_key, scope, signature,
-                                      candidate_set(profile_.target), options_.strict ? "|strict" : "");
+  // candidates: an entry decided before a variant was added is measured again. An entry decided without the
+  // check against the direct kernel (--no-kernel-check) keeps to itself: never taken back unchecked once the
+  // check is on again.
+  const std::string key = std::format("{}|{}|{:016x}|{}{}{}", profile_.stable_key, scope, signature,
+                                      candidate_set(profile_.target), options_.strict ? "|strict" : "",
+                                      options_.verify ? "" : "|unverified");
   if (auto hit = from_cache(graph, node, key, candidates)) return *hit;
   // The full autotuner measures everything, tables included: its ranks go to the cache, from which the tables
   // are rebuilt.

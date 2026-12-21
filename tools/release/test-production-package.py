@@ -138,7 +138,8 @@ class ProductionTests(unittest.TestCase):
             root = Path(tmp)
             self.stage(root, "linux")
             for name in ("libcudnn.so.9", "libcupti.so.13", "libnppc.so.13", "libnvToolsExt.so.1", "libnvvm.so.4",
-                         "libnccl.so.2", "libnvdisasm.so.13"):
+                         "libnccl.so.2", "libnvdisasm.so.13", "libnvcuvid.so.1", "nvEncodeAPI64.dll", "nvofapi64.dll",
+                         "nvapi64.dll"):
                 with self.subTest(name=name):
                     path = root / "lib" / name
                     path.write_bytes(b"nvidia")

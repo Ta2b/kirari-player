@@ -1,9 +1,9 @@
 // The GridNet of GMFSS Fortuna Union's fusion read for the native kernels of the CUDA backend
-// (--gmfss-native, docs/engines.md): the convolution weights and the PReLU slopes, taken from the ONNX that
-// tools/gmfss/export_gmfss.py exports (initializers "gmfss.fusionnet.<module>.<i>"). The structure (what
-// reads what, which sums) is that of the exported graph, held here as a table and read back in the graph at
-// load time: each convolution by its node and its attributes, the decomposed PReLU before it, the tensor it
-// reads and the sum it writes, the tail's PixelShuffle. Another graph is refused.
+// (docs/engines.md: a refusal sends the chain to Vulkan): the convolution weights and the PReLU slopes, taken
+// from the ONNX that tools/gmfss/export_gmfss.py exports (initializers "gmfss.fusionnet.<module>.<i>"). The
+// structure (what reads what, which sums) is that of the exported graph, held here as a table and read back
+// in the graph at load time: each convolution by its node and its attributes, the decomposed PReLU before it,
+// the tensor it reads and the sum it writes, the tail's PixelShuffle. Another graph is refused.
 #pragma once
 
 #include <cstddef>

@@ -326,6 +326,39 @@ for arg in sys.argv[1:]:
             order = (t / "order.txt").read_text().split()[2:]  # without the two warm-up passes
             self.assertEqual("".join(order), "ABABBABA")
 
+    def test_bench_gives_each_variant_its_environment_and_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            kirari = t / "kirari"
+            resume = load("bench_summary", "bench/bench_summary.py")
+            rows = ["\t".join(resume.COLUMNS),
+                    "1\t1000\t0\t1\t0\t100\t0\t0\t0\ti\t0\t0\t0\t0",
+                    "2\t1001000\t41667\t1\t0\t100\t0\t41667\t0\ti\t0\t0\t0\t0"]
+            kirari.write_text(f'''#!/usr/bin/env python3
+import os
+import sys
+from pathlib import Path
+for arg in sys.argv[1:]:
+    if arg.startswith("--data-dir="):
+        data = Path(arg.split("=", 1)[1])
+        with Path({str(t / "seen.txt")!r}).open("a") as file:
+            print(data.name, os.environ.get("KIRARI_AB_TEST", "-"), (data / "play.toml").read_text().strip(),
+                  file=file)
+    if arg.startswith("--stats="):
+        Path(arg.split("=", 1)[1]).write_text({chr(10).join(rows) + chr(10)!r})
+''')
+            kirari.chmod(0o755)
+            (t / "e.tsv").write_text("video.mkv\t0\n")
+            (t / "settings").mkdir()
+            (t / "settings" / "play.toml").write_text("version = 2\n")
+            run = self.run_script([str(TOOLS / "bench/bench.sh"), "--b-env=KIRARI_AB_TEST=0",
+                                   f"--data={t / 'settings'}", f"--excerpts={t / 'e.tsv'}",
+                                   f"--output={t / 'out'}", "--rounds=1", "--seconds=1", f"--kirari={kirari}"],
+                                  os.environ)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            seen = set((t / "seen.txt").read_text().splitlines())
+            self.assertEqual(seen, {"data-A - version = 2", "data-B 0 version = 2"})
+
     def test_vulkan_presets_refuse_to_empty_the_table_without_source(self):  # C46-04
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp, "net_presets.cpp")

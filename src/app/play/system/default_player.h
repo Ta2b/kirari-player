@@ -11,7 +11,7 @@
 //             (tools/release/package-macos.sh); the Finder does the rest.
 //
 // Nothing is read from the environment here: the user's folders come from SDL and config_home (main.cpp), the
-// AppImage's launcher from APPIMAGE (relaunch_args.h).
+// AppImage's launcher from appimage_launcher (relaunch_args.h), which validates APPIMAGE.
 #pragma once
 
 #include <expected>
@@ -77,11 +77,11 @@ std::filesystem::path window_desktop_file(const PlayerPlace& place);
 // the registration entry is enough. Returns true if it wrote. Linux only; elsewhere, nothing. Like
 // refresh_registration, an entry that names another present executable is not taken over.
 bool make_window_known(const PlayerPlace& place);
-// The text of mimeapps.list without the entry id in the type lists; an emptied list removes its line, the
-// rest is returned as it is.
 // The mimeapps.list xdg-mime writes to: <config>/mimeapps.list, otherwise <home>/.config/mimeapps.list;
 // empty without either folder.
 std::filesystem::path mimeapps_file(const PlayerPlace& place);
+// The text of mimeapps.list without the entry id in the type lists; an emptied list removes its line, the
+// rest is returned as it is.
 std::string without_desktop_id(std::string_view mimeapps, std::string_view id);
 
 // The user's data according to SDL's preferences folder (<data>/kirari/, SDL_GetPrefPath("", "kirari"));

@@ -98,6 +98,10 @@ constexpr std::array kVisibleTexts{
           "l'export demande une largeur et une hauteur paires : choisissez une résolution de sortie fixe"},
     Entry{"export is unavailable for an odd-sized source because decoding would crop it",
           "export indisponible pour une source de taille impaire car le décodage la recadrerait"},
+    Entry{
+        "this drive is FAT32, where a file stops at 4 GiB: choose a folder on an NTFS, exFAT or ext4 drive",
+        "ce disque est en FAT32, où un fichier s'arrête à 4 Gio : choisissez un dossier sur un disque NTFS, "
+        "exFAT ou ext4"},
     Entry{"temporal stabilization needs even work dimensions (multiples of four at half size)",
           "la stabilisation temporelle demande des dimensions paires (multiples de quatre à demi-taille)"},
     Entry{"Temporal stabilization unavailable at this work size: playing without it",

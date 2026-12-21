@@ -25,7 +25,8 @@ void launch_one(dim3 grid, int smem, cudaStream_t stream, const Params& p) {
 
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 890
 // On Ada, each RGB tap fits in the first half-fragment of K. The weights stay packed as before and the nine
-// taps feed their FP32 accumulators in the same order.
+// taps feed their FP32 accumulators in the same order. Not measured yet: a trial of the registry (mma_rgb_k8,
+// trial_options.h).
 __device__ __forceinline__ void mma_rgb_k8(Frag<Acc::kF32>& acc, std::uint32_t left, std::uint32_t right,
                                            std::uint32_t weight) {
   asm("mma.sync.aligned.m16n8k8.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5}, {%6}, {%0,%1,%2,%3};\n"

@@ -456,10 +456,15 @@ void start_calibration(Chain& to) {
   to.reopen = to.running;
 }
 
-// "Retry": the refused stages are forgotten, the chain reopens as it is requested.
+// "Retry": the refused stages are forgotten, the chain reopens as it is requested; CUDA set aside by the
+// verdict or a kept crash is tried again, its kept refusals forgotten.
 void retry_stages(Chain& to) {
   log_channel("app")->info("retry: the refused stages are forgotten, the chain reopens");
   if (to.stages != nullptr) to.stages->forget();
+  if (to.retry_cuda) {
+    to.retry_cuda();
+    to.engines = UseEngine{.id = core::EngineId::Cuda};
+  }
   to.ui.close_settings();
   to.reopen = to.running;
 }

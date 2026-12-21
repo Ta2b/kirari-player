@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <map>
 #include <stop_token>
 #include <string>
@@ -381,6 +382,11 @@ TEST_CASE("two displays of the same height at other refresh rates each keep thei
   older.chosen.height = 480;
   REQUIRE(save_calibration(calibration_file(dir, 1080), older));
   CHECK(load_calibration_at(dir, 1080, 75.0)->chosen.height == 480);
+  // E57-11: a damaged file of the screen does not hide the valid profile by height.
+  std::ofstream(calibration_file(dir, 1080, 75.0)) << "version = [cut short";
+  REQUIRE(load_calibration_at(dir, 1080, 75.0));
+  CHECK(load_calibration_at(dir, 1080, 75.0)->chosen.height == 480);
+  std::filesystem::remove(calibration_file(dir, 1080, 75.0));
   // Every file, the newest first.
   const std::vector<MachineCalibration> all = load_calibrations(dir);
   REQUIRE(all.size() == 3);

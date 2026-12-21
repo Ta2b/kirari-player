@@ -48,7 +48,8 @@ class BackendLibrary {
 
   // The first backend of candidates that accepts init's render device: CUDA on an NVIDIA card, Vulkan
   // elsewhere (AMD, Intel). Each candidate is opened then tried by an instance destroyed at once; a candidate
-  // that is missing, has another ABI or refuses the device gives its place to the next one. Refusal:
+  // that is missing, has another ABI or refuses the device, a lost device included, gives its place to the
+  // next one. Refusal: DeviceLost if a candidate lost the device and none opened, otherwise
   // LibraryUnavailable, with each candidate's reason.
   static std::expected<std::shared_ptr<BackendLibrary>, Refusal> choose(
       std::span<const std::filesystem::path> candidates, const gpu::BackendInit& init);

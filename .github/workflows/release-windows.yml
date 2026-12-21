@@ -234,8 +234,9 @@ jobs:
         with:
           path: C:\vc
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
-      # The package's PDBs: without them, a crash minidump cannot be read. A private repository artifact, kept
-      # 90 days, never attached to the release (they carry the CI machine's paths).
+      # The package's PDBs: without them, a crash minidump cannot be read. A run artifact kept 90 days, never
+      # attached to the release; the repository is public, so any signed-in GitHub account can download it (the
+      # symbols and the CI machine's paths are not secret).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         continue-on-error: true
         with:

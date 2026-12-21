@@ -35,7 +35,9 @@ else()
   target_compile_definitions(kirari_backend_cuda_tests PRIVATE KIRARI_BACKEND_VULKAN="")
 endif()
 kirari_set_warnings(kirari_backend_cuda_tests)
-catch_discover_tests(kirari_backend_cuda_tests TEST_PREFIX "backend_cuda: " DISCOVERY_MODE PRE_TEST)
+# Labelled cuda: the Linux hardware report (linux-prefix-cuda-hardware) runs these visible CUDA cases too
+# (ingestion, ring writes, reductions, export), not only the hidden groups.
+catch_discover_tests(kirari_backend_cuda_tests TEST_PREFIX "backend_cuda: " DISCOVERY_MODE PRE_TEST PROPERTIES LABELS cuda)
 
 # The hidden tests that judge quality on the real card: fused RIFE's kept encoding, fused TemporalFix's
 # windows, the CUDA cross parity against the Vulkan reference (RIFE, DistilDRBA, TemporalFix, GMFSS; also run
@@ -46,7 +48,8 @@ kirari_add_hardware_tests(kirari_backend_cuda_tests nvidia 3600 rife_fused tfix_
 # Per-node parity (node_parity.h): each native kernel against its reference, under an NMSE threshold, in a
 # single launch; the parite.tsv report tracks the margins. `ctest -L parity` on a CUDA machine.
 if(KIRARI_HARDWARE_TESTS)
-  add_test(NAME "parity: native nodes" COMMAND kirari_backend_cuda_tests "[parity]")
+  kirari_hardware_reporter(reporter "parity: native nodes")
+  add_test(NAME "parity: native nodes" COMMAND kirari_backend_cuda_tests "[parity]" ${reporter})
   set_tests_properties("parity: native nodes" PROPERTIES LABELS "nvidia;parity" TIMEOUT 3600 RUN_SERIAL TRUE)
   if(NOT KIRARI_HARDWARE_TESTS_STRICT)
     set_tests_properties("parity: native nodes" PROPERTIES SKIP_RETURN_CODE 4)
