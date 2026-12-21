@@ -142,6 +142,7 @@ std::optional<std::expected<void, Refusal>> enqueue_fused(Engine& engine, Backen
   if (rife == nullptr && tfix == nullptr && drba == nullptr) return std::nullopt;
   if (queue == nullptr) {
     if (rife != nullptr) rife->drop_hint();
+    if (drba != nullptr) drba->drop_hint();
     return refuse_backend(RefusalCode::DeviceUnavailable, "backend queue missing");
   }
   if (rife != nullptr) {

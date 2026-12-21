@@ -6,6 +6,7 @@
 
 #include "kernels/ref/half.h"
 #include "lower/graph.h"
+#include "lower/int8.h"
 #include "lower/op_impl.h"
 #include "lower/op_util.h"
 
@@ -276,7 +277,12 @@ Evaluated eval_fake_quant(const Node& node, std::span<const Value* const> in,
   const float scale = in[1]->f[0];
   if (!(scale > 0.0F) || !std::isfinite(scale)) return graph_error(node, "the scale is positive and finite");
   Value out = make_output(outs[0]);
-  for (std::size_t k = 0; k < x.f.size(); ++k) out.f[k] = quant_round(x.f[k], scale);
+  // q × scale in the output's type, as DequantizeLinear computes it.
+  const bool half = outs[0].type == DataType::F16;
+  for (std::size_t k = 0; k < x.f.size(); ++k) {
+    const float v = quant_round(x.f[k], scale);
+    out.f[k] = half ? kernels::ref::round_to_half(v) : v;
+  }
   return std::vector<Value>{std::move(out)};
 }
 

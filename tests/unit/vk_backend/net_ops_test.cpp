@@ -18,6 +18,7 @@
 #include "gpu/vulkan/compute/buffer.h"
 #include "lower/graph.h"
 #include "lower/import.h"
+#include "lower/ops.h"
 #include "lower/passes.h"
 #include "lower/shape.h"
 #include "net_rig.h"
@@ -70,6 +71,7 @@ ModelBuilder single(const OpCase& c, bool wrapped) {
   node.bytes(2, wrapped ? "wrap_out" : "y");
   node.bytes(3, c.op + "_case");
   node.bytes(4, c.op);
+  if (c.op == "FakeQuantInt8") node.bytes(7, kirari::lower::kInternalDomain);  // written by the Q/DQ fusion
   for (const auto& a : c.attrs) node.message(5, a);
   m.graph().message(1, node);
   if (wrapped) m.node("LeakyRelu", {"wrap_out"}, {"y"}, {attr_float("alpha", 0.5F)});
@@ -121,6 +123,27 @@ TEST_CASE("Network: element-wise operations and broadcast", "[vk_backend][net]")
   check_op({.op = "PRelu", .x = {1, 3, 4, 4}, .extra_inputs = {"p"}, .setup = [](ModelBuilder& m) {
               m.weight("p", {3, 1, 1}, {0.1F, 0.2F, -0.3F});
             }});
+}
+
+// Float Mod (fmod = 1) near the multiples of its divisor, where a / b rounds across an integer: the remainder
+// keeps the sign of a and stays below |b|, as std::fmod (a - b × trunc(a / b) was off by up to b there).
+TEST_CASE("Network: float Mod near the multiples of the divisor", "[vk_backend][net]") {
+  NetRig rig = make_net_rig();
+  constexpr std::int64_t kCount = 512;
+  ModelBuilder m;
+  m.input("x", {1, 1, 1, kCount});
+  m.initializer(tensor_f32("d", {}, std::vector<float>{0.1F}));
+  m.node("Mod", {"x", "d"}, {"y"}, {attr_int("fmod", 1)}).output("y");
+  kirari::lower::Graph graph = require_value(kirari::lower::load_onnx(m.bytes()));
+  require_ok(kirari::lower::infer_shapes(graph));
+  (void)require_value(kirari::lower::optimize(graph));
+  kirari::lower::Value x = kirari::lower::make_value(kirari::lower::DataType::F32, {1, 1, 1, kCount});
+  for (std::int64_t k = 0; k < kCount; ++k) {
+    const float multiple = static_cast<float>(k / 2 - kCount / 4) * 0.1F;
+    x.f[static_cast<std::size_t>(k)] = k % 2 == 0 ? multiple : std::nextafter(multiple, 0.0F);
+  }
+  const std::vector<kirari::lower::NamedValue> inputs{{"x", std::move(x)}};
+  check_graph(rig, graph, inputs, kFp32);
 }
 
 TEST_CASE("Network: two inputs of the same shape", "[vk_backend][net]") {

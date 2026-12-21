@@ -26,14 +26,16 @@ namespace detail {
 struct ConvConstants;
 }
 
-// Version of the lowering: changes with each change of the shaders, the constants or the weight layout, or of
-// the graph passes (14: inputs read by Convs copied into Nhwc16, and cN_wino Winograd at 16, 32 and 48
-// channels, which earlier artifacts never measured; 15: coopmat with weights by tiles and coopmat K split, a
-// seventh binding; 16: ConvTranspose as Conv also without cooperative matrices; 17: 8- and 16-byte float16
-// writes of the direct, INT8 and transposed Convs, uvec4 reads of Winograd, timings the autotuner never
-// measured; 18: Nhwc16 copy of inputs, bounded at 4 MB then, at 64 MiB now: lower/pass_layout.cpp,
-// kNhwcCopyMaxBytes, which the artifacts follow through kArtifactVersion 25); an artifact of another version
-// is refused at load time.
+// Version of the lowering, recorded in the autotuner's measurements and preset tables (tune/presets.h):
+// changes only when a change makes the recorded timings meaningless (another weight layout, a new binding,
+// other variants under the same name). A change of the shaders, constants or graph passes that only rebuilds
+// the programs goes to kArtifactVersion (net/artifact.h) instead. History (14: inputs read by Convs copied
+// into Nhwc16, and cN_wino Winograd at 16, 32 and 48 channels, which earlier artifacts never measured; 15:
+// coopmat with weights by tiles and coopmat K split, a seventh binding; 16: ConvTranspose as Conv also
+// without cooperative matrices; 17: 8- and 16-byte float16 writes of the direct, INT8 and transposed Convs,
+// uvec4 reads of Winograd, timings the autotuner never measured; 18: Nhwc16 copy of inputs, bounded at 4 MB
+// then, at 64 MiB now: lower/pass_layout.cpp, kNhwcCopyMaxBytes, which the artifacts follow through
+// kArtifactVersion 25); an artifact of another version is refused at load time.
 inline constexpr std::uint32_t kLoweringVersion = 18;
 
 // Candidate variants of a node, the first being the default; only one for operations without settings.

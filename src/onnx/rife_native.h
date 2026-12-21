@@ -1,13 +1,13 @@
 // The weights of a piece of fused RIFE (rife_split.h: the encoder or a block) read for the native kernels of
-// the CUDA backend (--rife-native, docs/engines.md). A piece is a chain of convolutions: from its single
-// input to its single output, 3 × 3 Convs (stride 1 or 2, edge 1) followed or not by an activation
-// (LeakyRelu, PRelu, Relu), a per-channel scale (Mul) and a residual addition of the convolution's input
-// (Add), then a stride-2 4 × 4 ConvTranspose at the end. This is RIFE 4.2x's encoder (cnn0 to cnn3) and its
-// IFBlock (conv0, convblock of ResConv with beta, lastconv). For TemporalFix (--tfix-native,
-// docs/temporalfix.md), without a transposed one: a per-channel Conv (groups = channels) is stored as a
-// diagonal 3 × 3, and a 1 × 1 Conv that directly follows a convolution is folded into it (the separable
-// convolution becomes a single 3 × 3, exact in reals); alone, it is stored as a 3 × 3 at its center tap.
-// Everything else is refused.
+// the CUDA backend (docs/engines.md: a piece these kernels refuse sends the chain to Vulkan). A piece is a
+// chain of convolutions: from its single input to its single output, 3 × 3 Convs (stride 1 or 2, edge 1)
+// followed or not by an activation (LeakyRelu, PRelu, Relu), a per-channel scale (Mul) and a residual
+// addition of the convolution's input (Add), then a stride-2 4 × 4 ConvTranspose at the end. This is
+// RIFE 4.2x's encoder (cnn0 to cnn3) and its IFBlock (conv0, convblock of ResConv with beta, lastconv). For
+// TemporalFix (docs/temporalfix.md), without a transposed one: a per-channel Conv (groups = channels) is
+// stored as a diagonal 3 × 3, and a 1 × 1 Conv that directly follows a convolution is folded into it (the
+// separable convolution becomes a single 3 × 3, exact in reals); alone, it is stored as a 3 × 3 at its center
+// tap. Everything else is refused.
 #pragma once
 
 #include <cstddef>

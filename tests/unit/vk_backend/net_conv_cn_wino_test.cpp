@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <variant>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -89,6 +90,29 @@ ModelBuilder gate_model(std::int64_t h, std::int64_t w, std::int64_t c = 64) {
   m.node("Conv", {"c3", "w4", "b4"}, {"c4"}).node("Sigmoid", {"c4"}, {"a"});
   m.node("Add", {"c3", "r2"}, {"s"}).node("Mul", {"s", "a"}, {"g"});
   m.node("Conv", {"g", "w5", "b5"}, {"c5"}, {same}).node("Relu", {"c5"}, {"y"});
+  m.output("y", kirari::lower::onnx::kFloat16);
+  return m;
+}
+
+// gate_model whose gate residual (t, Tanh of c2) is computed after the 3 × 3 that the gate reads (c3).
+ModelBuilder late_residual_gate_model(std::int64_t h, std::int64_t w, std::int64_t c = 64) {
+  ModelBuilder m;
+  m.input("x", {1, 16, h, w}, kirari::lower::onnx::kFloat16);
+  add_weight(m, "w1", {c, 16, 3, 3}, true, 51);
+  add_weight(m, "b1", {c}, true, 52);
+  add_weight(m, "w2", {c, c, 3, 3}, true, 53, 0.1F);
+  add_weight(m, "b2", {c}, true, 54);
+  add_weight(m, "w3", {c, c, 3, 3}, true, 55, 0.1F);
+  add_weight(m, "b3", {c}, true, 56);
+  add_weight(m, "w4", {c, c, 1, 1}, true, 57, 0.2F);
+  add_weight(m, "b4", {c}, true, 58);
+  const auto same = attr_ints("pads", {1, 1, 1, 1});
+  m.node("Conv", {"x", "w1", "b1"}, {"c1"}, {same}).node("Relu", {"c1"}, {"r1"});
+  m.node("Conv", {"r1", "w2", "b2"}, {"c2"}, {same}).node("Relu", {"c2"}, {"r2"});
+  m.node("Conv", {"r2", "w3", "b3"}, {"c3"}, {same});
+  m.node("Tanh", {"c2"}, {"t"});
+  m.node("Conv", {"c3", "w4", "b4"}, {"c4"}).node("Sigmoid", {"c4"}, {"a"});
+  m.node("Add", {"c3", "t"}, {"s"}).node("Mul", {"s", "a"}, {"y"});
   m.output("y", kirari::lower::onnx::kFloat16);
   return m;
 }
@@ -295,6 +319,27 @@ TEST_CASE("Network: the SPAN gate fused into the c64_wino 3 × 3 before it", "[v
     });
     CHECK(fused == 1);
   }
+}
+
+// The fused dispatch runs at the 3 × 3's rank: a gate whose residual is written after it is not fused.
+TEST_CASE("Network: the SPAN gate is not fused when its residual comes after the 3 × 3",
+          "[vk_backend][conv][wino64]") {
+  const auto gated_convs = [](const kirari::lower::Graph& graph) {
+    const std::vector<kirari::lower::Alias> aliases(graph.tensors.size());
+    std::size_t count = 0;
+    for (std::size_t k = 0; k < graph.nodes.size(); ++k) {
+      if (graph.nodes[k].op != kirari::lower::OpKind::Conv) continue;
+      if (vk::net::detail::cn_wino_gate(graph, k, aliases)) ++count;
+    }
+    return count;
+  };
+  REQUIRE(gated_convs(build(gate_model(13, 37))) == 1);
+  const kirari::lower::Graph late = build(late_residual_gate_model(13, 37));
+  REQUIRE(std::ranges::any_of(late.nodes, [](const kirari::lower::Node& n) {
+    const auto* attrs = std::get_if<kirari::lower::ConvAttrs>(&n.attrs);
+    return attrs != nullptr && attrs->epilogue.gate;
+  }));
+  CHECK(gated_convs(late) == 0);
 }
 
 // float16 sums: coopmat_acc16's tolerance, wider than kFp16.

@@ -14,6 +14,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/program.h"
 #include "kernels/ref/half.h"
@@ -146,7 +147,7 @@ int run_graph(const Graph& graph, const Options& options) {
       std::cerr << std::format("--dump: integer output {} not supported\n", outputs->front().name);
       return 1;
     }
-    std::ofstream file(options.dump, std::ios::binary);
+    std::ofstream file(kirari::core::path_from_utf8(options.dump), std::ios::binary);
     const std::vector<float>& f = first.f;
     file.write(reinterpret_cast<const char*>(f.data()),
                static_cast<std::streamsize>(f.size() * sizeof(float)));
@@ -190,7 +191,7 @@ std::expected<void, kirari::Refusal> vulkan_passes(Graph& graph, const Options& 
 }
 
 int report(const Options& options) {
-  auto graph = load_onnx_file(options.model);
+  auto graph = load_onnx_file(kirari::core::path_from_utf8(options.model));
   if (!graph) return refused(graph.error());
   std::cout << std::format("Model {} — opset {}, {} tensors\n", options.model, graph->opset,
                            graph->tensors.size());

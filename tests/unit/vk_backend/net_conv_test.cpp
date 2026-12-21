@@ -17,6 +17,7 @@
 #include "gpu/vulkan/backend/net/lower_detail.h"
 #include "lower/graph.h"
 #include "lower/import.h"
+#include "lower/ops.h"
 #include "lower/passes.h"
 #include "lower/shape.h"
 #include "net_rig.h"
@@ -310,9 +311,9 @@ TEST_CASE("Network: Conv with input and output rounded to INT8", "[vk_backend][n
   add_weight(m, "w2", {8, 8, 1, 1}, false, 73, 0.3F);
   m.initializer(kirari::lower::test::tensor_f32("s1", {}, std::vector<float>{0.02F}));
   m.initializer(kirari::lower::test::tensor_f32("s2", {}, std::vector<float>{0.05F}));
-  m.node("FakeQuantInt8", {"x", "s1"}, {"xq"});
+  m.node("FakeQuantInt8", {"x", "s1"}, {"xq"}, {}, kirari::lower::kInternalDomain);
   m.node("Conv", {"xq", "w1", "b1"}, {"t1"}, {attr_ints("pads", {1, 1, 1, 1})});
-  m.node("FakeQuantInt8", {"t1", "s2"}, {"t1q"});
+  m.node("FakeQuantInt8", {"t1", "s2"}, {"t1q"}, {}, kirari::lower::kInternalDomain);
   m.node("Conv", {"t1q", "w2"}, {"t2"});
   m.node("Add", {"t2", "t1q"}, {"sum"});
   m.node("Relu", {"sum"}, {"y"});

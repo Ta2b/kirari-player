@@ -1,5 +1,5 @@
-// POSIX launcher (Linux, macOS): fork and exec under Linux, posix_spawn under macOS, non-blocking pipe read
-// through poll.
+// POSIX launcher (Linux, macOS): vfork and execve under Linux, posix_spawn under macOS, non-blocking pipe
+// read through poll.
 //
 // The child takes its own process group: cancellation and the timeout kill it with everything it may have
 // launched. The player's descriptors are all opened with O_CLOEXEC; the child only receives stdin (null),

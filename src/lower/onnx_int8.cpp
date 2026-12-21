@@ -11,6 +11,7 @@
 
 #include "kernels/ref/half.h"
 #include "lower/int8.h"
+#include "lower/ops.h"
 
 namespace kirari::lower::onnx {
 namespace {
@@ -105,7 +106,8 @@ std::optional<Tensor> fold_dequantized(const Graph& graph, const Node& dequant) 
   const Tensor* scale = positive_scale(graph, dequant);
   const auto axis = quant_axis(dequant);
   if (weights == nullptr || weights->data_type != kInt8 || scale == nullptr || !axis) return std::nullopt;
-  if (scale->dims.empty()) {
+  // A scale of one element (some exporters write [1] for a scalar) is a scalar, as in the pair fusion.
+  if (scale->floats.size() == 1) {
     Tensor out = *weights;
     out.name = dequant.outputs[0];
     out.data_type = scale->data_type;
@@ -179,13 +181,16 @@ std::size_t fuse_int8_quant_pairs(Graph& graph) {
     const Tensor* ds = positive_scale(graph, dequant);
     const auto q_axis = quant_axis(quant);
     const auto d_axis = quant_axis(dequant);
-    if (qs == nullptr || ds == nullptr || !q_axis || !d_axis || qs->floats != ds->floats) continue;
+    // The DequantizeLinear's scale sets the output type: a pair with two scale types is not fused.
+    if (qs == nullptr || ds == nullptr || !q_axis || !d_axis || qs->floats != ds->floats ||
+        qs->data_type != ds->data_type)
+      continue;
 
     // A scale of one element (some exporters write [1] for a scalar) is a scalar.
     if (qs->floats.size() == 1) {
       Node fake{.name = dequant.name.empty() ? quant.name : dequant.name,
                 .op_type = "FakeQuantInt8",
-                .domain = "",
+                .domain = std::string(kInternalDomain),
                 .inputs = {quant.inputs[0], quant.inputs[1]},
                 .outputs = {dequant.outputs[0]}};
       quant = std::move(fake);

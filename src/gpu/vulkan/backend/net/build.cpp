@@ -46,8 +46,7 @@ constexpr std::int64_t kInputNhwcMinChannelsWithoutMatrices = 64;  // Nhwc16 cop
 // motion) keep the player's FP16 contract, but the computation is promoted before any pass: no weight × beta
 // must be rounded again to half precision before the float computation.
 bool rife_full_precision(const lower::Graph& graph, const std::string& model_id, bool fp16) {
-  if (!fp16 || !model_id.starts_with("rife_") || model_id.contains("_fp8") || graph.inputs.size() != 1 ||
-      graph.outputs.empty())
+  if (!fp16 || !model_id.starts_with("rife_") || graph.inputs.size() != 1 || graph.outputs.empty())
     return false;
   const lower::Tensor& input = graph.tensors[graph.inputs.front()];
   return input.type == lower::DataType::F16 && input.dims.size() == 4 &&

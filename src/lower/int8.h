@@ -16,4 +16,9 @@ inline float round_to_int8(float value) {
   return std::clamp(std::nearbyint(value), kInt8Min, kInt8Max);  // ties to even (default mode)
 }
 
+// The value returned by a Conv's rounding: v on the INT8 grid of scale scale.
+inline float quant_round(float v, float scale) {
+  return round_to_int8(v / scale) * scale;
+}
+
 }  // namespace kirari::lower
