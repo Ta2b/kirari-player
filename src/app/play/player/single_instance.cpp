@@ -460,12 +460,12 @@ namespace {
 // waits; a fixed count of attempts let the losers start their own window.
 Answer send_files(const std::wstring& name, const std::string& message) {
   HANDLE pipe = INVALID_HANDLE_VALUE;
-  const auto until = std::chrono::steady_clock::now() + kTakeOverWait;
+  const auto busy_until = std::chrono::steady_clock::now() + kTakeOverWait;
   for (;;) {
     pipe = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     if (pipe != INVALID_HANDLE_VALUE || GetLastError() != ERROR_PIPE_BUSY) break;
     const auto left =
-        std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now());
+        std::chrono::duration_cast<std::chrono::milliseconds>(busy_until - std::chrono::steady_clock::now());
     if (left.count() <= 0) break;
     if (WaitNamedPipeW(name.c_str(), static_cast<DWORD>(std::min<std::int64_t>(left.count(), 1000))) == 0)
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
