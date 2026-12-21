@@ -522,49 +522,6 @@ __global__ void __launch_bounds__(kThreads, 2) glue_conv_kernel(Params p, FusedG
   store<CT, 1, Out::kNhwc>(s, p, ty0, tx0, 0, 0);
 }
 
-// The flows and the mask take five values of the padding. The warp starts again from their values already
-// rounded to FP16 and the second slice keeps the same flow cache as with the wide tile.
-template <int K, class Geo, bool Fixed>
-__device__ __forceinline__ void stage_motion(__half* s, const FusedGlueParams& g,
-                                             const warp::Staged (&src)[K], int x0, int y0) {
-  for (int q = static_cast<int>(threadIdx.x); q < Geo::kIR * Geo::kIC; q += kThreads) {
-    const int row = q / Geo::kIC, col = q % Geo::kIC;
-    const int y = y0 + row, x = x0 + col;
-    const int h = g.height, w = g.width;
-    if (x < 0 || x >= w || y < 0 || y >= h) continue;
-    warp::Axis ax{}, ay{};
-    float f[4];
-    glue::flow_at<K, Fixed>(g, src, x, y, f, ax, ay);
-    auto* slot = s + (row * Geo::kIC + smem_col<2, Geo::kIC>(col)) * kLds;
-    const auto pack = make_uint2(half_bits(f[0], f[1]), half_bits(f[2], f[3]));
-    *reinterpret_cast<uint2*>(slot + 16) = pack;
-    slot[20] = __float2half_rn(glue::z_enlarge(src[K - 1], 4, ax, ay));
-  }
-}
-
-template <class Geo, bool Packed>
-__device__ __forceinline__ void warp_staged_tile(__half* s, const FusedGlueParams& g, int x0, int y0) {
-  for (int q = static_cast<int>(threadIdx.x); q < Geo::kIR * Geo::kIC; q += kThreads) {
-    const int r = q / Geo::kIC, c = q % Geo::kIC;
-    const int x = x0 + c, y = y0 + r;
-    auto* slot = s + (r * Geo::kIC + smem_col<2, Geo::kIC>(c)) * kLds;
-    float v[28]{};
-    if (x >= 0 && x < g.width && y >= 0 && y < g.height) {
-      const auto pack = *reinterpret_cast<const uint2*>(slot + 16);
-      const float2 a = unpack_half2(pack.x), b = unpack_half2(pack.y);
-      const float flow[4]{a.x, a.y, b.x, b.y};
-      glue::warp_images<Packed>(g, x, y, flow, v);
-      v[14] = glue::instant(g);
-      v[15] = __half2float(slot[20]);
-    }
-    auto* to = reinterpret_cast<uint4*>(slot);
-    to[0] = make_uint4(half_bits(v[0], v[1]), half_bits(v[2], v[3]), half_bits(v[4], v[5]),
-                       half_bits(v[6], v[7]));
-    to[1] = make_uint4(half_bits(v[8], v[9]), half_bits(v[10], v[11]), half_bits(v[12], v[13]),
-                       half_bits(v[14], v[15]));
-  }
-}
-
 struct Narrow {
   static constexpr int kTH = kWarps, kWidth = kStagedGlueWidth, kIR = (kTH - 1) * 2 + 3,
                        kIC = (kWidth - 1) * 2 + 3;
@@ -572,11 +529,11 @@ struct Narrow {
 };
 
 // The 16 × 4 tile keeps a single M16 fragment per warp. With the warp and flow computations in two steps,
-// their register use is no longer simultaneous.
-template <int K, bool Packed, bool Fixed = false, int D = 1, Acc A = Acc::kF16>
+// their register use is no longer simultaneous. D2 only (pick_d2_taps).
+template <int K, bool Packed, bool Fixed, int D, Acc A>
 __global__ void __launch_bounds__(kThreads, 2) glue_staged(Params p, FusedGlueParams g) {
   using N = Narrow;
-  static_assert(D == 1 || D == 2);
+  static_assert(D == 2);
   constexpr int CT = 16 * D, Rows = 1;
   constexpr int kNP = CT / 16, kO = CT + 8;
   extern __shared__ __align__(16) unsigned char raw[];
@@ -627,20 +584,12 @@ __global__ void __launch_bounds__(kThreads, 2) glue_staged(Params p, FusedGluePa
     }
   };
   // The two loops give the same slots to the same threads: each reads back its own flow.
-  if constexpr (D == 1) {
-    stage_motion<K, N, Fixed>(s, g, src, x0, y0);
-    warp_staged_tile<N, Packed>(s, g, x0, y0);
-  } else {
-    d2_stage_motion<K, Fixed, N>(s, g, src, x0, y0);
-    d2_warp_staged<Packed, N>(s, g, x0, y0);
-  }
+  d2_stage_motion<K, Fixed, N>(s, g, src, x0, y0);
+  d2_warp_staged<Packed, N>(s, g, x0, y0);
   __syncthreads();
   conv(0);
   __syncthreads();
-  if constexpr (D == 1)
-    glue_half<K, 1, 1, true, Packed, N, Fixed>(s, g, src, y0, x0);
-  else
-    d2_attributes<K, Fixed, N>(s, g, src, x0, y0);
+  d2_attributes<K, Fixed, N>(s, g, src, x0, y0);
   __syncthreads();
   conv(1);
   __syncthreads();
@@ -667,14 +616,6 @@ __global__ void __launch_bounds__(kThreads, 2) glue_staged(Params p, FusedGluePa
     const long dst = static_cast<long>(y) * p.ow + x;
     *reinterpret_cast<uint4*>(p.out + dst * p.out_ld + ch) = finish8(from, p, dst, ch);
   }
-}
-
-template <int K, bool Fixed = false>
-void staged_one(dim3 grid, int smem, cudaStream_t stream, const Params& p, const FusedGlueParams& g) {
-  if (g.encode_hwc4)
-    glue_staged<K, true, Fixed><<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p, g);
-  else
-    glue_staged<K, false><<<grid, kThreads, static_cast<std::size_t>(smem), stream>>>(p, g);
 }
 
 template <int K, int D, int CT, Acc A>
@@ -785,25 +726,6 @@ GlueLaunch pick_d1_direct32(std::span<const int> scales) {
   if (scales.size() == 3 && match_scales<3>(scales)) return d1_direct_one<3>;
   if (scales.size() == 4 && match_scales<4>(scales)) return d1_direct_one<4>;
   return nullptr;
-}
-
-template <int K>
-GlueLaunch staged_scales(std::span<const int> scales) {
-  return match_scales<K>(scales) ? staged_one<K, true> : staged_one<K>;
-}
-
-GlueLaunch pick_staged_glue(std::span<const int> scales) {
-  if (scales.size() == 3) return staged_scales<3>(scales);
-  if (scales.size() == 4) return staged_scales<4>(scales);
-  return nullptr;
-}
-
-int staged_glue_smem(std::span<const int> scales) {
-  int halves = Narrow::kIR * Narrow::kIC * kLds;
-  for (std::size_t j = 0; j < scales.size(); ++j)
-    halves += (j + 1 == scales.size() ? glue::kLastStride : glue::kFlowStride) *
-              glue_span(Narrow::kIC - 1, scales[j]) * glue_span(Narrow::kIR - 1, scales[j]);
-  return halves * 2;
 }
 
 int glue_smem(std::span<const int> scales, int reduce) {
