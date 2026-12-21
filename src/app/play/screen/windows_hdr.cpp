@@ -45,17 +45,9 @@ namespace {
 
 #if defined(_WIN32)
 
-// The Windows 11 24H2 structures (wingdi.h, SDK 10.0.26100), restated here: an older SDK does not have them,
-// and the player tries them before the old toggle.
-constexpr auto kGetAdvancedColorInfo2 = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(15);
+// The Windows 11 24H2 HDR toggle (wingdi.h, SDK 10.0.26100), restated here: an older SDK does not have it,
+// and the player tries it before the old toggle.
 constexpr auto kSetHdrState = static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(16);
-struct AdvancedColorInfo2 {
-  DISPLAYCONFIG_DEVICE_INFO_HEADER header;
-  UINT32 value;  // bit 4: highDynamicRangeSupported, bit 5: highDynamicRangeUserEnabled
-  UINT32 color_encoding;
-  UINT32 bits_per_channel;
-  UINT32 active_color_mode;
-};
 struct SetHdrState {
   DISPLAYCONFIG_DEVICE_INFO_HEADER header;
   UINT32 value;  // bit 0: enableHdr
@@ -69,20 +61,13 @@ std::string monitor_of(const DISPLAYCONFIG_PATH_INFO& path) {
   return core::to_utf8(std::filesystem::path(std::wstring(target.monitorDevicePath)));
 }
 
-// The target's HDR: 24H2's if it answers (HDR alone, not the advanced colour of an SDR screen); otherwise
-// advanced colour, without an SDR screen that forces it (wideColorEnforced).
+// The target's HDR, by the rule the screen facts share (hdr_of).
 HdrScreen screen_of(const DISPLAYCONFIG_PATH_INFO& path) {
   HdrScreen out{.monitor = monitor_of(path)};
-  AdvancedColorInfo2 info2{};
-  info2.header = {kGetAdvancedColorInfo2, sizeof(info2), path.targetInfo.adapterId, path.targetInfo.id};
-  if (DisplayConfigGetDeviceInfo(&info2.header) == ERROR_SUCCESS) {
-    out.supported = (info2.value & (1U << 4)) != 0;
-    out.active = (info2.value & (1U << 5)) != 0;
-    return out;
-  }
   if (const auto color = advanced_color(path)) {
-    out.supported = color->advancedColorSupported != 0 && color->wideColorEnforced == 0;
-    out.active = color->advancedColorEnabled != 0 && color->wideColorEnforced == 0;
+    const HdrState hdr = hdr_of(*color);
+    out.supported = hdr.supported;
+    out.active = hdr.active;
   }
   return out;
 }
@@ -127,9 +112,6 @@ std::optional<HdrApi> set_hdr(const std::string& monitor, bool on,
 
 #else
 
-std::optional<HdrScreen> window_screen(SDL_Window*) {
-  return std::nullopt;
-}
 std::optional<HdrApi> set_hdr(const std::string&, bool, std::optional<HdrApi> = std::nullopt) {
   return std::nullopt;
 }
@@ -152,12 +134,24 @@ void remove_marker(const std::filesystem::path& marker) {
 
 // --- The toggle ---
 
+HdrSystem windows_hdr_system() {
+#if defined(_WIN32)
+  return {.screen = [](SDL_Window* window) { return window_screen(window); },
+          .set = [](const std::string& monitor, bool on,
+                    std::optional<HdrApi> only) { return set_hdr(monitor, on, only); }};
+#else
+  return {};  // nothing to switch: no thread for a stub
+#endif
+}
+
 WindowsHdr::~WindowsHdr() {
   thread_ = {};  // stopped and joined: the toggle in progress finishes, the pending one is dropped
   restore();
 }
 
 void WindowsHdr::follow(SDL_Window* window, bool wanted, const std::filesystem::path& settings_dir) {
+  if (!system_.screen || !system_.set) return;
+  if (!wanted && !thread_.joinable()) return;  // never started: nothing turned on to give back
   {
     const std::scoped_lock lock(mutex_);
     pending_ = Request{.window = window, .wanted = wanted, .settings_dir = settings_dir};
@@ -167,27 +161,37 @@ void WindowsHdr::follow(SDL_Window* window, bool wanted, const std::filesystem::
   wake_.notify_one();
 }
 
+void WindowsHdr::settle() {
+  std::unique_lock lock(mutex_);
+  idle_.wait(lock, [&] { return !pending_ && !busy_; });
+}
+
 void WindowsHdr::run(const std::stop_token& stop) {
   while (true) {
     std::unique_lock lock(mutex_);
     wake_.wait(lock, stop, [&] { return pending_.has_value(); });
     if (stop.stop_requested()) return;
     const std::optional<Request> request = std::exchange(pending_, std::nullopt);
+    busy_ = true;
     lock.unlock();
     if (request) apply(*request);
+    lock.lock();
+    busy_ = false;
+    lock.unlock();
+    idle_.notify_all();
   }
 }
 
 void WindowsHdr::apply(const Request& request) {
   marker_ = hdr_marker(request.settings_dir);
   const std::optional<HdrScreen> here =
-      request.window != nullptr ? window_screen(request.window) : std::nullopt;
+      request.window != nullptr ? system_.screen(request.window) : std::nullopt;
   const HdrMove move = hdr_move(request.wanted, switched_, here);
   if (move == HdrMove::Restore || move == HdrMove::Swap) restore();
   if ((move != HdrMove::TurnOn && move != HdrMove::Swap) || !here) return;
   // The file first: a crash during the toggle leaves enough to restore the screen at the next launch.
   write_marker(marker_, here->monitor);
-  const std::optional<HdrApi> api = set_hdr(here->monitor, true);
+  const std::optional<HdrApi> api = system_.set(here->monitor, true, std::nullopt);
   if (!api) {
     log_channel("app")->warn("Windows HDR: screen {} refuses the switch", here->monitor);
     remove_marker(marker_);
@@ -200,7 +204,7 @@ void WindowsHdr::apply(const Request& request) {
 
 void WindowsHdr::restore() {
   if (!switched_) return;
-  if (set_hdr(*switched_, false, switched_api_))
+  if (system_.set(*switched_, false, switched_api_))
     log_channel("app")->info("Windows HDR set back as it was ({})", *switched_);
   else
     log_channel("app")->warn("Windows HDR: screen {} could not be set back to SDR", *switched_);

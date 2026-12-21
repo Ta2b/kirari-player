@@ -251,7 +251,7 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   tile_facts(rf, setup_,
              TileContext{.before_warp = warps_spanned(),
                          .previous_spanned = reuse_.spanned_is(previous_),
-                         .previous_graded = span_graded_[span_of_[current_ ^ 1U]],
+                         .previous_graded = span_graded_[span_of_[current_ ^ 1U]] != 0,
                          .ungraded_kept = reuse_.ungraded_of == span_of_[current_ ^ 1U],
                          .output_has_source = output_has_source_,
                          .intermediates = intermediates_,
@@ -331,7 +331,7 @@ std::expected<void, Refusal> UpscaleStage::span_body() {
   const std::uint32_t before = span_of_[current_ ^ 1U];
   if (reuse_.ungraded_of == span_of_[current_]) reuse_.ungraded_of.reset();  // this buffer is about to change
   const gpu::Tensor* previous =
-      ungraded_previous(reuse_, spanned(current_ ^ 1U), before, span_graded_[before]);
+      ungraded_previous(reuse_, spanned(current_ ^ 1U), before, span_graded_[before] != 0);
   if (previous == nullptr) drop_plan(reuse_);
   const bool tiled = previous != nullptr && send_tiles(reuse_, *setup_.engine, previous);
   auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
@@ -377,13 +377,13 @@ std::expected<void, Refusal> UpscaleStage::span_current() {
 
 std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, const Previous& at,
                                                          bool debanded) {
-  span_graded_[buf] = false;
+  span_graded_[buf] = 0;
   if (reuse_.ungraded_of == buf) reuse_.ungraded_of.reset();
   if (!setup_.grader || setup_.yuv_slots) return {};
   KIRARI_TRACE("grade before the warp");
   // The pre-grade copy, if the tiles can be used and the grade wrote the previous frame: a grader that does
   // not grade (setting, display) costs no copy.
-  if (span_graded_[buf ^ 1U] && keeps_ungraded(setup_, reuse_)) {
+  if (span_graded_[buf ^ 1U] != 0 && keeps_ungraded(setup_, reuse_)) {
     if (auto ok = keep_ungraded(*setup_.backend, spanned_[buf]->tensor(), buf, reuse_); !ok) return ok;
   }
   const GradedSource source{.epoch = at.epoch, .pts_us = at.pts_us};
@@ -398,8 +398,8 @@ std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, cons
   return {};
 }
 
-bool UpscaleStage::source_graded() const {
-  return warps_spanned() && span_graded_[span_of_[current_]];
+std::uint32_t UpscaleStage::source_graded() const {
+  return warps_spanned() ? span_graded_[span_of_[current_]] : 0;
 }
 
 RingStage::Output UpscaleStage::source_output(std::int64_t pts_us, SourceId id) const {
@@ -411,9 +411,9 @@ RingStage::Output UpscaleStage::source_output(std::int64_t pts_us, SourceId id) 
                 .graded = source_graded()};
 }
 
-bool UpscaleStage::pair_graded() const {
-  return span_graded_[span_of_[current_ ^ 1U]] &&
-         span_graded_[smooth_first_ ? span_ahead_buf_ : span_of_[current_]];
+std::uint32_t UpscaleStage::pair_graded() const {
+  const std::uint32_t b = span_graded_[smooth_first_ ? span_ahead_buf_ : span_of_[current_]];
+  return span_graded_[span_of_[current_ ^ 1U]] != 0 ? b : 0;
 }
 
 // --- Writing the slot ---

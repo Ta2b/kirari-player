@@ -6,9 +6,10 @@
 //
 // The domain: detail is always measured on encoded values (gamma or PQ), never in linear light. SCALED
 // receives the image linear or encoded depending on whether libplacebo linearized it for its filter; the
-// first pass, on LINEAR, forces it for any SDR source (an HDR source is never linearized), and
-// `sharpen_linear` tells the second which of the two it receives. Before, the same strength gave a different
-// edge in fullscreen and in a smaller window.
+// first pass, on LINEAR, forces it for an SDR source, and the second encodes it back (`sharpen_linear`).
+// Before, the same strength gave a different edge in fullscreen and in a smaller window. An HDR source takes
+// a variant built by the player (render/sharpen.h): without the LINEAR pass, which would linearize it too,
+// and with the second pass on PREOUTPUT, where it is in the output's encoded values (`sharpen_linear` 0).
 
 //!PARAM sharpness
 //!DESC Sharpening strength (0 = none, 1 = strongest)
@@ -18,7 +19,7 @@
 0.0
 
 //!PARAM sharpen_linear
-//!DESC SCALED in linear light (SDR source) or encoded (HDR source)
+//!DESC The pass receives linear light (SDR source, SCALED) or encoded values (HDR source, PREOUTPUT)
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
@@ -40,8 +41,8 @@ vec4 hook() {
 //!BIND HOOKED
 //!DESC Kirari sharpening (adaptive unsharp mask)
 
-// Linear to gamma 2.2 and back, sign kept (a filter with negative lobes goes outside 0 to 1); nothing on an
-// HDR source, already encoded.
+// Linear to gamma 2.2 and back, sign kept (a filter with negative lobes goes outside 0 to 1); nothing in the
+// HDR variant, already encoded.
 vec3 encoded(vec3 v) {
   return sharpen_linear > 0.5 ? sign(v) * pow(abs(v), vec3(1.0 / 2.2)) : v;
 }

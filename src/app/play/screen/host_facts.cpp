@@ -190,7 +190,7 @@ double windows_sdr_white_nits(const wchar_t* device) {
   for (const DISPLAYCONFIG_PATH_INFO& path : active->paths) {
     if (!path_on(path, device)) continue;
     const auto color = advanced_color(path);
-    if (!color || color->advancedColorEnabled == 0) continue;
+    if (!color || !hdr_of(*color).active) continue;
     DISPLAYCONFIG_SDR_WHITE_LEVEL white{};
     white.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, sizeof(white), path.targetInfo.adapterId,
                     path.targetInfo.id};
@@ -201,14 +201,15 @@ double windows_sdr_white_nits(const wchar_t* device) {
 }
 
 // Does Windows have HDR active ("Use HDR") on the screen with this GDI name? SDL does not always see it with
-// Vulkan: it returns a headroom of 1.00 on a screen Windows says is in HDR.
+// Vulkan: it returns a headroom of 1.00 on a screen Windows says is in HDR. The HDR toggle's rule (hdr_of):
+// an SDR screen under automatic colour management is not HDR.
 bool windows_hdr_active(const wchar_t* device) {
   const std::optional<ActivePaths> active = active_paths();
   if (!active) return false;
   return std::ranges::any_of(active->paths, [&](const DISPLAYCONFIG_PATH_INFO& path) {
     if (!path_on(path, device)) return false;
     const auto color = advanced_color(path);
-    return color && color->advancedColorEnabled != 0;
+    return color && hdr_of(*color).active;
   });
 }
 
@@ -318,8 +319,11 @@ std::string describe_hdr(SDL_Window* window) {
     for (std::size_t i = 0; i < active->paths.size(); ++i) {
       const auto color = advanced_color(active->paths[i]);
       if (!color) continue;
-      text += std::format("; Windows screen {}: HDR supported={} enabled={}", i,  // i18n-ok: log
-                          color->advancedColorSupported != 0, color->advancedColorEnabled != 0);
+      const HdrState hdr = hdr_of(*color);
+      text += std::format(
+          "; Windows screen {}: HDR supported={} enabled={} (advanced colour {}, ACM {}, 24H2 {})",  // i18n-ok:
+                                                                                                     // log
+          i, hdr.supported, hdr.active, color->enabled, color->wide_enforced, color->info2.has_value());
     }
   }
 #endif

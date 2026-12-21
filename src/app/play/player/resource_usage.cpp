@@ -101,8 +101,17 @@ std::string describe(const ProcessResources& resources) {
   std::string out;
   const auto add = [&](const std::string& part) { out += out.empty() ? part : ", " + part; };
   constexpr double kMib = 1024.0 * 1024.0;
+  // Not the same measure on both systems (the logs do not compare as is): the private commit under Windows,
+  // reserved driver memory included; anonymous resident memory and swap under Linux.
+#if defined(_WIN32)
+  constexpr const char* kMeasure = "private commit";
+#else
+  constexpr const char* kMeasure = "anonymous RSS + swap";
+#endif
   if (resources.resident_bytes)
-    add(std::format("memory {:.0f} MiB", static_cast<double>(*resources.resident_bytes) / kMib));  // i18n-ok
+    add(std::format("memory {:.0f} MiB ({})",
+                    static_cast<double>(*resources.resident_bytes) / kMib,  // i18n-ok
+                    kMeasure));
   if (resources.threads) add(std::format("{} threads", *resources.threads));
   if (resources.handles) add(std::format("{} descriptors", *resources.handles));  // i18n-ok: log
   return out.empty() ? std::string("unknown") : out;                              // i18n-ok: log

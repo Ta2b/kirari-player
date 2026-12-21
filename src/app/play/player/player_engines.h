@@ -177,7 +177,9 @@ struct Player {
   // every round of the loop.
   std::int64_t services_at_us = 0;
   ScreenshotSaver screenshots;  // the screenshots written in the background (s key)
-  WindowsHdr windows_hdr;       // Windows HDR turned on for the duration of playback, restored at the end
+  // Windows HDR turned on for the duration of playback: play()'s, which keeps it from one episode to the next
+  // and restores it on the home screen or at closing.
+  WindowsHdr& windows_hdr;
 };
 
 // --- Backend, loading screen and preparation refusals ---

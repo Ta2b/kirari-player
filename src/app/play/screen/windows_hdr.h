@@ -1,9 +1,11 @@
 // Windows HDR for the duration of playback: an option, off by default, turns on "Use HDR" on the window's
-// screen only when a video starts, then restores it as it was: at the end of the video (before the home
-// screen or the next episode, Player living for one video), when the window moves to another screen, when the
-// option or the HDR output are turned off, and at the next launch after a crash (the windows-hdr.txt file in
-// the settings folder keeps the screen turned on as long as it is not restored). Requested on r/OLED_Gaming:
-// a desktop left in HDR wears the panel. Outside Windows, nothing toggles.
+// screen only when a video starts, then restores it as it was: back to the home screen or when the player
+// closes, when the window moves to another screen, when the option or the HDR output are turned off, and at
+// the next launch after a crash (the windows-hdr.txt file in the settings folder keeps the screen turned on
+// as long as it is not restored). It stays on from one episode to the next: play() owns it, above the Player
+// of each video, otherwise each episode change turned the screen off then on again (two resyncs, a black
+// screen, the next episode opened in SDR). Requested on r/OLED_Gaming: a desktop left in HDR wears the
+// panel. Outside Windows, nothing toggles.
 //
 // API: DisplayConfigSetDeviceInfo with DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE (16) since Windows 11 24H2,
 // which separates HDR from advanced colour (ACM); otherwise
@@ -13,11 +15,13 @@
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <stop_token>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include <SDL3/SDL_video.h>
 
@@ -50,19 +54,28 @@ bool hdr_state_unknown(long refused);
 // The file that keeps the turned-on screen as long as it is not restored.
 std::filesystem::path hdr_marker(const std::filesystem::path& settings_dir);
 
+// What the toggle reads and switches: Windows's display configuration by default, a double in the tests.
+struct HdrSystem {
+  std::function<std::optional<HdrScreen>(SDL_Window*)> screen;  // the window's screen
+  // Switches the screen with this monitor path; `only`: the API that turned it on. Returns the API that did.
+  std::function<std::optional<HdrApi>(const std::string& monitor, bool on, std::optional<HdrApi> only)> set;
+};
+HdrSystem windows_hdr_system();
+
 class WindowsHdr {
  public:
-  WindowsHdr() = default;
+  explicit WindowsHdr(HdrSystem system = windows_hdr_system()) : system_(std::move(system)) {}
   WindowsHdr(const WindowsHdr&) = delete;
   WindowsHdr& operator=(const WindowsHdr&) = delete;
-  // Joins the thread, then restores the screen the player turned on: at the end of the video, no longer on
-  // playback.
+  // Joins the thread, then restores the screen the player turned on: the player closes.
   ~WindowsHdr();
 
-  // wanted: the option is ticked and the HDR output is not disabled. Requests the step hdr_move says, done on
-  // a separate thread (DisplayConfigSetDeviceInfo holds for more than a second); a pending request is
-  // replaced. Only call on a change (of wanted or of screen).
+  // wanted: the option is ticked and the HDR output is not disabled; false on the home screen. Requests the
+  // step hdr_move says, done on a separate thread (DisplayConfigSetDeviceInfo holds for more than a second);
+  // a pending request is replaced. Only call on a change (of wanted or of screen).
   void follow(SDL_Window* window, bool wanted, const std::filesystem::path& settings_dir);
+  // Waits until the requests made so far are done.
+  void settle();
 
  private:
   struct Request {
@@ -74,9 +87,12 @@ class WindowsHdr {
   void apply(const Request& request);
   void restore();  // on the thread, or in the destructor once the thread is joined
 
+  HdrSystem system_;
   std::mutex mutex_;
   std::condition_variable_any wake_;
+  std::condition_variable_any idle_;
   std::optional<Request> pending_;
+  bool busy_ = false;                    // a request is being applied
   std::optional<std::string> switched_;  // of the thread
   std::optional<HdrApi> switched_api_;   // of the thread: given back with the API that turned it on
   std::filesystem::path marker_;         // of the thread

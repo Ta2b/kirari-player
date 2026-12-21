@@ -548,8 +548,11 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   Announced announced;  // the update seen, the calibration of another card
   const HomeScreen home{
       .screen = **screen, .ui = **ui, .options = options, .paths = paths, .settings_path = settings_path};
+  WindowsHdr windows_hdr;  // destroyed before the window: its thread joined, then the screen restored
   while (true) {
     if (file.empty()) {
+      // Back to the home screen: Windows HDR turned on for playback is restored; the next episode keeps it.
+      windows_hdr.follow((*screen)->window(), false, settings_path.parent_path());
       HomeState state{.saved = *saved, .engines = *engines, .next_key = next_key, .snapshot = snapshot};
       auto picked = run_home(home, state, problem);
       if (!picked && relaunch_after_loss(picked.error(), {}, std::nullopt, false)) return {};
@@ -665,7 +668,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .details = settings.stats.all,
                   .next_key = next_key,
                   .engines = std::move(*engines),
-                  .display = window_display((*screen)->window())};
+                  .display = window_display((*screen)->window()),
+                  .windows_hdr = windows_hdr};
     library_now = &player.library;
     engines_now = &player.engines;
     player.shots = options.bench_out ? nullptr : &shots;  // chain_shots.h, shot_work

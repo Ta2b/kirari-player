@@ -341,8 +341,14 @@ TEST_CASE("Window's display: two displays of the same model are no longer confus
   CHECK(pick_display(found, "DP-2")->connector == "card1-DP-2");
   CHECK(pick_display(found, "MAG 272U (DP-2)")->vrr_armed == false);
   CHECK(pick_display(found, "DP-1")->connector == "card1-DP-1");
-  // "DP-1" is not read inside "DP-10": no recognised name, the first one as before.
-  CHECK(pick_display({left, tv}, "DP-10")->connector == "card1-DP-1");
+  // "DP-1" is not read inside "DP-10": no recognised name among several screens, unknown rather than the
+  // first one's peak and VRR (E22-02).
+  CHECK_FALSE(pick_display({left, tv}, "DP-10"));
+  CHECK_FALSE(pick_display(found, "Generic PnP Monitor"));
+  DisplayFacts other_card = left;
+  other_card.connector = "card0-DP-1";
+  other_card.name = "LG TV";
+  CHECK_FALSE(pick_display({left, other_card}, "DP-1"));  // the same output on two cards, no name matches
   // A single model: its connector and its state, as before.
   CHECK(pick_display(found, "LG TV")->connector == "card1-HDMI-A-1");
   CHECK(pick_display({tv}, "n'importe quoi")->connector == "card1-HDMI-A-1");

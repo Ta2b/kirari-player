@@ -45,6 +45,23 @@ void remove_orphans(const fs::path& path, const std::string& prefix) {
   }
 }
 
+#if !defined(_WIN32)
+// The whole text through fd, then fd closed, in every case. A signal during write (curl's SIGCHLD, a
+// profiler) is not a failure: the write is taken up again.
+bool write_all(int fd, std::string_view text) {
+  for (std::string_view left = text; !left.empty();) {
+    const ssize_t wrote = ::write(fd, left.data(), left.size());
+    if (wrote < 0 && errno == EINTR) continue;
+    if (wrote <= 0) {
+      ::close(fd);
+      return false;
+    }
+    left.remove_prefix(static_cast<std::size_t>(wrote));
+  }
+  return ::close(fd) == 0;
+}
+#endif
+
 }  // namespace
 
 std::expected<void, Refusal> write_private_file(const fs::path& given, std::string_view text) {
@@ -76,16 +93,7 @@ std::expected<void, Refusal> write_private_file(const fs::path& given, std::stri
   if (fd < 0)
     return refuse(RefusalCode::FileUnwritable,
                   std::format("{}: cannot create", core::to_utf8(path.filename())));
-  for (std::string_view left = text; !left.empty();) {
-    const ssize_t wrote = ::write(fd, left.data(), left.size());
-    if (wrote < 0 && errno == EINTR) continue;
-    if (wrote <= 0) {
-      ::close(fd);
-      return failed("cannot write");
-    }
-    left.remove_prefix(static_cast<std::size_t>(wrote));
-  }
-  if (::close(fd) != 0) return failed("cannot write");
+  if (!write_all(fd, text)) return failed("cannot write");
 #endif
   // Retried as write_atomic does: under Windows, Defender scanning the new file refuses the flush for a
   // moment.
@@ -119,16 +127,7 @@ std::expected<void, Refusal> write_private_scratch(const fs::path& path, std::st
   if (fd < 0)
     return refuse(RefusalCode::FileUnwritable,
                   std::format("{}: cannot create", core::to_utf8(path.filename())));
-  std::string_view left = text;
-  while (!left.empty()) {
-    const ssize_t wrote = ::write(fd, left.data(), left.size());
-    if (wrote <= 0) {
-      ::close(fd);
-      return failed("cannot write");
-    }
-    left.remove_prefix(static_cast<std::size_t>(wrote));
-  }
-  if (::close(fd) != 0) return failed("cannot write");
+  if (!write_all(fd, text)) return failed("cannot write");
 #endif
   return {};
 }

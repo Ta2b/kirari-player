@@ -24,19 +24,21 @@ namespace kirari::app::play {
 using namespace upscale_test;
 namespace {
 
-enum class Answer { Graded, Nothing, Refused };
+// Switching: graded for output 1, then for output 2 from the third source on (an HDR/SDR switch).
+enum class Answer { Graded, Nothing, Refused, Switching };
 
 class CountingGrader final : public SourceGrader {
  public:
   explicit CountingGrader(Answer answer) : answer_(answer) {}
-  std::expected<bool, Refusal> grade(gpu::KernelOps& /*ops*/, const gpu::Tensor& rgb, bool /*debanded*/,
-                                     const GradedSource& source) override {
+  std::expected<std::uint32_t, Refusal> grade(gpu::KernelOps& /*ops*/, const gpu::Tensor& rgb,
+                                              bool /*debanded*/, const GradedSource& source) override {
     ++calls;
     grade_pts.push_back(source.pts_us);
     graded.push_back(rgb.handle);  // read by the test once the stage is stopped
     if (answer_ == Answer::Refused)
       return std::unexpected(Refusal{.code = RefusalCode::FeatureUnavailable, .detail = "trial"});
-    return answer_ == Answer::Graded;
+    if (answer_ == Answer::Switching) return calls <= 2 ? 1U : 2U;
+    return answer_ == Answer::Graded ? 1U : 0U;
   }
   std::atomic<int> calls{0};
   std::vector<std::int64_t> grade_pts;
@@ -99,6 +101,22 @@ TEST_CASE("gpu stage: grade before the warp, one grade per SPAN and all frames g
   CHECK(grader->calls == static_cast<int>(rig.backend.count("engine span")));
   CHECK(grader->calls == 5);  // the held drawing reuses 2's graded buffer
   for (const RingFrame& frame : frames) CHECK(frame.graded);
+}
+
+// The display tags each graded frame with the output it was graded for (E21-02): the frames graded before an
+// HDR/SDR switch keep the old output, a pair that straddles it takes the new one.
+TEST_CASE("gpu stage: each graded frame carries the output it was graded for", "[app][stage]") {
+  Rig rig;
+  auto grader = std::make_shared<CountingGrader>(Answer::Switching);
+  const std::vector<RingFrame> frames = play(rig, grader);
+  REQUIRE_FALSE(frames.empty());
+  CHECK(frames.front().graded == 1);
+  CHECK(frames.back().graded == 2);
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    CAPTURE(i);
+    CHECK((frames[i].graded == 1 || frames[i].graded == 2));
+    if (i > 0) CHECK(frames[i].graded >= frames[i - 1].graded);
+  }
 }
 
 TEST_CASE("gpu stage: Smooth grades the future drawing at its own pts", "[app][stage][smooth]") {

@@ -693,11 +693,12 @@ class UpscaleStage final : public RingStage {
   // The grade before the warp of spanned_'s buf buffer, right after its SPAN: span_graded_ records it. A
   // refusal of the grade stops it for the playback (the display takes over), without stopping the video.
   std::expected<void, Refusal> grade_spanned(std::uint32_t buf, const Previous& source, bool debanded);
-  std::array<bool, 2> span_graded_{};
+  std::array<std::uint32_t, 2> span_graded_{};  // the grade's output (RingFrame::graded), 0: not graded
   // The source shown graded (warps_spanned only); the intermediate frame if both its sources are, a pair
-  // straddling a grade change staying on screen.
-  bool source_graded() const;
-  bool pair_graded() const;
+  // straddling a grade change staying on screen. Graded for two outputs (an HDR/SDR switch between them), it
+  // is tagged with the second one's.
+  std::uint32_t source_graded() const;
+  std::uint32_t pair_graded() const;
   // The output of a source frame shown as is.
   Output source_output(std::int64_t pts_us, SourceId id) const;
   const gpu::Tensor& smooth_b_rgb() const {

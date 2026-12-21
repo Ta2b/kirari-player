@@ -24,6 +24,7 @@
 #include <spdlog/logger.h>
 
 #include "app/play/player/links.h"
+#include "app/play/screen/graded_outputs.h"
 #include "app/play/screen/placebo_feedback.h"
 #include "app/play/screen/placebo_imgui.h"
 #include "app/play/screen/placebo_screen.h"
@@ -169,7 +170,9 @@ struct PlaceboScreen::Impl {
   void open_shader_cache(const std::filesystem::path& file);
   void keep_shader_cache(std::int64_t now_us);  // during the session, on a separate thread
   void save_shader_cache();
-  std::expected<void, Refusal> compose(const pl_frame* image, const pl_frame& target);
+  // profiled: the render counts in the GPU profiles and the stats; not an offscreen render (snapshot,
+  // screenshot), which would add a sample to them.
+  std::expected<void, Refusal> compose(const pl_frame* image, const pl_frame& target, bool profiled = true);
   // The video frame's hooks, in their order (Anime4K, sharpening, grade); their number.
   std::size_t video_hooks(std::array<const pl_hook*, 16>& hooks, const pl_frame* image, bool graded_now);
   // A rendered pass (libplacebo callback): its GPU time, counted for display, grade or Anime4K.
@@ -276,6 +279,7 @@ struct PlaceboScreen::Impl {
   int snapshot_count = 1;  // presentations to write, numbered if there are several
   int snapshot_index = 0;
   std::optional<bool> capture_wanted;  // true: with the subtitles
+  bool capture_sdr_noted = false;      // a screenshot of an HDR10 output said once to come out SDR
   std::optional<ScreenCapture> captured;
   std::optional<render::Grade> grade;  // absent if the hooks do not read (said in the log)
   render::GradeChoice grade_choice;    // set by set_grade
@@ -318,8 +322,9 @@ struct PlaceboScreen::Impl {
   double announced_fall(double max_nits, double reference);
   FinalScaler final_scaler = FinalScaler::Default;  // set by set_finish
   bool deband = false;
-  bool frame_debanded = false;  // the shown frame was debanded before SPAN (RingFrame::debanded)
-  bool frame_graded = false;    // the shown frame was graded before the warp (RingFrame::graded)
+  bool frame_debanded = false;         // the shown frame was debanded before SPAN (RingFrame::debanded)
+  bool frame_graded = false;           // the shown frame was graded before the warp (RingFrame::graded)
+  std::uint32_t frame_graded_for = 0;  // and the output it was graded for (graded_outputs.h)
   // The AV1 grain of the shown frame (RingFrame::grain), resynthesized before the grade
   // (render/film_grain.h).
   std::shared_ptr<const Av1Grain> frame_grain;
@@ -335,6 +340,7 @@ struct PlaceboScreen::Impl {
   // The grade the screen applies, published at each presentation for the grade before the warp
   // (source_grade.h).
   std::shared_ptr<SourceGradeShare> source_grade_share = std::make_shared<SourceGradeShare>();
+  GradedOutputs graded_outputs;  // the outputs published to it, by serial
   void publish_source_grade(const pl_color_space& target);
   // Before each presentation, on target_color: the pending grade, the PQ or SDR choice, KWin, then publishing
   // to the grade before the warp.
@@ -343,7 +349,8 @@ struct PlaceboScreen::Impl {
   int look_path_noted = -1;  // the look's path in the log (note_look_path); -1: not said yet
   void take_frame_marks(const RingFrame* frame) {
     frame_debanded = frame != nullptr && frame->debanded;
-    frame_graded = frame != nullptr && frame->graded;
+    frame_graded_for = frame != nullptr ? frame->graded : 0;
+    frame_graded = frame_graded_for != 0;
     frame_grain = frame != nullptr ? frame->grain : nullptr;
     // An intermediate frame receives new grain, the same for the same instant of the same pair.
     frame_grain_salt = frame != nullptr ? render::grain_salt(frame->t_num, frame->t_den) : 0;
@@ -352,8 +359,11 @@ struct PlaceboScreen::Impl {
   }
   std::int64_t shown_pts = kNoPts;  // the shown frame, for a snapshot's log
   bool shown_source = false;        // a source, not an interpolated instant
-  // Graded before the warp, the frame is already in the output's space: neither conversion nor compression.
-  pl_color_space frame_color() const { return frame_graded ? target_color : source; }
+  // Graded before the warp, the frame is in the space of the output it was graded for: the current one,
+  // neither conversion nor compression; another one after an HDR/SDR switch, which libplacebo converts.
+  pl_color_space frame_color() const {
+    return frame_graded ? graded_outputs.color_of(frame_graded_for, target_color) : source;
+  }
   int sharpness = 0;                       // set by set_finish, 0 to 100 %
   std::optional<render::Sharpen> sharpen;  // absent if the hook does not read (said in the log)
   // The open chain's Anime4K (set_anime4k): its shaders go before sharpening and the grade.
