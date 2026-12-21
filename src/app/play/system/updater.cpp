@@ -34,6 +34,9 @@
 #ifndef KIRARI_UPDATE_PUBKEY
 #define KIRARI_UPDATE_PUBKEY ""
 #endif
+#ifndef KIRARI_UPDATE_PUBKEY_BACKUP
+#define KIRARI_UPDATE_PUBKEY_BACKUP ""
+#endif
 #ifndef KIRARI_VERSION
 #define KIRARI_VERSION "0.0.0"
 #endif
@@ -88,6 +91,9 @@ std::expected<void, Refusal> fetch(std::string_view url, const fs::path& file, i
   const auto curl = system_tool("curl");
   if (!curl)
     return refuse(RefusalCode::LibraryUnavailable, i18n::tr("curl not found: cannot check for updates"));
+  if (!curl_command_url(url))
+    return refuse(RefusalCode::FieldOutOfRange,
+                  std::format("{}: {}", i18n::tr("download"), i18n::tr("address refused")));
   // A manifest or an index fits in a few KB. Under Windows, the proxy and revocation checked on a best-effort
   // basis, like the engines.
   std::vector<std::string> args = curl_https_args(url, max_bytes, max_seconds);
@@ -163,9 +169,10 @@ std::string_view release_repo() {
 
 std::string download_page_url(std::string_view notes_url, std::string_view repo) {
   const std::string prefix = std::format("https://github.com/{}/", repo);
-  // Without "..": a path going up would leave the releases repository.
+  // Without "..", nor any "%" escape (a browser reads "%2e%2e" as ".."): a path going up would leave the
+  // releases repository.
   if (!repo.empty() && notes_url.starts_with(prefix) && notes_url.size() > prefix.size() &&
-      !notes_url.contains(".."))
+      !notes_url.contains("..") && !notes_url.contains('%') && curl_command_url(notes_url))
     return std::string(notes_url);
   return releases_page(repo);
 }
@@ -185,6 +192,14 @@ std::vector<std::string> update_public_keys(const std::vector<std::string>& revo
     if (!is_revoked(key)) keys.push_back(std::move(key));
   }
   return keys;
+}
+
+bool curl_command_text(std::string_view text) {
+  return std::ranges::all_of(text, [](char c) { return c >= 0x20 && c <= 0x7E; });
+}
+
+bool curl_command_url(std::string_view url) {
+  return !url.empty() && curl_command_text(url) && url.find_first_of(" \"\\") == std::string_view::npos;
 }
 
 std::vector<std::string> curl_https_args(std::string_view url, std::int64_t max_bytes, int max_seconds) {
@@ -231,8 +246,8 @@ bool fetch_https_pair(std::string_view manifest_url, const fs::path& manifest, c
     return std::ranges::all_of(core::to_utf8(file.filename()),
                                [](char c) { return static_cast<unsigned char>(c) < 0x80; });
   };
-  if (!curl || manifest.parent_path() != signature.parent_path() || manifest.parent_path().empty() ||
-      !ascii(manifest) || !ascii(signature))
+  if (!curl || !curl_command_url(manifest_url) || manifest.parent_path() != signature.parent_path() ||
+      manifest.parent_path().empty() || !ascii(manifest) || !ascii(signature))
     return false;
   const std::string signature_url = std::format("{}.sig", manifest_url);
   std::vector<std::string> args = curl_https_args(manifest_url, kMaxFetchBytes, max_seconds);
@@ -392,7 +407,7 @@ std::expected<CheckResult, Refusal> check_for_update(const std::stop_token& stop
     return refuse(RefusalCode::HashMismatch, i18n::tr("the manifest signature is wrong: update ignored"));
   auto manifest = core::parse_update_manifest(manifest_text);
   if (!manifest) {
-    // core's detail is in French, for the log; the screen says the same thing in the chosen language.
+    // core's detail is technical, for the log; the screen says it in the chosen language.
     log_channel("app")->info("update manifest: {}",  // i18n-ok: log
                              manifest.error().detail);
     return refuse(manifest.error().code, i18n::tr("the update manifest is unreadable or incomplete"));
@@ -453,12 +468,16 @@ std::expected<std::string, Refusal> run_update_check(UpdateState& state, const s
   }
   state.last_error.clear();
   if (!checked->newer) {
+    // A release withdrawn by the maintainer: what was downloaded or prepared for it is not installed at the
+    // next closing either (the folders go with the leftovers, clean_install_leftovers).
     state.latest_version.clear();
     state.notes_url.clear();
+    forget_withdrawn(state, installed_version());
     return checked->message;
   }
   state.latest_version = checked->newer->version;
   state.notes_url = checked->newer->notes_url;
+  forget_withdrawn(state, state.latest_version);
   return checked->message;
 }
 

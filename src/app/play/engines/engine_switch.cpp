@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "core/engine_names.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -17,11 +18,6 @@ constexpr std::array<std::pair<std::string_view, core::EngineId>, 2> kLibraries{
     {"vulkan", core::EngineId::Vulkan},
     {"cuda", core::EngineId::Cuda},
 }};
-// The libraries of the retired engines (core/engines.h), which an old version may have left in the folder:
-// never offered or opened.
-constexpr std::array<std::string_view, 9> kRetiredLibraries{
-    "migraphx", "openvino", "coreml", "metal", "zml", "hip", "slang", "triton", "tensorrt"};
-
 constexpr std::size_t usage(core::Usage u) {
   return static_cast<std::size_t>(u);
 }
@@ -39,8 +35,11 @@ std::optional<core::EngineId> engine_of_library(const std::filesystem::path& lib
 
 bool retired_library(const std::filesystem::path& library) {
   const std::string file = core::to_utf8(library.filename());
+  // The retired engines of core/engine_names.h, and "tensorrt": the CUDA module's old name, read as CUDA in a
+  // file, but its library is the retired TensorRT backend.
+  const auto named = [&](std::string_view word) { return file.contains(word); };
   return !engine_of_library(library) && file.contains("kirari_backend_") &&
-         std::ranges::any_of(kRetiredLibraries, [&](std::string_view word) { return file.contains(word); });
+         (std::ranges::any_of(core::retired_engines(), named) || named("tensorrt"));
 }
 
 std::vector<core::EngineId> switchable_engines(std::span<const std::filesystem::path> candidates) {

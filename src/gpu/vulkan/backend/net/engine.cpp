@@ -1,3 +1,4 @@
+// A network loaded on the device; the contract is in engine.h.
 #include "gpu/vulkan/backend/net/engine.h"
 
 #include <algorithm>

@@ -148,8 +148,9 @@ RingFrame RingStage::ring_frame(const Output& produced, std::uint32_t epoch, std
 }
 
 std::shared_ptr<const Av1Grain> RingStage::grain_of(const Output& produced) const {
-  // The left source of the frame if it is still waiting, otherwise right; an intermediate frame takes the
-  // grain of its first source, and the display varies it from one shown frame to the next.
+  // The left source of the frame if it is still waiting, otherwise right. By the time an intermediate frame
+  // is produced its left source has usually left pending_, so it takes the right one's grain; the display
+  // varies it from one shown frame to the next.
   for (const SourceId id : {produced.left, produced.right}) {
     const auto found = std::ranges::find_if(pending_, [&](const DecodedFrame& f) { return f.id == id; });
     if (found != pending_.end()) return found->grain;

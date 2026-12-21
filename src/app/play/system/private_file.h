@@ -7,6 +7,7 @@
 // itself keeps the umask's rights, the file's 0600 is what protects it.
 #pragma once
 
+#include <chrono>
 #include <expected>
 #include <filesystem>
 #include <string_view>
@@ -20,5 +21,14 @@ std::expected<void, Refusal> write_private_file(const std::filesystem::path& pat
 // A name that does not exist yet in dir: prefix, sixteen random hexadecimal digits, suffix.
 std::filesystem::path private_scratch_name(const std::filesystem::path& dir, std::string_view prefix,
                                            std::string_view suffix);
+
+// A throwaway private file (curl's configuration, web_query.h): created new at path, 0600 from the start,
+// without the sync and the rename of write_private_file, since it is removed as soon as it is read.
+std::expected<void, Refusal> write_private_scratch(const std::filesystem::path& path, std::string_view text);
+
+// Removes from dir the files named prefix…suffix older than age: the scratch files of a player killed before
+// it could remove them.
+void forget_stale_scratch(const std::filesystem::path& dir, std::string_view prefix, std::string_view suffix,
+                          std::chrono::minutes age);
 
 }  // namespace kirari::app::play

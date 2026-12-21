@@ -24,19 +24,15 @@ using onnx_build::node;
 using onnx_build::pool_node;
 using protobuf::Bytes;
 using protobuf::Fields;
+using protobuf::malformed;
 using protobuf::RawField;
 
-constexpr std::uint32_t kModelGraph = 7;
 constexpr std::uint32_t kGraphNode = 1;
 
 // The names the split adds to the graph.
 constexpr std::string_view kPooled = "kirari_cache_pooled";
 constexpr std::string_view kStacked = "kirari_cache_stacked";
 constexpr std::string_view kEncodedOut = "kirari_cache_features";
-
-std::unexpected<Refusal> malformed(std::string detail) {
-  return std::unexpected(Refusal{RefusalCode::ModelUnreadable, std::move(detail)});
-}
 
 // DepthToSpace or SpaceToDepth with block 2 (DCR order, one undoes the other).
 Message block_node(std::string_view op, std::string_view name, std::string_view input,
@@ -90,18 +86,7 @@ std::expected<std::vector<std::byte>, Refusal> spliced(Bytes model, std::span<co
     return std::unexpected(
         Refusal{RefusalCode::FieldMissing, std::format("ONNX: no node reads \"{}\"", from)});
   for (const Message& n : tail) new_graph.message(kGraphNode, n);
-  std::vector<std::byte> out;
-  out.reserve(model.size() + 1024);
-  Fields model_fields(model);
-  while (model_fields.next(field)) {
-    if (field.number == kModelGraph && field.delimited) {
-      protobuf::put_delimited(out, kModelGraph, new_graph.data());
-    } else {
-      out.insert(out.end(), field.raw.begin(), field.raw.end());
-    }
-  }
-  if (!model_fields.ok()) return malformed("ONNX: malformed model protobuf");
-  return out;
+  return protobuf::with_graph(model, new_graph.data());
 }
 
 std::expected<void, Refusal> check_cache(const EncoderCache& cache) {

@@ -6,8 +6,8 @@
 #include <expected>
 #include <string>
 #include <string_view>
+#include <utility>
 
-#include "chain/run/stage_blame.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -23,11 +23,12 @@ inline constexpr std::string_view kMotionRefusalKey = "stage.motion";
 inline constexpr std::string_view kRingRefusalKey = "stage.ring";
 // TemporalFix, a sub-stage of SPAN: its refusal removes it alone, SPAN stays.
 inline constexpr std::string_view kTemporalRefusalKey = "stage.temporal";
-// The fatal key of a refusal of the gpu stage, which keeps the named stage: "stage.fatal" or
+// The fatal key of a refusal of the gpu stage, which keeps the named stage (the ring's too): "stage.fatal" or
 // "stage.fatal|stage.span".
 inline std::string fatal_stage_key(std::string_view blamed) {
   std::string key(kFatalStageKey);
-  if (blamed == kSpanRefusalKey || blamed == kMotionRefusalKey || blamed == kTemporalRefusalKey)
+  if (blamed == kSpanRefusalKey || blamed == kMotionRefusalKey || blamed == kTemporalRefusalKey ||
+      blamed == kRingRefusalKey)
     (key += '|') += blamed;
   return key;
 }
@@ -48,6 +49,11 @@ inline std::string_view blamed_stage_key(std::string_view key) {
 inline std::expected<void, Refusal> blame_stage(std::expected<void, Refusal> ok, std::string_view key) {
   if (!ok && ok.error().key.empty()) ok.error().key = key;
   return ok;
+}
+// An interpolation step: its networks and its own kernels (warp, RIFE input and crop, GMFSS splats, a held
+// side of DistilDRBA), whose refusal only removes interpolation; the measurements they read stay with them.
+inline std::expected<void, Refusal> blame_motion(std::expected<void, Refusal> ok) {
+  return blame_stage(std::move(ok), kMotionRefusalKey);
 }
 
 }  // namespace kirari::app::play

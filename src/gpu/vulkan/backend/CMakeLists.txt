@@ -1,4 +1,4 @@
-# vk_backend: the Vulkan backend (gpu/backend.h, ABI 2) and its chain kernels (gpu/kernel_ops.h) on the
+# vk_backend: the Vulkan backend (gpu/backend.h, ABI kBackendAbi) and its chain kernels (gpu/kernel_ops.h) on the
 # vk_compute base, plus the network engine: lowering of the lower graphs to the shaders of ../shaders,
 # artifacts, autotuner. Static library, tested directly; kirari_backend_vulkan wraps it as a library loaded at
 # run time.
@@ -112,7 +112,7 @@ kirari_add_spirv(kirari_vk_backend
     "net_conv_c48_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=48"
     "net_conv_c64_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=64"
     # Target::wino_cn (NVIDIA): 96 channels (DistilDRBA's tail), and float sums at each width
-    # (kWinoTrialChannels, kWinoFloatChannels).
+    # (kWinoRecipeChannels, kWinoFloatChannels).
     "net_conv_c96_wino_f16|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=96"
     "net_conv_c16_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=16,KIRARI_WINO_F32"
     "net_conv_c32_wino_f32|${shaders}/net_conv_cn_wino_f16.comp|KIRARI_WINO_CHANNELS=32,KIRARI_WINO_F32"

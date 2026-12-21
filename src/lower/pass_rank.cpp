@@ -267,7 +267,7 @@ int tiles_as_expands(Graph& graph) {
     for (std::size_t a = 0; broadcast && a < in.size(); ++a) broadcast = in[a] == out[a] || in[a] == 1;
     if (!broadcast) continue;
     node.op = OpKind::Expand;
-    node.inputs[1] = add_ints(graph, node.name + "_forme", out);
+    node.inputs[1] = add_ints(graph, node.name + "_shape", out);
     ++rewritten;
   }
   return rewritten;

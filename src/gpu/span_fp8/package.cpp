@@ -84,9 +84,9 @@ void put_conv(std::vector<std::byte>& out, const Conv& conv) {
 std::optional<std::string> flags_refusal(std::uint32_t version, std::uint32_t flags) {
   const std::uint32_t known = version == 1 ? 0U : kFlagAcc16 | kFlagFp16 | kFlagAcc32;
   if ((flags & kFlagAcc32) != 0U && (flags & kFlagFp16) == 0U)
-    return std::string("FP8 SPAN package: f32 sums without the native FP16 flag");
+    return std::string("SPAN package: f32 sums without the native FP16 flag");
   if ((flags & ~known) == 0U) return std::nullopt;
-  return std::format("FP8 SPAN package: unknown flags {:#x} in version {}", flags & ~known, version);
+  return std::format("SPAN package: unknown flags {:#x} in version {}", flags & ~known, version);
 }
 
 // The flags of a header already judged by flags_refusal.
@@ -126,14 +126,13 @@ std::uint32_t crc32(std::span<const std::byte> bytes) {
 
 std::expected<Package, Refusal> parse(std::span<const std::byte> bytes) {
   if (bytes.size() < kHeaderBytes || bytes.size() > kMaxPackageBytes)
-    return refuse(RefusalCode::FileUnreadable, std::format("FP8 SPAN package of {} bytes", bytes.size()));
+    return refuse(RefusalCode::FileUnreadable, std::format("SPAN package of {} bytes", bytes.size()));
   if (std::memcmp(bytes.data(), kMagic.data(), kMagic.size()) != 0)
-    return refuse(RefusalCode::FormatUnsupported, "FP8 SPAN package: signature missing");
+    return refuse(RefusalCode::FormatUnsupported, "SPAN package: signature missing");
   const std::byte* head = bytes.data() + kMagic.size();
   const std::uint32_t version = get_u32(head);
   if (version != 1 && version != kVersion)
-    return refuse(RefusalCode::FormatUnsupported,
-                  std::format("FP8 SPAN package: unknown version {}", version));
+    return refuse(RefusalCode::FormatUnsupported, std::format("SPAN package: unknown version {}", version));
   const std::uint32_t block_count = get_u32(head + 4);
   const std::uint32_t flags = get_u32(head + 28);
   if (auto refused = flags_refusal(version, flags)) return refuse(RefusalCode::FormatUnsupported, *refused);
@@ -145,14 +144,14 @@ std::expected<Package, Refusal> parse(std::span<const std::byte> bytes) {
                         (real == 48 || real == static_cast<std::uint32_t>(kChannels));
   if (!shape_ok)
     return refuse(RefusalCode::FormatUnsupported,
-                  std::format("FP8 SPAN package: {} to {} blocks of 64 channels (48 or 64 real) expected",
+                  std::format("SPAN package: {} to {} blocks of 64 channels (48 or 64 real) expected",
                               kMinBlocks, kBlocks));
   const std::uint64_t payload = get_u64(head + 16);
   if (payload != bytes.size() - kHeaderBytes)
-    return refuse(RefusalCode::FileUnreadable, "FP8 SPAN package truncated or too long");
+    return refuse(RefusalCode::FileUnreadable, "SPAN package truncated or too long");
   const std::span<const std::byte> body = bytes.subspan(kHeaderBytes);
   if (crc32(body) != get_u32(head + 24))
-    return refuse(RefusalCode::FileUnreadable, "FP8 SPAN package: wrong checksum");
+    return refuse(RefusalCode::FileUnreadable, "SPAN package: wrong checksum");
 
   Package package;
   package.blocks.resize(block_count);
@@ -162,7 +161,7 @@ std::expected<Package, Refusal> parse(std::span<const std::byte> bytes) {
   const std::size_t scales = scale_count(block_count);
   Reader in(body);
   const auto bad = [] {
-    return refuse(RefusalCode::FormatUnsupported, "FP8 SPAN package: inconsistent content");
+    return refuse(RefusalCode::FormatUnsupported, "SPAN package: inconsistent content");
   };
   if (!in.take(scales, sizeof(float), package.scales.data())) return bad();
   for (std::size_t i = 0; i < scales; ++i)

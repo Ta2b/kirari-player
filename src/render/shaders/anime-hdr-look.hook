@@ -10,7 +10,7 @@
 //     that exceeds 1, goes through the LUT, then is multiplied back. The look's hue applies, the highlight
 //     stays;
 //   - the LUT input is encoded by the gamma `look_gamma` (2.4: BT.1886);
-// - up to twenty LUTs chain in this order (like Resolve's nodes), each read as is and blended with its input
+// - up to nineteen LUTs (kLookSlots) chain in this order (like Resolve's nodes), each read as is and blended with its input
 //     by its own strength (look_mix, look_mix2 ... look_mix19; 0: the LUT is skipped); all at 0: pass skipped
 //     (look_on), image identical byte for byte. A single HDR LUT (look_pq) puts the whole chain in PQ codes.
 //     The player still always reads the stack from a 129-point table (look_table, for speed; between two
@@ -29,7 +29,7 @@
 //@LOOK_PARAMS@
 
 //!PARAM look_on
-//!DESC 1 = at least one LUT applies (set by the player; the WHEN expression cannot hold twenty strengths)
+//!DESC 1 = at least one LUT applies (set by the player; the WHEN expression cannot hold nineteen strengths)
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0

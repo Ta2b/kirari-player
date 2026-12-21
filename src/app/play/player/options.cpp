@@ -150,6 +150,7 @@ constexpr Flag kFlags[]{
     {"--hidden", &PlayOptions::hidden, true},
     {"--first-run", &PlayOptions::first_run, true},
     {"--rife-image", &PlayOptions::rife_image, true},
+    {"--exact-pose-time", &PlayOptions::exact_pose_time, true},
     {"--software-gpu", &PlayOptions::software_gpu, true},
     {"--sdr", &PlayOptions::sdr, true},
     {"--ring-rgb10a2", &PlayOptions::ring_rgb10a2, true},
@@ -177,13 +178,14 @@ constexpr Flag kFlags[]{
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
 };
 
-// --relaunched=gpu-lost|engine-updated|settings: set by main.cpp on the relaunched process.
+// --relaunched=gpu-lost|engine-updated|settings|cuda-crash: set by main.cpp on the relaunched process.
 std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
   const std::string_view reason = arg.substr(std::string_view("--relaunched=").size());
-  for (const RelaunchedFor known :
-       {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated, RelaunchedFor::Settings})
+  for (const RelaunchedFor known : {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated,
+                                    RelaunchedFor::Settings, RelaunchedFor::CudaCrash})
     if (reason == relaunched_name(known)) return known;
-  return refuse(RefusalCode::FieldOutOfRange, std::format("{}: gpu-lost, engine-updated or settings", arg));
+  return refuse(RefusalCode::FieldOutOfRange,
+                std::format("{}: gpu-lost, engine-updated, settings or cuda-crash", arg));
 }
 
 // The fine settings: the grade's punch (--anime-*, in %) and the high frame rate (cadence_watch.h).
@@ -438,6 +440,8 @@ std::string_view relaunched_name(RelaunchedFor reason) {
       return "engine-updated";
     case RelaunchedFor::Settings:
       return "settings";
+    case RelaunchedFor::CudaCrash:
+      return "cuda-crash";
     case RelaunchedFor::None:
       break;
   }

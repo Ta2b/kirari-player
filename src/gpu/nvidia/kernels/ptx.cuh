@@ -104,7 +104,9 @@ __device__ __forceinline__ float2 unpack_half2(std::uint32_t bits) {
 }
 
 // Two values in FP16, clamped to the largest finite value: an overflowed f16 sum, or the gate, does not come
-// out as infinity.
+// out as infinity. A NaN comes out as +65504 (fminf returns the number when one operand is NaN), not as NaN
+// nor as zero: kept so, since a test on each conversion would cost the hot kernels an instruction for a value
+// no finite input produces; a NaN upstream shows as a saturated feature, not as a silent zero.
 __device__ __forceinline__ __half2 to_half2(float lo, float hi) {
   constexpr float kMax = 65504.F;
   return __floats2half2_rn(fmaxf(fminf(lo, kMax), -kMax), fmaxf(fminf(hi, kMax), -kMax));

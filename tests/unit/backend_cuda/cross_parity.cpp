@@ -12,6 +12,7 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/engines/kernel_verdict.h"
+#include "app/play/engines/verdict_probes.h"
 #include "core/utf8_path.h"
 #include "onnx/sha256.h"
 
@@ -104,36 +105,18 @@ kernels::RgbImage take(gpu::Backend& backend, const gpu::Tensor& tensor) {
 // --- Scene ---
 
 kernels::RgbImage scene_frame(int index, int width, int height) {
-  constexpr int kSlideX = 5;  // the background slides 5 pixels right and 2 down per frame
-  constexpr int kSlideY = 2;
-  const int margin = 8 * kSlideX;
-  const kernels::RgbImage back = app::play::verdict_image(width + margin, height + margin);
-  kernels::RgbImage image(width, height);
-  // The shape: a bright disc ringed with black, which crosses from right to left, 11 pixels per frame.
-  const float radius = static_cast<float>(height) / 6.0F;
-  const float cx = static_cast<float>(width) * 0.6F - 11.0F * static_cast<float>(index);
-  const float cy = static_cast<float>(height) * 0.55F;
-  for (int y = 0; y < height; ++y) {
-    for (int x = 0; x < width; ++x) {
-      const int bx = std::clamp(x + margin / 2 - kSlideX * index, 0, width + margin - 1);
-      const int by = std::clamp(y + margin / 2 - kSlideY * index, 0, height + margin - 1);
-      const float d = std::hypot(static_cast<float>(x) - cx, static_cast<float>(y) - cy);
-      for (std::size_t c = 0; c < 3; ++c) {
-        float v = back.planes[c].at(bx, by);
-        if (d < radius - 2.0F) {
-          constexpr std::array<float, 3> kSkin{0.97F, 0.80F, 0.70F};
-          v = kSkin[c];
-        } else if (d < radius) {
-          v = 0.05F;  // the line
-        }
-        image.planes[c].at(x, y) = v;
-      }
-    }
-  }
-  return image;
+  return app::play::verdict_scene_frame(index, width, height);
 }
 
-// --- Jugement ---
+std::vector<kernels::RgbImage> images_of(std::expected<app::play::VerdictShots, Refusal> shots) {
+  INFO((shots ? "" : shots.error().detail));
+  REQUIRE(shots);
+  std::vector<kernels::RgbImage> images;
+  for (app::play::VerdictShot& shot : *shots) images.push_back(std::move(shot.image));
+  return images;
+}
+
+// --- Judgement ---
 
 void judge(const std::string& network, const kernels::RgbImage& reference, const kernels::RgbImage& cuda) {
   REQUIRE(cuda.width() == reference.width());
@@ -161,6 +144,10 @@ void judge(const std::string& network, const kernels::RgbImage& reference, const
 #endif
   CHECK(db >= kMinDb);
   CHECK(tile_db >= kTileMinDb);
+  // The player's other criteria (rows, bias, detail): what would refuse this network on this card.
+  const app::play::VerdictMeasure measure = app::play::measure_verdict(reference, cuda);
+  INFO("player's verdict: " << app::play::verdict_measure_text(measure));
+  CHECK(app::play::verdict_failure(measure).empty());
 }
 
 }  // namespace kirari::test::cross

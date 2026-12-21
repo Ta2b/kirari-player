@@ -99,6 +99,10 @@ struct Shot {
   // True if the shot starts at a real cut; false for the first shot analyzed after a start mid-video (the
   // start of the file, or a jump).
   bool cut_before = true;
+  // A real cut was erased inside the shot to keep it at least kMinShotUs long (a burst of effects, a montage
+  // of two-image shots). The grade wants one shot there; the interpolation must not take it for "same shot"
+  // (chain/plan/cut_book.h): its own measurement decides.
+  bool cut_inside = false;
   ShotMeta meta;
   ShotRhythm rhythm;  // the shot's rhythm, for shot-by-shot Auto (chain/plan/shot_plan.h)
 };
@@ -108,10 +112,14 @@ ShotFrame shot_frame_of(std::int64_t pts_us, const kernels::FrameStats& stats,
                         kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr);
 
 // The sixteen zones of an image in cd/m², for the flash limiter (media/flash_guard.h): the average luma of
-// each zone turned into light by the source's transfer (gamma 2.4 in SDR, ST 2084 in PQ, inverse OETF and
-// OOTF in HLG, without which an HDR source would see the differences between zones crushed), all brought back
-// to the image's measured average luminance.
+// each zone turned into light by the source's transfer (ST 2084 in PQ, inverse OETF and OOTF in HLG, without
+// which an HDR source would see the differences between zones crushed), brought back to the image's measured
+// average luminance. SDR: IRIS's sRGB curve, as the pre-analysis cells (media/flash_cells.h); the measured
+// light over the 2.4-gamma light of the zone codes (the measure's curve) only sets the scale, which corrects
+// what a mean code underestimates (texture, saturated colors) without the 2.4 gamma's crushed dark grays.
 std::array<float, kShotGrid * kShotGrid> zone_nits_of(const ShotFrame& frame);
+// The same zones as flash limiter cells, 4 × 4 without red.
+FlashCells zone_cells_of(const ShotFrame& frame);
 
 // A sequence of dangerous flashes found by the pre-analysis: the ceiling holds from from_us to until_us.
 struct FlashSpan {
@@ -187,6 +195,7 @@ class ShotCutter {
   std::deque<Motion> recent_;  // the last distances between distinct drawings, for the threshold
   std::optional<Shot> held_;   // the finished shot waiting to know whether the next one merges into it
   float start_jump_ = 0.0F;    // the jump of the cut that opened the current shot
+  bool cut_inside_ = false;    // a cut erased inside the current shot (Shot::cut_inside)
 };
 
 }  // namespace kirari::media

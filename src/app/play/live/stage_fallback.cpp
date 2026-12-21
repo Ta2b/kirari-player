@@ -107,28 +107,30 @@ std::string inner_key(std::string_view what, std::string_view library, const std
   return std::format("{}|{}|{}|{}x{}", what, library, core::to_utf8(model), width, height);
 }
 
-void InnerFallbacks::note(ChainStage stage, const Refusal& refusal) {
-  // One note per stage: the panel says a fallback is playing, with the first reason.
-  if (std::ranges::any_of(
-          notes_, [&](const StageNote& n) { return n.stage == stage && n.change == StageChange::Fallback; }))
+void InnerFallbacks::note(ChainStage stage, const Refusal& refusal, StagePart part, bool fresh) {
+  // One note per stage and part: the panel says a fallback is playing, with the first reason.
+  if (std::ranges::any_of(notes_, [&](const StageNote& n) {
+        return n.stage == stage && n.part == part && n.change == StageChange::Fallback;
+      }))
     return;
-  notes_.push_back({.stage = stage, .change = StageChange::Fallback, .refusal = refusal});
+  notes_.push_back(
+      {.stage = stage, .change = StageChange::Fallback, .refusal = refusal, .part = part, .fresh = fresh});
 }
 
-const Refusal* InnerFallbacks::refused(ChainStage stage, const std::string& key) {
+const Refusal* InnerFallbacks::refused(ChainStage stage, const std::string& key, StagePart part) {
   if (memory_ == nullptr) return nullptr;
   const StageMemory::Inner* found = memory_->find_inner(key);
   if (found == nullptr) return nullptr;
   log_channel("app")->info("fallback kept for the session ({}): {}", found->refusal.detail, key);
-  note(stage, found->refusal);
+  note(stage, found->refusal, part, false);
   return &found->refusal;
 }
 
-void InnerFallbacks::failed(ChainStage stage, std::string key, const Refusal& refusal) {
+void InnerFallbacks::failed(ChainStage stage, std::string key, const Refusal& refusal, StagePart part) {
   // "Cancel and watch", a dropped video or a lost device are not engine refusals: nothing is remembered.
   if (!engine_may_retry(refusal)) return;
   fresh_ = true;
-  note(stage, refusal);
+  note(stage, refusal, part, true);
   if (memory_ != nullptr)
     memory_->remember_inner({.stage = stage, .key = std::move(key), .refusal = refusal});
 }
@@ -267,6 +269,9 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
 namespace {
 
 i18n::Translated note_text(const StageNote& note) {
+  if (note.part == StagePart::TemporalFix)
+    return i18n::ui_tr("Temporal stabilization unavailable: playing without it");
+  if (note.part == StagePart::Gmfss) return i18n::ui_tr("GMFSS unavailable: RIFE plays instead");
   const bool span = note.stage == ChainStage::Upscale;
   switch (note.change) {
     case StageChange::Cancelled:
@@ -287,8 +292,9 @@ i18n::Translated note_text(const StageNote& note) {
 i18n::Translated stage_notice(const std::vector<StageNote>& notes) {
   i18n::Translated text;
   for (const StageNote& note : notes) {
-    // An internal fallback is announced at its first refusal (chain_setup.cpp); only in the panel afterwards.
-    if (note.change == StageChange::Fallback) continue;
+    // The engine's own fallback is announced at its first refusal (chain_setup.cpp); a part left aside is
+    // said here at its refusal; both only in the panel afterwards.
+    if (note.change == StageChange::Fallback && (note.part == StagePart::Engine || !note.fresh)) continue;
     text = text.empty() ? note_text(note) : text + i18n::Translated::data(" · ") + note_text(note);
   }
   if (!text.empty()) text = text + i18n::Translated::data(" ") + i18n::ui_tr("(Video > General: Retry)");

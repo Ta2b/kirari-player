@@ -1,5 +1,5 @@
-// Vulkan backend (gpu/backend.h, ABI 3): the render device adopted as is (same VkDevice and VkImage as
-// libplacebo, no interop) or, without a given device, a created device (tools, bench, tests); the chain
+// Vulkan backend (gpu/backend.h, ABI kBackendAbi): the render device adopted as is (same VkDevice and VkImage
+// as libplacebo, no interop) or, without a given device, a created device (tools, bench, tests); the chain
 // kernels (io/kernel_ops.h); the lower networks built as artifacts in the cache folder, loaded, then replayed
 // on the backend's queue.
 //
@@ -58,6 +58,10 @@ struct BackendOptions {
   // (nets/drba/backend.cpp).
   bool drba_tail_strict = false;
 };
+
+// DistilDRBA's fused block 2 in float16 sums (nets/drba/backend.cpp): only on a card with matrices, and only
+// when "Speed over precision" is checked (not strict_precision); never under drba_tail_strict.
+bool drba_tail_float16(bool matrix_units, const BackendOptions& options);
 
 // A loaded network: its engine and the names of its inputs and outputs.
 class VulkanEngine final : public Engine {
@@ -139,6 +143,10 @@ class VulkanBackend final : public Backend {
   std::expected<void, Refusal> without_table(const ModelSpec& model, const net::BuildRequest& request,
                                              net::ArtifactData& data, net::GateVerdict verdict,
                                              Progress& progress);
+  // The float16 storage of a float32 network, put in the notice and logged.
+  void announce_half_storage(const ModelSpec& model, net::ArtifactData& data) const;
+  // The autotuner's measurements after a build: a cache that cannot be written is said, without a refusal.
+  void save_measurements(const net::Autotuner& tuner) const;
   // build() of a single network, on a request already made: the pieces of fused RIFE go through it with their
   // own precision (nets/rife/backend.cpp).
   std::expected<net::BuildRequest, Refusal> request_for(const ModelSpec& model, const ShapeSet& shapes) const;

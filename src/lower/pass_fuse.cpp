@@ -52,7 +52,7 @@ ConvAttrs* plain_conv(Node& node) {
 }
 
 // Bias and weights after a per-channel operation y op c, with y the Conv's output.
-bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float>& c) {
+bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float>& c, bool round_half) {
   const Tensor& weights = graph.tensors[conv.inputs[kConvW]];
   const std::int64_t channels = weights.dims[0];
   if (channels == 0) return false;
@@ -82,25 +82,31 @@ bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float
         return false;
     }
   }
-  // An F16 Value of the IR is exactly representable in binary16: the fused weights and bias are rounded once
-  // here, and not when sent to the GPU.
-  if (w.type == DataType::F16) {
+  // A graph that stays in float16 gets its fused weights and bias rounded once here, as the GPU will hold
+  // them, so the interpreter computes with the same values. A graph the engine will compute in float keeps
+  // them unrounded (ir.h: a computed F16 value need not be representable).
+  if (round_half && w.type == DataType::F16) {
     for (float& v : w.f) v = kernels::ref::round_to_half(v);
   }
-  if (b.type == DataType::F16) {
+  if (round_half && b.type == DataType::F16) {
     for (float& v : b.f) v = kernels::ref::round_to_half(v);
   }
   if (op == OpKind::Mul || op == OpKind::Div)
-    conv.inputs[kConvW] = add_constant(graph, conv.name + "/poids", std::move(w));
+    conv.inputs[kConvW] = add_constant(graph, conv.name + "/weights", std::move(w));
   if (conv.inputs.size() <= kConvB) conv.inputs.resize(kConvB + 1, kNoTensor);
-  conv.inputs[kConvB] = add_constant(graph, conv.name + "/biais", std::move(b));
+  conv.inputs[kConvB] = add_constant(graph, conv.name + "/bias", std::move(b));
   return true;
 }
 
 // Tries to fuse the reader of Conv n; returns true if the graph changed.
-bool try_bias(Graph& graph, std::size_t n, GraphIndex& index) {
+bool try_bias(Graph& graph, std::size_t n, GraphIndex& index, bool round_half) {
   Node& conv = graph.nodes[n];
-  if (plain_conv(conv) == nullptr || constant_operand(graph, conv, kConvW) == nullptr) return false;
+  const ConvAttrs* attrs = plain_conv(conv);
+  // A fused DepthToSpace leaves m / b² output channels, and an INT8 rounding of the output would come
+  // before the added constant: neither takes a per-channel constant here.
+  if (attrs == nullptr || attrs->epilogue.space != 0 || attrs->out_quant != 0.0F ||
+      constant_operand(graph, conv, kConvW) == nullptr)
+    return false;
   const TensorId y = conv.outputs[0];
   const auto reader = index.sole_reader(y);
   if (!reader) return false;
@@ -113,7 +119,7 @@ bool try_bias(Graph& graph, std::size_t n, GraphIndex& index) {
   const Value* c = constant_operand(graph, next, 1 - y_index);
   if (c == nullptr || graph.tensors[next.outputs[0]].dims != graph.tensors[y].dims) return false;
   const auto values = per_channel(*c, graph.tensors[y].dims[1]);
-  if (!values || !fold_into_conv(graph, conv, next.op, *values)) return false;
+  if (!values || !fold_into_conv(graph, conv, next.op, *values, round_half)) return false;
   conv.outputs[0] = next.outputs[0];
   graph.nodes.erase(graph.nodes.begin() + static_cast<std::ptrdiff_t>(*reader));
   return true;
@@ -195,7 +201,7 @@ bool try_activation(Graph& graph, std::size_t n, GraphIndex& index) {
       if (!values) return false;
       e.act = Activation::PRelu;
       const auto channels = static_cast<std::int64_t>(values->size());
-      slope = add_constant(graph, act.name + "/pente",
+      slope = add_constant(graph, act.name + "/slope",
                            Value{.type = graph.tensors[y].type, .dims = {channels}, .f = *values});
       break;
     }
@@ -203,8 +209,11 @@ bool try_activation(Graph& graph, std::size_t n, GraphIndex& index) {
       return false;
   }
   Node& conv = graph.nodes[n];
-  e.residual = attrs->epilogue.residual;
-  attrs->epilogue = e;
+  // Only the activation: the residual and a fused DepthToSpace stay.
+  attrs->epilogue.act = e.act;
+  attrs->epilogue.alpha = e.alpha;
+  attrs->epilogue.lo = e.lo;
+  attrs->epilogue.hi = e.hi;
   if (slope) {
     conv.inputs.resize(kConvSlope + 1, kNoTensor);
     conv.inputs[kConvSlope] = *slope;
@@ -292,8 +301,10 @@ int fuse_each(Graph& graph, Fn&& fuse) {
 }  // namespace
 
 // A Conv can absorb several operations in a row (Mul then Add): fuse_each examines it again.
-int fuse_conv_bias(Graph& graph) {
-  return fuse_each(graph, try_bias);
+int fuse_conv_bias(Graph& graph, bool round_half) {
+  return fuse_each(graph, [round_half](Graph& g, std::size_t n, GraphIndex& index) {
+    return try_bias(g, n, index, round_half);
+  });
 }
 
 int fuse_residuals(Graph& graph) {

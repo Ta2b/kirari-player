@@ -1,8 +1,9 @@
 #version 450
 // Measurements of an RGB pair (gpu/kernel_ops.h, scores_now): one group per 16 × 16 block, truncated at the
-// edges. Y = 0.2126 R + 0.7152 G + 0.0722 B (BT.709 on the RGB), s = Σ |Ya − Yb| reduced in shared memory;
-// sums[block] receives s, and the worst block truncate(s / n × levels × 256) goes through an atomicMax on
-// worst[0], reset to zero by the recording before each run. Same computation as rife_kernels.cu (pair_diff).
+// edges. Y = kr R + (1 − kr − kb) G + kb B with the source's coefficients, s = Σ |Ya − Yb| reduced in shared
+// memory; sums[block] receives s, and the worst block truncate(s / n × levels × 256) goes through an atomicMax
+// on worst[0], reset to zero by the recording before each run. Same computation as pair_diff on the CUDA side
+// (kernels/spec/detect.h).
 #extension GL_GOOGLE_include_directive : require
 #include "tensor.glsl"
 #include "kirari_kernels_spec.glsl"
@@ -23,16 +24,18 @@ layout(push_constant) uniform Push {
   uint width;
   uint height;
   float levels;  // 8-bit luma steps between black and white: 219 limited, 255 full
+  float kr;      // the source's matrix: the luma of the cut score is the one it was coded with
+  float kb;
 } pc;
 
 shared float partial[KIRARI_GROUP_SIZE];
 
 float luma_a(uint plane, uint i) {
-  return KIRARI_LUMA_709_R * float(a.v[i]) + KIRARI_LUMA_709_G * float(a.v[plane + i]) + KIRARI_LUMA_709_B * float(a.v[2u * plane + i]);
+  return pc.kr * float(a.v[i]) + (1.0 - pc.kr - pc.kb) * float(a.v[plane + i]) + pc.kb * float(a.v[2u * plane + i]);
 }
 
 float luma_b(uint plane, uint i) {
-  return KIRARI_LUMA_709_R * float(b.v[i]) + KIRARI_LUMA_709_G * float(b.v[plane + i]) + KIRARI_LUMA_709_B * float(b.v[2u * plane + i]);
+  return pc.kr * float(b.v[i]) + (1.0 - pc.kr - pc.kb) * float(b.v[plane + i]) + pc.kb * float(b.v[2u * plane + i]);
 }
 
 void main() {

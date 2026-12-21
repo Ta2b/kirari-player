@@ -16,8 +16,9 @@ namespace kirari::gpu::cuda {
 
 // Activation memory shared by the engines of a backend lane (gpu/lanes.h): they run one after the other on
 // its queue, so an area the size of the largest is enough. Without it, RIFE, SPAN and DistilDRBA each keep
-// their own: several hundred MB more out of the 6 GB of a mobile RTX 4050. Two compute lanes, two areas: SPAN
-// runs during RIFE or DistilDRBA without writing their memory.
+// their own: several hundred MB more out of the 6 GB of a mobile RTX 4050. Three areas (CudaBackend::arena):
+// upscaling; measurement and interpolation; GMFSS's pair. SPAN runs during RIFE or DistilDRBA without writing
+// their memory.
 class SharedActivations {
  public:
   SharedActivations() = default;

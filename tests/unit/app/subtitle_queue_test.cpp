@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/session/session.h"
+#include "chain/plan/chain_shape.h"
 #include "core/frame.h"
 
 namespace kirari::app::play {
@@ -71,10 +72,25 @@ TEST_CASE("Subtitles: late answer filed in its place, nothing before the first",
 }
 
 TEST_CASE("Subtitles: the kept answers cover the ring and the frame on screen", "[app][subtitles]") {
-  // The player's ring (player.cpp) has 4 slots; render never holds more than kMaxAtlasesInFlight − 1 atlases
-  // with the requests in flight.
-  STATIC_CHECK(kMaxKeptSubtitles >= 4);
+  // Render never holds more than kMaxAtlasesInFlight − 1 atlases with the requests in flight
+  // (subs/subtitle_frame.h).
   STATIC_CHECK(kMaxKeptSubtitles + kMaxSubtitleRequests < subs::kMaxAtlasesInFlight);
+  // The deepest ring (kMaxRingSlots) at ×6 of 23.976 fps, frame 0 on screen, with three subtitle changes
+  // inside it: every frame of the ring finds the answer of its own subtitle.
+  constexpr std::int64_t kStepUs = 1'001'000 / 24 / 6;
+  constexpr std::size_t kFrames = kMaxRingSlots;
+  const auto generation_of = [](std::size_t frame) {
+    return static_cast<std::int64_t>(1 + (frame * 3 / kFrames));
+  };
+  SubtitleQueue queue(kMaxKeptSubtitles);
+  for (std::size_t i = 0; i < kFrames; ++i)
+    queue.push(response(static_cast<std::int64_t>(i) * kStepUs, generation_of(i)), 0);
+  for (std::size_t i = 0; i < kFrames; ++i) {
+    INFO("ring frame " << i);
+    const subs::SubtitleFrame* answer = queue.for_pts(static_cast<std::int64_t>(i) * kStepUs);
+    REQUIRE(answer != nullptr);
+    CHECK(answer->atlas->generation == static_cast<std::uint64_t>(generation_of(i)));
+  }
 }
 
 TEST_CASE("Subtitles: identical answers merge, the ring can be deeper", "[app][subtitles]") {

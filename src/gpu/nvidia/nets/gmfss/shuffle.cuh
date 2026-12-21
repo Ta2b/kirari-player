@@ -1,3 +1,7 @@
+// The GridNet convolution followed by PixelShuffle(2) of native GMFSS (nets/gmfss/conv_plan.cu): one tile
+// computes the four phases of a 2 × 2 output block, sharing the halo and the PReLU; same weights, sums and
+// order as four independent phase convolutions (kernels/conv/conv.cuh). Reference: the GridNet of GMFSS
+// Fortuna Union.
 #pragma once
 
 #include "gpu/nvidia/kernels/conv/conv.cuh"

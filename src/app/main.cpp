@@ -254,6 +254,8 @@ int relaunch(const std::filesystem::path& executable, int argc, char** argv,
   const std::filesystem::path program =
       kirari::app::play::relaunch_program(executable, kirari::app::play::appimage_launcher());
   kirari::app::play::close_on_exec_all();
+  // The new process reads its base priority from its first thread: the playback raise does not pass to it.
+  kirari::base_priority_for_exec();
   std::vector<char*> arguments{const_cast<char*>(program.c_str())};
   for (const std::string& argument : kept) arguments.push_back(const_cast<char*>(argument.c_str()));
   arguments.push_back(nullptr);
@@ -564,6 +566,7 @@ void report_role_refusals() {
     try {
       kirari::log_channel("app")->warn("thread role {}: {}",
                                        role == kirari::ThreadRole::Background ? "background"
+                                       : role == kirari::ThreadRole::Awaited  ? "awaited"
                                        : role == kirari::ThreadRole::Audio    ? "audio"
                                                                               : "playback",
                                        what);
@@ -620,7 +623,7 @@ std::optional<int> update_step(std::shared_ptr<kirari::app::play::InstanceListen
   namespace play = kirari::app::play;
   if (!instance) return std::nullopt;
   const play::TrialStep step =
-      play::begin_update_trial(play::paths::update_state(data), play::find_install_place(executable));
+      play::begin_update_trial(play::paths::update_state(data), play::launch_install_place(executable));
   if (step == play::TrialStep::Go) return std::nullopt;
   instance.reset();
   if (step == play::TrialStep::Busy) {
@@ -646,6 +649,13 @@ int run_player(int argc, char** argv) {
   // Windows (where MSVC's CRT carries the variable into the process environment, which nvcuda.dll reads).
   // Read at the first CUDA call: set here, before any library; a user value takes precedence.
   SDL_setenv_unsafe("CUDA_DEVICE_MAX_CONNECTIONS", "32", 0);
+#if defined(__linux__)
+  // Mesa's Intel driver (ANV) only exposes one graphics queue, which the display and the engines would share:
+  // two, each its own context on the render engine, which the GPU alternates by time slices. A value already
+  // set by the user wins; other drivers ignore it. Read when the Vulkan instance enumerates the devices; set
+  // here, before any thread: glibc's getenv is not safe against a concurrent setenv (fontconfig's thread).
+  SDL_setenv_unsafe("ANV_QUEUE_OVERRIDE", "gc=2", 0);
+#endif
 #ifdef _WIN32
   // The DLLs a loaded library asks for by name alone (the CUDA runtime, NVRTC) are no longer looked for in
   // the PATH or the current folder: the player's folder, System32, and the folders core/dynamic_library.cpp

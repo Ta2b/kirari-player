@@ -17,11 +17,11 @@ namespace kirari::kernels {
 //   inverse: y = Y / 10000, E' = ((c1 + c2 y^m1) / (1 + c3 y^m1))^m2.
 // Inputs clamped to their domain. All these constants are exact in binary.
 namespace pq {
-inline constexpr float kM1 = 2610.0F / 16384.0F;          // 0,1593017578125
-inline constexpr float kM2 = 2523.0F / 4096.0F * 128.0F;  // 78,84375
-inline constexpr float kC1 = 3424.0F / 4096.0F;           // 0,8359375
-inline constexpr float kC2 = 2413.0F / 4096.0F * 32.0F;   // 18,8515625
-inline constexpr float kC3 = 2392.0F / 4096.0F * 32.0F;   // 18,6875
+inline constexpr float kM1 = 2610.0F / 16384.0F;          // 0.1593017578125
+inline constexpr float kM2 = 2523.0F / 4096.0F * 128.0F;  // 78.84375
+inline constexpr float kC1 = 3424.0F / 4096.0F;           // 0.8359375
+inline constexpr float kC2 = 2413.0F / 4096.0F * 32.0F;   // 18.8515625
+inline constexpr float kC3 = 2392.0F / 4096.0F * 32.0F;   // 18.6875
 inline constexpr float kPeakNits = 10000.0F;
 }  // namespace pq
 
@@ -31,7 +31,7 @@ inline constexpr float kPeakNits = 10000.0F;
 namespace hlg {
 inline constexpr float kA = 0.17883277F;
 inline constexpr float kB = 0.28466892F;  // 1 − 4a
-inline constexpr float kC = 0.55991073F;  // 0,5 − a ln(4a)
+inline constexpr float kC = 0.55991073F;  // 0.5 − a ln(4a)
 inline constexpr float kKnee = 1.0F / 12.0F;
 inline constexpr float kGammaAt1000 = 1.2F;
 inline constexpr float kGammaSlope = 0.42F;
