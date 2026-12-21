@@ -1,8 +1,7 @@
-// The sums of the native convolutions (native RIFE, native GMFSS, docs/engines.md) and what the tuning bench
-// tolerates from one to another. Header without CUDA: the host tests read it.
+// The sums of the native convolutions (native RIFE, native GMFSS, docs/engines.md). Header without CUDA: the
+// host tests read it.
 #pragma once
 
-#include <algorithm>
 #include <cstdint>
 
 namespace kirari::gpu::cuda {
@@ -16,27 +15,5 @@ struct RifeNativePrecision {
   ConvSums body = ConvSums::kF16;
   ConvSums head = ConvSums::kF16;
 };
-
-// The tuning bench compares each shape of a layer with the reference shape; the order of the sums changes
-// from one to the other. It tolerates, as a fraction of the peak of the reference output, what this order
-// explains: one f16 rounding per term at most in f16 (1/16), one per tap in mixed (1/32), only the output
-// rounding in f32 (1/128). A layout or read defect differs by the order of the peak.
-constexpr float bench_tolerance(ConvSums sums) {
-  switch (sums) {
-    case ConvSums::kF16:
-      return 1.F / 16.F;
-    case ConvSums::kMixed:
-      return 1.F / 32.F;
-    case ConvSums::kF32:
-      return 1.F / 128.F;
-  }
-  return 0.F;
-}
-
-// Does a shape whose largest difference from the reference is diff, for a peak peak (at least 1e-3), differ
-// too much? A non-finite difference (NaN from an unwritten output, infinity) too.
-constexpr bool bench_differs(float peak, float diff, ConvSums sums) {
-  return !(diff <= std::max(peak, 1e-3F) * bench_tolerance(sums));
-}
 
 }  // namespace kirari::gpu::cuda

@@ -1,3 +1,4 @@
+// Settings and candidates of the coopmat variant; the contract is in conv_matrix.h.
 #include "gpu/vulkan/backend/net/conv_matrix.h"
 
 #include <algorithm>

@@ -15,7 +15,7 @@
 #include <optional>
 #include <vector>
 
-#include "chain/run/temporal_fix.h"
+#include "chain/plan/temporal_fix.h"
 #include "core/frame.h"
 #include "gpu/kernel_ops.h"
 #include "gpu/tensor.h"

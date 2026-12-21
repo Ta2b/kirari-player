@@ -23,7 +23,7 @@ DisplayProbe::DisplayProbe(SDL_Window* window, DisplayReaders readers, void (*wa
   // Through start_thread: a thread refused by the system does not make the constructor throw, the samples
   // then happen on the main thread (ask).
   auto started =
-      start_thread("ecran", ThreadReport([](const Refusal& refused) {
+      start_thread("screen-probe", ThreadReport([](const Refusal& refused) {
                      log_channel("app")->warn("screen readout: {}", refused.detail);  // i18n-ok: log
                    }),
                    [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });

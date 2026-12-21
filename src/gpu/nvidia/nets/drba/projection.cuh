@@ -1,3 +1,6 @@
+// The encoder's last projection (encoder.cu): a stride-2 transposed convolution (four phases) on the tensor
+// cores of kernels/conv that writes the full scale, then the half and quarter scales by 2 × 2 averages in the
+// read and addition order of post_planes (kernels.cu), so that both paths give the same halves.
 #pragma once
 
 #include <cstdint>
@@ -7,7 +10,7 @@
 namespace kirari::gpu::cuda::drba_encoder_projection {
 namespace cn = kirari::gpu::cuda::conv_native;
 namespace {
-namespace drba_rangement {
+namespace drba_layout {
 
 inline constexpr int kWidth = 480;
 inline constexpr int kHeight = 272;
@@ -50,8 +53,8 @@ __device__ __forceinline__ std::uint32_t half_row(uint2 upper, uint2 lower) {
               average(bottom(upper.y), top(upper.y), bottom(lower.y), top(lower.y)));
 }
 
-}  // namespace drba_rangement
-namespace dr = drba_rangement;
+}  // namespace drba_layout
+namespace dr = drba_layout;
 using Sum = cn::Frag<cn::Acc::kF32>;
 constexpr int kWidth = 16, kHeight = cn::kWarps, kChannels = dr::kChannels;
 constexpr int kInputWidth = kWidth + 2, kInputHeight = kHeight + 2;

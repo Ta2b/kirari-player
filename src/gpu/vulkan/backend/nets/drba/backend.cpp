@@ -10,12 +10,17 @@
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/net/head_split.h"
 #include "gpu/vulkan/backend/nets/drba/fused_engine.h"
+#include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "lower/import.h"
 #include "onnx/drba_split.h"
 #include "onnx/sha256.h"
 
 namespace kirari::gpu::vk {
+
+bool drba_tail_float16(bool matrix_units, const BackendOptions& options) {
+  return matrix_units && !options.strict_precision && !options.drba_tail_strict;
+}
 
 std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec& model,
                                                                  const ShapeSet& shapes, Progress& progress) {
@@ -40,6 +45,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
   // The encoder, the remainder of blocks 0 to 2 (without the fixed channels of their head), then the fixed
   // parts of these heads (net/head_split.h), in the order of DrbaFusedKey::artifacts.
   const std::size_t jobs = 2 * count - (glue_conv ? 2 : 1);
+  PrecisionNotice reduced;
+  bool reused = true;
   for (std::size_t job = 0; job < jobs; ++job) {
     const std::size_t i = job < count ? job : job - count + 1;
     const bool fixed = job >= count;
@@ -63,13 +70,14 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
                   .stop = progress.stop};
     auto request = request_for(piece, ShapeSet{.min = input, .opt = input, .max = input});
     if (!request) return std::unexpected(std::move(request.error()));
-    // Like fused RIFE (nets/rife/backend.cpp): FP16 and float sums, strict gate whatever the "Speed over
-    // precision" setting. Except block 2 on a card with matrices, summed in float16 like the tail of the
-    // native CUDA DistilDRBA (nets/drba/tail.cuh): its Convs in c96_wino_f16, 26-27 µs instead of 32-33, the
-    // window 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_bench]) for 0.02 dB less against the
-    // float interpreter (62.22 → 62.20 dB at tau 0.5). Without matrices, nothing to gain (3.26 ms with the
-    // strict gate, 3.24 with the tail allowed).
-    const bool tail16 = profile_.target.matrix_units && !options_.drba_tail_strict;
+    // Like fused RIFE (nets/rife/backend.cpp): FP16 and float sums, strict gate. Except block 2 on a card
+    // with matrices when "Speed over precision" is checked, summed in float16 like the tail of the native
+    // CUDA DistilDRBA (nets/drba/tail.cuh): its Convs in c96_wino_f16, 26-27 µs instead of 32-33, the window
+    // 0.998 → 0.930 ms (RTX 4070 Ti, 1080p, bench [.drba_fused_bench]) for 0.02 dB less against the float
+    // interpreter (62.22 → 62.20 dB at tau 0.5); its loss and gain are announced with the engine's
+    // (merge_notices). Unchecked, the setting asks for precision: block 2 stays under the strict gate.
+    // Without matrices, nothing to gain (3.26 ms with the strict gate, 3.24 with the tail allowed).
+    const bool tail16 = drba_tail_float16(profile_.target.matrix_units, options_);
     request->strict = !(tail16 && i == kernels::kDrbaFusedBlocks && !fixed);
     // The heads of blocks 1 and 2 read X_k in Nhwc16, written that way by their glue (drba_fused_glue.comp,
     // XHWC): without the 109-channel copy that the lowering added (net/build.cpp).
@@ -92,8 +100,14 @@ std::expected<Artifact, Refusal> VulkanBackend::build_drba_fused(const ModelSpec
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));
+    // The engine announces what its pieces announce, and comes from the cache only if they all do.
+    reduced = net::merge_notices(reduced, built->reduced);
+    reused = reused && built->reused;
   }
-  return Artifact{.cache_key = drba_fused_artifact_key(key), .path = model.onnx_path};
+  return Artifact{.cache_key = drba_fused_artifact_key(key),
+                  .path = model.onnx_path,
+                  .reused = reused,
+                  .reduced = reduced};
 }
 
 namespace {

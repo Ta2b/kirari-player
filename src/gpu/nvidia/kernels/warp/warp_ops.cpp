@@ -14,6 +14,7 @@
 #include "gpu/nvidia/cuda_status.h"
 #include "gpu/nvidia/kernels/warp/warp.h"
 #include "gpu/nvidia/tensor_access.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "kernels/spec/warp.h"
 
 namespace kirari::gpu::cuda {
@@ -138,8 +139,8 @@ std::expected<bool, Refusal> CudaBackend::alloc_warp_pack() {
 }
 
 bool CudaBackend::can_pack_warp(const WarpBlendParams& p) const {
-  return packed_warp_ && p.cubic && properties_.major == 8 && properties_.minor == 9 &&
-         p.width == kPackedWidth && p.height == kPackedHeight;
+  return packed_warp_ && p.cubic && tuned_card(properties_) && p.width == kPackedWidth &&
+         p.height == kPackedHeight;
 }
 
 std::expected<bool, Refusal> CudaBackend::pack_warp_sources(const Tensor& a, const Tensor& b,
@@ -212,8 +213,12 @@ std::expected<void, Refusal> CudaBackend::warp(const Tensor& a, const Tensor& b,
       .out = out != nullptr ? tensor_address(*out) : nullptr};
   const std::array reads{a.handle, b.handle, motion.flow.handle, motion.mask.handle,
                          poses.previous != nullptr ? poses.previous->flow.handle : std::uintptr_t{0}};
-  const std::array writes{out != nullptr ? out->handle : 0};
-  if (auto ok = order(reads, std::span(writes).first(out != nullptr ? 1 : 0)); !ok) return ok;
+  // The backend's scratch of the warp (the global motion, the pose field) under fixed keys, as the output: a
+  // warp queued on another lane waits for the one still reading them, and the field's reallocation frees
+  // nothing still read.
+  const std::array writes{reinterpret_cast<std::uintptr_t>(&pan_estimate_),
+                          reinterpret_cast<std::uintptr_t>(&pose_field_), out != nullptr ? out->handle : 0};
+  if (auto ok = order(reads, std::span(writes).first(out != nullptr ? 3 : 2)); !ok) return ok;
   // Global motion reads a and b as FP16 planes: before pack_warp_sources replaces them with the interleaved
   // RGB layout, which it would read as planes (wrong luminance, arbitrary offset).
   if (motion.pan_lock && !poses.keep) {

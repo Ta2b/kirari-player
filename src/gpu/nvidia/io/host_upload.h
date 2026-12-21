@@ -61,12 +61,15 @@ class HostUploads {
                                         cudaStream_t consumer, GpuTiming& timing);
   // After the read of the planes queued on consumer: their device buffer is reused when it is finished.
   std::expected<void, Refusal> consumed(cudaStream_t consumer);
+  // The queue of the uploads, for the device state (CudaBackend::health); nullptr before the first one.
+  cudaStream_t transfer() const { return transfer_; }
 
  private:
   struct Slot {
     std::byte* host = nullptr;  // pinned, write-combined: the host reads nothing back from it
     void* device = nullptr;
-    std::size_t bytes = 0;
+    std::size_t bytes = 0;         // of both buffers once both are allocated
+    std::size_t host_bytes = 0;    // of host alone, kept after a refused device allocation
     cudaEvent_t copied = nullptr;  // the upload finished: host is rewritten
     cudaEvent_t read = nullptr;    // the ingestion finished: device is rewritten
     bool used = false;

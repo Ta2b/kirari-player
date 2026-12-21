@@ -9,6 +9,7 @@
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/tfix/fused_engine.h"
+#include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "onnx/sha256.h"
 #include "onnx/tfix_split.h"
@@ -31,6 +32,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
   TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half, .artifacts = {}};
   const std::filesystem::path folder = model.onnx_path.parent_path();
   const std::size_t count = manifest->pieces.size();
+  PrecisionNotice reduced;
+  bool reused = true;
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);
     auto sha = onnx::sha256_file_known(onnx);
@@ -57,8 +60,14 @@ std::expected<Artifact, Refusal> VulkanBackend::build_tfix_fused(const ModelSpec
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));
+    // The engine announces what its pieces announce, and comes from the cache only if they all do.
+    reduced = net::merge_notices(reduced, built->reduced);
+    reused = reused && built->reused;
   }
-  return Artifact{.cache_key = tfix_fused_artifact_key(key), .path = model.onnx_path};
+  return Artifact{.cache_key = tfix_fused_artifact_key(key),
+                  .path = model.onnx_path,
+                  .reused = reused,
+                  .reduced = reduced};
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_tfix_fused(const Artifact& artifact) {

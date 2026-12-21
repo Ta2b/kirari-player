@@ -19,6 +19,7 @@
 #include "gpu/nvidia/nets/image_key.h"
 #include "gpu/nvidia/nets/span/engine.h"
 #include "gpu/nvidia/nets/span/net.h"
+#include "gpu/nvidia/tuned_device.h"
 #include "gpu/span_fp8/package.h"
 
 // --- The .span8 package ---
@@ -65,7 +66,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_span_fp8(const ModelSpec& mo
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_span_fp8(const Artifact& artifact) {
   const std::optional<ImageKey> key = parse_image_key(kSpanKeyPrefix, artifact.cache_key);
   if (!key) return refuse(RefusalCode::GraphInvalid, "SPAN: unreadable artifact key");
-  const bool vertical_winograd = properties_.major == 8 && properties_.minor == 9;
+  const bool vertical_winograd = tuned_card(properties_);
   auto engine = SpanFp8Engine::load(artifact.path, key->crc, key->height, key->width, arena(),
                                     vertical_winograd, sharp1_winograd_);
   if (!engine) return std::unexpected(std::move(engine.error()));

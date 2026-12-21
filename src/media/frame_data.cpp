@@ -25,6 +25,7 @@ extern "C" {
 #include "media/av_util.h"
 #include "media/color.h"
 #include "media/film_grain_av.h"
+#include "media/video_bounds.h"
 
 namespace kirari::media {
 namespace {
@@ -406,6 +407,8 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
                                                       bool full_host_formats, bool host_422,
                                                       const ColorInfo* fallback_color,
                                                       bool* color_fallback_used) {
+  // The container's size was checked at the opening; a stream that changes its size midway is checked here.
+  if (auto refused = video_out_of_bounds(frame->width, frame->height)) return std::unexpected(*refused);
   const std::optional<FrameMemory> memory = memory_of(*frame);
   if (!memory) return refuse(RefusalCode::FormatUnsupported, "frame from an unknown device type");
   const auto native = map_pixel_format(static_cast<AVPixelFormat>(frame->format));

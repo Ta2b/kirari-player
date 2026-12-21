@@ -11,6 +11,7 @@
 #include <libplacebo/log.h>
 #include <libplacebo/vulkan.h>
 
+#include "../../support/vulkan_loader.h"
 #include "core/clock.h"
 
 namespace kirari::app::play {
@@ -23,6 +24,7 @@ struct Device {
   PFN_vkGetDeviceProcAddr proc = nullptr;
   Device() {
     pl_vk_inst_params inst_params{};
+    inst_params.get_proc_addr = kirari::test::vulkan_loader();  // Windows' libplacebo needs it given
     inst = pl_vk_inst_create(log, &inst_params);
     if (inst == nullptr) return;
     pl_vulkan_params params = pl_vulkan_default_params;
