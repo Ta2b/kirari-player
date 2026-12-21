@@ -204,9 +204,12 @@ TEST_CASE("Verdict: a damaged line is no verdict, and the file keeps the latest 
   CHECK(cached_verdict(file, key));
   key.card = "RTX 0";
   CHECK_FALSE(cached_verdict(file, key));
-  std::ifstream in(file);
   int lines = 0;
-  for (std::string line; std::getline(in, line);) ++lines;
+  {
+    // Closed before the cleanup: Windows does not remove a file another handle holds open.
+    std::ifstream in(file);
+    for (std::string line; std::getline(in, line);) ++lines;
+  }
   CHECK(lines <= 64);
   std::filesystem::remove_all(dir);
 }

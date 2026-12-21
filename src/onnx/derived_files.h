@@ -37,9 +37,13 @@ namespace kirari::onnx {
 
 // The model's stem as it starts the names of its pieces: a character Windows refuses in a file name (":" is
 // legal under Linux) becomes "_", so that the pieces pass is_piece_file_name when their manifest is read
-// back. The fingerprint in each name keeps two models apart.
+// back. The fingerprint in each name keeps two models apart. The extension is cut on the text of the file
+// name, not by path::stem(): under Windows that stops at the first ":", read as an NTFS stream name, so
+// "rife:4.25.onnx" became "rife".
 inline std::string piece_stem(const std::filesystem::path& model) {
-  std::string stem = core::to_utf8(model.stem());
+  std::string stem = core::to_utf8(model.filename());
+  if (const std::size_t dot = stem.rfind('.'); dot != std::string::npos && dot > 0 && stem != "..")
+    stem.resize(dot);
   for (char& c : stem) {
     if (static_cast<unsigned char>(c) < 0x20 || std::string_view("<>:\"|?*\\").contains(c)) c = '_';
   }
