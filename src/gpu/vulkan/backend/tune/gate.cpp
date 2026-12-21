@@ -1,3 +1,4 @@
+// The end-to-end gate and the reduced precision notice; the contract is in gate.h.
 #include "gpu/vulkan/backend/tune/gate.h"
 
 #include <algorithm>
@@ -430,12 +431,15 @@ std::expected<Gated, Refusal> gate_network(VkContext& context, MemoryAllocator& 
 
 namespace {
 
-// What the autotuner's records say about the layers kept at reduced precision.
+// What the autotuner's records say about the layers whose precision is announced (announced_precision). The
+// gain is summed in one unit: the layers timed on this card (µs) when there are any, otherwise the ranks of a
+// preset table (times relative to each layer's fastest rank, recorded on the table's card).
 struct ReducedSummary {
   std::size_t layers = 0;
   std::size_t timed = 0;  // those whose two variants were measured
   double chosen_us = 0.0;
   double full_us = 0.0;
+  bool from_table = false;
   bool gain_measured() const { return timed > 0 && chosen_us > 0.0; }
   double gain_percent() const { return ((full_us / chosen_us) - 1.0) * 100.0; }
 };
@@ -443,12 +447,17 @@ struct ReducedSummary {
 ReducedSummary summarize_reduced(std::span<const KernelChoice> choices,
                                  std::span<const ReducedChoice> measured) {
   ReducedSummary sum;
-  sum.layers = static_cast<std::size_t>(std::ranges::count_if(choices, low_precision));
+  sum.layers = static_cast<std::size_t>(std::ranges::count_if(choices, announced_precision));
   if (sum.layers == 0) return sum;
-  // The gain is only quantified for the layers whose two variants the autotuner measured; a record whose
-  // choice was then taken back by the gate (another variant at the same node) does not count.
+  // The gain is only quantified for the layers whose two variants were measured; a record whose choice was
+  // then taken back by the gate (another variant at the same node) does not count.
+  const auto kept = [&](const ReducedChoice& r) {
+    return r.node < choices.size() && choices[r.node].variant == r.variant && r.full_precision_us;
+  };
+  sum.from_table =
+      std::ranges::none_of(measured, [&](const ReducedChoice& r) { return kept(r) && !r.from_table; });
   for (const ReducedChoice& r : measured) {
-    if (r.node >= choices.size() || choices[r.node].variant != r.variant || !r.full_precision_us) continue;
+    if (!kept(r) || r.from_table != sum.from_table) continue;
     sum.chosen_us += r.chosen_us;
     sum.full_us += *r.full_precision_us;
     ++sum.timed;
@@ -464,10 +473,32 @@ PrecisionNotice precision_notice(std::span<const KernelChoice> choices, const Ga
   PrecisionNotice notice{.layers = static_cast<std::uint32_t>(sum.layers)};
   if (sum.layers == 0) return notice;
   notice.gain_measured = sum.gain_measured();
-  if (notice.gain_measured) notice.gain_percent = static_cast<float>(sum.gain_percent());
+  if (notice.gain_measured) {
+    notice.gain_percent = static_cast<float>(sum.gain_percent());
+    notice.gain_from_table = sum.from_table;
+  }
   notice.loss_measured = gated.against_float;
   if (notice.loss_measured) notice.loss_db = static_cast<float>(gated.db);
   return notice;
+}
+
+PrecisionNotice merge_notices(const PrecisionNotice& whole, const PrecisionNotice& piece) {
+  const auto announces = [](const PrecisionNotice& n) { return n.layers > 0 || n.half_storage; };
+  if (!announces(piece)) return whole;
+  if (!announces(whole)) return piece;
+  PrecisionNotice out{.layers = whole.layers + piece.layers,
+                      .half_storage = whole.half_storage || piece.half_storage};
+  // A piece with only half storage judged nothing against float: it does not weigh on the loss or the gain.
+  const bool both = whole.layers > 0 && piece.layers > 0;
+  const PrecisionNotice& only = whole.layers > 0 ? whole : piece;
+  out.loss_measured = both ? whole.loss_measured && piece.loss_measured : only.loss_measured;
+  if (out.loss_measured) out.loss_db = both ? std::min(whole.loss_db, piece.loss_db) : only.loss_db;
+  out.gain_measured = both ? whole.gain_measured && piece.gain_measured : only.gain_measured;
+  if (out.gain_measured) {
+    out.gain_percent = both ? std::min(whole.gain_percent, piece.gain_percent) : only.gain_percent;
+    out.gain_from_table = both ? whole.gain_from_table || piece.gain_from_table : only.gain_from_table;
+  }
+  return out;
 }
 
 std::string reduced_precision_notice(std::string_view model, std::span<const KernelChoice> choices,
@@ -475,10 +506,15 @@ std::string reduced_precision_notice(std::string_view model, std::span<const Ker
   const ReducedSummary sum = summarize_reduced(choices, measured);
   if (sum.layers == 0) return {};
   std::string gain = "speed gain not measured (choices taken from the cache)";
-  if (sum.gain_measured()) {
+  if (sum.gain_measured() && sum.from_table) {
     gain = std::format(
-        "measured gain {:+.0f} % in speed on {} layer(s) of {} ({:.0f} µs against {:.0f} µs in "
-        "float sums)",
+        "gain {:+.0f} % in speed on {} layer(s) of {}, recorded by the preset table on its card (relative "
+        "times {:.2f} against {:.2f} without float16 rounding), not timed on this card",
+        sum.gain_percent(), sum.timed, sum.layers, sum.chosen_us, sum.full_us);
+  } else if (sum.gain_measured()) {
+    gain = std::format(
+        "measured gain {:+.0f} % in speed on {} layer(s) of {} ({:.0f} µs against {:.0f} µs without "
+        "float16 rounding)",
         sum.gain_percent(), sum.timed, sum.layers, sum.chosen_us, sum.full_us);
   }
   const std::string loss = gated.against_float

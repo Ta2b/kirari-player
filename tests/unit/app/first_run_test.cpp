@@ -100,6 +100,10 @@ TEST_CASE("AMD matrix units: dedicated RDNA3 and RDNA4, and Strix Halo", "[app][
   CHECK(amd_matrix_cores("AMD Radeon RX 7900 XTX (RADV NAVI31)"));
   CHECK(amd_matrix_cores("AMD Radeon RX 7600S"));
   CHECK_FALSE(amd_matrix_cores("AMD Radeon RX 6800 XT"));
+  // Strix Halo: the same chip under the AMD driver as under RADV.
+  CHECK(amd_matrix_cores("AMD Radeon(TM) 8060S Graphics"));
+  CHECK(amd_matrix_cores("AMD Radeon 8060S Graphics (RADV GFX1151)"));
+  CHECK_FALSE(amd_matrix_cores("AMD Radeon(TM) 890M Graphics"));
   CHECK_FALSE(amd_matrix_cores("AMD Radeon RX 6500M (RADV NAVI24)"));
   // RDNA3 APUs other than Strix Halo: the instruction, not the power.
   CHECK(amd_matrix_cores("AMD Radeon 8060S Graphics (RADV GFX1151)"));

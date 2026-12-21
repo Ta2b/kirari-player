@@ -1,6 +1,8 @@
-# Ceiling of skipped hidden tests per platform, read by hardware_report.py check. A skipped test is a target
-# test that did not judge (SPAN FP8 without a derived package, missing model…). Provisional values, not
-# measured: no NVIDIA card here. To be set at the first real report of each machine (the report's `skipped`,
-# with its names) and tightened afterwards; raising it requires a reason in the commit.
-linux 20
+# Ceiling of skipped tests per platform, read by hardware_report.py check, on top of the required tests
+# (hardware-required.txt), which must pass whatever this ceiling. Linux runs the hardware tests alone, in strict
+# mode (linux-prefix-cuda sets KIRARI_HARDWARE_TESTS_STRICT): a skipped group fails, so none may be skipped.
+# Windows runs every test (windows-rtx), and some cases need what the reference PC does not have: provisional,
+# not measured (no NVIDIA card here); to be set at its first real report (the report's `skipped`, with its
+# names) and tightened afterwards. Raising a ceiling requires a reason in the commit.
+linux 0
 windows 20

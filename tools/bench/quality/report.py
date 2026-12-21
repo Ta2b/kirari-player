@@ -66,14 +66,36 @@ def markdown(report):
     return "\n".join(lines) + "\n"
 
 
-def write_gates(path, report):
+def write_gates(path, report, loosen=False):
+    """The thresholds from the measurement, with their margin. A threshold of the same configuration is never
+    loosened without loosen (--loosen-thresholds): rewritten from a worse measure, the bench would validate the
+    day's state instead of judging it. Returns the thresholds that the measure would loosen and that were kept
+    (or loosened, with loosen), as "model: key old -> new"."""
     gates = {r["model"]: {"fidelity_psnr_worst_min": round(r["fidelity_psnr_worst"] - MARGIN_FIDELITY_DB, 2),
                            "fidelity_gap_worst_max": round(r["fidelity_gap_worst"] * MARGIN_CODES + 0.5, 2),
                            "truth_psnr_min": round(r["truth_psnr"] - MARGIN_TRUTH_DB, 2)}
              for r in report["networks"]}
+    old = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            kept = json.load(f)
+        if kept.get("config") == report["config"]:
+            old = kept.get("networks", {})
+    looser = []
+    for model, values in gates.items():
+        for key, value in values.items():
+            before = old.get(model, {}).get(key)
+            if before is None:
+                continue
+            worse = value > before if key.endswith("_max") else value < before
+            if worse:
+                looser.append(f"{model}: {key} {before} -> {value}")
+                if not loosen:
+                    values[key] = before
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"config": report["config"], "networks": gates}, f, ensure_ascii=False, indent=1)
         f.write("\n")
+    return looser
 
 
 def check_gates(path, report, no_thresholds=False):

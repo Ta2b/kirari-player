@@ -35,7 +35,8 @@ class DrbaBatchEncoder {
   virtual ~DrbaBatchEncoder() = default;
 
   // Builds the fixed plan and imports the ONNX weights. No reference engine.
-  static std::unique_ptr<DrbaBatchEncoder> create(std::span<const RifeNativeConv> model, cudaError_t& error);
+  static std::unique_ptr<DrbaBatchEncoder> create(std::span<const RifeNativeConv> model, cudaStream_t stream,
+                                                  cudaError_t& error);
   static std::size_t scratch_bytes();
 
   // Planar RGB inputs 480×272. Planar encoded outputs at scales 1, 1/2 and 1/4, three frames of 16 channels
@@ -58,8 +59,10 @@ class DrbaTailNative {
  public:
   virtual ~DrbaTailNative() = default;
 
+  // float_sums: the eight residual 96 → 96 Convs (vertical Winograd F(2,3)) sum in f32 instead of f16, for
+  // "Speed over precision" unchecked (gpu::kStrictPrecision).
   static std::unique_ptr<DrbaTailNative> create(std::span<const RifeNativeConv> layers, cudaStream_t stream,
-                                                cudaError_t& error);
+                                                cudaError_t& error, bool float_sums = false);
 
   static constexpr int kOutputPitch = 24;
 

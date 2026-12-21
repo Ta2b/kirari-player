@@ -146,11 +146,12 @@ PlaySettings with_language(PlaySettings wanted) {
   return wanted;
 }
 
-// The presumed native SPAN, on an RTX 30, 40 or 50 with the CUDA module: it offers the Quality notch; the
-// engine confirms it when a video opens.
-bool native_span_here(const HomeScreen& h, bool on_cuda) {
+// The presumed native SPAN, on an RTX with the CUDA module chosen for playback: it offers the Quality notch;
+// the engine confirms it when a video opens.
+bool native_span_here(const HomeScreen& h, const HomeState& st, bool on_cuda) {
   const GpuFacts gpu = gpu_facts(h.screen);
-  return on_cuda && gpu.vendor == GpuVendor::Nvidia && span_native_presumed(gpu.name);
+  return on_cuda && chosen(st.engines, core::EngineId::Cuda) && gpu.vendor == GpuVendor::Nvidia &&
+         span_native_presumed(gpu.name);
 }
 
 // The presumed upscaling under Vulkan (the preferred engine, otherwise Vulkan for want of CUDA): the
@@ -195,7 +196,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .display_vrr_armed = display && display->vrr_armed.value_or(false),
       .display_oled = display && display->oled,
       .rife_available = rife.has_value() || drba,
-      .span_tiers = model ? span_tiers(model->path, {.native = native_span_here(h, on_cuda),
+      .span_tiers = model ? span_tiers(model->path, {.native = native_span_here(h, st, on_cuda),
                                                      .int8 = home_upscale_vulkan(st, on_cuda),
                                                      .int8_dir = paths::derived_models(h.paths)})
                           : TierSupport{},

@@ -32,10 +32,15 @@ namespace kirari::gpu::cuda {
 class DrbaFusedEngine final : public Engine {
  public:
   // At 1920×1088 with a downscale of 4, the dedicated kernels; at any other size, the common convolution
-  // engine (generic).
+  // engine (generic). tuned: the measurement card (tuned_card), which alone takes the hot and cold glue, the
+  // shared finish tile and the interleaved B0 → B1 glue tuned on it.
   static std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> load_cuda(
       const DrbaFusedKey& key, const std::shared_ptr<SharedActivations>& shared,
-      const std::array<RifeNativePiece, 4>& recipe, bool ada);
+      const std::array<RifeNativePiece, 4>& recipe, bool tuned, bool float_tail = false);
+  // The sizes of the dedicated kernels, whose block-2 tail sums in f16 unless float_tail.
+  static bool dedicated(const DrbaFusedKey& key) {
+    return key.width == 1920 && key.height == 1088 && key.plan.tail == 4;
+  }
   bool generic() const { return generic_ != nullptr; }
   ~DrbaFusedEngine() override;
   DrbaFusedEngine(const DrbaFusedEngine&) = delete;
@@ -97,7 +102,7 @@ class DrbaFusedEngine final : public Engine {
   kernels::DrbaFusedPlan plan_;
   int height_ = 0;
   int width_ = 0;
-  bool ada_1080p_ = false;
+  bool tuned_1080p_ = false;
   bool packed_tail_ = false;
   bool hot_glue_ = false;
   bool hot_xor_ = false;
