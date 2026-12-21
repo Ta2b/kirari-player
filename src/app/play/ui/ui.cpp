@@ -670,7 +670,7 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
   wizard_ = true;  // the wheel scrolls the language list or the screen frame, not the volume
   begin_frame(now_us);
   clicks_.clear();
-  draw_first_run(view, look_.scale);
+  draw_wizard(view, look_.scale);
   spread_hover_ink(now_us);
   ImGui::Render();
   draw_ = nullptr;

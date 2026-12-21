@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/engines/engine_switch.h"
 #include "core/settings.h"
 #include "french_ui.h"
 
@@ -379,4 +380,19 @@ TEST_CASE("the wizard's level follows the engine that will play", "[app][first_r
   const GpuFacts gtx{
       .name = "NVIDIA GeForce GTX 1080 Ti", .vendor = GpuVendor::Nvidia, .vram_bytes = 11 * kGiB};
   CHECK(wizard_tier(gtx, kHere, vulkan) == Tier::Fast);
+}
+
+// F38-02: run again, the assistant keeps the Engine box's choice instead of turning CUDA back on.
+TEST_CASE("the assistant run again keeps the Engine box choice", "[app][first_run]") {
+  const core::Settings done = settings_after(first_run_view(kRtx, kHere), core::Settings{});
+  REQUIRE(done.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda);
+  const core::Settings current =
+      using_engine(using_engine(done, core::EngineId::Cuda), core::EngineId::Vulkan);
+  const core::Settings after = settings_after(first_run_view(kRtx, kHere, current), current);
+  CHECK(after.preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Vulkan);
+  CHECK(after.preferred[static_cast<std::size_t>(core::Usage::Interpolate)] == core::EngineId::Vulkan);
+  CHECK(chosen(after, core::EngineId::Cuda));  // still chosen, back with one click in the Engine box
+  // The first run follows the card's recommendation.
+  CHECK(settings_after(first_run_view(kRtx, kHere), core::Settings{})
+            .preferred[static_cast<std::size_t>(core::Usage::Upscale)] == core::EngineId::Cuda);
 }

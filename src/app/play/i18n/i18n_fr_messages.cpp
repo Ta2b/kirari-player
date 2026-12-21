@@ -36,9 +36,9 @@ constexpr std::array kMessages{
         "une vidéo > Lire les informations > Ouvrir avec : Kirari > Tout modifier."},
     Entry{"At p95, \"{}\" is lighter by {:.1f} ms per frame.\n",
           "Au p95, « {} » est plus légère de {:.1f} ms par image.\n"},
-    Entry{"Building a compute engine: first time only, probably several minutes on a laptop.",
-          "Construction d'un moteur : la première fois seulement, sans doute plusieurs minutes sur un "
-          "portable."},
+    Entry{"Preparing the compute engines: the first time only, it can take a few minutes.",
+          "Préparation des moteurs de calcul : la première fois seulement, cela peut prendre quelques "
+          "minutes."},
     Entry{"Card: {}\n", "Carte : {}\n"},
     Entry{"Card: {} (driver {})\nEstimated level: {}\n", "Carte : {} (pilote {})\nNiveau estimé : {}\n"},
     Entry{"Exploration: the machine holds a working height of {}p.\n",
@@ -149,8 +149,10 @@ constexpr std::array kMessages{
     Entry{"evaluation cancelled", "évaluation annulée"},
     Entry{"failed", "échec"},
     Entry{"file not found on the server", "fichier absent du serveur"},
-    Entry{"it ran over {} s without finishing, probably building an engine (slow the first time)",
-          "il a dépassé {} s sans finir, sans doute en construisant un moteur (long la première fois)"},
+    Entry{
+        "it ran over {} s without finishing, probably still preparing its engines (slow the first time)",
+        "il a dépassé {} s sans finir, sans doute encore en train de préparer ses moteurs (long la première "
+        "fois)"},
     Entry{"no Internet connection (server name not found)",
           "pas de connexion Internet (nom du serveur introuvable)"},
     Entry{"of preparation", "de préparation"},

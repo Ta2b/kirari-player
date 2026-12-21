@@ -114,8 +114,8 @@ std::vector<StageVerdict> stage_verdicts(const MachineCalibration& calibration, 
 // calibration, chosen as it is: Auto plays its estimate and keeps an unticked stage off.
 PlaySettings settings_after_calibration(PlaySettings chosen,
                                         const std::optional<MachineCalibration>& calibration);
-// "Back to the calibrated profile": Auto again, with the stages and the stability the profile was measured
-// with.
+// "Back to the calibrated profile": Auto again, with the stages, the stability and the kernel check the
+// profile was measured with.
 PlaySettings calibrated_profile(PlaySettings current, const MachineCalibration& calibration);
 
 }  // namespace kirari::app::play

@@ -28,15 +28,17 @@ enum class ProfileState : std::uint8_t {
   OtherCard,     // measured on another graphics card
   OtherEngine,   // measured under Vulkan and played under CUDA, or the reverse
   OnBattery,     // measured on battery: a throttled card
-  OtherChoices,  // measured for other stages or another stability than the ones wanted now
+  OtherChoices,  // measured for other stages, another stability or another kernel check than wanted now
 };
 
-// What the user wants measured now: the Auto stages (play.toml: auto_sharper, auto_smoother) and the
-// stability (TemporalFix, and whether at full size: about four times the cost of half size).
+// What the user wants measured now: the Auto stages (play.toml: auto_sharper, auto_smoother), the stability
+// (TemporalFix, and whether at full size: about four times the cost of half size) and "Check the kernels",
+// which nearly doubles SPAN's cost under Vulkan.
 struct WantedMeasure {
   CalibrationWish wish;
   bool steady = false;
   bool steady_full = false;
+  bool kernel_check = true;
 };
 
 // What these settings ask for.

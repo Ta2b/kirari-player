@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -396,4 +398,76 @@ TEST_CASE("bench.toml notes the engine and only applies to it (C07-06)", "[auto_
   CHECK(effective_tier(gpu, vulkan, true) == Tier::Quality);
   // A version 2 measurement (loose verdict, engine not recorded) no longer decides.
   CHECK_FALSE(parse_bench("version = 2\nlevel = 3\ngpu = \"x\""));
+}
+
+// F12-13: a negative count read from a damaged file made a lossy run hold.
+TEST_CASE("reading a trial: counts are never negative", "[auto_bench]") {
+  const auto read =
+      parse_reading("level = 2\npresents = 600\ndropped = -50\nmissing = -10\nlag_p95_us = -1\n");
+  REQUIRE(read);
+  CHECK(read->run.dropped == 0);
+  CHECK(read->run.missing == 0);
+  CHECK(read->run.lag_p95_us == 0);
+  CHECK(read->run.presents == 600);
+}
+
+// F12-01: what the run really played makes the round trip; an older reading says nothing.
+TEST_CASE("reading a trial: the played stages make the round trip", "[auto_bench]") {
+  BenchReading reading{.gpu = "g", .run = run(Tier::Quality)};
+  CHECK_FALSE(parse_reading(format_reading(reading))->played);
+  reading.played = PlayedStages{
+      .span = false, .rife = true, .temporal_fix_refused = true, .rife_model = "rife_v4.22_lite.onnx"};
+  const auto read = parse_reading(format_reading(reading));
+  REQUIRE(read);
+  REQUIRE(read->played);
+  CHECK(*read->played == *reading.played);
+}
+
+// F12-08: the worse of two passes is a pass the verdict judged, not a mix of fields from both.
+TEST_CASE("kirari compare keeps the worse of two passes whole", "[auto_bench]") {
+  const auto pass = [](double fps, std::int64_t dropped) {
+    BenchReading r{.gpu = "g", .work_height = 720, .rife_model = "rife_v4.25.onnx", .engine = "vulkan"};
+    r.run = {.presents = 600, .dropped = dropped, .lag_p95_us = 4000, .period_us = 16'667};
+    r.interval_mean_us = static_cast<std::int64_t>(1e6 / fps);
+    r.interval_median_us = r.interval_mean_us;
+    r.new_frames = static_cast<std::int64_t>(fps * 10.0);
+    return r;
+  };
+  // The second pass is too slow for RIFE; the first holds. Before, the first pass's frame rate was kept.
+  const BenchReading fast = pass(47.9, 0);
+  const BenchReading slow = pass(30.0, 0);
+  const BenchReading kept = worse_pass(fast, slow);
+  CHECK(kept.interval_mean_us == slow.interval_mean_us);
+  CHECK(kept.new_frames == slow.new_frames);
+  CHECK(worse_pass(slow, fast).new_frames == slow.new_frames);
+  // Both hold: the one that loses more, with its own presentations.
+  BenchReading lossy = pass(47.9, 1);
+  lossy.run.presents = 700;
+  const BenchReading worst = worse_pass(fast, lossy);
+  CHECK(worst.run.dropped == 1);
+  CHECK(worst.run.presents == 700);
+}
+
+// F60-03: a trial that crashes keeps its trace when its throwaway folder goes.
+TEST_CASE("a trial that crashes keeps its log's end and its minidumps", "[auto_bench]") {
+  const auto root = kirari::test::scratch_root() / "kirari-trial-traces";
+  std::filesystem::remove_all(root);
+  const auto child = root / "trial-3" / "settings";
+  const auto data = root / "data";
+  std::filesystem::create_directories(child / "crashes");
+  {
+    std::ofstream log(child / "kirari.log");
+    for (int i = 0; i < 100; ++i) log << "line " << i << '\n';
+    log << "[critical] crash in SPAN\n";
+    std::ofstream dump(child / "crashes" / "kirari-1.dmp");
+    dump << "dump";
+  }
+  const std::string tail = keep_trial_traces(child, data, 3);
+  CHECK(tail.contains("[critical] crash in SPAN"));
+  CHECK_FALSE(tail.contains("line 0\n"));
+  CHECK(std::filesystem::is_regular_file(data / "crashes" / "trial-3-kirari-1.dmp"));
+  CHECK_FALSE(std::filesystem::exists(child / "crashes" / "kirari-1.dmp"));
+  // Without a data folder (kirari bench), nothing moves; without a log, nothing to say.
+  CHECK(keep_trial_traces(root / "none", {}, 4).empty());
+  std::filesystem::remove_all(root);
 }

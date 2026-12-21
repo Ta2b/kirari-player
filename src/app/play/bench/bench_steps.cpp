@@ -106,7 +106,7 @@ std::string explain_trial(std::string_view what, const onnx::ProcessExit& exit, 
       return {};
     case onnx::ExitKind::TimedOut:
       why = i18n::tr_format(
-          "it ran over {} s without finishing, probably building an engine (slow the first time)",
+          "it ran over {} s without finishing, probably still preparing its engines (slow the first time)",
           limit.count());
       break;
     case onnx::ExitKind::Crashed:

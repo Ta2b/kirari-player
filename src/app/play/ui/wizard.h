@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,8 +41,8 @@ struct WizardFacts {
   bool steady_recommended = false;
 };
 
-// This machine's screens, in order.
-std::vector<WizardStep> wizard_steps(const WizardFacts& facts);
+// The assistant's screens, in order: the same on every machine.
+std::vector<WizardStep> wizard_steps();
 
 // The assistant's state: the current screen, what is chosen, what is skipped.
 struct Wizard {
@@ -118,6 +119,16 @@ core::Settings wizard_settings(core::Settings settings);
 // recommended ones, every stage, which its bench measures; an unticked stage stays off in Auto
 // (auto_sharper, auto_smoother).
 PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings);
+// What each "Next", "Skip" or "Back" writes: the choices made so far, under the preset read (Custom stays
+// Custom). Auto is only chosen on the fitting screen, and written at the end: an assistant closed or opened
+// to look does not replace the user's own settings.
+PlaySettings wizard_progress_settings(const Wizard& wizard, PlaySettings settings);
+// Without a new measure, does Auto keep a profile already measured on this display ("Keep the calibrated
+// profile", recommended)? Only one Auto follows here and measured for these choices: the stages ticked
+// (covers), the stability and, under Vulkan, the kernel check. Otherwise its bounds would be those of
+// another chain, and measuring again is the recommended way.
+bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                  const PlaySettings& wanted);
 // "I'll set it myself": the chain Auto estimates for this card and these tastes, kept as Custom settings,
 // which neither a calibration, nor another card, nor another display changes by itself. machine: the card's
 // estimated level and this display, without a calibration.

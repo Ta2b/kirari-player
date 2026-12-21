@@ -21,7 +21,8 @@ namespace kirari::app::play {
 WantedMeasure wanted_of(const PlaySettings& settings) {
   return {.wish = {.span = settings.auto_sharper, .rife = settings.auto_smoother},
           .steady = settings.temporal_fix != TemporalFix::Off,
-          .steady_full = settings.temporal_fix_full};
+          .steady_full = settings.temporal_fix_full,
+          .kernel_check = settings.kernel_check};
 }
 
 ProfileState profile_state(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
@@ -38,11 +39,14 @@ ProfileState profile_state(const std::optional<MachineCalibration>& measured, co
       return measured->gpu == host.gpu ? ProfileState::Missing : ProfileState::OtherCard;
     case CalibrationUse::OtherEngine:
       return ProfileState::OtherEngine;
+    case CalibrationUse::OtherChecks:
+      return ProfileState::OtherChoices;
     case CalibrationUse::Followed:
       break;
   }
   if (tried_stages(*measured) != wanted.wish ||
-      stability_differs(*measured, wanted.steady, wanted.steady_full))
+      stability_differs(*measured, wanted.steady, wanted.steady_full) ||
+      kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda))
     return ProfileState::OtherChoices;
   return ProfileState::Fresh;
 }

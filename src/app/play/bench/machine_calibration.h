@@ -183,6 +183,10 @@ struct MachineCalibration {
   // half size): its cost is in the bounds. Unknown in older files.
   std::optional<bool> steady;
   bool steady_full = false;
+  // "Check the kernels" during the runs (PlaySettings::kernel_check): under Vulkan it nearly doubles SPAN's
+  // cost (docs/interpolation.md), so the bounds only hold with the same choice. An older file: checked, the
+  // default.
+  bool kernel_check = true;
 };
 
 // A run is replayed once: when it does not hold, or when it barely holds (more than half the allowed losses
@@ -208,6 +212,9 @@ inline constexpr double kUsualCalibrationSeconds = 120.0;
 CalibrationWish tried_stages(const MachineCalibration& calibration);
 // The stability measured differs from the one wanted (on or off, then its size); an older file: never.
 bool stability_differs(const MachineCalibration& calibration, bool steady, bool full);
+// "Check the kernels" measured differs from the one wanted, under Vulkan (on_cuda false), where it changes
+// the cost of every frame; under CUDA it only runs the verdict once at opening.
+bool kernel_check_differs(const MachineCalibration& calibration, bool kernel_check, bool on_cuda);
 
 // --- Files ---
 
@@ -237,7 +244,8 @@ std::string format_calibration(const MachineCalibration& calibration);
 std::expected<MachineCalibration, Refusal> parse_calibration(std::string_view text);
 std::expected<MachineCalibration, Refusal> load_calibration(const std::filesystem::path& file);
 // What Auto does with this calibration on this machine: followed if it is from this version, measured on
-// mains power, on this card, at this screen height and by the engine in service.
+// mains power, on this card, at this screen height, by the engine in service and, under Vulkan, with "Check
+// the kernels" as it is now (host.kernel_check, when known).
 CalibrationUse calibration_use(const MachineCalibration& calibration, const CalibrationHost& host);
 // The chain of calibration.toml (data_dir folder) if Auto follows it (calibration_use): the calibrated Auto's
 // bounds. std::nullopt otherwise.
@@ -270,14 +278,25 @@ struct SearchWatch {
   std::function<void(const CandidateTrial&)> recorded;  // a trial is kept, after its replay if any
 };
 // Where a search starts: the card's estimated step (calibration_start_height), whether its models can move
-// up (try_finer, next_candidate) and the stages to keep.
+// up (try_finer, next_candidate) and the stages to keep; and what each run is asked to play besides its
+// chain: the stabilization, and the models (empty: not compared).
 struct SearchStart {
   int height = 0;
   bool try_finer = false;
   CalibrationWish wish;
+  bool steady = false;
+  CalibrationModels models;  // the level's, for the chains that are not finer
+  CalibrationModels finer;   // finer_models, for family 2's run
 };
+// What a run left out of the chain it was asked for, as its reading says (BenchReading::played): "SPAN",
+// "interpolation", "stabilization", or a model played in place of the one asked. Empty: it played the chain,
+// or an older player does not say. Such a run measured a lighter chain: it does not hold.
+std::string unplayed_part(const ChainCandidate& chain, const BenchReading& reading, const SearchStart& asked);
 // The search: next_candidate until the end, each run replayed once when it does not hold or barely holds, or
-// when it exceeded its delay. Refusals: Cancelled on a stop request, the first run's if it returns nothing.
+// when it exceeded its delay. The long delay of a first build is given once per chain: a child that hung
+// through it is not waited for as long again. Refusals: Cancelled on a stop request, the first run's if it
+// returns nothing, and the refusal that stopped the search when two chains in a row read nothing and no
+// trial read held: a profile built on runs that did not play would say that nothing holds.
 std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlayer& play,
                                                                  const std::stop_token& stop,
                                                                  const SearchWatch& watch,
@@ -286,7 +305,8 @@ std::expected<CalibrationTrials, Refusal> run_calibration_trials(const TrialPlay
 // The runs, one after the other: base carries the user's settings (stability and the grade play during the
 // runs), tier the card's estimated level (its models: calibration_models, with plan.matrices). The bench
 // sequence is written to plan.video if it is missing; the result to plan.data's calibration file for this
-// display, unless plan.data is empty or the search was stopped. Refusals: Cancelled on a stop request (the
+// display, unless plan.data is empty, the search was stopped or the card ran on battery (a profile Auto does
+// not follow would replace this display's valid one). Refusals: Cancelled on a stop request (the
 // writing of the sequence included), DecodeFailed if the first run returns nothing. wish: the stages to keep
 // (all by default).
 std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& plan, const PlaySettings& base,

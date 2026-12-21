@@ -56,7 +56,8 @@ void write_bench_reading(const std::filesystem::path& file, const GpuFacts& gpu,
                              .span_variant = chain.span_variant,
                              .engine = chain.engine,
                              .new_frames = seen.new_frames,
-                             .uninterpolated = seen.uninterpolated};
+                             .uninterpolated = seen.uninterpolated,
+                             .played = chain.played};
   if (auto written = save_reading(file, reading); !written)
     log_channel("app")->warn("{}", written.error().detail);
 }

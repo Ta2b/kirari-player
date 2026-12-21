@@ -2,9 +2,11 @@
 // result, and the settings they leave.
 #include "app/play/ui/calibration_screen.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <SDL3/SDL_events.h>
@@ -15,6 +17,8 @@
 #include "app/play/player/player_machine.h"
 #include "app/play/player/sleep_watch.h"
 #include "app/play/screen/host_facts.h"
+#include "app/play/session/input.h"
+#include "app/play/session/user_keys.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
@@ -83,21 +87,15 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr, con
   const MachineCalibration& done = **result;
   view.report = calibration_report(done);
   view.failed = false;
-  view.headline = i18n::tr("Calibration profile saved for this display");
+  view.measured_on_battery = done.on_battery;
+  // On battery nothing is written (calibrate_machine): the title does not say otherwise.
+  view.headline = done.on_battery ? i18n::tr("Measured on battery: the profile is not saved")
+                                  : i18n::tr("Calibration profile saved for this display");
   view.verdicts = stage_verdicts(done, run.wish(), run.steady(), hdr);
-  if (!done.chosen.span && !done.chosen.rife)
-    view.note = i18n::tr(
-        "Nothing held on this PC: Kirari plays the videos as they are, without upscaling or "
-        "interpolation.");
-  if (done.on_battery)
-    view.note = i18n::tr(
-        "The PC ran on battery during the measure, which slows the card down: Auto keeps its "
-        "estimate and offers to measure again on mains power.");
+  // The same sentence as the assistant's result: battery, nothing held, or what was lowered for speed.
+  view.note = result_note(done);
   view.offer_without_steady = run.steady() && stage_dropped(done.chosen, run.wish());
-  // What was lowered for speed (models, height, a stage), said on screen and not only in the log.
-  const std::string notice = calibration_notice(done);
-  if (view.note.empty()) view.note = notice;
-  log_channel("app")->info("calibration: {}", notice);
+  log_channel("app")->info("calibration: {}", calibration_notice(done));
 }
 
 // --- The screen ---
@@ -152,7 +150,11 @@ class CalibrationScreen {
       log->info("calibration: the user keeps their own settings");
       return CalibrationOutcome{.settings = unchanged()};
     }
-    if (std::exchange(view_.close, false)) return CalibrationOutcome{.settings = calibrated()};
+    if (std::exchange(view_.close, false)) {
+      // "Continue" after a failure or a measure on battery: nothing to apply, the user's own settings stay.
+      if (view_.custom && !apply_offered(view_)) return CalibrationOutcome{.settings = unchanged()};
+      return CalibrationOutcome{.settings = calibrated()};
+    }
     return std::nullopt;
   }
 
@@ -170,6 +172,7 @@ class CalibrationScreen {
   }
 
   void follow() {
+    read_battery();
     if (view_.stage != CalibrationStage::Running || view_.stopping) return;
     view_.progress = run_.progress();
     if (run_.finished()) finish();
@@ -188,6 +191,15 @@ class CalibrationScreen {
 
   void finish() { show_result(run_, view_, hdr_, gpu_); }
 
+  // Read again every few seconds on the result: plugged in, "Measure without stabilization" wakes up.
+  void read_battery() {
+    constexpr std::int64_t kBatteryReadUs = 5'000'000;
+    const std::int64_t now = host_now_us();
+    if (battery_read_us_ != 0 && now - battery_read_us_ < kBatteryReadUs) return;
+    view_.on_battery = on_battery();
+    battery_read_us_ = now;
+  }
+
   // What a stop, a failure and "Keep my settings" leave: play.toml as it was.
   PlaySettings unchanged() const { return base_; }
 
@@ -204,6 +216,7 @@ class CalibrationScreen {
   bool hdr_ = false;
   GpuFacts gpu_;  // named in the report of a failed run
   CalibrationView view_;
+  std::int64_t battery_read_us_ = 0;
   CalibrationRun run_;  // keeps the PC awake while it measures
 };
 
@@ -216,7 +229,8 @@ CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, cons
   const auto log = log_channel("app");
   CalibrationScreen calibration(screen, paths, data_dir, std::move(base));
   bool show_failed = false;  // a display error is logged once
-  std::vector<Input> ignored;
+  const core::KeyMap& keys = configured_keys();
+  std::vector<Input> actions;
   DeferredDrops drops;  // the video of a second launch waits for the end of the calibration
   ui.set_keyboard_nav(true);
   const auto leave = [&](CalibrationOutcome outcome) {
@@ -232,9 +246,23 @@ CalibrationOutcome calibrate_on_screen(PlaceboScreen& screen, PlayerUi& ui, cons
       if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
         return leave(calibration.closed());
       input = input || event.type != SDL_EVENT_MOUSE_MOTION;
-      (void)ui.handle(event, host_now_us(), ignored);
+      if (ui.handle(event, host_now_us(), actions)) continue;
+      if (auto key = input_of(event, keys)) actions.push_back(*key);
     }
-    ignored.clear();
+    // The quit key and full screen answer as on the assistant and the preparation; the other keys (seeks,
+    // volume) have nothing to act on here.
+    bool quit = false;
+    for (const Input& action : actions) {
+      if (const auto* command = std::get_if<Command>(&action)) {
+        quit = quit || std::holds_alternative<cmd::Quit>(*command);
+      } else if (std::holds_alternative<ToggleFullscreen>(action)) {
+        screen.set_fullscreen(!screen.fullscreen());
+      } else if (std::holds_alternative<LeaveFullscreen>(action)) {
+        screen.set_fullscreen(false);
+      }
+    }
+    actions.clear();
+    if (quit) return leave(calibration.closed());
     if (auto outcome = calibration.answer()) return leave(std::move(*outcome));
     calibration.follow();
     if (calibration.view().stage == CalibrationStage::Running &&

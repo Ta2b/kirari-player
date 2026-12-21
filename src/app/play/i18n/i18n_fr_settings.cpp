@@ -37,6 +37,8 @@ constexpr std::array kSettingsPages{
           "Calibration terminée : {} pour tenir {:.1f} images par seconde sur {:.0f} visées."},
     Entry{"The next heavier setting lost {:.1f} % of its frames in this test.",
           "Le réglage juste au-dessus perdait {:.1f} % de ses images à ce banc."},
+    Entry{"The next heavier setting showed its frames too late in this test.",
+          "Le réglage juste au-dessus affichait ses images trop tard à ce banc."},
     Entry{"The next heavier setting reached {:.1f} of {:.0f} frames per second in this test.",
           "Le réglage juste au-dessus atteignait {:.1f} images par seconde sur {:.0f} visées à ce banc."},
     Entry{"lighter models (SPAN Performance, RIFE 4.22 lite)",

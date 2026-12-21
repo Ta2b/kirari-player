@@ -21,7 +21,9 @@ struct LoadingChange {
   std::optional<PlaySettings> reopen;   // "Apply (reloads the video)"
   std::optional<EngineChange> engines;  // another engine, or the engines screen
   std::optional<PlaySettings> restart;  // "Apply (restarts the player)"
-  bool stops() const { return reopen || engines || restart; }
+  // "Calibrate now": the preparation stops, the calibration runs, then the video reopens (Reopen::calibrate)
+  bool calibrate = false;
+  bool stops() const { return reopen || engines || restart || calibrate; }
   // The settings to reopen with: those of "Apply", otherwise the last live ones, otherwise `current`.
   PlaySettings settings_or(const PlaySettings& current) const;
 };
@@ -30,7 +32,7 @@ struct LoadingChange {
 inline constexpr std::string_view kSettingsChangedKey = "engine.settings-changed";
 
 // The inputs of a preparation round that concern the menu: p (or the "Settings" button) opens or closes it,
-// its settings go into `change`. The other inputs stay in `actions`.
+// its settings and "Calibrate now" go into `change`. The other inputs stay in `actions`.
 void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChange& change);
 
 }  // namespace kirari::app::play
