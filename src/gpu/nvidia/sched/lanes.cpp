@@ -33,12 +33,16 @@ void CudaBackend::release_arenas() {
   // the process. The engines that held them are already destroyed (ChainEngines); a zone an engine still held
   // frees itself through cudaFree, without calling this backend back. Their size in the log: what one more
   // lane costs, the measurement behind the kLaneFreeMemory threshold.
-  std::string sizes;
-  for (const std::shared_ptr<SharedActivations>& zone : arenas_) {
-    if (zone) sizes += std::format("{}{} MiB", sizes.empty() ? "" : ", ", zone->bytes() >> 20);
+  // Called from ~CudaBackend: a refused allocation of the log line must not end the process.
+  try {
+    std::string sizes;
+    for (const std::shared_ptr<SharedActivations>& zone : arenas_) {
+      if (zone) sizes += std::format("{}{} MiB", sizes.empty() ? "" : ", ", zone->bytes() >> 20);
+    }
+    if (!sizes.empty())
+      log(BackendLogLevel::Info, std::format("activation areas ({} lane(s)): {}", lanes_, sizes));
+  } catch (...) {  // NOLINT(bugprone-empty-catch): the log line is only lost
   }
-  if (!sizes.empty())
-    log(BackendLogLevel::Info, std::format("activation areas ({} lane(s)): {}", lanes_, sizes));
   for (std::shared_ptr<SharedActivations>& zone : arenas_) {
     if (!zone) continue;
     zone->set_pool({}, {});
