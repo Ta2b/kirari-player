@@ -139,6 +139,7 @@ std::expected<bool, Refusal> CudaBackend::alloc_warp_pack() {
 }
 
 bool CudaBackend::can_pack_warp(const WarpBlendParams& p) const {
+  // reserved path: packed_warp
   return packed_warp_ && p.cubic && tuned_card(properties_) && p.width == kPackedWidth &&
          p.height == kPackedHeight;
 }

@@ -59,6 +59,7 @@ class Net final : public RifeNativeNet {
     }
     sms_ = std::max(sms_, 1);
     // The glue, finish and resident shapes were tuned on the measurement card alone.
+    // reserved path: rife_glue
     tuned_ = tuned_device();
   }
 

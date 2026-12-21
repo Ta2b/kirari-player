@@ -80,7 +80,7 @@ class LiveSettings {
  public:
   LiveSettings() = default;
 
-  // The shot cuts of the pre-analysis (cut_book.h, --shot-cuts): main writes, the GPU thread reads.
+  // The shot cuts of the pre-analysis (cut_book.h): main writes, the GPU thread reads.
   CutBook& cuts() { return cut_book_; }
   const CutBook& cuts() const { return cut_book_; }
   // Shot-by-shot Auto (shot_plan.h, --shot-plan): main sets the shots, the GPU thread reads their choices.

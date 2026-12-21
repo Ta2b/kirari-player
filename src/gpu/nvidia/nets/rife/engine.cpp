@@ -42,7 +42,7 @@ std::vector<RifeNativeTuned> native_preset(const RifeFusedKey& key) {
       key.width != 1920)
     return {};
 
-  if (!tuned_device()) return {};
+  if (!tuned_device()) return {};  // reserved path: native_preset
 
   constexpr NativeTile ingress{32, 32, 1};
   constexpr NativeTile wide{32, 32, 2};

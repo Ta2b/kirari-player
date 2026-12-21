@@ -141,9 +141,8 @@ inline constexpr std::uint32_t kStrictPrecision = 1U << 1U;
 // in persistent L2), removed with --l2-keep; a free bit. Bits 4 to 8 and 10: the former TensorRT and FP8 SPAN
 // trials (--rife-hwc8, --span-native-edges, --rife-native, --gmfss-native, --tfix-native,
 // --span-fp8-native-blocks), removed; bits 4, 6, 7 and 8 are reused by the Vulkan trials (below), bits 5 and
-// 10 stay reserved. Bit 9: former NVOF trial, reserved. --gmfss-feature-reuse: reuses B's three FeatureNet
-// outputs when it becomes A.
-inline constexpr std::uint32_t kTrialGmfssFeatureReuse = 1U << 11U;
+// 10 stay reserved. Bit 9: former NVOF trial, reserved. Bit 11: the former --no-gmfss-feature-reuse, removed
+// once the reuse was measured (docs/engines.md); reserved.
 // Bit 12: former fast GMFlow trial, reserved.
 inline constexpr std::uint32_t kDisableSharp1Winograd = 1U << 13U;
 // Bit 14: the former cut of DistilDRBA's native tail, which nothing read; reserved. Bit 15: former GMFSS

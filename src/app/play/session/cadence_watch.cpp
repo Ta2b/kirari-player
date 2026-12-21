@@ -31,9 +31,9 @@ std::int64_t CadenceWatch::take_losses(const LossCounts& totals, bool counted) {
                          .dropped_ready = totals.dropped_ready - seen_.dropped_ready};
   seen_ = totals;
   if (!counted) return 0;
-  const std::int64_t lost = pressure_losses(delta, options_.display_loss_pressure);
+  const std::int64_t lost = pressure_losses(delta);
   display_losses_ += std::max<std::int64_t>(delta.dropped_ready, 0);
-  gpu_losses_ += pressure_losses(delta, false);
+  gpu_losses_ += lost;
   return lost;
 }
 
@@ -81,11 +81,9 @@ void CadenceWatch::poll(LiveSettings& live, const FrameStats& shown, std::int64_
 
 std::string CadenceWatch::summary() const {
   std::string text = std::format(
-      "high cadence: presentation {}, VRR margin {:.1f} %, display losses {} ({} the "
-      "back-pressure), "
+      "high cadence: presentation {}, VRR margin {:.1f} %, display losses {} (outside the back-pressure), "
       "GPU losses {}",
-      name(options_.swap_mode), options_.vrr_margin_pct, display_losses_,
-      options_.display_loss_pressure ? "counted in" : "outside", gpu_losses_);
+      name(options_.swap_mode), options_.vrr_margin_pct, display_losses_, gpu_losses_);
   if (moving_us_ > 0) {
     text += std::format("; in motion (outside cuts and held drawings) {:.1f} fps",
                         static_cast<double>(moving_frames_) * 1e6 / static_cast<double>(moving_us_));

@@ -347,8 +347,8 @@ constexpr std::uint32_t kVulkanOnlyTrials = gpu::kTrialVkNoMatrix | gpu::kTrialV
 // (kStrictPrecision) sums DistilDRBA's dedicated tail in f32 and turns fast GMFlow off (gpu/backend.h). A bit
 // missing from this list stays in every key: a new trial replays every verdict until it is placed here.
 constexpr std::uint32_t kSpanTrials = gpu::kDisableSharp1Winograd;
-constexpr std::uint32_t kWarpTrials = gpu::kTrialPackedWarp | gpu::kTrialPoseField;
-constexpr std::uint32_t kGmfssTrials = gpu::kTrialGmfssFeatureReuse | gpu::kTrialGmfssDirectSplats;
+constexpr std::uint32_t kWarpTrials = gpu::kTrialPackedWarp | gpu::kPoseField;
+constexpr std::uint32_t kGmfssTrials = gpu::kTrialGmfssDirectSplats;
 constexpr std::uint32_t kNetworkTrials = kSpanTrials | kWarpTrials | kGmfssTrials | gpu::kStrictPrecision;
 
 // The bits of kNetworkTrials that the network's kernels read; all of them for a key that names no network.

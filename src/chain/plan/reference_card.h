@@ -6,7 +6,8 @@
 // - the GMFSS splats written directly into the input of the native GridNet (gpu::kTrialGmfssDirectSplats).
 //
 // The NVIDIA backend also guards them by the card's traits (gpu/nvidia/card_rules.h, tuned_card: sm 8.9 and
-// 60 SMs) and their measured sizes.
+// 60 SMs) and their measured sizes. Each one has its line in the trial registry
+// (app/play/player/trial_options.h, kTrialReservedPaths: packed_warp, gmfss_direct_splats).
 #pragma once
 
 #include <cstdint>

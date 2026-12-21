@@ -134,7 +134,6 @@ struct Chain {
   // Shot pre-analysis (chain_shots.h): the grade reads the light of the upcoming frame's shot instead of the
   // live measurement, as soon as it is analysed. Null: none.
   ShotWork* shots = nullptr;
-  bool shot_cuts = false;  // --shot-cuts: the shots also give the interpolation's cuts
   bool shot_plan = false;  // --shot-plan: the shot-by-shot Auto (shot_plan.h) reads the shots
   // --anime-shots: the "anime HDR" method decides per shot (anime_shots.h); anime_glide, what it shows,
   // anime_series_apl the median of the APLs of the known shots.

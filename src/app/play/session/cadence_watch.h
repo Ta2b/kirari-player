@@ -7,8 +7,7 @@
 //   round too long, acquisition waiting for the screen, clock jitter at the screen's own frequency). Counted
 //   as a frame the GPU did not deliver, it would widen Fast mode's gap (×1.12 per frame, up to ×2): at 165
 //   Hz, a few display losses per second would be enough to keep the back-pressure high and the cadence around
-//   110 fps. They are therefore counted apart and left out of the back-pressure (--display-loss-pressure puts
-//   them back in).
+//   110 fps. They are therefore counted apart and left out of the back-pressure.
 //
 // - The swapchain's presentation mode (--swap-mode, a --debug tool): FIFO is the default; mailbox, immediate
 //   and relaxed (relaxed FIFO) serve diagnosis only. libplacebo falls back to FIFO if the surface does not
@@ -97,11 +96,10 @@ struct LossCounts {
 };
 
 // The losses that widen Fast mode's gap, between two records (deltas). A skipped frame also leaves a hole in
-// the pts: the display's are taken out of both counts, unless display_counts.
-constexpr std::int64_t pressure_losses(const LossCounts& delta, bool display_counts) {
-  const std::int64_t display = display_counts ? 0 : delta.dropped_ready;
-  const std::int64_t missing = delta.missing - display;
-  const std::int64_t dropped = delta.dropped - display;
+// the pts: the display's are taken out of both counts.
+constexpr std::int64_t pressure_losses(const LossCounts& delta) {
+  const std::int64_t missing = delta.missing - delta.dropped_ready;
+  const std::int64_t dropped = delta.dropped - delta.dropped_ready;
   return std::max<std::int64_t>({missing, dropped, 0});
 }
 
@@ -110,8 +108,7 @@ inline constexpr std::int64_t kQuietTailUs = 500'000;
 
 struct CadenceOptions {
   SwapMode swap_mode = SwapMode::Fifo;
-  bool display_loss_pressure = false;  // --display-loss-pressure: display losses counted
-  double vrr_margin_pct = 1.0;         // --vrr-margin
+  double vrr_margin_pct = 1.0;  // --vrr-margin
 };
 
 class CadenceWatch {

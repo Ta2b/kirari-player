@@ -29,7 +29,7 @@ struct PairFacts {
   bool same_epoch = false;                // a exists and belongs to b's epoch
   std::int64_t gap_us = 0;                // pts(b) − pts(a)
   std::optional<gpu::PairScores> scores;  // measurements of the pair; absent: not measured
-  // The cut according to the shots of the pre-analysis (cut_book.h, --shot-cuts); nothing: the measurement
+  // The cut according to the shots of the pre-analysis (cut_book.h); nothing: the measurement
   // decides.
   std::optional<bool> known_cut;
   // The share of the image outside black bars (grade analysis); RIFE's score, measured over the whole image,

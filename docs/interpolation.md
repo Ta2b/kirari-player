@@ -100,15 +100,18 @@ GMFSS Union holds fast rotations and pans better to the eye; RIFE matches or bea
 Each line of the registry (`src/app/play/player/trial_options.h`) that points here, with its measurement or, when
 there is none, the one that decides. Options take `--debug`.
 
-- **Pose instant from the flow** (`kTrialPoseField`, CUDA, RIFE with kept poses; on by default since decision Q8).
+- **Pose instant from the flow** (`kPoseField`, CUDA, RIFE with kept poses; on by default since decision Q8).
   The warp computes the instant of kept poses once per flow point, then reads it bilinearly at each output pixel,
   where Vulkan and the CPU reference compute it at each pixel. RTX 4070 Ti, nsys, SPAN + RIFE in Auto Instant mode:
   −0.28 ms per warp, warp GPU time 100 → 89 ms per second of playback. Against the per-pixel instant: 65.5 dB at
   worst on the manifest clips, NMSE 3.8e-3 at worst on the drawing of `backend_motion_test` (threshold 1e-2); the
   instant blends foreground and background at the edges of held drawings when the output is larger than the
-  flow. `--exact-pose-time` (a tool) goes back to the per-pixel instant, to measure the field on another card:
-  `tools/bench/bench.sh` and a `--snapshot` at the same PTS with and without it.
-- `--rife-image` (tool): RIFE outputs the image at each instant, without the motion variant, to compare.
+  flow. `--exact-pose-time` (fallback, until 2027-01-31) goes back to the per-pixel instant, to measure the field
+  on another card: `tools/bench/bench.sh --b="--debug --exact-pose-time"` on a CUDA card other than the RTX 4070
+  Ti, warp time and a `--snapshot` at the same PTS with and without it. Deleted at its date without such a card.
+- `--rife-image` (fallback, until 2027-01-31): RIFE outputs the image at each instant, the former path without
+  the motion variant. Measurement plan: a `--snapshot` at the same PTS with and without it, RIFE 4.25 at 1080p,
+  Vulkan and CUDA; deleted at its date unless the image variant shows a fault the motion variant cannot fix.
 - `--smooth-drawings` (tool): the "Smooth held drawings" setting for one playback.
 - `--no-skip-held` (fallback): an instant identical to the shown frame is written again. Skipping it, RTX 4070
   Ti, clip `rezero-fondu`, DistilDRBA, nsys: 4K copies to the ring 2,389 → 947, 403 ms less GPU time on the clip
@@ -118,14 +121,16 @@ there is none, the one that decides. Options take `--debug`.
   ABBA (`tools/bench/bench.sh`) and an eye judgment on the cut clips of `tools/bench/clips.toml`. They only act
   under this trial, off by default: default playback never uses a shot's rhythm, so they stay unmeasured until
   the trial's date, which decides them with it.
-- `--no-shot-cuts` (fallback): interpolation cuts measured by RIFE alone. The pre-analysis shots decide by default:
-  of 30 disagreements judged frame by frame on Re:Zero, the cuts RIFE saw and the shots did not were flashes or
-  impacts (10 out of 10), and RIFE missed 6 true cuts.
-- `--no-probe-nvdec` (fallback): the pre-analysis decoded in software at full size instead of NVDEC at 256 × 144.
-  NVDEC finds the 18 shots of the test clip within one frame, light within 3 % (hidden test `[.shot_nvdec]`); its
-  time against software is not measured.
-- `--display-loss-pressure` (fallback): frames the display lost while ready widen the Auto step too (the
-  former count, which held Auto mode near 107 fps on a 165 Hz VRR display with the GPU at about 40 %).
+- Interpolation cuts: the pre-analysis shots decide, RIFE's measurement only where they do not cover the pair. Of
+  30 disagreements judged frame by frame on Re:Zero, the cuts RIFE saw and the shots did not were flashes or
+  impacts (10 out of 10), and RIFE missed 6 true cuts; the former fallback that left the cuts to RIFE alone is
+  removed (`--no-shot-cuts` is read without effect).
+- `--no-probe-nvdec` (fallback, until 2027-01-31): the pre-analysis decoded in software at full size instead of
+  NVDEC at 256 × 144. NVDEC finds the 18 shots of the test clip within one frame, light within 3 % (hidden test
+  `[.shot_nvdec]`); its time against software is not measured. Measurement plan: the pre-analysis time on that
+  clip with NVDEC and with `--no-probe-nvdec`, read in the log.
+- Display losses stay out of Auto's back-pressure: the former count, which held Auto mode near 107 fps on a 165
+  Hz VRR display with the GPU at about 40 %, is removed (`--display-loss-pressure` is read without effect).
 - `--swap-mode`, `--vrr-margin`, `--no-vrr` (tools): the swapchain's present mode, the margin under a VRR
   display's maximum, a fixed refresh rate with VRR armed. Diagnostic aids, accepted only with `--debug`: without
   them playback keeps FIFO, a 1 % margin and VRR when armed, and no decision on those defaults is pending (the
@@ -133,7 +138,8 @@ there is none, the one that decides. Options take `--debug`.
 - `KIRARI_AB_SWAP_DEPTH=2|3` (trial): the swapchain depth. RTX 4070 Ti, 165 Hz VRR, four alternated runs on the
   same moving window: depth 3 holds 162.5–162.9 fps confirmed over 17 s against 156.5–160.4 at depth 2, skips
   fall from 42–63 to 2, the median from submission to display rises from 16.9–17.3 to 17.9–18.0 ms. The decision
-  weighs those skips against one more millisecond of latency, on an ABBA of current main.
+  weighs those skips against one more millisecond of latency, on an ABBA of current main (depth 2 against 3,
+  skips and latency), by 2027-01-31.
 - `interpolation.fewer_fast_passes` ("Reuse the middle frame on long pans", trial, off): the instants of a strong
   pair near its middle are derived from it, as on a calm pair. At 24 fps to 144 Hz, 3 RIFE passes instead of 5
   under 45 px of motion at 720p, one under 22.5 px. Quality (`tools/bench/quality/rife_instants.py`, Re:Zero, 40

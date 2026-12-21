@@ -190,7 +190,7 @@ class Native final : public DrbaTailNative {
   cudaError_t setup(std::span<const RifeNativeConv> layers, cudaStream_t stream, bool float_sums) {
     if (!compatible_recipe(layers)) return cudaErrorInvalidValue;
     float_sums_ = float_sums;
-    tuned_ = tuned_device();
+    tuned_ = tuned_device();  // reserved path: drba_tail_grid
     const std::vector<float> slopes(static_cast<std::size_t>(kChannels), 0.2F);
     if (auto status = upload_sync(slopes_, slopes, stream); status != cudaSuccess) return status;
     if (auto status =

@@ -61,8 +61,7 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
       !ok)
     return std::unexpected(std::move(ok.error()));
   auto direct = GmfssPairEngine::load_direct(*bytes, *nets, manifest->height, manifest->width, loading.stream,
-                                             gmfss_feature_reuse_, gmflow_fast_, manifest->motion_height,
-                                             manifest->motion_width);
+                                             gmflow_fast_, manifest->motion_height, manifest->motion_width);
   if (!direct) return std::unexpected(std::move(direct.error()));
   if (!(*direct)->fast_refused().empty())
     log(BackendLogLevel::Warn,

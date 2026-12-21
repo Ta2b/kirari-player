@@ -348,6 +348,7 @@ std::expected<void, Refusal> CudaBackend::soft_splat(std::span<const SplatJob> j
   // The fusion's eight splats can come out in planes or directly in C8. stage_splats checked that the outputs
   // overlap no input, since the jobs finish one after the other.
   // The indexed splats change the order of the FP32 sums: measurement card only (tuned_card).
+  // reserved path: gmfss_indexed_splats
   const std::size_t indexed_bytes = !splat_index_oom_ && staging && staging->in_l2 &&
                                             tuned_card(properties_) && time.handle != 0 &&
                                             jobs.size() == static_cast<std::size_t>(kMaxSplatJobs)

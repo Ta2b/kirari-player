@@ -12,6 +12,8 @@ std::span<const BenchVariable> cuda_bench_variables() {
   // the verdict pass does not take.
   static const std::array variables{
       BenchVariable{"KIRARI_AB_SPAN_GATE_CAT", std::getenv("KIRARI_AB_SPAN_GATE_CAT")},  // env: bench
+      BenchVariable{"KIRARI_AB_SPAN_DIRECT_GATE_CAT",
+                    std::getenv("KIRARI_AB_SPAN_DIRECT_GATE_CAT")},                      // env: bench
       BenchVariable{"KIRARI_AB_SPAN_L1_INPUT", std::getenv("KIRARI_AB_SPAN_L1_INPUT")},  // env: bench
       BenchVariable{"KIRARI_AB_SPAN_SHARP1_WINOGRAD",
                     std::getenv("KIRARI_AB_SPAN_SHARP1_WINOGRAD")},                      // env: bench
@@ -21,12 +23,8 @@ std::span<const BenchVariable> cuda_bench_variables() {
                     std::getenv("KIRARI_AB_ORDERED_REDUCTIONS")},                // env: bench
       BenchVariable{"KIRARI_AB_TFIX_SUMS", std::getenv("KIRARI_AB_TFIX_SUMS")},  // env: bench
       BenchVariable{"KIRARI_AB_GMFLOW_ATTN_PADDING",
-                    std::getenv("KIRARI_AB_GMFLOW_ATTN_PADDING")},                             // env: bench
-      BenchVariable{"KIRARI_AB_GMFLOW_MLP_PAIRS", std::getenv("KIRARI_AB_GMFLOW_MLP_PAIRS")},  // env: bench
-      BenchVariable{"KIRARI_AB_GMFSS_FEATURE_WIDTH",
-                    std::getenv("KIRARI_AB_GMFSS_FEATURE_WIDTH")},                             // env: bench
-      BenchVariable{"KIRARI_AB_GMFSS_GRID_TAIL", std::getenv("KIRARI_AB_GMFSS_GRID_TAIL")},    // env: bench
-      BenchVariable{"KIRARI_AB_GMFSS_SPLAT_CROP", std::getenv("KIRARI_AB_GMFSS_SPLAT_CROP")},  // env: bench
+                    std::getenv("KIRARI_AB_GMFLOW_ATTN_PADDING")},                           // env: bench
+      BenchVariable{"KIRARI_AB_GMFSS_GRID_TAIL", std::getenv("KIRARI_AB_GMFSS_GRID_TAIL")},  // env: bench
   };
   return variables;
 }

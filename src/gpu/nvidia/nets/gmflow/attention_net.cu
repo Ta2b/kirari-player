@@ -65,6 +65,7 @@ class Net final : public GmflowAttentionNet {
     grid_ = {.height = height, .width = width, .splits = s, .wh = height / s, .ww = width / s};
     grid_.length = grid_.wh * grid_.ww;
     // The skipped padding rows were measured on the measurement card alone.
+    // reserved path: KIRARI_AB_GMFLOW_ATTN_PADDING
     tuned_ = tuned_device();
     scale_log2_ = a.scale * ga::kLog2e;
     mask_log2_ = a.mask * ga::kLog2e;

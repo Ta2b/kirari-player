@@ -69,16 +69,15 @@ TEST_CASE("Verdict key: each trial bit replays only the networks that read it", 
            verdict_key_text(key_of(network, model.path));
   };
   CHECK(changes("span", gpu::kDisableSharp1Winograd));
-  CHECK_FALSE(changes("span", gpu::kTrialPackedWarp | gpu::kTrialPoseField | gpu::kTrialGmfssFeatureReuse));
+  CHECK_FALSE(changes("span", gpu::kTrialPackedWarp | gpu::kPoseField | gpu::kTrialGmfssDirectSplats));
   CHECK(changes("rife-motion", gpu::kTrialPackedWarp));
-  CHECK(changes("rife-motion-cubic", gpu::kTrialPoseField));
+  CHECK(changes("rife-motion-cubic", gpu::kPoseField));
   CHECK(changes("drba-motion", gpu::kTrialPackedWarp));
-  CHECK(changes("gmfss", gpu::kTrialGmfssFeatureReuse));
   CHECK(changes("gmfss", gpu::kTrialGmfssDirectSplats));
   CHECK_FALSE(changes("gmfss", gpu::kTrialPackedWarp | gpu::kDisableSharp1Winograd));
   // TemporalFix reads none of them: the interpolation bits no longer replay its verdict.
-  CHECK_FALSE(changes("temporalfix-full", gpu::kTrialPackedWarp | gpu::kTrialPoseField |
-                                              gpu::kTrialGmfssFeatureReuse | gpu::kDisableSharp1Winograd |
+  CHECK_FALSE(changes("temporalfix-full", gpu::kTrialPackedWarp | gpu::kPoseField |
+                                              gpu::kTrialGmfssDirectSplats | gpu::kDisableSharp1Winograd |
                                               gpu::kStrictPrecision));
   // The Vulkan-only bits replay nothing; a bit placed nowhere stays in every key.
   CHECK_FALSE(changes("drba-motion", gpu::kTrialVkNoMatrix | gpu::kReferenceKernels | gpu::kTrialVkAutotune));

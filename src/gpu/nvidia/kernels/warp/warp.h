@@ -46,7 +46,7 @@ struct WarpBlendParams {
   const void* previous_flow = nullptr;
   // Not null with keep_poses: the set instant of each point of the motion (window_width × window_height,
   // float), computed once by launch_pose_field at the flow's resolution, which the warp reads bilinearly
-  // instead of redoing pose_time_at at each output pixel (trial "pose instant at the flow", kTrialPoseField).
+  // instead of redoing pose_time_at at each output pixel (the pose instant at the flow, kPoseField).
   // Changes the image: the instant is interpolated between the flow's points.
   const float* pose_field = nullptr;
   void* out = nullptr;  // 1 × 3 × height × width, FP16

@@ -528,7 +528,7 @@ struct LoopRunner {
   double source_fps;
 
   MotionGuard motion_guard;
-  CadenceWatch cadence{{p.options.swap_mode, p.options.display_loss_pressure, p.options.vrr_margin_pct}};
+  CadenceWatch cadence{{p.options.swap_mode, p.options.vrr_margin_pct}};
   FreeLog free_log;
   SleepWatch sleep_watch;
   SleepNotice sleep_notice{&LoopWake::push, &wake};  // the sleep announced before
@@ -748,7 +748,6 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .source_hdr = color.source_hdr,
                .kernels = c.backend->kernels(),
                .shots = p.shots,
-               .shot_cuts = p.options.shot_cuts,
                .shot_plan = p.options.shot_plan,
                .anime_shots = p.options.anime_shots};
 }

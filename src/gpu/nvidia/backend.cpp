@@ -148,8 +148,7 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->log_ = init.log;
   backend->cache_dir_ = init.cache_dir;
   backend->packed_warp_ = (init.trials & kTrialPackedWarp) != 0;
-  backend->pose_field_on_ = (init.trials & kTrialPoseField) != 0;
-  backend->gmfss_feature_reuse_ = (init.trials & kTrialGmfssFeatureReuse) != 0;
+  backend->pose_field_on_ = (init.trials & kPoseField) != 0;
   backend->gmfss_direct_splats_ = (init.trials & kTrialGmfssDirectSplats) != 0;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
   // Fast GMFlow (f16 sums at the quarter, reference card only: tuned_card): −10 % on the pair for 69.6 dB

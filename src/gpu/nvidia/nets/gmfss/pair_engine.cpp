@@ -50,7 +50,7 @@ GmfssPairEngine::~GmfssPairEngine() {
 
 std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_direct(
     std::span<const std::byte> pair, const onnx::GmfssPairNets& nets, int h, int w, cudaStream_t stream,
-    bool feature_reuse, bool fast, int motion_height, int motion_width) {
+    bool fast, int motion_height, int motion_width) {
   auto flow = GmflowPairFlowNet::create(pair, h, w, fast, motion_height, motion_width);
   // create already takes the ordinary GMFlow off Ada: a refusal of the fast one here is a native kernel that
   // fails on an Ada card (memory, shared memory). The ordinary GMFlow takes over, and the cause is kept for
@@ -69,7 +69,6 @@ std::expected<std::unique_ptr<GmfssPairEngine>, Refusal> GmfssPairEngine::load_d
   engine->width_ = w;
   engine->native_ = std::move(net);
   engine->gmflow_ = std::move(*flow);
-  engine->feature_reuse_ = feature_reuse;
   engine->fast_refused_ = std::move(fast_refused);
   engine->contract_.inputs = {"frames"};
   engine->contract_.input_shapes = {
@@ -115,12 +114,10 @@ std::expected<void, Refusal> GmfssPairEngine::enqueue(cudaStream_t stream, std::
   if (inputs.size() != 1 || outputs.size() != kOutputs)
     return refuse(RefusalCode::ShapeInvalid, "native GMFSS: one input and fourteen outputs expected");
   auto result = enqueue_native(stream, inputs[0], outputs, reuse);
-  if (feature_reuse_) {
-    right_features_ = {};
-    if (result) {
-      for (std::size_t level = 0; level < right_features_.size(); ++level)
-        right_features_[level] = outputs[kFeature1 + level];
-    }
+  right_features_ = {};
+  if (result) {
+    for (std::size_t level = 0; level < right_features_.size(); ++level)
+      right_features_[level] = outputs[kFeature1 + level];
   }
   return result;
 }

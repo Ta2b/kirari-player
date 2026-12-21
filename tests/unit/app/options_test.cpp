@@ -48,10 +48,22 @@ TEST_CASE("kirari --register and --unregister: without a file, one or the other"
   }
 }
 
-TEST_CASE("GMFSS: FeatureNet reuse, blend budget retired", "[app][options]") {
-  CHECK(parse({"épisode.mkv"})->gmfss_feature_reuse);
-  CHECK_FALSE(parse({"épisode.mkv", "--no-gmfss-feature-reuse"})->gmfss_feature_reuse);
+TEST_CASE("GMFSS: blend budget retired", "[app][options]") {
   CHECK_FALSE(parse({"épisode.mkv", "--gmfss-budget=22,32"}));
+}
+
+// The fallbacks the measurement written in docs/ decided (FeatureNet reuse, the shot cuts, the display losses
+// out of the back-pressure) left the registry: an old command is read without --debug and without effect.
+TEST_CASE("Trials decided by their measurement: removed, still read", "[app][options][trials]") {
+  constexpr std::array<std::string_view, 3> kDecided{"--no-gmfss-feature-reuse", "--no-shot-cuts",
+                                                     "--display-loss-pressure"};
+  for (const std::string_view name : kDecided) {
+    INFO(name);
+    CHECK_FALSE(is_trial(name));
+    const auto old = parse_play_options(std::vector<std::string_view>{"épisode.mkv", name});
+    REQUIRE(old);
+    CHECK(old->retired_flags == std::vector<std::string>{std::string(name)});
+  }
 }
 
 // The pose field changes the image (docs/interpolation.md): on by default under RIFE, it can be turned off.
@@ -61,16 +73,24 @@ TEST_CASE("RIFE warp: pose field by default, --exact-pose-time turns it off", "[
   CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"épisode.mkv", "--exact-pose-time"}));
   PlaySettings rife;
   rife.motion_engine = MotionEngine::Rife;
-  CHECK((warp_trials(rife, 2, false, false) & gpu::kTrialPoseField) != 0);
-  CHECK((warp_trials(rife, 2, false, true) & gpu::kTrialPoseField) == 0);
+  CHECK((warp_trials(rife, 2, false, false) & gpu::kPoseField) != 0);
+  CHECK((warp_trials(rife, 2, false, true) & gpu::kPoseField) == 0);
   CHECK((warp_trials(rife, 3, true, true) & gpu::kTrialPackedWarp) != 0);
   PlaySettings drba;
   drba.motion_engine = MotionEngine::DistilDrba;
-  CHECK((warp_trials(drba, 3, true, false) & (gpu::kTrialPackedWarp | gpu::kTrialPoseField)) == 0);
-  const auto bit = std::ranges::find(kTrialBits, std::string_view("kTrialPoseField"), &TrialBit::name);
+  CHECK((warp_trials(drba, 3, true, false) & (gpu::kTrialPackedWarp | gpu::kPoseField)) == 0);
+  const auto bit = std::ranges::find(kTrialBits, std::string_view("kPoseField"), &TrialBit::name);
   REQUIRE(bit != std::ranges::end(kTrialBits));
   CHECK(bit->set_by == "--exact-pose-time");
   CHECK(is_trial("--exact-pose-time"));
+  // The former paths of two decided defaults: fallbacks with a date, not tools (F62-03).
+  for (const std::string_view name : {"--exact-pose-time", "--rife-image"}) {
+    INFO(name);
+    const auto line = std::ranges::find(kTrialOptions, name, &TrialOption::name);
+    REQUIRE(line != std::ranges::end(kTrialOptions));
+    CHECK(line->kind == Trial::Secours);
+    CHECK_FALSE(line->until.empty());
+  }
 }
 
 TEST_CASE("kirari play: file and options", "[app][options]") {
@@ -130,12 +150,8 @@ TEST_CASE("kirari play: file and options", "[app][options]") {
         std::vector<std::string>{"--probe-nvdec", "--span-tiles", "--rife-native", "--pair-triage"});
   CHECK(retired->probe_nvdec);
   CHECK(parse({"épisode.mkv"})->retired_flags.empty());
-  CHECK(options->shot_cuts);  // default
-  const auto cuts = parse({"épisode.mkv", "--no-shot-cuts"});
-  REQUIRE(cuts);
-  CHECK_FALSE(cuts->shot_cuts);
-  CHECK(parse({"épisode.mkv", "--shot-cuts"})->shot_cuts);
-  CHECK(options->anime_shots);  // default; --no-anime-shots cuts it alone
+  CHECK(parse({"épisode.mkv", "--shot-cuts"}));  // removed: the shots always give the cuts
+  CHECK(options->anime_shots);                   // default; --no-anime-shots cuts it alone
   CHECK_FALSE(parse({"épisode.mkv", "--no-anime-shots"})->anime_shots);
   CHECK(parse({"épisode.mkv", "--scene-map"}));
   CHECK(parse({"épisode.mkv", "--no-scene-map"}));

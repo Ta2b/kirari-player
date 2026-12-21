@@ -248,6 +248,7 @@ std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> GmflowPairFlowNet::cr
   // Fast GMFlow: all sizes; its f16 kernels only exist on Ada and were measured on the measurement card alone
   // (tuned_device: −10 % on the pair, 69.6 dB): elsewhere the ordinary native GMFlow replaces it without
   // refusal. The specialized shapes (1080p) only guard themselves at their size.
+  // reserved path: gmflow_fast
   if (fast) fast = tuned_device();
   auto net = std::make_unique<Net>(g, fast);
   if (auto ok = net->build(pair); !ok) return std::unexpected(std::move(ok.error()));

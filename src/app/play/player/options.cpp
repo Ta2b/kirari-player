@@ -158,15 +158,12 @@ constexpr Flag kFlags[]{
     {"--ring-rgb10a2", &PlayOptions::ring_rgb10a2, true},
     {"--no-ring-rgb10a2", &PlayOptions::ring_rgb10a2, false},
     {"--no-probe-nvdec", &PlayOptions::probe_nvdec, false},
-    {"--no-shot-cuts", &PlayOptions::shot_cuts, false},  // the interpolation's cuts by RIFE alone
     {"--shot-plan", &PlayOptions::shot_plan, true},
     // The fixed lift, the scene light measured live.
     {"--no-anime-shots", &PlayOptions::anime_shots, false},
     {"--no-vrr", &PlayOptions::no_vrr, true},
-    {"--display-loss-pressure", &PlayOptions::display_loss_pressure, true},
     {"--one-lane", &PlayOptions::one_lane, true},
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
-    {"--no-gmfss-feature-reuse", &PlayOptions::gmfss_feature_reuse, false},
     {"--vk-no-matrix", &PlayOptions::vk_no_matrix, true},
     {"--vk-autotune", &PlayOptions::vk_autotune, true},
     {"--vk-int8-dot4", &PlayOptions::vk_int8_dot4, true},
@@ -251,7 +248,8 @@ constexpr std::string_view kRetiredFlags[]{
     "--interpolate-first", "--no-span-reuse", "--no-span-tiles", "--rife-encode-all", "--rife-at-slot",
     "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16",
     "--no-effect-highlights", "--effect-mask-view", "--effect-mask-raw", "--effect-halo",
-    "--effect-spark-context", "--effect-cap"};
+    "--effect-spark-context", "--effect-cap", "--no-shot-cuts", "--display-loss-pressure",
+    "--no-gmfss-feature-reuse"};
 // The removed options that took a value ("--name=value" or "--name value"): the value is read and forgotten.
 constexpr std::string_view kRetiredValued[]{"--rife-calm-model", "--anime-highlights"};
 // clang-format on

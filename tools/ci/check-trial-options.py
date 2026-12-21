@@ -13,8 +13,15 @@ Reads the registry src/app/play/player/trial_options.h and refuses:
 - a KIRARI_AB_ variable read in src/ ("env: bench") missing from the registry, or a registry variable that nothing
   reads any more; an Essai variable whose code compares it with "0" (on by default: a Secours);
 - a compile-time gate of the chain plan (constexpr bool k...InAuto) missing from the registry;
-- a trial bit of BackendInit::trials (constexpr std::uint32_t kTrial... under src/gpu) missing from kTrialBits, or
-  governed by a line that is not in the registry.
+- a bit of BackendInit::trials (constexpr std::uint32_t k... = 1U << under src/gpu, except NOT_TRIAL_BITS) missing
+  from kTrialBits, or governed by a line that is not in the registry ("reference card" alone has no date: the bit
+  names its line of kTrialReservedPaths);
+- a call to tuned_card or tuned_device under src/gpu/nvidia (a path reserved to the reference card) without a
+  "reserved path: name" marker on its line or the three above, or whose name is not in the registry; a line of
+  kTrialReservedPaths that src/gpu no longer names;
+- a Retenu (measured and kept) outside kTrialReservedPaths, or with a date;
+- a dated entry whose document says it is not measured ("no figure", "not measured"...) in the paragraph that
+  names it, without a "// Measure:" recipe above its registry line.
 A date within seven days is reported without failing. --today=YYYY-MM-DD sets the day (the script's trials).
 """
 import datetime
@@ -29,13 +36,22 @@ SETTING_MODELS = ("src/chain/plan/chain_settings.h", "src/app/play/settings/sett
 SCHEMA = "src/app/play/settings/settings_schema.cpp"
 MENU = "src/app/play/ui/menu"
 NOT_TRIALS: set[str] = set()  # none today ("Enhance local glows" is removed)
+# The bits of BackendInit::trials that are not trials: a menu setting, the verdict's reference.
+NOT_TRIAL_BITS = {"kStrictPrecision", "kReferenceKernels"}
+NVIDIA = "src/gpu/nvidia"
+RULE_FILES = {"src/gpu/nvidia/card_rules.h", "src/gpu/nvidia/tuned_device.h", "src/gpu/nvidia/tuned_device.cpp",
+              "src/gpu/nvidia/tuned_device.cu"}
+TUNED_CALL = re.compile(r"\btuned_(?:card|device)\(")
+RESERVED_MARK = re.compile(r"reserved paths?: ([\w ,]+)")
+UNMEASURED = re.compile(r"no figure|no time recorded|without a recorded figure|not measured|"
+                        r"no measurement recorded|no recorded measurement")
 BENCH_ENV = re.compile(r'getenv\("(KIRARI_AB_\w+)"\)')
 ENTRY = re.compile(r'\{"([^"]+)",\s*Trial::(\w+),\s*"([^"]*)",\s*"([^"]*)"\}')
 BIT_ENTRY = re.compile(r'\{"(k\w+)",\s*"([^"]+)",\s*"([^"]*)"\}')
-BIT_DECL = re.compile(r"constexpr std::uint32_t (kTrial\w+) =")
+BIT_DECL = re.compile(r"constexpr std::uint32_t (k\w+) = 1U <<")
 GATE_DECL = re.compile(r"constexpr bool (k\w+InAuto) =")
 TRIAL_WORD = re.compile(r"\b(?:[Tt]rial|[Ee]xperimental)\b|\(test\)")
-REFERENCE_CARD = "reference card"
+TABLE = re.compile(r"inline constexpr TrialOption (\w+)\[\]\{(.*?)\n\};", re.S)
 
 
 def read(path):
@@ -117,6 +133,76 @@ def check_document(name, where, errors):
         errors.append(f"{name}: not named in {where}: write its measurement there (ABBA, nsys), or its recipe")
 
 
+def doc_items(where):
+    """The paragraphs and list items of a document, each as one text."""
+    items, current = [], []
+    for line in read(where).split("\n"):
+        starts = re.match(r"\s*(?:[-*] |#|\d+\. )", line) is not None
+        if not line.strip() or starts:
+            if current:
+                items.append(" ".join(current))
+            current = [line] if line.strip() else []
+        else:
+            current.append(line)
+    if current:
+        items.append(" ".join(current))
+    return items
+
+
+def measure_recipes(registry):
+    """The entries preceded by a "// Measure:" comment in the registry."""
+    found, comment = set(), []
+    for line in registry.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("//"):
+            comment.append(stripped)
+            continue
+        m = ENTRY.search(line)
+        if m and any("Measure:" in c for c in comment):
+            found.add(m.group(1))
+        comment = []
+    return found
+
+
+def check_unmeasured(entries, registry, errors):
+    """A dated entry its document calls unmeasured carries the recipe that will measure it."""
+    recipes = measure_recipes(registry)
+    items = {}
+    for name, kind, until, where in entries:
+        if not until or name in recipes or not where.startswith("docs/"):
+            continue
+        if not os.path.exists(os.path.join(ROOT, where)):
+            continue
+        if where not in items:
+            items[where] = doc_items(where)
+        if any(f"`{name}`" in item and UNMEASURED.search(item) for item in items[where]):
+            errors.append(f'{name}: {where} says it is not measured: write its recipe above its line ("// Measure: '
+                          f'..." in {REGISTRY})')
+
+
+def check_reserved_calls(names, reserved, errors):
+    """Each path reserved to the reference card names its registry line where the card is tested."""
+    for path, text in sources(NVIDIA):
+        if path.replace(os.sep, "/") in RULE_FILES:
+            continue
+        lines = text.split("\n")
+        for i, line in enumerate(lines):
+            if not TUNED_CALL.search(line) or re.match(r"\s*//", line):
+                continue
+            marks = [m for k in range(max(0, i - 3), i + 1) for m in RESERVED_MARK.findall(lines[k])]
+            if not marks:
+                errors.append(f"{path}:{i + 1}: path reserved to the reference card without a \"reserved path: "
+                              f"name\" marker naming its line of kTrialReservedPaths ({REGISTRY})")
+            for mark in marks:
+                for name in (n.strip() for n in mark.split(",")):
+                    if name and name not in names:
+                        errors.append(f"{path}:{i + 1}: reserved path {name} is not in the registry ({REGISTRY})")
+    gpu = "\n".join(text for _, text in sources("src/gpu"))
+    for name in sorted(reserved):
+        if name not in gpu:
+            errors.append(f"{name}: in kTrialReservedPaths but src/gpu no longer names it: remove the line")
+
+
 def main(argv):
     today = datetime.datetime.now(datetime.timezone.utc).date()
     for arg in argv:
@@ -124,15 +210,19 @@ def main(argv):
             today = datetime.date.fromisoformat(arg.split("=", 1)[1])
     registry = read(REGISTRY)
     entries = ENTRY.findall(registry)
+    tables = {table: {m[0] for m in ENTRY.findall(body)} for table, body in TABLE.findall(registry)}
+    reserved = tables.get("kTrialReservedPaths", set())
     bits = BIT_ENTRY.findall(registry)
     errors, warnings, names = [], [], set()
     for name, kind, until, where in entries:
         if name in names:
             errors.append(f"{name}: twice in the registry")
         names.add(name)
-        if kind == "Outil":
+        if kind == "Retenu" and name not in reserved:
+            errors.append(f"{name}: Retenu outside kTrialReservedPaths")
+        if kind in ("Outil", "Retenu"):
             if until:
-                errors.append(f"{name}: a tool has no date")
+                errors.append(f"{name}: a {kind.lower()} line has no date")
         elif not until:
             errors.append(f"{name}: {kind.lower()} without a decision date")
         else:
@@ -167,19 +257,22 @@ def main(argv):
         errors.append(f"{gate}: compile-time gate missing from the registry ({REGISTRY}, kTrialConstants)")
     for gate in sorted(n for n in names if n.endswith("InAuto") and n not in gates):
         errors.append(f"{gate}: in the registry but no longer declared in src/chain: remove the line")
-    declared = {b for _, text in sources("src/gpu", (".h",)) for b in BIT_DECL.findall(text)}
+    declared = {b for _, text in sources("src/gpu", (".h",)) for b in BIT_DECL.findall(text)} - NOT_TRIAL_BITS
     listed = set()
     for name, set_by, where in bits:
         if name in listed:
             errors.append(f"{name}: twice in kTrialBits")
         listed.add(name)
-        if set_by != REFERENCE_CARD and set_by not in names:
-            errors.append(f"{name}: governed by {set_by}, which is not in the registry")
+        if set_by not in names:
+            errors.append(f"{name}: governed by {set_by}, which is not in the registry (a bit of the reference "
+                          "card names its line of kTrialReservedPaths)")
         check_document(name, where, errors)
     for name in sorted(declared - listed):
         errors.append(f"{name}: trial bit missing from the registry ({REGISTRY}, kTrialBits)")
     for name in sorted(listed - declared):
         errors.append(f"{name}: in kTrialBits but no longer declared under src/gpu: remove the line")
+    check_unmeasured(entries, registry, errors)
+    check_reserved_calls(names, reserved, errors)
     for line in warnings:
         print(f"::warning::{line}")
     for line in errors:

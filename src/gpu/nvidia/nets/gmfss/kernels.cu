@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cuda_fp16.h>
-#include <string_view>
 
 #include "gpu/nvidia/io/pixel_kernels.cuh"
 #include "gpu/nvidia/nets/gmfss/kernels.h"
@@ -36,64 +35,24 @@ __device__ std::size_t weight_offset(const SoftSplatParams& p, std::size_t plane
   return static_cast<std::size_t>(p.weight_planes > 0 ? p.weight_planes : p.channels) * plane;
 }
 
-struct ShiftBounds {
-  float3 shift;
-  int4 bounds;  // min x, min y, max x, max y of the north-west corners
-};
-
-template <bool Min>
-__device__ __forceinline__ int warp_bound(int x) {
-#if __CUDA_ARCH__ >= 800
-  if constexpr (Min) return __reduce_min_sync(0xFFFFFFFFU, x);
-  return __reduce_max_sync(0xFFFFFFFFU, x);
-#else
-  for (int offset = kWarpSize / 2; offset > 0; offset /= 2) {
-    const int next = __shfl_down_sync(0xFFFFFFFFU, x, offset);
-    x = Min ? min(x, next) : max(x, next);
-  }
-  return x;
-#endif
-}
-
-// The same mean displacement as before. For the bounded windows, the extrema of the projections join the sums
-// in the same two barriers.
-template <bool Crop>
-__device__ ShiftBounds block_sum3(float3 v, int x, int y, bool active) {
+// The block's mean displacement: the sum of the shifts and of the active pixels, in two barriers.
+__device__ float3 block_sum3(float3 v) {
   __shared__ float3 total;
-  __shared__ int4 bounds;
-  constexpr int top = 0x3fffffff;
   const int t = static_cast<int>(threadIdx.y * blockDim.x + threadIdx.x);
-  if (t == 0) {
-    total = make_float3(0.0F, 0.0F, 0.0F);
-    if constexpr (Crop) bounds = make_int4(top, top, -top, -top);
-  }
+  if (t == 0) total = make_float3(0.0F, 0.0F, 0.0F);
   __syncthreads();
   for (int offset = kWarpSize / 2; offset > 0; offset /= 2) {
     v.x += __shfl_down_sync(0xFFFFFFFFU, v.x, offset);
     v.y += __shfl_down_sync(0xFFFFFFFFU, v.y, offset);
     v.z += __shfl_down_sync(0xFFFFFFFFU, v.z, offset);
   }
-  int4 edge{};
-  if constexpr (Crop) {
-    edge.y = warp_bound<true>(active ? y : top);
-    edge.w = warp_bound<false>(active ? y : -top);
-    edge.x = warp_bound<true>(active ? x : top);
-    edge.z = warp_bound<false>(active ? x : -top);
-  }
   if (t % kWarpSize == 0) {
     atomicAdd(&total.x, v.x);
     atomicAdd(&total.y, v.y);
     atomicAdd(&total.z, v.z);
-    if constexpr (Crop) {
-      atomicMin(&bounds.y, edge.y);
-      atomicMax(&bounds.w, edge.w);
-      atomicMin(&bounds.x, edge.x);
-      atomicMax(&bounds.z, edge.z);
-    }
   }
   __syncthreads();
-  if constexpr (!Crop) return {total, {}};
-  return {total, bounds};
+  return total;
 }
 
 // Where pixel (x, y) of job p goes: its target (tx, ty), its metric z; inactive outside the plane, outside
@@ -197,57 +156,6 @@ __device__ __forceinline__ void flush_window(const SoftSplatParams& p, const flo
   }
 }
 
-struct WindowRect {
-  int x = 0, y = 0, cols = 0, count = 0, reciprocal = 0;
-
-  // For i < 576 and 1 <= cols <= 24, ceil(2^16 / cols) multiplies without changing floor(i / cols).
-  __device__ __forceinline__ int row(int i) const { return (i * reciprocal) >> 16; }
-  __device__ __forceinline__ int cell(int i, int r) const { return (y + r) * kSpan + x + i - r * cols; }
-};
-
-constexpr bool window_reciprocal_exact() {
-  for (int w = 1; w <= kSpan; ++w)
-    for (int i = 0; i < kCells; ++i)
-      if ((i * ((65536 + w - 1) / w) >> 16) != i / w) return false;
-  return true;
-}
-static_assert(window_reciprocal_exact());
-
-__device__ WindowRect window_rect(int4 bounds, int ox, int oy, int width, int height) {
-  const int left = max(0, max(ox, bounds.x));
-  const int right = min(width, min(ox + kSpan, bounds.z + 2));
-  const int top = max(0, max(oy, bounds.y)), bottom = min(height, min(oy + kSpan, bounds.w + 2));
-  const int cols = max(0, right - left), rows = max(0, bottom - top);
-  return {left - ox, top - oy, cols, cols * rows, cols == 0 ? 0 : (65536 + cols - 1) / cols};
-}
-
-__device__ void clear_rect(float* cells, WindowRect rect, int count, bool weights, int t) {
-  for (int i = t; i < rect.count; i += kPixelThreads) {
-    const int k = rect.cell(i, rect.row(i));
-#pragma unroll
-    for (int c = 0; c < kPass; ++c)
-      if (c < count) cells[c * kCells + k] = 0.F;
-    if (weights) cells[kPass * kCells + k] = 0.F;
-  }
-}
-
-__device__ void flush_rect(const SoftSplatParams& p, const float* cells, WindowRect rect, int ox, int oy,
-                           int first, int count, bool weights, std::size_t plane, int t) {
-  for (int i = t; i < rect.count; i += kPixelThreads) {
-    const int row = rect.row(i);
-    const int k = rect.cell(i, row);
-    float* sum = p.sums + at(ox + rect.x + i - row * rect.cols, oy + rect.y + row, p.width);
-#pragma unroll 1
-    for (int c = 0; c < count; ++c) {
-      const float v = cells[c * kCells + k];
-      if (v != 0.F) atomicAdd(sum + static_cast<std::size_t>(first + c) * plane, v);
-    }
-    const float w = weights ? cells[kPass * kCells + k] : 0.F;
-    if (w != 0.F) atomicAdd(sum + weight_offset(p, plane), w);
-  }
-}
-
-template <bool Crop>
 __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) splat_all(SoftSplatBatch b) {
   __shared__ float cells[(kPass + 1) * kCells];
   const SoftSplatParams& p = b.jobs[blockIdx.z];
@@ -261,29 +169,21 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) splat_all(So
   const SplatTarget s = splat_target(p, x, y, plane);
   const int cx0 = s.active ? static_cast<int>(floorf(s.tx)) : 0;
   const int cy0 = s.active ? static_cast<int>(floorf(s.ty)) : 0;
-  const ShiftBounds shift_bounds =
-      block_sum3<Crop>(s.active ? make_float3(s.tx - static_cast<float>(x), s.ty - static_cast<float>(y), 1.F)
-                                : make_float3(0.F, 0.F, 0.F),
-                       cx0, cy0, s.active);
-  const float3 shift = shift_bounds.shift;
+  const float3 shift =
+      block_sum3(s.active ? make_float3(s.tx - static_cast<float>(x), s.ty - static_cast<float>(y), 1.F)
+                          : make_float3(0.F, 0.F, 0.F));
   if (shift.z == 0.0F) return;  // the whole block: nothing arrives in the plane
   const int ox = x0 - kMargin + __float2int_rn(shift.x / shift.z);
   const int oy = y0 - kMargin + __float2int_rn(shift.y / shift.z);
   const SplatCorners q = splat_corners(p, s, ox, oy, cx0, cy0);
-  WindowRect rect;
-  if constexpr (Crop) rect = window_rect(shift_bounds.bounds, ox, oy, p.width, p.height);
   const __half* from = static_cast<const __half*>(p.source) + s.i;
   const std::size_t weights = weight_offset(p, plane);
 #pragma unroll 1
   for (int first = 0; first < p.channels; first += kPass) {
     const int count = min(kPass, p.channels - first);
     const bool with_weights = first == 0 && !p.reuse_weights;
-    if constexpr (!Crop) {
-      const int cleared = with_weights ? (kPass + 1) * kCells : kPass * kCells;
-      for (int k = t; k < cleared; k += kPixelThreads) cells[k] = 0.0F;
-    } else {
-      clear_rect(cells, rect, count, with_weights, t);
-    }
+    const int cleared = with_weights ? (kPass + 1) * kCells : kPass * kCells;
+    for (int k = t; k < cleared; k += kPixelThreads) cells[k] = 0.0F;
     __syncthreads();
     if (q.inside != 0) {
 #pragma unroll 1
@@ -294,10 +194,7 @@ __global__ void __launch_bounds__(kPixelThreads, kPixelBlocksPerSm) splat_all(So
       if (with_weights) splat_value(q, cells + kPass * kCells, weights, 1.0F);
     }
     __syncthreads();
-    if constexpr (!Crop)
-      flush_window(p, cells, ox, oy, first, count, with_weights, plane, t);
-    else
-      flush_rect(p, cells, rect, ox, oy, first, count, with_weights, plane, t);
+    flush_window(p, cells, ox, oy, first, count, with_weights, plane, t);
     __syncthreads();
   }
 }
@@ -451,14 +348,6 @@ void normalize_packed(const SoftSplatParams& p, cudaStream_t stream) {
   }
 }
 
-bool splat_crop_trial(const SoftSplatBatch& batch, int width, int height) {
-  static const bool enabled = [] {
-    const char* value = std::getenv("KIRARI_AB_GMFSS_SPLAT_CROP");  // env: bench
-    return value != nullptr && std::string_view(value) == "1";
-  }();
-  return enabled && batch.count == 1 && batch.jobs[0].channels >= 8 && width >= 128 && height >= 96;
-}
-
 }  // namespace
 
 std::size_t soft_splat_sums_bytes(int width, int height, int channels) {
@@ -488,10 +377,7 @@ cudaError_t launch_soft_splat_all(SoftSplatBatch& batch, void* sums, std::size_t
   const auto rows = static_cast<unsigned>(tiles_across(height));
   const auto jobs = static_cast<unsigned>(batch.count);
   const dim3 push_grid(static_cast<unsigned>(tiles_across(width)), rows, jobs);
-  if (splat_crop_trial(batch, width, height))
-    splat_all<true><<<push_grid, block, 0, stream>>>(batch);
-  else
-    splat_all<false><<<push_grid, block, 0, stream>>>(batch);
+  splat_all<<<push_grid, block, 0, stream>>>(batch);
   if (const cudaError_t e = cudaGetLastError(); e != cudaSuccess) return e;
   if (normalize_planes) {
     normalize_all<<<dim3(static_cast<unsigned>(tiles_across((width + 1) / 2)), rows, jobs), block, 0,
