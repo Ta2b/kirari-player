@@ -89,6 +89,17 @@ foreach ($name in "vcruntime140.dll", "msvcp140.dll") {
 # The Vulkan loader comes from the driver (vulkan-1.dll in System32): never shipped.
 Remove-Item "$Stage/vulkan-1.dll" -ErrorAction SilentlyContinue
 Copy-Item "$Root/data/luts" (Join-Path $Stage "luts") -Recurse
+# The licence texts of every vcpkg port of the build (LGPL for FFmpeg, libplacebo and FriBidi, the copyrights
+# of the BSD, zlib and MIT libraries), which these licences require next to the binaries: vcpkg installs each
+# one as share/<port>/copyright.
+$installed = [regex]::Match($cache, '(?m)^VCPKG_INSTALLED_DIR:PATH=([^\r\n]+)').Groups[1].Value
+$triplet = [regex]::Match($cache, '(?m)^VCPKG_TARGET_TRIPLET:STRING=([^\r\n]+)').Groups[1].Value
+$licences = Join-Path $Stage "licenses"
+New-Item -ItemType Directory -Force -Path $licences | Out-Null
+$copyrights = @(Get-ChildItem (Join-Path $installed "$triplet/share") -Directory -ErrorAction SilentlyContinue |
+  Where-Object { Test-Path (Join-Path $_.FullName "copyright") -PathType Leaf })
+if (-not $copyrights) { throw "no licence under $installed/$triplet/share/*/copyright" }
+foreach ($port in $copyrights) { Copy-Item (Join-Path $port.FullName "copyright") (Join-Path $licences "$($port.Name).txt") }
 
 # --- The native CUDA module, next to kirari.exe (main.cpp looks for it there). Signed with the rest below. ---
 $CudaCheck = @("--without-cuda")

@@ -113,6 +113,31 @@ copy_deps() {
   done
 }
 
+# The licence texts the shipped libraries require beside them (LGPL, and the copyright notices of the BSD, ISC,
+# zlib and MIT ones), in licenses/: those built in the prefix (linux-from-source.sh installs them, with the
+# libraries linked statically), and for each library of lib/ taken from the distribution, its package's
+# copyright file. A library without a licence text stops the package.
+copy_licences() {  # stage
+  local dest="$1/licenses" name lib owner pkg bad=0
+  mkdir -p "$dest"
+  for name in ffmpeg libplacebo libass libunibreak sdl3 spdlog tomlplusplus imgui; do
+    [ -d "$KIRARI_DEPS_PREFIX/share/licenses/$name" ] ||
+      { echo "licence of $name missing from $KIRARI_DEPS_PREFIX/share/licenses: run tools/deps/linux-from-source.sh" >&2; bad=1; continue; }
+    cp -R "$KIRARI_DEPS_PREFIX/share/licenses/$name" "$dest/$name"
+  done
+  for lib in "$1"/lib/*; do
+    name="$(basename "$lib")"
+    [ -e "$KIRARI_DEPS_PREFIX/lib/$name" ] && continue
+    owner="$(dpkg -S "*x86_64-linux-gnu/$name" 2>/dev/null | head -1 || true)"
+    pkg="${owner%%:*}"
+    if [ -z "$pkg" ] || [ ! -f "/usr/share/doc/$pkg/copyright" ]; then
+      echo "$name: no licence text found (not in the prefix, no Debian copyright file)" >&2; bad=1; continue
+    fi
+    cp -L "/usr/share/doc/$pkg/copyright" "$dest/$pkg.copyright"
+  done
+  return "$bad"
+}
+
 # --force-rpath everywhere: without it patchelf sets a DT_RUNPATH, which LD_LIBRARY_PATH overrides. The
 # package then loaded another program's libass or libplacebo (without our patches) as soon as an environment
 # exported one. A DT_RPATH comes before LD_LIBRARY_PATH and also applies to indirect dependencies.
@@ -147,6 +172,7 @@ origin "$STAGE/lib"
 check_portable "$STAGE/lib"
 check_portable "$STAGE" "$STAGE/lib"
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
+copy_licences "$STAGE"
 # Which commit this package comes from: the tag alone does not guarantee it.
 printf 'version %s\ncommit %s\n' "$TAG" "$COMMIT" > "$STAGE/BUILD_INFO.txt"
 # The manifest section that updates this copy: the player replaces it itself (update_install.h). The AppImage,

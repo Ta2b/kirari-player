@@ -230,4 +230,27 @@ if ! done_marker libass "$signature"; then
   mark libass "$signature"
 fi
 
+# The licence texts of what the Linux package ships or links statically, in share/licenses/<name>
+# (package-linux.sh copies them into the archive): LGPL for FFmpeg and libplacebo, the copyright notices of
+# the ISC, zlib and MIT libraries. A prefix restored from a cache without them clones the sources again for
+# their texts only.
+LICENCES=(
+  "ffmpeg LICENSE.md COPYING.LGPLv2.1"
+  "libplacebo LICENSE"
+  "libass COPYING"
+  "libunibreak LICENCE"
+  "sdl3 LICENSE.txt"
+  "spdlog LICENSE"
+  "tomlplusplus LICENSE"
+  "imgui LICENSE.txt"
+)
+for entry in "${LICENCES[@]}"; do
+  read -r name files <<<"$entry"
+  [[ -d "$PREFIX/share/licenses/$name" ]] && continue
+  fetch_dep "$name"
+  mkdir -p "$PREFIX/share/licenses/$name.part"
+  for file in $files; do cp "$WORK/$name/$file" "$PREFIX/share/licenses/$name.part/"; done
+  mv "$PREFIX/share/licenses/$name.part" "$PREFIX/share/licenses/$name"
+done
+
 echo "Dependencies ready in $PREFIX"

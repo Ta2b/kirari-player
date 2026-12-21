@@ -48,7 +48,8 @@ public_stage() {  # player folder, module suffix
     touch "$1/models/$name"
   done < "$R/models-production.txt"
   # The player's own files, and the list of every file the updater reads (kirari-files.txt).
-  local player=(kirari-package.txt LICENSE THIRD_PARTY_NOTICES.md luts/a.cube)
+  local player=(kirari-package.txt LICENSE THIRD_PARTY_NOTICES.md luts/a.cube licenses/ffmpeg.txt licenses/libplacebo.txt
+    licenses/libass.txt licenses/sdl3.txt)
   if [ "$2" = dll ]; then player+=(kirari.exe); else player+=(kirari lib/libSDL3.so.0 fonts/a.otf); fi
   for name in "${player[@]}"; do mkdir -p "$(dirname "$1/$name")" && touch "$1/$name"; done
   (cd "$1" && find . -type f ! -name kirari-files.txt | sed 's|^\./||' | LC_ALL=C sort > kirari-files.txt)
