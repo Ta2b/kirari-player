@@ -60,6 +60,14 @@ TierEngine span_engine(const Player& p, const ChainEngines& c) {
           .int8_dir = paths::derived_models(p.paths)};
 }
 
+// The chain moved to Vulkan by the kernel verdict or a kept crash: said in the panel, with "Retry".
+std::string with_cuda_note(std::string note, bool cuda_set_aside) {
+  if (!cuda_set_aside) return note;
+  if (!note.empty()) note += ' ';
+  note += i18n::tr("Our CUDA kernels are set aside for this chain on this card (see log): Vulkan plays it.");
+  return note;
+}
+
 }  // namespace
 
 SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, bool source_hdr) {
@@ -109,7 +117,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
           p.display ? describe(*p.display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
       .source_file = p.options.file,
       .display_height = display_height(out.window()),
-      .stage_note = stage_panel_note(c.stage_notes)};
+      .stage_note = with_cuda_note(stage_panel_note(c.stage_notes), p.cuda_set_aside)};
 }
 
 }  // namespace kirari::app::play

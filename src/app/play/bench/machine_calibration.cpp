@@ -475,15 +475,21 @@ std::expected<MachineCalibration, Refusal> load_calibration(const std::filesyste
 
 std::expected<MachineCalibration, Refusal> load_calibration_at(const std::filesystem::path& data_dir,
                                                                int display_height, double display_hz) {
-  if (display_height > 0 && display_hz > 0.0) {
-    auto here = load_calibration(calibration_file(data_dir, display_height, display_hz));
-    if (here || here.error().code != RefusalCode::FileUnreadable) return here;
-  }
-  if (display_height > 0) {
-    auto here = load_calibration(calibration_file(data_dir, display_height));
-    if (here || here.error().code != RefusalCode::FileUnreadable) return here;
-  }
-  return load_calibration(calibration_file(data_dir));
+  // The most specific file that reads; a damaged or refused one (cut short, no trial) does not hide the
+  // valid profile behind it. Without any, the refusal of the most specific file present.
+  std::optional<Refusal> refused;
+  const auto attempt = [&](const std::filesystem::path& file) -> std::optional<MachineCalibration> {
+    auto here = load_calibration(file);
+    if (here) return std::move(*here);
+    if (!refused || refused->code == RefusalCode::FileUnreadable) refused = std::move(here.error());
+    return std::nullopt;
+  };
+  if (display_height > 0 && display_hz > 0.0)
+    if (auto here = attempt(calibration_file(data_dir, display_height, display_hz))) return std::move(*here);
+  if (display_height > 0)
+    if (auto here = attempt(calibration_file(data_dir, display_height))) return std::move(*here);
+  if (auto here = attempt(calibration_file(data_dir))) return std::move(*here);
+  return std::unexpected(refused.value_or(Refusal{RefusalCode::FileUnreadable, "no calibration file"}));
 }
 
 std::vector<MachineCalibration> load_calibrations(const std::filesystem::path& data_dir) {

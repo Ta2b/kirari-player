@@ -92,8 +92,11 @@ def write_gates(path, report, loosen=False):
                 looser.append(f"{model}: {key} {before} -> {value}")
                 if not loosen:
                     values[key] = before
+    # The networks this run did not measure (--only span) keep their thresholds: rewritten from this run alone,
+    # the file lost them, and check_gates no longer judged those networks.
+    merged = {**old, **gates}
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"config": report["config"], "networks": gates}, f, ensure_ascii=False, indent=1)
+        json.dump({"config": report["config"], "networks": merged}, f, ensure_ascii=False, indent=1)
         f.write("\n")
     return looser
 
@@ -116,6 +119,7 @@ def check_gates(path, report, no_thresholds=False):
     for r in report["networks"]:
         g = gates["networks"].get(r["model"])
         if g is None:
+            out.append(f"{r['model']}: no threshold in {path}; --write-thresholds sets it from this measure")
             continue
         if r["fidelity_psnr_worst"] < g["fidelity_psnr_worst_min"]:
             out.append(f"{r['model']}: fidelity {r['fidelity_psnr_worst']:.2f} dB at worst, under the threshold "

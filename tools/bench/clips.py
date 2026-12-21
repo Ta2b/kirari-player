@@ -7,8 +7,8 @@ in the folder given by --folder (for example ~/kirari/clips). A source's fingerp
 machine's exact file, stays outside the repository: in sources.toml of that folder ([sources] id = "sha256"), read
 before extraction if it exists.
 
-  python3 tools/bench/clips.py extraire --source re-zero-s4e18=/path/episode.mkv --folder ~/kirari/clips
-  python3 tools/bench/clips.py verifier --folder ~/kirari/clips
+  python3 tools/bench/clips.py extract --source re-zero-s4e18=/path/episode.mkv --folder ~/kirari/clips
+  python3 tools/bench/clips.py verify --folder ~/kirari/clips
   python3 tools/bench/clips.py fingerprints --folder ~/kirari/clips   # rewrites the SHA256 values (new clip)
 
 The excerpt is a copy of the video stream without re-encoding, in bitexact mode (without the tool's version in the

@@ -275,8 +275,8 @@ std::int64_t resume_point(Player& player, const PlayOptions& options,
 
 // A lost GPU (TDR, Xid, sleep) does not come back in this process; the player relaunches itself once, in
 // playback as on the home screen or when the engines open, and says so. A second loss within the minute of
-// the relaunch: the message and the home screen. The --relaunched argument says so even when relaunch.txt
-// could not be written (full disk).
+// the relaunch stops playback with the message: the home screen cannot draw on the lost device. The
+// --relaunched argument says so even when relaunch.txt could not be written (full disk).
 struct LossRelaunch {
   const PlayerPaths& paths;
   bool scripted = false;
@@ -290,8 +290,10 @@ struct LossRelaunch {
                  options.bench_out || options.data_dir),
         lost_recently(options.relaunched == RelaunchedFor::GpuLost ||
                       options.relaunched == RelaunchedFor::CudaCrash ||
+                      options.relaunched == RelaunchedFor::SurfaceLost ||
                       (reopened && (reopened->reason == RelaunchReason::GpuLost ||
-                                    reopened->reason == RelaunchReason::CudaCrash))),
+                                    reopened->reason == RelaunchReason::CudaCrash ||
+                                    reopened->reason == RelaunchReason::SurfaceLost))),
         launched_s(now_s) {}
 
   // True if the player relaunches: play() then returns without an error.
@@ -299,10 +301,9 @@ struct LossRelaunch {
                   std::optional<std::int64_t> start_us, bool paused) const {
     if (scripted || refused.code != RefusalCode::DeviceLost) return false;
     if (!relaunch_allowed(lost_recently, launched_s)) return false;
-    // Our kernels crashed on a healthy screen (run_chain, cuda_crash): the relaunch says so, its chain plays
-    // under Vulkan.
-    const RelaunchReason reason =
-        refused.key == kCudaCrashKey ? RelaunchReason::CudaCrash : RelaunchReason::GpuLost;
+    // Our kernels crashed, or the device was lost twice with the same CUDA chain (run_chain, keep_cuda_loss):
+    // the relaunch says so, its chain plays under Vulkan.
+    const RelaunchReason reason = loss_reason(refused);
     if (!ask_relaunch(paths, file, start_us, paused, reason)) return false;
     log_channel("app")->error("{}; the player restarts", refused.detail);
     return true;
@@ -332,6 +333,18 @@ std::int64_t relaunch_position(const std::optional<std::int64_t>& forced_start,
     if (const auto at = resume_from(paths::resume(settings_path.parent_path()), file)) return *at;
   }
   return file_options.start_us;
+}
+
+// A video that does not open brings back to the home screen with the reason. The position and pause forced
+// for it (relaunch, home screen) must not carry over to the next video chosen there.
+std::string drop_unopened(std::filesystem::path& file, const Refusal& refused,
+                          std::optional<std::int64_t>& forced_start, bool& forced_paused) {
+  std::string problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
+                                        visible_error(refused));
+  file.clear();
+  forced_start.reset();
+  forced_paused = false;
+  return problem;
 }
 
 // The window and the swapchain the command line and play.toml request.
@@ -529,6 +542,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   if (from_home) set_aside_notes.clear();
   std::shared_ptr<BackendLibrary> library;       // opened at the first video, kept for the following ones
   std::optional<core::EngineId> library_wanted;  // the preferred engine when it was opened
+  bool cuda_set_aside = false;  // the library is Vulkan by the verdict (Player::cuda_set_aside)
   // Shot pre-analysis (chain_shots.h) and its cache: only the video being played is analysed.
   ShotWork shots = shot_work(paths::shot_cache(paths), options);
   // A refused or cancelled stage ("Cancel and watch") lets the video play without it; the refusal holds for
@@ -569,11 +583,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       auto probed = probe_video(file, true);
       if (!probed) {
         log->warn("{}", probed.error().detail);
-        problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
-                                  visible_error(probed.error()));
-        file.clear();
-        forced_start.reset();
-        forced_paused = false;
+        problem = drop_unopened(file, probed.error(), forced_start, forced_paused);
         continue;
       }
       video = std::move(*probed);
@@ -618,6 +628,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         engines->preferred[static_cast<std::size_t>(core::Usage::Upscale)];
     if (library && wanted != library_wanted) library.reset();
     if (!library) {
+      cuda_set_aside = false;
       show_loading(**screen, **ui, i18n::ui_tr("Loading"));
       const gpu::BackendInit probe{
           .render = &(*screen)->device(), .cache_dir = paths.engines, .log = backend_log()};
@@ -627,11 +638,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         if (relaunch_after_loss(opened.error(), file, relaunch_start_us(), forced_paused)) return {};
         if (scripted) return std::unexpected(std::move(opened.error()));
         // The video, chosen on the home screen or by double-click, brings back there with the reason.
-        problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
-                                  visible_error(opened.error()));
-        file.clear();
-        forced_start.reset();
-        forced_paused = false;
+        problem = drop_unopened(file, opened.error(), forced_start, forced_paused);
         continue;
       }
       library = std::move(*opened);
@@ -670,6 +677,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
                   .next_key = next_key,
                   .engines = std::move(*engines),
                   .display = window_display((*screen)->window())};
+    player.cuda_set_aside = cuda_set_aside;
     library_now = &player.library;
     engines_now = &player.engines;
     player.shots = options.bench_out ? nullptr : &shots;  // chain_shots.h, shot_work
@@ -761,6 +769,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     }
     // What playback changed carries over to the next video or the home screen.
     library = std::move(player.library);
+    cuda_set_aside = player.cuda_set_aside;
     snapshot = std::move(player.snapshot);
     next_key = player.next_key;
     *engines = std::move(player.engines);

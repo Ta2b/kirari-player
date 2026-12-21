@@ -376,14 +376,14 @@
     },
     {
       "name": "linux-prefix-cuda-hardware",
-      "displayName": "The hidden tests on the real NVIDIA card and the installed models (ctest -L nvidia|gpu|models)",
+      "displayName": "The tests on the real NVIDIA card and the installed models (ctest -L nvidia|gpu|models|cuda)",
       "configurePreset": "linux-prefix-cuda",
       "output": {
         "outputOnFailure": true
       },
       "filter": {
         "include": {
-          "label": "nvidia|gpu|models"
+          "label": "nvidia|gpu|models|cuda"
         }
       },
       "execution": {
@@ -414,14 +414,14 @@
     },
     {
       "name": "windows-rtx-hardware",
-      "displayName": "Windows RTX: the hidden tests on the real card and the installed models (ctest -L nvidia|gpu|models)",
+      "displayName": "Windows RTX: the tests on the real card and the installed models (ctest -L nvidia|gpu|models|cuda)",
       "configurePreset": "windows-rtx",
       "output": {
         "outputOnFailure": true
       },
       "filter": {
         "include": {
-          "label": "nvidia|gpu|models"
+          "label": "nvidia|gpu|models|cuda"
         }
       }
     },
@@ -532,7 +532,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|media|onnx|subs|app|audio|render|export|kernels|gpu|lower): "
+          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower): "
         }
       },
       "execution": {
@@ -543,7 +543,7 @@
       "name": "linux-release",
       "configurePreset": "linux-release",
       "output": {"outputOnFailure": true},
-      "filter": {"exclude": {"name": "^(backend_cuda|span_fp8_kernels): "}},
+      "filter": {"exclude": {"name": "^(backend_cuda|span_native_kernels): "}},
       "execution": {"noTestsAction": "error"}
     },
     {
@@ -555,7 +555,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|media|onnx|subs|app|audio|render|export|kernels|gpu|lower): "
+          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower): "
         }
       },
       "execution": {
@@ -568,7 +568,7 @@
       "output": {
         "outputOnFailure": true
       },
-      "filter": {"exclude": {"name": "^(backend_cuda|span_fp8_kernels): "}},
+      "filter": {"exclude": {"name": "^(backend_cuda|span_native_kernels): "}},
       "execution": {
         "noTestsAction": "error"
       }
@@ -581,7 +581,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|core_log|media|onnx|subs|app|audio|render|export|kernels|gpu|lower): "
+          "name": "^(core|core_log|core_log_async|core_log_close|chain_plan|media|onnx|subs|app|audio|render|export|kernels|gpu|gpu_span_fp8|lower): "
         }
       },
       "execution": {

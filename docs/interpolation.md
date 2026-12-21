@@ -24,13 +24,13 @@ cadence).
 
 ## Auto mode
 
-Fast (the default) has neither a multiplier nor a target rate: each frame goes out as soon as the GPU can deliver it
-at the moment it will be seen, at a spacing at least equal to the measured service time × 1.10 (`src/core/free_rate.h`,
+Fast (the default) has neither a multiplier nor a target rate: each frame goes out as soon as the GPU can deliver it at
+the moment it will be seen, at a spacing at least equal to the measured service time × 1.10 (`src/core/free_rate.h`,
 `free_grid.h`). A frame lost on screen widens that spacing (back-pressure); a card that cannot keep up at all turns
-interpolation off for the video (`motion_cut.h`, "Turn off if the graphics card can't keep up" checkbox). On a fixed
-refresh rate display, "Frame pacing" picks Highest rate (the default: the highest throughput, at irregular intervals)
-or Steady (a whole number of refreshes between two frames); no effect with VRR. On an RX 6500 and a 60 Hz display:
-50 fps with Highest rate against 30 with Steady (measured).
+interpolation off for the video (`src/app/play/live/motion_cut.h`, "Turn off if the graphics card can't keep up"
+checkbox). On a fixed refresh rate display, "Frame pacing" picks Highest rate (the default: the highest throughput, at
+irregular intervals) or Steady (a whole number of refreshes between two frames); no effect with VRR. On an RX 6500 and a
+60 Hz display: 50 fps with Highest rate against 30 with Steady (measured).
 
 The calibration plays the chain on the card, with the stabilization the user chose, and Auto follows what it holds
 (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. It tries SPAN + RIFE
@@ -88,7 +88,7 @@ there is none, the one that decides. Options take `--debug`.
   worst on the manifest clips, NMSE 3.8e-3 at worst on the drawing of `backend_motion_test` (threshold 1e-2); the
   instant blends foreground and background at the edges of held drawings when the output is larger than the
   flow. `--exact-pose-time` (a tool) goes back to the per-pixel instant, to measure the field on another card:
-  `tools/bench/trt_abba.py` and a `--snapshot` at the same PTS with and without it.
+  `tools/bench/bench.sh` and a `--snapshot` at the same PTS with and without it.
 - `--rife-image` (tool): RIFE outputs the image at each instant, without the motion variant, to compare.
 - `--smooth-drawings` (tool): the "Smooth held drawings" setting for one playback.
 - `--no-skip-held` (fallback): an instant identical to the shown frame is written again. Skipping it, RTX 4070
@@ -96,17 +96,19 @@ there is none, the one that decides. Options take `--debug`.
   (about 7 %), warp and DistilDRBA unchanged, 4,206 frames presented instead of 5,628, none lost.
 - `--shot-plan` (trial): Auto per shot, DistilDRBA on limited animation, RIFE on sakuga, TemporalFix only on
   grainy still shots. Its thresholds (`rhythm::`, `shot_plan::`) are set without measurement; it decides on an
-  ABBA (`trt_abba.py`) and an eye judgment on the cut clips of `tools/bench/clips.toml`.
+  ABBA (`tools/bench/bench.sh`) and an eye judgment on the cut clips of `tools/bench/clips.toml`.
 - `--no-shot-cuts` (fallback): interpolation cuts measured by RIFE alone. The pre-analysis shots decide by default:
   of 30 disagreements judged frame by frame on Re:Zero, the cuts RIFE saw and the shots did not were flashes or
   impacts (10 out of 10), and RIFE missed 6 true cuts.
 - `--no-probe-nvdec` (fallback): the pre-analysis decoded in software at full size instead of NVDEC at 256 × 144.
   NVDEC finds the 18 shots of the test clip within one frame, light within 3 % (hidden test `[.shot_nvdec]`); its
   time against software is not measured.
-- `--display-loss-pressure` (fallback): frames the display lost while ready widen the Instant step too (the
-  former count, which held Auto Instant mode near 107 fps on a 165 Hz VRR display with the GPU at about 40 %).
+- `--display-loss-pressure` (fallback): frames the display lost while ready widen the Auto step too (the
+  former count, which held Auto mode near 107 fps on a 165 Hz VRR display with the GPU at about 40 %).
 - `--swap-mode`, `--vrr-margin`, `--no-vrr` (tools): the swapchain's present mode, the margin under a VRR
-  display's maximum, a fixed refresh rate with VRR armed.
+  display's maximum, a fixed refresh rate with VRR armed. Diagnostic aids, accepted only with `--debug`: without
+  them playback keeps FIFO, a 1 % margin and VRR when armed, and no decision on those defaults is pending (the
+  swapchain depth is the trial, `KIRARI_AB_SWAP_DEPTH` below).
 - `KIRARI_AB_SWAP_DEPTH=2|3` (trial): the swapchain depth. RTX 4070 Ti, 165 Hz VRR, four alternated runs on the
   same moving window: depth 3 holds 162.5–162.9 fps confirmed over 17 s against 156.5–160.4 at depth 2, skips
   fall from 42–63 to 2, the median from submission to display rises from 16.9–17.3 to 17.9–18.0 ms. The decision
@@ -115,10 +117,10 @@ there is none, the one that decides. Options take `--debug`.
   pair near its middle are derived from it, as on a calm pair. At 24 fps to 144 Hz, 3 RIFE passes instead of 5
   under 45 px of motion at 720p, one under 22.5 px. Quality (`tools/bench/quality/rife_instants.py`, Re:Zero, 40
   sequences, t = ⅓ and ⅔): −0.26 to +0.46 dB on average, no worse on strong pairs than on calm ones. Playback speed
-  not measured: `trt_abba.py` on a long pan, off then on.
+  not measured: `tools/bench/bench.sh` on a long pan, off then on.
 - `interpolation.lighter_fast_pairs` (third notch of "Motion precision", trial, off): a strong pair estimates
   its motion at half RIFE's size. Frame by frame no loss was measured, but the loss shows in playback; the gain
-  is not measured (`trt_abba.py` on fast pans and fights).
+  is not measured (`tools/bench/bench.sh` on fast pans and fights).
 - `kDistilDrbaInAuto` (compile-time gate, off): DistilDRBA enters Auto's Quality and Ultra tiers once the quality
   bench (`tools/bench/quality`) shows it at least as good as RIFE 4.25 against the true frame, at a time the card
   holds.

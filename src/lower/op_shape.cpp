@@ -68,6 +68,7 @@ std::expected<Dims, Refusal> unsqueeze_dims(const Node& node, const Dims& in, co
 }
 
 std::expected<Dims, Refusal> squeeze_dims(const Node& node, const Dims& in, const Dims* axes) {
+  if (axes != nullptr && axes->empty()) axes = nullptr;  // empty axes read as absent, like ONNX Runtime
   std::vector<bool> removed(in.size(), false);
   for (std::size_t k = 0; k < in.size(); ++k) removed[k] = axes == nullptr && in[k] == 1;
   if (axes != nullptr) {

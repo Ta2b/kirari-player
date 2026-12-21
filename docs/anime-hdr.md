@@ -50,7 +50,7 @@ source:
   median instead of 1.87 ms); 163 of the 165 skipped frames of an nsys trace followed one (RTX 4070 Ti, KDE
   Wayland 165 Hz, HDR10, TemporalFix + SPAN + RIFE 4.25). The effect on the display losses in HDR10 is not
   measured yet. `KIRARI_AB_GRADE_QUEUE_WAIT=1` (fallback) gives back the wait in the queue: it is decided by an
-  ABBA of display losses in HDR10, with and without it (`trt_abba.py`).
+  ABBA of display losses in HDR10, with and without it (`tools/bench/bench.sh`).
 - **Playback without the "grade before the warp"** (GMFSS, Smooth, RIFE in its image variant, `--rife-image` or under
   Vulkan without the fused engine, warp before SPAN, no interpolation, Anime4K or active AV1 grain) **and export**
   (`Grade::Target::Yuv`, `PREOUTPUT` pass before YCbCr encoding): the grade and the detector run on each presented or
@@ -58,7 +58,7 @@ source:
   composition.
 
 On an SDR output too. Grading at every presentation cost 20 % of playback under Vulkan there (RTX 4070 Ti, Windows,
-driver 621.14, rc.50: 134.6 fps without the grade, 108.3 with). Measurement of the trial on rc.51 (same machine, Nia
+driver 621.14: 134.6 fps without the grade, 108.3 with). Measurement of the trial (same machine, Nia
 Liston S01E06 at 300 s, 15 s per pass, five ABBA pairs): 97.9 → 111.0 fps on average (+13 %), winning in all five
 pairs (+7.7 to +17.4); a first series on a local build gave +12 %. The card drifted from 90 to 107 fps without the
 trial during the series: by the bench's strict rule, the control's spread exceeds the effect. Kept on the paired
@@ -69,9 +69,9 @@ A source is graded before the screen reaches its shot: the first one of a shot t
 it only differs by `fs_apl`, hence by `tm_top`, which only bends the top of the range (above 90 % of the surface white,
 `ajt_curve`): less than 0.5 % difference up to the surface white, and nothing above it without the highlights, which
 are off in SDR (`emit_strength = 0`). Measured: under a software GPU (lavapipe, RIFE 4.22 lite, lamp clip, four cuts),
-0 pixels change at the cuts; on the RTX 4070 Ti (rc.51, 4K capture of the first source after the cut at 5:07.93),
+0 pixels change at the cuts; on the RTX 4070 Ti (4K capture of the first source after the cut at 5:07.93),
 51.5 dB against the screen's grade, 98.3 % of pixels within 2 codes, RGB means within 0.07 code. Grading shots ahead
-was therefore not kept (commit c076c1945).
+was therefore not kept.
 
 Warping the mask separately as a 4th channel would add +33 % bandwidth on the tensors and risk misalignment at
 occlusion boundaries, with no gain over the grade before the warp (main playback) and the measured cost per frame
@@ -109,10 +109,11 @@ Video > General > HDR: Auto (the default), On, Off (`hdr_wanted`). A source that
 graded. `--hdr-metadata[=NITS]` (a tool) sets the SDR brightness KWin's compression is matched to, instead of reading
 it from KDE.
 
-On Windows, "Turn on the system's HDR during playback" (`video.system_hdr`, off by default, `windows_hdr.h`) turns on HDR
-for the window's display only at the start of a video, on a separate thread, then restores it as it was: at the end of
-the video, when the display changes, when the option or the HDR output is turned off, and at the next launch after a
-crash (`windows-hdr.txt`). The output switches to HDR10 at the next reading, as for a manual switch.
+On Windows, "Turn on the system's HDR during playback" (`video.system_hdr`, off by default,
+`src/app/play/screen/windows_hdr.h`) turns on HDR for the window's display only at the start of a video, on a separate
+thread, then restores it as it was: at the end of the video, when the display changes, when the option or the HDR output
+is turned off, and at the next launch after a crash (`windows-hdr.txt`). The output switches to HDR10 at the next
+reading, as for a manual switch.
 
 ## Levels on screen (HDR10, 1,000-nit display)
 

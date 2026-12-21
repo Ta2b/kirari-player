@@ -13,7 +13,7 @@ three before and three after, aligns the neighbors with a flow and outputs the s
 Before everything else, at the working size: SPAN, interpolation and the grade read the stabilized frame. At half
 size, the network runs on the seven frames averaged 2 × 2, and only its correction is upscaled and added to the
 full-size frame. At the edges of an epoch (opening, seek, end), the window is mirrored like vs_temporalfix's
-`gen_shifts`. Held drawings wait for the next hold instead of a pass (#1092).
+`gen_shifts`. Held drawings wait for the next hold instead of a pass.
 
 ## Fused
 
@@ -43,7 +43,7 @@ by 2027-01-31, `trial_options.h`) switches all TemporalFix convolutions, to meas
 
 1. quality: `KIRARI_AB_TFIX_SUMS=<f16|mixed|f32> kirari_backend_cuda_tests "[.cross_parity]"` (TemporalFix
    sections), PSNR and worst tile against the Vulkan reference in `parite.tsv`, for each value;
-2. cost: `tools/bench/trt_abba.py` on playback with Stability Strong at 1080p, A without the variable, B with
+2. cost: `tools/bench/bench.sh` on playback with Stability Strong at 1080p, A without the variable, B with
    `mixed`, then with `f32`.
 
 Decision: if mixed or f32 gains visibly (PSNR, worst tile) for a cost the chain absorbs, it becomes the default;

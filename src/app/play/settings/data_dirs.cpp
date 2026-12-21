@@ -271,13 +271,18 @@ int purge_misplaced(const std::filesystem::path& shared,
   const fs::path plans = shared / "plans";
   if (fs::is_directory(plans, error)) {
     // Walk without exceptions: a refused increment stops the loop.
+    bool ours = false;
     fs::directory_iterator it(plans, error);
     for (; !error && it != fs::directory_iterator(); it.increment(error)) {
       std::error_code kind;
-      if (it->is_regular_file(kind) && it->path().extension() == ".shots") drop(it->path());
+      if (it->is_regular_file(kind) && it->path().extension() == ".shots") {
+        drop(it->path());
+        ours = true;
+      }
     }
     error.clear();
-    if (fs::is_empty(plans, error) && !error) drop(plans);
+    // An empty "plans" folder is only ours if it held our shot files: another program's stays.
+    if (ours && fs::is_empty(plans, error) && !error) drop(plans);
   }
   if (const fs::path updates = shared / "updates"; update_leftovers(updates, true)) drop(updates);
   return removed;

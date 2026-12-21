@@ -32,7 +32,10 @@ void follow_screenshots(Player& p, Chain& chain) {
     const std::filesystem::path file = screenshot_path(
         screenshot_folder(chain.running.screenshot_dir), p.options.file, chain.session.view().position_us,
         [&](const std::filesystem::path& path) { return p.screenshots.reserved(path); });
-    if (!p.screenshots.save(std::move(*capture), file))
+    if (file.empty())
+      chain.ui.controls().notify(i18n::ui_tr("Screenshot skipped: no free name left for this instant"),
+                                 host_now_us());
+    else if (!p.screenshots.save(std::move(*capture), file))
       chain.ui.controls().notify(i18n::ui_tr("Screenshot skipped: the previous ones are still being saved"),
                                  host_now_us());
   }

@@ -482,6 +482,7 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
     return true;
   }
   p.library = std::move(*library);
+  p.cuda_set_aside = false;
   log->info("engines: {}", core::to_utf8(p.library->path().filename()));
   const std::optional<core::EngineId> now = engine_of_library(p.library->path());
   const std::string name =

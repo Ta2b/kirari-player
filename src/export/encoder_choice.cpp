@@ -2,6 +2,7 @@
 // a quality, and their order of attempts by render GPU.
 #include "export/encoder_choice.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <format>
@@ -269,6 +270,12 @@ std::string_view label(Quality quality) {
       return "Standard";
   }
   return "?";
+}
+
+bool sets_quality(std::string_view key) {
+  static constexpr std::array<std::string_view, 9> kQualityKeys{
+      "cq", "crf", "qp", "qp_i", "qp_p", "global_quality", "rc", "rate_control", "rc_mode"};
+  return std::ranges::find(kQualityKeys, key) != kQualityKeys.end();
 }
 
 }  // namespace kirari::exporter

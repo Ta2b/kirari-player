@@ -21,9 +21,12 @@ inline constexpr std::string_view kAudioOnlyKey = "audio-only";
 inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";
 inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";
 inline constexpr std::string_view kSurfaceLostKey = "surface-lost";  // the screen, not the card
+// A DeviceLost that keep_cuda_loss (live/chain_verdict.h) kept against the CUDA chain: the relaunch says so.
+inline constexpr std::string_view kCudaCrashKey = "cuda-crash";
 inline constexpr std::string_view kSpanOddSizeKey = "span.odd-size";
 inline constexpr std::string_view kExportOddSizeKey = "export.odd-size";
 inline constexpr std::string_view kExportOddSourceKey = "export.odd-source";
+inline constexpr std::string_view kExportFatKey = "export.fat32";
 inline constexpr std::string_view kTemporalFixSizeKey = "temporal-fix.size";
 
 // --- Code families ---
@@ -144,6 +147,10 @@ inline std::string keyed_error(std::string_view key) {
     return i18n::tr("export needs even width and height: choose a fixed output resolution");
   if (key == kExportOddSourceKey)
     return i18n::tr("export is unavailable for an odd-sized source because decoding would crop it");
+  if (key == kExportFatKey)
+    return i18n::tr(
+        "this drive is FAT32, where a file stops at 4 GiB: choose a folder on an NTFS, exFAT or "
+        "ext4 drive");
   if (key == kTemporalFixSizeKey)
     return i18n::tr("temporal stabilization needs even work dimensions (multiples of four at half size)");
   return {};

@@ -181,14 +181,16 @@ constexpr Flag kFlags[]{
     {"--export-vulkan-frames", &PlayOptions::export_vulkan_frames, true},
 };
 
-// --relaunched=gpu-lost|engine-updated|settings|cuda-crash: set by main.cpp on the relaunched process.
+// --relaunched=gpu-lost|engine-updated|settings|cuda-crash|surface-lost: set by main.cpp on the relaunched
+// process.
 std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
   const std::string_view reason = arg.substr(std::string_view("--relaunched=").size());
-  for (const RelaunchedFor known : {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated,
-                                    RelaunchedFor::Settings, RelaunchedFor::CudaCrash})
+  for (const RelaunchedFor known :
+       {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated, RelaunchedFor::Settings,
+        RelaunchedFor::CudaCrash, RelaunchedFor::SurfaceLost})
     if (reason == relaunched_name(known)) return known;
   return refuse(RefusalCode::FieldOutOfRange,
-                std::format("{}: gpu-lost, engine-updated, settings or cuda-crash", arg));
+                std::format("{}: gpu-lost, engine-updated, settings, cuda-crash or surface-lost", arg));
 }
 
 // The fine settings: the grade's punch (--anime-*, in %) and the high frame rate (cadence_watch.h).
@@ -462,6 +464,8 @@ std::string_view relaunched_name(RelaunchedFor reason) {
       return "settings";
     case RelaunchedFor::CudaCrash:
       return "cuda-crash";
+    case RelaunchedFor::SurfaceLost:
+      return "surface-lost";
     case RelaunchedFor::None:
       break;
   }

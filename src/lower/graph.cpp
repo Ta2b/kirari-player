@@ -4,13 +4,7 @@
 #include <format>
 #include <utility>
 
-#include "lower/int8.h"
-
 namespace kirari::lower {
-
-float quant_round(float v, float scale) {
-  return round_to_int8(v / scale) * scale;
-}
 
 std::string_view name(DataType type) {
   switch (type) {

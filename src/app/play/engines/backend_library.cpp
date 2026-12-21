@@ -138,6 +138,7 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
   // offers to reinstall the outdated module instead of saying it is missing.
   RefusalCode code = RefusalCode::LibraryUnavailable;
   std::optional<RefusalCode> first_code;
+  std::optional<Refusal> lost;
   for (const auto& path : candidates) {
     auto library = open(std::span(&path, 1));
     if (!library) {
@@ -147,12 +148,14 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
       continue;
     }
     if (auto probe = create(*library, init); !probe) {
-      // A lost primary context does not become valid again by choosing another engine in this process. Local
-      // availability refusals, on the other hand, carry on to Vulkan.
-      if (probe.error().code == RefusalCode::DeviceLost || probe.error().code == RefusalCode::Cancelled) {
+      if (probe.error().code == RefusalCode::Cancelled) {
         release_kept();
         return std::unexpected(std::move(probe.error()));
       }
+      // A CUDA context refused at creation (a card in exclusive-process mode already taken, 999 on waking)
+      // does not mean the device is lost: the next engine is tried, and its own creation says so if the
+      // device is. Nothing opening, the loss is returned (the relaunch follows).
+      if (probe.error().code == RefusalCode::DeviceLost && !lost) lost = probe.error();
       tried +=
           std::format("\n  {}: {} ({})", core::to_utf8(path), probe.error().detail, name(probe.error().code));
       if (!first_code) first_code = probe.error().code;
@@ -164,6 +167,7 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
     return library;
   }
   release_kept();
+  if (lost) return std::unexpected(std::move(*lost));
   return refuse(code, std::format("no backend for this device:{}", tried));
 }
 

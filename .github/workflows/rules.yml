@@ -51,11 +51,14 @@ jobs:
         run: tools/ci/check-pubkey.sh
       - name: Release scripts
         run: tools/ci/check-release-scripts.sh
+      # lizard first: test-ci-scripts.sh tries check-complexity.py with it, and fails without it.
+      - name: Rule tools
+        run: pip install --user -q --require-hashes -r tools/ci/requirements/regles.txt
       - name: tools/ci checks tried
         run: tools/ci/test-ci-scripts.sh
       - name: Measurement cited for src/gpu and src/kernels
         run: tools/ci/check-pr-measurement.sh
-      # The imports of the CUDA module shipped on Windows. pwsh is on the image.
+      # The imports of the engines shipped on Windows (Vulkan and CUDA modules). pwsh is on the image.
       - name: Windows release scripts
         shell: pwsh
         run: ./tools/release/test-windows-scripts.ps1
@@ -90,7 +93,7 @@ jobs:
       - name: CI image
         run: tools/ci/check-ci-image.sh
       - name: Function complexity
-        run: pip install --user -q --require-hashes -r tools/ci/requirements/regles.txt && tools/ci/check-complexity.py
+        run: tools/ci/check-complexity.py
       - name: Shaders
         if: ${{ !cancelled() && steps.outils.conclusion == 'success' }}
         env:

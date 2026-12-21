@@ -1,6 +1,6 @@
 // Local Unix sockets (POSIX only): the player's single instance (single_instance.cpp) and the Discord
 // application (discord_ipc.cpp). A descriptor that closes itself, a socket that does not pass to child
-// processes nor kills the player with SIGPIPE, and reads and writes bounded in time.
+// processes nor kills the player with SIGPIPE, and connections, reads and writes bounded in time.
 #pragma once
 
 #ifndef _WIN32
@@ -43,7 +43,8 @@ Fd unix_socket();
 // The path's address; nothing if it exceeds sun_path (about a hundred bytes).
 std::optional<sockaddr_un> socket_address(const std::filesystem::path& path);
 const sockaddr* as_sockaddr(const sockaddr_un& address);
-// A socket connected to the path; invalid if nobody listens there.
+// A socket connected to the path; invalid if nobody listens there, or if the listener does not take the
+// connection within 2 s (backlog full).
 Fd connect_to(const std::filesystem::path& path);
 
 bool wait_readable(int fd, std::chrono::milliseconds timeout);

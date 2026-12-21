@@ -3,6 +3,7 @@
 #include "export/muxer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -11,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 extern "C" {
@@ -24,6 +26,7 @@ extern "C" {
 #include "av/read_retry.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
+#include "export/export_writer.h"
 #include "export/partial_file.h"
 
 namespace kirari::exporter {
@@ -191,7 +194,8 @@ Muxer::Muxer(Muxer&& other) noexcept
       finished_(other.finished_),
       fault_(other.fault_),
       copies_read_(other.copies_read_),
-      dropped_copies_(other.dropped_copies_) {}
+      dropped_copies_(other.dropped_copies_),
+      failed_renames_(other.failed_renames_) {}
 
 Muxer::~Muxer() {
   if (opened_ && !finished_) {
@@ -482,6 +486,66 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::sto
 
 // --- End of the file ---
 
+namespace {
+
+// Waits between two renames; false: stop was requested.
+bool pause_rename(const std::stop_token& stop) {
+  constexpr auto kStep = std::chrono::milliseconds(50);
+  for (auto waited = std::chrono::milliseconds(0); waited < std::chrono::milliseconds(kRenamePauseMs);
+       waited += kStep) {
+    if (stop.stop_requested()) return false;
+    std::this_thread::sleep_for(kStep);
+  }
+  return !stop.stop_requested();
+}
+
+}  // namespace
+
+std::error_code Muxer::rename_to_destination() {
+  if (failed_renames_ > 0) {
+    --failed_renames_;
+    return std::make_error_code(std::errc::device_or_resource_busy);
+  }
+  std::error_code moved;
+  std::filesystem::rename(partial_path_, output_path_, moved);
+  return moved;
+}
+
+std::expected<void, Refusal> Muxer::place_finished(const std::stop_token& stop) {
+  // The file is complete: it takes the old one's place, in a single step. On Windows the rename is refused
+  // while another program holds the old file or scans the new one: it is tried again.
+  std::error_code moved;
+  for (int attempt = 0; attempt < kRenameAttempts; ++attempt) {
+    if (attempt > 0 && !pause_rename(stop)) break;
+    moved = rename_to_destination();
+    if (!moved) return {};
+    log_channel("export")->warn("{}: rename refused ({}), attempt {} of {}",
+                                core::to_utf8(output_path_.filename()), moved.message(), attempt + 1,
+                                kRenameAttempts);
+  }
+  // Hours of encoding are not thrown away: the file stays, under a free name next to the destination if one
+  // is accepted, otherwise as the partial file. Neither abandon() nor the destructor removes it any more.
+  opened_ = false;
+  std::filesystem::path kept = partial_path_;
+  constexpr int kKeptNames = 100;
+  std::error_code error;
+  for (int n = 1; n < kKeptNames; ++n) {
+    std::filesystem::path name = output_path_.stem();
+    name += core::path_from_utf8(std::format(" (export {})", n));
+    name += output_path_.extension();
+    const std::filesystem::path candidate = output_path_.parent_path() / name;
+    if (std::filesystem::exists(candidate, error)) continue;
+    std::filesystem::rename(partial_path_, candidate, error);
+    if (!error) kept = candidate;
+    break;
+  }
+  log_channel("export")->warn("{}: not replaced ({}), the finished export is kept as {}",
+                              core::to_utf8(output_path_.filename()), moved.message(),
+                              core::to_utf8(kept.filename()));
+  return std::unexpected(Refusal{
+      .code = RefusalCode::FileUnwritable, .detail = core::to_utf8(kept), .key = std::string(kKeptFileKey)});
+}
+
 std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
   if (auto copied = write_copies(std::numeric_limits<std::int64_t>::max(), stop); !copied) return copied;
   if (dropped_copies_ > 1)
@@ -493,14 +557,7 @@ std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
     abandon();
     return refuse_av(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
   }
-  // The file is complete: it takes the old one's place, in a single step.
-  std::error_code moved;
-  std::filesystem::rename(partial_path_, output_path_, moved);
-  if (moved) {
-    abandon();
-    return refuse(RefusalCode::FileUnwritable,
-                  std::format("{}: {}", core::to_utf8(output_path_), moved.message()));
-  }
+  if (auto placed = place_finished(stop); !placed) return placed;
   finished_ = true;
   opened_ = false;
   return {};

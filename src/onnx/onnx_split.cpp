@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "kernels/ref/half.h"
+#include "lower/graph.h"
 #include "onnx/protobuf_fields.h"
 
 namespace kirari::onnx {
@@ -159,11 +160,30 @@ void fill_values(std::int32_t type, std::size_t count, const TensorPayload& data
   }
 }
 
+// A dims field, packed or not, added to rank and elements. Bounded by the rank, not by the field: a packed
+// field of N bytes would otherwise hold N values.
+std::expected<void, Refusal> read_dims(const RawField& field, std::size_t& rank, std::uint64_t& elements) {
+  if (field.delimited) {
+    std::vector<std::uint64_t> dims;
+    if (!packed_varints(field.payload, dims, lower::kMaxRank + 1))
+      return malformed("ONNX: tensor dimensions truncated");
+    rank += dims.size();
+    for (const std::uint64_t value : dims) elements = times_capped(elements, value);
+  } else {
+    ++rank;
+    elements = times_capped(elements, field.scalar);
+  }
+  if (rank > lower::kMaxRank)
+    return malformed(std::format("ONNX: tensor of a rank above {}", lower::kMaxRank));
+  return {};
+}
+
 std::expected<TensorValues, Refusal> read_tensor(Bytes message) {
   TensorValues out;
   std::int32_t type = 0;
   std::uint64_t elements = 1;
   bool has_dims = false;
+  std::size_t rank = 0;
   TensorPayload data;
   constexpr auto kCap = static_cast<std::size_t>(kMaxConstantElements) + 1;  // one more: too long shows
   Fields fields(message);
@@ -195,14 +215,7 @@ std::expected<TensorValues, Refusal> read_tensor(Bytes message) {
       out.external = true;
     } else if (field.number == kTensorDims) {
       has_dims = true;
-      if (field.delimited) {  // packed dims
-        std::vector<std::uint64_t> dims;
-        if (!packed_varints(field.payload, dims, field.payload.size()))
-          return malformed("ONNX: tensor dimensions truncated");
-        for (const std::uint64_t value : dims) elements = times_capped(elements, value);
-      } else {
-        elements = times_capped(elements, field.scalar);
-      }
+      if (auto ok = read_dims(field, rank, elements); !ok) return std::unexpected(std::move(ok.error()));
     }
   }
   if (!fields.ok()) return malformed("ONNX: malformed tensor");

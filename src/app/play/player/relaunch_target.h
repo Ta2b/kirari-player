@@ -3,8 +3,8 @@
 // here, and why; the next one reads them once, then deletes the file.
 //
 // A text file (relaunch.txt, in the data folder), one key per line: "file", "start_us", "paused", "reason"
-// ("gpu-lost", "engine-updated", "settings"), "written_s" (seconds since the epoch) and "fullscreen" (the
-// window was in full screen: the relaunched one opens so).
+// ("gpu-lost", "engine-updated", "settings", "cuda-crash", "surface-lost"), "written_s" (seconds since the
+// epoch) and "fullscreen" (the window was in full screen: the relaunched one opens so).
 #pragma once
 
 #include <cstdint>
@@ -19,9 +19,11 @@
 namespace kirari::app::play {
 
 // Settings: a setting applied at launch (card, engines), applied from the menu.
-// CudaCrash: our CUDA kernels crashed (a sticky CUDA error) while the screen's Vulkan device stayed healthy;
-// the crash is kept with the kernel verdicts (chain_verdict.h) and the relaunched chain plays under Vulkan.
-enum class RelaunchReason : std::uint8_t { GpuLost, EngineUpdated, Settings, CudaCrash };
+// CudaCrash: our CUDA kernels crashed (an error that names a kernel fault while the screen's device stayed
+// healthy) or the device was lost twice with the same CUDA chain; kept with the kernel verdicts
+// (chain_verdict.h, keep_cuda_loss), the relaunched chain plays under Vulkan.
+// SurfaceLost: the window's surface was lost (screen unplugged, output destroyed), not the card.
+enum class RelaunchReason : std::uint8_t { GpuLost, EngineUpdated, Settings, CudaCrash, SurfaceLost };
 
 struct RelaunchTarget {
   std::filesystem::path file;
@@ -36,9 +38,13 @@ struct RelaunchTarget {
 
 // Older than this, the file is from another session (a relaunch that did not succeed): ignored.
 inline constexpr std::int64_t kRelaunchFreshS = 120;
-// A GPU loss within the minute following a relaunch for the same reason does not relaunch: the message and
-// the home screen.
+// A GPU loss within the minute following a relaunch for the same reason does not relaunch: playback stops
+// with its message (the home screen cannot draw on the lost device).
 inline constexpr std::int64_t kRelaunchAgainS = 60;
+
+// The reason of a relaunch after a DeviceLost, by its key: our CUDA kernels (kCudaCrashKey), the window's
+// surface (kSurfaceLostKey), otherwise the card.
+RelaunchReason loss_reason(const Refusal& lost);
 
 std::filesystem::path relaunch_target_file(const std::filesystem::path& data);
 

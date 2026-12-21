@@ -211,6 +211,27 @@ class Thresholds(unittest.TestCase):
             with open(path, encoding="utf-8") as f:
                 self.assertEqual(json.load(f)["networks"]["r.onnx"]["fidelity_psnr_worst_min"], 69.0)
 
+    def test_a_partial_run_keeps_the_other_thresholds(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "thresholds.json")
+            both = self.report()
+            both["networks"].append(dict(both["networks"][0], model="s.onnx"))
+            report.write_gates(path, both)
+            report.write_gates(path, self.report())  # --only r: s.onnx keeps its threshold
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(sorted(json.load(f)["networks"]), ["r.onnx", "s.onnx"])
+            regressed = self.report()
+            regressed["networks"].append(dict(both["networks"][1], fidelity_psnr_worst=10.0))
+            self.assertEqual(len(report.check_gates(path, regressed)), 1)
+
+    def test_a_network_without_threshold_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "thresholds.json")
+            report.write_gates(path, self.report())
+            other = self.report()
+            other["networks"][0]["model"] = "new.onnx"
+            self.assertIn("no threshold", report.check_gates(path, other)[0])
+
     def test_other_configuration_fails_unless_asked(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "thresholds.json")

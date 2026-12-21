@@ -6,8 +6,9 @@
 //
 // SPAN goes through the playback path: enqueue_ring into a ring slot read back (the CUDA backend fuses the
 // slot write into its last kernel), the ring write without an output tensor (intermediate frames), and the
-// moving tiles (next_span_tiles) on a frame changed in its middle. RIFE runs two instants of a pair, the
-// second with only its time changed (rife_time, next_times_only), then the next pair taken over
+// moving tiles (next_span_tiles) on a frame changed in its middle. The ingestion of a decoded frame, which
+// every frame of playback goes through before the networks, has its own pass. RIFE runs two instants of a
+// pair, the second with only its time changed (rife_time, next_times_only), then the next pair taken over
 // (next_pair_follows, rife_pair). DistilDRBA, TemporalFix and GMFSS run as their stage queues them.
 #pragma once
 
@@ -17,11 +18,13 @@
 #include <string>
 #include <vector>
 
+#include "core/frame.h"
 #include "core/ring.h"
 #include "core/types.h"
 #include "gpu/backend.h"
 #include "kernels/image.h"
 #include "kernels/spec/rife.h"
+#include "kernels/spec/warp.h"
 
 namespace kirari::app::play {
 
@@ -45,6 +48,24 @@ std::expected<void, Refusal> put_verdict_image(gpu::Backend& backend, const gpu:
                                                const kernels::RgbImage& image);
 std::expected<kernels::RgbImage, Refusal> take_verdict_image(gpu::Backend& backend,
                                                              const gpu::Tensor& tensor);
+
+// --- Ingestion ---
+
+// KernelOps::ingest as playback makes it, on frames in host memory that the CUDA backend uploads then reads
+// with the kernels of its NVDEC frames: verdict_image of width × height in 8-bit NV12 and in P010, of the
+// source's matrix, range and siting (color), into an RGB tensor of out_width × out_height (the reduction
+// spec.reduce when smaller), with the chroma filter of spec. deband: the debanding before SPAN, fused into
+// the ingestion where the backend can, otherwise after it (deband).
+struct IngestProbe {
+  int width = 0;
+  int height = 0;
+  ColorInfo color;
+  int out_width = 0;
+  int out_height = 0;
+  gpu::IngestSpec spec;
+  bool deband = false;
+};
+std::expected<VerdictShots, Refusal> ingest_verdict_pass(gpu::Backend& backend, const IngestProbe& probe);
 
 // --- SPAN ---
 
@@ -70,24 +91,41 @@ std::expected<VerdictShots, Refusal> span_playback_pass(gpu::Backend& backend, g
 
 // --- Interpolation and stabilization ---
 
+// The warp as playback reads it (chain/run/upscale_motion.cpp, UpscaleStage::blend): the filter of a and b
+// (Catmull-Rom with cubic_warp) and the global motion (pan_lock, always on for the motion variants).
+// slot: a ring slot of the frames' size, on the CUDA side only, where the backend writes intermediate frames
+// into the ring (warp_blend_ring); its shot is compared with the reference's tensor shot, clamped.
+struct WarpPlay {
+  kernels::RifeWarp warp = kernels::RifeWarp::Bilinear;
+  bool pan_lock = false;
+  const RingSlotDesc* slot = nullptr;
+};
+
 // RIFE (fused, image or motion) at geometry, on frames of width × height: motion, the flow and mask warped
-// and blended at the instant; otherwise the padded image cropped. planes: the input's planes.
+// and blended at the instant; otherwise the padded image cropped. planes: the input's planes. Motion adds
+// playback's other warps, after the four instants: the law from the middle (RIFE at ½, the warp at ⅓), the
+// poses from the previous pair's middle, the frames at twice the flow's size (motion at 720p, warp after
+// SPAN), and the ring write when play.slot is given.
 struct RifeProbe {
   kernels::RifeGeometry geometry;
   int width = 0;
   int height = 0;
   int planes = kernels::kRifeInputChannels;
   bool motion = true;
+  WarpPlay play;
 };
 std::expected<VerdictShots, Refusal> rife_verdict_pass(gpu::Backend& backend, gpu::Engine& engine,
                                                        const RifeProbe& probe);
 
-// DistilDRBA (pair01, pair12) at geometry, over four frames, an instant on each side of the middle.
+// DistilDRBA (pair01, pair12) at geometry, over four frames, an instant on each side of the middle; then the
+// call that only changes the instant (rife_time, next_times_only) and, for motion, the frames at twice the
+// flow's size and the ring write when play.slot is given.
 struct DrbaProbe {
   kernels::RifeGeometry geometry;
   int width = 0;
   int height = 0;
   bool motion = true;
+  WarpPlay play;
 };
 std::expected<VerdictShots, Refusal> drba_verdict_pass(gpu::Backend& backend, gpu::Engine& engine,
                                                        const DrbaProbe& probe);
@@ -103,7 +141,8 @@ std::expected<VerdictShots, Refusal> tfix_verdict_pass(gpu::Backend& backend, gp
                                                        gpu::Engine& window, const TfixProbe& probe);
 
 // GMFSS union: the pair graph on a pair of frames of width × height, then two instants of splats and fusion,
-// the image cropped; geometry with kernels::kGmfssAlign.
+// the image cropped; then the next pair, which takes over the first one's features where the engine keeps
+// them (next_gmfss_pair). geometry with kernels::kGmfssAlign.
 struct GmfssProbe {
   kernels::RifeGeometry geometry;
   int width = 0;

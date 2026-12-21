@@ -71,7 +71,30 @@ TEST_CASE("import: a LumaChroma node from a file, without the pass's attributes,
       .input("luma", {1, 1, 4, 4})
       .node("LumaChroma", {"rgb", "luma"}, {"y"})
       .output("y");
-  CHECK(refusal(m).code == RefusalCode::GraphInvalid);
+  CHECK(refusal(m).code == RefusalCode::OperatorUnknown);
+  ModelBuilder internal;
+  internal.input("rgb", {1, 3, 2, 2})
+      .input("luma", {1, 1, 4, 4})
+      .node("LumaChroma", {"rgb", "luma"}, {"y"}, {}, kInternalDomain)
+      .output("y");
+  CHECK(refusal(internal).code == RefusalCode::GraphInvalid);
+}
+
+// The internal operators are written by the import's own rewrites, never read from a file under their name.
+TEST_CASE("import: an internal operator named in the default domain is refused", "[lower][import]") {
+  CHECK_FALSE(op_from_onnx("FakeQuantInt8"));
+  CHECK_FALSE(op_from_onnx("LumaChroma"));
+  CHECK(op_from_onnx("FakeQuantInt8", true) == OpKind::FakeQuantInt8);
+  CHECK_FALSE(op_from_onnx("Relu", true));
+  ModelBuilder m;
+  m.input("x", {1, 4}).initializer(tensor_f32("s", {}, std::vector<float>{0.1F}));
+  m.node("FakeQuantInt8", {"x", "s"}, {"y"}).output("y");
+  const Refusal refused = refusal(m);
+  CHECK(refused.code == RefusalCode::OperatorUnknown);
+  CHECK(refused.detail == "FakeQuantInt8");
+  ModelBuilder relu_internal;
+  relu_internal.input("x", {1}).node("Relu", {"x"}, {"y"}, {}, kInternalDomain).output("y");
+  CHECK(refusal(relu_internal).code == RefusalCode::OperatorUnknown);
 }
 
 TEST_CASE("import: opsets outside the known range refused", "[lower][import]") {

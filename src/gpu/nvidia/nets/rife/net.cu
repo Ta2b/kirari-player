@@ -7,8 +7,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <limits>
 #include <optional>
 #include <set>
@@ -345,22 +343,6 @@ class Net final : public RifeNativeNet {
     std::vector<RifeNativeTuned>& tuned;
   };
 
-  // First compares the codes of the same K32 schedule. The K16 reference used for general tuning adds some
-  // products in another order.
-  void try_resident(rn::Bench& bench, Layer& layer, const void* weights, float fastest, Config& best) const {
-    if (!tuned_ || layer.sums != ConvSums::kF16 || !rn::can_reside(layer, best)) return;
-    const char* const resident_ab = std::getenv("KIRARI_AB_RIFE_RESIDENT");  // env: bench
-    if (resident_ab != nullptr && std::strcmp(resident_ab, "0") == 0) return;
-    std::string ignored;
-    if (!bench.reference(rn::bench_shot(layer, weights), ignored)) return;
-    Config resident = best;
-    resident.resident_residual = true;
-    if (!shape(layer, resident)) return;
-    const auto timed = bench.time(rn::bench_shot(layer, weights), ignored);
-    if (timed && !timed->differs && timed->ms < fastest) best = resident;
-    (void)shape(layer, best);
-  }
-
   // The layer's shape: the one tuned already keeps for these sums, otherwise the fastest on the bench among
   // those that return the output of the reference shape (slice and tile of 16, without split K: the
   // simplest), each with its weights packed for its tile. Nothing: the kept shape does not fit, ordinary
@@ -451,7 +433,6 @@ class Net final : public RifeNativeNet {
       error = "no kernel does the layer " + std::to_string(conv.cin) + "→" + std::to_string(conv.cout);
       return false;
     }
-    try_resident(*at.bench, layer, packed(best.ct), fastest, best);
     at.tuned.push_back({.piece = at.piece,
                         .layer = at.layer,
                         .sums = layer.sums,

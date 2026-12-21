@@ -54,6 +54,19 @@ TEST_CASE("Screenshot: a name waiting to be written is not handed out again", "[
   CHECK(second.filename() == "Frieren - 01 00-01.000 (2).png");
 }
 
+// A thousand screenshots of the same instant: the next one has no name left instead of replacing "(999)".
+TEST_CASE("Screenshot: past the last free name, none is handed out", "[app][screenshot]") {
+  const std::filesystem::path folder = kirari::test::scratch_root() / "kirari-screenshot-full";
+  const std::filesystem::path video = "/anime/Frieren/Frieren - 01.mkv";
+  const auto all_taken = [](const std::filesystem::path&) { return true; };
+  CHECK(screenshot_path(folder, video, 1'000'000, all_taken).empty());
+  const auto last_free = [](const std::filesystem::path& path) {
+    return path.filename() != "Frieren - 01 00-01.000 (999).png";
+  };
+  CHECK(screenshot_path(folder, video, 1'000'000, last_free).filename() ==
+        "Frieren - 01 00-01.000 (999).png");
+}
+
 TEST_CASE("Screenshot: filed by series, without overwriting a screenshot of the same instant",
           "[app][screenshot]") {
   const std::filesystem::path pictures = kirari::test::scratch_root() / "kirari-screenshot-test";

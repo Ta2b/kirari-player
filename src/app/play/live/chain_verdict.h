@@ -16,35 +16,82 @@
 #pragma once
 
 #include <expected>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "app/play/engines/verdict_judge.h"
 #include "app/play/live/chain_setup.h"
+#include "app/play/ui/visible_error.h"  // kCudaCrashKey
 
 namespace kirari::app::play {
 
 // The refusal prepare_chain_once returns after moving the chain to Vulkan: prepare_chain starts the round
 // again on the Vulkan library, without remembering any stage refusal.
 inline constexpr std::string_view kVerdictMovedKey = "kernel-verdict-moved";
-// The key of a DeviceLost that keep_cuda_crash kept as our kernels' crash: the relaunch says so.
-inline constexpr std::string_view kCudaCrashKey = "cuda-crash";
+
+// --- Without the player ---
+
+// What the verdict judges: SPAN (native and ingest empty), a native network loaded under CUDA, or the
+// ingestion of the source's frames.
+struct JudgedNetwork {
+  VerdictNetwork network;
+  std::optional<NativeNetwork> native;
+  std::optional<IngestProbe> ingest;
+};
+// The networks of c to judge, each under base (card, driver, module, trials, bench) with its own network,
+// model and size; and those the verdict cannot judge (NativeNetwork::unjudged), each with its reason.
+struct VerdictPlan {
+  std::vector<JudgedNetwork> networks;
+  std::vector<std::string> unjudged;  // "GMFSS pair 1920x1080 not judged (motion at 384x224, …)"
+};
+// The warp playback gives the motion networks (ChainEngines::upscale): Catmull-Rom with cubic_warp when
+// motion RIFE is loaded, the global motion with any motion network; no slot.
+WarpPlay played_warp(const ChainEngines& c, const PlaySettings& settings);
+// The ingestion as playback makes it for c: frames of the decoded source (width × height, color) into c's
+// work size, with the downscale filter and, SPAN loaded, the debanding of settings.
+IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, int width, int height,
+                          const ColorInfo& color);
+// A motion network judged through Catmull-Rom has its own key ("rife-motion-cubic"). ingest: the ingestion
+// judged too, its settings in its key.
+VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, const WarpPlay& play = {},
+                         const std::optional<IngestProbe>& ingest = std::nullopt);
+
+// The report's "Kernel verdict" fact: each judged network and its outcome (result, in plan's order), then
+// each network left unjudged.
+std::string verdict_fact(const VerdictPlan& plan, const ChainJudgement& result);
+
+// The opening's answer to a judgement: true when the chain must move to Vulkan (move_chain_to_vulkan).
+bool moves_to_vulkan(const ChainJudgement& judged);
+// The failure prepare_chain_once returns once the chain has moved (kVerdictMovedKey), and the test of
+// prepare_chain that starts the round again on Vulkan, without remembering any stage refusal.
+StageFailure moved_to_vulkan_failure();
+bool restarts_on_vulkan(const StageFailure& failure);
+
+// --- With the player ---
 
 // A refusal kept for c's SPAN on this card: read right after SPAN loads, before the other networks load for
 // nothing under CUDA. False outside CUDA.
 bool span_refusal_kept(Player& p, const gpu::BackendInit& init, const ChainEngines& c);
 
 // The verdict of every network of c (loaded), with the log, the report's "Kernel verdict" fact, and the
-// notice when no reference could be built; a crash kept for this chain (keep_cuda_crash) refuses it at once.
+// notice when no reference could be built; a crash kept for this chain (keep_cuda_loss) refuses it at once.
 // Skipped outside the CUDA backend.
 ChainJudgement check_chain_kernels(Player& p, const gpu::BackendInit& init, const ChainEngines& c,
                                    const PlaySettings& settings);
 
-// A sticky CUDA error in playback (lost, a DeviceLost from the CUDA backend) while the screen's device stays
-// healthy is a crash of our kernels on this card, not a lost card: it is kept as a refusal under the chain's
-// key (card, driver, module, SPAN model, work size), so that the relaunch, which the dead CUDA context
-// requires, plays this chain under Vulkan instead of crashing again. False outside CUDA, or for a loss that
-// is not CUDA's.
-bool keep_cuda_crash(const Player& p, const ChainEngines& c, const Refusal& lost);
+// A device lost in playback with a CUDA chain (engines/cuda_loss.h for the rules): kept under the chain's
+// crash key (card, driver, module, SPAN model, work size, the networks under CUDA) as our kernels' crash,
+// as a loss seen twice, or as a first loss; nothing for a loss near a sleep (near_sleep) or outside CUDA.
+// True when the relaunch, which the dead CUDA context requires, must play this chain under Vulkan instead of
+// losing the device again (kCudaCrashKey). The kept crash expires (kernel_verdict.h), and "Retry" forgets it
+// (forget_kept_refusals).
+bool keep_cuda_loss(const Player& p, const ChainEngines& c, const Refusal& lost, bool near_sleep);
+
+// "Retry": the refusals, crashes and losses kept in kernel-verdicts.tsv are forgotten; the passed verdicts
+// stay. Said in the log.
+void forget_kept_refusals(const Player& p);
 
 // The chain released (its engines, then its CUDA backend), a Vulkan backend created for the next round in
 // p.spare_backend, p.library moved to Vulkan, the notice and the report's facts set (refused: what refused).

@@ -147,6 +147,12 @@ std::expected<Lowerer::Bound, Refusal> Lowerer::bind(lower::TensorId id, bool an
   auto desc = any_rank && graph_.tensors[id].dims.size() > 4 ? flat_desc(graph_, id) : desc_of(graph_, id);
   if (!desc) return std::unexpected(desc.error());
   const lower::Tensor& t = graph_.tensors[id];
+  // The shaders count elements in 32 bits (count_of): a tensor beyond them is refused here, not covered in
+  // part.
+  if (lower::element_count(t.dims) > std::numeric_limits<std::uint32_t>::max()) {
+    return std::unexpected(
+        Refusal{RefusalCode::ShapeInvalid, std::format("{}: more than 2^32 - 1 elements", t.name)});
+  }
   Binding binding{.kind = BindingKind::Tensor, .index = id};
   if (t.kind == lower::TensorKind::Constant) {
     auto found = constants_.find(id);

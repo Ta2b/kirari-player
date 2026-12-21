@@ -228,3 +228,36 @@ TEST_CASE("passes: a chain tensor with another reader keeps its float16", "[lowe
   REQUIRE(infer_shapes(graph));
   CHECK(promote_grid_chains(graph) == 0);
 }
+
+// The same with a Cast to float between the sum and the Transpose (DistilDRBA's first exports): the Cast is
+// in the chain without being lifted, it must read the float twin, not the float16 sum.
+TEST_CASE("passes: a chain Cast already to float reads the float twin of a shared sum",
+          "[lower][passes][grid]") {
+  ModelBuilder m;
+  m.input("flow", {1, 2, 6, 8}, onnx::kFloat16).input("image", {1, 3, 6, 8});
+  m.weight("base32", {1, 2, 6, 8}, sequence(96, -1.0F, 1.0F, 1))
+      .weight("step32", {1, 2, 1, 1}, {0.25F, 0.3333F})
+      .node("Cast", {"step32"}, {"step"}, {attr_int("to", onnx::kFloat16)})
+      .node("Cast", {"base32"}, {"base"}, {attr_int("to", onnx::kFloat16)})
+      .node("Mul", {"flow", "step"}, {"term"})
+      .node("Add", {"base", "term"}, {"sum"})
+      .node("Cast", {"sum"}, {"sum32"}, {attr_int("to", onnx::kFloat)})
+      .node("Transpose", {"sum32"}, {"grid"}, {attr_ints("perm", {0, 2, 3, 1})})
+      .node("GridSample", {"image", "grid"}, {"y"}, {attr_string("padding_mode", "border")})
+      .output("y")
+      .output("sum", onnx::kFloat16);
+  Graph graph = build(m);
+  REQUIRE(promote_grid_chains(graph) > 0);
+  const auto twin = find_tensor(graph, "sum/grid32");
+  REQUIRE(twin.has_value());
+  CHECK(graph.tensors[*twin].type == DataType::F32);
+  CHECK(type_of(graph, "sum") == DataType::F16);
+  const auto cast = std::ranges::find_if(graph.nodes, [&](const Node& n) {
+    return n.outputs.size() == 1 && graph.tensors[n.outputs[0]].name == "sum32";
+  });
+  REQUIRE(cast != graph.nodes.end());
+  CHECK(cast->inputs[0] == *twin);
+  REQUIRE(infer_shapes(graph));
+  CHECK(eliminate_dead_code(graph) == 0);  // the twin is read: nothing dead
+  CHECK(find_tensor(graph, "sum/grid32").has_value());
+}

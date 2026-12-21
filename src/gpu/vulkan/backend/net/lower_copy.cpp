@@ -103,6 +103,10 @@ std::optional<std::expected<void, Refusal>> Lowerer::phase_space(std::size_t ind
   const Desc4 x = tensors[0].desc;  // a copy: tensors grows below
   const std::array<Desc4, 4> phases{tensors[0].desc, tensors[1].desc, tensors[2].desc, tensors[3].desc};
   if (!phase_space_shapes(phases, y->desc)) return std::nullopt;
+  // A grid beyond the device's limits: the copies, refused at the build and not by the driver.
+  if (static_cast<std::uint64_t>(x.w + 31) / 32 > target_.max_workgroup_count_x ||
+      static_cast<std::uint64_t>(x.h) * x.n > detail::kMaxGroups)
+    return std::nullopt;
   std::vector<std::uint32_t> constants;
   std::vector<Binding> bindings;
   for (const Bound& b : tensors) {
