@@ -177,3 +177,54 @@ TEST_CASE("passes: promote_grid_chains leaves a runnable graph", "[lower][passes
   for (float& v : f.f) v = kirari::kernels::ref::round_to_half(v);
   CHECK(run(graph, std::vector<NamedValue>{{.name = "x", .value = x}, {.name = "flow", .value = f}}));
 }
+
+// A flow that comes out of a Cast (a float16 converter that blocks Resize frames the enlarged flow with
+// Casts) feeds both the product of the grid and the Conv of the next block: it stays float16, the Conv keeps
+// its float16 input, and the graph stays valid.
+TEST_CASE("passes: a flow that comes out of a Cast and feeds a Conv stays float16", "[lower][passes][grid]") {
+  ModelBuilder m;
+  m.input("x", {1, 2, 6, 8}).input("image", {1, 3, 6, 8}, onnx::kFloat16);
+  m.weight("base32", {1, 2, 6, 8}, sequence(96, -1.0F, 1.0F, 1))
+      .weight("step32", {1, 2, 1, 1}, {0.25F, 0.3333F})
+      .initializer(tensor_f16("w", {4, 2, 3, 3}, sequence(72, -0.5F, 0.5F, 2)))
+      .node("Cast", {"x"}, {"flow"}, {attr_int("to", onnx::kFloat16)})
+      .node("Conv", {"flow", "w"}, {"features"}, {attr_ints("pads", {1, 1, 1, 1})})
+      .node("Cast", {"step32"}, {"step"}, {attr_int("to", onnx::kFloat16)})
+      .node("Cast", {"base32"}, {"base"}, {attr_int("to", onnx::kFloat16)})
+      .node("Mul", {"flow", "step"}, {"term"})
+      .node("Add", {"base", "term"}, {"sum"})
+      .node("Transpose", {"sum"}, {"grid"}, {attr_ints("perm", {0, 2, 3, 1})})
+      .node("GridSample", {"image", "grid"}, {"y"}, {attr_string("padding_mode", "border")})
+      .output("y", onnx::kFloat16)
+      .output("features", onnx::kFloat16);
+  Graph graph = build(m);
+  CHECK(promote_grid_chains(graph) == 5);  // step, base, term, sum, grid
+  CHECK(type_of(graph, "flow") == DataType::F16);
+  CHECK(type_of(graph, "features") == DataType::F16);
+  CHECK(type_of(graph, "sum") == DataType::F32);
+  REQUIRE(infer_shapes(graph));
+}
+
+// A tensor of the chain that something else also reads (here the sum, also an output of the graph) keeps its
+// float16 for that reader; the chain to GridSample reads a float copy.
+TEST_CASE("passes: a chain tensor with another reader keeps its float16", "[lower][passes][grid]") {
+  ModelBuilder m;
+  m.input("flow", {1, 2, 6, 8}, onnx::kFloat16).input("image", {1, 3, 6, 8}, onnx::kFloat16);
+  m.weight("base32", {1, 2, 6, 8}, sequence(96, -1.0F, 1.0F, 1))
+      .weight("step32", {1, 2, 1, 1}, {0.25F, 0.3333F})
+      .node("Cast", {"step32"}, {"step"}, {attr_int("to", onnx::kFloat16)})
+      .node("Cast", {"base32"}, {"base"}, {attr_int("to", onnx::kFloat16)})
+      .node("Mul", {"flow", "step"}, {"term"})
+      .node("Add", {"base", "term"}, {"sum"})
+      .node("Transpose", {"sum"}, {"grid"}, {attr_ints("perm", {0, 2, 3, 1})})
+      .node("GridSample", {"image", "grid"}, {"y"}, {attr_string("padding_mode", "border")})
+      .output("y", onnx::kFloat16)
+      .output("sum", onnx::kFloat16);
+  Graph graph = build(m);
+  CHECK(promote_grid_chains(graph) == 5);
+  CHECK(type_of(graph, "sum") == DataType::F16);
+  CHECK(type_of(graph, "sum/grid32") == DataType::F32);
+  CHECK(type_of(graph, "grid") == DataType::F32);
+  REQUIRE(infer_shapes(graph));
+  CHECK(promote_grid_chains(graph) == 0);
+}

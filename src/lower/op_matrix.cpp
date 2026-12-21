@@ -50,7 +50,7 @@ void softmax(const Value& x, Value& out, std::size_t axis) {
   }
 }
 
-// Mean and variance (biased, like ONNX) of n values starting at at, with stride step.
+// Mean and variance (biased, like ONNX) of n contiguous values starting at at.
 std::pair<float, float> moments(const std::vector<float>& f, std::size_t at, std::size_t n) {
   double sum = 0.0;
   for (std::size_t k = 0; k < n; ++k) sum += f[at + k];

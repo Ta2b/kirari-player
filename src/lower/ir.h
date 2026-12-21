@@ -226,6 +226,9 @@ struct ShapeAttrs {
 
 struct CastAttrs {
   DataType to = DataType::F32;
+  // ONNX BOOL, held in I64: any non-zero value becomes 1. Not kept in a Vulkan artifact: the engine refuses
+  // an integer computed from anything but a comparison (net/params.cpp), whose values are already 0 or 1.
+  bool boolean = false;
 };
 
 struct ModAttrs {
