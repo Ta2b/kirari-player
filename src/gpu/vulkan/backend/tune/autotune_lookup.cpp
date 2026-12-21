@@ -98,13 +98,14 @@ std::optional<KernelChoice> Autotuner::from_cache(const lower::Graph& graph, std
     entry.driver = profile_.driver_build;
   }
   ++cached_;
-  if (low_precision(entry.choice)) reduced_.push_back({.node = node, .variant = entry.choice.variant});
+  if (announced_precision(entry.choice)) reduced_.push_back({.node = node, .variant = entry.choice.variant});
   return entry.choice;
 }
 
 std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std::size_t node,
                                                   std::span<const KernelChoice> ranks,
-                                                  std::span<const KernelChoice> candidates, bool low) {
+                                                  std::span<const KernelChoice> candidates, bool low,
+                                                  const PresetTable* table, std::uint64_t signature) {
   for (const KernelChoice& choice : ranks) {
     if (!low && low_precision(choice)) continue;
     const auto same = options_.verify ? agrees_with_direct(graph, node, choice, candidates) : true;
@@ -114,7 +115,17 @@ std::optional<KernelChoice> Autotuner::from_ranks(const lower::Graph& graph, std
     }
     ++cached_;
     ++reverified_;
-    if (low_precision(choice)) reduced_.push_back({.node = node, .variant = choice.variant});
+    if (announced_precision(choice)) {
+      ReducedChoice reduced{.node = node, .variant = choice.variant};
+      // The table's relative times: the gain the reference card measured, said as such (gain_from_table).
+      if (const auto gain =
+              table != nullptr ? table_gain(*table, signature, choice, announced_precision) : std::nullopt) {
+        reduced.chosen_us = gain->chosen;
+        reduced.full_precision_us = gain->exact;
+        reduced.from_table = true;
+      }
+      reduced_.push_back(std::move(reduced));
+    }
     return choice;
   }
   return std::nullopt;

@@ -8,6 +8,8 @@
 #include <SDL3/SDL_events.h>
 
 #ifdef __linux__
+#include <cerrno>
+#include <ctime>
 #include <sys/prctl.h>
 #endif
 #ifdef _WIN32
@@ -37,7 +39,7 @@ void tighten_timer_slack() {
 #endif
 }
 
-// The precise absolute wait until until_us (host clock). Under Linux, sleep_until gives clock_nanosleep,
+// The precise absolute wait until until_us (host clock). Under Linux, clock_nanosleep with TIMER_ABSTIME,
 // within the slack (1 ns). Under Windows, sleep_until ends in a millisecond Sleep, even with
 // timeBeginPeriod(1): the wakeup would slip by 1 to 2 ms, a third of a period at 165 Hz. Hence a
 // high-resolution timer (Windows 10 1803 and later) up to kSpinUs from the deadline, then a busy wait.
@@ -66,8 +68,15 @@ void sleep_until_precise(std::int64_t until_us) {
   // Timer missing (Windows too old) or refused: Sleep until 2 ms from the deadline, no busy wait.
   if (!waited && room_us > 2000) std::this_thread::sleep_for(std::chrono::microseconds(room_us - 2000));
   while (host_now_us() < until_us) YieldProcessor();
+#elif defined(__linux__)
+  // host_now_us is steady_clock, CLOCK_MONOTONIC: the same clock, an absolute deadline. Called directly,
+  // since libstdc++ turns sleep_until into a relative sleep (until − now), which a preemption between the
+  // two shifts.
+  const timespec at{.tv_sec = static_cast<time_t>(until_us / 1'000'000),
+                    .tv_nsec = static_cast<long>((until_us % 1'000'000) * 1'000)};
+  while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, nullptr) == EINTR) {
+  }
 #else
-  // host_now_us is steady_clock: the same clock, an absolute deadline.
   std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::microseconds(until_us)));
 #endif
 }

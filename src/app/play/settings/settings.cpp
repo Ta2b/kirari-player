@@ -272,15 +272,6 @@ std::string_view badge_text(Badge badge) {
   return {};
 }
 
-std::optional<InterpLevel> interp_level(MotionEngine engine, std::string_view rife_model) {
-  for (const InterpChoice& choice : kInterpLevels) {
-    if (choice.engine != engine) continue;
-    if (engine == MotionEngine::Rife && choice.rife_model != rife_model) continue;
-    return choice.level;
-  }
-  return std::nullopt;
-}
-
 std::optional<Badge> badge_of(Downscale filter) {
   switch (filter) {
     case Downscale::Hermite:
@@ -740,7 +731,7 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   add_warp_order_reason(reopen, base, wanted);
   if (wanted.upscale && running.span_precision != wanted.span_precision)
     reopen.emplace_back(i18n::tr_format("SPAN switches to {} (prepared the first time for this size)",
-                                        precision_text(wanted.span_precision)));
+                                        i18n::tr_view(precision_text(wanted.span_precision))));
   add_shape_reasons(reopen, base, wanted, opened);
   return settle(running, wanted, std::move(reopen));
 }

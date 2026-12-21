@@ -95,9 +95,12 @@ struct SessionConfig {
   std::int64_t duration_us = 0;  // 0: unknown; bounds relative seeks
   // The end of the audio track when it ends before the video; 0: unknown or not before.
   std::int64_t audio_end_us = 0;
-  std::vector<ChapterMark> chapters;     // of the file, in order
-  std::vector<PlayPart> parts;           // ordered edition played in its order; empty: the file
-  std::int64_t stop_after_us = 0;        // quits after this playback time; 0 never
+  std::vector<ChapterMark> chapters;  // of the file, in order
+  std::vector<PlayPart> parts;        // ordered edition played in its order; empty: the file
+  std::int64_t stop_after_us = 0;     // quits after this playback time; 0 never
+  // The statistics start again this long after the first presentation; 0 never. A benchmark run: its
+  // child's cold start (engines loaded, first inferences, kernel verdict) is not the chain's steady state.
+  std::int64_t measure_after_us = 0;
   std::int64_t fullscreen_after_us = 0;  // switches to full screen after this time; 0 never
   bool subtitles = false;                // a track is chosen: request their images
   int video_width = 0;                   // storage size of the video, for libass
@@ -409,7 +412,9 @@ class Session {
   std::int64_t input_shown(std::int64_t present_us);                 // PresentRecord::input_us, then
                                                                      // forgotten
 
-  bool fresh_ = false;       // this round shows a new frame
+  bool fresh_ = false;                 // this round shows a new frame
+  std::int64_t first_present_us_ = 0;  // the first presentation, for measure_after_us
+  bool measure_restarted_ = false;
   bool shown_once_ = false;  // a presentation has taken place: the next one only if something changes
   // What the subtitles of the last presentation showed: a more recent answer with the same content (same
   // atlas, same rectangles) does not recompose the screen.
@@ -465,6 +470,9 @@ class Session {
   // instant it appears.
   std::int64_t pacing_period_us() const;
   void pace(const RingFrame& frame, std::int64_t visible_us);
+  // A presentation counted in the statistics, which start again once after the warm-up
+  // (SessionConfig::measure_after_us).
+  void count_presented(std::int64_t render_us, std::int64_t present_us, bool fresh, std::int64_t period);
   // Display sync: the speed that locks the output, requested when it changes.
   void follow_display();
   // The filling of the screen's queue, smoothed: an acquisition that waited for a free image (more than a

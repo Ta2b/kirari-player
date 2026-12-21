@@ -32,7 +32,7 @@ OpeningMachine opening_machine(const GpuFacts& here, const std::optional<BenchRe
 }
 
 Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
-                   std::optional<CalibratedChain> calibrated, bool matrices) {
+                   std::optional<CalibratedChain> calibrated, bool matrices, bool on_cuda) {
   return Machine{.tier = tier,
                  .display_height = display_height(window),
                  .display_hz = display_refresh_hz(window),
@@ -40,7 +40,18 @@ Machine machine_of(SDL_Window* window, Tier tier, const BenchResult* explored,
                  .explored_rife_model = explored != nullptr ? explored->rife_model : std::string(),
                  .calibrated = std::move(calibrated),
                  .display_width = display_width(window),
-                 .matrices = matrices};
+                 .matrices = matrices,
+                 .on_cuda = on_cuda};
+}
+
+Machine machine_playing(SDL_Window* window, const GpuFacts& here, const std::optional<BenchResult>& measured,
+                        const OpeningMachine& opening, const std::filesystem::path& data_dir,
+                        const CalibrationHost& now) {
+  if (opening.bench)
+    return machine_of(window, opening.tier, nullptr, std::nullopt, opening.matrices, now.on_cuda);
+  const bool explored = measured && measured_here(*measured, here, now.on_cuda);
+  return machine_of(window, effective_tier(here, measured, now.on_cuda), explored ? &*measured : nullptr,
+                    calibrated_chain(data_dir, now), opening.matrices, now.on_cuda);
 }
 
 bool cuda_asked(const core::Settings& engines, const PlayerPaths& paths) {
@@ -67,7 +78,7 @@ PlaySettings rederived(const PlaySettings& settings, const Machine& machine, con
     out.rife_factor = settings.rife_factor;
     out.rife_factor_den = settings.rife_factor_den;
   }
-  log_channel("app")->info("screen changed: chain rebuilt for it ({} p, ×{})", out.work_height,
+  log_channel("app")->info("chain rebuilt for this screen and engine ({} p, ×{})", out.work_height,
                            out.rife_factor);
   return out;
 }

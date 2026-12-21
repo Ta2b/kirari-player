@@ -75,17 +75,25 @@ constexpr std::array kMenuTexts{
     Entry{"Anime4K: SDR sources only; an HDR source is upscaled by the display.",
           "Anime4K : sources SDR seulement ; une source HDR est agrandie par l'affichage."},
     Entry{"Output: {} (SPAN ×2).", "Sortie : {} (SPAN ×2)."},
+    Entry{"On a held drawing, the upscaled frame is reused (up to 24 in a row) while no block of the picture "
+          "changes by more than 0.7 of a level: neither the gap nor the time saved is measured yet.",
+          "Sur un dessin tenu, l'image agrandie est reprise (jusqu'à 24 de suite) tant qu'aucun bloc de "
+          "l'image ne change de plus de 0,7 niveau : ni l'écart ni le temps gagné ne sont encore mesurés."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
     Entry{"Quality sums in full precision (FP32) instead of FP16, with the same weights, so the picture "
           "stays closest to the model. Speed: on an RTX 40 or 50 (our own kernels), about 3 ms more per "
           "frame with AnimeJaNai Balanced and 0.3 ms with Performance (1080p to 4K, RTX 4070 Ti); "
-          "elsewhere it needs an FP32 version of the model, 2 to 3× slower. "
-          "Quality impact: very slight. Recommended: Quality if the card keeps up, otherwise Balanced.",
+          "elsewhere it needs an FP32 version of the model, 2 to 3× slower. Quality also sums in FP32 where "
+          "the other networks keep FP16 for speed (DistilDRBA's last block at 1080p, GMFSS motion on an RTX "
+          "40). Quality impact of FP16: not measured on a real picture yet. Recommended: Quality if the card "
+          "keeps up, otherwise Balanced.",
           "Qualité fait ses sommes en pleine précision (FP32) au lieu du FP16, avec les mêmes poids : "
           "l'image reste au plus près du modèle. Vitesse : sur une RTX 40 ou 50 (nos propres noyaux), "
           "environ 3 ms de plus par image avec AnimeJaNai Balanced et 0,3 ms avec Performance (1080p vers "
           "4K, RTX 4070 Ti) ; ailleurs, il faut une version FP32 du "
-          "modèle, 2 à 3× plus lente. Impact sur la qualité : très léger. Recommandé : Qualité si la carte "
+          "modèle, 2 à 3× plus lente. Qualité somme aussi en FP32 là où les autres réseaux gardent le FP16 "
+          "pour la vitesse (dernier bloc de DistilDRBA en 1080p, mouvement de GMFSS sur une RTX 40). Impact "
+          "du FP16 sur la qualité : pas encore mesuré sur une vraie image. Recommandé : Qualité si la carte "
           "suit, sinon Équilibré."},
     Entry{"Restore line art", "Restaurer les traits"},
     Entry{"Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, firmer "
@@ -212,18 +220,23 @@ constexpr std::array kMenuTexts{
     Entry{"Full", "Pleine"},
     Entry{"720p", "720p"},
     Entry{"720p, lighter on fast motion", "720p, plus léger sur les mouvements rapides"},
+    Entry{"Beyond ×2, a calm pair takes one RIFE pass at the middle and the other in-between frames follow "
+          "its motion: neither the loss nor the time saved is measured yet.",
+          "Au-delà de ×2, une paire calme prend une seule passe de RIFE au milieu et les autres images "
+          "intermédiaires suivent son mouvement : ni la perte ni le temps gagné ne sont encore mesurés."},
     Entry{"Motion is estimated at the working size: the most precise. Recommended.",
           "Le mouvement est estimé à la taille de travail : le plus précis. Recommandé."},
     Entry{
-        "Motion is estimated on a 720p copy for every pair; the warp keeps the working size. Saves GPU "
-        "time, with less precise fine motion; slow pans can waver.",
+        "Motion is estimated on a 720p copy for every pair; the warp keeps the working size. Less precise "
+        "fine motion, slow pans can waver; the GPU time saved is not measured yet.",
         "Le mouvement est estimé sur une copie 720p pour chaque paire ; le warp garde la taille de travail. "
-        "Économise du temps GPU, avec un mouvement fin moins précis ; les panoramiques lents peuvent "
-        "onduler."},
-    Entry{"As 720p, and fast pairs are estimated at half that size. Saves more on fast motion, where the "
-          "loss shows in playback. RIFE only.",
-          "Comme 720p, et les paires rapides sont estimées à la moitié de cette taille. Économise davantage "
-          "sur les mouvements rapides, où la perte se voit en lecture. RIFE seulement."},
+        "Mouvement fin moins précis, les panoramiques lents peuvent onduler ; le temps GPU gagné n'est pas "
+        "encore mesuré."},
+    Entry{"As 720p, and fast pairs are estimated at half that size: the loss shows on fast motion in "
+          "playback; the GPU time saved is not measured yet. RIFE only.",
+          "Comme 720p, et les paires rapides sont estimées à la moitié de cette taille : la perte se voit "
+          "sur les mouvements rapides en lecture ; le temps GPU gagné n'est pas encore mesuré. RIFE "
+          "seulement."},
     Entry{"Estimates motion on a smaller copy of the picture to save card time; the in-between frames "
           "keep the working size. From 1080p of work, with RIFE, DistilDRBA and GMFSS (GMFSS with the CUDA "
           "engine only).",

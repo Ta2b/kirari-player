@@ -33,6 +33,8 @@ struct Features {
   // VK_VALVE_shader_mixed_float_dot_product: two float16 products added to a float sum in one instruction
   // (v_dot2_f32_f16 of RDNA 2 and later), net_conv_tiled_dot2_f16.
   bool mixed_float_dot = false;
+  // VK_EXT_shader_atomic_float: atomic float addition on storage buffers (GMFSS splat, gmfss_splat_atomic).
+  bool buffer_float32_atomic_add = false;
 };
 
 // PCI address of a device (VK_EXT_pci_bus_info).

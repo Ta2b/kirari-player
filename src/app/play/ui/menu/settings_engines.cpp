@@ -159,9 +159,11 @@ void engines_advanced(const SettingsChoices& choices, bool& kernel_check) {
   const bool cuda = choices.engine_in_use == core::EngineId::Cuda;
   panel::check(
       i18n::tr("Check the kernels"), kernel_check, PlaySettings{}.kernel_check,
-      {.body = cuda ? i18n::tr("The first time a model opens at a given size, its picture is compared "
-                               "with the Vulkan engine's reference. If our CUDA kernels give a wrong "
-                               "picture on this card, Vulkan takes over. Recommended: on.")
+      {.body = cuda ? i18n::tr("The first time a model opens at a given size (upscaler, stabilization, "
+                               "interpolation), its picture is compared with the Vulkan engine's reference. "
+                               "If our CUDA kernels give a wrong picture on this card, Vulkan takes over; a "
+                               "wrong picture already found stays refused with this box off. Recommended: "
+                               "on.")
                     : i18n::tr("The first time a model opens at a given size, each layer is compared "
                                "with the plain kernel and the network's precision is judged; a wrong "
                                "or too lossy layer falls back. Off: nothing is checked and the engine "

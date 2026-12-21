@@ -84,7 +84,10 @@ void show_result(const CalibrationRun& run, CalibrationView& view, bool hdr, con
         "The PC ran on battery during the measure, which slows the card down: Auto keeps its "
         "estimate and offers to measure again on mains power.");
   view.offer_without_steady = run.steady() && stage_dropped(done.chosen, run.wish());
-  log_channel("app")->info("calibration: {}", calibration_notice(done));
+  // What was lowered for speed (models, height, a stage), said on screen and not only in the log.
+  const std::string notice = calibration_notice(done);
+  if (view.note.empty()) view.note = notice;
+  log_channel("app")->info("calibration: {}", notice);
 }
 
 // --- The screen ---

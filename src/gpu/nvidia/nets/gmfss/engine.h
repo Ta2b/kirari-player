@@ -106,6 +106,8 @@ class GmfssPairEngine final : public Engine {
 
   std::span<const std::string> input_names() const override;
   std::span<const std::string> output_names() const override;
+  // Not empty: fast GMFlow was refused at load on this card, for this reason, and the ordinary one runs.
+  const std::string& fast_refused() const { return fast_refused_; }
   bool next_gmfss_pair(bool follows) override {
     reuse_next_ = follows && feature_reuse_ && right_features_.front().handle != 0;
     return reuse_next_;
@@ -145,6 +147,7 @@ class GmfssPairEngine final : public Engine {
   std::unique_ptr<GmfssPairNativeNet> native_;
   std::unique_ptr<GmflowPairFlowNet> gmflow_;
   GmfssContract contract_;
+  std::string fast_refused_;
   bool feature_reuse_ = false;
   bool reuse_next_ = false;
   std::array<Tensor, onnx::kGmfssFeatureLevels> right_features_{};

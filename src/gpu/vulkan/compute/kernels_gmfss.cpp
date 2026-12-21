@@ -4,6 +4,8 @@
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <format>
 
 #include "gpu/vulkan/compute/kernel_dispatch.h"
@@ -17,6 +19,15 @@ using detail::bytes_of;
 using detail::groups_for;
 
 constexpr std::uint32_t kTimeGroup = 64;  // local_size_x of gmfss_time.comp
+
+// Trial KIRARI_AB_VK_ATOMIC_FLOAT=1: the splat adds with the native atomic float addition where the device
+// has enabled it, instead of a compare-exchange loop (gmfss_splat.comp). Both orders of addition are free:
+// the sums differ in their last bits from one run to the next either way. To keep as default on an ABBA
+// measurement of the splat (docs/engines.md).
+bool native_atomic_trial() {
+  const char* const value = std::getenv("KIRARI_AB_VK_ATOMIC_FLOAT");  // env: bench
+  return value != nullptr && std::strcmp(value, "1") == 0;
+}
 
 }  // namespace
 
@@ -55,8 +66,9 @@ Done KernelRunner::soft_splat(Recorder& recorder, const TensorView& source, cons
   const detail::GmfssSplatPush push{source.width, source.height, source.planes};
   const std::array<std::uint32_t, 3> groups{groups_for(source.width), groups_for(source.height), 1};
   const std::array splat{source.buffer, motion.buffer, used, *instant};
-  if (auto ok = detail::run(*pipelines_, recorder, "gmfss_splat", source.precision, {}, splat, {},
-                            bytes_of(push), groups);
+  const bool native = enabled.buffer_float32_atomic_add && native_atomic_trial();
+  if (auto ok = detail::run(*pipelines_, recorder, native ? "gmfss_splat_atomic" : "gmfss_splat",
+                            source.precision, {}, splat, {}, bytes_of(push), groups);
       !ok)
     return ok;
   const std::array normalize{used, out.buffer};

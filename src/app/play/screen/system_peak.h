@@ -52,8 +52,7 @@ std::optional<std::int64_t> kwin_config_stamp();
 // counts. Without it, the brightest of the outputs in HDR. edid: under Linux, the connected screen's
 // kwin_edid_key, like the screen contract: the KWin entry of an old screen on the same port does not count.
 // Outside KDE (GNOME, Hyprland, Sway), nothing: the log says so once, and the peak stays SDL's headroom ×
-// 203. KDE's file is looked for under ~/.config: XDG_CONFIG_HOME is not read (no environment variable in
-// src/).
+// 203. KDE's file is looked for in config_home ($XDG_CONFIG_HOME, otherwise ~/.config).
 std::optional<double> system_peak_nits(std::string_view connector, double headroom,
                                        const void* monitor = nullptr, std::string_view edid = {},
                                        double* full_frame_nits = nullptr);

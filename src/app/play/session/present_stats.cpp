@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <expected>
 #include <format>
 #include <ostream>
 #include <string_view>
@@ -85,6 +86,10 @@ void StatsSink::flush() {
                [out = &out_, text = std::exchange(pending_, {})]() -> std::expected<void, Refusal> {
                  out->write(text.data(), static_cast<std::streamsize>(text.size()));
                  out->flush();
+                 // A full disk or a lost share: the bench reading these lines must not take a truncated file.
+                 if (!*out)
+                   return std::unexpected(Refusal{RefusalCode::IoFailed,
+                                                  std::format("--stats: {} bytes not written", text.size())});
                  return {};
                });
 }

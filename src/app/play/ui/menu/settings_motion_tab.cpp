@@ -21,6 +21,7 @@
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
+#include "app/play/ui/menu/vrr_advice.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/source_fit.h"
 #include "core/auto_limits.h"
@@ -103,10 +104,11 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
        .text = i18n::tr("Motion is estimated at the working size: the most precise. Recommended.")},
       {.name = names[1],
        .text = i18n::tr("Motion is estimated on a 720p copy for every pair; the warp keeps the working "
-                        "size. Saves GPU time, with less precise fine motion; slow pans can waver.")},
+                        "size. Less precise fine motion, slow pans can waver; the GPU time saved is not "
+                        "measured yet.")},
       {.name = names[2],
-       .text = i18n::tr("As 720p, and fast pairs are estimated at half that size. Saves more on fast "
-                        "motion, where the loss shows in playback. RIFE only.")},
+       .text = i18n::tr("As 720p, and fast pairs are estimated at half that size: the loss shows on fast "
+                        "motion in playback; the GPU time saved is not measured yet. RIFE only.")},
   }};
   panel::tip(
       i18n::tr("Motion precision"),
@@ -121,9 +123,9 @@ void strong_middle_checkbox(PlaySettings& d) {
   panel::check(
       i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, kDefaults.strong_middle,
       {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
-                        "neighbors, which are then a little less accurate. A trial. Speed: up to +30 % "
-                        "on long pans. Quality impact: minor loss. Recommended: off. RIFE with Keep "
-                        "poses only."),
+                        "neighbors, which are then a little less accurate. A trial. Speed: 3 RIFE passes "
+                        "instead of 5 on a long pan at 144 Hz, not measured in playback. Quality impact: "
+                        "not measured yet. Recommended: off. RIFE with Keep poses only."),
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife && poses_kept(d),
                                     i18n::tr("RIFE with Keep poses only"))});
 }
@@ -421,25 +423,31 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
 
 // The Auto above ×1: what the screen's VRR allows it, and how to arm it.
 void vrr_notes(const SettingsChoices& choices) {
-  if (!choices.display_vrr) {
-    note(i18n::tr("Without VRR, motion may judder at a fixed refresh rate."));
-    panel::tip(i18n::tr("VRR unavailable: turn on G-Sync / FreeSync / Adaptive Sync to avoid judder."));
-  } else if (choices.window_fullscreen && !choices.display_vrr_armed) {
-    note(i18n::tr("VRR is turned off by the system: motion may judder."));
 #ifdef _WIN32
-    panel::tip(
-        i18n::tr("VRR is off in the system: turn on Variable refresh rate in Settings > System > "
-                 "Display > Graphics."));
+  constexpr bool windows = true;
 #else
-    panel::tip(i18n::tr("VRR is off in the system: turn on adaptive sync (KDE: Display > Adaptive sync)."));
+  constexpr bool windows = false;
 #endif
+  switch (vrr_advice(choices.display_vrr, choices.display_vrr_armed, choices.window_fullscreen, windows)) {
+    case VrrAdvice::None:
+      break;
+    case VrrAdvice::Unavailable:
+      note(i18n::tr("Without VRR, motion may judder at a fixed refresh rate."));
+      panel::tip(i18n::tr("VRR unavailable: turn on G-Sync / FreeSync / Adaptive Sync to avoid judder."));
+      break;
+    case VrrAdvice::TurnedOff:
+      note(i18n::tr("VRR is turned off by the system: motion may judder."));
+      // Windows's own "Variable refresh rate" switch only serves DirectX 10 and 11 games: G-SYNC and
+      // FreeSync are set in the driver's panel.
+      panel::tip(windows ? i18n::tr("VRR is off for this window: turn on G-SYNC for windowed and full screen "
+                                    "mode (NVIDIA Control Panel) or FreeSync (AMD Software: Adrenalin).")
+                         : i18n::tr("VRR is off in the system: turn on adaptive sync (KDE: Display > "
+                                    "Adaptive sync)."));
+      break;
+    case VrrAdvice::FullScreenOnly:
+      note(i18n::tr("VRR only works in full screen here: motion may judder in a window."));
+      break;
   }
-#ifndef _WIN32
-  else if (!choices.window_fullscreen && !choices.display_vrr_armed) {
-    // Outside full screen, KDE does not arm VRR.
-    note(i18n::tr("VRR only works in full screen here: motion may judder in a window."));
-  }
-#endif
 }
 
 // A fixed factor during playback (command line, calibration, fallback): the line shows it and brings it back
@@ -528,7 +536,8 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
 
 namespace {
 
-// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output, RIFE's 720p copy.
+// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output, RIFE's 720p copy; RIFE's single pass
+// on calm pairs.
 void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor now, bool exporting) {
   // In Auto, rife_factor is only a switch: the notes judge the factor the display really takes.
   if (d.rife_auto && !exporting)
@@ -553,6 +562,13 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
     note(i18n::tr(
         "Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
         "they do."));
+  }
+  // A calm pair takes a single RIFE pass (kernels/spec/warp.h, kSingleRunMotion720): a trade-off whose loss
+  // and gain are not measured yet (docs/interpolation.md), said where it applies, beyond ×2.
+  if (d.motion_engine == MotionEngine::Rife && now.num > 2 * now.den) {
+    note(
+        i18n::tr("Beyond ×2, a calm pair takes one RIFE pass at the middle and the other in-between frames "
+                 "follow its motion: neither the loss nor the time saved is measured yet."));
   }
 }
 

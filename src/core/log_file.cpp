@@ -43,9 +43,23 @@ class PathFileSink final : public spdlog::sinks::base_sink<std::mutex> {
     if (!out_.is_open()) reopen();
     if (!out_.is_open()) return;
     out_.write(formatted.data(), static_cast<std::streamsize>(formatted.size()));
+    if (!out_) {
+      // A full disk for a moment: the stream keeps its error, closed it is reopened (reopen) at the next line
+      // after a second, instead of losing the rest of the session.
+      out_.close();
+      out_.clear();
+      tried_at_ = std::chrono::steady_clock::now();
+      return;
+    }
     written_ += formatted.size();
   }
-  void flush_() override { out_.flush(); }
+  void flush_() override {
+    out_.flush();
+    if (!out_) {
+      out_.close();
+      out_.clear();
+    }
+  }
 
  private:
   void rotate() {

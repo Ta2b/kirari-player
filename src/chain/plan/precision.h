@@ -35,7 +35,8 @@ constexpr std::string_view label(PrecisionTier tier) {  // menu translation key 
   return "Balance";
 }
 
-// The computing precision of the level: "INT8", "FP16", "FP32".
+// The computing precision of the level: "INT8", "FP16", "FP16 · f32 sums" (the Quality notch keeps the FP16
+// weights and activations, its sums in f32: span_variants.h). English, a translation key for the menu.
 constexpr std::string_view precision_text(PrecisionTier tier) {
   switch (tier) {
     case PrecisionTier::Performance:
@@ -43,7 +44,7 @@ constexpr std::string_view precision_text(PrecisionTier tier) {
     case PrecisionTier::Balanced:
       return "FP16";
     case PrecisionTier::Quality:
-      return "FP32";
+      return "FP16 · f32 sums";
   }
   return "FP16";
 }
@@ -60,7 +61,6 @@ struct TierSupport {
   constexpr PrecisionTier effective(PrecisionTier tier) const {
     return has(tier) ? tier : PrecisionTier::Balanced;
   }
-  constexpr bool any_choice() const { return performance || quality; }
   friend constexpr bool operator==(const TierSupport&, const TierSupport&) = default;
 };
 

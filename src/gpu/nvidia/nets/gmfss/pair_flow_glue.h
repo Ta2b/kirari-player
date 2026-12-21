@@ -1,3 +1,5 @@
+// The kernels between the frames of a GMFSS pair and GMFlow, then between GMFlow and the fusion
+// (pair_flow_glue.cu): what the exported pair graph did around the flow network.
 #pragma once
 
 #include <array>

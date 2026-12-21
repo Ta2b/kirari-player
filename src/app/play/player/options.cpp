@@ -59,12 +59,13 @@ std::expected<void, Refusal> window(std::string_view text, PlayOptions& options)
 }
 
 // The options with a value, in the order they are looked up (--snapshot-at before --snapshot).
-constexpr std::array<std::string_view, 25> kValuedOptions{
+constexpr std::array<std::string_view, 26> kValuedOptions{
     "--model",        "--window",      "--start",           "--seconds",          "--fullscreen-after",
     "--stats",        "--snapshot-at", "--snapshot-frames", "--snapshot",         "--keys",
     "--work-height",  "--rife-model",  "--anime-contrast",  "--anime-saturation", "--rife",
     "--truehdr-peak", "--data-dir",    "--bake-looks",      "--bench-level",      "--bench-out",
-    "--motion",       "--swap-mode",   "--vrr-margin",      "--pause-at",         "--gmfss-dir"};
+    "--motion",       "--swap-mode",   "--vrr-margin",      "--pause-at",         "--gmfss-dir",
+    "--display-hz"};
 
 // The options that only give a path.
 using PathMember = std::optional<std::filesystem::path> PlayOptions::*;
@@ -150,6 +151,7 @@ constexpr Flag kFlags[]{
     {"--hidden", &PlayOptions::hidden, true},
     {"--first-run", &PlayOptions::first_run, true},
     {"--rife-image", &PlayOptions::rife_image, true},
+    {"--exact-pose-time", &PlayOptions::exact_pose_time, true},
     {"--software-gpu", &PlayOptions::software_gpu, true},
     {"--sdr", &PlayOptions::sdr, true},
     {"--ring-rgb10a2", &PlayOptions::ring_rgb10a2, true},
@@ -177,16 +179,23 @@ constexpr Flag kFlags[]{
     {"--smooth-drawings", &PlayOptions::smooth_drawings, true},
 };
 
-// --relaunched=gpu-lost|engine-updated|settings: set by main.cpp on the relaunched process.
+// --relaunched=gpu-lost|engine-updated|settings|cuda-crash: set by main.cpp on the relaunched process.
 std::expected<RelaunchedFor, Refusal> relaunched_reason(std::string_view arg) {
   const std::string_view reason = arg.substr(std::string_view("--relaunched=").size());
-  for (const RelaunchedFor known :
-       {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated, RelaunchedFor::Settings})
+  for (const RelaunchedFor known : {RelaunchedFor::GpuLost, RelaunchedFor::EngineUpdated,
+                                    RelaunchedFor::Settings, RelaunchedFor::CudaCrash})
     if (reason == relaunched_name(known)) return known;
-  return refuse(RefusalCode::FieldOutOfRange, std::format("{}: gpu-lost, engine-updated or settings", arg));
+  return refuse(RefusalCode::FieldOutOfRange,
+                std::format("{}: gpu-lost, engine-updated, settings or cuda-crash", arg));
 }
 
 // The fine settings: the grade's punch (--anime-*, in %) and the high frame rate (cadence_watch.h).
+// The options tuning() reads.
+bool is_tuning(std::string_view name) {
+  return name.starts_with("--anime-") || name == "--swap-mode" || name == "--vrr-margin" ||
+         name == "--display-hz";
+}
+
 std::expected<void, Refusal> tuning(std::string_view name, std::string_view text, PlayOptions& options) {
   if (name == "--swap-mode") {
     const auto mode = parse_swap_mode(text);
@@ -194,6 +203,14 @@ std::expected<void, Refusal> tuning(std::string_view name, std::string_view text
       return refuse(RefusalCode::FieldOutOfRange,
                     std::format("--swap-mode: \"{}\" is not fifo, mailbox, immediate or relaxed", text));
     options.swap_mode = *mode;
+    return {};
+  }
+  if (name == "--display-hz") {
+    const auto hz = number<double>(text);
+    if (!hz || !(*hz >= 20.0 && *hz <= 1000.0))  // NaN too
+      return refuse(RefusalCode::FieldOutOfRange,
+                    std::format("--display-hz: \"{}\" is not a refresh rate from 20 to 1000 Hz", text));
+    options.display_hz = *hz;
     return {};
   }
   if (name == "--vrr-margin") {
@@ -261,7 +278,34 @@ std::expected<PlayOptions, Refusal> validate_play_options(PlayOptions options) {
   }
   if (options.model && options.model->extension() == ".span8")
     return refuse(RefusalCode::OptionUnknown, kSpanPackageRefusal);
+  // A visible window presents at its screen's real refresh rate: only a hidden run simulates another one.
+  if (options.display_hz > 0.0 && !options.hidden)
+    return refuse(RefusalCode::OptionUnknown, "--display-hz needs --hidden");
   return options;  // without a file: the home screen (home_screen.h)
+}
+
+// An argument without "--": the video, one at a time, or a short form a user types by habit (-h, -?, -v). Any
+// other "-x" is an option, not a file: a file named so is given after "--" (only_files).
+std::expected<void, Refusal> file_or_short(std::string_view arg, bool only_files, PlayOptions& options) {
+  if (!only_files && (arg == "-h" || arg == "-?" || arg == "-v")) {
+    (arg == "-v" ? options.version : options.help) = true;
+    return {};
+  }
+  if (!only_files && arg.size() == 2 && arg.front() == '-')
+    return refuse(RefusalCode::OptionUnknown, std::format("unknown option: {}", arg));
+  if (!options.file.empty())
+    return refuse(RefusalCode::OptionUnknown, std::format("one file at a time: \"{}\" is one too many", arg));
+  options.file = std::filesystem::path(arg);
+  return {};
+}
+
+// A path option's value; an empty one (--data-dir=$UNSET in a script) would mean the current folder, or the
+// user's.
+std::expected<void, Refusal> path_value(std::string_view name, std::string_view text,
+                                        std::optional<std::filesystem::path>& path) {
+  if (text.empty()) return refuse(RefusalCode::FieldMissing, std::format("{}: empty path", name));
+  path = std::filesystem::path(text);
+  return {};
 }
 
 }  // namespace
@@ -278,11 +322,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
     if (!only_files && !options.debug && is_trial(arg))
       return refuse(RefusalCode::OptionUnknown, std::format("{}: trial option, give --debug too", arg));
     if (only_files || !arg.starts_with("--")) {
-      if (!options.file.empty()) {
-        return refuse(RefusalCode::OptionUnknown,
-                      std::format("one file at a time: \"{}\" is one too many", arg));
-      }
-      options.file = std::filesystem::path(arg);
+      if (auto taken = file_or_short(arg, only_files, options); !taken) return std::unexpected(taken.error());
       continue;
     }
     if (arg == "--") {
@@ -345,7 +385,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
         options.given.emplace_back(name);
         const std::string_view text = **value;
         if (const auto member = path_option(name)) {
-          options.*(*member) = std::filesystem::path(text);
+          applied = path_value(name, text, options.*(*member));
         } else if (name == "--motion") {
           applied = motion(text, options);
         } else if (name == "--window") {
@@ -373,7 +413,7 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
                           std::format("{}: \"{}\" outside {} to {}", name, text, range.lo, range.hi));
           }
           options.true_hdr_peak = *setting;
-        } else if (name.starts_with("--anime-") || name == "--swap-mode" || name == "--vrr-margin") {
+        } else if (is_tuning(name)) {
           applied = tuning(name, text, options);
         } else if (name == "--rife") {
           const auto factor = parse_factor(text);
@@ -418,6 +458,8 @@ std::string_view relaunched_name(RelaunchedFor reason) {
       return "engine-updated";
     case RelaunchedFor::Settings:
       return "settings";
+    case RelaunchedFor::CudaCrash:
+      return "cuda-crash";
     case RelaunchedFor::None:
       break;
   }

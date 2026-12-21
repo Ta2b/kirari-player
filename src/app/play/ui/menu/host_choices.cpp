@@ -38,7 +38,7 @@ void fill_host_choices(SettingsChoices& choices, const PlaceboScreen& screen, co
       .asks_cuda = engines ? std::optional<bool>(cuda_asked(*engines, paths)) : std::nullopt};
   const bool on_cuda = choices.calibration_host.on_cuda;
   choices.machine_tier = static_cast<int>(effective_tier(machine, measured, on_cuda));
-  choices.estimated_tier = static_cast<int>(estimate_tier(machine).tier);
+  choices.estimated_tier = static_cast<int>(estimate_for_engine(machine, on_cuda));
   const bool explored = measured && measured_here(*measured, machine, on_cuda);
   // The machine the player passes to apply_preset when a video opens (player.cpp), so that "Auto" chosen in
   // the panel gives the same chain.

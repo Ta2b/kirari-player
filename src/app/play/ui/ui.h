@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -104,7 +105,7 @@ class PlayerUi {
   // default player again while the menu is open.
   void set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host = false);
   // The VRR state read again during playback (full screen): the auto mode warning follows it.
-  void set_display_vrr(bool capable, bool armed, bool fullscreen) {
+  void set_display_vrr(bool capable, std::optional<bool> armed, bool fullscreen) {
     choices_.display_vrr = capable;
     choices_.display_vrr_armed = armed;
     choices_.window_fullscreen = fullscreen;

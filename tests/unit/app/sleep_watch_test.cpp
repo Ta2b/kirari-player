@@ -31,12 +31,11 @@ TEST_CASE("Sleep: a gap on one of the two clocks is seen, an ordinary turn is no
 }
 
 TEST_CASE("Sleep or freeze: the title bar held under Windows is not a sleep (B31-13)", "[app][sleep]") {
-  // Windows: both clocks count the sleep; only the held window (modal loop) tells the freeze.
-  CHECK(gap_kind(6'000'000, 6'000'000, false, false) == GapKind::Sleep);
-  CHECK(gap_kind(6'000'000, 6'000'000, true, false) == GapKind::Freeze);
-  // Linux: steady stops during sleep. Both clocks agreeing: a freeze (SIGSTOP, debugger).
-  CHECK(gap_kind(3'000, 1'200'000'000, false, true) == GapKind::Sleep);
-  CHECK(gap_kind(6'000'000, 6'000'000, false, true) == GapKind::Freeze);
+  // The held window (modal loop) tells the freeze, whatever the clocks say.
+  CHECK(gap_kind(3'000, 1'200'000'000, true) == GapKind::Freeze);
+  // The sleep-unaware clock stops during sleep. Both clocks agreeing: a freeze (SIGSTOP, debugger).
+  CHECK(gap_kind(3'000, 1'200'000'000, false) == GapKind::Sleep);
+  CHECK(gap_kind(6'000'000, 6'000'000, false) == GapKind::Freeze);
 
   SleepWatch watch;
   CHECK_FALSE(watch.turn(1'000'000, 50'000'000));

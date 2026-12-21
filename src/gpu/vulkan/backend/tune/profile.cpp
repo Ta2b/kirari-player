@@ -1,3 +1,4 @@
+// Dispatch profile of a network; the contract is in profile.h.
 #include "gpu/vulkan/backend/tune/profile.h"
 
 #include <algorithm>

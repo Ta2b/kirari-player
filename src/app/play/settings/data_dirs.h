@@ -63,9 +63,15 @@ int purge_misplaced(const std::filesystem::path& shared,
 int purge_update_leftovers(const std::filesystem::path& data,
                            const std::function<void(const std::string&)>& said = {});
 
-// The bench's leftovers in the data folder: the "calibration-essais-*" folders of a killed calibration, older
-// than a day (the name is unique, nothing takes them back), and the "bench-clip-v*.mkv" of earlier versions
-// (today's, machine_calibration.h, stays). Returns the number of entries removed.
+// The prefix of a calibration's throwaway folder (machine_calibration.h: calibration_work_dir); the
+// "calibration-essais-" of earlier versions is purged too, for one version.
+inline constexpr std::string_view kCalibrationTrialsPrefix = "calibration-trials-";
+inline constexpr std::string_view kOldCalibrationTrialsPrefix = "calibration-essais-";
+
+// The bench's leftovers in the data folder: the calibration folders of a killed calibration
+// (kCalibrationTrialsPrefix), older than a day (the name is unique, nothing takes them back), and the
+// "bench-clip-v*.mkv" of earlier versions (today's, machine_calibration.h, stays). Returns the number of
+// entries removed.
 int purge_bench_leftovers(const std::filesystem::path& data,
                           const std::function<void(const std::string&)>& said = {});
 
@@ -75,8 +81,12 @@ int purge_bench_leftovers(const std::filesystem::path& data,
 int purge_tensorrt_packages(const std::filesystem::path& data,
                             const std::function<void(const std::string&)>& said = {});
 
-// At launch, outside a trial: purge_update_leftovers, purge_bench_leftovers, then the TensorRT engine cache
-// of earlier versions, removed from engines; said receives what goes.
+// The TensorRT engine cache of earlier versions in engines ("aji-v3-*.engine", timing caches, working
+// folders), removed; the rest (Vulkan) stays.
+void purge_tensorrt_engines(const std::filesystem::path& engines,
+                            const std::function<void(const std::string&)>& said);
+// At launch, outside a trial: purge_update_leftovers, purge_bench_leftovers, then purge_tensorrt_engines;
+// said receives what goes.
 void tidy_at_launch(const std::filesystem::path& data, const std::filesystem::path& engines,
                     const std::function<void(const std::string&)>& said = {});
 

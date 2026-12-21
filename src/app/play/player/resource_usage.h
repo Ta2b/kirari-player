@@ -6,20 +6,26 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 
 namespace kirari::app::play {
 
 struct ProcessResources {
-  // The process's memory: resident (VmRSS) under Linux; private commit under Windows, which Windows does not
-  // trim like the working set.
+  // The process's own memory, compared by the same drift rule on both systems: private commit under Windows,
+  // which Windows does not trim like the working set; anonymous resident memory plus its swapped part
+  // (RssAnon + VmSwap) under Linux, without the mapped files and GPU buffers VmRSS counts, and without losing
+  // what the kernel swapped out.
   std::optional<std::uint64_t> resident_bytes;
   std::optional<int> threads;
   std::optional<int> handles;  // open descriptors (Linux), handles (Windows)
 };
 
 ProcessResources process_resources();
+// Linux: that private memory read from the text of /proc/self/status, in bytes; VmRSS on a kernel without
+// RssAnon (before 4.5); nothing without either. Pure.
+std::optional<std::uint64_t> private_bytes_from_status(std::string_view status);
 // "memory 812 MiB, 46 threads, 131 descriptors"; what the system does not say is left out.
 std::string describe(const ProcessResources& resources);
 
@@ -31,6 +37,20 @@ void set_device_memory_reader(DeviceMemoryReader reader);
 // The drift to report: resident memory or descriptors beyond half again the first sample (at 5 min), the
 // warning's text; empty otherwise.
 std::string resource_drift(const ProcessResources& first, const ProcessResources& now);
+
+// The two references of the drift: the open chain's first readout, and the session's very first one. A leak
+// of a few tens of MB per episode never reaches half again within one chain; against the session, it shows
+// after a few episodes.
+class DriftWatch {
+ public:
+  // A readout, with the number of chains opened so far; the warning's text, empty if nothing rises.
+  std::string add(const ProcessResources& now, std::uint64_t chains);
+
+ private:
+  std::optional<ProcessResources> chain_first_;
+  std::optional<ProcessResources> session_first_;
+  std::optional<std::uint64_t> chains_;
+};
 
 // A "resources: …" line in the log every 5 minutes, until the thread is destroyed, with the video memory and
 // a drift warning (an 8-hour run can be read in kirari.log alone).

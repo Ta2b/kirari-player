@@ -61,10 +61,9 @@ std::optional<std::int64_t> SleepWatch::turn(std::int64_t steady_us, std::int64_
 }
 
 GapKind SleepWatch::last_kind(std::int64_t window_event_aware_us) const {
-  constexpr bool kClocksSplit = true;  // sleep_unaware_now_us and suspend_aware_now_us
   const bool held = window_event_aware_us > gap_from_aware_ + kHeldAfterUs &&
                     window_event_aware_us <= gap_from_aware_ + gap_aware_us_;
-  return gap_kind(gap_steady_us_, gap_aware_us_, held, kClocksSplit);
+  return gap_kind(gap_steady_us_, gap_aware_us_, held);
 }
 
 namespace {

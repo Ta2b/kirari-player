@@ -28,7 +28,12 @@ DataPlaces locate_launch_data(const std::filesystem::path& data, const std::file
   // --data-dir or --bench-out may point at a throwaway cache on another disk. Moving the personal shots into
   // that cache would make them disappear at the end of the run.
   if (!normal_launch) return places;
+  // The TensorRT leftovers (over a GB) go before the moves: on another volume, they would be copied, then
+  // removed.
+  purge_tensorrt_packages(data, said);
+  purge_tensorrt_engines(data / "engines", said);
   move_heavy_data(data, places.heavy, said);
+  purge_tensorrt_engines(places.heavy / "engines", said);
   move_cache_data(places.heavy, places.cache, said);
   return places;
 }

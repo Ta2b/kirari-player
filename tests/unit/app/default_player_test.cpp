@@ -53,6 +53,16 @@ TEST_CASE("Default player: unregistering removes the entry from mimeapps.list (C
   CHECK(without_desktop_id("text/plain=kate.desktop;\n", kDesktopId) == "text/plain=kate.desktop;\n");
 }
 
+TEST_CASE("Default player: mimeapps.list follows XDG_CONFIG_HOME (D55-09)", "[app][default_player]") {
+  using kirari::app::play::mimeapps_file;
+  using kirari::app::play::PlayerPlace;
+  CHECK(mimeapps_file(PlayerPlace{.home = "/home/u", .config = "/cfg"}) ==
+        std::filesystem::path("/cfg") / "mimeapps.list");
+  CHECK(mimeapps_file(PlayerPlace{.home = "/home/u"}) ==
+        std::filesystem::path("/home/u") / ".config" / "mimeapps.list");
+  CHECK(mimeapps_file(PlayerPlace{}).empty());
+}
+
 TEST_CASE("Default player: the .desktop names the player and the video types", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const auto entry = desktop_entry("/opt/kirari-linux-x64/kirari");
@@ -116,6 +126,11 @@ TEST_CASE("Default player: the user's registry keys under Windows", "[app][defau
             R"("C:\Program Files\Kirari\kirari.exe",0)"));
   CHECK(has(values, R"(Software\Classes\Applications\kirari.exe\shell\open\command)", "", command));
   CHECK(has(values, R"(Software\Kirari\Capabilities)", "ApplicationName", kAppName));
+  // The icon of Settings > Default apps, and a description in the interface's language (D33-11).
+  CHECK(has(values, R"(Software\Kirari\Capabilities)", "ApplicationIcon",
+            R"("C:\Program Files\Kirari\kirari.exe",0)"));
+  CHECK(has(values, R"(Software\Kirari\Capabilities)", "ApplicationDescription",
+            "Anime agrandi et interpolé en temps réel"));
   CHECK(has(values, R"(Software\RegisteredApplications)", "Kirari", R"(Software\Kirari\Capabilities)"));
   for (const std::string_view extension : video_extensions()) {
     INFO(extension);
@@ -144,6 +159,24 @@ TEST_CASE("Default player: removal covers everything registration writes", "[app
 }
 
 #if !defined(_WIN32) && !defined(__APPLE__)
+TEST_CASE("Default player: the removal cleans mimeapps.list under XDG_CONFIG_HOME (D33-04)",
+          "[app][default_player]") {
+  const fs::path home = kirari::test::scratch_root() / "kirari-default-player-config";
+  std::error_code error;
+  fs::remove_all(home, error);
+  const PlayerPlace place{
+      .executable = "/opt/kirari-linux-x64/kirari", .home = home, .config = home / ".cfg"};
+  REQUIRE(register_player(place));
+  fs::create_directories(home / ".cfg", error);
+  std::ofstream(home / ".cfg" / "mimeapps.list")
+      << "[Default Applications]\nvideo/x-matroska=io.github.ta2b.kirari.desktop\n";
+  REQUIRE(unregister_player(place));
+  std::ifstream in(home / ".cfg" / "mimeapps.list", std::ios::binary);
+  const std::string left{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  CHECK_FALSE(left.contains("io.github.ta2b.kirari.desktop"));
+  fs::remove_all(home, error);
+}
+
 TEST_CASE("Default player: registered then removed in the user's folder", "[app][default_player]") {
   kirari::app::play::FrenchUi french;
   const fs::path home = kirari::test::scratch_root() / "kirari-default-player-test";

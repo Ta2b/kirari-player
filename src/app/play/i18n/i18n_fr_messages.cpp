@@ -75,10 +75,10 @@ constexpr std::array kMessages{
           "d'être construits."},
     Entry{"Upscaling, interpolation and HDR for anime: adjust the settings here before playback.",
           "Upscale, interpolation et HDR pour les animes : réglez les paramètres ici avant la lecture."},
-    Entry{"kirari stopped responding inside the graphics driver and will close. Start it again: it will "
+    Entry{"Kirari stopped responding inside the graphics driver and will close. Start it again: it will "
           "present "
           "frames without presentation feedback on this driver.",
-          "kirari ne répond plus dans le pilote graphique et va se fermer. Relancez-le : il présentera les "
+          "Kirari ne répond plus dans le pilote graphique et va se fermer. Relancez-le : il présentera les "
           "images sans retour de présentation sur ce pilote."},
     Entry{"bench.toml: ", "bench.toml : "},
     Entry{"cannot write the downloaded file", "impossible d'écrire le fichier téléchargé"},
@@ -107,6 +107,12 @@ constexpr std::array kMessages{
           "suivante, avec Réessayer, ou quand un réglage de l'interpolation change."},
     Entry{"Upscaling: a fallback engine runs", "Agrandissement : un moteur de repli tourne"},
     Entry{"Smoothing: a fallback engine runs", "Fluidité : un moteur de repli tourne"},
+    Entry{"Temporal stabilization unavailable: playing without it",
+          "Stabilisation temporelle indisponible : lecture sans elle"},
+    Entry{"Temporal stabilization: model not found, playing without it",
+          "Stabilisation temporelle : modèle introuvable, lecture sans elle"},
+    Entry{"GMFSS unavailable: RIFE plays instead", "GMFSS indisponible : RIFE joue à sa place"},
+    Entry{"GMFSS: model not found, RIFE plays instead", "GMFSS : modèle introuvable, RIFE joue à sa place"},
     Entry{"(Video > General: Retry)", "(Vidéo > Général : Réessayer)"},
     Entry{"Retry", "Réessayer"},
     Entry{"Paused after sleep", "En pause après la veille"},
@@ -160,6 +166,7 @@ constexpr std::array kMessages{
     Entry{"temporary folder: {}", "dossier temporaire : {}"},
     Entry{"no free name for a temporary folder", "aucun nom libre pour un dossier temporaire"},
     Entry{"the file is larger than expected", "le fichier est plus gros que prévu"},
+    Entry{"address refused", "adresse refusée"},
     Entry{"the update manifest is unreadable or incomplete",
           "le manifeste de mise à jour est illisible ou incomplet : mise à jour ignorée"},
     Entry{"the manifest signature is wrong: update ignored",

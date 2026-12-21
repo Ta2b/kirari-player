@@ -45,6 +45,12 @@ source:
   warp redone outside the network) so that the warp reads those copies. The interpolator then warps frames that are
   already graded, in the output's space (PQ BT.2020 in HDR10) (3 RGB channels, without carrying a 4th mask channel in
   the ring, while keeping the crest of fine sparks in motion).
+  Its input is awaited on the host before the grade is submitted: submitted at once, it waited for CUDA (15.9 ms
+  median) in libplacebo's only queue, the screen's, and each composition sent meanwhile stayed behind it (15.1 ms
+  median instead of 1.87 ms); 163 of the 165 skipped frames of an nsys trace followed one (RTX 4070 Ti, KDE
+  Wayland 165 Hz, HDR10, TemporalFix + SPAN + RIFE 4.25). The effect on the display losses in HDR10 is not
+  measured yet. `KIRARI_AB_GRADE_QUEUE_WAIT=1` (fallback) gives back the wait in the queue: it is decided by an
+  ABBA of display losses in HDR10, with and without it (`trt_abba.py`).
 - **Playback without the "grade before the warp"** (GMFSS, Smooth, RIFE in its image variant, `--rife-image` or under
   Vulkan without the fused engine, warp before SPAN, no interpolation, Anime4K or active AV1 grain) **and export**
   (`Grade::Target::Yuv`, `PREOUTPUT` pass before YCbCr encoding): the grade and the detector run on each presented or
@@ -82,7 +88,8 @@ occlusion boundaries, with no gain over the grade before the warp (main playback
 - **Setting**: Video > Image > Brightness > "Bright lights (experimental)" (off by default: too many skins and whites
   taken for lights; grayed out on a source that is already HDR or on an SDR output), saved in `play.toml` under
   `[hdr]` (`bright_lights = true`), applied live. The old `emitters` key, written as on in every file, is ignored:
-  everyone starts again with it off.
+  everyone starts again with it off. A trial in the registry (`hdr.bright_lights`): kept, made the default or
+  deleted once the false positives on skins and whites are judged on the 31 clips below.
 - **Options (`--debug`)**: `--no-emitters` turns the highlights off for this playback only (the saved setting is not
   overwritten), `--emitters-mask` shows the mask's heat map (playback and HDR10 export, a diagnostic tool: no setting
   in the menu).
@@ -99,7 +106,8 @@ It follows the system (`system_hdr`, `src/chain/plan/hdr_output.h`), read again 
 | HDR off, or peak < 350 nits, or `--sdr` | graded SDR |
 
 Video > General > HDR: Auto (the default), On, Off (`hdr_wanted`). A source that is already HDR (PQ, HLG) is never
-graded.
+graded. `--hdr-metadata[=NITS]` (a tool) sets the SDR brightness KWin's compression is matched to, instead of reading
+it from KDE.
 
 On Windows, "Turn on the system's HDR during playback" (`video.system_hdr`, off by default, `windows_hdr.h`) turns on HDR
 for the window's display only at the start of a video, on a separate thread, then restores it as it was: at the end of
@@ -122,7 +130,8 @@ crash (`windows-hdr.txt`). The output switches to HDR10 at the next reading, as 
   pixels outside BT.709 in colorful scenes, hue drift at p95 of 1.5 to 6.5°, luminance unchanged. HDR output only.
 - Pure black at 0 below RGB 4, a softened toe up to RGB 48.
 - No per-shot exposure (it made the same set jump between two shots); in SDR, the highlight headroom still follows the
-  shot.
+  shot, changed at the cut frame. `--no-anime-shots` (fallback) keeps it fixed in SDR as in HDR; no figure was
+  recorded for the per-shot headroom, which is decided by eye on the cut clips of `tools/bench/clips.toml`.
 - `tests/unit/render/grade_chain_gpu_test.cpp` checks these levels on the shipped LUTs.
 
 ## Export

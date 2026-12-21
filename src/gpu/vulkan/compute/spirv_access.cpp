@@ -27,10 +27,10 @@ std::uint64_t spirv_readonly_bindings(std::span<const std::uint32_t> words) {
   std::map<std::uint32_t, std::uint32_t> binding;
   std::map<std::uint32_t, std::uint32_t> set;
   std::set<std::uint32_t> non_writable;                            // variables
-  std::map<std::uint32_t, std::set<std::uint32_t>> ro;             // struct → membres NonWritable
+  std::map<std::uint32_t, std::set<std::uint32_t>> ro;             // struct → NonWritable members
   std::map<std::uint32_t, std::size_t> members;                    // struct → number of members
-  std::map<std::uint32_t, std::uint32_t> pointee;                  // pointeur → type
-  std::vector<std::pair<std::uint32_t, std::uint32_t>> variables;  // (type pointeur, variable)
+  std::map<std::uint32_t, std::uint32_t> pointee;                  // pointer → type
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> variables;  // (pointer type, variable)
   for (std::size_t at = 5; at < words.size();) {
     const std::uint32_t count = words[at] >> 16U;
     const std::uint32_t op = words[at] & 0xFFFFU;

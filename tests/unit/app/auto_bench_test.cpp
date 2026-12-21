@@ -134,11 +134,23 @@ TEST_CASE("bench.toml: round trip, refusals, missing file", "[auto_bench]") {
 TEST_CASE("the measurement replaces the estimate for the same card only", "[auto_bench]") {
   kirari::app::play::FrenchUi french;
   const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = GpuVendor::Nvidia, .tensor_cores = true};
-  CHECK(effective_tier(gpu, std::nullopt, false) == Tier::Quality);  // the estimate
+  CHECK(effective_tier(gpu, std::nullopt, true) == Tier::Quality);  // the estimate
   CHECK(effective_tier(gpu, BenchResult{.gpu = gpu.name, .level = Tier::Ultra}, false) == Tier::Ultra);
   // Another card (hardware change): the measurement no longer holds.
-  CHECK(effective_tier(gpu, BenchResult{.gpu = "NVIDIA GeForce GTX 1060", .level = Tier::Economy}, false) ==
+  CHECK(effective_tier(gpu, BenchResult{.gpu = "NVIDIA GeForce GTX 1060", .level = Tier::Economy}, true) ==
         Tier::Quality);
+}
+
+TEST_CASE("an NVIDIA card estimated for CUDA plays one tier lower under Vulkan", "[auto_bench]") {
+  kirari::app::play::FrenchUi french;
+  const GpuFacts gpu{.name = "NVIDIA GeForce RTX 4070 Ti", .vendor = GpuVendor::Nvidia, .tensor_cores = true};
+  CHECK(effective_tier(gpu, std::nullopt, true) == Tier::Quality);
+  CHECK(effective_tier(gpu, std::nullopt, false) == Tier::Normal);
+  const GpuFacts gtx{.name = "NVIDIA GeForce GTX 1060 6GB", .vendor = GpuVendor::Nvidia};
+  CHECK(effective_tier(gtx, std::nullopt, false) == Tier::Economy);  // nothing below
+  // AMD's rows are not CUDA ones: unchanged until their Vulkan throughput is measured.
+  const GpuFacts amd{.name = "AMD Radeon RX 7900 XTX", .vendor = GpuVendor::Amd, .wmma = true};
+  CHECK(effective_tier(amd, std::nullopt, false) == Tier::Quality);
 }
 
 TEST_CASE("the measurement holds across driver updates, like the calibration", "[auto_bench]") {
@@ -376,8 +388,8 @@ TEST_CASE("bench.toml notes the engine and only applies to it (C07-06)", "[auto_
   REQUIRE(back);
   CHECK(back->engine == "cuda");
   CHECK(effective_tier(gpu, *back, true) == Tier::Ultra);
-  // CUDA refused, Vulkan plays: the estimate takes over again.
-  CHECK(effective_tier(gpu, *back, false) == Tier::Quality);
+  // CUDA refused, Vulkan plays: the estimate for Vulkan takes over again.
+  CHECK(effective_tier(gpu, *back, false) == Tier::Normal);
   CHECK_FALSE(measured_here(*back, gpu, false));
   const BenchResult vulkan{.gpu = gpu.name, .level = Tier::Normal, .engine = "vulkan"};
   CHECK(effective_tier(gpu, vulkan, false) == Tier::Normal);

@@ -28,7 +28,7 @@ struct GpuInfo {
   GpuVendor vendor = GpuVendor::Other;
   std::string name;
   std::uint64_t vram_bytes = 0;
-  bool tensor_cores = false;  // NVIDIA RTX (Turing and later)
+  bool tensor_cores = false;  // cooperative matrices (NVIDIA RTX; not the GTX 16xx, Turing without them)
 };
 
 struct SystemInfo {

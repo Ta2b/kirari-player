@@ -142,6 +142,11 @@ TEST_CASE("Cleaned log: the system folders stay readable (C39-11)", "[log]") {
         "dll C:\\Windows\\System32\\nvcuda.dll");
 }
 
+TEST_CASE("Cleaned log: a path glued to a tag, or under /opt, is reduced too (D34-02)", "[log]") {
+  CHECK(kirari::reduce_log_paths("[ffmpeg]/mnt/Anime/a.mkv") == "[ffmpeg]…/a.mkv");
+  CHECK(kirari::reduce_log_paths("lib /opt/Anime Archive/foo/bar.so") == "lib …/bar.so");
+}
+
 TEST_CASE("Cleaned log: the paths are reduced to their file name (B39-05)", "[log]") {
   CHECK(kirari::reduce_log_paths("span engine D:\\AnimeJaNai\\engines\\a.engine") ==
         "span engine …/a.engine");

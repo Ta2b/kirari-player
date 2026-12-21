@@ -21,13 +21,10 @@ namespace {
 
 using Bytes = std::span<const std::byte>;
 
-std::unexpected<Refusal> malformed(std::string detail) {
-  return std::unexpected(Refusal{RefusalCode::ModelUnreadable, std::move(detail)});
-}
-
 // The wire-format reader is that of lower (protobuf_fields.h): a second decoder, here, truncated the field
 // number to 32 bits and accepted any tenth varint byte, and two reads of the same file did not agree.
 using Field = protobuf::RawField;
+using protobuf::malformed;
 using Reader = protobuf::Fields;
 
 std::string as_text(Bytes bytes) {
@@ -102,9 +99,10 @@ class LocationWalker {
     if (!reader.ok()) return malformed("malformed ONNX weight metadata");
     if (kind == Kind::Model && !graph) return malformed("ONNX graph missing");
     if (kind == Kind::Tensor && (external || metadata)) {
-      // A location that is not UTF-8 would make path_from_utf8 throw under Windows.
-      if (location.empty() || location.find('\0') != std::string::npos || !is_utf8(location)) {
-        return malformed("weight location missing or invalid");
+      // The location must stay under the model's folder (is_safe_location), refused here so that no reader
+      // of external weights can follow one outside it.
+      if (location.find('\0') != std::string::npos || !is_safe_location(location)) {
+        return malformed("weight location missing, invalid or outside the model's folder");
       }
       found_.insert(location);
     }
@@ -212,7 +210,7 @@ std::expected<std::vector<std::string>, Refusal> onnx_external_locations(Bytes m
 }
 
 std::expected<OnnxSummary, Refusal> scan_onnx(Bytes model) {
-  // The locations are not used here: reading them refuses malformed weight metadata.
+  // The locations are not used here: reading them refuses malformed or escaping weight metadata.
   if (auto locations = onnx_external_locations(model); !locations) return std::unexpected(locations.error());
   OnnxSummary summary;
   Reader top(model);

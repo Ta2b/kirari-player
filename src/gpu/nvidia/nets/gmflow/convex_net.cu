@@ -1,3 +1,5 @@
+// The mask network of GMFlow's convex upsampling under CUDA (net.h): its convolutions on the native
+// kernels, then the upsampling kernels (convex_kernels.cu). Reference: GMFlow (arXiv 2111.13680).
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>

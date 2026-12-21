@@ -404,7 +404,7 @@ void Grade::Impl::put_table() {
     in.on = value("look_on", 0.0F) > 0.5F;
     table->set_inputs(in);
   }
-  hooks[1] = wanted && table ? table->hook() : look.hook;
+  hooks[1] = wanted && table && !table->failed() ? table->hook() : look.hook;
 }
 
 void Grade::Impl::put_output() {
@@ -473,6 +473,10 @@ std::uint64_t Grade::look_table_builds() const {
 }
 
 std::span<const pl_hook* const> Grade::hooks() const {
+  // The table failed while rendering: the exact hook takes its place for the next frames. The table object
+  // stays (the renderer keeps its hook's address).
+  if (impl_->table && impl_->hooks[1] == impl_->table->hook() && impl_->table->failed())
+    impl_->hooks[1] = impl_->look.hook;
   return std::span<const pl_hook* const>(impl_->hooks.data(), impl_->hooks.size());
 }
 

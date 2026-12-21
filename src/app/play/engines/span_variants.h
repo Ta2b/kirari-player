@@ -4,8 +4,10 @@
 //   calibration or receipt;
 // - "-int8-" (".onnx", INT8 Q/DQ that lower/onnx_int8.h folds): the Performance level, under Vulkan only
 //   (dot4 kernels and INT8 tiles). Made outside the player (tools/span/quantize_span.py), shipped next to
-//   SPAN or placed in "modeles". A speed option, without a quality gate or measurement: the name carries the
-//   source SPAN's SHA-256, which the player checks; Balanced stays FP16.
+//   SPAN or placed in "modeles". A speed option without a quality gate: its loss against FP16 is in the
+//   receipts (tools/span/models/*-int8-*.toml: 38.5 to 41.8 dB on average, 36.1 dB at worst, said in the
+//   menu), its speed gain is not measured. The name carries the source SPAN's SHA-256, which the player
+//   checks; Balanced stays FP16.
 //
 // Retired: FP8 (native "-fp8c-", "-fp8-" by Q/DQ) and TensorRT's FP32 ("-fp32-"); an old file is no longer
 // read.

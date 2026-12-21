@@ -1,4 +1,4 @@
-// Keeping an encoder's output from one pass to the next (TemporalFix, chain/run/temporal_fix.h): the graph
+// Keeping an encoder's output from one pass to the next (TemporalFix, chain/plan/temporal_fix.h): the graph
 // encodes each of its seven images (a batch of seven, convolutions image by image) before aligning them. An
 // image read by seven passes in a row was encoded seven times. The split makes two models of it:
 //
