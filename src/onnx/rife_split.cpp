@@ -419,11 +419,7 @@ std::expected<RifeFusedManifest, Refusal> parse_manifest(std::string_view text) 
       manifest.output = *output;
       has_output = true;
     } else if (key == "size") {
-      const auto h = number();
-      const auto w = h ? number() : std::nullopt;
-      if (!h || !w) return bad("unreadable size");
-      manifest.height = *h;
-      manifest.width = *w;
+      if (auto problem = read_size(rest, manifest.height, manifest.width)) return bad(std::move(*problem));
       has_size = true;
     } else if (key == "reduce") {
       while (!rest.empty()) {

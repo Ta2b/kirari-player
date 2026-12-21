@@ -490,15 +490,11 @@ std::expected<DrbaFusedManifest, Refusal> parse_drba_manifest(std::string_view t
       if (rest != "1") return bad("version " + std::string(rest));
       header = true;
     } else if (key == "size") {
-      const auto h = number();
-      const auto w = h ? number() : std::nullopt;
-      if (!h || !w) return bad("unreadable size");
-      manifest.height = *h;
-      manifest.width = *w;
+      if (auto problem = read_size(rest, manifest.height, manifest.width)) return bad(std::move(*problem));
       has_size = true;
     } else if (key == "tail") {
       const auto t = number();
-      if (!t) return bad("unreadable reduction");
+      if (!t || !rest.empty()) return bad("unreadable reduction");
       manifest.plan.tail = *t;
       has_tail = true;
     } else if (const auto piece = read_piece_line(key, rest, manifest); !piece) {

@@ -1,7 +1,8 @@
 # Verifying a release
 
-Every release carries a signed manifest, `manifest.toml`, and its signature, `manifest.toml.sig`. The manifest
-gives the SHA-256 and the size of each archive, so a valid signature vouches for the archives too. The player's
+Every final release carries a signed manifest, `manifest.toml`, and its signature, `manifest.toml.sig`; a
+prerelease (`-rc.N`) has none and cannot be checked this way. The manifest gives the SHA-256 and the size of each
+archive, so a valid signature vouches for the archives too. The player's
 updater trusts a manifest only if it carries a valid Ed25519 signature for the public key compiled into the player
 (`KIRARI_UPDATE_PUBKEY` in `src/app/CMakeLists.txt`):
 
@@ -40,7 +41,8 @@ same screen and its progress bar. *Never* checks nothing. "Install now" in Gener
 download made during a video is unpacked once the video ends, then "Restart to install" installs it.
 
 The signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
-archive) and `windows-x64` (the zip, which also updates a copy installed by the setup). The player downloads the one
+archive), `windows-x64` (the zip, which also updates a copy installed by the setup) and `windows-setup` (the
+installer, for a download checked by hand). The player downloads the one
 that matches its copy, checks it against the manifest and prepares it, then restarts: on that restart only, the
 closing puts it in place (the AppImage is renamed over the old one, the archive's files over the installed ones, and
 files the new `kirari-files.txt` no longer lists are set aside), and the new version opens on the same video. The

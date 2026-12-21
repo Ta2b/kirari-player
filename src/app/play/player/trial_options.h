@@ -1,10 +1,11 @@
 // The trial registry: the command-line options accepted only with --debug, the menu settings marked as
 // trials (PlaySettings::experimental and the boxes whose tooltip says "A trial" or "experimental"), the
-// KIRARI_AB_ bench variables, the compile-time gates of the chain plan and the bits of
-// gpu::BackendInit::trials, each with its kind, its decision date and where it is decided. Rule: no trial
-// without a date, a measurement and a decision. tools/ci/check-trial-options.py reads these tables and makes
-// the rules fail when a date has passed or when the cited document does not name the entry: one then decides
-// (keep as default, keep as fallback, delete) or pushes the date back with a justification in the PR.
+// KIRARI_AB_ bench variables, the compile-time gates of the chain plan, the switchless paths of the reference
+// card and the bits of gpu::BackendInit::trials, each with its kind, its decision date and where it is
+// decided. Rule: no trial without a date, a measurement and a decision. tools/ci/check-trial-options.py reads
+// these tables and makes the rules fail when a date has passed or when the cited document does not name the
+// entry: one then decides (keep as default, keep as fallback, delete) or pushes the date back with a
+// justification in the PR.
 #pragma once
 
 #include <algorithm>
@@ -76,7 +77,9 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--pause-at",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--vk-no-matrix",           Trial::Outil,   "",           "docs/engines.md"},
     {"--vk-autotune",            Trial::Outil,   "",           "docs/engines.md"},
-    {"--vk-int8-dot4",           Trial::Essai,   "2026-12-22", "docs/engines.md"},
+    // Measure: bench.sh --a="--debug --vk-no-matrix" --b="--debug --vk-no-matrix --vk-int8-dot4", Vulkan, SPAN
+    // Performance, 1080p, RTX 4070 Ti.
+    {"--vk-int8-dot4",           Trial::Essai,   "2027-01-22", "docs/engines.md"},
     {"--vk-coopmat-m8",          Trial::Essai,   "2027-03-31", "docs/engines.md"},
     {"--vk-weights-columns",     Trial::Essai,   "2026-12-31", "docs/engines.md"},
 };
@@ -85,7 +88,8 @@ inline constexpr TrialOption kTrialOptions[]{
 // whose model comment or tooltip calls them a trial or experimental. A command-line option can set one for
 // one playback.
 inline constexpr TrialOption kTrialSettings[]{
-    {"experimental.sharp1_winograd",     Trial::Secours, "2026-12-22", "docs/engines.md"},
+    // Measure: the ABBA of KIRARI_AB_SPAN_SHARP1_WINOGRAD below, which turns off the same path.
+    {"experimental.sharp1_winograd",     Trial::Secours, "2027-01-22", "docs/engines.md"},
     {"interpolation.lighter_fast_pairs", Trial::Essai,   "2027-01-31", "docs/interpolation.md"},
     {"interpolation.fewer_fast_passes",  Trial::Essai,   "2027-01-31", "docs/interpolation.md"},
     {"hdr.bright_lights",                Trial::Essai,   "2027-01-31", "docs/anime-hdr.md"},
@@ -95,11 +99,14 @@ inline constexpr TrialOption kTrialSettings[]{
 // exception to the "no getenv" rule, held in the same registry and to the same dates.
 inline constexpr TrialOption kTrialEnv[]{
     // A Secours line keeps a default path on and gives its former path back with "=0"; an Essai stays off
-    // unless set. SPAN, RIFE and DistilDRBA: decided at their migration.
-    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Secours, "2026-12-22", "docs/engines.md"},
-    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Secours, "2026-12-22", "docs/engines.md"},
-    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Secours, "2026-12-22", "docs/engines.md"},
-    {"KIRARI_AB_RIFE_RESIDENT",               Trial::Secours, "2026-12-22", "docs/engines.md"},
+    // unless set. SPAN: measured with tools/bench/bench.sh --b-env="<variable>=0", CUDA, 1080p source,
+    // RTX 4070 Ti.
+    // Measure: --b-env="KIRARI_AB_SPAN_GATE_CAT=0", once on SPAN Balanced (b8f64), once on Sharp1 (b5f48).
+    {"KIRARI_AB_SPAN_GATE_CAT",               Trial::Secours, "2027-01-22", "docs/engines.md"},
+    // Measure: --b-env="KIRARI_AB_SPAN_L1_INPUT=0", SPAN Balanced (b8f64).
+    {"KIRARI_AB_SPAN_L1_INPUT",               Trial::Secours, "2027-01-22", "docs/engines.md"},
+    // Measure: --b-env="KIRARI_AB_SPAN_SHARP1_WINOGRAD=0", SPAN Sharp1 Performance (b5f48).
+    {"KIRARI_AB_SPAN_SHARP1_WINOGRAD",        Trial::Secours, "2027-01-22", "docs/engines.md"},
     // CUDA RIFE without a preset: tuned on the bench, same bits as the reference shape (nets/rife/engine.cpp).
     {"KIRARI_AB_RIFE_TUNE",                   Trial::Essai, "2027-01-31", "docs/engines.md"},
     {"KIRARI_AB_WARP_PAN_ONCE",               Trial::Essai, "2026-12-31", "docs/engines.md"},
@@ -140,6 +147,17 @@ inline constexpr TrialOption kTrialConstants[]{
     {"kDistilDrbaInAuto",                     Trial::Essai, "2027-01-31", "docs/interpolation.md"},
     {"kLightSpanInAuto",                      Trial::Essai, "2027-01-31", "docs/engines.md"},
     {"kAnime4kInAuto",                        Trial::Essai, "2027-01-31", "docs/anime4k.md"},
+};
+
+// The kernel choices reserved to the reference card that have no switch: the comparison takes a build without
+// them, through tools/bench/pr_bench.sh (frames and nsys time against the branch that keeps them).
+inline constexpr TrialOption kTrialReservedPaths[]{
+    // RIFE layer shapes of the RTX 4070 Ti at 1920 × 1088 (nets/rife/engine.cpp). Measure: pr_bench.sh on a
+    // branch where native_preset returns nothing, RIFE 4.25 and 4.22 lite, 1080p, nsys "fused RIFE engine".
+    {"native_preset",                         Trial::Secours, "2027-01-31", "docs/engines.md"},
+    // The RGB read of the compact RIFE encoder by mma m16n8k8 on sm 8.9 (kernels/conv/pick.cu). Measure:
+    // pr_bench.sh on a branch without it, RIFE 4.22 lite, 1080p, nsys "fused RIFE engine".
+    {"mma_rgb_k8",                            Trial::Secours, "2027-01-31", "docs/engines.md"},
 };
 
 // The trial bits of gpu::BackendInit::trials, set by chain_backend_init (player_engines.cpp): each one is

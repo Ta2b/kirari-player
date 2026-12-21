@@ -50,7 +50,11 @@ struct OpInfo {
 
 const OpInfo& op_info(OpKind op);
 std::string_view name(OpKind op);
-std::optional<OpKind> op_from_onnx(std::string_view op_type);
+// Domain of the operators that only the import's own rewrites write (FakeQuantInt8, fused from a Q/DQ pair):
+// a file that names them in the default domain is refused, as for any other unknown operator.
+inline constexpr std::string_view kInternalDomain = "kirari.internal";
+// The operator of an ONNX node: a standard one in the default domain, an internal one in kInternalDomain.
+std::optional<OpKind> op_from_onnx(std::string_view op_type, bool internal = false);
 
 // Shape rule of the node: checks the arity, then the bounds of the shapes produced.
 Inferred infer_node(const Node& node, std::span<const Operand> inputs);

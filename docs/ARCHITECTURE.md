@@ -62,10 +62,13 @@ bit-identical to the host path with less time per frame, and is deleted otherwis
 
 The screen waits for the presentation feedback of each frame (`--present=wait`, the default, `present_level.h`),
 taken by default after the on-screen check on the RTX 4070 Ti in November 2026, without a recorded figure.
-`--no-present` (fallback) returns to the former open presentation; it is decided by an ABBA (`trt_abba.py`,
+`--no-present` (fallback) returns to the former open presentation; it is decided by an ABBA (`tools/bench/bench.sh`,
 frames lost and latency) with and without it. `--present=LEVEL` picks another level, a tool like `--pause-at=S`
 (pauses on the same source frame from one run to the next, to compare two `--snapshot`) and `--one-lane` (a
-single compute queue for GMFSS alone too, so the GPU profile gives each engine its own cost).
+single compute queue for GMFSS alone too, so the GPU profile gives each engine its own cost). A guard
+(`present_watch.h`) closes the player when a swapchain call holds more than 4 s, timed on a clock that stops
+during sleep; a second freeze with the same card and driver within a week turns presentation feedback off there
+(`present-stall.txt`).
 
 ## Threads
 

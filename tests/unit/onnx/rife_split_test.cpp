@@ -284,6 +284,15 @@ TEST_CASE("The manifest of a fused RIFE is written, read back and refuses the un
   uneven.sizes.pop_back();  // as many sizes as pieces, or none
   CHECK_FALSE(parse_manifest(format_manifest(uneven)));
   manifest.sizes.clear();
+  {
+    // Trailing text after the size: refused, as the TemporalFix and GMFSS manifests refuse it.
+    std::string text = format_manifest(manifest);
+    const std::size_t at = text.find("size 192 320\n");
+    REQUIRE(at != std::string::npos);
+    REQUIRE(parse_manifest(text));
+    text.replace(at, 13, "size 192 320 xyz\n");
+    CHECK_FALSE(parse_manifest(text));
+  }
   CHECK(is_rife_fused_manifest("x/y-image.rifefused"));
   CHECK_FALSE(is_rife_fused_manifest("x/y.onnx"));
 

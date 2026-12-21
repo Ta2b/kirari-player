@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <string>
+#include <thread>
 #include <unistd.h>
 
 #include "core/utf8_path.h"
@@ -25,6 +26,9 @@ constexpr int kNoSignal = 0;  // macOS: SO_NOSIGPIPE on the socket
 
 // A write waits this long at most for a peer that no longer reads (Discord frozen, a player stuck).
 constexpr std::chrono::milliseconds kWriteTimeout{2000};
+// The same bound for a connection; a full backlog is tried again at this pace.
+constexpr std::chrono::milliseconds kConnectTimeout{2000};
+constexpr std::chrono::milliseconds kConnectRetry{20};
 
 // The milliseconds left until deadline, at least 0.
 int left_ms(std::chrono::steady_clock::time_point deadline) {
@@ -103,7 +107,27 @@ Fd connect_to(const std::filesystem::path& path) {
   const auto address = socket_address(path);
   if (!address) return Fd();
   Fd fd = unix_socket();
-  if (!fd || ::connect(fd.get(), as_sockaddr(*address), sizeof(sockaddr_un)) != 0) return Fd();
+  if (!fd) return fd;
+  // Without blocking: a peer whose backlog is full (Discord stopped) held the caller in connect for good, and
+  // the closing that joins its thread with it.
+  const int flags = ::fcntl(fd.get(), F_GETFL);
+  if (flags < 0 || ::fcntl(fd.get(), F_SETFL, flags | O_NONBLOCK) != 0) return Fd();
+  const auto deadline = std::chrono::steady_clock::now() + kConnectTimeout;
+  while (::connect(fd.get(), as_sockaddr(*address), sizeof(sockaddr_un)) != 0) {
+    if (errno == EISCONN) break;  // a connection the interrupted call completed
+    if (errno == EINTR) continue;
+    // Linux: a full backlog answers EAGAIN, without a completion that poll could wait for: tried again.
+    if (errno == EAGAIN && left_ms(deadline) > 0) {
+      std::this_thread::sleep_for(kConnectRetry);
+      continue;
+    }
+    if (errno != EINPROGRESS || !wait_for(fd.get(), POLLOUT, deadline)) return Fd();
+    int error = 0;
+    socklen_t size = sizeof(error);
+    if (::getsockopt(fd.get(), SOL_SOCKET, SO_ERROR, &error, &size) != 0 || error != 0) return Fd();
+    break;
+  }
+  if (::fcntl(fd.get(), F_SETFL, flags) != 0) return Fd();
   return fd;
 }
 

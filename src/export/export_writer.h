@@ -24,6 +24,7 @@
 #include <optional>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <thread>
 
 #include "core/frame.h"
@@ -41,6 +42,10 @@ class FrameEncoder;
 class Muxer;
 
 // --- Configuration ---
+
+// The key of the refusal of a finished file that could not take the destination's name (another program
+// holds the old one): its detail is the path where the complete file was kept.
+inline constexpr std::string_view kKeptFileKey = "export.kept-file";
 
 // Default depth of the writing queue (WriterConfig::queue_depth).
 inline constexpr std::size_t kDefaultQueueDepth = 4;
@@ -89,16 +94,13 @@ std::int64_t repeats_between(std::int64_t previous_us, std::int64_t next_us, int
 
 // --- Images and progress ---
 
-// A converted image, in the layout of the open encoder (layout()). The memory stays with the caller until
-// release, called once when the encoder no longer reads it, from any thread. In host memory; or, if the
-// encoder reads CUDA memory (upload() Cuda), CUDA addresses of its context, the planes in sequence (chroma
-// after luma, same pitch), which the encoder reads without copy.
+// A converted image, in the layout of the open encoder (layout()), in host memory. The memory stays with the
+// caller until release, called once when the encoder no longer reads it, from any thread.
 struct Picture {
   std::array<std::uint8_t*, 3> planes{};
   std::array<int, 3> pitches{};  // bytes per row
   std::size_t bytes = 0;         // extent of the memory, from the first plane to the end of the last
   std::int64_t pts_us = 0;       // presentation instant, from the start of the file (RingFrame)
-  bool device = false;           // planes: CUDA addresses (upload() Cuda), not host ones
   // Or an encoder image (vulkan_frames(), cuda_frames()), already rendered or copied on the GPU: writing
   // takes it and frees it; planes, bytes and release do not count.
   OwnedFrame frame;
@@ -128,7 +130,7 @@ class ExportWriter {
   ExportWriter& operator=(const ExportWriter&) = delete;
 
   Layout layout() const { return layout_; }
-  Upload upload() const { return upload_; }  // Cuda: the Pictures can be in CUDA memory
+  Upload upload() const { return upload_; }  // Cuda: NVENC, the Pictures can be its frames (cuda_frames())
   // The frames context of the Vulkan Video encoder on the shared device (WriterConfig), borrowed: the
   // Pictures can be its images (Picture::frame). nullptr: another encoder, or its own device.
   AVBufferRef* vulkan_frames() const;
@@ -148,7 +150,8 @@ class ExportWriter {
   // The thread has finished: the file is closed, or a refusal stopped it.
   bool done() const;
   // All handed-over images encoded, the encoder flushed, the copied tracks through to the end and the file
-  // closed. Blocks until then. Refused: the thread's first.
+  // closed. Blocks until then. Refused: the thread's first; kKeptFileKey when the finished file could not
+  // replace the destination and was kept elsewhere.
   std::expected<void, Refusal> finish();
   // The refusal that stopped the thread, if any.
   std::optional<Refusal> failure() const;

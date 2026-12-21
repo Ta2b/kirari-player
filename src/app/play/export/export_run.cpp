@@ -6,13 +6,11 @@
 #include <deque>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -55,10 +53,6 @@ namespace {
 
 // The progress is redrawn 4 times per second: presentation (FIFO) does not slow the export down.
 constexpr std::int64_t kProgressEveryUs = 250'000;
-// A YUV write never signalled after this time: the CUDA context is lost (the signal will not come any more),
-// the export stops instead of waiting forever. Last resort: the gpu stage sees a lost context in 0.2 to 0.3 s
-// (KernelOps::health), this delay covers what it would not see.
-constexpr std::int64_t kYuvSignalTimeoutUs = 2'000'000;
 
 using core::Overloaded;
 
@@ -90,45 +84,6 @@ bool confirm_quit(PlaceboScreen& screen) {
 ExportEventHooks event_hooks(PlaceboScreen& screen) {
   return {.confirm_quit = [&screen] { return confirm_quit(screen); },
           .toggle_fullscreen = [&screen] { screen.set_fullscreen(!screen.fullscreen()); }};
-}
-
-// --- Destination ---
-
-// The destination before preparing the engines: it can be written, there is room left (at least 512 MiB and
-// the file's smallest plausible size, export_bytes_floor; the source's size preferably), and a FAT32 (4 GiB
-// per file) is flagged.
-std::optional<Refusal> destination_problem(const std::filesystem::path& output,
-                                           const std::filesystem::path& source, std::uintmax_t floor_bytes) {
-  std::error_code error;
-  if (output.empty() || std::filesystem::equivalent(output, source, error))
-    return Refusal{RefusalCode::FileUnwritable, "the exported file would replace the source"};
-  const auto parent = output.parent_path();
-  if (!parent.empty() && !std::filesystem::is_directory(parent, error))
-    return Refusal{RefusalCode::FileUnwritable, std::format("folder not found: {}", core::to_utf8(parent))};
-  const std::filesystem::path dir = parent.empty() ? "." : parent;
-  const std::filesystem::path probe = dir / ".kirari-write-probe";
-  {
-    std::ofstream file(probe, std::ios::binary);
-    if (!(file << 'x'))
-      return Refusal{RefusalCode::FileUnwritable, std::format("write refused: {}", core::to_utf8(dir))};
-  }
-  std::filesystem::remove(probe, error);
-  // Two error codes: a source without a size (a stream) must not skip the room check.
-  std::error_code space_error;
-  std::error_code size_error;
-  const auto space = std::filesystem::space(dir, space_error);
-  const std::uintmax_t source_bytes = std::filesystem::file_size(source, size_error);
-  constexpr std::uintmax_t kMinFree = 512ULL << 20;
-  if (!space_error && space.available < std::max(kMinFree, floor_bytes))
-    return Refusal{RefusalCode::FileUnwritable,
-                   std::format("{} MiB free in {}, the file needs at least {} MiB", space.available >> 20,
-                               core::to_utf8(dir), std::max(kMinFree, floor_bytes) >> 20)};
-  if (!space_error && !size_error && space.available < source_bytes)
-    log_channel("app")->warn("export: {} MiB free, the source takes {}", space.available >> 20,
-                             source_bytes >> 20);
-  if (on_fat32(dir))
-    log_channel("app")->warn("export: FAT32, a file stops at 4 GiB ({})", core::to_utf8(dir));
-  return std::nullopt;
 }
 
 // --- Output, grade and sink ---
@@ -237,7 +192,8 @@ struct Flow {
   ExportSink* sink = nullptr;             // the CUDA sink
   std::deque<RingFrame> waiting;          // received from the gpu thread, not yet converted
   std::optional<exporter::Picture> held;  // sink: taken at the slot, refused by the full queue
-  std::int64_t head_since = 0;            // sink: since when the first frame has been waiting for its signal
+  std::int64_t head_since = 0;            // sink: since when the first frame waits with no signal received
+  std::uint64_t signals_seen = 0;         // sink: ExportSink::signalled() at head_since
   bool ended = false;                     // StreamEnded seen
   std::optional<Refusal> failure;
   std::int64_t converted = 0;
@@ -289,10 +245,20 @@ bool pump_sink(Flow& f) {
     if (!f.held) {
       if (f.waiting.empty()) break;
       if (!f.sink->ready(f.waiting.front())) {
+        // A stuck GPU stops the export instead of waiting forever; a slow one, whose other writes finish,
+        // does not. A lost context is reported sooner by the gpu stage (DeviceLost).
         const std::int64_t now = host_now_us();
-        if (f.head_since == 0) f.head_since = now;
-        if (now - f.head_since >= kYuvSignalTimeoutUs)
-          f.failure = Refusal{RefusalCode::EncodeFailed, "export: YUV write never signalled by the GPU"};
+        if (const std::uint64_t signals = f.sink->signalled();
+            f.head_since == 0 || signals != f.signals_seen) {
+          f.head_since = now;
+          f.signals_seen = signals;
+        }
+        if (now - f.head_since >= ExportSink::kStallTimeoutUs) {
+          f.failure = Refusal{RefusalCode::EncodeFailed,
+                              std::format("export: no YUV write signalled by the GPU for {} s",
+                                          ExportSink::kStallTimeoutUs / 1'000'000)};
+          f.sink->lose_writes();
+        }
         break;
       }
       f.head_since = 0;
@@ -408,6 +374,13 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   const auto log = log_channel("app");
   const auto stopped = [&](const Refusal& refusal) {
     log->warn("export: {} {}", name(refusal.code), refusal.detail);
+    if (refusal.key == exporter::kKeptFileKey) {
+      return ExportOutcome{
+          .end = ExportEnd::Failed,
+          .notice = i18n::ui_tr_format(
+              "Export finished, but the existing file could not be replaced: the export is saved as {}",
+              refusal.detail)};
+    }
     return ExportOutcome{.end = ExportEnd::Failed,
                          .notice = i18n::ui_tr_format("Export stopped: {}", visible_error(refusal))};
   };
@@ -448,7 +421,10 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   if (const auto problem = export_size_problem(size)) return stopped(*problem);
   const Factor factor = c.interpolates() ? factor_of(settings) : Factor{};
   media::Rational rate = export_rate(video.frame_rate, factor);
-  if (rate.num <= 0) rate = export_rate({.num = 24'000, .den = 1'001}, factor);  // unknown frame rate
+  // Unknown frame rate: 23.976 only guides the rate control; the frames keep their own instants, without
+  // repeats inserted for a grid the source may not have (variable rate, long held frames).
+  const bool rate_known = rate.num > 0;
+  if (!rate_known) rate = export_rate({.num = 24'000, .den = 1'001}, factor);
   // The offered name follows what the engines really do (a missing engine: neither ×2 nor 4K).
   std::filesystem::path out_path = job.output;
   if (out_path == default_export_path(p.options.file, planned_size, planned_rate) &&
@@ -493,7 +469,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
       .vulkan_device = p.screen.vulkan_device(),
       .queue_depth = depth.queue,
       .caller_frames = depth.buffers,
-      .constant_rate = job.constant_rate});
+      .constant_rate = job.constant_rate && rate_known});
   if (!writer) return stopped(writer.error());
   auto sink = try_export_sink(**writer, c.backend->capabilities().yuv_targets, size, chain_size, depth,
                               graded, av1_grain_to_restore(video, settings.grain));
@@ -601,6 +577,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
     static_cast<void>((*pipeline)->stages().slot_free(sink ? release_of(frame) : p.screen.retire(frame)));
   flow.waiting.clear();
   flow.held.reset();
+  if (sink && flow.failure && flow.failure->code == RefusalCode::DeviceLost) sink->lose_writes();
   (*pipeline)->stages().quit();
   pipeline->reset();
   writer->reset();

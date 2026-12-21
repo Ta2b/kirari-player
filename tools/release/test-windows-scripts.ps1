@@ -1,34 +1,43 @@
-# Tries windows/cuda-imports.ps1 without network or GPU, on a fabricated module: the rule "no NVIDIA file in
-# our archives" is tried for the CUDA module shipped in the Windows archive. dumpbin is stubbed; each refused
-# case must be refused for its reason, not because the script crashes.
+# Tries windows/pe-imports.ps1 without network or GPU, on fabricated modules: the engines of the Windows
+# archive find every import in the system or the package, and the rule "no NVIDIA file in our archives" holds
+# for the CUDA module. dumpbin is stubbed; each refused case must be refused for its reason, not because the
+# script crashes.
 #
 #   pwsh tools/release/test-windows-scripts.ps1
 $ErrorActionPreference = "Stop"
-$script = Join-Path $PSScriptRoot "windows/cuda-imports.ps1"
+$script = Join-Path $PSScriptRoot "windows/pe-imports.ps1"
 $work = Join-Path ([System.IO.Path]::GetTempPath()) "kirari-win-scripts-$([guid]::NewGuid())"
 $fake = Join-Path $work "bin"
+$fixtures = Join-Path $work "imports"
 $system = Join-Path $work "system"
 $stage = Join-Path $work "kirari"
-New-Item -ItemType Directory -Path $fake, "$system/System32", $stage | Out-Null
+New-Item -ItemType Directory -Path $fake, $fixtures, "$system/System32", $stage | Out-Null
 $fail = $false
-# The stubbed dumpbin returns the imports of FIXTURE_IMPORTS (comma-separated), like /dependents.
+# The stubbed dumpbin returns, like /dependents, the imports listed for the file's name in $fixtures
+# (comma-separated); a file without a fixture has no import.
 Set-Content (Join-Path $fake "dumpbin.ps1") @(
   '$global:LASTEXITCODE = 0',
-  'foreach ($name in ($env:FIXTURE_IMPORTS -split ",")) { if ($name) { "    $name" } }')
+  "`$list = Join-Path '$fixtures' ([IO.Path]::GetFileName(`$args[1]))",
+  'if (Test-Path $list) { foreach ($name in ((Get-Content -Raw $list).Trim() -split ",")) { if ($name) { "    $name" } } }')
 Set-Content "$system/System32/kernel32.dll" "system"
 Set-Content "$stage/spdlog.dll" "vcpkg"
-$module = Join-Path $stage "kirari_backend_cuda.dll"
-Set-Content $module "module"
+Set-Content "$stage/onnx.dll" "vcpkg"
+$cuda = Join-Path $stage "kirari_backend_cuda.dll"
+$vulkan = Join-Path $stage "kirari_backend_vulkan.dll"
+Set-Content $cuda "module"
+Set-Content $vulkan "module"
 
-# $Want: 0 expected to pass, 1 expected to be refused with $Message in the output.
-function Expect([int]$Want, [string]$What, [string]$Message, [string]$Imports) {
+# $Want: 0 expected to pass, 1 expected to be refused with $Message in the output. $Imports maps a file name to
+# its imports.
+function Expect([int]$Want, [string]$What, [string]$Message, [hashtable]$Imports, [string[]]$Modules) {
+  Get-ChildItem $fixtures | Remove-Item
+  foreach ($name in $Imports.Keys) { Set-Content (Join-Path $fixtures $name) $Imports[$name] }
   $oldPath = $env:PATH
   $oldSystem = $env:SystemRoot
   try {
     $env:PATH = "$fake$([System.IO.Path]::PathSeparator)$oldPath"
     $env:SystemRoot = $system
-    $env:FIXTURE_IMPORTS = $Imports
-    $output = (& pwsh -NoProfile -File $script $module $stage 2>&1 | Out-String)
+    $output = (& pwsh -NoProfile -File $script $stage @Modules 2>&1 | Out-String)
     $got = if ($LASTEXITCODE -eq 0) { 0 } else { 1 }
   } finally {
     $env:PATH = $oldPath
@@ -41,13 +50,25 @@ function Expect([int]$Want, [string]$What, [string]$Message, [string]$Imports) {
   } else { Write-Host "ok: $What" }
 }
 
+$base = "kernel32.dll,VCRUNTIME140.dll,msvcp140.dll,api-ms-win-crt-runtime-l1-1-0.dll"
+$conform = @{ "spdlog.dll" = $base; "onnx.dll" = $base }
 try {
   Expect 0 "CUDA module: driver, system, C++ runtime and the player's spdlog" "" `
-    "nvcuda.dll,kernel32.dll,VCRUNTIME140.dll,msvcp140.dll,api-ms-win-crt-runtime-l1-1-0.dll,spdlog.dll"
-  Expect 1 "CUDA module: dynamic cudart refused" "an NVIDIA file" "nvcuda.dll,cudart64_13.dll"
-  Expect 1 "CUDA module: TensorRT refused" "an NVIDIA file" "nvcuda.dll,nvinfer_11.dll"
-  Expect 1 "CUDA module: DLL not found refused" "missing from the system and the player" "nvcuda.dll,fmt.dll"
-  Expect 1 "CUDA module: no import read" "no PE import" ""
+  ($conform + @{ "kirari_backend_cuda.dll" = "nvcuda.dll,$base,spdlog.dll" }) @($cuda)
+  Expect 1 "CUDA module: dynamic cudart refused" "an NVIDIA file" @{ "kirari_backend_cuda.dll" = "nvcuda.dll,cudart64_13.dll" } @($cuda)
+  Expect 1 "CUDA module: TensorRT refused" "an NVIDIA file" @{ "kirari_backend_cuda.dll" = "nvcuda.dll,nvinfer_11.dll" } @($cuda)
+  Expect 1 "CUDA module: DLL not found refused" "missing from the system and the player" `
+    @{ "kirari_backend_cuda.dll" = "nvcuda.dll,fmt.dll" } @($cuda)
+  Expect 1 "CUDA module: no import read" "no PE import" @{} @($cuda)
+  Expect 0 "Vulkan module: the driver's loader, the system and the player's DLLs" "" `
+  ($conform + @{ "kirari_backend_vulkan.dll" = "vulkan-1.dll,$base,spdlog.dll,onnx.dll"; "kirari_backend_cuda.dll" = "nvcuda.dll,spdlog.dll" }) `
+    @($vulkan, $cuda)
+  Expect 1 "Vulkan module: DLL not found refused" "missing from the system and the player" `
+    ($conform + @{ "kirari_backend_vulkan.dll" = "vulkan-1.dll,$base,fmt.dll" }) @($vulkan)
+  Expect 1 "Vulkan module: nvcuda.dll refused outside the CUDA module" "only the CUDA module" `
+    ($conform + @{ "kirari_backend_vulkan.dll" = "nvcuda.dll,$base" }) @($vulkan)
+  Expect 1 "Vulkan module: a missing import of a player DLL it loads refused" "onnx.dll asks for protobuf.dll" `
+    @{ "spdlog.dll" = $base; "onnx.dll" = "$base,protobuf.dll"; "kirari_backend_vulkan.dll" = "vulkan-1.dll,onnx.dll" } @($vulkan)
 } finally {
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }

@@ -44,12 +44,25 @@ i18n::Translated update_notice(const UpdateState& state, bool ready_here);
 // update_notice when worth telling.
 std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode mode);
 
+// The end of one of the thread's check rounds. spent: the session's single "at every launch" check is used
+// up, which only an answer from the server does; a round in mode Never, during a video or without network
+// leaves it to a later round (after no answer, update_due waits kUpdateRetrySeconds). look_again_soon: the
+// next round, 30 seconds later, looks again rather than 30 minutes later: a switch from Never in the menu or
+// the end of the video applies at once.
+struct CheckRoundEnd {
+  bool spent = false;
+  bool look_again_soon = false;
+};
+CheckRoundEnd end_of_check_round(UpdateMode mode, UpdateFrequency frequency, bool may_check,
+                                 const UpdateState& before, const UpdateState& after, std::int64_t now_unix);
+
 // The check, off the launch's critical path: at the first round, beside the opening of the video, then every
 // 30 minutes as long as the player stays open if it is due ("daily", "weekly"; "at every launch" checks
-// once), later rounds never during a video. A newer version is only announced, nothing is downloaded. Every
-// 30 seconds without a video, a download a video left unprepared is unpacked (prepare_downloaded). The mode
-// and the frequency are read again from play.toml at each round: "Never" applies at once. The leftovers of
-// the last installation go at the first round. The thread stops with the player.
+// once, until the server answers: end_of_check_round), later rounds never during a video. A newer version is
+// only announced, nothing is downloaded. Every 30 seconds without a video, a download a video left unprepared
+// is unpacked (prepare_downloaded). The mode and the frequency are read again from play.toml at each round:
+// "Never" applies at once. The leftovers of the last installation go at the first round. The thread stops
+// with the player.
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                 std::atomic<bool>& playing, UpdateNews& news);
 

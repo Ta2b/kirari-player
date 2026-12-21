@@ -314,6 +314,11 @@ TEST_CASE("Reshape, Transpose, Squeeze, Unsqueeze, Gather, Shape", "[lower][ops]
   ModelBuilder squeeze(11);
   squeeze.input("x", {1, 3, 1}).node("Squeeze", {"x"}, {"y"}, {attr_ints("axes", {0})}).output("y");
   CHECK(execute1(build(squeeze), {{.name = "x", .value = random_floats({1, 3, 1})}}).dims == Dims{3, 1});
+  // Empty axes (opset 13): every dimension of 1 goes, as without axes (ONNX Runtime).
+  ModelBuilder squeeze_empty(13);
+  squeeze_empty.ints("axes", {});
+  squeeze_empty.input("x", {1, 3, 1}).node("Squeeze", {"x", "axes"}, {"y"}).output("y");
+  CHECK(execute1(build(squeeze_empty), {{.name = "x", .value = random_floats({1, 3, 1})}}).dims == Dims{3});
 
   ModelBuilder gather;
   gather.ints("idx", {-1, 0});

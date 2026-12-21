@@ -136,9 +136,10 @@ std::string_view name(OpKind op) {
   return op_info(op).name;
 }
 
-std::optional<OpKind> op_from_onnx(std::string_view op_type) {
+std::optional<OpKind> op_from_onnx(std::string_view op_type, bool internal) {
   for (const OpInfo& info : kOps) {
-    if (info.name == op_type) return info.kind;
+    const bool own = info.kind == OpKind::FakeQuantInt8 || info.kind == OpKind::LumaChroma;
+    if (info.name == op_type && own == internal) return info.kind;
   }
   return std::nullopt;
 }

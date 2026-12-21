@@ -206,7 +206,7 @@ KernelChoice Autotuner::default_choice(const lower::Graph& graph, std::size_t no
         continue;
       }
     }
-    if (low_precision(*first)) reduced_.push_back({.node = node, .variant = first->variant});
+    if (announced_precision(*first)) reduced_.push_back({.node = node, .variant = first->variant});
     return *first;
   }
   decisions_.push_back(

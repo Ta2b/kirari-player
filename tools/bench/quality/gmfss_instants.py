@@ -332,7 +332,7 @@ def measure(nets, rife, win, height, high=False, lpips_model=None, images=None, 
         if high:
             # At the output (2 × the working size): GMFSS upscaled bilinearly, the earlier composition, and
             # RIFE warping the 1080p frames with its upscaled flow (RIFE's warp after SPAN).
-            factor = full[0].shape[1] // height
+            factor = full[0].shape[1] / height  # 1080 / 720 = 1.5: the flow scales by the true ratio
             hw, hh = full[0].shape[2], full[0].shape[1]
             fused = outs["gmfss"]
             rife_out, rflow, rmask = rife_flow(*rife, a, b, t)

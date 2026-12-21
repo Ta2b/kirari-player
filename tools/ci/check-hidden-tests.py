@@ -55,13 +55,18 @@ def strip_cmake_comments(text):
 
 
 def tags_of(module_dir):
-    """The tags of the folder's TEST_CASEs: {name: hidden?}."""
+    """The tags of the folder's TEST_CASEs: ({name: hidden?}, [(case, tags) of the cases hidden by a lone "[.]"])."""
     tags = {}
+    dotted = []
     for path in sorted(glob.glob(os.path.join(module_dir, "**", "*.cpp"), recursive=True)):
         for case in CASE.finditer(read(path)):
             for hidden, name in TAG.findall(case.group(1)):
                 tags[name] = tags.get(name, False) or hidden == "."
-    return tags
+            # "[.][group]": the case is hidden, and runs when any of its tags is asked for.
+            if "[.]" in case.group(1):
+                title = re.match(r'\s*"([^"]*)"', case.group(1))
+                dotted.append((title.group(1) if title else "?", {name for _, name in TAG.findall(case.group(1))}))
+    return tags, dotted
 
 
 def registered_in(cmake_path):
@@ -79,7 +84,8 @@ def registered_in(cmake_path):
 def run_by_workflows():
     runs = {}
     for path in glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")):
-        for module, spec in WORKFLOW_RUN.findall(read(path)):
+        # A command continued on the next line ("kirari_vk_backend_tests \\", then the spec) is one command.
+        for module, spec in WORKFLOW_RUN.findall(re.sub(r"\\\n\s*", " ", read(path))):
             runs.setdefault(module, set()).update(name for _, name in TAG.findall(spec))
     return runs
 
@@ -90,7 +96,7 @@ def main():
     seen_manual = set()
     for module_dir in sorted(glob.glob(os.path.join(ROOT, "tests", "unit", "*", ""))):
         module = os.path.basename(os.path.dirname(module_dir))
-        tags = tags_of(module_dir)
+        tags, dotted = tags_of(module_dir)
         cmake = os.path.join(module_dir, "CMakeLists.txt")
         registered = registered_in(cmake)
         launched = registered | workflows.get(module, set())
@@ -102,6 +108,11 @@ def main():
                 continue
             if name not in launched:
                 errors.append(f"tests/unit/{module}: [.{name}] is registered nowhere "
+                              f"(kirari_add_hardware_tests, or MANUAL of {os.path.basename(__file__)})")
+        for title, names in dotted:
+            seen_manual.update((module, name) for name in names if (module, name) in MANUAL)
+            if not names & launched and not any((module, name) in MANUAL for name in names):
+                errors.append(f"tests/unit/{module}: \"{title}\" is hidden by [.] and none of its tags is registered "
                               f"(kirari_add_hardware_tests, or MANUAL of {os.path.basename(__file__)})")
         for name in sorted(registered - set(tags)):
             errors.append(f"tests/unit/{module}/CMakeLists.txt: group \"{name}\" has no TEST_CASE")

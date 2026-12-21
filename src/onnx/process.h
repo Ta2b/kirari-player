@@ -1,8 +1,8 @@
 // Launching a child process (curl, tar, xdg-open, the update self-test): output read line by line,
 // cancellation, timeout. A crash of the child becomes a result, never a crash of the player.
 //
-// posix_spawn under Linux and macOS (process_posix.cpp), CreateProcessW under Windows (process_win.cpp). No
-// PATH search and no shell: the inherited environment passes as is, without being read.
+// vfork and execve under Linux, posix_spawn under macOS (process_posix.cpp), CreateProcessW under Windows
+// (process_win.cpp). No PATH search and no shell: the inherited environment passes as is, without being read.
 #pragma once
 
 #include <chrono>

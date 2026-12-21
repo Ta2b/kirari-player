@@ -1,6 +1,8 @@
 // Pure rules of the chain plan (src/chain/plan), linked without the player: HDR output, the interpolation
 // factor, the SPAN-only height of a source that is not interpolated, the tier for the engine, the working
-// size without upscaling, the calibrated Auto on an Economy card, the Auto tastes in the menu.
+// size without upscaling and its 4K bound, the calibrated Auto on an Economy card, the Auto tastes in the
+// menu.
+#include <cmath>
 #include <cstdint>
 #include <optional>
 
@@ -170,4 +172,28 @@ TEST_CASE("plan: the Auto tastes keep the Auto preset (E36-01)", "[chain_plan]")
   quality.upscale = false;
   CHECK(preset_after_edit(before, quality) == Preset::Quality);
   CHECK(preset_after_edit(before, before) == Preset::Auto);
+}
+
+TEST_CASE("plan: SPAN never doubles beyond 4K, whatever the source", "[chain_plan]") {
+  struct Source {
+    int width;
+    int height;
+  };
+  for (const auto [width, height] :
+       {Source{3840, 2160}, Source{4096, 2160}, Source{3440, 1440}, Source{2560, 1440}, Source{7680, 4320},
+        Source{1920, 1081}, Source{5120, 1440}, Source{1440, 1080}}) {
+    for (const int work_height : {0, 720, 1080, 2160}) {
+      CAPTURE(width, height, work_height);
+      const WorkSize work = chain_work_size(true, true, width, height, work_height);
+      CHECK(work.width * kSpanFactor <= kMaxOutputWidth);
+      CHECK(work.height * kSpanFactor <= kMaxOutputHeight);
+      if (work.height == height) continue;  // kept as is: already within half of 4K
+      CHECK(work.width % 2 == 0);
+      // The aspect ratio holds to the even rounding of the width.
+      CHECK(std::abs(work.width - static_cast<double>(width) * work.height / height) <= 2.0);
+    }
+  }
+  CHECK(span_height_cap(3840, 2160) == 1080);
+  CHECK(span_height_cap(1920, 1081) == 1080);  // not one line above half of 4K
+  CHECK(span_height_cap(1280, 719) == 1080);   // within half of 4K: no cut, even for an odd height
 }

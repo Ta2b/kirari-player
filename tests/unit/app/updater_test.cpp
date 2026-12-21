@@ -456,6 +456,51 @@ TEST_CASE("updates: without network, only the attempt is noted", "[updater]") {
   CHECK(state.last_attempt_unix == 9000);
 }
 
+TEST_CASE("update thread: a launch-frequency check is not spent without an answer (E39-01)", "[updater]") {
+  const fs::path dir = kirari::test::scratch_root() / "kirari-update-round";
+  fs::remove_all(dir);
+  const fs::path file = dir / "update.toml";
+  const UpdateFetch offline = [](std::string_view, const fs::path&, int,
+                                 const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    return std::unexpected(curl_failure(7, 0));
+  };
+  const auto round = [&](UpdateMode mode, bool may_check, std::int64_t now, const UpdateFetch& fetch) {
+    const UpdateState before = load_update_state(file);
+    check_updates_if_due(file, mode, UpdateFrequency::Launch, may_check, now, std::stop_token{}, fetch);
+    return end_of_check_round(mode, UpdateFrequency::Launch, may_check, before, load_update_state(file), now);
+  };
+
+  // Never at launch, then Ask chosen in the menu: the next round checks.
+  const CheckRoundEnd never = round(UpdateMode::Never, true, 1000, offline);
+  CHECK_FALSE(never.spent);
+  CHECK(never.look_again_soon);
+  // A round during a video checks nothing and leaves the check for the end of the video.
+  const CheckRoundEnd playing = round(UpdateMode::Ask, false, 1030, offline);
+  CHECK_FALSE(playing.spent);
+  CHECK(playing.look_again_soon);
+  // No network yet: attempted, not spent, and the next 30-minute round does not look again at once.
+  const CheckRoundEnd no_network = round(UpdateMode::Ask, true, 1060, offline);
+  CHECK_FALSE(no_network.spent);
+  CHECK_FALSE(no_network.look_again_soon);
+  const UpdateState attempted = load_update_state(file);
+  CHECK(attempted.last_attempt_unix == 1060);
+  CHECK(attempted.last_check_unix == 0);
+  // An hour later the network is there: the retry goes out, and its answer spends the session's check.
+  CHECK(update_due(attempted, UpdateMode::Ask, UpdateFrequency::Launch, 1060 + kUpdateRetrySeconds));
+  UpdateState answer = attempted;
+  answer.last_check_unix = answer.last_attempt_unix = 1060 + kUpdateRetrySeconds;
+  CHECK(end_of_check_round(UpdateMode::Ask, UpdateFrequency::Launch, true, attempted, answer,
+                           1060 + kUpdateRetrySeconds)
+            .spent);
+  // An answer the launch screen got in the same second counts for the round.
+  const UpdateState checked{.last_check_unix = 5000};
+  CHECK(end_of_check_round(UpdateMode::Ask, UpdateFrequency::Launch, true, checked, checked, 5000).spent);
+  // Daily and weekly checks are never spent: their period decides.
+  const UpdateState later{.last_check_unix = 6000};
+  CHECK_FALSE(end_of_check_round(UpdateMode::Ask, UpdateFrequency::Daily, true, checked, later, 6000).spent);
+  fs::remove_all(dir);
+}
+
 TEST_CASE("updates: a revoked key is no longer trusted", "[updater]") {
   const std::vector<std::string> keys = update_public_keys({});
   REQUIRE_FALSE(keys.empty());

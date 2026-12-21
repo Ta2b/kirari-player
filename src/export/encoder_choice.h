@@ -52,6 +52,10 @@ struct EncoderOption {
   bool operator==(const EncoderOption&) const = default;
 };
 
+// The option sets the rate control or the quality target (cq, crf, qp, global_quality, rc…): an encoder that
+// refuses it would encode at its default bitrate, so the attempt fails instead of ignoring it.
+bool sets_quality(std::string_view key);
+
 struct EncoderCandidate {
   std::string name;   // "hevc_nvenc"
   std::string label;  // "NVENC", for the interface and the log

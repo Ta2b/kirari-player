@@ -87,17 +87,15 @@ constexpr std::array kSettingsPages{
     Entry{"Interface size", "Taille de l'interface"},
     Entry{"Progress bar", "Barre de lecture"},
     Entry{"Previews on the progress bar", "Aperçus sur la barre de lecture"},
-    Entry{
-        "Shows a small picture of the video when the mouse is over the progress bar. The picture is the "
-        "nearest "
-        "keyframe, a few seconds before or at the pointed time. It uses one processor core while "
-        "the mouse is over the bar, nothing otherwise. Not for HDR videos. Recommended: off on a laptop, on "
-        "otherwise.",
-        "Montre une petite image de la vidéo quand la souris survole la barre de lecture. L'image est "
-        "l'image "
-        "clé la plus proche, au moment visé ou quelques secondes avant. Elle occupe un cœur du processeur "
-        "tant que la souris survole la barre, rien sinon. Pas pour les vidéos HDR. Recommandé : "
-        "désactivé sur un portable, activé sinon."},
+    Entry{"Shows a small picture of the video when the mouse is over the progress bar. The picture is the "
+          "nearest "
+          "keyframe, a few seconds before or at the pointed time. It uses one processor core while "
+          "the mouse is over the bar, nothing otherwise. Not for HDR videos. Recommended: off.",
+          "Montre une petite image de la vidéo quand la souris survole la barre de lecture. L'image est "
+          "l'image "
+          "clé la plus proche, au moment visé ou quelques secondes avant. Elle occupe un cœur du processeur "
+          "tant que la souris survole la barre, rien sinon. Pas pour les vidéos HDR. Recommandé : "
+          "désactivé."},
     Entry{"Automatic", "Automatique"},
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
     Entry{"Offer to skip the opening and ending", "Proposer de passer l'opening et l'ending"},
@@ -330,11 +328,13 @@ constexpr std::array kSettingsPages{
     Entry{"The first time a model opens at a given size (upscaler, stabilization, interpolation), its "
           "picture is compared with the Vulkan engine's reference. If our CUDA kernels give a wrong picture "
           "on this card, Vulkan takes over; a wrong picture already found stays refused with this box "
-          "off. Recommended: on.",
+          "off. GMFSS with its motion at 720p has no Vulkan counterpart and is not compared. Recommended: "
+          "on.",
           "La première fois qu'un modèle s'ouvre à une taille donnée (agrandissement, stabilisation, "
           "interpolation), son image est comparée à la référence du moteur Vulkan. Si nos noyaux CUDA "
           "donnent une image fausse sur cette carte, Vulkan prend le relais ; une image fausse déjà "
-          "constatée reste refusée case décochée. Recommandé : activé."},
+          "constatée reste refusée case décochée. GMFSS avec son mouvement en 720p n'a pas d'équivalent "
+          "Vulkan et n'est pas comparé. Recommandé : activé."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},

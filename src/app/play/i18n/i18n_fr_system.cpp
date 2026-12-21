@@ -220,10 +220,16 @@ constexpr std::array kSystemPages{
     Entry{"Suggested name", "Nom proposé"},
     Entry{"The output is an MKV, MP4 or MOV: its name ends in .mkv, .mp4 or .mov.",
           "Le fichier exporté est un MKV, un MP4 ou un MOV : son nom finit par .mkv, .mp4 ou .mov."},
+    Entry{"The flash limiter does not apply to the file: its flashes stay as in the source.",
+          "Le limiteur de flashs ne s'applique pas au fichier : ses flashs restent ceux de la source."},
     Entry{"This file exists: it is replaced only when the export succeeds.",
           "Ce fichier existe : il n'est remplacé qu'à la fin d'un export réussi."},
     Entry{"This file is the video being played.", "Ce fichier est la vidéo lue."},
     Entry{"This folder does not exist.", "Ce dossier n'existe pas."},
+    Entry{"This drive is FAT32: a file there stops at 4 GiB, too small for an export. Choose a folder on an "
+          "NTFS, exFAT or ext4 drive.",
+          "Ce disque est en FAT32 : un fichier s'y arrête à 4 Gio, trop peu pour un export. Choisissez un "
+          "dossier sur un disque NTFS, exFAT ou ext4."},
     Entry{"This is a file, not a folder.", "C'est un fichier, pas un dossier."},
     Entry{"This folder cannot be written to.", "Ce dossier n'accepte pas l'écriture."},
     Entry{"Give a full path (starting at the root of a drive).",

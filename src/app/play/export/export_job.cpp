@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <format>
+#include <fstream>
 #include <numeric>
 #include <string_view>
 #include <system_error>
@@ -24,6 +25,7 @@
 #include "app/play/session/external_subtitles.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/source_fit.h"
+#include "core/log.h"
 #include "core/text.h"
 #include "core/utf8_path.h"
 
@@ -202,6 +204,48 @@ bool on_fat32(const std::filesystem::path& dir) {
   struct statfs info{};
   return statfs(dir.c_str(), &info) == 0 && info.f_type == 0x4d44;  // MSDOS_SUPER_MAGIC
 #endif
+}
+
+std::optional<Refusal> destination_problem(const std::filesystem::path& output,
+                                           const std::filesystem::path& source, std::uintmax_t floor_bytes,
+                                           const std::function<bool(const std::filesystem::path&)>& fat) {
+  std::error_code error;
+  if (output.empty() || output.filename().empty() || std::filesystem::equivalent(output, source, error))
+    return Refusal{RefusalCode::FileUnwritable, "the exported file would replace the source"};
+  const auto parent = output.parent_path();
+  if (!parent.empty() && !std::filesystem::is_directory(parent, error))
+    return Refusal{RefusalCode::FileUnwritable, std::format("folder not found: {}", core::to_utf8(parent))};
+  const std::filesystem::path dir = parent.empty() ? "." : parent;
+  if (fat(dir))
+    return Refusal{.code = RefusalCode::FileUnwritable,
+                   .detail = std::format("FAT32, a file stops at 4 GiB: {}", core::to_utf8(dir)),
+                   .key = std::string(kExportFatKey)};
+  // The probe's name has the destination's length: a path the system refuses (Windows without long paths,
+  // a name past 255 bytes) is refused now, not at the end of the export.
+  std::filesystem::path::string_type name = output.filename().native();
+  name.insert(name.begin(), '.');
+  if (name.size() > 2) name.pop_back();
+  const std::filesystem::path probe = dir / name;
+  {
+    std::ofstream file(probe, std::ios::binary | std::ios::out | std::ios::noreplace);
+    if (!(file << 'x'))
+      return Refusal{RefusalCode::FileUnwritable, std::format("write refused: {}", core::to_utf8(probe))};
+  }
+  std::filesystem::remove(probe, error);
+  // Two error codes: a source without a size (a stream) must not skip the room check.
+  std::error_code space_error;
+  std::error_code size_error;
+  const auto space = std::filesystem::space(dir, space_error);
+  const std::uintmax_t source_bytes = std::filesystem::file_size(source, size_error);
+  constexpr std::uintmax_t kMinFree = 512ULL << 20;
+  if (!space_error && space.available < std::max(kMinFree, floor_bytes))
+    return Refusal{RefusalCode::FileUnwritable,
+                   std::format("{} MiB free in {}, the file needs at least {} MiB", space.available >> 20,
+                               core::to_utf8(dir), std::max(kMinFree, floor_bytes) >> 20)};
+  if (!space_error && !size_error && space.available < source_bytes)
+    log_channel("app")->warn("export: {} MiB free, the source takes {}", space.available >> 20,
+                             source_bytes >> 20);
+  return std::nullopt;
 }
 
 // --- Labels ---

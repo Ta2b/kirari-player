@@ -71,9 +71,11 @@ ExportSinkSetup sink_setup(FrameSource frames, ExportSize size, exporter::Layout
 
 class ExportSink final : public YuvSlots {
  public:
-  // The writes in flight are waited for at most this long at destruction; beyond that, their frames and
-  // signals are not returned (the GPU could still write to them).
-  static constexpr std::int64_t kDrainTimeoutUs = 2'000'000;
+  // A write promised to the GPU and signalled by none for this long: the GPU is stuck. The time runs from the
+  // last signal, never from the start of the wait: a pair of the heaviest chain (GMFSS then SPAN to 4K on a
+  // modest card) takes seconds without anything being broken. A lost CUDA context is seen sooner, by the gpu
+  // stage (KernelOps::health, DeviceLost), and lose_writes() then skips this wait.
+  static constexpr std::int64_t kStallTimeoutUs = 30'000'000;
 
   // One frame taken per slot. Refusals: FieldOutOfRange (1 to kMaxRingSlots slots), ShapeInvalid (odd size or
   // planes too narrow), FormatUnsupported (neither NV12 nor P010), those of frames.
@@ -96,6 +98,11 @@ class ExportSink final : public YuvSlots {
   // The slot's finished frame, to entrust to writing (Picture::frame, returned by it), a new one taken in its
   // place: the slot can go back to the stage. Refusals: those of frames, the slot keeping its frame.
   std::expected<exporter::OwnedFrame, Refusal> take(std::uint32_t slot);
+  // Sum of the signals received: it grows each time the GPU finishes a write (pump_sink's stall clock).
+  std::uint64_t signalled() const;
+  // The backend's context is lost: its signals will not come. The destructor does not wait for them, and
+  // leaves their frames and signals unreturned (the GPU could still write to them).
+  void lose_writes() { lost_.store(true, std::memory_order_relaxed); }
 
  private:
   static constexpr std::size_t kPage = 4096;
@@ -112,6 +119,7 @@ class ExportSink final : public YuvSlots {
   mutable std::mutex mutex_;
   std::vector<exporter::OwnedFrame> frames_;   // under mutex_: each slot's frame
   mutable std::vector<std::uint64_t> issued_;  // under mutex_: last value promised per slot
+  std::atomic<bool> lost_{false};
 };
 
 }  // namespace kirari::app::play

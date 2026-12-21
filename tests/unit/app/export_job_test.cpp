@@ -2,10 +2,14 @@
 // depth.
 #include "app/play/export/export_job.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
+#include <limits>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
@@ -14,6 +18,7 @@
 #include "app/play/export/export_depth.h"
 #include "app/play/session/external_subtitles.h"
 #include "app/play/session/scripted_input.h"
+#include "app/play/ui/visible_error.h"
 #include "core/utf8_path.h"
 #include "french_ui.h"
 
@@ -302,6 +307,43 @@ TEST_CASE("Export: the smallest plausible size of a lossless file", "[app][expor
   CHECK(export_bytes_floor(uhd, rate, kEpisodeUs, exporter::Codec::Hevc) == 0);
   CHECK(export_bytes_floor(uhd, rate, 0, exporter::Codec::Lossless) == 0);
   CHECK(export_bytes_floor(uhd, {}, kEpisodeUs, exporter::Codec::Lossless) == 0);
+}
+
+// The destination is judged before the engines are prepared, the same way by the menu and the export.
+TEST_CASE("Export: the destination refused before the engines", "[app][export]") {
+  kirari::app::play::FrenchUi french;
+  const TempDir dir("destination");
+  const std::filesystem::path source = dir.path / "episode.mkv";
+  std::ofstream(source).put('x');
+  const std::filesystem::path output = dir.path / "episode [kirari].mkv";
+  const auto never_fat = [](const std::filesystem::path&) { return false; };
+  CHECK_FALSE(destination_problem(output, source, 0, never_fat));
+  // The probe leaves nothing behind.
+  CHECK(std::distance(std::filesystem::directory_iterator(dir.path), std::filesystem::directory_iterator()) ==
+        1);
+
+  CHECK(destination_problem(source, source, 0, never_fat));
+  CHECK(destination_problem({}, source, 0, never_fat));
+  CHECK(destination_problem(dir.path / "missing" / "episode.mkv", source, 0, never_fat));
+  // A name the file system refuses (past 255 bytes) is refused now, not after hours of encoding.
+  CHECK(destination_problem(dir.path / (std::string(300, 'a') + ".mkv"), source, 0, never_fat));
+  // Room: a floor larger than any disk.
+  CHECK(destination_problem(output, source, std::numeric_limits<std::uintmax_t>::max() / 2, never_fat));
+}
+
+// E41-03: a FAT32 drive stops a file at 4 GiB, after tens of minutes of export; it is refused up front, with
+// a sentence that says why.
+TEST_CASE("Export: a FAT32 destination is refused and says why", "[app][export]") {
+  kirari::app::play::FrenchUi french;
+  const TempDir dir("fat32");
+  const std::filesystem::path source = dir.path / "episode.mkv";
+  std::ofstream(source).put('x');
+  const auto fat = [](const std::filesystem::path&) { return true; };
+  const auto problem = destination_problem(dir.path / "episode [kirari].mkv", source, 0, fat);
+  REQUIRE(problem);
+  CHECK(problem->key == kExportFatKey);
+  CHECK(visible_error(*problem).contains("FAT32"));
+  CHECK(visible_error(*problem).contains("4 Gio"));
 }
 
 }  // namespace kirari::app::play

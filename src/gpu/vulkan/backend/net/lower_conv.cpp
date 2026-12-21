@@ -887,7 +887,7 @@ std::expected<void, Refusal> Lowerer::conv_transpose(std::size_t index, const Ke
   auto name = shader("net_conv_transpose", tensors);
   if (!name) return std::unexpected(name.error());
   const std::uint32_t z = x->desc.n * groups * blocks;
-  if (y->desc.h > kMaxGroups || z > kMaxGroups)
+  if (y->desc.h > kMaxGroups || z > kMaxGroups || div_up(y->desc.w, wg) > target_.max_workgroup_count_x)
     return refuse_node(RefusalCode::ShapeInvalid, n, "too many groups");
   std::vector<std::uint32_t> constants = conv_constants(x->desc, x->type, y->desc, y->type, *win, groups, {});
   constants.push_back(quads);

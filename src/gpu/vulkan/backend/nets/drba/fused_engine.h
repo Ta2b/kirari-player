@@ -105,6 +105,8 @@ class DrbaFusedEngine final : public Engine {
   std::span<const std::string> input_names() const override { return inputs_; }
   std::span<const std::string> output_names() const override { return outputs_; }
   void next_times_only() override { times_only_next_ = true; }
+  // The announcement forgotten: the backend refused the call before queuing the chain.
+  void drop_hint() { times_only_next_ = false; }
   int height() const { return height_; }
   int width() const { return width_; }
 
