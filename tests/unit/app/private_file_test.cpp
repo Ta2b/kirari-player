@@ -2,11 +2,13 @@
 // the scratch files of a hard stop removed.
 #include "app/play/system/private_file.h"
 
+#include <cerrno>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <system_error>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -65,3 +67,19 @@ TEST_CASE("private file: the scratch files of a hard stop are removed (D57-09)",
   CHECK_FALSE(fs::exists(old_scratch));
   CHECK(fs::exists(fresh_scratch));  // another writer may be writing it right now
 }
+
+#ifndef _WIN32
+TEST_CASE("private file: a failure says why (E33-05)", "[private-file]") {
+  const kirari::test::ScratchDir dir("private-file-cause");
+  // A folder that is a file: the system's cause goes into the refusal, for both writes.
+  std::ofstream(dir / "not-a-folder") << "x";
+  const std::string cause = std::generic_category().message(ENOTDIR);
+  const auto file = write_private_file(dir / "not-a-folder" / "tokens.toml", "secret");
+  REQUIRE_FALSE(file);
+  CHECK(file.error().detail.contains(cause));
+  const auto scratch = write_private_scratch(dir / "not-a-folder" / "scratch", "secret");
+  REQUIRE_FALSE(scratch);
+  CHECK(scratch.error().detail.contains(cause));
+  CHECK(scratch.error().code == kirari::RefusalCode::FileUnwritable);
+}
+#endif

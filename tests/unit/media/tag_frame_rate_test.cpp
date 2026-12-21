@@ -27,6 +27,15 @@ TEST_CASE("standard_frame_rate: a distant or invalid frame rate stays as is", "[
   CHECK(standard_frame_rate({0, 1}) == Rational{0, 1});
 }
 
+TEST_CASE("standard_frame_rate: a forged denominator does not overflow into a standard rate (E56-02)",
+          "[media][frame_rate]") {
+  CHECK(standard_frame_rate({1, 100000000}) == Rational{1, 100000000});
+  CHECK(standard_frame_rate({1, 1000000000}) == Rational{1, 1000000000});
+  CHECK(standard_frame_rate({1, 2147483647}) == Rational{1, 2147483647});
+  // Large but honest terms still find their rate.
+  CHECK(standard_frame_rate({24000000, 1001000}) == Rational{24000, 1001});
+}
+
 // A track title comes from the file.
 TEST_CASE("clean_tag_text: UTF-8 repaired, controls and bidirectional marks removed", "[media][tag]") {
   CHECK(clean_tag_text("Japanese 5.1") == "Japanese 5.1");

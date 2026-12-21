@@ -366,6 +366,37 @@ TEST_CASE("updates: a download left unprepared by the video is prepared once the
   CHECK(read(folder / std::string(kPlayer)) == "new player");
 }
 
+TEST_CASE("updates: a fetched file that cannot be read this time is kept (E39-02)", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-unreadable-fetched");
+  const fs::path folder = dir / "player";
+  write(folder / std::string(kPlayer), "old player");
+  const std::string archive = "the archive";
+  const fs::path file = update_downloads(dir / "data") / "99.0.0" / "k.tar.gz";
+  write(file, archive);
+  const fs::path state = dir / "data" / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .fetched_version = "99.0.0",
+                                    .fetched_path = kirari::core::to_utf8(file),
+                                    .fetched_section = "linux-x64",
+                                    .fetched_sha256 = kirari::onnx::sha256_hex(archive)}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  // Held by another program: the read fails, as under Windows with a sharing violation.
+  fs::permissions(file, fs::perms::none);
+  if (std::ifstream(file, std::ios::binary).is_open()) {
+    fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write);
+    SKIP("the account reads a file without permissions (root)");
+  }
+  CHECK_FALSE(prepare_downloaded(state, place, {}, kNoUnpack));
+  fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write);
+  CHECK(fs::exists(file));
+  const UpdateState kept = load_update_state(state);
+  CHECK(kept.fetched_version == "99.0.0");
+  CHECK(kept.fetched_path == kirari::core::to_utf8(file));
+  // Readable again: the next round prepares it.
+  REQUIRE(prepare_downloaded(state, place, {}, unpacking("kirari", {{std::string(kPlayer), "new player"}})));
+  CHECK(load_update_state(state).ready_version == "99.0.0");
+}
+
 TEST_CASE("updates: a prepared update that is missing is forgotten, the player stays", "[update-install]") {
   const kirari::test::ScratchDir dir("update-missing");
   const fs::path folder = dir / "player";
