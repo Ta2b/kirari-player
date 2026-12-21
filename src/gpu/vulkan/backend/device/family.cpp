@@ -198,11 +198,6 @@ bool int8_graphs_allowed(GpuFamily family) {
          family == GpuFamily::NvidiaAmpere || family == GpuFamily::NvidiaAda;
 }
 
-bool int8_dot4_graphs_allowed(GpuFamily family) {
-  return family == GpuFamily::AmdBeforeRdna3 || family == GpuFamily::NvidiaPascal ||
-         family == GpuFamily::NvidiaTuring;
-}
-
 bool matrix_b_columns_suited(GpuFamily family) {
   return family == GpuFamily::AmdRdna3 || family == GpuFamily::AmdRdna4;
 }

@@ -8,7 +8,7 @@ The player estimates the middle of each pair; below kSingleRunMotion720 (15 px a
 derived from it (warp_blend_at: each point in a straight line, mask moved by the blend law), above it RIFE runs
 again at each time point. This bench measures, on a real episode, the difference between the two, pair by pair:
 in a sequence of four all-different 1080p frames (k to k+3, anime animated "on ones"), k and k+3 form the pair,
-k+1 and k+2 are the truths at t = 1/3 and 2/3. The motion is estimated at 720p (kRifeMotionHeight) then brought
+k+1 and k+2 are the truths at t = 1/3 and 2/3. The motion is estimated at 720p (the bench's size) then brought
 up to 1080p, as in rife_size.py. For each time point: PSNR of RIFE at the time point and of the time point
 derived from the middle against the real frame, and the worst 64 × 64 block. The displacement the derivation
 extends is 2·|t − ½| times the pair's motion (99.9th percentile of |flow| at the middle, in 720p pixels): the

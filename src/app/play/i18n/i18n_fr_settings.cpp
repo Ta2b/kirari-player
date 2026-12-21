@@ -44,7 +44,8 @@ constexpr std::array kSettingsPages{
     Entry{"lighter SPAN model (Performance)", "modèle SPAN plus léger (Performance)"},
     Entry{"ArtCNN C4F16 instead of SPAN (no matrix units)",
           "ArtCNN C4F16 au lieu de SPAN (pas d'unités matricielles)"},
-    Entry{"FP16 · f32 sums", "FP16 · sommes f32"},
+    Entry{"f32 sums for SPAN", "sommes f32 pour SPAN"},
+    Entry{"f32 sums wherever possible", "sommes f32 partout où c'est possible"},
     Entry{"lighter interpolation model (RIFE 4.22 lite)",
           "modèle d'interpolation plus léger (RIFE 4.22 lite)"},
     Entry{"nothing to measure: upscaling and interpolation are both off",
@@ -226,15 +227,6 @@ constexpr std::array kSettingsPages{
     Entry{"This video: opening {}, ending {}.", "Cette vidéo : opening {}, ending {}."},
     Entry{"Balance", "Équilibre"},
     Entry{"Performance", "Performance"},
-    Entry{
-        "SPAN in INT8 on cards with fast integer math (RTX 20 and GTX 16, RDNA 4, and RTX 30 and 40 under "
-        "Vulkan; GTX 10 and Radeon RX 5000 and 6000 only through a trial). A speed option that loses fine "
-        "detail: 38.5 to 41.8 dB on average against FP16, 36.1 dB on the worst frame (12 test frames); speed "
-        "gain not measured. Only offered when the INT8 model is installed.",
-        "SPAN en INT8 sur les cartes rapides en calcul entier (RTX 20 et GTX 16, RDNA 4, et RTX 30 et 40 "
-        "sous Vulkan ; GTX 10 et Radeon RX 5000 et 6000 seulement par un essai). Une option de vitesse qui "
-        "perd des détails fins : 38,5 à 41,8 dB en moyenne contre le FP16, 36,1 dB sur la pire image (12 "
-        "images de test) ; gain de vitesse non mesuré. Proposé seulement quand le modèle INT8 est installé."},
     Entry{"Colors", "Couleurs"},
     Entry{"Look unreadable: {}", "Look illisible : {}"},
     Entry{"All settings", "Tous les réglages"},
@@ -308,8 +300,8 @@ constexpr std::array kSettingsPages{
     Entry{"SDR", "SDR"},
     Entry{"SPAN reloads (prepared the first time for this size)",
           "SPAN est rechargé (préparé la première fois pour cette taille)"},
-    Entry{"SPAN switches to {} (prepared the first time for this size)",
-          "SPAN passe en {} (préparé la première fois pour cette taille)"},
+    Entry{"the precision switches to {} (prepared the first time for this size)",
+          "la précision passe en {} (préparé la première fois pour cette taille)"},
     Entry{"Limit rapid flashes", "Limiter les flashs rapides"},
     Entry{"Bright lights (experimental)", "Lumières vives (expérimental)"},
     Entry{"Flashes", "Flashs"},
@@ -325,16 +317,17 @@ constexpr std::array kSettingsPages{
           "Désactivé : rien n'est vérifié et le moteur garde des sommes en pleine précision, qui peuvent "
           "être nettement plus lentes (l'agrandissement peut prendre près de deux fois plus de temps). "
           "Recommandé : activé."},
-    Entry{"The first time a model opens at a given size (upscaler, stabilization, interpolation), its "
-          "picture is compared with the Vulkan engine's reference. If our CUDA kernels give a wrong picture "
-          "on this card, Vulkan takes over; a wrong picture already found stays refused with this box "
-          "off. GMFSS with its motion at 720p has no Vulkan counterpart and is not compared. Recommended: "
-          "on.",
-          "La première fois qu'un modèle s'ouvre à une taille donnée (agrandissement, stabilisation, "
-          "interpolation), son image est comparée à la référence du moteur Vulkan. Si nos noyaux CUDA "
-          "donnent une image fausse sur cette carte, Vulkan prend le relais ; une image fausse déjà "
-          "constatée reste refusée case décochée. GMFSS avec son mouvement en 720p n'a pas d'équivalent "
-          "Vulkan et n'est pas comparé. Recommandé : activé."},
+    Entry{
+        "The first time a model opens at a given size (upscaler, stabilization, interpolation), its picture "
+        "is "
+        "compared with the Vulkan engine's reference. If our CUDA kernels give a wrong picture on this card, "
+        "Vulkan takes over; a wrong picture already found stays refused with this box off. Recommended: on.",
+        "La première fois qu'un modèle s'ouvre à une taille donnée (agrandissement, stabilisation, "
+        "interpolation), "
+        "son image est comparée à la référence du moteur Vulkan. Si nos noyaux CUDA donnent une image fausse "
+        "sur "
+        "cette carte, Vulkan prend le relais ; une image fausse déjà constatée reste refusée case décochée. "
+        "Recommandé : activé."},
     Entry{"Surface white", "Blanc des surfaces"},
     Entry{"Saturation", "Saturation"},
     Entry{"Scaler", "Filtre"},
@@ -365,8 +358,6 @@ constexpr std::array kSettingsPages{
     Entry{"the interpolation engine changes", "le moteur d'interpolation change"},
     Entry{"the interpolation warp turns Catmull-Rom", "le warp de l'interpolation passe en Catmull-Rom"},
     Entry{"the interpolation warp turns bilinear", "le warp de l'interpolation repasse en bilinéaire"},
-    Entry{"motion is estimated at 720p", "le mouvement est estimé en 720p"},
-    Entry{"motion is estimated at the working size", "le mouvement est estimé à la taille de travail"},
     Entry{"held drawings are smoothed (frames read ahead)",
           "les dessins tenus sont lissés (images lues en avance)"},
     Entry{"held drawings keep their rhythm", "les dessins tenus gardent leur rythme"},

@@ -54,10 +54,10 @@ void forget_chain_facts() {
   for (const std::string_view fact : {"Engine build", "SPAN precision"}) forget_report_fact(fact);
 }
 
-// The wanted precision level is not held: the log and the report say so.
-void warn_span_fallback(spdlog::logger& log, PrecisionTier tier) {
-  log.warn("SPAN {}: no usable variant, FP16 instead", label(tier));
-  note_report_fact("SPAN precision", std::string("FP16 instead of ") + std::string(label(tier)));
+// The native SPAN's f32 sums are not held (span_variant_order): the log and the report say so.
+void warn_span_fallback(spdlog::logger& log) {
+  log.warn("SPAN: no usable package with f32 sums, f16 sums instead");
+  note_report_fact("SPAN precision", "f16 sums instead of f32 sums");
 }
 
 }  // namespace
@@ -70,33 +70,20 @@ std::string_view ChainEngines::motion_name() const {
 }
 
 std::string ChainEngines::motion_label(const PlaySettings& settings) const {
-  // With "Estimate motion at 720p", beyond 720 work rows, the flow is estimated on a reduced copy
-  // (kRifeMotionHeight) then the warp applies it at the work size. A loss of precision accepted for speed
-  // (RIFE pass about twice as short): it is said, for GMFSS too.
   const bool gmfss = gmfss_use == GmfssUse::Only;
-  const int estimated = gmfss && gmfss_motion_720p ? kRifeMotionHeight
-                        : gmfss                    ? work.height
-                        : drba_motion              ? drba_size.height
-                        : rife_motion              ? rife_size.height
-                                                   : work.height;
-  const std::string reduced =
-      estimated < work.height
-          ? i18n::tr_format(" · motion estimated at {}p (speed gain not measured)", estimated)
-          : std::string();
   const std::string cadence = settings.rife_auto ? i18n::tr("Auto") : factor_text(factor_of(settings));
   if (use_drba()) {
     const std::string_view implementation = backend_name == "cuda" ? i18n::tr(" · Direct CUDA")
                                             : drba_fused           ? i18n::tr(" fused")
                                                                    : "";
-    return std::format("DistilDRBA {}{}{} · ", cadence, implementation, reduced);
+    return std::format("DistilDRBA {}{} · ", cadence, implementation);
   }
-  if (gmfss) return std::format("GMFSS union {}{} · ", cadence, reduced);
+  if (gmfss) return std::format("GMFSS union {} · ", cadence);
   if ((rife || rife_motion) && rife_model) {
     const std::string_view implementation = rife_cuda_direct ? i18n::tr(" · Direct CUDA")
                                             : rife_fused     ? i18n::tr(" fused")
                                                              : "";
-    return std::format("RIFE {} · {}{}{} · ", cadence, core::to_utf8(rife_model->stem()), implementation,
-                       reduced);
+    return std::format("RIFE {} · {}{} · ", cadence, core::to_utf8(rife_model->stem()), implementation);
   }
   return {};
 }
@@ -128,7 +115,7 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .temporal_encoder = temporal_encoder.get(),
       .temporal_features = temporal_features,
       .skip_held = skip_held && clock != nullptr,
-      .span_reuse = SpanReuseSetup{.check = span_tiles_check},
+      .span_reuse = SpanReuseSetup{.tiles = span_tiles_check, .check = span_tiles_check},
       .rife = rife.get(),
       .rife_motion = rife_motion.get(),
       .rife_planes = rife_planes,
@@ -375,23 +362,17 @@ std::unexpected<StageFailure> stage_refused(Refusal refusal, std::optional<Chain
 
 // --- SPAN ---
 
-// The variant of this kind: the native package drawn from the ONNX, or the INT8 SPAN placed next to it;
-// nothing if it is missing or cannot be made (ArtCNN, disk, other SHA).
+// The variant of this kind: the native package drawn from the ONNX; nothing if it cannot be made (ArtCNN,
+// disk).
 std::optional<SpanVariant> usable_variant(SpanVariantKind kind, const ModelChoice& model,
                                           const std::filesystem::path& variants) {
-  auto native = kind == SpanVariantKind::Int8 ? int8_variant(model.path, variants)
-                                              : native_variant(kind, model.path, variants);
+  auto native = native_variant(kind, model.path, variants);
   if (!native) log_channel("app")->info("SPAN {}: {}", variant_text(kind), native.error().detail);
-  // INT8 is a precision given up for speed: its loss is in its receipt, its gain is not measured.
-  if (native && kind == SpanVariantKind::Int8)
-    log_channel("app")->info(
-        "SPAN INT8: a speed option, loss against FP16 in its receipt (tools/span/models: "
-        "38.5 to 41.8 dB on average), speed gain not measured");
   return native ? std::optional<SpanVariant>(std::move(*native)) : std::nullopt;
 }
 
-// The level's SPAN variant (precision.h, span_variants.h): Performance the INT8 under Vulkan; Balanced the
-// native FP16; Quality the native SPAN with f32 sums, then the native FP16 as a fallback (RTX 40 and 50).
+// The SPAN variant (span_variants.h): with the native kernels, f32 sums at both levels, then the native FP16
+// as a fallback (RTX 40 and 50).
 // Each variant refused at load time (another GPU, a size the kernels do not take, a CUDA error, a load-time
 // check) gives way to the next, and the last to the chosen SPAN as is. False: the window closed.
 std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& init, ChainEngines& c,
@@ -400,9 +381,8 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
   const auto log = log_channel("app");
   const std::filesystem::path variants = paths::derived_models(p.paths);
   const gpu::BackendCaps caps = c.backend->capabilities();
-  const PrecisionTier tier = settings.span_precision;
   const SpanVariantCaps span_caps = span_loading_caps(caps, *c.model, c.work);
-  const std::vector<SpanVariantKind> wanted = span_variant_order(tier, span_caps);
+  const std::vector<SpanVariantKind> wanted = span_variant_order(span_caps);
   const auto prepare_span = [&] {
     return prepare_engine(
         p, init, *c.backend, c.span_variant ? c.span_variant->onnx : c.model->path,
@@ -434,9 +414,9 @@ std::expected<bool, StageFailure> load_span(Player& p, const gpu::BackendInit& i
     c.span_variant.reset();
     loaded.reset();
   }
-  // The native FP16, fallback of each level (span_variant_order), does not deliver the requested level.
-  const bool tier_kept = c.span_variant && c.span_variant->kind != SpanVariantKind::Fp16Native;
-  if (!tier_kept && tier != PrecisionTier::Balanced) warn_span_fallback(*log, tier);
+  // The native FP16, the fallback (span_variant_order), does not deliver the f32 sums.
+  const bool f32_kept = c.span_variant && c.span_variant->kind == SpanVariantKind::Fp32Native;
+  if (!f32_kept && span_caps.acc32) warn_span_fallback(*log);
   if (!loaded) loaded = prepare_span();
   if (!*loaded) return stage_refused(std::move(loaded->error()), ChainStage::Upscale);
   if (!**loaded) return false;
@@ -536,25 +516,11 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(P
       settings.upscale && warp_after_span(settings.span_order, c.work.height * kSpanFactor, c.order_factor);
   const bool unscaled_motion = !settings.upscale && gmfss_wanted(settings) == GmfssUse::Off;
   bool motion = upscaled_motion || unscaled_motion;
-  // The motion variant estimates at motion RIFE's size (720p for larger work), like RIFE; without a motion
-  // variant, the image is redone at the work size. Without upscaling, the estimate stays at the work size,
-  // like the image variant it replaces.
-  const bool smaller = upscaled_motion && c.rife_size.height < c.work.height;
-  const WorkSize at = smaller ? c.rife_size : c.work;
+  // The motion is estimated at the work size, like the image variant it replaces.
   auto loaded =
-      prepare_distil_drba(p, init, *c.backend, c.model_places, at.width, at.height, fused, &motion, smaller);
-  // Without a motion variant, the image is made at the work size: nothing was built lower.
-  if (smaller &&
-      ((!loaded && loaded.error().key == kDrbaImageElsewhereKey) || (loaded && *loaded && !motion))) {
-    if (fused != nullptr) *fused = DrbaFusedUse{.declined = fused->declined};
-    loaded =
-        prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height, fused, &motion);
-  }
+      prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height, fused, &motion);
   c.drba_motion = loaded && *loaded && motion;
-  c.drba_size = c.drba_motion ? at : c.work;
-  if (c.drba_motion && smaller)
-    log_channel("app")->info("DistilDRBA motion: estimated at {}x{}, warp at {}x{}", at.width, at.height,
-                             c.work.width, c.work.height);
+  c.drba_size = c.work;
   return loaded;
 }
 
@@ -623,16 +589,6 @@ void announce_backend(spdlog::logger& log, const gpu::Backend& backend, const Gp
   note_report_fact("Backend", std::format("{} on {} · {}", caps.name, caps.device_name, caps.driver_version));
   if (caps.name != "cuda" && rebar_inactive(facts))
     log.warn("Resizable BAR inactive: enable Above 4G Decoding and Resizable BAR in the BIOS");
-}
-
-// Where motion RIFE estimates. Beyond 720 work rows (4K without reduction), on a copy reduced to 720p, the
-// warp deforming the work frames: the motion variant only.
-WorkSize motion_size(const media::TrackInfo& video, const WorkSize& work, const PlaySettings& settings,
-                     bool rife_image) {
-  if (rife_image) return work;
-  return rife_motion_reduced(work, settings.motion_720p)
-             ? work_size(video.decoded_width(), video.decoded_height(), kRifeMotionHeight)
-             : work;
 }
 
 // The interpolation an opening wants, decided before its backend exists.
@@ -791,7 +747,7 @@ Prepared load_engines(Player& p, const gpu::BackendInit& init, ChainEngines& c, 
     if (!upscaled) return std::unexpected(std::move(upscaled.error()));
     if (!*upscaled) return std::nullopt;
   }
-  c.rife_size = motion_size(video, c.work, settings, p.options.rife_image);
+  c.rife_size = c.work;
   InnerFallbacks inner(p.stages, c.stage_notes, c.fallback_fresh);
   const std::string library = library_name(p);
   auto temporal = load_temporal_fix(p, init, c, settings, inner, library);

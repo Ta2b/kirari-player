@@ -588,15 +588,11 @@ TEST_CASE("cancelling TemporalFix keeps a loaded SPAN", "[stage_fallback]") {
   CHECK(next->settings == wanted);
 }
 
-// E11-15: lightening the interpolation with motion at 720p, a plain warp or the smoothed drawings tries it
-// again.
+// E11-15: lightening the interpolation with a plain warp or the smoothed drawings tries it again.
 TEST_CASE("the interpolation signature counts the options that lighten it", "[stage_fallback]") {
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
   const std::string base = stage_signature(ChainStage::Motion, wanted, kWidth, kHeight, kLibrary);
   PlaySettings lighter = wanted;
-  lighter.motion_720p = !wanted.motion_720p;
-  CHECK(stage_signature(ChainStage::Motion, lighter, kWidth, kHeight, kLibrary) != base);
-  lighter = wanted;
   lighter.cubic_warp = !wanted.cubic_warp;
   CHECK(stage_signature(ChainStage::Motion, lighter, kWidth, kHeight, kLibrary) != base);
   lighter = wanted;

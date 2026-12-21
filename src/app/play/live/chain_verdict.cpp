@@ -327,8 +327,6 @@ void log_judgement(const VerdictPlan& plan, const ChainJudgement& result) {
              plan.networks[i].network.label, n.cached ? " (kept)" : "", measure, shot,
              outcome_text(n.outcome), reason);
   }
-  // Under CUDA without any check: said as a warning, the CUDA picture of this network is not vouched for.
-  for (const std::string& unjudged : plan.unjudged) log->warn("kernel verdict: {}", unjudged);
   if (!result.not_kept.empty()) log->warn("kernel verdict: not kept ({})", result.not_kept);
 }
 
@@ -367,10 +365,6 @@ VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, co
   for (const NativeNetwork& n : c.native_networks) {
     const std::string label = std::format("{} {} {}x{}", network_label(n.role), core::to_utf8(n.model.stem()),
                                           n.size.width, n.size.height);
-    if (!n.unjudged.empty()) {
-      plan.unjudged.push_back(std::format("{} not judged ({})", label, n.unjudged));
-      continue;
-    }
     KernelVerdictKey key = base;
     key.network = network_name(n);
     // The warp's filter is judged with the motion: switching cubic_warp replays the verdict.
@@ -413,11 +407,6 @@ std::string verdict_fact(const VerdictPlan& plan, const ChainJudgement& result) 
     const NetworkJudgement& n = result.networks[i];
     text += std::format("{} {}", plan.networks[i].network.label, outcome_text(n.outcome));
     if (n.outcome == NetworkOutcome::Refused && !n.reason.empty()) text += std::format(" ({})", n.reason);
-  }
-  // A network left out is named: a report that only lists the judged ones reads as a chain fully checked.
-  for (const std::string& unjudged : plan.unjudged) {
-    if (!text.empty()) text += "; ";
-    text += unjudged;
   }
   return text.empty() ? std::string("nothing in native CUDA") : text;
 }

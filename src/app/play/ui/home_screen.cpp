@@ -160,13 +160,6 @@ bool native_span_here(const HomeScreen& h, const HomeState& st, bool on_cuda) {
          span_native_presumed(gpu.name);
 }
 
-// The presumed upscaling under Vulkan (the preferred engine, otherwise Vulkan for want of CUDA): the
-// Performance notch (INT8) is offered there; the chain checks it at opening.
-bool home_upscale_vulkan(const HomeState& st, bool on_cuda) {
-  const std::optional<core::EngineId> preferred = st.engines.preferred[usage(core::Usage::Upscale)];
-  return preferred ? *preferred == core::EngineId::Vulkan : !on_cuda;
-}
-
 // What the menu offers without an open video: the machine's models and engines, the typical source.
 SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
   const auto model = choose_model(h.options, h.paths.home, running, h.paths.models);
@@ -196,10 +189,8 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .display_vrr_armed = display ? display->vrr_armed : std::nullopt,
       .display_oled = display && display->oled,
       .rife_available = rife.has_value() || drba,
-      .span_tiers = model ? span_tiers(model->path, {.native = native_span_here(h, st, on_cuda),
-                                                     .int8 = home_upscale_vulkan(st, on_cuda),
-                                                     .int8_dir = paths::derived_models(h.paths)})
-                          : TierSupport{},
+      .span_tiers =
+          model ? span_tiers(model->path, {.native = native_span_here(h, st, on_cuda)}) : TierSupport{},
       .distil_drba_available = drba,
       .gmfss_available = gmfss.available,
       .rife_loaded = false,

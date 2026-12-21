@@ -160,12 +160,9 @@ inline constexpr std::uint32_t kTrialVkAutotune = 1U << 23U;
 // network with the reference kernels (the direct kernel of each layer, float sums), without the autotuner or
 // the gate; its artifacts live apart. Read by the Vulkan backend; no effect elsewhere.
 inline constexpr std::uint32_t kReferenceKernels = 1U << 24U;
-// --vk-int8-dot4 (trial): opens the INT8 SPAN through dot4 products to cards without cooperative matrices
-// (device/family.h, int8_dot4_graphs_allowed). Closed by default as long as none of those cards has been
-// measured. Read by the Vulkan backend; no effect elsewhere.
-inline constexpr std::uint32_t kTrialVkInt8Dot4 = 1U << 25U;
-// Bit 26: the former --interpolate-first, removed with the multiple lanes outside GMFSS; reserved. Bit 27:
-// the former --vk-float-twins, promoted to default (net/conv_float_twins.h); reserved. Bits 28 and 30: the
+// Bit 25: the former --vk-int8-dot4, removed with the INT8 SPAN; reserved. Bit 26: the former
+// --interpolate-first, removed with the multiple lanes outside GMFSS; reserved. Bit 27: the former
+// --vk-float-twins, promoted to default (net/conv_float_twins.h); reserved. Bits 28 and 30: the
 // former --tfix-tile48 and --span-l2-discard, removed without gain; bit 29: the former --tfix-conf-fused, now
 // the default. Reserved. --vk-weights-columns (trial): on RDNA 3 and 4 (device/family.h,
 // matrix_b_columns_suited), the Vulkan backend stores the weights of the coopmat and cN_wino variants in

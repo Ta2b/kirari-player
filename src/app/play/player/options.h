@@ -146,7 +146,6 @@ struct PlayOptions {
   // when a network unloads (BackendInit::profile_dispatches).
   bool profile_dispatches = false;
   bool vk_no_matrix = false;        // --vk-no-matrix: Vulkan without cooperative matrices (kTrialVkNoMatrix).
-  bool vk_int8_dot4 = false;        // --vk-int8-dot4: INT8 SPAN in dot4 without matrices (kTrialVkInt8Dot4).
   bool vk_coopmat_m8 = false;       // --vk-coopmat-m8: Intel Xe2's 8 × 16 × 16 tiles (kTrialVkCoopmatM8).
   bool vk_weights_columns = false;  // --vk-weights-columns: matrix weights in columns, RDNA 3 and 4.
   bool vk_autotune = false;         // --vk-autotune: Vulkan measures each layer (kTrialVkAutotune).

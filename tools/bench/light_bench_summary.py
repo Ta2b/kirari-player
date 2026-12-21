@@ -21,9 +21,6 @@ from bench_summary import read_stats, summarize, visible_stats  # noqa: E402
 
 PASS = re.compile(r"excerpt(\d+)-round(\d+)-([a-z0-9-]+)\.tsv$")
 VULKAN = re.compile(r"from the first timestamp to the last: ([0-9.]+) ms")
-# The INT8 variant taken (src/app/play/live/chain_setup.cpp, usable_variant): its file and its measurements; a
-# refusal writes its reason instead.
-INT8 = re.compile(r"SPAN INT8: \S+-int8-[0-9a-f]{16}\.onnx \(")
 
 
 def vulkan_ms(log_text):
@@ -69,7 +66,6 @@ def collect(directory):
         log = read_text(base + ".kirari.log") + read_text(base + ".log")
         summary["vulkan_ms"] = vulkan_ms(log)
         summary["profile_ms"] = profile_ms(base + ".gpu.tsv")
-        summary["int8"] = INT8.search(log) is not None
         found.setdefault((int(match[1]), match[3]), []).append(summary)
     return found
 
@@ -94,8 +90,6 @@ def report(found):
             notes = []
             if stages:
                 notes.append("GPU profile: " + ", ".join(f"{n} {mean(v):.2f}" for n, v in sorted(stages.items())))
-            if label == "span-int8":
-                notes.append("INT8 taken" if all(r["int8"] for r in runs) else "INT8 not in the log: FP16?")
             visible = [r["visible"] for r in runs]
             rate = f"{mean([r['new_frames_s'] for r in visible]):.2f}" if all(visible) else "-"
             lines.append(f"  {label:14} {len(runs):5d} {rate:>10} "
@@ -118,25 +112,19 @@ def selftest():
 
     with tempfile.TemporaryDirectory() as tmp:
         for round_no in (1, 2):
-            for label, ms in (("econome", None), ("artcnn-c4f16", 3.5), ("span-int8", None)):
+            for label, ms in (("econome", None), ("artcnn-c4f16", 3.5), ("span-fp16", None)):
                 base = os.path.join(tmp, f"excerpt1-round{round_no}-{label}")
                 with open(base + ".tsv", "w", encoding="utf-8") as f:
                     f.write(table(41_667))
                 with open(base + ".kirari.log", "w", encoding="utf-8") as f:
                     if ms is not None:
                         f.write(f"total of the dispatches: 3.0 ms; from the first timestamp to the last: {ms} ms\n")
-                if label == "span-int8":
-                    with open(base + ".kirari.log", "w", encoding="utf-8") as f:
-                        if round_no == 1:
-                            f.write("SPAN INT8: 2x_b5f48-int8-0123456789abcdef.onnx (PSNR 45.1 dB)\n")
-                        else:
-                            f.write("SPAN INT8: refused, mean PSNR 30.2 dB\n")
+                if label == "span-fp16":
                     with open(base + ".gpu.tsv", "w", encoding="utf-8") as f:
                         f.write("etape\tmesures\ttotal_ms\tmediane_ms\tp95_ms\nrole upscale\t10\t50.0\t5.0\t6.0\n")
         text = report(collect(tmp))
         assert "artcnn-c4f16" in text and " 3.50 " in text, text
         assert "GPU profile: role upscale 5.00" in text, text
-        assert "INT8 not in the log" in text, text
         assert " 41.67 " in text, text  # 41.667 ms between two new frames
     print("OK")
 

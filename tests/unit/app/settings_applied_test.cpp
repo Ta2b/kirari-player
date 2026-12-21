@@ -120,28 +120,6 @@ TEST_CASE("Menu settings: \"Restore features\", the map and the fused engines ar
   CHECK(change_between(running, whole, true).cost == ChangeCost::Reopen);
 }
 
-// Motion estimation at 720p changes the size at which RIFE measures motion: "Apply" reopens playback and says
-// so (it did not appear, and the setting was lost).
-TEST_CASE("Menu settings: motion estimated in 720p reopens playback", "[app][settings][motion_720p]") {
-  PlaySettings running;
-  running.rife_factor = 3;
-  running.rife_auto = false;
-  PlaySettings wanted = running;
-  wanted.motion_720p = !running.motion_720p;
-  const Change change = change_between(running, wanted, true);
-  CHECK(change.cost == ChangeCost::Reopen);
-  CHECK_FALSE(change.reason.empty());
-}
-
-TEST_CASE("Menu settings: motion in 720p also reloads DistilDRBA", "[app][settings]") {
-  PlaySettings running;
-  running.motion_engine = MotionEngine::DistilDrba;
-  running.rife_factor = 3;
-  PlaySettings wanted = running;
-  wanted.motion_720p = true;
-  CHECK(change_between(running, wanted, true).cost == ChangeCost::Reopen);
-}
-
 // `--rife` cuts auto mode for playback; play.toml keeps the file's auto mode.
 TEST_CASE("Home: fixed ×2 chosen instead of Auto ×3, RIFE not loaded, is applied", "[app][settings]") {
   const PlaySettings running;  // default play.toml: Auto, ×3
@@ -201,7 +179,6 @@ TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
       {"keep_poses", [](PlaySettings& s) { s.keep_poses = !s.keep_poses; }},
       {"smooth_drawings", [](PlaySettings& s) { s.smooth_drawings = !s.smooth_drawings; }},
       {"cubic_warp", [](PlaySettings& s) { s.cubic_warp = !s.cubic_warp; }},
-      {"motion_720p", [](PlaySettings& s) { s.motion_720p = !s.motion_720p; }},
       {"auto_off", [](PlaySettings& s) { s.auto_off = !s.auto_off; }},
       {"strong_middle", [](PlaySettings& s) { s.strong_middle = !s.strong_middle; }},
       {"span_precision", [](PlaySettings& s) { s.span_precision = PrecisionTier::Quality; }},
@@ -457,23 +434,6 @@ TEST_CASE("Without an open video, upscaling and interpolation pass without reloa
   // The graphics card only changes at the next launch, video or not.
   wanted.gpu = "other card";
   CHECK(change_between(idle_part(running, wanted), wanted, false).cost == ChangeCost::Restart);
-}
-
-// D36-01, D36-18: a motion setting the menu edits is applied at once or announced, for every engine that
-// reads it, never kept in the draft without effect.
-TEST_CASE("Motion precision is applied or announced for every motion engine", "[app][settings]") {
-  for (const MotionEngine engine : {MotionEngine::Rife, MotionEngine::DistilDrba, MotionEngine::Gmfss}) {
-    CAPTURE(static_cast<int>(engine));
-    PlaySettings running;
-    running.motion_engine = engine;
-    running.rife_factor = 2;
-    running.rife_factor_den = 1;
-    PlaySettings wanted = running;
-    wanted.motion_720p = !running.motion_720p;
-    const bool applied = live_part(running, wanted, true).motion_720p == wanted.motion_720p;
-    const bool announced = change_between(running, wanted, true).cost != ChangeCost::Live;
-    CHECK((applied || announced));
-  }
 }
 
 }  // namespace kirari::app::play

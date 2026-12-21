@@ -231,6 +231,12 @@ std::expected<void, Refusal> keep_anchor(gpu::Backend& backend, const gpu::Tenso
   return {};
 }
 
+// Does the pair (previous, frame) let the frame take over the previous output? Only an identical input
+// (SpanReuse::kThreshold); without a pair measurement, the anchor decides.
+bool pair_takes_over(const PairFacts& facts, bool held) {
+  return !facts.scores || (held && SpanReuse::pair_identical(facts.scores->worst_block));
+}
+
 }  // namespace
 
 std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame, const PairFacts& facts,
@@ -247,7 +253,7 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   ReuseFacts rf{.same_epoch = facts.same_epoch,
                 .corrupt = frame.corrupt,
                 .has_output = warps_spanned() || output_has_source_ || (setup_.skip_held && shown_source_),
-                .pair_held = !pair_measured || held};
+                .pair_held = pair_takes_over(facts, held)};
   tile_facts(rf, setup_,
              TileContext{.before_warp = warps_spanned(),
                          .previous_spanned = reuse_.spanned_is(previous_),

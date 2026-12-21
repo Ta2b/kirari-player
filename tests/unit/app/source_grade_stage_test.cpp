@@ -302,6 +302,7 @@ TEST_CASE("gpu stage: grade before the warp, SPAN's tiles start from the output 
   s.warp_after_span = true;
   s.grader = grader;
   s.clock = &clock;
+  s.span_reuse.tiles = true;  // off in playback (upscale_tiles.h)
   rig.start(std::move(s), &clock);
   rig.feed(1, 6);
   REQUIRE(rig.collect(11));  // six sources and one frame between each pair
@@ -326,6 +327,7 @@ TEST_CASE("gpu stage: SPAN alone, the tiles are done in place", "[app][stage]") 
   UpscaleSetup s = rig.setup(false);
   s.grader = std::make_shared<CountingGrader>(Answer::Graded);
   s.clock = &clock;
+  s.span_reuse.tiles = true;  // off in playback (upscale_tiles.h)
   rig.start(std::move(s), &clock);
   rig.feed(1, 6);
   REQUIRE(rig.collect(6));

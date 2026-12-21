@@ -181,7 +181,6 @@ class VulkanBackend final : public Backend {
   void take_f16_dot2(std::optional<bool> bench);  // default, or KIRARI_AB_VK_F16_DOT2 (take_trials)
   void settle_tables();                           // preset tables and autotuner mode (open)
   bool reference_ = false;  // kReferenceKernels: reference kernels everywhere, separate cache
-  bool int8_dot4_ = false;  // --vk-int8-dot4: INT8 graphs through dot4 products (kTrialVkInt8Dot4)
   bool remeasure_ = false;  // --vk-autotune: the cached artifacts are rebuilt, measured
   std::unique_ptr<VkContext> context_;
   std::unique_ptr<MemoryAllocator> memory_;

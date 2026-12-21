@@ -1,6 +1,12 @@
 // Moving tiles: when the frame is not taken over whole (upscale_reuse.h), only the tiles that changed go
 // through SPAN again; the rest takes over the previous frame's output.
 //
+// Off in playback: whole reuse only takes over an identical input (SpanReuse::kThreshold, zero), and the
+// tiles' bound below cannot prove a tile identical (each pair adds 1/256 of a level for the measurement's
+// truncation), so at that threshold no tile would ever be taken over. Their 0.70-level rule gave up a
+// precision never measured; they run only under --span-tiles-check (SpanReuseSetup::check), which compares
+// one tiled frame in 24 with a full computation, and in the replay bench, to measure that loss.
+//
 // The rule is that of batch A, tile by tile: a tile's output is taken over as long as no block of its input
 // deviates by more than kernels::kHeldThreshold (0.70 level) from the input that produced it. The gap is read
 // from the pair measurement (gpu::PairScores::blocks, the mean gap of each 16 × 16 block between the previous

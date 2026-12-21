@@ -74,14 +74,7 @@ TEST_CASE("Families: an AMD outside the ranges is placed by its tiles", "[vk_bac
   CHECK(apu == GpuFamily::Unknown);
   CHECK(matrix_units_unlisted(apu, DriverKind::AmdProprietary));
   CHECK_FALSE(int8_graphs_allowed(apu));
-  // Without tiles, INT8 through dot4 products: RDNA 1 and 2, GTX 16; neither RDNA 3 (tiles), nor unknown
-  // family.
-  CHECK(int8_dot4_graphs_allowed(GpuFamily::AmdBeforeRdna3));
-  CHECK(int8_dot4_graphs_allowed(GpuFamily::NvidiaTuring));
-  CHECK(int8_dot4_graphs_allowed(GpuFamily::NvidiaPascal));
   CHECK_FALSE(int8_graphs_allowed(GpuFamily::NvidiaPascal));  // no tiles
-  CHECK_FALSE(int8_dot4_graphs_allowed(GpuFamily::AmdRdna3));
-  CHECK_FALSE(int8_dot4_graphs_allowed(apu));
   // Without a tile, or a chip RADV names, or an already known family: nothing changes.
   CHECK(family_from_tiles(unlisted, "AMD Radeon RX 6800", false, false) == GpuFamily::AmdBeforeRdna3);
   CHECK(family_from_tiles(GpuFamily::AmdBeforeRdna3, "AMD Radeon RX 6800 (RADV NAVI21)", true, false) ==

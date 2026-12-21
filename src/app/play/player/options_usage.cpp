@@ -134,7 +134,6 @@ std::string trial_usage() {
          "  --vk-no-matrix         tool: Vulkan as on a card without cooperative matrices (RX 6500)\n"
          "  --vk-autotune          tool: Vulkan times every layer and rebuilds its networks instead of\n"
          "                         taking the tables shipped for this card (fills the tables)\n"
-         "  --vk-int8-dot4         trial: SPAN Performance (INT8) on a card without cooperative matrices\n"
          "  --vk-coopmat-m8        trial: Vulkan offers its 8x16x16 cooperative-matrix tiles (Intel Xe2)\n"
          "  --vk-weights-columns   trial: on RDNA 3 and 4, Vulkan stores matrix weights by column (same\n"
          "                         output, fewer loads)\n"

@@ -376,7 +376,6 @@ TEST_CASE("a chain setting made by hand shows, not a playback setting", "[auto_c
         +[](kirari::app::play::PlaySettings& s) { s.smooth_drawings = !s.smooth_drawings; },
         +[](kirari::app::play::PlaySettings& s) { s.cubic_warp = !s.cubic_warp; },
         +[](kirari::app::play::PlaySettings& s) { s.strong_middle = !s.strong_middle; },
-        +[](kirari::app::play::PlaySettings& s) { s.motion_720p = !s.motion_720p; },
         +[](kirari::app::play::PlaySettings& s) { s.rife_model = s.rife_model + "x"; },
         +[](kirari::app::play::PlaySettings& s) {
           s.span_precision =

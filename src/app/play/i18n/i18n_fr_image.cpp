@@ -19,17 +19,15 @@ constexpr std::array kImageTabs{
           "GMFSS est trop lent pour la lecture sur cette carte, sans unités matricielles ; il reste utile "
           "à l'export."},
     Entry{"{} fps", "{} i/s"},
-    Entry{"Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
-          "they do.",
-          "Le mouvement est estimé sur une copie en 720p (Précision du mouvement) : les panoramiques "
-          "lents peuvent onduler. Choisissez Pleine s'ils ondulent."},
     Entry{"4K output: ×3 and above need a high-end GPU. A 720p working resolution lightens everything.",
           "Sortie 4K : ×3 et plus demandent un GPU haut de gamme. Une résolution de travail de 720p allège "
           "tout."},
-    Entry{
-        "Above ×4 each pair needs a RIFE pass per created frame; a fast GPU is needed or frames are skipped.",
-        "Au-delà de ×4, chaque paire demande une passe RIFE par image créée : il faut un GPU rapide, sinon "
-        "des images sont sautées."},
+    Entry{"Above ×4 a pair that moves fast needs a RIFE pass per created frame; a fast GPU is needed or "
+          "frames are "
+          "skipped.",
+          "Au-delà de ×4, une paire qui bouge vite demande une passe RIFE par image créée : il faut un GPU "
+          "rapide, "
+          "sinon des images sont sautées."},
     Entry{"Mode", "Mode"},
     Entry{"Max ({} fps)", "Max ({} i/s)"},
     Entry{"Turn off if the graphics card can't keep up", "Couper si la carte graphique ne suit pas"},
@@ -123,14 +121,19 @@ constexpr std::array kImageTabs{
     Entry{"Sharper in-between frames", "Images intermédiaires plus nettes"},
     Entry{"Reuse the middle frame on long pans", "Réutiliser l'image du milieu sur les longs panoramiques"},
     Entry{
-        "Long pans are made faster by reusing the middle in-between frame for its neighbors, which are "
-        "then a little less accurate. A trial. Speed: 3 RIFE passes instead of 5 on a long pan at 144 Hz, "
-        "not measured in playback. Quality impact: not measured yet. Recommended: off. RIFE with Keep poses "
-        "only.",
+        "Long pans are made faster by reusing the middle in-between frame for its neighbors. A trial. Speed: "
+        "3 "
+        "RIFE passes instead of 5 on a long pan at 144 Hz; the playback time saved is not measured. Quality "
+        "impact: −0.26 to +0.46 dB on average against computing each frame (40 sequences of a series), no "
+        "worse on "
+        "long pans than on calm ones. Recommended: off. RIFE with Keep poses only.",
         "Les longs panoramiques vont plus vite en reprenant l'image intermédiaire du milieu pour ses "
-        "voisines, alors un peu moins justes. Un essai. Vitesse : 3 passes RIFE au lieu de 5 sur un long "
-        "panoramique à 144 Hz, non mesuré en lecture. Impact sur la qualité : pas encore mesuré. Recommandé "
-        ": "
+        "voisines. Un "
+        "essai. Vitesse : 3 passes RIFE au lieu de 5 sur un long panoramique à 144 Hz ; le temps gagné en "
+        "lecture "
+        "n'est pas mesuré. Impact sur la qualité : −0,26 à +0,46 dB en moyenne contre le calcul de chaque "
+        "image "
+        "(40 séquences d'une série), pas pire sur les longs panoramiques que sur les calmes. Recommandé : "
         "désactivé. RIFE avec Garder les poses seulement."},
     Entry{
         "Keeps the rhythm of the animation: characters drawn on twos hold their poses while the background "
@@ -193,12 +196,25 @@ constexpr std::array kImageTabs{
     Entry{"FP16 where invisible", "FP16 là où rien ne se voit"},
     Entry{"Reduced precision where the player finds no visible difference (60 dB or more against the full "
           "computation), full precision elsewhere. The gain depends on the card and the network; the log "
-          "gives the loss and the gain of what was reduced. Recommended.",
+          "gives the "
+          "loss and the gain of what was reduced. ArtCNN is the exception: always FP16, its loss against "
+          "FP32 not "
+          "measured. Recommended.",
           "Précision réduite là où le lecteur ne trouve aucune différence visible (60 dB ou plus contre le "
-          "calcul complet), pleine précision ailleurs. Le gain dépend de la carte et du réseau ; le journal "
-          "donne la perte et le gain de ce qui a été réduit. Recommandé."},
-    Entry{"Full precision everywhere. Only if you see banding or artifacts.",
-          "Pleine précision partout. Seulement si vous voyez des aplats en escalier ou des défauts."},
+          "calcul "
+          "complet), pleine précision ailleurs. Le gain dépend de la carte et du réseau ; le journal donne "
+          "la perte "
+          "et le gain de ce qui a été réduit. ArtCNN fait exception : toujours en FP16, sa perte contre le "
+          "FP32 "
+          "n'est pas mesurée. Recommandé."},
+    Entry{
+        "Full precision everywhere, except ArtCNN, which stays in FP16: in FP32 it takes 18.8 ms per 3 × 3 "
+        "layer "
+        "at 1080p (RTX 4070 Ti) and cannot follow the video. Only if you see banding or artifacts.",
+        "Pleine précision partout, sauf ArtCNN, qui reste en FP16 : en FP32, il prend 18,8 ms par couche 3 × "
+        "3 en "
+        "1080p (RTX 4070 Ti) et ne suit pas la vidéo. Seulement si vous voyez des aplats en escalier ou des "
+        "défauts."},
     Entry{"How precisely the Vulkan engine computes the networks.",
           "La précision avec laquelle le moteur Vulkan calcule les réseaux."},
     Entry{"Source (no downscale)", "Source (sans réduction)"},
@@ -229,34 +245,50 @@ constexpr std::array kImageTabs{
     Entry{"Stability", "Stabilité"},
     Entry{"Finishing", "Finition"},
     Entry{"Temporal stabilization", "Stabilisation temporelle"},
-    Entry{"Removes the shimmer from one frame to the next (fizzling lines, crawling textures, flickering "
-          "grain) by comparing each frame with the three before and the three after. Upscaling and "
-          "interpolation then work on a steady picture. Stronger also smooths very small movements. Speed at "
-          "half size, which keeps the full detail: about 1.7 ms per frame with CUDA and 2.1 ms with Vulkan "
-          "at 1080p (RTX 4070 Ti, the network's window). In Auto, the calibrated profile stays followed; "
-          "after turning it on or off, or changing its size, the Calibration box in Video > General says so, "
-          "and "
-          "Calibrate now measures again. Recommended: Normal with CUDA (an RTX card), otherwise Off.",
-          "Retire le fourmillement d'une image à l'autre (traits qui grésillent, textures qui grouillent, "
-          "grain qui scintille) en comparant chaque image aux trois d'avant et aux trois d'après. "
-          "L'agrandissement et l'interpolation travaillent ensuite sur une image stable. Plus fort lisse "
-          "aussi les tout petits mouvements. Vitesse à demi-taille, qui garde tout le détail : environ "
-          "1,7 ms par image avec CUDA et 2,1 ms avec Vulkan en 1080p (RTX 4070 Ti, la fenêtre du réseau). "
-          "En Auto, le profil calibré reste suivi ; après l'avoir activée, coupée "
-          "ou changé sa taille, l'encadré Calibration de Vidéo > Général le signale, et Calibrer maintenant "
-          "mesure à nouveau. Recommandé : Normale avec CUDA (une carte RTX), sinon Désactivée."},
+    Entry{
+        "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, flickering "
+        "grain) by "
+        "comparing each frame with the three before and the three after. Upscaling and interpolation then "
+        "work on "
+        "a steady picture. Stronger also smooths very small movements. Speed at half size, which keeps the "
+        "full "
+        "detail, at 1080p on an RTX 4070 Ti: the whole stage takes about 12.6 ms per frame in playback with "
+        "Vulkan "
+        "(not measured with CUDA), of which the network alone 2.1 ms (1.7 ms with CUDA). In Auto, the "
+        "calibrated "
+        "profile stays followed; after turning it on or off, or changing its size, the Calibration box in "
+        "Video > "
+        "General says so, and Calibrate now measures again. Recommended: Normal with CUDA (an RTX card), "
+        "otherwise "
+        "Off.",
+        "Retire le fourmillement d'une image à l'autre (traits qui grésillent, textures qui grouillent, "
+        "grain qui "
+        "scintille) en comparant chaque image aux trois d'avant et aux trois d'après. L'agrandissement et "
+        "l'interpolation travaillent ensuite sur une image stable. Plus fort lisse aussi les tout petits "
+        "mouvements. Vitesse à demi-taille, qui garde tout le détail, en 1080p sur une RTX 4070 Ti : l'étage "
+        "entier prend environ 12,6 ms par image en lecture avec Vulkan (non mesuré avec CUDA), dont 2,1 ms "
+        "pour le "
+        "réseau seul (1,7 ms avec CUDA). En Auto, le profil calibré reste suivi ; après l'avoir activée, "
+        "coupée ou "
+        "changé sa taille, l'encadré Calibration de Vidéo > Général le signale, et Calibrer maintenant "
+        "mesure à "
+        "nouveau. Recommandé : Normale avec CUDA (une carte RTX), sinon Désactivée."},
     Entry{"Stabilization size", "Taille de la stabilisation"},
     Entry{"Half size", "Demi-taille"},
     Entry{"Full size", "Pleine taille"},
     Entry{"The size at which the stabilization works.", "La taille où travaille la stabilisation."},
     Entry{"Works at half size and keeps the full detail. Recommended.",
           "Travaille à demi-taille et garde tout le détail. Recommandé."},
-    Entry{"Also steadies the finest grain and lines, for about four times the cost: about 6.2 ms per frame "
-          "with CUDA and 7.3 ms with Vulkan at 1080p (RTX 4070 Ti, the network's window). For a card with "
-          "time to spare.",
-          "Stabilise aussi le grain et les traits les plus fins, pour environ quatre fois le coût : environ "
-          "6,2 ms par image avec CUDA et 7,3 ms avec Vulkan en 1080p (RTX 4070 Ti, la fenêtre du réseau). "
-          "Pour une carte qui a du temps de reste."},
+    Entry{
+        "Also steadies the finest grain and lines, for about four times the network's cost: the network "
+        "alone "
+        "takes about 6.2 ms per frame with CUDA and 7.3 ms with Vulkan at 1080p (RTX 4070 Ti); the whole "
+        "stage at "
+        "this size is not measured. For a card with time to spare.",
+        "Stabilise aussi le grain et les traits les plus fins, pour environ quatre fois le coût du réseau : "
+        "le "
+        "réseau seul prend environ 6,2 ms par image avec CUDA et 7,3 ms avec Vulkan en 1080p (RTX 4070 Ti) ; "
+        "l'étage entier à cette taille n'est pas mesuré. Pour une carte qui a du temps de reste."},
     Entry{"temporal stabilization turns off", "la stabilisation temporelle s'arrête"},
     Entry{"temporal stabilization loads (prepared the first time for this size)",
           "la stabilisation temporelle se charge (préparée la première fois pour cette taille)"},

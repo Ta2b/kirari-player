@@ -69,15 +69,6 @@ bool matrix_units_allowed(GpuFamily family, DriverKind driver);
 // tiles stay offered to the autotuner wherever the driver advertises them (Target::matrix_i8).
 bool int8_graphs_allowed(GpuFamily family);
 
-// The same INT8 graphs without tiles, through dot4 products (Target::int_dot4, net/conv_dot4.h): where the
-// data sheets give INT8 in dot4 at twice packed float16, RDNA 1 and 2, placed in AmdBeforeRdna3 with GCN and
-// Vega, and GTX 16 (Turing without tensor cores); GTX 10 (Pascal, dp4a of sm_61), whose float16 compute is
-// worthless and where INT8 is the only fast path. Deduced from the data sheets, not measured: none of these
-// cards on the bench. The driver must also report the products as accelerated
-// (DeviceCaps::int_dot4_accelerated): that alone sets aside Navi 10, which does not accelerate them, and the
-// other chips of the family without dot4. Finally the --vk-int8-dot4 trial must open them (kTrialVkInt8Dot4).
-bool int8_dot4_graphs_allowed(GpuFamily family);
-
 // The families where each lane of a matrix product reads one column of the B matrix (WMMA of RDNA 3 and 4,
 // GPUOpen): weights stored in columns are read there by 16-byte blocks instead of half by half (trial
 // --vk-weights-columns, net::Target::weights_columns). Compiled by ACO on null RADV devices (gfx1152,

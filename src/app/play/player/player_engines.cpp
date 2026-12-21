@@ -346,9 +346,7 @@ SpanVariantCaps span_loading_caps(const gpu::BackendCaps& caps, const ModelChoic
       even_dimensions(work.width, work.height) && (artcnn ? caps.name == "cuda" : caps.span_fp16_cutlass);
   if (!native && caps.name == "cuda")
     log_channel("app")->info("native SPAN: not on this card or this model, the stage runs without it");
-  // INT8 under Vulkan only: native CUDA is already faster in FP16 (docs/engines.md).
-  const bool int8 = caps.name == "vulkan" && caps.int8;
-  return {.native16 = native, .int8 = int8};
+  return {.native16 = native, .acc32 = native && !artcnn};
 }
 
 // --- Fused RIFE and DistilDRBA ---
@@ -408,7 +406,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
     std::span<const std::filesystem::path> dirs, int work_width, int work_height, DrbaFusedUse* fused,
-    bool* motion, bool image_elsewhere) {
+    bool* motion) {
   std::optional<DrbaModel> found = find_distil_drba(dirs);
   if (backend.capabilities().name == "cuda")
     return prepare_distil_cuda(p, init, backend, found, work_width, work_height, fused);
@@ -471,11 +469,6 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
       *motion = false;
       log_channel("app")->warn("DistilDRBA motion unavailable ({}): the graph's frame",
                                derived.error().detail);
-      if (image_elsewhere) {
-        Refusal elsewhere{RefusalCode::FeatureUnavailable, derived.error().detail};
-        elsewhere.key = std::string(kDrbaImageElsewhereKey);
-        return std::unexpected(std::move(elsewhere));
-      }
     }
   }
   auto fixed = static_distil_drba(source, g.padded_width, g.padded_height, paths::derived_models(p.paths));
@@ -525,7 +518,6 @@ gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int
                     (trials.sharp1_winograd ? 0U : gpu::kDisableSharp1Winograd) |
                     (p.options.vk_no_matrix ? gpu::kTrialVkNoMatrix : 0U) |
                     (p.options.vk_autotune ? gpu::kTrialVkAutotune : 0U) |
-                    (p.options.vk_int8_dot4 ? gpu::kTrialVkInt8Dot4 : 0U) |
                     (p.options.vk_coopmat_m8 ? gpu::kTrialVkCoopmatM8 : 0U) |
                     (p.options.vk_weights_columns ? gpu::kTrialVkWeightsColumns : 0U) |
                     (strict_precision(settings) ? gpu::kStrictPrecision : 0U),
