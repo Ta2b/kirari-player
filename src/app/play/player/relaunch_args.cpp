@@ -26,15 +26,12 @@ std::vector<std::string> relaunch_arguments(std::span<const std::string_view> la
   const std::string relaunched = "--relaunched=" + std::string(relaunched_name(reason));
   bool files_only = false;
   for (const std::string_view argument : launched) {
-    if (files_only) {
-      arguments.emplace_back(argument);
-    } else if (argument == "--") {
+    if (!files_only && argument == "--") {
       arguments.push_back(relaunched);
-      arguments.emplace_back(argument);
       files_only = true;
-    } else if (!argument.starts_with("--relaunched=") && argument != "--first-run") {
-      arguments.emplace_back(argument);
     }
+    const bool dropped = !files_only && (argument.starts_with("--relaunched=") || argument == "--first-run");
+    if (!dropped) arguments.emplace_back(argument);
   }
   if (!files_only) arguments.push_back(relaunched);
   return arguments;
