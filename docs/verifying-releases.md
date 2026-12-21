@@ -17,8 +17,11 @@ Download `manifest.toml`, `manifest.toml.sig` and the archive from the same rele
 tools/release/verify-download.sh manifest.toml manifest.toml.sig kirari-linux-x64.tar.gz
 ```
 
-The script checks the manifest's Ed25519 signature against the public key above, then the archive's SHA-256 and
-size. It only needs `openssl` and `sha256sum` (or `shasum`), and it can be copied on its own.
+The script checks the manifest's Ed25519 signature against the public key above (or the backup key
+`KIRARI_UPDATE_PUBKEY_BACKUP`, which the player trusts too and which signs a manifest that revokes the active key),
+refuses a manifest whose signing key is in its own `revoked_keys`, warns past its `expires` date, then checks the
+archive's SHA-256 and size. It only needs `openssl` and `sha256sum` (or `shasum`), and it can be copied on its own.
+On Windows, run it from Git Bash (Git for Windows ships `bash` and `openssl`).
 
 ## Windows
 
@@ -28,13 +31,13 @@ manifest above still covers `kirari-windows-x64.zip` and `kirari-windows-x64-set
 ## Installing updates
 
 Nothing is downloaded or installed without the user seeing it. At launch, the player checks for a new version
-(General > Application: at every launch by default, daily or weekly). The manifest and its signature come in one
-request (about 0.5 s); the check's screen, with Skip, only appears if the check lasts more than 1.5 s, and the check
-gives up after 5 s, so an episode opened by a double click is not held back. A restart of the player does not check
-again. In *Ask before installing*, the default, a newer version is offered on a screen: Install now, Skip this version,
-Remind me later (the next day), and a What's new link. In *Install automatically*, it is installed without the
-question, with the same screen and its progress bar. *Never* checks nothing. During the session, a version found
-later is only announced; "Install now" in General > Application downloads it, then "Restart to install" installs it.
+in the background (General > Application: at every launch by default, daily or weekly), so the first image never
+waits for the network; after an attempt without an answer (no network), the next one waits an hour. A restart of
+the player does not check again. A version found this way is announced during playback; at the next launch, in
+*Ask before installing*, the default, it is offered on a screen: Install now, Skip this version, Remind me later
+(the next day), and a What's new link. In *Install automatically*, it is installed without the question, with the
+same screen and its progress bar. *Never* checks nothing. "Install now" in General > Application downloads it; a
+download made during a video is unpacked once the video ends, then "Restart to install" installs it.
 
 The signed manifest names one file per kind of copy, with its SHA-256 and size: `linux-appimage`, `linux-x64` (the
 archive) and `windows-x64` (the zip, which also updates a copy installed by the setup). The player downloads the one

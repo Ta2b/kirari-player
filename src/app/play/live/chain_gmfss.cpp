@@ -182,6 +182,17 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   if (!*loaded) return false;
   c.gmfss_pair = std::move((**loaded).pair);
   c.gmfss_fusion = std::move((**loaded).fusion);
+  // The reference builds the whole graphs; the motion at 720p has no Vulkan counterpart.
+  if (cuda_direct)
+    c.native_networks.push_back(
+        {.role = NativeRole::Gmfss,
+         .model = fixed->pair,
+         .fusion = fixed->fusion,
+         .size = size,
+         .geometry = g,
+         .unjudged = motion.height > 0 ? std::format("motion at {}x{}, without a Vulkan counterpart",
+                                                     motion.width, motion.height)
+                                       : std::string()});
   configure_gmfss(c, size);
   return true;
 }

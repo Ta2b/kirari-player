@@ -60,6 +60,16 @@ uint pan_point(uint i, uint n) {
 
 void main() {
   uint tid = gl_LocalInvocationIndex;
+  // Under 16 × 16 the reference answers "unreliable" (ref/warp_pan.cpp): the grid of points would leave the
+  // image and n - 2m would wrap. The size is uniform, so the whole group leaves before any barrier.
+  if (pc.width < 16u || pc.height < 16u) {
+    if (tid == 0u) {
+      result.v[0] = 0.0;
+      result.v[1] = 0.0;
+      result.v[2] = 0.0;
+    }
+    return;
+  }
   float la[PER_THREAD];
   float gx[PER_THREAD];
   float gy[PER_THREAD];

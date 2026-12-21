@@ -17,26 +17,22 @@ namespace {
 
 using protobuf::Bytes;
 using protobuf::Fields;
+using protobuf::malformed;
 using protobuf::put_delimited;
 using protobuf::put_varint;
 using protobuf::RawField;
 
-constexpr std::uint32_t kModelGraph = 7;
 constexpr std::uint32_t kGraphNode = 1;
 constexpr std::uint32_t kGraphOutput = 12;
 constexpr std::uint32_t kNodeInput = 1;
 constexpr std::uint32_t kNodeOutput = 2;
 constexpr std::uint32_t kNodeOpType = 4;
 
-std::unexpected<Refusal> malformed(std::string detail) {
-  return std::unexpected(Refusal{RefusalCode::ModelUnreadable, std::move(detail)});
-}
-
 Bytes as_bytes(std::string_view text) {
   return {reinterpret_cast<const std::byte*>(text.data()), text.size()};
 }
 
-// ValueInfoProto { name; type { tensor_type { elem_type } } }: the shape is left to TensorRT.
+// ValueInfoProto { name; type { tensor_type { elem_type } } }: the shape is left to the consumer.
 std::vector<std::byte> value_info(const OnnxOutput& output) {
   std::vector<std::byte> tensor;
   put_varint(tensor, (1U << 3U) | 0U);
@@ -121,18 +117,7 @@ std::expected<std::vector<std::byte>, Refusal> with_outputs(std::span<const std:
   for (const OnnxOutput& output : outputs) put_delimited(new_graph, kGraphOutput, value_info(output));
 
   // The model with this graph in place of the old one, the rest as is and in the same order.
-  std::vector<std::byte> out;
-  out.reserve(model.size() + 256);
-  Fields model_fields(model);
-  while (model_fields.next(field)) {
-    if (field.number == kModelGraph && field.delimited) {
-      put_delimited(out, kModelGraph, new_graph);
-    } else {
-      out.insert(out.end(), field.raw.begin(), field.raw.end());
-    }
-  }
-  if (!model_fields.ok()) return malformed("ONNX: malformed model protobuf");
-  return out;
+  return protobuf::with_graph(model, new_graph);
 }
 
 }  // namespace kirari::onnx

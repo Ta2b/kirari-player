@@ -520,7 +520,7 @@ bool is_drba_fused_manifest(const std::filesystem::path& path) {
 }
 
 std::string drba_fused_family(const std::filesystem::path& drba_onnx) {
-  return std::format("{}-{}-", core::to_utf8(drba_onnx.stem()), kDrbaFusedDerivation);
+  return std::format("{}-{}-", piece_stem(drba_onnx), kDrbaFusedDerivation);
 }
 
 std::expected<std::filesystem::path, Refusal> derive_drba_fused(const std::filesystem::path& drba_onnx,
@@ -532,6 +532,8 @@ std::expected<std::filesystem::path, Refusal> derive_drba_fused(const std::files
       std::format("{}{}x{}-{}", drba_fused_family(drba_onnx), height, width, sha->substr(0, 16));
   std::filesystem::path manifest_path =
       dir / core::path_from_utf8(std::format("{}{}", stem, kDrbaFusedExtension));
+  const auto lock = derivation_lock(dir);
+  if (!lock) return std::unexpected(lock.error());
   // Already derived: the manifest is written last, its presence says the pieces are there.
   if (const auto text = read_manifest(manifest_path)) {
     if (const auto parsed = parse_drba_manifest(*text); parsed && parsed->height == height &&

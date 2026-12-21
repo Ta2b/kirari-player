@@ -302,7 +302,7 @@ void take_finished(UpdateNote& result) {
   const std::expected<std::string, Refusal> done = result.pending->get();
   if (!done) log_channel("app")->warn("update: {} {}", name(done.error().code), done.error().detail);
   result.pending.reset();
-  result.text = done ? *done : visible_error(done.error());
+  result.text = done ? *done : update_error(done.error());
   result.refused = !done;
   result.state.reset();  // the task has just rewritten update.toml
 }
@@ -337,7 +337,7 @@ void release_buttons(const UpdateState& state, const std::filesystem::path& stat
 void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, UpdateNote& result) {
   const std::filesystem::path state_file = paths::update_state(place.app_data);
   // updater.h finds the version, update_install.h downloads it and the closing installs it.
-  if (!result.install) result.install = find_install_place(place.executable);
+  if (!result.install) result.install = launch_install_place(place.executable);
   take_finished(result);
   const UpdateState& state = page_state(result, state_file);
   const bool self_updating = result.install->kind != InstallKind::Elsewhere;

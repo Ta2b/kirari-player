@@ -31,7 +31,9 @@ TEST_CASE("A library's engine is read from its name", "[app][engine_switch]") {
   CHECK(retired_library("base/kirari_backend_openvino.dll"));
   CHECK_FALSE(retired_library("base/kirari_backend_cuda.so"));
   CHECK_FALSE(retired_library("base/openvino.dll"));
-  for (const auto* retired : {"coreml", "metal", "tensorrt", "zml", "hip", "slang", "triton"}) {
+  // One list with core::retired_engine: DirectML and the RTX SDKs were missing from the libraries.
+  for (const auto* retired : {"coreml", "metal", "tensorrt", "zml", "hip", "slang", "triton", "directml",
+                              "rtx_video_sdk", "maxine_vfx"}) {
     const std::string path = std::string("base/kirari_backend_") + retired + ".so";
     CHECK_FALSE(engine_of_library(path));
     CHECK(retired_library(path));

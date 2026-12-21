@@ -15,7 +15,7 @@ constexpr std::array<std::string_view, 2> kBlackwell{"sm100", "sm120"};
 
 constexpr std::array kRows{
     GenerationRow{.generation = NvidiaGeneration::Turing,
-                  .name = "Turing (RTX 20, GTX 16)",
+                  .name = "Turing (RTX 20; the GTX 16 goes through Vulkan)",
                   .archs = kTuring,
                   .span_native = true,
                   .measured = "nothing",

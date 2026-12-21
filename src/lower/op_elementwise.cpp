@@ -136,8 +136,13 @@ std::expected<float, Refusal> clip_bound(const Node& node, std::span<const Value
   return in[index]->f[0];
 }
 
-std::expected<Value, Refusal> cast(const Node& node, const Value& in, DataType to) {
+std::expected<Value, Refusal> cast(const Node& node, const Value& in, DataType to, bool boolean) {
   Value out = make_value(to, in.dims);
+  if (boolean) {  // ONNX: non-zero is true
+    for (std::size_t k = 0; k < out.i.size(); ++k)
+      out.i[k] = in.type == DataType::I64 ? std::int64_t{in.i[k] != 0} : std::int64_t{in.f[k] != 0.0F};
+    return out;
+  }
   if (in.type == DataType::I64) {
     if (to == DataType::I64) return in;
     for (std::size_t k = 0; k < in.i.size(); ++k) {
@@ -233,7 +238,9 @@ Inferred infer_unary(const Node& node, std::span<const Operand> in) {
 Evaluated eval_unary(const Node& node, std::span<const Value* const> in, std::span<const OutputInfo> outs) {
   const Value& x = *in[0];
   if (node.op == OpKind::Cast) {
-    auto out = cast(node, x, outs[0].type);
+    auto attrs = attrs_of<CastAttrs>(node);
+    if (!attrs) return std::unexpected(attrs.error());
+    auto out = cast(node, x, outs[0].type, (*attrs)->boolean);
     if (!out) return std::unexpected(out.error());
     return std::vector<Value>{std::move(*out)};
   }

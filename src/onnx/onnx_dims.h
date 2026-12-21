@@ -1,6 +1,7 @@
 // Setting the variable dimensions of an ONNX graph, at the protobuf format level, without an onnx dependency:
-// a graph exported for any size ("H", "W/8"…) becomes the static graph of one size, which TensorRT builds
-// without a profile, input by input. The nodes and the weights are copied byte for byte.
+// a graph exported for any size ("H", "W/8"…) becomes the static graph of one size, input by input, which
+// the native readers and the Vulkan lowering take without shape inference. The nodes and the weights are
+// copied byte for byte.
 #pragma once
 
 #include <cstddef>

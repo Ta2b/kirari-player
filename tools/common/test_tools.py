@@ -355,6 +355,17 @@ class PruneCaches(unittest.TestCase):
         ]
         self.assertEqual(sorted(c["id"] for c in q.stale(caches)), [1, 3, 7])
 
+    def test_a_hashfiles_fingerprint_is_a_suffix(self):
+        # The dependency and vcpkg keys end with hashFiles() (sha256): each fingerprint was its own kind, and the
+        # old prefixes were never pruned.
+        q = load("prune_caches", "ci/prune-caches.py")
+        self.assertEqual(q.kind("deps-core-gcc-13-" + "c" * 64), "deps-core-gcc-13")
+        caches = [
+            {"id": 1, "ref": "refs/heads/main", "key": "deps-core-gcc-13-" + "a" * 64, "createdAt": "2026-12-01"},
+            {"id": 2, "ref": "refs/heads/main", "key": "deps-core-gcc-13-" + "b" * 64, "createdAt": "2026-12-03"},
+        ]
+        self.assertEqual([c["id"] for c in q.stale(caches)], [1])
+
 
 if __name__ == "__main__":
     unittest.main()

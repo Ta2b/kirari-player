@@ -36,4 +36,8 @@ bool retired_engine(std::string_view name) {
   return std::ranges::contains(kRetiredEngines, name);
 }
 
+std::span<const std::string_view> retired_engines() {
+  return kRetiredEngines;
+}
+
 }  // namespace kirari::core

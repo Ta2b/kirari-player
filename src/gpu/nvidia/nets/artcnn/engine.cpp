@@ -182,7 +182,11 @@ std::expected<std::unique_ptr<ArtcnnEngine>, Refusal> ArtcnnEngine::load(
   if (!model) return std::unexpected(std::move(model.error()));
   std::unique_ptr<ArtcnnEngine> engine(new ArtcnnEngine());
   std::string why;
-  engine->net_ = ArtcnnNet::create(kernel_layers(*model), height, width, why);
+  cudaError_t failure = cudaSuccess;
+  engine->net_ = ArtcnnNet::create(kernel_layers(*model), height, width, why, failure);
+  // A refused upload keeps its code (GpuMemoryExhausted…), so that the fallback can free memory.
+  if (!engine->net_ && failure != cudaSuccess)
+    return std::unexpected(cuda_refusal(failure, "native ArtCNN: weight upload"));
   if (!engine->net_) return refuse(RefusalCode::FormatUnsupported, why);
   engine->inputs_ = {model->input};
   engine->outputs_ = {model->output};

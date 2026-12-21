@@ -1,5 +1,5 @@
 // Splitting the input of an ONNX graph into several images, at the protobuf format level, without an onnx
-// dependency: TemporalFix (chain/run/temporal_fix.h) reads 7 RGB images stacked into one input 1 × 21 × H ×
+// dependency: TemporalFix (chain/plan/temporal_fix.h) reads 7 RGB images stacked into one input 1 × 21 × H ×
 // W; the player keeps its images apart, in 7 tensors 1 × 3 × H × W that rotate from one image to the next.
 // The derived model takes these 7 tensors, and a Concat added at the head of the graph rebuilds the original
 // input: no copy on the player's side, and no extra kernel in the backends. The weights are copied byte for

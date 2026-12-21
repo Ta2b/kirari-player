@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <system_error>
 #include <tuple>
 #include <utility>
@@ -115,15 +116,26 @@ std::expected<void, Refusal> system_unpack(const fs::path& archive, const fs::pa
   return {};
 }
 
-// tar does not flush what it writes: a power cut after the swap could leave empty files (ext4, btrfs)
-// although the renames and the trial are on disk. Only the player's file system is flushed, not a slow USB
-// disk or a network share elsewhere. NTFS journals the files of a closed handle.
+// tar does not flush what it writes: a power cut after the swap could leave empty files (ext4, btrfs, NTFS,
+// which only journals metadata) although the renames and the trial are on disk, and the trial is driven by
+// the new kirari.exe itself. Linux: only the player's file system is flushed, not a slow USB disk or a
+// network share elsewhere. Windows has no syncfs: each extracted file, FlushFileBuffers through sync_file
+// (retried while Defender scans it).
 void sync_unpacked(const fs::path& into) {
 #ifdef __linux__
   const int folder = ::open(into.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (folder < 0) return;
   ::syncfs(folder);
   ::close(folder);
+#elif defined(_WIN32)
+  std::error_code error;
+  for (fs::recursive_directory_iterator it(into, error), end; !error && it != end; it.increment(error)) {
+    std::error_code kind;
+    if (!it->is_regular_file(kind)) continue;
+    if (const std::error_code synced = core::sync_file_retrying(it->path(), core::kLargeFilePatience))
+      log_channel("app")->warn("update: {} not flushed to disk ({})", core::to_utf8(it->path().filename()),
+                               synced.message());
+  }
 #else
   static_cast<void>(into);
 #endif
@@ -235,6 +247,14 @@ InstallPlace find_install_place(const fs::path& executable) {
   facts.uninstaller = fs::is_regular_file(facts.folder / "unins000.exe", error);
   facts.folder_writable = writable(facts.folder);
   return install_place(facts);
+}
+
+InstallPlace launch_install_place(const fs::path& executable) {
+  static std::mutex mutex;
+  static std::optional<std::pair<fs::path, InstallPlace>> found;
+  const std::scoped_lock lock(mutex);
+  if (!found || found->first != executable) found.emplace(executable, find_install_place(executable));
+  return found->second;
 }
 
 std::string_view package_section(InstallKind kind) {
@@ -517,17 +537,23 @@ struct Fetched {
   std::string sha256;
 };
 
+// tried: the version the manifest names, as soon as it is known, so a failure is counted for it.
 std::expected<Fetched, Refusal> fetch_release(const fs::path& state_file, const UpdateState& state,
                                               const InstallPlace& place, const DownloadWhen& when,
                                               const std::stop_token& stop, const UpdateFetch& fetch_manifest,
-                                              const PackageFetch& fetch_package_file) {
+                                              const PackageFetch& fetch_package_file, std::string& tried) {
   auto checked =
       check_for_update(stop, fetch_manifest, update_public_keys(state.revoked_keys), installed_version());
   if (!checked) return std::unexpected(checked.error());
+  // The revocations of a verified manifest are kept now, not at the next check (up to a week away).
+  if (!checked->revoked_keys.empty())
+    std::ignore = change_update_state(
+        state_file, [&](UpdateState& s) { keep_revoked_keys(s.revoked_keys, checked->revoked_keys); });
   if (!checked->newer)
     return refuse(RefusalCode::SequenceOrder, i18n::tr("the release changed during the download"));
   const core::UpdateManifest& manifest = *checked->newer;
   const std::string version = manifest.version;
+  tried = version;
   const core::UpdatePackage* package = core::find_package(manifest, package_section(place.kind));
   if (package == nullptr)
     return refuse(RefusalCode::TrackUnavailable,
@@ -620,9 +646,10 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
   }
   std::string sha256 = state.fetched_sha256;
   if (!*file) {
-    auto got = fetch_release(state_file, state, place, when, stop, fetch_manifest, fetch_package_file);
+    std::string tried = version;
+    auto got = fetch_release(state_file, state, place, when, stop, fetch_manifest, fetch_package_file, tried);
     if (!got) {
-      if (got.error().code != RefusalCode::CacheBusy) note_failure(state_file, version, got.error());
+      if (got.error().code != RefusalCode::CacheBusy) note_failure(state_file, tried, got.error());
       return std::unexpected(got.error());
     }
     *file = got->file;
@@ -730,7 +757,8 @@ bool prepared_here(const fs::path& ready, const InstallPlace& place) {
 
 // The video left no time to prepare the download: it is checked again and prepared now, the window closed.
 std::expected<void, Refusal> prepare_late(const fs::path& state_file, const InstallPlace& place,
-                                          const UpdateState& state, const Unpack& unpack) {
+                                          const UpdateState& state, const Unpack& unpack,
+                                          const std::stop_token& stop = {}) {
   if (!state.ready_version.empty() || state.fetched_version.empty() ||
       state.refused_version == state.fetched_version)
     return {};
@@ -738,7 +766,7 @@ std::expected<void, Refusal> prepare_late(const fs::path& state_file, const Inst
   if (!file) return std::unexpected(file.error());
   if (!*file) return {};
   auto prepared =
-      prepare_locked(state_file, place, **file, state.fetched_sha256, state.fetched_version, unpack, {});
+      prepare_locked(state_file, place, **file, state.fetched_sha256, state.fetched_version, unpack, stop);
   if (!prepared) {
     note_failure(state_file, state.fetched_version, prepared.error());
     return std::unexpected(prepared.error());
@@ -776,6 +804,27 @@ std::expected<void, Refusal> swap_in(const fs::path& ready, const InstallPlace& 
 }
 
 }  // namespace
+
+std::expected<void, Refusal> prepare_downloaded(const fs::path& state_file, const InstallPlace& place,
+                                                const std::stop_token& stop) {
+  return prepare_downloaded(state_file, place, stop, Unpack(system_unpack));
+}
+
+std::expected<void, Refusal> prepare_downloaded(const fs::path& state_file, const InstallPlace& place,
+                                                const std::stop_token& stop, const Unpack& unpack) {
+  if (place.kind == InstallKind::Elsewhere) return {};
+  const std::unique_lock busy(install_mutex(), std::try_to_lock);
+  if (!busy.owns_lock()) return {};  // a download or an installation of this process: its own round
+  auto read = read_update_state(state_file);
+  if (!read) return std::unexpected(read.error());
+  if (!read->ready_version.empty() || read->fetched_version.empty() || blocked_here(place) ||
+      !installs_at_close(*read, place))
+    return {};
+  // Another process of the player installing or cleaning: the next round.
+  const auto locked = lock_install(state_file.parent_path(), false);
+  if (!locked) return {};
+  return prepare_late(state_file, place, *read, unpack, stop);
+}
 
 bool blocked_here(const InstallPlace& place) {
   return !read_copy_record(place).empty() || swap_kept(place);
@@ -863,8 +912,22 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
     log_channel("app")->warn("update: {} set aside: {}", version, tried.error().detail);  // i18n-ok: log
     return std::unexpected(tried.error());
   }
+  // The trial's record replaces the swap's: left at "swapping", the next launch would undo a sound
+  // installation, and Auto would download the same version again at each launch. Not written: the swap is
+  // undone now, and the version waits like any failed attempt (note_failure).
+  if (auto trial =
+          write_copy_record(place, {.version = version, .previous = std::string(installed_version())});
+      !trial) {
+    const auto restored = roll_back_swap(place);
+    if (!restored)
+      log_channel("app")->error("update: rollback: {}", restored.error().detail);  // i18n-ok: log
+    else if (!swap_kept(place))
+      std::ignore = write_copy_record(place, {});
+    log_channel("app")->warn("update: {} undone, its trial record cannot be written: {}",  // i18n-ok: log
+                             version, trial.error().detail);
+    return failed(trial.error());
+  }
   set_listed_version(place, version);
-  std::ignore = write_copy_record(place, {.version = version, .previous = std::string(installed_version())});
   std::ignore = change_update_state(state_file, [&](UpdateState& s) {
     forget_ready(s);
     s.last_error.clear();

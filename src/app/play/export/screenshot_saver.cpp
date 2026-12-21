@@ -26,7 +26,7 @@ bool ScreenshotSaver::save(ScreenCapture capture, std::filesystem::path file) {
 }
 
 void ScreenshotSaver::run(const std::stop_token& stop) {
-  set_thread_role(ThreadRole::Background);
+  set_thread_role(ThreadRole::Awaited);
   std::unique_lock lock(mutex_);
   while (true) {
     wake_.wait(lock, stop, [&] { return !queue_.empty(); });

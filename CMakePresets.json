@@ -58,7 +58,8 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "KIRARI_BUILD_TESTS": "OFF"
+        "KIRARI_BUILD_TESTS": "OFF",
+        "VCPKG_MANIFEST_FEATURES": "player"
       }
     },
     {
@@ -134,7 +135,8 @@
       "cacheVariables": {
         "KIRARI_WITH_CUDA": "ON",
         "KIRARI_CUDA_ARCHITECTURES": "89-real",
-        "KIRARI_HARDWARE_TESTS": "ON"
+        "KIRARI_HARDWARE_TESTS": "ON",
+        "KIRARI_HARDWARE_TESTS_STRICT": "ON"
       }
     },
     {
@@ -443,7 +445,7 @@
     },
     {
       "name": "linux-prefix-asan-fuzz",
-      "displayName": "Replay of the fuzz corpus under ASan and UBSan, on each pull request (B28-09)",
+      "displayName": "Replay of the fuzz corpus under ASan and UBSan (ci.yml)",
       "configurePreset": "linux-prefix-asan",
       "output": {
         "outputOnFailure": true
@@ -488,7 +490,7 @@
     },
     {
       "name": "linux-prefix-tsan-pr",
-      "displayName": "Player under TSan, on each pull request: session, pipeline, stages, audio (P2.40)",
+      "displayName": "Player under TSan (ci.yml): session, pipeline, stages, audio",
       "configurePreset": "linux-prefix-tsan-player",
       "output": {
         "outputOnFailure": true

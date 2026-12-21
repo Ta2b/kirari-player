@@ -198,13 +198,18 @@ TEST_CASE("Network: coopmat_int8 variant offered on INT8 tiles and lowered with 
     std::memcpy(&scale, bb.data() + ((16 + co) * sizeof(float)), sizeof(float));
     CHECK(scale == in_scale * recovered->scale[co]);
   }
+}
 
-  // On a device that has INT8 tiles: the variant gives what the direct kernel gives on the same input.
-  if (!rig.target.matrix_i8) {
-    WARN("no INT8 tiles on " << rig.context->caps().device_name
+// On a device that has INT8 tiles: the variant gives what the direct kernel gives on the same input. Hidden,
+// in the "coopmat" group of the hardware tests (`ctest -L gpu`): lavapipe has no INT8 tiles.
+TEST_CASE("Network: coopmat_int8 variant equal to the direct kernel on the device",
+          "[.coopmat][vk_backend][net][int8]") {
+  NetRig rig = make_net_rig();
+  if (!rig.target.matrix_i8)
+    SKIP("no INT8 tiles on " << rig.context->caps().device_name
                              << ": the coopmat_int8 variant is not run here");
-    return;
-  }
+  const kirari::lower::Graph graph = build(int8_chain(true, 16));
+  const std::size_t conv = quantized_conv(graph);
   const std::vector<kirari::lower::NamedValue> inputs{
       {"x", test_values(kirari::lower::DataType::F16, {1, 16, 10, 12}, 85)}};
   const std::vector<vk::net::KernelChoice> defaults =
@@ -245,10 +250,8 @@ TEST_CASE("Network: dot4_int8 variant offered on dot4 products and equal to the 
 
   // On a device that has dot4 products (lavapipe has them, without accelerating them): each setting gives
   // what the direct kernel gives on the same input.
-  if (!rig.context->caps().enabled.integer_dot_product || !rig.target.f16_storage) {
-    WARN("no dot4 products on " << rig.context->caps().device_name);
-    return;
-  }
+  if (!rig.context->caps().enabled.integer_dot_product || !rig.target.f16_storage)
+    SKIP("no dot4 products on " << rig.context->caps().device_name);
   rig.target.int_dot4 = true;
   const vk::net::Target& device = rig.target;
   const std::vector<kirari::lower::NamedValue> inputs{

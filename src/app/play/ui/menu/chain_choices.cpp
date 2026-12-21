@@ -85,7 +85,7 @@ SettingsChoices chain_choices(Player& p, const ChainEngines& c, int auto_peak, b
                         ? 1e6 / static_cast<double>(display_period_us(out.window()))
                         : 0.0,
       .display_vrr = p.display && p.display->vrr.value_or(false),
-      .display_vrr_armed = p.display && p.display->vrr_armed.value_or(false),
+      .display_vrr_armed = p.display ? p.display->vrr_armed : std::nullopt,
       .display_oled = p.display && p.display->oled,
       .rife_available = c.rife_model.has_value() || c.drba_found,
       .span_tiers = span ? span_tiers(span->path, span_engine(p, c)) : TierSupport{},

@@ -23,8 +23,9 @@
 // (blockIdx.y), each writes its share of O in f32 into partial, and finish_kernel sums the shares in a fixed
 // order (deterministic), then does LayerNorm and the residual.
 //
-// Sums (Acc of kernels/conv/conv.cuh): nets/gmflow/mlp_net.cu only instantiates kF32; kMixed would carry into
-// f32 every four k steps of the first GEMM and at the end of each slice of the second (promote).
+// Sums (Acc of kernels/conv/conv.cuh): nets/gmflow/mlp_net.cu instantiates kF32, and kF16 for fast GMFlow
+// (sm 8.9, the first layers of the quarter, gpu::kStrictPrecision off); kMixed would carry into f32 every
+// four k steps of the first GEMM and at the end of each slice of the second (promote).
 
 #pragma once
 

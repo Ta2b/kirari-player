@@ -44,7 +44,7 @@ std::atomic<PriorityRaiser> g_raiser{nullptr};
 std::atomic<RoleRefusalReporter> g_refusal_reporter{nullptr};
 // One flag per role: only the first refusal is reported.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-std::array<std::atomic<bool>, 3> g_refusal_told{};
+std::array<std::atomic<bool>, 4> g_refusal_told{};
 
 #if defined(__linux__)
 // The main thread's nice value before its raise: on Linux, priority is specific to each thread but a created
@@ -127,15 +127,22 @@ bool set_thread_role(ThreadRole role) noexcept {
       if (SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) != 0)
         return refused(role, "background mode refused, low priority only");
       return refused(role, "background mode and low priority refused");
+    case ThreadRole::Awaited:
+      // Nice 10's equivalent, without lowering I/O and memory: Microsoft advises against background mode for
+      // a thread that shares locks or disk with the foreground.
+      if (SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) != 0) return true;
+      return refused(role, "below-normal priority refused");
   }
   return true;
 #elif defined(__APPLE__)
-  const qos_class_t qos = role == ThreadRole::Background ? QOS_CLASS_UTILITY : QOS_CLASS_USER_INTERACTIVE;
+  const qos_class_t qos = role == ThreadRole::Background || role == ThreadRole::Awaited
+                              ? QOS_CLASS_UTILITY
+                              : QOS_CLASS_USER_INTERACTIVE;
   if (pthread_set_qos_class_self_np(qos, 0) != 0) return refused(role, "quality-of-service class refused");
   return true;
 #elif defined(__linux__)
   // On Linux, the nice priority is specific to each thread (PRIO_PROCESS with the thread identifier).
-  if (role == ThreadRole::Background) {
+  if (role == ThreadRole::Background || role == ThreadRole::Awaited) {
     if (setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10) != 0)
       return refused(role, "nice 10 refused");
     return true;
@@ -156,6 +163,15 @@ void return_to_base_priority() noexcept {
   if (base == INT_MIN) return;
   // Only an inherited raise: a thread born from a background thread (nice 10) stays one, like FFmpeg's.
   if (const std::optional<int> nice = own_nice(); nice && *nice < base)
+    setpriority(PRIO_PROCESS, static_cast<id_t>(current_tid()), base);
+#endif
+}
+
+void base_priority_for_exec() noexcept {
+#if defined(__linux__)
+  const int base = g_base_nice.load(std::memory_order_acquire);
+  if (base == INT_MIN) return;
+  if (const std::optional<int> nice = own_nice(); nice && *nice != base)
     setpriority(PRIO_PROCESS, static_cast<id_t>(current_tid()), base);
 #endif
 }

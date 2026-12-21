@@ -168,9 +168,8 @@ struct Frag<Acc::kF32> {
 
 // The slice [c0, c0 + Kc) of the input tile in shared memory, at stride Kc + 8: kIR × kIC pixels whose origin
 // is (y0, x0); zeros outside the image.
-template <int Kc, int S, int IR, int IC, bool Blocked8 = false, int RingRows = 0>
+template <int Kc, int S, int IR, int IC, bool Blocked8 = false>
 __device__ __forceinline__ void load_nhwc(__half* s, const Params& p, int c0, int y0, int x0) {
-  static_assert(RingRows == 0 || (!Blocked8 && (RingRows & (RingRows - 1)) == 0));
   constexpr int kChunks = Kc / 8, kLds = Kc + 8;
   const std::uint32_t base = smem_u32(s);
   for (int i = static_cast<int>(threadIdx.x); i < IR * IC * kChunks; i += kThreads) {
@@ -178,8 +177,7 @@ __device__ __forceinline__ void load_nhwc(__half* s, const Params& p, int c0, in
     const int r = q / IC, col = q - r * IC;
     const int y = y0 + r, x = x0 + col;
     const bool ok = y >= 0 && y < p.ih && x >= 0 && x < p.iw;
-    const int memory_y = RingRows == 0 ? y : y & (RingRows - 1);
-    const long pixel = static_cast<long>(memory_y) * p.iw + x;
+    const long pixel = static_cast<long>(y) * p.iw + x;
     const long src = Blocked8 ? ((c0 / 8 + c) * p.in_plane + pixel) * 8 : pixel * p.in_ld + c0 + c * 8;
     const __half* from = ok ? p.in + src : p.in;
     const int at = r * IC + smem_col<S, IC>(col);
@@ -233,12 +231,10 @@ __device__ __forceinline__ void load_image(__half* s, const Params& p, int y0, i
 // chooses, layer by layer, between occupancy and distance. The order of the sums is the same. In mixed sums,
 // each tap ends with its carry into f32. acc[f][nt]: fragment f (row f / 2 of the warp, columns 16·(f % 2) to
 // + 15), n8 tile nt.
-template <int Kc, int CT, int KH, int S, int Rows, Acc A, bool Ahead = false,
-          int SharedWidth = Geometry<KH, S, Rows>::kIC>
+template <int Kc, int CT, int KH, int S, int Rows, Acc A, bool Ahead = false>
 __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], const __half* s, const uint4* w,
                                            int q, int kcs, int t0, int t1, int warp, int lane) {
   using G = Geometry<KH, S, Rows>;
-  static_assert(SharedWidth >= G::kIC);
   constexpr int kLds = Kc + 8, kSub = Kc / 16, kNP = CT / 16, kMF = Rows * 2;
   // ldmatrix.x4: lane l gives row l % 16 of the fragment (the output column), half-K l / 16. At stride 2,
   // these 16 columns are neighbours in the even or odd half of the tile.
@@ -257,7 +253,7 @@ __device__ __forceinline__ void accumulate(Frag<A> (&acc)[Rows * 2][CT / 8], con
     for (int f = 0; f < kMF; ++f) {
       const int row = (warp * Rows + (f >> 1)) * S + dy;
       const int col = 16 * (f & 1) + col0;
-      ldmatrix4(a[f], base + static_cast<std::uint32_t>(((row * SharedWidth + col) * kLds + sub * 16) * 2));
+      ldmatrix4(a[f], base + static_cast<std::uint32_t>(((row * G::kIC + col) * kLds + sub * 16) * 2));
     }
 #pragma unroll
     for (int f = 0; f < kMF; ++f)
@@ -484,7 +480,7 @@ __global__ void reduce_kernel(ParamsOf<Batch> p, int width) {
 // (ty0, tx0), the weight pack z (phase · tiles + tile), share kz of K; s, the shared memory of the input
 // tile. KH = 3: 3 × 3 with border 1, stride S. KH = 2 (S = 1): phase z / tiles of a 4 × 4 stride-2 transpose,
 // whose two taps per axis are at offsets py - 1 and py.
-template <int Kc, int CT, int KH, int S, int Rows, In I, Acc A, bool Ahead, int RingRows = 0>
+template <int Kc, int CT, int KH, int S, int Rows, In I, Acc A, bool Ahead>
 __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __half* s, const Params& p,
                                           int ty0, int tx0, int z, int kz, int warp, int lane) {
   using G = Geometry<KH, S, Rows>;
@@ -509,8 +505,8 @@ __device__ __forceinline__ void conv_sums(Frag<A> (&acc)[Rows * 2][CT / 8], __ha
     if constexpr (I == In::kImage) {
       load_image<S, G::kIR, G::kIC>(s, p, ty0 * S + origin_y, tx0 * S + origin_x);
     } else {
-      load_nhwc<Kc, S, G::kIR, G::kIC, I == In::kBlocked8, RingRows>(s, p, q * Kc, ty0 * S + origin_y,
-                                                                     tx0 * S + origin_x);
+      load_nhwc<Kc, S, G::kIR, G::kIC, I == In::kBlocked8>(s, p, q * Kc, ty0 * S + origin_y,
+                                                           tx0 * S + origin_x);
       cp_async_wait_all();
     }
     __syncthreads();

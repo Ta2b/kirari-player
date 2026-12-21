@@ -135,6 +135,11 @@ struct UpscaleSetup {
   std::shared_ptr<const YuvSlots> yuv_slots;
 };
 
+// The gpu stage under shot-by-shot Auto (upscale_shot.cpp, shot_plan.h): its interpolation engines counted
+// (DistilDRBA and RIFE for one), and the refusal of a chain shape that the switch does not follow.
+int estimators_of(const UpscaleSetup& setup);
+std::expected<void, Refusal> check_by_shot(const UpscaleSetup& setup);
+
 // --- The stage ---
 
 class UpscaleStage final : public RingStage {
