@@ -138,6 +138,36 @@ TEST_CASE("Single instance: two simultaneous launches, only one takes the place 
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("F19-02: eight simultaneous launches while the holder starts all forward to it",
+          "[app][instance]") {
+  // Explorer starts one launch per selected file; the first player's SDL is not ready yet. Under Windows,
+  // three attempts on the single pipe instance let the losers open their own window.
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-season";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  InstanceClaim holder = claim_instance(dir, key, {});
+  REQUIRE(holder.listener != nullptr);
+  constexpr int kLaunches = 8;
+  std::vector<std::future<InstanceClaim>> launches;
+  for (int i = 0; i < kLaunches; ++i)
+    launches.push_back(std::async(std::launch::async, [&dir, &key, i] {
+      return claim_instance(dir, key, {std::format("e{}.mkv", i)});
+    }));
+  std::this_thread::sleep_for(std::chrono::seconds(2));
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  int forwarded = 0;
+  for (auto& launch : launches) {
+    InstanceClaim claim = launch.get();
+    if (claim.forwarded) ++forwarded;
+    CHECK(claim.listener == nullptr);
+  }
+  CHECK(forwarded == kLaunches);
+  holder.listener.reset();
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+
 #ifndef _WIN32
 TEST_CASE("Single instance: a client that sends a byte now and then does not hold the closing (E56-03)",
           "[app][instance]") {
@@ -308,4 +338,17 @@ TEST_CASE("Single instance: the options of everyday use share the instance (D19-
   // After "--", only files.
   const std::array<std::string_view, 2> files{"--", "--keys.mkv"};
   CHECK(shares_instance(files));
+}
+
+TEST_CASE("F19-01: --log-debug and the other diagnostic options stay the user's player", "[app][instance]") {
+  // Support asks for "kirari --log-debug": the session reproduced goes to kirari.log, with its crash mark.
+  const std::array<std::string_view, 2> log_debug{"--log-debug", "a.mkv"};
+  const std::array<std::string_view, 3> diagnostics{"--sdr", "--no-kernel-check", "--software-gpu"};
+  const std::array<std::string_view, 2> debug{"--debug", "--fullscreen"};
+  CHECK(shares_instance(log_debug));
+  CHECK(shares_instance(diagnostics));
+  CHECK(shares_instance(debug));
+  // A scripted run with them stays scripted.
+  const std::array<std::string_view, 3> scripted{"--log-debug", "--seconds=3", "a.mkv"};
+  CHECK_FALSE(shares_instance(scripted));
 }

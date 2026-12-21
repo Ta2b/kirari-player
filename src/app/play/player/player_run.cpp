@@ -186,9 +186,6 @@ constexpr std::int32_t kPausedWaitMs = 33;
 // The window's screen is read again twice per second (its refresh rate, its VRR: the frame rate adjusts to
 // it), on DisplayProbe's thread; HDR and peak on an event, otherwise every 10 s (display_follow.cpp).
 constexpr std::int64_t kDisplayPollUs = 500'000;
-// The I/O of the video's folder (file size; what follows: player_after.cpp): beyond this, left to their fate,
-// playback goes on as if they had found nothing.
-constexpr std::chrono::milliseconds kFolderIoLimit{5000};
 // Opening the file through the pipeline (demuxer, telecine, subtitles): the probe's bound.
 constexpr std::chrono::seconds kSourceOpenLimit{20};
 // Tearing down a healthy chain (CUDA engines included) takes seconds (placebo_open.cpp).
@@ -752,12 +749,12 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .anime_shots = p.options.anime_shots};
 }
 
-std::ofstream open_stats_file(const std::optional<std::filesystem::path>& path) {
-  std::ofstream stats;
-  if (path) {
-    stats.open(*path);
-    stats << stats_header();
-  }
+// Shared with the writes StatsSink posts (present_stats.h); null without --stats or if it does not open.
+std::shared_ptr<std::ofstream> open_stats_file(const std::optional<std::filesystem::path>& path) {
+  if (!path) return nullptr;
+  auto stats = std::make_shared<std::ofstream>(*path);
+  if (!stats->is_open()) return nullptr;
+  *stats << stats_header();
   return stats;
 }
 
@@ -905,6 +902,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   // the engines' loading.
   const std::string file_name = core::to_utf8(p.options.file.filename());
   note_crash_stage(std::format("preparing the chain of {} (engines, kernel verdict)", file_name));
+  follow_window_display(p);  // a reopening after a move to another screen opens with that screen's facts
   settings = prepare_settings(p, settings, start_us, start_paused);
   const PlayOptions options = options_for(p.options, settings);
   // Set at the teardown, destroyed last: it also guards the destructors (telemetry joins its NVML thread).
@@ -952,13 +950,13 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   apply_oled_care(chain, settings);
 
   // --- Writes, main loop and end ---
-  std::ofstream stats = open_stats_file(options.stats);
+  std::shared_ptr<std::ofstream> stats = open_stats_file(options.stats);
   std::vector<Input> actions = start_chain_session(p, c, session, settings, start_us);
   // play.toml, the position and Auto's memory are written on their thread, without waiting for the disk.
   LatestWriter writer;
   if (p.shots != nullptr) p.shots->writer = &writer;  // the shot cache too
   std::optional<StatsSink> stats_sink;                // --stats is written on this same thread
-  if (stats.is_open()) stats_sink.emplace(stats, writer);
+  if (stats) stats_sink.emplace(stats, writer);
   const std::unique_ptr<ShotWork, void (*)(ShotWork*)> shots_writer(
       p.shots, [](ShotWork* shot_work) { shot_work->writer = nullptr; });
   DisplayState screen_state = make_display_state(p);
@@ -995,8 +993,12 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
       loop.lost_on_gap || (p.woke_us != 0 && suspend_aware_now_us() - p.woke_us < kLossAfterSleepUs);
   if (failure && failure->code == RefusalCode::DeviceLost) p.screen.flush();  // a lost device shows there
   if (failure) classify_chain_loss(p, c, *failure, near_sleep);
-  if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
-    (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure));
+  if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss) {
+    p.audio_track = (*pipeline)->tracks().audio_selected;  // the relaunch reopens the same tracks
+    p.subtitle_track = (*pipeline)->tracks().subtitle_selected;
+    (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure),
+                       p.relaunch_tracks());
+  }
   const bool leaving = session.quit_asked() && !reopen;
   guard_teardown(teardown, p, leaving);
   session.end();

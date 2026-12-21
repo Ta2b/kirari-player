@@ -61,6 +61,7 @@ constexpr std::uint8_t kCtaHdrStatic = 0x06;           // static HDR metadata
 constexpr std::uint8_t kDisplayParameters = 0x21;      // DisplayID 2.0
 constexpr std::size_t kTechnologyByte = 0x1E;          // in block 0x21, header included
 constexpr std::uint8_t kAmoled = 0b010;
+constexpr std::uint8_t kLcd = 0b001;
 constexpr double kOledBlackNits = 0.001;
 constexpr int kOledBlackCode = 2;
 constexpr double kOledFullScreenRatio = 0.5;
@@ -155,7 +156,10 @@ void read_displayid(std::span<const std::uint8_t> block, DisplayFacts& out, VrrS
     }
     if (tag == kDisplayParameters && 3 + length > kTechnologyByte) {
       const std::span<const std::uint8_t> params = block.subspan(at, 3 + length);
-      out.displayid_oled = ((params[kTechnologyByte] >> 4U) & 0x7U) == kAmoled;
+      // 000b says nothing (unspecified) and the reserved values neither: the known models and the heuristic
+      // decide then. Only LCD and AMOLED are said here.
+      const unsigned technology = (params[kTechnologyByte] >> 4U) & 0x7U;
+      if (technology == kAmoled || technology == kLcd) out.displayid_oled = technology == kAmoled;
       const auto nits = [&](std::size_t lo) {
         return half_to_double(static_cast<std::uint16_t>(params[lo] | (params[lo + 1] << 8U)));
       };

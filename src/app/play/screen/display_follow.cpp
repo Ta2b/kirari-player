@@ -15,6 +15,7 @@
 #include "app/play/screen/host_facts.h"
 #include "chain/plan/auto_config.h"
 #include "core/clock.h"
+#include "core/log.h"
 
 namespace kirari::app::play {
 namespace {
@@ -37,6 +38,27 @@ bool fullscreen_of(SDL_Window* window) {
 }
 
 }  // namespace
+
+bool reread_display(std::optional<DisplayFacts>& display, std::uint32_t& read_on, std::uint32_t window_on,
+                    const std::function<std::optional<DisplayFacts>()>& read) {
+  if (window_on == 0 || window_on == read_on) return false;
+  display = read();
+  read_on = window_on;
+  return true;
+}
+
+void follow_window_display(Player& p) {
+  SDL_Window* window = p.screen.window();
+  if (!reread_display(p.display, p.display_of, SDL_GetDisplayForWindow(window),
+                      [window] { return window_display(window); }))
+    return;
+  const auto log = log_channel("app");
+  if (p.display) {
+    log->info("screen {} (window moved): {}", p.display->connector, describe_for_log(*p.display));
+  } else {
+    log->info("screen (window moved): EDID unreadable, OLED unknown");
+  }
+}
 
 DisplayFollow::DisplayFollow(Player& p, Chain& chain, Session& session, DisplayState& state,
                              double source_fps, Hooks hooks, std::shared_ptr<spdlog::logger> log,
@@ -210,13 +232,26 @@ void DisplayFollow::follow_display_facts(const std::optional<DisplayFacts>& disp
   if (!display) {
     // The new screen does not read (dock, virtual screen): unknown rather than the previous screen's black,
     // OLED and primaries.
-    if (moved) contract_watch_.set_display(p_.display = std::nullopt);
+    if (moved) {
+      contract_watch_.set_display(p_.display = std::nullopt);
+      p_.display_of = known_display_;
+      // Nothing to read VRR from any more (follow_vrr needs the screen): the previous screen's arming goes.
+      if (state_.vrr_armed) {
+        state_.vrr_armed = false;
+        hooks_.apply_floor();
+        hooks_.apply_auto();
+      }
+    }
     return;
   }
   // The new screen: its contract; its peak, its OLED care and its true black follow with the peak read in the
   // same sample. An EDID that did not read at the opening (dock, screen waking slowly) is taken as soon as it
   // reads, without waiting for the window to move.
-  if (moved || !p_.display) contract_watch_.set_display(p_.display = display);
+  if (moved || !p_.display) {
+    contract_watch_.set_display(p_.display = display);
+    p_.display_of = known_display_;
+    hooks_.apply_floor();  // the new screen's VRR floor, even when the arming does not change
+  }
   if (p_.display && display->vrr.value_or(false)) p_.display->vrr = true;  // capable
   log_->info("VRR: {}", display->vrr.value_or(false) ? "capable" : "not capable");
   // Arming goes through VrrWatch: an isolated NVAPI or DRM read does not switch the floor and Auto, timed

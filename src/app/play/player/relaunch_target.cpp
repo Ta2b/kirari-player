@@ -10,9 +10,14 @@
 #include <format>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <string_view>
 #include <system_error>
 #include <thread>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_stdinc.h>
@@ -41,6 +46,9 @@ std::atomic<void (*)()>& stuck_relaunch() {
   return relaunch;
 }
 
+// A stream index read back: beyond it, the line is someone else's.
+constexpr std::int64_t kMaxStream = 1 << 16;
+
 bool parse_int(std::string_view text, std::int64_t& value) {
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
   return error == std::errc{} && end == text.data() + text.size();
@@ -56,6 +64,23 @@ bool window_fullscreen() {
     fullscreen = fullscreen || (SDL_GetWindowFlags(windows[i]) & SDL_WINDOW_FULLSCREEN) != 0;
   SDL_free(static_cast<void*>(windows));
   return fullscreen;
+}
+
+// A line of the tracks (RelaunchTracks) read into tracks; false when key is not one of theirs.
+bool read_track_key(std::string_view key, std::string_view value, RelaunchTracks& tracks) {
+  std::int64_t number = 0;
+  const bool stream = parse_int(value, number) && number >= 0 && number <= kMaxStream;
+  if (key == "audio") {
+    if (stream) tracks.audio = static_cast<int>(number);
+  } else if (key == "subtitle") {
+    if (value == "none") tracks.subtitle = std::optional<int>();
+    if (stream) tracks.subtitle = static_cast<int>(number);
+  } else if (key == "subtitle_file") {
+    if (!value.empty()) tracks.dropped_subtitles.push_back(core::path_from_utf8(value));
+  } else {
+    return false;
+  }
+  return true;
 }
 
 std::string_view reason_name(RelaunchReason reason) {
@@ -74,6 +99,14 @@ std::string_view reason_name(RelaunchReason reason) {
   return "engine-updated";
 }
 
+RelaunchReason reason_of(std::string_view name) {
+  return name == "gpu-lost"       ? RelaunchReason::GpuLost
+         : name == "settings"     ? RelaunchReason::Settings
+         : name == "cuda-crash"   ? RelaunchReason::CudaCrash
+         : name == "surface-lost" ? RelaunchReason::SurfaceLost
+                                  : RelaunchReason::EngineUpdated;
+}
+
 }  // namespace
 
 RelaunchReason loss_reason(const Refusal& lost) {
@@ -82,8 +115,33 @@ RelaunchReason loss_reason(const Refusal& lost) {
   return RelaunchReason::GpuLost;
 }
 
+RelaunchedFor relaunched_for(RelaunchReason reason) {
+  switch (reason) {
+    case RelaunchReason::GpuLost:
+      return RelaunchedFor::GpuLost;
+    case RelaunchReason::Settings:
+      return RelaunchedFor::Settings;
+    case RelaunchReason::CudaCrash:
+      return RelaunchedFor::CudaCrash;
+    case RelaunchReason::SurfaceLost:
+      return RelaunchedFor::SurfaceLost;
+    case RelaunchReason::EngineUpdated:
+      break;
+  }
+  return RelaunchedFor::EngineUpdated;
+}
+
 std::filesystem::path relaunch_target_file(const std::filesystem::path& data) {
   return data / "relaunch.txt";
+}
+
+bool relaunched_after_loss(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened) {
+  const auto lost = [](RelaunchReason reason) {
+    return reason == RelaunchReason::GpuLost || reason == RelaunchReason::CudaCrash ||
+           reason == RelaunchReason::SurfaceLost;
+  };
+  return options.relaunched == RelaunchedFor::GpuLost || options.relaunched == RelaunchedFor::CudaCrash ||
+         options.relaunched == RelaunchedFor::SurfaceLost || (reopened && lost(reopened->reason));
 }
 
 std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& store,
@@ -91,11 +149,22 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
   const std::string file = core::to_utf8(target.file);
   if (file.find_first_of("\n\r") != std::string::npos)
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "restart: path with a line break"});
+  const std::string what = file.empty() ? std::string("home=1\n") : std::format("file={}\n", file);
   const std::string start = target.start_us ? std::format("start_us={}\n", *target.start_us) : std::string();
+  std::string tracks;
+  if (target.tracks.audio) tracks += std::format("audio={}\n", *target.tracks.audio);
+  if (target.tracks.subtitle)
+    tracks +=
+        *target.tracks.subtitle ? std::format("subtitle={}\n", **target.tracks.subtitle) : "subtitle=none\n";
+  for (const std::filesystem::path& dropped : target.tracks.dropped_subtitles) {
+    const std::string name = core::to_utf8(dropped);
+    if (!name.empty() && name.find_first_of("\n\r") == std::string::npos)
+      tracks += std::format("subtitle_file={}\n", name);
+  }
   return core::write_text_atomically(
-      store,
-      std::format("file={}\n{}paused={}\nreason={}\nwritten_s={}\n{}", file, start, target.paused ? 1 : 0,
-                  reason_name(target.reason), target.written_s, target.fullscreen ? "fullscreen=1\n" : ""));
+      store, std::format("{}{}paused={}\nreason={}\nwritten_s={}\n{}{}", what, start, target.paused ? 1 : 0,
+                         reason_name(target.reason), target.written_s,
+                         target.fullscreen ? "fullscreen=1\n" : "", tracks));
 }
 
 std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& store, std::int64_t now_s) {
@@ -118,18 +187,17 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
       if (key == "file" && !value.empty()) {
         target.file = core::path_from_utf8(value);
         has_file = true;
+      } else if (key == "home" && value == "1") {
+        has_file = true;  // the home screen: no file
       } else if (key == "start_us" && parse_int(value, number)) {
         target.start_us = number < 0 ? 0 : number;
       } else if (key == "paused") {
         target.paused = value == "1";
       } else if (key == "reason") {
-        target.reason = value == "gpu-lost"       ? RelaunchReason::GpuLost
-                        : value == "settings"     ? RelaunchReason::Settings
-                        : value == "cuda-crash"   ? RelaunchReason::CudaCrash
-                        : value == "surface-lost" ? RelaunchReason::SurfaceLost
-                                                  : RelaunchReason::EngineUpdated;
+        target.reason = reason_of(value);
       } else if (key == "fullscreen") {
         target.fullscreen = value == "1";
+      } else if (read_track_key(key, value, target.tracks)) {
       } else if (key == "written_s" && parse_int(value, number)) {
         target.written_s = number;
         has_time = true;
@@ -143,31 +211,71 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
 }
 
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
-                  std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason) {
+                  std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
+                  const RelaunchTracks& tracks) {
   if (paths.relaunch == nullptr) return false;
-  if (!file.empty()) {
+  {
+    // Without a file, the home screen: written too, otherwise the relaunch would replay the launch's file.
     std::error_code absolute_error;
-    const std::filesystem::path absolute = std::filesystem::absolute(file, absolute_error);
+    const std::filesystem::path absolute =
+        file.empty() ? file : std::filesystem::absolute(file, absolute_error);
     if (auto written = write_relaunch_target(relaunch_target_file(paths.data),
                                              RelaunchTarget{.file = absolute_error ? file : absolute,
                                                             .start_us = start_us,
                                                             .paused = paused,
                                                             .reason = reason,
                                                             .written_s = core::unix_now_s(),
-                                                            .fullscreen = window_fullscreen()});
+                                                            .fullscreen = window_fullscreen(),
+                                                            .tracks = tracks});
         !written)
       log_channel("app")->warn("restart: {}; the launch is replayed as is, the position is lost",
                                written.error().detail);
   }
   *paths.relaunch = true;
-  if (paths.relaunch_reason != nullptr)
-    *paths.relaunch_reason = reason == RelaunchReason::GpuLost       ? RelaunchedFor::GpuLost
-                             : reason == RelaunchReason::Settings    ? RelaunchedFor::Settings
-                             : reason == RelaunchReason::CudaCrash   ? RelaunchedFor::CudaCrash
-                             : reason == RelaunchReason::SurfaceLost ? RelaunchedFor::SurfaceLost
-                                                                     : RelaunchedFor::EngineUpdated;
+  if (paths.relaunch_reason != nullptr) *paths.relaunch_reason = relaunched_for(reason);
   relaunch_asked().store(true, std::memory_order_release);
   return true;
+}
+
+namespace {
+
+struct StallRelaunch {
+  std::mutex mutex;
+  const PlayerPaths* paths = nullptr;  // under mutex; null: nothing to relaunch
+  std::filesystem::path file;
+  RelaunchTracks tracks;
+};
+StallRelaunch& stall_relaunch() {
+  static StallRelaunch relaunch;
+  return relaunch;
+}
+
+}  // namespace
+
+void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
+                        const RelaunchTracks& tracks) {
+  StallRelaunch& stall = stall_relaunch();
+  const std::scoped_lock lock(stall.mutex);
+  stall.paths = &paths;
+  stall.file = file;
+  stall.tracks = tracks;
+}
+
+void clear_stall_relaunch() {
+  StallRelaunch& stall = stall_relaunch();
+  const std::scoped_lock lock(stall.mutex);
+  stall.paths = nullptr;
+  stall.file.clear();
+  stall.tracks = {};
+}
+
+bool ask_stall_relaunch() {
+  StallRelaunch& stall = stall_relaunch();
+  const std::scoped_lock lock(stall.mutex);
+  if (stall.paths == nullptr) return false;
+  // No instant: the window's thread is frozen, its position is not read from here; the relaunch resumes at
+  // the instant playback last remembered (a few seconds back at most).
+  return ask_relaunch(*stall.paths, stall.file, std::nullopt, false, RelaunchReason::GpuLost, stall.tracks);
 }
 
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,
@@ -181,9 +289,13 @@ std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPa
   }
   std::optional<RelaunchTarget> target = take_relaunch_target(store, now_s);
   if (!target) return std::nullopt;
-  log_channel("app")->info(
-      "restart: {} at {}", core::to_utf8(target->file.filename()),
-      target->start_us ? format_position(*target->start_us) : std::string("its resume point"));
+  if (target->file.empty()) {
+    log_channel("app")->info("restart: on the home screen");
+  } else {
+    log_channel("app")->info(
+        "restart: {} at {}", core::to_utf8(target->file.filename()),
+        target->start_us ? format_position(*target->start_us) : std::string("its resume point"));
+  }
   options.file = target->file;
   options.fullscreen = options.fullscreen || target->fullscreen;
   return target;
@@ -239,6 +351,12 @@ void exit_stuck(std::string_view why, const std::string& box) {
   if (action == StuckExit::Relaunch)
     again();  // POSIX: execv replaces the process; Windows: the new player starts, this one exits
   if (action == StuckExit::Tell) tell_before_exit(box);
+#ifdef _WIN32
+  // std::_Exit goes through ExitProcess, which sends DLL_PROCESS_DETACH to the driver's DLLs too: one of them
+  // can wait there for a lock the frozen thread holds, and the old process would keep the video memory and
+  // the instance pipe. TerminateProcess detaches nothing.
+  TerminateProcess(GetCurrentProcess(), kStuckExitCode);
+#endif
   std::_Exit(kStuckExitCode);
 }
 

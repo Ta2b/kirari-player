@@ -2,9 +2,12 @@
 // which do not name the current video. The player that relaunches writes the video, the instant and the pause
 // here, and why; the next one reads them once, then deletes the file.
 //
-// A text file (relaunch.txt, in the data folder), one key per line: "file", "start_us", "paused", "reason"
+// A text file (relaunch.txt, in the data folder), one key per line: "file" (or "home=1": the home screen),
+// "start_us", "paused", "reason"
 // ("gpu-lost", "engine-updated", "settings", "cuda-crash", "surface-lost"), "written_s" (seconds since the
-// epoch) and "fullscreen" (the window was in full screen: the relaunched one opens so).
+// epoch), "fullscreen" (the window was in full screen: the relaunched one opens so), then the tracks:
+// "audio", "subtitle" (a stream index, or "none") and one "subtitle_file" per subtitles dropped on the
+// window.
 #pragma once
 
 #include <chrono>
@@ -14,7 +17,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "app/play/player/options.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -26,6 +31,15 @@ namespace kirari::app::play {
 // SurfaceLost: the window's surface was lost (screen unplugged, output destroyed), not the card.
 enum class RelaunchReason : std::uint8_t { GpuLost, EngineUpdated, Settings, CudaCrash, SurfaceLost };
 
+// The tracks of the video playing, kept across a relaunch like its instant: the audio and subtitle streams
+// (pipeline.h; subtitle: nothing = choice by language, nullopt inside = none) and the subtitles dropped on
+// the window, added back in the same order, hence at the same numbers.
+struct RelaunchTracks {
+  std::optional<int> audio;
+  std::optional<std::optional<int>> subtitle;
+  std::vector<std::filesystem::path> dropped_subtitles;
+};
+
 struct RelaunchTarget {
   std::filesystem::path file;
   // Absent when the video did not yet have an imposed instant (relaunch at opening): the remembered resume
@@ -35,6 +49,7 @@ struct RelaunchTarget {
   RelaunchReason reason = RelaunchReason::EngineUpdated;
   std::int64_t written_s = 0;  // when the relaunch was requested
   bool fullscreen = false;     // the window was in full screen (key F, Alt+Enter, button)
+  RelaunchTracks tracks;
 };
 
 // Older than this, the file is from another session (a relaunch that did not succeed): ignored.
@@ -47,7 +62,15 @@ inline constexpr std::int64_t kRelaunchAgainS = 60;
 // surface (kSurfaceLostKey), otherwise the card.
 RelaunchReason loss_reason(const Refusal& lost);
 
+// The reason as the relaunched player's --relaunched= says it.
+RelaunchedFor relaunched_for(RelaunchReason reason);
+
 std::filesystem::path relaunch_target_file(const std::filesystem::path& data);
+
+// A relaunch after a loss: the card (GpuLost), our kernels or the device lost twice with the same CUDA chain,
+// a TDR too (CudaCrash), or the window's surface (SurfaceLost). Such a relaunch waits for the card to come
+// back before it opens the screen, and a second loss within kRelaunchAgainS does not relaunch again.
+bool relaunched_after_loss(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened);
 
 std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& store,
                                                    const RelaunchTarget& target);
@@ -55,16 +78,27 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
 std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& store, std::int64_t now_s);
 
 // The requested relaunch (*paths.relaunch) with the video to reopen and the window's full screen: true if it
-// is. Without file, the relaunch replays the launch's arguments as they are.
+// is. Without file, the relaunch opens the home screen ("home=1"), not the launch's file.
 struct PlayerPaths;
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
-                  std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason);
+                  std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason,
+                  const RelaunchTracks& tracks = {});
+
+// The relaunch of a guard that sees the window's thread frozen in the driver (present_watch.h): a TDR or a
+// wake-up holds a swapchain call for seconds, and the thread that would see the loss is the frozen one. The
+// player names the video it plays (set_stall_relaunch, when a loss may relaunch: not a scripted run, not a
+// second loss within kRelaunchAgainS); the guard then asks a relaunch on it, at its last remembered instant
+// (resume.h), and exit_stuck relaunches. clear_stall_relaunch: the video is over. ask_stall_relaunch: false
+// when nothing is set.
+void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
+                        const RelaunchTracks& tracks);
+void clear_stall_relaunch();
+bool ask_stall_relaunch();
 
 // The video of the player that relaunched itself: options.file becomes it, and options.fullscreen is set if
 // the window was in full screen. Nothing for a run or a benchmark.
 // Only the relaunched process (--relaunched=) takes the file: a launch by the user, even within two minutes
 // of a failed relaunch, opens its own video and removes the leftover file.
-struct PlayOptions;
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,
                                             std::int64_t now_s);
 

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app/play/player/options.h"
+#include "app/play/system/config_home.h"
 #include "app/play/system/default_player.h"
 #include "core/types.h"
 
@@ -51,6 +52,8 @@ inline PlayerPlace place_of(const PlayerPaths& paths) {
   return {.executable = paths.executable,
           .home = paths.home,
           .data = user_data(paths.data),
+          .config =
+              config_home().value_or(std::filesystem::path()),  // $XDG_CONFIG_HOME, as registration reads it
           .app_data = paths.data,
           .installs = paths.updates};
 }

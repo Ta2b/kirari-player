@@ -2,6 +2,7 @@
 // Internal to player_run.cpp.
 #pragma once
 
+#include <chrono>
 #include <optional>
 #include <string>
 
@@ -12,6 +13,10 @@
 #include "core/types.h"
 
 namespace kirari::app::play {
+
+// The I/O of the video's folder (file size, growing file, next episode): beyond this, left to their fate,
+// playback goes on as if they had found nothing.
+inline constexpr std::chrono::milliseconds kFolderIoLimit{5000};
 
 // The source changed size (beyond 4 times per minute: a refusal, stored in `failure`), the file is still
 // growing, or the video is finished and the folder's next episode is requested: marks chain.reopen (and

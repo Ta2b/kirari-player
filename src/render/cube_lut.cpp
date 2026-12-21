@@ -25,6 +25,8 @@ Refusal refused(std::string detail) {
 
 // A decimal float (sign, digits, point, exponent), independent of the locale and of floating-point
 // std::from_chars, which macOS's libc++ does not provide.
+// The power of ten in two halves, each finite: a zero with a large exponent ("0e999") is a zero, not 0 × inf;
+// a non-zero mantissa still overflows to inf and is refused.
 bool read_float(std::string_view& text, float& out) {
   while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
   std::size_t at = 0;
@@ -62,8 +64,8 @@ bool read_float(std::string_view& text, float& out) {
     at = probe;
   }
   if (at < text.size() && text[at] != ' ' && text[at] != '\t') return false;
-  const double result = (negative ? -mantissa : mantissa) * std::pow(10.0, exponent);
-  out = static_cast<float>(result);
+  out = static_cast<float>((negative ? -mantissa : mantissa) * std::pow(10.0, exponent / 2) *
+                           std::pow(10.0, exponent - exponent / 2));
   if (!std::isfinite(out)) return false;
   text.remove_prefix(at);
   return true;

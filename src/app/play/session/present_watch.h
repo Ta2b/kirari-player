@@ -2,7 +2,9 @@
 // present_wait2, present timing) freezes the window's thread in an acquisition or a presentation: RTX 4070
 // Laptop, NVIDIA driver 621.01 under Windows, "Not responding" from the home screen, nothing more in the log,
 // while the same machine responds with --debug --no-present. A separate thread sees the call that does not
-// return, says so in the log, writes present-stall.txt (the card and the driver), warns and exits.
+// return, says so in the log, writes present-stall.txt (the card and the driver), then relaunches the player
+// on its video as after a GPU loss (relaunch_target.h: ask_stall_relaunch), or warns and exits when no
+// relaunch is armed (home screen, scripted run, a second loss within the minute).
 //
 // The call is timed on a clock that stops during the system's sleep (sleep_unaware_now_us: under Windows the
 // host clock counts the sleep, and a FIFO acquisition caught by the sleep would last the whole sleep). One

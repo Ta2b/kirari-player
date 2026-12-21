@@ -202,7 +202,11 @@ class PumpedTask {
         const std::scoped_lock lock(shared->mutex);
         return shared->finished;
       });
-      if (shared_->finished) thread_.join();
+      const bool finished = [&] {
+        const std::scoped_lock lock(shared_->mutex);
+        return shared_->finished;
+      }();
+      if (finished) thread_.join();
     }
     if (thread_.joinable()) leave(Abandoned::Probe);
     if (closed) {

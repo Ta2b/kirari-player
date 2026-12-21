@@ -44,7 +44,6 @@ class ModalRepaint {
   // An SDL_EVENT_WINDOW_EXPOSED from the modal loop: a reduced round, if the guard is set, on the thread that
   // built the object, and never inside another one.
   void exposed(bool live_resize);
-  int painted() const { return painted_; }
 
  private:
   std::function<bool()> paint_;
@@ -52,7 +51,6 @@ class ModalRepaint {
   bool armed_ = false;
   bool inside_ = false;
   bool stopped_ = false;
-  int painted_ = 0;
 };
 
 }  // namespace kirari::app::play

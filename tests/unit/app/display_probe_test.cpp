@@ -10,6 +10,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/screen/display_follow.h"
+
 namespace kirari::app::play {
 namespace {
 
@@ -59,6 +61,31 @@ std::optional<DisplayReading> wait_reading(DisplayProbe& probe) {
 
 void wake_count(void* context) {
   ++static_cast<Gate*>(context)->wakes;
+}
+
+TEST_CASE("F22-01: the chain reopened by a move to another screen reads the new screen", "[app][display]") {
+  std::optional<DisplayFacts> display = DisplayFacts{.connector = "card1-DP-1", .oled = true};
+  std::uint32_t read_on = 1;
+  int reads = 0;
+  const auto read_lcd = [&reads] {
+    ++reads;
+    return std::optional(DisplayFacts{.connector = "card1-HDMI-A-1", .oled = false});
+  };
+  // Same screen, or no screen known for the window: nothing read again.
+  CHECK_FALSE(reread_display(display, read_on, 1, read_lcd));
+  CHECK_FALSE(reread_display(display, read_on, 0, read_lcd));
+  CHECK(reads == 0);
+  // Moved to screen 2: its facts, not the OLED's.
+  CHECK(reread_display(display, read_on, 2, read_lcd));
+  REQUIRE(display);
+  CHECK(display->connector == "card1-HDMI-A-1");
+  CHECK_FALSE(display->oled);
+  CHECK(read_on == 2);
+  CHECK_FALSE(reread_display(display, read_on, 2, read_lcd));
+  CHECK(reads == 1);
+  // A screen whose EDID does not read: unknown, not the previous one.
+  CHECK(reread_display(display, read_on, 3, [] { return std::optional<DisplayFacts>(); }));
+  CHECK_FALSE(display);
 }
 
 }  // namespace

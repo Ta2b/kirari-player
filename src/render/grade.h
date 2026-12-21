@@ -22,9 +22,9 @@ namespace kirari::render {
 
 class Grade {
  public:
-  // VendorCallFailed: a hook cannot be read; FieldMissing: an expected //!PARAM is missing. The video output
-  // calls the grade before the YCbCr components are encoded, while the display keeps OUTPUT.
+  // The video output calls the grade before the YCbCr components are encoded, while the display keeps OUTPUT.
   enum class Target { Display, Yuv };
+  // VendorCallFailed: a hook cannot be read; FieldMissing: an expected //!PARAM is missing.
   static std::expected<Grade, Refusal> create(pl_gpu gpu, Target target = Target::Display);
 
   Grade(Grade&&) noexcept;
@@ -57,10 +57,8 @@ class Grade {
   std::expected<void, Refusal> set_looks(const std::array<const CubeLut*, kLookSlots>& luts);
   // The same, shared without a copy (the true-black ramp reuses the display's stack).
   std::expected<void, Refusal> set_looks(const std::array<std::shared_ptr<const CubeLut>, kLookSlots>& luts);
-  // The LUTs set, in slot order (nullptr: none); they live until the next set_looks.
-  std::array<const CubeLut*, kLookSlots> looks() const;
-  // The same, shared: a slot that repeats a LUT holds the same object as the first. Whoever keeps them
-  // compares them by identity, without a copy.
+  // The LUTs set, in slot order (nullptr: none), shared: a slot that repeats a LUT holds the same object as
+  // the first. Whoever keeps them compares them by identity, without a copy.
   std::array<std::shared_ptr<const CubeLut>, kLookSlots> shared_looks() const;
 
   // The single-table look (GradeParams::look_table, render/look_table.h): true when hooks() puts it in place

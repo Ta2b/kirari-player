@@ -4,7 +4,9 @@
 
 #include <cstdint>
 #include <iosfwd>
+#include <memory>
 #include <string>
+#include <utility>
 
 #include "app/play/player/latest_writer.h"
 #include "app/play/session/session.h"
@@ -23,7 +25,10 @@ std::string stats_line(const PresentRecord& record);
 // is only written by writer.
 class StatsSink {
  public:
-  StatsSink(std::ostream& out, LatestWriter& writer) : out_(out), writer_(writer) {}
+  // out is shared with the posted writes: a writer abandoned past its flush limit still writes to a live
+  // stream after the chain is gone.
+  StatsSink(std::shared_ptr<std::ostream> out, LatestWriter& writer)
+      : out_(std::move(out)), writer_(writer) {}
   ~StatsSink() { flush(); }
   StatsSink(const StatsSink&) = delete;
   StatsSink& operator=(const StatsSink&) = delete;
@@ -35,7 +40,7 @@ class StatsSink {
  private:
   static constexpr std::int64_t kEveryUs = 500'000;
   static constexpr std::size_t kMaxBytes = 64U << 10U;
-  std::ostream& out_;
+  std::shared_ptr<std::ostream> out_;
   LatestWriter& writer_;
   std::string pending_;
   std::uint64_t chunks_ = 0;

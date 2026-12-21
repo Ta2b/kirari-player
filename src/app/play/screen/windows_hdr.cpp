@@ -1,6 +1,7 @@
 // Windows HDR for the duration of playback (windows_hdr.h).
 #include "app/play/screen/windows_hdr.h"
 
+#include <chrono>
 #include <fstream>
 #include <span>
 #include <system_error>
@@ -130,6 +131,21 @@ void remove_marker(const std::filesystem::path& marker) {
   std::filesystem::remove(marker, ignored);
 }
 
+// A screen that was not set back (unplugged, TV off) is tried again at each launch, for kMarkerKept at most:
+// a screen gone for good does not keep a file forever.
+constexpr auto kMarkerKept = std::chrono::days(30);
+bool marker_expired(const std::filesystem::path& marker) {
+  std::error_code error;
+  const auto written = std::filesystem::last_write_time(marker, error);
+  return !error && std::filesystem::file_time_type::clock::now() - written > kMarkerKept;
+}
+
+#if defined(_WIN32)
+constexpr bool kSystemHdr = true;
+#else
+constexpr bool kSystemHdr = false;  // nothing to set back: the file is only removed
+#endif
+
 }  // namespace
 
 // --- The toggle ---
@@ -204,13 +220,16 @@ void WindowsHdr::apply(const Request& request) {
 
 void WindowsHdr::restore() {
   if (!switched_) return;
-  if (system_.set(*switched_, false, switched_api_))
+  // Not set back: the file stays, the next launch tries again (restore_left_hdr).
+  if (system_.set(*switched_, false, switched_api_)) {
     log_channel("app")->info("Windows HDR set back as it was ({})", *switched_);
-  else
-    log_channel("app")->warn("Windows HDR: screen {} could not be set back to SDR", *switched_);
+    remove_marker(marker_);
+  } else {
+    log_channel("app")->warn(
+        "Windows HDR: screen {} could not be set back to SDR, tried again at the next launch", *switched_);
+  }
   switched_.reset();
   switched_api_.reset();
-  remove_marker(marker_);
 }
 
 void restore_left_hdr(const std::filesystem::path& settings_dir) {
@@ -220,9 +239,17 @@ void restore_left_hdr(const std::filesystem::path& settings_dir) {
   std::string monitor;
   std::getline(in, monitor);
   in.close();
-  if (!monitor.empty() && set_hdr(monitor, false))
+  const bool restored = !monitor.empty() && set_hdr(monitor, false);
+  if (restored)
     log_channel("app")->info("Windows HDR left on by the previous session: set back ({})", monitor);
-  remove_marker(marker);
+  if (restored || monitor.empty() || !kSystemHdr || marker_expired(marker)) {
+    remove_marker(marker);
+  } else {
+    log_channel("app")->warn(
+        "Windows HDR left on by the previous session: screen {} not set back, tried again "
+        "at the next launch",
+        monitor);
+  }
 }
 
 }  // namespace kirari::app::play

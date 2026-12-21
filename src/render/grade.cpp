@@ -324,10 +324,6 @@ std::expected<void, Refusal> Grade::set_looks(
   return {};
 }
 
-std::array<const CubeLut*, kLookSlots> Grade::looks() const {
-  return impl_->looks();
-}
-
 std::array<std::shared_ptr<const CubeLut>, kLookSlots> Grade::shared_looks() const {
   return impl_->sources;
 }

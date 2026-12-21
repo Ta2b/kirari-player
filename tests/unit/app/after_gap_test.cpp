@@ -61,6 +61,9 @@ TEST_CASE("C12-09: announced sleep, pause and reopening of the chain, without se
   CHECK_FALSE(announced);
   CHECK(rig.session.paused());
   CHECK_FALSE(rig.sought_exact());  // the reopened chain starts again from the position
+  // F50-03: the message waits for the reopened chain's first frame, not for "Loading" to hide it.
+  CHECK_FALSE(rig.toast());
+  rig.controls.show_deferred(rig.screen.now_us);
   CHECK(rig.toast());
 }
 
@@ -72,6 +75,9 @@ TEST_CASE("C31-08: sleep seen only at wake-up, pause and reopening of the chain"
   CHECK(out.reopen);
   CHECK(rig.session.paused());
   CHECK_FALSE(rig.sought_exact());  // the reopened chain starts again from the position
+  // F50-03: the message waits for the reopened chain's first frame, not for "Loading" to hide it.
+  CHECK_FALSE(rig.toast());
+  rig.controls.show_deferred(rig.screen.now_us);
   CHECK(rig.toast());
 }
 

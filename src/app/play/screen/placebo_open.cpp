@@ -377,8 +377,8 @@ const char* pick_device(const ScreenOptions& options, ScreenImpl& impl) {
 // The device chosen and created, before anything is made on it: when the engines go to the compute family
 // (a graphics family of one queue: AMD, Intel), the same device again with async compute, so that the
 // compute family is one of libplacebo's pools and its images are shared with it (engine_queue.h). Its own
-// compute passes then go to queue 0 of that family, the engines keep the next one. False: the device is
-// lost and could not be created again.
+// compute passes then go to queue 0 of that family, the engines keep the next one. Refused that way, the
+// device is created again without async compute. False: the device could not be created again at all.
 template <class ScreenImpl>  // PlaceboScreen::Impl is private: the template avoids naming it
 bool share_with_engines(ScreenImpl& impl, pl_vulkan_params& params) {
   if (params.async_compute || !engines_outside_pools(impl.vk)) return true;
@@ -392,6 +392,12 @@ bool share_with_engines(ScreenImpl& impl, pl_vulkan_params& params) {
   params.async_compute = true;
   params.device_name = nullptr;
   std::copy(uuid->begin(), uuid->end(), std::begin(params.device_uuid));
+  impl.vk = pl_vulkan_create(impl.log, &params);
+  if (impl.vk != nullptr) return true;
+  // Refused with async compute (functions, memory): the same device without it, the engines then take the
+  // shared queue under its lock (engine_queue.h), rather than no screen at all.
+  impl.channel->warn("device refused with async compute: created again without it");
+  params.async_compute = false;
   impl.vk = pl_vulkan_create(impl.log, &params);
   return impl.vk != nullptr;
 }
@@ -822,7 +828,10 @@ std::expected<std::unique_ptr<PlaceboScreen>, Refusal> PlaceboScreen::open(const
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(impl->window, &width, &height);
-    if (width > 0 && height > 0) pl_swapchain_resize(impl->swapchain, &width, &height);
+    // The size noted: the first acquisition does not resize again nor count a resize that did not happen.
+    const OutputSize requested{.width = width, .height = height};
+    if (width > 0 && height > 0 && pl_swapchain_resize(impl->swapchain, &width, &height))
+      impl->swapchain_size = requested;
     SDL_ShowWindow(impl->window);
     SDL_RaiseWindow(impl->window);
   }
