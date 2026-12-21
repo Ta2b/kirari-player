@@ -4,7 +4,8 @@
 // dropped on it. Two players do not write play.toml, resume.tsv and the log at the same time, nor apply the
 // same update.
 //
-// Protocol: one UTF-8 line per file, then an empty line; the first one answers "ok".
+// Protocol: one UTF-8 line per file, then an empty line; the first one answers "ok", or "closing" once it
+// leaves its loop: the launch then waits for the channel and takes it (mark_instance_closing).
 #pragma once
 
 #include <chrono>
@@ -47,6 +48,12 @@ struct InstanceClaim {
 inline constexpr auto kTakeOverWait = std::chrono::seconds(10);
 InstanceClaim claim_instance(const std::filesystem::path& channel_dir, std::string_view key,
                              const std::vector<std::string>& files, bool take_over = false);
+
+// The player leaves its loop for good (closing, relaunch): the channel this process holds, still open until
+// the teardown ends (seconds, up to a minute when it is stuck), no longer acknowledges files nobody would
+// read. A following launch waits for it to go, at most kTakeOverWait, then takes the channel or starts alone.
+// Nothing if this process holds no channel.
+void mark_instance_closing();
 
 // Puts files back into SDL's queue, like a drag and drop coming from another launch (the window comes to the
 // front). False if SDL refuses one. Also used to hand back to the next loop the videos received during a wait

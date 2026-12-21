@@ -4,13 +4,10 @@
 #include <charconv>
 #include <format>
 #include <fstream>
-#include <memory>
 #include <sstream>
 #include <system_error>
 #include <thread>
 #include <utility>
-
-#include <SDL3/SDL_messagebox.h>
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/player/relaunch_target.h"
@@ -25,9 +22,6 @@ namespace kirari::app::play {
 namespace {
 
 constexpr std::chrono::milliseconds kPresentWatchTick{250};
-// The box before exiting: the player exits when it is closed, or after this delay without anyone to close it
-// (a bench, an unattended session); otherwise teardown would wait for the guard, hence for a click.
-constexpr std::chrono::seconds kStallBoxWait{30};
 
 }  // namespace
 
@@ -136,33 +130,20 @@ void PresentWatch::stalled(const char* stage, std::int64_t for_us) {
                    "card and driver"
                  : "a first freeze, noted: a second one will turn presentation feedback off here",
              core::to_utf8(file_.filename()));
-  log->flush();
-  if (tell_) tell_then_wait(confirmed);
+  // Written before the box: nobody may close it, and the exit that follows skips close_log.
+  constexpr std::chrono::seconds kFlushLimit{2};
+  (void)flush_log(kFlushLimit);
+  // The box before exiting: the player exits when it is closed, or after kStuckBoxWait without anyone to
+  // close it; otherwise teardown would wait for the guard, hence for a click.
+  if (tell_)
+    tell_before_exit(confirmed
+                         ? i18n::tr("Kirari stopped responding inside the graphics driver and will close. "
+                                    "Start it again: it will present frames without presentation "
+                                    "feedback on this driver.")
+                         : i18n::tr("Kirari stopped responding inside the graphics driver and will close. "
+                                    "Start it again: if it freezes there once more, it will present "
+                                    "frames without presentation feedback on this driver."));
   exit_stuck("presentation frozen in the driver");
-}
-
-void PresentWatch::tell_then_wait(bool confirmed) {
-  auto closed = std::make_shared<std::atomic<bool>>(false);
-  const char* const text =
-      confirmed ? i18n::tr(
-                      "Kirari stopped responding inside the graphics driver and will close. "
-                      "Start it again: it will present frames without presentation "
-                      "feedback on this driver.")
-                : i18n::tr(
-                      "Kirari stopped responding inside the graphics driver and will close. Start it "
-                      "again: if it freezes there once more, it will present frames without "
-                      "presentation feedback on this driver.");
-  auto box = start_thread("presentation mailbox frozen", ThreadReport([](const Refusal&) {}),
-                          [closed, text](const std::stop_token&, const ThreadReport&) {
-                            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kirari Player", text, nullptr);
-                            closed->store(true, std::memory_order_release);
-                          });
-  if (!box) return;
-  // Detached: the exit that follows takes it away, closed or not.
-  box->detach();
-  const auto until = std::chrono::steady_clock::now() + kStallBoxWait;
-  while (!closed->load(std::memory_order_acquire) && std::chrono::steady_clock::now() < until)
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
 }  // namespace kirari::app::play

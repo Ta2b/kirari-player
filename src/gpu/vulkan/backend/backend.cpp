@@ -490,6 +490,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
       artifact.reduced = data->notice;  // said at each launch, not only at build time
       artifact.reused = true;
+      log_reused(model, *data);
       net::touch_artifact(artifact.path);  // served: kept by purge_unused_artifacts
       const std::size_t size = bytes->size();
       net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), size);  // C45-07
@@ -567,6 +568,27 @@ void VulkanBackend::announce_half_storage(const ModelSpec& model, net::ArtifactD
     log(BackendLogLevel::Warn, std::format("{}: float32 network computed in float16 to gain speed (loss "
                                            "against float32 and gain not measured)",
                                            model.id));
+}
+
+// The gate's lines are only written at build time: without this one, the log of a later session could not
+// tell a slow card from a network the gate sent back to the reference kernels (three times slower).
+void VulkanBackend::log_reused(const ModelSpec& model, const net::ArtifactData& data) const {
+  std::size_t at_reference = 0;
+  if (auto reference = net::reference_choices(data.graph, profile_.target);
+      reference && reference->size() == data.choices.size()) {
+    for (std::size_t i = 0; i < data.choices.size(); ++i)
+      if (data.choices[i] == (*reference)[i]) ++at_reference;
+  }
+  const PrecisionNotice& notice = data.notice;
+  const std::string reduced = notice.layers == 0 ? std::string()
+                              : notice.loss_measured
+                                  ? std::format(", reduced precision on {} layers ({:.1f} dB against float)",
+                                                notice.layers, notice.loss_db)
+                                  : std::format(", reduced precision on {} layers", notice.layers);
+  log(BackendLogLevel::Info,
+      std::format("{}: engine read from the cache, {} of {} nodes at their reference kernel{}{}", model.id,
+                  at_reference, data.choices.size(), reduced,
+                  data.half_storage ? ", float32 network computed in float16" : ""));
 }
 
 // The autotuner's measurements, saved after a build; a cache that cannot be written only costs them.

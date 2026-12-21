@@ -227,10 +227,10 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
 }
 
 // The language changes live on the Welcome screen: the texts already made are remade in the new one. The data
-// (card, engines, level, screen) are copied here, the view going elsewhere.
+// (card, engines, screen) are copied here, the view going elsewhere; the level follows the engines ticked.
 std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here, core::Settings saved,
-                                                 Tier tier, int height, double hertz) {
-  return [gpu = std::move(gpu), here, saved = std::move(saved), tier, height, hertz](FirstRunView& shown) {
+                                                 int height, double hertz) {
+  return [gpu = std::move(gpu), here, saved = std::move(saved), height, hertz](FirstRunView& shown) {
     const FirstRunView fresh = first_run_view(gpu, here, saved);
     shown.gpu = fresh.gpu;
     for (EngineRow& row : shown.engines) {
@@ -238,6 +238,7 @@ std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here,
           std::ranges::find(fresh.engines, row.offer.id, [](const EngineRow& r) { return r.offer.id; });
       if (same != fresh.engines.end()) row.status = same->status;
     }
+    const Tier tier = wizard_tier(gpu, here, settings_after(shown, saved));
     shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
     shown.tier_detail = std::string(tier_summary(tier));
     shown.display_line = display_text(height, hertz);
@@ -346,10 +347,13 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
       log->warn("calibration.toml: {}", saved.error().detail);
   }
   if (!calibration && wizard.by_hand) {
+    // The engine the by-hand chain will play under: its level, not the table's CUDA rank, frozen in Custom.
     const GpuFacts gpu = gpu_facts(s.screen);
-    chosen_play = settings_by_hand(
-        std::move(chosen_play), machine_of(s.screen.window(), estimate_tier(gpu).tier, nullptr, std::nullopt,
-                                           matrix_units(gpu), engines_here(s.paths).on_cuda));
+    const EnginesHere here = engines_here(s.paths);
+    chosen_play =
+        settings_by_hand(std::move(chosen_play),
+                         machine_of(s.screen.window(), wizard_tier(gpu, here, engines), nullptr, std::nullopt,
+                                    matrix_units(gpu), plays_on_cuda(gpu, here, engines)));
     log->info("wizard: settings by hand, Custom from the estimate for this card");
   }
   integrate(s.paths, wizard, engines);
@@ -376,7 +380,6 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   FirstRunView view = first_run_view(gpu, here, engines);
   const std::filesystem::path play_path = paths::play_settings(s.engines_path.parent_path());
   view.during_playback = during_playback;
-  const TierEstimate estimate = estimate_tier(gpu);
   const bool from_start = s.options.first_run || s.restart_wizard;
   view.facts.hdr_display = s.screen.hdr_output();  // "HDR colours" is only offered to a screen in HDR
   view.facts.steady_recommended = std::ranges::any_of(view.engines, [](const EngineRow& row) {
@@ -385,16 +388,19 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   view.card = gpu;
   view.video_waiting = !during_playback && !s.options.file.empty();
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
-  view.tier_line = i18n::tr_format("Estimated level: {}", tier_label(estimate.tier));
-  view.tier_detail = std::string(tier_summary(estimate.tier));
   host_notes(view, gpu, s.screen.window());
-  view.retranslate = retranslation(gpu, here, engines, estimate.tier, display_height(s.screen.window()),
+  view.retranslate = retranslation(gpu, here, engines, display_height(s.screen.window()),
                                    display_refresh_hz(s.screen.window()));
+  view.retranslate(view);
   start_from_saved(view.wizard, play_path);
   if (view.wizard.at == 0) keep_before_wizard(play_path);
   const auto on_step = [&](FirstRunView& shown) {
     if (!during_playback) save_wizard_progress(s.engines_path, play_path, shown, engines);
-    follow_bench(s, shown, play_path, estimate.tier, engines);
+    // The level of the engines ticked so far (CUDA unticked: Vulkan's level).
+    const Tier tier = wizard_tier(gpu, here, settings_after(shown, engines));
+    shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
+    shown.tier_detail = std::string(tier_summary(tier));
+    follow_bench(s, shown, play_path, tier, engines);
   };
   int furthest = engines.first_run_step;
   auto chosen_view =

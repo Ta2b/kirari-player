@@ -32,9 +32,8 @@ int span_height_cap(int width, int height) {
 }
 
 WorkSize chain_work_size(bool upscale, bool restore_lines, int width, int height, int work_height) {
-  const bool runs = span_runs(upscale, restore_lines, height, work_height);
-  if (upscale && !runs) return work_size(width, height, 0);
-  if (!runs) return work_size(width, height, work_height);
+  // Without SPAN nothing brings the picture back up: the source keeps its size.
+  if (!span_runs(upscale, restore_lines, height, work_height)) return work_size(width, height, 0);
   const int cap = span_height_cap(width, height);
   const int lines = work_height > 0 ? std::min(work_height, cap) : cap;
   return work_size(width, height, lines);

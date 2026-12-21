@@ -221,6 +221,76 @@ TEST_CASE("C31-03: a relaunched player does not pass its video to the old one th
   SDL_Quit();
 }
 
+// The player leaves its loop (closing, relaunch) but holds the channel through its teardown: a file sent then
+// went into a queue nobody reads, answered "ok" (E19-01, E51-01, E52-05). Now the launch waits for the
+// channel and opens its own window.
+TEST_CASE("Single instance: a launch after the player left its loop is not acknowledged (E19-01)",
+          "[app][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-closing";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::string key = instance_key(dir);
+  auto closing = claim_instance(dir, key, {});
+  REQUIRE(closing.listener != nullptr);
+  mark_instance_closing();
+  // The teardown ends a little later, and the channel goes with it.
+  auto leaving = std::async(std::launch::async, [&closing] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    closing.listener.reset();
+  });
+  const auto start = std::chrono::steady_clock::now();
+  auto next = claim_instance(dir, key, {"/x/b.mkv"});
+  leaving.get();
+  CHECK_FALSE(next.forwarded);
+  CHECK(next.listener != nullptr);  // the next launch holds the channel
+  CHECK(std::chrono::steady_clock::now() - start < kTakeOverWait);
+  SDL_Event event{};
+  bool dropped = false;
+  while (SDL_PollEvent(&event))
+    dropped = dropped || (event.type == SDL_EVENT_DROP_FILE && event.drop.data != nullptr &&
+                          std::string_view(event.drop.data) == "/x/b.mkv");
+  CHECK_FALSE(dropped);
+  // The new holder takes files as usual.
+  const auto third = claim_instance(dir, key, {"/x/c.mkv"});
+  CHECK(third.forwarded);
+  next.listener.reset();
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+
+#ifndef _WIN32
+// A message cut (size limit, sender gone mid-way) loses the paths after the cut: it is not acknowledged, the
+// sender opens its own window (E19-04).
+TEST_CASE("Single instance: a cut message is not acknowledged (E19-04)", "[app][instance]") {
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-instance-cut";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  auto holder = claim_instance(dir, instance_key(dir), {});
+  REQUIRE(holder.listener != nullptr);
+  const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  REQUIRE(fd >= 0);
+  sockaddr_un address{};
+  address.sun_family = AF_UNIX;
+  const std::string text = (dir / "instance.sock").string();
+  REQUIRE(text.size() < sizeof(address.sun_path));
+  std::memcpy(static_cast<char*>(address.sun_path), text.c_str(), text.size() + 1);
+  REQUIRE(::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0);
+  const std::string cut = "/x/a.mkv\n/x/b.m";  // without the empty line that ends a message
+  REQUIRE(::send(fd, cut.data(), cut.size(), 0) == static_cast<ssize_t>(cut.size()));
+  ::shutdown(fd, SHUT_WR);
+  std::array<char, 16> reply{};
+  const ssize_t got = ::recv(fd, reply.data(), reply.size(), 0);  // the server closes without a word
+  CHECK(got <= 0);
+  ::close(fd);
+  holder.listener.reset();
+  SDL_Quit();
+  std::filesystem::remove_all(dir);
+}
+#endif
+
 TEST_CASE("Single instance: the options of everyday use share the instance (D19-01)", "[app][instance]") {
   const std::array<std::string_view, 2> fullscreen{"--fullscreen", "a.mkv"};
   const std::array<std::string_view, 4> shortcut{"--window=1280x720", "--mute", "--start", "90"};

@@ -248,7 +248,7 @@ std::expected<BenchReading, Refusal> play_variant(const BenchPlan& plan, const V
   return std::move(*trial.reading);
 }
 
-// --- Comparateur A/B ---
+// --- A/B comparator ---
 
 std::expected<CompareOutcome, Refusal> run_compare(const BenchPlan& plan, const Variant& a, const Variant& b,
                                                    const std::stop_token& stop,

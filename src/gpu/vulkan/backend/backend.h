@@ -145,6 +145,8 @@ class VulkanBackend final : public Backend {
                                              Progress& progress);
   // The float16 storage of a float32 network, put in the notice and logged.
   void announce_half_storage(const ModelSpec& model, net::ArtifactData& data) const;
+  // A network read back from the cache: what its build decided, in the log of each session.
+  void log_reused(const ModelSpec& model, const net::ArtifactData& data) const;
   // The autotuner's measurements after a build: a cache that cannot be written is said, without a refusal.
   void save_measurements(const net::Autotuner& tuner) const;
   // build() of a single network, on a request already made: the pieces of fused RIFE go through it with their

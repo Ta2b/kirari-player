@@ -369,11 +369,9 @@ void SettingsPanel::draw_undo_redo() {
 void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoices& choices,
                                 const PlaySettings& before, bool delay_held, bool sub_delay_held,
                                 std::vector<Input>& actions, Result& result) {
-  // A chain setting made by hand: the preset becomes Custom (the values stay). Before the history: a setting
-  // and its switch to Custom make only one undo entry.
-  if (draft_.preset != Preset::Custom && draft_.preset == before.preset &&
-      preset_chain_differs(before, draft_))
-    draft_.preset = Preset::Custom;
+  // A chain setting made by hand: the preset becomes Custom (the values stay); an Auto taste keeps Auto.
+  // Before the history: a setting and its switch to Custom make only one undo entry.
+  draft_.preset = preset_after_edit(before, draft_);
   // Undo and redo: a state is only kept when no slider is held any more (a drag counts as a single change).
   if (!ImGui::IsAnyItemActive()) history_.settle(draft_, std::exchange(panel::state().changed_label, {}));
   draw_undo_redo();

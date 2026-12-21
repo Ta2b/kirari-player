@@ -55,7 +55,6 @@
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "audio/devices.h"
-#include "chain/plan/gmfss_engine.h"
 #include "chain/plan/model_choice.h"
 #include "core/clock.h"
 #include "core/engines.h"
@@ -168,13 +167,6 @@ bool home_upscale_vulkan(const HomeState& st, bool on_cuda) {
   return preferred ? *preferred == core::EngineId::Vulkan : !on_cuda;
 }
 
-// The effective engine is only known at opening: the one the plan's rule presumes (gmfss_engine.h).
-bool home_gmfss_supported(const HomeState& st, GpuVendor vendor, bool cuda_present) {
-  return gmfss_runs_on(gmfss_engine({.vendor = vendor,
-                                     .cuda_present = cuda_present,
-                                     .cuda_chosen = chosen(st.engines, core::EngineId::Cuda)}));
-}
-
 // What the menu offers without an open video: the machine's models and engines, the typical source.
 SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
   const auto model = choose_model(h.options, h.paths.home, running, h.paths.models);
@@ -186,9 +178,10 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   const std::optional<DrbaModel> drba_file = find_distil_drba(places);
   const bool drba = drba_file.has_value();
   const bool on_cuda = cuda_backend_present(h.paths);
-  const bool gmfss_supported = home_gmfss_supported(st, gpu_facts(h.screen).vendor, on_cuda);
+  // Every engine of the player runs GMFSS: offered as soon as its graphs are there, the open engine confirms
+  // it (BackendCaps::gmfss).
   GmfssMenuProbe probe;
-  const GmfssAvailability gmfss = gmfss_supported ? probe.read(places) : GmfssAvailability{};
+  const GmfssAvailability gmfss = probe.read(places);
   const std::int64_t period = display_period_us(h.screen.window());
   const std::optional<DisplayFacts> display = window_display(h.screen.window());
   SettingsChoices choices{
@@ -214,7 +207,7 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .default_rife_model = rife ? rife->default_name : std::string(),
       .rife_folder = places.empty() ? std::string() : core::to_utf8(places.front()),
       .refresh_motion_models =
-          motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), gmfss_supported, std::move(probe)),
+          motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), true, std::move(probe)),
       .hdr_output = hdr_wanted(running.hdr_mode, h.options.sdr, content_peak_nits(h.screen.window())),
       .auto_peak = auto_peak_nits(content_peak_nits(h.screen.window())),
       .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],

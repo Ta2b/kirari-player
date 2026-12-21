@@ -18,6 +18,7 @@
 #include "app/play/settings/paths.h"
 #include "app/play/ui/calibration_run.h"
 #include "app/play/ui/calibration_view.h"
+#include "app/play/ui/first_run.h"
 #include "app/play/ui/home_screen.h"
 #include "chain/plan/gpu_facts.h"
 #include "chain/plan/gpu_tier.h"
@@ -49,6 +50,14 @@ BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
 }
 
 namespace {
+
+// The level the search starts from: the estimate for the engine the runs will play under (wizard_tier), as
+// playback and the menu take it.
+Tier calibration_tier(const GpuFacts& gpu, const PlayerPaths& paths, const std::filesystem::path& data_dir) {
+  core::Settings engines;
+  if (auto stored = load_engine_settings(paths::engine_settings(data_dir))) engines = std::move(*stored);
+  return wizard_tier(gpu, EnginesHere{.on_cuda = cuda_backend_present(paths)}, engines);
+}
 
 // --- Result ---
 
@@ -103,7 +112,7 @@ class CalibrationScreen {
         hdr_(base_.grade && screen.hdr_output()),
         gpu_(gpu_facts(screen)),
         run_(calibration_plan(screen, paths, data_dir), display_height(screen.window()),
-             estimate_tier(gpu_).tier) {
+             calibration_tier(gpu_, paths, data_dir)) {
     view_ = {.custom = base_.preset != Preset::Auto};
     start(base_);
   }

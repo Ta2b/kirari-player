@@ -57,10 +57,13 @@ std::string stage_signature(ChainStage stage, const PlaySettings& s, int source_
   const bool after = s.upscale && warp_after_span(s.span_order, output_height,
                                                   order_factor(s, rates.display_hz, rates.source_fps));
   // The per-pair scale loads a second RIFE and reduces a and b: its refusal does not hold without it
-  // (unticking it brings interpolation back without waiting for the player to close).
-  return std::format("motion|{}|{}|{}|{}|{}|{}|{}|{}|{}", common, name(s.motion_engine), s.rife_model,
-                     s.rife_fused, s.drba_fused, s.pair_scale ? "half" : "full", s.upscale,
-                     name(s.span_order), after ? "warp-after" : "warp-before");
+  // (unticking it brings interpolation back without waiting for the player to close). The motion at 720p,
+  // the cubic warp and the smoothed drawings change what is built and its memory: lightening the chain with
+  // them tries it again.
+  return std::format("motion|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", common, name(s.motion_engine),
+                     s.rife_model, s.rife_fused, s.drba_fused, s.pair_scale ? "half" : "full",
+                     s.motion_720p ? "720p" : "work", s.cubic_warp ? "cubic" : "linear", s.smooth_drawings,
+                     s.upscale, name(s.span_order), after ? "warp-after" : "warp-before");
 }
 
 // --- Session memory ---
@@ -220,22 +223,28 @@ std::optional<StagePlan> plan_stages(const PlaySettings& wanted, const StageMemo
     if (refused != nullptr) {
       if (!allow_drop) return std::nullopt;
       plan.settings.temporal_fix = TemporalFix::Off;
-      plan.notes.push_back(
-          {.stage = ChainStage::Upscale, .change = StageChange::Fallback, .refusal = refused->refusal});
+      // Said on screen at the reopening that follows the refusal, in the panel afterwards: SPAN plays intact.
+      plan.notes.push_back({.stage = ChainStage::Upscale,
+                            .change = StageChange::Fallback,
+                            .refusal = refused->refusal,
+                            .part = StagePart::TemporalFix,
+                            .fresh = refused->file == file});
     }
   }
   // SPAN first: retiring it changes the work size, hence interpolation's signature.
   for (const ChainStage stage : {ChainStage::Upscale, ChainStage::Motion}) {
     // TemporalFix can run after a permanent refusal of SPAN that changed the work size. Its own cancellation
-    // applies after this fallback, before any new motion model.
+    // applies after this fallback, before any new motion model. It retires TemporalFix alone: SPAN loads
+    // before it (chain_setup.cpp), its engine already built.
     if (stage == ChainStage::Motion && plan.settings.temporal_fix != TemporalFix::Off) {
       const auto* refused = memory.find(ChainStage::Upscale, temporal_cancel_signature(library), file);
       if (refused != nullptr && refused->cancelled) {
         if (!allow_drop) return std::nullopt;
         plan.settings.temporal_fix = TemporalFix::Off;
-        if (plan.settings.upscale) drop(ChainStage::Upscale, plan.settings);
-        plan.notes.push_back(
-            {.stage = ChainStage::Upscale, .change = StageChange::Cancelled, .refusal = refused->refusal});
+        plan.notes.push_back({.stage = ChainStage::Upscale,
+                              .change = StageChange::Cancelled,
+                              .refusal = refused->refusal,
+                              .part = StagePart::TemporalFix});
       }
     }
     // "Cancel and watch" holds for the whole preparation of this video: SPAN cancelled, the work size changes
@@ -270,7 +279,9 @@ namespace {
 
 i18n::Translated note_text(const StageNote& note) {
   if (note.part == StagePart::TemporalFix)
-    return i18n::ui_tr("Temporal stabilization unavailable: playing without it");
+    return note.change == StageChange::Cancelled
+               ? i18n::ui_tr("Engine build cancelled: playing without temporal stabilization")
+               : i18n::ui_tr("Temporal stabilization unavailable: playing without it");
   if (note.part == StagePart::Gmfss) return i18n::ui_tr("GMFSS unavailable: RIFE plays instead");
   const bool span = note.stage == ChainStage::Upscale;
   switch (note.change) {

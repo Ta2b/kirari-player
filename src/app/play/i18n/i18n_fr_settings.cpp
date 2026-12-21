@@ -42,6 +42,8 @@ constexpr std::array kSettingsPages{
     Entry{"lighter models (SPAN Performance, RIFE 4.22 lite)",
           "modèles plus légers (SPAN Performance, RIFE 4.22 lite)"},
     Entry{"lighter SPAN model (Performance)", "modèle SPAN plus léger (Performance)"},
+    Entry{"ArtCNN C4F16 instead of SPAN (no matrix units)",
+          "ArtCNN C4F16 au lieu de SPAN (pas d'unités matricielles)"},
     Entry{"FP16 · f32 sums", "FP16 · sommes f32"},
     Entry{"lighter interpolation model (RIFE 4.22 lite)",
           "modèle d'interpolation plus léger (RIFE 4.22 lite)"},
