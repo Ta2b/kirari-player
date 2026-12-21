@@ -72,16 +72,20 @@ L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`); the D
 (`nets/gmfss`); fast GMFlow, its global key prefetch, paired and compact MLP, indexed attention and skipped
 padding rows (`nets/gmflow`). Several change the order of the sums, hence the image's bits.
 
-One choice remains on every Ada card: the RGB read of the compact RIFE encoder through `mma` m16n8k8
-(`kernels/conv/pick.cu`, built for sm 8.9 only). It has no recorded measurement yet: ABBA on the encoder with and
-without it (`tools/bench/trt_abba.py`) decides whether it stays on Ada, extends to sm 8.0 and later, or goes.
+The RIFE presets (`native_preset`, `nets/rife/engine.cpp`) and the RGB read of the compact RIFE encoder through
+`mma` m16n8k8 (`mma_rgb_k8`, `kernels/conv/pick.cu`, built for sm 8.9 only, taken by those presets or by the
+`KIRARI_AB_RIFE_TUNE` bench) have no recorded measurement yet. They have no switch, so each one is in the trial
+registry with a date and is measured against a build without it: `tools/bench/pr_bench.sh` on a branch where
+`native_preset` returns nothing, then on one without `mma_rgb_k8`, RIFE 4.25 and 4.22 lite at 1080p on the RTX
+4070 Ti (frames, and the nsys range "fused RIFE engine"). Kept if faster, deleted otherwise; two presets split K
+(block 1 of 4.25), so their image differs in its last bits from the reference shape.
 
 Extending them to another card takes an ABBA measurement on it and a bit-identical image.
 
 ### Precision given up for speed
 
 Where the native kernels sum in f16 rather than f32 to gain time, it is said here, with its measurement or "not
-measured". SPAN's Quality notch, or "Speed over precision" unchecked (`strict_precision`,
+measured". SPAN's Quality notch, or "Quality · FP32" in the Vulkan Precision list (`strict_precision`,
 `app/play/settings/settings.h`, carried by `gpu::kStrictPrecision`), turns off those that have an f32 form.
 
 | Where | Sums | Loss | Gain | With precision asked for |
@@ -202,11 +206,11 @@ The gain comes from the autotuner's timings when it measured this card, otherwis
 times the table recorded relative to each layer's fastest rank, on the table's card, said as "on the reference
 card". A choice from the user's cache has no gain.
 
-DistilDRBA's fused block 2 sums in float16 on a card with matrices only when "Speed over precision" is checked
-(0.02 dB against the float interpreter, window 0.998 → 0.930 ms, RTX 4070 Ti, 1080p); unchecked, it stays under
-the strict gate like the rest. The fixed part of each DistilDRBA block head (`net/head_split.h`) is a float16
-tensor added to the rest: one more float16 rounding of the size of an activation's storage, not measured; keeping
-it in float needs a float input to the fused engine, to measure on the card first.
+DistilDRBA's fused block 2 sums in float16 on a card with matrices only when the Precision list is not on "Quality ·
+FP32" (0.02 dB against the float interpreter, window 0.998 → 0.930 ms, RTX 4070 Ti, 1080p); on it, it stays under the
+strict gate like the rest. The fixed part of each DistilDRBA block head (`net/head_split.h`) is a float16 tensor added
+to the rest: one more float16 rounding of the size of an activation's storage, not measured; keeping it in float needs a
+float input to the fused engine, to measure on the card first.
 
 ### Diagnostics
 
@@ -268,14 +272,18 @@ Every trial has one line in the registry `src/app/play/player/trial_options.h` w
 to compare or fall back.
 
 - **SPAN** (Secours, on by default: `KIRARI_AB_SPAN_GATE_CAT`, `KIRARI_AB_SPAN_L1_INPUT`,
-  `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu fallback `experimental.sharp1_winograd`), **RIFE** (Secours:
-  `KIRARI_AB_RIFE_RESIDENT`): decided with their migration. `KIRARI_AB_SPAN_L1_INPUT` and the vertical
-  `gate_cat` are on by default on the measurement card only: `=0` turns them off (the earlier path), while
-  `KIRARI_AB_SPAN_GATE_CAT=1` turns on the direct `gate_cat`, off by default.
+  `KIRARI_AB_SPAN_SHARP1_WINOGRAD`, the menu fallback `experimental.sharp1_winograd`): no measurement recorded
+  yet. `KIRARI_AB_SPAN_L1_INPUT` and the vertical `gate_cat` are on by default on the measurement card only:
+  `=0` turns them off (the earlier path), while `KIRARI_AB_SPAN_GATE_CAT=1` turns on the direct `gate_cat`, off
+  by default. Each one is decided on an ABBA on the RTX 4070 Ti, CUDA, 1080p source, A the default and B the
+  former path: `tools/bench/bench.sh --b-env="KIRARI_AB_SPAN_GATE_CAT=0"` on Balanced (b8f64) then Sharp1
+  (b5f48), `--b-env="KIRARI_AB_SPAN_L1_INPUT=0"` on Balanced, `--b-env="KIRARI_AB_SPAN_SHARP1_WINOGRAD=0"` on
+  Sharp1 Performance (b5f48), which also measures `experimental.sharp1_winograd` (the same path). Kept as
+  default if the gain holds over five rounds, deleted otherwise.
 - **CUDA RIFE without a preset** (Essai, `KIRARI_AB_RIFE_TUNE=1`): a card or size other than the RTX 4070 Ti at
   1920 × 1088 tunes each layer on the bench (same bits as the reference shape, above) instead of taking the
   reference shape everywhere. To keep as default if the pair gets faster for a bearable load time: measure a
-  1920 × 800 clip in RIFE 4.25 on the reference card with and without it (`tools/bench/trt_abba.py`, nsys range
+  1920 × 800 clip in RIFE 4.25 on the reference card with and without it (`tools/bench/bench.sh`, nsys range
   "fused RIFE engine", and the log time between "engine" and "ready").
 - **CUDA reductions** (Essai): `KIRARI_AB_WARP_PAN_ONCE=1` computes `pan_global` once per pair instead of once per
   warp (same estimate); `KIRARI_AB_ORDERED_REDUCTIONS=1` sums `pair_diff` and `frame_stats` in two fixed-order
@@ -304,11 +312,12 @@ to compare or fall back.
   - `--no-gmfss-feature-reuse` (Secours, bit `kTrialGmfssFeatureReuse`): recomputes FeatureNet on both sides;
     reusing it, the second consecutive pair at 19.47 ms median against 21.95 ms, same FP16 codes.
 
-  Each one is kept or deleted on an ABBA (`tools/bench/trt_abba.py`, GMFSS alone, 1080p) on the reference card;
+  Each one is kept or deleted on an ABBA (`tools/bench/bench.sh`, GMFSS alone, 1080p) on the reference card;
   "no time recorded" means that ABBA is the measurement.
 - **Vulkan**:
   - `--vk-int8-dot4` (bit `kTrialVkInt8Dot4`): SPAN Performance (INT8) in dot4 on a card without cooperative
-    matrices;
+    matrices; measured by `tools/bench/bench.sh --a="--debug --vk-no-matrix" --b="--debug --vk-no-matrix
+    --vk-int8-dot4"` under Vulkan, SPAN Performance, 1080p, on the RTX 4070 Ti;
   - `--vk-coopmat-m8` (bit `kTrialVkCoopmatM8`): the `coopmat_m8` variant (8 × 16 × 16 tiles of Intel Xe2 XMX
     under ANV, `net/conv_m8.h`), no longer proposed by default since it never ran on a B580 or a Lunar Lake;
   - `--vk-weights-columns` (bit `kTrialVkWeightsColumns`): on RDNA 3 and 4, coopmat and `cN_wino` weights stored

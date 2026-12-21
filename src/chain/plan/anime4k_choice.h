@@ -1,6 +1,7 @@
-// Anime4K in the model list (Video > Model): two entries next to the SPAN ONNX models, which need no file and
-// no network engine. The `model` setting of play.toml names them "anime4k-fast" and "anime4k-hq"; an older
-// player, which does not know them, reads them as a model outside the catalog and takes the default model.
+// Anime4K in the model list (Video > Upscaling): two entries next to the SPAN ONNX models, which need no file
+// and no network engine. The `model` setting of play.toml names them "anime4k-fast" and "anime4k-hq"; an
+// older player, which does not know them, reads them as a model outside the catalog and takes the default
+// model.
 // `--model=anime4k-fast` also chooses them for one playback.
 //
 // Anime4K upscales like SPAN (render/anime4k.h): the same working height, the same downscale, the same ×2,

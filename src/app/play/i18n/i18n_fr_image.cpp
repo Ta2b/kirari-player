@@ -144,8 +144,8 @@ constexpr std::array kImageTabs{
         "pendant que le décor bouge. Solide sur les motifs fins répétés (barreaux, grilles). Plus léger que "
         "RIFE jusqu'à ×5, plus lourd au-delà. Une image de retard."},
     Entry{"The lightest RIFE, with fine lines.", "Le RIFE le plus léger, aux traits fins."},
-    Entry{"The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite.",
-          "Le RIFE le plus précis, pour environ 15 % de calcul en plus que RIFE 4.22 lite."},
+    Entry{"The most precise RIFE, slightly heavier than RIFE 4.22 lite.",
+          "Le RIFE le plus précis, un peu plus lourd que RIFE 4.22 lite."},
     Entry{
         "Adds frames between the video's own frames for smoother motion, as many as the display and the "
         "graphics card allow. Listed roughly from lightest to heaviest; each model has its strengths, the "

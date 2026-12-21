@@ -220,6 +220,8 @@ constexpr std::array kSystemPages{
     Entry{"Suggested name", "Nom proposé"},
     Entry{"The output is an MKV, MP4 or MOV: its name ends in .mkv, .mp4 or .mov.",
           "Le fichier exporté est un MKV, un MP4 ou un MOV : son nom finit par .mkv, .mp4 ou .mov."},
+    Entry{"The flash limiter does not apply to the file: its flashes stay as in the source.",
+          "Le limiteur de flashs ne s'applique pas au fichier : ses flashs restent ceux de la source."},
     Entry{"This file exists: it is replaced only when the export succeeds.",
           "Ce fichier existe : il n'est remplacé qu'à la fin d'un export réussi."},
     Entry{"This file is the video being played.", "Ce fichier est la vidéo lue."},
