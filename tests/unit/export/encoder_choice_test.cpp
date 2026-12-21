@@ -165,4 +165,18 @@ TEST_CASE("Encoder: labels", "[export]") {
   CHECK(label(Quality::Standard) == "Standard");
 }
 
+// E41-04: an encoder that does not know a rate-control option would encode at its default bitrate; such an
+// option fails the attempt, the others are only reported.
+TEST_CASE("Encoder: the options that set the quality are told apart", "[export]") {
+  for (const char* key : {"cq", "crf", "qp", "global_quality", "rc", "rc_mode", "rate_control"})
+    CHECK(sets_quality(key));
+  for (const char* key : {"tune", "preset", "multipass", "tf_level", "lookahead_level", "spatial-aq", "bf"})
+    CHECK_FALSE(sets_quality(key));
+  // The hardware encoders of the GPU vendors set their quality explicitly: the rule has something to guard.
+  for (const GpuVendor vendor : {GpuVendor::Nvidia, GpuVendor::Amd, GpuVendor::Intel}) {
+    const EncoderCandidate first = encoder_candidates(Codec::Hevc, Quality::VeryHigh, vendor).front();
+    CHECK(std::ranges::any_of(first.options, [](const EncoderOption& o) { return sets_quality(o.key); }));
+  }
+}
+
 }  // namespace kirari::exporter

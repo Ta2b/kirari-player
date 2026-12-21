@@ -29,7 +29,7 @@ std::string file_name_safe(std::string_view name);
 std::string screenshot_clock(std::int64_t position_us);
 
 // The path of video's screenshot at position_us under folder; a file already there, or a name reserved by a
-// screenshot still waiting to be written (taken), gives "… (2).png".
+// screenshot still waiting to be written (taken), gives "… (2).png"; an empty path if "(999)" is taken too.
 std::filesystem::path screenshot_path(const std::filesystem::path& folder, const std::filesystem::path& video,
                                       std::int64_t position_us,
                                       const std::function<bool(const std::filesystem::path&)>& taken = {});

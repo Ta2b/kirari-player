@@ -77,6 +77,11 @@ std::string path_problem(const std::filesystem::path& output, const std::filesys
     return i18n::tr("This folder does not exist.");
   if (std::filesystem::equivalent(output, source, error))
     return i18n::tr("This file is the video being played.");
+  // The export would stop at 4 GiB, after tens of minutes: refused before it starts.
+  if (on_fat32(output.parent_path()))
+    return i18n::tr(
+        "This drive is FAT32: a file there stops at 4 GiB, too small for an export. Choose a "
+        "folder on an NTFS, exFAT or ext4 drive.");
   return {};
 }
 

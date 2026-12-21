@@ -2,12 +2,13 @@
 // block or an error MP4 hides behind an end of file are retried like the video read (av/read_retry.h), and
 // audio goes to the end; a failure that lasts, or does not heal, stops the copies and says so (copy_error),
 // the encoded video stays; a requested stop cuts the wait. A source that does not start at 0 gives a file
-// that does.
+// that does. The finished file survives a refused final rename.
 #include "export/muxer.h"
 
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <stop_token>
 #include <string>
@@ -16,7 +17,10 @@
 
 #include "../../support/scratch_dir.h"
 #include "clip_writer.h"
+#include "core/utf8_path.h"
 #include "export/av_handles.h"
+#include "export/export_writer.h"
+#include "export/partial_file.h"
 
 namespace kirari::exporter {
 namespace {
@@ -214,6 +218,80 @@ TEST_CASE("Mux: the source's start is removed from the copied tracks and the cha
   CHECK(av_rescale_q(raw->chapters[0]->start, raw->chapters[0]->time_base, kMicroseconds) < 100'000);
   std::error_code error;
   std::filesystem::remove(output, error);
+}
+
+}  // namespace
+}  // namespace kirari::exporter
+
+namespace kirari::exporter {
+namespace {
+
+// kFrames fake packets muxed into output; the first `failed_renames` renames to it fail as if the old file
+// were held by another program.
+std::expected<void, Refusal> mux_to(const std::filesystem::path& output, int failed_renames) {
+  auto muxer = Muxer::open(source_with_audio(), output);
+  REQUIRE(muxer);
+  muxer->fail_renames(failed_renames);
+  const CodecContextPtr encoder(avcodec_alloc_context3(nullptr));
+  REQUIRE(encoder);
+  encoder->codec_type = AVMEDIA_TYPE_VIDEO;
+  encoder->codec_id = AV_CODEC_ID_FFV1;
+  encoder->width = kWidth;
+  encoder->height = kHeight;
+  encoder->pix_fmt = AV_PIX_FMT_YUV420P;
+  encoder->time_base = kMicroseconds;
+  encoder->framerate = {25, 1};
+  REQUIRE(muxer->begin(*encoder));
+  const PacketPtr packet(av_packet_alloc());
+  for (int n = 0; n < kFrames; ++n) {
+    REQUIRE(av_new_packet(packet.get(), 16) == 0);
+    packet->pts = n * kFrameUs;
+    packet->dts = packet->pts;
+    packet->flags = AV_PKT_FLAG_KEY;
+    REQUIRE(muxer->write_video(*packet));
+    av_packet_unref(packet.get());
+  }
+  return muxer->finish();
+}
+
+int partial_files(const std::filesystem::path& dir) {
+  int count = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(dir))
+    count += is_partial_file(entry.path()) ? 1 : 0;
+  return count;
+}
+
+// Windows: another player still reads the old file, or an antivirus scans the new one, at the instant of the
+// rename. It is tried again: the export is not lost.
+TEST_CASE("Mux: a rename refused for a moment is tried again", "[export][muxer]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-export-rename-retry";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path output = dir / "episode.mkv";
+  REQUIRE(mux_to(output, 2));
+  CHECK(count_packets(output, AVMEDIA_TYPE_VIDEO) == kFrames);
+  CHECK(partial_files(dir) == 0);
+  std::filesystem::remove_all(dir);
+}
+
+// A destination that stays refused (here a folder of that name): the finished file is kept under a free name
+// next to it, never deleted, and the refusal says where.
+TEST_CASE("Mux: a finished file whose destination stays refused is kept", "[export][muxer]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-export-rename-kept";
+  std::filesystem::remove_all(dir);
+  const std::filesystem::path output = dir / "episode.mkv";
+  std::filesystem::create_directories(output / "inside");
+  const auto finished = mux_to(output, 0);
+  REQUIRE_FALSE(finished);
+  CHECK(finished.error().code == RefusalCode::FileUnwritable);
+  CHECK(finished.error().key == kKeptFileKey);
+  const std::filesystem::path kept = core::path_from_utf8(finished.error().detail);
+  CHECK(kept == dir / "episode (export 1).mkv");
+  REQUIRE(std::filesystem::is_regular_file(kept));
+  CHECK(count_packets(kept, AVMEDIA_TYPE_VIDEO) == kFrames);
+  CHECK(std::filesystem::is_directory(output / "inside"));
+  CHECK(partial_files(dir) == 0);
+  std::filesystem::remove_all(dir);
 }
 
 }  // namespace

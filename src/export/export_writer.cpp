@@ -59,24 +59,9 @@ void release_picture(void* opaque, std::uint8_t* /*data*/) {
   delete release;  // NOLINT(cppcoreguidelines-owning-memory): returned by av_buffer_create
 }
 
-// The FFmpeg image reads the Picture's memory, host or CUDA; release goes with its last reference. A refusal
-// returns the Picture (release): the image stays empty.
+// The FFmpeg image reads the Picture's host memory; release goes with its last reference.
 std::expected<void, Refusal> bind_picture(AVFrame& frame, Picture& picture, const ExportWriter::State& s) {
   frame.format = pixel_format(s.encoder->layout());
-  if (picture.device) {
-    // CUDA addresses: the image carries the encoder's format and frames context, which registers the memory
-    // with NVENC the first time and reads it in place.
-    if (s.encoder->upload() != Upload::Cuda || s.encoder->frames_context() == nullptr) {
-      if (picture.release) picture.release();
-      return std::unexpected(Refusal{RefusalCode::EncodeFailed, "frame in CUDA memory for a host encoder"});
-    }
-    frame.format = s.encoder->context().pix_fmt;
-    frame.hw_frames_ctx = av_buffer_ref(s.encoder->frames_context());
-    if (frame.hw_frames_ctx == nullptr) {
-      if (picture.release) picture.release();
-      return std::unexpected(Refusal{RefusalCode::EncodeFailed, "frame: memory"});
-    }
-  }
   frame.width = s.width;
   frame.height = s.height;
   auto* release = new std::function<void()>(std::move(picture.release));  // NOLINT: to FFmpeg

@@ -271,13 +271,23 @@ std::expected<Opened, std::string> attempt(const AVCodec& codec, const EncoderCa
       setup.fps_num > 0 && setup.fps_den > 0 ? static_cast<double>(setup.fps_num) / setup.fps_den : 24.0;
   c.gop_size = std::clamp(static_cast<int>(std::lround(fps * 4.0)), 1, 600);
   c.flags |= AV_CODEC_FLAG_GLOBAL_HEADER;  // MKV: stream headers in CodecPrivate
+  // An option this FFmpeg does not know is said; one that sets the quality fails the attempt, so the reduced
+  // options or the next encoder are tried rather than a file at the default bitrate.
+  std::vector<EncoderOption> applied;
   for (const EncoderOption& option : options) {
     const int err = av_opt_set(&c, option.key.c_str(), option.value.c_str(), AV_OPT_SEARCH_CHILDREN);
-    if (err < 0)
-      log->debug("{}: option {}={} ignored ({})", candidate.name, option.key, option.value,
-                 av_error_text(err));
+    if (err >= 0) {
+      applied.push_back(option);
+    } else if (sets_quality(option.key)) {
+      return std::unexpected(
+          std::format("quality option {}={} refused ({})", option.key, option.value, av_error_text(err)));
+    } else {
+      log->warn("{}: option {}={} ignored ({})", candidate.name, option.key, option.value,
+                av_error_text(err));
+    }
   }
   if (const int err = avcodec_open2(&c, &codec, nullptr); err < 0) return std::unexpected(av_error_text(err));
+  log->info("{}: options {}", candidate.name, describe(applied));
   return out;
 }
 
