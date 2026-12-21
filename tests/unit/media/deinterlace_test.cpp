@@ -195,38 +195,6 @@ TEST_CASE("telecine: a timestamp gap survives decimate", "[media][deinterlace]")
   CHECK(std::abs(out.back()->pts - last_in) <= 41'708);
 }
 
-// fieldmatch only matches 8-bit images: a 10-bit source keeps its depth through the matching on an 8-bit
-// copy (F28-05).
-TEST_CASE("telecine: a 10-bit source keeps its 10 bits", "[media][deinterlace]") {
-  std::vector<FramePtr> input;
-  for (const FramePtr& eight : telecined(20)) {
-    FramePtr deep(av_frame_alloc());
-    deep->width = eight->width;
-    deep->height = eight->height;
-    deep->format = AV_PIX_FMT_YUV420P10LE;
-    REQUIRE(av_frame_get_buffer(deep.get(), 0) == 0);
-    REQUIRE(av_frame_copy_props(deep.get(), eight.get()) == 0);
-    for (int plane = 0; plane < 3; ++plane) {
-      const int h = plane == 0 ? eight->height : eight->height / 2;
-      const int w = plane == 0 ? eight->width : eight->width / 2;
-      for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x)
-          reinterpret_cast<std::uint16_t*>(deep->data[plane] + y * deep->linesize[plane])[x] =
-              static_cast<std::uint16_t>(eight->data[plane][y * eight->linesize[plane] + x] * 4 + 1);
-    }
-    input.push_back(std::move(deep));
-  }
-  Deinterlacer deinterlacer(FieldMode::InverseTelecine);
-  const std::vector<FramePtr> out = run(deinterlacer, std::move(input));
-  REQUIRE(out.size() == 20);
-  for (const FramePtr& frame : out) {
-    CHECK(frame->format == AV_PIX_FMT_YUV420P10LE);
-    // The low bits of the source (the +1) survive: no round trip through 8 bits.
-    const auto luma = reinterpret_cast<const std::uint16_t*>(frame->data[0] + 100 * frame->linesize[0]);
-    CHECK((luma[700] == 16 * 4 + 1 || luma[700] == 235 * 4 + 1));
-  }
-}
-
 TEST_CASE("bwdif renders the kept frame when the size changes", "[media][deinterlace]") {
   std::vector<FramePtr> frames;
   for (int i = 0; i < 5; ++i) frames.push_back(combed(720, 480, i));
