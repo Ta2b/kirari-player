@@ -82,8 +82,9 @@ media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice&
           .render_luid = render.luid,
           .devices = shared,
           .download = !on_cuda,
-          // Both ingestions read Yuv444p16 and P016 in host memory; CUDA's also reads 4:2:2 (Yuv422p16): the
-          // chroma of a software source is never reduced.
+          // Both ingestions read Yuv444p16 and P016 in host memory; CUDA's also reads 4:2:2 (Yuv422p16).
+          // Under Vulkan, a 4:2:2 source is reduced to 4:2:0 (media's chain_target): its ingestion has no
+          // Yuv422p16.
           .full_host_formats = true,
           .host_422 = on_cuda,
           .direct_surfaces = on_cuda ? held_decoded_frames(extras) : 0};

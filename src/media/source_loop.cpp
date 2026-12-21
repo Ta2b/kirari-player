@@ -104,6 +104,10 @@ void SourceLoop::on_seek(const cmd::Seek& seek) {
   if (auto moved = media_.demuxer.seek(seek.target_us, media_.video_track, where); !moved) {
     Refusal refused = moved.error();
     refused.recoverable = true;  // playback resumes where it was
+    // A read error while seeking (IoFailed, DecodeFailed from the keyframe search) is still a refused seek:
+    // the session warns and replays it, instead of taking it for the source giving up. The text keeps the
+    // cause.
+    refused.code = RefusalCode::SeekFailed;
     links_.listener->failed(refused);
     // The file moved (a read failed after repositioning): the decoder no longer holds its position, so we go
     // back to the last held image rather than deliver corrupted images. Refused without touching the file
@@ -137,6 +141,7 @@ void SourceLoop::recover_position() {
   if (auto back = media_.demuxer.seek(back_to, media_.video_track, SeekTarget::PreviousKeyframe); !back) {
     // No safe position anymore: nothing leaves before another seek, which the session replays.
     Refusal lost = back.error();
+    lost.code = RefusalCode::SeekFailed;
     lost.detail = std::format("position lost: {}", lost.detail);
     lost.recoverable = true;
     links_.listener->failed(lost);

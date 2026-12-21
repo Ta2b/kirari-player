@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "clips.h"
 #include "media/bench_clip.h"
 
 using namespace kirari::media;
@@ -112,4 +113,21 @@ TEST_CASE("the thumbnails of a real video follow the requested instant", "[media
     }
   }
   std::filesystem::remove(file);
+}
+
+TEST_CASE("an anamorphic DVD gives a thumbnail at its displayed aspect ratio (F27-04)", "[media][preview]") {
+  // 720x480 with 32:27 pixels: 16:9 on screen, as playback shows it, not 3:2.
+  kirari::media::test::ClipSpec spec{.name = "anamorphic.mkv", .width = 720, .height = 480, .frames = 3};
+  spec.sample_aspect = {32, 27};
+  auto previews = KeyframePreview::open(kirari::media::test::require_clip(spec), 160);
+  INFO((previews ? std::string() : previews.error().detail));
+  REQUIRE(previews);
+  const auto preview = previews->at(0);
+  INFO((preview ? std::string() : preview.error().detail));
+  REQUIRE(preview);
+  CHECK(preview->width == 160);
+  CHECK(preview->height == 90);
+  // An unknown or absurd pixel shape counts as square.
+  CHECK(preview_of(halves(), 160, 0.0)->height == 90);
+  CHECK(preview_of(halves(), 160, 100.0)->height == 90);
 }

@@ -235,6 +235,28 @@ std::expected<ReadyEvent, Refusal> vulkan_ready(const AVFrame& frame) {
 
 }  // namespace
 
+bool device_format_readable(FrameMemory memory, AVPixelFormat sw_format) {
+  const auto format = map_pixel_format(sw_format);
+  if (!format) return false;
+  const bool interleaved =
+      *format == PixelFormat::Nv12 || *format == PixelFormat::P010 || *format == PixelFormat::P016;
+  switch (memory) {
+    case FrameMemory::Cuda:
+      return interleaved;
+    case FrameMemory::Vulkan:
+      return interleaved || *format == PixelFormat::Yuv420p || *format == PixelFormat::Yuv420p10 ||
+             *format == PixelFormat::Yuv444p16;
+    default:
+      return true;
+  }
+}
+
+bool device_frame_readable(const AVFrame& frame) {
+  if (frame.hw_frames_ctx == nullptr) return true;
+  const std::optional<FrameMemory> memory = memory_of(frame);
+  return memory && device_format_readable(*memory, sw_format_of(frame));
+}
+
 const AVFrame* av_frame_of(const FrameData& data) {
   const auto* own = dynamic_cast<const AvFrameData*>(&data);
   return own == nullptr ? nullptr : &own->av();
@@ -272,6 +294,22 @@ bool place_chroma(SwsContext* ctx, AVPixelFormat from, AVPixelFormat to) {
          av_opt_set_int(ctx, "dst_v_chr_pos", kCenter, 0) >= 0;
 }
 
+// swscale takes gray for full range whatever it is told before its initialization (handle_jpeg): after it, a
+// gray source gets back its own range (the frame's, limited unless it says otherwise, as color_info reads
+// it), and so does the YUV it becomes. YUV sources keep swscale's handling.
+bool set_range(SwsContext* ctx, const AVFrame& frame, AVPixelFormat from) {
+  const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(from);
+  if (desc == nullptr || desc->nb_components >= 3) return true;
+  const int full = frame.color_range == AVCOL_RANGE_JPEG ? 1 : 0;
+  int* inverse = nullptr;
+  int* table = nullptr;
+  int src_range = 0, dst_range = 0, brightness = 0, contrast = 0, saturation = 0;
+  if (sws_getColorspaceDetails(ctx, &inverse, &src_range, &table, &dst_range, &brightness, &contrast,
+                               &saturation) < 0)
+    return false;
+  return sws_setColorspaceDetails(ctx, inverse, full, table, full, brightness, contrast, saturation) >= 0;
+}
+
 // The conversion context and the pool of converted images, kept from one image to the next as long as the
 // size and formats do not change: a 4K 4:4:4 image does not allocate a fresh 25 MB each time. A single source
 // thread converts.
@@ -282,11 +320,12 @@ struct Converter {
   int height = 0;
   AVPixelFormat from = AV_PIX_FMT_NONE;
   AVPixelFormat to = AV_PIX_FMT_NONE;
+  bool full_range = false;
   int bytes = 0;
 
   bool ready_for(const AVFrame& frame, AVPixelFormat format, AVPixelFormat target) const {
     return context && pool && width == frame.width && height == frame.height && from == format &&
-           to == target;
+           to == target && full_range == (frame.color_range == AVCOL_RANGE_JPEG);
   }
 
   std::expected<void, Refusal> prepare(const AVFrame& frame, AVPixelFormat format, AVPixelFormat target) {
@@ -305,7 +344,8 @@ struct Converter {
                      // full_host_formats), bilinear is swscale's worst filter.
                      av_opt_set_int(ctx, "sws_flags", SWS_SPLINE | SWS_ACCURATE_RND, 0) >= 0 &&
                      av_opt_set_int(ctx, "threads", std::min(av_cpu_count(), kConvertThreads), 0) >= 0;
-    if (!set || !place_chroma(ctx, format, target) || sws_init_context(ctx, nullptr, nullptr) < 0) {
+    if (!set || !place_chroma(ctx, format, target) || sws_init_context(ctx, nullptr, nullptr) < 0 ||
+        !set_range(ctx, frame, format)) {
       context.reset();
       return refuse(RefusalCode::FormatUnsupported, "conversion to 4:2:0: swscale context refused");
     }
@@ -317,6 +357,7 @@ struct Converter {
     height = frame.height;
     from = format;
     to = target;
+    full_range = frame.color_range == AVCOL_RANGE_JPEG;
     return {};
   }
 };
@@ -350,17 +391,19 @@ bool chain_reads(PixelFormat format, bool full, bool keep_422) {
   }
 }
 
-// A YUV host image the chain does not read (4:2:2, 4:4:4, 12 bits: H.264 High 4:4:4, VP9 profiles 1 and 3,
-// ProRes) becomes a format it reads (chain_target). Same matrix and same range. Returns nullptr if the image
-// is not such a case.
+// A YUV or gray host image the chain does not read (4:2:2, 4:4:4, 12 bits: H.264 High 4:4:4, VP9 profiles 1
+// and 3, ProRes; monochrome) becomes a format it reads (chain_target). Same matrix and same range. Returns
+// nullptr if the image is not such a case.
 std::expected<FramePtr, Refusal> to_chain_yuv(const AVFrame& frame, AVPixelFormat format, bool full,
                                               bool keep_422) {
   const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(format);
   if (desc == nullptr ||
-      (desc->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_PAL)) != 0 ||
-      desc->nb_components < 3)
+      (desc->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_PAL)) != 0)
     return FramePtr{};
-  const AVPixelFormat target = chain_target(*desc, full, keep_422);
+  // Gray (monochrome AV1, black and white shorts): 4:2:0 whose chroma swscale sets neutral.
+  const bool gray = desc->nb_components < 3;
+  const AVPixelFormat target = gray ? (desc->comp[0].depth > 8 ? AV_PIX_FMT_YUV420P10LE : AV_PIX_FMT_YUV420P)
+                                    : chain_target(*desc, full, keep_422);
   thread_local Converter converter;
   if (auto prepared = converter.prepare(frame, format, target); !prepared)
     return std::unexpected(prepared.error());

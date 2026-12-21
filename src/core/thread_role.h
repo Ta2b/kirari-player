@@ -4,8 +4,9 @@
 // pre-analysis, which decodes the whole file) occupies all cores. Each thread declares its role at the start
 // of its body; the system does what it can with it:
 // - Windows: MMCSS ("Playback", "Audio") for playback, background mode (processor, I/O and memory) for the
-//     background, below-normal priority alone for awaited work; neither passes to threads created afterwards,
-//     hence a single decoding thread for the pre-analysis (media/shot_probe.cpp);
+//     background, below-normal priority alone for awaited work; neither passes to threads created afterwards:
+//     the pre-analysis's FFmpeg decoding threads (2 to 4, media::background_decoder_threads) run at normal
+//     priority;
 // - Linux: nice 10 for the background and awaited work (inherited by the threads it creates afterwards,
 // FFmpeg's included);
 //     playback is raised by a hook that the application installs (SDL_SetCurrentThreadPriority, which goes

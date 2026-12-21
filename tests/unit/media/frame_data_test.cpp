@@ -147,6 +147,14 @@ TEST_CASE("frame_data: Vulkan access follows the AVVkFrame state under its lock"
   data.end_vulkan_access(VulkanImageState{.layout = VK_IMAGE_LAYOUT_UNDEFINED}, false);
   CHECK(image->sem_value[0] == before + 1);
   CHECK(image->layout[0] == VK_IMAGE_LAYOUT_GENERAL);
+
+  // A 12-bit Vulkan Video surface (P012) reaches the chain as P016 (F28-01), where the device makes one.
+  if (std::optional<VulkanFrame> p012 = vulkan_frame(*device->device, AV_PIX_FMT_P012LE)) {
+    auto twelve = to_decoded_frame(std::move(p012->frame), 0, 40'000);
+    REQUIRE(twelve);
+    CHECK(twelve->format == kirari::PixelFormat::P016);
+    CHECK(twelve->data->memory() == FrameMemory::Vulkan);
+  }
 }
 
 namespace {
@@ -341,4 +349,79 @@ TEST_CASE("frame_data: a refused transfer tag takes back the last valid color", 
   CHECK(used);
   CHECK(kept->color.transfer == good->color.transfer);
   CHECK(kept->color.matrix == good->color.matrix);
+}
+
+TEST_CASE("frame_data: a 12-bit 4:2:0 surface (P012) is read as P016, without conversion (F28-01)",
+          "[media][frame_data]") {
+  // What D3D11VA and VA-API copy to host memory for a 12-bit HEVC: the chain reading P016 takes it as it is.
+  FramePtr frame(av_frame_alloc());
+  frame->format = AV_PIX_FMT_P012LE;
+  frame->width = 64;
+  frame->height = 32;
+  REQUIRE(av_frame_get_buffer(frame.get(), 0) == 0);
+  const std::uint8_t* luma = frame->data[0];
+  auto decoded = to_decoded_frame(std::move(frame), 0, 40'000, {}, true);
+  REQUIRE(decoded);
+  CHECK(decoded->format == kirari::PixelFormat::P016);
+  const AVFrame* out = av_frame_of(*decoded->data);
+  REQUIRE(out != nullptr);
+  CHECK(out->format == AV_PIX_FMT_P012LE);
+  CHECK(out->data[0] == luma);
+}
+
+TEST_CASE("frame_data: GPU formats read in place, the others go to software decoding (F28-01, F28-03)",
+          "[media][frame_data]") {
+  for (const FrameMemory memory : {FrameMemory::Cuda, FrameMemory::Vulkan}) {
+    CAPTURE(static_cast<int>(memory));
+    CHECK(device_format_readable(memory, AV_PIX_FMT_NV12));
+    CHECK(device_format_readable(memory, AV_PIX_FMT_P010LE));
+    CHECK(device_format_readable(memory, AV_PIX_FMT_P012LE));
+    CHECK(device_format_readable(memory, AV_PIX_FMT_P016LE));
+    // 4:2:2 and 4:4:4 surfaces of NVDEC and Vulkan Video: no GPU conversion.
+    CHECK_FALSE(device_format_readable(memory, AV_PIX_FMT_NV16));
+    CHECK_FALSE(device_format_readable(memory, AV_PIX_FMT_P210LE));
+    CHECK_FALSE(device_format_readable(memory, AV_PIX_FMT_NV24));
+    CHECK_FALSE(device_format_readable(memory, AV_PIX_FMT_P410LE));
+    CHECK_FALSE(device_format_readable(memory, AV_PIX_FMT_YUV444P10LE));
+  }
+  // Vulkan ingestion also reads the planar formats of the compute decoders; CUDA ingestion does not.
+  CHECK(device_format_readable(FrameMemory::Vulkan, AV_PIX_FMT_YUV420P));
+  CHECK(device_format_readable(FrameMemory::Vulkan, AV_PIX_FMT_YUV444P16LE));
+  CHECK_FALSE(device_format_readable(FrameMemory::Cuda, AV_PIX_FMT_YUV420P));
+  CHECK_FALSE(device_format_readable(FrameMemory::Cuda, AV_PIX_FMT_YUV444P16LE));
+  // Copied to host memory before the chain: converted there.
+  CHECK(device_format_readable(FrameMemory::VaApi, AV_PIX_FMT_P012LE));
+}
+
+TEST_CASE("frame_data: a gray (monochrome) frame becomes 4:2:0 with neutral chroma (F28-06)",
+          "[media][frame_data]") {
+  const bool full = GENERATE(false, true);
+  const bool deep = GENERATE(false, true);
+  CAPTURE(full, deep);
+  FramePtr frame(av_frame_alloc());
+  frame->format = deep ? AV_PIX_FMT_GRAY10LE : AV_PIX_FMT_GRAY8;
+  frame->width = 64;
+  frame->height = 32;
+  REQUIRE(av_frame_get_buffer(frame.get(), 0) == 0);
+  for (int y = 0; y < 32; ++y)
+    for (int x = 0; x < 64; ++x) {
+      if (deep) {
+        reinterpret_cast<std::uint16_t*>(frame->data[0] + y * frame->linesize[0])[x] = 600;
+      } else {
+        frame->data[0][y * frame->linesize[0] + x] = 150;
+      }
+    }
+  auto decoded = to_decoded_frame(std::move(frame), 0, 40'000, {}, full);
+  REQUIRE(decoded);
+  CHECK(decoded->format == (deep ? kirari::PixelFormat::Yuv420p10 : kirari::PixelFormat::Yuv420p));
+  const AVFrame* out = av_frame_of(*decoded->data);
+  REQUIRE(out != nullptr);
+  if (deep) {
+    CHECK(reinterpret_cast<const std::uint16_t*>(out->data[0] + 5 * out->linesize[0])[7] == 600);
+    CHECK(reinterpret_cast<const std::uint16_t*>(out->data[1] + 5 * out->linesize[1])[7] == 512);
+  } else {
+    CHECK(out->data[0][5 * out->linesize[0] + 7] == 150);
+    CHECK(out->data[1][5 * out->linesize[1] + 7] == 128);
+    CHECK(out->data[2][5 * out->linesize[2] + 7] == 128);
+  }
 }

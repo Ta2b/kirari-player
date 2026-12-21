@@ -19,6 +19,7 @@ extern "C" {
 #include <libavutil/dict.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/mathematics.h>
+#include <libavutil/pixdesc.h>
 }
 
 #include "av/input_whitelist.h"
@@ -54,8 +55,8 @@ int software_threads(int requested) {
 int background_decoder_threads() {
   // The same rule everywhere. A 4K 10-bit HEVC on 1 thread decodes at 20 fps: the shot pre-analysis would not
   // finish before the episode, and the analyzed boundary would advance 2 to 4 times slower under Windows.
-  // FFmpeg's threads do not inherit their creator's low priority; but playback decodes through NVDEC and its
-  // critical threads are in MMCSS: normal-priority workers do not overtake them.
+  // Under Linux, FFmpeg's threads inherit their creator's nice 10 and I/O priority; under Windows they do not
+  // inherit its background mode and run at normal priority, behind the playback threads in MMCSS only.
   return std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 2, 4);
 }
 
@@ -176,6 +177,25 @@ struct VideoDecoder::State {
         err == AVERROR_EOF)
       return false;
     fall_back(refuse_av(RefusalCode::DecodeFailed, where, err).error().detail);
+    return reopen_software();
+  }
+
+  // A hardware image software must take over from, when it can (true: reopened in software). An interlaced
+  // image (field unknown to the container) would come out woven, without bwdif: software deinterlaces it. An
+  // image that stays on the GPU (not copied to host memory by deliver) in a pool format the chain does not
+  // read there (P012 before FFmpeg named it, 4:2:2 or 4:4:4 from Vulkan Video): software converts it, instead
+  // of a refusal that stops playback.
+  bool leave_hardware_for(const AVFrame& frame) {
+    if (frame.hw_frames_ctx == nullptr || !software_allowed || !(output || replayable)) return false;
+    if ((frame.flags & AV_FRAME_FLAG_INTERLACED) != 0) {
+      fall_back("interlaced frame, deinterlaced in software");
+      return reopen_software();
+    }
+    if ((download && !hw.shared) || device_frame_readable(frame)) return false;
+    const AVPixelFormat pool =
+        reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data)->sw_format;
+    const char* named = av_get_pix_fmt_name(pool);
+    fall_back(std::format("pixel format {} not read on the GPU", named != nullptr ? named : "unknown"));
     return reopen_software();
   }
 
@@ -520,30 +540,32 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   if (track.frame_rate.num > 0 && track.frame_rate.den > 0) {
     state->nominal_duration_us = av_rescale(1'000'000, track.frame_rate.den, track.frame_rate.num);
   }
-  // H.264 High 10 (Hi10P, old fansubs), High 4:2:2 and 4:4:4: no video block (NVDEC, AMD, Intel, Vulkan
-  // Video) decodes them; the hardware attempts, which would open then back off, are skipped when software is
-  // allowed.
+  // H.264 High 4:2:2 and 4:4:4: no video block in GPU memory gives an image the chain reads there; the
+  // hardware attempts, which would open then back off, are skipped when software is allowed. High 10 (Hi10P,
+  // old fansubs) is tried: NVDEC decodes it from the RTX 50 on, and a block that cannot refuses it in
+  // get_format, where software takes over with the packets replayed.
   const AVCodecParameters& av = track.parameters->av();
   constexpr int kProfileMask = 0xFF;  // without the Intra and Constraint bits
   const int h264_profile = av.profile == AV_PROFILE_UNKNOWN ? 0 : av.profile & kProfileMask;
   const bool hardware_hopeless =
       state->software_allowed && av.codec_id == AV_CODEC_ID_H264 &&
-      (h264_profile == AV_PROFILE_H264_HIGH_10 || h264_profile == AV_PROFILE_H264_HIGH_422 ||
-       h264_profile == AV_PROFILE_H264_HIGH_444_PREDICTIVE);
+      (h264_profile == AV_PROFILE_H264_HIGH_422 || h264_profile == AV_PROFILE_H264_HIGH_444_PREDICTIVE);
   // An interlaced track is decoded in software, where bwdif deinterlaces it before SPAN.
   const bool interlaced =
       state->software_allowed && av.field_order != AV_FIELD_UNKNOWN && av.field_order != AV_FIELD_PROGRESSIVE;
-  // NVDEC would return full or 4:2:2 chroma, which CUDA ingestion does not take.
-  const bool cuda_hopeless = state->software_allowed && chroma_beyond_420(av);
+  // NVDEC and Vulkan Video would return full or 4:2:2 chroma in GPU memory, which neither ingestion takes
+  // there. D3D11VA and VA-API copy to host memory, where the image is converted: they stay.
+  const bool device_hopeless = state->software_allowed && chroma_beyond_420(av);
   for (const HwApi attempt : options.attempts) {
     if ((hardware_hopeless || interlaced) && attempt != HwApi::Software) {
       state->log->info("track {}: {} skipped, {}", track.index, name(attempt),
                        interlaced ? "interlaced track" : "no hardware decoder for this H.264 profile");
       continue;
     }
-    if (cuda_hopeless && attempt == HwApi::Cuda) {
-      state->log->info("track {}: NVDEC skipped, chroma beyond 4:2:0 (software decoding, converted)",
-                       track.index);
+    if (device_hopeless &&
+        (attempt == HwApi::Cuda || (attempt == HwApi::Vulkan && is_vulkan_video_codec(av.codec_id)))) {
+      state->log->info("track {}: {} skipped, chroma beyond 4:2:0 (software decoding, converted)",
+                       track.index, name(attempt));
       continue;
     }
     auto opened = state->try_attempt(attempt, track, options);
@@ -688,13 +710,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::receive() {
   if (err < 0 && s.recover(err, "receiving a frame")) return std::nullopt;
   if (err < 0) return refuse_av(RefusalCode::DecodeFailed, "receiving a frame", err);
   s.note_host_frame(*frame);
-  // An interlaced hardware image (field unknown to the container) would come out woven, without bwdif:
-  // decoding switches to software, where it is deinterlaced.
-  if (frame->hw_frames_ctx != nullptr && (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0 &&
-      s.software_allowed && (s.output || s.replayable)) {
-    s.fall_back("interlaced frame, deinterlaced in software");
-    if (s.reopen_software()) return std::nullopt;
-  }
+  if (s.leave_hardware_for(*frame)) return std::nullopt;
   if (!s.output) {
     s.output = true;
     s.sent.clear();
@@ -764,8 +780,11 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver
   if (s.download && !s.hw.shared && frame->hw_frames_ctx != nullptr) {
     FramePtr host(av_frame_alloc());
     if (!host) return refuse(RefusalCode::DecodeFailed, "frame: out of memory");
-    if (const int copied = av_hwframe_transfer_data(host.get(), frame.get(), 0); copied < 0)
+    if (const int copied = av_hwframe_transfer_data(host.get(), frame.get(), 0); copied < 0) {
+      // The same driver failure as on sending or receiving: software takes over from the last keyframe.
+      if (s.recover(copied, "copying the hardware frame to host memory")) return std::nullopt;
       return refuse_av(RefusalCode::DecodeFailed, "copying the hardware frame to host memory", copied);
+    }
     if (const int props = av_frame_copy_props(host.get(), frame.get()); props < 0)
       return refuse_av(RefusalCode::DecodeFailed, "properties of the copied frame", props);
     frame = std::move(host);

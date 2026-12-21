@@ -1,6 +1,11 @@
+// Packets and the tests' bounded queue (packet_queue.h).
 #include "media/packet.h"
 
+#include <limits>
+
 #include <catch2/catch_test_macros.hpp>
+
+#include "packet_queue.h"
 
 using kirari::RefusalCode;
 using kirari::media::kMaxQueueBytes;
@@ -117,4 +122,9 @@ TEST_CASE("audio_before_preroll: only audio that ends more than one second befor
   CHECK_FALSE(audio_before_preroll(packet(kTarget - kAudioPrerollUs, 10'000), kTarget));  // pre-roll
   CHECK_FALSE(audio_before_preroll(packet(kTarget - 500'000, 10'000), kTarget));
   CHECK_FALSE(audio_before_preroll(packet(kirari::kNoPts, 10'000), kTarget));  // untimed: delivered
+  // A forged file's timestamps at the limits do not overflow (F27-07; UBSan would stop here).
+  constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+  CHECK_FALSE(audio_before_preroll(packet(kMax - 5, 10'000), kTarget));
+  CHECK(audio_before_preroll(packet(0, 10'000), kMax));
+  CHECK_FALSE(audio_before_preroll(packet(0, 10'000), std::numeric_limits<std::int64_t>::min() + 1));
 }

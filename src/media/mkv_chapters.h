@@ -5,7 +5,6 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 #include <limits>
 #include <span>
 #include <vector>
@@ -39,11 +38,7 @@ class ByteSource {
 };
 
 // Reads the source's Chapters element (through the SeekHead, or by walking the segment up to the first
-// Cluster).
+// Cluster). A source that is not Matroska, unreadable or without chapters: a simple layout.
 ChapterLayout read_chapter_layout(ByteSource& source);
-
-// Reads the file's Chapters element (through the SeekHead, or by walking the segment up to the first
-// Cluster). A file that is not Matroska, unreadable or without chapters: a simple layout.
-ChapterLayout read_chapter_layout(const std::filesystem::path& path);
 
 }  // namespace kirari::media

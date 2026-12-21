@@ -22,7 +22,7 @@ class Demuxer;
 class VideoDecoder;
 struct TrackInfo;
 
-// The first image decoded after a seek to the keyframe before target_us; nothing if the seek or decoding
+// The first image decoded after a seek to the keyframe nearest target_us; nothing if the seek or decoding
 // fails (at most 400 packets read) or if stop is requested.
 std::optional<DecodedFrame> keyframe_at(Demuxer& demuxer, VideoDecoder& decoder, int track,
                                         std::int64_t target_us, const std::stop_token& stop = {});
@@ -35,22 +35,24 @@ struct PreviewImage {
   std::vector<std::uint8_t> rgba;
 };
 
-// frame reduced to width pixels wide (height at the image's aspect ratio, even), each pixel the average of 4
-// × 4 points of the image. FormatUnsupported refusal: HDR or wide-gamut image (its colors cannot be read in
-// sRGB without the chain), format or memory not handled.
-std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int width);
+// frame reduced to width pixels wide (height at the displayed aspect ratio, even: pixel_aspect is the track's
+// pixel shape, the SAR of an anamorphic DVD), each pixel the average of 4 × 4 points of the image.
+// FormatUnsupported refusal: HDR or wide-gamut image (its colors cannot be read in sRGB without the chain),
+// format or memory not handled.
+std::expected<PreviewImage, Refusal> preview_of(const DecodedFrame& frame, int width,
+                                                double pixel_aspect = 1.0);
 
 class KeyframePreview {
  public:
-  // Refused: unreadable file, no video track, HDR video, decoder missing. stop interrupts opening like the
-  // reads of at().
+  // Refused: unreadable file, no video track, HDR video, decoder missing. stop interrupts opening, and the
+  // reads of at() (a retry on a hesitating share included) through Demuxer::interrupt.
   static std::expected<KeyframePreview, Refusal> open(const std::filesystem::path& file, int width,
                                                       std::stop_token stop = {});
   KeyframePreview(KeyframePreview&&) noexcept;
   KeyframePreview& operator=(KeyframePreview&&) noexcept;
   ~KeyframePreview();
 
-  // The thumbnail of the keyframe before target_us; DecodeFailed refusal if stop is requested along the way.
+  // The thumbnail of the keyframe nearest target_us; DecodeFailed refusal if stop is requested along the way.
   std::expected<PreviewImage, Refusal> at(std::int64_t target_us);
   // The file's duration; 0: unknown.
   std::int64_t duration_us() const;

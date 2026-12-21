@@ -47,6 +47,8 @@ TEST_CASE("color: pixel formats of the vocabulary, others refused", "[media][col
   CHECK(map_pixel_format(AV_PIX_FMT_NV12) == PixelFormat::Nv12);
   CHECK(map_pixel_format(AV_PIX_FMT_P010LE) == PixelFormat::P010);
   CHECK(map_pixel_format(AV_PIX_FMT_P016LE) == PixelFormat::P016);
+  // NVDEC and Vulkan Video surfaces of a 12-bit 4:2:0 stream (F28-01): high bits, P016's planes.
+  CHECK(map_pixel_format(AV_PIX_FMT_P012LE) == PixelFormat::P016);
   CHECK(map_pixel_format(AV_PIX_FMT_YUV420P) == PixelFormat::Yuv420p);
   CHECK(map_pixel_format(AV_PIX_FMT_YUVJ420P) == PixelFormat::Yuv420p);
   CHECK(map_pixel_format(AV_PIX_FMT_YUV420P10LE) == PixelFormat::Yuv420p10);
@@ -178,6 +180,18 @@ TEST_CASE("color: what core/frame.h cannot express is refused or approximated", 
     f->colorspace = space;
     CHECK(refusal_of(*f) == RefusalCode::FormatUnsupported);
   }
+  // Reserved VUI values an old encoder wrote are read as unset, not refused (F28-07).
+  f->colorspace = AVCOL_SPC_RESERVED;
+  f->color_trc = AVCOL_TRC_RESERVED;
+  f->color_primaries = AVCOL_PRI_RESERVED;
+  REQUIRE(refusal_of(*f) == std::nullopt);
+  CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->matrix == ColorMatrix::Bt709);
+  CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->transfer == Transfer::Bt1886);
+  CHECK(color_info(*f, AV_PIX_FMT_YUV420P)->primaries == Primaries::Bt709);
+  f->color_trc = AVCOL_TRC_RESERVED0;
+  f->color_primaries = AVCOL_PRI_RESERVED0;
+  CHECK(refusal_of(*f) == std::nullopt);
+  f->color_primaries = AVCOL_PRI_UNSPECIFIED;
   f->colorspace = AVCOL_SPC_BT709;
   f->color_trc = AVCOL_TRC_LOG;
   CHECK(refusal_of(*f) == RefusalCode::FormatUnsupported);
