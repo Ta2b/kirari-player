@@ -11,7 +11,10 @@ void LiveScenes::push(std::int64_t pts_us, const kernels::FrameStats& stats,
                       kernels::FrameTransfer transfer) {
   const ShotFrame frame = shot_frame_of(pts_us, stats, transfer);
   const std::scoped_lock lock(mutex_);
-  const bool jump = previous_ && pts_us <= previous_->pts_us;
+  // A repeated or slightly late pts is skipped (pts_step, flash_guard.h); a jump back starts over.
+  const PtsStep step = previous_ ? pts_step(previous_->pts_us, pts_us) : PtsStep::Next;
+  if (step == PtsStep::Stale) return;
+  const bool jump = step == PtsStep::Jump && pts_us < previous_->pts_us;
   if (!previous_ || jump || frame_distance(*previous_, frame) > kLiveCut) {
     ++serial_;
     frames_ = 0;
@@ -23,15 +26,9 @@ void LiveScenes::push(std::int64_t pts_us, const kernels::FrameStats& stats,
     kept_.clear();
     dims_.clear();
   }
-  const auto zones = zone_nits_of(frame);
-  const bool flashing = flashes_.push(pts_us, zones);
-  FlashCells cells;
-  cells.w = kShotGrid;
-  cells.h = kShotGrid;
-  cells.nits.assign(zones.begin(), zones.end());
-  dimmer_.push(pts_us, cells, flashing ? flashes_.danger_from() : std::nullopt, flashes_.limited_until());
-  for (FlashDim& dim : dimmer_.take()) dims_.push_back(std::move(dim));
-  while (dims_.size() > kLiveKept) dims_.pop_front();
+  cells_ = zone_cells_of(frame);
+  const bool flashing = flashes_.push(pts_us, cells_);
+  dim(pts_us, flashing);
   previous_ = frame;
   // Scene average: each image enters it with weight 1 / (images seen), never under 1 / kLiveWindow: beyond
   // five seconds of scene, the average slides and still follows a fade or a drift of the light, instead of
@@ -75,7 +72,24 @@ std::optional<FlashDim> LiveScenes::dim_at(std::int64_t pts_us) const {
 
 void LiveScenes::missed(std::int64_t pts_us) {
   const std::scoped_lock lock(mutex_);
-  if (flashes_.missed(pts_us) && !kept_.empty()) kept_.back().scene.flashing = true;
+  if (kept_.empty() || pts_step(kept_.back().pts_us, pts_us) != PtsStep::Next) {
+    flashes_.missed(pts_us);
+    return;
+  }
+  // The lost image keeps the scene and the light of the one before it: inside a sequence, it is dimmed like
+  // its neighbors instead of being shown at full light.
+  const bool flashing = flashes_.missed(pts_us);
+  dim(pts_us, flashing);
+  LiveScene scene = kept_.back().scene;
+  scene.flashing = flashing;
+  kept_.push_back({.pts_us = pts_us, .scene = scene});
+  while (kept_.size() > kLiveKept) kept_.pop_front();
+}
+
+void LiveScenes::dim(std::int64_t pts_us, bool flashing) {
+  dimmer_.push(pts_us, cells_, flashing ? flashes_.danger_from() : std::nullopt, flashes_.limited_until());
+  for (FlashDim& gains : dimmer_.take()) dims_.push_back(std::move(gains));
+  while (dims_.size() > kLiveKept) dims_.pop_front();
 }
 
 }  // namespace kirari::media

@@ -1,3 +1,6 @@
+// The glue around GMFlow in the GMFSS pair (pair_flow_glue.h): the half images of the frames (Resize 0.5),
+// their resampling to the reduced motion size, then GMFlow's flow brought back to the fusion's size and
+// pyramid, and the MetricNet's input. Same roundings as the exported graph (tools/gmfss/export_gmfss.py).
 #include <algorithm>
 #include <cmath>
 #include <cuda_fp16.h>
@@ -204,12 +207,12 @@ __global__ void metric_inputs(Images images, Flows f, int h, int w, __half* out)
   }
 }
 
-}  // namespace
-
 // The reduced motion fits in the fusion; flow_height × flow_width equal to the fusion: no reduction.
 bool reduced_size(int height, int width, int flow_height, int flow_width) {
   return flow_height >= 4 && flow_width >= 4 && flow_height <= height && flow_width <= width;
 }
+
+}  // namespace
 
 cudaError_t launch_gmfss_pair_flow_input(cudaStream_t stream, const void* frames, int height, int width,
                                          void* gmflow_images, const std::array<void*, 2>& half_images,

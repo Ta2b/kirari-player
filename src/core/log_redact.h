@@ -15,7 +15,9 @@ void set_log_home(std::string_view home);
 
 // text, with the home directory replaced by "~", under both its separators ("\" and "/"), at a component
 // boundary only ("/home/al" does not touch "/home/alice"), case-insensitively on Windows and also in its 8.3
-// short form; the user name under /run/media/ and /media/ becomes "<user>".
+// short form; the user name under /run/media/ and /media/ becomes "<user>"; the value of a secret
+// (access_token=, refresh_token=, client_secret=, "Bearer ", an OAuth "?code=" or "&code=") becomes
+// "<hidden>".
 std::string redact_log_text(std::string_view text);
 
 // text without directories: every absolute path (Windows "D:\…", UNC, POSIX "/…", "~/…") is reduced to

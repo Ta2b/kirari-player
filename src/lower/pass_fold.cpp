@@ -21,6 +21,7 @@ bool too_costly(const Graph& graph, const Node& node) {
     case OpKind::ConvTranspose:
     case OpKind::AveragePool:
     case OpKind::GridSample:
+    case OpKind::MatMul:  // output × k, bounded above by output × the largest input
       break;
     default:
       return false;
@@ -52,6 +53,43 @@ bool absent_or_all(const Graph& graph, const Node& node, std::size_t index, Pred
                                       : std::ranges::all_of(value->f, pred);
 }
 
+// Values all 0 or 1: a constant that has only those, or the output of a comparison or of a logic operator,
+// possibly carried. Linear search of the producer: only a Cast to bool asks.
+bool boolean_values(const Graph& graph, TensorId id) {
+  if (id == kNoTensor) return false;
+  const Tensor& t = graph.tensors[id];
+  if (t.kind == TensorKind::Constant) {
+    return t.value.type == DataType::I64 &&
+           std::ranges::all_of(t.value.i, [](auto v) { return v == 0 || v == 1; });
+  }
+  const auto node =
+      std::ranges::find_if(graph.nodes, [&](const Node& n) { return std::ranges::contains(n.outputs, id); });
+  if (node == graph.nodes.end() || node->inputs.empty()) return false;
+  switch (node->op) {
+    case OpKind::Equal:
+    case OpKind::Less:
+    case OpKind::Greater:
+    case OpKind::GreaterOrEqual:
+    case OpKind::Not:
+    case OpKind::And:
+      return true;
+    case OpKind::Cast:
+      if (const auto* cast = std::get_if<CastAttrs>(&node->attrs); cast != nullptr && cast->boolean)
+        return true;
+      return t.type == DataType::I64 && graph.tensors[node->inputs[0]].type == DataType::I64 &&
+             boolean_values(graph, node->inputs[0]);
+    case OpKind::Identity:
+    case OpKind::Reshape:
+    case OpKind::Squeeze:
+    case OpKind::Unsqueeze:
+    case OpKind::Expand:
+    case OpKind::Tile:
+      return boolean_values(graph, node->inputs[0]);
+    default:
+      return false;
+  }
+}
+
 bool identity_perm(const Node& node) {
   const auto* attrs = std::get_if<TransposeAttrs>(&node.attrs);
   if (attrs == nullptr) return false;
@@ -72,7 +110,10 @@ bool is_noop(const Graph& graph, const Node& node) {
     case OpKind::Identity:
       return true;
     case OpKind::Cast:  // equal types checked above
-      // The interpreter computes in FP32: a Cast to F16 rounds, it is not neutral.
+      // The interpreter computes in FP32: a Cast to F16 rounds, it is not neutral. A Cast to bool only keeps
+      // values that are already 0 or 1.
+      if (const auto* cast = std::get_if<CastAttrs>(&node.attrs); cast != nullptr && cast->boolean)
+        return boolean_values(graph, node.inputs[0]);
       return in.type != DataType::F16;
     case OpKind::Reshape:
     case OpKind::Unsqueeze:

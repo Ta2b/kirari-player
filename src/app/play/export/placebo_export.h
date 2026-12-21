@@ -87,6 +87,10 @@ class FrameExport {
   // Refusals: missing texture format or one without render or readback (FeatureUnavailable), memory.
   static std::expected<std::unique_ptr<FrameExport>, Refusal> open(PlaceboScreen& screen,
                                                                    const FrameExportSetup& setup);
+  // Why setup.grade would not open on this GPU (its hooks, a look LUT), checked before the writer opens: a
+  // refused grade then leaves a file without the grade, tagged with the source's colour, instead of
+  // stopping the export.
+  static std::optional<Refusal> grade_problem(PlaceboScreen& screen, const FrameExportSetup& setup);
   // Waits for the copies in progress. The buffers still read by the encoder must be returned before: the
   // writing (ExportWriter) goes first.
   ~FrameExport();

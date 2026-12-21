@@ -1,4 +1,5 @@
-// The pure export computations: chain, encoded size, frame rate, file name, depth.
+// The pure export computations: chain, copied tracks, encoded size, frame rate, file name, room needed,
+// depth.
 #include "app/play/export/export_job.h"
 
 #include <filesystem>
@@ -11,6 +12,7 @@
 
 #include "../../support/scratch_dir.h"
 #include "app/play/export/export_depth.h"
+#include "app/play/session/external_subtitles.h"
 #include "app/play/session/scripted_input.h"
 #include "core/utf8_path.h"
 #include "french_ui.h"
@@ -264,6 +266,41 @@ TEST_CASE("Export: throughput profile with several compute lanes, previous depth
   // The queue fills: a frame handed over keeps its buffer, like the one being encoded and the previous one
   // the fixed frame rate repeats.
   CHECK(three.buffers > three.queue + kWriterHeldBeyondQueue);
+}
+
+// D41-02: the audio delay compensates an output device (kept per device); it only goes into the file when the
+// tab asks for it. The playback's tracks become the file's default ones.
+TEST_CASE("Export: the playback's audio delay goes into the file only on request", "[app][export]") {
+  TrackMenu tracks;
+  tracks.audio_selected = 2;
+  tracks.subtitle_selected = 4;
+  ExportJob job;
+  const exporter::CopyChoice plain = export_copies(job, tracks, -180);
+  CHECK(plain.audio == 2);
+  CHECK(plain.subtitle == 4);
+  CHECK_FALSE(plain.subtitles_off);
+  CHECK(plain.audio_delay_us == 0);
+  job.audio_delay = true;
+  CHECK(export_copies(job, tracks, -180).audio_delay_us == -180'000);
+
+  tracks.subtitle_selected = kExternalSubtitleBase;  // an external file is not copied
+  CHECK(export_copies(job, tracks, 0).subtitle == -1);
+  tracks.subtitle_selected.reset();
+  CHECK(export_copies(job, tracks, 0).subtitles_off);
+}
+
+// D41-06: a lossless export the disk cannot hold is refused before the engines, on a floor (2 bits per
+// pixel); lossy codecs are not judged on an estimate.
+TEST_CASE("Export: the smallest plausible size of a lossless file", "[app][export]") {
+  const ExportSize uhd{.width = 3840, .height = 2160};
+  const media::Rational rate{.num = 48'000, .den = 1'001};
+  constexpr std::int64_t kEpisodeUs = 24LL * 60 * 1'000'000;
+  const std::uintmax_t floor = export_bytes_floor(uhd, rate, kEpisodeUs, exporter::Codec::Lossless);
+  CHECK(floor > 100ULL << 30);  // an episode in FFV1 4K at 48 fps: more than 100 GiB
+  CHECK(floor < 200ULL << 30);
+  CHECK(export_bytes_floor(uhd, rate, kEpisodeUs, exporter::Codec::Hevc) == 0);
+  CHECK(export_bytes_floor(uhd, rate, 0, exporter::Codec::Lossless) == 0);
+  CHECK(export_bytes_floor(uhd, {}, kEpisodeUs, exporter::Codec::Lossless) == 0);
 }
 
 }  // namespace kirari::app::play

@@ -52,12 +52,12 @@ class DisplayFollow {
   void follow_peak(std::optional<double> peak_now);
   void follow_vrr(std::optional<bool> reading);
   void follow_window(const DisplaySdl& sdl, bool display_changed);
-  void follow_display_facts(const std::optional<DisplayFacts>& display);
+  void follow_display_facts(const std::optional<DisplayFacts>& display, std::uint64_t serial);
   // Windows HDR for the duration of playback (windows_hdr.h): reviewed on the first round, when the option or
   // the HDR output change, and when the window changes screen.
   void follow_windows_hdr(bool display_changed);
   // The opening as seen on a screen of this height, with the card's level and the source.
-  DisplayMove moved_to(int height) const;
+  DisplayMove moved_to(int height, int width) const;
 
   Player& p_;
   Chain& chain_;
@@ -78,8 +78,9 @@ class DisplayFollow {
   bool peak_known_ = false;
   HdrMode mode_seen_ = HdrMode::Auto;
   std::optional<bool> windows_hdr_asked_;  // what follow_windows_hdr asked for last time
-  bool display_moved_ = false;  // the window has changed screen: the requested screen sample follows it
-  DisplayProbe probe_;          // last: its thread stops before the rest
+  bool display_moved_ = false;      // the window has changed screen: the requested screen sample follows it
+  std::uint64_t moved_serial_ = 0;  // the probe's ask made for that move
+  DisplayProbe probe_;              // last: its thread stops before the rest
 };
 
 }  // namespace kirari::app::play

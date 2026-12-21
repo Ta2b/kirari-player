@@ -19,7 +19,9 @@
 #include <sys/vfs.h>
 #endif
 
+#include "app/play/export/screenshot_files.h"
 #include "app/play/i18n/i18n.h"
+#include "app/play/session/external_subtitles.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/source_fit.h"
 #include "core/text.h"
@@ -33,6 +35,16 @@ int even(double value) {
 }
 
 }  // namespace
+
+// --- Copied tracks ---
+
+exporter::CopyChoice export_copies(const ExportJob& job, const TrackMenu& tracks, int audio_delay_ms) {
+  const int subtitle = tracks.subtitle_selected.value_or(-1);
+  return {.audio = tracks.audio_selected.value_or(-1),
+          .subtitle = subtitle < kExternalSubtitleBase ? subtitle : -1,
+          .subtitles_off = !tracks.subtitle_selected,
+          .audio_delay_us = job.audio_delay ? std::int64_t{audio_delay_ms} * 1000 : 0};
+}
 
 // --- Chain and grade ---
 
@@ -149,14 +161,8 @@ std::string export_rate_text(media::Rational rate) {
 std::filesystem::path default_export_path(const std::filesystem::path& source, ExportSize size,
                                           media::Rational rate) {
   const std::string fps = export_rate_text(rate);
-  // The source's name bounded to 160 bytes, cut between two UTF-8 characters: the full name fits under
-  // NAME_MAX (255 bytes) with the suffix, "(999)" and the extension.
-  std::string stem = core::to_utf8(source.stem());
-  if (stem.size() > 160) {
-    std::size_t cut = 160;
-    while (cut > 0 && (static_cast<unsigned char>(stem[cut]) & 0xC0) == 0x80) --cut;
-    stem.resize(cut);
-  }
+  // The full name fits under NAME_MAX (255 bytes) with the suffix, "(999)" and the extension.
+  const std::string stem = utf8_prefix(core::to_utf8(source.stem()), kNameStemBytes);
   const std::string base = std::format("{} [kirari {}x{}{}]", stem, size.width, size.height,
                                        fps.empty() ? std::string() : std::format(" {}fps", fps));
   const std::filesystem::path dir = source.parent_path();
@@ -167,6 +173,17 @@ std::filesystem::path default_export_path(const std::filesystem::path& source, E
   // Past "(999)", no name is offered rather than overwriting an existing file.
   if (std::filesystem::exists(path, error)) return {};
   return path;
+}
+
+std::uintmax_t export_bytes_floor(ExportSize size, media::Rational rate, std::int64_t duration_us,
+                                  exporter::Codec codec) {
+  constexpr double kLosslessBitsPerPixel = 2.0;
+  if (codec != exporter::Codec::Lossless || duration_us <= 0 || rate.num <= 0 || rate.den <= 0 ||
+      size.width <= 0 || size.height <= 0)
+    return 0;
+  const double frames = static_cast<double>(duration_us) / 1e6 * rate.num / rate.den;
+  const double pixels = static_cast<double>(size.width) * size.height;
+  return static_cast<std::uintmax_t>(frames * pixels * kLosslessBitsPerPixel / 8.0);
 }
 
 bool on_fat32(const std::filesystem::path& dir) {

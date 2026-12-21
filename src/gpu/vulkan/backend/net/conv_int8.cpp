@@ -1,3 +1,4 @@
+// The coopmat_int8 variant of an INT8 Conv; the contract is in conv_int8.h.
 #include "gpu/vulkan/backend/net/conv_int8.h"
 
 #include <string>

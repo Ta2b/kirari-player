@@ -2,7 +2,8 @@
 // limits, read through NVML (libnvidia-ml.so.1, provided by the driver: nothing to redistribute). On an AMD
 // card under Linux, the same measurements come from sysfs (amdgpu: gpu_busy_percent, pp_dpm_sclk, hwmon);
 // under Windows, the load and video memory of an AMD or Intel card come from the system's counters
-// (gpu_counters.h). Absent otherwise: the OSD does without.
+// (gpu_counters.h). Absent otherwise, an Intel card under Linux included (i915 and xe give frequencies and
+// energy in sysfs and hwmon, not read yet): the OSD and the problem reports do without.
 //
 // Used to see what used to be read by hand with nvidia-smi: does the card drop P-state, or cap on power,
 // during a heavy playback?

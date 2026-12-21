@@ -21,6 +21,7 @@
 #include "app/play/ui/menu/panel_controls.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "app/play/ui/menu/settings_chain_tabs.h"
+#include "app/play/ui/menu/vrr_advice.h"
 #include "app/play/ui/visible_error.h"
 #include "chain/plan/source_fit.h"
 #include "core/auto_limits.h"
@@ -52,10 +53,11 @@ void cubic_warp_checkbox(PlaySettings& d) {
 
 // Why the setting is greyed, or empty if it applies. GMFSS only reduces its motion in native CUDA: under
 // Vulkan, its GMFlow keeps the graph's size.
-std::string_view motion_precision_refusal(const PlaySettings& d, bool already_small) {
+std::string_view motion_precision_refusal(const PlaySettings& d, bool already_small, bool on_cuda) {
   const bool gmfss = d.motion_engine == MotionEngine::Gmfss;
   if (d.motion_engine == MotionEngine::DistilDrba || d.motion_engine == MotionEngine::Rife || gmfss) {
     if (already_small) return i18n::tr("working resolution below 1080p");
+    if (gmfss && !on_cuda) return i18n::tr("GMFSS with the CUDA engine only");
     return {};
   }
   return i18n::tr("RIFE, DistilDRBA or GMFSS only");
@@ -68,7 +70,8 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   const bool already_small = choices.source_height > 0 &&
                              chain_work_size(d, choices.source_width, choices.source_height).height < 1080;
   const bool rife = d.motion_engine == MotionEngine::Rife;
-  const std::string_view why = motion_precision_refusal(d, already_small);
+  const std::string_view why =
+      motion_precision_refusal(d, already_small, choices.engine_in_use == core::EngineId::Cuda);
   const std::array<const char*, 3> names{i18n::tr("Full"), i18n::tr("720p"),
                                          i18n::tr("720p, lighter on fast motion")};
   const std::size_t now = d.pair_scale ? 2 : d.motion_720p ? 1 : 0;
@@ -101,10 +104,11 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
        .text = i18n::tr("Motion is estimated at the working size: the most precise. Recommended.")},
       {.name = names[1],
        .text = i18n::tr("Motion is estimated on a 720p copy for every pair; the warp keeps the working "
-                        "size. Saves GPU time, with less precise fine motion; slow pans can waver.")},
+                        "size. Less precise fine motion, slow pans can waver; the GPU time saved is not "
+                        "measured yet.")},
       {.name = names[2],
-       .text = i18n::tr("As 720p, and fast pairs are estimated at half that size. Saves more on fast "
-                        "motion, where the loss shows in playback. RIFE only.")},
+       .text = i18n::tr("As 720p, and fast pairs are estimated at half that size: the loss shows on fast "
+                        "motion in playback; the GPU time saved is not measured yet. RIFE only.")},
   }};
   panel::tip(
       i18n::tr("Motion precision"),
@@ -119,9 +123,9 @@ void strong_middle_checkbox(PlaySettings& d) {
   panel::check(
       i18n::tr("Reuse the middle frame on long pans"), d.strong_middle, kDefaults.strong_middle,
       {.body = i18n::tr("Long pans are made faster by reusing the middle in-between frame for its "
-                        "neighbors, which are then a little less accurate. A trial. Speed: up to +30 % "
-                        "on long pans. Quality impact: minor loss. Recommended: off. RIFE with Keep "
-                        "poses only."),
+                        "neighbors, which are then a little less accurate. A trial. Speed: 3 RIFE passes "
+                        "instead of 5 on a long pan at 144 Hz, not measured in playback. Quality impact: "
+                        "not measured yet. Recommended: off. RIFE with Keep poses only."),
        .unavailable = panel::unless(d.motion_engine == MotionEngine::Rife && poses_kept(d),
                                     i18n::tr("RIFE with Keep poses only"))});
 }
@@ -136,12 +140,10 @@ std::string motion_description(const InterpChoice& choice) {
           "moves. Solid on fine repeating patterns (bars, grids). Lighter than RIFE up to ×5, heavier above. "
           "One frame of delay.");
     case InterpLevel::Rife422Lite:
-      return i18n::tr(
-          "The lightest RIFE, with fine lines. Recommended on graphics cards other than NVIDIA RTX.");
+      // Which RIFE suits this card is said once, by the list's advice line (card_advice.h), from its tier.
+      return i18n::tr("The lightest RIFE, with fine lines.");
     case InterpLevel::Rife425:
-      return i18n::tr(
-          "The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite. Recommended on NVIDIA "
-          "RTX.");
+      return i18n::tr("The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite.");
     case InterpLevel::GmfssUnion:
       return i18n::tr(
           "The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "
@@ -266,7 +268,6 @@ void level_items(PlaySettings& d, const SettingsChoices& choices, bool exporting
         d.rife_factor_den = 1;
       }
     }
-    panel::tip(level_name(choice.level).c_str(), motion_description(choice));
   }
 }
 
@@ -394,7 +395,8 @@ void held_drawings_combo(PlaySettings& d) {
 void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
   // At the very top, the screen's maximum: auto_cap is 0 and follows the screen if it changes.
   const int top = choices.display_hz > 0.0 ? static_cast<int>(std::lround(choices.display_hz)) : 240;
-  const int bottom = std::min(48, top);
+  // From the lowest cap play.toml accepts: a cap of 30 is shown as 30, not as the rail's first notch.
+  const int bottom = std::min(kAutoCapMin, top);
   int shown = d.auto_cap == 0 ? top : std::clamp(d.auto_cap, bottom, top);
   const std::string value =
       shown >= top ? i18n::tr_format("Max ({} fps)", top) : i18n::tr_format("{} fps", shown);
@@ -402,7 +404,11 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
   const std::string id = panel::left(i18n::tr("FPS limit"));
   ImGui::SetNextItemWidth(-1.0F);
   // The longest text, reserved at the end, so that the rail does not move when the value changes.
-  if (panel::slider_int(id.c_str(), &shown, bottom, top, value)) d.auto_cap = shown >= top ? 0 : shown;
+  {
+    const panel::BoldIf bold(d.auto_cap != kDefaults.auto_cap);
+    if (panel::slider_int(id.c_str(), &shown, bottom, top, value)) d.auto_cap = shown >= top ? 0 : shown;
+  }
+  panel::reset_on_right_click(d.auto_cap, kDefaults.auto_cap);
   panel::tip(i18n::tr("FPS limit"),
              i18n::tr("The highest frame rate interpolation aims for; a lower limit saves power and heat. "
                       "Recommended: the display maximum."));
@@ -417,25 +423,31 @@ void fps_limit_row(PlaySettings& d, const SettingsChoices& choices) {
 
 // The Auto above ×1: what the screen's VRR allows it, and how to arm it.
 void vrr_notes(const SettingsChoices& choices) {
-  if (!choices.display_vrr) {
-    note(i18n::tr("Without VRR, motion may judder at a fixed refresh rate."));
-    panel::tip(i18n::tr("VRR unavailable: turn on G-Sync / FreeSync / Adaptive Sync to avoid judder."));
-  } else if (choices.window_fullscreen && !choices.display_vrr_armed) {
-    note(i18n::tr("VRR is turned off by the system: motion may judder."));
 #ifdef _WIN32
-    panel::tip(
-        i18n::tr("VRR is off in the system: turn on Variable refresh rate in Settings > System > "
-                 "Display > Graphics."));
+  constexpr bool windows = true;
 #else
-    panel::tip(i18n::tr("VRR is off in the system: turn on adaptive sync (KDE: Display > Adaptive sync)."));
+  constexpr bool windows = false;
 #endif
+  switch (vrr_advice(choices.display_vrr, choices.display_vrr_armed, choices.window_fullscreen, windows)) {
+    case VrrAdvice::None:
+      break;
+    case VrrAdvice::Unavailable:
+      note(i18n::tr("Without VRR, motion may judder at a fixed refresh rate."));
+      panel::tip(i18n::tr("VRR unavailable: turn on G-Sync / FreeSync / Adaptive Sync to avoid judder."));
+      break;
+    case VrrAdvice::TurnedOff:
+      note(i18n::tr("VRR is turned off by the system: motion may judder."));
+      // Windows's own "Variable refresh rate" switch only serves DirectX 10 and 11 games: G-SYNC and
+      // FreeSync are set in the driver's panel.
+      panel::tip(windows ? i18n::tr("VRR is off for this window: turn on G-SYNC for windowed and full screen "
+                                    "mode (NVIDIA Control Panel) or FreeSync (AMD Software: Adrenalin).")
+                         : i18n::tr("VRR is off in the system: turn on adaptive sync (KDE: Display > "
+                                    "Adaptive sync)."));
+      break;
+    case VrrAdvice::FullScreenOnly:
+      note(i18n::tr("VRR only works in full screen here: motion may judder in a window."));
+      break;
   }
-#ifndef _WIN32
-  else if (!choices.window_fullscreen && !choices.display_vrr_armed) {
-    // Outside full screen, KDE does not arm VRR.
-    note(i18n::tr("VRR only works in full screen here: motion may judder in a window."));
-  }
-#endif
 }
 
 // A fixed factor during playback (command line, calibration, fallback): the line shows it and brings it back
@@ -524,8 +536,12 @@ void multiplier_combo(PlaySettings& d, double source_fps) {
 
 namespace {
 
-// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output, RIFE's 720p copy.
+// What the card will struggle to hold: DistilDRBA beyond ×5, 4K output, RIFE's 720p copy; RIFE's single pass
+// on calm pairs.
 void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor now, bool exporting) {
+  // In Auto, rife_factor is only a switch: the notes judge the factor the display really takes.
+  if (d.rife_auto && !exporting)
+    now = Factor{.num = top_factor(d, choices.display_hz, choices.source_fps), .den = 1};
   // 4K output: a 1080p (or larger) source without reduction, upscaled by SPAN.
   const bool four_k = d.upscale && (d.work_height == 0 || d.work_height >= choices.source_height) &&
                       choices.source_height >= 1080;
@@ -546,6 +562,13 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
     note(i18n::tr(
         "Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
         "they do."));
+  }
+  // A calm pair takes a single RIFE pass (kernels/spec/warp.h, kSingleRunMotion720): a trade-off whose loss
+  // and gain are not measured yet (docs/interpolation.md), said where it applies, beyond ×2.
+  if (d.motion_engine == MotionEngine::Rife && now.num > 2 * now.den) {
+    note(
+        i18n::tr("Beyond ×2, a calm pair takes one RIFE pass at the middle and the other in-between frames "
+                 "follow its motion: neither the loss nor the time saved is measured yet."));
   }
 }
 

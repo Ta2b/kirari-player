@@ -1,7 +1,9 @@
 // The session's small files, one entry per line and fields separated by tabs: resume (resume.tsv), the found
 // themes, the folders' series, the list accounts. Their reading, their fields and the bound on their entries
 // are written once: a fix to one holds for all (a purge fix had only reached one path). Each keeps its format
-// and its writing.
+// and its writing. Compatibility, as for play.toml: a later version only appends fields at the end of a line,
+// and an earlier one reads the line with the fields it knows, so going back does not drop it (an account
+// disconnected, a resume point lost).
 #pragma once
 
 #include <cstddef>
@@ -23,6 +25,10 @@ std::vector<std::string_view> lines(std::string_view text);
 
 // The fields of a line; a line without a tab has one.
 std::vector<std::string_view> fields(std::string_view line);
+
+// Do two kept paths designate the same file? Under Windows and macOS, regardless of case. Under Windows, the
+// case of all of Unicode, like NTFS ("Épisode" and "épisode").
+bool same_path(std::string_view a, std::string_view b);
 
 // A free text (title, user name) kept on one field: tabs and line ends become spaces.
 std::string one_line(std::string_view text);

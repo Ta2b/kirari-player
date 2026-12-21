@@ -60,7 +60,8 @@ using BuildReport = std::function<void(float fraction, const std::string& stage)
 
 // Refusal: those of lower (import, shapes, passes), InputMismatch (model with several inputs),
 // FeatureUnavailable (float16 without 16-bit storage), OperatorUnknown and ShapeInvalid of the lowering,
-// Cancelled (stop requested), those of the autotuner. Null tuner: default choices.
+// Cancelled (stop requested), those of the autotuner. Null tuner: default choices. The caller saves the
+// tuner's measurements (Autotuner::save): a cache that cannot be written does not cost the network.
 std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, const DeviceProfile& profile,
                                                    Autotuner* tuner, const BuildReport& report,
                                                    const std::stop_token& stop);
@@ -113,5 +114,18 @@ struct Purged {
   std::uintmax_t bytes = 0;
 };
 Purged purge_stale_artifacts(const std::filesystem::path& folder, const DeviceProfile& profile);
+
+// The bound of the cache, which valid artifacts would otherwise fill without limit: one per network, work
+// size, variant and card. A library that mixes 1080p, 720p and cinema crops leaves several GB in a few
+// months (about 90 MB per artifact). Per network (the name before the key), the kArtifactsKept most recently
+// served stay (four work sizes, each in two variants, as kDerivedSizesKept keeps four derived sizes), and
+// none that has not served for kArtifactUnusedFor: those of a derived model removed since, or of a card no
+// longer there. The date served is the file's, refreshed at each reuse (touch_artifact).
+inline constexpr std::size_t kArtifactsKept = 8;
+inline constexpr std::chrono::hours kArtifactUnusedFor{24 * 90};
+Purged purge_unused_artifacts(const std::filesystem::path& folder, std::size_t keep = kArtifactsKept,
+                              std::chrono::hours unused_for = kArtifactUnusedFor);
+// The artifact has just served: its date moves to now. A failure is ignored (read-only cache).
+void touch_artifact(const std::filesystem::path& path);
 
 }  // namespace kirari::gpu::vk::net

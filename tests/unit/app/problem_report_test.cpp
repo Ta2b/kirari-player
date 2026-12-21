@@ -112,6 +112,15 @@ TEST_CASE("Report: facts header, previous session, minidump and bounds", "[app][
   CHECK(small.starts_with("kirari: 0.10.3"));
   CHECK(small.find("first line") == std::string::npos);
   CHECK(small.find("start of the log omitted") != std::string::npos);
+
+  // A short previous session leaves its room to the current one (D19-09).
+  parts.previous_log = std::string(1000, 'p') + "\n";
+  parts.current_log.clear();
+  for (int line = 0; line < 300; ++line) parts.current_log += std::string(99, 'c') + "\n";
+  const std::string shared = compose_report(parts, 20000);
+  CHECK(shared.size() <= 20000);
+  CHECK(shared.size() > 19000);
+  CHECK(shared.find(std::string(1000, 'p')) != std::string::npos);
 }
 
 TEST_CASE("Report: the tail of a log starts at a whole line", "[app][report]") {
@@ -140,6 +149,15 @@ TEST_CASE("Report: the mark of another live player is neither a crash nor remove
   CHECK(previous_session_crashed());
   end_session();
   CHECK_FALSE(fs::exists(dir / "session.open"));
+}
+
+TEST_CASE("Report: a PID taken again by another process is a crash all the same (D19-04)", "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-reused");
+  // PID 1 is alive, but it did not start at the instant the mark says.
+  write(dir / "session.open", "1 999999999999\n");
+  CHECK(begin_session(dir));
+  CHECK(previous_session_crashed());
+  end_session();
 }
 #endif
 
@@ -181,6 +199,34 @@ TEST_CASE("Report: the full report attaches the previous session when it crashed
   CHECK(report.find("…/ep.mkv") != std::string::npos);
   end_session();
   clear_report_facts();
+}
+
+TEST_CASE("Report: the last step of a session that stopped abruptly survives it, a clean one leaves none",
+          "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-step");
+  end_session();
+  CHECK_FALSE(begin_session(dir));
+  note_session_step("loading engine SPAN (cuda)");
+  note_session_step("playing ep.mkv");  // the loading's step is replaced
+  // A freeze ended by a kill: neither end_session nor the crash handler runs.
+  CHECK(begin_session(dir));
+  CHECK(previous_session_step() == "playing ep.mkv");
+  CHECK(current_report("").find("Previous session's last step: playing ep.mkv") != std::string::npos);
+  end_session();
+  CHECK_FALSE(fs::exists(dir / "session.step"));
+  CHECK_FALSE(begin_session(dir));
+  CHECK(previous_session_step().empty());
+  end_session();
+}
+
+TEST_CASE("Report: a log moved past its size keeps its context in the report", "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-part");
+  write(dir / "kirari.1.log", "context before the move: engine SPAN refused\n");
+  write(dir / "kirari.log", "just after the move\n");
+  set_report_log_file(dir / "kirari.log");
+  const std::string report = current_report("");
+  CHECK(report.find("engine SPAN refused") != std::string::npos);
+  CHECK(report.find("engine SPAN refused") < report.find("just after the move"));
 }
 
 TEST_CASE("Report: a build refusal is held on one line", "[app][report]") {
@@ -263,4 +309,16 @@ TEST_CASE("changed settings are listed, defaults are not", "[problem_report]") {
   const std::string text = settings_changes_text(s);
   CHECK(text.find("sharper_warp") != std::string::npos);
   CHECK(text.find("false") != std::string::npos);
+}
+
+// D35-11: the report says a folder or a device is set, never its name.
+TEST_CASE("changed settings hide the folder and device names", "[problem_report]") {
+  PlaySettings s;
+  s.screenshot_dir = "/home/someone/Pictures/caps";
+  s.audio_device = "Someone's headphones";
+  s.audio_device_delays_ms["Someone's speaker"] = 40;
+  const std::string text = settings_changes_text(s);
+  CHECK(text.find("screenshot_folder = (set)") != std::string::npos);
+  CHECK(text.find("someone") == std::string::npos);
+  CHECK(text.find("Someone") == std::string::npos);
 }

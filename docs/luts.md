@@ -7,7 +7,7 @@ before the true OLED black. The stack chains the LUTs, each one read as is and m
 per file). The player always reads it through a 129-point table built on the GPU (`render/look_table.h`, `look_table`
 set by `live/chain_hdr.cpp`): between two points, the table interpolates the whole stack instead of walking it, a few
 PQ codes off at worst (12.7 out of 1,023 at 65 points, 7.5 at 129; hidden measurement `measure: deviation of the
-composed table from the exact stack` in `tests/unit/render`, audit A41-01), for four times less GPU. The exact stack, LUT by LUT
+composed table from the exact stack` in `tests/unit/render`), for four times less GPU. The exact stack, LUT by LUT
 in the shader, only comes back if the GPU refuses the table. A look slider only changes intensities, and the table is
 rebuilt on the GPU without reading anything again. `--bake-looks` writes a 65-point table, for another player.
 
@@ -17,7 +17,7 @@ stack carries towards 6,300 nits under KWin's curve back to about 70 % of the di
 highlight sliders move it.
 
 ## The stack
-Four files from `data/luts/`, shipped in a `luts/` folder next to the player (Contents/Resources in Kirari.app):
+Four files from `data/luts/`, shipped in a `luts/` folder next to the player:
 
 | Order | LUT | Intensity at setting 0 |
 |---|---|---|
@@ -27,9 +27,9 @@ Four files from `data/luts/`, shipped in a `luts/` folder next to the player (Co
 | 4 | `skin fix.cube` | 1 |
 | 5 | `HDR-contrast-Enhancement-L.cube` | the remaining 4/7 of the contrast |
 
-Two sliders (Video > General, Colors group: "LUT contrast" and "LUT highlights", `lut_contrast` and `lut_highlights`
+Two sliders (Video > Image > Advanced, LUT group: "LUT contrast" and "LUT highlights", `lut_contrast` and `lut_highlights`
 in `[colors]` of `play.toml`, from −100 to 100) set the intensity of the contrast and the highlights: −100 removes the
-LUT, 100 doubles its intensity. An intensity above 1 becomes whole LUTs, then a partial one (`anime_look_mixes`).
+LUT, 100 doubles its intensity. An intensity above 1 becomes whole LUTs, then a partial one (`look_mixes`, `render/grade_params.h`).
 
 A file with the same name in the `luts` folder of the user's data (Linux: `~/.local/share/kirari/luts`) takes
 precedence over the player's.

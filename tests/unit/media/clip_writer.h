@@ -76,7 +76,8 @@ struct ClipSpec {
   // pts of each image in steps of 1/frame_rate (variable-rate video); empty: 0, 1, 2… A clip at thousands of
   // images per second takes one-millisecond steps.
   std::vector<std::int64_t> frame_ticks;
-  int video_delay = 0;  // pts of the first video image, in images; audio starts at 0
+  int video_delay = 0;  // pts of the first video image, in images; audio starts at audio_start_ms
+  std::int64_t audio_start_ms = 0;
   ColorSpec color;
   // Side video tracks without packets (MPEG-4): announced width and height, beside the main video.
   std::vector<std::pair<int, int>> extra_videos;

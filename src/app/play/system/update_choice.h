@@ -27,13 +27,4 @@ constexpr std::string_view name(UpdateFrequency v) {
   return kUpdateFrequencyNames.at(static_cast<std::size_t>(v));
 }
 
-// The choice named text; std::nullopt for an unknown name.
-template <typename Choice, std::size_t N>
-constexpr std::optional<Choice> choice_named(const std::array<std::string_view, N>& names,
-                                             std::string_view text) {
-  for (std::size_t i = 0; i < N; ++i)
-    if (names[i] == text) return static_cast<Choice>(i);
-  return std::nullopt;
-}
-
 }  // namespace kirari::app::play

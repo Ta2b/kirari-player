@@ -1,5 +1,5 @@
-// Screenshots: the series folder, the instant in the name, the characters Windows refuses, and the PNG
-// written.
+// Screenshots: the series folder, the instant in the name, the characters and names Windows refuses, long
+// names, two screenshots of the same instant, and the PNG written.
 #include "app/play/export/screenshot_files.h"
 
 #include <fstream>
@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "core/utf8_path.h"
 #include "media/png_writer.h"
 
 namespace kirari::app::play {
@@ -20,6 +21,37 @@ TEST_CASE("Screenshot: a name safe everywhere, the instant readable", "[app][scr
   CHECK(file_name_safe(" . ") == "Kirari");
   CHECK(screenshot_clock(723'250'000) == "12-03.250");
   CHECK(screenshot_clock(3'723'250'000) == "1-02-03.250");
+}
+
+// D41-09: a long Japanese name stays under NAME_MAX with the instant and "(2)"; the names Windows opens as
+// devices get a prefix.
+TEST_CASE("Screenshot: long names bounded, Windows device names avoided", "[app][screenshot]") {
+  std::string japanese;
+  while (japanese.size() < 300) japanese += "\xe8\x91\xac";  // 葬, three bytes
+  const std::string safe = file_name_safe(japanese);
+  CHECK(safe.size() <= kNameStemBytes);
+  CHECK(safe.size() % 3 == 0);  // cut between two characters
+  CHECK(file_name_safe("CON") == "_CON");
+  CHECK(file_name_safe("aux.mkv") == "_aux.mkv");
+  CHECK(file_name_safe("Nul") == "_Nul");
+  CHECK(file_name_safe("COM3") == "_COM3");
+  CHECK(file_name_safe("COM0") == "COM0");
+  CHECK(file_name_safe("Console") == "Console");
+  const std::filesystem::path long_video = core::path_from_utf8("/anime/" + japanese + ".mkv");
+  const std::filesystem::path file = screenshot_path("/pictures", long_video, 3'723'250'000);
+  CHECK(core::to_utf8(file.filename()).size() + 4 <= 255);  // room left for " (2)"
+}
+
+// D41-08: two screenshots of the same instant, the first not written yet, get two names.
+TEST_CASE("Screenshot: a name waiting to be written is not handed out again", "[app][screenshot]") {
+  const std::filesystem::path folder = kirari::test::scratch_root() / "kirari-screenshot-reserved";
+  std::filesystem::remove_all(folder);
+  const std::filesystem::path video = "/anime/Frieren/Frieren - 01.mkv";
+  const std::filesystem::path first = screenshot_path(folder, video, 1'000'000);
+  const auto pending = [&](const std::filesystem::path& path) { return path == first; };
+  const std::filesystem::path second = screenshot_path(folder, video, 1'000'000, pending);
+  CHECK(second != first);
+  CHECK(second.filename() == "Frieren - 01 00-01.000 (2).png");
 }
 
 TEST_CASE("Screenshot: filed by series, without overwriting a screenshot of the same instant",

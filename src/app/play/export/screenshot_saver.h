@@ -10,6 +10,7 @@
 #include <expected>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <stop_token>
 #include <thread>
 #include <vector>
@@ -30,6 +31,8 @@ class ScreenshotSaver {
 
   // False: kPending screenshots are already waiting, this one is dropped.
   bool save(ScreenCapture capture, std::filesystem::path file);
+  // A screenshot waiting or being written goes to this file: screenshot_path does not hand it out again.
+  bool reserved(const std::filesystem::path& file);
   // The screenshots finished since the last call: the file written, or why it was not.
   std::vector<std::expected<std::filesystem::path, Refusal>> finished();
 
@@ -43,7 +46,7 @@ class ScreenshotSaver {
   std::mutex mutex_;
   std::condition_variable_any wake_;
   std::deque<Job> queue_;
-  bool writing_ = false;
+  std::optional<std::filesystem::path> writing_;  // the file being written
   std::vector<std::expected<std::filesystem::path, Refusal>> done_;
   std::jthread thread_;  // started at the first screenshot
 };

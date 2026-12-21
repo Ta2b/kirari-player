@@ -11,6 +11,7 @@
 
 #include "onnx/onnx_outputs.h"
 #include "onnx/onnx_scan.h"
+#include "onnx/onnx_split.h"
 #include "onnx/protobuf_fields.h"
 #include "support.h"
 
@@ -157,6 +158,18 @@ TEST_CASE("An input or output that keeps a name without a value is refused", "[o
   CHECK(test::refusal(with_fixed_dims(model(), zero)) == RefusalCode::FieldOutOfRange);
   const Bytes broken{std::byte{0x3a}, std::byte{0xff}};
   CHECK(test::refusal(with_fixed_dims(broken, kSize)) == RefusalCode::ModelUnreadable);
+}
+
+TEST_CASE("A model with two graph fields is refused by every rewrite", "[onnx][onnx]") {
+  // Protobuf merges two graph fields; a rewrite that replaced one would keep the other unchanged.
+  Bytes twice = model();
+  const Bytes once = model();
+  twice.insert(twice.end(), once.begin() + 2, once.end());
+  CHECK(test::refusal(onnx_graph_field(twice)) == RefusalCode::ModelUnreadable);
+  CHECK(test::refusal(with_fixed_dims(twice, kSize)) == RefusalCode::ModelUnreadable);
+  const Bytes empty;
+  CHECK(test::refusal(protobuf::with_graph(twice, empty)) == RefusalCode::ModelUnreadable);
+  CHECK(protobuf::with_graph(once, empty).has_value());
 }
 
 }  // namespace

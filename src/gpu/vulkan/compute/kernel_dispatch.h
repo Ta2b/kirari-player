@@ -19,7 +19,7 @@
 
 namespace kirari::gpu::vk::detail {
 
-// 16 × 16 groups for all shaders, except block_diff (one group per block).
+// 16 × 16 groups for all shaders, except rgb_pair_diff (one group per block).
 inline constexpr std::uint32_t kGroup = 16;
 
 constexpr std::uint32_t groups_for(std::uint32_t n, std::uint32_t group = kGroup) {
@@ -31,7 +31,7 @@ std::span<const std::byte> bytes_of(const T& value) {
   return std::as_bytes(std::span<const T, 1>(&value, 1));
 }
 
-// ingest_chroma_h, output_chroma_v.
+// ingest_chroma_h.
 struct ChromaPush {
   std::uint32_t cb_offset;
   std::uint32_t cb_pitch;
@@ -39,11 +39,11 @@ struct ChromaPush {
   std::uint32_t cr_pitch;
   std::uint32_t width;
   std::uint32_t rows;
-  std::uint32_t out;  // ingest: output columns; output: chroma rows
+  std::uint32_t out;  // output columns
   std::uint32_t taps;
 };
 
-// ingest_combine, output_matrix.
+// ingest_combine.
 struct PlanesPush {
   std::uint32_t y_offset;
   std::uint32_t y_pitch;
@@ -61,25 +61,6 @@ struct ResamplePush {
   std::uint32_t b;
   std::uint32_t c;
   std::uint32_t taps;
-};
-
-struct SizePush {
-  std::uint32_t width;
-  std::uint32_t height;
-};
-
-struct YuvWindowPush {
-  std::uint32_t src_offset;
-  std::uint32_t src_pitch;
-  std::uint32_t src_width;
-  std::uint32_t src_height;
-  std::uint32_t dst_offset;
-  std::uint32_t dst_pitch;
-  std::uint32_t dst_width;
-  std::uint32_t dst_height;
-  std::int32_t shift_x;
-  std::int32_t shift_y;
-  std::uint32_t edge;
 };
 
 struct RgbWindowPush {
@@ -158,6 +139,8 @@ struct RgbPairPush {
   std::uint32_t width;
   std::uint32_t height;
   float levels;
+  float kr;
+  float kb;
 };
 
 struct FlowMaxPush {
@@ -175,20 +158,10 @@ struct FrameStatsPush {
   std::uint32_t transfer;  // kernels::FrameTransfer
 };
 
-// scene_diff, block_diff.
-struct PairPush {
-  std::uint32_t a_offset;
-  std::uint32_t a_pitch;
-  std::uint32_t b_offset;
-  std::uint32_t b_pitch;
-  std::uint32_t width;
-  std::uint32_t height;
-};
-
 static_assert(sizeof(ChromaPush) == 32 && sizeof(PlanesPush) == 32 && sizeof(ResamplePush) == 16);
-static_assert(sizeof(YuvWindowPush) == 44 && sizeof(RgbWindowPush) == 28 && sizeof(RifeConstantsPush) == 12);
-static_assert(sizeof(RifeFramesPush) == 32 && sizeof(RgbPairPush) == 12 && sizeof(FlowMaxPush) == 24);
-static_assert(sizeof(WarpPush) == 48 && sizeof(TransferPush) == 32 && sizeof(PairPush) == 24);
+static_assert(sizeof(RgbWindowPush) == 28 && sizeof(RifeConstantsPush) == 12);
+static_assert(sizeof(RifeFramesPush) == 32 && sizeof(RgbPairPush) == 20 && sizeof(FlowMaxPush) == 24);
+static_assert(sizeof(WarpPush) == 48 && sizeof(TransferPush) == 32);
 static_assert(sizeof(PanPush) == 8 && sizeof(GmfssSplatPush) == 12 && sizeof(GmfssTimePush) == 4);
 
 // Constants 0 to 5 of yuv.glsl: format, matrix, range, bytes per sample, interleaved chroma, 4:2:0 chroma,

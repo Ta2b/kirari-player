@@ -434,8 +434,7 @@ std::expected<bool, Refusal> SpanFp8Engine::try_vertical_net(const span_fp8::Pac
   winograd_notice_ = "FP16 SPAN: vertical Winograd kept, " + result;
   native_check_db_ = *checked;
   net_ = std::move(candidate);
-  if (performance_fp16_ == PerformanceFp16::Standard && height == 1080 && width == 1920 &&
-      span_ada_device()) {
+  if (performance_fp16_ == PerformanceFp16::Standard && height == 1080 && width == 1920 && tuned_device()) {
     if (auto relu = try_direct_relu(weights, workspace, height, width); !relu)
       return std::unexpected(std::move(relu.error()));
   }

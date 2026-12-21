@@ -41,6 +41,7 @@
 #include "gpu/vulkan/compute/memory.h"
 #include "gpu/vulkan/compute/pipeline.h"
 #include "gpu/vulkan/compute/recording.h"
+#include "kernels/spec/color.h"
 
 namespace kirari::gpu::vk {
 
@@ -386,7 +387,9 @@ class VulkanKernelOps final : public KernelOps {
   };
   std::array<StatsRead, kPendingReadbacks> stats_reads_;
   std::uint64_t stats_tickets_ = 0;
-  float pair_levels_ = 219.0F;      // luma steps of the last ingested source (kernels::pair_levels)
+  float pair_levels_ = 219.0F;  // luma steps of the last ingested source (kernels::pair_levels)
+  // Its matrix: the luma of the pair measurements is the source's, as under CUDA.
+  kernels::Coefficients pair_k_ = kernels::coefficients(kernels::Matrix::Bt709);
   std::uint64_t pair_tickets_ = 0;  // last tickets started, by kind
   std::uint64_t flow_tickets_ = 0;
   // The buffer of a slot, grown if needed once the run that still writes it has finished.

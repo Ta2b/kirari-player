@@ -31,10 +31,10 @@ struct CachedShots {
 // The analysis version: the cutting thresholds, the grid and the flash limiter. It goes up at each change
 // that would give other shots; a file of another version is redone, like one from another decoding path
 // (`variant`: 0 software, 1 reduced NVDEC, which do not measure the same image; app/play/live/chain_shots.cpp
-// adds the flash gain and the face search to it). 12: flash threshold 30% below IRIS, one gain per scene,
-// held from one cut to the next. Without this bump, a cache written before kept its old sequences, and the
-// change did not show on an already watched video.
-inline constexpr std::uint32_t kShotAnalysis = 12;
+// adds the flash gain and the face search to it). 13: flash variations judged on their darkest image, a
+// repeated pts skipped, a longer lookahead for long sequences, red measured in light. Without this bump, a
+// cache written before kept its old sequences, and the change did not show on an already watched video.
+inline constexpr std::uint32_t kShotAnalysis = 13;
 inline constexpr std::size_t kShotCacheKeep = 400;  // files kept
 
 // Writes the shots under dir (created if needed), through a renamed temporary file; false if writing fails.

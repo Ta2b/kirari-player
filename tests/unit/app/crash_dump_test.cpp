@@ -26,6 +26,13 @@ TEST_CASE("Crash: the current step is kept, bounded (B39-10)", "[app][crash]") {
   CHECK(kirari::app::play::crash_stage().empty());
 }
 
+// The handler writes the step into kirari.log past the log's escaping: a file name cannot add a line there.
+TEST_CASE("Crash: a control character of the step does not reach the log", "[app][crash]") {
+  kirari::app::play::note_crash_stage("opening a\n[critical] crash: forged\r.mkv");
+  CHECK(kirari::app::play::crash_stage() == "opening a?[critical] crash: forged?.mkv");
+  kirari::app::play::note_crash_stage("");
+}
+
 TEST_CASE("Minidump: written under Windows, absent elsewhere", "[app][crash]") {
   const std::filesystem::path file = kirari::test::scratch_root() / "kirari-crash-dump-test.dmp";
   std::error_code error;

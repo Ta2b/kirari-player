@@ -18,10 +18,17 @@ namespace {
 using namespace std::chrono_literals;
 using upscale_test::Rig;
 
-std::vector<Refusal> refused_by(const std::string& engine, bool with_rife) {
+std::vector<Refusal> refused_by(const std::string& engine, bool with_rife, const std::string& op = {},
+                                bool motion = false) {
   Rig rig;
   rig.backend.refuse_engine(engine);
-  rig.start(rig.setup(with_rife, Factor{.num = 2, .den = 1}));
+  if (!op.empty()) rig.backend.refuse_op(op);
+  UpscaleSetup s = rig.setup(with_rife, Factor{.num = 2, .den = 1});
+  if (motion) {
+    s.rife = nullptr;
+    s.rife_motion = &rig.motion;
+  }
+  rig.start(std::move(s));
   rig.feed(1, 4);
   const auto deadline = std::chrono::steady_clock::now() + 2s;
   while (rig.reported().empty() && std::chrono::steady_clock::now() < deadline)
@@ -47,10 +54,21 @@ TEST_CASE("C09-01: a RIFE refusal during playback names interpolation", "[app][s
   CHECK(blamed_stage_key(reported[0].key) == kMotionRefusalKey);
 }
 
+TEST_CASE("an interpolation kernel refused during playback names interpolation", "[app][stage]") {
+  // Not a network: the warp, the RIFE input. Playback goes on without interpolation instead of stopping.
+  for (const std::string op : {"warp_blend", "rife_input"}) {
+    INFO(op);
+    const std::vector<Refusal> reported = refused_by("", true, op, true);
+    REQUIRE_FALSE(reported.empty());
+    CHECK(blamed_stage_key(reported[0].key) == kMotionRefusalKey);
+  }
+}
+
 TEST_CASE("C09-01: the stage refusal keys", "[app][stage]") {
   CHECK(fatal_stage_key("") == kFatalStageKey);
   CHECK(fatal_stage_key("audio.delay_ms") == kFatalStageKey);
   CHECK(fatal_stage_key(kSpanRefusalKey) == "stage.fatal|stage.span");
+  CHECK(fatal_stage_key(kRingRefusalKey) == "stage.fatal|stage.ring");  // the ring keeps its stage too
   CHECK(is_fatal_stage_key("stage.fatal|stage.motion"));
   CHECK_FALSE(is_fatal_stage_key("stage.fatalx"));
   CHECK_FALSE(is_fatal_stage_key(kSpanRefusalKey));

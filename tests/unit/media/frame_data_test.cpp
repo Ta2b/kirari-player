@@ -81,6 +81,19 @@ TEST_CASE("frame_data: a host frame opens no Vulkan access", "[media][frame_data
   decoded->data->end_vulkan_access({}, true);  // without open access: nothing to return
 }
 
+TEST_CASE("frame_data: a picture beyond the bounds of a playable video is refused", "[media][frame_data]") {
+  // The container announced a playable size; the stream changed it midway (a new SPS).
+  FramePtr frame(av_frame_alloc());
+  REQUIRE(frame);
+  frame->format = AV_PIX_FMT_NV12;
+  frame->width = 9000;
+  frame->height = 600;
+  REQUIRE(av_frame_get_buffer(frame.get(), 0) == 0);
+  auto decoded = to_decoded_frame(std::move(frame), 0, 40'000);
+  REQUIRE_FALSE(decoded);
+  CHECK(decoded.error().code == RefusalCode::FormatUnsupported);
+}
+
 TEST_CASE("frame_data: Vulkan access follows the AVVkFrame state under its lock",
           "[media][frame_data][vulkan]") {
   auto device = open_hw_device(AV_CODEC_ID_HEVC, HwApi::Vulkan, DecoderOptions{});

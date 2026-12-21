@@ -3,7 +3,9 @@
 
 The functions that already exceed them are listed in complexity-baseline.txt with their measurement: they can only
 go down. A new function beyond the bounds, or a listed function that grows, is refused. A function split below the
-bounds is removed from the list (--update rewrites it).
+bounds must leave the list in the same change (--update rewrites it): an entry left behind let the function grow
+back to its old size unseen. This is the bound CI applies; clang-tidy's
+cognitive complexity and function size (.clang-tidy) are a looser net with their own NOLINT markers.
 """
 import csv
 import os
@@ -77,11 +79,11 @@ def main():
             errors.append(f"{path}: {name}: CCN {ccn}, {length} lines (at most {MAX_CCN} and {MAX_LENGTH})")
         elif ccn > known[key][0] or length > known[key][1]:
             errors.append(f"{path}: {name} grows: CCN {known[key][0]} → {ccn}, {known[key][1]} → {length} lines")
-    gone = [k for k in known if k not in found]
+    for key in sorted(k for k in known if k not in found):
+        path, name = key.split("\t")
+        errors.append(f"{path}: {name} is now under the bounds (or gone): remove its entry (--update)")
     for line in errors:
         print(line)
-    if gone:
-        print(f"complexity: {len(gone)} functions now under the bounds, to remove from the list (--update)")
     if errors:
         print("::error::complexity: split the function (tools/ci/check-complexity.py)")
         return 1

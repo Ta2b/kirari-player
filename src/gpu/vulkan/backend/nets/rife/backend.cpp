@@ -9,6 +9,7 @@
 #include "core/utf8_path.h"
 #include "gpu/vulkan/backend/net/build.h"
 #include "gpu/vulkan/backend/nets/rife/fused_engine.h"
+#include "gpu/vulkan/backend/tune/gate.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "lower/import.h"
 #include "onnx/rife_split.h"
@@ -43,6 +44,8 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
   // With the matrix end, the final ConvTranspose of the other blocks is also done by phases and matrices
   // (rife_fused_project_matrix), in one dispatch instead of the four Convs per phase of their piece.
   key.matrix_blocks = profile_.target.matrix_units && rife_fused_finish_matrix_subgroup(profile_.target) != 0;
+  PrecisionNotice reduced;
+  bool reused = true;
   for (std::size_t i = 0; i < count; ++i) {
     const std::filesystem::path onnx = folder / core::path_from_utf8(manifest->pieces[i]);  // names in UTF-8
     auto sha = onnx::sha256_file_known(onnx);
@@ -88,8 +91,14 @@ std::expected<Artifact, Refusal> VulkanBackend::build_rife_fused(const ModelSpec
     auto built = build_request(piece, *request, part);
     if (!built) return std::unexpected(std::move(built.error()));
     key.artifacts.push_back(core::to_utf8(built->path));
+    // The engine announces what its pieces announce, and comes from the cache only if they all do.
+    reduced = net::merge_notices(reduced, built->reduced);
+    reused = reused && built->reused;
   }
-  return Artifact{.cache_key = rife_fused_artifact_key(key), .path = model.onnx_path};
+  return Artifact{.cache_key = rife_fused_artifact_key(key),
+                  .path = model.onnx_path,
+                  .reused = reused,
+                  .reduced = reduced};
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> VulkanBackend::load_rife_fused(const Artifact& artifact) {

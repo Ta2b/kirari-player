@@ -43,20 +43,20 @@ class ListTracker;        // list_tracker.h
 
 // What the panel offers, set by the player.
 struct SettingsChoices {
-  std::filesystem::path luts_dir;   // the user's .cube files (look_catalog.h)
-  std::vector<std::string> models;  // SPAN files of the models folder
-  std::string default_model;        // the one an empty name designates
-  int source_width = 0;             // the video being played (Export tab)
-  int source_height = 0;            // reduction only makes sense under this height
-  double source_fps = 0.0;          // frames per second of the source; 0: unknown
-  bool source_hdr = false;          // the video is PQ or HLG: no anime grade (Colours greyed)
-  media::Rational source_rate;      // the same, exact (export name and frame rate)
-  double display_hz = 0.0;          // screen refresh rate; 0: unknown
-  bool display_vrr = false;         // the screen supports VRR (vrr_capable)
-  bool display_vrr_armed = false;   // the system has armed it right now
-  bool display_oled = false;        // the EDID says OLED (true black, bar care)
-  bool window_fullscreen = false;   // KDE only arms VRR in full screen
-  bool rife_available = false;      // an interpolation is possible: RIFE, DistilDRBA
+  std::filesystem::path luts_dir;         // the user's .cube files (look_catalog.h)
+  std::vector<std::string> models;        // SPAN files of the models folder
+  std::string default_model;              // the one an empty name designates
+  int source_width = 0;                   // the video being played (Export tab)
+  int source_height = 0;                  // reduction only makes sense under this height
+  double source_fps = 0.0;                // frames per second of the source; 0: unknown
+  bool source_hdr = false;                // the video is PQ or HLG: no anime grade (Colours greyed)
+  media::Rational source_rate;            // the same, exact (export name and frame rate)
+  double display_hz = 0.0;                // screen refresh rate; 0: unknown
+  bool display_vrr = false;               // the screen supports VRR (vrr_capable)
+  std::optional<bool> display_vrr_armed;  // the system has armed it right now; nothing: it does not say
+  bool display_oled = false;              // the EDID says OLED (true black, bar care)
+  bool window_fullscreen = false;         // KDE only arms VRR in full screen
+  bool rife_available = false;            // an interpolation is possible: RIFE, DistilDRBA
   // The precision notches (precision.h) the machine provides: Balanced always; Quality depending on the
   // engine.
   TierSupport span_tiers;              // for the current SPAN model (span_variants.h)
@@ -173,14 +173,7 @@ class SettingsPanel {
   SettingsPanel(const SettingsPanel&) = delete;
   SettingsPanel& operator=(const SettingsPanel&) = delete;
 
-  void open(const PlaySettings& running) {
-    open_ = true;
-    appear_.follow(true, host_now_us());
-    draft_ = running;
-    seen_ = running;
-    history_.reset(running);
-    engine_draft_.reset();
-  }
+  void open(const PlaySettings& running);
   // Closes, and stops a subtitle alignment in progress (settings_languages.h).
   void close();
   bool is_open() const { return open_; }
@@ -207,6 +200,11 @@ class SettingsPanel {
     std::optional<PlaySettings> reopen;   // confirmed: reopen the chain with these settings
     std::optional<PlaySettings> restart;  // confirmed: write these settings and restart the player
   };
+  // A choice confirmed in the page (Reset all, the calibrated profile, a trial row): reopened, or restarted
+  // when it carries what only a launch takes (the graphics card, restart_reasons). A reload never changes the
+  // card: written with it, the card would only change at the next launch.
+  static void confirm(const PlaySettings& running, const PlaySettings& draft, const SettingsChoices& choices,
+                      Result& result);
   // Draws the panel in the current ImGui frame (if it is open).
   Result draw(const PlaySettings& running, const SettingsChoices& choices, float scale,
               std::vector<Input>& actions, PanelBackdrop backdrop);
@@ -254,8 +252,9 @@ class SettingsPanel {
   float wheel_ = 0.0F;       // the wheel accumulated on the tree (one page per gesture)
   float wheel_idle_s_ = 0.0F;
   bool wheel_locked_ = false;
-  int page_ = 3;        // the displayed tab (settings_panel.cpp: kPages); Video > General at opening
-  int select_tab_ = 2;  // the tab the row must select at the next frame; -1: the clicked one
+  int page_ = 3;  // the displayed tab (settings_panel.cpp: kPages); Video > General at opening
+  int select_tab_ =
+      3;  // the tab the row must select at the next frame (page_ at opening); -1: the clicked one
   float alpha_ = 1.0F;  // the panel's opacity: it fades out while a live slider is held
   PanelSize size_;      // the place chosen during a video; the home screen does not change it
   PanelBackdrop backdrop_ = PanelBackdrop::Video;  // that of the previous frame

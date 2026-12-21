@@ -6,11 +6,14 @@
 
 // v rounded to the nearest float16, ties to even: the value a float16_t write keeps. Multiplying by a power
 // of two is exact; below 2^-14, the subnormal step (2^-24). The two powers, 2^(10 - e) and its inverse, are
-// written by their bits, without ldexp or division: same values. Beyond 65504, infinity or NaN: returned as
-// is.
+// written by their bits, without ldexp or division: same values. From 65504 on, as a float16 store and
+// ref::float_to_half: 65504 below 65520, infinity from there, NaN kept.
 float half_rounded(float v) {
   float a = abs(v);
-  if (!(a < 65504.0)) return v;
+  if (!(a < 65504.0)) {
+    if (isnan(v)) return v;
+    return sign(v) * (a < 65520.0 ? 65504.0 : intBitsToFloat(0x7F800000));
+  }
   int e = max((floatBitsToInt(a) >> 23) - 127, -14);
   return roundEven(v * intBitsToFloat((137 - e) << 23)) * intBitsToFloat((117 + e) << 23);
 }

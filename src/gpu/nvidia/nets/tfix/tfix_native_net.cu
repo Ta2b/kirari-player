@@ -23,17 +23,20 @@
 #include "gpu/nvidia/nets/tfix/tfix_glue_conv.h"
 #include "gpu/nvidia/nets/tfix/tfix_head.h"
 #include "gpu/nvidia/nets/tfix/tfix_native_net.h"
+#include "gpu/nvidia/nets/tfix/tfix_plan.h"
 #include "kernels/spec/tfix_fused.h"
 
 namespace kirari::gpu::cuda {
 namespace {
 
 namespace cn = conv_native;
+using tfix_plan::Kind;
+using tfix_plan::rows_of;
+using tfix_plan::stride_of;
+// The plan (tfix_plan.h) counts the grid with the host copies of the tile's geometry.
+static_assert(cn::kWarps == conv_stream::kWarps && cn::kTW == conv_stream::kTW);
 
 // --- Buffers and sizes ---
-
-// The head's input at stride 24 (fused head): its 25 channels without the time or the padding.
-constexpr int kHeadCompactLd = 24;
 
 constexpr int pad16(int c) {
   return (c + 15) / 16 * 16;
@@ -41,10 +44,6 @@ constexpr int pad16(int c) {
 constexpr std::int64_t align256(std::int64_t bytes) {
   return (bytes + 255) / 256 * 256;
 }
-
-// The ways to launch a layer: 3 × 3 at stride 1, at stride 2, or at stride 2 from the three planes of an
-// image (the encoder's first layer).
-enum class Kind : std::uint8_t { kSame, kHalf, kImage };
 
 using Launch = void (*)(dim3 grid, int smem, cudaStream_t stream, const cn::BatchParams& p);
 
@@ -84,14 +83,6 @@ Launch pick(Kind kind, int kc, int ct) {
       return kc == 16 ? by_tile<16, 2, 1, In::kImage, A>(ct) : nullptr;
   }
   return nullptr;
-}
-
-// Rows per warp: 1 at stride 2 (input tile of 8 × 32 outputs under 48 KB), 2 at stride 1.
-int rows_of(Kind kind) {
-  return kind == Kind::kSame ? 2 : 1;
-}
-int stride_of(Kind kind) {
-  return kind == Kind::kSame ? 1 : 2;
 }
 
 // The end of a split-K layer (conv_native::reduce_kernel), one image of the batch per blockIdx.y; width:
@@ -321,12 +312,11 @@ class Net final : public TfixNativeNet {
     return most;
   }
   ConvSums sums() const override { return sums_; }
-  // Stride 24 only exists for the fused head with f16 sums (tfix_head.cu); the layer-by-layer head reads the
-  // convolutions' stride 32.
+  // One decision for both sides of the head's input (tfix_plan::head_in_ld): conf_kernel writes the compact
+  // stride only with the fused level-2 glue, so the head reads it only then.
   int head_in_ld() const override {
     const bool fused = uses_fused_head(static_cast<std::size_t>(kernels::kTfixLevels) + 1);
-    return compact_head_ && fused && sums_ == ConvSums::kF16 ? kHeadCompactLd
-                                                             : kernels::tfix_in_ld(kernels::kTfixConf, true);
+    return tfix_plan::head_in_ld(compact_head_, fused, glues(2), sums_);
   }
 
   cudaError_t encode(cudaStream_t stream, const void* image, void* traits, void* workspace) const override {
@@ -369,8 +359,9 @@ class Net final : public TfixNativeNet {
       const auto index = static_cast<std::size_t>(k) + 1;
       if (index >= pieces_.size() || pieces_[index].layers.empty()) continue;
       Layer& first = pieces_[index].layers.front();
-      if (first.kind == Kind::kHalf && first.cin == 32 && first.kc == 32 && first.ksplit == 1 &&
-          !first.residual && !first.single)
+      const tfix_plan::Shape shape{
+          .kc = first.kc, .ct = first.ct, .tiles = first.tiles, .ksplit = first.ksplit};
+      if (!first.single && tfix_plan::glue_fuses(first.kind, first.cin, shape, first.residual))
         first.glue = pick_tfix_glue_conv(sums_, first.ct);
     }
   }
@@ -392,10 +383,11 @@ class Net final : public TfixNativeNet {
     const int cin = layer.cin;
     if (last && takes_single(conv, layer)) return build_single(folded, layer, error);
     const int cout = pad16(conv.cout);
-    const bool half = layer.kind != Kind::kSame;
-    layer.kc = layer.kind == Kind::kImage ? 16 : (cin % 64 == 0 && !half) ? 64 : cin % 32 == 0 ? 32 : 16;
-    layer.ct = choose_tile(layer, cout, batch);
-    layer.tiles = cout / layer.ct;
+    const tfix_plan::Shape shape =
+        tfix_plan::shape_of(layer.kind, cin, cout, layer.oh, layer.ow, batch, sums_, sms_);
+    layer.kc = shape.kc;
+    layer.ct = shape.ct;
+    layer.tiles = shape.tiles;
     // The piece's output at the stride the glue reads, that of an inner layer at stride 16.
     layer.out_ld = last ? kernels::tfix_out_ld(conv.cout, true) : cout;
     if (layer.residual && layer.out_ld != layer.in_ld) {
@@ -434,37 +426,13 @@ class Net final : public TfixNativeNet {
     layer.grid = dim3(static_cast<unsigned>((layer.ow + cn::kTW - 1) / cn::kTW),
                       static_cast<unsigned>((layer.oh + th - 1) / th), static_cast<unsigned>(layer.tiles));
     layer.smem = cn::smem_bytes(layer.kc, layer.ct, 3, stride_of(layer.kind), rows);
-    layer.ksplit = split_for(layer, batch);
+    layer.ksplit = shape.ksplit;
     layer.grid.z *= static_cast<unsigned>(layer.ksplit * batch);
     if (layer.ksplit > 1) {
       partial = std::max(partial, align256(std::int64_t{batch} * layer.ksplit * layer.oh * layer.ow *
                                            layer.tiles * layer.ct * 4));
     }
     return true;
-  }
-
-  // The K shares of a layer whose grid (batch included) makes fewer than two waves (block 0, at 1/32 of the
-  // image): enough for two waves, at most one per tap and slice. Not for a layer read from the image.
-  int split_for(const Layer& layer, int batch) const {
-    if (layer.kind == Kind::kImage) return 1;
-    const long blocks = static_cast<long>(layer.grid.x) * layer.grid.y * layer.grid.z * batch;
-    const long want = 2L * sms_;
-    if (blocks >= want) return 1;
-    const long units = static_cast<long>(layer.cin / layer.kc) * 9;
-    return static_cast<int>(std::min((want + blocks - 1) / blocks, units));
-  }
-
-  // The widest output tile (64, or 32 in f32) that leaves enough blocks to fill the card (two waves), batch
-  // included.
-  int choose_tile(const Layer& layer, int cout, int batch) const {
-    const int th = cn::kWarps * rows_of(layer.kind);
-    const long cells =
-        static_cast<long>((layer.ow + cn::kTW - 1) / cn::kTW) * ((layer.oh + th - 1) / th) * batch;
-    for (const int ct : {64, 32}) {
-      if ((sums_ != ConvSums::kF16 && ct == 64) || cout % ct != 0) continue;
-      if (cells * (cout / ct) >= 2L * sms_) return ct;
-    }
-    return 16;
   }
 
   // glue: the first layer computes its glue (level level) instead of reading in.

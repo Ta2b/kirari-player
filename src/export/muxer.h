@@ -48,9 +48,8 @@ class Muxer {
   Muxer& operator=(const Muxer&) = delete;
   ~Muxer();
 
-  AVRational source_aspect() const;                    // pixel aspect ratio of the source video
-  ColorInfo source_color() const;                      // its color (av_handles.h: color_of)
-  std::int64_t start_us() const { return start_us_; }  // start of the source in the container
+  AVRational source_aspect() const;  // pixel aspect ratio of the source video
+  ColorInfo source_color() const;    // its color (av_handles.h: color_of)
 
   // The encoder's video track, then the copied tracks, the header and the file. Refused: FileUnwritable,
   // EncodeFailed.
@@ -99,7 +98,8 @@ class Muxer {
   bool opened_ = false;  // the file exists
   bool finished_ = false;
   CopyReadFault fault_;
-  std::uint64_t copies_read_ = 0;  // packets read from the source, for fault_
+  std::uint64_t copies_read_ = 0;    // packets read from the source, for fault_
+  std::int64_t dropped_copies_ = 0;  // copied packets the mux refused (write_copies)
 };
 
 }  // namespace kirari::exporter

@@ -18,13 +18,6 @@
 #include "core/utf8_path.h"
 #include "onnx/key_lock.h"
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
 namespace kirari::app::play {
 namespace {
 
@@ -45,22 +38,6 @@ std::optional<Entry> identify(const std::filesystem::path& file) {
   return Entry{.size = size, .path = std::move(*path)};
 }
 
-// Do two kept paths designate the same file? Under Windows and macOS, regardless of case. Under Windows, the
-// case of all of Unicode, like NTFS ("Épisode" and "épisode").
-bool same_path(std::string_view a, std::string_view b) {
-#if defined(_WIN32)
-  if (core::iequal(a, b)) return true;
-  const std::wstring wa = core::path_from_utf8(a).wstring();
-  const std::wstring wb = core::path_from_utf8(b).wstring();
-  return CompareStringOrdinal(wa.data(), static_cast<int>(wa.size()), wb.data(), static_cast<int>(wb.size()),
-                              TRUE) == CSTR_EQUAL;
-#elif defined(__APPLE__)
-  return core::iequal(a, b);
-#else
-  return a == b;
-#endif
-}
-
 // The file's name in a kept path (after the last separator).
 std::string_view file_name(std::string_view path) {
   const std::size_t slash = path.find_last_of("/\\");
@@ -71,12 +48,15 @@ std::string_view file_name(std::string_view path) {
 // three tabs mean a line with its duration, two a line from before it.
 std::optional<Entry> parse_line(std::string_view line) {
   const std::vector<std::string_view> fields = tsv::fields(line);
-  if (fields.size() < 3 || fields.size() > 4 || fields.back().empty()) return std::nullopt;
+  // Fields of a later version come after the path (tsv_store.h): ignored, the line stays.
+  if (fields.size() < 3) return std::nullopt;
+  const std::string_view path = fields.size() == 3 ? fields[2] : fields[3];
+  if (path.empty()) return std::nullopt;
   Entry e;
   if (!tsv::number(fields[0], e.position_us) || !tsv::number(fields[1], e.size)) return std::nullopt;
-  if (fields.size() == 4 && (!tsv::number(fields[2], e.duration_us) || e.duration_us < 0))
+  if (fields.size() >= 4 && (!tsv::number(fields[2], e.duration_us) || e.duration_us < 0))
     return std::nullopt;
-  e.path = std::string(fields.back());
+  e.path = std::string(path);
   return e;
 }
 
@@ -129,7 +109,7 @@ bool same_video_file(const std::filesystem::path& a, const std::filesystem::path
   if (error) return false;
   const std::filesystem::path second = std::filesystem::weakly_canonical(b, error);
   if (error) return false;
-  return same_path(core::to_utf8(first), core::to_utf8(second));
+  return tsv::same_path(core::to_utf8(first), core::to_utf8(second));
 }
 
 std::optional<std::int64_t> resume_position(const std::filesystem::path& store,
@@ -137,11 +117,12 @@ std::optional<std::int64_t> resume_position(const std::filesystem::path& store,
   const std::optional<Entry> wanted = identify(file);
   if (!wanted) return std::nullopt;
   const std::vector<Entry> entries = load(store);
-  auto found = std::ranges::find_if(entries, [&](const Entry& e) { return same_path(e.path, wanted->path); });
+  auto found =
+      std::ranges::find_if(entries, [&](const Entry& e) { return tsv::same_path(e.path, wanted->path); });
   // Moved or renamed folder: the same name and the same size (the most recent).
   if (found == entries.end()) {
     const auto moved = std::ranges::find_if(entries.rbegin(), entries.rend(), [&](const Entry& e) {
-      return e.size == wanted->size && same_path(file_name(e.path), file_name(wanted->path));
+      return e.size == wanted->size && tsv::same_path(file_name(e.path), file_name(wanted->path));
     });
     if (moved != entries.rend()) found = std::prev(moved.base());
   }
@@ -158,8 +139,8 @@ std::expected<void, Refusal> remember_position(const std::filesystem::path& stor
   return update(store, [&](std::vector<Entry>& entries) {
     const std::size_t before = entries.size();
     std::erase_if(entries, [&](const Entry& e) {
-      return same_path(e.path, entry->path) ||
-             (e.size == entry->size && same_path(file_name(e.path), file_name(entry->path)));  // moved
+      return tsv::same_path(e.path, entry->path) ||
+             (e.size == entry->size && tsv::same_path(file_name(e.path), file_name(entry->path)));  // moved
     });
     const std::int64_t tail = std::clamp(duration_us / 10, kResumeTailMinUs, kResumeTailUs);
     const bool near_end = duration_us > 0 && position_us >= duration_us - tail;
@@ -189,7 +170,7 @@ std::expected<void, Refusal> forget_video(const std::filesystem::path& store,
                                           const std::filesystem::path& file) {
   const std::string wanted = core::to_utf8(file);
   return update(store, [&](std::vector<Entry>& entries) {
-    return std::erase_if(entries, [&](const Entry& e) { return same_path(e.path, wanted); }) > 0;
+    return std::erase_if(entries, [&](const Entry& e) { return tsv::same_path(e.path, wanted); }) > 0;
   });
 }
 

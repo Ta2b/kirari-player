@@ -3,8 +3,8 @@
 //
 // The child takes its own process group: cancellation and the timeout kill it with everything it may have
 // launched. The player's descriptors are all opened with O_CLOEXEC; the child only receives stdin (null),
-// stdout and stderr. Under Linux, the child dies with the player (PR_SET_PDEATHSIG): an orphan trtexec would
-// skew the next build, as the Windows Job object prevents.
+// stdout and stderr. Under Linux, the child dies with the player (PR_SET_PDEATHSIG), as the Windows Job
+// object ensures: no orphan download or extraction outlives it.
 #include <array>
 #include <cerrno>
 #include <fcntl.h>
@@ -177,7 +177,7 @@ bool drain(int fd, LineSplitter& lines) {
   if (::getppid() != parent) ::_exit(127);
   if (::setpgid(0, 0) != 0) fail();
   // The raised priority of the launching thread (negative nice, that of the main thread) does not pass to
-  // trtexec or curl, which work in the background. As under Windows, where a child starts at normal priority:
+  // curl or tar, which work in the background. As under Windows, where a child starts at normal priority:
   // never above nice 0. getpriority cannot fail on itself; -1 is a valid nice.
   if (::getpriority(PRIO_PROCESS, 0) < 0) ::setpriority(PRIO_PROCESS, 0, 0);
   struct sigaction fallback{};
@@ -251,7 +251,7 @@ std::expected<pid_t, int> spawn(const ProcessSpec& spec, char* const* argv, int 
 std::expected<ProcessExit, Refusal> run_process(const ProcessSpec& spec, const LineSink& on_line,
                                                 const std::stop_token& stop) {
   if (spec.timeout <= milliseconds::zero()) {
-    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "builder timeout zero or negative"});
+    return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "process timeout zero or negative"});
   }
   auto pipe = make_pipe();
   if (!pipe) return spawn_failure(spec.program, pipe.error());

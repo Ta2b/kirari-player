@@ -89,6 +89,12 @@ bool begin_session(const std::filesystem::path& dir);
 void end_session();
 // The result of begin_session, read again during the session.
 bool previous_session_crashed();
+// The current step (note_crash_stage, crash_dump.h), written to "session.step" beside the mark this session
+// owns, removed with it: a session that ended badly leaves its last step there, even after a freeze and a
+// kill. Empty: removed. One write per call.
+void note_session_step(std::string_view step);
+// The last step the previous session left, if it stopped abruptly; empty otherwise.
+std::string previous_session_step();
 // This session comes from an intended relaunch (why: "gpu-lost", "engine-updated", "settings"): end_session
 // removed the mark, but kirari.log.1 carries the cause (the GPU loss) and is attached to the report too.
 void note_previous_session_relaunched(std::string_view why);

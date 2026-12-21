@@ -12,7 +12,7 @@ namespace kirari::gpu::cuda::tfix {
 // the starting level: channel c of Y, read at the four neighbours.
 struct Previous {
   View y;         // Y_{l-1} of this support, 11 channels yh × yw
-  View flow;      // X_{l-1} of this support (input flow of the previous block: channels 24 and 25)
+  FlowView flow;  // the input flow of the previous block, in X_{l-1} of this support (level1_flow)
   bool has_flow;  // false at level 1: block 0 has no input flow
   int yh, yw;     // Y_{l-1}
   int sh, sw;     // the starting level
@@ -30,7 +30,7 @@ __device__ __forceinline__ void previous_at(const Previous& p, int qy, int qx, f
 #pragma unroll
   for (int c = 0; c < kernels::kTfixY; ++c) v[c] = warp::lerp2(n[0][c], n[1][c], n[2][c], n[3][c], bx, by);
   if (!p.has_flow) return;
-  const float2 f = p.flow.pair(24, static_cast<long long>(qy) * p.sw + qx);
+  const float2 f = p.flow.v.pair(p.flow.c, static_cast<long long>(qy) * p.sw + qx);
   v[0] += f.x;
   v[1] += f.y;
 }
@@ -61,7 +61,7 @@ __device__ __forceinline__ void glue_point(const TfixShape& s, int level, int k,
   p.y = view(s, s.y[level - 1], s.yld, static_cast<long long>(p.yh) * p.yw, k);
   // The input flow of block 1 (X1: 26 channels); block 0 has none.
   p.has_flow = level != 1;
-  p.flow = view(s, s.x[1], s.xld[1], src_plane, k);
+  p.flow = level1_flow(s, src_plane, k);
   const Axis ax = resize_axis(x, p.sw, dw);
   const Axis ay = resize_axis(y, p.sh, dh);
 

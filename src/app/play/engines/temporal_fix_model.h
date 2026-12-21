@@ -11,7 +11,7 @@
 #include <span>
 #include <string_view>
 
-#include "chain/run/temporal_fix.h"
+#include "chain/plan/temporal_fix.h"
 #include "core/types.h"
 #include "onnx/onnx_cache.h"
 

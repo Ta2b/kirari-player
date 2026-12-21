@@ -108,6 +108,12 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
     const std::scoped_lock lock(mutex_);
     refused_engine_ = std::move(name);
   }
+  // The kernels whose log name starts with this ("warp_blend" takes its poses variant too, "rife_input"…)
+  // refuse each call (VendorCallFailed).
+  void refuse_op(std::string name) {
+    const std::scoped_lock lock(mutex_);
+    refused_op_ = std::move(name);
+  }
   // rife_pair offered; false by default: refused as by a backend that lacks it.
   void offer_rife_pair(bool on) { rife_pair_ = on; }
   // BackendCaps::ring_targets: warp_blend_ring and the others write the slot (written()) instead of a tensor;
@@ -367,6 +373,7 @@ class FakeBackend final : public gpu::Backend, public gpu::KernelOps {
   bool grade_ = false;
   std::optional<SourceId> refused_;
   std::string refused_engine_;
+  std::string refused_op_;
 };
 
 // main's box: the RingFrames in order, and the wait for n of them to arrive.

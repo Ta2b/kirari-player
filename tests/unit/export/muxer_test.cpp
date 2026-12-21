@@ -1,7 +1,8 @@
 // An export's copied tracks (export/muxer.h) facing a hesitating source: a transient I/O failure, a damaged
 // block or an error MP4 hides behind an end of file are retried like the video read (av/read_retry.h), and
 // audio goes to the end; a failure that lasts, or does not heal, stops the copies and says so (copy_error),
-// the encoded video stays; a requested stop cuts the wait.
+// the encoded video stays; a requested stop cuts the wait. A source that does not start at 0 gives a file
+// that does.
 #include "export/muxer.h"
 
 #include <cerrno>
@@ -144,6 +145,75 @@ TEST_CASE("Mux: a requested stop cuts the wait of a failure", "[export][muxer]")
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
   CHECK(w.copy_error.empty());  // the export is abandoned: nothing to report
   CHECK(w.video_packets == kFrames);
+}
+
+}  // namespace
+}  // namespace kirari::exporter
+
+namespace kirari::exporter {
+namespace {
+
+// D41-12: a Blu-ray m2ts starts at 10:00 in its container; the exported file starts at 0, its audio and its
+// chapters with the video (whose instants count from the source's start, like playback's).
+TEST_CASE("Mux: the source's start is removed from the copied tracks and the chapters", "[export][muxer]") {
+  constexpr int kStartFrames = 250;  // 10 s at 25 fps
+  constexpr std::int64_t kStartMs = 10'000;
+  static const auto source = media::test::write_clip(
+      media::test::ClipSpec{.name = "export-muxer-late-start.mkv",
+                            .width = kWidth,
+                            .height = kHeight,
+                            .frames = kFrames,
+                            .video_delay = kStartFrames,
+                            .audio_start_ms = kStartMs,
+                            .audio = {{.language = "jpn"}},
+                            .chapters = {{.start_ms = kStartMs, .end_ms = kStartMs + 600, .title = "A"}}});
+  REQUIRE(source);
+  const std::filesystem::path output = kirari::test::scratch_root() / "kirari-export-muxer-start.mkv";
+  std::filesystem::remove(output);
+  auto muxer = Muxer::open(*source, output);
+  REQUIRE(muxer);
+  const CodecContextPtr encoder(avcodec_alloc_context3(nullptr));
+  REQUIRE(encoder);
+  encoder->codec_type = AVMEDIA_TYPE_VIDEO;
+  encoder->codec_id = AV_CODEC_ID_FFV1;
+  encoder->width = kWidth;
+  encoder->height = kHeight;
+  encoder->pix_fmt = AV_PIX_FMT_YUV420P;
+  encoder->time_base = kMicroseconds;
+  encoder->framerate = {25, 1};
+  REQUIRE(muxer->begin(*encoder));
+  const PacketPtr packet(av_packet_alloc());
+  for (int n = 0; n < kFrames; ++n) {
+    REQUIRE(av_new_packet(packet.get(), 16) == 0);
+    packet->pts = n * kFrameUs;
+    packet->dts = packet->pts;
+    packet->flags = AV_PKT_FLAG_KEY;
+    REQUIRE(muxer->write_video(*packet));
+    av_packet_unref(packet.get());
+  }
+  REQUIRE(muxer->finish());
+
+  AVFormatContext* raw = nullptr;
+  REQUIRE(avformat_open_input(&raw, output.string().c_str(), nullptr, nullptr) == 0);
+  const FormatPtr input(raw);
+  REQUIRE(avformat_find_stream_info(raw, nullptr) >= 0);
+  std::int64_t first_audio_us = -1;
+  int audio_packets = 0;
+  while (av_read_frame(raw, packet.get()) >= 0) {
+    const AVStream& st = *raw->streams[packet->stream_index];
+    if (st.codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+      if (first_audio_us < 0) first_audio_us = av_rescale_q(packet->pts, st.time_base, kMicroseconds);
+      ++audio_packets;
+    }
+    av_packet_unref(packet.get());
+  }
+  CHECK(audio_packets > 4);
+  CHECK(first_audio_us >= 0);
+  CHECK(first_audio_us < 100'000);  // was 10 s
+  REQUIRE(raw->nb_chapters == 1);
+  CHECK(av_rescale_q(raw->chapters[0]->start, raw->chapters[0]->time_base, kMicroseconds) < 100'000);
+  std::error_code error;
+  std::filesystem::remove(output, error);
 }
 
 }  // namespace

@@ -657,7 +657,7 @@ std::expected<std::optional<PresentRecord>, Refusal> Session::tick(std::int64_t 
     note_queue_wait(timing->acquire_us, period);
     stats_.subtitle_gaps += static_cast<std::int64_t>(subtitles.gap);
     const std::int64_t previous = stats_.last_new_present_us;
-    stats_.presented(timing->render_us, timing->present_us, fresh, period);
+    count_presented(timing->render_us, timing->present_us, fresh, period);
     if (fresh && current_) pace(*current_, host_now + display_delay_us(period));
     record = PresentRecord{.seq = ++presented_seq_,
                            .host_us = timing->present_us,
@@ -758,6 +758,16 @@ std::int64_t Session::pacing_period_us() const {
   // A screen slower than the output skips frames by construction: its period counts.
   const std::int64_t nominal = config_.extra != nullptr ? config_.extra->output_period_us() : 0;
   return nominal > 0 ? std::max(nominal, display_period()) : 0;
+}
+
+void Session::count_presented(std::int64_t render_us, std::int64_t present_us, bool fresh,
+                              std::int64_t period) {
+  stats_.presented(render_us, present_us, fresh, period);
+  if (config_.measure_after_us <= 0 || measure_restarted_) return;
+  if (first_present_us_ == 0) first_present_us_ = present_us;
+  if (present_us - first_present_us_ < config_.measure_after_us) return;
+  measure_restarted_ = true;
+  stats_.restart_measure();
 }
 
 void Session::pace(const RingFrame& frame, std::int64_t visible_us) {

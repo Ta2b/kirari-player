@@ -41,6 +41,8 @@ std::string_view reason_name(RelaunchReason reason) {
       return "gpu-lost";
     case RelaunchReason::Settings:
       return "settings";
+    case RelaunchReason::CudaCrash:
+      return "cuda-crash";
     case RelaunchReason::EngineUpdated:
       break;
   }
@@ -89,9 +91,10 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
       } else if (key == "paused") {
         target.paused = value == "1";
       } else if (key == "reason") {
-        target.reason = value == "gpu-lost"   ? RelaunchReason::GpuLost
-                        : value == "settings" ? RelaunchReason::Settings
-                                              : RelaunchReason::EngineUpdated;
+        target.reason = value == "gpu-lost"     ? RelaunchReason::GpuLost
+                        : value == "settings"   ? RelaunchReason::Settings
+                        : value == "cuda-crash" ? RelaunchReason::CudaCrash
+                                                : RelaunchReason::EngineUpdated;
       } else if (key == "written_s" && parse_int(value, number)) {
         target.written_s = number;
         has_time = true;
@@ -122,9 +125,10 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
   }
   *paths.relaunch = true;
   if (paths.relaunch_reason != nullptr)
-    *paths.relaunch_reason = reason == RelaunchReason::GpuLost    ? RelaunchedFor::GpuLost
-                             : reason == RelaunchReason::Settings ? RelaunchedFor::Settings
-                                                                  : RelaunchedFor::EngineUpdated;
+    *paths.relaunch_reason = reason == RelaunchReason::GpuLost     ? RelaunchedFor::GpuLost
+                             : reason == RelaunchReason::Settings  ? RelaunchedFor::Settings
+                             : reason == RelaunchReason::CudaCrash ? RelaunchedFor::CudaCrash
+                                                                   : RelaunchedFor::EngineUpdated;
   relaunch_asked().store(true, std::memory_order_release);
   return true;
 }

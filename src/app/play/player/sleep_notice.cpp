@@ -146,7 +146,7 @@ struct SleepNotice::Listener {
     }
     if (!connect()) return;
     // Through start_thread: without a thread, the sleep is seen on waking, as without a bus.
-    auto started = start_thread("veille", ThreadReport([](const Refusal&) {}),
+    auto started = start_thread("sleep", ThreadReport([](const Refusal&) {}),
                                 [this](const std::stop_token& stop, const ThreadReport&) { run(stop); });
     if (!started) {
       disconnect();

@@ -111,6 +111,24 @@ TEST_CASE("HDR follows the system: an HDR display that is too dark stays in SDR"
   CHECK(system_hdr(1000.0));
 }
 
+TEST_CASE("HDR output: Auto, On, Off and --sdr", "[app][settings]") {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  // On: HDR as soon as the system receives it, even under the Auto threshold; never on an SDR display.
+  CHECK(hdr_wanted(HdrMode::On, false, 300.0));
+  CHECK_FALSE(hdr_wanted(HdrMode::On, false, std::nullopt));
+  CHECK_FALSE(hdr_wanted(HdrMode::On, false, nan));
+  CHECK_FALSE(hdr_wanted(HdrMode::On, false, 0.0));
+  // Auto: the system's rule (kMinHdrPeakNits).
+  CHECK_FALSE(hdr_wanted(HdrMode::Auto, false, 300.0));
+  CHECK(hdr_wanted(HdrMode::Auto, false, kMinHdrPeakNits));
+  CHECK(hdr_wanted(HdrMode::Auto, false, 1000.0));
+  CHECK_FALSE(hdr_wanted(HdrMode::Auto, false, std::nullopt));
+  // Off and --sdr keep SDR whatever the display.
+  CHECK_FALSE(hdr_wanted(HdrMode::Off, false, 1000.0));
+  CHECK_FALSE(hdr_wanted(HdrMode::On, true, 1000.0));
+  CHECK_FALSE(hdr_wanted(HdrMode::Auto, true, 1000.0));
+}
+
 TEST_CASE("HDR mode is no longer a setting: only the peak is read, older files too", "[app][settings]") {
   // engine (HDR or SDR) and contrast (adaptive HDR removed) are ignored: HDR follows the system.
   for (const std::string_view engine : {"adaptive", "sdr", "rtx", "maxine"}) {
@@ -474,7 +492,7 @@ TEST_CASE("SPAN, RIFE and DistilDRBA: the precision step reloads the chain", "[a
   const Change span = change_between(running, wanted, true);
   CHECK(span.cost == ChangeCost::Reopen);
   CHECK(span.reason.find("SPAN") != std::string::npos);
-  CHECK(span.reason.find("FP32") != std::string::npos);
+  CHECK(span.reason.find("f32 sums") != std::string::npos);
   // Without SPAN, nothing to reload.
   running.upscale = false;
   wanted.upscale = false;
@@ -521,7 +539,7 @@ TEST_CASE("TierSupport: Balanced always, Performance and Quality depending on th
   CHECK(int8.effective(PrecisionTier::Performance) == PrecisionTier::Performance);
   CHECK(precision_text(PrecisionTier::Performance) == "INT8");
   CHECK(precision_text(PrecisionTier::Balanced) == "FP16");
-  CHECK(precision_text(PrecisionTier::Quality) == "FP32");
+  CHECK(precision_text(PrecisionTier::Quality) == "FP16 · f32 sums");  // f32 sums, FP16 weights
   CHECK(label(PrecisionTier::Balanced) == "Balance");
 }
 
@@ -796,4 +814,19 @@ TEST_CASE("play.toml: the startup calibration offer, removed, leaves a file that
   REQUIRE(older);
   CHECK_FALSE(older->auto_sharper);
   CHECK(kirari::app::play::format_settings(*older).find("offer_calibration") == std::string::npos);
+}
+
+TEST_CASE("Precision asked for: Speed over precision unchecked or SPAN's Quality notch", "[app][settings]") {
+  using kirari::app::play::PlaySettings;
+  using kirari::app::play::PrecisionTier;
+  using kirari::app::play::strict_precision;
+  PlaySettings s;
+  CHECK_FALSE(strict_precision(s));  // the defaults: Balanced, Speed over precision checked
+  s.fast_precision = false;
+  CHECK(strict_precision(s));  // the Vulkan Precision list, Quality row
+  s.fast_precision = true;
+  s.span_precision = PrecisionTier::Quality;
+  CHECK(strict_precision(s));  // the CUDA Precision list, Quality notch
+  s.span_precision = PrecisionTier::Performance;
+  CHECK_FALSE(strict_precision(s));
 }

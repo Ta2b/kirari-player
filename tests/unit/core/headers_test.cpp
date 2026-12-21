@@ -9,10 +9,9 @@
 #include "core/thread.h"
 #include "core/types.h"
 
-TEST_CASE("core_types: a gpu inbox carries frames, slots, commands, Program and Flush", "[core_types]") {
-  using GpuInbox =
-      kirari::Inbox<kirari::DecodedFrame, kirari::SlotFree, kirari::Command, kirari::Install, kirari::Flush>;
-  GpuInbox inbox({4, 8, 16, 1, 1});
+TEST_CASE("core_types: a gpu inbox carries frames, slots, commands and Flush", "[core_types]") {
+  using GpuInbox = kirari::Inbox<kirari::DecodedFrame, kirari::SlotFree, kirari::Command, kirari::Flush>;
+  GpuInbox inbox({4, 8, 16, 1});
   CHECK(inbox.try_push(kirari::DecodedFrame{.id = {1}, .width = 1920, .height = 1080}));
   CHECK(inbox.try_push(kirari::Command{kirari::cmd::Seek{.target_us = 5'000'000}}));
   CHECK(inbox.try_push(kirari::Flush{.epoch = 1}));

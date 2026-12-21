@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <format>
+#include <functional>
 #include <optional>
 #include <span>
 #include <thread>
@@ -90,6 +91,24 @@ void VkContext::note_wait(std::chrono::steady_clock::time_point since) {
   }
 }
 
+bool VkContext::reaches_all_lanes(std::span<const TimelinePoint> points) const {
+  return std::ranges::all_of(last_submitted_, [&](const TimelinePoint& last) {
+    return last.semaphore == VK_NULL_HANDLE || last.value == 0 ||
+           std::ranges::any_of(points, [&](const TimelinePoint& p) {
+             return p.semaphore == last.semaphore && p.value >= last.value;
+           });
+  });
+}
+
+void VkContext::drain_retired() const {
+  std::vector<std::function<void()>> retired;
+  {
+    const std::scoped_lock lock(retired_mutex_);
+    retired.swap(retired_);
+  }
+  for (auto it = retired.rbegin(); it != retired.rend(); ++it) (*it)();
+}
+
 bool VkContext::settle(std::span<const TimelinePoint> points) {
   // The batch goes out first, even under a stuck GPU: it does not keep a destroyed recording, and work still
   // pending would read the resource after its end of life.
@@ -118,6 +137,9 @@ bool VkContext::settle(std::span<const TimelinePoint> points) {
     if (was_stalled) {
       stalled_.store(false, std::memory_order_release);
       log().info("end of life: the GPU caught up with value {}, the waits resume", values.back());
+      // Everything submitted is done: what the stall had kept can go, also on an adopted device, whose
+      // context never waits for the whole device.
+      if (reaches_all_lanes(points)) drain_retired();
     } else {
       note_wait(since);
     }

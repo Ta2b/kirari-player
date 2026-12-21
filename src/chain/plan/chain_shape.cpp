@@ -31,7 +31,8 @@ std::uint32_t ring_depth(const ChainSettings& settings, Factor factor, double di
     factor = Factor{.num = top_factor(settings, display_hz, source_fps), .den = 1};
   }
   const int den = std::max(factor.den, 1);
-  const std::uint32_t depth = factor.num >= 5 * den ? 8U : factor.num >= 3 * den ? 6U : 4U;
+  // Beyond ×4 (×4.5 included, 9/2), 8: the contract's bound, not a whole multiplier's.
+  const std::uint32_t depth = factor.num > 4 * den ? 8U : factor.num >= 3 * den ? 6U : 4U;
   // GMFSS (gmfss_wanted): a strong pair costs more than a source period, a held pair almost nothing. Ten
   // frames ahead (167 ms at 60 fps) let the costly frames be prepared in advance.
   const bool gmfss = factor.num > den && settings.motion_engine == MotionEngine::Gmfss;

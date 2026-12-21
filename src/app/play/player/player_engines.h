@@ -173,6 +173,9 @@ struct Player {
   // The tracking of AniList and MyAnimeList lists (list_tracker.h), created when the first setting is turned
   // on and shared with the interface (its card and the menu).
   std::shared_ptr<ListTracker> lists;
+  // When the online services were last followed (poll_chain_inputs): at most every kServicesPeriodUs, not at
+  // every round of the loop.
+  std::int64_t services_at_us = 0;
   ScreenshotSaver screenshots;  // the screenshots written in the background (s key)
   WindowsHdr windows_hdr;       // Windows HDR turned on for the duration of playback, restored at the end
 };
@@ -183,6 +186,11 @@ struct Player {
 gpu::BackendLog backend_log();
 gpu::BackendInit chain_backend_init(Player& p, const PlaySettings& settings, int order_factor,
                                     bool reference_card);
+// The warp's bits of BackendInit::trials (exposed for the tests): the compact warp and the direct splats,
+// reserved for the RTX 4070 Ti (chain/plan/reference_card.h); the instant of kept poses on the flow under
+// RIFE (gpu::kTrialPoseField, measured in docs/interpolation.md), unless --exact-pose-time.
+std::uint32_t warp_trials(const PlaySettings& settings, int order_factor, bool reference_card,
+                          bool exact_pose_time);
 // True once after a CUDA opening reduced to a single compute lane.
 bool take_single_lane_notice();
 

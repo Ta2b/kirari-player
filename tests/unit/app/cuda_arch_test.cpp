@@ -24,4 +24,14 @@ TEST_CASE("CUDA architecture deduced from the card's name", "[app][engines]") {
   CHECK(kirari::app::play::cuda_arch_from_name("AMD Radeon RX 7900").empty());
 }
 
+TEST_CASE("Native SPAN presumed only where the CUDA backend takes the card", "[app][engines]") {
+  using kirari::app::play::span_native_presumed;
+  CHECK(span_native_presumed("NVIDIA GeForce RTX 2070"));
+  CHECK(span_native_presumed("NVIDIA GeForce RTX 4070 Ti"));
+  // Turing without Tensor cores: refused by the backend, it goes through Vulkan.
+  CHECK_FALSE(span_native_presumed("NVIDIA GeForce GTX 1660 SUPER"));
+  CHECK_FALSE(span_native_presumed("NVIDIA GeForce GTX 1650"));
+  CHECK_FALSE(span_native_presumed("AMD Radeon RX 7900"));
+}
+
 }  // namespace

@@ -231,7 +231,8 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
     bold(french_spaces(i18n::tr_format("Recommended: {}", parts.recommended)), kTipBlue);
     first = false;
   }
-  if (apply != Apply::Live) {
+  const auto* layout = static_cast<const State*>(ImGui::GetIO().UserData);
+  if (apply != Apply::Live && (layout == nullptr || !layout->exporting)) {
     if (!first) gap();
     ImGui::PushStyleColor(ImGuiCol_Text, kTipAmber);
     ImGui::TextWrapped("%s",

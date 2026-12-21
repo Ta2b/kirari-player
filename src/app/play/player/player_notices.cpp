@@ -7,10 +7,15 @@ namespace kirari::app::play {
 
 i18n::Translated relaunch_notice(const PlayOptions& options, const std::optional<RelaunchTarget>& reopened,
                                  bool video_reopens, std::string& problem) {
-  if (options.relaunched != RelaunchedFor::GpuLost &&
+  const bool crashed = options.relaunched == RelaunchedFor::CudaCrash ||
+                       (reopened && reopened->reason == RelaunchReason::CudaCrash);
+  if (!crashed && options.relaunched != RelaunchedFor::GpuLost &&
       !(reopened && reopened->reason == RelaunchReason::GpuLost))
     return {};
-  i18n::Translated note = i18n::ui_tr("The graphics card stopped responding: the player restarted");
+  // The card did not stop: our CUDA kernels did, and the chain moved to Vulkan (chain_verdict.h).
+  i18n::Translated note =
+      crashed ? i18n::ui_tr("Our CUDA kernels crashed on this card: the player restarted under Vulkan")
+              : i18n::ui_tr("The graphics card stopped responding: the player restarted");
   if (video_reopens) return note;
   problem += problem.empty() ? note.str() : " · " + note.str();
   return {};

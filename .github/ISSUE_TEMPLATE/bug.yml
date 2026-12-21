@@ -57,7 +57,7 @@ body:
     attributes:
       label: Quality preset
       options: [Auto, Economy, Fast, Normal, Quality, Ultra, Custom, "Don't know"]
-  - type: input
+  - type: textarea
     id: crash
     attributes:
       label: Crash details (if applicable)
@@ -72,3 +72,5 @@ body:
       label: Sanitized log
       description: Paste the log copied by "Report a problem" (Settings → General).
       render: text
+    validations:
+      required: true
