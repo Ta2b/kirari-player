@@ -36,7 +36,7 @@ BenchPlan calibration_plan(PlaceboScreen& screen, const PlayerPaths& paths,
     if (auto stored = load_engine_settings(paths::engine_settings(data_dir))) asked = std::move(*stored);
   }
   return BenchPlan{.executable = paths.executable,
-                   .video = data_dir / std::string(kBenchClipName),
+                   .video = paths::bench_clip(paths),
                    .work_dir = calibration_work_dir(data_dir),
                    .data = data_dir,
                    .display_width = display_width(screen.window()),

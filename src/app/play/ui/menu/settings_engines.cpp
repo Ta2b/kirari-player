@@ -84,6 +84,8 @@ void folder_field(const char* id, std::string& value, FolderField& folder) {
       folder.problem.clear();
     } else if (!path.is_absolute()) {
       folder.problem = i18n::tr("Give a full path (starting at the root of a drive).");
+    } else if (std::filesystem::exists(path, error) && !std::filesystem::is_directory(path, error)) {
+      folder.problem = i18n::tr("This is a file, not a folder.");
     } else if (!std::filesystem::is_directory(path, error) &&
                !(path.has_parent_path() && std::filesystem::is_directory(path.parent_path(), error))) {
       folder.problem = i18n::tr("This folder does not exist.");

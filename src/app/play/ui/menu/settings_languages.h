@@ -17,6 +17,9 @@ void simple_languages(std::string& own, LanguageVersion& version,
                       std::vector<media::LanguagePreset>& presets);
 // The preferences one by one, from the first choice to the last: changing one moves the version to Custom.
 void track_choices(std::vector<media::LanguagePreset>& presets, LanguageVersion& version);
+// The choices shown, without the empty ones added at the end to fill the five boxes: saved, an empty choice
+// matches any file and cuts the fallback to its default or forced subtitles. One moved up stays.
+std::vector<media::LanguagePreset> without_padding(std::vector<media::LanguagePreset> presets);
 
 // "Align to audio" (Languages > Subtitles): the alignment in progress or its result. Closing the menu stops
 // it (SettingsPanel::close): a delay does not change out of sight of whoever requested it.

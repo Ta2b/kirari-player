@@ -25,13 +25,16 @@ std::filesystem::path local_data(const std::filesystem::path& roaming);
 // Moves to `to` the heavy data an earlier version left in `from`, one by one, when `to` does not have them
 // already; `said` receives one line per entry moved or refused. Returns the number of entries moved. From one
 // volume to another, the copy is made into "<name>.migration", renamed once whole; a ".migration" left by an
-// interrupted copy is removed and the copy starts again.
+// interrupted copy is removed and the copy starts again. A cache (engines, modeles, plans, shaders.cache) is
+// not copied to another volume: removed, it is rebuilt there; beside a target already there, its source is
+// removed.
 int move_heavy_data(const std::filesystem::path& from, const std::filesystem::path& to,
                     const std::function<void(const std::string&)>& said = {});
 
 // The log (kirari.log and its parts, the three kept sessions), crashes/ and bench-clip-v4.mkv of an earlier
 // version, from the settings folder (from, roaming under Windows) to the local folder (to), like
-// move_heavy_data. Before the log opens: said must not write it at once.
+// move_heavy_data, as a cache: a source left beside its target is removed. Before the log opens: said must
+// not write it at once.
 int move_diagnostics(const std::filesystem::path& from, const std::filesystem::path& to,
                      const std::function<void(const std::string&)>& said = {});
 

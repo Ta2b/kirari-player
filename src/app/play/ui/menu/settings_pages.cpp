@@ -164,7 +164,7 @@ void application_page(PlaySettings& d, const SettingsChoices& choices, UpdateNot
   if (ImGui::Button(i18n::tr("Run the wizard again"))) actions.emplace_back(OpenWizard{});
   panel::tip(i18n::tr("Run the wizard again"), i18n::tr("Nothing changes until \"Start\"."));
   panel::next_box();
-  report_problem_section(choices.place, choices.gpu_name);
+  report_problem_section(choices.place, choices.gpu_name, system.report);
   panel::end_boxes();
 }
 

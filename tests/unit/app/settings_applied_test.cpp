@@ -444,4 +444,21 @@ TEST_CASE("Without an open video, upscaling and interpolation pass without reloa
   CHECK(change_between(idle_part(running, wanted), wanted, false).cost == ChangeCost::Restart);
 }
 
+// D36-01, D36-18: a motion setting the menu edits is applied at once or announced, for every engine that
+// reads it, never kept in the draft without effect.
+TEST_CASE("Motion precision is applied or announced for every motion engine", "[app][settings]") {
+  for (const MotionEngine engine : {MotionEngine::Rife, MotionEngine::DistilDrba, MotionEngine::Gmfss}) {
+    CAPTURE(static_cast<int>(engine));
+    PlaySettings running;
+    running.motion_engine = engine;
+    running.rife_factor = 2;
+    running.rife_factor_den = 1;
+    PlaySettings wanted = running;
+    wanted.motion_720p = !running.motion_720p;
+    const bool applied = live_part(running, wanted, true).motion_720p == wanted.motion_720p;
+    const bool announced = change_between(running, wanted, true).cost != ChangeCost::Live;
+    CHECK((applied || announced));
+  }
+}
+
 }  // namespace kirari::app::play

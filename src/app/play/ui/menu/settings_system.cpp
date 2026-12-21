@@ -430,11 +430,8 @@ std::string issue_url(const std::string& gpu_name) {
 
 }  // namespace
 
-void report_problem_section(const PlayerPlace& place, const std::string& gpu_name) {
+void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last) {
   const std::string issue = issue_url(gpu_name);
-  // What the last click gave, shown under the button.
-  // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the only interface thread
-  static std::string last;
   section(i18n::tr("Report a problem"));
   if (ImGui::Button(i18n::tr("Copy the report and open the page"))) {
     if (!gpu_name.empty()) note_report_fact("GPU", gpu_name);

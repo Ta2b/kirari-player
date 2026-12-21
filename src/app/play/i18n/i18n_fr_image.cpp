@@ -143,13 +143,9 @@ constexpr std::array kImageTabs{
         "Garde le rythme de l'animation : les personnages dessinés une image sur deux tiennent leur pose "
         "pendant que le décor bouge. Solide sur les motifs fins répétés (barreaux, grilles). Plus léger que "
         "RIFE jusqu'à ×5, plus lourd au-delà. Une image de retard."},
-    Entry{
-        "The lightest RIFE, with fine lines. Recommended on graphics cards other than NVIDIA RTX.",
-        "Le RIFE le plus léger, aux traits fins. Conseillé sur les cartes graphiques autres que NVIDIA RTX."},
-    Entry{"The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite. Recommended on NVIDIA "
-          "RTX.",
-          "Le RIFE le plus précis, pour environ 15 % de calcul en plus que RIFE 4.22 lite. Conseillé sur "
-          "NVIDIA RTX."},
+    Entry{"The lightest RIFE, with fine lines.", "Le RIFE le plus léger, aux traits fins."},
+    Entry{"The most precise RIFE, for about 15 % more computation than RIFE 4.22 lite.",
+          "Le RIFE le plus précis, pour environ 15 % de calcul en plus que RIFE 4.22 lite."},
     Entry{
         "Adds frames between the video's own frames for smoother motion, as many as the display and the "
         "graphics card allow. Listed roughly from lightest to heaviest; each model has its strengths, the "

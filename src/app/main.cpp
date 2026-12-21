@@ -456,7 +456,7 @@ int run_calibrate_command(const std::vector<std::string_view>& args) {
   const auto data = kirari::app::play::prefs_dir();
   std::error_code error;
   const play::BenchPlan plan{.executable = base / std::string(kExecutable),
-                             .video = data / std::string(play::kBenchClipName),
+                             .video = kirari::app::play::local_data(data) / std::string(play::kBenchClipName),
                              .work_dir = play::calibration_work_dir(data),
                              .data = data,
                              .silent = silent,

@@ -106,9 +106,7 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
         "change the file",
         core::to_utf8(path.filename()));
   if (!std::filesystem::exists(path, error)) return {};
-  const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-  std::filesystem::path aside = path;
-  aside += std::format(".invalide-{:%Y%m%d-%H%M%S}", now);
+  const std::filesystem::path aside = invalid_copy_name(path);
   std::filesystem::rename(path, aside, error);
   if (error) {
     log_channel("app")->warn("{}: cannot set it aside ({})", core::to_utf8(path.filename()), error.message());

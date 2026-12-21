@@ -340,11 +340,21 @@ std::expected<void, Refusal> check_color_settings(const PlaySettings& s) {
   return {};
 }
 
+bool has_control(std::string_view text) {
+  return std::ranges::any_of(text, [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7f; });
+}
+
+// A card or device name as the system gives it: a few dozen characters, a few hundred at most.
+bool device_name(std::string_view name) {
+  constexpr std::size_t kMaxNameBytes = 512;
+  return name.size() <= kMaxNameBytes && !has_control(name);
+}
+
 }  // namespace
 
 std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   if (!valid_factor(factor_of(s))) {
-    return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.rife_model",
+    return refuse_key(RefusalCode::FieldOutOfRange, "interpolation.factor",
                       std::format(": {}/{} outside 0 to {} (integer or half)", s.rife_factor,
                                   s.rife_factor_den, limits::kRifeFactor.hi));
   }
@@ -369,12 +379,24 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
   if (auto ok = check_language_settings(s); !ok) return std::unexpected(ok.error());
   if (auto ok = check_color_settings(s); !ok) return std::unexpected(ok.error());
   // A folder without line breaks or null bytes, of a path's length.
-  if (s.screenshot_dir.size() > kMaxFolderBytes ||
-      s.screenshot_dir.find_first_of(std::string_view("\0\n\r", 3)) != std::string::npos)
-    return refuse_key(RefusalCode::FieldOutOfRange, "general.screenshot_folder", ": not a folder path");
-  if (s.model.find('/') != std::string::npos || s.model.find('\\') != std::string::npos)
+  // Absolute: a relative folder would depend on the folder the player was started from (a file association,
+  // a shortcut). Empty: the default folder.
+  if (s.screenshot_dir.size() > kMaxFolderBytes || has_control(s.screenshot_dir) ||
+      (!s.screenshot_dir.empty() && !core::path_from_utf8(s.screenshot_dir).is_absolute()))
+    return refuse_key(RefusalCode::FieldOutOfRange, "general.screenshot_folder", ": not a full folder path");
+  // A file name in the models folder: no folder, no way out of it, no Windows drive ("C:x").
+  if (s.model.find_first_of("/\\:") != std::string::npos || s.model.find("..") != std::string::npos ||
+      has_control(s.model))
     return refuse_key(RefusalCode::FieldOutOfRange, "upscaling.model",
                       std::format(": \"{}\" is not a file name", s.model));
+  // Names given by the system (cards, audio devices): a name's length, without control characters.
+  if (!device_name(s.gpu))
+    return refuse_key(RefusalCode::FieldOutOfRange, "video.gpu", ": not a graphics card name");
+  if (!device_name(s.audio_device))
+    return refuse_key(RefusalCode::FieldOutOfRange, "audio.device", ": not an audio device name");
+  for (const auto& [device, ms] : s.audio_device_delays_ms)
+    if (!device_name(device))
+      return refuse_key(RefusalCode::FieldOutOfRange, "audio.device_delays", ": not an audio device name");
   return s;
 }
 
@@ -557,8 +579,10 @@ void add_shape_reasons(std::vector<std::string>& reopen, const PlaySettings& run
 void add_rife_option_reasons(std::vector<std::string>& reopen, const PlaySettings& base,
                              const PlaySettings& wanted) {
   if (wanted.rife_factor < 2) return;
-  const bool motion_warp =
-      wanted.motion_engine == MotionEngine::Rife || wanted.motion_engine == MotionEngine::DistilDrba;
+  // GMFSS reads it too (chain_gmfss.cpp: GMFlow at 720p in native CUDA).
+  const bool motion_warp = wanted.motion_engine == MotionEngine::Rife ||
+                           wanted.motion_engine == MotionEngine::DistilDrba ||
+                           wanted.motion_engine == MotionEngine::Gmfss;
   if (motion_warp && base.motion_720p != wanted.motion_720p) {
     reopen.emplace_back(wanted.motion_720p ? i18n::tr("motion is estimated at 720p")
                                            : i18n::tr("motion is estimated at the working size"));
