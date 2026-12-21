@@ -202,9 +202,11 @@ void grade_section(ExportJob& job, bool source_hdr) {
   grade_order_note(job);
 }
 
+// What the file does not take from playback. The flash limiter only runs on screen (docs/flash-limiter.md).
 // The playback's audio delay compensates the latency of this output device (Sound tab, kept per device):
 // the file plays on other devices, so it goes in only when asked.
-void audio_delay_box(ExportJob& job, int delay_ms) {
+void playback_differences(ExportJob& job, int delay_ms) {
+  note(i18n::tr("The flash limiter does not apply to the file: its flashes stay as in the source."));
   if (delay_ms == 0) return;
   const std::string label = i18n::tr_format("Shift the audio by the playback delay ({} ms)", delay_ms);
   ImGui::Checkbox((label + "##audio-delay").c_str(), &job.audio_delay);
@@ -386,9 +388,7 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
         i18n::tr("MP4 and MOV keep exact frame times, chapters and compatible audio, but no subtitles or "
                  "fonts. Use .mkv to keep everything. Esc cancels."));
   }
-  audio_delay_box(job, running.audio_delay_ms);
-  // The flash limiter only runs on screen (docs/flash-limiter.md): the file keeps the source's flashes.
-  note(i18n::tr("The flash limiter does not apply to the file: its flashes stay as in the source."));
+  playback_differences(job, running.audio_delay_ms);
   ExportJob start = job;
   start.output = output;
   draft.ready = ExportDraft::Ready{.job = std::move(start),
