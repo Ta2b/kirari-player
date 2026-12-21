@@ -203,7 +203,6 @@ TEST_CASE("Each menu setting is applied or announced", "[app][settings]") {
       {"cubic_warp", [](PlaySettings& s) { s.cubic_warp = !s.cubic_warp; }},
       {"motion_720p", [](PlaySettings& s) { s.motion_720p = !s.motion_720p; }},
       {"auto_off", [](PlaySettings& s) { s.auto_off = !s.auto_off; }},
-      {"pair_scale", [](PlaySettings& s) { s.pair_scale = !s.pair_scale; }},
       {"strong_middle", [](PlaySettings& s) { s.strong_middle = !s.strong_middle; }},
       {"span_precision", [](PlaySettings& s) { s.span_precision = PrecisionTier::Quality; }},
       {"final_scaler", [](PlaySettings& s) { s.final_scaler = FinalScaler::EwaLanczos; }},

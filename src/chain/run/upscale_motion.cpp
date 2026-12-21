@@ -95,7 +95,6 @@ void UpscaleStage::forget_motion() {
   motion_measured_ = false;
   motion_.known = false;  // a measurement still in flight is no longer valid
   rife_encoded_ = {};     // nor the encoding of the frames before the cut or the jump
-  half_.encoded = {};
 }
 
 std::expected<void, Refusal> UpscaleStage::settle_motion() {
@@ -156,18 +155,17 @@ std::expected<void, Refusal> UpscaleStage::interpolate_direct(std::uint32_t outp
                                                               const gpu::Motion& other, const gpu::Tensor& a,
                                                               const gpu::Tensor& b, const Target& out) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
-  // In direct mode, strong_half always returns strong_motion_ (the strong pair goes to the second RIFE).
-  auto run = strong_for(output, t, other, strong_motion_);
+  // In direct mode, every instant takes its own pass (strong_pass).
+  auto run = strong_for(output, t, other);
   if (!run) return std::unexpected(std::move(run.error()));
   // Pass queued at the arrival of the pair: the measurement of the first instant is already launched there
   // (run_early).
   if (first_middle() && !(early_.ready && early_.runs[output])) {
     // At the first instant s, the largest displacement is max(s, 1 − s) of the pair's, against 1/2 at the
     // middle: scaled to the middle (and to RIFE) for the threshold, read back at the next pair.
-    auto ticket = ops.flow_max_start(run->motion);
+    auto ticket = ops.flow_max_start(*run);
     if (ticket) {
-      motion_ =
-          PendingMotion{.ticket = *ticket, .scale = run->scale * 0.5F / std::max(t, 1.0F - t), .known = true};
+      motion_ = PendingMotion{.ticket = *ticket, .scale = 0.5F / std::max(t, 1.0F - t), .known = true};
     } else {
       flow_max_async_ = false;
     }
@@ -175,7 +173,7 @@ std::expected<void, Refusal> UpscaleStage::interpolate_direct(std::uint32_t outp
   if (warps_spanned()) {
     if (auto ok = span_current(); !ok) return ok;
   }
-  return blend(a, b, at_instant(run->motion), t, out);
+  return blend(a, b, at_instant(*run), t, out);
 }
 
 // --- Pair decision and interpolated output ---
@@ -262,19 +260,18 @@ std::expected<void, Refusal> UpscaleStage::begin_motion_pair(float t) {
   return {};
 }
 
-std::optional<bool> UpscaleStage::strong_half(float t) const {
-  // Scale per pair: only a strong pair goes to the second RIFE, not the single instant outside the middle.
-  if (direct_run_) return strong_motion_;
+bool UpscaleStage::strong_pass(float t) const {
+  if (direct_run_) return true;
   // Fewer passes on strong pairs (trial): the instant near the middle is derived from it, as on a calm pair;
   // only the instants that the extended middle no longer serves go through RIFE again.
   if (poses_ && strong_motion_ && t != 0.5F && setup_.live && setup_.live->strong_middle() &&
       middle_reaches(pair_motion_, t, kernels::single_run_motion(setup_.rife_height)))
-    return std::nullopt;
+    return false;
   // Keep the poses, strong motion: RIFE at the exact instant (RIFE's strength), the poses only apply to calm
   // pairs, where the extrapolated middle does not leave a double outline.
   if (poses_ && strong_motion_ && t != 0.5F) return true;
-  if (poses_ && before_ != PairMotion::Unknown) return std::nullopt;
-  if (single_run_ || t == 0.5F) return std::nullopt;
+  if (poses_ && before_ != PairMotion::Unknown) return false;
+  if (single_run_ || t == 0.5F) return false;
   return true;  // strong motion: RIFE at this instant, its motion as is
 }
 
@@ -295,13 +292,13 @@ std::expected<void, Refusal> UpscaleStage::interpolate_by_motion(std::uint32_t o
   if (warps_spanned()) {
     if (auto ok = span_current(); !ok) return ok;
   }
-  if (const std::optional<bool> half = strong_half(t)) {
-    auto run = strong_for(output, t, other, *half);
+  if (strong_pass(t)) {
+    auto run = strong_for(output, t, other);
     if (!run) return std::unexpected(std::move(run.error()));
-    return blend(a, b, at_instant(run->motion), t, out);
+    return blend(a, b, at_instant(*run), t, out);
   }
   if (strong_motion_ && t != 0.5F) ++strong_derived_;
-  // Strong pair: its other instants are RIFE at the exact instant (strong_half), without poses; its middle
+  // Strong pair: its other instants are RIFE at the exact instant (strong_pass), without poses; its middle
   // follows the same law. With the poses after a held drawing, the middle would jump to b between linear 1/4
   // and 3/4: the next frame would move backward (backward steps every other pair on a fast-moving drawing on
   // twos).

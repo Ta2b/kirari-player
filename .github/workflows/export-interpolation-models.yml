@@ -55,16 +55,13 @@ jobs:
           # Versions and fingerprints frozen in tools/ci/requirements/export-modeles.txt (pip-compile
           # --generate-hashes from export-modeles.in): a wheel changed on the index is refused.
           pip install --require-hashes -r tools/ci/requirements/export-modeles.txt
-      - name: DistilDRBA v2 lite (full flow and half flow)
+      - name: DistilDRBA v2 lite
         run: |
           git clone https://github.com/routineLife1/DistilDRBA "$RUNNER_TEMP/DistilDRBA"
           git -C "$RUNNER_TEMP/DistilDRBA" checkout "$DISTIL_DRBA_COMMIT"
           echo "$DISTIL_DRBA_WEIGHTS_SHA256  $RUNNER_TEMP/DistilDRBA/weights/v2_lite.pkl" | sha256sum -c -
           python -I tools/drba/export_distil_drba.py "$RUNNER_TEMP/DistilDRBA" \
             --weights "$RUNNER_TEMP/DistilDRBA/weights/v2_lite.pkl" --out out/distil_drba_v2_lite.onnx
-          python -I tools/drba/export_distil_drba.py "$RUNNER_TEMP/DistilDRBA" \
-            --weights "$RUNNER_TEMP/DistilDRBA/weights/v2_lite.pkl" --scale 0.5 \
-            --out out/distil_drba_v2_lite_s05.onnx
       - name: GMFSS Fortuna Union in FP16
         env:
           OMP_NUM_THREADS: "4"

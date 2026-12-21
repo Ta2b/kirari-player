@@ -90,7 +90,6 @@ inline constexpr TrialOption kTrialOptions[]{
 inline constexpr TrialOption kTrialSettings[]{
     // Measure: the ABBA of KIRARI_AB_SPAN_SHARP1_WINOGRAD below, which turns off the same path.
     {"experimental.sharp1_winograd",     Trial::Secours, "2027-01-22", "docs/engines.md"},
-    {"interpolation.lighter_fast_pairs", Trial::Essai,   "2027-01-31", "docs/interpolation.md"},
     {"interpolation.fewer_fast_passes",  Trial::Essai,   "2027-01-31", "docs/interpolation.md"},
     {"hdr.bright_lights",                Trial::Essai,   "2027-01-31", "docs/anime-hdr.md"},
 };

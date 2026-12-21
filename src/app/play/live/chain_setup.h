@@ -104,7 +104,7 @@ media::DecoderOptions decoder_options(std::string_view backend, const GpuDevice&
 // A network loaded in our native CUDA kernels besides SPAN, and what its Vulkan reference builds for the
 // verdict (chain_verdict.h): the source model, which the reference derives into the same pieces as the
 // loader, at the same size. The loaders note one per network they load under CUDA.
-enum class NativeRole : std::uint8_t { TemporalFix, RifeImage, RifeMotion, RifeHalf, Drba, Gmfss };
+enum class NativeRole : std::uint8_t { TemporalFix, RifeImage, RifeMotion, Drba, Gmfss };
 struct NativeNetwork {
   NativeRole role = NativeRole::RifeMotion;
   std::filesystem::path model;     // RIFE's ONNX, DistilDRBA's, TemporalFix's; GMFSS: its pair graph fixed
@@ -158,7 +158,6 @@ struct ChainEngines {
   std::vector<std::filesystem::path> model_places;  // DistilDRBA's and GMFSS's graph folders
   bool drba_found = false;
   bool reference_card = false;           // the RTX 4070 Ti: compact warp and direct splats (reference_card.h)
-  int drba_align = 64;                   // multiple of DistilDRBA's padded planes: 128 at half flow
   WorkSize rife_size;                    // where motion RIFE estimates (720p for a 4K output), otherwise work
   kernels::RifeGeometry geometry;        // of rife_size
   kernels::RifeGeometry image_geometry;  // of work
@@ -176,14 +175,12 @@ struct ChainEngines {
   std::unique_ptr<gpu::Engine> drba;
   std::unique_ptr<gpu::Engine> rife;  // RIFE image
   std::unique_ptr<gpu::Engine> rife_motion;
-  // Per-pair scale (PlaySettings::pair_scale): rife_motion at rife_half_size, for pairs with strong motion;
-  // null without the option or if its preparation is refused.
-  std::unique_ptr<gpu::Engine> rife_motion_half;
-  WorkSize rife_half_size;
   // GMFSS Fortuna Union (chain_gmfss.cpp): its two graphs.
   std::unique_ptr<gpu::Engine> gmfss_pair;
   std::unique_ptr<gpu::Engine> gmfss_fusion;
   GmfssUse gmfss_use = GmfssUse::Off;
+  // GMFlow estimates the motion as if the work were kRifeMotionHeight rows (motion_720p, native CUDA).
+  bool gmfss_motion_720p = false;
   bool rife_fused = false;        // rife or rife_motion follows the fused split
   bool rife_cuda_direct = false;  // the weights were loaded directly into our CUDA kernels
   bool drba_fused = false;        // drba is fused DistilDRBA (four engines and glue kernels)
@@ -243,14 +240,6 @@ bool take_upscaler(Player& p, ChainEngines& c, const PlaySettings& settings);
 // refusal. Refusals: backend refused, or stage refused without memory.
 std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, const PlaySettings& settings,
                                                                   StageMemory* memory);
-
-// Per-pair scale (chain_half.cpp): the second motion RIFE, at half size, in c.rife_motion_half when
-// settings.pair_scale requests it and c has a motion RIFE. Nothing if the user closes the window; a refusal
-// leaves playback at full size (log), remembered for the session in inner.
-std::expected<bool, StageFailure> load_half_rife(Player& p, const gpu::BackendInit& init, ChainEngines& c,
-                                                 const PlaySettings& settings, InnerFallbacks& inner,
-                                                 const std::string& library,
-                                                 const std::filesystem::path& models_dir);
 
 // GMFSS (chain_gmfss.cpp): gmfss_wanted says whether it is requested; load_gmfss loads its two engines at
 // c.work, before RIFE. Nothing if the user closes the window; a refusal (engine without GMFSS, missing

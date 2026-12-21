@@ -13,6 +13,17 @@ RIFE 4.26 and 4.25 lite are retired: a `rife_model` naming them falls back to 4.
 interleaved glue; `--rife-model` reads another file with padding to 64. RIFE/GMFSS blends are abandoned (variable
 cadence).
 
+Retired for a loss without a measured gain (audit 5, G04):
+
+- DistilDRBA's flow at scale 0.5 (`distil_drba_v2_lite_s05.onnx`), taken from 2160 estimation rows: 3.8 to 4.4 dB
+  less on a simple motion on the quality bench, a gain measured only on the processor (34 to 41 % less time), never
+  on a card. DistilDRBA now estimates the whole flow at every size; the file is no longer shipped nor read.
+- The per-pair scale (`interpolation.lighter_fast_pairs`, third notch of "Motion precision"): strong pairs estimated
+  at half RIFE's size by a second engine. Frame by frame it lost 0.03 to 0.09 dB on strong pairs (processor, 13
+  November 2026), but in playback on the RTX 4070 Ti it was judged clearly worse by eye (sharpness changing from one
+  frame to the next at 165 Hz, the half size kept one pair too long after a fast pair, up to 12 dB on a calm one);
+  its gain was never measured. The key is ignored in an old `play.toml`.
+
 ## When it runs
 
 - Only at anime frame rates, 23.976 to 30 fps within 0.5 % (`anime_rate`, `src/chain/plan/source_fit.h`); a source at
@@ -64,13 +75,21 @@ Beyond ×2, a pair whose motion stays under `kSingleRunMotion720` (15 px at 720p
 percentile of the flow, `src/kernels/spec/warp.h`) takes one RIFE pass at the middle: the other instants are warped
 from its flow and mask (`warp_blend_at`, `src/chain/run/upscale_motion.cpp`) instead of a pass at each instant. A
 pair that moves more, or an instant whose extension from the middle passes the same threshold (`middle_reaches`),
-runs RIFE again. The value is inherited: neither the loss nor the time saved is measured, and the Interpolation
-panel says so beyond ×2.
+runs RIFE again. The value is inherited from animejanai-inference-rtx.
 
-To measure (RTX 4070 Ti, RIFE 4.25, ×3): the 42 pairs animated on ones of the `kBlendLawB` protocol, instants 1/3 and
-2/3 between sources i and i + 3 against the true image, with the threshold as is and at 0 (a pass at each instant):
-PSNR of the image, PSNR in the occlusions, worst block; and nsys in ABBA on playback for the ms per frame. Decision:
-keep the threshold with its measured loss and gain written here, lower it, or remove the single pass.
+Loss, measured on the processor (`tools/bench/quality/rife_instants.py`, 13 November 2026): 40 sequences of four
+different 1080p frames of Re:Zero animated on ones, pair (k, k + 3), truths k + 1 and k + 2 at t = ⅓ and ⅔, motion
+estimated at 720p. On the calm pairs (0 to 15 px at 720p, the ones this rule serves), the instant derived from the
+middle against RIFE at the instant: −0.26 dB on average and −8.04 dB on the worst instant of 32 with RIFE 4.22 lite,
+−0.06 and −1.83 dB on 36 with RIFE 4.26 (since retired); RIFE 4.25 was not in the run. Gain: one pass instead of one
+per instant, k − 2 passes saved per calm pair at ×k, each 4.2 ms at 1080p under Vulkan on the RTX 4070 Ti (Auto mode
+above); the playback total is not measured.
+
+Decision (audit 5, G04): kept as the default. Without it, ×6 on a 144 Hz display costs five RIFE passes per calm
+pair instead of one, 21 ms of a 41.7 ms source period on the RTX 4070 Ti before SPAN and stabilization, and a
+chain that runs late loses whole frames on screen. The menu says the loss and the pass saved beyond
+×2. To revisit with RIFE 4.25 and nsys: the same bench with `--network rife_v4.25.onnx`, then `tools/bench/bench.sh`
+on a calm clip at ×6 with the threshold at 0 in a build.
 
 ## Reference observations
 
@@ -96,7 +115,9 @@ there is none, the one that decides. Options take `--debug`.
   (about 7 %), warp and DistilDRBA unchanged, 4,206 frames presented instead of 5,628, none lost.
 - `--shot-plan` (trial): Auto per shot, DistilDRBA on limited animation, RIFE on sakuga, TemporalFix only on
   grainy still shots. Its thresholds (`rhythm::`, `shot_plan::`) are set without measurement; it decides on an
-  ABBA (`tools/bench/bench.sh`) and an eye judgment on the cut clips of `tools/bench/clips.toml`.
+  ABBA (`tools/bench/bench.sh`) and an eye judgment on the cut clips of `tools/bench/clips.toml`. They only act
+  under this trial, off by default: default playback never uses a shot's rhythm, so they stay unmeasured until
+  the trial's date, which decides them with it.
 - `--no-shot-cuts` (fallback): interpolation cuts measured by RIFE alone. The pre-analysis shots decide by default:
   of 30 disagreements judged frame by frame on Re:Zero, the cuts RIFE saw and the shots did not were flashes or
   impacts (10 out of 10), and RIFE missed 6 true cuts.
@@ -118,9 +139,6 @@ there is none, the one that decides. Options take `--debug`.
   under 45 px of motion at 720p, one under 22.5 px. Quality (`tools/bench/quality/rife_instants.py`, Re:Zero, 40
   sequences, t = ⅓ and ⅔): −0.26 to +0.46 dB on average, no worse on strong pairs than on calm ones. Playback speed
   not measured: `tools/bench/bench.sh` on a long pan, off then on.
-- `interpolation.lighter_fast_pairs` (third notch of "Motion precision", trial, off): a strong pair estimates
-  its motion at half RIFE's size. Frame by frame no loss was measured, but the loss shows in playback; the gain
-  is not measured (`tools/bench/bench.sh` on fast pans and fights).
 - `kDistilDrbaInAuto` (compile-time gate, off): DistilDRBA enters Auto's Quality and Ultra tiers once the quality
   bench (`tools/bench/quality`) shows it at least as good as RIFE 4.25 against the true frame, at a time the card
   holds.

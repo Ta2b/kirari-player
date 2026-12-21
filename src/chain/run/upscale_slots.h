@@ -1,8 +1,6 @@
-// The slots of the export through a CUDA sink and the side of the scale per pair, next to the gpu stage
-// (upscale_stage.h) that includes them.
+// The slots of the export through a CUDA sink, next to the gpu stage (upscale_stage.h) that includes them.
 #pragma once
 
-#include <algorithm>
 #include <cstdint>
 #include <span>
 
@@ -21,11 +19,5 @@ class YuvSlots {
   // writes into it from the GPU (KernelOps::map_fences); empty: host callbacks.
   virtual std::span<std::byte> fence_block() const { return {}; }
 };
-
-// Scale per pair (PlaySettings::pair_scale): the side at which the second RIFE estimates pairs with strong
-// motion, half of RIFE's, even (1080 → 540, 1280 → 640).
-constexpr int pair_scale_side(int rife_side) {
-  return std::max(2, rife_side / 4 * 2);
-}
 
 }  // namespace kirari::app::play

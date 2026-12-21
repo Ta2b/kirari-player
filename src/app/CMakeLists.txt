@@ -32,7 +32,7 @@ kirari_add_module(app
     play/ui/menu/host_choices.cpp play/screen/host_facts.cpp play/screen/windows_display.cpp play/screen/windows_hdr.cpp
     play/player/model_lookup.cpp play/engines/motion_model.cpp
     # live/: the chain inside the player (opening, switching, fallbacks, motion guard, statistics)
-    play/live/chain.cpp play/live/chain_gmfss.cpp play/live/chain_half.cpp
+    play/live/chain.cpp play/live/chain_gmfss.cpp
     play/live/chain_hdr.cpp play/live/chain_retreat.cpp play/live/chain_rife.cpp
     play/live/chain_setup.cpp play/live/chain_verdict.cpp play/live/chain_facts.cpp play/live/chain_shot_plan.cpp play/live/chain_shots.cpp
     play/live/chain_stats.cpp play/live/chain_temporal.cpp play/live/chain_upscaler.cpp

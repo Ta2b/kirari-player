@@ -242,17 +242,6 @@ TEST_CASE("Stages: the interpolation refusal follows the warp order, not the raw
                                                                                     kLibrary));
 }
 
-TEST_CASE("Stages: interpolation refused with per-pair scale comes back without it", "[app][stages]") {
-  PlaySettings half = chain(PrecisionTier::Balanced);
-  half.pair_scale = true;
-  StageMemory memory;
-  refuse(memory, ChainStage::Motion, half);
-  CHECK(plan(half, memory)->settings.rife_factor == 0);
-  PlaySettings full = half;
-  full.pair_scale = false;
-  CHECK(plan(full, memory)->settings.rife_factor == half.rife_factor);
-}
-
 TEST_CASE("Stages: a refusal applies to the session, \"Retry\" forgets it", "[app][stages]") {
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
   StageMemory memory;
@@ -523,8 +512,7 @@ TEST_CASE("C09-03: the interpolation signature follows the real warp order in Au
   const std::string at144 =
       stage_signature(ChainStage::Motion, s, 960, 540, kLibrary, {.display_hz = 144.0, .source_fps = 23.976});
   CHECK(at144.ends_with("|warp-after"));
-  // Without SPAN, the order means nothing: before. The order is the signature's last field (#790, the
-  // per-pair scale precedes it).
+  // Without SPAN, the order means nothing: before. The order is the signature's last field (#790).
   s.upscale = false;
   CHECK(
       stage_signature(ChainStage::Motion, s, 960, 540, kLibrary, {.display_hz = 144.0, .source_fps = 23.976})

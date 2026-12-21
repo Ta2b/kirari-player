@@ -1,7 +1,8 @@
 // A shot's rhythm, read ahead by the pre-analysis (media/shot_probe.h): how many of its images bring a new
 // drawing (anime on ones, on twos, on threes), what share of the image moves, the grain of still areas.
-// Shot-by-shot Auto (chain/plan/shot_plan.h) derives from it each shot's interpolation engine and temporal
-// stabilization. Pure computation, without FFmpeg or threads.
+// Shot-by-shot Auto (chain/plan/shot_plan.h, the --shot-plan trial, off by default) derives from it each
+// shot's interpolation engine and temporal stabilization; default playback does not use it. Pure computation,
+// without FFmpeg or threads.
 //
 // The luma of the analysis grid (kernels/spec/frame_stats.h, 128 × 72 points) gives, by blocks of 8 × 8
 // points, the share of blocks that change and the grain of the others.

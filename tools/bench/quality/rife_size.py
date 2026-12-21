@@ -3,9 +3,9 @@
 
   python3 -I tools/bench/quality/rife_size.py --video EXCERPT_1080P.mkv --network rife_v4.25.onnx [--json r.json]
 
-The player estimates the motion at 720p as soon as the chain works higher (kRifeMotionHeight), and the per-pair
-scale (pair_scale) estimates it at half that size on pairs that move a lot. This bench measures these choices on
-a real episode. For each window k, k+1, k+2 of a 1080p video where the three frames differ:
+The player estimates the motion at 720p with "Motion precision" at 720p (kRifeMotionHeight); the retired per-pair
+scale estimated it at half that size on pairs that move a lot. This bench measures these choices on a real
+episode. For each window k, k+1, k+2 of a 1080p video where the three frames differ:
 
   - k and k+2 are reduced to height H (area mean, like the player's Area filter);
   - RIFE gives their flow and mask (the internal outputs of the shipped graph, before its own warp);

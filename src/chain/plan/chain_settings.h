@@ -169,12 +169,6 @@ struct ChainSettings {
   // copy, a cut stays a cut. RIFE only; takes precedence over keep_poses (poses_kept), of which it is the
   // opposite. Off by default; reloads the chain (the stage reads five frames ahead).
   bool smooth_drawings = false;
-  // Scale per pair (upscale_half.cpp): a pair that moves a lot, where RIFE runs at every instant, estimates
-  // it on a frame half the size of RIFE's, through a second engine; the other pairs do not change. Only
-  // cheaper, never larger. RIFE motion only. Trial, off by default: the frame-by-frame measurement sees no
-  // loss, but it is visible in playback (docs/interpolation.md); reloads the chain (the second engine is
-  // built the first time for this size).
-  bool pair_scale = false;
   // Fewer RIFE passes on pairs that move a lot (rife_plan.h, middle_reaches): instants near the middle are
   // derived from it as on a calm pair, and RIFE only runs again at the instants that the extended middle no
   // longer serves. With the poses (the default); live. Trial, off by default: to be judged by eye

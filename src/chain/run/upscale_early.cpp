@@ -19,12 +19,11 @@
 
 namespace kirari::app::play {
 
-std::optional<gpu::Motion> UpscaleStage::early_motion(std::uint32_t output, bool half) {
-  const bool second = half && halves();
-  const int w = second ? pair_scale_side(setup_.rife_width) : setup_.rife_width;
-  const int h = second ? pair_scale_side(setup_.rife_height) : setup_.rife_height;
+std::optional<gpu::Motion> UpscaleStage::early_motion(std::uint32_t output) {
+  const int w = setup_.rife_width;
+  const int h = setup_.rife_height;
   const kernels::RifeGeometry g = kernels::rife_geometry(w, h);
-  MotionBuffers& buffers = second ? early_.half[output] : early_.full[output];
+  MotionBuffers& buffers = early_.full[output];
   const auto alloc = [&](std::unique_ptr<gpu::TensorBuffer>& into, int channels) {
     if (into) return true;
     auto tensor = setup_.backend->alloc_tensor(
@@ -68,23 +67,19 @@ std::expected<void, Refusal> UpscaleStage::run_early_passes() {
   for (std::uint32_t k = first; k < outputs_ && !early_.refused; ++k) {
     const float t = instants_[k].t;
     if (t >= 1.0F) continue;
-    const std::optional<bool> half = strong_half(t);
-    if (!half) continue;
-    // The second RIFE (scale per pair) writes into its own buffers, which are smaller; run_strong then
-    // ignores the full-size ones.
-    const std::optional<gpu::Motion> into = early_motion(k, *half);
+    if (!strong_pass(t)) continue;
+    const std::optional<gpu::Motion> into = early_motion(k);
     if (!into) {
       early_.refused = true;  // the outputs without a pass do it at the slot (strong_for)
       break;
     }
-    auto run = run_strong(t, *into, *half, &*into);
+    auto run = run_strong(t, *into);
     if (!run) return std::unexpected(std::move(run.error()));
     // The first instant of a pair taken from the start measures its motion for the next pair
     // (interpolate_direct), as if it were done at the slot.
     if (k == first && direct_run_) {
-      if (auto ticket = setup_.backend->kernels()->flow_max_start(run->motion)) {
-        motion_ = PendingMotion{
-            .ticket = *ticket, .scale = run->scale * 0.5F / std::max(t, 1.0F - t), .known = true};
+      if (auto ticket = setup_.backend->kernels()->flow_max_start(*run)) {
+        motion_ = PendingMotion{.ticket = *ticket, .scale = 0.5F / std::max(t, 1.0F - t), .known = true};
       } else {
         flow_max_async_ = false;
       }
@@ -98,12 +93,17 @@ std::expected<void, Refusal> UpscaleStage::run_early_passes() {
   return {};
 }
 
-std::expected<UpscaleStage::StrongRun, Refusal> UpscaleStage::strong_for(std::uint32_t output, float t,
-                                                                         const gpu::Motion& full, bool half) {
+std::expected<gpu::Motion, Refusal> UpscaleStage::strong_for(std::uint32_t output, float t,
+                                                             const gpu::Motion& full) {
   if (early_.ready && output < early_.runs.size()) {
     if (const auto& run = early_.runs[output]) return *run;
   }
-  return run_strong(t, full, half);
+  return run_strong(t, full);
+}
+
+std::expected<gpu::Motion, Refusal> UpscaleStage::run_strong(float t, const gpu::Motion& into) {
+  if (auto ok = run_motion(t, into.flow, into.mask); !ok) return std::unexpected(std::move(ok.error()));
+  return into;
 }
 
 }  // namespace kirari::app::play

@@ -253,27 +253,17 @@ TEST_CASE("Fused derivatives of RIFE and TemporalFix: the latest sizes kept, per
   CHECK(std::filesystem::exists(dir / std::format("{}544x960-{}.tfixfused", window_half, now)));
 }
 
-TEST_CASE("DistilDRBA: half flow preferred in 4K, each serves as the other's fallback",
+TEST_CASE("DistilDRBA: the whole flow at every size, a half-flow graph left over is not read",
           "[app][model_choice]") {
   const FakeHome fake("drba");
   const std::array dirs{fake.rife};
   CHECK_FALSE(find_distil_drba(dirs));
+  // The retired flow at scale 0.5 (docs/interpolation.md): alone, it serves nothing.
+  std::ofstream(fake.rife / "distil_drba_v2_lite_s05.onnx") << "x";
+  CHECK_FALSE(find_distil_drba(dirs));
   std::ofstream(fake.rife / kDistilDrbaFile) << "x";
-  CHECK(find_distil_drba(dirs, true)->align == 64);  // no half flow: the whole graph
-  CHECK(find_distil_drba(dirs, true)->fallback);     // and the caller knows it
-  CHECK_FALSE(find_distil_drba(dirs, false)->fallback);
-  std::ofstream(fake.rife / kDistilDrbaHalfFile) << "x";
-  CHECK(find_distil_drba(dirs, true)->path == fake.rife / kDistilDrbaHalfFile);
-  CHECK(find_distil_drba(dirs, true)->align == 128);
-  CHECK_FALSE(find_distil_drba(dirs, true)->fallback);
-  CHECK(find_distil_drba(dirs, false)->path == fake.rife / kDistilDrbaFile);
-  // The other way round: only the half flow remains, a 720p playback takes it and says so.
-  std::filesystem::remove(fake.rife / kDistilDrbaFile);
-  CHECK(find_distil_drba(dirs, false)->path == fake.rife / kDistilDrbaHalfFile);
-  CHECK(find_distil_drba(dirs, false)->fallback);
-  CHECK_FALSE(drba_half_flow(1080));
-  CHECK_FALSE(drba_half_flow(1440));  // no more half flow at 1440 lines
-  CHECK(drba_half_flow(2160));
+  REQUIRE(find_distil_drba(dirs));
+  CHECK(find_distil_drba(dirs)->path == fake.rife / kDistilDrbaFile);
 }
 
 // PC trial: the build tree's player (without models/ next to it) found RIFE in AnimeJaNai's folder and never

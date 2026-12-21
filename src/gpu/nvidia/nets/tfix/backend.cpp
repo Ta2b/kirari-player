@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <format>
+#include <utility>
 
 #include "core/utf8_path.h"
 #include "gpu/nvidia/nets/tfix/tfix_fused_engine.h"
@@ -93,7 +94,18 @@ std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& 
                          .half = manifest->half,
                          .engines = {std::string(kTfixCudaTag)},
                          .hwc8 = window};
-  return Artifact{.cache_key = tfix_fused_artifact_key(key), .path = model.onnx_path};
+  Artifact artifact{.cache_key = tfix_fused_artifact_key(key), .path = model.onnx_path};
+  // Every convolution sums in f16, a precision given up for speed, with precision asked for too (its f32
+  // form is only the bench trial KIRARI_AB_TFIX_SUMS, never run on a card): announced, neither the loss nor
+  // the gain measured yet (docs/temporalfix.md).
+  if (tfix_sums_ == ConvSums::kF16) {
+    auto pieces = native_pieces(model.onnx_path, *manifest);
+    if (!pieces) return std::unexpected(std::move(pieces.error()));
+    std::uint32_t layers = 0;
+    for (const RifeNativePiece& piece : *pieces) layers += static_cast<std::uint32_t>(piece.size());
+    artifact.reduced = {.layers = layers};
+  }
+  return artifact;
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(const Artifact& artifact) {

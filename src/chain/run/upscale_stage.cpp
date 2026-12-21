@@ -96,7 +96,6 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
   frame_id_ = frame.id;
   head_ = Previous{.pts_us = frame.pts_us, .id = frame.id, .epoch = frame.epoch};
   rife_in_pair_ = false;  // the frames of rife_in() are those of the previous pair
-  half_.in_pair = false;
   if (auto ok = follow_shot(frame); !ok) return std::unexpected(std::move(ok.error()));  // per shot
   const bool ingested = looks_ahead() && take_ahead(frame, spec);  // already, behind the previous one
   if (drba()) {

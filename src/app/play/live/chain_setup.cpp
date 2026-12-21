@@ -71,8 +71,13 @@ std::string_view ChainEngines::motion_name() const {
 std::string ChainEngines::motion_label(const PlaySettings& settings) const {
   // With "Estimate motion at 720p", beyond 720 work rows, the flow is estimated on a reduced copy
   // (kRifeMotionHeight) then the warp applies it at the work size. A loss of precision accepted for speed
-  // (RIFE pass about twice as short): it is said.
-  const int estimated = drba_motion ? drba_size.height : rife_motion ? rife_size.height : work.height;
+  // (RIFE pass about twice as short): it is said, for GMFSS too.
+  const bool gmfss = gmfss_use == GmfssUse::Only;
+  const int estimated = gmfss && gmfss_motion_720p ? kRifeMotionHeight
+                        : gmfss                    ? work.height
+                        : drba_motion              ? drba_size.height
+                        : rife_motion              ? rife_size.height
+                                                   : work.height;
   const std::string reduced =
       estimated < work.height
           ? i18n::tr_format(" · motion estimated at {}p (speed gain not measured)", estimated)
@@ -84,7 +89,7 @@ std::string ChainEngines::motion_label(const PlaySettings& settings) const {
                                                                    : "";
     return std::format("DistilDRBA {}{}{} · ", cadence, implementation, reduced);
   }
-  if (gmfss_use == GmfssUse::Only) return std::format("GMFSS union {} · ", cadence);
+  if (gmfss) return std::format("GMFSS union {}{} · ", cadence, reduced);
   if ((rife || rife_motion) && rife_model) {
     const std::string_view implementation = rife_cuda_direct ? i18n::tr(" · Direct CUDA")
                                             : rife_fused     ? i18n::tr(" fused")
@@ -125,10 +130,8 @@ UpscaleSetup ChainEngines::upscale(const PlaySettings& settings, std::shared_ptr
       .span_reuse = SpanReuseSetup{.check = span_tiles_check},
       .rife = rife.get(),
       .rife_motion = rife_motion.get(),
-      .rife_motion_half = rife_motion_half.get(),
       .rife_planes = rife_planes,
       .distil_drba = drba_by_shot && !by_shot ? nullptr : drba.get(),
-      .drba_align = drba_align,
       .drba_motion = drba_motion,
       .drba_by_shot = by_shot,
       .temporal_by_shot = shot_plan && temporal_fix != nullptr && clock != nullptr,
@@ -514,14 +517,14 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> build_drba(P
   // like the image variant it replaces.
   const bool smaller = upscaled_motion && c.rife_size.height < c.work.height;
   const WorkSize at = smaller ? c.rife_size : c.work;
-  auto loaded = prepare_distil_drba(p, init, *c.backend, c.model_places, at.width, at.height, c.drba_align,
-                                    fused, &motion, smaller);
+  auto loaded =
+      prepare_distil_drba(p, init, *c.backend, c.model_places, at.width, at.height, fused, &motion, smaller);
   // Without a motion variant, the image is made at the work size: nothing was built lower.
   if (smaller &&
       ((!loaded && loaded.error().key == kDrbaImageElsewhereKey) || (loaded && *loaded && !motion))) {
     if (fused != nullptr) *fused = DrbaFusedUse{.declined = fused->declined};
-    loaded = prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height,
-                                 c.drba_align, fused, &motion);
+    loaded =
+        prepare_distil_drba(p, init, *c.backend, c.model_places, c.work.width, c.work.height, fused, &motion);
   }
   c.drba_motion = loaded && *loaded && motion;
   c.drba_size = c.drba_motion ? at : c.work;
@@ -568,13 +571,12 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   c.drba = std::move(**loaded);
   // The graph prepare_distil_drba took at this size, for the verdict's reference.
   if (direct) {
-    if (const auto found = find_distil_drba(c.model_places, drba_half_flow(c.drba_size.height)))
-      c.native_networks.push_back(
-          {.role = NativeRole::Drba,
-           .model = found->path,
-           .size = c.drba_size,
-           .geometry = kernels::rife_geometry(c.drba_size.width, c.drba_size.height, c.drba_align),
-           .motion = c.drba_motion});
+    if (const auto found = find_distil_drba(c.model_places))
+      c.native_networks.push_back({.role = NativeRole::Drba,
+                                   .model = found->path,
+                                   .size = c.drba_size,
+                                   .geometry = kernels::rife_geometry(c.drba_size.width, c.drba_size.height),
+                                   .motion = c.drba_motion});
   }
   return true;
 }

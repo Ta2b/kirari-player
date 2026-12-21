@@ -54,12 +54,14 @@ std::expected<std::array<RifeNativePiece, 4>, Refusal> direct_recipe(const std::
   return result;
 }
 
-// The eight residual Convs of block 2 that the dedicated kernels sum in f16 (nets/drba/tail.cuh).
+// The eight residual Convs of block 2 that the dedicated kernels run as a vertical Winograd F(2,3)
+// (nets/drba/tail.cuh): input transform and transformed weights in f16, sums in f16 unless precision is asked
+// for.
 constexpr std::uint32_t kTailF16Layers = 8;
 
 std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
                                                  const onnx::DrbaFusedManifest& manifest,
-                                                 const Progress& progress, bool float_tail) {
+                                                 const Progress& progress) {
   if (progress.stop.stop_requested())
     return refuse(RefusalCode::Cancelled, "direct CUDA DistilDRBA cancelled");
   const DrbaFusedKey key{.height = manifest.height,
@@ -67,9 +69,10 @@ std::expected<Artifact, Refusal> direct_artifact(const ModelSpec& model,
                          .plan = manifest.plan,
                          .engines = std::vector<std::string>(4, std::string(kCudaDirect))};
   Artifact artifact{.cache_key = drba_fused_artifact_key(key), .path = model.onnx_path};
-  // The f16 sums of the dedicated tail, a precision given up for speed: announced, neither the loss against
-  // f32 sums nor the gain measured under CUDA yet (docs/engines.md).
-  if (DrbaFusedEngine::dedicated(key) && !float_tail) artifact.reduced = {.layers = kTailF16Layers};
+  // A precision given up for speed, announced with precision asked for too: the f32 sums keep the f16
+  // transforms, two more roundings than a direct convolution. Neither the loss against a direct f32
+  // convolution nor the gain is measured under CUDA yet (docs/engines.md).
+  if (DrbaFusedEngine::dedicated(key)) artifact.reduced = {.layers = kTailF16Layers};
   return artifact;
 }
 
@@ -88,7 +91,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_drba_fused(const ModelSpec& 
                               "requested {}",
                               h, w, shape_text(shapes)));
   }
-  return direct_artifact(model, *manifest, progress, strict_precision_);
+  return direct_artifact(model, *manifest, progress);
 }
 
 std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(const Artifact& artifact) {
@@ -104,7 +107,8 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_drba_fused(con
   log(BackendLogLevel::Info,
       std::format("direct CUDA DistilDRBA loaded: {}×{}, {}", key->width, key->height,
                   (*engine)->generic() ? "shared convolution engine"
-                  : strict_precision_  ? "kernels dedicated to 1920×1088, block 2 in f32 sums"
+                  : strict_precision_  ? "kernels dedicated to 1920×1088, block 2 in f32 sums with f16 "
+                                         "Winograd transforms (loss not measured)"
                                        : "kernels dedicated to 1920×1088, block 2 in f16 sums (loss and "
                                          "gain not measured)"));
   return std::unique_ptr<Engine>(std::move(*engine));

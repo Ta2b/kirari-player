@@ -184,6 +184,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   if (!*loaded) return false;
   c.gmfss_pair = std::move((**loaded).pair);
   c.gmfss_fusion = std::move((**loaded).fusion);
+  c.gmfss_motion_720p = motion.height > 0;
   // The reference builds the whole graphs; the motion at 720p has no Vulkan counterpart.
   if (cuda_direct)
     c.native_networks.push_back(

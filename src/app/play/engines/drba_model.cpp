@@ -13,22 +13,13 @@
 
 namespace kirari::app::play {
 
-std::optional<DrbaModel> find_distil_drba(std::span<const std::filesystem::path> dirs, bool prefer_half) {
+std::optional<DrbaModel> find_distil_drba(std::span<const std::filesystem::path> dirs) {
   std::error_code error;
-  for (const bool half : {prefer_half, !prefer_half}) {
-    for (const std::filesystem::path& dir : dirs) {
-      std::filesystem::path found = dir / (half ? kDistilDrbaHalfFile : kDistilDrbaFile);
-      if (std::filesystem::is_regular_file(found, error))
-        return DrbaModel{.path = std::move(found),
-                         .align = half ? kDistilDrbaHalfAlign : 64,
-                         .fallback = half != prefer_half};
-    }
+  for (const std::filesystem::path& dir : dirs) {
+    std::filesystem::path found = dir / kDistilDrbaFile;
+    if (std::filesystem::is_regular_file(found, error)) return DrbaModel{.path = std::move(found)};
   }
   return std::nullopt;
-}
-
-bool drba_half_flow(int work_height) {
-  return work_height >= kDrbaHalfFlowHeight;
 }
 
 std::expected<std::filesystem::path, Refusal> drba_motion_model(const std::filesystem::path& model,

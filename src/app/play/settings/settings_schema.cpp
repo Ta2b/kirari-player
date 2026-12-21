@@ -328,7 +328,9 @@ std::vector<Entry> make_schema() {
       // (interpolation.steady_slow_pans, removed: global motion is always there, is ignored)
       value("interpolation", "sharper_warp", A::Reload, field(&C::cubic_warp)),
       value("interpolation", "motion_at_720p", A::Reload, field(&C::motion_720p)),
-      value("interpolation", "lighter_fast_pairs", A::Reload, field(&C::pair_scale)),
+      // (interpolation.lighter_fast_pairs, the per-pair scale, removed: rejected by eye in playback, gain
+      // never
+      // measured; is ignored)
       value("interpolation", "fewer_fast_passes", A::Live, field(&C::strong_middle)),
       // HDR
       value("hdr", "peak", A::Live, field(&C::true_hdr_peak)),

@@ -76,9 +76,11 @@ constexpr std::array kMenuTexts{
           "Anime4K : sources SDR seulement ; une source HDR est agrandie par l'affichage."},
     Entry{"Output: {} (SPAN ×2).", "Sortie : {} (SPAN ×2)."},
     Entry{"On a held drawing, the upscaled frame is reused (up to 24 in a row) while no block of the picture "
-          "changes by more than 0.7 of a level: neither the gap nor the time saved is measured yet.",
+          "changes by more than 0.7 of a level: each reuse skips a SPAN pass (8.3 ms at 1080p on an RTX "
+          "4070 Ti), the gap on the picture is not measured yet.",
           "Sur un dessin tenu, l'image agrandie est reprise (jusqu'à 24 de suite) tant qu'aucun bloc de "
-          "l'image ne change de plus de 0,7 niveau : ni l'écart ni le temps gagné ne sont encore mesurés."},
+          "l'image ne change de plus de 0,7 niveau : chaque reprise évite une passe de SPAN (8,3 ms en 1080p "
+          "sur une RTX 4070 Ti), l'écart sur l'image n'est pas encore mesuré."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
     Entry{"Quality sums in full precision (FP32) instead of FP16, with the same weights, so the picture "
           "stays closest to the model. Speed: on an RTX 40 or 50 (our own kernels), about 3 ms more per "
@@ -219,11 +221,12 @@ constexpr std::array kMenuTexts{
     Entry{"Motion precision", "Précision du mouvement"},
     Entry{"Full", "Pleine"},
     Entry{"720p", "720p"},
-    Entry{"720p, lighter on fast motion", "720p, plus léger sur les mouvements rapides"},
     Entry{"Beyond ×2, a calm pair takes one RIFE pass at the middle and the other in-between frames follow "
-          "its motion: neither the loss nor the time saved is measured yet.",
+          "its motion: about 0.3 dB less on average, 8 dB on the worst frame measured, for one pass instead "
+          "of one per frame (4.2 ms each at 1080p on an RTX 4070 Ti).",
           "Au-delà de ×2, une paire calme prend une seule passe de RIFE au milieu et les autres images "
-          "intermédiaires suivent son mouvement : ni la perte ni le temps gagné ne sont encore mesurés."},
+          "intermédiaires suivent son mouvement : environ 0,3 dB de moins en moyenne, 8 dB sur la pire image "
+          "mesurée, pour une passe au lieu d'une par image (4,2 ms chacune en 1080p sur une RTX 4070 Ti)."},
     Entry{"Motion is estimated at the working size: the most precise. Recommended.",
           "Le mouvement est estimé à la taille de travail : le plus précis. Recommandé."},
     Entry{
@@ -232,11 +235,6 @@ constexpr std::array kMenuTexts{
         "Le mouvement est estimé sur une copie 720p pour chaque paire ; le warp garde la taille de travail. "
         "Mouvement fin moins précis, les panoramiques lents peuvent onduler ; le temps GPU gagné n'est pas "
         "encore mesuré."},
-    Entry{"As 720p, and fast pairs are estimated at half that size: the loss shows on fast motion in "
-          "playback; the GPU time saved is not measured yet. RIFE only.",
-          "Comme 720p, et les paires rapides sont estimées à la moitié de cette taille : la perte se voit "
-          "sur les mouvements rapides en lecture ; le temps GPU gagné n'est pas encore mesuré. RIFE "
-          "seulement."},
     Entry{"Estimates motion on a smaller copy of the picture to save card time; the in-between frames "
           "keep the working size. From 1080p of work, with RIFE, DistilDRBA and GMFSS (GMFSS with the CUDA "
           "engine only).",

@@ -60,18 +60,15 @@ std::string_view motion_precision_refusal(const PlaySettings& d, bool already_sm
   return i18n::tr("RIFE, DistilDRBA or GMFSS only");
 }
 
-// A single setting for motion estimated at a smaller size: Full (the working size), 720p (motion_720p, all
-// pairs), or 720p and RIFE's fast pairs at half size (pair_scale as well). Active from 1080 working lines:
-// below, the difference with 720p is too small to be worth the loss; the third notch is only for RIFE.
+// A single setting for motion estimated at a smaller size: Full (the working size) or 720p (motion_720p, all
+// pairs). Active from 1080 working lines: below, the difference with 720p is too small to be worth the loss.
 void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   const bool already_small = choices.source_height > 0 &&
                              chain_work_size(d, choices.source_width, choices.source_height).height < 1080;
-  const bool rife = d.motion_engine == MotionEngine::Rife;
   const std::string_view why =
       motion_precision_refusal(d, already_small, choices.engine_in_use == core::EngineId::Cuda);
-  const std::array<const char*, 3> names{i18n::tr("Full"), i18n::tr("720p"),
-                                         i18n::tr("720p, lighter on fast motion")};
-  const std::size_t now = d.pair_scale ? 2 : d.motion_720p ? 1 : 0;
+  const std::array<const char*, 2> names{i18n::tr("Full"), i18n::tr("720p")};
+  const std::size_t now = d.motion_720p ? 1 : 0;
   ImGui::BeginDisabled(!why.empty());
   bool open = false;
   {
@@ -80,32 +77,22 @@ void motion_precision_combo(PlaySettings& d, const SettingsChoices& choices) {
   }
   if (open) {
     for (std::size_t i = 0; i < names.size(); ++i) {
-      if (i == 2 && !rife) continue;
-      if (panel::option(names[i], i == now)) {
-        d.motion_720p = i >= 1;
-        d.pair_scale = i == 2;
-      }
+      if (panel::option(names[i], i == now)) d.motion_720p = i == 1;
     }
     ImGui::EndCombo();
   }
   ImGui::EndDisabled();
   if (why.empty() && now != 0 && ImGui::BeginPopupContextItem()) {
-    if (ImGui::MenuItem(i18n::tr("Reset to default"))) {
-      d.motion_720p = false;
-      d.pair_scale = false;
-    }
+    if (ImGui::MenuItem(i18n::tr("Reset to default"))) d.motion_720p = false;
     ImGui::EndPopup();
   }
-  const std::array<panel::ChoiceLine, 3> lines{{
+  const std::array<panel::ChoiceLine, 2> lines{{
       {.name = names[0],
        .text = i18n::tr("Motion is estimated at the working size: the most precise. Recommended.")},
       {.name = names[1],
        .text = i18n::tr("Motion is estimated on a 720p copy for every pair; the warp keeps the working "
                         "size. Less precise fine motion, slow pans can waver; the GPU time saved is not "
                         "measured yet.")},
-      {.name = names[2],
-       .text = i18n::tr("As 720p, and fast pairs are estimated at half that size: the loss shows on fast "
-                        "motion in playback; the GPU time saved is not measured yet. RIFE only.")},
   }};
   panel::tip(
       i18n::tr("Motion precision"),
@@ -560,12 +547,13 @@ void load_notes(const PlaySettings& d, const SettingsChoices& choices, Factor no
         "Motion is estimated on a 720p copy (Motion precision): slow pans can ripple. Choose Full if "
         "they do."));
   }
-  // A calm pair takes a single RIFE pass (kernels/spec/warp.h, kSingleRunMotion720): a trade-off whose loss
-  // and gain are not measured yet (docs/interpolation.md), said where it applies, beyond ×2.
+  // A calm pair takes a single RIFE pass (kernels/spec/warp.h, kSingleRunMotion720): a trade-off said with
+  // its measured loss and the pass time it saves (docs/interpolation.md), where it applies, beyond ×2.
   if (d.motion_engine == MotionEngine::Rife && now.num > 2 * now.den) {
     note(
         i18n::tr("Beyond ×2, a calm pair takes one RIFE pass at the middle and the other in-between frames "
-                 "follow its motion: neither the loss nor the time saved is measured yet."));
+                 "follow its motion: about 0.3 dB less on average, 8 dB on the worst frame measured, for one "
+                 "pass instead of one per frame (4.2 ms each at 1080p on an RTX 4070 Ti)."));
   }
 }
 

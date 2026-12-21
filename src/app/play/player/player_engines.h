@@ -260,17 +260,16 @@ struct DrbaFusedUse {
 };
 // DistilDRBA for work frames of work_width × work_height: its graph, found in the first of dirs that has it,
 // fixed to RIFE's padded size, built then loaded. Nothing if the user closes the window. Refusals:
-// FieldMissing (missing graph), and those of the derivation and the backend. align: the multiple of the found
-// graph's padded planes (64, or 128 at half flow). motion: requested, the "motion" variant (flow and mask,
-// warp after SPAN): the fused one knows it, the whole graph derives it (drba_motion_model); on output, true
-// if the returned engine serves it. image_elsewhere: the graph's image would play at a size other than work
-// (motion variant estimated lower): without a derivable variant, nothing is built at this size, the refusal
-// with key kDrbaImageElsewhereKey says so. A cancelled build ("Cancel and watch") is returned as is, without
-// another attempt.
+// FieldMissing (missing graph), and those of the derivation and the backend. motion: requested, the "motion"
+// variant (flow and mask, warp after SPAN): the fused one knows it, the whole graph derives it
+// (drba_motion_model); on output, true if the returned engine serves it. image_elsewhere: the graph's image
+// would play at a size other than work (motion variant estimated lower): without a derivable variant, nothing
+// is built at this size, the refusal with key kDrbaImageElsewhereKey says so. A cancelled build ("Cancel and
+// watch") is returned as is, without another attempt.
 inline constexpr std::string_view kDrbaImageElsewhereKey = "drba.image-elsewhere";
 std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_distil_drba(
     Player& p, const gpu::BackendInit& init, gpu::Backend& backend,
-    std::span<const std::filesystem::path> dirs, int work_width, int work_height, int& align,
+    std::span<const std::filesystem::path> dirs, int work_width, int work_height,
     DrbaFusedUse* fused = nullptr, bool* motion = nullptr, bool image_elsewhere = false);
 
 // --- Reading the file ---

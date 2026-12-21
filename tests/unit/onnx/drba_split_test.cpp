@@ -451,8 +451,8 @@ TEST_CASE("The derivation writes four pieces and their manifest once, then reads
   fs::remove_all(dir, ignored);
 }
 
-// The player's real models, when they are on the machine (KIRARI_DRBA_MODEL_DIR): DistilDRBA v2 lite,
-// reduction 4 (distil_drba_v2_lite.onnx) or 8 (distil_drba_v2_lite_s05.onnx, flow at scale 0.5).
+// The player's real model, when it is on the machine (KIRARI_DRBA_MODEL_DIR): DistilDRBA v2 lite, reduction 4
+// (distil_drba_v2_lite.onnx).
 TEST_CASE("The DistilDRBA models of the catalog split into four pieces", "[onnx][onnx][drba_fused]") {
   const std::filesystem::path dir = KIRARI_DRBA_MODEL_DIR;
   struct Known {
@@ -461,8 +461,7 @@ TEST_CASE("The DistilDRBA models of the catalog split into four pieces", "[onnx]
     int height;
     int width;
   };
-  const std::vector<Known> known{{"distil_drba_v2_lite.onnx", 4, 192, 320},
-                                 {"distil_drba_v2_lite_s05.onnx", 8, 256, 384}};
+  const std::vector<Known> known{{"distil_drba_v2_lite.onnx", 4, 192, 320}};
   bool any = false;
   for (const Known& each : known) {
     const std::filesystem::path path = dir / each.file;

@@ -19,42 +19,6 @@ namespace kirari::app::play {
 using namespace std::chrono_literals;
 using namespace upscale_test;
 
-// Per-pair scale (upscale_half.cpp): a strongly moving pair moves its instants to the second RIFE, on reduced
-// a and b; the measured middle and calm pairs stay with the full RIFE, and the number of passes does not
-// change.
-TEST_CASE("gpu stage: per-pair scale, the instants of strong pairs go to half-size RIFE",
-          "[app][stage][pair_scale]") {
-  const bool poses = GENERATE(false, true);
-  INFO((poses ? "poses kept" : "without poses"));
-  const auto run = [poses](bool halves) {
-    Rig rig;
-    test::FakeEngine half{"rife_half", {"input"}, {"flow", "mask"}};
-    rig.live->set_keep_poses(poses);
-    UpscaleSetup s = rig.setup(true, Factor{.num = 3, .den = 1});
-    s.rife = nullptr;
-    s.rife_motion = &rig.motion;
-    s.rife_motion_half = halves ? &half : nullptr;
-    rig.start(std::move(s));
-    rig.feed(1, 4);
-    REQUIRE(rig.collect(10));
-    // Weak motion: nothing moves to the second RIFE.
-    CHECK(rig.backend.count("engine rife_half") == 0);
-    CHECK(rig.backend.count("resample") == 0);
-    rig.backend.motion_max(40.0F);
-    rig.feed(5, 7);
-    REQUIRE(rig.collect(19));
-    rig.stage.reset();
-    CHECK(rig.reported().empty());
-    return std::pair{rig.backend.count("engine rife_motion"), rig.backend.count("engine rife_half")};
-  };
-  const auto [whole, none] = run(false);
-  const auto [kept, halved] = run(true);
-  CHECK(none == 0);
-  CHECK(halved > 0);
-  CHECK(kept < whole);
-  CHECK(kept + halved == whole);
-}
-
 // Fewer passes on strong pairs (strong_middle, rife_plan.h): with poses, a strong pair whose middle extended
 // at ⅓ and ⅔ stays below the threshold only has its middle pass; stronger, RIFE runs again at each instant,
 // with or without the option.

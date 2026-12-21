@@ -57,8 +57,6 @@ std::string_view network_name(const NativeNetwork& n) {
       return "rife-image";
     case NativeRole::RifeMotion:
       return "rife-motion";
-    case NativeRole::RifeHalf:
-      return "rife-half";
     case NativeRole::Drba:
       return n.motion ? "drba-motion" : "drba-image";
     case NativeRole::Gmfss:
@@ -75,8 +73,6 @@ std::string_view network_label(NativeRole role) {
       return "RIFE";
     case NativeRole::RifeMotion:
       return "RIFE motion";
-    case NativeRole::RifeHalf:
-      return "RIFE half-size motion";
     case NativeRole::Drba:
       return "DistilDRBA";
     case NativeRole::Gmfss:
@@ -178,8 +174,7 @@ std::expected<VerdictShots, Refusal> reference_pass(gpu::Backend& backend, const
   const kernels::RifeGeometry& g = n.geometry;
   switch (n.role) {
     case NativeRole::RifeImage:
-    case NativeRole::RifeMotion:
-    case NativeRole::RifeHalf: {
+    case NativeRole::RifeMotion: {
       auto manifest = onnx::derive_rife_fused(n.model, derived, g.padded_height, g.padded_width, n.output);
       if (!manifest) return std::unexpected(std::move(manifest.error()));
       auto engine = reference_engine(
@@ -263,9 +258,6 @@ std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const Na
     case NativeRole::RifeMotion:
       if (!c.rife_motion) return missing();
       return rife_verdict_pass(backend, *c.rife_motion, rife);
-    case NativeRole::RifeHalf:
-      if (!c.rife_motion_half) return missing();
-      return rife_verdict_pass(backend, *c.rife_motion_half, rife);
     case NativeRole::Drba:
       if (!c.drba) return missing();
       return drba_verdict_pass(backend, *c.drba,
@@ -466,8 +458,7 @@ const RingSlotDesc* verification_slot(Player& p, const JudgedNetwork& j, const C
                                       std::vector<std::vector<RingSlotDesc>>& rings) {
   const std::optional<NativeNetwork>& native = j.native;
   const bool warps = native && native->motion &&
-                     (native->role == NativeRole::RifeMotion || native->role == NativeRole::RifeHalf ||
-                      native->role == NativeRole::Drba);
+                     (native->role == NativeRole::RifeMotion || native->role == NativeRole::Drba);
   const bool span = !native && !j.ingest;
   if (!span && !warps) return nullptr;
   const WorkSize size = native ? native->size : WorkSize{c.work.width * c.factor, c.work.height * c.factor};
