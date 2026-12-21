@@ -204,6 +204,10 @@ class Net final : public RifeNativeNet {
            end;
   }
 
+  // The loading lane belongs to the caller of create, who destroys it on return: forgotten there, an upload
+  // after loading is refused instead of going to a destroyed stream.
+  void loaded() { loaded_ = true; }
+
  private:
   // Bias and slope uploaded, weights in FP16; the output's dimensions.
   bool build(const RifeNativeConv& conv, Layer& layer, bool last, rn::Dense& dense, std::string& error) {
@@ -230,10 +234,6 @@ class Net final : public RifeNativeNet {
     }
     return send(layer.bias, dense.bias.data(), dense.bias.size() * sizeof(float), error);
   }
-
-  // The loading lane belongs to the caller of create, who destroys it on return: forgotten there, an upload
-  // after loading is refused instead of going to a destroyed stream.
-  void loaded() { loaded_ = true; }
 
   bool send(DeviceBuffer& to, const void* from, std::size_t bytes, std::string& error) const {
     if (loaded_) {
