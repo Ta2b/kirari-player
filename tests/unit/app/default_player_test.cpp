@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -172,6 +173,49 @@ TEST_CASE("Default player: the removal cleans mimeapps.list under XDG_CONFIG_HOM
       << "[Default Applications]\nvideo/x-matroska=io.github.ta2b.kirari.desktop\n";
   REQUIRE(unregister_player(place));
   std::ifstream in(home / ".cfg" / "mimeapps.list", std::ios::binary);
+  const std::string left{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  CHECK_FALSE(left.contains("io.github.ta2b.kirari.desktop"));
+  fs::remove_all(home, error);
+}
+
+TEST_CASE("Default player: an inherited APPIMAGE does not replace the player in the entry (E33-01)",
+          "[app][default_player]") {
+  const fs::path home = kirari::test::scratch_root() / "kirari-default-player-appimage";
+  std::error_code error;
+  fs::remove_all(home, error);
+  fs::create_directories(home, error);
+  // A terminal inside another AppImage: the variable names that application's file, which exists, while
+  // this executable (the test) does not run from a mounted image.
+  const fs::path other = home / "Other.AppImage";
+  std::ofstream(other) << "x";
+  const char* before = std::getenv("APPIMAGE");  // NOLINT(concurrency-mt-unsafe)
+  const std::string kept = before != nullptr ? before : "";
+  ::setenv("APPIMAGE", other.c_str(), 1);
+  const PlayerPlace place{.executable = "/opt/kirari/kirari", .home = home};
+  REQUIRE(register_player(place));
+  std::ifstream in(desktop_file(place), std::ios::binary);
+  const std::string written{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  CHECK(written == desktop_entry(place.executable).value());
+  CHECK_FALSE(written.contains("Other.AppImage"));
+  if (before != nullptr)
+    ::setenv("APPIMAGE", kept.c_str(), 1);
+  else
+    ::unsetenv("APPIMAGE");
+  fs::remove_all(home, error);
+}
+
+TEST_CASE("Default player: removing an entry deleted by hand still cleans mimeapps.list (E33-06)",
+          "[app][default_player]") {
+  const fs::path home = kirari::test::scratch_root() / "kirari-default-player-gone";
+  std::error_code error;
+  fs::remove_all(home, error);
+  fs::create_directories(home / ".config", error);
+  const PlayerPlace place{.executable = "/opt/kirari-linux-x64/kirari", .home = home};
+  std::ofstream(home / ".config" / "mimeapps.list")
+      << "[Default Applications]\nvideo/x-matroska=io.github.ta2b.kirari.desktop;\n";
+  REQUIRE_FALSE(fs::exists(desktop_file(place)));
+  REQUIRE(unregister_player(place));
+  std::ifstream in(home / ".config" / "mimeapps.list", std::ios::binary);
   const std::string left{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   CHECK_FALSE(left.contains("io.github.ta2b.kirari.desktop"));
   fs::remove_all(home, error);

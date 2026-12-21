@@ -75,6 +75,15 @@ std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode 
   return update_notice(state, news.ready_here.load());
 }
 
+CheckRoundEnd end_of_check_round(UpdateMode mode, UpdateFrequency frequency, bool may_check,
+                                 const UpdateState& before, const UpdateState& after, std::int64_t now_unix) {
+  // An answer this round moved last_check_unix; one from the launch screen in the same second already holds
+  // the round's date.
+  const bool answered = after.last_check_unix != before.last_check_unix || before.last_check_unix == now_unix;
+  return {.spent = frequency == UpdateFrequency::Launch && answered,
+          .look_again_soon = mode == UpdateMode::Never || !may_check};
+}
+
 std::jthread start_update_check(const std::filesystem::path& settings_path, const PlayerPaths& paths,
                                 std::atomic<bool>& playing, UpdateNews& news) {
   const std::filesystem::path update_file = paths::update_state(paths.data);
@@ -91,7 +100,7 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           clean_install_leftovers(install, update_file.parent_path(), load_update_state(update_file));
         std::mutex mutex;
         std::condition_variable_any wake;
-        bool checks = true;  // "at every launch" checks once
+        bool checks = true;  // "at every launch" checks once, until the server answers
         auto next_check = std::chrono::steady_clock::now();
         for (bool first = true; !stop.stop_requested(); first = false) {
           if (!first) {
@@ -118,14 +127,18 @@ std::jthread start_update_check(const std::filesystem::path& settings_path, cons
           }
           const UpdateMode mode = saved->update_mode;
           const UpdateFrequency frequency = saved->update_frequency;
+          const bool may_check = first || !playing.load();
+          const std::int64_t now_unix = core::unix_now_s();
+          const UpdateState before = load_update_state(update_file);
           // The launch's check runs here, beside the opening of the video: a few KB, so the first round does
           // not wait for the end of the video.
-          check_updates_if_due(update_file, mode, frequency, first || !playing.load(), core::unix_now_s(),
-                               stop);
+          check_updates_if_due(update_file, mode, frequency, may_check, now_unix, stop);
           const UpdateState state = load_update_state(update_file);
           news.ready_here.store(installs_at_close(state, install));
           if (!news.shown.load() && news.worth_telling(state, mode)) news.fresh.store(true);
-          if (frequency == UpdateFrequency::Launch) checks = false;
+          const CheckRoundEnd end = end_of_check_round(mode, frequency, may_check, before, state, now_unix);
+          if (end.spent) checks = false;
+          if (end.look_again_soon) next_check = std::chrono::steady_clock::now();
         }
       });
   if (started) return std::move(*started);
