@@ -228,8 +228,7 @@ class Native final : public DrbaTailNative {
     const auto bytes = workspace_bytes();
     if (auto status = workspace_.allocate(bytes); status != cudaSuccess) return status;
     if (!tuned_) return cudaSuccess;
-    // The narrow grid does not compute the fragments outside the image. The wide fallback may read those
-    // locations without producing a pixel from them.
+    // The narrow grid does not compute the fragments outside the image: the cache starts at zero there.
     if (auto status =
             cudaMemsetAsync(workspace_.as<std::byte>() + kCacheOffset, 0, bytes - kCacheOffset, stream);
         status != cudaSuccess)
@@ -254,27 +253,19 @@ class Native final : public DrbaTailNative {
     const auto& second = boundary_[1];
     const auto entry = first.params(static_cast<const __half*>(input), mid);
     if (glue != nullptr) {
-      if ((!reuse && !compact_tile) || glue->width != entry.iw || glue->height != entry.ih ||
-          glue->x == nullptr || glue->y == nullptr || glue->pair01 == nullptr)
-        return cudaErrorInvalidValue;
+      // The glue only exists narrow, on the measurement card at 1920 × 1088: the cache it reads is only
+      // initialized there (prepare), and the engine fuses it nowhere else.
       const bool narrow = tuned_ && compact_tile && glue->full_width == 1920 && glue->full_height == 1088;
-      if (narrow) {
-        constexpr int tile = drba_hot::kNarrowWidth;
-        constexpr int smem = drba_hot::kFusedSmem<true, tile>;
-        const dim3 grid((entry.ow + tile - 1) / tile, first.layer.grid.y);
-        if (reuse)
-          drba_hot::conv_glue<true, false, tile><<<grid, rn::kThreads, smem, stream>>>(entry, *glue, cache);
-        else
-          drba_hot::conv_glue<true, true, tile><<<grid, rn::kThreads, smem, stream>>>(entry, *glue, cache);
-      } else if (!reuse)
-        drba_hot::conv_glue<true, true>
-            <<<first.layer.grid, rn::kThreads, drba_hot::kFusedSmem<true>, stream>>>(entry, *glue, cache);
-      else if (compact_tile)
-        drba_hot::conv_glue<true>
-            <<<first.layer.grid, rn::kThreads, drba_hot::kFusedSmem<true>, stream>>>(entry, *glue, cache);
+      if (!narrow || glue->width != entry.iw || glue->height != entry.ih || glue->x == nullptr ||
+          glue->y == nullptr || glue->pair01 == nullptr)
+        return cudaErrorInvalidValue;
+      constexpr int tile = drba_hot::kNarrowWidth;
+      constexpr int smem = drba_hot::kFusedSmem<true, tile>;
+      const dim3 grid((entry.ow + tile - 1) / tile, first.layer.grid.y);
+      if (reuse)
+        drba_hot::conv_glue<true, false, tile><<<grid, rn::kThreads, smem, stream>>>(entry, *glue, cache);
       else
-        drba_hot::conv_glue<false>
-            <<<first.layer.grid, rn::kThreads, drba_hot::kFusedSmem<false>, stream>>>(entry, *glue, cache);
+        drba_hot::conv_glue<true, true, tile><<<grid, rn::kThreads, smem, stream>>>(entry, *glue, cache);
       if (auto result = cudaGetLastError(); result != cudaSuccess) return result;
     } else if (planar != nullptr) {
       const auto* planes = static_cast<const __half*>(planar);

@@ -1,7 +1,7 @@
 # tiles_replay: the player's SPAN tiles (chain/run/upscale_tiles.cpp) and its whole-frame reuse
 # (upscale_reuse.cpp) replayed on the processor, on the scene map drawn from carte_rejeu's NVOF flows. Outside
 # the player, without a GPU or dependencies: the historical oracle of the flow in oracle/, no link to the
-# product.
+# product (the NVOF scene map and carte_rejeu are retired: oracle/ is a frozen copy, not the player's code).
 #
 #   cmake -S tools/bench/quality/tiles_replay -B build/tiles_replay -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build/tiles_replay

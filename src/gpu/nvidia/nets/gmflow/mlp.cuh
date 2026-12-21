@@ -1,5 +1,3 @@
-// Sections: MLP kernels; Compact MLP.
-//
 // The fused MLP of the cross-attention layers of the native GMFlow transformer: out = x + LayerNorm(W2 ·
 // GELU(W1 · [x, message])), per token, 128 channels, hidden layer of hidden channels (1024), without bias in
 // the two GEMMs, exact GELU (erf), LayerNorm with learnt scale and shift: what the exported graph does, which
@@ -138,41 +136,23 @@ __device__ __forceinline__ const uint4* acquire(Ring& r, int q) {
 
 // The wide ring uses two slots of two stages. The old slot is only reused after the rendezvous point that
 // publishes the next one; one copy stays in flight during the computation.
-template <int Threads, bool Interleaved = false>
+template <int Threads>
 __device__ __forceinline__ void issue_wide(Ring& r) {
   if (r.next == r.end) return;
   constexpr int kVectors = 2 * kStageVec;
   const std::uint32_t to = cn::smem_u32(r.slots + (r.next & 1) * kVectors);
-  if constexpr (Interleaved) {
-    // Two slices of W1 are interleaved in the original packet; the copy fetches two stages of the same slice.
-    // The W2 stages stay contiguous.
-    constexpr int kGroups = kChunkStages / 2;
-    const int pair = r.next / (2 * kGroups);
-    const int chunk = (r.next / kGroups) & 1;
-    const int step = r.next % kGroups;
-    const bool w1 = step < kW1Stages / 2;
-    const int first = pair * (2 * kChunkStages) +
-                      (w1 ? 4 * step + chunk : 2 * kW1Stages + kK2 * chunk + 2 * (step - kW1Stages / 2));
-    const auto* from = r.w + first * kStageVec;
-    const auto* other = from + (w1 ? 2 : 1) * kStageVec;
-    for (int i = static_cast<int>(threadIdx.x); i < kStageVec; i += Threads) {
-      cn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
-      cn::cp_async16(to + static_cast<std::uint32_t>((i + kStageVec) * 16), other + i, true);
-    }
-  } else {
-    const uint4* from = r.w + static_cast<long>(r.next) * kVectors;
-    for (int i = static_cast<int>(threadIdx.x); i < kVectors; i += Threads)
-      cn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
-  }
+  const uint4* from = r.w + static_cast<long>(r.next) * kVectors;
+  for (int i = static_cast<int>(threadIdx.x); i < kVectors; i += Threads)
+    cn::cp_async16(to + static_cast<std::uint32_t>(i * 16), from + i, true);
   cp_async_commit();
   ++r.next;
 }
 
-template <int Threads, bool Interleaved = false>
+template <int Threads>
 __device__ __forceinline__ const uint4* acquire_wide(Ring& r, int q) {
   cp_async_wait<0>();
   __syncthreads();
-  issue_wide<Threads, Interleaved>(r);
+  issue_wide<Threads>(r);
   return r.slots + (q & 1) * (2 * kStageVec);
 }
 
@@ -322,14 +302,14 @@ __device__ __forceinline__ void chunk(cn::Frag<A> (&o)[kTiles], Ring& ring, int&
   for (int nt = 0; nt < kTiles; ++nt) o[nt].promote();
 }
 
-template <int Threads, bool Interleaved = false, Acc A>
+template <int Threads, Acc A>
 __device__ __forceinline__ void paired_gemm2(cn::Frag<A> (&o)[kTiles], const cn::Frag<A> (&h)[2 * kNP1],
                                              Ring& ring, int& q, int lane) {
 #pragma unroll
   for (int j = 0; j < kK2; j += 2) {
     std::uint32_t a[4];
     gelu_stage(h, j, a);
-    const auto* slot = acquire_wide<Threads, Interleaved>(ring, q++);
+    const auto* slot = acquire_wide<Threads>(ring, q++);
     gemm2_stage(o, a, slot, lane);
     gelu_stage(h, j + 1, a);
     gemm2_stage(o, a, slot + kStageVec, lane);
@@ -359,16 +339,13 @@ __device__ __forceinline__ void chunk_pair(cn::Frag<A> (&o)[kTiles], Ring& ring,
   paired_gemm2<Threads>(o, h1, ring, q, lane);
 }
 
-// In the compact tile, eight consecutive rows each take a packet in different banks.
-template <bool Compact>
 __device__ __forceinline__ __half* residual_at(__half* tile, int row, int channel) {
-  if constexpr (Compact) return tile + row * kChannels + (channel ^ ((row & 7) * 8));
   return tile + row * kLdx + channel;
 }
 
 // LayerNorm and residual of the warp's 16 rows, in place in the x tile (shared memory), then the write of the
 // whole rows. Mean, then variance of the deviations (two passes over the registers), in f32.
-template <Acc A, bool Compact = false>
+template <Acc A>
 __device__ __forceinline__ void finish_rows(const cn::Frag<A> (&o)[kTiles], __half* s, const Params& p,
                                             long t0, int warp, int lane) {
   const int g = lane >> 2, t = lane & 3;
@@ -395,7 +372,7 @@ __device__ __forceinline__ void finish_rows(const cn::Frag<A> (&o)[kTiles], __ha
       const float2 v = o[nt].pair(h);
       const float2 gm = __ldg(reinterpret_cast<const float2*>(p.gamma + ch));
       const float2 bt = __ldg(reinterpret_cast<const float2*>(p.beta + ch));
-      auto* at = reinterpret_cast<__half2*>(residual_at<Compact>(s, row, ch));
+      auto* at = reinterpret_cast<__half2*>(residual_at(s, row, ch));
       const float2 x = __half22float2(*at);
       if constexpr (A == Acc::kF16) {
         // The normalization and the affine go back to Half separately before the residual.
@@ -414,7 +391,7 @@ __device__ __forceinline__ void finish_rows(const cn::Frag<A> (&o)[kTiles], __ha
     const long token = t0 + warp * kRows + r;
     if (token >= p.tokens) continue;
     *reinterpret_cast<uint4*>(p.out + token * kChannels + c * 8) =
-        *reinterpret_cast<const uint4*>(residual_at<Compact>(s, warp * kRows + r, c * 8));
+        *reinterpret_cast<const uint4*>(residual_at(s, warp * kRows + r, c * 8));
   }
 }
 
@@ -528,180 +505,6 @@ __global__ void __launch_bounds__(256) finish_kernel(Params p) {
   w.x = half2_bits(x01.x + (dx * r * gm.x + bt.x), x01.y + (dy * r * gm.y + bt.y));
   w.y = half2_bits(x23.x + (dz * r * gm.z + bt.z), x23.y + (dw * r * gm.w + bt.w));
   *reinterpret_cast<uint2*>(p.out + at) = w;
-}
-
-}  // namespace kirari::gpu::cuda::gmflow_mlp
-
-// --- MLP compact ---
-
-// MLP at the quarter on Ada: each warp keeps its 16 tokens. The last layer accumulates in FP32.
-
-namespace kirari::gpu::cuda::gmflow_mlp {
-
-using CompactBlock = Block<6>;
-inline constexpr int kCompactHidden = 1024;
-inline constexpr int kChunks = kChannels / 8;
-inline constexpr int kStagesPerPlane = kW1Stages / 2;
-using MessageFragments = InputStage[kStagesPerPlane];
-
-inline constexpr int kCompactSmem = CompactBlock::kTokens * kChannels * 2 + 4 * kStageVec * 16;
-
-template <int Threads, int Rows>
-__device__ __forceinline__ void load_residual(__half* s, const Params& p, long first) {
-  for (int i = static_cast<int>(threadIdx.x); i < Rows * kChunks; i += Threads) {
-    const int row = i / kChunks, ch = (i % kChunks) * 8;
-    const bool valid = first + row < p.tokens;
-    const auto* ptr = valid ? p.x + (first + row) * kChannels + ch : p.x;
-    cn::cp_async16(cn::smem_u32(residual_at<true>(s, row, ch)), ptr, valid);
-  }
-}
-
-__device__ __forceinline__ void residual_stage(InputStage& a, __half* s, int warp, int lane, int i) {
-  const int row = warp * kRows + (lane & 15), chunk = (lane >> 4) * 8;
-#pragma unroll
-  for (int kl = 0; kl < 2; ++kl) {
-    const int ch = (2 * i + kl) * 16 + chunk;
-    cn::ldmatrix4(a[kl], cn::smem_u32(residual_at<true>(s, row, ch)));
-  }
-}
-
-// Same m16n8k16 A fragment as ldmatrix, read directly then kept during the whole layer.
-__device__ __forceinline__ void message_stage(InputStage& a, const Params& p, long first, int warp, int lane,
-                                              int i) {
-  const long row = first + warp * kRows + (lane >> 2);
-  const int ch0 = i * 32 + 2 * (lane & 3);
-#pragma unroll
-  for (int kl = 0; kl < 2; ++kl) {
-    const int ch = ch0 + 16 * kl;
-#pragma unroll
-    for (int hi = 0; hi < 2; ++hi) {
-      const long t = row + 8 * hi;
-      const auto* from = t < p.tokens ? p.message + t * kChannels + ch : p.message;
-      a[kl][hi] = t < p.tokens ? __ldg(reinterpret_cast<const std::uint32_t*>(from)) : 0U;
-      a[kl][2 + hi] = t < p.tokens ? __ldg(reinterpret_cast<const std::uint32_t*>(from + 8)) : 0U;
-    }
-  }
-}
-
-template <int Threads, Acc A>
-__device__ __forceinline__ void compact_chunk(cn::Frag<A> (&o)[kTiles], Ring& ring, int& q, __half* s,
-                                              int warp, int lane, const MessageFragments& cached) {
-  cn::Frag<A> h0[2 * kNP1], h1[2 * kNP1];
-#pragma unroll
-  for (int nt = 0; nt < 2 * kNP1; ++nt) {
-    h0[nt].clear();
-    h1[nt].clear();
-  }
-#pragma unroll 1
-  for (int i = 0; i < kStagesPerPlane; ++i) {
-    const auto* slot = acquire_wide<Threads>(ring, q++);
-    InputStage a;
-    residual_stage(a, s, warp, lane, i);
-    gemm1_stage(h0, a, slot, lane);
-    gemm1_stage(h1, a, slot + kStageVec, lane);
-  }
-#pragma unroll
-  for (int i = 0; i < kStagesPerPlane; ++i) {
-    const auto* slot = acquire_wide<Threads>(ring, q++);
-    gemm1_stage(h0, cached[i], slot, lane);
-    gemm1_stage(h1, cached[i], slot + kStageVec, lane);
-  }
-  paired_gemm2<Threads>(o, h0, ring, q, lane);
-  paired_gemm2<Threads>(o, h1, ring, q, lane);
-}
-
-// Only for 1,024 hidden channels, in one share and with FP16 sums.
-__global__ void __launch_bounds__(CompactBlock::kThreads, 2) mlp_compact96(Params p) {
-  using B = CompactBlock;
-  constexpr int kGroupsPerChunk = kChunkStages / 2;
-  constexpr int kChunks = kCompactHidden / kHiddenTile;
-  extern __shared__ __align__(16) unsigned char smem_raw[];
-  auto* s = reinterpret_cast<__half*>(smem_raw);
-  const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
-  const long t0 = static_cast<long>(blockIdx.x) * B::kTokens;
-
-  load_residual<B::kThreads, B::kTokens>(s, p, t0);
-  cp_async_commit();
-  Ring ring{.w = p.w,
-            .slots = reinterpret_cast<uint4*>(s + B::kTokens * kChannels),
-            .next = 0,
-            .end = kChunks * kGroupsPerChunk};
-  issue_wide<B::kThreads>(ring);
-  MessageFragments cached{};
-#pragma unroll
-  for (int i = 0; i < kStagesPerPlane; ++i) message_stage(cached[i], p, t0, warp, lane, i);
-  cn::Frag<Acc::kF16> o[kTiles];
-#pragma unroll
-  for (auto& tile : o) tile.clear();
-  int q = 0;
-#pragma unroll 1
-  for (int c = 0; c < kChunks; c += 2) compact_chunk<B::kThreads>(o, ring, q, s, warp, lane, cached);
-  finish_rows<Acc::kF16, true>(o, s, p, t0, warp, lane);
-}
-
-using StrictFrag = cn::Frag<Acc::kF32>;
-inline constexpr int kCompactStrictSmem = Block<4>::kTokens * kChannels * 2 + 4 * kStageVec * 16;
-
-// A single hidden slice in flight. A wide slot gathers two consecutive stages of the slice.
-__device__ __forceinline__ void compact_strict_chunk(StrictFrag (&o)[kTiles], Ring& ring, int& q, __half* s,
-                                                     int warp, int lane, const MessageFragments& cached) {
-  constexpr int kThreads = Block<4>::kThreads;
-  StrictFrag h[2 * kNP1];
-#pragma unroll
-  for (auto& tile : h) tile.clear();
-#pragma unroll 1
-  for (int i = 0; i < kStagesPerPlane; i += 2) {
-    const auto* slot = acquire_wide<kThreads, true>(ring, q++);
-    InputStage a;
-    residual_stage(a, s, warp, lane, i);
-    gemm1_stage(h, a, slot, lane);
-    residual_stage(a, s, warp, lane, i + 1);
-    gemm1_stage(h, a, slot + kStageVec, lane);
-  }
-#pragma unroll
-  for (int i = 0; i < kStagesPerPlane; i += 2) {
-    const auto* slot = acquire_wide<kThreads, true>(ring, q++);
-    gemm1_stage(h, cached[i], slot, lane);
-    gemm1_stage(h, cached[i + 1], slot + kStageVec, lane);
-  }
-  paired_gemm2<kThreads, true>(o, h, ring, q, lane);
-}
-
-// Only Ada takes this path. The other binaries compile without constraining the registers to three CTAs.
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ != 890
-inline constexpr int kCompactStrictBlocks = 2;
-#else
-inline constexpr int kCompactStrictBlocks = 3;
-#endif
-
-// Strict MLP at the quarter with 1,024 hidden channels and a single share.
-__global__ void __launch_bounds__(Block<4>::kThreads, kCompactStrictBlocks) mlp_compact_strict64(Params p) {
-  using B = Block<4>;
-  constexpr int kHiddenChunks = kCompactHidden / kHiddenTile;
-  constexpr int kGroupsPerChunk = kChunkStages / 2;
-  extern __shared__ __align__(16) unsigned char smem_raw[];
-  auto* s = reinterpret_cast<__half*>(smem_raw);
-  const int warp = static_cast<int>(threadIdx.x) >> 5, lane = static_cast<int>(threadIdx.x) & 31;
-  const long t0 = static_cast<long>(blockIdx.x) * B::kTokens;
-
-  load_residual<B::kThreads, B::kTokens>(s, p, t0);
-  cp_async_commit();
-  Ring ring{.w = p.w,
-            .slots = reinterpret_cast<uint4*>(s + B::kTokens * kChannels),
-            .next = 0,
-            .end = kHiddenChunks * kGroupsPerChunk};
-  issue_wide<B::kThreads, true>(ring);
-  MessageFragments cached{};
-#pragma unroll
-  for (int i = 0; i < kStagesPerPlane; ++i) message_stage(cached[i], p, t0, warp, lane, i);
-  StrictFrag o[kTiles];
-#pragma unroll
-  for (auto& tile : o) tile.clear();
-  int q = 0;
-#pragma unroll 1
-  for (int c = 0; c < kHiddenChunks; ++c) compact_strict_chunk(o, ring, q, s, warp, lane, cached);
-  round_mlp_output(o);
-  finish_rows<Acc::kF32, true>(o, s, p, t0, warp, lane);
 }
 
 }  // namespace kirari::gpu::cuda::gmflow_mlp

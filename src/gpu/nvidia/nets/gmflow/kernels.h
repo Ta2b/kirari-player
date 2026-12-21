@@ -33,13 +33,12 @@ namespace kirari::gpu::cuda {
 // FP16 tokens [2][height × width][128] aligned on 16 bytes, out of the transformer. Returns both directions:
 // FP32 flow [2][height × width][2], x then y, in pixels of this grid.
 cudaError_t launch_gmflow_global_match(cudaStream_t stream, const void* tokens, int height, int width,
-                                       void* flow, bool prefetch = false);
+                                       void* flow);
 
 // query and keys are the FP16 projections of the tokens of the same direction, in the same layout. flow and
 // out are FP32 flows in the matching layout, in two distinct regions.
 cudaError_t launch_gmflow_global_propagate(cudaStream_t stream, const void* query, const void* keys,
-                                           const void* flow, int height, int width, void* out,
-                                           bool prefetch = false);
+                                           const void* flow, int height, int width, void* out);
 
 }  // namespace kirari::gpu::cuda
 

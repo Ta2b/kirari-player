@@ -1,3 +1,7 @@
+// Frozen copy, kept only as tiles_replay's oracle: the scene map (NVOF) it describes is retired from the
+// player. The files it cites (app/play/scene_map.cpp, gpu/nvidia/scene_*.cu, carte_lecteur.py,
+// nvof_mesures.py, carte_rejeu) no longer exist outside git history; the product's code is not here.
+//
 // Contract of the scene map: NVIDIA's hardware optical flow (NVOF, TensorRT backend) between two working
 // frames, reduced per tile on the GPU, then read on the host into a map of decisions (SceneMotion). NVOF's
 // flow is imprecise on anime's fast motions (11 to 45 pixels of error beyond 45 pixels of motion): the map

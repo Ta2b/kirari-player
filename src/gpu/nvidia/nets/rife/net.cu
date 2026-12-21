@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -130,76 +129,22 @@ class Net final : public RifeNativeNet {
   cudaError_t encode(cudaStream_t stream, const void* image, void* encoded, void* workspace,
                      bool hwc4) const override {
     if (first_block_ == 0) return cudaErrorInvalidValue;
-    return run(stream, 0, image, encoded, workspace, {}, {.encode_hwc4 = hwc4});
+    return run(stream, 0, image, encoded, workspace, {.encode_hwc4 = hwc4});
   }
   cudaError_t block(cudaStream_t stream, int k, const void* x, void* y, void* workspace,
                     const FusedGlueParams* glue, const FusedFinishParams* finish) const override {
     if (k < 0) return cudaErrorInvalidValue;
     return run(stream, static_cast<std::size_t>(k) + static_cast<std::size_t>(first_block_), x, y, workspace,
-               {}, {.glue = glue, .finish = finish});
+               {.glue = glue, .finish = finish});
   }
   bool can_finish(int k, const FusedFinishParams& finish) const override {
     const auto piece = static_cast<std::size_t>(k) + first_block_;
     return k >= 0 && piece < pieces_.size() && !pieces_[piece].empty() &&
            rn::finish_fits(pieces_[piece].back(), finish);
   }
-  bool can_glue(int k) const override {
+  bool glues(int k) const override {
     const auto piece = static_cast<std::size_t>(k) + first_block_;
     return k >= 0 && piece < pieces_.size() && !pieces_[piece].empty() && pieces_[piece][0].glue != nullptr;
-  }
-  bool glues(int k) const override { return can_glue(k) && !apart_.contains(k); }
-  void use_glue(int k, bool on) override {
-    if (on)
-      apart_.erase(k);
-    else
-      apart_.insert(k);
-  }
-  bool use_staged_glue(int k, bool on) override {
-    if (!can_glue(k)) return false;
-    Layer& first = pieces_[static_cast<std::size_t>(k) + static_cast<std::size_t>(first_block_)][0];
-    if (first.staged_glue == nullptr) return false;
-    first.stage_motion = on;
-    return true;
-  }
-  bool staged_glue(int k) const override {
-    return glues(k) &&
-           pieces_[static_cast<std::size_t>(k) + static_cast<std::size_t>(first_block_)][0].stage_motion;
-  }
-  int layers(int piece) const override {
-    return piece >= 0 && static_cast<std::size_t>(piece) < pieces_.size()
-               ? static_cast<int>(pieces_[static_cast<std::size_t>(piece)].size())
-               : 0;
-  }
-  cudaError_t profile(cudaStream_t stream, int piece, const void* in, void* out, void* workspace,
-                      std::span<const cudaEvent_t> marks, const FusedGlueParams* glue) const override {
-    if (piece < 0 || marks.size() != static_cast<std::size_t>(layers(piece)) + 1)
-      return cudaErrorInvalidValue;
-    return run(stream, static_cast<std::size_t>(piece), in, out, workspace, marks, {.glue = glue});
-  }
-  std::string layer_label(int piece, int i) const override {
-    if (i < 0 || i >= layers(piece)) return "?";
-    const Layer& l = pieces_[static_cast<std::size_t>(piece)][static_cast<std::size_t>(i)];
-    if (l.glue != nullptr && glues(piece - first_block_))
-      return "3×3 stride 2 " + std::to_string(l.cin) + "→" + std::to_string(l.cout) + " at " +
-             std::to_string(l.ow) + "×" + std::to_string(l.oh) +
-             ", input computed on the fly (glue), slice 16, tile " + std::to_string(l.cout) +
-             (l.stage_motion ? ", 16 columns, flow and warp separate in the tile" : ", 1 row per warp") +
-             ", sums " + rn::sums_name(l.sums);
-    const std::string end = l.finish != nullptr ? ", fused end possible (first tile of 32 only)" : "";
-    static constexpr const char* kKinds[] = {"3×3", "3×3 stride 2", "frame 3×3 stride 2", "transposed",
-                                             "transposed in planes"};
-    return std::string(kKinds[static_cast<int>(l.kind)]) + " " + std::to_string(l.cin) + "→" +
-           std::to_string(l.cout) + " at " + std::to_string(l.ow) + "×" + std::to_string(l.oh) + ", slice " +
-           std::to_string(l.cfg.kc) + ", tile " + std::to_string(l.cfg.ct) + ", " +
-           std::to_string(l.cfg.rows) + (l.cfg.rows > 1 ? " rows" : " row") + " per warp, K in " +
-           std::to_string(l.cfg.ksplit) + (l.cfg.ahead ? ", weights ahead" : "") +
-           (l.cfg.bands > 0 ? ", stream up to " + std::to_string(l.cfg.bands) + " bands per block" : "") +
-           (l.cfg.compact_encoder ? ", compact encoder" : "") +
-           (l.cfg.resident_residual ? ", residual in shared memory" : "") + ", sums " +
-           rn::sums_name(l.sums) +
-           (l.rejected > 0 ? ", " + std::to_string(l.rejected) + " shapes set aside (different output)"
-                           : "") +
-           end;
   }
 
   // The loading lane belongs to the caller of create, who destroys it on return: forgotten there, an upload
@@ -289,15 +234,6 @@ class Net final : public RifeNativeNet {
     layer.glue_grid = dim3(static_cast<unsigned>((layer.ow + rn::kTW - 1) / rn::kTW),
                            static_cast<unsigned>((layer.oh + rn::kWarps - 1) / rn::kWarps), 1U);
     layer.glue_smem = rn::glue_smem(scales, reduce);
-    if (tuned_ && reduce == 1 && layer.sums == ConvSums::kF16 && layer.cout == 16) {
-      layer.staged_glue_smem = rn::staged_glue_smem(scales);
-      if (layer.staged_glue_smem <= 48 * 1024) {
-        layer.staged_glue = rn::pick_staged_glue(scales);
-        layer.staged_glue_grid = layer.glue_grid;
-        layer.staged_glue_grid.x =
-            static_cast<unsigned>((layer.ow + rn::kStagedGlueWidth - 1) / rn::kStagedGlueWidth);
-      }
-    }
     return upload_weights(layer.glue_w, dense, layer.cout, error);
   }
 
@@ -412,7 +348,6 @@ class Net final : public RifeNativeNet {
                   [](const Config& cfg) { return cfg.kc != 16 || cfg.ksplit != 1 || cfg.bands > 0; });
     Config best = reference;
     float fastest = std::numeric_limits<float>::infinity();
-    layer.rejected = 0;
     for (const Config& cfg : configs) {
       const bool simplest = same_shape(cfg, reference);
       if (!shape(layer, cfg)) continue;
@@ -420,10 +355,7 @@ class Net final : public RifeNativeNet {
       if (w == nullptr) return false;
       const std::optional<rn::Bench::Timing> timed = at.bench->time(rn::bench_shot(layer, w), error);
       if (!timed) return false;
-      if (timed->differs && !simplest) {
-        ++layer.rejected;
-        continue;
-      }
+      if (timed->differs && !simplest) continue;
       if (timed->ms < fastest) {
         fastest = timed->ms;
         best = cfg;
@@ -455,9 +387,9 @@ class Net final : public RifeNativeNet {
     bool encode_hwc4 = false;
   };
 
-  // The layers of a piece; marks (empty outside profiling): an event before the first and after each one.
+  // The layers of a piece.
   cudaError_t run(cudaStream_t stream, std::size_t piece, const void* in, void* out, void* workspace,
-                  std::span<const cudaEvent_t> marks, Ends ends) const {
+                  Ends ends) const {
     if (piece >= pieces_.size() || pieces_[piece].empty()) return cudaErrorInvalidValue;
     const std::vector<Layer>& layers = pieces_[piece];
     const FusedGlueParams* const glue = ends.glue;
@@ -466,21 +398,13 @@ class Net final : public RifeNativeNet {
     auto* ws = static_cast<std::uint8_t*>(workspace);
     __half* const buffers[2] = {reinterpret_cast<__half*>(ws), reinterpret_cast<__half*>(ws + peak_)};
     auto* const partial = reinterpret_cast<float*>(ws + 2 * peak_);
-    const auto mark = [&](std::size_t i) {
-      return marks.empty() ? cudaSuccess
-                           : cudaEventRecordWithFlags(marks[i], stream, cudaEventRecordExternal);
-    };
-    cudaError_t result = mark(0);
     const __half* from = static_cast<const __half*>(in);
-    for (std::size_t i = 0; i < layers.size() && result == cudaSuccess; ++i) {
+    for (std::size_t i = 0; i < layers.size(); ++i) {
       __half* to = i + 1 == layers.size() ? static_cast<__half*>(out) : buffers[i % 2];
       if (i == 0 && glue != nullptr) {
         const Layer& l = layers[0];
         const auto p = rn::params(l, from, to, partial, l.glue_w.as<const void>());
-        if (l.stage_motion)
-          l.staged_glue(l.staged_glue_grid, l.staged_glue_smem, stream, p, *glue);
-        else
-          l.glue(l.glue_grid, l.glue_smem, stream, p, *glue);
+        l.glue(l.glue_grid, l.glue_smem, stream, p, *glue);
       } else if (i + 1 == layers.size() && ends.finish != nullptr) {
         const Layer& l = layers[i];
         rn::Params p = rn::params(l, from, to, partial, l.finish_w.as<const void>());
@@ -493,9 +417,8 @@ class Net final : public RifeNativeNet {
         rn::enqueue(layer, stream, p);
       }
       from = to;
-      result = mark(i + 1);
     }
-    return result != cudaSuccess ? result : cudaGetLastError();
+    return cudaGetLastError();
   }
 
   RifeNativePrecision precision_;
@@ -508,7 +431,6 @@ class Net final : public RifeNativeNet {
   bool tuned_ = false;
   std::int64_t peak_ = 0;
   std::int64_t partial_ = 0;  // partial sums of the largest split-K layer
-  std::set<int> apart_;       // the blocks that keep the glue apart (use_glue)
   std::vector<std::vector<Layer>> pieces_;
 };
 

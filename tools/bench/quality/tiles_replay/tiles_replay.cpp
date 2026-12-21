@@ -1,5 +1,6 @@
 // tiles_replay: SPAN's whole-frame reuse and its moving tiles, replayed outside the player on the processor
-// (CMakeLists.txt next to it).
+// (CMakeLists.txt next to it). Its scene map is the frozen copy in oracle/: the NVOF map, carte_rejeu and
+// app/play/scene_map.cpp it names are retired from the player and only live in git history.
 //
 //   tiles_replay [--divisor D] [--blocks N] [--deband] [--no-reuse] [--no-tiles] [--detail]
 //                [--folder FOLDER]

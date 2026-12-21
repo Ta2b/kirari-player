@@ -100,8 +100,7 @@ class NativeBody final : public SpanFp8Body {
              sent(to.b.upload(view.bias, static_cast<std::size_t>(cout) * sizeof(float)));
     };
     const auto put_wino = [&](Conv& to, const SpanFp8ConvView& view) {
-      const std::vector<std::uint32_t> packed =
-          vertical_ ? sn::vertical::pack<C>(view.weights) : sn::pack_wino(view.weights, C, C);
+      const std::vector<std::uint32_t> packed = sn::vertical::pack<C>(view.weights);
       return sent(to.w.upload(packed.data(), packed.size() * sizeof(std::uint32_t))) &&
              sent(to.b.upload(view.bias, static_cast<std::size_t>(C) * sizeof(float)));
     };
@@ -110,7 +109,7 @@ class NativeBody final : public SpanFp8Body {
       return false;
     for (int b = 0; b < used_; ++b) {
       for (int i = 0; i < 3; ++i) {
-        const bool use_winograd = (wino_ || vertical_) && !(second_direct_ && i == 1);
+        const bool use_winograd = vertical_ && !(second_direct_ && i == 1);
         if (!(use_winograd ? put_wino(conv_[b][i], weights.conv[b][i])
                            : put(conv_[b][i], weights.conv[b][i], C, 9, C)))
           return false;
@@ -210,7 +209,7 @@ class NativeBody final : public SpanFp8Body {
   }
 
   void set_tile_masks(const std::uint32_t* region, const std::uint32_t* core, bool layered) override {
-    layered_masks_ = layered && !wino_;
+    layered_masks_ = layered;
     region_ = region;
     core_ = core;
   }
@@ -236,7 +235,6 @@ class NativeBody final : public SpanFp8Body {
     shared_ = weights.shared_weights == SpanSharedWeights::Auto
                   ? C == 48
                   : weights.shared_weights == SpanSharedWeights::On;
-    wino_ = C == sn::kWinoC && A == sn::Acc::kF16 && weights.winograd == SpanWinograd::On;
     second_direct_ = C == 48 && A == sn::Acc::kF16 && !weights.compact_workspace &&
                      weights.winograd == SpanWinograd::VerticalSecondDirect;
     vertical_ =
@@ -258,7 +256,7 @@ class NativeBody final : public SpanFp8Body {
       // The 64-channel gate reuses the epilogue on the path measured at 1080p on the measurement card
       // (tuned_device: sm 8.9 and 60 SMs), like the C48 choices below.
       const bool tuned = used_ == 8 && fw_ == 960 && fh_ == 540 && tuned_device();
-      gate_cache_ = tuned && !shared_ && !wino_ && !vertical_;
+      gate_cache_ = tuned && !shared_ && !vertical_;
       vertical_gate_cat_ = tuned && vertical_ && unrolled_;
       const char* const l1 = std::getenv("KIRARI_AB_SPAN_L1_INPUT");  // env: bench
       vertical_l1_input_ = vertical_gate_cat_ && (l1 == nullptr || std::string_view(l1) != "0");
@@ -273,14 +271,13 @@ class NativeBody final : public SpanFp8Body {
     const char* fuse = std::getenv("KIRARI_AB_SPAN_GATE_CAT");  // env: bench
     if (fuse != nullptr && std::string_view(fuse) == "0") vertical_gate_cat_ = false;
     const bool compatible = C == 48 ? used_ == 5 : used_ == 8 && !shared_;
-    gate_cat_ = compatible && !wino_ && !vertical_ && fuse != nullptr && std::string_view(fuse) == "1";
+    gate_cat_ = compatible && !vertical_ && fuse != nullptr && std::string_view(fuse) == "1";
   }
 
   void configure_bands(const SpanFp8Weights& weights) {
     band_ = weights.band == SpanFp8Weights::kBandAuto ? auto_band(fw_, fh_, C) : weights.band;
     if constexpr (C == 64 && A == sn::Acc::kF16) {
-      if (weights.compact_workspace && !shared_ && !wino_ && !vertical_ && !gate_cat_ && band_ > 0 &&
-          band_ < fh_) {
+      if (weights.compact_workspace && !shared_ && !vertical_ && !gate_cat_ && band_ > 0 && band_ < fh_) {
         const int depth = static_cast<int>(std::bit_ceil(static_cast<unsigned>(band_ + 3 * used_ + 2)));
         if (depth < fh_) rolling_rows_ = depth;
       }
@@ -455,7 +452,7 @@ class NativeBody final : public SpanFp8Body {
       sn::conv_kernel<Cin, Cout, Taps, Sources, From, Mode, Relu, A><<<grid, sn::kThreads, smem, stream>>>(p);
   }
 
-  // A square 3×3 of a block: direct, Winograd on both axes or Winograd on the rows.
+  // A square 3×3 of a block: direct or Winograd on the rows.
   template <sn::Mode Mode, bool Relu>
   void block(cudaStream_t stream, sn::Params p, Rows rows) const {
     if constexpr (A == sn::Acc::kF16) {
@@ -489,18 +486,6 @@ class NativeBody final : public SpanFp8Body {
         return;
       }
     }
-    if constexpr (C == sn::kWinoC && A == sn::Acc::kF16) {
-      if (wino_) {
-        if (rows.from >= rows.to) return;
-        p.y0 = rows.from;
-        p.y1 = rows.to;
-        const int first = sn::wino_first_row(rows.from);
-        const dim3 grid(grid_.x, static_cast<unsigned>((rows.to - first + sn::kTH - 1) / sn::kTH));
-        sn::wino_kernel<Mode, Relu>
-            <<<grid, sn::kThreads, static_cast<std::size_t>(sn::wino_smem_bytes()), stream>>>(p);
-        return;
-      }
-    }
     run<C, C, 9, 1, S::kNhwc, Mode, Relu>(stream, p, rows);
   }
 
@@ -523,7 +508,6 @@ class NativeBody final : public SpanFp8Body {
   bool second_direct_ = false;      // trade-off checked on Performance Sharp1
   bool vertical_ = false;           // Winograd along the pairs of rows
   bool direct_relu_ = false;        // write the C48 ReLUs to global memory from the fragments
-  bool wino_ = false;               // the blocks' 3×3 by Winograd (SpanFp8Weights::winograd)
   bool gate_cache_ = false;         // keep v as float2 between the 1×1 and the gate's product
   bool vertical_gate_cat_ = false;  // last gate and concatenation in the same tile
   bool vertical_l1_input_ = false;  // the neighbouring halos of the dense Ada path can stay in L1

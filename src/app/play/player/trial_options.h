@@ -127,11 +127,7 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_VK_PIPELINE_STATS",           Trial::Outil, "",           "docs/engines.md"},
     // GMFSS and GMFlow.
     {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Secours, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFLOW_ATTN_STRICT_QUARTER",  Trial::Secours, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFLOW_GLOBAL_PREFETCH",      Trial::Secours, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFLOW_MLP_COMPACT96",        Trial::Secours, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFLOW_MLP_PAIRS",            Trial::Secours, "2027-01-05", "docs/engines.md"},
-    {"KIRARI_AB_GMFLOW_MLP_STRICT64",         Trial::Secours, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFSS_FEATURE_WIDTH",         Trial::Secours, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Secours, "2027-01-05", "docs/engines.md"},
     {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-01-05", "docs/engines.md"},

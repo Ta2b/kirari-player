@@ -3,19 +3,15 @@
 
 #include <cstdint>
 #include <format>
-#include <mutex>
 #include <system_error>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 #include "core/log.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
 namespace {
-
-// --- Libraries kept open ---
 
 // Entry point name, or nullptr. F is a function pointer (gpu/backend.h).
 template <class F>
@@ -24,34 +20,7 @@ F symbol(const DynamicLibrary& library, const char* name) {
   return found ? *found : nullptr;
 }
 
-struct Kept {
-  std::mutex mutex;
-  std::vector<std::shared_ptr<BackendLibrary>> libraries;
-};
-
-Kept& kept() {
-  static Kept instance;
-  return instance;
-}
-
-// The kept libraries close here, outside the lock, except the one choose returns.
-void release_kept() {
-  std::vector<std::shared_ptr<BackendLibrary>> released;
-  {
-    Kept& k = kept();
-    const std::scoped_lock lock(k.mutex);
-    released.swap(k.libraries);
-  }
-}
-
 }  // namespace
-
-void BackendLibrary::keep_open(std::shared_ptr<BackendLibrary> library) {
-  if (library == nullptr) return;
-  Kept& k = kept();
-  const std::scoped_lock lock(k.mutex);
-  k.libraries.push_back(std::move(library));
-}
 
 // --- Opening and replacement on disk ---
 
@@ -67,12 +36,6 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::open(
     if (!std::filesystem::is_regular_file(path, error)) {
       tried += std::format("\n  {}: missing", core::to_utf8(path));
       continue;
-    }
-    {
-      Kept& k = kept();
-      const std::scoped_lock lock(k.mutex);
-      for (const auto& held : k.libraries)
-        if (held->path_ == path && !held->replaced_on_disk()) return held;  // same path as open received
     }
     std::shared_ptr<BackendLibrary> library(new BackendLibrary());
     // The file's date and size before loading: a module replaced during open is seen as replaced, never as
@@ -148,10 +111,7 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
       continue;
     }
     if (auto probe = create(*library, init); !probe) {
-      if (probe.error().code == RefusalCode::Cancelled) {
-        release_kept();
-        return std::unexpected(std::move(probe.error()));
-      }
+      if (probe.error().code == RefusalCode::Cancelled) return std::unexpected(std::move(probe.error()));
       // A CUDA context refused at creation (a card in exclusive-process mode already taken, 999 on waking)
       // does not mean the device is lost: the next engine is tried, and its own creation says so if the
       // device is. Nothing opening, the loss is returned (the relaunch follows).
@@ -163,10 +123,8 @@ std::expected<std::shared_ptr<BackendLibrary>, Refusal> BackendLibrary::choose(
     }
     (*library)->passed_over_ = std::move(tried);
     if (!(*library)->passed_over_.empty()) (*library)->passed_over_code_ = first_code;
-    release_kept();
     return library;
   }
-  release_kept();
   if (lost) return std::unexpected(std::move(*lost));
   return refuse(code, std::format("no backend for this device:{}", tried));
 }

@@ -227,7 +227,7 @@ std::size_t RifeFusedEngine::scratch_offset_for(SharedActivations& zone) {
 
 std::expected<void, Refusal> RifeFusedEngine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
   const auto needed = static_cast<std::int64_t>(scratch_offset_ + layout_.bytes);
-  if (auto ok = zone->reserve(needed); !ok) return ok;
+  if (auto ok = zone->reserve_region(this, zone == zone_, needed); !ok) return ok;
   if (zone_ && zone_ != zone) zone_->drop_region(this);  // the region follows the engine into its new zone
   zone_ = zone;
   zone_generation_ = zone->generation();

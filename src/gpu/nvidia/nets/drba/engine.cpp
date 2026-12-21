@@ -47,11 +47,8 @@ std::expected<std::unique_ptr<DrbaFusedEngine>, Refusal> DrbaFusedEngine::load_c
   engine->plan_ = key.plan;
   engine->height_ = key.height;
   engine->width_ = key.width;
-  engine->tuned_1080p_ = tuned;
+  engine->tuned_ = tuned;
   engine->packed_tail_ = true;
-  engine->hot_glue_ = tuned;
-  engine->hot_xor_ = tuned;
-  engine->cold_glue_ = tuned;
 
   FusedScratch upload;
   if (auto ok = cuda_check(cudaStreamCreateWithFlags(&upload.stream, cudaStreamNonBlocking),
@@ -214,7 +211,7 @@ std::expected<void, Refusal> DrbaFusedEngine::follow_zone(const std::shared_ptr<
 
 std::expected<void, Refusal> DrbaFusedEngine::use_zone(const std::shared_ptr<SharedActivations>& zone) {
   const auto needed = static_cast<std::int64_t>(scratch_offset_ + layout_.bytes);
-  if (auto ok = zone->reserve(needed); !ok) return ok;
+  if (auto ok = zone->reserve_region(this, zone == zone_, needed); !ok) return ok;
   if (zone_ && zone_ != zone) zone_->drop_region(this);  // the region follows the engine into its new zone
   zone_ = zone;
   zone_generation_ = zone->generation();
@@ -284,7 +281,7 @@ std::expected<void, Refusal> DrbaFusedEngine::run(cudaStream_t stream,
                             .flow = outputs.size() == 2 ? tensor_address(outputs[0]) : nullptr,
                             .mask = outputs.size() == 2 ? tensor_address(outputs[1]) : nullptr,
                             .y_pitch = tail_ ? DrbaTailNative::kOutputPitch : 0,
-                            .shared_resize = tuned_1080p_,
+                            .shared_resize = tuned_,
                         },
                         stream),
                     "drba_finish<<<>>>");
@@ -301,10 +298,10 @@ std::expected<void, Refusal> DrbaFusedEngine::run_blocks(cudaStream_t stream,
   for (int b = 0; b < kernels::kDrbaFusedBlocks; ++b) {
     const auto i = static_cast<std::size_t>(b);
     if (tail_ && b == kLastBlock) {
-      if (auto ok = cuda_check(
-              tail_->enqueue(stream, at_ptr(packed_x_), at_ptr(layout_.y[i]), times_only,
-                             fused.y == nullptr ? nullptr : &fused, hot_xor_, at_ptr(layout_.x[i])),
-              "DistilDRBA: native block 2");
+      if (auto ok =
+              cuda_check(tail_->enqueue(stream, at_ptr(packed_x_), at_ptr(layout_.y[i]), times_only,
+                                        fused.y == nullptr ? nullptr : &fused, tuned_, at_ptr(layout_.x[i])),
+                         "DistilDRBA: native block 2");
           !ok)
         return ok;
       break;
@@ -331,11 +328,11 @@ std::expected<void, Refusal> DrbaFusedEngine::run_blocks(cudaStream_t stream,
           .packed_x2 = packed_tail_ && b + 1 == kLastBlock ? at_ptr(packed_x_) : nullptr,
           .compact_time = packed_tail_ && b + 1 == kLastBlock,
           .scalar_time = scalar_time};
-      if (b + 1 == kLastBlock && (times_only ? hot_glue_ : cold_glue_)) {
+      if (b + 1 == kLastBlock && tuned_) {
         fused = glue;
       } else {
         const auto launch =
-            b == 0 && tuned_1080p_ && plan_.tail == 4 ? launch_drba_glue_b1_interleaved : launch_drba_glue;
+            b == 0 && tuned_ && plan_.tail == 4 ? launch_drba_glue_b1_interleaved : launch_drba_glue;
         if (auto ok = cuda_check(launch(glue, stream), "drba_glue<<<>>>"); !ok) return ok;
       }
     }

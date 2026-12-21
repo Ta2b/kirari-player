@@ -3,8 +3,8 @@
 // planes of a frame and writes its four encoding planes, a block reads X_k stored per pixel (pitch 16 or 32)
 // and writes Y_k per pixel with pitch 56. The glue, the warps and the end are those of nets/rife/kernels.h,
 // which RifeFusedEngine chains with this network. The glue of the last block (full resolution) and of the one
-// before it (half) is an exception when the block's first layer can redo it on the fly (nets/rife/glue.cu)
-// and the trial keeps that variant (use_glue). Header without std::expected: it is read by nvcc in C++20.
+// before it (half) is an exception when the block's first layer can redo it on the fly (nets/rife/glue.cu):
+// that layer then reads the glue instead of X_k. Header without std::expected: it is read by nvcc in C++20.
 #pragma once
 
 #include <array>
@@ -67,23 +67,9 @@ class RifeNativeNet {
                             const FusedGlueParams* glue, const FusedFinishParams* finish) const = 0;
   virtual bool can_finish(int k, const FusedFinishParams& finish) const = 0;
   // Does this network compute the input of block k on the fly (the last block at full resolution, the one
-  // before at half)? can_glue: it has the kernel for it; glues: it uses it (use_glue, true at first for each
-  // block). Without it, the block reads the X_k that the separate glue wrote, through the tuned shape of its
-  // first layer; the trial keeps the fastest, block by block.
-  virtual bool can_glue(int k) const = 0;
+  // before at half)? Without it, the block reads the X_k that the separate glue wrote, through the tuned
+  // shape of its first layer.
   virtual bool glues(int k) const = 0;
-  virtual void use_glue(int k, bool on) = 0;
-  // Chooses the narrow shape of the D1 glue, if the network offers it.
-  virtual bool use_staged_glue(int k, bool on) = 0;
-  virtual bool staged_glue(int k) const = 0;
-  // The profile of a piece (0: the encoder, 1 + k: block k): its layers like encode or block (glue as for
-  // block), marks[0] recorded before the first and marks[i + 1] after layer i (cudaEventRecordExternal: a
-  // graph capture keeps them). marks.size() must be layers(piece) + 1.
-  virtual int layers(int piece) const = 0;
-  virtual cudaError_t profile(cudaStream_t stream, int piece, const void* in, void* out, void* workspace,
-                              std::span<const cudaEvent_t> marks, const FusedGlueParams* glue) const = 0;
-  // Layer i of the piece for the log: its kind, its channels, the shape kept by the tuning.
-  virtual std::string layer_label(int piece, int i) const = 0;
 };
 
 }  // namespace kirari::gpu::cuda

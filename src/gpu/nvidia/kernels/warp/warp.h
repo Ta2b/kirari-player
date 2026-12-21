@@ -1,5 +1,5 @@
-// The CUDA warp, host side: the library's generic warp, then the final warp and the blend of two frames. The
-// kernels and the taps: warp.cu, warp.cuh.
+// The CUDA warp, host side: the final warp and the blend of two frames. The kernels: warp.cu; the taps shared
+// with the fused kernels (RIFE's glue, TemporalFix, GMFSS): warp.cuh.
 #pragma once
 
 #include <cstddef>
@@ -8,59 +8,6 @@
 #include "gpu/nvidia/io/ring_surface.h"
 
 namespace kirari::gpu::cuda {
-
-// --- Generic warp (library) ---
-//
-// CUDA warp library, host side: the generic warp of a frame by a flow from any source and at any scale, with
-// an optional confidence mask. The specialized kernels (the glue of fused RIFE) take the bricks of warp.cuh
-// directly; this entry point serves the clients that do not need a kernel of their own: TemporalFix,
-// composition by layers, tile shifting, the NVOF flow bench.
-
-// A flow. Either an FP16 tensor (dx, dy at channels channel and channel + 1) of height × width points, stored
-// in planes (pitch 0) or per point (pitch channels), upscaled by a factor scale up to the frame in half-pixel
-// bilinear (RIFE's Resize) and multiplied by gain: the output of a RIFE block (gain = scale), an NVOF flow on
-// a grid of 4 (scale 4, gain 1: already in frame pixels), a flow to another instant (gain t). Or, planes
-// null, an affine motion evaluated at the pixel (camera):
-//   dx = affine[0] + affine[1] x + affine[2] y,  dy = affine[3] + affine[4] x + affine[5] y.
-struct WarpFlow {
-  const void* planes = nullptr;
-  int height = 0;
-  int width = 0;
-  int pitch = 0;
-  int channel = 0;
-  int scale = 1;
-  float gain = 1.0F;
-  float affine[6] = {};  // NOLINT(modernize-avoid-c-arrays): passed as is to the kernel
-};
-
-struct WarpPlanesParams {
-  const void* image = nullptr;  // channel planes, FP16, height × width
-  int channels = 0;             // 1 to 16
-  int height = 0;
-  int width = 0;
-  // The readable window of the frame (without the border of a filled tensor); empty: the whole frame.
-  int window_left = 0;
-  int window_top = 0;
-  int window_width = 0;
-  int window_height = 0;
-  WarpFlow flow;
-  // Confidence (optional): an FP16 plane on the grid of the tensor flow (same size, same scale), read like it
-  // and clamped to [0, 1]. With fallback (channels planes of the frame's size, for example the undisplaced
-  // frame), the output is c · warp + (1 − c) · fallback at the point read; confidence_out, if given, receives
-  // c at the output size.
-  const void* confidence = nullptr;
-  const void* fallback = nullptr;
-  void* confidence_out = nullptr;
-  int cubic = 0;   // 1: clamped Catmull-Rom (kernels::RifeWarp), bilinear otherwise
-  int reduce = 1;  // d: output (height / d) × (width / d), mean of the 2 × 2 points d x + d/2 − 1 + {0, 1}
-  void* out = nullptr;
-  int out_pitch = 0;  // 0: planes; otherwise channels per pixel (at least channels)
-};
-
-// cudaErrorInvalidValue, without launching anything: empty or out-of-bounds shape (1 to 16 planes, d = 1 or
-// even, non-empty output, out_pitch ≥ channels), window outside the frame, tensor flow without a grid or
-// whose dx, dy go beyond the pitch, confidence on an affine flow.
-cudaError_t launch_warp_planes(const WarpPlanesParams& params, cudaStream_t stream);
 
 // --- Final warp and blend ---
 //

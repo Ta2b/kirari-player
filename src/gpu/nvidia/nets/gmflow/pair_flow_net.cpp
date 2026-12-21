@@ -53,15 +53,6 @@ struct Geometry {
   }
 };
 
-bool prefetch_global_keys(const Geometry& g) {
-  // The 36 × 60 grid (GMFlow at 288 × 480, 540p work) wins on the measurement card's bench (tuned_device). A
-  // 72 × 120 grid loses at matching.
-  if (g.h(3) != 36 || g.w(3) != 60) return false;
-  const char* ab = std::getenv("KIRARI_AB_GMFLOW_GLOBAL_PREFETCH");  // env: bench
-  if (ab != nullptr && std::string_view(ab) == "0") return false;
-  return tuned_device();
-}
-
 struct Layout {
   std::size_t pictures, features8, features4, input, result, flow0, flow1, pos8, pos4, scratch, size = 0;
 };
@@ -91,7 +82,7 @@ Layout plan(Geometry g, std::size_t pos8, std::size_t pos4, std::size_t scratch)
 
 class Net final : public GmflowPairFlowNet {
  public:
-  Net(Geometry g, bool fast) : g_(g), fast_(fast), prefetch_global_(prefetch_global_keys(g)) {}
+  Net(Geometry g, bool fast) : g_(g), fast_(fast) {}
   ~Net() override {
     if (buffer_ != nullptr) static_cast<void>(cudaFree(buffer_));
   }
@@ -181,16 +172,14 @@ class Net final : public GmflowPairFlowNet {
       return e;
     if (const auto e = eighth_->run(stream, features.eighth, result, at(layout_.scratch)); e != cudaSuccess)
       return e;
-    if (const auto e = launch_gmflow_global_match(stream, result, h, w, at(layout_.flow0), prefetch_global_);
-        e != cudaSuccess)
+    if (const auto e = launch_gmflow_global_match(stream, result, h, w, at(layout_.flow0)); e != cudaSuccess)
       return e;
     const auto qk = projections(3);
     if (const auto e =
             projection_->project(stream, result, static_cast<long>(g_.area(3)), true, qk[0], qk[1]);
         e != cudaSuccess)
       return e;
-    return launch_gmflow_global_propagate(stream, qk[0], qk[1], at(layout_.flow0), h, w, at(layout_.flow1),
-                                          prefetch_global_);
+    return launch_gmflow_global_propagate(stream, qk[0], qk[1], at(layout_.flow0), h, w, at(layout_.flow1));
   }
 
   cudaError_t match_quarter(cudaStream_t stream, const GmflowFeatures& features) const {
@@ -229,7 +218,6 @@ class Net final : public GmflowPairFlowNet {
 
   Geometry g_;
   bool fast_;
-  bool prefetch_global_;
   std::array<int, 2> splits_{};
   Layout layout_{};
   void* buffer_ = nullptr;

@@ -4,7 +4,7 @@
 //
 //   kirari_span_fp8_run PACKAGE|MODEL.onnx HEIGHT WIDTH INPUT.f32 OUTPUT.f32 [--bench N] [--reference]
 //                    [--fp16] [--acc32] [--band N] [--shared-weights | --no-shared-weights]
-//                    [--winograd | --winograd-vertical | --winograd-unrolled | --winograd-second-direct |
+//                    [--winograd-vertical | --winograd-unrolled | --winograd-second-direct |
 //                     --winograd-direct-relu | --no-winograd]
 //                    [--compare]
 //
@@ -13,8 +13,8 @@
 // kernels. Without an override, the bench takes the package's sums; --fp16 chooses f16 sums, --acc32 f32
 // sums. --band N: in bands of N half-resolution rows (0: each layer over the whole image; without the option,
 // SpanFp8Weights::band, the player's). --shared-weights, --no-shared-weights: the weights of each step in
-// shared memory or not; without the option, the player's choice (SpanFp8Weights::shared_weights). --winograd:
-// F(2×2, 3×3). --winograd-vertical: F(2,3) per pair of rows. --winograd-unrolled: the shape the player keeps
+// shared memory or not; without the option, the player's choice (SpanFp8Weights::shared_weights).
+// --winograd-vertical: F(2,3) per pair of rows. --winograd-unrolled: the shape the player keeps
 // for b8f64 at 1080p on the measurement card (unrolled, final gate and conv_cat fused, halos in L1);
 // --winograd-vertical takes none of the three. --winograd-second-direct, --winograd-direct-relu: the shapes
 // the player keeps for the Performance packages (b5f48) at 1080p, the second convolution of each block
@@ -105,8 +105,6 @@ std::string read_options(int argc, char* const* argv, Options& options) {
       options.shared_weights = kirari::gpu::cuda::SpanSharedWeights::On;
     } else if (option == "--no-shared-weights") {
       options.shared_weights = kirari::gpu::cuda::SpanSharedWeights::Off;
-    } else if (option == "--winograd") {
-      options.winograd = kirari::gpu::cuda::SpanWinograd::On;
     } else if (option == "--winograd-vertical") {
       options.winograd = kirari::gpu::cuda::SpanWinograd::Vertical;
     } else if (option == "--winograd-unrolled") {

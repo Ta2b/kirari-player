@@ -79,20 +79,6 @@ TEST_CASE("The preferred engine's library is tried first", "[app][engine_switch]
   CHECK(preferred_first(candidates, settings) == candidates);
 }
 
-TEST_CASE("BackendLibrary: a kept library is returned without reloading until the choice", "[app][engines]") {
-  const std::filesystem::path path(KIRARI_BACKEND_VULKAN);
-  if (path.empty() || !std::filesystem::is_regular_file(path)) SKIP("Vulkan backend not built");
-  auto first = BackendLibrary::open(std::span(&path, 1));
-  REQUIRE(first);
-  const BackendLibrary* kept = first->get();
-  BackendLibrary::keep_open(std::move(*first));
-  auto again = BackendLibrary::open(std::span(&path, 1));
-  REQUIRE(again);
-  CHECK(again->get() == kept);
-  again->reset();
-  CHECK_FALSE(BackendLibrary::choose({}, {}));  // the choice releases the kept libraries
-}
-
 TEST_CASE("BackendLibrary: creating without a library is refused", "[app][engines]") {
   const auto created = BackendLibrary::create({}, {});
   REQUIRE_FALSE(created);

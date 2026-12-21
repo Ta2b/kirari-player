@@ -66,8 +66,9 @@ class DrbaTailNative {
 
   static constexpr int kOutputPitch = 24;
 
-  // reuse designates the same frames, as in times_only. The cold fused glue uses the compact tile. If planar
-  // is provided, the first 56 channels of X2 are read from these planes.
+  // reuse designates the same frames, as in times_only. A glue is only fused with the narrow compact tile, on
+  // the measurement card at 1920 × 1088 (compact_tile): elsewhere cudaErrorInvalidValue, nothing launched. If
+  // planar is provided, the first 56 channels of X2 are read from these planes.
   virtual cudaError_t enqueue(cudaStream_t stream, const void* input, void* output, bool reuse,
                               const DrbaGlueParams* glue = nullptr, bool compact_tile = false,
                               const void* planar = nullptr) const = 0;

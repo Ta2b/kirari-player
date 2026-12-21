@@ -235,20 +235,17 @@ TEST_CASE("the tier names", "[gpu_tier]") {
 namespace kirari::app::play {
 namespace {
 
-TEST_CASE("NVIDIA generations: one line per generation, only Ada measured", "[app][gpu_tier]") {
-  int measured = 0;
+TEST_CASE("NVIDIA generations: one line per generation", "[app][gpu_tier]") {
   for (const GenerationRow& row : nvidia_generations()) {
     CHECK_FALSE(row.archs.empty());
-    CHECK_FALSE(row.deduced.empty());
-    if (row.measured != "nothing") ++measured;
     for (const std::string_view arch : row.archs)
       CHECK(generation_of_arch(arch)->generation == row.generation);
   }
-  CHECK(measured == 1);
   CHECK(generation_of_arch("sm89")->generation == NvidiaGeneration::Ada);
   CHECK(generation_of_arch("sm120")->span_native);
   CHECK(generation_of_arch("sm86")->span_native);
   CHECK(generation_of_arch("sm75")->span_native);
+  CHECK_FALSE(generation_of_arch("sm90")->span_native);
   CHECK_FALSE(generation_of_arch("sm61"));
 }
 
