@@ -429,8 +429,12 @@ TEST_CASE("update swap: on a case-insensitive file system, a renamed case is not
   write(dir / "new" / "foo.dll", "new foo");
   write(dir / "new" / "kirari-files.txt", kP + "\nkirari-files.txt\nfoo.dll\n");
   REQUIRE(swap_files(dir / "new", dir / "old", /*case_insensitive=*/true));
-  // Foo.dll is the incoming foo.dll under another case: not set aside as obsolete.
-  CHECK_FALSE(fs::exists(dir / "old" / "Foo.dll.kirari-old"));
+  // Foo.dll is the incoming foo.dll under another case: not set aside as obsolete. Checked in the journal,
+  // which names each file set aside as written: on a case-insensitive disk, foo.dll replaces Foo.dll and
+  // keeps it as foo.dll.kirari-old, a name that Foo.dll.kirari-old also finds there.
+  const auto journal = kirari::core::read_text_file(dir / "old" / std::string(kSwapJournal));
+  REQUIRE(journal);
+  CHECK_FALSE(journal->contains("Foo.dll"));
   CHECK(read(dir / "old" / "foo.dll") == "new foo");
   // Gone.DLL is set aside under its own name, as written in the list.
   CHECK_FALSE(fs::exists(dir / "old" / "Gone.DLL"));
