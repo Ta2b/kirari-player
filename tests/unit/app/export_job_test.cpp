@@ -82,8 +82,9 @@ TEST_CASE("Export: the chain's output is the working size, doubled by SPAN", "[a
   CHECK(chain_output(s, 1920, 1080) == ExportSize{.width = 2560, .height = 1440});
   CHECK(chain_output(s, 1280, 720) == ExportSize{.width = 2560, .height = 1440});
   CHECK(chain_output(s, 720, 480) == ExportSize{.width = 1440, .height = 960});  // under 720: as is
+  // Without upscaling the export keeps the source's size, like playback (E09-02).
   s.upscale = false;
-  CHECK(chain_output(s, 1920, 1080) == ExportSize{.width = 1280, .height = 720});
+  CHECK(chain_output(s, 1920, 1080) == ExportSize{.width = 1920, .height = 1080});
   // "Restore line art" off, SPAN does not run on a 1080p and the source is kept.
   s.upscale = true;
   s.restore_lines = false;

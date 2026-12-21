@@ -352,9 +352,10 @@ ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine
                            const core::SourceInfo& source) {
   std::optional<Tier> level = chain_level(settings.preset, machine.tier);
   if (!level) return settings;
-  // A card estimated as Economy that calibration saw holding SPAN follows the measurement, not the estimate.
-  if (settings.preset == Preset::Auto && machine.calibrated && machine.calibrated->span &&
-      *level == Tier::Economy)
+  // A card estimated as Economy that calibration saw holding SPAN, or RIFE in the chain wanted, follows the
+  // measurement, not the estimate: Economy would turn off the interpolation follow_calibration keeps.
+  if (settings.preset == Preset::Auto && machine.calibrated && *level == Tier::Economy &&
+      (machine.calibrated->span || (machine.calibrated->rife && covers(*machine.calibrated, settings))))
     level = Tier::Fast;
   const auto at = static_cast<std::size_t>(*level);
   ChainSettings out = settings;
@@ -434,6 +435,14 @@ bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b) {
          a.rife_factor != b.rife_factor || a.rife_factor_den != b.rife_factor_den ||
          a.span_precision != b.span_precision || a.restore_lines != b.restore_lines ||
          motion_options_differ(a, b);
+}
+
+Preset preset_after_edit(const ChainSettings& before, const ChainSettings& after) {
+  if (after.preset == Preset::Custom || after.preset != before.preset) return after.preset;
+  const bool tastes =
+      after.auto_sharper != before.auto_sharper || after.auto_smoother != before.auto_smoother;
+  if (after.preset == Preset::Auto && tastes) return after.preset;
+  return preset_chain_differs(before, after) ? Preset::Custom : after.preset;
 }
 
 bool display_moves_chain(Preset preset, const DisplayMove& move) {

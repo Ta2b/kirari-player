@@ -486,10 +486,18 @@ TEST_CASE("A TemporalFix refusal during playback only removes it, SPAN stays", "
   CHECK(plan->settings.rife_factor == 2);
   REQUIRE(plan->notes.size() == 1);
   CHECK(plan->notes[0].change == StageChange::Fallback);
+  // E11-01: said under its own name, on screen at this reopening; the panel does not blame SPAN.
+  CHECK(plan->notes[0].part == StagePart::TemporalFix);
+  CHECK(plan->notes[0].fresh);
+  CHECK(stage_notice(plan->notes).str().find("Temporal stabilization") != std::string::npos);
+  CHECK(stage_panel_note(plan->notes).find("Upscaling") == std::string::npos);
   // The next video of the same size does not rebuild it; another size tries it again.
   plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep02.mkv", true);
   REQUIRE(plan);
   CHECK(plan->settings.temporal_fix == TemporalFix::Off);
+  REQUIRE(plan->notes.size() == 1);
+  CHECK_FALSE(plan->notes[0].fresh);  // in the panel only
+  CHECK(stage_notice(plan->notes).empty());
   plan = plan_stages(wanted, memory, kWidth / 2, kHeight / 2, kLibrary, "ep03.mkv", true);
   REQUIRE(plan);
   CHECK(plan->settings.temporal_fix == TemporalFix::Normal);
@@ -563,6 +571,49 @@ TEST_CASE("C31-05: a display refusal without a key removes a stage, not a cancel
   const PlaySettings wanted = chain(PrecisionTier::Balanced);
   CHECK(retreat_stage(&memory, Refusal{RefusalCode::VendorCallFailed, "pl_render_image"}, wanted, true, true,
                       kWidth, kHeight, kLibrary, "ep01.mkv") == ChainStage::Motion);
+}
+
+// E11-02: SPAN loads before TemporalFix; cancelling TemporalFix's build leaves SPAN's engine playing.
+TEST_CASE("cancelling TemporalFix keeps a loaded SPAN", "[stage_fallback]") {
+  PlaySettings wanted = chain(PrecisionTier::Balanced);
+  wanted.temporal_fix = TemporalFix::Light;
+  StageMemory memory;
+  memory.remember(
+      {.stage = ChainStage::Upscale,
+       .signature = temporal_cancel_signature(kLibrary),
+       .refusal = {.code = RefusalCode::Cancelled, .detail = "cancelled", .key = std::string(kWatchNowKey)},
+       .cancelled = true,
+       .file = "ep01.mkv"});
+  const auto plan = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep01.mkv", true);
+  REQUIRE(plan);
+  CHECK(plan->settings.upscale);
+  CHECK(plan->settings.work_height == wanted.work_height);
+  CHECK(plan->settings.temporal_fix == TemporalFix::Off);
+  // Interpolation would build after it: no second preparation screen for this video.
+  CHECK(plan->settings.rife_factor == 0);
+  const std::string notice = stage_notice(plan->notes).str();
+  CHECK(notice.find("temporal stabilization") != std::string::npos);
+  CHECK(notice.find("without upscaling") == std::string::npos);
+  // The next video tries everything again.
+  const auto next = plan_stages(wanted, memory, kWidth, kHeight, kLibrary, "ep02.mkv", true);
+  REQUIRE(next);
+  CHECK(next->settings == wanted);
+}
+
+// E11-15: lightening the interpolation with motion at 720p, a plain warp or the smoothed drawings tries it
+// again.
+TEST_CASE("the interpolation signature counts the options that lighten it", "[stage_fallback]") {
+  const PlaySettings wanted = chain(PrecisionTier::Balanced);
+  const std::string base = stage_signature(ChainStage::Motion, wanted, kWidth, kHeight, kLibrary);
+  PlaySettings lighter = wanted;
+  lighter.motion_720p = !wanted.motion_720p;
+  CHECK(stage_signature(ChainStage::Motion, lighter, kWidth, kHeight, kLibrary) != base);
+  lighter = wanted;
+  lighter.cubic_warp = !wanted.cubic_warp;
+  CHECK(stage_signature(ChainStage::Motion, lighter, kWidth, kHeight, kLibrary) != base);
+  lighter = wanted;
+  lighter.smooth_drawings = !wanted.smooth_drawings;
+  CHECK(stage_signature(ChainStage::Motion, lighter, kWidth, kHeight, kLibrary) != base);
 }
 
 }  // namespace kirari::app::play

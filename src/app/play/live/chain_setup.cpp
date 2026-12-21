@@ -207,6 +207,20 @@ void note_decode_crop(Player& p) {
   p.notice = p.notice.empty() ? crop : p.notice + i18n::Translated::data(" · ") + crop;
 }
 
+// What the preparation leaves aside, in the log: the stage or the part (TemporalFix) and what happened.
+void log_stage_note(spdlog::logger& log, const StageNote& note) {
+  const bool temporal = note.part == StagePart::TemporalFix;
+  const char* what = temporal                            ? "temporal stabilization"
+                     : note.stage == ChainStage::Upscale ? "SPAN"
+                                                         : "interpolation";
+  const char* change = "step refused, Balanced (FP16) instead";
+  if (note.change == StageChange::Cancelled)
+    change = "build cancelled, playing without it";
+  else if (note.change == StageChange::Dropped || temporal)
+    change = "refused, playing without it";
+  log.warn("{}: {} ({})", what, change, note.refusal.detail);
+}
+
 }  // namespace
 
 std::string library_name(const Player& p) {
@@ -260,12 +274,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     std::optional<StagePlan> plan =
         plan_stages(fitted, refused, width, height, library, p.options.file, memory != nullptr, rates);
     if (!plan) break;  // a refused stage that only playback can leave aside
-    for (const StageNote& note : plan->notes)
-      log->warn("{}: {} ({})", note.stage == ChainStage::Upscale ? "SPAN" : "interpolation",
-                note.change == StageChange::Cancelled ? "build cancelled, playing without it"
-                : note.change == StageChange::Dropped ? "refused, playing without it"
-                                                      : "step refused, Balanced (FP16) instead",
-                note.refusal.detail);
+    for (const StageNote& note : plan->notes) log_stage_note(*log, note);
     auto chain = prepare_chain_once(p, plan->settings);
     if (chain) {
       if (*chain) {

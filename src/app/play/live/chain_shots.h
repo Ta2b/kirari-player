@@ -75,11 +75,10 @@ struct PlayOptions;  // options.h
 // does not use it: the pre-analysis's decoding bursts would distort the machine's measurement.
 ShotWork shot_work(std::filesystem::path cache_dir, const PlayOptions& options);
 
-// What the opening knows of the output: an HDR source (PQ, HLG), an HDR output, the grade's peak.
+// What the opening knows of the output: an HDR source (PQ, HLG), an HDR output.
 struct ShotOutput {
   bool source_hdr = false;
   bool hdr_output = false;
-  double peak_nits = render::grade_limits::kDefaultPeakNits;
 };
 // When a chain opens: takes the video back from the cache, or starts the analysis (from the kept part); keeps
 // it for the same file; nothing if neither the grade nor interpolation read its shots (the analysis in
@@ -87,8 +86,8 @@ struct ShotOutput {
 // the grade only reads the dangerous flashes.
 void open_shots(ShotWork& work, const std::filesystem::path& file, const PlaySettings& settings,
                 std::int64_t start_us, const ShotOutput& output = {});
-// The same, before preparing the engines: at the output the chain will take (system_hdr, except sdr) and at
-// its peak (in HDR output, nothing without the flash limiter; the flashes judged at this peak).
+// The same, before preparing the engines: at the output the chain will take (system_hdr, except sdr; in HDR
+// output, nothing without the flash limiter).
 void open_shots_early(ShotWork& work, const std::filesystem::path& file, PlaySettings settings,
                       std::int64_t start_us, const media::TrackInfo& video, std::optional<double> peak_seen,
                       bool sdr);

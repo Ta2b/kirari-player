@@ -1,9 +1,10 @@
 // The gpu stage of the vertical slice on a loaded backend (gpu/backend.h). Each decoded frame is ingested as
-// RGB FP16 at the working size (fused Area downscale if it is smaller than the source). With RIFE, the pair
-// (previous frame, frame) gives the instants of its output grid (core/cadence.h: t = k/N for ×N; ×1.5
-// alternates t = 2/3, then t = 1/3 and the frame), the frame itself when it is on the grid (rife_plan.h
-// decides whether RIFE runs). Each output is upscaled by SPAN (×2) and written into a ring slot that render
-// presents. Without a SPAN engine, the output passes through at the working size.
+// RGB FP16 at the working size (downscaled by the menu's filter, LiveSettings::reduction, if it is smaller
+// than the source). With RIFE, the pair (previous frame, frame) gives the instants of its output grid
+// (core/cadence.h: t = k/N for ×N; ×1.5 alternates t = 2/3, then t = 1/3 and the frame), the frame itself
+// when it is on the grid (rife_plan.h decides whether RIFE runs). Each output is upscaled by SPAN (×2) and
+// written into a ring slot that render presents. Without a SPAN engine, the output passes through at the
+// working size.
 //
 // DistilDRBA (kernels/spec/distil_drba.h) too, at the working size: one pass of its graph per intermediate
 // frame, on three frames; it reads the frame after the pair, one frame of latency.

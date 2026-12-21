@@ -72,9 +72,11 @@ L1, direct ReLU stores, compact second convolution of b5f48; `nets/span`); the D
 (`nets/gmfss`); fast GMFlow, its global key prefetch, paired and compact MLP, indexed attention and skipped
 padding rows (`nets/gmflow`). Several change the order of the sums, hence the image's bits.
 
-One choice remains on every Ada card: the RGB read of the compact RIFE encoder through `mma` m16n8k8
-(`kernels/conv/pick.cu`, built for sm 8.9 only). It has no recorded measurement yet: ABBA on the encoder with and
-without it (`tools/bench/trt_abba.py`) decides whether it stays on Ada, extends to sm 8.0 and later, or goes.
+The RGB read of the compact RIFE encoder through `mma` m16n8k8 (`kernels/conv/pick.cu`, built for sm 8.9 only)
+comes from the RIFE preset alone (`nets/rife/engine.cpp`, `native_preset`): the measurement card at 1920 × 1088.
+Elsewhere only the `KIRARI_AB_RIFE_TUNE=1` trial offers it, among the shapes that return the reference bits. It has
+no recorded measurement yet: ABBA on the encoder with and without it (`tools/bench/trt_abba.py`) decides whether it
+stays, extends to other Ada cards and sm 8.0 and later, or goes.
 
 Extending them to another card takes an ABBA measurement on it and a bit-identical image.
 

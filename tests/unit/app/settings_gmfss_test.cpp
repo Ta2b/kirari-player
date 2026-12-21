@@ -19,7 +19,6 @@
 #include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
 #include "chain/plan/chain_shape.h"
-#include "chain/plan/gmfss_engine.h"
 #include "chain/plan/interp_retired.h"
 #include "chain/plan/model_choice.h"
 #include "onnx/onnx_build.h"
@@ -44,22 +43,6 @@ TEST_CASE("play.toml: GMFSS union, and the half flow retired", "[app][settings][
   const auto settings = format_settings(*old);
   for (const std::string_view key : {"gmfss_motion", "gmfss_light", "gmfss_compose", "gmfss_key_floor"})
     CHECK(settings.find(key) == std::string::npos);
-}
-
-TEST_CASE("GMFSS: the Vulkan engine outside an NVIDIA with TensorRT", "[app][gmfss]") {
-  for (const GpuVendor vendor : {GpuVendor::Amd, GpuVendor::Intel, GpuVendor::Other}) {
-    const GmfssTarget target{.vendor = vendor, .cuda_present = true, .cuda_chosen = true};
-    CHECK(gmfss_engine(target) == core::EngineId::Vulkan);
-    CHECK(gmfss_runs_on(gmfss_engine(target)));
-  }
-  // An NVIDIA card without the module, or that did not choose it: Vulkan too.
-  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .cuda_present = false, .cuda_chosen = true}) ==
-        core::EngineId::Vulkan);
-  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .cuda_present = true, .cuda_chosen = false}) ==
-        core::EngineId::Vulkan);
-  CHECK(gmfss_engine({.vendor = GpuVendor::Nvidia, .cuda_present = true, .cuda_chosen = true}) ==
-        core::EngineId::Cuda);
-  CHECK(gmfss_runs_on(core::EngineId::Cuda));
 }
 
 TEST_CASE("play.toml v2 naming GMFSS: read back as is, whatever the engine", "[app][settings][gmfss]") {
