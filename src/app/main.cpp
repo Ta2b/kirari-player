@@ -658,7 +658,7 @@ int run_player(int argc, char** argv) {
   SDL_setenv_unsafe("ANV_QUEUE_OVERRIDE", "gc=2", 0);
 #endif
 #ifdef _WIN32
-  // The DLLs a loaded library asks for by name alone (the CUDA runtime, NVRTC) are no longer looked for in
+  // The DLLs a loaded library asks for by name alone (the CUDA runtime) are no longer looked for in
   // the PATH or the current folder: the player's folder, System32, and the folders core/dynamic_library.cpp
   // adds for each opened library.
   SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);

@@ -85,17 +85,15 @@ constexpr std::array kSettingsPages{
     Entry{"Interface size", "Taille de l'interface"},
     Entry{"Progress bar", "Barre de lecture"},
     Entry{"Previews on the progress bar", "Aperçus sur la barre de lecture"},
-    Entry{
-        "Shows a small picture of the video when the mouse is over the progress bar. The picture is the "
-        "nearest "
-        "keyframe, a few seconds before or at the pointed time. It uses one processor core while "
-        "the mouse is over the bar, nothing otherwise. Not for HDR videos. Recommended: off on a laptop, on "
-        "otherwise.",
-        "Montre une petite image de la vidéo quand la souris survole la barre de lecture. L'image est "
-        "l'image "
-        "clé la plus proche, au moment visé ou quelques secondes avant. Elle occupe un cœur du processeur "
-        "tant que la souris survole la barre, rien sinon. Pas pour les vidéos HDR. Recommandé : "
-        "désactivé sur un portable, activé sinon."},
+    Entry{"Shows a small picture of the video when the mouse is over the progress bar. The picture is the "
+          "nearest "
+          "keyframe, a few seconds before or at the pointed time. It uses one processor core while "
+          "the mouse is over the bar, nothing otherwise. Not for HDR videos. Recommended: off.",
+          "Montre une petite image de la vidéo quand la souris survole la barre de lecture. L'image est "
+          "l'image "
+          "clé la plus proche, au moment visé ou quelques secondes avant. Elle occupe un cœur du processeur "
+          "tant que la souris survole la barre, rien sinon. Pas pour les vidéos HDR. Recommandé : "
+          "désactivé."},
     Entry{"Automatic", "Automatique"},
     Entry{"Autoplay next episode", "Lire l'épisode suivant"},
     Entry{"Offer to skip the opening and ending", "Proposer de passer l'opening et l'ending"},

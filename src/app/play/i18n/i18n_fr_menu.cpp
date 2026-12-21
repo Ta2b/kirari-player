@@ -212,9 +212,9 @@ constexpr std::array kMenuTexts{
           "les cartes graphiques. Recommandé : CUDA sur NVIDIA RTX, Vulkan ailleurs."},
     Entry{"Prepares these engines again.", "Prépare de nouveau ces moteurs."},
     Entry{"In-between frames keep finer lines: the picture is moved with a sharper filter (Catmull-Rom). "
-          "Speed: about −3 %. Quality impact: minor gain. Recommended: on. RIFE only.",
+          "Speed: slight cost. Quality impact: minor gain. Recommended: on. RIFE only.",
           "Les images intermédiaires gardent des traits plus fins : l'image est déplacée avec un filtre plus "
-          "net (Catmull-Rom). Vitesse : environ −3 %. Impact sur la qualité : gain mineur. Recommandé : "
+          "net (Catmull-Rom). Vitesse : léger coût. Impact sur la qualité : gain mineur. Recommandé : "
           "activé. RIFE seulement."},
     Entry{"Motion precision", "Précision du mouvement"},
     Entry{"Full", "Pleine"},

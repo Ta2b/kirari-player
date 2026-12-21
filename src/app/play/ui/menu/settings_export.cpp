@@ -387,6 +387,8 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
                  "fonts. Use .mkv to keep everything. Esc cancels."));
   }
   audio_delay_box(job, running.audio_delay_ms);
+  // The flash limiter only runs on screen (docs/flash-limiter.md): the file keeps the source's flashes.
+  note(i18n::tr("The flash limiter does not apply to the file: its flashes stay as in the source."));
   ExportJob start = job;
   start.output = output;
   draft.ready = ExportDraft::Ready{.job = std::move(start),

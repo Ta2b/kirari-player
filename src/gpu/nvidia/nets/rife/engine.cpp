@@ -22,9 +22,10 @@ namespace kirari::gpu::cuda {
 
 namespace {
 
-// Chosen outside playback on an RTX 4070 Ti at 1920×1088; the measurement that keeps them belongs in
-// docs/engines.md (still to be recorded there). The choices control the tiles, the slices and the parts of K
-// of the FP32 sums: the parts of K change the order of the sums, hence the bits, against the reference shape.
+// Chosen outside playback on an RTX 4070 Ti at 1920×1088; not measured yet, a trial of the registry
+// (native_preset, trial_options.h) with its recipe in docs/engines.md. The choices control the tiles, the
+// slices and the parts of K of the FP32 sums: the parts of K change the order of the sums, hence the bits,
+// against the reference shape.
 struct NativeTile {
   int k = 16;
   int n = 16;

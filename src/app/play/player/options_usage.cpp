@@ -61,7 +61,8 @@ std::string play_usage(bool debug) {
       "  --anime-contrast=N, --anime-saturation=N\n"
       "                         the anime grade's punch: contrast and saturation, 0 to 200% (100: as is)\n"
       "  --software-gpu         accepts a software Vulkan (lavapipe), for tests without a GPU\n"
-      "  --no-kernel-check      native CUDA kernels serve without their check against Vulkan\n"
+      "  --no-kernel-check      kernels serve unchecked: no CUDA verdict against Vulkan, no Vulkan\n"
+      "                         layer check nor end-to-end gate (Vulkan then keeps float sums)\n"
       "  --mute                 sound off for this playback\n"
       "  --data-dir=FOLDER      settings and log in this folder (engines and models shared)\n"
       "  --bench-level=N        plays the chain of level 0 to 4 (or auto); --bench-out=FILE writes the\n"
@@ -147,10 +148,10 @@ std::string trial_usage() {
          "                         (timing with a target date), wayland or open; --no-present: open, the\n"
          "                         former presentation; trials: bare (extensions only), poll (present\n"
          "                         ids and waits only), timing-plain (timing, default swapchain)\n"
-         "  --no-vrr               fixed refresh screen even if VRR is armed (Instant mode trial)\n"
+         "  --no-vrr               fixed refresh screen even if VRR is armed (Auto mode tool)\n"
          "  --swap-mode=MODE       swapchain present mode: fifo (default), mailbox, immediate, relaxed\n"
-         "  --vrr-margin=N         Instant mode stays N % under a VRR screen's maximum (default 1)\n"
-         "  --display-loss-pressure  frames the display lost while ready widen the Instant step too\n"
+         "  --vrr-margin=N         Auto mode stays N % under a VRR screen's maximum (default 1)\n"
+         "  --display-loss-pressure  frames the display lost while ready widen the Auto step too\n"
          "                         (former count)\n";
 }
 

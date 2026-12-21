@@ -25,7 +25,7 @@ IRIS's 0.1, and looked blinding.
 - **Pre-analysis** (`media/shot_probe.h`): each frame read ahead gives a 16 × 9 grid of cells (`media/flash_cells.h`)
   in linear light, nits and red. The light is the source's (SDR white at 203 cd/m²), like IRIS: the grade amplifies a
   flash, it does not create one. In SDR, the curve is sRGB's, like IRIS: a 2.4 gamma taken to the mean light lost a
-  quarter of the difference of dark grays and let the flashes of a night scene through (Re:Zero S4E18 at 3:38, rc.30).
+  quarter of the difference of dark grays and let the flashes of a night scene through (Re:Zero S4E18 at 3:38).
   `FlashGuard` judges, `FlashDimmer` (`media/flash_dimmer.h`) decides the frame's gain. The gains go to the shot cache
   (`shot_cache.h`, `kShotAnalysis`). In PQ and HLG, saturated red is measured on the sRGB code the point would have in
   SDR (BT.709 primaries, relative to SDR white): the PQ codes of a red fell under the 0.8 ratio.
@@ -50,19 +50,19 @@ IRIS's 0.1, and looked blinding.
   conclude an extended sequence and go back to the cut before it). A known shot whose gains are still held back takes
   the lower of the pre-analysis and ingestion gains. Dimming starts from the cut that precedes the first dangerous transition by less
   than one second, otherwise from a 150 ms ramp; it holds until the cut that follows the end of the sequence by less
-  than 4 s, otherwise it comes back up in 1 s. Two sequences less than 3 s apart make one. rc.30 restored the light
-  between two bursts (Re:Zero S4E18 at 17:54), rc.34 between two bright frames (a cap per frame) and before the end of
+  than 4 s, otherwise it comes back up in 1 s. Two sequences less than 3 s apart make one. The light does not come
+  back up between two bursts (Re:Zero S4E18 at 17:54), between two bright frames (a cap per frame) or before the end of
   the scene.
 - The shot cache carries the analysis version (`kShotAnalysis`): it goes up with every change to the limiter,
-  otherwise an already watched video keeps its old gains (rc.33).
+  otherwise an already watched video keeps its old gains.
 - On screen (`render/flash_dim.h`): a libplacebo hook on RGB, before Anime4K, sharpening and the grade, in linear light
   (a one-cell grid; the hook can read several). The grade stretches the highlights: lowering the source lowers the
   shown highlight at least as much.
 - An interpolated frame takes the lower of the gains of the two sources around it.
 
-The first version (v0.13.0-rc.29) judged the grade's light, a quarter of a 10° field (WCAG) and a Michelson contrast
-above 160 cd/m², cell by cell: the ordinary motion of anime passed for flashes (Sintel: 490 s flagged out of 888) and
-some cells were dimmed permanently. It was replaced the same day by the IRIS transition and a single gain.
+Judging the grade's light, a quarter of a 10° field (WCAG) and a Michelson contrast above 160 cd/m², cell by cell,
+was tried and dropped: the ordinary motion of anime passed for flashes (Sintel: 490 s flagged out of 888) and some
+cells were dimmed permanently. The IRIS transition and a single gain replace it.
 
 The old limiter (grade peak capped at 250 nits for one second, HDR output only) is removed: it darkened the whole
 image, reacted after the fact and let SDR, HDR sources and red flashes through.
@@ -77,7 +77,7 @@ image, reacted after the fact and let SDR, HDR sources and red flashes through.
 
 `tests/unit/media/flash_guard_test.cpp`, `flash_dimmer_test.cpp`, `tests/unit/render/flash_dim_gpu_test.cpp`. IRIS
 (EA, built separately, default settings) serves as an offline oracle. Seven synthetic SDR clips at 640 × 360, 24 fps,
-and two free animated films:
+two free animated films and two Re:Zero sequences:
 
 | Clip | IRIS | kirari |
 |---|---|---|
