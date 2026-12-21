@@ -240,8 +240,7 @@ void statistics_page(PlaySettings& d) {
       {.body = i18n::tr("Shows a small picture of the video when the mouse is over the progress bar. "
                         "The picture is the nearest keyframe, a few seconds before or at the pointed "
                         "time. It uses one processor core while the mouse is over "
-                        "the bar, nothing otherwise. Not for HDR videos. Recommended: off on a laptop, "
-                        "on otherwise.")});
+                        "the bar, nothing otherwise. Not for HDR videos. Recommended: off.")});
   section(i18n::tr("On-screen statistics"));
   panel::check(
       i18n::tr("Show FPS"), d.stats.fps, kDefaults.stats.fps,

@@ -3,6 +3,7 @@
 #include "app/play/engines/kernel_verdict.h"
 
 #include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -310,7 +311,7 @@ TEST_CASE("Verdict: a new driver or module drops the old lines of the card", "[a
   std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("Verdict: a missing reference is kept for a week, then tried again", "[app][kernel_verdict]") {
+TEST_CASE("Verdict: a missing reference is kept for a day, then tried again", "[app][kernel_verdict]") {
   const std::filesystem::path dir = fresh_dir("noref");
   const std::filesystem::path model = dir / "tfix.onnx";
   std::ofstream(model) << "modele";
@@ -322,6 +323,72 @@ TEST_CASE("Verdict: a missing reference is kept for a week, then tried again", "
   REQUIRE(soon);
   CHECK(soon->state == VerdictState::NoReference);
   CHECK_FALSE(cached_verdict(file, key, now + (kVerdictNoReferenceDays + 1) * 24 * 3600));
+  // E52-03: a short life, not a week without a verdict.
+  CHECK_FALSE(cached_verdict(file, key, now + 2 * 24 * 3600));
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Verdict: a kept crash or loss expires (E57-01, E63-07)", "[app][kernel_verdict]") {
+  const std::filesystem::path dir = fresh_dir("crash");
+  const std::filesystem::path model = dir / "span.onnx";
+  std::ofstream(model) << "modele";
+  const std::filesystem::path file = dir / "kernel-verdicts.tsv";
+  const std::time_t now = 1'800'000'000;
+  constexpr std::time_t kDay = 24 * 3600;
+  const KernelVerdictKey crash{.network = "crash:gmfss:span", .card = "RTX 4070 Ti", .model = model};
+  KernelVerdictKey lost = crash;
+  lost.network = "crash:rife-motion:span";
+  KernelVerdictKey seen = crash;
+  seen.network = "crash:span";
+  REQUIRE(keep_verdict(file, crash, {.state = VerdictState::Crashed, .kept = now}));
+  REQUIRE(keep_verdict(file, lost, {.state = VerdictState::LostTwice, .kept = now}));
+  REQUIRE(keep_verdict(file, seen, {.state = VerdictState::LossSeen, .kept = now}));
+  // Read back as kept, each under its own chain: a crash in GMFSS is not RIFE's.
+  REQUIRE(cached_verdict(file, crash, now + kDay));
+  CHECK(cached_verdict(file, crash, now + kDay)->state == VerdictState::Crashed);
+  CHECK(cached_verdict(file, lost, now + kDay)->state == VerdictState::LostTwice);
+  CHECK(cached_verdict(file, seen, now + 60)->state == VerdictState::LossSeen);
+  // A first loss is only one for kVerdictLossWindowS; a repeated loss for days; a crash for a month.
+  CHECK_FALSE(cached_verdict(file, seen, now + kVerdictLossWindowS + 1));
+  CHECK_FALSE(cached_verdict(file, lost, now + (kVerdictLostTwiceDays * kDay) + 1));
+  CHECK(cached_verdict(file, crash, now + (kVerdictCrashDays * kDay) - 1));
+  CHECK_FALSE(cached_verdict(file, crash, now + (kVerdictCrashDays * kDay) + 1));
+  // A passed or refused image keeps no date of end.
+  CHECK_FALSE(verdict_life_s(VerdictState::Passed));
+  CHECK_FALSE(verdict_life_s(VerdictState::Refused));
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Verdict: \"Retry\" forgets every kept refusal but the passed verdicts (E52-17)",
+          "[app][kernel_verdict]") {
+  const std::filesystem::path dir = fresh_dir("forget");
+  const std::filesystem::path model = dir / "span.onnx";
+  std::ofstream(model) << "modele";
+  const std::filesystem::path file = dir / "kernel-verdicts.tsv";
+  CHECK(forget_refusals(file));  // no file: nothing to forget
+  const KernelVerdictKey passed{.network = "span", .card = "RTX 4070 Ti", .model = model, .width = 1920};
+  KernelVerdictKey refused = passed;
+  refused.width = 1280;
+  KernelVerdictKey noref = passed;
+  noref.network = "gmfss";
+  KernelVerdictKey crash = passed;
+  crash.network = "crash:span";
+  REQUIRE(keep_verdict(file, passed, {.state = VerdictState::Passed, .psnr_db = 45.0}));
+  REQUIRE(keep_verdict(file, refused, {.state = VerdictState::Refused, .psnr_db = 20.0}));
+  REQUIRE(keep_verdict(file, noref, {.state = VerdictState::NoReference}));
+  REQUIRE(keep_verdict(file, crash, {.state = VerdictState::Crashed}));
+  std::ofstream(file, std::ios::app) << "an old crash line\trefus\t0.00\n";
+  REQUIRE(forget_refusals(file));
+  CHECK(cached_verdict(file, passed));
+  CHECK_FALSE(cached_verdict(file, refused));
+  CHECK_FALSE(cached_verdict(file, noref));
+  CHECK_FALSE(cached_verdict(file, crash));
+  int lines = 0;
+  {
+    std::ifstream in(file);
+    for (std::string line; std::getline(in, line);) ++lines;
+  }
+  CHECK(lines == 1);
   std::filesystem::remove_all(dir);
 }
 

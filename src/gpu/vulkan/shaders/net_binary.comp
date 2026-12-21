@@ -42,7 +42,26 @@ void main() {
   } else if (OP == 3u) {
     v = a / b;
   } else if (OP == 4u) {
-    v = a - b * trunc(a / b);
+    // fmod: the sign of a, below |b|. b × q is split exactly into p + e (Dekker's product, Veltkamp split by
+    // 4097 = 2^12 + 1; precise, so that nothing is fused or reordered; an fma is not fused on every driver):
+    // a - p is exact (Sterbenz), the remainder is rounded once. Near a multiple of b, a / b rounds across an
+    // integer and q is one off: the remainder is brought back by one |b|.
+    precise float q = trunc(a / b);
+    precise float p = b * q;
+    precise float cb = b * 4097.0;
+    precise float bh = cb - (cb - b);
+    precise float bl = b - bh;
+    precise float cq = q * 4097.0;
+    precise float qh = cq - (cq - q);
+    precise float ql = q - qh;
+    precise float e = ((bh * qh - p) + bh * ql + bl * qh) + bl * ql;
+    precise float r = (a - p) - e;
+    if (r != 0.0 && sign(r) != sign(a)) {
+      r += sign(a) * abs(b);
+    } else if (abs(r) >= abs(b)) {
+      r -= sign(a) * abs(b);
+    }
+    v = r;
   } else {
     v = a < 0.0 ? a * b : a;
   }

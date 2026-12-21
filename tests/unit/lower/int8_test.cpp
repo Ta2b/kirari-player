@@ -127,6 +127,39 @@ TEST_CASE("int8: weights stored as per-channel integers fold into q × scale", "
   }
 }
 
+// A scale of shape [1] is a scalar, as the pair fusion reads it; it was refused as DequantizeLinear unknown.
+TEST_CASE("int8: integer weights with a scale of shape [1] fold into q × scale", "[lower][int8]") {
+  ModelBuilder m(19);
+  m.input("x", {1, 2, 4, 4});
+  const std::vector<int> q = {-128, 127, 5, -3, 0, 64};
+  m.initializer(int8_values("wq", {3, 2, 1, 1}, q)).weight("s", {1}, {0.01F});
+  m.node("DequantizeLinear", {"wq", "s"}, {"wd"}, {attr_int("axis", 0)});
+  m.node("Conv", {"x", "wd"}, {"y"});
+  m.output("y");
+  const Graph graph = build(m);
+  const TensorId id = find_tensor(graph, "wd").value_or(kNoTensor);
+  REQUIRE(id != kNoTensor);
+  REQUIRE(graph.tensors[id].kind == TensorKind::Constant);
+  for (std::size_t k = 0; k < q.size(); ++k)
+    CHECK(graph.tensors[id].value.f[k] == static_cast<float>(q[k]) * 0.01F);
+}
+
+// The DequantizeLinear's scale sets the output's type: a Q in float and a DQ in float16 are not one pair.
+TEST_CASE("int8: a Q/DQ pair with two scale types is not fused", "[lower][int8]") {
+  ModelBuilder m(19);
+  m.input("x", {1, 1, 2, 4});
+  // 0.125, exact in both types: the same values, two types.
+  m.weight("s", {}, {0.125F}).initializer(tensor_f16("s16", {}, std::vector<float>{0.125F}));
+  m.initializer(int8_zero("zq")).initializer(int8_zero("zd"));
+  m.node("QuantizeLinear", {"x", "s", "zq"}, {"q"});
+  m.node("DequantizeLinear", {"q", "s16", "zd"}, {"y"});
+  m.output("y");
+  auto graph = load_onnx(m.bytes());
+  REQUIRE_FALSE(graph);
+  CHECK(graph.error().code == kirari::RefusalCode::OperatorUnknown);
+  CHECK(graph.error().detail == "QuantizeLinear");
+}
+
 TEST_CASE("int8: the FakeQuantInt8 nodes enter the Convs on the INT8 grid, without changing the computation",
           "[lower][int8]") {
   ModelBuilder m(19);

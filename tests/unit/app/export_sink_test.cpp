@@ -4,9 +4,11 @@
 #include "app/play/export/export_sink.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -132,6 +134,31 @@ TEST_CASE("CUDA sink: one frame per slot, taken finished, replaced by a fresh on
   CHECK(pool.held() == 4);
   sink->reset();  // all promised writes are signalled: the frames come back
   CHECK(pool.held() == 0);
+}
+
+// A pair of the heaviest chain on a modest card takes seconds: the sink waits for its writes as long as the
+// GPU keeps signalling some, instead of giving them up after a fixed delay and freeing frames it still
+// writes.
+TEST_CASE("CUDA sink: slow writes are waited for while signals keep coming", "[app][export][sink]") {
+  HostPool pool;
+  auto sink = ExportSink::open(setup_for(pool));
+  REQUIRE(sink);
+  std::atomic<std::uint64_t>* first = (*sink)->target(0, 1).done;
+  std::atomic<std::uint64_t>* second = (*sink)->target(1, 1).done;
+  CHECK((*sink)->signalled() == 0);
+  std::jthread gpu([first, second] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1'500));
+    first->store(1, std::memory_order_release);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1'500));
+    second->store(1, std::memory_order_release);
+  });
+  const auto start = std::chrono::steady_clock::now();
+  // Destroyed at once: the second write is signalled 3 s later, beyond a fixed 2 s, but the first one comes
+  // in between and shows that the GPU progresses.
+  sink->reset();
+  CHECK(std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(2'900));
+  CHECK(pool.held() == 0);
+  static_assert(ExportSink::kStallTimeoutUs >= 30'000'000);
 }
 
 TEST_CASE("CUDA sink: size, format and slot-count refusals", "[app][export][sink]") {

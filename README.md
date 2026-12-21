@@ -31,7 +31,7 @@
 
 | GPU | Backend | Status |
 |---|---|---|
-| **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (native kernels, bundled) | Primarily developed & benchmarked on RTX 4070 Ti (Linux). When a video opens, a kernel verdict checks SPAN output against the Vulkan reference and automatically falls back to Vulkan if anything disagrees. |
+| **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (native kernels, bundled) | Primarily developed & benchmarked on RTX 4070 Ti (Linux). When a video opens, a kernel verdict checks the output of every network loaded under CUDA (SPAN, TemporalFix, RIFE, DistilDRBA, GMFSS) against the Vulkan reference on synthetic frames, and falls back to Vulkan if anything disagrees; its thresholds are derived, not yet measured on real cards. |
 | **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Tested on AMD Radeon RX 6500 (Linux): ArtCNN Light + DistilDRBA chosen by hand run at 50 fps (60 Hz display, Highest rate). Without matrix cores, Auto picks ArtCNN instead of AnimeJaNai. Not yet tested on Intel. |
 
 > [!IMPORTANT]
@@ -77,4 +77,4 @@ ctest --preset linux-prefix
 
 ## License
 
-Source code is licensed under the **[Mozilla Public License 2.0](LICENSE)**. Bundled ML models keep their respective licenses: AnimeJaNai under **CC BY-NC-SA 4.0** (non-commercial), RIFE, DistilDRBA, ArtCNN, and Anime4K under **MIT**, GMFSS Fortuna Union under **MIT and Apache 2.0**, TemporalFix under **Apache 2.0**. Full attribution and notices are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Source code is licensed under the **[Mozilla Public License 2.0](LICENSE)**. Bundled ML models keep their respective licenses: AnimeJaNai under **CC BY-NC-SA 4.0** (non-commercial), RIFE, DistilDRBA, ArtCNN, and Anime4K under **MIT**, GMFSS Fortuna Union under **MIT and Apache 2.0**, TemporalFix under **Apache 2.0**. The HDR LUTs in `data/luts` came without a named author or license (see [`data/luts/ATTRIBUTION.md`](data/luts/ATTRIBUTION.md)). Full attribution and notices are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

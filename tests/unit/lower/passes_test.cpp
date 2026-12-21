@@ -268,6 +268,25 @@ TEST_CASE("passes: F16 constants folded, type kept", "[lower][passes]") {
   CHECK(after.tensors[after.outputs[0]].type == DataType::F16);
 }
 
+// Weights of 1000 by 100 is 10^5, beyond float16: the Mul stays out of the Conv, whose outputs stay finite.
+TEST_CASE("passes: a Mul whose fused weights would overflow float16 is not fused", "[lower][passes]") {
+  ModelBuilder m;
+  m.input("x", {1, 2, 4, 4}, onnx::kFloat16)
+      .initializer(tensor_f16("w", {4, 2, 3, 3}, std::vector<float>(72, 1000.0F)))
+      .initializer(tensor_f16("s", {1, 4, 1, 1}, std::vector<float>{100, 100, 100, 100}))
+      .node("Conv", {"x", "w"}, {"c"}, {attr_ints("pads", {1, 1, 1, 1})})
+      .node("Mul", {"c", "s"}, {"y"})
+      .output("y");
+  const Graph before = build(m);
+  Graph after;
+  std::vector<float> input = sequence(32, -1e-3F, 1e-3F, 43);
+  for (float& v : input) v = round_to_half(v);
+  const PassStats stats =
+      check_preserved(before, after, {{.name = "x", .value = floats({1, 2, 4, 4}, input, DataType::F16)}});
+  CHECK(stats.bias == 0);
+  CHECK(std::ranges::count(after.nodes, OpKind::Mul, &Node::op) == 1);
+}
+
 TEST_CASE("passes: Sub, Div, Clip and Tanh folded, residual followed by an activation", "[lower][passes]") {
   ModelBuilder m;
   m.input("x", {1, 3, 5, 5})

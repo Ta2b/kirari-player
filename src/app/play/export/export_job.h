@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -103,6 +104,15 @@ std::uintmax_t export_bytes_floor(ExportSize size, media::Rational rate, std::in
 
 // The folder is on a FAT (FAT32, vfat, msdos): a file there does not exceed 4 GiB.
 bool on_fat32(const std::filesystem::path& dir);
+
+// The destination, checked before preparing the engines so that a refusal does not come after them: not the
+// source, an existing folder that accepts a file whose name is as long as the destination's (a path beyond
+// the system's limit is refused there too), at least 512 MiB free and floor_bytes (export_bytes_floor), and
+// not on a FAT drive (kExportFatKey: a file stops at 4 GiB, which an episode in 4K exceeds). fat: on_fat32,
+// replaced by the tests.
+std::optional<Refusal> destination_problem(
+    const std::filesystem::path& output, const std::filesystem::path& source, std::uintmax_t floor_bytes,
+    const std::function<bool(const std::filesystem::path&)>& fat = on_fat32);
 
 // "Episode 01 [kirari 3840x2160 47.952fps].mkv" next to the source; "(2)", "(3)"… if the name is taken; an
 // empty path if "(999)" is too. The source's name is bounded to 160 bytes.

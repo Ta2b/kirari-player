@@ -10,11 +10,11 @@
 //   110 fps. They are therefore counted apart and left out of the back-pressure (--display-loss-pressure puts
 //   them back in).
 //
-// - The swapchain's presentation mode (--swap-mode): FIFO stays the default; mailbox, immediate and relaxed
-//   (relaxed FIFO) are trials to compare in playback. libplacebo falls back to FIFO if the surface does not
+// - The swapchain's presentation mode (--swap-mode, a --debug tool): FIFO is the default; mailbox, immediate
+//   and relaxed (relaxed FIFO) serve diagnosis only. libplacebo falls back to FIFO if the surface does not
 //   offer it, and says so in the log.
 //
-// - The margin under a VRR screen's maximum (--vrr-margin, 1 % by default).
+// - The margin under a VRR screen's maximum (--vrr-margin, a --debug tool, 1 % by default).
 //
 // - An end-of-session line says what bounded the cadence: the screen, the service time or the back-pressure.
 //

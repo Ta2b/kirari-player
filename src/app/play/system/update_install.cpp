@@ -474,7 +474,8 @@ const auto forget_fetched = [](UpdateState& s) {
 };
 
 // The same, hashed again before it is prepared: a file that changed since its download is removed and
-// forgotten.
+// forgotten. One that cannot be read this time (held by an antivirus or an indexer) is kept for a later
+// round, as fetch_package keeps it.
 std::expected<std::optional<fs::path>, Refusal> fetched_checked(const fs::path& state_file,
                                                                 const UpdateState& state,
                                                                 std::string_view version,
@@ -482,7 +483,8 @@ std::expected<std::optional<fs::path>, Refusal> fetched_checked(const fs::path& 
   auto file = fetched_file(state, version, place);
   if (!file) return std::nullopt;
   const auto hash = onnx::sha256_file(*file);
-  if (hash && *hash == state.fetched_sha256) return file;
+  if (!hash) return std::unexpected(hash.error());
+  if (*hash == state.fetched_sha256) return file;
   remove_quietly(*file);
   std::ignore = change_update_state(state_file, forget_fetched);
   return refuse(RefusalCode::HashMismatch,

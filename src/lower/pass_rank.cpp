@@ -211,6 +211,11 @@ bool rewire(Graph& graph, Node& node, bool rank5) {
 }
 
 std::optional<Graph> squeezed(const Graph& graph) {
+  // Nothing of rank 5: no copy of the graph and its weights.
+  bool any = false;
+  for (TensorId id = 0; id < graph.tensors.size() && !any; ++id)
+    any = squeezable(graph, graph.tensors[id], id);
+  if (!any) return std::nullopt;
   Graph out = graph;
   std::vector<bool> changed(out.tensors.size(), false);
   for (TensorId id = 0; id < out.tensors.size(); ++id) {

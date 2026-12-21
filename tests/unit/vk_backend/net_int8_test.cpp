@@ -20,6 +20,7 @@
 #include "lower/import.h"
 #include "lower/int8.h"
 #include "lower/int8_weights.h"
+#include "lower/ops.h"
 #include "lower/passes.h"
 #include "lower/shape.h"
 #include "net_rig.h"
@@ -79,7 +80,7 @@ ModelBuilder int8_chain(bool half, std::int64_t channels) {
   add_weight(m, "b2", {channels}, half, 84);
   const auto same = attr_ints("pads", {1, 1, 1, 1});
   m.node("Conv", {"x", "w1", "b1"}, {"c1"}, {same}).node("Relu", {"c1"}, {"r1"});
-  m.node("FakeQuantInt8", {"r1", "s"}, {"q1"});
+  m.node("FakeQuantInt8", {"r1", "s"}, {"q1"}, {}, kirari::lower::kInternalDomain);
   m.node("Conv", {"q1", "w2", "b2"}, {"y"}, {same}).output("y", type);
   return m;
 }
@@ -111,13 +112,14 @@ TEST_CASE("Network: FakeQuantInt8 alone and Conv rounded to INT8, direct kernel 
   m.initializer(kirari::lower::test::tensor_f32("s1", {}, std::vector<float>{0.02F}));
   m.initializer(kirari::lower::test::tensor_f32("s2", {}, std::vector<float>{0.05F}));
   m.initializer(kirari::lower::test::tensor_f32("s3", {}, std::vector<float>{0.01F}));
-  m.node("FakeQuantInt8", {"x", "s1"}, {"xq"});
+  m.node("FakeQuantInt8", {"x", "s1"}, {"xq"}, {}, kirari::lower::kInternalDomain);
   m.node("Conv", {"xq", "w1", "b1"}, {"t1"}, {attr_ints("pads", {1, 1, 1, 1})});
-  m.node("FakeQuantInt8", {"t1", "s2"}, {"t1q"});
+  m.node("FakeQuantInt8", {"t1", "s2"}, {"t1q"}, {}, kirari::lower::kInternalDomain);
   m.node("Conv", {"t1q", "w2"}, {"t2"});
   m.node("Add", {"t2", "t1q"}, {"sum"});
   m.node("Relu", {"sum"}, {"r"});
-  m.node("FakeQuantInt8", {"r", "s3"}, {"y"});  // read by the graph's output: a separate node
+  m.node("FakeQuantInt8", {"r", "s3"}, {"y"}, {},
+         kirari::lower::kInternalDomain);  // read by the graph's output: a separate node
   m.output("y");
   const kirari::lower::Graph graph = build(m);
   std::size_t quantized = 0;

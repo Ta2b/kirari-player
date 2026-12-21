@@ -10,13 +10,25 @@ option(KIRARI_HARDWARE_TESTS "Register the hidden tests that need a real card or
 # On the reference PC (windows-rtx), a hardware test that skips (missing driver, model not found) is a
 # failure, not a green "Skipped": otherwise, everything turns green with the skipped tests.
 option(KIRARI_HARDWARE_TESTS_STRICT "A skipped hardware test fails (the reference PC)" OFF)
+# Catch2 returns 0 when only some cases of a group skip (a missing model or exported graph), so ctest's report
+# shows the group as passed: each hardware test also writes Catch's own JUnit report, one file per ctest test
+# named by MAKE_C_IDENTIFIER, which hardware_report.py reads case by case (--cases).
+set(KIRARI_HARDWARE_CASES_DIR "${CMAKE_BINARY_DIR}/hardware-cases")
+if(KIRARI_HARDWARE_TESTS)
+  file(MAKE_DIRECTORY "${KIRARI_HARDWARE_CASES_DIR}")
+endif()
+function(kirari_hardware_reporter out name)
+  string(MAKE_C_IDENTIFIER "${name}" id)
+  set(${out} --reporter console --reporter "junit::out=${KIRARI_HARDWARE_CASES_DIR}/${id}.xml" PARENT_SCOPE)
+endfunction()
 function(kirari_add_hardware_tests target label timeout)
   if(NOT KIRARI_HARDWARE_TESTS)
     return()
   endif()
   foreach(group IN LISTS ARGN)
     set(name "${label}: ${target} ${group}")
-    add_test(NAME "${name}" COMMAND ${target} "[.${group}]")
+    kirari_hardware_reporter(reporter "${name}")
+    add_test(NAME "${name}" COMMAND ${target} "[.${group}]" ${reporter})
     set_tests_properties("${name}" PROPERTIES LABELS ${label} TIMEOUT ${timeout} RUN_SERIAL TRUE)
     if(NOT KIRARI_HARDWARE_TESTS_STRICT)
       set_tests_properties("${name}" PROPERTIES SKIP_RETURN_CODE 4)

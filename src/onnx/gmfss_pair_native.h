@@ -1,10 +1,10 @@
 // The FeatureNet and the MetricNet of GMFSS Fortuna Union's pair read for the native kernels of the CUDA
-// backend (--gmfss-native, docs/engines.md): the convolution weights and the PReLU slopes, taken from the
-// ONNX that tools/gmfss/export_gmfss.py exports (initializers gmfss.feat_ext.<block>.<i>,
-// gmfss.metricnet.<module>). The structure is that of the wheel's code, held here as a table like for the
-// GridNet (gmfss_native.h) and read back in the graph: each convolution by its nodes and their attributes,
-// the decomposed PReLU in front, the tensor read and, in the MetricNet, the residual's sum. The FeatureNet is
-// read only once: both images go through the same weights.
+// backend (docs/engines.md: a refusal sends the chain to Vulkan): the convolution weights and the PReLU
+// slopes, taken from the ONNX that tools/gmfss/export_gmfss.py exports (initializers
+// gmfss.feat_ext.<block>.<i>, gmfss.metricnet.<module>). The structure is that of the wheel's code, held here
+// as a table like for the GridNet (gmfss_native.h) and read back in the graph: each convolution by its nodes
+// and their attributes, the decomposed PReLU in front, the tensor read and, in the MetricNet, the residual's
+// sum. The FeatureNet is read only once: both images go through the same weights.
 //
 // The weights are read in an FP16 pair (gmfss_fortuna_union_pair.onnx): they are the same there at all the
 // flow's scales.

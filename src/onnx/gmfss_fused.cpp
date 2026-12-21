@@ -151,16 +151,17 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_fused(const std::file
         parsed && parsed->height == height && parsed->width == width && pieces_intact(dir, *parsed))
       return manifest_path;
   }
+  // The fusion is a piece under its own name, which the manifest reader checks like the derived ones.
+  const std::string fusion_name = core::to_utf8(fusion.filename());
+  if (auto portable = portable_piece(fusion_name); !portable)
+    return std::unexpected(std::move(portable.error()));
   auto bytes = read_onnx_bytes(fusion);
   if (!bytes) return std::unexpected(std::move(bytes.error()));
   auto ifnet = gmfss_ifnet(*bytes, height, width);
   if (!ifnet) return std::unexpected(std::move(ifnet.error()));
   // The fusion first, as it is; then the derived IFNet.
-  GmfssFusedManifest manifest{.height = height,
-                              .width = width,
-                              .pieces = {core::to_utf8(fusion.filename())},
-                              .sizes = {bytes->size()},
-                              .digests = {*sha}};
+  GmfssFusedManifest manifest{
+      .height = height, .width = width, .pieces = {fusion_name}, .sizes = {bytes->size()}, .digests = {*sha}};
   if (auto kept = keep_piece(dir, std::format("{}-ifnet.onnx", stem), *ifnet, manifest); !kept)
     return std::unexpected(std::move(kept.error()));
   if (auto written = write_manifest(manifest_path, format_gmfss_manifest(manifest)); !written)

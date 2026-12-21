@@ -283,7 +283,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     StageFailure& failure = chain.error();
     if (failure.refusal.key == kWindowClosedKey) return std::nullopt;  // window closed, like "q"
     // The verdict moved the chain to Vulkan: the same round again on it, nothing remembered.
-    if (failure.refusal.key == kVerdictMovedKey) {
+    if (restarts_on_vulkan(failure)) {
       moved_to_vulkan = true;
       continue;
     }
@@ -430,11 +430,13 @@ std::optional<StageFailure> moved_to_vulkan(Player& p, const gpu::BackendInit& i
   if (auto moved = move_chain_to_vulkan(p, init, c, refused); !moved) {
     log_channel("app")->warn("kernel verdict: no Vulkan to take over ({}); the CUDA chain stays",
                              moved.error().detail);
+    // A picture judged wrong is not served without a word.
+    const i18n::Translated said =
+        i18n::ui_tr("Our CUDA kernels were refused on this card and Vulkan cannot take over (see log)");
+    p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
     return std::nullopt;
   }
-  return StageFailure{.refusal = Refusal{.code = RefusalCode::FeatureUnavailable,
-                                         .detail = "kernel verdict: the chain moves to Vulkan",
-                                         .key = std::string(kVerdictMovedKey)}};
+  return moved_to_vulkan_failure();
 }
 
 // SPAN, then a refusal of its kernels already kept on this card: the other networks are not loaded under CUDA
@@ -459,7 +461,7 @@ std::optional<StageFailure> loaded_chain_refused(Player& p, const gpu::BackendIn
                ChainStage::Motion)
         .error();
   const ChainJudgement judged = check_chain_kernels(p, init, c, settings);
-  if (judged.check != KernelCheck::Refused) return std::nullopt;
+  if (!moves_to_vulkan(judged)) return std::nullopt;
   return moved_to_vulkan(p, init, c, judged);
 }
 

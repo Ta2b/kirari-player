@@ -369,6 +369,17 @@ TEST_CASE("The manifest of a fused DistilDRBA is written, read back and refuses 
   wide.width = 320;
   CHECK(parse_drba_manifest(format_drba_manifest(wide)));
   CHECK_FALSE(parse_drba_manifest("kirari-drba-fused 2\nsize 192 320\ntail 4\n"));
+  // Trailing text after a number: refused, as the TemporalFix and GMFSS manifests refuse it.
+  std::string text = format_drba_manifest(manifest);
+  REQUIRE(parse_drba_manifest(text));
+  const auto with = [&](std::string_view from, std::string_view to) {
+    std::string changed = text;
+    changed.replace(changed.find(from), from.size(), to);
+    return changed;
+  };
+  CHECK_FALSE(parse_drba_manifest(with("size 192 320\n", "size 192 320 xyz\n")));
+  CHECK_FALSE(parse_drba_manifest(with("size 192 320\n", "size 192 320x\n")));
+  CHECK_FALSE(parse_drba_manifest(with("tail 4\n", "tail 4 xyz\n")));
   CHECK_FALSE(parse_drba_manifest(""));
   CHECK_FALSE(parse_drba_manifest("kirari-drba-fused 1\nunknown 1\n"));
 }

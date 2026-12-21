@@ -6,7 +6,7 @@
 kirari_add_module(app
   SOURCES
     # player/: the process and its threads (launch, options, wiring, loop)
-    play/player/after_gap.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/gpu_profile_out.cpp
+    play/player/after_gap.cpp play/player/bench_env.cpp play/player/bridges.cpp play/player/crash_dump.cpp play/player/gpu_profile_out.cpp
     play/player/gpu_telemetry.cpp play/player/gpu_counters.cpp play/player/latest_writer.cpp play/player/launch_data.cpp
     play/player/mapped_file.cpp play/player/options.cpp play/player/options_usage.cpp play/player/pipeline.cpp
     play/player/player.cpp play/player/player_after.cpp play/player/player_engines.cpp
@@ -70,7 +70,7 @@ kirari_add_module(app
     play/settings/settings_toml_lenient.cpp
     # engines/: installing, building and deriving the engines
     play/engines/backend_library.cpp play/engines/derived_model.cpp play/engines/drba_model.cpp
-    play/engines/engine_build.cpp play/engines/cuda_arch.cpp play/engines/nvidia_generations.cpp
+    play/engines/engine_build.cpp play/engines/cuda_loss.cpp play/engines/cuda_arch.cpp play/engines/nvidia_generations.cpp
    
     play/engines/engine_switch.cpp play/engines/engine_tools.cpp
     play/engines/gmfss_model.cpp

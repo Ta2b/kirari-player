@@ -177,6 +177,10 @@ def main() -> int:
         episode_ceiling = PER_EPISODE_CEILINGS.get(name, "")
         lines.append(f"| {name} | {first} | {last} | {content} | {CEILINGS[name]} | {episode_text} | "
                      f"{episode_ceiling} |")
+        # The resident memory is always readable: without a slope past the first hour, the sampler failed, and
+        # a run without readings must not pass.
+        if p is None and name == "rss_mio" and args.hours > 1:
+            failure.append("rss_mio: fewer than three readings after the first hour, no slope to judge")
         if p is not None and p > CEILINGS[name]:
             failure.append(f"{name} rises by {p:.1f} per hour (ceiling {CEILINGS[name]})")
         if episode is not None and name in PER_EPISODE_CEILINGS and episode > PER_EPISODE_CEILINGS[name]:

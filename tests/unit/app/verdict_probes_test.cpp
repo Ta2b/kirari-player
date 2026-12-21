@@ -1,0 +1,326 @@
+// The verdict passes of the interpolation networks take playback's calls (app/play/engines/verdict_probes.h):
+// a host backend records each warp, its motion and its target, and each pair GMFSS takes, without computing.
+#include "app/play/engines/verdict_probes.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <format>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/frame.h"
+#include "core/ring.h"
+#include "kernels/spec/distil_drba.h"
+#include "kernels/spec/gmfss.h"
+#include "kernels/spec/rife.h"
+
+namespace kirari::app::play {
+namespace {
+
+class HostTensor final : public gpu::TensorBuffer {
+ public:
+  explicit HostTensor(gpu::Tensor tensor) : tensor_(tensor) {}
+  const gpu::Tensor& tensor() const override { return tensor_; }
+
+ private:
+  gpu::Tensor tensor_;
+};
+
+class Engine final : public gpu::Engine {
+ public:
+  Engine(std::vector<std::string> inputs, std::vector<std::string> outputs)
+      : inputs_(std::move(inputs)), outputs_(std::move(outputs)) {}
+  std::span<const std::string> input_names() const override { return inputs_; }
+  std::span<const std::string> output_names() const override { return outputs_; }
+  void next_times_only() override { ++times_only; }
+  bool next_gmfss_pair(bool follows) override {
+    pairs.push_back(follows);
+    return follows;
+  }
+  int times_only = 0;
+  std::vector<bool> pairs;  // the follows of each GMFSS pair
+
+ private:
+  std::vector<std::string> inputs_;
+  std::vector<std::string> outputs_;
+};
+
+// A warp as the backend received it.
+struct Warped {
+  std::string op;
+  gpu::Motion motion;
+  bool previous = false;  // the poses' previous middle
+  float t = 0.0F;
+  int width = 0;  // of a and b
+};
+
+class RecordingBackend final : public gpu::Backend, public gpu::KernelOps {
+ public:
+  bool ring_targets = true;
+  std::vector<Warped> warps;
+
+  gpu::BackendCaps capabilities() const override { return {.name = "host", .ring_targets = ring_targets}; }
+  gpu::DeviceMatch match(const DeviceUuid& /*render_device*/) const override {
+    return gpu::DeviceMatch::Same;
+  }
+  std::expected<gpu::Artifact, Refusal> build(const gpu::ModelSpec& /*model*/,
+                                              const gpu::ShapeSet& /*shapes*/,
+                                              gpu::Progress& /*progress*/) override {
+    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "host"});
+  }
+  std::expected<std::unique_ptr<gpu::Engine>, Refusal> load(const gpu::Artifact& /*artifact*/) override {
+    return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "host"});
+  }
+  std::expected<std::unique_ptr<gpu::TensorBuffer>, Refusal> alloc_tensor(gpu::TensorType type,
+                                                                          const gpu::Shape& shape) override {
+    return std::make_unique<HostTensor>(gpu::Tensor{.type = type, .shape = shape, .handle = next_++});
+  }
+  gpu::KernelOps* kernels() override { return this; }
+  std::expected<void, Refusal> enqueue(gpu::Engine& /*engine*/, std::span<const gpu::Tensor> /*inputs*/,
+                                       std::span<gpu::Tensor> /*outputs*/) override {
+    return {};
+  }
+  std::expected<gpu::Fence, Refusal> signal() override { return gpu::Fence{.handle = 1, .value = 1}; }
+  std::expected<void, Refusal> wait(const gpu::Fence& /*fence*/) override { return {}; }
+
+  bool fused_deband = true;
+  std::vector<DecodedFrame> ingested;
+  std::vector<gpu::IngestSpec> specs;
+  int debanded = 0;
+  std::expected<void, Refusal> ingest(const DecodedFrame& frame, const gpu::IngestSpec& spec,
+                                      const gpu::Tensor& /*rgb*/) override {
+    ingested.push_back(frame);
+    specs.push_back(spec);
+    return {};
+  }
+  bool debands_on_ingest() const override { return fused_deband; }
+  std::expected<void, Refusal> deband(const gpu::Tensor& /*rgb*/) override {
+    ++debanded;
+    return {};
+  }
+  std::expected<void, Refusal> resample(const gpu::Tensor& /*in*/, kernels::Filter /*filter*/,
+                                        const gpu::Tensor& /*out*/) override {
+    return {};
+  }
+  std::expected<void, Refusal> rife_crop(const gpu::Tensor& /*padded*/, const gpu::Tensor& /*out*/) override {
+    return {};
+  }
+  std::expected<void, Refusal> warp_blend(const gpu::Tensor& a, const gpu::Tensor& /*b*/,
+                                          const gpu::Motion& motion, float t,
+                                          const gpu::Tensor& /*out*/) override {
+    warps.push_back(
+        {.op = "warp_blend", .motion = motion, .t = t, .width = static_cast<int>(a.shape.dims[3])});
+    return {};
+  }
+  std::expected<void, Refusal> warp_blend_poses(const gpu::Tensor& a, const gpu::Tensor& /*b*/,
+                                                const gpu::Motion& motion, const gpu::Motion* previous,
+                                                float t, const gpu::Tensor& /*out*/) override {
+    warps.push_back({.op = "warp_blend_poses",
+                     .motion = motion,
+                     .previous = previous != nullptr,
+                     .t = t,
+                     .width = static_cast<int>(a.shape.dims[3])});
+    return {};
+  }
+  std::expected<void, Refusal> warp_blend_ring(const gpu::Tensor& a, const gpu::Tensor& /*b*/,
+                                               const gpu::Motion& motion, float t,
+                                               const gpu::RingTarget& /*target*/) override {
+    warps.push_back(
+        {.op = "warp_blend_ring", .motion = motion, .t = t, .width = static_cast<int>(a.shape.dims[3])});
+    return {};
+  }
+  std::expected<void, Refusal> read_ring(const RingSlotDesc& /*slot*/, const gpu::RingWrite& /*sync*/,
+                                         const gpu::Tensor& /*rgb*/) override {
+    return {};
+  }
+  std::expected<void, Refusal> write_ring(const gpu::Tensor& /*rgb*/, const RingSlotDesc& /*slot*/,
+                                          const gpu::RingWrite& /*sync*/) override {
+    return {};
+  }
+  std::expected<void, Refusal> rife_input(const gpu::Tensor& /*a*/, const gpu::Tensor& /*b*/, float /*t*/,
+                                          const gpu::Tensor& /*input*/) override {
+    return {};
+  }
+  std::expected<void, Refusal> rife_time(const gpu::Tensor& /*input*/, float /*t*/) override { return {}; }
+  std::expected<void, Refusal> gmfss_frames(const gpu::Tensor& /*a*/, const gpu::Tensor& /*b*/,
+                                            const gpu::Tensor& /*frames*/) override {
+    return {};
+  }
+  std::expected<void, Refusal> soft_splat_fill(std::span<const SplatJob> /*jobs*/,
+                                               const gpu::Tensor& /*time*/, float /*t*/) override {
+    return {};
+  }
+  // Each tensor reads back as zeros: the passes' images are not judged here, only their calls.
+  std::expected<void, Refusal> write_tensor(const gpu::Tensor& /*tensor*/,
+                                            std::span<const std::byte> /*bytes*/) override {
+    return {};
+  }
+  std::expected<void, Refusal> read_tensor(const gpu::Tensor& /*tensor*/,
+                                           std::span<std::byte> bytes) override {
+    std::ranges::fill(bytes, std::byte{0});
+    return {};
+  }
+
+  std::size_t count(std::string_view op) const {
+    return static_cast<std::size_t>(std::ranges::count(warps, op, &Warped::op));
+  }
+
+ private:
+  std::uintptr_t next_ = 1;
+};
+
+constexpr int kWidth = 64;
+constexpr int kHeight = 32;
+
+TEST_CASE("Verdict passes: the RIFE verdict warps like playback", "[app][kernel_verdict]") {
+  RecordingBackend backend;
+  Engine engine({"input"}, {"flow", "mask"});
+  const RingSlotDesc slot{.width = kWidth, .height = kHeight};
+  const RifeProbe probe{.geometry = kernels::rife_geometry(kWidth, kHeight),
+                        .width = kWidth,
+                        .height = kHeight,
+                        .motion = true,
+                        .play = {.warp = kernels::RifeWarp::CatmullRom, .pan_lock = true, .slot = &slot}};
+  const auto shots = rife_verdict_pass(backend, engine, probe);
+  INFO((shots ? "" : shots.error().detail));
+  REQUIRE(shots);
+  // Playback's filter and global motion on every warp but the poses', which keep the pair's own motion.
+  for (const Warped& w : backend.warps) {
+    CHECK(w.motion.warp == kernels::RifeWarp::CatmullRom);
+    CHECK(w.motion.pan_lock == (w.op != "warp_blend_poses"));
+  }
+  const auto from_middle = [](const Warped& w) { return !w.motion.at_instant && w.t != 0.5F; };
+  CHECK(std::ranges::count_if(backend.warps, from_middle) >= 3);
+  CHECK(backend.count("warp_blend_poses") == 1);
+  CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.previous; }));
+  CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.width == 2 * kWidth; }));
+  CHECK(backend.count("warp_blend_ring") == 1);
+  // The ring's shot is compared with the tensor shot of the same warp, clamped.
+  const auto ring = std::ranges::find_if(*shots, [](const VerdictShot& s) { return s.clamped; });
+  REQUIRE(ring != shots->end());
+  CHECK((*shots)[ring->reference].what.starts_with("from the middle"));
+  // Without a slot (the reference side), the same shots but the ring's.
+  RecordingBackend reference;
+  Engine reference_engine({"input"}, {"flow", "mask"});
+  RifeProbe plain = probe;
+  plain.play.slot = nullptr;
+  const auto reference_shots = rife_verdict_pass(reference, reference_engine, plain);
+  REQUIRE(reference_shots);
+  CHECK(reference_shots->size() + 1 == shots->size());
+  CHECK(reference.count("warp_blend_ring") == 0);
+}
+
+TEST_CASE("Verdict passes: RIFE's image output warps nothing", "[app][kernel_verdict]") {
+  RecordingBackend backend;
+  Engine engine({"input"}, {"image"});
+  const auto shots = rife_verdict_pass(backend, engine,
+                                       {.geometry = kernels::rife_geometry(kWidth, kHeight),
+                                        .width = kWidth,
+                                        .height = kHeight,
+                                        .motion = false});
+  REQUIRE(shots);
+  CHECK(shots->size() == 4);
+  CHECK(backend.warps.empty());
+}
+
+TEST_CASE("Verdict passes: DistilDRBA takes the call that only changes the instant and playback's warp",
+          "[app][kernel_verdict]") {
+  RecordingBackend backend;
+  Engine engine({"pair01", "pair12"}, {"flow", "mask"});
+  const RingSlotDesc slot{.width = kWidth, .height = kHeight};
+  const auto shots = drba_verdict_pass(backend, engine,
+                                       {.geometry = kernels::rife_geometry(kWidth, kHeight),
+                                        .width = kWidth,
+                                        .height = kHeight,
+                                        .motion = true,
+                                        .play = {.pan_lock = true, .slot = &slot}});
+  REQUIRE(shots);
+  CHECK(engine.times_only == 1);
+  // The two instants first (the cross parity's rows), then the instant alone, twice the size, the ring.
+  REQUIRE(shots->size() == 5);
+  CHECK((*shots)[0].what == "t 0.25");
+  CHECK((*shots)[1].what == "t 0.75");
+  CHECK((*shots)[2].what.find("times only") != std::string::npos);
+  CHECK((*shots)[4].clamped);
+  CHECK((*shots)[4].reference == 1);
+  for (const Warped& w : backend.warps) {
+    CHECK(w.motion.pan_lock);
+    CHECK(w.motion.at_instant);
+  }
+  CHECK(std::ranges::any_of(backend.warps, [](const Warped& w) { return w.width == 2 * kWidth; }));
+  CHECK(backend.count("warp_blend_ring") == 1);
+}
+
+TEST_CASE("Verdict passes: GMFSS judges the next pair, which takes over the first one's features",
+          "[app][kernel_verdict]") {
+  RecordingBackend backend;
+  std::vector<std::string> pair_outputs;
+  std::vector<std::string> fusion_inputs;
+  for (int side = 0; side < 2; ++side) {
+    pair_outputs.push_back(std::format("half{}", side));
+    pair_outputs.push_back(std::format("feature{}_1", side));
+    for (int level = 1; level <= kernels::kGmfssLevels; ++level) {
+      if (level > 1) pair_outputs.push_back(std::format("source{}_{}", side, level));
+      pair_outputs.push_back(std::format("motion{}_{}", side, level));
+      fusion_inputs.push_back(std::format("warped{}_{}", side, level));
+    }
+  }
+  fusion_inputs.emplace_back("time");
+  Engine pair({"frames"}, pair_outputs);
+  Engine fusion(fusion_inputs, {"output"});
+  const auto shots =
+      gmfss_verdict_pass(backend, pair, fusion,
+                         {.geometry = kernels::rife_geometry(kWidth, kHeight, kernels::kGmfssAlign),
+                          .width = kWidth,
+                          .height = kHeight});
+  INFO((shots ? "" : shots.error().detail));
+  REQUIRE(shots);
+  CHECK(pair.pairs == std::vector<bool>{false, true});
+  REQUIRE(shots->size() == 3);
+  CHECK((*shots)[0].what == "t 0.25");
+  CHECK((*shots)[1].what == "t 0.50");
+  CHECK((*shots)[2].what == "pair 1 t 0.25");
+}
+
+TEST_CASE("Verdict passes: the ingestion reads host frames of the source's colour with playback's spec",
+          "[app][kernel_verdict]") {
+  for (const bool fused : {true, false}) {
+    RecordingBackend backend;
+    backend.fused_deband = fused;
+    const IngestProbe probe{.width = 2 * kWidth,
+                            .height = 2 * kHeight,
+                            .color = {.matrix = ColorMatrix::Bt2020Ncl, .range = ColorRange::Full},
+                            .out_width = kWidth,
+                            .out_height = kHeight,
+                            .spec = {.reduce = {.kind = gpu::ReduceKind::Spline36}},
+                            .deband = true};
+    const auto shots = ingest_verdict_pass(backend, probe);
+    INFO((shots ? "" : shots.error().detail));
+    REQUIRE(shots);
+    REQUIRE(shots->size() == 2);
+    REQUIRE(backend.ingested.size() == 2);
+    CHECK(backend.ingested[0].format == PixelFormat::Nv12);
+    CHECK(backend.ingested[1].format == PixelFormat::P010);
+    for (std::size_t i = 0; i < 2; ++i) {
+      const DecodedFrame& frame = backend.ingested[i];
+      CHECK(frame.width == 2 * kWidth);
+      CHECK(frame.color.matrix == ColorMatrix::Bt2020Ncl);
+      CHECK(frame.color.range == ColorRange::Full);
+      REQUIRE(frame.data);
+      CHECK(frame.data->memory() == FrameMemory::Host);
+      CHECK(frame.data->plane_count() == 2);
+      // P010: two bytes a sample, luma rows of at least the width.
+      CHECK(frame.data->host_stride(0) >= static_cast<std::size_t>(2 * kWidth) * (i == 0 ? 1U : 2U));
+      CHECK(backend.specs[i].reduce.kind == gpu::ReduceKind::Spline36);
+      CHECK(backend.specs[i].deband == fused);
+    }
+    // Without the fused debanding, the debanding follows the ingestion, like playback.
+    CHECK(backend.debanded == (fused ? 0 : 2));
+  }
+}
+
+}  // namespace
+}  // namespace kirari::app::play

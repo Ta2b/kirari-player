@@ -45,20 +45,37 @@ void remove_orphans(const fs::path& path, const std::string& prefix) {
   }
 }
 
-#if !defined(_WIN32)
+// A failure with its cause when the system gave one; a full disk is told as such, as core::write_atomic does,
+// not as an unwritable file.
+std::unexpected<Refusal> write_failure(const fs::path& path, std::string_view what, std::error_code cause) {
+  const std::string name = core::to_utf8(path.filename());
+  if (!cause) return refuse(RefusalCode::FileUnwritable, std::format("{}: {}", name, what));
+  return refuse(
+      cause == std::errc::no_space_on_device ? RefusalCode::InsufficientSpace : RefusalCode::FileUnwritable,
+      std::format("{}: {} ({})", name, what, cause.message()));
+}
+
+#ifndef _WIN32
+std::error_code last_error() {
+  return {errno, std::generic_category()};
+}
+
 // The whole text through fd, then fd closed, in every case. A signal during write (curl's SIGCHLD, a
-// profiler) is not a failure: the write is taken up again.
-bool write_all(int fd, std::string_view text) {
+// profiler) is not a failure: the write is taken up again. The error is the system's cause, empty when it
+// gave none.
+std::expected<void, std::error_code> write_all(int fd, std::string_view text) {
   for (std::string_view left = text; !left.empty();) {
     const ssize_t wrote = ::write(fd, left.data(), left.size());
     if (wrote < 0 && errno == EINTR) continue;
     if (wrote <= 0) {
+      const std::error_code cause = wrote < 0 ? last_error() : std::error_code{};
       ::close(fd);
-      return false;
+      return std::unexpected(cause);
     }
     left.remove_prefix(static_cast<std::size_t>(wrote));
   }
-  return ::close(fd) == 0;
+  if (::close(fd) != 0) return std::unexpected(last_error());
+  return {};
 }
 #endif
 
@@ -70,10 +87,10 @@ std::expected<void, Refusal> write_private_file(const fs::path& given, std::stri
   fs::create_directories(path.parent_path(), error);
   const std::string prefix = std::format(".{}.", core::to_utf8(path.filename()));
   const fs::path scratch = private_scratch_name(path.parent_path(), prefix, ".tmp");
-  const auto failed = [&](std::string_view what) {
+  const auto failed = [&](std::string_view what, std::error_code cause = {}) {
     std::error_code ignored;
     fs::remove(scratch, ignored);
-    return refuse(RefusalCode::FileUnwritable, std::format("{}: {}", core::to_utf8(path.filename()), what));
+    return write_failure(path, what, cause);
   };
 #if defined(_WIN32)
   {
@@ -90,25 +107,24 @@ std::expected<void, Refusal> write_private_file(const fs::path& given, std::stri
   // Created at once as 0600, and new, then written through the same descriptor: no moment where another
   // account could open it.
   const int fd = ::open(scratch.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
-  if (fd < 0)
-    return refuse(RefusalCode::FileUnwritable,
-                  std::format("{}: cannot create", core::to_utf8(path.filename())));
-  if (!write_all(fd, text)) return failed("cannot write");
+  if (fd < 0) return write_failure(path, "cannot create", last_error());
+  if (auto written = write_all(fd, text); !written) return failed("cannot write", written.error());
 #endif
   // Retried as write_atomic does: under Windows, Defender scanning the new file refuses the flush for a
   // moment.
-  if (core::sync_file_retrying(scratch)) return failed("cannot write");
-  if (core::rename_retrying(scratch, path)) return failed("cannot rename");
+  if (const std::error_code synced = core::sync_file_retrying(scratch)) return failed("cannot write", synced);
+  if (const std::error_code renamed = core::rename_retrying(scratch, path))
+    return failed("cannot rename", renamed);
   core::sync_directory(path.parent_path());
   remove_orphans(path, prefix);
   return {};
 }
 
 std::expected<void, Refusal> write_private_scratch(const fs::path& path, std::string_view text) {
-  const auto failed = [&](std::string_view what) {
+  const auto failed = [&](std::string_view what, std::error_code cause = {}) {
     std::error_code ignored;
     fs::remove(path, ignored);
-    return refuse(RefusalCode::FileUnwritable, std::format("{}: {}", core::to_utf8(path.filename()), what));
+    return write_failure(path, what, cause);
   };
   std::error_code error;
   fs::create_directories(path.parent_path(), error);
@@ -124,10 +140,8 @@ std::expected<void, Refusal> write_private_scratch(const fs::path& path, std::st
 #else
   const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
   // Not failed(): the file there is someone else's, it is not removed.
-  if (fd < 0)
-    return refuse(RefusalCode::FileUnwritable,
-                  std::format("{}: cannot create", core::to_utf8(path.filename())));
-  if (!write_all(fd, text)) return failed("cannot write");
+  if (fd < 0) return write_failure(path, "cannot create", last_error());
+  if (auto written = write_all(fd, text); !written) return failed("cannot write", written.error());
 #endif
   return {};
 }
