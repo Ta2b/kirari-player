@@ -235,9 +235,10 @@ jobs:
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
       # The package's PDBs: without them, a crash minidump cannot be read. A run artifact kept 90 days, never
       # attached to the release; the repository is public, so any signed-in GitHub account can download it (the
-      # symbols and the CI machine's paths are not secret).
+      # symbols and the CI machine's paths are not secret). For a tag, a failed upload (quota full) stops the
+      # release: its minidumps would be unreadable.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        continue-on-error: true
+        continue-on-error: ${{ env.KIRARI_TAG == '' }}
         with:
           retention-days: 90
           name: kirari-windows-x64-pdb
