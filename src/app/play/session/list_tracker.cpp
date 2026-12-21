@@ -6,6 +6,7 @@
 #include "app/play/session/list_client.h"
 #include "app/play/session/list_sync.h"
 #include "app/play/session/series_lookup.h"
+#include "app/play/system/background_thread.h"
 #include "core/log.h"
 #include "core/wall_clock.h"
 
@@ -35,7 +36,7 @@ ListTracker::ListTracker(fs::path settings_dir)
     : accounts_file_(settings_dir / "list-accounts.tsv"),
       folders_file_(settings_dir / "series.tsv"),
       private_dir_(std::move(settings_dir)),
-      thread_([this](const std::stop_token& stop) { run(stop); }) {}
+      thread_(background_thread("list-tracker", [this](const std::stop_token& stop) { run(stop); })) {}
 
 ListTracker::~ListTracker() {
   thread_.request_stop();
