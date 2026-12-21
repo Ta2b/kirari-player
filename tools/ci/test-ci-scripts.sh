@@ -285,16 +285,33 @@ hardware_build() {  # name parity-cases-of-backend_cuda
     for t in nodes span; do echo "add_test(p$t true)"; echo "set_tests_properties(p$t PROPERTIES LABELS \"nvidia;parity\")"; done
   } > "$dir/CTestTestfile.cmake"
   printf '#!/bin/sh\nseq 1 %s\n' "$2" > "$dir/tests/unit/backend_cuda/kirari_backend_cuda_tests"
-  printf '#!/bin/sh\nseq 1 2\n' > "$dir/tests/unit/backend_span_fp16_kernels/kirari_span_native_kernel_tests"
+  printf '#!/bin/sh\nseq 1 8\n' > "$dir/tests/unit/backend_span_fp16_kernels/kirari_span_native_kernel_tests"
   chmod +x "$dir"/tests/unit/*/kirari_*
   echo "$dir"
 }
 if command -v ctest >/dev/null; then
   expect 0 "check-hardware-tests: parity cases at their floor pass" "" \
-    "$here/check-hardware-tests.sh" --cases "$(hardware_build hw 15)"
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hw 26)"
   expect 1 "check-hardware-tests: a lost [parity] case refused" "[parity] case(s), at least" \
-    "$here/check-hardware-tests.sh" --cases "$(hardware_build hl 14)"
+    "$here/check-hardware-tests.sh" --cases "$(hardware_build hl 25)"
 fi
+
+# check-parity-tags: a CUDA case that compares a kernel with its reference carries [parity].
+parity_repo() {  # name test-file-content
+  local dir="$work/$1"
+  mkdir -p "$dir/tools/ci" "$dir/tests/unit/backend_cuda" "$dir/tests/unit/backend_span_fp16_kernels"
+  cp "$here/check-parity-tags.py" "$dir/tools/ci/"
+  printf '%s\n' "$2" > "$dir/tests/unit/backend_cuda/a_test.cpp"
+  echo "$dir"
+}
+dir="$(parity_repo pt1 'TEST_CASE("CUDA backend: NV12 ingestion against the reference", "[backend_cuda][cuda]") {}')"
+expect 1 "check-parity-tags: a comparison without [parity] refused" "without [parity]" \
+  python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
+dir="$(parity_repo pt2 'TEST_CASE("CUDA backend: the ring write follows the spec "
+          "to the bit", "[backend_cuda][cuda][parity]") {}')"
+expect 0 "check-parity-tags: a comparison tagged [parity] passes" "" python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
+dir="$(parity_repo pt3 'TEST_CASE("CUDA backend: ABI and named refusals", "[backend_cuda][cuda]") {}')"
+expect 0 "check-parity-tags: a case that compares nothing passes" "" python3 -I "$dir/tools/ci/check-parity-tags.py" "$dir"
 
 # A checkout that keeps the token on disk is refused, unless the step says why.
 pinned_repo() {  # name checkout-step-lines

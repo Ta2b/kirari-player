@@ -71,7 +71,7 @@ std::uint16_t mean2x2(const std::uint16_t* plane, int w, int y0, int x0) {
                                      0.25F);
 }
 
-TEST_CASE("Fused DistilDRBA: the reduction kernels are exact", "[backend_cuda][cuda][drba_fused]") {
+TEST_CASE("Fused DistilDRBA: the reduction kernels are exact", "[backend_cuda][cuda][drba_fused][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   // The second size exercises the reduction grids with partial limits after the ×4 encoder.
   const auto [h, w] = GENERATE((std::array{128, 256}), (std::array{512, 1024}));

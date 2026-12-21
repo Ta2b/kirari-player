@@ -169,7 +169,7 @@ TEST_CASE("Native FP16 SPAN: nothing is read or written beyond the work area and
   CHECK(bad == 0);
 }
 
-TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[cuda][span_native]") {
+TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const auto [height, width] = GENERATE(std::pair{540, 960}, std::pair{480, 854});
   // Whole surface, or smaller than the output (cropped slot: nothing beyond is written).
@@ -230,7 +230,7 @@ TEST_CASE("the to_pixel epilogue writes the ring to the bit of write_rgba16", "[
   CHECK(high > 0);
 }
 
-TEST_CASE("the FP16 output of to_pixel follows DepthToSpace (CRD)", "[cuda][span_native]") {
+TEST_CASE("the FP16 output of to_pixel follows DepthToSpace (CRD)", "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   // A single image: the order of the output pixels is that of the model's DepthToSpace.
   constexpr int kHeight = 64, kWidth = 96;

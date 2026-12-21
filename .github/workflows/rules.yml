@@ -90,6 +90,8 @@ jobs:
         run: python3 -I tools/ci/check-trial-options.py
       - name: Registered hidden tests
         run: python3 -I tools/ci/check-hidden-tests.py
+      - name: Kernel comparisons in the parity
+        run: python3 -I tools/ci/check-parity-tags.py
       - name: CI image
         run: tools/ci/check-ci-image.sh
       - name: Function complexity
