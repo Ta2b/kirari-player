@@ -2,6 +2,7 @@
 // Conv + DepthToSpace. A fusion only happens if the intermediate output has a single reader and is not a
 // graph output.
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -51,6 +52,11 @@ ConvAttrs* plain_conv(Node& node) {
   return open_conv(node, true);
 }
 
+bool all_finite(const Value& weights, const Value& bias) {
+  const auto finite = [](float v) { return std::isfinite(v); };
+  return std::ranges::all_of(weights.f, finite) && std::ranges::all_of(bias.f, finite);
+}
+
 // Bias and weights after a per-channel operation y op c, with y the Conv's output.
 bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float>& c, bool round_half) {
   const Tensor& weights = graph.tensors[conv.inputs[kConvW]];
@@ -91,6 +97,9 @@ bool fold_into_conv(Graph& graph, Node& conv, OpKind op, const std::vector<float
   if (round_half && b.type == DataType::F16) {
     for (float& v : b.f) v = kernels::ref::round_to_half(v);
   }
+  // A product beyond 65504 becomes infinite in float16 (or in float beyond its range) where the Conv then the
+  // Mul or Div stays finite: such a fusion is not made.
+  if (!all_finite(w, b)) return false;
   if (op == OpKind::Mul || op == OpKind::Div)
     conv.inputs[kConvW] = add_constant(graph, conv.name + "/weights", std::move(w));
   if (conv.inputs.size() <= kConvB) conv.inputs.resize(kConvB + 1, kNoTensor);

@@ -149,6 +149,16 @@ TEST_CASE("native GMFSS: the manifest is derived next to the pair, the old flow 
   REQUIRE(again);
   CHECK(*again == *derived);
   CHECK_FALSE(derive_gmfss_pair(pair, 380, 640));  // not a multiple of 32
+#ifndef _WIN32
+  // A name the manifest reader refuses (":", legal under Linux) is refused before a manifest is written.
+  const std::filesystem::path colon = dir / "gmfss:pair.onnx";
+  std::ofstream(colon, std::ios::binary) << "bytes";
+  const auto refused = derive_gmfss_pair(colon, 384, 640);
+  REQUIRE_FALSE(refused);
+  CHECK(refused.error().code == RefusalCode::FieldOutOfRange);
+  for (const auto& entry : std::filesystem::directory_iterator(dir))
+    CHECK_FALSE(entry.path().filename().string().starts_with("gmfss_pair-"));
+#endif
   std::filesystem::remove_all(dir);
 }
 

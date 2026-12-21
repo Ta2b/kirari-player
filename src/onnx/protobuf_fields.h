@@ -81,8 +81,17 @@ inline constexpr std::uint32_t kModelGraph = 7;  // ModelProto.graph
 // order: the one copy of this rewrite. Two graph fields (protobuf merges them, a rewrite would keep one of
 // them unchanged) are refused, as onnx_graph_field refuses them.
 inline std::expected<std::vector<std::byte>, Refusal> with_graph(Bytes model, Bytes new_graph) {
+  // Reserved for the result only: the fields other than the graph, and the new graph with its header (at
+  // most 16 bytes). The source graph, most of the model, is not copied.
+  std::size_t kept = 0;
+  {
+    Fields scan(model);
+    RawField field;
+    while (scan.next(field))
+      if (field.number != kModelGraph || !field.delimited) kept += field.raw.size();
+  }
   std::vector<std::byte> out;
-  out.reserve(model.size() + new_graph.size());
+  out.reserve(kept + new_graph.size() + 16);
   Fields fields(model);
   RawField field;
   bool replaced = false;

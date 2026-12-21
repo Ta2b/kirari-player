@@ -110,6 +110,8 @@ std::expected<std::filesystem::path, Refusal> derive_gmfss_pair(const std::files
       std::format("{}-{}-{}x{}{}-{}", stem, kGmfssPairDerivation, height, width, motion, sha->substr(0, 16));
   std::filesystem::path manifest_path = dir / core::path_from_utf8(name + std::string(kGmfssPairExtension));
   const std::string weights_name = core::to_utf8(pair.filename());
+  if (auto portable = portable_piece(weights_name); !portable)
+    return std::unexpected(std::move(portable.error()));
   const auto lock = derivation_lock(dir);
   if (!lock) return std::unexpected(lock.error());
   if (const auto text = read_manifest(manifest_path)) {

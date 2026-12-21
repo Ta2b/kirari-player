@@ -7,6 +7,7 @@
 #include <array>
 #include <bit>
 #include <format>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -149,6 +150,12 @@ std::expected<void, Refusal> Lowerer::emit_strided(std::size_t index, const Boun
     return refuse_node(RefusalCode::ShapeInvalid, n, std::format("rank {}, 8 at most", args.dims.size()));
   if (a.desc.order != 0 || b.desc.order != 0 || y.desc.order != 0)
     return refuse_node(RefusalCode::ShapeInvalid, n, "Nhwc16 tensor");
+  // The strides are pushed as 32-bit signed integers (push_words).
+  const auto fits = [](std::int64_t v) {
+    return v >= std::numeric_limits<std::int32_t>::min() && v <= std::numeric_limits<std::int32_t>::max();
+  };
+  if (!std::ranges::all_of(args.sa, fits) || !std::ranges::all_of(args.sb, fits))
+    return refuse_node(RefusalCode::ShapeInvalid, n, "stride beyond 32 bits");
   const std::array tensors{a, b, y};
   auto name = shader("net_strided", tensors);
   if (!name) return std::unexpected(name.error());
@@ -270,8 +277,13 @@ std::expected<void, Refusal> Lowerer::compare(std::size_t index) {
     return refuse_node(RefusalCode::ShapeInvalid, n, "broadcast impossible");
   if (auto ok = emit_strided(index, *a, *b, *y, op_code(n.op), args); !ok) return ok;
   if (into_cast) {
+    // The Cast's output, written here, lives from this node on (the memory plan dates a life by its writer
+    // in the graph): the boolean, never written, is stored in it, so the plan gives it no place of its own
+    // and no tensor computed before the Cast takes the Cast output's place.
     absorbed_.resize(graph_.nodes.size(), false);
     absorbed_[after[0]] = true;
+    aliases_.resize(graph_.tensors.size());
+    aliases_[n.outputs[0]] = {.parent = graph_.nodes[after[0]].outputs[0]};
   }
   return {};
 }

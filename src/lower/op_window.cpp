@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "lower/graph.h"
+#include "lower/int8.h"
 #include "lower/op_impl.h"
 #include "lower/op_util.h"
 
