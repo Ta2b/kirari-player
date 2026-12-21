@@ -415,6 +415,7 @@ std::vector<Shot> ShotCutter::finish(std::int64_t end_us) {
   // A last shot too short merges into the previous one.
   if (held_ && totals_.count > 0 && end_us - start_us_ < kMinShotUs) {
     held_->end_us = std::max(end_us, held_->start_us + 1);
+    held_->cut_inside = true;
     discard_shot();
   }
   if (held_) {
@@ -429,11 +430,17 @@ std::vector<Shot> ShotCutter::finish(std::int64_t end_us) {
 
 // A cut confirmed at end_us, with jump jump. The shot that ends there waits for what follows (held_); if it
 // is too short, it merges into the shot that starts (its opening cut was the stronger) or into the previous
-// one.
+// one. The first shot of the file has no previous one and no opening cut to compare: a logo or a title of
+// three images stays its own shot rather than being swallowed by the next.
 std::optional<Shot> ShotCutter::cut_at(std::int64_t end_us, float jump) {
-  if (totals_.count > 0 && end_us - start_us_ < kMinShotUs) {
-    if (!held_ || jump < start_jump_) return std::nullopt;  // the shot continues: this cut is erased
+  const bool file_start = !held_ && first_shot_ && starts_at_cut_;
+  if (totals_.count > 0 && end_us - start_us_ < kMinShotUs && !file_start) {
+    if (!held_ || jump < start_jump_) {  // the shot continues: this cut is erased
+      cut_inside_ = true;
+      return std::nullopt;
+    }
     held_->end_us = end_us;  // the opening cut is erased: the short shot joins the previous one
+    held_->cut_inside = true;
     discard_shot();
     start_jump_ = jump;
     return std::nullopt;
@@ -447,6 +454,7 @@ std::optional<Shot> ShotCutter::cut_at(std::int64_t end_us, float jump) {
 void ShotCutter::discard_shot() {
   totals_ = {};
   rhythm_ = {};  // a short shot merged into a neighbor does not leave its pairs to the next shot
+  cut_inside_ = false;
   head_.clear();
   tail_.clear();
 }
@@ -485,6 +493,7 @@ std::optional<Shot> ShotCutter::close_shot(std::int64_t end_us) {
   shot.start_us = start_us_;
   shot.end_us = std::max(end_us, shot.start_us + 1);
   shot.cut_before = first_shot_ ? starts_at_cut_ : true;
+  shot.cut_inside = std::exchange(cut_inside_, false);
   first_shot_ = false;
   shot.meta = totals_.meta();
   shot.rhythm = rhythm_.rhythm();

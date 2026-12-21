@@ -85,7 +85,7 @@ FusedLoad load_fused(Player& p, const gpu::BackendInit& init, ChainEngines& c,
       return FusedLoad::Stopped;
     }
     log->warn("fused temporal stabilization refused ({}): encoder cache graph", refusal.detail);
-    inner.failed(ChainStage::Upscale, key, refusal);
+    inner.failed(ChainStage::Upscale, key, refusal, StagePart::TemporalFix);
     return FusedLoad::Declined;
   };
   auto encoder = build(onnx::TfixRole::Encoder, kTemporalFixEncoderFirstBuildS);
@@ -178,6 +178,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
         "temporal stabilization: engine {} does not run it (CUDA or Vulkan), playing without "
         "it",
         c.backend_name);
+    if (p.notice.empty()) p.notice = i18n::ui_tr("Temporal stabilization unavailable: playing without it");
     return true;
   }
   const std::vector<std::filesystem::path> dirs = temporal_fix_dirs(p.paths);
@@ -185,11 +186,13 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
   if (!found) {
     log->warn("temporal stabilization: {} not found in the models ({}), playing without it",
               level_of(fix).model, kTemporalFixDir);
+    if (p.notice.empty())
+      p.notice = i18n::ui_tr("Temporal stabilization: model not found, playing without it");
     return true;
   }
   const std::string key = inner_key(settings.temporal_fix_full ? "temporal-fix-full" : "temporal-fix",
                                     library, *found, c.work.width, c.work.height);
-  if (inner.refused(ChainStage::Upscale, key) != nullptr) {
+  if (inner.refused(ChainStage::Upscale, key, StagePart::TemporalFix) != nullptr) {
     log->info("temporal stabilization refused earlier in the session: playing without it");
     return true;
   }
@@ -198,7 +201,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
       return std::unexpected(
           StageFailure{.refusal = refusal, .stage = ChainStage::Upscale, .temporal_fix = true});
     log->warn("temporal stabilization refused ({}): playing without it", refusal.detail);
-    inner.failed(ChainStage::Upscale, key, refusal);
+    inner.failed(ChainStage::Upscale, key, refusal, StagePart::TemporalFix);
     return true;
   };
   const bool half = !settings.temporal_fix_full;
@@ -231,7 +234,7 @@ std::expected<bool, StageFailure> load_temporal_fix(Player& p, const gpu::Backen
     log->warn(
         "fused temporal stabilization refused, without a fallback graph in native CUDA: playing without "
         "it");
-    return true;
+    return true;  // said on screen by its note (stage_notice)
   }
   return load_graph(p, init, c, *found, fix, half, refused);
 }

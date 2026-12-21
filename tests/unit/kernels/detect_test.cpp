@@ -13,6 +13,12 @@ using namespace kirari::kernels;
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
 
+namespace {
+
+constexpr Coefficients bt709 = coefficients(Matrix::Bt709);
+
+}  // namespace
+
 TEST_CASE("scene cut: normalization by the format's peak", "[detect]") {
   CHECK(scene_norm(Format::Nv12) == 1.0F / 255.0F);
   CHECK(scene_norm(Format::P010) == 1.0F / 65472.0F);
@@ -31,7 +37,7 @@ TEST_CASE("held drawings: a far-off blink is not a held drawing (P3.23)", "[dete
     for (int y = 500; y < 502; ++y)
       for (int x = 900; x < 903; ++x) plane.at(x, y) = 160.0F / 255.0F;
   }
-  const auto m = ref::pair_scores(a, b, 255.0F, rife_geometry(w, h));
+  const auto m = ref::pair_scores(a, b, 255.0F, rife_geometry(w, h), bt709.kr, bt709.kb);
   REQUIRE(m);
   CHECK_FALSE(is_held(m->worst_block));
 }
@@ -54,7 +60,7 @@ TEST_CASE("pair measurement: the source's range sets the levels (C50-01)", "[det
     REQUIRE(ra);
     REQUIRE(rb);
     // The ingested RGB keeps the range's scale: in limited, 1.0 = 219 steps; in full, 255.
-    const auto measure = ref::pair_scores(*ra, *rb, pair_levels(range), g);
+    const auto measure = ref::pair_scores(*ra, *rb, pair_levels(range), g, bt709.kr, bt709.kb);
     REQUIRE(measure);
     CHECK_THAT(measure->scene_score, WithinRel(contract, tolerance::kSceneScoreRelative));
     CHECK(is_scene_cut(measure->scene_score) == is_scene_cut(contract));
@@ -65,7 +71,7 @@ TEST_CASE("pair measurement: the source's range sets the levels (C50-01)", "[det
   const auto fb = ref::yuv_to_rgb(b, full);
   REQUIRE(fa);
   REQUIRE(fb);
-  const auto wrong = ref::pair_scores(*fa, *fb, 219.0F, g);
+  const auto wrong = ref::pair_scores(*fa, *fb, 219.0F, g, bt709.kr, bt709.kb);
   REQUIRE(wrong);
   CHECK(std::fabs(wrong->scene_score - contract) > 0.1 * contract);
 }
@@ -77,13 +83,14 @@ TEST_CASE("pair measurement: blocks, worst block and refusals", "[detect]") {
   RgbImage a(w, h, 0.25F);
   RgbImage b = a;
   for (int y = 64; y < h; ++y) b.planes[1].at(w - 1, y) += 0.5F;  // an edge block, truncated to 4 × 6
-  const auto m = ref::pair_scores(a, b, 255.0F, g);
+  const auto m = ref::pair_scores(a, b, 255.0F, g, bt709.kr, bt709.kb);
   REQUIRE(m);
   REQUIRE(m->block_sums.size() == 7U * 5U);
   CHECK(m->block_sums.back() > 0.0);
   const float want_mean = 0.7152F * 0.5F * 6.0F / 24.0F;  // 6 pixels out of the 24 of the truncated block
   CHECK(m->worst_block == static_cast<std::uint32_t>(want_mean * 255.0F * 256.0F));
-  CHECK(ref::pair_scores(a, a, 255.0F, g)->total == 0.0);
-  CHECK(ref::pair_scores(a, RgbImage(w - 2, h, 0.0F), 255.0F, g).error().code == ErrorCode::SizeMismatch);
-  CHECK(ref::pair_scores(a, b, 0.0F, g).error().code == ErrorCode::ParameterOutOfRange);
+  CHECK(ref::pair_scores(a, a, 255.0F, g, bt709.kr, bt709.kb)->total == 0.0);
+  CHECK(ref::pair_scores(a, RgbImage(w - 2, h, 0.0F), 255.0F, g, bt709.kr, bt709.kb).error().code ==
+        ErrorCode::SizeMismatch);
+  CHECK(ref::pair_scores(a, b, 0.0F, g, bt709.kr, bt709.kb).error().code == ErrorCode::ParameterOutOfRange);
 }

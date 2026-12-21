@@ -16,6 +16,7 @@
 #include "gpu/vulkan/compute/recording.h"
 #include "gpu/vulkan/compute/refuse.h"
 #include "gpu/vulkan/compute/weights.h"
+#include "kernels/spec/color.h"
 #include "kernels/spec/frame_stats.h"
 #include "kernels/spec/resample.h"
 #include "kernels/spec/rife.h"
@@ -84,11 +85,11 @@ class KernelRunner {
   Done gmfss_time(Recorder& recorder, const TensorView& time, float t);
   // Bytes of the soft_splat sums for a source of planes planes w × h: its planes and the weights, in float.
   static VkDeviceSize splat_sums_bytes(std::uint32_t width, std::uint32_t height, std::uint32_t planes);
-  // Differences of the BT.709 luma taken from the RGB per 32 × 32 block: sums receives the sum of each block
-  // (block_count floats), worst[0] the worst block in 1/256 of a level (levels steps between black and
-  // white), reset at each execution.
+  // Differences of the luma taken from the RGB with the source's coefficients k, per 16 × 16 block
+  // (kernels/spec/detect.h): sums receives the sum of each block (block_count floats), worst[0] the worst
+  // block in 1/256 of a level (levels steps between black and white), reset at each execution.
   Done rgb_pair_diff(Recorder& recorder, const TensorView& a, const TensorView& b, const BufferView& sums,
-                     const BufferView& worst, float levels);
+                     const BufferView& worst, float levels, kernels::Coefficients k);
   // Largest |displacement| of the motion within its window, as float bits in result[0].
   Done flow_max(Recorder& recorder, const MotionView& motion, const BufferView& result);
   // The analysis of an RGB frame for the grade (kernels/spec/frame_stats.h): counts receives FrameCounts.

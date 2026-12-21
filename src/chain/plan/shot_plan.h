@@ -23,7 +23,9 @@
 
 namespace kirari::app::play {
 
-// Thresholds of the choice, set without measurement: to be tuned on the bench (docs/interpolation.md).
+// Thresholds of the choice. Not measured: to be set with those of media/shot_rhythm.h, on the same clips, by
+// counting the shots whose choice (engine, TemporalFix) changes against a choice made by eye, on both
+// decoding paths.
 namespace shot_plan {
 inline constexpr std::uint32_t kMinPairs = 6;  // below, the shot keeps the previous choice
 // Frames per drawing from which a shot counts as limited animation (on twos: 2).

@@ -99,6 +99,10 @@ struct Shot {
   // True if the shot starts at a real cut; false for the first shot analyzed after a start mid-video (the
   // start of the file, or a jump).
   bool cut_before = true;
+  // A real cut was erased inside the shot to keep it at least kMinShotUs long (a burst of effects, a montage
+  // of two-image shots). The grade wants one shot there; the interpolation must not take it for "same shot"
+  // (chain/plan/cut_book.h): its own measurement decides.
+  bool cut_inside = false;
   ShotMeta meta;
   ShotRhythm rhythm;  // the shot's rhythm, for shot-by-shot Auto (chain/plan/shot_plan.h)
 };
@@ -191,6 +195,7 @@ class ShotCutter {
   std::deque<Motion> recent_;  // the last distances between distinct drawings, for the threshold
   std::optional<Shot> held_;   // the finished shot waiting to know whether the next one merges into it
   float start_jump_ = 0.0F;    // the jump of the cut that opened the current shot
+  bool cut_inside_ = false;    // a cut erased inside the current shot (Shot::cut_inside)
 };
 
 }  // namespace kirari::media

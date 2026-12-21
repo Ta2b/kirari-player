@@ -152,6 +152,7 @@ void ShotTimeline::add_dims(std::span<const FlashDim> dims) {
       dims_.insert(at, dim);
     }
   }
+  ++version_;
 }
 
 std::optional<FlashDim> ShotTimeline::dim_at(std::int64_t pts_us) const {
@@ -223,10 +224,12 @@ std::optional<ShotAt> ShotTimeline::at(std::int64_t pts_us) const {
 std::int64_t ShotTimeline::analyzed_until(std::int64_t pts_us) const {
   const std::scoped_lock lock(mutex_);
   std::int64_t until = pts_us;
-  for (const Shot& s : shots_) {
-    if (s.end_us <= until) continue;
-    if (s.start_us > until) break;
-    until = s.end_us;
+  // The shots are sorted and do not overlap: their ends are sorted too. Called at each turn of the analysis
+  // loop, it starts at the first shot that ends after pts_us rather than at the start of the film.
+  for (auto s = std::ranges::upper_bound(shots_, until, {}, &Shot::end_us); s != shots_.end(); ++s) {
+    if (s->end_us <= until) continue;
+    if (s->start_us > until) break;
+    until = s->end_us;
   }
   return until;
 }
@@ -235,9 +238,10 @@ std::int64_t ShotTimeline::first_gap_us() const {
   constexpr std::int64_t kSlackUs = 100'000;
   const std::scoped_lock lock(mutex_);
   std::int64_t until = origin_us_;
-  for (const Shot& s : shots_) {
-    if (s.start_us > until + kSlackUs) break;
-    until = std::max(until, s.end_us);
+  // The shots that end before the origin change nothing: skipped by a search (sorted ends).
+  for (auto s = std::ranges::upper_bound(shots_, until, {}, &Shot::end_us); s != shots_.end(); ++s) {
+    if (s->start_us > until + kSlackUs) break;
+    until = std::max(until, s->end_us);
   }
   return until;
 }

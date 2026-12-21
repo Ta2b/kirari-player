@@ -8,12 +8,13 @@
 
 namespace kirari::core {
 
-// The interval between two presentations of a frame held for hold_us, never exceeding floor_us: hold /
-// ceil(hold / floor). At or below the floor, or without a floor (floor_us ≤ 0), the frame is not presented
-// again: hold_us is returned as is. shortest_us: the shortest interval the display holds (its maximum
-// frequency; 0: unknown). Never more presentations than it holds: a tighter presentation appears at the next
-// refresh and delays the next new frame by as much (measured with VRR at 165 Hz, 7 ms step: one frame in two
-// presented again at 5.7 ms, the display held at 165 Hz, the next one shown at 12 ms instead of 7).
+// The interval between two presentations of a frame held for hold_us, at most floor_us: hold /
+// ceil(hold / floor), unless shortest_us bounds the number of presentations, which can leave it above. At or
+// below the floor, or without a floor (floor_us ≤ 0), the frame is not presented again: hold_us is returned
+// as is. shortest_us: the shortest interval the display holds (its maximum frequency; 0: unknown). Never more
+// presentations than it holds: a tighter presentation appears at the next refresh and delays the next new
+// frame by as much (measured with VRR at 165 Hz, 7 ms step: one frame in two presented again at 5.7 ms, the
+// display held at 165 Hz, the next one shown at 12 ms instead of 7).
 constexpr std::int64_t floor_step_us(std::int64_t hold_us, std::int64_t floor_us,
                                      std::int64_t shortest_us = 0) {
   if (hold_us <= 0 || floor_us <= 0 || hold_us <= floor_us) return hold_us;

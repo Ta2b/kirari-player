@@ -48,11 +48,10 @@ constexpr bool is_held(std::uint32_t worst_block, std::uint32_t threshold = kHel
 
 // The measurement the player actually makes. It does not compare the YUV codes above but the RGB it ingested
 // (rgb_pair_diff.comp on the Vulkan side, pair_diff on the CUDA side):
-//   Y  = kr R + (1 − kr − kb) G + kb B in float, with the source's coefficients (BT.709 as Vulkan fallback);
-//   s  = Σ |Ya − Yb| over a 16 × 16 block truncated at the edges, reduced in float;
-//   total = Σ of the blocks' s, in double on the host;
-//   cut score = total × (levels / 255) / (w × h);
-//   worst block = max of trunc(s / n × levels × 256), n = pixels of the block;
+//   Y  = kr R + (1 − kr − kb) G + kb B in float, with the source's coefficients (those of the ingestion), on
+//   both backends; s  = Σ |Ya − Yb| over a 16 × 16 block truncated at the edges, reduced in float; total = Σ
+//   of the blocks' s, in double on the host; cut score = total × (levels / 255) / (w × h); worst block = max
+//   of trunc(s / n × levels × 256), n = pixels of the block;
 // levels = pair_levels(source range): the ingested RGB keeps the scale of the source's range, which a step of
 // 219 (limited) or 255 (full) brings back to 8-bit levels. Taking 219 in full range gave a score 14.1 % too
 // low (0.168 instead of 0.196) and a worst block likewise. The thresholds above apply to these values.

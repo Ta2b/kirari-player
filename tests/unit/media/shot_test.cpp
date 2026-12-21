@@ -144,6 +144,40 @@ TEST_CASE("shots: a burst of cuts two frames apart keeps only one", "[media][sho
   CHECK(shots.at(1).end_us == 100 * kFrame);
 }
 
+TEST_CASE("shots: a montage of two-image shots keeps its erased cuts for the cut book", "[media][shots]") {
+  // 50 calm images, two shots of two images, then a shot: the grade gets one boundary, but the shot that
+  // swallowed the cuts at 50 and 52 says so, and the interpolation does not read "same shot" there.
+  std::vector<ShotFrame> frames;
+  for (int i = 0; i < 50; ++i) frames.push_back(flat(i, 0.3F));
+  for (int i = 50; i < 52; ++i) frames.push_back(flat(i, 0.6F, 1));
+  for (int i = 52; i < 54; ++i) frames.push_back(flat(i, 0.9F));
+  for (int i = 54; i < 100; ++i) frames.push_back(flat(i, 0.2F, 1));
+  const std::vector<Shot> shots = cut(frames);
+  REQUIRE_FALSE(shots.empty());
+  bool erased_seen = false;
+  for (const Shot& s : shots) {
+    if (s.start_us <= 51 * kFrame && 52 * kFrame < s.end_us) CHECK(s.cut_inside);
+    erased_seen = erased_seen || s.cut_inside;
+  }
+  CHECK(erased_seen);
+  // A long shot without an erased cut does not say so.
+  std::vector<ShotFrame> calm;
+  for (int i = 0; i < 48; ++i) calm.push_back(flat(i, 0.15F));
+  for (int i = 48; i < 100; ++i) calm.push_back(flat(i, 0.85F));
+  for (const Shot& s : cut(calm)) CHECK_FALSE(s.cut_inside);
+}
+
+TEST_CASE("shots: a short first shot of the file keeps its cut", "[media][shots]") {
+  // A logo of three images, then the episode: two shots, the logo is not swallowed by what follows.
+  std::vector<ShotFrame> frames;
+  for (int i = 0; i < 3; ++i) frames.push_back(flat(i, 0.5F));
+  for (int i = 3; i < 60; ++i) frames.push_back(flat(i, 0.9F, 1));
+  const std::vector<Shot> shots = cut(frames);
+  REQUIRE(shots.size() == 2);
+  CHECK(shots.at(0).end_us == 3 * kFrame);
+  CHECK(shots.at(1).start_us == 3 * kFrame);
+}
+
 TEST_CASE("shots: a short shot merges on the side of its weakest cut", "[media][shots]") {
   // A hard cut (0.15 → 0.85), two images, then a weak framing cut: the hard cut remains and the two images
   // join the next shot.
@@ -372,7 +406,10 @@ TEST_CASE("shots: the flash sequences of the timeline merge", "[media][shots]") 
   CHECK_FALSE(timeline.flashing(2'500'000));
   CHECK_FALSE(timeline.flashing(900'000));
   timeline.add_flash({.from_us = 3'000'000, .until_us = 3'000'000});  // empty: ignored
-  CHECK(timeline.flashes().size() == 2);
+  CHECK(timeline.flashes().size() == 2);  // The dimming gains modify the timeline too.
+  const std::uint64_t before = timeline.version();
+  timeline.add_dims(std::vector<FlashDim>{{.pts_us = 1'200'000, .w = 1, .h = 1, .gains = {0.5F}}});
+  CHECK(timeline.version() != before);
 }
 
 TEST_CASE("shots: the pre-analysis marks a flash sequence from its first transition", "[media][shots]") {
@@ -472,7 +509,7 @@ TEST_CASE("shots: the cache renders the kept shots, and nothing for another vide
   std::vector<Shot> shots(2);
   shots.at(0) = Shot{.start_us = 0, .end_us = 1'000'000};
   shots.at(0).first.p995 = 0.9F;
-  shots.at(1) = Shot{.start_us = 1'000'000, .end_us = 3'000'000, .fade = true};
+  shots.at(1) = Shot{.start_us = 1'000'000, .end_us = 3'000'000, .fade = true, .cut_inside = true};
   shots.at(1).last.mean = 0.4F;
   shots.at(1).meta.max_scl_nits = 812.5F;
   shots.at(1).meta.mean.skin = 0.25F;
@@ -493,6 +530,8 @@ TEST_CASE("shots: the cache renders the kept shots, and nothing for another vide
   REQUIRE(loaded->shots.size() == 2);
   CHECK(loaded->shots.at(0).first.p995 == 0.9F);
   CHECK(loaded->shots.at(1).fade);
+  CHECK(loaded->shots.at(1).cut_inside);
+  CHECK_FALSE(loaded->shots.at(0).cut_inside);
   CHECK(loaded->shots.at(1).last.mean == 0.4F);
   CHECK(loaded->shots.at(1).meta == shots.at(1).meta);
   CHECK(loaded->shots.at(1).end_us == 3'000'000);

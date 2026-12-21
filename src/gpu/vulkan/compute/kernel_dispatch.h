@@ -139,6 +139,8 @@ struct RgbPairPush {
   std::uint32_t width;
   std::uint32_t height;
   float levels;
+  float kr;
+  float kb;
 };
 
 struct FlowMaxPush {
@@ -158,7 +160,7 @@ struct FrameStatsPush {
 
 static_assert(sizeof(ChromaPush) == 32 && sizeof(PlanesPush) == 32 && sizeof(ResamplePush) == 16);
 static_assert(sizeof(RgbWindowPush) == 28 && sizeof(RifeConstantsPush) == 12);
-static_assert(sizeof(RifeFramesPush) == 32 && sizeof(RgbPairPush) == 12 && sizeof(FlowMaxPush) == 24);
+static_assert(sizeof(RifeFramesPush) == 32 && sizeof(RgbPairPush) == 20 && sizeof(FlowMaxPush) == 24);
 static_assert(sizeof(WarpPush) == 48 && sizeof(TransferPush) == 32);
 static_assert(sizeof(PanPush) == 8 && sizeof(GmfssSplatPush) == 12 && sizeof(GmfssTimePush) == 4);
 

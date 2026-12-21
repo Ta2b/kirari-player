@@ -242,7 +242,8 @@ class LiveSettings {
   // Pair debugging (pair_marks.h), set by main from the Statistics menu: gpu then records each held or cut
   // pair. Off, the past records are erased.
   void set_pair_marks(bool on) {
-    // Turned off before erasing: a record set in between by gpu does not survive.
+    // Turned off before erasing. A record gpu was already adding when the flag dropped can still land after
+    // the erase: debugging only, the next switch-off erases it.
     pair_marks_on_.store(on, std::memory_order_relaxed);
     if (!on) pair_marks_.clear();
   }

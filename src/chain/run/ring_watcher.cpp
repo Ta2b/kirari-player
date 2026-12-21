@@ -55,7 +55,7 @@ std::unique_ptr<RingWatcher> RingWatcher::start_with(VkDevice device, const Api&
 RingWatcher::RingWatcher(VkDevice device, Api api, VkSemaphore wake, Waker waker, void* context)
     : device_(device), api_(api), wake_(wake), waker_(waker), context_(context) {
   auto started = start_thread(
-      "veilleur",
+      "ring-watcher",
       ThreadReport([](const Refusal& refusal) { log_channel("app")->warn("{}", refusal.detail); }),
       [this](const std::stop_token& stop, const ThreadReport& /*report*/) { run(stop); });
   if (started) {
