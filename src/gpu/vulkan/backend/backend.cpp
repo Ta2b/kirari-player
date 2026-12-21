@@ -326,6 +326,10 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
         purged.files > 0)
       log(BackendLogLevel::Info, std::format("Vulkan cache: {} stale artifacts removed ({:.1f} MB)",
                                              purged.files, static_cast<double>(purged.bytes) / 1e6));
+    if (const net::Purged unused = net::purge_unused_artifacts(cache_dir_ / "vulkan"); unused.files > 0)
+      log(BackendLogLevel::Info,
+          std::format("Vulkan cache: {} artifacts no longer served removed ({:.1f} MB)", unused.files,
+                      static_cast<double>(unused.bytes) / 1e6));
   }
   kernels_ = std::make_unique<VulkanKernelOps>(*context_, *memory_, *pipelines_, made);
   log(BackendLogLevel::Info,
@@ -485,6 +489,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
     if (auto data = net::deserialize(*bytes); data && net::check_artifact(*data, profile_)) {
       artifact.reduced = data->notice;  // said at each launch, not only at build time
       artifact.reused = true;
+      net::touch_artifact(artifact.path);  // served: kept by purge_unused_artifacts
       const std::size_t size = bytes->size();
       net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), size);  // C45-07
       return artifact;
@@ -499,6 +504,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   }
   auto data =
       net::build_network(request, profile_, tuner ? &*tuner : nullptr, progress.report, progress.stop);
+  if (tuner) save_measurements(*tuner);
   if (!data) return std::unexpected(data.error());
   if (reference_) {
     if (auto ok = to_reference_kernels(*data); !ok) return std::unexpected(ok.error());
@@ -523,16 +529,21 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   if (context_->lost())
     return std::unexpected(
         Refusal{RefusalCode::DeviceLost, std::format("{}: device lost during the build", model.id)});
-  // Without the gate (kernels unchecked), the float16 computation of a float32 network is still announced.
-  data->notice.half_storage = data->half_storage;
-  if (data->half_storage)
-    log(BackendLogLevel::Warn, std::format("{}: float32 network computed in float16 to gain speed (loss "
-                                           "against float32 and gain not measured)",
-                                           model.id));
-  if (auto ok = net::write_file(artifact.path, net::serialize(*data)); !ok)
-    return std::unexpected(ok.error());
-  save_pipelines();  // the pipelines of the autotune and of the gate
+  announce_half_storage(model, *data);
   artifact.reduced = data->notice;
+  // A network built and checked in memory serves even when its file cannot be written (disk full, read-only
+  // cache folder): load() takes it from the store, and the next launch builds it again.
+  std::vector<std::byte> bytes = net::serialize(*data);
+  if (auto ok = net::write_file(artifact.path, bytes); !ok) {
+    log(BackendLogLevel::Warn,
+        std::format("{}: engine not kept on disk ({}), it serves for this playback and will be built again "
+                    "at the next launch",
+                    model.id, ok.error().detail));
+    net::CheckedArtifacts::shared().keep(artifact.path, profile_.key, std::move(*data), bytes.size());
+    if (progress.report) progress.report(1.0F, "done");
+    return artifact;
+  }
+  save_pipelines();  // the pipelines of the autotune and of the gate
   if (progress.report) progress.report(1.0F, "done");
   log(BackendLogLevel::Info,
       std::format("{} built in {:.1f} s: {} nodes, {} dispatches{}", model.id,
@@ -546,6 +557,21 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
                                       name(profile_.family), profile_.driver_build)
                         : ""));
   return artifact;
+}
+
+// Without the gate (kernels unchecked), the float16 computation of a float32 network is still announced.
+void VulkanBackend::announce_half_storage(const ModelSpec& model, net::ArtifactData& data) const {
+  data.notice.half_storage = data.half_storage;
+  if (data.half_storage)
+    log(BackendLogLevel::Warn, std::format("{}: float32 network computed in float16 to gain speed (loss "
+                                           "against float32 and gain not measured)",
+                                           model.id));
+}
+
+// The autotuner's measurements, saved after a build; a cache that cannot be written only costs them.
+void VulkanBackend::save_measurements(const net::Autotuner& tuner) const {
+  if (auto ok = tuner.save(); !ok)
+    log(BackendLogLevel::Warn, std::format("autotune cache not written ({})", ok.error().detail));
 }
 
 // The direct kernel of each layer, float sums (net::reference_choices): the reference of the verdict.
@@ -629,6 +655,7 @@ std::expected<void, Refusal> VulkanBackend::without_table(const ModelSpec& model
   // The bar stays where the gate left it: the rebuild does not restart it from zero.
   Progress quiet{.report = nullptr, .stop = progress.stop};
   auto other = net::build_network(request, profile_, &deduced, nullptr, progress.stop);
+  save_measurements(deduced);
   std::expected<net::GateVerdict, Refusal> other_verdict =
       other ? gate(model, *other, &deduced, &quiet, request.strict)
             : std::expected<net::GateVerdict, Refusal>(std::unexpected(other.error()));

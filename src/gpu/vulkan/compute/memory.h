@@ -129,7 +129,7 @@ class MemoryAllocator {
     VkDeviceSize size = 0;
     std::byte* mapped = nullptr;
     std::vector<Range> free;  // sorted by offset, without two contiguous portions
-    std::size_t live = 0;     // portions vivantes
+    std::size_t live = 0;     // live portions
   };
 
   MemoryAllocator(const VkContext& context, MemoryLimits limits);

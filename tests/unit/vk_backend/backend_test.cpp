@@ -512,6 +512,57 @@ TEST_CASE("Vulkan cache: the write leaves no temporary file, the old ones are pu
   CHECK(vk::net::purge_stale_temporaries(dir.path() / "absent") == 0);
 }
 
+// Each work size of each network makes its own artifact: per network, only the most recently served stay,
+// and none unused for months (a derived model removed, a card gone).
+TEST_CASE("Vulkan cache: the artifacts of a network are bounded by their last use", "[vk_backend][backend]") {
+  TempDir dir("bound");
+  const std::filesystem::path folder = dir.path() / "vulkan";
+  std::filesystem::create_directories(folder);
+  const auto now = std::filesystem::file_time_type::clock::now();
+  const auto artifact = [&](std::string_view network, int k, std::chrono::hours age) {
+    const std::filesystem::path path = folder / std::format("{}-{:016x}.ajpvk", network, k);
+    std::ofstream(path) << "artifact";
+    std::filesystem::last_write_time(path, now - age);
+    return path;
+  };
+  std::vector<std::filesystem::path> span;
+  for (int k = 0; k < 12; ++k) span.push_back(artifact("span_x2", k, std::chrono::hours(k)));
+  const std::filesystem::path rife = artifact("rife_4.25", 1, std::chrono::hours(1));
+  const std::filesystem::path forgotten = artifact("drba-1920x800", 2, std::chrono::hours(24 * 200));
+  std::ofstream(folder / "autotune.tsv") << "kept";
+  const vk::net::Purged purged = vk::net::purge_unused_artifacts(folder);
+  CHECK(purged.files == 12 - static_cast<int>(vk::net::kArtifactsKept) + 1);
+  for (std::size_t k = 0; k < span.size(); ++k)
+    CHECK(std::filesystem::exists(span[k]) == (k < vk::net::kArtifactsKept));
+  CHECK(std::filesystem::exists(rife));
+  CHECK_FALSE(std::filesystem::exists(forgotten));
+  CHECK(std::filesystem::exists(folder / "autotune.tsv"));
+  // A reuse refreshes the date: the oldest kept becomes the newest.
+  vk::net::touch_artifact(span[vk::net::kArtifactsKept - 1]);
+  (void)artifact("span_x2", 100, std::chrono::hours(0));
+  (void)vk::net::purge_unused_artifacts(folder);
+  CHECK(std::filesystem::exists(span[vk::net::kArtifactsKept - 1]));
+  CHECK_FALSE(std::filesystem::exists(span[vk::net::kArtifactsKept - 2]));
+}
+
+// A network built and checked in memory serves even when the cache cannot be written (disk full, read-only
+// folder): load() takes it from the store, instead of losing the stage for the session.
+TEST_CASE("Backend: an artifact that cannot be written still loads", "[vk_backend][backend]") {
+  TempDir dir("unwritable");
+  const std::filesystem::path cache = dir.path() / "cache";
+  std::filesystem::create_directories(cache);
+  std::ofstream(cache / "vulkan") << "a file where the folder should be";  // refused even to root
+  Journal journal;
+  auto backend = make_logged_backend(journal, BackendInit{.cache_dir = cache}, {.autotune = false});
+  const ModelSpec model = write_model(dir.path(), "span_fp32", span_model(false), TensorType::F32);
+  Progress progress;
+  auto artifact = backend->build(model, shapes(12, 16), progress);
+  REQUIRE(artifact.has_value());
+  CHECK_FALSE(std::filesystem::exists(artifact->path));
+  CHECK(journal.text().contains("engine not kept on disk"));
+  CHECK(backend->load(*artifact).has_value());
+}
+
 TEST_CASE("Backend: an artifact whose program changed goes through the gate again at load (A45-13)",
           "[vk_backend][backend]") {
   TempDir dir("gate");

@@ -3,14 +3,18 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <format>
 #include <fstream>
+#include <map>
 #include <numeric>
 #include <set>
+#include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #include "core/file_sync.h"
 #include "core/utf8_path.h"
@@ -337,9 +341,6 @@ std::expected<ArtifactData, Refusal> build_network(const BuildRequest& request, 
   }
   auto program = lower(*graph, choices, profile.target);
   if (!program) return std::unexpected(program.error());
-  if (tuner != nullptr) {
-    if (auto ok = tuner->save(); !ok) return std::unexpected(ok.error());
-  }
   // The interfaces stay in float16 after demote_to_half: the same test says the graph was demoted.
   const bool half_storage = artcnn_half(*graph, request.model_id, request.fp16);
   ArtifactData data{.lowering = kLoweringVersion,
@@ -479,6 +480,63 @@ Purged purge_stale_artifacts(const std::filesystem::path& folder, const DevicePr
     error.clear();
   }
   return purged;
+}
+
+namespace {
+
+// "<network>-<16 hexadecimal digits>.ajpvk": the network's name; empty for another file.
+std::string artifact_network(const std::filesystem::path& path) {
+  if (path.extension() != ".ajpvk") return {};
+  const std::string stem = core::to_utf8(path.stem());
+  constexpr std::size_t kKeyDigits = 16;
+  if (stem.size() < kKeyDigits + 2 || stem[stem.size() - kKeyDigits - 1] != '-') return {};
+  const std::string_view key = std::string_view(stem).substr(stem.size() - kKeyDigits);
+  if (!std::ranges::all_of(key, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }))
+    return {};
+  return stem.substr(0, stem.size() - kKeyDigits - 1);
+}
+
+}  // namespace
+
+Purged purge_unused_artifacts(const std::filesystem::path& folder, std::size_t keep,
+                              std::chrono::hours unused_for) {
+  struct Served {
+    std::filesystem::path path;
+    std::filesystem::file_time_type when;
+    std::uintmax_t bytes = 0;
+  };
+  std::map<std::string, std::vector<Served>, std::less<>> networks;
+  std::error_code error;
+  for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+    std::error_code unread;
+    if (!it->is_regular_file(unread)) continue;
+    std::string network = artifact_network(it->path());
+    if (network.empty()) continue;
+    const auto when = it->last_write_time(unread);
+    if (unread) continue;
+    const std::uintmax_t bytes = it->file_size(unread);
+    networks[std::move(network)].push_back(
+        Served{.path = it->path(), .when = when, .bytes = unread ? 0 : bytes});
+  }
+  const auto oldest = std::filesystem::file_time_type::clock::now() - unused_for;
+  Purged purged;
+  for (auto& [network, files] : networks) {
+    std::ranges::sort(files, [](const Served& a, const Served& b) { return a.when > b.when; });
+    for (std::size_t k = 0; k < files.size(); ++k) {
+      if (k < keep && files[k].when >= oldest) continue;
+      std::error_code gone;
+      if (std::filesystem::remove(files[k].path, gone)) {
+        ++purged.files;
+        purged.bytes += files[k].bytes;
+      }
+    }
+  }
+  return purged;
+}
+
+void touch_artifact(const std::filesystem::path& path) {
+  std::error_code ignored;
+  std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), ignored);
 }
 
 std::expected<std::vector<std::byte>, Refusal> read_file(const std::filesystem::path& path) {
