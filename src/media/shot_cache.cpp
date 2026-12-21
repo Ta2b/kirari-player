@@ -25,7 +25,7 @@ namespace {
 // --- Format and fingerprint ---
 
 // The magic carries the byte layout number: a cache with another layout is redone.
-constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', '8'};
+constexpr std::array<char, 8> kMagic{'A', 'J', 'P', 'S', 'H', 'O', 'T', '9'};
 constexpr std::uint32_t kMaxFlashes = 100'000;
 // The dimming gains (media/flash_dimmer.h): an instant, the grid, one byte per cell (gain × 255).
 constexpr std::uint32_t kMaxDims = 200'000;
@@ -138,6 +138,7 @@ bool take_shot(const std::string& in, std::size_t& at, Shot& shot, std::int64_t&
   previous_end = shot.end_us;
   shot.fade = (flags & 1) != 0;
   shot.cut_before = (flags & 2) != 0;
+  shot.cut_inside = (flags & 4) != 0;
   return true;
 }
 
@@ -265,7 +266,8 @@ bool save_shot_cache(const std::filesystem::path& dir, const std::string& key, s
     put_stats(out, shot.first);
     put_stats(out, shot.last);
     put_meta(out, shot.meta);
-    put(out, static_cast<std::uint8_t>((shot.fade ? 1 : 0) | (shot.cut_before ? 2 : 0)));
+    put(out, static_cast<std::uint8_t>((shot.fade ? 1 : 0) | (shot.cut_before ? 2 : 0) |
+                                       (shot.cut_inside ? 4 : 0)));
     put(out, shot.ramp_from_us);
     put(out, shot.ramp_to_us);
     put_rhythm(out, shot.rhythm);

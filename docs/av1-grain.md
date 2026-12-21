@@ -5,7 +5,7 @@ removes this grain at decode: SPAN, the reuse of held drawings, TemporalFix and 
 (applied grain dropped the pairs SPAN reuses from 99 % to 82 %). The screen then puts back the grain the encoder
 wanted, at its original size.
 
-- **Film grain** setting (Video, 0 to 100 %, `[picture] grain`, live): 0 % no grain, 100 % (the default) all of the
+- **Film grain** setting (Video > Upscaling > Finishing, 0 to 100 %, `[upscaling] film_grain`, live): 0 % no grain, 100 % (the default) all of the
   encoder's grain.
 - How (`src/render/film_grain.cpp`, a libplacebo hook on `RGB_INPUT`): the image is scaled down to the source size and
   converted back to YCbCr at its bit depth, libplacebo synthesizes the grain on it, the grained − clean difference is

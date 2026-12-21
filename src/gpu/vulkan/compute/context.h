@@ -206,11 +206,16 @@ class VkContext {
   }
   bool stalled() const { return stalled_.load(std::memory_order_acquire); }
   // An object that a GPU taken as stuck does not let be destroyed (pipelines, modules, caches: a recording
-  // may still use them): its destruction is deferred to the end of the context, after waiting for the device.
+  // may still use them): its destruction is deferred until the GPU catches up with every submission, or to
+  // the end of a context that owns its device, after waiting for it.
   // On a GPU that stays stuck, the context destroys nothing either and the end of the process gives
   // everything back.
   void retire(std::function<void()> destroy) const;
   std::size_t retired() const;
+  // A rearmed stall whose points cover every lane's last submission: the retired objects are destroyed then
+  // (queue.cpp), on an adopted device too.
+  bool reaches_all_lanes(std::span<const TimelinePoint> points) const;
+  void drain_retired() const;
   // Device lost: a call returned VK_ERROR_DEVICE_LOST. No more submissions go out, each is refused as
   // DeviceLost; only a new context (restarting the player) gets out of it. Safe from any thread.
   bool lost() const { return lost_.load(std::memory_order_acquire); }

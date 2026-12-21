@@ -39,6 +39,14 @@ TEST_CASE("Fast: the warp and the ring follow the display, not the requested fac
   CHECK(ring_depth(gmfss, Factor{}, 60.0, 23.976) == 4U);
 }
 
+TEST_CASE("a fixed ×4.5 takes the ring beyond ×4", "[app][chain]") {
+  PlaySettings s;
+  s.rife_auto = false;
+  CHECK(ring_depth(s, Factor{.num = 4, .den = 1}, 60.0, 23.976) == 6U);
+  CHECK(ring_depth(s, Factor{.num = 9, .den = 2}, 60.0, 23.976) == 8U);
+  CHECK(ring_depth(s, Factor{.num = 5, .den = 2}, 60.0, 23.976) == 4U);
+}
+
 TEST_CASE("GMFSS alone takes the working size without a RIFE engine", "[app][chain][gmfss]") {
   ChainEngines chain;
   chain.gmfss_use = GmfssUse::Only;
@@ -263,6 +271,23 @@ TEST_CASE("C45-01: a kept reduced precision is shown on screen, quantified or no
   CHECK_FALSE(blind.contains("dB"));
   CHECK_FALSE(blind.empty());
   CHECK(blind != full);
+  // A gain from the preset table is said to be the reference card's.
+  gpu::PrecisionNotice table = measured;
+  table.gain_from_table = true;
+  const std::string from_table = reduced_precision_notice("RIFE", table).str();
+  CHECK(from_table.contains("+50"));
+  CHECK(from_table.contains("reference card"));
+  // A float32 network computed in float16 is announced, alone or with reduced layers.
+  const std::string half =
+      reduced_precision_notice("ArtCNN", gpu::PrecisionNotice{.half_storage = true}).str();
+  CHECK(half.contains("ArtCNN"));
+  CHECK(half.contains("FP16"));
+  CHECK(half.contains("not measured"));
+  gpu::PrecisionNotice both = measured;
+  both.half_storage = true;
+  const std::string with_layers = reduced_precision_notice("ArtCNN", both).str();
+  CHECK(with_layers.contains("FP16"));
+  CHECK(with_layers.contains("+50"));
 }
 
 TEST_CASE("B08-01: Ctrl+I turns interpolation back on at the factor the session had, not at ×3",

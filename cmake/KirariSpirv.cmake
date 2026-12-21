@@ -53,6 +53,13 @@ endif()
 # optimises anyway).
 find_program(KIRARI_SPIRV_OPT NAMES spirv-opt
   HINTS "$ENV{VULKAN_SDK}/bin" "${VCPKG_INSTALLED_DIR}/${VCPKG_HOST_TRIPLET}/tools/spirv-tools")
+if(NOT KIRARI_SPIRV_OPT)
+  # A shipped build validates its shaders (KIRARI_REQUIRE_SPIRV_VAL): it also optimises those glslc cannot.
+  if(KIRARI_REQUIRE_SPIRV_VAL)
+    message(FATAL_ERROR "spirv-opt not found (KIRARI_REQUIRE_SPIRV_VAL): spirv-tools package, or the Vulkan SDK")
+  endif()
+  message(STATUS "spirv-opt not found: the Winograd convolution shaders stay unoptimised")
+endif()
 set(KIRARI_SPIRV_OPT_APART net_conv_c16_wino_f16 net_conv_c32_wino_f16 net_conv_c48_wino_f16 net_conv_c64_wino_f16
     net_conv_c96_wino_f16 net_conv_c16_wino_f32 net_conv_c32_wino_f32 net_conv_c48_wino_f32 net_conv_c64_wino_f32
     net_conv_c96_wino_f32

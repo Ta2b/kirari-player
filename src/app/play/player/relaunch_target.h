@@ -18,7 +18,9 @@
 namespace kirari::app::play {
 
 // Settings: a setting applied at launch (card, engines), applied from the menu.
-enum class RelaunchReason : std::uint8_t { GpuLost, EngineUpdated, Settings };
+// CudaCrash: our CUDA kernels crashed (a sticky CUDA error) while the screen's Vulkan device stayed healthy;
+// the crash is kept with the kernel verdicts (chain_verdict.h) and the relaunched chain plays under Vulkan.
+enum class RelaunchReason : std::uint8_t { GpuLost, EngineUpdated, Settings, CudaCrash };
 
 struct RelaunchTarget {
   std::filesystem::path file;

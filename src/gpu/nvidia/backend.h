@@ -31,6 +31,7 @@
 #include "gpu/lanes.h"
 #include "gpu/nvidia/io/host_upload.h"
 #include "gpu/nvidia/io/ring_slot.h"
+#include "gpu/nvidia/kernels/conv/sums.h"
 #include "gpu/nvidia/sched/gpu_timing.h"
 
 namespace kirari::gpu::cuda {
@@ -347,9 +348,10 @@ class CudaBackend final : public Backend, public KernelOps {
   std::array<PackedWarpSource, 2> warp_rgb_sources_{};
   bool ordered_reductions_ =
       false;  // pair_diff and frame_stats sums in fixed order (KIRARI_AB_ORDERED_REDUCTIONS)
-  bool warp_pan_once_ = false;  // pan_global once per pair (KIRARI_AB_WARP_PAN_ONCE)
+  bool warp_pan_once_ = false;           // pan_global once per pair (KIRARI_AB_WARP_PAN_ONCE)
+  ConvSums tfix_sums_ = ConvSums::kF16;  // TemporalFix's convolutions (KIRARI_AB_TFIX_SUMS)
   bool gmfss_feature_reuse_ = false;
-  bool gmflow_fast_ = true;           // fast GMFlow, always (−10 % on the pair, 69.6 dB, RTX 4070 Ti)
+  bool gmflow_fast_ = true;           // fast GMFlow unless strict_precision_ (docs/engines.md)
   bool gmfss_direct_splats_ = false;  // RTX 4070 Ti only, like packed_warp_
   bool sharp1_winograd_ = true;
   BackendLog log_;
@@ -514,6 +516,9 @@ class CudaBackend final : public Backend, public KernelOps {
   PanSource pan_source_{};
   // Instant of the poses from the flow (kTrialPoseField): the field of a warp, pose_field_points_ floats.
   bool pose_field_on_ = false;
+  // "Speed over precision" unchecked (kStrictPrecision): the f32 sums where the native kernels offer them,
+  // DistilDRBA's dedicated tail and fast GMFlow's f16 sums turned off.
+  bool strict_precision_ = false;
   float* pose_field_ = nullptr;
   std::size_t pose_field_points_ = 0;
   std::size_t ingest_rows_size_ = 0;

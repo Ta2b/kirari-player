@@ -11,8 +11,8 @@
 
 namespace kirari::onnx {
 
-// The path to put on the command line of a program that reads it back in Windows' ANSI code page (trtexec,
-// tar, curl: main(argc, argv) and not wmain). A character the page cannot write (Cyrillic, Japanese under a
+// The path to put on the command line of a program that reads it back in Windows' ANSI code page (tar,
+// curl: main(argc, argv) and not wmain). A character the page cannot write (Cyrillic, Japanese under a
 // French locale) becomes "?" there: the path then takes its short name (8.3, GetShortPathNameW) on the part
 // that already exists, the name of the file to create kept as is. Without a short name (disabled on the
 // volume), the path stays that of core::to_utf8 (ansi_command_path then says it will not pass). The page

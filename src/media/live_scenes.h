@@ -33,7 +33,8 @@ struct LiveScene {
 
 class LiveScenes {
  public:
-  // The analysis of a source image. A pts that goes back (a jump) opens a scene.
+  // The analysis of a source image. A pts that goes back by more than kFlashJumpUs (a jump) opens a scene;
+  // a repeated or slightly late one is skipped.
   void push(std::int64_t pts_us, const kernels::FrameStats& stats,
             kernels::FrameTransfer transfer = kernels::FrameTransfer::Sdr);
   // The scene of the image at pts_us: the last one analyzed at or before it, within max_gap_us.
@@ -41,10 +42,14 @@ class LiveScenes {
   // The dimming gains of the image shown at pts_us (media/flash_dimmer.h), without lookahead: dimming starts
   // at detection.
   std::optional<FlashDim> dim_at(std::int64_t pts_us) const;
-  // A source image whose analysis was lost (late GPU readback): the limiter takes it into account.
+  // A source image whose analysis was lost (late GPU readback, refused analysis): the limiter takes it into
+  // account, and its gains are those of the sequence around it.
   void missed(std::int64_t pts_us);
 
  private:
+  // The dimming of the image at pts_us, from the last cells measured.
+  void dim(std::int64_t pts_us, bool flashing);
+
   struct Entry {
     std::int64_t pts_us = 0;
     LiveScene scene;
@@ -57,6 +62,7 @@ class LiveScenes {
   float mean_ = 0.0F, blue_ = 0.0F, chroma_ = 0.0F;
   std::size_t frames_ = 0;
   std::uint64_t serial_ = 0;
+  FlashCells cells_;  // those of the last image analyzed
   FlashGuard flashes_;
   FlashDimmer dimmer_{0};
   std::deque<FlashDim> dims_;  // the last gains, sorted by pts

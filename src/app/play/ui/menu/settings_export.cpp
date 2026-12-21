@@ -111,25 +111,34 @@ bool neutral_header(const char* label) {
   return open;
 }
 
-// The export's chain: the Upscaling and Interpolation tabs, without the screen's limits.
+// The export's chain: the Upscaling and Interpolation tabs, without the screen's limits. The choices are only
+// copied when a header is open (both are folded by default), and the tips do not promise a reload.
 void chain_headers(ExportJob& job, const SettingsChoices& choices) {
-  SettingsChoices chain_choices = choices;
-  chain_choices.display_hz = 0.0;
-  chain_choices.slow_networks = false;  // the export does not have to keep up with playback
+  std::optional<SettingsChoices> chain_choices;
+  const auto unbound = [&]() -> const SettingsChoices& {
+    if (!chain_choices) {
+      chain_choices = choices;
+      chain_choices->display_hz = 0.0;
+      chain_choices->slow_networks = false;  // the export does not have to keep up with playback
+    }
+    return *chain_choices;
+  };
+  panel::state().exporting = true;
   if (neutral_header(i18n::tr("Upscaling"))) {
     ImGui::PushID("export-image");
-    image_tab(job.chain, chain_choices);
-    upscale_advanced(job.chain, chain_choices);
+    image_tab(job.chain, unbound());
+    upscale_advanced(job.chain, unbound());
     panel::end_group();  // the open box is a child window: it closes before PopID
     ImGui::PopID();
   }
   if (neutral_header(i18n::tr("Interpolation"))) {
     ImGui::PushID("export-fluidity");
-    fluidity_tab(job.chain, chain_choices, true);
-    motion_advanced(job.chain, chain_choices, true);
+    fluidity_tab(job.chain, unbound(), true);
+    motion_advanced(job.chain, unbound(), true);
     panel::end_group();
     ImGui::PopID();
   }
+  panel::state().exporting = false;
 }
 
 const char* range_label(ExportRange range) {
@@ -273,11 +282,11 @@ void export_button(ExportDraft& draft, std::vector<Input>& actions) {
 }
 
 void follow_playback(ExportDraft& draft, const PlaySettings& running) {
-  const bool untouched = draft.job.chain == draft.taken;
-  if (draft.chain_set && (!untouched || running == draft.taken)) return;
-  draft.job.chain = running;
-  draft.taken = running;
-  draft.chain_set = true;
+  if (!draft.chain_set || (draft.job.chain == draft.taken && running != draft.taken)) {
+    draft.job.chain = running;
+    draft.taken = running;
+    draft.chain_set = true;
+  }
 }
 
 void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsChoices& choices) {
@@ -385,13 +394,9 @@ void export_tab(ExportDraft& draft, const PlaySettings& running, const SettingsC
                                    .blocked = !problem.empty() || size_problem.has_value()};
 
   panel::advanced_header();
-  if (ImGui::Button(i18n::tr("Use the playback settings"))) {
-    job.chain = running;
-    draft.taken = running;  // and follows it again
-  }
-  note(job.chain == running
-           ? i18n::tr("Same engines and settings as playback, with no skipped frame.")
-           : i18n::tr("Engines and settings changed here, apart from playback; no skipped frame."));
+  if (ImGui::Button(i18n::tr("Use the playback settings"))) draft.taken = job.chain = running;
+  note(job.chain == running ? i18n::tr("Same engines and settings as playback, with no skipped frame.")
+                            : i18n::tr("The export's own settings below differ from playback's."));
   chain_headers(job, choices);
 }
 

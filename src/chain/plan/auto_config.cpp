@@ -11,6 +11,7 @@
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/interp_retired.h"
 #include "chain/plan/model_choice.h"
+#include "chain/plan/source_fit.h"
 #include "core/auto_limits.h"
 
 namespace kirari::app::play {
@@ -94,7 +95,7 @@ void use_rife(ChainSettings& out, const ChainSettings& settings, const Machine& 
 // AnimeJaNai as trained instead of its Sharp1 variant, same cost; empty (the player's default model, Sharp1
 // Performance): Performance. The other models stay.
 std::string_view natural_variant(std::string_view model) {
-  if (model.empty() || model == kSpanCatalogue[3]) return kSpanCatalogue[1];
+  if (model.empty() || model == kDefaultSpanModel) return kSpanCatalogue[1];
   if (model == kSpanCatalogue[2]) return kSpanCatalogue[0];
   return model;
 }
@@ -147,11 +148,12 @@ namespace {
 
 // The per-frame budget: SPAN runs once per source frame, and its cost follows the number of pixels (the
 // height squared, at equal aspect ratio). A height held at kCalibrationFps (calibration, or the level's
-// budget: 14.25 ms for 41.7 ms per frame) no longer holds at 60 fps, where a frame only has 16.7 ms: the
-// height goes down to the highest step of heights whose pixel rate stays under that of the measurement, with
-// kRateMargin of margin. 30 fps (NTSC 29.97) thus keeps the measured height: 25 % more pixels per second,
-// which the trials' margin covers (to be confirmed on an RTX); 50 and 60 fps go down from 1080p to 720p.
-// Unknown frame rate (0): 24 fps, nothing changes.
+// chain) no longer holds at 60 fps, where a frame only has 16.7 ms: the height goes down to the highest step
+// of heights whose pixel rate stays under that of the measurement, with kRateMargin of margin. 30 fps (NTSC
+// 29.97) thus keeps the measured height: 25 % more pixels per second, which the trials' margin covers (not
+// measured at 30 fps). This bound counts the whole chain held at 24 fps as SPAN's: safe, but it ignores the
+// budget RIFE leaves when the source is not interpolated (span_alone_height). Unknown frame rate (0): 24 fps,
+// nothing changes.
 constexpr double kRateMargin = 1.25;
 int height_for_rate(int height, double fps, std::span<const int> heights) {
   if (!(fps > kCalibrationFps * kRateMargin) || height <= 0) return height;
@@ -162,6 +164,39 @@ int height_for_rate(int height, double fps, std::span<const int> heights) {
     if (step <= height && static_cast<double>(step) * static_cast<double>(step) * fps <= budget) kept = step;
   }
   return std::min(kept, height);
+}
+
+// --- SPAN alone, on a source that is not interpolated ---
+
+// SPAN b8f64 (kQualitySpanModel, the heaviest of the levels) at 1088 × 1920 on the RTX 4070 Ti, during
+// playback: 8.3 ms with native CUDA, 15.4 ms under Vulkan (driver 620.85.02, data/gpu_tiers.toml). The
+// default model of the Fast and Normal levels (b5f48) is lighter: these times bound it from above.
+constexpr double kReferenceSpanMsCuda = 8.3;
+constexpr double kReferenceSpanMsVulkan = 15.4;
+constexpr double kReferenceSpanHeight = 1088.0;
+// The smallest throughput of each level against the RTX 4070 Ti (data/gpu_tiers.toml: Fast from 0.2 times,
+// Normal 0.4, Quality 0.7, Ultra 1.2). Economy runs no SPAN.
+constexpr std::array<double, kTierCount> kLevelSpeed{0.0, 0.2, 0.4, 0.7, 1.2};
+
+// The height of a source that the chain does not interpolate (source_fit.h: not an anime frame rate): SPAN
+// is then the whole network cost, and the level's budget at 24 fps (SPAN and RIFE) no longer applies. Each
+// step is held when SPAN's deduced time, the reference card's on this engine scaled by the pixels and divided
+// by the level's smallest throughput, fits the frame with kRateMargin. Deduced, not measured at 50 or 60 fps:
+// nsys on the RTX 4070 Ti, `kirari --preset=quality` on a 1080p59.94 clip, CUDA then `--engine=vulkan`, the
+// SPAN time per frame against 16.7 ms, settles it. Without matrix units (ArtCNN in Auto) nothing is measured:
+// height_for_rate.
+int span_alone_height(int height, double fps, Tier level, bool on_cuda, std::span<const int> heights) {
+  const double speed = kLevelSpeed[static_cast<std::size_t>(level)];
+  if (!(fps > kCalibrationFps * kRateMargin) || height <= 0 || speed <= 0.0) return height;
+  const double reference_ms = on_cuda ? kReferenceSpanMsCuda : kReferenceSpanMsVulkan;
+  const double frame_ms = 1000.0 / fps;
+  int kept = heights.front();
+  for (const int step : heights) {
+    const double scale = static_cast<double>(step) / kReferenceSpanHeight;
+    const double span_ms = reference_ms * scale * scale / speed;
+    if (step <= height && span_ms * kRateMargin <= frame_ms) kept = step;
+  }
+  return std::min(std::max(kept, height_for_rate(height, fps, heights)), height);
 }
 
 // The multiplier the refresh rate asks for, rounded with 1 % tolerance: 59.94 Hz on a 30 fps source counts as
@@ -295,27 +330,42 @@ std::optional<Tier> chain_level(Preset preset, Tier detected) {
   return std::nullopt;
 }
 
+namespace {
+
+// The level's work height for this display and this source, raised to what exploration found the machine
+// holds. The level's budget holds at 24 fps: a faster source goes down accordingly; a source the chain does
+// not interpolate only pays SPAN (span_alone_height).
+int preset_work_height(const ChainSettings& settings, const Machine& machine, const core::SourceInfo& source,
+                       Tier level, bool matrix_span) {
+  int work = level_work_height(level, image_height(machine.display_height, machine.display_width, source));
+  if (settings.preset == Preset::Auto && machine.explored_work_height > 0)
+    work = std::max(work, machine.explored_work_height);
+  if (source.height > 0) work = std::min(work, std::max(source.height, kWorkHeights.front()));
+  return !anime_rate(source.fps) && matrix_span
+             ? span_alone_height(work, source.fps, level, machine.on_cuda, kWorkHeights)
+             : height_for_rate(work, source.fps, kWorkHeights);
+}
+
+}  // namespace
+
 ChainSettings apply_preset(const ChainSettings& settings, const Machine& machine,
                            const core::SourceInfo& source) {
   std::optional<Tier> level = chain_level(settings.preset, machine.tier);
   if (!level) return settings;
   // A card estimated as Economy that calibration saw holding SPAN follows the measurement, not the estimate.
-  if (settings.preset == Preset::Auto && machine.calibrated && *level == Tier::Economy) level = Tier::Fast;
+  if (settings.preset == Preset::Auto && machine.calibrated && machine.calibrated->span &&
+      *level == Tier::Economy)
+    level = Tier::Fast;
   const auto at = static_cast<std::size_t>(*level);
   ChainSettings out = settings;
   const double display_hz = machine.display_hz > 0.0 ? machine.display_hz : 60.0;
 
-  int work = level_work_height(*level, image_height(machine.display_height, machine.display_width, source));
-  if (settings.preset == Preset::Auto && machine.explored_work_height > 0)
-    work = std::max(work,
-                    machine.explored_work_height);  // exploration found that the machine holds higher
-  if (source.height > 0) work = std::min(work, std::max(source.height, kWorkHeights.front()));
-  // The level's budget holds at 24 fps: a faster source goes down accordingly.
-  work = height_for_rate(work, source.fps, kWorkHeights);
+  const bool matrix_span = settings.preset != Preset::Auto || machine.matrices;
+  const int work = preset_work_height(settings, machine, source, *level, matrix_span);
 
   // Economy tier: neither downscale nor upscale, the chain is the source as is (a 4K source stays 4K, 0
   // downscales nothing).
-  set_span(out, *level, work, settings.preset != Preset::Auto || machine.matrices);
+  set_span(out, *level, work, matrix_span);
   // SPAN downscales then upscales back: calibration measures this way (candidate_settings), and without this
   // setting a source taller than the step would pass as is, without SPAN, under a preset that announces it.
   out.restore_lines = true;
@@ -376,28 +426,32 @@ bool motion_options_differ(const ChainSettings& a, const ChainSettings& b) {
 
 }  // namespace
 
+// The FPS limit (auto_cap) is not compared: apply_preset keeps it, so lowering it on a laptop leaves Auto
+// adapting the chain to each video instead of freezing it in Custom.
 bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b) {
   return a.upscale != b.upscale || a.work_height != b.work_height || a.downscale != b.downscale ||
          a.model != b.model || a.span_order != b.span_order || a.rife_auto != b.rife_auto ||
          a.rife_factor != b.rife_factor || a.rife_factor_den != b.rife_factor_den ||
          a.span_precision != b.span_precision || a.restore_lines != b.restore_lines ||
-         motion_options_differ(a, b) || a.auto_cap != b.auto_cap;  // C23-06
+         motion_options_differ(a, b);
 }
 
 bool display_moves_chain(Preset preset, const DisplayMove& move) {
   if (preset == Preset::Custom) return false;
-  // Another display only reopens if the level's working height changes. Without the exploration or the image
-  // shape, the comparison stays cautious: it can reopen for nothing, never miss a change, the level's height
-  // growing with that of the display.
-  if (move.opened_height > 0 && move.now_height > 0 && move.opened_height != move.now_height) {
+  // Another display only reopens if the level's working height changes, computed like apply_preset from the
+  // height the image takes there (its width and the source's shape, when known). Without the exploration,
+  // the comparison stays cautious: it can reopen for nothing.
+  if (move.opened_height > 0 && move.now_height > 0 &&
+      (move.opened_height != move.now_height || move.opened_width != move.now_width)) {
     const std::optional<Tier> level = chain_level(preset, move.level);
     if (!level) return false;
-    const auto work = [&](int display_height) {
-      const int height = level_work_height(*level, display_height);
+    const core::SourceInfo source{.width = move.source_width, .height = move.source_height};
+    const auto work = [&](int display_height, int display_width) {
+      const int height = level_work_height(*level, image_height(display_height, display_width, source));
       return move.source_height > 0 ? std::min(height, std::max(move.source_height, kWorkHeights.front()))
                                     : height;
     };
-    if (work(move.opened_height) != work(move.now_height)) return true;
+    if (work(move.opened_height, move.opened_width) != work(move.now_height, move.now_width)) return true;
   }
   if (move.opened_hz <= 0.0 || move.now_hz <= 0.0 || move.source_fps <= 0.0) return false;
   // Only the move from ×1 to ×2 or more changes the chain: beyond that, Auto follows the display without

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -12,7 +13,9 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -22,6 +25,7 @@
 #include "app/play/screen/windows_hdr.h"
 #include "app/play/system/updater.h"
 #include "core/log.h"
+#include "core/log_file.h"
 #include "core/log_redact.h"
 #include "core/utf8_path.h"
 
@@ -49,6 +53,7 @@ struct State {
   fs::path log_file;
   bool previous_crashed = false;
   bool owns_mark = false;           // session.open carries this process's PID: only it removes it
+  std::string previous_step;        // session.step left by a session that stopped abruptly
   std::string previous_relaunched;  // the reason for the intended relaunch that started this session; empty:
                                     // none
 };
@@ -301,9 +306,17 @@ std::string compose_report(const ReportParts& parts, std::size_t max_bytes) {
   const bool both = !previous.empty();
   std::size_t room = max_bytes > head.size() ? max_bytes - head.size() : 0;
   if (both) room = room > kPrevious.size() + kCurrent.size() ? room - kPrevious.size() - kCurrent.size() : 0;
-  // The previous session keeps half the room: it is the one that carries the crash.
-  const std::size_t previous_room = both ? room / 2 : 0;
-  const std::size_t current_room = room - previous_room;
+  // The previous session keeps half the room: it is the one that carries the crash. What it does not use goes
+  // to the current one, and the other way round.
+  std::size_t previous_room = both ? room / 2 : 0;
+  std::size_t current_room = room - previous_room;
+  if (both && previous.size() < previous_room) {
+    current_room += previous_room - previous.size();
+    previous_room = previous.size();
+  } else if (both && current.size() < current_room) {
+    previous_room += current_room - current.size();
+    current_room = current.size();
+  }
   const auto tail = [](const std::string& text, std::size_t room_bytes) {
     if (text.size() <= room_bytes) return text;
     if (room_bytes <= kLogCut.size()) return std::string();
@@ -350,6 +363,43 @@ bool process_alive(std::uint64_t pid) {
 #endif
 }
 
+// When the process started, in the system's own unit (Linux: clock ticks since boot, /proc/<pid>/stat;
+// Windows: its creation time): a PID taken again by another process after a reboot has another one. Nothing
+// when it cannot be read.
+std::optional<std::uint64_t> process_start(std::uint64_t pid) {
+#ifdef _WIN32
+  const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+  if (process == nullptr) return std::nullopt;
+  FILETIME created{};
+  FILETIME exited{};
+  FILETIME kernel{};
+  FILETIME user{};
+  const bool read = GetProcessTimes(process, &created, &exited, &kernel, &user) != 0;
+  CloseHandle(process);
+  if (!read) return std::nullopt;
+  return (std::uint64_t{created.dwHighDateTime} << 32U) | created.dwLowDateTime;
+#elif defined(__linux__)
+  std::ifstream in(std::format("/proc/{}/stat", pid), std::ios::binary);
+  std::string line;
+  if (!std::getline(in, line)) return std::nullopt;
+  // The name, field 2, is in parentheses and may hold spaces: the fields are counted after the last ')'.
+  const std::size_t name_end = line.rfind(')');
+  if (name_end == std::string::npos) return std::nullopt;
+  std::istringstream fields(line.substr(name_end + 1));
+  std::string field;
+  for (int index = 3; index <= 22 && fields >> field; ++index)
+    if (index == 22) {
+      std::uint64_t start = 0;
+      const auto [end, error] = std::from_chars(field.data(), field.data() + field.size(), start);
+      if (error == std::errc() && end == field.data() + field.size()) return start;
+    }
+  return std::nullopt;
+#else
+  static_cast<void>(pid);
+  return std::nullopt;
+#endif
+}
+
 }  // namespace
 
 // A session's diagnosis: a crash leaves a minidump next to the log under Windows, and the "Report a problem"
@@ -362,12 +412,19 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
   if (!log_file.empty()) install_crash_dumps(log_file.parent_path() / "crashes");
   set_report_log_file(log_file);
   note_report_fact("kirari", installed_version());
-  note_report_fact("System", os_description());
-  if (const std::string build = build_id_description(); !build.empty()) note_report_fact("Build", build);
+  const std::string system = os_description();
+  const std::string build = build_id_description();
+  note_report_fact("System", system);
+  if (!build.empty()) note_report_fact("Build", build);
+  // In the log too: a kirari.log attached by hand (the player no longer starts) must carry the build that
+  // resolves its stack (module + offset), not only the version.
+  log_channel("app")->info("system: {} · build {}", system, build.empty() ? std::string("unknown") : build);
   // A scripted launch (--keys, --snapshot, benchmark) shares the player's folder without being it: it neither
   // takes nor removes the mark of the player that may be running next to it.
   if (!scripted && !settings_dir.empty() && begin_session(settings_dir))
     log_channel("app")->warn("the previous session stopped abruptly: its log is kirari.log.1");
+  if (const std::string step = previous_session_step(); !step.empty())
+    log_channel("app")->warn("the previous session's last step: {}", step);
   // Windows HDR turned on for a playback and never restored (crash) comes back as it was.
   if (!scripted && !settings_dir.empty()) restore_left_hdr(settings_dir);
   if (relaunched != RelaunchedFor::None) {
@@ -387,17 +444,33 @@ bool begin_session(const fs::path& dir) {
   // The PID of the player that set it (a mark without a PID, from an old format: unknown). Another player
   // still alive on this folder (a launch that does not go through the single instance) has not crashed: its
   // mark stays its own, this launch does not touch it and will not remove it on exit.
+  // With it, its start (process_start): a PID taken again by another process, after a power cut and a
+  // reboot, is not that player.
   std::uint64_t other = 0;
+  std::uint64_t other_start = 0;
   if (existed) {
     std::ifstream in(mark, std::ios::binary);
-    in >> other;
+    in >> other >> other_start;
   }
-  if (existed && other != 0 && other != own_pid() && process_alive(other)) {
+  const auto same_process = [&] {
+    if (!process_alive(other)) return false;
+    if (other_start == 0) return true;  // a mark of an earlier version: the PID alone
+    const auto start = process_start(other);
+    return !start || *start == other_start;
+  };
+  if (existed && other != 0 && other != own_pid() && same_process()) {
     s.owns_mark = false;
     s.previous_crashed = false;
     return false;
   }
-  std::ofstream(mark, std::ios::binary) << own_pid() << '\n';
+  {
+    // The previous session's step, read before this one writes its own; a step without a mark is stale.
+    std::ifstream in(dir / "session.step", std::ios::binary);
+    s.previous_step.clear();
+    if (existed && in) std::getline(in, s.previous_step);
+  }
+  std::ofstream(mark, std::ios::binary) << own_pid() << ' ' << process_start(own_pid()).value_or(0) << '\n';
+  fs::remove(dir / "session.step", error);
   s.owns_mark = true;
   s.previous_crashed = existed;
   return existed;
@@ -408,7 +481,10 @@ void end_session() {
   const std::scoped_lock lock(s.mutex);
   if (s.session_dir.empty()) return;
   std::error_code error;
-  if (s.owns_mark) fs::remove(s.session_dir / "session.open", error);
+  if (s.owns_mark) {
+    fs::remove(s.session_dir / "session.step", error);
+    fs::remove(s.session_dir / "session.open", error);
+  }
   s.owns_mark = false;
   s.session_dir.clear();
 }
@@ -431,6 +507,25 @@ bool previous_session_crashed() {
   return s.previous_crashed;
 }
 
+void note_session_step(std::string_view step) {
+  State& s = state();
+  const std::scoped_lock lock(s.mutex);
+  if (!s.owns_mark || s.session_dir.empty()) return;
+  const fs::path file = s.session_dir / "session.step";
+  std::error_code error;
+  if (step.empty()) {
+    fs::remove(file, error);
+    return;
+  }
+  std::ofstream(file, std::ios::binary | std::ios::trunc) << step << '\n';
+}
+
+std::string previous_session_step() {
+  State& s = state();
+  const std::scoped_lock lock(s.mutex);
+  return s.previous_crashed ? s.previous_step : std::string();
+}
+
 void set_report_log_file(const fs::path& file) {
   State& s = state();
   const std::scoped_lock lock(s.mutex);
@@ -444,14 +539,24 @@ fs::path report_log_file() {
 }
 
 std::string current_report(std::string_view home) {
-  constexpr std::size_t kBody = std::size_t{60} * 1024;  // under the 65,536 characters of an issue body
+  // An issue body holds 65,536 characters in all: the rest of the bug form (description, steps, crash
+  // details) keeps about 12 KiB.
+  constexpr std::size_t kBody = std::size_t{52} * 1024;
   constexpr std::size_t kTail = std::size_t{48} * 1024;
   const fs::path log = report_log_file();
   ReportParts parts;
   parts.facts = report_facts();
+  if (const std::string step = previous_session_step(); !step.empty())
+    parts.facts.emplace_back("Previous session's last step", step);
   parts.home = std::string(home);
   if (!log.empty()) {
     parts.current_log = read_tail(log, kTail);
+    // Past 32 MB in one session the log moved to kirari.1.log and the current part starts almost empty: the
+    // end of the moved part comes first, so that the report keeps its context.
+    if (parts.current_log.size() < kTail) {
+      if (std::string moved = read_tail(log_part(log, 1), kTail - parts.current_log.size()); !moved.empty())
+        parts.current_log = std::move(moved) + parts.current_log;
+    }
     const std::string relaunched = previous_session_relaunched();
     if (previous_session_crashed() || !relaunched.empty()) {
       fs::path previous = log;

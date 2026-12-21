@@ -30,7 +30,9 @@ int fuse_pixel_shuffles(Graph& graph);
 int fold_grid_transposes(Graph& graph);
 
 // Conv followed by Add, Sub, Mul or Div by a per-channel constant: fused into the Conv's weights and bias.
-int fuse_conv_bias(Graph& graph);
+// round_half: float16 weights and bias are rounded to binary16 after fusion (a graph computed in float16);
+// false for a graph the engine will compute in float.
+int fuse_conv_bias(Graph& graph, bool round_half = true);
 
 // Conv followed by an Add with an activation of the same shape: the residual enters the epilogue.
 int fuse_residuals(Graph& graph);
@@ -82,8 +84,11 @@ int fold_float_casts(Graph& graph);
 // only has 11 bits there: a step of 0.31 pixel at 1280 wide, 0.47 at 1920, on the outer half of the image.
 // The FP16 graph of DistilDRBA's first exports keeps this sum in float16; RIFE's and the re-exported
 // DistilDRBA already have it in float (tools/rife/convert_rife_fp16.py), the pass changes nothing there. The
-// flow stays float16 data. After infer_shapes (the activations' types) and before optimize: otherwise
-// constant folding would round the base through its Cast. Returns the number of tensors moved to float.
+// flow stays float16 data, even when it comes out of a Cast: only the Cast of a step computed from constants
+// is lifted. A tensor of the chain that something else also reads (a Conv, a graph output) keeps its float16
+// for them; the chain reads a float copy. After infer_shapes (the activations' types) and before optimize:
+// otherwise constant folding would round the base through its Cast. Returns the number of tensors moved to
+// float.
 int promote_grid_chains(Graph& graph);
 
 // Stride-s ConvTranspose (s ≥ 2) without groups, whose output is s times the input: stride-1 Conv with s² ×
@@ -159,6 +164,7 @@ struct OptimizeOptions {
   std::int64_t input_nhwc_min_channels = 0;      // for an input of at least this many channels (both)
   bool input_nhwc_external = false;              // inputs_as_nhwc_external instead, after assign_layout
   bool output_nhwc_external = false;             // outputs_as_nhwc_external, after assign_layout
+  bool float16 = true;                           // false: computed in float, fused weights not rounded
 };
 
 // All passes, in order. Requires known shapes (infer_shapes).

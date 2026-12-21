@@ -31,7 +31,7 @@ ListAccounts parse_accounts(std::string_view text) {
   ListAccounts accounts;
   for (const std::string_view line : tsv::lines(text)) {
     const auto fields = tsv::fields(line);
-    if (fields.size() != 5) continue;
+    if (fields.size() < 5) continue;  // fields of a later version, appended: ignored (tsv_store.h)
     const auto service = service_of(fields[0]);
     std::int64_t expires = 0;
     if (!service || !tsv::number(fields[3], expires) || !plausible_token(fields[1]) ||

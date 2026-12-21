@@ -43,6 +43,9 @@ void window_args(const BenchPlan& plan, std::vector<std::string>& args) {
     args.push_back(std::format("--window={}x{}", plan.display_width > 0 ? plan.display_width : 1920,
                                plan.display_height > 0 ? plan.display_height : 1080));
     if (!plan.display_hdr) args.emplace_back("--sdr");
+    // The calibrated screen's refresh rate: the hidden window lands on the main screen, whose rate can differ
+    // (a 60 Hz main screen, the player on a 144 Hz one), and Auto's multiplier follows the rate.
+    if (plan.display_hz > 0.0) args.push_back(std::format("--display-hz={:.3f}", plan.display_hz));
     return;
   }
   if (plan.fullscreen) args.emplace_back("--fullscreen");
@@ -107,11 +110,11 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
   const std::filesystem::path dir = plan.work_dir / std::format("trial-{}", index);
   std::error_code error;
   std::filesystem::remove_all(dir, error);
-  std::filesystem::create_directories(dir, error);
   const std::filesystem::path out = dir / "measures.toml";
   // The run's throwaway settings folder: the engines chosen by the user and the wizard already seen
   // (otherwise each run would reopen the welcome screen and not move forward), then the variant's play.toml.
   std::filesystem::create_directories(dir / "settings", error);
+  if (error) return unprepared(what, error);
   if (plan.engines) {
     core::Settings engines = *plan.engines;
     engines.first_run_done = true;
@@ -124,8 +127,11 @@ Trial play_one(const BenchPlan& plan, const std::optional<Tier>& level, const Va
     std::filesystem::copy_file(plan.data / "settings.toml", dir / "settings" / "settings.toml", error);
     if (error) return unprepared(what, error);
   } else {
-    std::ofstream(dir / "settings" / "settings.toml")
-        << "version = 1\nfirst_run_done = true\nfirst_run_step = 8\n";
+    // A disk full here would start the child on the welcome screen, until its delay runs out.
+    std::ofstream minimal(dir / "settings" / "settings.toml");
+    minimal << "version = 1\nfirst_run_done = true\nfirst_run_step = 8\n";
+    minimal.flush();
+    if (!minimal) return unprepared(what, std::make_error_code(std::errc::io_error));
   }
   if (variant != nullptr && !variant->settings.empty()) {
     std::filesystem::copy_file(variant->settings, dir / "settings" / "play.toml", error);
@@ -269,6 +275,18 @@ std::expected<CompareOutcome, Refusal> run_compare(const BenchPlan& plan, const 
   return CompareOutcome{.a = a, .b = b, .reading_a = *first, .reading_b = *second};
 }
 
+namespace {
+
+// A compared variant's verdict, the calibration's (trial_holds): its losses per target frame, and with RIFE
+// its credited frame rate. The chain is read from what the variant played.
+bool compare_holds(const BenchReading& r) {
+  const ChainCandidate chain{
+      .span = r.work_height > 0, .rife = !r.rife_model.empty(), .height = r.work_height};
+  return trial_holds(chain, r, trial_target_fps(chain, r.run.period_us));
+}
+
+}  // namespace
+
 std::string format_compare_report(const CompareOutcome& outcome) {
   const auto line = [](const Variant& variant, const BenchReading& r) {
     const double lost = r.run.presents > 0 ? 100.0 * static_cast<double>(r.run.dropped + r.run.missing) /
@@ -280,12 +298,12 @@ std::string format_compare_report(const CompareOutcome& outcome) {
         variant.name, lost, static_cast<double>(r.run.lag_p95_us) / 1000.0,
         static_cast<double>(r.interval_median_us) / 1000.0, static_cast<double>(r.interval_p95_us) / 1000.0,
         static_cast<double>(r.render_median_us) / 1000.0,
-        holds(r.run) ? i18n::tr("holds") : i18n::tr("does not hold"));
+        compare_holds(r) ? i18n::tr("holds") : i18n::tr("does not hold"));
   };
   std::string out = i18n::tr_format("Card: {}\n", outcome.reading_a.gpu) +
                     line(outcome.a, outcome.reading_a) + line(outcome.b, outcome.reading_b);
-  const bool a_holds = holds(outcome.reading_a.run);
-  const bool b_holds = holds(outcome.reading_b.run);
+  const bool a_holds = compare_holds(outcome.reading_a);
+  const bool b_holds = compare_holds(outcome.reading_b);
   if (a_holds != b_holds) {
     out += i18n::tr_format("Only \"{}\" holds.\n", a_holds ? outcome.a.name : outcome.b.name);
   } else {

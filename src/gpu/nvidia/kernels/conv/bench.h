@@ -45,16 +45,15 @@ class Bench {
  public:
   struct Timing {
     float ms = std::numeric_limits<float>::infinity();  // infinite: the shape does not launch (resources)
-    bool differs = false;  // its output differs from the reference more than the order of the sums explains
+    bool differs = false;  // its output differs from the reference by one bit: rejected, not timed
   };
   // A shape of a layer: the bytes it reads (in also serves as the residual), writes and partially sums (K
-  // split), its sums, and its launch from in to out on the given lane.
+  // split), and its launch from in to out on the given lane. A kept shape returns the FP16 bits of the
+  // reference: the tuning chooses the speed, never the image.
   struct Shot {
     std::int64_t in_bytes = 0;
     std::int64_t out_bytes = 0;
     std::int64_t partial_bytes = 0;
-    ConvSums sums = ConvSums::kF16;
-    bool bit_exact = false;  // same FP16 bits for scheduling changes
     std::function<void(cudaStream_t, const __half* in, __half* out, float* partial)> enqueue;
   };
   explicit Bench(cudaStream_t stream) : stream_(stream) {}
@@ -64,7 +63,8 @@ class Bench {
   // The time of the shape, in milliseconds: three launches captured in a graph, as in playback (a direct
   // launch would penalize the split of K, two kernels per layer), the best of three replays after one
   // warm-up; before that, a launch on an output filled with NaN, compared with the reference (an unwritten
-  // value does not pass). Nothing, and error filled, on a CUDA error.
+  // value does not pass), and a shape that differs is returned without being timed. Nothing, and error
+  // filled, on a CUDA error.
   std::optional<Timing> time(const Shot& shot, std::string& error);
 
  private:

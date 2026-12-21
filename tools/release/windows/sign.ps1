@@ -3,7 +3,9 @@
 # (https://<region>.codesigning.azure.net), AJP_TS_ACCOUNT (signing account), AJP_TS_PROFILE (certificate
 # profile), and for access AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET (Entra ID application with
 # the "Trusted Signing Certificate Profile Signer" role). Usage: pwsh tools/release/windows/sign.ps1 <file or
-# folder>... A folder: each .exe and .dll it contains, subfolders included.
+# folder>... A folder: each .exe and .dll it contains, subfolders included, except those already signed (the
+# Microsoft C++ runtime, vcruntime140.dll and msvcp140.dll): signtool without /as would replace their
+# publisher's signature with ours.
 param([Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)][string[]]$Paths)
 $ErrorActionPreference = "Stop"
 
@@ -12,22 +14,33 @@ if (-not $env:AJP_TS_ENDPOINT) {
   exit 0
 }
 
-$files = @(
+$files = @(@(
   foreach ($p in $Paths) {
     if (Test-Path $p -PathType Container) {
       Get-ChildItem $p -Recurse -File -Include *.exe, *.dll | ForEach-Object { $_.FullName }
     } else { (Resolve-Path $p).Path }
   }
-)
-if (-not $files) { throw "signing: no file in $($Paths -join ', ')" }
+) | Where-Object { (Get-AuthenticodeSignature $_).Status -ne "Valid" })
+if (-not $files) {
+  Write-Host "signing: every file of $($Paths -join ', ') is already signed"
+  exit 0
+}
 
-# The Trusted Signing client (the library signtool loads) comes from NuGet, at a pinned version.
+# The Trusted Signing client (the library signtool loads) comes from NuGet, at a pinned version and hash: it
+# runs in the step that holds AZURE_CLIENT_SECRET.
+$clientVersion = "1.0.86"
+$clientSha256 = "fc0ce6f59f8002d53c99cb0f3de7eb28d6de572a4b2771462284862bd6425eca"
 $work = Join-Path ($env:RUNNER_TEMP ?? [IO.Path]::GetTempPath()) "kirari-trusted-signing"
-$dlib = Join-Path $work "Microsoft.Trusted.Signing.Client/bin/x64/Azure.CodeSigning.Dlib.dll"
+$dlib = Join-Path $work "client/bin/x64/Azure.CodeSigning.Dlib.dll"
 if (-not (Test-Path $dlib)) {
   New-Item -ItemType Directory -Force $work | Out-Null
-  nuget install Microsoft.Trusted.Signing.Client -Version 1.0.86 -ExcludeVersion -OutputDirectory $work | Out-Null
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dlib)) { throw "signing: Trusted Signing client not found" }
+  $package = Join-Path $work "client.nupkg"
+  Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.trusted.signing.client/$clientVersion/microsoft.trusted.signing.client.$clientVersion.nupkg" -OutFile $package
+  if ((Get-FileHash $package -Algorithm SHA256).Hash.ToLower() -ne $clientSha256) {
+    throw "signing: Trusted Signing client $clientVersion does not match its pinned SHA-256"
+  }
+  Expand-Archive -Path $package -DestinationPath (Join-Path $work "client") -Force
+  if (-not (Test-Path $dlib)) { throw "signing: Trusted Signing client not found" }
 }
 $metadata = Join-Path $work "metadata.json"
 @{ Endpoint = $env:AJP_TS_ENDPOINT; CodeSigningAccountName = $env:AJP_TS_ACCOUNT; CertificateProfileName = $env:AJP_TS_PROFILE } |

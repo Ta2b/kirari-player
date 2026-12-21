@@ -1,3 +1,6 @@
+// GMFlow's convex upsampling (kernels.h): the input of the mask convolutions, then each fine flow vector as
+// the softmax-weighted mix of its nine coarse neighbours. Reference: GMFlow (arXiv 2111.13680), the convex
+// upsampler of RAFT (arXiv 2003.12039).
 #include <cstddef>
 #include <cstdint>
 #include <cuda_fp16.h>

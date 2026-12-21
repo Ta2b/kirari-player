@@ -28,9 +28,10 @@ class ArtcnnNet {
  public:
   virtual ~ArtcnnNet() = default;
   // Uploads the weights for a height × width frame. Nothing, and error filled, if a layer goes beyond what
-  // the kernels do (channels not multiples of 16) or if an upload fails.
+  // the kernels do (channels not multiples of 16) or if an upload fails; failure: the CUDA error of the
+  // upload (video memory full…), cudaSuccess for a layer the kernels do not do.
   static std::unique_ptr<ArtcnnNet> create(const ArtcnnLayers& layers, int height, int width,
-                                           std::string& error);
+                                           std::string& error, cudaError_t& failure);
   // Bytes of the work area (activations between the layers), to be provided aligned on 256 bytes.
   virtual std::int64_t workspace_bytes() const = 0;
   // input: 3 × H × W FP16; output: 3 × 2H × 2W FP16 (device addresses), on stream.

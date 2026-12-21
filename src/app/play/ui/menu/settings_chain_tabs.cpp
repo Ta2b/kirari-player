@@ -70,8 +70,8 @@ void stability_section(PlaySettings& d) {
            "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
            "flickering grain) by comparing each frame with the three before and the three after. "
            "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
-           "small movements. Speed: about half the cost of upscaling, as it works at half size and "
-           "keeps the full detail; without CUDA (Vulkan), it runs unfused and costs more. In Auto, "
+           "small movements. Speed at half size, which keeps the full detail: about 1.7 ms per frame "
+           "with CUDA and 2.1 ms with Vulkan at 1080p (RTX 4070 Ti, the network's window). In Auto, "
            "the calibrated profile stays followed; after turning it on or off, or changing its size, "
            "the Calibration box in Video > General says so, and Calibrate now measures again. "
            "Recommended: Normal with CUDA (an RTX card), otherwise Off."),
@@ -80,8 +80,9 @@ void stability_section(PlaySettings& d) {
   const std::array<panel::Option<bool>, 2> sizes{{
       {false, i18n::tr("Half size"), i18n::tr("Works at half size and keeps the full detail. Recommended.")},
       {true, i18n::tr("Full size"),
-       i18n::tr("Also steadies the finest grain and lines, for about four times the cost (about twice "
-                "upscaling). Only for a high-end RTX card with interpolation low.")},
+       i18n::tr("Also steadies the finest grain and lines, for about four times the cost: about 6.2 ms per "
+                "frame with CUDA and 7.3 ms with Vulkan at 1080p (RTX 4070 Ti, the network's window). For "
+                "a card with time to spare.")},
   }};
   panel::choice(
       i18n::tr("Stabilization size"), d.temporal_fix_full, kDefaults.temporal_fix_full, std::span(sizes),
@@ -94,14 +95,14 @@ void stability_section(PlaySettings& d) {
 
 // --- Precision notch ---
 
-// The precision notch selector: "Balanced · FP16", "Quality · FP32". It only shows the notches this machine
-// provides for this network (Balanced always is) and nothing at all when Balanced is the only one: a notch
-// that is not an option does not appear, neither greyed nor "missing". A notch chosen in play.toml then no
-// longer available reads as "Balanced": the chain takes it.
+// The precision notch selector: "Balanced · FP16", "Quality · FP16 · f32 sums". It only shows the notches
+// this machine provides for this network (Balanced always is) and nothing at all when Balanced is the only
+// one: a notch that is not an option does not appear, neither greyed nor "missing". A notch chosen in
+// play.toml then no longer available reads as "Balanced": the chain takes it.
 bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& support) {
   if (!support.quality) return false;
   const auto text = [](PrecisionTier t) {
-    return std::format("{} · {}", i18n::tr_view(label(t)), precision_text(t));
+    return std::format("{} · {}", i18n::tr_view(label(t)), i18n::tr_view(precision_text(t)));
   };
   const std::string shown = text(support.effective(tier));
   bool changed = false;
@@ -121,14 +122,17 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
                       "picture stays closest to the model. Speed: on an RTX 40 or 50 (our own kernels), "
                       "about 3 ms more per frame with AnimeJaNai Balanced and 0.3 ms with Performance "
                       "(1080p to 4K, RTX 4070 Ti); elsewhere it needs an "
-                      "FP32 version of the model, 2 to 3× slower. Quality impact: very slight. "
+                      "FP32 version of the model, 2 to 3× slower. Quality also sums in FP32 where the other "
+                      "networks keep FP16 for speed (DistilDRBA's last block at 1080p, GMFSS motion on an "
+                      "RTX 40). Quality impact of FP16: not measured on a real picture yet. "
                       "Recommended: Quality if the card keeps up, otherwise Balanced."),
              panel::Apply::Reload);
   return changed;
 }
 
 // The precision under Vulkan, in the same list as NVIDIA's notches: Performance loads INT8 SPAN when it is
-// there (int8: span_tiers, a speed option without a quality gate); Balanced lets the engine's gate take FP16
+// there (int8: span_tiers, a speed option without a quality gate, its loss taken from the models' receipts,
+// tools/span/models); Balanced lets the engine's gate take FP16
 // where the loss cannot be seen (fast_precision, gpu::kStrictPrecision); Quality keeps full precision
 // everywhere. Returns true if the choice changed.
 bool vulkan_precision(PlaySettings& d, bool int8) {
@@ -169,12 +173,15 @@ bool vulkan_precision(PlaySettings& d, bool int8) {
   const std::array<panel::ChoiceLine, 3> lines{{
       {.name = performance,
        .text =
-           i18n::tr("SPAN in INT8 on cards with fast integer math (GTX 10 and 16, Radeon RX 5000 and "
-                    "6000 without matrix units, RDNA 4, RTX 20). A speed option: not measured, the picture "
-                    "may lose fine detail. Only offered when the INT8 model is installed.")},
+           i18n::tr("SPAN in INT8 on cards with fast integer math (RTX 20 and GTX 16, RDNA 4, and RTX 30 "
+                    "and 40 under Vulkan; GTX 10 and Radeon RX 5000 and 6000 only through a trial). A "
+                    "speed option that loses fine detail: 38.5 to 41.8 dB on average against FP16, 36.1 dB "
+                    "on the worst frame (12 test frames); speed gain not measured. Only offered when the "
+                    "INT8 model is installed.")},
       {.name = balanced,
-       .text = i18n::tr("Reduced precision where the player finds no visible difference, full precision "
-                        "elsewhere. Up to about 2× faster; none with the current SPAN models. "
+       .text = i18n::tr("Reduced precision where the player finds no visible difference (60 dB or more "
+                        "against the full computation), full precision elsewhere. The gain depends on the "
+                        "card and the network; the log gives the loss and the gain of what was reduced. "
                         "Recommended.")},
       {.name = quality, .text = i18n::tr("Full precision everywhere. Only if you see banding or artifacts.")},
   }};
@@ -243,6 +250,12 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                 .unavailable = panel::unless(upscale_on(d, choices), i18n::tr("upscaling is off"))});
   if (d.upscale && anime4k_size(d.model))
     note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
+  // SPAN reuse on held drawings (chain/run/upscale_reuse.h), always on: a trade-off said with what is known.
+  if (d.upscale && !anime4k_size(d.model))
+    note(
+        i18n::tr("On a held drawing, the upscaled frame is reused (up to 24 in a row) while no block of the "
+                 "picture changes by more than 0.7 of a level: neither the gap nor the time saved is "
+                 "measured yet."));
   panel::next_box();
   section(i18n::tr("Finishing"));
   panel::slider(

@@ -64,7 +64,7 @@ void draw_wizard(FirstRunView& view, float scale) {
     // On the keyboard, a new screen puts the focus back on its main button: the button chosen on the previous
     // screen ("Keep the recommended settings") disappeared with it, and Tab would lead nowhere.
     ImGuiStorage* storage = ImGui::GetStateStorage();
-    const ImGuiID shown_step = ImGui::GetID("##ecran-vu");
+    const ImGuiID shown_step = ImGui::GetID("##step-seen");
     const bool focus_primary =
         storage->GetInt(shown_step, -1) != static_cast<int>(wizard.at) && io.NavVisible;
     storage->SetInt(shown_step, static_cast<int>(wizard.at));
@@ -78,7 +78,7 @@ void draw_wizard(FirstRunView& view, float scale) {
     const float footer = ImGui::GetFrameHeight() * 1.6F + ImGui::GetStyle().ItemSpacing.y * 3.0F;
     // NavFlattened: on the keyboard, Tab goes from the screen's choices to the buttons without stopping on
     // the frame.
-    ImGui::BeginChild("##ecran", {0.0F, -footer}, ImGuiChildFlags_NavFlattened);
+    ImGui::BeginChild("##step", {0.0F, -footer}, ImGuiChildFlags_NavFlattened);
     draw_wizard_step(view, wizard);
     ImGui::EndChild();
     ImGui::Separator();

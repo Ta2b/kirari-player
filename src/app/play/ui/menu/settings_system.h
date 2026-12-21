@@ -28,6 +28,7 @@ struct SystemNote {
   // The action in progress on another thread: xdg-mime and the like can last seconds, and the presentation
   // thread does not wait for them.
   std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;
+  std::string report;  // what the last "Copy the report" gave, shown under its button
 };
 
 // General > Application: the mode, the frequency, "Check now", "Install now". The panel that closes stops the
@@ -67,6 +68,6 @@ void default_player_page(const PlayerPlace& place, SystemNote& last, bool alread
 // "Report a problem" (General > Application): the version, the card and the end of kirari.log, already
 // cleaned at writing (core/log_redact.h), copied to the clipboard; then the new issue page opens on the
 // .github/ISSUE_TEMPLATE/bug.yml template.
-void report_problem_section(const PlayerPlace& place, const std::string& gpu_name);
+void report_problem_section(const PlayerPlace& place, const std::string& gpu_name, std::string& last);
 
 }  // namespace kirari::app::play

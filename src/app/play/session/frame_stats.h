@@ -102,11 +102,14 @@ struct FrameStats {
   void restart_window();
   // The pause set (held) or lifted; lifted, the window starts again.
   void hold(bool on);
+  // The counts and the whole-playback measurements start again from here, the pacing state kept: what
+  // follows a benchmark run's warm-up (SessionConfig::measure_after_us).
+  void restart_measure();
 };
 
-// "41,7 ms": milliseconds with one decimal, French decimal comma.
+// "41.7 ms": milliseconds with one decimal, with the interface's decimal separator (i18n::decimal_point).
 std::string format_ms(std::int64_t us);
-// "59,9": frames per second with one decimal, French decimal comma.
+// "59.9": frames per second with one decimal, with the interface's decimal separator.
 std::string format_fps(double fps);
 // "01:23:45.678": media position.
 std::string format_position(std::int64_t us);

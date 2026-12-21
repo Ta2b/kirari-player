@@ -65,3 +65,15 @@ TEST_CASE("shot by shot: choice, inheritance and book", "[app][shots]") {
   CHECK(book.cut_between(3'990'000, 4'010'000) == std::nullopt);  // shot without a known cut
   CHECK_FALSE(book.describe(1'000'000).empty());
 }
+
+TEST_CASE("shot by shot: a shot without a known cut after a gap inherits", "[app][shots]") {
+  // The analysis resumed after a seek, in the middle of a real shot: it is not judged, it takes the default.
+  const ShotRhythm limited{.pairs = 48, .held = 24, .strong = 1, .grain = 0.4F, .still = 0.8F};
+  const std::vector<Shot> shots{shot(0, 2000, limited), shot(9000, 12000, limited, false)};
+  const std::vector<ShotChoice> plan = plan_shots(shots);
+  REQUIRE(plan.size() == 2);
+  CHECK(plan[0].motion == ShotMotion::Drba);
+  CHECK(plan[1] == ShotChoice{.judged = false});
+  // The first shot without a cut before it: the default too.
+  CHECK(plan_shots(std::vector<Shot>{shot(0, 2000, limited, false)}).front() == ShotChoice{.judged = false});
+}

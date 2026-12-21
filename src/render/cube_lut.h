@@ -44,7 +44,8 @@ struct LookChain {
 };
 
 // The color `c` passed through the stack as in the look hook: at each LUT, input clamped to [0, 1], trilinear
-// lookup, blend at its strength. This is the exact computation, the shader's.
+// lookup, blend at its strength. The shader's computation for c in [0, 1]; `c` itself is clamped here, the
+// shader's blend is not.
 std::array<float, 3> sample_chain(const LookChain& chain, std::array<float, 3> c);
 
 // A LUT stack reduced to a single table of size³ points (--bake-looks, for another player). An approximation:

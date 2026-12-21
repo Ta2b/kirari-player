@@ -35,6 +35,11 @@ struct BenchRun {
 inline constexpr double kMaxLossRate = 0.02;       // frames lost or missed, per presentation
 inline constexpr int kMaxLagPeriods = 2;           // tolerated p95 delay, in screen periods
 inline constexpr std::int64_t kMinPresents = 120;  // under this number, the run says nothing
+// A run's statistics start this long after its first presentation (SessionConfig::measure_after_us): a
+// child's cold start (engines loaded, kernel verdict, first inferences) is not the chain's steady state. One
+// second of the 10 measured; its length is not measured: `kirari play bench-clip-v4.mkv --hidden
+// --seconds=10 --stats=s.tsv` on the RTX 4070 Ti, missing/dropped over time, tells where the start ends.
+inline constexpr std::int64_t kBenchWarmupUs = 1'000'000;
 
 // Does the machine hold this level? A run that is too short, or below its target frame rate, does not hold.
 bool holds(const BenchRun& run);
@@ -82,7 +87,7 @@ std::expected<void, Refusal> save_reading(const std::filesystem::path& file, con
 // The kept result: for this card and this driver, this level, on this date.
 struct BenchResult {
   std::string gpu;
-  std::string driver;  // empty: unknown driver; a measurement is only taken over for the same driver
+  std::string driver;  // empty: unknown; noted in the copied results, not compared (measured_here)
   Tier level = Tier::Normal;
   std::string date;  // YYYY-MM-DD, given by the caller
   // What the exploration found better than the level's chain, on this machine (auto_config.h); 0 or empty:
@@ -97,8 +102,8 @@ struct BenchResult {
 // The exploration runs after the level: the next work height step above the one that just held (nullopt: the
 // highest is reached or the source is not higher), and the RIFE model above the light one. Pure: the launch
 // is in auto_bench_run.h.
-std::optional<int> next_work_height(int tenue, int source_height);
-std::optional<std::string> next_rife_model(const std::string& tenu);
+std::optional<int> next_work_height(int held, int source_height);
+std::optional<std::string> next_rife_model(const std::string& held);
 
 // The version of bench.toml: to be raised when the levels' chains change (models, heights), so that a
 // measurement made with other chains no longer decides. 2: the current chains of the levels; 3: the
@@ -121,10 +126,16 @@ std::expected<void, Refusal> save_bench(const std::filesystem::path& file, const
 // as by Mesa (25 for 25.2.4); nothing if it does not parse. The copied results name it.
 std::optional<std::uint32_t> driver_major(std::string_view driver);
 // Is the measurement from this card and this engine? A new driver, even a new branch, rarely slows a card:
-// the same rule as calibration.toml, which a driver update leaves followed. on_cuda: CUDA plays the upscaling
-// here (CalibrationHost::on_cuda).
+// like calibration.toml, a driver update leaves it followed. Unlike calibration_use, which compares the
+// engine asked for, it compares the engine that played the runs with on_cuda (CUDA plays the upscaling here,
+// CalibrationHost::on_cuda): bench.toml does not record the engine asked for.
 bool measured_here(const BenchResult& measured, const GpuFacts& gpu, bool on_cuda);
-// The tier to apply: the measurement if it is from this card and this engine, otherwise the estimate.
+// The tier to apply: the measurement if it is from this card and this engine, otherwise the estimate for this
+// engine (estimate_for_engine).
 Tier effective_tier(const GpuFacts& gpu, const std::optional<BenchResult>& measured, bool on_cuda);
+// The estimated tier (gpu_tier.h) for the engine that plays: an NVIDIA card under Vulkan one tier lower, its
+// rule having been set from its CUDA throughput. AMD and Intel rows are left as they are: their Vulkan
+// throughput against the reference card is not measured (docs/engines.md).
+Tier estimate_for_engine(const GpuFacts& gpu, bool on_cuda);
 
 }  // namespace kirari::app::play

@@ -202,7 +202,13 @@ void track_choices(std::vector<media::LanguagePreset>& kept, LanguageVersion& ve
     ImGui::PopID();
   }
   panel::end_boxes();
-  if (any) kept = std::move(presets);
+  if (any) kept = without_padding(std::move(presets));
+}
+
+std::vector<media::LanguagePreset> without_padding(std::vector<media::LanguagePreset> presets) {
+  while (!presets.empty() && presets.back().audio.empty() && presets.back().subtitles.empty())
+    presets.pop_back();
+  return presets;
 }
 
 bool languages_page(PlaySettings& d, const std::filesystem::path& video,

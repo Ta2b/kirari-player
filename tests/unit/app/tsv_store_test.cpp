@@ -133,3 +133,28 @@ TEST_CASE("Tab-separated files: a memory with Windows line endings reads back", 
   CHECK(series->anilist_id == 154587);
   CHECK(series->title == "Sousou no Frieren");
 }
+
+// A later version appends fields: going back to this one keeps the line (D57-01).
+TEST_CASE("Tab-separated files: a line with a field of a later version reads back", "[app][tsv]") {
+  const Dir dir("kirari-tsv-future");
+  const std::filesystem::path video = dir.path / "Episode 02.mkv";
+  std::ofstream(video) << std::string(16, 'x');
+  const std::string path = *tsv::path_field(video);
+
+  const std::filesystem::path resume = dir.path / "resume.tsv";
+  std::ofstream(resume, std::ios::binary) << "420000000\t16\t1440000000\t" << path << "\tlater\n";
+  CHECK(resume_position(resume, video) == 420'000'000);
+
+  const std::filesystem::path themes = dir.path / "themes.tsv";
+  std::ofstream(themes, std::ios::binary) << "16\t0\t90000000\t-1\t-1\t" << path << "\tlater\n";
+  const auto found = cached_themes(themes, video);
+  REQUIRE(found);
+  REQUIRE(found->opening);
+
+  const std::filesystem::path folders = dir.path / "folders.tsv";
+  std::ofstream(folders, std::ios::binary)
+      << "1\t154587\t52991\t28\tSousou no Frieren\t" << *tsv::path_field(dir.path) << "\tlater\n";
+  const auto series = folder_series(folders, dir.path);
+  REQUIRE(series);
+  CHECK(series->anilist_id == 154587);
+}

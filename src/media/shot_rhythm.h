@@ -15,7 +15,11 @@
 
 namespace kirari::media {
 
-// Rhythm thresholds. Not measured: the measurement that will set them is described in docs/interpolation.md.
+// Rhythm thresholds. Not measured. The measurement that would set them: on the clips of
+// tools/bench/clips.toml with a known cadence (on ones, twos, threes), grain shots and sakuga, log
+// rhythm_text shot by shot with the software decoder and with reduced NVDEC (--probe-nvdec), and place each
+// threshold between the classes it separates on both paths. Reduced NVDEC averages the image before the grid
+// samples it, the software path samples the full size: the grain differs between the two for the same video.
 namespace rhythm {
 inline constexpr int kBlockPoints = 8;        // side of a block, in grid points
 inline constexpr float kMoveCodes = 6.0F;     // average difference |b − a| of a changing block, 8-bit codes

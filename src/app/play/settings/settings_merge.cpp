@@ -49,16 +49,24 @@ void rejected_leaves(const toml::table& existing, const toml::table* pruned, std
 
 }  // namespace
 
-void keep_rejected_values(toml::table& fresh, const toml::table& existing, const toml::table& pruned,
-                          const toml::table& read_back) {
+int keep_rejected_values(toml::table& fresh, const toml::table& existing, const toml::table& pruned,
+                         const toml::table& read_back, bool newer_file) {
   std::vector<std::pair<std::vector<std::string>, const toml::node*>> rejected;
   std::vector<std::string> at;
   rejected_leaves(existing, &pruned, at, rejected);
+  int dropped = 0;
   for (const auto& [path, value] : rejected) {
     const toml::node* now = node_at(fresh, path);
     const toml::node* lenient = node_at(read_back, path);
     // Changed by this process since the reading: its own wins.
     if (now != nullptr && (lenient == nullptr || !same_value(*now, *lenient))) continue;
+    // A number out of range or a wrong type in a file of this version is a mistake, not a newer player's
+    // value: kept, it would come back at every launch with its note, and nothing in the menu could clear it.
+    // A choice name stays: a later player adds engines and presets without a new file version.
+    if (!newer_file && !value->is_string()) {
+      ++dropped;
+      continue;
+    }
     toml::table* table = &fresh;
     for (std::size_t i = 0; i + 1 < path.size() && table != nullptr; ++i) {
       toml::node* next = table->get(path[i]);
@@ -68,19 +76,23 @@ void keep_rejected_values(toml::table& fresh, const toml::table& existing, const
     if (table != nullptr)
       value->visit([table, &key = path.back()](const auto& copy) { table->insert_or_assign(key, copy); });
   }
+  return dropped;
 }
 
 void apply_own_changes(toml::table& disk, const toml::table& before, const toml::table& now) {
   for (const auto& [key, value] : now) {
     const toml::node* was = before.get(key.str());
     const toml::table* now_table = value.as_table();
-    if (now_table != nullptr && was != nullptr && was->is_table()) {
+    // A table missing from before (audio.device_delays, written only once a device has a delay) is merged
+    // key by key too: another launch's devices on disk stay.
+    if (now_table != nullptr && (was == nullptr || was->is_table())) {
       toml::table* on_disk = disk.get_as<toml::table>(key.str());
       if (on_disk == nullptr) {
         disk.insert_or_assign(key.str(), *now_table);
         continue;
       }
-      apply_own_changes(*on_disk, *was->as_table(), *now_table);
+      static const toml::table kEmpty;
+      apply_own_changes(*on_disk, was != nullptr ? *was->as_table() : kEmpty, *now_table);
       continue;
     }
     if (was == nullptr || was->type() != value.type() || text_of(*was) != text_of(value))

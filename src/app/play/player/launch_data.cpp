@@ -28,7 +28,12 @@ DataPlaces locate_launch_data(const std::filesystem::path& data, const std::file
   // --data-dir or --bench-out may point at a throwaway cache on another disk. Moving the personal shots into
   // that cache would make them disappear at the end of the run.
   if (!normal_launch) return places;
+  // The TensorRT leftovers (over a GB) go before the moves: on another volume, they would be copied, then
+  // removed.
+  purge_tensorrt_packages(data, said);
+  purge_tensorrt_engines(data / "engines", said);
   move_heavy_data(data, places.heavy, said);
+  purge_tensorrt_engines(places.heavy / "engines", said);
   move_cache_data(places.heavy, places.cache, said);
   return places;
 }
@@ -56,6 +61,8 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
   purge_tensorrt_packages(places.heavy, said);
   tidy_at_launch(data, places.cache / "engines",
                  [](const std::string& line) { log_channel("app")->info("{}", line); });
+  // The bench sequence lives in the local folder (paths::bench_clip): the versions it replaces are there.
+  if (places.heavy != data) purge_bench_leftovers(places.heavy, said);
   if (const auto took = std::chrono::steady_clock::now() - tidy_from; took > std::chrono::milliseconds(100))
     said(std::format("startup tidy-up in {} ms",
                      std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));

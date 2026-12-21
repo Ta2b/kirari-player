@@ -120,7 +120,7 @@ struct PlaySettings : ChainSettings {
   int sharpness = 0;
   // The sources' AV1 grain (docs/av1-grain.md), from 0 to 100 %. It is always removed at decoding, the chain
   // works on the clean image; the screen puts it back at this strength (render/film_grain.h). 0: no grain;
-  // 100: the encoder's, the default. [picture] grain in play.toml, live.
+  // 100: the encoder's, the default. [upscaling] film_grain in play.toml, live.
   int grain = 100;
   // Player updates (update_choice.h, update_screen.h): "notify" (Ask me, the default), "auto" or "never"; the
   // frequency of the check "launch" (the default), "daily", "weekly".
@@ -231,6 +231,13 @@ struct PlaySettings : ChainSettings {
 inline PlaySettings with_chain(PlaySettings s, const ChainSettings& chain) {
   static_cast<ChainSettings&>(s) = chain;
   return s;
+}
+
+// Precision asked for (gpu::kStrictPrecision): "Speed over precision" unchecked (the Vulkan Precision list),
+// or the Quality notch of SPAN (the CUDA Precision list, where the former does not show). The native kernels
+// then turn off the f16 sums they otherwise keep for speed (docs/engines.md).
+inline bool strict_precision(const PlaySettings& s) {
+  return !s.fast_precision || s.span_precision == PrecisionTier::Quality;
 }
 
 // The "Surface white" slider, in % of the screen's peak (PlaySettings::white_level).

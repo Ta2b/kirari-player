@@ -72,6 +72,9 @@ class ListTracker {
   void run(const std::stop_token& stop);
   void settle_folder(const std::stop_token& stop, std::unique_lock<std::mutex>& lock);
   void send(const std::stop_token& stop, std::unique_lock<std::mutex>& lock);
+  // Under the lock: the episode being left keeps its due send (follow), and the outcome of a send.
+  void keep_unsent();
+  void sent(const ListWatch& watch, const std::optional<FolderSeries>& series, bool retry);
 
   std::filesystem::path accounts_file_;
   std::filesystem::path folders_file_;
@@ -86,6 +89,12 @@ class ListTracker {
   std::optional<FolderSeries> folder_;
   std::optional<SeriesQuestion> question_;
   std::filesystem::path sent_file_;  // the episode already sent
+  // An episode whose send failed while another one was opened: retried before it, with its series.
+  struct Unsent {
+    ListWatch watch;
+    FolderSeries series;
+  };
+  std::optional<Unsent> unsent_;
   bool send_due_ = false;
   int failures_ = 0;
   std::chrono::steady_clock::time_point retry_at_{};

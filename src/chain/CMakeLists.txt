@@ -6,7 +6,7 @@ kirari_add_module(chain_plan
     plan/anime4k_choice.cpp plan/anime_shots.cpp plan/auto_config.cpp plan/chain_shape.cpp plan/cut_book.cpp
     plan/factor.cpp plan/fused_choice.cpp plan/gpu_facts.cpp plan/gpu_tier.cpp plan/hdr_output.cpp
     plan/interp_retired.cpp plan/model_choice.cpp plan/shot_plan.cpp plan/work_size.cpp "${CMAKE_CURRENT_BINARY_DIR}/gpu_tiers_data.cpp"
-  DEPS kirari::core kirari::core_types kirari::gpu kirari::kernels kirari::media kirari::render
+  DEPS kirari::core kirari::core_types kirari::kernels kirari::media kirari::render
   PRIVATE_DEPS kirari::core_log kirari::dep::toml)
 # data/gpu_tiers.toml, embedded byte for byte (gpu_tier.h).
 add_custom_command(
@@ -15,7 +15,7 @@ add_custom_command(
           "-DINPUT=${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" -DNAME=kGpuTiersToml -DNAMESPACE=kirari::app::play
           "-DHEADER=chain/plan/gpu_tier.h" -P "${PROJECT_SOURCE_DIR}/src/app/play/embed_text.cmake"
   DEPENDS "${PROJECT_SOURCE_DIR}/data/gpu_tiers.toml" "${PROJECT_SOURCE_DIR}/src/app/play/embed_text.cmake"
-  COMMENT "Embarque data/gpu_tiers.toml"
+  COMMENT "Embeds data/gpu_tiers.toml"
   VERBATIM)
 
 # chain_run: the per-frame stages (upscaling, stabilization, interpolation, ring), without the player: what

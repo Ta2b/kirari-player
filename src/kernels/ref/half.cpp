@@ -8,7 +8,7 @@ namespace {
 constexpr std::uint32_t kSignMask = 0x8000'0000U;
 constexpr std::uint32_t kInfinity32 = 0x7F80'0000U;
 constexpr std::uint32_t kFirstOverflow32 = 0x477F'F000U;   // 65520: rounds to infinity
-constexpr std::uint32_t kSmallestNormal32 = 0x3880'0000U;  // 2^−14, plus petit normal fp16
+constexpr std::uint32_t kSmallestNormal32 = 0x3880'0000U;  // 2^−14, smallest normal fp16
 constexpr std::uint32_t kInfinity16 = 0x7C00U;
 constexpr std::uint32_t kQuietNan16 = 0x7E00U;
 

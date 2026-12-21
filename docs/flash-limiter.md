@@ -27,9 +27,16 @@ IRIS's 0.1, and looked blinding.
   flash, it does not create one. In SDR, the curve is sRGB's, like IRIS: a 2.4 gamma taken to the mean light lost a
   quarter of the difference of dark grays and let the flashes of a night scene through (Re:Zero S4E18 at 3:38, rc.30).
   `FlashGuard` judges, `FlashDimmer` (`media/flash_dimmer.h`) decides the frame's gain. The gains go to the shot cache
-  (`shot_cache.h`, analysis 10).
+  (`shot_cache.h`, `kShotAnalysis`). In PQ and HLG, saturated red is measured on the sRGB code the point would have in
+  SDR (BT.709 primaries, relative to SDR white): the PQ codes of a red fell under the 0.8 ratio.
 - **Ingestion** (`media/live_scenes.h`): where the pre-analysis has not passed yet, the same on the 4 × 4 zones of the
-  chain statistics, without red, with the delay of what is already shown.
+  chain statistics, without red, with the delay of what is already shown. In SDR the zones take the same sRGB curve
+  (`zone_nits_of`); the measured light only sets their scale. A frame whose analysis is lost (late GPU readback) keeps
+  the gain of the sequence around it.
+- **Timestamps**: a repeated pts, or one behind the last by at most 0.5 s (a badly stamped stream), is skipped; a gap
+  larger than 0.5 s, backward or forward, starts the history over (`pts_step`, `media/flash_guard.h`).
+- **Variations**: the darker frame of a transition is the lowest of its whole variation; an opposite difference of the
+  mean under 0.5 cd/m² (texture, not light) does not restart the variation.
 
 ## How it dims
 
@@ -39,8 +46,9 @@ IRIS's 0.1, and looked blinding.
   top of that, frame by frame, at the bottom of the sequence plus 10 nits (10 for red), never below 2 %. A per-cell
   gain (the first version) made moving blotches; the whole image was chosen instead.
 - The gain only lowers the light, the same on R, G and B: hue and lines are kept.
-- Edges: the pre-analysis knows the sequence ahead (it delivers each frame 5.3 s after reading it, the time to
-  conclude an extended sequence). Dimming starts from the cut that precedes the first dangerous transition by less
+- Edges: the pre-analysis knows the sequence ahead (it delivers each frame 7.15 s after reading it, the time to
+  conclude an extended sequence and go back to the cut before it). A known shot whose gains are still held back takes
+  the lower of the pre-analysis and ingestion gains. Dimming starts from the cut that precedes the first dangerous transition by less
   than one second, otherwise from a 150 ms ramp; it holds until the cut that follows the end of the sequence by less
   than 4 s, otherwise it comes back up in 1 s. Two sequences less than 3 s apart make one. rc.30 restored the light
   between two bursts (Re:Zero S4E18 at 17:54), rc.34 between two bright frames (a cap per frame) and before the end of

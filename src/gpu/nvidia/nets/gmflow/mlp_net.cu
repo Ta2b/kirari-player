@@ -13,6 +13,7 @@
 #include "gpu/nvidia/device_buffer.h"
 #include "gpu/nvidia/nets/gmflow/mlp.cuh"
 #include "gpu/nvidia/nets/gmflow/net.h"
+#include "gpu/nvidia/tuned_device.h"
 
 namespace kirari::gpu::cuda {
 namespace {
@@ -187,9 +188,11 @@ class Net final : public GmflowMlpNet {
         !sent(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device), error) ||
         !sent(cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, device), error))
       return false;
-    // Only the shape measured on Ada and whose every split can group the slices by two.
+    // Only the shape measured on the measurement card (tuned_card) and whose every split can group the slices
+    // by two.
     const char* ab = std::getenv("KIRARI_AB_GMFLOW_MLP_PAIRS");  // env: bench
-    paired_ = major == 8 && minor == 9 && warps_ == 4 && hidden_ % (2 * kMaxSplits * gm::kHiddenTile) == 0 &&
+    paired_ = tuned_card(major, minor, sms_) && warps_ == 4 &&
+              hidden_ % (2 * kMaxSplits * gm::kHiddenTile) == 0 &&
               (ab == nullptr || std::strcmp(ab, "0") != 0);
     const int smem = paired_ ? gm::Block<4>::kWideSmemBytes
                              : (warps_ == 8 ? gm::Block<8>::kSmemBytes : gm::Block<4>::kSmemBytes);
@@ -197,8 +200,8 @@ class Net final : public GmflowMlpNet {
       error = "GMFlow MLP: the card lacks the shared memory of this block";
       return false;
     }
-    // Fast where its shape exists (Ada, slices grouped by two); elsewhere the ordinary shape, without
-    // refusal.
+    // Fast where its shape exists (the measurement card, slices grouped by two); elsewhere the ordinary
+    // shape, without refusal.
     fast_ = fast && paired_;
     const cudaError_t prepared =
         paired_ ? prepare_kernel<4, true>() : (warps_ == 8 ? prepare_kernel<8>() : prepare_kernel<4>());

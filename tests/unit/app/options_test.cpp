@@ -1,5 +1,6 @@
 #include "app/play/player/options.h"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -12,12 +13,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/player/player_engines.h"
 #include "app/play/player/trial_options.h"
 #include "app/play/session/frame_stats.h"
 #include "app/play/ui/chain_labels.h"
 #include "chain/plan/factor.h"
 #include "doubles.h"
 #include "french_ui.h"
+#include "gpu/rife_trials.h"
 
 namespace kirari::app::play {
 namespace {
@@ -49,6 +52,25 @@ TEST_CASE("GMFSS: FeatureNet reuse, blend budget retired", "[app][options]") {
   CHECK(parse({"épisode.mkv"})->gmfss_feature_reuse);
   CHECK_FALSE(parse({"épisode.mkv", "--no-gmfss-feature-reuse"})->gmfss_feature_reuse);
   CHECK_FALSE(parse({"épisode.mkv", "--gmfss-budget=22,32"}));
+}
+
+// The pose field changes the image (docs/interpolation.md): on by default under RIFE, it can be turned off.
+TEST_CASE("RIFE warp: pose field by default, --exact-pose-time turns it off", "[app][options][trials]") {
+  CHECK_FALSE(parse({"épisode.mkv"})->exact_pose_time);
+  CHECK(parse({"épisode.mkv", "--exact-pose-time"})->exact_pose_time);
+  CHECK_FALSE(parse_play_options(std::vector<std::string_view>{"épisode.mkv", "--exact-pose-time"}));
+  PlaySettings rife;
+  rife.motion_engine = MotionEngine::Rife;
+  CHECK((warp_trials(rife, 2, false, false) & gpu::kTrialPoseField) != 0);
+  CHECK((warp_trials(rife, 2, false, true) & gpu::kTrialPoseField) == 0);
+  CHECK((warp_trials(rife, 3, true, true) & gpu::kTrialPackedWarp) != 0);
+  PlaySettings drba;
+  drba.motion_engine = MotionEngine::DistilDrba;
+  CHECK((warp_trials(drba, 3, true, false) & (gpu::kTrialPackedWarp | gpu::kTrialPoseField)) == 0);
+  const auto bit = std::ranges::find(kTrialBits, std::string_view("kTrialPoseField"), &TrialBit::name);
+  REQUIRE(bit != std::ranges::end(kTrialBits));
+  CHECK(bit->set_by == "--exact-pose-time");
+  CHECK(is_trial("--exact-pose-time"));
 }
 
 TEST_CASE("kirari play: file and options", "[app][options]") {
@@ -482,6 +504,99 @@ TEST_CASE("kirari play: each option of the trial registry requires --debug", "[a
     CHECK(refused.error().detail.contains("give --debug too"));
     CHECK((known(parse({"video.mkv", name})) || known(parse({"video.mkv", valued}))));
   }
+}
+
+// --- Commands published to users ---
+
+namespace {
+
+// The "kirari …" commands of a document, as a user would copy them: from "kirari", "./kirari" or "kirari.exe"
+// followed by an option, "play" or a quoted file, to the closing backtick, a closing quote of the line, two
+// spaces (the comment column of README.txt) or the end of the line. "play" is dropped, as main() does.
+std::vector<std::vector<std::string>> published_commands(const std::filesystem::path& file) {
+  std::vector<std::vector<std::string>> commands;
+  std::ifstream in(file, std::ios::binary);
+  for (std::string line; std::getline(in, line);) {
+    for (std::size_t at = line.find("kirari"); at != std::string::npos; at = line.find("kirari", at + 1)) {
+      const bool starts = at == 0 || std::string_view(" `/").contains(line[at - 1]);
+      std::size_t next = at + std::string_view("kirari").size();
+      if (line.compare(next, 4, ".exe") == 0) next += 4;
+      if (!starts || line.compare(next, 1, " ") != 0) continue;
+      std::string rest = line.substr(next + 1);
+      if (const std::size_t end = rest.find_first_of('`'); end != std::string::npos) rest.resize(end);
+      if (const std::size_t end = rest.find("  "); end != std::string::npos) rest.resize(end);
+      if (!(rest.starts_with("-") || rest.starts_with("play ") || rest.starts_with('"'))) continue;
+      std::vector<std::string> args;
+      std::string arg;
+      bool quoted = false;
+      for (const char c : rest + ' ') {
+        if (c == '"') {
+          quoted = !quoted;
+        } else if (c == ' ' && !quoted) {
+          if (!arg.empty()) args.push_back(std::exchange(arg, {}));
+        } else {
+          arg += c;
+        }
+      }
+      if (!args.empty() && args.front() == "play") args.erase(args.begin());
+      if (!args.empty()) commands.push_back(std::move(args));
+    }
+  }
+  return commands;
+}
+
+}  // namespace
+
+// README, the issue template, the READMEs shipped in the archives and the documents: every command they give
+// is one the player accepts as written (a trial option written there without --debug is refused).
+TEST_CASE("kirari play: the commands published in the documents are accepted", "[app][options]") {
+  const std::filesystem::path root = std::filesystem::path(KIRARI_APP_SOURCE_DIR) / ".." / "..";
+  std::vector<std::filesystem::path> files{
+      root / "README.md", root / "CONTRIBUTING.md", root / ".github/ISSUE_TEMPLATE/benchmark.yml",
+      root / "tools/release/linux/README.txt", root / "tools/release/windows/README.txt"};
+  for (const auto& entry : std::filesystem::directory_iterator(root / "docs"))
+    if (entry.path().extension() == ".md") files.push_back(entry.path());
+  std::size_t seen = 0;
+  for (const auto& file : files) {
+    for (const auto& command : published_commands(file)) {
+      ++seen;
+      const std::vector<std::string_view> args(command.begin(), command.end());
+      const auto parsed = parse_play_options(args);
+      INFO(file.filename().generic_string()
+           << ": kirari "
+           << std::accumulate(command.begin(), command.end(), std::string(),
+                              [](std::string a, const auto& b) { return std::move(a) + b + ' '; }));
+      CHECK(parsed);
+    }
+  }
+  CHECK(seen >= 4);  // the README's call for testers, the template's, the Linux README's launch lines
+}
+
+}  // namespace kirari::app::play
+
+namespace kirari::app::play {
+
+TEST_CASE("Options: -h and -v are the help and the version, another -x is refused (D19-06)", "[app]") {
+  const auto help = parse_play_options(std::vector<std::string_view>{"-h"});
+  REQUIRE(help);
+  CHECK(help->help);
+  const auto version = parse_play_options(std::vector<std::string_view>{"-v"});
+  REQUIRE(version);
+  CHECK(version->version);
+  const auto unknown = parse_play_options(std::vector<std::string_view>{"-x"});
+  REQUIRE_FALSE(unknown);
+  CHECK(unknown.error().code == RefusalCode::OptionUnknown);
+  // After "--", a file named so.
+  const auto file = parse_play_options(std::vector<std::string_view>{"--", "-h"});
+  REQUIRE(file);
+  CHECK(file->file == std::filesystem::path("-h"));
+}
+
+TEST_CASE("Options: an empty path is refused by name (D19-07)", "[app]") {
+  const auto empty = parse_play_options(std::vector<std::string_view>{"--data-dir=", "a.mkv"});
+  REQUIRE_FALSE(empty);
+  CHECK(empty.error().code == RefusalCode::FieldMissing);
+  CHECK(empty.error().detail.contains("--data-dir"));
 }
 
 }  // namespace kirari::app::play

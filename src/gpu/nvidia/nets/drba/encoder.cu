@@ -1,3 +1,7 @@
+// DistilDRBA v2 lite's encoder on CUDA, in batches of three frames for the 1920 × 1088 plan downscaled by 4
+// (DrbaBatchEncoder, net.h): planar RGB 480 × 272 in, three frames of 16 encoded channels out at scales 1,
+// 1/2 and 1/4. Reference: the encoder of the DistilDRBA ONNX graph, checked against the Vulkan engine by
+// tests/unit/backend_cuda/drba_fused_test.cpp.
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -18,7 +22,7 @@ constexpr int kChannels = 16;
 constexpr int kIntermediate = kPixels * kChannels / 4;
 class BatchEncoder final : public DrbaBatchEncoder {
  public:
-  cudaError_t initialize(std::span<const RifeNativeConv> model) {
+  cudaError_t initialize(std::span<const RifeNativeConv> model, cudaStream_t stream) {
     if (model.size() != layers_.size()) return cudaErrorInvalidValue;
     constexpr std::array kinds{rn::Kind::kImage, rn::Kind::kSame, rn::Kind::kSame, rn::Kind::kPhase};
     for (std::size_t i = 0; i < layers_.size(); ++i) {
@@ -48,7 +52,7 @@ class BatchEncoder final : public DrbaBatchEncoder {
       if (!rn::shape(layer, config)) return cudaErrorInvalidConfiguration;
       const auto packed = rn::packed_weights(dense, config.ct);
       // Loading keeps the host arrays alive until the end of the copies.
-      if (const auto err = upload(layer, conv, dense.bias, packed); err != cudaSuccess) return err;
+      if (const auto err = upload(layer, conv, dense.bias, packed, stream); err != cudaSuccess) return err;
     }
     return cudaSuccess;
   }
@@ -87,12 +91,14 @@ class BatchEncoder final : public DrbaBatchEncoder {
   std::array<rn::Layer, 4> layers_;
 
   static cudaError_t upload(rn::Layer& layer, const RifeNativeConv& conv, std::span<const float> bias,
-                            std::span<const std::uint32_t> weights) {
-    auto err = layer.w.upload(weights.data(), weights.size_bytes(), nullptr);
-    if (err == cudaSuccess) err = layer.bias.upload(bias.data(), bias.size_bytes(), nullptr);
+                            std::span<const std::uint32_t> weights, cudaStream_t stream) {
+    // On the engine's weights lane, like coarse and tail: the legacy default stream would wait for every
+    // blocking stream of the context.
+    auto err = layer.w.upload(weights.data(), weights.size_bytes(), stream);
+    if (err == cudaSuccess) err = layer.bias.upload(bias.data(), bias.size_bytes(), stream);
     if (err == cudaSuccess && layer.activation)
-      err = layer.slope.upload(conv.slope.data(), conv.slope.size() * sizeof(float), nullptr);
-    const auto sync = cudaStreamSynchronize(nullptr);
+      err = layer.slope.upload(conv.slope.data(), conv.slope.size() * sizeof(float), stream);
+    const auto sync = cudaStreamSynchronize(stream);
     return err == cudaSuccess ? sync : err;
   }
 
@@ -110,9 +116,9 @@ std::size_t DrbaBatchEncoder::scratch_bytes() {
 }
 
 std::unique_ptr<DrbaBatchEncoder> DrbaBatchEncoder::create(std::span<const RifeNativeConv> model,
-                                                           cudaError_t& error) {
+                                                           cudaStream_t stream, cudaError_t& error) {
   auto encoder = std::make_unique<BatchEncoder>();
-  error = encoder->initialize(model);
+  error = encoder->initialize(model, stream);
   if (error != cudaSuccess) return {};
   return encoder;
 }

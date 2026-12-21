@@ -35,7 +35,7 @@ inline constexpr std::string_view kAnimeLookContrast = "HDR-contrast-Enhancement
 inline constexpr std::string_view kAnimeLookHighlight = "Highlight-Enhancement-L.cube";
 inline constexpr std::string_view kAnimeLookSkin = "skin fix.cube";
 inline constexpr std::size_t kAnimeContrastSlotsBefore = 6;  // 3/7 of 14
-inline constexpr std::size_t kAnimeHighlightSlots = 3;       // 1,5 × 2
+inline constexpr std::size_t kAnimeHighlightSlots = 3;       // 1.5 × 2
 inline constexpr std::size_t kAnimeContrastSlotsAfter = 8;   // 4/7 of 14
 static_assert(2 + kAnimeContrastSlotsBefore + kAnimeHighlightSlots + kAnimeContrastSlotsAfter <=
               render::kLookSlots);

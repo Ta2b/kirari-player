@@ -1,6 +1,7 @@
 #include "app/play/i18n/i18n.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -48,6 +49,47 @@ std::string unescape(std::string_view text) {
       out += text[i] == 'n' ? '\n' : text[i];
     } else {
       out += text[i];
+    }
+  }
+  return out;
+}
+
+// The code without its comments (// and /* */), string and character literals kept whole, a "//" inside a
+// literal ("https://") included. A text that only a comment quotes does not count as used.
+std::string without_comments(std::string_view text) {
+  std::string out;
+  out.reserve(text.size());
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const char c = text[i];
+    if (c == '/' && i + 1 < text.size() && text[i + 1] == '/') {
+      while (i < text.size() && text[i] != '\n') ++i;
+      if (i < text.size()) out += '\n';
+    } else if (c == '/' && i + 1 < text.size() && text[i + 1] == '*') {
+      const std::size_t end = text.find("*/", i + 2);
+      if (end == std::string_view::npos) break;
+      out.append(static_cast<std::size_t>(std::ranges::count(text.substr(i, end - i), '\n')), '\n');
+      i = end + 1;
+    } else if (c == 'R' && i + 1 < text.size() && text[i + 1] == '"' &&
+               (i == 0 || std::isalnum(static_cast<unsigned char>(text[i - 1])) == 0 || text[i - 1] == '8')) {
+      // A raw literal R"delimiter( … )delimiter" holds no escape and may hold quotes.
+      const std::size_t open = text.find('(', i + 2);
+      if (open == std::string_view::npos) break;
+      const std::string close = ")" + std::string(text.substr(i + 2, open - i - 2)) + "\"";
+      const std::size_t end = text.find(close, open);
+      if (end == std::string_view::npos) break;
+      out.append(text.substr(i, end + close.size() - i));
+      i = end + close.size() - 1;
+    } else if (c == '"' ||
+               (c == '\'' && (i == 0 || std::isalnum(static_cast<unsigned char>(text[i - 1])) == 0))) {
+      // A quote after a digit or a letter is a digit separator (250'000), not a character literal.
+      out += c;
+      for (++i; i < text.size() && text[i] != c; ++i) {
+        out += text[i];
+        if (text[i] == '\\' && i + 1 < text.size()) out += text[++i];
+      }
+      if (i < text.size()) out += c;
+    } else {
+      out += c;
     }
   }
   return out;
@@ -129,7 +171,7 @@ TEST_CASE("i18n: every entry of the table is still used", "[i18n]") {
   std::set<std::string> literals;
   for (const auto& file : interface_sources()) {
     if (file.filename().string().starts_with("i18n_fr")) continue;
-    const std::string text = read_file(file);
+    const std::string text = without_comments(read_file(file));
     for (std::sregex_iterator it(text.begin(), text.end(), run), end; it != end; ++it) {
       const std::string joined = (*it)[1].str();
       std::string key;
@@ -146,6 +188,14 @@ TEST_CASE("i18n: every entry of the table is still used", "[i18n]") {
   }
   for (const std::string_view key : unused) UNSCOPED_INFO(key);
   CHECK(unused.empty());
+}
+
+TEST_CASE("i18n: comments are left out of the scan, literals are kept whole", "[i18n]") {
+  CHECK(without_comments("a(\"x\"); // \"y\"\nb") == "a(\"x\"); \nb");
+  CHECK(without_comments("u(\"https://e.org\"); /* \"z\"\n */ v") == "u(\"https://e.org\"); \n v");
+  CHECK(without_comments("c('\"'); s(\"a\\\"// b\")") == "c('\"'); s(\"a\\\"// b\")");
+  CHECK(without_comments("r(R\"x(a \"// b)x\") // c") == "r(R\"x(a \"// b)x\") ");
+  CHECK(without_comments("n = 250'000; // it's\nt(\"k\")") == "n = 250'000; \nt(\"k\")");
 }
 
 // The files whose visible texts all go through tr(): no hard-coded French sentence slips in (a literal with
