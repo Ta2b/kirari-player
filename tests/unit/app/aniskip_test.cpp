@@ -36,6 +36,14 @@ TEST_CASE("Episode name: a channel layout, a codec or a year is not the episode"
   CHECK_FALSE(episode_name("Title.1080p.WEB-DL.DDP5.1.H.264-GRP").has_value());
   CHECK(episode_name("Re:Zero - 2016 Special - 03") == EpisodeName{"Re:Zero - 2016 Special", 0, 3});
   CHECK(episode_name("Show - 12.5 [1080p]") == EpisodeName{"Show", 0, 12});
+  // En and em dashes separate like "-" (E25-02).
+  CHECK(episode_name("[Erai-raws] Sousou no Frieren \xE2\x80\x93 05 [1080p]") ==
+        EpisodeName{"Sousou no Frieren", 0, 5});
+  CHECK(episode_name("Title \xE2\x80\x94 05 \xE2\x80\x94 Name 2") == EpisodeName{"Title", 0, 5});
+  // A name that is only a year is a film's, not episode 2012 (E25-03).
+  CHECK_FALSE(episode_name("2012").has_value());
+  CHECK_FALSE(episode_name("1917", "Films").has_value());
+  CHECK(episode_name("05", "Frieren") == EpisodeName{"Frieren", 0, 5});
 }
 
 TEST_CASE("Episode name: the folder gives the title of a name that only has the number", "[app][aniskip]") {

@@ -38,6 +38,16 @@ TEST_CASE("parse_srt: optional numbers, extra blank lines, empty file", "[srt]")
   CHECK(empty->empty());
 }
 
+TEST_CASE("parse_srt: a blank line between the number and the timestamp (E32-05)", "[srt]") {
+  const auto cues =
+      parse_srt("1\n\n00:00:01,000 --> 00:00:02,000\nA\n\n2\n\n00:00:03,000 --> 00:00:04,000\nB\n");
+  REQUIRE(cues);
+  REQUIRE(cues->size() == 2);
+  CHECK((*cues)[0].start_us == 1'000'000);
+  CHECK((*cues)[0].text == "A");  // the next cue's number is not its text
+  CHECK((*cues)[1].text == "B");
+}
+
 TEST_CASE("parse_srt: timestamps delimit the cues, even without a blank line", "[srt]") {
   // Number stuck to the previous text, blank line in a text, numeric text: FFmpeg's SRT demuxer (current
   // player) reads these files this way.

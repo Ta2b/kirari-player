@@ -80,7 +80,8 @@ class FlashGuard {
   bool limited() const { return last_pts_ < limited_until_; }
 
   // The start of the current dangerous sequence: the first transition of the second (or of the five seconds,
-  // for a long sequence) that triggered it. Nothing outside a sequence.
+  // for a long sequence) that triggered it, moved back while it holds when the long sequence concludes after
+  // the short rule. Nothing outside a sequence.
   std::optional<std::int64_t> danger_from() const {
     return last_pts_ < limited_until_ ? std::optional(danger_from_) : std::nullopt;
   }
@@ -125,6 +126,7 @@ class FlashGuard {
   std::int64_t last_pts_ = INT64_MIN;
   std::int64_t limited_until_ = INT64_MIN;
   std::int64_t danger_from_ = 0;
+  std::int64_t previous_end_ = INT64_MIN;  // the end of the sequence before the current one
   bool started_ = false;
   bool missing_ = false;  // the last image seen is a lost analysis
 };

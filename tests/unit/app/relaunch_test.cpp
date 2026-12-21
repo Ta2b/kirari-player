@@ -129,6 +129,29 @@ TEST_CASE("take_relaunch: only the relaunched process takes the video, an ordina
   CHECK(relaunched.file == "/v/b.mkv");
 }
 
+TEST_CASE("Relaunch: the full screen is kept across the relaunch (E50-02)", "[app][relaunch]") {
+  const std::filesystem::path dir = fresh_dir("kirari-relaunch-fullscreen");
+  const PlayerPaths paths{.data = dir};
+  REQUIRE(write_relaunch_target(relaunch_target_file(dir), RelaunchTarget{.file = "/v/b.mkv",
+                                                                          .start_us = 5'000'000,
+                                                                          .paused = true,
+                                                                          .written_s = core::unix_now_s(),
+                                                                          .fullscreen = true}));
+  PlayOptions relaunched;
+  relaunched.relaunched = RelaunchedFor::Settings;
+  const auto taken = take_relaunch(relaunched, paths, core::unix_now_s());
+  REQUIRE(taken);
+  CHECK(taken->fullscreen);
+  CHECK(relaunched.fullscreen);
+  // A windowed player relaunches windowed; a relaunch.txt of an older player (no key) as well.
+  REQUIRE(write_relaunch_target(relaunch_target_file(dir),
+                                RelaunchTarget{.file = "/v/b.mkv", .written_s = core::unix_now_s()}));
+  PlayOptions windowed;
+  windowed.relaunched = RelaunchedFor::Settings;
+  REQUIRE(take_relaunch(windowed, paths, core::unix_now_s()));
+  CHECK_FALSE(windowed.fullscreen);
+}
+
 // In an AppImage, the executable is under a temporary mount that close_on_exec_all makes disappear: the
 // restart starts from the .AppImage file, and the player no longer closes without reopening.
 TEST_CASE("Relaunch: the .AppImage file inside an AppImage, the executable elsewhere", "[app][relaunch]") {

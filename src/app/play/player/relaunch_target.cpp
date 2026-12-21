@@ -10,6 +10,9 @@
 #include <string_view>
 #include <system_error>
 
+#include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_video.h>
+
 #include "app/play/player/player.h"
 #include "app/play/session/frame_stats.h"
 #include "core/file_sync.h"
@@ -33,6 +36,18 @@ std::atomic<void (*)()>& stuck_relaunch() {
 bool parse_int(std::string_view text, std::int64_t& value) {
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
   return error == std::errc{} && end == text.data() + text.size();
+}
+
+// The player's window in full screen, read from SDL when the relaunch is asked: the relaunch replays the
+// launch's arguments, where only --fullscreen would say so.
+bool window_fullscreen() {
+  int count = 0;
+  SDL_Window** windows = SDL_GetWindows(&count);
+  bool fullscreen = false;
+  for (int i = 0; windows != nullptr && i < count; ++i)
+    fullscreen = fullscreen || (SDL_GetWindowFlags(windows[i]) & SDL_WINDOW_FULLSCREEN) != 0;
+  SDL_free(static_cast<void*>(windows));
+  return fullscreen;
 }
 
 std::string_view reason_name(RelaunchReason reason) {
@@ -62,8 +77,9 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
     return std::unexpected(Refusal{RefusalCode::FieldOutOfRange, "restart: path with a line break"});
   const std::string start = target.start_us ? std::format("start_us={}\n", *target.start_us) : std::string();
   return core::write_text_atomically(
-      store, std::format("file={}\n{}paused={}\nreason={}\nwritten_s={}\n", file, start,
-                         target.paused ? 1 : 0, reason_name(target.reason), target.written_s));
+      store,
+      std::format("file={}\n{}paused={}\nreason={}\nwritten_s={}\n{}", file, start, target.paused ? 1 : 0,
+                  reason_name(target.reason), target.written_s, target.fullscreen ? "fullscreen=1\n" : ""));
 }
 
 std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& store, std::int64_t now_s) {
@@ -95,6 +111,8 @@ std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& 
                         : value == "settings"   ? RelaunchReason::Settings
                         : value == "cuda-crash" ? RelaunchReason::CudaCrash
                                                 : RelaunchReason::EngineUpdated;
+      } else if (key == "fullscreen") {
+        target.fullscreen = value == "1";
       } else if (key == "written_s" && parse_int(value, number)) {
         target.written_s = number;
         has_time = true;
@@ -118,7 +136,8 @@ bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                                                             .start_us = start_us,
                                                             .paused = paused,
                                                             .reason = reason,
-                                                            .written_s = core::unix_now_s()});
+                                                            .written_s = core::unix_now_s(),
+                                                            .fullscreen = window_fullscreen()});
         !written)
       log_channel("app")->warn("restart: {}; the launch is replayed as is, the position is lost",
                                written.error().detail);
@@ -148,6 +167,7 @@ std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPa
       "restart: {} at {}", core::to_utf8(target->file.filename()),
       target->start_us ? format_position(*target->start_us) : std::string("its resume point"));
   options.file = target->file;
+  options.fullscreen = options.fullscreen || target->fullscreen;
   return target;
 }
 

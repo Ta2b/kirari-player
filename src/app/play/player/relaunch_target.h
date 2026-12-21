@@ -3,7 +3,8 @@
 // here, and why; the next one reads them once, then deletes the file.
 //
 // A text file (relaunch.txt, in the data folder), one key per line: "file", "start_us", "paused", "reason"
-// ("gpu-lost", "engine-updated", "settings") and "written_s" (seconds since the epoch).
+// ("gpu-lost", "engine-updated", "settings"), "written_s" (seconds since the epoch) and "fullscreen" (the
+// window was in full screen: the relaunched one opens so).
 #pragma once
 
 #include <cstdint>
@@ -30,6 +31,7 @@ struct RelaunchTarget {
   bool paused = false;
   RelaunchReason reason = RelaunchReason::EngineUpdated;
   std::int64_t written_s = 0;  // when the relaunch was requested
+  bool fullscreen = false;     // the window was in full screen (key F, Alt+Enter, button)
 };
 
 // Older than this, the file is from another session (a relaunch that did not succeed): ignored.
@@ -45,13 +47,14 @@ std::expected<void, Refusal> write_relaunch_target(const std::filesystem::path& 
 // Read then deleted; nothing if the file is missing, unreadable or older than kRelaunchFreshS at now_s.
 std::optional<RelaunchTarget> take_relaunch_target(const std::filesystem::path& store, std::int64_t now_s);
 
-// The requested relaunch (*paths.relaunch) with the video to reopen: true if it is. Without file, the
-// relaunch replays the launch's arguments as they are.
+// The requested relaunch (*paths.relaunch) with the video to reopen and the window's full screen: true if it
+// is. Without file, the relaunch replays the launch's arguments as they are.
 struct PlayerPaths;
 bool ask_relaunch(const PlayerPaths& paths, const std::filesystem::path& file,
                   std::optional<std::int64_t> start_us, bool paused, RelaunchReason reason);
 
-// The video of the player that relaunched itself: options.file becomes it. Nothing for a run or a benchmark.
+// The video of the player that relaunched itself: options.file becomes it, and options.fullscreen is set if
+// the window was in full screen. Nothing for a run or a benchmark.
 // Only the relaunched process (--relaunched=) takes the file: a launch by the user, even within two minutes
 // of a failed relaunch, opens its own video and removes the leftover file.
 struct PlayOptions;

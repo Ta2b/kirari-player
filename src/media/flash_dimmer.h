@@ -126,6 +126,7 @@ class FlashDimmer {
   void settle(std::int64_t newest_us, bool all);
 
   std::int64_t delay_us_;
+  std::int64_t last_pts_ = INT64_MIN;  // the last image pushed, with or without cells
   std::deque<Frame> frames_;
   std::vector<Span> spans_;
   std::vector<std::int64_t> cuts_;

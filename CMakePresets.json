@@ -490,14 +490,14 @@
     },
     {
       "name": "linux-prefix-tsan-pr",
-      "displayName": "Player under TSan (ci.yml): session, pipeline, stages, audio",
+      "displayName": "Player under TSan (ci.yml): session, pipeline, stages, audio, libass threads",
       "configurePreset": "linux-prefix-tsan-player",
       "output": {
         "outputOnFailure": true
       },
       "filter": {
         "include": {
-          "name": "^audio: |[Ss]ession|[Pp]ipeline|[Ss]tage"
+          "name": "^audio: |[Ss]ession|[Pp]ipeline|[Ss]tage|four render threads"
         }
       },
       "execution": {

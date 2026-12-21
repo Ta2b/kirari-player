@@ -22,7 +22,7 @@ if(VCPKG_TARGET_IS_WINDOWS)
   # Multithreaded rendering uses <stdatomic.h>: MSVC refuses it under gnu99 (meson.build's default) and keeps
   # it behind /experimental:c11atomics. The patch has an Interlocked fallback for an MSVC without
   # <stdatomic.h> (ass_threading.h): the <stdatomic.h> path is wanted, GCC's and clang's, which the
-  # multithreaded rendering tests (tests/unit/subs/thread_test.cpp, windows-ci preset) play under MSVC.
+  # four-thread parity test (tests/unit/subs/parity_test.cpp, windows-ci preset) plays under MSVC.
   # Removing the flag would silently switch to the fallback, which nobody tests. Per-thread variables
   # (ASS_TLS) pick __declspec(thread) by themselves under MSVC: no __thread to redefine.
   set(std_options -Dc_std=c11)

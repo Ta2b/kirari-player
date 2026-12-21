@@ -78,8 +78,14 @@ void Session::command(const Command& command) {
                      this->command(cmd::Pause{});
                    }
                  },
-                 [this](const cmd::Seek& seek) { seek_to(seek.target_us, seek.exact); },
+                 // A seek of the user starts the lost-seek delay over (seek_to): only retry_pending's own
+                 // replays keep it doubled.
+                 [this](const cmd::Seek& seek) {
+                   seek_lost_at_us_.reset();
+                   seek_to(seek.target_us, seek.exact);
+                 },
                  [this](const cmd::SeekRelative& seek) {
+                   seek_lost_at_us_.reset();
                    std::int64_t base = 0;
                    if (pending_seek_us_) {
                      base = *pending_seek_us_;
@@ -376,12 +382,15 @@ void Session::request_subtitles(const RingFrame& frame) {
   }
   const OutputSize size = screen_.size();
   if (size.width <= 0 || size.height <= 0) return;  // window minimised: nothing to place, nothing refused
-  subtitle_pts_ = frame.pts_us;
   const subs::RenderRequest request{.pts_us = frame.pts_us,
                                     .epoch = frame.epoch,
                                     .delay_us = config_.subtitle_delay_us,
                                     .target = subtitle_target(size)};
-  if (stages_.request_subtitles(request)) ++subtitle_requests_;
+  // The grid only moves with a request sent: a refused one is asked again (follow_subtitles).
+  if (stages_.request_subtitles(request)) {
+    subtitle_pts_ = frame.pts_us;
+    ++subtitle_requests_;
+  }
 }
 
 void Session::retire(const RingFrame& frame) {

@@ -5,12 +5,15 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <span>
 #include <string>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "app/play/session/episode_name.h"
 #include "app/play/session/folder_scan.h"
 #include "app/play/system/default_player.h"
 #include "core/text.h"
@@ -187,18 +190,51 @@ int natural_compare(std::string_view a, std::string_view b) {
 
 // --- Neighbouring episode ---
 
-std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
-  std::error_code error;
-  std::filesystem::path dir = current.parent_path();
-  if (dir.empty()) dir = ".";
-  // Extras stay out of the list, unless one is being played: we then go from one extra to the other.
-  const bool among_extras = extra(core::to_utf8(current.stem()));
-  struct Video {
-    std::filesystem::path path;
-    std::string key;  // the name without extension or version: "12" before "12.5"
-    int version = 1;
+namespace {
+
+struct Video {
+  std::filesystem::path path;
+  std::string key;  // the name without extension or version: "12" before "12.5"
+  int version = 1;
+  // The episode read in the name (episode_name.h): a folder that mixes release groups ("[A] Show - 01",
+  // "[B] Show - 02", "Show S01E03") follows the episodes, not the groups' names.
+  std::optional<EpisodePlace> place;
+  std::string group;  // "[A]": the release group, preferred among the copies of the next episode
+};
+
+// The release group in brackets at the head of the name, in lower case; empty without one.
+std::string group_of(std::string_view stem) {
+  if (!stem.starts_with('[')) return {};
+  const std::size_t end = stem.find(']');
+  return end == std::string_view::npos ? std::string() : core::ascii_lower(stem.substr(0, end + 1));
+}
+
+// The order of the folder: by series, season, episode when the name reads, by natural name otherwise (a
+// title read sorts among the names). A total order, whatever the mix: each field compares on its own.
+bool before(const Video& a, const Video& b) {
+  const std::string_view series_a = a.place ? std::string_view(a.place->series) : std::string_view(a.key);
+  const std::string_view series_b = b.place ? std::string_view(b.place->series) : std::string_view(b.key);
+  if (const int order = natural_compare(series_a, series_b); order != 0) return order < 0;
+  const auto rank = [](const Video& v) {
+    return v.place ? std::tuple(v.place->season, v.place->episode, v.place->part) : std::tuple(0, 0, 0);
   };
+  if (rank(a) != rank(b)) return rank(a) < rank(b);
+  if (const int order = natural_compare(a.key, b.key); order != 0) return order < 0;
+  return a.version > b.version;  // the highest version first
+}
+
+// Two copies of one episode (another version, another group): neither is the other's neighbour.
+bool same_episode(const Video& a, const Video& b) {
+  if (a.place && b.place) return *a.place == *b.place;
+  return a.key == b.key;
+}
+
+// The videos of the folder, extras apart (or only them), in the folder's order; nothing past the scan cap or
+// if the folder does not read.
+std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir, bool among_extras) {
+  const std::string folder = core::to_utf8(dir.filename());
   std::vector<Video> videos;
+  std::error_code error;
   std::size_t scanned = 0;
   for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
     // Cap on reading a folder (network share), the extension before any stat. A cut walk would sort a partial
@@ -211,41 +247,75 @@ std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path
     const std::string stem = core::to_utf8(it->path().stem());
     if (extra(stem) != among_extras) continue;
     auto [key, version] = without_version(stem);
-    videos.push_back({it->path(), std::move(key), version});
+    videos.push_back({.path = it->path(),
+                      .key = std::move(key),
+                      .version = version,
+                      .place = among_extras ? std::nullopt : episode_place(stem, folder),
+                      .group = group_of(stem)});
   }
   if (error) return std::nullopt;
-  std::ranges::sort(videos, [](const Video& a, const Video& b) {
-    const int order = natural_compare(a.key, b.key);
-    return order != 0 ? order < 0 : a.version > b.version;  // the highest version first
-  });
+  std::ranges::sort(videos, before);
+  return videos;
+}
+
+// Among the readable copies of one episode, the one of the current release group, otherwise
+// the first (the highest version).
+std::optional<std::filesystem::path> pick(std::span<const Video> copies, const std::string& group) {
+  std::optional<std::filesystem::path> chosen;
+  for (const Video& copy : copies) {
+    if (!std::ifstream(copy.path, std::ios::binary).good()) continue;
+    if (copy.group == group) return copy.path;
+    if (!chosen) chosen = copy.path;
+  }
+  return chosen;
+}
+
+// The neighbouring episode of videos[here] (another copy of this one is not one).
+std::optional<std::filesystem::path> neighbour(std::span<const Video> videos, std::size_t here,
+                                               int direction) {
+  const Video& current = videos[here];
+  if (direction > 0) {
+    std::size_t first = here;
+    while (first < videos.size() && same_episode(videos[first], current)) ++first;
+    while (first < videos.size()) {
+      std::size_t last = first;
+      while (last < videos.size() && same_episode(videos[last], videos[first])) ++last;
+      if (auto chosen = pick(videos.subspan(first, last - first), current.group)) return chosen;
+      first = last;
+    }
+    return std::nullopt;
+  }
+  std::size_t last = here;
+  while (last > 0 && same_episode(videos[last - 1], current)) --last;
+  while (last > 0) {
+    std::size_t first = last - 1;
+    while (first > 0 && same_episode(videos[first - 1], videos[first])) --first;
+    if (auto chosen = pick(videos.subspan(first, last - first), current.group)) return chosen;
+    last = first;
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
+  std::filesystem::path dir = current.parent_path();
+  if (dir.empty()) dir = ".";
+  // Extras stay out of the list, unless one is being played: we then go from one extra to the other.
+  const std::optional<std::vector<Video>> videos = folder_videos(dir, extra(core::to_utf8(current.stem())));
+  if (!videos) return std::nullopt;
   auto here =
-      std::ranges::find_if(videos, [&](const Video& v) { return v.path.filename() == current.filename(); });
+      std::ranges::find_if(*videos, [&](const Video& v) { return v.path.filename() == current.filename(); });
   // Opened under another case ("show - 01.mkv" for "Show - 01.mkv", which NTFS treats as the same): the same
   // file.
-  if (here == videos.end()) {
-    here = std::ranges::find_if(videos, [&](const Video& v) {
+  if (here == videos->end()) {
+    here = std::ranges::find_if(*videos, [&](const Video& v) {
       std::error_code same;
       return std::filesystem::equivalent(v.path, current, same);
     });
   }
-  if (here == videos.end()) return std::nullopt;
-  // The neighbour whose name differs (another version of the same episode is not one) and that is readable.
-  const auto readable = [](const Video& v) { return std::ifstream(v.path, std::ios::binary).good(); };
-  if (direction > 0) {
-    for (auto it = here + 1; it != videos.end(); ++it)
-      if (it->key != here->key && readable(*it)) return it->path;  // the highest version comes first
-    return std::nullopt;
-  }
-  for (auto it = here; it != videos.begin();) {
-    --it;
-    if (it->key == here->key) continue;
-    // The highest version of this episode: the first of its group.
-    auto first = it;
-    while (first != videos.begin() && (first - 1)->key == it->key) --first;
-    if (readable(*first)) return first->path;
-    it = first;
-  }
-  return std::nullopt;
+  if (here == videos->end()) return std::nullopt;
+  return neighbour(*videos, static_cast<std::size_t>(here - videos->begin()), direction);
 }
 
 // --- File being downloaded ---

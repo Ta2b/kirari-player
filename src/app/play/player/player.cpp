@@ -572,6 +572,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
                                   visible_error(probed.error()));
         file.clear();
+        forced_start.reset();
+        forced_paused = false;
         continue;
       }
       video = std::move(*probed);
@@ -628,6 +630,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         problem = i18n::tr_format("\"{}\" could not be opened: {}", core::to_utf8(file.filename()),
                                   visible_error(opened.error()));
         file.clear();
+        forced_start.reset();
+        forced_paused = false;
         continue;
       }
       library = std::move(*opened);

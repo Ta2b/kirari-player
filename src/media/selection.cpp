@@ -23,9 +23,34 @@ namespace {
 // criterion, default flag, -index)
 using Rank = std::tuple<int, bool, bool, bool, int>;
 
-// A track of signs, songs only, commentary or for the hard of hearing is not the dialogue track: it only
-// comes after a complete track of the same language. A track that calls itself complete or dialogue is one,
-// even if its title also names signs ("Full Subtitles (Dialogue + Signs)").
+template <class RankOf>
+std::optional<int> best_track(std::span<const TrackInfo> tracks, TrackKind kind, RankOf rank_of) {
+  std::optional<int> best;
+  std::optional<Rank> best_rank;
+  for (const TrackInfo& track : tracks) {
+    if (track.kind != kind) continue;
+    const std::optional<Rank> rank = rank_of(track);
+    if (!rank) continue;
+    if (!best_rank || *rank > *best_rank) {
+      best = track.index;
+      best_rank = rank;
+    }
+  }
+  return best;
+}
+
+const TrackInfo* find_track(std::span<const TrackInfo> tracks, std::optional<int> index) {
+  if (!index) return nullptr;
+  for (const TrackInfo& track : tracks) {
+    if (track.index == *index) return &track;
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+// A track of signs, songs only, commentary or for the hard of hearing only comes after a complete track of
+// the same language.
 bool is_full_dialogue(const TrackInfo& track) {
   std::string word;
   const auto special = [&] {
@@ -58,32 +83,6 @@ bool is_full_dialogue(const TrackInfo& track) {
   for (const std::string_view w : kJapanese) found = found || track.title.find(w) != std::string::npos;
   return !found;
 }
-
-template <class RankOf>
-std::optional<int> best_track(std::span<const TrackInfo> tracks, TrackKind kind, RankOf rank_of) {
-  std::optional<int> best;
-  std::optional<Rank> best_rank;
-  for (const TrackInfo& track : tracks) {
-    if (track.kind != kind) continue;
-    const std::optional<Rank> rank = rank_of(track);
-    if (!rank) continue;
-    if (!best_rank || *rank > *best_rank) {
-      best = track.index;
-      best_rank = rank;
-    }
-  }
-  return best;
-}
-
-const TrackInfo* find_track(std::span<const TrackInfo> tracks, std::optional<int> index) {
-  if (!index) return nullptr;
-  for (const TrackInfo& track : tracks) {
-    if (track.index == *index) return &track;
-  }
-  return nullptr;
-}
-
-}  // namespace
 
 bool subtitle_readable(std::string_view codec) {
   // Unknown codec (empty): readable, any refusal comes later. mov_text (MP4) and WebVTT pass as text; image

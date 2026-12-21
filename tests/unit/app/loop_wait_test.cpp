@@ -3,9 +3,13 @@
 #include "app/play/session/loop_wait.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <limits>
+#include <thread>
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/clock.h"
@@ -28,6 +32,31 @@ TEST_CASE("precise wait: the deadline kept to the microsecond, never before", "[
     worst = std::max(worst, best);
   }
   CHECK(worst < 20'000);
+}
+
+TEST_CASE("precise wait: a wake-up during the precise part returns at once (E53-01)", "[app][present]") {
+  // The watcher's wake-up 2.5 ms into a 4 ms wait (kIdleUs: the head not yet written): past the coarse SDL
+  // wait (2 ms under Linux, 1 ms under Windows), inside the precise one, which used to run to its end.
+  REQUIRE(SDL_Init(SDL_INIT_EVENTS));
+  LoopWake wake{.event = loop_wake_event()};
+  REQUIRE(wake.event != 0);
+  std::int64_t best = std::numeric_limits<std::int64_t>::max();
+  for (int attempt = 0; attempt < 5; ++attempt) {
+    SDL_FlushEvent(wake.event);
+    wake.pending.store(false);
+    const std::int64_t start = host_now_us();
+    std::jthread waker([&] {
+      std::this_thread::sleep_until(
+          std::chrono::steady_clock::time_point(std::chrono::microseconds(start + 2'500)));
+      LoopWake::push(&wake);
+    });
+    wait_loop(4'000);
+    best = std::min(best, host_now_us() - start);
+  }
+  SDL_FlushEvent(wake.event);
+  // The best of five: a preemption on a loaded machine says nothing about the wait.
+  CHECK(best < 3'500);
+  SDL_Quit();
 }
 
 }  // namespace kirari::app::play

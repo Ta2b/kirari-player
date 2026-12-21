@@ -38,16 +38,19 @@ double mean_of(const std::vector<float>& values) {
 
 void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::optional<std::int64_t> danger_from,
                        std::int64_t danger_until) {
-  if (!frames_.empty()) {
-    const PtsStep step = pts_step(frames_.back().pts_us, pts_us);
-    if (step == PtsStep::Stale) return;
-    if (step == PtsStep::Jump || cells.w != frames_.back().w || cells.h != frames_.back().h) {
-      finish();
-      std::vector<FlashDim> returned = std::move(out_);
-      reset();
-      out_ = std::move(returned);
-    }
+  // The pts steps follow every image, those without analysis too, as the limiter's do (FlashGuard::missed):
+  // a run of lost analyses is not a jump at the return, and an image without cells is not a change of grid.
+  const PtsStep step = pts_step(last_pts_, pts_us);
+  if (step == PtsStep::Stale) return;
+  const bool regrid =
+      !cells.empty() && !frames_.empty() && (cells.w != frames_.back().w || cells.h != frames_.back().h);
+  if (step == PtsStep::Jump || regrid) {
+    finish();
+    std::vector<FlashDim> returned = std::move(out_);
+    reset();
+    out_ = std::move(returned);
   }
+  last_pts_ = pts_us;
   if (cells.empty()) return;
   if (danger_from && danger_until > *danger_from) {
     // Merged with the last sequence it touches or nearly (kDimJoinUs): the limiter extends it at each
@@ -85,6 +88,7 @@ std::optional<std::int64_t> FlashDimmer::pending_from() const {
 }
 
 void FlashDimmer::reset() {
+  last_pts_ = INT64_MIN;
   frames_.clear();
   spans_.clear();
   cuts_.clear();
