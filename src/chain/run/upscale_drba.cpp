@@ -251,11 +251,11 @@ std::expected<void, Refusal> UpscaleStage::run_drba(const kernels::DrbaCall& cal
   KIRARI_TRACE("drba.pair");
   gpu::KernelOps& ops = *setup_.backend->kernels();
   // The downscaled copies when motion is estimated smaller than the work (motion variant).
-  const bool small = small_[0] != nullptr;
+  const bool at_rife = small_[0] != nullptr;
   const gpu::Tensor& a = rife_source(current_ ^ 1U);
   const gpu::Tensor& b = rife_source(current_);
-  const gpu::Tensor& before = small ? drba_.small_before->tensor() : drba_.before->tensor();
-  const gpu::Tensor& after = small ? drba_.small_after->tensor() : drba_.after->tensor();
+  const gpu::Tensor& before = at_rife ? drba_.small_before->tensor() : drba_.before->tensor();
+  const gpu::Tensor& after = at_rife ? drba_.small_after->tensor() : drba_.after->tensor();
   const bool whole = call.on_b ? drba_.after_ok : drba_.before_ok;
   const gpu::Tensor& img0 = call.on_b ? a : (whole ? before : a);
   const gpu::Tensor& img1 = call.on_b ? b : a;

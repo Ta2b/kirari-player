@@ -53,7 +53,12 @@ TEST_CASE("file_matches refuses a piece altered at constant size", "[onnx][deriv
   const fs::path file = dir.path() / "piece.onnx";
   test::write_file(file, "piece bytes");
   CHECK(file_matches(file, 11, sha256_hex("piece bytes")));
+  // sha256_file_known recognizes a file by size and date: the date is moved explicitly, as a rewrite does.
+  // Two writes a few milliseconds apart can keep the same date on NTFS, where the date is the coarse
+  // system time.
+  const auto date = fs::last_write_time(file);
   test::write_file(file, "piece BYTES");
+  fs::last_write_time(file, date + std::chrono::seconds(5));
   CHECK_FALSE(file_matches(file, 11, sha256_hex("piece bytes")));
 }
 

@@ -17,7 +17,7 @@ i18n::Translated fused_refusal_notice(const OpenedChain& opened) {
 
 i18n::Translated reduced_precision_notice(const std::string& engine, const gpu::PrecisionNotice& reduced) {
   // A float32 network computed in float16: neither its loss nor its gain is measured.
-  const i18n::Translated half =
+  i18n::Translated half =
       reduced.half_storage
           ? i18n::ui_tr_format(
                 "{} engine: float32 network computed in FP16 for speed (loss and gain not measured)", engine)

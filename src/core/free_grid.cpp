@@ -120,8 +120,8 @@ CadenceStep FreeGrid::push(const SourceStamp& source, const FreeInputs& inputs) 
   if (!source_shown && emitted > 0 && emitted < limit && t > d) {
     if (const std::optional<std::int64_t> at =
             source_past(t, d, vsync, snap, last_emitted_.value_or(INT64_MIN) + spacing)) {
-      out.add({.t = {1, 1}, .pts_us = *at});
-      last_emitted_ = *at;
+      out.add({.t = {1, 1}, .pts_us = at});
+      last_emitted_ = at;
       ++emitted;
       // The source took the place of the instant; the next one comes one step after it (on a fixed-rate
       // display, `base` keeps the phase).

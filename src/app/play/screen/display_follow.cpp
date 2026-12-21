@@ -153,7 +153,7 @@ void DisplayFollow::follow_vrr(std::optional<bool> reading) {
   const int floor_hz = p_.display->vrr_floor_hz();
   log_->info("VRR: {}{}", *now ? "armed" : "not armed",
              *now && floor_hz > 0 ? std::format(" · floor {} Hz (EDID)", floor_hz) : std::string());
-  p_.ui.set_display_vrr(p_.display->vrr.value_or(false), *now, fullscreen_of(p_.screen.window()));
+  p_.ui.set_display_vrr(p_.display->vrr.value_or(false), now, fullscreen_of(p_.screen.window()));
   if (armed != state_.vrr_armed) {
     state_.vrr_armed = armed;
     hooks_.apply_floor();

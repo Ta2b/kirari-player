@@ -102,9 +102,12 @@ TEST_CASE("D35-07, D35-08: a diagnostic left beside its moved copy is removed", 
   CHECK(fs::exists(local / "kirari.log"));
   CHECK_FALSE(fs::exists(roaming / "kirari.log"));
   CHECK_FALSE(fs::exists(roaming / clip));
-  std::ifstream kept(local / clip);
   std::string text;
-  std::getline(kept, text);
+  {
+    // Closed before the cleanup: Windows does not remove a file another handle holds open.
+    std::ifstream kept(local / clip);
+    std::getline(kept, text);
+  }
   CHECK(text == "the one in use");
   fs::remove_all(root);
 }

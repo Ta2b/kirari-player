@@ -150,7 +150,7 @@ void FrameStats::restart_measure() {
   fresh.fps_frames = fps_frames;
   fresh.fps_held = fps_held;
   fresh.held = held;
-  *this = std::move(fresh);
+  *this = fresh;
 }
 
 std::string format_ms(std::int64_t us) {

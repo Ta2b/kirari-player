@@ -517,6 +517,9 @@ std::vector<std::vector<std::string>> published_commands(const std::filesystem::
   std::vector<std::vector<std::string>> commands;
   std::ifstream in(file, std::ios::binary);
   for (std::string line; std::getline(in, line);) {
+    // A Windows checkout (core.autocrlf) ends the lines in CRLF: the "\r" is the line's end, not part of the
+    // last argument a user copies.
+    if (line.ends_with('\r')) line.pop_back();
     for (std::size_t at = line.find("kirari"); at != std::string::npos; at = line.find("kirari", at + 1)) {
       const bool starts = at == 0 || std::string_view(" `/").contains(line[at - 1]);
       std::size_t next = at + std::string_view("kirari").size();

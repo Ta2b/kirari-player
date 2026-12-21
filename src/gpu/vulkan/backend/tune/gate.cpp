@@ -457,7 +457,7 @@ ReducedSummary summarize_reduced(std::span<const KernelChoice> choices,
   sum.from_table =
       std::ranges::none_of(measured, [&](const ReducedChoice& r) { return kept(r) && !r.from_table; });
   for (const ReducedChoice& r : measured) {
-    if (!kept(r) || r.from_table != sum.from_table) continue;
+    if (!kept(r) || r.from_table != sum.from_table || !r.full_precision_us) continue;
     sum.chosen_us += r.chosen_us;
     sum.full_us += *r.full_precision_us;
     ++sum.timed;

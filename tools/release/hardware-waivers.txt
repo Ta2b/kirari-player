@@ -4,4 +4,4 @@
 # reference pre-release, and if that pre-release's release carries its own valid hardware reports.
 v0.11.0 v0.11.0-rc.14 no TensorRT, CUDA or FP8 change since rc.14, played on Windows and Linux on the reference machine; since then, subtitles after a seek, AppImage relaunch, fallback key and release notes
 v0.13.0 v0.13.0-rc.36 same commit as rc.36, played on the reference machine; since rc.35, removal of dead code without callers (filtered_warp, next_warm), logo, README and release notes
-v0.13.1 v0.13.1-rc.2 same commit as rc.2; the maintainer chose this waiver over hardware test reports after the audit 4 fixes (CUDA kernels and verdict changed since rc.1, CUDA parity not run on an NVIDIA card)
+v0.13.1 v0.13.1-rc.3 same commit as rc.3; the maintainer chose this waiver over hardware test reports after the audit 4 fixes (CUDA kernels and verdict changed since rc.1, CUDA parity not run on an NVIDIA card; rc.2 did not build on Windows)

@@ -108,15 +108,18 @@ DisplaySdl display_sdl(SDL_Window* window) {
 }
 
 namespace {
-std::atomic<double> g_simulated_hz{0.0};
+std::atomic<double>& simulated_hz() {
+  static std::atomic<double> hz{0.0};
+  return hz;
+}
 }  // namespace
 
 void simulate_refresh_hz(double hz) {
-  g_simulated_hz.store(hz, std::memory_order_relaxed);
+  simulated_hz().store(hz, std::memory_order_relaxed);
 }
 
 double display_refresh_hz([[maybe_unused]] SDL_Window* window, const DisplaySdl& sdl) {
-  if (const double simulated = g_simulated_hz.load(std::memory_order_relaxed); simulated > 0.0)
+  if (const double simulated = simulated_hz().load(std::memory_order_relaxed); simulated > 0.0)
     return simulated;
 #if defined(_WIN32)
   if (const auto windows = windows_mode(window); windows && windows->hz > 1.0) return windows->hz;
