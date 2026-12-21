@@ -47,6 +47,10 @@ bool FakeStages::slot_free(const SlotFree& free) {
 }
 
 bool FakeStages::audio(const Command& command) {
+  if (refuse_audio > 0) {
+    --refuse_audio;
+    return false;
+  }
   if (const auto* volume = std::get_if<cmd::SetVolume>(&command)) {
     log.push_back(std::format("volume {:.2f}", volume->gain));
   } else if (const auto* delay = std::get_if<cmd::SetAudioDelay>(&command)) {

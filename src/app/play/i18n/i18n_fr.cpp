@@ -22,6 +22,8 @@ constexpr std::array kPlayer{
     Entry{"Chapter {}/{}", "Chapitre {}/{}"},
     Entry{"Chinese", "Chinois"},
     Entry{"Credits skipped", "Générique passé"},
+    Entry{"Opening", "Opening"},
+    Entry{"Ending", "Ending"},
     Entry{"Opening skipped", "Opening passé"},
     Entry{"Ending skipped", "Ending passé"},
     Entry{"Skip credits", "Passer le générique"},

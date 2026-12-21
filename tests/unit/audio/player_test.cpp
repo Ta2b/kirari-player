@@ -340,6 +340,23 @@ TEST_CASE("AudioPlayer: without a default output, playback without sound, a refu
   CHECK(rig.clock().valid);
 }
 
+// A device that refuses every block without a removal event: one refusal and the reopen schedule, not one
+// refusal per block.
+TEST_CASE("AudioPlayer: blocks refused in a row lose the output once", "[audio][player]") {
+  Rig rig(PlayerConfig{.reopen_retry_us = 3'600'000'000});
+  rig.fake->refuse_puts(true);
+  rig.feed(encode_sine({.seconds = 1.0}));
+  rig.player->handle(Command{cmd::Play{}});
+  rig.player->handle(rig.fake->play(4'800, rig.now_us() + 100'000));
+  REQUIRE_FALSE(rig.refusals.empty());
+  CHECK(rig.refusals.size() <= 3);
+  CHECK(rig.refusals.back().code == RefusalCode::AudioDeviceUnavailable);
+  CHECK_FALSE(rig.clock().valid);
+  const std::size_t refusals = rig.refusals.size();
+  rig.feed(encode_sine({.seconds = 0.5}));
+  CHECK(rig.refusals.size() == refusals);
+}
+
 TEST_CASE(
     "AudioPlayer: headphones unplugged, the sound resumes on the default output without losing anything "
     "(P2.7)",

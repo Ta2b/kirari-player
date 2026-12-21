@@ -163,9 +163,9 @@ void follow_themes(Player& p, Chain& chain) {
   const MissingThemes missing = themes_missing_from(chain.session.file_chapters());
   if (!p.themes && (sources.compare || sources.aniskip || sources.animethemes) && !p.options.file.empty() &&
       !p.options.bench_out && missing.any())
-    p.themes = std::make_unique<ThemeFinder>(p.options.file, p.theme_neighbour,
-                                             p.settings_path.parent_path() / "themes.tsv", sources,
-                                             chain.session.view().duration_us, p.series);
+    p.themes = ThemeFinderPtr(new ThemeFinder(p.options.file, p.theme_neighbour,
+                                              p.settings_path.parent_path() / "themes.tsv", sources,
+                                              chain.session.view().duration_us, p.series));
   if (!p.themes) return;
   p.themes->follow_playback(chain.session.stats().dropped + chain.session.stats().missing);
   if (auto found = p.themes->result()) {

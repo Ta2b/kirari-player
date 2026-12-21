@@ -22,6 +22,7 @@ class FakeSink final : public AudioSink {
   bool ready() const override { return !dormant_; }
   PcmFormat format() const override { return format_; }
   std::expected<void, Refusal> put(std::span<const float> samples) override {
+    if (refuse_puts_) return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "device gone"});
     if (keep_data_) data_.insert(data_.end(), samples.begin(), samples.end());
     pushed_ += std::ssize(samples) / format_.channels;
     return {};
@@ -69,6 +70,8 @@ class FakeSink final : public AudioSink {
   void on_returned(std::function<void()> callback) override { returned_ = std::move(callback); }
   // No output opened: the queue is dormant until a successful reopening.
   void set_dormant(bool dormant) { dormant_ = dormant; }
+  // The device refuses every block, as a queue whose device disappeared without a removal event.
+  void refuse_puts(bool refuse) { refuse_puts_ = refuse; }
   void set_chosen_available(bool available) { chosen_available_ = available; }
   // Headphones plugged back in: SDL notifies from its thread.
   void bring_back() const {
@@ -115,6 +118,7 @@ class FakeSink final : public AudioSink {
   float gain_ = 1.0F;
   double ratio_ = 1.0;
   int clears_ = 0;
+  bool refuse_puts_ = false;
   int reopens_ = 0;
   int failed_reopens_ = 0;
   int chosen_reopens_ = 0;

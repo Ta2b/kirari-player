@@ -29,11 +29,12 @@ inline constexpr std::int64_t kFastBytesPerSecond = 256LL << 20;  // an SSD keep
 inline constexpr std::int64_t kReadBytesPerSecond = 24LL << 20;   // held back, after a skipped frame
 inline constexpr std::int64_t kSlowUs = 10'000'000;               // how long the restraint lasts
 
-// A reading's pace: kFastBytesPerSecond, or kReadBytesPerSecond for kSlowUs when late (the playback's count
-// of skipped or missed frames, FrameStats) goes up; late can be null.
+// A reading's pace: full_rate, or kReadBytesPerSecond for kSlowUs when late (the playback's count of skipped
+// or missed frames, FrameStats) goes up; late can be null.
 class ReadPace {
  public:
-  ReadPace(const media::Demuxer& demuxer, const std::atomic<std::int64_t>* late);
+  ReadPace(const media::Demuxer& demuxer, const std::atomic<std::int64_t>* late,
+           std::int64_t full_rate = kFastBytesPerSecond);
   // Waits as needed before the next packet; false if a stop is requested.
   bool wait(const std::stop_token& stop);
 
@@ -43,6 +44,7 @@ class ReadPace {
 
   const media::Demuxer& demuxer_;
   const std::atomic<std::int64_t>* late_;
+  std::int64_t full_rate_;
   std::int64_t seen_ = 0;
   Clock::time_point start_;
   std::int64_t start_bytes_ = 0;

@@ -86,6 +86,24 @@ TEST_CASE("Neighbouring episode: an extra stuck to its number is not an episode 
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Neighbouring episode: two releases of one episode differ only by their trailing groups",
+          "[app][episodes]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-episodes-crc";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  for (const char* name :
+       {"[Group] Show - 05 [1080p][BBBB2222].mkv", "[Group] Show - 05v2 [1080p][CCCC3333].mkv",
+        "[Group] Show - 06 [1080p][DDDD4444].mkv", "Other [05][1080p].mkv", "Other [06][1080p].mkv"})
+    std::ofstream(dir / name) << "x";
+  CHECK(sibling_episode(dir / "[Group] Show - 05 [1080p][BBBB2222].mkv", 1) ==
+        dir / "[Group] Show - 06 [1080p][DDDD4444].mkv");
+  CHECK(sibling_episode(dir / "[Group] Show - 06 [1080p][DDDD4444].mkv", -1) ==
+        dir / "[Group] Show - 05v2 [1080p][CCCC3333].mkv");
+  // The number in its own brackets stays in the key.
+  CHECK(sibling_episode(dir / "Other [05][1080p].mkv", 1) == dir / "Other [06][1080p].mkv");
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("Natural order: full-width digits read as numbers (A13-04)", "[app][episodes]") {
   CHECK(natural_compare("第２話", "第１０話") < 0);
   CHECK(natural_compare("第１０話", "第２話") > 0);

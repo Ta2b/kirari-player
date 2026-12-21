@@ -2,6 +2,7 @@
 // to subs, and the frame on screen asks for its own again when either changes.
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -124,6 +125,58 @@ TEST_CASE("Subtitles: the bar moving during a jump's preroll does not block requ
     rig.session.handle(subs::SubtitleFrame{.pts_us = pts, .epoch = 1});
     rig.tick();
   }
+}
+
+TEST_CASE("Subtitles: turned on while paused, the frame on screen requests its own", "[app][session]") {
+  FrenchUi french;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  rig.show_first();
+  rig.session.set_subtitles(false);
+  const std::size_t before = rig.stages.requests.size();
+  // An external file chosen while paused: no seek, so nothing else would request the held frame.
+  rig.session.set_subtitles(true);
+  REQUIRE(rig.stages.requests.size() == before + 1);
+  CHECK(rig.stages.requests.back().pts_us == 0);
+}
+
+TEST_CASE("Subtitles: a new delay throws away the answers requested with the old one", "[app][session]") {
+  FrenchUi french;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  rig.show_first();
+  const auto drawn = [](std::int64_t pts_us, std::uint64_t look) {
+    auto atlas = std::make_shared<subs::SubtitleAtlas>();
+    atlas->generation = look;
+    return subs::SubtitleFrame{.pts_us = pts_us, .atlas = std::move(atlas), .rects = {subs::SubtitleRect{}}};
+  };
+  rig.session.handle(ring_frame(1, 41'000));  // requested with the old delay, not answered yet
+  rig.session.set_subtitle_delay(-500'000);
+  CHECK(rig.stages.requests.back().pts_us == 0);
+  CHECK(rig.stages.requests.back().delay_us == -500'000);
+  // The answer owed for 41 ms arrives first: it is out of date, then the one requested again.
+  rig.session.handle(drawn(41'000, 1));
+  rig.session.handle(drawn(0, 2));
+  rig.tick();
+  REQUIRE(rig.screen.shown.back().subtitles_pts == 0);
+  rig.clock.value = {.media_us = 41'000, .host_us = rig.screen.now_us, .rate = 1.0, .valid = true};
+  rig.tick();
+  // Without an answer of its own at the new delay, the next frame keeps the one requested again.
+  CHECK(rig.screen.shown.back().subtitles_pts == 0);
+}
+
+TEST_CASE("Subtitles: the neighbouring lines are those of the instant on screen", "[app][session]") {
+  FrenchUi french;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  rig.session.handle(
+      subs::SubtitleFrame{.pts_us = 1'000'000, .previous_line_us = 200'000, .next_line_us = 1'200'000});
+  rig.tick();
+  // Requested ahead for the next ring frame: just before the next line starts, it already gives the one
+  // after.
+  rig.session.handle(ring_frame(1, 1'250'000));
+  rig.session.handle(
+      subs::SubtitleFrame{.pts_us = 1'250'000, .previous_line_us = 1'200'000, .next_line_us = 4'000'000});
+  CHECK(rig.session.subtitle_line(1) == 1'200'000);
+  CHECK(rig.session.subtitle_line(-1) == 200'000);
 }
 
 }  // namespace kirari::app::play

@@ -29,6 +29,10 @@ std::optional<std::int64_t> EditionPlan::seek(std::int64_t target_us) {
   return parts_[index_].start_us;
 }
 
+namespace {
+constexpr std::int64_t kTimestampRoundingUs = 1'000;
+}  // namespace
+
 EditionPlan::Step EditionPlan::shown(std::int64_t pts_us, std::int64_t period_us) {
   if (!active()) return {};
   if (!entered_) {
@@ -44,7 +48,9 @@ EditionPlan::Step EditionPlan::shown(std::int64_t pts_us, std::int64_t period_us
     }
   }
   const PlayPart& part = parts_[index_];
-  if (part.end_us == PlayPart::kToEnd || pts_us + period_us < part.end_us) return {};
+  // Matroska rounds timestamps to the millisecond: the part's last frame can fall up to 1 ms short of where
+  // the nominal period puts it, and is still its last.
+  if (part.end_us == PlayPart::kToEnd || pts_us + period_us + kTimestampRoundingUs < part.end_us) return {};
   if (index_ + 1 >= parts_.size()) return End{};
   ++index_;
   // The next part extends this one in the file: playback continues without a seek.

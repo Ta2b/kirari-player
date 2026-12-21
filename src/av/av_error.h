@@ -15,7 +15,7 @@ extern "C" {
 namespace kirari::av {
 
 inline std::string av_error_text(int error) {
-  // The refusals most seen when opening a file, in French (the rest keeps FFmpeg's text).
+  // The refusals most seen when opening a file, in plain words (the rest keeps FFmpeg's text).
   switch (error) {
     case AVERROR_INVALIDDATA:
       return "unrecognized format or damaged file (Invalid data found when processing input)";

@@ -113,7 +113,7 @@ class LateTelemetry {
   std::unique_ptr<GpuTelemetry> telemetry_;
   std::uint64_t energy_start_mj_ = 0;
   std::atomic<bool> ready_{false};
-  std::thread thread_;  // last: started once the rest is built
+  std::jthread thread_;  // last: started once the rest is built
 };
 
 }  // namespace kirari::app::play

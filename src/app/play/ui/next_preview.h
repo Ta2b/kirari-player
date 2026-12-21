@@ -1,7 +1,9 @@
 // The image of the "Next episode" card: a keyframe of the next episode, taken just after its opening so as to
 // spoil nothing (its end known through theme_cache.h, the episode comparison having kept it for both),
 // otherwise at kFallbackShare of its duration. Read in the background as soon as the next episode is known,
-// by a single-threaded software decoder (media/keyframe_preview.h): a single frame, a few ms.
+// by a single-threaded software decoder (media/keyframe_preview.h): a single frame, a few ms. The reading
+// thread only touches a state it shares: a read stuck on a silent share is left to its fate
+// (stop_or_abandon) instead of freezing the window at the next episode or at closing.
 #pragma once
 
 #include <filesystem>
@@ -10,6 +12,7 @@
 #include <optional>
 #include <thread>
 
+#include "app/play/player/pumped_task.h"
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/preview_texture.h"
 #include "media/keyframe_preview.h"
@@ -36,14 +39,19 @@ class NextPreview {
   void release_texture() { texture_.release(); }
 
  private:
-  void run(const std::stop_token& stop, const std::filesystem::path& next,
-           const std::filesystem::path& store);
+  struct Shared {
+    std::mutex mutex;
+    std::optional<std::filesystem::path> next;
+    std::shared_ptr<const media::PreviewImage> image;
+    bool fresh = false;
+  };
+  static void run(const std::stop_token& stop, Shared& shared, const std::filesystem::path& next,
+                  const std::filesystem::path& store);
+  void stop_reading();
 
-  std::mutex mutex_;
-  std::optional<std::filesystem::path> next_;
-  std::shared_ptr<const media::PreviewImage> image_;
-  bool fresh_ = false;
+  std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
   std::jthread thread_;
+  ExitFlag exited_;
   PreviewTexture texture_;
 };
 

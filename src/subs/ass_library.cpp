@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <format>
 #include <string>
+#include <string_view>
 
 #include <ass/ass.h>
 #include <spdlog/logger.h>
@@ -28,7 +29,10 @@ void forward_message(int level, const char* format, va_list args, void* data) {
   if (!log->should_log(level_of(level))) return;
   std::array<char, 1024> text{};
   if (std::vsnprintf(text.data(), text.size(), format, args) < 0) return;
-  log->log(level_of(level), "libass: {}", text.data());
+  // libass ends its messages with a line feed: without trimming, a blank line follows each one in the log.
+  std::string_view message(text.data());
+  while (!message.empty() && (message.back() == '\n' || message.back() == '\r')) message.remove_suffix(1);
+  log->log(level_of(level), "libass: {}", message);
 }
 
 }  // namespace

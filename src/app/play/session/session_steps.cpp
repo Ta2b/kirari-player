@@ -39,7 +39,8 @@ void Session::resume() {
   // is not from this epoch: the frame's pts.
   const ClockSnapshot frozen = clock_.snapshot();
   const bool held = frozen.valid && frozen.epoch == epoch_ && frozen.rate == 0.0;
-  send_play(epoch_, held ? frozen.media_us : current_->pts_us);
+  const std::int64_t shown = current_->pts_us != kNoPts ? current_->pts_us : 0;  // untimed: like the start
+  send_play(epoch_, held ? frozen.media_us : shown);
 }
 
 // While paused, the held frame recomputed by the chain with the current settings (Session::refresh_held). The

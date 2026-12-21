@@ -97,7 +97,7 @@ std::optional<Refusal> unreadable_video(const TrackInfo& track);
 
 struct Chapter {
   std::int64_t start_us = 0;
-  std::int64_t end_us = 0;
+  std::int64_t end_us = 0;  // the start when the container gives no end
   std::string title;
 };
 

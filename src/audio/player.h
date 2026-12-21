@@ -146,6 +146,7 @@ class AudioPlayer {
   std::optional<std::int64_t> trim_before_us_;
   std::optional<std::int64_t> output_retry_us_;   // without an output: the instant of the next retry
   std::int64_t lost_packets_ = 0;                 // packets lost since the last log line
+  int push_failures_ = 0;                         // consecutive blocks the device refused
   std::optional<std::int64_t> last_loss_log_us_;  // host, of that line
   std::optional<std::int64_t> pushed_end_us_;     // end of the last pushed block, in media time
   std::optional<std::int64_t> last_follow_us_;

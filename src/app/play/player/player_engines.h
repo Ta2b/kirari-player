@@ -166,7 +166,7 @@ struct Player {
   // The opening and ending of the current video searched in the background (theme_finder.h): survives its
   // chain's reopenings, replaced at the next video. Null: nothing to search (credits chapters, setting turned
   // off).
-  std::unique_ptr<ThemeFinder> themes;
+  ThemeFinderPtr themes;
   std::optional<std::filesystem::path>
       theme_neighbour;      // the episode to compare: the next one, otherwise the previous one
   DiscordPresence discord;  // the episode shown on Discord, if the setting wants it

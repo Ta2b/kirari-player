@@ -4,7 +4,9 @@
 // YouTube, without ever waiting for decoding. Nothing runs as long as the bar is not hovered.
 //
 // Cost: one more demuxer and single-threaded software decoder, one frame per thumbnail (a few ms in 1080p
-// H.264 on one core), at most kCached thumbnails of 224 px (less than 10 MB).
+// H.264 on one core), at most kCached thumbnails of 224 px (less than 10 MB). The thread only touches a state
+// it shares: a read stuck on a silent share is left to its fate (stop_or_abandon) instead of freezing the
+// window at the next video or at closing.
 #pragma once
 
 #include <condition_variable>
@@ -16,6 +18,7 @@
 #include <optional>
 #include <thread>
 
+#include "app/play/player/pumped_task.h"
 #include "app/play/ui/controls_draw.h"
 #include "app/play/ui/preview_texture.h"
 #include "media/keyframe_preview.h"
@@ -46,17 +49,22 @@ class SeekPreviews final : public BarPreviews {
   void release_texture();
 
  private:
-  void run(const std::stop_token& stop);
+  struct Shared {
+    mutable std::mutex mutex;
+    std::condition_variable_any wake;
+    std::filesystem::path file;
+    std::uint64_t generation = 0;        // changes with the file: a previous thumbnail is thrown away
+    std::optional<std::int64_t> wanted;  // slice requested, not ready yet
+    std::map<std::int64_t, std::shared_ptr<const media::PreviewImage>> cache;  // per slice
+    bool failed = false;                                                       // the video gives no thumbnail
+    bool fresh = false;
+  };
+  static void run(const std::stop_token& stop, Shared& shared);
+  void stop_reading();
 
-  mutable std::mutex mutex_;
-  std::condition_variable_any wake_;
-  std::filesystem::path file_;
-  std::uint64_t generation_ = 0;        // changes with the file: a previous thumbnail is thrown away
-  std::optional<std::int64_t> wanted_;  // slice requested, not ready yet
-  std::map<std::int64_t, std::shared_ptr<const media::PreviewImage>> cache_;  // per slice
-  bool failed_ = false;                                                       // the video gives no thumbnail
-  bool fresh_ = false;
+  std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
   std::jthread thread_;  // started at the first hover
+  ExitFlag exited_;
 
   PreviewTexture texture_;  // interface thread only
 };

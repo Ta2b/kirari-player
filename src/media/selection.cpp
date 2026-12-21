@@ -42,7 +42,8 @@ bool is_full_dialogue(const TrackInfo& track) {
   };
   bool found = false;
   for (const char c : track.title + ' ') {
-    if (std::isalnum(static_cast<unsigned char>(c)) != 0) {
+    // ASCII only, whatever the process locale: a UTF-8 byte never counts as a letter.
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
       word += core::ascii_lower(c);
     } else {
       if (!word.empty() && whole()) return true;

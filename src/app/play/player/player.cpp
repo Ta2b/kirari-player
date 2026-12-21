@@ -91,7 +91,7 @@ namespace {
 // The window's title: the player's name, and the video's when there is one.
 std::string window_title(const std::filesystem::path& file) {
   if (file.empty()) return "Kirari Player";
-  return std::format("Kirari Player — {}", core::to_utf8(file.filename()));
+  return std::format("Kirari Player — {}", recent_title(file));
 }
 
 // A configuration file the player did not understand will be rewritten at the next settings change: it is set
@@ -358,6 +358,34 @@ ScreenOptions screen_options(const PlayOptions& options, const PlaySettings& sav
                                      : std::filesystem::path()};
 }
 
+// A relaunch after a lost GPU starts as soon as the teardown ends, while the driver may still be coming back
+// (Windows resets it in 2 to 10 s after a TDR, Linux reloads the module after some Xid): the screen opens
+// again, every kCardRetryStep up to kCardReturnLimit, as long as no card answers or the one play.toml asks
+// for is not back, instead of stopping on "no suitable device" or settling on another card for the whole
+// session.
+constexpr auto kCardReturnLimit = std::chrono::seconds(10);
+constexpr auto kCardRetryStep = std::chrono::seconds(1);
+
+std::expected<std::unique_ptr<PlaceboScreen>, Refusal> open_screen(const ScreenOptions& screen,
+                                                                   bool after_loss) {
+  auto opened = PlaceboScreen::open(screen);
+  if (!after_loss) return opened;
+  const auto until = std::chrono::steady_clock::now() + kCardReturnLimit;
+  const auto card_back = [&screen](const PlaceboScreen& open) {
+    return screen.device_name.empty() || open.device_facts().name == screen.device_name;
+  };
+  while (std::chrono::steady_clock::now() < until) {
+    if (opened ? card_back(**opened) : opened.error().code != RefusalCode::DeviceMismatch) break;
+    log_channel("app")->info("after the GPU loss, the card is not back yet ({}): new attempt in {} s",
+                             opened ? (*opened)->device_facts().name : opened.error().detail,
+                             kCardRetryStep.count());
+    opened = std::unexpected(Refusal{RefusalCode::DeviceMismatch, {}});  // the window and device go first
+    std::this_thread::sleep_for(kCardRetryStep);
+    opened = PlaceboScreen::open(screen);
+  }
+  return opened;
+}
+
 // The updates after the wizard: the launch's screen (update_screen.h), then the session's threads. None for a
 // benchmark run or a separate settings folder, no screen for a scripted run. false: the player stops (window
 // closed, or a restart to install the update).
@@ -423,7 +451,8 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
   const std::jthread resource_log = start_resource_log();
   load_user_keys(paths::user_keys(settings_path.parent_path()));  // [keys] only
   const std::string title = window_title(given ? options.file : std::filesystem::path());
-  auto screen = PlaceboScreen::open(screen_options(options, *saved, paths, title));
+  auto screen = open_screen(screen_options(options, *saved, paths, title),
+                            options.relaunched == RelaunchedFor::GpuLost);
   if (!screen) return std::unexpected(std::move(screen.error()));
   allow_screensaver();
   auto ui = PlayerUi::create((*screen)->window(), given ? recent_title(options.file) : "", fonts);
@@ -552,7 +581,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
         saved = std::move(*reread);
         i18n::set_language(interface_language(saved->language));
       }
-      SDL_SetWindowTitle((*screen)->window(), std::format("kirari — {}", recent_title(file)).c_str());
+      SDL_SetWindowTitle((*screen)->window(), window_title(file).c_str());
       (*ui)->set_title(recent_title(file));
     }
     note_crash_stage(std::format("opening {}", core::to_utf8(file.filename())));

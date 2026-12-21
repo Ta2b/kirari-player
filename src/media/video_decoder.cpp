@@ -295,8 +295,10 @@ struct VideoDecoder::State {
     direct = false;
     if (output) {
       // The held image comes from the driver being left: its asynchronous copy no longer has an event to wait
-      // for. It is dropped, and is decoded again in software with what follows.
+      // for. It is dropped, and is decoded again in software with what follows; so is the last image skipped
+      // before a seek's target, which release_covering would otherwise give out.
       held.reset();
+      last_skipped.reset();
       const bool key = last && (last->av->flags & AV_PKT_FLAG_KEY) != 0;
       replay.clear();
       if (gop_valid && !gop.empty() && is_key(gop.front())) {
@@ -818,6 +820,9 @@ void VideoDecoder::flush() {
   s.reset_gop(false);
   s.catching_up = false;
   s.delivered_us = kNoPts;
+  // A seek restarts from an access point the demuxer chose: the wait for a key packet after a mid-stream
+  // software fallback no longer applies (a stream with progressive intra refresh has no packet marked key).
+  s.wait_key = false;
 }
 
 }  // namespace kirari::media

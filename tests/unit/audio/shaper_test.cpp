@@ -78,7 +78,16 @@ TEST_CASE("OutputShaper: a sound that starts again fades in", "[audio][shaper]")
   CHECK(samples[2 * 4'000] == 0.5F);
 }
 
-TEST_CASE("OutputShaper: a mix to another channel count is limited even at gain 1", "[audio][shaper]") {
+TEST_CASE("OutputShaper: only a mix down to fewer channels can clip", "[audio][shaper]") {
+  // A mono queue on a stereo device: SDL duplicates at unity gain, the peaks under 1 stay exact.
+  CHECK_FALSE(mix_may_clip(1, 2));
+  CHECK_FALSE(mix_may_clip(2, 2));
+  CHECK_FALSE(mix_may_clip(2, 6));
+  CHECK(mix_may_clip(6, 2));
+  CHECK(mix_may_clip(2, 1));
+}
+
+TEST_CASE("OutputShaper: a mix down to fewer channels is limited even at gain 1", "[audio][shaper]") {
   OutputShaper shaper;
   std::vector<float> samples = sine(4'800, 2, 1.4F);  // peaks of a 5.1 to stereo mix, beyond 1
   shaper.process(samples, {.force_limit = true});
