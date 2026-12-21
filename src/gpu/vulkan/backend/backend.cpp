@@ -529,12 +529,7 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
   if (context_->lost())
     return std::unexpected(
         Refusal{RefusalCode::DeviceLost, std::format("{}: device lost during the build", model.id)});
-  // Without the gate (kernels unchecked), the float16 computation of a float32 network is still announced.
-  data->notice.half_storage = data->half_storage;
-  if (data->half_storage)
-    log(BackendLogLevel::Warn, std::format("{}: float32 network computed in float16 to gain speed (loss "
-                                           "against float32 and gain not measured)",
-                                           model.id));
+  announce_half_storage(model, *data);
   artifact.reduced = data->notice;
   // A network built and checked in memory serves even when its file cannot be written (disk full, read-only
   // cache folder): load() takes it from the store, and the next launch builds it again.
@@ -562,6 +557,15 @@ std::expected<Artifact, Refusal> VulkanBackend::build_request(const ModelSpec& m
                                       name(profile_.family), profile_.driver_build)
                         : ""));
   return artifact;
+}
+
+// Without the gate (kernels unchecked), the float16 computation of a float32 network is still announced.
+void VulkanBackend::announce_half_storage(const ModelSpec& model, net::ArtifactData& data) const {
+  data.notice.half_storage = data.half_storage;
+  if (data.half_storage)
+    log(BackendLogLevel::Warn, std::format("{}: float32 network computed in float16 to gain speed (loss "
+                                           "against float32 and gain not measured)",
+                                           model.id));
 }
 
 // The autotuner's measurements, saved after a build; a cache that cannot be written only costs them.

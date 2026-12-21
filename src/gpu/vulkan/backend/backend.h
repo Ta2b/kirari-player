@@ -143,6 +143,8 @@ class VulkanBackend final : public Backend {
   std::expected<void, Refusal> without_table(const ModelSpec& model, const net::BuildRequest& request,
                                              net::ArtifactData& data, net::GateVerdict verdict,
                                              Progress& progress);
+  // The float16 storage of a float32 network, put in the notice and logged.
+  void announce_half_storage(const ModelSpec& model, net::ArtifactData& data) const;
   // The autotuner's measurements after a build: a cache that cannot be written is said, without a refusal.
   void save_measurements(const net::Autotuner& tuner) const;
   // build() of a single network, on a request already made: the pieces of fused RIFE go through it with their
