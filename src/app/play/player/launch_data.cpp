@@ -10,13 +10,21 @@
 #include <string>
 #include <utility>
 
+#include "app/play/i18n/i18n.h"
+#include "app/play/i18n/system_language.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/data_dirs.h"
+#include "app/play/settings/settings.h"
 #include "core/log.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
+
+void set_launch_language(const std::filesystem::path& settings_file) {
+  const auto saved = peek_settings(settings_file);
+  i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
+}
 
 DataPlaces locate_launch_data(const std::filesystem::path& data, const std::filesystem::path& home,
                               const std::filesystem::path& xdg_cache, bool normal_launch) {
