@@ -50,8 +50,11 @@ struct StageRefusal {
   bool fatal = false;
 };
 
-using MainInbox = Inbox<RingFrame, subs::SubtitleFrame, StreamEnded, StageRefusal>;
-inline constexpr MainInbox::Bounds kMainInboxBounds{kMaxRingSlots, subs::kMaxPendingRequests, 4, 64};
+// The subtitle answers already received miss a line read since (subs::SubtitleSink::outdated).
+struct SubtitlesOutdated {};
+
+using MainInbox = Inbox<RingFrame, subs::SubtitleFrame, StreamEnded, StageRefusal, SubtitlesOutdated>;
+inline constexpr MainInbox::Bounds kMainInboxBounds{kMaxRingSlots, subs::kMaxPendingRequests, 4, 64, 1};
 
 // Next message without waiting, or nothing: a single lock.
 inline std::optional<MainInbox::Message> try_take(MainInbox& inbox) {

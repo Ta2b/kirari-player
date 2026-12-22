@@ -49,16 +49,31 @@ std::filesystem::path clip() {
   return *path;
 }
 
+// 10 s with a single line, at 8 s: neither the source nor the reading ahead reaches it from the start.
+std::filesystem::path silent_clip() {
+  static const auto path = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-pipeline-silent.mkv",
+      .frames = 250,
+      .audio = {{.language = "jpn", .is_default = true}},
+      .subtitles = {{.language = "fre",
+                     .is_default = true,
+                     .events = {{.start_ms = 8000, .duration_ms = 1000, .text = "Hello"}}}},
+      .interleave_subtitles = true,
+  });
+  REQUIRE(path);
+  return *path;
+}
+
 struct Playing {
   std::unique_ptr<Pipeline> pipeline;
   RealtimeScreen screen;
   std::optional<Session> session;
 
-  Playing() {
+  explicit Playing(const std::filesystem::path& file = clip()) {
     SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
     auto opened =
-        Pipeline::open(PipelineConfig{.file = clip(), .decoder = {.attempts = {media::HwApi::Software}}},
+        Pipeline::open(PipelineConfig{.file = file, .decoder = {.attempts = {media::HwApi::Software}}},
                        [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
     REQUIRE(opened);
     pipeline = std::move(*opened);
@@ -150,6 +165,14 @@ TEST_CASE("External subtitles: a kept index that no longer exists is forgotten (
     CHECK((*opened)->tracks().subtitle_selected != kExternalSubtitleBase + 5);
   }
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+TEST_CASE("Paused, the line a negative delay reaches is drawn once read", "[app][pipeline]") {
+  Playing playing(silent_clip());
+  REQUIRE(playing.run([&] { return playing.session->stats().new_frames >= 5; }));
+  playing.session->command(cmd::Pause{});
+  playing.session->set_subtitle_delay(-8'200'000);
+  CHECK(playing.run([&] { return playing.screen.record.shown.back().subtitles_drawn; }, 5s));
 }
 
 // The queue outlives the track it opens on: opened on a mono commentary, it folded every stereo track chosen

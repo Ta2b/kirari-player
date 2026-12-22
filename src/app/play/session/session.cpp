@@ -1,6 +1,6 @@
 // The playback session: commands, seek, frame choice and presentation round; the contract is in session.h.
 // The screen's period is in session_display.cpp, the OSD in session_osd.cpp, resume, frame stepping and the
-// end in session_steps.cpp, the placement of subtitles in session_subtitles.cpp.
+// end in session_steps.cpp, the placement of subtitles and the lines read late in session_subtitles.cpp.
 #include "app/play/session/session.h"
 
 #include <algorithm>
@@ -58,6 +58,7 @@ void Session::handle(MainInbox::Message&& message) {
   std::visit(Overloaded{[this](RingFrame& frame) { on_frame(frame); },
                         [this](subs::SubtitleFrame& frame) { on_subtitles(std::move(frame)); },
                         [this](const StreamEnded& end) { on_stream_ended(end); },
+                        [this](const SubtitlesOutdated&) { note_outdated_subtitles(); },
                         [this](const StageRefusal& refusal) { on_refusal(refusal); }},
              message);
 }
@@ -263,6 +264,7 @@ void Session::seek_to(std::int64_t target_us, bool exact) {
   subtitle_pts_.reset();
   held_subtitle_pts_.reset();
   subtitle_changes_.clear();
+  outdated_until_us_.reset();
   prerolling_ = true;
   preroll_since_us_.reset();
   stream_ended_ = false;
@@ -579,6 +581,7 @@ Session::SubtitleTick Session::subtitles_now(std::int64_t host_now) {
 void Session::follow_subtitles(std::int64_t host_now, const UiFrame& ui) {
   place_subtitles(ui);
   if (fresh_) held_subtitle_pts_.reset();
+  renew_outdated_subtitles();
   if (config_.subtitles && current_) request_changes(clock_.snapshot(), host_now);
   if (!config_.subtitles || !current_ || !subtitle_pts_ || config_.extra == nullptr) return;
   const std::int64_t period = config_.extra->source_period_us();

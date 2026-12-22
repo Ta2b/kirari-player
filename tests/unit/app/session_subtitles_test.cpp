@@ -1,5 +1,5 @@
-// The place of subtitles (session_subtitles.cpp): the output size and the player's bar go into the requests
-// to subs, and the frame on screen asks for its own again when either changes.
+// The subtitles of the frame on screen (session_subtitles.cpp): the output size and the player's bar go into
+// the requests to subs, and it asks for its own again when either changes or when a line is read late.
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -9,10 +9,14 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/links.h"
+#include "app/play/player/wiring.h"
 #include "app/play/session/session.h"
 #include "app/play/ui/controls.h"
 #include "doubles.h"
 #include "french_ui.h"
+#include "subs/subs_messages.h"
+#include "subs/subs_worker.h"
 
 namespace kirari::app::play {
 namespace {
@@ -177,6 +181,116 @@ TEST_CASE("Subtitles: the neighbouring lines are those of the instant on screen"
       subs::SubtitleFrame{.pts_us = 1'250'000, .previous_line_us = 1'200'000, .next_line_us = 4'000'000});
   CHECK(rig.session.subtitle_line(1) == 1'200'000);
   CHECK(rig.session.subtitle_line(-1) == 200'000);
+}
+
+// The session and a real SubsWorker, without their threads.
+struct SubsRig : Rig {
+  MainInbox inbox{kMainInboxBounds};
+  MainMail mail{inbox, nullptr};
+  std::unique_ptr<subs::SubsWorker> worker;
+  std::size_t served = 0;
+
+  SubsRig() : Rig(SessionConfig{.subtitles = true, .video_width = 640, .video_height = 360}) {
+    auto created = subs::SubsWorker::create({}, mail, [](std::unique_ptr<subs::SubtitleAtlas>) {});
+    REQUIRE(created);
+    worker = std::move(*created);
+    worker->handle(subs::SelectTrack{.id = 1, .source = subs::TextStream{}});
+  }
+  // Rounds of main, subs answering each request before the next one.
+  void rounds(int count) {
+    for (int i = 0; i < count; ++i) {
+      for (; served < stages.requests.size(); ++served)
+        worker->handle(subs::RenderRequest(stages.requests[served]));
+      while (auto message = try_take(inbox)) session.handle(std::move(*message));
+      tick();
+    }
+  }
+};
+
+// A jump or a delay changed while paused: the track is read after the request went out, and nothing else asks
+// for the held frame again.
+TEST_CASE("Subtitles: paused, a line that reaches subs after the answer is drawn", "[app][session]") {
+  FrenchUi french;
+  SubsRig rig;
+  rig.session.command(cmd::Pause{});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  rig.session.handle(ring_frame(1, 1'041'000));  // the ring fills while paused
+  rig.rounds(3);
+  REQUIRE(rig.stages.requests.size() == 2);
+  REQUIRE_FALSE(rig.screen.shown.back().subtitles_drawn);
+
+  for (int i = 0; i < 20; ++i) {
+    rig.worker->handle(subs::TrackPacket{
+        .track = 1, .packet = {.start_us = 500'000 + i, .duration_us = 2'000'000, .data = "Hello"}});
+  }
+  rig.rounds(3);
+  CHECK(rig.screen.shown.back().subtitles_drawn);
+  CHECK(rig.screen.shown.back().subtitles_pts == 1'000'000);
+  REQUIRE(rig.stages.requests.size() == 3);  // one request for the twenty lines
+  CHECK(rig.stages.requests.back().pts_us == 1'000'000);
+  rig.rounds(3);
+  CHECK(rig.stages.requests.size() == 3);
+
+  rig.session.command(cmd::StepFrame{.direction = 1});  // that frame's answer missed the line too
+  rig.rounds(3);
+  REQUIRE(rig.stages.requests.size() == 4);
+  CHECK(rig.stages.requests.back().pts_us == 1'041'000);
+  CHECK(rig.screen.shown.back().subtitles_drawn);
+}
+
+// The line reaches subs before the jump's first frame is shown.
+TEST_CASE("Subtitles: paused, a late line waits for the frame of the jump", "[app][session]") {
+  FrenchUi french;
+  SubsRig rig;
+  rig.session.command(cmd::Pause{});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  rig.rounds(2);
+  rig.session.command(cmd::Seek{.target_us = 5'000'000});
+  rig.worker->handle(Flush{1});
+  rig.session.handle(ring_frame(1, 5'000'000, 1));
+  rig.screen.unwritten = {1};  // still being written by the gpu
+  rig.rounds(1);
+  rig.worker->handle(subs::TrackPacket{
+      .track = 1, .packet = {.start_us = 4'000'000, .duration_us = 2'000'000, .data = "Hello"}});
+  rig.rounds(2);
+  rig.screen.write(1);
+  rig.rounds(3);
+  CHECK(rig.screen.shown.back().subtitles_drawn);
+  CHECK(rig.screen.shown.back().subtitles_pts == 5'000'000);
+}
+
+// Lines are read a second or two ahead of the picture throughout playback: only the frames requested before
+// one of them can miss it. The others keep their answers at the next pause, or an animated line would freeze
+// when playback resumes.
+TEST_CASE("Subtitles: a pause asks nothing again for a frame requested after the line", "[app][session]") {
+  FrenchUi french;
+  Rig rig(SessionConfig{.subtitles = true, .video_width = 1920, .video_height = 1080});
+  const auto frame = [&rig](std::uint32_t slot, std::int64_t pts_us) {
+    rig.session.handle(ring_frame(slot, pts_us));
+    rig.session.handle(subs::SubtitleFrame{.pts_us = pts_us});
+  };
+  const auto play_to = [&rig](std::int64_t media_us) {
+    rig.clock.value = {.media_us = media_us, .host_us = rig.screen.now_us, .rate = 1.0, .valid = true};
+    rig.tick();
+    REQUIRE(rig.screen.shown.back().frame->pts_us == media_us);
+  };
+  frame(0, 1'000'000);
+  rig.tick();
+  frame(1, 1'040'000);
+  rig.session.handle(SubtitlesOutdated{});
+  frame(2, 1'080'000);
+  play_to(1'040'000);
+  std::size_t expected = 3;
+  SECTION("requested before") {
+    ++expected;
+  }
+  SECTION("requested after") {
+    play_to(1'080'000);
+  }
+  rig.session.command(cmd::Pause{});
+  rig.tick();
+  rig.tick();
+  CHECK(rig.stages.requests.size() == expected);
 }
 
 }  // namespace kirari::app::play

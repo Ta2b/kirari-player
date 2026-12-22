@@ -10,6 +10,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 
 #include "app/play/player/bridges.h"
@@ -81,6 +82,8 @@ class MainMail final : public RingSink, public subs::SubtitleSink, public media:
   bool try_push(const RingFrame& frame) override { return inbox_.try_push(RingFrame{frame}); }
   bool try_push(subs::SubtitleFrame&& frame) override { return inbox_.try_push(std::move(frame)); }
   void refused(const Refusal& refusal) override { report("subs", refusal, false); }
+  // One already waiting says the same.
+  void outdated() override { std::ignore = inbox_.try_push(SubtitlesOutdated{}); }
   void end_of_stream(std::uint32_t epoch) override;
   void failed(const Refusal& refusal) override;
 

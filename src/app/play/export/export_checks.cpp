@@ -68,14 +68,14 @@ i18n::Translated export_fallbacks(const std::vector<StageNote>& notes) {
 
 void take_export_message(MainInbox::Message& message, std::deque<RingFrame>& waiting, bool& ended,
                          std::optional<Refusal>& failure) {
-  std::visit(core::Overloaded{[&](RingFrame& frame) { waiting.push_back(frame); },
-                              [](subs::SubtitleFrame&) {}, [&](const StreamEnded&) { ended = true; },
-                              [&](const StageRefusal& refusal) {
-                                log_channel("app")->warn("export: {}: {}", refusal.stage,
-                                                         refusal.refusal.detail);
-                                if (!failure) failure = refusal.refusal;
-                              }},
-             message);
+  std::visit(
+      core::Overloaded{[&](RingFrame& frame) { waiting.push_back(frame); }, [](subs::SubtitleFrame&) {},
+                       [](const SubtitlesOutdated&) {}, [&](const StreamEnded&) { ended = true; },
+                       [&](const StageRefusal& refusal) {
+                         log_channel("app")->warn("export: {}: {}", refusal.stage, refusal.refusal.detail);
+                         if (!failure) failure = refusal.refusal;
+                       }},
+      message);
 }
 
 }  // namespace kirari::app::play

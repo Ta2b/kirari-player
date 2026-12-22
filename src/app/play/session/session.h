@@ -424,8 +424,14 @@ class Session {
   // appears or disappears (libass lifts the dialogue, not the signs).
   subs::RenderTarget subtitle_target(OutputSize size);
   void place_subtitles(const UiFrame& ui);
-  OutputSize placed_size_;  // size of the last request
-  float line_lift_ = 0.0F;  // lift requested from libass (controls.h, line_lift)
+  // SubtitlesOutdated received: the frame held by a pause requests its own again, once, which nothing else
+  // would do. Up to outdated_until_us_, the frames were requested before the line was read.
+  void note_outdated_subtitles();
+  void renew_outdated_subtitles();
+  std::optional<std::int64_t> outdated_until_us_;
+  std::int64_t renewed_us_ = kNoPts;  // the last frame renewed since
+  OutputSize placed_size_;            // size of the last request
+  float line_lift_ = 0.0F;            // lift requested from libass (controls.h, line_lift)
   // The held image is presented again at equal intervals under the VRR floor: the wanted interval, 0 if
   // inactive.
   std::int64_t floor_step_us_now(std::int64_t host_now) const;
