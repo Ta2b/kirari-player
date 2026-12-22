@@ -356,7 +356,7 @@ std::string describe(const DisplayFacts& d) {
       text += i18n::tr(" · OLED: unknown");
       break;
   }
-  if (d.vrr) text += *d.vrr ? i18n::tr(" · VRR on") : i18n::tr(" · VRR off");
+  if (d.vrr) text += *d.vrr ? i18n::tr(" · VRR supported") : i18n::tr(" · no VRR");
   return text;
 }
 

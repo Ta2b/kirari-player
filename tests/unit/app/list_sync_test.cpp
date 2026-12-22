@@ -27,6 +27,9 @@ TEST_CASE("Tracking: an episode watched at 85%, a list that only moves forward",
   CHECK_FALSE(list_update(3, {.progress = 5}, 12));  // rewatched: the list stays at 5
   CHECK_FALSE(list_update(5, {.progress = 5}, 12));
   CHECK_FALSE(list_update(15, {.progress = 4}, 12));  // continuous numbering from another season: nothing
+  // The last number of the series reached by a jump: completed only when its place in the series is sure.
+  CHECK(list_update(13, {}, 13) == ListUpdate{.progress = 13, .completed = false});
+  CHECK(list_update(13, {}, 13, true) == ListUpdate{.progress = 13, .completed = true});
 }
 
 TEST_CASE("Tracking: AniList and MyAnimeList messages", "[app][list_sync]") {
@@ -41,6 +44,17 @@ TEST_CASE("Tracking: AniList and MyAnimeList messages", "[app][list_sync]") {
       mal_entry(R"({"id":52991,"my_list_status":{"status":"watching","num_episodes_watched":3}})").progress ==
       3);
   CHECK(mal_entry(R"({"id":52991})") == ListEntry{});
+}
+
+TEST_CASE("Tracking: each answer says how many episodes the series has", "[app][list_sync]") {
+  CHECK(anilist_progress_request(154587).contains("Media(id:154587){episodes mediaListEntry{"));
+  CHECK(anilist_entry(R"({"data":{"Media":{"episodes":28,"mediaListEntry":{"progress":4}}}})") ==
+        ListEntry{.progress = 4, .episodes = 28});
+  CHECK(anilist_entry(R"({"data":{"Media":{"episodes":null,"mediaListEntry":{"progress":4}}}})").episodes ==
+        0);
+  CHECK(kMalEntryFields.starts_with("num_episodes,"));
+  CHECK(mal_entry(R"({"id":52991,"num_episodes":28,"my_list_status":{"num_episodes_watched":3}})") ==
+        ListEntry{.progress = 3, .episodes = 28});
 }
 
 TEST_CASE("Tracking: a rewatch stays a rewatch (F26-03)", "[app][list_sync]") {
@@ -85,6 +99,13 @@ TEST_CASE("Tracking: another title in the same folder is not sent (F26-02)", "[a
   CHECK_FALSE(tracks_file(frieren, EpisodeName{.title = "Sousou no Frieren", .season = 2, .episode = 1}));
   // A line kept before the name was noted follows its folder, as it did.
   CHECK(tracks_file(FolderSeries{.anilist_id = 154587}, EpisodeName{.title = "Dandadan", .episode = 7}));
+}
+
+TEST_CASE("Tracking: a recap or a special does not count as an episode", "[app][list_sync]") {
+  CHECK(counts_in_list(episode_place("Show - 12")));
+  CHECK(counts_in_list(episode_place("Show S02E05")));
+  CHECK_FALSE(counts_in_list(episode_place("Show - 12.5")));
+  CHECK_FALSE(counts_in_list(episode_place("Show.S00E02")));
 }
 
 TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)", "[app][list_sync]") {

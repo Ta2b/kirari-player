@@ -125,8 +125,9 @@ reading, as for a manual switch.
   Auto), the top left to the lights. At equal saturation, higher whites wash the image out: from 400 to 690 nits, the
   Oklab chroma / lightness ratio of bright scenes drops by 20 % (25 frames, same grade, measured). From 20 to 100 %:
   lower, a calmer image, which spares OLED panels that dim large bright areas (ABL); higher, the curve relaxes towards
-  identity and the top of the highlights clips at the peak. The old keys (`surface_level`, as a % of the stack, and its
-  Auto) are ignored.
+  identity and the top of the highlights clips at the peak. Never under the reference white (203 nits, or KDE's SDR
+  white): 40 % of a 400-nit display would be 160 nits, darker than the desktop. The old keys (`surface_level`, as a %
+  of the stack, and its Auto) are ignored.
 - Extended colors, always full and without a setting (the HDR grade should use the display's gamut; turning the grade
   off gives the source's colors). The output used to stay almost entirely in the source's BT.709 (99 % of pixels over
   25 frames) when the display shows P3. The last pass moves a vivid color read in BT.709 onto P3 primaries (like
@@ -143,7 +144,9 @@ reading, as for a manual switch.
 ## Export
 
 The export keeps the grade (`export_grade`, `src/app/play/export/export_job.h`): HEVC, AV1 and lossless in HDR10 (PQ
-BT.2020, 1,000-nit peak); H.264 in graded SDR BT.709. No true OLED black, no flash limiter
+BT.2020, 1,000-nit peak); H.264 in graded SDR BT.709. Its deep blacks follow the average key of the series, as in
+playback: the median of the shots, known whole before the first frame (`graded_export`,
+`src/app/play/export/export_grade.h`). No true OLED black, no flash limiter
 ([`flash-limiter.md`](flash-limiter.md)) and no per-shot curve in export.
 
 The export grades each output frame, interpolated ones included, where playback with the "grade before the warp"

@@ -34,9 +34,10 @@ void pump_window_events();
 // returned. Beyond kMaxAbandonedThreads probes still stuck, a new probe is refused at once instead of adding
 // one more stuck thread and descriptor. The ceiling only counts probes; an abandoned background thread
 // (subtitles ahead, shot pre-analysis, the default player question) does not make the probe of a local file
-// or of the next episode be refused.
+// or of the next episode be refused. High enough for a share that goes silent (the end of a video asks its
+// folder two questions, each retry one more) not to refuse the local file chosen next.
 enum class Abandoned : std::uint8_t { Probe, Background };
-inline constexpr std::size_t kMaxAbandonedThreads = 2;
+inline constexpr std::size_t kMaxAbandonedThreads = 8;
 void abandon_thread(std::jthread thread, std::function<bool()> finished,
                     Abandoned kind = Abandoned::Background);
 // All abandoned threads still running, or only those of one kind.
@@ -115,10 +116,13 @@ bool window_close_requested();
 // The key of the refusal returned when the window closes during the wait: it is neither a stage failure nor
 // "Cancel and watch", playback stops (watch_now, prepare_chain, play).
 inline constexpr std::string_view kWindowClosedKey = "window.closed";
+// The key of the refusal past the limit of a bounded task: a disk or a share that does not answer.
+inline constexpr std::string_view kNoAnswerKey = "no-answer";
 
 // The window closed during work without a timeout (run_pumped). This work reads its caller's objects
 // (backend, artifact, paths): it is not left to its fate. The windows hide (the close button answers at
-// once), then the wait goes on, pumped, until finished is true. Work that never returns (cuInit after a TDR)
+// once) and the process stops taking the videos of other launches (single_instance.h), which it would never
+// open; then the wait goes on, pumped, until finished is true. Work that never returns (cuInit after a TDR)
 // is bounded by kCloseWaitLimit: the process exits through exit_stuck, like a closing stuck on the GPU.
 inline constexpr std::chrono::seconds kCloseWaitLimit{60};
 void finish_after_close(std::string_view name, const std::function<bool()>& finished);
@@ -208,15 +212,22 @@ class PumpedTask {
       }();
       if (finished) thread_.join();
     }
+    if (!closed) return silent(*limit);
     if (thread_.joinable()) leave(Abandoned::Probe);
-    if (closed) {
-      std::string detail = std::format("{}: window closed while waiting", name_);  // i18n-ok: log
-      return std::unexpected(Refusal{
-          .code = RefusalCode::Cancelled, .detail = std::move(detail), .key = std::string(kWindowClosedKey)});
+    std::string detail = std::format("{}: window closed while waiting", name_);  // i18n-ok: log
+    return std::unexpected(Refusal{
+        .code = RefusalCode::Cancelled, .detail = std::move(detail), .key = std::string(kWindowClosedKey)});
+  }
+
+  // The same without waiting, for a loop that keeps turning: nothing while the result is missing. limit
+  // counts from the start.
+  std::optional<std::expected<T, Refusal>> poll(std::chrono::milliseconds limit) {
+    if (auto done = take()) {
+      thread_.join();
+      return done;
     }
-    const auto seconds = limit->count() / 1000;
-    std::string detail = std::format("{}: no answer in {} s", name_, seconds);  // i18n-ok: log
-    return std::unexpected(Refusal{RefusalCode::IoFailed, std::move(detail)});
+    if (std::chrono::steady_clock::now() - from_ < limit) return std::nullopt;
+    return silent(limit);
   }
 
  private:
@@ -237,6 +248,14 @@ class PumpedTask {
     std::optional<std::expected<T, Refusal>> out = std::move(shared_->result);
     shared_->result.reset();
     return out;
+  }
+
+  // Past limit: the thread left to its fate, and the refusal that says so.
+  std::expected<T, Refusal> silent(std::chrono::milliseconds limit) {
+    leave(Abandoned::Probe);
+    std::string detail = std::format("{}: no answer in {} s", name_, limit.count() / 1000);  // i18n-ok: log
+    return std::unexpected(Refusal{
+        .code = RefusalCode::IoFailed, .detail = std::move(detail), .key = std::string(kNoAnswerKey)});
   }
 
   // The result that might still come no longer has a reader: the body will destroy it itself.

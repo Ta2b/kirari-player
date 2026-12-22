@@ -37,8 +37,11 @@ inline bool io_error_may_heal(int err, bool read_before = false) {
                          EHOSTUNREACH, EAGAIN, ENODEV, ENXIO, EPIPE}) {
     if (err == AVERROR(code)) return true;
   }
-#ifdef ESTALE  // absent from Windows's C library
+#ifdef ESTALE  // absent from Windows's C library, like EHOSTDOWN
   if (err == AVERROR(ESTALE)) return true;
+#endif
+#ifdef EHOSTDOWN  // an SMB share mounted soft (Linux's default), once the reconnection is given up
+  if (err == AVERROR(EHOSTDOWN)) return true;
 #endif
   return false;
 }
@@ -47,12 +50,6 @@ inline bool io_error_may_heal(int err, bool read_before = false) {
 class ReadRetry {
  public:
   explicit ReadRetry(int io_budget_ms = kIoRetryBudgetMs) : io_budget_ms_(io_budget_ms) {}
-
-  // An error worth a retry: damaged data, or a failure that can heal. read_before: the file has already
-  // given packets in this reading.
-  static bool heals(int err, bool read_before = false) {
-    return err == AVERROR_INVALIDDATA || io_error_may_heal(err, read_before);
-  }
 
   // Retries already made for this kind of error: 0 at the first.
   int attempts(int err) const { return err == AVERROR_INVALIDDATA ? data_errors_ : io_errors_; }

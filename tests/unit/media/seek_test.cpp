@@ -1,18 +1,23 @@
 // The source thread's exact seek on edge cases: B-frames in an MP4 (index in dts), target on an image
-// boundary, target at the end of the file; Flush that suspends delivery until the Seek; packet epoch after
-// Flush.
+// boundary, target at the end of the file; every image of a closed-GOP HEVC and of an AV1 clip, on one and on
+// several threads; Flush that suspends delivery until the Seek; packet epoch after Flush.
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 extern "C" {
 #include <libavutil/mathematics.h>
 }
 
 #include "clips.h"
+#include "encoded_clips.h"
 #include "media/source.h"
 #include "packet_queue.h"
 #include "source_harness.h"
@@ -27,8 +32,8 @@ namespace cmd = kirari::cmd;
 namespace {
 
 // threads 0: automatic, up to kAutoDecoderThreads depending on the machine.
-SourceMedia open_media(const ClipSpec& spec, int threads = 0) {
-  auto demuxer = Demuxer::open(require_clip(spec));
+SourceMedia open_media(const std::filesystem::path& clip, int threads = 0) {
+  auto demuxer = Demuxer::open(clip);
   REQUIRE(demuxer.has_value());
   auto media =
       open_source(std::move(*demuxer), 0, DecoderOptions{.attempts = {HwApi::Software}, .threads = threads});
@@ -43,9 +48,12 @@ struct Running {
   std::unique_ptr<SourceThread> thread;
 
   Running(const ClipSpec& spec, std::size_t capacity, std::vector<PacketRoute> routes = {}, int threads = 0)
+      : Running(require_clip(spec), capacity, std::move(routes), threads) {}
+  Running(const std::filesystem::path& clip, std::size_t capacity, std::vector<PacketRoute> routes = {},
+          int threads = 0)
       : sink(capacity) {
     auto started =
-        SourceThread::start(open_media(spec, threads),
+        SourceThread::start(open_media(clip, threads),
                             {.frames = &sink, .listener = &listener, .packets = std::move(routes)}, inbox);
     REQUIRE(started.has_value());
     thread = std::move(*started);
@@ -89,11 +97,84 @@ TEST_CASE("exact seek: B frames of an MP4, each targeted frame is the first deli
   }
 }
 
+TEST_CASE("exact seek: every frame of a closed-GOP HEVC and of an AV1 clip", "[media][seek]") {
+  const auto [clip, threads] =
+      GENERATE(table<const char*, int>({{"hevc", 1}, {"hevc", 8}, {"av1", 1}, {"av1", 8}}));
+  INFO(clip << ", " << threads << " threads");
+  Running source(std::string_view(clip) == "hevc" ? closed_gop_hevc() : av1(), 2, {}, threads);
+  std::uint32_t epoch = 0;
+  for (int n = 0; n < 36; ++n) {
+    INFO("frame " << n);
+    const DecodedFrame frame = source.seek(++epoch, (bframes_pts(n) + bframes_pts(n + 1)) / 2);
+    CHECK(luma_frame(frame) == n);
+  }
+  CHECK(source.listener.failure_count() == 0);
+}
+
+// Going back while the codec holds ready images of the old position (HEVC on one thread, as all hardware
+// decoding): none comes out after the seek.
+TEST_CASE("exact seek back: the first frame is never one of the old position", "[media][seek]") {
+  Running source(closed_gop_hevc(), 1, {}, 1);
+  std::uint32_t epoch = 0;
+  for (int n = 12; n < 36; ++n) {
+    INFO("from frame " << n);
+    REQUIRE(luma_frame(source.seek(++epoch, (bframes_pts(n) + bframes_pts(n + 1)) / 2)) == n);
+    CHECK(luma_frame(source.seek(++epoch, (bframes_pts(1) + bframes_pts(2)) / 2)) == 1);
+  }
+  CHECK(source.listener.failure_count() == 0);
+}
+
 TEST_CASE("exact seek: target 0 delivers the first frame", "[media][seek]") {
   Running source(seek_clip(), 2);
   const DecodedFrame frame = source.seek(1, 0);
   CHECK(frame.pts_us == 0);
   CHECK(luma_frame(frame) == 0);
+}
+
+TEST_CASE("exact seek: every frame of a clip with B-frames, in each container", "[media][seek]") {
+  struct Case {
+    const char* name;
+    const char* container;
+    VideoCodec codec;
+    bool m2ts = false;
+  };
+  const Case c = GENERATE(Case{"every_frame.mkv", "matroska", VideoCodec::Mpeg4},
+                          Case{"every_frame.mp4", "mp4", VideoCodec::Mpeg4},
+                          Case{"every_frame.avi", "avi", VideoCodec::Mpeg4},
+                          Case{"every_frame.ts", "mpegts", VideoCodec::Mpeg4},
+                          Case{"every_frame.m2ts", "mpegts", VideoCodec::Mpeg4, true},
+                          Case{"every_frame.vob", "vob", VideoCodec::Mpeg2});
+  constexpr int kFrames = 34;
+  const ClipSpec spec{.name = c.name,
+                      .container = c.container,
+                      .m2ts = c.m2ts,
+                      .codec = c.codec,
+                      .frames = kFrames,
+                      .gop = 12,
+                      .b_frames = 2};
+  // When playback from the start shows each image: AVI has no pts, its images come out one later.
+  std::vector<std::int64_t> shown_us;
+  {
+    Running whole(spec, 2);
+    while (shown_us.size() < kFrames) {
+      const auto frame = whole.sink.pop(whole.inbox);
+      REQUIRE(frame.has_value());
+      REQUIRE(luma_frame(*frame) == static_cast<int>(shown_us.size()));
+      shown_us.push_back(frame->pts_us);
+    }
+  }
+  Running source(spec, 2);
+  std::uint32_t epoch = 0;
+  for (int k = 0; k < kFrames; ++k) {
+    const int n = (k * 13) % kFrames;  // forward and back
+    INFO(c.name << ", image " << n);
+    // The middle of the image: rounding to the container's time base cannot change the image. Inside the
+    // announced duration, beyond which a seek is refused.
+    const std::int64_t middle_us = shown_us[static_cast<std::size_t>(n)] + kFrameUs / 2;
+    const DecodedFrame frame = source.seek(++epoch, std::min(middle_us, kFrames * kFrameUs));
+    CHECK(luma_frame(frame) == n);
+  }
+  CHECK(source.listener.failure_count() == 0);
 }
 
 TEST_CASE("exact seek: a target at the end of the file delivers the last frame", "[media][seek]") {

@@ -36,6 +36,9 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\kirari.exe
+; Without the version: Windows shows it beside the name, and the player's own updates follow it there
+; (set_listed_version, src/app/play/system/update_swap.cpp).
+UninstallDisplayName=Kirari Player
 SetupIconFile=kirari.ico
 DisableProgramGroupPage=yes
 

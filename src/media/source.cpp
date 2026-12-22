@@ -60,6 +60,10 @@ std::expected<std::unique_ptr<SourceThread>, Refusal> SourceThread::start(Source
   if (auto valid = check_links(media, links); !valid) return std::unexpected(valid.error());
   std::vector<int> wanted{media.video_track};
   for (const PacketRoute& route : links.packets) wanted.push_back(route.track);
+  if (links.measure_all) {
+    for (const TrackInfo& track : media.demuxer.tracks())
+      if (track.kind == TrackKind::Audio || track.kind == TrackKind::Subtitle) wanted.push_back(track.index);
+  }
   if (auto kept = media.demuxer.keep_only(wanted); !kept) return std::unexpected(kept.error());
 
   SourceListener* listener = links.listener;

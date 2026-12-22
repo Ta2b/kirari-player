@@ -8,6 +8,8 @@
 // one field.
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <expected>
@@ -27,7 +29,9 @@ enum class FieldMode {
 
 class Deinterlacer {
  public:
-  explicit Deinterlacer(FieldMode mode = FieldMode::Deinterlace);
+  // centred: an inverse telecine keeps its images around their source's instants instead of spacing them
+  // evenly from the first one read, for a reader (the shot pre-analysis) whose instants serve another.
+  explicit Deinterlacer(FieldMode mode = FieldMode::Deinterlace, bool centred = false);
   ~Deinterlacer();
   Deinterlacer(Deinterlacer&&) noexcept;
   Deinterlacer& operator=(Deinterlacer&&) noexcept;
@@ -51,8 +55,12 @@ class Deinterlacer {
   std::unique_ptr<Graph> graph_;
   std::deque<FramePtr> drained_;  // the old graph's images, returned before the new one's
   FieldMode mode_ = FieldMode::Deinterlace;
+  bool centred_ = false;
   bool active_ = false;
   std::optional<std::int64_t> offset_us_;  // source instant minus decimate's, since the last realignment
+  // centred_: the same of the last images, a cycle of the pulldown at most, and how many since a realignment.
+  std::array<std::int64_t, 4> cycle_us_{};
+  std::size_t cycle_seen_ = 0;
 };
 
 }  // namespace kirari::media

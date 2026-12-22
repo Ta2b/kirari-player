@@ -12,7 +12,10 @@
 
 #include <expected>
 #include <filesystem>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "app/play/system/update_install.h"
 #include "core/types.h"
@@ -58,7 +61,10 @@ void remove_set_aside(const std::filesystem::path& folder);
 // process holds under Windows. Empty: none.
 void fail_renames_for_tests(std::string_view text);
 
-// The version Windows lists in its installed apps, for a copy installed by the setup; nothing elsewhere.
+// What Windows lists in its installed apps, for a copy installed by the setup: the values that follow the
+// version in place. Its name too: earlier setups left Inno Setup's, which holds the version installed first.
+std::vector<std::pair<std::string_view, std::string>> listed_values(std::string_view version);
+// Written there; nothing elsewhere.
 void set_listed_version(const InstallPlace& place, std::string_view version);
 
 }  // namespace kirari::app::play

@@ -1,5 +1,5 @@
-// Text subtitles (SRT files, Matroska UTF-8 text packets) converted to ASS, so that libass stays the only
-// renderer. Pure functions.
+// Text subtitles (SRT files, Matroska UTF-8 text and WebVTT packets) converted to ASS, so that libass stays
+// the only renderer. Pure functions.
 #pragma once
 
 #include <cstdint>
@@ -38,8 +38,16 @@ std::string_view text_track_header(TextLook look = TextLook::Outline);
 std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
                                                       std::vector<std::string>* skipped = nullptr);
 
-// SRT text to ASS event text: <i> <b> <u> <s> and <font color face size> become ASS tags, '\n' becomes \N.
+// SRT text to ASS event text: <i> <b> <u> <s> and <font color face size> become ASS tags, '\n' and <br> \N.
 // ASS {…} blocks, frequent ({\an8}), pass as is; an unknown tag stays text.
 std::string srt_text_to_ass(std::string_view text);
+
+// The text of a WebVTT cue (W3C WebVTT, "cue text") to ASS event text: like SRT, except that a tag may carry
+// classes (<i.loud>), that a tag without an ASS equivalent (<v Name>, <c.class>, <lang>, <ruby>, a timestamp)
+// disappears, and that the character references (&amp; &lt; &nbsp; &#39;…) are decoded.
+std::string webvtt_text_to_ass(std::string_view text);
+
+// How the packets of a text track are written: SRT (plain text included), or WebVTT cues.
+enum class TextMarkup : std::uint8_t { Srt, WebVtt };
 
 }  // namespace kirari::subs

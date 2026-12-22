@@ -13,6 +13,7 @@
 
 #include "core/thread_role.h"
 #include "media/demuxer.h"
+#include "media/selection.h"
 #include "media/video_decoder.h"
 #include "media/yuv_sample.h"
 
@@ -157,17 +158,12 @@ std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesys
                                                               std::stop_token stop) {
   auto demuxer = Demuxer::open(file, {.attachments = false}, stop);
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
-  const TrackInfo* video = nullptr;
-  for (const TrackInfo& track : demuxer->tracks())
-    if (track.kind == TrackKind::Video && !track.attached_picture) {
-      video = &track;
-      break;
-    }
-  if (video == nullptr) return refuse(RefusalCode::TrackUnavailable, "no video track in this file");
+  const std::optional<int> played = played_video(demuxer->tracks());
+  if (!played) return refuse(RefusalCode::TrackUnavailable, "no video track in this file");
+  const TrackInfo* video = demuxer->track(*played);
   if (const auto color = track_color(*video); color && yuv::is_hdr(*color))
     return refuse(RefusalCode::FormatUnsupported, "HDR video: no sRGB thumbnail");
-  const int track = video->index;
-  const std::array<int, 1> keep{track};
+  const std::array<int, 1> keep{*played};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
   // A single thread, in the background: a thumbnail never takes more than one core, even during a fast hover,
   // and comes after playback (core/thread_role.h). A 1080p keyframe stays under ten or so ms.
@@ -178,7 +174,7 @@ std::expected<KeyframePreview, Refusal> KeyframePreview::open(const std::filesys
   auto state = std::make_unique<State>(
       State{.demuxer = std::move(*demuxer),
             .decoder = std::move(*decoder),
-            .track = track,
+            .track = *played,
             .width = width,
             .pixel_aspect = sar.num > 0 && sar.den > 0 ? static_cast<double>(sar.num) / sar.den : 1.0,
             .stop = std::move(stop)});

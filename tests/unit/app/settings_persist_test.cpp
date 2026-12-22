@@ -345,6 +345,46 @@ TEST_CASE("settings.toml: read by the retry loop, missing = defaults (C22-03)", 
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("settings.toml not read at launch: the session writes its changes, not its defaults",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-engines-unread";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "settings.toml";
+  core::Settings mine;
+  mine.first_run_done = true;
+  mine.first_run_step = 8;
+  mine.chosen_engines = mine.installed_engines = {core::EngineId::Vulkan, core::EngineId::Cuda};
+  mine.preferred = {core::EngineId::Cuda, core::EngineId::Cuda};
+  mine.resume_position = false;
+  REQUIRE(save_engine_settings(path, mine));
+
+  // Held by an antivirus longer than the retries: the session started from the defaults. The file reads again
+  // when the first write comes.
+  note_engines_unread(path);
+  core::Settings session;
+  session.open_with_registered = true;
+  REQUIRE(save_engine_settings(path, session));
+  core::Settings expected = mine;
+  expected.open_with_registered = true;
+  CHECK(load_engine_settings(path) == expected);
+
+  // A second change, then its return to the default: the session's own choice, no longer the file's.
+  session.resume_position = false;
+  REQUIRE(save_engine_settings(path, session));
+  session.resume_position = true;
+  REQUIRE(save_engine_settings(path, session));
+  expected.resume_position = true;
+  CHECK(load_engine_settings(path) == expected);
+
+  // A file that was read is written as the session has it.
+  const std::filesystem::path read = dir / "read.toml";
+  REQUIRE(save_engine_settings(read, mine));
+  REQUIRE(save_engine_settings(read, core::Settings{}));
+  CHECK(load_engine_settings(read) == core::Settings{});
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("a faulty value only invalidates its key", "[settings][lenient]") {
   const std::string text =
       "version = 2\n[upscaling]\nenabled = false\nwork_height = 99999\n[audio]\nvolume = 0.5\n"
@@ -427,6 +467,37 @@ TEST_CASE("play.toml keeps the grade and interpolation from before a session sho
   CHECK(saved.rife_factor_den == 1);
   const PlaySettings untouched = with_kept_choices(KeptChoices{}, running);
   CHECK(untouched == running);
+}
+
+// Auto fits its chain to the open video. A menu edit made then switches to Custom, which the next videos take
+// as it is: they get the height and the interpolation of an episode, not those of this video.
+TEST_CASE("play.toml does not keep what a preset fitted to one video", "[app][settings]") {
+  const Machine machine{.tier = Tier::Quality, .display_height = 1440, .display_hz = 144.0};
+  const core::SourceInfo clip{.width = 640, .height = 480, .fps = 60000.0 / 1001.0};
+  const PlaySettings automatic;
+  PlaySettings running = with_chain(automatic, apply_preset(automatic, machine, clip));
+  REQUIRE(running.work_height == 480);
+  REQUIRE(running.rife_factor == 0);
+  KeptChoices kept;
+  kept.fit = PresetFit{Preset::Auto, machine, clip};
+  // Under Auto too: the home screen edits this file without a video.
+  CHECK(with_kept_choices(kept, running).work_height == 1080);
+  running.downscale = Downscale::Spline36;
+  running.preset = Preset::Custom;
+  const PlaySettings saved = with_kept_choices(kept, running);
+  CHECK(saved.preset == Preset::Custom);
+  CHECK(saved.downscale == Downscale::Spline36);
+  CHECK(saved.work_height == 1080);
+  CHECK(saved.rife_auto);
+  CHECK(saved.rife_factor >= 2);
+  // Interpolation turned off by the shortcut on an episode: the file still has it on.
+  const PlaySettings episode = with_chain(automatic, apply_preset(automatic, machine, kTypicalSource));
+  PlaySettings off = episode;
+  off.rife_factor = 0;
+  kept = {.grade = std::nullopt,
+          .rife = std::pair{episode.rife_factor, episode.rife_factor_den},
+          .fit = PresetFit{Preset::Auto, machine, kTypicalSource}};
+  CHECK(with_kept_choices(kept, off) == episode);
 }
 
 TEST_CASE("play.toml: the update thread's re-read refuses a giant file like a load (E35-10)",

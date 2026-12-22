@@ -210,7 +210,7 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
   if (!make_default_requested(wizard)) return;
   // Registered just now: the default player does not register it again.
   const auto make_default = [place, just_registered] {
-    return just_registered ? default_once_registered(*just_registered) : choose_as_default(place);
+    return just_registered ? default_once_registered(place, *just_registered) : choose_as_default(place);
   };
   if (auto made = run_pumped<std::string>("default-player", make_default))
     log->info("default player: {}", *made);
@@ -218,11 +218,22 @@ void integrate(const PlayerPaths& paths, const Wizard& wizard, core::Settings& e
     log->warn("default player: {}", made.error().detail);
 }
 
+// The level estimated for this card, and what Auto plays there with the choices made so far (play.toml's for
+// the screens not seen).
+void level_notes(FirstRunView& shown, Tier tier, int height, const std::filesystem::path& play_path) {
+  PlaySettings play;
+  if (auto saved = load_settings(play_path)) play = std::move(*saved);
+  play = wizard_play_settings(shown.wizard, std::move(play));
+  shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
+  shown.tier_detail = tier_summary(tier, height, play, shown.facts.hdr_display);
+}
+
 // The language changes live on the Welcome screen: the texts already made are remade in the new one. The data
 // (card, engines, screen) are copied here, the view going elsewhere; the level follows the engines ticked.
 std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here, core::Settings saved,
-                                                 int height, double hertz) {
-  return [gpu = std::move(gpu), here, saved = std::move(saved), height, hertz](FirstRunView& shown) {
+                                                 int height, double hertz, std::filesystem::path play_path) {
+  return [gpu = std::move(gpu), here, saved = std::move(saved), height, hertz,
+          play_path = std::move(play_path)](FirstRunView& shown) {
     const FirstRunView fresh = first_run_view(gpu, here, saved);
     shown.gpu = fresh.gpu;
     for (EngineRow& row : shown.engines) {
@@ -230,9 +241,7 @@ std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here,
           std::ranges::find(fresh.engines, row.offer.id, [](const EngineRow& r) { return r.offer.id; });
       if (same != fresh.engines.end()) row.status = same->status;
     }
-    const Tier tier = wizard_tier(gpu, here, settings_after(shown, saved));
-    shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
-    shown.tier_detail = tier_summary(tier, height);
+    level_notes(shown, wizard_tier(gpu, here, settings_after(shown, saved)), height, play_path);
     shown.display_line = display_text(height, hertz);
   };
 }
@@ -247,7 +256,7 @@ void save_wizard_progress(const std::filesystem::path& engines_path, const std::
   if (auto written = save_settings(play_path, wizard_progress_settings(wizard, std::move(saved))); !written)
     log->warn("{}", written.error().detail);
   engines.first_run_step = std::max(engines.first_run_step, wizard.seen);
-  if (auto written = core::save_settings(engines_path, engines); !written)
+  if (auto written = save_engine_settings(engines_path, engines); !written)
     log->warn("{}", written.error().detail);
 }
 
@@ -273,18 +282,19 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   base = wizard_play_settings(wizard, std::move(base));
   // A measure finished with other tastes, or that played other settings, is not this measure.
   const auto stale = [&] {
-    return shown.bench->wish() != calibration_wish(wizard) || shown.bench->steady() != wizard.steadier ||
-           !shown.bench->measured_as(base);
+    return shown.bench->wish() != calibration_wish(wizard) || !shown.bench->measured_as(base);
   };
+  // What Auto plays without a new measure, with the engines ticked: said beside the ways, on arrival as after
+  // a stop or a failure ("Measure without stabilization" changes the choices).
+  CalibrationHost host = calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
+                                          settings_after(shown, engines), s.paths);
+  host.kernel_check = base.kernel_check;
+  host.fast_precision = base.fast_precision;
+  auto read = load_calibration_at(data_dir, host.display_height, host.display_hz);
+  const auto measured = read ? std::optional(std::move(*read)) : std::nullopt;
+  shown.profile_followed = profile_followed(measured, host, base);
+  shown.profile_kept = profile_kept(measured, host, base);
   if (!asked) {
-    // Without a measure, Auto keeps a profile it already follows on this display, with the engines ticked,
-    // if it measured these choices (profile_kept); otherwise it plays the estimate.
-    CalibrationHost host = calibration_host(shown.card, s.screen.window(), nullptr, std::nullopt,
-                                            settings_after(shown, engines), s.paths);
-    host.kernel_check = base.kernel_check;
-    auto measured = load_calibration_at(data_dir, host.display_height, host.display_hz);
-    shown.profile_followed =
-        profile_kept(measured ? std::optional(std::move(*measured)) : std::nullopt, host, base);
     // Back on the screen: a measure finished with the same tastes stays, its profile written at the end;
     // other tastes, a stop or a failure need a new one.
     const auto done = shown.bench ? shown.bench->result() : std::nullopt;
@@ -356,7 +366,7 @@ void finish_wizard(const EngineScreen& s, const FirstRunView& view, core::Settin
   integrate(s.paths, wizard, engines);
   for (const std::string& line : wizard_summary(wizard)) log->info("wizard: {}", line);
   if (auto written = save_settings(play_path, chosen_play); !written) log->warn("{}", written.error().detail);
-  if (auto written = core::save_settings(s.engines_path, engines); !written)
+  if (auto written = save_engine_settings(s.engines_path, engines); !written)
     log->warn("{}", written.error().detail);
 }
 
@@ -387,7 +397,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
   view.wizard = begin_wizard(view.facts, from_start ? 0 : engines.first_run_step);
   host_notes(view, s.screen.window());
   view.retranslate = retranslation(gpu, here, engines, display_height(s.screen.window()),
-                                   display_refresh_hz(s.screen.window()));
+                                   display_refresh_hz(s.screen.window()), play_path);
   view.retranslate(view);
   start_from_saved(view.wizard, play_path);
   bool keep_before = view.wizard.at == 0;
@@ -401,8 +411,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     }
     // The level of the engines ticked so far (CUDA unticked: Vulkan's level).
     const Tier tier = wizard_tier(gpu, here, settings_after(shown, engines));
-    shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
-    shown.tier_detail = tier_summary(tier, display_height(s.screen.window()));
+    level_notes(shown, tier, display_height(s.screen.window()), play_path);
     follow_bench(s, shown, play_path, tier, engines);
   };
   int furthest = engines.first_run_step;
@@ -413,7 +422,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     // Closed along the way: the assistant will resume after the last screen seen.
     if (!during_playback && furthest > engines.first_run_step) {
       engines.first_run_step = furthest;
-      if (auto written = core::save_settings(s.engines_path, engines); !written)
+      if (auto written = save_engine_settings(s.engines_path, engines); !written)
         log->warn("{}", written.error().detail);
     }
     return false;
@@ -487,7 +496,7 @@ std::expected<bool, Refusal> handle_engine_change(Player& p, const EngineChange&
   const auto* use = std::get_if<UseEngine>(&request);
   if (use != nullptr) {
     p.engines = using_engine(std::move(p.engines), use->id);
-    if (auto written = core::save_settings(screen.engines_path, p.engines); !written)
+    if (auto written = save_engine_settings(screen.engines_path, p.engines); !written)
       log->warn("{}", written.error().detail);
   } else {
     auto shown = run_engine_screen(screen, p.engines, true, p.next_key, p.snapshot);

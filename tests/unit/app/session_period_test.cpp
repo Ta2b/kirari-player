@@ -97,6 +97,54 @@ TEST_CASE("Fixed cadence: the composition is kept only if the frame can be prese
   CHECK(redraws(41'708, false, 20'833));       // VRR, 24 fps below the floor
 }
 
+// The FPS counter or the bar on screen, at 165 Hz: they go out with the next frame when one comes at each
+// period, and the composition kept for them would be a full-screen copy for nothing.
+TEST_CASE("Interface and OSD: the composition is kept only if they can go out between two frames",
+          "[app][session][overlay]") {
+  struct Case {
+    std::int64_t output_us = 6'000;
+    bool steady = true;
+    bool ui = false;
+    bool pause = false;
+  };
+  const auto redraws = [](const Case& c) {
+    test::FakeStages stages;
+    test::FakeScreen screen;
+    test::FakeClock clock;
+    screen.period_us = 6'000;
+    OutputRate rate;
+    rate.period_us = c.output_us;
+    Session session(SessionConfig{.display_period_us = 6'000, .stats = {.fps = !c.ui}, .extra = &rate},
+                    stages, screen, clock);
+    session.set_steady_cadence(c.steady);
+    const auto* bar = reinterpret_cast<const ImDrawData*>(&screen);  // never read by the double
+    const UiFrame ui{.draw = c.ui ? bar : nullptr, .changed = c.ui};
+    for (std::uint32_t frame = 0; frame < 4; ++frame) {
+      session.handle(ring_frame(frame, frame * 6'000));
+      REQUIRE(session.tick(screen.now_us, ui));
+      if (frame == 0) clock.value = {.media_us = 0, .host_us = screen.now_us, .rate = 1.0, .valid = true};
+    }
+    REQUIRE(screen.shown.size() == 4);
+    REQUIRE(screen.shown.back().frame->pts_us == 18'000);
+    REQUIRE(screen.shown.back().osd.empty() == c.ui);
+    if (c.pause) {
+      session.command(cmd::Pause{});
+      REQUIRE(session.tick(screen.now_us, UiFrame{.draw = bar, .changed = true}));
+      REQUIRE(screen.shown.size() == 5);
+    }
+    return screen.shown.back().redraws;
+  };
+  for (const bool ui : {false, true}) {
+    INFO((ui ? "interface" : "OSD"));
+    CHECK_FALSE(redraws({.ui = ui}));
+    CHECK_FALSE(redraws({.steady = false, .ui = ui}));
+    CHECK(redraws({.ui = ui, .pause = true}));
+    CHECK(redraws({.output_us = 41'708, .ui = ui}));                   // 24 fps on 165 Hz
+    CHECK(redraws({.output_us = 41'708, .steady = false, .ui = ui}));  // the interface keeps its own pace
+    CHECK(redraws({.output_us = 0, .ui = ui}));                        // unknown frame rate
+  }
+}
+
 TEST_CASE("Fixed cadence: a re-presented frame keeps the composition for one second", "[app][session]") {
   test::FakeStages stages;
   test::FakeScreen screen;

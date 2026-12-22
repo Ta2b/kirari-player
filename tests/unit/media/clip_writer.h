@@ -18,12 +18,16 @@ extern "C" {
 
 namespace kirari::media::test {
 
-enum class VideoCodec : std::uint8_t { Mpeg4, Ffv1 };
+enum class VideoCodec : std::uint8_t { Mpeg4, Mpeg2, Ffv1 };
+// The two fields of an image of a clip in shots: from the same film image; from the images of a 2:3 pulldown,
+// four of the film for five of the video; or from two instants, as a camera films them.
+enum class Fields : std::uint8_t { Progressive, Telecined, Native };
 
 struct AudioSpec {
   std::string language;
   std::string title;
   bool is_default = false;
+  bool truehd = false;  // silence in TrueHD, 1200 packets per second, instead of PCM
 };
 
 struct SubtitleEvent {
@@ -38,6 +42,9 @@ struct SubtitleSpec {
   bool is_default = false;
   bool forced = false;
   std::vector<SubtitleEvent> events;
+  bool image = false;  // a PGS track instead of ASS, without events: the writer draws no picture
+  bool commentary = false;
+  bool hearing_impaired = false;
 };
 
 struct AttachmentSpec {
@@ -63,7 +70,8 @@ struct ColorSpec {
 
 struct ClipSpec {
   std::string name;                    // file name in the clips folder
-  std::string container = "matroska";  // or "mp4"
+  std::string container = "matroska";  // or "mp4", "avi", "mpegts", "vob"
+  bool m2ts = false;                   // "mpegts" as on a Blu-ray: 192-byte packets, TrueHD allowed
   VideoCodec codec = VideoCodec::Ffv1;
   AVPixelFormat pixel_format = AV_PIX_FMT_YUV420P;
   int width = 64;
@@ -79,10 +87,13 @@ struct ClipSpec {
   std::vector<std::int64_t> frame_ticks;
   int video_delay = 0;  // pts of the first video image, in images; audio starts at audio_start_ms
   std::int64_t audio_start_ms = 0;
+  // From when to when the PCM tracks have no packet: a hole, a late start or an early end. {0, 0}: none.
+  std::pair<std::int64_t, std::int64_t> audio_hole_ms;
   ColorSpec color;
   // Side video tracks without packets (MPEG-4): announced width and height, beside the main video.
   std::vector<std::pair<int, int>> extra_videos;
-  std::vector<AudioSpec> audio;  // 16-bit stereo PCM 48 kHz, 20 ms packets
+  bool extra_videos_first = false;  // before the main video, which has the default flag
+  std::vector<AudioSpec> audio;     // stereo 48 kHz: 16-bit PCM in 20 ms packets, unless `truehd`
   std::vector<SubtitleSpec> subtitles;
   // True: the subtitle lines are interleaved with the images by timestamp, as in a real file; false: they all
   // follow the images, at the end of the file.
@@ -96,10 +107,18 @@ struct ClipSpec {
   // shot_lumas[shot] and a specific chroma; hard cut from one shot to the next.
   int shot_frames = 0;
   std::vector<int> shot_lumas;
+  // Not Progressive: a moving pattern instead of the gradient, top field first, and shot_frames counts the
+  // instants filmed.
+  Fields fields = Fields::Progressive;
 };
 
 // Writes the clip (temporary file then rename) and returns its path.
 std::expected<std::filesystem::path, std::string> write_clip(const ClipSpec& spec);
+
+// The two clips, in "mpegts", end to end in one file, `name`: a capture that changes on the way. The second
+// one's video_delay carries on the first one's timestamps; at 0, they start over.
+std::expected<std::filesystem::path, std::string> join_clips(const std::string& name, const ClipSpec& first,
+                                                             const ClipSpec& second);
 
 // Why the clip's video encoder does not open on this machine (absent from this FFmpeg build, no GPU, driver),
 // std::nullopt if it opens.
@@ -108,7 +127,7 @@ std::optional<std::string> encoder_unavailable(const ClipSpec& spec);
 // Lossless pattern (FFV1): value of plane (0 Y, 1 U, 2 V) at point (x, y) of image n, on 8 or 10 bits.
 int pattern(int plane, int x, int y, int n, int bits);
 
-// Lossy pattern (MPEG-4): uniform luma specific to each image, chroma 128.
+// Lossy pattern (MPEG-4, MPEG-2): uniform luma specific to each image, chroma 128.
 int flat_luma(int n);
 // Image whose decoded uniform luma equals `value` (within ±3), or -1.
 int frame_of_flat_luma(int value);

@@ -105,6 +105,8 @@ class FreeRate {
   // The service time of a frame, with margin and pressure, in µs of real time; at least the minimum spacing.
   // 0 while no measurement exists. `heavy`: for a pair announced in strong motion.
   std::int64_t step_us(std::int64_t now_us, bool heavy = false) const;
+  // The same before the minimum spacing bounds it: what a frame takes the card.
+  std::int64_t need_us(std::int64_t now_us, bool heavy = false) const;
   double pressure(std::int64_t now_us) const;
   FreeInfo info(std::int64_t now_us) const;
 

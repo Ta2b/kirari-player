@@ -237,6 +237,33 @@ TEST_CASE("Chain verdict: a CUDA pass lost on a kernel fault is kept as a crash"
   CHECK(bench.native_calls == 1);
 }
 
+// The error of a lost context is sticky (gpu/nvidia/cuda_status.h): the passes after the fault return it
+// without running, and must not be kept as crashes of their own network.
+TEST_CASE("Chain verdict: a lost CUDA context judges only the network that lost it",
+          "[app][kernel_verdict]") {
+  const kernels::RgbImage image = verdict_image(64, 48);
+  for (const std::string error : {"cudaErrorIllegalAddress", "cudaErrorLaunchTimeout"}) {
+    INFO(error);
+    Bench bench("sticky", 2);
+    auto lost = bench.runs(image, [&](std::size_t) -> std::expected<VerdictShots, Refusal> {
+      return std::unexpected(Refusal{RefusalCode::DeviceLost,
+                                     "CUDA context lost: restart the player (cudaMalloc: " + error + ")"});
+    });
+    const ChainJudgement judged = judge_networks(bench.file, bench.networks, true, lost);
+    CHECK(judged.check == KernelCheck::Refused);
+    CHECK(judged.refused == "SPAN");
+    CHECK(bench.native_calls == 1);
+    CHECK(judged.networks[0].outcome == NetworkOutcome::DidNotRun);
+    CHECK(judged.networks[1].outcome == NetworkOutcome::NotJudged);
+    CHECK_FALSE(cached_verdict(bench.file, bench.networks[1].key));
+    // SPAN turned off: the next opening judges RIFE, which passes.
+    auto right = bench.runs(
+        image, [&](std::size_t) -> std::expected<VerdictShots, Refusal> { return Bench::shots(image); });
+    const std::span<const VerdictNetwork> rife(&bench.networks[1], 1);
+    CHECK(judge_networks(bench.file, rife, true, right).check == KernelCheck::Passed);
+  }
+}
+
 // F08-03: the measures go where the caller puts them (the player: off the window's thread); a refusal there
 // (the window closed) judges and keeps nothing.
 TEST_CASE("Chain verdict: the shots are measured through the caller's measure", "[app][kernel_verdict]") {

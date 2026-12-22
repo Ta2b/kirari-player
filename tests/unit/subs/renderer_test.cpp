@@ -217,21 +217,23 @@ TEST_CASE("Rendering: a move alone keeps the atlas and changes the positions", "
   CHECK(draw(later).covered().x0 > draw(start).covered().x0 + 100);
 }
 
-TEST_CASE("Rendering: the 9th new content waits for an atlas to come back", "[render]") {
-  Bench bench(kirari::subs::test::numbered_script(10));
+TEST_CASE("Rendering: new content past the reserve waits for an atlas to come back", "[render]") {
+  constexpr int kReserve = static_cast<int>(kirari::subs::kMaxAtlasesInFlight);
+  Bench bench(kirari::subs::test::numbered_script(kReserve + 2));
   std::vector<SubtitleFrame> held;
-  for (int i = 0; i < 8; ++i) held.push_back(bench.render(i + 0.5));
+  for (int i = 0; i < kReserve; ++i) held.push_back(bench.render(i + 0.5));
   CHECK(bench.pool.in_flight() == kirari::subs::kMaxAtlasesInFlight);
 
-  const RenderRequest ninth{.pts_us = 8'500'000, .epoch = 0, .target = {.width = 640, .height = 360}};
-  auto waiting = bench.renderer.render(bench.track, ninth, bench.pool);
+  const RenderRequest next{
+      .pts_us = (kReserve * 1'000'000LL) + 500'000, .epoch = 0, .target = {.width = 640, .height = 360}};
+  auto waiting = bench.renderer.render(bench.track, next, bench.pool);
   REQUIRE(waiting);
   CHECK(std::holds_alternative<WaitForAtlas>(*waiting));
 
   held.erase(held.begin());  // render releases the oldest image
   REQUIRE(bench.returned.size() == 1);
   bench.recycle();
-  auto served = bench.renderer.render(bench.track, ninth, bench.pool);
+  auto served = bench.renderer.render(bench.track, next, bench.pool);
   REQUIRE(served);
   REQUIRE(std::holds_alternative<SubtitleFrame>(*served));
   kirari::subs::test::check_atlas(std::get<SubtitleFrame>(*served));

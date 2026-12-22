@@ -61,6 +61,7 @@ struct HdrMetadata {
   float min_luminance = 0.0F;  // nits
   float max_cll = 0.0F;        // nits, 0 if unknown
   float max_fall = 0.0F;       // nits, 0 if unknown
+  bool operator==(const HdrMetadata&) const = default;
 };
 
 struct ColorInfo {
@@ -163,6 +164,11 @@ struct DecodedFrame {
   std::int64_t duration_us = 0;  // nominal duration, microseconds
   std::uint32_t epoch = 0;       // incremented at each Flush; a frame from a past epoch is dropped
   std::shared_ptr<const FrameData> data;
+  // The pixel shape (SAR) the stream gives this frame; 0/1 if it gives none.
+  int sar_num = 0;
+  int sar_den = 1;
+  // Where the packet of this frame starts in the file, for a keyframe only; -1 otherwise or if unknown.
+  std::int64_t file_pos = -1;
   // Damaged at decoding (AV_FRAME_FLAG_CORRUPT, decode_error_flags): shown, but neither reused nor an anchor
   // of SPAN reuse (chain/run/upscale_reuse.h).
   bool corrupt = false;

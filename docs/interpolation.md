@@ -30,8 +30,9 @@ Retired for a loss without a measured gain (audit 5, G04):
 
 ## When it runs
 
-- Only at anime frame rates, 23.976 to 30 fps within 0.5 % (`anime_rate`, `src/chain/plan/source_fit.h`); a source at
-  50/60 or 12/15 fps plays without it, in playback as in export.
+- From 23.976 to 30 fps, within 0.5 % at both ends (`anime_rate`, `src/chain/plan/source_fit.h`). The average decides,
+  once for the file: an episode that mixes 23.976 and 29.97 is interpolated from start to end, each pair over its own
+  gap. A source at 50/60 or 12/15 fps plays without it, in playback as in export.
 - SPAN upscales each source frame once; the network outputs a flow and a mask, and the warp deforms the upscaled
   frames at the output size.
 - Held drawings (a frame identical to the previous one) do not run another pass; the cuts found by the pre-analysis
@@ -47,27 +48,51 @@ checkbox). On a fixed refresh rate display, "Frame pacing" picks Highest rate (t
 irregular intervals) or Steady (a whole number of refreshes between two frames); no effect with VRR. On an RX 6500 and a
 60 Hz display: 50 fps with Highest rate against 30 with Steady (measured).
 
-The calibration plays the chain on the card, with the stabilization the user chose, and Auto follows what it holds
+On a fixed refresh rate, frames land on the display's refreshes, which the source frames miss. A card that keeps up
+shows a source frame as is only when a refresh falls within 3 ms of it (`kSourceReachUs`), and interpolates at the
+refresh otherwise. A card that does not keep up shows it as is at any refresh within half a period: one inference less
+per pair, at the price of uneven steps in a pan. "Keeps up" reads the measured service time × 1.10 with its
+back-pressure, the one that spaces the frames: it must fit in a refresh even with one more inference per pair (10 ms at
+60 Hz, 5.2 ms at 165 Hz, for a 23.976 fps source), and half a period only comes back when it no longer fits at all
+(`FreeGrid::source_reach`). VRR shows each source at its own instant and has neither. A source alone (cut, held drawing)
+still goes to the nearest refresh. Simulated on `free_grid.cpp`, 23.976 fps, 20 phases of one minute, half a period → 3
+ms; neither the look nor the load was measured on a card:
+
+| Display | RMS error | Motion between two frames (even step) | Interpolated frames per second, an inference each at most |
+|---|---|---|---|
+| 60 Hz | 3.04 → 0.66 ms | 8.3–25.0 → 13.7–19.7 ms (16.7) | 36 → 51 |
+| 120 Hz | 1.07 → 0.66 ms | 4.2–12.5 → 5.3–11.3 ms (8.3) | 96 → 103 |
+| 144 Hz | 0.82 → 0.66 ms | 3.5–10.4 → 3.9–9.9 ms (6.9) | 120 → 123 |
+| 165 Hz | 0.67 → 0.66 ms | 3.0–9.1 → 3.1–9.1 ms (6.1) | 141 → 141 |
+
+The calibration plays the chain on the card, with the stabilization the user chose but without the FPS limit (it
+measures the card: its profile holds under any limit), and Auto follows what it holds
 (`machine_calibration.h`); without matrix units, it measures ArtCNN C4F16, which Auto plays there. It tries SPAN + RIFE
 first, from the estimated level's step, and replays a close miss but not a clear one: a card the table estimates right
 is measured in one or two runs, usually one to two minutes. It always goes to its end, never cut for time: a card
-hard to measure takes up to about six minutes (22 runs at worst). Nothing is measured without the user's go-ahead,
-and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers three ways
-(calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate now" measures
-whenever the user likes. When this display's profile no longer fits the machine (an older version, another card or
+hard to measure takes up to about six minutes (22 runs at worst). A card that holds the highest step is tried once
+more there with the Quality models, also when only SPAN or only interpolation is wanted. Nothing is measured without the
+user's go-ahead, and nothing asks for it at startup: like OBS's auto-configuration, the first-launch assistant offers
+three ways (calibrate this PC, the card's estimate, or Custom settings by hand), then Video > General > "Calibrate now"
+measures whenever the user likes. On a display already measured, the assistant offers to keep the profile Auto follows
+in place of the estimate. Another stabilization since the measure is no reason to leave that profile (`covers` in
+`src/chain/plan/auto_config.h`): its bounds may be too high or too low, the assistant says so and recommends measuring
+again. When this display's profile no longer fits the machine (an older version, another card or
 engine, on battery), Auto plays the card's estimate and a notice says so when a video opens, once per change and
-profile (`calibration_offer.h`). A new driver is not such a change: it rarely slows a card, so the profile stays
-followed and nothing asks for a new measure. There is one profile per display, not per card: on a laptop with two
-cards, calibrating on the other card replaces it, and the notice is heard once per card, not at every launch. "Copy the
-results" puts the trials, their frame rates and losses in a Markdown table, to share, after a failed measure too;
-nothing is sent. A manual setting switches to Custom and keeps the profile; "Back to the calibrated profile", or Auto
-chosen in the list, returns to it with the choices it was measured with. On the
+profile (`calibration_offer.h`). Under Vulkan, a profile measured at another precision or with the other "Check the
+kernels" is not followed either: Video > General says so. A new driver is not such a change: it rarely slows a card, so
+the profile stays followed and nothing asks for a new measure. There is one profile per display, not per card: on a
+laptop with two cards, calibrating on the other card replaces it, and the notice is heard once per card, not at every
+launch. "Copy the results" puts the trials, their frame rates and losses in a Markdown table, to share, after a failed
+measure too; nothing is sent. A manual setting switches to Custom and keeps the profile; "Back to the calibrated
+profile", or Auto chosen in the list, returns to it with the choices it was measured with. On the
 RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass), with full-size stabilization and
 "Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds
-720p (148 fps), not 1080p (6 to 15 fps), because the unchecked box leaves SPAN with float sums: 26.6 ms per frame
-instead of 15.4. In playback under Vulkan, box checked, 1080p takes per source frame 15.4 ms for SPAN and 12.6 ms for
-stabilization (the whole stage in playback; the network's window alone, in the bench, takes 2.10 ms at half size and
-7.30 ms at full size, `temporalfix.md`), plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
+720p (148 fps), not 1080p (6 to 15 fps). That run dates from when the unchecked box left SPAN with float sums, 26.6 ms
+per frame instead of 15.4; SPAN now keeps its float16 sums there (19.4 ms against 15.5 with the box checked,
+`engines.md`), and the calibration has not been run again. In playback under Vulkan, box checked, 1080p takes per
+source frame 15.4 ms for SPAN and 12.6 ms for stabilization (the whole stage in playback; the network's window alone,
+in the bench, takes 2.10 ms at half size and 7.30 ms at full size, `temporalfix.md`), plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
 motion, but Fast drops to 30 fps in fights, where a fixed ×2 holds 48: nearly full, the GPU computes instants instead
 of sources it could show. Since then, with VRR, the instant that would fall past a source gives way to the source:
 with a step of about half a pair, Fast becomes a ×2 anchored on the sources, one inference per pair (simulated; not
@@ -81,7 +106,8 @@ from its flow and mask (`warp_blend_at`, `src/chain/run/upscale_motion.cpp`) ins
 pair that moves more, or an instant whose extension from the middle passes the same threshold (`middle_reaches`),
 runs RIFE again. The value is inherited from animejanai-inference-rtx. Each pair is decided on its own middle,
 read back by the host at its first instant: decided on the previous pair, the first strong pair after a calm one kept
-the instants warped from the middle (doubled outlines). The host wait it costs per pair is not measured.
+the instants warped from the middle (doubled outlines). The host wait it costs per pair is in the final log ("host
+profile · wait from motion"); no card's figure is recorded here yet.
 
 Loss, measured on the processor (`tools/bench/quality/rife_instants.py`, 13 November 2026): 40 sequences of four
 different 1080p frames of Re:Zero animated on ones, pair (k, k + 3), truths k + 1 and k + 2 at t = ⅓ and ⅔, motion
@@ -130,7 +156,9 @@ there is none, the one that decides. Options take `--debug`.
 - Interpolation cuts: the pre-analysis shots decide, RIFE's measurement only where they do not cover the pair. Of
   30 disagreements judged frame by frame on Re:Zero, the cuts RIFE saw and the shots did not were flashes or
   impacts (10 out of 10), and RIFE missed 6 true cuts; the former fallback that left the cuts to RIFE alone is
-  removed (`--no-shot-cuts` is read without effect).
+  removed (`--no-shot-cuts` is read without effect). The export takes the same cuts: before its first frame, it
+  waits for the rest of the analysis, at full speed (`open_whole_shots`; nothing to wait for a video already in
+  the shot cache).
 - `--no-probe-nvdec` (fallback, until 2027-01-31): the pre-analysis decoded in software at full size instead of
   NVDEC at 256 × 144. NVDEC finds the 18 shots of the test clip within one frame, light within 3 % (hidden test
   `[.shot_nvdec]`); its time against software is not measured. Measurement plan: the pre-analysis time on that

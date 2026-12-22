@@ -429,6 +429,16 @@ PlaySettings idle_part(const PlaySettings& running, const PlaySettings& wanted) 
   return s;
 }
 
+namespace {
+
+// What the wanted interpolation has to load (below, with the other costs); empty: nothing, it is off or the
+// loaded engine plays it as it is. live_part and change_between both ask it: a choice that this list holds
+// back is the one the panel announces.
+std::vector<std::string> engine_reasons(const PlaySettings& running, const PlaySettings& wanted,
+                                        bool rife_loaded, const OpenedChain* opened);
+
+}  // namespace
+
 PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, bool rife_loaded,
                        const OpenedChain* opened) {
   PlaySettings s = running;
@@ -437,7 +447,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.auto_sharper = wanted.auto_sharper;
   s.auto_smoother = wanted.auto_smoother;
   s.downscale = wanted.downscale;
-  s.rife_auto = wanted.rife_auto;
   s.auto_cap = wanted.auto_cap;
   s.auto_off = wanted.auto_off;
   if (!wanted.upscale) s.span_precision = wanted.span_precision;  // without SPAN, nothing to reload
@@ -449,28 +458,24 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   // Stabilisation off on both sides: its size waits until it is turned on (settle announces nothing).
   if (running.temporal_fix == TemporalFix::Off && wanted.temporal_fix == TemporalFix::Off)
     s.temporal_fix_full = wanted.temporal_fix_full;
-  // Without a loaded engine (home screen, preparation, source without interpolation), a multiplier that goes
-  // from a value ≥ 2 to another has nothing to reload: the next opening will read it. From < 2 to ≥ 2,
-  // change_between announces the loading.
-  if (rife_loaded || wanted.rife_factor < 2 || running.rife_factor >= 2) {
-    s.rife_factor = wanted.rife_factor;
-    s.rife_factor_den = wanted.rife_factor_den;
-  }
-  if (wanted.rife_factor < 2) {  // without interpolation, nothing to reload
+  // The engine goes through when it has nothing to load, with the settings another engine alone would read.
+  const bool engine_ready = engine_reasons(running, wanted, rife_loaded, opened).empty();
+  if (engine_ready) {
     s.motion_engine = wanted.motion_engine;
     s.rife_model = wanted.rife_model;
     s.span_order = wanted.span_order;
-    s.rife_fused = wanted.rife_fused;  // without interpolation, nothing to reload: the setting is saved
+    s.rife_fused = wanted.rife_fused;
     s.drba_fused = wanted.drba_fused;
     s.smooth_drawings = wanted.smooth_drawings;
     s.cubic_warp = wanted.cubic_warp;
   }
-  // The RIFE model does not serve another motion engine: changing it reloads nothing.
-  if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::Rife)
-    s.rife_model = wanted.rife_model;
-  // Likewise, fused DistilDRBA only serves DistilDRBA.
-  if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::DistilDrba)
-    s.drba_fused = wanted.drba_fused;
+  // The multiplier too, and on its own while the interpolation runs. Turned on for an engine to load, it
+  // waits with it: the loaded engine would play in its place.
+  if (engine_ready || running.rife_factor >= 2) {
+    s.rife_auto = wanted.rife_auto;
+    s.rife_factor = wanted.rife_factor;
+    s.rife_factor_den = wanted.rife_factor_den;
+  }
   s.true_hdr_peak = wanted.true_hdr_peak;  // hdr_native stays the output's (it follows the system)
   s.hdr_mode = wanted.hdr_mode;            // the player's loop derives hdr_native from it
                                            // (display_follow.cpp)
@@ -528,11 +533,13 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.rife_factor = running.rife_factor;
     s.rife_factor_den = running.rife_factor_den;
   }
-  // A preset chosen, or Custom reached, by a gesture whose chain waits for "Apply" (another model, a working
-  // height, a preset that reloads SPAN): the whole gesture waits with it, preset included, so that "Discard
-  // changes" or closing the panel leaves the preset and the chain as they were.
-  if (wanted.preset != running.preset &&
-      change_between(s, with_chain(s, wanted), rife_loaded, opened).cost > ChangeCost::Live) {
+  // A preset chosen, a stage of the Auto ticked or unticked, or Custom reached, by a gesture whose chain
+  // waits for "Apply" (another model, a working height, a preset that reloads SPAN): the whole gesture waits
+  // with it, preset and stages included, so that "Discard changes" or closing the panel leaves them and the
+  // chain as they were.
+  const bool rebuilds = wanted.preset != running.preset || wanted.auto_sharper != running.auto_sharper ||
+                        wanted.auto_smoother != running.auto_smoother;
+  if (rebuilds && change_between(s, with_chain(s, wanted), rife_loaded, opened).cost > ChangeCost::Live) {
     ChainSettings held = static_cast<const ChainSettings&>(running);
     held.true_hdr_peak = s.true_hdr_peak;
     held.hdr_mode = s.hdr_mode;
@@ -638,21 +645,10 @@ void add_fused_reasons(std::vector<std::string>& reopen, const PlaySettings& bas
                             : i18n::tr("whole DistilDRBA instead of fused DistilDRBA"));
 }
 
-// What only a new launch takes (ChangeCost::Restart).
-std::vector<std::string> restart_reasons(const PlaySettings& running, const PlaySettings& wanted) {
-  std::vector<std::string> out;
-  if (running.gpu != wanted.gpu) out.emplace_back(i18n::tr("the graphics card changes"));
-  if (running.fast_precision != wanted.fast_precision)
-    out.emplace_back(i18n::tr("Vulkan engines are built again with the new precision"));
-  return out;
-}
-
-}  // namespace
-
 // The loaded interpolation engine: the one from the opening, not the current setting. With interpolation cut,
 // a choice of engine, model, precision, fusion or order goes live (live_part) without reloading anything:
 // when it comes back, it is the loaded chain that must be compared with the choice.
-static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, const OpenedChain* opened) {
+PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, const OpenedChain* opened) {
   PlaySettings base = running;
   if (!rife_loaded || opened == nullptr || !opened->loaded) return base;
   base.motion_engine = opened->loaded->motion_engine;
@@ -665,7 +661,31 @@ static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, c
   return base;
 }
 
-namespace {
+std::vector<std::string> engine_reasons(const PlaySettings& running, const PlaySettings& wanted,
+                                        bool rife_loaded, const OpenedChain* opened) {
+  std::vector<std::string> reopen;
+  if (wanted.rife_factor < 2) return reopen;
+  const PlaySettings base = loaded_base(running, rife_loaded, opened);
+  if (running.rife_factor < 2 && !rife_loaded)
+    reopen.emplace_back(i18n::tr("the interpolation engine loads (prepared the first time for this size)"));
+  if (base.motion_engine != wanted.motion_engine)
+    reopen.emplace_back(i18n::tr("the interpolation engine changes"));
+  add_fused_reasons(reopen, base, wanted);
+  add_rife_option_reasons(reopen, base, wanted);
+  if (wanted.motion_engine == MotionEngine::Rife && base.rife_model != wanted.rife_model)
+    reopen.emplace_back(i18n::tr("the RIFE model loads (prepared the first time for this size)"));
+  add_warp_order_reason(reopen, base, wanted);
+  return reopen;
+}
+
+// What only a new launch takes (ChangeCost::Restart).
+std::vector<std::string> restart_reasons(const PlaySettings& running, const PlaySettings& wanted) {
+  std::vector<std::string> out;
+  if (running.gpu != wanted.gpu) out.emplace_back(i18n::tr("the graphics card changes"));
+  if (running.fast_precision != wanted.fast_precision)
+    out.emplace_back(i18n::tr("Vulkan engines are built again with the new precision"));
+  return out;
+}
 
 // The end of change_between: stabilisation, faces, then restart, reload, live or nothing.
 Change settle(const PlaySettings& running, const PlaySettings& wanted, std::vector<std::string> reopen) {
@@ -714,16 +734,8 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
   else if (running.work_height != wanted.work_height)
     reopen.emplace_back(i18n::tr("the working resolution changes"));
   add_track_reasons(reopen, running, wanted);
-  if (wanted.rife_factor >= 2 && running.rife_factor < 2 && !rife_loaded)
-    reopen.emplace_back(i18n::tr("the interpolation engine loads (prepared the first time for this size)"));
-  if (wanted.rife_factor >= 2 && base.motion_engine != wanted.motion_engine)
-    reopen.emplace_back(i18n::tr("the interpolation engine changes"));
-  add_fused_reasons(reopen, base, wanted);
-  add_rife_option_reasons(reopen, base, wanted);
-  if (wanted.rife_factor >= 2 && wanted.motion_engine == MotionEngine::Rife &&
-      base.rife_model != wanted.rife_model)
-    reopen.emplace_back(i18n::tr("the RIFE model loads (prepared the first time for this size)"));
-  add_warp_order_reason(reopen, base, wanted);
+  for (std::string& reason : engine_reasons(running, wanted, rife_loaded, opened))
+    reopen.push_back(std::move(reason));
   if (wanted.upscale && running.span_precision != wanted.span_precision)
     reopen.emplace_back(
         i18n::tr_format("the precision switches to {} (prepared the first time for this size)",

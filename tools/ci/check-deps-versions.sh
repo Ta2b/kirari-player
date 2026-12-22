@@ -44,6 +44,15 @@ for vcpkg_name, deps_name in wanted.items():
     if got is None or (got != expected and got != expected + ".0"):
         print(f"{vcpkg_name}: vcpkg.json overrides = {got}, tools/deps/linux-from-source.sh = {expected}", file=sys.stderr)
         bad = True
+# NVIDIA's headers: the SDK version (three fields) sets the driver NVENC asks for (linux-from-source.sh); the
+# fourth is the headers' own revision, and vcpkg does not carry each of them.
+def sdk(version):
+    return (version or "").split(".")[:3]
+got = overrides.get("ffnvcodec", {}).get("version")
+if sdk(got) != sdk(deps["nv-codec-headers"]):
+    print(f"ffnvcodec: vcpkg.json overrides = {got}, tools/deps/linux-from-source.sh = {deps['nv-codec-headers']}",
+          file=sys.stderr)
+    bad = True
 # A local port takes precedence over the manifest's override. Keep both spdlog references aligned.
 spdlog = json.load(open("ports/spdlog/vcpkg.json"))
 pin = overrides.get("spdlog", {})

@@ -142,3 +142,40 @@ TEST_CASE("the wizard's preferences bound the search (CalibrationWish)", "[machi
       {.chain = C{.span = true, .rife = false, .height = 540}, .holds = true}};
   CHECK(best_wished(mixed, {.span = true, .rife = false}) == C{.span = true, .rife = false, .height = 540});
 }
+
+TEST_CASE("a single wanted stage still tries the Quality models", "[machine_calibration]") {
+  using C = ChainCandidate;
+  const auto search_wished = [](const CalibrationWish& wish, bool finer_holds) {
+    std::vector<CandidateTrial> tried;
+    while (const auto chain = next_wished(tried, 720, true, wish)) {
+      REQUIRE(tried.size() < 20);
+      tried.push_back({.chain = *chain, .holds = finer_holds || !chain->finer});
+    }
+    return tried;
+  };
+  const CalibrationWish sharp{.span = true, .rife = false};
+  const CalibrationWish smooth{.span = false, .rife = true};
+  const C span{.span = true, .rife = false, .height = 1080};
+  const C rife{.span = false, .rife = true, .height = 0};
+  C finer_span = span;
+  finer_span.finer = true;
+  C finer_rife = rife;
+  finer_rife.finer = true;
+  CHECK(best_wished(search_wished(sharp, true), sharp) == finer_span);
+  CHECK(best_wished(search_wished(smooth, true), smooth) == finer_rife);
+  // Tried once, not held: the level's models stay.
+  CHECK(best_wished(search_wished(sharp, false), sharp) == span);
+  CHECK(best_wished(search_wished(smooth, false), smooth) == rife);
+  CHECK(search_wished(smooth, false).size() == 2);
+  // A step under the highest: nothing heavier is tried.
+  std::vector<CandidateTrial> low;
+  while (const auto chain = next_wished(low, 720, true, sharp))
+    low.push_back({.chain = *chain, .holds = chain->height <= 720});
+  for (const CandidateTrial& trial : low) CHECK_FALSE(trial.chain.finer);
+  // Only a wanted stage counts: without matrix units, the upscaler is the same at every level.
+  const CalibrationModels level = calibration_models(Tier::Normal, false);
+  CHECK_FALSE(moves_up(level, finer_models(false), sharp));
+  CHECK(moves_up(level, finer_models(false), smooth));
+  CHECK(moves_up(calibration_models(Tier::Normal, true), finer_models(true), sharp));
+  CHECK_FALSE(moves_up(finer_models(true), finer_models(true), {}));
+}

@@ -128,6 +128,10 @@ std::expected<PreparedUpdate, Refusal> prepare_package(const std::filesystem::pa
                                                        const InstallPlace& place, const Unpack& unpack,
                                                        const std::stop_token& stop);
 
+// The refusal of a copy whose volume has no room for the update once prepared (unpacked, or the new
+// .AppImage beside the old one): told before the download, not when the player closes.
+std::optional<Refusal> lacking_install_space(const core::UpdatePackage& package, const InstallPlace& place);
+
 // How download_update may go about it.
 struct DownloadWhen {
   // A video plays, read again before each step: the download is bounded in rate and the unpacking waits for
@@ -184,9 +188,16 @@ enum class LaunchStep : std::uint8_t { Nothing, Offer, Install };
 LaunchStep launch_step(const UpdateState& state, UpdateMode mode, const InstallPlace& place,
                        std::int64_t now_unix);
 
-// A newer version this copy can take at launch without being asked: neither refused here nor waiting after a
-// failure (download_update's rules outside "Check now").
+// A newer version this copy can take at launch without being asked: neither refused here, nor waiting after a
+// failure (download_update's rules outside "Check now"), nor to download while the last check got no answer
+// (check_unanswered): the launch does not wait on a network known to be away. The updates thread checks again
+// in the background, and the launch after an answer installs.
 bool install_due(const UpdateState& state, const InstallPlace& place, std::int64_t now_unix);
+// An installation at launch that did not get ready: does the screen say why, the video waiting for an answer?
+// Always for one the user asked for ("Install now"). In "Install automatically", not for a download that did
+// not come through (curl_failure: no network, no answer, a cut): nothing to decide, a later launch tries
+// again.
+bool failure_holds_launch(const Refusal& why, bool asked);
 
 // A download left unprepared by a video (DownloadWhen::playing), prepared now that no video plays: the
 // updates thread calls it, so the closing of "Restart to install" only swaps the files. Nothing to do,
@@ -220,5 +231,9 @@ std::expected<bool, Refusal> install_if_asked(const std::filesystem::path& state
                                               const InstallPlace& place, bool restarting,
                                               const onnx::KeyLock& held, const SelfTest& self_test,
                                               const Unpack& unpack);
+
+// The closing could not take the install lock (why): an installation asked for by a player that restarts is
+// said to have failed at the next video, and the request goes in any case.
+void install_held_back(const std::filesystem::path& state_file, bool restarting, const Refusal& why);
 
 }  // namespace kirari::app::play

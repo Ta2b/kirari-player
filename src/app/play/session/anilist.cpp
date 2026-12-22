@@ -20,8 +20,9 @@ int whole(std::string_view object, std::string_view key) {
   return value && *value >= 1.0 && *value <= 1e9 ? static_cast<int>(*value) : 0;
 }
 
-std::expected<std::string, Refusal> ask(const std::string& body, const std::stop_token& stop) {
-  return query_https("https://graphql.anilist.co", body, kAskSeconds, stop);
+std::expected<std::string, Refusal> ask(const std::string& body, const WebQueries& web,
+                                        const std::stop_token& stop) {
+  return web.open("https://graphql.anilist.co", body, kAskSeconds, stop);
 }
 
 }  // namespace
@@ -64,8 +65,9 @@ std::vector<AniListSeries> anilist_candidates(std::string_view answer) {
 }
 
 std::expected<std::vector<AniListSeries>, Refusal> ask_candidates(std::string_view search,
+                                                                  const WebQueries& web,
                                                                   const std::stop_token& stop) {
-  auto found = ask(anilist_candidates_request(search), stop);
+  auto found = ask(anilist_candidates_request(search), web, stop);
   if (!found) {
     if (unknown_answer(found.error())) return std::vector<AniListSeries>();
     return std::unexpected(found.error());
@@ -79,7 +81,7 @@ bool unknown_answer(const Refusal& refusal) {
 
 std::expected<std::optional<AniListSeries>, Refusal> ask_series(std::string_view search,
                                                                 const std::stop_token& stop) {
-  auto found = ask(anilist_request(search), stop);
+  auto found = ask(anilist_request(search), system_queries(), stop);
   if (!found) {
     if (unknown_answer(found.error())) return std::optional<AniListSeries>();
     return std::unexpected(found.error());

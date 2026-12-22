@@ -22,6 +22,9 @@
 
 namespace kirari::core {
 
+// Fixed-rate display, card that keeps up: how far from a vsync a source is still shown there as is.
+inline constexpr std::int64_t kSourceReachUs = 3'000;
+
 // What the player knows when preparing a pair, in µs of content time.
 struct FreeInputs {
   // The pts that the frame submitted now will have when it appears on screen (master clock predicted at the
@@ -29,6 +32,9 @@ struct FreeInputs {
   std::int64_t ready_us = INT64_MIN;
   std::int64_t min_gap_us = 1;  // minimum spacing between two frames (period of the display or of the cap)
   std::int64_t step_us = 0;     // service time × margin; 0: unknown (two frames per pair)
+  // The same before the minimum spacing bounds it: what a frame takes the card. 0: unknown. On a fixed-rate
+  // display, it says whether the card keeps up (FreeGrid::source_reach).
+  std::int64_t need_us = 0;
   // The maximum number of instants in the pair that the engine accepts (1 to kMaxInstantsPerPair).
   std::size_t max_instants = kMaxInstantsPerPair;
   // Fixed-rate display (without VRR): the instants fall on the vsync grid, vsync_origin_us + k ×
@@ -44,6 +50,7 @@ struct FreeInputs {
   // ms at every frame instead of an irregular sequence of 6 and 12 ms. No effect while the step fits in one
   // period, nor with VRR. False: "Highest rate", the GPU's average step, aligned vsync by vsync.
   bool steady = false;
+  std::int64_t source_reach_us = kSourceReachUs;  // the reach, in content time
 };
 
 class FreeGrid {
@@ -52,8 +59,9 @@ class FreeGrid {
   CadenceStep push(const SourceStamp& source, const FreeInputs& inputs);
 
   // The pair was not interpolated (cut, held drawing, missing engine): the grid restarts from the right
-  // source.
-  void resync();
+  // source, shown alone. Returns the pts to show it at: its own, or on a fixed-rate display that of its vsync
+  // (nothing before the first source, or without a pts).
+  std::optional<std::int64_t> resync();
 
   // A source skipped before computation, seek or plan change: the next source becomes the origin again.
   void reset();
@@ -72,15 +80,21 @@ class FreeGrid {
   // The number of display periods between two frames with Steady pacing (1 outside the mode or without a
   // grid).
   int steady_periods() const { return periods_; }
+  // Fixed-rate display: the card has time for an interpolated frame at every vsync (source_reach).
+  bool keeps_up() const { return keeps_up_; }
 
  private:
   // The step of a pair: the service time, the instant limit and the minimum spacing; rounded with Steady
   // pacing.
   std::int64_t pair_step(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
                          std::int64_t min_gap);
+  // Fixed-rate display: how far from a vsync the source is shown there as is instead of an interpolated
+  // frame. Updates keeps_up_.
+  std::int64_t source_reach(std::int64_t gap, const FreeInputs& inputs, std::int64_t vsync,
+                            std::int64_t min_gap);
   // The step rounded to a whole number of periods, with the hysteresis; updates periods_.
   std::int64_t steady_step(std::int64_t step, std::int64_t vsync);
-  CadenceStep origin(const SourceStamp& source, GridEvent event);
+  CadenceStep origin(const SourceStamp& source, GridEvent event, const FreeInputs& inputs);
   // The (left_, source) pair; without a pair (stale or new epoch, missing or decreasing pts), the step to
   // return.
   struct Pair {
@@ -88,15 +102,17 @@ class FreeGrid {
     std::int64_t g = 0;  // pts of the left source
     std::int64_t d = 0;  // pts of the right source
   };
-  std::expected<Pair, CadenceStep> pair_with(const SourceStamp& source);
+  std::expected<Pair, CadenceStep> pair_with(const SourceStamp& source, const FreeInputs& inputs);
 
   std::optional<SourceStamp> left_;
   std::optional<std::int64_t> next_due_;      // where the next instant would fall, at the current step
   std::optional<std::int64_t> last_emitted_;  // last emitted pts
+  std::optional<std::int64_t> alone_;         // where left_ is shown without the instants of its pair
   std::uint32_t epoch_ = 0;
   bool started_ = false;
   bool starved_ = false;
   int periods_ = 1;
+  bool keeps_up_ = false;
 };
 
 }  // namespace kirari::core

@@ -7,7 +7,8 @@
 // ("gpu-lost", "engine-updated", "settings", "cuda-crash", "surface-lost"), "written_s" (seconds since the
 // epoch), "fullscreen" (the window was in full screen: the relaunched one opens so), then the tracks:
 // "audio", "subtitle" (a stream index, or "none") and one "subtitle_file" per subtitles dropped on the
-// window.
+// window; and what holds for the session: "subtitle_delay_ms", "manual_audio" and "manual_subtitle" (the
+// language, the title, "forced" and the stream index separated by tabs, or "none").
 #pragma once
 
 #include <chrono>
@@ -20,6 +21,7 @@
 #include <vector>
 
 #include "app/play/player/options.h"
+#include "app/play/session/tracks.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -33,12 +35,19 @@ enum class RelaunchReason : std::uint8_t { GpuLost, EngineUpdated, Settings, Cud
 
 // The tracks of the video playing, kept across a relaunch like its instant: the audio and subtitle streams
 // (pipeline.h; subtitle: nothing = choice by language, nullopt inside = none) and the subtitles dropped on
-// the window, added back in the same order, hence at the same numbers.
+// the window, added back in the same order, hence at the same numbers. Then what the session keeps from one
+// video to the next, which the home screen's relaunch carries alone.
 struct RelaunchTracks {
   std::optional<int> audio;
   std::optional<std::optional<int>> subtitle;
   std::vector<std::filesystem::path> dropped_subtitles;
+  int subtitle_delay_ms = 0;  // "This session only"
+  ManualTracks manual;        // chosen by hand, for the next videos too
 };
+
+// The same after the assistant rerun during playback, which may have changed the languages: the tracks are
+// chosen again by them, the subtitles dropped on the window stay, and stay shown if an external file was.
+RelaunchTracks tracks_after_wizard(RelaunchTracks tracks);
 
 struct RelaunchTarget {
   std::filesystem::path file;
@@ -95,8 +104,8 @@ void set_stall_relaunch(const PlayerPaths& paths, const std::filesystem::path& f
 void clear_stall_relaunch();
 bool ask_stall_relaunch();
 
-// The video of the player that relaunched itself: options.file becomes it, and options.fullscreen is set if
-// the window was in full screen. Nothing for a run or a benchmark.
+// The video of the player that relaunched itself: options.file becomes it, options.start_us no longer counts,
+// and options.fullscreen is set if the window was in full screen. Nothing for a run or a benchmark.
 // Only the relaunched process (--relaunched=) takes the file: a launch by the user, even within two minutes
 // of a failed relaunch, opens its own video and removes the leftover file.
 std::optional<RelaunchTarget> take_relaunch(PlayOptions& options, const PlayerPaths& paths,

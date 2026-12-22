@@ -26,29 +26,25 @@ namespace kirari::app::play {
 using panel::note;
 using panel::section;
 
+// --- Battery ---
+
 namespace {
 
 // The battery is read again every five seconds: the box is drawn at each frame while the menu is open.
 constexpr std::int64_t kBatteryReadUs = 5'000'000;
 
-// --- Profile ---
-
-void read_profile(const SettingsChoices& choices, CalibrationNote& calibration) {
-  if (const std::int64_t now = host_now_us();
-      calibration.battery_read_us == 0 || now - calibration.battery_read_us >= kBatteryReadUs) {
-    calibration.on_battery = on_battery();
-    calibration.battery_read_us = now;
-  }
-  if (calibration.read) return;
-  calibration.read = true;
-  calibration.copied = false;
-  calibration.profile.reset();
-  if (auto loaded = load_calibration_at(choices.settings_dir, choices.calibration_host.display_height,
-                                        choices.calibration_host.display_hz))
-    calibration.profile = std::move(*loaded);
+void read_battery(CalibrationNote& calibration) {
+  const std::int64_t now = host_now_us();
+  if (calibration.battery_read_us != 0 && now - calibration.battery_read_us < kBatteryReadUs) return;
+  calibration.on_battery = on_battery();
+  calibration.battery_read_us = now;
 }
 
+}  // namespace
+
 // --- Table rows ---
+
+namespace {
 
 // A row's colour: green, the machine keeps up with margin (the recommended one always is); orange, it barely
 // keeps up or barely misses; red, it does not keep up.
@@ -92,8 +88,8 @@ std::string downscale_text(const ChainCandidate& chain) {
 bool calibration_section(PlaySettings& d, const SettingsChoices& choices, CalibrationNote& calibration,
                          std::vector<Input>& actions) {
   section(i18n::tr("Calibration"));
-  read_profile(choices, calibration);
-  const std::optional<MachineCalibration>& profile = calibration.profile;
+  read_battery(calibration);
+  const std::optional<MachineCalibration>& profile = choices.profile;
   const WantedMeasure wanted = wanted_of(d);
   const ProfileState state = profile_state(profile, choices.calibration_host, wanted);
   bool applied = false;
@@ -105,13 +101,13 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
       ImGui::TextColored(panel::kGood, "%s", i18n::tr("Up to date"));
     else
       note(profile_reason(state, profile, choices.calibration_host, wanted));
+    if (d.preset == Preset::Auto && !auto_follows(choices, d))
+      note(i18n::tr("Meanwhile, Auto plays the settings estimated for this card."));
     // A profile Auto no longer follows (another card, engine or version, measured on battery) would bring
     // back the estimate, not what it says: "Calibrate now" instead.
-    const bool followed = calibration_use(*profile, choices.calibration_host) == CalibrationUse::Followed;
-    if (d.preset == Preset::Auto && !followed)
-      note(i18n::tr("Meanwhile, Auto plays the settings estimated for this card."));
-    if (d.preset != Preset::Auto && followed) {
+    if (d.preset != Preset::Auto && auto_follows(choices, calibrated_profile(d, *profile))) {
       note(i18n::tr("Your own settings play: the profile stays saved."));
+      panel::note_row(i18n::tr("Back to the calibrated profile"));
       if (ImGui::Button(i18n::tr("Back to the calibrated profile"))) {
         d = with_preset_chain(calibrated_profile(d, *profile), choices);
         applied = true;
@@ -122,31 +118,32 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
                  panel::Apply::Reload);
     }
   }
-  ImGui::BeginDisabled(calibration.on_battery || choices.preparing);
-  if (ImGui::Button(i18n::tr("Calibrate now"))) {
-    actions.emplace_back(StartCalibration{});
-    calibration.read = false;  // read again once the calibration screen closes
-  }
+  ImGui::BeginDisabled(calibration.on_battery);
+  if (ImGui::Button(i18n::tr("Calibrate now"))) actions.emplace_back(StartCalibration{});
   ImGui::EndDisabled();
   panel::tip(i18n::tr("Calibrate now"),
              i18n::tr("Kirari plays a short test clip with several settings and keeps the finest this PC "
                       "holds without stutter: usually one to two minutes, up to about six on a PC that is "
-                      "hard to measure. It measures the settings in use: changes not applied yet are "
-                      "discarded. Playback closes meanwhile, then resumes at the "
-                      "same spot."),
+                      "hard to measure. It measures the settings in use, without the FPS limit: changes not "
+                      "applied yet are discarded. Playback closes meanwhile, then resumes at the same spot."),
              panel::Apply::Live,
              panel::unless(!calibration.on_battery,
                            i18n::tr("On battery, the card is slowed down: plug the PC in to calibrate.")));
-  if (profile && !profile->tried.empty()) draw_copy_results(calibration_report(*profile), calibration.copied);
+  if (profile && !profile->tried.empty()) {
+    const std::string report = calibration_report(*profile);
+    bool copied = calibration.copied == report;
+    draw_copy_results(report, copied);
+    if (copied) calibration.copied = report;
+  }
   return applied;
 }
 
-bool calibration_trials(PlaySettings& d, const SettingsChoices& choices, CalibrationNote& calibration) {
-  read_profile(choices, calibration);
-  if (!calibration.profile || calibration.profile->tried.empty()) return false;
+bool calibration_trials(PlaySettings& d, const SettingsChoices& choices) {
+  if (!choices.profile || choices.profile->tried.empty()) return false;
   section(i18n::tr("Calibration trials"));
+  panel::note_row(i18n::tr("Calibration trials"));
   bool applied = false;
-  const MachineCalibration& r = *calibration.profile;
+  const MachineCalibration& r = *choices.profile;
   note(i18n::tr_format("SPAN: {} in FP16 · RIFE: {}",
                        model_label(r.models.span.empty() ? std::string(kDefaultModelFile) : r.models.span),
                        rife_label(r.models.rife.empty() ? std::string(kLightRifeModel) : r.models.rife)));
@@ -182,8 +179,11 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices, Calibra
       };
       const bool rendered = trial.lost_percent >= 0.0;
       cell(downscale_text(trial.chain));
-      cell(!trial.chain.span ? i18n::tr("off") : trial.chain.finer ? i18n::tr("on, finer") : i18n::tr("on"));
-      cell(trial.chain.rife ? i18n::tr("on") : i18n::tr("off"));
+      const auto stage = [&](bool on) {
+        return !on ? i18n::tr("off") : trial.chain.finer ? i18n::tr("on, finer") : i18n::tr("on");
+      };
+      cell(stage(trial.chain.span));
+      cell(stage(trial.chain.rife));
       cell(rendered ? std::format("{:.1f} / {:.0f}", i18n::LocalDecimal{trial.fps}, trial.target_fps)
                     : std::string("-"));
       cell(rendered ? std::format("{:.1f}", i18n::LocalDecimal{trial.low_fps}) : std::string("-"));

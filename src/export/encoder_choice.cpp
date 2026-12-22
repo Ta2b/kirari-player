@@ -158,14 +158,15 @@ std::vector<Family> order_for(GpuVendor vendor, bool render_device) {
   switch (vendor) {
     case GpuVendor::Nvidia:
       return {Nvenc, Vaapi, MediaFoundation, Vulkan, Qsv, Amf, VideoToolbox};
-    // AMD: Vulkan Video first; on the render device it reads its images without going through the host
-    // (export_writer.cpp), where AMF, VA-API and Media Foundation require a 4K readback per image. A driver
-    // without Vulkan encoding refuses it at opening: AMF takes over.
+    // AMD: Vulkan Video first; on the render device it can read its images without going through the host
+    // (export_writer.cpp), which AMF, VA-API and Media Foundation cannot. Only the trial
+    // --export-vulkan-frames does it (trial_options.h): by default, it costs the same 4K readback per image
+    // as the others. A driver without Vulkan encoding refuses it at opening: AMF takes over.
     case GpuVendor::Amd:
       return {Vulkan, Amf, Vaapi, MediaFoundation, Nvenc, Qsv, VideoToolbox};
-    // Intel: Vulkan Video first when it encodes on the render device, without a 4K readback per image as on
-    // AMD; otherwise Quick Sync, whose constant quality (ICQ) is Intel's reference. A driver without Vulkan
-    // encoding (or without 10 bits) refuses it at opening: Quick Sync takes over.
+    // Intel: Vulkan Video first when it encodes on the render device, for the same path as on AMD; otherwise
+    // Quick Sync, whose constant quality (ICQ) is Intel's reference. A driver without Vulkan encoding (or
+    // without 10 bits) refuses it at opening: Quick Sync takes over.
     case GpuVendor::Intel:
       if (render_device) return {Vulkan, Qsv, Vaapi, MediaFoundation, Nvenc, Amf, VideoToolbox};
       return {Qsv, Vaapi, MediaFoundation, Vulkan, Nvenc, Amf, VideoToolbox};

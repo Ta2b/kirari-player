@@ -42,6 +42,7 @@ struct ImGuiContext;
 namespace kirari::app::play {
 
 class PlaceboScreen;
+struct MenuScreen;
 
 // The interface fonts, looked up (fontconfig) and read on a thread while the screen opens: when cold, FcInit
 // builds its cache (300 ms for about a hundred fonts) and the Japanese font often weighs 17 MB. They
@@ -70,6 +71,10 @@ class PlayerUi {
   // An SDL event. ImGui sees it; the mouse shows the bar. Gestures on the image go into actions. true: the
   // interface takes the event (input in progress), the player does not handle it.
   bool handle(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions);
+  // A video starts on screen at now_ns (SDL_GetTicksNS): the presses made before then, still in SDL's queue
+  // or here, were meant for the home screen or for "Loading", not for the image. So was the first one of a
+  // double click that ends on the video.
+  void ignore_earlier_clicks(std::uint64_t now_ns);
   // Recomposes the interface if Controls asks for it (at most ~60 Hz); returns what to draw. Interface
   // clicks, and a single click on the image once its delay has passed, go into actions.
   UiFrame frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions);
@@ -104,6 +109,9 @@ class PlayerUi {
   // The current settings and what the settings menu offers. `refresh_host`: read the audio outputs and the
   // default player again while the menu is open.
   void set_settings(const PlaySettings& running, SettingsChoices choices, bool refresh_host = false);
+  // The window's screen or its refresh rate changed during playback without a reopening: what the menu says
+  // of it, and the Auto chain it builds, follow.
+  void set_screen(const MenuScreen& screen);
   // The VRR state read again during playback (full screen): the auto mode warning follows it.
   void set_display_vrr(bool capable, std::optional<bool> armed, bool fullscreen) {
     choices_.display_vrr = capable;
@@ -115,12 +123,14 @@ class PlayerUi {
   int machine_tier() const { return choices_.machine_tier; }
   void set_motion_note(std::string note) { choices_.motion_note = std::move(note); }
   void set_running(const PlaySettings& running);
-  // The HDR or SDR output and the screen's peak changed during playback (system, screen); the output in Video
-  // > General follows them, without touching the other choices.
+  // The HDR or SDR output and the screen's peak changed (system, screen, the home screen's own menu); the
+  // output in Video > General follows them, without touching the other choices.
   void set_display_output(bool hdr_output, int auto_peak);
   void set_black_status(std::string status);  // true black line, Video > General (Display)
   void toggle_settings();
   void open_settings();
+  // The same with the home screen, if the window is wide enough to show its card next to the menu.
+  void open_beside_home();
   // The video's name, at the top of the image during playback.
   void set_title(std::string title);
   // The video file: the thumbnails shown when hovering the bar read it (seek_previews.h). The same video
@@ -216,7 +226,10 @@ class PlayerUi {
   std::int64_t pending_pause_us_ = 0;
   std::int64_t last_right_click_us_ = -kDoubleClickUs;
   std::vector<Click> clicks_;  // waiting for the ImGui frame that will tell whether they touch the interface
-  float wheel_ = 0.0F;         // wheel notches not yet turned into volume steps
+  std::uint64_t clicks_from_ns_ = 0;  // ignore_earlier_clicks
+  bool clicks_started_ = true;        // a press since then has begun its own series of clicks
+  bool earlier_click(const SDL_Event& press);
+  float wheel_ = 0.0F;  // wheel notches not yet turned into volume steps
   bool cursor_hidden_ = false;
   // A screen other than playback (preparation, assistant, calibration, dialog, home): the mouse shows again
   // and a drag on the bar ends.

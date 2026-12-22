@@ -16,6 +16,7 @@
 #include "app/play/ui/menu/settings_upscale_engine.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/model_choice.h"
+#include "chain/plan/source_fit.h"
 
 namespace kirari::app::play {
 
@@ -41,7 +42,9 @@ constexpr std::array<HeightChoice, 6> kHeights{{
 
 // The chain's output under the choice of working resolution: doubled by SPAN, or as it is, and the reduction
 // done to stay within 4K (chain_work_size).
-void output_notes(const PlaySettings& d, const SettingsChoices& choices, int work) {
+void output_notes(const PlaySettings& draft, const SettingsChoices& choices) {
+  const PlaySettings d = fit_upscaling(draft, choices.source_hdr);
+  const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
   const bool doubles = span_runs(d, choices.source_height);
   note(doubles ? i18n::tr_format("Output: {} (SPAN ×2).", resolution_text(work * 2))
                : i18n::tr_format("Output: {} (no upscaling).", resolution_text(work)));
@@ -218,9 +221,7 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                            "stutters. Speed: 1080p costs about 2× 720p. Quality impact: modest.")) +
           " " + advice_line(choices, work_height_advice),
       panel::Apply::Reload);
-  // The size the chain really plays (chain_work_size): the chosen height, or less to stay within 4K.
-  const int work = chain_work_size(d, choices.source_width, choices.source_height).height;
-  if (choices.source_height > 0) output_notes(d, choices, work);
+  if (choices.source_height > 0) output_notes(d, choices);
   panel::next_box();
   stability_section(d);
   panel::next_box();
@@ -271,9 +272,10 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
 
 void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
   section(i18n::tr("Filter and precision"));
+  const PlaySettings played = fit_upscaling(d, choices.source_hdr);
   const bool reduces =
       choices.source_height <= 0 ||
-      chain_work_size(d, choices.source_width, choices.source_height).height < choices.source_height;
+      chain_work_size(played, choices.source_width, choices.source_height).height < choices.source_height;
   // Each filter's name carries its badge ("Finest"…): strings kept for the duration of the call.
   std::array<std::string, kDownscaleCount> names;
   std::array<panel::Option<Downscale>, kDownscaleCount> filters{};

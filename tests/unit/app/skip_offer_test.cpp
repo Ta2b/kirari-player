@@ -42,6 +42,20 @@ TEST_CASE("Skip: alone at the start of the credits, then with the bar only", "[a
   CHECK(offer.countdown() < 0.0F);
 }
 
+TEST_CASE("Skip: the theme skipped while paused no longer offers it", "[app][skip_offer]") {
+  SkipOffer offer;
+  std::vector<Input> actions;
+  const SkipChoice choice{.button = true};
+  offer.follow(0, at(50'000'000), choice, true, actions);
+  REQUIRE(offer.visible());
+  // The image on screen at the start of the next chapter begins just before it.
+  ControlsView view = at(99'970'000);
+  view.paused = true;
+  view.sought_us = 100'000'000;
+  offer.follow(100'000, view, choice, true, actions);
+  CHECK_FALSE(offer.visible());
+}
+
 TEST_CASE("Automatic skip: the delay counts playback, not the clock", "[app][skip_offer]") {
   SkipOffer offer;
   std::vector<Input> actions;
@@ -85,6 +99,18 @@ TEST_CASE("Automatic skip: 0 s skips at once, Escape cancels", "[app][skip_offer
   later.follow(1'000'000, at(19'000'000), choice, false, actions);
   CHECK(actions.empty());
   CHECK(later.visible());  // the button stays, as without automatic skipping
+}
+
+TEST_CASE("Automatic skip: without a delay either, it waits for the menu to close", "[app][skip_offer]") {
+  SkipOffer offer;
+  std::vector<Input> actions;
+  SkipChoice choice{.automatic = true, .delay_s = 0, .menu_open = true};
+  offer.follow(0, at(10'000'000), choice, false, actions);
+  offer.follow(500'000, at(10'500'000), choice, false, actions);
+  CHECK(actions.empty());
+  choice.menu_open = false;
+  offer.follow(1'000'000, at(11'000'000), choice, false, actions);
+  CHECK(skipped(actions));
 }
 
 TEST_CASE("The next episode card holds the end: neither Enter nor the automatic skip act (E37-05)",

@@ -238,12 +238,15 @@ std::expected<VerdictShots, Refusal> reference_pass(gpu::Backend& backend, const
                                 .packed_planes = kernels::tfix_packed_planes(net_height, net_width, n.half)});
     }
     case NativeRole::Gmfss: {
-      auto pair = reference_engine(backend, n.model,
+      auto fixed =
+          static_gmfss({.pair = n.model, .fusion = n.fusion}, g.padded_width, g.padded_height, derived);
+      if (!fixed) return std::unexpected(std::move(fixed.error()));
+      auto pair = reference_engine(backend, fixed->pair,
                                    {.dims = {1, kernels::kGmfssFramePlanes, g.padded_height, g.padded_width}},
                                    gpu::Lane::Pair);
       if (!pair) return std::unexpected(std::move(pair.error()));
       auto fusion =
-          reference_engine(backend, n.fusion, {.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
+          reference_engine(backend, fixed->fusion, {.dims = {1, 3, g.padded_height / 2, g.padded_width / 2}},
                            gpu::Lane::Interpolate);
       if (!fusion) return std::unexpected(std::move(fusion.error()));
       return gmfss_verdict_pass(backend, **pair, **fusion,
@@ -262,11 +265,13 @@ std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const Na
   const auto missing = [] {
     return std::unexpected(Refusal{RefusalCode::FeatureUnavailable, "verdict: engine not loaded"});
   };
+  const gpu::Lane motion_lane = played_lane(gpu::Lane::Interpolate, c.one_lane);
   const RifeProbe rife{.geometry = n.geometry,
                        .width = n.size.width,
                        .height = n.size.height,
                        .motion = n.motion,
-                       .play = play};
+                       .play = play,
+                       .lane = motion_lane};
   switch (n.role) {
     case NativeRole::RifeImage:
       if (!c.rife) return missing();
@@ -281,7 +286,8 @@ std::expected<VerdictShots, Refusal> native_pass(const ChainEngines& c, const Na
                                 .width = n.size.width,
                                 .height = n.size.height,
                                 .motion = n.motion,
-                                .play = play});
+                                .play = play,
+                                .lane = motion_lane});
     case NativeRole::TemporalFix:
       if (!c.temporal_fix || !c.temporal_encoder) return missing();
       return tfix_verdict_pass(
@@ -544,7 +550,8 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
         auto library = vulkan_library(p.paths);
         if (!library) return std::unexpected(std::move(library.error()));
         gpu::BackendInit reference_init = init;
-        reference_init.trials |= gpu::kReferenceKernels;
+        // The reference has no autotuner: the option would only build its networks again at each verdict.
+        reference_init.trials = (reference_init.trials & ~gpu::kTrialVkAutotune) | gpu::kReferenceKernels;
         std::vector<ReferenceJob> jobs = reference_jobs(judged.networks, indices, c, play);
         using Shots = std::vector<std::expected<VerdictShots, Refusal>>;
         // One instance on the work thread, its artifacts apart (gpu::kReferenceKernels); each network built,

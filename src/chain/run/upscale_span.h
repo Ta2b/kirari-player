@@ -42,7 +42,7 @@ class SpanStage {
     bool held = false;  // the pair is a held drawing
     gpu::Reduction reduce;
     std::uint32_t intermediates = 0;
-    bool shown_source = false;  // the last frame written is a source
+    bool shown_source = false;  // the previous source is on screen
   };
   // Does the frame take over the anchor's SPAN (held drawing, or copy of a blended hold)? True if it does.
   // Its buffer is chosen here.
@@ -60,8 +60,6 @@ class SpanStage {
   // SPAN of the current frame into its buffer, once (no pass on a held drawing: the previous frame's);
   // nothing on another chain.
   std::expected<void, Refusal> current();
-  // The warp of the next pair will need it, and it is not done.
-  bool awaited() const { return engines_.warps_spanned() && !done_; }
   // SPAN of the b of a blended hold into the free buffer, once per hold; nothing outside a leading
   // pair, nor on another chain.
   std::expected<void, Refusal> smooth_right();

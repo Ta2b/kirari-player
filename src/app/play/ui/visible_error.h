@@ -1,5 +1,5 @@
-// An error told to the user: a sentence in the interface's language, never the technical detail of a refusal
-// (written in French, in the log). The detail stays in the log: the caller logs it.
+// An error told to the user: a sentence in the interface's language, not the technical detail of a refusal,
+// which the caller writes to the log. Only an update's refusals already carry their sentence (update_error).
 #pragma once
 
 #include <array>
@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/pumped_task.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -18,6 +19,8 @@ namespace kirari::app::play {
 // Refusals to state plainly on opening: the refusal key tells them apart.
 inline constexpr std::string_view kDolbyVision5Key = "dolby-vision-5";
 inline constexpr std::string_view kAudioOnlyKey = "audio-only";
+inline constexpr std::string_view kFileMissingKey = "file-missing";
+inline constexpr std::string_view kFolderKey = "folder";
 inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";
 inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";
 inline constexpr std::string_view kSurfaceLostKey = "surface-lost";  // the screen, not the card
@@ -27,6 +30,10 @@ inline constexpr std::string_view kSpanOddSizeKey = "span.odd-size";
 inline constexpr std::string_view kExportOddSizeKey = "export.odd-size";
 inline constexpr std::string_view kExportOddSourceKey = "export.odd-source";
 inline constexpr std::string_view kExportFatKey = "export.fat32";
+// A source that changes size: an export, whose file has a single one, and timestamps that start over where
+// the container gives no other way to what follows (player/source_resize.h).
+inline constexpr std::string_view kExportResizedKey = "export.resized";
+inline constexpr std::string_view kStartsOverKey = "source.starts-over";
 inline constexpr std::string_view kTemporalFixSizeKey = "temporal-fix.size";
 
 // --- Code families ---
@@ -56,6 +63,7 @@ enum class ErrorFamily : std::uint8_t {
   Driver,
   Internal,
   Encode,
+  Resized,
 };
 
 inline constexpr std::array kErrorFamilies{
@@ -65,7 +73,7 @@ inline constexpr std::array kErrorFamilies{
     std::pair{RefusalCode::HwDecodeUnavailable, ErrorFamily::Unreadable},
     std::pair{RefusalCode::TrackUnavailable, ErrorFamily::Unreadable},
     std::pair{RefusalCode::FormatUnsupported, ErrorFamily::Unreadable},
-    std::pair{RefusalCode::SourceResized, ErrorFamily::Unreadable},
+    std::pair{RefusalCode::SourceResized, ErrorFamily::Resized},
     std::pair{RefusalCode::FileUnreadable, ErrorFamily::FileIo},
     std::pair{RefusalCode::FileUnwritable, ErrorFamily::FileIo},
     std::pair{RefusalCode::IoFailed, ErrorFamily::FileIo},
@@ -135,6 +143,9 @@ inline std::string keyed_error(std::string_view key) {
   if (key == kDolbyVision5Key)
     return i18n::tr("Dolby Vision profile 5 is not supported (no HDR10 or SDR picture in this file)");
   if (key == kAudioOnlyKey) return i18n::tr("this file has sound only, no picture to play");
+  if (key == kFileMissingKey) return i18n::tr("the file is not there (moved, or its drive is unplugged)");
+  if (key == kFolderKey) return i18n::tr("this is a folder, not a video");
+  if (key == kNoAnswerKey) return i18n::tr("its disk or network share does not answer");
   if (key == kImageSubtitlesKey)
     return i18n::tr("image subtitles (PGS, VobSub) are not supported: no subtitles");
   if (key == kSubtitlesLostKey)
@@ -151,6 +162,10 @@ inline std::string keyed_error(std::string_view key) {
     return i18n::tr(
         "this drive is FAT32, where a file stops at 4 GiB: choose a folder on an NTFS, exFAT or "
         "ext4 drive");
+  if (key == kExportResizedKey)
+    return i18n::tr("the video changes size partway, and an exported file keeps a single size");
+  if (key == kStartsOverKey)
+    return i18n::tr("the video changes size and its timestamps start over: what follows cannot be reached");
   if (key == kTemporalFixSizeKey)
     return i18n::tr("temporal stabilization needs even work dimensions (multiples of four at half size)");
   return {};
@@ -211,6 +226,8 @@ inline std::string visible_error(const Refusal& refusal) {
       return i18n::tr("an internal task failed: restart the player");
     case detail::ErrorFamily::Encode:
       return i18n::tr("the export could not encode the video");
+    case detail::ErrorFamily::Resized:
+      return i18n::tr("the video changes size too often to be played");
     case detail::ErrorFamily::Other:
       break;
   }

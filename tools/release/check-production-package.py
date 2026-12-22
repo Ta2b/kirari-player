@@ -35,6 +35,27 @@ PLAYER_DIRS = {"linux": {"luts", "lib", "fonts", "licenses"}, "windows": {"luts"
 # The licence texts the shipped libraries require beside them (LGPL, copyright notices), by component:
 # licenses/<name>/… under Linux (linux-from-source.sh), licenses/<port>.txt under Windows (vcpkg's copyright).
 REQUIRED_LICENCES = {"ffmpeg", "libplacebo", "libass", "sdl3"}
+# The encoders an export tries first on an NVIDIA card (src/export/encoder_choice.cpp), by the name FFmpeg
+# registers in libavcodec. A build whose configure was not asked for NVENC lacks them without an error, and the
+# export then falls back to another encoder without its settings.
+REQUIRED_ENCODERS = ("hevc_nvenc", "av1_nvenc", "h264_nvenc")
+LIBAVCODEC = {"linux": re.compile(r"lib/libavcodec\.so\.\d+"), "windows": re.compile(r"avcodec-\d+\.dll")}
+
+
+class Contents:
+    """What the checks read from a package, picked up while its entries are listed."""
+
+    def __init__(self, platform):
+        self.platform = platform
+        self.file_list = None
+        self.encoders = None  # the required encoders found in libavcodec; None: no libavcodec
+
+    def take(self, name, read):
+        if name == "kirari-files.txt":
+            self.file_list = read().decode("utf-8")
+        elif LIBAVCODEC[self.platform].fullmatch(name):
+            library = read()
+            self.encoders = {encoder for encoder in REQUIRED_ENCODERS if encoder.encode() + b"\0" in library}
 
 
 def manifest():
@@ -46,20 +67,17 @@ def kind(path):
     return "link" if path.is_symlink() else "directory" if path.is_dir() else "file" if path.is_file() else "special"
 
 
-def stage_entries(root):
+def stage_entries(root, contents):
     if not root.is_dir():
         raise ValueError(f"package folder missing: {root}")
     for path in root.rglob("*"):
-        yield path.relative_to(root).as_posix(), kind(path)
+        name = path.relative_to(root).as_posix()
+        if path.is_file():
+            contents.take(name, path.read_bytes)
+        yield name, kind(path)
 
 
-def stage_file_list(root):
-    path = root / "kirari-files.txt"
-    return path.read_text(encoding="utf-8") if path.is_file() else None
-
-
-def archive_entries(archive, platform, file_list):
-    """The entries; file_list[0] receives the content of kirari-files.txt on the way."""
+def archive_entries(archive, platform, contents):
     top = "kirari-linux-x64" if platform == "linux" else "kirari"
 
     def relative(name):
@@ -76,8 +94,8 @@ def archive_entries(archive, platform, file_list):
         with tarfile.open(archive, "r|gz") as tar:
             for item in tar:
                 name = relative(item.name)
-                if name == "kirari-files.txt" and item.isfile():
-                    file_list[0] = tar.extractfile(item).read().decode("utf-8")
+                if item.isfile():
+                    contents.take(name, lambda: tar.extractfile(item).read())
                 yield name, "file" if item.isfile() else "directory" if item.isdir() else "link"
     else:
         with zipfile.ZipFile(archive) as zip_file:
@@ -85,8 +103,8 @@ def archive_entries(archive, platform, file_list):
                 mode = item.external_attr >> 16
                 regular = stat.S_IFMT(mode) in (0, stat.S_IFREG)
                 name = relative(item.filename)
-                if name == "kirari-files.txt" and regular and not item.is_dir():
-                    file_list[0] = zip_file.read(item).decode("utf-8")
+                if regular and not item.is_dir():
+                    contents.take(name, lambda: zip_file.read(item))
                 yield name, "directory" if item.is_dir() else "file" if regular else "link"
 
 
@@ -164,6 +182,13 @@ def check_file_list(listed, files, platform):
         raise ValueError("kirari-files.txt names absent files: " + ", ".join(absent))
 
 
+def check_encoders(found):
+    if found is None:
+        raise ValueError("libavcodec missing from the package")
+    if missing := [name for name in REQUIRED_ENCODERS if name not in found]:
+        raise ValueError("libavcodec built without " + ", ".join(missing))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     choice = parser.add_mutually_exclusive_group(required=True)
@@ -174,12 +199,12 @@ def main():
     parser.add_argument("--without-cuda", action="store_true", help="local/CI package without the CUDA module, never public")
     args = parser.parse_args()
     try:
-        file_list = [None]
-        entries = list(stage_entries(args.stage) if args.stage else
-                       archive_entries(args.archive, args.platform, file_list))
+        contents = Contents(args.platform)
+        entries = list(stage_entries(args.stage, contents) if args.stage else
+                       archive_entries(args.archive, args.platform, contents))
         check(entries, args.platform, args.without_models, args.without_cuda)
-        listed = stage_file_list(args.stage) if args.stage else file_list[0]
-        check_file_list(listed or "", [name for name, entry_kind in entries if entry_kind in ("file", "link")],
+        check_encoders(contents.encoders)
+        check_file_list(contents.file_list or "", [name for name, entry_kind in entries if entry_kind in ("file", "link")],
                         args.platform)
     except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as error:
         print(error, file=sys.stderr)

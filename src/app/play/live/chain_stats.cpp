@@ -34,6 +34,17 @@ std::string free_status_text(const core::FreeInfo& info) {
   return text;
 }
 
+bool free_status_news(const core::FreeInfo& written, const core::FreeInfo& now) {
+  constexpr double kGapStep = 1.25;
+  constexpr std::uint32_t kLostStep = 10;    // a few frames lost one by one stay on the same line
+  if (now.lost < written.lost) return true;  // counted from zero again: the mode restarted
+  if (now.lost - written.lost > std::max(kLostStep, written.lost / 2)) return true;
+  if ((written.step_us > 0) != (now.step_us > 0)) return true;
+  const auto was = static_cast<double>(written.step_us);
+  const auto is = static_cast<double>(now.step_us);
+  return is > was * kGapStep || is * kGapStep < was;
+}
+
 // --- Counters and frame rates ---
 
 std::optional<std::string> ChainStats::rife() const {

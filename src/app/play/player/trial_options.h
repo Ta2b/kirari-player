@@ -142,9 +142,6 @@ inline constexpr TrialOption kTrialEnv[]{
     {"KIRARI_AB_GMFLOW_ATTN_PADDING",         Trial::Secours, "2027-02-05", "docs/engines.md"},
     // Measure: nsys with and without KIRARI_AB_GMFSS_GRID_TAIL=0, GMFSS alone at 1080p, the GridNet range.
     {"KIRARI_AB_GMFSS_GRID_TAIL",             Trial::Secours, "2027-02-05", "docs/engines.md"},
-    // Measure: the GMFSS cross parity ([gmfss], ctest -L parity) with KIRARI_AB_GMFSS_PACKED_SPLATS=1 (the order of
-    // the sums), then made the default or deleted.
-    {"KIRARI_AB_GMFSS_PACKED_SPLATS",         Trial::Essai, "2027-02-05", "docs/engines.md"},
     // Presentation.
     // Measure: ABBA of the display losses in HDR10, --b-env="KIRARI_AB_GRADE_QUEUE_WAIT=1".
     {"KIRARI_AB_GRADE_QUEUE_WAIT",            Trial::Secours, "2027-01-31", "docs/anime-hdr.md"},
@@ -204,7 +201,8 @@ inline constexpr TrialOption kTrialReservedPaths[]{
     // them, GMFSS alone at 1080p, nsys GridNet range.
     {"gmfss_grid_masks",                      Trial::Secours, "2027-02-28", "docs/engines.md"},
     // The splats written straight into the native GridNet's input (nets/gmfss/backend_fused.cpp,
-    // gpu::kTrialGmfssDirectSplats). Measure: as gmfss_grid_masks, splats and fusion range.
+    // gpu::kTrialGmfssDirectSplats). Measure: as gmfss_grid_masks, splats and fusion range, and the GMFSS cross
+    // parity ([gmfss], ctest -L parity): the order of the sums changes.
     {"gmfss_direct_splats",                   Trial::Secours, "2027-02-28", "docs/engines.md"},
     // The indexed splats (nets/gmfss/backend.cpp). Measure: as gmfss_grid_masks, splats and fusion range.
     {"gmfss_indexed_splats",                  Trial::Secours, "2027-02-28", "docs/engines.md"},

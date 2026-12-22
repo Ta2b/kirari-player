@@ -328,7 +328,10 @@ TEST_CASE("Export: the destination refused before the engines", "[app][export]")
   // A name the file system refuses (past 255 bytes) is refused now, not after hours of encoding.
   CHECK(destination_problem(dir.path / (std::string(300, 'a') + ".mkv"), source, 0, never_fat));
   // Room: a floor larger than any disk.
-  CHECK(destination_problem(output, source, std::numeric_limits<std::uintmax_t>::max() / 2, never_fat));
+  const auto full =
+      destination_problem(output, source, std::numeric_limits<std::uintmax_t>::max() / 2, never_fat);
+  REQUIRE(full);
+  CHECK(visible_error(*full) == "pas assez de place sur le disque");
 }
 
 // E41-03: a FAT32 drive stops a file at 4 GiB, after tens of minutes of export; it is refused up front, with

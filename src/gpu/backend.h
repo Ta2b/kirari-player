@@ -95,7 +95,8 @@ struct BackendInit {
   std::uint32_t trials = 0;
   // "Check kernels" (Video > General > Advanced, --no-kernel-check). The Vulkan backend compares each chosen
   // layer with its direct kernel and runs the end-to-end gate at build time; unchecked, it does not, and
-  // keeps float sums only (tune/autotune.h, TunerOptions::verify).
+  // interpolation and TemporalFix keep float sums only; SPAN keeps coopmat_acc16 (tune/autotune.h,
+  // TunerOptions::verify).
   bool kernel_check = true;
   // Filled when kirari_backend_create returns nullptr: AbiMismatch, DeviceMismatch, LibraryUnavailable…;
   // nullptr if the caller does not want it.

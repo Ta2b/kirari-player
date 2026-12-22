@@ -2,6 +2,8 @@
 // stopped to reopen the video with them.
 #include "app/play/ui/loading_settings.h"
 
+#include <filesystem>
+#include <optional>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -23,6 +25,12 @@ std::optional<PlaySettings> LoadingChange::replay(const PlaySettings& opened) {
   const std::optional<PlaySettings> changed = std::exchange(live, std::nullopt);
   if (!changed) return std::nullopt;
   return follow_running(*changed, shown, opened);
+}
+
+std::optional<PlaySettings> LoadingChange::left_by_close(const std::optional<PlaySettings>& unsaved,
+                                                         const PlaySettings& asked) {
+  if (auto changed = replay(unsaved.value_or(asked))) return changed;
+  return unsaved;
 }
 
 PlaySettings LoadingChange::settings_or(const PlaySettings& current) const {
@@ -68,21 +76,23 @@ void take_loading_inputs(PlayerUi& ui, std::vector<Input>& actions, LoadingChang
     log_channel("app")->info("preparation stopped: a menu setting asks to reopen the video");
 }
 
+Reopen reopen_stopped(const LoadingChange& change, const PlaySettings& settings,
+                      std::optional<std::filesystem::path> dropped) {
+  if (dropped) return {.settings = change.settings_or(settings), .next_file = std::move(dropped)};
+  return {.settings = change.settings_or(settings),
+          .engines = change.engines,
+          .calibrate = change.calibrate,
+          .restart = change.restart.has_value()};
+}
+
 std::optional<Reopen> stopped_preparation(Player& p, const Refusal& refusal, const PlaySettings& settings,
                                           std::int64_t start_us, bool start_paused) {
-  if (refusal.key == kDroppedVideoKey && p.dropped_video) {
-    // A video dropped during an engine build: playback switches to it.
-    return Reopen{
-        .settings = settings, .position_us = start_us, .next_file = std::exchange(p.dropped_video, {})};
-  }
-  if (refusal.key != kSettingsChangedKey) return std::nullopt;
-  LoadingChange change = std::exchange(p.loading, {});
-  Reopen reopen{.settings = change.settings_or(settings),
-                .position_us = start_us,
-                .paused = start_paused,
-                .engines = change.engines,
-                .calibrate = change.calibrate,
-                .restart = change.restart.has_value()};
+  std::optional<std::filesystem::path> dropped;
+  if (refusal.key == kDroppedVideoKey) dropped = std::exchange(p.dropped_video, {});
+  if (!dropped && refusal.key != kSettingsChangedKey) return std::nullopt;
+  Reopen reopen = reopen_stopped(std::exchange(p.loading, {}), settings, std::move(dropped));
+  reopen.position_us = start_us;
+  reopen.paused = start_paused;
   return reopen;
 }
 

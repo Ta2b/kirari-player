@@ -1,9 +1,13 @@
 // The system's output devices (devices.h), read through SDL3.
 #include "audio/devices.h"
 
+#include <algorithm>
+
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_stdinc.h>
+
+#include "audio/pcm.h"
 
 namespace kirari::audio {
 
@@ -53,6 +57,10 @@ std::vector<AudioDevice> playback_devices() {
     mark_default_device(out, name != nullptr ? name : "");
   }
   return out;
+}
+
+int queue_channels(int device_channels) {
+  return std::clamp(device_channels, 2, limits::kMaxChannels);
 }
 
 std::optional<AudioDevice> resolve_device(const std::vector<AudioDevice>& devices, std::string_view name) {

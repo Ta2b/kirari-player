@@ -95,6 +95,16 @@ GmfssUse gmfss_wanted(const PlaySettings& settings) {
   return settings.motion_engine == MotionEngine::Gmfss ? GmfssUse::Only : GmfssUse::Off;
 }
 
+std::expected<FixedGmfss, Refusal> fixed_gmfss(const GmfssModels& models, WorkSize size,
+                                               const kernels::RifeGeometry& g,
+                                               const std::filesystem::path& dir) {
+  auto graphs = static_gmfss(models, g.padded_width, g.padded_height, dir);
+  if (!graphs) return std::unexpected(std::move(graphs.error()));
+  NativeNetwork judged{
+      .role = NativeRole::Gmfss, .model = models.pair, .fusion = models.fusion, .size = size, .geometry = g};
+  return FixedGmfss{.graphs = std::move(*graphs), .judged = std::move(judged)};
+}
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& init, ChainEngines& c,
                                              const PlaySettings& settings, InnerFallbacks& inner,
@@ -139,11 +149,11 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
     inner.failed(ChainStage::Motion, key, refusal, StagePart::Gmfss);
     return true;
   };
-  auto fixed = static_gmfss(chosen, g.padded_width, g.padded_height, paths::derived_models(p.paths));
+  auto fixed = fixed_gmfss(chosen, size, g, paths::derived_models(p.paths));
   if (!fixed) return refused(fixed.error());
   const auto attempt = [&](bool native) -> GmfssLoad {
-    if (!native) return build_gmfss_networks(p, init, *c.backend, *fixed, g, false);
-    GmfssModels cut = *fixed;
+    if (!native) return build_gmfss_networks(p, init, *c.backend, fixed->graphs, g, false);
+    GmfssModels cut = fixed->graphs;
     if (auto manifests = select_gmfss_manifests(cut, g.padded_height / 2, g.padded_width / 2); !manifests)
       return std::unexpected(std::move(manifests.error()));
     return build_gmfss_networks(p, init, *c.backend, cut, g, cuda_direct);
@@ -155,13 +165,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   if (!*loaded) return false;
   c.gmfss_pair = std::move((**loaded).pair);
   c.gmfss_fusion = std::move((**loaded).fusion);
-  // The reference builds the whole graphs.
-  if (cuda_direct)
-    c.native_networks.push_back({.role = NativeRole::Gmfss,
-                                 .model = fixed->pair,
-                                 .fusion = fixed->fusion,
-                                 .size = size,
-                                 .geometry = g});
+  if (cuda_direct) c.native_networks.push_back(std::move(fixed->judged));
   configure_gmfss(c, size);
   return true;
 }

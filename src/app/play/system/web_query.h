@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <stop_token>
 #include <string>
@@ -55,6 +56,20 @@ struct PrivateAnswer {
 std::expected<PrivateAnswer, Refusal> query_https_private(const PrivateQuery& query,
                                                           const std::filesystem::path& private_dir,
                                                           int max_seconds, const std::stop_token& stop);
+
+// The two questions as the list tracking asks them (list_tracker.h): query_https and query_https_private in
+// the player, answers of their own in the tests.
+struct WebQueries {
+  std::function<std::expected<std::string, Refusal>(std::string_view url,
+                                                    std::optional<std::string_view> json_body,
+                                                    int max_seconds, const std::stop_token& stop)>
+      open;
+  std::function<std::expected<PrivateAnswer, Refusal>(const PrivateQuery& query,
+                                                      const std::filesystem::path& private_dir,
+                                                      int max_seconds, const std::stop_token& stop)>
+      with_token;
+};
+WebQueries system_queries();
 
 // The arguments of a private question whose configuration is config_file (exposed for the tests).
 std::vector<std::string> private_query_args(std::string_view url, std::string_view config_file,

@@ -33,8 +33,8 @@ struct Reopen {
   bool next_paused = false;                        // open it paused (PlayFile)
   // The wizard wrote play.toml: nothing to rewrite there, the reopened video reads it again.
   bool settings_written = false;
-  // The window has changed screen; the preset rebuilds the chain for it (work height, multiplier) before
-  // reopening.
+  // The window has changed screen, or the source its size; the preset rebuilds the chain for it (work height,
+  // multiplier) before reopening.
   bool rederive = false;
 };
 

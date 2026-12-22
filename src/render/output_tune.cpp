@@ -111,8 +111,11 @@ OutputTune output_tune(const GradeParams& params, std::span<const CubeLut* const
   tune.white = std::min(compress_neutral(pile_white, reference, tune.curve_peak), panel_peak);
   // The "Surface white" slider, as a share of the peak: the curve is solved to render white at this level,
   // all other surfaces follow the same curve. Lower than the stack, below Reinhard alone, with a gain;
-  // higher, the curve relaxes toward the identity, and what passes the peak is clipped (kwin_peak).
-  const double target = params.white_level * panel_peak;
+  // higher, the curve relaxes toward the identity, and what passes the peak is clipped (kwin_peak). Never
+  // under the reference white, as long as the panel reaches it: on a dim display, a share of the peak would
+  // make the image's white darker than the desktop's.
+  double target = params.white_level * panel_peak;
+  if (target > 0.0 && reference < panel_peak) target = std::max(target, reference);
   if (pile && target > 0.0 && std::abs(target - tune.white) > 0.5) {
     const SurfaceCurve curve = surface_curve_for(pile_white, target, reference);
     tune.curve_peak = curve.peak;

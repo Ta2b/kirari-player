@@ -1,7 +1,8 @@
 # Network engines
 
 The player runs SPAN or ArtCNN (upscaling), TemporalFix (stabilization) and interpolation (RIFE, DistilDRBA,
-GMFSS) on one of two backends, chosen at first launch or in Video > General and kept in `settings.toml`.
+GMFSS) on one of two backends, chosen at first launch or in Video > General and kept in `settings.toml`. An RTX
+that arrives after the first launch is offered CUDA once, on the first video (`engine_offer`).
 
 | Backend | Cards | Code |
 |---|---|---|
@@ -101,7 +102,8 @@ measure on the card. A refusal moves the whole chain to Vulkan, with a notice on
 preset, the chain is derived again for Vulkan's tier before it loads there. Without a Vulkan module to take over,
 the refused network's stage goes (SPAN, TemporalFix or interpolation) until "Retry". A network the native side
 could not run is refused without being kept, unless it lost the CUDA context on a kernel fault (kept as a
-crash). A device lost while the CUDA chain loads is kept like one in playback. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):
+crash); the networks after it are then left without a verdict. A device lost while the CUDA chain loads is kept
+like one in playback. A device lost in playback with a CUDA chain (`src/app/play/engines/cuda_loss.h`):
 an error that names a kernel fault (illegal address, assert) on a screen that still answers is kept as our crash
 for 30 days; a TDR or an error of the environment (timeout, 999, ECC) is kept as a first loss, and a second one
 with the same chain within 30 minutes keeps it for 3 days; a loss on waking from sleep is not held. A kept crash
@@ -323,7 +325,8 @@ float input to the fused engine, to measure on the card first.
 
 - `--profile-dispatches`: time per dispatch in the log.
 - `--vk-no-matrix`: runs without cooperative matrices, to compare with cards that lack them.
-- `--vk-autotune`: measures every layer on this card, ignoring the tables.
+- `--vk-autotune`: measures every layer on this card, ignoring the tables. Vulkan engine only: under CUDA, the default
+  on an RTX card, the log and the screen say that it has no effect.
 - `KIRARI_AB_VK_PIPELINE_STATS=1`: each Vulkan pipeline logs its compiler statistics
   (`VK_KHR_pipeline_executable_properties`: registers, local and shared memory) with its specialization
   constants.
@@ -410,13 +413,13 @@ to compare or fall back.
   fusion's half images, so they were deleted with their trials. Their gains were never measured at 960 × 576.
 - **GMFSS** (RTX 4070 Ti, fusion at 960 × 576):
   - `KIRARI_AB_GMFSS_GRID_TAIL` (Secours): GridNet's output processed by bands in a ring; no time recorded.
-    Decided by 2027-02-05 on nsys with and without `=0`, GMFSS alone at 1080p, the GridNet range;
-  - `KIRARI_AB_GMFSS_PACKED_SPLATS=1|2` (Essai): splats grouped by eight channels, splats and fusion 25.42 →
-    24.12 ms in playback, displayed rate unchanged. It changes the order of the sums: decided by 2027-02-05 on the
-    GMFSS cross parity (`ctest -L parity`) with it, then made the default or deleted.
+    Decided by 2027-02-05 on nsys with and without `=0`, GMFSS alone at 1080p, the GridNet range.
 
   Measured and decided, so removed with their switch: the splat window (`KIRARI_AB_GMFSS_SPLAT_CROP`, splats and
-  fusion 25.60 → 26.67 ms, slower in playback: deleted), FeatureNet reuse between two pairs (the second
+  fusion 25.60 → 26.67 ms, slower in playback: deleted), the splats grouped by eight channels
+  (`KIRARI_AB_GMFSS_PACKED_SPLATS`, splats and fusion 25.42 → 24.12 ms in playback, displayed rate unchanged: the
+  switch no longer changed anything, the path being on where `gmfss_direct_splats` allows it and refused elsewhere),
+  FeatureNet reuse between two pairs (the second
   consecutive pair at 19.47 ms median against 21.95 ms, same FP16 codes: always on, `--no-gmfss-feature-reuse` is
   read without effect) and FeatureNet's tile widths (`gmfss_feature_width`, above).
 - **Vulkan**:

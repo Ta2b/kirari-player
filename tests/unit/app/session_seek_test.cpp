@@ -75,6 +75,25 @@ TEST_CASE(
   CHECK(rig.stages.log.back() == "seek 1066732");
 }
 
+// The same, from a source shown at the vsync before its pts: the seek gives it back at its own.
+TEST_CASE("Frame by frame in VFR: the source shown at a vsync does not block the next step",
+          "[app][session]") {
+  kirari::app::play::FrenchUi french;
+  SourceRate rate;
+  rate.period_us = 16'683;
+  Rig rig(SessionConfig{.duration_us = 60'000'000, .extra = &rate});
+  RingFrame shown = ring_frame(0, 994'000);
+  shown.source_us = 1'000'000;
+  rig.session.handle(shown);
+  rig.tick();
+  rig.session.command(cmd::StepFrame{.direction = 1});
+  CHECK(rig.stages.log.back() == "seek 1025024");
+  rig.session.handle(ring_frame(1, 1'000'000, 1));
+  rig.tick();
+  rig.session.command(cmd::StepFrame{.direction = 1});
+  CHECK(rig.stages.log.back() == "seek 1041707");  // beyond the end of the shown frame
+}
+
 TEST_CASE("A pause refused by the audio mailbox is repeated on the next turn (A13-06)", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
@@ -128,7 +147,9 @@ TEST_CASE("Resuming after steps taken from the queue: an exact seek resyncs the 
   REQUIRE(rig.shown_pts() == 1'041'667);
   rig.stages.log.clear();
   rig.session.command(cmd::Play{});
-  CHECK(rig.stages.log == std::vector<std::string>{"pause", "flush 1", "seek 1041667"});
+  // The middle of the shown source: its start, rounded to the millisecond by the file, would give back the
+  // one before.
+  CHECK(rig.stages.log == std::vector<std::string>{"pause", "flush 1", "seek 1062500"});
   CHECK_FALSE(rig.session.paused());
   // Without steps in the queue, the resume starts from the shown frame, without a seek.
   rig.session.handle(ring_frame(2, 1'041'667, 1));
@@ -225,6 +246,42 @@ TEST_CASE("A seek past a too short duration is not brought back to it (F25-06)",
 }  // namespace kirari::app::play
 
 namespace kirari::app::play {
+
+// An exact seek to a chapter shows the image on screen at its start, which begins just before it: paused
+// there, the chapter is the one asked for, and the next step leaves it.
+TEST_CASE("Paused at the start of a chapter, the player is in it", "[app][session][chapters]") {
+  kirari::app::play::FrenchUi french;
+  const std::vector<ChapterMark> chapters{
+      {.start_us = 0, .title = "Cold open"},
+      {.start_us = 90'006'583, .title = "Opening"},
+      {.start_us = 180'000'000, .title = "Part A"},
+  };
+  Rig rig(SessionConfig{.duration_us = 1'440'000'000, .chapters = chapters});
+  rig.session.handle(ring_frame(0, 1'000'000));
+  rig.tick();
+  rig.session.command(cmd::Pause{});
+  rig.session.command(cmd::Seek{.target_us = 90'006'583});
+  rig.session.handle(ring_frame(1, 89'965'000, 1));  // a Matroska image: 42 ms, pts to the millisecond
+  rig.tick();
+  ControlsView view = rig.session.view();
+  CHECK(view.position_us == 89'965'000);
+  CHECK(chapter_at(view.chapters, view.chapter_us()) == 1U);
+  CHECK(chapter_step_target(view.chapters, view.chapter_us(), view.duration_us, 1) == 180'000'000);
+  CHECK(chapter_step_target(view.chapters, view.chapter_us(), view.duration_us, -1) == 0);
+  // "Skip opening" while paused: the opening is over.
+  CHECK(credits_skip_target(view.chapters, view.chapter_us(), view.duration_us) == 180'000'000);
+  rig.session.command(cmd::Seek{.target_us = 180'000'000});
+  rig.session.handle(ring_frame(2, 179'971'000, 2));
+  rig.tick();
+  view = rig.session.view();
+  CHECK_FALSE(credits_skip_target(view.chapters, view.chapter_us(), view.duration_us));
+  // A keyframe seek does not reach its target: the shown image alone says the chapter.
+  rig.session.command(cmd::Seek{.target_us = 90'500'000, .exact = false});
+  rig.session.handle(ring_frame(3, 85'000'000, 3));
+  rig.tick();
+  view = rig.session.view();
+  CHECK(chapter_at(view.chapters, view.chapter_us()) == 0U);
+}
 
 // A held arrow on a long GOP: the fast seek lands on the keyframe nearest its target, which can be behind
 // the shown frame. The next repeat starts from the target, not from that keyframe (F25-03).

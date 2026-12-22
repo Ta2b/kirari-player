@@ -16,6 +16,10 @@
 #include <utility>
 #include <vector>
 
+extern "C" {
+#include <libavutil/mathematics.h>
+}
+
 #include "core/clock.h"
 #include "core/thread.h"
 #include "core/thread_role.h"
@@ -24,8 +28,10 @@
 #include "media/flash_dimmer.h"
 #include "media/flash_guard.h"
 #include "media/log.h"
+#include "media/selection.h"
 #include "media/shot_probe_steps.h"
 #include "media/shot_rhythm.h"
+#include "media/telecine.h"
 #include "media/video_decoder.h"
 
 namespace kirari::media {
@@ -39,7 +45,9 @@ namespace {
 // playback to have shown a second one.
 class Analysis {
  public:
-  Analysis(ShotTimeline& timeline, bool starts_at_cut) : timeline_(timeline), cutter_(starts_at_cut) {}
+  // cut_slack_us: how far playback can show an image from the instant it has here.
+  Analysis(ShotTimeline& timeline, bool starts_at_cut, std::int64_t cut_slack_us)
+      : timeline_(timeline), cutter_(starts_at_cut), cut_slack_us_(cut_slack_us) {}
   // A stopped analysis returns the gains it holds back, as at a jump: otherwise its last seconds would stay
   // marked as waiting.
   ~Analysis() {
@@ -61,20 +69,22 @@ class Analysis {
     if (from) timeline_.add_flash({.from_us = *from, .until_us = flashes_.limited_until()});
     dimmer_.push(frame.pts_us, cells, from, flashes_.limited_until(), flashes_.danger_red());
     deliver();
+    if (!first_us_) first_us_ = frame.pts_us;
     if (auto shot = cutter_.push(frame)) {
-      timeline_.add(*shot);
+      add(*shot, true);
       dimmer_.cut(shot->end_us);
     }
   }
   // The current shot is closed at end_us.
   void finish(std::int64_t end_us) {
-    for (const Shot& shot : cutter_.finish(end_us)) timeline_.add(shot);
+    for (const Shot& shot : cutter_.finish(end_us)) add(shot, shot.end_us < end_us);
     dimmer_.finish();
     deliver();
   }
   // A new cutting: its first shot only has a real cut before it at the start of the video.
   void restart(bool starts_at_cut) {
     cutter_ = ShotCutter(starts_at_cut);
+    first_us_.reset();
     flashes_.reset();
     dimmer_.finish();
     deliver();
@@ -83,6 +93,12 @@ class Analysis {
   }
 
  private:
+  // A cut goes between its two images, the first of the next shot shown up to cut_slack_us early.
+  void add(Shot shot, bool cut_after) {
+    if (shot.start_us != first_us_) shot.start_us -= cut_slack_us_;
+    if (cut_after) shot.end_us -= cut_slack_us_;
+    timeline_.add(shot);
+  }
   // The gains returned go to the timeline, with the instant from which the dimmer still holds images back.
   void deliver() {
     timeline_.add_dims(dimmer_.take());
@@ -95,6 +111,8 @@ class Analysis {
   FlashDimmer dimmer_;
   RhythmProbe rhythm_;
   std::vector<float> luma_;  // the grid of the last measured image
+  std::int64_t cut_slack_us_ = 0;
+  std::optional<std::int64_t> first_us_;  // the first image since the start or the last jump
 };
 
 }  // namespace
@@ -108,27 +126,38 @@ struct Opened {
   Demuxer demuxer;
   int track = 0;
   VideoDecoder decoder;
+  std::int64_t cut_slack_us = 0;  // see cut_slack_of
 };
+
+// An inverse telecine spaces its images evenly from the first one read (Deinterlacer::resync): playback,
+// which starts at each seek, gives the same image another instant than the analysis. Half an image, the most
+// a cut can leave on each side.
+std::int64_t cut_slack_of(const TrackInfo& track) {
+  if (!track.inverse_telecine || track.frame_rate.num <= 0) return 0;
+  return av_rescale(500'000, track.frame_rate.den, track.frame_rate.num);
+}
 
 std::expected<Opened, Refusal> open_video(const std::filesystem::path& file, const std::stop_token& stop,
                                           const ShotProbeOptions& options) {
   // The stop also reaches the opening of the file, on a slow share.
   auto demuxer = Demuxer::open(file, {.attachments = false}, stop);
   if (!demuxer) return std::unexpected(std::move(demuxer.error()));
-  const auto video = std::ranges::find_if(demuxer->tracks(), [](const TrackInfo& track) {
-    return track.kind == TrackKind::Video && !track.attached_picture;
-  });
-  if (video == demuxer->tracks().end())
-    return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "no video track"});
-  const int track = video->index;
+  const std::optional<int> played = played_video(demuxer->tracks());
+  if (!played) return std::unexpected(Refusal{RefusalCode::TrackUnavailable, "no video track"});
+  const int track = *played;
+  settle_fields(*demuxer, track);  // as playback: the same images come out of the fields
+  const TrackInfo* video = demuxer->track(track);
   const std::array<int, 1> keep{track};
   if (auto ok = demuxer->keep_only(keep); !ok) return std::unexpected(std::move(ok.error()));
   const int threads = options.threads > 0 ? options.threads : background_decoder_threads();
-  auto decoder = VideoDecoder::open(
-      *video, DecoderOptions{
-                  .attempts = {HwApi::Software}, .threads = threads, .cuvid_resize = options.cuvid_resize});
+  auto decoder = VideoDecoder::open(*video, DecoderOptions{.attempts = {HwApi::Software},
+                                                           .threads = threads,
+                                                           .cuvid_resize = options.cuvid_resize,
+                                                           .centred_telecine = true});
   if (!decoder) return std::unexpected(std::move(decoder.error()));
-  return Opened{.demuxer = std::move(*demuxer), .track = track, .decoder = std::move(*decoder)};
+  const std::int64_t slack = cut_slack_of(*video);
+  return Opened{
+      .demuxer = std::move(*demuxer), .track = track, .decoder = std::move(*decoder), .cut_slack_us = slack};
 }
 
 }  // namespace
@@ -145,7 +174,10 @@ struct ShotProbe::State {
   ShotProbeOptions options;
   std::atomic<std::int64_t> playhead{0};
   std::atomic<std::int64_t> seek_to{-1};
+  std::atomic<bool> hurried{false};
   std::atomic<std::int64_t> frontier{0};
+  // The end of the file: the container's duration, then the end reached; 0 until it is open.
+  std::atomic<std::int64_t> file_end{0};
   std::atomic<bool> finished{false};
   // The pre-analysis's wait (end reached, enough lead) wakes up on a jump or when playback advances, instead
   // of sleeping in fixed rounds.
@@ -292,6 +324,14 @@ void ShotProbe::set_playhead(std::int64_t us) {
   state_->wake.notify_one();  // without a lock: a missed wakeup waits at most the wait's delay
 }
 
+void ShotProbe::hurry(bool on) {
+  {
+    const std::scoped_lock lock(state_->wake_mutex);
+    state_->hurried.store(on, std::memory_order_relaxed);
+  }
+  state_->wake.notify_one();
+}
+
 void ShotProbe::seek(std::int64_t at_us) {
   {
     const std::scoped_lock lock(state_->wake_mutex);
@@ -312,6 +352,10 @@ std::optional<Refusal> ShotProbe::failure() const {
 
 std::int64_t ShotProbe::frontier_us() const {
   return state_->frontier_us();
+}
+
+std::int64_t ShotProbe::duration_us() const {
+  return state_->file_end.load(std::memory_order_relaxed);
 }
 
 // --- Analysis loop ---
@@ -342,7 +386,11 @@ std::expected<std::unique_ptr<OpenedFile>, Refusal> open_file(const std::filesys
 // One round's wait. True: the round waited, the loop starts over (a jump may have arrived).
 bool ShotProbe::State::wait_turn(const std::stop_token& stop, bool ended, ProbePace& pace) {
   const auto seek_asked = [this] { return seek_to.load(std::memory_order_relaxed) >= 0; };
-  const auto lead = [this] { return frontier_us() - playhead.load(std::memory_order_relaxed); };
+  // Hurried, the analysis is never ahead: neither the lead nor the pace holds it back.
+  const auto hurry = [this] { return hurried.load(std::memory_order_relaxed); };
+  const auto lead = [this, hurry] {
+    return hurry() ? 0 : frontier_us() - playhead.load(std::memory_order_relaxed);
+  };
   // End reached: wait for a jump, without a guard round (seek sets seek_to under wake_mutex).
   if (ended) {
     std::unique_lock lock(wake_mutex);
@@ -360,7 +408,8 @@ bool ShotProbe::State::wait_turn(const std::stop_token& stop, bool ended, ProbeP
   const std::int64_t delay = pace.delay_us(frontier_us(), lead(), host_now_us());
   if (delay <= 0) return false;
   std::unique_lock lock(wake_mutex);
-  wake.wait_for(lock, stop, std::chrono::microseconds(std::min<std::int64_t>(delay, 500'000)), seek_asked);
+  wake.wait_for(lock, stop, std::chrono::microseconds(std::min<std::int64_t>(delay, 500'000)),
+                [&] { return seek_asked() || hurry(); });
   return true;
 }
 
@@ -376,13 +425,12 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
 
   // Starts again from at_us: the current shot is closed there, a new cutting starts (its first shot has no
   // real cut before it).
-  Analysis analysis(*timeline, start_us <= 0);
+  Analysis analysis(*timeline, start_us <= 0, open->opened.cut_slack_us);
   std::int64_t last_pts = start_us;
   std::int64_t last_duration = 0;
   // The instant of the first image of a cutting started from the beginning goes to the timeline.
   bool from_origin = start_us <= 0;
-  // The end of the file: the container's duration, then the end reached.
-  std::int64_t file_end_us = open->opened.demuxer.duration_us();
+  file_end = open->opened.demuxer.duration_us();
   // The end of a skipped known zone (the jump falls back on the previous keyframe: this guard keeps it from
   // repeating); reset to zero at any other start, otherwise a second pass would decode it whole.
   std::int64_t skipped_to = -1;
@@ -415,8 +463,8 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
   bool ended = false;
   while (!stop.stop_requested()) {
     if (const std::int64_t to = seek_to.exchange(-1, std::memory_order_relaxed); to >= 0) {
-      if (const auto from = restart_for_seek(*timeline, to, pass_start, frontier_us(), file_end_us,
-                                             options.skip_known_us)) {
+      if (const auto from =
+              restart_for_seek(*timeline, to, pass_start, frontier_us(), file_end, options.skip_known_us)) {
         if (!open) {
           auto reopened = open_file(file, stop, options);
           if (!reopened) return fail(std::move(reopened.error()));
@@ -456,7 +504,7 @@ void ShotProbe::State::run(const std::stop_token& stop, std::int64_t start_us) {
     }
     if (decoder.drained()) {
       analysis.finish(last_pts + last_duration);
-      file_end_us = std::max(file_end_us, last_pts + last_duration);
+      file_end = std::max(file_end.load(), last_pts + last_duration);
       // A start mid-video (a resume, a jump): the beginning remains to be analyzed, so that the video is
       // known whole (the cache, media/shot_cache.h). Each gap is only taken up once.
       if (const std::int64_t gap = timeline->first_gap_us(); gap < timeline->end_us() && gap > filled_from) {

@@ -1,7 +1,7 @@
 // The screen's connector ("DP-2") under Wayland: two screens of the same model carry the same name for SDL
 // and the same EDID name, only the connector separates them. SDL reads wl_output's name event but does not
-// give it: we bind our own wl_output, on our queue, and find the screen's by its position in the compositor's
-// space.
+// give it: we bind our own wl_output, on our own connection, and find the screen's by its position in the
+// compositor's space.
 #pragma once
 
 #include <string>

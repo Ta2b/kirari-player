@@ -22,8 +22,8 @@ std::expected<PixelFormat, Refusal> map_pixel_format(AVPixelFormat format);
 // transfer: in SDR, it is ignored.
 std::expected<ColorInfo, Refusal> color_info(const AVFrame& frame, AVPixelFormat sw_format);
 
-// Mastering display (SMPTE ST 2086) and light levels; std::nullopt if the image carries none. A value outside
-// physical bounds is refused.
-std::expected<std::optional<HdrMetadata>, Refusal> hdr_metadata(const AVFrame& frame);
+// Mastering display (SMPTE ST 2086) and light levels; std::nullopt if the image carries none that can be
+// read. A field outside physical bounds stays unknown, and says nothing of the others.
+std::optional<HdrMetadata> hdr_metadata(const AVFrame& frame);
 
 }  // namespace kirari::media

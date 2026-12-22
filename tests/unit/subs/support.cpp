@@ -240,6 +240,16 @@ void RecordingSink::refused(const Refusal& refusal) {
   refusals_.push_back(refusal);
 }
 
+void RecordingSink::outdated() {
+  const std::scoped_lock lock(mutex_);
+  ++outdated_;
+}
+
+int RecordingSink::outdated_count() const {
+  const std::scoped_lock lock(mutex_);
+  return outdated_;
+}
+
 bool RecordingSink::wait_for_frames(std::size_t count, std::chrono::milliseconds timeout) {
   std::unique_lock lock(mutex_);
   return arrived_.wait_for(lock, timeout, [&] { return frames_.size() >= count; });

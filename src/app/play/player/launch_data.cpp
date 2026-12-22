@@ -10,13 +10,48 @@
 #include <string>
 #include <utility>
 
+#include "app/play/i18n/i18n.h"
+#include "app/play/i18n/system_language.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/settings/data_dirs.h"
+#include "app/play/settings/paths.h"
+#include "app/play/settings/settings.h"
 #include "core/log.h"
 #include "core/thread.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
+
+void set_launch_language(const std::filesystem::path& settings_file) {
+  const auto saved = peek_settings(settings_file);
+  i18n::set_language(interface_language(saved ? saved->language : kSystemInterfaceLanguage));
+}
+
+std::expected<std::string, Refusal> unregister_for_good(const PlayerPlace& place,
+                                                        const std::filesystem::path& engine_settings) {
+  auto done = unregister_player(place);
+  // Another copy still registered keeps the entry, and what settings.toml says of it.
+  if (!done || player_registered(place)) return done;
+  auto settings = load_engine_settings(engine_settings);
+  if (!settings || !settings->open_with_registered) return done;
+  settings->open_with_registered = false;
+  if (auto kept = save_engine_settings(engine_settings, *settings); !kept)
+    return std::unexpected(std::move(kept.error()));
+  return done;
+}
+
+bool register_again(const PlayerPlace& place, const std::filesystem::path& engine_settings) {
+  auto settings = load_engine_settings(engine_settings);
+  if (!settings || !settings->first_run_done || settings->open_with_registered) return false;
+  if (const auto registered = register_player(place); !registered) {
+    log_channel("app")->warn("Open with: {}", registered.error().detail);
+    return false;
+  }
+  settings->open_with_registered = true;
+  if (const auto kept = save_engine_settings(engine_settings, *settings); !kept)
+    log_channel("app")->warn("settings.toml: {}", kept.error().detail);
+  return true;
+}
 
 DataPlaces locate_launch_data(const std::filesystem::path& data, const std::filesystem::path& home,
                               const std::filesystem::path& xdg_cache, bool normal_launch) {
@@ -54,6 +89,10 @@ DataPlaces settle_data(const std::filesystem::path& data, const PlayerPlace& pla
   // Before the window, on this thread, because GNOME attaches a window to its entry when it appears and never
   // after. An entry of a few lines and an icon copied once: nothing that weighs on the launch.
   if (make_window_known(place)) said("hidden entry set, the desktop recognises the window");
+#ifdef _WIN32
+  // Before settings.toml is loaded for the session. Windows only: there, --unregister is the uninstaller's.
+  if (register_again(place, paths::engine_settings(data))) said("back in \"Open with\"");
+#endif
   purge_misplaced(user_data(data), said);
   // The purge comes before any engine build, it stays before the window; its duration is said when it is
   // noticeable, to measure what it costs at launch on a slow disk.

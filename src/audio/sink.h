@@ -20,10 +20,10 @@ struct DeviceReading {
   std::int64_t host_us = 0;
 };
 
-// Wanted format for the queue; 0 keeps the device's preferred format.
+// Wanted format for the queue; 0 leaves it to the device.
 struct OutputRequest {
   int sample_rate = 0;
-  int channels = 0;
+  int channels = 0;    // 0: the device's, taken again when the queue reopens (devices.h, queue_channels)
   std::string device;  // name of the output device (devices.h); empty or gone: the system's
   bool night = false;  // night mode: dynamics tightened at the last stage (shaper.h)
 };
@@ -63,6 +63,9 @@ class AudioSink {
   // Called, from an SDL thread, when a playback device carries the chosen device's name (headphones plugged
   // back in). Must not block.
   virtual void on_returned(std::function<void()> callback) { static_cast<void>(callback); }
+  // Called, from an SDL thread, when the format of the device under the queue changed: another default
+  // output, or another setting of the same one. Must not block.
+  virtual void on_reformatted(std::function<void()> callback) { static_cast<void>(callback); }
   // Reopens the queue on the system's default output, empty queue, paused, gain and speed kept;
   // pushed_frames() continues. To call after clear() or take_back.
   virtual std::expected<void, Refusal> reopen_default() {
@@ -72,6 +75,11 @@ class AudioSink {
   // default output. Same contract as reopen_default(). Refused: nothing to reopen.
   virtual std::expected<void, Refusal> reopen_chosen() {
     return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no chosen device to reopen"});
+  }
+  // Reopens the queue on the device it plays on, when that device no longer has the queue's channels. Same
+  // contract as reopen_default(). Refused: the channels are the same or imposed, and nothing has moved.
+  virtual std::expected<void, Refusal> reopen_in_place() {
+    return std::unexpected(Refusal{RefusalCode::AudioDeviceUnavailable, "no other channels to follow"});
   }
 };
 

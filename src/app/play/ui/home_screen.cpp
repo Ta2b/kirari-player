@@ -50,11 +50,13 @@
 #include "app/play/ui/calibration_screen.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
+#include "app/play/ui/home_display.h"
 #include "app/play/ui/home_idle.h"
 #include "app/play/ui/home_recent.h"
 #include "app/play/ui/menu/chain_choices.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "audio/devices.h"
+#include "chain/plan/auto_config.h"
 #include "chain/plan/model_choice.h"
 #include "core/clock.h"
 #include "core/engines.h"
@@ -160,7 +162,8 @@ bool native_span_here(const HomeScreen& h, const HomeState& st, bool on_cuda) {
          span_native_presumed(gpu.name);
 }
 
-// What the menu offers without an open video: the machine's models and engines, the typical source.
+// What the menu offers without an open video: the machine's models and engines, the typical source. Its HDR
+// output changes on its own, the loop gives it before each frame (HomeDisplay).
 SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const PlaySettings& running) {
   const auto model = choose_model(h.options, h.paths.home, running, h.paths.models);
   std::optional<ModelChoice> rife;
@@ -175,19 +178,16 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
   // it (BackendCaps::gmfss).
   GmfssMenuProbe probe;
   const GmfssAvailability gmfss = probe.read(places);
-  const std::int64_t period = display_period_us(h.screen.window());
   const std::optional<DisplayFacts> display = window_display(h.screen.window());
   SettingsChoices choices{
       .models = model ? model->available : std::vector<std::string>{},
       .default_model = model ? model->default_name : std::string(),
-      .source_width = kHomeSource.width,
-      .source_height = kHomeSource.height,
-      .source_fps = kHomeSource.fps,
+      .source_width = kTypicalSource.width,
+      .source_height = kTypicalSource.height,
+      .source_fps = kTypicalSource.fps,
       .source_rate = media::Rational{.num = 24000, .den = 1001},
-      .display_hz = period > 0 ? 1e6 / static_cast<double>(period) : 0.0,
       .display_vrr = display && display->vrr.value_or(false),
       .display_vrr_armed = display ? display->vrr_armed : std::nullopt,
-      .display_oled = display && display->oled,
       .rife_available = rife.has_value() || drba,
       .span_tiers =
           model ? span_tiers(model->path, {.native = native_span_here(h, st, on_cuda)}) : TierSupport{},
@@ -199,14 +199,11 @@ SettingsChoices home_choices(const HomeScreen& h, const HomeState& st, const Pla
       .rife_folder = places.empty() ? std::string() : core::to_utf8(places.front()),
       .refresh_motion_models =
           motion_models_refresh(h.options, h.paths, gpu_facts(h.screen), true, std::move(probe)),
-      .hdr_output = hdr_wanted(running.hdr_mode, h.options.sdr, content_peak_nits(h.screen.window())),
-      .auto_peak = auto_peak_nits(content_peak_nits(h.screen.window())),
       .engine_in_use = st.engines.preferred[usage(core::Usage::Upscale)],
-      .display_text = display ? describe(*display) : std::string(i18n::tr("EDID unreadable: OLED unknown")),
       .source_file = {},
-      .display_height = display_height(h.screen.window())};
+      .kernel_check_allowed = h.options.kernel_check};
   // Video > General without an open video: the card, its tier, the sound outputs, as during playback.
-  fill_host_choices(choices, h.screen, h.paths, h.settings_path.parent_path());
+  fill_host_choices(choices, h.screen, display, h.paths, h.settings_path.parent_path());
   choices.no_video = true;
   return choices;
 }
@@ -257,7 +254,7 @@ bool home_calibration(const HomeScreen& h, HomeState& st, LatestWriter& writer) 
 // The home screen switches to another network engine: settings.toml keeps it for the video that will open.
 void keep_engine(const HomeScreen& h, HomeState& st, core::EngineId id) {
   st.engines = using_engine(std::move(st.engines), id);
-  if (auto written = core::save_settings(paths::engine_settings(h.settings_path.parent_path()), st.engines);
+  if (auto written = save_engine_settings(paths::engine_settings(h.settings_path.parent_path()), st.engines);
       !written)
     log_channel("app")->warn("{}", written.error().detail);
   log_channel("app")->info("network engine: {}", engine_label(id));
@@ -267,10 +264,12 @@ void keep_engine(const HomeScreen& h, HomeState& st, core::EngineId id) {
 
 // --- Dropped files ---
 
-std::optional<std::filesystem::path> dropped_file(const SDL_Event& event) {
-  auto drop = dropped(event);
-  if (!drop || drop->kind != DropKind::Video) return std::nullopt;
-  return std::move(drop->path);
+std::optional<std::filesystem::path> dropped_on_home(HomeView& view, Dropped drop) {
+  if (drop.kind == DropKind::Video) return std::move(drop.path);
+  const std::string name = core::to_utf8(drop.path.filename());
+  log_channel("app")->info("dropped file refused: {}", name);
+  view.problem = i18n::tr_format("Not a video: {}", name);
+  return std::nullopt;
 }
 
 void raise_for_forwarded(const SDL_Event& event) {
@@ -326,25 +325,32 @@ DropKind drop_kind(const std::filesystem::path& path) {
   return DropKind::Other;
 }
 
-// The three gestures are separate and named (the window coming to the front, reading the disk, sorting by
-// extension). The disk is only read for a video.
 std::optional<Dropped> dropped(const SDL_Event& event) {
   if (event.type != SDL_EVENT_DROP_FILE || event.drop.data == nullptr) return std::nullopt;
   raise_for_forwarded(event);
   std::filesystem::path path = core::path_from_utf8(event.drop.data);
   // A folder or a file that is not a video (image, text, PDF) does not close the current playback: it would
   // not play, and the video would be lost for nothing. The sorting is done by extension, without touching the
-  // disk (a network share or a sleeping disk would block the event loop); only a "video file" is checked,
-  // because it is about to be read at once and a folder named "x.mkv" must not close playback.
+  // disk: a network share or a sleeping disk would block the event loop. Whether a "video" is there, and is
+  // not a folder named "x.mkv", is asked off this thread (drop_check.h, probe_video).
   const DropKind kind = drop_kind(path);
-  if (kind == DropKind::Video) {
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error) || error) return std::nullopt;
-  }
   return Dropped{.path = std::move(path), .kind = kind};
 }
 
 // --- Home screen loop ---
+
+namespace {
+
+// Escape: the menu closes first, then full screen.
+void step_back(const HomeScreen& h) {
+  if (h.ui.settings_open()) {
+    h.ui.close_settings();
+  } else if (h.screen.fullscreen()) {
+    h.screen.set_fullscreen(false);
+  }
+}
+
+}  // namespace
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const HomeScreen& h, HomeState& st,
@@ -354,9 +360,10 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
   PlaySettings from_file = st.saved;
   PlaySettings running = home_settings(h, st.saved);
   PlaySettings started = running;
+  HomeDisplay display(h.screen.window(), h.options.sdr);
   const auto refresh = [&] { h.ui.set_settings(running, home_choices(h, st, running), true); };
   refresh();
-  h.ui.open_settings();
+  h.ui.open_beside_home();
   const auto pick = std::make_shared<FilePick>();
   HomeView view{.problem = problem};
   const RecentStore recent = recent_store(h, st, view);
@@ -398,8 +405,9 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       last_event = host_now_us();
-      if (auto dropped = dropped_file(event)) {
-        if (!chosen) chosen = std::move(*dropped);
+      display.handle(event);
+      if (auto drop = dropped(event)) {
+        if (!chosen) chosen = dropped_on_home(view, std::move(*drop));
         continue;
       }
       if (h.ui.handle(event, host_now_us(), actions)) continue;
@@ -413,13 +421,7 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                               if (std::holds_alternative<cmd::Quit>(command)) quit = true;
                             },
                             [&](const ToggleFullscreen&) { h.screen.set_fullscreen(!h.screen.fullscreen()); },
-                            [&](const LeaveFullscreen&) {
-                              if (h.ui.settings_open()) {
-                                h.ui.close_settings();
-                              } else if (h.screen.fullscreen()) {
-                                h.screen.set_fullscreen(false);
-                              }
-                            },
+                            [&](const LeaveFullscreen&) { step_back(h); },
                             [&](const ToggleSettings&) { h.ui.toggle_settings(); },
                             [&](const ToggleMute&) {
                               static_cast<void>(h.ui.controls().toggle_mute());
@@ -433,7 +435,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
                             [&](const RestartPlayer& restart) {
                               changed(restart.settings);  // written when leaving the home screen, then the
                                                           // restart
-                              quit = ask_relaunch(h.paths, {}, std::nullopt, false, RelaunchReason::Settings);
+                              quit = ask_relaunch(h.paths, {}, std::nullopt, false, RelaunchReason::Settings,
+                                                  st.session);
                             },
                             [&](const UseEngine& use) {
                               keep_engine(h, st, use.id);
@@ -453,6 +456,8 @@ std::expected<std::optional<std::filesystem::path>, Refusal> run_home(const Home
     if (settings_save_due(writer, h.ui, dirty, saved_at, host_now_us())) save();
     st.snapshot.maybe(h.screen, opened);
     view.dialog_open = pick->open();
+    const HomeDisplay::Output output = display.follow(running.hdr_mode, host_now_us());
+    h.ui.set_display_output(output.hdr, output.auto_peak);
     const ImDrawData* draw = h.ui.home(host_now_us(), view, actions);
     if (std::exchange(view.open_file, false)) FilePick::show(pick, h.screen.window());
     if (std::exchange(view.show_settings, false)) h.ui.open_settings();

@@ -9,6 +9,7 @@
 #include "chain/run/stage_blame.h"
 #include "core/clock.h"
 #include "core/trace.h"
+#include "kernels/spec/distil_drba.h"
 
 namespace kirari::app::play {
 
@@ -75,7 +76,7 @@ std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame
                              {.held = held,
                               .reduce = spec.reduce,
                               .intermediates = plan_.intermediates,
-                              .shown_source = shown_source_});
+                              .shown_source = before_shown()});
   if (!reused) return std::unexpected(std::move(reused.error()));
   // Deferred TemporalFix: a reused held drawing is not shown, its pass is avoided.
   if (temporal_.defers()) {
@@ -88,14 +89,17 @@ std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame
 void UpscaleStage::record_pair_flags(const DecodedFrame& frame, const PairFacts& facts, bool free_mode,
                                      bool runs, std::int64_t lead_us) {
   // After a held drawing, b appears at 1/2 without a pass or warp (poses_copy): a single frame written.
-  copy_pair_ = runs && setup_.skip_held && engines_.by_motion() && setup_.live && setup_.live->keep_poses() &&
-               motion_.before_held() && plan_.intermediates > 0;
+  // DistilDRBA judges its own sides (drba_fate), unless no instant reaches the side of b.
+  const bool poses = engines_.by_motion() && setup_.live && setup_.live->keep_poses();
+  const bool before_b = engines_.drba() && !kernels::drba_call(plan_.at(plan_.outputs - 1).t).on_b;
+  copy_pair_ =
+      runs && setup_.skip_held && (poses || before_b) && motion_.before_held() && plan_.intermediates > 0;
   copy_written_ = false;
   b_shown_ = false;
   late_fate_now_ = setup_.late_fate && free_mode && !copy_pair_ && setup_.clock != nullptr;
   // Held drawing that takes over the previous frame's upscale, whose frame is on screen: the source is bit
   // for bit the one displayed, neither written nor presented.
-  held_same_ = setup_.skip_held && !runs && plan_.outputs == 1 && span_.reused() && shown_source_;
+  held_same_ = setup_.skip_held && !runs && plan_.outputs == 1 && span_.reused() && before_shown();
   const int written = copy_pair_ ? 1 : held_same_ ? 0 : static_cast<int>(plan_.outputs);
   // A single entry per pair: a second one, with the same identifier, would hide the heavy flag.
   if (free_mode && facts.same_epoch) {
@@ -149,9 +153,13 @@ std::expected<OutputGrid::Step, Refusal> UpscaleStage::plan_grid(const DecodedFr
   return step;
 }
 
+bool UpscaleStage::fits(const DecodedFrame& frame) const {
+  return frame.width == setup_.source_width && frame.height == setup_.source_height;
+}
+
 std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& frame) {
   KIRARI_TRACE("upscale.outputs");
-  if (frame.width != setup_.source_width || frame.height != setup_.source_height) {
+  if (!fits(frame)) {
     return refuse(RefusalCode::SourceResized,
                   std::format("{}x{} (the chain was at {}x{})", frame.width, frame.height,
                               setup_.source_width, setup_.source_height));
@@ -191,7 +199,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
 // --- Skipped frames ---
 
 bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
-  if (!grid_.overtaken(frame, next)) return false;
+  // A new size is refused on its first frame, late or not: the chain reopens on that one (resized()).
+  if (!fits(frame) || !grid_.overtaken(frame, next)) return false;
   // What follows restarts from the next frame, as at the start of an epoch: neither pair nor cadence grid
   // goes over the skipped frame. DistilDRBA keeps it as the frame before.
   frames_.previous.reset();
@@ -202,7 +211,7 @@ bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
     setup_.live->count_skipped();
     // Fast mode: the skipped source owed its pair, which carries nothing ("Turn off interpolation if the
     // card cannot keep up", motion_cut.h).
-    if (engines_.interpolates() && setup_.live->free_active()) setup_.live->count_owed(0);
+    if (engines_.interpolates() && setup_.live->free_active()) setup_.live->count_owed();
   }
   return true;
 }
@@ -215,7 +224,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
                                                                        const gpu::RingWrite& sync) {
   lane_.use(gpu::Lane::Upscale);
   if (auto ok = span_.write_source(slot, sync); !ok) return std::unexpected(std::move(ok.error()));
-  shown_source_ = true;
+  shown_ = frame.id;
   frames_.close_pair();
   return Output{.pts_us = pts_us != kNoPts ? pts_us : frame.pts_us,
                 .left = frame.id,
@@ -242,8 +251,8 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   KIRARI_TRACE("upscale.produce");
   span_.submitting();
   const OutputPlan::Instant& instant = plan_.at(output);
-  if (late_fate_now_ && grid_.late(frame, output))
-    ++late_computed_;  // between fate and here: must not happen
+  if (left_late(frame, output)) ++late_computed_;  // between fate and here: must not happen
+  grid_.served(output);
   const gpu::RingWrite sync{.wait_value = wait_value, .signal_value = signal_value};
   const bool b_early = copy_pair_ && instant.t < 1.0F;  // b written at an intermediate instant
   if (instant.t >= 1.0F || b_early) return produce_source(frame, instant.pts_us, slot, sync);
@@ -253,8 +262,9 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   Output made{.pts_us = instant.pts_us,
               .left = frames_.previous->id,
               .right = smooth_.right_at().id,
+              .t = instant.in_pair,
               .debanded = frames_.debanded};
-  shown_source_ = false;
+  shown_.reset();
   lane_.use(gpu::Lane::Interpolate);
   middle_at_ =
       (middle_at_ + 1) % copies_;  // the other buffer: the slot's write may still read the previous one
@@ -276,7 +286,8 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   if (setup_.skip_held && made.repeated && instant.t >= 0.5F) {
     made.left = frame.id;
     made.right = frame.id;
-    shown_source_ = true;
+    made.t = {.num = 0, .den = 1};
+    shown_ = frame.id;
   }
   return made;
 }
