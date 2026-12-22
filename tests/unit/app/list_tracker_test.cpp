@@ -117,6 +117,12 @@ struct Scene {
   }
 };
 
+constexpr std::string_view kSpyParts =
+    R"({"data":{"Media":{"nextAiringEpisode":null,"relations":{"edges":[)"
+    R"({"relationType":"ADAPTATION","node":{"id":108556,"type":"MANGA","format":"MANGA","episodes":null}},)"
+    R"({"relationType":"PREQUEL","node":{"id":140960,"type":"ANIME","format":"TV","episodes":12}}]}}}})";
+constexpr std::string_view kNoPart = R"({"data":{"Media":{"relations":{"edges":[]}}}})";
+
 }  // namespace
 
 TEST_CASE("Lists: a refused key is said even when the other list moved", "[app][list_tracker]") {
@@ -180,4 +186,55 @@ TEST_CASE("Lists: the episode count announced later completes the series", "[app
   scene.watch(tracker, "Show - 12");
   CHECK(scene.services.asked("progress:12,status:COMPLETED") == 1);
   CHECK(scene.services.asked("status=completed&num_watched_episodes=12") == 1);
+}
+
+TEST_CASE("Lists: a second cour numbered on starts at its first episode", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed(
+      {.anilist_id = 142838, .episodes = 13, .title = "Spy x Family Part 2", .name_title = "Spy x Family"});
+  scene.services.answer("SaveMediaListEntry", "{}");
+  scene.services.answer("Media(id:142838){nextAiring", std::string(kSpyParts));
+  scene.services.answer("Media(id:140960){nextAiring", std::string(kNoPart));
+  scene.services.answer("Media(id:142838)", R"({"data":{"Media":{"episodes":13,"mediaListEntry":null}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  scene.watch(tracker, "[SubsPlease] Spy x Family - 13 (1080p)");
+  CHECK(scene.services.asked("status:COMPLETED") == 0);
+  CHECK(scene.services.asked("progress:1,status:CURRENT") == 1);
+  CHECK(tracker.folder_series()->offset == 12);
+  // Kept with the folder: the next file does not ask for the parts again, even two episodes further.
+  const int asked = scene.services.asked("relations");
+  scene.watch(tracker, "[SubsPlease] Spy x Family - 15 (1080p)");
+  CHECK(scene.services.asked("progress:3,status:CURRENT") == 1);
+  CHECK(scene.services.asked("relations") == asked);
+}
+
+TEST_CASE("Lists: a jump to the last episode, its numbering unknown, leaves the series open",
+          "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed({.anilist_id = 7, .title = "Show", .name_title = "Show"});
+  scene.services.answer("SaveMediaListEntry", "{}");
+  // A part before it, whose length AniList does not know.
+  scene.services.answer("relations",
+                        R"({"data":{"Media":{"relations":{"edges":[{"relationType":"PREQUEL","node":)"
+                        R"({"id":6,"type":"ANIME","format":"TV","episodes":null}}]}}}})");
+  scene.services.answer("Media(id:7)", R"({"data":{"Media":{"episodes":13,"mediaListEntry":null}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  const std::vector<ListSent> open{
+      {.service = ListService::AniList, .outcome = ListOutcome::LeftOpen, .episode = 13}};
+  CHECK(scene.watch(tracker, "Show - 13") == open);
+  CHECK(tracker.troubles() == open);
+  CHECK(scene.services.asked("progress:13,status:CURRENT") == 1);
+  CHECK_FALSE(tracker.folder_series()->offset);
+}
+
+TEST_CASE("Lists: a number outside the series is said, not written", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed({.anilist_id = 7, .title = "Show", .name_title = "Show"});
+  scene.services.answer("relations", std::string(kNoPart));
+  scene.services.answer("Media(id:7)", R"({"data":{"Media":{"episodes":12,"mediaListEntry":null}}})");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  CHECK(scene.watch(tracker, "Show - 25") ==
+        std::vector<ListSent>{
+            {.service = ListService::AniList, .outcome = ListOutcome::OutsideSeries, .episode = 25}});
+  CHECK(scene.services.asked("SaveMediaListEntry") == 0);
 }

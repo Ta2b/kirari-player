@@ -41,8 +41,11 @@ struct ListUpdate {
 };
 
 // What to write after watching episode, the list being at current; nothing if it is already that far.
-// episodes: the number of episodes of the series (0: unknown, never "completed").
-std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes);
+// episodes: the number of episodes of the series (0: unknown, never "completed"). numbering_known: the place
+// of episode in the series is sure (list_numbering.h). Without it, a last episode reached by a jump does not
+// complete the series: it may be the first one of a sequel numbered on.
+std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes,
+                                      bool numbering_known = false);
 
 // The folder's series follows this file: the title and the season read in the name when the series was
 // confirmed are this file's, regardless of case. A series kept before that was noted (no title) follows every

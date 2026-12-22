@@ -13,10 +13,12 @@ bool episode_watched(std::int64_t position_us, std::int64_t duration_us) {
          static_cast<double>(position_us) >= kWatchedShare * static_cast<double>(duration_us);
 }
 
-std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes) {
+std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes,
+                                      bool numbering_known) {
   if (episode <= 0 || episode <= current.progress) return std::nullopt;
   if (episodes > 0 && episode > episodes) return std::nullopt;  // a numbering from another season
-  const bool completed = episodes > 0 && episode == episodes;
+  const bool completed =
+      episodes > 0 && episode == episodes && (numbering_known || episode == current.progress + 1);
   ListUpdate update{.progress = episode,
                     .completed = completed,
                     .rewatching = current.rewatching,

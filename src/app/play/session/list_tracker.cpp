@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "app/play/session/list_client.h"
+#include "app/play/session/list_send.h"
 #include "app/play/session/list_sync.h"
 #include "app/play/session/series_lookup.h"
 #include "app/play/system/background_thread.h"
@@ -244,6 +245,20 @@ void ListTracker::settle_folder(const std::stop_token& stop, std::unique_lock<st
   }
 }
 
+void ListTracker::keep_offset(const QueuedSend& queued, int offset) {
+  const fs::path folder = queued.watch.file.parent_path();
+  FolderSeries series = queued.series;
+  series.offset = offset;
+  {
+    const std::scoped_lock lock(mutex_);
+    if (folder_ == queued.series) folder_ = series;
+  }
+  // Only over the answer it was deduced for: "Change" may have replaced it meanwhile.
+  if (play::folder_series(folders_file_, folder) != queued.series) return;
+  if (auto kept = remember_folder_series(folders_file_, folder, series); !kept)
+    log_channel("app")->warn("lists: folder numbering not kept: {}", kept.error().detail);
+}
+
 void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>& lock) {
   const std::optional<QueuedSend> queued = queue_.next();
   if (!queued) return;
@@ -252,6 +267,8 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
   lock.unlock();
   ListAccounts accounts = read_list_accounts(accounts_file_);
   const ListAccounts read = accounts;
+  const Asker asker{web_, private_dir_, stop};
+  EpisodeSend episode(*queued, asker);
   std::vector<ListSent> done;
   bool anilist_left = false;  // no answer: asked again later
   bool mal_left = false;
@@ -263,7 +280,7 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
     const int id = service == ListService::AniList ? series.anilist_id : series.mal_id.value_or(0);
     if (id <= 0) continue;
     if (service == ListService::MyAnimeList) {
-      auto fresh = fresh_mal(*account, core::unix_now_s(), private_dir_, web_, stop);
+      auto fresh = fresh_mal(*account, core::unix_now_s(), asker);
       if (!fresh) {
         log_channel("app")->warn("lists: MyAnimeList token not renewed: {}", fresh.error().detail);
         left = !signed_out(fresh.error());
@@ -276,8 +293,7 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
       // would otherwise lose the only one still valid.
       if (accounts.mal != read.mal) keep_renewed_mal(accounts_file_, read, accounts);
     }
-    auto sent =
-        send_watched(service, *account, id, watch.name->episode, series.episodes, private_dir_, web_, stop);
+    auto sent = episode.to(service, *account, id);
     if (!sent) {
       const Refusal& why = sent.error();
       log_channel("app")->warn("lists: {} not updated: {}", service_key(service), why.detail);
@@ -290,12 +306,12 @@ void ListTracker::send(const std::stop_token& stop, std::unique_lock<std::mutex>
       continue;
     }
     if (*sent) {
-      log_channel("app")->info("lists: {} at episode {}", service_key(service), (*sent)->progress);
-      done.push_back({.service = service,
-                      .outcome = (*sent)->completed ? ListOutcome::Completed : ListOutcome::Moved,
-                      .episode = (*sent)->progress});
+      log_channel("app")->info("lists: {}, episode {}: {}", service_key(service), (*sent)->episode,
+                               list_outcome_name((*sent)->outcome));
+      done.push_back(**sent);
     }
   }
+  if (episode.offset() && episode.offset() != series.offset) keep_offset(*queued, *episode.offset());
   lock.lock();
   for (const ListSent& one : done) say(one);
   if (anilist_left || mal_left) {

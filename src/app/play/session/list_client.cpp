@@ -28,13 +28,6 @@ constexpr int kHttpForbidden = 403;
 constexpr int kHttpTimeout = 408;
 constexpr int kHttpTooMany = 429;
 
-// Where a question goes, and the settings folder that holds its secret for the time of the question.
-struct Asker {
-  const WebQueries& web;
-  const fs::path& private_dir;
-  const std::stop_token& stop;
-};
-
 std::expected<std::string, Refusal> ask(const Asker& asker, const PrivateQuery& query, std::string_view what,
                                         TokenUse use = TokenUse::Api) {
   auto answer = asker.web.with_token(query, asker.private_dir, kAskSeconds, asker.stop);
@@ -128,51 +121,56 @@ std::expected<ListAccount, Refusal> connect_mal(std::string_view code, const Mal
 }
 
 std::expected<ListAccount, Refusal> fresh_mal(const ListAccount& account, std::int64_t now_s,
-                                              const fs::path& private_dir, const WebQueries& web,
-                                              const std::stop_token& stop) {
+                                              const Asker& asker) {
   if (account.expires_s == 0 || account.expires_s - now_s > kRenewBeforeS || account.refresh.empty())
     return account;
-  auto renewed =
-      mal_account({web, private_dir, stop}, mal_refresh_body(account.refresh), now_s, TokenUse::Renewal);
+  auto renewed = mal_account(asker, mal_refresh_body(account.refresh), now_s, TokenUse::Renewal);
   if (!renewed) return renewed;
   renewed->user = account.user;
   if (renewed->refresh.empty()) renewed->refresh = account.refresh;
   return renewed;
 }
 
-// --- Sending a watched episode ---
+// --- The entry of a series ---
 
-std::expected<std::optional<ListUpdate>, Refusal> send_watched(
-    ListService service, const ListAccount& account, int series_id, int episode, int episodes,
-    const fs::path& private_dir, const WebQueries& web, const std::stop_token& stop) {
-  const Asker asker{web, private_dir, stop};
+namespace {
+
+std::string mal_series(int series_id) {
+  return std::format("{}/anime/{}", kMalApi, series_id);
+}
+
+}  // namespace
+
+std::expected<ListEntry, Refusal> read_entry(ListService service, const ListAccount& account, int series_id,
+                                             const Asker& asker) {
   if (service == ListService::AniList) {
-    auto current = ask_anilist(asker, account, anilist_progress_request(series_id));
-    if (!current) return std::unexpected(current.error());
-    const ListEntry held = anilist_entry(*current);
-    const auto update = list_update(episode, held, held.episodes > 0 ? held.episodes : episodes);
-    if (!update) return std::nullopt;
-    auto saved = ask_anilist(asker, account, anilist_save_request(series_id, *update));
-    if (!saved) return std::unexpected(saved.error());
-    return update;
+    const auto answer = ask_anilist(asker, account, anilist_progress_request(series_id));
+    if (!answer) return std::unexpected(answer.error());
+    return anilist_entry(*answer);
   }
-  const std::string entry = std::format("{}/anime/{}", kMalApi, series_id);
-  const std::string read = std::format("{}?fields={}", entry, kMalEntryFields);
-  auto current = ask(asker, {.url = read, .bearer = account.token}, "MyAnimeList");
-  if (!current) return std::unexpected(current.error());
-  const ListEntry held = mal_entry(*current);
-  const auto update = list_update(episode, held, held.episodes > 0 ? held.episodes : episodes);
-  if (!update) return std::nullopt;
-  const std::string write = std::format("{}/my_list_status", entry);
-  auto saved = ask(asker,
-                   {.url = write,
-                    .method = "PATCH",
-                    .bearer = account.token,
-                    .body = mal_status_body(*update),
-                    .content_type = "application/x-www-form-urlencoded"},
-                   "MyAnimeList");
+  const std::string url = std::format("{}?fields={}", mal_series(series_id), kMalEntryFields);
+  const auto answer = ask(asker, {.url = url, .bearer = account.token}, "MyAnimeList");
+  if (!answer) return std::unexpected(answer.error());
+  return mal_entry(*answer);
+}
+
+std::expected<void, Refusal> write_entry(ListService service, const ListAccount& account, int series_id,
+                                         const ListUpdate& update, const Asker& asker) {
+  if (service == ListService::AniList) {
+    const auto saved = ask_anilist(asker, account, anilist_save_request(series_id, update));
+    if (!saved) return std::unexpected(saved.error());
+    return {};
+  }
+  const std::string url = std::format("{}/my_list_status", mal_series(series_id));
+  const auto saved = ask(asker,
+                         {.url = url,
+                          .method = "PATCH",
+                          .bearer = account.token,
+                          .body = mal_status_body(update),
+                          .content_type = "application/x-www-form-urlencoded"},
+                         "MyAnimeList");
   if (!saved) return std::unexpected(saved.error());
-  return update;
+  return {};
 }
 
 }  // namespace kirari::app::play

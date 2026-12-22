@@ -27,6 +27,9 @@ TEST_CASE("Tracking: an episode watched at 85%, a list that only moves forward",
   CHECK_FALSE(list_update(3, {.progress = 5}, 12));  // rewatched: the list stays at 5
   CHECK_FALSE(list_update(5, {.progress = 5}, 12));
   CHECK_FALSE(list_update(15, {.progress = 4}, 12));  // continuous numbering from another season: nothing
+  // The last number of the series reached by a jump: completed only when its place in the series is sure.
+  CHECK(list_update(13, {}, 13) == ListUpdate{.progress = 13, .completed = false});
+  CHECK(list_update(13, {}, 13, true) == ListUpdate{.progress = 13, .completed = true});
 }
 
 TEST_CASE("Tracking: AniList and MyAnimeList messages", "[app][list_sync]") {

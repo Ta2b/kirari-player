@@ -47,6 +47,11 @@ constexpr std::array kPlayer{
     Entry{"{} episodes", "{} épisodes"},
     Entry{"{}: episode {} marked as watched", "{} : épisode {} marqué comme vu"},
     Entry{"{}: series completed", "{} : série terminée"},
+    Entry{
+        "{}: episode {} marked as watched, but not the series as completed: its numbering is uncertain",
+        "{} : épisode {} marqué comme vu, mais pas la série comme terminée : sa numérotation est incertaine"},
+    Entry{"{}: this series has no episode {}, the list is not updated",
+          "{} : cette série n'a pas d'épisode {}, la liste n'est pas mise à jour"},
     Entry{"{}: the key was refused, connect again in the settings",
           "{} : clé refusée, reconnectez-vous dans les paramètres"},
     Entry{"Next episode (N): {}", "Épisode suivant (N) : {}"},

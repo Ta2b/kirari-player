@@ -76,6 +76,7 @@ kirari_add_unit_tests(app
     list_login_test.cpp
     list_sync_test.cpp
     list_tracker_test.cpp
+    list_numbering_test.cpp
     live_settings_test.cpp
     loading_settings_test.cpp
     logo_test.cpp

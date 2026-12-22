@@ -63,6 +63,8 @@ class ListTracker {
   void run(const std::stop_token& stop);
   void settle_folder(const std::stop_token& stop, std::unique_lock<std::mutex>& lock);
   void send(const std::stop_token& stop, std::unique_lock<std::mutex>& lock);
+  // The offset deduced by a send goes with the folder: the next jump does not ask for it again.
+  void keep_offset(const QueuedSend& queued, int offset);
   void keep_answer(std::unique_lock<std::mutex>& lock);
   // Under the lock: the folder's series follows this file (tracks_file), a regular episode of it.
   bool follows(const ListWatch& watch) const;
