@@ -2,9 +2,9 @@
 """Complexity of the functions of src/: under CCN 25 and 120 lines, measured by lizard.
 
 The functions that already exceed them are listed in complexity-baseline.txt with their measurement: they can only
-go down. A new function beyond the bounds, or a listed function that grows, is refused. A function split below the
-bounds must leave the list in the same change (--update rewrites it): an entry left behind let the function grow
-back to its old size unseen. This is the bound CI applies; clang-tidy's
+go down. A new function beyond the bounds, or a listed function that grows, is refused. A function that shrinks
+lowers its entry in the same change, and leaves the list once below the bounds (--update rewrites it): an entry
+above its measurement let the function grow back to its old size unseen. This is the bound CI applies; clang-tidy's
 cognitive complexity and function size (.clang-tidy) are a looser net with their own NOLINT markers.
 """
 import csv
@@ -79,15 +79,19 @@ def main():
             errors.append(f"{path}: {name}: CCN {ccn}, {length} lines (at most {MAX_CCN} and {MAX_LENGTH})")
         elif ccn > known[key][0] or length > known[key][1]:
             errors.append(f"{path}: {name} grows: CCN {known[key][0]} → {ccn}, {known[key][1]} → {length} lines")
+        elif (ccn, length) != known[key]:
+            errors.append(f"{path}: {name} shrank: CCN {known[key][0]} → {ccn}, {known[key][1]} → {length} lines: "
+                          "lower its entry (--update)")
     for key in sorted(k for k in known if k not in found):
         path, name = key.split("\t")
         errors.append(f"{path}: {name} is now under the bounds (or gone): remove its entry (--update)")
     for line in errors:
         print(line)
     if errors:
-        print("::error::complexity: split the function (tools/ci/check-complexity.py)")
+        print("::error::complexity: split the function, or lower the entries left too high "
+              "(tools/ci/check-complexity.py)")
         return 1
-    print(f"complexity: {len(found)} functions beyond the bounds, none new, none growing")
+    print(f"complexity: {len(found)} functions beyond the bounds, none new, each at its listed measurement")
     return 0
 
 

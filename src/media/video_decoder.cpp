@@ -539,7 +539,7 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   state->host_422 = options.host_422;
   state->grain_split = options.grain_split;
   if (track.inverse_telecine) {
-    state->deinterlacer = Deinterlacer(FieldMode::InverseTelecine);
+    state->deinterlacer = Deinterlacer(FieldMode::InverseTelecine, options.centred_telecine);
   } else if (track.field_match) {
     state->deinterlacer = Deinterlacer(FieldMode::MatchFields);
   }

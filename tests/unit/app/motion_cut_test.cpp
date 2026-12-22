@@ -98,6 +98,16 @@ TEST_CASE("motion cut: the threshold of due pairs that allows judging a second",
   CHECK(feed.watch.behind() >= 3);
 }
 
+TEST_CASE("motion cut: a screen that cannot show one frame per pair is not judged", "[app][motion_cut]") {
+  CHECK(room_for_motion(144.0, 0, 23.976));
+  CHECK(room_for_motion(60.0, 0, 23.976));
+  CHECK_FALSE(room_for_motion(40.0, 0, 23.976));
+  CHECK_FALSE(room_for_motion(144.0, 40, 23.976));  // the chosen ceiling, not the screen
+  // A screen that gives no refresh rate plays Fast at 60 Hz: the card is judged there too.
+  CHECK(room_for_motion(0.0, 0, 23.976));
+  CHECK_FALSE(room_for_motion(0.0, 40, 23.976));
+}
+
 TEST_CASE("motion cut: the interpolation choice that keeps the cut", "[app][motion_cut]") {
   PlaySettings s;
   const InterpolationChoice cut = interpolation_choice(s);

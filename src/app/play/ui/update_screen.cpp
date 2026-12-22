@@ -325,7 +325,7 @@ LaunchUpdate install(OfferWindow& window, const UpdateScreen& s, UpdateNews& new
     if (pressed == kBroken) break;
   }
   std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = true; });
-  if (!ask_relaunch(s.paths, s.file, std::nullopt, false, RelaunchReason::Settings)) {
+  if (!ask_relaunch(s.paths, s.file, s.start_us, false, RelaunchReason::Settings)) {
     std::ignore = change_update_state(state_file, [](UpdateState& st) { st.install_asked = false; });
     return LaunchUpdate::Go;
   }
@@ -378,7 +378,7 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
     case Answer::Skip:
       log_channel("app")->info("update {}: skipped", state.latest_version);  // i18n-ok: log
       std::ignore = change_update_state(
-          state_file, [&state](UpdateState& st) { st.skipped_version = state.latest_version; });
+          state_file, [&state](UpdateState& st) { skip_version(st, state.latest_version); });
       return LaunchUpdate::Go;
     case Answer::Install:
       break;

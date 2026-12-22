@@ -5,15 +5,22 @@
 
 #include <algorithm>
 #include <chrono>
+#include <expected>
 #include <filesystem>
 #include <fstream>
+#include <stop_token>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/player/source_return.h"
+#include "app/play/player/wiring.h"
 #include "app/play/session/session.h"
+#include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
 #include "doubles.h"
 
@@ -25,11 +32,13 @@ using namespace std::chrono_literals;
 // Screen without a window at the pace of a 200 Hz screen, in real time.
 struct RealtimeScreen final : Screen {
   test::FakeScreen record;
+  std::vector<std::int64_t> shown_at_us;  // host, one per presentation
   OutputSize size() const override { return {640, 360}; }
   std::expected<ScreenTiming, Refusal> show(const ShowRequest& request) override {
     std::this_thread::sleep_for(5ms);
     (void)record.show(request);
-    return ScreenTiming{.render_us = 100, .present_us = host_now_us()};
+    shown_at_us.push_back(host_now_us());
+    return ScreenTiming{.render_us = 100, .present_us = shown_at_us.back()};
   }
   SlotFree retire(const RingFrame& frame) override { return record.retire(frame); }
   void set_fullscreen(bool on) override { record.set_fullscreen(on); }
@@ -111,6 +120,21 @@ std::vector<RingFrame> shown_frames(const RealtimeScreen& screen) {
   return frames;
 }
 
+// The longest time a frame stayed before the next one.
+std::int64_t longest_hold_us(const RealtimeScreen& screen) {
+  std::int64_t longest = 0;
+  std::int64_t since = 0;
+  std::int64_t pts = kNoPts;
+  for (std::size_t i = 0; i < screen.record.shown.size(); ++i) {
+    const auto& frame = screen.record.shown[i].frame;
+    if (!frame || frame->pts_us == pts) continue;
+    if (pts != kNoPts) longest = std::max(longest, screen.shown_at_us[i] - since);
+    pts = frame->pts_us;
+    since = screen.shown_at_us[i];
+  }
+  return longest;
+}
+
 TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", "[app][pipeline]") {
   Playing playing;
   REQUIRE(playing.run([] { return false; }));
@@ -128,6 +152,57 @@ TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", 
   // Audio leads: the last frame appears about 2 s after the first.
   CHECK(stats.frame_interval.median() > 30'000);
   CHECK(stats.frame_interval.median() < 50'000);
+}
+
+// With the source stopped on a frame nobody takes, the packets after a hole are never read: the frame would
+// wait for the sound, and the sound for the frame.
+TEST_CASE("The picture goes on when the audio track has nothing to play", "[app][pipeline]") {
+  std::string name;
+  std::pair<std::int64_t, std::int64_t> silent_ms;
+  bool ends = false;
+  SECTION("it ends before the video") {
+    ends = true;
+    name = "app-pipeline-short-audio.mkv";
+    silent_ms = {1'000, 4'000};
+  }
+  SECTION("it starts after the video") {
+    name = "app-pipeline-late-audio.mkv";
+    silent_ms = {0, 1'000};
+  }
+  SECTION("it has a hole") {
+    name = "app-pipeline-audio-hole.mkv";
+    silent_ms = {1'000, 2'000};
+  }
+  const auto file = media::test::write_clip(media::test::ClipSpec{
+      .name = name,
+      .frames = 100,
+      .audio_hole_ms = silent_ms,
+      .audio = {{.language = "jpn", .is_default = true}},
+  });
+  REQUIRE(file);
+  Playing playing(*file);
+  REQUIRE(playing.run([] { return false; }));
+  CHECK(longest_hold_us(playing.screen) < 300'000);
+  CHECK(playing.session->stats().dropped <= 5);
+  CHECK(playing.session->refusals().empty());  // nothing failed: no message
+  // A sound that comes back is found, and still leads.
+  const auto* clock = dynamic_cast<const LeadClock*>(&playing.pipeline->clock());
+  REQUIRE(clock != nullptr);
+  CHECK(clock->host_leads() == ends);
+}
+
+TEST_CASE("The file's chapters come with their kinds, read once", "[app][pipeline]") {
+  const auto file = media::test::write_clip(
+      media::test::ClipSpec{.name = "app-pipeline-chapters.mkv",
+                            .frames = 50,
+                            .chapters = {{.start_ms = 0, .end_ms = 1000, .title = "Intro"},
+                                         {.start_ms = 1000, .end_ms = 2000, .title = "Part A"}}});
+  REQUIRE(file);
+  const Playing playing(*file);
+  const std::vector<ChapterMark> chapters = playing.pipeline->session_config().chapters;
+  REQUIRE(chapters.size() == 2);
+  CHECK(chapters[0].kind == ChapterKind::Opening);
+  CHECK(chapters[1].kind == ChapterKind::Other);
 }
 
 TEST_CASE("External subtitles: competing with the container, by their language (P3.73)", "[app][pipeline]") {
@@ -189,6 +264,154 @@ TEST_CASE("Ctrl+right reaches a line the playback has not read yet", "[app][pipe
         return shown.subtitles_drawn && shown.frame && shown.frame->pts_us >= 8'000'000;
       },
       5s));  // far less than playing up to it
+}
+
+// A Blu-ray remux: a PGS track in French, and nothing the player can draw.
+std::filesystem::path image_subtitles_clip(bool with_text) {
+  using Tracks = std::vector<media::test::SubtitleSpec>;
+  const media::test::SubtitleSpec image{.language = "fre", .image = true};
+  const media::test::SubtitleSpec text{.language = "fre",
+                                       .events = {{.start_ms = 0, .duration_ms = 500, .text = "Hello"}}};
+  const auto path = media::test::write_clip(media::test::ClipSpec{
+      .name = with_text ? "app-pipeline-pgs-text.mkv" : "app-pipeline-pgs.mkv",
+      .frames = 10,
+      .audio = {{.language = "jpn", .is_default = true}},
+      .subtitles = with_text ? Tracks{image, text} : Tracks{image},
+  });
+  REQUIRE(path);
+  return *path;
+}
+
+TEST_CASE("Image subtitles alone are told on screen, unless nobody asked for subtitles", "[app][pipeline]") {
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+  REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
+  PipelineConfig config{.file = image_subtitles_clip(false),
+                        .decoder = {.attempts = {media::HwApi::Software}},
+                        .languages = {.presets = {{.audio = "jpn", .subtitles = "fre"}}}};
+  bool told = false;
+  SECTION("French wanted, the French track is an image one") {
+    told = true;
+  }
+  SECTION("French chosen by hand on the previous episode") {
+    config.languages = {};
+    config.manual.subtitles = TrackLike{.language = "fre"};
+    told = true;
+  }
+  SECTION("turned off by hand") {
+    config.manual.subtitles = std::optional<TrackLike>();
+  }
+  SECTION("a preset without subtitles") {
+    config.languages.presets = {{.audio = "jpn", .subtitles = ""}};
+  }
+  SECTION("the chain reopens on the same file") {
+    config.subtitle_track = std::optional<int>();
+  }
+  SECTION("a text track of the same language plays") {
+    config.file = image_subtitles_clip(true);
+  }
+  {
+    auto opened = Pipeline::open(
+        config, [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
+    REQUIRE(opened);
+    RealtimeScreen screen;
+    Session session((*opened)->session_config(), (*opened)->stages(), screen, (*opened)->clock());
+    while (auto message = try_take((*opened)->inbox())) session.handle(std::move(*message));
+    const std::optional<Refusal> notice = session.take_notice();
+    CHECK(notice.has_value() == told);
+    if (notice) CHECK(notice->key == kImageSubtitlesKey);
+    session.end();
+  }
+  SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+// An unfinished download: the header announces 20 s, the file holds the first ones.
+TEST_CASE("A cut file ends with its last frame, and says where", "[app][pipeline]") {
+  const auto whole = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-pipeline-whole.mkv", .frames = 500, .audio = {{.language = "jpn", .is_default = true}}});
+  REQUIRE(whole);
+  const std::filesystem::path cut = whole->parent_path() / "app-pipeline-cut.mkv";
+  std::filesystem::copy_file(*whole, cut, std::filesystem::copy_options::overwrite_existing);
+  std::filesystem::resize_file(cut, std::filesystem::file_size(cut) / 10);
+  {
+    Playing playing(cut);
+    const auto began = std::chrono::steady_clock::now();
+    REQUIRE(playing.run([] { return false; }));
+    CHECK(std::chrono::steady_clock::now() - began < 8s);  // about 2 s of video and the grace
+    REQUIRE(playing.session->cut_short_at());
+    CHECK(*playing.session->cut_short_at() > 1'000'000);
+    CHECK(*playing.session->cut_short_at() < 4'000'000);
+    CHECK_FALSE(playing.session->failure());
+  }
+  std::filesystem::remove(cut);
+}
+
+// A share or a USB disk that comes back after the wake-up: the chain reopens on a file still away.
+TEST_CASE("A file missing at the reopening after a sleep is waited for", "[app][pipeline]") {
+  const std::filesystem::path away = clip().parent_path() / "app-pipeline-away.mkv";
+  std::filesystem::remove(away);
+  const PipelineConfig config{.file = away};
+  const auto read = [&config] { return Pipeline::read_source(config); };
+
+  // The first opening refuses at once.
+  CHECK_FALSE(read_until_back(0ms, {}, read));
+  std::jthread back([&away] {
+    std::this_thread::sleep_for(600ms);
+    const std::filesystem::path part = away.parent_path() / "app-pipeline-away.part";
+    std::filesystem::copy_file(clip(), part, std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::rename(part, away);
+  });
+  const auto found = read_until_back(20s, {}, read);
+  back.join();
+  REQUIRE(found);
+  CHECK(found->choice.video);
+  std::filesystem::remove(away);
+}
+
+TEST_CASE("The wait for a file ends with its last refusal, on a stop, or at once if nothing can heal",
+          "[app][pipeline]") {
+  int reads = 0;
+  RefusalCode code = RefusalCode::MediaUnreadable;
+  const auto refused = [&]() -> std::expected<int, Refusal> {
+    ++reads;
+    return refuse(code, "refusal " + std::to_string(reads));
+  };
+  const auto lasting = read_until_back(300ms, {}, refused);
+  REQUIRE_FALSE(lasting);
+  CHECK(reads >= 2);
+  CHECK(lasting.error().detail == "refusal " + std::to_string(reads));
+
+  reads = 0;
+  std::stop_source stop;
+  std::jthread closing([&stop] {
+    std::this_thread::sleep_for(50ms);
+    stop.request_stop();
+  });
+  const auto began = std::chrono::steady_clock::now();
+  CHECK_FALSE(read_until_back(20s, stop.get_token(), refused));
+  CHECK(std::chrono::steady_clock::now() - began < 5s);
+
+  for (const RefusalCode lasting_code : {RefusalCode::TrackUnavailable, RefusalCode::Cancelled}) {
+    reads = 0;
+    code = lasting_code;
+    CHECK_FALSE(read_until_back(20s, {}, refused));
+    CHECK(reads == 1);
+  }
+}
+
+// A group's sign left open to five minutes over two seconds of video.
+TEST_CASE("A line left open past the end does not lengthen the picture and the sound", "[app][pipeline]") {
+  const auto file = media::test::write_clip(media::test::ClipSpec{
+      .name = "app-pipeline-open-line.mkv",
+      .frames = 50,
+      .audio = {{.language = "jpn", .is_default = true}},
+      .subtitles = {{.language = "fre",
+                     .is_default = true,
+                     .events = {{.start_ms = 1000, .duration_ms = 299'000, .text = "Hello"}}}}});
+  REQUIRE(file);
+  const Playing playing(*file);
+  const SessionConfig config = playing.pipeline->session_config();
+  CHECK(config.duration_us == 300'000'000);
+  CHECK(config.played_duration_us == 2'000'000);
 }
 
 // The queue outlives the track it opens on: opened on a mono commentary, it folded every stereo track chosen

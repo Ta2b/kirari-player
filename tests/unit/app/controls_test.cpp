@@ -243,7 +243,7 @@ TEST_CASE("Volume: bounds, regular steps, mute", "[app][controls]") {
   CHECK_FALSE(controls.muted());
 }
 
-TEST_CASE("Click on the frame: pause at once, the double click cancels it and goes full screen (P3.77)",
+TEST_CASE("Click on the frame: a single one asks for a pause, a double one for full screen (P3.77)",
           "[app][controls]") {
   CHECK(Controls::click(1) == Controls::VideoClick::TogglePause);
   CHECK(Controls::click(2) == Controls::VideoClick::Fullscreen);

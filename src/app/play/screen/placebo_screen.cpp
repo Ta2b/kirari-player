@@ -122,7 +122,7 @@ void PlaceboScreen::screenshot_next(bool subtitles) {
   impl_->capture_wanted = subtitles;
 }
 
-std::optional<ScreenCapture> PlaceboScreen::take_capture() {
+std::optional<std::expected<ScreenCapture, Refusal>> PlaceboScreen::take_capture() {
   return std::exchange(impl_->captured, std::nullopt);
 }
 
@@ -200,8 +200,8 @@ std::size_t PlaceboScreen::Impl::video_hooks(std::array<const pl_hook*, 16>& hoo
 }
 
 std::optional<media::FlashDim> PlaceboScreen::Impl::flash_gains() const {
-  if (!flash_dims || shown_pts == kNoPts) return std::nullopt;
-  return flash_dims(shown_pts);
+  if (!flash_dims || shown_us == kNoPts) return std::nullopt;
+  return flash_dims(shown_us);
 }
 
 const pl_hook* PlaceboScreen::Impl::flash_dim_hook(const pl_frame* image) {

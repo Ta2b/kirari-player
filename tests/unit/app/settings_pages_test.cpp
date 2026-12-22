@@ -20,11 +20,11 @@
 #include "app/play/ui/loading_settings.h"
 #include "app/play/ui/menu/host_choices.h"
 #include "app/play/ui/menu/panel_tip.h"
-#include "app/play/ui/menu/settings_calibration.h"
 #include "app/play/ui/menu/settings_export.h"
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/wizard.h"
+#include "chain/plan/auto_config.h"
 
 using namespace kirari::app::play;
 
@@ -91,6 +91,49 @@ TEST_CASE("the wizard's summary points to pages that exist", "[settings][pages][
     }));
   }
   i18n::set_language(i18n::Language::English);
+}
+
+// The two boxes under Auto promise an upscaled picture and added frames: at the Economy level, Auto plays
+// neither, ticked or not.
+TEST_CASE("the Auto stage boxes say when this card's level plays neither", "[settings][pages]") {
+  SettingsChoices choices;
+  choices.display_height = 1080;
+  choices.display_hz = 144.0;
+  choices.source_width = 1920;
+  choices.source_height = 1080;
+  choices.source_fps = 23.976;
+  const auto unticking_changes = [&] {
+    const PlaySettings ticked = with_preset_chain({}, choices);
+    PlaySettings unticked;
+    unticked.auto_sharper = false;
+    unticked.auto_smoother = false;
+    return preset_chain_differs(ticked, with_preset_chain(unticked, choices));
+  };
+  choices.machine_tier = static_cast<int>(Tier::Economy);
+  CHECK_FALSE(unticking_changes());
+  CHECK_FALSE(auto_stages_unavailable(choices, {}).empty());
+  const ChainCandidate held{.span = true, .rife = true, .height = 720};
+  choices.profile = MachineCalibration{
+      .chosen = held, .tried = {{.chain = held, .holds = true}}, .display_height = 1080, .engine = "vulkan"};
+  CHECK(unticking_changes());
+  CHECK(auto_stages_unavailable(choices, {}).empty());
+  choices.profile.reset();
+  choices.machine_tier = static_cast<int>(Tier::Fast);
+  CHECK(unticking_changes());
+  CHECK(auto_stages_unavailable(choices, {}).empty());
+}
+
+TEST_CASE("Menu: under --no-kernel-check, the profile is compared with the checks playback runs",
+          "[settings][pages]") {
+  const ChainCandidate held{.span = true, .rife = true, .height = 720};
+  SettingsChoices choices;
+  choices.profile =
+      MachineCalibration{.chosen = held, .tried = {{.chain = held, .holds = true}}, .kernel_check = true};
+  CHECK(auto_follows(choices, {}));
+  choices.kernel_check_allowed = false;
+  CHECK_FALSE(auto_follows(choices, {}));
+  choices.profile->kernel_check = false;
+  CHECK(auto_follows(choices, {}));
 }
 
 TEST_CASE("notes keep quotation marks and high punctuation with their word", "[settings][typo]") {
@@ -235,11 +278,9 @@ TEST_CASE("the menu follows a screen change without a reopen", "[settings][pages
   SettingsChoices choices{.calibration_host = {.gpu = "RTX 4070 Ti", .on_cuda = true}, .settings_dir = dir};
   fill_screen_choices(choices, {.hz = 144.0, .height = 2160, .width = 3840, .facts = DisplayFacts{}});
   CHECK(choices.display_hz == 144.0);
-  CHECK_FALSE(choices.calibrated);
+  CHECK_FALSE(auto_follows(choices, {}));
   CHECK_FALSE(choices.display_oled);
-  CalibrationNote note;
-  read_profile(choices, note);
-  CHECK_FALSE(note.profile);
+  CHECK_FALSE(choices.profile);
 
   DisplayFacts oled;
   oled.name = "OLED 27";
@@ -250,9 +291,8 @@ TEST_CASE("the menu follows a screen change without a reopen", "[settings][pages
   CHECK(choices.display_width == 2560);
   CHECK(choices.display_oled);
   CHECK(choices.display_text.contains("OLED 27"));
-  CHECK(choices.calibrated);    // "Auto (calibrated)", and the chain it builds
-  read_profile(choices, note);  // the Calibration box, open or not during the move
-  CHECK(note.profile);
+  CHECK(auto_follows(choices, {}));  // "Auto (calibrated)", and the chain it builds
+  CHECK(choices.profile);            // the Calibration box, open or not during the move
 
   // A screen that does not read (dock): unknown, not the previous one's.
   fill_screen_choices(choices, {.hz = 60.0, .height = 1080, .width = 1920, .facts = std::nullopt});

@@ -153,9 +153,13 @@ std::expected<OutputGrid::Step, Refusal> UpscaleStage::plan_grid(const DecodedFr
   return step;
 }
 
+bool UpscaleStage::fits(const DecodedFrame& frame) const {
+  return frame.width == setup_.source_width && frame.height == setup_.source_height;
+}
+
 std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& frame) {
   KIRARI_TRACE("upscale.outputs");
-  if (frame.width != setup_.source_width || frame.height != setup_.source_height) {
+  if (!fits(frame)) {
     return refuse(RefusalCode::SourceResized,
                   std::format("{}x{} (the chain was at {}x{})", frame.width, frame.height,
                               setup_.source_width, setup_.source_height));
@@ -195,7 +199,8 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
 // --- Skipped frames ---
 
 bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
-  if (!grid_.overtaken(frame, next)) return false;
+  // A new size is refused on its first frame, late or not: the chain reopens on that one (resized()).
+  if (!fits(frame) || !grid_.overtaken(frame, next)) return false;
   // What follows restarts from the next frame, as at the start of an epoch: neither pair nor cadence grid
   // goes over the skipped frame. DistilDRBA keeps it as the frame before.
   frames_.previous.reset();
@@ -246,8 +251,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   KIRARI_TRACE("upscale.produce");
   span_.submitting();
   const OutputPlan::Instant& instant = plan_.at(output);
-  if (late_fate_now_ && grid_.late(frame, output))
-    ++late_computed_;  // between fate and here: must not happen
+  if (left_late(frame, output)) ++late_computed_;  // between fate and here: must not happen
   grid_.served(output);
   const gpu::RingWrite sync{.wait_value = wait_value, .signal_value = signal_value};
   const bool b_early = copy_pair_ && instant.t < 1.0F;  // b written at an intermediate instant

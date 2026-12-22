@@ -474,7 +474,8 @@ vec4 hook() {
                                 AJG_EMIT_FINE_tex(AJG_EMIT_FINE_pos));
     }
     vec3 c = src_nits * an_lift;
-    float series = clamp((fs_series >= 0.0 ? fs_series : 0.25 * sdr_white) / sdr_white, 0.0, 1.0);
+    // Series not known yet: 26 nits, a rather dark one, so that a night at the start keeps its detail.
+    float series = clamp((fs_series >= 0.0 ? fs_series : 0.13 * sdr_white) / sdr_white, 0.0, 1.0);
     float deep = shadows * smoothstep(0.03, 0.40, series);
     c *= shadow_ratio(max(max(c.r, c.g), c.b), deep);
     float yc = dot(c, LUMA);

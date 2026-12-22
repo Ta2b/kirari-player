@@ -152,16 +152,19 @@ vec3 ajl_look_nits(vec3 n) {
 }
 //@LOOK_END@
 
-// --clean-looks: the stack stretches shadow grain (x1.4 to x2) and the small variations of skin and bright
-// flat areas (x3 to 3.5), and 8-bit steps with them. The pixel is brought to its neighborhood's luminance (3
-// x 3 points every 6 pixels, linear mean), goes through the stack, then gets its relative difference back as
-// is: the stack gives the neighborhood's color and level, grain and steps keep their original contrast. Hard
-// edges (difference > 20%) keep the whole stack; smooth transition between the two. Cost: the stack once per
-// pixel in flat areas (w = 1: the pixel's own stack does not count there, it is not read) and on hard edges
-// (w = 0); twice only in between. The image is the same as with two traversals everywhere. Compute pass in 16
-// x 16 tiles: the luminance of each pixel of the tile and its 6-pixel margin is decoded once, in shared
-// memory (28 x 28 = 784 decodes for 256 pixels), instead of nine decodes per pixel. The points read are the
-// same (image edge: the edge texel, like the clamped texture read): the image does not change.
+// look_clean: the stack stretches shadow grain (x1.4 to x2) and the small variations of skin and bright flat
+// areas (x3 to 3.5), and 8-bit steps with them. The pixel is brought to its neighborhood's luminance (3 x 3
+// points every 6 pixels), goes through the stack, then gets its relative difference back as is: the stack
+// gives the neighborhood's color and level, grain and steps keep their original contrast. The neighborhood is
+// the points' mean where they spread like grain, the pixel itself where they spread like an edge (the linear
+// model of a guided image filter): with the plain mean, a flat drifted by up to 13 % over the 6 pixels before
+// an edge, and a small dark dot left eight ghosts around it. A difference above 20 % keeps the whole stack;
+// smooth transition between the two. Cost: the stack once per pixel where w is 1 (the pixel's own stack does
+// not count there, it is not read) or 0; twice only in between. The image is the same as with two traversals
+// everywhere. Compute pass in 16 x 16 tiles: the luminance of each pixel of the tile and its 6-pixel margin is
+// decoded once, in shared memory (28 x 28 = 784 decodes for 256 pixels), instead of nine decodes per pixel. The
+// points read are the same (image edge: the edge texel, like the clamped texture read): the image does not
+// change.
 float ajl_luma(vec3 n) {
     return max(dot(n, vec3(0.2627, 0.6780, 0.0593)), 1e-4);
 }
@@ -191,11 +194,18 @@ void hook() {
         lin = ajl_n[gl_LocalInvocationID.y][gl_LocalInvocationID.x];
         uvec2 l = gl_LocalInvocationID.xy + 6u;
         float y = ajl_y[l.y][l.x];
-        float yb = 0.0;
+        float mean = 0.0;  // of the points' differences with the pixel
+        float square = 0.0;
         for (int j = -1; j <= 1; j++)
-            for (int i = -1; i <= 1; i++)
-                yb += ajl_y[int(l.y) + 6 * j][int(l.x) + 6 * i];
-        r = y / max(yb / 9.0, 1e-4);
+            for (int i = -1; i <= 1; i++) {
+                float d = ajl_y[int(l.y) + 6 * j][int(l.x) + 6 * i] - y;
+                mean += d;
+                square += d * d;
+            }
+        mean /= 9.0;
+        float grain = 0.03765 * y * pow(233.45 / y, 0.41667);  // 4 codes of 255 (gamma 2.4, lifted white)
+        float spread = max(square / 9.0 - mean * mean, 0.0) / (grain * grain);
+        r = y / max(y + mean / (1.0 + spread * spread), 1e-4);
         w = 1.0 - smoothstep(0.06, 0.20, abs(log(r)));
     }
 #ifdef AJL_LOOK_NITS

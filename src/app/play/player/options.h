@@ -62,8 +62,9 @@ struct PlayOptions {
   bool upscale = true;                         // --no-upscale: source image as is
   int window_width = 1280;                     // --window=LxH
   int window_height = 720;
-  bool fullscreen = false;  // --fullscreen: full screen from the opening
-  bool hidden = false;      // --hidden: hidden window (silent benchmark runs)
+  bool window_asked = false;  // --window given: this size, the default one follows the interface's scale
+  bool fullscreen = false;    // --fullscreen: full screen from the opening
+  bool hidden = false;        // --hidden: hidden window (silent benchmark runs)
   // --display-hz: the refresh rate a hidden run simulates (the calibrated screen's, which need not be the one
   // the hidden window lands on); 0: the window's screen.
   double display_hz = 0.0;
@@ -230,6 +231,11 @@ std::expected<PlayOptions, Refusal> parse_play_options(std::span<const std::stri
 std::string play_usage(bool debug = false);
 // What --help or --version write before the player stops; nothing without either.
 std::optional<std::string> help_or_version(const PlayOptions& options);
+
+// A run driven by a script (--keys, --snapshot, a benchmark, a hidden window, --seconds): nobody is there to
+// answer a box, the wizard or the home screen, and it ends by itself. A settings folder of its own (data_dir)
+// is another question: a person may be in front of it.
+bool scripted_run(const PlayOptions& options);
 
 // --- kirari bench and kirari compare ---
 

@@ -60,6 +60,10 @@ bool FakeStages::audio(const Command& command) {
 }
 
 bool FakeStages::request_subtitles(const subs::RenderRequest& request) {
+  if (refuse_subtitles > 0) {
+    --refuse_subtitles;
+    return false;
+  }
   requests.push_back(request);
   return true;
 }

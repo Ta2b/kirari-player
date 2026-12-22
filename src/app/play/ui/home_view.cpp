@@ -2,10 +2,12 @@
 #include "app/play/ui/home_view.h"
 
 #include <algorithm>
+#include <string>
 
 #include <imgui.h>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/ui/ellipsis.h"
 #include "app/play/ui/hover_ink.h"
 #include "app/play/ui/menu/panel_style.h"
 #include "core/utf8_path.h"
@@ -35,9 +37,8 @@ void draw_recent_row(HomeView& view, std::size_t index, float scale) {
   const float text_y = at.y + ((height - ImGui::GetTextLineHeight()) * 0.5F) - (1.5F * scale);
   const float left_w = ImGui::CalcTextSize(row.remaining.c_str()).x;
   const float pad = style.FramePadding.x;
-  const ImVec4 clip{at.x + pad, at.y, at.x + width - left_w - (2.0F * pad), at.y + height};
-  draw->AddText(nullptr, 0.0F, {at.x + pad, text_y}, ImGui::GetColorU32(ImGuiCol_Text), row.title.c_str(),
-                nullptr, 0.0F, &clip);
+  const std::string title = ellipsize_title(row.title, width - left_w - (3.0F * pad));
+  draw->AddText({at.x + pad, text_y}, ImGui::GetColorU32(ImGuiCol_Text), title.c_str());
   draw->AddText({at.x + width - left_w - pad, text_y}, ImGui::GetColorU32(ImGuiCol_TextDisabled),
                 row.remaining.c_str());
   if (row.progress >= 0.0F) {
@@ -96,7 +97,7 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
     const float left = settings->left;
     const float right = io.DisplaySize.x - settings->right;
     const float best = std::max(left, right);
-    if (best >= 420.0F * scale) {
+    if (best >= kHomeCardRoom * scale) {
       from = left >= right ? 0.0F : settings->right;
       room = best;
     }
@@ -104,7 +105,9 @@ void draw_home(HomeView& view, float scale, std::optional<PanelSpan> settings, I
   const float width = std::max(std::min(560.0F * scale * grow, room - 2.0F * pad), 120.0F * scale);
   ImGui::SetNextWindowPos({from + room * 0.5F, io.DisplaySize.y * 0.5F}, ImGuiCond_Always, {0.5F, 0.5F});
   ImGui::SetNextWindowSize({width, 0.0F}, ImGuiCond_Always);  // height: its content
-  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+  ImGui::SetNextWindowSizeConstraints({width, 0.0F}, {width, std::max(io.DisplaySize.y - 2.0F * pad, pad)});
+  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
   if (ImGui::Begin("##home", nullptr, kFlags)) {
     // The logo to the left of the title, the height of two title lines.

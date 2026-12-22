@@ -19,12 +19,16 @@ inline constexpr double kWatchedShare = 0.85;
 // The episode is watched at this position (unknown duration: never).
 bool episode_watched(std::int64_t position_us, std::int64_t duration_us);
 
-// The user's entry for the series, as the list holds it before the send.
+// The user's entry for the series, as the list holds it before the send, and what the service says of the
+// series.
 struct ListEntry {
   int progress = 0;         // episodes watched; 0 without an entry
   bool rewatching = false;  // AniList REPEATING, MyAnimeList is_rewatching
   // AniList repeat, MyAnimeList num_times_rewatched; nothing when the answer does not say it.
   std::optional<int> rewatches = std::nullopt;
+  // Of the series; 0: not announced. Asked at each send: a series confirmed at its first episodes often
+  // learns its number of episodes later.
+  int episodes = 0;
   bool operator==(const ListEntry&) const = default;
 };
 
@@ -37,13 +41,20 @@ struct ListUpdate {
 };
 
 // What to write after watching episode, the list being at current; nothing if it is already that far.
-// episodes: the number of episodes of the series (0: unknown, never "completed").
-std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes);
+// episodes: the number of episodes of the series (0: unknown, never "completed"). numbering_known: the place
+// of episode in the series is sure (list_numbering.h). Without it, a last episode reached by a jump does not
+// complete the series: it may be the first one of a sequel numbered on.
+std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int episodes,
+                                      bool numbering_known = false);
 
 // The folder's series follows this file: the title and the season read in the name when the series was
 // confirmed are this file's, regardless of case. A series kept before that was noted (no title) follows every
 // file of its folder, as it did. Another anime in the same folder is not sent to the confirmed series.
 bool tracks_file(const FolderSeries& series, const EpisodeName& name);
+
+// The number of the name counts in the list: a part ("12.5", a recap) is not its episode 12, nor a special
+// ("S00E02") its episode 2.
+bool counts_in_list(const std::optional<EpisodePlace>& place);
 
 // --- AniList (GraphQL, user's token) ---
 
@@ -60,7 +71,7 @@ std::string mal_status_body(const ListUpdate& update);
 // (https://myanimelist.net/apiconfig/references/api/v2, "Common status": the API does not return every field
 // by default).
 inline constexpr std::string_view kMalEntryFields =
-    "my_list_status%7Bstatus,num_episodes_watched,is_rewatching,num_times_rewatched%7D";
+    "num_episodes,my_list_status%7Bstatus,num_episodes_watched,is_rewatching,num_times_rewatched%7D";
 // my_list_status from the answer of GET /v2/anime/{id}?fields=<kMalEntryFields>; empty without an entry.
 ListEntry mal_entry(std::string_view answer);
 

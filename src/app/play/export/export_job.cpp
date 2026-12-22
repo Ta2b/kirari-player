@@ -239,7 +239,7 @@ std::optional<Refusal> destination_problem(const std::filesystem::path& output,
   const std::uintmax_t source_bytes = std::filesystem::file_size(source, size_error);
   constexpr std::uintmax_t kMinFree = 512ULL << 20;
   if (!space_error && space.available < std::max(kMinFree, floor_bytes))
-    return Refusal{RefusalCode::FileUnwritable,
+    return Refusal{RefusalCode::InsufficientSpace,
                    std::format("{} MiB free in {}, the file needs at least {} MiB", space.available >> 20,
                                core::to_utf8(dir), std::max(kMinFree, floor_bytes) >> 20)};
   if (!space_error && !size_error && space.available < source_bytes)

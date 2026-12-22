@@ -15,6 +15,12 @@ i18n::Translated fused_refusal_notice(const OpenedChain& opened) {
   return {};
 }
 
+i18n::Translated idle_autotune_notice(bool vk_autotune, std::string_view backend) {
+  if (!vk_autotune || backend != "cuda") return {};
+  return i18n::ui_tr(
+      "--vk-autotune measures nothing under CUDA: choose Vulkan first (Settings > Video > General)");
+}
+
 i18n::Translated reduced_precision_notice(const std::string& engine, const gpu::PrecisionNotice& reduced) {
   // A float32 network computed in float16: neither its loss nor its gain is measured.
   i18n::Translated half =

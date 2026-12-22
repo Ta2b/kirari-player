@@ -19,7 +19,7 @@ namespace kirari::app::play {
 
 namespace {
 
-struct Variant {
+struct EngineVariant {
   std::string_view model;
   std::string_view sharp;  // the Sharp1 variant, or the same model
   const char* name;
@@ -30,8 +30,8 @@ struct EngineEntry {
   UpscaleEngine engine;
   const char* name;
   const char* description;
-  std::array<Variant, 2> variants;  // from the lightest to the finest
-  int preferred;                    // the one the engine takes when it is chosen
+  std::array<EngineVariant, 2> variants;  // from the lightest to the finest
+  int preferred;                          // the one the engine takes when it is chosen (preferred_variant)
 };
 
 constexpr std::string_view kPerformance = kSpanCatalogue[1];
@@ -54,7 +54,7 @@ constexpr std::array<EngineEntry, 3> kEngines{{
      {{{kLightestSpanModel, kLightestSpanModel, "Light",
         "16 channels: about four times less work, for the "
         "weakest integrated GPUs."},
-       {kLightSpanModel, kLightSpanModel, "Standard", "32 channels: finer detail. Recommended."}}},
+       {kLightSpanModel, kLightSpanModel, "Standard", "32 channels: finer detail."}}},
      1},
     {UpscaleEngine::AnimeJaNai,
      "AnimeJaNai",
@@ -89,15 +89,19 @@ void set_model(PlaySettings& d, const SettingsChoices& choices, std::string_view
   d.model = model == choices.default_model ? std::string() : std::string(model);
 }
 
-// The model an engine chosen in the list takes: the default one if there is one, otherwise its preferred
-// variant, the current model's Sharp1 flavour kept; a missing variant gives way to the other one. Without
-// matrix units, ArtCNN takes its lightest variant, the one the advice names and Auto plays (set_span): the
+// Without matrix units, ArtCNN's is the lightest one, which the advice names and Auto plays (set_span): the
 // Standard one is four times heavier.
+int preferred_variant(const EngineEntry& entry, const SettingsChoices& choices) {
+  return entry.engine == UpscaleEngine::ArtCnn && choices.slow_networks ? 0 : entry.preferred;
+}
+
+// The model an engine chosen in the list takes: the default one if there is one, otherwise its preferred
+// variant, in the line style asked for (sharp); a missing variant gives way to the other one.
 std::string_view pick(const EngineEntry& entry, const SettingsChoices& choices, bool sharp) {
   int at = variant_of(entry, choices.default_model);
-  if (at < 0) at = entry.engine == UpscaleEngine::ArtCnn && choices.slow_networks ? 0 : entry.preferred;
+  if (at < 0) at = preferred_variant(entry, choices);
   for (int i : {at, 1 - at}) {
-    const Variant& v = entry.variants.at(static_cast<std::size_t>(i));
+    const EngineVariant& v = entry.variants.at(static_cast<std::size_t>(i));
     const std::string_view model = sharp ? v.sharp : v.model;
     if (present(model, choices)) return model;
     if (present(v.model, choices)) return v.model;
@@ -123,20 +127,35 @@ std::string_view upscale_engine_pick(UpscaleEngine engine, const SettingsChoices
 }
 
 std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sharp) {
-  const Variant& v = entry_of(engine).variants.at(static_cast<std::size_t>(variant));
+  const EngineVariant& v = entry_of(engine).variants.at(static_cast<std::size_t>(variant));
   return sharp ? v.sharp : v.model;
+}
+
+std::string upscale_variant_text(UpscaleEngine engine, int variant, const SettingsChoices& choices) {
+  const EngineEntry& entry = entry_of(engine);
+  std::string text = i18n::tr(entry.variants.at(static_cast<std::size_t>(variant)).text);
+  // Only ArtCNN: the variant of the other engines depends on the card's level, which the engine list advises.
+  if (engine == UpscaleEngine::ArtCnn && variant == preferred_variant(entry, choices))
+    text += std::string(" ") + i18n::tr("Recommended.");
+  return text;
+}
+
+std::string upscale_engine_text(std::optional<UpscaleEngine> engine, const SettingsChoices& choices,
+                                bool exporting) {
+  const bool off = !exporting && card_advice(choices).tier == Tier::Economy;
+  // Without matrix units, ArtCNN, which the Auto takes (auto_config.h: Machine::matrices).
+  const std::optional<UpscaleEngine> best =
+      choices.slow_networks ? UpscaleEngine::ArtCnn : upscale_engine(choices.default_model);
+  std::string shown = engine ? entry_of(*engine).name : i18n::tr("Off");
+  if (engine ? !off && engine == best : off) shown += i18n::tr(" (recommended)");
+  return shown;
 }
 
 void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const std::optional<UpscaleEngine> now = upscale_engine(current);
-  // Without matrix units, ArtCNN, which the Auto takes (auto_config.h: Machine::matrices).
-  const std::optional<UpscaleEngine> recommended =
-      choices.slow_networks ? UpscaleEngine::ArtCnn : upscale_engine(choices.default_model);
-  const auto text = [&](const EngineEntry& entry) {
-    std::string shown = entry.name;
-    if (entry.engine == recommended) shown += i18n::tr(" (recommended)");
-    return shown;
+  const auto text = [&](std::optional<UpscaleEngine> engine) {
+    return upscale_engine_text(engine, choices, panel::state().exporting);
   };
   // Without matrix units, SPAN does not keep up with playback (auto_config.h: Machine::matrices): the list
   // says so, without recommending it, and it stays available for whoever wants to try it or export.
@@ -144,16 +163,18 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
     return engine == UpscaleEngine::AnimeJaNai && choices.slow_networks;
   };
   const auto item = [&](const EngineEntry& entry) {
-    return slow(entry.engine) ? std::string(entry.name) + i18n::tr(" (too slow here)") : text(entry);
+    return slow(entry.engine) ? std::string(entry.name) + i18n::tr(" (too slow here)") : text(entry.engine);
   };
-  std::string shown = now ? text(entry_of(*now)) : model_label(current);
+  std::string shown = now ? text(now) : model_label(current);
   if (now && slow(*now)) shown = entry_of(*now).name;
   // Without a model (nothing installed), upscaling does not run: Off, until an engine is there.
-  if (!d.upscale || current.empty()) shown = i18n::tr("Off");
+  if (!d.upscale || current.empty()) shown = text(std::nullopt);
   if (panel::combo(i18n::tr("Upscaling"), shown.c_str(), false)) {
-    if (panel::option(i18n::tr("Off"), !d.upscale)) d.upscale = false;
+    if (panel::option(text(std::nullopt).c_str(), !d.upscale)) d.upscale = false;
+    // The other engines have no line style: their model says nothing of it, the setting does.
+    const bool sharp = now == UpscaleEngine::AnimeJaNai ? is_sharp(current) : !d.natural_lines;
     for (const EngineEntry& entry : kEngines) {
-      const std::string_view model = pick(entry, choices, is_sharp(current));
+      const std::string_view model = pick(entry, choices, sharp);
       if (model.empty()) continue;
       if (panel::option(item(entry).c_str(), d.upscale && now == entry.engine) &&
           !(d.upscale && now == entry.engine)) {
@@ -193,7 +214,8 @@ void upscale_variant(PlaySettings& d, const SettingsChoices& choices) {
   names.reserve(shown.size());
   for (int i : shown) names.push_back(i18n::tr(entry.variants.at(static_cast<std::size_t>(i)).name));
   const int now = variant_of(entry, current);
-  const int reference = static_cast<int>(std::ranges::find(shown, entry.preferred) - shown.begin());
+  const int reference =
+      static_cast<int>(std::ranges::find(shown, preferred_variant(entry, choices)) - shown.begin());
   int chosen = static_cast<int>(std::ranges::find(shown, now) - shown.begin());
   // Outside the catalogue, no variant is its own: the greyed row shows the preferred one, without bold.
   if (chosen >= static_cast<int>(shown.size())) chosen = reference;
@@ -204,10 +226,13 @@ void upscale_variant(PlaySettings& d, const SettingsChoices& choices) {
         d, choices,
         upscale_engine_model(entry.engine, shown.at(static_cast<std::size_t>(chosen)), is_sharp(current)));
   ImGui::EndDisabled();
+  std::vector<std::string> texts;
+  texts.reserve(shown.size());
   std::vector<panel::ChoiceLine> lines;
   for (int i : shown) {
-    const Variant& v = entry.variants.at(static_cast<std::size_t>(i));
-    lines.push_back({.name = i18n::tr(v.name), .text = i18n::tr(v.text)});
+    texts.push_back(upscale_variant_text(entry.engine, i, choices));
+    lines.push_back(
+        {.name = i18n::tr(entry.variants.at(static_cast<std::size_t>(i)).name), .text = texts.back()});
   }
   const char* why = !upscale_on(d, choices) ? i18n::tr("upscaling is off")
                     : !engine               ? i18n::tr("a model chosen on the command line")

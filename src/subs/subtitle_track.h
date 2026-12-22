@@ -35,7 +35,7 @@ inline constexpr int kMaxTrackEvents = 1 << 20;
 
 enum class TrackKind : std::uint8_t {
   Ass,   // Matroska packets "ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text"
-  Text,  // SRT text packets in UTF-8, <i>, <font>… tags
+  Text,  // SRT or WebVTT text packets in UTF-8 (TextMarkup), <i>, <font>… tags
 };
 
 struct SubtitlePacket {
@@ -52,7 +52,8 @@ class SubtitleTrack {
                                                            std::string_view header);
   // A container's text track, on the header text_track_header(look).
   static std::expected<SubtitleTrack, Refusal> text(const AssLibrary& library,
-                                                    TextLook look = TextLook::Outline);
+                                                    TextLook look = TextLook::Outline,
+                                                    TextMarkup markup = TextMarkup::Srt);
   // Complete ASS or SSA script, in memory.
   static std::expected<SubtitleTrack, Refusal> from_ass(const AssLibrary& library, std::string_view script);
   // Complete SRT file, in memory.
@@ -102,6 +103,7 @@ class SubtitleTrack {
 
   std::unique_ptr<ass_track, Free> track_;
   TrackKind kind_;
+  TextMarkup markup_ = TextMarkup::Srt;
   bool embeds_fonts_ = false;
   // Text packets already seen (start, duration, text): libass only deduplicates by ReadOrder, which text does
   // not have.

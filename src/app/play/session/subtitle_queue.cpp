@@ -30,6 +30,9 @@ void SubtitleQueue::push(subs::SubtitleFrame&& frame, std::int64_t shown_pts) {
   // subs answers in the order of the requests; a late answer still goes to its place.
   auto at = std::upper_bound(frames_.begin(), frames_.end(), frame.pts_us,
                              [](std::int64_t pts, const subs::SubtitleFrame& f) { return pts < f.pts_us; });
+  // The same instant asked again (the next change of the track, named by every frame ahead): for_pts would
+  // never return the earlier answer.
+  if (at != frames_.begin() && (at - 1)->pts_us == frame.pts_us) at = frames_.erase(at - 1);
   // The same subtitles as the previous answer: it already serves this pts (the last one with pts <= pts). An
   // identical answer after it becomes useless, this one covers it. The kept answers thus count subtitle
   // changes, not ring frames.

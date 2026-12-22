@@ -2,9 +2,13 @@
 #include "app/play/player/problem_report.h"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
+#include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -103,15 +107,15 @@ TEST_CASE("Report: facts header, previous session, minidump and bounds", "[app][
   parts.previous_log.clear();
   CHECK(compose_report(parts, 10000).find("previous session") == std::string::npos);
 
-  // Bounded: the start of the logs is dropped, the facts stay.
-  parts.current_log.assign(50000, 'x');
-  parts.current_log.insert(0, "first line\n");
-  parts.current_log += "\n";
+  // Bounded: the middle of the logs is dropped, the facts, the opening and the end stay.
+  parts.current_log = "first line\n" + std::string(50000, 'x') + "\nlast line\n";
   const std::string small = compose_report(parts, 2000);
   CHECK(small.size() <= 2000);
   CHECK(small.starts_with("kirari: 0.10.3"));
-  CHECK(small.find("first line") == std::string::npos);
-  CHECK(small.find("start of the log omitted") != std::string::npos);
+  CHECK(small.find("first line\n") != std::string::npos);
+  CHECK(small.find("middle of the log omitted") != std::string::npos);
+  CHECK(small.find("xxx") == std::string::npos);  // whole lines only
+  CHECK(small.ends_with("last line\n"));
 
   // A short previous session leaves its room to the current one (D19-09).
   parts.previous_log = std::string(1000, 'p') + "\n";
@@ -123,15 +127,61 @@ TEST_CASE("Report: facts header, previous session, minidump and bounds", "[app][
   CHECK(shared.find(std::string(1000, 'p')) != std::string::npos);
 }
 
-TEST_CASE("Report: the tail of a log starts at a whole line", "[app][report]") {
-  const fs::path dir = fresh_dir("kirari-report-tail");
-  write(dir / "kirari.log", "aaaa\nbbbb\ncccc\n");
-  CHECK(read_tail(dir / "kirari.log", 100) == "aaaa\nbbbb\ncccc\n");
-  const std::string cut = read_tail(dir / "kirari.log", 8);
-  CHECK(cut.ends_with("\ncccc\n"));
-  CHECK(cut.find("start of the log omitted") != std::string::npos);  // the report says so
-  CHECK(read_tail(dir / "kirari.log", 100).find("omitted") == std::string::npos);
-  CHECK(read_tail(dir / "absent.log", 8).empty());
+TEST_CASE("Report: the two ends of a log keep whole lines", "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-ends");
+  const std::array<fs::path, 1> log{dir / "kirari.log"};
+  write(log[0], "aaaa\nbbbb\ncccc\ndddd\n");
+  CHECK(read_ends(log, 10, 10) == "aaaa\nbbbb\ncccc\ndddd\n");
+  const std::string cut = read_ends(log, 7, 8);
+  CHECK(cut.starts_with("aaaa\n[…"));
+  CHECK(cut.ends_with("\ndddd\n"));
+  CHECK(cut.find("middle of the log omitted") != std::string::npos);  // the report says so
+  CHECK(cut.find("bb") == std::string::npos);
+  CHECK(cut.find("cc") == std::string::npos);
+  CHECK(read_ends(log, 50, 50).find("omitted") == std::string::npos);
+  CHECK(read_ends(std::array<fs::path, 1>{dir / "absent.log"}, 8, 8).empty());
+}
+
+TEST_CASE("Report: the two ends of a log are looked for across its parts", "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-parts");
+  const std::array<fs::path, 3> parts{dir / "absent.log", dir / "kirari.1.log", dir / "kirari.log"};
+  write(parts[1], "aaaa\nbbbb\n");
+  write(parts[2], "cccc\ndddd\n");
+  CHECK(read_ends(parts, 10, 10) == "aaaa\nbbbb\ncccc\ndddd\n");
+  const std::string cut = read_ends(parts, 5, 13);
+  CHECK(cut.starts_with("aaaa\n[…"));
+  CHECK(cut.ends_with("]\ncccc\ndddd\n"));
+}
+
+// The opening says once the decoder, the presentation, the engines and the verdict: an hour of playback must
+// not push it out of the report, neither in this session nor in one that crashed.
+TEST_CASE("Report: a long session keeps its opening and its end", "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-long");
+  std::string log = "h264 decoded by Vulkan Video\nkernel verdict: SPAN passes\n";
+  for (int line = 0; line < 1000; ++line)
+    log += std::format("[app] a line of playback, number {}, {}\n", line, std::string(100, '.'));
+  write(dir / "kirari.log", log + "the end of this session\n");
+  write(dir / "kirari.log.1", log + "segfault in nvinfer\n");
+  set_report_log_file(dir / "kirari.log");
+  clear_report_facts();
+  end_session();
+  begin_session(dir);
+  std::string report = current_report("");
+  CHECK(report.find("decoded by Vulkan Video") != std::string::npos);
+  CHECK(report.find("kernel verdict: SPAN passes") != std::string::npos);
+  CHECK(report.ends_with("the end of this session\n"));
+  CHECK(report.size() <= std::size_t{52} * 1024);
+
+  CHECK(begin_session(dir));  // the mark stayed: crash
+  report = current_report("");
+  const std::size_t now = report.find("--- current session ---");
+  REQUIRE(now != std::string::npos);
+  CHECK(report.find("decoded by Vulkan Video") < now);
+  CHECK(report.find("segfault in nvinfer") < now);
+  CHECK(report.find("decoded by Vulkan Video", now) != std::string::npos);
+  CHECK(report.ends_with("the end of this session\n"));
+  CHECK(report.size() <= std::size_t{52} * 1024);
+  end_session();
 }
 
 #ifndef _WIN32
@@ -173,6 +223,32 @@ TEST_CASE("Report: open session, found at the next launch only if it did not clo
   CHECK_FALSE(begin_session(dir));
   CHECK(begin_session(dir));
   CHECK(previous_session_crashed());
+  end_session();
+}
+
+// "Playback stopped": the player closes by itself, the cause is in its log.
+TEST_CASE("Report: a session that stopped on an error is attached to the next one's report only",
+          "[app][report]") {
+  const fs::path dir = fresh_dir("kirari-report-error");
+  write(dir / "kirari.log", "fresh session\n");
+  write(dir / "kirari.log.1", "[error] DeviceLost: the device was lost\n");
+  fs::create_directories(dir / "crashes");
+  write(dir / "crashes" / "kirari-1.dmp", "x");
+  set_report_log_file(dir / "kirari.log");
+  clear_report_facts();
+  end_session();
+  begin_session(dir);
+  end_session(true);
+  CHECK_FALSE(begin_session(dir));  // not a crash
+  CHECK(previous_session_failed());
+  const std::string report = current_report("");
+  CHECK(report.find("previous session (stopped on an error)") != std::string::npos);
+  CHECK(report.find("the device was lost") != std::string::npos);
+  CHECK(report.find("kirari-1.dmp") == std::string::npos);
+  end_session();
+  CHECK_FALSE(begin_session(dir));
+  CHECK_FALSE(previous_session_failed());
+  CHECK(current_report("").find("the device was lost") == std::string::npos);
   end_session();
 }
 
@@ -283,6 +359,22 @@ TEST_CASE("the \"Refused engines\" fact disappears when the next engine refused 
   note_engine_facts("b", "");
   CHECK_FALSE(has_refused());
   clear_report_facts();
+}
+
+// A refused verdict moves the chain to Vulkan, and the chain is prepared again there without a verdict: the
+// reason must outlive that opening, and the next videos'.
+TEST_CASE("the \"Kernel verdict\" fact stays while CUDA is set aside", "[problem_report]") {
+  clear_report_facts();
+  const auto has = [](std::string_view name) {
+    return std::ranges::any_of(report_facts(), [&](const auto& fact) { return fact.first == name; });
+  };
+  note_report_fact("Kernel verdict", "refused: SPAN; the chain moved to kirari_backend_vulkan");
+  note_build_failure("OutOfMemory", "");
+  forget_chain_facts(true);
+  CHECK(has("Kernel verdict"));
+  CHECK_FALSE(has("Engine build"));
+  forget_chain_facts(false);  // CUDA in service: its verdict is judged and said again at each opening
+  CHECK_FALSE(has("Kernel verdict"));
 }
 
 // An old minidump unrelated to the previous session is not named.

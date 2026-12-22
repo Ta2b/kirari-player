@@ -2,6 +2,8 @@
 // the on-screen frame's).
 #include "app/play/session/subtitle_queue.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 
@@ -26,8 +28,9 @@ subs::SubtitleFrame response(std::int64_t pts_us, std::int64_t generation = -1) 
 
 TEST_CASE("Subtitles: the frame on screen keeps its answer when the ring fills ahead", "[app][subtitles]") {
   // Ring of 4: frame 0 is on screen, frames 41, 83 and 125 ms wait behind; their answers arrive while 0 is
-  // shown, one vsync after the other.
-  SubtitleQueue queue(kMaxKeptSubtitles);
+  // shown, one vsync after the other. As many answers kept as frames.
+  constexpr std::size_t kCapacity = 4;
+  SubtitleQueue queue(kCapacity);
   const std::int64_t shown = 0;
   queue.push(response(0), kNoPts);
   for (const std::int64_t ahead : {41'000, 83'000, 125'000}) {
@@ -38,7 +41,7 @@ TEST_CASE("Subtitles: the frame on screen keeps its answer when the ring fills a
   }
   // One answer too many: the furthest ahead goes, never the shown frame's.
   queue.push(response(166'000), shown);
-  CHECK(queue.size() == kMaxKeptSubtitles);
+  CHECK(queue.size() == kCapacity);
   REQUIRE(queue.for_pts(shown) != nullptr);
   CHECK(queue.for_pts(shown)->pts_us == shown);
   // Frame 166 ms takes the previous answer: one frame early, never none.
@@ -91,6 +94,46 @@ TEST_CASE("Subtitles: the kept answers cover the ring and the frame on screen", 
     REQUIRE(answer != nullptr);
     CHECK(answer->atlas->generation == static_cast<std::uint64_t>(generation_of(i)));
   }
+}
+
+// A moving sign, a karaoke: the subtitles change at every frame, no answer covers two of them.
+TEST_CASE("Subtitles: every frame of a full ring finds its own answer", "[app][subtitles]") {
+  // The deepest ring of all the engines, factors and displays.
+  std::size_t deepest = 0;
+  for (const MotionEngine engine : {MotionEngine::Rife, MotionEngine::DistilDrba, MotionEngine::Gmfss}) {
+    for (int factor = 2; factor <= 8; ++factor) {
+      for (const bool automatic : {false, true}) {
+        const ChainSettings settings{.rife_factor = factor, .rife_auto = automatic, .motion_engine = engine};
+        for (const double hz : {0.0, 60.0, 165.0, 360.0})
+          deepest = std::max<std::size_t>(
+              deepest, ring_depth(settings, Factor{.num = factor, .den = 1}, hz, 24000.0 / 1001.0));
+      }
+    }
+  }
+  REQUIRE(deepest >= kGmfssRingSlots);
+  constexpr std::int64_t kStepUs = 1'001'000 / 48;
+  SubtitleQueue queue(kMaxKeptSubtitles);
+  for (std::size_t i = 0; i < deepest; ++i) queue.push(response(static_cast<std::int64_t>(i) * kStepUs), 0);
+  for (std::size_t i = 0; i < deepest; ++i) {
+    INFO("ring frame " << i);
+    const std::int64_t pts = static_cast<std::int64_t>(i) * kStepUs;
+    REQUIRE(queue.for_pts(pts) != nullptr);
+    CHECK(queue.for_pts(pts)->pts_us == pts);
+  }
+}
+
+// Each frame ahead names the same next change of the track, asked again each time: only the last answer of
+// an instant can be shown, the others would take the room of a frame.
+TEST_CASE("Subtitles: an answer replaces the one of the same instant", "[app][subtitles]") {
+  SubtitleQueue queue(2);
+  queue.push(response(0, 1), 0);
+  queue.push(response(41'000, 2), 0);
+  queue.push(response(41'000, 3), 0);
+  CHECK(queue.size() == 2);
+  REQUIRE(queue.for_pts(0) != nullptr);
+  CHECK(queue.for_pts(0)->atlas->generation == 1);
+  REQUIRE(queue.for_pts(41'000) != nullptr);
+  CHECK(queue.for_pts(41'000)->atlas->generation == 3);
 }
 
 TEST_CASE("Subtitles: identical answers merge, the ring can be deeper", "[app][subtitles]") {

@@ -106,7 +106,18 @@ ChapterKind kind_of_title(const ChapterMark& chapter, bool intro) {
 
 }  // namespace
 
+void read_chapter_kinds(std::span<ChapterMark> chapters) {
+  bool opening = false;
+  for (ChapterMark& chapter : chapters) {
+    chapter.kind = kind_of_title(chapter, false);
+    opening = opening || chapter.kind == ChapterKind::Opening;
+  }
+  if (opening) return;  // "Intro" is then the cold open
+  for (ChapterMark& chapter : chapters) chapter.kind = kind_of_title(chapter, true);
+}
+
 ChapterKind chapter_kind(std::span<const ChapterMark> chapters, std::size_t k) {
+  if (const std::optional<ChapterKind>& read = chapters[k].kind) return *read;
   // "Intro" next to an "OP" or "Opening" chapter is the cold open, part of the episode.
   const bool other_opening = std::ranges::any_of(chapters, [&](const ChapterMark& chapter) {
     return &chapter != &chapters[k] && kind_of_title(chapter, false) == ChapterKind::Opening;
@@ -176,6 +187,7 @@ std::vector<ChapterMark> with_themes(std::span<const ChapterMark> chapters, cons
   std::ranges::stable_sort(out, {}, &ChapterMark::start_us);
   if ((themes.opening || themes.ending) && !out.empty() && out.front().start_us > 0)
     out.insert(out.begin(), ChapterMark{.start_us = 0, .title = title_at(0)});
+  read_chapter_kinds(out);
   return out;
 }
 

@@ -4,7 +4,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <span>
 #include <string>
 #include <system_error>
@@ -75,7 +78,17 @@ bool extra_word(std::string_view w) {
   return false;
 }
 
+// The extra's word alone in a bracket ("[Menu]", "[PV01]"): not a word of the title, wherever the number is.
+bool bracketed_extra(std::string_view stem) {
+  for (std::size_t open = stem.find('['); open != std::string_view::npos; open = stem.find('[', open + 1)) {
+    const std::vector<std::string> words = words_of(stem.substr(open + 1, stem.find(']', open) - open - 1));
+    if (words.size() == 1 && extra_word(words[0])) return true;
+  }
+  return false;
+}
+
 bool extra(std::string_view stem) {
+  if (bracketed_extra(stem)) return true;
   const std::vector<std::string> words = words_of(stem);
   bool numbered = false;
   for (std::size_t i = 0; i < words.size(); ++i) {
@@ -209,6 +222,15 @@ std::string group_of(std::string_view stem) {
   return end == std::string_view::npos ? std::string() : core::ascii_lower(stem.substr(0, end + 1));
 }
 
+// What plays one after the other: the episodes, the specials of season 0 and the extras are three lists, and
+// nothing goes from one to another by itself.
+enum class Shelf : std::uint8_t { Episodes, Specials, Extras };
+
+Shelf shelf_of(std::string_view stem, const std::optional<EpisodePlace>& place) {
+  if (extra(stem)) return Shelf::Extras;
+  return place && place->season == 0 ? Shelf::Specials : Shelf::Episodes;
+}
+
 // The order of the folder: by series, season, episode when the name reads, by natural name otherwise (a
 // title read sorts among the names). A total order, whatever the mix: each field compares on its own.
 bool before(const Video& a, const Video& b) {
@@ -216,22 +238,48 @@ bool before(const Video& a, const Video& b) {
   const std::string_view series_b = b.place ? std::string_view(b.place->series) : std::string_view(b.key);
   if (const int order = natural_compare(series_a, series_b); order != 0) return order < 0;
   const auto rank = [](const Video& v) {
-    return v.place ? std::tuple(v.place->season, v.place->episode, v.place->part) : std::tuple(0, 0, 0);
+    return v.place
+               ? std::tuple(v.place->year, v.place->season, v.place->episode, v.place->part, v.place->last)
+               : std::tuple(0, 0, 0, 0, 0);
   };
   if (rank(a) != rank(b)) return rank(a) < rank(b);
   if (const int order = natural_compare(a.key, b.key); order != 0) return order < 0;
   return a.version > b.version;  // the highest version first
 }
 
-// Two copies of one episode (another version, another group): neither is the other's neighbour.
+// Two copies of one episode (another version, another group), or a file that holds the other's episode
+// ("01-02" and "02"): neither is the other's neighbour.
 bool same_episode(const Video& a, const Video& b) {
-  if (a.place && b.place) return *a.place == *b.place;
-  return a.key == b.key;
+  if (!a.place || !b.place) return a.key == b.key;
+  const EpisodePlace& p = *a.place;
+  const EpisodePlace& q = *b.place;
+  if (p.series != q.series || p.year != q.year || p.season != q.season) return false;
+  const auto first = [](const EpisodePlace& place) { return std::pair(place.episode, place.part); };
+  const auto last = [&](const EpisodePlace& place) {
+    return place.last > place.episode ? std::pair(place.last, 0) : first(place);
+  };
+  return first(p) <= last(q) && first(q) <= last(p);
 }
 
-// The videos of the folder, extras apart (or only them), in the folder's order; nothing past the scan cap or
-// if the folder does not read.
-std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir, bool among_extras) {
+// The year of a series that only some names of the folder write ("Show (2019) - 01", "Show - 02"): theirs
+// too, unless the folder holds two versions of the series.
+void share_years(std::vector<Video>& videos) {
+  std::map<std::string, int, std::less<>> years;  // 0: two of them
+  for (const Video& video : videos) {
+    if (!video.place || video.place->year == 0) continue;
+    const auto [year, first] = years.try_emplace(video.place->series, video.place->year);
+    if (!first && year->second != video.place->year) year->second = 0;
+  }
+  for (Video& video : videos) {
+    if (!video.place || video.place->year != 0) continue;
+    if (const auto year = years.find(video.place->series); year != years.end())
+      video.place->year = year->second;
+  }
+}
+
+// The videos of one shelf of the folder, in the folder's order; nothing past the scan cap or if the folder
+// does not read.
+std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir, Shelf shelf) {
   const std::string folder = core::to_utf8(dir.filename());
   std::vector<Video> videos;
   std::error_code error;
@@ -247,15 +295,17 @@ std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir
     if (core::to_utf8(it->path().filename()).starts_with("._")) continue;
     if (!it->is_regular_file(error)) continue;  // a broken link is not a file: skipped
     const std::string stem = core::to_utf8(it->path().stem());
-    if (extra(stem) != among_extras) continue;
+    std::optional<EpisodePlace> place = episode_place(stem, folder);
+    if (shelf_of(stem, place) != shelf) continue;
     auto [key, version] = without_version(stem);
     videos.push_back({.path = it->path(),
                       .key = std::move(key),
                       .version = version,
-                      .place = among_extras ? std::nullopt : episode_place(stem, folder),
+                      .place = shelf == Shelf::Extras ? std::nullopt : std::move(place),
                       .group = group_of(stem)});
   }
   if (error) return std::nullopt;
+  share_years(videos);
   std::ranges::sort(videos, before);
   return videos;
 }
@@ -291,7 +341,7 @@ std::optional<std::filesystem::path> neighbour(std::span<const Video> videos, st
   while (last > 0 && same_episode(videos[last - 1], current)) --last;
   while (last > 0) {
     std::size_t first = last - 1;
-    while (first > 0 && same_episode(videos[first - 1], videos[first])) --first;
+    while (first > 0 && same_episode(videos[first - 1], videos[last - 1])) --first;
     if (auto chosen = pick(videos.subspan(first, last - first), current.group)) return chosen;
     last = first;
   }
@@ -303,8 +353,9 @@ std::optional<std::filesystem::path> neighbour(std::span<const Video> videos, st
 std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction) {
   std::filesystem::path dir = current.parent_path();
   if (dir.empty()) dir = ".";
-  // Extras stay out of the list, unless one is being played: we then go from one extra to the other.
-  const std::optional<std::vector<Video>> videos = folder_videos(dir, extra(core::to_utf8(current.stem())));
+  const std::string stem = core::to_utf8(current.stem());
+  const Shelf shelf = shelf_of(stem, episode_place(stem, core::to_utf8(dir.filename())));
+  const std::optional<std::vector<Video>> videos = folder_videos(dir, shelf);
   if (!videos) return std::nullopt;
   auto here =
       std::ranges::find_if(*videos, [&](const Video& v) { return v.path.filename() == current.filename(); });

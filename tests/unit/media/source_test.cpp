@@ -1,10 +1,14 @@
 #include "media/source.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
+#include <limits>
+#include <mutex>
 #include <string_view>
 #include <thread>
 #include <tuple>
@@ -13,9 +17,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 extern "C" {
+#include <libavcodec/packet.h>
 #include <libavutil/error.h>
 }
 
+#include "../../support/eventually.h"
 #include "clips.h"
 #include "packet_queue.h"
 #include "source_harness.h"
@@ -27,6 +33,7 @@ using kirari::Credit;
 using kirari::DecodedFrame;
 using kirari::Flush;
 using kirari::RefusalCode;
+using kirari::test::eventually;
 namespace cmd = kirari::cmd;
 
 namespace {
@@ -174,6 +181,105 @@ TEST_CASE("SourceThread: a refusing sink makes it wait for a Credit, without a b
   CHECK(source.listener.wait_end(0));
 }
 
+TEST_CASE("SourceThread: a frame nobody takes is told, until it leaves", "[media][source]") {
+  Running source(full_clip(), 2);
+  REQUIRE(source.listener.wait_held_back());
+  CHECK(source.sink.queued() == 2);
+  for (int n = 0; n < 30; ++n) CHECK(source.pop().pts_us == n * kFrameUs);
+  CHECK(source.listener.wait_end(0));
+  CHECK_FALSE(source.listener.is_held_back());
+}
+
+TEST_CASE("SourceThread: with audio packets still to deliver, the source is not said held back",
+          "[media][source]") {
+  auto audio = PacketQueue::create({.max_duration_us = 20'000}, [] {});  // full at the first packet
+  REQUIRE(audio.has_value());
+  Running source(full_clip(), 2, 0, {{.track = 1, .sink = audio->get()}});
+  REQUIRE(source.sink.wait_refusals(1));
+  std::this_thread::sleep_for(50ms);
+  CHECK_FALSE(source.listener.is_held_back());
+}
+
+// An audio sink the picture follows, as the player's: the last instant it received, per epoch.
+struct FollowedSink final : PacketSink {
+  mutable std::mutex mutex;
+  bool followed = true;
+  std::vector<std::pair<std::uint32_t, std::int64_t>> got;  // epoch, pts
+  bool try_push(Packet&& packet) override {
+    const std::scoped_lock lock(mutex);
+    got.emplace_back(packet.epoch, packet.pts_us);
+    return true;
+  }
+  bool lacks(std::uint32_t epoch, std::int64_t pts_us) const override {
+    const std::scoped_lock lock(mutex);
+    if (!followed) return false;
+    return got.empty() || got.back().first != epoch || got.back().second < pts_us;
+  }
+  bool reaches(std::int64_t pts_us) const { return !lacks(0, pts_us); }
+  std::size_t count() const {
+    const std::scoped_lock lock(mutex);
+    return got.size();
+  }
+};
+
+ClipSpec audio_hole_clip(const std::string& name, std::int64_t from_ms, std::int64_t to_ms, int frames) {
+  return {.name = name,
+          .codec = VideoCodec::Mpeg4,
+          .frames = frames,
+          .audio_hole_ms = {from_ms, to_ms},
+          .audio = {{.language = "jpn", .is_default = true}}};
+}
+
+TEST_CASE("SourceThread: the sound past a hole is read while no frame leaves", "[media][source]") {
+  FollowedSink audio;
+  Running source(audio_hole_clip("source-audio-hole.mkv", 200, 1'600, 75), 2, 0,
+                 {{.track = 1, .sink = &audio}});
+  std::vector<std::int64_t> expected(75);
+  for (std::size_t n = 0; n < expected.size(); ++n) expected[n] = static_cast<std::int64_t>(n) * 40'000;
+  // At 200 ms, then nobody takes the frames.
+  std::vector<std::int64_t> shown = play_count(source, 6);
+  CHECK(eventually([&] { return audio.reaches(1'600'000); }));
+  // What was read ahead is decoded afterwards: nothing lost, nothing twice.
+  std::ranges::copy(play_count(source, 69), std::back_inserter(shown));
+  CHECK(shown == expected);
+  CHECK(source.listener.wait_end(0));
+  CHECK(source.listener.failure_count() == 0);
+  CHECK(audio.count() == 80);  // 3 s in packets of 20 ms, less the hole
+}
+
+TEST_CASE("SourceThread: a sound that does not come back is not looked for up to the end of the file",
+          "[media][source]") {
+  FollowedSink audio;
+  FollowedSink subs;
+  subs.followed = false;
+  ClipSpec spec = audio_hole_clip("source-audio-ends.mkv", 200, 400'000, 1'000);
+  spec.subtitles = {{.language = "fre",
+                     .events = {{.start_ms = 1'000, .duration_ms = 500, .text = "Near"},
+                                {.start_ms = 30'000, .duration_ms = 500, .text = "Far"}}}};
+  spec.interleave_subtitles = true;
+  Running source(spec, 2, 0, {{.track = 1, .sink = &audio}, {.track = 2, .sink = &subs}});
+  CHECK(play_count(source, 6).back() == 200'000);
+  // It stops looking, and says so.
+  CHECK(eventually([&] { return subs.count() == 1 && source.listener.is_held_back(); }));
+  std::this_thread::sleep_for(50ms);
+  CHECK(subs.count() == 1);
+  SECTION("played to the end") {
+    CHECK(play_count(source, 994).back() == 999 * 40'000);
+    CHECK(source.listener.wait_end(0));
+  }
+  SECTION("a seek forgets what was read ahead") {
+    REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
+    REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 80'000, .exact = true}}));
+    std::vector<std::int64_t> pts;
+    while (pts.size() < 5) {
+      const DecodedFrame frame = source.pop();
+      if (frame.epoch == 1) pts.push_back(frame.pts_us);
+    }
+    CHECK(pts == std::vector<std::int64_t>{80'000, 120'000, 160'000, 200'000, 240'000});
+  }
+  CHECK(source.listener.failure_count() == 0);
+}
+
 TEST_CASE("SourceThread: Flush then exact seek deliver the frame visible at the target", "[media][source]") {
   Running source(seek_clip(), 2);
   std::uint32_t last_id = 0;
@@ -200,6 +306,59 @@ TEST_CASE("SourceThread: Flush then exact seek deliver the frame visible at the 
   const DecodedFrame again = source.pop_epoch(2);
   CHECK(again.pts_us == 3 * kFrameUs);
   CHECK(luma_frame(again) == 3);
+}
+
+// The chain opened to resume further on is sized for the target: a frame from the start of the file, at
+// another size, would refuse it.
+TEST_CASE("SourceThread: from_seek, nothing leaves before the first Seek", "[media][source]") {
+  SourceInbox inbox{kSourceInboxBounds};
+  TestSink sink(4);
+  TestListener listener;
+  auto thread = SourceThread::start(open_media(require_clip(seek_clip())),
+                                    {.frames = &sink, .listener = &listener, .from_seek = true}, inbox);
+  REQUIRE(thread.has_value());
+  std::this_thread::sleep_for(100ms);
+  CHECK(sink.attempts() == 0);
+  REQUIRE(inbox.try_push(Flush{.epoch = 1}));
+  REQUIRE(inbox.try_push(Command{cmd::Seek{.target_us = 400'000, .exact = true}}));
+  const auto frame = sink.pop(inbox);
+  REQUIRE(frame.has_value());
+  CHECK(frame->epoch == 1);
+  CHECK(frame->pts_us == 400'000);
+}
+
+// A capture whose size changes and whose timestamps start over: the first frame of the second part says where
+// it is in the file, and reading resumes there.
+TEST_CASE("SourceThread: a keyframe gives its place in the file, a source resumes there", "[media][source]") {
+  const auto part = [](std::string name, int width, int height) {
+    return ClipSpec{.name = std::move(name),
+                    .container = "mpegts",
+                    .codec = VideoCodec::Mpeg4,
+                    .width = width,
+                    .height = height,
+                    .frames = 20};
+  };
+  const ClipSpec first = part("source-part-1.ts", 64, 48);
+  const auto joined = join_clips("source-starts-over.ts", first, part("source-part-2.ts", 128, 96));
+  REQUIRE(joined.has_value());
+  Running source(*joined, 4);
+  std::vector<DecodedFrame> frames;
+  for (int i = 0; i < 40; ++i) frames.push_back(source.pop());
+  CHECK(frames[0].file_pos >= 0);
+  CHECK(frames[1].file_pos == -1);  // not a keyframe
+  const auto resized = std::ranges::find(frames, 128, &DecodedFrame::width);
+  REQUIRE(resized - frames.begin() == 20);
+  CHECK(resized->pts_us == frames[0].pts_us);
+  CHECK(resized->file_pos >= static_cast<std::int64_t>(std::filesystem::file_size(require_clip(first))));
+
+  auto demuxer = Demuxer::open(*joined);
+  REQUIRE(demuxer.has_value());
+  REQUIRE(demuxer->seek_byte(resized->file_pos).has_value());
+  auto packet = demuxer->read();
+  REQUIRE(packet.has_value());
+  REQUIRE(packet->has_value());
+  CHECK((*packet)->keyframe);
+  CHECK((*packet)->av->pos == resized->file_pos);
 }
 
 TEST_CASE("SourceThread: fast seek to the nearest keyframe, without rejection", "[media][source]") {
@@ -405,6 +564,29 @@ TEST_CASE("SourceThread: an MKV truncated at 50% plays up to its readable end, t
   CHECK(pts.size() < 100);
   for (std::size_t n = 0; n < pts.size(); ++n) CHECK(pts[n] == static_cast<std::int64_t>(n) * kFrameUs);
   for (const auto& failure : source.listener.failures()) CHECK(failure.recoverable);
+  // The end of stream says where the file stops: with its last image, half way to the announced duration.
+  CHECK(source.listener.read().played_us >= pts.back() + kFrameUs);
+  CHECK(source.listener.read().played_us < 80 * kFrameUs);
+}
+
+TEST_CASE("What was read ends with its last packet, whatever is laid over the whole video",
+          "[media][source]") {
+  ReadExtent read;
+  read.add(TrackKind::Video, kirari::kNoPts, 40'000);
+  CHECK(read.played_us == kirari::kNoPts);
+  CHECK(read.all_us == kirari::kNoPts);
+  read.add(TrackKind::Subtitle, 0, 1'400'000'000);  // a watermark over the episode
+  read.add(TrackKind::Video, 20'040'000, 40'000);
+  read.add(TrackKind::Video, 20'000'000, 40'000);  // decoding order
+  CHECK(read.played_us == 20'080'000);
+  CHECK(read.all_us == 20'080'000);
+  read.add(TrackKind::Audio, 20'090'000, 20'000);
+  CHECK(read.played_us == 20'110'000);
+  read.add(TrackKind::Subtitle, 25'000'000, 3'000'000);  // credits over the last image
+  CHECK(read.played_us == 20'110'000);
+  CHECK(read.all_us == 28'000'000);
+  read.add(TrackKind::Subtitle, std::numeric_limits<std::int64_t>::max() - 1, 40'000);  // a damaged timestamp
+  CHECK(read.all_us == std::numeric_limits<std::int64_t>::max());
 }
 
 TEST_CASE("SourceThread: a damaged block in the middle does not stop playback", "[media][source]") {
@@ -600,6 +782,9 @@ TEST_CASE("SourceThread: the audio after a seek is trimmed where playback resume
     return trims;
   };
   play_count(source, 5);
+  const auto opening = trims_of(0);
+  REQUIRE_FALSE(opening.empty());
+  for (const auto& trim : opening) CHECK(trim == 0);  // the start of the file
 
   REQUIRE(source.inbox.try_push(Flush{.epoch = 1}));
   REQUIRE(source.inbox.try_push(Command{cmd::Seek{.target_us = 17 * kFrameUs + 15'000, .exact = true}}));

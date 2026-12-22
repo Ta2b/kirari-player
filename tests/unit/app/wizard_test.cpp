@@ -136,6 +136,31 @@ TEST_CASE("Your picture: the preferences bound the bench and are written", "[wiz
   CHECK_FALSE(bench_wanted(wizard));
 }
 
+TEST_CASE("the picture screen skipped: the Auto stages in place stay, turned off included", "[wizard]") {
+  PlaySettings saved;
+  saved.auto_smoother = false;  // turned off by the user, who runs the assistant again for something else
+  Wizard wizard = begin_wizard({}, 0);
+  resume_choices(wizard, saved);
+  next(wizard);
+  next(wizard);
+  REQUIRE(current(wizard) == WizardStep::Picture);
+  SECTION("untouched") {}
+  SECTION("ticked then skipped: nothing of the screen is taken") {
+    wizard.sharper = false;
+    wizard.smoother = true;
+  }
+  skip(wizard);
+  const PlaySettings written = wizard_play_settings(wizard, saved);
+  CHECK(written.auto_sharper);
+  CHECK_FALSE(written.auto_smoother);
+  // The calibration measures what plays.
+  CHECK(calibration_wish(wizard) == CalibrationWish{.span = true, .rife = false});
+  // "Keep the recommended settings" promises every stage.
+  wizard.at = 0;
+  keep_recommended(wizard);
+  CHECK(wizard_play_settings(wizard, saved).auto_smoother);
+}
+
 TEST_CASE("the bench's result: the chain calibrated in Auto, the stages kept or removed", "[wizard]") {
   kirari::app::play::FrenchUi french;
   Wizard wizard = begin_wizard({}, 0);
@@ -238,6 +263,12 @@ TEST_CASE("back to the calibrated profile: Auto with the choices it was measured
   calibration.steady = true;
   mine.temporal_fix = TemporalFix::Off;
   CHECK(calibrated_profile(mine, calibration).temporal_fix == TemporalFix::Normal);
+  // The precision of the Vulkan engines only counts for a profile measured under Vulkan.
+  mine.fast_precision = false;
+  calibration.engine = "cuda";
+  CHECK_FALSE(calibrated_profile(mine, calibration).fast_precision);
+  calibration.engine = "vulkan";
+  CHECK(calibrated_profile(mine, calibration).fast_precision);
 }
 
 TEST_CASE("Stop: the screen waits for the run's end without joining it, then keeps a finished profile only",
@@ -533,6 +564,10 @@ TEST_CASE("the calibrated profile is kept only when measured with the stability 
   const CalibrationHost vulkan{.gpu = "RTX 4070 Ti", .display_height = 1440};
   CHECK(profile_kept(measured, vulkan, wanted));
   wanted.kernel_check = false;
+  CHECK_FALSE(profile_kept(measured, vulkan, wanted));
+  // And the precision.
+  wanted.kernel_check = true;
+  wanted.fast_precision = false;
   CHECK_FALSE(profile_kept(measured, vulkan, wanted));
 }
 

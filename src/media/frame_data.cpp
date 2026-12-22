@@ -483,6 +483,7 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
     ready = std::move(*own);
   }
 
+  const bool shaped = frame->sample_aspect_ratio.num > 0 && frame->sample_aspect_ratio.den > 0;
   DecodedFrame decoded{
       .width = chain_dimension(frame->width),
       .height = chain_dimension(frame->height),
@@ -490,6 +491,8 @@ std::expected<DecodedFrame, Refusal> to_decoded_frame(FramePtr frame, std::int64
       .color = *color,
       .pts_us = pts_us,
       .duration_us = duration_us,
+      .sar_num = shaped ? frame->sample_aspect_ratio.num : 0,
+      .sar_den = shaped ? frame->sample_aspect_ratio.den : 1,
       .corrupt = (frame->flags & AV_FRAME_FLAG_CORRUPT) != 0 || frame->decode_error_flags != 0,
       .grain = exported_grain(*frame, ExportedGrainFrame{.width = chain_dimension(frame->width),
                                                          .height = chain_dimension(frame->height),

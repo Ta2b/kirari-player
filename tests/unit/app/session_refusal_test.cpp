@@ -1,11 +1,16 @@
 // The session and the threads' refusals: fatal or not, failure or end of episode, reopening on a size change
 // (split out of session_test.cpp, 800-line rule).
+#include <format>
+#include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/session/session.h"
 #include "app/play/ui/visible_error.h"
+#include "captured_log.h"
 #include "doubles.h"
 #include "french_ui.h"
 
@@ -25,6 +30,8 @@ struct Rig {
   explicit Rig(SessionConfig config = {}) : session(std::move(config), stages, screen, clock) {}
 };
 
+using test::CapturedLog;
+
 TEST_CASE("A fatal refusal from a thread stops playback and is shown", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
@@ -33,6 +40,38 @@ TEST_CASE("A fatal refusal from a thread stops playback and is shown", "[app][se
   CHECK(rig.session.finished());
   REQUIRE(rig.session.refusals().size() == 1);
   CHECK(rig.session.refusals()[0] == "gpu: ThreadFailed boum");
+}
+
+// The report copied while the video plays only has the log to say why there are no subtitles.
+TEST_CASE("A refusal is in the log as soon as it arrives, once if it repeats", "[app][session]") {
+  Rig rig;
+  const CapturedLog log;
+  rig.session.handle(
+      StageRefusal{.stage = "subs", .refusal = {RefusalCode::TrackUnavailable, "image subtitles"}});
+  REQUIRE(log.lines.size() == 1);
+  CHECK(log.lines[0] == "subs: TrackUnavailable image subtitles");
+  // A render refused at each frame does not write as many lines.
+  for (int k = 0; k < 100; ++k)
+    rig.session.handle(StageRefusal{
+        .stage = "subs", .refusal = {RefusalCode::LibassFailed, std::format("frame at {} µs", k * 41'708)}});
+  CHECK(log.lines.size() == 2);
+  // Every cause stays in the log, where the statistics keep the last three.
+  for (const char* cause : {"a", "b", "c"})
+    rig.session.handle(StageRefusal{.stage = "source", .refusal = {RefusalCode::SeekFailed, cause}});
+  CHECK(log.lines.size() == 6);  // the 99 repetitions are counted
+  CHECK(rig.session.refusals().size() == 3);
+}
+
+TEST_CASE("The count of a refusal that comes back until playback ends is in the log", "[app][session]") {
+  Rig rig;
+  const CapturedLog log;
+  for (int k = 0; k < 240; ++k)
+    rig.session.handle(StageRefusal{
+        .stage = "subs", .refusal = {RefusalCode::LibassFailed, std::format("frame at {} µs", k * 41'708)}});
+  CHECK(log.lines.size() == 1);
+  rig.session.end();
+  REQUIRE(log.lines.size() == 2);
+  CHECK(log.lines.back().contains("239 more times"));
 }
 
 TEST_CASE("A fatal refusal is a failure, not an end of episode; a non-fatal refusal is not",
@@ -85,6 +124,27 @@ TEST_CASE("Malformed subtitles are said on screen too (F32-05)", "[app][session]
   const auto notice = rig.session.take_notice();
   REQUIRE(notice.has_value());
   CHECK(notice->code == RefusalCode::SubtitleFormat);
+}
+
+// A Blu-ray remux on a PC without an audio output: the subtitles' notice does not hide the sound's.
+TEST_CASE("No sound and no subtitles are both told on screen", "[app][session]") {
+  Rig rig;
+  rig.session.handle(StageRefusal{.stage = "audio",
+                                  .refusal = {.code = RefusalCode::AudioDeviceUnavailable,
+                                              .detail = "no audio output: playing without sound",
+                                              .recoverable = true}});
+  rig.session.handle(StageRefusal{.stage = "subs",
+                                  .refusal = {.code = RefusalCode::TrackUnavailable,
+                                              .detail = "image subtitles (hdmv_pgs_subtitle) not supported",
+                                              .recoverable = true,
+                                              .key = std::string(kImageSubtitlesKey)}});
+  const auto sound = rig.session.take_notice();
+  REQUIRE(sound.has_value());
+  CHECK(sound->code == RefusalCode::AudioDeviceUnavailable);
+  const auto subtitles = rig.session.take_notice();
+  REQUIRE(subtitles.has_value());
+  CHECK(subtitles->key == kImageSubtitlesKey);
+  CHECK_FALSE(rig.session.take_notice().has_value());
 }
 
 TEST_CASE("A change in the source's size stops the session and requests reopening", "[app][session]") {

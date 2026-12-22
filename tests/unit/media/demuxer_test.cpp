@@ -25,6 +25,7 @@ extern "C" {
 #include "media/selection.h"
 
 using namespace kirari::media;
+using kirari::DecodedFrame;
 using kirari::RefusalCode;
 
 namespace {
@@ -38,6 +39,16 @@ Demuxer open_clip(const test::ClipSpec& spec) {
 
 std::string_view as_text(std::span<const std::byte> bytes) {
   return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+}
+
+// The next keyframe of the video track, where decoding starts after a seek.
+Packet next_key(Demuxer& demuxer) {
+  while (true) {
+    auto packet = demuxer.read();
+    REQUIRE(packet.has_value());
+    REQUIRE(packet->has_value());
+    if ((*packet)->track == 0 && (*packet)->keyframe) return std::move(**packet);
+  }
 }
 
 std::vector<Packet> read_all(Demuxer& demuxer) {
@@ -104,6 +115,22 @@ TEST_CASE("Demuxer: chapters and duration in microseconds", "[media][demuxer]") 
   CHECK(demuxer.duration_us() == 1'200'000);
   CHECK(demuxer.track(0) != nullptr);
   CHECK(demuxer.track(42) == nullptr);
+}
+
+TEST_CASE("Demuxer: the picture and the sound last what their tracks say, not the subtitles",
+          "[media][demuxer]") {
+  test::ClipSpec spec{.name = "open-line.mkv",
+                      .frames = 50,
+                      .audio = {{.language = "jpn", .is_default = true}},
+                      .subtitles = {{.language = "fre",
+                                     .events = {{.start_ms = 1000, .duration_ms = 299'000, .text = "ad"}}}}};
+  const Demuxer matroska = open_clip(spec);
+  CHECK(matroska.duration_us() == 300'000'000);
+  CHECK(matroska.played_duration_us() == 2'000'000);
+  // A container without these lengths says nothing.
+  const Demuxer mp4 =
+      open_clip({.name = "no-lengths.mp4", .container = "mp4", .codec = test::VideoCodec::Mpeg4});
+  CHECK(mp4.played_duration_us() == 0);
 }
 
 TEST_CASE("Demuxer: repeated chapters discarded, at most a thousand kept (A35-02)", "[media][demuxer]") {
@@ -267,6 +294,87 @@ TEST_CASE("Demuxer: the exact seek on MPEG-TS starts from the keyframe before th
   }
 }
 
+// The dts of the first keyframe precedes the first image: an aim at 0 lands after it, on the next GOP.
+TEST_CASE("Demuxer: the first GOP of a stream with B-frames and no index is reached", "[media][demuxer]") {
+  test::ClipSpec spec{.name = "first_gop.ts",
+                      .container = "mpegts",
+                      .codec = test::VideoCodec::Mpeg4,
+                      .frames = 90,
+                      .gop = 30,
+                      .b_frames = 2};
+  SECTION("MPEG-TS") {}
+  SECTION("M2TS") {
+    spec.name = "first_gop.m2ts";
+    spec.m2ts = true;
+  }
+  SECTION("VOB") {
+    spec.name = "first_gop.vob";
+    spec.container = "vob";
+    spec.codec = test::VideoCodec::Mpeg2;
+  }
+  Demuxer demuxer = open_clip(spec);
+  std::vector<std::int64_t> keys;
+  for (const Packet& packet : read_all(demuxer))
+    if (packet.keyframe) keys.push_back(packet.pts_us);
+  REQUIRE(keys.size() >= 3);
+  REQUIRE(keys.front() == 0);
+  for (const int n : {80, 12, 0, 1, 45, 25}) {
+    const std::int64_t target = n * test::kFrameUs;
+    INFO(spec.name << ", target " << target << " µs");
+    REQUIRE(demuxer.seek(target, 0, SeekTarget::PreviousKeyframe));
+    CHECK(next_key(demuxer).pts_us == *std::prev(std::ranges::upper_bound(keys, target)));
+  }
+  REQUIRE(demuxer.seek_file(0, 0));
+  CHECK(next_key(demuxer).pts_us == 0);
+}
+
+TEST_CASE("Demuxer: back to the start of an AVI, which refuses an aim before its first keyframe",
+          "[media][demuxer]") {
+  Demuxer demuxer =
+      open_clip({.name = "start.avi", .container = "avi", .codec = test::VideoCodec::Mpeg4, .b_frames = 2});
+  read_all(demuxer);
+  REQUIRE(demuxer.seek_file(0, 0));
+  CHECK(next_key(demuxer).dts_us == 0);
+}
+
+TEST_CASE("Demuxer: the exact seek without an index passes a dense audio track", "[media][demuxer]") {
+  // 1200 packets of TrueHD for the 25 images of a second, which is also the GOP, as on a Blu-ray.
+  Demuxer demuxer = open_clip({.name = "truehd.m2ts",
+                               .container = "mpegts",
+                               .m2ts = true,
+                               .codec = test::VideoCodec::Mpeg4,
+                               .frames = 1500,
+                               .gop = 25,
+                               .audio = {{.truehd = true}}});
+  REQUIRE(std::ranges::contains(demuxer.tracks(), "truehd", &TrackInfo::codec));
+  constexpr std::int64_t kGopUs = 25 * test::kFrameUs;
+  for (int n = 7; n < 1500; n += 61) {
+    const std::int64_t target = n * test::kFrameUs;
+    INFO("target " << target << " µs");
+    REQUIRE(demuxer.seek(target, 0, SeekTarget::PreviousKeyframe));
+    CHECK(next_key(demuxer).pts_us == target / kGopUs * kGopUs);
+  }
+}
+
+TEST_CASE("Demuxer: the steps back of a seek without an index do not read the same images again",
+          "[media][demuxer]") {
+  // Four GOPs of 10 s, the target 6 s into the second: its keyframe is found on the fifth landing. Reading on
+  // to the third GOP from each of them would cost more than two GOPs.
+  const test::ClipSpec spec{.name = "steps_back.ts",
+                            .container = "mpegts",
+                            .codec = test::VideoCodec::Mpeg2,
+                            .width = 320,
+                            .height = 180,
+                            .frames = 1000,
+                            .gop = 250};
+  Demuxer demuxer = open_clip(spec);
+  const auto whole = static_cast<std::int64_t>(std::filesystem::file_size(test::require_clip(spec)));
+  const std::int64_t before = demuxer.bytes_read();
+  REQUIRE(demuxer.seek(400 * test::kFrameUs, 0, SeekTarget::PreviousKeyframe));
+  CHECK(next_key(demuxer).pts_us == 250 * test::kFrameUs);
+  CHECK(demuxer.bytes_read() - before < whole / 2);
+}
+
 TEST_CASE("Demuxer: before the first video frame, the seek renders the first keyframe", "[media][demuxer]") {
   // Audio starts at 0, video at image 5: the first keyframe is displayed after the target, and stepping back
   // further finds nothing earlier.
@@ -360,6 +468,40 @@ TEST_CASE("Demuxer: an interlaced track at 29.97 comes out at 23.976 through IVT
   }
 }
 
+// The stream changed size: the container still announces the first one, and guesses a colour from it.
+TEST_CASE("Demuxer: set_resized gives the track the size, shape and colour of a decoded frame",
+          "[media][demuxer]") {
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{.name = "demuxer-resized.ts",
+                                                                 .container = "mpegts",
+                                                                 .codec = test::VideoCodec::Mpeg4,
+                                                                 .width = 64,
+                                                                 .height = 48,
+                                                                 .frames = 48,
+                                                                 .sample_aspect = {4, 3}}));
+  REQUIRE(demuxer.has_value());
+  REQUIRE(demuxer->track(0) != nullptr);
+  REQUIRE(demuxer->track(0)->sample_aspect == Rational{4, 3});
+  const Rational rate = demuxer->track(0)->frame_rate;
+  const kirari::ColorInfo hd{.matrix = kirari::ColorMatrix::Bt2020Ncl,
+                             .range = kirari::ColorRange::Full,
+                             .transfer = kirari::Transfer::Pq,
+                             .primaries = kirari::Primaries::Bt2020};
+  demuxer->set_resized(0, DecodedFrame{.width = 128, .height = 72, .color = hd, .sar_num = 8, .sar_den = 9});
+  const TrackInfo& track = *demuxer->track(0);
+  CHECK(track.width == 128);
+  CHECK(track.height == 72);
+  CHECK(track.sample_aspect == Rational{8, 9});
+  CHECK(track.frame_rate == rate);
+  CHECK(track.color_matrix == kirari::ColorMatrix::Bt2020Ncl);
+  CHECK(track.full_range);
+  const auto color = track_color(track);
+  REQUIRE(color.has_value());
+  CHECK(color->transfer == kirari::Transfer::Pq);
+  // The stream gave the 4:3 and no longer gives any shape: square pixels again.
+  demuxer->set_resized(0, DecodedFrame{.width = 128, .height = 72, .color = hd});
+  CHECK(demuxer->track(0)->sample_aspect.num == 0);
+}
+
 #ifndef _WIN32
 namespace {
 
@@ -387,6 +529,19 @@ TEST_CASE("Demuxer: a relative path containing \":\" opens", "[media][demuxer]")
   CHECK_FALSE(url);
 }
 #endif
+
+// An excerpt cut without moving its timestamps: FFmpeg writes the length from 0, the player counts from the
+// first timestamp.
+TEST_CASE("Demuxer: the duration of an MKV whose timestamps start late", "[media][demuxer]") {
+  const Demuxer demuxer = open_clip({.name = "late-timestamps.mkv",
+                                     .codec = test::VideoCodec::Mpeg4,
+                                     .frames = 100,
+                                     .video_delay = 375,
+                                     .audio_start_ms = 15'000,
+                                     .audio = {{.language = "jpn"}}});
+  CHECK(demuxer.duration_us() == 4'000'000);
+  CHECK(demuxer.played_duration_us() == 4'000'000);
+}
 
 // A side video track outside the bounds is set aside, the file stays readable.
 TEST_CASE("Demuxer: an additional video track outside the bounds is discarded, not the file",

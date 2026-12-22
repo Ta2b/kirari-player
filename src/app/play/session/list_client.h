@@ -1,6 +1,6 @@
 // The questions to the AniList and MyAnimeList lists with the user's token (tracking): the connection (check
-// the token, read the account's name), the renewal of the MyAnimeList token, and sending a watched episode.
-// The messages come from list_login.h and list_sync.h; the token goes through query_https_private
+// the token, read the account's name), the renewal of the MyAnimeList token, reading and writing the entry of
+// a series. The messages come from list_login.h and list_sync.h; the token goes through query_https_private
 // (web_query.h), never through curl's command line.
 #pragma once
 
@@ -15,6 +15,7 @@
 #include "app/play/session/list_accounts.h"
 #include "app/play/session/list_login.h"
 #include "app/play/session/list_sync.h"
+#include "app/play/system/web_query.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -27,6 +28,13 @@ bool signed_out(const Refusal& refusal);
 // send is dropped, not retried every few minutes. Exposed for the tests.
 bool refused_for_good(int status);
 bool refused_for_good(const Refusal& refusal);
+
+// Where a question goes, and the settings folder that holds its secret for the time of the question.
+struct Asker {
+  const WebQueries& web;
+  const std::filesystem::path& private_dir;
+  const std::stop_token& stop;
+};
 
 // What a token is used for: a question to the list, or the renewal of the MyAnimeList token.
 enum class TokenUse : std::uint8_t { Api, Renewal };
@@ -44,15 +52,12 @@ std::expected<ListAccount, Refusal> connect_mal(std::string_view code, const Mal
                                                 const std::stop_token& stop);
 // The MyAnimeList token renewed if it ends in less than a day; the same one otherwise.
 std::expected<ListAccount, Refusal> fresh_mal(const ListAccount& account, std::int64_t now_s,
-                                              const std::filesystem::path& private_dir,
-                                              const std::stop_token& stop);
+                                              const Asker& asker);
 
-// What sending a watched episode did: the list moved forward, or nothing (it was already that far, or the
-// episode is outside the series).
-std::expected<std::optional<ListUpdate>, Refusal> send_watched(ListService service,
-                                                               const ListAccount& account, int series_id,
-                                                               int episode, int episodes,
-                                                               const std::filesystem::path& private_dir,
-                                                               const std::stop_token& stop);
+// The user's entry for a series of the service, as it is, then as list_update decided it.
+std::expected<ListEntry, Refusal> read_entry(ListService service, const ListAccount& account, int series_id,
+                                             const Asker& asker);
+std::expected<void, Refusal> write_entry(ListService service, const ListAccount& account, int series_id,
+                                         const ListUpdate& update, const Asker& asker);
 
 }  // namespace kirari::app::play

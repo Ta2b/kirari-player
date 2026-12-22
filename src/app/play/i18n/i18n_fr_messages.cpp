@@ -9,6 +9,8 @@ namespace {
 
 constexpr std::array kMessages{
     Entry{"\"{}\" stopped: {}", "« {} » s'est arrêtée : {}"},
+    Entry{"\"{}\" stops at {} of {}: the file may be incomplete",
+          "« {} » s'arrête à {} sur {} : le fichier est peut-être incomplet"},
     Entry{"Playback stopped: {}.", "La lecture s'est arrêtée : {}."},
     Entry{"Details in {}", "Détails dans {}"},
     // The Discord activity (discord_presence.h).
@@ -133,6 +135,9 @@ constexpr std::array kMessages{
     Entry{"Paused after sleep", "En pause après la veille"},
     Entry{"The graphics card stopped responding: the player restarted",
           "La carte graphique ne répondait plus : le lecteur a redémarré"},
+    Entry{
+        "--vk-autotune measures nothing under CUDA: choose Vulkan first (Settings > Video > General)",
+        "--vk-autotune ne mesure rien sous CUDA : choisissez d'abord Vulkan (Paramètres > Vidéo > Général)"},
     Entry{"{} unavailable: {} is used, slower (Settings > Video > General)",
           "{} indisponible : {} à sa place, plus lent (Paramètres > Vidéo > Général)"},
     Entry{"The player could not start with these options: {}",
@@ -169,8 +174,6 @@ constexpr std::array kMessages{
     Entry{"Clear history", "Effacer l'historique"},
     Entry{"Clear all positions?", "Effacer toutes les positions ?"},
     Entry{"Keep", "Garder"},
-    Entry{"{} is no longer there (moved, or its drive is unplugged).",
-          "{} n'est plus là (déplacée, ou son disque est débranché)."},
     Entry{"preparing engines and first measurement", "préparation des moteurs et première mesure"},
     Entry{"q: quit", "q : quitter"},
     Entry{"registry: HKCU\\{} (error {})", "registre : HKCU\\{} (erreur {})"},

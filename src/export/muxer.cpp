@@ -3,6 +3,7 @@
 #include "export/muxer.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -22,6 +23,7 @@ extern "C" {
 #include <libavutil/mem.h>
 }
 
+#include "av/file_input.h"
 #include "av/input_whitelist.h"
 #include "av/read_retry.h"
 #include "core/log.h"
@@ -50,6 +52,12 @@ std::int64_t to_us(std::int64_t ts, AVRational time_base) {
 const char* tag(const AVDictionary* metadata, const char* key) {
   const AVDictionaryEntry* entry = av_dict_get(metadata, key, nullptr, 0);
   return entry != nullptr ? entry->value : nullptr;
+}
+
+// A write the mux or the file refused. A full disk is said as such: the other codes read as a file that
+// cannot be opened, or an encoder that failed.
+std::unexpected<Refusal> write_refused(RefusalCode code, std::string_view where, int err) {
+  return refuse_av(err == AVERROR(ENOSPC) ? RefusalCode::InsufficientSpace : code, where, err);
 }
 
 // --- What the container carries ---
@@ -144,13 +152,24 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
     return refuse(RefusalCode::FileUnwritable,
                   std::format("{}: neither .mkv, .mp4 nor .mov", core::to_utf8(output)));
   m.container_ = *container;
-  AVFormatContext* input = nullptr;
   const std::string source_text = core::to_utf8(source);
+  const std::string source_url = file_url(source);
+  m.reading_stop_ = std::make_unique<std::stop_token>();
+  const AVIOInterruptCB interrupt{
+      .callback = [](void* stop) { return static_cast<std::stop_token*>(stop)->stop_requested() ? 1 : 0; },
+      .opaque = m.reading_stop_.get()};
+  auto file = av::FileInput::open(source_url, interrupt);
+  if (!file) return refuse_av(RefusalCode::MediaUnreadable, source_text, file.error());
+  m.source_ = std::move(*file);
+  AVFormatContext* input = avformat_alloc_context();
+  if (input == nullptr) return refuse(RefusalCode::MediaUnreadable, source_text + ": out of memory");
+  input->interrupt_callback = interrupt;
+  input->pb = m.source_->context();
   AVDictionary* input_options = nullptr;
   av_dict_set(&input_options, "protocol_whitelist", "file", 0);
   av_dict_set(&input_options, "format_whitelist", av::kAllowedDemuxers, 0);
   av_dict_set(&input_options, "codec_whitelist", av::kAllowedDecoders, 0);
-  const int opened = avformat_open_input(&input, file_url(source).c_str(), nullptr, &input_options);
+  const int opened = avformat_open_input(&input, source_url.c_str(), nullptr, &input_options);
   av_dict_free(&input_options);
   if (opened < 0) return refuse_av(RefusalCode::MediaUnreadable, source_text, opened);
   m.input_.reset(input);
@@ -160,6 +179,9 @@ std::expected<Muxer, Refusal> Muxer::open(const std::filesystem::path& source,
                       input->streams[video_stream]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO;
   m.source_video_ =
       chosen ? video_stream : av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+  m.source_->retry_reads([](int err) {
+    log_channel("export")->warn("reading the copied tracks: {}, retrying", av_error_text(err));
+  });
   if (input->start_time != AV_NOPTS_VALUE)
     m.start_us_ = av_rescale_q(input->start_time, AV_TIME_BASE_Q, kMicroseconds);
   const std::string output_text = file_url(m.partial_path_);
@@ -179,6 +201,8 @@ Muxer::Muxer(Muxer&& other) noexcept
       copy_error_(std::move(other.copy_error_)),
       left_out_(std::move(other.left_out_)),
       container_(other.container_),
+      reading_stop_(std::move(other.reading_stop_)),
+      source_(std::move(other.source_)),
       input_(std::move(other.input_)),
       output_(std::exchange(other.output_, nullptr)),
       map_(std::move(other.map_)),
@@ -263,12 +287,12 @@ bool Muxer::copied_track(unsigned i, AVDictionary** extra) {
     return false;
   }
   if (type != AVMEDIA_TYPE_ATTACHMENT) return false;
-  if (!carries_attachments(container_)) {
+  if (carries_attachments(container_) && attachment_ready(st, extra)) return true;
+  if (!carries_attachments(container_))
     log->warn("attachment {} not copied: {} carries none", i, container);
-    return false;
-  }
-  if (attachment_ready(st, extra)) return true;
-  log->warn("attachment {} not copied: neither name nor type", i);
+  else
+    log->warn("attachment {} not copied: neither name nor type", i);
+  if (!std::ranges::contains(left_out_, "attachments")) left_out_.emplace_back("attachments");
   return false;
 }
 
@@ -357,7 +381,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
     claim.close();
     if (!claim) return refuse(RefusalCode::FileUnwritable, core::to_utf8(partial_path_));
     if (const int err = avio_open(&out.pb, out.url, AVIO_FLAG_WRITE); err < 0)
-      return refuse_av(RefusalCode::FileUnwritable, core::to_utf8(partial_path_), err);
+      return write_refused(RefusalCode::FileUnwritable, core::to_utf8(partial_path_), err);
   }
   AVDictionary* options = nullptr;
   if (const int timescale = video_timescale(encoder.framerate.num, encoder.framerate.den);
@@ -368,7 +392,7 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
   if (container_ != Container::Matroska) av_dict_set(&options, "movflags", "+faststart", 0);
   const int header = avformat_write_header(&out, &options);
   av_dict_free(&options);
-  if (header < 0) return refuse_av(RefusalCode::EncodeFailed, "mux: header", header);
+  if (header < 0) return write_refused(RefusalCode::EncodeFailed, "mux: header", header);
   // No track to copy: read_copy would read the whole source file for nothing.
   if (std::ranges::all_of(map_, [](int index) { return index < 0; })) {
     copies_done_ = true;
@@ -381,31 +405,29 @@ std::expected<void, Refusal> Muxer::begin(const AVCodecContext& encoder) {
 
 int Muxer::read_source() {
   if (fault_.count > 0 && copies_read_ >= fault_.after_packets) {
-    --fault_.count;
-    if (!fault_.sticky_eof || input_->pb == nullptr) return fault_.error;
-    input_->pb->error = fault_.error;
-    input_->pb->eof_reached = 1;
-    return AVERROR_EOF;
+    if (fault_.error == AVERROR_INVALIDDATA) {
+      --fault_.count;
+      return fault_.error;
+    }
+    source_->fail_reads(std::exchange(fault_.count, 0), fault_.error);
   }
   const int err = av_read_frame(input_.get(), pending_.get());
   if (err >= 0) ++copies_read_;
   return err;
 }
 
-// True: the read is retried, like the video's (av/read_retry.h). A transient failure (network share, USB disk
-// waking up) no longer stops audio and subtitles for the rest of the export. False: the copies stop there,
-// reported by copy_error() except on a requested stop; the encoded video stays.
+// What a failed read of the source means. True: damaged data, the container goes on to the next block. False:
+// the copies stop there, reported by copy_error() except at the end of the file and on a requested stop; the
+// encoded video stays. A failing file has already been retried under the demuxer (av/file_input.h).
 bool Muxer::retry_copy(int err, av::ReadRetry& retry, const std::stop_token& stop) {
-  if (av::ReadRetry::heals(err, copies_read_ > 0) && retry.may_retry(err)) {
+  if (stop.stop_requested()) return false;
+  // Many demuxers turn a lost file into an end of file: the file itself tells the cause.
+  if (const int lost = source_->lost(); lost < 0) err = lost;
+  if (err == AVERROR_EOF) return false;
+  if (err == AVERROR_INVALIDDATA && retry.may_retry(err)) {
     if (retry.attempts(err) == 0)
       log_channel("export")->warn("reading the copied tracks: {}, retrying", av_error_text(err));
-    if (!retry.wait(err, [&stop] { return stop.stop_requested(); })) return false;
-    // An AVIOContext error stays stuck: unless cleared, every retry would return it.
-    if (err != AVERROR_INVALIDDATA && input_->pb != nullptr) {
-      input_->pb->error = 0;
-      input_->pb->eof_reached = 0;
-    }
-    return true;
+    return retry.wait(err, [] { return false; });
   }
   copy_error_ = av_error_text(err);
   log_channel("export")->warn("reading the copied tracks stopped: {}", copy_error_);
@@ -413,19 +435,10 @@ bool Muxer::retry_copy(int err, av::ReadRetry& retry, const std::stop_token& sto
 }
 
 std::expected<void, Refusal> Muxer::read_copy(const std::stop_token& stop) {
-  av::ReadRetry retry(fault_.io_budget_ms > 0 ? fault_.io_budget_ms : av::kIoRetryBudgetMs);
+  *reading_stop_ = stop;
+  av::ReadRetry retry;
   while (true) {
-    int err = read_source();
-    // An I/O error also sets eof_reached: MP4, AVI or MPEG-TS then return AVERROR_EOF. The error stuck to the
-    // AVIOContext tells the real cause, as in the playback demuxer.
-    if (err == AVERROR_EOF && input_->pb != nullptr && input_->pb->error < 0 &&
-        input_->pb->error != AVERROR_EOF)
-      err = input_->pb->error;
-    if (err == AVERROR_EOF) {
-      copies_done_ = true;
-      return {};
-    }
-    if (err < 0) {
+    if (const int err = read_source(); err < 0) {
       if (retry_copy(err, retry, stop)) continue;
       copies_done_ = true;
       return {};
@@ -466,7 +479,7 @@ std::expected<void, Refusal> Muxer::write_copies(std::int64_t until_us, const st
       // A packet the mux refuses (EINVAL: a dts that goes back in a damaged source) is dropped and the
       // track goes on: reading errors of these tracks do not stop the export either. A write error (full
       // disk) stops it.
-      if (err != AVERROR(EINVAL)) return refuse_av(RefusalCode::EncodeFailed, "mux: copied packet", err);
+      if (err != AVERROR(EINVAL)) return write_refused(RefusalCode::EncodeFailed, "mux: copied packet", err);
       av_packet_unref(pending_.get());
       if (dropped_copies_++ == 0)
         log_channel("export")->warn("copied track {}: packet refused by the mux ({}), dropped", index,
@@ -501,7 +514,7 @@ std::expected<void, Refusal> Muxer::write_video(AVPacket& packet, const std::sto
     last_dts_ = std::max(last_dts_, packet.dts);
   }
   if (const int err = av_interleaved_write_frame(output_, &packet); err < 0)
-    return refuse_av(RefusalCode::EncodeFailed, "mux: video packet", err);
+    return write_refused(RefusalCode::EncodeFailed, "mux: video packet", err);
   return {};
 }
 
@@ -577,11 +590,11 @@ std::expected<void, Refusal> Muxer::finish(const std::stop_token& stop) {
   if (dropped_copies_ > 1)
     log_channel("export")->warn("{} copied packets refused by the mux, dropped", dropped_copies_);
   if (const int err = av_write_trailer(output_); err < 0)
-    return refuse_av(RefusalCode::EncodeFailed, "mux: end of file", err);
+    return write_refused(RefusalCode::EncodeFailed, "mux: end of file", err);
   written_ = bytes();
   if (const int err = close_output(); err < 0) {  // the last buffer flush failed: truncated file
     abandon();
-    return refuse_av(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
+    return write_refused(RefusalCode::FileUnwritable, core::to_utf8(output_path_), err);
   }
   // Cancelled while the end was written (an MP4 index moved on a slow disk takes seconds): the destination
   // is not touched.

@@ -36,15 +36,15 @@ class FrameQueue {
   // First frame of the epoch, if it has arrived.
   const RingFrame* first_of(std::uint32_t epoch) const;
 
-  // The first source frame (t = 0) of the epoch after after_pts and at most at until_pts, if it and all those
-  // before it are written (ready); nullptr otherwise, or if a frame without pts precedes it.
+  // The first source frame (t = 0) of the epoch after after_us and at most at until_us (content_us), if it
+  // and all those before it are written (ready); nullptr otherwise, or if a frame without pts precedes it.
   template <class Ready>
-  const RingFrame* written_source_after(std::uint32_t epoch, std::int64_t after_pts, std::int64_t until_pts,
+  const RingFrame* written_source_after(std::uint32_t epoch, std::int64_t after_us, std::int64_t until_us,
                                         const Ready& ready) const {
     for (const RingFrame& f : frames_) {
       if (f.epoch != epoch) continue;
-      if (f.pts_us == kNoPts || f.pts_us > until_pts || !ready(f)) return nullptr;
-      if (f.pts_us > after_pts && f.t_num == 0) return &f;
+      if (f.pts_us == kNoPts || content_us(f) > until_us || !ready(f)) return nullptr;
+      if (content_us(f) > after_us && f.t_num == 0) return &f;
     }
     return nullptr;
   }

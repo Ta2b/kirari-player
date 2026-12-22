@@ -127,7 +127,10 @@ void PlaceboScreen::Impl::take_capture(const pl_frame* image, const pl_frame& ta
   if (!capture_wanted) return;
   const bool with_subtitles = *capture_wanted;
   capture_wanted.reset();
-  if (image == nullptr) return;  // nothing on screen
+  if (image == nullptr) {
+    captured = refuse(RefusalCode::FieldMissing, "no picture on screen");
+    return;
+  }
   // What the window shows, without the interface or the messages: the video, and its subtitles for "s".
   pl_frame shown = target;
   shown.overlays = with_subtitles ? subtitles.data() : nullptr;
@@ -142,7 +145,7 @@ void PlaceboScreen::Impl::take_capture(const pl_frame* image, const pl_frame& ta
     channel->warn("screenshot: HDR10 output, the screenshot is saved in SDR without the anime grade");
   auto pixels = render_offscreen(image, shown, out, nullptr, false);
   if (!pixels) {
-    channel->warn("screenshot: {}", pixels.error().detail);
+    captured = std::unexpected(std::move(pixels.error()));
     return;
   }
   captured = ScreenCapture{.width = out.width, .height = out.height, .rgba = std::move(*pixels)};
@@ -162,7 +165,7 @@ std::string clock_ms(std::int64_t pts_us) {
 // The log always identifies the frame's real PTS and type, for visual comparisons.
 void PlaceboScreen::Impl::note_snapshot_frame(const std::string& name) const {
   channel->info("snapshot {} (frame {} at {}): {}", name, shown_source ? "source" : "interpolated",
-                clock_ms(shown_pts), frame_graded ? "grade before the warp" : "screen");
+                clock_ms(shown_us), frame_graded ? "grade before the warp" : "screen");
 }
 
 }  // namespace kirari::app::play

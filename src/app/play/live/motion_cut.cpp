@@ -37,10 +37,10 @@ void MotionGuard::watch_gmfss(Chain& chain, bool counting, std::int64_t now_us) 
       now_us);
 }
 
-bool MotionGuard::watch(Chain& chain, double room_hz, double source_fps, std::int64_t now_us) {
+bool MotionGuard::watch(Chain& chain, bool room, std::int64_t now_us) {
   if (cut_) return false;
-  const bool active = chain.live.free_active() && !chain.session.view().paused && !chain.live.hidden() &&
-                      room_hz >= 2.0 * source_fps;
+  const bool active =
+      chain.live.free_active() && !chain.session.view().paused && !chain.live.hidden() && room;
   if (!chain.running.auto_off) watch_gmfss(chain, active, now_us);  // otherwise the cut-off says it
   const bool counting = chain.running.auto_off && active;
   if (!watch_.note(now_us, chain.live.motion_tally(), counting)) return false;

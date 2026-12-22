@@ -92,6 +92,17 @@ TEST_CASE("C12-09: loop freeze, resync without pause or message", "[app][sleep]"
   CHECK_FALSE(rig.toast());
 }
 
+TEST_CASE("Loop freeze: the resync aims inside the source on screen", "[app][sleep]") {
+  Rig rig;
+  const std::int64_t start_us = rig.session.view().position_us;
+  bool announced = false;
+  static_cast<void>(
+      after_gap_seen(rig.session, rig.controls, kGapUs, false, Health{}, announced, rig.screen.now_us));
+  // At its start, a timestamp rounded to the millisecond would give back the source before it.
+  CHECK(rig.session.view().position_us > start_us + 10'000);
+  CHECK(rig.session.view().position_us < start_us + kSourceUs - 10'000);
+}
+
 TEST_CASE("C12-09: GPU refused at wake-up, the chain reopens; lost, it restarts", "[app][sleep]") {
   {
     Rig rig;

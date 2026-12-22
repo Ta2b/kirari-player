@@ -3,8 +3,6 @@
 // (render::decide_grade), output never above 4K (chain_work_size, work_size.h).
 #pragma once
 
-#include <array>
-#include <cmath>
 #include <concepts>
 
 #include "chain/plan/anime4k_choice.h"
@@ -12,21 +10,20 @@
 
 namespace kirari::app::play {
 
-// Anime frame rates: 23.976 and 24 (most series and films), 25 (PAL), 29.97 and 30 (NTSC, telecine). Another
-// frame rate (50, 59.94, 60: game, live capture, already interpolated video; 12 or 15: clip or GIF) is not
-// interpolated: RIFE would invent frames between frames that are not missing any.
-inline constexpr std::array<double, 5> kAnimeRates{24000.0 / 1001.0, 24.0, 25.0, 30000.0 / 1001.0, 30.0};
-// The tolerated relative gap: an average frame rate read from an MKV (23.975, 29.971) stays recognized, 25
-// and 24 are not confused.
+// Anime frame rates: from 23.976 (most series and films) to 30 (NTSC, telecine). The whole range, since an
+// episode that mixes 23.976 and 29.97 has an average in between. Another frame rate (50, 59.94, 60: game,
+// live capture, already interpolated video; 12 or 15: clip or GIF) is not interpolated: RIFE would invent
+// frames between frames that are not missing any.
+inline constexpr double kSlowestAnimeRate = 24000.0 / 1001.0;
+inline constexpr double kFastestAnimeRate = 30.0;
+// The relative gap tolerated past both ends: an average read from an MKV (23.975, 30.01) stays recognized.
 inline constexpr double kAnimeRateTolerance = 0.005;
 
 // True: the source is at an anime frame rate, or its frame rate is unknown (0: nothing changes for it).
 inline bool anime_rate(double fps) {
   if (!(fps > 0.0)) return true;
-  for (const double rate : kAnimeRates) {
-    if (std::abs(fps - rate) <= rate * kAnimeRateTolerance) return true;
-  }
-  return false;
+  return fps >= kSlowestAnimeRate * (1.0 - kAnimeRateTolerance) &&
+         fps <= kFastestAnimeRate * (1.0 + kAnimeRateTolerance);
 }
 
 // Interpolation asked for and turned off for this source: its frame rate is not an anime's.

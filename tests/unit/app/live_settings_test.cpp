@@ -170,6 +170,10 @@ TEST_CASE("Fast mode: a pair's service time counts the wait for measurements, no
   // (1 + 22 + 3 × 4) / 4 ms.
   CHECK(info.service_us == 8'750);
   CHECK(step == std::llround(8'750 * core::FreeRate::kMargin));
+  // At 60 Hz the display sets the step; the card's need stays what it takes.
+  live.set_free(true, 16'667, now);
+  CHECK(live.free_step(now).first == 16'667);
+  CHECK(live.free_need(now) == step);
 }
 
 }  // namespace kirari::app::play

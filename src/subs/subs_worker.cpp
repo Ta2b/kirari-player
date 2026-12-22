@@ -35,7 +35,9 @@ OpenedTrack open_track(const AssLibrary& library, const TrackSource& source, Tex
   if (const auto* ass = std::get_if<AssStream>(&source)) {
     return opened(SubtitleTrack::from_header(library, ass->header));
   }
-  if (std::holds_alternative<TextStream>(source)) return opened(SubtitleTrack::text(library, look));
+  if (const auto* text = std::get_if<TextStream>(&source)) {
+    return opened(SubtitleTrack::text(library, look, text->markup));
+  }
   return opened(SubtitleTrack::load(library, std::get<ExternalFile>(source).path, look));
 }
 
@@ -110,9 +112,10 @@ bool SubsWorker::on(TrackPacket&& packet) {
     log_->debug("packet of track {} ignored: chosen track {}", packet.track, track_id_);
     return true;
   }
-  const int events = track_->event_count();
-  if (auto added = track_->add_packet(packet.packet); !added) report(added.error());
-  if (track_->event_count() > events && answered_ && outdates(packet.packet, *answered_)) {
+  SubtitleTrack& track = *track_;
+  const int events = track.event_count();
+  if (auto added = track.add_packet(packet.packet); !added) report(added.error());
+  if (track.event_count() > events && answered_ && outdates(packet.packet, *answered_)) {
     answered_.reset();
     sink_.outdated();
   }

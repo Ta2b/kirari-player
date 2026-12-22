@@ -3,43 +3,70 @@
 
 #include <chrono>
 #include <cstdint>
-#include <deque>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <utility>
 
+#include "app/play/player/list_notices.h"
+#include "app/play/player/pipeline.h"
 #include "app/play/player/pumped_task.h"
+#include "app/play/player/source_resize.h"
 #include "app/play/session/episode_name.h"
 #include "app/play/ui/recent_list.h"
+#include "app/play/ui/visible_error.h"
 #include "core/clock.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 #include "core/wall_clock.h"
+#include "media/track.h"
 
 namespace kirari::app::play {
 namespace {
 
-// A source that changes size 4 times in a minute is refused: the chain would reopen endlessly.
-constexpr std::int64_t kResizeWindowUs = 60'000'000;
-constexpr std::size_t kResizesRefused = 4;
+// The source changed size: the chain reopens at the size of the refused frame, on that frame, or playback
+// stops there (source_resize.h).
+void follow_source_size(Player& p, Chain& chain, const Session& session, const Pipeline& pipeline,
+                        std::optional<Refusal>& failure) {
+  const std::optional<DecodedFrame>& seen = pipeline.resized();
+  // A seek of the user that lands on the other side of the change: not the source that changes too often.
+  const bool sought = session.seeking() && session.stats().new_frames > 0;
+  if (!seen || (!sought && resizes_too_often(p.resizes, host_now_us()))) {
+    failure = Refusal{RefusalCode::SourceResized, "the source changes size too often"};
+    return;
+  }
+  const std::int64_t position_us = session.view().position_us;
+  if (timestamps_start_over(*seen, session.epoch(), session.seeking() ? kNoPts : position_us)) {
+    if (seen->file_pos < 0) {
+      failure = Refusal{.code = RefusalCode::SourceResized,
+                        .detail = "the timestamps start over at the change of size",
+                        .key = std::string(kStartsOverKey)};
+      return;
+    }
+    p.start_byte = seen->file_pos;
+    chain.reopen_at_us = 0;
+  } else {
+    chain.reopen_at_us = resize_resume_us(*seen, session.epoch(), position_us);
+  }
+  log_channel("app")->info("the source changed size to {}x{}: reopening the chain{}", seen->width,
+                           seen->height, p.start_byte ? ", where the timestamps start over" : "");
+  p.resized = seen;
+  media::follow_resize(p.video, *seen);
+  chain.reopen = chain.running;
+  chain.rederive = true;  // the preset sizes the chain by the source
+}
 
 }  // namespace
 
-void plan_follow_up(Player& p, Chain& chain, const Session& session, const GrowingFile& opened_file,
-                    std::optional<Refusal>& failure) {
+void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipeline& pipeline,
+                    const GrowingFile& opened_file, std::optional<Refusal>& failure) {
   const auto log = log_channel("app");
-  // The source changed size during playback: the chain reopens at the new size, at the same place; beyond 4
-  // reopenings per minute, it is a refusal.
-  if (session.resize_asked() && !chain.reopen && !failure) {
-    std::deque<std::int64_t>& resizes = p.resizes;
-    const std::int64_t now = host_now_us();
-    while (!resizes.empty() && now - resizes.front() > kResizeWindowUs) resizes.pop_front();
-    if (resizes.size() >= kResizesRefused) {
-      failure = Refusal{RefusalCode::SourceResized, "the source changes size too often"};
-    } else {
-      resizes.push_back(now);
-      log->info("the source changed size: reopening the chain");
+  if (session.resize_asked() && !chain.reopen && !failure)
+    follow_source_size(p, chain, session, pipeline, failure);
+  // The video ends while the disk is asked about a dropped one: that one follows, its probe says the rest.
+  if (!chain.reopen && !failure && !session.quit_asked()) {
+    if (auto dropped = p.drop_check.give_up()) {
+      chain.next_file = std::move(*dropped);
       chain.reopen = chain.running;
     }
   }
@@ -88,11 +115,7 @@ void announce_episodes(Player& p, const Chain& chain) {
   p.ui.set_next_title(chain.running.autoplay_next ? next_title : std::string());
   p.ui.set_episodes(previous ? recent_title(*previous) : std::string(), next_title);
   p.ui.set_next_file(next, p.settings_path.parent_path() / "themes.tsv");
-  // The credits are compared with an episode of the same series: in a mixed folder, the file next to it is
-  // another series or a film, without a common passage.
-  const std::optional<std::filesystem::path> sibling = next ? next : previous;
-  p.theme_neighbour =
-      sibling && same_series(p.options.file, *sibling) ? sibling : std::optional<std::filesystem::path>{};
+  p.theme_neighbour = theme_neighbour(p.options.file, next, previous);
   if (p.themes && p.themes->file() != p.options.file) p.themes.reset();  // the same video keeps it
 }
 
@@ -122,17 +145,7 @@ void follow_lists(Player& p, const Chain& chain) {
                    .duration_us = view.duration_us,
                    .anilist = chain.running.anilist_list,
                    .mal = chain.running.mal_list});
-  for (const ListSent& sent : p.lists->take_sent()) {
-    const char* service = sent.service == ListService::AniList ? "AniList" : "MyAnimeList";
-    p.ui.controls().notify(
-        sent.signed_out
-            ? i18n::ui_tr_format("{}: the key was refused, connect again in the settings", service)
-        : sent.refused
-            ? i18n::ui_tr_format("{}: the service refused this series, the list is not updated", service)
-        : sent.completed ? i18n::ui_tr_format("{}: series completed", service)
-                         : i18n::ui_tr_format("{}: episode {} marked as watched", service, sent.progress),
-        host_now_us());
-  }
+  tell_lists(p.ui.controls(), p.lists->take_sent(), host_now_us());
 }
 
 void follow_discord(Player& p, const Chain& chain) {

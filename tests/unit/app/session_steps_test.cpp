@@ -4,8 +4,10 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/play/session/session.h"
 #include "doubles.h"
@@ -241,6 +243,58 @@ TEST_CASE("Pause: the held frame is recomputed from its own source, whatever mov
   CHECK(target < kEnd);
 }
 
+TEST_CASE("Paused on a source shown at a vsync, what seeks to it again finds it", "[app][session]") {
+  // The same file: the source lasts from 1.042 s to 1.083 s, its neighbours start at 1 s and 1.083 s.
+  constexpr std::int64_t kStart = 1'042'000;
+  constexpr std::int64_t kEnd = 1'083'000;
+  const std::int64_t shift_us = GENERATE(-8'000, 0, 8'000);
+  INFO("vsync " << shift_us << " us from the source");
+  FrenchUi french;
+  Rates rates;
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  Session session(SessionConfig{.extra = &rates}, stages, screen, clock);
+  session.handle(ring_frame(0, 1'000'000));
+  RingFrame shown = ring_frame(1, kStart + shift_us);
+  shown.source_us = kStart;
+  session.handle(shown);
+  REQUIRE(session.tick(screen.now_us));
+  session.command(cmd::StepFrame{.direction = 1});
+  REQUIRE(session.tick(screen.now_us));
+  REQUIRE(screen.shown.back().frame->slot == 1);
+  CHECK(session.view().position_us == kStart);
+  // A change of track.
+  CHECK(session.shown_target_us() > kStart);
+  CHECK(session.shown_target_us() < kEnd);
+  stages.log.clear();
+  const auto target = [&] {
+    const auto seek =
+        std::ranges::find_if(stages.log, [](const std::string& line) { return line.starts_with("seek "); });
+    REQUIRE(seek != stages.log.end());
+    return std::stoll(seek->substr(5));
+  };
+  SECTION("resume") {
+    session.command(cmd::Play{});
+    CHECK(target() > kStart);
+    CHECK(target() < kEnd);
+  }
+  SECTION("step back") {
+    session.command(cmd::StepFrame{.direction = -1});
+    CHECK(target() > 1'000'000);
+    CHECK(target() < kStart);
+  }
+  SECTION("step forward, the next source shown at a vsync too") {
+    RingFrame next = ring_frame(2, kEnd + 8'000);
+    next.source_us = kEnd;
+    session.handle(next);
+    session.command(cmd::StepFrame{.direction = 1});
+    REQUIRE(session.tick(screen.now_us));
+    CHECK(stages.log.empty());  // taken from the queue
+    CHECK(screen.shown.back().frame->slot == 2);
+  }
+}
+
 TEST_CASE("Pause: a display setting only recomposes the held frame", "[app][session]") {
   FrenchUi french;
   FakeStages stages;
@@ -262,6 +316,166 @@ TEST_CASE("Pause: a display setting only recomposes the held frame", "[app][sess
   session.refresh_held(screen.now_us + 400'000, true);
   (void)session.tick(screen.now_us + 600'000);
   CHECK(std::ranges::find(stages.log, std::format("seek {}", 41'667 / 2)) != stages.log.end());
+}
+
+// --- Paused with the audio leading ---
+
+namespace {
+
+// A film paused on its tenth source, `outputs` frames per source. After each seek, the chain delivers the
+// frames from the target on, and the audio publishes a stopped clock at the target, as AudioPlayer does.
+struct PausedFilm {
+  Rates rates;
+  FakeStages stages;
+  FakeScreen screen;
+  FakeClock clock;
+  int outputs;
+  Session session;
+
+  PausedFilm(int outputs_per_source, SessionConfig config)
+      : outputs(outputs_per_source), session(with_rates(std::move(config)), stages, screen, clock) {
+    session.command(cmd::Pause{});
+    deliver(10 * kSourceUs);
+  }
+  SessionConfig with_rates(SessionConfig config) {
+    rates.output_us = kSourceUs / outputs;
+    config.extra = &rates;
+    return config;
+  }
+  void settle() {
+    for (int i = 0; i < 4; ++i) REQUIRE(session.tick(screen.now_us));
+  }
+  void deliver(std::int64_t target_us) {
+    const int first = static_cast<int>(target_us / kSourceUs);
+    for (int k = 0; k < 3 * outputs; ++k) {
+      RingFrame f = ring_frame(static_cast<std::uint32_t>(k), (first * kSourceUs) + (k * kSourceUs / outputs),
+                               session.epoch());
+      f.t_num = k % outputs;
+      f.t_den = outputs;
+      session.handle(f);
+    }
+    clock.value = {.media_us = target_us,
+                   .host_us = screen.now_us,
+                   .rate = 0.0,
+                   .epoch = session.epoch(),
+                   .valid = true};
+    settle();
+  }
+  // The target of the seek asked since the last call, delivered; nothing if none was.
+  std::optional<std::int64_t> answer_seek() {
+    const auto asked =
+        std::ranges::find_if(stages.log, [](const std::string& l) { return l.starts_with("seek "); });
+    if (asked == stages.log.end()) {
+      settle();
+      return std::nullopt;
+    }
+    const std::int64_t target = std::stoll(asked->substr(5));
+    stages.log.clear();
+    deliver(target);
+    return target;
+  }
+  void run_from(std::int64_t media_us) {
+    clock.value = {
+        .media_us = media_us, .host_us = screen.now_us, .rate = 1.0, .epoch = session.epoch(), .valid = true};
+    REQUIRE(session.tick(screen.now_us));
+  }
+  // The source on screen; −1 for an interpolated frame.
+  std::int64_t source() const {
+    REQUIRE(screen.shown.back().frame);
+    const RingFrame& f = *screen.shown.back().frame;
+    return f.t_num == 0 ? f.pts_us / kSourceUs : -1;
+  }
+};
+
+// Fast mode in full screen at 165 Hz and in a window at 60 Hz, then no interpolation in a window at 60 Hz: no
+// lock on the display, the audio leads.
+struct Paused {
+  int outputs;
+  SessionConfig config;
+};
+Paused audio_leads(int which) {
+  if (which == 0) return {.outputs = 5, .config = {.display_period_us = 6'060}};
+  return {.outputs = which == 1 ? 5 : 1, .config = {.display_period_us = 16'667, .video_latency_us = 32'000}};
+}
+
+}  // namespace
+
+TEST_CASE("Paused with the audio leading, each step back goes back one source", "[app][session]") {
+  FrenchUi french;
+  const int which = GENERATE(0, 1, 2);
+  INFO("display " << which);
+  Paused setup = audio_leads(which);
+  PausedFilm film(setup.outputs, std::move(setup.config));
+  for (int k = 1; k <= 4; ++k) {
+    film.session.command(cmd::StepFrame{.direction = -1});
+    REQUIRE(film.answer_seek());
+    CHECK(film.source() == 10 - k);
+  }
+  // Forward again: the frames after the held one stayed in the queue.
+  film.session.command(cmd::StepFrame{.direction = 1});
+  CHECK_FALSE(film.answer_seek());
+  CHECK(film.source() == 7);
+  film.session.command(cmd::StepFrame{.direction = 1});
+  CHECK_FALSE(film.answer_seek());
+  CHECK(film.source() == 8);
+}
+
+TEST_CASE("Paused with the audio leading, a picture setting keeps the held source", "[app][session]") {
+  FrenchUi french;
+  const int which = GENERATE(0, 1, 2);
+  INFO("display " << which);
+  Paused setup = audio_leads(which);
+  PausedFilm film(setup.outputs, std::move(setup.config));
+  for (int k = 0; k < 4; ++k) {
+    film.session.refresh_held(film.screen.now_us, true);
+    film.screen.now_us += 200'000;
+    film.settle();
+    REQUIRE(film.answer_seek());
+    CHECK(film.source() == 10);
+  }
+}
+
+TEST_CASE("Paused with the audio leading, a seek holds the image at its target", "[app][session]") {
+  FrenchUi french;
+  const int which = GENERATE(0, 1, 2);
+  INFO("display " << which);
+  Paused setup = audio_leads(which);
+  PausedFilm film(setup.outputs, std::move(setup.config));
+  film.session.command(cmd::Seek{.target_us = (30 * kSourceUs) + 5'000});
+  REQUIRE(film.answer_seek());
+  CHECK(film.source() == 30);
+  film.screen.now_us += 5'000'000;
+  film.settle();
+  CHECK(film.source() == 30);
+}
+
+TEST_CASE("Playback resumed after a step goes on from the held source", "[app][session]") {
+  FrenchUi french;
+  const int which = GENERATE(0, 1, 2);
+  const bool forward = GENERATE(false, true);
+  INFO("display " << which << ", last step " << (forward ? "forward" : "back"));
+  Paused setup = audio_leads(which);
+  PausedFilm film(setup.outputs, std::move(setup.config));
+  film.session.command(cmd::StepFrame{.direction = -1});
+  REQUIRE(film.answer_seek());
+  if (forward) {
+    film.session.command(cmd::StepFrame{.direction = 1});
+    REQUIRE_FALSE(film.answer_seek());
+  }
+  const std::int64_t held = forward ? 10 : 9;
+  REQUIRE(film.source() == held);
+  film.stages.log.clear();
+  film.session.command(cmd::Play{});
+  CHECK_FALSE(film.session.paused());
+  // A step taken from the queue left the audio behind: it comes back by a seek to the same source.
+  const std::optional<std::int64_t> sought = film.answer_seek();
+  CHECK(sought.has_value() == forward);
+  if (sought) CHECK(*sought / kSourceUs == held);
+  film.run_from((held * kSourceUs) + (kSourceUs / 2));
+  REQUIRE(film.screen.shown.back().frame);
+  CHECK(film.screen.shown.back().frame->pts_us >= held * kSourceUs);
+  film.run_from((held + 1) * kSourceUs);
+  CHECK(film.screen.shown.back().frame->pts_us >= (held + 1) * kSourceUs);
 }
 
 }  // namespace kirari::app::play

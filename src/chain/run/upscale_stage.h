@@ -74,6 +74,7 @@ class UpscaleStage final : public RingStage {
   // Per-shot Auto changes the engine: what the one being left had launched ahead for the arriving frame is
   // read back and forgotten; the frame is ingested again.
   std::expected<void, Refusal> leave_engine();
+  bool fits(const DecodedFrame& frame) const;  // of the size the chain was built for
   std::expected<OutputGrid::Step, Refusal> plan_grid(const DecodedFrame& frame);
   // The pair measured, if something uses it; returns the host wait (µs).
   std::expected<std::int64_t, Refusal> measure_pair(const DecodedFrame& frame, PairFacts& facts);
@@ -93,6 +94,8 @@ class UpscaleStage final : public RingStage {
   std::int64_t planned_gap_us(std::uint32_t output) const override { return plan_.at(output).gap_us; }
   Fate fate(const DecodedFrame& frame, std::uint32_t output) override;
   Fate drba_fate(std::uint32_t output);
+  // The instant is past, and leaving it costs the screen nothing (Fate::Late).
+  bool left_late(const DecodedFrame& frame, std::uint32_t output) const;
   void skip(const DecodedFrame& frame, std::uint32_t output) override;
   std::expected<void, Refusal> late(const DecodedFrame& frame, std::uint32_t output) override;
   std::expected<Output, Refusal> produce(const DecodedFrame& frame, std::uint32_t output, std::uint32_t slot,

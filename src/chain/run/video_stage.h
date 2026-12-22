@@ -9,6 +9,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "core/clock.h"
 #include "core/frame.h"
@@ -42,6 +43,12 @@ class VideoStage {
   // of a stage that waits for the next one). Read by main after StreamEnded: the end of an export. A double
   // without a queue always is.
   virtual bool idle() const { return true; }
+  // The frame whose size the stage refused (SourceResized), without its pixels: what the chain reopens on.
+  // Read by main once it has received the refusal, which is posted after it is set.
+  virtual const std::optional<DecodedFrame>& resized() const {
+    static const std::optional<DecodedFrame> none;
+    return none;
+  }
 };
 
 // What the gpu thread's factory receives.

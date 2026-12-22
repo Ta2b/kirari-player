@@ -6,12 +6,14 @@
 
 #include <functional>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "app/play/session/input.h"
 #include "app/play/settings/settings.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/menu/settings_system.h"
+#include "chain/plan/calibrated_chain.h"
 #include "core/engines.h"
 
 namespace kirari::app::play {
@@ -34,6 +36,12 @@ void statistics_page(PlaySettings& d);
 // The chain d's preset gives on this machine, this screen and this video (auto_config.h: apply_preset), the
 // one a video opening would build.
 PlaySettings with_preset_chain(PlaySettings d, const SettingsChoices& choices);
+// The chain of this display's calibration, when Auto follows it with these settings: the comparison playback
+// makes when a video opens (machine_playing), "Check the kernels" and the precision included.
+std::optional<CalibratedChain> auto_follows(const SettingsChoices& choices, const PlaySettings& d);
+// Why "Auto: sharper picture" and "Auto: smoother motion" change nothing on this machine (auto_plays_source);
+// empty: they do.
+std::string_view auto_stages_unavailable(const SettingsChoices& choices, const PlaySettings& d);
 
 // Video > General: the preset, the calibration (its box, drawn by calibration), the HDR output, the engine
 // and the card (engine_draft: settings_engines.h). Returns what calibration returns.

@@ -18,7 +18,6 @@
 #include "app/play/session/chapters.h"
 #include "app/play/session/episodes.h"
 #include "app/play/session/present_stats.h"
-#include "app/play/session/resume.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/visible_error.h"
 #include "audio/devices.h"
@@ -121,7 +120,7 @@ void keep_for_file(Chain& to, bool grade, bool rife) {
 // Audio track: the bridge switches track at the epoch of the following seek, at the current position.
 void switch_audio(Chain& to, int track, std::int64_t now_us) {
   if (to.pipeline.tracks().audio_selected == track) return;
-  const std::int64_t position = std::max<std::int64_t>(to.session.view().position_us, 0);
+  const std::int64_t position = to.session.shown_target_us();
   auto switched = to.pipeline.select_audio(track, to.session.epoch() + 1, [&] {
     to.session.command(cmd::Seek{.target_us = position, .exact = true});
   });
@@ -164,8 +163,7 @@ void switch_subtitles(Chain& to, std::optional<int> track, std::int64_t now_us) 
     }
   }
   if (track && *track < kExternalSubtitleBase) {
-    const std::int64_t position = std::max<std::int64_t>(to.session.view().position_us, 0);
-    to.session.command(cmd::Seek{.target_us = position, .exact = true});
+    to.session.command(cmd::Seek{.target_us = to.session.shown_target_us(), .exact = true});
   }
   to.ui.set_tracks(to.pipeline.tracks());
   to.session.set_tracks(to.pipeline.describe());
@@ -410,11 +408,6 @@ void step_episode(Chain& to, int direction, std::int64_t now_us) {
 
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us) {
   const std::string name = core::to_utf8(drop.path.filename());
-  if (drop.kind == DropKind::Video && same_video_file(drop.path, to.file)) {
-    // The current video, dropped or passed again: reopening the chain would change nothing.
-    log_channel("app")->info("dropped file already playing, ignored: {}", name);
-    return;
-  }
   if (drop.kind == DropKind::Video) {  // another video: the chain closes for it
     log_channel("app")->info("dropped file: {}", name);
     to.next_file = drop.path;

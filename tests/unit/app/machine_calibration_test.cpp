@@ -878,7 +878,7 @@ TEST_CASE("a trial whose child played less than its chain does not hold", "[mach
   CHECK(calibration_notice(*read).contains("could not run in full"));
 }
 
-// F12-03: "Check the kernels" off nearly doubles SPAN's cost under Vulkan: a profile measured with it is not
+// F12-03: "Check the kernels" off can take slower kernels under Vulkan: a profile measured with it is not
 // followed without it, nor the reverse; under CUDA it only runs once at opening.
 TEST_CASE("a Vulkan profile is only followed with the kernel check it was measured with",
           "[machine_calibration]") {
@@ -913,6 +913,41 @@ TEST_CASE("a Vulkan profile is only followed with the kernel check it was measur
   CHECK(calibration_use(
             cuda, {.gpu = "RX 7800 XT", .display_height = 1440, .on_cuda = true, .kernel_check = false}) ==
         CalibrationUse::Followed);
+}
+
+// Full precision doubles SPAN's cost under Vulkan: the bounds measured in FP16 would overflow the card, those
+// measured in FP32 would hold it back.
+TEST_CASE("a Vulkan profile is only followed at the precision it was measured with",
+          "[machine_calibration]") {
+  MachineCalibration c{.chosen = {.span = true, .rife = true, .height = 1080},
+                       .tried = {{.chain = {.span = true, .rife = true, .height = 1080}, .holds = true}},
+                       .gpu = "RX 7800 XT",
+                       .display_height = 1440,
+                       .version = kCalibrationVersion,
+                       .engine = "vulkan",
+                       .fast_precision = false};
+  const std::string text = format_calibration(c);
+  const auto read = parse_calibration(text);
+  REQUIRE(read);
+  CHECK_FALSE(read->fast_precision);
+  // A file from before the key: measured at the default.
+  const auto old = parse_calibration(
+      "version = 11\ngpu = \"RX 7800 XT\"\ndisplay_height = 1440\nengine = \"vulkan\"\n"
+      "chosen = { span = true, rife = true, height = 1080 }\n"
+      "[[trials]]\nspan = true\nrife = true\nheight = 1080\nholds = true\n");
+  REQUIRE(old);
+  CHECK(old->fast_precision);
+  CalibrationHost host{.gpu = "RX 7800 XT", .display_height = 1440, .on_cuda = false};
+  CHECK(calibration_use(*old, host) == CalibrationUse::Followed);  // unknown now: not compared
+  host.fast_precision = false;
+  CHECK(calibration_use(*old, host) == CalibrationUse::OtherPrecision);
+  CHECK(calibration_use(*read, host) == CalibrationUse::Followed);
+  CHECK_FALSE(followed_chain(*old, host));
+  MachineCalibration cuda = *old;
+  cuda.engine = "cuda";
+  cuda.version = kCudaCalibrationVersion;
+  host.on_cuda = true;
+  CHECK(calibration_use(cuda, host) == CalibrationUse::Followed);
 }
 
 // F12-05, F12-06: the end's notice names the real cause of the heavier failure on the verdict's scale, and

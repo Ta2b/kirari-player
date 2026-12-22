@@ -74,8 +74,7 @@ struct SourceId {
   X(OperatorUnknown)  /* operator outside the IR's set; the detail carries its name */                       \
   X(GraphInvalid)     /* missing tensor, cycle, inconsistent attribute or input */                           \
   X(ShapeInvalid)     /* incompatible shapes, dimension impossible to infer, or size refused by a kernel */  \
-  X(SourceResized) /* the source changes size during playback: the detail carries "WxH"; the chain reopens   \
-                    */                                                                                       \
+  X(SourceResized) /* the source changes size during playback: the chain reopens on VideoStage::resized */   \
   /* core: threads and backends loaded at run time */                                                        \
   X(ThreadFailed)   /* an exception interrupted the body of a thread, which stopped */                       \
   X(DeviceLost)     /* CUDA context or Vulkan device lost: restart the player */                             \

@@ -115,6 +115,8 @@ struct SeenSettings {
   std::mutex mutex;
   std::map<std::filesystem::path, toml::table> tables;
   std::set<std::filesystem::path> unreadable;  // read without success: never rewritten
+  // settings.toml not read at launch: what the session last wrote of it, the defaults at first.
+  std::map<std::filesystem::path, core::Settings> unread_engines;
 };
 
 SeenSettings& seen() {
@@ -269,6 +271,47 @@ std::expected<core::Settings, Refusal> load_engine_settings(const std::filesyste
                                                             std::vector<std::string>* skipped) {
   if (auto text = read_file(path); !text) return std::unexpected(text.error());
   return core::load_settings(path, skipped);
+}
+
+void note_engines_unread(const std::filesystem::path& path) {
+  SeenSettings& s = seen();
+  const std::scoped_lock lock(s.mutex);
+  s.unread_engines.insert_or_assign(path, core::Settings{});
+}
+
+namespace {
+
+// The file's settings with what the session changed since `before`.
+core::Settings with_changes(core::Settings file, const core::Settings& before, const core::Settings& now) {
+  const auto take = [&](auto member) {
+    if (now.*member != before.*member) file.*member = now.*member;
+  };
+  take(&core::Settings::first_run_done);
+  take(&core::Settings::first_run_step);
+  take(&core::Settings::open_with_registered);
+  take(&core::Settings::chosen_engines);
+  take(&core::Settings::installed_engines);
+  take(&core::Settings::preferred);
+  take(&core::Settings::resume_position);
+  return file;
+}
+
+}  // namespace
+
+std::expected<void, Refusal> save_engine_settings(const std::filesystem::path& path,
+                                                  const core::Settings& settings) {
+  SeenSettings& s = seen();
+  const std::scoped_lock lock(s.mutex);
+  const auto unread = s.unread_engines.find(path);
+  if (unread == s.unread_engines.end()) return core::save_settings(path, settings);
+  auto file = core::load_settings(path);
+  // Read but invalid: core::save_settings keeps its copy, then writes the session's.
+  if (!file && file.error().code == RefusalCode::FileUnreadable)
+    return std::unexpected(std::move(file.error()));
+  auto written =
+      core::save_settings(path, file ? with_changes(std::move(*file), unread->second, settings) : settings);
+  if (written) unread->second = settings;
+  return written;
 }
 
 // Through read_file, like a load: its size cap holds here too (the lenient reading of a giant file cost

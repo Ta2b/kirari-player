@@ -13,11 +13,13 @@
 //     red ceiling) plus kDimStepNits, for a flash too strong for kDimSceneFloor; likewise for saturated red
 //     (in encoded codes: power 2.4);
 // - the edges: the sequence starts from the cut that precedes it by less than kDimCutLeadUs, otherwise from a
-//     kDimLeadUs ramp; it holds until the cut that follows it within kDimSceneUs, otherwise fades out in
+//     kDimLeadUs ramp; it holds until the cut that follows its last flash, at most kDimSceneUs after its end
+//     (flash_guard.h: a second after the last dangerous instant), otherwise it fades out from this end in
 //     kDimReleaseUs. Two sequences less than kDimJoinUs apart make one.
 //
 // The pre-analysis sees the video ahead of playback: it returns each image kDimDelayUs after reading it. The
-// analysis at ingestion has no lookahead: its dimming starts at detection and only sees the past.
+// analysis at ingestion has no lookahead: its dimming starts at detection and only sees the past, where a cut
+// in the middle of the flashes looks like the one that ends them; it always holds to the end of the sequence.
 #pragma once
 
 #include <algorithm>
@@ -118,6 +120,7 @@ class FlashDimmer {
   struct Span {
     std::int64_t from_us = 0;
     std::int64_t until_us = 0;
+    std::int64_t last_turn_us = 0;  // its last transition, dangerous or not
     bool red = false;  // marked by the red rule: red is capped in it; a luminance strobe leaves red alone
   };
 
@@ -132,6 +135,7 @@ class FlashDimmer {
 
   std::int64_t delay_us_;
   std::int64_t last_pts_ = INT64_MIN;  // the last image pushed, with or without cells
+  FlashGuard turns_;                   // the transitions of the images pushed (with lookahead only)
   std::deque<Frame> frames_;
   std::vector<Span> spans_;
   std::vector<std::int64_t> cuts_;

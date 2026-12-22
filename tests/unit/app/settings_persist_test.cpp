@@ -345,6 +345,46 @@ TEST_CASE("settings.toml: read by the retry loop, missing = defaults (C22-03)", 
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("settings.toml not read at launch: the session writes its changes, not its defaults",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-engines-unread";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "settings.toml";
+  core::Settings mine;
+  mine.first_run_done = true;
+  mine.first_run_step = 8;
+  mine.chosen_engines = mine.installed_engines = {core::EngineId::Vulkan, core::EngineId::Cuda};
+  mine.preferred = {core::EngineId::Cuda, core::EngineId::Cuda};
+  mine.resume_position = false;
+  REQUIRE(save_engine_settings(path, mine));
+
+  // Held by an antivirus longer than the retries: the session started from the defaults. The file reads again
+  // when the first write comes.
+  note_engines_unread(path);
+  core::Settings session;
+  session.open_with_registered = true;
+  REQUIRE(save_engine_settings(path, session));
+  core::Settings expected = mine;
+  expected.open_with_registered = true;
+  CHECK(load_engine_settings(path) == expected);
+
+  // A second change, then its return to the default: the session's own choice, no longer the file's.
+  session.resume_position = false;
+  REQUIRE(save_engine_settings(path, session));
+  session.resume_position = true;
+  REQUIRE(save_engine_settings(path, session));
+  expected.resume_position = true;
+  CHECK(load_engine_settings(path) == expected);
+
+  // A file that was read is written as the session has it.
+  const std::filesystem::path read = dir / "read.toml";
+  REQUIRE(save_engine_settings(read, mine));
+  REQUIRE(save_engine_settings(read, core::Settings{}));
+  CHECK(load_engine_settings(read) == core::Settings{});
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("a faulty value only invalidates its key", "[settings][lenient]") {
   const std::string text =
       "version = 2\n[upscaling]\nenabled = false\nwork_height = 99999\n[audio]\nvolume = 0.5\n"

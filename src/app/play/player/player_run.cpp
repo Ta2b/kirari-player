@@ -11,6 +11,7 @@
 #include <format>
 #include <fstream>
 #include <optional>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -56,6 +57,7 @@
 #include "app/play/player/single_instance.h"
 #include "app/play/player/sleep_notice.h"
 #include "app/play/player/sleep_watch.h"
+#include "app/play/player/source_return.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/display_follow.h"
 #include "app/play/screen/host_facts.h"
@@ -115,9 +117,7 @@ FlashDimsLink link_flash_dims(PlaceboScreen& screen, const Chain& chain) {
   return {&screen, [](PlaceboScreen* linked) { linked->set_flash_dims({}); }};
 }
 
-// Auto on a screen with an unknown refresh rate: 60 Hz assumed, without a vsync grid.
-constexpr double kUnknownDisplayHz = 60.0;
-// The Auto line in the log, at most every 5 s.
+// The Fast reading in the log, at most every 5 s.
 constexpr std::int64_t kFreeLogEveryUs = 5'000'000;
 // The first seconds of a chain, at each screen reading (500 ms), with the OSD counter: the startup ramp
 // (engines loaded, CUDA graphs captured) can be read without --stats.
@@ -154,18 +154,37 @@ struct ModalTurn {
 // The pace of the online services: a pause, a new position or a credits result shows within this delay.
 constexpr std::int64_t kServicesPeriodUs = 250'000;
 
+// The dropped video once the disk has answered: it takes the place of the current one, or playback goes on
+// and says why it does not.
+void follow_drop_check(Player& p, Chain& chain) {
+  const auto answer = p.drop_check.take();
+  if (!answer) return;
+  if (!answer->refused) {
+    take_drop(chain, Dropped{.path = answer->video, .kind = DropKind::Video}, host_now_us());
+    return;
+  }
+  p.ui.controls().notify(
+      i18n::ui_tr_format("\"{}\" could not be opened: {}", core::to_utf8(answer->video.filename()),
+                         visible_error(*answer->refused)),
+      host_now_us());
+}
+
 void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions,
                        ModalRepaint& modal) {
   const ModalRepaint::Armed armed(modal);
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
     if (auto drop = dropped(event)) {  // video, subtitles or refusal
-      take_drop(chain, *drop, host_now_us());
+      if (drop->kind == DropKind::Video)
+        p.drop_check.start(std::move(drop->path), chain.file);
+      else
+        take_drop(chain, *drop, host_now_us());
       continue;
     }
     if (p.ui.handle(event, host_now_us(), actions)) continue;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
+  follow_drop_check(p, chain);
   // The online services (series, credits, Discord, lists) at a human pace: each round redid their
   // formatting, allocations and locks, up to a thousand times per second on the thread that presents.
   if (const std::int64_t now = host_now_us();
@@ -189,6 +208,9 @@ constexpr std::int32_t kPausedWaitMs = 33;
 constexpr std::int64_t kDisplayPollUs = 500'000;
 // Opening the file through the pipeline (demuxer, telecine, subtitles): the probe's bound.
 constexpr std::chrono::seconds kSourceOpenLimit{20};
+// Within that bound, how long a reopening waits for a file that no longer answers (source_return.h): the last
+// refusal still has the time to come back.
+constexpr std::chrono::seconds kSourceReturnLimit{18};
 // Tearing down a healthy chain (CUDA engines included) takes seconds (placebo_open.cpp).
 constexpr std::chrono::seconds kTeardownLimit{60};
 
@@ -264,7 +286,9 @@ void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std
   chain.live.set_yield(yield);
 }
 
-// The Auto line in the log: every 5 s, and at each reading during the chain's startup.
+// The Fast reading in the log: at each screen reading during the chain's startup, then when it says something
+// new (free_status_news), so that hours of playback do not bury the rest of the log. --log-debug keeps every
+// reading, for tuning.
 class FreeLog {
  public:
   void show(const LiveSettings& live, double shown_fps) {
@@ -272,17 +296,23 @@ class FreeLog {
     const bool starting = at - opened_us_ < kFreeStartLogUs;
     if (!live.free_active() || (!starting && at - logged_us_ < kFreeLogEveryUs)) return;
     logged_us_ = at;
-    const std::string line = free_status_text(live.free_info(at));
+    const core::FreeInfo info = live.free_info(at);
+    const std::string line = free_status_text(info);
     if (starting) {
       log_channel("app")->info("{} · start, counter {:.0f}", line, shown_fps);
-    } else {
+    } else if (free_status_news(written_, info)) {
       log_channel("app")->info("{}", line);
+    } else {
+      log_channel("app")->debug("{}", line);
+      return;
     }
+    written_ = info;
   }
 
  private:
   std::int64_t opened_us_ = host_now_us();
   std::int64_t logged_us_ = 0;
+  core::FreeInfo written_;  // the last reading at the info level
 };
 
 // --- Preparing the chain ---
@@ -350,11 +380,17 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
   const auto log = log_channel("app");
   // The demuxer, the telecine measurement and the folder's subtitles off the window's thread, bounded like
   // the probe: a sleeping network share does not freeze the window.
-  auto read = run_pumped_for<Pipeline::SourceRead>("source-open", kSourceOpenLimit, true,
-                                                   [config] { return Pipeline::read_source(config); });
+  const std::chrono::seconds patience = p.began_us != 0 ? kSourceReturnLimit : std::chrono::seconds{0};
+  std::stop_source given_up;
+  auto read = run_pumped_for<Pipeline::SourceRead>(
+      "source-open", kSourceOpenLimit, true, [config, patience, stop = given_up.get_token()] {
+        return read_until_back(patience, stop, [&config] { return Pipeline::read_source(config); });
+      });
+  given_up.request_stop();
   if (!read &&
       read.error().code == RefusalCode::Cancelled) {  // the window closed while the file was being read
     p.quit = true;
+    mark_instance_closing();  // the engines' teardown lasts seconds
     return nullptr;
   }
   if (!read) return std::unexpected(std::move(read.error()));
@@ -409,6 +445,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> open_chain_pipeline(
     }
     return std::unexpected(std::move(pipeline.error()));
   }
+  p.ordered_edition = !(*pipeline)->session_config().parts.empty();
   if ((*pipeline)->chapters_flattened() && p.notice.empty())
     p.notice = i18n::ui_tr("Chapters stored in other files are not played (linked opening or ending)");
   return std::move(*pipeline);
@@ -548,12 +585,12 @@ struct LoopRunner {
   void remember() {
     if (p.resume_path.empty()) return;
     const ControlsView view = session.view();
-    if (view.position_us == kNoPts || view.position_us == kept_us) return;
+    const bool over = session.played_out();  // the last frame may be kept already, as a point to resume at
+    if (view.position_us == kNoPts || (view.position_us == kept_us && !over)) return;
     kept_us = view.position_us;
     writer.post("resume", [store = p.resume_path, file = p.options.file, at = view.position_us,
-                           duration = view.duration_us > 0 || !session.finished() ? view.duration_us
-                                                                                  : view.position_us] {
-      return remember_position(store, file, at, duration);  // without a duration, the seen end forgets
+                           duration = resume_duration(view.position_us, view.duration_us, over)] {
+      return remember_position(store, file, at, duration);
     });
   }
 
@@ -600,11 +637,13 @@ struct LoopRunner {
     // RIFE that no longer holds one interpolated frame per pair: turned off, the card returned to SPAN
     // (motion_cut.h).
     const int cap = gmfss_auto_cap(c, chain.running.auto_cap, source_fps);
-    if (motion_guard.watch(chain, core::auto_limit_hz(screen_state.known_hz, cap), source_fps, host_now_us()))
+    if (motion_guard.watch(chain, room_for_motion(screen_state.known_hz, cap, source_fps), host_now_us()))
       apply_auto();
-    if (const auto notice = session.take_notice())
-      p.ui.controls().warn(i18n::ui_tr_format("Playback goes on after an error: {}", visible_error(*notice)),
-                           host_now_us());
+    while (const auto notice = session.take_notice()) {
+      if (p.told.first(*notice))
+        p.ui.controls().warn(
+            i18n::ui_tr_format("Playback goes on after an error: {}", visible_error(*notice)), host_now_us());
+    }
     if (p.update_news && take_ready_announce()) {
       p.update_news->ready_here.store(true);
       p.update_news->shown.store(true);
@@ -760,11 +799,15 @@ std::shared_ptr<std::ofstream> open_stats_file(const std::optional<std::filesyst
 
 std::vector<Input> start_chain_session(Player& p, const ChainEngines& c, Session& session,
                                        const PlaySettings& settings, std::int64_t start_us) {
-  if (p.began_us == 0) p.began_us = host_now_us();
+  if (p.began_us == 0) {
+    p.began_us = host_now_us();
+    p.ui.ignore_earlier_clicks(SDL_GetTicksNS());
+  }
   std::vector<Input> actions;  // emptied at each round as it applies, otherwise replayed endlessly
   // The live settings changed during the preparation (loading_settings.h).
   if (auto later = p.loading.replay(settings)) actions.emplace_back(ApplySettings{.settings = *later});
   session.begin(host_now_us());
+  p.start_byte.reset();  // reading has started there: another reopening is on an instant again
   announce_chain_notices(p, c, start_us, session.view().duration_us);
   // Sound: the bar's volume and the settings' delay hold from the first frame.
   session.command(Command{p.ui.controls().volume_command()});
@@ -820,7 +863,22 @@ void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, c
                                    .engine = c.backend_name,
                                    .played = played_stages(c)});
   }
-  for (const std::string& refusal : session.refusals()) log->warn("{}", refusal);
+}
+
+// The file stopped well before its end: said on what follows. A video opened by double-click then goes back
+// to the home screen, which says why, rather than closing the window in the middle of an episode.
+void note_cut_short(Player& p, const Chain& chain, const Session& session,
+                    const std::optional<Refusal>& failure) {
+  const std::optional<std::int64_t> cut_us = session.cut_short_at();
+  if (!cut_us || !session.finished() || session.quit_asked() || failure) return;
+  if (chain.reopen && !chain.next_file) return;  // the file is still growing: read again
+  const std::string name = core::to_utf8(p.options.file.filename());
+  const std::int64_t whole_us = session.view().duration_us;
+  log_channel("app")->warn("{} stops at {} of {}: an incomplete file", name, format_position(*cut_us),
+                           format_position(whole_us));
+  p.cut_short = i18n::ui_tr_format("\"{}\" stops at {} of {}: the file may be incomplete", name,
+                                   format_clock(*cut_us, whole_us), format_clock(whole_us, whole_us));
+  if (!scripted_run(p.options) && !p.options.data_dir) p.back_home = true;
 }
 
 std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Chain& chain,
@@ -831,7 +889,8 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
   if (failure && p.options.bench_out)
     tell_bench_parent(
         {.event = "refusal", .code = std::string(name(failure->code)), .detail = failure->detail});
-  plan_follow_up(p, chain, session, opened_file, failure);
+  plan_follow_up(p, chain, session, pipeline, opened_file, failure);
+  note_cut_short(p, chain, session, failure);
   // A refusal from the GPU stage during playback (enqueue, memory) retires a stage; the chain reopens at the
   // same place without it, with the notice and "Retry". A lost device stays a loss.
   if (failure && retreats(*failure, c) && retreat(p, c, *failure)) {
@@ -841,7 +900,7 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
   }
   if (!chain.reopen || failure) return std::nullopt;
   Reopen reopen{.settings = *chain.reopen,
-                .position_us = std::max<std::int64_t>(session.view().position_us, 0),
+                .position_us = reopen_start_us(session, chain.reopen_at_us),
                 .paused = session.paused() && !chain.next_file,
                 .engines = chain.engines,
                 .export_job = chain.export_job,
@@ -896,10 +955,8 @@ void mask_before_teardown(Player& p, AfterChain after) {
 void guard_teardown(std::optional<CloseWatch>& guard, const Player& p, AfterChain after) {
   if (after == AfterChain::Leaves || (p.paths.relaunch != nullptr && *p.paths.relaunch))
     mark_instance_closing();
-  const PlayOptions& o = p.options;
-  const bool scripted = o.hidden || o.bench_out || o.snapshot || !o.keys.empty() || o.stop_after_us > 0;
   const bool asked = after == AfterChain::Leaves && p.quit;
-  guard.emplace(kTeardownLimit, [tell = !asked && !scripted] { exit_chain_stuck(tell); });
+  guard.emplace(kTeardownLimit, [tell = !asked && !scripted_run(p.options)] { exit_chain_stuck(tell); });
 }
 
 // The preset's chain was built for CUDA; Vulkan plays it one tier lower (auto_bench.h): reopened rebuilt for
@@ -934,6 +991,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   if (!prepared) return std::unexpected(std::move(prepared.error()));
   if (!*prepared) {  // q or the window closed during the engines' preparation
     p.quit = true;
+    mark_instance_closing();
     return std::nullopt;
   }
   ChainEngines& c = **prepared;
@@ -942,7 +1000,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const ChainColor color = configure_hdr_and_live(p, settings, c);
 
   // --- File and threads ---
-  const PipelineConfig config = pipeline_config(p, settings, options.file, c);
+  const PipelineConfig config = pipeline_config(p, settings, options.file, c, start_us);
   LoopWake wake{.event = loop_wake_event()};  // lives longer than the chain, which calls it
   std::optional<Reopen> early_reopen;
   auto pipeline =
@@ -1002,7 +1060,8 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
 
   // --- Teardown ---
   // Shutdown order: slots, threads, engine, backend (ring imports), then the ring (ring_release).
-  p.stop_at(session.view().position_us, session.paused() || loop.lost_paused);  // relaunch paused
+  p.stop_at(session.kept_target_us(), session.paused() || loop.lost_paused);  // relaunch paused
+  p.subtitle_delay_ms = chain.running.subtitle_delay_ms;                      // before the relaunch, too
   // A GPU loss with a CUDA chain: our kernels' crash, a second loss with the same chain (a TDR) or a first
   // one (keep_cuda_loss). Kept, the relaunched chain moves to Vulkan instead of losing the device again; a
   // loss around a sleep is not held against CUDA.
@@ -1016,7 +1075,6 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
     (void)ask_relaunch(p.paths, p.options.file, p.stopped_at_us, p.stopped_paused, loss_reason(*failure),
                        p.relaunch_tracks());
   }
-  p.subtitle_delay_ms = chain.running.subtitle_delay_ms;
   const AfterChain after = after_chain(reopen.has_value(), p.quit, failure.has_value(), p.back_home);
   guard_teardown(teardown, p, after);
   session.end();

@@ -101,14 +101,18 @@ double FreeRate::pressure(std::int64_t now_us) const {
   return 1.0 + (pressure_ - 1.0) * std::exp(-static_cast<double>(calm) / static_cast<double>(kReleaseUs));
 }
 
-std::int64_t FreeRate::step_us(std::int64_t now_us, bool heavy) const {
+std::int64_t FreeRate::need_us(std::int64_t now_us, bool heavy) const {
   double service = service_us_;
   // Strong motion announced: its own time, never less than a calm pair; guessed if missing.
   if (heavy) service = heavy_us_ > 0.0 ? std::max(heavy_us_, service_us_) : service_us_ * kHeavyGuess;
   if (service <= 0.0) service = heavy_us_;  // only measured heavy pairs
   if (service <= 0.0) return 0;
-  const auto step = static_cast<std::int64_t>(std::llround(service * kMargin * pressure(now_us)));
-  return std::max(step, min_gap_us_);
+  return static_cast<std::int64_t>(std::llround(service * kMargin * pressure(now_us)));
+}
+
+std::int64_t FreeRate::step_us(std::int64_t now_us, bool heavy) const {
+  const std::int64_t need = need_us(now_us, heavy);
+  return need > 0 ? std::max(need, min_gap_us_) : 0;
 }
 
 FreeInfo FreeRate::info(std::int64_t now_us) const {

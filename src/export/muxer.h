@@ -8,29 +8,26 @@
 #include <expected>
 #include <filesystem>
 #include <limits>
+#include <memory>
 #include <stop_token>
 #include <string>
 #include <vector>
 
+#include "av/file_input.h"
 #include "core/frame.h"
 #include "core/types.h"
 #include "export/av_handles.h"
 #include "export/container.h"
 
-namespace kirari::av {
-class ReadRetry;
-}
-
 namespace kirari::exporter {
 
-// For the tests: from the source's packet `after_packets`, the next `count` reads of the copied tracks fail
-// with `error`. sticky_eof: the error is set in the AVIOContext and the read returns AVERROR_EOF, as MP4 does
-// after an I/O error. io_budget_ms > 0: the allowed cumulated wait.
+// For the tests: from the source's packet `after_packets`, the next `count` reads of its file fail with
+// `error`; damaged data (AVERROR_INVALIDDATA) comes from the packets read instead. io_budget_ms > 0: the
+// allowed cumulated wait.
 struct CopyReadFault {
   std::uint64_t after_packets = 0;
   int count = 0;
   int error = 0;
-  bool sticky_eof = false;
   int io_budget_ms = 0;
 };
 
@@ -57,10 +54,10 @@ class Muxer {
   ColorInfo source_color() const;    // its color (av_handles.h: color_of)
 
   // The encoder's video track, then the copied tracks, the header and the file. Refused: FileUnwritable,
-  // EncodeFailed.
+  // EncodeFailed; here and below, InsufficientSpace on a full disk.
   std::expected<void, Refusal> begin(const AVCodecContext& encoder);
   // An encoder packet, dated in its time base: the copied packets up to its instant go before it. The packet
-  // is consumed. A failing read of the copied tracks is retried like the video's (av/read_retry.h); stop cuts
+  // is consumed. A failing read of the copied tracks is retried like the video's (av/file_input.h); stop cuts
   // the wait. Refused: EncodeFailed.
   std::expected<void, Refusal> write_video(AVPacket& packet, const std::stop_token& stop = {});
   // The remaining copied packets, then the end of the file, renamed to the destination. Refused:
@@ -80,9 +77,14 @@ class Muxer {
   // video track), as "subtitles mov_text": said with the export's end, not only in the log. Set by begin().
   const std::vector<std::string>& left_out() const { return left_out_; }
   std::int64_t bytes() const;  // bytes written so far
-  void fail_copy_reads(CopyReadFault fault) { fault_ = fault; }
+  void fail_copy_reads(CopyReadFault fault) {
+    fault_ = fault;
+    if (fault.io_budget_ms > 0) source_->set_budget(fault.io_budget_ms);
+  }
   // For the tests: the next `count` renames to the destination fail as if the old file were locked.
   void fail_renames(int count) { failed_renames_ = count; }
+  // For the tests, after begin(): the writes to the file fail from now on, with this AVERROR code.
+  void fail_writes(int error) { output_->pb->error = error; }
 
  private:
   Muxer() = default;
@@ -103,6 +105,9 @@ class Muxer {
   std::string copy_error_;
   std::vector<std::string> left_out_;
   Container container_ = Container::Matroska;
+  // The stop of the call in progress: it cuts the reads of source_, which keeps its address.
+  std::unique_ptr<std::stop_token> reading_stop_;
+  std::unique_ptr<av::FileInput> source_;  // read by input_, closed after it
   FormatPtr input_;
   AVFormatContext* output_ = nullptr;
   std::vector<int> map_;  // source stream → output stream, -1: not copied

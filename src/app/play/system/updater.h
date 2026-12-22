@@ -66,7 +66,7 @@ struct UpdateState {
   std::string attempt_version;
   int attempt_failures = 0;
   std::int64_t retry_after_unix = 0;
-  // Said once at the next video: an update installed, or undone.
+  // Said once at the next video: an update installed, or undone (update_outcome.h).
   std::string notice;
   // The user asked for the prepared update ("Install now", "Restart to install", or "Install automatically"
   // at launch): the closing that restarts the player installs it, no other (update_thread.h).
@@ -89,6 +89,12 @@ std::expected<UpdateState, Refusal> parse_update_state(std::string_view toml_tex
 // Forgets the announcement, and the prepared update, of a version already installed (or older, or
 // unreadable): after installation, the notice does not come back until the next check, which may take a week.
 void forget_installed_announce(UpdateState& state, std::string_view installed);
+// The fields of the downloaded file (fetched_*), or of the prepared update (ready_*), emptied.
+void forget_fetched(UpdateState& state);
+void forget_ready(UpdateState& state);
+// "Skip this version": neither offered nor announced any more, and what was downloaded of it is forgotten,
+// for the next launch to clean (clean_install_leftovers).
+void skip_version(UpdateState& state, const std::string& version);
 // Forgets the download and the prepared update of a version newer than latest, the newest the signed
 // manifest still announces (or the installed version when it announces nothing newer): a release the
 // maintainer withdrew is not installed at the next closing.

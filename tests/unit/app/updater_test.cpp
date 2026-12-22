@@ -193,6 +193,45 @@ TEST_CASE("updates: a version skipped or already offered at launch is not announ
   CHECK_FALSE(news.worth_telling(available, UpdateMode::Ask));
 }
 
+TEST_CASE("updates: a downloaded version that was skipped or put off is not announced", "[updater]") {
+  UpdateNews news;
+  news.ready_here.store(true);
+  const UpdateState ready{.latest_version = "99.0.0", .ready_version = "99.0.0"};
+  const UpdateState fetched{.latest_version = "99.0.0", .fetched_version = "99.0.0"};
+  for (const UpdateState& downloaded : {ready, fetched}) {
+    CHECK(news.worth_telling(downloaded, UpdateMode::Ask));
+    UpdateState skipped = downloaded;
+    skipped.skipped_version = "99.0.0";
+    CHECK_FALSE(news.worth_telling(skipped, UpdateMode::Ask));
+    UpdateState later = downloaded;
+    later.remind_version = "99.0.0";
+    later.remind_after_unix = std::numeric_limits<std::int64_t>::max();
+    CHECK_FALSE(news.worth_telling(later, UpdateMode::Ask));
+    later.remind_after_unix = 1;
+    CHECK(news.worth_telling(later, UpdateMode::Ask));
+    UpdateState refused = downloaded;
+    refused.refused_version = "99.0.0";
+    CHECK_FALSE(news.worth_telling(refused, UpdateMode::Ask));
+  }
+}
+
+TEST_CASE("updates: skipping a version forgets what was downloaded of it", "[updater]") {
+  UpdateState state{.latest_version = "99.0.0",
+                    .fetched_version = "99.0.0",
+                    .fetched_path = "/data/99.0.0/k.tar.gz",
+                    .fetched_section = "linux-x64",
+                    .fetched_sha256 = "ab",
+                    .ready_version = "99.0.0",
+                    .ready_path = "/player/.kirari-update/99.0.0",
+                    .ready_sha256 = "cd"};
+  skip_version(state, "99.0.0");
+  CHECK(state == UpdateState{.latest_version = "99.0.0", .skipped_version = "99.0.0"});
+  // Another version's download stays.
+  UpdateState other{.latest_version = "99.1.0", .ready_version = "99.0.0", .ready_path = "/x"};
+  skip_version(other, "99.1.0");
+  CHECK(other.ready_version == "99.0.0");
+}
+
 TEST_CASE("updates: a download finished from the page is announced once, as ready", "[updater]") {
   std::ignore = take_ready_announce();
   CHECK_FALSE(take_ready_announce());

@@ -26,7 +26,14 @@ std::filesystem::path screenshot_folder(const std::string& chosen) {
 }  // namespace
 
 void follow_screenshots(Player& p, Chain& chain) {
-  if (auto capture = chain.screen.take_capture()) {
+  const auto failed = [&chain](const Refusal& refusal) {
+    log_channel("app")->warn("screenshot: {}", refusal.detail);
+    chain.ui.controls().notify(i18n::ui_tr("Screenshot failed (see the log)"), host_now_us());
+  };
+  auto capture = chain.screen.take_capture();
+  if (capture && !*capture) {
+    failed(capture->error());
+  } else if (capture) {
     // Two screenshots of the same instant (with and without subtitles) do not share a name while the first
     // is still being written.
     const std::filesystem::path file = screenshot_path(
@@ -35,20 +42,18 @@ void follow_screenshots(Player& p, Chain& chain) {
     if (file.empty())
       chain.ui.controls().notify(i18n::ui_tr("Screenshot skipped: no free name left for this instant"),
                                  host_now_us());
-    else if (!p.screenshots.save(std::move(*capture), file))
+    else if (!p.screenshots.save(std::move(**capture), file))
       chain.ui.controls().notify(i18n::ui_tr("Screenshot skipped: the previous ones are still being saved"),
                                  host_now_us());
   }
   for (auto& done : p.screenshots.finished()) {
-    Controls& controls = chain.ui.controls();
     if (done) {
       log_channel("app")->info("screenshot: {}", core::to_utf8(done->filename()));
-      controls.notify(
+      chain.ui.controls().notify(
           i18n::ui_tr_format("Screenshot saved in {}", core::to_utf8(done->parent_path().filename())),
           host_now_us());
     } else {
-      log_channel("app")->warn("screenshot: {}", done.error().detail);
-      controls.notify(i18n::ui_tr("Screenshot failed (see the log)"), host_now_us());
+      failed(done.error());
     }
   }
 }

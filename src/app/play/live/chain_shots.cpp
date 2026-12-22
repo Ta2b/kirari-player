@@ -283,10 +283,22 @@ std::optional<ShotScene> live_scene(const Chain& to, std::int64_t pts_us) {
 std::optional<std::int64_t> next_pts(Chain& to) {
   const RingFrame* newest = to.session.newest_frame();
   if (newest == nullptr || newest->pts_us == kNoPts) return std::nullopt;
-  return newest->pts_us + to.shots_step_us;
+  return to.coming.after(*newest);
 }
 
 }  // namespace
+
+void ComingFrame::note(const RingFrame& newest) {
+  const std::int64_t at_us = content_us(newest);
+  if (at_us == newest_us) return;
+  if (newest_us != kNoPts && at_us > newest_us)
+    step_us = std::clamp<std::int64_t>(at_us - newest_us, 4'000, 50'000);
+  newest_us = at_us;
+}
+
+std::int64_t ComingFrame::after(const RingFrame& newest) const {
+  return content_us(newest) + step_us;
+}
 
 std::optional<ShotScene> next_live(Chain& to) {
   const auto pts = next_pts(to);
@@ -383,17 +395,13 @@ std::optional<ShotScene> next_shot(Chain& to, std::int64_t now_us) {
     }
   }
   // The frame following the last prepared one: the one the GPU processes on the next round, and that the
-  // screen's grade will receive after the last one (set_grade_after). Its instant: the last plus the gap
-  // between the last two (the output frame rate, interpolation included).
+  // screen's grade will receive after the last one (set_grade_after).
   const RingFrame* newest = to.session.newest_frame();
   if (newest == nullptr || newest->pts_us == kNoPts) return std::nullopt;
-  if (newest->pts_us != to.shots_newest_pts) {
-    if (to.shots_newest_pts != kNoPts && newest->pts_us > to.shots_newest_pts)
-      to.shots_step_us = std::clamp<std::int64_t>(newest->pts_us - to.shots_newest_pts, 4'000, 50'000);
-    to.shots_newest_pts = newest->pts_us;
-  }
-  const auto shot = timeline.at(newest->pts_us + to.shots_step_us);
-  if (!shot) return live_scene(to, newest->pts_us + to.shots_step_us);
+  to.coming.note(*newest);
+  const std::int64_t next_us = to.coming.after(*newest);
+  const auto shot = timeline.at(next_us);
+  if (!shot) return live_scene(to, next_us);
   ShotScene scene = scene_of(shot->stats, shot->serial, shot->fade);
   scene.planned = true;
   scene.start_us = shot->start_us;

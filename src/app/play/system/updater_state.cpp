@@ -128,22 +128,32 @@ std::vector<std::string> salvage_revoked_keys(std::string_view text) {
 
 }  // namespace
 
+void forget_fetched(UpdateState& state) {
+  state.fetched_version.clear();
+  state.fetched_path.clear();
+  state.fetched_section.clear();
+  state.fetched_sha256.clear();
+}
+
+void forget_ready(UpdateState& state) {
+  state.ready_version.clear();
+  state.ready_path.clear();
+  state.ready_sha256.clear();
+}
+
+void skip_version(UpdateState& state, const std::string& version) {
+  state.skipped_version = version;
+  if (state.fetched_version == version) forget_fetched(state);
+  if (state.ready_version == version) forget_ready(state);
+}
+
 void forget_withdrawn(UpdateState& state, std::string_view latest) {
   const auto withdrawn = [&](const std::string& version) {
     const auto order = core::compare_versions(version, latest);
     return !version.empty() && (!order || *order > 0);
   };
-  if (withdrawn(state.fetched_version)) {
-    state.fetched_version.clear();
-    state.fetched_path.clear();
-    state.fetched_section.clear();
-    state.fetched_sha256.clear();
-  }
-  if (withdrawn(state.ready_version)) {
-    state.ready_version.clear();
-    state.ready_path.clear();
-    state.ready_sha256.clear();
-  }
+  if (withdrawn(state.fetched_version)) forget_fetched(state);
+  if (withdrawn(state.ready_version)) forget_ready(state);
 }
 
 void forget_installed_announce(UpdateState& state, std::string_view installed) {
@@ -151,16 +161,8 @@ void forget_installed_announce(UpdateState& state, std::string_view installed) {
     const auto order = core::compare_versions(version, installed);
     return order && *order > 0;
   };
-  if (!state.fetched_version.empty() && !newer(state.fetched_version)) {
-    state.fetched_version.clear();
-    state.fetched_path.clear();
-    state.fetched_sha256.clear();
-  }
-  if (!state.ready_version.empty() && !newer(state.ready_version)) {
-    state.ready_version.clear();
-    state.ready_path.clear();
-    state.ready_sha256.clear();
-  }
+  if (!state.fetched_version.empty() && !newer(state.fetched_version)) forget_fetched(state);
+  if (!state.ready_version.empty() && !newer(state.ready_version)) forget_ready(state);
   if (!state.refused_version.empty() && !newer(state.refused_version)) state.refused_version.clear();
   if (!state.skipped_version.empty() && !newer(state.skipped_version)) state.skipped_version.clear();
   if (!state.attempt_version.empty() && !newer(state.attempt_version)) {

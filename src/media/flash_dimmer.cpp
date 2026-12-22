@@ -51,6 +51,7 @@ void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::option
     out_ = std::move(returned);
   }
   last_pts_ = pts_us;
+  if (delay_us_ > 0) turns_.push(pts_us, cells);
   if (cells.empty()) return;
   if (danger_from && danger_until > *danger_from) {
     // Merged with the last sequence it touches or nearly (kDimJoinUs): the limiter extends it at each
@@ -62,6 +63,7 @@ void FlashDimmer::push(std::int64_t pts_us, const FlashCells& cells, std::option
     } else {
       spans_.push_back({.from_us = *danger_from, .until_us = danger_until, .red = danger_red});
     }
+    spans_.back().last_turn_us = turns_.last_turn();
   }
   frames_.push_back({.pts_us = pts_us,
                      .w = cells.w,
@@ -90,6 +92,7 @@ std::optional<std::int64_t> FlashDimmer::pending_from() const {
 
 void FlashDimmer::reset() {
   last_pts_ = INT64_MIN;
+  turns_.reset();
   frames_.clear();
   spans_.clear();
   cuts_.clear();
@@ -107,8 +110,10 @@ double FlashDimmer::strength(std::int64_t pts_us) const {
     const auto before = std::ranges::find_if(cuts_ | std::views::reverse, [&](std::int64_t c) {
       return c <= span.from_us && span.from_us - c <= kDimCutLeadUs;
     });
+    // The cut is itself the last transition when the next shot has another light.
+    const std::int64_t calm_us = delay_us_ > 0 ? span.last_turn_us : span.until_us;
     const auto after = std::ranges::find_if(
-        cuts_, [&](std::int64_t c) { return c >= span.until_us && c - span.until_us <= kDimSceneUs; });
+        cuts_, [&](std::int64_t c) { return c >= calm_us && c - span.until_us <= kDimSceneUs; });
     const bool cut_from = before != (cuts_ | std::views::reverse).end();
     const bool cut_until = after != cuts_.end();
     const std::int64_t from = cut_from ? *before : span.from_us;

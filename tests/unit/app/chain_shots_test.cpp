@@ -134,6 +134,24 @@ TEST_CASE("Flashes: the gains of a shot still open are used", "[app][shots]") {
   CHECK(chosen_dim(nullptr, 0, live)->gains.at(0) == Catch::Approx(0.6F));
 }
 
+// Two held drawings on a fixed-rate display, shown at the vsyncs 7 ms after and 7 ms before their pts: the
+// next one opens a shot, whose light must be ready for it.
+TEST_CASE("Shots: the coming frame is found by what the last two show, not by their vsyncs", "[app][shots]") {
+  constexpr std::int64_t kSourceUs = 41'708;
+  const auto lone = [](std::int64_t source, std::int64_t shift_us) {
+    return RingFrame{.pts_us = (source * kSourceUs) + shift_us, .source_us = source * kSourceUs};
+  };
+  ComingFrame coming;
+  coming.note(lone(10, 7'000));
+  coming.note(lone(11, -7'000));
+  coming.note(lone(11, -7'000));  // asked again at the next round
+  CHECK(coming.after(lone(11, -7'000)) == 12 * kSourceUs);
+  // Between two interpolated frames, their instants.
+  coming.note({.pts_us = 500'000, .t_num = 1, .t_den = 3});
+  coming.note({.pts_us = 516'683, .t_num = 2, .t_den = 3});
+  CHECK(coming.after({.pts_us = 516'683, .t_num = 2, .t_den = 3}) == 533'366);
+}
+
 // Playback was at 1 s when the export started: the analysis it had begun goes on to the whole video, without
 // the playhead that held it back.
 TEST_CASE("Pre-analysis: an export waits for the whole video", "[app][shots]") {
