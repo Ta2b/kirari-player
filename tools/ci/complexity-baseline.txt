@@ -32,7 +32,6 @@ src/lower/op_window.cpp	kirari::lower::detail::eval_conv	26	62
 src/lower/pass_transpose.cpp	kirari::lower::rewrite	49	120
 src/media/bench_clip.cpp	kirari::media::draw_frame	26	73
 src/media/shot_probe.cpp	kirari::media::ShotProbe::State::run	31	115
-src/media/video_decoder.cpp	kirari::media::VideoDecoder::receive	41	69
 src/onnx/drba_split.cpp	kirari::onnx::analyze_drba	44	82
 src/onnx/drba_split.cpp	kirari::onnx::drba_expected_wiring	6	158
 src/onnx/onnx_scan.cpp	kirari::onnx::child_kind	28	32
