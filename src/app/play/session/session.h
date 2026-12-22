@@ -327,8 +327,8 @@ class Session {
     start_pts_.reset();
   }
   void watch_clock(const ClockSnapshot& now, std::int64_t host_now);
-  // The whole stream was read, and ends well before duration_us.
-  bool stops_short_of(std::int64_t duration_us) const;
+  // The file was read to its end, in its own order: read_ then says how far it goes.
+  bool read_whole() const;
   // Play and Pause to the clock; refused (audio box full), repeated by retry_clock at each round.
   void send_play(std::uint32_t epoch, std::int64_t media_us);
   void send_pause();

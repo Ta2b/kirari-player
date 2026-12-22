@@ -13,9 +13,6 @@ namespace {
 constexpr std::int64_t kEndGraceUs = 1'000'000;
 // At most this long after the last new frame, even if the clock has not reached the announced duration.
 constexpr std::int64_t kEndWaitMaxUs = 60'000'000;
-// Everything read ends this far before the announced duration: the file is cut. Under it, an end card without
-// a duration of its own, or a track the player does not read.
-constexpr std::int64_t kMissingTailUs = 10'000'000;
 // Frames have been waiting for the audio clock for 1.5 s (Session::audio_stall_grace_us_): the host clock
 // takes over. After a first loss, the delay is shorter: the track is probably unreadable.
 constexpr std::int64_t kAudioStallRepeatUs = 400'000;
@@ -181,7 +178,7 @@ bool Session::media_over(std::int64_t host_now) const {
   std::int64_t end_us = current_->pts_us + source_period();
   if (failure_from_read_) {
     end_us = std::max(end_us, read_.played_us);
-  } else if (stops_short_of(config_.duration_us)) {
+  } else if (read_whole() && read_.stops_short_of(config_.duration_us)) {
     end_us = std::max(end_us, read_.all_us);
   } else if (!plan_.active()) {
     // An ordered edition (EditionPlan) has its own end; the file's duration does not hold there.
@@ -190,17 +187,12 @@ bool Session::media_over(std::int64_t host_now) const {
   return now.media_at(host_now) >= end_us;
 }
 
-// The file's duration covers a line of subtitles in full, one left open far past the end included: the
-// lengths of the picture and the sound decide when the file gives them.
 std::optional<std::int64_t> Session::cut_short_at() const {
-  std::int64_t whole_us = config_.duration_us;
-  if (config_.played_duration_us > 0) whole_us = std::min(whole_us, config_.played_duration_us);
-  return stops_short_of(whole_us) ? std::optional(read_.played_us) : std::nullopt;
+  return read_whole() ? read_.cut_short_at(config_.duration_us, config_.played_duration_us) : std::nullopt;
 }
 
-bool Session::stops_short_of(std::int64_t duration_us) const {
-  return stream_ended_ && !failure_from_read_ && !plan_.active() && duration_us > 0 &&
-         read_.played_us != kNoPts && read_.all_us < duration_us - kMissingTailUs;
+bool Session::read_whole() const {
+  return stream_ended_ && !failure_from_read_ && !plan_.active();
 }
 
 // The start of the source on screen, the left one of an interpolated frame; 0 without a timed frame.

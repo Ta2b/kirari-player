@@ -4,6 +4,7 @@
 #include <utility>
 #include <variant>
 
+#include "app/play/ui/controls.h"
 #include "app/play/ui/visible_error.h"
 #include "core/log.h"
 #include "core/overloaded.h"
@@ -72,11 +73,11 @@ i18n::Translated export_fallbacks(const std::vector<StageNote>& notes) {
 
 // --- The gpu thread's mailbox ---
 
-void take_export_message(MainInbox::Message& message, std::deque<RingFrame>& waiting, bool& ended,
-                         std::optional<Refusal>& failure) {
+void take_export_message(MainInbox::Message& message, std::deque<RingFrame>& waiting,
+                         std::optional<StreamEnded>& ended, std::optional<Refusal>& failure) {
   std::visit(
       core::Overloaded{[&](RingFrame& frame) { waiting.push_back(frame); }, [](subs::SubtitleFrame&) {},
-                       [](const SubtitlesOutdated&) {}, [&](const StreamEnded&) { ended = true; },
+                       [](const SubtitlesOutdated&) {}, [&](const StreamEnded& end) { ended = end; },
                        [&](const StageRefusal& refusal) {
                          log_channel("app")->warn("export: {}: {}", refusal.stage, refusal.refusal.detail);
                          if (failure) return;
@@ -84,6 +85,14 @@ void take_export_message(MainInbox::Message& message, std::deque<RingFrame>& wai
                          if (failure->code == RefusalCode::SourceResized) failure->key = kExportResizedKey;
                        }},
       message);
+}
+
+i18n::Translated export_cut_short(const StreamEnded& ended, std::int64_t duration_us,
+                                  std::int64_t played_duration_us) {
+  const auto cut_us = ended.read.cut_short_at(duration_us, played_duration_us);
+  if (!cut_us) return {};
+  return i18n::ui_tr_format(" — warning: the source stops at {} of {}, it may be incomplete",
+                            format_clock(*cut_us, duration_us), format_clock(duration_us, duration_us));
 }
 
 }  // namespace kirari::app::play

@@ -108,6 +108,7 @@ PipelineConfig export_pipeline(const Player& p, const ChainEngines& c) {
           .decoder = std::move(decoder),
           .audio = false,
           .subtitles = false,
+          .measure_all = true,  // export_cut_short
           .resized = p.resized};
 }
 
@@ -166,7 +167,7 @@ struct Flow {
   std::optional<exporter::Picture> held;  // sink: taken at the slot, refused by the full queue
   std::int64_t head_since = 0;            // sink: since when the first frame waits with no signal received
   std::uint64_t signals_seen = 0;         // sink: ExportSink::signalled() at head_since
-  bool ended = false;                     // StreamEnded seen
+  std::optional<StreamEnded> ended;
   std::optional<Refusal> failure;
   std::int64_t converted = 0;
   std::int64_t last_pts = 0;
@@ -379,6 +380,13 @@ PreparedStages prepared_stages(const PlaySettings& settings, const ChainEngines&
                         .notes = c.stage_notes};
 }
 
+i18n::Translated cut_short_notice(const Flow& flow, const SessionConfig& source) {
+  if (!flow.ended) return {};
+  i18n::Translated cut = export_cut_short(*flow.ended, source.duration_us, source.played_duration_us);
+  if (!cut.empty()) log_channel("app")->warn("export: a shorter file than announced{}", cut.str());
+  return cut;
+}
+
 // --- The settings the gpu thread reads ---
 
 // shots: the video's, null without a pre-analysis; RIFE's own measurement then decides the cuts alone.
@@ -573,13 +581,14 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
         return UpscaleStage::start(std::move(stage), std::move(setup));
       });
   if (!pipeline) return stopped(pipeline.error());
+  const SessionConfig source = (*pipeline)->session_config();
 
   const ProgressText progress{
       .size = size,
       .rate = rate,
       .chain = std::format("{}{}{}", c.motion_label(settings), graded.label(), c.span_label()),
       .output = out_path,
-      .duration_us = (*pipeline)->session_config().duration_us,
+      .duration_us = source.duration_us,
       .started_us = host_now_us()};
   log->info("export: {} → {}; {}x{} at {} fps · {}; {}", core::to_utf8(p.options.file.filename()),
             core::to_utf8(out_path.filename()), size.width, size.height, export_rate_text(rate),
@@ -666,6 +675,7 @@ ExportOutcome run_export(Player& p, const ExportJob& job) {
   i18n::Translated notice =
       i18n::ui_tr_format("Export done: {} ({} frames, {:.0f} MB, {})", core::to_utf8(out_path.filename()),
                          written.frames, static_cast<double>(written.bytes) / 1e6, seconds_text(elapsed));
+  notice = notice + cut_short_notice(flow, source);
   if (graded.refused)
     notice = notice + i18n::ui_tr_format(" — without the anime grade ({})", visible_error(*graded.refused));
   if (anime4k_set_aside)

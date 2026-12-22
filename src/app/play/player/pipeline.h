@@ -52,8 +52,9 @@ struct PipelineConfig {
   // The remembered delay of the system output, taken back if the chosen device disappears
   // (audio::PlayerConfig).
   std::optional<std::int64_t> audio_fallback_delay_us;
-  bool subtitles = true;                   // false: no subtitle track
-  bool from_seek = false;                  // the session starts with a seek (media::SourceLinks::from_seek)
+  bool subtitles = true;     // false: no subtitle track
+  bool measure_all = false;  // the tracks left out count in the extent read (media::SourceLinks)
+  bool from_seek = false;    // the session starts with a seek (media::SourceLinks::from_seek)
   std::optional<std::int64_t> start_byte;  // where reading starts, without a seek (media::Demuxer::seek_byte)
   // Tracks chosen before a reopening of the chain: they replace the choice by language if they exist.
   // subtitle_track: nothing = choice by language; nullopt inside = none.
