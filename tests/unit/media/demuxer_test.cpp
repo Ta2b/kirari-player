@@ -399,6 +399,32 @@ TEST_CASE("Demuxer: before the first video frame, the seek renders the first key
   }
 }
 
+TEST_CASE("Demuxer: the sound before the first video frame is read", "[media][demuxer]") {
+  const std::string container = GENERATE(as<std::string>{}, "matroska", "mp4");
+  CAPTURE(container);
+  Demuxer demuxer = open_clip({.name = "sound-first." + container,
+                               .container = container,
+                               .codec = test::VideoCodec::Mpeg4,
+                               .frames = 50,
+                               .video_delay = 50,
+                               .audio = {{.language = "jpn"}}});
+  const auto first_sound = [&] {
+    while (true) {
+      auto packet = demuxer.read();
+      REQUIRE(packet.has_value());
+      REQUIRE(packet->has_value());
+      if ((*packet)->track == 1) return (*packet)->pts_us;
+    }
+  };
+  CHECK(first_sound() < 50'000);
+  // The measurements made before playback go back to the start of the file.
+  REQUIRE(demuxer.seek_file(0, 0).has_value());
+  CHECK(first_sound() < 50'000);
+  // And so does a seek to an instant without an image.
+  REQUIRE(demuxer.seek(0, 0, SeekTarget::PreviousKeyframe).has_value());
+  CHECK(first_sound() < 50'000);
+}
+
 TEST_CASE("Demuxer: a non-ASCII path opens (UTF-8)", "[media][demuxer]") {
   test::ClipSpec spec = test::bframes_clip();
   spec.name = "アニメ 第1話.mp4";
