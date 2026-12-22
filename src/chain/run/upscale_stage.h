@@ -37,7 +37,9 @@
 #include "chain/run/upscale_drba.h"
 #include "chain/run/upscale_gmfss.h"
 #include "chain/run/upscale_grid.h"
+#include "chain/run/upscale_motion.h"
 #include "chain/run/upscale_pairs.h"
+#include "chain/run/upscale_rife.h"
 #include "chain/run/upscale_setup.h"
 #include "chain/run/upscale_shared.h"
 #include "chain/run/upscale_smooth.h"
@@ -98,18 +100,6 @@ class UpscaleStage final : public RingStage {
                                                        std::uint32_t slot, const gpu::RingWrite& sync,
                                                        Output made);
   std::expected<void, Refusal> interpolate_unspanned(std::uint32_t output, float t);
-  // Intermediate frame output + 1 of outputs_ by rife_motion's motion, from a and b into out (all three at
-  // one size: the working size, or the output size after SPAN).
-  std::expected<void, Refusal> interpolate_by_motion(std::uint32_t output, const WarpSources& from,
-                                                     const Target& out);
-  // A pair taken from the start at every instant (direct_run_): RIFE at t, its measurement of the first
-  // instant read back at the next pair, then the warp.
-  std::expected<void, Refusal> interpolate_direct(std::uint32_t output, float t, const gpu::Motion& other,
-                                                  const WarpSources& from, const Target& out);
-  // RIFE's image at instant t, cropped into middle().
-  std::expected<void, Refusal> interpolate_image(float t);
-  // RIFE's motion variant at instant t, into flow and mask.
-  std::expected<void, Refusal> run_motion(float t, const gpu::Tensor& flow, const gpu::Tensor& mask);
   bool interpolates() const { return engines_.interpolates(); }
   bool drba() const { return engines_.drba(); }
   bool drba_motion() const { return engines_.drba_motion(); }
@@ -141,53 +131,6 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> run_drba(const kernels::DrbaCall& call, std::span<gpu::Tensor> results);
   // The instant is returned without a pass: the side of the pair it looks at is a held drawing.
   bool drba_side_held(const kernels::DrbaCall& call) const;
-  // RIFE motion goes straight to instant t, without a middle pass: without "keep the poses", when the
-  // previous pair moved a lot (several instants), or when the pair has only one instant, outside the middle.
-  // The same rule prepares RIFE's input (prepare_rife_input) and decides the pair.
-  bool motion_direct(float t) const;
-  // rife_in() at instant t for the current pair: its frames are written there once per pair
-  // (prepare_rife_input), only the instant afterwards (rife_time), when the backend can; nothing if the
-  // instant is already there.
-  std::expected<void, Refusal> fill_rife_input(float t);
-  // The pair's frames into RIFE's other input, on the measurement lane, before the pair's work: they are
-  // written while RIFE is still reading the previous pair's input.
-  std::expected<void, Refusal> prepare_rife_input();
-  // The current pair's frames and instant t into rife_in(): without rewriting the grid if it is already there
-  // (rife_pair), otherwise everything (rife_input).
-  std::expected<void, Refusal> write_rife_pair(float t);
-  // RIFE's pass on engine from rife_in(), after telling the engine what its previous pass already encoded
-  // (the fused RIFE keeps it): the same frames in the same buffer, at another instant (next_times_only), or
-  // the following pair, A being the B of its previous pass (next_pair_follows).
-  std::expected<void, Refusal> enqueue_rife(gpu::Engine& engine, std::span<gpu::Tensor> results);
-  struct RifeEncoded;
-  // enqueue_rife from input, whose rife_pair_ buffer holds frames; last: the previous pass of this input set,
-  // updated.
-  std::expected<void, Refusal> enqueue_on(gpu::Engine& engine, const gpu::Tensor& input,
-                                          const std::array<std::uint64_t, 2>& images, RifeEncoded& last,
-                                          std::span<gpu::Tensor> results);
-  // Another working frame at the head: GMFSS's pair must be redone.
-  void next_source(const DecodedFrame& frame) {
-    frames_.arrive(frame);
-    gmfss_.pair_ready = false;
-  }
-  // The frames of each rife_ins_ buffer by their number, A then B; 0 for a frame that is not a source as
-  // ingested (smoothed B) or a failed write.
-  std::array<std::array<std::uint64_t, 2>, 2> rife_in_images_{};
-  struct RifeEncoded {
-    const gpu::Engine* engine = nullptr;  // null: nothing certain (start, cut, jump, failed pass)
-    std::uint32_t buffer = 0;
-    std::array<std::uint64_t, 2> images{};
-  };
-  RifeEncoded rife_encoded_;             // the last RIFE pass carried through
-  std::uint64_t encodes_kept_ = 0;       // passes announced without an encoder (same pair)
-  std::uint64_t encodes_followed_ = 0;   // passes announced with only B to encode
-  std::uint64_t encodes_after_gap_ = 0;  // A and B encoded: the previous pair had no pass
-  std::uint64_t encodes_cold_ = 0;       // A and B encoded: start, cut, jump, another engine, smoothed B
-  bool rife_in_pair_ = false;            // rife_in() holds the current pair's frames
-  float rife_in_t_ = 0.0F;               // and this instant
-  bool rife_time_ = true;                // false if the backend has no rife_time
-  bool rife_pair_op_ = true;             // false if the backend has no rife_pair
-  std::array<bool, 2> rife_mesh_{};      // rife_ins_[i] holds the grid, written by a rife_input
   bool by_motion() const { return engines_.by_motion(); }
   const gpu::Tensor& decision_source(const gpu::Tensor& t) const { return temporal_.decision_source(t); }
   bool warps_spanned() const { return engines_.warps_spanned(); }
@@ -214,6 +157,8 @@ class UpscaleStage final : public RingStage {
   SpanStage span_{shared_, writer_, temporal_, smooth_, scores_waits_};
   OutputGrid grid_{shared_, smooth_};
   const OutputPlan& plan_ = grid_.outputs();
+  RifePasses passes_{shared_, smooth_};
+  RifeMotion motion_{shared_, passes_, span_, plan_};
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
   // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
@@ -227,29 +172,15 @@ class UpscaleStage final : public RingStage {
   // Buffers passed from one lane to another (RIFE input, intermediate frame): two when the backend has
   // several lanes, one is written while the other is still read; one otherwise.
   std::uint32_t copies_ = 1;
-  std::array<std::unique_ptr<gpu::TensorBuffer>, 2> rife_ins_;  // 1 × rife_planes × ph × pw
-  std::uint32_t rife_pair_ = 0;                                 // that of the current pair
-  const gpu::Tensor& rife_in() const { return rife_ins_[rife_pair_]->tensor(); }
-  std::unique_ptr<gpu::TensorBuffer> rife_out_;  // 1 × 3 × ph × pw
+  std::unique_ptr<gpu::TensorBuffer> rife_out_;  // DistilDRBA's image: 1 × 3 × ph × pw
   // 1 × 3 × h × w: cropped intermediate frame, one per instant in turn (next_middle).
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middles_;
   std::uint32_t middle_at_ = 0;
   const gpu::Tensor& middle() const { return middles_[middle_at_]->tensor(); }
   void next_middle() { middle_at_ = (middle_at_ + 1) % copies_; }
-  // Motion at the middle of the pair (RIFE's motion variant): two, in turn, the previous pair's serving to
-  // keep the poses.
-  struct MotionBuffers {
-    std::unique_ptr<gpu::TensorBuffer> flow;  // 1 × 4 × ph × pw
-    std::unique_ptr<gpu::TensorBuffer> mask;  // 1 × 1, same size
-  };
-  std::array<MotionBuffers, 2> mids_;
-  std::uint32_t mid_ = 0;  // that of the current pair
-  gpu::Motion mid_motion(std::uint32_t index) const;
   // GMFSS (upscale_gmfss.cpp): its tensors, one fusion at each instant into middle().
   GmfssBuffers gmfss_;
   bool gmfss_only() const { return engines_.gmfss_only(); }
-  // RIFE's inputs and outputs (rife_ins_, rife_out_, flows and masks): GMFSS alone reads none of them.
-  bool rife_buffers() const { return interpolates() && !gmfss_only(); }
   std::expected<void, Refusal> allocate_gmfss();
   std::expected<void, Refusal> run_gmfss(float t, const gpu::Tensor& into);
   std::expected<void, Refusal> fuse_gmfss(float t,
@@ -259,86 +190,16 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> run_gmfss_ahead();  // the next pair ahead, in the other set
   bool gmfss_ahead_expired() const;
   void adopt_gmfss_ahead(const DecodedFrame& frame, bool taken);  // at the arrival of the frame after
-  // A RIFE motion pass at instant t outside the measured middle, into the buffers of into; returns into.
-  std::expected<gpu::Motion, Refusal> run_strong(float t, const gpu::Motion& into);
-  // Motion variant, strong motion: that of an instant other than the middle.
-  std::unique_ptr<gpu::TensorBuffer> flow_;
-  std::unique_ptr<gpu::TensorBuffer> mask_;
-  // Passes at arrival (upscale_early.cpp): the pair's RIFE passes, queued from outputs() into one buffer per
-  // output, and not one at each slot returned by the display; only the warps wait for a slot.
-  struct EarlyRuns {
-    std::array<MotionBuffers, core::kMaxInstantsPerPair> full;  // allocated at the first pair that wants them
-    std::array<std::optional<gpu::Motion>, core::kMaxInstantsPerPair> runs;  // per output of the pair
-    bool ready = false;    // the pair is decided (begin_motion_pair) at its arrival
-    bool refused = false;  // an allocation refused: the passes come back to the slot
-    std::uint64_t pairs = 0;
-    std::uint64_t passes = 0;
-  };
-  EarlyRuns early_;
   // At the end of outputs(): the pair decided and its passes queued, when it allows it.
   std::expected<void, Refusal> run_early();
-  std::expected<void, Refusal> run_early_passes();
-  bool early_possible() const;  // what the passes at arrival need, RIFE as well as GMFSS
-  // The buffers of the pass of output output; nullopt: allocation refused.
-  std::optional<gpu::Motion> early_motion(std::uint32_t output);
-  // What the pair decides (direct_run_, single_run_, poses_, strong motion, and the middle pass): at its
-  // first intermediate frame, or at its arrival.
-  std::expected<void, Refusal> begin_motion_pair(float t);
-  // Does instant t take a RIFE pass of its own, once the pair is decided? False for the middle and the
-  // instants derived from it (poses, calm pair).
-  bool strong_pass(float t) const;
-  // The pass of output output: the one queued at arrival, or run_strong now.
-  std::expected<gpu::Motion, Refusal> strong_for(std::uint32_t output, float t, const gpu::Motion& full);
   DrbaBuffers drba_;
-  // Keep the poses (kernels/spec/poses.h): how much the previous pair moved, and the current pair. Unknown
-  // after a cut, a jump, a non-interpolated pair: the warp is then the simple one.
-  enum class PairMotion : std::uint8_t { Unknown, Still, Moving };
-  PairMotion before_ = PairMotion::Unknown;
-  PairMotion now_ = PairMotion::Unknown;
-  bool poses_ = false;       // keep the poses for the current pair (setting read at its start)
-  bool single_run_ = false;  // the current pair has only one RIFE pass, at the middle
-  // Strong motion (upscale_motion.cpp): the previous pair had it, the current pair runs RIFE at every instant
-  // without a middle pass (direct_run_), and the measurement of its first instant, launched without waiting,
-  // decides the next one. Forgotten at a cut or a jump (forget_motion).
-  bool strong_motion_ = false;
-  // The maximum motion (RIFE pixels) that decided strong_motion_: middle_reaches (rife_plan.h) derives from
-  // it the instants of a strong pair that the middle still serves (PlaySettings::strong_middle).
-  float pair_motion_ = 0.0F;
-  bool direct_run_ = false;
-  bool flow_max_async_ = true;  // false if the backend has no flow_max_start
-  struct PendingMotion {
-    std::uint64_t ticket = 0;  // 0: none
-    float scale = 1.0F;        // into the maximum motion at the middle
-    bool known = false;        // false after a cut or a jump: read back, but ignored
-  };
-  PendingMotion motion_;
-  // The current pair is decided on the previous one's measurement (no host wait); false at the start of a
-  // shot, after a cut or a jump: the middle measurement is then awaited.
-  bool motion_measured_ = false;
-  std::expected<float, Refusal> read_motion(std::uint64_t ticket, const gpu::Motion& middle);
-  void forget_motion();
-  // The measurement in flight read back (without waiting: a pair has passed), strong_motion_ and
-  // motion_measured_ updated.
-  std::expected<void, Refusal> settle_motion();
-  // With the poses, a pair with an instant outside the middle waits for its own middle measurement for
-  // strong_motion_. True if the result is already available, also for the next pair.
-  std::expected<bool, Refusal> measure_own_pair(const gpu::Motion& middle, float t);
-  std::uint64_t single_pairs_ = 0;
-  std::uint64_t multi_pairs_ = 0;
-  std::uint64_t direct_pairs_ = 0;    // of which without a middle pass
-  std::uint64_t strong_derived_ = 0;  // instants of strong pairs derived from the middle (strong_middle)
-  std::uint64_t rife_runs_ = 0;
   std::uint64_t skipped_ = 0;  // source frames skipped before computation (passed)
   // Fate::Late (UpscaleSetup::late_fate): true for the current pair; the instants left, and those computed
   // anyway after their instant (target: 0).
   bool late_fate_now_ = false;
   std::uint64_t late_dropped_ = 0;
   std::uint64_t late_computed_ = 0;
-  // The pair's intermediate frames already computed, and the rank of the current one: the first prepares the
-  // pair (motion), even when leading instants are left for being late.
-  std::uint32_t middles_done_ = 0;
-  std::uint32_t middle_rank_ = 0;
-  bool first_middle() const { return middle_rank_ == 0; }
+  std::uint32_t middles_done_ = 0;  // the pair's intermediate frames, the one in production included
   std::size_t frames_ahead() const override { return frames_ahead_; }
   // The output of a source frame shown as is.
   Output source_output(std::int64_t pts_us, SourceId id) const;
@@ -347,7 +208,6 @@ class UpscaleStage final : public RingStage {
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middle_outs_;
   const gpu::Tensor& middle_out() const { return middle_outs_[middle_at_]->tensor(); }
   bool drba_held_ = false;  // the instant in production copies a held side (Output::repeated)
-  HostWaits motion_waits_;  // readback of the maximum motion at the middle (flow_max_take, flow_max_now)
 };
 
 }  // namespace kirari::app::play

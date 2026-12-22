@@ -69,18 +69,11 @@ UpscaleStage::~UpscaleStage() {
   }
   pairs_.log();
   scores_waits_.log("from the pair's measurements");
-  motion_waits_.log("from motion");
+  motion_.log_waits();
 }
 
 void UpscaleStage::log_interpolation() const {
-  if (setup_.rife_motion != nullptr) {
-    log_channel("gpu")->info(
-        "RIFE motion: {} passes; {} pairs with one pass, {} with several (of which {} without a middle pass)",
-        rife_runs_, single_pairs_, multi_pairs_, direct_pairs_);
-  }
-  if (strong_derived_ != 0)
-    log_channel("gpu")->info("strong pairs: {} instants deduced from the middle (fewer RIFE passes)",
-                             strong_derived_);
+  motion_.log();
   if (setup_.gmfss.use != GmfssUse::Off) {
     log_channel("gpu")->info(
         "GMFSS union: {} pairs, {} fusions ({} on arrival), {} pairs ahead of which {} reused and {} without "
@@ -98,17 +91,9 @@ void UpscaleStage::log_interpolation() const {
     log_channel("gpu")->info("ring: {} waits for a free slot, {:.1f} ms in all, the longest {:.1f} ms",
                              waits.count, static_cast<double>(waits.total_us) / 1000.0,
                              static_cast<double>(waits.longest_us) / 1000.0);
-  if (early_.passes > 0)
-    log_channel("gpu")->info(
-        "RIFE: {} passes queued on the arrival of {} pairs, without waiting for their slot", early_.passes,
-        early_.pairs);
+  motion_.log_early();
   span_.log_early();
-  if (encodes_kept_ + encodes_followed_ + encodes_after_gap_ + encodes_cold_ > 0)
-    log_channel("gpu")->info(
-        "RIFE: encoding reused on {} passes, B alone on {}, A and B on {} after a pair without a pass and "
-        "{} "
-        "cold",
-        encodes_kept_, encodes_followed_, encodes_after_gap_, encodes_cold_);
+  passes_.log();
   if (setup_.distil_drba != nullptr) {
     log_channel("gpu")->info(
         "DistilDRBA: {} passes, of which {} without the frame on one side (start, cut); {} instants without "
@@ -229,22 +214,9 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     }
   }
   if (drba()) return allocate_drba();
-  if (rife_buffers()) {
-    const kernels::RifeGeometry g = kernels::rife_geometry(setup_.rife_width, setup_.rife_height);
-    for (std::uint32_t i = 0; i < copies_; ++i) {
-      if (auto ok = alloc(rife_ins_[i], planes(setup_.rife_planes, g.padded_width, g.padded_height)); !ok)
-        return ok;
-    }
-    if (setup_.rife != nullptr) {
-      if (auto ok = alloc(rife_out_, planes(3, g.padded_width, g.padded_height)); !ok) return ok;
-    } else {
-      for (MotionBuffers& mid : mids_) {
-        if (auto ok = alloc(mid.flow, planes(4, g.padded_width, g.padded_height)); !ok) return ok;
-        if (auto ok = alloc(mid.mask, planes(1, g.padded_width, g.padded_height)); !ok) return ok;
-      }
-      if (auto ok = alloc(flow_, planes(4, g.padded_width, g.padded_height)); !ok) return ok;
-      if (auto ok = alloc(mask_, planes(1, g.padded_width, g.padded_height)); !ok) return ok;
-    }
+  if (interpolates() && !gmfss_only()) {
+    if (auto ok = passes_.allocate(copies_); !ok) return ok;
+    if (auto ok = motion_.allocate(); !ok) return ok;
   }
   return allocate_gmfss();
 }

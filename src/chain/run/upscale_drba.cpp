@@ -282,7 +282,7 @@ std::expected<void, Refusal> UpscaleStage::run_drba(const kernels::DrbaCall& cal
 // from ½. That is what the pass would compute: the frame is copied, without a pass (animation on twos, on
 // threes).
 bool UpscaleStage::drba_side_held(const kernels::DrbaCall& call) const {
-  return call.on_b ? drba_.after_held : drba_.before_ok && before_ == PairMotion::Still;
+  return call.on_b ? drba_.after_held : drba_.before_ok && motion_.before_held();
 }
 
 std::expected<void, Refusal> UpscaleStage::interpolate_drba(std::uint32_t output) {

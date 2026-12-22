@@ -370,7 +370,7 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
   // In Instant mode, fate may abandon the instant while waiting for the slot. The on-demand fusion keeps the
   // same instant and the same inputs, and launches nothing before the verdict.
   if (late_fate_now_) return {};
-  if (!early_possible()) return {};  // early_.runs and gmfss_.early have kMaxInstantsPerPair places
+  if (gmfss_.early_refused || !frames_.previous || plan_.intermediates == 0) return {};
   const gpu::Lane back = lane_.now();
   lane_.use(gpu::Lane::Interpolate);
   std::expected<void, Refusal> ok;
@@ -383,7 +383,7 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_early() {
           !made) {
         log_channel("gpu")->warn("GMFSS: fusion buffers on arrival refused ({}), fusions at the slot",
                                  made.error().detail);
-        early_.refused = true;
+        gmfss_.early_refused = true;
         break;
       }
     }

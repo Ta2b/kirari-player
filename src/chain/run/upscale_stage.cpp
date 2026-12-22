@@ -37,9 +37,9 @@ std::expected<void, Refusal> UpscaleStage::leave_engine() {
     drba_.small_taken = false;
   } else {  // RIFE → DistilDRBA: neither is RIFE's next frame and its motion measurement
     if (auto ok = ahead_.forget(); !ok) return ok;
-    if (auto ok = settle_motion(); !ok) return ok;
+    if (auto ok = motion_.settle(); !ok) return ok;
   }
-  forget_motion();
+  motion_.forget();
   return {};
 }
 
@@ -47,8 +47,9 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
                                                           const gpu::IngestSpec& spec) {
   gpu::KernelOps& ops = *setup_.backend->kernels();
   lane_.use(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
-  next_source(frame);
-  rife_in_pair_ = false;  // the frames of rife_in() are those of the previous pair
+  frames_.arrive(frame);
+  gmfss_.pair_ready = false;  // another working frame at the head: the pair must be redone
+  passes_.new_pair();
   if (auto ok = engines_.follow(frame, frames_.previous, [this] { return leave_engine(); }); !ok) return ok;
   const bool ingested =
       engines_.looks_ahead() && ahead_.take(frame, spec);  // already, behind the previous one
@@ -70,7 +71,7 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
 }
 
 std::expected<std::int64_t, Refusal> UpscaleStage::measure_pair(const DecodedFrame& frame, PairFacts& facts) {
-  if (!facts.same_epoch) forget_motion();  // start or jump: the previous motion no longer says anything
+  if (!facts.same_epoch) motion_.forget();  // start or jump: the previous motion no longer says anything
   // DistilDRBA also measures a "source only" pair (factor 1): without it, the next pair would not have the
   // measurements of the side before. SPAN alone and SPAN tiles: every pair, at N = 1 too.
   if (!(facts.factor > 1 || drba() || span_.measures_pairs()) || !facts.same_epoch) return 0;
@@ -83,17 +84,15 @@ std::expected<std::int64_t, Refusal> UpscaleStage::measure_pair(const DecodedFra
   if (!scores) return std::unexpected(std::move(scores.error()));
   facts.scores = *scores;
   pairs_.judge(frame, facts);
-  if (pair_cut(facts)) forget_motion();
+  if (pair_cut(facts)) motion_.forget();
   return waited;
 }
 
 std::expected<void, Refusal> UpscaleStage::settle_span(const DecodedFrame& frame, const gpu::IngestSpec& spec,
                                                        const PairFacts& facts) {
-  // Keep the poses: the previous pair counts if it really precedes this one; a held pair (identical drawing)
-  // did not move. This pair's motion goes into the other buffer.
-  before_ = facts.same_epoch ? now_ : PairMotion::Unknown;
+  // Keep the poses: the previous pair counts if it really precedes this one.
   const bool held = !pair_cut(facts) && pair_held(facts);
-  now_ = held ? PairMotion::Still : PairMotion::Unknown;
+  motion_.new_pair(facts.same_epoch, held);
   // Held drawing: the anchor's upscaled frame serves this one, without a SPAN pass. The series is judged
   // against the anchor and not pair by pair: a slow fade does not freeze the image (upscale_reuse.h).
   auto reused = span_.settle(frame, facts,
@@ -114,7 +113,7 @@ void UpscaleStage::record_pair_flags(const DecodedFrame& frame, const PairFacts&
                                      bool runs, std::int64_t lead_us) {
   // After a held drawing, b appears at 1/2 without a pass or warp (poses_copy): a single frame written.
   copy_pair_ = runs && setup_.skip_held && by_motion() && setup_.live && setup_.live->keep_poses() &&
-               before_ == PairMotion::Still && plan_.intermediates > 0;
+               motion_.before_held() && plan_.intermediates > 0;
   copy_written_ = false;
   b_shown_ = false;
   late_fate_now_ = setup_.late_fate && free_mode && !copy_pair_ && setup_.clock != nullptr;
@@ -133,9 +132,10 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::finish_pair_setup(const Deco
                                                                       const PairFacts& facts, bool free_mode,
                                                                       bool runs, std::int64_t lead_us) {
   record_pair_flags(frame, facts, free_mode, runs, lead_us);
-  if (plan_.intermediates > 0) mid_ ^= 1U;
+  if (plan_.intermediates > 0) motion_.next_middle();
   if (plan_.intermediates > 0 && !copy_pair_ && (setup_.rife != nullptr || by_motion())) {
-    if (auto ok = blame_motion(prepare_rife_input()); !ok) return std::unexpected(std::move(ok.error()));
+    if (auto ok = blame_motion(passes_.prepare(motion_.first_instant())); !ok)
+      return std::unexpected(std::move(ok.error()));
   }
   if (auto ok = before_next(frame, spec, facts); !ok) return std::unexpected(std::move(ok.error()));
   // Before RIFE and SPAN of this frame: the next frame, if it is waiting, ingested and measured. SPAN alone,
@@ -147,6 +147,14 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::finish_pair_setup(const Deco
     return std::unexpected(std::move(ok.error()));
   // RIFE passes without a slot (upscale_early.cpp).
   return blame_motion(run_early()).transform([this] { return plan_.outputs; });
+}
+
+std::expected<void, Refusal> UpscaleStage::run_early() {
+  if (auto ok = motion_.early(!late_fate_now_ && !copy_pair_); !ok) return ok;
+  if (gmfss_only()) {
+    if (auto ok = run_gmfss_early(); !ok) return ok;
+  }
+  return run_gmfss_ahead();  // behind all the work of the current pair
 }
 
 std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& frame) {
@@ -163,9 +171,9 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   // one's grid, says whether it will be heavy (RIFE at every instant).
   const bool anticipates = pace.free && by_motion();
   if (anticipates) {
-    if (auto ok = settle_motion(); !ok) return std::unexpected(std::move(ok.error()));
+    if (auto ok = motion_.settle(); !ok) return std::unexpected(std::move(ok.error()));
   }
-  const auto grid = grid_.advance(frame, pace, anticipates && strong_motion_);
+  const auto grid = grid_.advance(frame, pace, anticipates && motion_.strong());
   if (!grid) return std::unexpected(grid.error());
   if (grid->all_late && gmfss_only() && gmfss_.ahead_adopted) ++gmfss_.ahead_adopted_all_late;
   PairFacts facts{.factor = grid->wanted,
@@ -177,7 +185,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
   // Smooth: decisions from the pair measurements (upscale_smooth.cpp).
   // b's SPAN buffer may receive that of a copy that no longer takes over a's: b redoes its own.
   if (smooth_.advance(frame, facts, grid->on_grid)) span_.forget_ahead();
-  if (auto ok = smooth_.decide(frame, spec, facts, grid->on_grid, now_ == PairMotion::Still); !ok)
+  if (auto ok = smooth_.decide(frame, spec, facts, grid->on_grid, motion_.last_held()); !ok)
     return std::unexpected(std::move(ok.error()));
   const bool runs = grid->on_grid && (smooth_.leading() || rife_runs(facts));
   // Auto mode: only the pairs that loaded the GPU say whether it keeps up; at ×1 nothing runs, time alone
@@ -190,7 +198,6 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::outputs(const DecodedFrame& 
       grid->on_grid && !runs && facts.factor > 1 && facts.scores && (pair_cut(facts) || pair_held(facts));
   grid_.plan(frame, *grid, runs, facts.same_epoch);
   middles_done_ = 0;
-  middle_rank_ = 0;
   if (auto ok = settle_span(frame, spec, facts); !ok) return std::unexpected(std::move(ok.error()));
   return finish_pair_setup(frame, spec, facts, grid->free, runs, *lead_us);
 }
@@ -249,12 +256,12 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_source(const Dec
 }
 
 std::expected<void, Refusal> UpscaleStage::interpolate_unspanned(std::uint32_t output, float t) {
-  if (!by_motion() && !drba()) return interpolate_image(t);
+  if (!by_motion() && !drba()) return gmfss_only() ? run_gmfss(t, middle()) : passes_.image(t, middle());
   if (drba_motion()) return interpolate_drba_motion(output, Target{.tensor = &middle()});
   if (drba()) return interpolate_drba(output);
-  return interpolate_by_motion(output,
-                               {.a = frames_.before().rgb->tensor(), .b = smooth_.right().rgb->tensor()},
-                               Target{.tensor = &middle()});
+  return motion_.interpolate(output, middles_done_ == 1,
+                             {.a = frames_.before().rgb->tensor(), .b = smooth_.right().rgb->tensor()},
+                             Target{.tensor = &middle()});
 }
 
 std::expected<RingStage::Output, Refusal> UpscaleStage::produce_spanned_middle(const DecodedFrame& frame,
@@ -265,8 +272,9 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_spanned_middle(c
   const gpu::RingTarget ring = writer_.target(slot, sync);
   const Target out = writer_.direct() ? Target{.ring = &ring} : Target{.tensor = &middle_out()};
   if (auto ok = span_.smooth_right(); !ok) return std::unexpected(std::move(ok.error()));
-  if (auto ok = blame_motion(drba_motion() ? interpolate_drba_motion(output, out)
-                                           : interpolate_by_motion(output, span_.sources(), out));
+  if (auto ok =
+          blame_motion(drba_motion() ? interpolate_drba_motion(output, out)
+                                     : motion_.interpolate(output, middles_done_ == 1, span_.sources(), out));
       !ok) {
     return std::unexpected(std::move(ok.error()));
   }
@@ -286,9 +294,9 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce_direct_middle(co
                                                                               const gpu::RingWrite& sync,
                                                                               Output made) {
   const gpu::RingTarget ring = writer_.target(slot, sync);
-  if (auto ok = blame_motion(interpolate_by_motion(
-          output, {.a = frames_.before().rgb->tensor(), .b = smooth_.right().rgb->tensor()},
-          Target{.ring = &ring}));
+  if (auto ok = blame_motion(motion_.interpolate(
+          output, middles_done_ == 1,
+          {.a = frames_.before().rgb->tensor(), .b = smooth_.right().rgb->tensor()}, Target{.ring = &ring}));
       !ok)
     return std::unexpected(std::move(ok.error()));
   lane_.use(gpu::Lane::Upscale);
@@ -311,7 +319,7 @@ std::expected<RingStage::Output, Refusal> UpscaleStage::produce(const DecodedFra
   if (instant.t >= 1.0F || b_early) return produce_source(frame, instant.pts_us, slot, sync);
   // Intermediate frame, between the previous one and this one (rife_runs asks for the previous one).
   if (!frames_.previous) return refuse(RefusalCode::SequenceOrder, "RIFE: no previous frame");
-  middle_rank_ = middles_done_++;
+  ++middles_done_;
   Output made{.pts_us = instant.pts_us,
               .left = frames_.previous->id,
               .right = smooth_.right_at().id,

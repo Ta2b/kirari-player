@@ -75,6 +75,7 @@ struct GmfssBuffers {
   // 0: nothing queued for output k.
   std::array<std::unique_ptr<gpu::TensorBuffer>, core::kMaxInstantsPerPair> early;
   std::array<float, core::kMaxInstantsPerPair> early_t{};
+  bool early_refused = false;  // an allocation refused: the fusions come back to the slot
   std::uint64_t early_fusions = 0;
 };
 
