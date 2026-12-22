@@ -1,19 +1,30 @@
 // The question a dropped video puts to the disk (drop_check.h).
 #include "app/play/player/drop_check.h"
 
+#include <chrono>
 #include <utility>
 
 #include "app/play/player/player_probe.h"
-#include "app/play/session/resume.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
 
+namespace {
+
+// Well under the bound of the whole question (kProbeLimit), which would refuse the dropped video.
+constexpr std::chrono::milliseconds kCurrentFileLimit{2000};
+
+}  // namespace
+
 std::expected<bool, Refusal> replaces_video(const std::filesystem::path& video,
-                                            const std::filesystem::path& current) {
+                                            const std::filesystem::path& current, const SameFile& same) {
   if (auto readable = check_video_path(video); !readable) return std::unexpected(std::move(readable.error()));
-  return !same_video_file(video, current);
+  // The dropped video's disk has just answered. The current one's may be the share that went silent, for
+  // which the user drops another video: without an answer, that one plays.
+  const auto found = run_pumped_for<bool>("current-video", kCurrentFileLimit, false,
+                                          [video, current, same] { return same(video, current); });
+  return !found.value_or(false);
 }
 
 void DropCheck::start(std::filesystem::path video, std::filesystem::path current) {
