@@ -375,16 +375,21 @@ std::optional<Found> group_number(const Group& group) {
 }
 
 // The number alone in the first bracket that can hold it after the title: "Mob Psycho 100 [01][1080p]", or
-// "[Group][Title][01][1080p]". numbered: the words hold a number too, and "[1080]" is then a height.
-std::optional<Found> bracketed_episode(const NameParts& parts, bool numbered) {
+// "[Group][Title][01][1080p]". written: the last number of the words. Beside it, "[1080]" is a height and
+// "[264]" a codec; beside one that only an episode is written as ("Title 05"), "[10]" is a bit depth or a
+// total, unless it is written so too ("Title 02 [05]").
+std::optional<Found> bracketed_episode(const NameParts& parts, const std::optional<Found>& written) {
+  constexpr std::array kPictureNumbers = {264, 265, 480, 576, 720, 1080, 2160};
   const bool all_brackets = parts.words.empty();
+  // "07 Ghost [10]": at the head of the name, "07" can be the title's.
+  const bool episode_written =
+      written && written->number.padded && (written->at > 0 || parts.words.size() == 1);
   for (std::size_t i = all_brackets ? 1 : 0; i < parts.groups.size(); ++i) {
     if (!all_brackets && parts.groups[i].before == 0) continue;
     std::optional<Found> found = group_number(parts.groups[i]);
     if (!found) continue;
-    const int value = found->number.value;
-    if (numbered && (value == 480 || value == 576 || value == 720 || value == 1080 || value == 2160))
-      continue;
+    if (written && std::ranges::contains(kPictureNumbers, found->number.value)) continue;
+    if (episode_written && !found->number.padded) continue;
     if (all_brackets) {
       // "[Group][86][05]": the first of the two is the title.
       if (const auto next =
@@ -419,7 +424,7 @@ std::optional<Found> bare_episode(const NameParts& parts) {
     return opens_title ? before : after;
   }
   const std::optional<Found> last = last_number(words);
-  if (auto bracketed = bracketed_episode(parts, last.has_value())) return bracketed;
+  if (auto bracketed = bracketed_episode(parts, last)) return bracketed;
   if (auto hash = hash_number(words)) return hash;
   if (!before || before->number.padded || !last) return before ? before : last;
   // "Zom 100 - Bucket List of the Dead 11", but "13 - The 7 Blades" and "13 - The Last Battle Part 2".
