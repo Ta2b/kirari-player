@@ -12,6 +12,9 @@ TEST_CASE("ReadRetry: the failures that can heal are retried, the others are not
   CHECK(ReadRetry::heals(AVERROR_INVALIDDATA));
   for (const int code : {EIO, ETIMEDOUT, ECONNRESET, ENETDOWN, EPIPE, ENODEV})
     CHECK(ReadRetry::heals(AVERROR(code)));
+#ifdef EHOSTDOWN
+  CHECK(ReadRetry::heals(AVERROR(EHOSTDOWN)));  // an SMB share whose reconnection was given up
+#endif
   CHECK_FALSE(ReadRetry::heals(AVERROR(ENOMEM)));
   CHECK_FALSE(ReadRetry::heals(AVERROR_BUG));
   CHECK_FALSE(ReadRetry::heals(AVERROR(EINVAL)));  // nothing read yet: a real bad argument

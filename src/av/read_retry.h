@@ -37,8 +37,11 @@ inline bool io_error_may_heal(int err, bool read_before = false) {
                          EHOSTUNREACH, EAGAIN, ENODEV, ENXIO, EPIPE}) {
     if (err == AVERROR(code)) return true;
   }
-#ifdef ESTALE  // absent from Windows's C library
+#ifdef ESTALE  // absent from Windows's C library, like EHOSTDOWN
   if (err == AVERROR(ESTALE)) return true;
+#endif
+#ifdef EHOSTDOWN  // an SMB share mounted soft (Linux's default), once the reconnection is given up
+  if (err == AVERROR(EHOSTDOWN)) return true;
 #endif
   return false;
 }
