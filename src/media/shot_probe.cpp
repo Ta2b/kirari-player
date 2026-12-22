@@ -133,7 +133,7 @@ struct Opened {
 // which starts at each seek, gives the same image another instant than the analysis. Half an image, the most
 // a cut can leave on each side.
 std::int64_t cut_slack_of(const TrackInfo& track) {
-  if (!track.inverse_telecine || track.frame_rate.num <= 0) return 0;
+  if (!track.telecined() || track.frame_rate.num <= 0) return 0;
   return av_rescale(500'000, track.frame_rate.den, track.frame_rate.num);
 }
 

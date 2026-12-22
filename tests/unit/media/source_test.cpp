@@ -361,6 +361,28 @@ TEST_CASE("SourceThread: a keyframe gives its place in the file, a source resume
   CHECK((*packet)->av->pos == resized->file_pos);
 }
 
+TEST_CASE("SourceThread: a keyframe that repeats a field keeps its place in the file", "[media][source]") {
+  std::vector<kirari::media::test::CodedPicture> pictures;
+  for (int i = 0; i < 24; ++i)
+    pictures.push_back(
+        {.top = i, .bottom = i, .progressive = true, .top_first = i % 4 < 2, .repeat_first = i % 2 == 0});
+  // Decoded as the container announces it: the pictures were not looked at (settle_fields).
+  Running source(require_clip({.name = "source-soft-telecine.vob",
+                               .container = "vob",
+                               .codec = VideoCodec::Mpeg2,
+                               .width = 320,
+                               .height = 96,
+                               .frame_rate = {30'000, 1'001},
+                               .gop = 12,
+                               .pictures = pictures}),
+                 4);
+  std::vector<DecodedFrame> frames;
+  for (int i = 0; i < 24; ++i) frames.push_back(source.pop());
+  CHECK(frames[0].file_pos >= 0);
+  CHECK(frames[1].file_pos == -1);
+  CHECK(frames[12].file_pos > frames[0].file_pos);
+}
+
 TEST_CASE("SourceThread: fast seek to the nearest keyframe, without rejection", "[media][source]") {
   Running source(seek_clip(), 2);
   source.pop();

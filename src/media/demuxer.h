@@ -71,6 +71,8 @@ class Demuxer {
   // The telecine measurement (media/telecine.h) settles what the rate alone had assumed. False: the track is
   // real 30i, deinterlaced without dropping an image and at its original rate (29.97 fps).
   void set_inverse_telecine(int index, bool telecine);
+  // The headers of the track's pictures say it: a film coded whole, at 23.976 fps.
+  void set_soft_telecine(int index);
   // The track's fields are from the same instant (measured): fieldmatch before bwdif.
   void set_field_match(int index, bool match);
   // follow_resize on the track: the container only knows its size at the start.

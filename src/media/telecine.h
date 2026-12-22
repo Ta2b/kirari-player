@@ -6,6 +6,9 @@
 // In a 2:3, the images (T1 B1) (T2 B2) (T2 B3) (T3 D…) repeat exactly one field from one image to the next
 // (twice per five-image cycle) while the other field moves: an identical field and its same-parity neighbor
 // different. A real 30i does not have this event: its two fields move together or stay together.
+//
+// A soft telecine (pulldown.h) codes the same film whole, and its headers say it: they are read first,
+// without decoding.
 #pragma once
 
 #include <cstddef>
@@ -57,9 +60,21 @@ struct InterlaceMeasure {
 };
 InterlaceMeasure measure_interlace(Demuxer& demuxer, const TrackInfo& track);
 
-// Before opening the decoder of `video_track`: measures the fields of an interlaced track, and corrects what
+// What the picture headers say, a few seconds around the first quarter of the file.
+struct PulldownFlags {
+  int pictures = 0;
+  int repeating = 0;   // whole images that show a field again: one in two of a soft telecine
+  int interlaced = 0;  // pictures of two fields
+  bool soft_telecine() const;
+  bool has_interlaced() const;
+};
+// Reads them without decoding, and puts the demuxer back at the start. Nothing on a track that is not at
+// 29.97 fps, or whose codec has no such flag.
+PulldownFlags measure_pulldown(Demuxer& demuxer, const TrackInfo& track);
+
+// Before opening the decoder of `video_track`: measures the fields of a track at 29.97 fps, and corrects what
 // its container made us assume. Playback and the shot pre-analysis both go through it: they must take the
-// same images out of the fields. Nothing on a progressive track.
+// same images out of the fields.
 void settle_fields(Demuxer& demuxer, int video_track);
 
 }  // namespace kirari::media

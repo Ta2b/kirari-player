@@ -491,6 +491,14 @@ void Demuxer::set_inverse_telecine(int index, bool telecine) {
   it->frame_rate = telecine ? Rational{24000, 1001} : Rational{30000, 1001};
 }
 
+void Demuxer::set_soft_telecine(int index) {
+  const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
+  if (it == state_->tracks.end()) return;
+  it->soft_telecine = true;
+  it->inverse_telecine = false;
+  it->frame_rate = {24000, 1001};
+}
+
 void Demuxer::set_field_match(int index, bool match) {
   const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
   if (it != state_->tracks.end()) it->field_match = match;

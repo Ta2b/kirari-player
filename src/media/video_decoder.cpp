@@ -28,6 +28,7 @@ extern "C" {
 #include "media/frame_data.h"
 #include "media/hw_device.h"
 #include "media/log.h"
+#include "media/pulldown.h"
 
 namespace kirari::media {
 
@@ -48,6 +49,11 @@ std::int64_t end_of(std::int64_t pts, std::int64_t duration) {
 int software_threads(int requested) {
   if (requested > 0) return requested;
   return std::clamp(av_cpu_count(), 1, kAutoDecoderThreads);
+}
+
+FieldMode field_mode_of(const TrackInfo& track) {
+  if (track.telecined()) return FieldMode::InverseTelecine;
+  return track.field_match ? FieldMode::MatchFields : FieldMode::Deinterlace;
 }
 
 }  // namespace
@@ -113,6 +119,7 @@ struct VideoDecoder::State {
   bool gop_valid = false;
   std::int64_t delivered_us = kNoPts;  // pts of the last image handed downstream
   bool catching_up = false;
+  PulldownClock pulldown;     // the instants of a soft telecine
   Deinterlacer deinterlacer;  // interlaced software images, through bwdif
   bool deinterlace_flushed = false;
   std::optional<std::int64_t> skip_before;  // VideoDecoder::skip_before
@@ -233,7 +240,7 @@ struct VideoDecoder::State {
   static constexpr std::int64_t kNonRefMarginUs = 1'000'000;
   bool skips_nonref(const Packet& packet) const {
     return skip_before && packet.pts_us != kNoPts && packet.pts_us < *skip_before - kNonRefMarginUs &&
-           !opened.interlaced && !opened.inverse_telecine && !deinterlacer.active();
+           !opened.interlaced && !opened.telecined() && !deinterlacer.active();
   }
 
   // avcodec_send_packet, the packet kept for a reopening as long as no image has come out.
@@ -538,11 +545,8 @@ std::expected<VideoDecoder, Refusal> VideoDecoder::open(const TrackInfo& track,
   state->full_host_formats = options.full_host_formats;
   state->host_422 = options.host_422;
   state->grain_split = options.grain_split;
-  if (track.inverse_telecine) {
-    state->deinterlacer = Deinterlacer(FieldMode::InverseTelecine, options.centred_telecine);
-  } else if (track.field_match) {
-    state->deinterlacer = Deinterlacer(FieldMode::MatchFields);
-  }
+  state->pulldown = PulldownClock(track);
+  state->deinterlacer = Deinterlacer(field_mode_of(track), options.centred_telecine);
   if (track.frame_rate.num > 0 && track.frame_rate.den > 0) {
     state->nominal_duration_us = av_rescale(1'000'000, track.frame_rate.den, track.frame_rate.num);
   }
@@ -753,6 +757,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::next_im
     s.sent.shrink_to_fit();
   }
 
+  s.pulldown.time(*frame);
   if (s.skipped(frame)) return std::nullopt;
   s.release_covering(*frame);
   return s.timed(std::move(frame));
@@ -829,8 +834,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver
   if (frame->hw_frames_ctx == nullptr &&
       (s.deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0)) {
     if (!s.deinterlacer.active())
-      s.log->info("interlaced frames: {}", s.opened.inverse_telecine
-                                               ? "inverse telecine (fieldmatch, decimate)"
+      s.log->info("interlaced frames: {}", s.opened.telecined()   ? "inverse telecine (fieldmatch, decimate)"
                                            : s.opened.field_match ? "same-instant fields (fieldmatch, bwdif)"
                                                                   : "bwdif deinterlacing");
     if (auto pushed = s.deinterlacer.push(std::move(frame)); !pushed) return std::unexpected(pushed.error());
@@ -878,6 +882,7 @@ void VideoDecoder::flush() {
   s.ended = false;
   s.drained = false;
   s.next_pts_us = kNoPts;
+  s.pulldown.jump();
   s.deinterlacer.reset();
   s.deinterlace_flushed = false;
   s.reset_gop(false);

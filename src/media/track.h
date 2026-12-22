@@ -64,9 +64,13 @@ struct TrackInfo {
   constexpr int decoded_width() const { return chain_dimension(width); }
   constexpr int decoded_height() const { return chain_dimension(height); }
   constexpr bool decoded_crop() const { return decoded_width() != width || decoded_height() != height; }
-  Rational frame_rate;  // average rate, {0, 1} if unknown; the one after IVTC if inverse_telecine
+  Rational frame_rate;  // average rate, {0, 1} if unknown; the film's if telecined
   // Interlaced at 29.97 fps, 3:2 telecine that comes out at 23.976 (Deinterlacer, InverseTelecine).
   bool inverse_telecine = false;
+  // Announced at 29.97 fps, film at 23.976 whose pictures say they repeat a field (media/pulldown.h). Its
+  // interlaced passages, if any, are taken for telecine (Deinterlacer, InverseTelecine).
+  bool soft_telecine = false;
+  constexpr bool telecined() const { return inverse_telecine || soft_telecine; }
   // The container tags the track interlaced, and the measurement (FieldAlignmentMeter) saw that both fields
   // of each image are from the same instant: fieldmatch stitches them back before bwdif
   // (FieldMode::MatchFields).

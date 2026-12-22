@@ -12,6 +12,7 @@
 #include "core/overloaded.h"
 #include "media/av_util.h"
 #include "media/log.h"
+#include "media/pulldown.h"
 
 namespace kirari::media {
 namespace {
@@ -335,8 +336,11 @@ void SourceLoop::note_key(const Packet& packet) {
 }
 
 void SourceLoop::keep(DecodedFrame frame) {
-  // The latest first: timestamps that start over give the same pts twice.
-  const auto key = std::ranges::find(keys_.rbegin(), keys_.rend(), frame.pts_us, &KeyPacket::pts_us);
+  // The latest first: timestamps that start over give the same pts twice. An image that repeats a field is
+  // shown later than its packet says (PulldownClock).
+  const auto key = std::ranges::find_if(keys_.rbegin(), keys_.rend(), [&](const KeyPacket& packet) {
+    return packet.pts_us == frame.pts_us || add_saturated(packet.pts_us, kPulldownShiftUs) == frame.pts_us;
+  });
   if (key != keys_.rend()) {
     frame.file_pos = key->file_pos;
     keys_.erase(keys_.begin(), key.base());
