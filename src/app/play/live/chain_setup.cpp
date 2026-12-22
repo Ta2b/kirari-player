@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "app/play/engines/drba_model.h"
+#include "app/play/engines/engine_switch.h"
 #include "app/play/engines/motion_model.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_verdict.h"
@@ -283,11 +284,12 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
     }
     StageFailure& failure = chain.error();
     if (failure.refusal.key == kWindowClosedKey) return std::nullopt;  // window closed, like "q"
-    // The verdict moved the chain to Vulkan: the same round again on it, nothing remembered, or, for a
-    // preset in playback, an empty chain marked moved at once (run_chain derives it again for Vulkan's tier).
+    // The verdict, or CUDA that does not open, moved the chain to Vulkan: the same round again on it, nothing
+    // remembered, or, for a preset in playback, an empty chain marked moved at once (run_chain derives it
+    // again for Vulkan's tier).
     if (restarts_on_vulkan(failure)) {
       if (after_vulkan_move(settings, memory != nullptr) == AfterVulkanMove::Rederive) {
-        log->info("kernel verdict: the chain is derived again for Vulkan before it loads");
+        log->info("the chain moved to Vulkan is derived again for it before it loads");
         ChainEngines moved;
         moved.moved_to_vulkan = true;
         return std::optional<ChainEngines>(std::move(moved));
@@ -632,6 +634,22 @@ std::expected<BackendLibrary::Instance, Refusal> other_backend(Player& p, const 
   return backend;
 }
 
+// The backend of an opening: the spare one, or a new one. CUDA that leaves its place to Vulkan does so like a
+// refused verdict: the round starts again there, a preset derived for it, and "Retry" reopens CUDA.
+std::expected<BackendLibrary::Instance, StageFailure> open_backend(Player& p, const gpu::BackendInit& init) {
+  if (p.spare_backend) return std::move(p.spare_backend);
+  auto backend = run_pumped<BackendLibrary::Instance>(  // the window pumped
+      "backend", [library = p.library, init] { return BackendLibrary::create(library, init); });
+  if (backend) return std::move(*backend);
+  const std::filesystem::path refused = p.library->path();
+  backend = other_backend(p, init, backend.error());
+  if (!backend) return stage_refused(std::move(backend.error()), std::nullopt);
+  if (!leaves_cuda(refused, p.library->path())) return std::move(*backend);
+  p.cuda_set_aside = true;
+  p.spare_backend = std::move(*backend);
+  return std::unexpected(moved_to_vulkan_failure());
+}
+
 Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
   const auto log = log_channel("app");
   const media::TrackInfo& video = p.video;
@@ -703,15 +721,9 @@ Prepared prepare_chain_once(Player& p, const PlaySettings& settings) {
       p.spare_backend = std::move(c.backend);
     }
   } spare{p, c};
-  if (p.spare_backend) {
-    c.backend = std::move(p.spare_backend);
-  } else {
-    auto backend = run_pumped<BackendLibrary::Instance>(  // the window pumped
-        "backend", [library = p.library, init] { return BackendLibrary::create(library, init); });
-    if (!backend) backend = other_backend(p, init, backend.error());
-    if (!backend) return stage_refused(std::move(backend.error()), std::nullopt);
-    c.backend = std::move(*backend);
-  }
+  auto backend = open_backend(p, init);
+  if (!backend) return std::unexpected(std::move(backend.error()));
+  c.backend = std::move(*backend);
   c.backend_name = c.backend->capabilities().name;
   announce_backend(*log, *c.backend, gpu, p.library->path());
   if (c.backend_name != "cuda") return load_engines(p, init, c, settings, wanted);

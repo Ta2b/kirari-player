@@ -32,6 +32,11 @@ std::optional<core::EngineId> engine_of_library(const std::filesystem::path& lib
   return std::nullopt;
 }
 
+bool leaves_cuda(const std::filesystem::path& refused, const std::filesystem::path& taken) {
+  return engine_of_library(refused) == core::EngineId::Cuda &&
+         engine_of_library(taken) == core::EngineId::Vulkan;
+}
+
 std::vector<core::EngineId> switchable_engines(std::span<const std::filesystem::path> candidates) {
   std::vector<core::EngineId> out;
   for (const auto& entry : kLibraries) {
