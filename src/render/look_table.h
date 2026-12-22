@@ -4,7 +4,7 @@
 //
 // The table is built by a compute pass at the first render that asks for it, and redone at the render that
 // follows a change of strength, LUT or domain, without re-reading a hook. The look pass itself (16 × 16
-// tiles, --clean-looks neighborhood) is the text of anime-hdr-look.hook, where only ajl_look() reads the
+// tiles, look_clean neighborhood) is the text of anime-hdr-look.hook, where only ajl_look() reads the
 // table: the exact path stays that of the tests and of the double-precision computations (output_tune,
 // sample_chain).
 //
