@@ -129,10 +129,14 @@ PlaySettings wizard_play_settings(const Wizard& wizard, PlaySettings settings);
 // Custom). Auto is only chosen on the fitting screen, and written at the end: an assistant closed or opened
 // to look does not replace the user's own settings.
 PlaySettings wizard_progress_settings(const Wizard& wizard, PlaySettings settings);
-// Without a new measure, does Auto keep a profile already measured on this display ("Keep the calibrated
-// profile", recommended)? Only one Auto follows here and measured for these choices: the stages ticked
-// (covers), the stability and, under Vulkan, the kernel check. Otherwise its bounds would be those of
-// another chain, and measuring again is the recommended way.
+// Without a new measure, does Auto play a profile already measured on this display? As playback decides it:
+// one Auto follows here, that measured the stages ticked (covers). One measured with another stability is
+// followed too, and the assistant says so instead of announcing the estimate.
+bool profile_followed(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                      const PlaySettings& wanted);
+// Is keeping that profile the recommended way? Only one measured for these choices, the stability and, under
+// Vulkan, the kernel check included. Otherwise its bounds are those of another chain, and measuring again is
+// the recommended way.
 bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
                   const PlaySettings& wanted);
 // "I'll set it myself": the chain Auto estimates for this card and these tastes, kept as Custom settings,

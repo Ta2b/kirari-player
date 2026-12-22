@@ -242,12 +242,17 @@ PlaySettings wizard_progress_settings(const Wizard& wizard, PlaySettings setting
   return settings;
 }
 
-bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
-                  const PlaySettings& wanted) {
+bool profile_followed(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                      const PlaySettings& wanted) {
   if (!measured) return false;
   const std::optional<CalibratedChain> followed = followed_chain(*measured, host);
-  if (!followed || !covers(*followed, wanted)) return false;
-  return !stability_differs(*measured, wanted.temporal_fix != TemporalFix::Off, wanted.temporal_fix_full) &&
+  return followed && covers(*followed, wanted);
+}
+
+bool profile_kept(const std::optional<MachineCalibration>& measured, const CalibrationHost& host,
+                  const PlaySettings& wanted) {
+  return profile_followed(measured, host, wanted) &&
+         !stability_differs(*measured, wanted.temporal_fix != TemporalFix::Off, wanted.temporal_fix_full) &&
          !kernel_check_differs(*measured, wanted.kernel_check, host.on_cuda);
 }
 

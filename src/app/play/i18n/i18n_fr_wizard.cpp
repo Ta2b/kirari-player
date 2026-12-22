@@ -377,6 +377,17 @@ constexpr std::array kWizardTexts{
           "once. Calibrate now, in Video > General, measures whenever you like.",
           "Recommandé. Sans mesure : Auto continue tout de suite de suivre le profil déjà mesuré sur cet "
           "écran. Calibrer maintenant, dans Vidéo > Général, mesure quand vous voulez."},
+    Entry{
+        "No measure: Auto keeps following the profile already measured on this display, at once. It was "
+        "measured with a different stabilization setting: it may ask too much of this card, or less than it "
+        "can do. Calibrate now, in Video > General, measures whenever you like.",
+        "Sans mesure : Auto continue tout de suite de suivre le profil déjà mesuré sur cet écran. Il a été "
+        "mesuré avec un autre réglage de stabilisation : il peut trop demander à cette carte, ou moins "
+        "qu'elle ne peut faire. Calibrer maintenant, dans Vidéo > Général, mesure quand vous voulez."},
+    Entry{"It was measured with a different stabilization setting. Calibrate now, in Video > General, "
+          "measures again with yours.",
+          "Il a été mesuré avec un autre réglage de stabilisation. Calibrer maintenant, dans Vidéo > "
+          "Général, mesure à nouveau avec le vôtre."},
 };
 
 }  // namespace
