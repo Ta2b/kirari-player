@@ -115,11 +115,7 @@ void announce_episodes(Player& p, const Chain& chain) {
   p.ui.set_next_title(chain.running.autoplay_next ? next_title : std::string());
   p.ui.set_episodes(previous ? recent_title(*previous) : std::string(), next_title);
   p.ui.set_next_file(next, p.settings_path.parent_path() / "themes.tsv");
-  // The credits are compared with an episode of the same series: in a mixed folder, the file next to it is
-  // another series or a film, without a common passage.
-  const std::optional<std::filesystem::path> sibling = next ? next : previous;
-  p.theme_neighbour =
-      sibling && same_series(p.options.file, *sibling) ? sibling : std::optional<std::filesystem::path>{};
+  p.theme_neighbour = theme_neighbour(p.options.file, next, previous);
   if (p.themes && p.themes->file() != p.options.file) p.themes.reset();  // the same video keeps it
 }
 

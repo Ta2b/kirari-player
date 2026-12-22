@@ -28,7 +28,7 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipel
 
 // The folder's neighbouring episodes, given to the bar: the ⏮ and ⏭ buttons, the end announcement (the next
 // one, only if continuous playback will start it), and the episode to compare this one with to find its
-// opening and ending (Player::theme_neighbour: the next one, otherwise the previous one).
+// opening and ending (Player::theme_neighbour).
 void announce_episodes(Player& p, const Chain& chain);
 
 // The video's series on AniList (Player::series), requested as soon as a setting wants it (online credits,
