@@ -38,6 +38,23 @@ expect 0 "check-skips: complete report" "" "$here/check-skips.sh" "$work/ok.xml"
 printf '<testsuite><testcase name="a" status="run"/></testsuite>' > "$work/court.xml"
 expect 1 "check-skips: truncated report" "fewer than the floor" "$here/check-skips.sh" "$work/court.xml" core-tsan
 
+# What Windows ships: vcpkg takes the port of ports/ whatever vcpkg.json pins.
+mkdir -p "$work/overlay/ports/dav1d"
+echo '{"name": "dav1d", "version": "1.5.4"}' > "$work/overlay/ports/dav1d/vcpkg.json"
+shipped() {  # port expected-version
+  python3 -I - "$here" "$work/overlay" "$1" "$2" <<'PY'
+import pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import deps_lag
+deps_lag.ROOT = pathlib.Path(sys.argv[2])
+pins = {"overrides": [{"name": "dav1d", "version": "9.9"}, {"name": "sdl3", "version": "3.4"}]}
+found = deps_lag.shipped_version(pins, sys.argv[3], "no-commit")
+sys.exit(0 if found == sys.argv[4] else f"shipped_version: {sys.argv[3]} {found}")
+PY
+}
+expect 0 "deps_lag: a port of ports/ is the one shipped" "" shipped dav1d 1.5.4
+expect 0 "deps_lag: without one, the pinned version" "" shipped sdl3 3.4
+
 # generic_string() and two calls on the same line count.
 script="$(repo ps check-path-string.sh 'auto a = p.string(); auto b = q.string();')"
 expect 1 "check-path-string: two calls on one line count as two" "calls in src/" bash -c \
