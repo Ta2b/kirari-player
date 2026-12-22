@@ -24,6 +24,7 @@
 #include "app/play/live/motion_cut.h"
 #include "app/play/live/stage_fallback.h"
 #include "app/play/player/drop_check.h"
+#include "app/play/player/episode_search.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
 #include "app/play/player/relaunch_target.h"
@@ -210,8 +211,10 @@ struct Player {
   // off).
   ThemeFinderPtr themes;
   std::optional<std::filesystem::path>
-      theme_neighbour;      // the episode to compare: the next one, otherwise the previous one
-  DiscordPresence discord;  // the episode shown on Discord, if the setting wants it
+      theme_neighbour;          // the episode to compare: the next one, otherwise the previous one
+  EpisodeSearch episodes;       // the folder's neighbours, asked once per video, and again by a step to them
+  bool episodes_shown = false;  // the bar has them
+  DiscordPresence discord;      // the episode shown on Discord, if the setting wants it
   // The tracking of AniList and MyAnimeList lists (list_tracker.h), created when the first setting is turned
   // on and shared with the interface (its card and the menu).
   std::shared_ptr<ListTracker> lists;

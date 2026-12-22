@@ -186,6 +186,7 @@ void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::v
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
   follow_drop_check(p, chain);
+  follow_episodes(p, chain);
   // The online services (series, credits, Discord, lists) at a human pace: each round redid their
   // formatting, allocations and locks, up to a thousand times per second on the thread that presents.
   if (const std::int64_t now = host_now_us();
@@ -502,15 +503,13 @@ struct OpenedFile {
   std::optional<VideoIdentity> identity;  // what its position is kept under
 };
 
-OpenedFile probe_opened_file(const Player& p) {
-  if (p.options.file.empty() || p.options.bench_out) return {};
-  // Off the window's thread, bounded (a silent network share).
-  return run_pumped_for<OpenedFile>("file-size", kFolderIoLimit, true,
-                                    [file = p.options.file] {
-                                      return OpenedFile{.growing = GrowingFile::of(file),
-                                                        .identity = video_identity(file)};
-                                    })
-      .value_or(OpenedFile{});
+// Asked off the window's thread, bounded (a silent network share): the first frame does not wait for it.
+std::optional<PumpedTask<OpenedFile>> probe_opened_file(const Player& p) {
+  if (p.options.file.empty() || p.options.bench_out) return std::nullopt;
+  auto task = PumpedTask<OpenedFile>::start("file-size", true, [file = p.options.file] {
+    return OpenedFile{.growing = GrowingFile::of(file), .identity = video_identity(file)};
+  });
+  return task ? std::optional(std::move(*task)) : std::nullopt;
 }
 
 void apply_auto_mode(const Player& p, const ChainEngines& c, Chain& chain, const Session& session,
@@ -561,7 +560,8 @@ struct LoopRunner {
   const core::KeyMap& keys;
   std::vector<Input>& actions;
   double source_fps;
-  OpenedFile opened_file = probe_opened_file(p);
+  OpenedFile opened_file;
+  std::optional<PumpedTask<OpenedFile>> opened_look = probe_opened_file(p);
 
   MotionGuard motion_guard{p.motion};
   CadenceWatch cadence{{p.options.swap_mode, p.options.vrr_margin_pct}};
@@ -584,6 +584,19 @@ struct LoopRunner {
 
   PlaySettings saved_settings() const {
     return settings_to_save(with_kept_choices(chain, chain.running), p.from_file, p.started, p.options);
+  }
+
+  // What the disk said of the file when it opened. over: playback ends, its answer is waited for.
+  void follow_opened_file(bool over = false) {
+    if (!opened_look) return;
+    std::optional<std::expected<OpenedFile, Refusal>> found;
+    if (over)
+      found = opened_look->wait(kFolderIoLimit, true, true);
+    else
+      found = opened_look->poll(kFolderIoLimit);
+    if (!found) return;
+    opened_look.reset();
+    if (*found) opened_file = std::move(**found);
   }
 
   void remember() {
@@ -686,6 +699,7 @@ struct LoopRunner {
       chain.dirty = false;
       saved_at = host_now_us();
     }
+    follow_opened_file();
     if (host_now_us() - remembered_at >= kResumeEveryUs) {
       remember();
       remembered_at = host_now_us();
@@ -695,6 +709,7 @@ struct LoopRunner {
   void finish_writes() {
     if (!chain.reopen) p.discord.show(std::nullopt);  // the home screen or the exit: no more episode to show
     if (chain.dirty) writer.post("play.toml", save_job(p.settings_path, saved_settings()));
+    follow_opened_file(true);
     remember();
     stats_sink.reset();
     finish_settings_writes(writer, p.settings_path, saved_settings());  // bounded wait
@@ -802,6 +817,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .motion = &p.motion,
                .retry_cuda = p.cuda_set_aside ? std::function<void()>([&p] { forget_kept_refusals(p); })
                                               : std::function<void()>(),
+               .episodes = &p.episodes,
                .file = p.options.file,
                .display = p.display,
                .header_text =
@@ -1059,7 +1075,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   const std::unique_ptr<ShotWork, void (*)(ShotWork*)> shots_writer(
       p.shots, [](ShotWork* shot_work) { shot_work->writer = nullptr; });
   DisplayState screen_state = make_display_state(p);
-  announce_episodes(p, chain);
+  clear_episodes(p);
   std::optional<Refusal> failure;
   LoopRunner loop{.p = p,
                   .c = c,

@@ -14,10 +14,8 @@
 #include "app/play/live/chain_setup.h"
 #include "app/play/live/motion_cut.h"
 #include "app/play/player/gpu_telemetry.h"
-#include "app/play/player/pumped_task.h"
 #include "app/play/screen/look_catalog.h"
 #include "app/play/session/chapters.h"
-#include "app/play/session/episodes.h"
 #include "app/play/session/present_stats.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/visible_error.h"
@@ -388,28 +386,22 @@ void ask_restart(Chain& to, const PlaySettings& settings) {
 
 }  // namespace
 
-// The neighbouring episode in the folder. Off the window's thread, bounded like the end of an episode: a
-// folder on a slow or sleeping NAS does not freeze the frame or the interface during the scan.
-void step_episode(Chain& to, int direction, std::int64_t now_us) {
+void land_step(Chain& to, const EpisodeSearch::Step& step, std::int64_t now_us) {
   Controls& controls = to.ui.controls();
-  constexpr std::chrono::milliseconds kFolderLimit{5000};
-  auto searched = run_pumped_for<std::optional<std::filesystem::path>>(
-      "next-episode", kFolderLimit, true,
-      [file = to.file, direction] { return sibling_episode(file, direction); });
-  if (!searched) {
-    log_channel("app")->warn("neighbour episode: {}", searched.error().detail);
+  if (!step.answered) {
+    log_channel("app")->warn("neighbour episode: the folder does not answer");
     controls.notify(i18n::ui_tr("The folder does not answer"), now_us);
     return;
   }
-  const std::optional<std::filesystem::path> neighbour = std::move(*searched);
-  if (!neighbour) {
-    controls.notify(direction > 0 ? i18n::ui_tr("No next episode in this folder")
-                                  : i18n::ui_tr("No previous episode in this folder"),
+  if (!step.file) {
+    controls.notify(step.direction > 0 ? i18n::ui_tr("No next episode in this folder")
+                                       : i18n::ui_tr("No previous episode in this folder"),
                     now_us);
     return;
   }
-  log_channel("app")->info("{} episode: {}", direction > 0 ? "next" : "previous", file_for_log(*neighbour));
-  to.next_file = *neighbour;
+  log_channel("app")->info("{} episode: {}", step.direction > 0 ? "next" : "previous",
+                           file_for_log(*step.file));
+  to.next_file = *step.file;
   to.reopen = to.running;
 }
 
@@ -492,7 +484,7 @@ void step_episode_from(Chain& to, const StepEpisode& step, std::int64_t now_us) 
     to.ui.controls().notify(i18n::ui_tr("Start of the episode"), now_us);
     return;
   }
-  step_episode(to, step.direction, now_us);
+  if (to.episodes != nullptr) to.episodes->step(step.direction);  // land_step, once the folder answers
 }
 
 // What the menu changes in the choices play.toml must keep.
