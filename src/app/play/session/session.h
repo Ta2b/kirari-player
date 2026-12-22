@@ -435,6 +435,8 @@ class Session {
   // The track changes announced by the answers (SubtitleFrame::next_change_us), not yet requested: each one
   // is requested at its exact instant, kSubtitleChangeLeadUs before the clock reaches it.
   std::vector<std::int64_t> subtitle_changes_;
+  // The last one requested: every frame before it still announces it.
+  std::int64_t change_asked_us_ = kNoPts;
   void note_subtitle_change(std::optional<std::int64_t> change_us);
   void request_changes(const ClockSnapshot& now, std::int64_t host_now);
   // The subtitle instant of this round's presentation: the clock's when it appears, never before the shown
