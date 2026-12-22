@@ -532,7 +532,7 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   // interpolation going for the session.
   if (!c.drba_found && c.rife_model) {
     log->warn("DistilDRBA: model not found in the motion folders, RIFE instead");
-    p.ui.controls().warn(i18n::ui_tr("DistilDRBA unavailable: using RIFE"), host_now_us());
+    p.add_notice(i18n::ui_tr("DistilDRBA unavailable: using RIFE"));
     return true;
   }
   if (!direct && inner.refused(ChainStage::Motion, drba_key) != nullptr) {
@@ -555,9 +555,8 @@ std::expected<bool, StageFailure> load_drba(Player& p, const gpu::BackendInit& i
   if (!loaded) {
     log->warn("{} ; {}", loaded.error().detail, c.rife_model ? "RIFE instead" : "without interpolation");
     inner.failed(ChainStage::Motion, drba_key, loaded.error());
-    p.ui.controls().warn(c.rife_model ? i18n::ui_tr("DistilDRBA unavailable: using RIFE")
-                                      : i18n::ui_tr("DistilDRBA unavailable"),
-                         host_now_us());
+    p.add_notice(c.rife_model ? i18n::ui_tr("DistilDRBA unavailable: using RIFE")
+                              : i18n::ui_tr("DistilDRBA unavailable"));
     return true;
   }
   if (!*loaded) return false;
