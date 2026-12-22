@@ -1,15 +1,15 @@
-#include "media/ffmpeg_log.h"
+#include "core/error_folder.h"
 
 #include <chrono>
 #include <format>
 
 #include <catch2/catch_test_macros.hpp>
 
-using kirari::media::ErrorFolder;
+using kirari::ErrorFolder;
 using Clock = std::chrono::steady_clock;
 
 // A damaged stream changes a number at each image; that is not a new line each time.
-TEST_CASE("ErrorFolder: lines that differ only by their numbers are a single line", "[media][log]") {
+TEST_CASE("ErrorFolder: lines that differ only by their numbers are a single line", "[core][log]") {
   ErrorFolder folder;
   const auto start = Clock::now();
   CHECK(folder.push("Invalid NAL unit size (123 > 45)", start).size() == 1);
@@ -23,7 +23,7 @@ TEST_CASE("ErrorFolder: lines that differ only by their numbers are a single lin
   CHECK(next[0].find("100 more times") != std::string::npos);
 }
 
-TEST_CASE("ErrorFolder: at most five new lines per second, the rest is counted", "[media][log]") {
+TEST_CASE("ErrorFolder: at most five new lines per second, the rest is counted", "[core][log]") {
   ErrorFolder folder;
   const auto start = Clock::now();
   int written = 0;

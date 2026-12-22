@@ -1,11 +1,18 @@
 // The session and the threads' refusals: fatal or not, failure or end of episode, reopening on a size change
 // (split out of session_test.cpp, 800-line rule).
+#include <format>
+#include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <spdlog/sinks/callback_sink.h>
+#include <spdlog/sinks/null_sink.h>
 
 #include "app/play/session/session.h"
 #include "app/play/ui/visible_error.h"
+#include "core/log.h"
 #include "doubles.h"
 #include "french_ui.h"
 
@@ -25,6 +32,26 @@ struct Rig {
   explicit Rig(SessionConfig config = {}) : session(std::move(config), stages, screen, clock) {}
 };
 
+// Keeps the lines logged while it lives.
+class CapturedLog {
+ public:
+  CapturedLog() {
+    install_log_sinks(
+        {std::make_shared<spdlog::sinks::callback_sink_mt>([this](const spdlog::details::log_msg& msg) {
+          lines.emplace_back(msg.payload.begin(), msg.payload.end());
+        })},
+        spdlog::level::info);
+  }
+  CapturedLog(const CapturedLog&) = delete;
+  CapturedLog& operator=(const CapturedLog&) = delete;
+  CapturedLog(CapturedLog&&) = delete;
+  CapturedLog& operator=(CapturedLog&&) = delete;
+  ~CapturedLog() {
+    install_log_sinks({std::make_shared<spdlog::sinks::null_sink_mt>()}, spdlog::level::info);
+  }
+  std::vector<std::string> lines;
+};
+
 TEST_CASE("A fatal refusal from a thread stops playback and is shown", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;
@@ -33,6 +60,26 @@ TEST_CASE("A fatal refusal from a thread stops playback and is shown", "[app][se
   CHECK(rig.session.finished());
   REQUIRE(rig.session.refusals().size() == 1);
   CHECK(rig.session.refusals()[0] == "gpu: ThreadFailed boum");
+}
+
+// The report copied while the video plays only has the log to say why there are no subtitles.
+TEST_CASE("A refusal is in the log as soon as it arrives, once if it repeats", "[app][session]") {
+  Rig rig;
+  const CapturedLog log;
+  rig.session.handle(
+      StageRefusal{.stage = "subs", .refusal = {RefusalCode::TrackUnavailable, "image subtitles"}});
+  REQUIRE(log.lines.size() == 1);
+  CHECK(log.lines[0] == "subs: TrackUnavailable image subtitles");
+  // A render refused at each frame does not write as many lines.
+  for (int k = 0; k < 100; ++k)
+    rig.session.handle(StageRefusal{
+        .stage = "subs", .refusal = {RefusalCode::LibassFailed, std::format("frame at {} µs", k * 41'708)}});
+  CHECK(log.lines.size() == 2);
+  // Every cause stays in the log, where the statistics keep the last three.
+  for (const char* cause : {"a", "b", "c"})
+    rig.session.handle(StageRefusal{.stage = "source", .refusal = {RefusalCode::SeekFailed, cause}});
+  CHECK(log.lines.size() == 6);  // the 99 repetitions are counted
+  CHECK(rig.session.refusals().size() == 3);
 }
 
 TEST_CASE("A fatal refusal is a failure, not an end of episode; a non-fatal refusal is not",

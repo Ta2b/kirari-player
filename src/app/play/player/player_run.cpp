@@ -820,7 +820,6 @@ void log_chain_end(const Player& p, const ChainEngines& c, const Chain& chain, c
                                    .engine = c.backend_name,
                                    .played = played_stages(c)});
   }
-  for (const std::string& refusal : session.refusals()) log->warn("{}", refusal);
 }
 
 std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Chain& chain,

@@ -5,6 +5,7 @@
 #include "app/play/session/session.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <type_traits>
@@ -14,6 +15,7 @@
 #include "app/play/i18n/i18n.h"
 #include "app/play/ui/visible_error.h"
 #include "core/frame.h"
+#include "core/log.h"
 #include "core/overloaded.h"
 #include "core/pacing.h"
 #include "core/vrr_floor.h"
@@ -306,6 +308,9 @@ void Session::on_subtitles(subs::SubtitleFrame&& frame) {
 void Session::on_refusal(const StageRefusal& refusal) {
   refusals_.push_back(
       std::format("{}: {} {}", refusal.stage, name(refusal.refusal.code), refusal.refusal.detail));
+  // At once: the problem report is copied while the video plays, and a crash would take the line with it.
+  for (const std::string& line : refusal_lines_.push(refusals_.back(), std::chrono::steady_clock::now()))
+    log_channel("app")->warn("{}", line);
   if (refusals_.size() > kMaxRefusals) refusals_.erase(refusals_.begin());
   osd_at_us_.reset();  // the refusal appears at the next round
   if (refusal.refusal.code == RefusalCode::SourceResized) resized_ = true;

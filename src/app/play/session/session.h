@@ -33,6 +33,7 @@
 #include "chain/run/frame_latency.h"
 #include "chain/run/pair_marks.h"
 #include "core/clock.h"
+#include "core/error_folder.h"
 #include "core/messages.h"
 #include "core/phase_trim.h"
 #include "core/ring.h"
@@ -496,6 +497,7 @@ class Session {
   FrameStats stats_;
   ReadySeen ready_seen_;               // the time each frame was seen written (cadence_watch.h)
   std::vector<std::string> refusals_;  // last refusals, for the OSD
+  ErrorFolder refusal_lines_;          // all of them, for the log
   std::optional<Refusal> notice_;      // see take_notice()
 
   // The expected period between two new frames, 0 if unknown; and the measurement of a new frame, at the
