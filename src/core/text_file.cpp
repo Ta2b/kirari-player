@@ -2,6 +2,7 @@
 #include "core/text_file.h"
 
 #include <array>
+#include <cstddef>
 #include <format>
 #include <fstream>
 #include <system_error>
@@ -20,7 +21,7 @@ std::expected<std::string, Refusal> read_text_file(const std::filesystem::path& 
   if (!in) return refuse(RefusalCode::FileUnreadable, to_utf8(path));
   // Read up to one byte past the bound: a file that grows between a size check and the read is caught too.
   std::string text;
-  std::array<char, 64 * 1024> block{};
+  std::array<char, std::size_t{64} * 1024> block{};
   while (in) {
     in.read(block.data(), block.size());
     text.append(block.data(), static_cast<std::size_t>(in.gcount()));
