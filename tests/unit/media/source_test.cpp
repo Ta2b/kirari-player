@@ -1,5 +1,6 @@
 #include "media/source.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 extern "C" {
+#include <libavcodec/packet.h>
 #include <libavutil/error.h>
 }
 
@@ -200,6 +202,59 @@ TEST_CASE("SourceThread: Flush then exact seek deliver the frame visible at the 
   const DecodedFrame again = source.pop_epoch(2);
   CHECK(again.pts_us == 3 * kFrameUs);
   CHECK(luma_frame(again) == 3);
+}
+
+// The chain opened to resume further on is sized for the target: a frame from the start of the file, at
+// another size, would refuse it.
+TEST_CASE("SourceThread: from_seek, nothing leaves before the first Seek", "[media][source]") {
+  SourceInbox inbox{kSourceInboxBounds};
+  TestSink sink(4);
+  TestListener listener;
+  auto thread = SourceThread::start(open_media(require_clip(seek_clip())),
+                                    {.frames = &sink, .listener = &listener, .from_seek = true}, inbox);
+  REQUIRE(thread.has_value());
+  std::this_thread::sleep_for(100ms);
+  CHECK(sink.attempts() == 0);
+  REQUIRE(inbox.try_push(Flush{.epoch = 1}));
+  REQUIRE(inbox.try_push(Command{cmd::Seek{.target_us = 400'000, .exact = true}}));
+  const auto frame = sink.pop(inbox);
+  REQUIRE(frame.has_value());
+  CHECK(frame->epoch == 1);
+  CHECK(frame->pts_us == 400'000);
+}
+
+// A capture whose size changes and whose timestamps start over: the first frame of the second part says where
+// it is in the file, and reading resumes there.
+TEST_CASE("SourceThread: a keyframe gives its place in the file, a source resumes there", "[media][source]") {
+  const auto part = [](std::string name, int width, int height) {
+    return ClipSpec{.name = std::move(name),
+                    .container = "mpegts",
+                    .codec = VideoCodec::Mpeg4,
+                    .width = width,
+                    .height = height,
+                    .frames = 20};
+  };
+  const ClipSpec first = part("source-part-1.ts", 64, 48);
+  const auto joined = join_clips("source-starts-over.ts", first, part("source-part-2.ts", 128, 96));
+  REQUIRE(joined.has_value());
+  Running source(*joined, 4);
+  std::vector<DecodedFrame> frames;
+  for (int i = 0; i < 40; ++i) frames.push_back(source.pop());
+  CHECK(frames[0].file_pos >= 0);
+  CHECK(frames[1].file_pos == -1);  // not a keyframe
+  const auto resized = std::ranges::find(frames, 128, &DecodedFrame::width);
+  REQUIRE(resized - frames.begin() == 20);
+  CHECK(resized->pts_us == frames[0].pts_us);
+  CHECK(resized->file_pos >= static_cast<std::int64_t>(std::filesystem::file_size(require_clip(first))));
+
+  auto demuxer = Demuxer::open(*joined);
+  REQUIRE(demuxer.has_value());
+  REQUIRE(demuxer->seek_byte(resized->file_pos).has_value());
+  auto packet = demuxer->read();
+  REQUIRE(packet.has_value());
+  REQUIRE(packet->has_value());
+  CHECK((*packet)->keyframe);
+  CHECK((*packet)->av->pos == resized->file_pos);
 }
 
 TEST_CASE("SourceThread: fast seek to the nearest keyframe, without rejection", "[media][source]") {

@@ -25,6 +25,7 @@ extern "C" {
 #include "media/selection.h"
 
 using namespace kirari::media;
+using kirari::DecodedFrame;
 using kirari::RefusalCode;
 
 namespace {
@@ -358,6 +359,40 @@ TEST_CASE("Demuxer: an interlaced track at 29.97 comes out at 23.976 through IVT
     CHECK(std::int64_t{video->frame_rate.num} * c.rate.den ==
           std::int64_t{video->frame_rate.den} * c.rate.num);
   }
+}
+
+// The stream changed size: the container still announces the first one, and guesses a colour from it.
+TEST_CASE("Demuxer: set_resized gives the track the size, shape and colour of a decoded frame",
+          "[media][demuxer]") {
+  auto demuxer = Demuxer::open(test::require_clip(test::ClipSpec{.name = "demuxer-resized.ts",
+                                                                 .container = "mpegts",
+                                                                 .codec = test::VideoCodec::Mpeg4,
+                                                                 .width = 64,
+                                                                 .height = 48,
+                                                                 .frames = 48,
+                                                                 .sample_aspect = {4, 3}}));
+  REQUIRE(demuxer.has_value());
+  REQUIRE(demuxer->track(0) != nullptr);
+  REQUIRE(demuxer->track(0)->sample_aspect == Rational{4, 3});
+  const Rational rate = demuxer->track(0)->frame_rate;
+  const kirari::ColorInfo hd{.matrix = kirari::ColorMatrix::Bt2020Ncl,
+                             .range = kirari::ColorRange::Full,
+                             .transfer = kirari::Transfer::Pq,
+                             .primaries = kirari::Primaries::Bt2020};
+  demuxer->set_resized(0, DecodedFrame{.width = 128, .height = 72, .color = hd, .sar_num = 8, .sar_den = 9});
+  const TrackInfo& track = *demuxer->track(0);
+  CHECK(track.width == 128);
+  CHECK(track.height == 72);
+  CHECK(track.sample_aspect == Rational{8, 9});
+  CHECK(track.frame_rate == rate);
+  CHECK(track.color_matrix == kirari::ColorMatrix::Bt2020Ncl);
+  CHECK(track.full_range);
+  const auto color = track_color(track);
+  REQUIRE(color.has_value());
+  CHECK(color->transfer == kirari::Transfer::Pq);
+  // The stream gave the 4:3 and no longer gives any shape: square pixels again.
+  demuxer->set_resized(0, DecodedFrame{.width = 128, .height = 72, .color = hd});
+  CHECK(demuxer->track(0)->sample_aspect.num == 0);
 }
 
 #ifndef _WIN32

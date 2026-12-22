@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <fstream>
 #include <random>
 #include <string_view>
 #include <system_error>
@@ -440,6 +441,26 @@ std::expected<std::filesystem::path, std::string> write_clip(const ClipSpec& spe
     std::filesystem::remove(temporary, ec);
     return path;
   }
+  if (ec) return fail(std::format("rename: {}", ec.message()));
+  return path;
+}
+
+std::expected<std::filesystem::path, std::string> join_clips(const std::string& name, const ClipSpec& first,
+                                                             const ClipSpec& second) {
+  const std::filesystem::path path = std::filesystem::path(KIRARI_MEDIA_CLIP_DIR) / name;
+  const std::filesystem::path temporary =
+      path.parent_path() / std::format("{}.{}.tmp", name, std::random_device{}());
+  {
+    std::ofstream out(temporary, std::ios::binary);
+    for (const ClipSpec& spec : {first, second}) {
+      const auto part = write_clip(spec);
+      if (!part) return std::unexpected(part.error());
+      out << std::ifstream(*part, std::ios::binary).rdbuf();
+    }
+    if (!out) return fail("joined clip");
+  }
+  std::error_code ec;
+  std::filesystem::rename(temporary, path, ec);
   if (ec) return fail(std::format("rename: {}", ec.message()));
   return path;
 }

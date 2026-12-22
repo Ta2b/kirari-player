@@ -100,6 +100,10 @@ constexpr std::array kVisibleTexts{
           "l'export demande une largeur et une hauteur paires : choisissez une résolution de sortie fixe"},
     Entry{"export is unavailable for an odd-sized source because decoding would crop it",
           "export indisponible pour une source de taille impaire car le décodage la recadrerait"},
+    Entry{"the video changes size and its timestamps start over: what follows cannot be reached",
+          "la vidéo change de taille et ses horodatages repartent de zéro : la suite est inaccessible"},
+    Entry{"the video changes size too often to be played",
+          "la vidéo change de taille trop souvent pour être lue"},
     Entry{
         "this drive is FAT32, where a file stops at 4 GiB: choose a folder on an NTFS, exFAT or ext4 drive",
         "ce disque est en FAT32, où un fichier s'arrête à 4 Gio : choisissez un dossier sur un disque NTFS, "

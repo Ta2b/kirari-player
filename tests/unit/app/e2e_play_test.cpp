@@ -11,6 +11,7 @@
 #include <sstream>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -38,6 +39,47 @@ Run play(const fs::path& file, const fs::path& dir, std::vector<std::string> ext
                                    "--data-dir=" + kirari::core::to_utf8(dir / "settings")};
   args.insert(args.end(), extra.begin(), extra.end());
   return run_player(std::move(args));
+}
+
+int count_of(const std::string& text, std::string_view what) {
+  int count = 0;
+  for (std::size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) ++count;
+  return count;
+}
+
+// The pts of the last picture presented by the last opening of the chain (--stats starts over at each one).
+std::int64_t last_pts_us(const fs::path& stats) {
+  std::ifstream in(stats);
+  std::string line;
+  std::string last;
+  std::getline(in, line);  // the header: seq, host_us, pts_us…
+  while (std::getline(in, line)) last = line;
+  std::istringstream row(last);
+  std::string cell;
+  for (int column = 0; column < 3; ++column) std::getline(row, cell, '\t');
+  return cell.empty() ? -1 : std::stoll(cell);
+}
+
+// An MPEG-TS that changes size after 2 s: 320x180 (dark), then 4 s of 640x360 (bright). starts_over: each
+// part on its own timestamps, as two files put end to end.
+fs::path resized_clip(const fs::path& dir, bool starts_over = false) {
+  const auto part = [&](std::string name, int width, int height, int frames, int luma) {
+    return kirari::media::test::ClipSpec{.name = std::move(name),
+                                         .container = "mpegts",
+                                         .codec = kirari::media::test::VideoCodec::Mpeg4,
+                                         .width = width,
+                                         .height = height,
+                                         .frames = frames,
+                                         .shot_frames = frames,
+                                         .shot_lumas = {luma}};
+  };
+  kirari::media::test::ClipSpec second =
+      part(starts_over ? "e2e-part-360-zero.ts" : "e2e-part-360.ts", 640, 360, 100, 180);
+  second.video_delay = starts_over ? 0 : 50;
+  const auto joined = kirari::media::test::join_clips(starts_over ? "e2e-starts-over.ts" : "e2e-resized.ts",
+                                                      part("e2e-part-180.ts", 320, 180, 50, 60), second);
+  REQUIRE(joined);
+  return alone(*joined, dir);
 }
 
 }  // namespace
@@ -92,8 +134,57 @@ TEST_CASE("End to end: an 853×480 source plays", "[.e2e][app]") {
   INFO(run.output);
   CHECK(run.code == 0);
   CHECK(read_stats(stats).fresh >= 3);
+  CHECK_FALSE(run.output.contains("the source changed size"));  // the crop is not a change of size
   // --seconds quits: the other clips in the folder do not follow on (they rewrote stats.tsv).
   CHECK(run.output.find("next episode") == std::string::npos);
+}
+
+// A capture whose size changes on the way: the chain reopens once, at the new size, and nothing of the second
+// part is lost.
+TEST_CASE("End to end: a source that changes size plays to its end", "[.e2e][app]") {
+  const fs::path dir = fresh_dir("kirari-e2e-resized");
+  const fs::path stats = dir / "stats.tsv";
+  const Run run = play(resized_clip(dir), dir, {"--stats=" + kirari::core::to_utf8(stats)});
+  INFO(run.output);
+  CHECK(run.code == 0);
+  CHECK(count_of(run.output, "the source changed size") == 1);
+  CHECK(run.output.contains("640x360 (software)"));
+  CHECK(last_pts_us(stats) >= 5'900'000);
+}
+
+// Playback resumed past the change opens at the container's size, that of the start; going back before it
+// reopens at the first size. Each crossing costs one reopening, and the user's seeks are not held against the
+// source.
+TEST_CASE("End to end: seeks across a size change", "[.e2e][app]") {
+  const fs::path dir = fresh_dir("kirari-e2e-resized-seek");
+  const fs::path clip = resized_clip(dir);
+  const fs::path stats = dir / "stats.tsv";
+  const Run late = play(clip, dir, {"--start=3", "--stats=" + kirari::core::to_utf8(stats)});
+  INFO(late.output);
+  CHECK(late.code == 0);
+  CHECK(count_of(late.output, "the source changed size") == 1);
+  CHECK(last_pts_us(stats) >= 5'900'000);
+
+  // Back to the start from the second part, which then plays again up to the end.
+  const Run back =
+      play(clip, dir, {"--start=3", "--keys=1.5:Left", "--stats=" + kirari::core::to_utf8(stats)});
+  INFO(back.output);
+  CHECK(back.code == 0);
+  CHECK(count_of(back.output, "the source changed size") == 3);
+  CHECK(last_pts_us(stats) >= 5'900'000);
+}
+
+// Two files put end to end, each on its own timestamps: the second part plays from its start, where an
+// instant would lead back to the first.
+TEST_CASE("End to end: a size change where the timestamps start over", "[.e2e][app]") {
+  const fs::path dir = fresh_dir("kirari-e2e-starts-over");
+  const fs::path stats = dir / "stats.tsv";
+  const Run run = play(resized_clip(dir, true), dir, {"--stats=" + kirari::core::to_utf8(stats)});
+  INFO(run.output);
+  CHECK(run.code == 0);
+  CHECK(count_of(run.output, "the source changed size") == 1);
+  CHECK(run.output.contains("640x360 (software)"));
+  CHECK(last_pts_us(stats) >= 3'900'000);
 }
 
 // One key, one action (in 0.10.0 the action queue was no longer emptied, and every loop round replayed the

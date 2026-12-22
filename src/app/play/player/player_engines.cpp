@@ -483,7 +483,7 @@ std::expected<std::optional<std::unique_ptr<gpu::Engine>>, Refusal> prepare_dist
 
 // Reading the file: the engine's decoder, languages, audio output and tracks kept from a reopening.
 PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const std::filesystem::path& file,
-                               const ChainEngines& engines) {
+                               const ChainEngines& engines, std::int64_t start_us) {
   media::DecoderOptions decoder = decoder_options(engines.backend_name, p.screen.device(),
                                                   p.screen.shared_devices(), engines.held_extras());
   // AV1 grain always removed at decode time: the chain works on the clean frame, the screen puts it back at
@@ -495,8 +495,11 @@ PipelineConfig pipeline_config(Player& p, const PlaySettings& settings, const st
                         .audio_device = settings.audio_device,
                         .audio_night = settings.audio_night,
                         .audio_fallback_delay_us = audio_fallback_delay_us(settings),
+                        .from_seek = !p.start_byte && start_us > 0,
+                        .start_byte = p.start_byte,
                         .audio_track = p.audio_track,
                         .subtitle_track = p.subtitle_track,
+                        .resized = p.resized,
                         .manual = p.manual_tracks != nullptr ? *p.manual_tracks : ManualTracks{}};
   config.subs.text_look = settings.subtitle_box ? subs::TextLook::Box : subs::TextLook::Outline;
   return config;

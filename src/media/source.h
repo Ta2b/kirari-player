@@ -86,6 +86,9 @@ struct SourceLinks {
   // Cap of the priming reserve, all side tracks included (packet footprint): 10 s of TrueHD fit in 64 MiB.
   // [64 KiB, 1 GiB].
   std::size_t reserve_bytes = kDefaultReserveBytes;
+  // A Flush and a Seek are on their way: nothing leaves before them. The start of the file would be decoded
+  // for nothing, and its frames, at another size than those of the target, would refuse the chain.
+  bool from_seek = false;
 };
 
 // What the thread owns: the open file and the decoder of its video track.

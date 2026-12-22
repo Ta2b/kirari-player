@@ -437,6 +437,11 @@ void Demuxer::set_field_match(int index, bool match) {
   if (it != state_->tracks.end()) it->field_match = match;
 }
 
+void Demuxer::set_resized(int index, const DecodedFrame& seen) {
+  const auto it = std::ranges::find(state_->tracks, index, &TrackInfo::index);
+  if (it != state_->tracks.end()) follow_resize(*it, seen);
+}
+
 std::expected<void, Refusal> Demuxer::keep_only(std::span<const int> tracks) {
   for (const int index : tracks) {
     if (track(index) == nullptr) return refuse(RefusalCode::TrackUnavailable, std::format("track {}", index));
@@ -723,6 +728,12 @@ std::expected<void, Refusal> Demuxer::seek_file(std::int64_t target_us, int refe
   const AVRational time_base = state_->format->streams[reference]->time_base;
   return state_->seek_stream(reference, from_us(aim_us, time_base, state_->start_us), AVSEEK_FLAG_BACKWARD,
                              std::format("file seek to {} µs", aim_us));
+}
+
+std::expected<void, Refusal> Demuxer::seek_byte(std::int64_t file_pos) {
+  if (const int err = state_->reposition(-1, file_pos, AVSEEK_FLAG_BYTE); err < 0)
+    return refuse_av(RefusalCode::SeekFailed, std::format("seek to byte {}", file_pos), err);
+  return {};
 }
 
 std::uint32_t Demuxer::file_seeks() const {

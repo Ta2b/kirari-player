@@ -22,6 +22,8 @@ using core::Overloaded;
 // visible at the target: dropped too. If the end of stream arrives before the target, the last dropped image
 // is delivered. At most this many untimed images dropped in a row (about 5 s at 24 fps).
 constexpr int kMaxUntimedDrops = 120;
+// Keyframes waiting for their image at most: those of the frame threads, even when every frame is one.
+constexpr std::size_t kMaxKeysHeld = 64;
 bool ends_before(const DecodedFrame& frame, std::int64_t target_us) {
   if (frame.pts_us == kNoPts) return true;
   const auto duration = static_cast<std::uint64_t>(std::max<std::int64_t>(frame.duration_us, 1));
@@ -43,7 +45,10 @@ SourceLoop::SourceLoop(SourceMedia media, SourceLinks links, SourceInbox& inbox)
     : media_(std::move(media)),
       links_(std::move(links)),
       inbox_(inbox),
-      reserve_(sinks_of(links_), links_.reserve_bytes) {}
+      reserve_(sinks_of(links_), links_.reserve_bytes),
+      awaiting_seek_(links_.from_seek) {
+  keys_.reserve(kMaxKeysHeld);
+}
 
 void SourceLoop::run(const std::stop_token& stop) {
   // Stopping the thread also cuts a read waiting on the file between two attempts (silent network share); a
@@ -161,6 +166,7 @@ void SourceLoop::forget_position() {
   held_frame_.reset();
   last_dropped_.reset();
   reserve_.clear();
+  keys_.clear();
   primed_ = false;
   input_ended_ = false;
   untimed_drops_ = 0;  // a seek counts its own untimed images, not those of the one it interrupted
@@ -240,6 +246,7 @@ SourceLoop::Progress SourceLoop::decode() {
 
 SourceLoop::Progress SourceLoop::route(Packet packet) {
   if (packet.track == media_.video_track) {
+    note_key(packet);
     if (auto sent = media_.decoder.send(packet); !sent) {
       fail(sent.error());
       return Progress::Idle;
@@ -262,7 +269,19 @@ SourceLoop::Progress SourceLoop::route(Packet packet) {
   return Progress::Moved;
 }
 
+void SourceLoop::note_key(const Packet& packet) {
+  if (!packet.keyframe || packet.pts_us == kNoPts || !packet.av || packet.av->pos < 0) return;
+  if (keys_.size() == kMaxKeysHeld) keys_.erase(keys_.begin());
+  keys_.push_back({.pts_us = packet.pts_us, .file_pos = packet.av->pos});
+}
+
 void SourceLoop::keep(DecodedFrame frame) {
+  // The latest first: timestamps that start over give the same pts twice.
+  const auto key = std::ranges::find(keys_.rbegin(), keys_.rend(), frame.pts_us, &KeyPacket::pts_us);
+  if (key != keys_.rend()) {
+    frame.file_pos = key->file_pos;
+    keys_.erase(keys_.begin(), key.base());
+  }
   drop_before_.reset();
   media_.decoder.skip_before(std::nullopt);
   untimed_drops_ = 0;
