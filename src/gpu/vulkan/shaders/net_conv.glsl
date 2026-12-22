@@ -9,8 +9,9 @@
 // computation in float. "_f16p" variant (KIRARI_CONV_PACKED, fp16 compute): float16 weights, products in
 // f16vec4 summed in packages of FLUSH channels (16 by default, 8 per uvec4 read in the VEC path), then added
 // in float. A float16 input in Nhwc16 without groups (VEC) is read by uvec4, eight channels of a pixel per
-// read. float16 output in Nhwc16 (WIDE): one quad per 8-byte write, two neighbouring quads per 16-byte write in
-// packed fp16 (the rows of the CUDA epilogues); same conversion as to_half, so the same bits. Reference: lower/op_window.cpp (eval_conv).
+// read. float16 output in Nhwc16 (WIDE): one quad per 8-byte write, two neighbouring quads per 16-byte
+// write in packed fp16 (the rows of the CUDA epilogues); same conversion as to_half, so the same bits.
+// Reference: lower/op_window.cpp (eval_conv).
 #include "net_tensor.glsl"
 #include "net_activation.glsl"
 #ifdef KIRARI_CONV_PACKED

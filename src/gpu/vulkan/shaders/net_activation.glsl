@@ -1,6 +1,7 @@
 // Network activations, in the order of gpu::ir::Activation and of the interpreter's computations
 // (lower/op_window.cpp, epilogue; op_elementwise.cpp): 0 none, 1 Relu, 2 LeakyRelu, 3 PRelu, 4 Sigmoid, 5
-// Tanh, 6 Clip, then, for net_unary only, 7 Reciprocal, 10 Abs, 11 Neg, 12 Erf (8 and 9 stay free). NaN follows C's fmin and fmax for Clip.
+// Tanh, 6 Clip, then, for net_unary only, 7 Reciprocal, 10 Abs, 11 Neg, 12 Erf (8 and 9 stay free). NaN
+// follows C's fmin and fmax for Clip.
 #ifndef KIRARI_NET_ACTIVATION_GLSL
 #define KIRARI_NET_ACTIVATION_GLSL
 
