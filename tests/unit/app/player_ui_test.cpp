@@ -1,13 +1,18 @@
 // The interface's screens without a GPU: a hidden SDL window, the frames composed by ImGui and never drawn.
 #include <algorithm>
 #include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include <SDL3/SDL.h>
 #include <catch2/catch_test_macros.hpp>
 #include <imgui.h>
+#include <imgui_internal.h>
 
+#include "app/play/ui/bar_layout.h"
 #include "app/play/ui/ui.h"
 #include "core/clock.h"
 
@@ -51,6 +56,76 @@ void turn_wheel(PlayerUi& ui, float notches, std::int64_t now_us, std::vector<In
   ui.handle(wheel, now_us, actions);
 }
 
+void click_at(PlayerUi& ui, float x, float y, std::int64_t now_us, std::vector<Input>& actions) {
+  for (const SDL_EventType type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+    SDL_Event event{};
+    event.type = type;
+    event.common.timestamp = SDL_GetTicksNS();
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.clicks = 1;
+    event.button.x = x;
+    event.button.y = y;
+    ui.handle(event, now_us, actions);
+  }
+}
+
+// An episode between two others, with chapters and tracks, played in a window of this size.
+class PlayedEpisode {
+ public:
+  PlayedEpisode(int width, int height, int scale_percent, int subtitles)
+      : hidden_(width, height),
+        width_(width),
+        height_(height),
+        scale_(static_cast<float>(scale_percent) / 100) {
+    auto ui = PlayerUi::create(hidden_.get(), "ui", fonts_);
+    REQUIRE(ui);
+    ui_ = std::move(*ui);
+    PlaySettings settings;
+    settings.ui_scale = scale_percent;
+    ui_->set_running(settings);
+    ui_->set_episodes("Episode 1", "Episode 3");
+    TrackMenu tracks{.audio = {{.index = 1, .label = "Japanese"}, {.index = 2, .label = "English"}},
+                     .audio_selected = 1,
+                     .subtitle_selected = 2 + subtitles};
+    for (int i = 0; i < subtitles; ++i)
+      tracks.subtitles.push_back({.index = 3 + i, .label = "Subtitles " + std::to_string(i + 1)});
+    ui_->set_tracks(std::move(tracks));
+  }
+  // The bar shown and settled after what the mouse did.
+  void play() {
+    for (int i = 0; i < 20; ++i) static_cast<void>(ui_->frame(now_ += kUiFrameUs, view_, actions));
+  }
+  // A button of the row, by its place from the right: 0 is full screen.
+  void click_button(int from_right) {
+    const float x =
+        static_cast<float>(width_) - (kBarPad + kBarRow * (static_cast<float>(from_right) + 0.5F)) * scale_;
+    const float y = static_cast<float>(height_) - (kBarPad + kBarRow * 0.5F) * scale_;
+    point_at(*ui_, x, y, now_, actions);
+    play();
+    click_at(*ui_, x, y, now_, actions);
+    play();
+  }
+
+  std::vector<Input> actions;
+
+ private:
+  HiddenWindow hidden_;
+  FontSearch fonts_ = FontSearch::start();
+  std::unique_ptr<PlayerUi> ui_;
+  std::vector<ChapterMark> chapters_{{.start_us = 0, .title = "Prologue"},
+                                     {.start_us = 60'000'000, .title = "Part A"}};
+  ControlsView view_{.position_us = 100'000'000, .duration_us = 1'420'000'000, .chapters = chapters_};
+  int width_;
+  int height_;
+  float scale_;
+  std::int64_t now_ = 100'000'000;
+};
+
+const ImGuiWindow* open_popup() {
+  const ImGuiContext& context = *ImGui::GetCurrentContext();
+  return context.OpenPopupStack.empty() ? nullptr : context.OpenPopupStack.back().Window;
+}
+
 bool changes_volume(const Input& input) {
   if (std::holds_alternative<VolumeStep>(input)) return true;
   const auto* command = std::get_if<Command>(&input);
@@ -74,6 +149,20 @@ TEST_CASE("The wheel beside the home screen's cards does not touch the volume", 
   turn_wheel(**ui, -1.0F, host_now_us(), actions);
   compose();
   CHECK(std::ranges::none_of(actions, changes_volume));
+}
+
+TEST_CASE("In a narrow window, the subtitle button opens its menu", "[app][ui]") {
+  struct Size {
+    int width, height, scale;
+  };
+  for (const Size& size : {Size{640, 360, 100}, Size{480, 270, 100}, Size{960, 540, 200}, Size{800, 450, 125},
+                           Size{1280, 720, 100}}) {
+    INFO(size.width << " x " << size.height << " at " << size.scale << " %");
+    PlayedEpisode episode(size.width, size.height, size.scale, 2);
+    episode.click_button(3);
+    CHECK(open_popup() != nullptr);
+    CHECK(episode.actions.empty());  // neither the volume nor another button under it
+  }
 }
 
 TEST_CASE("F37-03: the wheel scrolls the menu during a preparation, not the volume", "[app][ui]") {

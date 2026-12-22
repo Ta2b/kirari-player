@@ -20,6 +20,7 @@
 #include "app/play/i18n/french_text.h"
 #include "app/play/i18n/i18n.h"
 #include "app/play/session/user_keys.h"
+#include "app/play/ui/bar_layout.h"
 #include "app/play/ui/controls_icons.h"
 #include "app/play/ui/next_card.h"
 #include "app/play/ui/theme.h"
@@ -45,15 +46,12 @@ using icons::white;
 
 // --- Drawing tools ---
 
-// Geometry of the bar, in pixels at scale 1.
-constexpr float kPad = 18.0F;
-// The row under the bar: buttons, icons, volume and time by the same factor; play one notch above, the main
-// action (YouTube, Netflix, Plex do the same).
-constexpr float kRow = 52.0F;
+// Geometry of the bar, in pixels at scale 1; the row of buttons is in bar_layout.h.
 constexpr float kIcon = 25.0F;
+// One notch above, the main action (YouTube, Netflix, Plex do the same).
 constexpr float kPlayIcon = 30.0F;
-constexpr float kVolumeWidth = 112.0F;
-constexpr float kClockScale = 1.1F;  // the time, × the interface font
+constexpr float kClockScale = 1.1F;     // the time, × the interface font
+constexpr float kChapterLeast = 56.0F;  // the chapter's title after the time, or nothing
 constexpr float kBarZone = 22.0F;
 constexpr float kPanelExtra = 8.0F;
 constexpr float kTitleSize = kUiFontSize * 1.1F;  // title size (interface font × 1.1)
@@ -250,7 +248,7 @@ void draw_title(const Pen& pen, std::string_view title, float width) {
 float preparing_text_limit(float x0, float x1, bool button, float scale) {
   if (!button) return x1;
   const float taken = ImGui::CalcTextSize(i18n::tr("Cancel and watch")).x +
-                      ImGui::GetStyle().FramePadding.x * 2.0F + kPad * scale;
+                      ImGui::GetStyle().FramePadding.x * 2.0F + kBarPad * scale;
   return std::max(x0, x1 - taken);
 }
 
@@ -302,7 +300,7 @@ void draw_toast(Controls& controls, float width, float height, float bar_opacity
   const ImVec2 p0 = slot ? ImVec2{slot->left, std::min((slot->top + slot->bottom - size.y) * 0.5F - pad.y,
                                                        slot->bottom - size.y - 2.0F * pad.y)}
                          : ImVec2{(width - size.x - 2.0F * pad.x) * 0.5F,
-                                  height - bottom - size.y - 2.0F * pad.y - kPad * scale};
+                                  height - bottom - size.y - 2.0F * pad.y - kBarPad * scale};
   if (!slot) controls.set_toast_reserve(height - p0.y);
   list->AddRectFilled(p0, {p0.x + size.x + 2.0F * pad.x, p0.y + size.y + 2.0F * pad.y},
                       black(0.72F * opacity), (font_size + 2.0F * pad.y) * 0.5F);
@@ -319,7 +317,7 @@ bool pill_button(const char* id, const std::string& label, float width, float to
   constexpr float kTextScale = 1.35F;
   const ImVec2 text = ImGui::CalcTextSize(label.c_str());
   const ImVec2 size{text.x * kTextScale + 48.0F * s, text.y * kTextScale + 26.0F * s};
-  ImGui::SetNextWindowPos({width - kPad * s - size.x, top - size.y - 8.0F * s});
+  ImGui::SetNextWindowPos({width - kBarPad * s - size.x, top - size.y - 8.0F * s});
   ImGui::SetNextWindowSize(size);
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, opacity);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0F, 0.0F});
@@ -385,7 +383,7 @@ Pills draw_pills(Controls& controls, const ControlsView& view, const UiLook& loo
   if (const float card_shown = card_motion.amount(now_us); card_shown > 0.0F) {
     NextCardView card{.title = look.next_episode, .image = look.next_image};
     if (!look.next_title.empty()) card.starts_in_us = remaining_us(view.position_us, view.duration_us);
-    const float right = screen.x - kPad * s + (1.0F - card_shown) * 24.0F * s;
+    const float right = screen.x - kBarPad * s + (1.0F - card_shown) * 24.0F * s;
     const NextCardResult result = draw_next_card(
         card, {.right = right, .bottom = top - 8.0F * s, .scale = s, .alpha = card_shown, .inputs = due},
         actions);
@@ -440,12 +438,13 @@ void draw_chapter_marks(const Pen& pen, const ControlsView& view, ImVec2 span, f
 // there if it is of use (chapters, an episode before or after). Returns the abscissa of the next button. All
 // swell on hover and squash under the finger, centred on their hover disc (leaning towards where they lead,
 // they went out of the disc).
-float draw_transport(Controls& controls, const ControlsView& view, const UiLook& look, const Pen& pen,
-                     ImVec2 at, float icon, std::int64_t now_us, std::vector<Input>& actions) {
-  const float row = kRow * pen.scale;
+float draw_transport(Controls& controls, const ControlsView& view, const UiLook& look, const BarLayout& shown,
+                     const Pen& pen, ImVec2 at, float icon, std::int64_t now_us,
+                     std::vector<Input>& actions) {
+  const float row = kBarRow * pen.scale;
   float x = at.x;
   const float cy = at.y;
-  const bool chaptered = !view.chapters.empty();
+  const bool chaptered = shown.chapters && !view.chapters.empty();
   const auto button = [&](const char* id, auto&& draw, std::string_view tip, Input action) {
     const ButtonMotion& m = round_button(controls, pen, id, {x, cy}, row, now_us);
     if (m.clicked) actions.push_back(std::move(action));
@@ -453,7 +452,7 @@ float draw_transport(Controls& controls, const ControlsView& view, const UiLook&
     draw(m);
     x += row;
   };
-  if (!look.previous_episode.empty())
+  if (shown.episodes && !look.previous_episode.empty())
     button(
         "##episode_back",
         [&](const ButtonMotion& m) { icon_episode(pen, ImVec2(x, cy), icon * m.swell(), -1); },
@@ -476,7 +475,7 @@ float draw_transport(Controls& controls, const ControlsView& view, const UiLook&
         "##chapter_next",
         [&](const ButtonMotion& m) { icon_chevron(pen, ImVec2(x, cy), icon * m.swell(), 1); },
         i18n::tr("Next chapter (Page Up)"), StepChapter{.direction = 1});
-  if (!look.next_episode.empty())
+  if (shown.episodes && !look.next_episode.empty())
     button(
         "##episode_next",
         [&](const ButtonMotion& m) { icon_episode(pen, ImVec2(x, cy), icon * m.swell(), 1); },
@@ -484,23 +483,52 @@ float draw_transport(Controls& controls, const ControlsView& view, const UiLook&
   return x;
 }
 
+// "12:34" and " / 23:40", or " / −11:06" with the remaining time.
+struct ClockText {
+  std::string position;
+  std::string total;
+};
+ClockText clock_text(const ControlsView& view, bool remaining_time) {
+  const std::string total =
+      remaining_time && view.duration_us > 0
+          ? "−" + format_clock(remaining_us(view.position_us, view.duration_us), view.duration_us)
+          : format_clock(view.duration_us > 0 ? view.duration_us : kNoPts, view.duration_us);  // 0: unknown
+  return {.position = format_clock(view.position_us, view.duration_us), .total = " / " + total};
+}
+
+// The widths of the time, in points, at the widest it gets in this video: measured on the digits shown, a
+// button at the limit would come and go as the time runs.
+void measure_clock(BarContent& content, const ControlsView& view, bool remaining_time, float scale) {
+  const auto digit_width = [](char digit) { return ImGui::CalcTextSize(&digit, &digit + 1).x; };
+  const char widest = std::ranges::max(std::string_view("0123456789"), {}, digit_width);
+  const auto measured = [&](std::string text) {
+    std::ranges::replace_if(text, [](char c) { return c >= '0' && c <= '9'; }, widest);
+    return ImGui::CalcTextSize(text.c_str()).x * kClockScale / scale;
+  };
+  ControlsView end = view;
+  if (view.duration_us > 0) end.position_us = view.duration_us;
+  const ClockText text = clock_text(end, false);
+  content.position = measured(text.position);
+  content.clock = measured(text.position + text.total + (remaining_time ? "−" : ""));
+}
+
 // The time, then the current chapter, cut to the room that remains. A click on the time: total duration or
 // remaining time, like YouTube.
 void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, ImVec2 at, float room,
-                std::vector<Input>& actions) {
-  const float row = kRow * pen.scale;
-  const std::string total =
-      look.remaining_time && view.duration_us > 0
-          ? "−" + format_clock(remaining_us(view.position_us, view.duration_us), view.duration_us)
-          : format_clock(view.duration_us > 0 ? view.duration_us : kNoPts, view.duration_us);  // 0: unknown
-  std::string clock = std::format("{} / {}", format_clock(view.position_us, view.duration_us), total);
+                bool with_total, std::vector<Input>& actions) {
+  const float row = kBarRow * pen.scale;
+  const ClockText text = clock_text(view, look.remaining_time);
+  std::string clock = with_total ? text.position + text.total : text.position;
   if (const auto chapter = chapter_at(view.chapters, view.chapter_us());
-      chapter && !view.chapters[*chapter].title.empty())
-    clock += " · " + view.chapters[*chapter].title;
-  clock = ellipsize(std::move(clock), room / kClockScale);
+      with_total && chapter && !view.chapters[*chapter].title.empty()) {
+    // Cut apart from the time, which stays whole; a letter or two and "…" would say nothing.
+    const std::string before = clock + " · ";
+    const float left = room / kClockScale - ImGui::CalcTextSize(before.c_str()).x;
+    if (left >= kChapterLeast * pen.scale) clock = before + ellipsize(view.chapters[*chapter].title, left);
+  }
   const float font_size = ImGui::GetFontSize() * kClockScale;
   const ImVec2 clock_size = ImGui::GetFont()->CalcTextSizeA(font_size, FLT_MAX, 0.0F, clock.c_str());
-  if (view.duration_us > 0 && clock_size.x > 0.0F) {
+  if (with_total && view.duration_us > 0) {
     ImGui::SetCursorScreenPos({at.x, at.y - row * 0.5F});
     if (ImGui::InvisibleButton("##clock", {clock_size.x, row})) actions.emplace_back(ToggleRemainingTime{});
     tooltip(look.remaining_time ? i18n::tr("Show the total duration") : i18n::tr("Show the remaining time"));
@@ -509,28 +537,27 @@ void draw_clock(const ControlsView& view, const UiLook& look, const Pen& pen, Im
                     white(0.95F * pen.opacity), clock.c_str());
 }
 
-// The sound button and its slider: the cross is drawn when muting, the waves spread on hover; the slider
-// thickens and its handle grows on a spring. Returns the abscissa of the end of the slider.
-float draw_volume(Controls& controls, const Pen& pen, ImVec2 at, float icon, ImVec2 span, std::int64_t now_us,
-                  std::vector<Input>& actions) {
+// The sound button: the cross is drawn when muting, the waves spread on hover.
+void draw_sound_button(Controls& controls, const Pen& pen, ImVec2 at, float icon, std::int64_t now_us,
+                       std::vector<Input>& actions) {
+  ButtonMotion& m = round_button(controls, pen, "##mute", at, kBarRow * pen.scale, now_us);
+  if (m.clicked) actions.emplace_back(ToggleMute{});
+  tooltip(controls.muted() ? i18n::tr("Unmute (m)") : i18n::tr("Mute (m)"));
+  const bool silent = controls.muted() || controls.volume() <= 0.0F;
+  const float muted = m.toggle.step(silent ? 1.0F : 0.0F, ImGui::GetIO().DeltaTime, 320.0F, 0.7F);
+  icon_volume(pen, at, icon * m.swell(), controls.volume(), muted, 1.5F * m.hover.value);
+}
+
+// The volume slider, from at.x: it thickens and its handle grows on a spring. span: the edges of the bar,
+// which hold its tooltip.
+void draw_volume_slider(Controls& controls, const Pen& pen, ImVec2 at, ImVec2 span, std::int64_t now_us,
+                        std::vector<Input>& actions) {
   const ImGuiIO& io = ImGui::GetIO();
   const float s = pen.scale;
   const float opacity = pen.opacity;
-  const float row = kRow * s;
-  const float x = at.x;
+  const float row = kBarRow * s;
   const float cy = at.y;
-  const float x0 = span.x;
-  const float x1 = span.y;
-  {
-    ButtonMotion& m = round_button(controls, pen, "##mute", {x, cy}, row, now_us);
-    if (m.clicked) actions.emplace_back(ToggleMute{});
-    tooltip(controls.muted() ? i18n::tr("Unmute (m)") : i18n::tr("Mute (m)"));
-    const bool silent = controls.muted() || controls.volume() <= 0.0F;
-    const float muted = m.toggle.step(silent ? 1.0F : 0.0F, io.DeltaTime, 320.0F, 0.7F);
-    icon_volume(pen, {x, cy}, icon * m.swell(), controls.volume(), muted, 1.5F * m.hover.value);
-  }
-
-  const float vx0 = x + row * 0.5F + 2.0F * s;
+  const float vx0 = at.x;
   const float vw = kVolumeWidth * s;
   ImGui::SetCursorScreenPos({vx0, cy - row * 0.5F});
   ImGui::InvisibleButton("##volume", {vw, row});
@@ -557,9 +584,95 @@ float draw_volume(Controls& controls, const Pen& pen, ImVec2 at, float icon, ImV
     const std::string percent = controls.muted()
                                     ? std::string(i18n::tr("Muted"))
                                     : std::format("{} %", std::lround(controls.volume() * 100.0F));
-    bubble(pen, vx0 + vw * level, cy - 12.0F * s, percent, x0, x1);
+    bubble(pen, vx0 + vw * level, cy - 12.0F * s, percent, span.x, span.y);
   }
-  return vx0 + vw;
+}
+
+// The left of the row, from the edge: play and its neighbours, the sound and its slider, the time, which
+// stops at end_x.
+void draw_row_left(Controls& controls, const ControlsView& view, const UiLook& look, const BarLayout& shown,
+                   const Pen& pen, float cy, float width, float end_x, std::int64_t now_us,
+                   std::vector<Input>& actions) {
+  const float s = pen.scale;
+  const float pad = kBarPad * s;
+  const float row = kBarRow * s;
+  const float icon = kIcon * s;
+  float x = pad + row * 0.5F;
+  x = draw_transport(controls, view, look, shown, pen, {x, cy}, icon, now_us, actions);
+  if (shown.sound) {
+    draw_sound_button(controls, pen, {x, cy}, icon, now_us, actions);
+    x += row;
+  }
+  x -= row * 0.5F;  // from the middle of the next button to the end of the last one
+  if (shown.volume_slider) {
+    x += kVolumeGap * s;
+    draw_volume_slider(controls, pen, {x, cy}, {pad, width - pad}, now_us, actions);
+    x += kVolumeWidth * s;
+  }
+  if (!shown.clock) return;
+  x += (shown.volume_slider ? kClockGap : kClockGapBare) * s;
+  draw_clock(view, look, pen, {x, cy}, end_x - kClockTailGap * s - x, shown.total, actions);
+}
+
+// The right of the row, from the edge: full screen, settings, then the track menus, which open above top.
+// Returns the abscissa where it starts.
+float draw_row_right(Controls& controls, const ControlsView& view, const TrackMenu& tracks,
+                     const BarLayout& shown, const Pen& pen, ImVec2 at, float top, std::int64_t now_us,
+                     std::vector<Input>& actions) {
+  const float s = pen.scale;
+  const float row = kBarRow * s;
+  const float icon = kIcon * s;
+  const float cy = at.y;
+  float x = at.x;
+  {
+    // The corners spread on hover, like YouTube's, and close in on press.
+    const ButtonMotion& m = round_button(controls, pen, "##fullscreen", {x, cy}, row, now_us);
+    if (m.clicked) actions.emplace_back(ToggleFullscreen{});
+    tooltip(view.fullscreen ? i18n::tr("Exit fullscreen (f, Esc)") : i18n::tr("Fullscreen (f)"));
+    icon_fullscreen(pen, {x, cy}, icon, view.fullscreen, 1.8F * m.hover.value - 2.6F * m.press.value);
+  }
+  x -= row;
+  gear_button(controls, pen, view.chain_note, {x, cy}, row, icon, now_us, actions);
+  if (shown.audio && !tracks.audio.empty()) {
+    x -= row;
+    // The globe swells on hover like the other icons; it no longer turns (an animation without purpose).
+    const ButtonMotion& m = round_button(controls, pen, "##audio", {x, cy}, row, now_us);
+    if (m.clicked) ImGui::OpenPopup("##audio_menu");
+    tooltip(i18n::tr("Audio track (a)"));
+    icon_audio_track(pen, {x, cy}, icon * m.swell());
+    track_popup("##audio_menu", i18n::tr("Audio"), tracks.audio, tracks.audio_selected, nullptr,
+                x + row * 0.5F, top - 4.0F * s, s, actions, false);
+  }
+  if (shown.subtitles && !tracks.subtitles.empty()) {
+    x -= row;
+    const ButtonMotion& m = round_button(controls, pen, "##subtitles", {x, cy}, row, now_us);
+    if (m.clicked) ImGui::OpenPopup("##subtitles_menu");
+    tooltip(i18n::tr("Subtitles (j)"));
+    // Without swelling: snapped to the pixel, this logo changes proportions at each intermediate zoom size
+    // and jittered from one pixel to the other on hover. The hover disc is enough to signal it.
+    icon_subtitles(pen, {x, cy}, icon, tracks.subtitle_selected.has_value());
+    track_popup("##subtitles_menu", i18n::tr("Subtitles"), tracks.subtitles, tracks.subtitle_selected,
+                i18n::tr("None"), x + row * 0.5F, top - 4.0F * s, s, actions, true);
+  }
+  return x - row * 0.5F;
+}
+
+// The row of buttons: play, volume, time on the left; settings and full screen on the right.
+void draw_row(Controls& controls, const ControlsView& view, const UiLook& look, const Pen& pen, ImVec2 screen,
+              std::int64_t now_us, std::vector<Input>& actions) {
+  const float s = pen.scale;
+  BarContent content{.episodes = static_cast<int>(!look.previous_episode.empty()) +
+                                 static_cast<int>(!look.next_episode.empty()),
+                     .chapters = !view.chapters.empty(),
+                     .audio = !look.tracks.audio.empty(),
+                     .subtitles = !look.tracks.subtitles.empty()};
+  measure_clock(content, view, look.remaining_time, s);
+  const BarLayout shown = bar_layout(screen.x / s, content);
+  const float cy = screen.y - (kBarPad + kBarRow * 0.5F) * s;
+  const float right =
+      draw_row_right(controls, view, look.tracks, shown, pen, {screen.x - (kBarPad + kBarRow * 0.5F) * s, cy},
+                     screen.y - controls_height(s), now_us, actions);
+  draw_row_left(controls, view, look, shown, pen, cy, screen.x, right, now_us, actions);
 }
 
 }  // namespace
@@ -567,11 +680,11 @@ float draw_volume(Controls& controls, const Pen& pen, ImVec2 at, float icon, ImV
 // --- Playback bar ---
 
 float controls_height(float scale) {
-  return (kPad + kRow + kBarZone + kPanelExtra) * scale;
+  return (kBarPad + kBarRow + kBarZone + kPanelExtra) * scale;
 }
 
 float title_height(float scale) {
-  return (kPad * 1.5F + kTitleSize) * scale;
+  return (kBarPad * 1.5F + kTitleSize) * scale;
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -586,8 +699,8 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
   bool held = look.keep_visible;
 
   if (opacity > 0.0F) {
-    const float pad = kPad * s;
-    const float row = kRow * s;
+    const float pad = kBarPad * s;
+    const float row = kBarRow * s;
     const float bar_zone = kBarZone * s;
     const float panel = controls_height(s);
 
@@ -665,53 +778,7 @@ bool draw_controls(Controls& controls, const ControlsView& view, const UiLook& l
         draw_preview(pen, *look.previews, shown_us, xs, bar_y - 12.0F * s, {x0, x1});
     }
 
-    // Row of buttons: play, volume, time on the left; settings and full screen on the right.
-    const float cy = height - pad - row * 0.5F;
-    const float icon = kIcon * s;
-    float x = pad + row * 0.5F;
-    x = draw_transport(controls, view, look, pen, {x, cy}, icon, now_us, actions);
-    const float volume_end = draw_volume(controls, pen, {x, cy}, icon, {x0, x1}, now_us, actions);
-
-    // The time and the chapter stop before the right-hand buttons: a long chapter title is cut.
-    int right_buttons = 2;
-    if (!look.tracks.audio.empty()) ++right_buttons;
-    if (!look.tracks.subtitles.empty()) ++right_buttons;
-    const float clock_x = volume_end + 18.0F * s;
-    const float clock_room = width - pad - row * static_cast<float>(right_buttons) - 8.0F * s - clock_x;
-    draw_clock(view, look, pen, {clock_x, cy}, std::max(clock_room, 0.0F), actions);
-
-    float rx = width - pad - row * 0.5F;
-    {
-      // The corners spread on hover, like YouTube's, and close in on press.
-      const ButtonMotion& m = round_button(controls, pen, "##fullscreen", {rx, cy}, row, now_us);
-      if (m.clicked) actions.emplace_back(ToggleFullscreen{});
-      tooltip(view.fullscreen ? i18n::tr("Exit fullscreen (f, Esc)") : i18n::tr("Fullscreen (f)"));
-      icon_fullscreen(pen, {rx, cy}, icon, view.fullscreen, 1.8F * m.hover.value - 2.6F * m.press.value);
-    }
-    rx -= row;
-    gear_button(controls, pen, view.chain_note, {rx, cy}, row, icon, now_us, actions);
-    const TrackMenu& tracks = look.tracks;
-    if (!tracks.audio.empty()) {
-      rx -= row;
-      // The globe swells on hover like the other icons; it no longer turns (an animation without purpose).
-      const ButtonMotion& m = round_button(controls, pen, "##audio", {rx, cy}, row, now_us);
-      if (m.clicked) ImGui::OpenPopup("##audio_menu");
-      tooltip(i18n::tr("Audio track (a)"));
-      icon_audio_track(pen, {rx, cy}, icon * m.swell());
-      track_popup("##audio_menu", i18n::tr("Audio"), tracks.audio, tracks.audio_selected, nullptr,
-                  rx + row * 0.5F, height - panel - 4.0F * s, s, actions, false);
-    }
-    if (!tracks.subtitles.empty()) {
-      rx -= row;
-      const ButtonMotion& m = round_button(controls, pen, "##subtitles", {rx, cy}, row, now_us);
-      if (m.clicked) ImGui::OpenPopup("##subtitles_menu");
-      tooltip(i18n::tr("Subtitles (j)"));
-      // Without swelling: snapped to the pixel, this logo changes proportions at each intermediate zoom size
-      // and jittered from one pixel to the other on hover. The hover disc is enough to signal it.
-      icon_subtitles(pen, {rx, cy}, icon, tracks.subtitle_selected.has_value());
-      track_popup("##subtitles_menu", i18n::tr("Subtitles"), tracks.subtitles, tracks.subtitle_selected,
-                  i18n::tr("None"), rx + row * 0.5F, height - panel - 4.0F * s, s, actions, true);
-    }
+    draw_row(controls, view, look, pen, {width, height}, now_us, actions);
     held = look.keep_visible || ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) ||
            bar_active || controls.dragging() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     const ImGuiWindow* bar_window = ImGui::GetCurrentWindow();
@@ -741,10 +808,10 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
   draw_title(Pen{list, s, 1.0F}, look.title, width);
 
   // The bar in place of the progress bar.
-  const float pad = kPad * s;
+  const float pad = kBarPad * s;
   const float x0 = pad;
   const float x1 = width - pad;
-  const float bar_y = height - pad - kRow * s - kBarZone * s * 0.5F;
+  const float bar_y = height - pad - kBarRow * s - kBarZone * s * 0.5F;
   const float thick = 3.5F * s;
   list->AddRectFilled({x0, bar_y - thick * 0.5F}, {x1, bar_y + thick * 0.5F}, white(0.22F), thick * 0.5F);
   std::string text = view.label.str();
@@ -762,7 +829,7 @@ void draw_preparation(const PrepareView& view, const UiLook& look, std::int64_t 
     list->AddRectFilled({std::max(start, x0), bar_y - thick * 0.5F},
                         {std::min(start + span, x1), bar_y + thick * 0.5F}, accent(1.0F), thick * 0.5F);
   }
-  const float cy = height - pad - kRow * s * 0.5F;
+  const float cy = height - pad - kBarRow * s * 0.5F;
   const ImVec2 size = ImGui::CalcTextSize(text.c_str());
   // The text stops before "Cancel and watch" and at the window's edge, instead of going under the button or
   // leaving at 1,280 px.

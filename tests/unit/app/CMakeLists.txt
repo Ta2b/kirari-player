@@ -12,6 +12,7 @@ kirari_add_unit_tests(app
     attached_fonts_test.cpp
     auto_bench_test.cpp
     auto_config_test.cpp
+    bar_layout_test.cpp
     bench_steps_test.cpp
     bridges_test.cpp
     build_history_test.cpp
