@@ -361,6 +361,11 @@ PlaySettings candidate_settings(const ChainCandidate& chain, PlaySettings base,
   return base;
 }
 
+PlaySettings trial_settings(const ChainCandidate& chain, PlaySettings base, const CalibrationModels& models) {
+  base.auto_cap = 0;
+  return candidate_settings(chain, std::move(base), models);
+}
+
 std::string describe(const ChainCandidate& chain) {
   std::string out = chain.span ? std::format("{}p · SPAN", chain.height) : std::string(i18n::tr("SPAN off"));
   out += chain.rife ? i18n::tr(" · RIFE (auto Instant)") : i18n::tr(" · no interpolation");
@@ -911,7 +916,7 @@ std::expected<MachineCalibration, Refusal> calibrate_machine(const BenchPlan& pl
     }
     const std::filesystem::path settings = plan.work_dir / std::format("chain-{}.toml", index);
     const CalibrationModels models = chain.finer ? finer_models(plan.matrices) : out.models;
-    if (auto written = save_settings(settings, candidate_settings(chain, base, models)); !written)
+    if (auto written = save_settings(settings, trial_settings(chain, base, models)); !written)
       return std::unexpected(std::move(written.error()));
     return play_variant(plan, Variant{.name = describe(chain), .settings = settings}, index, stop,
                         first ? plan.first_allowance : plan.build_allowance);
