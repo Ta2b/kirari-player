@@ -97,6 +97,9 @@ class Stages {
   // the host clock leads in its place, from media_us, until the next Flush. false: nothing changed (no audio,
   // or the host already leads).
   virtual bool audio_lost(std::uint32_t /*epoch*/, std::int64_t /*media_us*/) { return false; }
+  // No sound can come before a frame leaves: the source has been stopped on a frame it cannot deliver, and
+  // audio has played every packet read before it.
+  virtual bool sound_exhausted() const { return false; }
   // cmd::Quit to all threads.
   virtual void quit() = 0;
 };

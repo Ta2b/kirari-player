@@ -27,11 +27,13 @@ using namespace std::chrono_literals;
 // Screen without a window at the pace of a 200 Hz screen, in real time.
 struct RealtimeScreen final : Screen {
   test::FakeScreen record;
+  std::vector<std::int64_t> shown_at_us;  // host, one per presentation
   OutputSize size() const override { return {640, 360}; }
   std::expected<ScreenTiming, Refusal> show(const ShowRequest& request) override {
     std::this_thread::sleep_for(5ms);
     (void)record.show(request);
-    return ScreenTiming{.render_us = 100, .present_us = host_now_us()};
+    shown_at_us.push_back(host_now_us());
+    return ScreenTiming{.render_us = 100, .present_us = shown_at_us.back()};
   }
   SlotFree retire(const RingFrame& frame) override { return record.retire(frame); }
   void set_fullscreen(bool on) override { record.set_fullscreen(on); }
@@ -113,6 +115,21 @@ std::vector<RingFrame> shown_frames(const RealtimeScreen& screen) {
   return frames;
 }
 
+// The longest time a frame stayed before the next one.
+std::int64_t longest_hold_us(const RealtimeScreen& screen) {
+  std::int64_t longest = 0;
+  std::int64_t since = 0;
+  std::int64_t pts = kNoPts;
+  for (std::size_t i = 0; i < screen.record.shown.size(); ++i) {
+    const auto& frame = screen.record.shown[i].frame;
+    if (!frame || frame->pts_us == pts) continue;
+    if (pts != kNoPts) longest = std::max(longest, screen.shown_at_us[i] - since);
+    pts = frame->pts_us;
+    since = screen.shown_at_us[i];
+  }
+  return longest;
+}
+
 TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", "[app][pipeline]") {
   Playing playing;
   REQUIRE(playing.run([] { return false; }));
@@ -130,6 +147,37 @@ TEST_CASE("End-to-end playback: frames in order, audio master, subtitles, end", 
   // Audio leads: the last frame appears about 2 s after the first.
   CHECK(stats.frame_interval.median() > 30'000);
   CHECK(stats.frame_interval.median() < 50'000);
+}
+
+// With the source stopped on a frame nobody takes, the packets after a hole are never read: the frame would
+// wait for the sound, and the sound for the frame.
+TEST_CASE("The picture goes on when the audio track has nothing to play", "[app][pipeline]") {
+  std::string name;
+  std::pair<std::int64_t, std::int64_t> silent_ms;
+  SECTION("it ends before the video") {
+    name = "app-pipeline-short-audio.mkv";
+    silent_ms = {1'000, 4'000};
+  }
+  SECTION("it starts after the video") {
+    name = "app-pipeline-late-audio.mkv";
+    silent_ms = {0, 1'000};
+  }
+  SECTION("it has a hole") {
+    name = "app-pipeline-audio-hole.mkv";
+    silent_ms = {1'000, 2'000};
+  }
+  const auto file = media::test::write_clip(media::test::ClipSpec{
+      .name = name,
+      .frames = 100,
+      .audio_hole_ms = silent_ms,
+      .audio = {{.language = "jpn", .is_default = true}},
+  });
+  REQUIRE(file);
+  Playing playing(*file);
+  REQUIRE(playing.run([] { return false; }));
+  CHECK(longest_hold_us(playing.screen) < 300'000);
+  CHECK(playing.session->stats().dropped <= 5);
+  CHECK(playing.session->refusals().empty());  // nothing failed: no message
 }
 
 TEST_CASE("The file's chapters come with their kinds, read once", "[app][pipeline]") {

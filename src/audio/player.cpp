@@ -287,6 +287,7 @@ void AudioPlayer::start_epoch(std::uint32_t epoch) {
   output_->clear();
   trim_before_us_.reset();
   pushed_end_us_.reset();
+  last_packet_lost_ = false;
   epoch_begun_ = false;
   end_pending_ = false;
   ended_ = false;
@@ -364,7 +365,9 @@ void AudioPlayer::decode_next() {
   const AudioPacket packet = std::move(held_.front());
   held_.pop_front();
   if (decoder_) {
-    if (auto blocks = decoder_->decode(packet)) {
+    auto blocks = decoder_->decode(packet);
+    last_packet_lost_ = !blocks;
+    if (blocks) {
       queue(std::move(*blocks));
     } else {
       note_lost_packet(blocks.error());  // packet lost, playback goes on
@@ -482,12 +485,21 @@ bool AudioPlayer::align(PcmBlock& block) {
 
 // --- Published clock and following the master ---
 
-void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
-  // When SDL resamples the queue, its filter keeps a few frames for good (7 measured from 48 to 44.1 kHz): a
-  // queue down to them is drained, or the clock would run without leaving that position.
+// When SDL resamples the queue, its filter keeps a few frames for good (7 measured from 48 to 44.1 kHz): a
+// queue down to them is drained, or the clock would run without leaving that position.
+bool AudioPlayer::drained(const DeviceReading& reading) const {
   constexpr std::int64_t kResamplerTailFrames = 64;
-  const bool drained = reading.consumed_frames + kResamplerTailFrames >= output_->pushed_frames();
-  if (drained && ended_) {
+  return reading.consumed_frames + kResamplerTailFrames >= output_->pushed_frames();
+}
+
+bool AudioPlayer::dry() const {
+  return decoder_ && !output_retry_us_ && !last_packet_lost_ && held_.empty() && ready_.empty() &&
+         drained(output_->reading());
+}
+
+void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
+  const bool empty = drained(reading);
+  if (empty && ended_) {
     // End of track: nothing more will come, the clock continues on the host, at speed 1. If it had stopped
     // (lack of frames before the end, pause), it starts again from where it was; if it was running at the
     // speed corrected by the PLL, it keeps its position and takes back the host's speed.
@@ -503,8 +515,8 @@ void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
   }
   // When frames run out, master audio stops: the image waits for it.
   std::int64_t media_us = heard_us;
-  double rate = drained ? 0.0 : output_->ratio();
-  if (config_.pll && !drained) {
+  double rate = empty ? 0.0 : output_->ratio();
+  if (config_.pll && !empty) {
     // The filtered heard − host difference: the jitter of the reading instant does not pass into the clock;
     // the followed drift corrects the published speed, by ±0.05% at most.
     const double interval = last_publish_us_ ? static_cast<double>(reading.host_us - *last_publish_us_) : 0.0;

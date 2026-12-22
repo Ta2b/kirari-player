@@ -83,6 +83,7 @@ bool AudioThread::push_packet(AudioPacket&& packet) {
 void AudioThread::run(const std::stop_token& stop) {
   const std::shared_ptr<spdlog::logger> log = make_logger();
   while (auto message = inbox_.wait(stop)) {
+    dry_.store(false);  // a packet gives its place back before its sound is counted
     // No exception leaves the loop: the faulty message is lost, the thread continues.
     try {
       std::visit([this](auto&& m) { player_->handle(std::forward<decltype(m)>(m)); }, std::move(*message));
@@ -91,6 +92,7 @@ void AudioThread::run(const std::stop_token& stop) {
     } catch (...) {
       log->error("message lost (unknown exception)");
     }
+    dry_.store(player_->dry());
   }
 }
 

@@ -165,6 +165,7 @@ void SourceLoop::recover_position() {
 // priming starts over.
 void SourceLoop::forget_position() {
   held_frame_.reset();
+  tell_held_back(false);
   last_dropped_.reset();
   reserve_.clear();
   keys_.clear();
@@ -183,8 +184,12 @@ SourceLoop::Progress SourceLoop::advance() {
   if (held_frame_) {
     DecodedFrame copy = *held_frame_;  // a copy: a refusal consumes nothing
     copy.epoch = epoch_;
-    if (!links_.frames->try_push(std::move(copy))) return Progress::Blocked;
+    if (!links_.frames->try_push(std::move(copy))) {
+      tell_held_back(side_clear);
+      return Progress::Blocked;
+    }
     held_frame_.reset();
+    tell_held_back(false);
     primed_ = true;
     return Progress::Moved;
   }
@@ -194,6 +199,10 @@ SourceLoop::Progress SourceLoop::advance() {
   if (!side_clear && primed_ && reserve_.bytes() >= links_.reserve_bytes / 2) return Progress::Blocked;
   if (idle_) return Progress::Idle;
   return decode();
+}
+
+void SourceLoop::tell_held_back(bool on) {
+  if (std::exchange(held_back_, on) != on) links_.listener->held_back(on);
 }
 
 SourceLoop::Progress SourceLoop::decode() {

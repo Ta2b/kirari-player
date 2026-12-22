@@ -82,6 +82,8 @@ struct ClipSpec {
   std::vector<std::int64_t> frame_ticks;
   int video_delay = 0;  // pts of the first video image, in images; audio starts at audio_start_ms
   std::int64_t audio_start_ms = 0;
+  // From when to when the PCM tracks have no packet: a hole, a late start or an early end. {0, 0}: none.
+  std::pair<std::int64_t, std::int64_t> audio_hole_ms;
   ColorSpec color;
   // Side video tracks without packets (MPEG-4): announced width and height, beside the main video.
   std::vector<std::pair<int, int>> extra_videos;

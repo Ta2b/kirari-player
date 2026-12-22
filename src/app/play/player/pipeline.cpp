@@ -228,6 +228,7 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
   p->video_ = std::move(*video);
   p->mail_.attach_video(p->video_.get());
   p->stages_ = std::make_unique<ThreadStages>(StageLinks{.source = &p->source_inbox_,
+                                                         .mail = &p->mail_,
                                                          .video = p->video_.get(),
                                                          .audio = p->audio_.get(),
                                                          .audio_bridge = p->audio_bridge_.get(),
@@ -588,10 +589,6 @@ SessionConfig Pipeline::session_config() const {
   return SessionConfig{
       .duration_us = duration_us_,
       .played_duration_us = played_duration_us_,
-      .audio_end_us = audio_track_ && audio_track_->duration_us > 0 &&
-                              audio_track_->duration_us + 1'000'000 < duration_us_
-                          ? audio_track_->duration_us
-                          : 0,
       .chapters = chapters_,
       .parts = parts_,
       .subtitles = subtitle_track_.has_value(),

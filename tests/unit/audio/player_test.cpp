@@ -338,6 +338,34 @@ TEST_CASE("AudioPlayer: the clock waits for the missing audio when SDL keeps a f
   CHECK(rig.clock().rate == 0.0);
 }
 
+TEST_CASE("AudioPlayer: dry once everything received has been played, not when the track cannot be heard",
+          "[audio][player]") {
+  Rig rig;
+  const EncodedClip clip = encode_sine({.seconds = 0.1});
+  CHECK_FALSE(rig.player->dry());  // no track open
+  rig.player->handle(AudioTrack{clip.codec});
+  CHECK(rig.player->dry());  // a track that starts late
+  for (AudioPacket packet : clip.packets) rig.player->handle(std::move(packet));
+  CHECK_FALSE(rig.player->dry());
+  rig.player->handle(Command{cmd::Play{}});
+  const std::int64_t t0 = rig.now_us();
+  rig.player->handle(rig.fake->play(2'400, t0 + 50'000));
+  CHECK_FALSE(rig.player->dry());
+  rig.player->handle(rig.fake->play(2'400, t0 + 100'000));
+  CHECK(rig.player->dry());
+  // A packet the decoder refuses: the sound is missing, not absent.
+  const EncodedClip aac = encode_sine({.encoder = "aac", .seconds = 0.1});
+  rig.player->handle(AudioTrack{aac.codec});
+  rig.player->handle(AudioPacket{.data = std::vector<std::uint8_t>(64, 0xFF), .pts_us = 100'000});
+  CHECK_FALSE(rig.player->dry());
+  // Without an output, the sound does not play at all.
+  rig.player->handle(Flush{.epoch = 1});
+  CHECK(rig.player->dry());
+  rig.fake->fail_reopens(1);
+  rig.player->handle(DeviceRemoved{});
+  CHECK_FALSE(rig.player->dry());
+}
+
 TEST_CASE("AudioPlayer: the PLL filters the jitter of the device readings", "[audio][player][clock]") {
   // The device reads 10 ms every 10 ms; the host instant of each reading jitters by ±2 ms. The error of the
   // published clock, read at the true instant of each reading, has a standard deviation divided by at least

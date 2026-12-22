@@ -420,6 +420,8 @@ class Writer {
         continue;
       }
       for (int k = 0; k < packets; ++k) {
+        const std::int64_t at_ms = std::int64_t{k} * kSamplesPerPacket * 1000 / kSampleRate;
+        if (at_ms >= spec_.audio_hole_ms.first && at_ms < spec_.audio_hole_ms.second) continue;
         if (av_new_packet(out_.packet, static_cast<int>(pcm.size())) < 0) return fail("audio packet");
         std::copy(pcm.begin(), pcm.end(), out_.packet->data);
         out_.packet->pts = out_.packet->dts =

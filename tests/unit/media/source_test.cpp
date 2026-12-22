@@ -177,6 +177,25 @@ TEST_CASE("SourceThread: a refusing sink makes it wait for a Credit, without a b
   CHECK(source.listener.wait_end(0));
 }
 
+TEST_CASE("SourceThread: a frame nobody takes is told, until it leaves", "[media][source]") {
+  Running source(full_clip(), 2);
+  REQUIRE(source.listener.wait_held_back());
+  CHECK(source.sink.queued() == 2);
+  for (int n = 0; n < 30; ++n) CHECK(source.pop().pts_us == n * kFrameUs);
+  CHECK(source.listener.wait_end(0));
+  CHECK_FALSE(source.listener.is_held_back());
+}
+
+TEST_CASE("SourceThread: with audio packets still to deliver, the source is not said held back",
+          "[media][source]") {
+  auto audio = PacketQueue::create({.max_duration_us = 20'000}, [] {});  // full at the first packet
+  REQUIRE(audio.has_value());
+  Running source(full_clip(), 2, 0, {{.track = 1, .sink = audio->get()}});
+  REQUIRE(source.sink.wait_refusals(1));
+  std::this_thread::sleep_for(50ms);
+  CHECK_FALSE(source.listener.is_held_back());
+}
+
 TEST_CASE("SourceThread: Flush then exact seek deliver the frame visible at the target", "[media][source]") {
   Running source(seek_clip(), 2);
   std::uint32_t last_id = 0;

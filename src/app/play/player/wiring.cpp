@@ -76,6 +76,15 @@ void MainMail::failed(const Refusal& refusal) {
   report("source", refusal, !refusal.recoverable);
 }
 
+void MainMail::held_back(bool on) {
+  held_back_since_us_.store(on ? host_now_us() : kNoPts);
+}
+
+std::int64_t MainMail::source_held_back_us(std::int64_t host_us) const {
+  const std::int64_t since = held_back_since_us_.load();
+  return since == kNoPts ? 0 : host_us - since;
+}
+
 ThreadReport MainMail::reporter(std::string stage) {
   return ThreadReport([this, stage = std::move(stage)](const Refusal& refusal) {
     report(stage, refusal, refusal.code == RefusalCode::ThreadFailed || is_fatal_stage_key(refusal.key));
@@ -89,6 +98,9 @@ void MainMail::report(std::string stage, const Refusal& refusal, bool fatal) {
 }
 
 // --- Orders to the threads ---
+
+// The source stops at each frame while playback runs, for one frame at most: beyond, nobody takes them.
+constexpr std::int64_t kSourceStuckUs = 80'000;
 
 bool ThreadStages::flush(std::uint32_t epoch) {
   flushed_epoch_ = epoch;
@@ -172,6 +184,11 @@ bool ThreadStages::audio_lost(std::uint32_t epoch, std::int64_t media_us) {
   links_.lead->lead_with_host(true);
   audio_lost_ = true;
   return true;
+}
+
+bool ThreadStages::sound_exhausted() const {
+  return links_.audio != nullptr && links_.mail->source_held_back_us(host_now_us()) >= kSourceStuckUs &&
+         links_.audio->dry();
 }
 
 bool ThreadStages::request_subtitles(const subs::RenderRequest& request) {

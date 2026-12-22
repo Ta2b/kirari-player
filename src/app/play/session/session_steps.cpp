@@ -129,12 +129,12 @@ void Session::watch_clock(const ClockSnapshot& now, std::int64_t host_now) {
     clock_stalled_since_us_ = host_now;
     return;
   }
-  // Past the known end of the audio track, the host clock leads at once and without a message: it is not a
-  // failure, the video continues alone.
-  const bool audio_over = config_.audio_end_us > 0 && current_->pts_us >= config_.audio_end_us - 200'000;
-  if (host_now - *clock_stalled_since_us_ < (audio_over ? 0 : audio_stall_grace_us_)) return;
+  // Where the track is silent (gap, late start, end before the video), the frame waits for a sound the source
+  // only reads once the frame has left: the host clock leads at once and without a message, nothing failed.
+  const bool silent = stages_.sound_exhausted();
+  if (!silent && host_now - *clock_stalled_since_us_ < audio_stall_grace_us_) return;
   clock_stalled_since_us_.reset();
-  if (!stages_.audio_lost(epoch_, current_->pts_us) || audio_over) return;
+  if (!stages_.audio_lost(epoch_, current_->pts_us) || silent) return;
   audio_stall_grace_us_ = kAudioStallRepeatUs;  // the audio has already failed: faster next time
   on_refusal({.stage = "main",
               .refusal = {RefusalCode::DeviceUnavailable, i18n::tr("audio missing: the display clock leads")},

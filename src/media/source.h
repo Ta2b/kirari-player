@@ -64,6 +64,9 @@ class SourceListener {
   virtual ~SourceListener() = default;
   virtual void end_of_stream(std::uint32_t epoch, const ReadExtent& read) = 0;
   virtual void failed(const Refusal& refusal) = 0;
+  // on: an image finds no room and every packet read before it is delivered, so nothing more is read; false
+  // once it has left. Called for each change.
+  virtual void held_back(bool /*on*/) {}
 };
 
 struct PacketRoute {
