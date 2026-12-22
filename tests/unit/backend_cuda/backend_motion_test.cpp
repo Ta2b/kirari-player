@@ -219,7 +219,8 @@ TEST_CASE("CUDA backend: warp and blend by the motion, against the reference",
               .tolerance = 2e-3});
 }
 
-TEST_CASE("CUDA backend: exact warp at widths of 128 and 192 bytes (C01-01)", "[backend_cuda][cuda]") {
+TEST_CASE("CUDA backend: exact warp at widths of 128 and 192 bytes (C01-01)",
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   // Widths of 128 and 192 bytes: the read stays exact, up to the output's FP16 rounding.
   check_warp({.pw = 64,
@@ -452,7 +453,7 @@ float drawn(int c, int x, int y, int w, int h) {
 }
 
 TEST_CASE("CUDA backend: the real AnimeJaNai SPAN in native FP16 against the FP32 interpreter (B40-03)",
-          "[backend_cuda][cuda][span]") {
+          "[backend_cuda][cuda][span][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   const std::filesystem::path model(KIRARI_SPAN_MODEL);
   if (!std::filesystem::is_regular_file(model)) SKIP("AnimeJaNai model missing: " + core::to_utf8(model));

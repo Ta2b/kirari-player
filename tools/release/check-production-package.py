@@ -31,7 +31,10 @@ PLAYER_FILES = {
     "linux": {"kirari", "kirari-package.txt", "kirari-files.txt", "LICENSE", "THIRD_PARTY_NOTICES.md"},
     "windows": {"kirari.exe", "kirari-package.txt", "kirari-files.txt", "LICENSE", "THIRD_PARTY_NOTICES.md"},
 }
-PLAYER_DIRS = {"linux": {"luts", "lib", "fonts"}, "windows": {"luts"}}
+PLAYER_DIRS = {"linux": {"luts", "lib", "fonts", "licenses"}, "windows": {"luts", "licenses"}}
+# The licence texts the shipped libraries require beside them (LGPL, copyright notices), by component:
+# licenses/<name>/… under Linux (linux-from-source.sh), licenses/<port>.txt under Windows (vcpkg's copyright).
+REQUIRED_LICENCES = {"ffmpeg", "libplacebo", "libass", "sdl3"}
 
 
 def manifest():
@@ -137,7 +140,10 @@ def check(entries, platform, without_models, without_cuda=False):
             fold = str.casefold if platform == "windows" else str
             actual |= {f for f in PLAYER_FILES[platform] if fold(f) == key}
             actual |= {d + "/" for d in PLAYER_DIRS[platform] if len(path.parts) > 1 and fold(d) == fold(path.parts[0])}
+            if len(path.parts) > 1 and path.parts[0].casefold() == "licenses":
+                actual.add("licenses/" + path.parts[1].split(".")[0].casefold())
     wanted_player = PLAYER_FILES[platform] | {d + "/" for d in PLAYER_DIRS[platform]}
+    wanted_player |= {"licenses/" + name for name in REQUIRED_LICENCES}
     missing = (required | wanted_modules | shared_dlls | wanted_player) - actual
     if missing:
         raise ValueError("missing production files: " + ", ".join(sorted(missing)))

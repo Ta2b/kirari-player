@@ -87,7 +87,7 @@ double snr_db(const std::vector<double>& expected, const std::vector<double>& go
 // The native FP16 SPAN follows the FP16 reference (nets/span/ref.h), which computes the same network in 64
 // channels, f32 sums. At 48 real channels, the native body computes in 48. Only the order of the sums and
 // their f16, or f32, remain (SpanNativeSums).
-TEST_CASE("Native FP16 SPAN: follows the FP16 reference", "[cuda][span_native]") {
+TEST_CASE("Native FP16 SPAN: follows the FP16 reference", "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const int real = GENERATE(48, 64);
   const SpanNativeSums sums = GENERATE(SpanNativeSums::F16, SpanNativeSums::F32);
@@ -127,7 +127,8 @@ TEST_CASE("Native FP16 SPAN: follows the FP16 reference", "[cuda][span_native]")
 
 // The shared weights (SpanFp8Weights::shared_weights) only change where the weights of each step come from:
 // the same products, the same order of the sums. The output must be that of the ordinary path, to the bit.
-TEST_CASE("Native FP16 SPAN: the shared weights render the same output to the bit", "[cuda][span_native]") {
+TEST_CASE("Native FP16 SPAN: the shared weights render the same output to the bit",
+          "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const int real = GENERATE(48, 64);
   const SpanNativeSums sums = GENERATE(SpanNativeSums::F16, SpanNativeSums::F32);
@@ -209,7 +210,7 @@ void check_layered_tiles(SpanFp8Net& net, const DeviceBytes& in, const DeviceByt
 // Winograd rounds differently from the direct convolution. For each, a band of odd height must keep the same
 // phase and the same bits as the computation without bands.
 TEST_CASE("Native FP16 SPAN: Winograd follows the direct path, and the bands do not change it",
-          "[cuda][span_native]") {
+          "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   const auto [channels, mode] =
       GENERATE(std::pair(64, SpanWinograd::Vertical), std::pair(48, SpanWinograd::Vertical),
@@ -254,7 +255,7 @@ TEST_CASE("Native FP16 SPAN: Winograd follows the direct path, and the bands do 
 // time) renders the bits of the full area: a row folded too early would only show lower in the frame. 320
 // rows (160 at half resolution) in bands of 32: the 64-row depth folds them.
 TEST_CASE("Native FP16 SPAN: the compact work area renders the bits of the full area",
-          "[cuda][span_native]") {
+          "[cuda][span_native][parity]") {
   if (!native_fp16_device()) SKIP("no GPU where the native FP16 SPAN runs");
   constexpr int height = 320, width = kWidth;
   constexpr std::size_t count = std::size_t{3} * height * width;

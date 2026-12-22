@@ -23,6 +23,7 @@ int mkv_chapters(const std::uint8_t* data, std::size_t size);  // an MKV's chapt
 int onnx(const std::uint8_t* data, std::size_t size);            // ONNX model (protobuf)
 int srt(const std::uint8_t* data, std::size_t size);             // SRT, encoding included
 int cube(const std::uint8_t* data, std::size_t size);            // LUT .cube
+int episode_names(const std::uint8_t* data, std::size_t size);   // episode read in a file name and its folder
 int manifest(const std::uint8_t* data, std::size_t size);        // update manifest
 int options(const std::uint8_t* data, std::size_t size);         // command line
 int update_state(const std::uint8_t* data, std::size_t size);    // update.toml

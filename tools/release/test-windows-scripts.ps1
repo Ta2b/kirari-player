@@ -72,6 +72,31 @@ try {
 } finally {
   Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
+# The installer's versions: a prerelease keeps its suffix for the user, never in the version resource, which
+# ISCC refuses unless it is dotted numbers.
+$versionWork = Join-Path ([System.IO.Path]::GetTempPath()) "kirari-setup-version-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Path $versionWork | Out-Null
+try {
+  $lists = Join-Path $versionWork "CMakeLists.txt"
+  Set-Content $lists "project(kirari`n  VERSION 1.2.3`n  LANGUAGES CXX)"
+  $setupVersion = Join-Path $PSScriptRoot "windows/setup-version.ps1"
+  foreach ($case in @(@("v1.2.3-rc.1", "1.2.3-rc.1"), @("v1.2.3", "1.2.3"), @("", "1.2.3"))) {
+    $got = @(& pwsh -NoProfile -File $setupVersion -Tag $case[0] -CMakeLists $lists)
+    $want = @("/DAppVer=$($case[1])", "/DAppVerNum=1.2.3")
+    if (($got -join "|") -ne ($want -join "|")) {
+      Write-Host "FAIL: setup versions for tag '$($case[0])': $($got -join ' ')"; $fail = $true
+    } else { Write-Host "ok: setup versions for tag '$($case[0])'" }
+  }
+  $iss = Get-Content (Join-Path $PSScriptRoot "windows/kirari.iss") -Raw
+  if ($iss -notmatch '(?m)^VersionInfoVersion=\{#AppVerNum\}\r?$') {
+    Write-Host "FAIL: kirari.iss gives VersionInfoVersion something else than AppVerNum"; $fail = $true
+  } else { Write-Host "ok: kirari.iss gives VersionInfoVersion the numeric version" }
+  if ($iss -match '(?m)^UsePreviousAppDir=no') {
+    Write-Host "FAIL: kirari.iss forgets the folder of the previous installation"; $fail = $true
+  } else { Write-Host "ok: kirari.iss keeps the folder of the previous installation" }
+} finally {
+  Remove-Item -Recurse -Force $versionWork -ErrorAction SilentlyContinue
+}
 # The last case expected to be refused leaves $LASTEXITCODE at 1: without "exit 0", pwsh -command would return
 # that code and the step would fail even though all cases passed.
 if ($fail) { exit 1 }

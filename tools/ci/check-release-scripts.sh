@@ -48,7 +48,8 @@ public_stage() {  # player folder, module suffix
     touch "$1/models/$name"
   done < "$R/models-production.txt"
   # The player's own files, and the list of every file the updater reads (kirari-files.txt).
-  local player=(kirari-package.txt LICENSE THIRD_PARTY_NOTICES.md luts/a.cube)
+  local player=(kirari-package.txt LICENSE THIRD_PARTY_NOTICES.md luts/a.cube licenses/ffmpeg.txt licenses/libplacebo.txt
+    licenses/libass.txt licenses/sdl3.txt)
   if [ "$2" = dll ]; then player+=(kirari.exe); else player+=(kirari lib/libSDL3.so.0 fonts/a.otf); fi
   for name in "${player[@]}"; do mkdir -p "$(dirname "$1/$name")" && touch "$1/$name"; done
   (cd "$1" && find . -type f ! -name kirari-files.txt | sed 's|^\./||' | LC_ALL=C sort > kirari-files.txt)
@@ -184,5 +185,25 @@ old_report="$(hardware_report "$work/hw-pass.xml" "$work/cases-pass" "$work/pari
 python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1])); del r["cases"]; json.dump(r, open(sys.argv[1], "w"))' "$old_report"
 expect 0 "hardware report written before the case reports" "" \
   python3 -I "$R/hardware_report.py" check --sha "$sha" --platform linux "$old_report"
+
+# The shipped models: the list is models-production.txt's, and no workflow keeps a copy of its own.
+mkdir -p shipped
+while IFS= read -r name; do
+  case "$name" in ''|\#*) continue;; esac
+  mkdir -p "$(dirname "shipped/$name")" && touch "shipped/$name"
+done < "$R/models-production.txt"
+expect 0 "every shipped model present" "" "$R/check-shipped-models.sh" shipped rife temporalfix
+rm "shipped/$(grep -m1 '^rife/.*\.onnx$' "$R/models-production.txt")"
+expect 1 "a shipped model missing" "shipped model missing: rife/" "$R/check-shipped-models.sh" shipped rife temporalfix
+expect 1 "no model selected" "no shipped model selected" "$R/check-shipped-models.sh" shipped nothing
+workflows_models() {  # the .onnx names written in the workflows that check models, absent from the manifest
+  local name
+  grep -ohE '[A-Za-z0-9_.-]+\.onnx\b' "$R/../../.github/workflows/ci.yml" "$R/../../.github/workflows/release-linux.yml" |
+    sort -u | while IFS= read -r name; do
+      grep -qE "/${name//./\\.}\$" "$R/models-production.txt" || echo "model not shipped, named by a workflow: $name"
+    done
+}
+expect 0 "the workflows name no model outside models-production.txt" "" bash -c \
+  '[ -z "$1" ] || { printf "%s\n" "$1" >&2; exit 1; }' _ "$(workflows_models)"
 
 exit "$fail"

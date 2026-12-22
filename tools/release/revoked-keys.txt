@@ -1,0 +1,7 @@
+# Update public keys the player must no longer trust (64 hexadecimal digits, one per line). sign-manifest.sh writes
+# every key of this list into each manifest's revoked_keys, so that a revocation is never lost by the next release:
+# a player that missed the manifest that revoked a key still learns it from any later one.
+#
+# Revoking a key (stolen or lost): add its public key here and merge, then sign a manifest with the other key
+# (tools/release/sign-manifest.sh, see docs/verifying-releases.md). sign-manifest.sh refuses a --revoke key that is
+# not listed here. A key is never removed from this list.

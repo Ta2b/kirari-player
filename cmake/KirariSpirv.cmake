@@ -83,6 +83,9 @@ if(NOT kirari_min_api MATCHES "VK_API_VERSION_1_([0-9]+)")
   message(FATAL_ERROR "kMinApiVersion not found in src/gpu/vulkan/compute/vulkan.h")
 endif()
 set(KIRARI_SPIRV_TARGET_ENV "vulkan1.${CMAKE_MATCH_1}" CACHE INTERNAL "Target environment of glslc and spirv-val")
+# A change of kMinApiVersion reconfigures: without it, the shaders stayed compiled for the old environment.
+set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+             "${CMAKE_CURRENT_LIST_DIR}/../src/gpu/vulkan/compute/vulkan.h")
 
 # One command per shader: glslc to a temporary .spv, spirv-val, then the list of words. The .inc is only
 # written after a successful validation: a refused module never stays up to date.
@@ -97,6 +100,10 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
   set(validate "")
   if(KIRARI_SPIRV_VAL AND NOT name IN_LIST KIRARI_SPIRV_UNCHECKED)
     set(validate COMMAND "${KIRARI_SPIRV_VAL}" --target-env "${KIRARI_SPIRV_TARGET_ENV}" "${spv}")
+  endif()
+  set(spirv_tools "")
+  if(separate_opt)
+    list(APPEND spirv_tools "${KIRARI_SPIRV_OPT}")
   endif()
   get_filename_component(source_dir "${source}" DIRECTORY)
   set(glslc_opt -O)
@@ -118,8 +125,9 @@ function(_kirari_spirv_command source name defines out_dir out_inc)
     ${separate_opt}
     ${validate}
     COMMAND "${CMAKE_COMMAND}" -DKIRARI_SPIRV_IN=${spv} -DKIRARI_SPIRV_OUT=${inc} -P "${KIRARI_SPIRV_SCRIPT}"
+    # The tools too: a new glslc or spirv-opt (SDK update) recompiles every shader.
     DEPENDS "${source}" "${KIRARI_KERNELS_GLSL_DIR}/kirari_kernels_spec.glsl" kirari_kernels_glsl_header
-            "${KIRARI_SPIRV_SCRIPT}"
+            "${KIRARI_SPIRV_SCRIPT}" "${KIRARI_GLSLC}" ${spirv_tools}
     DEPFILE "${dep}"
     COMMENT "SPIR-V ${name}"
     VERBATIM)

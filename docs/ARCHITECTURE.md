@@ -39,7 +39,7 @@ slice, statistics), `sched/` (queue, deferred steps, clock), `device/` (card fam
 the CUDA backend does not link it. Code shared between networks lives with its backend, and is searched there before
 writing another copy:
 
-- CUDA: `src/gpu/nvidia/kernels/` (`ptx.cuh`: `cp.async`, `ldmatrix`, `mma` and the warp reductions; `conv/`: the
+- CUDA: `src/gpu/nvidia/kernels/` (`ptx.cuh`: `cp.async`, `ldmatrix`, `mma` and a quad sum over four lanes; `conv/`: the
   convolution engine; `warp/`: bilinear sampling, warp and blend);
 - GLSL: `src/kernels/glsl/` (`common.glsl`, `half.glsl`, `tensor.glsl`, `planes.glsl`) and the constants generated
   from `src/kernels/spec` (`glsl.cpp`);

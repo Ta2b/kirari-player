@@ -283,7 +283,7 @@ TEST_CASE("Fused RIFE: a SPAN on the same lane does not erase the kept encoding 
 }
 
 TEST_CASE("Fused RIFE: the encoding reused from one call to the next renders the same bytes",
-          "[.rife_fused][backend_cuda][cuda]") {
+          "[.rife_fused][backend_cuda][cuda][parity]") {
   SECTION("4.22 lite, image") {
     kept_encoding_is_exact("rife_v4.22_lite.onnx", false);
   }

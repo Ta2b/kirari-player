@@ -45,7 +45,7 @@ kernels::Siting siting_of(ChromaSiting siting) {
 }  // namespace
 
 TEST_CASE("CUDA backend: ingestion follows the chroma filter and the siting (B03-02)",
-          "[backend_cuda][cuda]") {
+          "[backend_cuda][cuda][parity]") {
   if (!has_cuda()) SKIP("no NVIDIA GPU");
   const kernels::Filter filter = GENERATE(kernels::Filter::Spline36, kernels::Filter::Bilinear);
   const ChromaSiting siting = GENERATE(ChromaSiting::Left, ChromaSiting::Center, ChromaSiting::TopLeft);

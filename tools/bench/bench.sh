@@ -3,7 +3,7 @@
 # rounds, a new process at each pass, and summarises with bench_summary.py.
 #
 #   flock ~/kirari-reports/gpu-bench.lock tools/bench/bench.sh \
-#     --a="OPTIONS" --b="OPTIONS" --excerpts=extracts.tsv --output=DIR [--rounds=3] [--seconds=60] [--kirari=PATH]
+#     --a="OPTIONS" --b="OPTIONS" --excerpts=extracts.tsv --output=DIR [--rounds=5] [--seconds=60] [--kirari=PATH]
 #     [--a-env="VAR=VALUE ..."] [--b-env="VAR=VALUE ..."] [--data=FOLDER]
 #
 # --a-env, --b-env: environment of each variant, for the KIRARI_AB_ trials of the registry
@@ -14,7 +14,7 @@
 # forced.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-A=""; B=""; A_ENV=""; B_ENV=""; DATA=""; EXCERPTS=""; OUT=""; ROUNDS=3; SECONDS_PLAYED=60; Kirari="${Kirari:-kirari}"
+A=""; B=""; A_ENV=""; B_ENV=""; DATA=""; EXCERPTS=""; OUT=""; ROUNDS=5; SECONDS_PLAYED=60; Kirari="${Kirari:-kirari}"
 for arg in "$@"; do
   case "$arg" in
     --a=*) A="${arg#--a=}" ;;

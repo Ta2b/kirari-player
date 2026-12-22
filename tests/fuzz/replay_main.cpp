@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <random>
 #include <string>
 #include <string_view>
@@ -52,6 +53,7 @@ constexpr std::array kTargets{
     Named{"onnx", &kirari::fuzz::onnx},
     Named{"srt", &kirari::fuzz::srt},
     Named{"cube", &kirari::fuzz::cube},
+    Named{"episode_names", &kirari::fuzz::episode_names},
     Named{"manifest", &kirari::fuzz::manifest},
     Named{"options", &kirari::fuzz::options},
     Named{"update_state", &kirari::fuzz::update_state},
@@ -178,7 +180,11 @@ void run(Target target, const Bytes& input, long number, const std::filesystem::
     return;
   }
   g_current = static_cast<std::sig_atomic_t>(number);
-  static_cast<void>(target(input.data(), input.size()));
+  // A copy at the exact size: a mutated vector keeps the capacity of a longer input, in which ASan does not
+  // see a read past the end.
+  const auto exact = std::make_unique_for_overwrite<std::uint8_t[]>(input.size());
+  std::ranges::copy(input, exact.get());
+  static_cast<void>(target(exact.get(), input.size()));
 }
 
 }  // namespace

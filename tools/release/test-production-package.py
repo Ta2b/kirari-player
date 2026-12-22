@@ -45,6 +45,9 @@ class ProductionTests(unittest.TestCase):
                   "THIRD_PARTY_NOTICES.md", "luts/Anime.cube"]
         if platform == "linux":
             player += ["lib/libSDL3.so.0", "fonts/NotoSansCJKjp-Regular.otf"]
+            player += [f"licenses/{name}/LICENSE" for name in ("ffmpeg", "libplacebo", "libass", "sdl3")]
+        else:
+            player += [f"licenses/{name}.txt" for name in ("ffmpeg", "libplacebo", "libass", "sdl3")]
         for name in player:
             path = root / name
             path.parent.mkdir(exist_ok=True, parents=True)
@@ -109,6 +112,8 @@ class ProductionTests(unittest.TestCase):
                 self.assertEqual(self.check("--stage", root, platform).returncode, 0)
                 needed = ["luts/Anime.cube", "kirari-package.txt", "LICENSE"]
                 needed += ["lib/libSDL3.so.0", "fonts/NotoSansCJKjp-Regular.otf"] if platform == "linux" else ["kirari.exe"]
+                # The LGPL text of FFmpeg, beside its libraries.
+                needed += ["licenses/ffmpeg/LICENSE"] if platform == "linux" else ["licenses/ffmpeg.txt"]
                 for name in needed:
                     with self.subTest(platform=platform, missing=name):
                         content = (root / name).read_bytes()

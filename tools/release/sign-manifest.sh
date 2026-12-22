@@ -5,7 +5,9 @@
 #       VERSION CHANNEL ARCHIVE-FOLDER BASE-URL [NOTES-URL]
 #
 #   --revoke  public key (64 hexadecimal digits) written into revoked_keys BEFORE signing: the stolen
-#             or lost key that players must no longer trust.
+#             or lost key that players must no longer trust. It must be listed in revoked-keys.txt, whose
+#             keys every manifest carries, with or without --revoke (KIRARI_REVOKED_KEYS names another
+#             list, for the tests).
 #   VERSION   0.5.0 (or 0.5.0-rc.1)             CHANNEL stable (the pre-release channel is removed: only the value
 #                                               "stable" is written, the player no longer reads this field)
 #   FOLDER    contains kirari-linux-x64.tar.gz, kirari-windows-x64.zip, kirari-macos-arm64.zip, and the files users
@@ -29,7 +31,23 @@ while [ $# -gt 0 ] && [ "$1" = --revoke ]; do
   revoke+=("$hex")
   shift 2
 done
-[ $# -ge 4 ] || { sed -n '2,16p' "$0"; exit 2; }
+[ $# -ge 4 ] || { sed -n '2,18p' "$0"; exit 2; }
+# The versioned list: a revocation stays in every later manifest.
+revoked_list="${KIRARI_REVOKED_KEYS:-$(dirname "$0")/revoked-keys.txt}"
+[ -f "$revoked_list" ] || { echo "revoked keys list missing: $revoked_list" >&2; exit 2; }
+listed=()
+while IFS= read -r line; do
+  line="${line%$'\r'}"
+  case "$line" in ''|\#*) continue;; esac
+  hex=$(printf '%s' "$line" | tr 'A-F' 'a-f')
+  [[ "$hex" =~ ^[0-9a-f]{64}$ ]] || { echo "$revoked_list: $line is not a public key of 64 hexadecimal digits" >&2; exit 2; }
+  listed+=("$hex")
+done < "$revoked_list"
+for hex in "${revoke[@]}"; do
+  printf '%s\n' "${listed[@]}" | grep -qxF "$hex" ||
+    { echo "--revoke: $hex is not in $revoked_list: add it there first, so that every later release keeps it" >&2; exit 2; }
+done
+revoke=("${listed[@]}")
 version=$1 channel=$2 dir=$3 base=$4 notes=${5:-}
 key=${AJP_UPDATE_KEY:?AJP_UPDATE_KEY: path of the Ed25519 private key (PEM)}
 

@@ -49,11 +49,19 @@ def read_stats(path):
         header = handle.readline().rstrip("\n").split("\t")
         if header not in (COLUMNS, COLUMNS + FEEDBACK, COLUMNS + FEEDBACK + INPUT):
             raise ValueError(f"{path}: unexpected header ({len(header)} columns, {len(COLUMNS)} expected)")
+        rejected = 0
         for line in handle:
             fields = line.rstrip("\n").split("\t")
             if len(fields) != len(header):
+                rejected += 1
                 continue
             rows.append(dict(zip(header, fields)))
+    # A player stopped while writing leaves one truncated last line; more means a damaged run, whose means
+    # would silently lose measurements.
+    if rejected:
+        print(f"{path}: {rejected} line(s) without the {len(header)} columns left out", file=sys.stderr)
+    if rejected > 1:
+        raise ValueError(f"{path}: {rejected} malformed lines, the run is damaged")
     return rows
 
 
@@ -222,6 +230,19 @@ def selftest():
         assert verdict([10.0] * 3, [12.0] * 3, higher_is_better=False).startswith("to confirm")
         assert verdict([120.0] * 5, [90.0] * 5, higher_is_better=True) == "regression"
         assert verdict([12.0] * 5, [10.0] * 5, higher_is_better=False) == "confirmed gain"
+        # A truncated last line is left out; more malformed lines refuse the run.
+        damaged = os.path.join(tmp, "damaged.tsv")
+        with open(damaged, "w", encoding="utf-8") as f:
+            f.write(table(0, 10) + "1\t2\n")
+        assert len(read_stats(damaged)) == 10
+        with open(damaged, "w", encoding="utf-8") as f:
+            f.write(table(0, 10) + "1\t2\n3\t4\n")
+        try:
+            read_stats(damaged)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("a run with two malformed lines is read")
         for paths in ([], [os.path.join(tmp, "excerpt1-round1-A-1.tsv")]):
             try:
                 compare(tmp, paths)
