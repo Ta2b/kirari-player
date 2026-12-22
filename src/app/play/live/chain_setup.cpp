@@ -186,6 +186,14 @@ void note_decode_crop(Player& p) {
   p.notice = p.notice.empty() ? crop : p.notice + i18n::Translated::data(" · ") + crop;
 }
 
+// A tester's command (--vk-autotune) on a card where CUDA plays: said, instead of a report without its table.
+void note_idle_autotune(Player& p, const ChainEngines& c) {
+  const i18n::Translated said = idle_autotune_notice(p.options.vk_autotune, c.backend_name);
+  if (said.empty()) return;
+  log_channel("app")->warn("--vk-autotune: no effect under CUDA, nothing is measured (it is a Vulkan tool)");
+  p.notice = p.notice.empty() ? said : p.notice + i18n::Translated::data(" · ") + said;
+}
+
 // What the preparation leaves aside, in the log: the stage or the part (TemporalFix) and what happened.
 void log_stage_note(spdlog::logger& log, const StageNote& note) {
   const bool temporal = note.part == StagePart::TemporalFix;
@@ -271,6 +279,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
         // The fused one falling back to the whole network is said on screen, not only in the log; once, at
         // its refusal, not at each reopening that takes up the remembered fallback.
         if (p.notice.empty() && c.fallback_fresh) p.notice = fused_refusal_notice(c.opened);
+        note_idle_autotune(p, c);
         c.played = std::move(plan->settings);
         c.stage_notes.insert(c.stage_notes.begin(), plan->notes.begin(), plan->notes.end());
       }

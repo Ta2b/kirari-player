@@ -278,7 +278,8 @@ float input to the fused engine, to measure on the card first.
 
 - `--profile-dispatches`: time per dispatch in the log.
 - `--vk-no-matrix`: runs without cooperative matrices, to compare with cards that lack them.
-- `--vk-autotune`: measures every layer on this card, ignoring the tables.
+- `--vk-autotune`: measures every layer on this card, ignoring the tables. Vulkan engine only: under CUDA, the default
+  on an RTX card, the log and the screen say that it has no effect.
 - `KIRARI_AB_VK_PIPELINE_STATS=1`: each Vulkan pipeline logs its compiler statistics
   (`VK_KHR_pipeline_executable_properties`: registers, local and shared memory) with its specialization
   constants.

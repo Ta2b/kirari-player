@@ -76,6 +76,12 @@ TEST_CASE("GMFSS's label names no reduced motion: it is estimated at the work si
   CHECK(label.find("motion estimated at") == std::string::npos);
 }
 
+TEST_CASE("the option --vk-autotune under CUDA is announced as without effect", "[app][chain]") {
+  CHECK(idle_autotune_notice(true, "cuda").str().contains("measures nothing under CUDA"));
+  CHECK(idle_autotune_notice(true, "vulkan").empty());
+  CHECK(idle_autotune_notice(false, "cuda").empty());
+}
+
 TEST_CASE("direct CUDA RIFE has its label", "[app][chain][rife]") {
   ChainEngines chain;
   chain.rife_model = "rife425.onnx";

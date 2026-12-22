@@ -550,7 +550,8 @@ ChainVerdict check_chain_kernels(Player& p, const gpu::BackendInit& init, const 
         auto library = vulkan_library(p.paths);
         if (!library) return std::unexpected(std::move(library.error()));
         gpu::BackendInit reference_init = init;
-        reference_init.trials |= gpu::kReferenceKernels;
+        // The reference has no autotuner: the option would only build its networks again at each verdict.
+        reference_init.trials = (reference_init.trials & ~gpu::kTrialVkAutotune) | gpu::kReferenceKernels;
         std::vector<ReferenceJob> jobs = reference_jobs(judged.networks, indices, c, play);
         using Shots = std::vector<std::expected<VerdictShots, Refusal>>;
         // One instance on the work thread, its artifacts apart (gpu::kReferenceKernels); each network built,
