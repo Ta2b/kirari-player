@@ -1,6 +1,8 @@
 // What the menu changed during a preparation, replayed on the chain that opened (loading_settings.h).
 #include "app/play/ui/loading_settings.h"
 
+#include <optional>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/settings/settings.h"
@@ -53,4 +55,32 @@ TEST_CASE("Without a change in the menu, nothing is replayed", "[app][loading_se
   LoadingChange loading;
   loading.begin(PlaySettings{});
   CHECK_FALSE(loading.replay(PlaySettings{}));
+}
+
+TEST_CASE("The window closed before the chain opens: the applied settings are not lost",
+          "[app][loading_settings]") {
+  PlaySettings before;
+  LoadingChange loading;
+  loading.begin(before);
+  // Nothing was asked: play.toml stays as it is.
+  CHECK_FALSE(loading.left_by_close(std::nullopt, before));
+
+  // "Apply (reloads the video)", then the close button during the loading.
+  PlaySettings applied = before;
+  applied.work_height = 720;
+  loading.begin(applied);
+  CHECK(loading.left_by_close(applied, applied) == applied);
+
+  // A live setting changed in the menu during that loading joins them; on its own, it is kept too.
+  PlaySettings menu = applied;
+  menu.audio_delay_ms = 80;
+  loading.live = menu;
+  const auto both = loading.left_by_close(applied, applied);
+  REQUIRE(both);
+  CHECK(both->work_height == 720);
+  CHECK(both->audio_delay_ms == 80);
+  loading.live = menu;
+  const auto alone = loading.left_by_close(std::nullopt, applied);
+  REQUIRE(alone);
+  CHECK(alone->audio_delay_ms == 80);
 }

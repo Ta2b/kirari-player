@@ -31,6 +31,11 @@ struct LoadingChange {
   // The settings to apply once playback has started, emptied; nothing if the menu touched none. Only what it
   // changed: the opening has settled the rest since (HDR output, the chain).
   std::optional<PlaySettings> replay(const PlaySettings& opened);
+  // The window closes before the asked chain is open: what to write all the same, the settings of a requested
+  // reopening (unsaved, Player::unsaved) with what the menu changed since; nothing if the user changed none.
+  // Emptied, like replay.
+  std::optional<PlaySettings> left_by_close(const std::optional<PlaySettings>& unsaved,
+                                            const PlaySettings& asked);
   // The settings to reopen with: those of "Apply", otherwise the last live ones, otherwise `current`.
   PlaySettings settings_or(const PlaySettings& current) const;
 };

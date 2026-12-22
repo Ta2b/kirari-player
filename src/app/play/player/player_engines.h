@@ -133,7 +133,7 @@ struct Player {
   bool back_home = false;               // the end of the video brings back to the home screen
   int subtitle_delay_ms = 0;            // "This session only": the last opening's, for the next videos
   // Settings of a requested reopening: written to play.toml once the chain is open, not before (a chain that
-  // does not open must not become the next launch's).
+  // does not open must not become the next launch's), or when the user closes the window meanwhile.
   std::optional<PlaySettings> unsaved;
   // Session shortcuts (Chain::kept): they survive the reopenings of this video's chain, and everything
   // playback writes to play.toml goes through with_kept_choices.

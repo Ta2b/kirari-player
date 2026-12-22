@@ -25,6 +25,12 @@ std::optional<PlaySettings> LoadingChange::replay(const PlaySettings& opened) {
   return follow_running(*changed, shown, opened);
 }
 
+std::optional<PlaySettings> LoadingChange::left_by_close(const std::optional<PlaySettings>& unsaved,
+                                                         const PlaySettings& asked) {
+  if (auto changed = replay(unsaved.value_or(asked))) return changed;
+  return unsaved;
+}
+
 PlaySettings LoadingChange::settings_or(const PlaySettings& current) const {
   if (restart) return *restart;
   if (reopen) return *reopen;
