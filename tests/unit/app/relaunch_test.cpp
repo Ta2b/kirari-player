@@ -130,7 +130,8 @@ TEST_CASE("A relaunch keeps the subtitle delay and the tracks chosen by hand for
   RelaunchTarget written{.file = "/v/e01.mkv", .written_s = 1000};
   written.tracks.subtitle_delay_ms = -1500;
   written.tracks.manual.audio = TrackLike{.language = "jpn", .title = "Stereo\tremaster"};
-  written.tracks.manual.subtitles = TrackLike{.language = "fre", .title = "VOSTFR é"};
+  written.tracks.manual.subtitles =
+      TrackLike{.language = "fre", .title = "VOSTFR é", .forced = true, .index = 3};
   REQUIRE(write_relaunch_target(store, written));
   auto read = take_relaunch_target(store, 1001);
   REQUIRE(read);
@@ -141,6 +142,8 @@ TEST_CASE("A relaunch keeps the subtitle delay and the tracks chosen by hand for
   REQUIRE(read->tracks.manual.subtitles);
   REQUIRE(*read->tracks.manual.subtitles);
   CHECK((*read->tracks.manual.subtitles)->title == "VOSTFR é");
+  CHECK((*read->tracks.manual.subtitles)->forced);
+  CHECK((*read->tracks.manual.subtitles)->index == 3);
   // Subtitles turned off by hand stay off for the next episodes; from the home screen too, without a video.
   RelaunchTarget home{.written_s = 1000};
   home.tracks.manual.subtitles = std::optional<TrackLike>();

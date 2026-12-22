@@ -72,14 +72,20 @@ bool window_fullscreen() {
 
 // A track chosen by hand, on one line; its title without the tab nor the line breaks that would cut it.
 std::string track_text(const TrackLike& track) {
-  return std::format("{}\t{}", tsv::one_line(track.language), tsv::one_line(track.title));
+  return std::format("{}\t{}\t{}\t{}", tsv::one_line(track.language), tsv::one_line(track.title),
+                     track.forced ? "forced" : "", track.index);
 }
 
 // Nothing without a language: it is what the next episode's tracks are recognised by.
 std::optional<TrackLike> track_of(std::string_view text) {
   const std::vector<std::string_view> fields = tsv::fields(text);
   if (fields.size() < 2 || fields[0].empty()) return std::nullopt;
-  return TrackLike{.language = std::string(fields[0]), .title = std::string(fields[1])};
+  TrackLike track{.language = std::string(fields[0]), .title = std::string(fields[1])};
+  track.forced = fields.size() > 2 && fields[2] == "forced";
+  std::int64_t index = 0;
+  if (fields.size() > 3 && parse_int(fields[3], index) && index >= 0 && index <= kMaxStream)
+    track.index = static_cast<int>(index);
+  return track;
 }
 
 // The session's lines (ManualTracks, the subtitle delay); empty for what was not chosen.
