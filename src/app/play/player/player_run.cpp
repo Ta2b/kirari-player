@@ -562,7 +562,7 @@ struct LoopRunner {
   std::vector<Input>& actions;
   double source_fps;
 
-  MotionGuard motion_guard;
+  MotionGuard motion_guard{p.motion};
   CadenceWatch cadence{{p.options.swap_mode, p.options.vrr_margin_pct}};
   FreeLog free_log;
   SleepWatch sleep_watch;
@@ -772,6 +772,7 @@ Chain make_chain(Player& p, const ChainEngines& c, Session& session, Pipeline& p
                .opened = c.opened,
                .auto_peak = color.auto_peak,
                .kept = p.kept,
+               .motion = &p.motion,
                .retry_cuda = p.cuda_set_aside ? std::function<void()>([&p] { forget_kept_refusals(p); })
                                               : std::function<void()>(),
                .file = p.options.file,

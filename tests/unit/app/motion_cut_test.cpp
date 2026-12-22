@@ -124,6 +124,41 @@ TEST_CASE("motion cut: the interpolation choice that keeps the cut", "[app][moti
   CHECK_FALSE(interpolation_choice(changed) == cut);
 }
 
+TEST_CASE("motion cut: a reopening keeps the cut unless the chain it judged changes", "[app][motion_cut]") {
+  PlaySettings s;
+  s.motion_engine = MotionEngine::Gmfss;
+  const InterpolationChoice cut = interpolation_choice(s);
+  const auto held = [&](auto&& edit) {
+    PlaySettings reopened = s;
+    edit(reopened);
+    return interpolation_choice(reopened) == cut;
+  };
+  // What reloads the chain without changing its load: waking up, another sound output, the grade.
+  CHECK(held([](PlaySettings&) {}));
+  CHECK(held([](PlaySettings& r) { r.audio_device = "another"; }));
+  CHECK(held([](PlaySettings& r) { r.hdr_native = !r.hdr_native; }));
+  CHECK(held([](PlaySettings& r) { r.preset = Preset::Custom; }));  // the same chain under another name
+  // The engine the warning advises, and everything that gives the card another load.
+  CHECK_FALSE(held([](PlaySettings& r) { r.motion_engine = MotionEngine::DistilDrba; }));
+  CHECK_FALSE(held([](PlaySettings& r) { r.rife_model = "lighter.onnx"; }));
+  CHECK_FALSE(held([](PlaySettings& r) { r.upscale = false; }));
+  CHECK_FALSE(held([](PlaySettings& r) { r.work_height = 540; }));
+  CHECK_FALSE(held([](PlaySettings& r) { r.model = "lighter.onnx"; }));
+  CHECK_FALSE(held([](PlaySettings& r) { r.restore_lines = !r.restore_lines; }));
+  CHECK_FALSE(held([](PlaySettings& r) { r.span_precision = PrecisionTier::Quality; }));
+  CHECK_FALSE(held([](PlaySettings& r) { r.temporal_fix = TemporalFix::Normal; }));
+  CHECK_FALSE(held([](PlaySettings& r) { r.kernel_check = !r.kernel_check; }));
+  // Without upscaling, the choices of the network that does not run apply live and change nothing.
+  s.upscale = false;
+  const InterpolationChoice alone = interpolation_choice(s);
+  PlaySettings idle = s;
+  idle.model = "another.onnx";
+  idle.span_precision = PrecisionTier::Quality;
+  idle.restore_lines = !idle.restore_lines;
+  idle.temporal_fix_full = !idle.temporal_fix_full;
+  CHECK(interpolation_choice(idle) == alone);
+}
+
 // The option is kept in play.toml; without the key, ticked (the default).
 TEST_CASE("play.toml: \"Turn off interpolation if the card cannot keep up\", absent from the file",
           "[app][settings][motion_cut]") {

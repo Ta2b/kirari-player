@@ -12,6 +12,7 @@
 
 #include "app/play/i18n/i18n.h"
 #include "app/play/live/chain_setup.h"
+#include "app/play/live/motion_cut.h"
 #include "app/play/player/gpu_telemetry.h"
 #include "app/play/player/pumped_task.h"
 #include "app/play/screen/look_catalog.h"
@@ -360,12 +361,18 @@ bool must_reopen(const Chain& to, const ApplySettings& apply) {
   return apply.reopen || !fits(to.opened, apply.settings);
 }
 
+// Another engine, a calibration or "Retry": an interpolation cut for lack of a card is tried again.
+void try_motion_again(Chain& to) {
+  if (to.motion != nullptr) *to.motion = {};
+}
+
 // Engines tab: the chain closes to change engine or rerun the wizard, then reopens with the same settings at
 // the same place.
 void ask_engines(Chain& to, EngineChange request) {
   log_channel("app")->info("engines: {}", std::holds_alternative<UseEngine>(request) ? "network engine change"
                                                                                      : "wizard relaunched");
   if (std::holds_alternative<OpenWizard>(request)) to.ui.close_settings();
+  try_motion_again(to);
   to.engines = request;
   to.reopen = to.running;
 }
@@ -456,6 +463,7 @@ namespace {
 void start_calibration(Chain& to) {
   log_channel("app")->info("bench requested: playback closes during the calibration");
   to.ui.close_settings();
+  try_motion_again(to);
   to.calibrate = true;
   to.reopen = to.running;
 }
@@ -465,6 +473,7 @@ void start_calibration(Chain& to) {
 void retry_stages(Chain& to) {
   log_channel("app")->info("retry: the refused stages are forgotten, the chain reopens");
   if (to.stages != nullptr) to.stages->forget();
+  try_motion_again(to);
   if (to.retry_cuda) {
     to.retry_cuda();
     to.engines = UseEngine{.id = core::EngineId::Cuda};
