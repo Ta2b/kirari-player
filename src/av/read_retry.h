@@ -51,12 +51,6 @@ class ReadRetry {
  public:
   explicit ReadRetry(int io_budget_ms = kIoRetryBudgetMs) : io_budget_ms_(io_budget_ms) {}
 
-  // An error worth a retry: damaged data, or a failure that can heal. read_before: the file has already
-  // given packets in this reading.
-  static bool heals(int err, bool read_before = false) {
-    return err == AVERROR_INVALIDDATA || io_error_may_heal(err, read_before);
-  }
-
   // Retries already made for this kind of error: 0 at the first.
   int attempts(int err) const { return err == AVERROR_INVALIDDATA ? data_errors_ : io_errors_; }
 
