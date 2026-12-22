@@ -55,8 +55,10 @@ namespace kirari::gpu::vk::net {
 // half_storage, PrecisionNotice::gain_from_table and half_storage (a reloaded artifact is judged by the gate
 // of its build; the float16 computation of a float32 network is announced); 49: INT8 removed
 // (ConvAttrs::in_quant and out_quant, the FakeQuantInt8 operation and their constants in the Conv kernels go,
-// the following operation numbers shift)
-inline constexpr std::uint32_t kArtifactVersion = 49;
+// the following operation numbers shift); 50: off the tables, the deduced choice takes float16 sums again
+// (coopmat_acc16, cN_wino, packed fp16), and SPAN with the kernels unchecked keeps coopmat_acc16: the
+// artifacts built on float sums are rebuilt
+inline constexpr std::uint32_t kArtifactVersion = 50;
 
 struct ShaderHash {
   std::string shader;
