@@ -71,6 +71,10 @@ class PlayerUi {
   // An SDL event. ImGui sees it; the mouse shows the bar. Gestures on the image go into actions. true: the
   // interface takes the event (input in progress), the player does not handle it.
   bool handle(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions);
+  // A video starts on screen at now_ns (SDL_GetTicksNS): the presses made before then, still in SDL's queue
+  // or here, were meant for the home screen or for "Loading", not for the image. So was the first one of a
+  // double click that ends on the video.
+  void ignore_earlier_clicks(std::uint64_t now_ns);
   // Recomposes the interface if Controls asks for it (at most ~60 Hz); returns what to draw. Interface
   // clicks, and a single click on the image once its delay has passed, go into actions.
   UiFrame frame(std::int64_t now_us, const ControlsView& view, std::vector<Input>& actions);
@@ -220,7 +224,10 @@ class PlayerUi {
   std::int64_t pending_pause_us_ = 0;
   std::int64_t last_right_click_us_ = -kDoubleClickUs;
   std::vector<Click> clicks_;  // waiting for the ImGui frame that will tell whether they touch the interface
-  float wheel_ = 0.0F;         // wheel notches not yet turned into volume steps
+  std::uint64_t clicks_from_ns_ = 0;  // ignore_earlier_clicks
+  bool clicks_started_ = true;        // a press since then has begun its own series of clicks
+  bool earlier_click(const SDL_Event& press);
+  float wheel_ = 0.0F;  // wheel notches not yet turned into volume steps
   bool cursor_hidden_ = false;
   // A screen other than playback (preparation, assistant, calibration, dialog, home): the mouse shows again
   // and a drag on the bar ends.

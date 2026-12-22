@@ -400,6 +400,18 @@ void PlayerUi::note_input(const SDL_Event& event, std::int64_t now_us) {
   if (input_at_us_ == 0 || at < input_at_us_) input_at_us_ = at;
 }
 
+void PlayerUi::ignore_earlier_clicks(std::uint64_t now_ns) {
+  clicks_.clear();
+  clicks_from_ns_ = now_ns;
+  clicks_started_ = false;
+}
+
+bool PlayerUi::earlier_click(const SDL_Event& press) {
+  if (press.common.timestamp < clicks_from_ns_ || (!clicks_started_ && press.button.clicks > 1)) return true;
+  clicks_started_ = true;
+  return false;
+}
+
 // The wheel: scrolling an open menu under the pointer, otherwise the volume.
 void PlayerUi::handle_wheel(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions) {
   ImGuiIO& io = ImGui::GetIO();
@@ -436,6 +448,7 @@ bool PlayerUi::handle(const SDL_Event& event, std::int64_t now_us, std::vector<I
     case SDL_EVENT_MOUSE_BUTTON_UP: {
       const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
       const int button = mouse_button(event.button.button);
+      if (down && earlier_click(event)) return false;
       io.AddMousePosEvent(event.button.x * density, event.button.y * density);
       if (button >= 0) io.AddMouseButtonEvent(button, down);
       controls_.activity(now_us);

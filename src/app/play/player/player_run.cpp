@@ -799,7 +799,10 @@ std::shared_ptr<std::ofstream> open_stats_file(const std::optional<std::filesyst
 
 std::vector<Input> start_chain_session(Player& p, const ChainEngines& c, Session& session,
                                        const PlaySettings& settings, std::int64_t start_us) {
-  if (p.began_us == 0) p.began_us = host_now_us();
+  if (p.began_us == 0) {
+    p.began_us = host_now_us();
+    p.ui.ignore_earlier_clicks(SDL_GetTicksNS());
+  }
   std::vector<Input> actions;  // emptied at each round as it applies, otherwise replayed endlessly
   // The live settings changed during the preparation (loading_settings.h).
   if (auto later = p.loading.replay(settings)) actions.emplace_back(ApplySettings{.settings = *later});
