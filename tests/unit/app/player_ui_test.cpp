@@ -1,4 +1,6 @@
 // The interface's screens without a GPU: a hidden SDL window, the frames composed by ImGui and never drawn.
+#include <algorithm>
+#include <cstdint>
 #include <variant>
 #include <vector>
 
@@ -15,10 +17,10 @@ namespace {
 // A hidden window of SDL's dummy driver, for the length of a test.
 class HiddenWindow {
  public:
-  HiddenWindow() {
+  explicit HiddenWindow(int width = 1280, int height = 720) {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     REQUIRE(SDL_InitSubSystem(SDL_INIT_VIDEO));
-    window_ = SDL_CreateWindow("ui", 1280, 720, SDL_WINDOW_HIDDEN);
+    window_ = SDL_CreateWindow("ui", width, height, SDL_WINDOW_HIDDEN);
     REQUIRE(window_ != nullptr);
   }
   ~HiddenWindow() {
@@ -33,6 +35,46 @@ class HiddenWindow {
  private:
   SDL_Window* window_ = nullptr;
 };
+
+void point_at(PlayerUi& ui, float x, float y, std::int64_t now_us, std::vector<Input>& actions) {
+  SDL_Event move{};
+  move.type = SDL_EVENT_MOUSE_MOTION;
+  move.motion.x = x;
+  move.motion.y = y;
+  ui.handle(move, now_us, actions);
+}
+
+void turn_wheel(PlayerUi& ui, float notches, std::int64_t now_us, std::vector<Input>& actions) {
+  SDL_Event wheel{};
+  wheel.type = SDL_EVENT_MOUSE_WHEEL;
+  wheel.wheel.y = notches;
+  ui.handle(wheel, now_us, actions);
+}
+
+bool changes_volume(const Input& input) {
+  if (std::holds_alternative<VolumeStep>(input)) return true;
+  const auto* command = std::get_if<Command>(&input);
+  return command != nullptr && std::holds_alternative<cmd::SetVolume>(*command);
+}
+
+TEST_CASE("The wheel beside the home screen's cards does not touch the volume", "[app][ui]") {
+  const HiddenWindow hidden;
+  FontSearch fonts = FontSearch::start();
+  auto ui = PlayerUi::create(hidden.get(), "ui", fonts);
+  REQUIRE(ui);
+  std::vector<Input> actions;
+  HomeView view;
+  const auto compose = [&] {
+    for (int i = 0; i < 2; ++i) static_cast<void>((*ui)->home(host_now_us(), view, actions));
+  };
+  compose();
+  point_at(**ui, 100.0F, 40.0F, host_now_us(), actions);  // the black above the card
+  compose();
+  REQUIRE_FALSE(ImGui::GetIO().WantCaptureMouse);
+  turn_wheel(**ui, -1.0F, host_now_us(), actions);
+  compose();
+  CHECK(std::ranges::none_of(actions, changes_volume));
+}
 
 TEST_CASE("F37-03: the wheel scrolls the menu during a preparation, not the volume", "[app][ui]") {
   const HiddenWindow hidden;
@@ -49,21 +91,12 @@ TEST_CASE("F37-03: the wheel scrolls the menu during a preparation, not the volu
     };
     compose();
     compose();
-    SDL_Event move{};
-    move.type = SDL_EVENT_MOUSE_MOTION;
-    move.motion.windowID = SDL_GetWindowID(window);
-    move.motion.x = 800.0F;  // over the panel
-    move.motion.y = 300.0F;
-    (*ui)->handle(move, host_now_us(), actions);
+    point_at(**ui, 800.0F, 300.0F, host_now_us(), actions);  // over the panel
     compose();
     compose();
     REQUIRE(ImGui::GetIO().WantCaptureMouse);
-    SDL_Event wheel{};
-    wheel.type = SDL_EVENT_MOUSE_WHEEL;
-    wheel.wheel.windowID = SDL_GetWindowID(window);
-    wheel.wheel.y = -1.0F;
-    (*ui)->handle(wheel, host_now_us(), actions);
-    for (const Input& input : actions) CHECK_FALSE(std::holds_alternative<VolumeStep>(input));
+    turn_wheel(**ui, -1.0F, host_now_us(), actions);
+    CHECK(std::ranges::none_of(actions, changes_volume));
   }
 }
 

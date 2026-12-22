@@ -275,7 +275,7 @@ void PlayerUi::apply_scale() {
 // --- ImGui frame and keyboard ---
 
 bool PlayerUi::over_ui() const {
-  return (controls_.drawn() || screen_) && ImGui::GetIO().WantCaptureMouse;
+  return controls_.drawn() && ImGui::GetIO().WantCaptureMouse;
 }
 
 void PlayerUi::begin_frame(std::int64_t now_us) {
@@ -412,12 +412,13 @@ bool PlayerUi::earlier_click(const SDL_Event& press) {
   return false;
 }
 
-// The wheel: scrolling an open menu under the pointer, otherwise the volume.
+// The wheel: scrolling an open menu under the pointer, otherwise the volume; on a screen of its own, only
+// scrolling, even beside its cards: nothing there would show the volume change.
 void PlayerUi::handle_wheel(const SDL_Event& event, std::int64_t now_us, std::vector<Input>& actions) {
   ImGuiIO& io = ImGui::GetIO();
   controls_.activity(now_us);
   input_pending_ = true;
-  if (over_ui() && (panel_.is_open() || screen_ || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))) {
+  if (screen_ || (over_ui() && (panel_.is_open() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)))) {
     // Scrolling a menu, like ImGui's SDL3 backend: SDL counts horizontal as positive to the right, ImGui to
     // the left. A touchpad's "natural" direction is kept as the system gives it, as are the notch fractions
     // of two-finger gestures (smooth scrolling); Shift + wheel scrolls horizontally (ImGui, outside macOS).
