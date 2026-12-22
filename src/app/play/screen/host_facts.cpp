@@ -216,6 +216,15 @@ bool windows_hdr_active(const wchar_t* device) {
 }  // namespace
 #endif
 
+namespace {
+
+// The system goes before SDL, when it says.
+bool hdr_active(const PeakFacts& facts) {
+  return facts.system_hdr_active.value_or(facts.sdl_hdr);
+}
+
+}  // namespace
+
 // Windows: SDL's headroom depends on the "SDR content brightness" slider (800-nit screen, SDR white at 400:
 // headroom 2); the peak the EDID announces bounds it from below, otherwise the mid grey (capped at half the
 // peak) no longer has an effect. When SDL does not see HDR (enabled=false or a headroom of 1.00 with Vulkan)
@@ -225,18 +234,24 @@ bool windows_hdr_active(const wchar_t* device) {
 // with SDL's HDR: the headroom × 203 nits.
 std::optional<double> uncalibrated_peak_nits(const PeakFacts& facts) {
   constexpr double kUnknownPeakNits = 600.0;
+  if (!hdr_active(facts)) return std::nullopt;
   if (!facts.windows && facts.sdl_hdr) return facts.headroom * 203.0;
   if (facts.sdl_hdr) return std::max(facts.headroom * facts.sdr_white_nits, facts.edid_peak.value_or(0.0));
-  if (!facts.system_hdr_active) return std::nullopt;
   const double panel = facts.edid_peak.value_or(kUnknownPeakNits);
   if (facts.windows || !facts.reference_nits) return panel;
   return render::DisplayModel{.panel_peak_nits = panel, .reference_nits = *facts.reference_nits}
       .content_peak_nits();
 }
 
+std::optional<bool> kwin_hdr(const std::optional<KwinOutput>& kwin, bool sdl_hdr) {
+  if (!kwin) return std::nullopt;
+  if (kwin->this_screen) return kwin->hdr;
+  return kwin->hdr && !sdl_hdr ? std::optional(true) : std::nullopt;
+}
+
 std::optional<ContentPeak> peak_of(const PeakFacts& facts) {
   using Source = ContentPeak::Source;
-  if (!facts.sdl_hdr && !facts.system_hdr_active) return std::nullopt;
+  if (!hdr_active(facts)) return std::nullopt;
   if (facts.system_peak && *facts.system_peak > 0.0)
     return ContentPeak{
         .nits = *facts.system_peak, .source = Source::Compositor, .full_frame_nits = facts.system_full_frame};
@@ -272,7 +287,7 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
   const wchar_t* device = monitor ? monitor->info.szDevice : nullptr;
   if (!facts.sdl_hdr) {
     facts.system_hdr_active = windows_hdr_active(device);
-    if (!facts.system_hdr_active) return std::nullopt;
+    if (!*facts.system_hdr_active) return std::nullopt;
   }
   // The peak Windows calibrated ("HDR Calibration" app): MaxLuminance of the DXGI output of the window's
   // screen, whether SDL sees HDR or not. Under Windows the connector is not used: requested even without an
@@ -290,13 +305,10 @@ std::optional<ContentPeak> content_peak(SDL_Window* window, const DisplaySdl& sd
   const std::optional<DisplayFacts> display = read_display(sdl.name);
   // The KWin entry of this screen, not that of an old screen on the same port.
   const std::string edid = display ? kwin_edid_key(display->manufacturer, display->product) : std::string();
+  const std::optional<KwinOutput> kwin = display ? read_kwin_output(display->connector, edid) : std::nullopt;
+  facts.system_hdr_active = kwin_hdr(kwin, facts.sdl_hdr);
+  if (!hdr_active(facts)) return std::nullopt;
   if (!facts.sdl_hdr) {
-    // SDL does not always see the HDR KWin sends to the output ("highDynamicRange" in its file); as under
-    // Windows, the system has the last word.
-    const std::optional<KwinOutput> kwin =
-        display ? read_kwin_output(display->connector, edid) : std::nullopt;
-    facts.system_hdr_active = kwin && kwin->hdr;
-    if (!facts.system_hdr_active) return std::nullopt;
     facts.edid_peak = display->peak_nits;
     facts.reference_nits = kwin->reference;
   }

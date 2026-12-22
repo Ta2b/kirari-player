@@ -82,7 +82,8 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
     out.reference = number_after(object, "sdrBrightness");
     if (!out.reference) out.reference = number_after(object, "referenceLuminance");
     out.hdr = hdr_on(object);
-    if (same_screen(object, edid)) return out;
+    out.this_screen = same_screen(object, edid);
+    if (out.this_screen) return out;
     if (!hdr && out.hdr) hdr = out;
     if (!first) first = out;
   }

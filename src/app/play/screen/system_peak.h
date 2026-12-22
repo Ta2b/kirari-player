@@ -17,7 +17,8 @@ namespace kirari::app::play {
 struct KwinOutput {
   std::optional<double> peak_override;
   std::optional<double> reference;
-  bool hdr = false;  // "highDynamicRange": KWin sends HDR to this output
+  bool hdr = false;          // "highDynamicRange": KWin sends HDR to this output
+  bool this_screen = false;  // the entry of the connected screen (edid), not of another one seen on this port
 };
 // The peak seen by content on the window's screen (content_peak, host_facts.h) and where it comes from:
 // Compositor only for the peak the system calibrated (DXGI, KDE), Headroom for SDL's headroom (× white), Edid

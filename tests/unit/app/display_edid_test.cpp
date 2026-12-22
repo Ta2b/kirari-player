@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -414,6 +415,28 @@ TEST_CASE("Content peak without a calibrated peak: each system's rule (A11-12)",
         Catch::Approx(1000.0));
   CHECK(uncalibrated_peak_nits({.windows = true, .system_hdr_active = true}) == Catch::Approx(600.0));
   CHECK_FALSE(uncalibrated_peak_nits({.windows = true, .edid_peak = 1000.0}));
+}
+
+// KWin publishes a maximum of 200 nits over a white it lowers by software: a headroom of 1.94 on an SDR
+// output at half brightness.
+TEST_CASE("KDE with HDR off: the headroom of a dimmed SDR screen is not HDR", "[app][edid]") {
+  using kirari::app::play::kwin_hdr;
+  using kirari::app::play::peak_of;
+  CHECK_FALSE(peak_of({.sdl_hdr = true, .headroom = 1.94, .system_hdr_active = false}));
+  CHECK_FALSE(peak_of({.sdl_hdr = true, .headroom = 1.94, .system_hdr_active = false, .system_peak = 700.0}));
+  // This screen's entry in KWin's file decides, in both directions.
+  const auto entry = [](bool hdr, bool this_screen) {
+    return std::optional(KwinOutput{.hdr = hdr, .this_screen = this_screen});
+  };
+  CHECK(kwin_hdr(entry(false, true), true) == std::optional(false));
+  CHECK(kwin_hdr(entry(true, true), true) == std::optional(true));
+  CHECK(kwin_hdr(entry(true, true), false) == std::optional(true));
+  // Without it (another compositor, another screen's entry on the port), SDL decides as before; that entry
+  // only tells of an HDR SDL does not see.
+  CHECK_FALSE(kwin_hdr(std::nullopt, true).has_value());
+  CHECK_FALSE(kwin_hdr(entry(false, false), true).has_value());
+  CHECK(kwin_hdr(entry(true, false), false) == std::optional(true));
+  CHECK(peak_of({.sdl_hdr = true, .headroom = 4.0})->nits == Catch::Approx(812.0));
 }
 
 TEST_CASE("KDE HDR that SDL does not see: the EDID's peak in content units (D22-02)", "[app][edid]") {
