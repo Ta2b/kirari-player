@@ -49,10 +49,8 @@ ListTracker::~ListTracker() {
 bool ListTracker::follows(const ListWatch& watch) const {
   if (!folder_known_ || !folder_ || !folder_->track || !watch.name || !tracks_file(*folder_, *watch.name))
     return false;
-  // A part ("12.5", a recap) is not the list's episode 12.
-  const auto place =
-      episode_place(core::to_utf8(watch.file.stem()), core::to_utf8(watch.file.parent_path().filename()));
-  return !place || place->part == 0;
+  return counts_in_list(
+      episode_place(core::to_utf8(watch.file.stem()), core::to_utf8(watch.file.parent_path().filename())));
 }
 
 void ListTracker::follow(const ListWatch& watch) {

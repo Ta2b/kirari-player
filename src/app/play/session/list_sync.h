@@ -45,6 +45,10 @@ std::optional<ListUpdate> list_update(int episode, const ListEntry& current, int
 // file of its folder, as it did. Another anime in the same folder is not sent to the confirmed series.
 bool tracks_file(const FolderSeries& series, const EpisodeName& name);
 
+// The number of the name counts in the list: a part ("12.5", a recap) is not its episode 12, nor a special
+// ("S00E02") its episode 2.
+bool counts_in_list(const std::optional<EpisodePlace>& place);
+
 // --- AniList (GraphQL, user's token) ---
 
 // The user's entry on this series; nothing in the answer: not in their list yet.

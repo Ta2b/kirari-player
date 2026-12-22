@@ -87,6 +87,13 @@ TEST_CASE("Tracking: another title in the same folder is not sent (F26-02)", "[a
   CHECK(tracks_file(FolderSeries{.anilist_id = 154587}, EpisodeName{.title = "Dandadan", .episode = 7}));
 }
 
+TEST_CASE("Tracking: a recap or a special does not count as an episode", "[app][list_sync]") {
+  CHECK(counts_in_list(episode_place("Show - 12")));
+  CHECK(counts_in_list(episode_place("Show S02E05")));
+  CHECK_FALSE(counts_in_list(episode_place("Show - 12.5")));
+  CHECK_FALSE(counts_in_list(episode_place("Show.S00E02")));
+}
+
 TEST_CASE("Tracking: the queue keeps the highest episode of each series (F26-04)", "[app][list_sync]") {
   const auto watched = [](std::string_view title, int episode) {
     return ListWatch{.file = std::format("/v/{} - {:02}.mkv", title, episode),

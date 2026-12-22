@@ -16,6 +16,8 @@ int natural_compare(std::string_view a, std::string_view b);
 
 // The video next to `current` in its folder (direction +1: the next one, −1: the previous one), or nothing at
 // the end of the list or if the folder cannot be read. Only known video extensions enter (default_player.h).
+// The specials of season 0 and the extras (NCOP, PV, menu) have their own lists: the last episode of a season
+// is not followed by them, nor one of them by an episode.
 std::optional<std::filesystem::path> sibling_episode(const std::filesystem::path& current, int direction);
 
 // A file still being downloaded. Its read end is not the end of the video: if it has grown since opening, or

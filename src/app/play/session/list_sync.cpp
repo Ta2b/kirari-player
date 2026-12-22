@@ -30,6 +30,10 @@ bool tracks_file(const FolderSeries& series, const EpisodeName& name) {
   return series.name_season == name.season && core::iequal(series.name_title, name.title);
 }
 
+bool counts_in_list(const std::optional<EpisodePlace>& place) {
+  return !place || (place->part == 0 && place->season != 0);
+}
+
 std::string anilist_progress_request(int media_id) {
   return std::format(R"({{"query":"query{{Media(id:{}){{mediaListEntry{{progress status repeat}}}}}}"}})",
                      media_id);
