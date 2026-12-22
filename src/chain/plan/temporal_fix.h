@@ -25,7 +25,7 @@ inline constexpr int kTemporalFixRadius = 3;
 inline constexpr int kTemporalFixFrames = 2 * kTemporalFixRadius + 1;
 
 // The frames in flight that the gpu stage holds in addition (RingStage, extra_frames): the window of the
-// farthest frame read ahead (look_ahead reads one that frames_ahead does not count).
+// farthest frame read ahead (LookAhead reads one that frames_ahead does not count).
 constexpr std::size_t temporal_extra_frames(bool on) {
   return on ? static_cast<std::size_t>(kTemporalFixRadius) + 1 : 0;
 }

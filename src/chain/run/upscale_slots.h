@@ -9,7 +9,7 @@
 namespace kirari::app::play {
 
 // The slots of the export through a CUDA sink (export_sink.h): each slot is an encoder frame, which
-// write_slot fills in YUV (KernelOps::write_yuv) instead of the ring; done_value is the value the ring slot
+// SlotWriter fills in YUV (KernelOps::write_yuv) instead of the ring; done_value is the value the ring slot
 // would have signaled (RingFrame::ready_value). Called from the gpu thread.
 class YuvSlots {
  public:

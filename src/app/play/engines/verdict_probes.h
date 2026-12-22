@@ -91,7 +91,7 @@ std::expected<VerdictShots, Refusal> span_playback_pass(gpu::Backend& backend, g
 
 // --- Interpolation and stabilization ---
 
-// The warp as playback reads it (chain/run/upscale_motion.cpp, UpscaleStage::blend): the filter of a and b
+// The warp as playback reads it (chain/run/upscale_warp.h, blend): the filter of a and b
 // (Catmull-Rom with cubic_warp) and the global motion (pan_lock, always on for the motion variants).
 // slot: a ring slot of the frames' size, on the CUDA side only, where the backend writes intermediate frames
 // into the ring (warp_blend_ring); its shot is compared with the reference's tensor shot, clamped.

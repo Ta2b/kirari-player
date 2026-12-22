@@ -15,7 +15,7 @@ nothing depends on `app`; `kernels` is a leaf.
 |---|---|---|
 | `core`, `core_types`, `core_log` | Cadence, engine choice, key bindings, files; contracts between modules (`frame.h`, `ring.h`, `inbox.h`...); log channels | main / none |
 | `media`, `av` | Demuxing, hardware decoding, timestamps, shot pre-analysis | source |
-| `chain` | The chain: `plan/` decides (models, sizes, Auto, HDR), `run/` executes (ring, TemporalFix, RIFE) | onnx |
+| `chain` | The chain: `plan/` decides (models, sizes, Auto, HDR), `run/` executes (the ring and the gpu stage, below) | onnx |
 | `gpu` | Backends loaded at run time: `vulkan`, `nvidia` (CUDA backend, native kernels) | whoever calls them |
 | `lower` | Representation of ONNX networks for Vulkan (import, passes, reference interpreter) | caller |
 | `onnx` | Splitting and rewriting ONNX graphs, reading native-kernel weights, processes, SHA-256, paths | install |
@@ -44,6 +44,29 @@ writing another copy:
 - GLSL: `src/kernels/glsl/` (`common.glsl`, `half.glsl`, `tensor.glsl`, `planes.glsl`) and the constants generated
   from `src/kernels/spec` (`glsl.cpp`);
 - host: the weight readers of `src/onnx` (one layout conversion for all the native networks).
+
+## The gpu stage
+
+`UpscaleStage` (`src/chain/run/upscale_stage.h`) runs the chain on each decoded frame. It only orders the work of a
+pair and gives each output its fate; one object per stage does the work and owns its tensors, engines and counters:
+
+| Object | File | Owns |
+|---|---|---|
+| `StageShared` | `upscale_shared.h` | What every object reads: the settings, the lane, the two working frames, the frame waiting in the queue |
+| `ShotEngines` | `upscale_shot.h` | The engines that serve the current shot |
+| `SlotWriter` | `slot_writer.h` | The writes into the ring or the export's slots |
+| `TemporalIngest` | `upscale_temporal.h` | TemporalFix's window, the debanding |
+| `SourceAnalysis` | `upscale_analysis.h` | The source statistics in flight, the useful area |
+| `PairJudge` | `upscale_pairs.h` | The verdict on each pair: cut, held drawing |
+| `LookAhead` | `upscale_ahead.h` | The next frame, ingested and measured ahead |
+| `SmoothHold` | `upscale_smooth.h` | The blended hold and its far frame |
+| `SpanStage` | `upscale_span.h` | The upscaled frames, their reuse and tiles, the grade before the warp |
+| `OutputGrid` | `upscale_grid.h` | The instants of the pair, the clock, late outputs |
+| `RifePasses`, `RifeMotion` | `upscale_rife.h`, `upscale_motion.h` | RIFE's inputs; its motions, poses and passes queued ahead |
+| `DrbaStage` | `upscale_drba.h` | DistilDRBA's three frames and its motion |
+| `GmfssStage` | `upscale_gmfss.h` | GMFSS's graphs and its pair ahead |
+
+An object reaches another only through its public functions, and the stage builds them in this order of dependency.
 
 ## The interpolation ring
 

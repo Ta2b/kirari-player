@@ -8,7 +8,7 @@
 // frame per pair of the source for kCutWindows seconds in a row, interpolation is to be turned off.
 //
 // - The threshold follows the source's frame rate: one pair due per pair of sources that moves. A scene cut
-//   or a held drawing are not interpolated on purpose; they are not due (UpscaleStage::count_free).
+//   or a held drawing are not interpolated on purpose; they are not due (OutputGrid::account).
 // - Seeks, (re)loads, pauses and hidden windows do not count: neither lateness nor catching up, and kSettleUs
 //   more after them, the time for the queue to fill and the engines to start again.
 // - A second too poor in due pairs (fewer than kMinOwed, an almost still shot) does not count either.

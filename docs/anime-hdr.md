@@ -41,7 +41,7 @@ source:
   (`PlaceboSourceGrader`, `src/chain/run/upscale_span.cpp`) runs the full grade, highlight detector and HDR lift
   included, **once per source frame**, right after TemporalFix (and after SPAN when it is active) and before the warp.
   Without SPAN, it grades a copy of each source at the working size (`graded_copies`,
-  `src/chain/run/upscale_start.cpp`), TemporalFix included; DistilDRBA then uses its motion variant (same graph, final
+  `src/chain/run/upscale_shot.cpp`), TemporalFix included; DistilDRBA then uses its motion variant (same graph, final
   warp redone outside the network) so that the warp reads those copies. The interpolator then warps frames that are
   already graded, in the output's space (PQ BT.2020 in HDR10) (3 RGB channels, without carrying a 4th mask channel in
   the ring, while keeping the crest of fine sparks in motion).

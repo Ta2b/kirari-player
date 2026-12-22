@@ -534,7 +534,7 @@ std::expected<void, Refusal> SpanStage::finish(const gpu::Tensor& rgb, bool sour
   // writes the computed tiles: the slot then receives the whole output_).
   if (source && send_tiles(reuse_, *setup_.engine, nullptr)) {
     // Without YUV export: the tail writes its tiles into the slot too, the backend copies the rest there; no
-    // more whole 4K copy afterwards (write_slot: 10 to 15% of the GPU in SPAN playback by tiles).
+    // more whole 4K copy afterwards (10 to 15% of the GPU in SPAN playback by tiles).
     const bool ring = !writer_.yuv() && setup_.backend->capabilities().ring_targets;
     const gpu::RingTarget target = writer_.target(slot, sync);
     auto ok = ring ? setup_.backend->enqueue_ring(*setup_.engine, inputs, outputs, target)
