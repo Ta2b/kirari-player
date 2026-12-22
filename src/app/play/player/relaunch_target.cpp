@@ -15,6 +15,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <utility>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -166,6 +167,13 @@ RelaunchTracks tracks_after_wizard(RelaunchTracks tracks) {
   const bool external = tracks.subtitle && tracks.subtitle->value_or(0) >= kExternalSubtitleBase;
   if (!external || tracks.dropped_subtitles.empty()) tracks.subtitle.reset();
   return tracks;
+}
+
+RelaunchTracks tracks_for_settings(RelaunchTracks tracks, const PlaySettings& running,
+                                   const PlaySettings& wanted) {
+  if (!languages_changed(running, wanted)) return tracks;
+  tracks.manual = {};
+  return tracks_after_wizard(std::move(tracks));
 }
 
 RelaunchReason loss_reason(const Refusal& lost) {

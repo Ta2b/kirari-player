@@ -127,6 +127,12 @@ struct Player {
             .manual = manual_tracks != nullptr ? *manual_tracks : ManualTracks{},
             .muted = ui.controls().muted()};
   }
+  // The tracks the next opening takes (tracks_for_settings), the session's choices included.
+  void keep_tracks(const RelaunchTracks& tracks) {
+    audio_track = tracks.audio;
+    subtitle_track = tracks.subtitle;
+    if (manual_tracks != nullptr) *manual_tracks = tracks.manual;
+  }
   core::Settings engines;               // settings.toml: the engines chosen on the welcome screen
   std::optional<DisplayFacts> display;  // the screen according to its EDID (OLED or not)
   std::uint32_t display_of = 0;         // the SDL_DisplayID display was read on (follow_window_display)

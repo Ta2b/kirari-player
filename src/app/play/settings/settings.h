@@ -344,6 +344,8 @@ struct Change {
   std::string reason;  // for Reopen and Restart: what will be rebuilt or reloaded, shown before applying
 };
 struct OpenedChain;  // chain_shape.h
+// A language setting changed: the reopened video chooses its audio and subtitle tracks again.
+bool languages_changed(const PlaySettings& running, const PlaySettings& wanted);
 // rife_loaded: a RIFE engine is loaded (going from 0 to ×N is then live). opened: the open chain; a factor,
 // Auto, Fast or cap that requires a deeper ring or another warp order reopens it. nullptr: no open chain,
 // nothing to compare.

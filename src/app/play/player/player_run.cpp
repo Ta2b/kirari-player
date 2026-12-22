@@ -920,6 +920,7 @@ std::optional<Reopen> resolve_chain_reopen(Player& p, const ChainEngines& c, Cha
   p.kept = chain.kept;  // the reopened chain keeps the session shortcuts
   p.audio_track = pipeline.tracks().audio_selected;
   p.subtitle_track = pipeline.tracks().subtitle_selected;
+  p.keep_tracks(tracks_for_settings(p.relaunch_tracks(), chain.running, reopen.settings));
   return reopen;
 }
 

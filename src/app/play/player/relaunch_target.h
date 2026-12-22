@@ -26,6 +26,8 @@
 
 namespace kirari::app::play {
 
+struct PlaySettings;
+
 // Settings: a setting applied at launch (card, engines), applied from the menu.
 // CudaCrash: our CUDA kernels crashed (an error that names a kernel fault while the screen's device stayed
 // healthy) or the device was lost twice with the same CUDA chain; kept with the kernel verdicts
@@ -49,6 +51,11 @@ struct RelaunchTracks {
 // The same after the assistant rerun during playback, which may have changed the languages: the tracks are
 // chosen again by them, the subtitles dropped on the window stay, and stay shown if an external file was.
 RelaunchTracks tracks_after_wizard(RelaunchTracks tracks);
+// The tracks of a video that reopens, or relaunches, with the settings wanted in place of running: the ones
+// it plays, unless a language setting changed. They are then chosen again as above, and the tracks chosen by
+// hand before it no longer count either: the last gesture wins.
+RelaunchTracks tracks_for_settings(RelaunchTracks tracks, const PlaySettings& running,
+                                   const PlaySettings& wanted);
 
 struct RelaunchTarget {
   std::filesystem::path file;

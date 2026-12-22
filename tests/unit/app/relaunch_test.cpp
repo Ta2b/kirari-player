@@ -15,6 +15,7 @@
 #include <spdlog/sinks/basic_file_sink.h>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/i18n/system_language.h"
 #include "app/play/player/options.h"
 #include "app/play/player/player.h"
 #include "app/play/player/player_notices.h"
@@ -200,6 +201,49 @@ TEST_CASE("The assistant rerun during playback keeps the dropped subtitles, not 
   kept = tracks_after_wizard(playing);
   CHECK_FALSE(kept.subtitle);
   CHECK(kept.dropped_subtitles.size() == 1);
+}
+
+TEST_CASE("Languages changed in the menu: the reopened video chooses its tracks again", "[app][relaunch]") {
+  PlaySettings running;
+  running.own_language = "fre";
+  running.language_version = LanguageVersion::Original;
+  running.language_presets = language_presets_for("fre", LanguageVersion::Original);
+  PlaySettings dubbed = running;
+  dubbed.language_version = LanguageVersion::Dubbed;
+  dubbed.language_presets = language_presets_for("fre", LanguageVersion::Dubbed);
+  RelaunchTracks playing{.audio = 1, .subtitle = 3, .subtitle_delay_ms = 300};
+  playing.manual.audio = TrackLike{.language = "jpn"};
+  playing.manual.subtitles = std::optional<TrackLike>();  // turned off by hand
+
+  RelaunchTracks kept = tracks_for_settings(playing, running, dubbed);
+  CHECK_FALSE(kept.audio);
+  CHECK_FALSE(kept.subtitle);
+  CHECK_FALSE(kept.manual.audio);  // chosen before the menu's languages: they would hide them
+  CHECK_FALSE(kept.manual.subtitles);
+  CHECK(kept.subtitle_delay_ms == 300);
+
+  // Subtitles dropped on the window were asked for this very video: they stay on screen.
+  playing.subtitle = kExternalSubtitleBase + 1;
+  playing.dropped_subtitles = {"/v/e01.fr.ass"};
+  kept = tracks_for_settings(playing, running, dubbed);
+  CHECK_FALSE(kept.audio);
+  REQUIRE(kept.subtitle);
+  CHECK(*kept.subtitle == kExternalSubtitleBase + 1);
+  CHECK(kept.dropped_subtitles == playing.dropped_subtitles);
+
+  // Another setting that reloads the video leaves the tracks as they are, none included.
+  PlaySettings night = running;
+  night.audio_night = !night.audio_night;
+  playing.subtitle = std::optional<int>();
+  kept = tracks_for_settings(playing, running, night);
+  CHECK(kept.audio == 1);
+  REQUIRE(kept.subtitle);
+  CHECK_FALSE(*kept.subtitle);
+  CHECK(kept.manual.audio);
+  CHECK(kept.manual.subtitles);
+  // Applied together, the changed languages decide.
+  night.language_presets = dubbed.language_presets;
+  CHECK_FALSE(tracks_for_settings(playing, running, night).audio);
 }
 
 TEST_CASE("F20-01: every relaunch after a loss waits for the card, a TDR classed as a CUDA crash too",
