@@ -35,21 +35,34 @@ too: conf_kernel's compact path goes with it. The window's zone follows the same
 and X2 keep only their flow when their glue is fused, and the head's input takes stride 24 (1080p at half size: about
 127 → 59 MiB, 4K at full size 1.93 → 0.88 GiB, computed by `tfix_layout`; to confirm with `cudaMemGetInfo`).
 
-### Sums: f32, f16 not measured
+### Sums: f16
 
-Every convolution (encoder, blocks, head) sums in f32 by default, the precise path: f16 sums (up to 9 × 96 = 864
-terms per output in the blocks) were the default without a measurement of their loss or of their gain, so they became
-the bench trial `KIRARI_AB_TFIX_SUMS=f16` or `=mixed` (decision by 2027-01-31, `trial_options.h`), which switches all
-TemporalFix convolutions. With f32 sums the head reads its input at the convolutions' stride of 32 (the stride-24
-compact form goes with the f16 head). The f32 form's cost is not measured yet; to measure both on an RTX card:
+Every convolution (encoder, blocks, head) sums in f16, up to 9 × 96 = 864 terms per output in the blocks, at both
+precision levels. Measured on an RTX 4070 Ti (Re:Zero, half size, Normal) against TensorRT FP16: 64.7 dB on the
+encoder (0.11 ms), 56.2 dB on the window (2.01 ms); the opening verdict judges it again on each card against the
+Vulkan reference. Audit 6 (H03) had made f32 the default as if f16 had no measurement; it is undone, since the f32
+form has no time measured on any card, and it loses the compact window above: the head then reads its input at the
+convolutions' stride of 32 (1080p at half size: 127 MiB instead of 59, computed).
+
+The same kernels run on a CPU emulator, against the Vulkan module in f32 (lavapipe), verdict scene at 640 × 360, mean
+PSNR (worst frame):
+
+| Model, size | f16 | mixed | f32 |
+|---|---|---|---|
+| Light, full size | 57.2 dB (45.2) | 64.2 (54.2) | 68.7 (59.3) |
+| Strong, full size | 57.8 dB (49.2) | 63.1 (52.3) | 66.2 (58.5) |
+| Light, half size | 71.9 dB | 76.1 | 77.6 |
+
+The bench trial `KIRARI_AB_TFIX_SUMS=mixed` or `=f32` (decision by 2027-01-31, `trial_options.h`) switches all
+TemporalFix convolutions, to measure on an RTX card what more precise sums gain and cost:
 
 1. quality: `KIRARI_AB_TFIX_SUMS=<f16|mixed|f32> kirari_backend_cuda_tests "[.cross_parity]"` (TemporalFix
    sections), PSNR and worst tile against the Vulkan reference in `parite.tsv`, for each value;
 2. cost: `tools/bench/bench.sh` on playback with Stability Strong at 1080p, A without the variable, B with
-   `f16`, then with `mixed`.
+   `mixed`, then with `f32`.
 
-Decision: f32 stays unless playback no longer keeps up; then f16 or mixed becomes the default with its measured loss
-written here and announced on screen. The trial is deleted either way.
+Decision: if mixed or f32 gains visibly (PSNR, worst tile) for a cost the chain absorbs, it becomes the default;
+otherwise f16 stays. The trial is deleted either way.
 
 ## Under Vulkan
 

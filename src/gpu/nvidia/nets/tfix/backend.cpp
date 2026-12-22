@@ -93,8 +93,7 @@ std::expected<Artifact, Refusal> CudaBackend::build_tfix_fused(const ModelSpec& 
   // The weights are read back from the manifest at load time.
   const bool window = manifest->role == onnx::TfixRole::Window;
   const TfixFusedKey key{.window = window, .height = h, .width = w, .half = manifest->half};
-  // Every convolution sums in f32, the precise path; f16 and mixed sums are only the bench trial
-  // KIRARI_AB_TFIX_SUMS, which measures them (docs/temporalfix.md), so nothing is announced as reduced.
+  // The convolutions sum in f16 (tfix_plan.h, docs/temporalfix.md) at both precision levels: the log says so.
   return Artifact{.cache_key = tfix_fused_artifact_key(key), .path = model.onnx_path};
 }
 
@@ -117,9 +116,9 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_tfix_fused(con
   log(BackendLogLevel::Info,
       std::format("direct CUDA TemporalFix: window {}×{}{}{}{}", key->width, key->height,
                   key->half ? ", half size" : "", (*engine)->layout_note(),
-                  tfix_sums_ == ConvSums::kF32     ? ""
+                  tfix_sums_ == ConvSums::kF16     ? ", f16 sums"
                   : tfix_sums_ == ConvSums::kMixed ? ", mixed sums (trial)"
-                                                   : ", f16 sums (trial)"));
+                                                   : ", f32 sums (trial)"));
   return std::unique_ptr<Engine>(std::move(*engine));
 }
 

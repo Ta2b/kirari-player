@@ -355,9 +355,16 @@ Done RifeFusedEngine::record_projections() {
     auto recorder = Recorder::begin(context_, memory_);
     if (!recorder) return std::unexpected(std::move(recorder.error()));
     const kernels::FusedDims y = kernels::rife_fused_y(plan_, k, height_, width_);
+    const std::uint32_t shared = context_.caps().max_shared_memory;
+    const std::optional<std::uint32_t> pad = rife_fused_project_pad(block_tail_channels_[i], shared);
+    if (!pad)
+      return refuse(RefusalCode::FormatUnsupported,
+                    std::format("fused RIFE: block {} projection takes {} bytes of shared memory, the device "
+                                "has {}",
+                                k, rife_fused_project_shared_bytes(block_tail_channels_[i], 0), shared));
     if (auto ok = record_rife_fused_project_matrix(pipelines_, *recorder, y.height / 2, y.width / 2,
                                                    block_tail_channels_[i], feature_view(k), y_view(k),
-                                                   *weights, *bias, matrix_subgroup_);
+                                                   *weights, *bias, matrix_subgroup_, *pad);
         !ok)
       return ok;
     auto done = recorder->finish();
@@ -608,10 +615,10 @@ std::expected<RifeMatrixWeights, Refusal> rife_glue_conv_matrix(const net::ConvH
 Done record_rife_fused_project_matrix(PipelineCache& pipelines, Recorder& recorder, int f_height, int f_width,
                                       int channels, const BufferView& feature, const BufferView& y,
                                       const BufferView& weights, const BufferView& bias,
-                                      std::uint32_t subgroup_size) {
+                                      std::uint32_t subgroup_size, std::uint32_t pad) {
   const ProjectPush push{u32(f_height), u32(f_width)};
   const std::array buffers{feature, y, weights, bias};
-  const std::array constants{u32(channels)};
+  const std::array constants{u32(channels), pad};
   // One tile of 16 × 4 points of F and one spatial phase per group of 128 invocations.
   return detail::run(pipelines, recorder, "rife_fused_project_matrix", Precision::F16, constants, buffers, {},
                      detail::bytes_of(push),

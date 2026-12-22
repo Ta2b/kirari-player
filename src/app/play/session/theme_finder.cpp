@@ -292,7 +292,7 @@ void ThemeFinder::run(const std::stop_token& stop, std::optional<std::filesystem
   bool fresh = unfinished && ask_online_first(stop, themes);
   // What the comparison found is announced and kept before any wait for the network below, which has no
   // limit: offline, the ending it found would otherwise never be shown.
-  if (unfinished && sources_.compare && neighbour && compare_missing(stop, *neighbour, themes)) {
+  if (unfinished && sources_.compare && neighbour && compare_missing(stop, *neighbour, themes) && themes) {
     fresh = true;
     publish(*themes, true, false);
   }

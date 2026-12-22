@@ -70,6 +70,8 @@ class ListTracker {
   void keep_answer(std::unique_lock<std::mutex>& lock);
   // Under the lock: the folder's series follows this file (tracks_file), a regular episode of it.
   bool follows(const ListWatch& watch) const;
+  // Under the lock: an episode watched far enough goes to the queue, once.
+  void queue_watched(const ListWatch& watch);
 
   std::filesystem::path accounts_file_;
   std::filesystem::path folders_file_;

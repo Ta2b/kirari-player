@@ -127,8 +127,8 @@ inline constexpr TrialOption kTrialEnv[]{
     // Measure: ABBA of its cost with --b-env="KIRARI_AB_ORDERED_REDUCTIONS=1", and two playbacks of the same
     // clip bit-identical with it (--snapshot at the same PTS).
     {"KIRARI_AB_ORDERED_REDUCTIONS",          Trial::Essai, "2027-01-31", "docs/engines.md"},
-    // CUDA TemporalFix: the sums of its convolutions, "f16" or "mixed" instead of the default f32, to measure
-    // the quality each costs against the Vulkan reference and the time it saves (docs/temporalfix.md).
+    // CUDA TemporalFix: the sums of its convolutions, "mixed" or "f32" instead of the default f16, to measure
+    // the quality each gains against the Vulkan reference and the time it costs (docs/temporalfix.md).
     {"KIRARI_AB_TFIX_SUMS",                   Trial::Essai, "2027-01-31", "docs/temporalfix.md"},
     // Vulkan: float16 sums of the packed direct path flushed every 16, 32 or 64 channels (device/profile.h).
     // Measure: ABBA and the strict gate on an RX 6500 XT; deleted at the date without that card.

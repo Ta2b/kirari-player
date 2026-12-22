@@ -327,7 +327,7 @@ void check_updates_if_due(const fs::path& file, UpdateMode mode, UpdateFrequency
                              read.error().detail);
     return;
   }
-  const UpdateState before = *read;
+  const UpdateState& before = *read;
   if (!update_due(before, mode, frequency, now_unix)) return;
   UpdateState after = before;
   const auto message = run_update_check(after, stop, get, now_unix, both);

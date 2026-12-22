@@ -533,7 +533,7 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   // changes" or closing the panel leaves the preset and the chain as they were.
   if (wanted.preset != running.preset &&
       change_between(s, with_chain(s, wanted), rife_loaded, opened).cost > ChangeCost::Live) {
-    ChainSettings held = running;
+    ChainSettings held = static_cast<const ChainSettings&>(running);
     held.true_hdr_peak = s.true_hdr_peak;
     held.hdr_mode = s.hdr_mode;
     held.hdr_native = s.hdr_native;

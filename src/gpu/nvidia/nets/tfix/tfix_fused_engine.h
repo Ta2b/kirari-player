@@ -33,7 +33,7 @@ namespace kirari::gpu::cuda {
 
 class TfixEncoderEngine final : public Engine {
  public:
-  // The native kernels (1 × 3 × H × W → 1 × 4 × H × W); sums: f32 unless the KIRARI_AB_TFIX_SUMS trial.
+  // The native kernels (1 × 3 × H × W → 1 × 4 × H × W); sums: f16 unless the KIRARI_AB_TFIX_SUMS trial.
   static std::expected<std::unique_ptr<TfixEncoderEngine>, Refusal> load_direct(
       const TfixFusedKey& key, const std::vector<RifeNativePiece>& pieces,
       const std::shared_ptr<SharedActivations>& shared, ConvSums sums);
@@ -59,7 +59,7 @@ class TfixEncoderEngine final : public Engine {
 
 class TfixWindowEngine final : public Engine {
  public:
-  // The native kernels (sums: f32 unless the KIRARI_AB_TFIX_SUMS trial); takes the place of the buffers in
+  // The native kernels (sums: f16 unless the KIRARI_AB_TFIX_SUMS trial); takes the place of the buffers in
   // shared and passes a window of zeros three times through the whole chain (cold run, capture, replay): a
   // kernel that does not run on this device shows up at load time.
   static std::expected<std::unique_ptr<TfixWindowEngine>, Refusal> load_direct(

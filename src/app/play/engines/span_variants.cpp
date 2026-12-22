@@ -139,11 +139,11 @@ std::expected<SpanVariant, Refusal> native_variant(SpanVariantKind kind, const s
 
 // --- Order of the variants, file names ---
 
-std::vector<SpanVariantKind> span_variant_order(const SpanVariantCaps& caps) {
-  // The f16 sums' loss on a real picture is not measured, the f32 sums' cost is (docs/engines.md): the
-  // precise path at every level.
+std::vector<SpanVariantKind> span_variant_order(PrecisionTier tier, const SpanVariantCaps& caps) {
   if (!caps.native16) return {};
-  if (!caps.acc32) return {SpanVariantKind::Fp16Native};
+  // Balance keeps the f16 sums: 62.8 dB on a real picture, where the f32 sums take 3.8 ms more of a frame
+  // (docs/engines.md).
+  if (tier != PrecisionTier::Quality || !caps.acc32) return {SpanVariantKind::Fp16Native};
   return {SpanVariantKind::Fp32Native, SpanVariantKind::Fp16Native};
 }
 

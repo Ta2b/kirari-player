@@ -117,12 +117,13 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
     ImGui::EndCombo();
   }
   panel::tip(title,
-             i18n::tr("Both levels sum SPAN in full precision (FP32 sums, the same FP16 weights), so the "
-                      "picture stays closest to the model: about 3 ms more per frame than FP16 sums with "
-                      "AnimeJaNai Balanced (1080p to 4K, RTX 4070 Ti; not measured on other cards). Quality "
-                      "also sums in FP32 where another network keeps FP16 for speed: GMFSS motion on the RTX "
-                      "4070 Ti only (69.6 dB against FP32 sums, 10 % faster on the pair). Recommended: "
-                      "Quality if the card keeps up, otherwise Balance."),
+             i18n::tr("Quality sums in full precision (FP32) instead of FP16, with the same weights: 77 dB "
+                      "against the exact model instead of 63 with AnimeJaNai Balanced (63 dB is already an "
+                      "average error of a fifth of a colour level out of 255). Speed: 3.8 ms more per frame "
+                      "with Balanced, 1 ms with Performance (1080p to 4K, RTX 4070 Ti; not measured on other "
+                      "cards). Quality also sums in FP32 where another network keeps FP16 for speed: GMFSS "
+                      "motion on the RTX 4070 Ti only (69.6 dB, 10 % faster on the pair). Recommended: "
+                      "Balance; Quality if the card has time to spare."),
              panel::Apply::Reload);
   return changed;
 }
