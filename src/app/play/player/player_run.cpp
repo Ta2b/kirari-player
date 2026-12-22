@@ -602,9 +602,11 @@ struct LoopRunner {
     const int cap = gmfss_auto_cap(c, chain.running.auto_cap, source_fps);
     if (motion_guard.watch(chain, core::auto_limit_hz(screen_state.known_hz, cap), source_fps, host_now_us()))
       apply_auto();
-    if (const auto notice = session.take_notice())
-      p.ui.controls().warn(i18n::ui_tr_format("Playback goes on after an error: {}", visible_error(*notice)),
-                           host_now_us());
+    while (const auto notice = session.take_notice()) {
+      if (p.told.first(*notice))
+        p.ui.controls().warn(
+            i18n::ui_tr_format("Playback goes on after an error: {}", visible_error(*notice)), host_now_us());
+    }
     if (p.update_news && take_ready_announce()) {
       p.update_news->ready_here.store(true);
       p.update_news->shown.store(true);

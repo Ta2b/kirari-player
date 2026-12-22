@@ -257,8 +257,8 @@ class Writer {
   void add_subtitles(const SubtitleSpec& subs) {
     AVStream* st = avformat_new_stream(out_.ctx, nullptr);
     st->codecpar->codec_type = AVMEDIA_TYPE_SUBTITLE;
-    st->codecpar->codec_id = AV_CODEC_ID_ASS;
-    set_extradata(*st->codecpar, kAssHeader);
+    st->codecpar->codec_id = subs.image ? AV_CODEC_ID_HDMV_PGS_SUBTITLE : AV_CODEC_ID_ASS;
+    if (!subs.image) set_extradata(*st->codecpar, kAssHeader);
     st->time_base = {1, 1000};
     st->disposition =
         (subs.is_default ? AV_DISPOSITION_DEFAULT : 0) | (subs.forced ? AV_DISPOSITION_FORCED : 0);

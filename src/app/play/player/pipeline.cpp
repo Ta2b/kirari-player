@@ -64,19 +64,18 @@ void report_unreadable(const media::Demuxer& demuxer, int index, MainMail& mail)
   if (auto refused = subtitle_track(*track, 0); !refused) mail.report("subs", refused.error(), false);
 }
 
-// Image subtitle tracks (PGS, VobSub) and nothing else chosen: said once, instead of playing without
-// subtitles and without a word.
-void note_image_subtitles(const media::Demuxer& demuxer, bool chosen, MainMail& mail) {
-  if (chosen) return;
+// An image subtitle track (PGS, VobSub) wanted and nothing in its place: said on screen, instead of playing
+// without subtitles and without a word.
+void note_image_subtitles(const media::Demuxer& demuxer, MainMail& mail) {
   std::string codecs;
   for (const media::TrackInfo& track : demuxer.tracks()) {
     if (track.kind != media::TrackKind::Subtitle || !media::subtitle_image(track.codec)) continue;
     if (codecs.find(track.codec) == std::string::npos) codecs += (codecs.empty() ? "" : ", ") + track.codec;
   }
-  if (codecs.empty()) return;
   mail.report("subs",
               Refusal{.code = RefusalCode::TrackUnavailable,
                       .detail = std::format("image subtitles ({}) not supported", codecs),
+                      .recoverable = true,
                       .key = std::string(kImageSubtitlesKey)},
               false);
 }
@@ -242,8 +241,12 @@ std::expected<std::unique_ptr<Pipeline>, Refusal> Pipeline::open(const PipelineC
 // The chosen tracks: by language, among the container's and the external files, or those from before a
 // reopening if they still exist.
 media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::Demuxer& demuxer,
-                                    const std::vector<ExternalSubtitle>& externals) {
+                                    const std::vector<ExternalSubtitle>& externals, bool images) {
   std::vector<media::TrackInfo> candidates(demuxer.tracks().begin(), demuxer.tracks().end());
+  if (images) {
+    for (media::TrackInfo& track : candidates)
+      if (media::subtitle_image(track.codec)) track.codec.clear();  // an unknown codec counts as readable
+  }
   for (std::size_t k = 0; k < externals.size(); ++k) {
     const std::string extension = core::ascii_lower(core::to_utf8(externals[k].path.extension()));
     candidates.push_back({.index = kExternalSubtitleBase + static_cast<int>(k),
@@ -278,8 +281,16 @@ media::TrackChoice Pipeline::choose(const PipelineConfig& config, const media::D
   return choice;
 }
 
+// Neither with subtitles turned off by hand or left out by a language preset, nor at a reopening of the
+// chain, which keeps the choice of the first opening: it was told there.
+bool Pipeline::wants_image_subtitles(const PipelineConfig& config, const media::Demuxer& demuxer) const {
+  const std::optional<int> wanted = choose(config, demuxer, external_, true).subtitle;
+  const media::TrackInfo* track = wanted ? demuxer.track(*wanted) : nullptr;
+  return track != nullptr && media::subtitle_image(track->codec);
+}
+
 // Audio: decoders of the readable tracks, output, thread and clock. A failure does not close playback: the
-// video plays without sound, on the host clock, and the refusal appears in the OSD.
+// video plays without sound, on the host clock, and says so.
 void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& demuxer, int audio_index,
                           std::vector<media::PacketRoute>& routes) {
   std::optional<Refusal> audio_failure;
@@ -333,6 +344,7 @@ void Pipeline::open_audio(const PipelineConfig& config, const media::Demuxer& de
   if (audio_failure) {
     audio_codecs_.clear();
     menu_.audio.clear();
+    audio_failure->recoverable = true;
     mail_.report("audio", *audio_failure, false);
   } else {
     audio_->post(audio::AudioTrack{.codec = *audio_codec(track.index)});
@@ -374,11 +386,11 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
   if (!subtitle && !config.subtitle_track && !cut_by_hand && !external_.empty() &&
       !readable_subtitles(demuxer))
     subtitle = kExternalSubtitleBase;
-  note_image_subtitles(demuxer, subtitle.has_value(), mail_);
   if (subtitle && !std::ranges::contains(menu_.subtitles, *subtitle, &TrackEntry::index)) {
     report_unreadable(demuxer, *subtitle, mail_);
     subtitle.reset();
   }
+  if (!subtitle && wants_image_subtitles(config, demuxer)) note_image_subtitles(demuxer, mail_);
 
   // The subtitle thread runs even without a track: a file dropped during playback is added there.
   subs_inbox_ = std::make_shared<subs::SubsInbox>(subs::kSubsInboxBounds);
@@ -386,7 +398,12 @@ std::expected<void, Refusal> Pipeline::open_subtitles(
   if (!thread) {
     // A missing stage lets the video go on. Without a subtitle thread, playback goes without them, with a
     // notice; the menu offers none, and a dropped file is refused (subs_inbox_ null).
-    mail_.report("subs", thread.error(), false);
+    mail_.report("subs",
+                 Refusal{.code = thread.error().code,
+                         .detail = std::move(thread.error().detail),
+                         .recoverable = true,
+                         .key = std::string(kSubtitlesLostKey)},
+                 false);
     subs_inbox_.reset();
     menu_.subtitles.clear();
     show_subtitles(std::nullopt);

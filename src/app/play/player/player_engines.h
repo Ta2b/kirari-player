@@ -25,6 +25,7 @@
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
 #include "app/play/player/relaunch_target.h"
+#include "app/play/player/told_once.h"
 #include "app/play/screen/display_edid.h"
 #include "app/play/screen/placebo_screen.h"
 #include "app/play/screen/windows_hdr.h"
@@ -142,6 +143,7 @@ struct Player {
   // The reopenings for a source that changes size, for this video only (they survive its chain's reopenings,
   // not the next video).
   std::deque<std::int64_t> resizes;
+  ToldOnce told;  // what this video already told on screen, kept through its chain's reopenings
   // The session's refused or cancelled stages (stage_fallback.h): the player's, which survive the following
   // videos. Null: no fallback, a refusal stops playback.
   StageMemory* stages = nullptr;

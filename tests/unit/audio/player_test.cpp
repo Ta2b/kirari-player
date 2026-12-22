@@ -228,6 +228,7 @@ TEST_CASE("AudioPlayer: track without a decoder refused, its packets give back t
   rig.player->handle(AudioTrack{.codec = {.codec = "nonexistent"}});
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioCodecUnavailable);
+  CHECK(rig.refusals[0].recoverable);  // the video plays without sound: told on screen
   rig.player->handle(AudioPacket{.data = {1, 2, 3, 4}, .pts_us = 0});
   CHECK(rig.released == 1);
   CHECK(rig.queued_us() == 0);
@@ -324,7 +325,8 @@ TEST_CASE("AudioPlayer: without a default output, playback without sound, a refu
   rig.player->handle(DeviceRemoved{});
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioDeviceUnavailable);
-  CHECK_FALSE(rig.clock().valid);  // the host clock takes over
+  CHECK(rig.refusals[0].recoverable);  // told on screen
+  CHECK_FALSE(rig.clock().valid);      // the host clock takes over
   // Packets still arrive: each released (the source thread does not wait), no further refusal.
   const std::size_t released = rig.released;
   const EncodedClip more = encode_sine({.seconds = 0.5});
@@ -373,6 +375,7 @@ TEST_CASE(
   CHECK_FALSE(rig.fake->paused());  // playback continues
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioDeviceUnavailable);
+  CHECK_FALSE(rig.refusals[0].recoverable);  // the sound goes on: for the statistics, not for the screen
   // What had not been heard restarts: the position resumes where it was.
   rig.player->handle(rig.fake->play(4'800, t + 100'000));
   CHECK(rig.clock().media_us == heard + frames_to_us(4'800, 48'000));
@@ -463,6 +466,7 @@ TEST_CASE("AudioPlayer: the new track opens only with its epoch (A16-06)", "[aud
   rig.player->handle(std::move(fresh));
   REQUIRE(rig.refusals.size() == 1);
   CHECK(rig.refusals[0].code == RefusalCode::AudioCodecUnavailable);
+  CHECK(rig.refusals[0].recoverable);  // the video plays without sound: told on screen
   CHECK(rig.queued_us() == 0);
 }
 

@@ -324,7 +324,7 @@ void Session::on_refusal(const StageRefusal& refusal) {
                                                          refusal.refusal.code == RefusalCode::IoFailed);
   if (!refusal.fatal && refusal.refusal.recoverable && refusal.refusal.code != RefusalCode::FieldOutOfRange &&
       !source_lost)
-    notice_ = refusal.refusal;
+    tell(refusal.refusal);
   if (!refusal.fatal && refusal.stage == "subs") on_subtitle_refusal(refusal.refusal);
   // The source returns an end of stream after this refusal (media/source.h): kept for on_stream_ended.
   if (!refusal.fatal && refusal.refusal.recoverable && source_lost) {
@@ -341,16 +341,22 @@ void Session::on_subtitle_refusal(const Refusal& refusal) {
   // A track that does not read (file too large or refused, malformed SRT, ASS header refused): the video
   // plays without it, and says why.
   if (refusal.code == RefusalCode::SubtitleUnreadable || refusal.code == RefusalCode::SubtitleFormat)
-    notice_ = refusal;
+    tell(refusal);
   // The subtitle thread has fallen (libass or its atlas threw, memory full): the video continues without them
   // and says so, instead of waiting at each seek for subtitles that will never come.
   if (refusal.code == RefusalCode::ThreadFailed) {
     set_subtitles(false);
-    notice_ = Refusal{.code = RefusalCode::ThreadFailed,
-                      .detail = refusal.detail,
-                      .recoverable = true,
-                      .key = std::string(kSubtitlesLostKey)};
+    tell(Refusal{.code = RefusalCode::ThreadFailed,
+                 .detail = refusal.detail,
+                 .recoverable = true,
+                 .key = std::string(kSubtitlesLostKey)});
   }
+}
+
+// An opening can miss both its sound and its subtitles: neither hides the other.
+void Session::tell(Refusal refusal) {
+  notices_.push_back(std::move(refusal));
+  if (notices_.size() > kMaxRefusals) notices_.erase(notices_.begin());
 }
 
 // --- Clock and resumes ---

@@ -38,6 +38,7 @@ struct SubtitleSpec {
   bool is_default = false;
   bool forced = false;
   std::vector<SubtitleEvent> events;
+  bool image = false;  // a PGS track instead of ASS, without events: the writer draws no picture
 };
 
 struct AttachmentSpec {

@@ -121,6 +121,7 @@ void AudioPlayer::open_decoder(const AudioTrack& track) {
   auto decoder = AudioDecoder::open(track.codec, wanted);
   if (!decoder) {
     decoder_.reset();
+    decoder.error().recoverable = true;  // the video goes on without sound: told on screen
     report(decoder.error());
     return;
   }
@@ -202,7 +203,7 @@ void AudioPlayer::adopt_output(std::vector<PcmBlock>&& back) {
 }
 
 // The audio not yet heard comes back to the head and restarts on the default output, at the same media time:
-// nothing is lost or skipped. Reported to the OSD, since the sound changes device.
+// nothing is lost or skipped. Reported to the statistics, since the sound changes device.
 void AudioPlayer::handle(const DeviceRemoved& /*removed*/) {
   auto back = output_->reopen_default();
   if (!back) {
@@ -218,6 +219,7 @@ void AudioPlayer::handle(const DeviceRemoved& /*removed*/) {
       set_delay(*config_.fallback_delay_us);
     }
   }
+  // Not `recoverable`, which tells it on screen: the sound goes on.
   report(Refusal{RefusalCode::AudioDeviceUnavailable, "audio output removed, sound on the default output"});
   pump();
 }
@@ -298,9 +300,11 @@ void AudioPlayer::lose_output(const Refusal& why) {
   output_retry_us_ = host_now_us() + config_.reopen_retry_us;
   log_->warn("no audio output ({}): playing without sound, retrying every {} ms", why.detail,
              config_.reopen_retry_us / 1000);
-  // One refusal, not one per block: the OSD says it once (otherwise one line per block, 47 per second).
+  // One refusal, not one per block (47 per second).
   if (events_.refused)
-    events_.refused(Refusal{RefusalCode::AudioDeviceUnavailable, "no audio output: playing without sound"});
+    events_.refused(Refusal{.code = RefusalCode::AudioDeviceUnavailable,
+                            .detail = "no audio output: playing without sound",
+                            .recoverable = true});
   release(held_.size());
   held_.clear();
   ready_.clear();

@@ -234,9 +234,14 @@ class Session {
   // The fatal refusal of a stage that ended playback (the first one): an error, not an end of file.
   // std::nullopt after a normal end, a requested stop or a size change.
   const std::optional<Refusal>& failure() const { return failure_; }
-  // The last transient refusal that affects playback (a file read resumed, a refused seek), to be said on
-  // screen by a short message; returned once. Internal refusals stay in the log and the OSD.
-  std::optional<Refusal> take_notice() { return std::exchange(notice_, std::nullopt); }
+  // The oldest refusal to say on screen by a short message, what playback goes on without (a refused seek,
+  // no sound, no subtitles); returned once. Internal refusals stay in the log and the OSD.
+  std::optional<Refusal> take_notice() {
+    if (notices_.empty()) return std::nullopt;
+    Refusal oldest = std::move(notices_.front());
+    notices_.erase(notices_.begin());
+    return oldest;
+  }
   // The delay between presenting a frame and its display, as chosen for frame selection.
   std::int64_t visible_delay_us() const { return display_delay_us(display_period()); }
   // After a round without presentation, how long the loop can sleep: until the next frame's deadline if it is
@@ -278,6 +283,7 @@ class Session {
   void on_subtitles(subs::SubtitleFrame&& frame);
   void on_refusal(const StageRefusal& refusal);
   void on_subtitle_refusal(const Refusal& refusal);  // a non-fatal refusal of the subs thread
+  void tell(Refusal refusal);                        // to notices_
   // The source abandoned playback (drive unplugged, share lost): its end of stream is not the end of the
   // video. A failure, which says so and does not move on to the next episode.
   void on_stream_ended(const StreamEnded& end) {
@@ -498,7 +504,7 @@ class Session {
   ReadySeen ready_seen_;               // the time each frame was seen written (cadence_watch.h)
   std::vector<std::string> refusals_;  // last refusals, for the OSD
   ErrorFolder refusal_lines_;          // all of them, for the log
-  std::optional<Refusal> notice_;      // see take_notice()
+  std::vector<Refusal> notices_;       // see take_notice()
 
   // The expected period between two new frames, 0 if unknown; and the measurement of a new frame, at the
   // instant it appears.

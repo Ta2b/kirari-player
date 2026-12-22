@@ -131,9 +131,12 @@ class Pipeline {
   void show_subtitles(std::optional<int> index);
   // The attached fonts to subs, and the announcement of those the ceiling sets aside.
   void send_fonts(AttachedFonts fonts);
-  // The steps of open(): choosing tracks, audio, subtitles.
+  // The steps of open(): choosing tracks, audio, subtitles. images: as if the image subtitles (PGS, VobSub)
+  // could be read.
   static media::TrackChoice choose(const PipelineConfig& config, const media::Demuxer& demuxer,
-                                   const std::vector<ExternalSubtitle>& externals);
+                                   const std::vector<ExternalSubtitle>& externals, bool images = false);
+  // The choice would have taken an image subtitle track.
+  bool wants_image_subtitles(const PipelineConfig& config, const media::Demuxer& demuxer) const;
   void open_audio(const PipelineConfig& config, const media::Demuxer& demuxer, int audio_index,
                   std::vector<media::PacketRoute>& routes);
   std::expected<void, Refusal> open_subtitles(const PipelineConfig& config, const media::Demuxer& demuxer,

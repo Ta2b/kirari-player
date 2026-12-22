@@ -134,6 +134,27 @@ TEST_CASE("Malformed subtitles are said on screen too (F32-05)", "[app][session]
   CHECK(notice->code == RefusalCode::SubtitleFormat);
 }
 
+// A Blu-ray remux on a PC without an audio output: the subtitles' notice does not hide the sound's.
+TEST_CASE("No sound and no subtitles are both told on screen", "[app][session]") {
+  Rig rig;
+  rig.session.handle(StageRefusal{.stage = "audio",
+                                  .refusal = {.code = RefusalCode::AudioDeviceUnavailable,
+                                              .detail = "no audio output: playing without sound",
+                                              .recoverable = true}});
+  rig.session.handle(StageRefusal{.stage = "subs",
+                                  .refusal = {.code = RefusalCode::TrackUnavailable,
+                                              .detail = "image subtitles (hdmv_pgs_subtitle) not supported",
+                                              .recoverable = true,
+                                              .key = std::string(kImageSubtitlesKey)}});
+  const auto sound = rig.session.take_notice();
+  REQUIRE(sound.has_value());
+  CHECK(sound->code == RefusalCode::AudioDeviceUnavailable);
+  const auto subtitles = rig.session.take_notice();
+  REQUIRE(subtitles.has_value());
+  CHECK(subtitles->key == kImageSubtitlesKey);
+  CHECK_FALSE(rig.session.take_notice().has_value());
+}
+
 TEST_CASE("A change in the source's size stops the session and requests reopening", "[app][session]") {
   kirari::app::play::FrenchUi french;
   Rig rig;

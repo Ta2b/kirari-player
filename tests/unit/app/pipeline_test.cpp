@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/session/session.h"
+#include "app/play/ui/visible_error.h"
 #include "clip_writer.h"
 #include "doubles.h"
 
@@ -189,6 +190,64 @@ TEST_CASE("Ctrl+right reaches a line the playback has not read yet", "[app][pipe
         return shown.subtitles_drawn && shown.frame && shown.frame->pts_us >= 8'000'000;
       },
       5s));  // far less than playing up to it
+}
+
+// A Blu-ray remux: a PGS track in French, and nothing the player can draw.
+std::filesystem::path image_subtitles_clip(bool with_text) {
+  using Tracks = std::vector<media::test::SubtitleSpec>;
+  const media::test::SubtitleSpec image{.language = "fre", .image = true};
+  const media::test::SubtitleSpec text{.language = "fre",
+                                       .events = {{.start_ms = 0, .duration_ms = 500, .text = "Hello"}}};
+  const auto path = media::test::write_clip(media::test::ClipSpec{
+      .name = with_text ? "app-pipeline-pgs-text.mkv" : "app-pipeline-pgs.mkv",
+      .frames = 10,
+      .audio = {{.language = "jpn", .is_default = true}},
+      .subtitles = with_text ? Tracks{image, text} : Tracks{image},
+  });
+  REQUIRE(path);
+  return *path;
+}
+
+TEST_CASE("Image subtitles alone are told on screen, unless nobody asked for subtitles", "[app][pipeline]") {
+  SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+  REQUIRE(SDL_InitSubSystem(SDL_INIT_AUDIO));
+  PipelineConfig config{.file = image_subtitles_clip(false),
+                        .decoder = {.attempts = {media::HwApi::Software}},
+                        .languages = {.presets = {{.audio = "jpn", .subtitles = "fre"}}}};
+  bool told = false;
+  SECTION("French wanted, the French track is an image one") {
+    told = true;
+  }
+  SECTION("French chosen by hand on the previous episode") {
+    config.languages = {};
+    config.manual.subtitles = TrackLike{.language = "fre"};
+    told = true;
+  }
+  SECTION("turned off by hand") {
+    config.manual.subtitles = std::optional<TrackLike>();
+  }
+  SECTION("a preset without subtitles") {
+    config.languages.presets = {{.audio = "jpn", .subtitles = ""}};
+  }
+  SECTION("the chain reopens on the same file") {
+    config.subtitle_track = std::optional<int>();
+  }
+  SECTION("a text track of the same language plays") {
+    config.file = image_subtitles_clip(true);
+  }
+  {
+    auto opened = Pipeline::open(
+        config, [](VideoStageInit init) { return test::PassthroughStage::start(std::move(init), 4); });
+    REQUIRE(opened);
+    RealtimeScreen screen;
+    Session session((*opened)->session_config(), (*opened)->stages(), screen, (*opened)->clock());
+    while (auto message = try_take((*opened)->inbox())) session.handle(std::move(*message));
+    const std::optional<Refusal> notice = session.take_notice();
+    CHECK(notice.has_value() == told);
+    if (notice) CHECK(notice->key == kImageSubtitlesKey);
+    session.end();
+  }
+  SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
 // The queue outlives the track it opens on: opened on a mono commentary, it folded every stereo track chosen
