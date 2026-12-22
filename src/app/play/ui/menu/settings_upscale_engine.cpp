@@ -140,16 +140,22 @@ std::string upscale_variant_text(UpscaleEngine engine, int variant, const Settin
   return text;
 }
 
+std::string upscale_engine_text(std::optional<UpscaleEngine> engine, const SettingsChoices& choices,
+                                bool exporting) {
+  const bool off = !exporting && card_advice(choices).tier == Tier::Economy;
+  // Without matrix units, ArtCNN, which the Auto takes (auto_config.h: Machine::matrices).
+  const std::optional<UpscaleEngine> best =
+      choices.slow_networks ? UpscaleEngine::ArtCnn : upscale_engine(choices.default_model);
+  std::string shown = engine ? entry_of(*engine).name : i18n::tr("Off");
+  if (engine ? !off && engine == best : off) shown += i18n::tr(" (recommended)");
+  return shown;
+}
+
 void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
   const std::string current = current_model(d, choices);
   const std::optional<UpscaleEngine> now = upscale_engine(current);
-  // Without matrix units, ArtCNN, which the Auto takes (auto_config.h: Machine::matrices).
-  const std::optional<UpscaleEngine> recommended =
-      choices.slow_networks ? UpscaleEngine::ArtCnn : upscale_engine(choices.default_model);
-  const auto text = [&](const EngineEntry& entry) {
-    std::string shown = entry.name;
-    if (entry.engine == recommended) shown += i18n::tr(" (recommended)");
-    return shown;
+  const auto text = [&](std::optional<UpscaleEngine> engine) {
+    return upscale_engine_text(engine, choices, panel::state().exporting);
   };
   // Without matrix units, SPAN does not keep up with playback (auto_config.h: Machine::matrices): the list
   // says so, without recommending it, and it stays available for whoever wants to try it or export.
@@ -157,14 +163,14 @@ void upscale_combo(PlaySettings& d, const SettingsChoices& choices) {
     return engine == UpscaleEngine::AnimeJaNai && choices.slow_networks;
   };
   const auto item = [&](const EngineEntry& entry) {
-    return slow(entry.engine) ? std::string(entry.name) + i18n::tr(" (too slow here)") : text(entry);
+    return slow(entry.engine) ? std::string(entry.name) + i18n::tr(" (too slow here)") : text(entry.engine);
   };
-  std::string shown = now ? text(entry_of(*now)) : model_label(current);
+  std::string shown = now ? text(now) : model_label(current);
   if (now && slow(*now)) shown = entry_of(*now).name;
   // Without a model (nothing installed), upscaling does not run: Off, until an engine is there.
-  if (!d.upscale || current.empty()) shown = i18n::tr("Off");
+  if (!d.upscale || current.empty()) shown = text(std::nullopt);
   if (panel::combo(i18n::tr("Upscaling"), shown.c_str(), false)) {
-    if (panel::option(i18n::tr("Off"), !d.upscale)) d.upscale = false;
+    if (panel::option(text(std::nullopt).c_str(), !d.upscale)) d.upscale = false;
     for (const EngineEntry& entry : kEngines) {
       const std::string_view model = pick(entry, choices, is_sharp(current));
       if (model.empty()) continue;

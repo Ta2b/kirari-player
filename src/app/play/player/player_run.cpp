@@ -117,7 +117,7 @@ FlashDimsLink link_flash_dims(PlaceboScreen& screen, const Chain& chain) {
 
 // Auto on a screen with an unknown refresh rate: 60 Hz assumed, without a vsync grid.
 constexpr double kUnknownDisplayHz = 60.0;
-// The Auto line in the log, at most every 5 s.
+// The Fast reading in the log, at most every 5 s.
 constexpr std::int64_t kFreeLogEveryUs = 5'000'000;
 // The first seconds of a chain, at each screen reading (500 ms), with the OSD counter: the startup ramp
 // (engines loaded, CUDA graphs captured) can be read without --stats.
@@ -283,7 +283,9 @@ void yield_tick(InteractionYield& interaction, Chain& chain, bool menu_open, std
   chain.live.set_yield(yield);
 }
 
-// The Auto line in the log: every 5 s, and at each reading during the chain's startup.
+// The Fast reading in the log: at each screen reading during the chain's startup, then when it says something
+// new (free_status_news), so that hours of playback do not bury the rest of the log. --log-debug keeps every
+// reading, for tuning.
 class FreeLog {
  public:
   void show(const LiveSettings& live, double shown_fps) {
@@ -291,17 +293,23 @@ class FreeLog {
     const bool starting = at - opened_us_ < kFreeStartLogUs;
     if (!live.free_active() || (!starting && at - logged_us_ < kFreeLogEveryUs)) return;
     logged_us_ = at;
-    const std::string line = free_status_text(live.free_info(at));
+    const core::FreeInfo info = live.free_info(at);
+    const std::string line = free_status_text(info);
     if (starting) {
       log_channel("app")->info("{} · start, counter {:.0f}", line, shown_fps);
-    } else {
+    } else if (free_status_news(written_, info)) {
       log_channel("app")->info("{}", line);
+    } else {
+      log_channel("app")->debug("{}", line);
+      return;
     }
+    written_ = info;
   }
 
  private:
   std::int64_t opened_us_ = host_now_us();
   std::int64_t logged_us_ = 0;
+  core::FreeInfo written_;  // the last reading at the info level
 };
 
 // --- Preparing the chain ---

@@ -68,10 +68,11 @@ nothing is sent. A manual setting switches to Custom and keeps the profile; "Bac
 chosen in the list, returns to it with the choices it was measured with. On the
 RTX 4070 Ti (4K 165 Hz display, driver 620.85.02, `kirari calibrate`, one pass), with full-size stabilization and
 "Check the kernels" unchecked: CUDA holds the 1080p source with SPAN Balance and RIFE 4.25 (149 fps); Vulkan holds
-720p (148 fps), not 1080p (6 to 15 fps), because the unchecked box leaves SPAN with float sums: 26.6 ms per frame
-instead of 15.4. In playback under Vulkan, box checked, 1080p takes per source frame 15.4 ms for SPAN and 12.6 ms for
-stabilization (the whole stage in playback; the network's window alone, in the bench, takes 2.10 ms at half size and
-7.30 ms at full size, `temporalfix.md`), plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
+720p (148 fps), not 1080p (6 to 15 fps). That run dates from when the unchecked box left SPAN with float sums, 26.6 ms
+per frame instead of 15.4; SPAN now keeps its float16 sums there (19.4 ms against 15.5 with the box checked,
+`engines.md`), and the calibration has not been run again. In playback under Vulkan, box checked, 1080p takes per
+source frame 15.4 ms for SPAN and 12.6 ms for stabilization (the whole stage in playback; the network's window alone,
+in the bench, takes 2.10 ms at half size and 7.30 ms at full size, `temporalfix.md`), plus 4.2 ms of RIFE per instant: without stabilization, 106 fps without loss; with it, 55.8 fps in
 motion, but Fast drops to 30 fps in fights, where a fixed ×2 holds 48: nearly full, the GPU computes instants instead
 of sources it could show. Since then, with VRR, the instant that would fall past a source gives way to the source:
 with a step of about half a pair, Fast becomes a ×2 anchored on the sources, one inference per pair (simulated; not
@@ -85,7 +86,8 @@ from its flow and mask (`warp_blend_at`, `src/chain/run/upscale_motion.cpp`) ins
 pair that moves more, or an instant whose extension from the middle passes the same threshold (`middle_reaches`),
 runs RIFE again. The value is inherited from animejanai-inference-rtx. Each pair is decided on its own middle,
 read back by the host at its first instant: decided on the previous pair, the first strong pair after a calm one kept
-the instants warped from the middle (doubled outlines). The host wait it costs per pair is not measured.
+the instants warped from the middle (doubled outlines). The host wait it costs per pair is in the final log ("host
+profile · wait from motion"); no card's figure is recorded here yet.
 
 Loss, measured on the processor (`tools/bench/quality/rife_instants.py`, 13 November 2026): 40 sequences of four
 different 1080p frames of Re:Zero animated on ones, pair (k, k + 3), truths k + 1 and k + 2 at t = ⅓ and ⅔, motion

@@ -1,8 +1,8 @@
 // "Report a problem": what the button copies for a public issue. A block of facts (version, system, card,
-// driver, preset, engine, build refusal) held during the session and placed at the top, so never lost when
-// the end of the log is cut; the end of the previous session when it ended badly; the last minidump named;
-// and a cleanup of paths, which only leaves the file name: the user name and the videos' folders do not
-// leave.
+// driver, preset, engine, build refusal) held during the session and placed at the top; the log's opening and
+// its end, the middle left out when it is long; those of the previous session when it ended badly; the last
+// minidump named; and a cleanup of paths, which only leaves the file name: the user name and the videos'
+// folders do not leave.
 #pragma once
 
 #include <cstddef>
@@ -32,6 +32,11 @@ void note_system_library_facts();  // called by note_engine_facts
 void note_engine_facts(std::string_view engine, std::string_view passed_over);
 // The last refusal of an engine build, its cause in one line, held like the "Build" fact.
 void note_build_failure(std::string_view code, std::string_view detail);
+// At each opening of a chain: the facts of the one before (another video, a retry) would read as this one's.
+// "Kernel verdict" stays while CUDA is set aside (Player::cuda_set_aside): this chain plays under Vulkan
+// because of it, and no verdict runs there to say it again. "CUDA lanes" stays too: it belongs to the
+// backend, which outlives the chain.
+void forget_chain_facts(bool cuda_set_aside);
 std::vector<std::pair<std::string, std::string>> report_facts();
 void clear_report_facts();
 
@@ -55,16 +60,17 @@ std::string codeview_key(std::span<const std::uint8_t> record);
 // (the log has already replaced them with "~").
 std::string sanitize_report_paths(std::string_view text, std::string_view home);
 
-// The last max_bytes of a file, cut at a line end (the first line is never truncated in the middle). Empty if
-// the file does not open.
-std::string read_tail(const std::filesystem::path& file, std::size_t max_bytes);
+// The first `opening` bytes and the last `end` ones of a log in several parts, oldest first, read as one
+// text: whole lines only, a mark where the middle is left out; the whole text when it is no longer than both.
+// A part that does not open is skipped.
+std::string read_ends(std::span<const std::filesystem::path> parts, std::size_t opening, std::size_t end);
 
 // The name of the most recent .dmp in dir; empty if there is none.
 std::string latest_dump_name(const std::filesystem::path& dir);
 
 struct ReportParts {
   std::vector<std::pair<std::string, std::string>> facts;
-  std::string previous_log;    // the end of kirari.log.1, if the previous session ended badly or relaunched
+  std::string previous_log;    // the ends of kirari.log.1, if the previous session ended badly or relaunched
   std::string previous_title;  // empty: "stopped abruptly"; otherwise the previous session's title
   std::string current_log;
   std::string dump_name;  // the last minidump of the crashes folder; empty: none
@@ -74,7 +80,7 @@ struct ReportParts {
 };
 
 // The text to copy: facts, minidump, previous session, current session, all cleaned up and bounded to
-// max_bytes (an issue body holds 65,536 characters) by trimming the start of the logs first.
+// max_bytes (an issue body holds 65,536 characters) by leaving out the middle of the logs.
 std::string compose_report(const ReportParts& parts, std::size_t max_bytes);
 
 // --- The open session ---
@@ -86,9 +92,12 @@ void start_diagnostics(const std::filesystem::path& settings_dir, const std::fil
 // session stopped abruptly (crash, power cut, forced stop). Sets the mark in dir; true if it was already
 // there. Also keeps dir for end_session().
 bool begin_session(const std::filesystem::path& dir);
-void end_session();
+// on_error: the player closes by itself, on an error it tells. The next session's report then attaches this
+// one's log, where the cause is (a "session.failed" file left in place of the mark).
+void end_session(bool on_error = false);
 // The result of begin_session, read again during the session.
 bool previous_session_crashed();
+bool previous_session_failed();
 // The current step (note_crash_stage, crash_dump.h), written to "session.step" beside the mark this session
 // owns, removed with it: a session that ended badly leaves its last step there, even after a freeze and a
 // kill. Empty: removed. One write per call.

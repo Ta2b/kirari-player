@@ -112,6 +112,11 @@ ChainSettings without_source_fit(const ChainSettings& settings, const PresetFit&
 // then, and otherwise plays an estimate it bounds.
 bool covers(const CalibratedChain& calibration, const ChainSettings& wanted);
 
+// Auto plays the source as it is on this machine, whatever its tastes (auto_sharper, auto_smoother): the
+// Economy level, until a calibration holds SPAN or RIFE. The tastes then only say what a calibration
+// measures.
+bool auto_plays_source(const Machine& machine);
+
 // Does the chain (the one apply_preset writes) differ between a and b? A chain setting changed by hand while
 // a preset is chosen switches the settings to Custom.
 bool preset_chain_differs(const ChainSettings& a, const ChainSettings& b);

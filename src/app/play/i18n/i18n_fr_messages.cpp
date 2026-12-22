@@ -135,6 +135,9 @@ constexpr std::array kMessages{
     Entry{"Paused after sleep", "En pause après la veille"},
     Entry{"The graphics card stopped responding: the player restarted",
           "La carte graphique ne répondait plus : le lecteur a redémarré"},
+    Entry{
+        "--vk-autotune measures nothing under CUDA: choose Vulkan first (Settings > Video > General)",
+        "--vk-autotune ne mesure rien sous CUDA : choisissez d'abord Vulkan (Paramètres > Vidéo > Général)"},
     Entry{"{} unavailable: {} is used, slower (Settings > Video > General)",
           "{} indisponible : {} à sa place, plus lent (Paramètres > Vidéo > Général)"},
     Entry{"The player could not start with these options: {}",

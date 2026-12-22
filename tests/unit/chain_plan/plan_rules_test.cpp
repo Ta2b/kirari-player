@@ -253,6 +253,35 @@ TEST_CASE("plan: an Economy card calibrated with RIFE alone interpolates (E09-01
   CHECK(bounded.rife_factor == 0);
 }
 
+TEST_CASE("plan: a level where the Auto tastes change nothing says so", "[chain_plan]") {
+  const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 23.976};
+  // Does Auto upscale or interpolate under one of the tastes?
+  const auto plays_a_stage = [&](const Machine& machine) {
+    for (const bool sharper : {true, false}) {
+      for (const bool smoother : {true, false}) {
+        ChainSettings settings;
+        settings.auto_sharper = sharper;
+        settings.auto_smoother = smoother;
+        const ChainSettings out = apply_preset(settings, machine, source);
+        if (out.upscale || out.rife_factor > 0) return true;
+      }
+    }
+    return false;
+  };
+  for (int level = 0; level < kTierCount; ++level) {
+    CAPTURE(level);
+    Machine machine{.tier = static_cast<Tier>(level), .display_height = 1080, .display_hz = 144.0};
+    CHECK(auto_plays_source(machine) == !plays_a_stage(machine));
+    CHECK(auto_plays_source(machine) == (level == 0));
+    // A calibration that held a stage gives the tastes their effect back.
+    for (const auto& [span, rife] : {std::pair{true, true}, std::pair{true, false}, std::pair{false, true}}) {
+      machine.calibrated = CalibratedChain{.span = span, .rife = rife, .height = span ? 720 : 0};
+      CHECK_FALSE(auto_plays_source(machine));
+      CHECK(plays_a_stage(machine));
+    }
+  }
+}
+
 TEST_CASE("plan: the Auto tastes keep the Auto preset (E36-01)", "[chain_plan]") {
   const core::SourceInfo source{.width = 1920, .height = 1080, .fps = 23.976};
   const Machine machine{.tier = Tier::Normal, .display_height = 1080, .display_hz = 60.0};
