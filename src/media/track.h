@@ -68,7 +68,7 @@ struct TrackInfo {
   // Interlaced at 29.97 fps, 3:2 telecine that comes out at 23.976 (Deinterlacer, InverseTelecine).
   bool inverse_telecine = false;
   // Announced at 29.97 fps, film at 23.976 whose pictures say they repeat a field (media/pulldown.h). Its
-  // interlaced passages, if any, are taken for telecine (Deinterlacer, InverseTelecine).
+  // interlaced passages, if any, are telecine or video (Deinterlacer, FilmPassages).
   bool soft_telecine = false;
   constexpr bool telecined() const { return inverse_telecine || soft_telecine; }
   // The container tags the track interlaced, and the measurement (FieldAlignmentMeter) saw that both fields

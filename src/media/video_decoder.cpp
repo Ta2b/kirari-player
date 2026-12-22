@@ -52,7 +52,8 @@ int software_threads(int requested) {
 }
 
 FieldMode field_mode_of(const TrackInfo& track) {
-  if (track.telecined()) return FieldMode::InverseTelecine;
+  if (track.soft_telecine) return FieldMode::FilmPassages;
+  if (track.inverse_telecine) return FieldMode::InverseTelecine;
   return track.field_match ? FieldMode::MatchFields : FieldMode::Deinterlace;
 }
 
@@ -784,6 +785,7 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::timed(F
 bool VideoDecoder::State::skipped(FramePtr& frame) {
   if (already_shown(*frame)) return true;
   if (!skip_before || deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0) return false;
+  if (held) return false;  // interlaced, about to make the deinterlacer active
   const std::int64_t pts =
       frame->best_effort_timestamp == AV_NOPTS_VALUE ? next_pts_us : frame->best_effort_timestamp;
   if (pts == kNoPts || pts >= *skip_before) return false;
@@ -834,7 +836,9 @@ std::expected<std::optional<DecodedFrame>, Refusal> VideoDecoder::State::deliver
   if (frame->hw_frames_ctx == nullptr &&
       (s.deinterlacer.active() || (frame->flags & AV_FRAME_FLAG_INTERLACED) != 0)) {
     if (!s.deinterlacer.active())
-      s.log->info("interlaced frames: {}", s.opened.telecined()   ? "inverse telecine (fieldmatch, decimate)"
+      s.log->info("interlaced frames: {}", s.opened.soft_telecine ? "telecine or true video, by their fields"
+                                           : s.opened.inverse_telecine
+                                               ? "inverse telecine (fieldmatch, decimate)"
                                            : s.opened.field_match ? "same-instant fields (fieldmatch, bwdif)"
                                                                   : "bwdif deinterlacing");
     if (auto pushed = s.deinterlacer.push(std::move(frame)); !pushed) return std::unexpected(pushed.error());

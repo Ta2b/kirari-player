@@ -13,7 +13,6 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/dict.h>
 #include <libavutil/frame.h>
-#include <libavutil/pixdesc.h>
 }
 
 #include "av/input_whitelist.h"
@@ -53,14 +52,9 @@ constexpr int kMinPictures = 12;
 int drain(AVCodecContext& ctx, AVFrame& frame, TelecineMeter& meter, FieldAlignmentMeter& alignment) {
   int measured = 0;
   while (avcodec_receive_frame(&ctx, &frame) >= 0) {
-    const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(frame.format));
-    const int blocked = AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_RGB;
-    if (desc != nullptr && frame.data[0] != nullptr && (desc->flags & blocked) == 0 &&
-        (desc->flags & AV_PIX_FMT_FLAG_PLANAR) != 0 && desc->comp[0].depth >= 8 &&
-        desc->comp[0].depth <= 16) {
-      const int depth = desc->comp[0].depth;
-      meter.push(frame.data[0], frame.linesize[0], frame.width, frame.height, depth > 8 ? 2 : 1, depth);
-      alignment.push(frame.data[0], frame.linesize[0], frame.width, frame.height, depth > 8 ? 2 : 1, depth);
+    if (const auto luma = luma_plane_of(frame)) {
+      meter.push(luma->data, luma->stride, luma->width, luma->height, luma->sample_bytes, luma->bits);
+      alignment.push(luma->data, luma->stride, luma->width, luma->height, luma->sample_bytes, luma->bits);
       ++measured;
     }
     av_frame_unref(&frame);
@@ -95,10 +89,18 @@ struct ParserClose {
 
 }  // namespace
 
-void TelecineMeter::push(const std::uint8_t* luma, std::ptrdiff_t stride, int width, int height,
-                         int sample_bytes, int bits) {
+void TelecineMeter::Count::add(Change change) {
+  if (change == Change::Unknown) return;
+  ++compared;
+  if (change == Change::Still) return;
+  ++moving;
+  if (change == Change::Repeated) ++repeats;
+}
+
+TelecineMeter::Change TelecineMeter::push(const std::uint8_t* luma, std::ptrdiff_t stride, int width,
+                                          int height, int sample_bytes, int bits) {
   if (luma == nullptr || width < 16 || height < 2 * kRowStep || (sample_bytes != 1 && sample_bytes != 2))
-    return;
+    return Change::Unknown;
   const int shift = std::max(bits - 8, 0);
   std::vector<std::uint16_t> top;
   std::vector<std::uint16_t> bottom;
@@ -114,6 +116,7 @@ void TelecineMeter::push(const std::uint8_t* luma, std::ptrdiff_t stride, int wi
       }
     }
   }
+  Change change = Change::Unknown;
   if (top_.size() == top.size() && !top.empty()) {
     const auto mean_difference = [](const std::vector<std::uint16_t>& a,
                                     const std::vector<std::uint16_t>& b) {
@@ -126,19 +129,17 @@ void TelecineMeter::push(const std::uint8_t* luma, std::ptrdiff_t stride, int wi
     const double d_bottom = mean_difference(bottom, bottom_);
     const double high = std::max(d_top, d_bottom);
     const double low = std::min(d_top, d_bottom);
-    ++compared_;
-    if (high >= kMoving) {
-      ++moving_;
-      if (low <= kRepeatShare * high) ++repeats_;
-    }
+    change = high < kMoving ? Change::Still : low <= kRepeatShare * high ? Change::Repeated : Change::Moved;
   }
   top_ = std::move(top);
   bottom_ = std::move(bottom);
+  count_.add(change);
+  return change;
 }
 
-TelecineMeter::Verdict TelecineMeter::verdict() const {
-  if (compared_ < kMinCompared || moving_ < kMinMoving) return Verdict::Unknown;
-  const double share = static_cast<double>(repeats_) / static_cast<double>(moving_);
+TelecineMeter::Verdict TelecineMeter::Count::verdict() const {
+  if (compared < kMinCompared || moving < kMinMoving) return Verdict::Unknown;
+  const double share = static_cast<double>(repeats) / static_cast<double>(moving);
   if (share >= kTelecineShare) return Verdict::Telecine;
   if (share <= kNativeShare) return Verdict::Native;
   return Verdict::Unknown;
@@ -250,11 +251,12 @@ PulldownFlags measure_pulldown(Demuxer& demuxer, const TrackInfo& track) {
   return seen;
 }
 
-// A soft telecine says so itself. A track can also be announced progressive on its first pictures alone, and
-// be hard telecine further on: only a measurement that concludes changes it. Real 30i does not have to lose
-// one frame in five; without a conclusion, the assumed telecine (the anime case) stays. The two fields of
-// each frame from the same instant (2:2 from a PAL DVD, progressive MBAFF): fieldmatch stitches them back
-// before bwdif. Real interlaced keeps bwdif alone.
+// A soft telecine says so itself, and its interlaced passages are judged as they come (film_passages.h). A
+// track can also be announced progressive on its first pictures alone, and be hard telecine further on: only
+// a measurement that concludes changes it. Real 30i does not have to lose one frame in five; without a
+// conclusion, the assumed telecine (the anime case) stays. The two fields of each frame from the same instant
+// (2:2 from a PAL DVD, progressive MBAFF): fieldmatch stitches them back before bwdif. Real interlaced keeps
+// bwdif alone.
 void settle_fields(Demuxer& demuxer, int video_track) {
   const TrackInfo* track = demuxer.track(video_track);
   if (track == nullptr) return;

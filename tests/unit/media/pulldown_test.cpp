@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "clips.h"
 #include "media/demuxer.h"
@@ -148,6 +149,10 @@ Playback play(const std::filesystem::path& clip, std::int64_t from_us = 0) {
   return played;
 }
 
+// How far apart two readings of the same film may show the same image: hard telecine only knows an image to a
+// field or two, and starts counting where it is read from.
+constexpr double kRestartUs = 1.6 * kFieldUs;
+
 bool within(double value, double wanted, double margin) {
   return std::abs(value - wanted) <= margin;
 }
@@ -213,6 +218,44 @@ TEST_CASE("soft telecine: the film frames come out evenly at 23.976", "[media][p
       CHECK(within(static_cast<double>(played.images[i].duration_us), kFilmUs, 1'100.0));
     check_seeks(clip, played.images, 1.0);  // the same instants wherever playback starts from
   }
+}
+
+TEST_CASE("a film between hard and soft telecine keeps every frame, played through or after a seek",
+          "[media][pulldown]") {
+  struct Case {
+    std::string name;
+    Reel reel;
+    std::size_t images;
+  };
+  const Case c = GENERATE(
+      Case{"hard-soft.vob", Reel().hard(120).soft(120), 240},
+      Case{"soft-hard.vob", Reel().soft(121).hard(120), 241},
+      Case{"soft-hard-soft.mkv", Reel().soft(81).hard(80).soft(80), 241},
+      Case{"short-passages.vob", Reel().soft(81).hard(12).soft(9).hard(4).soft(31).hard(24).soft(50), 211});
+  CAPTURE(c.name);
+  const std::filesystem::path clip = dvd(c.name, c.name.ends_with("mkv") ? "matroska" : "vob", c.reel);
+  const Playback played = play(clip);
+  CHECK(played.rate == Rational{24'000, 1'001});
+  REQUIRE(played.images.size() == c.images);
+  check_even(played.images, 0, c.images - 5, 1, kFilmUs, 9'000.0);
+  check_seeks(clip, played.images, kRestartUs);
+}
+
+TEST_CASE("true video inside a soft telecine loses no frame", "[media][pulldown]") {
+  const Playback played = play(dvd("soft-video.vob", "vob", Reel().soft(121).video(120)));
+  REQUIRE(played.images.size() == 121 + 120);
+  check_even(played.images, 0, 121, 1, kFilmUs);
+  check_even(played.images, 121, 241, 2, kVideoUs);
+}
+
+TEST_CASE("true video between two passages of film: each at its own rate", "[media][pulldown]") {
+  const Playback played =
+      play(dvd("film-video-film.vob", "vob", Reel().soft(121).hard(80).video(120).soft(60)));
+  REQUIRE(played.images.size() >= 121 + 80 + 120 + 60);
+  CHECK(played.images.size() <= 121 + 80 + 120 + 60 + 2);  // a cycle cut by the end of its passage
+  check_even(played.images, 0, 121 + 75, 1, kFilmUs, 9'000.0);
+  const std::size_t video = played.images.size() - 60 - 118;
+  check_even(played.images, video, video + 115, 2, kVideoUs);
 }
 
 TEST_CASE("true interlaced video stays at 29.97, from end to end", "[media][pulldown]") {

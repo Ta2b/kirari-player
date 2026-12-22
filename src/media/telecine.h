@@ -29,22 +29,34 @@ class TelecineMeter {
     Telecine,  // fields repeated while the other one moves
     Native,    // no repeated field: real 30i
   };
+  // An image against the previous one.
+  enum class Change : std::uint8_t {
+    Unknown,   // the first one, or an unreadable format
+    Still,     // nothing moved
+    Moved,     // both fields moved
+    Repeated,  // one field is repeated and the other moved
+  };
+  struct Count {
+    int compared = 0;  // images compared with their previous one
+    int moving = 0;    // where at least one field moved
+    int repeats = 0;   // Change::Repeated
+    void add(Change change);
+    Verdict verdict() const;
+  };
 
   // The luma plane of an interlaced image: `sample_bytes` bytes (1 or 2, little-endian) per sample, `bits`
   // useful bits (8, 10, 12, 16).
-  void push(const std::uint8_t* luma, std::ptrdiff_t stride, int width, int height, int sample_bytes,
-            int bits);
-  Verdict verdict() const;
-  int compared() const { return compared_; }
-  int moving() const { return moving_; }
-  int repeats() const { return repeats_; }
+  Change push(const std::uint8_t* luma, std::ptrdiff_t stride, int width, int height, int sample_bytes,
+              int bits);
+  Verdict verdict() const { return count_.verdict(); }
+  int compared() const { return count_.compared; }
+  int moving() const { return count_.moving; }
+  int repeats() const { return count_.repeats; }
 
  private:
   std::vector<std::uint16_t> top_;  // samples of the even lines of the previous image
   std::vector<std::uint16_t> bottom_;
-  int compared_ = 0;  // images compared with their previous one
-  int moving_ = 0;    // where at least one field moved
-  int repeats_ = 0;   // where one field is repeated and the other moved
+  Count count_;
 };
 
 // Measures `demuxer`'s video track: a few seconds decoded in software around the first quarter of the file.
