@@ -37,7 +37,7 @@ if command -v sha256sum >/dev/null; then SHA256=(sha256sum); else SHA256=(shasum
 mkdir -p "$DEST/onnx" "$DEST/rife" "$DEST/temporalfix" "$CACHE"
 
 # SPAN AnimeJaNai HD V3.1 (the-database, https://github.com/the-database/mpv-upscale-2x_animejanai): kept in the
-# repository (0.7 and 2 MB each), next to their INT8 derivatives, and checked against their SHA-256.
+# repository (0.7 and 2 MB each) and checked against their SHA-256.
 SPAN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../span/models" && pwd)"
 SPAN=(
   "72246eded3aab52f8d1a71613c0a1d900734b358d1820b62eb36f1ed376e1cf4 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx"
@@ -109,22 +109,6 @@ done
 # The MIT licence requires its text with every copy: it travels next to the models.
 cp "$ARTCNN_DIR/ArtCNN-LICENSE.txt" "$DEST/onnx/"
 
-# The INT8 SPANs (Performance notch under Vulkan, on cards with a fast INT8 kernel): derived from the four
-# SPANs above by tools/span/quantize_span.py, stored in the repository (0.4 and 1 MB) with their receipt; CC
-# BY-NC-SA 4.0 like their source.
-SPAN_INT8=(
-  "ed9f60e37a5f19654acffaf6596fb1c048bf4f9178bef7bc45ae57c958e761a8 2x_AnimeJaNai_HD_V3.1Sharp1_Balanced_SPANF3_b8f64_unshuffle_fp16-int8-dde763c8202cfeba"
-  "1c38011728dea0b2dc181f0cc61cb2874ee4c9d29b67a56d201350d377b242e1 2x_AnimeJaNai_HD_V3.1Sharp1_Performance_SPANF3_b5f48_unshuffle_fp16-int8-72246eded3aab52f"
-  "219f7ee8b87b1762d0e2881608e5975f28064be5841f81f569403cf3d24552f5 2x_AnimeJaNai_HD_V3.1_Balanced_SPANF3_b8f64_unshuffle_fp16-int8-b308e93c3dda3c4f"
-  "665b9920dd6cd3bb9359bf43ab30b55771ad1f962fdb5e0a7ffe224843cd9507 2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16-int8-7b804d87320f37b7"
-)
-for entry in "${SPAN_INT8[@]}"; do
-  read -r sha stem <<<"$entry"
-  selected "onnx/$stem.onnx" || continue
-  cp "$SPAN_DIR/$stem.onnx" "$SPAN_DIR/$stem.toml" "$DEST/onnx/"
-  check "$sha" "$DEST/onnx/$stem.onnx"
-done
-
 # DistilDRBA's optional FP8 graphs stay out of the package.
 for entry in "${INTERP[@]}"; do
   read -r sha name <<<"$entry"
@@ -158,8 +142,6 @@ Models shipped with the player
 onnx/  AnimeJaNai HD V3.1 (SPAN), by the-database: Creative Commons BY-NC-SA 4.0
        (attribution, no commercial use, share alike).
        https://github.com/the-database/mpv-upscale-2x_animejanai
-       Their "-int8-" variants (quantized to INT8 by kirari, tools/span/quantize_span.py)
-       are derivative works, under the same CC BY-NC-SA 4.0 license.
        ArtCNN C4F32 and C4F16 (João Chrisóstomo), wrapped in RGB by kirari: MIT license
        (full text in onnx/ArtCNN-LICENSE.txt).
        https://github.com/Artoriuz/ArtCNN

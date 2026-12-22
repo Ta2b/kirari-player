@@ -28,18 +28,6 @@ TEST_CASE("Audio device: the new device's delay waits for the reopening (C23-01)
   CHECK(live_part(applied_running, draft, false, nullptr).audio_delay_ms == 250);
 }
 
-// The 720p copy's note reads the chain's condition.
-TEST_CASE("RIFE: the 720p copy follows the played working size (C23-04)", "[app][settings]") {
-  PlaySettings s;
-  s.upscale = true;
-  s.work_height = 0;
-  CHECK(rife_motion_reduced(chain_work_size(s, 1920, 1080), true));
-  s.work_height = 720;
-  CHECK_FALSE(rife_motion_reduced(chain_work_size(s, 1920, 1080), true));
-  s.work_height = 1080;  // a 4K source reduced to 1080p: the 720p copy is made too
-  CHECK(rife_motion_reduced(chain_work_size(s, 3840, 2160), true));
-}
-
 // Without upscaling, neither the model nor line art reloads anything; the working height says so without
 // mentioning SPAN.
 TEST_CASE("Settings: without upscaling, \"SPAN reloads\" is not announced (C22-05)", "[app][settings]") {

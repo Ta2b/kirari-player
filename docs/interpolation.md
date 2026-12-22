@@ -23,6 +23,10 @@ Retired for a loss without a measured gain (audit 5, G04):
   November 2026), but in playback on the RTX 4070 Ti it was judged clearly worse by eye (sharpness changing from one
   frame to the next at 165 Hz, the half size kept one pair too long after a fast pair, up to 12 dB on a calm one);
   its gain was never measured. The key is ignored in an old `play.toml`.
+- The motion at 720p (`interpolation.motion_at_720p`, "Motion precision"): RIFE, DistilDRBA and GMFSS estimated
+  their flow on a 720p copy beyond 720 working rows. Its GPU gain was never measured, slow pans could waver, and
+  GMFSS there had no Vulkan counterpart, so the kernel verdict did not judge it (audit 6, H04). Motion is now
+  always estimated at the working size; the key is ignored in an old `play.toml`.
 
 ## When it runs
 

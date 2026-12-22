@@ -7,7 +7,7 @@ Source of each file: `tools/release/fetch-models.sh` (SHA-256 checked).
 
 | Model | Author | License | Note |
 |---|---|---|---|
-| AnimeJaNai HD V3.1 (SPAN), folder `onnx/` | the-database | **CC BY-NC-SA 4.0** | Attribution, non-commercial use, derivatives shared alike (including the weights quantized by `tools/span/quantize_span.py`). https://github.com/the-database/mpv-upscale-2x_animejanai |
+| AnimeJaNai HD V3.1 (SPAN), folder `onnx/` | the-database | **CC BY-NC-SA 4.0** | Attribution, non-commercial use, derivatives shared alike. https://github.com/the-database/mpv-upscale-2x_animejanai |
 | RIFE 4.25 and 4.22 lite, folder `rife/` | hzwer (Practical-RIFE) | MIT, © 2021 hzwer | fp16 ONNX conversions by vs-mlrt, taken from the `models-rife-fp16-1` release of `the-database/animejanai-inference`. |
 | DistilDRBA v2 lite, folder `rife/` | neko (routineLife1) | MIT, © 2025 neko | Converted to fp16 ONNX by `tools/drba/export_distil_drba.py`. The original DRBA repository is MIT too. |
 | TemporalFix s1, s2 and s3, folder `temporalfix/` | pifroggi (vs_temporalfix) | Apache 2.0 | The published fp16 ONNX files, as is (commit `bc3d5d8`); at playback the player derives from them a variant at the working size with seven inputs (`src/app/play/engines/temporal_fix_model.h`). License text in `temporalfix/LICENSE.txt`. |

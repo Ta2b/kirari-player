@@ -69,6 +69,7 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
   graded_copies_ = graded_copies(setup_);
   note_screen_grade(setup_, interpolates(), warps_spanned());
   reuse_.check = setup_.span_reuse.check;
+  reuse_.tiles.enabled = setup_.span_reuse.tiles;
   if (setup_.engine != nullptr) reuse_.tiles.set_grid(setup_.engine->span_tile_grid());
   // SPAN alone: the pair for reuse or tiles is measured ahead (look_ahead), as under RIFE.
   reuse_.alone = setup_.engine != nullptr && !interpolates() && setup_.distil_drba == nullptr;
@@ -78,6 +79,8 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
     if (reuse_.tiles.active())
       log_channel("gpu")->info("tiled SPAN: grid of {} × {} tiles of {} × {} work pixels", grid.cols,
                                grid.rows, grid.tile_w, grid.tile_h);
+    else if (!reuse_.tiles.enabled)
+      log_channel("gpu")->info("tiled SPAN: off (only an identical frame is taken over, whole)");
     else
       log_channel("gpu")->info(
           "tiled SPAN: this engine only computes the whole frame (only the native SPAN computes them)");

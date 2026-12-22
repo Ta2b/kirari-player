@@ -166,7 +166,6 @@ constexpr Flag kFlags[]{
     {"--profile-dispatches", &PlayOptions::profile_dispatches, true},
     {"--vk-no-matrix", &PlayOptions::vk_no_matrix, true},
     {"--vk-autotune", &PlayOptions::vk_autotune, true},
-    {"--vk-int8-dot4", &PlayOptions::vk_int8_dot4, true},
     {"--vk-coopmat-m8", &PlayOptions::vk_coopmat_m8, true},
     {"--vk-weights-columns", &PlayOptions::vk_weights_columns, true},
     {"--no-skip-held", &PlayOptions::skip_held, false},
@@ -249,7 +248,7 @@ constexpr std::string_view kRetiredFlags[]{
     "--no-pose-field", "--no-ring-watcher", "--no-precise-wait", "--no-audio-pll", "--no-vsync-index", "--vk-tile-weights", "--vk-wino-cn", "--vk-store16",
     "--no-effect-highlights", "--effect-mask-view", "--effect-mask-raw", "--effect-halo",
     "--effect-spark-context", "--effect-cap", "--no-shot-cuts", "--display-loss-pressure",
-    "--no-gmfss-feature-reuse"};
+    "--no-gmfss-feature-reuse", "--vk-int8-dot4"};
 // The removed options that took a value ("--name=value" or "--name value"): the value is read and forgotten.
 constexpr std::string_view kRetiredValued[]{"--rife-calm-model", "--anime-highlights"};
 // clang-format on

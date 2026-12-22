@@ -42,10 +42,9 @@ struct JudgedNetwork {
   std::optional<IngestProbe> ingest;
 };
 // The networks of c to judge, each under base (card, driver, module, trials, bench) with its own network,
-// model and size; and those the verdict cannot judge (NativeNetwork::unjudged), each with its reason.
+// model and size: every native network, none left unjudged.
 struct VerdictPlan {
   std::vector<JudgedNetwork> networks;
-  std::vector<std::string> unjudged;  // "GMFSS pair 1920x1080 not judged (motion at 384x224, …)"
 };
 // The warp playback gives the motion networks (ChainEngines::upscale): Catmull-Rom with cubic_warp when
 // motion RIFE is loaded, the global motion with any motion network; no slot.
@@ -59,8 +58,7 @@ IngestProbe played_ingest(const ChainEngines& c, const PlaySettings& settings, i
 VerdictPlan plan_verdict(const KernelVerdictKey& base, const ChainEngines& c, const WarpPlay& play = {},
                          const std::optional<IngestProbe>& ingest = std::nullopt);
 
-// The report's "Kernel verdict" fact: each judged network and its outcome (result, in plan's order), then
-// each network left unjudged.
+// The report's "Kernel verdict" fact: each judged network and its outcome (result, in plan's order).
 std::string verdict_fact(const VerdictPlan& plan, const ChainJudgement& result);
 
 // The opening's answer to a judgement: true when the chain must move to Vulkan (move_chain_to_vulkan).

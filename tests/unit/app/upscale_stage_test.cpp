@@ -115,7 +115,7 @@ TEST_CASE("gpu stage: RIFE ×2, one intermediate frame per pair; cut and held dr
           "[app][stage]") {
   Rig rig;
   rig.backend.score(SourceId{3}, SourceId{4}, 0.5, 1000);  // scene cut
-  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 10);    // held drawing
+  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 0);     // held drawing
   rig.start(rig.setup(true));
   rig.feed(1, 6);
   REQUIRE(rig.collect(9));
@@ -148,7 +148,7 @@ TEST_CASE("gpu stage: RIFE ×2, one intermediate frame per pair; cut and held dr
 TEST_CASE("gpu stage: during playback, the source of a held drawing is neither written nor presented",
           "[app][stage]") {
   Rig rig;
-  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 10);  // held drawing
+  rig.backend.score(SourceId{5}, SourceId{6}, 0.0, 0);  // held drawing
   UpscaleSetup s = rig.setup(true);
   s.skip_held = true;
   rig.start(std::move(s));
@@ -206,7 +206,7 @@ TEST_CASE(
     "[app][stage]") {
   const bool skip_held = GENERATE(true, false);
   Rig rig;
-  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 10);  // held drawing
+  rig.backend.score(SourceId{1}, SourceId{2}, 0.0, 0);  // held drawing
   rig.live->set_keep_poses(true);
   UpscaleSetup s = rig.setup(true);
   s.rife = nullptr;

@@ -352,7 +352,7 @@ std::expected<void, Refusal> VulkanBackend::open(const BackendInit& init) {
 }
 
 // The tool's trials: without cooperative matrices (--vk-no-matrix), 8 × 16 × 16 tiles (--vk-coopmat-m8), full
-// autotuner (--vk-autotune), INT8 SPAN in dot4 (--vk-int8-dot4), weights in columns (--vk-weights-columns);
+// autotuner (--vk-autotune), weights in columns (--vk-weights-columns);
 // the packed fp16 flush through its bench variable (KIRARI_AB_VK_F16P_FLUSH); paired float16 products, on by
 // default under RADV, turned off or forced by KIRARI_AB_VK_F16_DOT2.
 void VulkanBackend::take_trials(std::uint32_t trials) {
@@ -376,7 +376,6 @@ void VulkanBackend::take_trials(std::uint32_t trials) {
         std::format("KIRARI_AB_VK_F16P_FLUSH={} set aside: 16, 32 or 64", flush.refused));
   }
   take_f16_dot2(f16_dot2_from_bench());
-  int8_dot4_ = (trials & kTrialVkInt8Dot4) != 0;
   if ((trials & kTrialVkAutotune) != 0) {
     options_.tuner.mode = net::TuneMode::Full;
     remeasure_ = true;
@@ -436,12 +435,8 @@ BackendCaps VulkanBackend::capabilities() const {
           .driver_version = caps.driver_info,
           .fp16 = profile_.target.f16_storage,
           // INT8 cooperative matrices (s8 → s32): the INT8 Q/DQ graphs (onnx_quant.h), where they are faster
-          // than float16 (device/family.h, int8_graphs_allowed); without tiles, the dot4 products
-          // (int8_dot4_graphs_allowed), the base of the cards without cooperative matrices, on trial only
-          // (--vk-int8-dot4): never measured on one of them, the Performance level left playback nearly
-          // frozen there on an RX 6500.
-          .int8 = (profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family)) ||
-                  (int8_dot4_ && profile_.target.int_dot4 && int8_dot4_graphs_allowed(profile_.family)),
+          // than float16 (device/family.h, int8_graphs_allowed).
+          .int8 = profile_.target.matrix_i8 && int8_graphs_allowed(profile_.family),
           // The glue kernels read and write FP16 tensors.
           .rife_fused = profile_.target.f16_storage,
           .drba_fused = profile_.target.f16_storage,

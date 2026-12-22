@@ -86,9 +86,6 @@ inline constexpr TrialOption kTrialOptions[]{
     {"--pause-at",               Trial::Outil,   "",           "docs/ARCHITECTURE.md"},
     {"--vk-no-matrix",           Trial::Outil,   "",           "docs/engines.md"},
     {"--vk-autotune",            Trial::Outil,   "",           "docs/engines.md"},
-    // Measure: bench.sh --a="--debug --vk-no-matrix" --b="--debug --vk-no-matrix --vk-int8-dot4", Vulkan, SPAN
-    // Performance, 1080p, RTX 4070 Ti.
-    {"--vk-int8-dot4",           Trial::Essai,   "2027-01-22", "docs/engines.md"},
     {"--vk-coopmat-m8",          Trial::Essai,   "2027-03-31", "docs/engines.md"},
     // Measure: ABBA on a Radeon 860M, bench.sh --b="--debug --vk-weights-columns", Vulkan, SPAN; deleted at the
     // date without that card.
@@ -231,7 +228,6 @@ inline constexpr TrialBit kTrialBits[]{
     {"kDisableSharp1Winograd",   "experimental.sharp1_winograd", "docs/engines.md"},
     {"kTrialVkNoMatrix",         "--vk-no-matrix",           "docs/engines.md"},
     {"kTrialVkAutotune",         "--vk-autotune",            "docs/engines.md"},
-    {"kTrialVkInt8Dot4",         "--vk-int8-dot4",           "docs/engines.md"},
     {"kTrialVkCoopmatM8",        "--vk-coopmat-m8",          "docs/engines.md"},
     {"kTrialVkWeightsColumns",   "--vk-weights-columns",     "docs/engines.md"},
 };

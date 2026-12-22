@@ -67,8 +67,9 @@ void stability_section(PlaySettings& d) {
            "Removes the shimmer from one frame to the next (fizzling lines, crawling textures, "
            "flickering grain) by comparing each frame with the three before and the three after. "
            "Upscaling and interpolation then work on a steady picture. Stronger also smooths very "
-           "small movements. Speed at half size, which keeps the full detail: about 1.7 ms per frame "
-           "with CUDA and 2.1 ms with Vulkan at 1080p (RTX 4070 Ti, the network's window). In Auto, "
+           "small movements. Speed at half size, which keeps the full detail, at 1080p on an RTX 4070 "
+           "Ti: the whole stage takes about 12.6 ms per frame in playback with Vulkan (not measured "
+           "with CUDA), of which the network alone 2.1 ms (1.7 ms with CUDA). In Auto, "
            "the calibrated profile stays followed; after turning it on or off, or changing its size, "
            "the Calibration box in Video > General says so, and Calibrate now measures again. "
            "Recommended: Normal with CUDA (an RTX card), otherwise Off."),
@@ -77,9 +78,9 @@ void stability_section(PlaySettings& d) {
   const std::array<panel::Option<bool>, 2> sizes{{
       {false, i18n::tr("Half size"), i18n::tr("Works at half size and keeps the full detail. Recommended.")},
       {true, i18n::tr("Full size"),
-       i18n::tr("Also steadies the finest grain and lines, for about four times the cost: about 6.2 ms per "
-                "frame with CUDA and 7.3 ms with Vulkan at 1080p (RTX 4070 Ti, the network's window). For "
-                "a card with time to spare.")},
+       i18n::tr("Also steadies the finest grain and lines, for about four times the network's cost: the "
+                "network alone takes about 6.2 ms per frame with CUDA and 7.3 ms with Vulkan at 1080p (RTX "
+                "4070 Ti); the whole stage at this size is not measured. For a card with time to spare.")},
   }};
   panel::choice(
       i18n::tr("Stabilization size"), d.temporal_fix_full, panel::defaults().temporal_fix_full,
@@ -116,79 +117,65 @@ bool precision_combo(const char* title, PrecisionTier& tier, const TierSupport& 
     ImGui::EndCombo();
   }
   panel::tip(title,
-             i18n::tr("Quality sums in full precision (FP32) instead of FP16, with the same weights, so the "
-                      "picture stays closest to the model. Speed: on an RTX 40 or 50 (our own kernels), "
-                      "about 3 ms more per frame with AnimeJaNai Balanced and 0.3 ms with Performance "
-                      "(1080p to 4K, RTX 4070 Ti); elsewhere it needs an "
-                      "FP32 version of the model, 2 to 3× slower. Quality also sums in FP32 where the other "
-                      "networks keep FP16 for speed (DistilDRBA's last block at 1080p, GMFSS motion on an "
-                      "RTX 40). Quality impact: FP16 not measured on a real picture yet. "
-                      "Recommended: Quality if the card keeps up, otherwise Balanced."),
+             i18n::tr("Both levels sum SPAN in full precision (FP32 sums, the same FP16 weights), so the "
+                      "picture stays closest to the model: about 3 ms more per frame than FP16 sums with "
+                      "AnimeJaNai Balanced (1080p to 4K, RTX 4070 Ti; not measured on other cards). Quality "
+                      "also sums in FP32 where another network keeps FP16 for speed: DistilDRBA's last "
+                      "block at 1080p (loss and cost not measured with CUDA) and GMFSS motion on the RTX "
+                      "4070 Ti only (69.6 dB against FP32 sums, 10 % faster on the pair). Recommended: "
+                      "Quality if the card keeps up, otherwise Balance."),
              panel::Apply::Reload);
   return changed;
 }
 
 namespace {
 
-// The precision under Vulkan, in the same list as NVIDIA's notches: Performance loads INT8 SPAN when it is
-// there (int8: span_tiers, a speed option without a quality gate, its loss taken from the models' receipts,
-// tools/span/models); Balanced lets the engine's gate take FP16
-// where the loss cannot be seen (fast_precision, gpu::kStrictPrecision); Quality keeps full precision
-// everywhere. Returns true if the choice changed.
-bool vulkan_precision(PlaySettings& d, bool int8) {
-  const std::string performance = std::format("{} · INT8", i18n::tr_view(label(PrecisionTier::Performance)));
+// The precision under Vulkan, in the same list as NVIDIA's notches: Balanced lets the engine's gate take
+// FP16 where the loss cannot be seen (fast_precision, gpu::kStrictPrecision); Quality keeps full precision,
+// except ArtCNN, which stays in FP16 at both (vulkan/backend/net/build.cpp: its FP32 form cannot follow a
+// 24 fps source, docs/engines.md). Returns true if the choice changed.
+bool vulkan_precision(PlaySettings& d) {
   const std::string balanced =
       std::format("{} · {}", i18n::tr_view(label(PrecisionTier::Balanced)), i18n::tr("FP16 where invisible"));
   const std::string quality = std::format("{} · FP32", i18n::tr_view(label(PrecisionTier::Quality)));
-  const bool on_int8 = int8 && d.span_precision == PrecisionTier::Performance;
-  const std::string& shown = on_int8 ? performance : d.fast_precision ? balanced : quality;
+  const std::string& shown = d.fast_precision ? balanced : quality;
   bool changed = false;
   bool open = false;
   {
-    const panel::BoldIf bold(on_int8 || d.fast_precision != panel::defaults().fast_precision);
+    const panel::BoldIf bold(d.fast_precision != panel::defaults().fast_precision);
     open = ImGui::BeginCombo(panel::left(i18n::tr("Precision")).c_str(), shown.c_str());
   }
-  // A row's choice: SPAN's notch and the engine's gate together.
-  const auto pick = [&](const std::string& text, bool selected, PrecisionTier tier, bool fast) {
+  const auto pick = [&](const std::string& text, bool selected, bool fast) {
     if (!panel::option(text.c_str(), selected) || selected) return;
-    d.span_precision = tier;
     d.fast_precision = fast;
     changed = true;
   };
   if (open) {
-    if (int8) pick(performance, on_int8, PrecisionTier::Performance, true);
-    pick(balanced, !on_int8 && d.fast_precision, PrecisionTier::Balanced, true);
-    pick(quality, !on_int8 && !d.fast_precision, PrecisionTier::Balanced, false);
+    pick(balanced, d.fast_precision, true);
+    pick(quality, !d.fast_precision, false);
     ImGui::EndCombo();
   }
-  // The default of both together: Balanced and the engine's gate.
-  if ((on_int8 || d.fast_precision != panel::defaults().fast_precision) && ImGui::BeginPopupContextItem()) {
+  if (d.fast_precision != panel::defaults().fast_precision && ImGui::BeginPopupContextItem()) {
     if (ImGui::MenuItem(i18n::tr("Reset to default"))) {
-      d.span_precision = PrecisionTier::Balanced;
       d.fast_precision = panel::defaults().fast_precision;
       changed = true;
     }
     ImGui::EndPopup();
   }
-  const std::array<panel::ChoiceLine, 3> lines{{
-      {.name = performance,
-       .text =
-           i18n::tr("SPAN in INT8 on cards with fast integer math (RTX 20 and GTX 16, RDNA 4, and RTX 30 "
-                    "and 40 under Vulkan; GTX 10 and Radeon RX 5000 and 6000 only through a trial). A "
-                    "speed option that loses fine detail: 38.5 to 41.8 dB on average against FP16, 36.1 dB "
-                    "on the worst frame (12 test frames); speed gain not measured. Only offered when the "
-                    "INT8 model is installed.")},
+  const std::array<panel::ChoiceLine, 2> lines{{
       {.name = balanced,
        .text = i18n::tr("Reduced precision where the player finds no visible difference (60 dB or more "
                         "against the full computation), full precision elsewhere. The gain depends on the "
                         "card and the network; the log gives the loss and the gain of what was reduced. "
+                        "ArtCNN is the exception: always FP16, its loss against FP32 not measured. "
                         "Recommended.")},
-      {.name = quality, .text = i18n::tr("Full precision everywhere. Only if you see banding or artifacts.")},
+      {.name = quality,
+       .text = i18n::tr("Full precision everywhere, except ArtCNN, which stays in FP16: in FP32 it takes "
+                        "18.8 ms per 3 × 3 layer at 1080p (RTX 4070 Ti) and cannot follow the video. Only if "
+                        "you see banding or artifacts.")},
   }};
-  const std::span<const panel::ChoiceLine> shown_lines =
-      int8 ? std::span<const panel::ChoiceLine>(lines) : std::span<const panel::ChoiceLine>(lines).subspan(1);
   panel::tip(i18n::tr("Precision"), i18n::tr("How precisely the Vulkan engine computes the networks."),
-             panel::Apply::Restart, {}, shown_lines);
+             panel::Apply::Restart, {}, std::span<const panel::ChoiceLine>(lines));
   return changed;
 }
 
@@ -252,13 +239,14 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                 .unavailable = panel::unless(upscale_on(d, choices), i18n::tr("upscaling is off"))});
   if (d.upscale && anime4k_size(d.model))
     note(i18n::tr("Anime4K: SDR sources only; an HDR source is upscaled by the display."));
-  // SPAN reuse on held drawings (chain/run/upscale_reuse.h), always on: a trade-off said with what is known
-  // (docs/engines.md).
+  // SPAN reuse on held drawings (chain/run/upscale_reuse.h), always on and only on an identical input; the
+  // moving tiles are off in playback (upscale_tiles.h, docs/engines.md).
   if (d.upscale && !anime4k_size(d.model))
-    note(
-        i18n::tr("On a held drawing, the upscaled frame is reused (up to 24 in a row) while no block of the "
-                 "picture changes by more than 0.7 of a level: each reuse skips a SPAN pass (8.3 ms at "
-                 "1080p on an RTX 4070 Ti), the gap on the picture is not measured yet."));
+    note(i18n::tr(
+        "On a held drawing, the upscaled frame is reused (up to 24 in a row) only while its input is "
+        "identical to the last one upscaled (no 16 × 16 block differs by 1/256 of a level): each reuse "
+        "skips a SPAN pass (8.3 ms at 1080p on an RTX 4070 Ti) without changing the picture. A frame is "
+        "never reused in part, tile by tile."));
   panel::next_box();
   section(i18n::tr("Finishing"));
   panel::slider(
@@ -272,8 +260,10 @@ void image_tab(PlaySettings& d, const SettingsChoices& choices) {
                 {.body = i18n::tr(
                      "For AV1 sources that carry film grain: the grain is always removed before upscaling "
                      "and interpolation, then drawn again on the displayed picture at this strength. 0 %: no "
-                     "grain; 100 %: the grain the encoder meant. Other sources are not affected. Speed: low "
-                     "cost. Recommended: 100 %.")},
+                     "grain; 100 %: the grain the encoder meant. Other sources are not affected. Speed: 144 "
+                     "frames per second in motion instead of 158 without grain, 95th percentile from 6.3 to "
+                     "12.2 ms (SPAN, stabilization, RIFE and grade, RTX 4070 Ti): the grain also makes the "
+                     "grade run on every displayed frame. Recommended: 100 %.")},
                 i18n::tr("None"), i18n::tr("As encoded"));
   panel::end_boxes();
 }
@@ -303,7 +293,7 @@ void upscale_advanced(PlaySettings& d, const SettingsChoices& choices) {
   // A single Precision control: the notches of our kernels under NVIDIA, the FP16 gate under Vulkan.
   const bool vulkan = !choices.engine_in_use || *choices.engine_in_use == core::EngineId::Vulkan;
   if (vulkan) {
-    vulkan_precision(d, choices.span_tiers.performance && !anime4k_size(d.model));
+    vulkan_precision(d);
   } else if (choices.span_tiers.quality && !anime4k_size(d.model)) {
     ImGui::BeginDisabled(!upscale_on(d, choices));
     precision_combo(i18n::tr("Precision"), d.span_precision, choices.span_tiers);

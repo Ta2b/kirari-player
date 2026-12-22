@@ -117,9 +117,6 @@ struct NativeNetwork {
   bool motion = false;             // RIFE, DistilDRBA: flow and mask (warp after), otherwise the image
   onnx::RifeFusedOutput output = onnx::RifeFusedOutput::Motion;  // RIFE: the fused split's output
   bool half = false;                                             // TemporalFix: the network at half size
-  // The size the verdict cannot reproduce under Vulkan (GMFSS's motion at 720p, CUDA only): not judged, said
-  // in the log.
-  std::string unjudged;
 };
 
 // Declaration order = reverse destruction order: the engines go before their backend.
@@ -164,7 +161,7 @@ struct ChainEngines {
   std::vector<std::filesystem::path> model_places;  // DistilDRBA's and GMFSS's graph folders
   bool drba_found = false;
   bool reference_card = false;           // the RTX 4070 Ti: compact warp and direct splats (reference_card.h)
-  WorkSize rife_size;                    // where motion RIFE estimates (720p for a 4K output), otherwise work
+  WorkSize rife_size;                    // where motion RIFE estimates: the work size
   kernels::RifeGeometry geometry;        // of rife_size
   kernels::RifeGeometry image_geometry;  // of work
   int rife_planes = kernels::kRifeInputChannels;
@@ -185,8 +182,6 @@ struct ChainEngines {
   std::unique_ptr<gpu::Engine> gmfss_pair;
   std::unique_ptr<gpu::Engine> gmfss_fusion;
   GmfssUse gmfss_use = GmfssUse::Off;
-  // GMFlow estimates the motion as if the work were kRifeMotionHeight rows (motion_720p, native CUDA).
-  bool gmfss_motion_720p = false;
   bool rife_fused = false;        // rife or rife_motion follows the fused split
   bool rife_cuda_direct = false;  // the weights were loaded directly into our CUDA kernels
   bool drba_fused = false;        // drba is fused DistilDRBA (four engines and glue kernels)

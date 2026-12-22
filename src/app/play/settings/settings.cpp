@@ -458,7 +458,6 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
     s.drba_fused = wanted.drba_fused;
     s.smooth_drawings = wanted.smooth_drawings;
     s.cubic_warp = wanted.cubic_warp;
-    s.motion_720p = wanted.motion_720p;
   }
   // The RIFE model does not serve another motion engine: changing it reloads nothing.
   if (running.motion_engine == wanted.motion_engine && wanted.motion_engine != MotionEngine::Rife)
@@ -546,7 +545,6 @@ PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
   keep(&PlaySettings::drba_fused);
   keep(&PlaySettings::smooth_drawings);
   keep(&PlaySettings::cubic_warp);
-  keep(&PlaySettings::motion_720p);
   keep(&PlaySettings::span_precision);
   keep(&PlaySettings::experimental);
   return s;
@@ -573,16 +571,7 @@ void add_shape_reasons(std::vector<std::string>& reopen, const PlaySettings& run
 // ahead, or more) and the Catmull-Rom warp.
 void add_rife_option_reasons(std::vector<std::string>& reopen, const PlaySettings& base,
                              const PlaySettings& wanted) {
-  if (wanted.rife_factor < 2) return;
-  // GMFSS reads it too (chain_gmfss.cpp: GMFlow at 720p in native CUDA).
-  const bool motion_warp = wanted.motion_engine == MotionEngine::Rife ||
-                           wanted.motion_engine == MotionEngine::DistilDrba ||
-                           wanted.motion_engine == MotionEngine::Gmfss;
-  if (motion_warp && base.motion_720p != wanted.motion_720p) {
-    reopen.emplace_back(wanted.motion_720p ? i18n::tr("motion is estimated at 720p")
-                                           : i18n::tr("motion is estimated at the working size"));
-  }
-  if (wanted.motion_engine != MotionEngine::Rife) return;
+  if (wanted.rife_factor < 2 || wanted.motion_engine != MotionEngine::Rife) return;
   if (base.smooth_drawings != wanted.smooth_drawings) {
     reopen.emplace_back(wanted.smooth_drawings ? i18n::tr("held drawings are smoothed (frames read ahead)")
                                                : i18n::tr("held drawings keep their rhythm"));
@@ -666,7 +655,6 @@ static PlaySettings loaded_base(const PlaySettings& running, bool rife_loaded, c
   base.drba_fused = opened->loaded->drba_fused;
   base.smooth_drawings = opened->loaded->smooth_drawings;
   base.cubic_warp = opened->loaded->cubic_warp;
-  base.motion_720p = opened->loaded->motion_720p;
   return base;
 }
 
@@ -730,8 +718,9 @@ Change change_between(const PlaySettings& running, const PlaySettings& wanted, b
     reopen.emplace_back(i18n::tr("the RIFE model loads (prepared the first time for this size)"));
   add_warp_order_reason(reopen, base, wanted);
   if (wanted.upscale && running.span_precision != wanted.span_precision)
-    reopen.emplace_back(i18n::tr_format("SPAN switches to {} (prepared the first time for this size)",
-                                        i18n::tr_view(precision_text(wanted.span_precision))));
+    reopen.emplace_back(
+        i18n::tr_format("the precision switches to {} (prepared the first time for this size)",
+                        i18n::tr_view(precision_text(wanted.span_precision))));
   add_shape_reasons(reopen, base, wanted, opened);
   return settle(running, wanted, std::move(reopen));
 }

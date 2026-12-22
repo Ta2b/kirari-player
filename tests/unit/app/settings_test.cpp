@@ -298,13 +298,16 @@ TEST_CASE("The given options replace play.toml for this playback", "[app][settin
   CHECK(applied.rife_factor == 4);
 }
 
-TEST_CASE("the Performance step (INT8) reads back; the removed FP8 blocks key is ignored",
+// The INT8 Performance notch is removed (a loss of 36.1 dB at worst for a gain never measured): a v2 file
+// that chose it still reads, as Balanced, and is no longer written with it.
+TEST_CASE("the retired Performance step (INT8) reads back as Balanced; the removed FP8 blocks key is ignored",
           "[app][settings]") {
   const auto reloaded = parse_settings(
       "version = 2\n[upscaling]\nprecision = \"performance\"\nspan_fp8_native_blocks = true\n");
   REQUIRE(reloaded);
-  CHECK(reloaded->span_precision == PrecisionTier::Performance);
-  CHECK(format_settings(*reloaded).find("precision = 'performance'") != std::string::npos);
+  CHECK(reloaded->span_precision == PrecisionTier::Balanced);
+  CHECK(format_settings(*reloaded).find("precision = 'balanced'") != std::string::npos);
+  CHECK(format_settings(*reloaded).find("performance") == std::string::npos);
   // An unknown notch is refused, without changing the other settings.
   CHECK_FALSE(parse_settings("version = 2\n[upscaling]\nprecision = \"fp4\"\n"));
   PlaySettings saved;
@@ -491,7 +494,7 @@ TEST_CASE("SPAN, RIFE and DistilDRBA: the precision step reloads the chain", "[a
   wanted.span_precision = PrecisionTier::Quality;
   const Change span = change_between(running, wanted, true);
   CHECK(span.cost == ChangeCost::Reopen);
-  CHECK(span.reason.find("SPAN") != std::string::npos);
+  CHECK(span.reason.find("precision") != std::string::npos);
   CHECK(span.reason.find("f32 sums") != std::string::npos);
   // Without SPAN, nothing to reload.
   running.upscale = false;
@@ -525,21 +528,17 @@ TEST_CASE("an old play.toml with the motion step reads back, the key ignored", "
   }
 }
 
-TEST_CASE("TierSupport: Balanced always, Performance and Quality depending on the engine",
-          "[app][settings]") {
+TEST_CASE("TierSupport: Balanced always, Quality depending on the engine", "[app][settings]") {
   const TierSupport none;
   CHECK(none.has(PrecisionTier::Balanced));
   CHECK_FALSE(none.has(PrecisionTier::Quality));
-  CHECK_FALSE(none.has(PrecisionTier::Performance));
   CHECK(none.effective(PrecisionTier::Quality) == PrecisionTier::Balanced);
   const TierSupport native{.quality = true};
   CHECK(native.effective(PrecisionTier::Quality) == PrecisionTier::Quality);
-  CHECK(native.effective(PrecisionTier::Performance) == PrecisionTier::Balanced);
-  const TierSupport int8{.performance = true};
-  CHECK(int8.effective(PrecisionTier::Performance) == PrecisionTier::Performance);
-  CHECK(precision_text(PrecisionTier::Performance) == "INT8");
-  CHECK(precision_text(PrecisionTier::Balanced) == "FP16");
-  CHECK(precision_text(PrecisionTier::Quality) == "FP16 · f32 sums");  // f32 sums, FP16 weights
+  CHECK(kPrecisionTierCount == 2);  // no INT8 Performance notch any more
+  // SPAN sums in f32 at both levels (span_variant_order); Quality adds the other networks.
+  CHECK(precision_text(PrecisionTier::Balanced) == "f32 sums for SPAN");
+  CHECK(precision_text(PrecisionTier::Quality) == "f32 sums wherever possible");
   CHECK(label(PrecisionTier::Balanced) == "Balance");
 }
 
@@ -688,14 +687,18 @@ TEST_CASE("play.toml: the old slow-pan box reads back without changing anything"
   CHECK(kirari::app::play::format_settings(*old).find("steady_slow_pans") == std::string::npos);
 }
 
-TEST_CASE("play.toml: the retired per-pair scale reads back and is no longer written", "[app][settings]") {
+// The motion at 720p is removed (a gain never measured, and GMFSS there judged by nothing): a v2 file that
+// turned it on still reads, with its other settings, and is no longer written with it.
+TEST_CASE("play.toml: the retired per-pair scale and motion at 720p read back and are no longer written",
+          "[app][settings]") {
   const auto old = kirari::app::play::parse_settings(
-      "[interpolation]\nmotion_at_720p = true\nlighter_fast_pairs = true\n");
+      "version = 2\n[interpolation]\nmotion_at_720p = true\nlighter_fast_pairs = true\nsharper_warp = "
+      "false\n");
   REQUIRE(old.has_value());
-  CHECK(old->motion_720p);  // the 720p notch it came with stays
+  CHECK_FALSE(old->cubic_warp);  // the settings beside it stay
   const std::string written = kirari::app::play::format_settings(*old);
   CHECK(written.find("lighter_fast_pairs") == std::string::npos);
-  CHECK(written.find("motion_at_720p = true") != std::string::npos);
+  CHECK(written.find("motion_at_720p") == std::string::npos);
 }
 
 TEST_CASE("play.toml: the table look and the grade before the warp, without a key, an old file read back",
@@ -837,6 +840,4 @@ TEST_CASE("Precision asked for: Speed over precision unchecked or SPAN's Quality
   s.fast_precision = true;
   s.span_precision = PrecisionTier::Quality;
   CHECK(strict_precision(s));  // the CUDA Precision list, Quality notch
-  s.span_precision = PrecisionTier::Performance;
-  CHECK_FALSE(strict_precision(s));
 }

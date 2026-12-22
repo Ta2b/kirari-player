@@ -75,28 +75,43 @@ constexpr std::array kMenuTexts{
     Entry{"Anime4K: SDR sources only; an HDR source is upscaled by the display.",
           "Anime4K : sources SDR seulement ; une source HDR est agrandie par l'affichage."},
     Entry{"Output: {} (SPAN ×2).", "Sortie : {} (SPAN ×2)."},
-    Entry{"On a held drawing, the upscaled frame is reused (up to 24 in a row) while no block of the picture "
-          "changes by more than 0.7 of a level: each reuse skips a SPAN pass (8.3 ms at 1080p on an RTX "
-          "4070 Ti), the gap on the picture is not measured yet.",
-          "Sur un dessin tenu, l'image agrandie est reprise (jusqu'à 24 de suite) tant qu'aucun bloc de "
-          "l'image ne change de plus de 0,7 niveau : chaque reprise évite une passe de SPAN (8,3 ms en 1080p "
-          "sur une RTX 4070 Ti), l'écart sur l'image n'est pas encore mesuré."},
+    Entry{
+        "On a held drawing, the upscaled frame is reused (up to 24 in a row) only while its input is "
+        "identical to "
+        "the last one upscaled (no 16 × 16 block differs by 1/256 of a level): each reuse skips a SPAN pass "
+        "(8.3 "
+        "ms at 1080p on an RTX 4070 Ti) without changing the picture. A frame is never reused in part, tile "
+        "by "
+        "tile.",
+        "Sur un dessin tenu, l'image agrandie est reprise (jusqu'à 24 de suite) seulement tant que son "
+        "entrée est "
+        "identique à la dernière agrandie (aucun bloc de 16 × 16 ne diffère de 1/256 de niveau) : chaque "
+        "reprise "
+        "évite une passe de SPAN (8,3 ms en 1080p sur une RTX 4070 Ti) sans changer l'image. Une image n'est "
+        "jamais reprise en partie, tuile par tuile."},
     Entry{"Output: {} (no upscaling).", "Sortie : {} (sans agrandissement)."},
-    Entry{"Quality sums in full precision (FP32) instead of FP16, with the same weights, so the picture "
-          "stays closest to the model. Speed: on an RTX 40 or 50 (our own kernels), about 3 ms more per "
-          "frame with AnimeJaNai Balanced and 0.3 ms with Performance (1080p to 4K, RTX 4070 Ti); "
-          "elsewhere it needs an FP32 version of the model, 2 to 3× slower. Quality also sums in FP32 where "
-          "the other networks keep FP16 for speed (DistilDRBA's last block at 1080p, GMFSS motion on an RTX "
-          "40). Quality impact: FP16 not measured on a real picture yet. Recommended: Quality if the card "
-          "keeps up, otherwise Balanced.",
-          "Qualité fait ses sommes en pleine précision (FP32) au lieu du FP16, avec les mêmes poids : "
-          "l'image reste au plus près du modèle. Vitesse : sur une RTX 40 ou 50 (nos propres noyaux), "
-          "environ 3 ms de plus par image avec AnimeJaNai Balanced et 0,3 ms avec Performance (1080p vers "
-          "4K, RTX 4070 Ti) ; ailleurs, il faut une version FP32 du "
-          "modèle, 2 à 3× plus lente. Qualité somme aussi en FP32 là où les autres réseaux gardent le FP16 "
-          "pour la vitesse (dernier bloc de DistilDRBA en 1080p, mouvement de GMFSS sur une RTX 40). Impact "
-          "sur la qualité : FP16 pas encore mesuré sur une vraie image. Recommandé : Qualité si la carte "
-          "suit, sinon Équilibré."},
+    Entry{"Both levels sum SPAN in full precision (FP32 sums, the same FP16 weights), so the picture stays "
+          "closest "
+          "to the model: about 3 ms more per frame than FP16 sums with AnimeJaNai Balanced (1080p to 4K, RTX "
+          "4070 "
+          "Ti; not measured on other cards). Quality also sums in FP32 where another network keeps FP16 for "
+          "speed: "
+          "DistilDRBA's last block at 1080p (loss and cost not measured with CUDA) and GMFSS motion on the "
+          "RTX 4070 "
+          "Ti only (69.6 dB against FP32 sums, 10 % faster on the pair). Recommended: Quality if the card "
+          "keeps up, "
+          "otherwise Balance.",
+          "Les deux niveaux font les sommes de SPAN en pleine précision (sommes FP32, mêmes poids FP16) : "
+          "l'image "
+          "reste au plus près du modèle, pour environ 3 ms de plus par image que des sommes FP16 avec "
+          "AnimeJaNai "
+          "Balanced (1080p vers 4K, RTX 4070 Ti ; non mesuré sur d'autres cartes). Qualité somme aussi en "
+          "FP32 là où "
+          "un autre réseau garde le FP16 pour la vitesse : le dernier bloc de DistilDRBA en 1080p (perte et "
+          "coût non "
+          "mesurés avec CUDA) et le mouvement de GMFSS sur la RTX 4070 Ti seulement (69,6 dB contre des "
+          "sommes FP32, "
+          "10 % plus rapide sur la paire). Recommandé : Qualité si la carte suit, sinon Équilibre."},
     Entry{"Restore line art", "Restaurer les traits"},
     Entry{"Videos sharper than the working resolution (a 1080p video with 720p work) get cleaner, firmer "
           "lines, redrawn by the upscaler. Off: such a video is shown as is, with its grain and textures, "
@@ -118,12 +133,24 @@ constexpr std::array kMenuTexts{
           "Rend les traits plus nets après l'agrandissement, sans halos. Trop haut, l'image devient dure. "
           "Vitesse : coût imperceptible. Recommandé : 0 %, selon le goût."},
     Entry{"For AV1 sources that carry film grain: the grain is always removed before upscaling and "
-          "interpolation, then drawn again on the displayed picture at this strength. 0 %: no grain; 100 %: "
-          "the grain the encoder meant. Other sources are not affected. Speed: low cost. Recommended: 100 %.",
+          "interpolation, "
+          "then drawn again on the displayed picture at this strength. 0 %: no grain; 100 %: the grain the "
+          "encoder "
+          "meant. Other sources are not affected. Speed: 144 frames per second in motion instead of 158 "
+          "without "
+          "grain, 95th percentile from 6.3 to 12.2 ms (SPAN, stabilization, RIFE and grade, RTX 4070 Ti): "
+          "the grain "
+          "also makes the grade run on every displayed frame. Recommended: 100 %.",
           "Pour les sources AV1 qui portent un grain de synthèse : le grain est toujours retiré avant "
           "l'agrandissement et l'interpolation, puis redessiné sur l'image affichée à cette intensité. 0 % : "
-          "aucun grain ; 100 % : celui voulu par l'encodeur. Les autres sources ne changent pas. Vitesse : "
-          "coût faible. Recommandé : 100 %."},
+          "aucun "
+          "grain ; 100 % : celui voulu par l'encodeur. Les autres sources ne changent pas. Vitesse : 144 "
+          "images par "
+          "seconde en mouvement au lieu de 158 sans grain, 95e centile de 6,3 à 12,2 ms (SPAN, "
+          "stabilisation, RIFE "
+          "et grade, RTX 4070 Ti) : le grain fait aussi passer le grade sur chaque image affichée. "
+          "Recommandé : 100 "
+          "%."},
     Entry{"Filter and precision", "Filtre et précision"},
     Entry{"How the video is shrunk before upscaling. Hermite keeps lines clean, with no halos; Spline36 "
           "keeps a little more detail. Quality impact: minor. Recommended: Hermite.",
@@ -218,8 +245,6 @@ constexpr std::array kMenuTexts{
           "Les images intermédiaires gardent des traits plus fins : l'image est déplacée avec un filtre plus "
           "net (Catmull-Rom). Vitesse : léger coût. Impact sur la qualité : gain mineur. Recommandé : "
           "activé. RIFE seulement."},
-    Entry{"Motion precision", "Précision du mouvement"},
-    Entry{"Full", "Pleine"},
     Entry{"720p", "720p"},
     Entry{"Beyond ×2, a calm pair takes one RIFE pass at the middle and the other in-between frames follow "
           "its motion: about 0.3 dB less on average, 8 dB on the worst frame measured, for one pass instead "
@@ -227,23 +252,6 @@ constexpr std::array kMenuTexts{
           "Au-delà de ×2, une paire calme prend une seule passe de RIFE au milieu et les autres images "
           "intermédiaires suivent son mouvement : environ 0,3 dB de moins en moyenne, 8 dB sur la pire image "
           "mesurée, pour une passe au lieu d'une par image (4,2 ms chacune en 1080p sur une RTX 4070 Ti)."},
-    Entry{"Motion is estimated at the working size: the most precise. Recommended.",
-          "Le mouvement est estimé à la taille de travail : le plus précis. Recommandé."},
-    Entry{
-        "Motion is estimated on a 720p copy for every pair; the warp keeps the working size. Less precise "
-        "fine motion, slow pans can waver; the GPU time saved is not measured yet.",
-        "Le mouvement est estimé sur une copie 720p pour chaque paire ; le warp garde la taille de travail. "
-        "Mouvement fin moins précis, les panoramiques lents peuvent onduler ; le temps GPU gagné n'est pas "
-        "encore mesuré."},
-    Entry{"Estimates motion on a smaller copy of the picture to save card time; the in-between frames "
-          "keep the working size. From 1080p of work, with RIFE, DistilDRBA and GMFSS (GMFSS with the CUDA "
-          "engine only).",
-          "Estime le mouvement sur une copie réduite de l'image pour épargner la carte ; les images "
-          "intermédiaires gardent la taille de travail. À partir de 1080p de travail, avec RIFE, "
-          "DistilDRBA et GMFSS (GMFSS avec le moteur CUDA seulement)."},
-    Entry{"RIFE, DistilDRBA or GMFSS only", "RIFE, DistilDRBA ou GMFSS seulement"},
-    Entry{"working resolution below 1080p", "résolution de travail sous 1080p"},
-    Entry{"GMFSS with the CUDA engine only", "GMFSS avec le moteur CUDA seulement"},
     Entry{"The finest in-between frames, with the cleanest lines on large motion. Very heavy, meant for "
           "strong graphics cards: on a mid-range card it may not keep up in real time (a message says so), "
           "where DistilDRBA does.",

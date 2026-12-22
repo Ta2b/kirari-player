@@ -3,10 +3,8 @@
 // (BackendCaps::gmfss): CUDA, native, and Vulkan, whole. A refusal leaves RIFE alone, the reason in the log,
 // remembered for the session.
 #include <algorithm>
-#include <cmath>
 #include <expected>
 #include <filesystem>
-#include <format>
 #include <memory>
 #include <optional>
 #include <string>
@@ -33,25 +31,10 @@ namespace {
 constexpr double kGmfssPairFirstBuildS = 170.0;    // 179 s at 1280x768, brought down to 1280x720
 constexpr double kGmfssFusionFirstBuildS = 220.0;  // at 640x384, under kReferencePixels: as is
 
-// A consistent pair of manifests, for the native kernels. motion_720p: GMFlow estimates the motion as if the
-// work were in 720p (360p for 1080p work, never under 360p), in multiples of 32; 0 × 0 up to 720p work, where
-// the motion is already in 360p.
-struct MotionSize {
-  int height = 0, width = 0;
-};
-
-MotionSize gmfss_motion_size(const PlaySettings& settings, WorkSize work, int fusion_height,
-                             int fusion_width) {
-  if (!settings.motion_720p || work.height <= kRifeMotionHeight) return {};
-  const double ratio = static_cast<double>(kRifeMotionHeight) / work.height;
-  const auto multiple = [](double v) { return std::max(32, static_cast<int>(std::lround(v / 32.0)) * 32); };
-  return {.height = std::min(fusion_height, multiple(fusion_height * ratio)),
-          .width = std::min(fusion_width, multiple(fusion_width * ratio))};
-}
-
-std::expected<void, Refusal> select_gmfss_manifests(GmfssModels& models, int height, int width,
-                                                    MotionSize motion = {}) {
-  if (auto pair = onnx::derive_gmfss_pair(models.pair, height, width, motion.height, motion.width))
+// A consistent pair of manifests, for the native kernels: GMFlow estimates the motion at the fusion's size,
+// which the verdict judges against Vulkan.
+std::expected<void, Refusal> select_gmfss_manifests(GmfssModels& models, int height, int width) {
+  if (auto pair = onnx::derive_gmfss_pair(models.pair, height, width))
     models.pair = std::move(*pair);
   else
     return std::unexpected(std::move(pair.error()));
@@ -143,19 +126,8 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const WorkSize size = c.work;
   const kernels::RifeGeometry g = kernels::rife_geometry(size.width, size.height, kernels::kGmfssAlign);
   const bool cuda_direct = on_cuda;
-  std::string key =
+  const std::string key =
       inner_key(cuda_direct ? "gmfss-cuda" : "gmfss", library, chosen.pair, g.padded_width, g.padded_height);
-  // Reduced motion only exists in native CUDA: Vulkan keeps the graph's GMFlow, at its size.
-  MotionSize motion = gmfss_motion_size(settings, size, g.padded_height / 2, g.padded_width / 2);
-  if (motion.height > 0 && !cuda_direct) {
-    log->info("GMFSS union: motion at 720p only in direct native CUDA, motion at half the work size");
-    motion = {};
-  }
-  if (motion.height > 0) {
-    key += std::format("|motion {}x{}", motion.width, motion.height);
-    log->info("GMFSS union: motion estimated at {}x{} (fusion at {}x{})", motion.width, motion.height,
-              g.padded_width / 2, g.padded_height / 2);
-  }
   if (inner.refused(ChainStage::Motion, key, StagePart::Gmfss) != nullptr) {
     log->info("GMFSS union refused earlier in the session: {}", without);
     return true;
@@ -172,8 +144,7 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   const auto attempt = [&](bool native) -> GmfssLoad {
     if (!native) return build_gmfss_networks(p, init, *c.backend, *fixed, g, false);
     GmfssModels cut = *fixed;
-    if (auto manifests = select_gmfss_manifests(cut, g.padded_height / 2, g.padded_width / 2, motion);
-        !manifests)
+    if (auto manifests = select_gmfss_manifests(cut, g.padded_height / 2, g.padded_width / 2); !manifests)
       return std::unexpected(std::move(manifests.error()));
     return build_gmfss_networks(p, init, *c.backend, cut, g, cuda_direct);
   };
@@ -184,18 +155,13 @@ std::expected<bool, StageFailure> load_gmfss(Player& p, const gpu::BackendInit& 
   if (!*loaded) return false;
   c.gmfss_pair = std::move((**loaded).pair);
   c.gmfss_fusion = std::move((**loaded).fusion);
-  c.gmfss_motion_720p = motion.height > 0;
-  // The reference builds the whole graphs; the motion at 720p has no Vulkan counterpart.
+  // The reference builds the whole graphs.
   if (cuda_direct)
-    c.native_networks.push_back(
-        {.role = NativeRole::Gmfss,
-         .model = fixed->pair,
-         .fusion = fixed->fusion,
-         .size = size,
-         .geometry = g,
-         .unjudged = motion.height > 0 ? std::format("motion at {}x{}, without a Vulkan counterpart",
-                                                     motion.width, motion.height)
-                                       : std::string()});
+    c.native_networks.push_back({.role = NativeRole::Gmfss,
+                                 .model = fixed->pair,
+                                 .fusion = fixed->fusion,
+                                 .size = size,
+                                 .geometry = g});
   configure_gmfss(c, size);
   return true;
 }

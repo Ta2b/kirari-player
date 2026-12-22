@@ -396,8 +396,8 @@ std::vector<std::string> lines_of(const std::filesystem::path& file) {
 
 // The bits that only the Vulkan backend reads: switching a Vulkan tool does not replay a CUDA verdict.
 constexpr std::uint32_t kVulkanOnlyTrials = gpu::kTrialVkNoMatrix | gpu::kTrialVkAutotune |
-                                            gpu::kReferenceKernels | gpu::kTrialVkInt8Dot4 |
-                                            gpu::kTrialVkWeightsColumns | gpu::kTrialVkCoopmatM8;
+                                            gpu::kReferenceKernels | gpu::kTrialVkWeightsColumns |
+                                            gpu::kTrialVkCoopmatM8;
 // The bits that some networks' CUDA kernels read and the others' do not. "Speed over precision" unchecked
 // (kStrictPrecision) sums DistilDRBA's dedicated tail in f32 and turns fast GMFlow off (gpu/backend.h). A bit
 // missing from this list stays in every key: a new trial replays every verdict until it is placed here.
