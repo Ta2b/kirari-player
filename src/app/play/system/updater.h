@@ -66,7 +66,7 @@ struct UpdateState {
   std::string attempt_version;
   int attempt_failures = 0;
   std::int64_t retry_after_unix = 0;
-  // Said once at the next video: an update installed, or undone.
+  // Said once at the next video: an update installed, or undone (update_outcome.h).
   std::string notice;
   // The user asked for the prepared update ("Install now", "Restart to install", or "Install automatically"
   // at launch): the closing that restarts the player installs it, no other (update_thread.h).

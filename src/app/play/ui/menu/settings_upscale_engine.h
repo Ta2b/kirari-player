@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "app/play/settings/settings.h"
@@ -22,6 +23,8 @@ std::string_view upscale_engine_model(UpscaleEngine engine, int variant, bool sh
 
 // The model the engine list sets when this engine is chosen (empty: none of its variants is installed).
 std::string_view upscale_engine_pick(UpscaleEngine engine, const SettingsChoices& choices, bool sharp);
+// A variant's line in the tooltip.
+std::string upscale_variant_text(UpscaleEngine engine, int variant, const SettingsChoices& choices);
 
 // The engine list and its tooltip; it turns upscaling on or off and sets the model.
 void upscale_combo(PlaySettings& d, const SettingsChoices& choices);

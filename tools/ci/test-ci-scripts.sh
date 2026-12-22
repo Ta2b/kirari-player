@@ -447,6 +447,21 @@ deps_repo() {  # name commit-of-the-libplacebo-port
 }
 expect 1 "check-deps-versions: a port behind the Linux prefix refused" "is not at commit" \
   "$(deps_repo da "$(printf '3%.0s' {1..40})")"
+# NVIDIA's headers: another SDK on Windows than in the Linux prefix asks for another driver.
+nvenc_repo() {  # name ffnvcodec-of-vcpkg.json
+  local dir="$work/$1" root="$here/../.."
+  mkdir -p "$dir/tools/ci" "$dir/tools/release"
+  cp -r "$root/ports" "$root/cmake" "$root/vcpkg.json" "$dir/"
+  cp -r "$root/tools/deps" "$dir/tools/"
+  cp -r "$here/requirements" "$here/check-deps-versions.sh" "$dir/tools/ci/"
+  cp "$root/tools/release/versions.env" "$dir/tools/release/"
+  sed -i '/"ffnvcodec"/{n;s/"version": "[^"]*"/"version": "'"$2"'"/}' "$dir/vcpkg.json"
+  echo "$dir/tools/ci/check-deps-versions.sh"
+}
+sdk="$(sed -n 's/^  "nv-codec-headers [^ ]* n\([0-9]*\.[0-9]*\.[0-9]*\)\..*/\1/p' "$here/../deps/linux-from-source.sh")"
+expect 0 "check-deps-versions: another revision of the same NVIDIA headers passes" "" "$(nvenc_repo na "$sdk.9")"
+expect 1 "check-deps-versions: another NVIDIA SDK on Windows refused" "ffnvcodec: vcpkg.json overrides = 99.1.0.0" \
+  "$(nvenc_repo nb 99.1.0.0)"
 # prune-caches: one kind per Windows cache across the weekly versions of the runner image.
 expect 0 "prune-caches: the runner image version is not a kind of its own" "" python3 -I -c '
 import importlib.util, sys

@@ -16,6 +16,7 @@
 #include "app/play/settings/paths.h"
 #include "app/play/settings/settings.h"
 #include "app/play/system/update_install.h"
+#include "app/play/system/update_outcome.h"
 #include "app/play/system/update_trial.h"
 #include "app/play/system/updater.h"
 #include "core/log.h"
@@ -68,7 +69,7 @@ std::optional<i18n::Translated> take_update_notice(UpdateNews& news, UpdateMode 
   if (!state.notice.empty()) {
     news.shown.store(true);
     std::ignore = change_update_state(news.file, [](UpdateState& s) { s.notice.clear(); });
-    return i18n::Translated::data(state.notice);
+    return i18n::Translated::data(shown_outcome(state.notice));
   }
   if (!news.worth_telling(state, mode)) return std::nullopt;
   news.shown.store(true);

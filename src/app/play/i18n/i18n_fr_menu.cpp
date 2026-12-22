@@ -227,6 +227,9 @@ constexpr std::array kMenuTexts{
     Entry{"The card that plays the video. Recommended: Automatic.",
           "La carte qui lit la vidéo. Recommandé : Automatique."},
     Entry{"Backend", "Moteur de calcul"},
+    Entry{"This graphics card can play with CUDA, faster than Vulkan: Video > General > Backend.",
+          "Cette carte graphique peut jouer avec CUDA, plus rapide que Vulkan : Vidéo > Général > Moteur de "
+          "calcul."},
     Entry{"What runs upscaling and interpolation. CUDA runs our own kernels on NVIDIA RTX cards, the "
           "fastest there, with nothing to build. Vulkan works on every graphics card. Recommended: CUDA on "
           "NVIDIA RTX, Vulkan elsewhere.",

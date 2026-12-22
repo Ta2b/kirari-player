@@ -747,6 +747,7 @@ int run_player(int argc, char** argv) {
                    instance != nullptr, options->log_debug);
   start_diagnostics(settings_dir, log_file, options->relaunched, scripted_launch(*options, args));
   report_role_refusals();
+  kirari::app::play::set_launch_language(kirari::app::play::paths::play_settings(settings_dir));
   if (normal_launch) {
     if (const auto stopped = update_step(instance, data, place.executable, argc, argv, log_file))
       return *stopped;
