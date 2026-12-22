@@ -322,21 +322,15 @@ DropKind drop_kind(const std::filesystem::path& path) {
   return DropKind::Other;
 }
 
-// The three gestures are separate and named (the window coming to the front, reading the disk, sorting by
-// extension). The disk is only read for a video.
 std::optional<Dropped> dropped(const SDL_Event& event) {
   if (event.type != SDL_EVENT_DROP_FILE || event.drop.data == nullptr) return std::nullopt;
   raise_for_forwarded(event);
   std::filesystem::path path = core::path_from_utf8(event.drop.data);
   // A folder or a file that is not a video (image, text, PDF) does not close the current playback: it would
   // not play, and the video would be lost for nothing. The sorting is done by extension, without touching the
-  // disk (a network share or a sleeping disk would block the event loop); only a "video file" is checked,
-  // because it is about to be read at once and a folder named "x.mkv" must not close playback.
+  // disk: a network share or a sleeping disk would block the event loop. Whether a "video" is there, and is
+  // not a folder named "x.mkv", is asked off this thread (drop_check.h, probe_video).
   const DropKind kind = drop_kind(path);
-  if (kind == DropKind::Video) {
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error) || error) return std::nullopt;
-  }
   return Dropped{.path = std::move(path), .kind = kind};
 }
 

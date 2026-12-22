@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "app/play/i18n/i18n.h"
+#include "app/play/player/pumped_task.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -18,6 +19,8 @@ namespace kirari::app::play {
 // Refusals to state plainly on opening: the refusal key tells them apart.
 inline constexpr std::string_view kDolbyVision5Key = "dolby-vision-5";
 inline constexpr std::string_view kAudioOnlyKey = "audio-only";
+inline constexpr std::string_view kFileMissingKey = "file-missing";
+inline constexpr std::string_view kFolderKey = "folder";
 inline constexpr std::string_view kImageSubtitlesKey = "image-subtitles";
 inline constexpr std::string_view kSubtitlesLostKey = "subtitles-lost";
 inline constexpr std::string_view kSurfaceLostKey = "surface-lost";  // the screen, not the card
@@ -140,6 +143,9 @@ inline std::string keyed_error(std::string_view key) {
   if (key == kDolbyVision5Key)
     return i18n::tr("Dolby Vision profile 5 is not supported (no HDR10 or SDR picture in this file)");
   if (key == kAudioOnlyKey) return i18n::tr("this file has sound only, no picture to play");
+  if (key == kFileMissingKey) return i18n::tr("the file is not there (moved, or its drive is unplugged)");
+  if (key == kFolderKey) return i18n::tr("this is a folder, not a video");
+  if (key == kNoAnswerKey) return i18n::tr("its disk or network share does not answer");
   if (key == kImageSubtitlesKey)
     return i18n::tr("image subtitles (PGS, VobSub) are not supported: no subtitles");
   if (key == kSubtitlesLostKey)

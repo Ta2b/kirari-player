@@ -18,7 +18,6 @@
 #include "app/play/session/chapters.h"
 #include "app/play/session/episodes.h"
 #include "app/play/session/present_stats.h"
-#include "app/play/session/resume.h"
 #include "app/play/ui/chain_labels.h"
 #include "app/play/ui/visible_error.h"
 #include "audio/devices.h"
@@ -410,11 +409,6 @@ void step_episode(Chain& to, int direction, std::int64_t now_us) {
 
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us) {
   const std::string name = core::to_utf8(drop.path.filename());
-  if (drop.kind == DropKind::Video && same_video_file(drop.path, to.file)) {
-    // The current video, dropped or passed again: reopening the chain would change nothing.
-    log_channel("app")->info("dropped file already playing, ignored: {}", name);
-    return;
-  }
   if (drop.kind == DropKind::Video) {  // another video: the chain closes for it
     log_channel("app")->info("dropped file: {}", name);
     to.next_file = drop.path;

@@ -22,9 +22,9 @@ struct RecentStore {
 // The home screen's resume memory (resume.tsv next to play.toml), and view's list filled from it.
 RecentStore recent_store(const HomeScreen& h, const HomeState& st, HomeView& view);
 
-// The video of a clicked line; a requested removal or clearing changes the memory and the list. A missing
-// file does not open: the home screen says so, and the line stays to be removed with a click. Only reads the
-// disk for the clicked line.
+// The video of a clicked line; a requested removal or clearing changes the memory and the list. Does not
+// touch the video: a missing file, or a share that does not answer, is said by the probe that opens it, back
+// on the home screen, where the line stays to be removed with a click.
 std::optional<std::filesystem::path> recent_actions(HomeView& view, const RecentStore& store);
 
 }  // namespace kirari::app::play

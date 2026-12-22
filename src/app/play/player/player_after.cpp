@@ -62,6 +62,13 @@ void plan_follow_up(Player& p, Chain& chain, const Session& session, const Pipel
   const auto log = log_channel("app");
   if (session.resize_asked() && !chain.reopen && !failure)
     follow_source_size(p, chain, session, pipeline, failure);
+  // The video ends while the disk is asked about a dropped one: that one follows, its probe says the rest.
+  if (!chain.reopen && !failure && !session.quit_asked()) {
+    if (auto dropped = p.drop_check.give_up()) {
+      chain.next_file = std::move(*dropped);
+      chain.reopen = chain.running;
+    }
+  }
   // Waiting for the growing file and scanning the folder happen off the window's thread, pumped, and bounded
   // (a slow or silent NAS does not freeze it).
   if (!chain.reopen && !failure && !session.quit_asked() &&

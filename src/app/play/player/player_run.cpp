@@ -154,18 +154,37 @@ struct ModalTurn {
 // The pace of the online services: a pause, a new position or a credits result shows within this delay.
 constexpr std::int64_t kServicesPeriodUs = 250'000;
 
+// The dropped video once the disk has answered: it takes the place of the current one, or playback goes on
+// and says why it does not.
+void follow_drop_check(Player& p, Chain& chain) {
+  const auto answer = p.drop_check.take();
+  if (!answer) return;
+  if (!answer->refused) {
+    take_drop(chain, Dropped{.path = answer->video, .kind = DropKind::Video}, host_now_us());
+    return;
+  }
+  p.ui.controls().notify(
+      i18n::ui_tr_format("\"{}\" could not be opened: {}", core::to_utf8(answer->video.filename()),
+                         visible_error(*answer->refused)),
+      host_now_us());
+}
+
 void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions,
                        ModalRepaint& modal) {
   const ModalRepaint::Armed armed(modal);
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
     if (auto drop = dropped(event)) {  // video, subtitles or refusal
-      take_drop(chain, *drop, host_now_us());
+      if (drop->kind == DropKind::Video)
+        p.drop_check.start(std::move(drop->path), chain.file);
+      else
+        take_drop(chain, *drop, host_now_us());
       continue;
     }
     if (p.ui.handle(event, host_now_us(), actions)) continue;  // input in the interface
     if (auto input = input_of(event, keys)) actions.push_back(*input);
   }
+  follow_drop_check(p, chain);
   // The online services (series, credits, Discord, lists) at a human pace: each round redid their
   // formatting, allocations and locks, up to a thousand times per second on the thread that presents.
   if (const std::int64_t now = host_now_us();

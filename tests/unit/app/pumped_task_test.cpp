@@ -116,3 +116,32 @@ TEST_CASE("D20-02: an immediate job is not charged a polling slice", "[app][pump
   }
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(80));
 }
+
+TEST_CASE("PumpedTask: a loop that keeps turning asks for the answer without waiting for it",
+          "[app][pumped]") {
+  REQUIRE(settle_abandoned_threads(std::chrono::seconds(5)));
+  std::atomic<bool> release = false;
+  const auto blocked = [&release] {
+    while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return 5;
+  };
+  auto task = PumpedTask<int>::start("share", true, blocked);
+  REQUIRE(task);
+  CHECK_FALSE(task->poll(std::chrono::seconds(5)));  // still at work
+  release = true;
+  std::optional<std::expected<int, Refusal>> got;
+  while (!(got = task->poll(std::chrono::seconds(5))))
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  CHECK(*got == 5);
+  // Past the limit: a refusal that names the silence, and the thread left to its fate like a probe.
+  release = false;
+  auto silent = PumpedTask<int>::start("share", true, blocked);
+  REQUIRE(silent);
+  const auto refused = silent->poll(std::chrono::milliseconds(0));
+  REQUIRE(refused);
+  REQUIRE_FALSE(*refused);
+  CHECK(refused->error().key == kNoAnswerKey);
+  CHECK(abandoned_running(Abandoned::Probe) == 1);
+  release = true;
+  CHECK(settle_abandoned_threads(std::chrono::seconds(5)));
+}

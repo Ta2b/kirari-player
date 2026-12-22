@@ -171,8 +171,6 @@ constexpr std::array kMessages{
     Entry{"Clear history", "Effacer l'historique"},
     Entry{"Clear all positions?", "Effacer toutes les positions ?"},
     Entry{"Keep", "Garder"},
-    Entry{"{} is no longer there (moved, or its drive is unplugged).",
-          "{} n'est plus là (déplacée, ou son disque est débranché)."},
     Entry{"preparing engines and first measurement", "préparation des moteurs et première mesure"},
     Entry{"q: quit", "q : quitter"},
     Entry{"registry: HKCU\\{} (error {})", "registre : HKCU\\{} (erreur {})"},

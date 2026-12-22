@@ -642,6 +642,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
       if (!picked) return std::unexpected(std::move(picked.error()));
       if (!*picked) return {};
       file = std::move(**picked);
+      show_loading(**screen, **ui, i18n::ui_tr("Loading"));  // its probe may wait kProbeLimit
       if (state.start) {
         forced_start = state.start->start_us;
         forced_paused = state.start->paused;

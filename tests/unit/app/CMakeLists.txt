@@ -36,6 +36,7 @@ kirari_add_unit_tests(app
     display_edid_test.cpp
     display_probe_test.cpp
     doubles.cpp
+    drop_check_test.cpp
     e2e_chain_test.cpp
     e2e_play_test.cpp
     ed25519_test.cpp

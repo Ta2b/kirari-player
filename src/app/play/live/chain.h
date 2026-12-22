@@ -173,8 +173,8 @@ void refresh_black(Chain& to);
 // The screen has changed, or its peak: the automatic peak, OLED care and true black follow the current screen
 // (Chain::display) and the peak read again, without reopening the chain.
 void follow_display(Chain& to, std::optional<double> peak_nits);
-// A file dropped during playback: a video replaces it, subtitles are added as an external track and chosen,
-// the rest is refused with a message.
+// A file dropped during playback: a video (once DropCheck has said it replaces it), subtitles are added as an
+// external track and chosen, the rest is refused with a message.
 void take_drop(Chain& to, const Dropped& drop, std::int64_t now_us);
 // A user action (key, bar, menu) on the chain.
 void apply(const Input& input, Chain& to, std::int64_t now_us);

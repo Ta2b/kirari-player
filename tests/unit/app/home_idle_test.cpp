@@ -13,7 +13,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../support/scratch_dir.h"
+#include "app/play/ui/home_recent.h"
 #include "app/play/ui/home_screen.h"
+#include "app/play/ui/home_view.h"
 
 namespace kirari::app::play {
 namespace {
@@ -69,6 +71,27 @@ TEST_CASE("Home: a dropped file is sorted by its extension, without reading the 
   other.type = SDL_EVENT_KEY_DOWN;
   CHECK_FALSE(dropped(other));
   raise_for_forwarded(other);
+}
+
+TEST_CASE("Home: a dropped video or a clicked line opens without asking the disk", "[app][home]") {
+  // Neither exists: a share that does not answer would hold the window during the question. The probe that
+  // opens the video says what is wrong with it, on its thread.
+  const std::string path = "/nowhere/kirari/ep05.mkv";
+  SDL_Event event{};
+  event.type = SDL_EVENT_DROP_FILE;
+  event.drop.data = path.c_str();
+  const std::optional<Dropped> drop = dropped(event);
+  REQUIRE(drop);
+  CHECK(drop->kind == DropKind::Video);
+  CHECK(drop->path == path);
+  CHECK(dropped_file(event) == std::filesystem::path(path));
+
+  HomeView view;
+  view.recent = {RecentRow{.file = path}};
+  view.open_recent = 0;
+  CHECK(recent_actions(view, RecentStore{}) == std::filesystem::path(path));
+  CHECK(view.problem.empty());
+  CHECK_FALSE(view.open_recent);
 }
 
 TEST_CASE(

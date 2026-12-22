@@ -22,6 +22,7 @@
 #include "app/play/live/chain.h"
 #include "app/play/live/chain_shots.h"
 #include "app/play/live/stage_fallback.h"
+#include "app/play/player/drop_check.h"
 #include "app/play/player/pipeline.h"
 #include "app/play/player/player.h"
 #include "app/play/player/relaunch_target.h"
@@ -155,6 +156,9 @@ struct Player {
   ManualTracks* manual_tracks = nullptr;  // play(): the tracks chosen by hand in the session
   // A video dropped on the window during an engine build: the preparation stops and playback moves to it.
   std::optional<std::filesystem::path> dropped_video;
+  // A video dropped during playback or a build, while the disk has not said yet whether it is one: it
+  // survives the chain's reopenings, the current playback goes on meanwhile.
+  DropCheck drop_check;
   // The settings menu opened during the preparation (loading_settings.h): what it requested.
   LoadingChange loading;
   // Where the last opening of the chain was when it closed: the relaunch after a GPU loss resumes there.
