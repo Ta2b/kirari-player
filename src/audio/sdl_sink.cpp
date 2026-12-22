@@ -63,8 +63,8 @@ class AudioSubsystem {
   bool ready_ = false;
 };
 
-// Queue format when neither the request nor the device states one (dormant queue).
-constexpr PcmFormat kDormantFormat{.sample_rate = 48'000, .channels = 2};
+// Queue rate when neither the request nor the device states one (dormant queue).
+constexpr int kDormantRate = 48'000;
 
 // --- The SDL queue ---
 
@@ -227,12 +227,11 @@ std::expected<void, Refusal> SdlSink::open(const OutputRequest& request) {
       preferred = {};
     }
   }
-  const auto format = checked({.sample_rate = request.sample_rate != 0 ? request.sample_rate
-                                              : preferred.freq != 0    ? preferred.freq
-                                                                       : kDormantFormat.sample_rate,
-                               .channels = request.channels != 0     ? request.channels
-                                           : preferred.channels != 0 ? preferred.channels
-                                                                     : kDormantFormat.channels});
+  const auto format =
+      checked({.sample_rate = request.sample_rate != 0 ? request.sample_rate
+                              : preferred.freq != 0    ? preferred.freq
+                                                       : kDormantRate,
+               .channels = request.channels != 0 ? request.channels : queue_channels(preferred.channels)});
   if (!format) return std::unexpected(format.error());
   format_ = *format;
   on_default_ = device_id == SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
@@ -290,10 +289,8 @@ std::expected<void, Refusal> SdlSink::reopen(SDL_AudioDeviceID device_id) {
   const PcmFormat old_format = format_;
   if (request_.channels == 0) {
     SDL_AudioSpec preferred{};
-    if (SDL_GetAudioDeviceFormat(device_id, &preferred, nullptr) && preferred.channels > 0) {
-      if (const auto format = checked({.sample_rate = format_.sample_rate, .channels = preferred.channels}))
-        format_ = *format;
-    }
+    if (SDL_GetAudioDeviceFormat(device_id, &preferred, nullptr) && preferred.channels > 0)
+      format_.channels = queue_channels(preferred.channels);
   }
   if (auto opened = open_stream(device_id); !opened) {
     format_ = old_format;

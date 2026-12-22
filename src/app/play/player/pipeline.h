@@ -26,6 +26,7 @@
 #include "app/play/session/session.h"
 #include "app/play/session/tracks.h"
 #include "audio/audio_thread.h"
+#include "audio/devices.h"
 #include "chain/run/video_stage.h"
 #include "core/clock.h"
 #include "core/thread.h"
@@ -61,6 +62,11 @@ struct PipelineConfig {
   // libass renders on 4 threads: animated subtitles (karaoke) keep up at ×4 without delay.
   subs::RendererOptions subs{.render_threads = 4};
 };
+
+// The output asked of SDL to play track on the output device name (empty: the system's), device being the one
+// found.
+audio::OutputRequest output_request(const media::TrackInfo& track, const std::string& name,
+                                    const std::optional<audio::AudioDevice>& device);
 
 class Pipeline {
  public:

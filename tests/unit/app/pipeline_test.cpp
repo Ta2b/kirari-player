@@ -152,6 +152,22 @@ TEST_CASE("External subtitles: a kept index that no longer exists is forgotten (
   SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
+// The queue outlives the track it opens on: opened on a mono commentary, it folded every stereo track chosen
+// afterwards into one channel.
+TEST_CASE("Audio output: its channels are the device's, whatever the first track", "[app][pipeline]") {
+  const media::TrackInfo mono{.kind = media::TrackKind::Audio, .sample_rate = 48'000, .channels = 1};
+  const media::TrackInfo surround{.kind = media::TrackKind::Audio, .sample_rate = 44'100, .channels = 6};
+  const audio::AudioDevice headphones{.id = 1, .name = "Headphones", .channels = 2, .sample_rate = 48'000};
+  // 0: left to the queue, which takes the device's (audio::queue_channels).
+  CHECK(output_request(mono, "", headphones).channels == 0);
+  CHECK(output_request(surround, "", headphones).channels == 0);
+  CHECK(output_request(mono, "", std::nullopt).channels == 0);
+  // The rate stays the device's when it is known, otherwise the track's.
+  CHECK(output_request(surround, "Headphones", headphones).sample_rate == 48'000);
+  CHECK(output_request(surround, "Headphones", headphones).device == "Headphones");
+  CHECK(output_request(surround, "", std::nullopt).sample_rate == 44'100);
+}
+
 TEST_CASE("Seek during playback: new epoch, frames of the target", "[app][pipeline]") {
   Playing playing;
   REQUIRE(playing.run([&] { return playing.session->stats().new_frames >= 5; }));

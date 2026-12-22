@@ -20,10 +20,10 @@ struct DeviceReading {
   std::int64_t host_us = 0;
 };
 
-// Wanted format for the queue; 0 keeps the device's preferred format.
+// Wanted format for the queue; 0 leaves it to the device.
 struct OutputRequest {
   int sample_rate = 0;
-  int channels = 0;
+  int channels = 0;    // 0: the device's, taken again when the queue reopens (devices.h, queue_channels)
   std::string device;  // name of the output device (devices.h); empty or gone: the system's
   bool night = false;  // night mode: dynamics tightened at the last stage (shaper.h)
 };

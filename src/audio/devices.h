@@ -31,6 +31,11 @@ void mark_default_device(std::vector<AudioDevice>& devices, std::string_view def
 // The system default as SDL describes it (its preferred format), for when the list does not name it.
 std::optional<AudioDevice> system_default_device();
 
+// The channels of a queue on a device with this many (0: unknown): the device's, up to those SDL3 places, and
+// never fewer than two. libswresample would fold stereo into a mono queue above full scale (L + R at −3 dB
+// each), where SDL folds a stereo queue onto a mono device by the mean.
+int queue_channels(int device_channels);
+
 // The device with this name; the system's if name is empty or no longer exists.
 std::optional<AudioDevice> resolve_device(const std::vector<AudioDevice>& devices, std::string_view name);
 

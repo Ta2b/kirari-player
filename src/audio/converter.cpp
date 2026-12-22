@@ -142,6 +142,8 @@ std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
                               frame.ch_layout.nb_channels, frame.sample_rate));
   }
   AVChannelLayout in_layout = input_layout(frame);
+  const bool mono = in_layout.nb_channels == 1 &&
+                    av_channel_layout_channel_from_index(&in_layout, 0) == AV_CHAN_FRONT_CENTER;
   AVChannelLayout out_layout{};
   av_channel_layout_from_mask(&out_layout, sdl_channel_mask(output_.channels));
   SwrContext* swr = nullptr;
@@ -154,6 +156,12 @@ std::expected<void, Refusal> PcmConverter::configure(const AVFrame& frame) {
   // normalizing the matrix, which would put dialogue at −10.7 dB (like mpv, audio-normalize-downmix=no). What
   // exceeds the threshold goes through append's soft limiter, instead of SDL's clipping.
   downmix_ = frame.ch_layout.nb_channels > output_.channels;
+  if (error >= 0 && mono && output_.channels == 2) {
+    // A mono track plays at its level on both speakers, as SDL plays a mono queue; libswresample's own matrix
+    // puts it at −3 dB.
+    constexpr std::array<double, 2> kBothSpeakers{1.0, 1.0};
+    error = swr_set_matrix(swr_.get(), kBothSpeakers.data(), 1);
+  }
   if (error >= 0) error = swr_init(swr_.get());
   if (error < 0) {
     swr_.reset();
