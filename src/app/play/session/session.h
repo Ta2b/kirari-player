@@ -48,9 +48,8 @@ namespace kirari::app::play {
 // Fixed cadence: margin under the screen's period, to present before the targeted vsync.
 inline constexpr std::int64_t kCadenceSlackUs = 500;
 // Subtitle requests in flight at most, and kept answers: together, render never holds more than
-// kMaxAtlasesInFlight − 1 atlases (contract of subs/subtitle_frame.h). The kept answers are the subtitle
-// changes of the frame on screen and of those ahead (SubtitleQueue merges identical answers): the ring can be
-// deeper than them.
+// kMaxAtlasesInFlight − 1 atlases (contract of subs/subtitle_frame.h). A moving sign or a karaoke changes at
+// every frame: the kept answers cover the deepest ring, each frame shows its own subtitles.
 inline constexpr std::size_t kMaxSubtitleRequests = 3;
 // Subtitles follow the clock, not the frame: a change in the track is requested at its exact instant, early
 // enough for libass to have rendered it (a new line in 4K, with its glyphs to draw).
@@ -60,6 +59,7 @@ inline constexpr std::size_t kMaxSubtitleChanges = 8;
 // one would surprise.
 inline constexpr std::int64_t kNextLineWaitUs = 5'000'000;
 inline constexpr std::size_t kMaxKeptSubtitles = subs::kMaxAtlasesInFlight - kMaxSubtitleRequests - 1;
+static_assert(kMaxKeptSubtitles >= kGmfssRingSlots);
 
 // Measurements the session does not hold itself (RIFE counters, video memory), read at each OSD refresh;
 // nothing when the measurement does not exist.

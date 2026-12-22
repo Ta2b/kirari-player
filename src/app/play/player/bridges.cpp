@@ -103,11 +103,13 @@ std::expected<subs::SelectTrack, Refusal> subtitle_track(const media::TrackInfo&
     if (!extra.empty()) std::memcpy(header.data(), extra.data(), extra.size());
     return subs::SelectTrack{.id = id, .source = subs::AssStream{.header = std::move(header)}};
   }
-  // mov_text (MP4): the text behind its length, read again by SubsBridge; WebVTT: the cue's text. The style
-  // tags of either are not rendered.
-  if (track.codec == "subrip" || track.codec == "text" || track.codec == "srt" || track.codec == "mov_text" ||
-      track.codec == "webvtt") {
+  // mov_text (MP4): the text behind its length, read again by SubsBridge; its style boxes are not rendered.
+  if (track.codec == "subrip" || track.codec == "text" || track.codec == "srt" || track.codec == "mov_text") {
     return subs::SelectTrack{.id = id, .source = subs::TextStream{}};
+  }
+  // WebVTT: the cue's text. Its position and the colors of its style sheet are not rendered.
+  if (track.codec == "webvtt") {
+    return subs::SelectTrack{.id = id, .source = subs::TextStream{.markup = subs::TextMarkup::WebVtt}};
   }
   return std::unexpected(
       Refusal{RefusalCode::TrackUnavailable,

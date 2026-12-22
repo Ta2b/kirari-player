@@ -21,6 +21,8 @@ using kirari::subs::test::RecordingSink;
 
 namespace {
 
+constexpr int kReserve = static_cast<int>(kirari::subs::kMaxAtlasesInFlight);
+
 RenderRequest at(double seconds, std::uint32_t epoch = 0) {
   return {.pts_us = static_cast<std::int64_t>(seconds * 1e6),
           .epoch = epoch,
@@ -85,23 +87,24 @@ TEST_CASE("SubsWorker: external track rendered at the requested pts", "[worker]"
   CHECK(harness.sink.refusals().empty());
 }
 
-TEST_CASE("SubsWorker: the 9th rendering waits for an atlas to come back from render", "[worker]") {
+TEST_CASE("SubsWorker: a rendering past the reserve waits for an atlas to come back from render",
+          "[worker]") {
   Harness harness;
-  harness.select_script(kirari::subs::test::numbered_script(12));
-  for (int i = 0; i < 9; ++i) harness.send(at(i + 0.5));
+  harness.select_script(kirari::subs::test::numbered_script(kReserve + 4));
+  for (int i = 0; i <= kReserve; ++i) harness.send(at(i + 0.5));
   std::vector<SubtitleFrame> held = harness.sink.take_frames();
   REQUIRE(held.size() == kirari::subs::kMaxAtlasesInFlight);
   CHECK(harness.worker->waiting() == 1);
   CHECK(harness.worker->atlases_in_flight() == kirari::subs::kMaxAtlasesInFlight);
 
-  harness.send(at(9.5));  // the next one waits behind, in order
+  harness.send(at(kReserve + 1.5));  // the next one waits behind, in order
   CHECK(harness.worker->waiting() == 2);
 
   held.erase(held.begin());
   harness.pump();
   auto served = harness.sink.take_frames();
   REQUIRE(served.size() == 1);
-  CHECK(served.front().pts_us == 8'500'000);
+  CHECK(served.front().pts_us == at(kReserve + 0.5).pts_us);
   kirari::subs::test::check_atlas(served.front());
   CHECK(harness.worker->waiting() == 1);
 
@@ -109,7 +112,7 @@ TEST_CASE("SubsWorker: the 9th rendering waits for an atlas to come back from re
   harness.pump();
   served = harness.sink.take_frames();
   REQUIRE(served.size() == 1);
-  CHECK(served.front().pts_us == 9'500'000);
+  CHECK(served.front().pts_us == at(kReserve + 1.5).pts_us);
   CHECK(harness.worker->waiting() == 0);
 }
 
@@ -117,7 +120,7 @@ TEST_CASE("SubsWorker: beyond kMaxPendingRequests, empty answer and refusal", "[
   Harness harness;
   harness.select_script(kirari::subs::test::numbered_script(20));
   std::vector<SubtitleFrame> held;
-  for (int i = 0; i < 8; ++i) harness.send(at(i + 0.5));
+  for (int i = 0; i < kReserve; ++i) harness.send(at(i + 0.5));
   held = harness.sink.take_frames();
   for (std::size_t i = 0; i < kirari::subs::kMaxPendingRequests; ++i) harness.send(at(10.5));
   CHECK(harness.worker->waiting() == kirari::subs::kMaxPendingRequests);
@@ -131,8 +134,8 @@ TEST_CASE("SubsWorker: beyond kMaxPendingRequests, empty answer and refusal", "[
 
 TEST_CASE("SubsWorker: Flush throws away the requests of a past epoch", "[worker]") {
   Harness harness;
-  harness.select_script(kirari::subs::test::numbered_script(12));
-  for (int i = 0; i < 9; ++i) harness.send(at(i + 0.5));
+  harness.select_script(kirari::subs::test::numbered_script(kReserve + 4));
+  for (int i = 0; i <= kReserve; ++i) harness.send(at(i + 0.5));
   std::vector<SubtitleFrame> held = harness.sink.take_frames();
   CHECK(harness.worker->waiting() == 1);
 

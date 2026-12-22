@@ -35,7 +35,9 @@ OpenedTrack open_track(const AssLibrary& library, const TrackSource& source, Tex
   if (const auto* ass = std::get_if<AssStream>(&source)) {
     return opened(SubtitleTrack::from_header(library, ass->header));
   }
-  if (std::holds_alternative<TextStream>(source)) return opened(SubtitleTrack::text(library, look));
+  if (const auto* text = std::get_if<TextStream>(&source)) {
+    return opened(SubtitleTrack::text(library, look, text->markup));
+  }
   return opened(SubtitleTrack::load(library, std::get<ExternalFile>(source).path, look));
 }
 
