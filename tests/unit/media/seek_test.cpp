@@ -140,6 +140,7 @@ TEST_CASE("exact seek: every frame of a clip with B-frames, in each container", 
   };
   const Case c = GENERATE(Case{"every_frame.mkv", "matroska", VideoCodec::Mpeg4},
                           Case{"every_frame.mp4", "mp4", VideoCodec::Mpeg4},
+                          Case{"every_frame.avi", "avi", VideoCodec::Mpeg4},
                           Case{"every_frame.ts", "mpegts", VideoCodec::Mpeg4},
                           Case{"every_frame.m2ts", "mpegts", VideoCodec::Mpeg4, true},
                           Case{"every_frame.vob", "vob", VideoCodec::Mpeg2});

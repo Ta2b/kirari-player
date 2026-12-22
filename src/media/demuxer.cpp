@@ -65,7 +65,7 @@ struct Demuxer::State {
   std::expected<std::optional<Packet>, Refusal> peek_keyframe(int reference, std::int64_t until_us);
   int reposition(int reference, std::int64_t ts, int flags);
   std::expected<void, Refusal> seek_stream(int reference, std::int64_t ts, int flags, std::string_view what);
-  std::expected<std::int64_t, Refusal> seek_before(std::int64_t target_us, int reference);
+  std::expected<std::int64_t, Refusal> seek_before(std::int64_t target_us, int reference, SeekTarget where);
   std::expected<std::optional<std::int64_t>, Refusal> seek_after(std::int64_t target_us, int reference);
   std::int64_t indexed_before(std::int64_t target_us, int reference) const;
   std::int64_t known_extent_us(int reference) const;
@@ -90,6 +90,9 @@ constexpr std::int64_t kFirstRewindStepUs = 500'000;
 // is displayed, and an aim at 0 lands after it in a container without an index.
 constexpr std::int64_t kBeforeStartUs = -60'000'000;
 constexpr std::int64_t kAnywhere = std::numeric_limits<std::int64_t>::max();
+// How long after its dts a keyframe can be displayed, for a container that does not say when (AVI, old MPEG-4
+// in MKV): 16 images at 24 fps, the most a codec decodes after it and displays before it.
+constexpr std::int64_t kMaxReorderUs = 700'000;
 
 // The file read through an AVIOContext opened separately: FFmpeg's interrupt cuts it.
 class AvioSource final : public ByteSource {
@@ -640,14 +643,22 @@ std::expected<void, Refusal> Demuxer::State::seek_stream(int reference, std::int
 // before the previous aim, at most kMaxRewinds times, or until the start of the file: the target precedes the
 // first image. Each landing only reads up to the previous one, which has already seen what follows.
 // Returns the pts of the keyframe where reading resumes, kNoPts if unknown.
-std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t target_us, int reference) {
+std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t target_us, int reference,
+                                                                 SeekTarget where) {
   const AVRational time_base = format->streams[reference]->time_base;
+  const bool reorders = format->streams[reference]->codecpar->video_delay > 0;
   const auto land = [&](std::int64_t aim_us,
                         std::int64_t until_us) -> std::expected<std::optional<Packet>, Refusal> {
     auto moved = seek_stream(reference, from_us(aim_us, time_base, start_us), AVSEEK_FLAG_BACKWARD,
                              std::format("seek to {} µs", aim_us));
     if (!moved) return std::unexpected(moved.error());
     return peek_keyframe(reference, until_us);
+  };
+  // Without a pts, an exact seek does not count on a keyframe whose image could come out after the target.
+  const auto shown_by_target = [&](const Packet& key) {
+    if (key.pts_us != kNoPts) return key.pts_us <= target_us;
+    if (key.dts_us == kNoPts || !reorders || where != SeekTarget::PreviousKeyframe) return true;
+    return key.dts_us <= target_us - kMaxReorderUs;
   };
   std::int64_t aim_us = target_us;
   std::int64_t until_us = target_us;
@@ -666,7 +677,7 @@ std::expected<std::int64_t, Refusal> Demuxer::State::seek_before(std::int64_t ta
     }
     if (!key) return std::unexpected(key.error());
     const std::int64_t key_pts = *key ? (*key)->pts_us : kNoPts;
-    if (*key && (key_pts == kNoPts || key_pts <= target_us)) return key_pts;
+    if (*key && shown_by_target(**key)) return key_pts;
     if (aim_us <= kBeforeStartUs) return key_pts;
     landed_us = aim_us;
     const std::int64_t key_us = !*key ? kNoPts : (*key)->dts_us != kNoPts ? (*key)->dts_us : key_pts;
@@ -743,7 +754,7 @@ std::expected<void, Refusal> Demuxer::seek(std::int64_t target_us, int reference
   }
 
   if (where == SeekTarget::PreviousKeyframe) {
-    auto before = state_->seek_before(target_us, reference);
+    auto before = state_->seek_before(target_us, reference, where);
     if (!before) return std::unexpected(before.error());
     return {};
   }
@@ -759,7 +770,7 @@ std::expected<void, Refusal> Demuxer::seek(std::int64_t target_us, int reference
         time_distance(**after, target_us) < time_distance(indexed, target_us))
       return {};
   }
-  auto before = state_->seek_before(target_us, reference);
+  auto before = state_->seek_before(target_us, reference, where);
   if (!before) return std::unexpected(before.error());
   if (!*after || *before == kNoPts || time_distance(**after, target_us) >= time_distance(*before, target_us))
     return {};
