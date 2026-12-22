@@ -239,6 +239,8 @@ std::expected<TrackInfo, Refusal> describe(const AVStream& stream, TrackKind kin
       .forced = (stream.disposition & AV_DISPOSITION_FORCED) != 0,
       .attached_picture = (stream.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0,
       .original = (stream.disposition & AV_DISPOSITION_ORIGINAL) != 0,
+      .commentary = (stream.disposition & AV_DISPOSITION_COMMENT) != 0,
+      .hearing_impaired = (stream.disposition & AV_DISPOSITION_HEARING_IMPAIRED) != 0,
       .duration_us = duration_to_us(stream.duration, stream.time_base),
       .parameters = std::move(parameters),
   };

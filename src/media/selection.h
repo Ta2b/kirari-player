@@ -47,7 +47,8 @@ bool subtitle_readable(std::string_view codec);
 bool subtitle_image(std::string_view codec);
 
 // A subtitle track of dialogue, by its title: neither signs, songs, commentary nor for the hard of hearing,
-// unless it also calls itself complete ("Full Subtitles (Dialogue + Signs)").
+// unless it also calls itself complete ("Full Subtitles (Dialogue + Signs)"). Never one the container flags
+// as a commentary.
 bool is_full_dialogue(const TrackInfo& track);
 
 // Video: the default track, otherwise the first, never a cover image. A track's language: its tag, otherwise

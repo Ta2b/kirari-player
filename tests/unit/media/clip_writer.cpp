@@ -331,8 +331,10 @@ class Writer {
     st->codecpar->codec_id = subs.image ? AV_CODEC_ID_HDMV_PGS_SUBTITLE : AV_CODEC_ID_ASS;
     if (!subs.image) set_extradata(*st->codecpar, kAssHeader);
     st->time_base = {1, 1000};
-    st->disposition =
-        (subs.is_default ? AV_DISPOSITION_DEFAULT : 0) | (subs.forced ? AV_DISPOSITION_FORCED : 0);
+    st->disposition = (subs.is_default ? AV_DISPOSITION_DEFAULT : 0) |
+                      (subs.forced ? AV_DISPOSITION_FORCED : 0) |
+                      (subs.commentary ? AV_DISPOSITION_COMMENT : 0) |
+                      (subs.hearing_impaired ? AV_DISPOSITION_HEARING_IMPAIRED : 0);
     set_tags(*st, subs.language, subs.title);
     subtitles_.push_back(st);
   }
