@@ -165,9 +165,20 @@ TEST_CASE("A08-03: manual ×2 open, Auto at 165 Hz reopens", "[app][chain]") {
   // The panel's draft keeps the waiting choice when another setting moves elsewhere.
   PlaySettings louder = x2;
   louder.volume = 0.5F;
-  const PlaySettings draft = follow_running(fast, x2, louder, true);
+  const PlaySettings draft = follow_running(fast, x2, louder);
   CHECK(draft.rife_auto);
   CHECK(draft.volume == 0.5F);
+}
+
+TEST_CASE("F36-01: the preset waits with a multiplier the open chain does not hold", "[app][chain]") {
+  PlaySettings x2 = manual(2);
+  x2.preset = Preset::Auto;
+  const OpenedChain opened = opened_for(x2);
+  PlaySettings x8 = x2;
+  x8.rife_factor = 8;
+  x8.preset = Preset::Custom;
+  REQUIRE(change_between(x2, x8, true, &opened).cost == ChangeCost::Reopen);
+  CHECK(live_part(x2, x8, true, &opened) == x2);
 }
 
 TEST_CASE("A08-03: what fits in the open chain stays direct", "[app][chain]") {

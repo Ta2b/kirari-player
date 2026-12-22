@@ -2,11 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/play/engines/cuda_arch.h"
 #include "app/play/engines/nvidia_generations.h"
+#include "app/play/settings/settings.h"
 #include "app/play/ui/chain_labels.h"
 #include "french_ui.h"
 
@@ -247,6 +249,14 @@ TEST_CASE("NVIDIA generations: one line per generation", "[app][gpu_tier]") {
   CHECK_FALSE(generation_of_arch("sm80")->span_native);
   CHECK_FALSE(generation_of_arch("sm100")->span_native);
   CHECK_FALSE(generation_of_arch("sm61"));
+}
+
+TEST_CASE("F37-04: the level summary gives the working resolution Auto takes on this display",
+          "[app][gpu_tier]") {
+  CHECK(tier_summary(Tier::Fast, 1080).find("480p") != std::string::npos);
+  CHECK(tier_summary(Tier::Normal, 1080).find("540p") != std::string::npos);
+  CHECK(tier_summary(Tier::Normal, 2160).find(resolution_text(level_work_height(Tier::Normal, 2160))) !=
+        std::string::npos);
 }
 
 }  // namespace

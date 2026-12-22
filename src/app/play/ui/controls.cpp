@@ -91,8 +91,8 @@ std::int64_t remaining_us(std::int64_t position_us, std::int64_t duration_us) {
 // --- Bar visibility ---
 
 void Controls::activity(std::int64_t now_us) {
-  // Activity after the fade-out restarts the fade-in.
-  if (!active_at_ || left_ || now_us - *active_at_ >= kHideAfterUs + kFadeUs) shown_since_ = now_us;
+  // Only a bar that is off the screen fades in again: one held by the pause, a menu or a drag stays as it is.
+  if (!active_at_ || opacity(now_us, framed_paused_) == 0.0F) shown_since_ = now_us;
   active_at_ = now_us;
   left_ = false;
 }
@@ -109,7 +109,7 @@ void Controls::pointer_left(std::int64_t now_us) {
 
 float Controls::opacity(std::int64_t now_us, bool paused) const {
   // OLED: a long pause without activity lets the bar fade out, as during playback.
-  const bool paused_hold = paused && !(oled_care_ && active_at_ && now_us - *active_at_ >= kPausedHideUs);
+  const bool paused_hold = paused && !oled_rest(now_us, paused);
   if (paused && !paused_hold && !held_ && !dragging_) {
     if (left_) return 0.0F;
     return 1.0F - ramp(now_us - (*active_at_ + kPausedHideUs));
@@ -171,6 +171,11 @@ std::optional<cmd::Seek> Controls::drag_to(double fraction, std::int64_t duratio
   drag_seek_at_ = now_us;
   drag_target_us_ = target;
   return cmd::Seek{.target_us = target, .exact = false};
+}
+
+bool Controls::drag_seek_due(std::int64_t now_us, std::int64_t duration_us) const {
+  return dragging_ && duration_us > 0 && drag_seek_at_ && now_us - *drag_seek_at_ >= kDragSeekUs &&
+         time_at(drag_fraction_, duration_us) != drag_target_us_;
 }
 
 cmd::Seek Controls::release(std::optional<double> fraction, std::int64_t duration_us) {
@@ -256,11 +261,15 @@ bool Controls::fading_in(std::int64_t now_us) const {
 }
 
 bool Controls::animating(std::int64_t now_us, bool paused) const {
+  return toast_opacity(now_us) > 0.0F || fading(now_us, paused);
+}
+
+bool Controls::fading(std::int64_t now_us, bool paused) const {
   const float bar = opacity(now_us, paused);
-  const float toast = toast_opacity(now_us);
+  const float message = toast_opacity(now_us);
   const bool morphing = paused_changed_us_ > 0 && now_us - paused_changed_us_ < kMorphUs;
-  return (bar > 0.0F && bar < 1.0F) || toast > 0.0F || fading_in(now_us) || (bar > 0.0F && morphing) ||
-         next_card_.moving(now_us) || skip_pill_.moving(now_us);
+  return (bar > 0.0F && bar < 1.0F) || (message > 0.0F && message < 1.0F) || fading_in(now_us) ||
+         (bar > 0.0F && morphing) || next_card_.moving(now_us) || skip_pill_.moving(now_us);
 }
 
 float Controls::play_pause_shape(std::int64_t now_us, bool paused) const {
@@ -293,10 +302,13 @@ std::uint64_t chapters_print(std::span<const ChapterMark> chapters) {
 bool Controls::needs_frame(std::int64_t now_us, const ControlsView& view, bool input_pending) const {
   if (framed_at_ && now_us - *framed_at_ < kUiFrameUs) return false;
   if (next_card_.moving(now_us) || skip_pill_.moving(now_us)) return true;
+  if (drag_seek_due(now_us, view.duration_us)) return true;
   const bool visible = shown(now_us, view.paused) || toast_opacity(now_us) > 0.0F || fading_in(now_us);
-  if (!visible) return drawn_;  // one last time, to take the bar off the screen
-  if (input_pending || !drawn_ || animating(now_us, view.paused) || view.paused != framed_paused_ ||
-      chapters_print(view.chapters) != framed_chapters_)
+  if (!visible && !drawn_) return false;
+  if (!visible && framed_visible_) return true;  // one last time, to take the bar off the screen
+  if (input_pending || !drawn_ || fading(now_us, view.paused) || view.paused != framed_paused_ ||
+      toast(now_us).value_or(std::string_view{}) != framed_toast_ ||
+      chapters_print(view.chapters) != framed_chapters_ || oled_rest(now_us, view.paused) != framed_rest_)
     return true;
   const std::int64_t step = view.position_us == kNoPts ? -1 : view.position_us / kPositionStepUs;
   return step != framed_position_step_;
@@ -308,6 +320,9 @@ void Controls::framed(std::int64_t now_us, const ControlsView& view, bool drawn)
   if (view.paused != framed_paused_ && drawn_) paused_changed_us_ = now_us;
   framed_paused_ = view.paused;
   framed_chapters_ = chapters_print(view.chapters);
+  framed_visible_ = shown(now_us, view.paused) || toast_opacity(now_us) > 0.0F || fading_in(now_us);
+  framed_toast_ = toast(now_us).value_or(std::string_view{});
+  framed_rest_ = oled_rest(now_us, view.paused);
   drawn_ = drawn;
 }
 

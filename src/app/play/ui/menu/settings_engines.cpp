@@ -117,12 +117,13 @@ namespace {
 void gpu_choice(std::string& gpu, const std::vector<std::string>& gpus) {
   if (gpus.size() < 2) return;
   const char* shown = gpu.empty() ? i18n::tr("Automatic (dedicated card first)") : gpu.c_str();
-  if (ImGui::BeginCombo(panel::left(i18n::tr("Graphics card")).c_str(), shown)) {
+  if (panel::combo(i18n::tr("Graphics card"), shown, !gpu.empty())) {
     if (panel::option(i18n::tr("Automatic (dedicated card first)"), gpu.empty())) gpu.clear();
     for (const std::string& name : gpus)
       if (panel::option(name.c_str(), gpu == name)) gpu = name;
     ImGui::EndCombo();
   }
+  panel::reset_on_right_click(gpu, std::string());
   panel::tip(i18n::tr("Graphics card"), i18n::tr("The card that plays the video. Recommended: Automatic."),
              panel::Apply::Restart);
 }
@@ -178,7 +179,9 @@ void stages_note(const SettingsChoices& choices, std::vector<Input>& actions) {
   if (!choices.stage_note.empty()) panel::wrapped(choices.stage_note);
   if (!choices.motion_note.empty()) panel::wrapped(choices.motion_note);
   ImGui::PopStyleColor();
+  ImGui::BeginDisabled(choices.preparing);
   if (ImGui::Button(i18n::tr("Retry"))) actions.emplace_back(RetryStages{});
+  ImGui::EndDisabled();
   panel::tip(i18n::tr("Retry"), i18n::tr("Prepares these engines again."), panel::Apply::Reload);
 }
 

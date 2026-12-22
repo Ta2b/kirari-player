@@ -276,7 +276,7 @@ constexpr std::array kSettingsPages{
     Entry{"Interpolation", "Interpolation"},
     Entry{"None", "Aucun"},
     Entry{"Normal", "Normal"},
-    Entry{"Nothing changes until \"Start\".", "Rien ne change avant « Commencer »."},
+    Entry{"Nothing changes until \"Apply and start\".", "Rien ne change avant « Appliquer et commencer »."},
     Entry{"On", "Activé"},
     Entry{"On-screen statistics", "Statistiques à l'écran"},
     Entry{"Output", "Sortie"},
@@ -377,10 +377,16 @@ constexpr std::array kSettingsPages{
     Entry{"whole DistilDRBA instead of fused DistilDRBA",
           "DistilDRBA entier à la place du DistilDRBA fusionné"},
     Entry{"whole RIFE instead of fused RIFE", "RIFE entier à la place du RIFE fusionné"},
-    Entry{"{} cannot be read: this session starts from the default settings and does not change the file",
-          "{} ne peut pas être lu : la séance part des réglages par défaut et ne touche pas au fichier"},
+    Entry{"{} cannot be read: this session starts from the default settings. Only what you change is saved, "
+          "once the file reads again",
+          "{} ne peut pas être lu : la séance part des réglages par défaut. Seul ce que vous changez est "
+          "enregistré, quand le fichier redevient lisible"},
     Entry{"Invalid settings in play.toml went back to their default: {}",
           "Réglages invalides de play.toml remis à leur défaut : {}"},
+    Entry{"play.toml was written by an older version: the settings went back to their default, the old file "
+          "is kept as {}",
+          "play.toml vient d'une version plus ancienne : les réglages sont revenus à leur défaut, l'ancien "
+          "fichier est gardé sous {}"},
     Entry{"Settings cannot be saved: {}", "Les réglages ne peuvent pas être enregistrés : {}"},
     Entry{"Not calibrated on this display yet: Auto plays the settings estimated for this card.",
           "Pas encore calibré sur cet écran : Auto joue les réglages estimés pour cette carte."},

@@ -207,11 +207,14 @@ constexpr std::array kMenuTexts{
     Entry{"Calm", "Calme"},
     Entry{
         "Dims the whole picture during flashing that could trigger seizures (more than three flashes a "
-        "second, red flashes, long flashing sequences), from just before it starts. SDR and HDR output. "
-        "Recommended: on.",
+        "second, red flashes, long flashing sequences), from just before it starts once the analysis ahead "
+        "has reached that spot. Right after opening or a jump, it dims from the first flashes it sees and "
+        "does not yet spot red flashes. SDR and HDR output. Recommended: on.",
         "Atténue toute l'image pendant les flashs qui pourraient déclencher une crise (plus de trois flashs "
-        "par seconde, flashs rouges, longues séquences), dès juste avant qu'ils commencent. Sortie SDR "
-        "comme HDR. Recommandé : activé."},
+        "par seconde, flashs rouges, longues séquences), dès juste avant qu'ils commencent une fois que "
+        "l'analyse en avance a atteint cet endroit. Juste après l'ouverture ou un saut, elle atténue dès "
+        "les premiers flashs vus et ne repère pas encore les flashs rouges. Sortie SDR comme HDR. "
+        "Recommandé : activé."},
     Entry{"Makes lights, sparks and magic shine above the picture's white, up to the display peak. "
           "Experimental: skin and white areas are still often mistaken for lights and brightened. "
           "Recommended: off.",

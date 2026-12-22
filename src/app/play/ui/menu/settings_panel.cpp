@@ -388,7 +388,9 @@ void SettingsPanel::draw_footer(const PlaySettings& running, const SettingsChoic
       right -= width;
       ImGui::SameLine();
       ImGui::SetCursorScreenPos(ImVec2(right, lo.y));
+      ImGui::BeginDisabled(choices.preparing);
       export_button(*export_, actions);
+      ImGui::EndDisabled();
       right -= gap;
     }
     toast_slot_ = {.left = hi.x + gap, .top = lo.y, .right = right, .bottom = hi.y};
@@ -569,7 +571,7 @@ SettingsPanel::Result SettingsPanel::draw(const PlaySettings& running, const Set
   // Settings changed elsewhere (Tab, volume): the panel takes them back, without losing what is waiting.
   if (running != seen_) {
     const ExternalChange external = external_changes(seen_, running, draft_);
-    draft_ = follow_running(draft_, seen_, running, choices.rife_loaded);
+    draft_ = follow_running(draft_, seen_, running);
     history_.adopt(external, running);  // the keys' volume is not replayed with "Undo"
     seen_ = running;
   }

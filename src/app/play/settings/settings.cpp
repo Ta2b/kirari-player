@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "app/play/settings/settings_refuse.h"
+#include "app/play/settings/settings_schema.h"
 #include "app/play/ui/ui_scale.h"
 #include "chain/plan/anime4k_choice.h"
 #include "chain/plan/chain_shape.h"
@@ -401,6 +402,11 @@ std::expected<PlaySettings, Refusal> validate(const PlaySettings& s) {
 }
 
 std::string ignored_values_note(const std::vector<std::string>& ignored) {
+  if (ignored.size() == 1 && ignored.front().starts_with(kSetAsidePrefix))
+    return i18n::tr_format(
+        "play.toml was written by an older version: the settings went back to their default, the old file is "
+        "kept as {}",
+        ignored.front().substr(kSetAsidePrefix.size()));
   constexpr std::size_t kShown = 3;
   std::string keys;
   for (std::size_t i = 0; i < ignored.size() && i < kShown; ++i) {
@@ -513,40 +519,41 @@ PlaySettings live_part(const PlaySettings& running, const PlaySettings& wanted, 
   s.oled_care = wanted.oled_care;
   s.steady_cadence = wanted.steady_cadence;
   s.stats = wanted.stats;
-  // The card, the folder and the precision of the engines: set at launch, they wait for "Apply", which
-  // restarts the player (change_between: Restart). Face skin restarts the plan analysis: it waits for the
-  // reopening. What requires another ring or another warp order waits for the reopening, all at once: the
-  // current cadence stays the one the chain was opened for.
+  // The card and the precision of the engines: set at launch, they wait for "Apply", which
+  // restarts the player (change_between: Restart). What requires another ring or another warp order waits
+  // for the reopening, all at once: the current cadence stays the one the chain was opened for.
   if (opened != nullptr && !fits(*opened, s)) {
     s.rife_auto = running.rife_auto;
     s.auto_cap = running.auto_cap;
     s.rife_factor = running.rife_factor;
     s.rife_factor_den = running.rife_factor_den;
   }
+  // A preset chosen, or Custom reached, by a gesture whose chain waits for "Apply" (another model, a working
+  // height, a preset that reloads SPAN): the whole gesture waits with it, preset included, so that "Discard
+  // changes" or closing the panel leaves the preset and the chain as they were.
+  if (wanted.preset != running.preset &&
+      change_between(s, with_chain(s, wanted), rife_loaded, opened).cost > ChangeCost::Live) {
+    ChainSettings held = running;
+    held.true_hdr_peak = s.true_hdr_peak;
+    held.hdr_mode = s.hdr_mode;
+    held.hdr_native = s.hdr_native;
+    held.steady_pacing = s.steady_pacing;
+    static_cast<ChainSettings&>(s) = held;
+  }
   return s;
 }
 
-PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen, const PlaySettings& running,
-                            bool rife_loaded) {
-  PlaySettings s = live_part(draft, running, rife_loaded);
-  s.experimental = running.experimental;
-  // The settings live_part only takes depending on running's state (interpolation cut, SPAN off).
-  const auto keep = [&](auto member) {
-    if (running.*member == seen.*member) s.*member = draft.*member;
-  };
-  keep(&PlaySettings::rife_factor);
-  keep(&PlaySettings::rife_factor_den);
-  keep(&PlaySettings::rife_auto);
-  keep(&PlaySettings::auto_cap);
-  keep(&PlaySettings::motion_engine);
-  keep(&PlaySettings::rife_model);
-  keep(&PlaySettings::span_order);
-  keep(&PlaySettings::rife_fused);
-  keep(&PlaySettings::drba_fused);
-  keep(&PlaySettings::smooth_drawings);
-  keep(&PlaySettings::cubic_warp);
-  keep(&PlaySettings::span_precision);
-  keep(&PlaySettings::experimental);
+PlaySettings follow_running(const PlaySettings& draft, const PlaySettings& seen,
+                            const PlaySettings& running) {
+  // A three-way merge: what running changed since seen comes from elsewhere (the keys, the assistant, the
+  // calibration, the preset of another display) and replaces the draft's value; the rest keeps the draft's,
+  // choices waiting for "Apply" included. What the panel does not edit follows running.
+  PlaySettings s = running;
+  for (const SettingKey& key : setting_keys())
+    if (!setting_differs(key, seen, running)) copy_setting(key, draft, s);
+  // The panel's settings outside play.toml.
+  if (running.subtitle_delay_ms == seen.subtitle_delay_ms) s.subtitle_delay_ms = draft.subtitle_delay_ms;
+  if (running.stats.pairs == seen.stats.pairs) s.stats.pairs = draft.stats.pairs;
   return s;
 }
 

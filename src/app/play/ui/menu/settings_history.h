@@ -1,22 +1,25 @@
-// Undo / redo of the settings panel. The history only keeps what the user changes in the panel: the volume,
-// the audio delay (- and = keys), the subtitle delay (z and x) and the statistics (Tab) also change outside
-// it, and a change of this kind neither creates an entry nor goes back with "Undo".
+// Undo / redo of the settings panel. The history only keeps what the user changes in the panel: a setting
+// changed outside it (the volume, the delay keys, Tab, Ctrl+G, a click on the duration, the assistant)
+// neither creates an entry nor goes back with "Undo".
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/play/settings/settings.h"
+#include "app/play/settings/settings_schema.h"
 
 namespace kirari::app::play {
 
-// What the player changed on its own between two rounds of the panel.
+// What the player changed on its own between two rounds of the panel: play.toml keys, and the subtitle delay
+// and the pair marks, which the file does not keep.
 struct ExternalChange {
-  bool volume = false;
-  bool audio_delay = false;
+  std::vector<SettingKey> keys;
   bool subtitle_delay = false;
-  bool stats = false;
-  bool any() const { return volume || audio_delay || subtitle_delay || stats; }
+  bool pairs = false;
+  bool any() const { return !keys.empty() || subtitle_delay || pairs; }
+  bool has(std::string_view section, std::string_view name) const;
 };
 
 // running has changed since seen (the previous round): a setting "came from elsewhere" when running is not

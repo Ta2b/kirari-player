@@ -3,6 +3,7 @@
 // problem".
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <expected>
@@ -38,6 +39,8 @@ struct UpdateNote {
   std::string text;
   bool refused = false;
   std::shared_ptr<std::stop_source> stop = std::make_shared<std::stop_source>();
+  // A video is open now: read by a download started earlier, from the home screen or not.
+  std::shared_ptr<std::atomic<bool>> playing = std::make_shared<std::atomic<bool>>(false);
   std::shared_ptr<std::future<std::expected<std::string, Refusal>>> pending;  // destroyed before stop
   std::optional<UpdateState> state;  // update.toml read by the page, read again at most every two seconds
   std::chrono::steady_clock::time_point read_at;

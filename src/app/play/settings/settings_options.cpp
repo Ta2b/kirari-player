@@ -6,7 +6,6 @@
 #include <string_view>
 
 #include "app/play/settings/settings.h"
-#include "app/play/settings/settings_options.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {

@@ -2,6 +2,7 @@
 // Advanced the table of its trials, coloured by their margin.
 #include "app/play/ui/menu/settings_calibration.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
 #include <string>
@@ -121,7 +122,7 @@ bool calibration_section(PlaySettings& d, const SettingsChoices& choices, Calibr
                  panel::Apply::Reload);
     }
   }
-  ImGui::BeginDisabled(calibration.on_battery);
+  ImGui::BeginDisabled(calibration.on_battery || choices.preparing);
   if (ImGui::Button(i18n::tr("Calibrate now"))) {
     actions.emplace_back(StartCalibration{});
     calibration.read = false;  // read again once the calibration screen closes
@@ -159,6 +160,14 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices, Calibra
     ImGui::TableSetupColumn(i18n::tr("1% low"), ImGuiTableColumnFlags_WidthStretch, 1.0F);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableHeadersRow();
+    // Each row with the models it was played with: family 2's (finer) the Quality ones, the others the
+    // level's. The profile keeps the chosen row's.
+    const bool matrices = !choices.slow_networks;
+    const auto tier = static_cast<Tier>(std::clamp(choices.machine_tier, 0, kTierCount - 1));
+    const auto models_of = [&](const ChainCandidate& chain) {
+      if (chain.finer == r.chosen.finer) return r.models;
+      return chain.finer ? finer_models(matrices) : calibration_models(tier, matrices);
+    };
     int row = 0;
     for (const CandidateTrial& trial : r.tried) {
       ImGui::PushID(row++);
@@ -173,7 +182,7 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices, Calibra
       };
       const bool rendered = trial.lost_percent >= 0.0;
       cell(downscale_text(trial.chain));
-      cell(trial.chain.span ? i18n::tr("on") : i18n::tr("off"));
+      cell(!trial.chain.span ? i18n::tr("off") : trial.chain.finer ? i18n::tr("on, finer") : i18n::tr("on"));
       cell(trial.chain.rife ? i18n::tr("on") : i18n::tr("off"));
       cell(rendered ? std::format("{:.1f} / {:.0f}", i18n::LocalDecimal{trial.fps}, trial.target_fps)
                     : std::string("-"));
@@ -182,7 +191,7 @@ bool calibration_trials(PlaySettings& d, const SettingsChoices& choices, Calibra
         ImGui::SetTooltip("%s", french_spaces(i18n::tr_format("{:.1f} % lost", trial.lost_percent)).c_str());
       ImGui::TableNextColumn();
       if (ImGui::SmallButton(i18n::tr("Apply"))) {
-        d = candidate_settings(trial.chain, std::move(d), r.models);
+        d = candidate_settings(trial.chain, std::move(d), models_of(trial.chain));
         applied = true;
       }
       if (recommended) panel::badge(i18n::tr("Recommended"), panel::kGood);

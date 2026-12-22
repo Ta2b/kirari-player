@@ -22,5 +22,16 @@ TEST_CASE("Series card: a long gap between two rounds does not use up its time a
   CHECK_FALSE(card.follow(now + 1'000'000, question, false));
 }
 
+TEST_CASE("F37-12: a question asked again after none brings the card back", "[app][series_card]") {
+  SeriesCard card;
+  const SeriesQuestion question{.folder = "Frieren", .candidates = {AniListSeries{}}};
+  std::int64_t now = 1'000'000;
+  card.follow(now, question, false);
+  for (int round = 0; round < 200; ++round) card.follow(now += 200'000, question, false);
+  REQUIRE_FALSE(card.follow(now += 1'000'000, question, false));
+  card.follow(now += 200'000, std::nullopt, false);  // "Change": the answer is forgotten
+  CHECK(card.follow(now += 200'000, question, false));
+}
+
 }  // namespace
 }  // namespace kirari::app::play

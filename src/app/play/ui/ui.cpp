@@ -275,7 +275,7 @@ void PlayerUi::apply_scale() {
 // --- ImGui frame and keyboard ---
 
 bool PlayerUi::over_ui() const {
-  return (controls_.drawn() || home_ || wizard_) && ImGui::GetIO().WantCaptureMouse;
+  return (controls_.drawn() || screen_) && ImGui::GetIO().WantCaptureMouse;
 }
 
 void PlayerUi::begin_frame(std::int64_t now_us) {
@@ -405,8 +405,7 @@ void PlayerUi::handle_wheel(const SDL_Event& event, std::int64_t now_us, std::ve
   ImGuiIO& io = ImGui::GetIO();
   controls_.activity(now_us);
   input_pending_ = true;
-  if (over_ui() &&
-      (panel_.is_open() || wizard_ || home_ || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))) {
+  if (over_ui() && (panel_.is_open() || screen_ || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))) {
     // Scrolling a menu, like ImGui's SDL3 backend: SDL counts horizontal as positive to the right, ImGui to
     // the left. A touchpad's "natural" direction is kept as the system gives it, as are the notch fractions
     // of two-finger gestures (smooth scrolling); Shift + wheel scrolls horizontally (ImGui, outside macOS).
@@ -562,7 +561,8 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   const SkipChoice skip_choice{.button = running_.skip_button,
                                .automatic = running_.auto_skip,
                                .delay_s = running_.auto_skip_delay_s,
-                               .next_card = next_card_due(view, look_.next_episode)};
+                               .next_card = next_card_due(view, look_.next_episode),
+                               .menu_open = panel_.is_open()};
   const bool offer_due =
       skip_.follow(now_us, view, skip_choice, controls_.shown(now_us, view.paused), actions);
   const bool card_shown =
@@ -571,12 +571,13 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   // whatever else recomposes, and an input on it recomposes like any other.
   const bool card_due = card_shown && series_card_.moving(now_us) && now_us - last_frame_us_ >= kUiFrameUs;
   if (input_pending_) last_input_us_ = now_us;
+  panel_.set_playing(true);
   if (!offer_due && !card_due && !controls_.needs_frame(now_us, view, redraw_asked(now_us)))
     return UiFrame{.draw = draw_, .changed = false, .serial = serial_, .bottom = bottom_, .top = top_};
   settle_ = input_pending_ ? kSettleFrames : std::max(settle_ - 1, 0);
   input_pending_ = false;
-  home_ = false;
-  wizard_ = false;
+  screen_ = false;
+  choices_.preparing = false;
 
   begin_frame(now_us);
   route_clicks(now_us, actions);
@@ -604,7 +605,8 @@ UiFrame PlayerUi::frame(std::int64_t now_us, const ControlsView& view, std::vect
   follow_text_input();
   draw_ = drawn ? ImGui::GetDrawData() : nullptr;
   const float bar = controls_.opacity(now_us, view.paused);
-  bottom_ = bar_reserve(controls_height(look_.scale), bar);
+  bottom_ = std::max(bar_reserve(controls_height(look_.scale), bar),
+                     bar_reserve(controls_.toast_reserve(), controls_.toast_opacity(now_us)));
   top_ = bar_reserve(title_height(look_.scale), bar);
   return UiFrame{.draw = draw_,
                  .changed = true,
@@ -642,13 +644,13 @@ bool PlayerUi::draw_series_card(std::int64_t now_us) {
 const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& view,
                                         std::vector<Input>* actions) {
   off_playback();
-  home_ = false;
-  wizard_ = false;
+  screen_ = true;  // the menu opened from the preparation screen scrolls with the wheel
   begin_frame(now_us);
   clicks_.clear();
   draw_preparation(view, look_, now_us);
   if (actions != nullptr && panel_.wants_draw()) {
     refresh_choices(now_us);
+    choices_.preparing = true;
     const SettingsPanel::Result result =
         panel_.draw(running_, choices_, look_.scale, *actions, PanelBackdrop::Screen);
     if (result.live) actions->emplace_back(ApplySettings{.settings = *result.live});
@@ -666,8 +668,7 @@ const ImDrawData* PlayerUi::preparation(std::int64_t now_us, const PrepareView& 
 
 const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
   off_playback();
-  home_ = false;
-  wizard_ = true;  // the wheel scrolls the language list or the screen frame, not the volume
+  screen_ = true;  // the wheel scrolls the language list or the screen frame, not the volume
   begin_frame(now_us);
   clicks_.clear();
   draw_first_run(view, look_.scale);
@@ -680,8 +681,7 @@ const ImDrawData* PlayerUi::welcome(std::int64_t now_us, FirstRunView& view) {
 
 const ImDrawData* PlayerUi::calibration(std::int64_t now_us, CalibrationView& view) {
   off_playback();
-  home_ = false;
-  wizard_ = true;  // Tab and Enter go through its buttons, the wheel does not change the volume
+  screen_ = true;  // Tab and Enter go through its buttons, the wheel does not change the volume
   begin_frame(now_us);
   clicks_.clear();
   draw_calibration(view, look_.scale);
@@ -694,8 +694,7 @@ const ImDrawData* PlayerUi::calibration(std::int64_t now_us, CalibrationView& vi
 
 const ImDrawData* PlayerUi::dialog(std::int64_t now_us, const std::function<void(float scale)>& draw) {
   off_playback();
-  home_ = false;
-  wizard_ = false;
+  screen_ = true;  // a dialog taller than the window scrolls with the wheel
   begin_frame(now_us);
   clicks_.clear();
   draw(look_.scale);
@@ -718,8 +717,9 @@ void PlayerUi::off_playback() {
 
 const ImDrawData* PlayerUi::home(std::int64_t now_us, HomeView& view, std::vector<Input>& actions) {
   off_playback();
-  home_ = true;
-  wizard_ = false;
+  screen_ = true;
+  panel_.set_playing(false);
+  choices_.preparing = false;
   pending_pause_us_ = 0;
   input_pending_ = false;
   begin_frame(now_us);

@@ -388,7 +388,8 @@ inline bool slider_float(const char* id, float* v, float lo, float hi, const std
 
 // After a slider that applies live: held, it fades out the panel, to see the image change underneath.
 inline void live_preview() {
-  if (ImGui::IsItemActive()) state().dim = true;
+  // The Export tab changes nothing on the screen: the panel stays opaque.
+  if (ImGui::IsItemActive() && !state().exporting) state().dim = true;
 }
 
 // --- "Advanced" band, buttons and badges ---

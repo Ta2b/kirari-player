@@ -123,8 +123,11 @@ class PlayerUi {
   void open_settings();
   // The video's name, at the top of the image during playback.
   void set_title(std::string title);
-  // The video file: the thumbnails shown when hovering the bar read it (seek_previews.h).
+  // The video file: the thumbnails shown when hovering the bar read it (seek_previews.h). The same video
+  // reopened (a setting that reloads it) keeps its skipped themes, "Watch credits" and the series card.
   void set_file(std::filesystem::path file) {
+    if (file == file_) return;
+    file_ = file;
     previews_.set_file(std::move(file));
     skip_.forget();
     controls_.dismiss_next({});
@@ -220,8 +223,10 @@ class PlayerUi {
   void off_playback();
   bool text_input_ = false;
   bool keyboard_nav_ = false;  // the assistant: Tab, arrows, Enter and Space go to ImGui
-  bool home_ = false;          // the home screen is on screen: the menu takes the wheel there
-  bool wizard_ = false;        // the assistant is on screen: its lists and frame scroll with the wheel
+  // A screen of its own is shown (home, assistant, calibration, preparation, dialog): the wheel scrolls what
+  // is under the pointer, never the volume.
+  bool screen_ = false;
+  std::filesystem::path file_;  // the video set_file last gave
   std::int64_t last_frame_us_ = 0;
   const ImDrawData* draw_ = nullptr;  // last frame recomposed, if anything is visible in it
   std::uint64_t serial_ = 0;          // counts frame() recompositions (UiFrame::serial)

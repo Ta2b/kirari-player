@@ -32,15 +32,15 @@ std::string_view tier_label(Tier tier) {
   return i18n::tr("Normal");
 }
 
-std::string_view tier_summary(Tier tier) {
+std::string tier_summary(Tier tier, int display_height) {
   switch (tier) {
     case Tier::Economy:
       return i18n::tr(
           "HDR grade only: upscaling and interpolation stay off, the card keeps up with any video.");
     case Tier::Fast:
-      return i18n::tr("HDR grade, upscaling from 540p and interpolation up to the display refresh rate.");
     case Tier::Normal:
-      return i18n::tr("HDR grade, upscaling from 720p and interpolation up to the display refresh rate.");
+      return i18n::tr_format("HDR grade, upscaling from {} and interpolation up to the display refresh rate.",
+                             resolution_text(level_work_height(tier, display_height)));
     case Tier::Quality:
     case Tier::Ultra:
       return i18n::tr(

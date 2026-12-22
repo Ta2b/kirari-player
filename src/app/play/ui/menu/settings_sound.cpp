@@ -94,10 +94,14 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
   panel::cell();
   // Without AlwaysClamp: Ctrl + click enters a delay beyond the rail, up to ±5,000 ms.
   const std::string delay_id = panel::left(i18n::tr("Audio delay"));
-  panel::slider_int(delay_id.c_str(), &d.audio_delay_ms, limits::kAudioDelaySlider.lo,
-                    limits::kAudioDelaySlider.hi, std::format("{} ms", d.audio_delay_ms),
-                    ImGuiSliderFlags_None);
+  {
+    const panel::BoldIf bold(d.audio_delay_ms != panel::defaults().audio_delay_ms);
+    panel::slider_int(delay_id.c_str(), &d.audio_delay_ms, limits::kAudioDelaySlider.lo,
+                      limits::kAudioDelaySlider.hi, std::format("{} ms", d.audio_delay_ms),
+                      ImGuiSliderFlags_None);
+  }
   const bool held = ImGui::IsItemActive();
+  panel::reset_on_right_click(d.audio_delay_ms, panel::defaults().audio_delay_ms);
   static_assert(limits::kAudioDelayMs.hi == 5000, "the tooltip text says ±5,000 ms");
   panel::tip(
       i18n::tr("Audio delay"),
@@ -114,10 +118,14 @@ bool sound_tab(PlaySettings& d, const SettingsChoices& choices) {
                         "Recommended: on.")});
   panel::cell();
   const std::string latency_id = panel::left(i18n::tr("Display latency"));
-  panel::slider_int(latency_id.c_str(), &d.video_latency_ms, limits::kVideoLatencyMs.lo,
-                    limits::kVideoLatencyMs.hi,
-                    d.video_latency_ms == 0 ? std::string(i18n::tr("estimated"))
-                                            : std::format("{} ms", d.video_latency_ms));
+  {
+    const panel::BoldIf bold(d.video_latency_ms != panel::defaults().video_latency_ms);
+    panel::slider_int(latency_id.c_str(), &d.video_latency_ms, limits::kVideoLatencyMs.lo,
+                      limits::kVideoLatencyMs.hi,
+                      d.video_latency_ms == 0 ? std::string(i18n::tr("estimated"))
+                                              : std::format("{} ms", d.video_latency_ms));
+  }
+  panel::reset_on_right_click(d.video_latency_ms, panel::defaults().video_latency_ms);
   panel::tip(i18n::tr("Display latency"),
              i18n::tr("The time between choosing a frame and seeing it. Set it if the picture seems early or "
                       "late. Recommended: estimated (0)."));

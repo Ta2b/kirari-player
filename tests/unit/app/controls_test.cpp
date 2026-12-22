@@ -110,6 +110,20 @@ TEST_CASE("A movement while shown extends the bar without redoing the fade", "[a
   CHECK(controls.opacity(kS + kHideAfterUs + kFadeUs, false) == 0.0F);
 }
 
+TEST_CASE("F37-01: a movement under a bar held by the pause or a menu does not redo the fade",
+          "[app][controls]") {
+  Controls controls;
+  controls.activity(kS);
+  controls.framed(kS + 300 * kMs, ControlsView{.paused = true}, true);
+  controls.activity(10 * kS);  // the bar stayed shown by the pause
+  CHECK(controls.opacity(10 * kS, true) == 1.0F);
+  CHECK_FALSE(controls.cursor_hidden(10 * kS, true));
+  controls.framed(10 * kS, ControlsView{}, true);  // playing, the menu holds the bar
+  controls.set_held(true);
+  controls.activity(30 * kS);
+  CHECK(controls.opacity(30 * kS, false) == 1.0F);
+}
+
 TEST_CASE("OLED: while paused, the bar fades after 20 s without activity, except over a menu",
           "[app][controls]") {
   Controls controls;
@@ -324,6 +338,33 @@ TEST_CASE("The interface is recomposed only when it changes", "[app][controls]")
   CHECK(controls.needs_frame(gone, view, false));  // one last time to take it off the screen
   controls.framed(gone, view, false);
   CHECK_FALSE(controls.needs_frame(gone + kS, view, false));
+}
+
+TEST_CASE("F37-05: a still card or message is not recomposed at each round", "[app][controls]") {
+  Controls controls;
+  ControlsView view{.position_us = 10 * kS, .duration_us = 100 * kS, .paused = false};
+  controls.framed(kS, view, true);  // the bar hidden, a card on screen
+  CHECK_FALSE(controls.needs_frame(kS + kUiFrameUs, view, false));
+  view.position_us += kPositionStepUs;  // its countdown
+  CHECK(controls.needs_frame(kS + kUiFrameUs, view, false));
+  controls.warn(i18n::ui_tr("Settings"), 2 * kS);
+  CHECK(controls.needs_frame(2 * kS, view, false));
+  controls.framed(2 * kS, view, true);
+  CHECK_FALSE(controls.needs_frame(2 * kS + kUiFrameUs, view, false));
+}
+
+TEST_CASE("F37-09: a drag that stops on a refused target seeks there once the pace allows",
+          "[app][controls]") {
+  Controls controls;
+  const ControlsView view{.position_us = 0, .duration_us = 100 * kS, .paused = true};
+  controls.press(0.1);
+  REQUIRE(controls.drag_to(0.2, 100 * kS, kS));
+  REQUIRE_FALSE(controls.drag_to(0.5, 100 * kS, kS + 10 * kMs));
+  CHECK_FALSE(controls.drag_seek_due(kS + 20 * kMs, 100 * kS));
+  CHECK(controls.drag_seek_due(kS + kDragSeekUs, 100 * kS));
+  CHECK(controls.needs_frame(kS + kDragSeekUs, view, false));
+  REQUIRE(controls.drag_to(0.5, 100 * kS, kS + kDragSeekUs));
+  CHECK_FALSE(controls.drag_seek_due(kS + 2 * kDragSeekUs, 100 * kS));
 }
 
 TEST_CASE("A menu opened from the keyboard, bar cleared, redraws the interface", "[app][controls]") {

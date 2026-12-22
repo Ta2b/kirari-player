@@ -102,8 +102,8 @@ std::string set_aside(const std::filesystem::path& path, const Refusal& why) {
   std::error_code error;
   if (why.code == RefusalCode::FileUnreadable)
     return i18n::tr_format(
-        "{} cannot be read: this session starts from the default settings and does not "
-        "change the file",
+        "{} cannot be read: this session starts from the default settings. Only what you change is saved, "
+        "once the file reads again",
         core::to_utf8(path.filename()));
   if (!std::filesystem::exists(path, error)) return {};
   const std::filesystem::path aside = invalid_copy_name(path);
@@ -706,6 +706,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
     chosen = with_chain(chosen, apply_preset(chosen, machine_now(), source));
     PlaySettings settings = settings_for(chosen, file_options);
     if (auto valid = validate(settings); !valid) return std::unexpected(std::move(valid.error()));
+    note_session_start(settings_path, settings);
     static_cast<void>((*ui)->controls().set_volume(settings.volume));
     Player player{.options = file_options,
                   .paths = paths,
