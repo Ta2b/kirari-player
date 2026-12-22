@@ -1,0 +1,166 @@
+// List tracking from the player's round to the services (list_tracker.h), AniList and MyAnimeList played by
+// the test: nothing goes over the network.
+#include "app/play/session/list_tracker.h"
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "../../support/scratch_dir.h"
+#include "app/play/player/list_notices.h"
+#include "app/play/session/episode_name.h"
+#include "app/play/session/list_accounts.h"
+#include "app/play/session/series_folders.h"
+#include "app/play/ui/controls.h"
+
+using namespace kirari::app::play;
+namespace fs = std::filesystem;
+
+namespace {
+
+// The services: a question is answered by the first answer whose text it holds, and kept.
+class FakeServices {
+ public:
+  void answer(std::string holds, std::string body, int status = 200) {
+    answers_.push_back({.holds = std::move(holds), .body = std::move(body), .status = status});
+  }
+  WebQueries queries() {
+    return {.open = [this](std::string_view, std::optional<std::string_view> body, int,
+                           const std::stop_token&) -> std::expected<std::string, kirari::Refusal> {
+              const PrivateAnswer got = ask(std::string(body.value_or("")));
+              if (got.status != 200) return kirari::refuse(kirari::RefusalCode::DecodeFailed, "no answer");
+              return got.body;
+            },
+            .with_token = [this](const PrivateQuery& query, const fs::path&, int,
+                                 const std::stop_token&) -> std::expected<PrivateAnswer, kirari::Refusal> {
+              return ask(std::format("{} {} {}", query.method, query.url, query.body));
+            }};
+  }
+  int asked(std::string_view text) const {
+    const std::scoped_lock lock(mutex_);
+    return static_cast<int>(
+        std::ranges::count_if(asked_, [&](const std::string& one) { return one.contains(text); }));
+  }
+
+ private:
+  struct Answer {
+    std::string holds;
+    std::string body;
+    int status = 200;
+  };
+  PrivateAnswer ask(std::string question) {
+    const std::scoped_lock lock(mutex_);
+    asked_.push_back(question);
+    const auto found =
+        std::ranges::find_if(answers_, [&](const Answer& one) { return question.contains(one.holds); });
+    if (found == answers_.end()) return {.status = 500};
+    return {.status = found->status, .body = found->body};
+  }
+
+  std::vector<Answer> answers_;
+  mutable std::mutex mutex_;
+  std::vector<std::string> asked_;
+};
+
+bool eventually(const std::function<bool()>& what) {
+  for (int i = 0; i < 500; ++i) {
+    if (what()) return true;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  return false;
+}
+
+// Both accounts connected, a folder of episodes whose series is already confirmed.
+struct Scene {
+  kirari::test::ScratchDir dir{"list-tracker"};
+  FakeServices services;
+  fs::path folder = dir / "Series";
+
+  Scene() {
+    fs::create_directories(folder);
+    REQUIRE(save_list_accounts(dir / "list-accounts.tsv", {.anilist = ListAccount{.token = "a", .user = "t"},
+                                                           .mal = ListAccount{.token = "m", .user = "t"}}));
+  }
+  void confirmed(const FolderSeries& series) {
+    REQUIRE(remember_folder_series(dir / "series.tsv", folder, series));
+  }
+  ListWatch at(const std::string& name, double share) const {
+    const fs::path file = folder / (name + ".mkv");
+    return {.file = file,
+            .name = file_episode_name(file),
+            .position_us = static_cast<std::int64_t>(share * 1'400'000'000),
+            .duration_us = 1'400'000'000,
+            .anilist = true,
+            .mal = true};
+  }
+  // An episode opened then watched to its end; what the tracker had to say.
+  std::vector<ListSent> watch(ListTracker& tracker, const std::string& name) const {
+    tracker.follow(at(name, 0.01));
+    REQUIRE(eventually([&] { return tracker.folder_series().has_value(); }));
+    tracker.follow(at(name, 0.9));
+    std::vector<ListSent> said;
+    CHECK(eventually([&] {
+      for (ListSent& one : tracker.take_sent()) said.push_back(one);
+      return !said.empty();
+    }));
+    return said;
+  }
+};
+
+}  // namespace
+
+TEST_CASE("Lists: a refused key is said even when the other list moved", "[app][list_tracker]") {
+  Controls controls;
+  const std::vector<ListSent> news{{.service = ListService::AniList, .outcome = ListOutcome::SignedOut},
+                                   {.service = ListService::MyAnimeList, .episode = 12}};
+  constexpr std::int64_t kNow = 1'000'000;
+  tell_lists(controls, news, kNow);
+  bool refused = false;
+  bool moved = false;
+  for (std::int64_t t = kNow; t < kNow + 12'000'000; t += 100'000) {
+    const std::string shown(controls.toast(t).value_or(""));
+    refused = refused || shown.contains("AniList: the key was refused");
+    moved = moved || shown.contains("MyAnimeList: episode 12");
+  }
+  CHECK(refused);
+  CHECK(moved);
+}
+
+TEST_CASE("Lists: two lists that moved make one message", "[app][list_tracker]") {
+  Controls controls;
+  std::vector<ListSent> news{{.service = ListService::AniList, .episode = 12},
+                             {.service = ListService::MyAnimeList, .episode = 12}};
+  tell_lists(controls, news, 0);
+  CHECK(controls.toast(500'000) == "AniList, MyAnimeList: episode 12 marked as watched");
+  news[1].outcome = ListOutcome::Completed;
+  tell_lists(controls, news, 0);
+  const std::string both(controls.toast(500'000).value_or(""));
+  CHECK(both.contains("AniList: episode 12 marked as watched"));
+  CHECK(both.contains("MyAnimeList: series completed"));
+}
+
+TEST_CASE("Lists: a refused key stays told in the menu until the account changes", "[app][list_tracker]") {
+  Scene scene;
+  scene.confirmed({.anilist_id = 1, .mal_id = 2, .episodes = 24, .title = "Show", .name_title = "Show"});
+  scene.services.answer("Media(id:1)", R"({"errors":[{"message":"Invalid token"}]})", 400);
+  scene.services.answer("anime/2?", R"({"id":2,"my_list_status":{"num_episodes_watched":4}})");
+  scene.services.answer("PATCH", "{}");
+  ListTracker tracker(scene.dir.path(), scene.services.queries());
+  const ListSent refused{.service = ListService::AniList, .outcome = ListOutcome::SignedOut};
+  CHECK(std::ranges::contains(scene.watch(tracker, "Show - 05"), refused));
+  CHECK(tracker.troubles() == std::vector<ListSent>{refused});
+  tracker.follow(scene.at("Show - 06", 0.01));
+  CHECK(tracker.troubles() == std::vector<ListSent>{refused});
+  tracker.accounts_changed();
+  CHECK(tracker.troubles().empty());
+}

@@ -118,8 +118,10 @@ void lists_box(PlaySettings& d, ListsNote& lists, ListTracker* tracker,
                {.body = i18n::tr("The same for MyAnimeList, with the series found on AniList. Recommended: "
                                  "off, it uses the Internet."),
                 .unavailable = accounts.mal ? std::string_view() : i18n::tr("Connect MyAnimeList first.")});
-  const auto folder = tracker ? tracker->folder_series() : std::nullopt;
-  if (!folder || !(d.anilist_list || d.mal_list)) return;
+  if (!tracker || !(d.anilist_list || d.mal_list)) return;
+  for (const ListSent& trouble : tracker->troubles()) warn(list_sentence(trouble).str());
+  const auto folder = tracker->folder_series();
+  if (!folder) return;
   note(folder->track ? i18n::tr_format("This folder: {}.", folder->title)
                      : i18n::tr("This folder is not tracked."));
   ImGui::SameLine();

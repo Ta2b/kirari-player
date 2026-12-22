@@ -15,6 +15,7 @@
 #include "app/play/session/list_accounts.h"
 #include "app/play/session/list_login.h"
 #include "app/play/session/list_sync.h"
+#include "app/play/system/web_query.h"
 #include "core/types.h"
 
 namespace kirari::app::play {
@@ -44,15 +45,13 @@ std::expected<ListAccount, Refusal> connect_mal(std::string_view code, const Mal
                                                 const std::stop_token& stop);
 // The MyAnimeList token renewed if it ends in less than a day; the same one otherwise.
 std::expected<ListAccount, Refusal> fresh_mal(const ListAccount& account, std::int64_t now_s,
-                                              const std::filesystem::path& private_dir,
+                                              const std::filesystem::path& private_dir, const WebQueries& web,
                                               const std::stop_token& stop);
 
 // What sending a watched episode did: the list moved forward, or nothing (it was already that far, or the
 // episode is outside the series).
-std::expected<std::optional<ListUpdate>, Refusal> send_watched(ListService service,
-                                                               const ListAccount& account, int series_id,
-                                                               int episode, int episodes,
-                                                               const std::filesystem::path& private_dir,
-                                                               const std::stop_token& stop);
+std::expected<std::optional<ListUpdate>, Refusal> send_watched(
+    ListService service, const ListAccount& account, int series_id, int episode, int episodes,
+    const std::filesystem::path& private_dir, const WebQueries& web, const std::stop_token& stop);
 
 }  // namespace kirari::app::play

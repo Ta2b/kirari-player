@@ -21,8 +21,10 @@
 #include "app/play/session/anilist.h"
 #include "app/play/session/episode_name.h"
 #include "app/play/session/list_accounts.h"
+#include "app/play/session/list_news.h"
 #include "app/play/session/list_queue.h"
 #include "app/play/session/series_folders.h"
+#include "app/play/system/web_query.h"
 
 namespace kirari::app::play {
 
@@ -33,18 +35,9 @@ struct SeriesQuestion {
   bool operator==(const SeriesQuestion&) const = default;
 };
 
-// A list moved forward, or a refused token (the account to reconnect), for the on-screen notice.
-struct ListSent {
-  ListService service = ListService::AniList;
-  int progress = 0;
-  bool completed = false;
-  bool signed_out = false;
-  bool refused = false;  // the service refuses this entry for good: not sent again
-};
-
 class ListTracker {
  public:
-  explicit ListTracker(std::filesystem::path settings_dir);
+  explicit ListTracker(std::filesystem::path settings_dir, WebQueries web = system_queries());
   ~ListTracker();
   ListTracker(const ListTracker&) = delete;
   ListTracker& operator=(const ListTracker&) = delete;
@@ -60,8 +53,11 @@ class ListTracker {
   void forget_folder();
   // An account has just been connected or disconnected (menu): the folder is read again with it.
   void accounts_changed();
-  // The lists moved forward since the last call.
+  // What happened to the lists since the last call.
   std::vector<ListSent> take_sent();
+  // The troubles that still hold, for the menu: a refused token until its account changes, and those of the
+  // current folder.
+  std::vector<ListSent> troubles() const;
 
  private:
   void run(const std::stop_token& stop);
@@ -72,10 +68,14 @@ class ListTracker {
   bool follows(const ListWatch& watch) const;
   // Under the lock: an episode watched far enough goes to the queue, once.
   void queue_watched(const ListWatch& watch);
+  // Under the lock: said on the video, and kept for the menu while it holds.
+  void say(const ListSent& sent);
+  void forget_folder_troubles();
 
   std::filesystem::path accounts_file_;
   std::filesystem::path folders_file_;
   std::filesystem::path private_dir_;
+  WebQueries web_;
 
   mutable std::mutex mutex_;
   std::condition_variable_any changed_;
@@ -97,6 +97,7 @@ class ListTracker {
   int failures_ = 0;
   std::chrono::steady_clock::time_point retry_at_{};
   std::vector<ListSent> sent_;
+  std::vector<ListSent> troubles_;
   std::jthread thread_;  // last: stopped and joined before the rest
 };
 
