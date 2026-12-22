@@ -25,6 +25,7 @@
 #include "app/play/ui/menu/settings_languages.h"
 #include "app/play/ui/menu/settings_panel.h"
 #include "app/play/ui/wizard.h"
+#include "chain/plan/auto_config.h"
 
 using namespace kirari::app::play;
 
@@ -91,6 +92,34 @@ TEST_CASE("the wizard's summary points to pages that exist", "[settings][pages][
     }));
   }
   i18n::set_language(i18n::Language::English);
+}
+
+// The two boxes under Auto promise an upscaled picture and added frames: at the Economy level, Auto plays
+// neither, ticked or not.
+TEST_CASE("the Auto stage boxes say when this card's level plays neither", "[settings][pages]") {
+  SettingsChoices choices;
+  choices.display_height = 1080;
+  choices.display_hz = 144.0;
+  choices.source_width = 1920;
+  choices.source_height = 1080;
+  choices.source_fps = 23.976;
+  const auto unticking_changes = [&] {
+    const PlaySettings ticked = with_preset_chain({}, choices);
+    PlaySettings unticked;
+    unticked.auto_sharper = false;
+    unticked.auto_smoother = false;
+    return preset_chain_differs(ticked, with_preset_chain(unticked, choices));
+  };
+  choices.machine_tier = static_cast<int>(Tier::Economy);
+  CHECK_FALSE(unticking_changes());
+  CHECK_FALSE(auto_stages_unavailable(choices).empty());
+  choices.calibrated = CalibratedChain{.span = true, .rife = true, .height = 720};
+  CHECK(unticking_changes());
+  CHECK(auto_stages_unavailable(choices).empty());
+  choices.calibrated.reset();
+  choices.machine_tier = static_cast<int>(Tier::Fast);
+  CHECK(unticking_changes());
+  CHECK(auto_stages_unavailable(choices).empty());
 }
 
 TEST_CASE("notes keep quotation marks and high punctuation with their word", "[settings][typo]") {

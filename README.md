@@ -32,7 +32,7 @@
 | GPU | Backend | Status |
 |---|---|---|
 | **NVIDIA RTX** (Turing / Ampere / Ada / Blackwell) | **CUDA** (native kernels, bundled) | Primarily developed & benchmarked on RTX 4070 Ti (Linux). When a video opens, a kernel verdict checks the output of every network loaded under CUDA (SPAN, TemporalFix, RIFE, DistilDRBA, GMFSS) against the Vulkan reference on synthetic frames, and falls back to Vulkan if anything disagrees; its thresholds are derived, not yet measured on real cards. |
-| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Tested on AMD Radeon RX 6500 (Linux): ArtCNN Light + DistilDRBA chosen by hand run at 50 fps (60 Hz display, Highest rate). Without matrix cores, Auto picks ArtCNN instead of AnimeJaNai. Not yet tested on Intel. |
+| **AMD, Intel, NVIDIA GTX** | **Vulkan** (compute shaders, bundled) | Tested on AMD Radeon RX 6500 (Linux): ArtCNN Light + DistilDRBA chosen by hand run at 50 fps (60 Hz display, Highest rate). Without matrix cores, Auto picks ArtCNN instead of AnimeJaNai from the Fast level up; a card at the Economy level, like the RX 6500, plays the video at its own size and frame rate (HDR grade only) until **Calibrate now** finds that it holds more. Not yet tested on Intel. |
 
 > [!IMPORTANT]
 > **Looking for AMD, Intel, Windows, and RTX 20/30/50 testers & benchmarks!**

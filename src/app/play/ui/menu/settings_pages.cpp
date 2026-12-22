@@ -95,18 +95,23 @@ void preset_section(PlaySettings& d, const SettingsChoices& choices) {
   if (d.preset != Preset::Auto) return;
   // The stages Auto plays, chosen in the assistant: a change rebuilds the chain at once (the estimate for a
   // stage the profile did not measure), and the Calibration box says the profile was measured otherwise.
+  // At a level that plays neither, both are greyed: a ticked box would promise what the video does not show.
+  const std::string_view unavailable = auto_stages_unavailable(choices);
   const bool sharper = panel::check(
       i18n::tr("Auto: sharper picture"), d.auto_sharper, panel::defaults().auto_sharper,
       {.title = i18n::tr("Auto: sharper picture"),
-       .body = i18n::tr("Auto upscales the picture (SPAN). Unticked, the video plays at its own size. "
-                        "Recommended: on."),
-       .apply = panel::Apply::Reload});
+       .body = i18n::tr("From the Fast level up, or once a calibration has held it, Auto upscales the "
+                        "picture. Unticked, the video plays at its own size. Recommended: on."),
+       .apply = panel::Apply::Reload,
+       .unavailable = unavailable});
   const bool smoother = panel::check(
       i18n::tr("Auto: smoother motion"), d.auto_smoother, panel::defaults().auto_smoother,
       {.title = i18n::tr("Auto: smoother motion"),
-       .body = i18n::tr("Auto adds frames up to the screen's refresh rate (RIFE). Unticked, the video keeps "
-                        "its own frame rate. Recommended: on."),
-       .apply = panel::Apply::Reload});
+       .body = i18n::tr("From the Fast level up, or once a calibration has held it, Auto adds frames up to "
+                        "the screen's refresh rate (RIFE). Unticked, the video keeps its own frame rate. "
+                        "Recommended: on."),
+       .apply = panel::Apply::Reload,
+       .unavailable = unavailable});
   if (sharper || smoother) d = with_preset_chain(std::move(d), choices);
 }
 
@@ -292,6 +297,14 @@ void statistics_page(PlaySettings& d) {
 }
 
 // --- Video > General ---
+
+std::string_view auto_stages_unavailable(const SettingsChoices& choices) {
+  return panel::unless(
+      !auto_plays_source(panel_machine(choices)),
+      i18n::tr("At the Economy level, Auto plays the video at its own size and frame rate. \"Calibrate now\" "
+               "measures whether this card can do more; the wizard (General > Application) also lets you "
+               "choose what to measure."));
+}
 
 PlaySettings with_preset_chain(PlaySettings d, const SettingsChoices& choices) {
   const core::SourceInfo source{
