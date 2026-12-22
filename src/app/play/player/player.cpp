@@ -145,6 +145,15 @@ std::expected<PlaySettings, Refusal> load_with_notes(const std::filesystem::path
   return loaded;
 }
 
+// Another engine was asked for during playback (before: the one that played). The library open now answers
+// for that choice, even as its replacement: machine_now and the next video read it. A preset follows its
+// engine.
+void follow_engine(const Player& player, const EngineChange& request, std::optional<core::EngineId> before,
+                   Reopen& reopen, std::optional<core::EngineId>& library_wanted) {
+  library_wanted = player.engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)];
+  if (rebuilds_preset(request, before, engine_of_library(player.library->path()))) reopen.rederive = true;
+}
+
 // The wizard rerun during playback wrote play.toml (languages, updates, calibrated chain). The video reopens
 // like a file being opened, at the same place: settings read again, preset replayed, and the old chain in
 // memory does not rewrite its choices (Reopen::settings_written).
@@ -781,11 +790,7 @@ std::expected<void, Refusal> play(const PlayOptions& launch_options, const Playe
           player.quit = true;
           break;
         }
-        // The library now open answers for this choice, itself or what replaces it: machine_now reads its
-        // engine, and the next video does not try again an engine this card has just refused.
-        library_wanted = player.engines.preferred[static_cast<std::size_t>(core::Usage::Upscale)];
-        if (rebuilds_preset(*request, before, engine_of_library(player.library->path())))
-          (*outcome)->rederive = true;
+        follow_engine(player, *request, before, **outcome, library_wanted);
         follow_wizard(*request, **outcome, file);  // the wizard's settings read again
       }
       if (leaves_after(player, paths, **outcome, file, file_options)) break;  // export, relaunch
