@@ -66,11 +66,10 @@ std::expected<std::unique_ptr<Engine>, Refusal> CudaBackend::load_gmfss_pair(con
   const auto ms =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
   log(BackendLogLevel::Info, std::format("direct CUDA GMFSS: pair, {:.3f} ms", ms));
-  // The f16 sums of fast GMFlow are said with their measure.
   if ((*direct)->fast_gmflow())
     log(BackendLogLevel::Info,
-        "direct CUDA GMFSS: fast GMFlow, f16 sums at the quarter to gain speed (69.6 dB "
-        "against the f32 sums, -10 % on the pair, RTX 4070 Ti)");
+        "direct CUDA GMFSS: GMFlow in f16 sums to gain speed (docs/engines.md, precision given up for "
+        "speed)");
   return std::unique_ptr<Engine>(std::move(*direct));
 }
 

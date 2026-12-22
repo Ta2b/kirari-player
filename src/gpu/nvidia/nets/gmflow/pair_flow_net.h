@@ -22,7 +22,8 @@ struct GmflowPairOutput {
 class GmflowPairFlowNet {
  public:
   virtual ~GmflowPairFlowNet() = default;
-  // height × width: the fusion's size, where GMFlow estimates the motion. fast: f16 sums at the quarter.
+  // height × width: the fusion's size, where GMFlow estimates the motion. fast: the transformer's sums in f16
+  // (GmflowTransformerNet::create).
   static std::expected<std::unique_ptr<GmflowPairFlowNet>, Refusal> create(std::span<const std::byte> pair,
                                                                            int height, int width,
                                                                            bool fast = false);
@@ -32,7 +33,7 @@ class GmflowPairFlowNet {
     bool reuse_left = false;
     bool swapped = false;
   };
-  // Fast GMFlow (f16 sums at the quarter) runs.
+  // The transformer sums in f16.
   virtual bool fast() const = 0;
   // follows: A is exactly the same source as B of the last call.
   virtual State state(cudaStream_t stream, bool follows) const = 0;

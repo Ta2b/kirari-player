@@ -9,11 +9,13 @@ set(KIRARI_RIFE_MODEL_DIR "${KIRARI_MODELS_DIR}" CACHE PATH "Folder of the playe
 # The module's pieces tested alone (backend_parts_test.cpp): compiled here, since the module is not linked.
 set(kirari_cuda_src "${PROJECT_SOURCE_DIR}/src/gpu/nvidia")
 add_executable(kirari_backend_cuda_tests artcnn_native_test.cpp backend_fixture.cpp backend_motion_test.cpp conv_reference.cpp
-  cross_bench_test.cpp cross_parity.cpp cross_parity_gmfss_test.cpp cross_parity_rife_test.cpp cross_parity_temporal_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp cuda_status_test.cpp drba_fused_test.cpp drba_native_kernel_test.cpp export_test.cpp frame_stats_test.cpp gmfss_native_test.cpp gmfss_test.cpp
+  cross_bench_test.cpp cross_parity.cpp cross_parity_gmfss_test.cpp cross_parity_rife_test.cpp cross_parity_temporal_test.cpp backend_pan_test.cpp backend_parts_test.cpp backend_test.cpp cuda_status_test.cpp drba_fused_test.cpp drba_native_kernel_test.cpp export_test.cpp frame_stats_test.cpp gmflow_native_test.cpp gmfss_native_test.cpp gmfss_test.cpp
   ingest_chroma_test.cpp ordered_reductions_test.cpp resident_conv_test.cpp rife_fused_encode_test.cpp rife_fused_test.cpp span_native_test.cpp tfix_fused_test.cpp tfix_compact_test.cpp
   ${kirari_cuda_src}/sched/gpu_timing.cpp ${kirari_cuda_src}/io/host_upload.cpp ${kirari_cuda_src}/sched/activations.cpp ${kirari_cuda_src}/nets/image_key.cpp
   # Fused DistilDRBA's engine, dedicated against common (drba_native_kernel_test.cpp).
   ${kirari_cuda_src}/nets/drba/engine.cpp ${kirari_cuda_src}/sched/graphs.cpp
+  # GMFlow's transformer (gmflow_native_test.cpp).
+  ${kirari_cuda_src}/nets/gmflow/transformer_net.cpp
   # The measurement and the passes of the native kernels' verdict, taken over by the cross parity without
   # linking the player.
   ${PROJECT_SOURCE_DIR}/src/app/play/engines/kernel_verdict.cpp

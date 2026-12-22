@@ -146,8 +146,8 @@ std::expected<std::unique_ptr<CudaBackend>, Refusal> CudaBackend::create(const B
   backend->log_ = init.log;
   backend->cache_dir_ = init.cache_dir;
   backend->sharp1_winograd_ = (init.trials & kDisableSharp1Winograd) == 0;
-  // Fast GMFlow (f16 sums at the quarter): −10 % on the pair for 69.6 dB against the f32 sums, RTX 4070 Ti. A
-  // precision given up for speed, so "Speed over precision" unchecked turns it off.
+  // The f16 sums of GMFlow's transformer (docs/engines.md): a precision given up for speed, so "Speed over
+  // precision" unchecked turns them off.
   backend->gmflow_fast_ = (init.trials & kStrictPrecision) == 0;
   // Two bench trials, without a bit of BackendInit::trials (trial_options.h, kTrialEnv).
   const char* const ordered = std::getenv("KIRARI_AB_ORDERED_REDUCTIONS");  // env: bench

@@ -100,7 +100,7 @@ class Net final : public GmflowPairFlowNet {
     std::string error;
     backbone_ = GmflowBackboneNet::create(*backbone, g_.h(), g_.w(), error);
     if (!backbone_) return build_error(error);
-    eighth_ = GmflowTransformerNet::create(*attention, *mlp, 0, g_.h(3), g_.w(3), error);
+    eighth_ = GmflowTransformerNet::create(*attention, *mlp, 0, g_.h(3), g_.w(3), error, fast_);
     if (!eighth_) return build_error(error);
     quarter_ = GmflowTransformerNet::create(*attention, *mlp, 1, g_.h(2), g_.w(2), error, fast_);
     if (!quarter_) return build_error(error);
