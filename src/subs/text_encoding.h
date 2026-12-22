@@ -14,6 +14,9 @@ namespace kirari::subs {
 // lets the shape of the bytes decide. The fallback stays the Windows-1252 of Western European SRTs.
 std::string to_utf8(std::string_view bytes, std::string_view hint = {});
 
+// Adds the UTF-8 form of a Unicode scalar value.
+void append_utf8(std::string& out, char32_t code);
+
 // The character of a byte of a single-byte page (CP125x, 874), as the system decoded it (nothing: refused). A
 // slot without a character becomes U+FFFD: refused, put in the private use area (U+E000 to U+F8FF) or
 // returned as a C1 control (U+0080 to U+009F) for a byte from 0x80 to 0xFF, as Windows does with its
