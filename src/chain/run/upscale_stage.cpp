@@ -22,6 +22,30 @@ namespace kirari::app::play {
 
 // --- Arrival of a frame ---
 
+std::expected<void, Refusal> UpscaleStage::leave_engine() {
+  gpu::KernelOps& ops = *setup_.backend->kernels();
+  if (engines_.drba()) {  // DistilDRBA → RIFE: the next frame read ahead by DistilDRBA is no longer used
+    for (auto* ticket : {&drba_.after_ticket, &drba_.bridge_ticket}) {
+      if (const auto pending = std::exchange(*ticket, std::nullopt)) {
+        if (auto taken = ops.scores_take(*pending); !taken) return std::unexpected(std::move(taken.error()));
+      }
+    }
+    drba_.after_scores.reset();
+    drba_.after_id.reset();
+    drba_.bridge = false;
+    drba_.continuous = false;
+    drba_.small_taken = false;
+  } else {  // RIFE → DistilDRBA: neither is RIFE's next frame and its motion measurement
+    if (const std::uint64_t pending = std::exchange(ahead_.ticket, 0); pending != 0) {
+      if (auto taken = ops.scores_take(pending); !taken) return std::unexpected(std::move(taken.error()));
+    }
+    ahead_.id.reset();
+    if (auto ok = settle_motion(); !ok) return ok;
+  }
+  forget_motion();
+  return {};
+}
+
 void UpscaleStage::analyze_source(const DecodedFrame& frame) {
   if (!frame_stats_ || !setup_.live) return;
   gpu::KernelOps& ops = *setup_.backend->kernels();
@@ -94,8 +118,9 @@ std::expected<void, Refusal> UpscaleStage::ingest_arrival(const DecodedFrame& fr
   lane_.use(gpu::Lane::Measure);  // ingestion, pair measurements, next frame ahead
   next_source(frame);
   rife_in_pair_ = false;  // the frames of rife_in() are those of the previous pair
-  if (auto ok = follow_shot(frame); !ok) return std::unexpected(std::move(ok.error()));  // per shot
-  const bool ingested = looks_ahead() && take_ahead(frame, spec);  // already, behind the previous one
+  if (auto ok = engines_.follow(frame, frames_.previous, [this] { return leave_engine(); }); !ok) return ok;
+  const bool ingested =
+      engines_.looks_ahead() && take_ahead(frame, spec);  // already, behind the previous one
   if (drba()) {
     if (auto ok = drba_arrive(frame, spec); !ok) return std::unexpected(std::move(ok.error()));
   } else if (!ingested) {
@@ -125,7 +150,7 @@ std::size_t UpscaleStage::count_late_instants(const DecodedFrame& frame, Factor 
   // A frame without a timestamp (kNoPts) is not subtracted: the difference would overflow.
   const std::int64_t period =
       std::max<std::int64_t>(pts_gap_us(frames_.previous->pts_us, frame.pts_us), 0) * factor.den / factor.num;
-  const std::int64_t ready = ready_media_us(now, host_now_us(), period, latency_us());
+  const std::int64_t ready = ready_media_us(now, host_now_us(), period, shared_.latency_us());
   std::size_t late = 0;
   std::size_t middles = 0;
   for (const core::OutputInstant& at : step.instants()) {
@@ -250,7 +275,7 @@ std::expected<std::uint32_t, Refusal> UpscaleStage::finish_pair_setup(const Deco
   // the lead only serves the measurement: a refusal waits for the arrival of the next frame, which will
   // report it again.
   ahead_.ticket = 0;
-  if (auto ok = looks_ahead() ? look_ahead(frame, spec) : std::expected<void, Refusal>{};
+  if (auto ok = engines_.looks_ahead() ? look_ahead(frame, spec) : std::expected<void, Refusal>{};
       !ok && !reuse_.alone)
     return std::unexpected(std::move(ok.error()));
   // RIFE passes without a slot (upscale_early.cpp).
@@ -349,10 +374,10 @@ core::FreeInputs UpscaleStage::free_inputs(const DecodedFrame& frame) const {
   };
   inputs.min_gap_us = std::max<std::int64_t>(media(gap_real), 1);
   inputs.step_us = media(step_real);
-  inputs.max_instants = free_instants_limit(engine_kind());
+  inputs.max_instants = free_instants_limit(engines_.kind());
   inputs.steady = setup_.live->steady_pacing();
   if (running) {
-    inputs.ready_us = ready_media_us(now, at, inputs.min_gap_us, latency_us());
+    inputs.ready_us = ready_media_us(now, at, inputs.min_gap_us, shared_.latency_us());
     // Fixed-rate display: the vsync grid in content time, aligned on the last measured phase.
     if (const auto grid = setup_.live->vsync_grid(at); grid.period_us > 0) {
       inputs.vsync_period_us = media(grid.period_us);
@@ -367,7 +392,7 @@ bool UpscaleStage::passed(const DecodedFrame& frame, const DecodedFrame& next) {
   const ClockSnapshot now = setup_.clock->snapshot();
   if (!now.valid || now.epoch != frame.epoch || now.rate <= 0.0) return false;
   // The next frame will be past when this one would be ready: this one would never appear.
-  if (next.pts_us > ready_media_us(now, host_now_us(), 0, latency_us())) return false;
+  if (next.pts_us > ready_media_us(now, host_now_us(), 0, shared_.latency_us())) return false;
   // What follows restarts from the next frame, as at the start of an epoch: neither pair nor cadence grid
   // goes over the skipped frame. DistilDRBA keeps it as the frame before (keep_skipped).
   frames_.previous.reset();

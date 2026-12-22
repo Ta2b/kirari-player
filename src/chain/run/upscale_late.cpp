@@ -69,7 +69,7 @@ bool UpscaleStage::instant_late(const DecodedFrame& frame, std::uint32_t output,
   const ClockSnapshot now = setup_.clock->snapshot();
   if (!now.valid || now.epoch != frame.epoch || now.rate <= 0.0) return false;
   const auto margin = static_cast<std::int64_t>(static_cast<double>(margin_us) * now.rate);
-  return pts < ready_media_us(now, host_now_us(), 0, latency_us()) + margin;
+  return pts < ready_media_us(now, host_now_us(), 0, shared_.latency_us()) + margin;
 }
 
 // A Fast mode pair with one frame. Reduced to its source by the step alone (FreeGrid::starved), it brings

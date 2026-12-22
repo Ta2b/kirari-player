@@ -74,7 +74,7 @@ std::expected<void, Refusal> UpscaleStage::smooth_decide(const DecodedFrame& fra
   // a must start the drawing: the previous pair was already holding (hold too long, or already judged): the
   // source pace stays.
   if (now_ == PairMotion::Still) return {};
-  if (!looks_ahead() || !ahead_.rgb || !ahead_scores_ || next() == nullptr) return {};
+  if (!engines_.looks_ahead() || !ahead_.rgb || !ahead_scores_ || next() == nullptr) return {};
   if (auto ok = look_ahead(frame, spec, true); !ok) return ok;
   if (ahead_.ticket == 0 || !ahead_.id) return {};
   auto scores = setup_.backend->kernels()->scores_take(std::exchange(ahead_.ticket, 0));

@@ -27,8 +27,6 @@
 #include <utility>
 #include <vector>
 
-#include "chain/plan/free_engines.h"
-#include "chain/plan/shot_plan.h"
 #include "chain/run/host_waits.h"
 #include "chain/run/live_settings.h"
 #include "chain/run/rife_plan.h"
@@ -138,11 +136,9 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> interpolate_image(float t);
   // RIFE's motion variant at instant t, into flow and mask.
   std::expected<void, Refusal> run_motion(float t, const gpu::Tensor& flow, const gpu::Tensor& mask);
-  bool interpolates() const {
-    return setup_.rife != nullptr || setup_.rife_motion != nullptr || drba() || gmfss_only();
-  }
-  bool drba() const { return setup_.distil_drba != nullptr && (!setup_.drba_by_shot || shot_.drba); }
-  bool drba_motion() const { return drba() && setup_.drba_motion; }
+  bool interpolates() const { return engines_.interpolates(); }
+  bool drba() const { return engines_.drba(); }
+  bool drba_motion() const { return engines_.drba_motion(); }
   // DistilDRBA (upscale_drba.cpp): its tensors; the arrival of frame b instead of its ingestion
   // (the current working frame receives b, the frame before the pair moves into drba_.before); the pair
   // measurements (taken over from the previous arrival if it took them for its next frame); the next frame
@@ -171,10 +167,6 @@ class UpscaleStage final : public RingStage {
   // timed: the host wait of the readback goes to the final profile (keep_scores_wait).
   std::expected<void, Refusal> settle_after_scores(bool timed = true);
   void keep_scores_wait(std::int64_t waited_us);
-  // pts(b) − pts(a), or 0 if either frame has no timestamp.
-  static constexpr std::int64_t pts_gap_us(std::int64_t a_us, std::int64_t b_us) {
-    return a_us != kNoPts && b_us != kNoPts ? b_us - a_us : 0;
-  }
   std::expected<void, Refusal> interpolate_drba(std::uint32_t output);
   // Motion variant: the pass returns flow and mask, then the warp of a and b (upscaled if spanned, working
   // otherwise) into out.
@@ -217,9 +209,6 @@ class UpscaleStage final : public RingStage {
   std::vector<PendingStats> stats_pending_;
   std::uint64_t stats_dropped_ = 0;  // abandoned readbacks, logged once
   void analyze_source(const DecodedFrame& frame);
-  bool looks_ahead() const { return (interpolates() || reuse_.alone) && !drba(); }
-  // Measured latency of the output frames (FrameLatency); 0 without a measurement.
-  std::int64_t latency_us() const { return setup_.live ? setup_.live->latency().us() : 0; }
   std::expected<void, Refusal> allocate_ahead();
   // The frame already ingested ahead becomes the current one; false otherwise.
   bool take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& spec);
@@ -279,9 +268,7 @@ class UpscaleStage final : public RingStage {
   bool rife_time_ = true;                // false if the backend has no rife_time
   bool rife_pair_op_ = true;             // false if the backend has no rife_pair
   std::array<bool, 2> rife_mesh_{};      // rife_ins_[i] holds the grid, written by a rife_input
-  // Motion is estimated at RIFE's size then deformed at the warp (motion variant), rather than RIFE's image
-  // itself.
-  bool by_motion() const { return setup_.rife_motion != nullptr && !(setup_.drba_by_shot && shot_.drba); }
+  bool by_motion() const { return engines_.by_motion(); }
   // What the pair decisions (held drawing, SPAN taken over) measure: the raw frame before temporal
   // stabilization when t is one of its outputs still kept, otherwise t itself.
   const gpu::Tensor& decision_source(const gpu::Tensor& t) const {
@@ -289,12 +276,7 @@ class UpscaleStage final : public RingStage {
     const auto raw = temporal_.origin_of(t);
     return raw ? temporal_.rgb[*raw]->tensor() : t;
   }
-  // The warp reads spanned_: sources upscaled by SPAN, or without SPAN their graded copies (graded_copies_).
-  bool warps_spanned() const {
-    const bool spanned = setup_.engine != nullptr ? setup_.warp_after_span : graded_copies_;
-    return spanned && (by_motion() || drba_motion());
-  }
-  bool graded_copies_ = false;  // set at construction
+  bool warps_spanned() const { return engines_.warps_spanned(); }
   // SPAN of the current frame into its spanned_ buffer, once (no pass on a held drawing: the previous
   // frame's).
   std::expected<void, Refusal> span_current();
@@ -339,6 +321,7 @@ class UpscaleStage final : public RingStage {
   const UpscaleSetup& setup_ = shared_.setup;
   StageLane& lane_ = shared_.lane;
   SourceFrames& frames_ = shared_.frames;
+  ShotEngines& engines_ = shared_.engines;
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
   // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
@@ -388,17 +371,13 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> allocate_temporal();
   void log_temporal() const;
   void log_interpolation() const;
-  // Per-shot Auto (upscale_shot.cpp): the engine of the arriving frame's shot, changed at a cut only;
-  // TemporalFix wanted for this frame; the summary in the final log.
-  ShotPlay shot_;
-  std::expected<void, Refusal> follow_shot(const DecodedFrame& frame);
-  bool temporal_wanted(const DecodedFrame& frame);
-  void log_shots() const;
+  // Per-shot Auto changes the engine: what the one being left had launched ahead for the arriving frame is
+  // read back and forgotten; the frame is ingested again.
+  std::expected<void, Refusal> leave_engine();
   std::size_t temporal_ahead(std::size_t base) const;  // frames_ahead: base, the chain without stabilization
   std::optional<core::CadenceAccumulator> cadence_;
   core::FreeGrid free_grid_;  // Fast mode: the instants grid instead of cadence_
   core::FreeInputs free_inputs(const DecodedFrame& frame) const;
-  MotionEngine engine_kind() const { return drba() ? MotionEngine::DistilDrba : MotionEngine::Rife; }
   Factor cadence_factor_;
   // Buffers passed from one lane to another (RIFE input, intermediate frame): two when the backend has
   // several lanes, one is written while the other is still read; one otherwise.
@@ -423,7 +402,7 @@ class UpscaleStage final : public RingStage {
   gpu::Motion mid_motion(std::uint32_t index) const;
   // GMFSS (upscale_gmfss.cpp): its tensors, one fusion at each instant into middle().
   GmfssBuffers gmfss_;
-  bool gmfss_only() const { return setup_.gmfss.use == GmfssUse::Only; }
+  bool gmfss_only() const { return engines_.gmfss_only(); }
   // RIFE's inputs and outputs (rife_ins_, rife_out_, flows and masks): GMFSS alone reads none of them.
   bool rife_buffers() const { return interpolates() && !gmfss_only(); }
   std::expected<void, Refusal> allocate_gmfss();

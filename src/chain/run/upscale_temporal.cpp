@@ -53,7 +53,8 @@ bool same_source_size(const DecodedFrame* frame, int width, int height) {
 std::size_t UpscaleStage::temporal_ahead(std::size_t base) const {
   if (setup_.temporal_fix == nullptr) return base;
   // look_ahead reads the next frame without frames_ahead counting it: its window must be there too.
-  const std::size_t farthest = std::max<std::size_t>(base, setup_.drba_by_shot || looks_ahead() ? 1 : 0);
+  const std::size_t farthest =
+      std::max<std::size_t>(base, setup_.drba_by_shot || engines_.looks_ahead() ? 1 : 0);
   return farthest + kRadius;
 }
 
@@ -104,7 +105,7 @@ std::expected<void, Refusal> UpscaleStage::allocate_temporal() {
 
 std::expected<bool, Refusal> UpscaleStage::ingest_source(const DecodedFrame& frame, gpu::IngestSpec spec,
                                                          const gpu::Tensor& rgb) {
-  if (setup_.temporal_fix == nullptr || frame.pts_us == kNoPts || !temporal_wanted(frame)) {
+  if (setup_.temporal_fix == nullptr || frame.pts_us == kNoPts || !engines_.temporal_wanted(frame)) {
     temporal_.forget_origin(rgb);
     return ingest_plain(frame, spec, rgb);
   }

@@ -10,7 +10,6 @@
 #include "chain/plan/factor.h"
 #include "chain/plan/work_size.h"
 #include "chain/run/rife_plan.h"
-#include "chain/run/upscale_shot.h"
 #include "chain/run/upscale_stage.h"
 #include "core/log.h"
 #include "kernels/spec/rife.h"
@@ -31,24 +30,6 @@ gpu::Shape output_shape(const UpscaleSetup& s) {
   return planes(3, s.work_width * factor, s.work_height * factor);
 }
 
-// Without SPAN, the grade before the warp grades a copy of each source (warps_spanned), which RIFE does not
-// read. Neither GMFSS nor Smooth: they make their frames from the working sources (the display grades).
-// TemporalFix yes: its output takes the place of the ingested frame (upscale_temporal.cpp), so the copy takes
-// it after it, like SPAN, and the grade runs once per source right after TemporalFix.
-bool graded_copies(const UpscaleSetup& s) {
-  return s.engine == nullptr && s.grader != nullptr && !s.yuv_slots && s.gmfss.use == GmfssUse::Off &&
-         !s.smooth_drawings;
-}
-
-// The display grades each frame of this chain: the log says so, otherwise only the absence of the final line
-// of the grade before the warp shows it.
-void note_screen_grade(const UpscaleSetup& s, bool interpolates, bool spanned) {
-  if (s.grader == nullptr || !interpolates || spanned) return;
-  log_channel("gpu")->info(
-      "grade before the warp: not on this chain (GMFSS, Smooth, RIFE or DistilDRBA as the frame variant, "
-      "or warp before SPAN), the screen grades each frame");
-}
-
 }  // namespace
 
 UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
@@ -56,13 +37,11 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
           std::move(init), static_cast<std::uint32_t>(setup.slots.size()), setup.slots.front().generation,
           smooth_extra_frames(setup.smooth_drawings) + temporal_extra_frames(setup.temporal_fix != nullptr)),
       shared_(std::move(setup), [this](std::size_t k) { return next(k); }) {
-  graded_copies_ = graded_copies(setup_);
-  note_screen_grade(setup_, interpolates(), warps_spanned());
   reuse_.check = setup_.span_reuse.check;
   reuse_.tiles.enabled = setup_.span_reuse.tiles;
   if (setup_.engine != nullptr) reuse_.tiles.set_grid(setup_.engine->span_tile_grid());
   // SPAN alone: the pair for reuse or tiles is measured ahead (look_ahead), as under RIFE.
-  reuse_.alone = setup_.engine != nullptr && !interpolates() && setup_.distil_drba == nullptr;
+  reuse_.alone = engines_.span_alone();
   // What the tiles will do, said at startup: their grid, or why this SPAN does not compute any.
   if (setup_.engine != nullptr) {
     const kernels::SpanTileGrid& grid = reuse_.tiles.grid();
@@ -82,7 +61,7 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
 UpscaleStage::~UpscaleStage() {
   stop();
   log_temporal();
-  log_shots();
+  engines_.log();
   if (fences_mapped_) setup_.backend->kernels()->unmap_fences(setup_.yuv_slots->fence_block());
   log_interpolation();
   const char* motion = gmfss_only()                                            ? "GMFSS union"
@@ -294,7 +273,7 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     }
   }
   if (auto ok = allocate_temporal(); !ok) return ok;
-  if (looks_ahead()) {  // per shot too: RIFE first, DistilDRBA with it (allocate_ahead)
+  if (engines_.looks_ahead()) {  // per shot too: RIFE first, DistilDRBA with it (allocate_ahead)
     if (auto ok = allocate_ahead(); !ok) return ok;
   }
   if (drba()) return allocate_drba();

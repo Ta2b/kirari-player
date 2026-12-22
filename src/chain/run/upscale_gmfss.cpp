@@ -280,7 +280,7 @@ bool UpscaleStage::gmfss_ahead_expired() const {
   const auto factor = projected.factor();
   const auto period =
       std::max<std::int64_t>(pts_gap_us(frames_.head.pts_us, after->pts_us), 0) * factor.den / factor.num;
-  const auto ready = ready_media_us(clock, host, period, latency_us());
+  const auto ready = ready_media_us(clock, host, period, shared_.latency_us());
   return std::ranges::none_of(future.instants(), [ready](const core::OutputInstant& at) {
     return !at.is_source() && (!at.pts_us || *at.pts_us >= ready);
   });
