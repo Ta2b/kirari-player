@@ -46,6 +46,8 @@ class ShotEngines {
   bool span_alone() const {
     return setup_.engine != nullptr && !interpolates() && setup_.distil_drba == nullptr;
   }
+  // Held drawings may blend into one motion (upscale_smooth.h).
+  bool smooths() const { return setup_.smooth_drawings && by_motion(); }
   // The next frame is ingested and measured before the work of the current pair (upscale_ahead.h). Not with
   // DistilDRBA, which already reads the next frame.
   bool looks_ahead() const { return (interpolates() || span_alone()) && !drba(); }

@@ -244,7 +244,7 @@ std::expected<bool, Refusal> UpscaleStage::reuses_span(const DecodedFrame& frame
   if (setup_.engine == nullptr) return false;
   // Smooth, warp after SPAN: each copy of the hold takes over a's SPAN, whatever its length; none is shown as
   // is, and the other buffer holds b's (span_smooth_b).
-  if (smooth_first_ && warps_spanned()) {
+  if (smooth_.leading() && warps_spanned()) {
     reuse_.force();
     return true;
   }
@@ -384,6 +384,21 @@ std::expected<void, Refusal> UpscaleStage::span_current() {
   return ok;
 }
 
+std::expected<void, Refusal> UpscaleStage::span_smooth_b() {
+  if (span_ahead_) return {};  // once per blended hold
+  // The buffer the copies do not take (they take over a's): the one where b's SPAN would go anyway.
+  span_ahead_buf_ = span_of_[frames_.current() ^ 1U] ^ 1U;
+  span_ahead_ = smooth_.right_at().id;
+  const gpu::Lane back = lane_.now();
+  lane_.use(gpu::Lane::Upscale);
+  const std::array inputs{smooth_.right().rgb->tensor()};
+  std::array results{spanned_[span_ahead_buf_]->tensor()};
+  auto ok = blame_stage(setup_.backend->enqueue(*setup_.engine, inputs, results), kSpanRefusalKey);
+  if (ok) ok = grade_spanned(span_ahead_buf_, smooth_.right_at(), smooth_.right_debanded());
+  lane_.use(back);
+  return ok;
+}
+
 std::expected<void, Refusal> UpscaleStage::grade_spanned(std::uint32_t buf, const SourceAt& at,
                                                          bool debanded) {
   span_graded_[buf] = 0;
@@ -421,7 +436,7 @@ RingStage::Output UpscaleStage::source_output(std::int64_t pts_us, SourceId id) 
 }
 
 std::uint32_t UpscaleStage::pair_graded() const {
-  const std::uint32_t b = span_graded_[smooth_first_ ? span_ahead_buf_ : span_of_[frames_.current()]];
+  const std::uint32_t b = span_graded_[smooth_.leading() ? span_ahead_buf_ : span_of_[frames_.current()]];
   return span_graded_[span_of_[frames_.current() ^ 1U]] != 0 ? b : 0;
 }
 

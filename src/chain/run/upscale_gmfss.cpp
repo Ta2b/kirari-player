@@ -266,7 +266,7 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_pair() {
 bool UpscaleStage::gmfss_ahead_expired() const {
   if (!gmfss_only() || setup_.clock == nullptr || (setup_.live && setup_.live->free_active())) return false;
   const DecodedFrame* after = next();
-  if (after == nullptr || ahead_.id != after->id || after->pts_us == kNoPts) return false;
+  if (after == nullptr || ahead_.id() != after->id || after->pts_us == kNoPts) return false;
   const ClockSnapshot clock = setup_.clock->snapshot();
   if (!clock.valid || clock.epoch != after->epoch || !(clock.rate > 0.0)) return false;
   const auto host = host_now_us();
@@ -288,7 +288,6 @@ bool UpscaleStage::gmfss_ahead_expired() const {
 
 std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
   // The current pair has had its "pair" graph (otherwise the set on the other side could still serve it).
-  // Nothing during a smoothed hold, where the frame after is not the B of the next pair.
   if (setup_.gmfss.use == GmfssUse::Off) return {};
   // Has the current pair had a fusion since the last pass? (ahead_cool)
   if (gmfss_.fusions != gmfss_.fusions_seen) {
@@ -301,14 +300,14 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
   gmfss_.ahead_adopted = false;
   if (late_fate_now_) return {};
   if (!gmfss_.pair_ready || gmfss_.ahead_queued || gmfss_.ahead_cool) return {};
-  if (smooth_first_ || smooth_second_ || !ahead_.id) return {};
+  if (!ahead_.id()) return {};
   if (gmfss_ahead_expired()) {
     ++gmfss_.ahead_declined_expired;
     return {};
   }
   gpu::KernelOps& ops = *setup_.backend->kernels();
   const std::uint32_t set = gmfss_.set ^ 1U;
-  const gpu::Tensor& next = ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
+  const gpu::Tensor& next = ahead_.frame().at_rife();
   const gpu::Lane back = lane_.now();
   lane_.use(gpu::Lane::Pair);
   auto ok = ops.gmfss_frames(frames_.now().at_rife(), next, gmfss_.frames->tensor());
@@ -317,8 +316,8 @@ std::expected<void, Refusal> UpscaleStage::run_gmfss_ahead() {
   gmfss_.last_pair_right = 0;
   if (!ok) return ok;
   gmfss_.ahead_queued = true;
-  gmfss_.ahead_frame = ahead_.id->value;
-  gmfss_.ahead_epoch = ahead_.epoch;
+  gmfss_.ahead_frame = ahead_.id()->value;
+  gmfss_.ahead_epoch = ahead_.epoch();
   gmfss_.ahead_left = frames_.serial_now();
   ++gmfss_.ahead_pairs;
   return {};

@@ -33,6 +33,7 @@
 #include "chain/run/ring_stage.h"
 #include "chain/run/slot_writer.h"
 #include "chain/run/source_grade.h"
+#include "chain/run/upscale_ahead.h"
 #include "chain/run/upscale_analysis.h"
 #include "chain/run/upscale_drba.h"
 #include "chain/run/upscale_gmfss.h"
@@ -40,6 +41,7 @@
 #include "chain/run/upscale_reuse.h"
 #include "chain/run/upscale_setup.h"
 #include "chain/run/upscale_shared.h"
+#include "chain/run/upscale_smooth.h"
 #include "chain/run/upscale_temporal.h"
 #include "chain/run/upscale_warp.h"
 #include "chain/run/video_stage.h"
@@ -156,34 +158,6 @@ class UpscaleStage final : public RingStage {
   std::expected<void, Refusal> run_drba(const kernels::DrbaCall& call, std::span<gpu::Tensor> results);
   // The instant is returned without a pass: the side of the pair it looks at is a held drawing.
   bool drba_side_held(const kernels::DrbaCall& call) const;
-  // Measurements ahead (upscale_ahead.cpp): when the next frame is already waiting behind this one, it is
-  // ingested and measured against it before the work of the current pair. At its arrival, the frame then only
-  // waits for that measurement, long finished, and not for the whole GPU queue: the host queues the next pair
-  // while the GPU finishes this one. Not with DistilDRBA, which already reads the next frame (drba_next).
-  struct Ahead {
-    std::unique_ptr<gpu::TensorBuffer> rgb;      // at the working size
-    std::unique_ptr<gpu::TensorBuffer> at_rife;  // at RIFE's size, if smaller (not "small": a Windows macro)
-    std::optional<SourceId> id;                  // the ingested frame, if it is
-    std::uint32_t epoch = 0;
-    gpu::Reduction reduce;
-    std::uint64_t ticket = 0;  // measurements (left, id) launched; 0: none
-    SourceId left;
-    bool debanded = false;  // the frame ingested ahead, debanded
-  };
-  Ahead ahead_;
-  bool ahead_scores_ = true;  // false if the backend has no scores_start
-  std::expected<void, Refusal> allocate_ahead();
-  // The frame already ingested ahead becomes the current one; false otherwise.
-  bool take_ahead(const DecodedFrame& frame, const gpu::IngestSpec& spec);
-  // The pair measurements (previous frame, current frame): launched ahead if they were.
-  std::expected<gpu::PairScores, Refusal> pair_scores();
-  // frame's next frame, if it is waiting, ingested and measured against frame. The pair measurement is only
-  // launched if it can be used (next_pair_measured, or always_scores for smoothed drawings); pair_scores does
-  // it on demand otherwise.
-  std::expected<void, Refusal> look_ahead(const DecodedFrame& frame, const gpu::IngestSpec& spec,
-                                          bool always_scores = false);
-  // Idle interpolation (×1 without Fast mode, hidden window) does not read the next pair's measurement.
-  bool next_pair_measured() const;
   // RIFE motion goes straight to instant t, without a middle pass: without "keep the poses", when the
   // previous pair moved a lot (several instants), or when the pair has only one instant, outside the middle.
   // The same rule prepares RIFE's input (prepare_rife_input) and decides the pair.
@@ -277,6 +251,10 @@ class UpscaleStage final : public RingStage {
   ShotEngines& engines_ = shared_.engines;
   SlotWriter writer_{setup_};
   TemporalIngest temporal_{shared_};
+  SourceAnalysis analysis_{setup_};
+  PairJudge pairs_{setup_, frames_, analysis_};
+  LookAhead ahead_{shared_, temporal_};
+  SmoothHold smooth_{shared_, temporal_, ahead_, pairs_};
   // The epoch of the last source the stage decided (outputs). A source skipped for lateness (passed) clears
   // the previous frame without starting an epoch: the measurements of Auto and Fast mode go on.
   std::optional<std::uint32_t> seen_epoch_;
@@ -429,21 +407,7 @@ class UpscaleStage final : public RingStage {
   std::uint32_t middles_done_ = 0;
   std::uint32_t middle_rank_ = 0;
   bool first_middle() const { return middle_rank_ == 0; }
-  // Smooth (upscale_smooth.cpp): a hold of smooth_hold_ sources (rife_plan.h, smooth_hold_u) blended into a
-  // motion toward b (smooth_b_). Leading pairs (smooth_first_): the pair goes from the held copy toward b,
-  // read ahead (ahead_ for a hold of two sources, smooth_far_ beyond); last pair (smooth_second_): the pair
-  // itself, its instants taken at rank smooth_rank_.
-  bool smooth_possible() const { return setup_.smooth_drawings && by_motion() && !drba() && interpolates(); }
   std::size_t frames_ahead() const override { return frames_ahead_; }
-  std::expected<void, Refusal> allocate_smooth();
-  // The current hold moves to the next pair, or stops (epoch, cut, grid); before smooth_decide.
-  void smooth_advance(const DecodedFrame& frame, PairFacts& facts, bool on_grid);
-  std::expected<void, Refusal> smooth_decide(const DecodedFrame& frame, const gpu::IngestSpec& spec,
-                                             const PairFacts& facts, bool on_grid);
-  // The hold lasts more than two sources: b is searched behind the next frame, each frame measured against
-  // the current copy; its length (3 to kSmoothMaxHold), or 0: cut, missing frame, longer hold.
-  std::expected<std::uint32_t, Refusal> smooth_find_b(const DecodedFrame& frame, const gpu::IngestSpec& spec);
-  void smooth_stop();
   // Warp after SPAN: SPAN of b (the frame ahead) into the free buffer, once per blended hold.
   std::expected<void, Refusal> span_smooth_b();
   // The grade before the warp of spanned_'s buf buffer, right after its SPAN: span_graded_ records it. A
@@ -457,27 +421,8 @@ class UpscaleStage final : public RingStage {
   std::uint32_t pair_graded() const;
   // The output of a source frame shown as is.
   Output source_output(std::int64_t pts_us, SourceId id) const;
-  const gpu::Tensor& smooth_b_rgb() const {
-    return smooth_far_ ? smooth_far_rgb_->tensor() : ahead_.rgb->tensor();
-  }
-  const gpu::Tensor& smooth_b_rife() const {
-    if (smooth_far_) return smooth_far_small_ ? smooth_far_small_->tensor() : smooth_far_rgb_->tensor();
-    return ahead_.at_rife ? ahead_.at_rife->tensor() : ahead_.rgb->tensor();
-  }
-  bool smooth_first_ = false;
-  bool smooth_second_ = false;
-  std::uint32_t smooth_rank_ = 0;                      // the current pair in the hold: 0 to smooth_hold_ - 1
-  std::uint32_t smooth_hold_ = 0;                      // the sources of the blended hold; 0: none
-  bool smooth_far_ = false;                            // b in smooth_far_rgb_ (hold of three sources or more)
-  std::unique_ptr<gpu::TensorBuffer> smooth_far_rgb_;  // b of a long hold, at the working size
-  std::unique_ptr<gpu::TensorBuffer> smooth_far_small_;  // and at RIFE's size, if smaller
-  SourceAt smooth_b_;
-  bool smooth_far_debanded_ = false;
-  std::optional<std::pair<SourceId, gpu::PairScores>> ahead_taken_;  // (left, measurements of the next one)
   std::optional<SourceId> span_ahead_;  // SPAN of this frame already done (span_smooth_b), in span_ahead_buf_
   std::uint32_t span_ahead_buf_ = 0;
-  bool smooth_spanned_ = false;                                     // span_smooth_b done for the current hold
-  std::array<std::uint64_t, kSmoothMaxHold + 1> smoothed_holds_{};  // blended holds, by length
   // The output's instant would be past when a frame submitted now appears. margin_us: the real time one more
   // job would add before the frame (the cost of GMFSS).
   bool instant_late(const DecodedFrame& frame, std::uint32_t output, std::int64_t margin_us = 0) const;
@@ -490,8 +435,6 @@ class UpscaleStage final : public RingStage {
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> spanned_;
   std::array<std::unique_ptr<gpu::TensorBuffer>, 2> middle_outs_;
   const gpu::Tensor& middle_out() const { return middle_outs_[middle_at_]->tensor(); }
-  SourceAnalysis analysis_{setup_};
-  PairJudge pairs_{setup_, frames_, analysis_};
   std::uint64_t interpolated_ = 0;
   bool drba_held_ = false;  // the instant in production copies a held side (Output::repeated)
   HostWaits scores_waits_;  // readback of the pair measurements (scores_now, scores_take)

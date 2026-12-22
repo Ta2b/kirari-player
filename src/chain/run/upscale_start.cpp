@@ -38,7 +38,7 @@ UpscaleStage::UpscaleStage(VideoStageInit init, UpscaleSetup setup)
           smooth_extra_frames(setup.smooth_drawings) + temporal_extra_frames(setup.temporal_fix != nullptr)),
       shared_(std::move(setup), [this](std::size_t k) { return next(k); }) {
   frames_ahead_ = temporal_frames_ahead(shared_, setup_.drba_by_shot || drba() ? 1
-                                                 : smooth_possible()           ? kSmoothMaxHold - 1
+                                                 : engines_.smooths()          ? kSmoothMaxHold - 1
                                                                                : 0);
   reuse_.check = setup_.span_reuse.check;
   reuse_.tiles.enabled = setup_.span_reuse.tiles;
@@ -147,12 +147,7 @@ void UpscaleStage::log_interpolation() const {
         "(held side)",
         drba_.runs, drba_.edges, drba_.held);
   }
-  if (setup_.smooth_drawings) {
-    const auto& h = smoothed_holds_;
-    log_channel("gpu")->info(
-        "Smooth: {} holds blended into one motion (over 2 sources: {}, 3: {}, 4: {}, 5: {}, 6: {})",
-        h[2] + h[3] + h[4] + h[5] + h[6], h[2], h[3], h[4], h[5], h[6]);
-  }
+  smooth_.log();
 }
 
 // --- Startup and buffers ---
@@ -258,8 +253,15 @@ std::expected<void, Refusal> UpscaleStage::allocate() {
     }
   }
   if (auto ok = temporal_.allocate(frames_ahead_); !ok) return ok;
-  if (engines_.looks_ahead()) {  // per shot too: RIFE first, DistilDRBA with it (allocate_ahead)
-    if (auto ok = allocate_ahead(); !ok) return ok;
+  if (engines_.looks_ahead()) {
+    if (auto ok = ahead_.allocate(); !ok) return ok;
+    // Shot by shot: the stage starts under RIFE (drba() false), DistilDRBA's buffers are added here.
+    if (setup_.drba_by_shot) {
+      if (auto ok = allocate_drba(); !ok) return ok;
+    }
+    if (engines_.smooths()) {
+      if (auto ok = smooth_.allocate(); !ok) return ok;
+    }
   }
   if (drba()) return allocate_drba();
   if (rife_buffers()) {

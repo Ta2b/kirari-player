@@ -45,7 +45,7 @@ void UpscaleStage::plan_gaps(const DecodedFrame& frame, const core::CadenceStep*
   std::uint32_t kept = 0;
   std::size_t skipped = 0;
   for (const core::OutputInstant& at : step->instants()) {
-    const bool source = at.is_source() && !smooth_first_;
+    const bool source = at.is_source() && !smooth_.leading();
     const std::int64_t pts = at.pts_us.value_or(frame.pts_us);  // the one outputs() gives the frame
     const std::int64_t gap = next(pts);
     if (!source && skipped < late) {
@@ -83,6 +83,20 @@ void UpscaleStage::expect_pair(std::uint32_t id, int written, std::int64_t lead_
     lone = LonePair::Interpolated;
   }
   setup_.live->auto_expect(id, written, lead_us, free && heavy_pair_, lone);
+}
+
+// A Fast mode pair: its frames enter the rate (FreeRate) and the count of "Turn off interpolation if the card
+// cannot keep up" (motion_cut.h): a moving pair owes at least one interpolated frame. A cut or a held drawing
+// owes none; a pair reduced to its source because RIFE is late (the Fast mode spacing, or N = 1 at constant
+// step) owes one without carrying it.
+void UpscaleStage::count_free(const PairFacts& facts, int written, bool source_only) {
+  if (written > 0) setup_.live->free_produced(written, host_now_us());
+  if (intermediates_ > 0) {
+    setup_.live->count_owed(intermediates_);
+    return;
+  }
+  const bool by_design = facts.scores && (pair_cut(facts) || pair_held(facts));
+  if (source_only && !by_design) setup_.live->count_owed(0);
 }
 
 std::expected<void, Refusal> UpscaleStage::late(const DecodedFrame& frame, std::uint32_t output) {

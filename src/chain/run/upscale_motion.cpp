@@ -14,6 +14,7 @@
 
 #include "chain/run/stage_blame.h"
 #include "chain/run/upscale_stage.h"
+#include "core/trace.h"
 #include "kernels/spec/rife.h"
 #include "kernels/spec/warp.h"
 
@@ -30,6 +31,59 @@ gpu::Motion at_instant(const gpu::Motion& motion) {
 }
 
 }  // namespace
+
+// --- RIFE input ---
+
+std::expected<void, Refusal> UpscaleStage::prepare_rife_input() {
+  // The first instant RIFE will estimate: the middle for the motion variant, unless the strong motion of the
+  // previous pair makes it skip (direct_run_, decided at the first instant; rife_time corrects a wrong
+  // forecast).
+  const bool direct = motion_direct(instants_[0].t);
+  const float t = by_motion() && !direct ? 0.5F : instants_[0].t;
+  rife_pair_ = (rife_pair_ + 1) % copies_;
+  return write_rife_pair(t);
+}
+
+std::expected<void, Refusal> UpscaleStage::write_rife_pair(float t) {
+  gpu::KernelOps& ops = *setup_.backend->kernels();
+  const gpu::Tensor& a = frames_.before().at_rife();
+  const gpu::Tensor& b = smooth_.right().at_rife();
+  std::expected<void, Refusal> ok;
+  bool written = false;
+  if (rife_mesh_[rife_pair_] && rife_pair_op_) {
+    ok = ops.rife_pair(a, b, t, rife_in());
+    written = ok || ok.error().code != RefusalCode::FormatUnsupported;
+    if (!written) rife_pair_op_ = false;
+  }
+  if (!written) {
+    ok = ops.rife_input(a, b, t, rife_in());
+    rife_mesh_[rife_pair_] = ok.has_value();
+  }
+  // Smoothed B is not the current source: its encoding will not serve as A for the next pair.
+  rife_in_images_[rife_pair_] = {ok ? frames_.serial_before() : 0U,
+                                 ok && !smooth_.leading() ? frames_.serial_now() : 0U};
+  rife_in_pair_ = ok.has_value();
+  rife_in_t_ = t;
+  return ok;
+}
+
+std::expected<void, Refusal> UpscaleStage::fill_rife_input(float t) {
+  KIRARI_TRACE("rife.pair");
+  if (rife_in_pair_ && rife_in_t_ == t) return {};
+  gpu::KernelOps& ops = *setup_.backend->kernels();
+  if (rife_in_pair_ && rife_time_) {
+    auto ok = ops.rife_time(rife_in(), t);
+    if (ok) rife_in_t_ = t;
+    if (ok || ok.error().code != RefusalCode::FormatUnsupported) return ok;
+    rife_time_ = false;
+  }
+  return write_rife_pair(t);
+}
+
+bool UpscaleStage::motion_direct(float t) const {
+  if (!by_motion() || !flow_max_async_ || (setup_.live && setup_.live->keep_poses())) return false;
+  return (strong_motion_ && intermediates_ > 1) || (intermediates_ == 1 && t != 0.5F);
+}
 
 // --- RIFE passes ---
 
