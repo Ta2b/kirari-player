@@ -93,6 +93,19 @@ bool ranks_title(std::string_view stem, std::size_t at, std::string_view word) {
   return stem.substr(at).starts_with(". ") && !word.empty() && std::ranges::all_of(word, digit);
 }
 
+// "1 of 12" at the end of the words so far: the first number is the episode, whatever follows, and the total
+// goes. Read as "E1".
+void mark_out_of_total(std::vector<std::string>& words) {
+  const auto number = [](std::string_view word) {
+    return !word.empty() && word.size() <= 4 && std::ranges::all_of(word, digit);
+  };
+  if (words.size() < 3) return;
+  const std::size_t of = words.size() - 2;
+  if (!core::iequal(words[of], "of") || !number(words[of - 1]) || !number(words[of + 1])) return;
+  words[of - 1].insert(0, "E");
+  words.resize(of);
+}
+
 // The groups of a name (release group, quality, checksum) apart from its words, "_" and "." read as spaces
 // (joining_dot apart), split at the spaces.
 NameParts parts_of(std::string_view name) {
@@ -104,6 +117,7 @@ NameParts parts_of(std::string_view name) {
   const auto cut = [&] {
     if (std::string clean = clean_word(std::exchange(word, {})); !clean.empty())
       parts.words.push_back(std::move(clean));
+    mark_out_of_total(parts.words);
   };
   for (std::size_t at = 0; at < stem.size(); ++at) {
     const char c = stem[at];
@@ -361,16 +375,26 @@ std::optional<Found> after_dash(const std::vector<std::string>& words) {
   return std::nullopt;
 }
 
-// The last number of the name, or the number the name starts with when there is no other.
+// What a number beside the one of the episode says of the picture: a height, or the codec H.264 or H.265.
+bool picture_number(int number) {
+  constexpr std::array kPictureNumbers = {264, 265, 480, 576, 720, 1080, 2160};
+  return std::ranges::contains(kPictureNumbers, number);
+}
+
+// The last number of the name, or the number the name starts with when there is no other. "Show 05 1080 x264"
+// is episode 5, but "One Piece 1080" is a number too.
 std::optional<Found> last_number(const std::vector<std::string>& words) {
+  std::optional<Found> picture;
   for (std::size_t i = words.size(); i-- > 0;) {
     const std::optional<Found> found = lone_number(words[i], i);
     if (!found || found->special) continue;
     if (found->number.value == 0 && found->number.digits == 1 && !found->number.pair)
       continue;  // "Steins;Gate 0"
-    return found;
+    if (i + 1 < words.size() && core::iequal(words[i + 1], "fps")) continue;
+    if (found->number.pair || !picture_number(found->number.value)) return found;
+    if (!picture) picture = found;
   }
-  return std::nullopt;
+  return picture;
 }
 
 // The number alone in a bracket: "[05v2]", "[01-02]", "[第05話]", "[12 END]", "[13(OVA)]".
@@ -388,7 +412,6 @@ std::optional<Found> group_number(const Group& group) {
 // "[264]" a codec; beside one that only an episode is written as ("Title 05"), "[10]" is a bit depth or a
 // total, unless it is written so too ("Title 02 [05]").
 std::optional<Found> bracketed_episode(const NameParts& parts, const std::optional<Found>& written) {
-  constexpr std::array kPictureNumbers = {264, 265, 480, 576, 720, 1080, 2160};
   const bool all_brackets = parts.words.empty();
   // "07 Ghost [10]": at the head of the name, "07" can be the title's.
   const bool episode_written =
@@ -397,7 +420,7 @@ std::optional<Found> bracketed_episode(const NameParts& parts, const std::option
     if (!all_brackets && parts.groups[i].before == 0) continue;
     std::optional<Found> found = group_number(parts.groups[i]);
     if (!found) continue;
-    if (written && std::ranges::contains(kPictureNumbers, found->number.value)) continue;
+    if (written && picture_number(found->number.value)) continue;
     if (episode_written && !found->number.padded) continue;
     if (all_brackets) {
       // "[Group][86][05]": the first of the two is the title.
