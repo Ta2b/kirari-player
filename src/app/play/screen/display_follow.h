@@ -68,6 +68,9 @@ class DisplayFollow {
   void follow_windows_hdr(bool display_changed);
   // The opening as seen on a screen of this height, with the card's level and the source.
   DisplayMove moved_to(int height, int width) const;
+  // The preset gives another chain on the window's screen: its height, its refresh rate or its calibration.
+  // After show_in_menu, which reads that calibration.
+  bool chain_moves() const;
 
   Player& p_;
   Chain& chain_;

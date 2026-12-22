@@ -152,5 +152,9 @@ struct DisplayMove {
   }
 };
 bool display_moves_chain(Preset preset, const DisplayMove& move);
+// The same for calibrated Auto: each display has its own profile, which can hold another chain where the
+// level's stays the same. opened: what the chain in use was derived for; now: the card on the current
+// display, with the profile Auto follows there (none: it plays the estimate).
+bool calibration_moves_chain(const ChainSettings& settings, const PresetFit& opened, const Machine& now);
 
 }  // namespace kirari::app::play

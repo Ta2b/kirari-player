@@ -513,4 +513,14 @@ bool display_moves_chain(Preset preset, const DisplayMove& move) {
          (wanted_factor(move.now_hz, move.source_fps) >= 2);
 }
 
+bool calibration_moves_chain(const ChainSettings& settings, const PresetFit& opened, const Machine& now) {
+  if (settings.preset != Preset::Auto || opened.machine.calibrated == now.calibrated) return false;
+  if (now.display_height <= 0 || now.display_hz <= 0.0) return false;
+  ChainSettings before = apply_preset(settings, opened.machine, opened.source);
+  const ChainSettings after = apply_preset(settings, now, opened.source);
+  // From ×2 up, Auto follows the refresh rate without reopening (display_moves_chain).
+  if (before.rife_auto && after.rife_auto) before.rife_factor = after.rife_factor;
+  return preset_chain_differs(before, after);
+}
+
 }  // namespace kirari::app::play

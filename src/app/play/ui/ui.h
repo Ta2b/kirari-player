@@ -118,9 +118,11 @@ class PlayerUi {
     choices_.display_vrr_armed = armed;
     choices_.window_fullscreen = fullscreen;
   }
-  // Interpolation cut for lack of a card (motion_cut.h): Video > General says so; empty: restored. The card's
-  // detected tier (SettingsChoices::machine_tier), which Auto follows.
+  // The card's detected tier (SettingsChoices::machine_tier), and the profile measured on the screen of
+  // set_screen, when Auto follows it with these settings (settings_pages.h: auto_follows).
   int machine_tier() const { return choices_.machine_tier; }
+  std::optional<CalibratedChain> followed_profile(const PlaySettings& settings) const;
+  // Interpolation cut for lack of a card (motion_cut.h): Video > General says so; empty: restored.
   void set_motion_note(std::string note) { choices_.motion_note = std::move(note); }
   void set_running(const PlaySettings& running);
   // The HDR or SDR output and the screen's peak changed (system, screen, the home screen's own menu); the
