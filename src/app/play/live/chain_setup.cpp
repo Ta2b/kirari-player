@@ -48,12 +48,6 @@ void note_gpu_facts(const GpuFacts& gpu, const PlaySettings& settings, const Gpu
   if (device.vendor() == GpuVendor::Nvidia) note_report_fact("NVIDIA driver", device.driver_version);
 }
 
-// The facts of a previous chain (another video, a retry of the user) would read as this one's in the report.
-// "CUDA lanes" stays: it belongs to the backend, which outlives the chain.
-void forget_chain_facts() {
-  for (const std::string_view fact : {"Engine build", "SPAN precision"}) forget_report_fact(fact);
-}
-
 // The Quality level's f32 sums are not held (span_variant_order): the log and the report say so.
 void warn_span_fallback(spdlog::logger& log) {
   log.warn("SPAN: no usable package with f32 sums, f16 sums instead");
@@ -222,7 +216,7 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
   // Without session memory (export, benchmark), a memory of this call: the levels fall back, nothing else.
   StageMemory local;
   StageMemory& refused = memory != nullptr ? *memory : local;
-  forget_report_fact("Kernel verdict");  // this opening's, set again if it runs under CUDA
+  forget_chain_facts(p.cuda_set_aside);
   // One build instance for the whole opening, returned on the way out (not during playback).
   p.builder = std::make_shared<BackendLibrary::Instance>();
   const struct BuilderRelease {
@@ -250,7 +244,6 @@ std::expected<std::optional<ChainEngines>, Refusal> prepare_chain(Player& p, con
       p.notice =
           i18n::ui_tr_format("Interpolation off: {:.2f} fps is not an anime frame rate", rates.source_fps);
   }
-  forget_chain_facts();
   if (anime4k_off_for_hdr(settings, hdr_source(p.video)))
     log->info(
         "Anime4K: HDR source, kept at its size and scaled by the display (Anime4K only applies to SDR)");

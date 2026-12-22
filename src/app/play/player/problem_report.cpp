@@ -142,6 +142,11 @@ void note_build_failure(std::string_view code, std::string_view detail) {
   note_report_fact("Engine build", text);
 }
 
+void forget_chain_facts(bool cuda_set_aside) {
+  for (const std::string_view fact : {"Engine build", "SPAN precision"}) forget_report_fact(fact);
+  if (!cuda_set_aside) forget_report_fact("Kernel verdict");
+}
+
 std::vector<std::pair<std::string, std::string>> report_facts() {
   State& s = state();
   const std::scoped_lock lock(s.mutex);

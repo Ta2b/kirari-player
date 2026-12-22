@@ -32,6 +32,11 @@ void note_system_library_facts();  // called by note_engine_facts
 void note_engine_facts(std::string_view engine, std::string_view passed_over);
 // The last refusal of an engine build, its cause in one line, held like the "Build" fact.
 void note_build_failure(std::string_view code, std::string_view detail);
+// At each opening of a chain: the facts of the one before (another video, a retry) would read as this one's.
+// "Kernel verdict" stays while CUDA is set aside (Player::cuda_set_aside): this chain plays under Vulkan
+// because of it, and no verdict runs there to say it again. "CUDA lanes" stays too: it belongs to the
+// backend, which outlives the chain.
+void forget_chain_facts(bool cuda_set_aside);
 std::vector<std::pair<std::string, std::string>> report_facts();
 void clear_report_facts();
 

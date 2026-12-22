@@ -335,6 +335,22 @@ TEST_CASE("the \"Refused engines\" fact disappears when the next engine refused 
   clear_report_facts();
 }
 
+// A refused verdict moves the chain to Vulkan, and the chain is prepared again there without a verdict: the
+// reason must outlive that opening, and the next videos'.
+TEST_CASE("the \"Kernel verdict\" fact stays while CUDA is set aside", "[problem_report]") {
+  clear_report_facts();
+  const auto has = [](std::string_view name) {
+    return std::ranges::any_of(report_facts(), [&](const auto& fact) { return fact.first == name; });
+  };
+  note_report_fact("Kernel verdict", "refused: SPAN; the chain moved to kirari_backend_vulkan");
+  note_build_failure("OutOfMemory", "");
+  forget_chain_facts(true);
+  CHECK(has("Kernel verdict"));
+  CHECK_FALSE(has("Engine build"));
+  forget_chain_facts(false);  // CUDA in service: its verdict is judged and said again at each opening
+  CHECK_FALSE(has("Kernel verdict"));
+}
+
 // An old minidump unrelated to the previous session is not named.
 TEST_CASE("the report names the minidump only after a crashed session", "[problem_report]") {
   const fs::path dir = fresh_dir("kirari-report-dump-test");
