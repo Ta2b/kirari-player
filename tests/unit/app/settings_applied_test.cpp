@@ -33,7 +33,7 @@ TEST_CASE("Trials are read back and reloaded", "[app][settings]") {
   wanted.experimental.sharp1_winograd = false;
   CHECK(change_between(started, wanted, true).cost == ChangeCost::Reopen);
   CHECK(live_part(started, wanted, true).experimental == started.experimental);
-  CHECK(follow_running(wanted, started, started, true).experimental == wanted.experimental);
+  CHECK(follow_running(wanted, started, started).experimental == wanted.experimental);
   const auto reparsed = parse_settings(format_settings(wanted));
   REQUIRE(reparsed);
   CHECK(reparsed->experimental == wanted.experimental);

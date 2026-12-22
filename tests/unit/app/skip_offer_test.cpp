@@ -6,6 +6,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/play/ui/next_card.h"
+
 namespace kirari::app::play {
 namespace {
 
@@ -100,6 +102,44 @@ TEST_CASE("The next episode card holds the end: neither Enter nor the automatic 
   offer.follow(6'000'000, at(16'000'000), watched, true, actions);
   offer.follow(9'000'000, at(19'000'000), watched, true, actions);
   CHECK(actions.empty());
+}
+
+TEST_CASE("F37-02: an ending followed by a preview is skipped on its own, next episode or not",
+          "[app][skip_offer]") {
+  const std::vector<ChapterMark> chapters{{0, ""}, {1'300'000'000, "Ending"}, {1'390'000'000, "Preview"}};
+  const auto view = [&](std::int64_t position_us) {
+    ControlsView v;
+    v.duration_us = 1'420'000'000;
+    v.position_us = position_us;
+    v.chapters = chapters;
+    return v;
+  };
+  SkipOffer offer;
+  std::vector<Input> actions;
+  for (const std::int64_t position : {1'300'000'000LL, 1'304'000'000LL}) {
+    const ControlsView v = view(position);
+    const SkipChoice choice{
+        .button = true, .automatic = true, .delay_s = 3, .next_card = next_card_due(v, "Show - 04")};
+    offer.follow(position - 1'300'000'000, v, choice, true, actions);
+  }
+  CHECK(skipped(actions));
+}
+
+TEST_CASE("F37-06: a seek forward or an open menu does not bring the automatic skip closer",
+          "[app][skip_offer]") {
+  SkipOffer offer;
+  std::vector<Input> actions;
+  const SkipChoice choice{.automatic = true, .delay_s = 3};
+  offer.follow(0, at(10'000'000), choice, false, actions);
+  offer.follow(16'000, at(15'000'000), choice, false, actions);  // right arrow: +5 s
+  CHECK(actions.empty());
+  CHECK(offer.countdown() == 0.0F);
+  SkipChoice menu = choice;
+  menu.menu_open = true;
+  offer.follow(4'016'000, at(19'000'000), menu, false, actions);
+  CHECK(actions.empty());
+  offer.follow(7'016'000, at(22'000'000), choice, false, actions);
+  CHECK(skipped(actions));
 }
 
 }  // namespace

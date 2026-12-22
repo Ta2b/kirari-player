@@ -1,6 +1,7 @@
 // The "Skip opening" button during a theme (credits_skip_target), like Netflix: it appears alone for kOfferUs
 // at the start of the theme, then comes back with the bar. With automatic skipping (PlaySettings::auto_skip),
-// it fills up during the chosen delay, counted in playback time (pause stops it), then the theme is skipped;
+// it fills up during the chosen delay, counted in playback time (a pause, a seek or the open menu stop it),
+// then the theme is skipped;
 // Escape cancels that skip. A theme already skipped on its own is not skipped a second time if one goes back
 // into it: one wanted to see it.
 #pragma once
@@ -22,6 +23,8 @@ struct SkipChoice {
   // The next episode card holds the end (next_card_due), shown or closed by "Watch credits": the button is
   // not drawn there, so neither Enter nor the automatic skip act on it.
   bool next_card = false;
+  // The settings menu is open: the button is hidden under it, the countdown waits.
+  bool menu_open = false;
 };
 
 class SkipOffer {
@@ -49,10 +52,15 @@ class SkipOffer {
      // skipping
 
  private:
-  std::optional<std::int64_t> key_;  // the start of the offered theme
-  std::int64_t since_us_ = 0;        // interface clock when it arrived
-  std::int64_t from_us_ = 0;         // playback position when it arrived
+  std::optional<std::int64_t> key_;    // the start of the offered theme
+  std::int64_t since_us_ = 0;          // interface clock when it arrived
+  std::int64_t last_position_us_ = 0;  // playback position at the previous frame
+  std::int64_t last_now_us_ = 0;
+  std::int64_t played_us_ = 0;  // playback time in the theme, without the seeks
   std::int64_t drawn_us_ = 0;
+  float drawn_offer_ = 0.0F;
+  bool card_ = false;
+  float drawn_countdown_ = -1.0F;
   bool cancelled_ = false;
   std::set<std::int64_t> skipped_;  // the themes already skipped on their own in this video
   bool visible_ = false;

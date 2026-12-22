@@ -210,11 +210,13 @@ void update_choices(PlaySettings& d) {
   }};
   const auto mode = std::ranges::find(kModes, d.update_mode, &ModeChoice::mode);
   if (panel::combo(i18n::tr("When a new version is out"),
-                   i18n::tr(mode != kModes.end() ? mode->label : "Ask before installing"))) {
+                   i18n::tr(mode != kModes.end() ? mode->label : "Ask before installing"),
+                   d.update_mode != panel::defaults().update_mode)) {
     for (const ModeChoice& choice : kModes)
       if (panel::option(i18n::tr(choice.label), choice.mode == d.update_mode)) d.update_mode = choice.mode;
     ImGui::EndCombo();
   }
+  panel::reset_on_right_click(d.update_mode, panel::defaults().update_mode);
   const std::array<panel::ChoiceLine, 3> mode_lines{{
       {.name = i18n::tr("Ask before installing"),
        .text = i18n::tr("At launch, Kirari checks for a new version and offers it on a screen: Install now, "
@@ -243,12 +245,14 @@ void update_choices(PlaySettings& d) {
   const auto frequency = std::ranges::find(kFrequencies, d.update_frequency, &FrequencyChoice::frequency);
   ImGui::BeginDisabled(d.update_mode == UpdateMode::Never);
   if (panel::combo(i18n::tr("Check for updates"),
-                   i18n::tr(frequency != kFrequencies.end() ? frequency->label : "At every launch"))) {
+                   i18n::tr(frequency != kFrequencies.end() ? frequency->label : "At every launch"),
+                   d.update_frequency != panel::defaults().update_frequency)) {
     for (const FrequencyChoice& choice : kFrequencies)
       if (panel::option(i18n::tr(choice.label), choice.frequency == d.update_frequency))
         d.update_frequency = choice.frequency;
     ImGui::EndCombo();
   }
+  panel::reset_on_right_click(d.update_frequency, panel::defaults().update_frequency);
   ImGui::EndDisabled();
   panel::tip(
       i18n::tr("Check for updates"),
@@ -340,6 +344,7 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
   const std::filesystem::path state_file = paths::update_state(place.app_data);
   // updater.h finds the version, update_install.h downloads it and the closing installs it.
   if (!result.install) result.install = launch_install_place(place.executable);
+  result.playing->store(playing);
   take_finished(result);
   const UpdateState& state = page_state(result, state_file);
   const bool self_updating = result.install->kind != InstallKind::Elsewhere;
@@ -370,10 +375,10 @@ void updates_page(PlaySettings& d, const PlayerPlace& place, bool playing, Updat
     if (ImGui::Button(i18n::tr("Install now"))) {
       result.pending = start_task<std::string>(
           "settings",
-          [state_file, playing, target = *result.install,
+          [state_file, playing = result.playing, target = *result.install,
            stop = result.stop] -> std::expected<std::string, Refusal> {
             auto done = download_update(state_file, target,
-                                        {.playing = [playing] { return playing; }, .manual = true},
+                                        {.playing = [playing] { return playing->load(); }, .manual = true},
                                         stop->get_token());
             // Said on the video too: the user may have closed the menu meanwhile.
             if (done && installs_at_close(load_update_state(state_file), target)) announce_ready_here();
@@ -436,7 +441,11 @@ void report_problem_section(const PlayerPlace& place, const std::string& gpu_nam
   const std::string issue = issue_url(gpu_name);
   section(i18n::tr("Report a problem"));
   if (ImGui::Button(i18n::tr("Copy the report and open the page"))) {
-    if (!gpu_name.empty()) note_report_fact("GPU", gpu_name);
+    // The detailed GPU fact the player noted (VRAM, Resizable BAR, matrix units) stays; the name alone only
+    // when there is none.
+    const auto facts = report_facts();
+    const bool gpu_known = std::ranges::any_of(facts, [](const auto& fact) { return fact.first == "GPU"; });
+    if (!gpu_name.empty() && !gpu_known) note_report_fact("GPU", gpu_name);
     if (const char* driver = SDL_GetCurrentVideoDriver(); driver != nullptr)
       note_report_fact("SDL video", driver);
     ImGui::SetClipboardText(current_report(core::to_utf8(place.home)).c_str());

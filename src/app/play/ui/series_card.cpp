@@ -34,6 +34,8 @@ std::string details(const AniListSeries& series) {
 
 bool SeriesCard::follow(std::int64_t now_us, const std::optional<SeriesQuestion>& question, bool masked) {
   if (question != question_) {
+    // A question asked again after none (Settings > Online > "Change"): the card comes back.
+    if (!question_ && question) gone_ = false;
     question_ = question;
     picked_ = 0;
     choosing_ = false;

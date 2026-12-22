@@ -129,7 +129,19 @@ namespace {
 constexpr float kTipWrapEm = 28.0F;          // width of the tooltip's text, in font sizes
 constexpr ImVec2 kTipPadding{14.0F, 12.0F};  // inner margins of the tooltip
 
-// The tooltip under the hovered item, or above it at the bottom of the screen; returns the tip of the arrow.
+// The height the last tooltip took, and the item it was for: known from the second frame a tooltip shows.
+struct ShownTip {
+  ImGuiID item = 0;
+  float height = 0.0F;
+};
+ShownTip& shown_tip() {
+  static ShownTip shown;
+  return shown;
+}
+
+// The tooltip under the hovered item, or above it, on the side where it fits whole (its height measured on
+// the previous frame); returns the tip of the arrow. Too tall for either side: on the roomier one, kept in
+// the window, so that the "Recommended" line at its end stays visible.
 struct Anchor {
   ImVec2 tip;
   bool above = false;
@@ -139,7 +151,22 @@ Anchor place_below_item() {
   const ImVec2 hi = ImGui::GetItemRectMax();
   const float arrow = ImGui::GetFontSize() * 0.5F;
   const ImGuiViewport* view = ImGui::GetMainViewport();
-  const bool above = hi.y > view->WorkPos.y + view->WorkSize.y * 0.6F;
+  const float top = view->WorkPos.y + arrow;
+  const float bottom = view->WorkPos.y + view->WorkSize.y - arrow;
+  const float room_below = bottom - (hi.y + arrow);
+  const float room_above = lo.y - arrow - top;
+  const ImGuiID item = ImGui::GetItemID();
+  const float height = item != 0 && shown_tip().item == item ? shown_tip().height : 0.0F;
+  bool above = hi.y > view->WorkPos.y + view->WorkSize.y * 0.6F;
+  if (height > 0.0F) {
+    if (height <= room_below) {
+      above = false;
+    } else if (height <= room_above) {
+      above = true;
+    } else {
+      above = room_above > room_below;
+    }
+  }
   const float x = std::min(lo.x + arrow * 3.0F, (lo.x + hi.x) * 0.5F);
   // The tooltip stays in the window: a setting of the right column pushed it off the screen. Its width is at
   // most that of the wrap (kTipWrapEm) and its margins; the arrow keeps its place.
@@ -147,8 +174,9 @@ Anchor place_below_item() {
   const float margin = arrow;
   const float right = view->WorkPos.x + view->WorkSize.x - margin;
   const float left = std::max(view->WorkPos.x + margin, std::min(lo.x, right - width));
-  ImGui::SetNextWindowPos(ImVec2(left, above ? lo.y - arrow : hi.y + arrow), ImGuiCond_Always,
-                          ImVec2(0.0F, above ? 1.0F : 0.0F));
+  float y = above ? lo.y - arrow : hi.y + arrow;
+  if (height > 0.0F) y = above ? std::max(y, top + height) : std::min(y, std::max(top, bottom - height));
+  ImGui::SetNextWindowPos(ImVec2(left, y), ImGuiCond_Always, ImVec2(0.0F, above ? 1.0F : 0.0F));
   return {.tip = ImVec2(x, above ? lo.y - 1.0F : hi.y + 1.0F), .above = above};
 }
 
@@ -175,6 +203,7 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
   if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return;
   if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal)) return;
   const TipParts parts = split_tip(body);
+  const ImGuiID item = ImGui::GetItemID();
   const Anchor anchor = place_below_item();
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, kTipPadding);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0F, 4.0F));
@@ -242,6 +271,7 @@ void tip(const char* title, std::string_view body, Apply apply, std::string_view
     ImGui::PopStyleColor();
   }
   ImGui::PopTextWrapPos();
+  shown_tip() = {.item = item, .height = ImGui::GetWindowHeight()};
   ImGui::EndTooltip();
   ImGui::PopStyleVar(2);
   draw_arrow(anchor);

@@ -57,7 +57,7 @@ constexpr double kInvisibleLossDb = 60.0;
 
 // A shorter build shows nothing: an engine from the cache comes back at once.
 constexpr std::int64_t kQuietBuildUs = 250'000;
-// During a build, the overlay is redrawn 10 times per second at most: the GPU is busy measuring tactics.
+// During a build, the still overlay is redrawn 10 times per second: the GPU is busy measuring tactics.
 constexpr std::int32_t kBuildFrameMs = 100;
 
 // A video dropped during a preparation: kept for playback, which moves to it. True if it is one; subtitles or
@@ -207,8 +207,11 @@ std::expected<std::optional<gpu::Artifact>, Refusal> wait_engine(
         show_failed = true;
       }
     }
-    // One frame every 100 ms, earlier if an event arrives (the engine's result pushes one).
-    (void)SDL_WaitEventTimeout(nullptr, kBuildFrameMs);
+    // One frame every 100 ms, earlier if an event arrives (the engine's result pushes one) or while the menu
+    // moves: it opened and scrolled at 10 frames per second.
+    const bool moving = ui.animating(host_now_us(), false);
+    (void)SDL_WaitEventTimeout(nullptr,
+                               moving ? static_cast<std::int32_t>(kUiFrameUs / 1000) : kBuildFrameMs);
   }
 }
 

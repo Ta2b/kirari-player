@@ -69,6 +69,9 @@ struct SettingsChoices {
   // wait for "Apply". Nothing: on the home screen, no chain.
   std::optional<OpenedChain> opened;
   bool no_video = false;  // the home screen: no video, nothing to reload, a setting goes through at once
+  // An engine is being prepared: a calibration, a retry or an export asked now would be dropped
+  // (player_engines).
+  bool preparing = false;
   const OpenedChain* chain() const { return opened ? &*opened : nullptr; }
   std::vector<std::string> rife_models;  // RIFE files of the default model's folder
   std::string default_rife_model;        // the one an empty name designates
@@ -177,6 +180,8 @@ class SettingsPanel {
   // Closes, and stops a subtitle alignment in progress (settings_languages.h).
   void close();
   bool is_open() const { return open_; }
+  // A video is playing, panel open or not: an update download started earlier goes slowly while it does.
+  void set_playing(bool playing) { updates_.playing->store(playing); }
   // Open: its left and right edges in the previous frame (the home screen sits next to it).
   std::optional<PanelSpan> span() const {
     return open_ && span_.right > 0.0F ? std::optional(span_) : std::nullopt;

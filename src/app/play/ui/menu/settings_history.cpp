@@ -1,6 +1,7 @@
 // Undo / redo of the settings panel (settings_history.h).
 #include "app/play/ui/menu/settings_history.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace kirari::app::play {
@@ -9,22 +10,28 @@ namespace {
 constexpr std::size_t kMaxUndo = 100;
 
 void take(PlaySettings& s, const ExternalChange& changed, const PlaySettings& from) {
-  if (changed.volume) s.volume = from.volume;
-  if (changed.audio_delay) s.audio_delay_ms = from.audio_delay_ms;
+  for (const SettingKey& key : changed.keys) copy_setting(key, from, s);
   if (changed.subtitle_delay) s.subtitle_delay_ms = from.subtitle_delay_ms;
-  if (changed.stats) s.stats = from.stats;
+  if (changed.pairs) s.stats.pairs = from.stats.pairs;
 }
 
 }  // namespace
 
+bool ExternalChange::has(std::string_view section, std::string_view name) const {
+  return std::ranges::any_of(keys,
+                             [&](const SettingKey& k) { return k.section == section && k.name == name; });
+}
+
 ExternalChange external_changes(const PlaySettings& seen, const PlaySettings& running,
                                 const PlaySettings& draft) {
-  return {.volume = running.volume != seen.volume && running.volume != draft.volume,
-          .audio_delay =
-              running.audio_delay_ms != seen.audio_delay_ms && running.audio_delay_ms != draft.audio_delay_ms,
-          .subtitle_delay = running.subtitle_delay_ms != seen.subtitle_delay_ms &&
-                            running.subtitle_delay_ms != draft.subtitle_delay_ms,
-          .stats = running.stats != seen.stats && running.stats != draft.stats};
+  ExternalChange changed;
+  for (const SettingKey& key : setting_keys())
+    if (setting_differs(key, seen, running) && setting_differs(key, running, draft))
+      changed.keys.push_back(key);
+  changed.subtitle_delay = running.subtitle_delay_ms != seen.subtitle_delay_ms &&
+                           running.subtitle_delay_ms != draft.subtitle_delay_ms;
+  changed.pairs = running.stats.pairs != seen.stats.pairs && running.stats.pairs != draft.stats.pairs;
+  return changed;
 }
 
 void SettingsHistory::reset(const PlaySettings& settled) {

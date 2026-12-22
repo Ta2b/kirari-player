@@ -16,9 +16,16 @@ ControlsView at(std::int64_t position_us, std::span<const ChapterMark> chapters 
   return view;
 }
 
-TEST_CASE("Next card: the ending, then the last seconds", "[app][next_card]") {
+TEST_CASE("Next card: an ending that runs to the end, then the last seconds", "[app][next_card]") {
+  const std::vector<ChapterMark> last{{0, ""}, {1'300'000'000, "Ending"}};
+  CHECK_FALSE(next_card_due(at(1'000'000'000, last), "Show - 03"));
+  CHECK(next_card_due(at(1'310'000'000, last), "Show - 03"));
+}
+
+TEST_CASE("F37-02: an ending followed by a preview keeps its skip, the card waits for the last seconds",
+          "[app][next_card]") {
   CHECK_FALSE(next_card_due(at(1'000'000'000, kChapters), "Show - 03"));
-  CHECK(next_card_due(at(1'310'000'000, kChapters), "Show - 03"));
+  CHECK_FALSE(next_card_due(at(1'310'000'000, kChapters), "Show - 03"));
   // The preview after the ending is not an ending: the card waits for the last 20 seconds.
   CHECK_FALSE(next_card_due(at(1'395'000'000, kChapters), "Show - 03"));
   CHECK(next_card_due(at(1'405'000'000, kChapters), "Show - 03"));

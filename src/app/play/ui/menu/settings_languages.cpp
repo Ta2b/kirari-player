@@ -118,18 +118,26 @@ void subtitle_sync(PlaySettings& d, const std::filesystem::path& video,
 
 void simple_languages(std::string& own, LanguageVersion& version,
                       std::vector<media::LanguagePreset>& presets) {
-  const bool own_changed = language_combo(i18n::tr("My language"), nullptr, own, false);
+  const std::string& own_default = panel::defaults().own_language;
+  bool own_changed = false;
+  {
+    const panel::BoldIf bold(own != own_default);
+    own_changed = language_combo(i18n::tr("My language"), nullptr, own, false);
+  }
+  own_changed = panel::reset_on_right_click(own, own_default) || own_changed;
   panel::tip(
       i18n::tr("My language"),
       i18n::tr("The language of your subtitles, or of the dub. Recommended: the system language, which is "
                "the default."));
   LanguageVersion picked = version;
-  if (panel::combo(i18n::tr("I prefer"), version_label(version))) {
+  constexpr LanguageVersion kDefaultVersion = LanguageVersion::Original;
+  if (panel::combo(i18n::tr("I prefer"), version_label(version), version != kDefaultVersion)) {
     for (const LanguageVersion choice : {LanguageVersion::Original, LanguageVersion::Dubbed}) {
       if (panel::option(version_label(choice), choice == version)) picked = choice;
     }
     ImGui::EndCombo();
   }
+  panel::reset_on_right_click(picked, kDefaultVersion);
   panel::tip(
       i18n::tr("I prefer"),
       i18n::tr("Original version: the audio the file marks as original, else Japanese, else Chinese, "
@@ -228,18 +236,25 @@ bool languages_page(PlaySettings& d, const std::filesystem::path& video,
   section(i18n::tr("Subtitles"));
   int percent = static_cast<int>(std::lround(d.subtitle_scale * 100.0F));
   const std::string size_id = panel::left(i18n::tr("Size"));
-  if (panel::slider_int(size_id.c_str(), &percent, static_cast<int>(limits::kSubtitleScale.lo * 100.0F),
-                        static_cast<int>(limits::kSubtitleScale.hi * 100.0F), std::format("{} %", percent))) {
-    d.subtitle_scale = static_cast<float>(percent) / 100.0F;
+  {
+    const panel::BoldIf bold(d.subtitle_scale != panel::defaults().subtitle_scale);
+    if (panel::slider_int(size_id.c_str(), &percent, static_cast<int>(limits::kSubtitleScale.lo * 100.0F),
+                          static_cast<int>(limits::kSubtitleScale.hi * 100.0F), std::format("{} %", percent)))
+      d.subtitle_scale = static_cast<float>(percent) / 100.0F;
   }
   panel::live_preview();
+  panel::reset_on_right_click(d.subtitle_scale, panel::defaults().subtitle_scale);
   panel::tip(i18n::tr("Size"), i18n::tr("Scales all subtitle text. Recommended: 100 %."));
   const std::string delay_id = panel::left(i18n::tr("Delay"));
-  panel::slider_int(delay_id.c_str(), &d.subtitle_delay_ms, limits::kSubtitleDelaySlider.lo,
-                    limits::kSubtitleDelaySlider.hi, std::format("{} ms", d.subtitle_delay_ms),
-                    ImGuiSliderFlags_None);
+  {
+    const panel::BoldIf bold(d.subtitle_delay_ms != 0);
+    panel::slider_int(delay_id.c_str(), &d.subtitle_delay_ms, limits::kSubtitleDelaySlider.lo,
+                      limits::kSubtitleDelaySlider.hi, std::format("{} ms", d.subtitle_delay_ms),
+                      ImGuiSliderFlags_None);
+  }
   const bool held = ImGui::IsItemActive();
   panel::live_preview();
+  panel::reset_on_right_click(d.subtitle_delay_ms, 0);
   d.subtitle_delay_ms =
       std::clamp(d.subtitle_delay_ms, limits::kSubtitleDelayMs.lo, limits::kSubtitleDelayMs.hi);
   static_assert(limits::kSubtitleDelayMs.hi == 30'000, "the tooltip text says ±30,000 ms");

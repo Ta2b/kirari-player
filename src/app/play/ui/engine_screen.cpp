@@ -240,7 +240,7 @@ std::function<void(FirstRunView&)> retranslation(GpuFacts gpu, EnginesHere here,
     }
     const Tier tier = wizard_tier(gpu, here, settings_after(shown, saved));
     shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
-    shown.tier_detail = std::string(tier_summary(tier));
+    shown.tier_detail = tier_summary(tier, height);
     shown.display_line = display_text(height, hertz);
   };
 }
@@ -399,7 +399,7 @@ std::expected<bool, Refusal> run_engine_screen(const EngineScreen& s, core::Sett
     // The level of the engines ticked so far (CUDA unticked: Vulkan's level).
     const Tier tier = wizard_tier(gpu, here, settings_after(shown, engines));
     shown.tier_line = i18n::tr_format("Estimated level: {}", tier_label(tier));
-    shown.tier_detail = std::string(tier_summary(tier));
+    shown.tier_detail = tier_summary(tier, display_height(s.screen.window()));
     follow_bench(s, shown, play_path, tier, engines);
   };
   int furthest = engines.first_run_step;

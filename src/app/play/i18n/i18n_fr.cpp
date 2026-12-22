@@ -198,6 +198,7 @@ constexpr std::array kPlayer{
     Entry{"no", "non"},
     Entry{"off", "non"},
     Entry{"on", "oui"},
+    Entry{"on, finer", "oui, plus fins"},
     Entry{"track {}", "piste {}"},
     Entry{"{} does not open on this GPU: {} stays active",
           "{} ne s'ouvre pas sur ce GPU : {} reste en service"},

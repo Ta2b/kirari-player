@@ -22,6 +22,7 @@
 #include "app/play/live/chain.h"
 #include "app/play/settings/settings_options.h"
 #include "app/play/ui/menu/settings_sound.h"
+#include "chain/plan/auto_config.h"
 #include "chain/plan/free_engines.h"
 #include "chain/plan/hdr_output.h"
 #include "chain/run/live_settings.h"
@@ -456,12 +457,55 @@ TEST_CASE("Panel: Auto chosen without RIFE loaded stays chosen", "[app][settings
   draft.rife_factor = 8;
   const PlaySettings running = live_part(off, draft, false);  // rife_auto live, ×8 waits
   CHECK(running.rife_factor == 0);
-  const PlaySettings followed = follow_running(draft, off, running, false);
+  const PlaySettings followed = follow_running(draft, off, running);
   CHECK(followed.rife_auto);
   CHECK(followed.rife_factor == 8);
   PlaySettings tab = running;  // Tab elsewhere: ×2 live, the draft follows it
   tab.rife_factor = 2;
-  CHECK(follow_running(followed, running, tab, true).rife_factor == 2);
+  CHECK(follow_running(followed, running, tab).rife_factor == 2);
+}
+
+TEST_CASE("F35-01: follow_running takes what changed elsewhere, live or not", "[app][settings]") {
+  const PlaySettings seen;
+  const PlaySettings draft = seen;
+  PlaySettings running = seen;  // the assistant or the calibration wrote play.toml
+  running.temporal_fix = TemporalFix::Normal;
+  running.own_language = seen.own_language == "fre" ? "jpn" : "fre";
+  running.work_height = 1080;
+  running.volume = 0.5F;
+  CHECK(follow_running(draft, seen, running) == running);
+  CHECK(idle_part(running, follow_running(draft, seen, running)) == running);
+  // A choice waiting for "Apply" stays when another setting moves elsewhere.
+  PlaySettings waiting = seen;
+  waiting.model = "other.onnx";
+  const PlaySettings followed = follow_running(waiting, seen, running);
+  CHECK(followed.model == "other.onnx");
+  CHECK(followed.temporal_fix == TemporalFix::Normal);
+}
+
+TEST_CASE("F36-01: the preset waits with the chain change that set it", "[app][settings]") {
+  const PlaySettings running;  // Auto
+  REQUIRE(running.preset == Preset::Auto);
+  PlaySettings wanted = running;
+  wanted.model = "other.onnx";  // reloads SPAN: waits for "Apply"
+  wanted.preset = preset_after_edit(running, wanted);
+  REQUIRE(wanted.preset == Preset::Custom);
+  CHECK(live_part(running, wanted, true).preset == Preset::Auto);
+  // A preset that turns interpolation off and reloads SPAN: nothing of it goes through before "Apply".
+  PlaySettings economy = running;
+  economy.preset = Preset::Economy;
+  economy.rife_factor = 0;
+  economy.rife_auto = false;
+  economy.work_height = 540;
+  const PlaySettings live = live_part(running, economy, true);
+  CHECK(live.preset == Preset::Auto);
+  CHECK(live.rife_factor == running.rife_factor);
+  CHECK(live.rife_auto == running.rife_auto);
+  // A direct chain setting under Auto: Custom goes through with it.
+  PlaySettings direct = running;
+  direct.downscale = direct.downscale == Downscale::Hermite ? Downscale::Area : Downscale::Hermite;
+  direct.preset = preset_after_edit(running, direct);
+  CHECK(live_part(running, direct, true).preset == direct.preset);
 }
 
 TEST_CASE("Write then read back play.toml; missing: the defaults", "[app][settings]") {

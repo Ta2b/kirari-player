@@ -24,7 +24,7 @@ TEST_CASE("Undo: a volume changed with the keys is neither counted nor replayed 
   running.sharpness = 40;
   running.volume = 1.2F;
   const ExternalChange external = external_changes(seen, running, draft);
-  CHECK(external.volume);
+  CHECK(external.has("audio", "volume"));
   draft.volume = running.volume;
   history.adopt(external, running);
   history.settle(draft);  // nothing new: no further entry
@@ -85,9 +85,9 @@ TEST_CASE("Undo: earlier set states keep the key delay and the statistics", "[ap
   later.subtitle_delay_ms = 300;  // "x" key
   later.stats.all = true;         // Tab
   const ExternalChange external = external_changes(draft, later, draft);
-  CHECK(external.audio_delay);
+  CHECK(external.has("audio", "delay_ms"));
   CHECK(external.subtitle_delay);
-  CHECK(external.stats);
+  CHECK(external.has("stats", "all"));
   draft.audio_delay_ms = later.audio_delay_ms;
   draft.subtitle_delay_ms = later.subtitle_delay_ms;
   draft.stats = later.stats;
@@ -136,6 +136,24 @@ TEST_CASE("Undo and Redo state the setting they restore", "[app][settings]") {
   CHECK(draft.sharpness == 40);
   CHECK(history.undo_label() == "Sharpness");
   CHECK(history.redo_label().empty());
+}
+
+TEST_CASE("F36-05: a setting changed outside the panel (click on the duration, Ctrl+G) is not undoable",
+          "[app][settings]") {
+  PlaySettings running;
+  SettingsHistory history;
+  history.reset(running);
+  PlaySettings seen = running;
+  PlaySettings draft = running;
+  running.remaining_time = !running.remaining_time;
+  running.grade = !running.grade;
+  const ExternalChange external = external_changes(seen, running, draft);
+  CHECK(external.has("general", "remaining_time"));
+  CHECK(external.has("colors", "grade"));
+  draft = follow_running(draft, seen, running);
+  history.adopt(external, running);
+  history.settle(draft);
+  CHECK_FALSE(history.can_undo());
 }
 
 }  // namespace

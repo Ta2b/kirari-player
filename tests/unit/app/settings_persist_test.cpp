@@ -43,11 +43,27 @@ TEST_CASE("play.toml from before version 2: set aside, not deleted", "[app][sett
     std::ofstream out(path, std::ios::binary);
     out << "version = 1\n[look]\nsaturation = 130\n";
   }
-  auto settings = load_settings(path);
+  std::vector<std::string> ignored;
+  auto settings = load_settings(path, &ignored);
   REQUIRE(settings);
   CHECK_FALSE(std::filesystem::exists(path));
   CHECK(read_text(dir / "play.toml.v1").contains("saturation = 130"));
+  // F35-04: the home screen says it, like a refused value.
+  CHECK(ignored_values_note(ignored).contains("play.toml.v1"));
   std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("F57-05: a copy of an older version is not offered for restoring", "[app][settings]") {
+  const std::filesystem::path path = kirari::test::scratch_root() / "kirari-play-before-wizard.toml";
+  {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << "[look]\nsaturation = 130\n";  // no version: before 2
+  }
+  CHECK_FALSE(current_settings_file(path));
+  write_text(path, "[audio]\nvolume = 0.5\n");
+  CHECK(current_settings_file(path));
+  std::filesystem::remove(path);
+  CHECK_FALSE(current_settings_file(path));
 }
 
 TEST_CASE("play.toml: a refused write is carried over by the next one (A22-02)", "[app][settings]") {
@@ -147,6 +163,32 @@ TEST_CASE("C36-01: play.toml unreadable at launch then released, the session's c
   CHECK(reread->volume == 0.5F);
   // What the session did not change stays the file's.
   CHECK(reread->oled_care == before_launch.oled_care);
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("F35-02: the preset's chain does not replace an unreadable file's once it reads again",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-unreadable-preset";
+  std::filesystem::remove_all(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  std::filesystem::create_directories(path);  // held at launch
+  REQUIRE_FALSE(load_settings(path));
+  PlaySettings started;  // Auto's chain on this display
+  started.work_height = 540;
+  note_session_start(path, started);
+  std::filesystem::remove_all(path);
+  PlaySettings own;
+  own.preset = Preset::Custom;
+  own.work_height = 1080;
+  REQUIRE(save_settings(dir / "other.toml", own));
+  std::filesystem::rename(dir / "other.toml", path);
+  PlaySettings session = started;
+  session.volume = 0.5F;
+  REQUIRE(save_settings(path, session));
+  const auto reread = load_settings(path);
+  REQUIRE(reread);
+  CHECK(reread->volume == 0.5F);
+  CHECK(reread->work_height == 1080);
   std::filesystem::remove_all(dir);
 }
 
@@ -456,6 +498,26 @@ TEST_CASE("D35-01: an unknown choice name of this version still comes back", "[a
   REQUIRE(save_settings(path, *loaded));
   CHECK(read_text(path).contains("later_engine"));
   std::filesystem::remove(path);
+}
+
+TEST_CASE("F35-03: a refused folder of this version is dropped at rewrite, not noted at every launch",
+          "[app][settings]") {
+  const std::filesystem::path dir = kirari::test::scratch_root() / "kirari-play-folder";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "play.toml";
+  write_text(path, "version = 2\n[general]\nscreenshot_folder = \"captures\"\n");
+  std::vector<std::string> ignored;
+  auto loaded = load_settings(path, &ignored);
+  REQUIRE(loaded);
+  REQUIRE(ignored.size() == 1);
+  loaded->volume = 0.5F;
+  REQUIRE(save_settings(path, *loaded));
+  CHECK_FALSE(read_text(path).contains("captures"));
+  std::vector<std::string> again;
+  REQUIRE(load_settings(path, &again));
+  CHECK(again.empty());
+  std::filesystem::remove_all(dir);
 }
 
 TEST_CASE("D35-02: a refused factor names interpolation.factor and keeps the RIFE model", "[app][settings]") {

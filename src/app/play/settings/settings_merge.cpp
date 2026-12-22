@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "app/play/settings/settings_schema.h"
 #include "app/play/settings/settings_toml_lenient.h"
 
 namespace kirari::app::play {
@@ -25,6 +26,13 @@ const toml::node* node_at(const toml::table& root, const std::vector<std::string
     if (table == nullptr) return nullptr;
   }
   return table->get(path.back());
+}
+
+// A choice of a list (a preset, an engine, an output mode): a later player adds names to it without a new
+// file version. A refused folder, language or card name is a mistake of this version.
+bool choice_name(const std::vector<std::string>& path, const toml::node& value) {
+  return value.is_string() && path.size() == 2 &&
+         !setting_names(SettingKey{.section = path[0], .name = path[1]}).empty();
 }
 
 bool same_value(const toml::node& a, const toml::node& b) {
@@ -63,7 +71,7 @@ int keep_rejected_values(toml::table& fresh, const toml::table& existing, const 
     // A number out of range or a wrong type in a file of this version is a mistake, not a newer player's
     // value: kept, it would come back at every launch with its note, and nothing in the menu could clear it.
     // A choice name stays: a later player adds engines and presets without a new file version.
-    if (!newer_file && !value->is_string()) {
+    if (!newer_file && !choice_name(path, *value)) {
       ++dropped;
       continue;
     }

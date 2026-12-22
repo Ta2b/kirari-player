@@ -311,6 +311,23 @@ TEST_CASE("changed settings are listed, defaults are not", "[problem_report]") {
   CHECK(text.find("false") != std::string::npos);
 }
 
+// F35-05: a long list (the language presets) stays after its key, on one line.
+TEST_CASE("changed settings keep a long list whole, after its key", "[problem_report]") {
+  PlaySettings s;
+  s.language_version = LanguageVersion::Custom;
+  s.language_presets = {{.audio = "jpn", .subtitles = "fre"},
+                        {.audio = "jpn", .subtitles = "eng"},
+                        {.audio = "fre", .subtitles = ""},
+                        {.audio = "eng", .subtitles = "eng"}};
+  const std::string text = settings_changes_text(s);
+  const std::size_t key = text.find("presets = ");
+  REQUIRE(key != std::string::npos);
+  const std::string line = text.substr(key, text.find('\n', key) - key);
+  CHECK(line.find("jpn") != std::string::npos);
+  CHECK(line.rfind("eng") != std::string::npos);
+  CHECK(text.find("[languages]") != std::string::npos);
+}
+
 // D35-11: the report says a folder or a device is set, never its name.
 TEST_CASE("changed settings hide the folder and device names", "[problem_report]") {
   PlaySettings s;
