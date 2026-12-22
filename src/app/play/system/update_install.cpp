@@ -168,12 +168,13 @@ fs::path archive_root(const fs::path& unpacked) {
   return unpacked;
 }
 
-// Every file the prepared package lists (kirari-files.txt) is there: a tree cut short is never swapped in.
+// Every file the prepared package lists (kirari-files.txt), and the list itself, which every archive holds: a
+// tree cut short is never swapped in.
 bool prepared_complete(const fs::path& root) {
   std::error_code error;
   if (!fs::is_regular_file(root / std::string(kExecutableName), error)) return false;
   const auto list = core::read_text_file(root / "kirari-files.txt");
-  if (!list) return true;  // a package from before the list
+  if (!list) return false;
   for (std::string_view line : core::split(*list, '\n')) {
     const std::string_view name = core::trim(line);
     if (!name.empty() && !fs::exists(fs::symlink_status(root / core::path_from_utf8(name), error)))
@@ -820,6 +821,13 @@ std::expected<void, Refusal> swap_in(const fs::path& ready, const InstallPlace& 
 #endif
 }
 
+// After a swap that failed: is the prepared update still whole, for the next attempt?
+bool still_prepared(const fs::path& ready, const InstallPlace& place) {
+  if (folder_kind(place.kind)) return prepared_complete(ready);
+  std::error_code error;
+  return fs::is_regular_file(ready, error);
+}
+
 }  // namespace
 
 std::expected<void, Refusal> prepare_downloaded(const fs::path& state_file, const InstallPlace& place,
@@ -933,7 +941,7 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
   if (auto marked = write_copy_record(place, swapping); !marked) return std::unexpected(marked.error());
   if (auto swapped = swap_in(ready, place); !swapped) {
     if (!swap_kept(place)) std::ignore = write_copy_record(place, {});
-    return failed(swapped.error(), true);
+    return failed(swapped.error(), still_prepared(ready, place));
   }
   remove_quietly(unpack_folder(place.target));
 

@@ -95,11 +95,23 @@ PackageFetch serving(const std::string& content, int& calls) {
   };
 }
 
+using PackageFiles = std::vector<std::pair<std::string, std::string>>;
+
+// A package's tree as the archives hold it: its files, and their list.
+void write_package(const fs::path& tree, const PackageFiles& files) {
+  std::string list;
+  for (const auto& [name, text] : files) {
+    write(tree / name, text);
+    list += name + "\n";
+  }
+  if (!fs::exists(tree / "kirari-files.txt")) write(tree / "kirari-files.txt", list);
+}
+
 // tar, played by the test: the archive's single folder and its files.
-Unpack unpacking(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files) {
+Unpack unpacking(const std::string& root, const PackageFiles& files) {
   return [root, files](const fs::path&, const fs::path& into,
                        const std::stop_token&) -> std::expected<void, kirari::Refusal> {
-    for (const auto& [name, text] : files) write(into / root / name, text);
+    write_package(into / root, files);
     return {};
   };
 }
@@ -335,9 +347,9 @@ TEST_CASE("updates: a version that does not start is undone at once and set asid
   const fs::path folder = dir / "player";
   write(folder / std::string(kPlayer), "old player");
   write(folder / "lib" / "liba.so", "old lib");
-  write(folder / ".kirari-update" / "99.0.0" / "kirari" / std::string(kPlayer), "new player");
-  write(folder / ".kirari-update" / "99.0.0" / "kirari" / "lib" / "liba.so", "new lib");
-  write(folder / ".kirari-update" / "99.0.0" / "kirari" / "lib" / "libnew.so", "added");
+  write_package(
+      folder / ".kirari-update" / "99.0.0" / "kirari",
+      {{std::string(kPlayer), "new player"}, {"lib/liba.so", "new lib"}, {"lib/libnew.so", "added"}});
   const fs::path state = dir / "update.toml";
   REQUIRE(save_update_state(
       state, {.latest_version = "99.0.0",
@@ -521,8 +533,7 @@ TEST_CASE("updates: a swap that fails is said and keeps the prepared update (F39
   const fs::path prepared = folder / ".kirari-update" / "99.0.0" / "kirari";
   write(folder / std::string(kPlayer), "old player");
   write(folder / "held.so", "old");
-  write(prepared / std::string(kPlayer), "new player");
-  write(prepared / "held.so", "new");
+  write_package(prepared, {{std::string(kPlayer), "new player"}, {"held.so", "new"}});
   const fs::path state = dir / "update.toml";
   REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
                                     .ready_version = "99.0.0",
@@ -541,6 +552,50 @@ TEST_CASE("updates: a swap that fails is said and keeps the prepared update (F39
   REQUIRE(installed);
   CHECK(*installed);
   CHECK(read(folder / "held.so") == "new");
+}
+
+TEST_CASE("updates: a prepared tree cut short of its list is not swapped in", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-list-gone");
+  const fs::path folder = dir / "player";
+  const fs::path prepared = folder / ".kirari-update" / "99.0.0" / "kirari";
+  write(folder / std::string(kPlayer), "old player");
+  write(folder / "lib" / "liba.so", "old lib");
+  // What a crash in the middle of a swap leaves here: the list itself had already moved.
+  write(prepared / std::string(kPlayer), "new player");
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .ready_version = "99.0.0",
+                                    .ready_path = kirari::core::to_utf8(prepared)}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  CHECK_FALSE(install_at_close(state, place, kStarts, kNoUnpack));
+  CHECK(read(folder / std::string(kPlayer)) == "old player");
+  CHECK(load_update_state(state).ready_version.empty());
+}
+
+TEST_CASE("updates: after a failed swap, only a whole prepared update is kept", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-not-given-back");
+  const fs::path folder = dir / "player";
+  const fs::path prepared = folder / ".kirari-update" / "99.0.0" / "kirari";
+  write(folder / std::string(kPlayer), "old player");
+  // Obsolete, so it moves after the new files; its name makes both its move and theirs back fail.
+  write(folder / "gone.kirari-bad", "old");
+  write(folder / "kirari-files.txt", std::string(kPlayer) + "\ngone.kirari-bad\n");
+  write_package(prepared, {{std::string(kPlayer), "new player"}, {"added.so", "new"}});
+  const fs::path state = dir / "update.toml";
+  REQUIRE(save_update_state(state, {.latest_version = "99.0.0",
+                                    .ready_version = "99.0.0",
+                                    .ready_path = kirari::core::to_utf8(prepared)}));
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = folder};
+  fail_renames_for_tests(".kirari-bad");
+  const auto refused = install_at_close(state, place, kStarts, kNoUnpack);
+  fail_renames_for_tests("");
+  CHECK_FALSE(refused);
+  CHECK(read(folder / std::string(kPlayer)) == "old player");
+  CHECK(read(folder / "gone.kirari-bad") == "old");
+  CHECK_FALSE(fs::exists(folder / "added.so"));
+  const UpdateState after = load_update_state(state);
+  CHECK(after.notice.contains("99.0.0"));
+  CHECK(after.ready_version.empty());  // to download again
 }
 
 TEST_CASE("updates: a prepared update that is missing is forgotten, the player stays", "[update-install]") {

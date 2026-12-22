@@ -137,7 +137,9 @@ void list_leftovers(const fs::path& folder, const std::vector<fs::path>& leftove
 
 // Each entry checked against the disk: a step the swap never reached is left as it is. A file that cannot
 // come back leaves the new one in place, so that none is missing until the next attempt.
-std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
+// give_back: the prepared tree the new files came from. They return to it, so the next attempt finds it
+// whole.
+std::expected<bool, Refusal> roll_back_folder(const fs::path& folder, const fs::path& give_back = {}) {
   const std::vector<Entry> entries = read_journal(folder);
   bool restored = false;
   std::vector<std::pair<fs::path, fs::path>> discarded;  // relative, set-aside path
@@ -148,6 +150,7 @@ std::expected<bool, Refusal> roll_back_folder(const fs::path& folder) {
     std::vector<fs::path> leftovers;
     for (const auto& [relative, aside] : discarded) {
       remove_quietly(aside);
+      if (!give_back.empty() && !move_file(aside, give_back / relative)) continue;
       if (present(aside)) leftovers.push_back(relative);
     }
     list_leftovers(folder, leftovers);
@@ -231,7 +234,7 @@ std::expected<void, Refusal> swap_files(const fs::path& from, const fs::path& in
     return std::unexpected(written.error());
   const auto failed = [&](const fs::path& path) -> std::expected<void, Refusal> {
     const Refusal why = io_refusal(i18n::tr("cannot replace"), path, error).error();
-    if (auto undone = roll_back_folder(into); !undone)
+    if (auto undone = roll_back_folder(into, from); !undone)
       log_channel("app")->error("update: rollback: {}", undone.error().detail);  // i18n-ok: log
     return std::unexpected(why);
   };
