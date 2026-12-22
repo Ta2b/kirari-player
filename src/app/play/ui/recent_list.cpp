@@ -85,11 +85,13 @@ std::string episode_text(const EpisodePlace& place) {
   return text;
 }
 
-// Does title read as the episode at this place? The year aside: "(2019)" at the end of a name is a tag.
+// Does title read as the episode at this place? The year aside, as "(2019)" at the end of a name is a tag,
+// and the way its numbers were joined, as the title can write "2-05" as "S2 - 05".
 bool reads_as(std::string_view title, std::string_view folder, const EpisodePlace& place) {
   std::optional<EpisodePlace> read = episode_place(title, folder);
   if (!read) return false;
   read->year = place.year;
+  read->pair = place.pair;
   return *read == place;
 }
 

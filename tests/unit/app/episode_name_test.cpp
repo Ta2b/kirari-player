@@ -123,6 +123,34 @@ constexpr std::array kRead = {
     Read{"Persona 5 - The Animation 10 [1080p]", "persona 5 - the animation", 10},
     Read{"01 - Dragon Ball - 05", "01 - dragon ball", 5},
     Read{"Show - 105 - The Number 23", "show", 105},
+    // --- Two numbers joined by "-": what the name alone says (episodes_test.cpp for what the folder says)
+    // ---
+    Read{"Show 1-05", "show", 5},
+    Read{"Show 1-01", "show", 1},
+    Read{"Show 1-12", "show", 12},
+    Read{"Show 2-02 [1080p]", "show", 2, 2},
+    Read{"Show 1-05v2 [1080p]", "show", 5},
+    Read{"Show 1-12.5 [1080p]", "show", 12, 1, 500},
+    Read{"Show - 1-05 - The 7 Blades", "show", 5},
+    Read{"Show - 1-05 - 7 Blades", "show", 5},
+    Read{"Show 1-05 - Room 10", "show", 5},
+    Read{"Show Season 1-05", "show", 5},
+    Read{"Show Season 02-05", "show", 5, 2},
+    Read{"Show Saison 2-05 VOSTFR", "show", 5, 2},
+    Read{"[Group] Show [2-05][1080p]", "show", 5, 2},
+    Read{"[Group][Show][2-05][1080p]", "show", 5, 2},
+    Read{"2-05", "my show", 5, 2},
+    Read{"2-05 - The 7 Blades", "my show", 5, 2},
+    Read{"02-01", "my show", 1, 2},
+    Read{"Show 0-02", "show", 2, 0},
+    Read{"Show 24-24", "show", 24},
+    Read{"Show 01-02", "show", 1, 1, 0, 2},
+    Read{"Show 9-10", "show", 9, 1, 0, 10},
+    Read{"Show S2 01-02 [1080p]", "show", 1, 2, 0, 2},
+    Read{"[Group] Show 01-12 batch [1080p]", "show", 1, 1, 0, 12},
+    Read{"[Group] Show - 01-12 [Batch][1080p]", "show", 1, 1, 0, 12},
+    Read{"Show S01E01-E02", "show", 1, 1, 0, 2},
+    Read{"Show 05 4-3 VOSTFR", "show", 5},
     // --- What looks like a number and is not one ---
     Read{"3x3 Eyes - 05", "3x3 eyes", 5},
     Read{"2.43 Seiin Koukou Danshi Volley-bu - 05", "2.43 seiin koukou danshi volley-bu", 5},
@@ -179,9 +207,13 @@ TEST_CASE("Episode place: a film or a bonus without a number has none", "[app][e
 TEST_CASE("Episode name: online, only an episode that a single number names", "[app][episodes]") {
   CHECK(episode_name("[VCB-Studio] Mob Psycho 100 [01][Ma10p_1080p]") == EpisodeName{"Mob Psycho 100", 0, 1});
   CHECK(episode_name("[Judas] Show (Season 2) - 05 [1080p]") == EpisodeName{"Show", 2, 5});
+  CHECK(episode_name("Show 2-05 [1080p]") == EpisodeName{"Show", 2, 5});
+  CHECK(episode_name("Show Season 12-05") == EpisodeName{"Show", 12, 5});
   for (const std::string_view stem :
        {"Fate Strange Fake - 00", "Show.S02E00.1080p", "Show.S01E01E02.1080p", "Show - 01-02",
-        "[VCB-Studio] Mob Psycho 100 [SP01][Ma10p_1080p]", "Kaiju.No.8.S01E01E02.1080p"}) {
+        "[VCB-Studio] Mob Psycho 100 [SP01][Ma10p_1080p]", "Kaiju.No.8.S01E01E02.1080p",
+        // "13" and "88" are the title's: a folder is ordered all the same, nothing is asked online.
+        "Golgo 13-05", "Area 88-05 [1080p]", "Show 01-12 batch"}) {
     INFO(stem);
     CHECK_FALSE(episode_name(stem));
   }

@@ -8,6 +8,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <span>
 #include <string>
 #include <system_error>
@@ -277,6 +278,44 @@ void share_years(std::vector<Video>& videos) {
   }
 }
 
+// What the joined numbers of one series mean, from all of them. The files of several episodes never share
+// one: "01-02" then "01-03" are a season and its episodes, unless all end on the same number, the total.
+PairMeaning meaning_of(const std::set<NumberPair>& pairs) {
+  if (std::ranges::any_of(pairs, &NumberPair::spelled)) return PairMeaning::SeasonEpisode;
+  int covered = -1;
+  const bool apart = std::ranges::all_of(pairs, [&](const NumberPair& pair) {
+    const bool after = pair.first > covered && pair.second > pair.first;
+    covered = pair.second;
+    return after;
+  });
+  if (apart) return PairMeaning::Range;
+  const bool same_end = std::ranges::all_of(
+      pairs, [&](const NumberPair& pair) { return pair.second == pairs.begin()->second && pair.part == 0; });
+  return same_end ? PairMeaning::OfTotal : PairMeaning::SeasonEpisode;
+}
+
+// The joined numbers ("1-05") read again in the light of the folder, series by series, a season written
+// beside them apart. A name alone in its series keeps its own reading.
+void share_pairs(std::vector<Video>& videos) {
+  struct Series {
+    std::set<NumberPair> pairs;
+    std::vector<std::optional<EpisodePlace>*> places;
+  };
+  std::map<std::pair<std::string, std::optional<int>>, Series> all;
+  for (Video& video : videos) {
+    if (!video.place || !video.place->pair) continue;
+    Series& series = all[{video.place->series, video.place->pair->season}];
+    series.pairs.insert(*video.place->pair);
+    series.places.push_back(&video.place);
+  }
+  for (const auto& [name, series] : all) {
+    if (series.pairs.size() < 2) continue;
+    const PairMeaning meaning = meaning_of(series.pairs);
+    for (std::optional<EpisodePlace>* place : series.places)
+      if (*place) *place = read_as(**place, meaning);
+  }
+}
+
 // The videos of one shelf of the folder, in the folder's order; nothing past the scan cap or if the folder
 // does not read.
 std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir, Shelf shelf) {
@@ -305,6 +344,7 @@ std::optional<std::vector<Video>> folder_videos(const std::filesystem::path& dir
                       .group = group_of(stem)});
   }
   if (error) return std::nullopt;
+  share_pairs(videos);
   share_years(videos);
   std::ranges::sort(videos, before);
   return videos;
