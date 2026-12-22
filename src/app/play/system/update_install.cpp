@@ -502,13 +502,6 @@ std::optional<fs::path> fetched_file(const UpdateState& state, std::string_view 
   return file;
 }
 
-const auto forget_fetched = [](UpdateState& s) {
-  s.fetched_version.clear();
-  s.fetched_path.clear();
-  s.fetched_section.clear();
-  s.fetched_sha256.clear();
-};
-
 // The same, hashed again before it is prepared: a file that changed since its download is removed and
 // forgotten. One that cannot be read this time (held by an antivirus or an indexer) is kept for a later
 // round, as fetch_package keeps it.
@@ -525,6 +518,14 @@ std::expected<std::optional<fs::path>, Refusal> fetched_checked(const fs::path& 
   std::ignore = change_update_state(state_file, forget_fetched);
   return refuse(RefusalCode::HashMismatch,
                 i18n::tr("the downloaded update does not match the signed manifest"));
+}
+
+// "Install now" on a version skipped or put off: the player speaks of it again.
+void take_back(UpdateState& state, const std::string& version) {
+  if (state.skipped_version == version) state.skipped_version.clear();
+  if (state.remind_version != version) return;
+  state.remind_version.clear();
+  state.remind_after_unix = 0;
 }
 
 bool playing_now(const DownloadWhen& when) {
@@ -676,6 +677,8 @@ std::expected<std::string, Refusal> download_update(const fs::path& state_file, 
   std::string version = state.latest_version;
   if (place.kind == InstallKind::Elsewhere && !version.empty())
     return refuse(RefusalCode::FeatureUnavailable, i18n::tr("this copy of the player cannot update itself"));
+  if (when.manual)
+    std::ignore = change_update_state(state_file, [&version](UpdateState& s) { take_back(s, version); });
   if (auto answer = not_now(state, version, place, when)) return *answer;
 
   auto file = fetched_checked(state_file, state, version, place);
@@ -745,9 +748,9 @@ void clean_downloads(const fs::path& app_data, const UpdateState& state) {
   std::vector<fs::path> gone;
   for (fs::directory_iterator it(update_downloads(app_data), error), end; !error && it != end;
        it.increment(error)) {
-    const bool announced = !state.latest_version.empty() &&
-                           core::to_utf8(it->path().filename()) == state.latest_version &&
-                           state.ready_version != state.latest_version;
+    const bool announced =
+        !state.latest_version.empty() && core::to_utf8(it->path().filename()) == state.latest_version &&
+        state.ready_version != state.latest_version && state.skipped_version != state.latest_version;
     if (!announced && it->path() != fetched.parent_path()) gone.push_back(it->path());
   }
   for (const fs::path& path : gone) remove_quietly(path);
@@ -781,12 +784,6 @@ std::expected<bool, Refusal> install_at_close(const fs::path& state_file, const 
 }
 
 namespace {
-
-const auto forget_ready = [](UpdateState& s) {
-  s.ready_version.clear();
-  s.ready_path.clear();
-  s.ready_sha256.clear();
-};
 
 // The video left no time to prepare the download: it is checked again and prepared now, the window closed.
 std::expected<void, Refusal> prepare_late(const fs::path& state_file, const InstallPlace& place,

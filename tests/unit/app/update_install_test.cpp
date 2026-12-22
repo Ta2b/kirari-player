@@ -706,6 +706,47 @@ TEST_CASE("updates: a copy without room for the unpacked update is told before t
 }
 #endif
 
+TEST_CASE("updates: a skipped version leaves nothing on the disk", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-skipped-files");
+  fs::create_directories(dir / "data");
+  const fs::path folder = dir / "player";
+  const fs::path prepared = folder / ".kirari-update" / "99.0.0" / "kirari";
+  write_package(prepared, {{std::string(kPlayer), "new player"}});
+  const fs::path file = update_downloads(dir / "data") / "99.0.0" / "k.tar.gz";
+  write(file, "the archive");
+  UpdateState state{.latest_version = "99.0.0",
+                    .fetched_version = "99.0.0",
+                    .fetched_path = kirari::core::to_utf8(file),
+                    .ready_version = "99.0.0",
+                    .ready_path = kirari::core::to_utf8(prepared)};
+  skip_version(state, "99.0.0");
+  clean_install_leftovers({.kind = InstallKind::LinuxArchive, .target = folder}, dir / "data", state);
+  CHECK_FALSE(fs::exists(prepared));
+  CHECK_FALSE(fs::exists(file.parent_path()));
+}
+
+TEST_CASE("updates: \"Install now\" takes back a version skipped or put off", "[update-install]") {
+  const kirari::test::ScratchDir dir("update-unskipped");
+  const fs::path state = dir / "update.toml";
+  const InstallPlace place{.kind = InstallKind::LinuxArchive, .target = dir / "player"};
+  const UpdateFetch away = [](std::string_view, const fs::path&, int,
+                              const std::stop_token&) -> std::expected<void, kirari::Refusal> {
+    return kirari::refuse(kirari::RefusalCode::DecodeFailed, "no Internet connection");
+  };
+  int calls = 0;
+  const UpdateState set_aside{.latest_version = "99.0.0",
+                              .skipped_version = "99.0.0",
+                              .remind_version = "99.0.0",
+                              .remind_after_unix = std::int64_t{4'000'000'000}};
+  REQUIRE(save_update_state(state, set_aside));
+  CHECK_FALSE(download_update(state, place, {}, {}, away, serving("x", calls), kNoUnpack));
+  CHECK(load_update_state(state).skipped_version == "99.0.0");  // "Install automatically"
+  CHECK_FALSE(download_update(state, place, {.manual = true}, {}, away, serving("x", calls), kNoUnpack));
+  const UpdateState asked = load_update_state(state);
+  CHECK(asked.skipped_version.empty());
+  CHECK(asked.remind_version.empty());
+}
+
 TEST_CASE("updates: a prepared update that is missing is forgotten, the player stays", "[update-install]") {
   const kirari::test::ScratchDir dir("update-missing");
   const fs::path folder = dir / "player";

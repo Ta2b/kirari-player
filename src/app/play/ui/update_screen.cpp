@@ -378,7 +378,7 @@ LaunchUpdate run_launch_update(const UpdateScreen& s, UpdateNews& news) {
     case Answer::Skip:
       log_channel("app")->info("update {}: skipped", state.latest_version);  // i18n-ok: log
       std::ignore = change_update_state(
-          state_file, [&state](UpdateState& st) { st.skipped_version = state.latest_version; });
+          state_file, [&state](UpdateState& st) { skip_version(st, state.latest_version); });
       return LaunchUpdate::Go;
     case Answer::Install:
       break;
