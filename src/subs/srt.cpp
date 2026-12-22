@@ -2,9 +2,11 @@
 // (libavformat/srtdec.c), mpv's: the timestamps delimit the cues.
 #include "subs/srt.h"
 
+#include <algorithm>
 #include <format>
 #include <optional>
 #include <span>
+#include <utility>
 
 #include "core/text.h"
 
@@ -80,8 +82,9 @@ bool take(std::string_view& s, std::string_view token) {
   return true;
 }
 
-// "01:02:03,456" (or ".456") in microseconds.
+// "01:02:03,456" (or ".456") in microseconds, negative after "-".
 std::optional<std::int64_t> take_timestamp(std::string_view& s) {
+  const bool negative = take(s, "-");
   const auto hours = take_number(s, 1, 2);
   if (!hours || !take(s, ":")) return std::nullopt;
   const auto minutes = take_number(s, 2, 2);
@@ -91,7 +94,8 @@ std::optional<std::int64_t> take_timestamp(std::string_view& s) {
   const auto millis = take_number(s, 1, 3);  // an integer of milliseconds, like sscanf in FFmpeg
   if (!millis || *hours > kSrtMaxHours || *minutes > 59 || *seconds > 59) return std::nullopt;
   const std::int64_t total_seconds = (std::int64_t{*hours} * 60 + *minutes) * 60 + *seconds;
-  return total_seconds * 1'000'000 + std::int64_t{*millis} * 1000;
+  const std::int64_t us = total_seconds * 1'000'000 + std::int64_t{*millis} * 1000;
+  return negative ? -us : us;
 }
 
 struct Timing {
@@ -112,12 +116,28 @@ std::optional<Timing> parse_timing(std::string_view line) {
   return Timing{*start, *end};
 }
 
+// What sets a cue aside with its text; nullptr: it is read.
+const char* fault_of(const std::optional<Timing>& timing) {
+  if (!timing) return "timestamp expected";
+  if (timing->end_us < timing->start_us) return "end before start";
+  if (timing->start_us < 0 && timing->end_us <= 0) return "over before the start of the video";
+  return nullptr;
+}
+
+// A cue still on screen at 0 starts there.
+SrtCue cue_of(const Timing& timing, std::string&& text) {
+  return {.start_us = std::max<std::int64_t>(timing.start_us, 0),
+          .end_us = timing.end_us,
+          .text = std::move(text)};
+}
+
 // --- Start of a cue ---
 
-// A line that presents itself as a timestamp: a digit at the head and an arrow. Well or badly formed, it
-// opens a cue; badly formed, it is refused.
+// A line that presents itself as a timestamp: a digit at the head, or its sign, and an arrow. Well or badly
+// formed, it opens a cue; badly formed, it is refused.
 bool looks_like_timing(std::string_view line) {
   line = core::trim(line);
+  if (line.starts_with('-')) line.remove_prefix(1);
   return !line.empty() && is_digit(line.front()) && line.find("-->") != std::string_view::npos;
 }
 
@@ -198,9 +218,7 @@ std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
     }
     if (const auto timing_line = timing_after_index(lines, i)) i = *timing_line;  // cue number, optional
     const auto timing = parse_timing(lines[i]);
-    const char* fault = !timing                             ? "timestamp expected"
-                        : timing->end_us < timing->start_us ? "end before start"
-                                                            : nullptr;
+    const char* fault = fault_of(timing);
     if (fault != nullptr || !timing) {
       // A line that presents itself as a timestamp and is not one loses its cue, not the file. Text without a
       // timestamp before the first cue: this is not SRT.
@@ -218,7 +236,7 @@ std::expected<std::vector<SrtCue>, Refusal> parse_srt(std::string_view file,
       if (!text.empty()) text += '\n';
       text += lines[i];
     }
-    cues.push_back({.start_us = timing->start_us, .end_us = timing->end_us, .text = std::move(text)});
+    cues.push_back(cue_of(*timing, std::move(text)));
   }
   // Nothing readable and faulty cues: the file is refused, at the first one.
   if (cues.empty() && !skipped_lines.empty())
