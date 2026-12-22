@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -47,6 +48,23 @@ struct Folder {
 };
 
 }  // namespace
+
+TEST_CASE("Subtitles dropped during a preparation wait for the video to open", "[app][drop]") {
+  const Folder at;
+  DropCheck check;
+  std::vector<Dropped> waiting;
+  keep_drop({.path = at.dir / "ep01.ass", .kind = DropKind::Subtitles}, check, at.dir / "ep01.mkv", waiting);
+  keep_drop({.path = at.dir / "notes.txt", .kind = DropKind::Other}, check, at.dir / "ep01.mkv", waiting);
+  CHECK_FALSE(check.pending());
+  REQUIRE(waiting.size() == 2);
+  CHECK(waiting.front().path == at.dir / "ep01.ass");
+  CHECK(waiting.front().kind == DropKind::Subtitles);
+  CHECK(waiting.back().kind == DropKind::Other);  // refused with a message by the chain
+  // A video asks the disk at once: it can stop the preparation.
+  keep_drop({.path = at.dir / "ep02.mkv", .kind = DropKind::Video}, check, at.dir / "ep01.mkv", waiting);
+  CHECK(check.pending());
+  CHECK(waiting.size() == 2);
+}
 
 TEST_CASE("dropped video: another file takes the place of the current one", "[app][drop]") {
   const Folder at;

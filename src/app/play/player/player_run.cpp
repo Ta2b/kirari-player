@@ -164,10 +164,7 @@ void follow_drop_check(Player& p, Chain& chain) {
     take_drop(chain, Dropped{.path = answer->video, .kind = DropKind::Video}, host_now_us());
     return;
   }
-  p.ui.controls().notify(
-      i18n::ui_tr_format("\"{}\" could not be opened: {}", core::to_utf8(answer->video.filename()),
-                         visible_error(*answer->refused)),
-      host_now_us());
+  p.ui.controls().notify(refused_drop_text(answer->video, *answer->refused), host_now_us());
 }
 
 void poll_chain_inputs(Player& p, Chain& chain, const core::KeyMap& keys, std::vector<Input>& actions,
@@ -1066,6 +1063,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   // --- Writes, main loop and end ---
   std::shared_ptr<std::ofstream> stats = open_stats_file(options.stats);
   std::vector<Input> actions = start_chain_session(p, c, session, settings, start_us);
+  for (const Dropped& drop : std::exchange(p.waiting_drops, {})) take_drop(chain, drop, host_now_us());
   // play.toml, the position and Auto's memory are written on their thread, without waiting for the disk.
   LatestWriter writer;
   if (p.shots != nullptr) p.shots->writer = &writer;  // the shot cache too

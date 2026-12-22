@@ -174,6 +174,8 @@ struct Player {
   ManualTracks* manual_tracks = nullptr;  // play(): the tracks chosen by hand in the session
   // A video dropped on the window during an engine build: the preparation stops and playback moves to it.
   std::optional<std::filesystem::path> dropped_video;
+  // The other files dropped during it: the chain takes them once it is open.
+  std::vector<Dropped> waiting_drops;
   // A video dropped during playback or a build, while the disk has not said yet whether it is one: it
   // survives the chain's reopenings, the current playback goes on meanwhile.
   DropCheck drop_check;

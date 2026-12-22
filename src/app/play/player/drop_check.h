@@ -8,8 +8,11 @@
 #include <functional>
 #include <optional>
 #include <utility>
+#include <vector>
 
+#include "app/play/i18n/i18n.h"
 #include "app/play/player/pumped_task.h"
+#include "app/play/session/input.h"
 #include "app/play/session/resume.h"
 #include "core/types.h"
 
@@ -52,5 +55,13 @@ class DropCheck {
   std::filesystem::path current_;
   std::optional<PumpedTask<bool>> task_;
 };
+
+// What the screen says of a dropped video that cannot be opened.
+i18n::Translated refused_drop_text(const std::filesystem::path& video, const Refusal& why);
+
+// A file dropped while the chain prepares: a video goes to check, which asks the disk about it; the rest
+// waits for the chain, which takes it as during playback (take_drop), message included.
+void keep_drop(Dropped drop, DropCheck& check, const std::filesystem::path& current,
+               std::vector<Dropped>& waiting);
 
 }  // namespace kirari::app::play

@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "app/play/player/player_probe.h"
+#include "app/play/ui/visible_error.h"
 #include "core/log.h"
 #include "core/utf8_path.h"
 
@@ -64,6 +65,22 @@ std::optional<DropCheck::Answer> DropCheck::take() {
 std::optional<std::filesystem::path> DropCheck::give_up() {
   task_.reset();
   return std::exchange(video_, std::nullopt);
+}
+
+i18n::Translated refused_drop_text(const std::filesystem::path& video, const Refusal& why) {
+  return i18n::ui_tr_format("\"{}\" could not be opened: {}", core::to_utf8(video.filename()),
+                            visible_error(why));
+}
+
+void keep_drop(Dropped drop, DropCheck& check, const std::filesystem::path& current,
+               std::vector<Dropped>& waiting) {
+  if (drop.kind == DropKind::Video) {
+    check.start(std::move(drop.path), current);
+    return;
+  }
+  log_channel("app")->info("file dropped during a preparation, taken when the video opens: {}",
+                           core::to_utf8(drop.path.filename()));
+  waiting.push_back(std::move(drop));
 }
 
 }  // namespace kirari::app::play
