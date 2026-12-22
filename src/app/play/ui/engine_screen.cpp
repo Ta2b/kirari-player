@@ -273,8 +273,7 @@ void follow_bench(const EngineScreen& s, FirstRunView& shown, const std::filesys
   base = wizard_play_settings(wizard, std::move(base));
   // A measure finished with other tastes, or that played other settings, is not this measure.
   const auto stale = [&] {
-    return shown.bench->wish() != calibration_wish(wizard) || shown.bench->steady() != wizard.steadier ||
-           !shown.bench->measured_as(base);
+    return shown.bench->wish() != calibration_wish(wizard) || !shown.bench->measured_as(base);
   };
   // What Auto plays without a new measure, with the engines ticked: said beside the ways, on arrival as after
   // a stop or a failure ("Measure without stabilization" changes the choices).
