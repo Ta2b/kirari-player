@@ -21,6 +21,7 @@
 #include "app/play/player/bench_env.h"
 #include "app/play/player/problem_report.h"
 #include "app/play/player/pumped_task.h"
+#include "app/play/player/sleep_watch.h"
 #include "app/play/settings/paths.h"
 #include "app/play/ui/engine_screen.h"
 #include "app/play/ui/first_run.h"
@@ -711,8 +712,9 @@ KernelVerdictKey preparation_crash_key(const Player& p, const ChainEngines& c) {
 
 bool keep_preparation_loss(const Player& p, const KernelVerdictKey& key, Refusal& lost) {
   if (lost.code != RefusalCode::DeviceLost) return false;
-  // A loss seen on waking is told apart in playback only (after_gap): a preparation follows no gap.
-  if (!keep_loss(p, true, key, lost, false,
+  // After a sleep the chain reopens (after_gap): this preparation may be the first to meet what the driver
+  // dropped.
+  if (!keep_loss(p, true, key, lost, loss_near_sleep(p.woke_us, suspend_aware_now_us()),
                  std::format("the chain {}x{} (lost while loading)", key.width, key.height)))
     return false;
   lost.key = std::string(kCudaCrashKey);

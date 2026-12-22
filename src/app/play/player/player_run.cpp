@@ -1101,8 +1101,7 @@ std::expected<std::optional<Reopen>, Refusal> run_chain(Player& p, PlaySettings 
   // A GPU loss with a CUDA chain: our kernels' crash, a second loss with the same chain (a TDR) or a first
   // one (keep_cuda_loss). Kept, the relaunched chain moves to Vulkan instead of losing the device again; a
   // loss around a sleep is not held against CUDA.
-  const bool near_sleep =
-      loop.lost_on_gap || (p.woke_us != 0 && suspend_aware_now_us() - p.woke_us < kLossAfterSleepUs);
+  const bool near_sleep = loop.lost_on_gap || loss_near_sleep(p.woke_us, suspend_aware_now_us());
   if (failure && failure->code == RefusalCode::DeviceLost) p.screen.flush();  // a lost device shows there
   if (failure) classify_chain_loss(p, c, *failure, near_sleep);
   if (failure && failure->code == RefusalCode::DeviceLost && p.relaunch_on_loss)
