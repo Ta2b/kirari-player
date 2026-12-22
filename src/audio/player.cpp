@@ -483,9 +483,8 @@ bool AudioPlayer::align(PcmBlock& block) {
 // --- Published clock and following the master ---
 
 void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
-  const bool starving = reading.consumed_frames >= output_->pushed_frames();
-  // When SDL resamples the queue, its filter keeps a few frames for good (7 measured from 48 to 44.1 kHz):
-  // at the end of the track, a queue down to them is drained, or the clock would stay on that position.
+  // When SDL resamples the queue, its filter keeps a few frames for good (7 measured from 48 to 44.1 kHz): a
+  // queue down to them is drained, or the clock would run without leaving that position.
   constexpr std::int64_t kResamplerTailFrames = 64;
   const bool drained = reading.consumed_frames + kResamplerTailFrames >= output_->pushed_frames();
   if (drained && ended_) {
@@ -504,8 +503,8 @@ void AudioPlayer::publish(std::int64_t heard_us, const DeviceReading& reading) {
   }
   // When frames run out, master audio stops: the image waits for it.
   std::int64_t media_us = heard_us;
-  double rate = starving ? 0.0 : output_->ratio();
-  if (config_.pll && !starving) {
+  double rate = drained ? 0.0 : output_->ratio();
+  if (config_.pll && !drained) {
     // The filtered heard − host difference: the jitter of the reading instant does not pass into the clock;
     // the followed drift corrects the published speed, by ±0.05% at most.
     const double interval = last_publish_us_ ? static_cast<double>(reading.host_us - *last_publish_us_) : 0.0;

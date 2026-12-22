@@ -326,6 +326,18 @@ TEST_CASE("AudioPlayer: short of audio the clock waits, at the end of the track 
   CHECK(ended.clock().media_us == paused.media_us);
 }
 
+TEST_CASE("AudioPlayer: the clock waits for the missing audio when SDL keeps a few frames of the queue",
+          "[audio][player]") {
+  Rig rig;
+  rig.feed(encode_sine({.seconds = 0.1}));
+  rig.player->handle(Command{cmd::Play{}});
+  const std::int64_t t0 = rig.now_us();
+  rig.player->handle(rig.fake->play(2'400, t0 + 50'000));
+  CHECK(rig.clock().rate == 1.0);
+  rig.player->handle(rig.fake->play(2'393, t0 + 100'000));  // 7 frames stay in the resampler
+  CHECK(rig.clock().rate == 0.0);
+}
+
 TEST_CASE("AudioPlayer: the PLL filters the jitter of the device readings", "[audio][player][clock]") {
   // The device reads 10 ms every 10 ms; the host instant of each reading jitters by ±2 ms. The error of the
   // published clock, read at the true instant of each reading, has a standard deviation divided by at least
