@@ -1,8 +1,8 @@
 // The screen contract read and read again (render::DisplayContract): KWin's reference white and peak, SDL's
 // HDR headroom, the EDID (primaries, black, OLED, full field) and Windows's peak. Read again when SDL signals
-// an HDR state change (SDL_EVENT_WINDOW_HDR_STATE_CHANGED) or when KDE rewrites kwinoutputconfig.json: KDE
-// dimming the screen makes the reference go to 83. The contract is logged; the grade takes KDE's reference
-// white from it, and an HDR10 output without a grade announces its peak (placebo_grade.cpp).
+// an HDR state change (SDL_EVENT_WINDOW_HDR_STATE_CHANGED) or when KDE rewrites kwinoutputconfig.json: KDE's
+// brightness slider lowers the reference white. The contract is logged; the grade takes KDE's reference white
+// from it, and an HDR10 output without a grade announces its peak (placebo_grade.cpp).
 #pragma once
 
 #include <atomic>

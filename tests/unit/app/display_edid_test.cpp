@@ -2,8 +2,10 @@
 
 #include <array>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -221,6 +223,31 @@ TEST_CASE("KWin: the entry of the connected display goes before that of an old d
   // "MSI 1506" is not "MSI 15066".
   CHECK(parse_kwin_output(json, "DP-1", "MSI 1506")->peak_override == 1500.0);
   CHECK_FALSE(parse_kwin_output(json, "DP-2", "MSI 15066"));
+}
+
+TEST_CASE("KWin: the brightness slider scales the reference white", "[app][display]") {
+  const auto output = [](std::string_view keys) {
+    return parse_kwin_output(
+        std::format(R"([{{"name":"outputs","data":[{{"connectorName":"DP-1",)"
+                    R"("edidIdentifier":"CND 36055 0 1 2025 0","highDynamicRange":true,{}}}]}}])",
+                    keys),
+        "DP-1", "CND 36055");
+  };
+  const auto half = output(R"("maxPeakBrightnessOverride":1000,"sdrBrightness":300,"brightness":0.5)");
+  REQUIRE(half);
+  CHECK(half->this_screen);
+  REQUIRE(half->reference);
+  CHECK_THAT(*half->reference, WithinAbs(152.5, 1e-9));  // 5 + 295 × 0.5
+  // The peak set in KDE is reached: 1331 nits of content are 1000 on the panel.
+  CHECK_THAT(contract_of(DisplayFacts{}, half, 1000.0 / 152.5).content_peak_nits(),
+             WithinAbs(1000.0 * 203.0 / 152.5, 1e-6));
+  // Slider at the top, or absent from an older file: the white as set. At the bottom, 5 nits.
+  CHECK(output(R"("sdrBrightness":300,"brightness":1)")->reference == 300.0);
+  CHECK(output(R"("sdrBrightness":300)")->reference == 300.0);
+  CHECK(output(R"("sdrBrightness":300,"brightness":0)")->reference == 5.0);
+  // Another screen's entry on the port says so.
+  CHECK_FALSE(parse_kwin_output(R"({"connectorName":"DP-1","edidIdentifier":"SAM 1 2"})", "DP-1", "CND 36055")
+                  ->this_screen);
 }
 
 TEST_CASE("Display contract: the window changes display, the contract follows the new EDID (A11-01)",

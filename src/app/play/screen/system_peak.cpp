@@ -2,6 +2,7 @@
 // library, and the enumeration of DXGI outputs.
 #include "app/play/screen/system_peak.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -42,6 +43,17 @@ bool hdr_on(std::string_view object) {
   return value != std::string_view::npos && object.substr(value).starts_with("true");
 }
 
+// The reference white KWin shows, in nits: the white set for HDR, under the brightness slider (0 to 1), which
+// brings it down to KWin's darkest white. A file without the slider: the white as set.
+std::optional<double> reference_white(std::string_view object) {
+  constexpr double kDarkestNits = 5.0;
+  std::optional<double> white = number_after(object, "sdrBrightness");
+  if (!white) white = number_after(object, "referenceLuminance");
+  const std::optional<double> slider = json_number(object, "brightness");
+  if (!white || !slider) return white;
+  return kDarkestNits + ((*white - kDarkestNits) * std::clamp(*slider, 0.0, 1.0));
+}
+
 // The object's ""edidIdentifier": "MSI 15066 …"" starts with the connected screen's key.
 bool same_screen(std::string_view object, std::string_view edid) {
   if (edid.empty()) return false;
@@ -79,8 +91,7 @@ std::optional<KwinOutput> parse_kwin_output(std::string_view json, std::string_v
     if (object.empty()) continue;
     KwinOutput out;
     out.peak_override = number_after(object, "maxPeakBrightnessOverride");
-    out.reference = number_after(object, "sdrBrightness");
-    if (!out.reference) out.reference = number_after(object, "referenceLuminance");
+    out.reference = reference_white(object);
     out.hdr = hdr_on(object);
     out.this_screen = same_screen(object, edid);
     if (out.this_screen) return out;

@@ -13,7 +13,8 @@
 namespace kirari::app::play {
 
 // What KWin keeps for an output: the peak set by hand ("maxPeakBrightnessOverride") and the reference white
-// ("sdrBrightness", or "referenceLuminance" depending on the version), in nits.
+// it shows in HDR, in nits: "sdrBrightness" (or "referenceLuminance" depending on the version) under the
+// brightness slider ("brightness", 0 to 1), which brings it down to 5 nits.
 struct KwinOutput {
   std::optional<double> peak_override;
   std::optional<double> reference;
