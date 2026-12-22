@@ -109,7 +109,8 @@ bool SettingsPanel::lists_busy() const {
 
 bool SettingsPanel::busy() const {
   // alpha_: the panel comes back after a slider is released, in a few frames, even while paused.
-  return open_ && ((sync_ && sync_->job.running()) || lists_busy() || alpha_ < 0.99F);
+  return open_ && ((sync_ && sync_->job.running()) || lists_busy() || screenshots_folder_.disk.waiting() ||
+                   export_->waiting() || alpha_ < 0.99F);
 }
 
 void SettingsPanel::close() {

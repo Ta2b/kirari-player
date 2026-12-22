@@ -17,8 +17,8 @@ namespace kirari::app::play {
 // removed.
 std::string clean_folder_text(std::string_view typed);
 // A folder field and its "Default" button (empty): the input is taken once finished, if the path is complete,
-// exists (or its parent) and is writable; otherwise folder.problem says so under the field. id tells apart
-// the fields of the same screen.
+// exists (or its parent) and is writable, which the disk says a few frames later; otherwise folder.problem
+// says so under the field. id tells apart the fields of the same screen.
 void folder_field(const char* id, std::string& value, FolderField& folder);
 
 // Video > General, the Engine box: the network engine (draft: chosen and not yet applied, nothing: the one in

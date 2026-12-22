@@ -8,7 +8,6 @@ src/app/play/player/options.cpp	kirari::app::play::parse_play_options	70	136
 src/app/play/player/player.cpp	kirari::app::play::play	79	373
 src/app/play/screen/placebo_open.cpp	kirari::app::play::PlaceboScreen::open	39	176
 src/app/play/session/session.cpp	kirari::app::play::Session::tick	35	81
-src/app/play/ui/menu/settings_export.cpp	kirari::app::play::export_tab	26	111
 src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::allocate	27	33
 src/chain/run/upscale_start.cpp	kirari::app::play::UpscaleStage::start	26	47
 src/core/process_win.cpp	kirari::core::run_process	28	105

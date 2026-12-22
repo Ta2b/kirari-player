@@ -3,9 +3,12 @@
 #include "app/play/ui/menu/settings_panel.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <string>
+#include <thread>
 #include <variant>
 
 #include <catch2/catch_test_macros.hpp>
@@ -19,6 +22,7 @@
 #include "chain/plan/auto_config.h"
 #include "chain/plan/chain_shape.h"
 #include "chain/plan/model_choice.h"
+#include "core/utf8_path.h"
 #include "panel_rig.h"
 
 namespace kirari::app::play {
@@ -149,6 +153,26 @@ TEST_CASE("Menu: the FPS limit just under the display is one step away from its 
     menu.drag_left("FPS limit", [&] { return menu.running.auto_cap == 0 || ++below < 3; });
     CHECK(menu.running.auto_cap >= std::lround(hz * 0.96));
   }
+}
+
+TEST_CASE("Menu: the Export tab proposes a name and starts once the disk has answered",
+          "[app][settings][panel][export]") {
+  const kirari::test::ScratchDir dir("export-tab");
+  std::ofstream(dir / "episode.mkv") << 'x';
+  SettingsChoices choices = episode();
+  choices.source_file = dir / "episode.mkv";
+  const PlaySettings settings = with_preset_chain(PlaySettings{}, choices);
+  PanelRig menu(settings, playing(choices, settings));
+  menu.category(4);
+  std::filesystem::path output;
+  for (int i = 0; i < 500 && output.empty(); ++i) {
+    menu.press("Start export");
+    for (const Input& input : menu.actions)
+      if (const auto* start = std::get_if<StartExport>(&input)) output = start->job.output;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  CHECK(output.parent_path() == dir.path());
+  CHECK(core::to_utf8(output.filename()).starts_with("episode [kirari "));
 }
 
 TEST_CASE("Menu: \"Discard changes\" takes an Auto stage box back with the chain it rebuilds",
