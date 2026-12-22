@@ -488,6 +488,11 @@ else
   printf 'src/f.cpp\tf\t40\t40\nsrc/gone.cpp\tg\t30\t30\n' >> "$dir/tools/ci/complexity-baseline.txt"
   expect 1 "check-complexity: an entry left after its function went under the bounds refused" "remove its entry" \
     python3 "$dir/tools/ci/check-complexity.py"
+  sed -i '/gone/d' "$dir/tools/ci/complexity-baseline.txt"
+  expect 1 "check-complexity: an entry above its function's measurement refused" "f shrank: CCN 40 → 31, 40 → 33" \
+    python3 "$dir/tools/ci/check-complexity.py"
+  expect 0 "check-complexity: --update lowers the entry" "" python3 "$dir/tools/ci/check-complexity.py" --update
+  expect 0 "check-complexity: an entry equal to the measurement passes" "" python3 "$dir/tools/ci/check-complexity.py"
 fi
 
 exit "$fail"
