@@ -3,7 +3,6 @@
 
 #include <chrono>
 #include <condition_variable>
-#include <future>
 #include <mutex>
 #include <utility>
 
@@ -14,7 +13,6 @@
 #include "app/play/session/theme_search.h"
 #include "app/play/system/background_thread.h"
 #include "core/log.h"
-#include "core/thread.h"
 #include "core/utf8_path.h"
 
 namespace kirari::app::play {
@@ -30,13 +28,29 @@ std::string span_text(const std::optional<ThemeRange>& range) {
                      static_cast<double>(range->end_us) / 1e6);
 }
 
-// The result of a read started by start_task: a thread the system refused is a refusal, not std::terminate.
+// A read of the neighbouring episode, at the same time as this one's. On a thread of its own, never through
+// start_task: reading an episode puts its thread in background mode for good (open_audio), and Windows stops
+// the process when a thread returns to its pool in that mode (STATUS_CALLBACK_RETURNED_PRI_BACK).
 template <class T>
-std::expected<T, Refusal> joined(const std::shared_ptr<std::future<std::expected<T, Refusal>>>& task) {
-  if (!task)
-    return std::unexpected(Refusal{RefusalCode::ThreadUnavailable, "themes: no memory for the read"});
-  return task->get();
-}
+class NeighbourRead {
+ public:
+  template <class Read>
+  explicit NeighbourRead(Read read) {
+    thread_ = background_thread("theme neighbour", [this, read = std::move(read)](
+                                                       const std::stop_token&) mutable { result_ = read(); });
+  }
+
+  std::expected<T, Refusal> joined() {
+    if (thread_.joinable()) thread_.join();
+    return std::move(result_);
+  }
+
+ private:
+  // What stays if the thread is refused or its body throws: background_thread has logged why.
+  std::expected<T, Refusal> result_ =
+      std::unexpected(Refusal{RefusalCode::ThreadFailed, "themes: neighbouring episode not read"});
+  std::jthread thread_;
+};
 
 }  // namespace
 
@@ -100,10 +114,9 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
   };
   // The two files are read at the same time, each on its background thread: on an SSD, two reads go nearly
   // twice as fast as one.
-  const auto their_head = start_task<EpisodeAudio>(
-      "theme head", [&] { return read_episode_head(neighbour, stop, &late_frames_); });
+  NeighbourRead<EpisodeAudio> their_head([&] { return read_episode_head(neighbour, stop, &late_frames_); });
   auto mine = read_episode_head(file_, stop, &late_frames_);
-  auto theirs = joined(their_head);
+  auto theirs = their_head.joined();
   if (!mine) return failed(mine.error(), file_);
   if (!theirs) return failed(theirs.error(), neighbour);
   ThemePair pair;
@@ -119,10 +132,9 @@ std::optional<EpisodeThemes> ThemeFinder::compare(const std::stop_token& stop,
     complete_from_middle(pair, *mine, *theirs, *my_middle, true, stop);
   fill(pair.first, known);
   publish(pair.first, true, false);
-  const auto their_tail = start_task<void>(
-      "theme tail", [&] { return read_episode_tail(neighbour, *theirs, stop, &late_frames_); });
+  NeighbourRead<void> their_tail([&] { return read_episode_tail(neighbour, *theirs, stop, &late_frames_); });
   const auto my_tail = read_episode_tail(file_, *mine, stop, &late_frames_);
-  const auto their_read = joined(their_tail);
+  const auto their_read = their_tail.joined();
   if (!my_tail) return failed(my_tail.error(), file_);
   mine_ = *mine;
   if (!their_read) return failed(their_read.error(), neighbour);
